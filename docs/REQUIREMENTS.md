@@ -2009,7 +2009,10 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: 23 Dec, task for CUT-190.
 - Check: Choose a heart, open Export and choose printing; make a card that opens and give it a shape.
 - Evidence: `app/src/ui/cardShape/words.ts`, `asRectangle` in `app/src/model/cardShapes.ts`; `ops.test.ts`.
-- Note: Still rectangles: print, cut-out sheet, cards that open (in every view and in the photo), films, the envelope.
+- A flat print has the shape: at home with a thin line to cut along and colours that run on 3 mm past it; for a print shop with that line as a path of its own named CutContour, not printed; in the cut-out kit the card's own sheet has its outline, and pieces quite beside the card are left out. Holes and what sticks out are cut out too.
+- Check: Heart, File > Print; `node app/tests/shapes/print.mjs` writes the files for every shape. A plain or torn rectangle gives the same PDFs, byte for byte, as before.
+- Evidence: `app/src/export/outline.ts`, `outlineDraw.ts`, `choices.ts` (cutSizeMm), `pdf.ts` (cuts), `kitDraw.ts`; `outline.test.ts`.
+- Note: Still rectangles: a folded print, cards that open (in every view and in the photo), films, the envelope. The program writes no SVG files.
 
 **CUT-196 · A scissor cut is a row of clean strokes** — *Met* (owner: team/scissor-strokes) · deduced
 

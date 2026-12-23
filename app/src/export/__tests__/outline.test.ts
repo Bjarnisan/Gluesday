@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest';
+import { bounds, signedArea } from '../../geometry/polygon';
+import { createProject } from '../../model/factory';
+import type { Project } from '../../model/types';
+import { cutSizeMm, defaultOptions, describePlan, planExport } from '../choices';
+import { cutRings, fillOut, nearestSeed, runOn, type Pixels } from '../outline';
+import { makePdfDoc } from '../pdf';
+
+/** A red disc with a blue right half, see-through beside it, and a round hole. */
+function disc(size = 200, r = 70, hole = 15): Pixels {
+  const data = new Uint8ClampedArray(4 * size * size), c = size / 2;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const d = Math.hypot(x + 0.5 - c, y + 0.5 - c), i = 4 * (y * size + x);
+    if (d > r || d < hole) continue;
+    data.set(x < c ? [200, 0, 0, 255] : [0, 0, 200, 255], i);
+  }
+  return { data, width: size, height: size };
+}
+const at = (p: Pixels, x: number, y: number) => [...p.data.slice(4 * (y * p.width + x), 4 * (y * p.width + x) + 4)];
+
+describe('where to cut', () => {
+  it('goes round the card and round the hole in it, where they are', () => {
+    const rings = cutRings(disc(), 10);
+    expect(rings).toHaveLength(2);
+    const [outer, inner] = rings.map((r) => ({ b: bounds([r]), a: signedArea(r) })).sort((a, b) => Math.abs(b.a) - Math.abs(a.a));
+    expect(outer.b.maxX - outer.b.minX).toBeCloseTo(140, -0.5);
+    expect(Math.abs(outer.a)).toBeGreaterThan(0.98 * Math.PI * 70 ** 2);
+    expect(Math.abs(inner.a)).toBeLessThan(1.05 * Math.PI * 15 ** 2);
+    expect(Math.sign(inner.a)).toBe(-Math.sign(outer.a));
+  });
+
+  it('leaves out crumbs nobody would cut', () => {
+    const p = disc();
+    for (let y = 5; y < 10; y++) for (let x = 5; x < 10; x++) p.data.set([0, 0, 0, 255], 4 * (y * 200 + x));
+    expect(cutRings(p, 10)).toHaveLength(2);
+  });
+});
+
+describe('colour that runs on past the cut', () => {
+  const p = disc(), grown = runOn(p, 20, 2, 10);
+
+  it('is the colour of the nearest edge, as far as asked, and white after that', () => {
+    expect([grown.width, grown.height]).toEqual([240, 240]);
+    // 1 mm beside the left and the right edge
+    expect(at(grown, 120 - 80, 120)).toEqual([200, 0, 0, 255]);
+    expect(at(grown, 120 + 80, 120)).toEqual([0, 0, 200, 255]);
+    // 2.5 mm beside it: paper
+    expect(at(grown, 120 + 96, 120)).toEqual([255, 255, 255, 255]);
+    // the hole is cut out too: it is filled from its own rim
+    expect(at(grown, 120 - 5, 120)).toEqual([200, 0, 0, 255]);
+  });
+
+  it('does not touch the card itself', () => {
+    for (let y = 0; y < 200; y += 7) for (let x = 0; x < 200; x += 7) if (p.data[4 * (y * 200 + x) + 3] === 255) expect(at(grown, x + 20, y + 20)).toEqual(at(p, x, y));
+  });
+
+  it('finds the nearest seed to a hair, also over a long way', () => {
+    const w = 90, h = 70, seed = new Uint8Array(w * h), list: [number, number][] = [[3, 4], [80, 10], [40, 66], [41, 30]];
+    for (const [x, y] of list) seed[y * w + x] = 1;
+    const got = nearestSeed(seed, w, h);
+    for (let y = 0; y < h; y += 3) for (let x = 0; x < w; x += 3) {
+      const s = got[y * w + x], d = Math.hypot((s % w) - x, Math.floor(s / w) - y);
+      expect(d).toBeLessThan(Math.min(...list.map(([a, b]) => Math.hypot(a - x, b - y))) + 0.5);
+    }
+    expect(nearestSeed(new Uint8Array(6), 3, 2)).toEqual(new Int32Array(6).fill(-1));
+  });
+
+  it('a light goes on beside the card, and a picture with nothing in it stays as it is', () => {
+    const q = disc();
+    fillOut(q);
+    expect(at(q, 2, 100)).toEqual([200, 0, 0, 255]);
+    const none: Pixels = { data: new Uint8ClampedArray(16), width: 2, height: 2 };
+    fillOut(none);
+    expect([...none.data]).toEqual(new Array(16).fill(0));
+  });
+});
+
+describe('the plan of a card with a shape', () => {
+  const card = (over: Partial<Project['background']> = {}): Project => {
+    const p = createProject();
+    return { ...p, background: { ...p.background, ...over } };
+  };
+  const heart = card({ shape: { v: 1, kind: 'heart' } });
+
+  it('a plain rectangle is planned as it always was', () => {
+    for (const choice of ['home', 'shop'] as const) expect(planExport(card(), choice, defaultOptions(choice, card())).outline).toBeNull();
+  });
+
+  it('at home it is printed in its shape, with a line, and says how large that is', () => {
+    const plan = planExport(heart, 'home', defaultOptions('home', heart)), [w, h] = cutSizeMm(heart);
+    expect(plan.project.background.shape?.kind).toBe('heart');
+    expect(plan.outline).toMatchObject({ line: true, runMm: 3 });
+    expect(h).toBeLessThan(150);
+    expect(plan.widthMm).toBeCloseTo(w + 6, 5);
+    expect(describePlan(heart, plan)).toContain(`${Math.round(w)} × ${Math.round(h)} mm`);
+    expect(describePlan(heart, plan)).toContain('Then cut along the thin line');
+  });
+
+  it('a print shop gets the line as a line, or none', () => {
+    const o = defaultOptions('shop', heart);
+    expect(planExport(heart, 'shop', o)).toMatchObject({ paper: null, outline: { line: true, runMm: 3 } });
+    expect(planExport(heart, 'shop', { ...o, bleed: false, marks: false }).outline).toMatchObject({ line: false, runMm: 0 });
+    // (a picture has no line in it, so nothing is said of a pink one)
+    expect(describePlan(heart, planExport(heart, 'shop', { ...o, format: 'png' }))).not.toContain('pink');
+  });
+
+  it('folded it is the whole rectangle still, and a photo print is a picture of the shape', () => {
+    expect(planExport(heart, 'home', { ...defaultOptions('home', heart), make: 'folded', format: 'pdf' }).project.background.shape).toBeUndefined();
+    const photo = planExport(heart, 'photo', defaultOptions('photo', heart));
+    expect(photo.project.background.shape?.kind).toBe('heart');
+    expect(photo.outline).toBeNull();
+  });
+});
+
+describe('the cutting line in a PDF', () => {
+  const page = { widthMm: 50, heightMm: 40, pictures: [] };
+  const text = (b: Uint8Array) => new TextDecoder('latin1').decode(b);
+
+  it('is a closed path in a colour of its own named CutContour', () => {
+    const pdf = text(makePdfDoc([{ ...page, cuts: [[[10, 10], [40, 10], [25, 30]]] }]));
+    expect(pdf).toContain('/Separation /CutContour /DeviceCMYK');
+    // 10 mm from the left and 10 mm from the top of a page 40 mm high
+    expect(pdf).toMatch(/28\.346 85\.039 m\n113\.386 85\.039 l\n70\.866 28\.346 l\nh\nS/);
+    // the table at the end still points at every object
+    const from = Number(/startxref\n(\d+)/.exec(pdf)![1]);
+    const rows = pdf.slice(from).match(/^\d{10} 00000 n /gm)!;
+    rows.forEach((row, i) => expect(pdf.slice(parseInt(row, 10)).startsWith(`${i + 1} 0 obj`)).toBe(true));
+  });
+
+  it('a page without one is written as it always was', () => {
+    expect(text(makePdfDoc([page]))).not.toMatch(/CutContour|ColorSpace <<|ExtGState/);
+    expect(makePdfDoc([{ ...page, cuts: [] }])).toEqual(makePdfDoc([page]));
+  });
+});
