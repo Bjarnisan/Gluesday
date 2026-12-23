@@ -173,6 +173,13 @@ const LOOSE = 0.09;
  */
 const FROM_LAMP = 0.35, BESIDE = -0.4;
 
+/**
+ * No sheet was cut dead straight, and none stands on all of its edge: it touches the table at the fold and near its outer corner, and between them
+ * there is a slit one looks through into the dark under the card. Without it a card seems to float. So high it is at its middle, mm: least, most;
+ * and so far above the table nothing of the page is moved by it any more.
+ */
+const SLIT = [0.35, 0.95] as const, SLIT_FADES = 12;
+
 /** Rigid move: rows of the turn, then the shift. */
 type Move = [V3, V3, V3, V3];
 const run = (m: Move, v: V3, p: V3, shift: boolean): void => {
@@ -289,12 +296,36 @@ export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz
     x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); top = Math.max(top, p[2]);
     return p;
   });
+  // the slit under each half: by where a spot is over the table, so whatever is stuck there goes with it (a crumpled card has its own)
+  const halves = up && (!b.crumple || b.crumple.gentle) ? (['front', 'back'] as const).map((page) => {
+    // (a card with its fold on top stands on the edges across from it)
+    const { edgeX, outerX } = panelSpan(b, page), local = onPage(b, page), ends: [number, number][] = b.fold === 'top' ? [[outerX, 0], [outerX, -Hc]] : [[edgeX(-Hc), -Hc], [outerX, -Hc]];
+    const [from, to] = ends.map(([e, along]): V3 => {
+      const [x, y] = local(e, along), p: V3 = [0, 0, 0], m: V3 = [0, 0, 0];
+      raw[page](x, y, b.t, 0, 0, 1, p, m);
+      run(rest, p, m, true);
+      return m;
+    });
+    const long = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1, dice = (k: string): number => hashSeed(`${project.id} ${page}`, k) / 4294967296;
+    return { from, long, way: [(to[0] - from[0]) / long, (to[1] - from[1]) / long], high: SLIT[0] + (SLIT[1] - SLIT[0]) * dice('slit'), at: 0.38 + 0.24 * dice('slit at') };
+  }) : [];
+  const slit = ([x, y, z]: V3): number => {
+    if (z >= SLIT_FADES) return 0;
+    let near = Infinity, u = 0, high = 0, at = 0.5;
+    for (const h of halves) {
+      const dx = x - h.from[0], dy = y - h.from[1], v = Math.min(1, Math.max(0, (dx * h.way[0] + dy * h.way[1]) / h.long)), off = Math.hypot(dx - v * h.long * h.way[0], dy - v * h.long * h.way[1]);
+      if (off < near) [near, u, high, at] = [off, v, h.high, h.at];
+    }
+    if (u <= 0 || u >= 1) return 0;
+    const v = u < at ? (0.5 * u) / at : 0.5 + (0.5 * (u - at)) / (1 - at);
+    return high * Math.sin(Math.PI * v) ** 2 * (1 - ease(Math.max(0, z) / SLIT_FADES));
+  };
   const place = pagesOf((page): Map3 => {
     const f = raw[page], a: V3 = [0, 0, 0], m: V3 = [0, 0, 0], r: V3 = [0, 0, 0];
     return (x, y, z, nx, ny, nz, p, o) => {
       f(x, -y, z, nx, -ny, nz, a, m);
       run(rest, a, r, true);
-      p[0] = c * r[0] - s * r[1] - x0; p[1] = -(s * r[0] + c * r[1]) - y0; p[2] = r[2] + TABLE_Z;
+      p[0] = c * r[0] - s * r[1] - x0; p[1] = -(s * r[0] + c * r[1]) - y0; p[2] = r[2] + TABLE_Z + slit(r);
       run(rest, m, r, false);
       o[0] = c * r[0] - s * r[1]; o[1] = -(s * r[0] + c * r[1]); o[2] = r[2];
     };
