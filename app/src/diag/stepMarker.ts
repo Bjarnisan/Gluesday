@@ -19,9 +19,19 @@ function headOf(s: S): MarkerStep['head'] {
   return { id: top?.id ?? null, label: top?.label ?? null, at: top?.at || null, depth: s.past.length, redo: s.future.length };
 }
 
+/** The same load record (by value: the store keeps the object, a test may not). */
+function sameLoad(a: S['loaded'], b: S['loaded']): boolean {
+  return a === b || (a.seq === b.seq && a.at === b.at && a.kind === b.kind && a.fileName === b.fileName && a.offset === b.offset && a.steps === b.steps);
+}
+
 function classify(prev: S, next: S): { action: StepAction; label: string | null } | null {
   const top = next.past[next.past.length - 1];
-  if (next.past === prev.past) return next.future.length === 0 && prev.future.length === 0 ? null : { action: 'edit', label: top?.label ?? null };
+  // no steps before or after (new arrays, e.g. installHistory of a card without steps): nothing was done
+  if (!prev.past.length && !prev.future.length && !next.past.length && !next.future.length) return null;
+  // the same steps: a coalesced edit, or no edit at all (a selection, the view); only a cleared redo list is a new edit.
+  // (comparing lengths only, any store update while Redo held steps read as an edit "now": after an undo, the crash
+  // note then said the user had just made the change they had undone)
+  if (next.past === prev.past) return next.future === prev.future || (next.future.length === 0 && prev.future.length === 0) ? null : { action: 'edit', label: top?.label ?? null };
   const pl = prev.past.length;
   const sameBase = pl === 0 || next.past[pl - 1] === prev.past[pl - 1];
   // (a redo is checked first: its step id is already in the redo list, a new edit's never is)
@@ -35,10 +45,14 @@ function classify(prev: S, next: S): { action: StepAction; label: string | null 
 /** The marker after the store went from `prev` to `next` (null = nothing to write). `old` is the marker written so far. */
 export function nextMarker(prev: S | null, next: S, old: MarkerStep | null, now: number): MarkerStep | null {
   const card = { card: next.project.id, name: next.project.name, savedName: next.savedName, fileName: next.savedName ? null : next.loaded.fileName };
-  const isLoad = !prev || next.loaded.seq !== prev.loaded.seq || next.project.id !== prev.project.id;
+  // installHistory (open / restore with steps) sets the store twice: setProject (seq + 1, no steps yet), then the steps
+  // with a new `loaded` of the same seq (offset, steps). Both are the load: the second must not read as a jump from the
+  // empty history, or the crash note says "go to …" and "without the last change" goes back to the very start.
+  const reloaded = !!prev && !sameLoad(next.loaded, prev.loaded);
+  const isLoad = !prev || reloaded || next.project.id !== prev.project.id;
   if (isLoad) {
     const t = next.loaded.at || now;
-    const fresh = !prev || next.loaded.seq !== prev.loaded.seq;
+    const fresh = !prev || reloaded;
     const kind = fresh ? next.loaded.kind : 'open';
     return {
       ...card,

@@ -23,6 +23,8 @@ export interface FieldGlue {
   /** Grab of the glue 0..1 (PVA 0.95 ... spray 0.6). */
   grab: number;
   strokes: { pts: ArrayLike<number>; widthMm: number }[];
+  /** The glue as drawn, on the field's grid (sim/stub.ts GlueCover): when given it is the glue, not the strokes. */
+  cover?: { i0: number; j0: number; w: number; h: number; data: ArrayLike<number> };
 }
 /** One layer of pieces: rings in card mm (even-odd), a surface height and a cling class per piece. */
 export interface FieldPieces {
@@ -169,7 +171,16 @@ export function buildField(spec: FieldSpec): SimField {
     if (layer.kind === 'glue') {
       const g = Math.max(0, Math.min(255, Math.round(layer.grab * 255)));
       if (g <= 0) continue;
-      for (const s of layer.strokes) stampStroke(f, s.pts, s.widthMm, g);
+      const c = layer.cover;
+      if (c) {
+        // (a cell holds glue when the drawing covers half of it or more)
+        for (let j = Math.max(0, -c.j0); j < Math.min(c.h, f.fh - c.j0); j++)
+          for (let i = Math.max(0, -c.i0); i < Math.min(c.w, f.fw - c.i0); i++) {
+            if (c.data[j * c.w + i] < 128) continue;
+            const idx = (c.j0 + j) * f.fw + c.i0 + i;
+            if (f.grab[idx] < g) f.grab[idx] = g;
+          }
+      } else for (const s of layer.strokes) stampStroke(f, s.pts, s.widthMm, g);
     } else {
       for (const pc of layer.pieces) {
         const st = Math.max(0, Math.min(65535, Math.round(pc.stepMm * 100)));

@@ -313,7 +313,7 @@ export function beyondCard(p: Laid): { px: number } | undefined {
 export function asRectangle(p: Project): Project {
   if (!hasShapeOrOver(p)) return p;
   let r = plain.get(p);
-  if (!r) plain.set(p, (r = { ...p, background: without(p.background), layers: p.layers.some((l) => l.overEdge) ? p.layers.map((l) => (l.overEdge ? without(l) : l)) : p.layers }));
+  if (!r) plain.set(p, (r = { ...p, background: plainCard(p.background), layers: p.layers.some((l) => l.overEdge) ? p.layers.map((l) => (l.overEdge ? plainPiece(l) : l)) : p.layers }));
   return r;
 }
 /** The card with its shape, but nothing sticking out of it: for a view that lays its own pictures exactly over the card. */
@@ -326,14 +326,24 @@ export function asCut(p: Project): Project {
 const trimmed = new WeakMap<Project, Project>();
 const plain = new WeakMap<Project, Project>();
 const bare = new WeakMap<object, object>();
-/** (the same object every time: the views keep what they made for it) */
-function without<T extends object>(o: T): T {
-  let r = bare.get(o) as T | undefined;
+/** The card without its outline and with nothing sticking out. (The same object every time: the views keep what they made for it.) */
+function plainCard(b: Background): Background {
+  let r = bare.get(b) as Background | undefined;
   if (!r) {
-    r = { ...o };
-    delete (r as { shape?: unknown }).shape;
-    delete (r as { overEdge?: unknown }).overEdge;
-    bare.set(o, r);
+    r = { ...b };
+    delete r.shape;
+    delete r.overEdge;
+    bare.set(b, r);
+  }
+  return r;
+}
+/** A piece that follows the card at its edge. Its own `shape` (a ShapeLayer's heart, lasso...) is the piece itself and stays. */
+function plainPiece(l: Layer): Layer {
+  let r = bare.get(l) as Layer | undefined;
+  if (!r) {
+    r = { ...l };
+    delete r.overEdge;
+    bare.set(l, r);
   }
   return r;
 }

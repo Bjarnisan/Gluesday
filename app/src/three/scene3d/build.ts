@@ -12,13 +12,15 @@ import { meanColor, pieceSides, sheetHex } from '../../build/pieceColour';
 import { fbm2D } from '../../geometry/noise';
 import { marchingSquares } from '../../geometry/contour';
 import { decodeBurn, hasHoles, sampleBurn } from '../../model/burn';
-import { keptInside } from '../../geometry/cutAway';
+import { cutAway, keptInside, liesWithin } from '../../geometry/cutAway';
+import { ownEdgeAt } from '../../build/ownTear';
 import { colouredThrough, sidesOf } from '../../model/paperSides';
 import { bounds, pointInRing, type Ring } from '../../geometry/polygon';
 import { framingOf, pictureRect } from '../../model/cardFraming';
 import { craftTopMm } from '../../craftbox/model';
 import { bladeLip } from '../../cut/scale';
 import { getPaperSurface, getPaperType } from '../../model/papers';
+import type { PageId } from '../../model/pages';
 import type { LayerKind, Project, RGB3 } from '../../model/types';
 import type { LightInfo, RenderInput, RenderLayer, RigGpu } from '../../render/contracts';
 import { mat3Invert, mat3Mul, mat3Scale, mat3Translate, type Mat3 } from '../../render/glkit';
@@ -27,7 +29,7 @@ import { computeLight } from '../../render/light';
 import { paperGrainAngle } from '../../render/paperGrainAngle';
 import { beyondCard, sticksOut } from '../../model/cardShapes';
 import { layoutOf } from '../../render/capture/caps';
-import { wavyEdge } from '../../render/edgeWarp';
+import { shapeCut, wavyEdge } from '../../render/edgeWarp';
 import { cameraFor, resolvePrintMode } from '../../render/Renderer';
 import { imperfections } from '../../render/imperfections';
 import { hash01 } from '../../render/util';
@@ -35,7 +37,7 @@ import { thicknessFor } from '../../render/thickness';
 import { cardSheet, type CardSheet } from '../../sheet/card';
 import { hashSeed } from '../../util/random';
 import { finish } from '../../util/steps';
-import type { CreaseEdge } from '../../crumple/edge';
+import { creaseEdge, type CreaseEdge } from '../../crumple/edge';
 import { creaseHeights, type CreaseHeights } from '../../crumple/heights';
 import { bendRadiusMm, drapeSteps, GAP_MM, makeGrid, sampleGrid, smoothed, soften, stamp, supportUnder, type Grid } from './heightfield';
 import { glueSolids, hotGlueNear, isSolidGlue, raiseGround, type GlueSite } from './glue';
@@ -60,6 +62,9 @@ const SETTLED_MM = 0.02;
 const FILM_MM = 0.02;
 /** The film with the marks of lifted pieces. */
 export const PEELS_ID = 'card#peels';
+/** A folded card: the marks film of each page is its own (ui/pages/card3d/book.ts poseBook), painted from that page. */
+export const marksId = (page: PageId): string => `${PEELS_ID}|${page}`;
+export const pageOfMarks = (id: string): PageId | null => (id.startsWith(`${PEELS_ID}|`) ? (id.slice(PEELS_ID.length + 1) as PageId) : null);
 /** Vinyl of a clear sticker. */
 const STICKER_MM = 0.08;
 /** Kinds of layers made of sheets and glue here; craft box things have craft.ts, every other one is laid down as a flat picture (flatSpec). */
@@ -618,7 +623,7 @@ export class SceneBuilder {
       if (s) sheets.push(s);
     }
     // (its outline: everything was laid out on the flat card, now what is near the edge goes where the edge is)
-    const edge = crease ? wavyEdge(project)?.edge : undefined;
+    const edge = crease ? (wavyEdge(project)?.edge ?? shapedEdge(project)) : undefined;
     if (edge) for (const s of [...sheets, ...solids]) {
       s.mesh = this.bend(s.mesh, edge);
       s.meshVersion += `~${hashSeed(edge.key)}`;
@@ -1193,13 +1198,19 @@ export class SceneBuilder {
     const hu = 0.5 * Math.max(1, l.lengthMm) * ppm * F.sx, hv = 0.5 * Math.max(1, l.widthMm) * ppm * F.sy;
     // (torn ends and frayed sides reach past the nominal strip: room for them, the film says where the tape ends)
     const mu = hu + 3, mv = hv + 1;
-    const { clipped, key } = this.trim([[[-mu, -mv], [mu, -mv], [mu, mv], [-mu, mv]]], F, W, H, out), { rim } = this;
+    const strip: Ring[] = [[[-mu, -mv], [mu, -mv], [mu, mv], [-mu, mv]]], own = rl.ownEdge;
+    // (across a torn edge it tore on a line of its own, build/ownTear.ts tapeTear; canvas px there)
+    const { clipped, key } = own
+      ? { clipped: keptInside(own.keep.map((r) => r.map(([x, y]) => [x / ppm, -y / ppm]) as Ring), strip.map((r) => r.map(([u, v]) => toWorld(F, u, v)))).map((r) => r.map(([X, Y]) => toSheet(F, X, Y))), key: `own|${own.key}` }
+      : this.trim(strip, F, W, H, out);
+    const { rim } = this;
     if (!clipped.length) return [];
     const thick = TAPE_MM[l.tape] ?? 0.1;
     const edge = (u: number, v: number) => {
       const d = Math.min(hu - Math.abs(u), hv - Math.abs(v));
       if (!key) return d;
       const X = F.a * u + F.c * v + F.e, Y = F.b * u + F.d * v + F.f;
+      if (own) return Math.min(d, ownEdgeAt(own, X * ppm, -Y * ppm));
       return rim ? Math.min(d, rim.inside(X, Y)) : Math.min(d, X, W - X, -Y, H + Y);
     };
     const spec: SheetSpec = {
@@ -1467,16 +1478,41 @@ export function buildScene3D(input: RenderInput, opts: SceneOptions = {}): Scene
   return new SceneBuilder().build(input, opts);
 }
 
+/**
+ * A crumpled card with a shape and nothing around it: 3D paper bends its own outline too (render/edgeWarp.ts wavyEdge does it only
+ * where something is around the card). Not with pieces over its edge.
+ */
+function shapedEdge(project: Project): CreaseEdge | null {
+  if (!project.background.shape || !project.crease || project.crease.edge === 'straight' || (beyondCard(project)?.px ?? 0) > 0) return null;
+  return creaseEdge(project, shapeCut(project));
+}
+
 /** The card's outline in sheet mm (y up), with the holes fire left in it. */
 function cardRings(project: Project, W: number, H: number): Ring[] {
-  const whole: Ring[] = [[[0, 0], [W, 0], [W, -H], [0, -H]]];
+  return firedRings(project, W, H, false) ?? [[[0, 0], [W, 0], [W, -H], [0, -H]]];
+}
+
+/** What fire left of the card (`gone` false) or took (true), sheet mm, y up, traced on a 0.8 mm lattice; null: nothing burnt away. */
+function firedRings(project: Project, W: number, H: number, gone: boolean): Ring[] | null {
   const burn = project.burn;
-  if (!burn) return whole;
+  if (!burn) return null;
   const g = decodeBurn(burn);
-  if (!g.gone.some((v) => v > 127)) return whole;
+  if (!g.gone.some((v) => v > 127)) return null;
   const w = Math.max(2, Math.round(W / 0.8)), h = Math.max(2, Math.round(H / 0.8));
   const field = new Float32Array(w * h);
   const k = project.canvas.widthPx / w, ky = project.canvas.heightPx / h;
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) field[j * w + i] = 1 - sampleBurn(g, g.gone, (i + 0.5) * k, (j + 0.5) * ky);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) field[j * w + i] = sampleBurn(g, g.gone, (i + 0.5) * k, (j + 0.5) * ky);
+  if (!gone) for (let i = 0; i < field.length; i++) field[i] = 1 - field[i];
   return marchingSquares(field, w, h, 0.5, { minVertices: 6 }).map((r) => r.map(([x, y]) => [(x / w) * W, (-y / h) * H] as [number, number]));
+}
+
+/**
+ * A page of a folded card that fire went through: its outline (its shape's, or the rectangle) without what burnt away, sheet mm, y up;
+ * null: nothing burnt away. Holes clear of the edge are cut exactly; where the fire took the edge the outline is traced anew.
+ */
+export function burntRings(project: Project, W: number, H: number): Ring[] | null {
+  const holes = hasHoles(project.burn) ? firedRings(project, W, H, true) : null;
+  if (!holes?.length) return null;
+  const outline = rimOf(project)?.rings ?? [[[0, 0], [W, 0], [W, -H], [0, -H]]];
+  return liesWithin(holes, outline) ? [...outline, ...holes] : cutAway(holes, outline);
 }

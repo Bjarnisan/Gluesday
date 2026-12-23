@@ -228,10 +228,9 @@ export interface BurnResult {
   back?: { page: PageId; burn: BurnMap };
 }
 
-const BACK: Record<'side' | 'top', Record<PageId, PageId>> = {
-  side: { front: 'inside-left', 'inside-left': 'front', 'inside-right': 'back', back: 'inside-right' },
-  top: { front: 'inside-right', 'inside-right': 'front', 'inside-left': 'back', back: 'inside-left' },
-};
+/** The page on the other face of the board. The sheet turns over on the fold's own axis (export/fold.ts), so for both folds the
+ *  front is backed by the inside left (or top) and the back by the inside right (or bottom); only the mirror's axis differs. */
+const BACK: Record<PageId, PageId> = { front: 'inside-left', 'inside-left': 'front', 'inside-right': 'back', back: 'inside-right' };
 
 function darker(hex: string, t: number): string {
   const n = parseInt(hex.slice(1, 7), 16);
@@ -381,7 +380,7 @@ export function burnResult(g: CardGrid, shapes: Shapes): BurnResult {
   }
 
   if (project.opening && out.card) {
-    const page = BACK[project.opening.fold][openPage(project)];
+    const page = BACK[openPage(project)];
     const axis = project.opening.fold === 'side' ? 'x' : 'y';
     const mirrored = mirrorBurn(out.card, axis === 'x' ? project.canvas.widthPx : project.canvas.heightPx, axis);
     const was = pageContent(project, page).burn;

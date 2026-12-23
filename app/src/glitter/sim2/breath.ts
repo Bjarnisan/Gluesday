@@ -16,8 +16,13 @@
 import { windOf, type Strength } from '../sim/blowDir';
 import { glitterSkillEffects } from '../skill';
 import { beyondHumanScale } from '../../model/skill';
-import { hash4, rnd } from '../sim/rng';
-import { bell, gauss, noise1u, noise3 } from './det';
+import * as rng from '../sim/rng';
+import * as det from './det';
+
+// Local names for helpers called per flake (as in blow2.ts): vitest's module runner reaches imports through getters,
+// which would keep them from being inlined. In the app and in plain Node this changes nothing.
+const { hash4, rnd } = rng;
+const { bell, gauss, noise1u, noise3 } = det;
 
 export const LIP_SPEED: Record<Strength, number> = { gentle: 6, normal: 16.5, hard: 25 };
 /** Lip opening (mm), distance from the lips to the aim point (mm), sin and cos of the angle above the card (30 degrees). */

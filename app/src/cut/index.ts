@@ -18,7 +18,7 @@
 import type { CutResult, PieceSource } from '../build/types';
 import type { CutToolId } from '../model/types';
 import { getPaperType } from '../model/papers';
-import { MARGIN_MIN_MM } from '../model/cutTools';
+import { MARGIN_MAX_MM, MARGIN_MIN_MM } from '../model/cutTools';
 import { hashSeed, Rng } from '../util/random';
 import { bounds, pointInRings, signedArea, type Ring } from '../geometry/polygon';
 import type { Vec2 } from '../model/types';
@@ -96,7 +96,7 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
   const rough = clamp01(Number.isFinite(cut.roughness) ? cut.roughness : 0);
   // negative = cut inside the subject's outline (the piece is the subject shrunk by that much)
   const reqMargin = src.marginMm ?? cut.marginMm ?? 0;
-  let marginMm = Math.max(MARGIN_MIN_MM, Number.isFinite(reqMargin) ? reqMargin : 0);
+  let marginMm = Math.min(MARGIN_MAX_MM, Math.max(MARGIN_MIN_MM, Number.isFinite(reqMargin) ? reqMargin : 0));
   let tt = t0;
   const sb = subjectBounds(src);
   tt = lap(tt, 'bounds');
