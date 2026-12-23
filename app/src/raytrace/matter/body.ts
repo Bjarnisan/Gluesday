@@ -15,9 +15,10 @@ import { MAT_HEIGHT, MAT_MM, MAT_SLOPE } from './fibres';
 import { GLEAM_WGSL } from './gleam';
 import { GLITTER_WGSL } from './glitter';
 import { CREASE_WGSL } from './crease';
+import { DROPS_WGSL } from './drops';
 import { FELT_WGSL } from './felt';
 import { MOST_MARKS, NATURE_WGSL } from './nature';
-import { PRINT_WGSL } from './print';
+import { NOISE_SIDE, PRINT_WGSL } from './print';
 import { MATTER_FLOATS } from './table';
 import { FOIL_PATCH_MM } from '../../three/material/noise';
 import { COLOURS, DEPTHS, DEPTH_ROW } from './walk';
@@ -158,8 +159,9 @@ const CREEP = 0.05;
 const MISSED = 0.055;   // mm
 const HAIRS = 0.3;
 const INK_UNEVEN = 0.2;
+const OWN_INK = 0.1;   // how much more or less of one ink there is in a place, whatever the others do (reference 09, patches beside a ruler)
 const TIPS = 0.0095;   // how much the pale tips add on average: taken off everywhere, so that a print keeps its colour
-${PRINT_WGSL(DEPTHS)}${FELT_WGSL}
+${PRINT_WGSL(DEPTHS)}${DROPS_WGSL(DEPTHS + NOISE_SIDE)}${FELT_WGSL}
 ${NATURE_WGSL}
 ${CREASE_WGSL}
 /** Where the sheet broke: along its creases, and where it was crumpled and smoothed out again (smoothed.ts). */
@@ -208,11 +210,17 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   var ink = clamp(col / max(bare, vec3f(1e-3)), vec3f(1e-3), vec3f(1.0));
   // no two fibres take the same amount, and the densest clumps drink most. (the last term keeps the mean what it was)
   let li = log(ink); let ds = INK_UNEVEN * TONE_SD * li;
-  // the head goes to and fro: bands, a little more and a little less; and the drops of a pale tone lie at random (seen as grain, most in the middle tones)
-  var laid = 0.0; if (m.sheet.w < 1.5) { laid = 0.11 * (vnoise(vec2f(mm.x * 0.02, mm.y / 0.85) + 40.0 * M.seed) - 0.5) + 0.22 * (0.6 * vnoise(pm / 0.17) + 0.4 * vnoise(pm / 0.34 + 9.0) - 0.5) * (1.0 - 0.6 * smoothstep(0.7, 2.4, -(li.x + li.y + li.z) / 3.0)); }
+  // the head goes to and fro: bands, a little more and a little less. Each ink has bands and thin places of its own, so a colour leans to and fro as well
+  var laid = vec3f(0.0); if (m.sheet.w < 1.5) { for (var c = 0; c < 3; c++) { let o = 40.0 * M.seed + 23.0 * f32(c);
+    laid[c] = 0.08 * (vnoise(vec2f(mm.x * 0.02, mm.y / 0.85) + o) - 0.5) + OWN_INK * (0.6 * vnoise(pm / 0.27 + o) + 0.28 * vnoise(pm / 0.8 + o + 9.0) - 0.44); }
+    // (more of one ink where there is less of another: it leans in colour more than in light, else it looks like moss. Greys are mostly black ink: they lean less)
+    let all = vec3f((laid.x + laid.y + laid.z) / 3.0); let dull = max(li.x, max(li.y, li.z)) / min(-1e-3, min(li.x, min(li.y, li.z)));
+    laid = 0.67 * all + (laid - all) * (1.0 - 0.6 * dull * dull); }
   ink = min(vec3f(1.0), exp(li * (1.0 + laid + clamp(INK_UNEVEN * f.tone, -0.45, 0.6) + 0.045 * clamp(blotch + 0.6 * cloud - 0.35, -2.5, 2.5)) - 0.5 * ds * ds));
   // the tips of the fibres that stand out most were hardly wetted
   ink = max(0.7 * ink, mix(ink, vec3f(1.0), 0.16 * smoothstep(1.9, 3.0, high) - TIPS));
+  // (an ink-jet lays each ink in drops of its own, in the mm of the piece, so they turn with it)
+  if (m.sheet.w < 1.5) { ink = dropped(ink, select(mm, uv * M.print.xy, M.print.x > 0.0) + M.print.zw); }
   let z = brokenAt(m, M, uv, mm, px); if (z.x > 0.0) { ink = mix(ink, vec3f(1.0), tornInk(z, m.coat.x > 0.0 || (m.sheet.w > 1.5 && m.sheet.w < 2.5))); }
   return Dye(min(bare, vec3f(0.97)) * old, mix(ink, vec3f(1.0), 0.3 * smoothstep(2.5, 3.4, -high - 0.2 * blotch)));
 }
