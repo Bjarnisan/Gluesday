@@ -11,16 +11,21 @@ import { onEngine } from './engineFor';
 import { shoot } from './shot';
 import { layerScaleXY } from '../engine/layerGeometry';
 import { isBehind, isWindow } from '../model/candle';
+import { cardOutline } from '../cut/cardOutline';
+import { beyondCard, sticksOut } from '../model/cardShapes';
 import { groupIndex } from '../model/groups';
+
 import type { BuildGuide } from '../mech/build';
 import { hasMechanism } from '../mech/tag';
 import type { ID, Project } from '../model/types';
 import { mat3Apply, mat3Invert } from '../render/glkit';
 import { mmToPx, pxToMm } from '../model/units';
 import type { BuiltPiece } from '../build/types';
+import { cutSizeMm } from './choices';
 import { SHEETS, SHEET_MARGIN_MM, type SheetId } from './fold';
 import { setJpegDpi } from './imageMeta';
 import { KIT_LABEL_MM, kitScale, packKit, placeNumbers } from './kit';
+import { onPaper } from './outlineDraw';
 import type { PdfSheet } from './pdf';
 
 const DPI = 300;
@@ -46,6 +51,8 @@ interface KitPiece {
   box: { x: number; y: number; w: number; h: number };
   /** Middle of the piece on the card, mm. */
   at: [number, number];
+  /** The card's own outline cuts something off it. */
+  over: boolean;
 }
 
 /** The pieces of the card, bottom first: that is the order they are glued in. */
@@ -55,6 +62,7 @@ async function collect(engine: Engine, project: Project): Promise<{ pieces: KitP
   const dpi = project.canvas.dpi;
   const pieces: KitPiece[] = [];
   const extras = new Set<string>();
+  const card = project.background.shape ? cardOutline(project) : null;
   for (const layer of project.layers) {
     if (!seen.visible(layer) && !layer.moves?.off) continue;
     // (the pins and the string of a moving part are asked for by name)
@@ -86,6 +94,8 @@ async function collect(engine: Engine, project: Project): Promise<{ pieces: KitP
       const ys = points.map((p) => p[1]);
       const box = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
       const [cx, cy] = mat3Apply(m, box.x + box.w / 2, box.y + box.h / 2);
+      const own = card && !sticksOut(project, layer) ? card : null;
+      if (own && !lands(piece.rings, box, m, own.rings)) continue;
       let prick: KitPiece['prick'];
       const look = resolveLook(project, layer);
       if (look.glue.type === 'stitched') {
@@ -102,11 +112,24 @@ async function collect(engine: Engine, project: Project): Promise<{ pieces: KitP
         return pointInRings(piece.rings, ...at) ? [at] : [];
       }));
       if (dots.length) extras.add('a needle');
-      pieces.push({ ...(dots.length ? { dots } : {}), ...(prick ? { prick } : {}), n: pieces.length + 1, layer: layer.id, name: isBehind(layer) ? `${layer.name} (behind the card)` : layer.name, piece, kx, ky, flipX: !!t.flipX, box, at: [pxToMm(cx, dpi), pxToMm(cy, dpi)] });
+      pieces.push({ ...(dots.length ? { dots } : {}), ...(prick ? { prick } : {}), n: pieces.length + 1, layer: layer.id, name: isBehind(layer) ? `${layer.name} (behind the card)` : layer.name, piece, kx, ky, flipX: !!t.flipX, box, at: [pxToMm(cx, dpi), pxToMm(cy, dpi)], over: !!own && points.some(([x, y]) => !pointInRings(own.rings, ...(mat3Apply(m, x, y) as [number, number]))) });
     }
   }
   const moving = hasMechanism(project.layers) ? await movingParts(engine, project, pieces) : null;
   return { pieces, extras: [...extras, ...(moving?.needs ?? [])], moving };
+}
+
+/** Is any of this piece on a card with a shape? One that lies quite beside it is not on the finished card, so it is not in the kit. */
+function lands(rings: BuiltPiece['rings'], box: KitPiece['box'], m: Parameters<typeof mat3Apply>[0], card: BuiltPiece['rings']): boolean {
+  const on = (x: number, y: number): boolean => pointInRings(card, ...(mat3Apply(m, x, y) as [number, number]));
+  if (rings.some((r) => r.some(([x, y]) => on(x, y)))) return true;
+  // (a large sheet can lie over the whole card with its own edge outside it)
+  const N = 16;
+  for (let i = 1; i < N; i++) for (let j = 1; j < N; j++) {
+    const x = box.x + (box.w * i) / N, y = box.y + (box.h * j) / N;
+    if (pointInRings(rings, x, y) && on(x, y)) return true;
+  }
+  return false;
 }
 
 /** Folds, holes and steps for the parts that move. */
@@ -369,7 +392,15 @@ export async function makeKit(project: Project, cardMm: [number, number], sheet:
   const face = await shot({ ...project, layers: project.layers.filter(isWindow) });
   const threads = cardPrick(project);
   const pins = cardDots(project);
-  const printFace = !isPlain(face) || threads.length > 0 || pins.length > 0;
+  // (a card with a shape is always printed: its outline is what one cuts along)
+  const shape = project.background.shape;
+  const printFace = !!shape || !isPlain(face) || threads.length > 0 || pins.length > 0;
+  /** A picture that ends at the card's own outline, with the line round it: where to draw it for a card at (x, y), `mm` = sheet px for one mm of the card. */
+  const outlined = (img: ImageBitmap, room: number, x: number, y: number, mm: number): [OffscreenCanvas, number, number, number, number] => {
+    const ppm = img.width / (cw + 2 * room), pad = 1, { canvas } = onPaper(img, { pxPerMm: ppm, padMm: pad, runMm: 0, line: true });
+    const off = (room + Math.round(pad * ppm) / ppm) * mm;
+    return [canvas, x - off, y - off, (canvas.width / ppm) * mm, (canvas.height / ppm) * mm];
+  };
   const [guide, g] = page(sheet);
   const picW = Math.min(s.shortMm - 2 * SHEET_MARGIN_MM, cw * scale, 150);
   const k = picW / cw;
@@ -377,10 +408,14 @@ export async function makeKit(project: Project, cardMm: [number, number], sheet:
   const left = (s.shortMm - picW) / 2;
   const top = SHEET_MARGIN_MM + 14;
   label(g, 'How it goes together', px(s.shortMm / 2), px(SHEET_MARGIN_MM), 7);
-  g.drawImage(finished, px(left), px(top), px(picW), px(picH));
-  g.strokeStyle = '#999999';
-  g.lineWidth = 2;
-  g.strokeRect(px(left), px(top), px(picW), px(picH));
+  const beyond = beyondCard(project);
+  if (beyond) g.drawImage(...outlined(finished, pxToMm(beyond.px, project.canvas.dpi), px(left), px(top), px(k)));
+  else {
+    g.drawImage(finished, px(left), px(top), px(picW), px(picH));
+    g.strokeStyle = '#999999';
+    g.lineWidth = 2;
+    g.strokeRect(px(left), px(top), px(picW), px(picH));
+  }
   // (what lies behind a cover or in a pocket is named on the page about the moving parts, not here)
   const shown = pieces.filter((p) => !moving?.inside.includes(p.layer));
   const dpi = project.canvas.dpi;
@@ -389,7 +424,8 @@ export async function makeKit(project: Project, cardMm: [number, number], sheet:
     return spot ? [pxToMm(spot[0], dpi) * k, pxToMm(spot[1], dpi) * k] : [p.at[0] * k, p.at[1] * k];
   }), picW, picH).forEach(([x, y], i) => badge(g, shown[i].n, px(left + x), px(top + y)));
   let line = top + picH + 6;
-  const size = `${Math.round(cw * scale)} × ${Math.round(ch * scale)} mm`;
+  const [sw, sh] = shape ? cutSizeMm({ ...project, layers: [] }) : [cw, ch];
+  const size = `${Math.round(sw * scale)} × ${Math.round(sh * scale)} mm`;
   const all = ['scissors', 'a glue stick', ...extras];
   const words = [
     'Cut the pieces out along the thin lines. Glue them on in number order, 1 first.',
@@ -397,6 +433,7 @@ export async function makeKit(project: Project, cardMm: [number, number], sheet:
     ...(extras.includes('a needle') ? ['Where there are dots, prick a hole with the needle. Then stand a light behind the card and the picture shines.'] : []),
     ...(moving ? [`Not the parts that move: how they are put together is on the next sheet.${moving.inside.length ? ' It also names the pieces hidden behind them.' : ''}`] : []),
     printFace ? `The card itself: cut out the last sheet (${size}).` : `The card itself: white card stock, ${size}.`,
+    ...(pieces.some((p) => p.over) ? ['What reaches over the edge of the card: cut it off along the card.'] : []),
     `You also need: ${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}.`,
     ...(scale < 0.995 ? [`Everything is ${Math.round(scale * 100)}% of its real size, so that it fits this paper.`] : []),
   ];
@@ -439,10 +476,13 @@ export async function makeKit(project: Project, cardMm: [number, number], sheet:
     const [c, ctx] = page(sheet);
     const x = px((s.shortMm - cw * scale) / 2);
     const y = px((s.longMm - ch * scale) / 2);
-    ctx.drawImage(face, x, y, px(cw * scale), px(ch * scale));
-    ctx.strokeStyle = '#555555';
-    ctx.lineWidth = px(0.25);
-    ctx.strokeRect(x, y, px(cw * scale), px(ch * scale));
+    if (shape) ctx.drawImage(...outlined(face, 0, x, y, px(scale)));
+    else {
+      ctx.drawImage(face, x, y, px(cw * scale), px(ch * scale));
+      ctx.strokeStyle = '#555555';
+      ctx.lineWidth = px(0.25);
+      ctx.strokeRect(x, y, px(cw * scale), px(ch * scale));
+    }
     drawDots(ctx, pins.map(([u, v]): [number, number] => [x + px(u * scale), y + px(v * scale)]), px(1));
     for (const plan of threads) {
       const to = ([u, v]: [number, number]): [number, number] => [x + px(u * scale), y + px(v * scale)];

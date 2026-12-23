@@ -17,4 +17,14 @@ describe('handStroke', () => {
       expect(s.p).toBeLessThanOrEqual(1);
     }
   });
+  it('a drawn scribble turns in small loops; laid-out letters keep their curve', () => {
+    const points = [[0, 0], [30, 0], [30, 1.7], [0, 1.7], [0, 3.4], [30, 3.4]];
+    const past = (drawn?: boolean) => Math.max(...handStroke({ tool: 'felt', color: '#000000', widthMm: 2, points, skill: 0.9, shake: 0, drawn }, 0).map((s) => Math.max(s.x - 30, -s.x)));
+    expect(past(true)).toBeGreaterThan(0.3);
+    expect(past(true)).toBeLessThan(1.3);
+    expect(past()).toBeGreaterThan(3);
+    // (evenly spaced points: no difference at all)
+    const even = { ...stroke(0.5), points: [[0, 0], [5, 1], [10, 0], [14, 3]] };
+    expect(handStroke({ ...even, drawn: true }, 0)).toEqual(handStroke(even, 0));
+  });
 });

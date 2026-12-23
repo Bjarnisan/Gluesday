@@ -2,13 +2,15 @@
 import type { Sheet3D } from '../../three/scene3d';
 import type { V3 } from '../scene';
 import type { EdgeLook } from './edges';
+import { tearBand } from './bare';
 import { messOf } from './life';
 import { fringeOf } from '../../three/scene3d/fringe';
 import { bandAt } from './tear';
 
-/** The width of the pale band at a spot of the outline (mm), from the piece's own two lines; none where the back skin came away. */
-function tearLines(s: Sheet3D): EdgeLook['tear'] {
-  const p = s.piece, mm = s.material.mmPerTexel;
+/** The width of the pale band at a spot of the outline (mm), from the two lines of the piece, or of the card; none where the back skin came away. */
+function tearLines(s: Sheet3D, cardMm?: readonly [number, number]): EdgeLook['tear'] {
+  const p = s.piece, mm = s.material.mmPerTexel, own = s.tear;
+  if (own && cardMm) return { gap: (u, v) => { const b = tearBand(own, u * cardMm[0], -v * cardMm[1]); return b.back > 0.5 ? 0 : b.gap; }, thick: s.material.thicknessMm };
   if (!p) return undefined;
   const gap = (u: number, v: number): number => {
     const x = Math.min(p.width - 1, Math.max(0, Math.floor(u * p.width))), y = Math.min(p.height - 1, Math.max(0, Math.floor(v * p.height))), k = 4 * (y * p.width + x);
@@ -23,11 +25,11 @@ function tearLines(s: Sheet3D): EdgeLook['tear'] {
  * few hundredths of a millimetre, copy paper less than card, and carries a loose fibre of 0.1-0.4 mm every millimetre or so; a tear
  * is a mat of them, some thirty a millimetre, most under 0.1 mm, hardly one as long as the paper's own fibres (reference 03 rainbow-dyed-through: seen whole, a paler band without hairs).
  */
-export function edgeLookOf(s: Sheet3D): EdgeLook {
+export function edgeLookOf(s: Sheet3D, cardMm?: readonly [number, number]): EdgeLook {
   const m = s.material, t = m.thicknessMm, fuzz = m.paper.edgeFuzz, seed = m.seed ^ 0x2e6b;
   // the card came from a machine; a folded-over flap was cut with its piece
   const mess = s.kind === 'card' ? 0.4 : messOf(s.piece?.look.cut.skill ?? 0.5), some = 0.35 + 0.65 * mess;
-  if (m.cut === 'torn') return tornLook(s);
+  if (m.cut === 'torn') return tornLook(s, cardMm);
   const clean = m.cut === 'laser' || m.cut === 'clean' ? 0.35 : m.cut === 'knife' ? 0.55 : 1;
   const cut: EdgeLook = {
     bulge: 0.05 * t, rough: (0.006 + 0.09 * t) * some * clean, burr: Math.min(0.045, 0.012 + 0.11 * t) * some * clean,
@@ -39,13 +41,13 @@ export function edgeLookOf(s: Sheet3D): EdgeLook {
 }
 
 /** The edge a tear leaves. */
-function tornLook(s: Sheet3D): EdgeLook {
+function tornLook(s: Sheet3D, cardMm?: readonly [number, number]): EdgeLook {
   const m = s.material, t = m.thicknessMm, fuzz = m.paper.edgeFuzz, seed = m.seed ^ 0x2e6b;
   // single fibres that lie flat; a dyed-through sheet has a finer, denser nap of its own colour (reference 03)
   const dyed = !!m.paper.dyedThrough;
   const long = m.paper.tearFiberMm;
   // (copy paper: a few hairs one can count, as thick as a real fibre; reference 03 black-paper-jagged-tear)
-  return { bulge: 0.004, rough: 0.02 + 0.05 * t, burr: 0, lie: 0.25, shreds: dyed ? 45 : 12, hairs: dyed ? 30 : 11 + 4 * fuzz, hairMm: dyed ? 0.04 + 0.035 * long : 0.1 + 0.03 * long, hairMax: dyed ? 0.3 * long : 0.25 + 0.2 * long, hairR: dyed ? 0.003 : 0.0055, band: 0.6 * m.tornBandMm, tear: tearLines(s), long: fringeOf(m.paper.id), seed };
+  return { bulge: 0.004, rough: 0.02 + 0.05 * t, burr: 0, lie: 0.25, shreds: dyed ? 45 : 12, hairs: dyed ? 30 : 11 + 4 * fuzz, hairMm: dyed ? 0.04 + 0.035 * long : 0.1 + 0.03 * long, hairMax: dyed ? 0.3 * long : 0.25 + 0.2 * long, hairR: dyed ? 0.003 : 0.0055, band: 0.6 * m.tornBandMm, tear: tearLines(s, cardMm), long: fringeOf(m.paper.id), seed };
 }
 
 /** How much of the outline at a uv is the ripped run, 0..1: its second line (field G, below 0) on a millimetre around the spot. */

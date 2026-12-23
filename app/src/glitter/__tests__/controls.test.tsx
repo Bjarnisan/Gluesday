@@ -53,8 +53,8 @@ import { GlitterFlyout } from '../ui/GlitterFlyout';
 import { InkPicker } from '../ui/InkPicker';
 import { createGlitterLayer, GLITTER_INKS, GLITTER_SIZES, isHoloInk, MIX_SHARE_MAX, MIX_SHARE_MIN, MIX_SHARE_OFF, normalizeGlitterLayer, normalizeMix, normBlowAngle, normBlowDir } from '../model';
 import { GLITTER_TEXT, blowStepHintFor, blownTo } from '../text';
-import { addLattice, decodeDeposit, DepositError, emptyDeposit, encodeDeposit, MAX_TOTAL_SLOTS, SIZE_PITCH_MM } from '../deposit/format';
-import { BlowJob, windOf } from '../sim/blow';
+import { addLattice, decodeDeposit, depositCounts, DepositError, emptyDeposit, encodeDeposit, MAX_TOTAL_SLOTS, SIZE_PITCH_MM } from '../deposit/format';
+import { windOf } from '../sim/blowDir';
 import { blowDirForSkill, glitterSkillEffects } from '../skill';
 import { sheenOf } from '../render/look';
 import { runPour } from '../sim/port';
@@ -152,33 +152,25 @@ describe('free blow angle', () => {
   it('a blow at 30 degrees sends the loose flakes up and to the right, not straight up', () => {
     const f = fieldOfGlue();
     const p = pourCover(f, 11, { skill: 0.5, patchiness: 0 }).deposit;
-    const run = (dirDeg: number) => blowNow(structuredClone(p), f, { seed: 5, turbulence: 0, strength: 'normal', effects: { ...fx(0.5), patchiness: 0 }, dirDeg }).deposit;
-    const mean = (d: typeof p) => {
-      let sx = 0;
-      let n = 0;
-      for (const l of d.lattices) for (let j = 0; j < l.h; j++) for (let i = 0; i < l.w; i++) {
-        const c = (l.data[j * l.w + i] & 0x1c) >> 2;
-        if (c) {
-          sx += (i + 0.5) * l.pitchMm * c;
-          n += c;
-        }
-      }
-      return n ? sx / n : 0;
-    };
+    const run = (dirDeg: number) => blowNow(structuredClone(p), f, { seed: 5, turbulence: 0, strength: 'normal', effects: { ...fx(0.5), patchiness: 0 }, dirDeg });
     const top = run(0);
     const free = run(30);
-    expect(sameBytes(encodeDeposit(top), encodeDeposit(free))).toBe(false);
+    expect(sameBytes(encodeDeposit(top.deposit), encodeDeposit(free.deposit))).toBe(false);
     // determinism: the same free blow twice is the same bytes
-    expect(sameBytes(encodeDeposit(free), encodeDeposit(run(30)))).toBe(true);
-    // the flakes that are left loose lean right of where a straight-up blow leaves them (or go off the right edge)
-    expect(mean(free)).toBeGreaterThanOrEqual(mean(top) - 1e-9);
+    expect(sameBytes(encodeDeposit(free.deposit), encodeDeposit(run(30).deposit))).toBe(true);
+    // more glitter leaves over the right edge than with a straight-up blow, and most still leaves over the top
+    // (the few per cent that stay do not say which way the wind went: they lie where the breath was weak)
+    expect(free.stats.exits.right).toBeGreaterThan(top.stats.exits.right * 1.5);
+    expect(free.stats.exits.right).toBeGreaterThan(free.stats.exits.left * 3);
+    expect(free.stats.exits.top).toBeGreaterThan(free.stats.exits.bottom * 3);
   });
 
-  it('a BlowJob accepts a free angle and finishes', () => {
+  it('a blow accepts a free angle and clears glitter', () => {
     const f = fieldOfGlue();
     const p = pourCover(f, 2).deposit;
-    const job = new BlowJob(p, f, { seed: 1, strength: 'normal', effects: glitterSkillEffects(0.5), dirDeg: 61 });
-    expect(job.breaths.length).toBeGreaterThan(0);
+    const before = depositCounts(p).loose;
+    const b = blowNow(p, f, { seed: 1, strength: 'normal', effects: glitterSkillEffects(0.5), dirDeg: 61 });
+    expect(depositCounts(b.deposit).loose).toBeLessThan(before);
   });
 
   it('Daycare turns a free angle with a downward part sideways, on the same side; other levels keep it', () => {

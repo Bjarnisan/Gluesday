@@ -110,7 +110,15 @@ export interface SheetMaterial {
   seed: number;
 }
 
+/** The two lines of a tear in numbers: the channels of a torn piece's fields (build/types.ts) at sheet mm, v up. `mm`: what one unit of theirs is. */
+export interface SheetTear {
+  mm: number;
+  field(ch: number, u: number, v: number): number;
+}
+
 export interface Sheet3D {
+  /** (final picture) The card itself, torn: a piece has these lines in its own fields. */
+  tear?: SheetTear;
   /** (final picture) It was on the card when that was crumpled: its print has cracked where Scene3D.cracks says. */
   cracked?: boolean;
   /** Stable: 'card', '<layerId>/<pieceKey>', with '#flap0' etc. */

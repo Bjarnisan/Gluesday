@@ -304,6 +304,22 @@ describe('the second line of a tear', () => {
     expect(mean(v.map((x) => ((x - m) / q) ** 4))).toBeGreaterThan(2.2);
   });
 
+  it('fibre skips lean: hardly any stands upright as the wall of a square step', () => {
+    // (a jump within one sample of 0.04 mm is a wall; before, every skip was one)
+    const count = (lean: boolean): { walls: number; spread: number } => {
+      let walls = 0, spread = 0;
+      for (let seed = 1; seed <= 20; seed++) {
+        const s = fibreSkips(seed, 6000, 0.04, 0.11, lean);
+        for (let i = 1; i < s.length; i++) if (Math.abs(s[i] - s[i - 1]) > 0.12) walls++;
+        spread += sd(Array.from(s)) / 20;
+      }
+      return { walls, spread };
+    };
+    const was = count(false), is = count(true);
+    expect(is.walls / was.walls).toBeLessThan(0.2);
+    expect(Math.abs(is.spread / was.spread - 1)).toBeLessThan(0.05); // (as ragged as ever)
+  });
+
   it('grain: across the fibres the edge is more ragged, by the root of the tear ratio', () => {
     expect(raggedness(1, 2.6) / raggedness(0, 2.6)).toBeCloseTo(Math.sqrt(2.6), 6);
     expect(raggedness(0.5, 1)).toBe(1);

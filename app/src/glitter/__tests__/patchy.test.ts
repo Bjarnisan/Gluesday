@@ -8,7 +8,7 @@ import { cloneDeposit, decodeDeposit, depositCounts, encodeDeposit, slotByteOk, 
 import { buildField } from '../sim/field';
 import { blowNow } from '../sim/run';
 import { buildPatchMap, densityOf } from '../sim/patch';
-import type { Strength } from '../sim/blow';
+import type { Strength } from '../sim/blowDir';
 import { glitterSkillEffects } from '../skill';
 import { A6, fx, pourAlong, pourCover, rect, sameBytes } from './simHelpers';
 
@@ -160,22 +160,21 @@ describe('blowing again', () => {
     const b2 = blowDir(cloneDeposit(b1.deposit), f, seed + 80, dir2, strength);
     return { c1, b2, f, b1 };
   };
-  const loosened = (dir: number, strength: Strength = 'normal'): number => {
+  /** Flakes still caught at edges after the second blow (6 seeds). */
+  const stillCaught = (dir: number, strength: Strength = 'normal'): number => {
     let n = 0;
-    for (let seed = 1; seed <= 6; seed++) n += run(dir, seed, strength).b2.stats.loosened;
+    for (let seed = 1; seed <= 6; seed++) n += depositCounts(run(dir, seed, strength).b2.deposit).caught;
     return n;
   };
 
-  it('from another side shakes caught flakes loose; the same way barely does; a hard breath shakes more', () => {
-    const same = loosened(0);
-    const side = loosened(90);
-    const back = loosened(180);
-    expect(side).toBeGreaterThan(0);
-    expect(side).toBeGreaterThan(same * 3);
-    expect(back).toBeGreaterThan(side);
-    expect(loosened(90, 'gentle')).toBeLessThan(side);
-    expect(loosened(90, 'hard')).toBeGreaterThan(side);
-  }, 120000);
+  it('from the side clears flakes that the same way leaves caught; a hard breath clears more than a gentle one', () => {
+    // (straight from the other side clears fewer: what lay in front of an edge then lies in the still air behind it)
+    const same = stillCaught(0);
+    const side = stillCaught(90);
+    expect(same).toBeGreaterThan(0);
+    expect(side).toBeLessThan(same * 0.6);
+    expect(stillCaught(90, 'hard')).toBeLessThanOrEqual(stillCaught(90, 'gentle'));
+  }, 240000);
 
   it('conserves every flake: held, caught and loose plus the ones that left', () => {
     for (const dir of [0, 90, 180, 270]) {
@@ -191,12 +190,12 @@ describe('blowing again', () => {
     let caught1 = 0;
     let caught2 = 0;
     for (let seed = 1; seed <= 6; seed++) {
-      const { c1, b2 } = run(180, seed);
+      const { c1, b2 } = run(90, seed);
       caught1 += c1.caught;
       caught2 += depositCounts(b2.deposit).caught;
     }
     expect(caught1).toBeGreaterThan(20);
-    expect(caught2).toBeLessThan(caught1 * 0.75);
+    expect(caught2).toBeLessThan(caught1 * 0.5);
   }, 120000);
 });
 

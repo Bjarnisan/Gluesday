@@ -133,6 +133,12 @@ fn absorption(depth: f32, col: vec3f) -> vec3f {
 }
 /** Colour of the sheet itself, and what of white the ink on it leaves (there and back), at a point of its face. */
 struct Dye { base: vec3f, ink: vec3f };
+/** What a share more of dye does to each colour of light, in ln, in luminance as much as if all became darker alike. (More dye takes little from the light a sheet throws back anyway and
+ *  most from the rest: d ln R = -(1 - R) / (1 + R) per share. So blue has deeper and paler blue in it, not grey patches. Measured on references 08 kids-cutout-collage-flowers.) */
+fn dyeShare(col: vec3f) -> vec3f {
+  let Y = vec3f(0.2126, 0.7152, 0.0722) * max(col, vec3f(1e-3)); let K = (1.0 - col) / (1.0 + col);
+  return K * (Y.x + Y.y + Y.z) / max(dot(Y, K), 1e-3);
+}
 /** How far one mm on the card is in the picture of the sheet (its two columns); 0 = not known. Set by BODY_STEP. */
 var<private> uvMm: mat2x2f;
 /** Ink creeps along the fibres before it dries: the picture is looked up a little beside the point, so edges in it fray. mm */
@@ -167,12 +173,10 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   let bare = m.sheet.rgb;
   if (!printed) {
     // dye settles where the pulp is dense. White has none to settle
-    // (more dye takes little from the light a sheet throws back anyway and most from the rest: d ln R = -(1 - R) / (1 + R) per share of dye. So blue has deeper and
-    // paler blue in it, not grey patches. Measured on references 08 kids-cutout-collage-flowers; a quarter is plain light and dark. In luminance the same as before)
+    // (a quarter is plain light and dark)
     var cl = m.form.y * cloud + m.form.z * blotch; let own = clamp(dot(col, vec3f(0.2126, 0.7152, 0.0722)), 0.02, 1.0);
     if (M.pulp.x > 0.0) { cl += M.pulp.x * flocs(M, mm, M.pulp.y); }
-    let Y = vec3f(0.2126, 0.7152, 0.0722) * max(col, vec3f(1e-3)); let K = (1.0 - col) / (1.0 + col);
-    var c = col * exp(cl * min(-log(own), 1.0) * (0.25 + 0.75 * K * (Y.x + Y.y + Y.z) / max(dot(Y, K), 1e-3)));
+    var c = col * exp(cl * min(-log(own), 1.0) * (0.25 + 0.75 * dyeShare(col)));
     if (M.nature.w > 0.0) { let k = HAIRS * M.nature.w * hairs(M, mm, px) * min(-log(own), 1.0); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(k, 0.0, 0.6)) * exp(min(k, 0.0)); }
     let t = markTone(M, mm); c = mix(c, sqrt(max(c, vec3f(1e-4))) * 0.94, clamp(t.y * min(-log(own), 1.0), 0.0, 0.5)) * (1.0 - t.x * vec3f(0.9, 1.0, 1.15));
     // undyed specks, 0.1 to 0.2 mm, at random (as Standard's: render/shaders/piece.ts)
@@ -209,7 +213,8 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
   let d0 = dyeAt(m, M, uv, p.xy, px, f0);
   // a fibre that took up less dye is paler, one that took more deeper
   // (uneven dye makes a sheet paler on average, dark colours most: the mean stays what the sheet looks like)
-  let lc = vec3f(log(clamp(dot(d0.base, vec3f(0.2126, 0.7152, 0.0722)), 0.02, 1.0)));   // (darker and lighter, in one hue: more and less dye made yellow orange and green)
+  // (not by the whole colour once more: that made yellow orange and green. And not all colours alike: that made blue pale and grey, like felt)
+  let lc = log(clamp(dot(d0.base, vec3f(0.2126, 0.7152, 0.0722)), 0.02, 1.0)) * (0.1 + 0.9 * dyeShare(d0.base));
     let ds = M.dye * TONE_SD * lc;
   // (where strands lie the sheet is denser: less gets through)
   var deep = M.depth; if (M.pad1 > 0.0) { let t = strandsAt(m, weaveOf(m), ownPlace(m, p.xy), px); deep *= 1.0 + M.pad1 * max(t.x, t.y); }
@@ -320,14 +325,14 @@ export const BODY_STEP = /* wgsl */ `
       }
 /*!*//*?chips*/      if (paint.x < 0.0 && skinHit == 0u && m.paper > 0.5 && m.extra.x > 0.0 && abs(ng.z) > 0.5) {
         // glitter card: chips all over, in dyed glue
-        let k = chipAt(p.xy, m.extra.x * 1.25, m.fleck.w, 3, 0.95, 0.42, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
         var dye = m.color; if (m.layer >= 0) { dye *= textureSampleLevel(atlas, samp, m.uv.xy + uv * m.uv.zw, m.layer, 0.0).rgb; }
+        let k = chipAt(p.xy, m.extra.x * mix(0.8, 1.25, cardBright(dye)), m.fleck.w, 3, 0.95, 0.42, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
         s.k = 0.0; s.T = vec3f(0.0); s.pT = 0.0;
-        let bare = k.on && cardBare(k);
-        if (k.on && walkRand() < select(CARD_GLOW, BARE_GLOW, bare) + 0.3 * cardLight(dye)) { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = cardGlow(k, dye, bare); s.n = normalize(nOut - vec3f(0.6 * k.lean * sign(ng.z), 0.0)); s.nd = s.n; }
+        dye = cardDye(dye); let bare = k.on && cardBare(k, dye);
+        if (k.on && walkRand() < select(CARD_GLOW, bareGlow(dye), bare) + 0.3 * cardLight(dye)) { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = cardGlow(k, dye, bare); s.n = normalize(nOut - vec3f(0.6 * k.lean * sign(ng.z), 0.0)); s.nd = s.n; }
         else if (k.on) {
           var bent = normalize(nOut - vec3f(k.lean * sign(ng.z), 0.0)); if (dot(bent, wo) < 0.05) { bent = nOut; }
-          s.n = bent; s.nd = bent; s.a = select(CHIP_ROUGH, BARE_ROUGH, bare); s.w = 1.0; s.m = 1.0; s.R = vec3f(0.0); s.pS = 1.0; s.F0 = chipMirrors(select(dye, vec3f(0.92), bare), clamp(dot(bent, wo), 0.0, 1.0), k.deep);
+          s.n = bent; s.nd = bent; s.a = select(CHIP_ROUGH, bareRough(dye), bare); s.w = 1.0; s.m = 1.0; s.R = vec3f(0.0); s.pS = 1.0; s.F0 = chipMirrors(select(dye, vec3f(0.92), bare), clamp(dot(bent, wo), 0.0, 1.0), k.deep);
         } else { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = 0.8 * dye; s.n = nOut; s.nd = nOut; }
         if (b == 0u) { sN += vec4f(s.n - ns, 0.0); sA += vec4f(thr / fair * (s.F0 + s.R - col), 0.0); }
       }
