@@ -118,13 +118,16 @@ export function shareWith(p: Placed, second: RtLight, { w, h, mid }: Sheet, haze
 export const litBy = (p: Placed, at: V3, inWay: readonly Blocker[] = []): number =>
   p.lamps.reduce((a, l) => a + luminance(l.radiance) * seenOf(l, at, inWay), 0) + p.suns.reduce((a, l) => a + luminance(l.color), 0);
 
-/** What a white sheet shows of the room (makeSky with its usual share), in the room's colour. */
-export const hazeOf = (p: Placed, tint: V3): V3 => mul(tint, ((ROOM_SHARE / (1 - ROOM_SHARE)) * p.white) / Math.max(1e-6, luminance(tint)));
+/** What a white sheet shows of the room by its share in this shot, before the lamps are changed against it (light.ts shareOut). warm: keptWarmth. */
+export const hazeOf = (p: Placed, mid: V3, warm: V3): V3 => tinted(p.shotTint, warm, (litBy(p, mid) * p.room) / (1 - p.room));
+/** And after that: the room picture as it is made. */
+export const hazeIn = (p: Placed, warm: V3): V3 => tinted(p.roomTint, warm, (p.white * ROOM_SHARE) / (1 - ROOM_SHARE));
+const tinted = (a: V3, b: V3, y: number): V3 => { const c = a.map((x, k) => x * b[k]) as V3; return mul(c, y / Math.max(1e-6, luminance(c))); };
 
-/** How strongly the colour changes over the card in this shot: every size alike, the calmest is nearly even. */
-export const wanted = (r: Dice): number => CHANGE[0] + (CHANGE[1] - CHANGE[0]) * r('change');
+/** How strongly the colour changes over the card in this shot: every size alike, the calmest is nearly even. The first shot of a card shows it clearly, not strongly. */
+export const wanted = (r: Dice, shot = 1): number => (shot ? CHANGE[0] + (CHANGE[1] - CHANGE[0]) * r('change') : 0.14 + 0.07 * r('change'));
 
-/** The second light of a shot without a room round it. */
-export function addSecond(p: Placed, at: Sheet, haze: V3, r: Dice): V3 {
-  return shareWith(p, across(p, at, r), at, haze, wanted(r)).balance;
+/** The second light of a shot without a room round it. The camera takes the colour of the middle away by itself (light.ts whiteAt). */
+export function addSecond(p: Placed, at: Sheet, warm: V3, r: Dice, shot = 1): void {
+  shareWith(p, across(p, at, r), at, hazeOf(p, at.mid, warm), wanted(r, shot));
 }

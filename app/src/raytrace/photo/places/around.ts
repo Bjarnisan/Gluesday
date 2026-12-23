@@ -123,5 +123,5 @@ export function furnish(rt: RtScene, at: RoomAt): { balance: V3; settled: Settle
   }
   const day = byDay(lamps), second = day && at.points.length <= 4 && light('style') < 0.5 ? overhead(at, who.phone, light) : across(lamps, { ...at, eye: cameras[0].eye }, light);
   if (second.shape === SHAPE.window) inWay.push(...bars(second));
-  return shareWith(lamps, second, at, at.haze, wanted(light), inWay, open);
+  return shareWith(lamps, second, at, at.haze, wanted(light, at.shot), inWay, open);
 }

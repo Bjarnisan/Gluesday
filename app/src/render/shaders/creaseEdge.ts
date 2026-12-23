@@ -3,17 +3,18 @@
  * first crumpled card is drawn: one where the picture holds what is around the card (a table), one where the card is alone.
  */
 import { OUT_MM } from '../../crumple/edge';
+import { CARD_TEAR } from './cardTear';
 import { HEADER } from './common';
 import { DESK_SHADOW } from './desk';
 
-const EDGE = /* glsl */ `
-uniform sampler2D u_edge;    // where the picture of this place comes from: dx, dy; height of the paper (mm)
+const edge = (torn: boolean): string => /* glsl */ `
+${torn ? CARD_TEAR : ''}uniform sampler2D u_edge;    // where the picture of this place comes from: dx, dy; height of the paper (mm)
 uniform vec2 u_cardMm;
 uniform sampler2D u_burn;    // a = burnt away
 uniform float u_burnt;
 vec3 back(vec2 p) { return textureLod(u_edge, (p + ${OUT_MM.toFixed(1)}) / (u_cardMm + ${(2 * OUT_MM).toFixed(1)}), 0.0).xyz; }
 /** Millimetres outside the card (below 0 = inside), for a place in the flat picture. */
-float outside(vec2 q) { vec2 d = abs(q - 0.5 * u_cardMm) - 0.5 * u_cardMm; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
+float outside(vec2 q) { ${torn ? 'if (u_tearA.x > 0.5) return -cardTearAt(q * u_pxPerMm, u_cardMm * u_pxPerMm).r / u_pxPerMm; ' : ''}vec2 d = abs(q - 0.5 * u_cardMm) - 0.5 * u_cardMm; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
 float hole(vec2 q) { return u_burnt > 0.5 ? textureLod(u_burn, clamp(q / u_cardMm, 0.0, 1.0), 0.0).a : 0.0; }
 /** How much of a pixel is card. (The distance can change faster than the place does, where the paper is drawn together.) */
 float cover(float far, float pix) {
@@ -52,7 +53,8 @@ uniform sampler2D u_pic, u_high, u_table;   // the finished scene, its heights, 
 uniform vec4 u_map;          // mm of the picture's first pixel (its corner), mm per pixel
 uniform vec2 u_slope;        // towards the lamp
 uniform float u_cast;        // how dark the shadow of a raised edge is (0 = there is nothing it could fall on)
-${EDGE}
+uniform float u_pxPerMm;
+${edge(true)}
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy), last = textureSize(u_pic, 0) - 1;
   vec2 p = u_map.xy + gl_FragCoord.xy * u_map.zw;
@@ -72,9 +74,14 @@ void main() {
   if (a < 1.0) {
     vec2 c = q - 0.5 * u_cardMm, over = abs(c) - 0.5 * u_cardMm, off = q;
     float least = 1.2 * pix;
-    if (open < 0.004 && far < least) { if (over.x > over.y) off.x += sign(c.x) * (least - over.x); else off.y += sign(c.y) * (least - over.y); }
+    if (u_tearA.x > 0.5) {
+      // beside a torn edge, clear of its fibres
+      vec2 g = vec2(outside(q + vec2(0.2, 0.0)), outside(q + vec2(0.0, 0.2))) - far;
+      if (open < 0.004) off += g / max(length(g), 1e-4) * max(0.35 - far, 0.0);
+    } else if (open < 0.004 && far < least) { if (over.x > over.y) off.x += sign(c.x) * (least - over.x); else off.y += sign(c.y) * (least - over.y); }
     ivec2 there = clamp(ivec2((off - u_map.xy) / u_map.zw), ivec2(0), last);
     vec3 lit = texelFetch(u_pic, there, 0).rgb / max(texelFetch(u_table, there, 0).rgb, vec3(0.02));
+    if (u_tearA.x > 0.5) lit = min(lit, vec3(1.0));
     lit = min(clamp(lit, 0.0, 4.0), vec3(1.0 - u_cast * shaded(p, u_slope)) * max(lit, vec3(1.0)));
     vec3 around = texelFetch(u_table, at, 0).rgb * lit;
     o_color = vec4(mix(around, card.rgb, a), 1.0);
@@ -99,7 +106,7 @@ uniform vec2 u_last;         // the last texel of the picture
 uniform vec3 u_light;        // towards the lamp
 uniform vec2 u_share;        // how much of the desk's light comes from the lamp, and from everywhere
 uniform float u_shade;
-${EDGE}
+${edge(false)}
 ${DESK_SHADOW}
 void main() {
   vec2 dev = u_file > 0.5 ? gl_FragCoord.xy : vec2(gl_FragCoord.x, u_vp.y - gl_FragCoord.y);

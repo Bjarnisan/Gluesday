@@ -2,16 +2,29 @@
  * The tools that belong to a card: scissors if it was cut with them, a glue stick or a bottle of white glue if it was glued with one,
  * a crayon if something is drawn on it, a needle if it is sewn. No names and no words on any of them. Each lies on z = 0.
  */
-import type { RtMaterial, V3 } from '../../scene';
+import type { RtMaterial, RtTexture, V3 } from '../../scene';
 import { Body, lathe, linear, stuff, sweep, upOf } from './mesh';
 import type { Bit } from './bits';
 
 const pick = <T>(rnd: () => number, list: readonly T[]): T => list[Math.floor(rnd() * list.length)];
 const plastic = (hex: string): RtMaterial => stuff(linear(hex), 0.14, 0.045);
 
+/** The fine lines a grinding wheel leaves along a blade: light and dark across it (u runs along, v across). */
+export function brushed(rnd: () => number): RtTexture {
+  const w = 16, h = 128, data = new Uint8Array(w * h * 4);
+  const lines = Array.from({ length: h }, () => rnd());
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const g = 255 - 110 * lines[y] * lines[y] - 12 * rnd();
+    data.set([g, g, g, 255], (y * w + x) * 4);
+  }
+  return { width: w, height: h, data };
+}
+
 /** Ordinary scissors, lying a little open: two steel blades crossing at a screw, two plastic loops. The pivot is at 0, 0. */
-export function scissors(rnd: () => number): Bit {
-  const steel = stuff([0.3, 0.31, 0.32], 0.33, 0.04, { metal: 1 }), dark = stuff([0.14, 0.14, 0.15], 0.4, 0.04, { metal: 1 });
+export function scissors(rnd: () => number, grain: number): Bit {
+  // (grey, not white: a steel as bright as the real one mirrors this room's ceiling and reads as white plastic)
+  const steel = stuff([0.23, 0.24, 0.26], 0.2, 0.04, { metal: 1, texture: grain }), ground = stuff([0.5, 0.51, 0.53], 0.11, 0.04, { metal: 1, texture: grain });
+  const side = stuff([0.09, 0.09, 0.1], 0.3, 0.04, { metal: 1 }), dark = stuff([0.03, 0.03, 0.035], 0.45, 0.04, { metal: 1 });
   const grip = plastic(pick(rnd, ['#d9531e', '#1d1f22', '#1f4f8f', '#a8201c', '#17706a']));
   const open = 0.07 + 0.17 * rnd(), body = new Body();
   const cover: [number, number, number][] = [[0, 0, 9]];
@@ -21,12 +34,18 @@ export function scissors(rnd: () => number): Bit {
     // the blade: its cutting edge near the middle line, its back curving in to the point; it comes down towards the point
     const wide = (x: number): number => 0.8 + 9.2 * (1 - Math.max(0, x / 82) ** 1.7);
     const low = (x: number): number => 0.2 + 2.6 * (1 - Math.max(0, x) / 82) + (way < 0 ? 1.5 * Math.max(0, 1 - Math.max(0, x) / 30) : 0);
-    const at = (u: number, v: number, top: number): V3 => {
-      const x = -7 + 89 * u, y = way * (-0.4 + wide(x) * v);
-      return turned(x, y, low(x) + top * Math.min(1, 0.25 + (wide(x) * v) / 2.6) * (0.5 + 1.1 * (1 - u)));
+    const bevel = (x: number): number => Math.min(3, 0.45 * wide(x));
+    // `d` from the edge; the face is a little hollow and leans, each blade its own way, so the two never shine alike
+    const at = (u: number, d: number, top: number): V3 => {
+      const x = -7 + 89 * u, t = 0.6 + 1.2 * (1 - u), rise = d < bevel(x) ? 0.2 + (0.8 * d) / bevel(x) : 1 - 0.16 * Math.sin((Math.PI * (d - bevel(x))) / (wide(x) - bevel(x)));
+      return turned(x, way * (-0.4 + d), low(x) + top * t * rise + (way > 0 ? 0.11 : -0.05) * (d - wide(x) / 2));
     };
-    for (const [top, up] of [[1, 1], [0, -1]]) body.grid(44, 8, (u, v) => ({ p: at(u, v, top), n: upOf((a, b) => at(a, b, top), u, v).map((q) => q * up) as V3 }), () => steel);
-    for (const v of [0, 1]) body.grid(44, 1, (u, h) => ({ p: at(u, v, h), n: turned(0.1, way * (v ? 1 : -1), 0) }), () => steel);
+    const strips: [(x: number) => number, (x: number) => number, RtMaterial, number][] = [[() => 0, bevel, ground, 3], [bevel, wide, steel, 8]];
+    for (const [from, to, look, n] of strips) for (const [top, up] of [[1, 1], [0, -1]]) {
+      const face = (u: number, v: number): V3 => at(u, from(-7 + 89 * u) + (to(-7 + 89 * u) - from(-7 + 89 * u)) * v, top);
+      body.grid(44, n, (u, v) => ({ p: face(u, v), n: upOf(face, u, v).map((q) => q * up) as V3, t: [u, v] }), () => look);
+    }
+    for (const v of [0, 1]) body.grid(44, 1, (u, h) => ({ p: at(u, v * wide(-7 + 89 * u), h), n: turned(0.1, way * (v ? 1 : -1), 0) }), () => side);
     // the shank runs back past the screw to the far side, and ends in the loop
     const cx = -74, cy = -way * 15.5, rx = 21, ry = 13.5;
     const bez = (a: number, b: number, d: number, s2: number): number => (1 - s2) * (1 - s2) * a + 2 * s2 * (1 - s2) * b + s2 * s2 * d;
@@ -37,10 +56,16 @@ export function scissors(rnd: () => number): Bit {
     for (const x of [-22, -46]) cover.push([...turned(x, -way * (x < -30 ? 8 : 2), 0).slice(0, 2), 8] as [number, number, number]);
     cover.push([...turned(cx, cy, 0).slice(0, 2), 25] as [number, number, number]);
   }
-  // the screw
-  for (const [r, z, look] of [[3.6, 6.2, steel], [1.5, 6.9, dark]] as const) {
-    body.grid(24, 2, (u, v) => ({ p: [r * v * Math.cos(u * 6.2832), r * v * Math.sin(u * 6.2832), z - 0.5 * v * v], n: [0.3 * v * Math.cos(u * 6.2832), 0.3 * v * Math.sin(u * 6.2832), 1] }), () => look);
-  }
+  // the screw, with its slot
+  body.grid(32, 4, (u, v) => {
+    const q = u * 2 * Math.PI, lean = 0.9 * v ** 3;
+    return { p: [3.4 * v * Math.cos(q), 3.4 * v * Math.sin(q), 6.6 - 0.8 * v ** 4], n: [lean * Math.cos(q), lean * Math.sin(q), 1], t: [u, v] };
+  }, () => ground);
+  const turn = rnd() * 3.1;
+  body.grid(1, 1, (u, v) => {
+    const a = (u - 0.5) * 5, b = (v - 0.5) * 0.9;
+    return { p: [a * Math.cos(turn) - b * Math.sin(turn), a * Math.sin(turn) + b * Math.cos(turn), 6.66], n: [0, 0, 1] };
+  }, () => dark);
   return { body, cover, high: 8 };
 }
 

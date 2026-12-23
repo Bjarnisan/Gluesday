@@ -9,7 +9,10 @@
  * Everything here is periodic in arc length (the ring closes without a seam) and deterministic for a seed.
  */
 import { LoopFbm } from '../geometry/noise';
-import { mulberry32 } from '../util/random';
+import { getPaperGrain } from '../model/grain';
+import type { PaperTypeId } from '../model/types';
+import { hashSeed, mulberry32 } from '../util/random';
+import { atLevel, type Level7 } from './scale';
 
 /** Mean spacing (mm) and relaxation length (mm) of the sideways skips of a tear: a clump of fibres comes out at once. */
 const SKIP_EVERY_MM = 0.25;
@@ -244,6 +247,101 @@ export function coreGap(o: CoreGapInput): CoreGap {
     gap[i] = (gap[i] + tongue[i]) * open[i];
   }
   return { gap, tongue, back, swapMm };
+}
+
+/** The band by level: F rows of the torn tables (cut/torn.ts TORN). `wide`: how paper tears, so God-like has it too. */
+export const TEAR_BAND: { core: Level7; wide: Level7 } = {
+  core: [1.35, 1.25, 1.15, 1.0, 0.9, 0.85, 0.8],
+  wide: [2.4, 2.4, 2.4, 2.4, 2.4, 2.2, 2],
+};
+
+/**
+ * What coreGap is asked for on this paper at research level `r` (`dyed`: the sheet shows its own dye and no print, so
+ * it has half the core, but opens wider). The tear cut and everything that shows a tear made afterwards take it from here.
+ */
+export function tornBandRule(paper: { tearCoreMm: number }, r: number, dyed: boolean, featureMm = Infinity): { coreMm: number; wide: number } {
+  return {
+    coreMm: Math.min(paper.tearCoreMm * atLevel(r, TEAR_BAND.core), 0.25 * featureMm) * (dyed ? 0.5 : 1),
+    wide: atLevel(r, TEAR_BAND.wide) * (dyed ? 1.5 : 1),
+  };
+}
+
+/** Spacing of the samples of tornRun (mm). */
+const RUN_STEP_MM = 0.1;
+const RUN_LEAST = 2000;
+/**
+ * Measured 23 Dec through the whole build (bare core area over the torn length, printer and dyed construction paper, three
+ * levels): the same rule laid along a plain line came out 1.3 x as wide as around a torn-cut piece, whose second line loses
+ * the loops of its ragged edge and follows the hand's short pulls.
+ */
+const RUN_MATCH = 0.77;
+
+export interface TornRunOpts {
+  paper: { id: PaperTypeId; tearCoreMm: number; tearFibreMm: number };
+  /** Research level of the hand (model/skill.ts ladderToResearch). */
+  r: number;
+  dyed: boolean;
+  /** 1: the way out of the paper is to the right of the direction of travel (y down), -1: to the left. */
+  out: 1 | -1;
+  /** Grain direction of the sheet in the frame of the points (radians), when it is known. */
+  grain?: number;
+}
+
+export interface TornSample {
+  x: number;
+  y: number;
+  /** Unit normal out of the paper. */
+  nx: number;
+  ny: number;
+  /** Width of the band behind the edge (mm), and how far a tongue of core sticks out of it. */
+  gap: number;
+  tongue: number;
+}
+
+/** Size of the fine fibre skips of a tear on this paper (mm, mean), before the hand's own factors. */
+export const fibreSkipMm = (fibreMm: number): number => 0.11 * (0.65 + 0.35 * Math.max(0.3, fibreMm));
+
+/**
+ * The band along a tear that was not part of a piece's cut (a ripped half: falling, on the desk, fetched back onto the
+ * card), by the same rule as the tear cut's. `pts`: the line in mm, in any frame. The seed is the paper's, so all three
+ * draw the same band. Front and back skin take turns and the pulls lean every way, as those of a whole outline do.
+ */
+export function tornRun(pts: readonly (readonly [number, number])[], o: TornRunOpts): TornSample[] {
+  const out: TornSample[] = [];
+  for (let k = 0; k + 1 < pts.length; k++) {
+    const [ax, ay] = pts[k], dx = pts[k + 1][0] - ax, dy = pts[k + 1][1] - ay, l = Math.hypot(dx, dy);
+    const count = Math.ceil(l / RUN_STEP_MM);
+    for (let i = 0; i < count; i++) out.push({ x: ax + (dx * i) / count, y: ay + (dy * i) / count, nx: (o.out * dy) / l, ny: (-o.out * dx) / l, gap: 0, tongue: 0 });
+  }
+  const n = out.length;
+  if (n < 8) return out;
+  const seed = hashSeed('rip', o.paper.id);
+  // (worked out along at least this much, and the run takes its beginning: a short one must not be all thin by chance)
+  const all = Math.max(n, RUN_LEAST), m = Math.max(1, Math.round((all * RUN_STEP_MM) / 8));
+  const grained = o.grain !== undefined && getPaperGrain(o.paper.id).tearRatio > 1;
+  const gx = Math.cos(o.grain ?? 0), gy = Math.sin(o.grain ?? 0);
+  const turnN = Math.round(2.5 / RUN_STEP_MM);
+  const g = coreGap({
+    seed, n: all, ds: RUN_STEP_MM, dyed: o.dyed, side: 0,
+    ...tornBandRule(o.paper, o.r, o.dyed),
+    skipMm: fibreSkipMm(o.paper.tearFibreMm),
+    pulls: Array.from({ length: m }, (_, i) => Math.floor((i * all) / m)),
+    normal: (i) => {
+      const a = 2 * Math.PI * ((0.618034 * Math.floor((i * m) / all) + 0.1) % 1);
+      return [Math.cos(a), Math.sin(a)];
+    },
+    ...(grained ? { across: (i: number) => Math.abs(-out[i % n].ny * gx - out[i % n].nx * gy) } : {}),
+    turn: (i) => {
+      const j = i % n, a = out[Math.max(0, j - turnN)], b = out[Math.min(n - 1, j + turnN)], t = out[j];
+      return (b.nx - a.nx) * -t.ny * o.out + (b.ny - a.ny) * t.nx * o.out;
+    },
+    widthMm: () => 20,
+  });
+  // (and as wide on average as that whole length of it)
+  const sum = (v: Float64Array) => v.reduce((a, b) => a + b, 0) / v.length;
+  const even = Math.min(1.6, Math.max(0.6, sum(g.gap) / Math.max(1e-9, sum(g.gap.subarray(0, n)))));
+  for (let i = 0; i < n; i++) (out[i].gap = g.gap[i] * even * RUN_MATCH), (out[i].tongue = g.tongue[i] * even * RUN_MATCH);
+  return out;
 }
 
 /**

@@ -26,8 +26,15 @@ function at(points: readonly Pt[], s: number): Pt {
   return points[0];
 }
 
-/** Draws the needle at share `u` of the way along `points` (card mm), with `x` already in card mm. */
-export function drawNeedle(x: CanvasRenderingContext2D, points: readonly Pt[], u: number, colour: string): void {
+/** Where a hand has the needle, at its far end: card mm. */
+export function needleHeld(points: readonly Pt[], u: number, colour: string): Pt {
+  const [x, y] = at(points, length(points) * Math.min(1, Math.max(0, u))), [dx, dy, far] = colour === 'none' ? [0.5, -0.866, 33] : [Math.cos(-0.95), Math.sin(-0.95), 25];
+  return [x + dx * far, y + dy * far];
+}
+
+/** Draws the needle at share `u` of the way along `points` (card mm), with `x` already in card mm. `held`: by a hand, which
+ *  does not dip as fast as the needle does by itself: it slides along at the paper. */
+export function drawNeedle(x: CanvasRenderingContext2D, points: readonly Pt[], u: number, colour: string, held = false): void {
   if (u <= 0 || u >= 1 || points.length < 2) return;
   // ('none': the needle tool, which has no thread)
   if (colour === 'none') return drawPricker(x, points, u);
@@ -35,9 +42,9 @@ export function drawNeedle(x: CanvasRenderingContext2D, points: readonly Pt[], u
   const here = at(points, s);
   const phase = (s / STITCH_MM) % 1;
   // up out of one hole, over, and down into the next: half under the paper at both ends
-  const lift = Math.sin(Math.PI * phase);
-  const out = 0.35 + 0.65 * lift;
-  const dir = -0.95 + 0.5 * (phase - 0.5);
+  const lift = held ? 0.12 : Math.sin(Math.PI * phase);
+  const out = held ? 1 : 0.35 + 0.65 * lift;
+  const dir = -0.95 + (held ? 0 : 0.5 * (phase - 0.5));
   const dx = Math.cos(dir), dy = Math.sin(dir);
   const tip: Pt = [here[0] + dx * lift * 2.5, here[1] + dy * lift * 7];
   const len = 24 * out;

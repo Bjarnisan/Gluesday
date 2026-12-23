@@ -23,7 +23,7 @@ export interface Device {
   jpeg: number;
 }
 
-const PHONE: Device = { long: Infinity, soft: 0, noise: 1, deep: 1, open: 0, corner: 0.12, jpeg: 0.93 };
+const PHONE: Device = { long: Infinity, soft: 0.25, noise: 1, deep: 1, open: 0, corner: 0.12, jpeg: 0.93 };
 const LONG: Record<CompactMp, number> = { 0.3: 640, 1: 1152, 2: 1632, 5: 2592 };
 
 /** (Edges of the same kind of camera in references 19, 10 to 90 % at 1200 dots long: 1.4 to 3.4 dots, a phone 1.2 to 1.6; the pocket

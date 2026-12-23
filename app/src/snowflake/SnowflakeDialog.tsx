@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../state/store';
 import { getStyle } from '../model/styles';
-import { PAPER_TYPES } from '../model/papers';
+import { SHELF_PAPERS } from '../model/papers';
 import { skillLabel } from '../model/skill';
 import type { PaperTypeId } from '../model/types';
 import { Button, CHRISTMAS_SWATCHES, ColorSwatch, Dialog, Select } from '../ui/kit';
@@ -13,10 +13,14 @@ import { cursorVar } from '../ui/craft/cursorWords';
 import { cutStroke, MAX_SNIPS, packetPixels, wedgeMask, type Snip, type SnowRecipe, type Unfolded } from './geometry';
 import { surpriseSnips } from './surprise';
 import { unfoldSoon } from './unfoldSoon';
-import { drawFolding, drawOpen, drawPacket, FOLD_SECONDS, offcuts, packetScale, STAGE, toWedge } from './draw';
+import { drawFolding, drawOpen, drawPacket, FOLD_SECONDS, offcuts, OPEN_SECONDS, packetScale, STAGE, toWedge } from './draw';
 import { isSnipped, newRecipe, putFlake } from './ops';
 import type { Vec2 } from '../model/types';
+import { lazyHands, whose } from '../hands/who';
 import './snowflake.css';
+
+/** View > Show hands: they fold the sheet and open it out. */
+const handsNow = lazyHands(() => import('./hands'));
 
 const WHITE = '#f6f3ea';
 /** Pale blue, for a snowflake that would not show on a white card. */
@@ -113,8 +117,29 @@ export default function SnowflakeDialog() {
       };
       tick(t0);
     };
-    if (phase === 'fold') animate(FOLD_SECONDS, (t) => drawFolding(c, recipe.sizeMm, color, t), () => setPhase('snip'));
-    else if (phase === 'open' && flake) animate(0.9, (t) => drawOpen(c, recipe.sizeMm, color, flake, t / 0.9));
+    const who = whose();
+    if (phase === 'fold') {
+      const start = () => animate(FOLD_SECONDS, (t) => {
+        drawFolding(c, recipe.sizeMm, color, t);
+        const h = handsNow();
+        h?.drawHands(c, who, h.foldingHands(recipe.sizeMm, t, who.left));
+      }, () => setPhase('snip'));
+      const coming = handsNow.ready();
+      if (!coming) return start();
+      // (the sheet lies there until the hands are cut)
+      let gone = false;
+      drawFolding(c, recipe.sizeMm, color, 0);
+      void coming.then(() => gone || start());
+      return () => void (gone = true);
+    }
+    if (phase === 'open' && flake) {
+      // (with hands: they come first and leave after)
+      const h = handsNow(), before = h?.BEFORE ?? 0;
+      animate(before + OPEN_SECONDS + (h?.AFTER ?? 0), (t) => {
+        drawOpen(c, recipe.sizeMm, color, flake, Math.min(1, Math.max(0, t - before) / OPEN_SECONDS));
+        h?.drawHands(c, who, h.openingHands(t));
+      });
+    }
     else {
       const fall = falling.current;
       falling.current = null;
@@ -312,7 +337,7 @@ export default function SnowflakeDialog() {
           <Select<PaperTypeId | ''>
             label="Kind of paper"
             value={table.paper ?? ''}
-            options={[{ value: '' as const, label: "The card's usual paper" }, ...PAPER_TYPES.map((p) => ({ value: p.id, label: p.name }))]}
+            options={[{ value: '' as const, label: "The card's usual paper" }, ...SHELF_PAPERS.map((p) => ({ value: p.id, label: p.name }))]}
             onChange={(v) => setTable((t) => ({ ...t, paper: v || undefined }))}
           />
           <p className="snow-hands">Scissors in the hands of: {skillLabel(recipe.skill)}</p>

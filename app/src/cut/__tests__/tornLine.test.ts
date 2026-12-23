@@ -12,7 +12,7 @@ import { TORN, tornCut } from '../torn';
 import { BAND_WIDTH_SHARE, coreGap, fibreSkips, raggedness, tornKinds, WIDE_MAX_MM, type CoreGapInput } from '../tornLine';
 import type { ToolContext } from '../context';
 import { skillScales } from '../scale';
-import { lookFor, MM, treeSource } from './fixtures';
+import { circleRing, lookFor, maskFromRings, MM, source, treeSource } from './fixtures';
 
 const env: Record<string, string | undefined> = (globalThis as unknown as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 
@@ -274,6 +274,26 @@ describe('the second line of a tear', () => {
     expect(Math.max(...g.gap)).toBeLessThanOrEqual(1.5 * BAND_WIDTH_SHARE * 2 + 1e-9);
     expect(Math.min(...g.gap)).toBeGreaterThanOrEqual(0);
   });
+
+  it('with a white border the strip stays outside the picture: a person tears round it and stops before it', () => {
+    // a ball of 28 mm with a 4 mm border -> how deep (mm) the end of the print, and the outline, come into it at worst
+    const R = 14 * MM, W = Math.round(2 * R + 30 * MM), mask = maskFromRings([circleRing(W / 2, W / 2, R)], W, W);
+    const into = (ladder: number, marginFill: 'white' | 'source'): number => {
+      let worst = 0;
+      for (let seed = 1; seed <= 6; seed++) {
+        const cut = cutPiece(source(mask, lookFor('torn', ladder, { marginMm: 4, marginFill, seed }), { seed }), MM);
+        const deep = (rs: readonly Ring[]) => Math.max(0, ...rs.flatMap((r) => r.map(([x, y]) => (R - Math.hypot(x - W / 2, y - W / 2)) / MM)));
+        worst = Math.max(worst, deep(cut.front!) - deep(cut.rings));
+      }
+      return worst;
+    };
+    const v = [0, 0.25, 0.5, 0.75, 1].map((s) => into(s, 'white'));
+    if (env.TORN_STATS) console.log('into the picture, mm', v.map((x) => x.toFixed(2)).join(' '), 'photo running on', into(0.5, 'source').toFixed(2));
+    expect(v[0]).toBeLessThan(0.45);
+    expect(v[1]).toBeLessThan(0.3);
+    // (0.05 mm is the thinnest strip there is: what is left where the hand itself tore as far in as the picture)
+    for (const x of v.slice(2)) expect(x).toBeLessThan(0.06);
+  }, 60_000);
 
   it('fibre skips close around the ring and have fat tails', () => {
     const s = fibreSkips(9, 6000, 0.04, 0.075);

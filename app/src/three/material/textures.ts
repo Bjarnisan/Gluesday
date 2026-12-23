@@ -10,6 +10,8 @@
  */
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, UnsignedByteType } from 'three';
 import type { Texture } from 'three';
+import type { PaperTypeId } from '../../model/types';
+import { formTile, paperTile, reliefTile } from './paperTiles';
 import { FACET_CELLS, addNoise, blur, crumpleHeight, facetData, layFibres, mulberry32, packRelief, packScalar, strokes } from './noise';
 
 export const FIBRE_TILE_MM = 12.288;
@@ -84,6 +86,21 @@ export function crumpleData(n = 512): Uint8Array<ArrayBuffer> {
 }
 
 let shared: PaperTextures | null = null;
+const own = new Map<PaperTypeId, OwnTextures>();
+
+/** Relief and formation of a paper with a tile of its own (paperTiles.ts); null for the others. */
+export interface OwnTextures {
+  mm: number;
+  tooth: Texture;
+  form: Texture;
+}
+export function ownTextures(id: PaperTypeId, flocMm: number): OwnTextures | null {
+  const t = paperTile(id);
+  if (!t) return null;
+  let o = own.get(id);
+  if (!o) own.set(id, (o = { mm: t.mm, tooth: tex(reliefTile(t), t.n, `paper-${id}-relief`), form: tex(formTile(t, flocMm), t.n, `paper-${id}-form`) }));
+  return o;
+}
 let facets: Texture | null = null;
 let foilFacets: Texture | null = null;
 
@@ -107,6 +124,8 @@ export function disposePaperTextures(): void {
   facets?.dispose();
   foilFacets?.dispose();
   facets = foilFacets = null;
+  for (const o of own.values()) for (const t of [o.tooth, o.form]) t.dispose();
+  own.clear();
   if (!shared) return;
   for (const t of Object.values(shared)) t.dispose();
   shared = null;

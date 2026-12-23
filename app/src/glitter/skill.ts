@@ -129,6 +129,8 @@ export const CATCH_MULT: readonly number[] = [1, 1.3, 1.15, 1.25, 0.6, 0.08];
 export function clingClassOfPaper(paperTypeId: string): number {
   switch (paperTypeId) {
     case 'tissue':
+    case 'crepe':
+    case 'washi':
       return 1;
     case 'watercolor':
       return 2;

@@ -20,7 +20,7 @@ function lamps(day: boolean, left: boolean): Placed {
     : { center: [MID[0] - 900 * x, MID[1] - 900, 900], u: [130, -130 * x, 0], v: [76 * x, 76, 153], dir: [0.577 * x, 0.577, -0.577], radiance: [1.3, 0.96, 0.55], shape: SHAPE.round };
   const k = 0.8 / flatOf(l, MID) / luminance(l.radiance);
   l.radiance = l.radiance.map((c) => c * k) as V3;
-  return { lamps: [l], suns: [], key: { kind: day ? 'window' : 'lamp' } as Placed['key'], white: 0.8, roomTint: [1, 1, 1], room: 0.13 };
+  return { lamps: [l], suns: [], key: { kind: day ? 'window' : 'lamp' } as Placed['key'], white: 0.8, roomTint: [1, 1, 1], room: 0.13, shotTint: [1, 1, 1] };
 }
 const white = (p: Placed, by: Parameters<typeof seenOf>[2] = []): number => p.lamps.reduce((a, l) => a + luminance(l.radiance) * seenOf(l, MID, by, undefined, 24), 0);
 
@@ -28,7 +28,7 @@ describe('the second light of a shot', () => {
   const dice = (id: string, n: number) => (k: string): number => hash01(id, 'light', n, k);
   const shots = Array.from({ length: 40 }, (_, i) => {
     const p = lamps(i % 3 !== 0, i % 2 === 0), r = dice(`p_${i % 8}`, i);
-    return { day: i % 3 !== 0, p, ...shareWith(p, across(p, SHEET, r), SHEET, hazeOf(p, p.roomTint), wanted(r)) };
+    return { day: i % 3 !== 0, p, ...shareWith(p, across(p, SHEET, r), SHEET, hazeOf(p, MID, [1, 1, 1]), wanted(r)) };
   });
 
   it('leaves white paper its light, and most of its white', () => {
@@ -56,7 +56,7 @@ describe('the second light of a shot', () => {
     while (q.lamps.length < 8) q.lamps.push(structuredClone(q.lamps[0]));
     for (const x of [p, q]) {
       const was = JSON.stringify(x);
-      expect(addSecond(x, SHEET, [0.1, 0.1, 0.1], dice('a', 0))).toEqual([1, 1, 1]);
+      addSecond(x, SHEET, [1, 1, 1], dice('a', 0));
       expect(JSON.stringify(x)).toBe(was);
     }
   });
@@ -64,7 +64,7 @@ describe('the second light of a shot', () => {
 
 const cameras = (left: boolean): RoomAt['cameras'] => ANGLES.map((a) => aim(a, W, H, TOP, 0.75, left ? -0.5 : 0.5));
 function made(seed: string, day = true, left = true, shot = 0): { rt: RtScene; at: RoomAt; balance: V3; settled: NonNullable<ReturnType<typeof furnish>['settled']> } {
-  const rt = scene(), p = lamps(day, left), at: RoomAt = { ...SHEET, points: [[0, 0, TOP], [W, 0, TOP], [W, H, TOP], [0, H, TOP]], lamps: p, haze: hazeOf(p, p.roomTint), seed, shot, cameras: cameras(left) };
+  const rt = scene(), p = lamps(day, left), at: RoomAt = { ...SHEET, points: [[0, 0, TOP], [W, 0, TOP], [W, H, TOP], [0, H, TOP]], lamps: p, haze: hazeOf(p, MID, [1, 1, 1]), seed, shot, cameras: cameras(left) };
   const { balance, settled } = furnish(rt, at);
   return { rt, at, balance, settled: settled! };
 }

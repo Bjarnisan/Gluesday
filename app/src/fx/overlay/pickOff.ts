@@ -68,10 +68,9 @@ export function tuftSprite(project: Project, layer: CraftLayer, shot: Parameters
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 /** The way off: towards the nearer side of the card, a little downwards, and far enough to be out of the window. */
-function exit(play: CraftPlay, scene: Scene, width: number): { dx: number; dy: number } {
+function exit(play: CraftPlay, view: View, width: number): { dx: number; dy: number } {
   const b = ringBounds(play.rings);
   const left = (b.x0 + b.x1) / 2 < play.card.wMm / 2;
-  const { view } = scene;
   const dx = left ? -view.ox / view.k - b.x1 - 20 : (width - view.ox) / view.k - b.x0 + 20;
   return { dx, dy: Math.abs(dx) * 0.22 };
 }
@@ -147,14 +146,35 @@ function cut(points: readonly Pt[], share: number): { at: Pt; rest: Pt[] } {
 
 const lengthOf = (points: readonly Pt[]): number => points.reduce((s, p, i) => s + (i ? Math.hypot(p[0] - points[i - 1][0], p[1] - points[i - 1][1]) : 0), 0);
 
-function yarn(c: Ctx, scene: Scene, play: CraftPlay, t: number, width: number): void {
-  const { view } = scene;
+/** Yarn on its way off: what still lies there, where it lets go, and its loose end in the hand. */
+function yarnAt(play: CraftPlay, view: View, width: number, t: number) {
   const line = play.line!;
-  const off = exit(play, scene, width);
+  const off = exit(play, view, width);
   // taken by the end that is nearer the way out
   const points = (line.points[0][0] < line.points[line.points.length - 1][0]) === off.dx < 0 ? line.points : [...line.points].reverse();
   const pose = pickPose(t, play.holds);
   const { at: peel, rest } = cut(points, pose.pulled);
+  // the loose end: a strand from where it still sticks to the hand, then all of it goes
+  const loose = pose.pulled * lengthOf(points);
+  const way = Math.sign(off.dx);
+  const go = clamp01((t - (pickMs(play.holds) - AWAY_MS * 0.4)) / (AWAY_MS * 0.4)) ** 2;
+  const from: Pt = [peel[0] + off.dx * go, peel[1] + off.dy * go];
+  const hand: Pt = [from[0] + way * loose * 0.8, from[1] - Math.min(14, loose * 0.35) + off.dy * go * 0.3];
+  return { points, pose, rest, loose, from, hand };
+}
+
+/** Where a hand has a thing that is picked off: the end of the yarn, or else the middle of the thing, card mm. */
+export function pickHeld(play: CraftPlay, view: View, width: number, t: number): { at: Pt; lift: number } {
+  const pose = pickPose(t, play.holds);
+  if (play.line) return { at: yarnAt(play, view, width, Math.max(0, t)).hand, lift: 2 + pose.lift };
+  const b = ringBounds(play.rings), off = exit(play, view, width);
+  return { at: [(b.x0 + b.x1) / 2 + off.dx * pose.away, (b.y0 + b.y1) / 2 + off.dy * pose.away - pose.lift * 0.35], lift: pose.lift };
+}
+
+function yarn(c: Ctx, scene: Scene, play: CraftPlay, t: number, width: number): void {
+  const { view } = scene;
+  const line = play.line!;
+  const { points, pose, rest, loose, from, hand } = yarnAt(play, view, width, t);
   const mm = (): void => c.setTransform(view.k, 0, 0, view.k, view.ox, view.oy);
   c.save();
   mm();
@@ -182,12 +202,6 @@ function yarn(c: Ctx, scene: Scene, play: CraftPlay, t: number, width: number): 
     c.drawImage(play.sprite.canvas, play.sprite.x, play.sprite.y, play.sprite.canvas.width / play.sprite.k, play.sprite.canvas.height / play.sprite.k);
     c.restore();
   }
-  // the loose end: a strand from where it still sticks to the hand, then all of it goes
-  const loose = pose.pulled * lengthOf(points);
-  const way = Math.sign(off.dx);
-  const go = clamp01((t - (pickMs(play.holds) - AWAY_MS * 0.4)) / (AWAY_MS * 0.4)) ** 2;
-  const from: Pt = [peel[0] + off.dx * go, peel[1] + off.dy * go];
-  const hand: Pt = [from[0] + way * loose * 0.8, from[1] - Math.min(14, loose * 0.35) + off.dy * go * 0.3];
   if (loose > 0.5) {
     shadow(c, scene, 2 + pose.lift);
     c.lineCap = 'round';
@@ -229,7 +243,7 @@ export function drawPick(c: Ctx, scene: Scene, play: CraftPlay, t: number, alpha
       });
     }
   }
-  const off = exit(play, scene, width);
+  const off = exit(play, view, width);
   if (pose.away < 1) {
     const b = ringBounds(play.rings);
     const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;

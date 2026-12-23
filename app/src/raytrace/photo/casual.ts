@@ -65,11 +65,12 @@ export function casual(a: PhotoAngle, id: string, take: number, card: { w: numbe
   const hand = (card.standing ? HANDS_STANDING : HANDS)[a.id];
   if (!hand || a.clean) return a;
   const seed = hash32(hashed(id), hashed(a.id)), held = (n: number): PhotoAngle => {
+    // (the first one, which one gets without asking, is less far off in brightness; what the meter makes of the card comes on top: meter.ts)
     const u = dice(seed, n);
     return {
       ...a, yaw: a.yaw + mix(hand.yaw, u(0)), tilt: Math.max(0, a.tilt + mix(hand.tilt, u(1))), roll: a.roll + mix(hand.roll, u(2)), view: mix(hand.view, u(3)), margin: mix(hand.margin, u(4)),
       off: a.at ? undefined : [2 * u(5) - 1, 2 * u(6) - 1], at: a.at && [mix([0.34, 0.66], u(5)), mix([0.34, 0.7], u(6))], span: a.at && mix([0.68, 0.95], u(7)),
-      bright: a.bright * mix([0.965, 1.02], u(8)), white: [2 * u(9) - 1, 2 * u(10) - 1],
+      bright: a.bright * mix(n ? [0.84, 1.16] : [0.95, 1.08], u(8)), white: [seldom(u(9)), seldom(u(10))],
     };
   };
   const words = card.words ?? [];
@@ -94,7 +95,7 @@ export function casual(a: PhotoAngle, id: string, take: number, card: { w: numbe
  */
 export function lightOf(id: string, take: number): ShotLight {
   const u = dice(hash32(hashed(id), 77), take);
-  return { high: mix([0.1, 1], u(0)), loss: mix([0.15, 1], u(1) ** 1.6), turn: mix([-0.55, 0.5], u(2)), room: mix([0.1, 0.42], u(3) ** 1.8) };
+  return { high: mix([0.1, 1], u(0)), loss: mix([0.08, 1], u(1) ** 1.3), turn: mix([-0.55, 0.5], u(2)), room: mix([0.1, 0.42], u(3) ** 1.5), tint: mix([-1.6, 1.4], u(4)) };
 }
 
 /** How little light the phone has to work with: grain. */
@@ -102,10 +103,18 @@ const DARK: Partial<Record<LightKind | 'flash', number>> = { window: 0.12, lamp:
 export const nightOf = (kind?: LightKind | 'flash'): number => (kind && DARK[kind]) ?? 0;
 
 /**
- * What the camera takes for white, rgb. In photos of white paper by day red is 2 below to 10 above green, blue 15 below to 5 above; never
- * just right. By lamp light it is only ever too warm: that stays as it is.
+ * How far the camera's white misses, times what it does in real photos: in 286 of them blue/green of white is 0.90 to 1.02 in the middle half and
+ * 0.78 to 1.13 in nine of ten, in linear light; red/green less. This one number sets it.
+ */
+export const WHITE_MISS = 1;
+/** Most shots miss a little and a few miss much. */
+const seldom = (u: number): number => Math.sign(u - 0.5) * Math.abs(2 * u - 1) ** 1.7;
+/**
+ * What the camera takes for white in the middle of the card, rgb. In photos of white paper it is never just right: warm or bluish, some a little
+ * green or pink. By lamp light it is only ever too warm. (The colour of the light itself, which differs across the sheet, comes from the lamps.)
  */
 export function whiteOf(a: Pick<PhotoAngle, 'white'>, night: number): V3 {
-  const [warm, green] = a.white ?? [0, 0], w = warm * (1 - 0.6 * night), g = green * (1 - 0.5 * night);
-  return [1.015 * (1 + 0.02 * w - 0.004 * g), 1 + 0.009 * g, 0.968 * (1 - 0.055 * w)];
+  const [warm, green] = a.white ?? [0, 0], lampLit = night > 0.5;
+  const r = 1.012 + WHITE_MISS * (0.04 * warm - 0.025 * green), b = (lampLit ? 0.95 : 0.975) - WHITE_MISS * (warm * (warm > 0 ? 0.2 : lampLit ? 0.08 : 0.15) + 0.015 * green);
+  return [r, 1, b];
 }

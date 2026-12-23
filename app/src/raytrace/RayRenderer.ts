@@ -8,6 +8,7 @@
  * Tape, glue and glitter are painted by the app's own passes and lie on the card as see-through films (films.ts).
  * LIMITS: halftone screens and some print effects are only in the standard renderer so far (docs/RAYTRACING.md).
  */
+import { handled } from './matter/nature';
 import { allGone, hasHoles } from '../model/burn';
 import type { EngineRenderer, ExportQuality, PixelImage, RenderModeHost, RenderProgress } from '../engine/renderModes';
 import { createGluePass } from '../glue/gluePass';
@@ -35,10 +36,11 @@ import { aim, ANGLES, anglesOf, type Body, type PhotoAngle } from './photo/camer
 import { casual, lightOf, nightOf, whiteOf, type Take } from './photo/casual';
 import { deviceOf, flashAt } from './photo/device';
 import { breathe, givenUp, heavy, painted } from './photo/heavy';
+import { lightness, metered } from './photo/meter';
 import { needsOf, needsOfCard, type Need } from './photo/needs';
 import { takeTracer, tracerFor } from './photo/ready';
-import { exposureOf, flatOf, keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw, shareOut, turned, turnOf, type ShotLight } from './photo/light';
-import { addSecond, hazeOf } from './photo/places/second';
+import { exposureOf, flatOf, keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw, shareOut, turned, turnOf, whiteAt, type ShotLight } from './photo/light';
+import { addSecond, hazeIn } from './photo/places/second';
 import { tapePrograms } from './photo/programs';
 import { footprint, layTable, onMat, paintTable, tablePrograms, tiles } from './photo/table';
 import { layTilted, paintMat, paintTilted, TABLE_PROGRAM, type Tilted } from './table';
@@ -396,8 +398,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     await new Promise((res) => setTimeout(res, 0));
   }
 
-  private adapt(scene: Scene3D, input: RenderInput): Pick<AdapterOptions, 'seed' | 'tape' | 'tapeTurn' | 'glitter' | 'cardPicture'> {
-    return { seed: hashSeed(input.project.id, 'raytrace'), tapeTurn: new Map(input.layers.map(({ layer: l, layerMatrix: m }) => [l.id, Math.atan2(m[1], m[0])])),
+  private adapt(scene: Scene3D, input: RenderInput): Pick<AdapterOptions, 'seed' | 'card' | 'wear' | 'perfect' | 'bent' | 'tape' | 'tapeTurn' | 'glitter' | 'cardPicture'> {
+    return { seed: hashSeed(input.project.id, 'raytrace'), ...handled(input.project), tapeTurn: new Map(input.layers.map(({ layer: l, layerMatrix: m }) => [l.id, Math.atan2(m[1], m[0])])),
       tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null) };
   }
 
@@ -408,7 +410,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
    */
   private photoTracer: ReturnType<typeof takeTracer> | null = null;
   /** The scene the photo tracer holds: what it was made for, and all but the camera of it. */
-  private staged: { key: unknown[]; view: RtScene['view']; lit: { lamps: RtLight[]; suns: RtRigLight[]; balance: V3 } | null } | null = null;
+  private staged: { key: unknown[]; view: RtScene['view']; /** How light it is, by angle (meter.ts). */ card: ReadonlyMap<string, number>; /** The light of the room round it (places/), which was made for this scene. */ lit: { lamps: RtLight[]; suns: RtRigLight[]; balance: V3 } | null } | null = null;
 
   /** What a photo of this card needs from the driver, asked for before anything else (it takes seconds and runs beside the page). */
   photoSoon(project: Project, warm: Promise<void>, needs: ReadonlySet<Need> = needsOfCard(project), desk?: WorkSurface, folded?: FoldedShot): void {
@@ -450,21 +452,24 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     // a card that stands: the lamps where the Light tab has them, a little further round from shot to shot, and with the camera to the inside
     const turn = body?.yaw === undefined ? 0 : turnOf(folded!.project.lighting.azimuthDeg) + (light.turn ?? 0) - ((angle.lit ?? 0) * Math.PI) / 180;
     turned(lamps, [w / 2, h / 2, 0], turn);
-    const own = from(angle, width / height), taken = gain(own.camera.eye), more = shareOut(lamps), warm = keptWarmth(rig);
+    const own = from(angle, width / height), taken = gain(own.camera.eye), warm = keptWarmth(rig);
     for (const l of lamps.lamps) l.radiance = l.radiance.map((x, c) => x * warm[c]) as V3;
     for (const l of lamps.suns) l.color = l.color.map((x, c) => x * warm[c]) as V3;
     const flash = lamps.lamps.find((l) => l.flash);
     if (flash) flashAt(flash, own.camera, body?.face ?? [w / 2, h / 2, top], 45, flatOf);
     // the second light of a shot, from the other side and of another colour (a room round the card brings its own)
-    const id = (folded?.project ?? input.project).id, sheet = { w, h, mid: body?.face ?? ([w / 2, h / 2, top] as V3) }, haze = hazeOf(lamps, lamps.roomTint.map((x, c) => x * warm[c]) as V3);
-    let lit: { lamps: RtLight[]; suns: RtRigLight[]; balance: V3 } | null = null, balance: V3 = take && !around?.room ? addSecond(lamps, sheet, haze, (k) => hash01(id, 'light', take.n, k)) : [1, 1, 1];
-    const ofWhite = lamps.lamps[0]?.radiance ?? lamps.suns[0]?.color ?? [1, 1, 1], most = Math.max(...ofWhite, 1e-6);
+    const id = (folded?.project ?? input.project).id, sheet = { w, h, mid: body?.face ?? ([w / 2, h / 2, top] as V3) };
+    if (take && !around?.room) addSecond(lamps, sheet, warm, (k) => hash01(id, 'light', take.n, k), take.n);
+    let lit: { lamps: RtLight[]; suns: RtRigLight[]; balance: V3 } | null = null;
+    const ofWhite = lamps.lamps[0]?.radiance ?? lamps.suns[0]?.color ?? [1, 1, 1], most = Math.max(...ofWhite, 1e-6), night = nightOf(lamps.key?.kind), white = whiteAt(lamps, [w / 2, h / 2, top], warm), more = shareOut(lamps);
+    // (the camera takes away the colour that all light together has in the middle of the card: by day all of it, by a warm lamp a third. The rest is whiteOf)
+    const away = night < 0.5 ? 1 : take ? 0.33 : 0, mixed = more.map((x, c) => x / white[c] ** away) as V3, level = luminance(mixed) / luminance(more);
     // (the small pictures of all the angles are taken of one and the same scene, sharp enough for each of them)
     const small = long <= 700, all = small ? angles.map((a) => from(a, a.id === angle.id ? width / height : width > height ? 4 / 3 : 3 / 4)) : [own];
     // (and in steps, so that "Another shot" is of that same scene too)
     const steps = (v: number, by: number): number => (small && take ? by ** Math.ceil(Math.log(v) / Math.log(by)) : v);
     const seen = steps(Math.max(0.5 * Math.max(w, h) + 65, ...all.map((x) => x.seen)), 1.6), pxPerMm = steps(Math.max(...all.map((x) => x.pxPerMm)), 1.4);
-    const key = [input, pxPerMm, seen, small && !(folded && things) && !around?.room ? undefined : take?.n, small ? '' : `${angle.id} ${width} ${height}`, JSON.stringify(this.photoFolded?.shot), ...(things ? ['things'] : []), ...(around?.room ? ['room', turn] : [])], view = { x: 0, y: 0, width: w, height: h };
+    const key = [input, pxPerMm, seen, small && !(folded && things) && !around?.room ? undefined : take?.n, small ? '' : `${angle.id} ${width} ${height}`, JSON.stringify(this.photoFolded?.shot), ...(things && !angle.clean ? [`things ${angle.id}`] : []), ...(around?.room ? ['room', turn] : [])], view = { x: 0, y: 0, width: w, height: h };
     const tracer = async (needs: ReadonlySet<Need> = new Set()): Promise<RayTracer> => {
       const held = tracerFor(this.photoTracer, needs, takeTracer);
       if (held !== this.photoTracer) this.staged = null;
@@ -477,13 +482,15 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       const rt = await lay(pxPerMm, view);
       const room = this.rooms.bare(input.project, rig, roomYaw(rig, lamps.key) - turn, environmentDef('daylight-window')!);
       for (let i = 0; i < room.data.length; i++) if (i % 4 < 3) room.data[i] *= warm[i % 4] * lamps.roomTint[i % 4];
+      // (how light the card is from each angle, held straight: the same for every shot)
+      const card = new Map(ready.filter((a) => small || a.id === angle.id).map((a) => [a.id, lightness(rt, from(a, width / height).camera)]));
       const cut = onMat(input.project) ? surfaceForView(this.photoDesk, input.project.canvas).mat : null, mat = cut && this.photoFolded ? { ...cut, x: cut.x + beside[0], y: cut.y + beside[1] } : cut;
       layTable(rt, await paintTable(this.kit, this.noise, input.project, tiles(all.map((x) => ({ camera: x.camera, tall: height })), [w / 2, h / 2], seen, mat), mat), mat);
       // ("Things on the table": loaded only when it is on; a sun alone has no lamp in the room)
-      if (things) (await import('./photo/things')).addThings(rt, input.project, { w, h, top, mat, stands: body && { body, angle: angles[0], aspect: width > height ? 4 / 3 : 3 / 4 }, lamp: lamps.lamps[0] ? ([w / 2, h / 2, top].map((m, k) => lamps.lamps[0].center[k] - m) as V3) : lamps.suns[0]?.direction });
+      if (things && !angle.clean) (await import('./photo/things')).addThings(rt, input.project, { w, h, top, mat, angle: angle.id, stands: body && { body, angle: angles[0], aspect: width > height ? 4 / 3 : 3 / 4 }, lamp: lamps.lamps[0] ? ([w / 2, h / 2, top].map((m, k) => lamps.lamps[0].center[k] - m) as V3) : lamps.suns[0]?.direction });
       // ("A room around it": the same. The scene keeps the light that was made for it)
       if (around?.room) {
-        const { balance: b } = (await import('./photo/places')).furnish(rt, { ...sheet, points: body?.points ?? [[0, 0, top], [w, 0, top], [w, h, top], [0, h, top]], lamps, haze, seed: id, shot: take?.n ?? 0, cameras: [own, ...all].map((x) => x.camera) });
+        const { balance: b } = (await import('./photo/places')).furnish(rt, { ...sheet, points: body?.points ?? [[0, 0, top], [w, 0, top], [w, h, top], [0, h, top]], lamps, haze: hazeIn(lamps, warm), seed: id, shot: take?.n ?? 0, cameras: [own, ...all].map((x) => x.camera) });
         lit = { lamps: lamps.lamps.filter((l) => !l.flash), suns: lamps.suns, balance: b };
       }
       await rest();
@@ -496,7 +503,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       if (on?.signal?.aborted) return pictures.atlas.destroy(), Promise.reject(givenUp());
       this.staged = null;
       t.setScene({ ...rt, lights: lamps.lamps, rigLights: lamps.suns, sky, room: undefined, exposure: 0.89 / Math.max(1e-6, white), camera: own.camera }, width, height, { bounces: 16 }, { sheets, pictures });
-      this.staged = { key, view, lit };
+      this.staged = { key, view, card, lit };
     } else {
       const held = await tracer();
       lit = this.staged.lit;
@@ -504,12 +511,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       held.setView(view, width, height, own.camera);
     }
     const t = await tracer();
-    t.bright = (angle.bright * more) / taken;
-    t.night = flash ? 0 : nightOf(lamps.key?.kind);
+    t.bright = (angle.bright * (take && !angle.clean ? metered(this.staged!.card.get(angle.id) ?? 0, night) : 1)) / taken;
+    t.night = flash ? 0 : night;
     t.noise = device.noise;
     t.soft = small || angle.clean ? 0 : (device.soft * long) / 1200;
-    balance = lit?.balance ?? balance;
-    t.balance = whiteOf(angle, t.night).map((x, c) => x * balance[c]) as V3;
+    t.balance = whiteOf(angle, t.night).map((x, c) => ((x * mixed[c]) / level) * (lit?.balance[c] ?? 1)) as V3;
     t.lamp = ofWhite.map((x) => x / most) as V3;
     t.sensor = small || angle.clean ? 0 : 1; // (made smaller, the grain of a photo is gone)
     return develop(t, samples, on, device.corner);
