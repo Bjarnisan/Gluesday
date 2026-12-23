@@ -93,9 +93,10 @@ export function casual(a: PhotoAngle, id: string, take: number, card: { w: numbe
  * The light of one shot. Real photos of a sheet of paper lose anything between next to nothing and 30 % of the light from side to side, and
  * more often little than much; and they have short shadows as often as long ones.
  */
+const uneven = (u: number): number => (u < 0.47 ? mix([0.08, 0.4], u / 0.47) : mix([0.55, 1], (u - 0.47) / 0.53)); // (the second lamp, places/second.ts, takes some of it back)
 export function lightOf(id: string, take: number): ShotLight {
   const u = dice(hash32(hashed(id), 77), take);
-  return { high: mix([0.1, 1], u(0)), loss: mix([0.08, 1], u(1) ** 1.3), turn: mix([-0.55, 0.5], u(2)), room: mix([0.1, 0.42], u(3) ** 1.5), tint: mix([-1.6, 1.4], u(4)) };
+  return { high: mix([0.1, 1], u(0)), loss: take ? uneven(u(1)) : mix([0.5, 0.8], u(1)), turn: mix([-0.55, 0.5], u(2)), room: mix([0.1, 0.42], u(3) ** 1.5), tint: mix([-1.6, 1.4], u(4)) };
 }
 
 /** How little light the phone has to work with: grain. */
@@ -120,6 +121,7 @@ export function whiteOf(a: Pick<PhotoAngle, 'white'>, night: number): V3 {
   const [warm, green] = a.white ?? [0, 0], lampLit = night > 0.5;
   // (bluish white has less red too, or it would be lilac; that happens in real photos, but as seldom as pink)
   const pink = green < 0 && warm < 0 ? 0.3 * green : green;
-  const r = 1.008 + WHITE_MISS * (warm * (warm > 0 ? 0.05 : 0.042) - 0.018 * pink), b = (lampLit ? 0.95 : 0.965) - WHITE_MISS * (warm * (warm > 0 ? 0.2 : lampLit ? 0.08 : 0.15) + 0.013 * pink);
+  // (by day it starts out a little warm: white paper itself is bluish, and in photos of it red and blue are about even)
+  const r = (lampLit ? 1.014 : 1.034) + WHITE_MISS * (warm * (lampLit ? 0.044 : warm > 0 ? 0.029 : 0.062) - 0.015 * pink), b = (lampLit ? 0.95 : 0.89) - WHITE_MISS * (warm * (lampLit ? (warm > 0 ? 0.2 : 0.08) : warm > 0 ? 0.16 : 0.13) + 0.013 * pink);
   return [r, 1, b];
 }
