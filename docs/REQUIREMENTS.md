@@ -2102,6 +2102,14 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/cut/tornLine.ts` (outOfCourse, coreGap `bump`), `app/src/cut/torn.ts` (CALM, RAGGED, TUG_MM, TEETH_KEEP). Tests: `tornLine.test.ts`. In photos, before to after, real in brackets: likeness of the two lines over 2 to 6 mm r = .42 to .22 (.06); teeth of about 1 mm 48 to 43 µm (34); bumps of 2 to 6 mm 96 to 83 µm (74). Real: four edges in photos, scale estimated.
 - Note: How much the width of the rim varies was right before (.49 of its mean, now .57, real .54), so that is not what the viewers saw. No blind test of the new rim yet.
 
+**CUT-202 · In a photo a torn sheet stands up in few places and lies down between them** — *Partly met* (owner: team/scissor-strokes) · deduced
+
+- The shadow beside a tear comes and goes: wide where a corner or a stretch stands up, a hairline where the sheet lies down. No two sheets do it alike, and not every sheet has a corner up. A child's sheet stands off in more places than a Master's. Inside a wide white band there is a faint second step here and there, where a layer of the paper came away too.
+- Source: 23 Dec, second blind test of edges: three viewers said the shadow follows the edge at one distance and one strength, as if the sheet floated at one height, and that the white core is flat.
+- Check: Take a photo of a card with large torn sheets at Weekend crafter. Follow one edge: the shadow must open and close.
+- Evidence: `app/src/raytrace/shape/life.ts` (upAt, OFF, LEAST), `app/src/raytrace/shape/tear.ts` (layerGone). Test: `tornLift.test.ts`. Share of the edge less than 0.25 mm up, glued sheets at Weekend crafter: 34 to 46 % (27 to 63 % from sheet to sheet); highest place of a sheet 1.34 to 1.5 mm. In a film of loose sheets about 60 % (three sheets), highest about 1.5 mm.
+- Note: On average a glued sheet now stands 16 % lower than before. The other causes of height (loose parts, swells, slack rims) still keep a third of the edge off the ground. In hard light the shadow is much darker than in real photos; that comes from the light of the shot.
+
 ### Superseded in CUT
 
 - **CUT-007 · Eight cut tools, laser and die combined** (deduced) — superseded by CUT-008. Was: Eight cut tools: scissors, craft knife, torn, burned, folded, pinking shears, deckle edge and laser/die cut. Source: work log 1 §3 (CutToolId); work log 8 §2. Note: The die/laser split (CUT-008) makes nine tools. Today's code still matches CUT-007: eight tools with one combined die/laser tool (`app/src/model/cutTools.ts:4-11`).
