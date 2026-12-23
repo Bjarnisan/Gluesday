@@ -104,7 +104,8 @@ const STANDS = [0.2, 0.42] as const;
 /** across: the card from corner to corner, mm. */
 export function lightOf(id: string, take: number, across = 0, stands = false): ShotLight {
   const u = dice(hash32(hashed(id), 77), take), hard = take ? (u(5) < 0.5 ? mix([0, 0.35], 2 * u(5)) : mix([0.6, 1], 2 * u(5) - 1)) : mix([0.75, 1], u(5));
-  return { high: mix([0.1, 1], u(0)), loss: (take ? uneven(u(1)) : mix([0.42, 0.7], u(1))) * Math.min(1, LARGE / Math.max(1, across)), turn: mix([-0.55, 0.5], u(2)), room: stands ? mix(STANDS, u(3)) * (1 - 0.35 * hard) : mix([0.07, 0.32], u(3) ** 1.5) * (1 - 0.8 * hard), tint: mix([-1.6, 1.4], u(4)), hard };
+  const lying = mix([0.07, 0.32], u(3) ** 1.5) * (1 - 0.8 * hard);
+  return { high: mix([0.1, 1], u(0)), loss: (take ? uneven(u(1)) : mix([0.42, 0.7], u(1))) * Math.min(1, LARGE / Math.max(1, across)), turn: mix([-0.55, 0.5], u(2)), room: stands ? mix(STANDS, u(3)) * (1 - 0.35 * hard) : lying, lying: stands ? lying : undefined, tint: mix([-1.6, 1.4], u(4)), hard };
 }
 
 /**

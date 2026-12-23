@@ -405,9 +405,11 @@ const BOUNCE = 1.35;
 export function exposed(at: Stood, light: Placed, eye?: V3): number {
   if (at.yaw === undefined) return 1;
   const [front, back, left, right] = at.seen, to = ([p, n]: [V3, V3]): number => (eye ? [0, 1, 2].reduce((s, i) => s + (eye[i] - p[i]) * n[i], 0) : 1);
-  const outside = to(front) > 0 || to(back) > to(left), on = ([p, n]: [V3, V3]): number => lit(p, n, light);
-  const most = outside ? Math.max(on(front), back[1][2] > -0.2 ? SHARE * on(back) : 0) : BOUNCE * Math.max(...[left, right].filter((x) => to(x) > 0).map(on), 0);
-  return Math.min(2, Math.max(0.3, most));
+  const outside = to(front) > 0 || to(back) > to(left);
+  const most = (room: number, on = ([p, n]: [V3, V3]): number => lit(p, n, { ...light, room })): number => outside ? Math.max(on(front), back[1][2] > -0.2 ? SHARE * on(back) : 0) : BOUNCE * Math.max(...[left, right].filter((x) => to(x) > 0).map(on), 0);
+  // (more of the room's light makes the shadow behind it lighter, not its front darker)
+  const was = most(light.lying ?? light.room);
+  return (Math.min(2, Math.max(0.3, was)) * most(light.room)) / Math.max(1e-6, was);
 }
 
 function lit(p: V3, n: V3, light: Placed): number {
