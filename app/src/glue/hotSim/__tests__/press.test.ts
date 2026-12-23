@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { pressPiece, type Pressed } from '../press';
+import { pressGroup } from '../pressed';
 
 const CELL = 0.25, W = 120, H = 120;
 /** A square piece of 16 mm in the middle of a 30 mm sheet. */
@@ -95,6 +96,27 @@ describe('a piece pressed onto hot glue', () => {
     expect(Math.abs(r.volumeOut - r.volumeIn)).toBeLessThan(1e-3 * r.volumeIn);
     expect(r.squeezed).toBeGreaterThan(20);
   }, 240000);
+  it('a Weekend crafter lays less under a narrow piece than was drawn: the roll is no lake', () => {
+    // a dab of 3 mm under a strip 5 mm wide
+    const g = bead(15, 15, 15, 15, 2.2, 1.6);
+    const shape = { w: W, h: H, cell: CELL, x0: 0, y0: 0, height: g, strands: [], bubbles: [], by: 'slow' as const };
+    const strip = { rings: [[[12.5, 5], [17.5, 5], [17.5, 25], [12.5, 25]] as [number, number][]], pressing: 0.5, mm: 0.3 };
+    const roll = (skill: number) => {
+      const r = pressGroup([{ shape, x: 0, y: 0 }], [strip], 0, 0, W * CELL, H * CELL, skill, 7), t = r.part.shape.height;
+      let high = 0, wide = 0;
+      for (let i = 0; i < W; i++) { const x = (i + 0.5) * CELL, v = t[60 * W + i]; if (x < 12.5 && v > 0.03) { wide += CELL; high = Math.max(high, v); } }
+      return { r, high, wide };
+    };
+    const day = roll(0), week = roll(0.5), god = roll(1);
+    const say = `Daycare roll ${day.wide.toFixed(2)} mm wide, ${day.high.toFixed(2)} high, spared ${day.r.spared.toFixed(2)}; Weekend ${week.wide.toFixed(2)} wide, ${week.high.toFixed(2)} high, spared ${week.r.spared.toFixed(2)} of ${week.r.volumeIn.toFixed(2)} mm3; God-like ${god.wide.toFixed(2)} wide, ${god.high.toFixed(2)} high, spared ${god.r.spared.toFixed(2)}`;
+    expect(day.r.spared, say).toBe(0);
+    expect(week.r.spared, say).toBeGreaterThan(0);
+    expect(week.wide, say).toBeLessThanOrEqual(2.25);
+    expect(week.wide, say).toBeGreaterThan(0.4);
+    expect(god.wide, say).toBeLessThan(week.wide);
+    expect(Math.abs(week.r.volumeIn - week.r.spared - week.r.volumeOut), say).toBeLessThan(1e-3 * week.r.volumeIn);
+  }, 400000);
+
   it('the same input gives the same bytes', () => {
     const g = bead(15, 15, 15, 15, 2, 1), a = press(g), b = press(g);
     expect(Array.from(a.thick)).toEqual(Array.from(b.thick));

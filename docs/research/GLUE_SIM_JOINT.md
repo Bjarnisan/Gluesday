@@ -529,8 +529,9 @@ looks wrong"): what comes out no longer stands like sand at a largest slope. `se
 at constant volume: one pressure in all wet cells (the curvature of the surface is one constant, found so that the volume
 is the one that came in), zero at dry card half a cell beyond the last wet cell; the front runs on over the next cell
 where it stands steeper than 1.08 times the contact angle and draws back where it lies flatter than 0.9 times. Against a
-piece the glue wets the cut side: it climbs 0.15 mm, is never lower than the paper's underside, and is held at the upper
-edge. `contactTan(x, y, seed, paper)` is the ONE rule for the angle: 40 to 55 degrees on plain card in waves of 5 mm, a
+piece the glue wets the cut side: it climbs 0.15 mm and is never lower than the paper's underside; the upper edge is a
+lower bound and no cap (held AT the edge, the roll was a flat lobe 0.45 mm high: a roll that is higher leans on the side
+and stands over the edge, as in the real frames). `contactTan(x, y, seed, paper)` is the ONE rule for the angle: 40 to 55 degrees on plain card in waves of 5 mm, a
 finer ragged part by roughness, steeper on paper that cools fast, flatter on paper that soaks little, 32 to 58 at most.
 Measured on the line 2 mm inside an edge: front 38.7 to 50.0 degrees, profile across the roll in 0.25 mm cells
 0.13 0.34 0.52 0.68 0.81 0.91 0.98 1.01 mm. Coming over the edge is switched off for now (the numbers "on the piece" in the
