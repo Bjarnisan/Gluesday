@@ -91,7 +91,7 @@ export function tornBand(col: V3, core: V3, e: number, front: number, back: numb
   return k;
 }
 
-/** The printed face of a piece: its print, the bare core along a torn edge, dark creases. Null = plain paper colour. */
+/** The printed face of a piece: its print, the bare core along a torn edge, dark slits (and creases, but for a photo). Null = plain paper colour. */
 function faceTexture(s: Sheet3D, pbr: PaperPbr, photo = false, shade = 1, pencil = false): RtTexture | null {
   const m = s.material;
   if (!m.albedo) return null;
@@ -148,7 +148,8 @@ function faceTexture(s: Sheet3D, pbr: PaperPbr, photo = false, shade = 1, pencil
           const k = 0.38 * pencilAt((i % width) * m.mmPerTexel, Math.floor(i / width) * m.mmPerTexel, f[4 * i] * m.mmPerTexel, m.seed);
           if (k > 0.004) (r += (88 - r) * k), (g += (88 - g) * k), (b += (92 - b) * k);
         }
-        const dark = 1 - 0.35 * Math.min(1, Math.max(0, f[4 * i + 2]));
+        // (in a photo a fold is no dark line: shape/kinks.ts and matter/crease.ts. A slit is: there the distance to the edge is next to nothing)
+        const dark = 1 - 0.35 * Math.min(1, Math.max(0, f[4 * i + 2])) * (photo ? Math.min(1, Math.max(0, (6 - f[4 * i]) / 4)) : 1);
         r *= dark;
         g *= dark;
         b *= dark;
