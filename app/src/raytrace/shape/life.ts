@@ -123,12 +123,17 @@ function keptBy(seed: number, W: number, H: number, o: Omit<Handled, 'box'>): Ke
   const kinks = kinksOf(seed, { ...o, box: [0, -H, W, 0] }), z = kinkHeight(kinks);
   return kinks.length ? { key: `kept ${seed} ${o.wear}`, z, near: kinkNear(kinks, 1.1), mm: 0.2, creases: creasesOf(kinks, W, H) } : null;
 }
-/** A sheet that was held, cut and glued is not one even bow: slow swells of these lengths and heights, mm, which paper takes as flat faces. ESTIMATE. */
-const SLOW = [[34, 0.065], [15, 0.03]] as const, SLOW_STEP = 0.8;
+/**
+ * A sheet that was held, cut and glued is not one even bow: slow swells of these sizes (of the noise; a wave is twice as long) and heights, mm, which paper takes as flat faces. About
+ * a quarter of the slope of the waves that were painted here before (0.01: matter/, from 11 real white papers); more would lift the card from its one shape. They are gathered DEEP times
+ * as high and then laid down to what the handling asks: a flat face stays flat, while a swell of a few hundredths alone would be ironed out.
+ * They come in patches: where hands held the sheet. Large parts have none.
+ */
+const SLOW = [[22, 0.085], [9, 0.07]] as const, SLOW_STEP = 0.8, DEEP = 2, PATCH_MM = 38;
 let slow: { key: string; z: Grid } | null = null;
 
 export const LIFE: PhotoShape = {
-  key: 'life33',
+  key: 'life39',
   lay: layOn,
   asPaper,
   cellMm: 0.2,
@@ -143,8 +148,12 @@ export const LIFE: PhotoShape = {
     const seed = hashSeed(project.id, 'kept'), dents = keptBy(seed, W, H, { thicknessMm: thick, wear, card: true, skipCorner: bentCorner(project.id) }), key = `${seed}|${W}|${H}|${thick}|${wear}`;
     if (!slow || slow.key !== key) {
       const g = makeGrid(-2, -H - 2, W + 2, 2, 0, SLOW_STEP);
-      for (let j = 0, k = 0; j < g.h; j++) for (let i = 0; i < g.w; i++, k++) for (const [mm, high] of SLOW) g.z[k] += high * Math.min(1.2, wear) * fbm2D(i * SLOW_STEP, j * SLOW_STEP, seed ^ mm, mm, 2);
+      for (let j = 0, k = 0; j < g.h; j++) for (let i = 0; i < g.w; i++, k++) {
+        const x = i * SLOW_STEP, y = j * SLOW_STEP, some = Math.min(1, Math.max(0, 0.35 + 1.9 * fbm2D(x, y, seed ^ 0x51, PATCH_MM, 2)));
+        for (const [mm, high] of SLOW) g.z[k] += high * DEEP * some * fbm2D(x, y, seed ^ mm, mm, 2);
+      }
       yield* gathered(g, thick, seed);
+      for (let k = 0; k < g.z.length; k++) g.z[k] *= Math.min(1.2, wear) / DEEP;
       slow = { key, z: g };
     }
     const { z } = slow, by = smoothed((x, y) => sampleGrid(z, x, y), -2, -H - 2, W + 2, 2, 0.5 * SLOW_STEP);

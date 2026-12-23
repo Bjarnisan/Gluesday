@@ -63,7 +63,7 @@ export function kinksOf(seed: number, o: Handled): Kink[] {
   const holds = Array.from({ length: 2 + Math.floor(3 * r()) }, () => { const k = Math.floor(4 * r()), s = r(), d = 0.03 + 0.14 * r(); return [x0 + w * (k === 0 ? d : k === 1 ? 1 - d : s), y0 + h * (k === 2 ? d : k === 3 ? 1 - d : s)]; });
   const want = ((MANY * w * h) / 1e4) * (0.3 / Math.max(0.08, t)) ** 0.8 * o.wear * (o.card ? 1 : PIECE), n = Math.min(90, Math.floor(want + r()));
   for (let k = 0; k < n; k++) {
-    const long = Math.min(0.5 * Math.min(w, h), 60, Math.max(3, 4 * Math.exp(BODY * bell()) * (0.8 + 0.7 * t))), hold = r() < 0.65 ? holds[Math.floor(holds.length * r())] : null;
+    const long = Math.min(0.5 * Math.min(w, h), 60, Math.max(3.5, 5.5 * Math.exp(BODY * bell()) * (0.8 + 0.7 * t))), hold = r() < 0.65 ? holds[Math.floor(holds.length * r())] : null;
     let x = hold ? hold[0] + 9 * bell() : x0 + w * r(), y = hold ? hold[1] + 9 * bell() : y0 + h * r(), a = 2 * Math.PI * r();
     if (x < x0 || x > x1 || y < y0 || y > y1) continue;
     const side = r() < 0.5 ? 1 : -1, far = Math.min(8, (0.9 + 0.55 * long ** 0.75) * (0.7 + 0.6 * r())), near = Math.max(1.2 * wide, far * (0.22 + 0.25 * r())), up = r() < (o.card ? 0.6 : 1) ? 1 : -1, soft = (0.016 + 0.034 * r() ** 1.5) * Math.min(1.25, 0.6 + 0.4 * o.wear);
