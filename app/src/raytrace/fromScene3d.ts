@@ -13,6 +13,7 @@ import { cutFilm, flakeSkin, inkFilm, paintedTriangles, type RtFilm } from './fi
 import { paleFibres, sheetMaterials } from './materials';
 import { DRIED, HOT, WET, brushedOut, domed } from './matter/bead';
 import { creaseTexture } from './matter/crease';
+import { bubbleMesh, threadMesh } from './matter/field';
 import { driedStick } from './matter/stick';
 import { glueMatter, tapeMatter } from './matter/table';
 import type { Quality } from './quality';
@@ -362,7 +363,10 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
   }
   yield;
   addInks(Infinity);
+  // (hot glue that knows its own threads: not the live view's as well)
+  const spun = new Set(photo ? sc.solids.flatMap((s) => (isGlueMesh(s.mesh) && s.mesh.strands?.length ? [s.layerId] : [])) : []);
   for (const s of sc.solids) {
+    if (spun.has(s.layerId) && isGlueMesh(s.mesh) && s.mesh.look === 'thread') continue;
     if (s.skin && s.mesh.uv) {
       addCraft(s, s.skin, s.mesh.uv);
       continue;
@@ -376,6 +380,9 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     const bead = dried ? { ...dried, material: body.material } : is === 'glue-smear' ? brushedOut(body, glue!.topCount) : body;
     // (the uv of glitter glue has no thickness to raise)
     out.push(is === 'glue-glitter' ? { ...bead, uvs: body.uvs } : bead);
+    if (is !== 'glue-hot') continue;
+    if (glue!.strands?.length) out.push(threadMesh(glue!.strands.map((p) => ({ pts: p.map(([x, y, z, r]) => [x, -y, z, r]) })), { x0: 0, y0: 0, z0: 0 }, body.material));
+    if (glue!.bubbles?.length) out.push(bubbleMesh(glue!.bubbles.map(([x, y, z, r]) => [x, -y, z, r]), materials.push({ ...materials[body.material], matter: 'glue-air' }) - 1));
   }
 
   const rigLights: RtRigLight[] = sc.lights

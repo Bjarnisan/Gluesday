@@ -62,8 +62,10 @@ fn cockle(p: vec2f) -> vec2f {
   let e = 0.1; var h = vec3f(0.0); for (var k = 0; k < 3; k++) { let q = p + vec2f(select(0.0, e, k == 1), select(0.0, e, k == 2)); h[k] = 6.0 * vnoise(q * 0.16 + 21.0) + 1.6 * vnoise(q * 0.42 + 5.0); }
   return (h.yz - h.x) / e;
 }
-const HOT_CLEAR = 0.22;   // mm: hot glue thinner than this is clear
-const HOT_GLOW = 1.22;    // it is lit from all sides, not only on its skin
+const HOT_CLEAR = 0.1;    // mm: hot glue thinner than this is clear
+const HOT_HAZE = 0.2;     // per mm: light its haze turns aside on its way through (EVA: some mm from one turn to the next)
+const HOT_ASIDE = 0.45;   // how far: slope
+const HOT_GLOW = 1.0;     // it is lit from all sides, not only on its skin
 const LOOSE_GLOW = 0.5;   // share of the light on strewn flakes that goes on from flake to flake
 const CLEAR_VEIL = 0.2;
 const CLEAR_WAVES = 0.022;   // their slope
@@ -101,7 +103,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     if (gel) { there = (*m).relief.y * ramp(0.0, 0.1, uv.x); deep = min(0.5 * uv.x, 0.4); eat -= 1.1 * log(max(own, vec3f(0.03))); }
     milk = 1.0 - exp(-select(M.free, 6.0, wet) * deep);
     // (hot glue: clear where it runs out thin, milky and a little yellow where it is thick. Its milk is lit from all sides, also from the paper below)
-    if (!gel && M.wall > 0.0) { milk = 1.0 - exp(-M.free * max(0.0, deep - HOT_CLEAR)); own = mix(own, vec3f(0.97, 0.94, 0.82), 0.85); }
+    if (!gel && M.wall > 0.0) { milk = 1.0 - exp(-M.free * max(0.0, deep - HOT_CLEAR)); own = mix(own, vec3f(0.97, 0.95, 0.88), 0.85); }
     cockled = 0.0; let at = (*o + *d * h.t).xy;
     if (!gel && M.seed > 0.0) {
       // white glue: its skin lies on the waves of the card. Where it is thin it sank in: the fibres stand in it, and it is hardly glossier than they are.
@@ -111,7 +113,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
       n = normalize(n - vec3f(cockled * cockle(at) + matTap(F, at, 0.0).slope, 0.0)); alpha = mix(0.36, M.mat, sqrt(body)); skin = mix(0.15, 1.0, body); touch_ *= ramp(0.0, 0.07, deep);
     } else if (!gel && M.wall > 0.0) {
       // hot glue sets from outside in: a skin that is drawn into slow waves, glossy where it stayed smooth and dull where it was stretched or touched
-      let dull = ramp(0.42, 0.66, 0.6 * vnoise(at * 0.33 + 5.0) + 0.4 * vnoise(at * 1.2 + 9.0)); alpha = mix(M.mat, 0.24, dull);
+      let dull = ramp(0.42, 0.66, 0.6 * vnoise(at * 0.33 + 5.0) + 0.4 * vnoise(at * 1.2 + 9.0)); alpha = mix(M.mat, 0.13, dull);
       n = normalize(n - vec3f(0.055 * cockle(at * 2.1) + 0.025 * dull * cockle(at * 9.0), 0.0));
     }
   } else {
@@ -195,9 +197,9 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   // (milk is lit through and through: it shades softer than its skin bends)
   if (chance(milk)) { *thr *= own * select(1.0, HOT_GLOW, !film && !gel && M.wall > 0.0); if (!film) { skinN = normalize(mix(n, vec3f(0.0, 0.0, 1.0), select(0.45, 0.75, !gel && M.wall > 0.0))); } return 3u; }
   // in: bent towards the normal, and spread by what is in it
-  let eta = 1.0 / ior; let ct = sqrt(1.0 - eta * eta * (1.0 - c * c));
+  let eta = 1.0 / ior; let ct = sqrt(max(0.0, 1.0 - eta * eta * (1.0 - c * c)));   // (0: a bubble's rim, which mirrors all)
   var t = eta * *d + (eta * c - ct) * n;
-  if (M.wall > 0.0) { let a = 2.0 * PI * walkRand(); let r = M.wall * sqrt(-log(1.0 - walkRand())); t += basis(ng) * vec3f(r * cos(a), r * sin(a), 0.0); }
+  if (M.wall > 0.0) { let a = 2.0 * PI * walkRand(); let r = select(M.wall, HOT_ASIDE, M.kind == 2.0 && walkRand() > exp(-HOT_HAZE * deep)) * sqrt(-log(1.0 - walkRand())); t += basis(ng) * vec3f(r * cos(a), r * sin(a), 0.0); }
   t = normalize(t); if (dot(t, ng) > -0.05) { t = normalize(t - ng * (dot(t, ng) + 0.2)); }
   let p = *o + *d * h.t; *o = p - ng * 1e-4; *d = t;
   *thr *= exp(-eat * deep / max(0.2, -dot(t, ng)));
