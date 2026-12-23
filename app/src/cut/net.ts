@@ -84,13 +84,13 @@ export class NearestOn {
 
 /**
  * The furthest a tool may get from the wanted line, mm, at Daycare, Kindergarten, Weekend crafter, Master paper artist and God-like, however rough:
- * the most seen in a crowd of cuts up to 40 cm (8,000 with scissors: 25, 14, 4.6, 3.3 and 0.4 mm; 6,000 with the other tools) with room to
+ * the most seen in a crowd of cuts up to 40 cm (8,000 with scissors: 25, 14, 4.6, 3.3 and 0.4 mm; 8,000 with the other tools; a torn trunk of 40 cm got 23 mm out) with room to
  * spare. Folding goes straight across a bend, so it may be far off the line without a fault.
  */
 const WORST_MM: Record<CutToolId, readonly number[]> = {
   scissors: [33, 19, 7, 5, 1],
   knife: [16, 13, 4, 2, 1.5],
-  torn: [20, 15, 12, 7, 3],
+  torn: [30, 20, 14, 8, 3],
   burned: [6, 5, 4, 3, 2],
   folded: [115, 90, 20, 18, 16],
   pinking: [20, 18, 8, 7.5, 7],
