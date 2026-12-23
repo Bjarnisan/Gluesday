@@ -1956,6 +1956,13 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: A torn bauble with a white border keeps its whole outline at Weekend crafter and above.
 - Evidence: `app/src/cut/torn.ts` (keepMm, outsidePicture). Test: `tornLine.test.ts` "with a white border the strip stays outside the picture": at most 0.28 mm into the picture at Daycare, 0.05 at Kindergarten and Weekend crafter, 0 above.
 
+**CUT-196 · A scissor cut is a row of clean strokes** — *Met* (owner: team/scissor-strokes) · deduced
+
+- One closing of the blades is one stroke: smooth inside, with a small turn to the next. Tight curves become short straight strokes, straight edges long ones; sometimes there is a small nick or an overshoot. How long the strokes are and how shaky the hand is are two separate things: Roughness changes only the second. Kindergarten circles have clear corners and an uneven shape, Weekend crafter shows faint corners, Master paper artist a few, God-like none.
+- Source: 23 Dec, deduced from the owner's wish for more realism in the final picture: viewers told our photos from real ones by the cut edges, whose wobble had the same size everywhere.
+- Check: Cut a circle of about 66 mm and a square at every level. A circle bends against its own curve only at a tag or a slip, and a square cut by a weekend crafter has straight sides.
+- Evidence: `app/src/cut/snips.ts` (stroke ends, one list of errors, one way round a curve), `app/src/cut/scissors.ts` (share of big bumps kept). Test: `strokes.test.ts`. Corners of 5 degrees and more on a circle: 16-22 on five real child-cut ones; ours 16-24 at Kindergarten (before 27-40), 7-12 at Weekend crafter, 2-3 at Master paper artist, 0 at God-like, whose cuts did not change.
+- Note: The real samples are few: five circles and three leaves by one child, one quick and one careful adult cut, and no Daycare sample, so Daycare is set by the older notes. The rates of tags, slits and big bumps the owner approved on 22 Dec are kept.
 ### Superseded in CUT
 
 - **CUT-007 · Eight cut tools, laser and die combined** (deduced) — superseded by CUT-008. Was: Eight cut tools: scissors, craft knife, torn, burned, folded, pinking shears, deckle edge and laser/die cut. Source: work log 1 §3 (CutToolId); work log 8 §2. Note: The die/laser split (CUT-008) makes nine tools. Today's code still matches CUT-007: eight tools with one combined die/laser tool (`app/src/model/cutTools.ts:4-11`).
