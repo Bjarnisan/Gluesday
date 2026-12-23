@@ -6,6 +6,7 @@
  * Coordinates: card px, (0, 0) = the upper left corner of the card's rectangle, y down. A shape keeps its proportions where a
  * stretched one would look wrong: it is as large as fits, in the middle.
  */
+import { groupIndex } from './groups';
 import type { Background, Layer, Project, Vec2 } from './types';
 
 export const CARD_SHAPE_VERSION = 1;
@@ -207,7 +208,7 @@ export const canStickOut = (l: Pick<Layer, 'kind'>): boolean => l.kind === 'imag
 
 type Card = { background: Pick<Background, 'overEdge'> };
 /** Does this piece reach over the card's edge, when it lies there? Its own choice, else the card's. */
-export const sticksOut = (p: Card, l: Pick<Layer, 'kind' | 'overEdge'>): boolean => canStickOut(l) && (l.overEdge ?? p.background.overEdge ?? 'cut') === 'out';
+export const sticksOut = (p: Card, l: Pick<Layer, 'kind' | 'overEdge'>): boolean => canStickOut(l) && (l.overEdge ?? p.background?.overEdge ?? 'cut') === 'out';
 
 /** Half the size of a piece's box before it is turned, card px: near enough to know how much room the picture needs around the card. */
 function halfSize(l: Layer, pxPerMm: number): Vec2 {
@@ -239,9 +240,10 @@ const STEPS = [0.08, 0.16, 0.28, 0.45] as const;
 export function stickOutPx(p: Laid): number {
   if (!p.background || !p.layers) return 0;
   const { widthPx: W, heightPx: H, dpi } = p.canvas, mm = dpi / 25.4, short = Math.min(W, H);
+  const shown = groupIndex(p);
   let over = 0;
   for (const l of p.layers) {
-    if (!l.visible || l.behind || !sticksOut({ background: p.background }, l)) continue;
+    if (!shown.visible(l) || l.behind || !sticksOut({ background: p.background }, l)) continue;
     const [w, h] = halfSize(l, mm), c = Math.abs(Math.cos(l.transform.rotation)), s = Math.abs(Math.sin(l.transform.rotation));
     const hx = w * c + h * s, hy = w * s + h * c, { x, y } = l.transform;
     over = Math.max(over, hx - x, hy - y, x + hx - W, y + hy - H);
@@ -252,8 +254,8 @@ export function stickOutPx(p: Laid): number {
   return Math.round(short * (STEPS.find((v) => v >= need) ?? STEPS[STEPS.length - 1]));
 }
 
-type Laid = { canvas: Pick<Project['canvas'], 'widthPx' | 'heightPx' | 'dpi'> } & Partial<Pick<Project, 'background' | 'layers'>>;
-const rooms = new WeakMap<readonly Layer[], { bg: Background; canvas: Laid['canvas']; room: { px: number } | undefined }>();
+type Laid = { canvas: Pick<Project['canvas'], 'widthPx' | 'heightPx' | 'dpi'> } & Partial<Pick<Project, 'background' | 'layers' | 'groups'>>;
+const rooms = new WeakMap<readonly Layer[], { bg: Background; canvas: Laid['canvas']; groups: Laid['groups']; room: { px: number } | undefined }>();
 /**
  * The card is not simply its rectangle: it has a shape, or something sticks out of it. `px`: how much room that needs around it.
  * Undefined: a card as ever.
@@ -263,9 +265,9 @@ export function beyondCard(p: Laid): { px: number } | undefined {
   if (!bg) return undefined;
   if (!layers) return bg.shape ? { px: 0 } : undefined;
   const had = rooms.get(layers);
-  if (had && had.bg === bg && had.canvas === canvas) return had.room;
+  if (had && had.bg === bg && had.canvas === canvas && had.groups === p.groups) return had.room;
   const px = stickOutPx(p), room = bg.shape || px > 0 ? { px } : undefined;
-  rooms.set(layers, { bg, canvas, room });
+  rooms.set(layers, { bg, canvas, groups: p.groups, room });
   return room;
 }
 

@@ -7,6 +7,7 @@ import { cardOutline } from '../../cut/cardOutline';
 import { engine } from '../../engine/Engine';
 import { bounds, pointInRing, signedArea, type Ring } from '../../geometry/polygon';
 import { CARD_SHAPE_NAMES, CARD_SHAPE_VERSION, canStickOut, ownShape, sticksOut, type CardShape, type CardShapeKind, type OverEdge } from '../../model/cardShapes';
+import { groupIndex } from '../../model/groups';
 import { getStyle } from '../../model/styles';
 import type { ID, Layer, Project, Vec2 } from '../../model/types';
 import { useRenderMode } from '../../state/renderMode';
@@ -41,10 +42,13 @@ export function setCardShape(kind: Exclude<ShapeChoice, 'own'>): void {
   said(kind === 'rect' ? 'The card is a rectangle again.' : `The card is cut out: ${CARD_SHAPE_NAMES[kind].toLowerCase()}. Ctrl+Z takes it back.`);
 }
 
+/** (empty before the first picture is drawn) */
+const outlinesOf = (id: ID): Vec2[][] => (engine.outlines?.(id) as Vec2[][] | undefined) ?? [];
+
 /** The largest outline of a piece, card px; null when it has none (writing, tape, glue, or not cut yet). */
 export function outlineOf(l: Layer): Ring | null {
   if (l.kind !== 'image' && l.kind !== 'shape') return null;
-  const rings = (engine.outlines(l.id) as Vec2[][]).filter((r) => r.length > 2);
+  const rings = outlinesOf(l.id).filter((r) => r.length > 2);
   return rings.reduce<Ring | null>((m, r) => (!m || Math.abs(signedArea(r)) > Math.abs(signedArea(m)) ? r : m), null);
 }
 
@@ -136,9 +140,9 @@ export function crossesEdge(p: Project, l: Layer): boolean {
   const built = engine.builder?.latest(l.id), had = crossing.get(l);
   if (had && had.bg === p.background && had.built === built) return had.yes;
   const { widthPx: W, heightPx: H, dpi } = p.canvas, slack = (0.5 * dpi) / 25.4;
-  const card = p.background.shape && !p.opening ? cardOutline(p) : null;
+  const card = p.background?.shape && !p.opening ? cardOutline(p) : null;
   let yes = false;
-  for (const ring of engine.outlines(l.id) as Vec2[][]) {
+  for (const ring of outlinesOf(l.id)) {
     const step = Math.max(1, Math.floor(ring.length / 60));
     for (let i = 0; i < ring.length && !yes; i += step) {
       const [x, y] = ring[i];
@@ -156,4 +160,7 @@ export function tellAtEdge(): void {
   if (over.length) st().setUi({ status: `Cut off at the card’s edge. Right-click ${over.length === 1 ? 'the piece to let it' : 'the pieces to let them'} stick out.` });
 }
 
-export const anyCrosses = (p: Project): boolean => p.layers.some((l) => l.visible && (sticksOut(p, l) || crossesEdge(p, l)));
+export function anyCrosses(p: Project): boolean {
+  const shown = groupIndex(p);
+  return p.layers.some((l) => shown.visible(l) && (sticksOut(p, l) || crossesEdge(p, l)));
+}

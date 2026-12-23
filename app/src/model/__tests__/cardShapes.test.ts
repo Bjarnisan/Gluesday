@@ -90,6 +90,15 @@ describe('pieces over the edge', () => {
     expect(beyondCard(at(0, 900, { background: bg }))!.px).toBeGreaterThan(0);
     expect(beyondCard(at(750, 1000, { background: bg }))).toBeUndefined();
   });
+  it('a piece that is hidden needs no room, whether by its own eye or by its group', () => {
+    const p = at(0, 900, { background: { ...createProject({ styleId: 'cutglue' }).background, overEdge: 'out' } }), id = p.layers[0].id;
+    expect(beyondCard(p)).toBeDefined();
+    expect(beyondCard({ ...p, layers: [{ ...p.layers[0], visible: false }] })).toBeUndefined();
+    // (the same layers: only the group says whether they are seen)
+    const grouped = (visible: boolean): Project => ({ ...p, groups: { v: 1, list: [{ id: 'g1', name: 'Group', visible, locked: false }], parent: { [id]: 'g1' } } });
+    expect(beyondCard(grouped(true))).toBeDefined();
+    expect(beyondCard(grouped(false))).toBeUndefined();
+  });
   it('for a view that knows rectangles only: a plain card, the same object every time', () => {
     const p = at(0, 900);
     expect(asRectangle(p)).toBe(p);
