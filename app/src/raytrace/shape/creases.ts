@@ -5,6 +5,7 @@
  * fit the slopes: least squares, held to the baked height over anything longer than `HOLD_MM`, so the sheet stands as high as it did.
  * Then its folds are made straight (facets.ts): cloth bends in curves, paper from one corner point to the next.
  */
+import { CHIPS, FAINT_MM } from '../../crumple/cracks';
 import { NO_CRACK_MM, paleMm, type CreaseMap } from '../../crumple/bake';
 import { creaseHeights } from '../../crumple/heights';
 import { creaseMap } from '../../crumple/maps';
@@ -87,8 +88,6 @@ export function* sharpen(m: CreaseMap, mmPerPx: number): Generator<void, Sharp> 
   return out;
 }
 
-/** The white core of printed paper (display values), as in the flat view (render/shaders/crease.ts). */
-const CORE = [0.86, 0.82, 0.74].map((v) => v ** 2.2);
 const hash = (x: number, y: number): number => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
 function noise(x: number, y: number): number {
   const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b);
@@ -102,9 +101,9 @@ export const paler = (c: readonly number[], more = 1.5): [number, number, number
 /** A crease of a ball is bent once and never pulled apart: its fibres are loosened, not open as in a fold that was pressed and torn (`openedFibres`: on orange that is
  *  nearly white). Measured beside the lines of a crumpled kraft sheet (red, green, blue 1.11, 1.17, 1.29 times the paper) and of orange tissue, which stays full orange. */
 const LOOSENED = 1.65;
-/** What a broken line shows of a crumpled sheet: the white core under a print; paper of one colour all through is only a little paler there. (A plain piece keeps its
+/** What a broken line shows of a crumpled sheet: the paper's own inside under a print (white, or brown in kraft); paper of one colour all through is only a little paler there. (A plain piece keeps its
  *  own colour in `coreColor`: `faceColor` is the stock it was made of, white for most card.) */
-export const brokenColour = (m: { ownColour?: boolean; coreColor: readonly number[] }): [number, number, number] => (m.ownColour ? paler(m.coreColor, LOOSENED) : [1, 1, 1]);
+export const brokenColour = (m: { ownColour?: boolean; coreColor: readonly number[] }): [number, number, number] => (m.ownColour ? paler(m.coreColor, LOOSENED) : [m.coreColor[0], m.coreColor[1], m.coreColor[2]]);
 /** ... and such a line has no edge: it fades out over so many mm to each side. */
 const FADES_MM = 0.12;
 /** The fibres that lie open in an old fold scatter so many times as much as the sheet (by eye from folds of red, orange and dark paper, references 05). */
@@ -122,14 +121,14 @@ export function moreOpened(c: readonly number[]): number {
   return 1 + Math.min(0.6, Math.max(0, 23 / Math.max(1, lift) - 1)) * Math.min(1, Math.max(0, (60 - own) / 15));
 }
 
-/** Where the print broke, over the whole card: colour times coverage, and coverage; where paper of one colour was bent as sharply it is white, to be
- *  multiplied by `paler`. Null: nowhere. */
+/** Where the print broke, over the whole card, or paper of one colour was bent as sharply: white times coverage, and coverage, to be multiplied by `brokenColour`.
+ *  Null: nowhere. */
 const cracked = new WeakMap<CreaseMap, { width: number; height: number; data: Uint8Array } | null>();
 export function* cracksOf(maps: readonly CreaseMap[], W: number, fx: boolean, fy: boolean): Generator<void, { width: number; height: number; data: Uint8Array } | null> {
   const m = maps[maps.length - 1], known = m && cracked.get(m);
   if (known !== undefined) return known;
   if (!m) return null;
-  const fine = Math.min(2, 3000 / Math.max(m.width, m.height)), w = Math.round(m.width * fine), h = Math.round(m.height * fine), mm = W / w, soft = 0.6 * mm, data = new Uint8Array(4 * w * h);
+  const fine = Math.min(2, 3000 / Math.max(m.width, m.height)), w = Math.round(m.width * fine), h = Math.round(m.height * fine), mm = W / w, soft = Math.max(FAINT_MM, 0.6 * mm), data = new Uint8Array(4 * w * h);
   let any = false;
   for (let y = 0; y < h; y++) {
     if (y % 128 === 127) yield;
@@ -144,11 +143,11 @@ export function* cracksOf(maps: readonly CreaseMap[], W: number, fx: boolean, fy
       if (d > 0.35) continue;
       // chipped into flakes: gaps along the fold, ragged sides
       const X = u * w * mm, Y = v * h * mm;
-      d += (noise(X * 6.5, Y * 6.5) - 0.5) * 0.26 + (noise(X * 1.7 + 7, Y * 1.7 + 7) - 0.35) * 0.3;
+      d += (noise(X * 6.5, Y * 6.5) - 0.5) * CHIPS[0] + (noise(X * 1.7 + 7, Y * 1.7 + 7) - 0.4) * CHIPS[1];
       const c = Math.min(1, Math.max(0, 0.5 - d / (2 * (own ? Math.max(soft, FADES_MM) : soft))));
       if (c < 0.02) continue;
       const o = 4 * (y * w + x), tone = 0.88 + 0.2 * noise(X * 11, Y * 11);
-      for (let k = 0; k < 3; k++) data[o + k] = Math.round(255 * toSrgb(Math.min(1, own ? 0.96 + 0.2 * (tone - 0.88) : CORE[k] * tone) * c));
+      for (let k = 0; k < 3; k++) data[o + k] = Math.round(255 * toSrgb(Math.min(1, own ? 0.96 + 0.2 * (tone - 0.88) : tone) * c));
       data[o + 3] = Math.round(255 * c);
       any = true;
     }

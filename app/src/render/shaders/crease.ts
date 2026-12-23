@@ -2,9 +2,10 @@
  * The creases of a crumpled card (render/creaseDraw.ts), drawn over the card and everything that was on it when it was crumpled.
  * The frame holds display values, where a change of the light on a surface is a plain ratio: pass 0 multiplies by
  * (light on the creased paper / light on the flat paper), with the same lamps and room as the card itself (shaders/rig.ts);
- * pass 1 (blended with MAX, so it can only brighten: nothing on white paper) shows the white core where the print cracked;
+ * pass 1 (blended with MAX, so it can only brighten: nothing on white paper) shows the inside of the paper (`u_core`, white in most) where the print cracked;
  * pass 2 (added) lifts the line where paper of one colour all through was bent as sharply: paler than its face, never white.
  */
+import { CHIPS, FAINT_MM } from '../../crumple/cracks';
 import { NO_CRACK_MM } from '../../crumple/bake';
 import { HEADER } from './common';
 
@@ -38,6 +39,7 @@ uniform float u_up;           // relief; below 0 on the other side of the paper
 uniform float u_pxPerMm;
 uniform float u_crack;        // 0..1 how much the print has cracked
 uniform float u_pass;
+uniform vec3 u_core;          // the inside of the card's paper, linear
 uniform float u_wave;         // > 0: the waves of a wet card; how much they are made of, and written for a blend that can also brighten
 uniform vec4 u_lPos[RIG_N];
 uniform vec4 u_lCol[RIG_N];
@@ -98,8 +100,8 @@ void main() {
   float w = fwidth(v_px.x) / u_pxPerMm;
   vec2 mm = uv * u_mapMm.xy;
   // chipped into flakes: gaps along the fold, ragged sides
-  float d = (u_pass > 1.5 ? ${(2 * NO_CRACK_MM).toFixed(1)} - m.w : m.w) + (noise(mm * 6.5) - 0.5) * 0.26 + (noise(mm * 1.7 + 7.0) - 0.35) * 0.3;
-  float crack = u_crack * smoothstep(0.5 * w + 0.03, -0.5 * w - 0.03, d);
+  float d = (u_pass > 1.5 ? ${(2 * NO_CRACK_MM).toFixed(1)} - m.w : m.w) + (noise(mm * 6.5) - 0.5) * ${CHIPS[0]} + (noise(mm * 1.7 + 7.0) - 0.4) * ${CHIPS[1]};
+  float crack = u_crack * smoothstep(0.5 * w + ${FAINT_MM}, -0.5 * w - ${FAINT_MM}, d);
   if (u_pass < 0.5) {
     vec3 k = lit / max(flatL, vec3(1e-3));
     o_color = vec4(mix(pow(k, vec3(1.0 / 2.2)), vec3(1.0), hole), 1.0);
@@ -114,7 +116,7 @@ void main() {
     o_color = vec4(vec3(${PALE_LINE}) * pow(lit / max(flatL, vec3(1e-3)), vec3(1.0 / 2.2)) * crack * (1.0 - hole), 0.0);
   } else {
     if (crack < 0.004) discard;
-    vec3 core = vec3(0.86, 0.82, 0.74) * (0.88 + 0.2 * noise(mm * 11.0));
+    vec3 core = u_core * (0.88 + 0.2 * noise(mm * 11.0));
     o_color = vec4(pow(core * lit, vec3(1.0 / 2.2)) * crack * (1.0 - hole), 0.0);
   }
 }`;
