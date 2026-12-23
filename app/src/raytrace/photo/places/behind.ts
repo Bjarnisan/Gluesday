@@ -7,7 +7,7 @@ import type { RtMaterial, RtMesh, RtScene, RtTexture, V3 } from '../../scene';
 import { turned, type Placed } from '../light';
 import { linear } from '../things/mesh';
 import type { Dice } from './second';
-import { add, dot } from './shapes';
+import { add, cross, dot } from './shapes';
 
 export type Behind = 'paper' | 'wall';
 /** How far a lamp stays in front of it, mm. */
@@ -50,13 +50,13 @@ export function roomFor(p: Placed, mid: V3, back: V3, tall: number, kind: Behind
   return room;
 }
 
-interface Step { out: number; z: number; n: V3; gone: number }
+interface Step { out: number; z: number; n: V3; gone: number; /** So much further out for each mm across. */ lean?: number }
 /** A surface that is the same all the way across: `steps` from the bottom to the top, 2 x half mm wide. */
 function strip(mid: V3, back: V3, steps: readonly Step[], half: number, uv: (across: number, s: Step) => [number, number], material: number): RtMesh {
   const across: V3 = [-back[1], back[0], 0], p: number[] = [], n: number[] = [], t: number[] = [], indices: number[] = [], cols = 8;
   steps.forEach((s, j) => {
     for (let i = 0; i <= cols; i++) {
-      const x = half * ((2 * i) / cols - 1), at = add(add([mid[0], mid[1], 0], back, s.out), across, x);
+      const x = half * ((2 * i) / cols - 1), at = add(add([mid[0], mid[1], 0], back, s.out + (s.lean ?? 0) * x), across, x);
       p.push(at[0], at[1], s.z);
       n.push(...s.n);
       t.push(...uv(x, s));
@@ -87,17 +87,17 @@ export function riseBehind(rt: RtScene, mid: V3, back: V3, room: Room, high: num
 }
 
 /** What people paint a wall with: mostly some white, else a dull colour. (More of the light ones: a colourful wall is what one looks at.) */
-const PAINT = ['#e6e0d4', '#dcd6ca', '#e2dfd8', '#cfc6b6', '#c4b8a5', '#b3b8ad', '#a9b4ba', '#b99f8b', '#6f7a72'];
+const PAINT = ['#ddd6c9', '#d6cfc2', '#dad7d0', '#cbc2b2', '#c0b4a1', '#b3b8ad', '#a9b4ba', '#b99f8b', '#6f7a72'];
 
 /** Paint from a roller, seen from a metre: grain a few mm wide, broad patches where it went over twice, a few marks. 2 x WALL mm wide, `high` mm. */
 export function painted(high: number, r: Dice): RtTexture {
-  const MM = 2.2, width = Math.round((2 * WALL) / MM), height = Math.max(8, Math.round(high / MM)), data = new Uint8Array(width * height * 4);
+  const MM = 1.5, width = Math.round((2 * WALL) / MM), height = Math.max(8, Math.round(high / MM)), data = new Uint8Array(width * height * 4);
   const c = linear(PAINT[Math.floor(r('paint') * PAINT.length)]), seed = Math.floor(1e6 * r('grain'));
   const h = (x: number, y: number): number => { let v = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ seed; v = Math.imul(v ^ (v >>> 13), 1274126177); return ((v ^ (v >>> 16)) >>> 0) / 4294967296; };
   const soft = (x: number, y: number): number => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b; };
-  const marks = Array.from({ length: 7 }, (_, i) => ({ x: r(`mx${i}`) * width, y: r(`my${i}`) * height, s: 4 + 22 * r(`ms${i}`) ** 2, wide: 0.4 + 1.2 * r(`mw${i}`), k: -0.05 * r(`mk${i}`) }));
+  const marks = Array.from({ length: 7 }, (_, i) => ({ x: r(`mx${i}`) * width, y: r(`my${i}`) * height, s: 6 + 32 * r(`ms${i}`) ** 2, wide: 0.4 + 1.2 * r(`mw${i}`), k: -0.05 * r(`mk${i}`) }));
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    let k = 1 + 0.020 * (h(x, y) - 0.5) + 0.030 * (soft(x / 2.1, y / 2.6) - 0.5) + 0.022 * (soft(x / 45 + 9, y / 130) - 0.5) + 0.05 * (soft(x / 260 + 3, y / 210 + 5) - 0.5);
+    let k = 1 + 0.016 * (h(x, y) - 0.5) + 0.045 * (soft(x / 1.7, y / 2.2) - 0.5) + 0.022 * (soft(x / 66 + 9, y / 190) - 0.5) + 0.05 * (soft(x / 380 + 3, y / 310 + 5) - 0.5);
     for (const m of marks) { const d = ((x - m.x) / (m.s * m.wide)) ** 2 + ((y - m.y) / m.s) ** 2; if (d < 6) k += m.k * Math.exp(-d); }
     const o = 4 * (y * width + x);
     for (let n = 0; n < 3; n++) { const v = Math.min(1, c[n] * k); data[o + n] = Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)); }
@@ -106,11 +106,16 @@ export function painted(high: number, r: Dice): RtTexture {
   return { width, height, data };
 }
 
-/** Puts a wall behind the card, `high` mm. The table does not quite touch it: a dark gap of a few mm. */
+/** Puts a wall behind the card, `high` mm. The table does not quite touch it, nor stand quite straight before it: a dark gap, a mm or two at the card and wider to one side. */
 export function wallBehind(rt: RtScene, mid: V3, back: V3, { from }: Room, high: number, r: Dice): void {
   const floor = rt.meshes[0].positions[2], n: V3 = [-back[0], -back[1], 0], look: RtMaterial = { color: [1, 1, 1], texture: rt.textures.push(painted(high, r)) - 1, transmit: 0, thicknessMm: 1, roughness: 0.62, f0: 0.02, tooth: 0 };
+  // (it has axes of its own, as a page that stands has: the noise filter tells an edge by a step in height, and of a wall that is not lying down it would
+  // smooth each row by itself, like brushed metal)
+  const right: V3 = [-back[1], back[0], 0], foot: V3 = [mid[0] + back[0] * from, mid[1] + back[1] * from, floor];
+  look.leaf = [right, cross(n, right), n].flatMap((a) => [...a, -dot(a, foot)]);
   const steps = [0, 0.25, 0.5, 0.75, 1].map((k): Step => ({ out: from, z: floor + (high - floor) * k, n, gone: k }));
   rt.meshes.push(strip(mid, back, steps, WALL, (x, s) => [(x / WALL + 1) / 2, 1 - s.gone], rt.materials.push(look) - 1));
-  const gap: Step[] = [{ out: from - 2.5 - 5 * r('gap'), z: floor + 0.06, n: [0, 0, 1], gone: 0 }, { out: from + 1, z: floor + 0.06, n: [0, 0, 1], gone: 1 }];
+  const wide = 1.2 + 2.4 * r('gap') ** 2, lean = (r('lean') - 0.5) * 0.009;
+  const gap: Step[] = [{ out: from - wide, z: floor + 0.06, n: [0, 0, 1], gone: 0, lean }, { out: from + 1, z: floor + 0.06, n: [0, 0, 1], gone: 1 }];
   rt.meshes.push(strip(mid, back, gap, WALL, () => [0.5, 0.5], rt.materials.push({ color: [0.012, 0.011, 0.01], transmit: 0, thicknessMm: 1, roughness: 0.9, f0: 0.01, tooth: 0 }) - 1));
 }
