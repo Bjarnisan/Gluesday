@@ -52,7 +52,7 @@ class Sam2(Managed):
 
         path = hub.model_path("sam2")
         self.processor = Sam2Processor.from_pretrained(path)
-        self.model = Sam2Model.from_pretrained(path, dtype=_dtype()).eval()
+        self.model = Sam2Model.from_pretrained(path, dtype=_dtype(), use_safetensors=True).eval()
 
     def _to(self, dev: torch.device) -> None:
         self.model.to(dev)
@@ -84,7 +84,7 @@ class GroundingDino(Managed):
         path = hub.model_path("gdino")
         self.processor = AutoProcessor.from_pretrained(path)
         # fp32 weights: Grounding DINO's deformable attention is fragile in half precision.
-        self.model = AutoModelForZeroShotObjectDetection.from_pretrained(path).eval()
+        self.model = AutoModelForZeroShotObjectDetection.from_pretrained(path, use_safetensors=True).eval()
         self.weights_gb = 0.95
 
     def _to(self, dev: torch.device) -> None:
@@ -115,7 +115,7 @@ class Sam3Text(Managed):
 
         path = hub.model_path("sam3")
         self.processor = Sam3Processor.from_pretrained(path)
-        self.model = Sam3Model.from_pretrained(path, dtype=_dtype()).eval()
+        self.model = Sam3Model.from_pretrained(path, dtype=_dtype(), use_safetensors=True).eval()
 
     def _to(self, dev: torch.device) -> None:
         self.model.to(dev)

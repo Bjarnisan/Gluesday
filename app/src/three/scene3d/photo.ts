@@ -55,4 +55,9 @@ export interface PhotoShape {
   over: number;
   /** Height of a loose edge or corner from what the piece's own field says, mm: faint lift everywhere is none. */
   lifted(mm: number): number;
+  /**
+   * The one place of a piece that stands clear, as height (mm) at sheet mm; null = it lies down. `at`: the highest place of its own lift
+   * field, sheet mm, and `peak` what that says there, mm. `edge`: distance to the outline, + inside.
+   */
+  comesUp(p: BuiltPiece, o: { mm: number; skill: number; peak: number; at: readonly [number, number]; edge(u: number, v: number): number }): ((u: number, v: number) => number) | null;
 }

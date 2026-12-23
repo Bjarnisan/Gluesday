@@ -74,6 +74,18 @@ const smooth = (a: number, b: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
+/**
+ * The thickness of a sheet ripped along a part of its outline: `ripped` where its second line (`second`, field G) is there, `whole` along the
+ * cut edges. Without a spot: the whole sheet's.
+ */
+export function rippedThickness(
+  whole: (d: number) => number,
+  ripped: (d: number, u: number, v: number) => number,
+  second: (u: number, v: number) => number,
+): (d: number, u?: number, v?: number) => number {
+  return (d, u, v) => (u === undefined ? whole(d) : second(u, v!) > -0.5 ? whole(d) : Math.min(whole(d), ripped(d, u, v!)));
+}
+
 /** One raster channel of the fields, bilinear, in texel coordinates (texel centres at .5). */
 function fieldAt(p: BuiltPiece, ch: number, tx: number, ty: number): number {
   const w = p.width, h = p.height, d = p.fields;
@@ -128,6 +140,8 @@ interface SheetSpec {
   /** At so far from the edge, and at sheet mm (a torn edge in a final picture is another one at every spot). */
   thickness: (edgeMm: number, u?: number, v?: number) => number;
   tear?: Tear;
+  /** Torn along a part of its outline: its thickness there is another, so it is asked for with the spot. */
+  ripped?: boolean;
   /** How it bends: PaperType.stiffness; height (mm) and length of its slow wave; extra height at sheet mm. */
   stiffness: number;
   wave: number;
@@ -188,7 +202,7 @@ function* sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number, plus?: (X: 
   }
   const cg = Math.cos(s.grain), sg = Math.sin(s.grain);
   const zAt = (X: number, Y: number) => (typeof bottom === 'number' ? bottom : plus ? sampleGrid(bottom, X, Y) + plus(X, Y) : sampleGrid(bottom, X, Y));
-  const taper = Math.abs(s.thickness(0) - s.thickness(100)) > 1e-6;
+  const taper = s.ripped || Math.abs(s.thickness(0) - s.thickness(100)) > 1e-6;
   const H = plus ? 0.12 : 0.35;
   for (let i = 0; i < n; i++) {
     if (i % 4000 === 3999) yield;
@@ -213,7 +227,7 @@ function* sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number, plus?: (X: 
     } else if (taper) {
       // the torn bevel tilts the face: slope of the thickness along the way in from the edge
       const gu = (s.edge(u + H, v) - s.edge(u - H, v)) / (2 * H), gv = (s.edge(u, v + H) - s.edge(u, v - H)) / (2 * H);
-      const st = (s.thickness(d + H) - s.thickness(Math.max(0, d - H))) / (d < H ? H + d : 2 * H);
+      const st = (s.thickness(d + H, u, v) - s.thickness(Math.max(0, d - H), u, v)) / (d < H ? H + d : 2 * H);
       gx += st * (F.a * gu + F.c * gv);
       gy += st * (F.b * gu + F.d * gv);
       l = 1 / Math.hypot(gx, gy, 1);
@@ -601,7 +615,18 @@ export class SceneBuilder {
     // (a loose edge bows up over some millimetres, tissue less, card more)
     if (lift) {
       soften(lift, support, 2.4 + 4 * spec.stiffness);
-      for (let j = 0, k = 0; j < b.h; j++) for (let i = 0; i < b.w; i++, k++) b.z[k] += held && lift[k] > 0 ? this.photo!.lifted(lift[k]) : lift[k];
+      const at = (i: number, j: number) => toSheet(F, b.x0 + i * b.cell, b.y0 + j * b.cell);
+      let peak = 0, top: readonly [number, number] = [0, 0];
+      if (held && !raised && spec.kind === 'paper') for (let j = 0, k = 0; j < b.h; j++) for (let i = 0; i < b.w; i++, k++) if (lift[k] > peak) {
+        const q = at(i, j);
+        if (spec.edge(q[0], q[1]) > 0) { peak = lift[k]; top = [q[0], q[1]]; }
+      }
+      const { look } = spec.piece ?? {}, up = peak > 0 && look ? this.photo!.comesUp(spec.piece!, { mm: Math.sqrt(F.sx * F.sy), skill: look.cut.skill, peak, at: top, edge: spec.edge }) : null;
+      for (let j = 0, k = 0; j < b.h; j++) for (let i = 0; i < b.w; i++, k++) {
+        let z = held && lift[k] > 0 ? this.photo!.lifted(lift[k]) : lift[k];
+        if (up) { const [u, v] = at(i, j); z = Math.max(z, up(u, v) * looseUnder(this.strips, b.x0 + i * b.cell, b.y0 + j * b.cell)); }
+        b.z[k] += z;
+      }
     }
     if (spec.life && !raised) for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) {
       if (i === 0 && j % 24 === 23) yield* this.pause();
@@ -751,10 +776,16 @@ export class SceneBuilder {
     const snow = rl.layer.kind === 'shape' && rl.layer.snow && look.paper.thicknessMm === undefined ? this.photo?.snow : undefined, full = look.paper.thicknessMm ?? paper.thicknessMm;
     const thick = thicknessFor(paper, look.cut.skill, piece.seed, snow ? Math.min(snow.thicknessMm, full) : full);
     const torn = look.cut.tool === 'torn';
-    const band = torn ? tornBand(paper) : 0;
+    // a half fetched back from the desk is torn along one run only (its second line, G below 0, marks it): thinned there as a torn piece
+    const ripped = !torn && rl.layer.kind !== 'craft' && !!rl.layer.fromDesk?.torn;
+    const band = torn || ripped ? tornBand(paper) : 0;
     // torn paper thins out towards the edge: fibres pull out of the sheet instead of ending in a wall
-    const tear = torn && this.photo ? this.photo.tear((ch, u, v) => fieldAt(piece, ch, u / F.sx, -v / F.sy), Math.sqrt(F.sx * F.sy), hashSeed(piece.seed, piece.key, 'tear')) : undefined;
-    const thickness = tear ? (_: number, u?: number, v?: number) => (u === undefined ? thick : thick * tear.share(u, v!)) : torn ? (d: number) => thick * (0.22 + 0.78 * smooth(0, band, d)) : this.photo ? (d: number) => thick * this.photo!.rim(look.cut.skill, d) : () => thick;
+    const tear = (torn || ripped) && this.photo ? this.photo.tear((ch, u, v) => fieldAt(piece, ch, u / F.sx, -v / F.sy), Math.sqrt(F.sx * F.sy), hashSeed(piece.seed, piece.key, 'tear')) : undefined;
+    const thinned = (d: number) => thick * (0.22 + 0.78 * smooth(0, band, d));
+    const bladed = this.photo ? (d: number) => thick * this.photo!.rim(look.cut.skill, d) : () => thick;
+    const thickness = ripped
+      ? rippedThickness(bladed, tear ? (_, u, v) => thick * tear.share(u, v) : (d) => thinned(d), (u, v) => fieldAt(piece, 1, u / F.sx, -v / F.sy))
+      : tear ? (_: number, u?: number, v?: number) => (u === undefined ? thick : thick * tear.share(u, v!)) : torn ? thinned : bladed;
     const mm = Math.sqrt(F.sx * F.sy);
     const toMm = (r: readonly (readonly number[])[], ox: number, oy: number): Ring => r.map(([x, y]) => [(x - ox) * F.sx, -(y - oy) * F.sy]);
     const id = `${rl.layer.id}/${piece.key}`;
@@ -775,7 +806,7 @@ export class SceneBuilder {
       // a blade or a tear never leaves a square wall: scissors squeeze it, about a third of the thickness
       bevel: torn ? 0 : Math.min(0.1, 0.45 * thick),
     };
-    const base = { ...bends, layerId: rl.layer.id, piece, frame: F, uvScale: [1 / (piece.width * F.sx), 1 / (piece.height * F.sy)] as [number, number], grain, thickness, tear, spacing };
+    const base = { ...bends, layerId: rl.layer.id, piece, frame: F, uvScale: [1 / (piece.width * F.sx), 1 / (piece.height * F.sy)] as [number, number], grain, thickness, tear, spacing, ripped };
     // the card's edge trims what hangs over it
     let rings = piece.rings.filter((r) => r.length > 2).map((r) => toMm(r, piece.x, piece.y));
     const { clipped, key: clipKey } = trim(rings, F, W, H);
