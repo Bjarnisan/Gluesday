@@ -319,7 +319,7 @@ export class RayTracer {
     if (scene.env.sh) for (let i = 0; i < 9; i++) scn.set(scene.env.sh.subarray(i * 3, i * 3 + 3), MAX_LIGHTS * LIGHT_FLOATS + i * 4);
     this.lightsInto(scn, scene);
     this.bringOwn(scene.materials);
-    this.matter?.setMaterials(scene.materials);
+    this.matter?.setMaterials(scene.materials, (i) => [slots[i].x / PAGE, slots[i].y / PAGE, scene.textures[i].width / PAGE, scene.textures[i].height / PAGE, slots[i].page]);
     scene.materials.forEach((asIs, k) => {
       const m = this.matter ? photoMaterial(asIs) : asIs;
       const o = MATS_AT + k * MATERIAL_FLOATS;

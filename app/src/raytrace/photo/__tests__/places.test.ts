@@ -190,6 +190,14 @@ describe('what takes light from the card', { timeout: 120000 }, () => {
     for (const { cams, got } of there) for (const m of got.body.put([], 0, 0, 0, 0)) for (const c of cams) expect(unseen(m.positions, c)).toBe(true);
   });
 
+  it('stays clear of a door that stands open on the card', () => {
+    const reach = Math.hypot(W / 2, 0) + Math.hypot(0, H / 2) + 60;
+    for (const { i, p, haze, cams } of shots.slice(0, 9)) {
+      const got = shadowOn(p, { ...face, top: 140 }, haze, cams, (k) => hash01(`p_${i}`, 'shadow', 0, k));
+      for (const m of got?.body.put([], 0, 0, 0, 0) ?? []) for (let k = 0; k < m.positions.length; k += 3)
+        expect(m.positions[k + 2] >= 160 || Math.hypot(m.positions[k] - MID[0], m.positions[k + 1] - MID[1]) >= reach).toBe(true);
+    }
+  });
   it('makes a large part of the card darker, and never makes it look dirty', () => {
     const deep = there.map((s) => s.got.depth).sort((a, b) => a - b);
     expect(deep[0]).toBeGreaterThanOrEqual(0.05);
