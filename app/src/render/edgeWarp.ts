@@ -32,9 +32,9 @@ export function wavyEdge(p: Project): { edge: CreaseEdge; in: 'scene' | 'sheet' 
   if (room && room.px > 0) return null;
   const l = layoutOf(p);
   if (l.surround === 'none' && (l.border || l.presentAs !== 'card' || screenLookFor(resolveCapture(p.finish)).kind > 0)) return null;
-  // (a card with a shape: only where something solid is around it. Alone ('cut': see-through around it) the scene pass would fill
-  // what is see-through, and EDGE_SHEET_FS knows only a rectangle's edge.)
-  if (room && (l.surround === 'none' || l.surround === 'cut')) return null;
+  // (a card with a shape is made in the picture, also alone ('cut': see-through around it, render/cutSheet.ts): EDGE_SHEET_FS knows
+  // only a rectangle's edge)
+  if (room && l.surround === 'none') return null;
   const edge = creaseEdge(p, room ? shapeCut(p) : undefined);
   return edge && { edge, in: l.surround === 'none' ? 'sheet' : 'scene' };
 }
@@ -116,8 +116,11 @@ export class EdgeWarp {
     return p.use().tex('u_edge', map).tex('u_burn', holes ?? map).f('u_burnt', holes ? 1 : 0).f('u_cardMm', e.widthMm, e.heightMm);
   }
 
-  /** The finished scene in `acc` (colour and heights). False: nobody kept what is around the card. */
-  scene(acc: RenderTarget, e: CreaseEdge, o: { mm: readonly [number, number, number, number]; light: readonly number[]; cast: number; holes: Holes; /** The uniforms of a torn outline (cardTearTex.ts). */ tear: (p: Program) => void }): boolean {
+  /**
+   * The finished scene in `acc` (colour and heights). False: nobody kept what is around the card. `cover`: nothing is around it, `acc`
+   * holds the colour as if the paper went on and this how much of each pixel is paper (render/cutSheet.ts split); both are moved.
+   */
+  scene(acc: RenderTarget, e: CreaseEdge, o: { mm: readonly [number, number, number, number]; light: readonly number[]; cast: number; holes: Holes; /** The uniforms of a torn outline (cardTearTex.ts). */ tear: (p: Program) => void; cover?: RenderTarget }): boolean {
     const around = this.tables.get(acc);
     if (!around) return false;
     const { gl } = this.kit;
@@ -135,8 +138,13 @@ export class EdgeWarp {
     o.tear(p);
     p
       .tex('u_pic', this.copy.textures[0]).tex('u_high', this.copy.textures[1]).tex('u_table', around.textures[0])
-      .f('u_map', ...(o.mm as [number, number, number, number])).f('u_slope', o.light[0] / z, o.light[1] / z).f('u_cast', o.cast);
+      .f('u_map', ...(o.mm as [number, number, number, number])).f('u_slope', o.light[0] / z, o.light[1] / z).f('u_cast', o.cast).f('u_cut', o.cover ? 1 : 0);
     this.kit.drawQuad();
+    if (o.cover) {
+      o.cover.bind();
+      p.f('u_cut', 2);
+      this.kit.drawQuad();
+    }
     acc.bindDrawBuffers([true, false]);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     return true;
