@@ -353,6 +353,9 @@ with the processor almost fully taken by other programs; they have not been repe
   To compare with a real photo: `take: { n, words: [], still: true }` gives all of a shot but leaves the camera where one asks;
   `light: { second: 0 }` turns the second lamp off. **Measure shadows only in real shots, on a card as the program glues it**: pieces lifted by hand
   and light without a shot number gave numbers three to four times too good.
+- **The darkest places** (`black.ts`). In 108 photos of cards and paper the darkest thousandth, hundredth and twentieth of the picture are at 9, 18 and 36 of
+  255; ours were at 22 to 39 and up, grey fog. More shadow is not the cure: the camera sets its black. After a shot is traced, `blackOf()` looks for its
+  darkest places and takes part of that away, only below middle grey (`PIVOT`), so white and mid tones stay to a tenth of a step. A black card keeps its paper.
 - **Camera** (`camera.ts`). Four ready angles. The distance follows from the card, and the camera stands on the side the light comes
   from, so that it falls across the card (against a low window the table glares and colours go pale). `bright` is the exposure: the
   brightest part of a white card is about 245 of 255 and nothing is clipped, as a phone does it with a white subject. The shoulder of the
@@ -374,6 +377,14 @@ with the processor almost fully taken by other programs; they have not been repe
   roughness are stored in 8 bits, so both get a fine dither, or the shine has contours like a map. The noise filter divides by the colour of
   the wood; for white shine on nearly black wood that gave stripes of pink and cyan, so a scene with such a table uses a second version of
   the filter (`denoiseWgsl(quality, true)`). Every other scene keeps the first one.
+- **The oak from close by** (`wood.ts`, `NEAR`). Below about 0.1 mm of table to a pixel the streaks give way to what they are made of: pores in rows
+  where a year begins, each a chain of cells, nearly black with a pale lip; a thin line where a year ends; small pale flecks; calm wood between. From
+  further off the table is byte for byte as it was.
+- **Grey studio paper** (`photo/places/greyPaper.ts`). Pulp, long waves from the roll, a few half-moons where fingers bent it, rubbed places, dust; each
+  card has its own grey. Behind a card that stands it goes up in a curve (`photo/places/behind.ts`). "Nothing (just the card)" is as it was.
+- **A wall behind a card that stands** (`photo/places/behind.ts`; a switch in the photo window, off by itself). A painted wall 13 to 45 cm behind it,
+  with a gap where the table ends. It is really there: the shadow of the card falls on it. Lamps that would stand in it or behind it go round the card
+  to its front and give as much as before; if the main light shines from behind, there is no wall.
 - **Cutting mat** (`mat.ts`, `matLook.ts`). *Cutting mat* is the mat of the straight-down view: `workSurface.ts` says how large it is, where the
   card lies on it and which colours it has in this look, and the print is the text of `shaders/desk.ts` itself (`MAT_PRINT_FUNCS`, `MAT_INK`),
   so lines and digits are where one sees them while working. It is a body: 3 mm thick, rounded corners and edge, on the oak, which lies turned
@@ -556,6 +567,11 @@ from one side: warm by day, bluish in the evening (a screen or a window). `shade
 as the darkest place keeps within 24 % (the card's bend comes on top). It is added before `whiteAt()` and `shareOut()` (light.ts), so the camera
 takes its colour away in the middle and only the ends differ. Not with a flash, and not without a shot number. `developed()` in `shade.ts` is a copy
 of the camera's curve for white in `photo/wgsl.ts`: change both.
+A shadow gets only what shines in from elsewhere, so by day it was lit by that orange lamp alone and came out brown: red against blue was 1.4 to 4 times
+that of the lit paper (worst under *Snowy day*). In photos of shadows on white paper it is 1.04 to 1.4 by day. So `tintShade()` gives all white lamps
+but the main one the colour with which a shadow comes to `SHADE_DAY` or `SHADE_LAMP`, as bright as they were. Lamps with a colour (green, red) keep it. The
+colour change over the sheet then no longer comes from the lamp but from the lens (`lensTint()` in `casual.ts`, `drift` in the present pass): red up and blue
+down towards one side and the corners, nothing in the middle. So a shadow shifts together with the paper it lies on.
 When the card stands, the main light keeps all of its strength: the front gets little back from the second lamp and would turn grey. The side that faces the second lamp gets at most 15 % of what the front gets, or it would be as bright and orange.
 
 **A soft shadow in half of the shots** (`photo/places/shadow.ts`, chosen by the shot number). Somebody bending over from one side, an upright bar or
