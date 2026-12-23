@@ -34,7 +34,7 @@ the one below, which makes a rounded bead. It has a fuller drop at its front whi
 `lab/kit/relief.ts`: the gold is a metal that mirrors a bright window, and the paper is matte with fibres.
 
 **Risks.**
-- *Performance.* Nothing heavy: a split of the card, a stroke and a metal material. The film takes about 0.25 s a frame
+- *Performance.* Nothing heavy: a split of the card, a stroke and a metal material. The film takes about 0.35 s a frame
   in software WebGL. On a graphics card it would run in real time.
 - *Work to ship.* This is the big part. A tear through a *built* card has to cut every piece and every layer, in the
   flat view, in 3D paper and in the ray tracer, and save the result in the project. Today rips only cut one piece as it
@@ -64,14 +64,15 @@ under a leaf, so its shadow is a leaf shape cast to one side, not a solid pillar
 from seeded noise. The paper's flecks are drawn too, not photographed.
 
 **Risks.**
-- *Performance.* The slowest of the three: about 0.5 s a frame in software WebGL, because leaf shadows need more
+- *Performance.* The slowest of the three: about 0.7 s a frame in software WebGL, because leaf shadows need more
   steps. On a graphics card, a few milliseconds. In the app, plants would be small sprites or meshes over the card.
 - *Work to ship.* Medium if it is only the film and a seed-paper look: the paper is flecks and seeds on an existing
   paper, plus a short film in the envelope player. Large if the plants should be real 3D in the ray tracer. It could
   also grow in real time ("come back tomorrow"), but that needs the receiver's copy to keep state. That has not been
   designed.
 - *What could look wrong.* Top-down plants are hard to read: from straight above, a seedling is two leaves and a
-  shadow. The film depends on the sun being low. The stems' own shadows are thin and speckled. All plants are the same
+  shadow. The film depends on the sun being low. Shadows are lamp shadows only: there is no light bouncing
+  off the leaves onto the paper. All plants are the same
   kind (heart-shaped leaves like radish or cress). The paper does not soften or sink into the soil as it would over
   days. Real germination takes 5 to 10 days, so the film is a time-lapse, and it does not say so.
 
@@ -104,7 +105,7 @@ The handwriting is the Kalam font (one of the app's own font packages), revealed
 a raised triangle with a crease line. The desk is drawn wood with boards, and the mat is drawn coir fibres.
 
 **Risks.**
-- *Performance.* Cheap: about 0.3 s a frame in software WebGL, and it is all 2D marks on the card.
+- *Performance.* Cheap: about 0.35 s a frame in software WebGL, and it is all 2D marks on the card.
 - *Work to ship.* Small to medium. The envelope experiment (`envelope/art.ts`) already draws a perforated stamp and a
   postmark, so the new parts are:
   - the sorting barcode and belt marks
@@ -148,7 +149,7 @@ it plays at full speed.
 | File | What it does |
 |---|---|
 | `layers.ts` | The four maps a film draws each frame, in mm: colour, height (top in red, underside in green), fine relief, material (paper, wet, gold). |
-| `relief.ts` | WebGL2, two passes: height into a float target, then lighting. It has a soft lamp shadow marched through the height map (floating things let light under), ambient occlusion, gold that mirrors a window, gloss for wet things, and a film-like tone curve. |
+| `relief.ts` | WebGL2, three passes: height into a float target; the lamp's shadow, marched through the height map in even steps (each step tests the ray's whole height span, so a floating leaf is never stepped over, and the light passes under it); then lighting, with the shadow softened only between places of about the same height. It also has ambient occlusion, gold that mirrors a window, gloss for wet things, and a film-like tone curve. |
 | `paper.ts` | Seeded tiles: fibres, mottle with flecks, wood grain, coir. |
 | `film.ts` | Draws, lights and records a film: VP9 through WebCodecs, then `film/webm.ts`, with JPEG stills. |
 | `math.ts`, `fonts.ts` | Seeded noise and easing; the fonts from the app's own `@fontsource` packages. |
@@ -161,9 +162,9 @@ the stamp outline and the noise. Nothing in the app imports `src/lab`. The produ
 
 | Film | Frames | Size | Time a frame |
 |---|---|---|---|
-| `kintsugi.webm` | 390 (13 s) | 1.39 MB | 253 ms |
-| `sprout.webm` | 420 (14 s) | 1.50 MB | 528 ms |
-| `posted.webm` | 420 (14 s) | 1.68 MB | 326 ms |
+| `kintsugi.webm` | 390 (13 s) | 1.39 MB | 363 ms |
+| `sprout.webm` | 420 (14 s) | 1.50 MB | 706 ms |
+| `posted.webm` | 420 (14 s) | 1.70 MB | 372 ms |
 
 The bit rate is constant (850 kbit/s). This needs Chromium's WebCodecs, which here was the Playwright Chromium in
-software WebGL (SwiftShader). Rendering a film once takes 2 to 4 minutes.
+software WebGL (SwiftShader). Rendering a film once takes 2.5 to 5 minutes.

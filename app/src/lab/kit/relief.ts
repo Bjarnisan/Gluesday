@@ -1,7 +1,8 @@
 /**
  * Lights the four maps of layers.ts as a table top seen from straight above: one lamp (a soft key light from the side,
  * shadows marched through the height map), a room around it, gold that mirrors a bright window, wet paper that shines.
- * Two passes on WebGL2: the height in px into a float target, then the picture. Runs in software WebGL too.
+ * Three passes on WebGL2: the height in px into a float target, the lamp's shadow, then the picture (with the shadow
+ * softened between places of about the same height). Runs in software WebGL too.
  */
 import type { Channel, Layers } from './layers';
 
@@ -35,11 +36,45 @@ void main(){
   o = vec4(h, tb.g * uHmax, 0.0, 1.0);
 }`;
 
+const SHADOW_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uH;
+uniform vec2 uRes;
+uniform vec3 uL; uniform float uSoft, uMaxH; uniform int uSteps;
+out vec4 o;
+vec2 TB(vec2 p){ return texture(uH, vec2(p.x, uRes.y - p.y) / uRes).rg; }
+void main(){
+  vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
+  float h0 = TB(p).x;
+  // march toward the lamp over the height field, in even steps (no jitter: jitter shows as dots)
+  vec2 dir = normalize(uL.xy); float rise = uL.z / max(length(uL.xy), 1e-3);
+  float reach = (uMaxH - h0) / max(rise, 0.05);
+  float sh = 1.0;
+  if (reach > 0.5) {
+    float st = max(reach / float(uSteps), 0.6);
+    for (int k = 1; k <= 96; k++) {
+      if (k > uSteps) break;
+      float s = float(k) * st;
+      float lo = h0 + 0.35 + (s - st) * rise, hi = h0 + 0.35 + s * rise;
+      vec2 tb = TB(p + dir * s);
+      float pen = uSoft * s + 0.35;
+      // a solid thing shades the ray where it reaches above it; a floating thing (a leaf, a falling card) only
+      // where the ray's height over this whole step overlaps it, so a thin leaf cannot be stepped over
+      float floating = step(0.5, tb.y);
+      float top = clamp((tb.x - mix(hi, lo, floating)) / pen, 0.0, 1.0);
+      float bottom = mix(1.0, clamp((hi - tb.y) / pen + 1.0, 0.0, 1.0), floating);
+      sh = min(sh, 1.0 - top * bottom);
+      if (s > reach) break;
+    }
+  }
+  o = vec4(sh * sh * (3.0 - 2.0 * sh), 0.0, 0.0, 1.0);
+}`;
+
 const SHADE_FS = `#version 300 es
 precision highp float;
-uniform sampler2D uH, uAlb, uMat;
+uniform sampler2D uH, uAlb, uMat, uS;
 uniform vec2 uRes;
-uniform vec3 uL; uniform vec3 uKey, uAmb; uniform float uExp, uSoft, uMaxH, uAoCap; uniform int uSteps;
+uniform vec3 uL; uniform vec3 uKey, uAmb; uniform float uExp, uAoCap;
 out vec4 o;
 float H(vec2 p){ return texture(uH, vec2(p.x, uRes.y - p.y) / uRes).r; }
 vec2 TB(vec2 p){ return texture(uH, vec2(p.x, uRes.y - p.y) / uRes).rg; }
@@ -55,26 +90,16 @@ void main(){
   float dx = ((c + 2.0*f + i) - (a + 2.0*d + g)) / 8.0;
   float dy = ((g + 2.0*hh + i) - (a + 2.0*b + c)) / 8.0;
   vec3 n = normalize(vec3(-dx, -dy, 1.0));
-  // soft shadow: march toward the lamp over the height field
-  vec2 dir = normalize(uL.xy); float rise = uL.z / max(length(uL.xy), 1e-3);
-  float reach = (uMaxH - h0) / max(rise, 0.05);
-  float sh = 1.0;
-  if (reach > 0.5) {
-    float st = max(reach / float(uSteps), 0.6);
-    for (int k = 1; k <= 96; k++) {
-      if (k > uSteps) break;
-      float s = float(k) * st;
-      float j = fract(sin(dot(p, vec2(12.9898, 78.233)) + float(k)) * 43758.5453) * 0.6 + 0.7;
-      float ray = h0 + 0.35 + s * j * rise;
-      vec2 tb = TB(p + dir * s * j);
-      float above = tb.x - ray;
-      // a floating thing (a leaf) shades only rays that pass through it, not those that go under
-      float under = clamp((tb.y - ray) / (uSoft * s * j + 0.35), 0.0, 1.0);
-      sh = min(sh, max(clamp(1.0 - above / (uSoft * s * j + 0.35), 0.0, 1.0), under));
-      if (s > reach) break;
+  // the lamp's shadow, worked out in its own pass, softened here only between places of about the same height
+  float sh = 0.0, wsum = 0.0;
+  for (int y = -1; y <= 1; y++)
+    for (int x = -1; x <= 1; x++) {
+      vec2 q = p + vec2(float(x), float(y)) * 1.5;
+      float w = exp(-abs(H(q) - h0) / 1.5) * (x == 0 && y == 0 ? 2.0 : 1.0);
+      sh += texture(uS, vec2(q.x, uRes.y - q.y) / uRes).r * w;
+      wsum += w;
     }
-  }
-  sh = sh * sh * (3.0 - 2.0 * sh);
+  sh /= wsum;
   // ambient occlusion: how much higher the surroundings are
   float occ = 0.0;
   for (int k = 0; k < 8; k++) {
@@ -117,6 +142,9 @@ export class Relief {
   private gl: WebGL2RenderingContext;
   private hProg: WebGLProgram;
   private sProg: WebGLProgram;
+  private shProg: WebGLProgram;
+  private shTex: WebGLTexture;
+  private shFbo: WebGLFramebuffer;
   private tex: Record<Channel, WebGLTexture>;
   private hTex: WebGLTexture;
   private fbo: WebGLFramebuffer;
@@ -128,10 +156,11 @@ export class Relief {
     this.gl = gl;
     this.hProg = program(gl, VS, HEIGHT_FS);
     this.sProg = program(gl, VS, SHADE_FS);
+    this.shProg = program(gl, VS, SHADOW_FS);
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    for (const pr of [this.hProg, this.sProg]) {
+    for (const pr of [this.hProg, this.sProg, this.shProg]) {
       const loc = gl.getAttribLocation(pr, 'p');
       gl.enableVertexAttribArray(loc);
       gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
@@ -158,6 +187,14 @@ export class Relief {
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.hTex, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.shTex = mk();
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, width, height, 0, gl.RED, gl.HALF_FLOAT, null);
+    const shFbo = gl.createFramebuffer();
+    if (!shFbo) throw new Error('no framebuffer');
+    this.shFbo = shFbo;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.shTex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
   render(layers: Layers, light: Light, detailMm: number): void {
@@ -179,25 +216,38 @@ export class Relief {
     gl.uniform1f(gl.getUniformLocation(this.hProg, 'uDetAmp'), detailMm * px);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    // pass 2: the picture
-    gl.useProgram(this.sProg);
+    const az = (light.azimuth * Math.PI) / 180, el = (light.elevation * Math.PI) / 180;
+    // y down on screen: "from the top" is -y
+    const Lv: [number, number, number] = [Math.cos(az) * Math.cos(el), -Math.sin(az) * Math.cos(el), Math.sin(el)];
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D, this.hTex);
+    // pass 2: the lamp's shadow
+    gl.useProgram(this.shProg);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFbo);
+    const us = (n: string) => gl.getUniformLocation(this.shProg, n);
+    gl.uniform1i(us('uH'), 4);
+    gl.uniform2f(us('uRes'), this.width, this.height);
+    gl.uniform3f(us('uL'), ...Lv);
+    gl.uniform1f(us('uSoft'), light.softness ?? 0.08);
+    gl.uniform1f(us('uMaxH'), (layers.hmaxMm + detailMm) * px);
+    gl.uniform1i(us('uSteps'), Math.max(8, Math.min(96, Math.round(light.steps ?? 28))));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    // pass 3: the picture
+    gl.useProgram(this.sProg);
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, this.shTex);
     const u = (n: string) => gl.getUniformLocation(this.sProg, n);
     gl.uniform1i(u('uH'), 4);
+    gl.uniform1i(u('uS'), 5);
     gl.uniform1i(u('uAlb'), 0);
     gl.uniform1i(u('uMat'), 3);
     gl.uniform2f(u('uRes'), this.width, this.height);
-    const az = (light.azimuth * Math.PI) / 180, el = (light.elevation * Math.PI) / 180;
-    // y down on screen: "from the top" is -y
-    gl.uniform3f(u('uL'), Math.cos(az) * Math.cos(el), -Math.sin(az) * Math.cos(el), Math.sin(el));
+    gl.uniform3f(u('uL'), ...Lv);
     gl.uniform3f(u('uKey'), ...light.key);
     gl.uniform3f(u('uAmb'), ...light.ambient);
     gl.uniform1f(u('uExp'), light.exposure ?? 1);
-    gl.uniform1f(u('uSoft'), light.softness ?? 0.08);
-    gl.uniform1f(u('uMaxH'), (layers.hmaxMm + detailMm) * px);
     gl.uniform1f(u('uAoCap'), 1.5 * px);
-    gl.uniform1i(u('uSteps'), Math.max(8, Math.min(96, Math.round(light.steps ?? 28))));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }
