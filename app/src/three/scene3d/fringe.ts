@@ -7,7 +7,7 @@ import { mulberry32 } from '../material/noise';
 import type { Tri2D } from './triangulate';
 import type { Mesh3D } from './types';
 
-interface Fringe {
+export interface Fringe {
   /** Fibres per mm of tear, how long half of them get and how long any gets, how wide, mm. */
   perMm: number;
   midMm: number;

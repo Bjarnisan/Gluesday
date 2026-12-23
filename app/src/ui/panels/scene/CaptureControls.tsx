@@ -23,7 +23,7 @@ import { coalesceKey, undoLabel, type CameraLayout, type CapControl, type ChipsC
 export const SURFACES: { value: SurfaceKind; label: string }[] = [
   { value: 'none', label: 'Nothing (just the card)' },
   { value: 'wood', label: 'Wooden table' },
-  { value: 'cutting-mat', label: 'Green cutting mat' },
+  { value: 'cutting-mat', label: 'Cutting mat' },
   { value: 'linen', label: 'Linen cloth' },
   { value: 'kraft-desk', label: 'Kraft paper desk' },
   { value: 'felt', label: 'Felt' },

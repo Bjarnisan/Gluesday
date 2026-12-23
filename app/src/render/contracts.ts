@@ -23,6 +23,7 @@ import type { CaptureEnvInfo, CaptureFeature, CaptureLightingRequest } from '../
 import type { CaptureLayout, RasterSpec } from '../model/captureLayout';
 import type { BuiltLayer, BuiltPiece } from '../build/types';
 import type { GLKit, Mat3, RenderTarget } from './glkit';
+import type { WorkSurface } from './workSurface';
 
 export interface RenderLayer {
   layer: Layer;
@@ -44,6 +45,8 @@ export interface RenderInput {
   backgroundImage: ImageBitmap | null;
   /** A card that opens with a hole burnt through it: a picture of the page that shows through (burn/underPage.ts). */
   underImage?: ImageBitmap | null;
+  /** The mat and table on screen: what a card on the cutting mat lies on in every picture. Missing = the Kraft look's (deskPass.ts surfaceForView). */
+  workSurface?: WorkSurface;
   /** Windows in the card, pieces glued behind it, and the candle (model/candle.ts). Absent on a card without any of them. */
   candle?: CandleInput;
 }

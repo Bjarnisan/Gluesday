@@ -25,7 +25,7 @@ export interface ArrangeResult {
 
 interface Box { x: number; y: number; w: number; h: number }
 
-interface Item {
+export interface Item {
   layer: Layer;
   z: number;
   rings: Pt[][];
@@ -33,7 +33,7 @@ interface Item {
 }
 
 /** One or more layers that move as one rigid thing. */
-interface Unit {
+export interface Unit {
   items: Item[];
   /** The layer whose turn is the unit's own. */
   host: Item;
@@ -53,7 +53,7 @@ const boxOf = (pts: readonly Pt[]): Box => {
 const turn = (x: number, y: number, a: number): Pt => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
 
 /** On any of the rings: a shape cut as overlapping parts (the tiers of a tree) counts where either part is. */
-function inRings(x: number, y: number, rings: readonly Pt[][]): boolean {
+export function inRings(x: number, y: number, rings: readonly Pt[][]): boolean {
   return rings.some((ring) => {
     let inside = false;
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -85,7 +85,7 @@ function shareOn(a: Item, b: Item): number {
 
 const area = (b: Box): number => b.w * b.h;
 const isFollower = (l: Layer): boolean => l.kind === 'tape' || l.kind === 'glue';
-const isWords = (u: Unit): boolean => u.items.some((i) => i.layer.kind === 'text') && !u.items.some((i) => i.layer.kind === 'image');
+export const isWords = (u: Unit): boolean => u.items.some((i) => i.layer.kind === 'text') && !u.items.some((i) => i.layer.kind === 'image');
 const hasPhoto = (u: Unit): boolean => u.items.some((i) => i.layer.kind === 'image' && !i.layer.sticker);
 const unitOf = (items: Item[], fixed: boolean): Unit => {
   const host = items.reduce((a, b) => (area(b.box) > area(a.box) ? b : a));
@@ -93,7 +93,7 @@ const unitOf = (items: Item[], fixed: boolean): Unit => {
 };
 
 /** Full-card and painted sheets are the card's background, not pieces on it. */
-function isBackground(it: Item, W: number, H: number): boolean {
+export function isBackground(it: Item, W: number, H: number): boolean {
   const wide = it.box.w >= 0.8 * W, tall = it.box.h >= 0.6 * H;
   if (it.layer.kind === 'text') return false;
   if (wide && tall) return true;
@@ -188,10 +188,10 @@ export function sortPieces(project: Project, outlines: Outlines, tied: readonly 
   return { units: out, loose, followers };
 }
 
-interface Frame { cx: number; cy: number; w: number; h: number; a: number }
+export interface Frame { cx: number; cy: number; w: number; h: number; a: number }
 
 /** The unit's box in its own upright frame. */
-function frameOf(u: Unit): Frame {
+export function frameOf(u: Unit): Frame {
   const a = u.host.layer.transform.rotation;
   const b = boxOf(u.items.flatMap((i) => i.rings.flat()).map(([x, y]) => turn(x, y, -a)));
   const [cx, cy] = turn(b.x, b.y, a);
@@ -199,7 +199,7 @@ function frameOf(u: Unit): Frame {
 }
 
 /** Where one layer goes when its frame is carried to a new centre, turn and size. */
-function carry(layer: Layer, from: Frame, to: { x: number; y: number; rot: number }, k: number): Transform {
+export function carry(layer: Layer, from: Frame, to: { x: number; y: number; rot: number }, k: number): Transform {
   const t = layer.transform;
   const da = to.rot - from.a;
   const [dx, dy] = turn((t.x - from.cx) * k, (t.y - from.cy) * k, da);

@@ -240,6 +240,8 @@ export interface Scene3D {
   widthMm: number;
   heightMm: number;
   cardThicknessMm: number;
+  /** Something sticks out over the edge of the card: so much room around it takes all of that in, mm. */
+  roomMm?: number;
   /** Highest point, mm above the table. */
   topMm: number;
   /** True: the card lies on a visible table (project.finish.showSurface); false: the picture ends at the card edge. */

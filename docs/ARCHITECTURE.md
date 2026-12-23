@@ -435,6 +435,13 @@ rectangle that is not torn, and then nothing here runs.
 that lays a picture over the card uses `engine.exportCard`, `asCut` or `asRectangle`. A view that cannot draw shapes gets
 `asRectangle(p)`, and `ui/cardShape/words.ts` says so to the person.
 
+3D paper, Ray traced and the photo have one scene (`three/scene3d/build.ts`). `three/scene3d/rim.ts` turns the outline into its
+millimetres: the card's sheet starts from `rim.rings`, windows are cut out of that, pieces, films and glue end at it, and "on the card"
+is `rim.inside(x, y) > 0`. Cutting one outline by another is `geometry/cutAway.ts`, for the edge and for windows. A piece that may stick
+out is not cut; beyond the edge it lies on the card's height as if the card went on, less its sag. `Scene3D.roomMm` tells cameras and
+shadow maps how much further to look; a photo takes the exact box, `reachOf(p)`. `rimOf(p)` is null for a plain rectangle, which goes
+the way it always went: `tests/shapes/meshes.mjs` compares all its meshes and keys.
+
 ### Crumpling the card
 
 Edit menu (and right-click on the card): *Crumple the card…*, *Smooth it more*, *Put the loose pieces back*. All of it is in

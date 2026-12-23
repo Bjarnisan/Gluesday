@@ -44,15 +44,76 @@ function edge(p: PiecePlan, b: ReturnType<Leaver['bar']>, u: number): { at: Pt; 
 }
 
 /** A sheet that is carried to its place by the edge it was pulled at: `v` 0..1 from the card to where it lies. */
-function carried(p: PiecePlan, i: number, b: ReturnType<Leaver['bar']>, v: number, go: number): { at: Pt; z: number } {
-  const part = p.parts[i], off = edge(p, b, 1), k = p.outcome.disposal === 'hand' && !p.toDesk ? 0 : go;
-  const flat = turned([b.o[0] + Math.cos(b.angle) * 3 - part.centre[0], b.o[1] + Math.sin(b.angle) * 3 - part.centre[1]], part.rest.turn * k);
+function carried(p: PiecePlan, i: number, b: ReturnType<Leaver['bar']>, v: number, go: number, spot?: Spot): { at: Pt; z: number } {
+  const part = p.parts[i], off = spot ? spotAt(p, b, spot, 1) : edge(p, b, 1), held: Pt = spot?.flat ?? [b.o[0] + Math.cos(b.angle) * 3, b.o[1] + Math.sin(b.angle) * 3], k = p.outcome.disposal === 'hand' && !p.toDesk ? 0 : go;
+  const flat = turned([held[0] - part.centre[0], held[1] - part.centre[1]], part.rest.turn * k);
   const c = mix(part.centre, part.rest.at, k), u = smooth(v * 2.4);
   return { at: mix(off.at, [c[0] + flat[0], c[1] + flat[1]], u), z: lerp(off.z, 0, u) + (p.outcome.disposal === 'flick' ? 45 : 14) * Math.sin(Math.PI * v) };
 }
 
+/** A point of the paper itself: how far along the bar and to which side of its middle, and where it lies flat on the card. */
+interface Spot { s: number; w: number; flat: Pt }
+
+/** Where a part is held while it is torn from the other: at its outer edge towards `out` (a direction), `inside` mm in from it. */
+function outerEdge(part: PiecePlan['parts'][number], b: ReturnType<Leaver['bar']>, out: Pt, inside: number, tear: readonly Pt[]): Spot {
+  const c = Math.cos(b.angle), s = Math.sin(b.angle), along = ([x, y]: Pt): number => (x - b.o[0]) * c + (y - b.o[1]) * s;
+  let best = part.centre, most = -Infinity;
+  // (rather where the sheet comes off first, there the hand moves with the lift from the start; and well clear of where the tear ends)
+  for (const r of part.outline) for (const q of r) { const v = q[0] * out[0] + q[1] * out[1] - 0.3 * along(q) + 1.5 * Math.min(15, ...tear.map(([x, y]) => Math.hypot(x - q[0], y - q[1]))); if (v > most) (most = v), (best = q); }
+  const d = Math.hypot(part.centre[0] - best[0], part.centre[1] - best[1]) || 1, flat = mix(best, part.centre, Math.min(inside / d, 0.3));
+  return { s: Math.min(b.L, Math.max(0, along(flat))), w: (flat[1] - b.o[1]) * c - (flat[0] - b.o[0]) * s, flat };
+}
+
+/** That point, `u` of the way off the card. */
+function spotAt(p: PiecePlan, b: ReturnType<Leaver['bar']>, m: Spot, u: number): { at: Pt; z: number } {
+  const r = removalAngles(p, b.L, clamp01(u)), n = stripsFor(b.L), q = poseFromAngles(r.angles, b.L, r.anchor)[Math.min(n - 1, Math.floor((m.s / b.L) * n))];
+  const f = clamp01((m.s - q.s0) / (q.s1 - q.s0)), d = lerp(q.x0, q.x1, f), c = Math.cos(b.angle), s = Math.sin(b.angle);
+  return { at: [b.o[0] + c * d - s * m.w, b.o[1] + s * d + c * m.w], z: Math.max(0, r.z + lerp(q.z0, q.z1, f)) };
+}
+
+/** Two hands that tear a sheet apart: each has its own part by the outer edge, from its own side, so that the tear runs free between them. */
+function apart(q: Leaver, mm: number, left: boolean): Work[] | null {
+  const p = q.plan, o = p.outcome, { removeMs, totalMs } = p.time;
+  if (p.parts.length < 2) return null;
+  const inHalf = o.removal === 'rip' && o.parts > 1;
+  if (!inHalf && !(o.disposal === 'tear-up' && p.tear)) return null;
+  const inside = 4 * mm, line = p.tear?.path ?? [], pull = q.bar('pull'), a = p.parts[0], b = p.parts[inHalf ? 1 : p.parts.length - 1];
+  const d = Math.hypot(a.centre[0] - b.centre[0], a.centre[1] - b.centre[1]) || 1, n: Pt = [(a.centre[0] - b.centre[0]) / d, (a.centre[1] - b.centre[1]) / d];
+  // the part that lies more to the right is the right hand's; an arm comes in from the side, never from above
+  const m = n[0] >= 0 ? 1 : -1;
+  const hold = (first: boolean) => { const k = first ? 1 : -1, side = k * m; return { other: side > 0 === left, to: [k * n[0] + 0.9 * side, k * n[1]] as Pt, how: { pose: 'tips' as const, out: [side, Math.max(0.3, k * n[1])] as Pt, turned: 1 } }; };
+  const one = hold(true), two = hold(false);
+  if (inHalf) {
+    const from2 = removeMs + 0.08 * totalMs, peel2 = 0.2 * totalMs, second = q.bar('second');
+    // (what goes to lie on the other hand's side is thrown there: arms do not cross while that hand still holds its part)
+    const end1 = removeMs + ((a.rest.at[0] - p.centre[0]) * one.how.out[0] < 0 ? 0.03 : 0.3) * totalMs;
+    const off = (t: number): number => (p.tear ? lerp(clamp01(t / removeMs), crackAt(p.tear.crack, t) / p.tear.lengthMm, 0.2) : clamp01(t / removeMs));
+    const s1 = outerEdge(a, pull, one.to, inside, line), s2 = outerEdge(b, second, two.to, inside, line);
+    const v1 = (t: number): number => clamp01((t - removeMs) / (0.3 * totalMs)), v2 = (t: number): number => clamp01((t - from2 - peel2) / (totalMs - from2 - peel2));
+    return [
+      { other: one.other, from: 0, until: end1, at: (t) => ({ ...(t < removeMs ? spotAt(p, pull, s1, off(t)) : carried(p, 0, pull, v1(t), smooth(v1(t)), s1)), ...one.how }) },
+      { other: two.other, from: 0, until: totalMs, at: (t) => ({ ...(t < from2 + peel2 ? spotAt(p, second, s2, (t - from2) / peel2) : carried(p, 1, second, v2(t), smooth(v2(t)), s2)), ...two.how }) },
+    ];
+  }
+  // in the air: the hand on whose side it is pulled off holds it alone until the other one has come
+  const f = clamp01((p.tear!.toMs - removeMs) / (totalMs - removeMs)), letGo = removeMs + (totalMs - removeMs) * lerp(f, 1, 0.6);
+  const v = (t: number): number => clamp01((t - removeMs) / (totalMs - removeMs));
+  const torn = (part: typeof a, h: typeof one) => {
+    const rim = outerEdge(part, pull, h.to, inside, line).flat;
+    return (t: number): { at: Pt; z: number } => { const u = v(t), go = smooth((u - f) / (1 - f)), c = mix(part.centre, part.rest.at, go), more = 1.5 * smooth(u / f), k = Math.hypot(...h.to) || 1; return { at: [c[0] + rim[0] - part.centre[0] + (h.to[0] / k) * more, c[1] + rim[1] - part.centre[1] + (h.to[1] / k) * more], z: lerp(14, 4, go) }; };
+  };
+  const e0 = edge(p, pull, 0).at, first = (e0[0] - p.centre[0]) * n[0] + (e0[1] - p.centre[1]) * n[1] >= 0, [lead, help] = first ? [one, two] : [two, one], [mine, theirs] = first ? [a, b] : [b, a];
+  const start = outerEdge({ ...mine, outline: p.rings, centre: p.centre }, pull, lead.to, inside, line), does = torn(mine, lead), helps = torn(theirs, help);
+  return [
+    { other: lead.other, from: 0, until: letGo, at: (t) => { if (t < removeMs) return { ...spotAt(p, pull, start, t / removeMs), ...lead.how }; const e = spotAt(p, pull, start, 1), h = does(t), u = smooth(v(t) / 0.12); return { at: mix(e.at, h.at, u), z: lerp(e.z, h.z, u), ...lead.how }; } },
+    { other: help.other, from: removeMs * 0.7, until: letGo, at: (t) => ({ ...helps(Math.max(t, removeMs)), ...help.how }) },
+  ];
+}
+
 /** What the hands do with one piece; times from the moment it begins to move. `backOf`: where the arm of the leading (or the other) hand comes from. */
 export function handle(q: Leaver, backOf: (at: Pt, other: boolean) => Pt, mmOfHand = 1, left = false): Work[] {
+  const two = apart(q, mmOfHand, left);
+  if (two) return two;
   const p = q.plan, o = p.outcome, { removeMs, totalMs } = p.time, main = totalMs - (p.time.pullMs ?? 0);
   // (fingers go under an edge on their own side; at the far side the whole hand lies over the paper)
   const ahead = (at: Pt, other: boolean): number => { const [bx, by] = backOf(p.centre, other); return (at[0] - p.centre[0]) * bx + (at[1] - p.centre[1]) * by; };
@@ -77,33 +138,11 @@ function plan(q: Leaver, p: PiecePlan, o: PiecePlan['outcome'], removeMs: number
   const taking = (t: number): Hold => ({ ...edge(p, pull, off(t)), pose, over });
   const lead = (until: number, after: (t: number) => Hold): Work => ({ other: false, from: 0, until, at: (t) => (t < removeMs ? taking(t) : after(t)) });
 
-  if (o.removal === 'rip' && o.parts > 1 && p.parts.length > 1) {
-    // in half: one hand pulls, the other holds down what stays, and then takes that
-    const from2 = removeMs + 0.08 * totalMs, peel2 = 0.2 * totalMs, second = q.bar('second'), over2 = !near(edge(p, second, 0).at, true);
-    const v1 = (t: number): number => clamp01((t - removeMs) / (0.3 * totalMs)), v2 = (t: number): number => clamp01((t - from2 - peel2) / (totalMs - from2 - peel2));
-    return [
-      lead(removeMs + 0.3 * totalMs, (t) => ({ ...carried(p, 0, pull, v1(t), smooth(v1(t))), pose, over })),
-      { other: true, from: 0, until: totalMs, at: (t) => (t < removeMs ? { at: mix(p.parts[1].centre, edge(p, second, 0).at, 0.35), z: 0, pose: 'point', over: true } : t < from2 + peel2 ? { ...edge(p, second, (t - from2) / peel2), pose, over: over2 } : { ...carried(p, 1, second, v2(t), smooth(v2(t))), pose, over: over2 }) },
-    ];
-  }
   const work: Work[] = [];
   if (p.scrap) {
     // the corner that stays: held down while the piece is torn away, then it is pulled off too
     const { scrap } = p, to = p.parts[0].rest.at, pullMs = totalMs - main;
     work.push({ other: true, from: 0, until: totalMs, at: (t) => { const u = clamp01((t - main) / pullMs), go = smooth((u - 0.35) / 0.65); return { at: mix(scrap.centre, to, go), z: 6 * Math.sin(Math.PI * go), pose: t < main ? 'point' : 'pinch', over: true }; } });
-  }
-  if (o.disposal === 'tear-up' && p.tear && p.parts.length > 1) {
-    // two hands pull it apart; each keeps its part until it is thrown
-    const f = clamp01((p.tear.toMs - removeMs) / (totalMs - removeMs)), halves = [p.parts[0], p.parts[p.parts.length - 1]].sort((a, b) => b.centre[0] - a.centre[0]);
-    const side = (i: number) => (t: number): Hold => {
-      const part = halves[i], d = Math.hypot(part.centre[0] - p.centre[0], part.centre[1] - p.centre[1]) || 1, u = v(t), go = smooth((u - f) / (1 - f)), out = part.radiusMm * 0.45 + 5 * smooth(u / f);
-      const c = mix(part.centre, part.rest.at, go);
-      return { at: [c[0] + ((part.centre[0] - p.centre[0]) / d) * out, c[1] + ((part.centre[1] - p.centre[1]) / d) * out], z: lerp(14, 4, go), pose };
-    };
-    const letGo = removeMs + (totalMs - removeMs) * lerp(f, 1, 0.6), join = 0.12;
-    const right = side(0), left = side(1);
-    work.push(lead(letGo, (t) => { const a = right(t), e = edge(p, pull, 1), u = smooth(v(t) / join); return { ...a, at: mix(e.at, a.at, u), z: lerp(e.z, a.z, u) }; }), { other: true, from: removeMs * 0.7, until: letGo, at: (t) => left(Math.max(t, removeMs)) });
-    return work;
   }
   if (o.disposal === 'crumple' || o.disposal === 'wad') {
     // it closes round it, carries the ball a little and throws it

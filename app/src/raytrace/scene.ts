@@ -11,6 +11,7 @@
  */
 import type { Mark } from './matter/nature';
 import type { Nature, White } from '../model/pulp';
+import type { PaperTypeId } from '../model/types';
 import type { Sky } from './photo/light';
 import type { MatterId } from './matter/table';
 
@@ -150,6 +151,8 @@ export interface RtLight {
   radiance: V3;
   /** Photo quality: how the rectangle glows (photo/light.ts SHAPE). */
   shape?: number;
+  /** The camera's own flash (photo/device.ts). */
+  flash?: boolean;
 }
 
 /** A lamp of the card's light rig (three/scene3d AreaLight3D, in canvas axes): the app's own even falloff, soft by its size. */
@@ -193,6 +196,12 @@ export interface RtPaper {
   /** Undyed specks of a deep coloured sheet (three/material/params.ts). */
   specks?: number;
   fleckTint: V3;
+  /** A paper with a structure of its own (three/material/paperTiles.ts: washi's strands, crepe's ridges, flecks): its id. Its relief is then `tooth`. */
+  own?: PaperTypeId;
+  /** And what keeps such a sheet at its own colour, whatever the strands and flecks add (paperTiles.ts tileTone). */
+  ownTone?: number;
+  /** Which way its strands and ridges run on the table, radians. */
+  grain?: number;
   /** Darkening of the valleys. */
   cavity?: number;
   crumple: { tileMm: number; slope: number };
@@ -203,6 +212,8 @@ export interface RtPaper {
   /** White paper: its own white (model/pulp.ts), and how much glue below shows through it (0..1). */
   white?: White & { dabs: number };
   marks?: Mark[];
+  /** Slope of its slow uneven waves: it was handled. */
+  waves?: number;
 }
 
 /** Perspective camera: the ray through picture point (a, b), both -1..1 from the top left, is forward + a * right + b * down. */
