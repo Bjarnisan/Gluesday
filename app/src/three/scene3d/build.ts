@@ -26,7 +26,7 @@ import type { LightInfo, RenderInput, RenderLayer, RigGpu } from '../../render/c
 import { mat3Invert, mat3Mul, mat3Scale, mat3Translate, type Mat3 } from '../../render/glkit';
 import { edgeFibresStrength } from '../../render/edgeFibres';
 import { computeLight } from '../../render/light';
-import { paperGrainAngle } from '../../render/paperGrainAngle';
+import { paperGrainAngle, paperSpot } from '../../render/paperGrainAngle';
 import { beyondCard, sticksOut } from '../../model/cardShapes';
 import { layoutOf } from '../../render/capture/caps';
 import { shapeCut, wavyEdge } from '../../render/edgeWarp';
@@ -1363,7 +1363,7 @@ function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: F
     gloss: look.paper.gloss ?? paper.gloss,
     metallic: paper.metallic ?? 0,
     seed: hashSeed(piece.seed, piece.key),
-    clouds: cloudsAt(400 * hash01(piece.seed, piece.key, 'x'), 400 * hash01(piece.seed, piece.key, 'y'), -spec.grain, spec.grain),
+    clouds: cloudsAt(...paperSpot(lay.id, piece.key), -spec.grain, spec.grain),
   };
 }
 
