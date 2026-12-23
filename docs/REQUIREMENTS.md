@@ -53,11 +53,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 86 | 64 | 5 | 8 | 13 | 0 | 0 | 1 | 4 | 1 | 182 | 48 | 134 |
 | TXT | 10 | 4 | 4 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 19 | 7 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 17 | 3 | 14 |
-| DOC | 139 | 78 | 2 | 62 | 2 | 0 | 0 | 0 | 1 | 0 | 284 | 54 | 230 |
+| DOC | 140 | 77 | 2 | 62 | 2 | 0 | 0 | 0 | 1 | 0 | 284 | 54 | 230 |
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 0 | 8 | 7 | 1 | 121 | 38 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 0 | 8 | 0 | 0 | 50 | 13 | 37 |
 | NFR | 50 | 20 | 2 | 39 | 3 | 1 | 2 | 33 | 4 | 0 | 154 | 22 | 132 |
-| **Total** | **503** | **401** | **24** | **259** | **62** | **2** | **2** | **52** | **32** | **2** | **1339** | **318** | **1021** |
+| **Total** | **504** | **400** | **24** | **259** | **62** | **2** | **2** | **52** | **32** | **2** | **1339** | **318** | **1021** |
 
 The counts are from 23 Dec: every row of the area sections and every line of their Superseded lists, counted by its Status word and its area prefix by a script. *Built* (RND-180, UI-123) is not a status word yet; those rows are counted in a column of their own.
 
@@ -362,7 +362,7 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **AI-06** · Masks pick pixels; tools make the outline (owner: tests-gates): no test or recorded check with a furry subject shows the outline is a tool path, not the matte's hair.
 - **AI-11** · Sticker outlines and sticker designs (owner: build order: L5, glitter and sticker design): No 0.5 alpha threshold, island drop or hole fill on the alpha.
 
-**Document and editing (DOC)**: 78 rows
+**Document and editing (DOC)**: 77 rows
 
 - **DOC-020** · Crash note leads with the card (owner: build order: H3b, W2): Wired; the real-crash walkthrough in a browser and a startup-flow test are still missing.
 - **DOC-029** · WebGL context loss note and checkpoint (owner: tests-gates): See the row for what is still missing.
@@ -389,7 +389,6 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **DOC-149** · Delete randomness seeded and stored (owner: build order: L1-L3, UI design): outcomes are kept in memory by step id, not saved in the file.
 - **DOC-159** · Mood never punishes (owner: build order: L1-L3, UI design): "same frame" is not measured.
 - **DOC-166** · Closed-form paper animations (owner: build order: L1-L3, UI design): drawn on a 2D canvas, not WebGL2; 60 fps is not measured.
-- **DOC-168** · Flattened crumple facets (owner: build order: L1-L3, UI design): the damage is never drawn (`fx/damage.ts`: 'nothing asks for it yet'), so no flattened crumpled piece shows its facets; the facet gate itself is tested ('DOC-168: facets like flattened paper…',...
 - **DOC-169** · Crumple damage defined once (owner: build order: L1-L3, UI design): put-back damage figures exist (fx/damage.ts) but nothing shows them.
 - **DOC-177** · For keeps put-back shows damage (owner: build order: L1-L3, UI design): put-back damage figures exist but nothing calls or shows them.
 - **DOC-178** · Deleted pieces land on the desk (owner: build order: L1-L3, UI design): fx/events.ts raises the event but nothing listens: the desk decides and places its own record.
@@ -6080,7 +6079,7 @@ AI selection for cut-out masks, and a local generative AI for quickly making ext
 
 ## Document and editing (DOC)
 
-Layers, saving, undo history in the file, the history panel, editing modes and marks, autosave and crash restore, the log viewer, delete animations and workspace scraps. 284 requirements (139 met, 78 partly met, 2 in progress, 62 designed, 2 planned, 1 superseded).
+Layers, saving, undo history in the file, the history panel, editing modes and marks, autosave and crash restore, the log viewer, delete animations and workspace scraps. 284 requirements (140 met, 77 partly met, 2 in progress, 62 designed, 2 planned, 1 superseded).
 
 **DOC-001 · Layers** — *Met* · user
 
@@ -7350,13 +7349,14 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `app/src/fx/` and `fx/overlay/`, DeleteFx mounted in `Viewport.tsx`, View > Paper motion; tests `fx/__tests__/`. 
 - Note: Check against the crumple ground-truth photo with a 5 mm grid before choosing the tightness. Undo and For keeps parts must agree with the mark design. Replaces: single power-law ball size d ∝ L^0.8 (before the reviewer's correction).
 
-**DOC-168 · Flattened crumple facets** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
+**DOC-168 · Flattened crumple facets** — *Met* (owner: build order: L1-L3, UI design) · deduced
 
 - A flattened crumpled piece shows facets like real paper: ≥30 % triangles, 4.0-4.8 corners per facet and σ(ln area) ≥0.9.
 - Source: Deduced from `PAPER_MECHANICS.md` §0 item 7, §8, §12 change 10; insights_marks M10 gates (research notes, not in repo): Andresen 2007; today's Voronoi bake gives about 6 corners, 0 % triangles and σ 0.22.
 - Check: M10 gate on the crumple bake.
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `app/src/fx/` and `fx/overlay/`, DeleteFx mounted in `Viewport.tsx`, View > Paper motion; tests `fx/__tests__/`. 
-- Missing: the damage is never drawn (`fx/damage.ts`: 'nothing asks for it yet'), so no flattened crumpled piece shows its facets; the facet gate itself is tested ('DOC-168: facets like flattened paper…', `fx/__tests__/motion.test.ts`).
+- Found 23 Dec: the damage saved with a piece is `fromDesk.creased` (a seed), and `build/keptPiece.ts` drew it with an 8 mm Voronoi stand-in (the facets the gate was written against); `fx/damage.ts` is not used by the app.
+- Evidence (23 Dec): the stand-in is replaced, not added to: `keptPiece.ts` draws the crumple's own crease network (`fx/crumple.ts` `creaseNetwork` at the first crumple's density times `FLATTENED` = 1.6, the density the gate holds at): flat facets, each leaning its own way, sharp creases of different strength between them (some peter out), fine and many on tissue, few and strong on card with the print cracked pale in broken stretches. The network runs across all the pieces of one cut. Test 'DOC-168: facets like flattened paper…' (`fx/__tests__/motion.test.ts`, now at `FLATTENED`) and `build/__tests__/keptCreases.test.ts` (grooves along the creases and flat facets between them; tissue against card; same seed, same bytes; three of its four checks failed on the stand-in). Harness scene `kept-creases`; pictures before and after: `docs/research/kept-creases/`. Not done: the gate is checked at printer paper's density only; in 3D the facets do not tilt (the desk seed stays a seed).
 - Note: No cheap generator matching all three is known yet (PAPER_MECHANICS §13 Q8). Undo and For keeps parts must agree with the mark design.
 
 **DOC-169 · Crumple damage defined once** — *Partly met* (owner: build order: L1-L3, UI design) · deduced

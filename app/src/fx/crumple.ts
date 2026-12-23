@@ -176,6 +176,11 @@ export interface CrumpleDamage {
   /** Size of the flattened piece next to the original (0.95-0.98). */
   size: number;
 }
+/**
+ * A piece crumpled into a ball and flattened out again shows this much more crease than the first crumple's network: the
+ * density the facets are judged at (DOC-168: a third triangles, a wide spread of sizes).
+ */
+export const FLATTENED = 1.6;
 /** The first crumple's crease length per area, 1/mm, for a paper. */
 export const firstDensity = (paper: PaperTypeId): number => 1.7 / paperFx(paper).creaseMm;
 
