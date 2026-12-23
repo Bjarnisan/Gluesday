@@ -82,11 +82,14 @@ describe('what is said where it does not show yet', () => {
     expect(notExported(st().project, 'picture')).toBeNull();
     expect(notExported(st().project, 'print')).toBeNull();
     expect(notExported(st().project, 'folded')).toBeNull();
+    expect(notExported(st().project, 'film')).toBeNull();
+    expect(notExported(st().project, 'flat')).toContain('the card is a plain rectangle');
     const opens = () => ({ ...st().project, opening: { fold: 'side', open: 'front', parked: {} } as never });
     expect(notShown(opens())).toBeNull();
     setOverEdge('out');
     expect(notShown(st().project)).toBeNull();
     expect(notShown(opens())).toContain('cut off at its edge');
     expect(notExported(st().project, 'folded')).toContain('cut off at its edge');
+    expect(notExported(st().project, 'film')).toContain('cut off at the card’s edge');
   });
 });

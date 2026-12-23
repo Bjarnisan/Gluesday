@@ -2016,7 +2016,10 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Heart, File > Print; `node app/tests/shapes/print.mjs` writes the files for every shape. A plain or torn rectangle gives the same PDFs, byte for byte, as before.
 - Evidence: `app/src/export/outline.ts`, `outlineDraw.ts`, `choices.ts` (cutSizeMm), `pdf.ts` (cuts), `kitDraw.ts`; `outline.test.ts`.
 - A folded print has the shape too: at home the line is on the front only and one cuts through both halves, but not along the fold; a print shop gets the outline of the unfolded card. A typed message stays inside the shape.
-- Note: Still rectangles: films, the envelope. The program writes no SVG files.
+- The films, the song box, the candle film, singing, the time view and the envelope have the shape too, with the pieces cut off at its edge. The Simple view keeps the shape in every choice and lays its layouts where the shape has room.
+- Check: `node app/tests/shapes/sends.mjs` makes a sheet of moments of each. In Simple view, "Another one" on a heart stays a heart.
+- Evidence: `asCut` in `app/src/film/film.ts`, `app/src/envelope/make.ts` and the others; `app/src/quick/onShape.ts`; `quick.test.ts`, `ops.test.ts`.
+- Note: Still rectangles: a show and an advent calendar (Export says so). The program writes no SVG files. The Simple view offers no choice of shape of its own. In a photo of a torn card that opens, its panels lack the pale band of the tear.
 
 **CUT-196 · A scissor cut is a row of clean strokes** — *Met* (owner: team/scissor-strokes) · deduced
 

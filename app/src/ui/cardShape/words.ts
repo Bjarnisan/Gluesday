@@ -20,12 +20,13 @@ export function notShown(p: Project): string | null {
 /** (it could not be shut) */
 const CUT_ANYWAY = 'On a card that opens, pieces are always cut off at its edge.';
 
-/** In the Export window. */
-export function notExported(p: Project, how: 'print' | 'folded' | 'film' | 'picture'): string | null {
+/** In the Export window. `flat`: what still takes the card for a rectangle. */
+export function notExported(p: Project, how: 'print' | 'folded' | 'film' | 'flat' | 'picture'): string | null {
   if (!hasShapeOrOver(p)) return null;
   // (a flat card is printed in its shape, with a line to cut along)
   if (how === 'print') return null;
   if (how === 'folded') return asCut(p) !== p ? CUT_ANYWAY : null;
-  if (how === 'film') return `This does not show ${what(p)} yet: the card is a plain rectangle in it.`;
+  if (how === 'film') return asCut(p) !== p ? 'Here the pieces are cut off at the card’s edge.' : null;
+  if (how === 'flat') return `This does not show ${what(p)} yet: the card is a plain rectangle in it.`;
   return notShown(p);
 }

@@ -47,6 +47,8 @@ uniform vec4 u_pose;      // mode 1 / 2: centre x y (card px), offset x y (card 
 uniform vec2 u_turn;      // mode 1 / 2: angle (rad), lift (mm)
 uniform float u_cardRate;
 uniform float u_shed;
+uniform int u_shaped;     // the card is no rectangle: where it is, the picture's alpha says
+uniform vec2 u_hold;      // how far from the rectangle's edge its paper begins, where the magnet or the clip holds it (px)
 const int GLITTER = ${M('glitter-flakes')};
 uniform vec3 u_glint;
 uniform vec4 u_own;      // mode 1: the piece's own colour and how solid it is (a = 0: as pictured)
@@ -76,11 +78,11 @@ float roundBox(vec2 p, vec2 half_, float r) {
 }
 
 // ---- the story's hardware ------------------------------------------------------------------------
-vec2 magnetAt() { return vec2(u_card.x * 0.5, 9.0 * u_pxmm); }
+vec2 magnetAt() { return vec2(u_card.x * 0.5, 9.0 * u_pxmm) + u_hold; }
 const float MAGNET_MM = 8.0;
 // a paper clip over the top edge: two rounded loops of wire, distance in mm
 float clipMm(vec2 p) {
-  vec2 q = p / u_pxmm - vec2(u_card.x / u_pxmm * 0.82, 11.0);
+  vec2 q = (p - u_hold) / u_pxmm - vec2(u_card.x / u_pxmm * 0.82, 11.0);
   float outer = abs(roundBox(q, vec2(4.6, 17.0), 4.6));
   float inner = abs(roundBox(q - vec2(-0.4, -1.5), vec2(2.6, 12.5), 2.6));
   return min(outer, inner);
@@ -332,6 +334,17 @@ float outsideMm(vec2 p) {
   return roundBox(mm - size * 0.5, size * 0.5, rad) + (vn(mm / 1.7, 98) * 0.7 + vn(mm / 0.4, 99) * 0.3) * ragged * 2.0 - ragged * 0.4;
 }
 
+/** The shadow of a card with a shape: how much of it is over a small round spot. */
+float overhead(vec2 p) {
+  float near_ = 0.0, turn = 6.2832 * vn(p / u_pxmm * 7.0, 106);
+  for (int i = 0; i < 40; i++) {
+    float r = 2.6 * sqrt((float(i) + 0.5) / 40.0), w = turn + float(i) * 2.39996;
+    vec2 q = (p + r * u_pxmm * vec2(cos(w), sin(w))) / u_card;
+    if (q.x > 0.0 && q.y > 0.0 && q.x < 1.0 && q.y < 1.0) near_ += texture(u_c, q).a;
+  }
+  return near_ / 40.0;
+}
+
 vec3 lit(vec3 c, vec3 a, vec3 aged) {
   float sh = clamp((lum(c) + 0.03) / (lum(a) + 0.03), 0.2, 1.5);
   return clamp(c + (aged - a) * sh, 0.0, 1.0);
@@ -469,7 +482,8 @@ void main() {
     ground = surface(p);
     dist = outsideMm(p);
     // the card's shadow on what it lies on
-    ground *= 1.0 - 0.42 * smoothstep(u_story == 0 ? 2.6 : 4.0, -1.0, outsideMm(p - vec2(1.6, 2.2) * u_pxmm));
+    vec2 under = p - vec2(1.6, 2.2) * u_pxmm;
+    ground *= 1.0 - 0.42 * (u_shaped == 1 ? overhead(under) : smoothstep(u_story == 0 ? 2.6 : 4.0, -1.0, outsideMm(under)));
     if (dist >= aa) {
       o = vec4(ground, 1.0);
       return;

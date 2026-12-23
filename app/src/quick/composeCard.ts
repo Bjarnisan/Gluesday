@@ -21,6 +21,7 @@ import { hashSeed, Rng } from '../util/random';
 import { appKind, DETAILS, FIXED, hasUp, MIXED, motifAspect, motifBox, motifRing, NATURAL } from './motifs';
 import { HAND } from './hand';
 import { measurePuffy } from './letterWidths';
+import { fitOn, type Fit } from './onShape';
 import { layoutNote, LEAST_CUT_MM, MOST_CUT_LINES, splitWords, type Note } from './noteText';
 import { DAYCARE_GREETING, greetingOf, SHORT_GREETING, themeById, type GreetingLang, type QuickTheme } from './themes';
 
@@ -75,6 +76,8 @@ export interface QuickInput {
   letters?: number;
   ink?: number;
   set?: number;
+  /** The card's own shape, and what happens at its edge: chosen in the full program, kept here. */
+  edge?: Pick<Project['background'], 'shape' | 'overEdge'>;
   /** Id and time of the project: given, so that the function stays pure. */
   id?: string;
   now?: number;
@@ -550,6 +553,13 @@ function makeCard(input: QuickInput, greeting: string, split?: { head: string; r
   project.layers = layers.filter((l) => !gone.includes(l));
   const live = new Set(project.layers.map((l) => l.id));
   const left = parts.filter((p) => p.ids.every((id) => live.has(id)));
+  const { shape: cardShape, overEdge } = input.edge ?? {};
+  if (overEdge) project.background.overEdge = overEdge;
+  if (cardShape) {
+    project.background.shape = cardShape;
+    const fit = fitOn(cardShape, project.canvas, plan.placed.some((p) => p.id === 'ground' || p.id.startsWith('strip')));
+    if (fit.size < 1) smaller(project, fit);
+  }
   // where the person put things, last: over everything the layout and the hand decided
   for (const p of left) {
     const e = edits[p.role];
@@ -569,6 +579,12 @@ function makeCard(input: QuickInput, greeting: string, split?: { head: string; r
     ...(note ? { note } : {}),
   };
   return Object.assign(project, { quick: meta });
+}
+
+/** The whole layout smaller, about a new middle. */
+function smaller(project: Project, to: Fit): void {
+  const { widthPx: W, heightPx: H, dpi } = project.canvas, mm = dpi / 25.4;
+  for (const l of project.layers) movePart(project, [l.id], [to.x + ((l.transform.x - W / 2) / mm) * to.size, to.y + ((l.transform.y - H / 2) / mm) * to.size], to.size);
 }
 
 /** Moves a thing so that its first piece lies at `at` (mm; null = where it is) and makes it `size` times as large, in place. */
