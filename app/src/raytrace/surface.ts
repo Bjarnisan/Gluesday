@@ -3,7 +3,7 @@
  * and `surfaceAt`, which puts them together at a hit. `Mat`, `P`, the textures and rand2() come from shaders.ts.
  */
 import { FOIL_PATCH_MM, MOMENT_RANGE, SLOPE_RANGE } from '../three/material/noise';
-import { FELT_TONE } from '../three/material/paperTiles';
+import { feltTone } from '../three/material/paperTiles';
 import { TOOTH_CELLS } from '../three/material/textures';
 import { GLITTER_GLUE as GG } from '../three/render/markLook';
 import { FLAT } from './skin';
@@ -61,7 +61,7 @@ fn withStrands(m: Mat, W: Weave, col: vec3f, light: f32, dark: f32, high: f32) -
     // grey board, as in the other views (three/material/paperTiles.ts BITS_GLSL): the palest are white bits, pale and dark at once is ochre, the darkest nearly black
     let pale = light / max(m.incl.x, 1e-3); let deep = dark / max(m.incl.y, 1e-3); let ochre = smoothstep(0.25, 0.55, min(pale, deep));
     let c = mix(col, pow(max(col, vec3f(1e-4)), vec3f(0.75)), min(light, 1.0));
-    return mix(c, mix(mix(c, vec3f(0.78, 0.76, 0.70), smoothstep(0.64, 0.76, pale)), vec3f(0.42, 0.33, 0.18), ochre), 0.85) * (1.0 - 0.5 * smoothstep(0.68, 0.84, deep * (1.0 - ochre))) * mix(vec3f(1.0), m.fleck.rgb, dark * (1.0 - ochre)) * m.form.x * (1.0 + ${FELT_TONE} * m.incl.y * clamp(high, -2.5, 2.5));
+    return mix(c, mix(mix(c, vec3f(0.78, 0.76, 0.70), smoothstep(0.64, 0.76, pale)), vec3f(0.42, 0.33, 0.18), ochre), 0.85) * (1.0 - 0.5 * smoothstep(0.68, 0.84, deep * (1.0 - ochre))) * mix(vec3f(1.0), m.fleck.rgb, dark * (1.0 - ochre)) * m.form.x * (1.0 + ${feltTone('greyboard')} * m.incl.y * clamp(high, -2.5, 2.5));
   }
   // (washi's strands are white bark, whatever the sheet is dyed: as Standard's, render/shaders/piece.ts lightC)
   return mix(col, select(pow(max(col, vec3f(1e-4)), vec3f(0.75)), 0.45 + 0.55 * col, W.own), min(light, 1.0)) * mix(vec3f(1.0), m.fleck.rgb, dark) * select(1.0, m.form.x, W.own);

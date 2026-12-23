@@ -273,6 +273,21 @@ describe('the studio paper behind a card that stands', () => {
     }
   });
 
+  it('has a strip of wood along its foot now and then, which touches the table and the wall and looks into the room', () => {
+    const mk = (s: number): RtScene => { const rt = { textures: [], materials: [{}], meshes: [{ positions: new Float32Array([0, 0, -0.07]) }] } as unknown as RtScene; wallBehind(rt, mid, backOf(0), { from: 200, round: 0 }, 600, (k) => (k === 'strip' ? s : 0.5)); return rt; };
+    expect(mk(0.9).meshes).toHaveLength(3);
+    const wood = mk(0.1).meshes.slice(2, -1), all = wood.flatMap((m) => Array.from({ length: m.positions.length / 3 }, (_, i) => [0, 1, 2].map((k) => m.positions[3 * i + k])));
+    expect(wood).toHaveLength(5);
+    expect(Math.min(...all.map((p) => p[2]))).toBeCloseTo(-0.07, 4);
+    // (y down: the wall is at mid - 200, the strip before it)
+    expect(Math.min(...all.map((p) => p[1]))).toBeCloseTo(mid[1] - 200, 3);
+    expect(Math.max(...all.map((p) => p[1]))).toBeLessThan(mid[1] - 178);
+    for (const m of wood) for (let i = 0; i < m.indices.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].map((q) => m.positions[3 * m.indices[i + k] + q])), u = b.map((v, k) => v - a[k]), v = c.map((x, k) => x - a[k]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      expect(n[0] * m.normals[0] + n[1] * m.normals[1] + n[2] * m.normals[2]).toBeGreaterThan(0);
+    }
+  });
+
   it('is not there when the main light shines from behind', () => {
     const p = front();
     p.lamps[0].center = [mid[0], mid[1] - 500, 300];
@@ -309,7 +324,7 @@ describe('the studio paper behind a card that stands', () => {
     for (let i = 0; i < wall.length; i += 3) expect(row(8, [wall[i], wall[i + 1], wall[i + 2]], 1)).toBeCloseTo(0, 3);
     expect(row(8, rt.meshes[1].normals.subarray(0, 3) as unknown as number[], 0)).toBeCloseTo(1, 5);
     // (the gap is there all along the part one sees)
-    const gap = rt.meshes[2].positions;
+    const gap = rt.meshes[rt.meshes.length - 1].positions;
     for (let i = 0; i < gap.length / 2; i += 3) if (Math.abs(gap[i] - mid[0]) < 380) expect(gap[i + 1]).toBeGreaterThan(mid[1] - 200.01);
   });
 });
