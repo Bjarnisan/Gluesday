@@ -28,7 +28,7 @@ import { coreGap, fibreSkips, raggedness } from './tornLine';
 import { hashSeed, mulberry32 } from '../util/random';
 import { analyzeRaw, arcAt, planStrokes } from './path';
 import { GRAIN_PULL_MAX_MM, getPaperGrain } from '../model/grain';
-import { grainFactor, type ToolContext } from './context';
+import { grainFactor, lerp, type ToolContext } from './context';
 import { insideField, ringHalfWidths } from './width';
 import { ladderToResearch } from '../model/skill';
 import { inradius } from './region';
@@ -126,6 +126,9 @@ const smooth01 = (x: number): number => {
   const t = x < 0 ? 0 : x > 1 ? 1 : x;
   return t * t * (3 - 2 * t);
 };
+
+/** `v`, never more than `cap`: from 0.6 x cap on it bends towards it, so a strip pressed against a limit keeps its shape. */
+const softMax = (v: number, cap: number): number => (v < 0.6 * cap ? v : cap * (1 - 0.4 * Math.exp(-(v / cap - 0.6) / 0.4)));
 
 export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
   const mm = ctx.pxPerMm;
@@ -380,9 +383,13 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
     });
     const pts: Vec2[] = new Array(info.n);
     const inner: Vec2[] = new Array(info.n);
+    // (a small child's strip just touches the picture here and there; from Weekend crafter on it stops before it)
+    const keepMm = lerp(-0.3, 0.2, Math.min(1, k.s / 0.5));
     for (let i = 0; i < info.n; i++) {
       const q = info.pts[i], nn = info.nrm[i];
-      const d = disp[i] + tongue[i] * mm, e2 = d - gap[i] * mm;
+      const d = disp[i] + tongue[i] * mm;
+      if (ctx.outsidePicture) gap[i] = softMax(gap[i], Math.max(0.05, ctx.outsidePicture(q[0] + nn[0] * d, q[1] + nn[1] * d) / mm - keepMm));
+      const e2 = d - gap[i] * mm;
       pts[i] = [q[0] + nn[0] * d, q[1] + nn[1] * d];
       inner[i] = [q[0] + nn[0] * e2, q[1] + nn[1] * e2];
     }

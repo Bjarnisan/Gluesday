@@ -43,7 +43,7 @@ describe('paperPbr', () => {
     expect(front('cardboard').transmittance).toBe(0);
     expect(front('foil').transmittance).toBe(0);
     expect(front('printer').transmittance).toBeCloseTo(0.14);
-    expect(PAPER_TYPES.filter((p) => paperPbr(p).seeThrough).map((p) => p.id).sort()).toEqual(['tissue', 'vellum']);
+    expect(PAPER_TYPES.filter((p) => paperPbr(p).seeThrough).map((p) => p.id).sort()).toEqual(['tissue', 'vellum', 'washi']);
     expect(paperPbr(getPaperType('tissue'), 'wall').seeThrough).toBe(false);
     // two sheets of office paper: 0.075 (Kubelka)
     expect(paperPbr(getPaperType('printer'), 'front', { thicknessMm: 0.2 }).transmittance).toBeCloseTo(0.075, 3);

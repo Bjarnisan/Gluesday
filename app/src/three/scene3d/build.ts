@@ -20,6 +20,7 @@ import { getPaperSurface, getPaperType } from '../../model/papers';
 import type { LayerKind, Project, RGB3 } from '../../model/types';
 import type { LightInfo, RenderInput, RenderLayer, RigGpu } from '../../render/contracts';
 import { mat3Invert, mat3Mul, mat3Scale, mat3Translate, type Mat3 } from '../../render/glkit';
+import { edgeFibresStrength } from '../../render/edgeFibres';
 import { computeLight } from '../../render/light';
 import { paperGrainAngle } from '../../render/paperGrainAngle';
 import { layoutOf } from '../../render/capture/caps';
@@ -37,6 +38,7 @@ import { bendRadiusMm, drapeSteps, GAP_MM, makeGrid, sampleGrid, smoothed, softe
 import { glueSolids, isSolidGlue, raiseGround, type GlueSite } from './glue';
 import { craftSolids, raiseOnCraft, type CraftSite } from './craft';
 import { prisms, type Block } from './solids';
+import { addFringe, fringeOf } from './fringe';
 import { cleanRings, clipRing, triangulateSteps, type Tri2D } from './triangulate';
 import type { Lies, PhotoShape, Tear } from './photo';
 import type { AreaLight3D, Decal, Ink3D, Mesh3D, Scene3D, Sheet3D, SheetMaterial, Solid3D } from './types';
@@ -477,11 +479,12 @@ export class SceneBuilder {
           if (!box || box.x1 <= 0 || box.y0 >= 0 || box.x0 >= W || box.y1 <= -H) continue;
           const under = placed.filter((p) => p.x0 < box.x1 && box.x0 < p.x1 && p.y0 < box.y1 && box.y0 < p.y1).map((p) => p.version);
           const raise = spec.kind === 'paper' ? rl.elevationMm + (piece?.elevationMm ?? 0) : 0;
-          const key = [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, project.id, cardPaper.stiffness, W, H, this.lies, ...under, ...(crease ? [crease.key, crease.creased(rl.layer)] : []), ...(photo ? [photo.key, ...(piece ? this.strips.map((s) => s.key) : [])] : [])].join('|');
+          const hairs = piece?.look.cut.tool === 'torn' && spec.kind === 'paper' && !photo && fringeOf(piece.paper.id) ? edgeFibresStrength(project.finish) : 0;
+          const key = [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, project.id, cardPaper.stiffness, W, H, this.lies, ...under, ...(hairs ? [`hairs ${hairs}`] : []), ...(crease ? [crease.key, crease.creased(rl.layer)] : []), ...(photo ? [photo.key, ...(piece ? this.strips.map((s) => s.key) : [])] : [])].join('|');
           used.add(spec.id);
           let hit = this.meshes.get(spec.id);
           if (!hit || hit.key !== key) {
-            const made = yield* this.layDown(spec, raise, ground, box, !!crease?.creased(rl.layer));
+            const made = yield* this.layDown(spec, raise, ground, box, !!crease?.creased(rl.layer), hairs);
             hit = { key, value: made ?? { mesh: EMPTY_MESH, top: null } };
             this.meshes.set(spec.id, hit);
           }
@@ -558,8 +561,8 @@ export class SceneBuilder {
     return value;
   }
 
-  /** Lays one sheet on what is there; `top` = its upper face on the ground lattice. */
-  private *layDown(spec: SheetSpec, raise: number, ground: Grid, box: { x0: number; y0: number; x1: number; y1: number }, creased = false): Generator<void, { mesh: Mesh3D; top: Grid; pads: Solid3D['mesh'] | null } | null> {
+  /** Lays one sheet on what is there; `top` = its upper face on the ground lattice. `hairs`: how many long fibres stand out of its tear, 1 = as many as in real paper. */
+  private *layDown(spec: SheetSpec, raise: number, ground: Grid, box: { x0: number; y0: number; x1: number; y1: number }, creased = false, hairs = 0): Generator<void, { mesh: Mesh3D; top: Grid; pads: Solid3D['mesh'] | null } | null> {
     const tri = yield* this.triFor(spec);
     if (!tri) return null;
     yield* this.pause();
@@ -618,7 +621,8 @@ export class SceneBuilder {
     }
     yield* this.pause();
     const { cardMm } = this;
-    const mesh = yield* this.inParts(sheetMesh(tri, spec, b, same ? (X, Y) => cardMm + same.z(X, Y) : undefined));
+    let mesh = yield* this.inParts(sheetMesh(tri, spec, b, same ? (X, Y) => cardMm + same.z(X, Y) : undefined));
+    if (hairs > 0) mesh = addFringe(mesh, tri, fringeOf(spec.piece!.paper.id)!, hashSeed(spec.piece!.seed, spec.id, 'fringe'), hairs, (X, Y) => sampleGrid(ground, X, Y));
     if (same && bent) for (let i = 0; i < bent.length; i++) b.z[i] += bent[i];
     yield* this.pause();
     const top: Grid = { ...b, z: new Float32Array(b.z.length) };

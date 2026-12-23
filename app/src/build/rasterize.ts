@@ -270,7 +270,7 @@ const TORN_LINE_MAX = 23;
  * TORN_LINE_MAX, so that it can never be read as a flap; downwards it goes as far as R does (the padding): the readers take the
  * width of the band from it, R - G, and a tighter clamp makes every wide band look as narrow as the clamp.
  */
-function stampTornLine(front: readonly Ring[], fields: Float32Array, w: number, h: number, ox: number, oy: number, pad: number): void {
+export function stampTornLine(front: readonly Ring[], fields: Float32Array, w: number, h: number, ox: number, oy: number, pad: number): void {
   const d = signedDistance(front, w, h, ox, oy, Math.max(pad, TORN_LINE_MAX));
   for (let i = 0, k = 0; i < d.length; i++, k += 4) {
     const v = Math.min(d[i], fields[k]);
@@ -279,7 +279,7 @@ function stampTornLine(front: readonly Ring[], fields: Float32Array, w: number, 
 }
 
 /** B = -1 (soft towards the rim of each disc) around the stretches of a tear where the back skin is missing (before the slits and creases: theirs wins). */
-function stampThin(thin: readonly number[], fields: Float32Array, w: number, h: number, ox: number, oy: number): void {
+export function stampThin(thin: readonly number[], fields: Float32Array, w: number, h: number, ox: number, oy: number): void {
   for (let j = 0; j + 2 < thin.length; j += 3) {
     const cx = thin[j] - ox - 0.5, cy = thin[j + 1] - oy - 0.5, r = thin[j + 2], r2 = r * r;
     const y0 = Math.max(0, Math.ceil(cy - r)), y1 = Math.min(h - 1, Math.floor(cy + r));

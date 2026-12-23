@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../state/store';
 import { getStyle } from '../model/styles';
-import { PAPER_TYPES } from '../model/papers';
+import { SHELF_PAPERS } from '../model/papers';
 import { skillLabel } from '../model/skill';
 import type { PaperTypeId } from '../model/types';
 import { Button, CHRISTMAS_SWATCHES, ColorSwatch, Dialog, Select } from '../ui/kit';
@@ -312,7 +312,7 @@ export default function SnowflakeDialog() {
           <Select<PaperTypeId | ''>
             label="Kind of paper"
             value={table.paper ?? ''}
-            options={[{ value: '' as const, label: "The card's usual paper" }, ...PAPER_TYPES.map((p) => ({ value: p.id, label: p.name }))]}
+            options={[{ value: '' as const, label: "The card's usual paper" }, ...SHELF_PAPERS.map((p) => ({ value: p.id, label: p.name }))]}
             onChange={(v) => setTable((t) => ({ ...t, paper: v || undefined }))}
           />
           <p className="snow-hands">Scissors in the hands of: {skillLabel(recipe.skill)}</p>
