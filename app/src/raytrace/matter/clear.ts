@@ -32,29 +32,23 @@ fn fresnel(c: f32, eta: f32) -> f32 {   // eta: index of the side the ray is on 
   let t = sqrt(1.0 - s2); let a = (eta * c - t) / (eta * c + t); let b = (c - eta * t) / (c + eta * t); return 0.5 * (a * a + b * b);
 }
 /**
- * Creped paper: short folds across the strip that lie scattered and run into each other, every one leaning a little and steeper on one side.
- * p: mm, x along the strip. apart, long: mm. Height, 0..1.
+ * Creped paper: fine wavy ridges across the strip, everywhere, 2 to 3 mm long, that run into each other. p: mm, x along the strip. Height,
+ * about 0..1. (Single folds on a flat strip looked like brown marks: only their steep sides were seen.)
  */
-fn pleats(p: vec2f, apart: f32, long: f32, seed: f32) -> f32 {
-  let x = p.x / apart + 0.35 * vnoise(vec2f(p.x * 0.5 + seed, p.y * 0.8)); var z = 0.0;
-  for (var k = -1; k <= 1; k++) {
-    let i = floor(x) + f32(k); let y = p.y / long + 17.0 * hash4(vec2f(i, seed)).x;   // (every column starts somewhere else, or they would stand in rows)
-    for (var m = -1; m <= 1; m++) {
-      let j = floor(y) + f32(m); let r = hash4(vec2f(i + 3.0 * seed, j)); let s = y - j - r.y; let v = s / (0.35 + 0.6 * r.w);
-      let f = x - i - r.x + (r.z - 0.5) * 0.24 * s * long / apart;
-      z = max(z, (0.62 + 0.38 * fract(r.x * 7.31 + r.w * 3.7)) * max(0.0, 1.0 - v * v) * exp(-abs(f) * select(2.1, 4.4, f > 0.0)));
-    }
+fn crinkle(p: vec2f) -> f32 {
+  let x = p.x + 0.5 * (vnoise(p * vec2f(0.3, 0.55) + 11.0) + 0.3 * vnoise(p * vec2f(0.8, 1.3) + 47.0)); var z = 0.0;
+  for (var k = 0; k < 6; k++) {
+    let j = k / 2; let t = vec3f(0.1, -0.14, 0.03)[j]; let r = vec2f(x + t * p.y, p.y - t * x) / vec2f(vec3f(0.3, 0.21, 0.45)[j], vec3f(1.5, 1.0, 2.6)[j]);
+    let c = floor(r.x) + f32(k & 1); let f = smoothstep(0.0, 1.0, fract(r.x));   // (every column starts somewhere else, or they would stand in rows)
+    let y = r.y + 97.0 * hash4(vec2f(c, 7.0 + f32(j))).x; let i = floor(y); let g = smoothstep(0.0, 1.0, fract(y));
+    z += vec3f(0.5, 0.3, 0.2)[j] * select(1.0 - f, f, (k & 1) == 1) * mix(hash4(vec2f(c, i)).y, hash4(vec2f(c, i + 1.0)).y, g);
   }
   return z;
 }
-/** At p, a little along and a little across. (Loops, not calls side by side: the driver copies what is called into every place that calls.) */
+/** At p, a little along and a little across. */
 fn crepe(p: vec2f, e: f32) -> vec3f {
-  var z = vec3f(0.0);
-  for (var k = 0; k < 3; k++) {
-    let q = p + vec2f(select(0.0, e, k == 1), select(0.0, e, k == 2)); var h = 0.0;
-    for (var j = 0; j < 2; j++) { let a = j == 0; h += select(0.042, 0.06, a) * pleats(q + select(40.0, 0.0, a), select(0.36, 0.5, a), select(1.5, 2.2, a), select(5.0, 3.0, a)); }
-    z[k] = h + 0.005 * vnoise(q * 9.0);
-  }
+  var z = vec3f(0.0); let much = CREPE_HIGH * (0.75 + 0.5 * vnoise(p * vec2f(0.22, 0.3) + 71.0));
+  for (var k = 0; k < 3; k++) { let q = p + vec2f(select(0.0, e, k == 1), select(0.0, e, k == 2)); z[k] = much * crinkle(q) + 0.004 * vnoise(q * 9.0); }
   return z;
 }
 /** Card that got wet under glue and dried: slope of its slow waves at a point. */
@@ -105,6 +99,7 @@ fn lensLight(p: vec3f, w: vec3f) -> f32 {
   let gather = 1.0 / max(0.3, abs(J.x * J.w - J.z * J.y));
   return mix(min(5.0, there * (1.0 - fresnel(c, 1.0 / 1.49)) / 0.96 * c / (n.z * w.z) * gather), 1.0, LENS_ROUND);
 }
+const CREPE_HIGH = 0.16;   // mm, the ridges of masking tape
 const HOT_THROWN = 0.7;   // of the light that would go straight on through its steep flank: it goes aside instead, so there is a soft shadow behind it
 const HOT_CLEAR = 2.0;    // mm: hot glue thinner than this is clear (video on paper: fibres and specks are seen right through, reference 06b)
 const HOT_HAZE = 0.2;     // per mm: light its haze turns aside on its way through (EVA: some mm from one turn to the next)
@@ -207,7 +202,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     let e = 0.02; let zs = crepe(p, e); let z = zs.x; let s = (zs.yz - z) / e * M.pad1;
     n = normalize(n - vec3f(cs * s.x + vec2f(-cs.y, cs.x) * s.y, 0.0)); if (dot(n, -*d) < 0.05) { n = nOut; }
     // thicker in the folds, thin in between
-    let fold = 1.0 + 2.2 * (z - 0.032); milk = 1.0 - pow(max(1e-3, 1.0 - milk), max(0.6, fold)); own = pow(max(own, vec3f(1e-3)), vec3f(clamp(0.98 - 3.0 * z, 0.78, 0.98))) * (1.0 - 0.34 * min(1.0, M.pad1) * smoothstep(0.08, 0.85, -s.x));   // (little light gets down behind the steep side of a fold. Only darker: a pale tape is at the ceiling in red, and made lighter it turned green)
+    let fold = 1.0 + 2.2 * (z - 0.5 * CREPE_HIGH); milk = 1.0 - pow(max(1e-3, 1.0 - milk), max(0.6, fold)); own = pow(max(own, vec3f(1e-3)), vec3f(clamp(0.9 - 1.5 * (z - 0.5 * CREPE_HIGH), 0.78, 0.98))) * (1.0 - 0.24 * clamp(-s.x, 0.0, 1.0));   // (little light gets down behind the steep side of a fold. Only darker: a pale tape is at the ceiling in red, and made lighter it turned green)
   }/*!*/
   own = min(own, vec3f(0.97));
   if (film && M.free > 0.0) {

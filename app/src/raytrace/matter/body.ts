@@ -160,10 +160,10 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   // the clouds of a sheet (where fibres lie closer) and how high this fibre stands, in its own spread
   var cloud = 0.0; var blotch = 0.0; let high = clamp(f.h / max(1e-5, M.sd * M.relief), -4.0, 4.0);
   if (m.form.x > 0.0) { let W = weaveOf(m); let q = ownPlace(m, mm); cloud = pH(pTap(q, W.mm, W.clouds, px).r); blotch = pH(pTap(mat2x2f(0.8, 0.6, -0.6, 0.8) * q, W.mm * 1.7, W.clouds, px).a); }
-  var col = m.color;
+  var col = m.color; let pm = mm + fract(m.fleck.w * vec2f(7.13, 13.7)) * 97.0;   // (every piece has its own place in the fine patterns)
   let printed = m.sheet.w > 0.5;
   var at = uv;
-  if (printed) { at = clamp(uv + uvMm * (select(CREEP, 0.4 * CREEP, m.sheet.w > 1.5) * (vec2f(vnoise(mm * 8.0), vnoise(mm * 8.0 + 31.0)) + 0.7 * vec2f(vnoise(mm * 23.0 + 5.0), vnoise(mm * 23.0 + 57.0)))), vec2f(0.0), vec2f(1.0)); }
+  if (printed) { at = clamp(uv + uvMm * (select(CREEP, 0.4 * CREEP, m.sheet.w > 1.5) * (vec2f(vnoise(pm * 8.0), vnoise(pm * 8.0 + 31.0)) + 0.7 * vec2f(vnoise(pm * 23.0 + 5.0), vnoise(pm * 23.0 + 57.0)))), vec2f(0.0), vec2f(1.0)); }
   if (m.layer >= 0) {
     var c = textureSampleLevel(atlas, samp, m.uv.xy + at * m.uv.zw, m.layer, 0.0).rgb;
     // (the inks are laid one after the other and never quite on top of each other: a hair of colour along what is dark)
@@ -190,7 +190,7 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
     let t = markTone(M, mm); c = mix(c, sqrt(max(c, vec3f(1e-4))) * 0.94, clamp(t.y * min(-log(own), 1.0), 0.0, 0.5)) * (1.0 - t.x * vec3f(0.9, 1.0, 1.15));
     let z = tornAt(M, uv, mm); if (z.x > 0.0) { c = tornDye(M, c, z); }
     // undyed specks, 0.1 to 0.2 mm, at random (as Standard's: render/shaders/piece.ts)
-    if (m.incl.z > 0.0) { let sp = max(0.0, 0.5 * vnoise(mm / 0.11) + 0.5 * vnoise(mat2x2f(0.8, 0.6, -0.6, 0.8) * mm / 0.13 + 5.0) - 0.54); c = mix(c, pow(max(c, vec3f(1e-4)), vec3f(0.75)), clamp(1.5 * sp * sp * m.incl.z * (1.0 - smoothstep(0.1, 0.2, px)), 0.0, 1.0)); }
+    if (m.incl.z > 0.0) { let sp = max(0.0, 0.5 * vnoise(pm / 0.11) + 0.5 * vnoise(mat2x2f(0.8, 0.6, -0.6, 0.8) * pm / 0.13 + 5.0) - 0.54); c = mix(c, pow(max(c, vec3f(1e-4)), vec3f(0.75)), clamp(1.5 * sp * sp * m.incl.z * (1.0 - smoothstep(0.1, 0.2, px)), 0.0, 1.0)); }
     return Dye(c, vec3f(1.0));
   }
   // ink does not reach the bottom of the deepest gaps
@@ -198,7 +198,7 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   // no two fibres take the same amount, and the densest clumps drink most. (the last term keeps the mean what it was)
   let li = log(ink); let ds = INK_UNEVEN * TONE_SD * li;
   // the head goes to and fro: bands, a little more and a little less; and the drops of a pale tone lie at random (seen as grain, most in the middle tones)
-  var laid = 0.0; if (m.sheet.w < 1.5) { laid = 0.11 * (vnoise(vec2f(mm.x * 0.02, mm.y / 0.85) + 40.0 * M.seed) - 0.5) + 0.22 * (0.6 * vnoise(mm / 0.17) + 0.4 * vnoise(mm / 0.34 + 9.0) - 0.5) * (1.0 - 0.6 * smoothstep(0.7, 2.4, -(li.x + li.y + li.z) / 3.0)); }
+  var laid = 0.0; if (m.sheet.w < 1.5) { laid = 0.11 * (vnoise(vec2f(mm.x * 0.02, mm.y / 0.85) + 40.0 * M.seed) - 0.5) + 0.22 * (0.6 * vnoise(pm / 0.17) + 0.4 * vnoise(pm / 0.34 + 9.0) - 0.5) * (1.0 - 0.6 * smoothstep(0.7, 2.4, -(li.x + li.y + li.z) / 3.0)); }
   ink = min(vec3f(1.0), exp(li * (1.0 + laid + clamp(INK_UNEVEN * f.tone, -0.45, 0.6) + 0.045 * clamp(blotch + 0.6 * cloud - 0.35, -2.5, 2.5)) - 0.5 * ds * ds));
   // the tips of the fibres that stand out most were hardly wetted
   ink = max(0.7 * ink, mix(ink, vec3f(1.0), 0.16 * smoothstep(1.9, 3.0, high) - TIPS));
