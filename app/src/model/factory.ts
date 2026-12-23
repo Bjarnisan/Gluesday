@@ -20,6 +20,7 @@ import { styleCaptureFor } from './captureStyles';
 import { defaultsSkill } from './defaultsSkill';
 import { DEFAULT_STYLE_ID } from './styleIds';
 import { newId, randomSeed } from '../util/random';
+import { PAPER } from './paperColours';
 
 /** Classic single lamp, deliberately WITHOUT a rig (a style's lighting may bring one). */
 export const DEFAULT_LIGHTING: Lighting = { azimuthDeg: 120, elevationDeg: 50, intensity: 1, ambient: 0.4, warmth: 0.1, softness: 0.6 };
@@ -292,7 +293,7 @@ export function createTextLayer(p: Project, text?: string, opts: { balance?: boo
   };
 }
 
-export function createShapeLayer(p: Project, shape: ShapeKind, color = '#b3202a'): ShapeLayer {
+export function createShapeLayer(p: Project, shape: ShapeKind, color = PAPER.red): ShapeLayer {
   const size = Math.round(p.canvas.widthPx * 0.3);
   return {
     ...base(p, 'shape', shape[0].toUpperCase() + shape.slice(1)),

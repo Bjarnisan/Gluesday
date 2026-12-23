@@ -20,6 +20,7 @@ import { foldsOf } from './creases';
 import { tearOf } from './tear';
 import { holeOf } from './holes';
 import { chamfer, tipsOf } from './tips';
+import { longFolds } from './wet';
 import { hashSeed, mulberry32 } from '../../util/random';
 
 /** By level: Daycare, Kindergarten, Weekend crafter, Master, God-like. God-like is laid by a perfect hand, but it is still paper. */
@@ -113,7 +114,7 @@ const SLACK: Readonly<Partial<Record<GlueTypeId, number>>> = { 'glue-stick': 1, 
 const PEEL = 0.075, CURL_MM = 48;
 
 export const LIFE: PhotoShape = {
-  key: 'life25',
+  key: 'life26',
   cellMm: 0.2,
   // (the one sheet of all render modes; it takes the place of the scene's own small bow)
   bow(project, W, H) {
@@ -208,6 +209,7 @@ export const LIFE: PhotoShape = {
       const lump = rnd() < 0.3, a = lean + 0.7 * (rnd() - 0.5);
       return { u: rnd() * W, v: -rnd() * H, c: Math.cos(a), s: Math.sin(a), long: lump ? 2.5 + 3 * rnd() : 4 + 9 * rnd(), wide: lump ? 2 + 1.5 * rnd() : 1.1 + 0.9 * rnd(), h: (0.1 + 0.22 * rnd() ** 2) * Math.min(1, 0.45 + 1.2 * soft) * Math.min(1.2, 0.5 + 0.5 * messy), way: 0.03 * (rnd() - 0.5) };
     });
+    const folds = longFolds(p, mm, smooth(0.12, 0.5, wet) * Math.min(1.2, messy) * smooth(18, 45, short), Math.min(1, 0.45 + 1.2 * soft), lean);
     // the glue itself is no even film: thicker here and there, more so from a clumsy hand
     const film = foam ? 0 : 0.045 * Math.max(0, messy - 0.1);
     // pressed down in the middle only: a long stretch of the rim, never all of it, stands a few tenths of a mm up. In reference 08
@@ -240,6 +242,7 @@ export const LIFE: PhotoShape = {
         z += high * wet * (0.3 + 0.7 * Math.min(1, bond * 1.5)) * smooth(-0.55, 0.75, fbm2D(a / 3.2, b, seed ^ 0x3c1, ridge, 2));
       }
       if (film > 0) z += film * (1 - 0.7 * off) * smooth(-0.35, 0.75, fbm2D(u, v, seed ^ 0x6b3, 13, 2));
+      if (folds) z += folds(u, -v) * Math.min(1, 1.6 * bond);
       for (const k of puckers) {
         const x = u - k.u, y = v - k.v, a = (x * k.c + y * k.s) / k.long;
         if (a < -2.2 || a > 2.2) continue;

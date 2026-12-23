@@ -24,6 +24,7 @@ import { designFlake, rasterizeFlake } from '../fonts/snowflake';
 import { isMotifKind, motifRings } from './motifs';
 import { snowSource } from '../snowflake/source';
 import type { SnowPiece } from '../snowflake/geometry';
+import { PAPER } from '../model/paperColours';
 
 // ---------------------------------------------------------------------------------------------
 // Parts
@@ -44,7 +45,7 @@ interface Part {
 
 const GOLD = '#d9ab3c';
 const SILVER = '#c3c6c9';
-const RED = '#c8283a';
+const RED = PAPER.red;
 const GREEN = '#22774a';
 const WHITE = '#f7f3ea';
 const BROWN = '#7a4b2b';

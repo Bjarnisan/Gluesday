@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestSpot, footprint, type Busy, type Side } from '../place';
+import { bestSpot, footprint, lowCrank, type Busy, type Side } from '../place';
 import { craftOf } from '../scene';
 
 const size = (): { w: number; h: number } => ({ w: 600, h: 850 });
@@ -35,6 +35,17 @@ describe('where the music box is fitted', () => {
 
   it('keeps off what one of several pages has there', () => {
     expect(bestSpot([card(() => false), card((x) => x > 0.6)], size).side).toBe('left');
+  });
+
+  it('with a hand on it, the crank is on the lower side of the strip, where the arm comes from', () => {
+    const up = footprint('right', 0.5, 600, 850), low = footprint('right', 0.5, 600, 850, true);
+    expect(low[1] - 425).toBe(425 - up[3]);
+    expect(low[3] - 425).toBe(425 - up[1]);
+    expect(lowCrank('right', true)).toBe(true);
+    for (const s of ['right', 'left', 'bottom'] as Side[]) expect(lowCrank(s, false)).toBe(false);
+    const [, y0, , y1] = footprint('right', bestSpot([card(() => false)], size, 'right', true).at, 600, 850, true);
+    expect(y0).toBeGreaterThanOrEqual(0);
+    expect(y1).toBeLessThanOrEqual(850);
   });
 
   it('stays on the card', () => {

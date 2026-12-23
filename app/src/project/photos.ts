@@ -1,4 +1,5 @@
 /** Photo preparation for import: decode, downscale huge photos, keep orientation. Browser only. */
+import { cleanImageBlob } from '../assets/cleanImage';
 import { isProjectFileName } from './zip';
 
 /** Long-side limit for imported photos (keeps cut builds fast; 4000 px ≈ 34 cm at 300 dpi). */
@@ -86,7 +87,8 @@ async function decodeViaImg(file: Blob): Promise<ImageBitmap> {
 
 /**
  * Returns a blob ready to store as a source asset: the original file when it is small enough
- * (keeps full quality + EXIF), otherwise a downscaled re-encode (JPEG, or PNG when transparent).
+ * (full quality: the pixels are not encoded again, only the camera's notes are cut out of the file),
+ * otherwise a downscaled re-encode (JPEG, or PNG when transparent), which carries no notes either.
  */
 export async function preparePhoto(file: Blob & { name?: string }, maxSide = MAX_PHOTO_SIDE): Promise<Blob> {
   let mime = guessMime(file);
@@ -113,7 +115,7 @@ export async function preparePhoto(file: Blob & { name?: string }, maxSide = MAX
     const long = Math.max(bmp.width, bmp.height);
     const needsReencode =
       viaFallback || long > maxSide || !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(mime);
-    if (!needsReencode) return file.type === mime ? file : new Blob([file], { type: mime });
+    if (!needsReencode) return await cleanImageBlob(file.type === mime ? file : new Blob([file], { type: mime }));
     const k = Math.min(1, maxSide / long);
     const w = Math.max(1, Math.round(bmp.width * k));
     const h = Math.max(1, Math.round(bmp.height * k));

@@ -89,6 +89,14 @@ describe('long fibres at a tear', () => {
   } as unknown as Mesh3D;
   const grow = (seed: number, strength: number) => addFringe(bare, tri, fringeOf('washi')!, seed, strength, () => 0);
 
+  it('grow only where told: the torn side of a fetched half', () => {
+    const m = addFringe(bare, tri, fringeOf('washi')!, 5, 1, () => 0, (x) => x > 39.9);
+    expect(m.index.length).toBeGreaterThan(index.length);
+    // (roots on the right side: a fibre reaches 5 mm and its root 0.35 mm at most)
+    for (let i = n; i < m.position.length / 3; i++) expect(m.position[3 * i]).toBeGreaterThan(34);
+    expect(m.index.length).toBeLessThan(grow(5, 1).index.length);
+  });
+
   it('belong to the front, and leave the other sides as they were', () => {
     const m = grow(5, 1), verts = m.position.length / 3, more = m.index.length - index.length;
     expect(more).toBeGreaterThan(0);

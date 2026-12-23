@@ -85,7 +85,12 @@ export function rippedThickness(
   ripped: (d: number, u: number, v: number) => number,
   second: (u: number, v: number) => number,
 ): (d: number, u?: number, v?: number) => number {
-  return (d, u, v) => (u === undefined ? whole(d) : second(u, v!) > -0.5 ? whole(d) : Math.min(whole(d), ripped(d, u, v!)));
+  return (d, u, v) => {
+    if (u === undefined || second(u, v!) > -0.5) return whole(d);
+    const r = ripped(d, u, v!);
+    // (the lifted lip of the skin stands over the sheet: it stays)
+    return Math.min(whole(d), r) + Math.max(0, r - whole(100));
+  };
 }
 
 /** One raster channel of the fields, bilinear, in texel coordinates (texel centres at .5). */
@@ -148,6 +153,8 @@ interface SheetSpec {
   tear?: Tear;
   /** Torn along a part of its outline: its thickness there is another, so it is asked for with the spot. */
   ripped?: boolean;
+  /** ... and whether the spot at sheet mm is on that run. */
+  rippedAt?: (u: number, v: number) => boolean;
   /** How it bends: PaperType.stiffness; height (mm) and length of its slow wave; extra height at sheet mm. */
   stiffness: number;
   wave: number;
@@ -529,7 +536,7 @@ export class SceneBuilder {
           if (!box || (!spec.out && (box.x1 <= 0 || box.y0 >= 0 || box.x0 >= W || box.y1 <= -H))) continue;
           const under = placed.filter((p) => p.x0 < box.x1 && box.x0 < p.x1 && p.y0 < box.y1 && box.y0 < p.y1).map((p) => p.version);
           const raise = spec.kind === 'paper' ? rl.elevationMm + (piece?.elevationMm ?? 0) : 0;
-          const hairs = piece?.look.cut.tool === 'torn' && spec.kind === 'paper' && !photo && fringeOf(piece.paper.id) ? edgeFibresStrength(project.finish) : 0;
+          const hairs = piece && (piece.look.cut.tool === 'torn' || spec.ripped) && spec.kind === 'paper' && !photo && fringeOf(piece.paper.id) ? edgeFibresStrength(project.finish) : 0;
           const key = [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, project.id, cardPaper.stiffness, W, H, this.lies, ...under, ...(hairs ? [`hairs ${hairs}`] : []), ...(crease ? [crease.key, crease.creased(rl.layer)] : []), ...(photo ? [photo.key, ...(piece ? this.strips.map((s) => s.key) : [])] : []), ...special, ...(spec.out ? ['out'] : [])].join('|');
           used.add(spec.id);
           let hit = this.meshes.get(spec.id);
@@ -769,7 +776,8 @@ export class SceneBuilder {
     yield* this.pause();
     const { cardMm } = this;
     let mesh = yield* this.inParts(sheetMesh(tri, spec, b, same ? (X, Y) => cardMm + same.z(X, Y) : undefined));
-    if (hairs > 0) mesh = addFringe(mesh, tri, fringeOf(spec.piece!.paper.id)!, hashSeed(spec.piece!.seed, spec.id, 'fringe'), hairs, (X, Y) => sampleGrid(ground, X, Y));
+    if (hairs > 0) mesh = addFringe(mesh, tri, fringeOf(spec.piece!.paper.id)!, hashSeed(spec.piece!.seed, spec.id, 'fringe'), hairs, (X, Y) => sampleGrid(ground, X, Y),
+      spec.rippedAt && ((X, Y) => spec.rippedAt!(...toSheet(F, X, Y))));
     if (same && bent) for (let i = 0; i < bent.length; i++) b.z[i] += bent[i];
     yield* this.pause();
     const top: Grid = { ...b, z: new Float32Array(b.z.length) };
@@ -933,7 +941,7 @@ export class SceneBuilder {
       // a blade or a tear never leaves a square wall: scissors squeeze it, about a third of the thickness
       bevel: torn ? 0 : Math.min(0.1, 0.45 * thick),
     };
-    const base = { ...bends, layerId: rl.layer.id, piece, frame: F, uvScale: [1 / (piece.width * F.sx), 1 / (piece.height * F.sy)] as [number, number], grain, thickness, tear, spacing, ripped, ...(over0 ? { out: true } : {}) };
+    const base = { ...bends, layerId: rl.layer.id, piece, frame: F, uvScale: [1 / (piece.width * F.sx), 1 / (piece.height * F.sy)] as [number, number], grain, thickness, tear, spacing, ripped, rippedAt: ripped ? (u: number, v: number) => fieldAt(piece, 1, u / F.sx, -v / F.sy) < -0.5 : undefined, ...(over0 ? { out: true } : {}) };
     // the card's edge trims what hangs over it
     let rings = piece.rings.filter((r) => r.length > 2).map((r) => toMm(r, piece.x, piece.y));
     const { clipped, key: clipKey } = this.trim(rings, F, W, H, over0);

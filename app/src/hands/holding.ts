@@ -15,6 +15,8 @@ export interface Grab {
   pose?: PoseId;
   /** To the middle or the far side of the paper it holds: the fingers go under it. Absent = the whole hand is seen. */
   into?: Pt;
+  /** The arm comes from this side of the thing (px, any length), so that it does not lie over it. */
+  out?: Pt;
   /** The person's own pointer moves it: see-through when it goes slowly. */
   aimed?: boolean;
 }
@@ -35,6 +37,27 @@ export function beyond({ at, into }: Grab, size: number): Pt[][] {
 
 /** The paper lies between the person and its edge: the hand reaches over it and has the edge from above, so nothing of it is hidden. */
 export const reachesOver = ({ into }: Grab, back: Pt): boolean => !!into && (into[0] * back[0] + into[1] * back[1]) / (Math.hypot(into[0], into[1]) || 1) > 0.15;
+
+/** The way the fingers point when an arm comes from `out`: as far to the side as an arm goes, never from above. `left`: the hand it is. */
+export function turnFrom([x, y]: Pt, left: boolean): number {
+  const m = left ? -1 : 1, a = Math.atan2(x * m, y);
+  // (straight above: from its own side)
+  return m * Math.max(-0.4, Math.min(1.35, a < -2.4 ? 1.35 : a));
+}
+
+/** The hand on that side of the thing; the leading one for what comes from below. */
+export const handFor = ([x, y]: Pt, left: boolean): Which => (Math.abs(x) < 0.5 * Math.abs(y) || x < 0 === left ? 'lead' : 'other');
+
+/**
+ * A door is opened by one finger at its free edge, from the side where it opens, and shut from the other side. It needs no more than a push: when
+ * the door stands up the finger lets go, so it never lies over what is behind the door. `hinge`, `edge`: where they are now; `shut`: from the
+ * hinge to where the edge lies when the door is shut; px.
+ */
+export function doorFinger(hinge: Pt, edge: Pt, shut: Pt, opening: boolean): Grab | null {
+  const l = shut[0] ** 2 + shut[1] ** 2 || 1, along = ((edge[0] - hinge[0]) * shut[0] + (edge[1] - hinge[1]) * shut[1]) / l;
+  if (opening ? along < 0.3 : along > -0.15) return null;
+  return { at: edge, pose: 'point', out: opening ? shut : [-shut[0], -shut[1]] };
+}
 
 export class Holding {
   private readonly hands = new Map<Which, One>();
@@ -75,10 +98,11 @@ export class Holding {
     for (const [k, h] of this.hands) {
       const left = (k === 'other') !== this.left, { grab } = h, away = awayPressed(now, h.since, h.letGo);
       if (away >= 1) continue;
-      const p: Pose = { at: grab.at, pose: h.letGo === null ? (grab.pose ?? 'pinch') : 'open', lift: 2 * room.dpr, rot: 0, away, alpha: grab.aimed ? h.seen.at(grab.at, now) : 1 };
+      const seen = grab.out ? { ...room, turn: turnFrom(grab.out, left) } : room;
+      const p: Pose = { at: grab.at, pose: h.letGo === null || grab.pose === 'point' || grab.pose === 'tips' ? (grab.pose ?? 'pinch') : 'open', lift: 2 * room.dpr, rot: 0, away, alpha: grab.aimed ? h.seen.at(grab.at, now) : 1 };
       x.setTransform(1, 0, 0, 1, 0, 0);
-      this.paint(x, left, room, p, 'under', h.letGo === null && grab.into && !reachesOver(grab, armAt(grab.at, room, left).back) ? outsideOf(room, beyond(grab, 90 * room.mm)) : undefined);
-      this.paint(x, left, room, p, 'over');
+      this.paint(x, left, seen, p, 'under', h.letGo === null && grab.into && !reachesOver(grab, armAt(grab.at, seen, left).back) ? outsideOf(room, beyond(grab, 90 * room.mm)) : undefined);
+      this.paint(x, left, seen, p, 'over');
     }
     x.setTransform(1, 0, 0, 1, 0, 0);
   }
@@ -88,7 +112,7 @@ export class Holding {
 export class HandsCanvas {
   private readonly holding: Holding;
   private raf = 0;
-  constructor(private readonly canvas: HTMLCanvasElement, left: boolean, paint: PaintHand, private readonly room: (w: number, h: number, dpr: number) => Room, private readonly ask: (now: number, dpr: number) => { lead: Grab | null; other?: Grab | null }) {
+  constructor(private readonly canvas: HTMLCanvasElement, left: boolean, paint: PaintHand, private readonly room: (w: number, h: number, dpr: number) => Room, private readonly ask: (now: number, dpr: number) => { lead?: Grab | null; other?: Grab | null }) {
     this.holding = new Holding(left, paint);
   }
   /** Something has begun to move. */
@@ -101,7 +125,7 @@ export class HandsCanvas {
     const x = canvas.getContext('2d');
     if (!x || !w || !h) return;
     const want = this.ask(now, dpr);
-    this.holding.want('lead', want.lead, now, dpr);
+    this.holding.want('lead', want.lead ?? null, now, dpr);
     this.holding.want('other', want.other ?? null, now, dpr);
     if (this.holding.over(now)) return void ([canvas.width, canvas.height] = [1, 1]);
     if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];

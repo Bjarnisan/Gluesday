@@ -74,6 +74,7 @@ import { GLITTER_INKS } from '../../glitter/model';
 import { dwellAmount, dwellEnd, dwellMove, pointsToMm, startDwell, type Dwell } from '../../glitter/pourPath';
 import { GLITTER_TEXT } from '../../glitter/text';
 import { hasMechanism } from '../../mech/tag';
+import { TEST_SWITCHES } from '../../testSwitches';
 import './viewport.css';
 
 /** The moving parts, only for a card that has some. */
@@ -244,12 +245,12 @@ export function Viewport() {
     });
     const params = new URLSearchParams(location.search);
     const w = window as unknown as Record<string, unknown>;
-    if (import.meta.env.DEV || params.has('demo')) {
+    if (TEST_SWITCHES) {
       w.__store = useStore;
       w.__engine = engine;
       w.__toolPrefs = useToolPrefs;
     }
-    if (params.get('demo') === '1' && !demoLoaded) {
+    if (TEST_SWITCHES && params.get('demo') === '1' && !demoLoaded) {
       demoLoaded = true;
       const demoStyle = params.get('style') ?? undefined;
       const demoFixed = params.get('ids') === 'fixed';

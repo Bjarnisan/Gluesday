@@ -5,7 +5,7 @@
  * and reports to the status bar.
  */
 import { useStore } from '../../state/store';
-import { openExportOn } from '../../export/opening';
+import { openExportOn, openSendOn } from '../../export/opening';
 import { groupIndex } from '../../model/groups';
 import { inView } from '../../model/candle';
 import { applyProjectStyle as sharedApplyProjectStyle } from '../../project/styleSwitch';
@@ -178,6 +178,13 @@ export function addSticker(at?: [number, number]): string {
 
 export function exportImage() {
   openExportOn(null);
+  st().openDialog('export');
+}
+
+/** File > A copy to give to somebody: the Save or send dialog, opened on the card file. */
+export function giveCopy(): void {
+  openExportOn('send');
+  openSendOn('cardfile');
   st().openDialog('export');
 }
 

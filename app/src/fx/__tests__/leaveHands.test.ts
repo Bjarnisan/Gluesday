@@ -56,7 +56,7 @@ describe('the hands that take a piece off', () => {
     expect(near(w.at(w.until).at, aside.plan.parts[0].rest.at)).toBeLessThan(aside.plan.parts[0].radiusMm + 4);
     const ball = leaver({ removal: 'peel', disposal: 'crumple' }), [b] = handle(ball, down), poses = new Set<string>();
     for (let t = 0; t <= b.until; t += 10) poses.add(b.at(t).pose);
-    expect([...poses]).toEqual(['pinch', 'open', 'grip']);
+    expect([...poses]).toEqual(['tips', 'open', 'grip']);
   });
 
   it('come before the paper moves and are out of view soon after', () => {
@@ -70,11 +70,18 @@ describe('the hands that take a piece off', () => {
     expect([LEAD_MS, TAIL_MS]).toEqual([COME_MS, GO_MS]);
   });
 
-  it('swap when the card is made with the left hand', () => {
+  it('take an edge with the hand on whose side it is, so that arms do not cross, whoever is left-handed', () => {
     const q = leaver({ removal: 'rip', disposal: 'aside', parts: 2 });
-    const lefts = (left: boolean) => new LeaveHands({ ...who, left }, room, view, [q], []).poses(50, view, [52, 74], 1).map((p) => p.left);
-    expect(lefts(false)).toEqual([false, true]);
-    expect(lefts(true)).toEqual([true, false]);
+    for (const left of [false, true]) {
+      const [a, b] = new LeaveHands({ ...who, left }, room, view, [q], []).poses(50, view, [52, 74], 1);
+      expect(a.left).not.toBe(b.left);
+      expect((a.left ? b : a).pose.at[0]).toBeGreaterThan((a.left ? a : b).pose.at[0]);
+    }
+  });
+
+  it('are the leading one where both could take it', () => {
+    const q = leaver({ removal: 'lift', disposal: 'aside' }), low = { ...q, bar: () => ({ angle: -Math.PI / 2, L: 30, W: 30, o: [55, 90] as Pt }) };
+    for (const left of [false, true]) expect(new LeaveHands({ ...who, left }, room, view, [low], []).poses(50, view, [52, 74], 1).map((p) => p.left)).toEqual([left]);
   });
 
   it('are one hand that sweeps past when several pieces leave at once', () => {
@@ -91,7 +98,7 @@ describe('the hands that take a piece off', () => {
       const mm: Pt = [(p.pose.at[0] - view.ox) / view.k, (p.pose.at[1] - view.oy) / view.k];
       expect(mm[0]).toBeGreaterThan(35);
       expect(mm[0]).toBeLessThan(75);
-      expect(p.pose.pose).toBe('pinch');
+      expect(p.pose.pose).toBe('tips');
     }
   });
 });
