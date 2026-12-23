@@ -102,7 +102,7 @@ function isSkel(b: GlyphBox): boolean {
 function strokePolys(g: PlacedGlyph, spec: SkelSpec, hand: number): Ring[] {
   const d = g.box.data as SkelData;
   const hw = d.sw / 2;
-  const dist = distorter(spec, g.seed, hand);
+  const dist = distorter(spec, g, hand);
   const out: Ring[] = [];
   const drawn = d.skel.strokes.map((st) => sampleStroke(st, { arcStepDeg: 6 }));
   for (const [k, pl] of drawn.entries()) {
@@ -131,7 +131,7 @@ function strokePolys(g: PlacedGlyph, spec: SkelSpec, hand: number): Ring[] {
 /** Knife gaps (layer px rings) for a glyph. */
 function bridgeBands(g: PlacedGlyph, spec: SkelSpec, gapPx: number, hand: number): Ring[] {
   const d = g.box.data as SkelData;
-  const dist = distorter(spec, g.seed, hand);
+  const dist = distorter(spec, g, hand);
   const M = placeMat(g);
   const unit = Math.hypot(M[0], M[1]) || 1;
   const half = gapPx / 2 / unit;
