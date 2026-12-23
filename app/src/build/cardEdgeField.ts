@@ -33,6 +33,9 @@ export interface CardEdgeField {
   channels: 1 | 4;
 }
 
+/** G from texels to card px. It stays at or below -1, "far from the line": above that the shader takes the card for a flap that shows its back. */
+const secondLine = (g: number, cell: number): number => Math.min(-1, (g + TORN_LINE_BIAS) * cell - TORN_LINE_BIAS);
+
 /** Texels of a picture of the whole card at most: 32 MB with its small copies. */
 const WHOLE_MAX = 3.2e6;
 
@@ -50,7 +53,7 @@ function wholeField(t: CardTear): CardEdgeField {
   if (cell !== 1)
     for (let i = 0; i < data.length; i += channels) {
       data[i] *= cell;
-      if (channels === 4) data[i + 1] = (data[i + 1] + TORN_LINE_BIAS) * cell - TORN_LINE_BIAS;
+      if (channels === 4) data[i + 1] = secondLine(data[i + 1], cell);
     }
   return { width, height, data, cell, outPx: out * cell, inMm: t.inMm, whole: true, channels };
 }
@@ -89,7 +92,7 @@ function stripField(t: CardTear): CardEdgeField {
       for (let along = 0; along < (turned ? ny : nx); along++) {
         const a = flip ? T - 1 - across : across, i = 4 * (turned ? along * nx + a : a * nx + along), o = 4 * ((k * T + across) * width + along);
         data[o] = f[i] * cell;
-        data[o + 1] = (f[i + 1] + TORN_LINE_BIAS) * cell - TORN_LINE_BIAS;
+        data[o + 1] = secondLine(f[i + 1], cell);
         data[o + 2] = f[i + 2];
       }
   };
