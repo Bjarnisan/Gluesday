@@ -111,7 +111,7 @@ async function crashAndReopen(page, { note = true } = {}) {
     } catch (e) {
       // what is on screen instead, and what the crashed session's marker says
       const seen = await next.evaluate(() => ({
-        notes: [...document.querySelectorAll('[data-testid], .pp-restore, [role="dialog"], [role="alertdialog"]')].map((el) => (el.getAttribute('data-testid') ?? el.className) + ': ' + (el.textContent ?? '').replace(/\s+/g, ' ').slice(0, 160)).slice(0, 8),
+        notes: [...document.querySelectorAll('[data-testid], .pp-restore, [role="dialog"], [role="alertdialog"]')].map((el) => (el.getAttribute('data-testid') ?? el.className) + ': ' + (el.textContent ?? '').replace(/\s+/g, ' ').slice(0, 160)).filter((x) => !/^(desk-|delete-fx|place-fx|blow-fx|history-)/.test(x)),
         sessions: Object.values(JSON.parse(localStorage.getItem('gluesday.sessions') ?? '{}')).map((x) => ({ id: x.id, state: x.state, reviewed: x.reviewed, frozen: x.frozen, restoredAt: x.restoredAt, project: x.project?.name, step: x.step?.name })),
       })).catch(() => null);
       console.log('   [no crash note]', JSON.stringify(seen, null, 1).slice(0, 3000));
@@ -169,14 +169,26 @@ async function notNow(p) {
 /** The corner note "Unsaved work found!" (cards left by earlier steps) waits for a later start: closed with × here (nothing is thrown away). */
 async function closeCorner(p, waitMs = 1200) {
   await p.locator('.pp-restore').first().waitFor({ timeout: waitMs }).catch(() => {});
-  if (await p.locator('.pp-restore').count()) await p.locator('.pp-restore').getByRole('button', { name: '×' }).click().catch(() => {});
+  if (await p.locator('.pp-restore').count()) await p.locator('.pp-restore').getByRole('button', { name: 'Decide later' }).click();
 }
 /** Reloads and waits for the AI helper's note: it waits (one note at a time) while "Unsaved work found!" is up. */
 async function reloadForAiNote(p) {
   await p.reload({ waitUntil: 'load' });
   await p.waitForFunction(() => !!window.__projectIO);
   await closeCorner(p, 8000);
-  await p.waitForSelector(AI_NOTE, { timeout: 30_000 });
+  try {
+    await p.waitForSelector(AI_NOTE, { timeout: 30_000 });
+  } catch (e) {
+    const seen = await p.evaluate(() => [...document.querySelectorAll('[data-testid], .pp-restore, [role="dialog"], [role="alertdialog"]')].map((el) => (el.getAttribute('data-testid') ?? el.className) + ': ' + (el.textContent ?? '').replace(/\s+/g, ' ').slice(0, 120)).filter((x) => !/^(desk-|delete-fx|place-fx|blow-fx|history-)/.test(x))).catch(() => null);
+    const health = await p.evaluate(async () => (await (await fetch('/api/health')).json()).previous_crash ?? null).catch((x) => String(x));
+    const logTail = await p.evaluate(() => { const d = window.__gluesdayDiag; return d.formatLog(d.logger().entries(), d.session.currentSessionId()).split('\n').slice(-25).join('\n'); }).catch((x) => String(x));
+    console.log(logTail);
+    const dialog = await p.evaluate(() => window.__projectIO.store.useStore.getState().ui.dialog).catch(() => '?');
+    console.log('   dialog open:', dialog);
+    await p.screenshot({ path: join(SHOTS ?? dir, 'no-ai-note.png') }).catch(() => {});
+    console.log('   [no AI helper note]', JSON.stringify({ seen, previous_crash: health && { at: health.at, reason: health.reason }, ack: await p.evaluate(() => localStorage.getItem('gluesday.backendCrashAck')) }, null, 1).slice(0, 3000));
+    throw e;
+  }
 }
 
 // --- the backend (only with --backend) ---------------------------------------------------------------------------------

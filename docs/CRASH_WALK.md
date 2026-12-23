@@ -9,8 +9,8 @@ was killed with CDP `Page.crash` (no `pagehide`, as when the renderer crashes). 
 started again as `start.ps1` starts it (a backend started by hand and replaced within 2 minutes counts as restarted, not
 crashed: `backend/applog.py`). The AI models were not loaded: none of this needs them.
 
-Repeat it with `app/tests/diag/crash-walk.mjs` (its header says how). It checks every step below, and says "was: …"
-where the step went wrong before the fix.
+Repeat it with `app/tests/diag/crash-walk.mjs` (its header says how; `--steps` runs some of them). It checks every step
+below (53 checks), and says "was: …" where the step went wrong before the fix. Last run: all passed, in Chromium.
 
 ## What happened
 
