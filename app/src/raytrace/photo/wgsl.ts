@@ -181,7 +181,7 @@ fn spots(p: vec2f, cell: f32, salt: i32) -> vec3f {
     let bare = smoothstep(0.0, 0.05, y0) * 0.6 + 0.4; let more = V0.sensor * V0.noise * mix(1.0, 1.7, V0.night) / 255.0;
     // (and what a phone leaves after it has smoothed the colour: soft clouds of 3 and 8 mm on the card, a step at most, on white too: 0.7 to 2.2 in photos)
     let cloud = CLOUD * (0.75 * spots(p.xy, 32.0 * unit, 1213).yz + 0.66 * spots(p.xy, 85.0 * unit, 5059).yz);
-    s += bare * more * vec3f(cloud.x, -0.35 * (cloud.x + cloud.y), cloud.y);
+    s += bare * V0.sensor * V0.noise / 255.0 * vec3f(cloud.x, -0.35 * (cloud.x + cloud.y), cloud.y);
     s += bare * more * (BLOTCH * exp(-y0 * y0 / 0.11) * vec3f(light) + BLOTCH_COLOUR * exp(-y0 * y0 / 0.6) * vec3f(tone.x, -0.35 * (tone.x + tone.y), tone.y));
   }
   return vec4f(s + dither(q) / 255.0, 1.0);
