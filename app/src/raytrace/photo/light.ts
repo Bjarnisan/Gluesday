@@ -144,6 +144,11 @@ export function shareOut(p: Placed): V3 {
   return by.map((x) => (x * (1 + usual)) / (k + usual)) as V3;
 }
 
+/**
+ * With the camera to the inside of a card the lamp stands on the viewer's side (camera.ts `lit`, 130 degrees round), and goes only this share of `turn` further, 19 degrees
+ * at most. Beyond that it comes to stand behind one of the pages: the table between them goes black, and the front of the card shows through.
+ */
+export const INTO = 0.6;
 /** All lamps go round the upright through `mid`. */
 export function turned(p: Placed, mid: V3, by: number): Placed {
   const c = Math.cos(by), s = Math.sin(by), r = ([x, y, z]: V3): V3 => [c * x - s * y, s * x + c * y, z];
@@ -282,13 +287,13 @@ export interface Sky {
   table: Float32Array<ArrayBuffer>;
 }
 
-/** What a flat white sheet shows of a room picture: rgb. */
-export function skyFlat(px: Float32Array, size: number): V3 {
+/** What a white sheet that faces `n` shows of a room picture: rgb; one that lies: all of it. */
+export function skyFlat(px: Float32Array, size: number, n?: V3): V3 {
   const up: V3 = [0, 0, 0];
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
     const sx = ((i + 0.5) / size) * 2 - 1, sy = ((j + 0.5) / size) * 2 - 1;
     const x = (sx + sy) / 2, y = (sx - sy) / 2, z = 1 - Math.abs(x) - Math.abs(y), l = Math.hypot(x, y, z);
-    const w = (2 / (size * size * l ** 3)) * (z / l) / Math.PI; // solid angle of the texel, times the cosine, over pi
+    const w = (2 / (size * size * l ** 3)) * ((n ? Math.max(0, x * n[0] + y * n[1] + z * n[2]) : z) / l) / Math.PI; // solid angle of the texel, times the cosine, over pi
     for (let c = 0; c < 3; c++) up[c] += px[(j * size + i) * 4 + c] * w;
   }
   return up;
