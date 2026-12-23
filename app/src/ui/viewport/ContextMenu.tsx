@@ -19,6 +19,8 @@ import { useStore } from '../../state/store';
 import type { ID, Layer, Project, ShapeKind, Vec2 } from '../../model/types';
 import { mirrorLayer } from '../../state/recutRules';
 import { isPieceLayer } from '../../build/builder';
+import { canStickOut, sticksOut } from '../../model/cardShapes';
+import { crossesEdge, outlineOf, setPieceOverEdge, shapeFromPiece, showCardShape } from '../cardShape/ops';
 import { createShapeLayer } from '../../model/factory';
 import { deepMembers, groupIndex, selectionUnits, type GroupIndex } from '../../model/groups';
 import { flipPicked, labelName, setUnitsLocked, setUnitsVisible } from '../../state/groupOps';
@@ -123,6 +125,18 @@ function flagPlan(units: readonly ID[], gi: GroupIndex, layerOf: (id: ID) => Lay
  * Layers list builds its rows' menu from the same function (`opts.rename`: a Rename item for a single piece), so a row and the
  * card offer the same things.
  */
+/** Over the card's edge or cut off there (only for pieces that reach it), and the card cut out like this piece. */
+function edgeItems(project: Project, layers: readonly Layer[], single: Layer | null): MenuItem[] {
+  const over = layers.filter((l) => canStickOut(l) && crossesEdge(project, l));
+  const items: MenuItem[] = [];
+  if (over.length) {
+    const out = over.every((l) => sticksOut(project, l));
+    items.push({ id: 'over-edge', label: out ? 'Cut off at the card’s edge' : `Let ${over.length === 1 ? 'it' : 'them'} stick out over the edge`, icon: 'scissors', action: () => setPieceOverEdge(over.map((l) => l.id), out ? 'cut' : 'out') });
+  }
+  if (single && outlineOf(single)) items.push({ id: 'card-like-this', label: 'Cut the card in this shape', compact: true, action: () => void shapeFromPiece(single.id) });
+  return items;
+}
+
 export function pieceItems(project: Project, selection: readonly ID[], hit: ID | null = null, opts: { rename?: boolean } = {}): MenuItem[] {
   const picked = new Set(selection);
   const layers = project.layers.filter((l) => picked.has(l.id));
@@ -323,6 +337,7 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
             st().select([]);
           },
         },
+    ...edgeItems(project, layers, single),
     { id: 's4', label: '', separator: true },
     { id: 'del', label: 'Delete', icon: 'trash', accel: 'Del', disabled: !unlocked.length, action: () => deleteSelection() },
   );
@@ -357,6 +372,7 @@ export function cardItems(project: Project, at: Vec2): MenuItem[] {
     { id: 'photo', label: 'Cut out a photo…', icon: 'scissors', action: () => openCuttingMat({}) },
     { id: 'drawing', label: 'Turn a drawing into paper…', icon: 'scissors', action: () => void startDrawing() },
     { id: 'sticker', label: 'Add a sticker here', icon: 'shape', action: () => void addSticker(at) },
+    { id: 'card-shape', label: 'Change the card’s shape…', action: showCardShape },
     { id: 'match', label: BURN_TEXT.match, hint: BURN_TEXT.matchHint, action: holdMatch },
     { id: 'cocoa', label: SPILL_TEXT.menu, hint: SPILL_TEXT.hint, action: spillCocoa },
     ...(beside ? [] : cardMoveItems(at)),

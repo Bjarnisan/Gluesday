@@ -1,7 +1,9 @@
-﻿#!/usr/bin/env node
+#!/usr/bin/env node
 /**
  * Capture-look costs on the PRODUCTION build (docs/REQUIREMENTS.md NFR-123 VHS and CRT screen looks, NFR-085 full-card photo piece
  * build). Needs the BUILT app served, e.g. `.\start.ps1 -NoBrowser` (127.0.0.1:8765, serves app\dist). Same page harness as prod.mjs.
+ * The demo card from the address and the handles on window are in the TEST build only: `npm run build:test`,
+ * `npm run preview:test` (127.0.0.1:8766), then --base http://127.0.0.1:8766.
  *
  *   node tests/budget/looks.mjs [--base http://127.0.0.1:8765] [--runs 3] [--json out.json] [--headed] [--no-proxy]
  *   node tests/budget/looks.mjs --record [--force]   write golden/looks.json   (default: compare, exit 1 when over a limit)

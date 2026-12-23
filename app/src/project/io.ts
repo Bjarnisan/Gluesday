@@ -19,6 +19,7 @@ import { cutOut } from '../crumple/record';
 import type { AssetMeta, ID, Project } from '../model/types';
 import { forgetSaved, useStore, withStepIds } from '../state/store';
 import { clearAssets, getAssetBlob, getAssetMeta, hasAsset, putAsset, registerAsset } from '../assets/assetStore';
+import { cleanedOrSame } from '../assets/cleanImage';
 import { encodeFileHistory, peekFileHistory, readFileHistory } from './history/file';
 import { takeOpenGuard } from './history/openGuard';
 import { planCrashRestore } from './history/plan';
@@ -225,7 +226,8 @@ export async function buildProjectZip(project: Project, opts: { thumbnail?: bool
       continue;
     }
     const mime = meta.mime && meta.mime !== 'application/octet-stream' ? meta.mime : blob.type || 'application/octet-stream';
-    packed.push({ id, mime, bytes: new Uint8Array(await blob.arrayBuffer()) });
+    // pictures are written without camera notes (they are already kept that way; this is the last gate)
+    packed.push({ id, mime, bytes: cleanedOrSame(new Uint8Array(await blob.arrayBuffer()), mime) });
   }
   const doc: Project = assets === project.assets ? project : { ...project, assets };
   const thumb = opts.thumbnail === false ? null : await makeThumbnail(project);
@@ -251,7 +253,7 @@ export async function buildProjectZip(project: Project, opts: { thumbnail?: bool
         const meta = getAssetMeta(id);
         if (!blob || packed.some((a) => a.id === id)) continue;
         const mime = meta?.mime && meta.mime !== 'application/octet-stream' ? meta.mime : blob.type || 'application/octet-stream';
-        packed.push({ id, mime, bytes: new Uint8Array(await blob.arrayBuffer()) });
+        packed.push({ id, mime, bytes: cleanedOrSame(new Uint8Array(await blob.arrayBuffer()), mime) });
       }
       extraEntries = (projectJson) => ({ [HISTORY_FILE_NAME]: enc.finish(projectJson) });
     }
@@ -308,7 +310,7 @@ export function askProjectName(title = 'Save card', initial?: string): Promise<s
     label: 'Name your card',
     initial: sanitizeProjectName(initial ?? st.savedName ?? st.project.name) || DEFAULT_PROJECT_NAME,
     confirmLabel: 'Save',
-    hint: 'Saved cards keep all photos, masks, generated pictures and your mood-board references.',
+    hint: 'Your saved card keeps everything: all photos (also the ones you took off the card), the mood board and the undo history. To give the card to somebody: Save or send ▸ The card itself.',
     existing: async () => (await listBackendProjects()).map((p) => p.name),
     validate: (v) => (sanitizeProjectName(v) ? null : 'Please type a name with some letters or numbers.'),
   }).then((v) => (v == null ? null : sanitizeProjectName(v) || null));
@@ -487,10 +489,11 @@ export async function openProjectBytes(bytes: Uint8Array, opts: { savedName: str
     up.project.name = nameFromFileName(opts.fileName);
   }
   clearAssets();
-  for (const [id, a] of up.assets) registerAsset(up.project.assets[id], new Blob([a.bytes as Uint8Array<ArrayBuffer>], { type: a.mime }));
+  // a card from before pictures were kept without camera notes: they are cut out as it opens, so the next save is clean
+  for (const [id, a] of up.assets) registerAsset(up.project.assets[id], new Blob([cleanedOrSame(a.bytes, a.mime) as Uint8Array<ArrayBuffer>], { type: a.mime }));
   // the saved undo history: never blocks opening (readFileHistory does not throw; problems only shorten it)
   const hist = readFileHistory(up.raw, up.project, { renamedFrom, isRegistered: (id) => hasAsset(id) });
-  for (const x of hist.extraAssets) registerAsset(x.meta as unknown as AssetMeta, new Blob([x.bytes as Uint8Array<ArrayBuffer>], { type: x.mime }));
+  for (const x of hist.extraAssets) registerAsset(x.meta as unknown as AssetMeta, new Blob([cleanedOrSame(x.bytes, x.mime) as Uint8Array<ArrayBuffer>], { type: x.mime }));
   const shifted = shiftHistoryClamped<Project>(hist.past, hist.future, up.project, offset ?? 0);
   const st = useStore.getState();
   // opened "without the last change": not the file's state (that step is in Redo) until the user redoes it

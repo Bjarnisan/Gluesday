@@ -88,7 +88,7 @@ export class BurnCardPass {
   }
 
   /** Over the card just drawn. Leaves the blend function at premultiplied over. */
-  draw(map: BurnMap, o: { view: Mat3; widthPx: number; heightPx: number; pxPerMm: number; foil: boolean; light: readonly number[]; inside: ImageBitmap | null; /** Canvas px the fibres of a torn edge stand out beyond the card: gone with it. */ beyondPx: number }): void {
+  draw(map: BurnMap, o: { view: Mat3; widthPx: number; heightPx: number; pxPerMm: number; foil: boolean; light: readonly number[]; inside: ImageBitmap | null; /** Canvas px the fibres of a torn edge stand out beyond the card: gone with it. */ beyondPx: number; /** Nothing lies under the card: its holes are see-through. */ open?: boolean }): void {
     const gl = this.kit.gl;
     const b = this.bake(map, o.widthPx, o.heightPx, o.pxPerMm, o.foil);
     if (o.inside && this.image?.bmp !== o.inside) {
@@ -113,9 +113,11 @@ export class BurnCardPass {
     gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
     p.i('u_pass', 1);
     this.kit.drawQuad();
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    if (o.open && !o.inside) gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+    else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     p.i('u_pass', 2).f('u_beyond', o.beyondPx).f('u_rim', o.beyondPx > 0 ? o.pxPerMm / o.widthPx : 0, o.pxPerMm / o.heightPx);
     this.kit.drawQuad();
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
 
   private freeBaked(): void {

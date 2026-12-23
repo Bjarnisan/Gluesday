@@ -101,9 +101,12 @@ describe('the scrap of tissue behind a window', () => {
   const SKILLS = [0, 0.25, 0.5, 0.75, 1];
   const holes = { circle: circleRing(30, 30, 14), star: starRing(30, 30, 20, 8) };
   it('covers the hole with room to spare and stays within about a centimetre, at every skill', () => {
-    for (const [name, hole] of Object.entries(holes)) for (const skill of SKILLS) for (const seed of [1, 2, 3]) {
-      const r = tissueRings([hole], lookFor('scissors', skill), skill, seed);
-      const what = `${name} ${skill} ${seed}`;
+    // (besides three ordinary seeds, those where the scissors slipped far outwards; roughness 1 is the wildest hand there is)
+    const slips: Record<string, number[]> = { circle0: [8, 18, 19], star0: [5, 8, 10, 12, 16, 24] };
+    const cases = Object.keys(holes).flatMap((name) => SKILLS.flatMap((skill) => [...[1, 2, 3, ...(slips[name + skill] ?? [])].map((seed) => ({ name, skill, seed, roughness: 0.2 })), ...[1, 2].map((seed) => ({ name, skill, seed, roughness: 1 }))]));
+    for (const { name, skill, seed, roughness } of cases) {
+      const hole = holes[name as keyof typeof holes], r = tissueRings([hole], lookFor('scissors', skill, { roughness }), skill, seed);
+      const what = `${name} ${skill} ${seed} ${roughness}`;
       // 2.5 mm: how far the hand may lay it askew (pass.ts)
       for (const [x, y] of hole) for (const [dx, dy] of [[2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]]) expect(pointInRings(x + dx, y + dy, r), what).toBe(true);
       const a = bounds(r), b = bounds([hole]);

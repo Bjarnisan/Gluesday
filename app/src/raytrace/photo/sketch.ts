@@ -4,6 +4,7 @@
  */
 import { engine } from '../../engine/Engine';
 import type { PixelImage } from '../../engine/renderModes';
+import { asRectangle } from '../../model/cardShapes';
 import type { Project } from '../../model/types';
 import { computeLight } from '../../render/light';
 import { hexToRgb } from '../../render/util';
@@ -16,7 +17,7 @@ const TABLE: Record<string, string> = { wood: '#8a6343', linen: '#b9ad98', 'kraf
 
 /** The card alone, about `long` pixels high or wide. */
 export async function flatCard(p: Project, long: number): Promise<PixelImage> {
-  const flat = { ...p, finish: { ...p.finish, mode: 'clean', capture: undefined, vignette: 0, grain: 0, showSurface: false } as Project['finish'] };
+  const flat = { ...asRectangle(p), finish: { ...p.finish, mode: 'clean', capture: undefined, vignette: 0, grain: 0, showSurface: false } as Project['finish'] };
   const b = await createImageBitmap(await engine.exportPng(Math.min(1, long / Math.max(p.canvas.widthPx, p.canvas.heightPx)), 'preview', flat));
   const x = new OffscreenCanvas(b.width, b.height).getContext('2d', { willReadFrequently: true })!;
   x.drawImage(b, 0, 0);

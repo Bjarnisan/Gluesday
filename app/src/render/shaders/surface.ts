@@ -203,6 +203,7 @@ uniform vec2 u_cardSize;
 uniform float u_pxPerMm;
 uniform float u_cardH;
 uniform float u_shadowStr;
+uniform float u_low;
 uniform int u_nS;
 uniform vec4 u_sPos[2];
 uniform vec4 u_sPar[2];
@@ -211,12 +212,14 @@ ${SHEET_CORNER}
 void main() {
   // (with a corner: only the table that shows because the outline is drawn back there)
   if (u_corner.w > 0.0) { vec2 e = min(v_canvas, u_cardSize - v_canvas); if (min(e.x, e.y) > cornerIn(v_canvas) * u_pxPerMm) discard; }
+  // (a card with a shape: only what is beside it)
+  if (u_tearA.x > 1.5 && cardTearAt(v_canvas, u_cardSize).r > 0.0) discard;
   vec2 p = v_canvas / u_pxPerMm;
   float h = cardLift(p);
   float a = cardShadow(p, h, u_sPos[0], u_sPar[0].x) * u_shadowStr;
   float b = u_nS > 1 ? cardShadow(p, h, u_sPos[1], u_sPar[1].x) * u_shadowStr : 0.0;
   o = vec4(1.0, 1.0 - a, 1.0 - b, 1.0);
-  o.r = 0.0;   // the height of the table, written only at the corner
+  o.r = u_low;   // the height of what lies beside the card (the table: 0), written only where the card does not fill its rectangle
 }`;
 
 export const TABLE_FS = /* glsl */ `${HEADER}

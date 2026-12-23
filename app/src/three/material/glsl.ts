@@ -198,7 +198,13 @@ const FRAG_SURFACE = /* glsl */ `
   #else
     vec4 tF = texture2D( pFibreTex, mm / pFibre.x + pOffset.xy );
   #endif
-  vec4 tT = texture2D( pToothTex, mm / pTooth.x + pOffset.zw );
+  // (a tile of its own slides along its ridges as it goes, some millimetres over the card, so that no two of its repeats stand in a row; the ridges stay
+  // as they are, for each slides along itself)
+  vec2 om = mm;
+  #if defined( P_OWN ) && !defined( P_ONCE )
+    om += vec2( 5.0 * sin( mm.y * 0.061 + 6.28 * pOffset.x ) + 2.0 * sin( mm.y * 0.147 + 6.28 * pOffset.y ), 0.8 * sin( mm.x * 0.058 + 6.28 * pOffset.w ) );
+  #endif
+  vec4 tT = texture2D( pToothTex, om / pTooth.x + pOffset.zw );
   // second, turned and smaller tap: the two tiles never line up again
   mat2 R = mat2( 0.8, 0.6, -0.6, 0.8 );
   #ifdef P_OWN
@@ -209,7 +215,7 @@ const FRAG_SURFACE = /* glsl */ `
     mat2 Q = R;
     float qS = 0.61;
   #endif
-  vec4 tU = texture2D( pToothTex, Q * mm / ( pTooth.x * qS ) + pOffset.wx );
+  vec4 tU = texture2D( pToothTex, Q * om / ( pTooth.x * qS ) + pOffset.wx );
   vec2 sF = pSlope( tF ), sT = pSlope( tT ), sU = pSlope( tU );
   #ifdef P_ONCE
     // (ruled lines: one copy)
@@ -284,12 +290,12 @@ const FRAG_SURFACE = /* glsl */ `
   // the tile is a few centimetres wide: bent by some millimetres, no two of its repeats look alike
   vec2 wm = mm + 1.5 * sin( mm.yx * vec2( 0.13, 0.15 ) + 6.28 * pOffset.xy ) + 1.1 * sin( mm.yx * vec2( 0.29, 0.26 ) + 6.28 * pOffset.zw );
   #if defined( P_OWN ) || defined( P_WALL )
-    vec4 tM = texture2D( pFormTex, mm / pForm.x + pOffset.yw );         // (its strands and ridges lie on its own relief)
+    vec4 tM = texture2D( pFormTex, om / pForm.x + pOffset.yw );         // (its strands and ridges lie on its own relief)
   #else
     vec4 tM = texture2D( pFormTex, wm / pForm.x + pOffset.yw );
   #endif
   #if defined( P_OWN ) && !defined( P_ONCE )
-    tM.gb = max( tM.gb, 0.85 * texture2D( pFormTex, Q * mm / ( pForm.x * qS ) + pOffset.zy ).gb );
+    tM.gb = max( tM.gb, 0.85 * texture2D( pFormTex, Q * om / ( pForm.x * qS ) + pOffset.zy ).gb );
   #endif
   #if defined( P_OWN ) && !defined( P_WALL )
     float form = pH( texture2D( pFormTex, R * wm / pForm.x + pOffset.wx ).r );
@@ -380,11 +386,12 @@ const FRAG_SURFACE = /* glsl */ `
   #endif
   #ifdef P_WEAR
     #if defined( P_CRUMPLE ) && ( defined( P_INK ) || defined( P_SCREEN ) )
-      // the print cracks off the sharpest ridges
+      // the print cracks off the sharpest ridges: barely there on a handled sheet, plain on a crumpled one (as Standard, piece.ts).
+      // The mix is linear light, where a little white over a dark print already shows as a line
       float RD = max( 0.2, px );
       #define P_BEND( ax ) ( pSlope( texture2D( pCrumpleTex, ( fm + RD * ax ) / pCrumple.x + pOffset.yz ) ) - pSlope( texture2D( pCrumpleTex, ( fm - RD * ax ) / pCrumple.x + pOffset.yz ) ) )
       float bend = - ( P_BEND( vec2( 1.0, 0.0 ) ).x + P_BEND( vec2( 0.0, 1.0 ) ).y ) / ( 2.0 * RD );
-      col = mix( col, pCoreCol, min( pWear.x * pWear.x, 0.65 ) * smoothstep( 1.8, 3.4, bend + 0.35 * hF + 0.35 * hT ) );
+      col = mix( col, pCoreCol, 0.12 * pWear.x * pWear.x * smoothstep( 1.8, 3.4, bend + 0.35 * hF + 0.35 * hT ) );
     #endif
     if ( pWear.y > 0.0 ) {
       // yellowing from the edges inwards, a brown rim, foxing (as render/shaders/paper.ts applyAging)

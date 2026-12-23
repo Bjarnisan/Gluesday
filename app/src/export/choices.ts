@@ -9,6 +9,7 @@ import { candleOf, needsCandle } from '../model/candle';
 import { captureFor, resolveCapture, withCapture } from '../model/capture';
 import { tableSwitch, type ExportFinish } from '../model/captureLayout';
 import type { OrbitShot } from '../engine/renderModes';
+import { asRectangle } from '../model/cardShapes';
 import type { Project } from '../model/types';
 import { CANVAS_PRESETS, MM_PER_INCH, mmToPx, pxToMm } from '../model/units';
 import { exportSize, renderedCapture } from '../render/capture/caps';
@@ -148,6 +149,8 @@ export function cameraLookName(project: Project): string | null {
 
 /** The throw-away copy of the card that is rendered for a choice; the card itself when nothing differs. */
 export function exportProject(project: Project, choice: ExportChoice, o: ExportOptions): Project {
+  // (printing a card with a shape comes later: until then the whole sheet is printed, and the dialog says so)
+  if ((isPrint(choice) && choice !== 'photo') || o.tilted) project = asRectangle(project);
   // a crumpled card: straight on paper; as a picture without its table see-through beyond the wavy edge, when the file can be that
   // (else render/edgeWarp.ts: wavy on the table, straight without)
   if (project.crease && !project.crease.edge) {
