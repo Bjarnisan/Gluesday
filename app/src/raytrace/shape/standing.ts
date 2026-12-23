@@ -355,8 +355,13 @@ export function leafAt(place: Map3, x: number, y: number, z: number): number[] {
 
 /** The bodies of a page (fromScene3d, lying flat; the ground, its first, is left out) where the page is now. */
 export function* bend(rt: RtScene, card: FoldedCard, at: Stood, page: PageId): Generator<void, void> {
-  const place = at.place[page], { W, H, t } = card.book, done = new Map<Float32Array, [Float32Array, Float32Array]>();
-  const p: V3 = [0, 0, 0], n: V3 = [0, 0, 0], own = leafAt(place, W / 2, H / 2, t + (card.book.crumple?.ground[page](W / 2, -H / 2) ?? 0));
+  const place = at.place[page], { W, H, t } = card.book;
+  yield* bendBy(rt, place, leafAt(place, W / 2, H / 2, t + (card.book.crumple?.ground[page](W / 2, -H / 2) ?? 0)), (x, y) => leafAt(place, x, y, t));
+}
+
+/** Every body of a flat scene to where `place` has it. `own`: the leaf of its materials; `at`: of what stands stiff at a spot. */
+export function* bendBy(rt: RtScene, place: Map3, own: number[], at: (x: number, y: number) => number[]): Generator<void, void> {
+  const p: V3 = [0, 0, 0], n: V3 = [0, 0, 0], done = new Map<Float32Array, [Float32Array, Float32Array]>();
   rt.materials = rt.materials.map((m) => ({ ...m, leaf: own }));
   let since = 0;
   for (const m of rt.meshes) {
@@ -365,7 +370,7 @@ export function* bend(rt: RtScene, card: FoldedCard, at: Stood, page: PageId): G
       // (a cloud looks its height up in a map of its own: it stands stiff where it was glued)
       const box = [Infinity, Infinity, -Infinity, -Infinity];
       for (let i = 0; i < P.length; i += 3) for (let c = 0; c < 2; c++) { box[c] = Math.min(box[c], P[i + c]); box[c + 2] = Math.max(box[c + 2], P[i + c]); }
-      rt.materials[m.material] = { ...rt.materials[m.material], leaf: leafAt(place, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2, t) };
+      rt.materials[m.material] = { ...rt.materials[m.material], leaf: at((box[0] + box[2]) / 2, (box[1] + box[3]) / 2) };
     }
     // (faces of one sheet share their corners)
     const known = done.get(P);
