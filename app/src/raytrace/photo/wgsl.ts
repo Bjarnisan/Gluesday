@@ -148,7 +148,7 @@ fn grain(p: vec2i) -> vec3f {
   return (vec3f(dither(q), dither(q + vec2u(50021u, 7u)), dither(q + vec2u(13u, 60013u))) + vec3f(dither(q + vec2u(9001u, 3001u)), dither(q + vec2u(4003u, 20011u)), dither(q + vec2u(31013u, 17u)))) * 2.4495;
 }
 const HALO = 0.3; const HALO_FROM = 0.02; const HALO_MOST = 0.05;
-const BLOTCH = 1.4; const BLOTCH_COLOUR = 1.75;  // steps of 255
+const CLOUD = 0.9; const BLOTCH = 1.4; const BLOTCH_COLOUR = 1.75;  // steps of 255
 /** Soft spots of about so many dots (cell), spread 1. */
 fn spots(p: vec2f, cell: f32, salt: i32) -> vec3f {
   let q = p / cell; let i = vec2i(floor(q)) + salt; let f = q - floor(q); let s = f * f * (3.0 - 2.0 * f);
@@ -179,6 +179,9 @@ fn spots(p: vec2f, cell: f32, salt: i32) -> vec3f {
     s += sign(step_) * min(HALO * max(0.0, abs(step_) - HALO_FROM), HALO_MOST) * V0.sensor;
     let light = spots(p.xy, 2.7 * unit, 911).x; let tone = 0.75 * spots(p.xy, 5.5 * unit, 3571).yz + 0.66 * spots(p.xy, 13.0 * unit, 7907).yz;
     let bare = smoothstep(0.0, 0.05, y0) * 0.6 + 0.4; let more = V0.sensor * V0.noise * mix(1.0, 1.7, V0.night) / 255.0;
+    // (and what a phone leaves after it has smoothed the colour: soft clouds of 3 and 8 mm on the card, a step at most, on white too: 0.7 to 2.2 in photos)
+    let cloud = CLOUD * (0.75 * spots(p.xy, 32.0 * unit, 1213).yz + 0.66 * spots(p.xy, 85.0 * unit, 5059).yz);
+    s += bare * more * vec3f(cloud.x, -0.35 * (cloud.x + cloud.y), cloud.y);
     s += bare * more * (BLOTCH * exp(-y0 * y0 / 0.11) * vec3f(light) + BLOTCH_COLOUR * exp(-y0 * y0 / 0.6) * vec3f(tone.x, -0.35 * (tone.x + tone.y), tone.y));
   }
   return vec4f(s + dither(q) / 255.0, 1.0);

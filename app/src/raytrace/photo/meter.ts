@@ -56,4 +56,4 @@ export function lightness(rt: Pick<RtScene, 'meshes' | 'materials' | 'textures'>
 const MEDIUM = 0.36, HOW_MUCH = 0.65, LEAST = 0.58;
 /** What the phone takes in of the light, for a card so light. Never more than all of it: nothing burns out. `night` 0..1: in a dim warm room it
  *  opens up more (or white paper would look like brown paper). */
-export const metered = (light: number, night = 0): number => Math.min(1, Math.max(LEAST, (MEDIUM / Math.max(light, 1e-3)) ** HOW_MUCH)) ** (1 - 0.75 * night);
+export const metered = (light: number, night = 0): number => Math.min(1, Math.max(LEAST, (MEDIUM / Math.max(light, 1e-3)) ** HOW_MUCH)) ** (1 - 0.4 * night);

@@ -158,6 +158,9 @@ describe('the lamps', () => {
     expect(b[300] - b[100]).toBeLessThan(0.16);
     expect(b[380] - b[20]).toBeGreaterThan(0.24);
   });
+  it('bluish white is bluish, not lilac', () => {
+    for (const g of [-1, 0, 1]) { const [r, gg] = whiteOf({ white: [-1, g] }, 0); expect(r / gg).toBeLessThan(0.98); }
+  });
   it('the first shot of a card is never far off in brightness', () => {
     for (let i = 0; i < 60; i++) expect(casual(ANGLES[0], `c${i}`, 0, { w: 127, h: 178, aspect: 0.75 }).bright).toBeGreaterThan(0.74);
   });
