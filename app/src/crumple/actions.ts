@@ -5,6 +5,7 @@
 import { resolveLook } from '../model/look';
 import { groupIndex } from '../model/groups';
 import { isOfTheCard } from '../model/candle';
+import { pageLabel, type PageId } from '../model/pages';
 import type { ID, Project } from '../model/types';
 import { useStore } from '../state/store';
 import { fixInPlace } from '../state/pieceDefaults';
@@ -64,9 +65,13 @@ export function smoothMore(): void {
 }
 
 export function putLooseBack(): void {
+  const o = st().project.opening;
   if (!hasLoose(st().project)) return;
-  st().updateProject((d) => putBack(d as Project, Date.now()), { label: 'Put the loose pieces back' });
-  st().setUi({ status: 'Back in place, and glued again.' });
+  let pages: PageId[] = [];
+  st().updateProject((d) => void (pages = putBack(d as Project, Date.now())), { label: 'Put the loose pieces back' });
+  if (!o || pages.every((p) => p === o.open)) return st().setUi({ status: 'Back in place, and glued again.' });
+  const names = pages.map((p) => `the ${pageLabel(p, o.fold).toLowerCase()}`);
+  st().setUi({ status: `The loose pieces are back on ${[names.slice(0, -1).join(', '), names[names.length - 1]].filter(Boolean).join(' and ')}, glued again.` });
 }
 
 export function crumpleItems(p: Pick<Project, 'crease'>): MenuItem[] {
