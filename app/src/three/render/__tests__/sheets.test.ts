@@ -25,3 +25,30 @@ describe('light through thin paper', () => {
     expect(throughOf(front('tissue', '#ffffff', 2 * one))!.r).toBeLessThan(0.8 * throughOf(front('tissue', '#ffffff', one))!.r);
   });
 });
+
+describe('the card goes to the graphics card on its own (docs/research/stray-texture)', () => {
+  it('its draw is flushed before the pieces on it are drawn; a piece is not', async () => {
+    const g = globalThis as { requestAnimationFrame?: (cb: () => void) => number };
+    if (!g.requestAnimationFrame) g.requestAnimationFrame = () => 0;
+    const [E, { SheetSet }, { SampledLights }, { buildScene3D }, { createProject, createShapeLayer }] = await Promise.all([
+      import('../../../engine/Engine'), import('../sheets'), import('../lighting'), import('../../scene3d'), import('../../../model/factory'),
+    ]);
+    E.engine.builder.setWorkers(false);
+    const p = createProject({ dpi: 100 }), l = createShapeLayer(p, 'rect', '#b48c64');
+    p.layers = [l];
+    await E.engine.builder.ensure(p, l);
+    const set = new SheetSet(new SampledLights().u);
+    set.sync(buildScene3D(E.engine.renderInput(p)), new Map(), p);
+    const meshes = set.group.children as import('three').Mesh[];
+    let flushes = 0;
+    const r = { getContext: () => ({ flush: () => flushes++ }) } as unknown as import('three').WebGLRenderer;
+    const draw = (m: import('three').Mesh) => m.onAfterRender(r, null as never, null as never, m.geometry, m.material as never, null as never);
+    const [card, ...pieces] = meshes;
+    expect(pieces.length).toBeGreaterThan(0);
+    draw(card);
+    expect(flushes).toBe(1);
+    for (const m of pieces) draw(m);
+    expect(flushes).toBe(1);
+    set.dispose();
+  }, 60000);
+});

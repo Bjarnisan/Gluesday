@@ -61,7 +61,7 @@ function columns(width: number, most: number): number[] {
  * edge down to the page on the other side. It ends at the crease, where the other panel goes on.
  */
 export function panel(b: Book, page: PageId, seed = 0): Mesh3D {
-  const cut = b.rims && cutPanel(b, page, seed);
+  const cut = (b.rims || b.burnt?.[page]) && cutPanel(b, page, seed);
   if (cut) return cut;
   const { Hc, Wc } = bookSize(b), { t, W, H } = b, { edgeX, outerX } = panelSpan(b, page), local = onPage(b, page), lift = liftOf(b, page);
   const creased = !!b.crumple && !b.crumple.gentle, ground = b.crumple?.ground[page] ?? (() => 0);
@@ -146,10 +146,10 @@ function shareOf(b: Book, page: PageId, seed: number): ((x: number, y: number) =
   };
 }
 
-/** The same for a card with a shape: its page's outline, all round but for the fold. */
+/** The same for a card with a shape, or a page that fire went through: its page's outline, all round but for the fold, and its holes. */
 function cutPanel(b: Book, page: PageId, seed: number): Mesh3D | null {
   const { t, W, H } = b, lift = liftOf(b, page), creased = !!b.crumple && !b.crumple.gentle, ground = b.crumple?.ground[page] ?? (() => 0);
-  const drawn = b.rims![page].tear, torn = drawn && tearOf(drawn.field, drawn.mm, seed);
+  const drawn = b.rims?.[page].tear, torn = drawn && tearOf(drawn.field, drawn.mm, seed);
   const m = leafPanel(b, page, { first: ROUND_STEP, round: ROUND_TO, grow: 0.25, most: b.mark && page.startsWith('inside') ? 0.5 * CREASED : creased ? CREASED : OUT_STEP }, PAST, torn && { mm: torn.fineMm, at: torn.fine });
   if (!m) return null;
   const share = torn ? shareOf(b, page, seed) : null, under = share && shareOf(b, OVER[page], seed), E = 0.05;
