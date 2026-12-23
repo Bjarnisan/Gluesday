@@ -180,13 +180,14 @@ export function placeLamps(rig: RigGpu, mid: V3, shot: ShotLight = { high: 1, lo
   if (rig.classic && seen[0]) seen[0] = { ...seen[0], kind: 'window', half: Math.max(seen[0].half, 0.35) };
   let white = 0;
   const day = seen[0]?.kind === 'window', hard = shot.hard ?? 0;
-  // what a white sheet shows of each. In a hard shot the wall across and a studio's other lamps give less, and the main light what they lose: the sheet
-  // stays as light as it was. (Three soft lamps overhead shine under every piece: of the edges on a real card 40 % are darker than half, with them 6 %, without 27 %)
+  // what a white sheet shows of each. In a shot the wall across and a studio's other lamps give less, the more the harder it is, and the main light gives what
+  // they lose: the sheet stays as light as it was. (Three soft lamps overhead shine under every piece: of the edges on a real card 40 % are darker than half,
+  // with them 6 %, without 27 %)
   const flats = seen.map((l, i) => { const k = i > 0 && l.kind === 'window' ? 0.35 : 1; return [0, 1, 2].map((c) => rig.col[4 * i + c] * k) as V3; });
   let lost = 0;
-  if (hard && seen[0]?.kind !== 'flash') seen.forEach((l, i) => {
+  if (shot.hard !== undefined && seen[0]?.kind !== 'flash') seen.forEach((l, i) => {
     if (!i || (l.kind !== 'window' && l.kind !== 'softbox')) return;
-    const less = (l.kind === 'window' ? 0.7 : 0.92) * hard;
+    const less = l.kind === 'window' ? 0.7 * hard : 0.6 + 0.34 * hard;
     lost += less * luminance(flats[i]);
     flats[i] = flats[i].map((x) => x * (1 - less)) as V3;
   });
