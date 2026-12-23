@@ -80,8 +80,8 @@ describe('a folded card in a photo', () => {
           return point(at.place[page], x, -y, b.t)[2];
         };
         const line = (u: number): number => high(0) + (high(1) - high(0)) * u, mid = Math.max(...[0.35, 0.45, 0.55, 0.65].map((u) => high(u) - line(u)));
-        expect(mid, `${fold} ${page}`).toBeGreaterThan(0.18);
-        expect(mid, `${fold} ${page}`).toBeLessThan(0.75);
+        expect(mid, `${fold} ${page}`).toBeGreaterThan(0.3);
+        expect(mid, `${fold} ${page}`).toBeLessThan(1);
         // (only the edge is uneven: the page stays where it was)
         expect(high(0.5, 40) - (high(0, 40) + high(1, 40)) / 2, `${fold} ${page}`).toBeCloseTo(0, 2);
       }

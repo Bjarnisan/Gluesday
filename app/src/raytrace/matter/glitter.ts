@@ -42,6 +42,16 @@ fn cardShare(k: Chip) -> f32 { let h = hash4(floor(k.mid * 40.0) + 3.0).x; retur
 const CARD_MEAN = 1.6;   // (makes up for the deeper ones)
 /** Between the dyed flakes lie undyed ones, bright as foil: they flash in the colour of the lamp, white by day. (The owner: a deep colour, but more and whiter sparks.) */
 const BARE_SHARE = 0.2;
+/** ... but fewer among dark ones: black glitter is near black with fine sparks (reference 12 papercut__snowman-card, its eyes and buttons: 0.03 on average, 4 % of it over 0.1). */
+fn bareShare(dye: vec3f) -> f32 { return mix(0.024, BARE_SHARE, cardBright(dye)); }
+/** In a dark sheet such a flake is a mirror and nothing else: dark until it has the lamp, then as bright as in a red one. Lit from all sides as well, it lay there like dust. */
+fn bareGlow(dye: vec3f) -> f32 { return BARE_GLOW * cardBright(dye); }
+fn bareRough(dye: vec3f) -> f32 { return mix(0.08, BARE_ROUGH, cardBright(dye)); }
+/** 0 = black or nearly, 1 = a colour (red, blue, gold). */
+fn cardBright(dye: vec3f) -> f32 { return smoothstep(0.05, 0.35, max(dye.x, max(dye.y, dye.z))); }
+/** Every flake has a clear skin that mirrors a little of the room. A colour is what a sheet looks like, so in a dark one this much of it is not dye. */
+const CARD_SKIN = 0.02;
+fn cardDye(dye: vec3f) -> vec3f { return mix(max(dye - CARD_SKIN, 0.35 * dye), dye, cardBright(dye)); }
 const BARE_GLOW = 0.6;
 const BARE_ROUGH = 0.13;   // (embossed: each sends the lamp a wider way than a smooth one, so more of them flash)
 /** How pale the heap is: in a pale one light goes from flake to flake more often, so even those in the shade are bright. */
@@ -51,7 +61,7 @@ fn cardGlow(k: Chip, dye: vec3f, bare: bool) -> vec3f {
   let share = cardShare(k); let c = CARD_MEAN * pow(share, 1.0 - 0.8 * cardLight(dye)) * mix(min(1.5 * dye, vec3f(0.92)), vec3f(0.92), select(0.0, smoothstep(0.7, 1.0, share), bare));
   return c * min(1.0, 0.95 / max(c.x, max(c.y, c.z)));
 }
-fn cardBare(k: Chip) -> bool { return hash4(floor(k.mid * 40.0) + 3.0).y < BARE_SHARE; }
+fn cardBare(k: Chip, dye: vec3f) -> bool { return hash4(floor(k.mid * 40.0) + 3.0).y < bareShare(dye); }
 /** What a chip of this colour mirrors: the metal through its dye, and the bare plastic over it. Deep in the heap it gets less light. */
 fn chipMirrors(dye: vec3f, c: f32, deep: f32) -> vec3f { let skin = schlick(vec3f(0.04), c).x; return (skin + (1.0 - skin) * (1.0 - skin) * schlick(min(dye, vec3f(0.92)), c)) * pow(0.72, deep); }
 /** How far one mm on the card is in the uv of a triangle (its two columns). */

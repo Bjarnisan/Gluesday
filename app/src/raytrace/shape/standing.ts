@@ -123,7 +123,9 @@ export function* foldedCard(project: Project, given: Pages<RenderInput>, light: 
   for (const page of PAGE_IDS) {
     yield;
     const [card, ...rest] = scenes[page].sheets;
-    scenes[page] = { ...scenes[page], sheets: [{ ...card, mesh: panel(book, page) }, ...rest] };
+    scenes[page] = { ...scenes[page], 
+      // (the panels are rectangles as yet: the lines of a torn edge do not fit them)
+      sheets: [{ ...card, tear: undefined, material: { ...card.material, tornBandMm: 0 }, mesh: panel(book, page) }, ...rest] };
   }
   book.pages = scenes;
   return { book, scenes, inputs };
@@ -176,7 +178,7 @@ const FROM_LAMP = 0.35, BESIDE = -0.4;
  * there is a slit one looks through into the dark under the card. Without it a card seems to float. So high it is at its middle, mm: least, most;
  * and so far above the table nothing of the page is moved by it any more.
  */
-const SLIT = [0.22, 0.7] as const, SLIT_FADES = 12;
+const SLIT = [0.35, 0.95] as const, SLIT_FADES = 12;
 
 /** Rigid move: rows of the turn, then the shift. */
 type Move = [V3, V3, V3, V3];
