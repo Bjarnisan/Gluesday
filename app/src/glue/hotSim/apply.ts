@@ -18,11 +18,11 @@ const WET = 0.09;
 /** The glue runs out to nothing over this distance from its outline (mm): no step at the rim, whatever the cells. */
 export const RUN_OUT = 0.45;
 /**
- * A photo has the skirt (0.03 to 0.07 mm) in its mesh: glue from 0.01 mm on, the outline OUT_PHOTO mm outside that, and
- * only the last RUN_OUT_PHOTO mm run out (the photo's glue material draws glue thicker than 0.008 mm that lies more than
- * 0.07 mm inside the outline, raytrace/matter/clear.ts).
+ * A photo has the skirt (0.03 to 0.07 mm) in its mesh as far as it lies within OUT_PHOTO mm of the bead's foot: the outline
+ * is the live one moved out by that much, and only the last RUN_OUT_PHOTO mm run out (the photo's glue material draws glue
+ * thicker than 0.008 mm that lies more than 0.07 mm inside the outline, raytrace/matter/clear.ts).
  */
-const WET_PHOTO = 0.01, OUT_PHOTO = 0.1;
+const OUT_PHOTO = 0.25;
 export const RUN_OUT_PHOTO = 0.12;
 
 /** Height (mm) of a shape at a point of its own grid (mm), between the cells. */
@@ -94,7 +94,9 @@ export function applyHotSim(f: GlueField, parts: readonly PlacedShape[], keep: F
       }
   }
   for (let k = 0; k < n; k++) H[k] = Math.cbrt(H[k]);
-  const level = photo ? WET_PHOTO : WET, runOut = photo ? RUN_OUT_PHOTO : RUN_OUT;
+  // (the photo's outline is the live one moved out by OUT_PHOTO, NOT the outline of the thinnest glue: the skirt comes in
+  // patches a few mm apart, and its own outline showed as a row of small bumps along the bead)
+  const level = WET, runOut = photo ? RUN_OUT_PHOTO : RUN_OUT;
   for (let k = 0; k < n; k++) { wet[k] = H[k] > level ? 1 : 0; dry[k] = 1 - wet[k]; if (wet[k]) any = true; }
   if (!any) return null;
   // signed distance to the outline (mm, + inside), smoothed once so that the outline does not show the cells
@@ -171,20 +173,33 @@ export function applyHotSim(f: GlueField, parts: readonly PlacedShape[], keep: F
  * it starts just inside the nearest outline (`d`: what applyHotSim returned, mm, + inside). Threads are 'hotstring' stamps of
  * the field, in mm; their first point is where they leave the glue (hotGlue.ts hotStrings).
  */
+const SEEN = 0.2;
 export function hangThreads(f: GlueField, d: Float32Array): void {
   const IN = 0.1, at = (x: number, y: number): number => {
     const i = Math.round(x / f.mm - 0.5), j = Math.round(y / f.mm - 0.5);
     return i < 0 || j < 0 || i >= f.w || j >= f.h ? -HOT_DR : d[j * f.w + i];
   };
+  // glue that is drawn: a cell with glue at least SEEN mm thick within two cells of it (a bead's rim runs out to nothing,
+  // so the rim itself is thin; a film that is thin all over is not seen at all)
+  const n = f.w * f.h, body = new Uint8Array(n);
+  for (let k = 0; k < n; k++) {
+    if (f.height[k] * HOT_HEIGHT_MM < SEEN) continue;
+    const i = k % f.w, j = (k - i) / f.w;
+    for (let v = Math.max(0, j - 2); v <= Math.min(f.h - 1, j + 2); v++) for (let u = Math.max(0, i - 2); u <= Math.min(f.w - 1, i + 2); u++) body[v * f.w + u] = 1;
+  }
+  const seen = (x: number, y: number): boolean => {
+    const i = Math.round(x / f.mm - 0.5), j = Math.round(y / f.mm - 0.5);
+    return i >= 0 && j >= 0 && i < f.w && j < f.h && body[j * f.w + i] === 1;
+  };
   for (const s of f.stamps) {
     if (s.kind !== 'hotstring' || !s.pts.length) continue;
     const [x0, y0] = s.pts[0];
-    if (Math.abs(at(x0, y0) - IN) <= 0.12) continue;
-    // the nearest cell that lies just inside the outline
+    if (Math.abs(at(x0, y0) - IN) <= 0.12 && seen(x0, y0)) continue;
+    // the nearest cell that lies just inside the outline of glue that is drawn (not of a film too thin to be seen)
     let best = Infinity, bx = x0, by = y0;
     for (let j = 0, k = 0; j < f.h; j++)
       for (let i = 0; i < f.w; i++, k++) {
-        if (d[k] < 0.02 || d[k] > 0.2) continue;
+        if (d[k] < 0.02 || d[k] > 0.2 || !body[k]) continue;
         const x = (i + 0.5) * f.mm, y = (j + 0.5) * f.mm, q = (x - x0) ** 2 + (y - y0) ** 2;
         if (q < best) { best = q; bx = x; by = y; }
       }

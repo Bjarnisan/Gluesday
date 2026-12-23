@@ -38,6 +38,14 @@ describe('hot glue from the glue gun study: threads and tips', () => {
           const d = Math.abs(outline(m, h.pts[0][0], h.pts[0][1]));
           worst = Math.max(worst, d);
           expect(d, `skill ${skill} seed ${seed}: a thread starts ${d.toFixed(2)} mm from the outline`).toBeLessThan(0.3);
+          // ... of glue that is DRAWN: within 0.7 mm of its start the glue is at least 0.2 mm thick (not a film on bare paper)
+          let thick = 0;
+          for (let j = 0; j < m.h; j++)
+            for (let i = 0; i < m.w; i++) {
+              const x = m.x0 + (i + 0.5) * m.cell, y = m.y0 + (j + 0.5) * m.cell;
+              if (Math.hypot(x - h.pts[0][0], y - h.pts[0][1]) <= 0.7 * PPM) thick = Math.max(thick, (m.data[(j * m.w + i) * 4 + 2] / 255) * 2.4);
+            }
+          expect(thick, `skill ${skill} seed ${seed}: a thread starts where no glue is seen (${thick.toFixed(2)} mm)`).toBeGreaterThan(0.18);
           n++;
         }
         // and they are today's threads: as many, as long
