@@ -20,7 +20,7 @@ import type { PaperType, PrintModeId } from '../../model/types';
 import { behindUniforms, copyBehind, disposeBehind } from './behind';
 import { CHAR_SIDE } from './charSide';
 import { patchShader, tiles } from './glsl';
-export { CHAR_SIDE, charredSide } from './charSide';
+export { CHAR_FACE_MM, CHAR_SIDE, charredSide } from './charSide';
 import { mulberry32 } from './noise';
 import { paperPbr, undyedPulp, type PaperPbr, type PaperPrint, type PaperSide } from './params';
 import { disposePaperTextures as disposeTextures, facetTexture, ownTextures, paperTextures } from './textures';
@@ -191,11 +191,14 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   if (side === 'wall') {
     defines.P_WALL = '';
     uniforms.pWall = { value: new Vector2(p.thicknessMm, p.darkCore) };
-    if (o.charred) {
-      defines.P_CHAR = defines.P_EDGE = '';
-      uniforms.pChar = { value: new Color(...CHAR_SIDE.colour) };
-    }
-  } else {
+  }
+  if (o.charred) {
+    // a side fire made is char, and so is all paper close to the fire (both faces, and the sides of it that fire did not make)
+    defines.P_FIRE = '';
+    if (side === 'wall') defines.P_CHAR = defines.P_EDGE = '';
+    uniforms.pChar = { value: new Color(...CHAR_SIDE.colour) };
+  }
+  if (side !== 'wall') {
     if (o.fields) {
       defines.P_FIELDS = '';
       uniforms.pFields = { value: o.fields };

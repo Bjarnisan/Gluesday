@@ -11,8 +11,9 @@ import { fbm2D } from '../../../geometry/noise';
 import { SHEET, type FoldKind, type PageId } from '../../../model/pages';
 import type { Leaf3D, Mesh3D, Scene3D, Sheet3D, Solid3D } from '../../../three/scene3d';
 import type { Rim } from '../../../three/scene3d/rim';
-import { marksId, PEELS_ID } from '../../../three/scene3d/build';
+import { marksId, nearFireOf, PEELS_ID } from '../../../three/scene3d/build';
 import { distanceTo } from '../../../geometry/cutAway';
+import { charredSide } from '../../../three/material/charSide';
 import { burntLeft, fireDistance } from '../../../three/scene3d/burntRim';
 import type { Ring } from '../../../geometry/polygon';
 import { leafMesh, type LeafMesh, type Steps } from './leafMesh';
@@ -462,6 +463,72 @@ function filmAlong<M extends { position: Float32Array }>(b: Book, page: PageId, 
   }
   return { ...mesh, position: had.position };
 }
+const MARKS_IN_MM = 1;
+/**
+ * Where a spot of a page takes its marks from: a millimetre or more inside the page's own outline (`own`, mm inside it), along the
+ * way into it; the picture fades out over its last half millimetre or so, and a side of the paper has none of its own.
+ */
+function pictured(own: (x: number, y: number) => number, x: number, y: number): [number, number] {
+  const d = own(x, y);
+  if (d >= MARKS_IN_MM) return [x, y];
+  const h = 0.05, gx = own(x + h, y) - own(x - h, y), gy = own(x, y + h) - own(x, y - h), l = Math.hypot(gx, gy);
+  if (!l) return [x, y];
+  return [x + ((MARKS_IN_MM - d) * gx) / l, y + ((MARKS_IN_MM - d) * gy) / l];
+}
+/** How far a page's marks lie over its face, mm (as the film of a flat page lies over its card). */
+const MARKS_OVER_MM = 0.01;
+const marksOn = new WeakMap<Float32Array, { b: Book; mesh: Mesh3D }>();
+/**
+ * A burnt page's marks film made of its panel's own face (cutSlab), a hair over it: the film of the flat page is traced on a coarser
+ * outline and laid flat, and ended short of the paper round the fold and at the rim of a hole, where the bare page showed. Its
+ * picture is placed as it was on the flat film. null: not burnt, the film is drawn along (filmAlong).
+ */
+function marksOnPanel(b: Book, page: PageId, film: Mesh3D): Mesh3D | null {
+  if (!b.burnt?.[page]) return null;
+  let had = marksOn.get(film.position);
+  if (had?.b === b) return had.mesh;
+  const panel = panels(b).find((q) => q.page === page)!.mesh, face = panel.groups[0];
+  // the flat film's picture: uv = A (x, y, 1), from its largest triangle
+  const fp = film.position, fu = film.uv, fi = film.index;
+  let best = 0, tri = [0, 1, 2];
+  for (let k = 0; k < fi.length; k += 3) {
+    const [i, j, l] = [fi[k], fi[k + 1], fi[k + 2]];
+    const area = Math.abs((fp[3 * j] - fp[3 * i]) * (fp[3 * l + 1] - fp[3 * i + 1]) - (fp[3 * l] - fp[3 * i]) * (fp[3 * j + 1] - fp[3 * i + 1]));
+    if (area > best) (best = area), (tri = [i, j, l]);
+  }
+  const [i, j, l] = tri, x1 = fp[3 * j] - fp[3 * i], y1 = fp[3 * j + 1] - fp[3 * i + 1], x2 = fp[3 * l] - fp[3 * i], y2 = fp[3 * l + 1] - fp[3 * i + 1], det = x1 * y2 - x2 * y1;
+  const uvAt = (x: number, y: number): [number, number] => {
+    const dx = x - fp[3 * i], dy = y - fp[3 * i + 1], s1 = (dx * y2 - x2 * dy) / det, s2 = (x1 * dy - dx * y1) / det;
+    return [0, 1].map((c) => fu[2 * i + c] + s1 * (fu[2 * j + c] - fu[2 * i + c]) + s2 * (fu[2 * l + c] - fu[2 * i + c])) as [number, number];
+  };
+  // the face, and the sides fire did not make (along the fold, where the paper goes round to the other panel, and the card's own
+  // edge): scorched as the face beside them is
+  const fs = panel.inkXY ? 2 : 3, flatAt = (v: number) => asDrawn(b, page, (panel.inkXY ?? panel.position)[fs * v], (panel.inkXY ?? panel.position)[fs * v + 1]);
+  const tris: number[] = [], own = ownOutline(b, page);
+  for (let k = face.start; k < face.start + face.count; k++) tris.push(panel.index[k]);
+  const wall = panel.groups.find((q) => q.part === 'wall');
+  if (wall)
+    for (let k = wall.start; k < wall.start + wall.count; k += 3) {
+      const t = [panel.index[k], panel.index[k + 1], panel.index[k + 2]];
+      if (t.every((v) => charredSide(panel.edgeMm[v]) === 0)) tris.push(...t);
+    }
+  const markedAt = (v: number) => pictured(own, ...flatAt(v));
+  const used = [...new Set(tris)], of = new Map(used.map((v, i) => [v, i])), n = used.length;
+  const position = new Float32Array(3 * n), normal = new Float32Array(3 * n), uv = new Float32Array(2 * n), paperMm = new Float32Array(2 * n), edgeMm = new Float32Array(n);
+  used.forEach((v, i) => {
+    for (let c = 0; c < 3; c++) {
+      normal[3 * i + c] = panel.normal[3 * v + c];
+      position[3 * i + c] = panel.position[3 * v + c] + MARKS_OVER_MM * normal[3 * i + c];
+    }
+    uv.set(uvAt(...markedAt(v)), 2 * i);
+    paperMm.set([panel.paperMm[2 * v], panel.paperMm[2 * v + 1]], 2 * i);
+    edgeMm[i] = panel.edgeMm[v];
+  });
+  const index = Uint32Array.from(tris, (v) => of.get(v)!);
+  const mesh: Mesh3D = { ...film, position, normal, uv, paperMm, edgeMm, index, groups: [{ ...film.groups[0], start: 0, count: index.length }], inkXY: undefined };
+  marksOn.set(film.position, { b, mesh });
+  return mesh;
+}
 /** Where a spot of leafPanel() was before the paper was drawn along. */
 export function asDrawn(b: Book, page: PageId, x: number, y: number, past = 0): [number, number] {
   const to = fromFold(b, page, x, y), by = to - runOut(b, page, x, y, b.crease) - past, [ex, ey] = OUTWARD[b.fold][page];
@@ -571,7 +638,9 @@ function cutSlab(b: Book, page: PageId, h0: number, h1: number): Mesh3D | null {
     run += len;
     last = j;
   }
-  return creased(b, page, { position, normal, uv, paperMm, edgeMm, index, groups: [{ part: 'front', start: 0, count: nt }, { part: 'back', start: nt, count: nt }, { part: 'wall', start: 2 * nt, count: 3 * m.walls.length }] });
+  // (and the paper char close to the fire, under its marks: Mesh3D.nearFire)
+  const nearFire = fire ? nearFireOf(position, 3, (x, y) => fire(...asDrawn(b, page, x, y))) : undefined;
+  return creased(b, page, { position, normal, uv, paperMm, edgeMm, ...(nearFire ? { nearFire } : {}), index, groups: [{ part: 'front', start: 0, count: nt }, { part: 'back', start: nt, count: nt }, { part: 'wall', start: 2 * nt, count: 3 * m.walls.length }] });
 }
 
 /** The creased paper: every point goes where its place on the page has gone, and the faces lean as it does. A smooth card as it is. */
@@ -842,7 +911,11 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
     const after = (n: number) => (n <= 1 ? LEAVES : before + n - 1);
     const lift = liftOf(b, page);
     // (each page's marks are a film of its own, painted from that page: three/render/flat.ts)
-    for (const sheet of s.sheets.slice(1)) sheets.push({ ...sheet, ...(sheet.id === PEELS_ID ? { id: marksId(page) } : {}), ...keep(page, sheet.id === PEELS_ID ? filmAlong(b, page, sheet.mesh) : sheet.mesh, lift) });
+    for (const sheet of s.sheets.slice(1)) {
+      // (burnt: the marks lie on the panel's own face, so they reach every bit of it, round the fold and up to the holes)
+      const onFace = sheet.id === PEELS_ID ? marksOnPanel(b, page, sheet.mesh) : null;
+      sheets.push({ ...sheet, ...(sheet.id === PEELS_ID ? { id: marksId(page) } : {}), ...(onFace ? keep(page, onFace, (_x, _y, z) => z) : keep(page, sheet.id === PEELS_ID ? filmAlong(b, page, sheet.mesh) : sheet.mesh, lift)) });
+    }
     for (const solid of s.solids) solids.push({ ...solid, ...keep(page, solid.mesh, lift), above: solid.above === undefined ? undefined : after(solid.above) });
     // drawing and handwriting: on this page's own leaf
     for (const q of s.inks ?? []) inks.push({ ...q, sheet: q.sheet === 'card' ? LEAF_OF[page] : q.sheet, above: after(q.above) });

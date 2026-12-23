@@ -9,7 +9,7 @@ import { createProject } from '../../../../model/factory';
 import { OPENING_VERSION, PAGE_IDS, pageProject, type FoldKind, type PageId } from '../../../../model/pages';
 import type { Project } from '../../../../model/types';
 import type { RenderInput } from '../../../../render/contracts';
-import { charredSide, CHAR_SIDE } from '../../../../three/material';
+import { CHAR_FACE_MM, charredSide, CHAR_SIDE } from '../../../../three/material';
 import { paperMaterialsForSheet } from '../../../../three/material/fromSheet';
 import { buildScene3D, type Scene3D, type Sheet3D } from '../../../../three/scene3d';
 import { BURNT_LEFT } from '../../../../three/scene3d/burntRim';
@@ -216,7 +216,7 @@ function sides(s: Sheet3D): [number, number, number][] {
   return out;
 }
 
-describe('a hole burnt in a card, in 3D paper: every side of the paper within 0.4 mm of its edge is char', () => {
+describe('a hole burnt in a card, in 3D paper: every side of the paper within 0.4 mm of its edge is char, and the faces next to it', () => {
   /** The sides of a burnt sheet: those of its holes char all through, those of its own cut edge not at all. */
   const charred = (s: Sheet3D, name: string) => {
     const box = bounds(s, 0), inner = bounds(s, 3), all = sides(s);
@@ -231,6 +231,19 @@ describe('a hole burnt in a card, in 3D paper: every side of the paper within 0.
     const mats = paperMaterialsForSheet(s), c = (mats.wall.userData.paperUniforms as { pChar: { value: { r: number; g: number; b: number } } }).pChar.value;
     expect(mats.wall.defines?.P_CHAR, name).toBeDefined();
     expect(0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, name).toBeLessThanOrEqual(CHAR_SIDE.luma);
+    // and so is its paper within CHAR_FACE_MM of the fire, both faces (the marks float a hair above it): none of it further off
+    expect(mats.front.defines?.P_FIRE, name).toBeDefined();
+    const { position: P, index, groups, nearFire } = s.mesh;
+    expect(nearFire, `${name}: how near fire came`).toBeDefined();
+    let rim = 0, off = 0;
+    for (const g of groups!.filter((q) => q.part !== 'wall'))
+      for (let k = g.start; k < g.start + g.count; k++) {
+        const v = index[k], d = Math.min(...ofHoles.map(([x, y]) => Math.hypot(x - P[3 * v], y - P[3 * v + 1])));
+        if (d < 0.02) rim++, expect(1 - nearFire![v], `${name}: mm to the fire at its rim`).toBeLessThan(CHAR_FACE_MM - 0.05);
+        if (d > 1.5 && Math.min(...own.map(([x, y]) => Math.hypot(x - P[3 * v], y - P[3 * v + 1]))) > 1.5) off++, expect(nearFire![v], name).toBe(0);
+      }
+    expect(rim, `${name}: face points at the rim`).toBeGreaterThan(20);
+    expect(off, `${name}: face points well away from it`).toBeGreaterThan(100);
     mats.dispose();
   };
 

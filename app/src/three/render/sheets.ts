@@ -32,6 +32,7 @@ function geometryOf(s: Sheet3D): THREE.BufferGeometry {
   g.setAttribute('aPaperMm', new THREE.BufferAttribute(m.paperMm, 2));
   g.setAttribute('aEdgeMm', new THREE.BufferAttribute(m.edgeMm, 1));
   if (m.inkXY) g.setAttribute('aInkXY', new THREE.BufferAttribute(m.inkXY, 2));
+  if (m.nearFire) g.setAttribute('aNearFire', new THREE.BufferAttribute(m.nearFire, 1));
   if (m.onLeaf) g.setAttribute('aLeaf', new THREE.BufferAttribute(m.onLeaf, 4));
   g.setIndex(new THREE.BufferAttribute(m.index, 1));
   m.groups.forEach((q, i) => g.addGroup(q.start, q.count, i));

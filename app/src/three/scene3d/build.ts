@@ -65,11 +65,19 @@ const FILM_MM = 0.02;
 export const PEELS_ID = 'card#peels';
 /** A folded card: the marks film of each page is its own (ui/pages/card3d/book.ts poseBook), painted from that page. */
 export const marksId = (page: PageId): string => `${PEELS_ID}|${page}`;
+/** Mesh3D.nearFire of points (x, y at `stride`), from the distance to the fire's outline. */
+export function nearFireOf(xy: Float32Array, stride: number, fire: (x: number, y: number) => number): Float32Array {
+  const out = new Float32Array(xy.length / stride);
+  for (let i = 0; i < out.length; i++) out[i] = Math.max(0, 1 - fire(xy[stride * i], xy[stride * i + 1]));
+  return out;
+}
 /**
  * Each side of a mesh (its 'wall' group) told how far it lies inside the sheet's own outline, mm (Mesh3D.edgeMm): 0 on its own cut
  * edge, more where fire made the side, which 3D paper draws char (three/material CHAR_SIDE).
  */
-export function sidesFrom(m: Mesh3D, own: (x: number, y: number) => number): void {
+export function sidesFrom(m: Mesh3D, own: (x: number, y: number) => number, fire?: (x: number, y: number) => number): void {
+  // (and every point told how near fire came: Mesh3D.nearFire)
+  if (fire) m.nearFire = nearFireOf(m.position, 3, fire);
   const g = m.groups.find((q) => q.part === 'wall');
   if (!g) return;
   for (let k = g.start; k < g.start + g.count; k++) {
@@ -972,7 +980,7 @@ export class SceneBuilder {
       for (let j = 0; j < under.h; j++) for (let i = 0; i < under.w; i++) under.z[j * under.w + i] = bow(i * under.cell, -H + j * under.cell);
       const tri = (yield* this.triFor(spec))!;
       hit = { key, value: { mesh: yield* this.inParts(this.folds ? sheetMesh(tri, spec, makeGrid(0, -H, W, 0, 0, 2), this.folds.z) : sheetMesh(tri, spec, under, undefined, this.kept?.z)), top: null } };
-      if (project.burn) sidesFrom(hit.value.mesh, toRim);
+      if (project.burn) sidesFrom(hit.value.mesh, toRim, fireDistance(spec.rings, toRim));
       this.meshes.set('card', hit);
     }
     const img = input.backgroundImage;

@@ -7,18 +7,26 @@
  *   node tests/burn/burnRim.mjs --base <url> --out <dir> [--tag x] [--only rect,heart,torn] [--folds none,side,top]
  *     [--colours white,red,kraft] [--views std,flat,closed,open,standing,behind] [--scale 0.5] [--dpr 2]
  * Writes <out>/<shape>-<fold>-<colour>-<view>-<tag>.png.
+ *
+ * --check: the rims of the holes in the standing card and the card seen from behind, white only, on the cutting mat (--table no):
+ * no pale line round a hole (paleRim.mjs), and exits 1 if there is one: a run of more than MAX_RUN pale pixels, or more than
+ * MAX_PALE in all in one picture (a few lone pixels are where the hole's char meets a light thing seen through it).
+ *   node tests/burn/burnRim.mjs --base <url> --check --only rect,torn,heart --folds side,top --colours white --views standing,behind --table no
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { flag, log, waitRenderIdle, withDemo } from '../zoom/lib.mjs';
+import { flag, has, log, waitRenderIdle, withDemo } from '../zoom/lib.mjs';
+import { paleRim } from './paleRim.mjs';
 
 const out = String(flag('out', 'out/burn-rim')), tag = String(flag('tag', 'x')), scale = Number(flag('scale', 0.5));
 const list = (k, d) => String(flag(k, d)).split(',').filter(Boolean);
 const shapes = list('only', 'rect,heart,torn'), folds = list('folds', 'none,side,top'), colours = list('colours', 'white,red,kraft');
 const views = list('views', 'std,flat,closed,open,standing,behind');
+const check = has('check'), MAX_RUN = 12, MAX_PALE = 100, failed = [];
 const COLOUR = { white: { color: '#f8f6f0' }, red: { color: '#b3202c' }, kraft: { color: '#b48958', paper: 'kraft' } };
 mkdirSync(out, { recursive: true });
 
+const zoom = Number(flag('zoom', 1)), pan = flag('pan', '') ? String(flag('pan', '')).split(',').map(Number) : null;
 await withDemo({ width: 1300, height: 1000, dpr: Number(flag('dpr', 2)) }, async ({ page }) => {
   // (an empty card shows a note over the view: not what is looked at)
   await page.addStyleTag({ content: '.vp-empty { display: none !important; }' });
@@ -35,7 +43,7 @@ await withDemo({ width: 1300, height: 1000, dpr: Number(flag('dpr', 2)) }, async
     for (const fold of folds)
       for (const colour of colours) {
         const name = `${shape}-${fold}-${colour}`;
-        await page.evaluate(async ({ shape, fold, c, id }) => {
+        await page.evaluate(async ({ shape, fold, c, id, table }) => {
           const { foldCard } = await import('/src/model/pages.ts'), { leaveCardView } = await import('/src/ui/pages/card3d/cardView.ts');
           const { emptyGrid, encodeBurn, mirrorBurn } = await import('/src/model/burn.ts');
           leaveCardView();
@@ -48,14 +56,15 @@ await withDemo({ width: 1300, height: 1000, dpr: Number(flag('dpr', 2)) }, async
           if (c.paper) p.background.paper = { ...p.background.paper, type: c.paper };
           if (shape === 'heart') p.background.shape = { v: 1, kind: 'heart' };
           else delete p.background.shape;
-          p.finish = { ...p.finish, showSurface: true };
+          p.finish = { ...p.finish, showSurface: table };
           if (fold !== 'none') p = foldCard(p, fold);
           // holes in (along the fold, from the fold) on the front, mm-free: shares of the card; the fold edge of each page
           const side = fold !== 'top';
           const at = (along, from, pg) => {
-            // side: the front's fold is x = 0, the back's x = W; top: y = 0 on the front and the back (book.ts fromFold)
+            // side: the front's fold is x = 0, the back's x = W; top: y = 0 on the front and the back (book.ts fromFold), the back's x
+            // running the other way along it (alongFold)
             if (side) return pg === 'back' ? [W - from * W, along * H] : [from * W, along * H];
-            return [along * W, from * H];
+            return pg === 'back' ? [W - along * W, from * H] : [along * W, from * H];
           };
           const holes = (pg) => {
             const r = 0.075 * Math.min(W, H), out = [];
@@ -96,7 +105,7 @@ await withDemo({ width: 1300, height: 1000, dpr: Number(flag('dpr', 2)) }, async
             };
           }
           window.__store.setState({ project: p });
-        }, { shape, fold, c: COLOUR[colour], id: `p_burnrim_${shape}_${fold}` });
+        }, { shape, fold, c: COLOUR[colour], id: `p_burnrim_${shape}_${fold}`, table: flag('table', 'yes') !== 'no' });
         await waitRenderIdle(page, { quietMs: 600 });
         const save = async (view, b64) => writeFileSync(join(out, `${name}-${view}-${tag}.png`), Buffer.from(b64, 'base64'));
         const exportNow = () => page.evaluate(async (s) => window.__b64(await window.__engine.exportPng(s, 'final')), scale);
@@ -119,11 +128,31 @@ await withDemo({ width: 1300, height: 1000, dpr: Number(flag('dpr', 2)) }, async
                 if (!o) throw new Error('no orbit to turn round: ' + JSON.stringify({ p: useRenderMode.getState().problems, s: useRenderMode.getState().status, ui: window.__store.getState().ui?.status }));
                 useRenderMode.getState().setOrbit({ ...o, yawDeg: o.yawDeg + 180 });
               });
+            if (zoom !== 1 || pan)
+              // (close up: --zoom times nearer, the card's middle moved by --pan shares of its size)
+              await page.evaluate(async ([zoom, pan]) => {
+                const { useRenderMode } = await import('/src/state/renderMode.ts'), o = useRenderMode.getState().orbit;
+                if (o) useRenderMode.getState().setOrbit({ yawDeg: o.yawDeg, tiltDeg: o.tiltDeg, zoom: o.zoom * zoom, ...(pan ? { pan } : {}) });
+              }, [zoom, pan]);
             await page.waitForTimeout(800);
             await waitRenderIdle(page, { quietMs: 800 });
-            await save(pose, (await page.locator('canvas.viewport-canvas').screenshot()).toString('base64'));
+            const shot = (await page.locator('canvas.viewport-canvas').screenshot()).toString('base64');
+            await save(pose, shot);
+            if (check && (pose === 'standing' || pose === 'behind')) {
+              // (the picture without the app's bars above and below it)
+              const { width, height } = await page.evaluate(() => document.querySelector('canvas.viewport-canvas').getBoundingClientRect());
+              const k = Number(flag('dpr', 2)), crop = [15 * k, 65 * k, width * k - 15 * k, height * k - 115 * k].map(Math.round);
+              const { total, runs } = await page.evaluate(`(${paleRim})(${JSON.stringify(shot)}, ${JSON.stringify(crop)})`);
+              const ok = total <= MAX_PALE && (runs[0] ?? 0) <= MAX_RUN;
+              if (!ok) failed.push(`${name}-${pose}`);
+              log(`${ok ? 'ok  ' : 'PALE'} ${name}-${pose}: ${total} pale pixels, longest runs ${runs.slice(0, 5).join(' ') || '-'}`);
+            }
           }
         }
         log(name);
       }
 });
+if (check) {
+  log(failed.length ? `pale rims: ${failed.join(', ')}` : 'no pale rims');
+  process.exit(failed.length ? 1 : 0);
+}
