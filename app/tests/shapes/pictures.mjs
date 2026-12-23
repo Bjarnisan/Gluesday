@@ -39,6 +39,9 @@ const states = [
   { name: 'singe-rect-table', edge: 'scissors', skill: 0, table: true, does: 'singe' },
   { name: 'match-rect', edge: 'scissors', skill: WEEK, table: false, does: 'match' },
   { name: 'match-rect-table', edge: 'scissors', skill: WEEK, table: true, does: 'match' },
+  // (a line of glue over the card, both holes and the tree: gone over the holes, there on the tree)
+  { name: 'glue-rect-table', edge: 'scissors', skill: WEEK, table: true, does: 'glue' },
+  { name: 'glue-heart-table', shape: { v, kind: 'heart' }, edge: 'scissors', skill: WEEK, table: true, does: 'glue' },
   { name: 'singe-out', edge: 'scissors', skill: WEEK, table: false, out: true, does: 'singe' },
 ].filter((s) => !only || only.some((o) => s.name === o || (o.endsWith('*') && s.name.startsWith(o.slice(0, -1)))));
 
@@ -48,7 +51,11 @@ async function happen(what) {
   let p = st.getState().project;
   const { widthPx: W, heightPx: H, dpi } = p.canvas, mm = dpi / 25.4;
   if (what === 'singe') return (await import('/src/burn/actions.ts')).burnTheEdges();
-  if (what === 'match') {
+  if (what === 'glue') {
+    const { createGlueLayer } = await import('/src/model/factory.ts');
+    p = { ...p, layers: [...p.layers, { ...createGlueLayer(p), glue: 'pva', strokes: [{ points: Array.from({ length: 60 }, (_, i) => [(i / 59) * W, H * 0.53]), widthMm: 6 }] }] };
+  }
+  if (what === 'match' || what === 'glue') {
     const { emptyGrid, encodeBurn } = await import('/src/model/burn.ts');
     const cell = 12, g = emptyGrid(0, 0, cell, Math.ceil(W / cell), Math.ceil(H / cell));
     for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
