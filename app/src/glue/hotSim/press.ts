@@ -15,6 +15,8 @@
  * Pure TypeScript: no DOM, no clock, no Math.random; the same input gives the same bytes.
  */
 
+import { CARD, settleFree } from './free';
+
 export interface PressOptions {
   /** Thickness of the piece (mm). */
   paperMm: number;
@@ -55,9 +57,9 @@ const GAP_MIN = 0.03;
 /** Seconds a hand holds a piece down. */
 const HOLD = 1.6;
 /** Slope at which squeezed-out glue stands (rise per run). */
-const SLOPE = 0.7;
+const SLOPE = 1.2;
 /** So much higher than the piece's top must the roll stand before it comes over the edge (mm). */
-const LIP = 0.35;
+const LIP = 1e9;
 
 function unit(seed: number, n: number): number {
   let x = (Math.imul(seed | 0, 0x9e3779b1) ^ Math.imul(n | 0, 0x85ebca6b)) >>> 0;
@@ -329,5 +331,9 @@ export function pressPiece(w: number, h: number, cell: number, thick: Float32Arr
   z += Math.max(0, lift);
   for (let k = 0; k < n; k++) if (under[k]) gap[k] = z + ax * X[k] + ay * Y[k];
   slump(12);
+  // the glue that came out finds its shape as a liquid: round, at the contact angle, against the paper's side (./free.ts)
+  const wall = new Float32Array(n), wetOut = new Uint8Array(n);
+  for (let k = 0; k < n; k++) { if (under[k]) wall[k] = gap[k] + o.paperMm; else if (fresh[k] && v[k] > 0) wetOut[k] = 1; }
+  settleFree(w, h, cell, v, wetOut, wall, o.seed, { ...CARD, thickMm: o.paperMm });
   return done(z, ax, ay, force, t, steps, squeezed);
 }

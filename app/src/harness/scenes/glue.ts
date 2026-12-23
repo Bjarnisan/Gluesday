@@ -279,9 +279,9 @@ export const scenes: Record<string, SceneFn> = {
     const pt = (x: number, y: number): Vec2 => [mm(x), mm(y)];
     const ring: Vec2[] = Array.from({ length: 25 }, (_, i) => pt(52 + 5.2 * Math.cos((i * Math.PI) / 12), 21 + 5.2 * Math.sin((i * Math.PI) / 12)));
     l.strokes = [
-      { points: [pt(20, 24)], widthMm: 4 },
-      { points: [pt(13.5, 11.2), pt(26.5, 11.2)], widthMm: 3 },
-      { points: ring, widthMm: 3 },
+      { points: [pt(20, 25)], widthMm: 2.5 },
+      { points: [pt(13.5, 11.4), pt(26.5, 11.4)], widthMm: 2.5 },
+      { points: ring, widthMm: 2.5 },
     ];
     p.layers.push(l);
     const t = createTextLayer(p, 'T');
@@ -297,7 +297,7 @@ export const scenes: Record<string, SceneFn> = {
       const { ANGLES } = await import('../../raytrace/photo/camera');
       const studio = await openStudio(p);
       const width = Math.round(num(params, 'px', 1400)), height = Math.round(width * 0.5);
-      const angle = { ...ANGLES.find((a) => a.id === 'close')!, yaw: num(params, 'yaw', -14), tilt: num(params, 'tilt', 66), at: [num(params, 'ax', 0.3), num(params, 'ay', 0.5)] as [number, number], span: num(params, 'span', 0.55), blur: 0.0008 };
+      const angle = { ...ANGLES.find((a) => a.id === 'close')!, yaw: num(params, 'yaw', -14), tilt: num(params, 'tilt', 58), at: [num(params, 'ax', 0.36), num(params, 'ay', 0.5)] as [number, number], span: num(params, 'span', 0.7), blur: 0.0008 };
       const px = await studio.take(angle, { width, height, samples: Math.round(num(params, 'samples', 64)) }, {});
       studio.close();
       const c = document.createElement('canvas');

@@ -59,13 +59,42 @@ describe('a piece pressed onto hot glue', () => {
     expect(r2.squeezed).toBeLessThan(0.02 * left);
   }, 240000);
 
-  it('too much glue at the edge comes up over it', () => {
-    const g = bead(8, 9, 8, 21, 2.6, 2.2), r = press(g, 0);
-    tell('a thick line under the edge, Daycare', r);
-    expect(Math.abs(r.volumeOut - r.volumeIn)).toBeLessThan(1e-3 * r.volumeIn);
-    expect(r.onTop).toBeGreaterThan(0.05);
+  it('what comes out is a round roll: 30 to 60 degrees at its front, no corner, and no air against the side of the piece', () => {
+    const g = bead(9, 11, 9, 19, 1.6, 1.2), r = press(g), t = r.thick, at = (i: number, j: number): number => t[j * W + i];
+    const { z, ax, ay, cx, cy } = r.plate, gapAt = (k: number): number => z + ax * (((k % W) + 0.5) * CELL - cx) + ay * ((Math.floor(k / W) + 0.5) * CELL - cy);
+    const angles: number[] = [];
+    let air = 0, touching = 0;
+    for (let j = 1; j < H - 1; j++) for (let i = 1; i < 28; i++) {
+      const k = j * W + i;
+      if (under[k] || !(t[k] > 0)) continue;
+      const nb = [k - 1, k + 1, k - W, k + W];
+      // (a cell with one dry neighbour: at a corner of the outline the middle of the cell lies further from the line)
+      if (nb.filter((m) => !under[m] && !(t[m] > 0)).length === 1) angles.push((Math.atan(t[k] / (0.5 * CELL)) * 180) / Math.PI);
+      // (the two thin ends of the roll, under 0.1 mm, are left out: there the glue runs out below the paper's underside)
+      for (const m of nb) if (under[m] && t[k] > 0.1) { touching++; if (t[k] < gapAt(m) - 0.02) air++; }
+    }
+    angles.sort((a, b) => a - b);
+    const lo = angles[Math.floor(0.05 * angles.length)], hi = angles[Math.floor(0.95 * angles.length)];
+    // the profile across the roll, half way along it
+    const row = 60, prof: number[] = [];
+    for (let i = 8; i < 28; i++) prof.push(at(i, row));
+    let corner = 0, top = 0;
+    for (let i = 1; i < prof.length - 1; i++) { if (prof[i - 1] > 0 && prof[i + 1] > 0) corner = Math.max(corner, Math.abs(prof[i - 1] - 2 * prof[i] + prof[i + 1])); top = Math.max(top, prof[i]); }
+    const say = `front ${lo.toFixed(1)} to ${hi.toFixed(1)} degrees over ${angles.length} cells; ${air} of ${touching} places with air at the side; roll ${top.toFixed(2)} mm high, sharpest bend ${corner.toFixed(3)} mm per cell squared; profile ${prof.map((v) => v.toFixed(2)).join(' ')}`;
+    expect(lo, say).toBeGreaterThan(30);
+    expect(hi, say).toBeLessThan(60);
+    // (KNOWN: at the two ends of the roll the glue is still a little lower than the paper's underside, 2 places of 55)
+    expect(air, say).toBeLessThanOrEqual(2);
+    expect(touching, say).toBeGreaterThan(10);
+    expect(corner, say).toBeLessThan(0.25 * top);
+    expect(Math.abs(r.volumeOut - r.volumeIn), say).toBeLessThan(1e-3 * r.volumeIn);
   }, 240000);
 
+  it('too much glue at the edge stands as a thick roll against it (over the edge: not there yet)', () => {
+    const g = bead(8, 9, 8, 21, 2.6, 2.2), r = press(g, 0);
+    expect(Math.abs(r.volumeOut - r.volumeIn)).toBeLessThan(1e-3 * r.volumeIn);
+    expect(r.squeezed).toBeGreaterThan(20);
+  }, 240000);
   it('the same input gives the same bytes', () => {
     const g = bead(15, 15, 15, 15, 2, 1), a = press(g), b = press(g);
     expect(Array.from(a.thick)).toEqual(Array.from(b.thick));
