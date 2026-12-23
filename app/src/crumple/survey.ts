@@ -3,12 +3,14 @@
  * spot by spot, the glue under every piece. Everything comes from the built pieces the renderer draws (build/types.ts), so what holds
  * is what can be seen when a piece is lifted. No DOM, no GL.
  */
-import type { BuiltLayer } from '../build/types';
+import { pieceSides } from '../build/pieceColour';
+import type { BuiltLayer, BuiltPiece } from '../build/types';
 import { tapeLocalBox } from '../engine/layerGeometry';
 import { glueGrip } from '../model/glueCure';
 import { getPaperType } from '../model/papers';
 import { resolveLook } from '../model/look';
-import type { ID, Layer, Project, RGB } from '../model/types';
+import { colouredThrough } from '../model/paperSides';
+import type { ID, Layer, PrintModeId, Project, RGB } from '../model/types';
 import { mat3Apply, mat3Invert, type Mat3 } from '../render/glkit';
 import type { Spot, StuckPiece } from './loosen';
 
@@ -19,7 +21,7 @@ export interface Survey {
   solid: { w: number; h: number; data: Uint8Array };
   /** 0..255 on the same cells: how much there is to look at that will probably stay on when the card is crumpled. */
   sight: { w: number; h: number; data: Uint8Array };
-  /** 1 where the print can crack to white. */
+  /** How a sharp fold shows there: 0 not at all, 1 the print cracks to the pale core, 2 one colour all through: loosened fibres, paler than the face. */
   core: { w: number; h: number; data: Uint8Array };
   /** Bottom to top. Lettering: a piece per letter, everything else one per layer. */
   pieces: StuckPiece[];
@@ -45,13 +47,18 @@ const TAPE_GRIP = 0.6;
 const hex = (c: RGB): number[] => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) || 0);
 /** Another colour than the paper's inside. */
 const coloured = (r: number, g: number, b: number, core: number[]): boolean => Math.abs(r - core[0]) + Math.abs(g - core[1]) + Math.abs(b - core[2]) > 48;
+/** Paper without a dye: a fold in it has only its shade. */
+const UNDYED = [251, 250, 245];
+/** (as the renderer's resolvePrintMode, without the renderer) */
+const printOf = ({ look, paper }: BuiltPiece): PrintModeId => (look.paper.printMode && look.paper.printMode !== 'auto' ? look.paper.printMode : paper.defaultPrint) as PrintModeId;
 
 export function surveyCard(project: Project, layers: readonly { layer: Layer; built: BuiltLayer | null; layerMatrix: Mat3 }[], printed: boolean, now: number): Survey {
   const perMm = project.canvas.dpi / 25.4;
   const w = project.canvas.widthPx / perMm, h = project.canvas.heightPx / perMm;
   const cw = Math.round(w * CORE_PER_MM), ch = Math.round(h * CORE_PER_MM);
   const cardPaper = getPaperType(project.background.paper.type);
-  const core = new Uint8Array(cw * ch).fill(!cardPaper.dyedThrough && (printed || coloured(...(hex(project.background.color) as [number, number, number]), hex(cardPaper.coreColor))) ? 1 : 0);
+  const face = hex(project.background.color) as [number, number, number];
+  const core = new Uint8Array(cw * ch).fill(printed ? (cardPaper.dyedThrough ? 0 : 1) : colouredThrough(cardPaper, false) ? (coloured(...face, UNDYED) ? 2 : 0) : coloured(...face, hex(cardPaper.coreColor)) ? 1 : 0);
   const sw = Math.ceil(w / SOLID_MM), sh = Math.ceil(h / SOLID_MM);
   const solid = new Uint8Array(sw * sh);
   const sight = new Uint8Array(sw * sh).fill(printed ? 90 : 0);
@@ -89,7 +96,7 @@ export function surveyCard(project: Project, layers: readonly { layer: Layer; bu
       const mine: StuckPiece = !whole || (letters && whole.key !== pieceKey(layer.id, letterNo(p.key))) ? { key: pieceKey(layer.id, letters ? letterNo(p.key) : undefined), stiff: p.paper.stiffness, cell: SPOT_MM * SPOT_MM, spots: [] } : whole;
       if (mine !== whole) pieces.push(mine);
       whole = mine;
-      const inner = hex(p.paper.coreColor);
+      const inner = hex(p.paper.coreColor), { own } = pieceSides(layer, p, printOf(p));
       // the piece's own pixel at a place of the card, or -1 outside its outline
       const at = (x: number, y: number): number => {
         const [u, v] = mat3Apply(back, x * perMm, y * perMm);
@@ -122,7 +129,7 @@ export function surveyCard(project: Project, layers: readonly { layer: Layer; bu
           const o = at((i + 0.5) / CORE_PER_MM, (j + 0.5) / CORE_PER_MM);
           if (o < 0) continue;
           const c = p.albedo.data;
-          core[j * cw + i] = !p.paper.dyedThrough && coloured(c[o * 4], c[o * 4 + 1], c[o * 4 + 2], inner) ? 1 : 0;
+          core[j * cw + i] = own ? (coloured(c[o * 4], c[o * 4 + 1], c[o * 4 + 2], UNDYED) ? 2 : 0) : !p.paper.dyedThrough && coloured(c[o * 4], c[o * 4 + 1], c[o * 4 + 2], inner) ? 1 : 0;
         }
     }
   }

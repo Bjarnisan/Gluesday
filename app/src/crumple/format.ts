@@ -20,23 +20,25 @@ export interface CreaseSheet {
   /** Per hinge: sharpest bend in the ball, and what is left of it (rad). */
   peak: Float32Array;
   rest: Float32Array;
-  /** 1 where the top paper has a white core under its print or coating (first row at the top of the card). */
+  /** What a sharp fold shows of the top paper (survey.ts): 1 the pale core under its print or coating, 2 its own colour, paler (first row at the top of the card). */
   core: { w: number; h: number; data: Uint8Array };
 }
 
 const MAGIC = 0x32524347; // 'GCR2'
 /** The same without `off`. */
 const MAGIC_1 = 0x31524347;
+/** The two again, for a sheet with paper of one colour all through on it: two bits per place instead of one. */
+const TWO_BITS = 0x02000000;
 const Z_UNIT = 0.002;
 const ANGLE_UNIT = 2.8 / 127;
 const MAX_POINTS = 60000;
 
 export function encodeSheet(s: CreaseSheet): Uint8Array {
   const nv = s.mat.length / 2, nt = s.tris.length / 3, nb = s.peak.length;
-  const bits = Math.ceil(s.core.data.length / 8);
+  const two = s.core.data.some((v) => v > 1), row = Math.ceil(s.core.data.length / 8), bits = two ? 2 * row : row;
   const out = new Uint8Array(32 + nv * (s.off ? 10 : 6) + nt * 6 + nb * 2 + bits);
   const d = new DataView(out.buffer);
-  d.setUint32(0, s.off ? MAGIC : MAGIC_1, true);
+  d.setUint32(0, (s.off ? MAGIC : MAGIC_1) + (two ? TWO_BITS : 0), true);
   d.setFloat32(4, s.w, true);
   d.setFloat32(8, s.h, true);
   d.setUint32(12, nv, true);
@@ -55,20 +57,20 @@ export function encodeSheet(s: CreaseSheet): Uint8Array {
   for (const t of s.tris) d.setUint16(o, t, true), (o += 2);
   for (const v of s.peak) d.setInt8(o++, q(v / ANGLE_UNIT, -127, 127));
   for (const v of s.rest) d.setInt8(o++, q(v / ANGLE_UNIT, -127, 127));
-  s.core.data.forEach((v, i) => v && (out[o + (i >> 3)] |= 1 << (i & 7)));
+  s.core.data.forEach((v, i) => v && (out[o + (v > 1 ? row : 0) + (i >> 3)] |= 1 << (i & 7)));
   return out;
 }
 
 /** Throws on anything that is not a whole sheet. */
 export function decodeSheet(bytes: Uint8Array): CreaseSheet {
   const d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const magic = bytes.length < 32 ? 0 : d.getUint32(0, true);
+  const first = bytes.length < 32 ? 0 : d.getUint32(0, true), two = first === MAGIC + TWO_BITS || first === MAGIC_1 + TWO_BITS, magic = two ? first - TWO_BITS : first;
   if (magic !== MAGIC && magic !== MAGIC_1) throw new Error('not a crumpled sheet');
   const w = d.getFloat32(4, true), h = d.getFloat32(8, true);
   const nv = d.getUint32(12, true), nt = d.getUint32(16, true), nb = d.getUint32(20, true);
   const cw = d.getUint16(24, true), ch = d.getUint16(26, true);
   if (!(w > 1 && h > 1 && w < 5000 && h < 5000) || nv < 3 || nv > MAX_POINTS || nt > 3 * nv || nb > 4 * nv) throw new Error('damaged sheet');
-  if (bytes.length !== 32 + nv * (magic === MAGIC ? 10 : 6) + nt * 6 + nb * 2 + Math.ceil((cw * ch) / 8)) throw new Error('damaged sheet');
+  if (bytes.length !== 32 + nv * (magic === MAGIC ? 10 : 6) + nt * 6 + nb * 2 + Math.ceil((cw * ch) / 8) * (two ? 2 : 1)) throw new Error('damaged sheet');
   const mat = new Float32Array(nv * 2), z = new Float32Array(nv);
   let o = 32;
   for (let i = 0; i < nv; i++, o += 6) {
@@ -86,6 +88,7 @@ export function decodeSheet(bytes: Uint8Array): CreaseSheet {
   for (let i = 0; i < nb; i++) peak[i] = d.getInt8(o++) * ANGLE_UNIT;
   for (let i = 0; i < nb; i++) rest[i] = d.getInt8(o++) * ANGLE_UNIT;
   const data = new Uint8Array(cw * ch);
-  for (let i = 0; i < data.length; i++) data[i] = (bytes[o + (i >> 3)] >> (i & 7)) & 1;
+  const row = Math.ceil(data.length / 8);
+  for (let i = 0; i < data.length; i++) data[i] = two && (bytes[o + row + (i >> 3)] >> (i & 7)) & 1 ? 2 : (bytes[o + (i >> 3)] >> (i & 7)) & 1;
   return { w, h, mat, tris, bend, z, ...(off ? { off } : {}), peak, rest, core: { w: cw, h: ch, data } };
 }

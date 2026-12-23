@@ -329,7 +329,7 @@ ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c
           let q = select(want / max(1e-6, want + 0.8 * clear), 1.0, clear < 0.004 || f > 14u);
           var hit = q >= 1.0;
           if (q > 0.0 && q < 1.0) { hit = rand2().x < q; }
-          if (hit) { let over = max(1.0, big / 0.97); thr *= over / q; paint = c.rgb / over; break; }
+          if (hit) { let over = max(1.0, big / 0.97); thr *= over / q; paint = c.rgb / over${photo(' * (*body).color')}; break; }
           thr *= clear * (1.0 - shine) / (1.0 - q);
         }
       }

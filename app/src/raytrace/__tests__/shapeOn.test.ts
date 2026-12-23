@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { CreaseMap } from '../../crumple/bake';
+import { NO_CRACK_MM, paleMm, type CreaseMap } from '../../crumple/bake';
 import { finish } from '../../util/steps';
 import type { RtMesh } from '../scene';
-import { sharpen } from '../shape/creases';
+import { srgbToLinear } from '../../three/scene3d';
+import { brokenColour, cracksOf, paler, sharpen } from '../shape/creases';
+import { traceWgsl } from '../shaders';
 import { lifted, pressed } from '../shape/onGlue';
 
 /** A flat square of n x n cells, `mm` wide, at height z(x, y). */
@@ -36,6 +38,51 @@ describe('a crumpled card in a final picture', () => {
     for (let x = 0; x < W; x++) far = Math.max(far, Math.abs(at(x) - data[4 * (30 * W + x) + 2]));
     expect(far).toBeLessThan(0.6);
     expect(data[4 * (30 * W + 100) + 2]).toBeCloseTo(roof(20) - 0.5, 3);
+  });
+  it('cracks in the print and pale lines go along with the fold, each as what it was, and nowhere else', () => {
+    // (the upper half of the sheet is printed, the lower half one colour all through)
+    const broken = data.slice();
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = Math.min(NO_CRACK_MM, Math.abs((x + 0.5) * mm - 20.6)); broken[4 * (y * W + x) + 3] = y < H / 2 ? v : paleMm(v); }
+    const out = finish(sharpen({ width: W, height: H, data: broken }, mm)).map.data, print = [0, 0], pale = [0, 0];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const v = out[4 * (y * W + x) + 3], half = y < H / 2 ? 0 : 1;
+      if (v < 0.35) print[half]++;
+      if (paleMm(v) < 0.35) pale[half]++;
+      if (Math.abs((x + 0.5) * mm - 20) > 3) expect(Math.min(v, paleMm(v))).toBeGreaterThan(0.35);
+    }
+    expect(print[0]).toBeGreaterThan(20);
+    expect(pale[1]).toBeGreaterThan(20);
+    // (where the two meet, a fold may keep a millimetre of the other)
+    expect(print[1]).toBeLessThan(0.3 * print[0]);
+    expect(pale[0]).toBeLessThan(0.3 * pale[1]);
+    expect(print[0] + print[1] + pale[0] + pale[1]).toBeLessThan(0.06 * W * H);
+  });
+  it('a plain piece breaks in its own colour, a little paler: never the white of the stock it was made of', () => {
+    const green = [0.028, 0.147, 0.06], white = [0.96, 0.95, 0.91], c = brokenColour({ ownColour: true, faceColor: white, coreColor: green } as { ownColour: boolean; coreColor: number[] });
+    for (let i = 0; i < 3; i++) { expect(c[i]).toBeGreaterThan(1.1 * green[i]); expect(c[i]).toBeLessThan(1.8 * green[i]); }
+    // (the core under a print is white already)
+    expect(brokenColour({ coreColor: white })).toEqual([1, 1, 1]);
+  });
+
+  it('a card dyed all through keeps its colour: paler along the lines, the same on average', () => {
+    // (what went wrong once: "no line here" was read as "on a line", and the whole card came out white)
+    const own = data.slice(), red = [0.42, 0.018, 0.022], pale = paler(red);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = Math.abs((x + 0.5) * mm - 20); own[4 * (y * W + x) + 3] = v < NO_CRACK_MM ? paleMm(v) : NO_CRACK_MM; }
+    const { map: made } = finish(sharpen({ width: W, height: H, data: own }, mm)), film = finish(cracksOf([made], W * mm, false, false))!, n = film.width * film.height, sum = [0, 0, 0];
+    let most = 0;
+    for (let k = 0; k < n; k++) {
+      const a = film.data[4 * k + 3] / 255;
+      most = Math.max(most, a);
+      // (as the shader lays it on: the picture, which is colour times cover, times the colour of its material)
+      for (let c = 0; c < 3; c++) sum[c] += srgbToLinear(film.data[4 * k + c] / 255) * pale[c] + red[c] * (1 - a);
+    }
+    expect(most).toBeGreaterThan(0.4); // (there is a line; so coarse a map covers half of its own dots)
+    const light = (v: readonly number[]): number => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2], mean = sum.map((v) => v / n);
+    expect(light(mean) / light(red)).toBeGreaterThan(0.97);
+    expect(light(mean) / light(red)).toBeLessThan(1.05);
+    for (let c = 0; c < 3; c++) { expect(pale[c]).toBeGreaterThan(red[c]); expect(pale[c]).toBeLessThan(1.6 * red[c] + 0.02); }
+    // (and the shader does lay it on so)
+    expect(traceWgsl('photo', new Set())).toContain('paint = c.rgb / over * (*body).color');
   });
   it('knows where the fold is, and that the rest is flat', () => {
     expect(made.folds[30 * W + 100]).toBe(1);
