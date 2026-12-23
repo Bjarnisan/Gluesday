@@ -84,7 +84,7 @@ const message = (e: unknown): string => (e instanceof Error ? e.message : String
 const deskOf = (p: Project): WorkSurface => workSurfaceForCanvas(p.canvas, p.desk?.left ? 'left' : 'right', useStore.getState().ui.theme);
 const sizeOf = (p: Project, a: PhotoAngle, long: number): { width: number; height: number } => pictureSize(a, ...shotSize(p, get().shot), long);
 /** Where the words on the card are, mm. */
-export const wordsOn = (p: Project): number[][] => p.layers.filter((l) => l.kind === 'text' && groupIndex(p.groups).visible(l)).flatMap((l) => {
+export const wordsOn = (p: Project): number[][] => p.layers.filter((l) => l.kind === 'text' && groupIndex(p).visible(l)).flatMap((l) => {
   const b = layerWorldBox(p, l), mm = 25.4 / p.canvas.dpi;
   return b ? [[b.x0 * mm, b.y0 * mm, b.x1 * mm, b.y1 * mm]] : [];
 });
