@@ -120,8 +120,8 @@ const seldom = (u: number, more = 1.7): number => Math.sign(u - 0.5) * Math.abs(
 export function whiteOf(a: Pick<PhotoAngle, 'white'>, night: number): V3 {
   const [warm, green] = a.white ?? [0, 0], lampLit = night > 0.5;
   // (bluish white has less red too, or it would be lilac; that happens in real photos, but as seldom as pink)
-  const pink = green < 0 && warm < 0 ? 0.3 * green : green;
+  const pink = green < 0 && warm < 0 ? 0 : green;
   // (by day it starts out a little warm: white paper itself is bluish, and in photos of it red and blue are about even)
-  const r = (lampLit ? 1.014 : 1.045) + WHITE_MISS * (warm * (lampLit ? 0.044 : warm > 0 ? 0.02 : 0.07) - 0.014 * pink), b = (lampLit ? 0.95 : 0.93) - WHITE_MISS * (warm * (lampLit ? (warm > 0 ? 0.2 : 0.08) : warm > 0 ? 0.16 : 0.13) + 0.013 * pink);
+  const r = (lampLit ? 1.014 : 1.045) + WHITE_MISS * (warm * (lampLit ? 0.044 : warm > 0 ? 0.02 : 0.09) - 0.014 * pink), b = (lampLit ? 0.95 : 0.93) - WHITE_MISS * (warm * (lampLit ? (warm > 0 ? 0.2 : 0.08) : warm > 0 ? 0.19 : 0.1) + 0.013 * pink);
   return [r, 1, b];
 }
