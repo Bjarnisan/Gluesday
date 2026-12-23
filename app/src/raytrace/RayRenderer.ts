@@ -47,6 +47,7 @@ import { takeTracer, tracerFor } from './photo/ready';
 import { RESTARTED } from './photo/take';
 import { exposureOf, flatOf, keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw, shareOut, turned, turnOf, whiteAt, type ShotLight } from './photo/light';
 import { addSecond, hazeIn, mainWay } from './photo/places/second';
+import { masksOf, sheetTriangles } from './photo/redraw/keepMask';
 import { lying, shaded, shadowSteps, standing } from './photo/places/shadow';
 import { colourWalls } from './photo/places/walls';
 import { tapePrograms } from './photo/programs';
@@ -456,7 +457,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
    */
   private photoTracer: ReturnType<typeof takeTracer> | null = null;
   /** The scene the photo tracer holds: what it was made for, and all but the camera of it. */
-  private staged: { key: unknown[]; view: RtScene['view']; /** How light it is, by angle (meter.ts). */ card: ReadonlyMap<string, number>; /** How much more light the camera takes in, for what is in the way of the lamp (places/shadow.ts). */ gain: number } | null = null;
+  private staged: { key: unknown[]; view: RtScene['view']; /** How light it is, by angle (meter.ts). */ card: ReadonlyMap<string, number>; /** How much more light the camera takes in, for what is in the way of the lamp (places/shadow.ts). */ gain: number; /** Every sheet by itself, for what "Make it more real" keeps (redraw/keepMask.ts). */ sheetsSeen: ReadonlyMap<string, Float32Array> } | null = null;
 
   /** What a photo of this card needs from the driver, asked for before anything else (it takes seconds and runs beside the page). */
   photoSoon(project: Project, warm: Promise<void>, needs: ReadonlySet<Need> = needsOfCard(project), desk?: WorkSurface, folded?: FoldedShot, doors: readonly OpenDoor[] = [], calendar: CalendarShot | null = null): void {
@@ -557,7 +558,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       return t;
     };
     if (!this.staged || !same(this.staged.key, key)) {
-      const rt = await lay(pxPerMm, view);
+      const rt = await lay(pxPerMm, view), sheetsSeen = sheetTriangles(rt.meshes);
       const room = this.rooms.bare(input.project, rig, roomYaw(rig, lamps.key) - turn, environmentDef('daylight-window')!);
       for (let i = 0; i < room.data.length; i++) if (i % 4 < 3) room.data[i] *= warm[i % 4] * lamps.roomTint[i % 4];
       if (take) colourWalls(room.data, room.size, mainWay(lamps), (k) => hash01(id, 'walls', k));
@@ -589,12 +590,13 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       this.staged = null;
       if (this.kit.gl.isContextLost()) throw new Error(RESTARTED); // (its pictures would be empty)
       t.setScene({ ...rt, lights: lamps.lamps, rigLights: lamps.suns, sky, room: undefined, exposure: 0.89 / Math.max(1e-6, white), camera: own.camera }, width, height, { bounces: 16 }, { sheets, pictures });
-      this.staged = { key, view, card, gain };
+      this.staged = { key, view, card, gain, sheetsSeen };
     } else {
       const held = await tracer();
       held.setLights(lamps.lamps, lamps.suns);
       held.setView(view, width, height, own.camera);
     }
+    on?.mask?.(masksOf(this.staged!.sheetsSeen, input.project, own.camera, width, height));
     const t = await tracer();
     // (never more than white paper can take: what the shot lets in on top of the meter burns nothing out)
     t.bright = (take && !angle.clean ? Math.min(0.97, angle.bright * metered(this.staged!.card.get(angle.id) ?? 0, night)) : angle.bright) * this.staged!.gain / taken;

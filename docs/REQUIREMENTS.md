@@ -5481,6 +5481,23 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Folding cards (4f059a8c): the photo window asks "How is the card?" and photographs the card standing, open or closed; `app/src/raytrace/shape/standing.ts`, docs/RAYTRACING.md "A card that folds". Open: doors, pop-ups and advent calendars still come out flat and the window says so; the fold of a crumpled card is too straight.
 - Things on the table (team/photo-things): a switch, off unless asked for, lays a pencil, offcuts, scissors, glue and the like round the card; `app/src/raytrace/photo/__tests__/things.test.ts`, docs/RAYTRACING.md "Taking a photo". Scissors remade after "they look fake": black adult pair only, judged blind beside real photographs; child and orange pairs built or tried but not good enough; blades no longer flat white (checked under six lights, 23 Dec), still smoother than real steel.
 
+**RND-181 · A finished photo can be made more real by the installed picture generator** — *Built* (owner: team/redraw) · user
+
+- After a photo, "Make it more real" in two strengths, in plain words; the exact photo is kept beside the new one, "Try again" draws it with another seed, either can be saved. The window says that a picture generator redraws the photo and may change small things. Without the model or the helper program the choice is left out, with the reason. The words to the model follow the chosen light and table. Nothing is downloaded.
+- Source: the owner, 23 Dec: "is there a way to get that to make a realistic version of the card?", "add some noise to it for the image gen model to fix", "98% noise and an image as example?".
+- Evidence: `backend/ai/redraw.py`, `backend/tests/redraw_test.py`, `app/src/raytrace/photo/redraw/`, docs/RAYTRACING.md "Making a photo more real".
+
+**RND-182 · Photos on the card are never redrawn** — *Built* (owner: team/redraw) · deduced
+
+- Where a photo piece is seen (a face above all), the pixels of the exact photo are put back, only made as light or dark as their surroundings.
+- Source: RND-181; a redrawn face is another person.
+- Evidence: `redraw/keepMask.ts`, `redraw/compose.ts`, `redraw/__tests__/redraw.test.ts` "photos put back".
+
+**RND-183 · A redrawn photo that is not the same card says so** — *Built* (owner: team/redraw) · deduced
+
+- A piece that is gone, new or of another colour is found; it is drawn again up to twice by itself, and then the window says where to look.
+- Source: RND-181.
+- Evidence: `redraw/check.ts`, its tests. Misses: a change of shape or of a letter smaller than about a fifth of a centimetre on the card, anything on the table, and a small mark of the generator's own (one passed: a fleck after a full stop, "More" on a card of handwriting).
 **RND-184 · Paper keeps the marks of being bent and folded** — *In progress* (owner: team/ray-shape, team/ray-matter) · user
 
 - Dents in paper are flat faces and small sharp ridges of very different sizes, never smooth round hills of one size. A fold breaks and loosens fibres: the crease stays as a rough, slightly paler line, and the sheet never lies quite flat again after it is opened, flattened or moved.

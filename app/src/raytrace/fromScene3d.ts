@@ -325,10 +325,12 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
   for (const [n, s] of sc.sheets.entries()) {
     yield;
     addInks(n);
-    const m = s.material;
+    const m = s.material, first = out.length, of = s.kind === 'card' ? 'card' : (s.layerId ?? undefined);
+    const tag = (): void => { for (let i = first; i < out.length; i++) out[i] = { ...out[i], layerId: of }; };
     if (o.films && m.decal) {
       const film = o.films.get(s.id);
       if (film) addFilm(s, film);
+      tag();
       continue;
     }
     if (s.kind === 'film') continue;
@@ -362,6 +364,7 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     if (edge?.felt) out.push({ ...edge.felt, material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color, 0.02)) }) });
     if (edge?.ripped) out.push({ ...edge.ripped, material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color)) }) });
     if (edge?.hairs) out.push({ ...edge.hairs, material: add({ ...look.wall, thicknessMm: FIBRE_MM, ...(m.cut === 'torn' ? { color: feltColour(paleFibres(look.wall.color)) } : {}) }) });
+    tag();
   }
   yield;
   addInks(Infinity);
