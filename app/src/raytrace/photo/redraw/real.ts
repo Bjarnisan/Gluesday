@@ -5,8 +5,8 @@
 import { create } from 'zustand';
 import type { PixelImage } from '../../../engine/renderModes';
 import { sameness, type Sameness } from './check';
-import { generatorState, redrawPicture, type Way } from './client';
-import { compose } from './compose';
+import { generatorState, redrawPicture, workSize, type Way } from './client';
+import { compose, detailBack } from './compose';
 import type { KeepMask } from './keepMask';
 
 export type StrengthId = 'little' | 'more' | 'most';
@@ -86,7 +86,8 @@ export async function makeReal(exact: PixelImage, scene: Scene): Promise<void> {
       const loaded = watchLoading(said, stop.signal);
       const redrawn = await redrawPicture(exact, s.how, s.noise, newSeed(), scene.words, stop.signal).finally(loaded);
       if (stop.signal.aborted) return;
-      const picture = compose(exact, redrawn, scene.keep), found = sameness(exact, picture, scene.keep, scene.card);
+      const [sent] = workSize(exact.width, exact.height);
+      const picture = compose(exact, detailBack(exact, redrawn, exact.width / sent), scene.keep), found = sameness(exact, picture, scene.keep, scene.card);
       if (!best || found.same || off(found) < off(best.found)) best = { picture, found };
     }
     set({ result: best!.picture, found: best!.found, show: 'real' });

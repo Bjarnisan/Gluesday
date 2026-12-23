@@ -68,6 +68,43 @@ export function softMask(keep: KeepMask, radius: number): Float32Array {
   return out;
 }
 
+/** A blur of one box along rows and columns. */
+function boxed(v: Float32Array, width: number, height: number, r: number): Float32Array {
+  const out = Float32Array.from(v), row = new Float32Array(Math.max(width, height));
+  const line = (start: number, step: number, len: number): void => {
+    for (let i = 0; i < len; i++) row[i] = out[start + i * step];
+    let sum = 0;
+    for (let i = -r; i <= r; i++) sum += row[Math.min(len - 1, Math.max(0, i))];
+    for (let i = 0; i < len; i++) {
+      out[start + i * step] = sum / (2 * r + 1);
+      sum += row[Math.min(len - 1, i + r + 1)] - row[Math.max(0, i - r)];
+    }
+  };
+  for (let y = 0; y < height; y++) line(y * width, 1, width);
+  for (let x = 0; x < width; x++) line(x, width, height);
+  return out;
+}
+
+/**
+ * A picture redrawn smaller than the exact one has lost the finest detail: it comes back from the exact one, but only where the two show
+ * the same thing at the coarser size (elsewhere it would be a ghost of what was there). `small`: how many times smaller it was drawn.
+ */
+export function detailBack(exact: PixelImage, redrawn: PixelImage, small: number, share = 0.8): PixelImage {
+  if (small < 1.15) return redrawn;
+  const { width, height } = exact, n = width * height, r = Math.max(1, Math.round(small / 2));
+  const was = Float32Array.from({ length: n }, (_, p) => light(exact.data, 4 * p)), is = Float32Array.from({ length: n }, (_, p) => light(redrawn.data, 4 * p));
+  const soft = boxed(boxed(was, width, height, r), width, height, r);
+  // (another light is taken out by one number for the whole picture; what is left apart round a dot, as a share of its lightness)
+  const k = Float32Array.from({ length: Math.ceil(n / 37) }, (_, i) => (is[37 * i] + 1) / (soft[37 * i] + 1)).sort()[Math.floor(n / 74)] ?? 1;
+  const far = boxed(Float32Array.from(is, (v, p) => Math.abs(v - k * soft[p]) / (soft[p] + 20)), width, height, 2 * r);
+  const data = Uint8Array.from(redrawn.data);
+  for (let p = 0; p < n; p++) {
+    const w = share * Math.exp(-((far[p] / 0.18) ** 2)), add = w * (was[p] - soft[p]);
+    for (let c = 0; c < 3; c++) data[4 * p + c] = Math.min(255, Math.max(0, redrawn.data[4 * p + c] + add));
+  }
+  return { width, height, data };
+}
+
 /** Both pictures and the mask have the same size. */
 export function compose(exact: PixelImage, redrawn: PixelImage, keep: KeepMask | null): PixelImage {
   const { width, height } = exact;

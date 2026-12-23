@@ -3,7 +3,7 @@ import type { PixelImage } from '../../../../engine/renderModes';
 import type { RtCamera } from '../../../scene';
 import { sameness } from '../check';
 import { workSize } from '../client';
-import { compose } from '../compose';
+import { compose, detailBack } from '../compose';
 import { keepMask, smoothOut, type KeepMask } from '../keepMask';
 
 const W = 300, H = 400;
@@ -73,6 +73,24 @@ describe('photos put back', () => {
   });
   it('without photos it is the redrawn picture', () => {
     expect(compose(exact, redrawn, null).data).toEqual(redrawn.data);
+  });
+});
+
+describe('fine detail', () => {
+  const grain = card([base[0]]);
+  for (let p = 0; p < W * H; p++) for (let c = 0; c < 3; c++) grain.data[4 * p + c] += (p + ((p / W) | 0)) % 2 ? 6 : -6;
+  const flat = card([base[0]]);
+  const at = (px: PixelImage, x: number, y: number) => px.data[4 * (y * W + x)];
+
+  it('comes back where the redrawn picture shows the same', () => {
+    const out = detailBack(grain, flat, 2);
+    expect(at(out, 201, 300) - at(out, 200, 300)).toBeGreaterThan(6);
+  });
+  it('not where it shows something else, and not when nothing was made smaller', () => {
+    const other = card([base[0], [150, 250, 100, GREEN]]);
+    const out = detailBack(grain, other, 2);
+    expect(Math.abs(at(out, 201, 300) - at(out, 200, 300))).toBeLessThan(2);
+    expect(detailBack(grain, flat, 1)).toBe(flat);
   });
 });
 
