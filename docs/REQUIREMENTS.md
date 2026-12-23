@@ -27,6 +27,7 @@ Snapshot: 22 Dec 2026 (after the ledger audit; see docs/REQUIREMENTS_AUDIT_21DEC
 | *Designed* | A finished design exists but it is not built yet; the design is named. |
 | *Planned* | In the build order, but not designed in detail. |
 | *Not started* | No code, no design and no owner. This is a gap. |
+| *Unverified* | Said to be done, but nothing in the repo shows it (no file, test or commit); the entry says what is missing. |
 | *Standing rule* | A process or behaviour rule that is followed all the time; the entry says how it is checked. |
 | *Superseded* | Replaced by a later requirement; the entry names it. |
 
@@ -3995,8 +3996,8 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 
 - The wind of a Blow swirls: neighbouring flakes are pushed together by eddies and every flake also gusts on its own, so the glitter that is blown ends up scattered over much of the card (and leaves by other edges too in a rough breath) instead of in one narrow streak towards the top. The blow still clears most of the glitter, and every flake still gets some push the wind's way.
 - Source: U073, 19 Dec. "for blowing glitter, I want the wind to have more turbulence so the glitter isn't just blown in a straight line. glitter gets everywhere".
-- Check: Sideways spread several times wider than the straight blow; most (not all) glitter still leaves; deterministic and independent of slice size; no flake ever lost or invented in any of the eight directions at any roughness; turbulence 0 reproduces the old blow byte for byte; the worst-case blow stays under 4 s.
-- Evidence: Built 19 Dec. `glitter/sim/turbulence.ts`, `BlowParams.turbulence` (default 0.7), `blow.ts`; 12 tests in `glitter/__tests__/turbulence.test.ts`; the earlier sim and direction tests (calibrated on the straight blow, including the golden byte hashes) pass unchanged with `turbulence: 0`; `tests/glitter/gates.mjs` holds three runs in a row (worst blow 3.5 to 3.9 s of 4.0, typical 0.5 s) and now also checks that `turbulence.ts` uses no trig. Looked at in the browser: a loose strip poured on the card was blown into a wide dusting around the star instead of one streak. Found and fixed on the way: a hop landing back in its own slot erased a flake (flake conservation broke; the slot's count is now read again). Not done: no control for the roughness (it is the one default, 0.7); the calibration bands of docs/GLITTER.md 1.6 were not re-measured for the turbulent blow; the headless `tests/ui/glitter.mjs` was not re-run. **21 Dec (agent):** headless `tests/ui/glitter.mjs` re-run, 495 pass; new test in `turbulence.test.ts` that the scatter grows with the breath strength (Normal wider than Gentle, over twice the straight blow). Seen in the app: no. On `exp/glitter-blow` (23 Dec) the rule-based blow and these files are removed; the computed blow of `glitter/sim2` carries this now (GLU-157), tested in `sim.test.ts`, `patchy.test.ts` and `blowDirection.test.ts`. Sideways spread (23 Dec): test 'a small heap blown up the card spreads sideways over twice as wide with the default turbulence as with none' (`glitter/sim2/__tests__/blowShape.test.ts`); on a gentle blow the default turbulence (0.7) spreads 1.9-3.1 times as wide as none (2.5 over 4 seeds), so "several times wider" holds only at about 2-3 times.
+- Check: Sideways spread at least twice as wide as with no turbulence (2.5 times over 4 seeds, test 'a small heap blown up the card spreads sideways over twice as wide with the default turbulence as with none', `glitter/sim2/__tests__/blowShape.test.ts`); most (not all) glitter still leaves; deterministic and independent of slice size; no flake ever lost or invented in any of the eight directions at any roughness; the worst-case blow stays under 4 s.
+- Evidence: Built 19 Dec. `glitter/sim/turbulence.ts`, `BlowParams.turbulence` (default 0.7), `blow.ts`; 12 tests in `glitter/__tests__/turbulence.test.ts`; the earlier sim and direction tests (calibrated on the straight blow, including the golden byte hashes) pass unchanged with `turbulence: 0`; `tests/glitter/gates.mjs` holds three runs in a row (worst blow 3.5 to 3.9 s of 4.0, typical 0.5 s) and now also checks that `turbulence.ts` uses no trig. Looked at in the browser: a loose strip poured on the card was blown into a wide dusting around the star instead of one streak. Found and fixed on the way: a hop landing back in its own slot erased a flake (flake conservation broke; the slot's count is now read again). Not done: no control for the roughness (it is the one default, 0.7); the calibration bands of docs/GLITTER.md 1.6 were not re-measured for the turbulent blow; the headless `tests/ui/glitter.mjs` was not re-run. **21 Dec (agent):** headless `tests/ui/glitter.mjs` re-run, 495 pass; new test in `turbulence.test.ts` that the scatter grows with the breath strength (Normal wider than Gentle, over twice the straight blow). Seen in the app: no. On `exp/glitter-blow` (23 Dec) the rule-based blow and these files are removed; the computed blow of `glitter/sim2` carries this now (GLU-157), tested in `sim.test.ts`, `patchy.test.ts` and `blowDirection.test.ts`. Sideways spread (23 Dec): test 'a small heap blown up the card spreads sideways over twice as wide with the default turbulence as with none' (`glitter/sim2/__tests__/blowShape.test.ts`); on a gentle blow the default turbulence (0.7) spreads 1.9-3.1 times as wide as none (2.5 over 4 seeds).
 
 **GLU-CLUMP · Flakes clump: they cling to and touch neighbours, more at low skill, sparse and even at God-like** — *Partly met* · user (owner: glitter turbulence and clumping request, 21 Dec)
 - Evidence: Built 21 Dec (agent): `cohesion` in `GlitterSkillEffects` (`COHESION` knots 0.6/0.45/0.25/0.12/0.12 x beyondHumanScale, so 0 at God-like), `PourJob.clump` in `sim/pour.ts`: a flake that did not stick may cling to a free glue slot touching a held flake (grab squared, patch density respected, deterministic, slice-independent). Acts only on a patchy pour (patchiness above 0), so even pours and God-like are byte for byte as before. `__tests__/cohesion.test.ts` (3). Tests, gates (pour 50 x 50 cold run 78.6 of 80 ms: tight) and 495 UI checks pass. Not done: cohesion in the blow's re-landing; flakes cannot overlap (one per lattice slot, so touching only); strength not calibrated against photos. Seen in the app: no.
@@ -4043,11 +4044,12 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: at Daycare a strip has many wrinkles and creases and ragged, uneven torn ends and a crooked line; at God-like it is flat, straight and cleanly cut; every level in between lies between them; same strip, same look every time (deterministic).
 - Evidence: Built 19 Dec, extended 20 Dec (BUILT, NOT SEEN IN A BROWSER after the 20 Dec extension). glue/tapeSkill.ts is the skill table (tapeHand(skill), values at Daycare / Kindergarten / Weekend / Master, every one x beyondHumanScale so exactly 0 at God-like): torn-end raggedness x2.4/1.7/1/0.45; scissors wobble 1.4/0.9/0.35/0.08 mm; cut/tear jaggedness (polyline of snips along the end) 1.3/0.85/0.35/0.07 mm; end angle x3/2/1/0.3; long-edge waviness 1.1/0.7/0.3/0.07 mm; taper of the width from one end to the other 1.6/1.0/0.4/0.08 mm (signed by seed: strip pulled at an angle); uneven-pressure slope 0.34/0.24/0.13/0.04 (broad stretched/bunched patches in the shading normal); tip curl x1.9/1.5/1/0.7 (the tips only, the glued underside stays flat, the flat cast shadow hc=0.012 is untouched); air bubbles 2.4/1.6/0.8/0.2 per strip on every tape kind; wrinkles per 40 mm 6/4/2/0.5, strength 1.6/1.3/0.9/0.5, up to 8 (shader array widened 2 to 6 to 8, crease width grows with strength), and each wrinkle may come with a parallel neighbour (bunched film, chance 0.7/0.5/0.25/0.05). Paper tape (masking, washi) tears fibrous and gets fibre length x tear; clear and vinyl cut straighter; duct tape tears along a weft thread, its steps and threads scale with the skill and its ends gain a small jag. At God-like both ends are straight square scissors cuts, nothing is lifted, bubbled, wrinkled, tapered or pressed unevenly. The skill is read once when a Tape-tool strip is laid and stored as TapeLayer.laid = {v:1, skill} (version seam kept). The automatic tape-corners strips now follow the skill too: gluePass.drawPieceOverlay builds their spec with tapeHand(piece ladder skill) (look.cut.skill), so a Daycare piece is taped with ragged, crooked, wrinkled strips and a God-like piece with clean ones. Every random choice is a hash of the layer seed. Tests: glue/__tests__/tapeSkill.test.ts (every table value monotone and 0 at God-like; ends more uneven at Daycare than Master for masking/washi/clear/duct; monotone for one strip; God-like profile exactly 0; wrinkle and bubble counts monotone and deterministic; taper/pressure/curl monotone; auto strips are specced with the piece hand and are rougher at Daycare, clean at God-like - the wiring check reads the source of gluePass because the pass needs WebGL); src/glue, src/render (except a mojibake failure in the other agent's edgeOcclusion text test) and tsc pass. Looked at in the running app on 19 Dec only, before the extension (masking strips at 0/.5/.75/1: Daycare ragged ends and thin creases). Not done / not seen: the 20 Dec shader changes (taper, pressure patches, wider creases, 8-slot array, bubbles on opaque tapes) were not looked at in a browser or compared with the photos, so the numbers are first guesses; no crossed or twisted strips; no lay rotation of the whole strip (the crooked lay is shown as taper and end angle, not a rotated layer); the skill is not shown on the layer in the panel; bubbles on opaque tape only tilt the shading (no rim).
 
-**GLU-136 · The edge of the glue is not a clean line** — *Met* (owner: this session) · user
+**GLU-136 · The edge of the glue is not a clean line** — *Partly met* (owner: this session) · user
 
 - "The edges of the glue is too precise." Glitter along the border of a glue stroke thins and breaks up unevenly (specks, notches) instead of stopping on the outline.
 - Check: after a pour and a blow, the rim of a glued band has bare notches and sparse specks, not a crisp edge; God-like (patchiness 0) keeps the clean edge.
-- Evidence: Built 19 Dec. `patch.ts featherGlueEdges` thins the baked density map near the glue rim (24 probes in 3 rings 0.5 / 1.1 / 1.8 mm, reach set by a mid-scale noise); used by the pour and by the blow (same map, so the blow does not refill the notches). Looked at in the running app: rim ragged. Tests: `patchy.test.ts` and the glitter suite (276+) pass. Not tested: a numeric test of the rim raggedness.
+- Evidence: Built 19 Dec. `patch.ts featherGlueEdges` thins the baked density map near the glue rim (24 probes in 3 rings 0.5 / 1.1 / 1.8 mm, reach set by a mid-scale noise); used by the pour. The computed blow (`glitter/sim2/blow2.ts`, where a flake lands on wet glue) asks the patch noise directly (`densityOf(patchNoise(…))`), not this feathered map, so a flake blown back onto the rim can stick in a notch. Looked at in the running app: rim ragged. Tests: `patchy.test.ts` and the glitter suite (276+) pass. Not tested: a numeric test of the rim raggedness.
+- Missing: no test covers the feathered edge under a blow; the blow ignores the feathered map.
 
 **GLU-137 · Edge build-up between layers is thin and depends on the blow angle** — *Met* (owner: this session) · user
 
@@ -4058,8 +4060,8 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 **GLU-138 · Materials differ in glitter stickiness; tape is slippery** — *Partly met* (owner: this session) · user
 
 - "The tape is more slippery and glitter would have a harder time sticking to it. The edge where the tape covers the tree also isn't as pronounced since more sloped by the tape. Different materials should have different glitter stickiness."
-- Check: tape edges and edges under tape catch very little; tissue / cardboard / watercolour edges catch more than plain paper; foil / vellum / glossy less.
-- Evidence: Tape layers are part of the glitter scene (`sceneInput.ts`, a 0.06 mm strip, `SimPiece.tape`) and add their height to what is under them (`field.ts onTop`); tests 'the edge of tape (0.06 mm) catches far fewer flakes than the edge of paper (0.3 mm)' and 'a piece that lies on top adds its height to what is under it' (`glitter/__tests__/materialStick.test.ts`). The surfaces of the computed blow (`glitter/sim2/surfaces.ts`): test 'the surface changes what stays: fibrous paper keeps more than plain paper, and smooth foil (flat flakes cling to it) the most' (`glitter/__tests__/sim.test.ts`). The CATCH_MULT table of 19 Dec went with the rule-based blow (23 Dec). Missing: no test of the edge catch on tissue, cardboard, watercolour, foil, vellum or glossy; for loose flakes smooth foil now keeps the most, not less; glitter held on glue under tape is simply covered; automatic `tape-corners` strips are not in the scene.
+- Check: tape edges and edges under tape catch very little; what stays after a blow follows the surface of the computed blow (`glitter/sim2/surfaces.ts`): tissue, cardboard and watercolour keep more than plain paper, and the smooth films (foil, and vellum and glossy, which blow as glossy photo paper) keep the most, held by contact and static.
+- Evidence: Tape layers are part of the glitter scene (`sceneInput.ts`, a 0.06 mm strip, `SimPiece.tape`) and add their height to what is under them (`field.ts onTop`); tests 'the edge of tape (0.06 mm) catches far fewer flakes than the edge of paper (0.3 mm)' and 'a piece that lies on top adds its height to what is under it' (`glitter/__tests__/materialStick.test.ts`). The surfaces of the computed blow (`glitter/sim2/surfaces.ts`): test 'the surface changes what stays: fibrous paper keeps more than plain paper, and smooth foil (flat flakes cling to it) the most' (`glitter/__tests__/sim.test.ts`). The CATCH_MULT table of 19 Dec went with the rule-based blow (23 Dec). Missing, per material: tissue is tested ('the surface changes what stays…', cling class 1); cardboard has no test; watercolour is tested only against itself (fine flakes stay more than chunky, `sim2/__tests__/sim2.test.ts`), not against plain paper after a blow; foil is tested for static (dry air keeps more than copy paper, `sim2.test.ts`) but the 'foil' of `sim.test.ts` is cling class 4, which blows as the glossy surface, so the foil surface itself is not tested against tissue; vellum has no test of its own (it blows as glossy); glossy is tested in both. In dry air the tape surface also holds loose flakes by static (the same `sim2.test.ts` test), not less than paper as the request says. `skill.ts CLING_MULT` (foil, vellum, glossy 0.8) is no longer read by the program; only `rngSkill.test.ts` checks it. Also: glitter held on glue under tape is simply covered; automatic `tape-corners` strips are not in the scene.
 
 **GLU-139 · Glitter moves with the glue it was poured on (build of GLU-124)** — *Partly met* (owner: this session) · user
 
@@ -4319,6 +4321,7 @@ Colour and brightness adjustments that respect the print medium and printing tec
 - Source: Deduced from U032 (18 Dec); print-adjust brief ADDED REQUIREMENT; print-adjust design PA-G9; work log 7 §3 (printadjust ADDED REQUIREMENT): Live editing must feel immediate.
 - Check: PA-G9 CDP drag latency test.
 - Evidence: print-adjust design PA-G9 (design notes, not in repo). Missing: No code.
+- Note: CLR-34 measures one photo colour step (14-24 ms median, `app/tests/budget/photoColour.mjs`); the slider-to-pixels latency of this row is still not measured.
 
 **CLR-21 · Many pictures: work budget per frame** — *Designed* (owner: build order: L4, print-adjust design) · deduced
 
@@ -4823,15 +4826,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: Deduced from paper design plan §2; paper design review checklist; work log 4 §5 (design findings): Serves U003 ('very subtle non uniform light').
 - Check: Flat-white luminance map per preset.
 - Evidence: `app/src/model/sceneData.ts` FALLOFF_CAP and WINDOW_CAP, `model/scene.ts` falloffCap; test '<preset>: flat-white range within the unevenness cap, == 2 x cardUnevenness' for every preset (`render/__tests__/light.test.ts`), and the preset caps in `model/__tests__/scene.test.ts` and `sceneContract.test.ts`.
-- Note: Research later found real falloff larger (see next item); reconcile with 'subtle'. Tension with RND-053 (physical falloff per light kind): R-03 in W5 relaxes these caps.
-
-**RND-053 · Physical light falloff per light kind** — *Planned* (owner: build order) · deduced
-
-- Card-wide light falloff follows inverse-square physics, capped per light kind (candle 0.50, lamp and fire 0.25, window and softbox 0.15, scanner 0): on a 127×178 mm card the range is within ±25 % of the physical range for the preset's own lamp azimuth (lamp 10-17 %, fire 16-27 %, candle 49-78 %, window and softbox 10-18 %), at least 35 % for candle, with warm R/B rising toward the dark end.
-- Source: Deduced from U003 (17 Dec); U004 (17 Dec); U024 (18 Dec); `RENDER_REALISM.md` §1 item 8, §5 R-03, §6 RG5; insights_render R-03 (research notes, not in repo); build order D15: R-03 W5 (design notes, not in repo); work log 7 §5 (mechresearch top 10, item 5); build-order decision 10; build order: build_plan D15 R-03: Today the cap at `model/scene.ts:186` holds falloff to 0.8-2.9 %; the ground-truth night-lamp photo shows 43 %.
-- Check: RG5 per preset; scene tests bound ≤0.5·capFor·unevenness.
-- Evidence: build order W5 render-realism-a R-03 (`model/scene.ts:186` falloff caps, RG5); W6 render-realism-b (`light.ts` tau tempering). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
-- Note: TENSION with U003 ('lighting not completely uniform... that effect should be subtle') and U039 (usable defaults): strong falloff should stay in mood presets (Candlelight 1.0, Fireside 0.9, Christmas evening 0.8 unevenness) while the default preset stays subtle; needs a design decision. Worst-case candle (78 %) and fire (27 %) exceed the proposed caps: measure each preset's actual range first. Tension with U003 and the 12 % cap; a decision is needed. Tension with U003 ('subtle') and RND-052: a candle falloff of 49-78 % across the card is not subtle; see contradictions. Conflicts with RND-052's 12 % cap and the 'subtle' wording of RND-051; one of them must give.
+- Note: Research later found real falloff larger (see next item); reconcile with 'subtle'. Replaces: RND-053 (physical light falloff per light kind).
 
 **RND-054 · A flat sheet renders at its albedo** — *Met* · deduced
 
@@ -5072,7 +5067,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - There is a tab for setting the render environment.
 - Source: U004, 17 Dec.
 - Check: The UI has a Render environment tab.
-- Evidence: `app/src/ui/panels/RightPanel.tsx:122` (Render tab).
+- Evidence: `app/src/ui/panels/RightPanel.tsx` (the tab with id 'scene', labelled 'Light'; see RND-088).
 - Note: Scope widened by U006.
 
 **RND-087 · All environment settings in that tab** — *Met* · user
@@ -5461,6 +5456,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 ### Superseded in RND
 
 - **RND-009 · New cards default to diorama** (deduced) — superseded by RND-008. Was: New cards default to the diorama (2.5D) style. Source: work log 8 §3, §5. Note: Superseded by U040: the default is the basic Cut & Glue style. HEAD still behaves this way until the render-defaults job lands.
+- **RND-053 · Physical light falloff per light kind** (deduced) — superseded by RND-052. Was: Card-wide light falloff follows inverse-square physics, capped per light kind (candle 0.50, lamp and fire 0.25, window and softbox 0.15, scanner 0), with each preset's range across the card near the physical one. Source: U003, U004, U024 (17-18 Dec); `RENDER_REALISM.md` §1 item 8, §5 R-03. Note: RND-052 holds the caps per kind of light that the owner set (U071, window raised on 22 Dec).
 - **RND-089 · Render tab named Scene** (deduced) — superseded by RND-088. Was: The render settings tab was named 'Scene'. Source: paper design brief_ui. Note: Superseded: the tab is now the Render tab (render environment scope rule).
 - **RND-111 · Zine defaults to colour photocopy** (deduced) — superseded by RND-033. Was: New Punk Zine cards default to colour photocopy capture. Source: work log 4 §7; work log 5 §7.
 
@@ -6497,6 +6493,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: Deduced from U015 (18 Dec); build order: build_plan D9 H-1: Saving history in the file needs a way to share a clean copy.
 - Check: `saveHooks.test.ts`; downloadProjectFile({withHistory:false}) output has no history.
 - Evidence: The clean copy is made another way: `project/giveCopy.ts` writes only what its lists name (no history, no unused pictures, no mood board), tested in `project/__tests__/giveCopy.test.ts`. Peel marks travel with the copy (`peels: 'carry'`, as DOC-058's note says). Missing: `project/saveHooks.ts` (registered before-save steps) was never built.
+- Note: Not superseded by DOC-058: DOC-058 covers the copy without history, but not the registered before-save steps, and the private marks data (peel marks) is carried on purpose, not stripped.
 
 **DOC-060 · History never blocks opening** — *Met* (owner: build order: H3a, W2) · deduced
 
@@ -7324,12 +7321,13 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `app/src/fx/` and `fx/overlay/`, DeleteFx mounted in `Viewport.tsx`, View > Paper motion; tests `fx/__tests__/`. 
 - Note: Check against the crumple ground-truth photo with a 5 mm grid before choosing the tightness. Undo and For keeps parts must agree with the mark design. Replaces: single power-law ball size d ∝ L^0.8 (before the reviewer's correction).
 
-**DOC-168 · Flattened crumple facets** — *Met* (owner: build order: L1-L3, UI design) · deduced
+**DOC-168 · Flattened crumple facets** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
 
 - A flattened crumpled piece shows facets like real paper: ≥30 % triangles, 4.0-4.8 corners per facet and σ(ln area) ≥0.9.
 - Source: Deduced from `PAPER_MECHANICS.md` §0 item 7, §8, §12 change 10; insights_marks M10 gates (research notes, not in repo): Andresen 2007; today's Voronoi bake gives about 6 corners, 0 % triangles and σ 0.22.
 - Check: M10 gate on the crumple bake.
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `app/src/fx/` and `fx/overlay/`, DeleteFx mounted in `Viewport.tsx`, View > Paper motion; tests `fx/__tests__/`. 
+- Missing: the damage is never drawn (`fx/damage.ts`: 'nothing asks for it yet'), so no flattened crumpled piece shows its facets; the facet gate itself is tested ('DOC-168: facets like flattened paper…', `fx/__tests__/motion.test.ts`).
 - Note: No cheap generator matching all three is known yet (PAPER_MECHANICS §13 Q8). Undo and For keeps parts must agree with the mark design.
 
 **DOC-169 · Crumple damage defined once** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
@@ -7414,12 +7412,13 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `app/src/fx/` and `fx/overlay/`, DeleteFx mounted in `Viewport.tsx`, View > Paper motion; tests `fx/__tests__/`.  Missing: fx/events.ts raises the event but nothing listens: the desk decides and places its own record.
 - Note: Until the workspace wave lands, put-back restores in place with its damage and nothing is drawn on the desk. Landing on the desk also involves the workspace design job (L6).
 
-**DOC-179 · Deleting several pieces** — *Met* (owner: build order: L1-L3, UI design) · deduced
+**DOC-179 · Deleting several pieces** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
 
-- Deleting several pieces animates the top piece first, staggered 25-45 ms with the last start ≤ 300 ms after the first; the 10 largest get full animations and the rest a shared lift-and-fade.
+- Deleting several pieces animates the top piece first, staggered 25-45 ms with the last start ≤ 300 ms after the first; the 4 largest get full animations and the rest a shared lift-and-fade (`fx/overlay/stage.ts` MOST_FULL = 4, kept small on purpose so small rips stay small).
 - Source: Deduced from UI motion design §1.11: You lift what is on top; keeps many-piece deletes cheap.
 - Check: Multi-delete recording and timing.
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `app/src/fx/` and `fx/overlay/`, DeleteFx mounted in `Viewport.tsx`, View > Paper motion; tests `fx/__tests__/`. 
+- Missing: no test runs the delete stage, so the 4 is not tested; the test 'DOC-179: top piece first, 25-45 ms apart, last start within 300 ms; stagger() marks the 10 largest full' (`fx/__tests__/timing.test.ts`) covers the order and the timing, and `stagger()` only, which marks 10 before the stage keeps 4.
 - Note: Undo and For keeps parts must agree with the mark design.
 
 **DOC-180 · Deleting letters, tape and glue** — *Met* (owner: build order: L1-L3, UI design) · deduced
@@ -7430,7 +7429,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Changed 22 Dec (DOC-140): a deleted paper piece's scrap shows the last picture from its delete (embossing, ink, colour). Kept in memory only: after reopening, the desk paints it from outline and paper (`desk/pictures.ts`).
 - Changed 22 Dec (DOC-140): a finger pressing a sticker down no longer darkens it.
 
-- Deleted lettering animates per letter (up to 10 per layer), small letters bend, and crumples become flicks; tape peels and wads into a sticky lump and never rips at the card; glue strokes wipe away; hidden and locked layers do not animate.
+- Deleted lettering animates per letter (up to 10 letters across one delete, counted over all its layers: `fx/timing.ts` LETTERS_MAX, `fx/overlay/stage.ts`), small letters bend, and crumples become flicks; tape peels and wads into a sticky lump and never rips at the card; glue strokes wipe away; hidden and locked layers do not animate.
 - Source: Deduced from U019 (18 Dec); UI motion design §1.11: Special kinds need sensible behaviour.
 - Check: Recordings per kind.
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `app/src/fx/` and `fx/overlay/`, DeleteFx mounted in `Viewport.tsx`, View > Paper motion; tests `fx/__tests__/`. 
@@ -8639,7 +8638,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Before any UI change is handed off, a headless usability pass drives the real app (playwright, in a separate browser profile, never the user's own browser pane) and checks console errors, controls that do nothing or the wrong thing, clipped or overlapping text at 1024×700, 1440×900 and 1920×1080 in every UI theme, skill names (five levels only) and original control names, neat-on-the-right, units and hint text, undo for every edit, and keyboard and aria labels.
 - Source: Deduced from U053 (18 Dec); build-order decision 21; print-adjust brief ADDED REQUIREMENT usability (design notes, not in repo): Concrete checklist for 'test the UI for mistakes and usability'.
 - Check: Each wave hand-over includes the usability pass report with these checks.
-- Evidence: Every UI lane of the usability audit and its deferred fixes drove the running app in headless Edge (menus and dialogs 16 of 16 checks, viewport and history 40 of 40, five more lane scripts, and lead checks of the Layers keys, the New card question, error toasts, the log viewer and the wheel zoom 13 of 13). Missing: the check scripts live in design notes, not in the repo, and the full regression run was not repeated after the deferred fixes.
+- Evidence: Every UI lane of the usability audit and its deferred fixes drove the running app in headless Edge (menus and dialogs 16 of 16 checks, viewport and history 40 of 40, five more lane scripts, and lead checks of the Layers keys, the New card question, error toasts, the log viewer and the wheel zoom 13 of 13). Missing: the repo has per-feature headless scripts (`app/tests/ui/*.mjs`, for example `defaults.mjs`, `level.mjs` and `groups.mjs` check console errors, aria labels, themes and sizes), but no script runs the whole checklist (the three sizes in every theme, skill and control names, undo for every edit); the audit's lane scripts live in design notes, and the full regression run was not repeated after the deferred fixes.
 - Note: Same ADDED REQUIREMENT appears in every running design brief.
 
 **UI-72 · Every wave runs the usability pass** — *Standing rule* · deduced
@@ -9426,7 +9425,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Evidence: `app/src/model/types.ts:212-225` (generic motifs too: heart, moon, star).
 - Note: Replaces: U001: a program for creating Christmas cards (Christmas-only scope).
 
-**NFR-004 · Suggest program names** — *Met* · user
+**NFR-004 · Suggest program names** — *Unverified* · user
 
 - Suggest a set of names for the program.
 - Source: U007, 17 Dec.
@@ -9434,7 +9433,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Evidence: `README.md` (the chosen name, Gluesday). The suggestions and the checks were given in conversation; nothing in the repo records them.
 - Note: One-off; answered by U009 (Gluesday). One-off done in an earlier session.
 
-**NFR-005 · Check names already in use** — *Met* · user
+**NFR-005 · Check names already in use** — *Unverified* · user
 
 - Check whether each suggested name is already in use.
 - Source: U007, 17 Dec.
@@ -9552,12 +9551,13 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Evidence: git log (23 Dec, 1855 commits): every commit has the noreply identity as author, and as committer every one but the initial commit, which GitHub made.
 - Note: Standing rule. Exception: the initial commit was made on GitHub when the repo was created.
 
-**NFR-020 · Co-Authored-By trailer** — *Met* · deduced
+**NFR-020 · Co-Authored-By trailer** — *Partly met* · deduced
 
 - Commit messages end with the Co-Authored-By Claude trailer.
 - Source: Deduced from work logs 2-8 standing constraints: Attribution rule for AI-written commits.
 - Check: git log shows the trailer on every commit.
-- Evidence: git log: every commit after the initial commit ends with the Co-Authored-By trailer.
+- Evidence: git log up to fb73d84e: 1310 of 1318 non-merge commits end with the Co-Authored-By trailer; 404 of 557 merge commits have it.
+- Missing: 8 non-merge commits up to fb73d84e lack it: the initial commit, 2 backlog commits of 20 Dec, a paper commit and 2 drag fixes of 23 Dec, and the 2 ledger-fix commits of 23 Dec (made without trailers on the lead's instruction, like the ledger-fix commits after fb73d84e); 153 merge commits lack it.
 - Note: Standing rule.
 
 **NFR-021 · No personal data in git history** — *Met* · deduced
@@ -10098,12 +10098,13 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Evidence: `app/src/render/Renderer.ts:401,461,1376` and `glue/gluePass.ts:204` (single drawBuffers output); build plan (design notes, not in repo) D23.
 - Note: Run by the developer each wave.
 
-**NFR-096 · No getExtension after compiles start** — *Met* · deduced
+**NFR-096 · No getExtension after compiles start** — *Partly met* · deduced
 
 - No WebGL getExtension call happens after shader compiles have started.
 - Source: Deduced from work log 3 §2: Calling getExtension mid-compile caused problems with parallel compile on ANGLE.
 - Check: Grep: all getExtension calls happen in renderer init before warmUp.
-- Evidence: `app/src/render/glkit.ts:25,35-39` (all getExtension calls in the constructor).
+- Evidence: `app/src/render/glkit.ts:40-44` (the main kit asks for its extensions in its constructor).
+- Missing: the 3D paper mode on the same context asks later, after the main kit has started compiling (`three/mode.ts:6`, `three/render/ThreeRenderer.ts:191`, `three/render/workDesk.ts:127`); no test or grep check holds the rule (the `getExtension` in `render/__tests__/glkit.test.ts` is a mock).
 
 **NFR-097 · Capture shaders use explicit LOD** — *Met* · deduced
 

@@ -5,6 +5,7 @@
  * DEFECT REPRODUCTION, `it.fails` (it fails today, which keeps the suite green): the VHS and CRT screen looks draw with
  * 'render-present-look' / 'render-present-view-look' (Renderer.ts, look.kind > 0), which compile synchronously on first
  * use and are not in the idle list. When they are prefetched, vitest flags this test: change `it.fails` back to `it`.
+ * Change it together with render/__tests__/captureIdle.test.ts, which asserts the idle list is exactly four names.
  */
 import { describe, expect, it } from 'vitest';
 import { CAPTURE_IDLE_PROGRAMS_SRC } from '../../../render/capture/CaptureStage';
