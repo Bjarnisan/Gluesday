@@ -541,6 +541,9 @@ it is darker than the wood. So its haze sends most light on, a little aside (`HO
 thin glue is clear, a thick middle cloudy. Its shape comes from the glue gun study as it is (`GlueMesh.sim`), with its threads and air bubbles as lists
 (`matter/field.ts` draws them). A bubble mirrors at its rim (`glue-air`); smooth, each was a grain of hard points, so it is drawn a little dull, as through haze.
 Glue without the study's shape is rounded like a drop (`HOT` in `bead.ts`).
+A long thread is not clear like the body: drawn thin it cools at once and turns whitish. So it scatters a share of the light whatever its thickness (`THREAD_MILK`, more in
+some stretches than in others), lets only part through (`THREAD_PASS`) and has a shadow. Fitted to threads of clear glue in a photo (reference 06): 1.8 to 3.2 times as light as
+wood, 0.8 times as light as pale tape. In a photo of hot glue: 1.6 to 3.0 on dark green, 0.77 to 0.84 on white. Those real threads were not hot glue: no photo shows such close up.
 
 By candlelight and at the fireside a small flame
 lights a tall streak on the wall above it (`GLEAM_STREAK` in `gleam.ts`); glossy paper mirrors that, drawn wide since it is never quite even (`gleamWave`).
