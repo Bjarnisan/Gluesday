@@ -165,7 +165,7 @@ describe('cut-out lettering keeps its notches and counters from ladder .4 up', (
 });
 
 /** Holes a letter has; every other one has none. A G, C or S with a hole is one whose mouth is shut: it reads as an O. (The 4 is the open one.) */
-const HOLES: Record<string, number> = { A: 1, B: 2, D: 1, O: 1, P: 1, Q: 1, R: 1, a: 1, d: 1, o: 1, '0': 1, '6': 1, '8': 2, '9': 1, Æ: 1, Å: 1 };
+const HOLES: Record<string, number> = { A: 1, B: 2, D: 1, O: 1, P: 1, Q: 1, R: 1, a: 1, d: 1, o: 1, å: 1, '0': 1, '6': 1, '8': 2, '9': 1, Æ: 1, Å: 1, Ø: 2, ø: 2 };
 /** A way in narrower than this counts as shut, mm. */
 const SHUT_MM = 0.3;
 
@@ -191,7 +191,7 @@ function near(free: Uint8Array, g: Grid, i: number, r: number): boolean {
 }
 
 describe('a letter keeps its holes and its open mouths, from 5 mm up', () => {
-  const chars = CHARS + 'aegÅ';
+  const chars = CHARS + 'aegÅØø';
   const wrong = async (font: string, size: number, level: number, seeds = SEEDS, text = chars) => {
     const drawn: string[] = [], cut: string[] = [];
     for (const seed of seeds) {
@@ -217,6 +217,21 @@ describe('a letter keeps its holes and its open mouths, from 5 mm up', () => {
     for (const font of ['kinder-wobble', 'pinked-block', 'origami-facet', 'stencil-cut'])
       for (const size of [5, 12]) expect(await wrong(font, size, 0.5, [1234], 'GCSg35')).toEqual({ drawn: [], cut: [] });
   });
+});
+
+describe('a small child draws its letters shut', () => {
+  // (Daycare letters are to stay really hard to read. The share of letters with a wrong hole or a shut mouth was 31 to 39 % on 23 Dec)
+  for (const size of [5, 8, 12, 20])
+    it(`${size} mm: about a third of the letters at Daycare, far fewer at Kindergarten`, { timeout: 120_000 }, async () => {
+      const text = 'ABCDEGOQRS35689aegåøÅ', share = async (level: number) => {
+        let bad = 0;
+        for (const seed of SEEDS) (await letteringPieces(text, size, FONT, 'scissors', level, seed)).forEach((p, i) => { const h = holesOf(p, size), want = HOLES[text[i]] ?? 0; if (h.cut !== want || h.shut > want) bad++; });
+        return bad / (SEEDS.length * text.length);
+      };
+      const daycare = await share(0), kinder = await share(0.25);
+      expect(daycare).toBeGreaterThan(0.3);
+      expect(kinder).toBeLessThan(0.5 * daycare);
+    });
 });
 
 describe("a small child's lettering is hard to read, unevenly", () => {

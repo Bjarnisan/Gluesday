@@ -117,24 +117,33 @@ const BLOCK_DEFS: Record<string, GlyphDef> = {
   M: { w: 0.86, s: ['M0 1 L0 0 L0.43 0.58 L0.86 0 L0.86 1'] },
   V: { w: 0.78, s: ['M0 0 L0.31 1 L0.47 1 L0.78 0'] },
   W: { w: 1.04, s: ['M0 0 L0.24 1 L0.52 0.34 L0.8 1 L1.04 0'] },
+  N: { w: 0.7, s: ['M0 1 L0 0 L0.7 1 L0.7 0'] },
+  K: { w: 0.66, s: ['M0 0 L0 1', 'M0.64 0 L0.05 0.55', 'M0.24 0.4 L0.66 1'] },
+  '&': { w: 0.7, s: ['M0.7 1 L0.18 0.36 L0.22 0.06 L0.42 0.02 L0.5 0.24 L0.06 0.66 L0.14 0.96 L0.44 0.98 L0.66 0.6'] },
+};
+
+/** The same from the hand of somebody who thinks of the way in. */
+const OPEN_DEFS: Record<string, GlyphDef> = {
+  ...BLOCK_DEFS,
   // (the way into a letter stays open: with the round ends of the thin alphabet, strokes this fat meet again and make a ring of it)
   G: { w: 0.86, s: ['A0.43 0.5 0.43 0.5 -68 -337.5 L0.86 0.54 L0.56 0.54'] },
   S: { w: 0.62, s: ['M0.58 0.01 L0.3 0 A0.3 0.25 0.29 0.25 -90 -270 L0.31 0.5 A0.31 0.75 0.31 0.25 -90 90 L0.03 0.99'] },
   '3': { w: 0.6, s: ['M0.03 0.01 L0.29 0 A0.29 0.25 0.28 0.25 -90 90', 'M0.2 0.49 L0.29 0.49 A0.29 0.745 0.31 0.255 -90 90 L0.02 0.99'] },
+  // (wider than an O: the stroke across it leaves two holes to cut)
+  Ø: { w: 1.08, s: ['A0.54 0.5 0.54 0.5 -90 270 Z', 'M1.02 -0.04 L0.06 1.04'] },
   // (the tail starts on the ring: further in it cuts the hole in two)
   Q: { w: 0.88, s: ['A0.44 0.5 0.44 0.5 -90 270 Z', 'M0.68 0.84 L0.92 1.08'] },
   // (no room for a hole in the closed one: it came out as a solid triangle on a stick)
   '4': { w: 0.68, s: ['M0.05 0 L0 0.6 L0.68 0.6', 'M0.52 0.24 L0.52 1'] },
   '5': { w: 0.6, s: ['M0.56 0 L0.05 0 L0.04 0.47 L0.3 0.47 A0.3 0.735 0.3 0.265 -90 90 L0.02 0.99'] },
-  N: { w: 0.7, s: ['M0 1 L0 0 L0.7 1 L0.7 0'] },
-  K: { w: 0.66, s: ['M0 0 L0 1', 'M0.64 0 L0.05 0.55', 'M0.24 0.4 L0.66 1'] },
-  '&': { w: 0.7, s: ['M0.7 1 L0.18 0.36 L0.22 0.06 L0.42 0.02 L0.5 0.24 L0.06 0.66 L0.14 0.96 L0.44 0.98 L0.66 0.6'] },
 };
 
 /** Alternates for round strokes that are fat and drawn by a wobbly hand: an A with room for its hole, ends that keep clear of the next stroke. */
 const ROUND_DEFS: Record<string, GlyphDef> = {
   A: { w: 0.86, s: ['M0 1 L0.43 0 L0.86 1', 'M0.13 0.7 L0.73 0.7'] },
   G: { w: 0.86, s: ['A0.43 0.5 0.43 0.5 -54 -360 L0.52 0.52'] },
+  // (wider than an O: the stroke across it leaves two holes to cut)
+  Ø: { w: 1.08, s: ['A0.54 0.5 0.54 0.5 -90 270 Z', 'M1.02 -0.04 L0.06 1.04'] },
   S: { w: 0.62, s: ['A0.3 0.25 0.29 0.25 -42 -270 A0.31 0.75 0.31 0.25 -90 138'] },
   '3': { w: 0.6, s: ['A0.29 0.25 0.28 0.25 -140 90', 'A0.29 0.74 0.31 0.26 -90 138'] },
   '5': { w: 0.6, s: ['M0.56 0 L0.06 0 L0.03 0.46 A0.3 0.7 0.3 0.3 -125 130'] },
@@ -209,9 +218,13 @@ function parseStroke(src: string): SkelStroke {
 
 const PARSED = new Map<string, SkelGlyph>();
 
-export type SkelVariant = 'default' | 'block' | 'round' | 'ribbon';
+/** 'block' and 'round' are drawn with open letters; CHILD_VARIANT has the same alphabets without. */
+export type SkelVariant = 'default' | 'block' | 'block-child' | 'round' | 'ribbon';
 
-const VARIANT_DEFS: Record<SkelVariant, Record<string, GlyphDef> | undefined> = { default: undefined, block: BLOCK_DEFS, round: ROUND_DEFS, ribbon: RIBBON_DEFS };
+/** The alphabet of a small child, who draws a G as a ring and cuts it out as one (Daycare letters are hard to read). */
+export const CHILD_VARIANT: Partial<Record<SkelVariant, SkelVariant>> = { block: 'block-child', round: 'default' };
+
+const VARIANT_DEFS: Record<SkelVariant, Record<string, GlyphDef> | undefined> = { default: undefined, block: OPEN_DEFS, 'block-child': BLOCK_DEFS, round: ROUND_DEFS, ribbon: RIBBON_DEFS };
 
 function shapeFill(kind: 'heart' | 'star', w: number): Vec2[] {
   const pts: Vec2[] = [];

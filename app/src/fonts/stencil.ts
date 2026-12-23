@@ -17,7 +17,7 @@ import { type GlyphBox, type LetterEnv, type PlacedGlyph, drawnByHand, pieceFrom
 import { loadFaces, type FaceKey } from './fontFiles';
 import { orientCW, rasterizeRings, simplifyRing, traceMask } from './geom';
 import { profileKern, type FontImpl } from './layout';
-import { blockStroke, clipBand, distorter, mapRing, onOtherStroke, placeMat, skelGlyphFn, type SkelData, type SkelSpec } from './paperFonts';
+import { blockStroke, clipBand, distorter, mapRing, onOtherStroke, placeMat, drawnSpec, skelGlyphFn, type SkelData, type SkelSpec } from './paperFonts';
 import { placedRings, ttBox, ttKern } from './printFonts';
 import { SMALL_CAPS, sampleStroke, smallCapsScale } from './skeleton';
 
@@ -173,11 +173,9 @@ export function knifeFacets(rings: Ring[], capPx: number, seed: number, hand = 1
 
 export function makeStencilFont(): FontImpl {
   const spec = STENCIL_SPEC;
-  const bigGlyph = skelGlyphFn(spec);
   // small letters (below ~8.5 mm caps) are drawn lighter so the bowls of R, B, P, 8 stay open
-  const smallGlyph = skelGlyphFn({ ...spec, sw: spec.sw * 0.8 });
   // (lower case letters are small caps: 0.76 of the cap height)
-  const skelGlyph = (ch: string, env: LetterEnv) => (letterCapMm(ch, env) < 8.5 ? smallGlyph : bigGlyph)(ch, 1 - drawnByHand(env));
+  const skelGlyph = (ch: string, env: LetterEnv) => skelGlyphFn({ ...drawnSpec(spec, ch, env), sw: spec.sw * (letterCapMm(ch, env) < 8.5 ? 0.8 : 1) })(ch, 1 - drawnByHand(env));
   const TT: FaceKey = 'stardos-stencil-700';
   return {
     id: 'stencil-cut',

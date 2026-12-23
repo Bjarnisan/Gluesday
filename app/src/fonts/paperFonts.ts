@@ -11,7 +11,7 @@
 import type { FillSpec, PieceSource, Ring } from '../build/types';
 import type { PieceLook, RGB, Vec2 } from '../model/types';
 import { getPaperType } from '../model/papers';
-import { MASTER_LEVEL, ladderToResearch } from '../model/skill';
+import { MASTER_LEVEL, childScale, ladderToResearch } from '../model/skill';
 import { Rng, hashSeed } from '../util/random';
 import {
   type GlyphBox,
@@ -47,7 +47,7 @@ import {
   type Mat,
 } from './geom';
 import { profileFromPoints, type FontImpl } from './layout';
-import { getSkeleton, pointAt, polylineLength, sampleStroke, smallCapsScale, type Polyline, type SkelGlyph, type SkelVariant } from './skeleton';
+import { getSkeleton, pointAt, polylineLength, sampleStroke, smallCapsScale, CHILD_VARIANT, type Polyline, type SkelGlyph, type SkelVariant } from './skeleton';
 import { makePunchFont } from './punch';
 
 export interface SkelData {
@@ -154,11 +154,17 @@ export function skelGlyphFn(spec: SkelSpec) {
   };
 }
 
+/** How far letters are drawn the way a small child does it: 1 at Daycare, 0 from Kindergarten up. */
+const childDrawn = (env: LetterEnv): number => (env.ctx ? childScale(pieceLook(env).cut.skill) : 0);
+
+/** The font as this hand draws it: between Daycare and Kindergarten one letter after the other gets its way in (CHILD_VARIANT). */
+export function drawnSpec(spec: SkelSpec, ch: string, env: LetterEnv): SkelSpec {
+  const child = spec.variant && CHILD_VARIANT[spec.variant];
+  return child && hashSeed(1, 'way-in', ch) / 2 ** 32 < childDrawn(env) ? { ...spec, variant: child } : spec;
+}
+
 /** The glyph function of a font whose strokes end square at every level. */
-const plainGlyph = (spec: SkelSpec) => {
-  const glyph = skelGlyphFn(spec);
-  return (ch: string): GlyphBox | null => glyph(ch);
-};
+const plainGlyph = (spec: SkelSpec) => (ch: string, env: LetterEnv): GlyphBox | null => skelGlyphFn(drawnSpec(spec, ch, env))(ch);
 
 /** Caps as tall as this are drawn with the font's full stroke; the smallest ones, SMALL_CAP_MM, with this share of it. */
 const FULL_CAP_MM = 9, SMALL_CAP_MM = 5, SMALL_STROKE = 0.76;
@@ -172,8 +178,11 @@ export function strokeShare(ch: string, capMm: number): number {
 }
 
 /** The glyph function of a font that is cut out: skelGlyphFn with the stroke of strokeShare. */
-const cutGlyph = (spec: SkelSpec) => (ch: string, env: LetterEnv, flat = 0): GlyphBox | null =>
-  skelGlyphFn({ ...spec, sw: spec.sw * strokeShare(ch, env.capPx / env.pxPerMm) })(ch, flat);
+const cutGlyph = (spec: SkelSpec) => (ch: string, env: LetterEnv, flat = 0): GlyphBox | null => {
+  const share = strokeShare(ch, env.capPx / env.pxPerMm);
+  // (a small child draws them all as fat as it likes)
+  return skelGlyphFn({ ...drawnSpec(spec, ch, env), sw: spec.sw * (1 - (1 - share) * (1 - childDrawn(env))) })(ch, flat);
+};
 
 /** Per-letter skeleton transform: horizontal stretch + smooth hand-drawn distortion field. */
 export function distorter(spec: SkelSpec, seed: number, ampMul = 1): (p: Vec2) => Vec2 {
@@ -348,9 +357,8 @@ function makeBlockFont(id: string, spec: SkelSpec, pinked = false): FontImpl {
   const bigGlyph = cutGlyph(spec);
   // fat strokes plus the teeth eating in from both sides close the counters of small pinked
   // letters (R, A, B at 6-8 mm): a crafter cutting that small draws the letters lighter
-  const small = skelGlyphFn({ ...spec, sw: spec.sw * 0.72 });
-  const smallGlyph = (ch: string, _env: LetterEnv, flat: number) => small(ch, flat);
-  const glyph = (ch: string, env: LetterEnv) => (pinked && (smallCapsScale(ch) < 1 || env.capPx / env.pxPerMm < PINKED_SMALL_CAP_MM) ? smallGlyph : bigGlyph)(ch, env, 1 - drawnByHand(env));
+  const smallGlyph = (ch: string, env: LetterEnv, flat: number) => skelGlyphFn({ ...drawnSpec(spec, ch, env), sw: spec.sw * 0.72 })(ch, flat);
+  const glyph = (ch: string, env: LetterEnv) => (pinked && ((smallCapsScale(ch) < 1 && childDrawn(env) < 0.5) || env.capPx / env.pxPerMm < PINKED_SMALL_CAP_MM) ? smallGlyph : bigGlyph)(ch, env, 1 - drawnByHand(env));
   const polysFor = (g: PlacedGlyph, env: LetterEnv): Ring[] => {
     const d = g.box.data as SkelData;
     const hw = d.sw / 2;
