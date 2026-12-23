@@ -33,6 +33,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from ai.config import REFERENCES_DIR
+from ai.imageutil import FORMATS
 
 log = logging.getLogger("ccc.references")
 
@@ -172,7 +173,7 @@ def _size_of(p: Path) -> tuple[int, int]:
     try:
         from PIL import Image
 
-        with Image.open(p) as im:  # header only, no decode
+        with Image.open(p, formats=FORMATS) as im:  # header only, no decode
             w, h = im.size
             try:  # EXIF orientations 5-8 are displayed rotated by 90 degrees
                 if im.getexif().get(0x0112) in (5, 6, 7, 8):
@@ -235,7 +236,7 @@ def list_references() -> dict:
             if not images and not notes:
                 continue
             cats.append({"slug": slug, "title": _title_from_notes(notes, slug), "notes_md": notes, "images": images})
-    out = {"root": str(REFERENCES_DIR), "categories": cats, "thumb_widths": list(THUMB_BUCKETS)}
+    out = {"categories": cats, "thumb_widths": list(THUMB_BUCKETS)}
     if _cache is None or _cache[2] != out:
         global _json_cache
         _json_cache = None
@@ -317,7 +318,7 @@ def thumbnail(category: str, file: str, w: int) -> Path | None:
         from PIL import Image, ImageOps
 
         t0 = time.time()
-        with Image.open(src) as im0:
+        with Image.open(src, formats=FORMATS) as im0:
             if im0.width <= b and im0.height <= 2 * b and src.suffix.lower() in (".jpg", ".jpeg"):
                 return src  # already small: no point re-encoding
             im0.draft("RGB", (b, b))  # JPEG: decode at a reduced size (much faster)
