@@ -20,6 +20,7 @@ import { ambientColor, effectiveLighting, lightNorm } from '../render/light';
 import { EDGE_AO_REACH_MM, edgeOcclusionSoft } from '../render/edgeOcclusion';
 import { effectiveDefault } from '../state/pieceDefaults';
 import { boxesOverlap, layerFootprints } from '../engine/stacking';
+import { liesOnHotGlue } from './onHot';
 import { effectivePressing } from './contact';
 import type { PressInput } from './hotPress';
 import { hashSeed } from '../util/random';
@@ -939,6 +940,8 @@ export function createGluePass(kit: GLKit): GluePass {
       if (!gpu.glue) return;
       const type = piece.look.glue.type;
       if (!GLUE_TYPE_ID[type]) return;
+      // (a piece laid onto hot glue is held by that: none of its own glue, and no smears of it beside the piece)
+      if (liesOnHotGlue(ctx.layers, layer, piece, ctx.pxPerMm)) return;
       enter();
       try {
         drawGlueTex(ctx, gpu.glue, gpu.width, gpu.height, gpu.matrix, type, { wet: piece.look.glue.wet, seed: piece.seed, aging: piece.look.paper.aging, opacity: layer.layer.opacity, glitSeed: layer.layer.seed });

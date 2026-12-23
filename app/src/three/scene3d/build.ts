@@ -42,6 +42,8 @@ import { creaseHeights, type CreaseHeights } from '../../crumple/heights';
 import { bendRadiusMm, drapeSteps, GAP_MM, makeGrid, sampleGrid, smoothed, soften, stamp, supportUnder, type Grid } from './heightfield';
 import { glueSolids, hotGlueNear, isSolidGlue, raiseGround, type GlueSite } from './glue';
 import { isGlueMesh, type GlueMesh } from './glueMesh';
+import { liesOnHotGlue } from '../../glue/onHot';
+
 import { craftSolids, raiseOnCraft, type CraftSite } from './craft';
 import { prisms, type Block } from './solids';
 import { addFringe, fringeOf } from './fringe';
@@ -556,7 +558,8 @@ export class SceneBuilder {
         }
         const specs = piece ? this.specs(rl, piece, F, W, H, out).map((s) => this.holed(s)) : (shaped ? this.filmSpecs(rl, F, W, H, ppm, out) : this.flatSpec(rl, F, W, H)).map((s) => this.holed(s));
         // (a piece laid on hot glue is held by that: none of its own glue is there, no smears beside it and nothing under it)
-        const onHot = !!piece && specs.some((s) => s.kind === 'paper' && !s.decal && this.liesOnHot(s));
+        // (the photo knows it from the press; every view from the strokes that run under the piece, glue/onHot.ts)
+        const onHot = !!piece && (liesOnHotGlue(input.layers, rl, piece, ppm) || specs.some((s) => s.kind === 'paper' && !s.decal && this.liesOnHot(s)));
         const squeezed = piece && !onHot ? glue('under') : [];
         // (a trace too thin to be a body stays a painted film)
         const smear = photo && !piece && rl.layer.kind === 'glue' ? glue('layer') : null;
