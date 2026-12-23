@@ -3,7 +3,6 @@ import { paint, type Who } from './hold';
 import { HandsCanvas, type Grab } from './holding';
 import type { Room } from './room';
 
-export { doorFinger, handFor } from './holding';
 export { COME_MS } from './room';
 
 export class HandsOver extends HandsCanvas {

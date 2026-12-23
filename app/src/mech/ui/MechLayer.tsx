@@ -33,7 +33,7 @@ const HINTS: Record<Mech['kind'], [string, string]> = {
 const AWAY: Record<Mech['kind'], [number, number]> = { flap: [24, 0], pullup: [0, -4], jack: [0, 26], wheel: [0, 24] };
 
 /** View > Show hands: loaded when it is on, never otherwise. */
-const mechHands = lazyHands(() => import('../../hands/over'));
+const mechHands = lazyHands(() => Promise.all([import('../../hands/over'), import('../hold')]).then(([over, hold]) => ({ ...over, ...hold })));
 
 /** The art of the last card, kept while nothing on it changes. */
 let kept: { key: readonly unknown[]; job: Promise<Art | null> } | null = null;
@@ -186,26 +186,10 @@ export default function MechLayer() {
     return () => (off(), hands.current?.stop());
   }, []);
   /** Where the hand has the part it moves. */
-  const grab = useCallback((now: number, dpr: number): Partial<Record<Which, Grab>> => {
+  const grab = useCallback((now: number): Partial<Record<Which, Grab>> => {
     const l = live.current, { i, wait, opening } = pulled.current, q = l?.player.motions[i], by = mechHands();
     if (!l || !q || !by || !(q.held || q.shown || now < wait)) return {};
-    type P = [number, number];
-    const m = l.art.resolved.mechs[i], k = useStore.getState().project.canvas.dpi / 25.4, v = view(), { left } = whose();
-    const put = (p: Vec2): P => apply(v, apply(m.frame, p).map((n) => n / k) as Vec2) as P, from = (a: P, b: P): P => [b[0] - a[0], b[1] - a[1]];
-    const at = apply(v, l.player.handle(i)) as P, o = put([0, 0]), aimed = q.held && dpr > 0;
-    // (a string has nothing to put the fingers under)
-    if (m.kind === 'jack') return { lead: { at, aimed } };
-    if (m.kind === 'flap') {
-      const g = by.doorFinger(o, at, from(o, put([m.len, 0])), opening);
-      return g ? { [by.handFor(g.out!, left)]: { ...g, aimed } } : {};
-    }
-    // a wheel by its rim, from outside; the tab of a figure by its side, so that what comes up is seen
-    if (m.kind === 'wheel') return { lead: { at, pose: 'tips', into: from(at, o), out: from(o, at), aimed } };
-    // (from the nearer side of the card; in its middle third the leading hand)
-    const share = (at[0] - v[4]) / (v[0] * useStore.getState().project.canvas.widthPx * 25.4 / useStore.getState().project.canvas.dpi), onLeft = share < 1 / 3 || (share < 2 / 3 && left);
-    const across = from(o, put([1, 0])), way = across[0] < 0 === onLeft ? 1 : -1, out: P = [across[0] * way, across[1] * way + Math.abs(across[0]) * 0.35];
-    const l5 = (5 * Math.hypot(v[0], v[1])) / (Math.hypot(...across) || 1);
-    return { [onLeft === left ? 'lead' : 'other']: { at: [at[0] + across[0] * way * l5, at[1] + across[1] * way * l5], pose: 'tips', into: [-out[0], -out[1]], out, aimed } };
+    return by.holdPart(l.player, i, view(), whose().left, opening, q.held);
   }, [view]);
   const withHand = useCallback((i: number): number => {
     const m = mechHands(), el = handCanvas.current;

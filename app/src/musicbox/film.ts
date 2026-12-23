@@ -18,7 +18,7 @@ import type { LayerKind, Project } from '../model/types';
 import { layoutOf } from '../render/capture/caps';
 import { cardSkill } from '../sound/filmSound';
 import { playBox } from './comb';
-import { handsWanted } from '../hands/settings';
+import { handsSent } from '../hands/settings';
 import { ANGLE, bestSpot, lowCrank, type Busy, type Side, type Spot } from './place';
 import { craftOf, knobAt, paintOver, paintUnder, type BoxPose, type Mount } from './scene';
 import { compose, cranking, punch, when, type Hole, type Material, type Piece } from './tune';
@@ -181,7 +181,7 @@ async function withEngine<T>(use: (eng: Engine) => Promise<T>): Promise<T> {
 export function pickSide(project: Project, signal?: AbortSignal): Promise<Side> {
   return withEngine(async (eng) => {
     const shots = await survey(eng, project, () => signal?.throwIfAborted());
-    return bestSpot(shots.map((s) => s.busy), sizeOf(shots[0].project.canvas), undefined, handsWanted()).side;
+    return bestSpot(shots.map((s) => s.busy), sizeOf(shots[0].project.canvas), undefined, handsSent()).side;
   });
 }
 
@@ -196,7 +196,7 @@ export async function makeMusicBox(o: MusicBoxOptions): Promise<MusicBoxResult> 
   return withEngine(async (eng) => {
     const shots = await survey(eng, project, stop, (done) => o.onProgress?.(0.08 * done));
     const size = sizeOf(shots[0].project.canvas);
-    const spot = bestSpot(shots.map((s) => s.busy), size, o.from, handsWanted());
+    const spot = bestSpot(shots.map((s) => s.busy), size, o.from, handsSent());
     const card = size(spot.side);
     // the card a little to one side, so the strip can be seen coming in (and going out at the far side)
     const spare = W - card.w;
@@ -207,7 +207,7 @@ export async function makeMusicBox(o: MusicBoxOptions): Promise<MusicBoxResult> 
       y: spot.side === 'bottom' ? top + card.h : top + spot.at * card.h,
       angle: ANGLE[spot.side],
       under: spot.side === 'bottom' ? card.h : card.w,
-      low: lowCrank(spot.side, handsWanted()),
+      low: lowCrank(spot.side, handsSent()),
     };
     for (const s of shots) {
       stop();

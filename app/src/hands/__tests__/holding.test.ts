@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { filmHands } from '../../film/hands';
 import { createProject } from '../../model/factory';
 import { beyond, doorFinger, handFor, Holding, reachesOver, turnFrom, type PaintHand } from '../holding';
-import { packedPictures, packHands } from '../packed';
+import { packHands } from '../packed';
+import { packedPictures } from '../received';
 import { COME_MS, GO_MS, PLACE_MS, type Pose, type Room } from '../room';
-import { useHands } from '../settings';
+import { setShowHands, useHands } from '../settings';
 import { takes } from '../shape';
 
 beforeEach(() => vi.stubGlobal('Path2D', class { rect() {} moveTo() {} lineTo() {} closePath() {} }));
@@ -104,6 +105,34 @@ it('a small piece is held with the finger tips at its rim, a large one between f
   expect(takes(15)).toMatchObject({ pose: 'tips' });
   expect(takes(15).inside).toBeLessThan(takes(100).inside);
   expect(takes(100).pose).toBe('pinch');
+});
+
+describe('what is sent', () => {
+  it('has the hands of the maker when their switch is on, also when they want less motion themselves', async () => {
+    vi.doMock('../cut', () => ({ PX: 6, handsOf: () => [{ over: false, picture: { width: 10, height: 10 } }, { over: true, picture: { width: 10, height: 10 } }] }));
+    vi.stubGlobal('OffscreenCanvas', class {
+      constructor(public width: number, public height: number) {}
+      getContext() { return { drawImage() {} }; }
+      convertToBlob() { return Promise.resolve(new Blob([new Uint8Array([1, 2, 3])])); }
+    });
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const p = createProject({ name: 'x', sizeMm: { w: 148, h: 210 } });
+    p.desk = { v: 1, events: [], left: true };
+    try {
+      setShowHands(true);
+      const h = (await packHands(p, 'point', 'tips', 'point'))!;
+      expect(h.left).toBe(true);
+      expect(h.sets.map((s) => s.pose)).toEqual(['point', 'tips']);
+      expect(packedPictures(h)).toHaveLength(8);
+      expect(packedPictures(h).every((s) => /^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(s))).toBe(true);
+      setShowHands(false);
+      expect(await packHands(p, 'point')).toBeUndefined();
+    } finally {
+      setShowHands(false);
+      vi.unstubAllGlobals();
+      vi.doUnmock('../cut');
+    }
+  });
 });
 
 describe('with View > Show hands off', () => {

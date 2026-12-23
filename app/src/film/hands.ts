@@ -5,7 +5,7 @@
  * Every place is given in the units the film draws in; the camera is read off the canvas.
  */
 import { acrossOf, gripOf } from '../hands/path';
-import { handsWanted } from '../hands/settings';
+import { handsSent } from '../hands/settings';
 import { whose } from '../hands/who';
 import type { ToolId } from '../hands/tools';
 import type { PoseId } from '../hands/shape';
@@ -56,7 +56,7 @@ const TIPS: Pt = [-11, 69];
  * `size`: how much larger or smaller than usual (a close-up of a small thing).
  */
 export async function filmHands(g: Ctx, project: Project, skill: number, mm: number, size = 1): Promise<FilmHands | null> {
-  if (!handsWanted()) return null;
+  if (!handsSent()) return null;
   const { paint, paintTool, sizeOf } = await import('../hands/hold'), { takes } = await import('../hands/shape');
   const { width: w, height: h } = g.canvas, who = whose(project, skill);
   type Way = (away: number) => void;
