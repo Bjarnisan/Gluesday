@@ -15,6 +15,8 @@ export interface PhotoProgress {
   leftMs: number | null;
   /** Pixels times samples per ms on this computer. */
   speed: number;
+  /** Before the light: what is being got ready, in plain words ("Laying the glue, 12 of 30"). */
+  doing?: string;
 }
 
 export interface PhotoHooks {

@@ -18,6 +18,8 @@ import { getPaperType } from '../../model/papers';
 import { captureFinish, captureFor } from '../../model/capture';
 import type { GlueTypeId, Layer, LookOverrides, PaperTypeId, Project, ShapeKind, TapeKind, Vec2 } from '../../model/types';
 import { ornamentPhoto, treePhoto } from '../testImages';
+import { clearHotSim, laySlow, layWorkers, quickShape, setHotSimOff } from '../../glue/hotSim/cache';
+import { solveStrokeQuick, strokeJob, type StrokeJob } from '../../glue/hotSim/stroke';
 
 const DPI = 300;
 const mm = (v: number) => Math.round((v * DPI) / 25.4);
@@ -28,6 +30,25 @@ const COLORS = ['#c8302c', '#e8b23a', '#2a4d8f', '#f4efe2', '#1f6b3a', '#7a1c22'
 
 function setLook(l: Layer, o: LookOverrides): void {
   l.look = { cut: { ...l.look.cut, ...o.cut }, paper: { ...l.look.paper, ...o.paper }, glue: { ...l.look.glue, ...o.glue } };
+}
+
+const HOT_SKILLS: [string, number][] = [['Daycare', 0], ['Weekend crafter', 0.5], ['God-like', 1]];
+/** The strokes of the hot-glue comparison: three dots, a line, a crossing and a bend, laid at `skill`. */
+function hotCard(params: URLSearchParams, skill: number): Project {
+  const p = card(params, 110, 46, `hotnew_${skill}`);
+  const l = createGlueLayer(p);
+  l.glue = 'hot-glue';
+  l.seed = 46;
+  l.laid = { v: 1, skill };
+  const pt = (x: number, y: number): Vec2 => [mm(x), mm(y)];
+  l.strokes = [
+    { points: [pt(10, 10)], widthMm: 4 }, { points: [pt(22, 10)], widthMm: 4 }, { points: [pt(34, 10)], widthMm: 4 },
+    { points: [pt(46, 10), pt(100, 10)], widthMm: 4 },
+    { points: [pt(10, 30), pt(45, 30)], widthMm: 4 }, { points: [pt(28, 20), pt(28, 40)], widthMm: 4 },
+    { points: [pt(56, 24), pt(74, 24), pt(74, 38), pt(100, 38)], widthMm: 5 },
+  ];
+  p.layers.push(l);
+  return p;
 }
 
 function num(params: URLSearchParams, k: string, d: number): number {
@@ -186,6 +207,91 @@ export const scenes: Record<string, SceneFn> = {
         out.push({ label: Number.isFinite(mess) ? `${g}, mess ${mess}` : g, project: p });
       }
     return out;
+  },
+
+  /**
+   * Hot glue from the glue gun study (glue/hotSim) against today's, the same strokes: dots, a line, a crossing and a bend,
+   * at Daycare, Weekend crafter and God-like. &hot=today shows today's glue, anything else the new one; &bg, &bgc as usual.
+   */
+  'hot-glue-new'(params) {
+    const today = params.get('hot') === 'today';
+    setHotSimOff(today);
+    return HOT_SKILLS.map(([name, skill]) => ({ label: `${today ? "TODAY'S hot glue" : 'NEW hot glue (glue gun study, quick)'}: ${name}`, project: hotCard(params, skill) }));
+  },
+
+  /**
+   * The same strokes as a photo (the 'Only the card' angle, straight down): &skill=0|0.5|1, &hot=today|new, &samples=64,
+   * &px=1650 (the long side). The new glue is laid by the slow solver first; the lines under the picture say what was told
+   * meanwhile and how long it took. Draws its own picture (a photo is not a render of the harness engine).
+   */
+  async 'hot-glue-photo'(params) {
+    const today = params.get('hot') === 'today', skill = num(params, 'skill', 0.5), name = HOT_SKILLS.find((s) => s[1] === skill)?.[0] ?? `skill ${skill}`;
+    setHotSimOff(today);
+    const stage = document.getElementById('stage')!, say = document.createElement('div');
+    say.style.cssText = 'color:#fff;font:13px sans-serif;padding:6px 10px;white-space:pre-wrap';
+    const p = hotCard(params, skill), told: string[] = [], t0 = performance.now();
+    let laidMs = 0;
+    try {
+      const { openStudio } = await import('../../raytrace/photo/session');
+      const { ANGLES } = await import('../../raytrace/photo/camera');
+      const studio = await openStudio(p);
+      const width = Math.round(num(params, 'px', 1650)), height = Math.round((width * 46) / 110);
+      const px = await studio.take(ANGLES.find((a) => a.id === 'card')!, { width, height, samples: Math.round(num(params, 'samples', 64)) }, {
+        progress: (o) => {
+          if (o.doing) { if (told[told.length - 1] !== o.doing) told.push(o.doing); laidMs = performance.now() - t0; }
+        },
+      });
+      studio.close();
+      const c = document.createElement('canvas');
+      c.width = px.width;
+      c.height = px.height;
+      c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
+      c.style.cssText = 'display:block;margin:10px';
+      stage.appendChild(c);
+      say.textContent = `PHOTO, ${today ? "TODAY'S hot glue" : 'NEW hot glue (glue gun study, slow solver)'}: ${name}. ` +
+        (today ? '' : told.length ? `Told while laying: "${told[0]}" ... "${told[told.length - 1]}" (${told.length} lines); until the last of them ${(laidMs / 1000).toFixed(1)} s. ` : 'NOTHING WAS LAID SLOWLY (no line was told). ') +
+        `All of it: ${((performance.now() - t0) / 1000).toFixed(1)} s.`;
+    } catch (e) {
+      say.textContent = `PHOTO NOT READY (${name}, ${today ? 'today' : 'new'}): ${e instanceof Error ? e.message : String(e)}`;
+    }
+    stage.appendChild(say);
+    return [];
+  },
+
+  /**
+   * Clock time of laying a card of 30 hot-glue strokes with the slow solver, in the workers a photo uses (no picture):
+   * 12 dots, 12 lines of 20 to 64 mm, 6 bends; &skill=0.5. Also the quick solver on the same strokes, one after the other.
+   */
+  async 'hot-glue-lay'(params) {
+    const skill = num(params, 'skill', 0.5), jobs: StrokeJob[] = [];
+    for (let i = 0; i < 12; i++) jobs.push(strokeJob([[0, 0]], 3 + (i % 3), skill, 100 + i).job);
+    for (let i = 0; i < 12; i++) jobs.push(strokeJob([[0, 0], [20 + 4 * i, 3 * (i % 4)]], 3 + (i % 3), skill, 200 + i).job);
+    for (let i = 0; i < 6; i++) jobs.push(strokeJob([[0, 0], [15 + 3 * i, 0], [15 + 3 * i, 12], [40 + 4 * i, 12]], 4 + (i % 2), skill, 300 + i).job);
+    clearHotSim();
+    // the live way: all 30 asked for at once (a project being opened), worked out in the worker; the page must stay free meanwhile
+    const tl = performance.now();
+    let gap = 0, last = tl, watching = true;
+    const beat = (): void => { if (!watching) return; const now = performance.now(); gap = Math.max(gap, now - last); last = now; if (watching) setTimeout(beat, 0); };
+    beat();
+    const first = jobs.filter((j) => quickShape(j)).length;
+    await new Promise<void>((done) => {
+      const look = (): void => (jobs.every((j) => quickShape(j)) ? done() : void setTimeout(look, 5));
+      look();
+    });
+    watching = false;
+    const liveMs = performance.now() - tl;
+    clearHotSim();
+    const tq = performance.now();
+    for (const j of jobs) solveStrokeQuick(j);
+    const quickMs = performance.now() - tq, told: string[] = [], t0 = performance.now();
+    const r = await laySlow(jobs, { progress: (p) => told.push(`${((performance.now() - t0) / 1000).toFixed(0)} s: ${p.text}`) });
+    const say = document.createElement('div');
+    say.style.cssText = 'color:#fff;font:13px monospace;padding:10px;white-space:pre-wrap';
+    say.textContent = `30 strokes, skill ${skill}, ${layWorkers(navigator.hardwareConcurrency)} workers of ${navigator.hardwareConcurrency} cores\n` +
+      `live (quick, in the worker, all asked at once): ${first} there at once, all 30 after ${liveMs.toFixed(0)} ms; longest the page did not answer: ${gap.toFixed(0)} ms\n` +
+      `quick, one after the other on the page: ${quickMs.toFixed(0)} ms\nslow, clock time: ${((performance.now() - t0) / 1000).toFixed(1)} s; laid slowly ${r.slow}, fell back to quick ${r.quick}, stopped ${r.stopped}\n` + told.join('\n');
+    document.getElementById('stage')!.appendChild(say);
+    return [];
   },
 
   /** 30 pieces with every glue type + 6 tapes + 3 brush layers on a 5x7 card; label shows GPU ms per frame. */

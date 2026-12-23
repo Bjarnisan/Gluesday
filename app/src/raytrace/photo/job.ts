@@ -61,7 +61,7 @@ export interface PhotoJob {
   sketches: Record<string, PixelImage>;
   /** The photo, or as much of it as there is. */
   picture: PixelImage | null;
-  progress: { share: number; leftMs: number | null };
+  progress: { share: number; leftMs: number | null; /** What is being got ready before the light (the hot glue being laid). */ doing?: string };
   /** What went wrong, or what to know about the picture. */
   note: string | null;
   /** Pixel samples per ms on this computer; null = not measured yet. */
@@ -291,7 +291,7 @@ export async function takePhoto(): Promise<void> {
         signal,
         enough: () => enough,
         progress: (o) => {
-          set({ progress: { share: o.samples / o.of, leftMs: o.leftMs ?? get().progress.leftMs } });
+          set({ progress: { share: o.samples / o.of, leftMs: o.leftMs ?? get().progress.leftMs, doing: o.doing } });
         },
         look: (px) => set({ picture: px }),
       });

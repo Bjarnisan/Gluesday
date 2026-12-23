@@ -142,7 +142,7 @@ export default function PhotoDialog() {
               </p>
             ) : taking ? (
               <div role="status">
-                <h3 className="pk-exp-question">{picture ? 'It gets sharper as you watch' : 'Opening the shutter…'}</h3>
+                <h3 className="pk-exp-question">{picture ? 'It gets sharper as you watch' : job.progress.doing ?? 'Opening the shutter…'}</h3>
                 <div className="photo-bar" role="progressbar" aria-label="How far the photo is" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(job.progress.share * 100)}>
                   <span style={{ width: `${(100 * job.progress.share).toFixed(1)}%` }} />
                 </div>
