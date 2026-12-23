@@ -37,7 +37,7 @@ import { thicknessFor } from '../../render/thickness';
 import { cardSheet, type CardSheet } from '../../sheet/card';
 import { hashSeed } from '../../util/random';
 import { finish } from '../../util/steps';
-import type { CreaseEdge } from '../../crumple/edge';
+import { creaseEdge, type CreaseEdge } from '../../crumple/edge';
 import { creaseHeights, type CreaseHeights } from '../../crumple/heights';
 import { bendRadiusMm, drapeSteps, GAP_MM, makeGrid, sampleGrid, smoothed, soften, stamp, supportUnder, type Grid } from './heightfield';
 import { glueSolids, isSolidGlue, raiseGround, type GlueSite } from './glue';
@@ -611,7 +611,7 @@ export class SceneBuilder {
       if (s) sheets.push(s);
     }
     // (its outline: everything was laid out on the flat card, now what is near the edge goes where the edge is)
-    const edge = crease ? wavyEdge(project)?.edge : undefined;
+    const edge = crease ? (wavyEdge(project)?.edge ?? shapedEdge(project, this.rim)) : undefined;
     if (edge) for (const s of [...sheets, ...solids]) {
       s.mesh = this.bend(s.mesh, edge);
       s.meshVersion += `~${hashSeed(edge.key)}`;
@@ -1433,6 +1433,15 @@ export function ambientAt(s: Pick<Scene3D, 'ambientSh'>, n: readonly number[]): 
 
 export function buildScene3D(input: RenderInput, opts: SceneOptions = {}): Scene3D {
   return new SceneBuilder().build(input, opts);
+}
+
+/**
+ * A crumpled card with a shape: in 3D paper and the photo its own outline goes in and out with the creases, as a rectangle's does
+ * (render/edgeWarp.ts wavyEdge, which leaves a shape where it was cut: the Standard view keeps it so). Not with pieces over its edge.
+ */
+function shapedEdge(project: Project, rim: Rim | null): CreaseEdge | null {
+  if (!rim || !project.background.shape || !project.crease || project.crease.edge === 'straight' || (beyondCard(project)?.px ?? 0) > 0) return null;
+  return creaseEdge(project, { key: rim.key, inside: (x, y) => rim.inside(x, -y) });
 }
 
 /** The card's outline in sheet mm (y up), with the holes fire left in it. */

@@ -146,11 +146,11 @@ describe('CUT-199: a piece across the torn edge tears on a line of its own', { t
 });
 
 /** A torn card with a strip of `tape` laid across its bottom edge (along the strip, over the edge), by a hand of `skill`. */
-function taped(tape: TapeKind, skill: number, o: { seed?: number; y?: number } = {}): Project {
+function taped(tape: TapeKind, skill: number, o: { seed?: number; y?: number; heart?: boolean } = {}): Project {
   setSeededRandom(1);
   const p = createProject({ dpi: 150 }), { widthPx: W, heightPx: H } = p.canvas;
   p.id = 'own-tape';
-  p.background = { ...p.background, edge: 'torn' };
+  p.background = { ...p.background, edge: 'torn', ...(o.heart ? { shape: { v: 1, kind: 'heart' } as const } : {}) };
   const l = createTapeLayer(p, 0.5 * W, (o.y ?? 1) * H, Math.PI / 2);
   p.layers = [{ ...l, id: `tape${made++}`, seed: o.seed ?? 21, tape, lengthMm: 50, widthMm: 40, laid: { v: 2, skill } }];
   setSeededRandom(null);
@@ -191,8 +191,8 @@ describe('CUT-199: tape across the torn edge', { timeout: 180000 }, () => {
     }
   });
 
-  it('clear tape does not tear: it stays whole and hangs on over the table, in every view', () => {
-    const p = taped('clear', 0.5), input = E.engine.renderInput(p), rl = input.layers[0], rim = rimOf(p)!;
+  it.each([false, true])('clear tape does not tear: it stays whole and hangs on over the table, in every view (a heart: %s)', (heart) => {
+    const p = taped('clear', 0.5, { heart }), input = E.engine.renderInput(p), rl = input.layers[0], rim = rimOf(p)!;
     expect(sticksOut(p, rl.layer)).toBe(true);
     for (const photo of [false, true]) {
       const s = new SceneBuilder().build(input, photo ? { photo: LIFE } : {}), v = s.sheets.find((q) => q.id === p.layers[0].id)!.mesh.position;
