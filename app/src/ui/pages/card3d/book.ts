@@ -439,15 +439,27 @@ const OUTWARD: Record<FoldKind, Record<PageId, [number, number]>> = { side: { fr
 export function leafPanel(b: Book, page: PageId, steps: Steps, past = 0, fine?: Parameters<typeof leafMesh>[6]): LeafMesh | null {
   const m = leafMesh(page, b.fold, b.W, b.H, b.burnt?.[page] ?? b.rims![page].rings, steps, fine);
   if (!m) return null;
-  const [ex, ey] = OUTWARD[b.fold][page];
-  for (let i = 0; i < m.xy.length; i += 2) {
-    const x = m.xy[i], y = m.xy[i + 1], s = fromFold(b, page, x, y);
-    if (s > DRAWN_MM) continue;
-    const by = (s - runOut(b, page, x, y, b.crease) - past) * (1 - ease(s / DRAWN_MM));
-    m.xy[i] += ex * by;
-    m.xy[i + 1] += ey * by;
-  }
+  for (let i = 0; i < m.xy.length; i += 2) [m.xy[i], m.xy[i + 1]] = drawnAlong(b, page, m.xy[i], m.xy[i + 1], past);
   return m;
+}
+/** Where a spot of the page goes when the paper near the fold is drawn along to where the crease really is (leafPanel). */
+function drawnAlong(b: Book, page: PageId, x: number, y: number, past = 0): [number, number] {
+  const s = fromFold(b, page, x, y);
+  if (s > DRAWN_MM) return [x, y];
+  const by = (s - runOut(b, page, x, y, b.crease) - past) * (1 - ease(s / DRAWN_MM)), [ex, ey] = OUTWARD[b.fold][page];
+  return [x + ex * by, y + ey * by];
+}
+/** A page's marks film drawn along with its panel, where the panel has an outline of its own: so it ends where the paper does. */
+const drawnFilms = new WeakMap<Float32Array, { b: Book; position: Float32Array }>();
+function filmAlong<M extends { position: Float32Array }>(b: Book, page: PageId, mesh: M): M {
+  if (!b.rims && !b.burnt?.[page]) return mesh;
+  let had = drawnFilms.get(mesh.position);
+  if (!had || had.b !== b) {
+    const position = mesh.position.slice();
+    for (let i = 0; i < position.length; i += 3) [position[i], position[i + 1]] = drawnAlong(b, page, position[i], position[i + 1]);
+    drawnFilms.set(mesh.position, (had = { b, position }));
+  }
+  return { ...mesh, position: had.position };
 }
 /** Where a spot of leafPanel() was before the paper was drawn along. */
 export function asDrawn(b: Book, page: PageId, x: number, y: number, past = 0): [number, number] {
@@ -819,7 +831,7 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
     const after = (n: number) => (n <= 1 ? LEAVES : before + n - 1);
     const lift = liftOf(b, page);
     // (each page's marks are a film of its own, painted from that page: three/render/flat.ts)
-    for (const sheet of s.sheets.slice(1)) sheets.push({ ...sheet, ...(sheet.id === PEELS_ID ? { id: marksId(page) } : {}), ...keep(page, sheet.mesh, lift) });
+    for (const sheet of s.sheets.slice(1)) sheets.push({ ...sheet, ...(sheet.id === PEELS_ID ? { id: marksId(page) } : {}), ...keep(page, sheet.id === PEELS_ID ? filmAlong(b, page, sheet.mesh) : sheet.mesh, lift) });
     for (const solid of s.solids) solids.push({ ...solid, ...keep(page, solid.mesh, lift), above: solid.above === undefined ? undefined : after(solid.above) });
     // drawing and handwriting: on this page's own leaf
     for (const q of s.inks ?? []) inks.push({ ...q, sheet: q.sheet === 'card' ? LEAF_OF[page] : q.sheet, above: after(q.above) });
