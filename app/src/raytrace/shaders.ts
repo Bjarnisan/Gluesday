@@ -260,7 +260,7 @@ fn lampHit(o: vec3f, d: vec3f, tmax: f32) -> vec4f {
   return r;
 }
 ${photo(PHOTO_WGSL)}
-${SURFACE_WGSL}${photo(BODY_WGSL)}
+${quality === 'photo' ? SURFACE_WGSL.replace('/*PRINTS*/', ' && m.sheet.w < 1.5') : SURFACE_WGSL}${photo(BODY_WGSL)}
 fn tent(x: f32) -> f32 { return select(1.0 - sqrt(2.0 - 2.0 * x), sqrt(2.0 * x) - 1.0, x < 0.5); }
 
 @compute @workgroup_size(8, 8)
@@ -352,7 +352,7 @@ ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c
       ${v} ng = normalize(/*?leaf*/inDir(/*!*/cross(T.e1, T.e2)/*?leaf*/)/*!*/);   // outward: upload turns every triangle the right way round
       let uv = vec2f(A.u0, A.v0) * w0 + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v;
       let wo = -d; let look = surfaceAt(m, p, uv, nOut, ng, wo, b, h.t);
-      ${v} s = look.s; let ns = s.n; let col = look.col;
+      ${v} s = look.s; let ns = s.n; ${v} col = look.col;
       if (b == 0u && P.tilted < 0.5 && P.c2 > 0.0) { away = vec3f((p.xy - vec2f(P.c0, P.c1)) / P.c2 * select(1.0, /*PRINT_CURL*/ 1.12, m.extra.w > 0.0), 0.0); soft = m.extra.w > 0.0; }
       ${plain(FADES)}
       if (b == 0u) { sA += vec4f(col * thr${photo(' / fair')}, p.z/*?leaf*/ + 100.0 * leafNo/*!*/); sN += vec4f(ns, 0.0); }

@@ -6,7 +6,7 @@
  * Until the first traced picture of a changed card is there, the standard picture shows, so editing never waits.
  *
  * Tape, glue and glitter are painted by the app's own passes and lie on the card as see-through films (films.ts).
- * LIMITS: halftone screens and some print effects are only in the standard renderer so far (docs/RAYTRACING.md).
+ * LIMITS: docs/RAYTRACING.md.
  */
 import { laySlow, takeWantedSlow, type LayProgress } from '../glue/hotSim/cache';
 import type { StrokeJob } from '../glue/hotSim/stroke';

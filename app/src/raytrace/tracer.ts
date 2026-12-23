@@ -382,7 +382,7 @@ export class RayTracer {
       }
       else if ((m.opacity ?? 1) < 1) scn.set([1, m.opacity!], o + 21);
       const i = m.print, c = m.coat;
-      if (i) scn.set([i.absorption, i.floor, i.cellMm, i.dotGain, ...i.sheet, { ink: 1, photocopy: 2, screen: 3 }[i.kind]], o + 36);
+      if (i) scn.set([i.absorption, i.floor, i.cellMm, i.dotGain, ...i.sheet, { ink: 1, photocopy: 2, screen: i.riso ? 4 : 3 }[i.kind]], o + 36);
       if (c) scn.set([c.sigmaUm, c.alpha, c.peelSlope, c.peelTileMm], o + 44);
       scn.set([m.flakeMm ?? 0, p?.cavity ?? m.grain ?? 0, m.dome ?? 0, c?.waveSlope ?? 0], o + 48);
       // (behind.w: -2 = the same as this side, -1 = a plain colour, else the page of its picture)
