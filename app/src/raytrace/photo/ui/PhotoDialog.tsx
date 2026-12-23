@@ -12,7 +12,7 @@ import { Setting } from '../../../ui/level/Setting';
 import type { CardPose } from '../../../ui/pages/card3d/cardView';
 import { anglesOf } from '../camera';
 import { deviceOf } from '../device';
-import { aboutTime, another, anotherShot, chooseAngle, choosePose, chooseQuality, chooseThings, chooseWall, giveUp, guessMs, leavePhoto, notYet, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, usePhoto, type QualityId } from '../job';
+import { aboutTime, another, anotherShot, chooseAngle, chooseCalendar, choosePose, chooseQuality, chooseThings, chooseWall, giveUp, guessMs, leavePhoto, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, tryAgain, usePhoto, type QualityId } from '../job';
 import './photo.css';
 
 /** As the page strip names them. */
@@ -61,7 +61,7 @@ export default function PhotoDialog() {
   const angles = anglesOf(job.shot), angle = angles.find((a) => a.id === job.angle) ?? angles[0];
   const real = picture ?? previews[job.angle] ?? null, shown = real ?? sketches[job.angle] ?? null;
   const project = useStore((s) => s.project), device = deviceOf(project), most = angle.clean ? Infinity : device.long;
-  const time = guessMs(job.quality, job.speed, most), lacks = notYet(project);
+  const time = guessMs(job.quality, job.speed, most);
 
   const name = () => `${safeName(useStore.getState().project.name)} photo`;
   const save = async () => {
@@ -118,9 +118,15 @@ export default function PhotoDialog() {
         ) : (
           <>
             <DialogCloseButton variant="plain">Close</DialogCloseButton>
-            <Button variant="primary" size="lg" onClick={() => void takePhoto()} disabled={phase !== 'ready'}>
-              Take the photo
-            </Button>
+            {phase === 'failed' ? (
+              <Button variant="primary" size="lg" onClick={() => tryAgain(useStore.getState().project)}>
+                Try again
+              </Button>
+            ) : (
+              <Button variant="primary" size="lg" onClick={() => void takePhoto()} disabled={phase !== 'ready'}>
+                Take the photo
+              </Button>
+            )}
           </>
         )
       }
@@ -128,7 +134,7 @@ export default function PhotoDialog() {
       <LevelScope id="dialog:photo" title="Take a photo" level="simple" chip="none">
         <div className="photo">
           <div className="photo-view">
-            {shown ? <Picture px={shown} label={done ? 'Your photo' : taking ? 'The photo so far' : `Your card, ${angle.name.toLowerCase()}`} /> : phase !== 'failed' && <Spinner label={phase === 'ready' ? 'Setting up the camera…' : job.shot ? 'Folding your card up…' : 'Laying your card on the table…'} />}
+            {shown ? <Picture px={shown} label={done ? 'Your photo' : taking ? 'The photo so far' : `Your card, ${angle.name.toLowerCase()}`} /> : phase !== 'failed' && <Spinner label={phase === 'ready' ? 'Setting up the camera…' : job.calendar ? 'Cutting the doors of your calendar…' : job.shot ? 'Folding your card up…' : 'Laying your card on the table…'} />}
             {shown && !real && phase !== 'failed' && (
               <span className="photo-soon">
                 <Spinner label="Working out the light…" />
@@ -138,11 +144,11 @@ export default function PhotoDialog() {
           <div className="photo-side">
             {phase === 'failed' ? (
               <p className="pk-dlg-error" role="alert">
-                No photo this time: {job.note}
+                No photo this time. {job.note} Your card is just as it was.
               </p>
             ) : taking ? (
               <div role="status">
-                <h3 className="pk-exp-question">{picture ? 'It gets sharper as you watch' : 'Opening the shutter…'}</h3>
+                <h3 className="pk-exp-question">{picture ? 'It gets sharper as you watch' : job.progress.doing ?? 'Opening the shutter…'}</h3>
                 <div className="photo-bar" role="progressbar" aria-label="How far the photo is" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(job.progress.share * 100)}>
                   <span style={{ width: `${(100 * job.progress.share).toFixed(1)}%` }} />
                 </div>
@@ -161,7 +167,13 @@ export default function PhotoDialog() {
               </>
             ) : (
               <>
-                {job.shot && (
+                {project.advent && (
+                  <Setting level="simple">
+                    <div className="pk-field-label pk-np-label">What is on the table?</div>
+                    <ChoiceChips<'calendar' | 'card'> ariaLabel="What is on the table?" value={job.calendar ? 'calendar' : 'card'} onChange={(v) => chooseCalendar(v === 'calendar')} columns={2} options={[{ value: 'calendar', label: 'The calendar', hint: 'With its numbers, the first doors open' }, { value: 'card', label: 'The card', hint: 'As you made it, without doors' }]} />
+                  </Setting>
+                )}
+                {job.shot && !job.shot.popup && (
                   <Setting level="simple">
                     <div className="pk-field-label pk-np-label">How is the card?</div>
                     <ChoiceChips<CardPose> ariaLabel="How is the card?" value={job.shot.pose} onChange={choosePose} columns={3} options={POSES} />
@@ -208,7 +220,6 @@ export default function PhotoDialog() {
                     <p className="pk-dlg-hint">A painted wall close behind it, with the shadow of your card on it.</p>
                   </Setting>
                 )}
-                {lacks && <p className="pk-dlg-hint">{lacks}</p>}
                 <p className="pk-dlg-hint">The light and the table are the ones of your card. Change them in the Light tab.{most < 3000 ? ' It is taken with the 2000s digicam you chose under Camera, so it has fewer dots.' : ''}</p>
               </>
             )}

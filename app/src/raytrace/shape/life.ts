@@ -13,13 +13,18 @@ import type { GlueTypeId } from '../../model/types';
 import type { BuiltPiece } from '../../build/types';
 import { fbm2D } from '../../geometry/noise';
 import { glueCockleFactor } from '../../glue/glueMap';
-import type { Lies, PhotoShape } from '../../three/scene3d/photo';
+import type { Kept, Lies, PhotoShape } from '../../three/scene3d/photo';
+import { makeGrid, sampleGrid, smoothed, type Grid } from '../../three/scene3d/heightfield';
+import { getPaperType } from '../../model/papers';
 import { cardSheet } from '../../sheet/card';
 import { bentTip, cardOutline, wearOf } from './outline';
+import { bentCorner } from '../matter/nature';
 import { foldsOf } from './creases';
 import { tearOf } from './tear';
 import { holeOf } from './holes';
+import { cutKinks, creasesOf, kinkHeight, kinkNear, kinksOf, type Handled, type CutFold } from './kinks';
 import { chamfer, tipsOf } from './tips';
+import { asPaper, gathered, layOn } from './plate';
 import { longFolds } from './wet';
 import { hashSeed, mulberry32 } from '../../util/random';
 
@@ -37,7 +42,8 @@ const smooth = (a: number, b: number, x: number): number => {
 const unit = (...p: (string | number)[]): number => hashSeed(...p) / 4294967296;
 
 /** A coarse grid over a piece, mm of the flat sheet. */
-interface Coarse { w: number; h: number; mm: number; free: Float32Array; bond: Float32Array }
+/** `deep`: how far in from the outline, mm, also where the exact field has ended; `most`: at its deepest. */
+interface Coarse { w: number; h: number; mm: number; free: Float32Array; bond: Float32Array; deep: Float32Array; most: number }
 const COARSE_MM = 0.6;
 const coarse = new WeakMap<BuiltPiece, Coarse>();
 
@@ -63,7 +69,7 @@ function coarseOf(p: BuiltPiece, mm: number): Coarse {
   const old = coarse.get(p);
   if (old && Math.abs(old.mm - COARSE_MM) < 1e-9) return old;
   const f = COARSE_MM / mm, w = Math.max(2, Math.ceil(p.width / f)), h = Math.max(2, Math.ceil(p.height / f));
-  const bond = new Float32Array(w * h), far = new Float32Array(w * h).fill(1e6);
+  const bond = new Float32Array(w * h), far = new Float32Array(w * h).fill(1e6), deep = new Float32Array(w * h);
   let most = 0;
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     let s = 0, n = 0;
@@ -75,6 +81,7 @@ function coarseOf(p: BuiltPiece, mm: number): Coarse {
       s += p.glue ? p.glue[k] / 255 : smooth(0.3, 1.5, p.fields[k] * mm);
     }
     bond[j * w + i] = n ? s / n : 0;
+    deep[j * w + i] = n > 4 ? 1e6 : 0;
     most = Math.max(most, bond[j * w + i]);
   }
   // held where the glue is at least half as strong as at its best; two chamfer passes give the way there
@@ -85,7 +92,9 @@ function coarseOf(p: BuiltPiece, mm: number): Coarse {
   const free = far;
   blur(free, w, h, 1, 2);
   blur(bond, w, h, 2, 2);
-  const made = { w, h, mm: COARSE_MM, free, bond };
+  chamfer(deep, w, h, COARSE_MM);
+  blur(deep, w, h, 1, 2);
+  const made = { w, h, mm: COARSE_MM, free, bond, deep, most: deep.reduce((m, v) => Math.max(m, v), 0) };
   coarse.set(p, made);
   return made;
 }
@@ -113,13 +122,46 @@ const SLACK: Readonly<Partial<Record<GlueTypeId, number>>> = { 'glue-stick': 1, 
 /** The loose part of a sheet rises at this angle from the glue (rise / run), and bends on up with this radius, mm. */
 const PEEL = 0.075, CURL_MM = 48;
 
+/** Dents and creases of a sheet, `folds` those its cutting left; its top left corner at 0, 0. */
+function keptBy(seed: number, W: number, H: number, o: Omit<Handled, 'box'>, folds: readonly CutFold[] = []): Kept | null {
+  const kinks = [...cutKinks(seed, folds, o), ...kinksOf(seed, { ...o, box: [0, -H, W, 0] })], z = kinkHeight(kinks);
+  return kinks.length ? { key: `kept ${seed} ${o.wear}`, z, near: kinkNear(kinks, 1.1), mm: 0.2, creases: creasesOf(kinks, W, H) } : null;
+}
+/**
+ * A sheet that was held, cut and glued is not one even bow: slow swells of these sizes (of the noise; a wave is twice as long) and heights, mm, which paper takes as flat faces. About
+ * a quarter of the slope of the waves that were painted here before (0.01: matter/, from 11 real white papers); more would lift the card from its one shape. They are gathered DEEP times
+ * as high and then laid down to what the handling asks: a flat face stays flat, while a swell of a few hundredths alone would be ironed out.
+ * They come in patches: where hands held the sheet. Large parts have none.
+ */
+const SLOW = [[22, 0.085], [9, 0.07]] as const, SLOW_STEP = 0.8, DEEP = 2, PATCH_MM = 38;
+let slow: { key: string; z: Grid } | null = null;
+
 export const LIFE: PhotoShape = {
-  key: 'life27',
+  key: 'life41',
+  lay: layOn,
+  asPaper,
   cellMm: 0.2,
   // (the one sheet of all render modes; it takes the place of the scene's own small bow)
   bow(project, W, H) {
     const s = cardSheet(project), wear = s ? wearOf(project) : 0, tip = bentTip(project.id, W, H, wear);
     return { key: `${s?.key ?? 'flat'}|${wear}`, z: s ? (x, y) => s.sheet.height(x, -y) + tip(x, -y) : () => 0, outline: cardOutline(project.id, W, H, wear) };
+  },
+  *kept(project, W, H) {
+    const wear = wearOf(project), bg = project.background.paper, thick = bg.thicknessMm ?? getPaperType(bg.type).thicknessMm;
+    if (!(wear > 0.05) || project.crease) return null;
+    const seed = hashSeed(project.id, 'kept'), dents = keptBy(seed, W, H, { thicknessMm: thick, wear, card: true, skipCorner: bentCorner(project.id) }), key = `${seed}|${W}|${H}|${thick}|${wear}`;
+    if (!slow || slow.key !== key) {
+      const g = makeGrid(-2, -H - 2, W + 2, 2, 0, SLOW_STEP);
+      for (let j = 0, k = 0; j < g.h; j++) for (let i = 0; i < g.w; i++, k++) {
+        const x = i * SLOW_STEP, y = j * SLOW_STEP, some = Math.min(1, Math.max(0, 0.35 + 1.9 * fbm2D(x, y, seed ^ 0x51, PATCH_MM, 2)));
+        for (const [mm, high] of SLOW) g.z[k] += high * DEEP * some * fbm2D(x, y, seed ^ mm, mm, 2);
+      }
+      yield* gathered(g, thick, seed);
+      for (let k = 0; k < g.z.length; k++) g.z[k] *= Math.min(1.2, wear) / DEEP;
+      slow = { key, z: g };
+    }
+    const { z } = slow, by = smoothed((x, y) => sampleGrid(z, x, y), -2, -H - 2, W + 2, 2, 0.5 * SLOW_STEP);
+    return { key, z: dents?.z ?? (() => 0), slow: by, near: dents?.near ?? (() => false), mm: 0.3, creases: dents?.creases ?? null };
   },
   folds: foldsOf,
   foldMm: 0.32,
@@ -221,6 +263,10 @@ export const LIFE: PhotoShape = {
     // teeth, points and thin arms: the stick is run over the broad part, so nearly every tip is free, and each stands up by its own amount
     const some = (SLACK[look.glue.type] ?? 0) * byLevel([1.3, 1.2, 1, 0.5, 0], skill) * Math.min(1, lift / 0.05) * (0.8 + 1.2 * lift) * yields;
     const tips = some > 0 ? tipsOf(p, mm, (n) => (unit(p.seed, p.key, 'tip', n) < byLevel([0.05, 0.1, 0.15, 0.6, 1], skill) ? 0 : some * (0.35 + 0.8 * unit(p.seed, p.key, 'tip-by', n)))) : null;
+    // beside a tear a sheet stands off for some cm, whatever glue is behind it, and lies in between: in the real photos of reference 03 the shadow
+    // there is soft and 1 to 2.5 mm wide. But the face gets no lighter or darker towards the edge (0.5 L at most): it does not curl, it slopes by
+    // a degree or two. What turns up is the last mm, the bare core
+    const strained = look.cut.tool === 'torn' && !foam ? byLevel([0.8, 0.72, 0.6, 0.4, 0], skill) * (0.55 + 0.75 * soft) * (0.5 + 0.5 * smooth(0.2, 0.3, paper.stiffness)) * (0.3 + 0.7 * big) : 0, sloped = Math.min(20, 0.75 * c.most), stood = Math.min(strained, 0.035 * sloped);
     // how far it is to where the glue holds
     const from = (u: number, v: number): number => (foam ? 0 : Math.max(0, at(c.free, c, u, -v) - 0.4));
     const lies: Lies = (u, v, edgeMm) => {
@@ -236,6 +282,7 @@ export const LIFE: PhotoShape = {
       // no hand smooths a loose part down everywhere: soft swells some centimetres long. Where the glue holds, the sheet TOUCHES
       z += off * swell * Math.max(0, 0.35 + 0.62 * fbm2D(u, v, seed ^ 0x1f7, long, 2));
       if (tips) z += tips(u, -v);
+      if (strained > 0) z += (stood * (1 - smooth(0, sloped, at(c.deep, c, u, -v))) + 0.25 * strained * Math.max(0, 1 - Math.max(0, edgeMm) / 1.3) ** 2) * 1.35 * smooth(-0.12, 0.5, fbm2D(u, v, seed ^ 0x90d, 17, 2));
       if (stands > 0 && edgeMm < band) z += stands * (1 - Math.max(0, edgeMm) / band) ** 1.7 * smooth(0.02, 0.34, fbm2D(u, v, seed ^ 0x4e9, 34, 2));
       if (wet > 0.01) {
         const a = u * gc + v * gs, b = -u * gs + v * gc;
@@ -254,6 +301,9 @@ export const LIFE: PhotoShape = {
       return z;
     };
     lies.held = (u, v) => (foam ? 0 : 1 - yields * smooth(HELD_MM, 9, from(u, v)));
+    const kept = foam ? null : keptBy(hashSeed(p.seed, p.key, 'kept'), W, H, { thicknessMm: look.paper.thicknessMm ?? paper.thicknessMm, wear: skill > 0.97 ? 0 : Math.min(1.3, 2 * (1 - skill)), card: false },
+      p.creases?.map(({ a, b, strength }) => ({ a: [a[0] * mm, -a[1] * mm] as const, b: [b[0] * mm, -b[1] * mm] as const, strength })));
+    if (kept) lies.kept = kept;
     return lies;
   },
 };

@@ -1499,7 +1499,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Dyed-through papers (construction paper, kraft, dyed card) show no white core at torn or cut edges: the edge is the same hue, lighter and less saturated (about ×1.15 lightness, ×0.7 saturation), most visible on dark colours.
 - Source: Deduced from `references/03-torn-edges/NOTES.md` §1.3, §2; `references/01-scissors-cuts/NOTES.md` §1a; `RENDERING.md` §4.1 (core visibility by paper): Observed on ground-truth photos of construction paper and flax deckle (pink, not white, rim).
 - Check: Render dyed-through paper tears and cuts: no white band; rim lighter tint of the sheet colour.
-- Evidence: `app/src/model/papers.ts` coreColor per paper (dyed papers use their own hue). Missing: Lighter (x1.15) and less saturated (x0.7) edge not applied.
+- Evidence: `app/src/model/papers.ts` coreColor per paper (dyed papers use their own hue). Missing: Lighter (x1.15) and less saturated (x0.7) edge not applied: on a torn dark green card in the Standard view the band can hardly be told from the face.
 - Note: Conflicts with CUT-118 (x1.05-1.1); see wrongly stated.
 
 **CUT-120 · Skill-dependent cut bevel** — *Designed* (owner: build order) · deduced
@@ -1951,7 +1951,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: 22 Dec, "Yes, wider everywhere" (owner, see CUT-179); worked out from it: the card's strip was a guess in Standard only.
 - Check: Turn the table on, choose a torn card edge and change paper and skill. The outline reaches the card's rectangle and never goes beyond it; pieces, glue and shadow end at it; a crumpled or burnt card keeps it.
 - Evidence: `app/src/cut/cardTear.ts`, `app/src/build/cardEdgeField.ts`, `app/src/render/cardTearTex.ts`, `app/src/render/shaders/cardTear.ts`. Tests: `cardTear.test.ts`, `cardEdgeField.test.ts`, `cornerKeep.test.ts`. Exported pictures of cards with the other edges, before and after: the same, except single pixels that differ by 1 of 255.
-- Note: The photo: CUT-197. Missing: the pale strip in 3D paper and Ray traced (the outline is there), print and the cut-out sheet. A card that opens is torn while it is shut: both leaves have the same edge, the fold stays whole, and a page seen from behind has its pale strip where the back's skin came away (`cardOutline.test.ts`, `cardEdgeField.test.ts`); posed in 3D and in the photo its panels are still rectangles. A card with no picture on it counts as dyed through, so its strip is narrow and only a little paler.
+- Note: The photo: CUT-197. Missing: the pale strip in 3D paper and Ray traced (the outline is there), print and the cut-out sheet. A card that opens is torn while it is shut: both leaves have the same edge, the fold stays whole, and a page seen from behind has its pale strip where the back's skin came away (`cardOutline.test.ts`, `cardEdgeField.test.ts`); posed in 3D and in the photo its panels have the torn outline, and in the photo the pale strip and the thin rim on all four pages (`tornPanel.test.ts`); in 3D paper not the strip yet. A card with no picture on it counts as dyed through, so its strip is narrow and only a little paler.
 
 **CUT-181 · A white border stops the torn strip before the picture** — *Met* (owner: team/card-tear) · deduced
 
@@ -1967,6 +1967,11 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: New card, or Style > The card: click a shape. The picture, shadow, glue, glitter, creases and burnt edges end at it. One undo brings the rectangle back; saving and opening keeps it.
 - Evidence: `app/src/model/cardShapes.ts`, `app/src/cut/cardOutline.ts`, `app/src/ui/cardShape`. Tests: `cardOutline.test.ts`, `cardShapes.test.ts`, `shapedCard.test.ts`, `ops.test.ts`; `app/tests/shapes/rectangle.mjs` compares exported rectangles before and after.
 - Evidence in 3D paper, Ray traced and the photo: `app/src/three/scene3d/rim.ts`, `rim.test.ts`; `app/tests/shapes/meshes.mjs` compares every mesh of a rectangle before and after.
+- A crumpled, burnt or cocoa-stained card keeps its shape. Without a table, a hole burnt in it is see-through in every view, and glue goes with the paper that burnt away.
+- Check: `node app/tests/shapes/pictures.mjs --only crease-heart,singe-heart,match-heart,cocoa-heart --mode standard,three`. Evidence: `rim.test.ts` "glue goes with the paper that burnt away".
+- Glue that shows beside a piece ends at a hole that fire made, also over a table and on a rectangle; what lies on a piece above the hole stays. Evidence: `CornerKeep` in `app/src/render/cornerKeep.ts`, `rim.test.ts` "glue beside a piece ends at a hole". Note: over a table a whole layer of glue or glitter still crosses a hole in 3D paper.
+- An edge that burnt away leaves nothing of itself on the table: no fibres, no shadow, no charred line. The same for a rectangle. Evidence: `app/src/render/burntShape.ts`, `burntShape.test.ts`.
+- A card with a shape has the same face as a rectangle of the same paper, at every size. Check: `node app/tests/shapes/face.mjs`. Evidence: `cardEdgeField.test.ts` "a card larger than its picture".
 - A card that opens can have a shape too: it is joined along a straight stretch at the fold (a heart by its side, a star by its top), all four pages have the one outline, and each panel follows it on the page, in 3D paper, lying or standing, in the photo and in print. Nothing sticks out of such a card.
 - Check: Heart, then "Fold the card: opens at the side" and "opens upwards"; `node app/tests/shapes/folds.mjs` makes the pictures of every view.
 - Evidence: `app/src/cut/hinge.ts`, `app/src/ui/pages/card3d/leafMesh.ts`; `hinge.test.ts`, `leafShape.test.ts`; `app/tests/shapes/opens.mjs` compares rectangular cards that open before and after (pictures, PDFs, meshes).
@@ -2020,6 +2025,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - A folded print has the shape too: at home the line is on the front only and one cuts through both halves, but not along the fold; a print shop gets the outline of the unfolded card. A typed message stays inside the shape.
 - The films, the song box, the candle film, singing, the time view and the envelope have the shape too, with the pieces cut off at its edge. The Simple view keeps the shape in every choice and lays its layouts where the shape has room.
 - Check: `node app/tests/shapes/sends.mjs` makes a sheet of moments of each. In Simple view, "Another one" on a heart stays a heart.
+- Words that would run over the edge of the shape there move towards the middle, then get smaller (`quick.test.ts` "no word of the youngest runs over the edge").
 - Evidence: `asCut` in `app/src/film/film.ts`, `app/src/envelope/make.ts` and the others; `app/src/quick/onShape.ts`; `quick.test.ts`, `ops.test.ts`.
 - Note: Still rectangles: a show and an advent calendar (Export says so). The program writes no SVG files. The Simple view offers no choice of shape of its own. In a photo of a torn card that opens, its panels lack the pale band of the tear.
 
@@ -2034,12 +2040,20 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 
 **CUT-197 · In a photo the card's torn edge is torn paper** — *Partly met* (owner: team/scissor-strokes) · deduced
 
-- Where the printed skin came away from a torn card the sheet is thinner, with a ragged edge where the skin ends and loose fibres at the rim, by the same numbers as a torn piece. A printed, glossy or foil card shows its white core there; paper dyed right through is only a little paler. A torn card with a shape has it too. A card with any other edge, and the sheet of the live view, stay as they were. A card that opens has no torn edge in the photo yet: its panels are rectangles.
+- Where the printed skin came away from a torn card the sheet is thinner, with a ragged edge where the skin ends and loose fibres at the rim, by the same numbers as a torn piece. A printed, glossy or foil card shows its white core there; paper dyed right through is only a little paler. A torn card with a shape has it too. A card with any other edge, and the sheet of the live view, stay as they were. A card that opens has it on all four pages (`tornPanel.test.ts`).
 - Source: 23 Dec, deduced from the owner's wish for more realism in the final picture, and from CUT-180.
 - Check: Photograph a torn card in white, red, with a dark picture and in foil, close to its edge (`app/tests/shapes/tornPhotos.mjs`).
 - Evidence: `app/src/build/cardEdgeAt.ts` (the lines of the tear in numbers), `app/src/raytrace/shape/bare.ts` (bare paper), `app/src/three/scene3d/build.ts` (cardSheet). Tests: `rim.test.ts` "a torn card in a photo", `cardEdgeField.test.ts`.
 - Evidence: Torn outlines have hardly any square steps left (less than a fifth of them): a fibre skip leans over some hundredths of a millimetre to a few tenths (`fibreSkips` in `app/src/cut/tornLine.ts`). Test: `tornLine.test.ts` "fibre skips lean". All torn pieces and cards changed a little by it.
 - Note: A torn foil piece still shows its strip in the foil's own colour when nothing is printed on it; the card shows the white core.
+
+**CUT-198 · In a photo a tear frays and the sheet beside it stands off here and there** — *Partly met* (owner: team/scissor-strokes) · deduced
+
+- The print does not end at a line: it frays out over some tenths of a millimetre, by single fibres and by tufts. The bare core is not one white: it is matted in some places and thin in others, with low lumps where it is wide. More loose fibres cross the edge. Beside the tear the sheet lies flat for some millimetres and stands off by some tenths at others, so its shadow comes and goes; it slopes there and does not curl, so the face gets no shine beside the tear. Limp paper (magazine, tissue, newsprint) stands half as high. Less with skill, and nothing of the lift at God-like. Photos only: the live views keep their shape.
+- Source: 23 Dec, deduced from the owner's wish for more realism in the final picture, and from a blind test in which torn edges were told from real ones by a flat white band with a crisp outline and a hard, even shadow.
+- Check: Photograph a card of torn printed strips, close, in the first shot and in soft light.
+- Evidence: `app/src/raytrace/shape/tear.ts` (frayed, coreTone, hazy), `app/src/raytrace/materials.ts` (tornBand), `app/src/raytrace/shape/life.ts` (strained, sloped). Tests: `tornLift.test.ts`, `shape.test.ts`. Measured on two real photos: the face is at most 0.6 L lighter or darker towards the tear, ours 0.6 to 1.9 (before up to 5).
+- Note: The depth of the shadow comes from the light of the shot. In the real photos it is 23 to 24 L deep and 2.5 to 3.4 mm wide; ours is 42 to 47 L and 1 mm in the hard first shot, 13 L and 0.6 to 1 mm in soft light. Only two real photos, both in soft light. No blind test of the new edge yet.
 
 ### Superseded in CUT
 
@@ -3061,6 +3075,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: Engine tests or code review of effectiveElevationMm.
 - Evidence: `app/src/engine/Engine.ts:46-55` effectiveElevationMm: foam +2\*max(0.5, depthScale/2) mm, hot glue +0.8 mm. Missing (audit 20 Dec): code exists but no unit test calls effectiveElevationMm or pins the 0.8 / foam values (only UI tests mock it), so it is Partly met until one is added.
 - Note: `Engine.ts` has uncommitted edits by the render-defaults job; the function is unchanged. The contact design's stage S0 (GLU-009/010) changes which glues keep the style elevation.
+- Update 23 Dec: pads are cut smaller than the piece they carry, down to a narrow strip under a thin stroke. From Weekend crafter up none shows from straight above; at Daycare some peep out by up to about 1.5 mm, at Kindergarten by half of that. A cut edge of foam is clean. A puffy letter whose strokes are too thin for a pad is stuck flat with glue instead (`glue/painters.ts` fitPad, `build/rasterize.ts` tuckPads, `fonts/printFonts.ts` PAD_MM). Tests: `glue/__tests__/foamPads.test.ts`, `fonts.test.ts` 'puffy letters on foam'.
 
 **GLU-005 · Glue-stick crumbs small and attached** — *Met* · deduced
 
@@ -3300,12 +3315,12 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: Gate G16b on printer and cardstock; drag shows lifting edges with no rebuild.
 - Evidence: contact design §3.3 Lift (F2, CR-06), §11.3 G16b (design notes, not in repo); build order W3 rc S1. `contactLiftMm(look, paper)` (air-gap driven lift in mm, exported from `glue/contact.ts`, tested, deliberately NOT fed into bigSheetBow or the shader: it would move defaults; seen: no). Missing: Today's 'Lifted edges' slider (`app/src/ui/panels/LookSections.tsx:286-297`) changes lift through a rebuild (`build/rasterize.ts` computeLift), not live from Pressing.
 
-**GLU-036 · Lifted edges shade smoothly** — *Designed* (owner: build order) · deduced
+**GLU-036 · Lifted edges shade smoothly** — *Partly met* (owner: team/scissor-strokes) · deduced
 
 - Lifted edges shade smoothly, with no step greater than 0.5 L\* between neighbouring pixels.
 - Source: Deduced from contact design §11.3 G16; contact design §4.1 Lift: Quality bar for U014; the critique found blocky lift fields.
 - Check: Gate G16 on V11.
-- Evidence: contact design §11.3 G16, §4.1 Lift (design notes, not in repo); build order W3 rc S1 gates. Missing: No code or measurement.
+- Evidence: `app/src/build/rasterize.ts`: the lift is worked out on 0.4 mm cells and enlarged with a slope that has no jumps (before, in straight lines, every cell showed as a square of its own tone). Test: `app/src/cut/__tests__/rasterize.test.ts` "a lifted part has no jumps in its slope". Missing: the 0.5 L\* is not measured in a picture.
 
 **GLU-037 · Harder pressing: sharper ridge, less lift** — *Designed* (owner: build order) · deduced
 
@@ -4159,6 +4174,35 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Source: 22 Dec. "A nice bonus to simulating the blowing would be for it to animate blowing as well" (owner). Before that: "I want another agent to try to simulate blowing glitter blowing. It should try to simulate glitters differences in stickiness to different surfaces and how turbulent blowing is and how the wind moves across the card".
 - Check: Pour glitter over a card with letters, foil and a line of wet glue; blow at Normal and at Hard; watch it, undo once, blow again and change something while it flies. `node tests/glitter/blow-film.mjs` films it and measures it.
 - Evidence: On `exp/glitter-blow` with `team/integrate` 46c75bd5 merged in, made ready to merge 23 Dec; the owner has not seen the films yet. The first, rule-based blow (`sim/blow.ts`, `turbulence.ts`, `seams.ts`) is removed: GLU rows that name those files or `turbulence.test.ts` as evidence are now carried by `sim2` and by `sim.test.ts`, `patchy.test.ts`, `blowDirection.test.ts`, `materialStick.test.ts`. Measured 23 Dec (`docs/research/GLITTER_BLOW.md` section 10): Normal leaves 6.4 % on the test card and 7 to 10 % on the demo card in the browser, Daycare 37 to 42 % (29 and 51 % in the browser), God-like 3 % (on foil and tape; 1 % on plain paper); stir 2 to 14 ms after the press, first flake of the run 55 to 150 ms when ready, 370 ms when not; two glitter layers and the tilted view tried in the browser. `app/src/glitter/sim2/` (the run: `liveRun.ts`, `blow2.ts`, `breath.ts`), `app/src/glitter/blow.worker.ts`, `blowLive.ts`, `fx/blowShow.ts`, `deposit/live.ts`, `ui/BlowFx.tsx`; tests `glitter/__tests__/blowLive.test.ts`, `glitter/sim2/__tests__/sim2.test.ts`; notes `docs/research/GLITTER_BLOW.md` section 9. Round 4, 23 Dec (section 11 of the notes; `team/integrate` 713c9770 merged in): bare wet glue now catches what is blown low over it (a 4 mm strip takes more than 5000 flakes and is more than half covered after one Normal blow; letters written in bare glue read after one blow; dried glue catches nothing; tests in `sim.test.ts`), Hard tears 8 to 20 % of the glued glitter by card in small spots (11 to 14 % was asked), Normal leaves 9 to 10 % on the demo card in the browser, and one glue smear is one undo step however slow the hand (`ui/viewport/Viewport.tsx`). Open: on a busy computer the run falls behind the clock and the show slows down with it; tilted views are not animated; a blow straight from the other side clears only half of what an edge caught; the share Hard tears off differs by card.
+
+**GLU-158 · Hot glue is laid by a hand with a gun: one shape in every live view** — *In progress* (owner: team/hot-glue) · user
+
+A drawn hot-glue stroke is laid as the glue gun study lays it (`app/src/glue/hotSim/`, solver in `app/src/glue/sim/joint/`): a start lump, a bead, a tail, the warm glue settled. The Standard, 3D and Ray traced views read the same map (`glue/strokes.ts buildHotLayerMap`), so they show the same shape. The stroke is worked out in a worker when the pointer lifts; until it has come, today's simple glue is shown, and a project with many strokes opens with what is ready and fills in the rest. A file that is written waits for the shapes.
+- Source: 23 Dec. "Can you set a few fable agents to work on simulating the hot glue flow? ... Remember the glue gun is held by hand so is unstable and the holder uses the trigger to control out flow." "You can make the glue simulation really good even if it's slow, then use that as a basis for making a quicker version" (owner).
+- Check: `npx vitest run src/glue/hotSim`; harness `harness.html?scene=hot-glue-new` against `&hot=today`.
+- Round C, 23 Dec: the outline is read between the 0.25 mm cells and smoothed (no scallops); two beads that cross melt into one, higher at the crossing and without a crease; the glue is laid along the path today's hand walks.
+- Not there: glue with a piece pressed into it or lying under it keeps today's shape, and that is the most common use on a card: what it needs is written down in `docs/research/GLUE_SIM_JOINT.md` ("Pressed pieces and glue over cut-outs"); glue squeezed out from under a piece keeps today's; the map holds 2.4 mm at most, so a lump of 3 mm is bent over at the top in the live views; the pointer's speed is not stored with a stroke and is not used.
+
+**GLU-159 · Skill decides how evenly the hot glue is laid** — *In progress* (owner: team/hot-glue) · user
+
+The skill level moves the hand (it strays, slows, squeezes again) and so the bead's width and height along the stroke; God-like lays an even bead, Daycare lumps and thin stretches. Same path, width and skill as today, nothing new to set. The hand wanders in position as far as today's does at each level (the glue is laid along today's walked path). God-like is without a mistake: a line has the same width from start to end and round ends of the same size (written down, not solved: `hotSim/stroke.ts idealBead`).
+- Source: the owner's words as passed on: "skill should decide how evenly glue is deposited".
+- Check: `hotSim.test.ts` "lays the glue more evenly the better the hand": the spread of the width along a line is smallest at God-like and largest at Daycare.
+
+**GLU-160 · A photo lays the hot glue with the slow solver, shows how far it is, can be stopped, and keeps it** — *In progress* (owner: team/hot-glue) · user
+
+Before a photo is traced, every hot-glue stroke of the card is laid by the slow solver at 0.25 mm cells, one stroke per worker, on at most cores minus two and never more than four workers; the progress line says "Laying the glue, 12 of 30"; leaving the photo or changing the card stops it within a second and what is not laid keeps its quick shape; a laid stroke is kept by its path, width, skill, seed and a version number, so the next photo of the same card starts at once (kept for the session, not in the file).
+- Source: owner, as passed on: more than ten minutes for a photo is fine, realism comes first.
+- Check: `hotSim.test.ts` "lays a card slowly for the photo ..." (without workers) and `photoHeights.test.ts`; harness `harness.html?scene=hot-glue-photo&skill=0.5` (a traced photo, with the lines told while laying) and `scene=hot-glue-lay` (30 strokes in the browser's workers: 46 to 70 s of clock time on a busy 12-core machine, the page never held up for more than 10 ms; not yet timed with the machine to itself).
+- Not there: a folded card's photo and the small pictures of the angles use the quick shapes; the photo has the study's true heights and, from Round C, the thin skirt in its mesh (glue from 0.01 mm on); bubbles and all threads are carried on the glue mesh (`GlueMesh.strands`, `bubbles`) for the photo's glue material to draw; laid strokes are kept for the session only; the key of a laid stroke is ready for what lies under it (`StrokeJob.ground`), but nothing sets it yet.
+
+**GLU-161 · Threads and droplets of hot glue stay** — *In progress* (owner: team/hot-glue) · user
+
+The threads and droplets the owner approved are today's and are kept in every view: the new shape replaces the bead only, and what today's glue has beside the bead (droplets, the blobs of threads) stays and joins it. A thread hangs on the glue: it starts at the outline of the new bead (moved there as it is when the new bead ends elsewhere), and in a photo it leaves at the height of the glue and lies down on the card. A dot or the end of a line may keep a pulled tip that has fallen over: more often the less skill, never at God-like.
+- Source: owner on threads and droplets: "this looks amazing"; long strings GLU-123, GLU-140.
+- Check: `hotSim/__tests__/threads.test.ts`: every thread begins within 0.3 mm of the outline of the glue, all five levels, 20 seeds each, as many threads and as long as today's; tips counted over 40 dots per level.
+- Round D, 23 Dec: the tip is the glue itself drawn out to a point over its rim (a teardrop, as today's glue has it), not a ridge on top; a thread starts on glue that is at least 0.2 mm thick.
+- Not there: in a photo with the clear glue the long threads are nearly invisible (seen in the Standard view, hardly in the photo): open with the photo's glue material; the study's thin threads between dots are in the photo's list only, not in the live views; a tip that stands up (a spike) is not possible in a height map.
 
 **DOC-269 · The card’s setting is asked as a question** — *Met* (owner: team/gui-answers) · user
 
@@ -5803,7 +5847,7 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Check: `cutfixes.test.ts` lettering cases green.
 - Evidence: Counters stay open at all nine ladder levels: gate G12 on HEAD gives 'Cut out' every counter open 36/36 and counter area and facets 36/36 for 'MERRY XMAS' and for 'ABDOPQR' in both hand models (718 of 720 checks), and cutfixes.test.ts:117-135 (kindergarten scissors on letter strokes), :170-186 (decorative blades on lettering) and local.test.ts:69-84 (the notches of an 8 mm E stay open for every tool at skill 0.5 and 1) pass (18 tests). Missing: notches are only tested at Weekend crafter and God-like (kid levels bridge them by design, notchFollow 0-0.35 at Daycare, gates.test.ts:252), W is in no lettering test, and 2 G12 validity checks fail at 12 mm 'ABDOPQR' (ladder 0.5 and 0.625, hole wall under 0.25 mm).
 - Update 22 Dec: `cut/__tests__/lettering.test.ts` checks A-Z and 0-9 (W included) at five levels, so scissor lettering stays readable from Weekend crafter up. The owner since asked for Daycare letters to be hard to read (TXT-16).
-- Update 23 Dec: small letters could not be read because the fonts drew them shut: in the block font G, g, the bowl of 5 and (at God-like) S were rings at every size and skill, 4 had no hole, and small caps a, e, ø, å were too fat for theirs. Now G, S, 3, 4, 5 and Q have wide openings (`fonts/skeleton.ts` BLOCK_DEFS, ROUND_DEFS) and letters under 9 mm and small caps are drawn with lighter strokes (`fonts/paperFonts.ts` strokeShare). `lettering.test.ts` 'a letter keeps its holes and its open mouths, from 5 mm up' compares the number of holes as drawn and as cut at 5, 8, 12 and 20 mm: none wrong in the block font from Weekend crafter up, under 12.5 % at Kindergarten; a mouth under 0.3 mm counts as shut. Daycare keeps the old closed letters and fat strokes (TXT-16; `paperFonts.ts` drawnSpec, CHILD_VARIANT), point for point as before, and between Daycare and Kindergarten one letter after the other opens; the test 'a small child draws its letters shut' holds about a third of them wrong. Missing: small a and å in the wobbly and the origami font at small sizes, and puffy letters lose holes at 5 mm.
+- Update 23 Dec: small letters could not be read because the fonts drew them shut: in the block font G, g, the bowl of 5 and (at God-like) S were rings at every size and skill, 4 had no hole, and small caps a, e, ø, å were too fat for theirs. Now G, S, 3, 4, 5 and Q have wide openings (`fonts/skeleton.ts` BLOCK_DEFS, ROUND_DEFS) and letters under 9 mm and small caps are drawn with lighter strokes (`fonts/paperFonts.ts` strokeShare). `lettering.test.ts` 'a letter keeps its holes and its open mouths, from 5 mm up' compares the number of holes as drawn and as cut at 5, 8, 12 and 20 mm: none wrong in the block font from Weekend crafter up, under 12.5 % at Kindergarten; a mouth under 0.3 mm counts as shut. Daycare keeps the old closed letters and fat strokes (TXT-16; `paperFonts.ts` drawnSpec, CHILD_VARIANT), point for point as before, and between Daycare and Kindergarten one letter after the other opens; the test 'a small child draws its letters shut' holds about a third of them wrong. The puffy font drew an Å in one blob with its ring and dots too small to cut: from Kindergarten up its ring, dots and accents now stand free of the letter and are larger (`fonts/printFonts.ts` puffyBox), and its letters under 14 mm are drawn thinner so that their holes can be cut; the round 4 of the wobbly font is open (tests 'what stands over a bubble letter, and the round 4'). The ring of an Å was a dot in every cut font: from Kindergarten up it is now a ring with its own thinner stroke and a hole, free of the letter, in the block, wobbly, stencil and origami fonts (`fonts/skeleton.ts` RING; test 'and so in the other cut fonts'). Torn and pinked letters keep the dot. Missing: small a and å and the A of Æ in the wobbly font, small a and å in the origami font, and the puffy B at 5 mm.
 
 **TXT-05 · Colour per letter** — *Met* · user
 
@@ -6262,7 +6306,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: Deduced from crash-log brief §D WebGL: Serves U013.
 - Check: Forced context loss test.
 - Evidence: `app/src/diag/install.ts:171-190` (CONTEXT_RESTORE_WAIT 5 s, toast, checkpoint). Missing (audit 20 Dec): no test or recorded browser check forces a context loss (`install.test.ts` and `tests/diag/crash.mjs` do not cover it).
-- Note: Restoring the context itself is left to the renderer (open). The context is not restored in place; see NFR-100.
+- Note: The card is brought back in place, on a new canvas if need be (NFR-100); this note and checkpoint remain for when neither works. A forced loss is now tested by `tests/diag/context-lost.mjs` (which brings it back, so the note itself does not show).
 
 **DOC-030 · Backend crash note** — *Partly met* (owner: tests-gates) · deduced
 
@@ -8067,6 +8111,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 **DOC-268 · The folded card opens, closes and stands in 3D paper** — *Partly met* · user
 
 - In the 3D paper mode a folded card can be seen Closed, Open and Standing and its outer edge dragged; a page in the strip turns to that page and editing goes on flat; Escape goes back. No other new control.
+- A card that changes while it is folded up is folded again with what is on it now. If it cannot be folded, the flat page comes back and the status line says so. Evidence: `cardView.test.ts`.
 - Source: the owner's yes to the card with four pages and the 3D paper.
 - Evidence: `app/src/ui/pages/card3d` and its tests (every kind of layer on every turned page, both folds); drawing and handwriting seen on all four pages of both folds in the app. Missing: light through paper, 30 pictures a second while moving (median 45 ms, about 22 a second, at 99–100 % processor load; not measured on a quiet machine).
 
@@ -10122,13 +10167,13 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: each fix has a test, and somebody other than its builder has tried to get round it.
 - Evidence so far: none.
 
-**NFR-100 · WebGL context restored in place** — *Planned* (owner: build order: L8) · deduced
+**NFR-100 · WebGL context restored in place** — *Partly met* (owner: team/context-lost) · deduced
 
-- When the WebGL context is lost, the renderer restores it and redraws without a page reload.
-- Source: Deduced from work log 6 §5, §7 item 4; work log 7 §7 item 5; work log 8 §7 item 6: Left open by the crash-logging work item; today a toast asks the user to reload.
-- Check: Force WEBGL_lose_context lose/restore; the card redraws with no reload and no data loss.
-- Evidence: `app/src/diag/install.ts:171-190` (toast asks for a reload). Missing: No in-place context restore.
-- Note: Leftover, assigned 18 Dec to the build order's L8 (deferred items) by the lead.
+- When the graphics driver is restarted (the WebGL context or the WebGPU device is lost), everything comes back without loading the page, and neither the card nor the undo history loses anything: all three views draw again in the same view (lost twice within a minute: Standard, and the program says why), a canvas the browser does not give back is replaced by a new one after 4 s, and every other canvas on screen is made again.
+- Source: Deduced from work log 6 §5, §7 item 4; work log 7 §7 item 5; work log 8 §7 item 6; a real driver restart on 23 Dec 09:47 (event nvlddmkm 153) during the toy theatre film.
+- Check: `node tests/diag/context-lost.mjs` against the dev server (WEBGL_lose_context, all contexts of the page at once); `src/gpu/__tests__/loss.test.ts`, `src/engine/__tests__/contextLost.test.ts`.
+- Evidence: `app/src/gpu/loss.ts`, `engine/Engine.ts`, `ui/useGpuAgain.ts`. Tests: gpu + engine 79 passed. Browser (23 Dec): the three views and a refused canvas draw the same picture after a loss (at most 1 level apart, 0 % of pixels off); fifty years and the theatre come back. The match did not report ready again within the test's time, and the cocoa tool never appeared in the script; neither is verified in the browser.
+- Not checked: a real driver restart (only the browser's own lose/restore was used); what a restart does to pictures held in 2D canvases and ImageBitmaps (no way to force it). The envelope page that is sent to somebody else shows the card flat after a loss. A ray traced photo taken by `raytrace/photo` outside the Engine is the ray photo work's.
 
 **NFR-101 · Render realism GPU budget** — *Designed* (owner: build order: realism-a W5, realism-b W6) · deduced
 
@@ -10497,6 +10542,13 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Source: U091.
 - Check: before a job starts here, ask whether it could run there. Branches from the cloud are merged when they pass.
 - Evidence so far: two rounds of cloud jobs, 22 Dec. The next jobs are written and wait to be started.
+
+**NFR-155 · A film or picture that the graphics restart interrupts is begun again** — *Partly met* (owner: team/context-lost) · user
+
+- A film (show, making of, music box, pet, candle, fifty years) or a saved picture that the restart interrupts starts again by itself, once, from the beginning. Lost a second time it stops with "The graphics card was restarted while the film was being made. Try again." (or "picture") and the normal button. No browser error text is shown for it.
+- Source: owner's request, 23 Dec.
+- Check: stages `film`, `twice`, `making`, `photo` of `tests/diag/context-lost.mjs`; `src/gpu/__tests__/loss.test.ts`.
+- Evidence: `gpu/loss.ts` (redoIfLost), `film/sink.ts`. Browser (23 Dec): a saved picture (all three views, same picture), the making-of film (made after one restart) and the show (stops after two, in these words). The other films in the browser are not checked (stage `film` not run).
 
 ### Superseded in NFR
 

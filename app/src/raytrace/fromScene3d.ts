@@ -12,6 +12,8 @@ import { WOOL_FIBRE, woolHairs, woolMap, woolThickness } from './matter/wool';
 import { cutFilm, flakeSkin, inkFilm, paintedTriangles, type RtFilm } from './films';
 import { paleFibres, sheetMaterials } from './materials';
 import { DRIED, HOT, WET, brushedOut, domed } from './matter/bead';
+import { creaseTexture } from './matter/crease';
+import { bubbleMesh, threadMesh } from './matter/field';
 import { driedStick } from './matter/stick';
 import { glueMatter, tapeMatter } from './matter/table';
 import type { Quality } from './quality';
@@ -218,7 +220,8 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     const above = s.above ?? 0, over = [...sc.sheets.slice(above).filter((q) => q.kind !== 'film').map((q) => sheetMeshes(q)[1]), ...sc.solids.slice(n + 1).filter((q) => q.kind === 'craft' && q.skin?.part === 'body').map((q): RtMesh => ({ positions: down(q.mesh.position), normals: flat.normals, indices: q.mesh.index, material: 0 }))];
     // (poured glitter was laid on it while it was wet and high)
     const strewn = sc.sheets.slice(above).some((q) => q.kind === 'film' && !!q.layerId && !!o.glitter?.has(q.layerId));
-    const made = pressed(flat, domed(flat, glue.topCount, is === 'glue-dry' ? (strewn ? { ...DRIED, thin: 1 } : DRIED) : is === 'glue-hot' ? HOT : WET), glue.topCount, over);
+    // (hot glue in the glue gun study's shapes has its height already: it is not rounded again, glue/hotSim)
+    const made = pressed(flat, glue.sim ? { ...flat, positions: flat.positions.slice(), normals: flat.normals.slice() } : domed(flat, glue.topCount, is === 'glue-dry' ? (strewn ? { ...DRIED, thin: 1 } : DRIED) : is === 'glue-hot' ? HOT : WET), glue.topCount, over);
     beads.set(s, made.bead);
     rises.push({ above, rise: made.rise });
   }
@@ -334,9 +337,11 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     // ink sits on one side but dims light going either way
     const page = s.kind === 'card' ? o.otherSide : undefined, there = page && { color: page.color, texture: page.texture && tex(page.texture), uv: page.uv };
     const behind = (x: RtMaterial, o2: RtMaterial): RtMaterial => (x.transmit > 0 ? { ...x, behind: there ?? { color: o2.color, texture: o2.texture } } : x);
+    const pic = s.kind === 'card' && face ? m.picture : null, broken = photo ? s.creases : undefined;
+    // (the card's picture may be larger than the card: its creases are not)
+    if (broken) printed.creases = { texture: tex(creaseTexture(broken)), core: look.wall.color, ...(pic ? { uv: [-pic.offset[0] / pic.scale[0], 1 / pic.scale[0], -pic.offset[1] / pic.scale[1], 1 / pic.scale[1]] } : {}) };
     const front = add(behind(printed, look.back)), back = add(behind(look.back, printed)), wall = add(look.wall);
     const ms = sheetMeshes(s);
-    const pic = s.kind === 'card' && face ? m.picture : null;
     const uvs = pic ? ms[0].uvs!.map((u, i) => u * pic.scale[i & 1] + pic.offset[i & 1]) : ms[0].uvs;
     // (where the card's own skin was torn off there is no picture and no coating)
     const [skin, bare] = photo ? withoutBand(s, ms[0], sc.widthMm, sc.heightMm) : [ms[0], null];
@@ -358,7 +363,10 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
   }
   yield;
   addInks(Infinity);
+  // (hot glue that knows its own threads: not the live view's as well)
+  const spun = new Set(photo ? sc.solids.flatMap((s) => (isGlueMesh(s.mesh) && s.mesh.strands?.length ? [s.layerId] : [])) : []);
   for (const s of sc.solids) {
+    if (spun.has(s.layerId) && isGlueMesh(s.mesh) && s.mesh.look === 'thread') continue;
     if (s.skin && s.mesh.uv) {
       addCraft(s, s.skin, s.mesh.uv);
       continue;
@@ -372,6 +380,9 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     const bead = dried ? { ...dried, material: body.material } : is === 'glue-smear' ? brushedOut(body, glue!.topCount) : body;
     // (the uv of glitter glue has no thickness to raise)
     out.push(is === 'glue-glitter' ? { ...bead, uvs: body.uvs } : bead);
+    if (is !== 'glue-hot') continue;
+    if (glue!.strands?.length) out.push(threadMesh(glue!.strands.map((p) => ({ pts: p.map(([x, y, z, r]) => [x, -y, z, r]) })), { x0: 0, y0: 0, z0: 0 }, body.material));
+    if (glue!.bubbles?.length) out.push(bubbleMesh(glue!.bubbles.map(([x, y, z, r]) => [x, -y, z, r]), materials.push({ ...materials[body.material], matter: 'glue-air' }) - 1));
   }
 
   const rigLights: RtRigLight[] = sc.lights

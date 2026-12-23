@@ -6,6 +6,7 @@
  * The light is many small lamps, each with a shadow map of the moving mesh, added up: the crevices of the ball are dark because the
  * folds are in the way of the light. A slow graphics card gets fewer lamps (`samples`).
  */
+import { releaseGpu, watchGpu } from '../../gpu/loss';
 import { LINES_CRACK_MM, LINES_SLOPE } from '../bake';
 import { eyeOver, type Hand, type StoryFrame } from '../story';
 import type { M3, V3 } from '../throw';
@@ -176,6 +177,8 @@ export class Stage {
   private readonly eye: number;
 
   constructor(mat: Float32Array, private readonly tris: Uint32Array, private readonly size: { w: number; h: number }, private readonly look: { sun: V3; share: number; back: V3; core: V3 }) {
+    // (a lost stage shows nothing; the card is crumpled all the same)
+    watchGpu(this.canvas, () => (this.canvas.style.display = 'none'));
     const gl = this.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, powerPreference: 'high-performance' });
     if (!gl || !gl.getExtension('EXT_color_buffer_float')) throw new Error('no WebGL2 for the crumple show');
     this.gl = gl;
@@ -583,7 +586,7 @@ export class Stage {
 
   dispose(): void {
     this.freeBuffers();
-    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    releaseGpu(this.gl.canvas);
     this.canvas.remove();
   }
 }

@@ -33,7 +33,7 @@ const ROUNDS = 220;
 
 /** Dried rim of glue that was brushed out: how far in it lies and how wide it is (mm), how steep its flanks are at most, and how much of the
  * slope of the app's map stays: that ends like a bead, far too steep for a film. */
-const RIM = { at: 0.45, wide: 0.26, slope: 0.13, keep: 0.12 };
+const RIM = { at: 0.36, wide: 0.22, slope: 0.26, keep: 0.12 };
 /**
  * Glue brushed out thin. It dries from the edge inwards and draws glue there: a low rim runs along the outline. The app's map says how far
  * the outline is only for the first quarter of a mm; here it is measured on the mesh, and is in uv.y after this.

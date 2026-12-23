@@ -4,7 +4,7 @@
  * release the final scale goes through state/recutRules `applyScaleEdit` once, and a resize that crossed the +-13 % band re-cuts
  * (cutScale moves to the new scale) inside the SAME undo step as the drag.
  */
-import { continueLastStep, useStore } from '../../state/store';
+import { useStore } from '../../state/store';
 import { applyScaleEdit, canRecut } from '../../state/recutRules';
 import type { ID, Layer } from '../../model/types';
 
@@ -52,8 +52,7 @@ export function commitRecuts(starts: ReadonlyMap<ID, ScaleStart>, key: string, l
   const s = useStore.getState();
   const todo = recutsAtRelease(s.project.layers, starts);
   if (!todo.size) return 0;
-  // (the release may come after the coalesce window has run out: renew it on the drag's step, which is the newest one)
-  continueLastStep(label, key);
+  // (called before the drag is released, so it joins the drag's step however long the drag lasted: project/history/coalesce.ts)
   s.updateProject(
     (d) => {
       for (const l of d.layers) {

@@ -14,6 +14,7 @@ import {
   contrastRatio,
   luminance,
   mix,
+  paperThicknessMm,
   pieceFromMask,
   pieceFromRings,
   pieceLook,
@@ -23,8 +24,9 @@ import {
   unionMask,
 } from './common';
 import { face, loadFaces, type FaceKey } from './fontFiles';
-import { applyMat, mapRings, offsetMask, orientCW, translateRings } from './geom';
+import { applyMat, mapRings, offsetMask, orientCW, rasterizeRings, translateRings } from './geom';
 import type { FontImpl } from './layout';
+import { drawnShut } from './paperFonts';
 import { getSkeleton } from './skeleton';
 import { flattenGlyph } from './ttf';
 import { PAPER } from '../model/paperColours';
@@ -36,6 +38,10 @@ export interface TTData {
   scale: number;
   /** Polygon (glyph space) for symbols the face doesn't have (heart, star). */
   fallback?: Vec2[];
+  /** What stands over the letter (a ring, dots, an accent) where it is not the face's own, glyph space; the letter is then without. */
+  marks?: Ring[];
+  /** Taken off the letter all round, cap units: small ones are cut lighter. */
+  thin?: number;
 }
 
 /** Glyph box of a character in a loaded face. `sizeMul` scales the glyph (cap height = sizeMul). */
@@ -77,11 +83,20 @@ export function ttKern(a: GlyphBox, b: GlyphBox): number {
   return face(da.faceKey).kerning(da.gid, db.gid) * da.scale;
 }
 
+/** Glyph outline rings in glyph space (cap units), without what stands over the letter where that is not the face's own. */
+function letterRings(d: TTData, tol: number): Ring[] {
+  if (d.fallback) return [d.fallback];
+  const rings: Ring[] = flattenGlyph(face(d.faceKey).glyph(d.gid), d.scale, tol);
+  return d.marks ? rings.filter((r) => !standsOver(r)) : rings;
+}
+
+/** Whether a ring of a glyph lies above the letter: a dot, an accent. */
+const standsOver = (r: Ring): boolean => r.every((p) => p[1] < -0.95);
+
 /** Glyph outline rings in glyph space (cap units); `tol` = flattening tolerance in cap units. */
 export function ttGlyphRings(box: GlyphBox, tol: number): Ring[] {
   const d = box.data as TTData;
-  if (d.fallback) return [d.fallback];
-  return flattenGlyph(face(d.faceKey).glyph(d.gid), d.scale, tol);
+  return [...letterRings(d, tol), ...(d.marks ?? [])];
 }
 
 /** Glyph rings placed in layer px. */
@@ -187,6 +202,33 @@ const PUFFY_ROUND = 0.075;
 /** Width of the backing outline around the letters (fraction of cap height). */
 const PUFFY_OUTLINE = 0.13;
 
+/** Small letters are thinner by up to this, fraction of cap height, or nobody gets the scissors into their holes: all of it up to the first height (mm), nothing from the second. */
+const PUFFY_THIN = 0.045, PUFFY_THIN_MM = [6, 14] as const;
+/** ... but not these: the bar between their two holes is thin in the face already. */
+const PUFFY_BARRED = 'Bb8';
+/** The smallest foam pad a hand cuts, with a hair of the letter left round it. */
+const PAD_MM = 2.4;
+/** What stands over a letter: free of it by this, this much larger than the face has it; and an A's ring with the hole in it (radii). Fractions of cap height. */
+const PUFFY_GAP = 0.09, PUFFY_MARK = 1.2, PUFFY_RING = 0.2, PUFFY_RING_HOLE = 0.085;
+
+/** A bubble letter as somebody with scissors draws it. The face has an Å in one blob with its ring, and dots too small to cut. */
+function puffyBox(ch: string, env: LetterEnv): GlyphBox | null {
+  const own = ttBox(PUFFY_KEY, ch, 1, 0.07);
+  if (!own || drawnShut(ch, env)) return own;
+  const ring = ch === 'Å' || ch === 'å', box = ring ? ttBox(PUFFY_KEY, ch === 'Å' ? 'A' : 'a', 1, 0.07)! : own, d = box.data as TTData;
+  const [a, b] = PUFFY_THIN_MM, thin = PUFFY_BARRED.includes(ch) ? 0 : PUFFY_THIN * Math.max(0, Math.min(1, (b - env.capPx / env.pxPerMm) / (b - a)));
+  const all = letterRings(d, 0.004), over = ring ? [] : all.filter(standsOver), top = Math.min(...all.filter((r) => !standsOver(r)).flatMap((r) => r.map((p) => p[1])));
+  let marks: Ring[] | undefined;
+  if (ring) {
+    const x = (box.ink.x0 + box.ink.x1) / 2, y = top - PUFFY_GAP - PUFFY_RING, circle = (r: number, way: number): Ring => Array.from({ length: 48 }, (_, i) => [x + r * Math.cos((way * i * Math.PI) / 24), y + r * Math.sin((way * i * Math.PI) / 24)] as Vec2);
+    marks = [circle(PUFFY_RING, 1), circle(PUFFY_RING_HOLE, -1)];
+  } else if (over.length && over.length < all.length) {
+    const p = over.flat(), xs = p.map((q) => q[0]), x = (Math.min(...xs) + Math.max(...xs)) / 2, y = Math.max(...p.map((q) => q[1]));
+    marks = over.map((r) => r.map((q) => [x + PUFFY_MARK * (q[0] - x), top - PUFFY_GAP + PUFFY_MARK * (q[1] - y)] as Vec2));
+  }
+  return { ...box, ink: marks ? { ...box.ink, y0: Math.min(...marks.flat().map((p) => p[1])) } : box.ink, data: { ...d, thin, marks } satisfies TTData };
+}
+
 export function autoBackingColor(letter: RGB): RGB {
   return luminance(letter) > 0.55 ? '#23331f' : '#fbf8f1';
 }
@@ -197,8 +239,10 @@ function makePuffy(): FontImpl {
     const r1 = PUFFY_ROUND * g.capPx;
     const u = unionMask(placedRings(g), r1 + 2);
     if (!u) return null;
-    const shrunk = offsetMask(u.mask, -r1);
-    const m = offsetMask(shrunk, r1 * 1.08);
+    const { marks, thin = 0 } = g.box.data as TTData, part = (rings: Ring[]) => rasterizeRings(mapRings(rings, g.mat), u.mask.width, u.mask.height, u.ox, u.oy);
+    const shrunk = offsetMask(marks ? part(letterRings(g.box.data as TTData, 0.25 / Math.max(8, g.capPx))) : u.mask, -r1);
+    const m = offsetMask(shrunk, r1 * 1.08 - thin * g.capPx);
+    if (marks) part(marks).data.forEach((v, i) => { if (v > m.data[i]) m.data[i] = v; });
     return { mask: m, ox: u.ox, oy: u.oy };
   };
   return {
@@ -209,7 +253,7 @@ function makePuffy(): FontImpl {
     async prepare() {
       await loadFaces([PUFFY_KEY]);
     },
-    glyph: (ch) => ttBox(PUFFY_KEY, ch, 1, 0.07),
+    glyph: (ch, env) => puffyBox(ch, env),
     kern: (a, b) => ttKern(a, b) + 0.06,
     defaultBacking: 'outline',
     ownBacking: ['outline'],
@@ -217,16 +261,18 @@ function makePuffy(): FontImpl {
     build(glyphs, env) {
       const letters: PieceSource[] = [];
       const backings: PieceSource[] = [];
-      const foamMm = 1.2;
+      const foamMm = 1.2, padPx = PAD_MM * env.pxPerMm;
       const wantOutline = (env.layer.backing === 'font' ? 'outline' : env.layer.backing) === 'outline';
       for (const g of glyphs) {
         const rm = roundedMask(g);
         if (!rm) continue;
-        const look = pieceLook(env, wantOutline ? { glue: { type: 'foam-pads' } } : undefined);
+        // (nobody cuts a pad that fits under strokes so thin: those letters are stuck flat on the layer below)
+        const raised = wantOutline && offsetMask(rm.mask, -padPx / 2).data.some((v) => v > 127);
+        const look = pieceLook(env, raised ? { glue: { type: 'foam-pads' } } : undefined);
         const p = pieceFromMask(`g${g.index}`, rm.mask, rm.ox, rm.oy, { kind: 'color', color: g.color }, look, {
           seed: g.cutSeed,
           marginMm: 0,
-          elevationMm: wantOutline ? foamMm : 0,
+          elevationMm: raised ? foamMm : wantOutline ? paperThicknessMm(look) : 0,
         });
         if (p) letters.push(p);
       }

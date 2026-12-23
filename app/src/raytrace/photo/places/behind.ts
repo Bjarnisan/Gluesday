@@ -7,7 +7,7 @@ import type { RtMaterial, RtMesh, RtScene, RtTexture, V3 } from '../../scene';
 import { turned, type Placed } from '../light';
 import { linear, unit } from '../things/mesh';
 import type { Dice } from './second';
-import { add, cross, dot } from './shapes';
+import { add, cross, dot, mul } from './shapes';
 
 export type Behind = 'paper' | 'wall';
 /** How far a lamp stays in front of it, mm. */
@@ -120,13 +120,33 @@ export function painted(high: number, r: Dice): RtTexture {
   return { width, height, data };
 }
 
+/** In this share of the pictures with a wall a strip of wood runs along its foot. */
+const STRIPS = 0.45;
+/** What it is painted with: some white, more often glossier than the wall. */
+const TRIM = ['#e4e0d8', '#dedbd4', '#d5cfc3', '#8d7358'];
+
+/** That strip: its front, its top, and between them an edge that was broken with sandpaper and catches the light. */
+function edging(mid: V3, back: V3, out: number, deep: number, floor: number, high: number, add_: (m: RtMaterial) => number, r: Dice): RtMesh[] {
+  const color = linear(TRIM[Math.floor(r('trim') * TRIM.length)]), across: V3 = [-back[1], back[0], 0], n: V3 = [-back[0], -back[1], 0], R = 1.6;
+  const at = (o: number, z: number): V3 => [mid[0] + back[0] * o, mid[1] + back[1] * o, z], face = (a: readonly [number, number], b: readonly [number, number], na: V3, nb: V3): RtMesh => {
+    const up = unit(add(na, nb)), look: RtMaterial = { color, transmit: 0, thicknessMm: 1, roughness: 0.42, f0: 0.035, tooth: 0, leaf: ownAxes(across, up, at(...a)) };
+    return strip(mid, back, [{ out: a[0], z: a[1], n: na, gone: 0 }, { out: b[0], z: b[1], n: nb, gone: 1 }], WALL, () => [0.5, 0.5], add_(look));
+  };
+  // (front, a quarter round in three steps, top)
+  const ring = [0, 1, 2, 3].map((k) => { const a = (k * Math.PI) / 6; return { p: [out + R * (1 - Math.cos(a)), floor + high - R + R * Math.sin(a)] as const, n: add(mul(n, Math.cos(a)), [0, 0, 1], Math.sin(a)) }; });
+  return [face([out, floor], ring[0].p, n, n), ...[0, 1, 2].map((k) => face(ring[k].p, ring[k + 1].p, ring[k].n, ring[k + 1].n)), face(ring[3].p, [out + deep, floor + high], [0, 0, 1], [0, 0, 1])];
+}
+
 /** Puts a wall behind the card, `high` mm. The table does not quite touch it, nor stand quite straight before it: a dark gap, a mm or two at the card and wider to one side. */
 export function wallBehind(rt: RtScene, mid: V3, back: V3, { from }: Room, high: number, r: Dice): void {
   const floor = rt.meshes[0].positions[2], n: V3 = [-back[0], -back[1], 0], look: RtMaterial = { color: [1, 1, 1], texture: rt.textures.push(painted(high, r)) - 1, transmit: 0, thicknessMm: 1, roughness: 0.62, f0: 0.02, tooth: 0 };
   look.leaf = ownAxes([-back[1], back[0], 0], n, [mid[0] + back[0] * from, mid[1] + back[1] * from, floor]);
   const steps = [0, 0.25, 0.5, 0.75, 1].map((k): Step => ({ out: from, z: floor + (high - floor) * k, n, gone: k }));
   rt.meshes.push(strip(mid, back, steps, WALL, (x, s) => [(x / WALL + 1) / 2, 1 - s.gone], rt.materials.push(look) - 1));
+  // (now and then a painted strip of wood runs along its foot, as behind a worktop)
+  const deep = r('strip') < STRIPS ? 12 + 8 * r('strip deep') : 0;
+  if (deep) rt.meshes.push(...edging(mid, back, from - deep, deep, floor, 34 + 36 * r('strip high') ** 1.5, (m) => rt.materials.push(m) - 1, r));
   const wide = 1.2 + 2.4 * r('gap') ** 2, lean = (r('lean') - 0.5) * 0.009;
-  const gap: Step[] = [{ out: from - wide, z: floor + 0.06, n: [0, 0, 1], gone: 0, lean }, { out: from + 1, z: floor + 0.06, n: [0, 0, 1], gone: 1 }];
+  const gap: Step[] = [{ out: from - deep - wide, z: floor + 0.06, n: [0, 0, 1], gone: 0, lean }, { out: from - deep + 1, z: floor + 0.06, n: [0, 0, 1], gone: 1 }];
   rt.meshes.push(strip(mid, back, gap, WALL, () => [0.5, 0.5], rt.materials.push({ color: [0.012, 0.011, 0.01], transmit: 0, thicknessMm: 1, roughness: 0.9, f0: 0.01, tooth: 0 }) - 1));
 }

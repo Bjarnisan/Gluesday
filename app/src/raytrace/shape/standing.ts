@@ -17,16 +17,19 @@ import { PAGE_IDS, type PageId } from '../../model/pages';
 import type { Project } from '../../model/types';
 import type { LightInfo, RenderInput } from '../../render/contracts';
 import { panelSheet } from '../../sheet/card';
-import { SceneBuilder, type Mesh3D, type Scene3D } from '../../three/scene3d';
+import type { SheetAtRest } from '../../sheet/sheet';
+import { SceneBuilder, type Mesh3D, type Scene3D, type SheetTear } from '../../three/scene3d';
 import type { Folds } from '../../three/scene3d/photo';
-import { alongFold, behind, bookSize, ease, heldAt, leafPanel, middleOf, runOut, liftOf, onPage, panelSpan, placedPages, slopeAt, type Book, type Map3, type V3 } from '../../ui/pages/card3d/book';
+import { alongFold, asDrawn, behind, bookSize, ease, heldAt, leafPanel, middleOf, runOut, liftOf, onPage, panelSpan, placedPages, slopeAt, type Book, type Map3, type V3 } from '../../ui/pages/card3d/book';
 import { bookFrom, nominalTarget, opened, reachOf } from '../../ui/pages/card3d/folded';
 import { foldShape } from '../../ui/pages/foldLine';
 import { hashSeed } from '../../util/random';
 import type { RtMaterial, RtMesh, RtScene, RtTexture } from '../scene';
 import type { CardShot } from '../photo/camera';
 import { glow, ROOM_SHARE, type Placed } from '../photo/light';
+import { tearBand } from './bare';
 import { LIFE } from './life';
+import { tearOf } from './tear';
 
 export type { CardShot };
 
@@ -55,8 +58,8 @@ function columns(width: number, most: number): number[] {
  * The page's side of its panel, in the coordinates of the page as it lies flat: its face, and, for the two pages that carry it, the cut
  * edge down to the page on the other side. It ends at the crease, where the other panel goes on.
  */
-export function panel(b: Book, page: PageId): Mesh3D {
-  const cut = b.rims && cutPanel(b, page);
+export function panel(b: Book, page: PageId, seed = 0): Mesh3D {
+  const cut = b.rims && cutPanel(b, page, seed);
   if (cut) return cut;
   const { Hc, Wc } = bookSize(b), { t, W, H } = b, { edgeX, outerX } = panelSpan(b, page), local = onPage(b, page), lift = liftOf(b, page);
   const creased = !!b.crumple && !b.crumple.gentle, ground = b.crumple?.ground[page] ?? (() => 0);
@@ -106,11 +109,47 @@ export function panel(b: Book, page: PageId): Mesh3D {
   };
 }
 
+/** The two lines of a torn edge on a panel, which was drawn along to where the crease is. */
+export function panelTear(b: Book, page: PageId): SheetTear | undefined {
+  const lines = b.rims?.[page].tear;
+  return lines && { mm: lines.mm, field: (ch, u, v) => lines.field(ch, ...asDrawn(b, page, u, v, PAST)) };
+}
+
+/** The other side of the same paper. */
+const OVER: Pages<PageId> = { front: 'inside-left', 'inside-left': 'front', 'inside-right': 'back', back: 'inside-right' };
+/** So close to the fold paper that was not torn is whole, mm; and what is left of a sheet at its thinnest, as a share. */
+const WHOLE = 1, LEAST = 0.04;
+/**
+ * How much of the board stands on this page's side of a spot, 1 = all of it. The two pages of a leaf are one torn sheet: where the band
+ * lies on one, the other goes to the edge and sinks a little (tear.ts), and they never meet.
+ */
+function shareOf(b: Book, page: PageId, seed: number): ((x: number, y: number) => number) | null {
+  const over = OVER[page];
+  const one = panelTear(b, page), two = panelTear(b, over);
+  if (!one || !two) return null;
+  const side = (t: SheetTear, on: PageId) => {
+    const { share } = tearOf(t.field, t.mm, seed);
+    return (x: number, y: number): number => {
+      const v = share(x, y);
+      if (v === 1) return 1;
+      const near = runOut(b, on, x, y, b.crease);
+      return near < WHOLE && tearBand(t, x, y).gap < 0.05 ? 1 : v;
+    };
+  };
+  const here = side(one, page), there = side(two, over);
+  return (x, y) => {
+    const v = here(x, y);
+    return v < 0.5 ? Math.max(v, 1 + LEAST - there(...behind(b, page, x, y))) : v;
+  };
+}
+
 /** The same for a card with a shape: its page's outline, all round but for the fold. */
-function cutPanel(b: Book, page: PageId): Mesh3D | null {
+function cutPanel(b: Book, page: PageId, seed: number): Mesh3D | null {
   const { t, W, H } = b, lift = liftOf(b, page), creased = !!b.crumple && !b.crumple.gentle, ground = b.crumple?.ground[page] ?? (() => 0);
-  const m = leafPanel(b, page, { first: ROUND_STEP, round: ROUND_TO, grow: 0.25, most: creased ? CREASED : OUT_STEP }, PAST);
+  const drawn = b.rims![page].tear, torn = drawn && tearOf(drawn.field, drawn.mm, seed);
+  const m = leafPanel(b, page, { first: ROUND_STEP, round: ROUND_TO, grow: 0.25, most: creased ? CREASED : OUT_STEP }, PAST, torn && { mm: torn.fineMm, at: torn.fine });
   if (!m) return null;
+  const share = torn ? shareOf(b, page, seed) : null, under = share && shareOf(b, OVER[page], seed), E = 0.05;
   const walls = page === 'front' || page === 'inside-right' ? m.walls : new Uint32Array(0), n = m.xy.length / 2, count = n + 2 * walls.length;
   const position = new Float32Array(3 * count), normal = new Float32Array(3 * count), uv = new Float32Array(2 * count), index = new Uint32Array(m.index.length + 3 * walls.length);
   let at = 0;
@@ -121,14 +160,24 @@ function cutPanel(b: Book, page: PageId): Mesh3D | null {
     uv.set([Math.min(1, Math.max(0, x / W)), Math.min(1, Math.max(0, -y / H))], 2 * at++);
   };
   for (let i = 0; i < n; i++) {
-    const [sx, sy] = creased ? slopeAt(lift.now!, m.xy[2 * i], m.xy[2 * i + 1]) : [0, 0], l = Math.hypot(sx, sy, 1);
-    put(i, 0, -sx / l, -sy / l, 1 / l);
+    const x = m.xy[2 * i], y = m.xy[2 * i + 1];
+    let [sx, sy] = creased ? slopeAt(lift.now!, x, y) : [0, 0], down = 0;
+    if (share) {
+      down = t * (share(x, y) - 1);
+      sx += (t * (share(x + E, y) - share(x - E, y))) / (2 * E);
+      sy += (t * (share(x, y + E) - share(x, y - E))) / (2 * E);
+    }
+    const l = Math.hypot(sx, sy, 1);
+    put(i, down, -sx / l, -sy / l, 1 / l);
   }
   index.set(m.index);
+  // (a torn board is as thick at its edge as both its pages have left it)
+  const top = (i: number): number => (share ? t * (share(m.xy[2 * i], m.xy[2 * i + 1]) - 1) : 0);
+  const low = (i: number): number => (under ? -t * under(...behind(b, page, m.xy[2 * i], m.xy[2 * i + 1])) : -t);
   for (let k = 0, w = m.index.length; k < walls.length; k += 2, w += 6) {
     // (the paper lies on the left of a wall)
     const i = walls[k], j = walls[k + 1], dx = m.xy[2 * j] - m.xy[2 * i], dy = m.xy[2 * j + 1] - m.xy[2 * i + 1], l = Math.hypot(dx, dy) || 1e-6, a = at;
-    put(i, 0, dy / l, -dx / l, 0); put(i, -t, dy / l, -dx / l, 0); put(j, -t, dy / l, -dx / l, 0); put(j, 0, dy / l, -dx / l, 0);
+    put(i, top(i), dy / l, -dx / l, 0); put(i, low(i), dy / l, -dx / l, 0); put(j, low(j), dy / l, -dx / l, 0); put(j, top(j), dy / l, -dx / l, 0);
     index.set([a, a + 1, a + 2, a, a + 2, a + 3], w);
   }
   return {
@@ -143,6 +192,12 @@ export interface FoldedCard {
   inputs: Pages<RenderInput>;
 }
 
+/** How a panel lies: its own long bend, and the slow flat faces of a sheet that went through hands (life.ts kept). */
+function* panelOf(p: Project): Generator<void, SheetAtRest | null> {
+  const s = panelSheet(p), mm = 25.4 / p.canvas.dpi, slow = s && (yield* LIFE.kept(p, p.canvas.widthPx * mm, p.canvas.heightPx * mm))?.slow;
+  return slow ? { ...s, height: (x, y) => s.height(x, y) + slow(x, -y) } : s;
+}
+
 /** The four pages of a folding card as flat scenes, their card replaced by the panels of the one sheet, in small parts. */
 export function* foldedCard(project: Project, given: Pages<RenderInput>, light: LightInfo): Generator<void, FoldedCard> {
   const inputs = pagesOf((page) => ({ ...given[page], project: straightEdge(given[page].project) })), scenes = {} as Pages<Scene3D>;
@@ -152,14 +207,12 @@ export function* foldedCard(project: Project, given: Pages<RenderInput>, light: 
     heights.set(p, yield* LIFE.folds(p));
     scenes[page] = yield* new SceneBuilder().buildSteps(inputs[page], { light, photo: LIFE, flat: true });
   }
-  const book: Book = { ...bookFrom(pagesOf((page) => inputs[page].project), project.opening!.fold, scenes, panelSheet(inputs.front.project), (p) => heights.get(p) ?? null, RUN_MM), fine: true };
+  const book: Book = { ...bookFrom(pagesOf((page) => inputs[page].project), project.opening!.fold, scenes, yield* panelOf(inputs.front.project), (p) => heights.get(p) ?? null, RUN_MM), fine: true };
   for (const page of PAGE_IDS) {
     yield;
     const [card, ...rest] = scenes[page].sheets;
-    scenes[page] = { ...scenes[page], 
-      // (the panels are rectangles as yet: the lines of a torn edge do not fit them)
-      sheets: [{ ...card, tear: undefined, material: { ...card.material, tornBandMm: 0 }, mesh: panel(book, page) }, ...rest],
-    };
+    const tear = panelTear(book, page);
+    scenes[page] = { ...scenes[page], sheets: [{ ...card, tear, material: tear ? card.material : { ...card.material, tornBandMm: 0 }, mesh: panel(book, page, hashSeed(project.id, 'card', 'tear')) }, ...rest] };
   }
   book.pages = scenes;
   return { book, scenes, inputs };
@@ -206,6 +259,8 @@ const LOOSE = 0.09;
  * side where the back page shows.
  */
 const FROM_LAMP = 0.35, BESIDE = -0.4;
+/** The wall of a pop-up is turned further: its pieces throw their shadows beside themselves, where one sees them. */
+const WALL_FROM_LAMP = 0.75;
 
 /**
  * No sheet was cut dead straight, and none stands on all of its edge: it touches the table at the fold and near its outer corner, and between them
@@ -323,14 +378,15 @@ export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz
   const rest = putDown(spots), q: V3 = [0, 0, 0];
   // turned about the upright, so that the light falls over the front from the side
   let spin = 0, yaw: number | undefined;
-  if (up) {
-    const p: V3 = [0, 0, 0], m: V3 = [0, 0, 0], [mx, my] = middleOf(b, 'front');
-    raw.front(mx, my, b.t + ground('front', mx, my), 0, 0, 1, p, m);
+  if (up || shot.popup) {
+    // (a pop-up: its back wall, seen from before the floor)
+    const to: PageId = up ? 'front' : 'inside-left', p: V3 = [0, 0, 0], m: V3 = [0, 0, 0], [mx, my] = middleOf(b, to);
+    raw[to](mx, my, b.t + ground(to, mx, my), 0, 0, 1, p, m);
     run(rest, m, q, false);
-    const want = FROM_LAMP - lampAz;
+    const want = (up ? FROM_LAMP : WALL_FROM_LAMP) - lampAz;
     spin = want - Math.atan2(q[1], q[0]);
     // (an eye at azimuth e, y up, is the camera's yaw e + 90 degrees)
-    yaw = ((want + BESIDE) * 180) / Math.PI + 90;
+    yaw = ((want + (up ? BESIDE : 0)) * 180) / Math.PI + 90;
   }
   const c = Math.cos(spin), s = Math.sin(spin);
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, top = 0;
@@ -341,8 +397,8 @@ export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz
     return p;
   });
   // the slit under each half: by where a spot is over the table, so whatever is stuck there goes with it (a crumpled card has its own,
-  // and a card with a shape stands on its tips: lifted there, it would hang in the air)
-  const halves = up && !rim.size && (!b.crumple || b.crumple.gentle) ?(['front', 'back'] as const).map((page) => {
+  // and a card with a shape or a torn edge stands on its tips, with gaps of its own between them: lifted there, it would hang in the air)
+  const halves = up && !rim.size && (!b.crumple || b.crumple.gentle) ? (['front', 'back'] as const).map((page) => {
     // (a card with its fold on top stands on the edges across from it)
     const { edgeX, outerX } = panelSpan(b, page), local = onPage(b, page), ends: [number, number][] = b.fold === 'top' ? [[outerX, 0], [outerX, -Hc]] : [[edgeX(-Hc), -Hc], [outerX, -Hc]];
     const [from, to] = ends.map(([e, along]): V3 => {
@@ -377,6 +433,7 @@ export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz
   });
   const face: V3 = [0, 0, 0], shown: PageId = shot.pose === 'open' ? 'inside-right' : 'front', [fx, fy] = middleOf(b, shown);
   place[shown](fx, -fy, b.t + ground(shown, fx, fy), 0, 0, 1, face, [0, 0, 0]);
+  if (shot.popup) { const a: V3 = [0, 0, 0]; place['inside-left'](W / 2, 0.6 * H, b.t, 0, 0, 1, a, [0, 0, 0]); for (let i = 0; i < 3; i++) face[i] = (face[i] + a[i]) / 2; }
   const seen = (['front', 'back', 'inside-left', 'inside-right'] as const).map((page): [V3, V3] => { const p: V3 = [0, 0, 0], m: V3 = [0, 0, 1], [mx, my] = middleOf(b, page); place[page](mx, -my, b.t, 0, 0, 1, p, m); return [p, m]; });
   // (corners and the middle of the sides are enough to frame it; of a card with a shape its whole outline)
   const points = moved.filter((_, k) => { if (rim.size) return rim.has(k); const j = Math.floor(k / 25) % 41, i = k % 25; return j % 20 === 0 && (i === 0 || i === 24); }).map((p): V3 => [p[0] - x0, p[1] - y0, p[2] + TABLE_Z]);
@@ -394,9 +451,11 @@ const BOUNCE = 1.35;
 export function exposed(at: Stood, light: Placed, eye?: V3): number {
   if (at.yaw === undefined) return 1;
   const [front, back, left, right] = at.seen, to = ([p, n]: [V3, V3]): number => (eye ? [0, 1, 2].reduce((s, i) => s + (eye[i] - p[i]) * n[i], 0) : 1);
-  const outside = to(front) > 0 || to(back) > to(left), on = ([p, n]: [V3, V3]): number => lit(p, n, light);
-  const most = outside ? Math.max(on(front), back[1][2] > -0.2 ? SHARE * on(back) : 0) : BOUNCE * Math.max(...[left, right].filter((x) => to(x) > 0).map(on), 0);
-  return Math.min(2, Math.max(0.3, most));
+  const outside = to(front) > 0 || to(back) > to(left);
+  const most = (room: number, on = ([p, n]: [V3, V3]): number => lit(p, n, { ...light, room })): number => outside ? Math.max(on(front), back[1][2] > -0.2 ? SHARE * on(back) : 0) : BOUNCE * Math.max(...[left, right].filter((x) => to(x) > 0).map(on), 0);
+  // (more of the room's light makes the shadow behind it lighter, not its front darker)
+  const was = most(light.lying ?? light.room);
+  return (Math.min(2, Math.max(0.3, was)) * most(light.room)) / Math.max(1e-6, was);
 }
 
 function lit(p: V3, n: V3, light: Placed): number {
@@ -504,7 +563,7 @@ const LINE_PX = 40, LONG_PX = 14, LINE_MM = 1.1;
  */
 export function foldLine(project: Project, card: FoldedCard, page: 'front' | 'back'): { mesh: RtMesh; material: RtMaterial; tex: RtTexture } | null {
   const { book: b } = card, m = card.scenes[page].sheets[0].material, { Hc } = bookSize(b), shape = foldShape(card.inputs.front.project);
-  const plain = !m.picture, core = m.coreColor.map((c, i) => (m.paper.dyedThrough ? Math.min(0.92, 1.25 * m.faceColor[i] + 0.06) : c));
+  const plain = !m.picture, through = m.paper.dyedThrough || !!m.ownColour, core = m.coreColor.map((c, i) => (through ? Math.min(0.92, 1.25 * m.faceColor[i] + 0.06) : c));
   if (plain && Math.hypot(...core.map((c, i) => c - m.faceColor[i])) < 0.05) return null;
   const width = Math.round(LINE_MM * LINE_PX), height = Math.min(4000, Math.round(Hc * LONG_PX)), data = new Uint8Array(4 * width * height), seed = shape.seed;
   const enc = (v: number): number => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055), ink = core.map(enc);
@@ -514,7 +573,7 @@ export function foldLine(project: Project, card: FoldedCard, page: 'front' | 'ba
     const y = (j + 0.5) / LONG_PX, open = 0.34 + 1.1 * fbm2D(y, 3, seed, 7, 2) + 0.75 * fbm2D(y, 9, seed ^ 5, 0.9, 2), press = Math.max(0, 2 - shape.soft(y - Hc / 2));
     const c = middle + 0.12 * fbm2D(y, 0, seed ^ 9, 3, 2), half = (-0.02 + 0.17 * Math.max(0, open)) * (0.5 + 0.5 * shape.wear) * Math.min(1, 0.4 + press);
     for (let i = 0; i < width; i++) {
-      const s = (i + 0.5) / LINE_PX, fray = fbm2D(s * 2.2, y, seed ^ 21, 0.16, 2), d = Math.abs(s - c) - half * (1 + 1.1 * fray), k = Math.min(1, Math.max(0, 0.5 - d / 0.05)) * (m.paper.dyedThrough ? 0.7 : 0.92), o = 4 * (j * width + i);
+      const s = (i + 0.5) / LINE_PX, fray = fbm2D(s * 2.2, y, seed ^ 21, 0.16, 2), d = Math.abs(s - c) - half * (1 + 1.1 * fray), k = Math.min(1, Math.max(0, 0.5 - d / 0.05)) * (through ? 0.7 : 0.92), o = 4 * (j * width + i);
       for (let q = 0; q < 3; q++) data[o + q] = ink[q] * k;
       data[o + 3] = 255 * k;
     }

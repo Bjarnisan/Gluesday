@@ -79,8 +79,8 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // snowflake: the ladder value feeds beyondHumanScale / beyondPhysicsScale (God-like: no layer slip, scissors limit x.75)
   'build/shapes.ts': /const ladder = look\.cut\.skill;/,
   // watercolour: the painter's tables have one entry per ladder level (watercolourPaint.ts bySkill)
-  // and foam pads: whether they are tucked in is a ladder level compared with a ladder level (MASTER_LEVEL)
-  'build/rasterize.ts': /skill: src\.look\.cut\.skill,|src\.look\.cut\.skill >= MASTER_LEVEL\) tuckPads/,
+  // and foam pads: whether they are tucked in is a ladder level compared with a ladder level (PADS_HIDDEN)
+  'build/rasterize.ts': /skill: src\.look\.cut\.skill,|src\.look\.cut\.skill >= PADS_HIDDEN\) tuckPads/,
   // delete motion: OutcomeInput.skill is the ladder value (tugRisk takes the ladder; care = the ladder less the mood)
   // a sticker's slip as it is laid: its table has one entry per ladder level (sticker/laySlip.ts)
   'ui/menus/actions.ts': /laidTransform\(l\.transform, l\.id, look\.cut\.skill,/,

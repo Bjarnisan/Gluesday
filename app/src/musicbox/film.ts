@@ -3,6 +3,7 @@
  * strip that runs through a music box kit fitted where the card has least on it (place.ts, scene.ts); each piece lifts a
  * little at its note.
  */
+import { redoIfLost, releaseGpu } from '../gpu/loss';
 import { table } from '../film/film';
 import { filmHands } from '../film/hands';
 import { onPage } from '../film/plan';
@@ -174,7 +175,7 @@ async function withEngine<T>(use: (eng: Engine) => Promise<T>): Promise<T> {
   } finally {
     eng.releaseGpu();
     eng.detach();
-    glCanvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+    releaseGpu(glCanvas);
   }
 }
 
@@ -186,7 +187,11 @@ export function pickSide(project: Project, signal?: AbortSignal): Promise<Side> 
   });
 }
 
-export async function makeMusicBox(o: MusicBoxOptions): Promise<MusicBoxResult> {
+export function makeMusicBox(o: MusicBoxOptions): Promise<MusicBoxResult> {
+  return redoIfLost('film', () => boxOnce(o), { signal: o.signal });
+}
+
+async function boxOnce(o: MusicBoxOptions): Promise<MusicBoxResult> {
   const t0 = performance.now();
   const stop = (): void => {
     if (o.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');

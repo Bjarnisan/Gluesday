@@ -165,12 +165,12 @@ describe('cut-out lettering keeps its notches and counters from ladder .4 up', (
 });
 
 /** Holes a letter has; every other one has none. A G, C or S with a hole is one whose mouth is shut: it reads as an O. (The 4 is the open one.) */
-const HOLES: Record<string, number> = { A: 1, B: 2, D: 1, O: 1, P: 1, Q: 1, R: 1, a: 1, d: 1, o: 1, å: 1, '0': 1, '6': 1, '8': 2, '9': 1, Æ: 1, Å: 1, Ø: 2, ø: 2 };
+const HOLES: Record<string, number> = { A: 1, B: 2, D: 1, O: 1, P: 1, Q: 1, R: 1, a: 1, d: 1, o: 1, å: 2, '0': 1, '6': 1, '8': 2, '9': 1, Æ: 1, Å: 2, Ø: 2, ø: 2 };
 /** A way in narrower than this counts as shut, mm. */
 const SHUT_MM = 0.3;
 
 /** Holes of a letter: as designed, as cut, and as cut when every way in under SHUT_MM is shut. */
-function holesOf(src: PieceSource, capMm: number): { drawn: number; cut: number; shut: number } {
+function holesOf(src: PieceSource, capMm: number): { drawn: number; cut: number; shut: number; parts: number } {
   const run = runCut(src), res = Math.max(10, 90 / capMm), all = [...run.subject!.flat(), ...run.cut.rings.flat()];
   const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]), pad = MM;
   const g: Grid = { x0: Math.min(...xs) - pad, y0: Math.min(...ys) - pad, w: Math.ceil(((Math.max(...xs) - Math.min(...xs) + 2 * pad) / MM) * res), h: Math.ceil(((Math.max(...ys) - Math.min(...ys) + 2 * pad) / MM) * res) };
@@ -180,7 +180,8 @@ function holesOf(src: PieceSource, capMm: number): { drawn: number; cut: number;
   const cut = free(run.cut.rings);
   const grown = cut.map((v, i) => (v && !near(cut, g, i, (SHUT_MM / 2) * res) ? 1 : 0));
   // (what is left of the rim of the raster is one piece with the outside)
-  return { drawn: count(free(run.subject!)), cut: count(cut), shut: count(grown) };
+  const parts = components(cut.map((v) => 1 - v), g).filter((c) => c.length > 6).length;
+  return { drawn: count(free(run.subject!)), cut: count(cut), shut: count(grown), parts };
 }
 
 /** Whether paper lies within r pixels of a free one. */
@@ -216,6 +217,37 @@ describe('a letter keeps its holes and its open mouths, from 5 mm up', () => {
   it('G, C and S of the other cut fonts are open', { timeout: 120_000 }, async () => {
     for (const font of ['kinder-wobble', 'pinked-block', 'origami-facet', 'stencil-cut'])
       for (const size of [5, 12]) expect(await wrong(font, size, 0.5, [1234], 'GCSg35')).toEqual({ drawn: [], cut: [] });
+  });
+});
+
+describe('what stands over a bubble letter, and the round 4', () => {
+  // [parts, holes]: an A with a ring on it, dots, an accent
+  const WANT: Record<string, [number, number]> = { Å: [2, 2], Ä: [3, 1], Ö: [3, 1], Ø: [1, 2], É: [2, 0] }, text = Object.keys(WANT).join('');
+  const got = async (size: number, level: number, font = 'puffy-layered', chars = text) => {
+    const out: string[] = [];
+    for (const seed of SEEDS) (await letteringPieces(chars, size, font, 'scissors', level, seed)).forEach((p, i) => { const h = holesOf(p, size); out.push(`${chars[i]} ${h.parts} ${h.cut}`); });
+    return out;
+  };
+  const want = SEEDS.flatMap(() => [...text].map((c) => `${c} ${WANT[c].join(' ')}`));
+  it('the ring, the dots and the accent stay apart from the letter and none is lost, from 5 mm up', { timeout: 120_000 }, async () => {
+    for (const size of [5, 6, 8, 12]) for (const level of [0.5, 0.75, 1]) expect(await got(size, level), `${size} mm @${level}`).toEqual(want);
+  });
+  it('and the ring keeps its hole at Kindergarten from 6 mm', { timeout: 120_000 }, async () => {
+    for (const size of [6, 8, 12]) for (const s of (await got(size, 0.25)).filter((x) => x.startsWith('Å'))) expect(s, `${size} mm`).toBe('Å 2 2');
+  });
+  it('a small child still makes one blob of an A and its ring', async () => {
+    for (const s of (await got(8, 0)).filter((x) => x.startsWith('Å'))) expect(s.startsWith('Å 1')).toBe(true);
+  });
+  // (a stencil's own A is cut open by its bridge: the ring is what Å has more than A)
+  it('and so in the other cut fonts: a ring with a hole, free of the letter', { timeout: 120_000 }, async () => {
+    const of = async (font: string, size: number, level: number, ch: string) => (await got(size, level, font, ch)).map((s) => s.split(' ').slice(1).map(Number));
+    for (const font of ['kinder-wobble', 'stencil-cut', 'snip-block', 'origami-facet']) for (const size of [12, 20]) for (const level of [0.25, 0.5, 1]) {
+      const plain = await of(font, size, level, 'A');
+      expect(await of(font, size, level, 'Å'), `${font} ${size} mm @${level}`).toEqual(plain.map(([parts, holes]) => [parts + 1, holes + 1]));
+    }
+  });
+  it('the round 4 is open', { timeout: 120_000 }, async () => {
+    for (const size of [5, 8, 12]) for (const level of [0.25, 0.5, 1]) for (const seed of SEEDS) for (const p of await letteringPieces('4', size, 'kinder-wobble', 'scissors', level, seed)) expect(holesOf(p, size), `${size} mm @${level}`).toMatchObject({ drawn: 0, cut: 0, shut: 0, parts: 1 });
   });
 });
 

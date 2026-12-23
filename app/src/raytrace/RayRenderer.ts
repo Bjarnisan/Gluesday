@@ -8,6 +8,8 @@
  * Tape, glue and glitter are painted by the app's own passes and lie on the card as see-through films (films.ts).
  * LIMITS: halftone screens and some print effects are only in the standard renderer so far (docs/RAYTRACING.md).
  */
+import { laySlow, takeWantedSlow, type LayProgress } from '../glue/hotSim/cache';
+import type { StrokeJob } from '../glue/hotSim/stroke';
 import { handled } from './matter/nature';
 import { allGone, hasHoles } from '../model/burn';
 import type { EngineRenderer, ExportQuality, PixelImage, RenderModeHost, RenderProgress } from '../engine/renderModes';
@@ -17,6 +19,7 @@ import { reachOf } from '../model/cardShapes';
 import { getPaperType } from '../model/papers';
 import { PAGE_IDS, type PageId } from '../model/pages';
 import type { Project } from '../model/types';
+import type { Riser } from '../popup/photo';
 import { hashSeed } from '../util/random';
 import type { LightInfo, RenderInput } from '../render/contracts';
 import { exportSize, layoutOf } from '../render/capture/caps';
@@ -41,6 +44,7 @@ import { breathe, givenUp, heavy, painted } from './photo/heavy';
 import { lightness, metered } from './photo/meter';
 import { needsOf, needsOfCard, type Need } from './photo/needs';
 import { takeTracer, tracerFor } from './photo/ready';
+import { RESTARTED } from './photo/take';
 import { exposureOf, flatOf, keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw, shareOut, turned, turnOf, whiteAt, type ShotLight } from './photo/light';
 import { addSecond, hazeIn, mainWay } from './photo/places/second';
 import { lying, shaded, shadowSteps, standing } from './photo/places/shadow';
@@ -56,6 +60,8 @@ import type { Quality } from './quality';
 import type { Map3 } from '../ui/pages/card3d/book';
 import { doorScenes, outlineOf, swing, without, type DoorScene } from './shape/doors';
 import { LIFE } from './shape/life';
+import { cornerOf, placeRiser, raise, riserScenes, type RiserScene } from './shape/popup';
+import type { CalendarScene, CalendarShot } from './shape/calendar';
 import { addFold, bend, exposed, foldedCard, join, otherSide, stand, type CardShot, type FoldedCard, type Pages } from './shape/standing';
 import { RayTracer, sheetFlags } from './tracer';
 
@@ -141,7 +147,7 @@ interface Subject {
   lay(pxPerMm: number, view: RtScene['view']): Promise<RtScene>;
 }
 /** A folded card to be photographed: its pages as cards of their own, and how it stands. */
-export interface FoldedShot { project: Project; pages: Pages<RenderInput>; shot: CardShot }
+export interface FoldedShot { project: Project; pages: Pages<RenderInput>; shot: CardShot; /** What stands on a pop-up card, and what each of them is cut from. */ risers?: { list: readonly Riser[]; inputs: readonly RenderInput[] } }
 
 const same = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
 
@@ -172,6 +178,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   private running = false;
   private exporting = false;
   private gone = false;
+  /** The photo's hot glue is being laid by the slow solver (glue/hotSim/cache.ts laySlow). */
+  private laying: LayProgress | null = null;
   private failed: string | null = null;
   private quiet: ReturnType<typeof setTimeout> | 0 = 0;
   private wake: (() => void) | null = null;
@@ -372,7 +380,27 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const quality = j.quality ?? 'live';
     const old = this.traced && same(this.traced.scene, j.scene) && t.stats && this.held?.quality === quality ? this.held : null;
     const t0 = performance.now();
-    const scene = old?.sheets ?? (quality === 'photo' ? this.photoBuilder.build(j.input, { light: j.light, photo: LIFE }) : this.builder.build(j.input, { light: j.light }));
+    if (quality === 'photo' && !old) takeWantedSlow();
+    let scene = old?.sheets ?? (quality === 'photo' ? this.photoBuilder.build(j.input, { light: j.light, photo: LIFE }) : this.builder.build(j.input, { light: j.light }));
+    // A photo lays its hot glue with the slow solver (glue/hotSim): the strokes the build asked for are laid in workers, with
+    // a word on how far it is, and the card is built again with them. Another job, or leaving, stops the laying at once;
+    // what is not laid then keeps its quick shape.
+    const toLay = quality === 'photo' && !old ? takeWantedSlow() : [];
+    if (toLay.length) {
+      const stop = new AbortController(), left = (): boolean => this.gone || (!tile && (this.exporting || this.job !== j));
+      const watch = setInterval(() => { if (left()) stop.abort(); }, 200);
+      this.laying = { done: 0, of: toLay.length, text: `Laying the glue, 1 of ${toLay.length}` };
+      this.host.progressChanged();
+      try {
+        await laySlow(toLay, { signal: stop.signal, progress: (p) => { this.laying = p; this.host.progressChanged(); } });
+      } finally {
+        clearInterval(watch);
+        this.laying = null;
+      }
+      if (left()) return;
+      scene = this.photoBuilder.build(j.input, { light: j.light, photo: LIFE });
+      takeWantedSlow();
+    }
     const t1 = performance.now();
     // (a closer look at the same card wants sharper films; one from further away keeps them. An export has its own sharpness:
     // the file must not depend on how close the user has looked)
@@ -431,9 +459,10 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   private staged: { key: unknown[]; view: RtScene['view']; /** How light it is, by angle (meter.ts). */ card: ReadonlyMap<string, number>; /** How much more light the camera takes in, for what is in the way of the lamp (places/shadow.ts). */ gain: number } | null = null;
 
   /** What a photo of this card needs from the driver, asked for before anything else (it takes seconds and runs beside the page). */
-  photoSoon(project: Project, warm: Promise<void>, needs: ReadonlySet<Need> = needsOfCard(project), desk?: WorkSurface, folded?: FoldedShot, doors: readonly OpenDoor[] = []): void {
+  photoSoon(project: Project, warm: Promise<void>, needs: ReadonlySet<Need> = needsOfCard(project), desk?: WorkSurface, folded?: FoldedShot, doors: readonly OpenDoor[] = [], calendar: CalendarShot | null = null): void {
     this.photoFolded = folded ?? null;
     this.photoDoors = doors;
+    this.photoCalendar = calendar;
     this.photoWarm = warm;
     this.photoDesk = desk;
     this.photoTracer ??= takeTracer(needs);
@@ -450,24 +479,45 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   }
   /** Doors that stand open (shape/doors.ts). */
   private photoDoors: readonly OpenDoor[] = [];
+  /** The card is an advent calendar (shape/calendar.ts). */
+  private photoCalendar: CalendarShot | null = null;
+  private calendarMade: CalendarScene | null = null;
   /** The app's own programs are compiled. */
   private photoWarm: Promise<void> = Promise.resolve();
 
-  async photo(input: RenderInput, angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean; wall?: boolean; take?: Take; light?: Partial<ShotLight> }, on?: PhotoHooks): Promise<PixelImage> {
+  async photo(...of: Parameters<RayRenderer['takePhoto']>): Promise<PixelImage> {
+    try {
+      if (this.photoLost) throw new Error(RESTARTED);
+      return await this.takePhoto(...of);
+    } catch (e) {
+      if (of[3]?.signal?.aborted || !this.photoLost) throw e;
+      console.warn('photo:', e);
+      throw new Error(RESTARTED);
+    }
+  }
+
+  /** The photo is with its tracer, which gets over a restart by itself (photo/take.ts). */
+  photoGoesOn = false;
+  /** The graphics card was restarted: the engine around it has put this renderer away (or is about to). */
+  get photoLost(): boolean {
+    return this.gone || this.kit.gl.isContextLost();
+  }
+
+  private async takePhoto(input: RenderInput, angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean; wall?: boolean; take?: Take; light?: Partial<ShotLight> }, on?: PhotoHooks): Promise<PixelImage> {
     // (the light of this shot, or just as it was set; `light` says it outright, to copy the light of a real photo. dark: something takes light from the
     // card, places/shadow.ts, and then the light falls off less by itself)
-    const { width, height, samples, things, take } = size, id = (this.photoFolded?.project ?? input.project).id, dark = !!take && !angle.clean && shaded(id, take.n), shot = take && lightOf(id, take.n, Math.hypot(input.project.canvas.widthPx, input.project.canvas.heightPx) * (25.4 / input.project.canvas.dpi)), light: ShotLight = { high: 1, loss: 1, ...shot, ...(dark && shot && { loss: 0.4 * shot.loss }), ...size.light }, rest = async (): Promise<void> => {
+    const { width, height, samples, things, take } = size, id = (this.photoFolded?.project ?? input.project).id, dark = !!take && !angle.clean && shaded(id, take.n), shot = take && lightOf(id, take.n, Math.hypot(input.project.canvas.widthPx, input.project.canvas.heightPx) * (25.4 / input.project.canvas.dpi), this.photoFolded?.shot.pose === 'standing'), light: ShotLight = { high: 1, loss: 1, ...shot, ...(dark && shot && { loss: 0.4 * shot.loss }), ...size.light }, rest = async (): Promise<void> => {
       await breathe();
       if (on?.signal?.aborted) throw givenUp();
     };
-    const { w, h, top, rig, lamps, body, more: besides, sides, angles: ready, gain, beside, lay } = this.photoFolded ? await this.photoPosed(this.photoFolded, rest, light) : await this.photoFlat(input, rest, light), long = Math.max(width, height);
+    const { w, h, top, rig, lamps, body, more: besides, sides, angles: ready, gain, beside, lay } = this.photoFolded ? await this.photoPosed(this.photoFolded, rest, light) : await this.photoFlat(input, rest, light, Math.max(width, height) > 700 ? on : undefined), long = Math.max(width, height);
     const from = (a: PhotoAngle, aspect: number): { camera: RtCamera; pxPerMm: number; seen: number } => {
       const camera = aim(a, w, h, top, aspect, lamps.key?.dir[0], body, this.photoFolded ? undefined : reachOf(input.project), besides), px = aspect > 1 ? long : long * aspect;
       return { camera, pxPerMm: px / (2 * Math.hypot(...camera.right) * Math.hypot(camera.eye[0] - camera.lens!.at[0], camera.eye[1] - camera.lens!.at[1], camera.eye[2] - top)), seen: footprint(camera, [w / 2, h / 2], 900) + 5 };
     };
     // (held by hand: shot number `take` of this card; without a number exactly as asked for)
     const folded = this.photoFolded, words = folded ? [] : take?.words;
-    const held = (a: PhotoAngle): PhotoAngle => (!take ? a : (take.still ? (to: PhotoAngle): PhotoAngle => ({ ...a, bright: to.bright, white: to.white }) : (to: PhotoAngle): PhotoAngle => to)(casual(a, folded?.project.id ?? input.project.id, take.n, { w, h, aspect: width / height, words, lightX: lamps.key?.dir[0], standing: folded?.shot.pose === 'standing' })));
+    const held = (a: PhotoAngle): PhotoAngle => (!take ? a : (take.still ? (to: PhotoAngle): PhotoAngle => ({ ...a, bright: to.bright, white: to.white }) : (to: PhotoAngle): PhotoAngle => to)(casual(a, folded?.project.id ?? input.project.id, take.n, { w, h, aspect: width / height, words, lightX: lamps.key?.dir[0], standing: folded?.shot.pose === 'standing' || folded?.shot.popup })));
     const device = deviceOf(folded?.project ?? input.project), through = (a: PhotoAngle): PhotoAngle => (a.clean ? a : { ...held(a), blur: a.blur * device.deep + device.open });
     const angles = ready.map(through);
     angle = through(angle);
@@ -496,12 +546,14 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const steps = (v: number, by: number): number => (small && take ? by ** Math.ceil(Math.log(v) / Math.log(by)) : v);
     const seen = steps(Math.max(0.5 * Math.max(w, h) + 65, ...all.map((x) => x.seen)), 1.6), pxPerMm = steps(Math.max(...all.map((x) => x.pxPerMm)), 1.4);
     const key = [input, pxPerMm, seen, small && !(folded && things) && !dark ? undefined : take?.n, small ? '' : `${angle.id} ${width} ${height}`, JSON.stringify(this.photoFolded?.shot), ...(things && !angle.clean ? [`things ${angle.id}`] : []), ...(take ? ['shot'] : []), ...(dark ? ['shadow', turn] : []), ...(behind ? [behind, !!angle.lit, turn] : [])], view = { x: 0, y: 0, width: w, height: h };
-    const tracer = async (needs: ReadonlySet<Need> = new Set()): Promise<RayTracer> => {
+    // (the graphics card was restarted since the last picture: what was on it is made again)
+    if (this.staged && (await this.photoTracer?.tracer)?.lost) this.photoTracer = this.staged = null;
+    const tracer = async (needs: ReadonlySet<Need> = new Set(), anew = false): Promise<RayTracer> => {
       const held = tracerFor(this.photoTracer, needs, takeTracer);
       if (held !== this.photoTracer) this.staged = null;
       this.photoTracer = held;
       const t = await this.photoTracer.tracer.catch((e: unknown) => ((this.photoTracer = null), Promise.reject(e)));
-      if (t.lost) return (this.photoTracer = this.staged = null), Promise.reject(new Error('The graphics card is busy with something else. Try once more.'));
+      if (t.lost) return (this.photoTracer = this.staged = null), needs.size && !anew ? tracer(needs, true) : Promise.reject(new Error(RESTARTED));
       return t;
     };
     if (!this.staged || !same(this.staged.key, key)) {
@@ -522,7 +574,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       if (things && !angle.clean) (await import('./photo/things')).addThings(rt, input.project, { w, h, top, mat, angle: angle.id, stands: body && { body, angle: angles[0], aspect: width > height ? 4 / 3 : 3 / 4 }, lamp: lamps.lamps[0] ? ([w / 2, h / 2, top].map((m, k) => lamps.lamps[0].center[k] - m) as V3) : lamps.suns[0]?.direction });
       let gain = 1;
       if (dark) {
-        const face = sides ? standing(angle.lit ? sides.slice(2) : sides.slice(0, 2), body!.wide, input.project.canvas.heightPx * (25.4 / input.project.canvas.dpi), lamps) : lying(w, h, sheet.mid);
+        const face = sides ? standing(angle.lit ? sides.slice(2) : sides.slice(0, 2), body!.wide, input.project.canvas.heightPx * (25.4 / input.project.canvas.dpi), lamps) : { ...lying(w, h, sheet.mid), top: Math.max(0, ...(besides ?? []).map((q) => q[2])) };
         const over = await this.gently(shadowSteps(lamps, face, hazeIn(lamps, warm), [own, ...angles.filter((a) => !a.clean && !!a.lit === !!angle.lit).map((a) => from(a, width > height ? 4 / 3 : 3 / 4))].map((x) => x.camera), (k) => hash01(id, 'shadow', take!.n, k)), rest);
         if (over) { rt.meshes.push(...over.body.put(rt.materials, 0, 0, 0, 0)); gain = over.gain; }
       }
@@ -535,6 +587,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       const pictures = await this.gently(todo, breathe); // (to the end: they are on the graphics card)
       if (on?.signal?.aborted) return pictures.atlas.destroy(), Promise.reject(givenUp());
       this.staged = null;
+      if (this.kit.gl.isContextLost()) throw new Error(RESTARTED); // (its pictures would be empty)
       t.setScene({ ...rt, lights: lamps.lamps, rigLights: lamps.suns, sky, room: undefined, exposure: 0.89 / Math.max(1e-6, white), camera: own.camera }, width, height, { bounces: 16 }, { sheets, pictures });
       this.staged = { key, view, card, gain };
     } else {
@@ -554,21 +607,37 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     t.balance = whiteOf(angle, t.night).map((x, c) => (x * mixed[c]) / level) as V3;
     t.lamp = ofWhite.map((x) => x / most) as V3;
     t.sensor = small || angle.clean ? 0 : 1; // (made smaller, the grain of a photo is gone)
-    return develop(t, samples, on, device.corner);
+    // (after a restart the photo needs only its tracer: this renderer has been put away by then, with the pictures it drew)
+    let spare: RayTracer | null = null;
+    if (this.photoLost) throw new Error(RESTARTED);
+    this.photoGoesOn = true;
+    try {
+      return await develop(t, samples, on, device.corner, async (lost) => (spare = await lost.again(on?.signal)));
+    } finally {
+      this.photoGoesOn = false;
+      if (spare && !this.gone && this.photoTracer) this.photoTracer = { ...this.photoTracer, tracer: Promise.resolve(spare) };
+      else (spare as RayTracer | null)?.dispose();
+    }
   }
 
   /** A card of one sheet, lying on the table. */
-  private async photoFlat(input: RenderInput, rest: () => Promise<void>, light: ShotLight): Promise<Subject> {
+  private async photoFlat(input: RenderInput, rest: () => Promise<void>, light: ShotLight, lay?: PhotoHooks): Promise<Subject> {
     const whole = input;
     if (this.photoDoors.length) input = this.photoShut?.of === input ? this.photoShut.input : (this.photoShut = { of: input, input: without(input, this.photoDoors) }).input;
-    const scene = await this.photoSheets(input, rest), w = scene.widthMm, h = scene.heightMm, top = scene.cardThicknessMm;
+    const scene = await this.photoSheets(input, rest, lay), w = scene.widthMm, h = scene.heightMm, behind = this.photoCalendar, made = behind && (await import('./shape/calendar'));
+    const cal = made && (this.calendarMade ??= await this.gently(made.calendarScene(input, scene, behind.back, behind.leaves, this.lightOf(input)), rest)), top = scene.cardThicknessMm + (cal?.lift ?? 0);
     const doors = (this.doorsMade ??= await this.gently(doorScenes(whole, this.photoDoors, scene, this.lightOf(input)), rest));
     return {
-      more: doors.flatMap((d) => outlineOf(d)),
+      more: [...doors.flatMap((d) => outlineOf(d)), ...(cal?.points ?? [])],
       w, h, top, rig: scene.rig, lamps: placeLamps(scene.rig, [w / 2, h / 2, top], light), angles: ANGLES, gain: () => 1, beside: [0, 0],
       lay: async (pxPerMm, view) => {
         const films = await this.photoFilms(scene, input, pxPerMm, rest);
         const rt = await this.gently(fromScene3DSteps(scene, { quality: 'photo', ...this.adapt(scene, input), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+        if (cal) {
+          const { input: its, scene: sheet } = cal.back, papers = await this.photoFilms(sheet, its, pxPerMm, rest);
+          const under = await this.gently(fromScene3DSteps(sheet, { quality: 'photo', ...this.adapt(sheet, its), view, films: papers, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+          return join(rt, [under, ...(await this.gently(made!.openUp(rt, under, cal), rest))]);
+        }
         return doors.length ? join(rt, [rt, ...(await this.photoAjar(doors, pxPerMm, view, rest))]) : rt;
       },
     };
@@ -583,6 +652,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const lamps = placeLamps(rig, [W / 2, H / 2, t], light), key = lamps.key?.dir ?? [-0.6, -0.4, 0.7], at = stand(f.project, card, f.shot, Math.atan2(key[1], key[0]));
     const beside: [number, number] = [(at.w - W) / 2, (at.h - H) / 2];
     const doors = (this.doorsMade ??= await this.gently(doorScenes(f.pages[open], this.photoDoors, card.scenes[open], this.lightOf(f.pages.front), true), rest));
+    const corner = f.risers && cornerOf(at.place, W, H, t), risers = f.risers && (this.risersMade ??= await this.gently(riserScenes(f.risers.list, f.risers.inputs, this.lightOf(f.pages.front)), rest)).map((r) => ({ r, at: placeRiser(r.riser, corner!, r.scene) }));
     for (const l of lamps.lamps) l.center = [l.center[0] + beside[0], l.center[1] + beside[1], l.center[2]];
     const pictures = new Map<PageId, RtTexture | null>();
     const picture = (page: PageId): RtTexture | null => {
@@ -591,7 +661,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     };
     return {
       w: at.w, h: at.h, top: at.face[2], rig, lamps, angles: anglesOf({ ...f.shot, fold: f.project.opening?.fold }), beside, gain: (eye) => exposed(at, lamps, eye),
-      body: { points: [...at.points, ...doors.flatMap((d) => outlineOf(d, at.place[open]))], face: at.face, wide: W, yaw: at.yaw }, sides: at.yaw === undefined ? undefined : at.seen,
+      body: { points: [...at.points, ...doors.flatMap((d) => outlineOf(d, at.place[open])), ...(risers ?? []).flatMap((x) => x.at.points)], face: at.face, wide: W, yaw: at.yaw }, sides: at.yaw === undefined ? undefined : f.shot.popup ? [...at.seen.slice(2), ...at.seen.slice(2)] : at.seen,
       lay: async (pxPerMm, view) => {
         const parts: RtScene[] = [];
         for (const page of PAGE_IDS) {
@@ -602,12 +672,19 @@ export class RayRenderer extends Renderer implements EngineRenderer {
           parts.push(rt);
           if (page === open) parts.push(...(await this.photoAjar(doors, pxPerMm, view, rest, at.place[page])));
         }
+        for (const { r, at: to } of risers ?? []) {
+          const films = await this.photoFilms(r.scene, r.input, pxPerMm, rest);
+          const rt = await this.gently(fromScene3DSteps(r.scene, { quality: 'photo', ...this.adapt(r.scene, r.input), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+          await this.gently(raise(rt, r, to), rest);
+          parts.push(rt);
+        }
         return join(parts[0], parts);
       },
     };
   }
   private posedCard: FoldedCard | null = null;
   private doorsMade: DoorScene[] | null = null;
+  private risersMade: RiserScene[] | null = null;
   private photoShut: { of: RenderInput; input: RenderInput } | null = null;
 
   /** The open doors, each where it stands. `page`: where the page they hang on is. */
@@ -632,14 +709,32 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   }
 
   /** The sheets of a photo; the same ones for every picture of this card. */
-  private async photoSheets(input: RenderInput, rest: () => Promise<void>): Promise<Scene3D> {
-    if (this.photoOf?.input === input) return this.photoOf.scene;
-    await this.progSoon('render-env-bake'); // (sceneLight)
-    const scene = await this.gently(this.photoBuilder.buildSteps(input, { light: this.lightOf(input), photo: LIFE }), rest);
-    this.photoOf = { input, scene };
-    return scene;
+  private async photoSheets(input: RenderInput, rest: () => Promise<void>, lay?: PhotoHooks): Promise<Scene3D> {
+    const build = (): Promise<Scene3D> => this.gently(this.photoBuilder.buildSteps(input, { light: this.lightOf(input), photo: LIFE }), rest);
+    if (this.photoOf?.input !== input) {
+      await this.progSoon('render-env-bake'); // (sceneLight)
+      takeWantedSlow();
+      const scene = await build();
+      this.photoOf = { input, scene, toLay: takeWantedSlow() };
+    }
+    // The photo itself (`lay`; not the small pictures of the angles, which keep the quick shapes) lays the card's hot glue with
+    // the slow solver first (glue/hotSim): in workers, with a line on how far it is, stopped by the photo's own signal.
+    // Then the card is built again with the laid strokes; a stroke that failed keeps its quick shape.
+    const of = this.photoOf;
+    if (lay && of.toLay.length) {
+      const jobs = of.toLay, told = (text: string): void => lay.progress?.({ samples: 0, of: 1, leftMs: null, speed: 0, doing: text });
+      told(`Laying the glue, 1 of ${jobs.length}`);
+      const r = await laySlow(jobs, { signal: lay.signal, progress: (p) => told(p.text) });
+      if (lay.signal?.aborted || r.stopped) throw givenUp();
+      of.toLay = [];
+      this.doorsMade = null; // (the doors are cut from these sheets)
+      this.calendarMade = null; // (and the calendar's leaves)
+      of.scene = await build();
+      takeWantedSlow();
+    }
+    return of.scene;
   }
-  private photoOf: { input: RenderInput; scene: Scene3D } | null = null;
+  private photoOf: { input: RenderInput; scene: Scene3D; /** Hot-glue strokes the slow solver has not laid yet. */ toLay: StrokeJob[] } | null = null;
 
   /** Its painted films, one after the other (the painter keeps them too). */
   private async photoFilms(scene: Scene3D, input: RenderInput, pxPerMm: number, rest: () => Promise<void>): Promise<Map<string, RtFilm>> {
@@ -793,6 +888,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
 
   progress(): RenderProgress | null {
     if (this.failed) return { value: 1, label: this.failed };
+    if (this.laying) return { value: 0, label: this.laying.text };
     if (!this.tracer || !this.job || this.traced?.job !== this.job) return { value: 0, label: 'Getting the light ready' };
     const n = this.tracer.samples;
     return n >= SAMPLES.view ? { value: 1 } : { value: n / SAMPLES.view, label: `${n} of ${SAMPLES.view} light samples` };

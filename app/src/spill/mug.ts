@@ -2,6 +2,8 @@
  * EXPERIMENT (spill): the mug of cocoa on the desk, traced as a solid (distance field) from a camera above, so that it
  * can stand, rock and fall over. Its own small canvas pass, with its shadow on the desk and the card.
  */
+import { releaseGpu, watchGpu } from '../gpu/loss';
+
 const VS = `#version 300 es
 void main(){ vec2 p = vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position = vec4(p*2.0-1.0,0,1); }`;
 
@@ -159,6 +161,7 @@ export class MugView {
   private readonly prog: WebGLProgram;
 
   constructor() {
+    watchGpu(this.canvas);
     const gl = this.canvas.getContext('webgl2', { premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false });
     if (!gl) throw new Error('WebGL is not available');
     this.gl = gl;
@@ -208,6 +211,6 @@ export class MugView {
   }
 
   dispose(): void {
-    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    releaseGpu(this.gl.canvas);
   }
 }
