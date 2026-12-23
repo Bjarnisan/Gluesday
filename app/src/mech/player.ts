@@ -233,6 +233,11 @@ export class Player {
     return [this.c.w / 2 + (x - this.c.w / 2) * f, this.c.h / 2 + (y - this.c.h / 2) * f];
   }
 
+  /** Where a part is now: also for a photo (left.ts). */
+  lies(i: number, part: string): Sheet {
+    return this.sheet(i, part);
+  }
+
   private sheet(i: number, part: string): Sheet {
     const m = this.c.mechs[i];
     const q = this.motions[i];
