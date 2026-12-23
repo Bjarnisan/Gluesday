@@ -30,6 +30,7 @@
  */
 import { strToU8, type Zippable } from 'fflate';
 import type { AssetMeta, ID, Layer, PeelMark, Project } from '../model/types';
+import { drawnShape, sticksOut } from '../model/cardShapes';
 import { groupIndex, type GroupSet } from '../model/groups';
 import { allLayers, PAGE_IDS } from '../model/pages';
 import { SR } from '../sound/dsp';
@@ -76,6 +77,9 @@ const CARRIED: Record<keyof Project, 'carry' | 'leave'> = {
 
 /** What goes along of a crumpled card: the creases, not the pieces that came off. */
 const CREASE_CARRIED = ['v', 'sheets', 'relief', 'page', 'view', 'at', 'letters'] as const;
+
+/** What goes along of the card's shape: the line itself, in numbers. Nothing of a piece it was taken from. */
+const SHAPE_CARRIED = ['v', 'kind', 'ring', 'aspect', 'box'] as const;
 
 /** What goes along of a picture's entry. */
 const ASSET_CARRIED = ['id', 'kind', 'mime', 'width', 'height', 'parentId'] as const;
@@ -294,14 +298,60 @@ function pick<T extends object>(from: T, keys: readonly string[]): Partial<T> {
   return out as Partial<T>;
 }
 
-/** A photo that lies wholly off the card, with room for its border and shadow. Other kinds of piece are never taken for it. */
+/** Is the point inside the ring? */
+function inRing(ring: readonly (readonly [number, number])[], x: number, y: number): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * A photo of which nothing shows on the card. Other kinds of piece are never taken for it.
+ *   - a card that is a rectangle: the photo lies wholly beside it, with room for its border and shadow
+ *   - a card with a shape: the photo lies wholly outside the shape, although on the sheet
+ *   - a photo that sticks out over the edge is seen there: it is on the card as far as the picture has room for it
+ */
 function offCard(doc: Project, l: Layer): boolean {
   if (l.kind !== 'image') return false;
   const t = l.transform;
   const s = Math.abs(l.sourceScale * t.scale);
-  const r = 0.5 * Math.hypot(l.crop.w * s * (t.aspect ?? 1), l.crop.h * s) + (doc.canvas.dpi / 25.4) * 15;
-  if (![t.x, t.y, r].every(Number.isFinite)) return false;
-  return t.x + r < 0 || t.y + r < 0 || t.x - r > doc.canvas.widthPx || t.y - r > doc.canvas.heightPx;
+  const mm = doc.canvas.dpi / 25.4;
+  const hw = (l.crop.w * s * (t.aspect ?? 1)) / 2;
+  const hh = (l.crop.h * s) / 2;
+  const W = doc.canvas.widthPx;
+  const H = doc.canvas.heightPx;
+  if (![t.x, t.y, t.rotation, hw, hh].every(Number.isFinite)) return false;
+  // what sticks out is drawn in a band around the card (model/cardShapes.ts): at most this wide
+  const out = sticksOut(doc, l) && !l.behind;
+  const room = out ? 0.45 * Math.min(W, H) : 0;
+  const r = Math.hypot(hw, hh) + 15 * mm;
+  if (t.x + r < -room || t.y + r < -room || t.x - r > W + room || t.y - r > H + room) return true;
+  const shape = doc.background.shape;
+  if (out || !shape) return false;
+  // the photo's own box, a little larger for its border, against the line the card is cut along
+  const rings = drawnShape(shape, W, H, mm).rings;
+  if (!rings.length) return false;
+  const c = Math.cos(t.rotation);
+  const sn = Math.sin(t.rotation);
+  const bw = hw + 3 * mm;
+  const bh = hh + 3 * mm;
+  const inBox = (x: number, y: number): boolean => Math.abs((x - t.x) * c + (y - t.y) * sn) <= bw && Math.abs(-(x - t.x) * sn + (y - t.y) * c) <= bh;
+  const step = Math.max(1, Math.min(bw, bh) / 2);
+  const corners: [number, number][] = [[0, 0], [-bw, -bh], [bw, -bh], [bw, bh], [-bw, bh]];
+  for (const ring of rings) {
+    // a corner or the middle of the photo inside the shape
+    for (const [dx, dy] of corners) if (inRing(ring, t.x + dx * c - dy * sn, t.y + dx * sn + dy * c)) return false;
+    // or the line of the shape runs through the photo
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const n = Math.max(1, Math.ceil(Math.hypot(ring[i][0] - ring[j][0], ring[i][1] - ring[j][1]) / step));
+      for (let k = 0; k < n; k++) if (inBox(ring[j][0] + ((ring[i][0] - ring[j][0]) * k) / n, ring[j][1] + ((ring[i][1] - ring[j][1]) * k) / n)) return false;
+    }
+  }
+  return true;
 }
 
 interface PageParts {
@@ -350,6 +400,7 @@ export function giveDoc(project: Project, opts: GiveOptions = {}): GiveDoc {
   doc.format = 'gluesday';
   doc.referenceAssetIds = [];
   if (doc.crease) doc.crease = pick(doc.crease, CREASE_CARRIED) as Project['crease'];
+  if (doc.background.shape) doc.background.shape = pick(doc.background.shape, SHAPE_CARRIED) as NonNullable<Project['background']['shape']>;
 
   // only what can be seen on the card
   const unseen: GiveUnseen = { hidden: 0, outside: 0, torn: 0, sounds: 0, soundsUsed: 0 };

@@ -13,7 +13,8 @@ vi.mock('../zip', async (original) => ({
   },
 }));
 
-describe('a copy to give to somebody: its size', () => {
+// (the first import loads much of the program: give it time on a busy computer)
+describe('a copy to give to somebody: its size', { timeout: 120_000 }, () => {
   it('the finished file is shown to the reader’s check', async () => {
     const { buildGiveCopy } = await import('../giveSend');
     const made = await buildGiveCopy(createProject({ name: 'x' }), { thumbnail: false });

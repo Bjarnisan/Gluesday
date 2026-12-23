@@ -242,6 +242,73 @@ describe('a copy to give to somebody: what cannot be seen on the card', () => {
   });
 });
 
+describe('a copy to give to somebody: a card with a shape', () => {
+  const crop = { x: 0, y: 0, w: 400, h: 300 };
+  /** A heart, with one small photo in its middle and one in the upper left corner of the sheet. */
+  function heartCard(): Project {
+    const p = createProject({ name: 'x' });
+    p.assets = { mid: meta('mid', 'source', 'IMG_1'), corner: meta('corner', 'source', 'IMG_2') };
+    p.background.shape = { v: 1, kind: 'heart' };
+    const small = (id: string, x: number, y: number) => {
+      const l = createImageLayer(p, { sourceAssetId: id, maskAssetId: null, crop, name: id });
+      const mm = p.canvas.dpi / 25.4;
+      l.transform = { ...l.transform, x, y, rotation: 0, scale: (8 * mm) / (crop.w * l.sourceScale) };
+      delete l.transform.aspect;
+      return l;
+    };
+    const mm = p.canvas.dpi / 25.4;
+    p.layers = [small('mid', p.canvas.widthPx / 2, p.canvas.heightPx / 2), small('corner', 6 * mm, 5 * mm)];
+    return p;
+  }
+
+  it('a photo on the sheet but outside the shape is not on the card', () => {
+    const p = heartCard();
+    const { doc, assetIds, unseen } = giveDoc(p);
+    expect(unseen.outside).toBe(1);
+    expect(assetIds).toEqual(['mid']);
+    expect(doc.layers.map((l) => l.name)).toEqual(['mid']);
+    expect(giveChoices(giveSummary(p, 0))).toEqual([{ key: 'outside', label: 'Take 1 photo that lies off the card along' }]);
+    // the same photo on a card that is a rectangle is on it
+    delete p.background.shape;
+    expect(giveDoc(p).unseen.outside).toBe(0);
+  });
+
+  it('a photo that sticks out over the edge is seen, and goes along', () => {
+    const byPiece = heartCard();
+    byPiece.layers[1].overEdge = 'out';
+    expect(giveDoc(byPiece).unseen.outside).toBe(0);
+    expect(giveDoc(byPiece).assetIds.sort()).toEqual(['corner', 'mid']);
+    const byCard = heartCard();
+    byCard.background.overEdge = 'out';
+    expect(giveDoc(byCard).unseen.outside).toBe(0);
+    // also half beside the sheet
+    byCard.layers[1].transform.x = -10;
+    expect(giveDoc(byCard).unseen.outside).toBe(0);
+    // a piece that says "cut off at the edge" on such a card is not seen out there
+    byCard.layers[1].overEdge = 'cut';
+    expect(giveDoc(byCard).unseen.outside).toBe(1);
+    // and far away from the card nothing is drawn
+    byCard.layers[1].overEdge = 'out';
+    byCard.layers[1].transform.x = -5 * byCard.canvas.widthPx;
+    expect(giveDoc(byCard).unseen.outside).toBe(1);
+  });
+
+  it('the shape goes along as a line of numbers, also one taken from a piece that stays behind', () => {
+    const p = heartCard();
+    const ring: [number, number][] = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    p.background.shape = { v: 1, kind: 'own', ring, aspect: 0.8, box: [0.1, 0.1, 0.8, 0.8] };
+    // (what a later version might keep beside the line)
+    Object.assign(p.background.shape, { from: p.layers[1].id, fromName: 'IMG_2', picture: 'corner' });
+    p.layers[1].visible = false;
+    const { doc, assetIds } = giveDoc(p);
+    expect(doc.background.shape).toEqual({ v: 1, kind: 'own', ring, aspect: 0.8, box: [0.1, 0.1, 0.8, 0.8] });
+    expect(assetIds).toEqual(['mid']);
+    const text = JSON.stringify(doc);
+    for (const gone of [p.layers[1].id, 'IMG_2', 'corner']) expect(text.includes(gone), gone).toBe(false);
+    expect(normalizeProject(JSON.parse(text)).background.shape).toEqual(doc.background.shape);
+  });
+});
+
 describe('a copy to give to somebody: the pet’s own sounds', () => {
   const clips = [
     { from: 0, len: 4, hz: 400 },
