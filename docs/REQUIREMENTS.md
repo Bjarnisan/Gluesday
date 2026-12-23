@@ -10127,7 +10127,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - When the graphics driver is restarted (the WebGL context or the WebGPU device is lost), everything comes back without loading the page, and neither the card nor the undo history loses anything: all three views draw again in the same view (lost twice within a minute: Standard, and the program says why), a canvas the browser does not give back is replaced by a new one after 4 s, and every other canvas on screen is made again.
 - Source: Deduced from work log 6 §5, §7 item 4; work log 7 §7 item 5; work log 8 §7 item 6; a real driver restart on 23 Dec 09:47 (event nvlddmkm 153) during the toy theatre film.
 - Check: `node tests/diag/context-lost.mjs` against the dev server (WEBGL_lose_context, all contexts of the page at once); `src/gpu/__tests__/loss.test.ts`, `src/engine/__tests__/contextLost.test.ts`.
-- Evidence: `app/src/gpu/loss.ts`, `engine/Engine.ts`, `ui/useGpuAgain.ts`. EVIDENCE_LINE
+- Evidence: `app/src/gpu/loss.ts`, `engine/Engine.ts`, `ui/useGpuAgain.ts`. Tests: gpu + engine 79 passed. Browser (23 Dec): the three views and a refused canvas draw the same picture after a loss (at most 1 level apart, 0 % of pixels off); fifty years and the theatre come back. The match did not report ready again within the test's time, and the cocoa tool never appeared in the script; neither is verified in the browser.
 - Not checked: a real driver restart (only the browser's own lose/restore was used); what a restart does to pictures held in 2D canvases and ImageBitmaps (no way to force it). The envelope page that is sent to somebody else shows the card flat after a loss. A ray traced photo taken by `raytrace/photo` outside the Engine is the ray photo work's.
 
 **NFR-101 · Render realism GPU budget** — *Designed* (owner: build order: realism-a W5, realism-b W6) · deduced
@@ -10498,12 +10498,12 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: before a job starts here, ask whether it could run there. Branches from the cloud are merged when they pass.
 - Evidence so far: two rounds of cloud jobs, 22 Dec. The next jobs are written and wait to be started.
 
-**NFR-155 · A film or picture that the graphics restart interrupts is begun again** — *Met* (owner: team/context-lost) · user
+**NFR-155 · A film or picture that the graphics restart interrupts is begun again** — *Partly met* (owner: team/context-lost) · user
 
 - A film (show, making of, music box, pet, candle, fifty years) or a saved picture that the restart interrupts starts again by itself, once, from the beginning. Lost a second time it stops with "The graphics card was restarted while the film was being made. Try again." (or "picture") and the normal button. No browser error text is shown for it.
 - Source: owner's request, 23 Dec.
 - Check: stages `film`, `twice`, `making`, `photo` of `tests/diag/context-lost.mjs`; `src/gpu/__tests__/loss.test.ts`.
-- Evidence: `gpu/loss.ts` (redoIfLost), `film/sink.ts`. FILM_LINE
+- Evidence: `gpu/loss.ts` (redoIfLost), `film/sink.ts`. Browser (23 Dec): a saved picture (all three views, same picture), the making-of film (made after one restart) and the show (stops after two, in these words). The other films in the browser are not checked (stage `film` not run).
 
 ### Superseded in NFR
 

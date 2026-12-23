@@ -102,6 +102,26 @@ describe('a job under which the graphics card is restarted', () => {
     expect(n).toBe(2);
   });
 
+  // (the context knows at once, the event comes later; a job that fails at once tidies its canvas away before it)
+  it('counts a canvas that was already dead when the failing job gave it up', async () => {
+    let n = 0;
+    const got = await redoIfLost('film', async () => {
+      const c = made();
+      let dead = false;
+      Object.assign(c, { getContext: () => ({ isContextLost: () => dead, getExtension: () => null }) });
+      if (++n === 1) {
+        dead = true;
+        try {
+          throw new Error('Encoding error.');
+        } finally {
+          releaseGpu(c as unknown as HTMLCanvasElement);
+        }
+      }
+      return 'film';
+    });
+    expect(got).toBe('film');
+  });
+
   it('a long drawing loop can see that it is for nothing', async () => {
     let n = 0;
     const seen: boolean[] = [];

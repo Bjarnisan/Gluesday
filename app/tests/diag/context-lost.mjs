@@ -282,30 +282,33 @@ async function sendDialog(page, what) {
   await d.locator('.film-send').waitFor();
   return d;
 }
-/** Presses Make and restarts the graphics card `times` times while the film is drawn; what the dialog shows at the end. */
+/**
+ * Presses Make and restarts the graphics card `times` times while the film is drawn; what the dialog shows at the end.
+ * The progress bar is watched in the page, so that no beginning again slips between two looks.
+ */
 async function make(page, d, times) {
   const t0 = Date.now();
-  await d.getByRole('button', { name: /^Make (the film|it again)/ }).click();
-  const progress = () => page.evaluate(() => document.querySelector('.film-send progress')?.value ?? null);
-  let lost = 0, begun = 0, high = 0;
-  for (;;) {
-    await sleep(250);
-    const p = await progress();
-    if (p === null) {
-      if (await d.locator('.film-result video, .pk-dlg-error').count()) break;
-    } else {
-      if (p < high - 0.02) (begun++, (high = 0));
-      high = Math.max(high, p);
-      if (lost < times && lost === begun && p > 0.06) {
-        await page.evaluate(() => window.__restart(800));
-        lost++;
-        await shot(page, `film-lost-${lost}`);
+  await page.evaluate((times) => {
+    const seen = (window.__film = { lost: 0, begun: 0, high: 0, at: [] });
+    clearInterval(window.__watch);
+    window.__watch = setInterval(() => {
+      const p = document.querySelector('.film-send progress')?.value;
+      if (p === undefined) return;
+      if (p < seen.high - 0.01) (seen.begun++, (seen.high = 0));
+      seen.high = Math.max(seen.high, p);
+      if (seen.lost < times && seen.lost === seen.begun && p > 0.06) {
+        seen.lost++;
+        seen.at.push(+p.toFixed(2));
+        window.__restart(800);
       }
-    }
-    if (Date.now() - t0 > 160_000) break;
-  }
+    }, 5);
+  }, times);
+  await d.getByRole('button', { name: /^Make (the film|it again)/ }).click();
+  await d.locator('.film-send progress').waitFor({ timeout: 20_000 }).catch(() => {});
+  await page.waitForFunction(() => !document.querySelector('.film-send progress') && !!document.querySelector('.film-result video, .pk-dlg-error'), null, { timeout: 160_000, polling: 250 }).catch(() => {});
+  const { lost, begun, at } = await page.evaluate(() => (clearInterval(window.__watch), window.__film));
   const error = (await d.locator('.pk-dlg-error').count()) ? await d.locator('.pk-dlg-error').innerText() : null;
-  return { lost, begun, error, video: await d.locator('.film-result video').count(), s: Math.round((Date.now() - t0) / 1000) };
+  return { lost, begun, at, error, video: await d.locator('.film-result video').count(), s: Math.round((Date.now() - t0) / 1000) };
 }
 /** One picture out of the film in the dialog. */
 const filmFrame = (page, key, at) => page.evaluate(async ([key, at]) => {

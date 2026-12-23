@@ -349,8 +349,9 @@ export class Engine {
   };
 
   /** Resolves when the context is there again (or after `waitMs`). */
-  private async whenRestored(waitMs = 30_000): Promise<void> {
-    for (let t = 0; this.lostIn && t < waitMs; t += 100) await new Promise((r) => setTimeout(r, 100));
+  async whenRestored(waitMs = 30_000): Promise<void> {
+    // (the context knows before the event is here: asked too, or the second try starts on the dead one)
+    for (let t = 0; (this.lostIn || this.gl?.isContextLost?.()) && t < waitMs; t += 100) await new Promise((r) => setTimeout(r, 100));
   }
 
   private startRenderer(r: EngineRenderer): void {

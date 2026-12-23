@@ -68,8 +68,11 @@ export function watchGpu(canvas: Canvas, lost?: () => void): () => void {
 /** Gives a context up for good (frees the graphics memory at once). */
 export function releaseGpu(canvas: Canvas | undefined): void {
   if (!canvas) return;
+  const gl = canvas.getContext('webgl2') as WebGL2RenderingContext | null;
+  // (dead before it was given up: a loss whose event is still on its way. A job that tidies up after failing must see it.)
+  if (!released.has(canvas) && gl?.isContextLost?.() === true) note(canvas);
   released.add(canvas);
-  (canvas.getContext('webgl2') as WebGL2RenderingContext | null)?.getExtension('WEBGL_lose_context')?.loseContext();
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
 }
 
 /** The WebGPU device went away without having been destroyed (raytrace/tracer.ts). */
