@@ -1,37 +1,83 @@
-/** The room round a photo: nobody sees it, it leaves the card as much light as before, and light and colour change over it as on real paper. */
+/** The light round a photo: a second lamp in every shot, and a room that nobody sees. White paper keeps its light, and light and colour change over it as on real paper. */
 import { describe, expect, it } from 'vitest';
+import { hash01 } from '../../../render/util';
 import type { RtLight, RtScene, V3 } from '../../scene';
 import { luminance } from '../../scene';
 import { ANGLES, aim } from '../camera';
 import { flatOf, SHAPE, type Placed } from '../light';
 import { needsOf } from '../needs';
-import { AROUND_SHARE, DARKEST, furnish, unseen, type RoomAt } from '../places/around';
+import { furnish, unseen, type RoomAt } from '../places/around';
+import { across, addSecond, DARKEST, hazeOf, shareWith, wanted } from '../places/second';
 import { blockers, seenOf } from '../places/shade';
 import { fromCard } from '../things/place';
 
-const W = 127, H = 178, TOP = 0.3, MID: V3 = [W / 2, H / 2, TOP];
+const W = 127, H = 178, TOP = 0.3, MID: V3 = [W / 2, H / 2, TOP], SHEET = { w: W, h: H, mid: MID };
 const scene = (): RtScene => ({ meshes: [], materials: [], textures: [], lights: [], env: { zenith: [1, 1, 1], horizon: [1, 1, 1] }, view: { x: 0, y: 0, width: W, height: H }, cameraHeightMm: 0, seed: 1 });
 /** The window by day, or the lamp in the evening, as light.ts places them. */
 function lamps(day: boolean, left: boolean): Placed {
   const x = left ? 1 : -1, l: RtLight = day
     ? { center: [MID[0] - 550 * x, MID[1] - 958, 545], u: [230 * x, -133, 0], v: [0, 0, 360], dir: [0.5 * x, 0.866, 0], radiance: [1.04, 1, 0.93], shape: SHAPE.window }
-    : { center: [MID[0] - 900 * x, MID[1] - 900, 900], u: [130, -130 * x, 0], v: [76 * x, 76, 153], dir: [0.577 * x, 0.577, -0.577], radiance: [1, 1, 1], shape: SHAPE.round };
+    : { center: [MID[0] - 900 * x, MID[1] - 900, 900], u: [130, -130 * x, 0], v: [76 * x, 76, 153], dir: [0.577 * x, 0.577, -0.577], radiance: [1.3, 0.96, 0.55], shape: SHAPE.round };
   const k = 0.8 / flatOf(l, MID) / luminance(l.radiance);
   l.radiance = l.radiance.map((c) => c * k) as V3;
-  return { lamps: [l], suns: [], key: { kind: day ? 'window' : 'lamp' } as Placed['key'], white: 0.8, roomTint: [1, 1, 1] };
+  return { lamps: [l], suns: [], key: { kind: day ? 'window' : 'lamp' } as Placed['key'], white: 0.8, roomTint: [1, 1, 1], room: 0.13 };
 }
+const white = (p: Placed, by: Parameters<typeof seenOf>[2] = []): number => p.lamps.reduce((a, l) => a + luminance(l.radiance) * seenOf(l, MID, by, undefined, 24), 0);
+
+describe('the second light of a shot', () => {
+  const dice = (id: string, n: number) => (k: string): number => hash01(id, 'light', n, k);
+  const shots = Array.from({ length: 40 }, (_, i) => {
+    const p = lamps(i % 3 !== 0, i % 2 === 0), r = dice(`p_${i % 8}`, i);
+    return { day: i % 3 !== 0, p, ...shareWith(p, across(p, SHEET, r), SHEET, hazeOf(p, p.roomTint), wanted(r)) };
+  });
+
+  it('leaves white paper its light, and most of its white', () => {
+    for (const { day, p, balance } of shots) {
+      expect(p.lamps.length).toBe(2);
+      expect(Math.abs(white(p) / 0.8 - 1)).toBeLessThan(0.07);
+      const seen = p.lamps.reduce<V3>((a, l) => a.map((x, c) => x + l.radiance[c] * flatOf(l, MID) * balance[c]) as V3, [0, 0, 0]);
+      expect(Math.abs(seen[0] / seen[2] / (day ? 1.04 / 0.93 : 1.3 / 0.55) - 1)).toBeLessThan(0.2);
+    }
+  });
+
+  it('changes the colour over the sheet, much in some shots, hardly in others, and never makes a dark corner', () => {
+    for (const day of [true, false]) {
+      const change = shots.filter((s) => s.day === day).map((s) => s.settled!.change).sort((a, b) => a - b);
+      expect(change[0]).toBeLessThan(0.06);
+      expect(change[change.length - 1]).toBeGreaterThan(0.16);
+      expect(change[change.length - 1]).toBeLessThan(0.4);
+    }
+    expect(Math.max(...shots.map((s) => s.settled!.darker))).toBeLessThanOrEqual(DARKEST + 0.02);
+  });
+
+  it('stays away from a flash and from a full rig', () => {
+    const p = lamps(true, true), q = lamps(true, true);
+    p.lamps[0].flash = true;
+    while (q.lamps.length < 8) q.lamps.push(structuredClone(q.lamps[0]));
+    for (const x of [p, q]) {
+      const was = JSON.stringify(x);
+      expect(addSecond(x, SHEET, [0.1, 0.1, 0.1], dice('a', 0))).toEqual([1, 1, 1]);
+      expect(JSON.stringify(x)).toBe(was);
+    }
+  });
+});
+
 const cameras = (left: boolean): RoomAt['cameras'] => ANGLES.map((a) => aim(a, W, H, TOP, 0.75, left ? -0.5 : 0.5));
-function made(seed: string, day = true, left = true): { rt: RtScene; at: RoomAt; settled: NonNullable<ReturnType<typeof furnish>['settled']> } {
-  const rt = scene(), at: RoomAt = { w: W, h: H, mid: MID, points: [[0, 0, TOP], [W, 0, TOP], [W, H, TOP], [0, H, TOP]], lamps: lamps(day, left), haze: new Float32Array(8).fill(1), seed, cameras: cameras(left) };
-  return { rt, at, settled: furnish(rt, at).settled! };
+function made(seed: string, day = true, left = true, shot = 0): { rt: RtScene; at: RoomAt; balance: V3; settled: NonNullable<ReturnType<typeof furnish>['settled']> } {
+  const rt = scene(), p = lamps(day, left), at: RoomAt = { ...SHEET, points: [[0, 0, TOP], [W, 0, TOP], [W, H, TOP], [0, H, TOP]], lamps: p, haze: hazeOf(p, p.roomTint), seed, shot, cameras: cameras(left) };
+  const { balance, settled } = furnish(rt, at);
+  return { rt, at, balance, settled: settled! };
 }
 const all = Array.from({ length: 24 }, (_, i) => made(`p_${i}`, i % 3 !== 0, i % 2 === 0));
 
 describe('a room round the photo', { timeout: 120000 }, () => {
-  it('is the same for the same card and another for the next', () => {
+  it('is the same for the same card and shot, another for the next card; the next shot has another light', () => {
     const bytes = (m: { rt: RtScene; at: RoomAt }): string => JSON.stringify([m.rt.meshes.map((x) => Array.from(x.positions.slice(0, 12))), m.at.lamps.lamps]);
     expect(bytes(all[1])).toBe(bytes(made('p_1', true, false)));
     expect(new Set(all.map(bytes)).size).toBe(all.length);
+    const next = made('p_1', true, false, 1);
+    expect(next.at.lamps.lamps).not.toEqual(all[1].at.lamps.lamps);
+    expect(next.rt.meshes[0].positions).toEqual(all[1].rt.meshes[0].positions);
   });
 
   it('is seen by no camera and stays clear of the card', () => {
@@ -50,20 +96,17 @@ describe('a room round the photo', { timeout: 120000 }, () => {
   });
 
   it('gives a white card as much light as it had', () => {
-    for (const { rt, at } of all) {
-      const by = blockers(rt.meshes), got = at.lamps.lamps.reduce((a, l) => a + luminance(l.radiance) * seenOf(l, MID, by, undefined, 24), 0);
-      expect(got / 0.8).toBeGreaterThan(0.85);
-      expect(got / 0.8).toBeLessThan(1.12);
+    for (const { rt, at, balance } of all) {
+      const got = (white(at.lamps, blockers(rt.meshes)) / 0.8) * luminance(balance);
+      expect(got).toBeGreaterThan(0.85);
+      expect(got).toBeLessThan(1.15);
     }
   });
 
-  it('light and colour change over white paper as in real photos', () => {
-    const dark = all.map((m) => m.settled.darker), change = all.map((m) => m.settled.change).sort((a, b) => a - b);
+  it('leaves no corner of white paper too dark', () => {
     // (its bend comes on top: light.ts MOST_DARKER)
-    expect(Math.max(...dark)).toBeLessThanOrEqual(DARKEST + 0.01);
-    expect(change[Math.floor(all.length / 2)]).toBeGreaterThan(0.08);
-    expect(change[all.length - 1]).toBeLessThan(0.45);
-    expect(AROUND_SHARE).toBeLessThan(0.3);
+    expect(Math.max(...all.map((m) => m.settled.darker))).toBeLessThanOrEqual(DARKEST + 0.02);
+    expect(Math.max(...all.map((m) => m.settled.change))).toBeLessThan(0.45);
   });
 
   it('counts light as light.ts does when nothing is in the way', () => {

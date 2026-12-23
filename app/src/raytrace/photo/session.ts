@@ -11,13 +11,16 @@ import type { WorkSurface } from '../../render/workSurface';
 import type { RayRenderer } from '../RayRenderer';
 import type { CardShot } from '../shape/standing';
 import type { PhotoAngle } from './camera';
+import type { Take } from './casual';
+import type { ShotLight } from './light';
 import { needsOfCard } from './needs';
 import { tracerSoon } from './ready';
 import type { Around } from './places';
 import type { PhotoHooks } from './take';
 
 export interface PhotoStudio {
-  take(angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean; around?: Around }, on?: PhotoHooks): Promise<PixelImage>;
+  /** `take`: the how-manyth way of holding the camera (casual.ts); without it exactly as the angle says. `light`: this light, whatever the shot (light.ts). */
+  take(angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean; around?: Around; take?: Take; light?: Partial<ShotLight> }, on?: PhotoHooks): Promise<PixelImage>;
   /** The next photos are of the card standing or lying so (a card that folds only). */
   pose(shot: CardShot): void;
   /** Gives the memory back. */

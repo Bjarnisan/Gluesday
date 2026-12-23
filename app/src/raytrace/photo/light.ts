@@ -78,14 +78,57 @@ export function flatOf(l: Pick<RtLight, 'center' | 'u' | 'v' | 'dir' | 'shape'>,
   return (e * area) / (N * N) / Math.PI;
 }
 
-/** A window or a lamp is seldom above the table: what is set higher than 33 degrees comes down, more the higher it is. */
-export const lowered = (elDeg: number): number => (elDeg <= 33 ? elDeg : 33 + (elDeg - 33) * 0.25);
+/** A lamp is seldom right above the table: what is set higher than 33 degrees comes down, more the higher it is. `high` as below. */
+export const lowered = (elDeg: number, high = 0): number => (elDeg <= 33 ? elDeg : 33 + (elDeg - 33) * (0.25 + 0.75 * high));
 
 /**
- * A window shines along the table: about 26 degrees. From higher up a white sheet is an even white; lower down every bend of it counts
- * so much more that one side of the card goes dark (MOST_DARKER).
+ * How high a window stands. `high` 1: just as high as the Light tab says, short shadows and an even white; 0: it shines along the table,
+ * about 26 degrees, and every bend of the paper shows. Lower still, one side of the card goes dark (MOST_DARKER). Photos differ in this
+ * from shot to shot (casual.ts lightOf); one that is asked for without a number of a shot keeps the height that was set.
  */
-export const windowHeight = (elDeg: number): number => (elDeg <= 23 ? elDeg : 23 + (elDeg - 23) * 0.1);
+export const windowHeight = (elDeg: number, high = 1): number => (elDeg <= 23 ? elDeg : 23 + (elDeg - 23) * (0.1 + 0.9 * high));
+
+/** What differs in the light from shot to shot. `loss`: how much of what may be lost across the card (FALL_OFF) is lost, 0..1. */
+export interface ShotLight {
+  high: number;
+  loss: number;
+  /** Share of the light that comes from the room, without a direction: ROOM_SHARE beside a window, 0.4 in the middle of a bright room. */
+  room?: number;
+  /** Only for a card that stands: how far the lamps go round it, radians. (One that lies has them where the Light tab says.) */
+  turn?: number;
+}
+
+/**
+ * A card that stands is turned so that the light falls across its front (shape/standing.ts), whatever direction is set: all the ready lights
+ * of the Light tab come from within 50 degrees of where it is usual. Who turns the light further than that wants it from elsewhere, from behind even.
+ */
+export const turnOf = (azimuthDeg: number): number => {
+  const d = ((((azimuthDeg - AUTHOR_KEY_AZ) % 360) + 540) % 360) - 180;
+  return (-Math.sign(d) * Math.max(0, Math.abs(d) - 50) * Math.PI) / 180;
+};
+
+/**
+ * The room gives `p.room` of the light instead of ROOM_SHARE. The picture of the room stays as it was made (it takes long); the lamps
+ * change against it. Returns what the camera has to take in more, so that white paper stays as light as it was.
+ */
+export function shareOut(p: Placed): number {
+  const usual = ROOM_SHARE / (1 - ROOM_SHARE), k = ((1 - p.room) / p.room) * usual;
+  for (const l of p.lamps) l.radiance = l.radiance.map((x) => x * k) as V3;
+  for (const l of p.suns) l.color = l.color.map((x) => x * k) as V3;
+  return (1 + usual) / (k + usual);
+}
+
+/** All lamps go round the upright through `mid`. */
+export function turned(p: Placed, mid: V3, by: number): Placed {
+  const c = Math.cos(by), s = Math.sin(by), r = ([x, y, z]: V3): V3 => [c * x - s * y, s * x + c * y, z];
+  for (const l of p.lamps) {
+    const q = r([l.center[0] - mid[0], l.center[1] - mid[1], l.center[2]]);
+    l.center = [q[0] + mid[0], q[1] + mid[1], q[2]];
+    l.u = r(l.u); l.v = r(l.v); l.dir = r(l.dir);
+  }
+  for (const l of p.suns) l.direction = r(l.direction);
+  return p;
+}
 
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
 
@@ -98,6 +141,8 @@ export interface Placed {
   white: number;
   /** Colour of the light that comes from the room itself. */
   roomTint: V3;
+  /** And its share. */
+  room: number;
 }
 
 /** The share of its light that is lost over 150 mm of table round `mid`, going away from it. */
@@ -107,7 +152,7 @@ export function fallOff(l: RtLight, mid: V3): number {
 }
 
 /** The rig's lamps as things round the table. `mid` = the middle of the card's face, mm. */
-export function placeLamps(rig: RigGpu, mid: V3): Placed {
+export function placeLamps(rig: RigGpu, mid: V3, shot: ShotLight = { high: 1, loss: 1 }): Placed {
   const lamps: RtLight[] = [], suns: RtRigLight[] = [];
   const seen = lampsFromRig(rig, mid);
   // an old card has one lamp without a kind, at no distance: it lies by a window
@@ -125,7 +170,7 @@ export function placeLamps(rig: RigGpu, mid: V3): Placed {
       return;
     }
     const k = PLACE[l.kind], az = Math.atan2(l.dir[1], l.dir[0]), set = (Math.asin(clamp(l.dir[2], 0.05, 1)) * 180) / Math.PI;
-    const el = ((l.kind === 'flash' ? set : l.kind === 'window' && !wall ? windowHeight(set) : lowered(set)) * Math.PI) / 180;
+    const el = ((l.kind === 'flash' ? set : l.kind === 'window' && !wall ? windowHeight(set, shot.high) : lowered(set, wall ? 0 : shot.high)) * Math.PI) / 180;
     const p = rig.pos.subarray(4 * i, 4 * i + 4);
     const far = p[3] > 0.5 ? Math.hypot(p[0] - mid[0], p[1] - mid[1], p[2] - mid[2]) : 1e9;
     const to: V3 = [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)];
@@ -138,11 +183,11 @@ export function placeLamps(rig: RigGpu, mid: V3): Placed {
       const r = D * Math.tan(clamp(l.half, 0.012, 0.6)) * k.size;
       // (a window that would reach below the table is cut off there)
       const tall = upright ? Math.min(r * k.tall, to[2] * D * 0.92) : r * k.tall;
-      return { center: [mid[0] + to[0] * D, mid[1] + to[1] * D, mid[2] + to[2] * D], u: right.map((x) => x * r) as V3, v: up.map((x) => x * tall) as V3, dir, radiance: [0, 0, 0], shape: wall ? SHAPE.plain : k.shape };
+      return { center: [mid[0] + to[0] * D, mid[1] + to[1] * D, mid[2] + to[2] * D], u: right.map((x) => x * r) as V3, v: up.map((x) => x * tall) as V3, dir, radiance: [0, 0, 0], shape: wall ? SHAPE.plain : k.shape, ...(l.kind === 'flash' ? { flash: true } : {}) };
     };
     let near = wall ? 1200 : k.near;
-    const most = l.kind === 'window' ? FALL_OFF : FALL_OFF_OTHER;
-    if (l.kind !== 'flash' && !wall && fallOff(at(clamp(far, near, Math.max(near, k.far))), mid) > most) for (let a = near, b = 4000, n = 0; n < 10; n++) fallOff(at((near = (a + b) / 2)), mid) > most ? (a = near) : (b = near);
+    const most = (l.kind === 'window' ? FALL_OFF : FALL_OFF_OTHER) * shot.loss;
+    if (l.kind !== 'flash' && !wall && fallOff(at(clamp(far, near, Math.max(near, k.far))), mid) > most) for (let a = near, b = 9000, n = 0; n < 12; n++) fallOff(at((near = (a + b) / 2)), mid) > most ? (a = near) : (b = near);
     const lamp = at(clamp(far, near, Math.max(near, k.far)));
     const g = Math.max(1e-9, flatOf(lamp, mid));
     lamp.radiance = flat.map((x, c) => (x / g) * (l.kind === 'window' && day ? (wall ? ROOM_TINT : WINDOW_TINT)[c] : 1)) as V3;
@@ -150,7 +195,7 @@ export function placeLamps(rig: RigGpu, mid: V3): Placed {
     lamp.radiance = lamp.radiance.map((x) => x / own) as V3;
     lamps.push(lamp);
   });
-  return { lamps, suns, key: seen[0] ?? null, white, roomTint: day ? ROOM_TINT : [1, 1, 1] };
+  return { lamps, suns, key: seen[0] ?? null, white, roomTint: day ? ROOM_TINT : [1, 1, 1], room: shot.room ?? ROOM_SHARE };
 }
 
 /** How much of a lamp's own colour a camera leaves in the picture when it balances the white by itself: candlelight stays warm. */
