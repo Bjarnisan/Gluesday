@@ -214,8 +214,6 @@ export interface RtPaper {
   /** White paper: its own white (model/pulp.ts), and how much glue below shows through it (0..1). */
   white?: White & { dabs: number };
   marks?: Mark[];
-  /** Slope of its slow uneven waves: it was handled. */
-  waves?: number;
 }
 
 /** Perspective camera: the ray through picture point (a, b), both -1..1 from the top left, is forward + a * right + b * down. */

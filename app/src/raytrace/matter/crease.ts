@@ -8,12 +8,12 @@
  * three colours, the same for all, and it comes and goes along the line. (Plain paper keeps its own faint shine there: without it a deep red line came out darker.) White has no dye to lose, so there only the shade of the ridge is seen.
  */
 import { toSrgb } from '../../three/render/mixing';
+import type { Creases } from '../../three/scene3d/photo';
 import type { RtTexture } from '../scene';
 
-/** Over the flat sheet, in the uv of its picture, linear bytes: red how broken (0..255), and 0 again a millimetre from the line (between two lines the
+/** What is in Creases: over the flat sheet, in the uv of its picture, linear bytes: red how broken (0..255), and 0 again a millimetre from the line (between two lines the
  *  sign of the distance jumps: that is no crease), green 255 = this side is the outside of the bend,
  *  alpha signed distance to the nearest crease, -CREASE_REACH to CREASE_REACH mm (128 = on it). A distance may be coarse and the line is still sharp. */
-export interface Creases { width: number; height: number; data: Uint8Array }
 export const CREASE_REACH = 2;
 
 const LINEAR = Uint8Array.from({ length: 256 }, (_, i) => Math.round(255 * toSrgb(i / 255)));

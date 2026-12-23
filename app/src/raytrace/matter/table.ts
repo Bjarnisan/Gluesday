@@ -136,7 +136,7 @@ export function matterRows(materials: readonly RtMaterial[], layers: readonly Pa
     const depth = m.transmit > 0.01 ? Math.min(24, Math.max(0.6, (1 / m.transmit - 1) / 0.75)) : 24;
     const free = m.transmit > 0.01 ? m.thicknessMm / depth : q.freeMm;
     const wall = !m.paper, nature = m.paper?.nature, white = m.paper?.white, sheen = white?.sheen ?? 0;
-    out.set([1, depth, free, layers.indexOf(q.mat), wall ? 0 : q.relief * (nature?.grain ?? 1), q.dye * (nature?.dye ?? 1) ** 0.5, q.gloss * (1 - 0.3 * sheen), q.f0 * (1 + 0.35 * sheen), m.paper?.seed ?? 0, wall ? 1 : 0, MATS[q.mat].sd, DENSER[m.paper?.own ?? ''] ?? 0, ...natureRow(nature, m.paper?.marks, white, wall ? undefined : [q.felt[0] * Math.sqrt(nature?.grain ?? 0.5) * feltOf(m.paper?.seed ?? 0) * (m.paper?.own ? 0.6 : 1), q.felt[1] * (nature?.size ?? 1), m.paper?.waves ?? 0])], k * MATTER_FLOATS);
+    out.set([1, depth, free, layers.indexOf(q.mat), wall ? 0 : q.relief * (nature?.grain ?? 1), q.dye * (nature?.dye ?? 1) ** 0.5, q.gloss * (1 - 0.3 * sheen), q.f0 * (1 + 0.35 * sheen), m.paper?.seed ?? 0, wall ? 1 : 0, MATS[q.mat].sd, DENSER[m.paper?.own ?? ''] ?? 0, ...natureRow(nature, m.paper?.marks, white, wall ? undefined : [q.felt[0] * Math.sqrt(nature?.grain ?? 0.5) * feltOf(m.paper?.seed ?? 0) * (m.paper?.own ? 0.6 : 1), q.felt[1] * (nature?.size ?? 1)])], k * MATTER_FLOATS);
   });
   return out;
 }

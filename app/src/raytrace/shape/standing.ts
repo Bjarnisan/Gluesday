@@ -17,6 +17,7 @@ import { PAGE_IDS, type PageId } from '../../model/pages';
 import type { Project } from '../../model/types';
 import type { LightInfo, RenderInput } from '../../render/contracts';
 import { panelSheet } from '../../sheet/card';
+import type { SheetAtRest } from '../../sheet/sheet';
 import { SceneBuilder, type Mesh3D, type Scene3D } from '../../three/scene3d';
 import type { Folds } from '../../three/scene3d/photo';
 import { alongFold, behind, bookSize, ease, runOut, liftOf, onPage, panelSpan, placedPages, slopeAt, type Book, type Map3, type V3 } from '../../ui/pages/card3d/book';
@@ -110,6 +111,12 @@ export interface FoldedCard {
   inputs: Pages<RenderInput>;
 }
 
+/** How a panel lies: its own long bend, and the slow flat faces of a sheet that went through hands (life.ts kept). */
+function* panelOf(p: Project): Generator<void, SheetAtRest | null> {
+  const s = panelSheet(p), mm = 25.4 / p.canvas.dpi, slow = s && (yield* LIFE.kept(p, p.canvas.widthPx * mm, p.canvas.heightPx * mm))?.slow;
+  return slow ? { ...s, height: (x, y) => s.height(x, y) + slow(x, -y) } : s;
+}
+
 /** The four pages of a folding card as flat scenes, their card replaced by the panels of the one sheet, in small parts. */
 export function* foldedCard(project: Project, given: Pages<RenderInput>, light: LightInfo): Generator<void, FoldedCard> {
   const inputs = pagesOf((page) => ({ ...given[page], project: straightEdge(given[page].project) })), scenes = {} as Pages<Scene3D>;
@@ -119,7 +126,7 @@ export function* foldedCard(project: Project, given: Pages<RenderInput>, light: 
     heights.set(p, yield* LIFE.folds(p));
     scenes[page] = yield* new SceneBuilder().buildSteps(inputs[page], { light, photo: LIFE, flat: true });
   }
-  const book: Book = { ...bookFrom(pagesOf((page) => inputs[page].project), project.opening!.fold, scenes, panelSheet(inputs.front.project), (p) => heights.get(p) ?? null, RUN_MM), fine: true };
+  const book: Book = { ...bookFrom(pagesOf((page) => inputs[page].project), project.opening!.fold, scenes, yield* panelOf(inputs.front.project), (p) => heights.get(p) ?? null, RUN_MM), fine: true };
   for (const page of PAGE_IDS) {
     yield;
     const [card, ...rest] = scenes[page].sheets;
@@ -170,6 +177,8 @@ const LOOSE = 0.09;
  * side where the back page shows.
  */
 const FROM_LAMP = 0.35, BESIDE = -0.4;
+/** The wall of a pop-up is turned further: its pieces throw their shadows beside themselves, where one sees them. */
+const WALL_FROM_LAMP = 0.75;
 
 /** Rigid move: rows of the turn, then the shift. */
 type Move = [V3, V3, V3, V3];
@@ -270,14 +279,16 @@ export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz
   const rest = putDown(spots), q: V3 = [0, 0, 0];
   // turned about the upright, so that the light falls over the front from the side
   let spin = 0, yaw: number | undefined;
-  if (up) {
+  if (up || shot.popup) {
     const p: V3 = [0, 0, 0], m: V3 = [0, 0, 0];
-    raw.front(W / 2, -H / 2, b.t + ground('front', W / 2, -H / 2), 0, 0, 1, p, m);
+    // (a pop-up: its back wall, seen from before the floor)
+    const to: PageId = up ? 'front' : 'inside-left';
+    raw[to](W / 2, -H / 2, b.t + ground(to, W / 2, -H / 2), 0, 0, 1, p, m);
     run(rest, m, q, false);
-    const want = FROM_LAMP - lampAz;
+    const want = (up ? FROM_LAMP : WALL_FROM_LAMP) - lampAz;
     spin = want - Math.atan2(q[1], q[0]);
     // (an eye at azimuth e, y up, is the camera's yaw e + 90 degrees)
-    yaw = ((want + BESIDE) * 180) / Math.PI + 90;
+    yaw = ((want + (up ? BESIDE : 0)) * 180) / Math.PI + 90;
   }
   const c = Math.cos(spin), s = Math.sin(spin);
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, top = 0;
@@ -299,6 +310,7 @@ export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz
   });
   const face: V3 = [0, 0, 0], shown: PageId = shot.pose === 'open' ? 'inside-right' : 'front';
   place[shown](W / 2, H / 2, b.t + ground(shown, W / 2, -H / 2), 0, 0, 1, face, [0, 0, 0]);
+  if (shot.popup) { const a: V3 = [0, 0, 0]; place['inside-left'](W / 2, 0.6 * H, b.t, 0, 0, 1, a, [0, 0, 0]); for (let i = 0; i < 3; i++) face[i] = (face[i] + a[i]) / 2; }
   const seen = (['front', 'back', 'inside-left', 'inside-right'] as const).map((page): [V3, V3] => { const p: V3 = [0, 0, 0], m: V3 = [0, 0, 1]; place[page](W / 2, H / 2, b.t, 0, 0, 1, p, m); return [p, m]; });
   // (corners and the middle of the sides are enough to frame it)
   const points = moved.filter((_, k) => { const j = Math.floor(k / 25) % 41, i = k % 25; return j % 20 === 0 && (i === 0 || i === 24); }).map((p): V3 => [p[0] - x0, p[1] - y0, p[2] + TABLE_Z]);
@@ -353,8 +365,13 @@ export function leafAt(place: Map3, x: number, y: number, z: number): number[] {
 
 /** The bodies of a page (fromScene3d, lying flat; the ground, its first, is left out) where the page is now. */
 export function* bend(rt: RtScene, card: FoldedCard, at: Stood, page: PageId): Generator<void, void> {
-  const place = at.place[page], { W, H, t } = card.book, done = new Map<Float32Array, [Float32Array, Float32Array]>();
-  const p: V3 = [0, 0, 0], n: V3 = [0, 0, 0], own = leafAt(place, W / 2, H / 2, t + (card.book.crumple?.ground[page](W / 2, -H / 2) ?? 0));
+  const place = at.place[page], { W, H, t } = card.book;
+  yield* bendBy(rt, place, leafAt(place, W / 2, H / 2, t + (card.book.crumple?.ground[page](W / 2, -H / 2) ?? 0)), (x, y) => leafAt(place, x, y, t));
+}
+
+/** Every body of a flat scene to where `place` has it. `own`: the leaf of its materials; `at`: of what stands stiff at a spot. */
+export function* bendBy(rt: RtScene, place: Map3, own: number[], at: (x: number, y: number) => number[]): Generator<void, void> {
+  const p: V3 = [0, 0, 0], n: V3 = [0, 0, 0], done = new Map<Float32Array, [Float32Array, Float32Array]>();
   rt.materials = rt.materials.map((m) => ({ ...m, leaf: own }));
   let since = 0;
   for (const m of rt.meshes) {
@@ -363,7 +380,7 @@ export function* bend(rt: RtScene, card: FoldedCard, at: Stood, page: PageId): G
       // (a cloud looks its height up in a map of its own: it stands stiff where it was glued)
       const box = [Infinity, Infinity, -Infinity, -Infinity];
       for (let i = 0; i < P.length; i += 3) for (let c = 0; c < 2; c++) { box[c] = Math.min(box[c], P[i + c]); box[c + 2] = Math.max(box[c + 2], P[i + c]); }
-      rt.materials[m.material] = { ...rt.materials[m.material], leaf: leafAt(place, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2, t) };
+      rt.materials[m.material] = { ...rt.materials[m.material], leaf: at((box[0] + box[2]) / 2, (box[1] + box[3]) / 2) };
     }
     // (faces of one sheet share their corners)
     const known = done.get(P);

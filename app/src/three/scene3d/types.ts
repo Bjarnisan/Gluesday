@@ -113,6 +113,8 @@ export interface SheetMaterial {
 export interface Sheet3D {
   /** (final picture) It was on the card when that was crumpled: its print has cracked where Scene3D.cracks says. */
   cracked?: boolean;
+  /** (final picture) Where its fibres broke: dents and creases (photo.ts Creases). */
+  creases?: import('./photo').Creases;
   /** Stable: 'card', '<layerId>/<pieceKey>', with '#flap0' etc. */
   id: string;
   layerId: string | null;
