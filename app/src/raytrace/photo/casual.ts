@@ -70,7 +70,7 @@ export function casual(a: PhotoAngle, id: string, take: number, card: { w: numbe
     return {
       ...a, yaw: a.yaw + mix(hand.yaw, u(0)), tilt: Math.max(0, a.tilt + mix(hand.tilt, u(1))), roll: a.roll + mix(hand.roll, u(2)), view: mix(hand.view, u(3)), margin: mix(hand.margin, u(4)),
       off: a.at ? undefined : [2 * u(5) - 1, 2 * u(6) - 1], at: a.at && [mix([0.34, 0.66], u(5)), mix([0.34, 0.7], u(6))], span: a.at && mix([0.68, 0.95], u(7)),
-      bright: a.bright * (n ? exposed(u(8)) : mix([1.16, 1.24], u(8))), white: [seldom(u(9)), seldom(u(10))].map((x) => (n ? x : 0.6 * x)) as [number, number],
+      bright: a.bright * (n ? exposed(u(8)) : mix([1.16, 1.24], u(8))), white: [seldom(u(9), 1.2), seldom(u(10))].map((x) => (n ? x : 0.6 * x)) as [number, number],
     };
   };
   const words = card.words ?? [];
@@ -110,8 +110,8 @@ export const WHITE_MISS = 1;
 /** How much light a shot takes in, times what the meter says: most a good deal more, since people tap on the card to make white paper white, now and then
  *  one is too dark (white at 150 to 200). */
 const exposed = (u: number): number => (u < 0.22 ? mix([0.76, 1.07], u / 0.22) : mix([1.12, 1.47], (u - 0.22) / 0.78));
-/** Most shots miss a little and a few miss much. */
-const seldom = (u: number): number => Math.sign(u - 0.5) * Math.abs(2 * u - 1) ** 1.7;
+/** Most shots miss a little and a few miss much (`more` below 1.7: a few more to the upper side; white is more often too warm than too cool). */
+const seldom = (u: number, more = 1.7): number => Math.sign(u - 0.5) * Math.abs(2 * u - 1) ** (u > 0.5 ? more : 1.7);
 /**
  * What the camera takes for white in the middle of the card, rgb. In photos of white paper it is never just right: warm or bluish, some a little
  * green or pink. By lamp light it is only ever too warm. (The colour of the light itself, which differs across the sheet, comes from the lamps.)
@@ -120,6 +120,6 @@ export function whiteOf(a: Pick<PhotoAngle, 'white'>, night: number): V3 {
   const [warm, green] = a.white ?? [0, 0], lampLit = night > 0.5;
   // (bluish white has less red too, or it would be lilac; that happens in real photos, but as seldom as pink)
   const pink = green < 0 && warm < 0 ? 0.3 * green : green;
-  const r = 1.002 + WHITE_MISS * (warm * (warm > 0 ? 0.055 : 0.042) - 0.018 * pink), b = (lampLit ? 0.95 : 0.98) - WHITE_MISS * (warm * (warm > 0 ? 0.2 : lampLit ? 0.08 : 0.15) + 0.013 * pink);
+  const r = 1.008 + WHITE_MISS * (warm * (warm > 0 ? 0.05 : 0.042) - 0.018 * pink), b = (lampLit ? 0.95 : 0.965) - WHITE_MISS * (warm * (warm > 0 ? 0.2 : lampLit ? 0.08 : 0.15) + 0.013 * pink);
   return [r, 1, b];
 }
