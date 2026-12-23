@@ -242,10 +242,12 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const have = this.under.get(f);
     const p = this.pic, r = p?.pic.rect;
     const hidden = !!p && !!r && !p.job.camera && box.every((v, i) => (i < 2 ? v >= r[i] - 1e-6 : v <= r[i] + 1e-6));
-    const info = have && hidden && same(have.key, key) ? have.info : super.drawScene(input, reg, f);
+    // (nothing around the card: the standard scene says where there is paper, and is painted anew each time, render/cutSheet.ts)
+    const open = layoutOf(input.project).surround === 'cut';
+    const info = have && hidden && !open && same(have.key, key) ? have.info : super.drawScene(input, reg, f);
     this.under.set(f, { key, info });
     if (this.exportPics) {
-      for (const p of this.exportPics) this.lay(p, box, f);
+      for (const p of this.exportPics) this.lay(p, box, f, open);
       return info;
     }
     const scene = this.lookKey(input);
@@ -256,7 +258,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       const k = Math.min(1, Math.sqrt(VIEW_MAX_PX / (reg.w * (native ? reg.fullH : reg.h))));
       this.ask({ scene, input, light: this.lightOf(input), rect, w: Math.max(8, Math.round(reg.w * k)), h: Math.max(8, Math.round((native ? reg.fullH : reg.h) * k)) });
     }
-    if (this.pic && !this.pic.job.camera && same(this.pic.job.scene, scene)) this.lay(this.pic.pic, box, f);
+    if (this.pic && !this.pic.job.camera && same(this.pic.job.scene, scene)) this.lay(this.pic.pic, box, f, open);
     return info;
   }
 
@@ -270,7 +272,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     return this.sceneLight(input, bg.thicknessMm ?? getPaperType(bg.type).thicknessMm).light;
   }
 
-  private lay(p: Pic, reg: Box, f: Frame | null): void {
+  /** `onPaper`: only where the frame has paper already, and as much of it. */
+  private lay(p: Pic, reg: Box, f: Frame | null, onPaper = false): void {
     const gl = this.kit.gl;
     if (f) {
       this.traceIn.add(f);
@@ -279,7 +282,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     }
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.SCISSOR_TEST);
-    gl.disable(gl.BLEND);
+    if (onPaper) {
+      gl.enable(gl.BLEND);
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.blendFuncSeparate(gl.DST_ALPHA, gl.ZERO, gl.ZERO, gl.ONE);
+    } else gl.disable(gl.BLEND);
     gl.colorMask(true, true, true, true);
     this.kit.program('raytrace-over', OVER_VS, OVER_FS).use()
       .tex('u_pic', p.tex)
@@ -288,6 +295,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       .f('u_clip', ...p.clip)
       .f('u_flip', f ? 0 : 1);
     this.kit.drawQuad();
+    gl.disable(gl.BLEND);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
@@ -754,7 +762,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const l = layoutOf(project);
     // (a hole burnt through the card shows the table, whatever surrounds the card)
     const holed = hasHoles(project.burn);
-    if (l.surround !== 'table' && !holed) return { color: l.surround === 'scanner-lid' ? [0.75, 0.75, 0.73] : l.surround === 'none' ? [0.3, 0.27, 0.24] : [0.01, 0.01, 0.01] };
+    if (l.surround !== 'table' && !holed) return { color: l.surround === 'scanner-lid' ? [0.75, 0.75, 0.73] : l.surround === 'none' || l.surround === 'cut' ? [0.3, 0.27, 0.24] : [0.01, 0.01, 0.01] };
     // (and a crumpled card has drawn its edges in: the table lies under all of it)
     const seen = holed || !!project.crease;
     const key = [project.canvas, project.background, project.lighting, project.finish, !!project.crease, input.workSurface];
