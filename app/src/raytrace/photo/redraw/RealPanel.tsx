@@ -33,7 +33,7 @@ export function RealPanel(props: { picture: PixelImage; scene: Scene; onChange: 
   return (
     <div className="photo-real">
       <div className="pk-field-label pk-np-label">Make it more real</div>
-      <ChoiceChips<StrengthId> ariaLabel="How much may change?" value={s.strength} onChange={chooseStrength} columns={3} options={STRENGTHS.map((x) => ({ value: x.id, label: x.name, hint: x.about }))} />
+      <ChoiceChips<StrengthId> ariaLabel="How much may change?" value={s.strength} onChange={chooseStrength} columns={2} options={STRENGTHS.map((x) => ({ value: x.id, label: x.name, hint: x.about }))} />
       <p className="pk-dlg-hint">{strength.about} A picture generator draws the photo once more and may change small things. Your exact photo is kept.{props.scene.keep ? ' Photos on the card are not redrawn.' : ''}</p>
       {s.busy ? (
         <div>

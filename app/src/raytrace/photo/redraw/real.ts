@@ -9,11 +9,10 @@ import type { Sameness } from './check';
 import { generatorState, type Way } from './client';
 import type { Masks } from './keepMask';
 
-export type StrengthId = 'little' | 'more' | 'most';
+export type StrengthId = 'little' | 'more';
 export const STRENGTHS: readonly { id: StrengthId; name: string; about: string; how: Way; noise: number }[] = [
   { id: 'little', name: 'A little', about: 'Exactly your card, with more paper and light in it.', how: 'alone', noise: 0.45 },
-  { id: 'more', name: 'More', about: 'Small things may change.', how: 'example', noise: 0.94 },
-  { id: 'most', name: 'Most', about: 'As lifelike as it gets. Edges, glue and tape may look different.', how: 'example', noise: 0.975 },
+  { id: 'more', name: 'More', about: 'As lifelike as it gets. Small things may change.', how: 'example', noise: 0.94 },
 ];
 
 /** How often it is drawn before the window says that it is not the same card. */
