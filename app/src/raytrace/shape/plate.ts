@@ -34,6 +34,13 @@ export interface Plate {
 
 const NONE = -5e8;
 const LEAN = 3;
+/**
+ * A grid is halved while its long side has more points than this, and its short side more than that. It is the coarse grids that bring a sheet down as a
+ * whole: narrow strips and small pieces went without them and stayed up in the air, level with the highest thing under them.
+ */
+const LONG = 8, SHORT = 3;
+/** Where a small sheet runs out of points before it has had all its grids, it gets so many times the steps instead (they cost next to nothing there). */
+const SMALL = 8;
 
 /** One grid: `rounds` steps. `Y`: what the bends pull with (xx, yy, xy), kept between grids. */
 function* settle(p: Plate, Y: Float32Array, rounds: number): Generator<void, void> {
@@ -95,7 +102,8 @@ const tap = (a: Float32Array, W: number, H: number, x: number, y: number, k = 1,
 export function* rest(p: Plate, rounds: readonly number[] = [160, 260, 420, 600]): Generator<void, void> {
   const run = function* (q: Plate, level: number): Generator<void, Float32Array> {
     const Y = new Float32Array(3 * q.w * q.h);
-    if (level + 1 < rounds.length && Math.min(q.w, q.h) > 24) {
+    const more = level + 1 < rounds.length, small = more && !(Math.max(q.w, q.h) > LONG && Math.min(q.w, q.h) > SHORT);
+    if (more && !small) {
       const W = (q.w >> 1) + 1, H = (q.h >> 1) + 1, down = (a: Float32Array, most = false): Float32Array => halved(a, q.w, q.h, W, H, most);
       const held = down(q.hold), to = down(q.hold.map((v, k) => v * q.to[k])).map((v, k) => (held[k] > 0 ? v / held[k] : 0));
       const c: Plate = { ...q, w: W, h: H, cell: 2 * q.cell, z: down(q.z), low: down(q.low, true), to, hold: held, limit: down(q.limit) }, from = c.z.slice(), y = yield* run(c, level + 1);
@@ -107,7 +115,7 @@ export function* rest(p: Plate, rounds: readonly number[] = [160, 260, 420, 600]
         for (let e = 0; e < 3; e++) Y[3 * k + e] = tap(y, W, H, i / 2, j / 2, 3, e);
       }
     }
-    yield* settle(q, Y, rounds[level]);
+    yield* settle(q, Y, small ? SMALL * rounds[level] : rounds[level]);
     return Y;
   };
   yield* run(p, 0);
