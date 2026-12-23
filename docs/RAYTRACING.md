@@ -255,6 +255,14 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   from a line across the paper (Daycare many, Master few and low, God-like none, none either with Lifted edges at 0). It is the highest place of
   the same field, so Standard and the photo agree on where. On top of it half of the pieces were pressed down in the middle only: along part of
   their outline they stand a few tenths of a mm up (`SLACK`). How far in that goes follows the broadest part of the piece (`deepOf`): a letter stays down.
+- **A bend of its own** (`bend.ts`): about half of the pieces of a real collage are lit evenly; most of the others have one soft fold with a light and a dark
+  face, or go up towards one end. So a piece gets one of three shapes or none, decided by its id: a ridge, a flap or a roll. It is laid where the glue
+  holds least. A sheet over 85 mm gets strips and wedges along its edges. The faces are planes; thick card bends little, God-like not at all. A bend
+  is a kink of the paper (`Lies.kept`), added after `asPaper`, which would iron it out; `layDown` counts it when it lets the piece down, so that it touches.
+  The soft swells are weaker on every piece that was not torn (`CALM`, `SOFT`). Card stock bends less than school paper of the same thickness.
+  Lifted edges, light pressing and Wrinkles bring bends from any hand. The angles are by eye.
+- A piece that crosses the edge of a higher sheet is let down only beside it, so it had a step like a cliff there; the height now runs out over some mm (`runOut`).
+  `clearOf` then lifts the corners of a triangle that would cut through what lies below.
 - Teeth, points and thin arms are free tips (`tips.ts`): what a disc that fits well into the broad part of a piece cannot reach. Nearly every one stands up from
   its root by an amount of its own, up to about 3 mm for a long one. The corner of a card, a circle and the stroke of a letter are none.
 - The inside of a fold (`book.ts`, only when `fine`): the board goes on bending for a couple of mm on both sides, and the round is tighter in a card
@@ -274,7 +282,7 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   The film of glue itself is uneven, more from a clumsy hand. God-like has none of it.
 - **Paper gives way as paper does** (`plate.ts`). It hardly stretches, so it makes no dome and no row of even waves: it bends one way at a time, and
   a bend it does not want is gathered into a narrow line between flat faces. A piece over an edge (`layOn`) spans from high spot to high spot and is
-  held where the film of glue reached. Everything `life.ts` asks of it (swells, puckers) goes through `asPaper`, the slow swells of the card itself
+  held where the film of glue reached. What `life.ts` asks of it (swells, puckers; not its own bend and its dents) goes through `asPaper`, the slow swells of the card itself
   through `gathered`. Solved as a plate that yields, coarse lattice first; numbers by eye. It settles on its lowest fiftieth, not on the point
   of one tip. Laid with the smooth `drape` of the live scene, two edges 3 mm apart gave two soft ripples in every piece above them. Tape still uses that.
 - **Narrow and small pieces** (`rest()` in `plate.ts`, `LONG`, `SHORT`, `SMALL`). A 3 mm strip with one end on another piece stood out at that height for
