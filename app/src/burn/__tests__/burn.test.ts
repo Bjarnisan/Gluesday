@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createProject, createShapeLayer, createTapeLayer } from '../../model/factory';
-import { allGone, decodeBurn, emptyGrid, encodeBurn, hasHoles, mirrorBurn, sampleBurn } from '../../model/burn';
+import { allGone, decodeBurn, emptyGrid, encodeBurn, hasHoles, mirrorBurn, normalizeBurn, sampleBurn } from '../../model/burn';
 import { normalizeProject, docForWrite } from '../../project/zip';
 import { getPaperType } from '../../model/papers';
 import { mat3Identity } from '../../render/glkit';
@@ -8,6 +8,7 @@ import { bakeCardBurn, dropPinholes } from '../../build/burnPiece';
 import { MAT, MOST, Sim } from '../sim';
 import { buildGrid, burnResult, cardGone, materialOf, writeBurn, type Shapes } from '../grid';
 import { singeEdges } from '../edges';
+import { seenThrough } from '../underPage';
 import { handOf, follow, shake } from '../hand';
 
 /** No builder in node: the card and its tape need no built pieces. */
@@ -53,6 +54,24 @@ describe('the burn map', () => {
     const back = normalizeProject(JSON.parse(JSON.stringify(docForWrite(p))), []);
     expect(back.burn).toEqual(p.burn);
     expect(back.layers[0].burn).toEqual(l.burn);
+  });
+
+  it('a map that does not decode, or does not fill its grid, is not read from the file', () => {
+    const p = createProject();
+    p.layers = [createShapeLayer(p, 'star')];
+    const doc = JSON.parse(JSON.stringify(docForWrite(p)));
+    const whole = encodeBurn(emptyGrid(0, 0, 10, 4, 4));
+    const pairs = (...b: number[]): string => btoa(String.fromCharCode(...b));
+    for (const data of ['!!', 'not base64 at all', pairs(16, 0), pairs(48, 0, 1, 0), pairs(48, 0, 9)]) {
+      const bad = { ...whole, data };
+      expect(normalizeBurn(bad)).toBeUndefined();
+      doc.burn = bad;
+      doc.layers[0].burn = bad;
+      const back = normalizeProject(doc, []);
+      expect(back.burn).toBeUndefined();
+      expect(back.layers[0].burn).toBeUndefined();
+    }
+    expect(normalizeBurn(whole)).toEqual(whole);
   });
 });
 
@@ -141,6 +160,31 @@ describe('the card after the fire', () => {
     const m = decodeBurn(r.back!.burn);
     const k = p.canvas.dpi / 25.4;
     expect(sampleBurn(m, m.gone, p.canvas.widthPx - 20 * k, 30 * k)).toBeGreaterThan(0.5);
+  });
+
+  it('a card that lifts open: the other face of the front is the inside top, mirrored top to bottom (as printed, and in 3D)', () => {
+    for (const [open, behind] of [['front', 'inside-left'], ['back', 'inside-right'], ['inside-left', 'front'], ['inside-right', 'back']] as const) {
+      const p = createProject();
+      p.opening = { v: 1, fold: 'top', open, parked: {} };
+      const g = buildGrid(p, bare);
+      g.sim.permit(0, 0, Infinity);
+      hold(g.sim, 20, 30, 3);
+      const r = burnResult(g, bare);
+      expect(r.back?.page, open).toBe(behind);
+      const m = decodeBurn(r.back!.burn);
+      const k = p.canvas.dpi / 25.4;
+      expect(sampleBurn(m, m.gone, 20 * k, p.canvas.heightPx - 30 * k), open).toBeGreaterThan(0.5);
+    }
+  });
+
+  it('through a hole in the front or the back one sees the inside page facing it when shut, for both folds', () => {
+    for (const fold of ['side', 'top'] as const) {
+      const p = createProject();
+      p.opening = { v: 1, fold, open: 'front', parked: {} };
+      expect(seenThrough(p), fold).toBe('inside-right');
+      expect(seenThrough({ ...p, opening: { ...p.opening, open: 'back' } }), fold).toBe('inside-left');
+      expect(seenThrough({ ...p, opening: { ...p.opening, open: 'inside-left' } }), fold).toBe(null);
+    }
   });
 });
 

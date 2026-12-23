@@ -27,6 +27,7 @@ export function sceneToFieldSpec(scene: SimScene): FieldSpec {
           });
           return { pts, widthMm: s.widthMm };
         }),
+        ...(g.cover ? { cover: g.cover } : {}),
       },
     });
   }

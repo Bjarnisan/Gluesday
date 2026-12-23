@@ -30,16 +30,44 @@ uniform float u_air;          // 1: nothing stays where there was nothing either
 uniform sampler2D u_heights;
 uniform float u_top;
 uniform float u_part;         // 0: both at once, over an opaque picture; 1: takes away what was drawn; 2: puts back what was there
+uniform sampler2D u_own;      // r = a strip's own torn line, mm (+ it stays): tape across a torn edge (build/ownTear.ts tapeTear)
+uniform vec4 u_ownAt;         // its first texel's corner, canvas px, and 1 / its size, canvas px
+uniform float u_ownOn;
 ${NOISE}
 ${CARD_SDF}
 void main() {
-  float off = clamp(0.5 - cardSdfAt(v_px, u_size, u_tool, true) * u_outPxPerMm, 0.0, 1.0);
+  float sdf = u_ownOn > 0.5 ? texture(u_own, (v_px - u_ownAt.xy) * u_ownAt.zw).r : cardSdfAt(v_px, u_size, u_tool, true);
+  float off = clamp(0.5 - sdf * u_outPxPerMm, 0.0, 1.0);
   if (u_burnt > 0.5) off *= 1.0 - texture(u_gone, v_px / u_size).a;
   if (u_air > 1.5 && texelFetch(u_heights, ivec2(gl_FragCoord.xy), 0).r < u_top) off = max(off, texture(u_gone, v_px / u_size).a);
   if (off <= 0.0 && (u_air < 0.5 || u_air > 1.5)) discard;
   vec4 was = texelFetch(u_kept, ivec2(gl_FragCoord.xy - u_at), 0);
   if (u_air > 0.5 && u_air < 1.5) off = max(off, 1.0 - clamp(was.a, 0.0, 1.0));
   o_color = u_part < 0.5 ? vec4(was.rgb, 1.0) * off : u_part < 1.5 ? vec4(0.0, 0.0, 0.0, off) : was * off;
+}`;
+
+/** CREASE_VS over a box of its own (canvas px x0, y0, x1, y1) instead of the card's rectangle: a strip's own line reaches beyond the card. */
+export const OWN_KEEP_VS = /* glsl */ `${HEADER}
+layout(location=0) in vec2 a_unit;
+uniform mat3 u_view;
+uniform vec4 u_box;
+out vec2 v_px;
+void main() {
+  v_px = mix(u_box.xy, u_box.zw, a_unit);
+  gl_Position = vec4((u_view * vec3(v_px, 1.0)).xy, 0.0, 1.0);
+}`;
+
+/** The heights (target attachment 1) back beyond a strip's own line: what was taken away there throws no shadow and holds nothing up. */
+export const OWN_KEEP_H_FS = /* glsl */ `${HEADER}
+in vec2 v_px;
+layout(location=1) out vec4 o_h;
+uniform sampler2D u_keptH;
+uniform vec2 u_at;
+uniform sampler2D u_own;
+uniform vec4 u_ownAt;
+void main() {
+  if (texture(u_own, (v_px - u_ownAt.xy) * u_ownAt.zw).r >= 0.0) discard;
+  o_h = texelFetch(u_keptH, ivec2(gl_FragCoord.xy - u_at), 0);
 }`;
 
 /** How far (mm) a cut edge of each tool can lie inside the rectangle (shaders/piece.ts cardDisp). */
@@ -107,10 +135,20 @@ export interface KeepFrame {
   air?: boolean;
   /** ...or the table is: where the card burnt through (BurnCardPass.mask) and nothing glued lies over the hole (heights, mm, below `top`). */
   hole?: { gone: WebGLTexture; heights: WebGLTexture; top: number } | null;
+  /** A strip's own line in place of the card's (tape across a torn edge): everything of `box` beyond it gets its copy back. */
+  own?: OwnLineTex | null;
+}
+
+/** A line of a strip's own as a texture: r = mm, + where it stays; `at` = its first texel's corner (canvas px) and 1 / its size (canvas px). */
+export interface OwnLineTex {
+  tex: WebGLTexture;
+  at: [number, number, number, number];
 }
 
 export class CornerKeep {
   private kept: { tex: WebGLTexture; w: number; h: number; format: number }[] = [];
+  /** The heights under a strip's own line (keep with `own`). */
+  private keptH: { tex: WebGLTexture; w: number; h: number; format: number }[] = [];
 
   constructor(private readonly kit: GLKit, private readonly float: boolean) {}
 
@@ -119,7 +157,7 @@ export class CornerKeep {
     const { gl } = this.kit, format = this.float ? gl.RGBA16F : gl.RGBA8;
     const soft = 1.5 / f.scale;
     const shaped = f.tear?.tear.shaped ? f.tear.tear : null, part = shaped && besideShape(shaped.rings, box, ...f.size, soft);
-    const strips = (f.air || f.hole ? [box ?? [-soft, -soft, f.size[0] + soft, f.size[1] + soft] as Box4] : shaped ? (part ? [part] : []) : f.tear ? tornStrips(...f.size, f.pxPerMm, f.tear.tear.inMm + (f.corner?.inMm ?? 0), soft)
+    const strips = (f.own && box ? [box] : f.air || f.hole ? [box ?? [-soft, -soft, f.size[0] + soft, f.size[1] + soft] as Box4] : shaped ? (part ? [part] : []) : f.tear ? tornStrips(...f.size, f.pxPerMm, f.tear.tear.inMm + (f.corner?.inMm ?? 0), soft)
       : f.open ? tornStrips(...f.size, f.pxPerMm, straightInMm(f.tool, f.corner), soft) : f.corner ? cornerStrips(f.corner, ...f.size, f.pxPerMm, f.tool, soft) : [])
       .filter((s) => !box || (box[0] < s[2] && s[0] < box[2] && box[1] < s[3] && s[1] < box[3]))
       .map(([x0, y0, x1, y1]): Box4 => [
@@ -142,15 +180,30 @@ export class CornerKeep {
       gl.bindTexture(gl.TEXTURE_2D, k.tex);
       gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, x0, y0, w, h);
       gl.bindTexture(gl.TEXTURE_2D, null);
+      if (f.own) {
+        let q = this.keptH[i];
+        if (!q || q.w < w || q.h < h || q.format !== format) {
+          if (q) gl.deleteTexture(q.tex);
+          const W = Math.max(w, q?.w ?? 0), H = Math.max(h, q?.h ?? 0);
+          q = this.keptH[i] = { w: W, h: H, format, tex: this.kit.texture({ width: W, height: H, internalFormat: format, format: gl.RGBA, type: this.float ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, filter: gl.NEAREST }) };
+        }
+        gl.readBuffer(gl.COLOR_ATTACHMENT1);
+        gl.bindTexture(gl.TEXTURE_2D, q.tex);
+        gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, x0, y0, w, h);
+        gl.bindTexture(gl.TEXTURE_2D, null);
+        gl.readBuffer(gl.COLOR_ATTACHMENT0);
+      }
     });
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
     f.acc.bindDrawBuffers([true, false]);
     return () => {
       f.acc.bindDrawBuffers([true, false]);
-      const p = this.kit.program('render-corner-keep', CREASE_VS, CORNER_KEEP_FS);
+      const p = f.own && box ? this.kit.program('render-corner-keep-own', OWN_KEEP_VS, CORNER_KEEP_FS) : this.kit.program('render-corner-keep', CREASE_VS, CORNER_KEEP_FS);
       setTear(setCorner(p.use(), f.corner, f.pxPerMm), this.kit, f.tear, f.scale, f.dummy);
       p.tex('u_gone', f.hole?.gone ?? f.gone ?? f.dummy).f('u_burnt', f.gone && !f.hole ? 1 : 0).f('u_air', f.hole ? 2 : f.air ? 1 : 0);
       p.tex('u_heights', f.hole?.heights ?? f.dummy).f('u_top', f.hole?.top ?? 0);
+      p.tex('u_own', f.own?.tex ?? f.dummy).f('u_ownAt', ...(f.own?.at ?? [0, 0, 1, 1])).f('u_ownOn', f.own ? 1 : 0);
+      if (f.own && box) p.f('u_box', ...box);
       p.tex('u_noise', f.noise).mat3('u_view', f.view).f('u_size', ...f.size).f('u_pxPerMm', f.pxPerMm).f('u_outPxPerMm', f.pxPerMm * f.scale).i('u_tool', f.tool);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -158,7 +211,7 @@ export class CornerKeep {
       strips.forEach(([x0, y0, x1, y1], i) => {
         p.tex('u_kept', this.kept[i].tex).f('u_at', x0, y0);
         gl.scissor(x0, y0, x1 - x0, y1 - y0);
-        if (shaped || f.open) {
+        if (shaped || f.open || f.own) {
           gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
           p.f('u_part', 1);
           this.kit.drawQuad();
@@ -172,11 +225,28 @@ export class CornerKeep {
         }
       });
       gl.disable(gl.SCISSOR_TEST);
+      if (f.own && box) {
+        // (and the heights: beyond the line there is no tape to throw a shadow)
+        f.acc.bindDrawBuffers([false, true]);
+        const h = this.kit.program('render-own-keep-h', OWN_KEEP_VS, OWN_KEEP_H_FS).use();
+        h.mat3('u_view', f.view).f('u_box', ...box!).tex('u_own', f.own.tex).f('u_ownAt', ...f.own.at);
+        gl.disable(gl.BLEND);
+        gl.enable(gl.SCISSOR_TEST);
+        strips.forEach(([x0, y0, x1, y1], i) => {
+          h.tex('u_keptH', this.keptH[i].tex).f('u_at', x0, y0);
+          gl.scissor(x0, y0, x1 - x0, y1 - y0);
+          this.kit.drawQuad();
+        });
+        gl.disable(gl.SCISSOR_TEST);
+        gl.enable(gl.BLEND);
+        f.acc.bindDrawBuffers([true, false]);
+      }
     };
   }
 
   rest(): void {
-    for (const k of this.kept) this.kit.gl.deleteTexture(k.tex);
+    for (const k of [...this.kept, ...this.keptH]) this.kit.gl.deleteTexture(k.tex);
     this.kept = [];
+    this.keptH = [];
   }
 }

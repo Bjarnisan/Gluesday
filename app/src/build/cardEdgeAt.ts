@@ -8,7 +8,15 @@ import { cardEdgeField } from './cardEdgeField';
 /** Channels as in a torn piece's fields (types.ts BuiltPiece.fields): 0 distance to the outline, 1 the end of the printed skin, 2 back skin missing. x, y and distances in card px. */
 export type FieldAt = (ch: number, x: number, y: number) => number;
 
+const made = new WeakMap<CardOutline, FieldAt>();
+/** (one per outline: cardOutline hands out the same object while the card is the same, and the field takes a while) */
 export function cardEdgeAt(o: CardOutline): FieldAt {
+  let at = made.get(o);
+  if (!at) made.set(o, (at = edgeAt(o)));
+  return at;
+}
+
+function edgeAt(o: CardOutline): FieldAt {
   const f = cardEdgeField(o), { widthPx: W, heightPx: H, pxPerMm: mm } = o, n = f.channels, D = f.data;
   /** Between four texels; s, t in texels, `from` and `rows` = the part of the picture that is meant. */
   const read = (ch: number, s: number, t: number, from: number, rows: number): number => {

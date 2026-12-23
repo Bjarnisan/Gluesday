@@ -479,6 +479,22 @@ function recoverableIds(): Iterable<string>[] {
   return out;
 }
 
+/** A window whose pair was taken for gone wrote it again (back from the back/forward cache): it lives. */
+let revived = false;
+
+/**
+ * Whether a recoverable pair was written since this window started: then its window is open after all, and its
+ * pictures may be ones this window never saw. In doubt nothing is deleted, for the rest of this window's life.
+ */
+async function recoverableRewritten(): Promise<boolean> {
+  if (revived || !recoverable.length) return revived;
+  const keys = recoverable.flatMap((p) => [p.mainKey, p.prevKey]);
+  const recs = await withTimeout(Promise.all(keys.map((k) => getRecord<AutosaveRecord>(k))), WRITE_TIMEOUT_MS, 'reading the autosave');
+  revived = recs.some((r) => !!r && r.savedAt > loadedAt);
+  if (revived) log.info('autosave', 'a window taken for closed autosaves again: unused pictures are no longer cleaned up in this window');
+  return revived;
+}
+
 /**
  * Writes the autosave now if anything changed. Returns true if it wrote.
  * Clean projects only update the small record (so nothing is offered for recovery).
@@ -501,20 +517,22 @@ export function autosaveNow(force = false): Promise<boolean> {
       const t0 = performance.now();
       const { ids, history } = recordContent(st, project, clean);
       if (!clean && !mayReplaceLastCopy(project, ids)) return false;
+      // the pictures are taken with their ids: an open that stops waiting for this write clears the asset store
+      const pictures: Record<string, BlobRecord> = {};
+      if (!clean) {
+        for (const id of ids) {
+          const blob = getAssetBlob(id);
+          const meta = project.assets[id] ?? getAssetMeta(id);
+          if (blob && meta) pictures[id] = { meta, blob };
+        }
+      }
       const prepMs = performance.now() - t0;
       // read the keys every time: another window may have added or removed records and blobs
       const keys = await withTimeout(readStoreKeys(), WRITE_TIMEOUT_MS, 'reading the autosave');
       if (lastHideWriteAt > startedAt) return false; // the pagehide write already has a newer state
       const dbKeys = new Set(keys.blobs);
       const putBlobs: Record<string, BlobRecord> = {};
-      if (!clean) {
-        for (const id of ids) {
-          if (dbKeys.has(id)) continue;
-          const blob = getAssetBlob(id);
-          const meta = project.assets[id] ?? getAssetMeta(id);
-          if (blob && meta) putBlobs[id] = { meta, blob };
-        }
-      }
+      for (const [id, pic] of Object.entries(pictures)) if (!dbKeys.has(id)) putBlobs[id] = pic;
       const now = Date.now();
       const me = ownerId();
       const slot = pairKeys(me);
@@ -536,7 +554,8 @@ export function autosaveNow(force = false): Promise<boolean> {
         foreignNoted = true;
         log.debug('autosave', `another window autosaves too (${foreign.length} record(s)): unused pictures are cleaned up later`);
       }
-      const deleteBlobs = gc ? blobsToDelete(dbKeys, [ids, Object.keys(putBlobs), prevIds, ...recoverableIds()]) : [];
+      let deleteBlobs = gc ? blobsToDelete(dbKeys, [ids, Object.keys(putBlobs), prevIds, ...recoverableIds()]) : [];
+      if (deleteBlobs.length && (await recoverableRewritten().catch(() => true))) deleteBlobs = [];
       const w0 = performance.now();
       const { mainThreadMs } = await withTimeout(writeTimed({ records, putBlobs, deleteBlobs }), WRITE_TIMEOUT_MS, 'writing the autosave');
       const totalMs = performance.now() - w0;

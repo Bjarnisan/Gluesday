@@ -12,6 +12,11 @@ import { cardSheetImage } from '../papermill/maps';
 import type { GlueLayer, Layer, Project, TapeLayer } from '../model/types';
 import type { BuiltLayer } from '../build/types';
 import { LayerBuilder, isBuiltLayer, isPieceLayer } from '../build/builder';
+import { ownBuilt, ownLine, tapeTear, type OwnLine } from '../build/ownTear';
+import { keptPieces } from '../build/keptPiece';
+import { getPiecePool } from '../build/worker/pool';
+import { keptFromWire, keptToWire } from '../build/worker/protocol';
+import { cardOutline } from '../cut/cardOutline';
 import { craftLocalBox, craftRings, hitCraft } from '../craftbox/model';
 import { seamLayer } from '../craftbox/seamLayer';
 import { backLayers } from '../craftbox/backSide';
@@ -37,6 +42,7 @@ import { setPieceOutlineSource } from '../model/peelMarks';
 import type { LetterPose } from '../crumple/record';
 import { creaseMap, onCreasesReady, startBake, whenCreasesReady } from '../crumple/maps';
 import { hotSimSync, onHotGlueReady } from '../glue/hotSim/cache';
+import { drawWhole } from '../render/onItsWay';
 import { depositCache, isBadDeposit, onGlitterDecoded, startDecode, whenGlitterReady } from '../glitter/deposit/cache';
 import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, type LocalBox } from './layerGeometry';
 import { tapeOutline, tapePose } from '../glue/tapePose';
@@ -115,6 +121,9 @@ export const LOST_AGAIN_MS = 60_000;
 export const CONTEXT_FALLBACK_TEXT = 'The graphics card was reset, so your card is drawn with the Standard renderer again.';
 
 type WarmableRenderer = EngineRenderer;
+
+/** How long a layer across a torn card edge must lie still before it is torn where it lies, ms. */
+const OWN_EDGE_STILL_MS = 160;
 
 export class Engine {
   /** Harness switches: boxStacking = the pre-R2 layer stacking by world bounding boxes (A/B renders only). */
@@ -601,7 +610,7 @@ export class Engine {
 
   getStatus(): EngineStatus {
     const b = this.builder.getStatus();
-    return { warming: this.warming, building: b.building, lastBuildMs: b.lastBuildMs, ...(this.renderer?.pieceStandIn?.() ? { finishing: true } : {}) };
+    return { warming: this.warming, building: b.building + this.ownPending.size, lastBuildMs: b.lastBuildMs, ...(this.renderer?.pieceStandIn?.() ? { finishing: true } : {}) };
   }
 
   onStatus(cb: (s: EngineStatus) => void): () => void {
@@ -812,7 +821,7 @@ export class Engine {
    * every layer whose bounding box touches its own. `Engine.debugFlags.boxStacking` restores the old box test
    * (harness `stack=box`: A/B renders against images made before the fix).
    */
-  renderInput(project: Project, behindView = false, byLamp = false): RenderInput {
+  renderInput(project: Project, behindView = false, byLamp = false, onScreen = false): RenderInput {
     project = this.asDrawn(project);
     const style = getStyle(project.styleId);
     const layers: RenderLayer[] = [];
@@ -830,6 +839,8 @@ export class Engine {
     }
     // pin holes (craftbox/pins.ts): those in the card lie under everything, a pierced piece shows its own on top
     const punct = punctureLayers(project);
+    // (a torn card: what lies across its edge tears along a line of its own, build/ownTear.ts)
+    const torn = !!cardOutline(project)?.torn;
     const ordered = project.layers.some(isPins) ? [...project.layers.filter(isPins), ...project.layers.filter((l) => !isPins(l))] : project.layers;
     for (const layer of ordered) {
       if (!gi.visible(layer)) continue;
@@ -858,7 +869,9 @@ export class Engine {
         const thick = Math.max(0, ...built.pieces.map((p) => p.paper.thicknessMm + p.elevationMm));
         placed.push({ fp, box, top: base + elevationMm + thick });
       }
-      const rl: RenderLayer = { layer, built, baseHeightMm: base, elevationMm, layerMatrix: m };
+      let rl: RenderLayer = { layer, built, baseHeightMm: base, elevationMm, layerMatrix: m };
+      if (built && torn) rl = this.ownEdge(project, rl, onScreen);
+      else if (torn && layer.kind === 'tape') rl = this.ownTape(project, rl, onScreen);
       if (project.crease?.letters && built) layers.push(...this.looseLetters(project, rl));
       else layers.push(rl);
       if (built?.seam) layers.push(seamLayer(rl));
@@ -916,6 +929,93 @@ export class Engine {
       layers: [...front, ...behind.map((rl) => ({ ...rl, baseHeightMm: top }))],
       candle: input.candle && { ...input.candle, behind: [] },
     };
+  }
+
+  private ownCache = new WeakMap<BuiltLayer, { mk: string; line: OwnLine | null; out: { runs: number[][]; built: BuiltLayer } | null; layer?: [Layer, Layer] }>();
+  /** Per layer: what it was last drawn as, and since when (it is torn once it has lain still). */
+  private ownSeen = new Map<string, { sig: string; since: number }>();
+  /** Tears being worked out in a piece worker. */
+  private ownPending = new Set<Promise<unknown>>();
+  /**
+   * A layer across a torn card edge, torn along its own line (build/ownTear.ts): its pieces, and a layer that says so to the
+   * views (`fromDesk.torn` for the band and hairs of a torn run, `overEdge` 'out' as it trims itself). On screen
+   * (`onScreen`) a layer being moved, turned or scaled keeps today's trim at the card's line until it has lain still for a
+   * moment, and the tearing runs in a piece worker; an export or a photo tears it at once, here.
+   */
+  private ownEdge(project: Project, rl: RenderLayer, onScreen: boolean): RenderLayer {
+    const built = rl.built!, l = rl.layer;
+    const mk = `${cardOutline(project)?.key}|${l.seed}|${l.overEdge}|${project.background.overEdge}|${Array.from(rl.layerMatrix).map((v) => v.toFixed(3)).join(',')}`;
+    let hit = this.ownCache.get(built);
+    if (onScreen && hit?.mk !== mk) {
+      const sig = `${built.version}|${mk}`, now = performance.now();
+      const seen = this.ownSeen.get(l.id);
+      // (the first time a layer is seen it is torn at once: a card opened, a page turned)
+      if (!seen) this.ownSeen.set(l.id, { sig, since: now - OWN_EDGE_STILL_MS });
+      else if (seen.sig !== sig) (seen.sig = sig), (seen.since = now);
+      if (now - this.ownSeen.get(l.id)!.since < OWN_EDGE_STILL_MS) {
+        setTimeout(() => this.requestRender(), OWN_EDGE_STILL_MS + 10);
+        return rl;
+      }
+    }
+    if (!hit || hit.mk !== mk) {
+      const line = ownLine(project, l, built, rl.layerMatrix);
+      this.ownCache.set(built, (hit = { mk, line, out: null }));
+      const pool = line && onScreen ? getPiecePool() : null;
+      if (line && pool) {
+        const h = hit;
+        const job = pool.submit((id) => ({ type: 'kept', id, pieces: line.near.map(keptToWire), opts: line.opts }), { priority: 1 }).promise;
+        const done = job.then(
+          ({ reply }) => {
+            if (reply.type !== 'kept' || h.out) return;
+            const back = reply.pieces.map((w) => keptFromWire(w, line.near.find((p) => p.key === w.key)!));
+            h.out = { runs: line.runs, built: ownBuilt(line, built, back).built };
+          },
+          () => {}, // (no worker: torn here the next time it is drawn)
+        ).finally(() => {
+          this.ownPending.delete(done);
+          if (h.out) h.line = null;
+          this.emitStatus();
+          this.requestRender();
+        });
+        this.ownPending.add(done);
+        this.emitStatus();
+        return rl;
+      }
+      if (line) (hit.out = ownBuilt(line, built, keptPieces(line.near, line.opts))), (hit.line = null);
+    }
+    // (an export while the worker is still at it: torn here)
+    if (!hit.out && hit.line && !onScreen) (hit.out = ownBuilt(hit.line, built, keptPieces(hit.line.near, hit.line.opts))), (hit.line = null);
+    if (!hit.out) {
+      // (the worker gave up: torn here)
+      if (hit.line && !this.ownPending.size) (hit.out = ownBuilt(hit.line, built, keptPieces(hit.line.near, hit.line.opts))), (hit.line = null);
+      if (!hit.out) return rl;
+    }
+    if (hit.layer?.[0] !== l) hit.layer = [l, { ...l, overEdge: 'out', fromDesk: { ...(l.fromDesk ?? { v: 1 }), torn: [...(l.fromDesk?.torn ?? []), ...hit.out.runs] } }];
+    return { ...rl, layer: hit.layer[1], built: hit.out.built };
+  }
+
+  private tapeCache = new WeakMap<Layer, { mk: string; out: ReturnType<typeof tapeTear>; whole?: Layer }>();
+  /** Tape across a torn card edge (build/ownTear.ts tapeTear): paper tape torn on its own line, film whole over the table. As ownEdge, it waits until it lies still. */
+  private ownTape(project: Project, rl: RenderLayer, onScreen: boolean): RenderLayer {
+    const l = rl.layer;
+    if (l.kind !== 'tape') return rl;
+    const mk = `${cardOutline(project)?.key}|${l.seed}|${l.tape}|${l.lengthMm}|${l.widthMm}|${l.laid?.skill}|${l.overEdge}|${project.background.overEdge}|${Array.from(rl.layerMatrix).map((v) => v.toFixed(3)).join(',')}`;
+    let hit = this.tapeCache.get(l);
+    if (hit?.mk !== mk) {
+      if (onScreen) {
+        const now = performance.now(), seen = this.ownSeen.get(l.id);
+        if (!seen) this.ownSeen.set(l.id, { sig: mk, since: now - OWN_EDGE_STILL_MS });
+        else if (seen.sig !== mk) (seen.sig = mk), (seen.since = now);
+        if (now - this.ownSeen.get(l.id)!.since < OWN_EDGE_STILL_MS) {
+          setTimeout(() => this.requestRender(), OWN_EDGE_STILL_MS + 10);
+          return rl;
+        }
+      }
+      this.tapeCache.set(l, (hit = { mk, out: tapeTear(project, l, rl.layerMatrix) }));
+    }
+    if (!hit.out) return rl;
+    if (hit.out === 'whole') return { ...rl, layer: (hit.whole ??= { ...l, overEdge: 'out' }) };
+    return { ...rl, ownEdge: hit.out.torn };
   }
 
   private letterCache = new WeakMap<BuiltLayer, { at: object; out: { built: BuiltLayer; pose: LetterPose | null }[] }>();
@@ -1010,7 +1110,7 @@ export class Engine {
     this.view.viewportH = c.clientHeight;
     this.view.dpr = dpr;
     // render view off: the working view (same layers and builds, plain work light, Clean capture, no table)
-    const input = this.renderInput(this.renderOn ? this.project : workingView(this.project), this.behindView, this.byLamp);
+    const input = this.renderInput(this.renderOn ? this.project : workingView(this.project), this.behindView, this.byLamp, true);
     // [W2] did the GPU finish the last frame before this one started? (a fence, never waited for)
     const gl = this.gl;
     if (gl && this.fence) {
@@ -1113,7 +1213,7 @@ export class Engine {
       const r = this.renderer;
       const project = this.project;
       if (!r || !project || !this.lastResult || this.raf || this.interacting || this.warming) return;
-      const next = this.renderInput(this.renderOn ? project : workingView(project), this.behindView, this.byLamp);
+      const next = this.renderInput(this.renderOn ? project : workingView(project), this.behindView, this.byLamp, true);
       try {
         r.present(this.lastResult, this.view, next);
       } catch (e) {
@@ -1269,6 +1369,7 @@ export class Engine {
         if (blob) void startBake(id, blob);
       }
       if (p.crease) await whenCreasesReady();
+      if (this.ownPending.size) await Promise.all(this.ownPending);
       if (this.project === p) return;
     }
   }
@@ -1322,10 +1423,9 @@ export class Engine {
     const want = exportSize(project, scale);
     // (edit: the time view leaves single pieces out of the picture, src/timemachine/maps.ts)
     const made = (): RenderInput => (edit ? edit(this.renderInput(project)) : this.renderInput(project));
-    let input = made();
     const draw = async () => {
-      const r = this.renderer!;
-      r.missedFullPiece = false;
+      if (!this.renderer || !this.project) throw new Error('engine not attached');
+      const r = this.renderer, input = made();
       const flame = r.flame;
       r.flame = this.exportFlame;
       // a file is always the flat card, also while the folded card is being looked at
@@ -1335,21 +1435,15 @@ export class Engine {
       hotSimSync(true);
       try {
         const px = tilted && r.orbitToPixels ? r.orbitToPixels(input, tilted, want.w, want.h, quality) : r.renderToPixelsAsync ? await r.renderToPixelsAsync(input, scale, quality) : r.renderToPixels(input, scale, quality);
-        return { r, px };
+        return px;
       } finally {
         hotSimSync(false);
         if (posed) posed.pose = this.scenePose ?? undefined;
         r.flame = flame;
       }
     };
-    let { r, px } = await draw();
-    // an export never leaves a feature out: wait (without blocking) for the program the frame missed, then draw again
-    for (let tries = 0; r.missedFullPiece && tries < 3; tries++) {
-      while (this.renderer === r && r.pieceWait?.()) await new Promise((res) => setTimeout(res, 100));
-      if (!this.renderer || !this.project) throw new Error('engine not attached');
-      input = made();
-      ({ r, px } = await draw());
-    }
+    // an export never leaves a feature out: what is still on its way is waited for (without blocking), then it draws again
+    const { drawn: px } = await drawWhole(() => this.renderer, draw);
     if (!tilted && (px.width !== want.w || px.height !== want.h)) console.warn(`export: ${px.width}x${px.height} px, outputSize says ${want.w}x${want.h}`);
     const c = new OffscreenCanvas(px.width, px.height);
     const ctx = c.getContext('2d')!;
