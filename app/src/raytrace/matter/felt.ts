@@ -33,11 +33,13 @@ fn toothSlope(M: Matter, p: vec2f) -> vec2f {
   }
   return s;
 }
-const SMOOTH_TURN = vec4f(0.0, 0.55, -0.45, 0.3); const SMOOTH_SIZE = vec4f(0.55, 1.05, 2.1, 4.3); const SMOOTH_MUCH = vec4f(0.5, 0.58, 0.58, 0.8);
+const SMOOTH_CROSS = 0.7; const SMOOTH_TURN = vec4f(0.0, 0.55, -0.45, 0.3); const SMOOTH_SIZE = vec4f(0.55, 1.05, 2.1, 4.3); const SMOOTH_MUCH = vec4f(0.5, 0.58, 0.58, 0.8);
 /**
  * Smooth card and office paper: shallow and slow, of every size from 0.2 to 2 mm, none of which stands out (photos of 14 real white sheets: from 1.5 to 3 mm there is 0.4 of
  * what there is under 0.3 mm), a little longer along the way the sheet ran through the machine, on wandering lines, and nearly gone in some places. Bumps of one size,
  * evenly spread, look embossed. (Larger still: the clouds of its pulp, nature.ts whiteAt.)
+ * A lamp from one side shows of hills only the slopes that face it: streaks across the light, which real sheets hardly have. So a third of this
+ * is no height at all but slope turned a quarter (SMOOTH_CROSS; one way 0.15 as measured in photos of white sheets, 0.32 without).
  */
 fn smoothSlope(M: Matter, p: vec2f) -> vec2f {
   let c = cos(M.nature.z); let s = sin(M.nature.z); let r = p + 53.0 * fract(M.seed * vec2f(9.17, 3.71));
@@ -46,10 +48,10 @@ fn smoothSlope(M: Matter, p: vec2f) -> vec2f {
   let here = 0.35 + 1.3 * vnoise(q / vec2f(11.0, 7.0) + 7.0); var o = vec2f(0.0);
   for (var k = 0; k < 4; k++) {
     let u = vec2f(cos(SMOOTH_TURN[k]), sin(SMOOTH_TURN[k])); let v = vec2f(-u.y, u.x);
-    let g = hdnoise(vec2f(dot(q, u), dot(q, v)) / (M.felt.y * SMOOTH_SIZE[k] * vec2f(1.22, 0.82)) + 19.0 * f32(k));
+    let at = vec2f(dot(q, u), dot(q, v)) / (M.felt.y * SMOOTH_SIZE[k] * vec2f(1.1, 0.91)) + 19.0 * f32(k); let g = hdnoise(at); let h = hdnoise(at + vec2f(137.0, 71.0));
     // (pits are sharper than hills)
-    let w = 1.5 * M.felt.x * SMOOTH_MUCH[k] * (1.8 - 1.6 * g.x) * select(1.0, here, k < 3);
-    o += w * (u * g.y * 0.67 + v * g.z);
+    let a = (1.8 - 1.6 * g.x) * (u * g.y * 0.83 + v * g.z); let b = (1.8 - 1.6 * h.x) * (u * h.y * 0.83 + v * h.z);
+    o += 1.5 * M.felt.x * SMOOTH_MUCH[k] * select(1.0, here, k < 3) * (a + SMOOTH_CROSS * vec2f(-b.y, b.x)) / sqrt(1.0 + SMOOTH_CROSS * SMOOTH_CROSS);
   }
   return vec2f(c * o.x - s * o.y, s * o.x + c * o.y);
 }
