@@ -146,23 +146,23 @@ void photoWood(vec2 pmm, vec2 pc, float pixMm, out vec3 alb, out vec2 grad, out 
   if (near > 0.0) {
     // the rows: a year begins with two or three of them close together, and has hardly any for the rest of it
     float crowd = spring * spring * rich, by = v + 0.12 * (grain(vec2(g.x * 0.7, v * 1.9) + bh.xw * 200.0) - 0.5);
-    vec3 a1 = pore(vec2(g.x, by), vec2(4.6, 0.34), vec2(0.13, 0.30), 41.0 + bh.x * 50.0, 0.02 + 0.80 * crowd, pixMm), a2 = pore(vec2(g.x, by + 0.13), vec2(2.7, 0.25), vec2(0.08, 0.19), 47.0 + bh.y * 50.0, 0.03 + 0.55 * crowd, pixMm);
+    vec3 a1 = pore(vec2(g.x, by), vec2(4.6, 0.34), vec2(0.13, 0.30), 41.0 + bh.x * 50.0, 0.03 + 1.25 * crowd, pixMm), a2 = pore(vec2(g.x, by + 0.13), vec2(2.7, 0.25), vec2(0.08, 0.19), 47.0 + bh.y * 50.0, 0.05 + 1.05 * crowd, pixMm);
     vec3 a3 = pore(vec2(g.x, by + 0.29), vec2(1.3, 0.17), vec2(0.03, 0.08), 53.0 + bh.z * 50.0, 0.10 + 0.22 * summer, pixMm);
     q = a1.x > a2.x ? a1 : a2;
     q.y = max(a1.y, a2.y) * (1.0 - q.x);
     // calm wood between them: the streaks were what one sees of the pores from further off
     vec3 calm_ = mix(earlyC, lateC, clamp(0.20 + 0.30 * summer * mix(0.3, 1.0, grain(vec2(g.x * 0.05, rc * 1.3))) + 0.17 * fine + 0.46 * broad + 0.55 * cloud, 0.0, 1.0));
     float felt = grain(vec2(g.x * 1.6, v * 11.0) + bh.zy * 300.0) + 0.7 * grain(vec2(g.x * 3.7, v * 19.0) + bh.yx * 200.0) - 0.85;
-    calm_ *= 1.0 + felt * vec3(0.055, 0.065, 0.075);
+    calm_ *= 1.0 + felt * vec3(0.085, 0.10, 0.115);
     // where a year ends the wood is dense: a thin line, dark on one side only
     calm_ *= 1.0 - 0.10 * seeYear * smoothstep(0.62, 0.95, rf) * (1.0 - smoothstep(0.95, 1.0, rf)) * rh.y * smoothstep(0.25, 0.75, grain(vec2(g.x * 0.09 + rh.x * 50.0, v * 0.8))) * vec3(0.8, 1.0, 1.15);
     // flecks: rays the saw cut through, small and pale where they stand up, thin and brown where they lie along
     float spot = smoothstep(0.70, 0.86, grain(vec2(g.x * 0.95 + v * 0.45, v * 1.9) + bh.wz * 250.0)) * smoothstep(0.35, 0.65, grain(vec2(g.x * 0.12, v * 0.3) + bh.xz * 90.0));
-    calm_ *= 1.0 + spot * vec3(0.055, 0.065, 0.075) + fleck * vec3(0.012, 0.014, 0.016);
+    calm_ *= 1.0 + spot * vec3(0.07, 0.08, 0.09) + fleck * vec3(0.012, 0.014, 0.016);
     calm_ *= 1.0 - lens * vec3(0.22, 0.28, 0.32);
     calm_ = mix(calm_, calm_ * vec3(0.72, 0.62, 0.54), 0.8 * a3.x);
     // old polish and dust in the pores: dark, with hardly any of the wood's colour left; the lip is wood that was planed thin
-    calm_ = mix(calm_, vec3(0.31, 0.195, 0.115) * (0.75 + 0.5 * grain(vec2(g.x * 3.0, v * 4.0))), 0.86 * q.x) * (1.0 + 0.10 * q.y);
+    calm_ = mix(calm_, vec3(0.31, 0.195, 0.115) * (0.75 + 0.5 * grain(vec2(g.x * 3.0, v * 4.0))), 0.86 * q.x) * (1.0 + 0.19 * q.y);
     c = mix(c, calm_, near);
     pores = mix(pores, max(q.x, 0.4 * a3.x), near);
   }
