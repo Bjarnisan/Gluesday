@@ -12,7 +12,7 @@ import { meanColor } from '../../build/pieceColour';
 import { fbm2D } from '../../geometry/noise';
 import { marchingSquares } from '../../geometry/contour';
 import { decodeBurn, hasHoles, sampleBurn } from '../../model/burn';
-import { pointInRing, type Ring } from '../../geometry/polygon';
+import { bounds, pointInRing, type Ring } from '../../geometry/polygon';
 import { framingOf, pictureRect } from '../../model/cardFraming';
 import { craftTopMm } from '../../craftbox/model';
 import { bladeLip } from '../../cut/scale';
@@ -338,6 +338,8 @@ export interface SceneOptions {
   flat?: boolean;
 }
 
+/** All that is glued behind a card, seen in a window (photo), is no thicker than this share of the card. */
+const STACK = 0.4;
 /** Paper that reaches over the edge of the card goes straight on, and hangs down the more the longer it is: this share of the card's thickness, after about so many mm. */
 const HANGS = 0.8, HANG_MM = 12;
 
@@ -500,7 +502,7 @@ export class SceneBuilder {
         const glue = (what: Decal['what']): Solid3D[] => {
           if (!isSolidGlue(rl, piece, what, !!photo)) return [];
           const made = glueSolids({
-            input, what, photo: !!photo, rl, piece, mmPer: Math.sqrt(F.sx * F.sy), widthMm: W, heightMm: H, rim,
+            input, what, photo: !!photo, rl, piece, mmPer: Math.sqrt(F.sx * F.sy), widthMm: W, heightMm: H, rim: this.glueEnds(),
             toWorld: (x, y) => [F.a * x * F.sx - F.c * y * F.sy + F.e, F.b * x * F.sx - F.d * y * F.sy + F.f],
             ground: groundAt,
             version: String(hashSeed(F.a, F.b, F.c, F.d, F.e, F.f, F.sx, F.sy, cardThick, project.id, W, H, this.lies, ...(crease ? [crease.key] : []), ...special, ...placed.map((p) => p.version))),
@@ -530,7 +532,7 @@ export class SceneBuilder {
         const squeezed = piece ? glue('under') : [];
         // (a trace too thin to be a body stays a painted film)
         const smear = photo && !piece && rl.layer.kind === 'glue' ? glue('layer') : null;
-        for (const spec of piece ? this.specs(rl, piece, F, W, H, out).map((s) => this.holed(s)) : shaped ? this.filmSpecs(rl, F, W, H, ppm, out) : this.flatSpec(rl, F, W, H)) {
+        for (const spec of piece ? this.specs(rl, piece, F, W, H, out).map((s) => this.holed(s)) : (shaped ? this.filmSpecs(rl, F, W, H, ppm, out) : this.flatSpec(rl, F, W, H)).map((s) => this.holed(s))) {
           if (spec.decal && (smear ? smear.length > 0 : isSolidGlue(rl, piece, spec.decal.what))) continue;
           const box = worldBox(spec);
           if (!box || (!spec.out && (box.x1 <= 0 || box.y0 >= 0 || box.x0 >= W || box.y1 <= -H))) continue;
@@ -582,8 +584,10 @@ export class SceneBuilder {
     for (const s of solids) for (let k = 2; k < s.mesh.position.length; k += 3) if (s.mesh.position[k] > topMm) topMm = s.mesh.position[k];
     for (const map of [this.tris, this.meshes] as Map<string, unknown>[]) for (const k of [...map.keys()]) if (!used.has(k)) map.delete(k);
 
+    const behind = this.holes.length ? yield* this.behind(input, ppm, W, H, bow, used) : [];
+    sheets.push(...behind);
     for (const q of this.holes) {
-      const s = yield* this.tissue(q, W, H, bow, used);
+      const s = yield* this.tissue(q, W, H, bow, used, behind.length ? STACK * cardThick : 0);
       if (s) sheets.push(s);
     }
     // (its outline: everything was laid out on the flat card, now what is near the edge goes where the edge is)
@@ -645,8 +649,50 @@ export class SceneBuilder {
     };
   }
 
-  /** The tissue paper behind a window. It lies between the card and the table: where the card is, it is inside the card's thickness and not seen. */
-  private *tissue(q: Hole, W: number, H: number, bow: (x: number, y: number) => number, used: Set<string>): Generator<void, Sheet3D | null> {
+  /** Where glue ends: at the edge of the card, and at the windows that were cut through it. */
+  private glueEnds(): Pick<Rim, 'key' | 'inside'> | null {
+    const { rim, through } = this;
+    return through.length ? { key: [rim?.key ?? '', ...through.map((q) => q.key)].join('|'), inside: (X, Y) => through.reduce((d, q) => Math.min(d, q.outside(X, Y)), rim ? rim.inside(X, Y) : Infinity) } : rim;
+  }
+
+  /**
+   * What is glued behind the card, as far as a window shows it. Like the tissue it lies inside the card's thickness, where only the hole gives it
+   * away: so all of it together is pressed as thin as `STACK` of the card. The later in the list, the nearer to the eye.
+   */
+  private *behind(input: RenderInput, ppm: number, W: number, H: number, bow: (x: number, y: number) => number, used: Set<string>): Generator<void, Sheet3D[]> {
+    const holes = this.holes.map((q) => bounds(q.rings)), found: { rl: RenderLayer; piece: BuiltPiece; spec: SheetSpec; box: NonNullable<ReturnType<typeof worldBox>> }[] = [];
+    for (const rl of input.candle?.behind ?? []) for (const piece of rl.built?.pieces ?? []) {
+      if (piece.ink || (rl.layer.opacity ?? 1) <= 0.001) continue;
+      const F = frameOf(mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)), ppm);
+      if (!(F.sx > 0) || !(F.sy > 0)) continue;
+      for (const spec of this.specs(rl, piece, F, W, H)) {
+        const box = spec.kind === 'paper' ? worldBox(spec) : null;
+        if (box && holes.some((b) => b.minX < box.x1 && box.x0 < b.maxX && b.minY < box.y1 && box.y0 < b.maxY)) found.push({ rl, piece, spec, box });
+      }
+    }
+    const out: Sheet3D[] = [], room = (STACK * this.cardMm) / Math.max(1, found.length);
+    for (const [n, { rl, piece, spec, box }] of found.entries()) {
+      const F = spec.frame, press = Math.min(1, room / spec.thickness(100)), id = `behind/${spec.id}`;
+      const thin: SheetSpec = { ...spec, id, bevel: spec.bevel * press, thickness: (d, u, v) => press * spec.thickness(d, u, v) };
+      const key = [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, this.photo!.key, this.crease?.key ?? '', this.cardMm, room, n].join('|');
+      used.add(id);
+      let hit = this.meshes.get(id);
+      if (!hit || hit.key !== key) {
+        const under = makeGrid(box.x0 - 1, box.y0 - 1, box.x1 + 1, box.y1 + 1, 0, 0.5), tri = yield* this.triFor(thin);
+        for (let j = 0, k = 0; j < under.h; j++) for (let i = 0; i < under.w; i++, k++) under.z[k] = Math.max(0, bow(under.x0 + i * under.cell, under.y0 + j * under.cell)) + 0.005 + n * room;
+        hit = { key, value: { mesh: tri ? yield* this.inParts(sheetMesh(tri, thin, under)) : EMPTY_MESH, top: null } };
+        this.meshes.set(id, hit);
+      }
+      if (!hit.value.mesh.index.length) continue;
+      const material = pieceMaterial(rl, piece, spec, F, input.project.finish.handling ?? 0);
+      out.push({ id, layerId: rl.layer.id, kind: 'paper', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)), materialVersion: [piece.version, material.faceColor, material.thicknessMm].join('|'), material, piece, castsShadow: true });
+      yield* this.pause();
+    }
+    return out;
+  }
+
+  /** The tissue paper behind a window. `over`: what lies between it and the table. It lies between the card and the table: where the card is, it is inside the card's thickness and not seen. */
+  private *tissue(q: Hole, W: number, H: number, bow: (x: number, y: number) => number, used: Set<string>, over = 0): Generator<void, Sheet3D | null> {
     if (!q.scrap || !q.tissue) return null;
     const paper = getPaperType('tissue'), id = `${q.id}#tissue`, thick = paper.thicknessMm, scrap = q.scrap, seed = hashSeed(q.seed, 'tissue');
     const F: Frame = { sx: 1, sy: 1, a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, mirrored: false };
@@ -659,13 +705,13 @@ export class SceneBuilder {
     const box = worldBox(spec);
     if (!box) return null;
     used.add(id);
-    const key = [spec.outlineKey, this.photo!.key, this.crease?.key ?? ''].join('|');
+    const key = [spec.outlineKey, this.photo!.key, this.crease?.key ?? '', ...(over ? [over] : [])].join('|');
     let hit = this.meshes.get(id);
     if (!hit || hit.key !== key) {
       const under = makeGrid(box.x0 - 1, box.y0 - 1, box.x1 + 1, box.y1 + 1, 0, 0.5), tri = yield* this.triFor(spec);
       for (let j = 0, k = 0; j < under.h; j++) for (let i = 0; i < under.w; i++, k++) {
         const x = under.x0 + i * under.cell, y = under.y0 + j * under.cell;
-        under.z[k] = Math.max(0, bow(x, y)) + 0.01 + scrap.z(x, y);
+        under.z[k] = Math.max(0, bow(x, y)) + 0.01 + over + scrap.z(x, y);
       }
       hit = { key, value: { mesh: tri ? yield* this.inParts(sheetMesh(tri, spec, under)) : EMPTY_MESH, top: null } };
       this.meshes.set(id, hit);
