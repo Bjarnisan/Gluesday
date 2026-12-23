@@ -18,6 +18,7 @@
  *   1: R16F/RGBA16F height (mm above the table) — written by paper pieces, read by shadows.
  * Passes that only colour must disable attachment 1 (target.bindDrawBuffers([true,false])).
  */
+import type { OwnEdge } from '../build/ownTear';
 import type { CaptureProjectView, CaptureSettings, EnvironmentId, GlitterLayer, GlueLayer, Layer, Project, ProjectStyle, Rect, RGB3, TapeLayer } from '../model/types';
 import type { CaptureEnvInfo, CaptureFeature, CaptureLightingRequest } from '../model/capture';
 import type { CaptureLayout, RasterSpec } from '../model/captureLayout';
@@ -35,6 +36,8 @@ export interface RenderLayer {
   elevationMm: number;
   /** Layer-local build px -> canvas px affine. */
   layerMatrix: Mat3;
+  /** Tape across the card's torn edge: where it tore on its own line (build/ownTear.ts tapeTear), in place of the card's. */
+  ownEdge?: OwnEdge;
 }
 
 export interface RenderInput {

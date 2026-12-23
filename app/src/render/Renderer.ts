@@ -96,7 +96,8 @@ import { FLOC_CELL, FLOC_SUM, flocAmounts } from '../sheet/flocs';
 import { cardColour, sheetColour, sheetNature, type SheetNature } from '../sheet/nature';
 import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from './sheetDraw';
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
-import { CORNER_KEEP_FS, CornerKeep, type Box4 } from './cornerKeep';
+import { CORNER_KEEP_FS, CornerKeep, type Box4, type OwnLineTex } from './cornerKeep';
+import type { OwnEdge } from '../build/ownTear';
 import { cardEdgeTool, type CardOutline } from '../cut/cardOutline';
 import { sticksOut } from '../model/cardShapes';
 import { CutSheet } from './cutSheet';
@@ -418,7 +419,9 @@ export class Renderer {
   /** Enables a scissor to the card rect for glue passes when the table is shown (set per frame). */
   protected cardScissor: () => void = () => {};
   /** Before something is drawn that must stay on the card: keeps the table beside a corner that stands up. Call what it gives afterwards. */
-  private holdCorner: (box: Box4 | null, gone?: WebGLTexture | null, air?: boolean) => () => void = () => () => {};
+  private holdCorner: (box: Box4 | null, gone?: WebGLTexture | null, air?: boolean, own?: OwnLineTex | null) => () => void = () => () => {};
+  /** Tape lines across a torn edge as textures, newest last (a few: they are small). */
+  private ownLines: { edge: OwnEdge; tex: OwnLineTex }[] = [];
   private cornerKeep: CornerKeep | null = null;
   /** The torn edge of the card (null: it is not torn, or nothing lies around it). */
   private tears: CardTearTex | null = null;
@@ -1765,6 +1768,8 @@ export class Renderer {
     this.fireTears = null;
     this.tear = null;
     this.holdCorner = () => () => {};
+    for (const q of this.ownLines) gl.deleteTexture(q.tex.tex);
+    this.ownLines = [];
     this.sheetPass = null;
     this.edgeWarp?.rest();
     this.edgeWarp = null;
@@ -1783,6 +1788,17 @@ export class Renderer {
     this.env.dispose();
     this.envFrame = null;
     this.glue.dispose();
+  }
+
+  /** A tape's own line (build/ownTear.ts tapeTear) as a texture for the keep pass (render/cornerKeep.ts). */
+  private ownLineTex(e: OwnEdge): OwnLineTex {
+    const had = this.ownLines.find((q) => q.edge === e);
+    if (had) return had.tex;
+    const gl = this.kit.gl, tex = this.kit.texture({ width: e.w, height: e.h, internalFormat: gl.R16F, format: gl.RED, type: gl.FLOAT, data: e.f, filter: gl.LINEAR, wrap: gl.CLAMP_TO_EDGE });
+    const out: OwnLineTex = { tex, at: [e.x0 - 0.5 * e.cell, e.y0 - 0.5 * e.cell, 1 / (e.cell * e.w), 1 / (e.cell * e.h)] };
+    this.ownLines.push({ edge: e, tex: out });
+    while (this.ownLines.length > 16) gl.deleteTexture(this.ownLines.shift()!.tex.tex);
+    return out;
   }
 
   // ------------------------------------------------------------------ scene
@@ -2404,8 +2420,8 @@ export class Renderer {
       const hole = burntThrough && !open ? this.seenThrough({ ...input, underImage: null }) : null;
       if (onSurface && (this.corner || this.tear || open || hole)) {
         const keep = (this.cornerKeep ??= new CornerKeep(kit, this.floatTargets)), corner = this.corner, tear = this.tear;
-        this.holdCorner = (box, gone, air) =>
-          keep.keep({ acc: f.acc, x0: reg.cx0, y0: reg.cy0, scale, view, noise: this.noise, corner, tear, dummy, gone, size: [W, H], pxPerMm, tool: this.clip[3], open, air: air && open && burntThrough, hole: air && hole ? { gone: hole, heights: f.hread.textures[0], top: cardThick + 0.02 } : null }, box) ?? (() => {});
+        this.holdCorner = (box, gone, air, own) =>
+          keep.keep({ own, acc: f.acc, x0: reg.cx0, y0: reg.cy0, scale, view, noise: this.noise, corner, tear, dummy, gone, size: [W, H], pxPerMm, tool: this.clip[3], open, air: air && open && burntThrough, hole: air && hole ? { gone: hole, heights: f.hread.textures[0], top: cardThick + 0.02 } : null }, box) ?? (() => {});
       } else this.holdCorner = () => () => {};
       // peel marks on the card (render/peelDraw.ts)
       const marked = project.peels?.length || project.spill || project.burn ? this.holdCorner(null, this.tear || this.corner ? this.seenThrough(input) : null) : null;
@@ -2508,8 +2524,9 @@ export class Renderer {
           restore();
           if (layer.kind === 'tape') {
             // (on the table a strip may run on past a straight edge; it is cut along with a shape)
-            const back = (shaped || open) && !sticksOut(project, layer) ? this.holdCorner(null) : null;
-            if (back) this.cardScissor();
+            // (across a torn edge it tore on its own line: what lies beyond that line is put back, beside the card too)
+            const own = rl.ownEdge, back = own ? this.holdCorner([own.x0, own.y0, own.x0 + own.cell * own.w, own.y0 + own.cell * own.h], null, false, this.ownLineTex(own)) : (shaped || open) && !sticksOut(project, layer) ? this.holdCorner(null) : null;
+            if (back && !own) this.cardScissor();
             this.glue.drawTapeLayer(ctx, layer, rl, tapePressedTop(input.layers, rl, cardThick, pxPerMm));
             if (back) {
               restore();

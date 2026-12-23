@@ -13,6 +13,7 @@ import { fbm2D } from '../../geometry/noise';
 import { marchingSquares } from '../../geometry/contour';
 import { decodeBurn, hasHoles, sampleBurn } from '../../model/burn';
 import { keptInside } from '../../geometry/cutAway';
+import { ownEdgeAt } from '../../build/ownTear';
 import { colouredThrough, sidesOf } from '../../model/paperSides';
 import { bounds, pointInRing, type Ring } from '../../geometry/polygon';
 import { framingOf, pictureRect } from '../../model/cardFraming';
@@ -1150,13 +1151,19 @@ export class SceneBuilder {
     const hu = 0.5 * Math.max(1, l.lengthMm) * ppm * F.sx, hv = 0.5 * Math.max(1, l.widthMm) * ppm * F.sy;
     // (torn ends and frayed sides reach past the nominal strip: room for them, the film says where the tape ends)
     const mu = hu + 3, mv = hv + 1;
-    const { clipped, key } = this.trim([[[-mu, -mv], [mu, -mv], [mu, mv], [-mu, mv]]], F, W, H, out), { rim } = this;
+    const strip: Ring[] = [[[-mu, -mv], [mu, -mv], [mu, mv], [-mu, mv]]], own = rl.ownEdge;
+    // (across a torn edge it tore on a line of its own, build/ownTear.ts tapeTear; canvas px there)
+    const { clipped, key } = own
+      ? { clipped: keptInside(own.keep.map((r) => r.map(([x, y]) => [x / ppm, -y / ppm]) as Ring), strip.map((r) => r.map(([u, v]) => toWorld(F, u, v)))).map((r) => r.map(([X, Y]) => toSheet(F, X, Y))), key: `own|${own.key}` }
+      : this.trim(strip, F, W, H, out);
+    const { rim } = this;
     if (!clipped.length) return [];
     const thick = TAPE_MM[l.tape] ?? 0.1;
     const edge = (u: number, v: number) => {
       const d = Math.min(hu - Math.abs(u), hv - Math.abs(v));
       if (!key) return d;
       const X = F.a * u + F.c * v + F.e, Y = F.b * u + F.d * v + F.f;
+      if (own) return Math.min(d, ownEdgeAt(own, X * ppm, -Y * ppm));
       return rim ? Math.min(d, rim.inside(X, Y)) : Math.min(d, X, W - X, -Y, H + Y);
     };
     const spec: SheetSpec = {

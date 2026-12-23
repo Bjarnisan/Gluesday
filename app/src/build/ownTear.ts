@@ -1,5 +1,5 @@
 /**
- * A piece that lies across the card's torn edge tears with the card, but as a sheet of its own (CUT-198): two sheets never
+ * A piece that lies across the card's torn edge tears with the card, but as a sheet of its own (CUT-199): two sheets never
  * tear as one. Its line follows the card's tear loosely, off it by a slow wobble of the layer's own seed, inside or outside,
  * more for an unsteady hand, a few tenths of a millimetre at God-like, and it is torn as its own paper (keptPiece.ts: the
  * paper's fibre length, core and colour). Where it ends inside the card's line the card's torn core shows in front of it;
@@ -13,12 +13,14 @@ import { cardOutline } from '../cut/cardOutline';
 import { sticksOut } from '../model/cardShapes';
 import { marchingSquares } from '../geometry/contour';
 import { fbm2D } from '../geometry/noise';
-import { mat3Apply, type Mat3 } from '../render/glkit';
+import { mat3Apply, mat3Mul, mat3Scale, type Mat3 } from '../render/glkit';
 import { hashSeed } from '../util/random';
 import { buildScaleFor } from './builder';
-import { keptPieces } from './keptPiece';
-import type { Layer, Project } from '../model/types';
-import type { BuiltLayer } from './types';
+import { keptPieces, type KeptOpts } from './keptPiece';
+import type { Layer, Project, TapeKind, TapeLayer } from '../model/types';
+import { effectiveDefault } from '../state/pieceDefaults';
+import type { Ring } from '../geometry/polygon';
+import type { BuiltLayer, BuiltPiece } from './types';
 
 /** How far (mm) the piece's line may stray from the card's, by skill (LADDER): Daycare, Weekend crafter, Master, God-like. */
 const STRAY: readonly [number, number][] = [
@@ -59,6 +61,25 @@ export interface OwnTear {
  * torn, the layer sticks out or is not paper, or no piece reaches the edge). `m` = engine layerMatrix (build px to canvas px).
  */
 export function ownTear(project: Project, layer: Layer, built: BuiltLayer, m: Mat3): OwnTear | null {
+  const line = ownLine(project, layer, built, m);
+  return line && ownBuilt(line, built, keptPieces(line.near, line.opts));
+}
+
+/** Where the layer's own line runs, and the pieces it goes through: the quick half of ownTear (the tearing is keptPieces). */
+export interface OwnLine {
+  near: BuiltPiece[];
+  opts: KeptOpts;
+  runs: number[][];
+  key: string;
+}
+
+/** The layer with the pieces `torn` (keptPieces of line.near, here or in a piece worker) in place of the ones the line goes through. */
+export function ownBuilt(line: OwnLine, built: BuiltLayer, torn: readonly BuiltPiece[]): OwnTear {
+  const out = built.pieces.flatMap((p) => (line.near.includes(p) ? torn.filter((t) => t.key === p.key) : [p]));
+  return { built: { ...built, pieces: out, version: `${built.version}:${line.opts.tag}` }, runs: line.runs, key: line.key };
+}
+
+export function ownLine(project: Project, layer: Layer, built: BuiltLayer, m: Mat3): OwnLine | null {
   if (!KINDS.has(layer.kind) || sticksOut(project, layer)) return null;
   const o = cardOutline(project);
   if (!o || !o.torn) return null;
@@ -128,7 +149,68 @@ export function ownTear(project: Project, layer: Layer, built: BuiltLayer, m: Ma
   };
   const near = pieces.filter(reaches);
   if (!near.length) return null;
-  const torn = keptPieces(near, { map: { v: 1, keep, torn: runs }, buildScale: bs, pxPerMm: kpmm, tag: `o${hashSeed(key)}` });
-  const out = built.pieces.flatMap((p) => (near.includes(p) ? torn.filter((t) => t.key === p.key) : [p]));
-  return { built: { ...built, pieces: out, version: `${built.version}:o${hashSeed(key)}` }, runs, key };
+  return { near, opts: { map: { v: 1, keep, torn: runs }, buildScale: bs, pxPerMm: kpmm, tag: `o${hashSeed(key)}` }, runs, key };
+}
+
+/**
+ * Tape across the card's torn edge (CUT-199). Paper tape tears there too, on a line of its own: masking tape short and ragged,
+ * close to the card's line, washi a little further off and with longer fibres. Film (clear, duct, electrical) does not tear with
+ * paper: it stays whole and hangs on over the table. How far the line strays is the pieces' rule (strayMm) times `k`.
+ */
+const TAPE_TEAR: Partial<Record<TapeKind, { k: number; ragMm: number; ragWaveMm: number }>> = {
+  masking: { k: 0.4, ragMm: 0.25, ragWaveMm: 0.7 },
+  washi: { k: 0.6, ragMm: 0.35, ragWaveMm: 1.4 },
+};
+/** The tape's line on a grid in canvas px: + where the strip stays, mm. Where `keep` (canvas px) ends the strip is torn. */
+export interface OwnEdge {
+  x0: number;
+  y0: number;
+  cell: number;
+  w: number;
+  h: number;
+  f: Float32Array;
+  keep: Ring[];
+  key: string;
+}
+/** The grid of a tape's line, mm. */
+const TAPE_CELL_MM = 0.2;
+/** Around the strip: its torn ends and frayed sides, and the shadow it throws (canvas px are copied there in Standard). */
+const TAPE_PAD_MM = 5;
+
+/** A strip of tape across the card's torn edge: its own line ('torn'), or whole over the table ('whole'); null = as before. */
+export function tapeTear(project: Project, layer: TapeLayer, m: Mat3): { torn: OwnEdge } | 'whole' | null {
+  if (sticksOut(project, layer)) return null;
+  const o = cardOutline(project);
+  if (!o || !o.torn) return null;
+  const ppm = o.pxPerMm, how = TAPE_TEAR[layer.tape];
+  // canvas px of a point of the strip, mm about its middle
+  const t = mat3Mul(m, mat3Scale(project.canvas.dpi / 25.4, project.canvas.dpi / 25.4));
+  const hu = 0.5 * Math.max(1, layer.lengthMm) + TAPE_PAD_MM, hv = 0.5 * Math.max(1, layer.widthMm) + TAPE_PAD_MM;
+  const q = [[-hu, -hv], [hu, -hv], [hu, hv], [-hu, hv]].map(([u, v]) => mat3Apply(t, u, v));
+  const x0 = Math.min(...q.map((p) => p[0])), y0 = Math.min(...q.map((p) => p[1])), x1 = Math.max(...q.map((p) => p[0])), y1 = Math.max(...q.map((p) => p[1]));
+  const at = cardEdgeAt(o);
+  const c = (how ? TAPE_CELL_MM : 1) * ppm, w = Math.ceil((x1 - x0) / c) + 1, h = Math.ceil((y1 - y0) / c) + 1;
+  const A = how ? how.k * strayMm(layer.laid?.skill ?? effectiveDefault(project, 'skill')) : 0, seed = hashSeed(layer.seed, 'own tear');
+  const f = new Float32Array(w * h);
+  let lo = Infinity, hi = -Infinity;
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      const X = x0 + i * c, Y = y0 + j * c;
+      let v = at(0, X, Y) / ppm;
+      if (how) v += Math.max(-MOST_IN_MM, A * Math.max(-1, Math.min(1, 1.6 * fbm2D(X / ppm, Y / ppm, seed, WAVE_MM, 3)))) + how.ragMm * fbm2D(X / ppm, Y / ppm, seed + 1, how.ragWaveMm, 2);
+      f[j * w + i] = v;
+      lo = Math.min(lo, v), hi = Math.max(hi, v);
+    }
+  // (all of it on the card, or all of it beside it: as before)
+  if (lo > 3 + TAPE_PAD_MM || hi < -TAPE_PAD_MM) return null;
+  if (!how) return 'whole';
+  const keep = marchingSquares(f, w, h, 0, { ox: x0, oy: y0, cell: c, minVertices: 4 });
+  return { torn: { x0, y0, cell: c, w, h, f, keep, key: `tape:${o.key}:${Array.from(m).map((v) => v.toFixed(3)).join(',')}:${A}:${layer.seed}:${layer.tape}` } };
+}
+
+/** The tape's line at a canvas point, mm, + where it stays (between the grid's points). */
+export function ownEdgeAt(e: OwnEdge, X: number, Y: number): number {
+  const x = Math.min(e.w - 1.001, Math.max(0, (X - e.x0) / e.cell)), y = Math.min(e.h - 1.001, Math.max(0, (Y - e.y0) / e.cell));
+  const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, k = j * e.w + i;
+  return (e.f[k] * (1 - u) + e.f[k + 1] * u) * (1 - v) + (e.f[k + e.w] * (1 - u) + e.f[k + e.w + 1] * u) * v;
 }

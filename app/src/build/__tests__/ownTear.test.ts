@@ -1,19 +1,23 @@
 /**
- * CUT-198: a piece across the card's torn edge tears along a line of its own, as its own paper, the same in every view
+ * CUT-199: a piece across the card's torn edge tears along a line of its own, as its own paper, the same in every view
  * (build/ownTear.ts, engine/Engine.ts ownEdge). "The letters tear shouldn't align perfectly with the tear in the card as it's
  * a different element and often a different material."
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cardOutline } from '../../cut/cardOutline';
 import { cardEdgeAt } from '../cardEdgeAt';
-import { createProject, createShapeLayer } from '../../model/factory';
+import { createProject, createShapeLayer, createTapeLayer } from '../../model/factory';
 import { sticksOut } from '../../model/cardShapes';
-import type { PaperTypeId, Project, ShapeLayer } from '../../model/types';
+import type { PaperTypeId, Project, ShapeLayer, TapeKind } from '../../model/types';
 import { mat3Apply } from '../../render/glkit';
 import { LIFE } from '../../raytrace/shape/life';
 import { setSeededRandom } from '../../util/random';
 import { SceneBuilder } from '../../three/scene3d';
 import { rimOf } from '../../three/scene3d/rim';
+import { ownEdgeAt, ownLine } from '../ownTear';
+import { keptPieces } from '../keptPiece';
+import { createPieceHandler } from '../worker/handler';
+import { keptFromWire, keptToWire, type FromWorker } from '../worker/protocol';
 
 let E: typeof import('../../engine/Engine');
 beforeAll(async () => {
@@ -62,7 +66,7 @@ function offsets(p: Project): number[] {
 }
 const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
 
-describe('CUT-198: a piece across the torn edge tears on a line of its own', { timeout: 180000 }, () => {
+describe('CUT-199: a piece across the torn edge tears on a line of its own', { timeout: 180000 }, () => {
   it('its line strays from the card\'s, both ways: more than 0.3 mm on average at Weekend crafter, a few tenths at God-like', async () => {
     const weekend = offsets(await card(0.5));
     expect(weekend.length).toBeGreaterThan(100);
@@ -118,6 +122,91 @@ describe('CUT-198: a piece across the torn edge tears on a line of its own', { t
       const rl = E.engine.renderInput(p).layers.find((r) => r.layer.id === p.layers[0].id)!;
       expect(rl.layer === p.layers[0], name).toBe(true);
       expect(rl.built).toBe(E.engine.builder.latest(p.layers[0].id));
+    }
+  });
+
+  it('on screen it is torn in a piece worker, to the very same pieces as here', async () => {
+    const p = await card(0.5, { paper: 'tissue' }), l = p.layers[0], built = E.engine.builder.latest(l.id)!;
+    const m = E.engine.renderInput(p).layers.find((r) => r.layer.id === l.id)!.layerMatrix;
+    const line = ownLine(p, l, built, m)!;
+    expect(line.near.length).toBeGreaterThan(0);
+    const here = keptPieces(line.near, line.opts);
+    const reply = await new Promise<FromWorker>((done) => createPieceHandler((r) => done(structuredClone(r)))(structuredClone({ type: 'kept', id: 1, pieces: line.near.map(keptToWire), opts: line.opts })));
+    if (reply.type !== 'kept') throw new Error(JSON.stringify(reply).slice(0, 300));
+    const there = reply.pieces.map((w) => keptFromWire(w, line.near.find((q) => q.key === w.key)!));
+    expect(there.map((q) => q.key)).toEqual(here.map((q) => q.key));
+    there.forEach((q, i) => {
+      expect(q.version).toBe(here[i].version);
+      expect(q.paper).toBe(here[i].paper);
+      expect(q.rings).toEqual(here[i].rings);
+      expect(q.fields).toEqual(here[i].fields);
+      expect(q.albedo.data).toEqual(here[i].albedo.data);
+    });
+  });
+});
+
+/** A torn card with a strip of `tape` laid across its bottom edge (along the strip, over the edge), by a hand of `skill`. */
+function taped(tape: TapeKind, skill: number, o: { seed?: number; y?: number } = {}): Project {
+  setSeededRandom(1);
+  const p = createProject({ dpi: 150 }), { widthPx: W, heightPx: H } = p.canvas;
+  p.id = 'own-tape';
+  p.background = { ...p.background, edge: 'torn' };
+  const l = createTapeLayer(p, 0.5 * W, (o.y ?? 1) * H, Math.PI / 2);
+  p.layers = [{ ...l, id: `tape${made++}`, seed: o.seed ?? 21, tape, lengthMm: 50, widthMm: 40, laid: { v: 2, skill } }];
+  setSeededRandom(null);
+  return p;
+}
+
+describe('CUT-199: tape across the torn edge', { timeout: 180000 }, () => {
+  /** Where the strip ends on the card's side: how far its own line lies from the card's, mm, across the strip (not its sides). */
+  const strays = (p: Project): number[] => {
+    const rl = E.engine.renderInput(p).layers[0], own = rl.ownEdge!, o = cardOutline(p)!, at = cardEdgeAt(o), ppm = o.pxPerMm, W = p.canvas.widthPx;
+    return own.keep.flat().filter(([X, Y]) => Math.abs(X - 0.5 * W) < 17 * ppm && Y > p.canvas.heightPx - 8 * ppm).map(([X, Y]) => at(0, X, Y) / ppm);
+  };
+
+  it('masking tape tears on a line of its own, short and ragged, close to the card\'s; washi strays further', () => {
+    let masking = 0, washi = 0;
+    for (const seed of [21, 22, 23]) {
+      const m = strays(taped('masking', 0.5, { seed })), w = strays(taped('washi', 0.5, { seed }));
+      expect(m.length).toBeGreaterThan(50);
+      expect(mean(m.map(Math.abs))).toBeGreaterThan(0.1);
+      expect(Math.max(...m.map(Math.abs))).toBeLessThan(1.5);
+      masking += mean(m.map(Math.abs)), washi += mean(w.map(Math.abs));
+    }
+    expect(masking).toBeLessThan(washi);
+  });
+
+  it('3D paper and the photo end the strip on that line, not on the card\'s', () => {
+    const p = taped('masking', 0), input = E.engine.renderInput(p), own = input.layers[0].ownEdge!, rim = rimOf(p)!, ppm = p.canvas.dpi / 25.4;
+    expect(own).toBeTruthy();
+    for (const photo of [false, true]) {
+      const s = new SceneBuilder().build(input, photo ? { photo: LIFE } : {}), sheet = s.sheets.find((q) => q.id === p.layers[0].id)!, v = sheet.mesh.position;
+      let beyondOwn = 0, beyondCard = 0;
+      for (let k = 0; k < v.length; k += 3) {
+        if (ownEdgeAt(own, v[k] * ppm, -v[k + 1] * ppm) < -0.3) beyondOwn++;
+        if (rim.inside(v[k], v[k + 1]) < -0.2) beyondCard++;
+      }
+      expect(beyondOwn, photo ? 'photo' : '3D paper').toBe(0);
+      expect(beyondCard, photo ? 'photo' : '3D paper').toBeGreaterThan(0);
+    }
+  });
+
+  it('clear tape does not tear: it stays whole and hangs on over the table, in every view', () => {
+    const p = taped('clear', 0.5), input = E.engine.renderInput(p), rl = input.layers[0], rim = rimOf(p)!;
+    expect(sticksOut(p, rl.layer)).toBe(true);
+    for (const photo of [false, true]) {
+      const s = new SceneBuilder().build(input, photo ? { photo: LIFE } : {}), v = s.sheets.find((q) => q.id === p.layers[0].id)!.mesh.position;
+      let far = Infinity;
+      for (let k = 0; k < v.length; k += 3) far = Math.min(far, rim.inside(v[k], v[k + 1]));
+      expect(far, photo ? 'photo' : '3D paper').toBeLessThan(-15);
+    }
+  });
+
+  it('tape that lies on the card, and tape on a card that was cut, are left exactly as they were', () => {
+    for (const p of [taped('masking', 0.5, { y: 0.5 }), taped('clear', 0.5, { y: 0.5 }), { ...taped('masking', 0.5), background: { ...taped('masking', 0.5).background, edge: 'scissors' as const } }]) {
+      const rl = E.engine.renderInput(p).layers[0];
+      expect(rl.layer).toBe(p.layers[0]);
+      expect(rl.ownEdge).toBeUndefined();
     }
   });
 });
