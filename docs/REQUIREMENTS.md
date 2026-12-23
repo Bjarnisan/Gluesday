@@ -1499,7 +1499,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Dyed-through papers (construction paper, kraft, dyed card) show no white core at torn or cut edges: the edge is the same hue, lighter and less saturated (about ×1.15 lightness, ×0.7 saturation), most visible on dark colours.
 - Source: Deduced from `references/03-torn-edges/NOTES.md` §1.3, §2; `references/01-scissors-cuts/NOTES.md` §1a; `RENDERING.md` §4.1 (core visibility by paper): Observed on ground-truth photos of construction paper and flax deckle (pink, not white, rim).
 - Check: Render dyed-through paper tears and cuts: no white band; rim lighter tint of the sheet colour.
-- Evidence: `app/src/model/papers.ts` coreColor per paper (dyed papers use their own hue). Missing: Lighter (x1.15) and less saturated (x0.7) edge not applied.
+- Evidence: `app/src/model/papers.ts` coreColor per paper (dyed papers use their own hue). Missing: Lighter (x1.15) and less saturated (x0.7) edge not applied: on a torn dark green card in the Standard view the band can hardly be told from the face.
 - Note: Conflicts with CUT-118 (x1.05-1.1); see wrongly stated.
 
 **CUT-120 · Skill-dependent cut bevel** — *Designed* (owner: build order) · deduced
@@ -1967,6 +1967,11 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: New card, or Style > The card: click a shape. The picture, shadow, glue, glitter, creases and burnt edges end at it. One undo brings the rectangle back; saving and opening keeps it.
 - Evidence: `app/src/model/cardShapes.ts`, `app/src/cut/cardOutline.ts`, `app/src/ui/cardShape`. Tests: `cardOutline.test.ts`, `cardShapes.test.ts`, `shapedCard.test.ts`, `ops.test.ts`; `app/tests/shapes/rectangle.mjs` compares exported rectangles before and after.
 - Evidence in 3D paper, Ray traced and the photo: `app/src/three/scene3d/rim.ts`, `rim.test.ts`; `app/tests/shapes/meshes.mjs` compares every mesh of a rectangle before and after.
+- A crumpled, burnt or cocoa-stained card keeps its shape. Without a table, a hole burnt in it is see-through in every view, and glue goes with the paper that burnt away.
+- Check: `node app/tests/shapes/pictures.mjs --only crease-heart,singe-heart,match-heart,cocoa-heart --mode standard,three`. Evidence: `rim.test.ts` "glue goes with the paper that burnt away".
+- Glue that shows beside a piece ends at a hole that fire made, also over a table and on a rectangle; what lies on a piece above the hole stays. Evidence: `CornerKeep` in `app/src/render/cornerKeep.ts`, `rim.test.ts` "glue beside a piece ends at a hole". Note: over a table a whole layer of glue or glitter still crosses a hole in 3D paper.
+- An edge that burnt away leaves nothing of itself on the table: no fibres, no shadow, no charred line. The same for a rectangle. Evidence: `app/src/render/burntShape.ts`, `burntShape.test.ts`.
+- A card with a shape has the same face as a rectangle of the same paper, at every size. Check: `node app/tests/shapes/face.mjs`. Evidence: `cardEdgeField.test.ts` "a card larger than its picture".
 - A card that opens can have a shape too: it is joined along a straight stretch at the fold (a heart by its side, a star by its top), all four pages have the one outline, and each panel follows it on the page, in 3D paper, lying or standing, in the photo and in print. Nothing sticks out of such a card.
 - Check: Heart, then "Fold the card: opens at the side" and "opens upwards"; `node app/tests/shapes/folds.mjs` makes the pictures of every view.
 - Evidence: `app/src/cut/hinge.ts`, `app/src/ui/pages/card3d/leafMesh.ts`; `hinge.test.ts`, `leafShape.test.ts`; `app/tests/shapes/opens.mjs` compares rectangular cards that open before and after (pictures, PDFs, meshes).
@@ -2020,6 +2025,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - A folded print has the shape too: at home the line is on the front only and one cuts through both halves, but not along the fold; a print shop gets the outline of the unfolded card. A typed message stays inside the shape.
 - The films, the song box, the candle film, singing, the time view and the envelope have the shape too, with the pieces cut off at its edge. The Simple view keeps the shape in every choice and lays its layouts where the shape has room.
 - Check: `node app/tests/shapes/sends.mjs` makes a sheet of moments of each. In Simple view, "Another one" on a heart stays a heart.
+- Words that would run over the edge of the shape there move towards the middle, then get smaller (`quick.test.ts` "no word of the youngest runs over the edge").
 - Evidence: `asCut` in `app/src/film/film.ts`, `app/src/envelope/make.ts` and the others; `app/src/quick/onShape.ts`; `quick.test.ts`, `ops.test.ts`.
 - Note: Still rectangles: a show and an advent calendar (Export says so). The program writes no SVG files. The Simple view offers no choice of shape of its own. In a photo of a torn card that opens, its panels lack the pale band of the tear.
 
@@ -8067,6 +8073,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 **DOC-268 · The folded card opens, closes and stands in 3D paper** — *Partly met* · user
 
 - In the 3D paper mode a folded card can be seen Closed, Open and Standing and its outer edge dragged; a page in the strip turns to that page and editing goes on flat; Escape goes back. No other new control.
+- A card that changes while it is folded up is folded again with what is on it now. If it cannot be folded, the flat page comes back and the status line says so. Evidence: `cardView.test.ts`.
 - Source: the owner's yes to the card with four pages and the 3D paper.
 - Evidence: `app/src/ui/pages/card3d` and its tests (every kind of layer on every turned page, both folds); drawing and handwriting seen on all four pages of both folds in the app. Missing: light through paper, 30 pictures a second while moving (median 45 ms, about 22 a second, at 99–100 % processor load; not measured on a quiet machine).
 

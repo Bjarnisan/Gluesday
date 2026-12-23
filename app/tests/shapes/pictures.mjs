@@ -30,8 +30,18 @@ const states = [
   ...['heart', 'stamp', 'tag'].flatMap((kind) => ['crease', 'singe', 'match', 'glitter', 'cocoa'].map((does) => ({ name: `${does}-${kind}`, shape: { v, kind }, edge: 'scissors', skill: WEEK, table: false, does }))),
   { name: 'crease-heart-table', shape: { v, kind: 'heart' }, edge: 'scissors', skill: WEEK, table: true, does: 'crease' },
   ...['crease', 'singe', 'match', 'cocoa'].map((does) => ({ name: `${does}-daycare`, shape: { v, kind: 'heart' }, edge: 'scissors', skill: 0, table: true, does })),
+  { name: 'singe-heart-table', shape: { v, kind: 'heart' }, edge: 'scissors', skill: WEEK, table: true, does: 'singe' },
+  { name: 'match-heart-table', shape: { v, kind: 'heart' }, edge: 'scissors', skill: WEEK, table: true, does: 'match' },
+  // (a card that opens: its inside lies under what burnt away)
+  { name: 'singe-fold-heart', shape: { v, kind: 'heart' }, edge: 'scissors', skill: WEEK, table: true, does: 'singe', fold: true },
+  { name: 'match-fold-heart', shape: { v, kind: 'heart' }, edge: 'scissors', skill: WEEK, table: true, does: 'match', fold: true },
+  { name: 'singe-fold-rect', edge: 'scissors', skill: WEEK, table: true, does: 'singe', fold: true },
+  { name: 'singe-rect-table', edge: 'scissors', skill: 0, table: true, does: 'singe' },
   { name: 'match-rect', edge: 'scissors', skill: WEEK, table: false, does: 'match' },
   { name: 'match-rect-table', edge: 'scissors', skill: WEEK, table: true, does: 'match' },
+  // (a line of glue over the card, both holes and the tree: gone over the holes, there on the tree)
+  { name: 'glue-rect-table', edge: 'scissors', skill: WEEK, table: true, does: 'glue' },
+  { name: 'glue-heart-table', shape: { v, kind: 'heart' }, edge: 'scissors', skill: WEEK, table: true, does: 'glue' },
   { name: 'singe-out', edge: 'scissors', skill: WEEK, table: false, out: true, does: 'singe' },
 ].filter((s) => !only || only.some((o) => s.name === o || (o.endsWith('*') && s.name.startsWith(o.slice(0, -1)))));
 
@@ -41,7 +51,11 @@ async function happen(what) {
   let p = st.getState().project;
   const { widthPx: W, heightPx: H, dpi } = p.canvas, mm = dpi / 25.4;
   if (what === 'singe') return (await import('/src/burn/actions.ts')).burnTheEdges();
-  if (what === 'match') {
+  if (what === 'glue') {
+    const { createGlueLayer } = await import('/src/model/factory.ts');
+    p = { ...p, layers: [...p.layers, { ...createGlueLayer(p), glue: 'pva', strokes: [{ points: Array.from({ length: 60 }, (_, i) => [(i / 59) * W, H * 0.53]), widthMm: 6 }] }] };
+  }
+  if (what === 'match' || what === 'glue') {
     const { emptyGrid, encodeBurn } = await import('/src/model/burn.ts');
     const cell = 12, g = emptyGrid(0, 0, cell, Math.ceil(W / cell), Math.ceil(H / cell));
     for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
@@ -90,8 +104,8 @@ async function happen(what) {
 await withDemo({ width: 1100, height: 900, dpr: 1 }, async ({ page, errors }) => {
   await page.evaluate(() => { window.__first = window.__store.getState().project; });
   for (const s of states) {
-    await page.evaluate((s) => {
-      const p = structuredClone(window.__first), { widthPx: W, heightPx: H } = p.canvas;
+    await page.evaluate(async (s) => {
+      const first = structuredClone(window.__first), p = s.fold ? (await import('/src/model/pages.ts')).foldCard(first, 'side') : first, { widthPx: W, heightPx: H } = p.canvas;
       p.background = { ...p.background, edge: s.edge };
       if (s.shape) p.background.shape = s.shape;
       if (s.out) p.background.overEdge = 'out';

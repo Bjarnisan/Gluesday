@@ -63,6 +63,13 @@ await withDemo({ width: 1300, height: 1000, dpr: 1 }, async ({ page, context, er
           await mail.waitForTimeout(1300);
           await mail.screenshot({ path: join(out, `${tag}-envelope-${i}.png`) });
         }
+        for (const side of ['Inside', 'Back']) {
+          const turn = mail.getByRole('button', { name: side, exact: true });
+          if (!(await turn.isVisible())) continue;
+          await turn.click();
+          await mail.waitForTimeout(1500);
+          await mail.screenshot({ path: join(out, `${tag}-envelope-${side.toLowerCase()}.png`) });
+        }
         await mail.close();
         continue;
       }
