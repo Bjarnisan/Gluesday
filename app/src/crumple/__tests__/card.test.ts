@@ -10,7 +10,7 @@ import { letGo } from '../../state/letGo';
 import { useStore } from '../../state/store';
 import { crumpleItems, looseIds, putLooseBack, smoothMore } from '../actions';
 import { applyCrumple, creaseMeta, hasLoose, outcomeOf } from '../apply';
-import { bakeSheet } from '../bake';
+import { bakeSheet, paleMm } from '../bake';
 import { decodeSheet, encodeSheet, type CreaseSheet } from '../format';
 import { creaseHeights } from '../heights';
 import type { Fate } from '../loosen';
@@ -129,6 +129,9 @@ describe('in the file', () => {
     s.z.forEach((z, i) => expect(Math.abs(t.z[i] - z)).toBeLessThan(0.002));
     s.peak.forEach((v, i) => expect(Math.abs(t.peak[i] - v)).toBeLessThan(0.02));
     expect(t.core).toEqual(s.core);
+    const mixed = { ...s, core: { ...s.core, data: Uint8Array.from({ length: 96 }, (_, i) => i % 3) } }, two = encodeSheet(mixed);
+    expect(decodeSheet(two).core).toEqual(mixed.core);
+    expect(() => decodeSheet(two.slice(0, -3))).toThrow();
     const bytes = encodeSheet(s);
     expect(() => decodeSheet(bytes.slice(0, -3))).toThrow();
     expect(() => decodeSheet(new Uint8Array(100))).toThrow();
@@ -143,6 +146,10 @@ describe('in the file', () => {
     const cracks = (x: typeof m) => { let n = 0; for (let i = 3; i < x.data.length; i += 4) if (x.data[i] < 0) n++; return n; };
     expect(cracks(m)).toBeGreaterThan(0);
     expect(cracks(bakeSheet({ ...s, core: { ...s.core, data: new Uint8Array(96) } }, 3))).toBe(0);
+    // paper of one colour all through has a pale line in the very same places, and no crack
+    const own = bakeSheet({ ...s, core: { ...s.core, data: new Uint8Array(96).fill(2) } }, 3);
+    expect(cracks(own)).toBe(0);
+    for (let i = 3; i < m.data.length; i += 4) expect(paleMm(own.data[i])).toBeCloseTo(m.data[i], 4);
   });
 });
 

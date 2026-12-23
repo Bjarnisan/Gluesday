@@ -7,6 +7,7 @@ import type { BuiltPiece } from '../../build/types';
 import { ladderToResearch } from '../../model/skill';
 import { dyedRim, tornRun } from '../../cut/tornLine';
 import { getPaperType } from '../../model/papers';
+import { colouredThrough } from '../../model/paperSides';
 import { mulberry32, hashSeed } from '../../util/random';
 import { thinRings, type PartPlan, type PiecePlan, type Side } from '../plan';
 import { FAR_MM, inRings, ringBounds, sidePolygon } from '../rip';
@@ -257,16 +258,23 @@ function drawPart(x: Ctx, sprite: Sprite, plan: PiecePlan, sides: readonly Side[
   }
 }
 
+/** The colour of its back when it is one colour all through (model/paperSides.ts), else null: the paper type has it. A letter has its own picture for that. */
+export function ownBack(plan: PiecePlan): string | null {
+  const p = getPaperType(plan.paper.id);
+  if (plan.kind === 'sticker' || plan.kind === 'tape' || !colouredThrough(p, !plan.own)) return null;
+  return plan.tint ?? (p.dyedThrough ? p.backColor : null);
+}
+
 /** The back of the paper with the same outline. */
 function backOf(front: Canvas, plan: PiecePlan): Canvas {
   const p = getPaperType(plan.paper.id);
   const [c, x] = newCanvas(front.width, front.height);
   x.drawImage(front, 0, 0);
   // a dyed sheet is the same colour right through: its back is its own colour, not white
-  const dyed = p.dyedThrough && plan.kind !== 'sticker' && plan.kind !== 'tape';
-  if (dyed && !plan.tint && plan.kind === 'letter') return c;
+  const own = ownBack(plan);
+  if (!plan.tint && plan.kind === 'letter' && colouredThrough(p, !plan.own)) return c;
   x.globalCompositeOperation = 'source-in';
-  x.fillStyle = plan.kind === 'sticker' ? '#f3f1ea' : plan.kind === 'tape' ? '#e9e4d2' : dyed ? (plan.tint ?? p.backColor) : p.backColor;
+  x.fillStyle = plan.kind === 'sticker' ? '#f3f1ea' : plan.kind === 'tape' ? '#e9e4d2' : own ?? p.backColor;
   x.fillRect(0, 0, c.width, c.height);
   // a little of the print shows through thin paper
   x.globalCompositeOperation = 'source-atop';

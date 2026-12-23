@@ -1,11 +1,14 @@
 /**
  * What stands on an open pop-up card in a final picture. The card is a folded one (standing.ts), opened so far; each piece and each strip of paper
- * that holds it is made as a flat card of its own (popup/photo.ts says which) and put where it goes: a piece stiff, side by side with the back
- * wall; a strip round its folds.
+ * that holds it is made as a flat card of its own (popup/photo.ts says which) and put where it goes: a piece side by side with the back wall,
+ * a strip round its folds. Neither is a board: where its foot and its strip hold it a piece stands as it should, above that it curls and turns
+ * by a few degrees, and a strip bows a little on its way.
  */
 import type { Riser, Way } from '../../popup/photo';
 import type { LightInfo, RenderInput } from '../../render/contracts';
+import { styleDefaultOf } from '../../model/pieceDefaults';
 import { SceneBuilder, type Scene3D } from '../../three/scene3d';
+import { hashSeed } from '../../util/random';
 import type { Map3, V3 } from '../../ui/pages/card3d/book';
 import type { RtScene } from '../scene';
 import { only, sliced } from './doors';
@@ -64,24 +67,54 @@ export interface RiserPlace {
   place: Map3;
   /** Where its mesh needs edges, along x of its own scene, mm. */
   cuts: number[];
+  /** And along y. */
+  rows?: number[];
   /** Spots of it that must be in the picture. */
   points: V3[];
   /** The middle of it, in its own scene. */
   mid: [number, number];
 }
 
-export function placeRiser(r: Riser, c: Corner, scene: Pick<Scene3D, 'cardThicknessMm' | 'sheets'>): RiserPlace {
+/** How far the top of a piece curls over from where it is held, and how far its sides turn, degrees: by the best hands, and as much more by the clumsiest. */
+const CURL = [1.2, 5.5], TURN = [0.6, 3.5];
+/** How high a strip bows up or down on its way, against its length. */
+const BOW = [0.006, 0.022];
+
+/** The bend of a piece, mm towards the viewer, `x` mm from its middle and `up` mm over its foot; and its two slopes. `held`: how high a strip holds it. */
+export type Bend = (x: number, up: number) => [number, number, number];
+export function bendOf(id: string, w: number, h: number, held: number, skill: number): Bend {
+  const dice = (k: string): number => hashSeed(id, 'stands', k) / 4294967296, by = ([least, more]: readonly number[], k: string): number => ((least + more * (1 - skill)) * (0.5 + dice(k)) * Math.PI) / 180;
+  const free = Math.max(1, h - held), curl = (by(CURL, 'curl') * (dice('way') < 0.7 ? 1 : -1)) / free, turn = (by(TURN, 'turn') * (dice('side') < 0.5 ? 1 : -1)) / free ** 2, sides = (by(TURN, 'sides') * (dice('over') < 0.5 ? 1 : -1)) / Math.max(1, w / 2) / Math.max(1, h);
+  return (x, up) => {
+    // (its foot is glued down flat; a strip holds its middle)
+    const v = Math.max(0, up - held), u = Math.max(0, up);
+    return [(curl * v * v) / 2 + turn * x * v * v + (sides * x * x * u) / 2, turn * v * v + sides * x * u, curl * v + 2 * turn * x * v + (up > 0 ? (sides * x * x) / 2 : 0)];
+  };
+}
+const skillOf = (r: RiserScene['input']['project']): number => Math.min(1, Math.max(0, r.pieceDefaults?.skill ?? styleDefaultOf(r.styleId, 'skill')));
+
+/** `among`: all that stands there: which strips hold a piece. Without `project` it is stiff. */
+export function placeRiser(r: Riser, c: Corner, scene: Pick<Scene3D, 'cardThicknessMm' | 'sheets'>, among: readonly Riser[] = [], project?: RiserScene['input']['project']): RiserPlace {
   const t = scene.cardThicknessMm;
   if (r.kind === 'piece') {
     const o = c.floor(r.x, r.a), n = cross(c.up, c.across), [fx, fy] = r.foot;
-    const spot = (x: number, y: number, z: number): V3 => add(add(add(o, c.across, x - fx), c.up, fy - y), n, z - t);
+    // (a strip from behind is glued to it up to where it turns, a post all the way up)
+    const held = Math.max(0, ...among.map((q) => (q.kind !== 'strip' || q.to === 'floor' || Math.abs((q.to ?? q.from).a - r.a) > 0.01 || Math.abs(q.x - r.x) > r.w / 2 ? 0 : q.from.up + (q.to ? q.runs[0] : 0))));
+    // (a card that is nearly shut presses it flat)
+    const free = project ? bendOf(`${project.id} ${r.ids[0]}`, r.w, r.h, Math.min(held, 0.8 * r.h), skillOf(project)) : null, much = Math.min(1, Math.acos(Math.min(1, Math.max(-1, dot(c.up, c.front)))) / 1.2);
+    const bend: Bend = (x, up) => { const b = free?.(x, up) ?? [0, 0, 0]; return [b[0] * much, b[1] * much, b[2] * much]; };
+    // (n looks at the viewer)
+    const spot = (x: number, y: number, z: number): V3 => add(add(add(o, c.across, x - fx), c.up, fy - y), n, z - t + bend(x - fx, fy - y)[0]);
     const place: Map3 = (x, y, z, nx, ny, nz, p, q) => {
+      const [d, dx, du] = bend(x - fx, fy - y), h = z - t, l = 1 / Math.hypot(1, dx, du), a = nx - dx * nz, b = -ny - du * nz, k = nz + dx * nx - du * ny, m = 1 / (Math.hypot(a, b, k) || 1);
       for (let i = 0; i < 3; i++) {
-        p[i] = o[i] + c.across[i] * (x - fx) + c.up[i] * (fy - y) + n[i] * (z - t);
-        q[i] = c.across[i] * nx - c.up[i] * ny + n[i] * nz;
+        // (what lies on it leans with it)
+        p[i] = o[i] + c.across[i] * (x - fx - dx * h * l) + c.up[i] * (fy - y - du * h * l) + n[i] * (d + h * l);
+        q[i] = (c.across[i] * a + c.up[i] * b + n[i] * k) * m;
       }
     };
-    return { place, cuts: [], points: [spot(fx - r.w / 2, fy - r.h, t), spot(fx + r.w / 2, fy - r.h, t)], mid: [fx, fy - r.h / 2] };
+    // (enough edges to bend by)
+    return { place, cuts: project ? Array.from({ length: 15 }, (_, i) => fx + r.w * ((i + 1) / 16 - 0.5)) : [], rows: project ? Array.from({ length: 23 }, (_, i) => fy - r.h * (1 - (i + 1) / 24)) : [], points: [spot(fx - r.w / 2, fy - r.h, t), spot(fx + r.w / 2, fy - r.h, t)], mid: [fx, fy - r.h / 2] };
   }
   // the plane it runs in: forward, and square to that on the side of the wall
   const e1 = c.front, e2 = unit(add(c.up, e1, -dot(c.up, e1))), open = Math.atan2(dot(c.up, e2), dot(c.up, e1));
@@ -114,13 +147,17 @@ export function placeRiser(r: Riser, c: Corner, scene: Pick<Scene3D, 'cardThickn
     const last = angle[angle.length - 1], n = [-Math.sin(last), Math.cos(last)], [x, y] = end(), goal: [number, number] = r.to === 'floor' ? [0, 0] : [r.to.a, 0], g = angle[r.gives], per = Math.cos(g) * n[0] + Math.sin(g) * n[1];
     if (Math.abs(per) > 0.2) runs[r.gives] = Math.max(0.1, runs[r.gives] + ((goal[0] - x) * n[0] + (goal[1] - y) * n[1] - NEAR) / per);
   }
-  const legs = walk(), across = c.across;
+  const legs = walk(), across = c.across, bow = project ? (BOW[0] + BOW[1] * (1 - skillOf(project))) * (2 * (hashSeed(project.id, r.ids[0], 'bow') / 4294967296) - 1) : 0;
   const on = (s: number): { x: number; y: number; a: number } => {
     let [x, y] = start;
     for (const [i, l] of legs.entries()) {
       const run = i + 1 === legs.length ? Infinity : runs[i], u = Math.min(s - l.s, run);
       x += u * Math.cos(l.a); y += u * Math.sin(l.a);
-      if (s - l.s <= run) return { x, y, a: l.a };
+      if (s - l.s <= run) {
+        // (flat at both ends, where it is glued)
+        const k = r.ways[i] === 'front' && u > 0 && run < Infinity ? u / run : 0, up = k ? bow * run * Math.sin(Math.PI * k) ** 2 : 0;
+        return { x: x - Math.sin(l.a) * up, y: y + Math.cos(l.a) * up, a: l.a + (k ? Math.atan(bow * Math.PI * Math.sin(2 * Math.PI * k)) : 0) };
+      }
       const w = Math.min(s - l.s - run, l.bend), b = l.a - w / round;
       x += round * (Math.sin(l.a) - Math.sin(b)); y += round * (Math.cos(b) - Math.cos(l.a));
       if (w < l.bend) return { x, y, a: b };
@@ -135,13 +172,17 @@ export function placeRiser(r: Riser, c: Corner, scene: Pick<Scene3D, 'cardThickn
       q[i] = e1[i] * a + e2[i] * b - across[i] * turn * ny;
     }
   };
-  const cuts = legs.flatMap((l, i) => (l.bend ? Array.from({ length: 11 }, (_, k) => left + l.s + runs[i] + (l.bend * k) / 10) : []));
+  const cuts = legs.flatMap((l, i) => [...(l.bend ? Array.from({ length: 11 }, (_, k) => left + l.s + runs[i] + (l.bend * k) / 10) : []), ...(bow && r.ways[i] === 'front' ? Array.from({ length: 11 }, (_, k) => left + l.s + (runs[i] * (k + 1)) / 12) : [])]);
   return { place, cuts, points: [], mid: [mx, my] };
 }
 
 /** The bodies of a riser (fromScene3d, flat; the ground is left out) where it stands. */
 export function* raise(rt: RtScene, r: RiserScene, at: RiserPlace): Generator<void, void> {
-  const { place, cuts, mid } = at, top = r.scene.cardThicknessMm;
-  if (cuts.length) for (const [i, m] of rt.meshes.entries()) if (i && rt.materials[m.material].matter !== 'wool') rt.meshes[i] = sliced(m, (x) => x, cuts);
+  const { place, cuts, rows = [], mid } = at, top = r.scene.cardThicknessMm;
+  if (cuts.length) for (const [i, m] of rt.meshes.entries()) if (i && rt.materials[m.material].matter !== 'wool') {
+    const by = sliced(m, (x) => x, cuts);
+    rt.meshes[i] = rows.length ? sliced(by, (_, y) => y, rows) : by;
+    yield;
+  }
   yield* bendBy(rt, place, leafAt(place, mid[0], mid[1], top), (x, y) => leafAt(place, x, y, top));
 }

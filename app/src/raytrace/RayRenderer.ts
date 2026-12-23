@@ -652,7 +652,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const lamps = placeLamps(rig, [W / 2, H / 2, t], light), key = lamps.key?.dir ?? [-0.6, -0.4, 0.7], at = stand(f.project, card, f.shot, Math.atan2(key[1], key[0]));
     const beside: [number, number] = [(at.w - W) / 2, (at.h - H) / 2];
     const doors = (this.doorsMade ??= await this.gently(doorScenes(f.pages[open], this.photoDoors, card.scenes[open], this.lightOf(f.pages.front), true), rest));
-    const corner = f.risers && cornerOf(at.place, W, H, t), risers = f.risers && (this.risersMade ??= await this.gently(riserScenes(f.risers.list, f.risers.inputs, this.lightOf(f.pages.front)), rest)).map((r) => ({ r, at: placeRiser(r.riser, corner!, r.scene) }));
+    const corner = f.risers && cornerOf(at.place, W, H, t), risers = f.risers && (this.risersMade ??= await this.gently(riserScenes(f.risers.list, f.risers.inputs, this.lightOf(f.pages.front)), rest)).map((r) => ({ r, at: placeRiser(r.riser, corner!, r.scene, f.risers!.list, f.project) }));
     for (const l of lamps.lamps) l.center = [l.center[0] + beside[0], l.center[1] + beside[1], l.center[2]];
     const pictures = new Map<PageId, RtTexture | null>();
     const picture = (page: PageId): RtTexture | null => {
