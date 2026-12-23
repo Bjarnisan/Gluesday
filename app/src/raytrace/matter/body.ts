@@ -262,7 +262,7 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
   let f1 = matTap(M, e.p.xy, fibreLod); e.h = f1.h;
   let d1 = dyeAt(m, M, uv1, e.p.xy, px, f1); e.w *= sqrt(d1.ink);
   e.uv = uv1;
-  if (abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f((f1.slope + feltSlope(M, e.p.xy) + markSlope(M, e.p.xy) + ownSlope(m, e.p.xy, px)) * sign(e.ng.z), 0.0)); }
+  if (abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f((f1.slope + feltSlope(M, e.p.xy) + ownSlope(m, e.p.xy, px)) * sign(e.ng.z), 0.0)); }
   return e;
 }
 ${GLEAM_WGSL}${GLITTER_WGSL}${WOOL_WGSL}${CLEAR_WGSL}${CLEAR_OUT}`;
@@ -341,7 +341,7 @@ export const BODY_STEP = /* wgsl */ `
         // the outside: each fibre with its own small shine
         if (M.wall < 0.5) {
           let f = matTap(M, p.xy, fibreLod); fibreH = f.h;
-          if (abs(ng.z) > 0.5) { s.n = normalize(s.n - vec3f((f.slope + feltSlope(M, p.xy) + markSlope(M, p.xy)) * sign(ng.z), 0.0)); }
+          if (abs(ng.z) > 0.5) { s.n = normalize(s.n - vec3f((f.slope + feltSlope(M, p.xy)) * sign(ng.z), 0.0)); }
           if (s.k <= 0.0) { s.a = M.gloss; s.F0 = vec3f(M.f0); }
           // toner is plastic, melted on: smooth and a little glossy where it lies thick
           if (m.sheet.w > 1.5 && m.sheet.w < 2.5) {

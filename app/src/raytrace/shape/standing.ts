@@ -17,6 +17,7 @@ import { PAGE_IDS, type PageId } from '../../model/pages';
 import type { Project } from '../../model/types';
 import type { LightInfo, RenderInput } from '../../render/contracts';
 import { panelSheet } from '../../sheet/card';
+import type { SheetAtRest } from '../../sheet/sheet';
 import { SceneBuilder, type Mesh3D, type Scene3D } from '../../three/scene3d';
 import type { Folds } from '../../three/scene3d/photo';
 import { alongFold, behind, bookSize, ease, runOut, liftOf, onPage, panelSpan, placedPages, slopeAt, type Book, type Map3, type V3 } from '../../ui/pages/card3d/book';
@@ -110,6 +111,12 @@ export interface FoldedCard {
   inputs: Pages<RenderInput>;
 }
 
+/** How a panel lies: its own long bend, and the slow flat faces of a sheet that went through hands (life.ts kept). */
+function* panelOf(p: Project): Generator<void, SheetAtRest | null> {
+  const s = panelSheet(p), mm = 25.4 / p.canvas.dpi, slow = s && (yield* LIFE.kept(p, p.canvas.widthPx * mm, p.canvas.heightPx * mm))?.slow;
+  return slow ? { ...s, height: (x, y) => s.height(x, y) + slow(x, -y) } : s;
+}
+
 /** The four pages of a folding card as flat scenes, their card replaced by the panels of the one sheet, in small parts. */
 export function* foldedCard(project: Project, given: Pages<RenderInput>, light: LightInfo): Generator<void, FoldedCard> {
   const inputs = pagesOf((page) => ({ ...given[page], project: straightEdge(given[page].project) })), scenes = {} as Pages<Scene3D>;
@@ -119,7 +126,7 @@ export function* foldedCard(project: Project, given: Pages<RenderInput>, light: 
     heights.set(p, yield* LIFE.folds(p));
     scenes[page] = yield* new SceneBuilder().buildSteps(inputs[page], { light, photo: LIFE, flat: true });
   }
-  const book: Book = { ...bookFrom(pagesOf((page) => inputs[page].project), project.opening!.fold, scenes, panelSheet(inputs.front.project), (p) => heights.get(p) ?? null, RUN_MM), fine: true };
+  const book: Book = { ...bookFrom(pagesOf((page) => inputs[page].project), project.opening!.fold, scenes, yield* panelOf(inputs.front.project), (p) => heights.get(p) ?? null, RUN_MM), fine: true };
   for (const page of PAGE_IDS) {
     yield;
     const [card, ...rest] = scenes[page].sheets;
