@@ -72,16 +72,17 @@ export const NATURE_FLOATS = 16 + 4 * MOST_MARKS;
 const WHITE_CLOUDS = 0.5, WHITE_TINT = 0.6;
 /** Relief and single fibres add to what pulp does here, more than in the other views: this share of its clumps is left, and dyed sheets are as uneven as the real ones (measured per
  *  colour of light, 1 to 3 mm: red paper 2 % in red light and 6 in green, green 3 in green and 4 in blue, orange 0.5, 3 and 5, blue 2 in blue, 5 in green, 7 in red). */
-const PHOTO_CLUMPS = 0.85;
-/** felt: slope of the felt's pattern, its size mm, 1 = a smooth sheet (felt.ts). */
-export function natureRow(n: Nature | undefined, marks: readonly Mark[] | undefined, w?: White & { dabs: number }, felt: readonly [number, number, number] = [0, 1, 0]): number[] {
-  const out = n ? [n.size, 0, n.turn, n.hairs, n.floc * PHOTO_CLUMPS, n.flocMm] : [1, 0, 0, 0, 0, 1];
-  out.push(...(w ? [w.mm, DABS * w.dabs, w.share * WHITE_CLOUDS, w.drift * WHITE_TINT, w.shade, 1] : [1, 0, 0, 0, 0, 0]), ...felt, 0);
+const PHOTO_CLUMPS = 0.85, DYED_CLUMPS = 0.75;
+/** felt: slope of the felt's pattern, its size mm, 1 = a smooth sheet, 1 = dyed construction paper (felt.ts). */
+export function natureRow(n: Nature | undefined, marks: readonly Mark[] | undefined, w?: White & { dabs: number }, felt: readonly [number, number, number, number] = [0, 1, 0, 0]): number[] {
+  const out = n ? [n.size, 0, n.turn, n.hairs, n.floc * (felt[3] ? DYED_CLUMPS : PHOTO_CLUMPS), n.flocMm] : [1, 0, 0, 0, 0, 1];
+  out.push(...(w ? [w.mm, DABS * w.dabs, w.share * WHITE_CLOUDS, w.drift * WHITE_TINT, w.shade, 1] : [1, 0, 0, 0, 0, 0]), ...felt);
   for (let k = 0; k < MOST_MARKS; k++) { const m = marks?.[k]; out.push(...(m ? [m.x, m.y, m.r, { smudge: 2, faded: 4 }[m.kind] + Math.min(0.99, m.strong)] : [0, 0, 0, 0])); }
   return out;
 }
 
 export const NATURE_WGSL = /* wgsl */ `
+const SLOW_CLOUD = 0.5;
 /** x: how much darker, y: how much paler it made the sheet. */
 fn markTone(M: Matter, p: vec2f) -> vec2f {
   var o = vec2f(0.0);
@@ -105,6 +106,8 @@ fn flocs(M: Matter, p: vec2f, mm: f32) -> f32 {
   for (var k = 0; k < 4; k++) { let n = f32(k); o += vec4f(0.34, 0.7, 1.15, 1.35)[k] * (vnoise((q * mat2x2f(cos(n), sin(n), -sin(n), cos(n))) / (mm * vec4f(2.2, 1.03, 0.49, 0.235)[k]) + 17.0 * n) - 0.5); }
   return 4.7 * o;
 }
+/** Dyed construction paper has slow clouds too, some 5 to 10 mm (same reference as DYED_FELT in table.ts). */
+fn slowCloud(M: Matter, p: vec2f) -> f32 { let q = (p + 47.0 * fract(M.seed * vec2f(2.93, 6.17))) / M.pulp.y; return 4.7 * SLOW_CLOUD * (0.6 * vnoise(q / 5.6) + 0.4 * vnoise(q / 3.4 + 19.0) - 0.5); }
 /** White paper at a point, times its colour: its own shade, lighter and darker and yellower clouds, and glue that shows through from below. */
 fn whiteAt(M: Matter, p: vec2f) -> vec3f {
   if (M.white.w < 0.5) { return vec3f(1.0); }
