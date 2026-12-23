@@ -64,6 +64,8 @@ fn cockle(p: vec2f) -> vec2f {
  */
 const LENS_ROUND = 0.5;   // of the light, what comes to the paper by other ways: thrown back and forth in the bead, or turned by its haze. (Real beads are 0.53 to 0.58 of the paper at their darkest, reference 06b)
 const LENS_WALL = 0.65;   // a cut that stands in glue: light comes down to it steeply, never level, so it gets less of it than a dry one
+/** Where a body of glue begins: hot glue at its very foot, dried glue a little inside, where it is thick enough to be seen. deep, rim: mm thick and mm from its outline. */
+fn drawn(deep: f32, rim: f32, wall: f32) -> bool { return deep > select(0.008, 0.003, wall > 0.0) && rim > select(0.07, 0.0, wall > 0.0); }
 struct Lens { on: bool, at: vec2f, deep: f32, slope: vec2f, bend: vec3f };   // bend: xx, yy, xy, per mm
 var<private> lens: Lens;
 fn lensFrom(T: Tri, A: Attr, at: vec3f, n: vec3f, deep: f32) -> Lens {
@@ -107,9 +109,10 @@ const HOT_ASIDE = 0.45;   // how far: slope
 const HOT_GLOW = 1.0;     // it is lit from all sides, not only on its skin
 // (a thread drawn out of hot glue: it cools at once, its plastic lines up and scatters far more than the thick glue, the more the thinner it was drawn: so a share, not one per mm.
 //  Less than the threads of clear glue in reference 06 clear-blobs-strings have: with as much they looked like white cotton on dyed card)
-const THREAD_MILK = 0.13;
+const THREAD_MILK = 0.07;
+const THREAD_LINE = 0.45;
 const THREAD_ROUGH = 0.06;
-const THREAD_PASS = 0.85;   // what a round rod lets through to the eye, the rest goes aside
+const THREAD_PASS = 0.95;   // what a round rod lets through to the eye, the rest goes aside
 const LOOSE_GLOW = 0.5;   // share of the light on strewn flakes that goes on from flake to flake
 const CLEAR_VEIL = 0.2;
 const CLEAR_WAVES = 0.022;   // their slope
@@ -142,12 +145,15 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   let film = M.kind > 2.5 && !gel; var k0A = 0.0;
   if (!film) {
     // (it ends where it ends: a rim that is there by chance puts noise in the colour the filter gives back, a dotted line round it)
-    deep = max(uv.x, 0.0); there = select(0.0, (*m).relief.y, uv.y > 0.07 && deep > 0.008);
+    deep = max(uv.x, 0.0); there = select(0.0, (*m).relief.y, drawn(uv.x, uv.y, M.wall));
     // (the mesh of glitter glue says how far the outline is and how close the flakes lie)
     if (gel) { there = (*m).relief.y * ramp(0.0, 0.1, uv.x); deep = min(0.5 * uv.x, 0.4); eat -= 1.1 * log(max(own, vec3f(0.03))); }
     milk = 1.0 - exp(-select(M.free, 6.0, wet) * deep);
     // (hot glue: clear where it runs out thin, milky and a little yellow where it is thick. Its milk is lit from all sides, also from the paper below)
-    if (!gel && M.wall > 0.0) { milk = 1.0 - exp(-M.free * max(0.0, deep - HOT_CLEAR)); own = mix(own, vec3f(0.97, 0.95, 0.88), 0.85); if (uv.y > 50.0) { milk = THREAD_MILK * mix(0.4, 1.5, ramp(0.25, 0.75, vnoise((*o + *d * h.t).xy * 0.22 + 31.0))); own = vec3f(0.95, 0.95, 0.93); touch_ = 0.0; } }
+    if (!gel && M.wall > 0.0) { milk = 1.0 - exp(-M.free * max(0.0, deep - HOT_CLEAR)); own = mix(own, vec3f(0.97, 0.95, 0.88), 0.85); if (uv.y > 50.0) {
+      // (a light line along the side of the lamp, wide enough to be seen of a thread as thin as a hair: the lamp in a polished rod is far narrower)
+      let p = *o + *d * h.t; var l = vec3f(-0.4, -0.4, 0.8); if (P.lightCount > 0u && scn.lights[0].kind < 0.5) { l = normalize(scn.lights[0].center - p); }
+      milk = (THREAD_MILK + THREAD_LINE * smoothstep(0.8, 0.97, dot(nOut, normalize(l - *d)))) * mix(0.6, 1.3, ramp(0.25, 0.75, vnoise(p.xy * 0.22 + 31.0))); own = vec3f(0.95, 0.95, 0.93); touch_ = 0.0; } }
     cockled = 0.0; let at = (*o + *d * h.t).xy;
     if (!gel && M.seed > 0.0) {
       // white glue: its skin lies on the waves of the card. Where it is thin it sank in: the fibres stand in it, and it is hardly glossier than they are.
@@ -255,8 +261,9 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
 `;
 
 /** In filmAt(): what a clear body takes from light that passes on its way to a lamp. No more than its skin mirrors and its milk stops (hot glue's sends most of it on).
+ *  Only where the eye sees glue too: the shade of a rim that was not drawn lay on bare paper, an even dark line along the outline.
  *  A thread is a round rod: a lens that throws much of the light aside, so it has a shadow, clear as it is (THREAD in ./field.ts). */
-export const CLEAR_DIMS = /* wgsl */ `${WOOL_DIMS}/*?clear*/  if (matter[tris[i].mat & MAT_IX].kind == 2.0) { if (A.v0 > 50.0) { return vec4f(0.0, 0.0, 0.0, 0.5); } let thrown = HOT_THROWN * select(0.0, ramp(0.05, 0.6, 1.0 - normalize(A.n0 * (1.0 - u - v) + A.n1 * u + A.n2 * v).z), matter[tris[i].mat & MAT_IX].wall > 0.0); return vec4f(0.0, 0.0, 0.0, (*m).relief.y * (1.0 - (1.0 - thrown) * 0.94 * exp(-matter[tris[i].mat & MAT_IX].free * select(1.0, 0.25, matter[tris[i].mat & MAT_IX].wall > 0.0) * max(0.0, A.u0 * (1.0 - u - v) + A.u1 * u + A.u2 * v)))); }/*!*/
+export const CLEAR_DIMS = /* wgsl */ `${WOOL_DIMS}/*?clear*/  if (matter[tris[i].mat & MAT_IX].kind == 2.0) { if (A.v0 > 50.0) { return vec4f(0.0, 0.0, 0.0, 0.5); } let w = 1.0 - u - v; if (!drawn(A.u0 * w + A.u1 * u + A.u2 * v, A.v0 * w + A.v1 * u + A.v2 * v, matter[tris[i].mat & MAT_IX].wall)) { return vec4f(0.0); } let thrown = HOT_THROWN * select(0.0, ramp(0.05, 0.6, 1.0 - normalize(A.n0 * (1.0 - u - v) + A.n1 * u + A.n2 * v).z), matter[tris[i].mat & MAT_IX].wall > 0.0); return vec4f(0.0, 0.0, 0.0, (*m).relief.y * (1.0 - (1.0 - thrown) * 0.94 * exp(-matter[tris[i].mat & MAT_IX].free * select(1.0, 0.25, matter[tris[i].mat & MAT_IX].wall > 0.0) * max(0.0, A.u0 * (1.0 - u - v) + A.u1 * u + A.u2 * v)))); }/*!*/
 `;
 
 /** In the loop over the films a ray passes, first thing: `F` is the triangle, `h` the hit. */
