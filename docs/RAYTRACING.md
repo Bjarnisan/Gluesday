@@ -565,9 +565,13 @@ curved patch with the height, slope and bend of the triangle the eye looks throu
 if it lay bare, and glue looked like grey foil laid on it. `LENS_ROUND` is light that gets there by other ways, fitted to the darkest place in real beads (0.53 to 0.58 of the
 paper beside them). The fibres under clear glue keep 0.6 of their relief (`WET_RELIEF`), and the noise filter knows them. A cut edge that stands in glue gets less light
 (`LENS_WALL`). Read off videos of glue on brown, pale and printed paper: docs/research/HOT_GLUE_ON_PAPER.md.
+Bare coloured paper is soaked where hot glue ran into it, so its dye shows deeper and warmer (`SOAKED`, on kraft fitted to the same videos); coated paper is not. The glue is
+drawn right from its outline, and its shadow begins there at nothing (`HOT_FOOT`): what was not drawn, or hovered a hair over the card, still cast a shadow and left a dark
+line round every pool. The waves in its skin are slow ones: waves that bend quicker than the bead itself break a mirrored window into scraps.
 A long thread is not clear like the body: drawn thin it cools at once and turns whitish. So it scatters a share of the light whatever its thickness (`THREAD_MILK`, more in
-some stretches than in others), lets only part through (`THREAD_PASS`) and has a shadow. Fitted to threads of clear glue in a photo (reference 06): 1.8 to 3.2 times as light as
-wood, 0.8 times as light as pale tape. In a photo of hot glue: 1.6 to 3.0 on dark green, 0.77 to 0.84 on white. Those real threads were not hot glue: no photo shows such close up.
+some stretches than in others), lets nearly all through (`THREAD_PASS`) and has a shadow. One light line runs along the side of the lamp (`THREAD_LINE`), wider than a real
+lamp would draw it, so that a thread as thin as a hair can be seen from above as well. First fitted to threads of clear glue in a photo (reference 06): 1.8 to 3.2 times as light as
+wood, 0.8 times as light as pale tape. Ours were made clearer after that, by eye. Those real threads were not hot glue: no photo shows such close up.
 
 By candlelight and at the fireside a small flame
 lights a tall streak on the wall above it (`GLEAM_STREAK` in `gleam.ts`); glossy paper mirrors that, drawn wide since it is never quite even (`gleamWave`).
