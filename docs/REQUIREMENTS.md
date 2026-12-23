@@ -6262,7 +6262,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: Deduced from crash-log brief §D WebGL: Serves U013.
 - Check: Forced context loss test.
 - Evidence: `app/src/diag/install.ts:171-190` (CONTEXT_RESTORE_WAIT 5 s, toast, checkpoint). Missing (audit 20 Dec): no test or recorded browser check forces a context loss (`install.test.ts` and `tests/diag/crash.mjs` do not cover it).
-- Note: Restoring the context itself is left to the renderer (open). The context is not restored in place; see NFR-100.
+- Note: The card is brought back in place, on a new canvas if need be (NFR-100); this note and checkpoint remain for when neither works. A forced loss is now tested by `tests/diag/context-lost.mjs` (which brings it back, so the note itself does not show).
 
 **DOC-030 · Backend crash note** — *Partly met* (owner: tests-gates) · deduced
 
@@ -10122,13 +10122,13 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: each fix has a test, and somebody other than its builder has tried to get round it.
 - Evidence so far: none.
 
-**NFR-100 · WebGL context restored in place** — *Planned* (owner: build order: L8) · deduced
+**NFR-100 · WebGL context restored in place** — *Partly met* (owner: team/context-lost) · deduced
 
-- When the WebGL context is lost, the renderer restores it and redraws without a page reload.
-- Source: Deduced from work log 6 §5, §7 item 4; work log 7 §7 item 5; work log 8 §7 item 6: Left open by the crash-logging work item; today a toast asks the user to reload.
-- Check: Force WEBGL_lose_context lose/restore; the card redraws with no reload and no data loss.
-- Evidence: `app/src/diag/install.ts:171-190` (toast asks for a reload). Missing: No in-place context restore.
-- Note: Leftover, assigned 18 Dec to the build order's L8 (deferred items) by the lead.
+- When the graphics driver is restarted (the WebGL context or the WebGPU device is lost), everything comes back without loading the page, and neither the card nor the undo history loses anything: all three views draw again in the same view (lost twice within a minute: Standard, and the program says why), a canvas the browser does not give back is replaced by a new one after 4 s, and every other canvas on screen is made again.
+- Source: Deduced from work log 6 §5, §7 item 4; work log 7 §7 item 5; work log 8 §7 item 6; a real driver restart on 23 Dec 09:47 (event nvlddmkm 153) during the toy theatre film.
+- Check: `node tests/diag/context-lost.mjs` against the dev server (WEBGL_lose_context, all contexts of the page at once); `src/gpu/__tests__/loss.test.ts`, `src/engine/__tests__/contextLost.test.ts`.
+- Evidence: `app/src/gpu/loss.ts`, `engine/Engine.ts`, `ui/useGpuAgain.ts`. EVIDENCE_LINE
+- Not checked: a real driver restart (only the browser's own lose/restore was used); what a restart does to pictures held in 2D canvases and ImageBitmaps (no way to force it). The envelope page that is sent to somebody else shows the card flat after a loss. A ray traced photo taken by `raytrace/photo` outside the Engine is the ray photo work's.
 
 **NFR-101 · Render realism GPU budget** — *Designed* (owner: build order: realism-a W5, realism-b W6) · deduced
 
@@ -10497,6 +10497,13 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Source: U091.
 - Check: before a job starts here, ask whether it could run there. Branches from the cloud are merged when they pass.
 - Evidence so far: two rounds of cloud jobs, 22 Dec. The next jobs are written and wait to be started.
+
+**NFR-155 · A film or picture that the graphics restart interrupts is begun again** — *Met* (owner: team/context-lost) · user
+
+- A film (show, making of, music box, pet, candle, fifty years) or a saved picture that the restart interrupts starts again by itself, once, from the beginning. Lost a second time it stops with "The graphics card was restarted while the film was being made. Try again." (or "picture") and the normal button. No browser error text is shown for it.
+- Source: owner's request, 23 Dec.
+- Check: stages `film`, `twice`, `making`, `photo` of `tests/diag/context-lost.mjs`; `src/gpu/__tests__/loss.test.ts`.
+- Evidence: `gpu/loss.ts` (redoIfLost), `film/sink.ts`. FILM_LINE
 
 ### Superseded in NFR
 
