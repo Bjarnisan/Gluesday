@@ -165,7 +165,7 @@ function pinches(z: Float32Array, w: number, h: number, mm: number, tips: readon
 /** Print that cracked so near to a straight fold cracked along that fold, mm. */
 const CRACK_MM = 1.6;
 
-/** `z`: heights of a crumpled sheet, w x h texels of `mm`; `crack`: distance to a crack there, mm. Both as straight folds between flat facets. */
+/** `z`: heights of a crumpled sheet above the table, w x h texels of `mm`; `crack`: distance to a crack there, mm. Both as straight folds between flat facets. */
 export function* refolded(z: Float32Array, crack: Float32Array, w: number, h: number, mm: number, noise: (x: number, y: number) => number, rnd: () => number): Generator<void, { z: Float32Array; crack: Float32Array }> {
   const W = w * mm, H = h * mm, n = w * h;
   const tap = (a: Float32Array, x: number, y: number): number => { const p = Math.min(w - 1.001, Math.max(0, x / mm - 0.5)), q = Math.min(h - 1.001, Math.max(0, y / mm - 0.5)), i = Math.floor(p), j = Math.floor(q), s = p - i, t = q - j, k = j * w + i; return (a[k] * (1 - s) + a[k + 1] * s) * (1 - t) + (a[k + w] * (1 - s) + a[k + w + 1] * s) * t; };
@@ -223,7 +223,8 @@ export function* refolded(z: Float32Array, crack: Float32Array, w: number, h: nu
   const add = new Float32Array(n);
   pinches(add, w, h, mm, tips, rnd);
   yield;
-  const long = blurred(add, w, h, STAND_MM / mm), low = z.reduce((m, v) => Math.min(m, v), Infinity);
+  // (the heights were fitted to the slopes and may dip under 0: that is where the table is, not the lowest dip)
+  const long = blurred(add, w, h, STAND_MM / mm), low = Math.max(0, z.reduce((m, v) => Math.min(m, v), Infinity));
   yield;
   for (let k = 0; k < n; k++) {
     const up = out[k] + add[k] - long[k] - low;
