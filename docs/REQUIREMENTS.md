@@ -58,6 +58,8 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
 | **Total** | **508** | **383** | **15** | **261** | **63** | **2** | **50** | **31** | **1313** | **299** | **1014** |
 
+The counts are from 22 Dec. Rows added since then (CUT-190 and up, RND-181 and up, GLU-158 and up, DOC-286, NFR-153, NFR-154) are not in them yet; the Status word on each row is the authority.
+
 ### Gaps (Not started)
 
 Nobody owns these yet, unless an owner is named. Each needs an owner or a decision to drop it.
@@ -1965,6 +1967,9 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: New card, or Style > The card: click a shape. The picture, shadow, glue, glitter, creases and burnt edges end at it. One undo brings the rectangle back; saving and opening keeps it.
 - Evidence: `app/src/model/cardShapes.ts`, `app/src/cut/cardOutline.ts`, `app/src/ui/cardShape`. Tests: `cardOutline.test.ts`, `cardShapes.test.ts`, `shapedCard.test.ts`, `ops.test.ts`; `app/tests/shapes/rectangle.mjs` compares exported rectangles before and after.
 - Evidence in 3D paper, Ray traced and the photo: `app/src/three/scene3d/rim.ts`, `rim.test.ts`; `app/tests/shapes/meshes.mjs` compares every mesh of a rectangle before and after.
+- A card that opens can have a shape too: it is joined along a straight stretch at the fold (a heart by its side, a star by its top), all four pages have the one outline, and each panel follows it on the page, in 3D paper, lying or standing, in the photo and in print. Nothing sticks out of such a card.
+- Check: Heart, then "Fold the card: opens at the side" and "opens upwards"; `node app/tests/shapes/folds.mjs` makes the pictures of every view.
+- Evidence: `app/src/cut/hinge.ts`, `app/src/ui/pages/card3d/leafMesh.ts`; `hinge.test.ts`, `leafShape.test.ts`; `app/tests/shapes/opens.mjs` compares rectangular cards that open before and after (pictures, PDFs, meshes).
 - Note: See CUT-195 for what is still a rectangle. The edge of a crumpled card with a shape does not go wavy.
 
 **CUT-191 · The card's outline is cut like any piece** — *Partly met* (owner: team/card-shapes) · user
@@ -2012,7 +2017,11 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - A flat print has the shape: at home with a thin line to cut along and colours that run on 3 mm past it; for a print shop with that line as a path of its own named CutContour, not printed; in the cut-out kit the card's own sheet has its outline, and pieces quite beside the card are left out. Holes and what sticks out are cut out too.
 - Check: Heart, File > Print; `node app/tests/shapes/print.mjs` writes the files for every shape. A plain or torn rectangle gives the same PDFs, byte for byte, as before.
 - Evidence: `app/src/export/outline.ts`, `outlineDraw.ts`, `choices.ts` (cutSizeMm), `pdf.ts` (cuts), `kitDraw.ts`; `outline.test.ts`.
-- Note: Still rectangles: a folded print, cards that open (in every view and in the photo), films, the envelope. The program writes no SVG files.
+- A folded print has the shape too: at home the line is on the front only and one cuts through both halves, but not along the fold; a print shop gets the outline of the unfolded card. A typed message stays inside the shape.
+- The films, the song box, the candle film, singing, the time view and the envelope have the shape too, with the pieces cut off at its edge. The Simple view keeps the shape in every choice and lays its layouts where the shape has room.
+- Check: `node app/tests/shapes/sends.mjs` makes a sheet of moments of each. In Simple view, "Another one" on a heart stays a heart.
+- Evidence: `asCut` in `app/src/film/film.ts`, `app/src/envelope/make.ts` and the others; `app/src/quick/onShape.ts`; `quick.test.ts`, `ops.test.ts`.
+- Note: Still rectangles: a show and an advent calendar (Export says so). The program writes no SVG files. The Simple view offers no choice of shape of its own. In a photo of a torn card that opens, its panels lack the pale band of the tear.
 
 **CUT-196 · A scissor cut is a row of clean strokes** — *Met* (owner: team/scissor-strokes) · deduced
 
@@ -5455,6 +5464,20 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Folding cards (4f059a8c): the photo window asks "How is the card?" and photographs the card standing, open or closed; `app/src/raytrace/shape/standing.ts`, docs/RAYTRACING.md "A card that folds". Open: doors, pop-ups and advent calendars still come out flat and the window says so; the fold of a crumpled card is too straight.
 - Things on the table (team/photo-things): a switch, off unless asked for, lays a pencil, offcuts, scissors, glue and the like round the card; `app/src/raytrace/photo/__tests__/things.test.ts`, docs/RAYTRACING.md "Taking a photo". Scissors remade after "they look fake": black adult pair only, judged blind beside real photographs; child and orange pairs built or tried but not good enough; blades no longer flat white (checked under six lights, 23 Dec), still smoother than real steel.
 
+**RND-184 · Paper keeps the marks of being bent and folded** — *In progress* (owner: team/ray-shape, team/ray-matter) · user
+
+- Dents in paper are flat faces and small sharp ridges of very different sizes, never smooth round hills of one size. A fold breaks and loosens fibres: the crease stays as a rough, slightly paler line, and the sheet never lies quite flat again after it is opened, flattened or moved.
+- Source: U096, a comment on the review site.
+- Check: the orange circle of the recreated flower card before and after, a white sheet in side light and a folded card opened again; then the owner looks.
+- Evidence so far: none in the main version.
+
+**RND-185 · White paper in photos is as white and as smooth as in photographs** — *In progress* (owner: team/ray-photo, team/plain-paper) · user
+
+- The colour of white paper follows the light it lies in, inside the wider limit the owner allowed (blue/green 0.70 to 1.15 by day and 0.70 to 1.05 by lamp, red/green 0.94 to 1.08). Plain card has little relief and slow, uneven clouds.
+- Source: U094.
+- Check: the limits in `app/src/raytrace/photo/__tests__/photo.test.ts`; a blind test with squares of 14 mm and pieces of 40 mm from real and made pictures.
+- Evidence so far: second blind test, 23 Dec. Squares of 14 mm: 29 and 38 of 72 right (guessing gives 33 and 30). Pieces of 40 mm: the better viewer had 26 of 28 right, but 14 of our 16 pieces came from one sheet whose relief was about three times too strong; the other cards were near real ones.
+
 ### Superseded in RND
 
 - **RND-009 · New cards default to diorama** (deduced) — superseded by RND-008. Was: New cards default to the diorama (2.5D) style. Source: work log 8 §3, §5. Note: Superseded by U040: the default is the basic Cut & Glue style. HEAD still behaves this way until the render-defaults job lands.
@@ -7695,6 +7718,13 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: U080.
 - Check: Right-click a piece, glue it behind the card, light the candle.
 - Evidence: `app/src/ui/candle/ops.ts`, `app/src/candle/pass.ts`; `candle.test.ts`.
+
+**DOC-286 · Cards that are not rectangles** — *In progress* (owner: team/card-shapes) · user
+
+- A card can be cut or torn to a heart, a tree, a circle or any other shape, on screen, in photos, in print and in what is sent. A card with a shape can fold and open.
+- Source: U092.
+- Check: the same card in all three views, in a photo, in print and in the sent page; its edge follows the skill level.
+- Evidence so far: flat cards with a shape are in the main version (`app/src/raytrace/shape/`, torn hearts in photos, 23 Dec). Folding and opening are being built.
 
 ### Superseded in DOC
 
@@ -10482,6 +10512,19 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: No experiment branch is merged without an approval.
 - Evidence: Running on exp/craftbox, exp/film and exp/crayon.
 
+**NFR-153 · Real cards are recreated, compared and recreated again** — *Standing rule* (owner: lead) · user
+
+- Real cards are recreated as closely as possible, the differences are measured and seen, the worst ones are fixed, and the same cards are made again. Different models do the same card without seeing each other's work. In comparisons only the card is seen, on black; some also show the card on its table, or a made card laid into a real photo. Realism goes before speed and before older limits, but each limit is still the owner's to change.
+- Source: U089, U094.
+- Check: each round ends with a report and a blind test by fresh viewers. Real photos stay on the owner's computer.
+- Evidence so far: round 1 done, 23 Dec (six cards, four runs).
+
+**NFR-154 · Work that needs neither the graphics card nor real photos runs in the cloud** — *Standing rule* (owner: lead) · user
+
+- Source: U091.
+- Check: before a job starts here, ask whether it could run there. Branches from the cloud are merged when they pass.
+- Evidence so far: two rounds of cloud jobs, 22 Dec. The next jobs are written and wait to be started.
+
 ### Superseded in NFR
 
 - **NFR-066 · Backward compatibility mandatory** (deduced) — superseded by NFR-055. Was: Backward compatibility is mandatory: .xmascard files and files from before capture modes open, list and render as before, and an older build can still read files written by a newer one. Source: `docs/ARCHITECTURE.md` (project file: 'Backward compatibility (mandatory)'); standing-rules note program-name-gluesday. Note: Superseded by U022 (no backward compatibility yet). Existing compatibility code may stay until it gets in the way; `ARCHITECTURE.md` still says 'mandatory' and should be updated. `docs/ARCHITECTURE.md` still says this and needs updating.
@@ -11165,3 +11208,75 @@ Carried by: docs/BACKLOG.md (an investigation first; rows follow if the owner sa
 > Fix så the findings
 
 Carried by: NFR-152.
+
+### U089 · 22 and 23 Dec 2026
+
+> I really want to work more on realism. Especially in terms of final result. What more can we do our try?
+
+> I want you to try to recreate some of the cards as accurately as you can. Use the learnings from that to spin up new improvements, then try again so it's a loop
+
+> I want parallel runs using different agent models to get different perspectives
+
+> When running comparisons you should crop away/black or the background so only the card it's visible as that's what we care about and the background quality can give it away
+
+> You can do some comparisons with background as well since it's nice of the cards blend properly with the environment. You can also try to composite a fake card on top of a photo of a real card. Get creative with different ways of measuring
+
+Carried by: NFR-153, RND-178.
+
+### U090 · 23 Dec 2026 (time not recorded)
+
+> The scissors in our background look fake btw. Can you set an agent to work on that?
+
+> No feel feel to update the colors to make them more accurate
+
+Carried by: RND-178 (things on the table), CLR-32, CLR-33.
+
+### U091 · 23 Dec 2026 (time not recorded)
+
+> Can you utilize cloud agents more?
+
+> I'm general you should unload as much as possible to cloud agents to speed up overall progress
+
+Carried by: NFR-154.
+
+### U092 · 23 Dec 2026 (time not recorded)
+
+> start building the cards that aren't rectangles
+
+Carried by: DOC-286.
+
+### U093 · 23 Dec 2026 (time not recorded)
+
+> You can make the glue simulation really good even if it's slow, then use that as a basis for making a quicker version
+
+Carried by: GLU-155.
+
+### U094 · 23 Dec 2026 (time not recorded)
+
+> Do what you can to fix the white
+
+> Yes, widen the limit. Realism is number 1 priority
+
+The second line answers the question whether the limit for how warm or bluish white paper can look in photos may be widened. It covers that limit only.
+
+Carried by: RND-185, NFR-153.
+
+### U095 · 23 Dec 2026 (time not recorded)
+
+> Since we are already using an image generator, kids there a way to get that to make a realistic version of the card?
+
+> Can't you take our best render, then add some noise to is for the image gen model to fix
+
+> What about 98% noise and an image as example?
+
+> You should also evaluate if any of the results can be used to help up the realism of our renders? Even if image gen route is good, I want the staying point as realistic as possible
+
+Carried by: RND-181, RND-178.
+
+### U096 · 23 Dec 2026, on the review site
+
+> The bumps don't look real. They look too smooth and even. It gives them a very computer generated look
+
+> Remember folding and such does permanently deform paper. I assume that's because there are internal micro tears or something.
+
+Carried by: RND-184.

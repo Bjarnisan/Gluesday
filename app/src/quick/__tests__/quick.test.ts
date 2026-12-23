@@ -4,7 +4,10 @@ import type { Layer, Project } from '../../model/types';
 import { normalizeProject } from '../../project/zip';
 import { useStore } from '../../state/store';
 import { anotherColour, anotherOne, anotherShape, change, changeOccasion, greetingLang, partOf, placePart, setAskFirst, startCard, takeOff, wordsFor } from '../actions';
+import { pointInRings } from '../../geometry/polygon';
+import { CARD_SHAPE_KINDS, drawnShape } from '../../model/cardShapes';
 import { startView } from '../entry';
+import { fitOn } from '../onShape';
 import { inputOf, isAsMade, photoOnPaper, photosOf, quickOf } from '../meta';
 import { trustedBox } from '../photo';
 import { LEVEL_NAMES } from '../text';
@@ -41,6 +44,32 @@ describe('the first start', () => {
     expect(greetingLang(['no'])).toBe('nb');
     expect(greetingLang(['en-GB', 'nb'])).toBe('en');
     expect(greetingLang([])).toBe('en');
+  });
+});
+
+describe('a card with a shape', () => {
+  const heart = { v: 1, kind: 'heart' } as const;
+  it('keeps its shape in every choice, with the words inside it', async () => {
+    const { widthPx: W, heightPx: H, dpi } = card().canvas;
+    useStore.getState().updateProject((d) => void (d.background.shape = { ...heart }), { label: 'Shape' });
+    // it was laid out for a rectangle, so laying it out again is asked about first
+    expect(isAsMade(card())).toBe(false);
+    setAskFirst(() => Promise.resolve(true));
+    for (const go of [() => anotherOne(), () => changeOccasion('christmas'), () => change({ skill: 'daycare' }, 'Level')]) {
+      expect(await go()).toBe(true);
+      expect(card().background.shape).toEqual(heart);
+      expect(isAsMade(card())).toBe(true);
+      const { rings } = drawnShape(heart, W, H, dpi / 25.4);
+      for (const l of card().layers.filter((x) => x.kind === 'text')) expect(pointInRings(l.transform.x, l.transform.y, rings), l.name).toBe(true);
+    }
+  });
+  it('finds room in every shape, and leaves a layout alone that has room already', () => {
+    for (const kind of CARD_SHAPE_KINDS) {
+      const { size } = fitOn({ v: 1, kind }, card().canvas);
+      // (the least is a star: a layout that stands upright has only its middle)
+      expect(size, kind).toBeGreaterThan(0.36);
+      if (kind === 'stamp') expect(size).toBe(1);
+    }
   });
 });
 

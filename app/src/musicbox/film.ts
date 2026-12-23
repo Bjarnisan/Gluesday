@@ -15,7 +15,7 @@ import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
 import { PAGE_IDS, type PageId } from '../model/pages';
 import type { LayerKind, Project } from '../model/types';
-import { asRectangle } from '../model/cardShapes';
+import { asCut } from '../model/cardShapes';
 import { layoutOf } from '../render/capture/caps';
 import { cardSkill } from '../sound/filmSound';
 import { playBox } from './comb';
@@ -115,7 +115,7 @@ function busyMap(img: ImageBitmap, pieces: readonly { ring: Pt[]; weight: number
 }
 
 async function photograph(eng: Engine, project: Project, id: PageId): Promise<Shot> {
-  const real = asRectangle(onPage(project, id));
+  const real = asCut(onPage(project, id));
   // the card under its own lamp, without the camera effects and the table of its photograph
   const p: Project = cutOut({ ...candleOut(real), finish: withCapture({ ...real.finish, showSurface: false }, captureFor('clean', { clean: { vignette: 0, grain: 0 }, whiteBalance: 'mood' })) });
   const cw = p.canvas.widthPx, ch = p.canvas.heightPx;
@@ -254,7 +254,7 @@ export async function makeMusicBox(o: MusicBoxOptions): Promise<MusicBoxResult> 
       }
       return { c, x, y, w, h };
     };
-    /** The thickness of a crumpled card: its own outline, in the colour of the cut edge. */
+    /** The thickness of a crumpled card, or one with a shape: its own outline, in the colour of the cut edge. */
     const solids = new Map<PageId, HTMLCanvasElement>();
     const solid = (page: Page): HTMLCanvasElement => {
       let c = solids.get(page.id);
@@ -278,7 +278,7 @@ export async function makeMusicBox(o: MusicBoxOptions): Promise<MusicBoxResult> 
       g.shadowBlur = 30;
       g.shadowOffsetX = 20;
       g.shadowOffsetY = 28;
-      if (page.project.crease) g.drawImage(solid(page), left + 3, top + 4, card.w, card.h);
+      if (page.project.crease || page.project.background.shape) g.drawImage(solid(page), left + 3, top + 4, card.w, card.h);
       else {
         g.fillStyle = '#cfc6b2';
         g.fillRect(left + 3, top + 4, card.w, card.h);
@@ -315,7 +315,7 @@ export async function makeMusicBox(o: MusicBoxOptions): Promise<MusicBoxResult> 
         const w = card.w * coming * coming * (3 - 2 * coming);
         if (w > 1) g.drawImage(page.img, left, top, w, card.h);
         g.fillStyle = 'rgba(20,8,0,0.25)';
-        g.fillRect(left + w, top, 5, card.h);
+        if (!page.project.background.shape) g.fillRect(left + w, top, 5, card.h);
       } else {
         for (const piece of page.pieces) {
           const age = hopping.get(piece.id);
