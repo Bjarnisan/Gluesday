@@ -220,6 +220,7 @@ export function glueSolids(site: GlueSite): Solid3D[] {
       id: `${l.id}${piece ? `/${piece.key}` : ''}#${what}-${id}`, layerId: l.id, kind: 'glue', mesh, meshVersion: version,
       ...STUFF[mesh.look], ...(smeared ? { roughness: SMEAR_ROUGH } : {}), ...(look === 'glitter' ? { color: glitterRgb(l.seed) } : {}), ior: 1.49,
     });
+    let threadsOut = false;
     m.solids = m.plans.flatMap((p, i) => {
       const mesh = p && meshGlue(p, grounds[i], { look, wet, opacity, seed, origin: [e, f] });
       if (mesh && m!.sim) mesh.sim = true;
@@ -234,11 +235,16 @@ export function glueSolids(site: GlueSite): Solid3D[] {
         mesh.strands = sim.parts.flatMap((p) => p.shape.strands.filter((s) => !isTip(s)).map((s) => s.pts.map(([x, y, z, r]) => world(p, x, y, z, r))));
         // today's long threads too, as the same kind of list: each leaves the glue at the height the glue has there, comes
         // down over a few mm and lies on the card (or on the glue it crosses) from there on
-        const field = m!.fields[i], mmPer = 1 / ppm;
-        for (const s of m!.strings) {
+        // (once: on the first mesh of the layer)
+        const mmPer = 1 / ppm, first = !threadsOut;
+        threadsOut = true;
+        const top = (x: number, y: number): number => m!.fields.reduce((h, q) => Math.max(h, fieldAt(q, q.z, x, y, 0)), 0);
+        for (const s of first ? m!.strings : []) {
           if (s.pts.length < 2) continue;
-          const r = Math.max(0.025, s.widthMm / 2), top = (x: number, y: number): number => Math.max(0, fieldAt(field, field.z, x, y, 0));
-          const top0 = top(s.pts[0][0], s.pts[0][1]);
+          const r = Math.max(0.025, s.widthMm / 2), [sx, sy] = s.pts[0];
+          // (it starts at the outline, where the glue has run out to nothing: the height it leaves at is the glue's just inside)
+          let top0 = top(sx, sy);
+          for (let a = 0; a < 8; a++) top0 = Math.max(top0, top(sx + 0.6 * ppm * Math.cos((a * Math.PI) / 4), sy + 0.6 * ppm * Math.sin((a * Math.PI) / 4)));
           let way = 0;
           mesh.strands.push(s.pts.map(([x, y], n) => {
             if (n) way += Math.hypot(x - s.pts[n - 1][0], y - s.pts[n - 1][1]) * mmPer;
