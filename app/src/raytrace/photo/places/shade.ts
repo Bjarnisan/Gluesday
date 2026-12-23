@@ -65,7 +65,9 @@ export function seenOf(l: RtLight, p: V3, by: readonly Blocker[], n: V3 = [0, 0,
   return (e * area) / (N * N) / Math.PI;
 }
 
-/** What the camera makes of light (rgb, a white card = 1; `bright`: how much of it is taken in): the curve of wgsl.ts developed(), still counted as light. */
+/** What the camera makes of light (rgb, a white card = 1; `bright`: how much of it is taken in): the curve of wgsl.ts developed(), still counted as light.
+ *  With its old dark end on purpose: wgsl.ts straight() lets the darks of a shot down more gently since. For white paper, which is all this is asked about, that is 0.3 %, and this way uneven
+ *  light is judged a touch too strictly, not too mildly. */
 export function developed(light: V3, bright = 0.83): V3 {
   const roll = (y: number): number => {
     const x = 0.42 * (Math.max(y, 0) / 0.42) ** 1.2;
