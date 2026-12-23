@@ -19,7 +19,7 @@ import type { PhotoHooks } from './take';
 
 export interface PhotoStudio {
   /** `take`: the how-manyth way of holding the camera (casual.ts); without it exactly as the angle says. `light`: this light, whatever the shot (light.ts). */
-  take(angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean; take?: Take; light?: Partial<ShotLight> }, on?: PhotoHooks): Promise<PixelImage>;
+  take(angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean; wall?: boolean; take?: Take; light?: Partial<ShotLight> }, on?: PhotoHooks): Promise<PixelImage>;
   /** The next photos are of the card standing or lying so (a card that folds only). */
   pose(shot: CardShot): void;
   /** Gives the memory back. */
