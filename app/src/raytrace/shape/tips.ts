@@ -20,7 +20,7 @@ export function chamfer(far: Float32Array, w: number, h: number, cell: number): 
   for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) { const k = y * w + x; see(k, x + 1, y, D); see(k, x, y + 1, D); see(k, x + 1, y + 1, Q); see(k, x - 1, y + 1, Q); }
 }
 
-interface Tips { w: number; h: number; /** How far out along its tip a cell lies, mm. */ out: Float32Array; /** Its tip, from 1; 0 = none. */ of: Int32Array; long: number[] }
+interface Tips { w: number; h: number; /** How far out along its tip a cell lies, mm. */ out: Float32Array; /** Its tip, from 1; 0 = none. */ of: Int32Array; long: number[]; /** The disc's radius, mm. */ disc: number }
 const found = new WeakMap<BuiltPiece, Tips>();
 
 function find(p: BuiltPiece, mm: number): Tips {
@@ -34,7 +34,7 @@ function find(p: BuiltPiece, mm: number): Tips {
   chamfer(inner, w, h, CELL_MM);
   let deep = 0;
   for (const v of inner) if (v < 1e5 && v > deep) deep = v;
-  const disc = Math.min(DISC_MM, DISC * deep), made = { w, h, out, of, long };
+  const disc = Math.min(DISC_MM, DISC * deep), made = { w, h, out, of, long, disc };
   if (disc < 1.5 * CELL_MM) return made;
   for (let k = 0; k < n; k++) if (inner[k] >= disc) core[k] = 0;
   chamfer(core, w, h, CELL_MM);
@@ -59,17 +59,20 @@ function find(p: BuiltPiece, mm: number): Tips {
   return made;
 }
 
-/** How far the tips stand up at (x, y), mm of the flat sheet, y down. `by`: how freely tip number n rises, about 1. Null: the piece has none. */
-export function tipsOf(p: BuiltPiece, mm: number, by: (n: number) => number): ((x: number, y: number) => number) | null {
+/**
+ * How far the tips stand up at (x, y), mm of the flat sheet, y down. `by`: how freely tip number n rises, about 1; `slim`: its length against the disc
+ * (a point of 60 degrees 0.8, of 45 1.4, of 36 2). `bows`: 1 = stiff, straight from its root; more = it bends on up towards its end. Null: the piece has none.
+ */
+export function tipsOf(p: BuiltPiece, mm: number, by: (n: number, slim: number, all: readonly number[]) => number, bows = 1.15): ((x: number, y: number) => number) | null {
   let t = found.get(p);
   if (!t) found.set(p, (t = find(p, mm)));
-  const { w, h, out, of, long } = t;
+  const { w, h, out, of, long, disc } = t;
   if (!long.length) return null;
-  const top = long.map((l, i) => Math.min(HIGHEST_MM, RISE * l) * by(i));
+  const top = long.map((l, i) => Math.min(HIGHEST_MM, RISE * l) * by(i, l / disc, long));
   if (!top.some((v) => v > 0)) return null;
   // (the outline runs between the cells: they go on a little beyond it)
   const z = new Float32Array(w * h).fill(-1);
-  for (let k = 0; k < z.length; k++) if (of[k] > 0) z[k] = top[of[k] - 1] * (out[k] / long[of[k] - 1]) ** 1.15; else if (p.fields[4 * (Math.min(p.height - 1, Math.floor(((Math.floor(k / w) + 0.5) * CELL_MM) / mm)) * p.width + Math.min(p.width - 1, Math.floor((((k % w) + 0.5) * CELL_MM) / mm)))] > 0) z[k] = 0;
+  for (let k = 0; k < z.length; k++) if (of[k] > 0) z[k] = top[of[k] - 1] * (out[k] / long[of[k] - 1]) ** bows; else if (p.fields[4 * (Math.min(p.height - 1, Math.floor(((Math.floor(k / w) + 0.5) * CELL_MM) / mm)) * p.width + Math.min(p.width - 1, Math.floor((((k % w) + 0.5) * CELL_MM) / mm)))] > 0) z[k] = 0;
   for (let pass = 0; pass < 3; pass++) {
     const old = z.slice();
     for (let k = 0; k < z.length; k++) {

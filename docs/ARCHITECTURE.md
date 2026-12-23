@@ -467,6 +467,10 @@ Edit menu (and right-click on the card): *Crumple the card…*, *Smooth it more*
   for a large or thin sheet. The note then has a line that shows how far it is (`StoryNews.far`), and the rest of the app can be used in
   the meantime: menus, panels and scrolling. Any change to the card stops it, with a word about it. Esc stops it too, unless a menu, a
   window or a field is what it is for.
+- **How it was handled** (`temper.ts`): the seed picks a kind (`SHARE`) and everything that goes with it: how soon the paper gives way, the size
+  of its folds, where the sheet bulges, up to four long nearly straight folds (`sim.ts Fold`: the mesh is laid along them, so they are sharp
+  all the way), how much of a crease stays, and broad waves of 34 to 74 mm. *Light*: few folds, 1.6 cm of bends on every cm2, waves of a few mm.
+  *Usual*: 3.5 cm. *Crushed*: small facets all over; written, but switched off. The waves come up over the last 0.75 s, when the hands let go.
 - **A head start** (`show/run.ts getReady`): the calculation begins when the pointer or the focus is on the menu item, or when the
   question about loose pieces opens. It is dropped after 20 s, or as soon as the card is another one.
 - **The throw** (`throw.ts`): the ball as a stiff lumpy body under real gravity; what touches the desk are its own points. It keeps
