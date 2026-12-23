@@ -378,15 +378,22 @@ with the processor almost fully taken by other programs; they have not been repe
   varnish makes it look real: a broad soft shine that takes the colour out of the wood and shows nicks and hair scratches; pale dust. Tilt and
   roughness are stored in 8 bits, so both get a fine dither, or the shine has contours like a map. The noise filter divides by the colour of
   the wood; for white shine on nearly black wood that gave stripes of pink and cyan, so a scene with such a table uses a second version of
-  the filter (`denoiseWgsl(quality, true)`). Every other scene keeps the first one.
+  the filter (`denoiseWgsl(quality, true)`). Every other scene keeps the first one. Open pores and single fibres (`pore`, as in the oak) are
+  drawn up to 0.4 mm to a texel: they are what is sharp about this wood; without them it looks out of focus beside the card.
 - **The oak from close by** (`wood.ts`, `NEAR`). Below about 0.1 mm of table to a pixel the streaks give way to what they are made of: pores in rows
   where a year begins, each a chain of cells, nearly black with a pale lip; a thin line where a year ends; small pale flecks; calm wood between. From
-  further off the table is byte for byte as it was.
+  further off the table looks as it did, but it is not identical: in three photos on oak (480 x 640) 4 to 10 pixels differ by one step of 255 from
+  those before this was added. Nobody sees it; it is known and accepted. The old version gives 0 against itself, so it is not noise of the
+  comparison. Likely cause, not proven: the driver rounds a longer shader differently. Mat, felt and "nothing" are identical.
 - **Grey studio paper** (`photo/places/greyPaper.ts`). Pulp, long waves from the roll, a few half-moons where fingers bent it, rubbed places, dust; each
   card has its own grey. Behind a card that stands it goes up in a curve (`photo/places/behind.ts`). "Nothing (just the card)" is as it was.
 - **A wall behind a card that stands** (`photo/places/behind.ts`; a switch in the photo window, off by itself). A painted wall 13 to 45 cm behind it,
   with a gap where the table ends. It is really there: the shadow of the card falls on it. Lamps that would stand in it or behind it go round the card
-  to its front and give as much as before; if the main light shines from behind, there is no wall.
+  to its front and give as much as before; if the main light shines from behind, there is no wall. In about half of the cards a strip of
+  painted wood runs along its foot. What stands upright has axes of its own (`leaf`, as the pages of a card that stands): the noise filter
+  tells an edge by a step in height, and would smooth a wall row by row, like brushed metal.
+- **The slit under a card that stands** (`shape/standing.ts`, `SLIT`). Each half touches the table at the fold and near its outer corner, and is up
+  to a mm above it in between: one looks into the dark under the card. On a dead straight edge it seemed to float. Only the lowest 12 mm move.
 - **Cutting mat** (`mat.ts`, `matLook.ts`). *Cutting mat* is the mat of the straight-down view: `workSurface.ts` says how large it is, where the
   card lies on it and which colours it has in this look, and the print is the text of `shaders/desk.ts` itself (`MAT_PRINT_FUNCS`, `MAT_INK`),
   so lines and digits are where one sees them while working. It is a body: 3 mm thick, rounded corners and edge, on the oak, which lies turned
