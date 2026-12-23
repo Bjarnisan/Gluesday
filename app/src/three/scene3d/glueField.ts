@@ -9,6 +9,7 @@ import type { BuiltPiece } from '../../build/types';
 import { glueHeightMm } from '../../glue/glueMap';
 import { hotDecodeD } from '../../glue/hotGlueCodec';
 import { RUN_OUT_PHOTO, shapesAt } from '../../glue/hotSim/apply';
+import { hotSettle, onSettleWarm } from '../../glue/hotSim/cache';
 import { hotStringPaths, type HotStringPath } from '../../glue/hotStringMap';
 import { buildOverlayMap } from '../../glue/overlay';
 import type { PressInput } from '../../glue/hotPress';
@@ -149,10 +150,37 @@ export interface GlueHand {
 /** Hot glue of a layer: one body, whatever number of beads (and layers) melted into it, and the hairs the nozzle left. */
 export function hotLayer(layer: GlueLayer, pxPerMm: number, h: GlueHand, photo = false): { fields: HeightField[]; hairs: HotStringPath[]; sim?: HotMap['sim'] } {
   // (the same shapes as the standard view; worked out here and now if they are not there yet. The photo takes the slow ones.)
-  const m = buildHotLayerMap(h.beads ?? layer.strokes, pxPerMm, layer.seed, h.skill, h.press, { sim: photo ? 'photo' : 'wait' });
-  const f = m && heightField(m, layer.glue, 1 / pxPerMm);
-  if (f && photo && m.sim) trueHeights(f, m.sim, pxPerMm);
+  const map = (end?: 'from' | 'to') => buildHotLayerMap(h.beads ?? layer.strokes, pxPerMm, layer.seed, h.skill, h.press, { sim: photo ? 'photo' : 'wait', owner: layer.id, end });
+  if (photo) {
+    const m = map(), f = m && heightField(m, layer.glue, 1 / pxPerMm);
+    if (f && m.sim) trueHeights(f, m.sim, pxPerMm);
+    return { fields: f ? [f] : [], hairs: m?.hairs ?? [], sim: m?.sim };
+  }
+  // (the glue settles onto its slow shapes, glue/hotSim/cache.ts: the field before and the field after, blended)
+  const field = (m: HotMap | null): HeightField | null => {
+    if (!m) return null;
+    if (!fieldOfMap.has(m)) fieldOfMap.set(m, heightField(m, layer.glue, 1 / pxPerMm));
+    return fieldOfMap.get(m)!;
+  };
+  const t = hotSettle(layer.id), m = map(t <= 0 ? 'from' : 'to');
+  let f = field(m);
+  if (f && t > 0 && t < 1) { const a = field(map('from')); if (a) f = blendFields(a, f, t); }
+  hotCalls.set(layer.id, () => field(map('to')));
+  if (hotCalls.size > 16) hotCalls.delete(hotCalls.keys().next().value!);
   return { fields: f ? [f] : [], hairs: m?.hairs ?? [], sim: m?.sim };
+}
+/** The field of each map (a map that settles is made once and asked for at every step). */
+const fieldOfMap = new WeakMap<HotMap, HeightField | null>();
+/** The last field of each layer, to make again with a slow shape that has come before it settles (in a task of its own). */
+const hotCalls = new Map<string, () => void>();
+onSettleWarm(() => { for (const again of [...hotCalls.values()]) again(); });
+
+/** Two fields of the same glue on the same grid, `t` of the way from `a` to `b` (eased). */
+function blendFields(a: HeightField, b: HeightField, t: number): HeightField {
+  if (a.w !== b.w || a.h !== b.h || a.x0 !== b.x0 || a.y0 !== b.y0) return b;
+  const e = t * t * (3 - 2 * t), d = b.d.slice(), z = b.z.slice();
+  for (let k = 0; k < d.length; k++) { d[k] = a.d[k] + (b.d[k] - a.d[k]) * e; z[k] = a.z[k] + (b.z[k] - a.z[k]) * e; }
+  return { ...b, d, z };
 }
 
 /**

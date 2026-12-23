@@ -63,7 +63,7 @@ const vec = (v: readonly number[]) => `vec3(${v.map((x) => x.toFixed(4)).join()}
  * are kept, so that none is compiled again meanwhile.
  */
 const parked: THREE.Material[] = [];
-function park(...m: THREE.Material[]): void {
+export function park(...m: THREE.Material[]): void {
   parked.push(...m);
   while (parked.length > 16) parked.shift()!.dispose();
 }

@@ -57,6 +57,7 @@ import { ENV_BAKE_FS, ENV_FILTER_FS } from './shaders/environment';
 import { EnvironmentMaps, cardFloor, lampsFromRig } from './environment';
 import { captureSceneKey, finishSceneKey, legacyLook, resolveCapture } from '../model/capture';
 import { glitterEpoch } from '../glitter/deposit/cache';
+import { hotSimGeneration } from '../glue/hotSim/cache';
 import { CraftPass } from '../craftbox/craftPass';
 import { craftTopMm } from '../craftbox/model';
 import { captureRaster, outputSize, type CaptureLayout, type RasterSpec } from '../model/captureLayout';
@@ -1824,7 +1825,7 @@ export class Renderer {
     const k: unknown[] = [
       p.id, p.styleId, p.canvas, p.background, p.lighting,
       finishSceneKey(p.finish), captureSceneKey(p.canvas, p.finish, rc), lightRoleKey(lightRoleOf(p)), rc.mode === 'scanner', [...layoutOf(p).frameRect, layoutOf(p).surround].join(','),
-      input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), p.peels, p.burn, p.spill, input.underImage, p.pieceDefaults?.skill,
+      input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), hotSimGeneration(), p.peels, p.burn, p.spill, input.underImage, p.pieceDefaults?.skill,
       matInPicture(p) || input.candle?.windows.length ? input.workSurface : null,
     ];
     if (p.crease) k.push(p.crease, creaseEpoch(), p.opening?.open);

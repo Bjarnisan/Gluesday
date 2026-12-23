@@ -7,6 +7,13 @@
  *
  * PHOTO (slow shapes): laySlow() works through a card's strokes, one stroke per worker, tells how far it is and can be
  * stopped at once; a stroke that failed or was stopped keeps its quick shape. Finished strokes stay for the next photo.
+ *
+ * SETTLING (GLU-166): every view tells which strokes a layer shows (settleLayer). After QUIET_MS without a change their slow
+ * shapes are worked out in one worker, one at a time, the newest stroke first; a change on the layer (a new stroke, undo)
+ * or its deletion (keepSettleLayers) stops the job at once. When a slow shape comes, what the views will need of it is
+ * made first, each piece in a task of its own (onSettleWarm); then each view blends its picture of the layer from the one
+ * before (end 'from') to the one with the slow shape (end 'to') over SETTLE_MS (hotSettle). A file takes the slow shape at
+ * once. Nothing of this is saved: it is worked out again when a card is opened.
  */
 import { jobKey, solveStrokeQuick, solveStrokeSlow, type StrokeJob, type StrokeShape } from './stroke';
 
@@ -193,4 +200,169 @@ export function laySlow(jobs: readonly StrokeJob[], o: { progress?: (p: LayProgr
 /** For tests: forget everything. */
 export function clearHotSim(): void {
   quick.clear(); slow.clear(); asked.clear(); wanted.clear(); queue.length = 0; bytesQuick = bytesSlow = 0; gen++;
+  stopSettle(); shown.clear(); jobs.clear(); failed.clear(); came.clear();
+}
+
+// ------------------------------------------------------------------------------------------------ settling (GLU-166)
+/** Quiet (ms) after the last change before a slow job starts, and how long a slow shape takes to settle in. */
+export const QUIET_MS = 500, SETTLE_MS = 400;
+/** Steps of the blend (a map is made again at each). */
+const STEPS = 12;
+/** What each layer shows (its strokes' slow keys); every stroke ever shown, with when it was first (newest first). */
+const shown = new Map<string, string[]>(), jobs = new Map<string, { job: StrokeJob; seq: number }>();
+/** Slow shapes that failed (they keep the quick one), and when each slow shape began to settle (Infinity: not yet). */
+const failed = new Set<string>(), came = new Map<string, number>();
+let seq = 0, quietTimer: ReturnType<typeof setTimeout> | null = null, tickTimer: ReturnType<typeof setTimeout> | null = null;
+let run: { key: string; owner: string; w: Worker; id: number } | null = null;
+
+/** 0 (the quick shape) .. 1 (the slow one) of a stroke whose slow shape has come; in STEPS steps. */
+function settled(key: string): number {
+  const t0 = came.get(key);
+  if (t0 === undefined || syncDepth > 0) return 1;
+  if (t0 === Infinity) return 0;
+  const t = Math.min(1, Math.max(0, (performance.now() - t0) / SETTLE_MS));
+  return Math.round(t * STEPS) / STEPS;
+}
+
+/** While a blend is under way the views are told to draw again, once a step. */
+function ticking(): void {
+  if (tickTimer || typeof setTimeout === 'undefined') return;
+  const tick = (): void => {
+    tickTimer = null;
+    let more = false;
+    for (const [k, t0] of came) if (performance.now() - t0 >= SETTLE_MS) came.delete(k); else if (t0 < Infinity) more = true;
+    gen++;
+    for (const fn of listeners) fn();
+    if (more) tickTimer = setTimeout(tick, SETTLE_MS / STEPS);
+  };
+  tickTimer = setTimeout(tick, SETTLE_MS / STEPS);
+}
+
+/**
+ * The shape the views show (standard and 3D paper), as quickShape (`wait` the same) until the slow one has come. `end`:
+ * 'to' takes a slow shape as soon as it is there, 'from' only once it has settled (the picture a blend starts from).
+ */
+export function liveShape(job: StrokeJob, wait = false, end: 'from' | 'to' = 'to'): StrokeShape | undefined {
+  const key = jobKey(job, 'slow'), s = slow.get(key);
+  return s && (end === 'to' || settled(key) >= 1) ? s : quickShape(job, wait);
+}
+
+/** How far a layer has settled from its 'from' picture to its 'to' one: 0 .. 1, in steps (1: nothing settling). */
+export function hotSettle(owner: string): number {
+  let t = 1;
+  for (const k of shown.get(owner) ?? []) if (slow.has(k)) t = Math.min(t, settled(k));
+  return t;
+}
+
+/** Changes whenever what a layer shows of its slow shapes does (a key for the views' caches); not while one is made ready. */
+export function hotSettleKey(owner: string): string {
+  return (shown.get(owner) ?? []).map((k) => (slow.has(k) && settled(k) > 0 ? settled(k) : '')).join();
+}
+
+/** What a view needs of a slow shape that has come, made before the shape settles: (key of the slow shape). */
+const warmers = new Set<(key: string) => void>();
+export function onSettleWarm(fn: (key: string) => void): () => void {
+  warmers.add(fn);
+  return () => void warmers.delete(fn);
+}
+/** A slow shape has come: each warmer gets a task of its own (no frame waits for all of them), then it settles. */
+function warm(key: string): void {
+  const todo = [...warmers];
+  came.set(key, Infinity);
+  const next = (): void => {
+    if (!slow.has(key)) return void came.delete(key);
+    const fn = todo.shift();
+    if (fn) {
+      try { fn(key); } catch (e) { console.error('[hot glue] getting ready to settle', e); }
+      setTimeout(next, 0);
+      return;
+    }
+    came.set(key, performance.now());
+    gen++;
+    for (const l of listeners) l();
+    ticking();
+  };
+  setTimeout(next, 0);
+}
+
+/**
+ * The strokes a layer shows now (strokes.ts buildHotLayerMap, for every view). A changed list (a new stroke, an edit, undo)
+ * stops the slow job running for that layer and starts the quiet again. While a file is made (hotSimSync) nothing is told.
+ */
+export function settleLayer(owner: string, list: readonly StrokeJob[]): void {
+  // (a file, and the History preview of an older card, are not what is on the screen)
+  if (!canWork() || syncDepth > 0) return;
+  const keys = list.map((j) => jobKey(j, 'slow')), was = shown.get(owner);
+  if (was && was.length === keys.length && was.every((k, i) => k === keys[i])) return;
+  shown.set(owner, keys);
+  list.forEach((job, i) => { if (!jobs.has(keys[i])) jobs.set(keys[i], { job, seq: ++seq }); });
+  // (a stroke being drawn is a new job in every frame: the ones no layer shows any more are let go)
+  if (jobs.size > 256) { const live = new Set([...shown.values()].flat()); for (const k of jobs.keys()) if (!live.has(k)) jobs.delete(k); }
+  if (run?.owner === owner) stopSettle();
+  if (quietTimer) clearTimeout(quietTimer);
+  quietTimer = setTimeout(() => { quietTimer = null; nextSettle(); }, QUIET_MS);
+}
+
+/** The layers still on the card (Engine.setProject): the others are forgotten, and a job of theirs is stopped. */
+export function keepSettleLayers(ids: ReadonlySet<string>): void {
+  let gone = false;
+  for (const owner of shown.keys()) if (!ids.has(owner)) { shown.delete(owner); gone = true; }
+  if (run && !shown.has(run.owner)) { stopSettle(); if (!quietTimer) nextSettle(); }
+  // (a file waiting for the slow shape of a layer that is gone waits no more: hotSlowReady)
+  if (gone) for (const fn of listeners) fn();
+}
+
+/** Resolves when no stroke a layer shows waits for its slow shape any more: a file waits for it (render/onItsWay.ts). */
+let allSettled: Promise<void> | null = null;
+export function hotSlowReady(): Promise<void> {
+  return (allSettled ??= new Promise((come) => {
+    const off = onHotGlueReady(() => {
+      if (slowShapePending(shown.keys())) return;
+      off();
+      allSettled = null;
+      come();
+    });
+  }));
+}
+
+/** Is a slow shape still on its way for any of these layers (render/onItsWay.ts)? Failed ones are not. */
+export function slowShapePending(owners: Iterable<string>): boolean {
+  if (!canWork()) return false;
+  for (const o of owners) for (const k of shown.get(o) ?? []) if (!slow.has(k) && !failed.has(k)) return true;
+  return false;
+}
+
+function stopSettle(): void {
+  if (!run) return;
+  run.w.terminate();
+  run = null;
+}
+
+/** The newest stroke a layer shows that has no slow shape yet goes to the worker. */
+function nextSettle(): void {
+  if (run || quietTimer) return;
+  let best: { key: string; owner: string; job: StrokeJob; seq: number } | null = null;
+  for (const [owner, keys] of shown)
+    for (const key of keys) {
+      const j = jobs.get(key);
+      if (j && !slow.has(key) && !failed.has(key) && (!best || j.seq > best.seq)) best = { key, owner, job: j.job, seq: j.seq };
+    }
+  if (!best) return;
+  let w: Worker;
+  try { w = newWorker('hot-glue-settle'); } catch { liveBroken = true; for (const fn of listeners) fn(); return; }
+  const me = { key: best.key, owner: best.owner, w, id: nextId++ };
+  run = me;
+  const done = (shape?: StrokeShape): void => {
+    if (run !== me) return;
+    w.terminate();
+    run = null;
+    if (shape) { keep(slow, me.key, shape, true); warm(me.key); } else failed.add(me.key);
+    for (const fn of listeners) fn();
+    nextSettle();
+  };
+  w.onmessage = (e: MessageEvent<{ id: number; shape?: StrokeShape; error?: string; t?: number }>) => {
+    if (e.data.id === me.id && e.data.t === undefined) done(e.data.shape);
+  };
+  w.onerror = () => done();
+  w.postMessage({ id: me.id, job: best.job, slow: true });
 }
