@@ -26,11 +26,33 @@ export function edgeLookOf(s: Sheet3D): EdgeLook {
   const m = s.material, t = m.thicknessMm, fuzz = m.paper.edgeFuzz, seed = m.seed ^ 0x2e6b;
   // the card came from a machine; a folded-over flap was cut with its piece
   const mess = s.kind === 'card' ? 0.4 : messOf(s.piece?.look.cut.skill ?? 0.5), some = 0.35 + 0.65 * mess;
-  if (m.cut === 'torn') return { bulge: 0.01, rough: 0.05 + 0.1 * t, burr: 0.02, hairs: 60 + 20 * fuzz, hairMm: 0.04 + 0.035 * m.paper.tearFiberMm, hairMax: 0.3 * m.paper.tearFiberMm, hairR: 0.0038, band: 0.6 * m.tornBandMm, tear: tearLines(s), seed };
+  if (m.cut === 'torn') return tornLook(s);
   const clean = m.cut === 'laser' || m.cut === 'clean' ? 0.35 : m.cut === 'knife' ? 0.55 : 1;
-  return {
+  const cut: EdgeLook = {
     bulge: 0.05 * t, rough: (0.006 + 0.09 * t) * some * clean, burr: Math.min(0.045, 0.012 + 0.11 * t) * some * clean,
     hairs: 2.6 * fuzz * some * clean, hairMm: 0.075, hairMax: 0.45, hairR: 0.006, band: 0, seed,
+  };
+  // a torn half fetched back from the desk: cut by this tool, torn along one run (build/keptPiece.ts)
+  if (s.kind === 'paper' && s.piece && m.tornBandMm > 0) cut.part = { look: tornLook(s), share: rippedShare(s) };
+  return cut;
+}
+
+/** The edge a tear leaves. */
+function tornLook(s: Sheet3D): EdgeLook {
+  const m = s.material, t = m.thicknessMm, fuzz = m.paper.edgeFuzz, seed = m.seed ^ 0x2e6b;
+  return { bulge: 0.01, rough: 0.05 + 0.1 * t, burr: 0.02, hairs: 60 + 20 * fuzz, hairMm: 0.04 + 0.035 * m.paper.tearFiberMm, hairMax: 0.3 * m.paper.tearFiberMm, hairR: 0.0038, band: 0.6 * m.tornBandMm, tear: tearLines(s), seed };
+}
+
+/** How much of the outline at a uv is the ripped run, 0..1: its second line (field G, below 0) on a millimetre around the spot. */
+function rippedShare(s: Sheet3D): (u: number, v: number) => number {
+  const p = s.piece!, step = 0.5 / s.material.mmPerTexel;
+  return (u, v) => {
+    let n = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const x = Math.min(p.width - 1, Math.max(0, Math.floor(u * p.width + i * step))), y = Math.min(p.height - 1, Math.max(0, Math.floor(v * p.height + j * step)));
+      if (p.fields[4 * (y * p.width + x) + 1] < -0.5) n++;
+    }
+    return n / 9;
   };
 }
 

@@ -333,6 +333,7 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     if (plain.indices.length) out.push({ ...plain, material: wall });
     if (burnt) out.push({ ...burnt, material: add({ ...look.wall, transmit: 0, color: CHAR, matter: undefined }) });
     if (edge?.felt) out.push({ ...edge.felt, material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color, 0.02)) }) });
+    if (edge?.ripped) out.push({ ...edge.ripped, material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color)) }) });
     if (edge?.hairs) out.push({ ...edge.hairs, material: add({ ...look.wall, thicknessMm: FIBRE_MM, ...(m.cut === 'torn' ? { color: feltColour(paleFibres(look.wall.color)) } : {}) }) });
   }
   yield;

@@ -2748,6 +2748,20 @@ export class Renderer {
       .f('u_efB', q.rimMm, q.bandFrac, q.bandMm, q.colour === 'ash' ? 1 : 0);
   }
 
+  /** The second hair field of a piece that is torn along a part of its outline; null: there is none. */
+  protected setRippedFibres(p: Program, q: EdgeFibreParams | null): void {
+    p.f('u_efRip', q?.reachMm ? 1 : 0);
+    if (!q?.reachMm) return;
+    const u = packEdgeFibreUniforms(q);
+    p.f('u_efTS', ...(u.cs as [number, number, number, number]))
+      .f('u_efTS2', u.cs2[0], u.cs2[1], q.anisotropy, u.cs2[3])
+      .f('u_efTL', ...(u.cl as [number, number, number, number]))
+      .f('u_efTL2', u.cl2[0], u.cl2[1], u.cl2[2], u.cl2[3])
+      .f('u_efTGen', ...(u.gen as [number, number, number, number]))
+      .f('u_efTA', q.setting, 0, q.opacity, q.reachMm)
+      .f('u_efTB', q.rimMm, q.bandFrac, q.bandMm, q.colour === 'ash' ? 1 : 0);
+  }
+
   protected inkPass: InkPass | null = null;
 
   protected drawPiece(
@@ -2967,7 +2981,10 @@ export class Renderer {
     // edge fibres: the hair field's reach (0 with Edge fibres 0) grows the quad past the old 0.6 mm margin, at most 2.7 mm + pad
     const { skill: ladderSkill } = look.cut; // a LADDER value, passed on: bladeSharpnessFor takes the ladder (cut/scale.ts)
     const fib = this.edgeFibreParams(project, paper, tool, ladderSkill, true);
-    const reachMm = Math.max((tool === 'torn' ? paper.tearFiberMm + 0.3 : 0) + 0.6, fib.reachMm > 0 ? fib.reachMm + 0.3 : 0);
+    // a torn half fetched back from the desk: the hairs of a torn edge along the run that is torn (shaders/piece.ts u_efRip)
+    const ripFib = tool !== 'torn' && rl.layer.kind !== 'craft' && rl.layer.fromDesk?.torn ? this.edgeFibreParams(project, paper, 'torn', ladderSkill, true) : null;
+    const hairMm = Math.max(fib.reachMm, ripFib?.reachMm ?? 0);
+    const reachMm = Math.max((tool === 'torn' ? paper.tearFiberMm + 0.3 : 0) + 0.6, hairMm > 0 ? hairMm + 0.3 : 0);
     const r = reachMm / mmPerTexMin + 2;
     const dummy = this.cache.dummyTex();
     prog
@@ -3040,6 +3057,7 @@ export class Renderer {
     }
     this.setLight(prog, light, cam);
     this.setEdgeFibres(prog, fib, Math.floor(hash01(piece.seed, piece.key, 'ef') * 4093));
+    this.setRippedFibres(prog, ripFib);
     this.setFragMap(prog, m, reg);
     // all pieces of a layer are cut from one sheet: they share its grain (machine direction, along or
     // across the piece texture), with a tiny per-piece wobble. pmm lives in the piece's texel space,
