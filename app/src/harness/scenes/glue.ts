@@ -310,9 +310,9 @@ export const scenes: Record<string, SceneFn> = {
       c.style.cssText = 'display:block;margin:10px';
       c.id = 'photo';
       stage.appendChild(c);
-      const told = (globalThis as { __hotPressTold?: { volumeIn: number; volumeOut: number; onTop: number; rests: ({ gapLow: number; gapHigh: number; squeezed: number; onTop: number; force: number } | null)[] } }).__hotPressTold;
+      const told = (globalThis as { __hotPressTold?: { volumeIn: number; volumeOut: number; onTop: number; spared: number; rests: ({ gapLow: number; gapHigh: number; squeezed: number; onTop: number; force: number } | null)[] } }).__hotPressTold;
       say.textContent = `PHOTO, pieces pressed on ${today ? "TODAY'S hot glue" : 'NEW hot glue (slow solver, then the press)'}: ${name}. ` +
-        (today ? '' : told ? `Glue ${told.volumeIn.toFixed(2)} mm3 before, ${told.volumeOut.toFixed(2)} mm3 after (${told.onTop.toFixed(2)} of it on the pieces, NOT DRAWN YET). ` + told.rests.map((r, i) => (r ? `Piece ${i + 1}: lies ${r.gapLow.toFixed(2)} to ${r.gapHigh.toFixed(2)} mm high, ${r.squeezed.toFixed(2)} mm3 squeezed out, ${r.force.toFixed(1)} N.` : `Piece ${i + 1}: no glue.`)).join(' ') : 'THE PRESS DID NOT RUN (not ready).');
+        (today ? '' : told ? `Glue ${told.volumeIn.toFixed(2)} mm3 before, ${told.volumeOut.toFixed(2)} mm3 after; ${told.spared.toFixed(2)} mm3 of the drawn glue not laid (the hand lays less under a piece). ` + told.rests.map((r, i) => (r ? `Piece ${i + 1}: lies ${r.gapLow.toFixed(2)} to ${r.gapHigh.toFixed(2)} mm high, ${r.squeezed.toFixed(2)} mm3 squeezed out, ${r.force.toFixed(1)} N.` : `Piece ${i + 1}: no glue.`)).join(' ') : 'THE PRESS DID NOT RUN (not ready).');
       if (params.get('bare') === '1') { stage.dataset.told = say.textContent; return []; }
     } catch (e) {
       say.textContent = `PHOTO NOT READY (${name}, ${today ? 'today' : 'new'}): ${e instanceof Error ? e.message : String(e)}`;

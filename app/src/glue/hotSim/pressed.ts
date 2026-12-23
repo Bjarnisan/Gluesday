@@ -13,6 +13,15 @@ const ROOM = 6;
 /** Thinner than this (mm) free glue beside a pressed piece does not stay as a film. */
 const THIN = 0.04;
 
+/**
+ * Section (mm2) of the roll a hand leaves along the edge where glue comes out from under a piece: Daycare lays what it
+ * lays (no limit), Kindergarten about 2, Weekend crafter 0.6 (a roll 1 to 2 mm wide), Master 0.15, God-like 0.05.
+ */
+export function rollSection(skill: number): number {
+  const T = [Infinity, 2, 0.6, 0.15, 0.05], q = Math.max(0, Math.min(1, skill)) * 4, i = Math.min(3, Math.floor(q));
+  return i === 0 && q < 0.5 ? Infinity : T[Math.max(1, i)] + (T[i + 1] - T[Math.max(1, i)]) * (i === 0 ? 0 : q - i);
+}
+
 export interface PressedGroup {
   part: PlacedShape;
   /** The cells of the part's grid that lie under a pressed piece. */
@@ -23,6 +32,8 @@ export interface PressedGroup {
   volumeIn: number;
   volumeOut: number;
   onTop: number;
+  /** mm3 of the drawn glue that the hand did not lay, because a piece was to be pressed there (in volumeIn, not in volumeOut). */
+  spared: number;
 }
 
 /** Cells of a box that lie inside the rings (even-odd), by rows. */
@@ -53,7 +64,7 @@ export function pressGroup(parts: readonly PlacedShape[], pieces: readonly Press
   const height = new Float32Array(n);
   let volumeIn = 0;
   for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) volumeIn += height[k] = shapesAt(parts, (i + 0.5) * cell, (j + 0.5) * cell);
-  let onTop = 0;
+  let onTop = 0, spared = 0;
   /** Cells under any piece: a bubble or the root of a thread there is under paper. */
   const covered = new Uint8Array(n);
   const free = (x: number, y: number): boolean => { const i = Math.floor(x / cell), j = Math.floor(y / cell); return i < 0 || j < 0 || i >= w || j >= h || !covered[j * w + i]; };
@@ -69,7 +80,53 @@ export function pressGroup(parts: readonly PlacedShape[], pieces: readonly Press
     let any = false;
     for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) { const v = (thick[j * cw + i] = height[(j0 + j) * w + i0 + i]); if (v > 0 && under[j * cw + i]) any = true; }
     if (!any) return null;
-    const r = pressPiece(cw, ch, cell, thick, under, { paperMm: piece.mm ?? 0.3, pressing: piece.pressing, skill, seed: seed + 31 * at });
+    const opt = { paperMm: piece.mm ?? 0.3, pressing: piece.pressing, skill, seed: seed + 31 * at };
+    let r = pressPiece(cw, ch, cell, thick, under, opt);
+    // A hand that knows a piece is coming lays less under it: about what fills the gap and leaves a roll of ROLL_MM2 along
+    // the edge where it comes out. The stroke is the owner's; the amount under the piece is the hand's.
+    const want = rollSection(skill);
+    if (Number.isFinite(want)) {
+      // (judged at the fattest place of the roll, not on the average along the edge: one lake beside a dry stretch is too
+      // much glue just as well. A roll that leans on the paper's side has a section of about 0.8 times its height squared.)
+      let high = 0;
+      for (let j = 1; j < ch - 1; j++) for (let i = 1; i < cw - 1; i++) {
+        const k = j * cw + i;
+        if (!under[k] && r.thick[k] > high && (under[k - 1] || under[k + 1] || under[k - cw] || under[k + cw])) high = r.thick[k];
+      }
+      // (and by how far it ran out from the edge: a low wide pool is too much as well. A roll is about twice as wide as high.)
+      const ringOf = new Uint8Array(cw * ch);
+      let wide = 0;
+      for (let ring = 1; ring <= 20; ring++)
+        for (let j = 1; j < ch - 1; j++) for (let i = 1; i < cw - 1; i++) {
+          const k = j * cw + i;
+          if (under[k] || ringOf[k]) continue;
+          const by = (m: number): boolean => (ring === 1 ? !!under[m] : ringOf[m] === ring - 1);
+          if (!(by(k - 1) || by(k + 1) || by(k - cw) || by(k + cw))) continue;
+          ringOf[k] = ring;
+          if (r.thick[k] > thick[k] + 0.02) wide = ring * cell;
+        }
+      const highWant = Math.sqrt(want / 0.8), target = r.squeezed * Math.min(1, (highWant / Math.max(high, 1e-3)) ** 2, ((2 * highWant) / Math.max(wide, 1e-3)) ** 2);
+      if (r.squeezed > 1.3 * target) {
+        // (the share falls off over 1.5 mm beside the piece, so the bead that runs on from under it has no step)
+        const share = new Float32Array(cw * ch);
+        for (let k = 0; k < share.length; k++) share[k] = under[k];
+        for (let ring = 0; ring < 6; ring++) {
+          const was = Float32Array.from(share);
+          for (let j = 1; j < ch - 1; j++) for (let i = 1; i < cw - 1; i++) {
+            const k = j * cw + i;
+            if (was[k] > 0) continue;
+            const m = Math.max(was[k - 1], was[k + 1], was[k - cw], was[k + cw]);
+            if (m > 0) share[k] = Math.max(0, m - 1 / 6);
+          }
+        }
+        let laid = 0;
+        for (let k = 0; k < share.length; k++) laid += thick[k] * share[k];
+        laid *= cell * cell;
+        const f = laid > 0 ? Math.max(0.2, Math.min(1, (laid - (r.squeezed - target)) / laid)) : 1;
+        for (let k = 0; k < share.length; k++) { const less = thick[k] * share[k] * (1 - f); thick[k] -= less; spared += less * cell * cell; }
+        r = pressPiece(cw, ch, cell, thick, under, opt);
+      }
+    }
     // (glue does not lie as a film of hundredths of a millimetre round what was squeezed out: it draws back into the roll)
     for (let pass = 0; pass < 3; pass++)
       for (let j = 1; j < ch - 1; j++) for (let i = 1; i < cw - 1; i++) {
@@ -92,5 +149,5 @@ export function pressGroup(parts: readonly PlacedShape[], pieces: readonly Press
     by: parts.every((p) => p.shape.by === 'slow') ? 'slow' : 'quick',
   };
   const a = cell * cell;
-  return { part: { shape, x: 0, y: 0 }, under: { w, h, cell, mask: covered }, rests, volumeIn: volumeIn * a, volumeOut: volumeOut * a + onTop, onTop };
+  return { part: { shape, x: 0, y: 0 }, under: { w, h, cell, mask: covered }, rests, volumeIn: volumeIn * a, volumeOut: volumeOut * a + onTop, onTop, spared };
 }

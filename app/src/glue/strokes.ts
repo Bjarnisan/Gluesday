@@ -765,9 +765,9 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
       const g = pressGroup(parts, press!.above, minX, minY, f.w * f.mm, f.h * f.mm, skill, layerSeed);
       parts = [g.part];
       under = g.under;
-      (globalThis as { __hotPressTold?: unknown }).__hotPressTold = { volumeIn: g.volumeIn, volumeOut: g.volumeOut, onTop: g.onTop, rests: g.rests };
+      (globalThis as { __hotPressTold?: unknown }).__hotPressTold = { volumeIn: g.volumeIn, volumeOut: g.volumeOut, onTop: g.onTop, spared: g.spared, rests: g.rests };
     }
-    const d = pending ? null : applyHotSim(f, parts, away, look.sim === 'photo', pressNew ? OUT_PRESSED : undefined);
+    const d = pending ? null : applyHotSim(f, parts, pressNew ? null : away, look.sim === 'photo', pressNew ? OUT_PRESSED : undefined);
     // (today's threads hang on the new glue: each starts at its outline)
     if (d) hangThreads(f, d); else parts = undefined;
   }
