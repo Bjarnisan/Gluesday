@@ -29,7 +29,7 @@ Owner, 23 Dec 11:45: "I want you to wrap up stuff that isn't improving realism".
 **Next version after 1.0.0** (found 23 Dec while making the release, none of it stops anybody):
 
 - The note after a crash says "It was saved, so nothing was lost" also when something was changed after the save. A change of the last 2.5 seconds is not in the automatic copy; the note should say so.
-- Films in ray tracing could keep an old card outline: fixed on `cloud/film-outline` 3eb7a57d, to be read, joined and tested. Also to look at: burn marks on more than one page of a folded card in ray tracing.
+- DONE, in main, not on GitHub yet: films in ray tracing could keep an old card outline (3eb7a57d). Burn marks on more than one page of a folded card were read through too: each page is painted with its own marks, no fault.
 - First install on a Windows ARM computer (the owner's): every part exists for it, the install itself is not tried by us.
 
 ## Running
