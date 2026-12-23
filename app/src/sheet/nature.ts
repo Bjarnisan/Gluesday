@@ -22,6 +22,18 @@ export interface SheetNature {
   fibres: number;
 }
 
+/**
+ * How a dyed sheet is uneven, for a share of 1: part of it in how light it is, the rest in how much dye there is (Kubelka-Munk density). Measured per
+ * colour of light in the photo that model/pulp.ts was measured on, 1.3 to 2.7 mm: red paper 2 % in red light and 6 in green, green 3 in green and 4 in
+ * blue, orange 0.5, 3 and 5, blue 2 in blue, 5 in green and 7 in red. More dye changes the light it swallows, by (1 - R) / (1 + R), and leaves the light
+ * it throws back: a blue sheet is a deeper and a paler blue from place to place. Darker and lighter alike in all three it is grey in places, like denim.
+ */
+export function dyeSplit(colour: Linear): { plain: number; dye: number } {
+  let all = 0, moved = 0;
+  colour.forEach((v, k) => { const r = Math.min(0.99, Math.max(0.002, v)), w = [0.2126, 0.7152, 0.0722][k] * r; all += w; moved += (w * (1 - r)) / (1 + r); });
+  return { plain: 0.25, dye: 0.75 / Math.max(0.15, moved / all) };
+}
+
 /** Smaller clouds than this are finer than a picture of a card shows, and a tile of them so small that it would be seen to repeat. */
 const LEAST_MM = 0.7;
 

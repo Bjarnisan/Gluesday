@@ -16,7 +16,7 @@ export interface PaperTile {
   /** Paler and darker than the sheet, 0..1: strands, ridge tops and troughs, flecks. */
   pale: Float32Array;
   dark: Float32Array;
-  /** Means of the two: the sheet as a whole keeps its colour. */
+  /** Means of the two as they are drawn (as two copies over each other, if they are): the sheet as a whole keeps its colour. */
   paleMean: number;
   darkMean: number;
   /** Ruled lines: drawn once. Two copies, one a little turned and smaller, would make a moire of them. */
@@ -132,7 +132,12 @@ function washi(n: number, px: number): Fields {
 function crepe(n: number, px: number): Fields {
   const r = mulberry32(83), h = field(n), wave = field(n), pale = field(n), dark = field(n), m = n - 1;
   const rows = Math.round(n / px / CREPE_PITCH), pitch = n / rows, steep = 0.045 * px, gentle = 0.5 * pitch, line = 0.034 * px;
-  // the folds do not run straight, and neighbours bend together
+  // the folds do not run straight, and neighbours bend together; in one place they lie deeper and closer than in another, over some millimetres
+  const lie = field(n);
+  addNoise(lie, n, 2, 3, 1, r);
+  addNoise(lie, n, 5, 7, 0.75, r);
+  addNoise(lie, n, 11, 17, 0.4, r);
+  const place = unit(lie);
   addNoise(wave, n, 5, 9, 1, r);
   addNoise(wave, n, 13, 26, 0.4, r);
   const up = Math.ceil(steep * 5), down = Math.ceil(gentle * 2.6);
@@ -144,7 +149,7 @@ function crepe(n: number, px: number): Fields {
     };
     const stray = waves([2, 5, 9, 13]), depth = waves([4, 7, 12, 18]), kink = waves([31, 47, 70]);
     for (let x = 0; x < n; x++) {
-      const y = at + pitch * (0.27 * stray(x) + 0.03 * kink(x)) + 0.45 * px * wave[(Math.round(at) & m) * n + x], d = k * smooth(-2.4, 0.6, depth(x));
+      const y = at + pitch * (0.27 * stray(x) + 0.012 * kink(x)) + 0.45 * px * wave[(Math.round(at) & m) * n + x], d = Math.min(1.5, k * smooth(-2.4, 0.6, depth(x)) * Math.max(0.35, 1 + 0.27 * place[(Math.round(at) & m) * n + x]));
       if (d < 0.02) continue;
       const y0 = Math.floor(y);
       for (let i = -up; i <= down; i++) {
@@ -157,13 +162,20 @@ function crepe(n: number, px: number): Fields {
     }
   };
   for (let i = 0; i < rows; i++) {
-    fold((i + 0.5) * pitch, 1);
-    fold((i + between(r, -0.2, 0.2)) * pitch, 0.45);
+    // (some are deep, some hardly there)
+    fold((i + 0.5) * pitch, Math.min(1.4, Math.max(0.55, 1 + 0.2 * gauss(r))));
+    fold((i + between(r, -0.2, 0.2)) * pitch, between(r, 0.25, 0.7));
   }
+  // (and where they lie deeper the sheet is darker as a whole: patches, over millimetres and centimetres)
+  for (let p = 0; p < n * n; p++) dark[p] = Math.min(1, dark[p] + PATCHES * Math.max(0, 1 + 0.6 * place[p]));
   return { h: unit(blur(h, n, 1)), pale, dark };
 }
 /** From one fold to the next, mm. */
 const CREPE_PITCH = 0.64;
+/** How much darker the patches of crepe are, on average. */
+const PATCHES = 0.09;
+/** How strong the two tones of grey board are, 0..1. */
+const PEPPER = 0.42;
 
 /** Recycled paper: an even ground with bits of what it was before (references/14 cardboard__chipboard-flecks: about 4 dark and 3 light ones per cm2, 0.3 to 0.6 mm). */
 function recycled(n: number, px: number): Fields {
@@ -181,7 +193,10 @@ function recycled(n: number, px: number): Fields {
   return { h: unit(h), pale, dark };
 }
 
-/** Grey board: old paper of every kind, beaten grey. Fine, even grain with small bits, more of them light (references/14 cardboard__grey-board-recycled). */
+/**
+ * Grey board: old paper of every kind, beaten grey. Dark and pale fibres lie side by side, a fine grain in two tones like pepper and salt, with small
+ * bits in it, more of them light (references/14 cardboard__grey-board-recycled).
+ */
 function greyboard(n: number, px: number): Fields {
   const r = mulberry32(109), h = field(n), pale = field(n), dark = field(n), cm2 = (n / px / 10) ** 2;
   flecks(pale, n, Math.round(6 * cm2), [0.07 * px, 0.18 * px], [0.4, 1], r);
@@ -190,6 +205,16 @@ function greyboard(n: number, px: number): Fields {
   flecks(dark, n, Math.round(80 * cm2), [0.03 * px, 0.085 * px], [0.2, 0.65], r);
   strands(pale, n, { count: Math.round(40 * cm2), len: [0.4 * px, 1.6 * px], radius: [0.02 * px, 0.04 * px], alpha: [0.2, 0.7], spread: 1, curl: 0.9 }, r);
   strands(dark, n, { count: Math.round(14 * cm2), len: [0.4 * px, 1.3 * px], radius: [0.02 * px, 0.035 * px], alpha: [0.1, 0.4], spread: 1, curl: 0.9 }, r);
+  const tones = field(n);
+  addNoise(tones, n, 100, 120, 0.35, r);
+  addNoise(tones, n, 190, 240, 0.8, r);
+  addNoise(tones, n, 340, 430, 1.1, r);
+  const grain = unit(tones);
+  for (let p = 0; p < n * n; p++) {
+    const g = grain[p], v = PEPPER * smooth(0.1, 1.9, Math.abs(g));
+    if (g > 0) pale[p] = Math.max(pale[p], v);
+    else dark[p] = Math.max(dark[p], v);
+  }
   addNoise(h, n, 40, 56, 0.6, r);
   addNoise(h, n, 80, 110, 1, r);
   addNoise(h, n, 160, 210, 0.7, r);
@@ -275,7 +300,13 @@ export function paperTile(id: PaperTypeId): PaperTile | null {
   if (!k) return null;
   let t = made.get(id);
   if (!t) {
-    const f = k.make(N, N / k.mm), mean = (a: Float32Array): number => a.reduce((s, v) => s + v, 0) / a.length;
+    const f = k.make(N, N / k.mm), under = k.single ? 0 : 0.85;
+    // (the darker of two copies, the second at 0.85, counted: taken for specks that seldom meet, crepe came out 7 % too light)
+    const mean = (a: Float32Array): number => {
+      let s = 0;
+      for (let i = 0; i < a.length; i += 3) s += Math.max(a[i], under * a[(i * 7919 + 4321) % a.length]);
+      return (3 * s) / a.length;
+    };
     made.set(id, (t = { mm: k.mm, n: N, ...f, paleMean: mean(f.pale), darkMean: mean(f.dark), single: !!k.single }));
   }
   return t;
@@ -283,19 +314,23 @@ export function paperTile(id: PaperTypeId): PaperTile | null {
 
 const luma = (c: readonly number[]): number => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 /** Means of the shared tile, which Standard's shader takes off by itself (render/shaders/paper.ts FIBL_MEAN, FIBD_MEAN). */
-const SHARED = [0.058, 0.015];
+const SHARED = [0.048, 0.015];
+/** How light a pale fibre is on a sheet as light as L: in 3D paper (glsl.ts), and in Standard (piece.ts lightC). */
+export const paler3d = (L: number): number => L ** 0.75;
+const lessDyed = (L: number): number => {
+  const ks = (((1 - L) ** 2) / (2 * L)) * 0.22;
+  return 0.88 / (1 + ks + Math.sqrt(ks * ks + 2 * ks)) + 0.12;
+};
 
 /**
  * How light a sheet with this tile comes out beside its own colour (linear): the renderers divide by it. `paleK`, `darkK`: how much of the
- * strands shows; `less`: the means that are taken off already.
+ * strands shows; `less`: the means that are taken off already; `paler`: how light a pale fibre is.
  */
-export function tileTone(id: PaperTypeId, colour: readonly [number, number, number], tint: readonly [number, number, number], paleK: number, darkK: number, less: readonly number[] = SHARED): number {
+export function tileTone(id: PaperTypeId, colour: readonly [number, number, number], tint: readonly [number, number, number], paleK: number, darkK: number, less: readonly number[] = SHARED, paler: (L: number) => number = lessDyed): number {
   const t = paperTile(id);
   if (!t) return 1;
-  const L = Math.max(luma(colour), 1e-3), up = Math.min(1, L * 0.55 + 0.45) / L - 1, down = 1 - luma(tint);
-  // (two copies over each other, the second at 0.85)
-  const both = (m: number): number => (t.single ? m : 1 - (1 - m) * (1 - 0.85 * m));
-  return (1 + up * paleK * (both(t.paleMean) - less[0])) * ((1 - down * darkK * both(t.darkMean)) / (1 - down * darkK * less[1]));
+  const L = Math.max(luma(colour), 1e-3), up = paler(L) / L - 1, down = 1 - luma(tint);
+  return (1 + up * paleK * (t.paleMean - less[0])) * ((1 - down * darkK * t.darkMean) / (1 - down * darkK * less[1]));
 }
 
 const byte = (v: number): number => Math.round(255 * Math.min(1, Math.max(0, v)));

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getPaperType } from '../model/papers';
 import { flocShare, natureOf } from '../model/pulp';
 import { paperPbr } from '../three/material/params';
-import { cardColour, flawless, sheetColour, sheetNature } from './nature';
+import { cardColour, dyeSplit, flawless, sheetColour, sheetNature } from './nature';
 
 const card = (id: string, skill = 0.5) => ({ id, styleId: 'classic', pieceDefaults: { skill } }) as never;
 const BLUE = [0.03, 0.12, 0.35] as const, WHITE = [0.92, 0.9, 0.85] as const;
@@ -41,5 +41,17 @@ describe('how uneven a sheet of paper is', () => {
     expect(cv('construction', BLUE, true)).toBeGreaterThan(3 * cv('construction', BLUE, false));
     expect(cv('cardstock', WHITE, true)).toBeLessThan(0.012);
     expect(sheetNature(card('a'), 'cardstock', WHITE)!.share).toBeLessThan(0.006);
+  });
+});
+
+describe('uneven dye', () => {
+  it('is as strong in lightness as asked, and leaves the light a sheet throws back', () => {
+    const R = (c: readonly number[], d: number): number[] => c.map((v) => { const ks = (((1 - v) ** 2) / (2 * v)) * Math.exp(d); return 1 / (1 + ks + Math.sqrt(ks * ks + 2 * ks)); });
+    for (const c of [[0.03, 0.16, 0.43], [0.58, 0.014, 0.023], [0.013, 0.2, 0.05], [0.27, 0.59, 0.79]] as [number, number, number][]) {
+      const s = 0.03, k = dyeSplit(c), to = R(c, k.dye * s).map((v) => v * (1 - k.plain * s));
+      expect(1 - lum(to) / lum(c)).toBeCloseTo(s, 2);
+      const top = c.indexOf(Math.max(...c)), low = c.indexOf(Math.min(...c));
+      expect(1 - to[top] / c[top]).toBeLessThan(0.8 * (1 - to[low] / c[low]));
+    }
   });
 });
