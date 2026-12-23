@@ -1,6 +1,6 @@
 /** Canvases on screen after the graphics card was restarted (gpu/loss.ts, NFR-100). */
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import type { Engine } from '../engine/Engine';
+import { engine as cardEngine, type Engine } from '../engine/Engine';
 import { gpuReady } from '../gpu/loss';
 
 /**
@@ -16,7 +16,9 @@ export function useGpuAgain(): [number, () => void] {
     const ctl = (waiting.current = new AbortController());
     // (two canvases go together; and nothing is made from inside the event)
     setTimeout(() => {
-      void gpuReady(ctl.signal, 60_000).then((ok) => {
+      // (and the card's own canvas: the tools that are made again take their pictures of the card with it)
+      void gpuReady(ctl.signal, 60_000).then(async (ok) => {
+        await cardEngine.whenRestored?.();
         waiting.current = null;
         if (ok && !ctl.signal.aborted) setTurn((n) => n + 1);
       });

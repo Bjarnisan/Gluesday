@@ -186,6 +186,29 @@ describe('the graphics card is restarted', () => {
     vi.stubGlobal('document', undefined);
   });
 
+  // (as in the browser: the context knows at once, the event comes later, the context later still)
+  it('a picture: the second try waits for the context, also before the event has arrived', async () => {
+    const c = canvas();
+    let dead = false;
+    const gl = { deleteSync: () => {}, isContextLost: () => dead };
+    c.getContext = () => gl;
+    let once = true;
+    const log = fake('three', () => {
+      if (!once) return;
+      once = false;
+      dead = true;
+      setTimeout(() => c.lose(), 5);
+      setTimeout(() => ((dead = false), c.restore()), 150);
+    });
+    const e = new E.Engine();
+    e.attach(el(c));
+    e.setProject(card());
+    await e.setRenderMode('three');
+    await expect(e.exportPng(1)).resolves.toBeInstanceOf(Blob);
+    expect(log).toHaveLength(2);
+    e.detach();
+  });
+
   it('a picture that was being taken is taken again once; lost twice: our own words', async () => {
     let losses = 1;
     let c = canvas();
