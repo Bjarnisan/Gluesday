@@ -48,7 +48,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | SKL | 19 | 21 | 0 | 21 | 4 | 0 | 1 | 8 | 74 | 15 | 59 |
 | PAP | 16 | 30 | 0 | 3 | 13 | 0 | 0 | 1 | 63 | 13 | 50 |
 | GLU | 26 | 46 | 4 | 68 | 5 | 0 | 0 | 0 | 149 | 49 | 100 |
-| CLR | 6 | 13 | 0 | 13 | 0 | 0 | 0 | 0 | 32 | 4 | 28 |
+| CLR | 6 | 14 | 0 | 13 | 0 | 0 | 0 | 0 | 33 | 5 | 28 |
 | RND | 86 | 64 | 3 | 8 | 14 | 0 | 1 | 3 | 179 | 46 | 133 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
@@ -56,7 +56,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 120 | 37 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **508** | **382** | **15** | **261** | **63** | **2** | **50** | **31** | **1312** | **298** | **1014** |
+| **Total** | **508** | **383** | **15** | **261** | **63** | **2** | **50** | **31** | **1313** | **299** | **1014** |
 
 ### Gaps (Not started)
 
@@ -268,6 +268,7 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **CLR-30** · Photo colour section placement (owner: build order: L4, print-adjust design): no "Card photo colour" under Style > Background.
 - **CLR-31** · Colour controls accessible (owner: build order: L4, print-adjust design): no axe run or reading-order check.
 - **CLR-32** · Default and suggested paper colours are colours of paper (owner: team/true-colours): the limits are not from measured sheets; the blind test has not been repeated.
+- **CLR-33** · Sheets of one colour differ a little, by skill (owner: team/true-colours): the amounts are estimates; the card face and printed things keep their colour; older piece-to-piece differences remain beside it.
 
 **Rendering (RND)**: 64 rows
 
@@ -4078,7 +4079,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 
 ## Colour adjustments (CLR)
 
-Colour and brightness adjustments that respect the print medium and printing technique, with a live preview of the finished result. 32 requirements (6 met, 13 partly met, 13 designed).
+Colour and brightness adjustments that respect the print medium and printing technique, with a live preview of the finished result. 33 requirements (6 met, 14 partly met, 13 designed).
 
 **CLR-01 · Adjust colour and brightness** — *Met* (owner: build order: L4, print-adjust design) · user
 
@@ -4316,6 +4317,13 @@ Colour and brightness adjustments that respect the print medium and printing tec
 - Source: owner, 23 Dec: "No feel feel to update the colors to make them more accurate". Blind-test viewers named "the same pure red, green, blue and yellow each time". `docs/research/REAL_COLOURS.md`.
 - Check: the palettes stay inside the saturation and black limits, exceptions listed with reasons; text on paper is no worse where it was already hard to read.
 - Evidence: `app/src/model/paperColours.ts`; test `model/__tests__/paperColours.test.ts`. Missing: the limits are estimates from a few photos, not from measured sheets; the blind test has not been repeated; on the dark green children's card a red piece stands out less than before.
+
+**CLR-33 · Sheets of one colour differ a little, by skill** — *Partly met* (owner: team/true-colours) · user
+
+- Coloured paper differs a little from sheet to sheet and may have faded: most for Daycare, barely for a Weekend crafter, not at all from skill 0.99 up. A sheet is drawn once from the card, the paper and the colour, so its pieces match and the card looks the same every time, in every view and in the export. White paper is never darkened, and stored or picked colours are not changed.
+- Source: owner, 23 Dec (true colours). `docs/research/REAL_COLOURS.md`.
+- Check: none at the top skill; more the lower the skill; same card, same colours; pieces of one paper and colour match; white unchanged.
+- Evidence: `app/src/model/pulp.ts` (sheetColour, beside the sheet's grain), applied to the pieces in `build/builder.ts`; test `model/__tests__/sheetShade.test.ts`. Missing: the amounts are estimates; the face of the card, stickers, printed pictures and craft things keep their colour; the older small differences from piece to piece and layer to layer (`render/imperfections.ts`, the renderers' shade per piece) are still there beside it.
 
 ## Rendering (RND)
 

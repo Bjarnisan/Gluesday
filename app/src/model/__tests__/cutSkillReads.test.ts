@@ -57,6 +57,8 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   'raytrace/shape/look.ts': /messOf\(s\.piece\?\.look\.cut\.skill \?\? 0\.5\)/,
   // handwriting and drawing: the hand (fonts/handwriting, build/marks) is calibrated on the ladder itself
   'build/written.ts': /writeJob\(project, layer, look\.cut\.skill, pxPerMm\)/,
+  // how much sheets of one colour differ is told per ladder level (model/sheetShade.ts)
+  'build/builder.ts': /sheetColour\(project\.id, look\.paper\.type, colour, look\.cut\.skill\)/,
   'ui/panels/WrittenProps.tsx': /const skill = effectiveLook\(project, layer\)\.cut\.skill;/,
   'ui/viewport/DrawSurface.tsx': /const skill = resolveLook\(p, layer, getStyle\(p\.styleId\)\)\.cut\.skill;/,
   // mirrored letters are a matter of the ladder level (none from Weekend crafter up)
