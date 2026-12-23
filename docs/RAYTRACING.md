@@ -542,9 +542,15 @@ A piece without a print is a sheet dyed in its own colour: its clouds, pale spec
 
 **Hot glue** is hazy, not white. A photo of a real blob some 4 mm high shows two fifths of the contrast of what is below it and only about 0.06 more light, and on wood
 it is darker than the wood. So its haze sends most light on, a little aside (`HOT_HAZE`, `HOT_ASIDE`: what lies under it is soft), and little back (`milk` of `glue-hot`):
-thin glue is clear, a thick middle cloudy. Its shape comes from the glue gun study as it is (`GlueMesh.sim`), with its threads and air bubbles as lists
+glue up to 2 mm is clear (`HOT_CLEAR`), a thick middle cloudy. Its shape comes from the glue gun study as it is (`GlueMesh.sim`), with its threads and air bubbles as lists
 (`matter/field.ts` draws them). A bubble mirrors at its rim (`glue-air`); smooth, each was a grain of hard points, so it is drawn a little dull, as through haze.
 Glue without the study's shape is rounded like a drop (`HOT` in `bead.ts`).
+A bead is also a **lens** (`lensLight` in `clear.ts`). For each lamp and each piece of room it is worked out where light that lands on the paper under the glue came in through
+the skin, and how tightly it was gathered there. So a drop is bright inside and has a narrow dark line along its outline, on the side away from the lamp. The skin is taken for a
+curved patch with the height, slope and bend of the triangle the eye looks through, so uneven normals along an outline show as uneven light. Without this the paper was lit as
+if it lay bare, and glue looked like grey foil laid on it. `LENS_ROUND` is light that gets there by other ways, fitted to the darkest place in real beads (0.53 to 0.58 of the
+paper beside them). The fibres under clear glue keep 0.6 of their relief (`WET_RELIEF`), and the noise filter knows them. A cut edge that stands in glue gets less light
+(`LENS_WALL`). Read off videos of glue on brown, pale and printed paper: docs/research/HOT_GLUE_ON_PAPER.md.
 A long thread is not clear like the body: drawn thin it cools at once and turns whitish. So it scatters a share of the light whatever its thickness (`THREAD_MILK`, more in
 some stretches than in others), lets only part through (`THREAD_PASS`) and has a shadow. Fitted to threads of clear glue in a photo (reference 06): 1.8 to 3.2 times as light as
 wood, 0.8 times as light as pale tape. In a photo of hot glue: 1.6 to 3.0 on dark green, 0.77 to 0.84 on white. Those real threads were not hot glue: no photo shows such close up.

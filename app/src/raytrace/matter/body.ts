@@ -108,6 +108,8 @@ var<private> fibreH: f32;
 var<private> fibreLod: f32;
 /** Light left the paper here, under clear glue this deep (w, mm; 0: it did not). */
 var<private> bed: vec4f;
+/** What fibresLet() found about the light that gets there: more or less than bare paper would have (Lens in clear.ts). */
+var<private> lensed: f32 = 1.0;
 fn solidBelow(o: vec3f, d: vec3f, far: f32) -> Hit {
   var h = Hit(0.0, NONE, 0.0, 0.0);
   for (var i = 0; i < 13; i++) { h = traceRay(/*?leaf*/outPos(/*!*/o/*?leaf*/)/*!*/, /*?leaf*/outDir(/*!*/d/*?leaf*/)/*!*/, h.t, far, false, h.tri); if (h.tri == NONE || (tris[h.tri].mat & FILM) == 0u) { break; } }
@@ -115,7 +117,8 @@ fn solidBelow(o: vec3f, d: vec3f, far: f32) -> Hit {
 }
 /** Does a ray that leaves here towards w get past the higher fibres round it? */
 fn fibresLet(p: vec3f, w: vec3f, ng: vec3f) -> bool {
-/*?clear*/  if (bed.w > 0.0) {
+/*?clear*/  lensed = 1.0; if (bed.w > 0.0) {
+    if (lens.on) { if (ng.z > 0.5) { lensed = lensLight(bed.xyz, w); } else { lensed = LENS_WALL; } if (lensed <= 0.0) { return false; } }
     // (from the skin of clear glue it still has to get down to its bed: a sheet that stands in or beside the glue is in the way. Without this the shadow
     //  along an edge broke off where the glue began, and what was left on bare card looked like stains. Straight, not bent as glue would: with the true,
     //  narrower shadow the bare spots still stood out)
@@ -145,6 +148,7 @@ fn dyeShare(col: vec3f) -> vec3f {
 var<private> uvMm: mat2x2f;
 const INK_SHEEN = vec2f(0.24, 0.027);   // roughness and mirroring of paper full of dark ink. ESTIMATE
 /** Ink creeps along the fibres before it dries: the picture is looked up a little beside the point, so edges in it fray. mm */
+const WET_RELIEF = 0.6;   // how much of the light and shade of its fibres paper keeps under clear glue, which fills the gaps between them
 const CREEP = 0.05;
 const MISSED = 0.055;   // mm
 const HAIRS = 0.3;
@@ -304,7 +308,7 @@ export const RELIEF_FIT = /* wgsl */ `  {
 `;
 
 /** In main(), at the start of every stretch of the path. */
-export const BODY_START = /* wgsl */ `      over.on = 0u; skinHit = 0u; fair = 1.0; bed = vec4f(0.0); wr = hash(pixSeed ^ hash(sampleIx * 0x9e3779b9u + b * 0x51ed270bu));
+export const BODY_START = /* wgsl */ `      over.on = 0u; lens.on = false; skinHit = 0u; fair = 1.0; bed = vec4f(0.0); wr = hash(pixSeed ^ hash(sampleIx * 0x9e3779b9u + b * 0x51ed270bu));
       even = -1.0; if (b == 0u) { even = fract(f32(hash(pixSeed + 77u) >> 12u) / 1048576.0 + f32(sampleIx) * 0.618034); }
 `;
 
@@ -374,6 +378,7 @@ export const BODY_STEP = /* wgsl */ `
             s.a = mix(s.a, INK_SHEEN.x, full); s.F0 = mix(s.F0, vec3f(INK_SHEEN.y), full);
           }
           // (what the noise filter knows of the paper: its shine is part of the colour, and fibres are no noise)
+          if (b == 0u && lens.on) { sN += vec4f(WET_RELIEF * (s.n - ns), 0.0); }
           if (b == 0u && (over.on == 0u || over.ior == 1.0)) { sA += vec4f(thr / fair * M.f0, 0.0); sN += vec4f(s.n - ns, 0.0); }
         }
         if (over.on == 1u) { s.m = 0.0; s.k = 0.0; }   // (wetted: no skin of its own)
@@ -401,7 +406,7 @@ export const BODY_STEP = /* wgsl */ `
             let beside = vec3f((e.p - over.p).xy, 0.0); up = over.p + select(vec3f(0.0), beside, length(beside) < 3.0);
             // (clear glue does not shade its bed: that lies flat below and gets its light through it. Tape scatters, and does)
             if (!over.film) { bed = vec4f(e.p, over.deep); }
-            fibreH = 1.0; s.n = select(e.ng, over.n, over.film); if (cockled > 0.0 && !over.film) { s.n = normalize(s.n - vec3f(cockled * cockle(e.p.xy), 0.0)); } s.nd = s.n;
+            fibreH = 1.0; s.n = select(e.ng, over.n, over.film); if (lens.on) { s.n = normalize(e.ng + WET_RELIEF * (e.n - e.ng)); } if (cockled > 0.0 && !over.film) { s.n = normalize(s.n - vec3f(cockled * cockle(e.p.xy), 0.0)); } s.nd = s.n;
           }
         }
       }
@@ -410,5 +415,5 @@ export const BODY_STEP = /* wgsl */ `
 export const BODY_BOUNCE = /* wgsl */ `      gleam = min(vec3f(1.0), gMirror / max(f, vec3f(1e-9))); gleamRoof = select(1.0, 0.1, skinHit == 2u); gleamWave = skinHit == 0u && s.m < 0.5;
       if (!fibresLet(p, wi, ng)) {
         thr *= max(col, vec3f(0.02)); wi = cosineDir(rand2(), ng); mirrored = vec3f(0.0); gleam = vec3f(0.0);
-      }
+      } else { thr *= lensed; }
 `;

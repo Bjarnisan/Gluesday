@@ -62,7 +62,51 @@ fn cockle(p: vec2f) -> vec2f {
   let e = 0.1; var h = vec3f(0.0); for (var k = 0; k < 3; k++) { let q = p + vec2f(select(0.0, e, k == 1), select(0.0, e, k == 2)); h[k] = 6.0 * vnoise(q * 0.16 + 21.0) + 1.6 * vnoise(q * 0.42 + 5.0); }
   return (h.yz - h.x) / e;
 }
-const HOT_CLEAR = 0.1;    // mm: hot glue thinner than this is clear
+/**
+ * A bead of clear glue is a lens. Light for the paper under it is bent at its skin: here it is gathered, there none arrives, most of all along
+ * the outline on the side of the lamp. (Video of glue on brown card, reference 06b: the light inside a drop lies on the side away from the
+ * lamp, and its outline is a thin line, bright on one side, dark on the other.) The skin near the point is taken for a curved patch: its height,
+ * slope and bend come from the triangle the eye looked through.
+ */
+const LENS_ROUND = 0.42;   // of the light, what comes to the paper by other ways: thrown back and forth in the bead, or turned by its haze. (Real beads are 0.53 to 0.58 of the paper at their darkest, reference 06b)
+const LENS_WALL = 0.65;   // a cut that stands in glue: light comes down to it steeply, never level, so it gets less of it than a dry one
+struct Lens { on: bool, at: vec2f, deep: f32, slope: vec2f, bend: vec3f };   // bend: xx, yy, xy, per mm
+var<private> lens: Lens;
+fn lensFrom(T: Tri, A: Attr, at: vec3f, n: vec3f, deep: f32) -> Lens {
+  let a = /*?leaf*/inDir(/*!*/T.e1/*?leaf*/)/*!*/.xy; let b = /*?leaf*/inDir(/*!*/T.e2/*?leaf*/)/*!*/.xy; let det = a.x * b.y - a.y * b.x; var bend = vec3f(0.0);
+  let n0 = /*?leaf*/inDir(/*!*/A.n0/*?leaf*/)/*!*/; let n1 = /*?leaf*/inDir(/*!*/A.n1/*?leaf*/)/*!*/; let n2 = /*?leaf*/inDir(/*!*/A.n2/*?leaf*/)/*!*/;
+  if (abs(det) > 1e-7) {
+    let g0 = -n0.xy / max(n0.z, 0.3); let ga = -n1.xy / max(n1.z, 0.3) - g0; let gb = -n2.xy / max(n2.z, 0.3) - g0;
+    let dx = (ga * b.y - gb * a.y) / det; let dy = (gb * a.x - ga * b.x) / det;
+    bend = clamp(vec3f(dx.x, dy.y, 0.5 * (dx.y + dy.x)), vec3f(-1.5), vec3f(1.5));
+  }
+  return Lens(true, at.xy, deep, -n.xy / max(n.z, 0.3), bend);
+}
+fn lensHeight(x: vec2f) -> f32 { return lens.deep + dot(lens.slope, x) + 0.5 * (lens.bend.x * x.x * x.x + lens.bend.y * x.y * x.y) + lens.bend.z * x.x * x.y; }
+fn lensNormal(x: vec2f) -> vec3f { return normalize(vec3f(-lens.slope - vec2f(lens.bend.x * x.x + lens.bend.z * x.y, lens.bend.z * x.x + lens.bend.y * x.y), 1.0)); }
+/** Where light towards w lands on the paper when it meets the skin at x (both from lens.at). */
+fn lensLands(x: vec2f, w: vec3f) -> vec2f {
+  let n = lensNormal(x); let c = max(0.02, dot(w, n)); let e = 1.0 / 1.49; let t = -e * w + (e * c - sqrt(1.0 - e * e * (1.0 - c * c))) * n;
+  return x + max(0.0, lensHeight(x)) * t.xy / max(0.25, -t.z);
+}
+/** How much more (or less) light from w the paper at p gets than it would lying bare. */
+fn lensLight(p: vec3f, w: vec3f) -> f32 {
+  if (w.z < 0.02) { return 0.0; }
+  let to = p.xy - lens.at; var x = to; let e = 0.02; var J = vec4f(1.0, 0.0, 0.0, 1.0); var miss = vec2f(0.0);
+  for (var i = 0; i < 5; i++) {
+    var f: array<vec2f, 3>; for (var k = 0; k < 3; k++) { f[k] = lensLands(x + vec2f(select(0.0, e, k == 1), select(0.0, e, k == 2)), w); }
+    J = vec4f(f[1] - f[0], f[2] - f[0]) / e; miss = to - f[0]; let det = J.x * J.w - J.z * J.y; let d = select(det, select(-0.25, 0.25, det >= 0.0), abs(det) < 0.25);
+    var go = vec2f(J.w * miss.x - J.z * miss.y, J.x * miss.y - J.y * miss.x) / d; let far = length(go); if (far > 0.6) { go *= 0.6 / far; }
+    if (i < 4) { x += go; }
+  }
+  let n = lensNormal(x); let c = dot(w, n); if (c <= 0.0) { return 0.0; }
+  // (no skin there: it would have to come through the paper beside the glue)
+  let there = smoothstep(-0.03, 0.0, lensHeight(x)) * (1.0 - smoothstep(0.05, 0.25, length(miss)));
+  let gather = 1.0 / max(0.3, abs(J.x * J.w - J.z * J.y));
+  return mix(min(5.0, there * (1.0 - fresnel(c, 1.0 / 1.49)) / 0.96 * c / (n.z * w.z) * gather), 1.0, LENS_ROUND);
+}
+const HOT_THROWN = 0.7;   // of the light that would go straight on through its steep flank: it goes aside instead, so there is a soft shadow behind it
+const HOT_CLEAR = 2.0;    // mm: hot glue thinner than this is clear (video on paper: fibres and specks are seen right through, reference 06b)
 const HOT_HAZE = 0.2;     // per mm: light its haze turns aside on its way through (EVA: some mm from one turn to the next)
 const HOT_ASIDE = 0.45;   // how far: slope
 const HOT_GLOW = 1.0;     // it is lit from all sides, not only on its skin
@@ -118,8 +162,8 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
       n = normalize(n - vec3f(cockled * cockle(at) + matTap(F, at, 0.0).slope, 0.0)); alpha = mix(0.36, M.mat, sqrt(body)); skin = mix(0.15, 1.0, body); touch_ *= ramp(0.0, 0.07, deep);
     } else if (!gel && M.wall > 0.0) {
       // hot glue sets from outside in: a skin that is drawn into slow waves, glossy where it stayed smooth and dull where it was stretched or touched
-      let dull = ramp(0.42, 0.66, 0.6 * vnoise(at * 0.33 + 5.0) + 0.4 * vnoise(at * 1.2 + 9.0)); alpha = select(mix(M.mat, 0.13, dull), THREAD_ROUGH, uv.y > 50.0);
-      n = normalize(n - vec3f(0.055 * cockle(at * 2.1) + 0.025 * dull * cockle(at * 9.0), 0.0));
+      let dull = ramp(0.42, 0.66, 0.6 * vnoise(at * 0.33 + 5.0) + 0.4 * vnoise(at * 1.2 + 9.0)); alpha = select(mix(M.mat, 0.06, dull), THREAD_ROUGH, uv.y > 50.0);
+      n = normalize(n - vec3f(0.06 * cockle(at * 2.1) + 0.09 * cockle(at * 5.3) + 0.015 * dull * cockle(at * 9.0), 0.0));
     }
   } else {
     let q = (uv - (*m).fibre.xy) / (*m).fibre.zw;
@@ -204,12 +248,12 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   // in: bent towards the normal, and spread by what is in it
   let eta = 1.0 / ior; let ct = sqrt(max(0.0, 1.0 - eta * eta * (1.0 - c * c)));   // (0: a bubble's rim, which mirrors all)
   var t = eta * *d + (eta * c - ct) * n;
-  if (M.wall > 0.0) { let a = 2.0 * PI * walkRand(); let r = select(M.wall, HOT_ASIDE, M.kind == 2.0 && walkRand() > exp(-HOT_HAZE * deep)) * sqrt(-log(1.0 - walkRand())); t += basis(ng) * vec3f(r * cos(a), r * sin(a), 0.0); }
+  if (M.wall > 0.0) { let a = 2.0 * PI * walkRand(); let r = select(M.wall, HOT_ASIDE, M.kind == 2.0 && walkRand() > exp(-HOT_HAZE * max(0.0, deep - HOT_CLEAR))) * sqrt(-log(1.0 - walkRand())); t += basis(ng) * vec3f(r * cos(a), r * sin(a), 0.0); }
   t = normalize(t); if (dot(t, ng) > -0.05) { t = normalize(t - ng * (dot(t, ng) + 0.2)); }
   let p = *o + *d * h.t; *o = p - ng * 1e-4; *d = t;
   *thr *= exp(-eat * deep / max(0.2, -dot(t, ng)));
   if (M.kind == 2.0 && uv.y > 50.0) { *thr *= THREAD_PASS; } let touch = select(2u, 1u, walkRand() < touch_);
-  if (over.on == 0u) { over = Over(touch, p, n, ng, deep, ior, eat, film, milk, own); }
+  if (over.on == 0u) { over = Over(touch, p, n, ng, deep, ior, eat, film, milk, own); if (!film && !gel && M.wall > 0.0 && uv.y < 50.0) { lens = lensFrom(tris[i], A, p, nOut, deep); } }
   else { over.eat = (over.eat * over.deep + eat * deep) / max(over.deep + deep, 1e-4); over.deep += deep; over.own = mix(over.own, own, milk / max(milk + over.milk, 1e-4)); over.milk = 1.0 - (1.0 - over.milk) * (1.0 - milk); }
   return 1u;
 }
@@ -217,7 +261,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
 
 /** In filmAt(): what a clear body takes from light that passes on its way to a lamp. No more than its skin mirrors and its milk stops (hot glue's sends most of it on).
  *  A thread is a round rod: a lens that throws much of the light aside, so it has a shadow, clear as it is (THREAD in ./field.ts). */
-export const CLEAR_DIMS = /* wgsl */ `${WOOL_DIMS}/*?clear*/  if (matter[tris[i].mat & MAT_IX].kind == 2.0) { if (A.v0 > 50.0) { return vec4f(0.0, 0.0, 0.0, 0.5); } return vec4f(0.0, 0.0, 0.0, (*m).relief.y * (1.0 - 0.94 * exp(-matter[tris[i].mat & MAT_IX].free * select(1.0, 0.25, matter[tris[i].mat & MAT_IX].wall > 0.0) * max(0.0, A.u0 * (1.0 - u - v) + A.u1 * u + A.u2 * v)))); }/*!*/
+export const CLEAR_DIMS = /* wgsl */ `${WOOL_DIMS}/*?clear*/  if (matter[tris[i].mat & MAT_IX].kind == 2.0) { if (A.v0 > 50.0) { return vec4f(0.0, 0.0, 0.0, 0.5); } let thrown = HOT_THROWN * select(0.0, ramp(0.05, 0.6, 1.0 - normalize(A.n0 * (1.0 - u - v) + A.n1 * u + A.n2 * v).z), matter[tris[i].mat & MAT_IX].wall > 0.0); return vec4f(0.0, 0.0, 0.0, (*m).relief.y * (1.0 - (1.0 - thrown) * 0.94 * exp(-matter[tris[i].mat & MAT_IX].free * select(1.0, 0.25, matter[tris[i].mat & MAT_IX].wall > 0.0) * max(0.0, A.u0 * (1.0 - u - v) + A.u1 * u + A.u2 * v)))); }/*!*/
 `;
 
 /** In the loop over the films a ray passes, first thing: `F` is the triangle, `h` the hit. */
