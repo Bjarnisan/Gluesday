@@ -47,7 +47,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | CUT | 47 | 86 | 1 | 30 | 21 | 0 | 0 | 0 | 6 | 0 | 191 | 49 | 142 |
 | SKL | 19 | 21 | 0 | 21 | 4 | 0 | 0 | 1 | 8 | 0 | 74 | 15 | 59 |
-| PAP | 16 | 30 | 0 | 3 | 13 | 0 | 0 | 0 | 1 | 0 | 63 | 13 | 50 |
+| PAP | 17 | 30 | 0 | 3 | 13 | 0 | 0 | 0 | 1 | 0 | 64 | 13 | 51 |
 | GLU | 26 | 48 | 11 | 67 | 5 | 0 | 0 | 0 | 0 | 0 | 157 | 56 | 101 |
 | CLR | 8 | 13 | 0 | 13 | 0 | 0 | 0 | 0 | 0 | 0 | 34 | 5 | 29 |
 | RND | 86 | 64 | 5 | 8 | 13 | 0 | 0 | 1 | 4 | 1 | 182 | 48 | 134 |
@@ -57,7 +57,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 0 | 8 | 7 | 1 | 121 | 38 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 0 | 8 | 0 | 0 | 50 | 13 | 37 |
 | NFR | 50 | 20 | 2 | 39 | 3 | 1 | 2 | 33 | 4 | 0 | 154 | 22 | 132 |
-| **Total** | **506** | **402** | **28** | **258** | **62** | **2** | **2** | **52** | **32** | **2** | **1346** | **323** | **1023** |
+| **Total** | **507** | **402** | **28** | **258** | **62** | **2** | **2** | **52** | **32** | **2** | **1347** | **323** | **1024** |
 
 The counts are from 23 Dec: every row of the area sections and every line of their Superseded lists, counted by its Status word and its area prefix by a script. *Built* (RND-180, UI-123) is not a status word yet; those rows are counted in a column of their own.
 
@@ -2614,7 +2614,7 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 
 ## Paper (PAP)
 
-Paper types and how they look: texture, imperfections, light passing through, grain, thickness, and the quality of paper and print. 63 requirements (16 met, 30 partly met, 3 designed, 13 planned, 1 superseded).
+Paper types and how they look: texture, imperfections, light passing through, grain, thickness, and the quality of paper and print. 64 requirements (17 met, 30 partly met, 3 designed, 13 planned, 1 superseded).
 
 **PAP-01 · Paper types incl. the five named** — *Met* · user
 
@@ -3089,6 +3089,14 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Source: U (owner, answered on the questions page, 22 Dec).
 - Check: with no scraps the button says what to do; a sheet in under 2 s; same picture after save and open; 3D paper and Ray traced draw it.
 - Evidence: Built 22 Dec: app/src/papermill (sheets.ts, maps.ts, actions.ts, ui/DeskPaper.tsx), unit tests papermill/__tests__/sheets.test.ts. Headless: click to sheet 250 ms (longest task 229 ms), export after reopening identical pixel for pixel, three and raytrace seen tilted. Missing: a card with a photo background takes no sheet texture; a piece pasted into another card loses its sheet; not compared side by side with a photo of real handmade paper; the owner has not seen it.
+
+**PAP-64 · A magazine page is white inside, with or without a picture on it** — *Met* · deduced
+
+- Coated paper is a white sheet with its colour printed on it. A magazine page of one plain colour therefore shows white (its own inside, a slightly warm one) at the cut edge, where it is torn, along its cracked creases and on its back, just as one with a picture does. In Standard, 3D paper, Ray traced and the photo.
+- Source: Deduced from the comparison with a photo of crumpled printed paper (23 Dec), where white lines run along nearly every crease; ours, one plain colour, was taken for paper dyed all through and showed none.
+- Check: `cardSides` and `sidesOf` give a one-coloured magazine sheet the inside and the back of its paper type; cracks take the colour of that inside.
+- Evidence: `app/src/model/paperSides.ts` (`SKIN`), test `app/src/build/__tests__/paperSides.test.ts`; the cracks: `app/src/crumple/cracks.ts`, `brokenColour` in `app/src/raytrace/shape/creases.ts`, `u_core` in `app/src/render/shaders/crease.ts`.
+
 ## Glue, layer contact, glitter and stickers (GLU)
 
 Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 157 requirements (26 met, 48 partly met, 11 in progress, 67 designed, 5 planned).

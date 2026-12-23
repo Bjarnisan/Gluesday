@@ -5,6 +5,7 @@
  * line is only paler; its distance is kept as 2 x NO_CRACK_MM less itself. Pure; runs in the worker.
  */
 import type { CreaseSheet } from './format';
+import { cracksAlong, harmOf, nearBits } from './cracks';
 import { creaseLines, type CreaseLine } from './lines';
 
 export interface CreaseMap {
@@ -36,12 +37,6 @@ const FOLD_MM = 0.22;
 /** A fold keeps a fine raised (or sunk) line of its own: how steep its sides are at most, and how wide it is (mm). */
 const LINE_SLOPE = 0.42;
 const LINE_MM = 0.34;
-/** Ink cracks from this bend on (rad, in the ball); the widest crack is this wide. */
-const CRACK_FROM = 1.9;
-const CRACK_FULL = 2.7;
-const CRACK_MM = 0.55;
-
-const ramp = (a: number, b: number, v: number) => Math.min(1, Math.max(0, (v - a) / (b - a)));
 
 export function bakeSheet(s: CreaseSheet, pxPerMm = MAP_PX_PER_MM): CreaseMap {
   const W = Math.max(8, Math.round(s.w * pxPerMm)), H = Math.max(8, Math.round(s.h * pxPerMm));
@@ -241,25 +236,17 @@ function ridges(s: CreaseSheet, lines: CreaseLine[], d: Float32Array, W: number,
   }
 }
 
-/** Where the fold was sharp enough to crack the print, or to loosen the fibres of a sheet of one colour, as a distance. */
+/** Where the print cracked along the folds, or where the fibres of a sheet of one colour are loosened, as a distance. */
 function cracks(s: CreaseSheet, lines: CreaseLine[], d: Float32Array, W: number, H: number, kx: number, ky: number): void {
-  const sharp = new Float32Array(s.mat.length / 2);
+  const harm = new Float32Array(s.mat.length / 2);
   s.peak.forEach((p, k) => {
-    // the outside of a fold is stretched and cracks; the inside hardly
-    const v = ramp(CRACK_FROM, CRACK_FULL, Math.abs(p)) * (p > 0 ? 1 : 0.3);
-    if (v > 0) for (let e = 2; e < 4; e++) sharp[s.bend[k * 4 + e]] = Math.max(v, sharp[s.bend[k * 4 + e]]);
+    const v = harmOf(p);
+    if (v > 0) for (let e = 2; e < 4; e++) harm[s.bend[k * 4 + e]] = Math.max(v, harm[s.bend[k * 4 + e]]);
   });
   const { core } = s;
   const kind = (x: number, y: number) => core.data[Math.min(core.h - 1, Math.max(0, Math.floor((y / s.h) * core.h))) * core.w + Math.min(core.w - 1, Math.max(0, Math.floor((x / s.w) * core.w)))];
-  for (const line of lines)
-    for (let i = 0; i + 1 < line.pts.length; i++) {
-      const s0 = sharp[line.ids[i]], s1 = sharp[line.ids[i + 1]];
-      if (s0 <= 0 && s1 <= 0) continue;
-      const [a, b] = [line.pts[i], line.pts[i + 1]];
-      along(a[0] + s.w / 2, s.h / 2 - a[1], b[0] + s.w / 2, s.h / 2 - b[1], 1.5, W, H, kx, ky, (at, u, r, _x, _y, px, py) => {
-        const v = r - ((s0 + (s1 - s0) * u) * CRACK_MM * 0.5 - 0.05);
-        const o = at * 4 + 3, k = v < Math.min(d[o], paleMm(d[o])) ? kind(px, py) : 0;
-        if (k) d[o] = k > 1 ? paleMm(v) : v;
-      });
-    }
+  nearBits(cracksAlong(lines.map((l) => ({ pts: l.pts.map(([x, y]) => [x + s.w / 2, s.h / 2 - y]), harm: l.ids.map((i) => harm[i]) }))), W, H, kx, ky, (at, v, x, y) => {
+    const o = at * 4 + 3, k = v < Math.min(d[o], paleMm(d[o])) ? kind(x, y) : 0;
+    if (k) d[o] = k > 1 ? paleMm(v) : v;
+  });
 }
