@@ -37,6 +37,23 @@ export function waxResist(ink: InkResult, wax: InkResult, pxPerMm: number): void
   });
 }
 
+/**
+ * Felt-tip over felt-tip: paper that is wet through takes less of the same dye. Judged for each colour of the light, so another
+ * colour still mixes (blue over yellow is green). share: what it takes less where the first stroke is as deep (marks/media.ts soaking).
+ */
+export function soaked(ink: InkResult, below: InkResult, share: number): void {
+  both(ink, below, (i, j) => {
+    if (ink.rgba[i * 4 + 3] === 0 || below.rgba[j * 4 + 3] === 0) return;
+    let least = 255;
+    for (let q = 0; q < 3; q++) {
+      const v = Math.max(1, ink.rgba[i * 4 + q]) / 255, own = -Math.log(v), had = -Math.log(Math.max(1, below.rgba[j * 4 + q]) / 255);
+      if (own > 0.002) ink.rgba[i * 4 + q] = 255 * Math.pow(v, 1 - share * Math.min(1, had / own));
+      least = Math.min(least, ink.rgba[i * 4 + q]);
+    }
+    ink.rgba[i * 4 + 3] = 255 - least;
+  });
+}
+
 /** Crayon over dry paint: the hard stick touches only the ridges the brush left, and skips the hollows. */
 export function onRidges(ink: InkResult, paint: InkResult, pxPerMm: number): void {
   const r = Math.max(2, Math.round(pxPerMm * 0.45));

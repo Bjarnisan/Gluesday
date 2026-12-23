@@ -9,7 +9,8 @@ import type { PaperTypeId, Project, TextLayer } from '../model/types';
 import { hashSeed } from '../util/random';
 import { unpackStroke, type StoredStroke } from './drawing';
 import { inkOffThread } from './inkClient';
-import { onRidges, overlapping, split, waxResist } from './inkMix';
+import { onRidges, overlapping, soaked, split, waxResist } from './inkMix';
+import { penDepth, soaking } from './marks/media';
 import type { InkResult } from './inkRun';
 import type { BuiltPiece, SourceContext } from './types';
 import { paperUnder } from './written';
@@ -36,6 +37,8 @@ function keeper<T>(size: number) {
   };
 }
 
+/** Felt-tip strokes below one that are asked how wet the paper is: more would not change it. */
+const MOST_WET = 12;
 const rendered = keeper<InkResult>(1000);
 const built = keeper<BuiltPiece[]>(1500);
 
@@ -89,13 +92,16 @@ export async function buildDrawn(project: Project, layer: TextLayer, strokes: St
     // what lies under it and changes how it takes: wax repels felt-tip, dry paint only lets crayon on its ridges
     const under = stroke.t === 'felt' ? 'crayon' : stroke.t === 'crayon' ? 'poster' : null;
     const below = under ? bases.slice(0, i).filter((b) => b.stroke.t === under && overlapping(ink, b.ink)) : [];
-    const version = `draw:${layer.id}:${i}:${hash}:${hashSeed(0, JSON.stringify(stroke.on ?? []), ...below.map((b) => b.hash))}:${paper}:${pxPerMm.toFixed(3)}`;
+    const wet = stroke.t === 'felt' ? bases.slice(0, i).filter((b) => b.stroke.t === 'felt' && overlapping(ink, b.ink)).slice(-MOST_WET) : [];
+    const version = `draw:${layer.id}:${i}:${hash}:${hashSeed(0, JSON.stringify(stroke.on ?? []), ...below.map((b) => b.hash), ...wet.map((b) => b.hash))}:${paper}:${pxPerMm.toFixed(3)}`;
     const had = built.get(version);
     if (had) return had;
     let own = ink;
-    if (below.length) {
+    if (below.length || wet.length) {
       own = { ...ink, rgba: ink.rgba.slice(), map: ink.map.slice() };
       for (const b of below) (under === 'crayon' ? waxResist : onRidges)(own, b.ink, pxPerMm);
+      const less = wet.length ? soaking(penDepth(unpackStroke(stroke).color)) : 0;
+      for (const b of wet) soaked(own, b.ink, less);
     }
     const on = stroke.on ?? [];
     const hosts = on.map((h) => h.r.map((r) => r.map((v) => (v / 10) * pxPerMm)));
