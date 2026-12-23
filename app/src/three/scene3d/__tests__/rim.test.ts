@@ -7,6 +7,8 @@ import { reachOf, type CardShapeKind } from '../../../model/cardShapes';
 import { createProject, createShapeLayer } from '../../../model/factory';
 import type { Project, ShapeLayer } from '../../../model/types';
 import { ANGLES, aim, shotSize } from '../../../raytrace/photo/camera';
+import { fromScene3D } from '../../../raytrace/fromScene3d';
+import { tearBand } from '../../../raytrace/shape/bare';
 import { LIFE } from '../../../raytrace/shape/life';
 import { setSeededRandom } from '../../../util/random';
 import { SceneBuilder, type Scene3D } from '..';
@@ -103,6 +105,46 @@ describe('the edge of the card in the scene', { timeout: 90000 }, () => {
     let foot = Infinity;
     for (let k = 2; k < beside.length; k += 3) foot = Math.min(foot, beside[k]);
     expect(foot).toBeLessThan(0.1);
+  });
+});
+
+describe('a torn card in a photo (CUT-197)', { timeout: 90000 }, () => {
+  const torn = async (shape: CardShapeKind | null): Promise<Project> => {
+    const p = await card(shape, 0.5, 0.5);
+    p.background = { ...p.background, edge: 'torn', color: '#b3202a', paper: { ...p.background.paper, type: 'construction' } };
+    return p;
+  };
+  for (const kind of [null, 'heart'] as const) it(`${kind ?? 'rectangle'}: thin where its skin came away, whole everywhere else, and bare there`, async () => {
+    const s = scene(await torn(kind), true), c = s.sheets[0], { position: p, uv, index, groups } = c.mesh, t = c.tear!;
+    // (front and back of a spot have the same uv)
+    const below = new Map<string, number>(), spot = (v: number): string => `${uv[2 * v]},${uv[2 * v + 1]}`, of = (g: number): Set<number> => new Set(index.subarray(groups[g].start, groups[g].start + groups[g].count));
+    for (const v of of(1)) below.set(spot(v), p[3 * v + 2]);
+    const band: number[] = [], skin: number[] = [];
+    for (const v of of(0)) {
+      const b = tearBand(t, uv[2 * v] * s.widthMm, -uv[2 * v + 1] * s.heightMm), left = (p[3 * v + 2] - below.get(spot(v))!) / s.cardThicknessMm;
+      if (b.back > 0) continue;
+      if (b.front > 0.5) skin.push(left);
+      else if (b.gap > 0.25 && b.front < -0.2) band.push(left);
+    }
+    expect(band.length).toBeGreaterThan(200);
+    expect(band.reduce((a, b) => Math.max(a, b), 0)).toBeLessThan(0.99);
+    expect(band.reduce((a, b) => a + b, 0) / band.length).toBeLessThan(0.75);
+    expect(skin.reduce((a, b) => Math.min(a, b), 9)).toBeGreaterThan(0.99);
+    // what the tracer gets: the band has a paler colour of its own, and front and band together are the face
+    const rt = fromScene3D(s, { quality: 'photo', ground: { color: [0.5, 0.5, 0.5] }, view: { x: 0, y: 0, width: s.widthMm, height: s.heightMm } as never, seed: 1 });
+    const [front, , bare] = rt.meshes.slice(1), was = rt.materials[front.material], is = rt.materials[bare.material];
+    expect(front.indices.length + bare.indices.length).toBe(groups[0].count);
+    expect(bare.indices.length).toBeGreaterThan(300);
+    expect(is.color[1]).toBeGreaterThan(was.color[1]);
+    expect(is.color[0]).toBeGreaterThan(2 * is.color[1]); // (still red)
+  });
+
+  it('the live view and a card that was cut have none of it', async () => {
+    const p = await torn(null), live = scene(p).sheets[0];
+    expect([live.tear, live.material.tornBandMm]).toEqual([undefined, 0]);
+    p.background = { ...p.background, edge: 'scissors' };
+    const cut = scene(p, true).sheets[0];
+    expect([cut.tear, cut.material.tornBandMm]).toEqual([undefined, 0]);
   });
 });
 
