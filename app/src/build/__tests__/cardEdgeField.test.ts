@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { cardTearKey, tearCard } from '../../cut/cardTear';
+import { cardTearKey, tearCard, type CardSide } from '../../cut/cardTear';
 import type { Ring } from '../../geometry/polygon';
 import { createProject } from '../../model/factory';
 import type { PaperParams } from '../../model/types';
@@ -10,7 +10,7 @@ import { cardEdgeField, type CardEdgeField } from '../cardEdgeField';
 import { TORN_LINE_BIAS } from '../rasterize';
 
 const W = 700, H = 500, MM = 10;
-const tear = (skill = 0.25) => tearCard({ widthPx: W, heightPx: H, pxPerMm: MM, skill, seed: 5, paper: { type: 'cardstock', tint: null, printMode: 'photo', halftoneLpi: 150, wrinkle: 0, aging: 0 } as PaperParams });
+const tear = (skill = 0.25, whole?: CardSide[]) => tearCard({ whole, widthPx: W, heightPx: H, pxPerMm: MM, skill, seed: 5, paper: { type: 'cardstock', tint: null, printMode: 'photo', halftoneLpi: 150, wrinkle: 0, aging: 0 } as PaperParams });
 
 /** The texel for a card pixel, as render/shaders/cardTear.ts finds it. */
 function at(f: CardEdgeField, x: number, y: number, side: 0 | 1 | 2 | 3): number[] {
@@ -64,6 +64,20 @@ describe('the torn edge of the card for the graphics card', () => {
       if (line > 40 && skin > 30) expect(end, `${x},${y} far from the tear`).toBeGreaterThan(20);
     }
     expect(seen).toBeGreaterThan(150);
+  });
+
+  it('from behind the skin is missing where it is whole in front, and nowhere along a side that is not torn', () => {
+    const o = tear(0.25, ['left']), mm = o.pxPerMm, front = cardEdgeAt({ ...o, shaped: false, torn: true }), back = cardEdgeAt({ ...o, behind: true, shaped: false, torn: true });
+    let band = 0, none = 0;
+    for (let y = 12; y < H - 12; y += 5) for (let x = 0.5; x < W; x += x < 30 || x > W - 60 ? 1 : 40) {
+      const r = front(0, x, y), end = front(1, x, y) + TORN_LINE_BIAS, gap = (Math.max(0, r) - end) / mm;
+      expect(back(0, x, y)).toBe(front(0, x, y));
+      if (end > 20) continue;
+      if (gap > 0.35) (expect(back(2, x, y) + front(2, x, y), `${x},${y}`).toBeCloseTo(-1, 1), band++);
+      else if (gap < 0.02) (expect(back(2, x, y)).toBeGreaterThan(-0.05), none++);
+    }
+    expect(band).toBeGreaterThan(200);
+    expect(none).toBeGreaterThan(200);
   });
 
   it('is made once per card; while a slider is dragged the old one stays until the hand rests', async () => {
