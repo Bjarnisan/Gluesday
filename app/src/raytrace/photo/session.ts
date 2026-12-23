@@ -31,6 +31,7 @@ export async function openStudio(project: Project, needs?: ReturnType<typeof nee
   needs ??= pages ? new Set(pages.flatMap((p) => [...needsOfCard(p, true)])) : needsOfCard(project);
   tracerSoon(needs); // (the driver builds the shader meanwhile)
   const off = createOffscreenEngine(true);
+  off.engine.shapes = true;
   try {
     off.engine.setProject(project);
     const { renderer, input } = await off.engine.readyToDraw(project, false);
