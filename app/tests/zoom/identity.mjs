@@ -94,7 +94,7 @@ function makeProbe(name) {
 }
 
 // ------------------------------------------------------------------------------------------------ page side
-/** Runs in the page: every GL read and render happens before the first await, then the hashing. */
+/** Runs in the page: once the picture is finished, every GL read and render happens before the next await, then the hashing. */
 async function capturePage(spec) {
   const e = window.__engine, r = e.renderer, gl = r.kit.gl;
   await e.whenWarm();
@@ -102,6 +102,12 @@ async function capturePage(spec) {
   const cm = await import('/src/model/capture.ts');
   const project = e.project;
   const input = e.renderInput(project);
+  // The finished picture, not a stand-in: the same question that a saved file asks (src/render/onItsWay.ts).
+  const { drawAfresh, drawWhole, lacksOf } = await import('/src/render/onItsWay.ts');
+  const ready = await drawWhole(() => r, () => { r.invalidate(); r.render(input, 1); }, { again: 5, limitMs: 120000 });
+  if (ready.lacks.length) throw new Error(`GATE: the picture is not finished, still missing: ${ready.lacks.join(', ')}`);
+  await e.whenIdle();
+  drawAfresh(r);
   const out = { renders: {}, exports: {}, present: {}, env: window.__zk.env() };
   const jobs = [];
   // (the order of the keys below is the order of the golden file)
@@ -225,6 +231,7 @@ async function capturePage(spec) {
     out.present[`zoom-${zoom}`] = rec;
     jobs.push(hex(iu).then((h) => { rec.sha256Interior = h; }), hex(ru).then((h) => { rec.sha256Ring = h; }));
   }
+  if (lacksOf(r).length) throw new Error(`GATE: a stand-in was drawn during the capture, missing: ${lacksOf(r).join(', ')}`);
   await Promise.all(jobs);
   e.requestRender();
   return out;

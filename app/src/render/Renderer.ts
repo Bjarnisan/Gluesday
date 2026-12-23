@@ -14,6 +14,7 @@
  * at specular highlights); attachment 1 is the height (mm above the table) premultiplied by coverage.
  */
 import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, RenderLayer, RigGpu } from './contracts';
+import type { Lacks } from './onItsWay';
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
 import type { BuiltPiece } from '../build/types';
 import type { CutToolId, PaperParams, PaperType, PaperTypeId, PrintModeId, Project, TapeKind } from '../model/types';
@@ -608,8 +609,10 @@ export class Renderer {
     const need = piecePathNeedsFull({ printId: PRINT_ID[print], backPrint: getPaperSurface(paper.id).backPrint, sparkle: paper.sparkle ?? 0, transmit, clear });
     if (!need) return lean;
     if (!this.deferFullPiece || this.kit.isReady(...PIECE_FULL)) return this.kit.program(...PIECE_FULL);
-    if (this.fullPieceFailed) return lean;
-    this.missedFullPiece = true;
+    if (this.fullPieceFailed) {
+      this.lacks.set(`the shader '${PIECE_FULL[0]}'`, null);
+      return lean;
+    }
     this.standInDrawn = true;
     this.fullPieceWait ??= this.kit.programAsync(...PIECE_FULL).then(
       () => {
@@ -622,13 +625,20 @@ export class Renderer {
         if (!this.kit.gl.isContextLost()) console.error('[renderer] full piece program', e);
       },
     );
+    this.lack(`the shader '${PIECE_FULL[0]}'`, this.fullPieceWait);
     return lean;
   }
 
   /** Draw with the lean piece program while the full one compiles, instead of waiting for it (the Engine sets this). */
   deferFullPiece = false;
-  /** Set by a draw that used the lean program in the full one's place (an export then waits and draws again). */
+  /** Set by a draw that did without something still on its way, such as the full piece program (an export then waits and draws again). */
   missedFullPiece = false;
+  /** What that was, by name (render/onItsWay.ts: a file and the gates ask there whether a picture is finished). */
+  readonly lacks: Lacks = new Map();
+  protected lack(what: string, until: Promise<unknown>): void {
+    this.missedFullPiece = true;
+    this.lacks.set(what, until);
+  }
   private fullPieceWait: Promise<void> | null = null;
   private fullPieceFailed = false;
   /** The new torn edge of the card that a draw did without (cardTearTex.ts). */
@@ -2222,7 +2232,7 @@ export class Renderer {
         this.invalidate();
       }));
     }
-    if (this.tearWait) this.missedFullPiece = true;
+    if (this.tearWait) this.lack('the torn edge of the card', this.tearWait);
     // ---- table (also under a hole burnt through the card: without a table in the picture, the cutting mat lies there)
     const burntThrough = hasHoles(project.burn);
     const keepAround = !!project.crease && wavyEdge(project)?.in === 'scene';
@@ -2448,6 +2458,7 @@ export class Renderer {
     this.copyHeight(f, null);
 
     const ctx: PassContext = {
+      lack: (what, until) => this.lack(what, until),
       gl,
       kit,
       target: f.acc,

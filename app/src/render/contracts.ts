@@ -220,6 +220,8 @@ export interface PassContext {
   env?: { tex: WebGLTexture; floor: readonly number[]; m: ArrayLike<number> };
   /** The frame's layers in draw order (hot glue is pressed flat by pieces lying on it and steps over pieces under it). */
   layers?: readonly RenderLayer[];
+  /** Something is drawn in a simpler way for now, `until` it has come: a file waits for it and draws again (render/onItsWay.ts). */
+  lack?: (what: string, until: Promise<unknown>) => void;
 }
 
 /** Textures of a piece, uploaded by the renderer. */

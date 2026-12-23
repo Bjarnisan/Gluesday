@@ -17,6 +17,7 @@
 import type { GLKit } from '../render/glkit';
 import type { LightInfo, RenderInput, RenderLayer } from '../render/contracts';
 import type { Scene3D } from '../three/scene3d/types';
+import type { Lacks } from '../render/onItsWay';
 import type { RenderResult, ViewState } from '../render/Renderer';
 import type { Flame } from '../candle/flame';
 import type { PageId } from '../model/pages';
@@ -103,6 +104,8 @@ export interface EngineRenderer {
   /** render/Renderer.ts pieceFor: draw without a feature while its program compiles, never wait for it on the main thread. */
   deferFullPiece?: boolean;
   missedFullPiece?: boolean;
+  /** What the draws did without, by name (render/onItsWay.ts). */
+  lacks?: Lacks;
   pieceWait?(): Promise<void> | null;
   pieceStandIn?(): boolean;
   /** The card is about to be crumpled: compile what draws its creases, without holding up the page. */

@@ -33,6 +33,18 @@ export function onHotGlueReady(fn: () => void): () => void {
   listeners.add(fn);
   return () => void listeners.delete(fn);
 }
+/** Resolves when every shape asked for has come: a picture drawn without one says so (render/onItsWay.ts). One promise for all who ask. */
+let allCome: Promise<void> | null = null;
+export function hotSimReady(): Promise<void> {
+  return (allCome ??= new Promise((come) => {
+    const off = onHotGlueReady(() => {
+      if (asked.size) return;
+      off();
+      allCome = null;
+      come();
+    });
+  }));
+}
 /** Counts up with every shape that comes: a map made with shapes missing is made again when this has changed. */
 export const hotSimGeneration = (): number => gen;
 
