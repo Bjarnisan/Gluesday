@@ -22,10 +22,13 @@ uniform float u_Tw, u_dyeP, u_sssMm, u_sssWrap, u_edgeGlow, u_glueT;   // sheet 
 uniform float u_tearFiber, u_tearCore, u_cockle, u_stiff, u_metal, u_sparkle;
 uniform float u_foil;          // foil only: how deep its creases are; u_crumple then holds the facet field (Renderer foilRelief)
 uniform vec4 u_surfH;           // bump amplitudes (mm): tooth, fibres, flecks, cells
+uniform float u_warpMm;          // length of the slow wander, as a floc size (sheetWarp)
+uniform float u_twoTaps;         // 1 = two copies of the tile over each other, 0 = one (ruled lines: they would make a moire)
 uniform vec4 u_surfHd;          // relief seen by DIFFUSE light: u_surfH x the sheet's lateral-diffusion MTF
 uniform vec4 u_surfA;           // albedo: formation density (KM), light inclusions, dark inclusions, large mottle (x strength)
 uniform vec4 u_surfA2;          // tooth density (KM, x strength), white formation (x strength), gloss mottle, peel slope RMS
 uniform vec2 u_fine;            // undyed specks of a deep coloured sheet; share of fine fibre in the grain; 0 = none
+uniform float u_flocDye;        // how much more and less dye lies in a floc (KM density); 0 = plain light and dark only
 uniform vec4 u_mottle;          // share of that density that is dye; how much of it is plain light and dark (white: +, dyed: -); the tooth's part in that (x); shade of this piece (x)
 uniform sampler2D u_paperTex2;  // 1024^2 tileable formation: R flocs, G mottle, BA coating peel slope (mipmapped)
 uniform float u_formMm;         // floc size (mm); u_paperTex2 tile = 8 x u_formMm
@@ -55,7 +58,7 @@ uniform vec3 u_cam;      // camera position in mm (canvas mm x,y; height z)
 export const PAPER_SURFACE = /* glsl */ `
 // means of the baked inclusion fields as paperSurf reads them (max of two taps). Re-measure after
 // changing BAKE_FS (measured E[max(a, 0.85 b)] at mip 0-3: G 0.059-0.056, B 0.015; ~1.8 x the means)
-const float FIBL_MEAN = 0.058;
+const float FIBL_MEAN = 0.048;
 const float FIBD_MEAN = 0.015;
 
 // g: relief slope (specular + diffuse), gd: relief slope that diffuse light sees (lateral transport
@@ -76,7 +79,8 @@ vec2 grainToPmm(vec2 v) { return v.x * u_grainV + v.y * vec2(-u_grainV.y, u_grai
  */
 vec2 sheetWarp(vec2 q) {
   // (read at half its flocs, so it bends the texture by a few percent and never smears it)
-  return textureLod(u_paperTex2, q / (u_formMm * 57.0) + vec2(0.31, 0.77), 6.0).rg - 0.5;
+  // (a length of its own, not that of the clouds: where those are small, it would stretch the fibres into planks)
+  return textureLod(u_paperTex2, q / (u_warpMm * 57.0) + vec2(0.31, 0.77), 6.0).rg - 0.5;
 }
 
 PSurf paperSurf(vec2 pmm, float pixMm) {
@@ -87,7 +91,7 @@ PSurf paperSurf(vec2 pmm, float pixMm) {
   float tile = u_fibScale * 48.0;
   float tile2 = tile * 0.77;
   mat2 R2 = mat2(0.9945, 0.1045, -0.1045, 0.9945);   // 6 deg: both taps keep the fibres along the grain
-  vec2 uv1 = q / tile + s.wq * 0.3;
+  vec2 uv1 = q / tile + s.wq * 0.3 * u_twoTaps;        // (ruled lines stay straight)
   vec2 uv2 = R2 * q / tile2 + vec2(0.31, 0.57) - s.wq.yx * 0.3;
   float d = max(pixMm, tile / 1024.0);
   vec2 g1 = vec2(pixMm / tile, 0.0), g1y = vec2(0.0, pixMm / tile);
@@ -98,26 +102,27 @@ PSurf paperSurf(vec2 pmm, float pixMm) {
   vec4 b0 = textureGrad(u_paperTex, uv2, g2, g2y);
   vec4 bx = textureGrad(u_paperTex, uv2 + R2 * vec2(d / tile2, 0.0), g2, g2y);
   vec4 by = textureGrad(u_paperTex, uv2 + R2 * vec2(0.0, d / tile2), g2, g2y);
-  float h0 = surfH(a0) + surfH(b0) * 0.8;
-  float hx = surfH(ax) + surfH(bx) * 0.8;
-  float hy = surfH(ay) + surfH(by) * 0.8;
+  float k2 = 0.8 * u_twoTaps;
+  float h0 = surfH(a0) + surfH(b0) * k2;
+  float hx = surfH(ax) + surfH(bx) * k2;
+  float hy = surfH(ay) + surfH(by) * k2;
   s.h = h0;
   s.g = grainToPmm(vec2(hx - h0, hy - h0) / d);
-  float d0 = surfHd(a0) + surfHd(b0) * 0.8;          // same 6 taps: 6 extra dot4, no new taps
-  float dx = surfHd(ax) + surfHd(bx) * 0.8;
-  float dy = surfHd(ay) + surfHd(by) * 0.8;
+  float d0 = surfHd(a0) + surfHd(b0) * k2;          // same 6 taps: 6 extra dot4, no new taps
+  float dx = surfHd(ax) + surfHd(bx) * k2;
+  float dy = surfHd(ay) + surfHd(by) * k2;
   s.gd = grainToPmm(vec2(dx - d0, dy - d0) / d);     // relief that diffuse light sees (lateral transport low-pass)
   s.cav = (surfHd(textureGrad(u_paperTex, uv1, g1 * 4.0, g1y * 4.0)) - surfHd(a0)) / (2.0 * d);
-  s.fibL = clamp(max(a0.g, b0.g * 0.85), 0.0, 1.0);
-  s.fibD = clamp(max(a0.b, b0.b * 0.85), 0.0, 1.0);
-  s.tooth = clamp((a0.r + b0.r - 1.0) * 1.4 + 0.5, 0.0, 1.0);
+  s.fibL = clamp(max(a0.g, b0.g * 0.85 * u_twoTaps), 0.0, 1.0);
+  s.fibD = clamp(max(a0.b, b0.b * 0.85 * u_twoTaps), 0.0, 1.0);
+  s.tooth = clamp((a0.r - 0.5 + (b0.r - 0.5) * u_twoTaps) * 1.4 + 0.5, 0.0, 1.0);
   s.cell = 0.5 * (a0.a + b0.a);
   return s;
 }
 
 /**
  * Formation / mottle / coating peel from u_paperTex2 (tile 8 x u_formMm), two taps: the second
- * smaller (0.61) and turned 6 deg so the tiles never line up; the first is domain-warped by a third,
+ * smaller (0.61) and turned 37 deg so the tiles never line up; the first is domain-warped by a third,
  * coarse tap (3.7 x the tile) so its lattice does not repeat either. q = grain-space mm.
  * f: formation 0..1 (mean 0.5, SD ~0.18; high = floc), m: mottle 0..1 (raw),
  * peel: coating slope (unit RMS per component, piece-mm frame), peelVis: resolved fraction of the peel.
@@ -127,13 +132,16 @@ PForm paperForm(vec2 q, vec2 wq, float pixMm) {
   PForm r;
   float tile = u_formMm * 8.0;
   float tile2 = tile * 0.61;
-  mat2 R6 = mat2(0.9945, 0.1045, -0.1045, 0.9945);
-  vec4 B = textureGrad(u_paperTex2, R6 * q / tile2 + vec2(0.43, 0.19), vec2(pixMm / tile2, 0.0), vec2(0.0, pixMm / tile2));
+  mat2 R6 = mat2(0.8, 0.6, -0.6, 0.8);     // (well turned: the lumps have next to no direction, and two tiles at an angle do not repeat together)
+  vec2 far = wq * 0.7;
+  vec4 B = textureGrad(u_paperTex2, R6 * q / tile2 + vec2(0.43, 0.19) - far.yx, vec2(pixMm / tile2, 0.0), vec2(0.0, pixMm / tile2));
+  B.ba = (B.ba - 0.5) * R6 + 0.5;          // (its slopes turned back)
   // the main tap is domain-warped by the same texture 3.7x larger (flocs ~15 mm apart, displaced
   // ~+-3 mm): its 8 x formMm lattice no longer repeats across a card (critic paper-H)
-  vec4 A = textureGrad(u_paperTex2, q / tile + wq * 0.55, vec2(pixMm / tile, 0.0), vec2(0.0, pixMm / tile));
+  vec4 A = textureGrad(u_paperTex2, q / tile + far, vec2(pixMm / tile, 0.0), vec2(0.0, pixMm / tile));
   // two independent fields: re-normalise the blend to the baked contrast
-  r.f = 0.5 + ((A.r - 0.5) * 0.62 + (B.r - 0.5) * 0.38) * 1.375;
+  // (and stronger in one place than in another, as the slow wander goes: a sheet as lumpy everywhere looks printed)
+  r.f = 0.5 + ((A.r - 0.5) * 0.62 + (B.r - 0.5) * 0.38) * 1.375 * clamp(1.0 + 2.0 * wq.x, 0.5, 1.5);
   r.m = A.g * 0.65 + B.g * 0.35;
   vec2 pq = (A.ba + B.ba - 1.0) * 5.657;      // (v-0.5)*8 per tap, /sqrt(2): unit RMS
   r.peel = grainToPmm(pq);

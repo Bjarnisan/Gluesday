@@ -32,6 +32,7 @@ import { useToolPrefs } from '../panels/toolPrefs';
 import { requestEditMode } from './ModeSwitch';
 import { tidyItems, wholeDeskItem } from '../../desk/ui/actions';
 import { crumpleItems } from '../../crumple/actions';
+import { showCardShape } from '../cardShape/ops';
 import { AiStatusDialog } from '../dialogs/AiStatusDialog';
 import { useInterfaceLevel } from '../level/useInterfaceLevel';
 import { LevelSwitch } from '../level/LevelSwitch';
@@ -42,6 +43,8 @@ import { T as QUICK_TEXT } from '../../quick/text';
 import './menus.css';
 import { motionMenuItems } from './motionItems';
 import { useMotionSettings } from '../../fx/settings';
+import { handsMenuItems } from './handsItems';
+import { useHands } from '../../hands/settings';
 import { catMenuItems } from './catItems';
 import { BURN_TEXT, burnEdges, holdMatch } from '../../burn/session';
 import { SPILL_TEXT, spillCocoa } from '../../spill/session';
@@ -86,6 +89,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
   const desk = useStore((s) => s.project.desk);
   const opening = useStore((s) => s.project.opening);
   const motion = useMotionSettings();
+  const hands = useHands();
   const cat = useCat();
   const alive = useAlive((s) => s.welcome);
   const siblingOn = useSibling((s) => s.on);
@@ -101,10 +105,11 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'drawing', label: 'Turn a drawing into paper…', icon: 'scissors', action: () => void startDrawing(), hint: 'A photo or scan of a drawing becomes paper pieces on this card' },
         { id: 'open', label: 'Open…', icon: 'open', accel: 'Ctrl+O', action: A.openProjectDialog, hint: 'Open a card saved in the projects folder' },
         { id: 'sep1', label: '', separator: true },
-        { id: 'save', label: 'Save', icon: 'save', accel: 'Ctrl+S', action: () => void A.save(), hint: 'Keeps the card with all photos, cut-outs and references' },
+        { id: 'save', label: 'Save', icon: 'save', accel: 'Ctrl+S', action: () => void A.save(), hint: 'Your own card, with everything: all photos, the mood board and the undo history' },
         { id: 'saveas', label: 'Save as…', icon: 'duplicate', accel: 'Ctrl+Shift+S', action: A.saveAs },
         { id: 'sep2', label: '', separator: true },
-        { id: 'download', label: 'Download project file', icon: 'download', action: () => void A.downloadProject(), hint: 'Save a .gluesday file (project + photos + references) anywhere you like' },
+        { id: 'download', label: 'Download my card file', icon: 'download', action: () => void A.downloadProject(), hint: 'Your own .gluesday file, to keep anywhere you like. It holds everything: all photos (also the ones you took off the card), the mood board and the undo history' },
+        { id: 'give', label: 'A copy to give to somebody…', icon: 'export', action: A.giveCopy, hint: 'A .gluesday file with only the card as it is now: no undo history, no unused photos, no mood board' },
         { id: 'openfile', label: 'Open project file…', icon: 'upload', accel: 'Ctrl+Shift+O', action: () => void A.openProjectFromFile(), hint: 'Open a .gluesday (or older .xmascard) file from your computer' },
         { id: 'sep3', label: '', separator: true },
         { id: 'import', label: 'Import photos…', icon: 'image', accel: 'Ctrl+I', action: () => void A.importPhotos() },
@@ -173,6 +178,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
             action: () => A.applyProjectStyle(s.id),
           }),
         ),
+        { id: 'card-shape', label: 'Card shape…', icon: 'shape', action: showCardShape },
         { id: 'sep', label: '', separator: true },
         // the app's own look, inline (a submenu off a full-width row has nowhere good to open)
         { id: 'h2', label: 'App look (UI theme) — menus & panels only', heading: true },
@@ -207,6 +213,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         A.handCursorsMenuItem(handCursors),
         appLook,
         ...motionMenuItems(motion),
+        ...handsMenuItems(hands),
         { id: 'sepr', label: '', separator: true },
         ...A.rendererMenuItems({ wanted: rendererWanted, canOrbit, tilted, problems: rendererProblems }),
         { id: 'take-photo', label: 'Take a photo…', icon: 'camera', action: () => useStore.getState().openDialog('take-photo'), hint: 'Your card on its table, lit and photographed like a real one' },

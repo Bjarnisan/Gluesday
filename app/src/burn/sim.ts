@@ -239,8 +239,15 @@ export class Sim {
   cardGone(): number {
     let n = 0;
     for (let i = 0; i < this.w * this.h; i++) if (this.f[0][i] < HOLE_F) n++;
-    return n / (this.w * this.h);
+    return n / this.cardCells();
   }
+
+  /** How many cells the card has: fewer than the grid when it is not a rectangle (grid.ts lays it out before the fire starts). */
+  cardCells(): number {
+    if (!this.cells) for (const m of this.mat[0]) if (m) this.cells++;
+    return this.cells || this.w * this.h;
+  }
+  private cells = 0;
 
   /** One moment of a match held to the card. Past MOST the fire goes out, whatever the hand does: true = spent. */
   stepHeld(dt: number, flames: Flame[], wind: number): boolean {

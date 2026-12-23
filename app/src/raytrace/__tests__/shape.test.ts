@@ -115,6 +115,34 @@ describe('the bodies of a final picture', { timeout: 90000 }, () => {
     expect(rise[1]).toBeLessThan(0.7);
   });
 
+  it('come up in one place on some pieces, more of them the clumsier the hand, and never when the slider or a perfect hand says so', async () => {
+    const i = await input(0.5), p = i.layers[0].built!.pieces[0], edge = (u: number, v: number): number => Math.min(u, 60 - u, -v, 40 + v);
+    const share = (skill: number, lift: number): { n: number; tops: number[] } => {
+      const tops: number[] = [];
+      for (let seed = 0; seed < 300; seed++) {
+        const q = { ...p, seed: seed * 7919 + 3, look: { ...p.look, glue: { ...p.look.glue, type: 'glue-stick' as const, lift } } };
+        const up = LIFE.comesUp(q, { mm: 60 / p.width, skill, peak: 0.1, at: [0.2, -0.2], edge });
+        if (!up) continue;
+        tops.push(up(0.2, -0.2));
+        // (one corner, not the piece)
+        expect(up(30, -20)).toBe(0);
+        expect(up(59, -39)).toBe(0);
+      }
+      return { n: tops.length / 300, tops };
+    };
+    const [daycare, weekend, master, perfect] = [0, 0.5, 0.75, 1].map((s) => share(s, 0.06));
+    expect(daycare.n).toBeGreaterThan(1.5 * weekend.n);
+    expect(weekend.n).toBeGreaterThan(0.17);
+    expect(weekend.n).toBeLessThan(0.4);
+    expect(master.n).toBeLessThan(0.6 * weekend.n);
+    expect(perfect.n).toBe(0);
+    expect(share(0, 0).n).toBe(0);
+    expect(Math.min(...weekend.tops)).toBeGreaterThan(0.6);
+    expect(Math.max(...weekend.tops)).toBeGreaterThan(1.8);
+    expect(Math.max(...weekend.tops)).toBeLessThan(3.1);
+    expect(mean(master.tops)).toBeLessThan(mean(weekend.tops));
+  });
+
   it('bend the card as the one sheet of all modes says, once, and again when the hand changes', async () => {
     const p = createProject({ dpi: 100 });
     p.id = 'bare';

@@ -30,7 +30,7 @@ import { FlatPainter } from './flat';
 import { Table } from './table';
 import { fadeAt, ROUND_IT, WorkDesk } from './workDesk';
 import { deskLightFor, surfaceForView } from '../../render/deskPass';
-import { liesOnMat } from '../../render/deskSheet';
+import { liesOnMat, matInPicture, paintMatUnder } from '../../render/deskSheet';
 import { photographTilted, wholeWindow } from '../../render/tiltedLook';
 import { computeLight } from '../../render/light';
 import { DeskThings } from './desk';
@@ -207,7 +207,12 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const onTable = layoutOf(project).surround === 'table' || hasHoles(project.burn);
     const scene = this.sceneFor(input, light, cam, reg.w / ((reg.cx1 - reg.cx0) * (25.4 / project.canvas.dpi)));
     // (only a hole burnt through: the cutting mat lies there, as in the flat view)
-    this.setTable(scene, project, onTable ? (layoutOf(project).surround === 'table' ? project.background.surface : 'cutting-mat') : null, 200);
+    const under = matInPicture(project) ? paintMatUnder(this.kit, input, light, [reg.cx0, reg.cy0], reg.w, reg.h, reg.scale) : null;
+    const mat = under && new THREE.ExternalTexture(under.textures[0]);
+    // (a big card in a narrow or a wide picture shows more of it)
+    const [rx0, ry0, rx1, ry1] = layoutOf(project).frameRect, { widthPx, heightPx, dpi } = project.canvas;
+    const reach = Math.max(200, (25.4 / dpi) * Math.max(-rx0, -ry0, rx1 - widthPx, ry1 - heightPx) + 20);
+    this.setTable(scene, project, onTable ? (mat ? 'cutting-mat' : project.background.surface) : null, reach, 0, mat);
     this.work.show(null);
     this.sheets.showCardEdge(onTable);
     this.desk.show(null);
@@ -232,6 +237,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const [fx0, fy0, fx1, fy1] = layoutOf(project).frameRect;
     const seen: Bounds2 = this.want.spread ? b : { x0: fx0 * k, x1: fx1 * k, y0: -fy1 * k, y1: -fy0 * k };
     const sum = this.accumulate(scene, [reg.cx0, reg.cy0, reg.cx1, reg.cy1].map((v) => v.toFixed(3)).join(), reg.w, reg.h, aim, shadowBounds(seen, scene));
+    mat?.dispose();
+    under?.dispose();
     const around = this.surround(input, scene.topMm, cardThick);
     f.acc.bind();
     f.acc.bindDrawBuffers([true, true]);
@@ -290,7 +297,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     );
     this.flats.sync(scene, drawn, pxPerMm, films);
     this.three.resetState();
-    const changed = this.sheets.sync(scene, films);
+    const changed = this.sheets.sync(scene, films, input.project);
     this.scene = { key, built, pose: pose?.key, scene, epoch: (old?.epoch ?? 0) + (changed ? 1 : 0) };
     this.info3.sceneMs = performance.now() - t0;
     // room and bounce
@@ -315,10 +322,10 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     return scene;
   }
 
-  private setTable(s: Scene3D, project: RenderInput['project'], surface: string | null, reach: number, fade = 0): void {
+  private setTable(s: Scene3D, project: RenderInput['project'], surface: string | null, reach: number, fade = 0, mat: THREE.Texture | null = null): void {
     if (!surface) return this.table.set(null);
     if (!this.noise3 || this.noise3.sourceTexture !== this.noise) this.noise3 = new THREE.ExternalTexture(this.noise);
-    this.table.set({ surface, noise: this.noise3, widthMm: s.widthMm, heightMm: s.heightMm, reach, fade, turn: tablePlacement(project.id, s.widthMm, s.heightMm).turn });
+    this.table.set({ surface, mat, noise: this.noise3, widthMm: s.widthMm, heightMm: s.heightMm, reach, fade, turn: tablePlacement(project.id, s.widthMm, s.heightMm).turn });
   }
 
   /** What shows where there is no paper. */
@@ -513,15 +520,11 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.pending = null;
     // (a card that is opening is another scene in every frame: one pass each, or it stutters)
     if (opts.interacting && this.pose) this.want.first = 1;
-    this.surface = view.workSurface;
     const tilt = this.drawTilted(input, view.orbit, w, h, w / h, 12, view.desk);
     if (opts.interacting) this.pending = null;
     const { frame, capture } = this.photograph(input, tilt);
     this.present(...wholeWindow(frame, input, view, capture));
   }
-
-  /** The mat of the view that was drawn last: a picture of the tilted view has the same. */
-  private surface: ViewState['workSurface'];
 
   /** The tilted view as a picture: from the same place, its frame drawn round what of the card shows in the window. */
   orbitToPixels(input: RenderInput, shot: OrbitShot, w: number, h: number, quality: ExportQuality = 'final'): PixelImage {
@@ -558,7 +561,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const { light, cam } = this.sceneLight(input, cardThick);
     const scene = this.sceneFor(input, light, cam, pxPerMm);
     this.sheets.showCardEdge(true);
-    const mat = liesOnMat(project) ? surfaceForView(this.surface, project.canvas) : null;
+    const mat = liesOnMat(project) ? surfaceForView(input.workSurface, project.canvas) : null;
     this.setTable(scene, project, mat ? null : project.background.surface, 900, fadeAt(orbit.tiltDeg));
     // (a card that is not one of ours, the pop-up, stands in the middle of it)
     const [mx, my] = this.pose?.desk ?? (this.pose && mat ? [scene.camera.target[0] - mat.mat.cx, scene.camera.target[1] + mat.mat.cy] : [0, 0]);

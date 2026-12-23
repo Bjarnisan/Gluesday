@@ -52,12 +52,21 @@ export const PAPER_GRAIN: Readonly<Record<PaperTypeId, PaperGrain>> = {
   cardboard: G(0.7, true, 1.8, 1.5, 2, 2.5),
   tissue: G(0.9, true, 1.2, 1.3, 1.4, 2.5),
   watercolor: G(0.2, true, 1.05, 1.1, 1.2, 1.4),
+  'watercolor-smooth': G(0.2, true, 1.05, 1.1, 1.2, 1.4),
+  'watercolor-rough': G(0.2, true, 1.05, 1.1, 1.2, 1.4),
   handmade: G(0, false, 1.15, 1.15, 1.4, 1.4),
   foil: G(0, false, 1, 1, 1, 1),
   glitter: G(0.1, false, 1.05, 1.05, 1.2, 1.3),
   vellum: G(0.3, false, 1.1, 1.1, 1.3, 1.5),
   wrapping: G(1, false, 2.8, 2, 2.5, 3.2),
   parchment: G(0.4, true, 1.4, 1.3, 1.5, 2),
+  recycled: G(0.5, false, 1.5, 1.3, 1.6, 2),
+  // (x of a crepe sheet is along its ridges: it tears easily along them)
+  crepe: G(0.8, false, 2.2, 1.5, 3, 1.5),
+  washi: G(0.6, true, 2.4, 1.8, 2, 2),
+  laid: G(0.5, true, 1.5, 1.3, 1.6, 2),
+  linen: G(0.4, false, 1.5, 1.3, 1.7, 2),
+  greyboard: G(0.5, false, 1.5, 1.3, 1.8, 2),
 };
 
 /** Neutral: no grain, no direction preference in any field (ratios 1). */

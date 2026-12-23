@@ -16,7 +16,7 @@
 import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, RenderLayer, RigGpu } from './contracts';
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
 import type { BuiltPiece } from '../build/types';
-import type { CutToolId, PaperParams, PaperType, PrintModeId, Project, TapeKind } from '../model/types';
+import type { CutToolId, PaperParams, PaperType, PaperTypeId, PrintModeId, Project, TapeKind } from '../model/types';
 import { fineOf, formationOf, gainOf, getPaperSurface, grainOf, getPaperType, paleFibresOf, paleness, sheetTransmittance, specksOf, thinPaperSeeThrough, toothOf, whiteness } from '../model/papers';
 import { framingOf, pictureRect } from '../model/cardFraming';
 import { candleCode } from '../candle/load';
@@ -39,9 +39,11 @@ import { tapePressedTop } from './tapePress';
 import { DESK_FS, DESK_UNIFORMS, DESK_VS } from './shaders/desk';
 import { deskCaptureFor, deskFrameUniforms, deskLightFor, surfaceForView } from './deskPass';
 import { isWorkingView } from '../engine/workingView';
+import { matInPicture, paintMatUnder } from './deskSheet';
 import type { DeskTop } from '../desk/top';
 import type { WorkSurface } from './workSurface';
 import { facetData } from '../three/material/noise';
+import { drawnOnce, paperTile, standardTile, tileTone } from '../three/material/paperTiles';
 import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS, PAPER2_BAKE_FS, PRESENT_FS, PRESENT_VIEW_FS, PRESENT_VS } from './shaders/finish';
 import { LOOK_EXPORT_FS, PRESENT_LOOK_FS, PRESENT_LOOK_VIEW_FS } from './shaders/screenLook';
 import { lookTimeFor, screenLookFor, type ScreenLook } from './capture/screenLook';
@@ -88,9 +90,14 @@ import { spillRelief } from '../spill/relief';
 import { cardSheet, type CardSheet } from '../sheet/card';
 import type { LiftedCorner } from '../sheet/sheet';
 import { meanColor } from '../build/pieceColour';
+import { cardColour, dyeSplit, sheetColour, sheetNature, type SheetNature } from '../sheet/nature';
 import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from './sheetDraw';
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
 import { CORNER_KEEP_FS, CornerKeep, type Box4 } from './cornerKeep';
+import { cardEdgeTool } from '../cut/cardOutline';
+import { sticksOut } from '../model/cardShapes';
+import { CutSheet } from './cutSheet';
+import { CardTearTex, setTear, type CardTearOn } from './cardTearTex';
 import { hasSpill } from '../model/spill';
 import { creaseEpoch } from '../crumple/maps';
 
@@ -185,6 +192,8 @@ export interface RenderResult {
   presentAs?: CaptureLayout['presentAs'];
   /** A crumpled card: the picture shows the paper near the edge where it really is (3D paper, Ray traced: Renderer.bentIn). */
   bent?: boolean;
+  /** The picture is see-through beside the card (render/cutSheet.ts). */
+  cut?: boolean;
   /**
    * [W2] 'whole' (missing = whole): the whole frame at a scale <= 1, mipmapped (render()). 'view': a region of the frame
    * (renderView(), S = zoom x dpr above 1); then `region` says which frame px the texture holds and at what scale, `exact`
@@ -224,6 +233,8 @@ export interface Frame {
   out: RenderTarget;
   /** Read copy of the colour attachment (translucent papers), created on demand. */
   cread?: RenderTarget;
+  /** Where there is paper in this picture, when nothing is around the card (render/cutSheet.ts). */
+  cover?: RenderTarget;
   used: number;
   /** [A3] Scene key of what acc holds (null = nothing valid) + what the scene render reported for the capture. */
   sceneKey?: unknown[] | null;
@@ -260,8 +271,11 @@ export interface Region {
   fullH: number;
 }
 
+/** 'cutting-mat': a picture of the mat on screen (deskSheet.ts), not a pattern. */
 const SURFACE_ID: Record<string, number> = { none: 0, wood: 1, 'cutting-mat': 2, linen: 3, 'kraft-desk': 4, felt: 5 };
 const LIFT_MM = 3.0;
+/** Flocs (model/pulp.ts) in this renderer's cloud texture: its strength per share, and its largest cell against the size of a floc. */
+const FLOC_SUM = 4.4, FLOC_CELL = 1.25;
 /** Largest diffusion radius (mm) of what is seen through a translucent paper. */
 const FROST_MAX_MM = 3.5;
 /** Largest neighbourhood (mm) the SCENE passes read in screen space (the frost of translucent papers reads acc). */
@@ -333,6 +347,7 @@ export class Renderer {
   /** Baked tileable crumple crease network (same lifecycle as paperTexture). */
   protected crumpleTexture: WebGLTexture | null = null;
   private foilTexture: WebGLTexture | null = null;
+  private ownTiles = new Map<PaperTypeId, WebGLTexture>();
   /** Baked tileable wear texture: dust / lint, micro-scratches, dents (same lifecycle as paperTexture). */
   protected wearTexture: WebGLTexture | null = null;
   /** Baked peel marks of the card (render/peelBake.ts), by key of project.peels + card size; null key = none. */
@@ -402,8 +417,11 @@ export class Renderer {
   /** Enables a scissor to the card rect for glue passes when the table is shown (set per frame). */
   protected cardScissor: () => void = () => {};
   /** Before something is drawn that must stay on the card: keeps the table beside a corner that stands up. Call what it gives afterwards. */
-  private holdCorner: (box: Box4 | null) => () => void = () => () => {};
+  private holdCorner: (box: Box4 | null, gone?: WebGLTexture | null) => () => void = () => () => {};
   private cornerKeep: CornerKeep | null = null;
+  /** The torn edge of the card (null: it is not torn, or nothing lies around it). */
+  private tears: CardTearTex | null = null;
+  private tear: CardTearOn | null = null;
   /** The room around the card: baked radiance map + SH ambient (ENVIRONMENT; re-baked only when its content changes). */
   readonly env: EnvironmentMaps;
   /** This frame's room map and floor for setLight (null: classic / 'plain', a dummy is bound). */
@@ -605,6 +623,8 @@ export class Renderer {
   missedFullPiece = false;
   private fullPieceWait: Promise<void> | null = null;
   private fullPieceFailed = false;
+  /** The new torn edge of the card that a draw did without (cardTearTex.ts). */
+  private tearWait: Promise<void> | null = null;
 
   /** The picture on screen holds a lean stand-in (cleared whenever the view's scene is drawn again). */
   private standInDrawn = false;
@@ -616,7 +636,7 @@ export class Renderer {
 
   /** The compile that draws are waiting for, or null. It resolves when the next frame will have the feature. */
   pieceWait(): Promise<void> | null {
-    return this.fullPieceWait;
+    return this.fullPieceWait ?? this.tearWait ?? null;
   }
 
   /** Starts the full piece program's compile in the driver's worker threads (non-blocking), a little after the first frame. */
@@ -635,6 +655,15 @@ export class Renderer {
   /** The same, waited for without blocking the page. */
   protected progSoon(name: string): Promise<Program> {
     return this.kit.programAsync(...(PROG[name] as [string, string, string]));
+  }
+
+  /** The sheet's fine structure: the shared tile, or the paper's own (three/material/paperTiles.ts), made when it is first drawn. */
+  protected paperOf(id: PaperTypeId): WebGLTexture {
+    const t = paperTile(id);
+    if (!t) return this.paper();
+    let tex = this.ownTiles.get(id);
+    if (!tex) this.ownTiles.set(id, (tex = this.kit.texture({ width: t.n, height: t.n, data: standardTile(t), wrap: this.kit.gl.REPEAT, filter: this.kit.gl.LINEAR, mipmap: true })));
+    return tex;
   }
 
   protected paper(): WebGLTexture {
@@ -749,17 +778,24 @@ export class Renderer {
   /** One picture of the scene: what the render mode draws, then the windows and the candle over it (candle/pass.ts). */
   protected sceneAndCandle(input: RenderInput, reg: Region, f: Frame): SceneInfo {
     const info = this.drawScene(input, reg, f);
+    if (layoutOf(input.project).surround === 'cut') {
+      this.copyColor(f, [0, 0, f.w, f.h]);
+      f.cover = (this.cutSheet ??= new CutSheet(this.kit)).split(f.acc, this.colorRead(f), f.cover, hexToRgb(input.project.background.color));
+    } else if (f.cover) f.cover = (f.cover.dispose(), undefined);
     if (input.project.crease) return this.wavySceneAndCandle(input, reg, f, info);
     if (this.edgeWarp) this.edgeWarp = (this.edgeWarp.rest(), null);
     return this.candleOver(input, reg, f, info);
   }
+
+  private cutSheet: CutSheet | null = null;
 
   /** The windows and the candle, over what the render mode drew. */
   private candleOver(input: RenderInput, reg: Region, f: Frame, info: SceneInfo): SceneInfo {
     const c = input.candle;
     const code = c ? candleCode() : null;
     if (c && code) {
-      this.candlePass ??= new code.CandlePass({ kit: this.kit, cache: this.cache, float: this.floatTargets, noise: () => this.noise, picture: (i) => this.bgTexture(i.backgroundImage), creases: (p) => (this.creases ??= new CreasePass(this.kit, this.floatTargets)).sheet(p), burn: (p) => p.burn ? (this.burnPass ??= new BurnCardPass(this.kit)).mask(p.burn, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic) : null, spill: (p) => p.spill ? (this.spillPass ??= new SpillCardPass(this.kit)).mask(p.spill, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4) : null });
+      this.candlePass ??= new code.CandlePass({ kit: this.kit, cache: this.cache, float: this.floatTargets, noise: () => this.noise, picture: (i) => this.bgTexture(i.backgroundImage), creases: (p) => (this.creases ??= new CreasePass(this.kit, this.floatTargets)).sheet(p), burn: (p) => p.burn ? (this.burnPass ??= new BurnCardPass(this.kit)).mask(p.burn, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic) : null, spill: (p) => p.spill ? (this.spillPass ??= new SpillCardPass(this.kit)).mask(p.spill, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4) : null,
+        outline: (p, project, k) => void setTear(p.f('u_pxPerMm', project.canvas.dpi / 25.4), this.kit, project.background.shape ? this.tear : null, k, this.cache.dummyTex()) });
       if (this.bentCandle) [this.candlePass.bent, this.bentCandle] = [this.bentCandle, null];
       this.candlePass.after(input, c, reg, f, info.lightDir, this.flame);
       f.flame = this.flame;
@@ -810,6 +846,7 @@ export class Renderer {
       light: info.lightDir,
       cast: layoutOf(input.project).surround === 'table' ? 0.42 * castShadowStrength(input.style.shadowStrength) : 0,
       holes: this.seenThrough(input),
+      tear: (p) => setTear(p.f('u_pxPerMm', 1 / k), this.kit, this.tear, reg.scale, this.cache.dummyTex()),
     });
   }
   /** Where one looks through the card at what lies under it. */
@@ -834,6 +871,8 @@ export class Renderer {
     f.out.dispose();
     f.cread?.dispose();
     f.cread = undefined;
+    f.cover?.dispose();
+    f.cover = undefined;
   }
 
   // ------------------------------------------------------------------ public API
@@ -911,6 +950,7 @@ export class Renderer {
           const tc = performance.now();
           this.runCapture(input, reg, f, f.info, u.glowAmt > 0 ? 'own' : null, u);
           if (marksOn) this.optical().marks(f.out, marks.data, marks.key, marksMap(reg));
+          if (f.cover) this.cutSheet!.end(f.out, f.cover);
           f.capKey = ck;
           if (!sceneRan) this.stats.lastCaptureMs = performance.now() - tc;
         }
@@ -925,7 +965,7 @@ export class Renderer {
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (!changed && this.lastResult && this.lastResult.texture === tex) return this.lastResult;
-    this.lastResult = { texture: tex, width: padW, height: padH, rect: texRect, frameRect: [...layout.frameRect] as [number, number, number, number], presentAs: layout.presentAs, ...(input.project.crease ? { bent: this.bentIn(f) } : {}) };
+    this.lastResult = { texture: tex, width: padW, height: padH, rect: texRect, frameRect: [...layout.frameRect] as [number, number, number, number], presentAs: layout.presentAs, ...(f.cover ? { cut: true } : {}), ...(input.project.crease ? { bent: this.bentIn(f) } : {}) };
     this.lastRenderMs = performance.now() - t0;
     this.noteMemory();
     return this.lastResult;
@@ -999,7 +1039,7 @@ export class Renderer {
     const k = this.fibreStrength(project);
     if (!edgeFibresOn(k)) return 0;
     const bgp = project.background;
-    let m = resolveEdgeFibres(bgp.edge, getPaperType(bgp.paper.type).id, bladeSharpnessFor(CARD_EDGE_SKILL), k).reachMm;
+    let m = resolveEdgeFibres(cardEdgeTool(project), getPaperType(bgp.paper.type).id, bladeSharpnessFor(CARD_EDGE_SKILL), k).reachMm;
     for (const rl of input.layers) {
       if (!rl.built || rl.layer.kind === 'tape' || rl.layer.kind === 'glue') continue;
       for (const p of rl.built.pieces) {
@@ -1196,6 +1236,13 @@ export class Renderer {
       if (f.capKey !== ck) {
         const tc = performance.now();
         this.renderRegion(input, r, f, glow, marksOn ? marks : null, f.info, u);
+        // (smaller copies for its soft shadow on the desk)
+        if (f.cover) {
+          gl.bindTexture(gl.TEXTURE_2D, f.out.textures[0]);
+          gl.generateMipmap(gl.TEXTURE_2D);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+          gl.bindTexture(gl.TEXTURE_2D, null);
+        }
         f.capKey = ck;
         if (!sceneRan) this.stats.lastCaptureMs = performance.now() - tc;
       }
@@ -1214,6 +1261,7 @@ export class Renderer {
       frameRect: [fr[0], fr[1], fr[2], fr[3]],
       presentAs: layout.presentAs,
       region: r,
+      ...(f.cover ? { cut: true } : {}),
       ...(project.crease ? { bent: this.bentIn(f) } : {}),
       exact: r.scale === S,
       draft: r.scale !== exactPlan.scale,
@@ -1361,6 +1409,8 @@ export class Renderer {
     // a crumpled card without a table in the picture: the desk shows behind its wavy edge
     const found = project.crease && !this.cardAway && (result.presentAs ?? 'card') === 'card' ? wavyEdge(project) : null;
     const wavy = found?.in === 'sheet' ? found.edge : null;
+    // a card with a shape, or with pieces that stick out: the same
+    const cut = !!result.cut && !this.cardAway;
     if (parts === 'card' || parts === 'cardWhite') {
       const v = parts === 'card' ? 0 : 1;
       gl.clearColor(v, v, v, v);
@@ -1376,10 +1426,10 @@ export class Renderer {
       const u = deskFrameUniforms({
         spec, zoom: view.zoom, panX, panY, dpr: view.dpr, vpW: W, vpH: H, canvas: project.canvas,
         frameRect: fr as [number, number, number, number], tableInRender: showTable, light: deskLightFor(li), capture,
-        rim: ownEdge?.rim,
+        rim: cut ? undefined : ownEdge?.rim,
       });
       // (a rectangle turned inside out lies infinitely far away from everything: no hole, no shadow; its middle stays, for the lamp)
-      if (this.cardAway || wavy) {
+      if (this.cardAway || wavy || cut) {
         const [x0, y0, x1, y1] = u.u_cardRect as readonly number[];
         u.u_cardRect = [x1 + 1e4, y1 + 1e4, x0 - 1e4, y0 - 1e4];
       }
@@ -1403,17 +1453,19 @@ export class Renderer {
     // VHS / CRT capture: the look composites (uniform-free for every other mode: the plain programs below run untouched).
     // Mode comes from the resolved capture, not renderedCapture: vhs / crt are not shipped capture-chain features yet.
     const look = screenLookFor(resolveCapture(project.finish));
-    if (wavy) {
+    if (wavy || cut) {
       const pxPerMm = dpi / 25.4, k = vr ? vr.scale / S : 0;
-      this.edges().onDesk(wavy, {
-        tex: result.texture, moved: !!result.bent, mips: !vr, exact: vr?.scale === S, vp: [W, H], view, pxPerMm,
+      const put = {
+        tex: result.texture, mips: !vr, exact: vr?.scale === S, vp: [W, H] as [number, number], view, pxPerMm,
         // device px -> texels of the picture: a view's lies at the snapped origin (as render-present-view), a whole one at the true pan
-        to: vr && origin ? [origin[0] + vr.tileX / k, origin[1] + vr.tileY / k, k, k]
-          : [(panX + rect[0] * view.zoom) * view.dpr, (panY + rect[1] * view.zoom) * view.dpr, result.width / ((rect[2] - rect[0]) * view.zoom * view.dpr), result.height / ((rect[3] - rect[1]) * view.zoom * view.dpr)],
+        to: (vr && origin ? [origin[0] + vr.tileX / k, origin[1] + vr.tileY / k, k, k]
+          : [(panX + rect[0] * view.zoom) * view.dpr, (panY + rect[1] * view.zoom) * view.dpr, result.width / ((rect[2] - rect[0]) * view.zoom * view.dpr), result.height / ((rect[3] - rect[1]) * view.zoom * view.dpr)]) as [number, number, number, number],
         perMm: pxPerMm * (vr ? vr.scale : result.width / (rect[2] - rect[0])),
-        last: vr ? [Math.min(vr.w, vr.fullW - vr.tileX) - 1, Math.min(vr.h, vr.fullH - vr.tileY) - 1] : [result.width - 1, result.height - 1],
-        light: deskLightFor(computeLight(project)), shade: input.candle?.lit ? 0.35 : 1, holes: this.seenThrough(input),
-      });
+        last: (vr ? [Math.min(vr.w, vr.fullW - vr.tileX) - 1, Math.min(vr.h, vr.fullH - vr.tileY) - 1] : [result.width - 1, result.height - 1]) as [number, number],
+        light: deskLightFor(computeLight(project)), shade: input.candle?.lit ? 0.35 : 1,
+      };
+      if (cut) (this.cutSheet ??= new CutSheet(this.kit)).onDesk({ ...put, frame: fr });
+      else this.edges().onDesk(wavy!, { ...put, moved: !!result.bent, holes: this.seenThrough(input) });
       gl.disable(gl.BLEND);
       return;
     }
@@ -1571,6 +1623,7 @@ export class Renderer {
     const si = info ?? this.sceneAndCandle(input, reg, f);
     this.runCapture(input, reg, f, si, glow, u);
     if (marks && marks.data.length > 0 && !Renderer.debugFlags.captureMask) this.optical().marks(f.out, marks.data, marks.key, marksMap(reg));
+    if (f.cover) this.cutSheet!.end(f.out, f.cover);
     return si;
   }
 
@@ -1684,6 +1737,7 @@ export class Renderer {
     if (this.paperTexture2) gl.deleteTexture(this.paperTexture2);
     if (this.crumpleTexture) gl.deleteTexture(this.crumpleTexture);
     if (this.foilTexture) gl.deleteTexture(this.foilTexture);
+    for (const t of this.ownTiles.values()) gl.deleteTexture(t);
     if (this.wearTexture) gl.deleteTexture(this.wearTexture);
     if (this.peelTex) gl.deleteTexture(this.peelTex.tex);
     this.peelTex = null;
@@ -1696,6 +1750,9 @@ export class Renderer {
     this.sheetPass?.rest();
     this.cornerKeep?.rest();
     this.cornerKeep = null;
+    this.tears?.rest();
+    this.tears = null;
+    this.tear = null;
     this.holdCorner = () => () => {};
     this.sheetPass = null;
     this.edgeWarp?.rest();
@@ -1706,6 +1763,7 @@ export class Renderer {
     this.paperTexture2 = null;
     this.crumpleTexture = null;
     this.foilTexture = null;
+    this.ownTiles.clear();
     this.wearTexture = null;
     this.lastResult = null;
     this.opticalStage?.dispose();
@@ -1728,8 +1786,9 @@ export class Renderer {
     const rc = renderedCapture(p);
     const k: unknown[] = [
       p.id, p.styleId, p.canvas, p.background, p.lighting,
-      finishSceneKey(p.finish), captureSceneKey(p.canvas, p.finish, rc), lightRoleKey(lightRoleOf(p)), rc.mode === 'scanner', layoutOf(p).frameRect.join(','),
+      finishSceneKey(p.finish), captureSceneKey(p.canvas, p.finish, rc), lightRoleKey(lightRoleOf(p)), rc.mode === 'scanner', [...layoutOf(p).frameRect, layoutOf(p).surround].join(','),
       input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), p.peels, p.burn, p.spill, input.underImage, p.pieceDefaults?.skill,
+      matInPicture(p) || input.candle?.windows.length ? input.workSurface : null,
     ];
     if (p.crease) k.push(p.crease, creaseEpoch(), p.opening?.open);
     for (const rl of input.layers) {
@@ -1760,6 +1819,7 @@ export class Renderer {
       folds?.(next);
       if (next !== input.layers.length) return;
       restore();
+      const beside = this.besideTear(restore);
       this.cardScissor();
       this.copyHeight(f, null);
       this.cardScissor();
@@ -1775,6 +1835,17 @@ export class Renderer {
         waves,
       );
       restore();
+      beside();
+    };
+  }
+
+  /** Before a draw over the card's whole rectangle: gives the table beside a torn edge back afterwards (nothing for any other card). */
+  private besideTear(restore: () => void): () => void {
+    if (!this.tear) return () => {};
+    const back = this.holdCorner(null);
+    return () => {
+      restore();
+      back();
     };
   }
 
@@ -1799,11 +1870,13 @@ export class Renderer {
         if (run.from === next) pass.note(frame);
         if (run.after !== next - 1) continue;
         restore();
+        const beside = this.besideTear(restore);
         this.cardScissor();
         this.copyHeight(f, null);
         this.cardScissor();
         pass.draw(frame, run);
         restore();
+        beside();
       }
     };
   }
@@ -1892,6 +1965,7 @@ export class Renderer {
     tex: { strength: number; grain: [number, number] },
     thickSeed?: number, // per-piece caliper variation (render/thickness.ts); absent = the paper's constant
     own?: readonly [number, number, number] | null, // linear colour of an unprinted sheet where it is not `base` (a yellow star on white stock)
+    nature?: SheetNature, // what this sheet is like among others of its kind (model/pulp.ts)
   ): void {
     const surf = getPaperSurface(paper.id);
     const { skill: regLadder } = cut; // a LADDER value: printRegistrationScale takes the ladder (render/thickness.ts)
@@ -1901,8 +1975,10 @@ export class Renderer {
     const ts = clamp(tex.strength, 0, 2);
     const rs = 1 + (ts - 1) * 0.7;
     const hT = surf.bump[0] * fs * (0.5 + paper.roughness) * rs;
-    const hF = surf.bump[1] * fs * (0.2 + 0.5 * paper.fiberStrength) * rs;
-    const hK = surf.bump[2] * fs * rs;
+    // (the tooth of the baked tile has its fibres standing up by 0.12: finish.ts)
+    const down = surf.matted ? 0.12 * hT : 0;
+    const hF = surf.bump[1] * fs * (0.2 + 0.5 * paper.fiberStrength) * rs * (surf.matted ? 0 : 1) - down;
+    const hK = surf.bump[2] * fs * rs - down;
     const hC = surf.bump[3] * fs * rs;
     const pat = surf.pattern;
     const gloss = pp.gloss ?? paper.gloss;
@@ -1929,7 +2005,18 @@ export class Renderer {
     const gain = own && plain > 0 ? gainOf(surf, 0.2126 * own[0] + 0.7152 * own[1] + 0.0722 * own[2], pale) : 1;
     // no two pieces are quite the same shade, about +-0.6 L*
     const shade = own && thickSeed !== undefined ? 1 + (((thickSeed * 977.13) % 1) - 0.5) * 0.036 * gain * plain * Math.min(ts, 1) : 1;
+    // (a tile of its own covers more of the sheet than the shader reckons with: the sheet keeps its colour)
+    const keep = 1 / tileTone(paper.id, own ?? [base[0] ** 2.2, base[1] ** 2.2, base[2] ** 2.2], surf.fleckTint, surf.albedo[1] * ts, surf.albedo[2] * ts);
     const light = Math.min(1, Math.max(0, (baseLum - 0.3) / 0.5));
+    // how uneven its pulp is, through the part that is plain light and dark (lightK: its sign does not matter, near 0 there is little to see)
+    const lightK = light * light * (3 - 2 * light) * (1 - plain) - 0.42 * gain * plain;
+    // of a dyed sheet most of it is more and less dye (sheet/nature.ts dyeSplit); where there is more fibre it is darker
+    const split = nature && plain > 0 ? dyeSplit(own ?? [base[0] ** 2.2, base[1] ** 2.2, base[2] ** 2.2]) : null;
+    const flocs = nature ? ((split ? -1 : 1) * FLOC_SUM * nature.share * (split ? 1 - plain + plain * split.plain : 1) * lightK) / (lightK * lightK + 0.01) : 0;
+    // (beside what its kind has already, u_surfA.x: the piece shader's own factors)
+    const dark = Math.min(1, baseLum / 0.35), had = form * (nature?.clouds ?? 1) * (0.45 + 0.55 * dark * dark * (3 - 2 * dark)) * (1 - 0.7 * plain);
+    const flocDye = nature && split ? Math.max(0, FLOC_SUM * nature.share * plain * split.dye - had) * ts : 0;
+    const formW = surf.whiteFormation + (0.35 * form - surf.whiteFormation) * plain;
     const hairK = 0.5 + 0.5 * Math.min(1, Math.max(0, (baseLum - 0.01) / 0.09));
     p.f('u_base', Math.min(base[0] * tone, 1), Math.min(base[1] * tone, 1), Math.min(base[2] * tone, 1))
       .f('u_coreC', core[0], core[1], core[2])
@@ -1955,12 +2042,15 @@ export class Renderer {
       // reflections from the room map (glossy photo, magazine, wrapping, foil, glitter); only acts when u_envOn
       .f('u_envTap', gloss >= 0.3 || (paper.metallic ?? 0) > 0 || (paper.sparkle ?? 0) > 0 ? 1 : 0)
       .f('u_surfH', hT, hF, hK, hC)
+      .f('u_warpMm', surf.formMm)
+      .f('u_twoTaps', drawnOnce(paper.id) ? 0 : 1)
       .f('u_surfHd', hT * mtf(1.3), hF * mtf(0.15), hK * mtf(0.35), hC * mtf(1.7))
-      .f('u_surfA', form * ts, (paleFibresOf(surf, pale) / gain) * ts, surf.albedo[2] * ts, surf.albedo[3] * ts)
-      .f('u_surfA2', toothOf(surf, pale) * ts, (surf.whiteFormation + (0.35 * form - surf.whiteFormation) * plain) * ts, surf.glossMottle, surf.peel)
-      .f('u_mottle', 1 - 0.7 * plain, light * light * (3 - 2 * light) * (1 - plain) - 0.42 * gain * plain, grainOf(surf, pale) / Math.max(toothOf(surf, pale), 1e-6), shade)
-      .f('u_fine', specksOf(surf, pale, gain) * ts, fineOf(surf, plain))
-      .f('u_formMm', surf.formMm)
+      .f('u_surfA', form * (nature?.clouds ?? 1) * ts, (paleFibresOf(surf, pale) / gain) * (nature?.fibres ?? 1) * ts, surf.albedo[2] * ts, surf.albedo[3] * (nature?.clouds ?? 1) * ts)
+      .f('u_surfA2', toothOf(surf, pale) * (nature?.grain ?? 1) * ts, (split || Math.abs(flocs) > formW ? flocs : formW) * ts, surf.glossMottle, surf.peel)
+      .f('u_flocDye', flocDye)
+      .f('u_mottle', 1 - 0.7 * plain, lightK, grainOf(surf, pale) / Math.max(toothOf(surf, pale), 1e-6), shade * keep)
+      .f('u_fine', specksOf(surf, pale, gain) * (nature?.fibres ?? 1) * ts, fineOf(surf, plain))
+      .f('u_formMm', nature ? FLOC_CELL * nature.mm : surf.formMm)
       .f('u_grainV', tex.grain[0], tex.grain[1])
       .f('u_pattern', pat ? PATTERN_ID[pat.kind] : 0, pat?.pitchMm ?? 1, (pat?.slope ?? 0) * rs)
       .f('u_patShape', ...(pat ? PATTERN_SHAPE[pat.kind].shape : PATTERN_SHAPE.laid.shape))
@@ -2049,6 +2139,7 @@ export class Renderer {
     this.paper2();
     this.wear();
     this.crumple();
+    const onMat = matInPicture(project) ? paintMatUnder(kit, input, light, [reg.cx0, reg.cy0], reg.w, reg.h, scale) : null;
 
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.SCISSOR_TEST);
@@ -2060,7 +2151,9 @@ export class Renderer {
     // the scanner bed around the card (until the lid is lit, A4): the closed lid's white or the dark open void
     // [A5] 'black' (an instant print / whole frame without the table): the card against a dark room, far behind it
     const sc = surround === 'scanner-lid' ? SCANNER_LID : surround === 'scanner-void' || surround === 'black' ? SCANNER_VOID : bgc;
-    gl.clearBufferfv(gl.COLOR, 0, [sc[0], sc[1], sc[2], 1]);
+    // (nothing at all around it: see-through, render/cutSheet.ts)
+    const open = surround === 'cut';
+    gl.clearBufferfv(gl.COLOR, 0, open ? [0, 0, 0, 0] : [sc[0], sc[1], sc[2], 1]);
     // height: the table is 0, the card its thickness (a clear: every program here has ONE output,
     // see shaders/piece.ts HEIGHT_FS)
     const cardBox = [
@@ -2070,7 +2163,7 @@ export class Renderer {
       clamp(Math.ceil((H - reg.cy0) * scale), 0, reg.h),
     ];
     // (the closed lid presses on the glass: as high as the highest paper, sharp; the open void is far away)
-    const surroundH = surround === 'scanner-lid' ? maxH : surround === 'scanner-void' || surround === 'black' ? -SCANNER_VOID_MM : showTable ? 0 : cardThick;
+    const surroundH = surround === 'scanner-lid' ? maxH : surround === 'scanner-void' || surround === 'black' ? -SCANNER_VOID_MM : showTable || open ? 0 : cardThick;
     const fullCard = surroundH !== cardThick;
     // (G, B: how much of the two shadow lamps reaches the surface, shaders/shadow.ts: everything is lit to begin with)
     gl.clearBufferfv(gl.COLOR, 1, [surroundH, 1, 1, 1]);
@@ -2084,18 +2177,50 @@ export class Renderer {
 
     // the shape of the card's own sheet (sheet/card.ts): the light on it, below, and the shadow its edge throws
     const sheet = this.sheetOf(project);
-    this.corner = cornerOf(sheet, project.lighting.rig?.unevenness ?? 1);
+    const cardTool = cardEdgeTool(project);
+    // (what a rectangular sheet does with its corners and its rim says nothing about a card with a shape)
+    this.corner = bgp.shape ? null : cornerOf(sheet, project.lighting.rig?.unevenness ?? 1);
+    // (it bends as much as a rectangle does, and stands off the table by the mean of that all round)
+    const rim = bgp.shape && sheet ? { ...sheet, rim: sheet.rim.map(() => sheet.rim.reduce((a, b) => a + b, 0) / sheet.rim.length) } : sheet;
+    this.tear = onSurface && (bgp.shape || cardTool === 'torn') ? (this.tears ??= new CardTearTex(kit)).of(project, this.deferFullPiece) : null;
+    // (an older tear for now: draw again when the new one is there, and a file waits for it: missedFullPiece)
+    if (this.tear && this.tears!.wait && !this.tearWait) {
+      const wait = (this.tearWait = this.tears!.wait.then(() => {
+        if (this.tearWait === wait) this.tearWait = null;
+        this.invalidate();
+      }));
+    }
+    if (this.tearWait) this.missedFullPiece = true;
     // ---- table (also under a hole burnt through the card: without a table in the picture, the cutting mat lies there)
     const burntThrough = hasHoles(project.burn);
     const keepAround = !!project.crease && wavyEdge(project)?.in === 'scene';
-    if (showTable || burntThrough) {
+    const shaped = this.tear?.tear.shaped ?? false;
+    const beside = (low: number, shadow: number): void => {
+      // the card's rectangle was filled with the card's height: beside its shape lies something else
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f.hw);
+      gl.viewport(0, 0, f.w, f.h);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(cardBox[0], cardBox[1], cardBox[2] - cardBox[0], cardBox[3] - cardBox[1]);
+      const tl = this.prog('render-table-lit');
+      setRim(tl.use(), rim);
+      setTear(setCorner(tl, this.corner, pxPerMm), kit, this.tear, scale, this.cache.dummyTex());
+      tl.mat3('u_view', view).f('u_rect', reg.cx0, reg.cy0, reg.cx1, reg.cy1).f('u_cardSize', W, H).f('u_pxPerMm', pxPerMm)
+        .f('u_cardH', cardThick + CARD_REST_MM).f('u_shadowStr', shadow).f('u_low', low)
+        .i('u_nS', rig.shadow.n).f4v('u_sPos', rig.shadow.pos).f4v('u_sPar', rig.shadow.par);
+      kit.drawQuad();
+      gl.disable(gl.SCISSOR_TEST);
+      f.acc.bindDrawBuffers([true, false]);
+    };
+    if (showTable || (burntThrough && !open)) {
       const place = tablePlacement(project.id, W / pxPerMm, H / pxPerMm);
       const tp = this.prog('render-table');
-      setRim(tp.use(), sheet);
+      setRim(tp.use(), rim);
+      if (onMat) tp.tex('u_mat', onMat.textures[0]);
+      setTear(tp, kit, this.tear, scale, this.cache.dummyTex());
       tp.tex('u_noise', this.noise)
         .mat3('u_view', view)
         .f('u_rect', reg.cx0, reg.cy0, reg.cx1, reg.cy1)
-        .i('u_surface', SURFACE_ID[showTable ? bgp.surface : 'cutting-mat'] ?? 1)
+        .i('u_surface', onMat ? 2 : SURFACE_ID[bgp.surface] ?? 1)
         .f('u_cardSize', W, H)
         .f('u_pxPerMm', pxPerMm)
         .f('u_scale', scale)
@@ -2117,8 +2242,10 @@ export class Renderer {
       gl.viewport(0, 0, f.w, f.h);
       gl.colorMask(false, true, true, false);
       const tl = this.prog('render-table-lit');
-      setRim(tl.use(), sheet);
+      setRim(tl.use(), rim);
+      setTear(tl, kit, this.tear, scale, this.cache.dummyTex());
       setCorner(tl, null, pxPerMm);
+      tl.f('u_low', 0);
       tl.mat3('u_view', view)
         .f('u_rect', reg.cx0, reg.cy0, reg.cx1, reg.cy1)
         .f('u_cardSize', W, H)
@@ -2132,16 +2259,18 @@ export class Renderer {
         gl.scissor(cardBox[0], cardBox[1], cardBox[2] - cardBox[0], cardBox[3] - cardBox[1]);
         gl.clearBufferfv(gl.COLOR, 0, [cardThick, 1, 1, 1]);
         // where a corner stands up the table shows inside the card's rectangle: its height and its light, not the card's
-        if (showTable && this.corner) {
+        if (showTable && (this.corner || shaped)) {
           gl.colorMask(true, true, true, true);
-          setCorner(tl.use(), this.corner, pxPerMm);
+          setTear(setCorner(tl.use(), this.corner, pxPerMm), kit, this.tear, scale, this.cache.dummyTex());
           kit.drawQuad();
         }
         gl.disable(gl.SCISSOR_TEST);
       }
       gl.colorMask(true, true, true, true);
       f.acc.bindDrawBuffers([true, false]);
+      onMat?.dispose();
     } else if (keepAround) this.edges().keepAround(f.acc);
+    if (shaped && !showTable && cardBox[2] > cardBox[0] && cardBox[3] > cardBox[1]) beside(surroundH, 0);
 
     // ---- background card (the piece program with u_card = 1)
     const pieceProg = this.prog('render-piece');
@@ -2162,12 +2291,12 @@ export class Renderer {
         const pr = pictureRect(img.w, img.h, W, H, framingOf(bgp));
         imgMap = [pr.x, pr.y, 1 / pr.w, 1 / pr.h];
       }
-      const edge = onSurface ? bgp.edge : 'clean';
+      const edge = onSurface ? cardTool : 'clean';
       this.clip = [W, H, onSurface ? 1 : 0, TOOL_ID[edge] ?? 8];
       const dummy = this.cache.dummyTex();
       cp.use()
         .tex('u_noise', this.noise)
-        .tex('u_paperTex', this.paper())
+        .tex('u_paperTex', this.paperOf(cardPaper.id))
         .tex('u_paperTex2', this.paper2())
         .tex('u_crumple', cardPaper.id === 'foil' ? this.foilRelief() : this.crumple())
         .tex('u_wearTex', this.wear())
@@ -2215,7 +2344,7 @@ export class Renderer {
         .f('u_tornCurl', 0)
         .f('u_slide', 0)
         .f('u_clip', this.clip[0], this.clip[1], this.clip[2], this.clip[3]);
-      setCorner(cp, this.corner, pxPerMm);
+      setTear(setCorner(cp, this.corner, pxPerMm), kit, this.tear, scale, dummy);
       this.setLight(cp, light, cam);
       const base = img ? hexToRgb(bgp.paper.tint ?? cardPaper.baseColor) : bgc;
       // the card's machine direction runs along its long side. Card skill on the ladder: CARD_EDGE_SKILL (.475 =
@@ -2223,7 +2352,7 @@ export class Renderer {
       this.setPaper(cp, cardPaper, bgp.paper, { tool: edge, skill: CARD_EDGE_SKILL, roughness: 0.2 }, base, print, {
         strength: project.finish.paperTexture ?? 1,
         grain: W >= H ? [1, 0] : [0, 1],
-      });
+      }, undefined, null, sheetNature(project, cardPaper.id, cardColour(img ? bgp.paper.tint ?? cardPaper.baseColor : bgp.color)));
       // edge fibres of the card's own cut edge (only with the table shown: nothing exists beyond the card without it);
       // the quad grows by the hairs' reach
       const cardFib = this.edgeFibreParams(project, cardPaper, edge, CARD_EDGE_SKILL, onSurface);
@@ -2249,13 +2378,14 @@ export class Renderer {
       });
       setImperfections(cp, cardImp, scratchGlint(cardImp, [1, 0, 0, 1], light.dir));
       kit.drawQuad();
-      if (onSurface && this.corner) {
-        const keep = (this.cornerKeep ??= new CornerKeep(kit, this.floatTargets)), corner = this.corner;
-        this.holdCorner = (box) =>
-          keep.keep({ acc: f.acc, x0: reg.cx0, y0: reg.cy0, scale, view, noise: this.noise, corner, size: [W, H], pxPerMm, tool: this.clip[3] }, box) ?? (() => {});
+      // (with nothing around a card, whatever ran over its cut edge would hang in the air)
+      if (onSurface && (this.corner || this.tear || open)) {
+        const keep = (this.cornerKeep ??= new CornerKeep(kit, this.floatTargets)), corner = this.corner, tear = this.tear;
+        this.holdCorner = (box, gone) =>
+          keep.keep({ acc: f.acc, x0: reg.cx0, y0: reg.cy0, scale, view, noise: this.noise, corner, tear, dummy, gone, size: [W, H], pxPerMm, tool: this.clip[3], open }, box) ?? (() => {});
       } else this.holdCorner = () => () => {};
       // peel marks on the card (render/peelDraw.ts)
-      const marked = project.peels?.length || project.spill || project.burn ? this.holdCorner(null) : null;
+      const marked = project.peels?.length || project.spill || project.burn ? this.holdCorner(null, this.tear && this.seenThrough(input)) : null;
       this.peelTex = drawPeels(kit, project.peels, this.peelTex, {
         width: W, height: H, pxPerMm, view, base: img ? hexToRgb(bgp.paper.tint ?? cardPaper.baseColor) : bgc,
         core: hexToRgb(cardPaper.coreColor), dyedThrough: cardPaper.dyedThrough, light: light.dir, image: img ? img.tex : null, imgMap,
@@ -2267,6 +2397,7 @@ export class Renderer {
         try {
           (this.burnPass ??= new BurnCardPass(kit)).draw(project.burn, {
             view, widthPx: W, heightPx: H, pxPerMm, foil: !!cardPaper.metallic, light: light.dir, inside: input.underImage ?? null,
+            beyondPx: this.tear ? EF_REACH_MAX_MM * pxPerMm : 0, open,
           });
         } catch (e) {
           console.error('burn marks failed', e);
@@ -2322,10 +2453,11 @@ export class Renderer {
         : () => {};
     }
 
-    const drawInk = (piece: BuiltPiece, m: Mat3, opacity: number) => {
+    // (`free`: on a piece that sticks out it goes as far as that)
+    const drawInk = (piece: BuiltPiece, m: Mat3, opacity: number, free = false) => {
       restore();
-      const back = this.holdCorner(boxOf(m, piece.width, piece.height, 0));
-      this.cardScissor();
+      const back = free ? () => {} : this.holdCorner(boxOf(m, piece.width, piece.height, 0));
+      if (!free) this.cardScissor();
       (this.inkPass ??= new InkPass(this.kit)).draw(piece, m, ctx.view, light, ctx.pxPerMm, opacity);
       restore();
       back();
@@ -2352,7 +2484,14 @@ export class Renderer {
         try {
           restore();
           if (layer.kind === 'tape') {
+            // (on the table a strip may run on past a straight edge; it is cut along with a shape)
+            const back = (shaped || open) && !sticksOut(project, layer) ? this.holdCorner(null) : null;
+            if (back) this.cardScissor();
             this.glue.drawTapeLayer(ctx, layer, rl, tapePressedTop(input.layers, rl, cardThick, pxPerMm));
+            if (back) {
+              restore();
+              back();
+            }
             // the strip is a new, fully lit surface (clear tape is not: the shadows below show through it)
             if (layer.tape !== 'clear' && (layer.opacity ?? 1) > 0.5) this.markLit(f, view, rl, layer.lengthMm * pxPerMm, layer.widthMm * pxPerMm);
           } else if (layer.kind === 'glitter') {
@@ -2378,14 +2517,15 @@ export class Renderer {
       // craft box (no paper): a sprite with its own shadow and height (craftbox/craftPass.ts)
       if (layer.kind === 'craft') {
         restore();
-        this.cardScissor();
+        const free = sticksOut(project, layer), back = free ? null : this.holdCorner(null);
+        if (!free) this.cardScissor();
         this.copyHeight(f, null);
         (this.craftPass ??= new CraftPass(kit)).draw(rl, {
           view,
           pxPerMm,
           rigShadow: rig.shadow,
           strength: clamp(style.shadowStrength, 0, 2),
-          clip: [this.clip[0], this.clip[1], this.clip[2]],
+          clip: [this.clip[0], this.clip[1], free ? 0 : this.clip[2]],
           target: { w: reg.w, h: reg.h, cx0: reg.cx0, cy0: reg.cy0, scale: reg.scale },
           hread: f.hread.textures[0],
           accDraw: restore,
@@ -2399,6 +2539,7 @@ export class Renderer {
           },
         });
         restore();
+        back?.();
         this.copyHeight(f, null);
         continue;
       }
@@ -2416,12 +2557,13 @@ export class Renderer {
       for (const ink of input.layers[i + 1]?.layer === rl.layer ? [] : (drawnOn.get(rl.layer.id) ?? [])) {
         const { m } = ink.piece.ink!.on!;
         const toHost = mat3Mul(mat3Mul(rl.layerMatrix, mat3Scale(rl.built.buildScale, rl.built.buildScale)), Float32Array.from(m));
-        drawInk(ink.piece, mat3Mul(mat3Mul(toHost, mat3Scale(1 / ink.scale, 1 / ink.scale)), mat3Translate(ink.piece.x, ink.piece.y)), ink.opacity);
+        drawInk(ink.piece, mat3Mul(mat3Mul(toHost, mat3Scale(1 / ink.scale, 1 / ink.scale)), mat3Translate(ink.piece.x, ink.piece.y)), ink.opacity, sticksOut(project, rl.layer));
       }
     }
     creases?.(input.layers.length);
     if (sheet) {
       restore();
+      const beside = this.besideTear(restore);
       this.cardScissor();
       this.copyHeight(f, null);
       this.cardScissor();
@@ -2429,6 +2571,7 @@ export class Renderer {
         view, widthPx: W, heightPx: H, pxPerMm, cardH: cardThick, heights: f.hread.textures[0], setRig: (p) => this.setRig(p, rig),
         light: sheetLight(sheet.sheet, rig, project.lighting.rig?.unevenness ?? 1), corner: onSurface ? this.corner : null,
       });
+      beside();
     }
     try {
       restore();
@@ -2695,6 +2838,20 @@ export class Renderer {
       .f('u_efB', q.rimMm, q.bandFrac, q.bandMm, q.colour === 'ash' ? 1 : 0);
   }
 
+  /** The second hair field of a piece that is torn along a part of its outline; null: there is none. */
+  protected setRippedFibres(p: Program, q: EdgeFibreParams | null): void {
+    p.f('u_efRip', q?.reachMm ? 1 : 0);
+    if (!q?.reachMm) return;
+    const u = packEdgeFibreUniforms(q);
+    p.f('u_efTS', ...(u.cs as [number, number, number, number]))
+      .f('u_efTS2', u.cs2[0], u.cs2[1], q.anisotropy, u.cs2[3])
+      .f('u_efTL', ...(u.cl as [number, number, number, number]))
+      .f('u_efTL2', u.cl2[0], u.cl2[1], u.cl2[2], u.cl2[3])
+      .f('u_efTGen', ...(u.gen as [number, number, number, number]))
+      .f('u_efTA', q.setting, 0, q.opacity, q.reachMm)
+      .f('u_efTB', q.rimMm, q.bandFrac, q.bandMm, q.colour === 'ash' ? 1 : 0);
+  }
+
   protected inkPass: InkPass | null = null;
 
   protected drawPiece(
@@ -2737,6 +2894,8 @@ export class Renderer {
     const opacity = clamp(rl.layer.opacity ?? 1, 0, 1);
     if (opacity <= 0.001) return;
 
+    // what reaches over the card's edge is cut off there, or sticks out
+    const free = sticksOut(project, rl.layer), trim = free ? 0 : this.clip[2];
     // (how far its glue can be squeezed out and pull threads)
     const reach = boxOf(m, piece.width, piece.height, 12 * ctx.pxPerMm);
 
@@ -2849,8 +3008,8 @@ export class Renderer {
         .f('u_thick', thick)
         .f('u_covPad', tex.covPad)
         .f('u_maxLod', Math.max(0, Math.log2(Math.max(2, tex.covPad + pad)) - 1.1))
-        .f('u_clip', this.clip[0], this.clip[1], this.clip[2]);
-      setCorner(shadowProg, this.corner, pxPerMm);
+        .f('u_clip', this.clip[0], this.clip[1], trim);
+      setTear(setCorner(shadowProg, this.corner, pxPerMm), kit, this.tear, ctx.scale, this.cache.dummyTex());
       // (the few percent that ordinary card lets through leave it scattered: they cannot draw the shape of the piece above it)
       const thru = so.T >= TRANSMIT_MIN_T || !!look.paper.clearFilm;
       shadowProg.f('u_thru', thru ? 1 : 0);
@@ -2914,7 +3073,10 @@ export class Renderer {
     // edge fibres: the hair field's reach (0 with Edge fibres 0) grows the quad past the old 0.6 mm margin, at most 2.7 mm + pad
     const { skill: ladderSkill } = look.cut; // a LADDER value, passed on: bladeSharpnessFor takes the ladder (cut/scale.ts)
     const fib = this.edgeFibreParams(project, paper, tool, ladderSkill, true);
-    const reachMm = Math.max((tool === 'torn' ? paper.tearFiberMm + 0.3 : 0) + 0.6, fib.reachMm > 0 ? fib.reachMm + 0.3 : 0);
+    // a torn half fetched back from the desk: the hairs of a torn edge along the run that is torn (shaders/piece.ts u_efRip)
+    const ripFib = tool !== 'torn' && rl.layer.kind !== 'craft' && rl.layer.fromDesk?.torn ? this.edgeFibreParams(project, paper, 'torn', ladderSkill, true) : null;
+    const hairMm = Math.max(fib.reachMm, ripFib?.reachMm ?? 0);
+    const reachMm = Math.max((tool === 'torn' ? paper.tearFiberMm + 0.3 : 0) + 0.6, hairMm > 0 ? hairMm + 0.3 : 0);
     const r = reachMm / mmPerTexMin + 2;
     const dummy = this.cache.dummyTex();
     prog
@@ -2934,7 +3096,7 @@ export class Renderer {
       .f('u_imgMap', 0, 0, 1 / piece.width, 1 / piece.height)
       .f('u_marginC', ...marginUniform(look.cut.marginFill, look.paper.tint ?? paper.baseColor, paper))
       .tex('u_noise', this.noise)
-      .tex('u_paperTex', this.paper())
+      .tex('u_paperTex', this.paperOf(paper.id))
       .tex('u_paperTex2', this.paper2())
       .tex('u_crumple', paper.id === 'foil' ? this.foilRelief() : this.crumple())
       .tex('u_wearTex', this.wear())
@@ -2967,8 +3129,8 @@ export class Renderer {
       .f('u_baseH', underside)
       .f('u_liftMm', LIFT_MM * (0.7 + 0.3 * (1 - paper.stiffness)))
       .f('u_opacity', opacity)
-      .f('u_clip', this.clip[0], this.clip[1], this.clip[2], this.clip[3]);
-    setCorner(prog, this.corner, pxPerMm);
+      .f('u_clip', this.clip[0], this.clip[1], trim, this.clip[3]);
+    setTear(setCorner(prog, this.corner, pxPerMm), kit, this.tear, ctx.scale, dummy);
     // a clear sticker touches the card sheet's bumps: the same offset and grain as the card draw
     if (look.paper.clearFilm) {
       setFilmContact(prog, {
@@ -2987,16 +3149,18 @@ export class Renderer {
     }
     this.setLight(prog, light, cam);
     this.setEdgeFibres(prog, fib, Math.floor(hash01(piece.seed, piece.key, 'ef') * 4093));
+    this.setRippedFibres(prog, ripFib);
     this.setFragMap(prog, m, reg);
     // all pieces of a layer are cut from one sheet: they share its grain (machine direction, along or
     // across the piece texture), with a tiny per-piece wobble. pmm lives in the piece's texel space,
     // so the grain turns with the layer (the paper is cut first, then rotated when glued)
     const ga = paperGrainAngle(piece, (hash01(rl.layer.id, 'grain') < 0.5 ? 0 : Math.PI / 2) + (hash01(rl.layer.id, piece.key, 'gw') - 0.5) * 0.07);
     const lip = look.paper.clearFilm ? 0 : look.cut.punched ? bladeLip('punch', look.cut.skill) : look.cut.tool === 'knife' ? bladeLip('knife', look.cut.skill) : 0;
+    const own = print === 'none' ? meanColor(piece) : null;
     this.setPaper(prog, paper, look.paper, { ...look.cut, lip }, base, print, {
       strength: project.finish.paperTexture ?? 1,
       grain: [Math.cos(ga), Math.sin(ga)],
-    }, hash01(piece.seed, piece.key, 'caliper'), print === 'none' ? meanColor(piece) : null);
+    }, hash01(piece.seed, piece.key, 'caliper'), own, sheetNature(project, paper.id, sheetColour(paper, print, own, fillTint ?? look.paper.tint ?? paper.baseColor)));
     const imp = this.pieceImperf(project, rl, piece, print, mmPerTex);
     setImperfections(prog, imp, scratchGlint(imp, rot, light.dir));
     kit.drawQuad();
@@ -3006,7 +3170,7 @@ export class Renderer {
     gl.viewport(0, 0, f.w, f.h);
     // (clear film is no new surface for the shadow lamps: the shadows below show through it, G and B stay)
     if (look.paper.clearFilm) gl.colorMask(true, false, false, true);
-    setCorner(this.prog('render-height').use(), this.corner, pxPerMm)
+    setTear(setCorner(this.prog('render-height').use(), this.corner, pxPerMm), kit, this.tear, ctx.scale, dummy)
       .tex('u_fields', tex.fields)
       .mat3('u_view', ctx.view)
       .mat3('u_piece', m)
@@ -3019,7 +3183,7 @@ export class Renderer {
       .f('u_baseH', underside)
       .f('u_liftMm', LIFT_MM * (0.7 + 0.3 * (1 - paper.stiffness)))
       .f('u_thick', thick)
-      .f('u_clip', this.clip[0], this.clip[1], this.clip[2], this.clip[3]);
+      .f('u_clip', this.clip[0], this.clip[1], trim, this.clip[3]);
     kit.drawQuad();
     gl.colorMask(true, true, true, true);
 
@@ -3030,11 +3194,11 @@ export class Renderer {
     // 5. overlay (tape corners, glitter beads, hot glue over the edge)
     try {
       restore();
-      const back = this.holdCorner(reach);
-      this.cardScissor();
+      const back = free ? null : this.holdCorner(reach);
+      if (!free) this.cardScissor();
       this.glue.drawPieceOverlay(ctx, piece, gpu, rl);
       restore();
-      back();
+      back?.();
     } catch (e) {
       console.error('glue overlay failed', e);
     }

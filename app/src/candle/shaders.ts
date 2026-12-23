@@ -1,4 +1,5 @@
 /** GLSL of the candle behind the card. Small programs with one colour output each, compiled on first use. */
+import { CARD_TEAR } from '../render/shaders/cardTear';
 import { COLOR, HEADER } from '../render/shaders/common';
 
 /** The night: what is left of the daylight, and the colour of a flame behind paper (about 1900 K seen by an eye used to lamps). */
@@ -18,6 +19,16 @@ float clouds(vec2 mm, float cv) {
   vec2 p = (mm + u_seed) / 256.0;
   float n = 0.5 * texture(u_noise, p / 5.0).r + 0.3 * texture(u_noise, p / 1.4 + 0.31).g + 0.2 * texture(u_noise, p / 0.4 + 0.77).b;
   return max(1.0 + cv * 3.6 * (n - 0.5), 0.2);
+}
+// laid paper (three/material/paperTiles.ts laid): the way of its grain, how much its lines show
+uniform vec3 u_laid;
+float laidLines(vec2 mm) {
+  if (u_laid.z <= 0.0) return 1.0;
+  float a = dot(mm, u_laid.xy), c = (fract(dot(mm, vec2(-u_laid.y, u_laid.x)) / 25.2) - 0.5) * 25.2, w = fwidth(a);
+  float wander = texture(u_noise, mm / 90.0).r - 0.5;
+  float lines = cos(6.2831853 * a / 0.9 + 1.2 * wander) * (0.75 + wander) * (1.0 - smoothstep(0.2, 0.5, w / 0.9));
+  float chain = exp(-c * c / 0.1), beside = exp(-c * c / 2.6);
+  return 1.0 + u_laid.z * (lines + 1.8 * chain - 0.5 * beside);
 }
 `;
 
@@ -45,7 +56,7 @@ void main() {
   float cov = clamp(F.r * u_k + 0.5, 0.0, 1.0) * u_paper.w;
   if (cov < 0.004 || any(lessThan(v_canvas, vec2(0.0))) || any(greaterThan(v_canvas, u_card))) discard;
   vec3 c = u_base.w > 0.5 ? u_base.rgb : toLin(texture(u_albedo, uv).rgb) * u_tint;
-  vec3 t = u_paper.x * pow(min(c / 0.9, vec3(1.0)), vec3(u_paper.y)) * clouds(v_canvas / u_pxPerMm, u_paper.z);
+  vec3 t = u_paper.x * pow(min(c / 0.9, vec3(1.0)), vec3(u_paper.y)) * clouds(v_canvas / u_pxPerMm, u_paper.z) * laidLines(v_canvas / u_pxPerMm);
   t *= 1.0 + u_glueGain * texture(u_glue, uv).r;
   // a fold that was opened out again: a thin line of broken, matted fibres
   t *= 1.0 - 0.38 * (1.0 - exp(-max(F.b, 0.0) / 0.05));
@@ -69,7 +80,7 @@ uniform float u_pxPerMm;
 void main() {
   vec3 c = u_base.rgb;
   if (u_hasImg > 0.5) c *= toLin(texture(u_img, (v_canvas - u_imgMap.xy) * u_imgMap.zw).rgb);
-  o = vec4(u_paper.x * pow(min(c / 0.9, vec3(1.0)), vec3(u_paper.y)) * clouds(v_canvas / u_pxPerMm, u_paper.z), 1.0);
+  o = vec4(u_paper.x * pow(min(c / 0.9, vec3(1.0)), vec3(u_paper.y)) * clouds(v_canvas / u_pxPerMm, u_paper.z) * laidLines(v_canvas / u_pxPerMm), 1.0);
 }`;
 
 /** The creases of a crumpled card, in the light that comes through it (multiplied into the card's own filter). */
@@ -258,6 +269,7 @@ uniform sampler2D u_T;
 uniform vec4 u_map;         // canvas px of the target's pixel 0; canvas px per target px
 uniform vec2 u_card;
 uniform float u_pxPerMm;
+${CARD_TEAR}
 uniform vec4 u_flame;       // canvas px; brightness; lean of the tip (mm)
 uniform float u_mip;        // mip whose texel is about 1.5 mm
 uniform float u_expo;       // how much longer the camera looks at a card that lets little through (pass.ts nightExposure)
@@ -268,6 +280,7 @@ void main() {
   vec3 day = toLin(d4.rgb);
   vec2 c = u_map.xy + gl_FragCoord.xy * u_map.zw;
   float out_ = outsideOf(c, u_card);
+  if (u_tearA.x > 1.5) out_ = max(0.0, -cardTearAt(c, u_card).r);
   if (out_ > 0.0) {
     o = vec4(toSrgb(day * around(out_ / u_pxPerMm)), d4.a);
     return;
@@ -351,9 +364,10 @@ uniform vec2 u_vp;
 uniform vec4 u_view;        // pan (css px), zoom, dpr
 uniform vec2 u_card;
 uniform float u_pxPerMm;
+${CARD_TEAR}
 uniform float u_add;        // 0: what the darkness leaves of the desk (multiply); 1: the glow round the card (add)
 void main() {
   vec2 c = (vec2(gl_FragCoord.x, u_vp.y - gl_FragCoord.y) / u_view.w - u_view.xy) / u_view.z;
-  float mm = outsideOf(c, u_card) / u_pxPerMm;
+  float mm = (u_tearA.x > 1.5 ? max(0.0, -cardTearAt(c, u_card).r) : outsideOf(c, u_card)) / u_pxPerMm;
   o = u_add > 0.5 ? vec4(vec3(0.24, 0.125, 0.03) * exp(-mm / 9.0) + vec3(0.07, 0.036, 0.008) * exp(-mm / 38.0), 0.0) : vec4(toSrgb(around(mm)), 1.0);
 }`;

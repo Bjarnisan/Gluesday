@@ -18,7 +18,8 @@ import { backLayers } from '../craftbox/backSide';
 import { isPins, punctureLayers } from '../craftbox/pins';
 import { GLKit, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type Mat3 } from '../render/glkit';
 import { Renderer, type RenderResult, type ViewState } from '../render/Renderer';
-import { exportSize } from '../render/capture/caps';
+import { asRectangle } from '../model/cardShapes';
+import { exportSize, layoutOf } from '../render/capture/caps';
 import { forFile } from '../render/edgeWarp';
 import { createGluePass } from '../glue/gluePass';
 import type { CandleInput, RenderInput, RenderLayer } from '../render/contracts';
@@ -724,6 +725,7 @@ export class Engine {
    * (harness `stack=box`: A/B renders against images made before the fix).
    */
   renderInput(project: Project, behindView = false, byLamp = false): RenderInput {
+    project = this.asDrawn(project);
     const style = getStyle(project.styleId);
     const layers: RenderLayer[] = [];
     const placed: { fp: Footprint[]; box: Box; top: number }[] = [];
@@ -786,10 +788,25 @@ export class Engine {
     const { on, light } = candleOf(project);
     const lit = on && !behindView && !byLamp && !isWorkingView(project);
     const candle: CandleInput | undefined = lit || windows.length ? { lit, light, print: project.candle?.print === true, windows, behind } : undefined;
-    if (behindView) return this.backOf({ project, style, layers, backgroundImage: null, candle }, behind);
-    const card = { project, style, layers, backgroundImage: bgImage ?? cardSheetImage(project), underImage };
+    if (behindView) return this.backOf({ project, style, layers, backgroundImage: null, candle, workSurface: this.matOnScreen() }, behind);
+    const card: RenderInput = { project, style, layers, backgroundImage: bgImage ?? cardSheetImage(project), underImage, workSurface: this.matOnScreen() };
     return candle ? { ...card, candle } : card;
   }
+
+  /** An engine beside the one on screen has no desk of its own: its pictures show the mat the user looks at. */
+  private matOnScreen(): ViewState['workSurface'] {
+    return this.view.workSurface ?? engine.view.workSurface;
+  }
+
+  /**
+   * The card as this engine draws it. 3D paper and Ray traced do not know cards with a shape yet, nor do cards that open and most of
+   * what draws with an engine of its own: there the card is its rectangle (the interface says so, ui/cardShape/words.ts).
+   */
+  asDrawn(p: Project): Project {
+    return this.shapes && this.mode === 'standard' && !p.opening ? p : asRectangle(p);
+  }
+  /** Draws cards with a shape, and pieces that stick out. An engine off screen only when its owner is ready for such pictures. */
+  shapes = true;
 
   private under: typeof import('../burn/underPage') | null = null;
   private async loadUnder(): Promise<typeof import('../burn/underPage')> {
@@ -1184,6 +1201,14 @@ export class Engine {
     return (await this.exportCanvas(scale, quality, as)).transferToImageBitmap();
   }
 
+  /** Only the card's own rectangle out of that picture, whatever lies around it: what the fire, the spill and the hands work on. */
+  async exportCard(scale: number, as: Project, quality: ExportQuality = 'final'): Promise<ImageBitmap> {
+    const shot = await this.exportBitmap(scale, as, quality);
+    const [x, y] = layoutOf(this.asDrawn(as)).frameRect;
+    if (!x && !y) return shot;
+    return createImageBitmap(shot, Math.round(-x * scale), Math.round(-y * scale), Math.round(as.canvas.widthPx * scale), Math.round(as.canvas.heightPx * scale));
+  }
+
   private async exportCanvas(scale: number, quality: ExportQuality, as?: Project, tilted?: OrbitShot | null, edit?: (input: RenderInput) => RenderInput): Promise<OffscreenCanvas> {
     // (again while the renderer changes under us: the file must come from the one the user sees now, with its programs ready)
     for (let tries = 0; tries < 20; tries++) {
@@ -1197,7 +1222,7 @@ export class Engine {
     if (!this.renderer || !this.project) throw new Error('engine not attached');
     // (`as`: the throw-away copy of the card that the Export dialog renders for a choice, export/choices.ts)
     // (a crumpled card without a table: a straight edge, unless the file may be see-through, render/edgeWarp.ts)
-    const project = tilted ? as ?? this.project : forFile(as ?? this.project);
+    const project = this.asDrawn(tilted ? as ?? this.project : forFile(as ?? this.project));
     // (whenIdle waited for what the card on screen needs; a copy with the candle lit may be the first to need it)
     if (needsCandle(project)) await loadCandle();
     const want = exportSize(project, scale);
@@ -1253,7 +1278,7 @@ export class Engine {
     if (warm) await this.whenWarm();
     await this.whenIdle();
     if (!this.renderer) throw new Error('engine not attached');
-    return { renderer: this.renderer, input: this.renderInput(project) };
+    return { renderer: this.renderer, input: this.renderInput(asRectangle(project)) };
   }
 
   /** The tilted view on screen, when there is one and it can be saved as a picture (not of the folded card: a file is always the flat one). */

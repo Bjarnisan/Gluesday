@@ -124,7 +124,7 @@ export interface BuiltPiece {
    *  R = signed distance to the cut edge in px (+ inside paper, - outside), clamped to +/- pad
    *  G = flap mask 0..1 (back side of the paper is showing: dog-ears / folded flaps). A torn piece (which has no flaps) stores
    *      its second line here instead, always below 0: the signed distance (px, + inside) to the end of the printed front
-   *      skin, clamped to [-7, 23], minus 24 (rasterize.ts TORN_LINE_BIAS). Every other reader clamps G to 0..1: no flap.
+   *      skin, clamped to [-pad, 23], minus 24 (rasterize.ts TORN_LINE_BIAS). Every other reader clamps G to 0..1: no flap.
    *  B = crease / slit darkness 0..1 (fold lines, overcut slits). Down to -1 at the edge of a torn piece where the back skin is the
    *      missing one (CutResult.thin); every other reader clamps B to 0..1
    *  A = lift 0..1 (how far this part of the paper is lifted off the surface: unglued corners, curl)

@@ -15,6 +15,7 @@ export function onEngine<T>(project: Project, fn: (e: Engine) => Promise<T>): Pr
     const live = engine.getProject?.();
     if (!live || (live.layers === project.layers && live.background.imageAssetId === project.background.imageAssetId)) return fn(engine);
     spare ??= createOffscreenEngine();
+    spare.engine.shapes = true;
     await spare.follow();
     spare.engine.setProject(project);
     return fn(spare.engine);

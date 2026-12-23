@@ -8,6 +8,7 @@ import { chain, KIND, mul, move, Renderer, rotX, rotY, rotZ, type Camera, type I
 import type { Parts } from './parts';
 import { curtainAt, poseAt, random, type Extra, type Play, type Track } from './play';
 import { circle, hills, mix, painted, star } from './textures';
+import { PAPER } from '../model/paperColours';
 
 const PI = Math.PI;
 const smooth = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -85,7 +86,7 @@ export function buildShow(r: Renderer, parts: Parts, play: Play) {
   const rnd = random(play.seed ^ 0x5eed);
   const still: Item[] = [];
   const paper = '#d8cbb0';
-  const accent = HEX.test(parts.accent) ? parts.accent : '#c02a2a';
+  const accent = HEX.test(parts.accent) ? parts.accent : PAPER.red;
   const ground = HEX.test(parts.ground) ? parts.ground : '#dfe6ea';
   const red = (h: string): boolean => parseInt(h.slice(1, 3), 16) > 1.6 * Math.max(parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16));
   const crepe = red(ground) ? '#1d6443' : '#b0202b';

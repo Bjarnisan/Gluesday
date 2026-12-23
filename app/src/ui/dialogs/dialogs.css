@@ -527,3 +527,9 @@ html[data-theme='newsprint'] .pk-size-card {
 .pk-ai-details code {
   font-size: 13px;
 }
+
+/* Save or send > The card itself: what is in the copy to give, and what is left out */
+.pk-give { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.pk-give-line { margin: 0; max-width: 62ch; font-size: 16px; line-height: 1.35; }
+.pk-give-line.pk-dlg-hint { font-size: 15px; }
+.pk-give-take { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 62ch; }

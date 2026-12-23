@@ -22,7 +22,7 @@ import { MARGIN_MIN_MM } from '../model/cutTools';
 import { hashSeed, Rng } from '../util/random';
 import { bounds, pointInRings, signedArea, type Ring } from '../geometry/polygon';
 import type { Vec2 } from '../model/types';
-import { clamp01, idealRegion, regionParams, subjectBounds, subjectFeatureMm } from './region';
+import { clamp01, idealRegion, regionParams, subjectBounds, subjectFeatureMm, type IdealRegion } from './region';
 import { largestFeretMm, planScissors } from './plan';
 import { grainPullMm } from '../model/grain';
 import { anisotropyOf,bladeSharpnessFor, skillScales } from './scale';
@@ -31,6 +31,7 @@ import { bladeScale } from './decorative';
 import { cutTimings, lap, now, skillTable } from './context';
 import { findCrossings, scissorsCutPlan } from './scissors';
 import { nearestOnRing } from './snips';
+import { safetyNet } from './net';
 import { knifeCutPiece } from './knife';
 import { tornCut } from './torn';
 import { burnedCut } from './burned';
@@ -124,6 +125,7 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
   // tool follows the ideal region
   let plan: ScissorsPlan | null = null;
   let lineRings: Ring[];
+  let outside: IdealRegion['outside'];
   if (tool === 'scissors') {
     plan = planScissors(src, pxPerMm, {
       marginMm,
@@ -145,7 +147,7 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
     lineRings = plan ? plan.rings.map((R) => R.pts) : [];
   } else {
     const rp = regionParams(tool, skill, rough, marginMm, cut.fillHoles, featureMm, { ladder, physics: sk.physics });
-    lineRings = idealRegion(src, pxPerMm, { marginMm, seed, params: rp, bounds: sb }).rings;
+    ({ rings: lineRings, outside } = idealRegion(src, pxPerMm, { marginMm, seed, params: rp, bounds: sb }));
   }
   const t1 = now();
   lastCutTimings.region = t1 - t0;
@@ -162,6 +164,7 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
     bladeSharpness: bladeSharpnessFor(ladder),
     rough,
     marginMm,
+    ...(marginMm > 0 && cut.marginFill !== 'source' ? { outsidePicture: outside } : {}),
     seed,
     rng: new Rng(seed),
     paper: getPaperType(src.look.paper.type),
@@ -210,6 +213,7 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
   res.rings = res.rings.filter((r) => r.length >= 3);
   if (tool === 'burned' || tool === 'torn') dropCrossingHoles(res, pxPerMm);
   if (tool !== 'scissors') settleSlits(res);
+  safetyNet(res, lineRings, tool, ladder, marginMm, pxPerMm);
   if (tool === 'scissors' || tool === 'pinking' || tool === 'deckle') handlingCreases(res, ctx);
   res.meta = { skill: ladder, ladder, r: skill, seed: seed % 100000, ...(res.meta ?? {}) };
   lastCutTimings.tool = now() - t1;

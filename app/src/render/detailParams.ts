@@ -17,7 +17,7 @@
  * see tests/zoom/detail-harness.mjs (contact sheets, E_fine gate). Mean preserving by construction: every term is zero
  * mean, so the multiplier averages to 1 and there is no brightness pop where the pass starts.
  */
-import { getPaperSurface, getPaperType, paleness, toothOf } from '../model/papers';
+import { getPaperSurface, getPaperType, paleness, toothOf, isWatercolour } from '../model/papers';
 import type { CutToolId, PaperTypeId } from '../model/types';
 import type { LightInfo, RigGpu } from './contracts';
 
@@ -178,6 +178,14 @@ const CLASS_OF: Record<PaperTypeId, DetailClass> = {
   vellum: 'coated',
   foil: 'metal',
   glitter: 'none',
+  recycled: 'uncoated',
+  crepe: 'uncoated',
+  washi: 'uncoated',
+  laid: 'uncoated',
+  linen: 'uncoated',
+  greyboard: 'uncoated',
+  'watercolor-smooth': 'uncoated',
+  'watercolor-rough': 'uncoated',
 };
 export const detailClassOf = (id: PaperTypeId): DetailClass => CLASS_OF[id] ?? 'uncoated';
 
@@ -257,6 +265,14 @@ export const PAPER_GAIN: Partial<Record<PaperTypeId, number>> = {
   'matte-photo': 0.7,
   parchment: 0.64,
   watercolor: 0.5,
+  recycled: 0.5,
+  crepe: 0.25,
+  washi: 0.7,
+  laid: 0.6,
+  linen: 0.5,
+  greyboard: 0.5,
+  'watercolor-smooth': 0.5,
+  'watercolor-rough': 0.5,
 };
 
 export interface DetailLayer {
@@ -364,7 +380,7 @@ export function detailParamsFor(inp: DetailInput): DetailParams {
   const smoothW = smoothstep(0.3, 0.8, baseL);
   const toothSdAlb = a2x * (0.108 * smoothW + 0.18 * (1 - Math.min(1, baseL))) * K_TOOTH_ALB;
   const machine = MACHINE_GRAIN.has(inp.paperId);
-  const sig = machine ? SIG_MACHINE : inp.paperId === 'watercolor' || inp.paperId === 'parchment' ? SIG_HAND : SIG_NONE;
+  const sig = machine ? SIG_MACHINE : isWatercolour(inp.paperId) || inp.paperId === 'parchment' ? SIG_HAND : SIG_NONE;
   const toothOn = cls === 'uncoated' || cls === 'felt' || cls === 'long-fibre' || cls === 'coated' || cls === 'metal';
   const tooth = {
     lam0: Math.min(0.28, Math.max(0.05, 4 * texel)),

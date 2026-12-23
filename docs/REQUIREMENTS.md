@@ -44,11 +44,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 
 | Area | Met | Partly met | In progress | Designed | Planned | Not started | Standing rule | Superseded | Total | User | Deduced |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| CUT | 44 | 76 | 1 | 30 | 21 | 0 | 0 | 6 | 178 | 41 | 137 |
+| CUT | 45 | 76 | 1 | 30 | 21 | 0 | 0 | 6 | 179 | 42 | 137 |
 | SKL | 19 | 21 | 0 | 21 | 4 | 0 | 1 | 8 | 74 | 15 | 59 |
 | PAP | 16 | 30 | 0 | 3 | 13 | 0 | 0 | 1 | 63 | 13 | 50 |
 | GLU | 26 | 46 | 4 | 68 | 5 | 0 | 0 | 0 | 149 | 49 | 100 |
-| CLR | 6 | 12 | 0 | 13 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
+| CLR | 6 | 14 | 0 | 13 | 0 | 0 | 0 | 0 | 33 | 5 | 28 |
 | RND | 86 | 64 | 3 | 8 | 14 | 0 | 1 | 3 | 179 | 46 | 133 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
@@ -56,7 +56,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 120 | 37 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **507** | **381** | **15** | **261** | **63** | **2** | **50** | **31** | **1310** | **296** | **1014** |
+| **Total** | **508** | **383** | **15** | **261** | **63** | **2** | **50** | **31** | **1313** | **299** | **1014** |
 
 ### Gaps (Not started)
 
@@ -253,7 +253,7 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **GLU-148** · Holographic glitter shifts colour with the view angle (owner: this session, backlog "glitter controls"): See the row for what is still missing.
 - **GLU-149** · Hot glue melts together across layers and reflects the room (owner: this session): the cross-layer merge of hot glue has no evidence yet (the room reflection exists in code, seen: no).
 
-**Colour adjustments (CLR)**: 12 rows
+**Colour adjustments (CLR)**: 13 rows
 
 - **CLR-02** · Adjustments respect medium and technique (owner: build order: L4, print-adjust design): papers and print modes without measured data (and posterised, silhouette, photocopy, riso) show changes in full.
 - **CLR-03** · Adjust the file, then print it (owner: build order: L4, print-adjust design): the limit applies to the change; the unadjusted picture and the final file-black are not gamut-limited.
@@ -267,6 +267,8 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **CLR-24** · Before/after compare (owner: build order: L4, print-adjust design): export while "Show original" is held must still export the edited photo (open in the backlog).
 - **CLR-30** · Photo colour section placement (owner: build order: L4, print-adjust design): no "Card photo colour" under Style > Background.
 - **CLR-31** · Colour controls accessible (owner: build order: L4, print-adjust design): no axe run or reading-order check.
+- **CLR-32** · Default and suggested paper colours are colours of paper (owner: team/true-colours): the limits are not from measured sheets; the blind test has not been repeated.
+- **CLR-33** · Sheets of one colour differ a little, by skill (owner: team/true-colours): the amounts are estimates; the card face and printed things keep their colour; older piece-to-piece differences remain beside it.
 
 **Rendering (RND)**: 64 rows
 
@@ -1583,14 +1585,14 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Correlation of band width with convex curvature on harness tears ≥0.3.
 - Evidence: build order D15 C7 -> cut-scale-grain W2, edges W4 (design notes, not in repo). Missing: Band width following convexity.
 - Note: r ≥ 0.3 is [E]. The convexity rule comes from PAPER_MECHANICS change 7 and is not named in the D15 row; make sure the role picks it up.
-- Note: 22 Dec: the research on real tears (`references/research/EDGE_SIMULATION.md`) supports this only weakly: one of four measured stretches was clearly wider on bulges than two unrelated lines would give. The band in `app/src/cut/tornLine.ts` therefore follows the side the hand pulls to, not the convexity. Treat r ≥ 0.3 as likely, not proven.
+- Note: 22 Dec: the research on real tears (`references/research/EDGE_SIMULATION.md`) supports this only weakly: one of four measured stretches was clearly wider on bulges than two unrelated lines would give. The band in `app/src/cut/tornLine.ts` therefore follows the side the hand pulls to, not the convexity. Treat r ≥ 0.3 as likely, not proven. Since CUT-179 the band is also up to half as wide again where the tear turns, most on a bulge; the correlation is not measured.
 
 **CUT-132 · White band width per paper** — *Partly met* (owner: build order) · deduced
 
 - Torn white-band width per paper: copy paper 0.3-1.5 mm, coated magazine 0.5-2 mm and brilliant white, cardstock 1-3 mm with visible ply steps, uncoated newsprint 0.5-2 mm grey-white and translucent (back print faintly visible), RC photo paper 0.2-1 mm and clean.
 - Source: Deduced from `references/03-torn-edges/NOTES.md` §1.1, §1.5, §1.6, §1.9: Calibration facts from real photos; the generator must honour them for each paper type.
 - Check: Measure band width on harness tears per paper against the 03 ground-truth photos.
-- Evidence: `app/src/cut/torn.ts` coreMm = paper.tearCoreMm x TORN.core by level, at most a quarter of the narrowest feature, half on dyed-through paper, varied along the tear by `app/src/cut/tornLine.ts` coreGap; `app/src/model/papers.ts` tearCoreMm per paper. Missing: Cardstock ply steps and the translucent grey-white newsprint band; no role names them (closest: C7, edges W4).
+- Evidence: `app/src/cut/torn.ts` coreMm = paper.tearCoreMm x TORN.core by level, at most a quarter of the narrowest feature, half on dyed-through paper, varied along the tear by `app/src/cut/tornLine.ts` coreGap, open stretches about twice as wide since CUT-179; `app/src/model/papers.ts` tearCoreMm per paper. Missing: Cardstock ply steps and the translucent grey-white newsprint band; no role names them (closest: C7, edges W4).
 - Note: Estimates from photos; tune on ground truth.
 
 **CUT-133 · Torn core is always matte** — *Planned* (owner: build order: W4 edges) · deduced
@@ -1932,6 +1934,85 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: U080.
 - Check: Freehand cut, "Window", draw a loop.
 - Evidence: `app/src/candle/tissue.ts`; `candle.test.ts` ("the scrap of tissue behind a window").
+
+**CUT-179 · A wider white strip along a torn edge** — *Met* (owner: team/wide-tear) · user
+
+- The pale strip along a torn edge is wide in places (up to about 3 mm on large pieces of printer paper) and nearly gone a few centimetres further, in every way of showing the card. It is broader where the tear runs across the fibres and where it changes direction. A small piece gets a strip that fits its size, so letters stay easy to read. Skill makes it neater, but it is how paper tears and no mistake, so it is there at every level.
+- Source: 22 Dec. Asked on the review site "Should the white strip along a torn edge be wider?", after pictures in Standard, 3D paper and Ray traced: "Yes, wider everywhere" (owner).
+- Check: On a torn sheet of 80 mm the widest places are over 1.6 and under 3.3 mm and a tenth of the edge has under 0.2 mm; the mean falls from Kindergarten over Weekend crafter to Master; a letter stroke of 4.5 mm gains less than 0.12 mm; Standard, 3D paper, Ray traced and its photo draw the same strip.
+- Evidence: `app/src/cut/tornLine.ts` coreGap (`wide`, `across`, `turn`, WIDE_MAX_MM), `app/src/cut/torn.ts` TORN.wide and lostRuns, `app/src/build/rasterize.ts` stampTornLine, `app/src/build/burnPiece.ts` STRIP_BURNS, `app/src/raytrace/materials.ts` faceTexture. Tests: `tornLine.test.ts` "wide in places and nearly gone in others", "a wide band is broader across the fibres", "a barb the hand made keeps its print", "a wide band runs out where the back skin takes over", "fire takes the strip where it burns", "is carried in the G field below 0"; `materials.test.ts` "draws the torn band where the second line says". Mean width round the 80 mm tree, 4 seeds, before and after: Daycare 0.62 and 0.87 mm, Kindergarten 0.57 and 0.86, Weekend crafter 0.46 and 0.75, Master 0.41 and 0.64, God-like 0.45 and 0.68; one place in a hundred is wider than 2.3 mm at Weekend crafter (1.2 before).
+- Note: These are the pieces. For the card's own torn edge see CUT-180. At Daycare a curl of the paper of about 1 mm can still be bare all through.
+
+**CUT-180 · The card's own torn edge is a real tear** — *Partly met* (owner: team/card-tear) · user
+
+- A card with a torn edge has one torn outline and one pale strip, made the way the pieces' are: they follow the paper and the skill of the card and are the same each time for the same card. Every way of showing the card uses them. A card with any other edge looks as it did, and pieces near the edge keep lying as they do.
+- Source: 22 Dec, "Yes, wider everywhere" (owner, see CUT-179); worked out from it: the card's strip was a guess in Standard only.
+- Check: Turn the table on, choose a torn card edge and change paper and skill. The outline reaches the card's rectangle and never goes beyond it; pieces, glue and shadow end at it; a crumpled or burnt card keeps it.
+- Evidence: `app/src/cut/cardTear.ts`, `app/src/build/cardEdgeField.ts`, `app/src/render/cardTearTex.ts`, `app/src/render/shaders/cardTear.ts`. Tests: `cardTear.test.ts`, `cardEdgeField.test.ts`, `cornerKeep.test.ts`. Exported pictures of cards with the other edges, before and after: the same, except single pixels that differ by 1 of 255.
+- Note: Missing: 3D paper, Ray traced and its photo (there the card is a plain rectangle), print, the cut-out sheet and folding cards, whose fold is never torn. A card with no picture on it counts as dyed through, so its strip is narrow and only a little paler.
+
+**CUT-181 · A white border stops the torn strip before the picture** — *Met* (owner: team/card-tear) · deduced
+
+- Where a white border is asked for, a torn piece's pale strip stays in the border and does not eat into the picture. A Daycare hand may just touch it.
+- Source: 22 Dec, deduced from CUT-179: a person tears round the picture and stops before it.
+- Check: A torn bauble with a white border keeps its whole outline at Weekend crafter and above.
+- Evidence: `app/src/cut/torn.ts` (keepMm, outsidePicture). Test: `tornLine.test.ts` "with a white border the strip stays outside the picture": at most 0.28 mm into the picture at Daycare, 0.05 at Kindergarten and Weekend crafter, 0 above.
+
+**CUT-190 · Cards that are not rectangles** — *Partly met* (owner: team/card-shapes) · user
+
+- The card can be a rectangle (the default), have rounded corners, or be a circle, heart, star, tree, bauble, house, gift tag, stamp edge, oval, or a shape of one's own. A shape keeps its proportions where a stretched one would look wrong. A plain rectangle looks exactly as it did.
+- Source: 23 Dec, "start building the cards that aren't rectangles" (owner). Four of six real cards could not be made without it.
+- Check: New card, or Style > The card: click a shape. The picture, shadow, glue, glitter, creases and burnt edges end at it. One undo brings the rectangle back; saving and opening keeps it.
+- Evidence: `app/src/model/cardShapes.ts`, `app/src/cut/cardOutline.ts`, `app/src/ui/cardShape`. Tests: `cardOutline.test.ts`, `cardShapes.test.ts`, `shapedCard.test.ts`, `ops.test.ts`; `app/tests/shapes/rectangle.mjs` compares exported rectangles before and after.
+- Note: Standard view only. See CUT-195 for the others. The edge of a crumpled card with a shape does not go wavy.
+
+**CUT-191 · The card's outline is cut like any piece** — *Partly met* (owner: team/card-shapes) · user
+
+- The tool of the card's edge works along the whole outline and follows the skill level: a child's heart is crooked, a God-like one exact. A stamp edge is punched: at low skill the holes are uneven in distance and depth.
+- Source: 23 Dec, task for CUT-190.
+- Check: A heart at each of the five levels; a stamp edge at Daycare and at God-like; a torn heart.
+- Evidence: `app/src/cut/cardOutline.ts`; `cardOutline.test.ts` measures the distance from the drawn line and the spread of the holes.
+- Note: One outline for all who ask. A stamp edge ignores the chosen edge tool: it is always punched.
+
+**CUT-192 · Pieces over the card's edge** — *Partly met* (owner: team/card-shapes) · user
+
+- Pieces are cut off at the card's edge (the default) or stick out, for the whole card. What sticks out casts a shadow on the table and shows its cut edge. Glue, glitter and glue smears always end at the edge.
+- Source: 23 Dec, task for CUT-190: pieces glued on so that they stick out.
+- Check: Put a star across the edge and let it stick out, with and without the table; the exported picture has room for it.
+- Evidence: `app/src/model/cardShapes.ts` (sticksOut, beyondCard), `app/src/render/Renderer.ts`; `cardShapes.test.ts`.
+- Note: "Burn the edges" browns what sticks out but does not eat into it.
+
+**CUT-193 · Over the edge, piece by piece** — *Partly met* (owner: team/card-shapes) · user
+
+- A single piece can differ from the card. The choice shows in Position and in the right-click menu when the piece reaches the edge, and the line at the bottom says so when a piece is put down there.
+- Source: 23 Dec, task for CUT-190.
+- Check: `node app/tests/shapes/usability.mjs`: drag a star over the edge, let it stick out, undo.
+- Evidence: `app/src/ui/cardShape/ops.ts`; `ops.test.ts`.
+
+**CUT-194 · A shape of one's own** — *Partly met* (owner: team/card-shapes) · user
+
+- The card's outline can be drawn on the card in one loop, or taken from a picture or paper shape that is on it.
+- Source: 23 Dec, task for CUT-190.
+- Check: Style > The card > My own shape: Draw it. Right-click a piece: "Cut the card in this shape".
+- Evidence: `app/src/ui/cardShape/ops.ts`, `app/src/model/cardShapes.ts` (ownShape); `ops.test.ts`, `cardShapes.test.ts`.
+- Note: Letters cannot give their outline.
+
+**CUT-195 · Where a shape does not show yet, it says so** — *Partly met* (owner: team/card-shapes) · deduced
+
+- A view that does not know shapes yet draws the plain rectangle, never something broken, and the interface says so in plain words.
+- Source: 23 Dec, task for CUT-190.
+- Check: Choose a heart, switch to 3D paper or Ray traced, open Export and choose printing.
+- Evidence: `app/src/ui/cardShape/words.ts`, `asRectangle` in `app/src/model/cardShapes.ts`; `ops.test.ts`.
+- Note: Still rectangles: 3D paper, Ray traced and its photo, print, cut-out sheet, cards that open, films, the envelope.
+
+**CUT-196 · A scissor cut is a row of clean strokes** — *Met* (owner: team/scissor-strokes) · deduced
+
+- One closing of the blades is one stroke: smooth inside, with a small turn to the next. Tight curves become short straight strokes, straight edges long ones; sometimes there is a small nick or an overshoot. How long the strokes are and how shaky the hand is are two separate things: Roughness changes only the second. Kindergarten circles have clear corners and an uneven shape, Weekend crafter shows faint corners, Master paper artist a few, God-like none.
+- Source: 23 Dec, deduced from the owner's wish for more realism in the final picture: viewers told our photos from real ones by the cut edges, whose wobble had the same size everywhere.
+- Check: Cut a circle of about 66 mm and a square at every level. A circle bends against its own curve only at a tag or a slip, and a square cut by a weekend crafter has straight sides.
+- Evidence: `app/src/cut/snips.ts` (stroke ends, one list of errors, one way round a curve), `app/src/cut/scissors.ts` (share of big bumps kept). Test: `strokes.test.ts`. Corners of 5 degrees and more on a circle: 16-22 on five real child-cut ones; ours 16-22 at Kindergarten (before 27-40), 10-15 at Weekend crafter, 2-3 at Master paper artist, 0 at God-like, whose cuts did not change.
+- Evidence: Whatever the shape, no point of a cut is lost or further from the wanted line than the worst slip of the tool at that level: `app/src/cut/giveWay.ts` (stroke ends that give way to each other cannot make the errors grow) and `app/src/cut/net.ts` (a counted safety net under all eight tools). Test: `everyCut.test.ts` (the shape kit, the cat, the hands, letters of every font; CUTS=... makes a long run).
+- Note: The real samples are few: five circles and three leaves by one child, one quick and one careful adult cut, and no Daycare sample, so Daycare is set by the older notes. The rates of tags, slits and big bumps the owner approved on 22 Dec are kept.
 
 ### Superseded in CUT
 
@@ -4054,7 +4135,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 
 ## Colour adjustments (CLR)
 
-Colour and brightness adjustments that respect the print medium and printing technique, with a live preview of the finished result. 31 requirements (6 met, 12 partly met, 13 designed).
+Colour and brightness adjustments that respect the print medium and printing technique, with a live preview of the finished result. 33 requirements (6 met, 14 partly met, 13 designed).
 
 **CLR-01 · Adjust colour and brightness** — *Met* (owner: build order: L4, print-adjust design) · user
 
@@ -4285,6 +4366,20 @@ Colour and brightness adjustments that respect the print medium and printing tec
 - Source: Deduced from print-adjust design §8 Accessibility, PA-G18: Accessibility standing rule.
 - Check: PA-G18 axe clean and keyboard-only script.
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `color/{adjust,media,oklab,blackpoint}.ts`, `ui/panels/PhotoColourSection.tsx`, `build/imageSources.ts`; tests `color/__tests__/`. Sliders with value text naming the direction; Show original is a toggle. Missing: no axe run or reading-order check.
+
+**CLR-32 · Default and suggested paper colours are colours of paper** — *Partly met* (owner: team/true-colours) · user
+
+- The colours Gluesday gives paper by itself (styles, occasion stock, shapes, lettering palettes and presets, paper types, suggested swatches) are colours dyed paper can have: less saturated than screen colours, red still clearly red to crimson and never brown, black paper no blacker than L* 16, whites as the owner chose them. A colour the user picks, or one stored in a saved card, is never changed.
+- Source: owner, 23 Dec: "No feel feel to update the colors to make them more accurate". Blind-test viewers named "the same pure red, green, blue and yellow each time". `docs/research/REAL_COLOURS.md`.
+- Check: the palettes stay inside the saturation and black limits, exceptions listed with reasons; text on paper is no worse where it was already hard to read.
+- Evidence: `app/src/model/paperColours.ts`; test `model/__tests__/paperColours.test.ts`. Missing: the limits are estimates from a few photos, not from measured sheets; the blind test has not been repeated; on the dark green children's card a red piece stands out less than before.
+
+**CLR-33 · Sheets of one colour differ a little, by skill** — *Partly met* (owner: team/true-colours) · user
+
+- Coloured paper differs a little from sheet to sheet and may have faded: most for Daycare, barely for a Weekend crafter, not at all from skill 0.99 up. A sheet is drawn once from the card, the paper and the colour, so its pieces match and the card looks the same every time, in every view and in the export. White paper is never darkened, and stored or picked colours are not changed.
+- Source: owner, 23 Dec (true colours). `docs/research/REAL_COLOURS.md`.
+- Check: none at the top skill; more the lower the skill; same card, same colours; pieces of one paper and colour match; white unchanged.
+- Evidence: `app/src/model/pulp.ts` (sheetColour, beside the sheet's grain), applied to the pieces in `build/builder.ts`; test `model/__tests__/sheetShade.test.ts`. Missing: the amounts are estimates; the face of the card, stickers, printed pictures and craft things keep their colour; the older small differences from piece to piece and layer to layer (`render/imperfections.ts`, the renderers' shade per piece) are still there beside it.
 
 ## Rendering (RND)
 
@@ -5303,7 +5398,10 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - The final picture in Ray traced may take ten minutes or more. Paper has thickness, fibres and bends; tape and glue are real bodies; light comes from a believable room and falls on a card lying on a real table, seen through a camera. The view while you work stays fast.
 - Source: U083.
 - Check: Side by side with real photos of handmade cards at the same size, a fresh viewer cannot quickly say which is the computer picture.
-- Evidence so far (light, camera, table): View > Take a photo…; `app/src/raytrace/photo/__tests__/photo.test.ts`, `app/scripts/photo-ui.mjs`, docs/RAYTRACING.md "Taking a photo". A blank white card shows its bow and surface under the low window. Still short of the real macro photo: details of 0.1 mm have about a fifth of its light and dark. Light over a bare white card, lamps and bend together: 24, 21, 10 and 24 % on the four measured cards (limit 25 %); its brightest part 240 to 246 of 255 ("Whiter, like the photo"). Materials: dried glue shows by its shine, glitter glue is red from the side, torn bands are felted, tape has straight sides, white card keeps a fine tooth because the noise filter follows the slope of the paper (`app/src/raytrace/matter/` and its `matter.test.ts`, `app/src/raytrace/shape/`, the filter in `shaders.ts`; error against 1500 samples 0.91 % on white card). First picture in about 12 s (median), 9-18 s. The table is measured oak (b33981e). Crumpled cards have sharp folds, poured glitter lies on the glue, burnt edges are charred and clear tape is clean (a7eca0b; `app/src/raytrace/shape/creases.ts`, `onGlue.ts`, `shapeOn.test.ts`). A tour of every kind of card found these faults: folding cards, pop-ups, open doors and advent calendars come out as one flat sheet without a word; hot glue and dried white glue look like beige paint; foil and glitter paper too dark; no gloss on photo paper and stickers; newspaper loses its lines; cotton looks sandy; the snowflake is too thick. Not yet judged by a fresh viewer.
+- Evidence so far (light, camera, table): View > Take a photo…; `app/src/raytrace/photo/__tests__/photo.test.ts`, `app/scripts/photo-ui.mjs`, docs/RAYTRACING.md "Taking a photo". A blank white card shows its bow and surface under the low window. Still short of the real macro photo: details of 0.1 mm have about a fifth of its light and dark. Light over a bare white card, lamps and bend together: 24, 21, 10 and 24 % on the four measured cards (limit 25 %); its brightest part 240 to 246 of 255 ("Whiter, like the photo"). Materials: dried glue shows by its shine, glitter glue is red from the side, torn bands are felted, tape has straight sides, white card keeps a fine tooth because the noise filter follows the slope of the paper (`app/src/raytrace/matter/` and its `matter.test.ts`, `app/src/raytrace/shape/`, the filter in `shaders.ts`; error against 1500 samples 0.91 % on white card). First picture in about 12 s (median), 9-18 s. The table is measured oak (b33981e). Crumpled cards have sharp folds, poured glitter lies on the glue, burnt edges are charred and clear tape is clean (a7eca0b; `app/src/raytrace/shape/creases.ts`, `onGlue.ts`, `shapeOn.test.ts`). A tour of every kind of card found these faults: folding cards, pop-ups, open doors and advent calendars come out as one flat sheet without a word; hot glue and dried white glue look like beige paint; foil and glitter paper too dark; no gloss on photo paper and stickers; newspaper loses its lines; cotton looks sandy; the snowflake is too thick. Not yet judged by a fresh viewer. Torn edges: the photo shows the wider strip of CUT-179, and the view while you work now draws the same strip (before, it guessed an even one all round).
+- Owner's answers, 22 Dec: the table looks used, evening photos are a little darker, one side of a card may be up to 30 % darker in photos (25 % elsewhere), glitter paper lies between a deep colour and bright white sparks, saved pictures show the A3 mat. Built: used tables, evenings, felt, linen and kraft (f9f0ed7e). Being built: glitter paper, the mat in saved pictures.
+- Folding cards (4f059a8c): the photo window asks "How is the card?" and photographs the card standing, open or closed; `app/src/raytrace/shape/standing.ts`, docs/RAYTRACING.md "A card that folds". Open: doors, pop-ups and advent calendars still come out flat and the window says so; the fold of a crumpled card is too straight.
+- Things on the table (team/photo-things): a switch, off unless asked for, lays a pencil, offcuts, scissors, glue and the like round the card; `app/src/raytrace/photo/__tests__/things.test.ts`, docs/RAYTRACING.md "Taking a photo". Scissors remade after "they look fake": black adult pair only, judged blind beside real photographs; child and orange pairs built or tried but not good enough; blades no longer flat white (checked under six lights, 23 Dec), still smoother than real steel.
 
 ### Superseded in RND
 
@@ -5451,7 +5549,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - With Table on, the table inside the picture uses the same surface chunk, light rig and millimetre shadow model as the desk, without the 8 mm blended halo and without a plank seam on the card edge; the old infinite cutting-mat choice is replaced by Cutting mat on a table.
 - Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
 - Check: No brightness step > 2 % along the frame margin at zoom 0.25 and 1; exports with Table off unchanged.
-- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+- Evidence: The mat part is built (22 Dec, owner: "Yes, the A3 mat"): every picture of a card on the cutting mat shows the mat of the screen (`render/deskSheet.ts` paintMatUnder, `render/__tests__/matUnder.test.ts`, `docs/ZOOM_TEXTURES.md` 3.7b); the other tables are byte-identical. The rest is open. Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
 
 **RND-150 · The card picture can be moved and zoomed on the card** — *Met* (owner: piece defaults build job) · deduced
 
@@ -7466,6 +7564,14 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: G11 UI tests.
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `app/src/desk/`, DeskLayer and DeskBroom mounted in `Viewport.tsx`; tests `desk/__tests__/{controls,motion,place,session,shapes}`. 
 
+**DOC-285 · Fetch a thrown-away piece back** — *Partly met* (owner: team/desk-scraps) · user
+
+- "Should you be able to pick up pieces from the desk and use them again?" "Yes, as it lies there" ("Like a real desk. Torn stays torn").
+- A deleted piece is dragged from the desk back onto the card and glued down as it lay: turned as it lay, only the torn half or letter that was taken, a crumpled ball flattened with its creases. One undo step. Also from the broom and the desk's right-click menu ("Put back on the card: …"). Escape or letting go off the card leaves it.
+- The torn edge is the same on the desk, in the delete animation and on the card, and as wide as the program's own tear cut by the same rule (`cut/tornLine.ts` `tornBandRule`, `tornRun`): a pale core on a printed piece, a faint rim on one that shows only its own colour. A fetched half shows it in Standard, 3D paper, Ray traced and the photo (seen 23 Dec at Daycare).
+- Check: `desk/__tests__/putBack.test.ts`; headless browser at 1440 (Daycare) and 1024 (Master), desk and card side by side.
+- Missing: not by dragging in 3D paper and Ray traced; offcuts, tape wads and backings cannot be taken; a half or a letter comes back without the pen lines drawn on the piece; creases are drawn on the piece, not simulated like the card's; pieces thrown away before this cannot be taken; the dents of pieces that lay on top are not kept. The ripped run of a fetched half has the hairs of a torn edge, by the same rule, and is thinned like one (23 Dec: seen on the card at Daycare with Edge fibres on and off, and in a photo; hairs in the tilted views are the photo's, as for any piece). Photo, every torn edge (23 Dec): the pale core is flat and lies below the print, a wide band runs out thin, the skin ends in a ragged lifted lip, few lying hairs; compared with references/03 by eye at Daycare and Master (printed, dyed, fetched half; not seen by the owner). 3D paper: the print cracking on creases is as faint as in Standard; it drew white lines across prints. The lip in the photo comes and goes, so that over a white margin it is a faint shadow, not a line. A fetched half of washi has the long fringe in 3D paper along its ripped run (23 Dec, seen at Daycare).
+
 **DOC-206 · 'Scraps in the picture' toggle** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - Scraps are not in exports or captured photos by default; a per-card 'Scraps in the picture' toggle (Render tab, Camera > Table) turns the table on and widens the card framing margin so nearby scraps are in shot; surrounds without a table never show scraps.
@@ -8523,13 +8629,16 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: `app/src/sibling/__tests__/`; used in the running app in a headless browser.
 - Evidence: `app/src/sibling/`; tests `mind.test.ts`, `things.test.ts`, `door.test.ts`; branch team/sibling.
 
-**UI-123 · Hands can be shown doing the work** — *In progress* (owner: team/hands) · user
+**UI-123 · Hands can be shown doing the work** — *Built* (owner: team/hands) · user
 
 - One switch shows hands cut out of card in the animations: crumpling first, then everything else a hand does.
 - Deduced: off at first; one shared set of hands for the whole program, cut at the card's skill level; they never catch the pointer or hide what must be clicked; none with less motion.
 - Source: review site, 22 Dec: "Make it an option. Will have to add hand for all the other stuff as well then".
+- Owner, 22 Dec: placing a piece with hands on takes about 1 second ("A little faster, about 1 second"; it was 1.6).
+- Owner, 23 Dec: a rip may take longer than the one second ("Yes, a rip may take longer"): 1.5 s, only when it really rips.
+- Owner, 23 Dec: the receiver sees the hands "Yes, if I had hands on": the maker's switch goes with every sent page and film; the receiver's own setting changes nothing, and a card sent before this shows none.
 - Check: a film of each animation with the switch on; pictures unchanged with it off.
-- Evidence so far: three example films (3143fb19).
+- Evidence so far: three example films (3143fb19). All 5 steps (branch team/hands): the switch and the card colour in the View menu, the crumple film, laying, dropping, sticking, taping and moving pieces, and the tools (pens, glue, glitter tube, needle, match, mug, snowflake), every way of taking a piece off, the broom, taking a piece back from the desk, the folded card, moving parts, the pop-up, the receiver's envelope and advent pages, and the making-of, music box and singing pet films. A piece is placed in about 1 second (owner, 22 Dec: "A little faster, about 1 second"). Second round (22 to 23 Dec): the hand glides behind the scissors on one side, small pieces are held with finger tips, doors are opened by one finger, the crank of the music box is reached without covering the comb, and the scenes of steps 4 and 5 were looked at left-handed and those of step 5 at 1024 wide (no button is under a hand). Which hand does what, or why none: docs/HANDS.md. Tests: app/src/hands/__tests__, app/src/fx/__tests__/placeHands.test.ts, leaveHands.test.ts.
 
 ### Superseded in UI
 
@@ -9547,11 +9656,11 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 
 **NFR-042 · Backend local-only with origin checks** — *Met* · deduced
 
-- The backend listens only on 127.0.0.1 (port 8765 by default) and rejects every request whose Host is not this computer or whose Origin is not the app or the dev/preview server, so other websites can neither save, delete, start GPU jobs, read projects nor write the log.
+- The backend listens only on 127.0.0.1 (port 8765 by default; another address needs two settings) and rejects every request whose Host is not this computer, whose Origin is not the app, or that another page started (Sec-Fetch-Site; a link to the start page is allowed), so other websites can neither save, delete, start GPU jobs, read projects nor write the log. Its pages load nothing from elsewhere (Content-Security-Policy), and every route limits what it takes in.
 - Source: Deduced from `backend/README.md` (app log, env vars); `LOCAL_AI.md` §6; work log 1 §2; work log 2 §2: Local-only app; protects against DNS rebinding and cross-site requests (CORS alone only stops reading the answer, not the request).
-- Check: `backend/tests/guard_test.py` (57 checks: foreign Origin refused on reads, writes, deletes, form posts and preflights; rebinding Hosts refused without an Origin; the app's own origins pass) and applog_test origin and host checks (403).
-- Evidence: `backend/guard.py` (installed for the whole app in `backend/server.py`, before any route); `backend/ai/config.py:125-126` (HOST 127.0.0.1, PORT 8765); `backend/applog.py:572-585` (the log's own JSON-only rule). Takes effect in a running backend at its next restart.
-- Note: The Vite dev server on :5173 proxies /api to it with Origin http://localhost:5173, which is allowed.
+- Check: `backend/tests/guard_test.py` (foreign Origin, rebinding Host and requests from other pages refused; the app's own pass; body limits), `backend/tests/server_test.py` (paths, headers, limits, picture formats, settings), `app/tests/csp.mjs` (the built app without a policy violation) and applog_test origin and host checks (403).
+- Evidence: `backend/guard.py` (installed for the whole app in `backend/server.py`, before any route); `backend/ai/config.py` (`_host`: 127.0.0.1 unless CCC_HOST and CCC_ALLOW_NETWORK=1); `backend/applog.py:572-585` (the log's own JSON-only rule). Takes effect in a running backend at its next restart.
+- Note: The Vite dev server on :5173 is not on the list; its proxy (`app/vite.config.ts`) passes on requests of its own page as the backend's own.
 
 **NFR-043 · Log endpoint limits** — *Met* · deduced
 
@@ -9573,7 +9682,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Source: Deduced from `docs/ARCHITECTURE.md` (quality bar); `backend/README.md`; `LOCAL_AI.md` §6.2; `app/package.json` (@fontsource fonts): U001 asks for a local gen-AI model; a local-only app also protects privacy.
 - Check: Run the app with the network disabled: all features with installed models work; no outgoing requests in the browser network log.
 - Evidence: `backend/ai/config.py:25-27` (CCC_ALLOW_DOWNLOAD default 0), :48, :86 (pinned revisions); `backend/ai/hub.py:36-44` (local_files_only); `app/package.json` (@fontsource fonts bundled).
-- Note: The explainer site is separate and may load web fonts. Offline is enforced by local_files_only, not by HF_HUB_OFFLINE.
+- Note: The explainer site is separate and may load web fonts. Offline is enforced by local_files_only and, in the server, by HF_HUB_OFFLINE.
 
 **NFR-046 · Generic client name, no personal data** — *Standing rule* · deduced
 
@@ -9948,6 +10057,14 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: Compile benchmarks stay within their caps.
 - Evidence: build plan (design notes, not in repo) D23.
 - Note: Checked by compile ledger each wave.
+
+**NFR-152 · Opening, saving and sending cards is safe and private** — *In progress* (owner: team/safe-server, team/safe-files) · user
+
+- A card file from somebody else cannot call outside addresses or fill the memory; other websites cannot use the local server; photos lose their camera data; a card given to others holds only what the card shows.
+- Deduced: the owner's own saved card keeps its history and photos; the pages people send stay clean; what cannot be fixed is said plainly.
+- Source: 22 Dec, U088, after two security audits.
+- Check: each fix has a test, and somebody other than its builder has tried to get round it.
+- Evidence so far: none.
 
 **NFR-100 · WebGL context restored in place** — *Planned* (owner: build order: L8) · deduced
 
@@ -10987,3 +11104,11 @@ Carried by: GLU-156.
 > Can you get another agent to look into it we should refactor the code base so it's easier to work with?
 
 Carried by: docs/BACKLOG.md (an investigation first; rows follow if the owner says yes).
+
+### U088 · 22 Dec 2026 (time not recorded)
+
+> Set one fable and one opus agent to do a security audit. Then check each other's work. Then give me a summary of which one did best etc
+
+> Fix så the findings
+
+Carried by: NFR-152.

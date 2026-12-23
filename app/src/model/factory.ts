@@ -20,6 +20,7 @@ import { styleCaptureFor } from './captureStyles';
 import { defaultsSkill } from './defaultsSkill';
 import { DEFAULT_STYLE_ID } from './styleIds';
 import { newId, randomSeed } from '../util/random';
+import { PAPER } from './paperColours';
 
 /** Classic single lamp, deliberately WITHOUT a rig (a style's lighting may bring one). */
 export const DEFAULT_LIGHTING: Lighting = { azimuthDeg: 120, elevationDeg: 50, intensity: 1, ambient: 0.4, warmth: 0.1, softness: 0.6 };
@@ -87,7 +88,7 @@ export function startLoose(project: Project): Project {
 }
 
 /** Dyed-through papers nobody would run through a printer for a full-bleed picture. */
-const UNPRINTABLE_CARD = new Set(['construction', 'tissue', 'wrapping', 'glitter', 'foil']);
+const UNPRINTABLE_CARD = new Set(['construction', 'tissue', 'crepe', 'wrapping', 'glitter', 'foil']);
 
 function hexLightness(hex: string): number {
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex);
@@ -120,6 +121,8 @@ export function styleBackground(current: Background, styleId: string): Backgroun
   const style = getStyle(styleId);
   const background: Background & { paperBeforePicture?: unknown } = { ...current, ...style.background, imageAssetId: current.imageAssetId };
   delete background.paperBeforePicture;
+  // (a card with a shape was cut out by hand: a style whose card is trimmed by machine does not take that away)
+  if (current.shape && background.edge === 'clean') background.edge = current.edge;
   if (background.imageAssetId) background.paper = printableCardPaper(background.paper);
   return background;
 }
@@ -290,7 +293,7 @@ export function createTextLayer(p: Project, text?: string, opts: { balance?: boo
   };
 }
 
-export function createShapeLayer(p: Project, shape: ShapeKind, color = '#b3202a'): ShapeLayer {
+export function createShapeLayer(p: Project, shape: ShapeKind, color = PAPER.red): ShapeLayer {
   const size = Math.round(p.canvas.widthPx * 0.3);
   return {
     ...base(p, 'shape', shape[0].toUpperCase() + shape.slice(1)),

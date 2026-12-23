@@ -18,10 +18,11 @@
  *    the full build (first look sooner). The last build stays on screen until the next is ready.
  *  - ensure() / Engine.whenIdle() resolve on FULL builds only (export and the harness never see a preview).
  */
-import type { BuiltLayer, PieceSource, SourceContext } from './types';
+import type { BuiltLayer, FillSpec, PieceSource, SourceContext } from './types';
 import type { Layer, Project } from '../model/types';
 import { resolveLook } from '../model/look';
 import { makerOf } from '../model/maker';
+import { sheetColour } from '../model/pulp';
 import { getStyle } from '../model/styles';
 import { pxPerMm } from '../model/units';
 import { imageBuildScaleCap, imageSources, layerCutGrain } from './imageSources';
@@ -75,6 +76,12 @@ export function lightKey(project: Project): number {
   return Math.round((project.lighting?.azimuthDeg ?? 120) / 15) * 15;
 }
 
+function onItsSheet(project: Project, { fill, look }: PieceSource): FillSpec {
+  const of = (colour: string): string => sheetColour(project.id, look.paper.type, colour, look.cut.skill);
+  if (fill.kind === 'color') return { ...fill, color: of(fill.color) };
+  return fill.kind === 'printed' ? { ...fill, paperColor: of(fill.paperColor) } : fill;
+}
+
 /** Everything that changes pixels of the built pieces. */
 export function buildKey(project: Project, layer: Layer): string {
   // a craft thing: only its shape, never its place (craftbox/model.ts craftSpec)
@@ -86,7 +93,8 @@ export function buildKey(project: Project, layer: Layer): string {
   const climb = layer.kind === 'text' && layer.jitter === undefined && !layer.written ? [makerOf(project).lineSign] : [];
   // handwriting also depends on the card's width (line breaks), the card's hand and the paper it lies on
   const written = layer.kind === 'text' && layer.written ? writtenKey(project, layer) : null;
-  return JSON.stringify([rest, look, buildScaleFor(layer), project.canvas.dpi, project.styleId, light, ...climb, ...(written ? [written] : [])]);
+  // (project.id: which sheets it was cut from, model/sheetShade.ts)
+  return JSON.stringify([rest, look, buildScaleFor(layer), project.canvas.dpi, project.styleId, light, project.id, ...climb, ...(written ? [written] : [])]);
 }
 
 /** Edits closer together than this (ms) form a burst (slider drag). */
@@ -564,6 +572,8 @@ export class LayerBuilder {
     if (layer.kind === 'image') sources = await imageSources(layer, ctx);
     else if (layer.kind === 'text' && !layer.written) sources = await letteringSources(layer, ctx);
     else if (layer.kind === 'shape') sources = await shapeSources(layer, ctx);
+    // the colour of the sheet each piece was cut from (a die-cut sticker is printed in a factory: it keeps its own)
+    if (!('sticker' in layer && layer.sticker)) for (const s of sources) s.fill = onItsSheet(project, s);
     const setGrain = layerCutGrain(layer);
     if (setGrain !== undefined) for (const s of sources) s.grainAngle = setGrain;
     // die-cut sticker (image / shape layers): the main piece gets the machine-clean sticker outline and its printed border
@@ -600,6 +610,13 @@ export class LayerBuilder {
       const inkPx = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
       if (layer.written.strokes) pieces.push(...(await buildDrawn(project, layer, layer.written.strokes, ctx, inkPx)));
       else pieces.push(await buildWritten(project, layer, ctx, inkPx, hashString(key)));
+    }
+    // fetched back from the desk (build/keptPiece.ts, loaded only for such a layer): before stains and burns, which lie on it
+    const kept = layer.fromDesk;
+    if (kept && (kept.text === undefined || (layer.kind === 'text' && layer.text === kept.text))) {
+      const { keptPieces } = await import('./keptPiece');
+      const kpmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
+      pieces.splice(0, pieces.length, ...keptPieces(pieces, { map: kept, buildScale, pxPerMm: kpmm, tag: `d${hashString(JSON.stringify(kept))}` }));
     }
     // what spilt cocoa left on it (build/spillPiece.ts, loaded only for a stained layer)
     if (layer.spill) {

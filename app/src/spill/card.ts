@@ -7,7 +7,7 @@ import { engine, layerMatrix } from '../engine/Engine';
 import { mat3Apply } from '../render/glkit';
 import { tapeOutline, tapePose } from '../glue/tapePose';
 import { cardGrid } from '../burn/actions';
-import { TABLE_MARGIN } from '../model/captureLayout';
+import { asRectangle } from '../model/cardShapes';
 import { allGone } from '../model/burn';
 import { layoutOf } from '../render/capture/caps';
 import { resolveLook } from '../model/look';
@@ -63,6 +63,12 @@ const PAPER: Record<string, { cap: number; rate: number; dye: number }> = {
   'matte-photo': { cap: 0.08, rate: 0.2, dye: 0.25 },
   magazine: { cap: 0.06, rate: 0.15, dye: 0.25 },
   tissue: { cap: 0.1, rate: 1.2, dye: 1.6 },
+  crepe: { cap: 0.25, rate: 1.1, dye: 1.7 },
+  washi: { cap: 0.16, rate: 1.1, dye: 0.4 },
+  recycled: { cap: 0.2, rate: 0.7, dye: 0.3 },
+  laid: { cap: 0.14, rate: 0.5, dye: 0.3 },
+  linen: { cap: 0.2, rate: 0.35, dye: 0.25 },
+  greyboard: { cap: 0.5, rate: 0.8, dye: 0.3 },
   vellum: { cap: 0.05, rate: 0.1, dye: 0.2 },
 };
 const paperOf = (id: string) => PAPER[id] ?? { cap: 0.16, rate: 0.4, dye: 0.3 };
@@ -104,17 +110,13 @@ export async function readCard(widthPx: number): Promise<Card> {
   // (one picture per task: the window must answer between them)
   const shoot = async (layers: Layer[]) => {
     await yieldToMain();
-    return engine.exportBitmap(scale, { ...p, finish, layers });
+    return engine.exportCard(scale, { ...p, finish, layers });
   };
   const top = Math.max(0, ...burn.level.values());
   const levels: ImageBitmap[] = [];
   for (let l = 0; l <= top; l++) levels.push(await shoot(p.layers.filter((x) => (burn.level.get(x.id) ?? 0) <= l)));
   const table = layoutOf(p).surround === 'table';
-  let under = await engine.exportBitmap(scale, { ...p, finish: table ? p.finish : finish, layers: [], burn: allGone(p.canvas.widthPx, p.canvas.heightPx) });
-  if (table) {
-    const m = Math.round(Math.min(p.canvas.widthPx, p.canvas.heightPx) * TABLE_MARGIN) * scale;
-    under = await createImageBitmap(under, Math.round(m), Math.round(m), Math.round(p.canvas.widthPx * scale), Math.round(p.canvas.heightPx * scale));
-  }
+  const under = await engine.exportCard(scale, asRectangle({ ...p, finish: table ? p.finish : finish, layers: [], burn: allGone(p.canvas.widthPx, p.canvas.heightPx) }));
 
   // the card's cells (the desk round it takes nothing)
   const colW = Math.max(1, Math.round(cardW / cell)), colH = Math.max(1, Math.round(cardH / cell));
@@ -125,6 +127,8 @@ export async function readCard(widthPx: number): Promise<Card> {
     for (let i = 0; i < w; i++) {
       const [x, y] = at(i, j);
       if (x < 0 || y < 0 || x > cardW || y > cardH) continue;
+      // (beside a card with a shape the picture is see-through)
+      if (picture[pixel(x, y) + 3] < 128) continue;
       const c = j * w + i;
       ground.onCard[c] = 1;
       ground.z[c] = 0.35;
@@ -206,7 +210,7 @@ export async function readCard(widthPx: number): Promise<Card> {
       for (let i = 0; i < w; i++) {
         const [x, y] = at(i, j);
         if (x < 0 || y < 0 || x >= cardW || y >= cardH) continue;
-        if (covered[Math.floor(y * fine) * ids.width + Math.floor(x * fine)]) cells.push(j * w + i);
+        if (ground.onCard[j * w + i] && covered[Math.floor(y * fine) * ids.width + Math.floor(x * fine)]) cells.push(j * w + i);
       }
     if (!cells.length) continue;
     const moves = layer.kind === 'image' || layer.kind === 'shape' || layer.kind === 'text';

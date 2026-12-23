@@ -242,11 +242,31 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   bent card itself, thin tips stood half a millimetre up, and tape over them showed a dark dimple that read as a stain.
 - `SceneBuilder.buildSteps()` and `fromScene3DSteps()` do the same work in small parts, so that the page can answer in between (longest
   part measured on the demo card with a busy machine: 0.18 s).
-- `life.ts` gives the glued sheets their height: loose parts that curl up from where the glue map says
-  they are held, cockling along the grain where glue was wet, a rim that waves from the scissors. Tape has pinched wrinkles, trapped air
-  and ends that do not lie down, and holds down what it goes over. Small pieces lie flatter, each a little differently, and every glued piece sinks
-  until it touches what is under it (`build.ts`, `SETTLED_MM`): waves that only add height made letters float. Everything comes from seeds and from the
-  skill; God-like keeps a tenth of it.
+- `life.ts` says how a glued piece lies. **Where the glue holds, it touches** (0.02 mm, `SETTLED_MM`): a tenth of a millimetre all along
+  an edge drew the same dark line round every piece, the first thing three viewers named. Everything that lifts asks `held()`, which comes
+  from the glue map: free is how far it is to glue that holds. A gap between two strokes of a glue stick is held from both sides and stays down; at
+  the outline it may come up, along some of it, and no two pieces alike.
+- Loose edges and corners stand where Standard has them too: the lift field of the piece (`build/rasterize.ts`, `build/cornerLift.ts`), so the
+  setting Lifted edges works at any skill. `lifted()` takes away the faint lift it has everywhere. In a style that lies flat, Height
+  counts in true millimetres here: the edges stand clear by about that, up to 2 to 4 mm.
+- Some places come up without being asked. `comesUp()`: about every third piece of a Weekend crafter has one that stands 1 to 3 mm clear, bent up
+  from a line across the paper (Daycare many, Master few and low, God-like none, none either with Lifted edges at 0). It is the highest place of
+  the same field, so Standard and the photo agree on where. On top of it half of the pieces were pressed down in the middle only: along part of
+  their outline they stand a few tenths of a mm up (`SLACK`). How far in that goes follows the broadest part of the piece (`deepOf`): a letter stays down.
+- Teeth, points and thin arms are free tips (`tips.ts`): what a disc that fits well into the broad part of a piece cannot reach. Nearly every one stands up from
+  its root by an amount of its own, up to about 3 mm for a long one. The corner of a card, a circle and the stroke of a letter are none.
+- The inside of a fold (`book.ts`, only when `fine`): the board goes on bending for a couple of mm on both sides, its pressed inside sinks into a narrow
+  groove, and the round is tighter in a card that stands open. A wide smooth round mirrored the lamp: a pale line in the shade.
+- A window (`holes.ts`) is a real hole here: through the card and every piece below it, with a wall as thick as the paper. The table shows through, or a scrap of
+  tissue paper behind it. The live pictures paint it. Not done: tape across a window is not cut, and pieces behind the card are not seen through one.
+- A shadow beside an edge needs a gap AND light from one side. Measured on the flowers card: one lamp gives black shadows where the soft studio light, on
+  the same shapes, gives hardly any.
+- Wet glue leaves shapes, not shading: ridges along the grain (5 mm apart and up to 0.3 mm high in copy paper, a few hundredths in card), short slanting
+  puckers and lumps, and two to five long bent folds that follow the outline (`wet.ts`: measured on the letters of a real card, relative to their size).
+  The film of glue itself is uneven, more from a clumsy hand. God-like has none of it.
+- A sheet over the edge of another bridges it in a bend seven times as wide as the live one (`over`), wider still in thicker paper. At the live
+  radius a step of 0.3 mm was a dark dent 5 mm wide. Tape still follows closely.
+- Tape has pinched wrinkles, trapped air and ends that do not lie down, and holds down what it goes over.
 - `edges.ts` replaces the smooth wall of a cut by an uneven, bulging one with a burr and loose fibres (three-sided hairs, 5-6 µm thick
   each way). It keeps the rims of both faces exactly and only stands outwards, so nothing gapes. `look.ts` holds the numbers per tool.
 - `tear.ts` is the torn edge as a shape. It asks nothing new: the piece's fields already hold both lines of a tear (`cut/tornLine.ts`), and
@@ -298,12 +318,15 @@ with the processor almost fully taken by other programs; they have not been repe
 - **Light** (`light.ts`). The lamps of the Light tab keep their side, colour and strength, and become things in a room: a window with
   panes, a round shade, a flame. A lamp set very high comes down a little, a window much more: it shines along the table at about
   26 degrees (`windowHeight`), or a white card would show neither its bow nor its surface. How much darker the far side is stands in one
-  number, `FALL_OFF` (0.14 = 14 % less light over 150 mm); the window's distance follows from it, about 2 m. The bend of the card comes
-  on top: together at most 25 % on a bare white card (four measured in the finished picture: 24, 21, 10 and 24 %). `FALL_OFF_STRONG` is a window right beside the
-  card, not used. A white sheet at the middle of the card
+  number, `FALL_OFF` (0.24 = 24 % less light over 150 mm; `FALL_OFF_OTHER`, 0.15, for lamps and flames); the distance follows from it, about 1.2 m for
+  the window. The bend of the card comes on top: together at most 30 % on a bare white card (`MOST_DARKER`; the owner said that a photo may go over the
+  25 % that hold everywhere else, and real photos by a window lose 13 to 30 %). Four measured in the finished picture: 29, 26, 13 and 30 %; the darkest
+  corner is still 217 of 255. By candle, fire and lamp: 24 to 30 %. A white sheet at the middle of the card
   gets exactly what the Light tab says, so light falls off to one side by itself. The room (the same picture the mirrors see, without
   the lamps) gives an eighth of the light. By day the window is a little warm and the room a little cool (`WINDOW_TINT`, `ROOM_TINT`). It is drawn from by an alias table and weighed against the scattered rays, so there are no fireflies.
-  When the camera balances the white, 30 % of a warm lamp's colour stays: candlelight looks like candlelight.
+  When the camera balances the white, 30 % of a warm lamp's colour stays: candlelight looks like candlelight. And in the evening it does not make
+  the card as bright as by day (`EVENING`, 0.5 to 0.6 stops less with a lamp, candles or a fire as the main light; a dark card loses a third of that,
+  or dark letters on it would be lost). The card's own Exposure comes on top (`exposureOf`); before, a photo ignored it.
 - **Camera** (`camera.ts`). Four ready angles. The distance follows from the card, and the camera stands on the side the light comes
   from, so that it falls across the card (against a low window the table glares and colours go pale). `bright` is the exposure: the
   brightest part of a white card is about 245 of 255 and nothing is clipped, as a phone does it with a white subject. The shoulder of the
@@ -314,13 +337,16 @@ with the processor almost fully taken by other programs; they have not been repe
   grain where the saw ran along the pith rays, boards of different trees, a satin varnish that fills the vessels only partly. A vessel has
   its real size, 0.05 to 0.2 mm across, one or two pixels of a photo. So the table is painted in tiles (`tiles`), each 1.6 times as fine as the
   picture shows it there, coarse where no camera looks; before, one square was half as fine as the picture in front and the grain looked brushed on.
-  The varnish is dull enough (roughness about 0.43) that the window's light on the far side of the table leaves the wood to be seen. `LIVED_IN` (off, nobody can choose it yet) gives the
-  same table some years of use: scratches, the ring of a cup, two dents, rubbed joints; and the mat a few old cuts along its lines.
+  The varnish is dull enough (roughness about 0.43) that the window's light on the far side of the table leaves the wood to be seen.
+- **A used table** (`wear.ts`; the owner chose "used"). Scratches that waver, press now more and now less and skip; one to four dents, without a rim,
+  longer along the grain; splinters gone from the edges of the boards, no two alike; joints rubbed pale; on four tables of ten the ring of a cup,
+  always behind the card. The mat has old cuts along its lines, ink that is a little rubbed, some lint. All of it follows from the card's id (`wearOf`),
+  so a card always lies on the same table. Nothing lies under or within 14 mm of the card, and scratches fade out towards it. `LIVED_IN` turns it off, for comparing.
 - **Cutting mat** (`mat.ts`, `matLook.ts`). *Cutting mat* is the mat of the straight-down view: `workSurface.ts` says how large it is, where the
   card lies on it and which colours it has in this look, and the print is the text of `shaders/desk.ts` itself (`MAT_PRINT_FUNCS`, `MAT_INK`),
   so lines and digits are where one sees them while working. It is a body: 3 mm thick, rounded corners and edge, on the oak, which lies turned
   under it as `tablePlacement` says. A photo adds the fine grain of moulded plastic (0.2-0.5 mm, 3 to 5 % light and dark, as measured on a real
-  mat), a dull shine, and ink that is thin in the pits. Standard's files and their endless mat (`surface()` kind 2) are not touched.
+  mat), a dull shine, and ink that is thin in the pits.
 - **The job** (`job.ts`) lives outside the window, on an engine of its own (`session.ts`) with a copy of the card. The window can be
   closed; the photo goes on. *Stop and keep it* ends it early, *Cancel* drops it. If the graphics card fails, the last picture is kept.
 - **Nothing stands still while it gets ready.** The frame shows the card at once, as the program draws it but seen from the camera
@@ -345,7 +371,41 @@ with the processor almost fully taken by other programs; they have not been repe
 - The same card gives the same bytes: samples are summed in fixed batches.
 - Checks: `photo.test.ts`, `needs.test.ts`, `heavy.test.ts`, `scripts/photo-ui.mjs` (the whole way as a first-time user), `scripts/raytrace-photo.mjs` (one picture).
 
-Not done yet: adaptive sampling, an own closer look for mat, felt, linen and kraft, a hidden-tab measurement, remembering the angle in the card.
+- **Felt, linen, kraft** (`cloth.ts`, `kraft.ts`): the colours of `surface()`, seen from a chair. Felt: nine layers of short curled hairs over soft
+  tufts, a few loose light ones on top. Linen: the program's 0.55 mm plain weave with threads that are thick and thin, not quite straight, and slubs;
+  where a thread is finer than the picture can show it fades to faint stripes, so nothing shimmers. Kraft: a sheet that lay folded, was crushed once
+  and smoothed by hand: folds, fields that lean a degree or two, long fibres, splinters of bark. Unevenness by size (rms of the light, at
+  0.4-0.8 / 0.8-1.6 / 1.6-3.2 mm; scale of the photos estimated): felt 4.5 / 4.1 / 3.0 % (red felt in a photo 2.9 / 2.9 / 1.8, a rough green one
+  15 / 9.5 / 5.6), linen 8.5 / 2.6 / 1.7 (7.4 / 3.3 / 1.8), kraft 2.3 / 1.8 / 1.3 (1.9 / 1.5 / 1.2). They carry no marks of use of their own.
+
+Not done yet: adaptive sampling, a hidden-tab measurement, remembering the angle in the card.
+
+### A card that folds (`raytrace/shape/standing.ts`)
+
+A folding card is photographed standing, lying open or shut. The photo window asks "How is the card?" for such a card only. It starts with
+what 3D paper shows at that moment, as far open as the card was drawn; from a page view it starts with standing.
+
+- **One description.** Where every spot of every page is comes from 3D paper's book (`ui/pages/card3d/book.ts`; `folded.ts` holds what
+  both share: spring, reach, creases, the bend of the board). `Book.fine` makes the round of the fold in steps of 0.04 mm.
+- **Made flat, then bent.** Each page is built lying flat, with all that knows "up" as z (edges, glue, wool, tape), and then its points
+  are moved. A panel is one board with a page on either side: two faces, one cut edge, no seam; light passes both pages.
+- **In the shader** the search for hits stays in the world. At a hit everything is worked out in the page's own frame
+  (`photo/wgsl.ts`, A CARD THAT STANDS). A frame is 12 numbers per material (`RtMaterial.leaf`), behind the materials in `scn`. The need
+  `leaf` keeps all of it out of the shader for a flat card: its photo is the same to the last byte.
+- **Put down.** `putDown` finds the plane the card rests on, so a crease that is a little askew makes the card lean. It stands up to
+  0.09 rad more or less open than asked, by the card's id. A test checks that both panels touch the table. The front
+  is turned to the lamp, the back page is left in half shade (`FROM_LAMP`).
+- **A crumpled card's fold** goes where the creases that cross it push it: at the fold both panels are moved by one and the same way (`pushed`),
+  worked out from how high each side's creases stand there. The creases come to 7 mm from it; in 3D paper they fade out over 20.
+- **The fold.** Where ink or a coloured face went round it, a thin broken line of bare board shows (`foldLine`).
+- **Exposure** follows the front, but the other panel may not burn out (`exposed`).
+- **Things on the table** keep clear of where the card really is and of what it hides from the camera (`covered` in `photo/things/index.ts`);
+  a sheet that lies there is still its plain box.
+
+Not yet: doors and other moving parts (photographed shut, also when somebody works behind one), pop-ups (lying), the doors of an advent
+calendar. The window says so in a sentence (`notYet` in `photo/job.ts`). There is no quick sketch of a standing card: the frame shows a
+spinner until the first small picture.
+
 ### Photo quality: paper as a body
 
 Only in photo quality (`RayTracer.create('photo')`); the live shader has nothing of it. All of it is in `raytrace/matter/`.
@@ -389,11 +449,27 @@ Glossy photo paper keeps the coating it has in the live picture; the photo's own
 
 **What shiny things mirror in a photo** (`gleam.ts`). The room of a photo gives an eighth of the light and is an even haze, 6 to 18 % as bright as a
 white card, and the window is forty times brighter than white: foil was black but for the facets that faced the window. So by day there
-are a second window, a lit ceiling and a lamp over the table, and only the sharp part of a mirror's reflection sees them (as the sharp room of the live
-picture). Paper, shadows and colours do not change. In the rooms without daylight (candles, fireside) there is nothing of the kind yet.
+are more windows, a lit ceiling and a lamp over the table, and only the sharp part of a mirror's reflection sees them (as the sharp room of the live
+picture). Paper, shadows and colours do not change. The windows are narrow: a wide one lay over a whole piece of glossy paper as an even veil. In the
+evening rooms there is what their own lamps light: the wall behind each, as bright as the lamp makes a card, and the ceiling, with a round pool from a lamp shade.
 
 Hot glue is milky and bulges like a drop (`HOT` in `bead.ts`); dried white glue is clear and touches about a third of the paper below. Where all of it
 touched, the light that its skin threw back down made white card beige.
+
+Newspaper and magazine paper show the page on their back (`backPage.ts`, drawn into the picture of the piece): the same page as Standard, letter for letter.
+
+A piece without a print is a sheet dyed in its own colour: its clouds, pale specks and its own small difference in shade come from `model/papers.ts`
+(`paleness`, `gainOf`, `specksOf`), as in 3D paper. It varies in how light it is, never in hue.
+
+Hot glue is clear where it is thinner than 0.6 mm and milky, yellowish white where it is thick (`HOT_CLEAR`). By candlelight and at the fireside a small flame
+lights a tall streak on the wall above it (`GLEAM_STREAK` in `gleam.ts`); glossy paper mirrors that, drawn wide since it is never quite even (`gleamWave`).
+
+Light that leaves the paper under clear glue starts from the skin of the glue. It must first get past any sheet that stands in it (`bed` in `body.ts`):
+without that the shadow beside an edge broke off where glue covered it, and what was left on bare card looked like stains.
+
+Glitter card is flakes edge to edge, each with its own share of the light in the heap (`cardShare`). With the same for all, it read as felt with dots.
+One flake in five is undyed (`BARE_SHARE`): it flashes in the colour of the lamp, so white by day. The owner chose this, between real glitter card (deep,
+few sparks) and Standard (bright, many white ones).
 
 - A bead of white glue bulges like a drop (`bead.ts`): a flat clear top would mirror the whole window and look painted white.
 - White glue brushed out thin (`glue-smear`, `brushedOut()` in `bead.ts`) is seen by its shine: a smooth film, a low rim where the edge
@@ -416,6 +492,40 @@ Chips in glue lie at every depth and lean up to about 40 degrees. Light is bent 
 from chip to chip and comes out in the colour of the glue (`CHIP_GLOW`, also in a heap of loose glitter).
 
 Not done yet: duct and electrical tape are as in the live picture.
+
+**Things on the table** (`photo/things/`, a switch in the photo window, off unless asked for): real bodies beyond the card and down one side
+of it. A used pencil, its shavings, offcuts with the edge a shape of this card left, sometimes a thread; scissors if the card was cut with
+them, a glue stick or bottle if glued with one, a crayon if drawn on, a needle if sewn. All made in code, placed from the card's seed,
+never on the card and never where their shadow (from the main lamp) reaches it. No new shader code; off gives the same photo byte for
+byte. Between the card and the camera lie only small, light things, and a pencil along the edge; a larger tool with no room elsewhere is left
+out. Places are chosen for the first picture and kept; a tool of which another choice would show only a sliver, or little but its shadow,
+is left out of that picture, and "Only the card" has none. A card that stands or lies open uses its own camera choices.
+
+**A second light in every shot** (`photo/places/second.ts`). Across one plain white sheet in a real photo it gets 8 to 31 % darker and red against
+blue changes by 3 to 25 %; under one lamp and an even haze the colour changed by 1 %, which reads as grey paper. So every shot has a second lamp
+from one side: warm by day, bluish in the evening (a screen or a window). `shade.ts` works out the light at 35 places of a white card, and
+`settle()` picks the lamp's share from it: enough for the colour change this shot is to have (2 to 30 %; 14 to 21 % in a card's first shot), as long
+as the darkest place keeps within 24 % (the card's bend comes on top). It is added before `whiteAt()` and `shareOut()` (light.ts), so the camera
+takes its colour away in the middle and only the ends differ. Not with a flash, and not without a shot number. `developed()` in `shade.ts` is a copy
+of the camera's curve for white in `photo/wgsl.ts`: change both.
+When the card stands, the main light keeps all of its strength: the front gets little back from the second lamp and would turn grey. The side that faces the second lamp gets at most 15 % of what the front gets, or it would be as bright and orange.
+
+**What the surroundings do to white.** The tracer carries this by itself; nothing is added by hand. A sheet that lies flat looks at the ceiling: it
+is the same white on wood and on the green mat, and a flat coloured piece leaves no tint beside it. A sheet that stands does get it, strongest at
+its foot: 15 % more red against blue over wood than over a grey table, 2 % more green over the mat. `photo/places/walls.ts` makes the room itself
+cooler on the window's side, warmer across from it, with one coloured side; a flat sheet keeps exactly its white. Only for a shot with a number.
+
+Pictures to measure: `scripts/raytrace-places.mjs`.
+
+The scissors (`things/scissors.ts`) are two ground steel blades under a slotted screw and two moulded handles built from one outline each.
+They were judged cut out on black among photographs of real ones: the black adult's pair holds up; a child's pair and orange handles are
+still picked out, so cards get the black pair.
+
+A flat polished blade mirrors the window all over and reads as white paper, whatever colour the steel is given. So no blade is flat:
+each is crowned across, bent along and rolled its own way (in the normals), which leaves the lamp as a streak with an edge and lets the
+rest mirror the room; the surface is a little rough, and duller in smears. Both points come down to the table. Checked in the picture
+under six lights: no blade is white all over, though under the snow light much of a blade is still pale. Still short of a photograph:
+real blades look more satin and grainy, and the handles end at the steel in a slanted stub.
 
 ## If we want a Python tracer as well
 

@@ -10,8 +10,9 @@ const VS = `#version 300 es
 layout(location=0) in vec2 a_unit;
 uniform mat3 u_view;
 uniform vec2 u_size;
+uniform float u_beyond;    // canvas px
 out vec2 v_uv;
-void main() { v_uv = a_unit; vec3 p = u_view * vec3(a_unit * u_size, 1.0); gl_Position = vec4(p.xy, 0.0, 1.0); }`;
+void main() { v_uv = a_unit + (a_unit * 2.0 - 1.0) * u_beyond / u_size; vec3 p = u_view * vec3(v_uv * u_size, 1.0); gl_Position = vec4(p.xy, 0.0, 1.0); }`;
 
 const FS = `#version 300 es
 precision highp float;
@@ -21,18 +22,21 @@ uniform int u_pass;          // 0 multiply, 1 add, 2 the holes
 uniform float u_image;       // 1: u_under is a picture of the inside page, over the card's rectangle
 uniform vec2 u_targetSize;
 uniform vec2 u_shadow;       // towards the light, in uv
+uniform vec2 u_rim;          // uv: the burn along the card's very rim is the one this far inside it (0: as it is)
+float gone(vec2 uv) { return texture(u_mul, u_rim.x > 0.0 ? clamp(uv, u_rim, 1.0 - u_rim) : uv).a; }
 layout(location=0) out vec4 o;
 void main() {
   vec4 m = texture(u_mul, v_uv);
   if (u_pass == 0) o = vec4(m.rgb, 1.0);
   else if (u_pass == 1) o = vec4(texture(u_addT, v_uv).rgb * (1.0 - m.a), 0.0);
   else {
-    float a = m.a;
+    float a = u_rim.x > 0.0 ? gone(v_uv) : m.a;
     if (a < 0.004) discard;
     vec3 under = u_image > 0.5 ? texture(u_under, v_uv).rgb : texture(u_under, gl_FragCoord.xy / u_targetSize).rgb;
     // the card above casts its shadow into the hole
     float sh = 0.0;
-    for (int i = 1; i <= 4; i++) sh += 1.0 - texture(u_mul, v_uv + u_shadow * float(i)).a;
+    for (int i = 1; i <= 4; i++) sh += 1.0 - gone(v_uv + u_shadow * float(i));
+    if (u_rim.x > 0.0 && any(greaterThan(abs(v_uv - 0.5), vec2(0.5)))) sh = 0.0;   // (beside the card)
     under *= 1.0 - 0.11 * sh;
     o = vec4(under * a, a);
   }
@@ -84,7 +88,7 @@ export class BurnCardPass {
   }
 
   /** Over the card just drawn. Leaves the blend function at premultiplied over. */
-  draw(map: BurnMap, o: { view: Mat3; widthPx: number; heightPx: number; pxPerMm: number; foil: boolean; light: readonly number[]; inside: ImageBitmap | null }): void {
+  draw(map: BurnMap, o: { view: Mat3; widthPx: number; heightPx: number; pxPerMm: number; foil: boolean; light: readonly number[]; inside: ImageBitmap | null; /** Canvas px the fibres of a torn edge stand out beyond the card: gone with it. */ beyondPx: number; /** Nothing lies under the card: its holes are see-through. */ open?: boolean }): void {
     const gl = this.kit.gl;
     const b = this.bake(map, o.widthPx, o.heightPx, o.pxPerMm, o.foil);
     if (o.inside && this.image?.bmp !== o.inside) {
@@ -104,14 +108,16 @@ export class BurnCardPass {
       .f('u_targetSize', this.under?.width ?? 1, this.under?.height ?? 1)
       .f('u_shadow', ((o.light[0] / len) * 0.45 * o.pxPerMm) / o.widthPx, ((o.light[1] / len) * 0.45 * o.pxPerMm) / o.heightPx);
     gl.blendFuncSeparate(gl.DST_COLOR, gl.ZERO, gl.ZERO, gl.ONE);
-    p.i('u_pass', 0);
+    p.i('u_pass', 0).f('u_beyond', 0);
     this.kit.drawQuad();
     gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
     p.i('u_pass', 1);
     this.kit.drawQuad();
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    p.i('u_pass', 2);
+    if (o.open && !o.inside) gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+    else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    p.i('u_pass', 2).f('u_beyond', o.beyondPx).f('u_rim', o.beyondPx > 0 ? o.pxPerMm / o.widthPx : 0, o.pxPerMm / o.heightPx);
     this.kit.drawQuad();
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
 
   private freeBaked(): void {

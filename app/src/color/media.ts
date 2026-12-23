@@ -52,6 +52,8 @@ const SURFACE: Record<PaperTypeId, ConditionId> = {
   printer: 'crpc3',
   cardstock: 'crpc3',
   watercolor: 'crpc3',
+  'watercolor-smooth': 'crpc3',
+  'watercolor-rough': 'crpc3',
   handmade: 'crpc3',
   vellum: 'crpc3',
   parchment: 'crpc3',
@@ -60,6 +62,12 @@ const SURFACE: Record<PaperTypeId, ConditionId> = {
   cardboard: 'crpc1',
   construction: 'crpc1',
   tissue: 'crpc1',
+  recycled: 'crpc1',
+  crepe: 'crpc1',
+  washi: 'crpc1',
+  laid: 'crpc1',
+  linen: 'crpc1',
+  greyboard: 'crpc1',
 };
 
 /**

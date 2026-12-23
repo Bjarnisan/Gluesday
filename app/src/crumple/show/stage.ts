@@ -25,10 +25,10 @@ export interface StageView {
 export interface Pose {
   /** Mesh points: card mm, x right, y up, z up. */
   pos: Float32Array;
-  /** Left and right; only their shadows are seen. */
-  hands: readonly [Hand, Hand] | null;
   /** Pieces that came off and are in the air: which one (setBits), where its middle is, how it is turned. */
   bits?: readonly { i: number; at: V3; m: M3 }[];
+  /** Hands cut out of card: which one (setHands), and its corners: x y z, normal, u v, three to a triangle. */
+  hands?: readonly { i: number; corners: Float32Array }[];
   /** Which moment it is: places whose piece has gone by now show the card without it (setGone). */
   now?: number;
   /** 0 .. 1: how far the sheet has turned into the picture of the card that stays (setAfter), whose light is in the picture. */
@@ -94,42 +94,8 @@ const QUAD_VS = `${HEAD}void main(){ vec2 p=vec2((gl_VertexID<<1)&2, gl_VertexID
 /** One lamp: light on the sheet, or on the bare desk under it. rgb = arrives, a = would arrive with nothing in the way. */
 const LAMP_FS = `${HEAD}precision highp sampler2DShadow;
 uniform sampler2D uPos, uNor; uniform sampler2DShadow uShadow;
-uniform mat4 uLight; uniform vec3 uL, uCol; uniform vec4 uHand[2], uHow[2]; uniform float uTexel; uniform vec4 uAt; uniform vec2 uRes;
+uniform mat4 uLight; uniform vec3 uL, uCol; uniform float uTexel; uniform vec4 uAt; uniform vec2 uRes;
 out vec4 o;
-float seg(vec2 p, vec2 a, vec2 b, float ra, float rb){ vec2 d=b-a; float t=clamp(dot(p-a,d)/dot(d,d),0.0,1.0); return length(p-a-d*t)-mix(ra,rb,t); }
-/** A right hand from above, fingers up; curl 0 flat .. 1 round a ball (fingers bent down: shorter from above, and closer). */
-float palm(vec2 p, float curl){
-  p/=0.82;
-  float k=1.0-0.55*curl;
-  float d=seg(p, vec2(0,-16), vec2(1,18), 33.0, 37.0-4.0*curl);
-  d=min(d, seg(p, vec2(-24,22), mix(vec2(-24,22),vec2(-31,70),k)+vec2(6.0*curl,0), 12.5, 9.5));
-  d=min(d, seg(p, vec2(-7,30), mix(vec2(-7,30),vec2(-9,86),k)+vec2(2.0*curl,0), 13.0, 9.5));
-  d=min(d, seg(p, vec2(11,29), mix(vec2(11,29),vec2(13,82),k)-vec2(1.0*curl,0), 12.5, 9.5));
-  d=min(d, seg(p, vec2(27,19), mix(vec2(27,19),vec2(34,62),k)-vec2(7.0*curl,0), 11.0, 8.5));
-  d=min(d, seg(p, vec2(-24,-22), mix(vec2(-52,20),vec2(-44,34),curl), 17.0, 10.5));
-  return min(d, seg(p, vec2(2,-30), vec2(52,-240), 29.0, 40.0));
-}
-/** How far it is closed round something, 0 .. 1. */
-float holds(int i){ return smoothstep(0.3,0.75,uHow[i].w); }
-/**
- * How dark the hand at uHand[i] makes this place, 0 .. 1. By a window a hand above a desk throws a pale shadow without an edge; only where
- * the finger tips touch is it dark. The arm rises from the wrist on, so its shadow runs out before it gets anywhere.
- */
-float shade(int i, vec3 P, bool paper){
-  float dz=max(uHand[i].z-P.z,0.0);
-  vec2 h=(P+uL*(dz/max(uL.z,0.35))).xy-uHand[i].xy;
-  vec2 p=vec2((h.x*uHow[i].x+h.y*uHow[i].y)*uHow[i].z, h.y*uHow[i].x-h.x*uHow[i].y);
-  float soft=3.0+0.26*dz+0.3*max(0.0,-14.0-p.y);
-  float near=exp(-dz/13.0), tip=smoothstep(26.0,58.0,p.y+22.0*uHow[i].w);
-  // a hand that closes round the paper is close to it on all sides: hardly any light gets under it, and its edge is clear
-  float hold=holds(i)*exp(-max(0.0,dz-24.0)/14.0);
-  soft*=1.0-0.62*hold;
-  float arm=smoothstep(mix(-92.0,-64.0,hold),mix(-6.0,2.0,hold),p.y);
-  float dark=(paper ? 0.17 : 0.17+0.15*holds(i))+0.07*near+0.42*near*tip;
-  // (it lies on the paper with its fingers; the desk beside it is dark under all of it)
-  dark=mix(dark,paper ? 0.46+0.24*tip : 0.86,hold);
-  return dark*arm*(1.0-smoothstep(-soft,soft,palm(p,uHow[i].w)));
-}
 void main(){
   ivec2 q=ivec2(gl_FragCoord.xy);
   vec4 P=texelFetch(uPos,q,0);
@@ -142,11 +108,6 @@ void main(){
   vec3 c=(uLight*vec4(P.xyz+N*uTexel*1.4+uL*uTexel*0.8,1.0)).xyz*0.5+0.5;
   float vis=(c.x<0.0||c.x>1.0||c.y<0.0||c.y>1.0) ? 1.0 : texture(uShadow,c);
   vis=mix(vis,1.0,max(P.w-1.0,0.0)); // (the picture of the card that stays has the shadows of its folds in it)
-  for(int i=0;i<2;i++) if(uHand[i].w>0.0){
-    // (what stands up higher than the hand is dark only where the hand lies round it)
-    float over=P.z<uHand[i].z ? 1.0 : holds(i);
-    if(over>0.0) vis*=1.0-uHand[i].w*over*shade(i,P.xyz,paper);
-  }
   o=vec4(uCol*nl*vis,open*uCol.g);
 }`;
 const OUT_FS = `${HEAD}
@@ -198,6 +159,7 @@ export class Stage {
   private readonly gone: WebGLTexture;
   private readonly lines: WebGLTexture;
   private bits: { tex: WebGLTexture; half: number }[] = [];
+  private hands: WebGLTexture[] = [];
   /** The fold lines are there (0..1). */
   private fold = 0;
   private readonly map: { fbo: WebGLFramebuffer; tex: WebGLTexture };
@@ -330,6 +292,14 @@ export class Stage {
       return { tex, half: b.half };
     });
   }
+  setHands(list: readonly TexImageSource[]): void {
+    this.hands.forEach((t) => this.gl.deleteTexture(t));
+    this.hands = list.map((p) => {
+      const tex = this.gl.createTexture()!;
+      this.picture(tex, p);
+      return tex;
+    });
+  }
   /** The ball is made: from now on the paper is hard at its folds and smooth between them, however flat it is pulled. */
   setFolds(bend: Uint32Array, peak: Float32Array): void {
     const { tris, around } = this;
@@ -458,9 +428,10 @@ export class Stage {
     const buf = this.buffers(w, h);
     this.mesh(p.pos);
     const n = this.tris.length;
-    const bits = (p.bits ?? []).filter((q) => this.bits[q.i]);
-    if (this.data.length < (n + bits.length * 6) * 8) {
-      const more = new Float32Array((n + bits.length * 6 + 60) * 8);
+    const bits = (p.bits ?? []).filter((q) => this.bits[q.i]), hands = (p.hands ?? []).filter((q) => this.hands[q.i]);
+    const first_ = n + bits.length * 6, all = first_ + hands.reduce((s, q) => s + q.corners.length / 8, 0);
+    if (this.data.length < all * 8) {
+      const more = new Float32Array((all + 60) * 8);
       more.set(this.data);
       this.data = more;
     }
@@ -472,6 +443,13 @@ export class Stage {
         this.data[o + 6] = x * 0.5 + 0.5;
         this.data[o + 7] = 0.5 - y * 0.5;
       });
+    });
+    let from = first_;
+    const parts = hands.map(({ i, corners }) => {
+      this.data.set(corners, from * 8);
+      const part = { i, from, n: corners.length / 8 };
+      from += part.n;
+      return part;
     });
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
     gl.bufferData(gl.ARRAY_BUFFER, this.data, gl.DYNAMIC_DRAW);
@@ -487,6 +465,10 @@ export class Stage {
         gl.bindTexture(gl.TEXTURE_2D, this.bits[i].tex);
         gl.drawArrays(gl.TRIANGLES, n + k * 6, 6);
       });
+      parts.forEach((c) => {
+        gl.bindTexture(gl.TEXTURE_2D, this.hands[c.i]);
+        gl.drawArrays(gl.TRIANGLES, c.from, c.n);
+      });
     };
     const at: [number, number, number, number] = [(v.x / v.width) * 2 - 1, 1 - (v.y / v.height) * 2, (2 * v.k) / v.width, (2 * v.k) / v.height];
     const U = (q: WebGLProgram, name: string) => gl.getUniformLocation(q, name);
@@ -498,7 +480,6 @@ export class Stage {
       cx += p.pos[i]; cy += p.pos[i + 1]; top = Math.max(top, p.pos[i + 2]);
     }
     const focus: V3 = [cx / (p.pos.length / 3), cy / (p.pos.length / 3), Math.min(60, top / 2)];
-    const hands = (p.hands ?? []).filter((q) => q.on > 0.01 && q.z > 0);
     for (const q of bits) {
       const k = 1 / (1 - q.at[2] / this.eye), r = this.bits[q.i].half + q.at[2] * 2.2;
       x0 = Math.min(x0, q.at[0] * k - r); x1 = Math.max(x1, q.at[0] * k + r); y0 = Math.min(y0, q.at[1] * k - r); y1 = Math.max(y1, q.at[1] * k + r);
@@ -568,11 +549,6 @@ export class Stage {
       gl.uniformMatrix4fv(U(this.lamp, 'uLight'), false, view);
       gl.uniform3f(U(this.lamp, 'uL'), ...d);
       gl.uniform3f(U(this.lamp, 'uCol'), ...c);
-      [0, 1].forEach((i) => {
-        const q = hands[i];
-        gl.uniform4f(U(this.lamp, `uHand[${i}]`), q?.x ?? 0, q?.y ?? 0, q?.z ?? 0, q?.on ?? 0);
-        gl.uniform4f(U(this.lamp, `uHow[${i}]`), Math.cos(q?.turn ?? 0), Math.sin(q?.turn ?? 0), q && q === p.hands![0] ? -1 : 1, q?.curl ?? 0);
-      });
       gl.uniform1f(U(this.lamp, 'uTexel'), (2 * REACH) / MAP);
       gl.uniform4f(U(this.lamp, 'uAt'), ...at);
       gl.uniform2f(U(this.lamp, 'uRes'), w, h);
@@ -617,8 +593,8 @@ export function between(a: StoryFrame, b: StoryFrame, k: number): Pick<StoryFram
   const pos = new Float32Array(a.pos.length);
   for (let i = 0; i < pos.length; i++) pos[i] = a.pos[i] + (b.pos[i] - a.pos[i]) * k;
   const hand = (p: Hand, q: Hand): Hand => {
-    const m = (x: keyof Hand) => p[x] + (q[x] - p[x]) * k;
-    return { x: m('x'), y: m('y'), z: m('z'), turn: m('turn'), curl: m('curl'), on: m('on') };
+    const m = (x: Exclude<keyof Hand, 'lift'>) => p[x] + (q[x] - p[x]) * k;
+    return { x: m('x'), y: m('y'), z: m('z'), turn: m('turn'), curl: m('curl'), on: m('on'), lift: (p.lift ?? 0) * (1 - k) + (q.lift ?? 0) * k };
   };
   return { pos, hands: [hand(a.hands[0], b.hands[0]), hand(a.hands[1], b.hands[1])] };
 }

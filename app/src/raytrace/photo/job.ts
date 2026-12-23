@@ -4,10 +4,18 @@
  */
 import { create } from 'zustand';
 import type { PixelImage } from '../../engine/renderModes';
+import { hasMechanism } from '../../mech/tag';
+import { groupIndex } from '../../model/groups';
+import { allLayers } from '../../model/pages';
 import type { Project } from '../../model/types';
 import { workSurfaceForCanvas, type WorkSurface } from '../../render/workSurface';
 import { useStore } from '../../state/store';
-import { ANGLES, type PhotoAngle } from './camera';
+import { thetaNow, useCardView, type CardPose } from '../../ui/pages/card3d/cardView';
+import { nominalTarget } from '../../ui/pages/card3d/folded';
+import { layerWorldBox } from '../../ui/viewport/geometry';
+import { ANGLES, anglesOf, shotSize, type CardShot, type PhotoAngle } from './camera';
+import { casual } from './casual';
+import { deviceOf } from './device';
 import type { PhotoStudio } from './session';
 
 export type QualityId = 'quick' | 'good' | 'best';
@@ -37,7 +45,13 @@ export function aboutTime(ms: number): string {
 export interface PhotoJob {
   phase: 'closed' | 'opening' | 'ready' | 'taking' | 'done' | 'failed';
   angle: string;
+  /** How a card that folds stands or lies; null: this one is a single sheet. */
+  shot: CardShot | null;
   quality: QualityId;
+  /** "Things on the table" (things/): off unless asked for. */
+  things: boolean;
+  /** "Another shot": how the camera is held this time (casual.ts), 0 is the card's own way. */
+  take: number;
   /** Small pictures of the ready angles, as they come. */
   previews: Record<string, PixelImage>;
   /** What stands in for them until then: the card as the program draws it, seen from there (sketch.ts). */
@@ -51,10 +65,12 @@ export interface PhotoJob {
   speed: number | null;
 }
 
-export const usePhoto = create<PhotoJob>(() => ({ phase: 'closed', angle: ANGLES[0].id, quality: 'good', previews: {}, sketches: {}, picture: null, progress: { share: 0, leftMs: null }, note: null, speed: null }));
+export const usePhoto = create<PhotoJob>(() => ({ phase: 'closed', angle: ANGLES[0].id, shot: null, quality: 'good', things: false, take: 0, previews: {}, sketches: {}, picture: null, progress: { share: 0, leftMs: null }, note: null, speed: null }));
 const set = usePhoto.setState, get = usePhoto.getState;
 
 let card: Project | null = null;
+/** The card in the program that `card` was made from. */
+let given = '';
 let studio: PhotoStudio | null = null;
 /** The dialog is on screen. */
 let watched = false;
@@ -66,12 +82,42 @@ const KEY = 'gluesday:photo';
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 /** The mat this card lies on in the straight-down view (ui/viewport/workSurfaceView.ts). */
 const deskOf = (p: Project): WorkSurface => workSurfaceForCanvas(p.canvas, p.desk?.left ? 'left' : 'right', useStore.getState().ui.theme);
-const cardMm = (p: Project): [number, number] => [p.canvas.widthPx / (p.canvas.dpi / 25.4), p.canvas.heightPx / (p.canvas.dpi / 25.4)];
+const sizeOf = (p: Project, a: PhotoAngle, long: number): { width: number; height: number } => pictureSize(a, ...shotSize(p, get().shot), long);
+/** Where the words on the card are, mm. */
+export const wordsOn = (p: Project): number[][] => p.layers.filter((l) => l.kind === 'text' && groupIndex(p).visible(l)).flatMap((l) => {
+  const b = layerWorldBox(p, l), mm = 25.4 / p.canvas.dpi;
+  return b ? [[b.x0 * mm, b.y0 * mm, b.x1 * mm, b.y1 * mm]] : [];
+});
+/** The ready angles for this card, the chosen one first. */
+const angles = (): PhotoAngle[] => [...anglesOf(get().shot)].sort((x, y) => Number(y.id === get().angle) - Number(x.id === get().angle));
+
+/** A card that folds is photographed as it is looked at now, as far open as it was drawn; from its pages, standing. */
+export function shotNow(p: Project): CardShot | null {
+  if (!p.opening) return null;
+  const pose = useCardView.getState().pose ?? 'standing', drawn = useCardView.getState().pose === 'standing' ? thetaNow() : 0;
+  return drawn > 0.4 && Math.abs(drawn - nominalTarget(pose, p.opening.fold)) > 0.02 ? { pose, angle: drawn, fold: p.opening.fold } : { pose, fold: p.opening.fold };
+}
+
+/** What a photo cannot show yet, in a plain sentence. */
+export function notYet(p: Project): string | null {
+  if (Object.values(p.popup?.stand ?? {}).some(Boolean)) return 'Photos show the pieces of your pop-up lying flat for now.';
+  if (hasMechanism(allLayers(p))) return 'Photos show doors and moving parts shut for now.';
+  if (p.advent) return 'Photos show the card without the doors of the calendar for now.';
+  return null;
+}
+
+/** A door that is off while somebody works behind it is hung back first: the photo is of the whole card. */
+async function whole(p: Project): Promise<Project> {
+  if (!p.layers.some((l) => l.moves && (l.moves.off || l.moves.up))) return p;
+  const [{ allShut }, { geoOf }, { engine }] = await Promise.all([import('../../mech/work'), import('../../mech/art'), import('../../engine/Engine')]);
+  await engine.whenIdle();
+  return allShut(p, geoOf(engine, p));
+}
 
 /** How long a photo takes here, ms. */
-export function guessMs(q: QualityId, speed: number | null): number | null {
-  const s = QUALITIES.find((x) => x.id === q)!;
-  return speed ? (s.long * s.long * 0.75 * s.samples) / speed : null;
+export function guessMs(q: QualityId, speed: number | null, most = Infinity): number | null {
+  const s = QUALITIES.find((x) => x.id === q)!, long = Math.min(s.long, most);
+  return speed ? (long * long * 0.75 * s.samples) / speed : null;
 }
 
 /** The dialog opens: a photo under way or just taken is shown again, else the card as it is now is laid on the table. */
@@ -79,24 +125,33 @@ export async function openPhoto(project: Project): Promise<void> {
   watched = true;
   if (get().phase === 'taking' || get().phase === 'done' || get().phase === 'opening') return;
   try {
-    const kept = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { angle?: string; quality?: string } | null;
-    if (kept) set({ angle: ANGLES.find((a) => a.id === kept.angle)?.id ?? ANGLES[0].id, quality: QUALITIES.find((q) => q.id === kept.quality)?.id ?? 'good' });
+    const kept = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { angle?: string; quality?: string; things?: boolean } | null;
+    if (kept) set({ angle: ANGLES.find((a) => a.id === kept.angle)?.id ?? ANGLES[0].id, quality: QUALITIES.find((q) => q.id === kept.quality)?.id ?? 'good', things: kept.things === true });
   } catch {
     /* storage blocked: the first ones */
   }
+  set({ shot: shotNow(project), take: 0 });
   await layOut(project);
 }
 
 async function layOut(project: Project): Promise<void> {
   closeStudio();
+  given = JSON.stringify(project);
   card = structuredClone(project);
+  const { shot } = get();
+  if (!project.opening !== !shot) set({ shot: shotNow(project) });
+  if (!anglesOf(get().shot).some((a) => a.id === get().angle)) set({ angle: ANGLES[0].id });
   set({ phase: 'opening', previews: {}, sketches: {}, picture: null, note: null });
-  void sketchAll(card);
   try {
+    const mine = given, shut = await whole(card);
+    if (mine !== given) return;
+    card = shut;
+    void sketchAll(card);
     const { openStudio } = await import('./session');
-    const s = await openStudio(card, undefined, deskOf(card));
+    const s = await openStudio(card, undefined, deskOf(card), get().shot);
     if (!watched) return s.close(), set({ phase: 'closed' });
     studio = s;
+    if (get().shot) s.pose(get().shot!); // (chosen anew meanwhile)
     set({ phase: 'ready' });
     void lookAround();
   } catch (e) {
@@ -106,11 +161,13 @@ async function layOut(project: Project): Promise<void> {
 
 /** The frame is never empty: something to look at while the light is worked out. */
 async function sketchAll(p: Project): Promise<void> {
+  // (a card that is not one sheet lying there: the frame says that it is being folded up)
+  if (get().shot) return;
   try {
-    const { flatCard, sketch } = await import('./sketch'), flat = await flatCard(p, 700), first = get().angle;
-    for (const a of [...ANGLES].sort((x, y) => Number(y.id === first) - Number(x.id === first))) {
-      if (card !== p) return;
-      const px = sketch(p, flat, a, pictureSize(a, ...cardMm(p), PREVIEW.long), deskOf(p).mat);
+    const { flatCard, sketch, lightFrom } = await import('./sketch'), flat = await flatCard(p, 700), { take } = get(), [w, h] = shotSize(p, null), words = wordsOn(p), lightX = lightFrom(p)[0];
+    for (const a of angles()) {
+      if (card !== p || get().take !== take) return;
+      const size = sizeOf(p, a, PREVIEW.long), px = sketch(p, flat, casual(a, p.id, take, { w, h, aspect: size.width / size.height, words, lightX }), size, deskOf(p).mat);
       set((o) => ({ sketches: { ...o.sketches, [a.id]: px } }));
       await new Promise((res) => setTimeout(res, 0));
     }
@@ -151,11 +208,11 @@ async function lookAround(): Promise<void> {
   if (!s || !p) return;
   try {
     await only(async (signal) => {
-      const first = get().angle;
-      for (const a of [...ANGLES].sort((x, y) => Number(y.id === first) - Number(x.id === first))) {
+      for (const a of angles()) {
         if (get().previews[a.id]) continue;
-        const size = pictureSize(a, ...cardMm(p), PREVIEW.long);
-        const px = await s.take(a, { ...size, samples: PREVIEW.samples }, { signal, progress: measure });
+        const size = sizeOf(p, a, PREVIEW.long);
+        const { things, take } = get(), px = await s.take(a, { ...size, samples: PREVIEW.samples, things, take: { n: take, words: wordsOn(p) } }, { signal, progress: measure });
+        if (things !== get().things || take !== get().take) return;
         set((o) => ({ previews: { ...o.previews, [a.id]: px } }));
       }
     });
@@ -166,7 +223,7 @@ async function lookAround(): Promise<void> {
 
 const remember = (): void => {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ angle: get().angle, quality: get().quality }));
+    localStorage.setItem(KEY, JSON.stringify({ angle: get().angle, quality: get().quality, things: get().things }));
   } catch {
     /* storage blocked */
   }
@@ -178,24 +235,48 @@ export function chooseAngle(id: string): void {
   if (get().phase === 'ready' && !get().previews[id]) void lookAround();
 }
 
+/** The card is stood up, opened or shut for the photo. */
+export function choosePose(pose: CardPose): void {
+  if (!card?.opening || get().shot?.pose === pose) return;
+  const now = shotNow(card), shot: CardShot = now?.pose === pose ? now : { pose, fold: card.opening.fold };
+  set({ shot, previews: {} });
+  if (!anglesOf(shot).some((a) => a.id === get().angle)) set({ angle: ANGLES[0].id });
+  studio?.pose(shot);
+  if (get().phase === 'ready') void lookAround();
+}
+
+/** "Another shot": the camera is held differently, from everywhere (or as it was before). */
+export function anotherShot(step: 1 | -1 = 1): void {
+  if (get().phase !== 'ready' || !card) return;
+  set({ take: Math.max(0, get().take + step), previews: {}, sketches: {} });
+  void sketchAll(card);
+  void lookAround();
+}
+
 export function chooseQuality(quality: QualityId): void {
   set({ quality });
   remember();
 }
 
+export function chooseThings(things: boolean): void {
+  set({ things, previews: {} });
+  remember();
+  if (get().phase === 'ready') void lookAround();
+}
+
 export async function takePhoto(): Promise<void> {
   const s = studio, p = card;
   if (!s || !p || get().phase !== 'ready') return;
-  const angle = ANGLES.find((a) => a.id === get().angle)!, q = QUALITIES.find((x) => x.id === get().quality)!;
-  const size = pictureSize(angle, ...cardMm(p), q.long);
+  const angle = angles()[0], q = QUALITIES.find((x) => x.id === get().quality)!;
+  const size = sizeOf(p, angle, angle.clean ? q.long : Math.min(q.long, deviceOf(p).long));
   enough = false;
-  const guess = guessMs(q.id, get().speed);
+  const guess = guessMs(q.id, get().speed, angle.clean ? undefined : deviceOf(p).long);
   set({ phase: 'taking', picture: null, note: null, progress: { share: 0, leftMs: guess } });
   // (the computer should not fall asleep over it; a browser that does not know this just goes on)
   const awake = await (navigator as { wakeLock?: { request(k: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen').catch(() => null);
   try {
     await only(async (signal) => {
-      const picture = await s.take(angle, { ...size, samples: q.samples }, {
+      const picture = await s.take(angle, { ...size, samples: q.samples, things: get().things, take: { n: get().take, words: wordsOn(p) } }, {
         signal,
         enough: () => enough,
         progress: (o) => {
@@ -225,7 +306,7 @@ export const giveUp = (): void => work?.stop.abort();
 /** Back to choosing an angle, with the card as it is now. */
 export function another(project: Project): void {
   set({ picture: null, note: null });
-  if (studio && card && project === useStore.getState().project && JSON.stringify(project) === JSON.stringify(card)) {
+  if (studio && card && project === useStore.getState().project && JSON.stringify(project) === given) {
     set({ phase: 'ready' });
     void lookAround();
   } else void layOut(project);

@@ -112,6 +112,16 @@ export function fromHand<T>(fn: () => T): T {
   }
 }
 
+/** Runs the edit that fetches a piece back from the desk: it arrives finished, nothing new is cut or dripped. */
+export function fetching<T>(fn: () => T): T {
+  putting = true;
+  try {
+    return fn();
+  } finally {
+    putting = false;
+  }
+}
+
 /** `next` with whatever the edit left on the desk. Called by updateProject for every edit; the same object when nothing did. */
 export function withDesk(prev: Project, next: Project, now: number = Date.now()): Project {
   if (!on || !getPileUp() || prev.layers === next.layers) return next;

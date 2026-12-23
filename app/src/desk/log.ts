@@ -6,7 +6,7 @@
 import { CUT_TOOLS } from '../model/cutTools';
 import { GLUE_TYPES } from '../model/glues';
 import { PAPER_TYPES } from '../model/papers';
-import type { CutToolId, GlueTypeId, PaperTypeId, TapeKind } from '../model/types';
+import type { CutToolId, GlueTypeId, Layer, PaperTypeId, TapeKind } from '../model/types';
 import {
   AUTO_TIDY_KEEP, DESK_MAX_EVENTS, DESK_MAX_INK, DESK_MAX_INK_POINTS, DESK_MAX_PIECES, DESK_MAX_RINGS, DESK_MAX_RING_POINTS, DESK_VERSION,
   type Desk, type DeskEvent, type DeskInk, type DeskOutline, type DeskPaper, type DeskRing, type DiscardManner,
@@ -90,6 +90,8 @@ function readOutline(v: unknown): DeskOutline | null {
 function readPaper(v: unknown): DeskPaper | null {
   if (!isObj(v) || !PAPERS.has(v.t)) return null;
   const out: DeskPaper = { t: v.t as PaperTypeId };
+  if (v.own === true) out.own = true; // (the keys in the order desk/piece.ts writes them: saving again changes no byte)
+  if (typeof v.r === 'number' && v.r >= 0 && v.r <= 1) out.r = v.r;
   if (typeof v.c === 'string' && HEX.test(v.c)) out.c = v.c;
   else if (Array.isArray(v.c) && v.c.length && v.c.length <= DESK_MAX_PIECES && v.c.every((c) => typeof c === 'string' && HEX.test(c))) out.c = v.c.slice() as string[];
   const p = v.pic;
@@ -109,8 +111,19 @@ function readInk(v: unknown): DeskInk[] {
   return [{ t: v.t as DeskInk['t'], c: v.c, w: v.w, p: (p as number[]).slice() }];
 }
 
+/** The same data, in whatever order its keys are written. */
+const same = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true;
+  if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => same(v, b[i]));
+  if (!isObj(a) || !isObj(b)) return false;
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => same(a[k], b[k]));
+};
+
+/** Reads a stored layer by the same rules as one on the card. */
+export type ReadLayer = (raw: unknown) => Layer | null;
+
 /** One event, rebuilt from its known fields; null when anything it needs is missing or wrong. */
-function readEvent(e: unknown): DeskEvent | null {
+function readEvent(e: unknown, readLayer?: ReadLayer): DeskEvent | null {
   if (!isObj(e) || typeof e.id !== 'string' || !/^s[1-9]\d{0,8}$/.test(e.id) || !fin(e.sd)) return null;
   const p = e.pile;
   const pile = isObj(p) && typeof p.k === 'string' && p.k && p.k.length <= 200 && whole(p.x) && whole(p.y) && whole(p.r) && p.r > 0
@@ -131,7 +144,11 @@ function readEvent(e: unknown): DeskEvent | null {
       if (!of || !out || !paper || !TOOLS.has(e.tool) || !MANNERS.has(e.how)) return null;
       const torn = Array.isArray(e.torn) && e.torn.length >= 4 && e.torn.length % 2 === 0 && e.torn.length <= 1200 && e.torn.every(whole) ? { torn: (e.torn as number[]).slice() } : {};
       const ink = Array.isArray(e.ink) ? e.ink.slice(0, DESK_MAX_INK).flatMap(readInk) : [];
-      return { ...base, k: 'discard', of, how: e.how as DiscardManner, tool: e.tool as CutToolId, paper, out, ...torn, ...(ink.length ? { ink } : {}), ...(e.flip === true ? { flip: true as const } : {}), ...(fin(e.far) && e.far > 0 ? { far: Math.min(1, e.far) } : {}) };
+      const read = e.src !== undefined ? readLayer?.(e.src) : null;
+      // (a sound layer is kept as written, so that saving an opened card again changes no byte)
+      const src = read && same(read, e.src) ? (JSON.parse(JSON.stringify(e.src)) as Layer) : read;
+      const taken = Array.isArray(e.taken) ? e.taken.filter((k): k is string => typeof k === 'string' && k.length <= 60).slice(0, DESK_MAX_PIECES * 2) : [];
+      return { ...base, k: 'discard', of, how: e.how as DiscardManner, tool: e.tool as CutToolId, paper, out, ...torn, ...(ink.length ? { ink } : {}), ...(e.flip === true ? { flip: true as const } : {}), ...(fin(e.far) && e.far > 0 ? { far: Math.min(1, e.far) } : {}), ...(src ? { src } : {}), ...(taken.length ? { taken } : {}) };
     }
     case 'tape':
       if (!of || (e.what !== 'end' && e.what !== 'wad') || !TAPES.has(e.tape) || typeof e.c !== 'string' || !HEX.test(e.c) || !fin(e.w) || !fin(e.l)) return null;
@@ -162,12 +179,12 @@ function readEvent(e: unknown): DeskEvent | null {
  * that read their outline from a piece the card does not have, a block of a newer version goes as a whole, and nothing left =
  * undefined (no `desk` key). A valid block comes back equal.
  */
-export function normalizeDesk(raw: unknown, layerIds?: ReadonlySet<string>): Desk | undefined {
+export function normalizeDesk(raw: unknown, layerIds?: ReadonlySet<string>, readLayer?: ReadLayer): Desk | undefined {
   if (!isObj(raw) || raw.v !== DESK_VERSION) return undefined;
   const events: DeskEvent[] = [];
   let last = 0;
   for (const r of Array.isArray(raw.events) ? raw.events.slice(-DESK_MAX_EVENTS) : []) {
-    const e = readEvent(r);
+    const e = readEvent(r, readLayer);
     if (!e || eventNo(e) <= last) continue; // (numbers rise: also no two events with one id)
     if ((e.k === 'cut' || e.k === 'liner') && !e.was && layerIds && !layerIds.has(e.of)) continue;
     last = eventNo(e);

@@ -21,18 +21,23 @@ import { getStyle } from '../model/styles';
 import { effectiveDefault } from '../state/pieceDefaults';
 import type { CandleInput, RenderInput, RenderLayer } from '../render/contracts';
 import { mat3Apply, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type GLKit, type Mat3, type Program, type RenderTarget } from '../render/glkit';
-import { layoutOf } from '../render/capture/caps';
+import { surfaceForView } from '../render/deskPass';
+import { liesOnMat } from '../render/deskSheet';
 import { creaseRuns, takenAlong, type CreasePass } from '../render/creaseDraw';
 import type { PieceCache } from '../render/resources';
 import { resolvePrintMode, type Region } from '../render/Renderer';
 import { FULLSCREEN_VS } from '../render/shaders/finish';
 import { PIECE_VS } from '../render/shaders/piece';
-import { GLUE_TRANSLUCENCY, clamp, hexToRgb, matScale } from '../render/util';
+import { paperGrainAngle } from '../render/paperGrainAngle';
+import { GLUE_TRANSLUCENCY, clamp, hash01, hexToRgb, matScale } from '../render/util';
 import { hashSeed, Rng } from '../util/random';
 import { paintFlat, paintShine } from './flat';
 import { tissueRings } from './tissue';
 import type { Flame } from './flame';
 import { BURN_FS, CARD_FS, CREASES_FS, DESK_FS, FLAT_FS, HOLE_FS, INK_FS, LIGHT_BENT_FS, LIGHT_FS, SEEN_FS, SHEET_FS, SMEAR_FS, TISSUE_FS, WINDOW_FS } from './shaders';
+
+/** How much the lines of laid paper show against the light. */
+const laidOf = (paper: PaperType): number => (paper.id === 'laid' ? 0.13 : 0);
 
 export interface CandleHost {
   kit: GLKit;
@@ -41,6 +46,8 @@ export interface CandleHost {
   noise(): WebGLTexture;
   picture(input: RenderInput): { tex: WebGLTexture; w: number; h: number } | null;
   creases(project: Project): ReturnType<CreasePass['sheet']>;
+  /** Tells the program where a card with a shape ends (shaders/cardTear.ts). `scale`: target px per card px. */
+  outline(p: Program, project: Project, scale: number): void;
   /** The card's cocoa stain as the flat picture multiplies by it; null on a clean card. */
   spill(project: Project): WebGLTexture | null;
   /** The card's burn as a texture over the card (rgb multiplies, a = hole); null for a card that was never on fire. */
@@ -58,9 +65,12 @@ interface Kept {
 
 const lin = (hex: string): [number, number, number] => hexToRgb(hex).map((v) => Math.pow(v, 2.2)) as [number, number, number];
 /** Mean colour of the table under the card (sRGB): seen in an open window, in the card's own shade. */
-const TABLE: Record<string, string> = { wood: '#8a6343', 'cutting-mat': '#2f6b4a', linen: '#b9ad98', 'kraft-desk': '#a98357', felt: '#7a2c30', none: '#5b5048' };
-/** ... and without a table in the picture, the cutting mat it is made on. */
-const MAT = '#33574a';
+const TABLE: Record<string, string> = { wood: '#8a6343', linen: '#b9ad98', 'kraft-desk': '#a98357', felt: '#7a2c30', none: '#5b5048' };
+/** ... and of the mat on screen, its thin lines in it: for a card that lies on it, and one shown without a table. */
+const matColour = ({ workSurface, project }: RenderInput): number[] => {
+  const { colour, ink } = surfaceForView(workSurface, project.canvas).mat;
+  return colour.map((v, i) => v + 0.05 * (ink[i] - v));
+};
 const LAMP_MIN_Z = 0.25;
 /** The slider: dim to bright, 1 in the middle. */
 const flameLight = (light: number): number => 0.4 + 1.2 * clamp(light, 0, 1);
@@ -122,6 +132,7 @@ export class CandlePass {
       .f('u_vp', ...vp).f('u_view', view.panX, view.panY, view.zoom, view.dpr)
       .f('u_card', project.canvas.widthPx, project.canvas.heightPx).f('u_pxPerMm', project.canvas.dpi / 25.4);
     const p = kit.program('candle-desk', FULLSCREEN_VS, DESK_FS).f('u_add', 0);
+    this.host.outline(p, project, view.zoom * view.dpr);
     kit.drawQuad();
     const k = flameLight(light) * flame.k;
     gl.blendColor(k, k, k, 1);
@@ -307,7 +318,7 @@ export class CandlePass {
     const see = this.target(t.w, t.h, false);
     try {
       see.bind();
-      const tc = hexToRgb(layoutOf(project).surround === 'table' ? TABLE[project.background.surface] ?? TABLE.wood : MAT);
+      const tc = liesOnMat(project) ? matColour(input) : hexToRgb(TABLE[project.background.surface] ?? TABLE.wood);
       gl.clearColor(tc[0] * 0.8, tc[1] * 0.8, tc[2] * 0.8, 1);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.enable(gl.BLEND);
@@ -428,7 +439,7 @@ export class CandlePass {
     this.quad(kit.program('candle-card', PIECE_VS, CARD_FS), view, mat3Translate(0, 0), W, H)
       .tex('u_noise', this.host.noise()).tex('u_img', img ? img.tex : this.host.cache.dummyTex())
       .f('u_hasImg', img ? 1 : 0).f('u_imgMap', ...((r ? [r.x, r.y, 1 / r.w, 1 / r.h] : [0, 0, 1, 1]) as [number, number, number, number]))
-      .f('u_seed', 11, 47).f('u_paper', paper.metallic ? 0 : T, dyePower, cv, 1).f('u_base', ...lin(img ? b.paper.tint ?? paper.baseColor : b.color), 1).f('u_pxPerMm', k);
+      .f('u_laid', W >= H ? 1 : 0, W >= H ? 0 : 1, laidOf(paper)).f('u_seed', 11, 47).f('u_paper', paper.metallic ? 0 : T, dyePower, cv, 1).f('u_base', ...lin(img ? b.paper.tint ?? paper.baseColor : b.color), 1).f('u_pxPerMm', k);
     kit.drawQuad();
   }
 
@@ -510,9 +521,11 @@ export class CandlePass {
           continue;
         }
         const tex = this.pieceTex(piece, project), m = this.matrix(rl, piece), pp = this.paperOf(rl, piece);
+        // (the way of its grain on the card: as Renderer, which lays the same sheet)
+        const ga = paperGrainAngle(piece, hash01(rl.layer.id, 'grain') < 0.5 ? 0 : Math.PI / 2), gx = Math.cos(ga) / matScale(m), gy = Math.sin(ga) / matScale(m);
         this.quad(kit.program('candle-sheet', PIECE_VS, SHEET_FS), view, m, piece.width, piece.height)
           .tex('u_noise', this.host.noise()).tex('u_albedo', tex.albedo).tex('u_fields', tex.fields).tex('u_glue', tex.glue ?? this.host.cache.dummyTex())
-          .f('u_seed', piece.seed % 199, piece.seed % 157).f('u_k', reg.scale * matScale(m)).f('u_pxPerMm', k)
+          .f('u_laid', m[0] * gx + m[3] * gy, m[1] * gx + m[4] * gy, laidOf(piece.paper)).f('u_seed', piece.seed % 199, piece.seed % 157).f('u_k', reg.scale * matScale(m)).f('u_pxPerMm', k)
           .f('u_paper', ...pp.par).f('u_base', ...pp.base).f('u_tint', ...pp.tint).f('u_glueGain', tex.glue ? pp.gain : 0)
           .f('u_card', project.canvas.widthPx, project.canvas.heightPx);
         kit.drawQuad();
@@ -598,6 +611,7 @@ export class CandlePass {
       .f('u_waver', flame.x, flame.y, flame.k)
       .f('u_mip', Math.max(0, Math.log2(1.5 * k * reg.scale)))
       .f('u_expo', nightExposure(cardThrough(input.project)));
+    this.host.outline(p, input.project, reg.scale);
     kit.drawQuad();
   }
 }

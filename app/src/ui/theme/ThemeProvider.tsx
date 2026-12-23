@@ -4,12 +4,14 @@
  * OWNER: UI theme agent.
  */
 import React, { lazy, Suspense, useEffect, useLayoutEffect } from 'react';
-import { useStore, type DialogId } from '../../state/store';
+import { useStore } from '../../state/store';
+import { isDialogName } from './dialogNames';
 import { getUiTheme, UI_THEMES, type UiTheme } from './themes';
 import { getDeskTexture, getMottleTexture, getPaperTexture, getTapeTexture } from './textures';
 import { TooltipLayer } from './TooltipLayer';
 import { useCraftLook } from '../craft/craftRuntime';
 import { useMenuUi, LOCAL_DIALOGS, type LocalDialog } from '../menus/menuStore';
+import { TEST_SWITCHES } from '../../testSwitches';
 import './theme.css';
 
 function cssVars(t: UiTheme): Record<string, string> {
@@ -97,7 +99,7 @@ function applyUrlParams() {
   const dialog = q.get('dialog');
   if (dialog) {
     if ((LOCAL_DIALOGS as string[]).includes(dialog)) useMenuUi.getState().setLocal(dialog as LocalDialog);
-    else useStore.getState().openDialog(dialog as DialogId);
+    else if (isDialogName(dialog)) useStore.getState().openDialog(dialog);
   }
 }
 
@@ -157,7 +159,7 @@ export function ThemeProvider(props: { children: React.ReactNode }) {
   );
 }
 
-const showGallery = typeof location !== 'undefined' && new URLSearchParams(location.search).has('kit');
+const showGallery = TEST_SWITCHES && typeof location !== 'undefined' && new URLSearchParams(location.search).has('kit');
 const KitGallery = lazy(() => import('../kit/KitGallery').then((m) => ({ default: m.KitGallery })));
 
 /** Shared SVG filters (used by icons and decorative strokes only — never on text). */

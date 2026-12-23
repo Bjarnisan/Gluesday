@@ -20,6 +20,7 @@ import { withDefaults } from '../../fonts/common';
 import { getFont } from '../../fonts/registry';
 import { quickHandFollows } from '../../quick/hand';
 import { requestTextFocus, useToolPrefs } from './toolPrefs';
+import { PAPER } from '../../model/paperColours';
 
 type Section = keyof LookOverrides;
 type SectionParams = { cut: CutParams; paper: PaperParams; glue: GlueParams };
@@ -144,7 +145,7 @@ export function nextPaperColor(): string {
   const p = st().project;
   const pal = paperColorCycle(p.styleId, p.background.color);
   const n = p.layers.filter((l) => l.kind === 'shape').length;
-  return pal[n % Math.max(1, pal.length)] ?? '#b3202a';
+  return pal[n % Math.max(1, pal.length)] ?? PAPER.red;
 }
 
 /** The colours "mix it up" cycles through for new paper pieces: the style palette without near-whites and the card colour. */

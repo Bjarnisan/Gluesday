@@ -20,6 +20,7 @@
  * (first pass only; it replaces the old contact-shadow AO).
  */
 import { HEADER } from './common';
+import { CARD_TEAR } from './cardTear';
 import { SHEET_CORNER } from './sheet';
 import { edgeOcclusionGlsl, edgeOcclusionTintGlsl } from '../edgeOcclusion';
 
@@ -67,7 +68,7 @@ uniform sampler2D u_below;    // read copy of the colour target (the receiver): 
 uniform float u_tintOn;       // 1 when u_below holds the receiver copy (edge shadow on, slot 0)
 
 uniform vec3 u_clip;          // card w, h (canvas px), on: overhangs are trimmed flush with the card
-${SHEET_CORNER}uniform float u_covPad;       // empty border (texels) around the piece rect in u_cov
+${SHEET_CORNER}${CARD_TEAR}uniform float u_covPad;       // empty border (texels) around the piece rect in u_cov
 uniform float u_maxLod;       // keeps mip blocks inside the empty border
 ${edgeOcclusionGlsl()}
 ${edgeOcclusionTintGlsl()}
@@ -110,6 +111,7 @@ vec2 sDir(int k, vec2 pmm, float hr) {
 }
 float clipFade(vec2 q, float pen) {
   if (u_clip.z < 0.5) return 1.0;
+  if (u_tearA.x > 0.5) return 1.0 - smoothstep(-pen, pen, cornerIn(q) * u_pxPerMm - cardTearAt(q, u_clip.xy).r);
   vec2 bd = abs(q - u_clip.xy * 0.5) - u_clip.xy * 0.5;
   return 1.0 - smoothstep(-pen, pen, max(bd.x, bd.y) + cornerIn(q) * u_pxPerMm);
 }

@@ -1,0 +1,86 @@
+/**
+ * The two lines of a torn card (cut/cardTear.ts) as distances for the graphics card, in the form of a torn piece's fields texture
+ * (types.ts BuiltPiece.fields: R outline, G end of the printed skin, B back skin missing). A whole card would be 35 MB and most of
+ * it says "far from any edge", so only a strip along each side is kept, the four below each other: top, bottom, left, right (the
+ * last two turned: their long way runs along the texture's rows). Each strip runs past the corners, so any of them can answer there.
+ * A card with a shape has an edge anywhere, so there the whole card is one picture (`whole`), with larger texels where that is too much.
+ * Reader: render/shaders/cardTear.ts.
+ */
+import type { CardTear } from '../cut/cardTear';
+import type { Ring } from '../geometry/polygon';
+import { signedDistance, stampThin, stampTornLine, TORN_LINE_BIAS } from './rasterize';
+
+/** A strip reaches this far outside the card's rectangle, and this far further in than the outline does (mm): room for the widest strip. */
+const EDGE_OUT_MM = 4;
+const EDGE_IN_MM = 7;
+/** No texture side longer than this: a bigger card gets coarser texels. */
+const MAX_SIDE = 8192;
+
+export interface CardEdgeField {
+  width: number;
+  height: number;
+  /** RGBA per texel, distances in card px. */
+  data: Float32Array;
+  /** Card px per texel. */
+  cell: number;
+  /** Card px of a strip's first row and column outside the card. */
+  outPx: number;
+  /** How far (mm) a strip reaches into the card. */
+  inMm: number;
+  /** One picture of the whole card, not four strips. */
+  whole?: true;
+  /** 1: only the outline, for an edge that is not torn. */
+  channels: 1 | 4;
+}
+
+/** Texels of a picture of the whole card at most: 32 MB with its small copies. */
+const WHOLE_MAX = 3.2e6;
+
+function wholeField(t: CardTear): CardEdgeField {
+  const mm = t.pxPerMm, W = t.widthPx + 2 * EDGE_OUT_MM * mm, H = t.heightPx + 2 * EDGE_OUT_MM * mm;
+  const cell = Math.max(1, Math.sqrt((W * H) / WHOLE_MAX), Math.max(W, H) / MAX_SIDE), out = Math.ceil((EDGE_OUT_MM * mm) / cell);
+  const width = Math.ceil(t.widthPx / cell) + 2 * out, height = Math.ceil(t.heightPx / cell) + 2 * out, channels = t.front.length ? 4 : 1;
+  const scaled = (rs: readonly Ring[]): Ring[] => (cell === 1 ? (rs as Ring[]) : rs.map((r) => r.map(([x, y]) => [x / cell, y / cell])));
+  const data = new Float32Array(width * height * channels), clamp = Math.ceil(Math.max(t.widthPx, t.heightPx) / cell);
+  signedDistance(scaled(t.rings), width, height, -out, -out, clamp, data, channels);
+  if (channels === 4) {
+    stampTornLine(scaled(t.front), data, width, height, -out, -out, clamp);
+    stampThin(cell === 1 ? t.thin : t.thin.map((v) => v / cell), data, width, height, -out, -out);
+  }
+  if (cell !== 1)
+    for (let i = 0; i < data.length; i += channels) {
+      data[i] *= cell;
+      if (channels === 4) data[i + 1] = (data[i + 1] + TORN_LINE_BIAS) * cell - TORN_LINE_BIAS;
+    }
+  return { width, height, data, cell, outPx: out * cell, inMm: t.inMm, whole: true, channels };
+}
+
+export function cardEdgeField(t: CardTear & { shaped?: boolean }): CardEdgeField {
+  if (t.shaped) return wholeField(t);
+  const mm = t.pxPerMm, cell = Math.max(1, (Math.max(t.widthPx, t.heightPx) + 2 * EDGE_OUT_MM * mm) / MAX_SIDE);
+  const out = Math.ceil((EDGE_OUT_MM * mm) / cell), inMm = t.inMm + EDGE_IN_MM, T = out + Math.ceil((inMm * mm) / cell);
+  const w = Math.ceil(t.widthPx / cell), h = Math.ceil(t.heightPx / cell), width = Math.max(w, h) + 2 * out;
+  const scaled = (rs: readonly Ring[]): Ring[] => (cell === 1 ? (rs as Ring[]) : rs.map((r) => r.map(([x, y]) => [x / cell, y / cell])));
+  const rings = scaled(t.rings), front = scaled(t.front), thin = cell === 1 ? t.thin : t.thin.map((v) => v / cell);
+  const data = new Float32Array(width * 4 * T * 4), clamp = Math.ceil((inMm * mm) / cell);
+  // (beyond the end of the shorter sides nothing is ever read)
+  const strip = (k: number, x0: number, y0: number, nx: number, ny: number, turned: boolean, flip: boolean) => {
+    const f = new Float32Array(nx * ny * 4);
+    signedDistance(rings, nx, ny, x0, y0, clamp, f, 4);
+    stampTornLine(front, f, nx, ny, x0, y0, clamp);
+    stampThin(thin, f, nx, ny, x0, y0);
+    for (let across = 0; across < T; across++)
+      for (let along = 0; along < (turned ? ny : nx); along++) {
+        const a = flip ? T - 1 - across : across, i = 4 * (turned ? along * nx + a : a * nx + along), o = 4 * ((k * T + across) * width + along);
+        data[o] = f[i] * cell;
+        data[o + 1] = (f[i + 1] + TORN_LINE_BIAS) * cell - TORN_LINE_BIAS;
+        data[o + 2] = f[i + 2];
+      }
+  };
+  // (whole px of the card's far sides, so a strip's last row lies as far out as its first one: the reader measures from w * cell)
+  strip(0, -out, -out, w + 2 * out, T, false, false);
+  strip(1, -out, h + out - T, w + 2 * out, T, false, true);
+  strip(2, -out, -out, T, h + 2 * out, true, false);
+  strip(3, w + out - T, -out, T, h + 2 * out, true, true);
+  return { width, height: 4 * T, data, cell, outPx: out * cell, inMm, channels: 4 };
+}

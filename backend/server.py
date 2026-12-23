@@ -16,12 +16,19 @@ import logging
 import logging.handlers
 import mimetypes
 import os
+import re
 import sys
 import threading
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+# The server never goes online by itself: what it needs was fetched by download_models.py. This also stops the
+# libraries' own look-ups (a newer version, a converted file). Set before any of them is imported.
+if os.environ.get("CCC_ALLOW_DOWNLOAD", "0") != "1":
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["TRANSFORMERS_OFFLINE"] = "1"
 
 from ai import config  # noqa: E402  (must be first: sets HF_HOME)
 from ai.config import BACKEND_DIR, DIST_DIR, HOST, MODELS, PORT, REFERENCES_DIR  # noqa: E402
@@ -47,7 +54,6 @@ applog.install_crash_handlers(LOG_DIR)
 
 import torch  # noqa: E402
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile  # noqa: E402
-from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
@@ -83,22 +89,22 @@ for _ext, _mt in {".js": "text/javascript", ".mjs": "text/javascript", ".css": "
     mimetypes.add_type(_mt, _ext)
 
 STARTED = time.time()
-CORS_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4173", "http://127.0.0.1:4173"]
-app = FastAPI(title="Gluesday backend", version="1.0")
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=CORS_ORIGINS,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# (no /docs, /redoc or /openapi.json: those pages load scripts from the internet; the routes are in docs/ARCHITECTURE.md)
+app = FastAPI(title="Gluesday backend", version="1.0", docs_url=None, redoc_url=None, openapi_url=None)
 
-# Every request must name this computer as Host, and one that carries an Origin must come from the app itself
-# or the dev/preview server: other websites cannot save, delete or start GPU jobs (guard.py, NFR-042).
-APP_ORIGINS = CORS_ORIGINS + [f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"]
-guard.install(app, APP_ORIGINS)
+# Every request must name this computer as Host and come from the app itself: other websites, and pages that other
+# programs serve on this computer, cannot save, delete or start GPU jobs (guard.py, NFR-042). The Vite dev server is
+# not listed: its proxy speaks for its own page (app/vite.config.ts), so nothing else on its port is trusted.
+APP_ORIGINS = [f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"]
+MAX_IMAGE_BYTES = 256 * 1024 ** 2  # one picture; imageutil.MAX_SIDE limits its pixels
+guard.install(app, APP_ORIGINS, {
+    "/api/projects/": projects.MAX_BYTES,
+    "/api/segment/prepare": MAX_IMAGE_BYTES,
+    "/api/matting": MAX_IMAGE_BYTES,
+})
 
 # the app's log file: POST/GET /api/log, POST /api/log/open (registered before the SPA fallback route).
-# Requests that carry an Origin must come from the app itself or the dev server.
+# Requests that carry an Origin must come from the app itself.
 applog.configure(LOG_DIR, APP_ORIGINS)
 app.include_router(applog.router)
 
@@ -119,7 +125,8 @@ def _fail(e: Exception):
         torch.cuda.empty_cache()
         raise HTTPException(503, "GPU out of memory - close other GPU-heavy apps or try a smaller size")
     log.exception("request failed")
-    raise HTTPException(500, f"{type(e).__name__}: {e}")
+    # (an OSError names the file with its full path: that is for the log, the page gets the reason)
+    raise HTTPException(500, f"{type(e).__name__}: {e.strerror or e}" if isinstance(e, OSError) else f"{type(e).__name__}: {e}")
 
 
 # ------------------------------------------------------------------------------------------------
@@ -469,6 +476,9 @@ _NO_DIST = """<!doctype html><meta charset="utf-8"><title>Gluesday</title>
 Run <code>start.ps1</code> (builds it) or use the dev server at <a href="http://localhost:5173/">http://localhost:5173/</a>.</p>"""
 
 
+_NOT_A_PAGE = re.compile(r"[\\:\x00-\x1f]|^/|(^|/)\.\.(/|$)")
+
+
 @app.get("/{full_path:path}", include_in_schema=False)
 def spa(full_path: str):
     if full_path.startswith("api/"):
@@ -477,6 +487,9 @@ def spa(full_path: str):
         return HTMLResponse(_NO_DIST)
     root = DIST_DIR.resolve()
     if full_path:
+        # only plain names below app/dist: anything else is refused before the disk is asked
+        if _NOT_A_PAGE.search(full_path):
+            raise HTTPException(404)
         p = (root / full_path).resolve()
         try:
             p.relative_to(root)
@@ -538,6 +551,10 @@ def _startup() -> None:
     log.info("backend on http://%s:%d  device=%s gpu=%s", HOST, PORT,
              "cuda" if torch.cuda.is_available() else "cpu", _gpu_name())
     log.info("models: %s", {k: hub.is_downloaded(k) for k in MODELS})
+    if config.HOST_WARNING:
+        log.warning(config.HOST_WARNING)
+    if config.DIST_WARNING:
+        log.warning(config.DIST_WARNING)
     log.info("references: %s  dist: %s", REFERENCES_DIR, DIST_DIR if DIST_DIR.exists() else "(not built)")
     threading.Thread(target=_warmup, name="warmup", daemon=True).start()
 
@@ -556,4 +573,6 @@ app.router.lifespan_context = _lifespan
 if __name__ == "__main__":
     import uvicorn
 
+    if config.HOST_WARNING:
+        print("\n*** " + config.HOST_WARNING + "\n", file=sys.stderr, flush=True)
     uvicorn.run(app, host=HOST, port=PORT, log_level="warning", access_log=False)

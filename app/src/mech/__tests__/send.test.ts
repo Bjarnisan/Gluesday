@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildGuide } from '../build';
 import { apply, inv, layerToCard } from '../frames';
-import type { PlayerConfig } from '../player';
+import { HOLDS, holdPart } from '../hold';
+import type { Player, PlayerConfig } from '../player';
 import { MOVING_FILE, bareConfig, buildMovingPage, contentSecurityPolicy } from '../send/page';
 import { boxOf, card, geoFor, piece, put, read } from './helpers';
 
@@ -52,6 +53,33 @@ describe('the file the receiver gets', () => {
   it('has the same file name for everyone, and shows a plain picture where scripts do not run', () => {
     expect(MOVING_FILE).toBe('A card that moves.html');
     expect(html).toMatch(/<div id="plain">[\s\S]*<img src="data:image\/jpeg;base64,BBBB" alt="The card">/);
+  });
+});
+
+describe('the hands of the maker', () => {
+  const hand = { under: PIC, over: PIC }, hands = { left: false, sets: [{ pose: 'point' as const, lead: hand, other: hand }] };
+  const data = (html: string) => JSON.parse(/id="data">(.*?)<\/script>/s.exec(html)![1]) as Record<string, unknown>;
+
+  it('go with the file when the maker had them on', () => {
+    expect(data(buildMovingPage(config, [JPG, PIC, PIC], JPG, page, hands)).hands).toEqual(hands);
+  });
+  it('are not in it otherwise: it is the same file as one sent before there were hands', () => {
+    const before = { config: bareConfig(config), pics: [JPG, PIC, PIC] };
+    for (const html of [buildMovingPage(config, [JPG, PIC, PIC], JPG, page), buildMovingPage(config, [JPG, PIC, PIC], JPG, page, undefined)]) expect(data(html)).toEqual(before);
+  });
+  it('are pictures made by a canvas and nothing else', () => {
+    const bad = { left: false, sets: [{ pose: 'point' as const, lead: hand, other: { under: PIC, over: 'https://example.com/a.png' } }] };
+    expect(() => buildMovingPage(config, [JPG, PIC, PIC], JPG, page, bad)).toThrow('Not a picture');
+  });
+  it('has a door by one finger from outside, and a tab by its side', () => {
+    const view = [4, 0, 0, 4, 100, 50] as const, player = (kind: 'flap' | 'pullup' | 'jack' | 'wheel') => ({ c: { ...config, mechs: [{ ...config.mechs[0], kind }] }, handle: () => [50, 30] }) as unknown as Player;
+    expect(holdPart(player('flap'), 0, [...view], false, true, false)).toMatchObject({ lead: { at: [300, 170], pose: 'point' } });
+    for (const kind of ['flap', 'pullup', 'jack', 'wheel'] as const)
+      for (const left of [false, true]) {
+        const [g, ...more] = Object.values(holdPart(player(kind), 0, [...view], left, true, true));
+        expect(more).toEqual([]);
+        expect(g).toMatchObject({ pose: HOLDS[kind], aimed: true });
+      }
   });
 });
 

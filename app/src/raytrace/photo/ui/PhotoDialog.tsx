@@ -6,12 +6,21 @@ import { useEffect, useRef, useState } from 'react';
 import type { PixelImage } from '../../../engine/renderModes';
 import { download, fmtBytes, safeName } from '../../../export/run';
 import { useStore } from '../../../state/store';
-import { Button, ChoiceChips, Dialog, DialogCloseButton, Spinner, StickyNote } from '../../../ui/kit';
+import { Button, ChoiceChips, Dialog, DialogCloseButton, Spinner, StickyNote, Toggle } from '../../../ui/kit';
 import { LevelScope } from '../../../ui/level/LevelScope';
 import { Setting } from '../../../ui/level/Setting';
-import { ANGLES } from '../camera';
-import { aboutTime, another, chooseAngle, chooseQuality, giveUp, guessMs, leavePhoto, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, usePhoto, type QualityId } from '../job';
+import type { CardPose } from '../../../ui/pages/card3d/cardView';
+import { anglesOf } from '../camera';
+import { deviceOf } from '../device';
+import { aboutTime, another, anotherShot, chooseAngle, choosePose, chooseQuality, chooseThings, giveUp, guessMs, leavePhoto, notYet, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, usePhoto, type QualityId } from '../job';
 import './photo.css';
+
+/** As the page strip names them. */
+const POSES: { value: CardPose; label: string; hint: string }[] = [
+  { value: 'standing', label: 'Standing', hint: 'Half open, on its own edges' },
+  { value: 'open', label: 'Open', hint: 'Lying open, both inside pages up' },
+  { value: 'closed', label: 'Closed', hint: 'Lying shut, the front up' },
+];
 
 function Picture(props: { px: PixelImage; label: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -25,10 +34,10 @@ function Picture(props: { px: PixelImage; label: string }) {
   return <canvas ref={ref} role="img" aria-label={props.label} />;
 }
 
-async function toBlob(px: PixelImage, type: 'image/jpeg' | 'image/png'): Promise<Blob> {
+async function toBlob(px: PixelImage, type: 'image/jpeg' | 'image/png', quality = 0.95): Promise<Blob> {
   const c = new OffscreenCanvas(px.width, px.height);
   c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
-  return c.convertToBlob({ type, quality: 0.95 });
+  return c.convertToBlob({ type, quality });
 }
 
 /** At 250 dots to the inch, which nobody sees any more. */
@@ -49,13 +58,14 @@ export default function PhotoDialog() {
 
   const { phase, picture, previews, sketches } = job;
   const taking = phase === 'taking', done = phase === 'done';
-  const angle = ANGLES.find((a) => a.id === job.angle)!;
+  const angles = anglesOf(job.shot), angle = angles.find((a) => a.id === job.angle) ?? angles[0];
   const real = picture ?? previews[job.angle] ?? null, shown = real ?? sketches[job.angle] ?? null;
-  const time = guessMs(job.quality, job.speed);
+  const project = useStore((s) => s.project), device = deviceOf(project), most = angle.clean ? Infinity : device.long;
+  const time = guessMs(job.quality, job.speed, most), lacks = notYet(project);
 
   const name = () => `${safeName(useStore.getState().project.name)} photo`;
   const save = async () => {
-    const blob = await toBlob(picture!, 'image/jpeg'), url = URL.createObjectURL(blob), file = `${name()}.jpg`;
+    const blob = await toBlob(picture!, 'image/jpeg', angle.clean ? 0.95 : device.jpeg), url = URL.createObjectURL(blob), file = `${name()}.jpg`;
     download(url, file);
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     kept.current = true;
@@ -118,7 +128,7 @@ export default function PhotoDialog() {
       <LevelScope id="dialog:photo" title="Take a photo" level="simple" chip="none">
         <div className="photo">
           <div className="photo-view">
-            {shown ? <Picture px={shown} label={done ? 'Your photo' : taking ? 'The photo so far' : `Your card, ${angle.name.toLowerCase()}`} /> : phase !== 'failed' && <Spinner label={phase === 'ready' ? 'Setting up the camera…' : 'Laying your card on the table…'} />}
+            {shown ? <Picture px={shown} label={done ? 'Your photo' : taking ? 'The photo so far' : `Your card, ${angle.name.toLowerCase()}`} /> : phase !== 'failed' && <Spinner label={phase === 'ready' ? 'Setting up the camera…' : job.shot ? 'Folding your card up…' : 'Laying your card on the table…'} />}
             {shown && !real && phase !== 'failed' && (
               <span className="photo-soon">
                 <Spinner label="Working out the light…" />
@@ -151,10 +161,16 @@ export default function PhotoDialog() {
               </>
             ) : (
               <>
+                {job.shot && (
+                  <Setting level="simple">
+                    <div className="pk-field-label pk-np-label">How is the card?</div>
+                    <ChoiceChips<CardPose> ariaLabel="How is the card?" value={job.shot.pose} onChange={choosePose} columns={3} options={POSES} />
+                  </Setting>
+                )}
                 <Setting level="simple">
                   <div className="pk-field-label pk-np-label">Where is the camera?</div>
                   <div className="photo-angles" role="radiogroup" aria-label="Where is the camera?">
-                    {ANGLES.map((a) => (
+                    {angles.map((a) => (
                       <button key={a.id} type="button" role="radio" aria-checked={a.id === job.angle} className={`photo-angle ${a.id === job.angle ? 'is-active' : ''}`} onClick={() => chooseAngle(a.id)} title={a.about}>
                         <span className="photo-thumb">{(previews[a.id] ?? sketches[a.id]) && <Picture px={previews[a.id] ?? sketches[a.id]} label="" />}</span>
                         <span>{a.name}</span>
@@ -162,15 +178,32 @@ export default function PhotoDialog() {
                     ))}
                   </div>
                   <p className="pk-dlg-hint">{angle.about}.</p>
+                  {!angle.clean && (
+                    <div className="photo-shots">
+                      <Button size="sm" onClick={() => anotherShot()} disabled={phase !== 'ready'} title="The camera is held a little differently: nearer, more crooked, from higher up">
+                        Another shot
+                      </Button>
+                      {job.take > 0 && (
+                        <Button size="sm" variant="plain" onClick={() => anotherShot(-1)} disabled={phase !== 'ready'}>
+                          The one before
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </Setting>
                 <Setting level="simple">
                   <div className="pk-field-label pk-np-label">How good?</div>
-                  <ChoiceChips<QualityId> ariaLabel="How good?" value={job.quality} onChange={chooseQuality} columns={3} options={QUALITIES.map((q) => ({ value: q.id, label: q.name, hint: `${q.long} dots along the long side` }))} />
+                  <ChoiceChips<QualityId> ariaLabel="How good?" value={job.quality} onChange={chooseQuality} columns={3} options={QUALITIES.map((q) => ({ value: q.id, label: q.name, hint: `${Math.min(q.long, most)} dots along the long side` }))} />
                   <p className="pk-dlg-hint" role="status">
                     {time ? `Takes ${aboutTime(time)} on this computer. The light is followed ray by ray, so better means longer.` : 'Working out how long it takes on this computer…'}
                   </p>
                 </Setting>
-                <p className="pk-dlg-hint">The light and the table are the ones of your card. Change them in the Light tab.</p>
+                <Setting level="simple">
+                  <Toggle label="Things on the table" checked={job.things} onChange={chooseThings} />
+                  <p className="pk-dlg-hint">A pencil, offcuts of your paper and the tools you used lie beside the card, never on it.</p>
+                </Setting>
+                {lacks && <p className="pk-dlg-hint">{lacks}</p>}
+                <p className="pk-dlg-hint">The light and the table are the ones of your card. Change them in the Light tab.{most < 3000 ? ' It is taken with the 2000s digicam you chose under Camera, so it has fewer dots.' : ''}</p>
               </>
             )}
           </div>

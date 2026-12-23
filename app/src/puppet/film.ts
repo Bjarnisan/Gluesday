@@ -8,6 +8,7 @@ import { getAssetBlob } from '../assets/assetStore';
 import { engine as liveEngine, layerMatrix, type Engine } from '../engine/Engine';
 import { table } from '../film/film';
 import { FPS } from '../film/plan';
+import { filmHands } from '../film/hands';
 import { handShadow, type Prop } from '../film/props';
 import { videoSink, type Video } from '../film/sink';
 import { cutOut } from '../crumple/record';
@@ -16,6 +17,7 @@ import { captureFor, withCapture } from '../model/capture';
 import { createProject, createShapeLayer, createTextLayer, fitLetteringSize } from '../model/factory';
 import type { Layer, PaperTypeId, Project, ShapeLayer, TextLayer, Vec2 } from '../model/types';
 import { seeded } from '../motion/handMotion';
+import { asRectangle } from '../model/cardShapes';
 import { layoutOf } from '../render/capture/caps';
 import { mat3Apply } from '../render/glkit';
 import { effectiveDefault } from '../state/pieceDefaults';
@@ -172,7 +174,7 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
   const t0 = performance.now();
   const s = o.settings;
   const lens = withCapture({ ...o.project.finish, showSurface: false }, captureFor('clean', { clean: { vignette: 0, grain: 0 }, whiteBalance: 'mood' }));
-  const card: Project = cutOut({ ...candleOut(o.project), finish: lens });
+  const card: Project = cutOut({ ...candleOut(asRectangle(o.project)), finish: lens });
   const pet = sitters(card).find((q) => q.id === s.layerId);
   if (!pet) throw new Error('The picture that was to sing is no longer on the card.');
 
@@ -337,6 +339,7 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
     const letterArt = letters.map((rings) => cut(full, [rings]));
 
     const [out, g] = canvasOf(W, H);
+    const hands = await filmHands(g, card, skill, pxPerMm);
     const rnd = seeded(1224);
     const cam = { x: W / 2, y: H / 2, z: 1 };
     // line widths meant for a whole card would be coarse close up
@@ -362,6 +365,7 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
     // the scissors, in proportion to the mouth; their shadow lies on the photo, a little way off
     const sc = clamp(jaw.width / 80, 0.3, 2.4);
     const scissors = (tip: P, a: number, open: number): void => {
+      if (hands) a = hands.cutter(tip[0], tip[1], 122 * sc);
       g.save();
       g.translate(tip[0], tip[1]);
       g.rotate(a);
@@ -379,6 +383,7 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
       g.restore();
     };
     const finger = (x: number, y: number, size: number): void => {
+      if (hands) return hands.hand('point', x, y);
       g.save();
       g.globalAlpha = 0.27;
       g.drawImage(hand.img, x - hand.ox * size, y - hand.oy * size, hand.w * size, hand.h * size);
@@ -621,6 +626,8 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
           const wander = skill >= 1 ? 0 : rough * r * 0.35 * (i ? -1 : 1);
           bit(bits.pupil, e[0] + look[0] * reach + wander, e[1] - drop + look[1] * reach, r * 1.05, 0, fine);
         });
+        const [on] = eyes.filter((_, i) => hands && late - i * 2 === 1);
+        if (on) finger(on[0], on[1], 1);
       }
 
       if (!loose) drawPin();
@@ -658,9 +665,10 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
         const at = along(n < t.snips[0] - 2 ? 0 : snipsDone(n));
         const open = t.snips.includes(n) ? 0.05 : 0.3;
         scissors(at.tip, at.dir, open);
-        finger(at.tip[0] - Math.cos(at.dir) * 122 * sc, at.tip[1] - Math.sin(at.dir) * 122 * sc, 0.4 * sc);
+        if (!hands) finger(at.tip[0] - Math.cos(at.dir) * 122 * sc, at.tip[1] - Math.sin(at.dir) * 122 * sc, 0.4 * sc);
       }
 
+      hands?.done();
       g.setTransform(1, 0, 0, 1, 0, 0);
       const flick = (rnd() - 0.5) * 0.045;
       g.fillStyle = flick > 0 ? `rgba(255,244,220,${flick})` : `rgba(20,10,0,${-flick})`;

@@ -4,6 +4,7 @@
  * letter; and the card without them, which becomes the backdrop.
  */
 import { craftRings } from '../craftbox/model';
+import { PAPER } from '../model/paperColours';
 import { layerMatrix } from '../engine/Engine';
 import { createOffscreenEngine } from '../engine/offscreen';
 import { marchingSquares } from '../geometry/contour';
@@ -287,7 +288,7 @@ export async function readCard(project: Project, signal?: AbortSignal): Promise<
     wall.getContext('2d')!.drawImage(wallBitmap, 0, 0);
 
     const colours = plain.layers.flatMap((l) => (l.kind === 'shape' && l.fill.kind === 'color' ? [l.fill.color] : l.kind === 'text' ? l.palette : []));
-    const accent = [...colours].filter((c) => /^#[0-9a-f]{6}$/i.test(c) && hsv(c).v > 0.25).sort((a, b) => hsv(b).s * hsv(b).v - hsv(a).s * hsv(a).v)[0] ?? '#c02a2a';
+    const accent = [...colours].filter((c) => /^#[0-9a-f]{6}$/i.test(c) && hsv(c).v > 0.25).sort((a, b) => hsv(b).s * hsv(b).v - hsv(a).s * hsv(a).v)[0] ?? PAPER.red;
     const made = project.layers.map((l) => [l.kind, l.name, l.kind === 'text' ? l.text : l.kind === 'shape' ? l.shape : '', Math.round(l.transform.x / 100), Math.round(l.transform.y / 100), Math.round(l.transform.scale * 5)].join(':'));
     const skill = project.pieceDefaults?.skill ?? styleDefaultOf(project.styleId, 'skill');
     return { W, H, units: read.units, players, letters, greetings, wall, ground: plain.background.color, accent, skill, seed: hashText(made.join('|')) };

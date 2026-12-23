@@ -4,11 +4,12 @@
  * OWNER: panels/viewport agent.
  */
 import type { Draft } from 'immer';
+import { PAPER } from '../../model/paperColours';
 import type { Background, CutToolId, PaperTypeId, Project } from '../../model/types';
 import { useStore } from '../../state/store';
 import { STYLES, getStyle } from '../../model/styles';
 import { styleBackground } from '../../model/factory';
-import { HANDMADE_PAPER, PAPER_TYPES, getPaperType } from '../../model/papers';
+import { HANDMADE_PAPER, SHELF_PAPERS, getPaperType, isWatercolour, shelfPaperOf } from '../../model/papers';
 import { cardFrom, cardOffSheet } from '../../papermill/actions';
 import { sheetLabel, sheetsOf } from '../../papermill/sheets';
 import { CUT_TOOLS } from '../../model/cutTools';
@@ -20,10 +21,12 @@ import { cardPictureEmptyText } from '../ai/cardPicture';
 import { UI_THEMES } from '../theme/themes';
 import { Button, ColorSwatch, Select, Slider, CHRISTMAS_SWATCHES } from '../kit';
 import { Section } from './controls';
+import { WatercolourSurface } from './LookSections';
 import { Setting } from '../level/Setting';
 import { LevelRoot } from '../level/LevelRoot';
 import { CardPictureFraming } from './CardPictureFraming';
 import { CardPictureRow } from './CardPictureRow';
+import { CardShapeRow } from '../cardShape/CardShapeRow';
 import { EveryPieceSection } from './EveryPiece';
 import { pct, pctText } from './format';
 
@@ -125,9 +128,9 @@ function BackgroundSection(props: { project: Project }) {
   const own = styleBackground(bg, project.styleId);
   const set = (recipe: (b: Draft<Background>) => void, label: string, key?: string) => edit((d) => recipe(d.background), label, key ? `bg-${key}` : undefined);
   const images = Object.values(project.assets).filter((a) => a.kind === 'source' || a.kind === 'generated');
-  const swatches = [...new Set([...style.palette, '#1d3557', '#7fb3d5', '#2f6d3f', '#e3ddcf', '#b58a5a', '#ecd9b0', '#111111', ...CHRISTMAS_SWATCHES])];
+  const swatches = [...new Set([...style.palette, '#1d3557', '#7fb3d5', '#2f6d3f', '#e3ddcf', '#b58a5a', '#ecd9b0', PAPER.black, ...CHRISTMAS_SWATCHES])];
   // the card's edge only shows when something lies around the card (the table, the scanner bed, a backdrop)
-  const edgeShows = captureSurround(project.finish, resolveCapture(project.finish)) !== 'none';
+  const edgeShows = !!bg.shape || captureSurround(project.finish, resolveCapture(project.finish)) !== 'none';
   // order: measured impact (plan 1.11): colour, picture, paper, age, wrinkles; the edge last (it often cannot show)
   return (
     <Section
@@ -147,6 +150,7 @@ function BackgroundSection(props: { project: Project }) {
       resetHint="Use the style's card colour, paper, edge, wrinkles and age again"
       canReset={cardDiffersFromStyle(project)}
     >
+      <CardShapeRow project={project} />
       <Setting level="simple">
       <div className="pp-frow pp-tint">
         <span className="pp-sub">Card colour</span>
@@ -186,9 +190,9 @@ function BackgroundSection(props: { project: Project }) {
       <Setting level="more" changed={bg.paper.type !== own.paper.type}>
       <Select<string>
         label="Card paper"
-        value={bg.paper.sheetId ? `sheet:${bg.paper.sheetId}` : bg.paper.type}
+        value={bg.paper.sheetId ? `sheet:${bg.paper.sheetId}` : shelfPaperOf(bg.paper.type)}
         options={[
-          ...PAPER_TYPES.map((p) => ({ value: p.id as string, label: p.name, hint: p.description })),
+          ...SHELF_PAPERS.map((p) => ({ value: p.id as string, label: p.name, hint: p.description })),
           ...sheetsOf(project).map((h) => ({ value: `sheet:${h.id}`, label: `Your own: ${sheetLabel(h).toLowerCase()}`, hint: HANDMADE_PAPER.description })),
         ]}
         onChange={(v) => {
@@ -201,6 +205,7 @@ function BackgroundSection(props: { project: Project }) {
           }, 'Card paper');
         }}
       />
+      {!bg.paper.sheetId && isWatercolour(bg.paper.type) && <WatercolourSurface value={bg.paper.type} onChange={(v) => set((b) => void (b.paper.type = v), 'Card paper')} />}
       </Setting>
       {/* Age is a plain amount (more to the right) */}
       <Setting level="more" changed={bg.paper.aging !== own.paper.aging}>
