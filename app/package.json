@@ -8,6 +8,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "build:test": "vite build --mode testbuild --outDir dist-test",
+    "preview:test": "vite preview --mode testbuild --outDir dist-test --host 127.0.0.1 --port 8766 --strictPort",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "shot": "node scripts/shot.mjs",

@@ -1,4 +1,5 @@
 /** GLSL of the candle behind the card. Small programs with one colour output each, compiled on first use. */
+import { CARD_TEAR } from '../render/shaders/cardTear';
 import { COLOR, HEADER } from '../render/shaders/common';
 
 /** The night: what is left of the daylight, and the colour of a flame behind paper (about 1900 K seen by an eye used to lamps). */
@@ -268,6 +269,7 @@ uniform sampler2D u_T;
 uniform vec4 u_map;         // canvas px of the target's pixel 0; canvas px per target px
 uniform vec2 u_card;
 uniform float u_pxPerMm;
+${CARD_TEAR}
 uniform vec4 u_flame;       // canvas px; brightness; lean of the tip (mm)
 uniform float u_mip;        // mip whose texel is about 1.5 mm
 uniform float u_expo;       // how much longer the camera looks at a card that lets little through (pass.ts nightExposure)
@@ -278,6 +280,7 @@ void main() {
   vec3 day = toLin(d4.rgb);
   vec2 c = u_map.xy + gl_FragCoord.xy * u_map.zw;
   float out_ = outsideOf(c, u_card);
+  if (u_tearA.x > 1.5) out_ = max(0.0, -cardTearAt(c, u_card).r);
   if (out_ > 0.0) {
     o = vec4(toSrgb(day * around(out_ / u_pxPerMm)), d4.a);
     return;
@@ -361,9 +364,10 @@ uniform vec2 u_vp;
 uniform vec4 u_view;        // pan (css px), zoom, dpr
 uniform vec2 u_card;
 uniform float u_pxPerMm;
+${CARD_TEAR}
 uniform float u_add;        // 0: what the darkness leaves of the desk (multiply); 1: the glow round the card (add)
 void main() {
   vec2 c = (vec2(gl_FragCoord.x, u_vp.y - gl_FragCoord.y) / u_view.w - u_view.xy) / u_view.z;
-  float mm = outsideOf(c, u_card) / u_pxPerMm;
+  float mm = (u_tearA.x > 1.5 ? max(0.0, -cardTearAt(c, u_card).r) : outsideOf(c, u_card)) / u_pxPerMm;
   o = u_add > 0.5 ? vec4(vec3(0.24, 0.125, 0.03) * exp(-mm / 9.0) + vec3(0.07, 0.036, 0.008) * exp(-mm / 38.0), 0.0) : vec4(toSrgb(around(mm)), 1.0);
 }`;

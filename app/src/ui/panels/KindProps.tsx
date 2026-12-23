@@ -40,6 +40,7 @@ import { GLUE_SHORT } from './LookSections';
 import { LetterColors } from './LetterColors';
 import { DrawingSection, TextModeChips, WrittenControls } from './WrittenProps';
 import { mm, mult, pct } from './format';
+import { PAPER } from '../../model/paperColours';
 
 /** What gives a piece its colour. Picking one takes a piece off a handmade sheet: coloured paper has no colour of the sheet's. */
 const colourOf = (l: object): string => {
@@ -136,7 +137,7 @@ function FontPicker(props: { project: Project; layer: TextLayer }) {
       'Change font',
     );
   };
-  const colors = layer.palette.length ? layer.palette.slice(0, 4) : ['#b3202a'];
+  const colors = layer.palette.length ? layer.palette.slice(0, 4) : [PAPER.red];
   return (
     <div className="pp-fonts">
       {FONTS.map((f) => (

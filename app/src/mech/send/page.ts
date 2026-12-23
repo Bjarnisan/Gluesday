@@ -3,6 +3,7 @@
  * measures and the page's own script: nothing of the project, no names, nothing typed (words on the card are part of its picture).
  * Its Content-Security-Policy allows nothing from outside and no other script than this one. Made the same way as the envelope.
  */
+import { packedPictures, type PackedHands } from '../../hands/received';
 import type { PlayerConfig } from '../player';
 
 export interface PageText {
@@ -16,6 +17,8 @@ export interface PageText {
 export interface PageData {
   config: PlayerConfig;
   pics: string[];
+  /** The maker shows hands: pictures of theirs (View > Show hands). Absent: no hands. */
+  hands?: PackedHands;
 }
 
 /** The file's name, the same for everyone: a card's own name is not the receiver's business. */
@@ -50,8 +53,9 @@ export function contentSecurityPolicy(p: Pick<PageText, 'scriptHash' | 'styleHas
 }
 
 /** `still`: the whole card at rest, for a reader that runs no scripts. */
-export function buildMovingPage(config: PlayerConfig, pics: readonly string[], still: string, page: PageText): string {
-  const data: PageData = { config: bareConfig(config), pics: pics.map(picture) };
+export function buildMovingPage(config: PlayerConfig, pics: readonly string[], still: string, page: PageText, hands?: PackedHands): string {
+  packedPictures(hands).forEach(picture);
+  const data: PageData = { config: bareConfig(config), pics: pics.map(picture), ...(hands ? { hands } : {}) };
   // (a data block is not run; "<" escaped all the same)
   const json = JSON.stringify(data).replace(/</g, '\\u003c');
   // (the script comes after the page it works on; without scripts the picture simply shows)

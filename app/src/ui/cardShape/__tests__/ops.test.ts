@@ -1,0 +1,93 @@
+/** Choosing a shape and letting pieces stick out: one undo step each, and nothing left behind (CUT-190, CUT-192, CUT-193). */
+import { beforeEach, describe, expect, it } from 'vitest';
+import { applyStyle, createGlueLayer, createProject, createShapeLayer } from '../../../model/factory';
+import { useRenderMode } from '../../../state/renderMode';
+import { useStore } from '../../../state/store';
+import { useToolPrefs } from '../../panels/toolPrefs';
+import { drawCardShape, setCardShape, setOverEdge, setPieceOverEdge, shapeFromLoop } from '../ops';
+import { notExported, notShown } from '../words';
+
+const st = () => useStore.getState();
+const bg = () => st().project.background;
+
+beforeEach(() => {
+  const p = createProject({ styleId: 'cutglue' });
+  p.layers = [createShapeLayer(p, 'star'), createShapeLayer(p, 'heart'), createGlueLayer(p)];
+  st().setProject(p);
+});
+
+describe('the card’s shape', () => {
+  it('a card trimmed by machine is cut out with scissors; one undo brings everything back', () => {
+    const before = bg();
+    setCardShape('heart');
+    expect(bg().shape).toEqual({ v: 1, kind: 'heart' });
+    expect(bg().edge).toBe('scissors');
+    st().undo();
+    expect(bg()).toEqual(before);
+  });
+  it('back to the rectangle leaves nothing', () => {
+    const before = bg();
+    setCardShape('star');
+    setCardShape('rect');
+    expect(bg()).toEqual(before);
+  });
+  it('a chosen edge stays', () => {
+    st().updateProject((d) => void (d.background.edge = 'torn'), { label: 'Edge' });
+    setCardShape('heart');
+    expect(bg().edge).toBe('torn');
+  });
+  it('another style keeps the shape and the scissors', () => {
+    setCardShape('heart');
+    st().setProject(applyStyle(st().project, 'silhouette'));
+    expect(bg().shape?.kind).toBe('heart');
+    expect(bg().edge).toBe('scissors');
+  });
+  it('drawing one’s own: the loop is the card, a tiny one is not, and the scissors cut paper again', () => {
+    drawCardShape();
+    expect(st().ui.tool).toBe('lasso');
+    expect(useToolPrefs.getState().lassoCut).toBe('card');
+    expect(shapeFromLoop([[10, 10], [40, 10], [40, 40]])).toBe(false);
+    expect(bg().shape).toBeUndefined();
+    expect(shapeFromLoop([[100, 100], [1400, 200], [1200, 1900], [200, 1700]])).toBe(true);
+    expect(bg().shape?.kind).toBe('own');
+    expect(st().ui.tool).toBe('select');
+    expect(useToolPrefs.getState().lassoCut).toBe('paper');
+  });
+});
+
+describe('over the edge', () => {
+  it('per piece: only what differs from the card is kept, and glue has no choice', () => {
+    const [a, b, glue] = st().project.layers.map((l) => l.id), over = (id: string) => st().project.layers.find((l) => l.id === id)!.overEdge;
+    setPieceOverEdge([a, glue], 'out');
+    expect([over(a), over(b), over(glue)]).toEqual(['out', undefined, undefined]);
+    setPieceOverEdge([a], 'cut');
+    expect(over(a)).toBeUndefined();
+    setPieceOverEdge([a], 'out');
+    setOverEdge('out');
+    expect(bg().overEdge).toBe('out');
+    expect(over(a)).toBeUndefined();
+    setPieceOverEdge([b], 'cut');
+    setOverEdge('cut');
+    expect('overEdge' in bg()).toBe(false);
+    expect(over(b)).toBeUndefined();
+  });
+});
+
+describe('what is said where it does not show yet', () => {
+  it('nothing for a plain card or in Standard; plain words elsewhere', () => {
+    for (const mode of ['standard', 'three', 'raytrace'] as const) expect(notShown(st().project, mode)).toBeNull();
+    setCardShape('heart');
+    expect(notShown(st().project, 'standard')).toBeNull();
+    expect(notShown(st().project, 'three')).toContain('Standard shows it');
+    expect(notExported(st().project, 'print', 'standard')).toContain('rectangle');
+    // (chosen while such a view is on: the line at the bottom does not claim a heart that nobody sees)
+    const was = useRenderMode.getState().status;
+    useRenderMode.setState({ status: { ...was, mode: 'three' } });
+    setCardShape('star');
+    expect(st().ui.status).toContain('3D paper does not show');
+    useRenderMode.setState({ status: was });
+    setCardShape('heart');
+    expect(st().ui.status).toContain('The card is cut out: heart');
+    expect(notExported(st().project, 'picture', 'standard')).toBeNull();
+  });
+});

@@ -53,6 +53,9 @@ export function setHandCard(card: HandCard): void {
 /** Whether an animation that starts now shows hands (never for somebody who asked for less motion). */
 export const handsWanted = (): boolean => useHands.getState().on && !prefersReducedMotion();
 
+/** Whether what is made to be sent shows hands: a page or a film. The switch alone says so; a maker who wants less motion still sends moving things. */
+export const handsSent = (): boolean => useHands.getState().on;
+
 let holding = false;
 /** Runs an edit that puts down what the pointer had hold of: the hand is at the piece already, so none has to come with it. */
 export function fromTheHand<T>(fn: () => T): T {

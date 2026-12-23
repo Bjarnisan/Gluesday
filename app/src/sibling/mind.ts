@@ -5,8 +5,9 @@
  */
 import { groupIndex } from '../model/groups';
 import type { ID, Layer, Project } from '../model/types';
+import { PAPER } from '../model/paperColours';
 
-export const FAVOURITE = '#8a3fc0';
+export const FAVOURITE = PAPER.violet;
 
 /** Proud enough to sign once it has put this many pieces on your card. */
 export const PROUD_AT = 5;

@@ -12,6 +12,7 @@ import { colorDistance } from './common';
 import { matMul, matRotate, matScale, matTranslate, type Mat } from './geom';
 import { hasSkeleton } from './skeleton';
 import { handSetting, WONK } from './setByHand';
+import { PAPER } from '../model/paperColours';
 
 /** One em in cap units (letterSpacing is given in em). */
 export const EM = 1.4;
@@ -170,7 +171,7 @@ export function resolveLetterColors(layer: TextLayer, canDraw?: CanDraw): (RGB |
 
 /** Colour of the letter at code-point index `index` (visible letter counter `letter`). */
 export function letterColor(layer: TextLayer, index: number, letter: number, ch: string, occurrence: number, prev: RGB | null): RGB {
-  const pal = layer.palette.length ? layer.palette : ['#b3202a'];
+  const pal = layer.palette.length ? layer.palette : [PAPER.red];
   const alt = pal[letter % pal.length];
   switch (layer.colorMode) {
     case 'single':

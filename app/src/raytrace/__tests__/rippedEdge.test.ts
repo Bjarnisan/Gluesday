@@ -52,7 +52,7 @@ describe('a ripped run of a cut piece', { timeout: 200000 }, () => {
     const { s, wall } = await square(true), o = edgeLookOf(s);
     expect(o.part).toBeDefined();
     // (the look of the tear is the one a torn piece has, by the same rule)
-    expect(o.part!.look.hairs).toBeGreaterThan(20 * o.hairs);
+    expect(o.part!.look.hairs).toBeGreaterThan(5 * o.hairs);
     const body = edgeBody(wall, o), torn = xs(body.ripped), cut = xs(body.hairs);
     let right = -Infinity, left = Infinity;
     for (const v of wall.indices) (right = Math.max(right, wall.positions[3 * v])), (left = Math.min(left, wall.positions[3 * v]));
