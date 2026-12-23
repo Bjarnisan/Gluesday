@@ -2,13 +2,13 @@
  * The second light of a shot, from the other side and of another colour: by day a lamp that was left on, in the evening the blue of a screen or
  * a window. Under one lamp and an even haze red against blue changed by 1 % across a white sheet; in real photos of one it is 3 to 25 %. How much it is to be
  * differs from shot to shot, and how strong the lamp has to be for it follows from the light it leaves on the sheet (settle). White paper keeps as
- * much light as it had. Only for a photo that is a shot (`take`) or has a room round it (around.ts): any other is as it was, byte for byte. Pure.
+ * much light as it had. Only for a photo that is a shot (`take`): any other is as it was, byte for byte. Pure.
  */
 import { kelvinLin } from '../../../render/environment';
 import { luminance, type RtLight, type V3 } from '../../scene';
 import { flatOf, ROOM_SHARE, SHAPE, type Placed } from '../light';
 import { unit } from '../things/mesh';
-import { developed, openSky, seenOf, type Blocker } from './shade';
+import { developed, seenOf } from './shade';
 import { add, cross, mul } from './shapes';
 
 /** In the finished picture the darkest place of a flat white card may have this much less light than the brightest; its bend comes on top (light.ts MOST_DARKER). */
@@ -93,31 +93,26 @@ export function settle(main: readonly V3[], second: readonly V3[], haze: readonl
 }
 
 /**
- * Adds the second lamp with its share of the light (the others get that much less), given what stands in the way. Returns what the camera has to
- * multiply rgb with to take most of the new cast off the middle of the card again. A card that stands keeps all of the main light: its front gets nothing
- * back from the second lamp and would only turn grey. `haze`: what a white sheet shows of the room; `open`: of the
- * lamps if nothing stood in the way.
+ * Adds the second lamp with its share of the light; the others get that much less. A card that stands keeps all of the main light: its front gets
+ * little back from the second lamp and would only turn grey. `haze`: what a white sheet shows of the room.
  */
-export function shareWith(p: Placed, second: RtLight, { w, h, mid, stands }: Sheet, haze: V3, want: number, inWay: readonly Blocker[] = [], open = 0): { balance: V3; settled: Settled | null } {
-  const none = { balance: [1, 1, 1] as V3, settled: null }, lamps = p.lamps.filter((l) => !l.flash);
-  if (p.lamps.length >= MOST_LAMPS || p.lamps.some((l) => l.flash)) return none; // (a flash outshines it)
-  const spots = Array.from({ length: 35 }, (_, i): V3 => [mid[0] + w * (-0.47 + (0.94 * (i % 5)) / 4), mid[1] + h * (-0.47 + (0.94 * Math.floor(i / 5)) / 6), mid[2]]), m = 17;
+export function shareWith(p: Placed, second: RtLight, { w, h, mid, stands }: Sheet, haze: V3, want: number): Settled | null {
+  const lamps = p.lamps.filter((l) => !l.flash);
+  if (p.lamps.length >= MOST_LAMPS || p.lamps.some((l) => l.flash)) return null; // (a flash outshines it)
+  const spots = Array.from({ length: 35 }, (_, i): V3 => [mid[0] + w * (-0.47 + (0.94 * (i % 5)) / 4), mid[1] + h * (-0.47 + (0.94 * Math.floor(i / 5)) / 6), mid[2]]);
   const suns = p.suns.reduce<V3>((a, l) => add(a, l.color), [0, 0, 0]);
-  const got = spots.map((q) => lamps.reduce<V3>((a, l) => add(a, l.radiance, seenOf(l, q, inWay)), suns)), white = luminance(lamps.reduce<V3>((a, l) => add(a, l.radiance, flatOf(l, mid)), suns));
-  if (white < 1e-6) return none;
-  // (as strong as all the lamps there were, on the middle of the card; most of a shadow that lies there counts as well)
-  const whole = luminance(second.radiance) * Math.max(0.75 * flatOf(second, mid), seenOf(second, mid, inWay, undefined, 18));
+  const got = spots.map((q) => lamps.reduce<V3>((a, l) => add(a, l.radiance, seenOf(l, q, [])), suns)), white = luminance(lamps.reduce<V3>((a, l) => add(a, l.radiance, flatOf(l, mid)), suns));
+  if (white < 1e-6) return null;
+  // (as strong as all the lamps there were, on the middle of the card)
+  const whole = luminance(second.radiance) * seenOf(second, mid, [], undefined, 18);
   second.radiance = mul(second.radiance, white / Math.max(1e-9, whole));
-  const two = spots.map((q) => mul(second.radiance, seenOf(second, q, inWay, undefined, 18))), sky = spots.map((q) => mul(haze, inWay.length ? openSky(q, inWay) : 1));
-  const settled = settle(got, two, sky, want), kept = stands ? 1 : 1 - settled.share, s = stands ? Math.min(settled.share / (1 - settled.share), (SIDE * upright(p, mid)) / Math.max(1e-9, luminance(second.radiance) * seenOf(second, mid, [], sideOf(second)))) : settled.share;
+  const two = spots.map((q) => mul(second.radiance, seenOf(second, q, [], undefined, 18)));
+  const settled = settle(got, two, spots.map(() => haze), want), kept = stands ? 1 : 1 - settled.share, s = stands ? Math.min(settled.share / (1 - settled.share), (SIDE * upright(p, mid)) / Math.max(1e-9, luminance(second.radiance) * seenOf(second, mid, [], sideOf(second)))) : settled.share;
   for (const l of lamps) l.radiance = mul(l.radiance, kept);
   for (const l of p.suns) l.color = mul(l.color, kept);
   second.radiance = mul(second.radiance, s);
   p.lamps.push(second);
-  const before = add(got[m], sky[m]), after = add(add(mul(got[m], kept), two[m], s), sky[m]);
-  // (and it takes in more light when somebody stands in it)
-  const more = open ? Math.min(1.6, Math.max(1, (open + luminance(haze)) / luminance(after))) : 1;
-  return { balance: before.map((x, c) => more * (x / luminance(before) / (after[c] / luminance(after))) ** BALANCED) as V3, settled };
+  return settled;
 }
 
 /** The way an upright sheet faces that looks at a lamp. */
@@ -130,8 +125,8 @@ export function upright(p: Placed, at: V3): number {
 }
 
 /** What a white sheet at p shows of all the lamps. */
-export const litBy = (p: Placed, at: V3, inWay: readonly Blocker[] = []): number =>
-  p.lamps.reduce((a, l) => a + luminance(l.radiance) * seenOf(l, at, inWay), 0) + p.suns.reduce((a, l) => a + luminance(l.color), 0);
+export const litBy = (p: Placed, at: V3): number =>
+  p.lamps.reduce((a, l) => a + luminance(l.radiance) * seenOf(l, at, []), 0) + p.suns.reduce((a, l) => a + luminance(l.color), 0);
 
 /** What a white sheet shows of the room by its share in this shot, before the lamps are changed against it (light.ts shareOut). warm: keptWarmth. */
 export const hazeOf = (p: Placed, mid: V3, warm: V3): V3 => tinted(p.shotTint, warm, (litBy(p, mid) * p.room) / (1 - p.room));
@@ -142,7 +137,7 @@ const tinted = (a: V3, b: V3, y: number): V3 => { const c = a.map((x, k) => x * 
 /** How strongly the colour changes over the card in this shot: every size alike, the calmest is nearly even. The first shot of a card shows it clearly, not strongly. */
 export const wanted = (r: Dice, shot = 1): number => (shot ? CHANGE[0] + (CHANGE[1] - CHANGE[0]) * r('change') : 0.14 + 0.07 * r('change'));
 
-/** The second light of a shot without a room round it. The camera takes the colour of the middle away by itself (light.ts whiteAt). hard: ShotLight; beside a
+/** The second light of a shot. The camera takes the colour of the middle away by itself (light.ts whiteAt). hard: ShotLight; beside a
  *  hard light it gives less, or it would shine into the shadows and make them pale and orange. */
 export function addSecond(p: Placed, at: Sheet, warm: V3, r: Dice, shot = 1, hard = 0): void {
   shareWith(p, across(p, at, r, true), at, hazeOf(p, at.mid, warm), wanted(r, shot) * (0.85 - 0.55 * hard));

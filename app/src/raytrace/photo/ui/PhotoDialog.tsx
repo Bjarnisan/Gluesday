@@ -12,7 +12,7 @@ import { Setting } from '../../../ui/level/Setting';
 import type { CardPose } from '../../../ui/pages/card3d/cardView';
 import { anglesOf } from '../camera';
 import { deviceOf } from '../device';
-import { aboutTime, another, anotherShot, chooseAngle, choosePose, chooseQuality, chooseRoom, chooseThings, giveUp, guessMs, leavePhoto, notYet, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, usePhoto, type QualityId } from '../job';
+import { aboutTime, another, anotherShot, chooseAngle, choosePose, chooseQuality, chooseThings, giveUp, guessMs, leavePhoto, notYet, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, usePhoto, type QualityId } from '../job';
 import './photo.css';
 
 /** As the page strip names them. */
@@ -201,10 +201,6 @@ export default function PhotoDialog() {
                 <Setting level="simple">
                   <Toggle label="Things on the table" checked={job.things} onChange={chooseThings} />
                   <p className="pk-dlg-hint">A pencil, offcuts of your paper and the tools you used lie beside the card, never on it.</p>
-                </Setting>
-                <Setting level="simple">
-                  <Toggle label="A room around it" checked={job.room} onChange={chooseRoom} />
-                  <p className="pk-dlg-hint">Light as in a room somebody lives in: a second lamp of another colour, bars in the window, and you with the phone. You see it on the card, not in the picture.</p>
                 </Setting>
                 {lacks && <p className="pk-dlg-hint">{lacks}</p>}
                 <p className="pk-dlg-hint">The light and the table are the ones of your card. Change them in the Light tab.{most < 3000 ? ' It is taken with the 2000s digicam you chose under Camera, so it has fewer dots.' : ''}</p>

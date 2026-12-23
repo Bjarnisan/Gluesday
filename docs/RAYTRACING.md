@@ -515,10 +515,7 @@ is the same white on wood and on the green mat, and a flat coloured piece leaves
 its foot: 15 % more red against blue over wood than over a grey table, 2 % more green over the mat. `photo/places/walls.ts` makes the room itself
 cooler on the window's side, warmer across from it, with one coloured side; a flat sheet keeps exactly its white. Only for a shot with a number.
 
-**A room around it** (`photo/places/around.ts`, a switch in the photo window, off unless asked for): bars and a blind in the window, somebody with a
-phone at the camera, and something coloured just outside the picture. All are bodies from the card's seed, seen on the card and never in the
-picture: no new shader code. The light belongs to the scene it was made for, so each shot is staged anew. Pictures to measure:
-`scripts/raytrace-places.mjs`; the switch in the window: `scripts/photo-room-ui.mjs`.
+Pictures to measure: `scripts/raytrace-places.mjs`.
 
 The scissors (`things/scissors.ts`) are two ground steel blades under a slotted screw and two moulded handles built from one outline each.
 They were judged cut out on black among photographs of real ones: the black adult's pair holds up; a child's pair and orange handles are
