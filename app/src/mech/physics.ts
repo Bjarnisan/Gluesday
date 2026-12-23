@@ -43,6 +43,11 @@ export class Motion {
     this.turns = o.kind === 'wheel';
   }
 
+  /** It goes by itself, as if somebody pulled it. */
+  get shown(): boolean {
+    return this.going !== null;
+  }
+
   private get jams(): boolean {
     return this.loose >= 0.7;
   }

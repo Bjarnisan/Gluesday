@@ -32,6 +32,13 @@ export interface AdapterOptions {
   /** What to show, canvas mm. */
   view: RtScene['view'];
   seed: number;
+  /** How much the card was handled (shape/outline.ts wearOf). */
+  wear?: number;
+  /** Id of the card: which sheets of paper it was made from (model/pulp.ts). */
+  card?: string;
+  /** Paper without a flaw, and the corner of the card that is bent already (matter/nature.ts). */
+  perfect?: boolean;
+  bent?: number;
   /** What mirrors see (room.ts). */
   room?: RtScene['room'];
   /** Which tape a tape layer is (the scene does not say). */
@@ -204,7 +211,9 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     yield;
     const flat: RtMesh = { positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glueUvs(glue), indices: s.mesh.index, material: 0 };
     const above = s.above ?? 0, over = [...sc.sheets.slice(above).filter((q) => q.kind !== 'film').map((q) => sheetMeshes(q)[1]), ...sc.solids.slice(n + 1).filter((q) => q.kind === 'craft' && q.skin?.part === 'body').map((q): RtMesh => ({ positions: down(q.mesh.position), normals: flat.normals, indices: q.mesh.index, material: 0 }))];
-    const made = pressed(flat, domed(flat, glue.topCount, is === 'glue-dry' ? DRIED : is === 'glue-hot' ? HOT : WET), glue.topCount, over);
+    // (poured glitter was laid on it while it was wet and high)
+    const strewn = sc.sheets.slice(above).some((q) => q.kind === 'film' && !!q.layerId && !!o.glitter?.has(q.layerId));
+    const made = pressed(flat, domed(flat, glue.topCount, is === 'glue-dry' ? (strewn ? { ...DRIED, thin: 1 } : DRIED) : is === 'glue-hot' ? HOT : WET), glue.topCount, over);
     beads.set(s, made.bead);
     rises.push({ above, rise: made.rise });
   }

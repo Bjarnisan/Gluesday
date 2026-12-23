@@ -35,6 +35,7 @@ import { setLook } from '../panels/layerOps';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import { tapeLaid } from '../../glue/tapeSkill';
 import { DeleteFx } from '../../fx/overlay/DeleteFx';
+import { HandsAtWork } from '../../hands/HandsAtWork';
 import { SiblingNote } from '../../sibling/SiblingNote';
 import { groupIndex, unitFor } from '../../model/groups';
 import { clampScale, groupPickedMessage, marqueePick, moveTo, rotateTo, scaleBoundsFor, scaleTo, sideHandlesAllowed, singlePickedGroup, snapshotOf, transformPlan, type ScaleBounds, type Snapshot } from './groupCanvas';
@@ -1228,6 +1229,7 @@ export function Viewport() {
       )}
       <WritingSketch />
       <DrawSurface />
+      <HandsAtWork />
       {hud && (
         <div className="vp-hud" style={{ left: hud.x + 16, top: hud.y + 18 }}>
           {hud.text}

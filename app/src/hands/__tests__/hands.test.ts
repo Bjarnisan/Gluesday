@@ -127,6 +127,15 @@ describe('the way of a hand', () => {
     expect(armTo([600, 300], view, true, 150).back[0]).toBeLessThan(0);
   });
 
+  it('over a small card it comes in over the nearer edge; a card with room for a hand changes nothing', () => {
+    const card = { x: 450, y: 200, w: 300, h: 420, hand: 260 };
+    const across = armTo([720, 260], view, false, 100, card), up = armTo([600, 590], view, false, 100, card);
+    expect(across.back[0]).toBeGreaterThan(0.85);
+    expect(up.back[1]).toBeGreaterThan(0.85);
+    expect(armTo([480, 260], view, true, 100, card).back[0]).toBeLessThan(-0.85);
+    expect(armTo([720, 260], view, false, 100, { ...card, hand: 140 })).toEqual(armTo([720, 260], view, false, 100));
+  });
+
   it('is there while it works', () => {
     expect([awayAt(0, 300, 900, 200), awayAt(300, 300, 900, 200), awayAt(900, 300, 900, 200), awayAt(1100, 300, 900, 200)]).toEqual([1, 0, 0, 1]);
     expect(awayAt(150, 300, 900, 200)).toBeGreaterThan(0);

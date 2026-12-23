@@ -16,6 +16,10 @@ import { isOpen } from '../work';
 import { OPEN_WORDS } from './words';
 import type { Mech } from '../resolve';
 import { useMech } from '../state';
+import type { Grab } from '../../hands/holding';
+import type { HandsOver } from '../../hands/over';
+import { useHands } from '../../hands/settings';
+import { lazyHands, roomOf, whose } from '../../hands/who';
 import './mech.css';
 
 const HINTS: Record<Mech['kind'], [string, string]> = {
@@ -27,6 +31,9 @@ const HINTS: Record<Mech['kind'], [string, string]> = {
 
 /** Which way the handle stands off from the part (screen px), so it does not cover the part's own corner chips. */
 const AWAY: Record<Mech['kind'], [number, number]> = { flap: [24, 0], pullup: [0, -4], jack: [0, 26], wheel: [0, 24] };
+
+/** View > Show hands: loaded when it is on, never otherwise. */
+const mechHands = lazyHands(() => import('../../hands/over'));
 
 /** The art of the last card, kept while nothing on it changes. */
 let kept: { key: readonly unknown[]; job: Promise<Art | null> } | null = null;
@@ -58,6 +65,10 @@ export default function MechLayer() {
   const show = useMech((s) => s.show);
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef<{ player: Player; art: Art; layers: Project['layers']; candle: Project['candle']; burn: Project['burn']; spill: Project['spill'] } | null>(null);
+  const handCanvas = useRef<HTMLCanvasElement>(null);
+  const hands = useRef<HandsOver | null>(null);
+  /** The part a hand has hold of, and until when it is still on its way to it. */
+  const pulled = useRef({ i: -1, wait: 0 });
   const stuck = useRef(new Set<string>());
   const raf = useRef(0);
   const soft = useRef(null as unknown as HTMLCanvasElement);
@@ -169,6 +180,44 @@ export default function MechLayer() {
     raf.current = requestAnimationFrame(loop);
   }, [paint, stop]);
 
+  useEffect(() => {
+    void mechHands.ready();
+    const off = useHands.subscribe(() => void mechHands.ready());
+    return () => (off(), hands.current?.stop());
+  }, []);
+  /** Where the hand has the part it moves. */
+  const grab = useCallback((now: number, dpr: number): Grab | null => {
+    const l = live.current, { i, wait } = pulled.current, q = l?.player.motions[i];
+    if (!l || !q || !(q.held || q.shown || now < wait)) return null;
+    const m = l.art.resolved.mechs[i], k = useStore.getState().project.canvas.dpi / 25.4, v = view(), [x, y] = l.player.handle(i), at = apply(v, [x, y]) as [number, number];
+    // (a string has nothing to put the fingers under)
+    const o = apply(v, apply(m.frame, m.kind === 'pullup' ? [0, 1] : [0, 0]).map((n) => n / k) as Vec2), e = m.kind === 'pullup' ? apply(v, apply(m.frame, [0, 0]).map((n) => n / k) as Vec2) : at;
+    return { at: [at[0], at[1]], into: m.kind === 'jack' ? undefined : m.kind === 'pullup' ? [o[0] - e[0], o[1] - e[1]] : [o[0] - at[0], o[1] - at[1]], aimed: q.held && dpr > 0 };
+  }, [view]);
+  const withHand = useCallback((i: number): number => {
+    const m = mechHands(), el = handCanvas.current;
+    if (!m || !el || i < 0) return 0;
+    pulled.current = { i, wait: performance.now() + m.COME_MS + 60 };
+    hands.current?.stop();
+    hands.current = new m.HandsOver(el, whose(), (w, h, dpr) => {
+      const v = view();
+      return roomOf(w, h, dpr, [v[4], v[5]], Math.hypot(v[0], v[1]));
+    }, (now, dpr) => ({ lead: grab(now, dpr) }));
+    hands.current.wake();
+    return m.COME_MS;
+  }, [grab, view]);
+  /** It goes by itself: at once, or when the hand is there. */
+  const tapBy = useCallback((p: Player, i: number): void => {
+    const go = () => {
+      if (live.current?.player !== p || p.motions[i].held) return;
+      p.tap(i);
+      run();
+    };
+    const ms = withHand(i);
+    if (ms) setTimeout(go, ms);
+    else go();
+  }, [run, withHand]);
+
   /** The player for the card as it is now; null when nothing can move. */
   const ready = useCallback(async (): Promise<Player | null> => {
     const s = useStore.getState();
@@ -210,8 +259,7 @@ export default function MechLayer() {
       const still = prefersReducedMotion();
       const go = () => {
         if (live.current?.player !== p || p.motions[i].held) return;
-        p.tap(i);
-        run();
+        tapBy(p, i);
       };
       go();
       // a second pull where the first one stuck; a door and a figure go back again
@@ -224,6 +272,7 @@ export default function MechLayer() {
       };
       const shut = () => {
         if (live.current?.player !== p || p.motions[i].held || p.motions[i].turns) return;
+        withHand(i);
         p.motions[i].send(0);
         run();
       };
@@ -263,6 +312,7 @@ export default function MechLayer() {
   return (
     <>
       <canvas ref={canvas} className="mech-canvas" hidden={!on} aria-hidden data-testid="mech-canvas" />
+      <canvas ref={handCanvas} width={1} height={1} className="mech-canvas is-hand" aria-hidden data-testid="mech-hand" />
       {opened.map((m) => {
         // below where it was: the place itself is being worked on
         const box = m.kind === 'flap' ? ([[0, -m.wid / 2], [m.len, -m.wid / 2], [0, m.wid / 2], [m.len, m.wid / 2]] as Vec2[]) : ([[0, m.len]] as Vec2[]);
@@ -289,7 +339,7 @@ export default function MechLayer() {
           const open = i >= 0 && m.kind === 'flap' && live.current!.player.motions[i].pos > 0.5 ? -1 : 1;
           const x = at[0] + dir[0] * d * open - side[0] * 34;
           const y = at[1] + dir[1] * d * open - side[1] * 34;
-          return <Handle key={m.id} mech={m} x={x} y={y} angle={Math.atan2(dir[1], dir[0])} busy={busy} on={on} cardMm={cardMm} ready={ready} index={() => indexOf(m.id)} run={run} warm={() => void artFor(useStore.getState().project, scaleFor(zoom)).catch(() => {})} stop={stop} />;
+          return <Handle key={m.id} mech={m} x={x} y={y} angle={Math.atan2(dir[1], dir[0])} busy={busy} on={on} cardMm={cardMm} ready={ready} index={() => indexOf(m.id)} run={run} tapBy={tapBy} withHand={withHand} warm={() => void artFor(useStore.getState().project, scaleFor(zoom)).catch(() => {})} stop={stop} />;
         })}
     </>
   );
@@ -307,6 +357,8 @@ function Handle(props: {
   ready: () => Promise<Player | null>;
   index: () => number;
   run: () => void;
+  tapBy: (p: Player, i: number) => void;
+  withHand: (i: number) => number;
   warm: () => void;
   stop: () => void;
 }) {
@@ -322,8 +374,7 @@ function Handle(props: {
     const p = await props.ready();
     const i = now.current.index();
     if (!p || i < 0) return;
-    p.tap(i);
-    props.run();
+    props.tapBy(p, i);
   };
   const step = async (by: number) => {
     const p = await props.ready();
@@ -357,6 +408,7 @@ function Handle(props: {
           // (the hand may have gone on while the pictures were made)
           if (drag.current === d && d.moved) {
             p.grab(d.i, d.from);
+            props.withHand(d.i);
             p.move(d.to);
             props.run();
           }
@@ -369,6 +421,7 @@ function Handle(props: {
         if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 3) {
           d.moved = true;
           d.player?.grab(d.i, d.from);
+          if (d.player) props.withHand(d.i);
         }
         if (d.moved && d.player) {
           d.player.move(d.to);
