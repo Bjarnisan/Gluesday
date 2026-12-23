@@ -4,7 +4,7 @@ The backend listens on 127.0.0.1, but any web page the user opens can still send
 stops such a page from READING the answer; it does not stop the request itself (a form post or a no-cors fetch
 can still save, delete or start a GPU job). Three checks on every request close that:
 
-- Host: must name this computer (localhost / 127.0.0.1 / ::1). A DNS-rebinding page reaches us under its own
+- Host: must be there, once, and name this computer (localhost / 127.0.0.1 / ::1). A DNS-rebinding page reaches us under its own
   host name and is refused, so it can neither read nor write.
 - Origin: browsers send it on every cross-site POST/PUT/DELETE (and on CORS reads). When present it must be
   the app itself. Requests without an Origin (same-origin GETs, scripts, tests) pass. The Vite dev server is not
@@ -21,6 +21,7 @@ The log endpoints (applog.py) apply the same rules plus a JSON-only rule of thei
 """
 from __future__ import annotations
 
+import re
 from typing import Iterable, Mapping
 
 from starlette.datastructures import Headers, MutableHeaders
@@ -40,7 +41,8 @@ CSP = "; ".join((
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'none'",
-    "form-action 'self'",
+    "form-action 'none'",
+    "frame-src 'none'",
     "frame-ancestors 'none'",
 ))
 SECURITY_HEADERS = {
@@ -51,6 +53,10 @@ SECURITY_HEADERS = {
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Resource-Policy": "same-origin",
 }
+
+
+# a name and, at most, a port: nothing before, between or after them
+_HOST = re.compile(r"(?:\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(?::\d{1,5})?", re.ASCII)
 
 
 class _TooLarge(Exception):
@@ -83,8 +89,8 @@ class Guard:
         self.limits = sorted(limits.items(), key=lambda kv: -len(kv[0]))  # the longest path first
 
     def refusal(self, scope, headers: Headers) -> str | None:
-        host = headers.get("host")
-        if host is not None and hostname(host) not in self.hosts:
+        host = headers.getlist("host")
+        if len(host) != 1 or not _HOST.fullmatch(host[0]) or hostname(host[0]) not in self.hosts:
             return "requests must come from this computer"
         origin = headers.get("origin")
         if origin is not None and norm_origin(origin) not in self.origins:

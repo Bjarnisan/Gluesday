@@ -15,7 +15,20 @@ REPO_DIR = BACKEND_DIR.parent
 MODELS_DIR = BACKEND_DIR / "models"
 PROJECTS_DIR = Path(os.environ.get("CCC_PROJECTS_DIR", REPO_DIR / "projects"))
 REFERENCES_DIR = REPO_DIR / "references"
-DIST_DIR = REPO_DIR / "app" / "dist"
+
+
+def _dist(want: str, default: Path) -> tuple[Path, str]:
+    """The built app to serve. Another folder (the test build) only from the environment, and only one that is a built app:
+    everything in it can be read by any page of the app."""
+    if not want:
+        return default, ""
+    p = Path(want).resolve()
+    if (p / "index.html").is_file() and (p / "assets").is_dir():
+        return p, ""
+    return default, "CCC_DIST_DIR is ignored: that folder is not a built app (it needs index.html and assets)."
+
+
+DIST_DIR, DIST_WARNING = _dist(os.environ.get("CCC_DIST_DIR", ""), REPO_DIR / "app" / "dist")
 
 os.environ["HF_HOME"] = str(MODELS_DIR)
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")

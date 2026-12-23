@@ -93,6 +93,8 @@ check("Host [::1]: 200", r.status_code == 200)
 vite = (Path(__file__).resolve().parents[2] / "app" / "vite.config.ts").read_text(encoding="utf-8")
 check("(the proxy does that only for the page it serves itself)", "if (req.headers.origin === `http://${req.headers.host}`)" in vite)
 
+check("(and speaks to the port the backend listens on)", "process.env.CCC_PORT" in vite)
+
 print("-- other websites are refused, and nothing runs")
 EVIL = ["https://evil.example", "http://localhost.evil.example", "null", "http://localhost:5173", "http://127.0.0.1"]
 for o in EVIL:
@@ -118,6 +120,14 @@ for host in ("evil.example", "evil.example:8765", "127.0.0.1.nip.io:8765", "192.
     check(f"PUT with Host {host}: 403", r.status_code == 403, f"{r.status_code}")
     r = c.get("/", headers={"Host": host})
     check(f"the page itself with Host {host}: 403", r.status_code == 403, f"{r.status_code}")
+for host in ("127.0.0.1:8765@evil.example", "127.0.0.1:8765, evil.example", "localhost:evil", "localhost:", "localhost:8765:1",
+             "[::1]x:8765", "::1", "", "localhost:8765 "[:-1] + "/x"):
+    r = c.get("/api/projects", headers={"Host": host})
+    check(f"Host {host!r} is not a name and a port: 403", r.status_code == 403, f"{r.status_code}")
+g = guard.Guard(None, frozenset(guard.norm_origin(o) for o in ORIGINS), guard.LOCAL_HOSTS, {})
+scope = {"type": "http", "method": "GET", "path": "/"}
+for what, hosts, ok in (("no Host", [], False), ("two Hosts", [b"127.0.0.1:8765", b"evil.example"], False), ("one Host", [b"127.0.0.1:8765"], True)):
+    check(f"{what}: {'passes' if ok else 'refused'}", (g.refusal(scope, guard.Headers(raw=[(b"host", h) for h in hosts])) is None) == ok)
 check("nothing ran under a rebinding host", calls == [], str(calls))
 
 print("-- requests that another page started (Sec-Fetch-Site)")

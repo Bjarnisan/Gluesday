@@ -553,6 +553,8 @@ def _startup() -> None:
     log.info("models: %s", {k: hub.is_downloaded(k) for k in MODELS})
     if config.HOST_WARNING:
         log.warning(config.HOST_WARNING)
+    if config.DIST_WARNING:
+        log.warning(config.DIST_WARNING)
     log.info("references: %s  dist: %s", REFERENCES_DIR, DIST_DIR if DIST_DIR.exists() else "(not built)")
     threading.Thread(target=_warmup, name="warmup", daemon=True).start()
 

@@ -10,6 +10,8 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 Image.MAX_IMAGE_PIXELS = 300_000_000  # big scans are fine; still guards against decompression bombs
 
 MAX_SIDE = 8192
+# the most pixels a card may have (MAX_CANVAS_AREA in app/src/project/limits.ts); a photo in the app has at most 4000 x 4000
+MAX_PIXELS = 40_000_000
 
 # What the app sends and the reference library holds. The first bytes decide, not the name: anything else is refused
 # (Pillow knows many more formats, some of which hand the file to other programs).
@@ -18,6 +20,13 @@ FORMATS = ("JPEG", "PNG", "WEBP", "AVIF", "GIF", "BMP")
 
 class BadImage(ValueError):
     pass
+
+
+def _too_large(im: Image.Image) -> str | None:
+    """Looks at the size in the header, BEFORE the pixels are decoded (a 60000x60000 PNG is a few KB but 10 GB decoded)."""
+    if im.width <= MAX_SIDE and im.height <= MAX_SIDE and im.width * im.height <= MAX_PIXELS:
+        return None
+    return f"image too large ({im.width}x{im.height}); max side {MAX_SIDE}px and {MAX_PIXELS // 10 ** 6} million pixels in all"
 
 
 def decode_image(data: bytes) -> Image.Image:
@@ -31,9 +40,9 @@ def decode_image(data: bytes) -> Image.Image:
         raise BadImage("not an image file, or a format that cannot be read (use JPEG, PNG or WebP)") from e
     except Exception as e:  # noqa: BLE001
         raise BadImage(f"cannot decode image: {e}") from e
-    # check the header size BEFORE decoding the pixels (a 60000x60000 PNG is a few KB but 10 GB decoded)
-    if im.width > MAX_SIDE or im.height > MAX_SIDE:
-        raise BadImage(f"image too large ({im.width}x{im.height}); max side {MAX_SIDE}px")
+    why = _too_large(im)
+    if why:
+        raise BadImage(why)
     try:
         im.load()
     except Exception as e:  # noqa: BLE001
@@ -56,7 +65,7 @@ def alpha_of(data: bytes) -> np.ndarray | None:
     """Returns the uploaded image's own alpha channel (H, W uint8) if it has a meaningful one."""
     try:
         im = Image.open(io.BytesIO(data), formats=FORMATS)
-        if im.width > MAX_SIDE or im.height > MAX_SIDE:
+        if _too_large(im):
             return None  # decode_image() rejects it with a proper message
         if im.mode not in ("RGBA", "LA", "PA") and not (im.mode == "P" and "transparency" in im.info):
             return None

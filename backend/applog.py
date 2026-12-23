@@ -37,6 +37,7 @@ import time
 import traceback
 from pathlib import Path
 from typing import Any, Iterable
+from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
@@ -492,8 +493,8 @@ def read_app_log(session: str | None = None, tail: int = DEFAULT_TAIL) -> dict:
     return {
         "path": redact(str((d / APP_LOG).resolve())),  # shown under the log, so that a person can find the file
         "session": session,
-        "lines": [ln for b in picked for ln in b["lines"]],
-        "entries": [_entry_of(b) for b in picked],
+        "lines": [redact(ln) for b in picked for ln in b["lines"]],
+        "entries": [{**e, "msg": redact(e["msg"]), "more": [redact(x) for x in e["more"]]} for e in map(_entry_of, picked)],
         "truncated": truncated,
         "files": [p.name for p in files],
     }
@@ -514,30 +515,47 @@ def _tail_lines(p: Path, n: int, max_bytes: int = 4_000_000) -> list[str]:
     return lines[-n:] if n > 0 else []
 
 
+def _short_name(path: str) -> str:
+    """The same folder with Windows' short names (C:\\Users\\SOMEBO~1), or "" where there are none."""
+    if not _IS_WINDOWS:
+        return ""
+    try:
+        import ctypes
+        buf = ctypes.create_unicode_buffer(1024)
+        n = ctypes.windll.kernel32.GetShortPathNameW(path, buf, len(buf))
+        return buf.value if 0 < n < len(buf) else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def _home_dirs() -> list[str]:
     homes = {os.environ.get("USERPROFILE", ""), os.environ.get("HOME", "")}
     try:
         homes.add(str(Path.home()))
     except RuntimeError:
         pass
-    out = set()
-    for h in homes:
-        h = h.rstrip("\\/")
-        if len(h) > 3:  # never a bare drive or "/"
-            out |= {h, h.replace("\\", "/")}
-    return sorted(out, key=len, reverse=True)
+    homes |= {_short_name(h) for h in homes if h}
+    homes = {h.rstrip("\\/") for h in homes}
+    return sorted((h for h in homes if len(h) > 3), key=len, reverse=True)  # never a bare drive or "/"
+
+
+def _home_pattern(homes: Iterable[str]) -> re.Pattern:
+    """Each home folder in every spelling a log can hold: / or \\ between its parts, doubled as often as repr() and
+    JSON did it, and the %20 form of an address."""
+    def spellings(h: str) -> str:
+        return r"(?:\\+|/+)".join(f"(?:{re.escape(x)}|{re.escape(quote(x))})" for x in re.split(r"[\\/]+", h))
+    return re.compile("|".join(map(spellings, homes)) or r"(?!)", re.IGNORECASE)
 
 
 _home_re: re.Pattern | None = None
 
 
 def redact(text: str) -> str:
-    """The user's home folder (and so their Windows user name) in tracebacks -> %USERPROFILE%, so the backend's
-    log can be copied into a bug report as it is. The files on disk are left as they are."""
+    """The user's home folder (and so their Windows user name) in a log -> %USERPROFILE%, so the text
+    can be copied into a bug report as it is. The files on disk are left as they are."""
     global _home_re
     if _home_re is None:
-        homes = _home_dirs()
-        _home_re = re.compile("|".join(re.escape(h) for h in homes), re.IGNORECASE) if homes else re.compile(r"(?!)")
+        _home_re = _home_pattern(_home_dirs())
     return _home_re.sub("%USERPROFILE%", text)
 
 

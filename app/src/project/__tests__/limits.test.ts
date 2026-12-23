@@ -1,8 +1,8 @@
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { createProject } from '../../model/factory';
+import { createProject, createShapeLayer } from '../../model/factory';
 import { CANVAS_PRESETS, canvasFromPreset } from '../../model/units';
-import { canvasTooLarge, MAX_CANVAS_AREA, MAX_CANVAS_SIDE, MAX_FILES, MAX_PROJECT_JSON_BYTES, MAX_RATIO, MAX_TOTAL_BYTES, RATIO_FROM_BYTES, tooHeavy } from '../limits';
+import { canvasTooLarge, MAX_CANVAS_AREA, MAX_CANVAS_SIDE, MAX_DPI, MAX_FILES, MAX_PROJECT_JSON_BYTES, MAX_RATIO, MAX_TOTAL_BYTES, RATIO_FROM_BYTES, tooHeavy } from '../limits';
 import { normalizeProject, packProject, ProjectFileError, tooBigToOpen, unpackProject } from '../zip';
 
 const noise = (n: number) => { const b = new Uint8Array(n); for (let i = 0, s = 1; i < n; i++) b[i] = (s = (Math.imul(s, 1103515245) + 12345) >>> 0) >>> 16; return b; };
@@ -51,6 +51,49 @@ describe('how much a card file may hold', () => {
     // the same picture with something in it is fine, and so is a small empty one
     expect(MAX_RATIO).toBeGreaterThan(50);
     expect(() => unpackProject(zipSync({ 'project.json': json(), 'assets/a.bin': new Uint8Array(1024 ** 2) }))).not.toThrow();
+  });
+
+  it('many parts that each shrink a lot are counted together', () => {
+    const files: Record<string, Uint8Array> = { 'project.json': json() };
+    for (let i = 0; i < 5; i++) files[`assets/${i}.png`] = new Uint8Array(8 * 1024 ** 2);
+    refused(zipSync(files), /it would grow from 1 MB to more than \d+ MB/);
+  });
+
+  it('a picture the card does not name is not unpacked, but its undo history can still ask for it', () => {
+    const p = createProject();
+    p.assets.a = { id: 'a', kind: 'source', name: 'A', mime: 'image/png', width: 1, height: 1, createdAt: 1 };
+    const zip = zipSync({ 'project.json': strToU8(JSON.stringify(p)), 'assets/a.png': noise(100), 'assets/old.png': noise(5000) });
+    const up = unpackProject(zip);
+    expect([...up.assets.keys()]).toEqual(['a']);
+    expect(up.raw.entry('assets/old.png')).toBeNull();
+    expect(up.raw.assetFile('old')).toEqual({ ext: 'png', bytes: noise(5000) });
+    expect(up.raw.assetFile('nothing')).toBeNull();
+  });
+
+  it('the largest and most even cards the program can make are saved so that they open', () => {
+    const big = (over: Partial<ReturnType<typeof createProject>>, assets: Parameters<typeof packProject>[1] = []) => {
+      const p = { ...createProject(), ...over };
+      const zip = packProject(p, assets);
+      expect(tooBigToOpen(zip, p)).toBeNull();
+      return unpackProject(zip);
+    };
+    // thousands of copies of one star, a page of 600 dpi
+    const star = createShapeLayer(createProject(), 'star');
+    expect(big({ layers: Array.from({ length: 9000 }, (_, i) => ({ ...star, id: `s${i}` })) }).project.layers).toHaveLength(9000);
+    // blank sheets: glitter, creases, sound and flat pictures with nothing in them, 48 MB together
+    const meta = (id: string, mime: string) => ({ id, kind: 'texture' as const, name: id, mime, width: 1, height: 1, createdAt: 1 });
+    const mimes = ['application/x-unknown', 'audio/wav', 'image/bmp', 'image/png', 'application/x-unknown', 'audio/wav'];
+    const assets = mimes.map((mime, i) => ({ id: `b${i}`, mime, bytes: new Uint8Array(8 * 1024 ** 2) }));
+    expect(big({ assets: Object.fromEntries(assets.map((a) => [a.id, meta(a.id, a.mime)])) }, assets).assets.size).toBe(6);
+  });
+
+  it('a picture whose id would be a path is left out, and said', () => {
+    const p = createProject();
+    const meta = { kind: 'source' as const, name: 'A', mime: 'image/png', width: 1, height: 1, createdAt: 1 };
+    for (const id of ['../../x', 'a/b', 'a\\b', '..', '.x', 'c:x', '', 'a_1x-Y.2']) p.assets[id] = { ...meta, id };
+    const up = unpackProject(packProject(p, Object.keys(p.assets).map((id) => ({ id, mime: 'image/png', bytes: noise(10) }))));
+    expect(Object.keys(up.project.assets)).toEqual(['a_1x-Y.2']);
+    expect(up.warnings.filter((w) => w.includes('left out'))).toHaveLength(7);
   });
 
   it('too many files', () => {
@@ -117,6 +160,11 @@ describe('how large a card may be', () => {
       }
     }
     expect(card(MAX_CANVAS_SIDE, 4000).canvas.widthPx).toBe(MAX_CANVAS_SIDE);
+  });
+
+  it('dots per inch have a ceiling', () => {
+    const dpi = (n: number) => normalizeProject({ ...createProject(), canvas: { widthPx: 1000, heightPx: 1000, dpi: n, presetId: 'custom' } }).canvas.dpi;
+    expect([600, 1200, 1e9, 1].map(dpi)).toEqual([600, 1200, MAX_DPI, 30]);
   });
 
   it('a larger one is refused with its size and the largest there is', () => {

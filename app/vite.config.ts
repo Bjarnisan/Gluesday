@@ -48,7 +48,8 @@ function buildInfo(): { version: string; time: string; git: string } {
   return { version, time, git };
 }
 
-const BACKEND = 'http://127.0.0.1:8765';
+// (the port the backend itself reads: backend/ai/config.py)
+const BACKEND = `http://127.0.0.1:${/^\d{1,5}$/.test(process.env.CCC_PORT ?? '') ? Number(process.env.CCC_PORT) : 8765}`;
 
 // Dev: `npm run dev` serves the app on http://localhost:5173 and proxies /api to the
 // Python AI/project backend on 127.0.0.1:8765. Production: `npm run build` emits dist/,

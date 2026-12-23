@@ -6,8 +6,9 @@
  *
  *   node tests/csp.mjs [--base http://127.0.0.1:8765] [--out <dir>] [--only <text>]
  *
- * Run it from app/, with a built app\dist and a backend serving it; use a backend with its own CCC_PROJECTS_DIR, a card
- * is saved. No AI models are needed. Exit code 1 on a violation, a page error or a step that could not be done.
+ * Run it from app/. It needs the test build (`npm run build:test`: the demo card, window.__store and harness.html are not in
+ * the normal one) and a backend that serves it, CCC_DIST_DIR=<repo>\app\dist-test; the policy is the same for both builds. Give
+ * that backend its own CCC_PROJECTS_DIR, a card is saved. No AI models are needed. Exit code 1 on a violation, a page error or a step that could not be done.
  */
 import { chromium } from 'playwright-core';
 import { mkdirSync, mkdtempSync } from 'node:fs';

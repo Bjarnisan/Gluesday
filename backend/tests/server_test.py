@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import sys
 import tempfile
 import zipfile
@@ -160,6 +161,47 @@ refs.mkdir(parents=True)
 (refs / "b.jpg").write_bytes(picture("JPEG"))
 references.REFERENCES_DIR, references.THUMB_DIR = refs.parent, tmp / "thumbs"
 check("the reference library too", references._size_of(refs / "a.jpg") == (0, 0) and references._size_of(refs / "b.jpg") == (8, 6))
+
+print("-- picture sizes: by the header, before the pixels are decoded")
+
+
+def saying(w: int, h: int) -> bytes:
+    """A tiny GIF whose header says it is w x h."""
+    d = bytearray(picture("GIF"))
+    d[6:10] = w.to_bytes(2, "little") + h.to_bytes(2, "little")
+    return bytes(d)
+
+
+load, loaded = Image.Image.load, []
+from PIL import GifImagePlugin  # noqa: E402
+
+gif_load = GifImagePlugin.GifImageFile.load
+GifImagePlugin.GifImageFile.load = lambda self: loaded.append(self.size) or gif_load(self)
+try:
+    for w, h in ((8192, 8192), (8193, 1), (8192, 4883), (20_000, 20_000)):
+        loaded.clear()
+        try:
+            imageutil.decode_image(saying(w, h))
+            check(f"{w} x {h} is refused", False)
+        except imageutil.BadImage as e:
+            check(f"{w} x {h} is refused, and not decoded", not loaded and "too large" in str(e), f"{loaded} {e}")
+        check(f"{w} x {h}: no cut-out either", imageutil.alpha_of(saying(w, h)) is None and not loaded)
+finally:
+    GifImagePlugin.GifImageFile.load = gif_load
+limits_ts = (Path(__file__).resolve().parents[2] / "app" / "src" / "project" / "limits.ts").read_text(encoding="utf-8")
+photos_ts = (Path(__file__).resolve().parents[2] / "app" / "src" / "project" / "photos.ts").read_text(encoding="utf-8")
+num = lambda text, name: int(re.search(name + r"\s*=\s*([\d_]+)", text).group(1).replace("_", ""))  # noqa: E731
+check("the same limits as a card in the app", num(limits_ts, "MAX_CANVAS_AREA") == imageutil.MAX_PIXELS and num(limits_ts, "MAX_CANVAS_SIDE") == imageutil.MAX_SIDE)
+check("a photo in the app is always within them", num(photos_ts, "MAX_PHOTO_SIDE") ** 2 <= imageutil.MAX_PIXELS and num(photos_ts, "MAX_PHOTO_SIDE") <= imageutil.MAX_SIDE)
+check("the largest photo is read", imageutil.decode_image(saying(4000, 4000)).size == (4000, 4000))
+
+print("-- which built app is served")
+fallback = tmp / "default"
+check("the usual one", config._dist("", fallback) == (fallback, ""))
+check("another build", config._dist(str(dist), fallback) == (dist.resolve(), ""))
+for what in (tmp, tmp / "nowhere", Path(tmp.anchor)):
+    got = config._dist(str(what), fallback)
+    check(f"a folder that is no built app is not served: {what.name or what.anchor}", got[0] == fallback and "ignored" in got[1])
 
 print("-- the pictures in the project list")
 

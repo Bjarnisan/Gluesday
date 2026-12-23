@@ -699,6 +699,18 @@ def test_server_tail() -> None:
     check("the home folder (Windows user name) is hidden in the lines", j["sections"][1]["lines"][-1] ==
           '  File "%USERPROFILE%\\AppData\\Local\\Programs\\Python\\x.py", line 1 in f'
           and home.lower() not in all_lines, j["sections"][1]["lines"][-1])
+    _p = applog._home_pattern([r"C:\Users\Åse Berg", r"C:\Users\SEBER~1", r"\\nas\home\ase"])
+    for _t in (r"C:\Users\Åse Berg\x", r"'C:\\Users\\Åse Berg\\x'", r'"C:\\\\users\\\\åse berg\\\\x"', "file:///C:/Users/%C3%85se%20Berg/x", "C:/Users/Åse Berg/x",
+               r"C:\\Users\\seber~1\\AppData\\Local\\Temp", r"\\nas\home\ase\x"):
+        check(f"the home folder is hidden in {_t}", "%USERPROFILE%" in _p.sub("%USERPROFILE%", _t) and not any(
+            w in _p.sub("%USERPROFILE%", _t).lower() for w in ("berg", "seber", r"\ase")), _p.sub("%USERPROFILE%", _t))
+    check("another folder stays", _p.sub("-", r"C:\Users\Public\x D:\Åse Berg") == r"C:\Users\Public\x D:\Åse Berg")
+    _home = str(Path.home())
+    _e = {"t": 1_760_000_000_000, "level": "error", "source": "x", "msg": f"m {_home}\\a", "stack": f"E\n at {_home}\\b", "data": {"p": f"{_home}\\c"}, "seq": 990_001}
+    applog.write_entries("s-home1", [_e])
+    _got = applog.read_app_log("s-home1")
+    check("the app's own log comes back with the home folder hidden, in the lines and in the entries", len(_got["entries"]) == 1
+          and str(_got).count("%USERPROFILE%") >= 6 and Path.home().name.lower() not in str({k: _got[k] for k in ("lines", "entries")}).lower(), str(_got)[:300])
     ce = j["sections"][2]["lines"]
     check("console.err.log (6 MB) tail read from the end", len(ce) == 300 and ce[-1].startswith("console line 119999"),
           ce[-1][:30] if ce else "empty")
