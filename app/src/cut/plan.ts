@@ -875,7 +875,10 @@ function roundTipStage(w: WRing, job: RingJob, ctx: StageCtx): WRing {
     const M = P((i0 + i1) >> 1);
     const ub = unit(M, X.x);
     const cosH = Math.cos(Math.min(T, 170 * RAD) / 2);
-    const dM = (m * mm) / Math.max(0.05, cosH);
+    // How far the two cuts meet from the subject's corner. The bend of the arc tells it, but not for a needle: there the sides are nearly
+    // parallel, a degree of error puts the meeting point metres away, and only the arc itself still tells where the corner is.
+    const bent = (m * mm) / Math.max(0.05, cosH), seen = Math.hypot(X.x[0] - M[0], X.x[1] - M[1]) + m * mm;
+    const dM = seen - bent > m * mm ? seen : bent;
     const C: Vec2 = [X.x[0] - ub[0] * dM, X.x[1] - ub[1] * dM];
     const tdeg = T * DEG;
     const ins: Ins[] = [];
