@@ -43,7 +43,7 @@ import type { Wind } from './wind';
 // runner) would otherwise keep these helpers from being inlined; in the app and in plain Node this changes nothing.
 const { CATCH_DIR_MASK, CATCH_DIR_SHIFT, COUNT_MASK, COUNT_SHIFT, MAX_LOOSE, SLOT_CAUGHT, SLOT_HELD } = fmt;
 const { addLoose } = common;
-const { densityOf, luck, patchNoise, patchSeedOf } = patch;
+const { densityOf, featherAt, luck, patchNoise, patchSeedOf } = patch;
 const { draw, hash4 } = rng;
 const { COS_A, LIP_D, breathPower, planBlow, poseAt } = breath;
 const { gauss } = det;
@@ -160,6 +160,8 @@ export class Blow2 {
   private readonly kinds: FlakeKind[];
   private readonly patchSeeds: number[];
   private readonly patchiness: number;
+  /** Per lattice, per card cell: the thinning of the glue near its rim, worked out when a flake first lands there (-1: not yet). */
+  private readonly rims: (Float32Array | null)[];
   private readonly dry: number;
   private readonly seed: number;
   private readonly dirIdx: number;
@@ -192,6 +194,7 @@ export class Blow2 {
     this.kinds = deposit.lattices.map((l) => flakeKind(l.pitchMm));
     this.patchSeeds = deposit.lattices.map((l) => patchSeedOf(l.key));
     this.patchiness = glitterSkillEffects(params.skill).patchiness;
+    this.rims = deposit.lattices.map(() => null);
     this.dry = Math.max(0, Math.min(1, params.dryAir ?? 0.6));
     this.seed = params.seed >>> 0;
     this.dirIdx = (normBlowDir(params.dirDeg ?? 0) / 45) & 7;
@@ -869,7 +872,8 @@ export class Blow2 {
       const g = card.grab[gc] / 255;
       if (g <= 0) continue;
       let p = g * fast;
-      if (this.patchiness > 0) p *= densityOf(patchNoise(this.patchSeeds[li], sx, sy), this.patchiness);
+      // (and glue never ends on a clean line: near its rim it grabs less, unevenly, as under a pour)
+      if (this.patchiness > 0) p *= densityOf(patchNoise(this.patchSeeds[li], sx, sy), this.patchiness) * this.rimAt(li, gc);
       if (this.r(k) >= p) continue;
       lat.data[s] |= SLOT_HELD;
       if (this.track) this.dirty.push(li, s);
@@ -882,6 +886,18 @@ export class Blow2 {
     if (stuck >= many) return true;
     this.wt[k] = many - stuck;
     return false;
+  }
+  /** The share of the glue's grab left near its rim at card cell c of lattice li (the pour's featherGlueEdges). */
+  private rimAt(li: number, c: number): number {
+    const card = this.card;
+    let m = this.rims[li];
+    if (!m) m = this.rims[li] = new Float32Array(card.fw * card.fh).fill(-1);
+    let v = m[c];
+    if (v < 0) {
+      const i = c % card.fw;
+      v = m[c] = featherAt(this.patchSeeds[li], card.grab, card.fw, card.fh, card.cell, (i + 0.5) * card.cell, ((c - i) / card.fw + 0.5) * card.cell);
+    }
+    return v;
   }
   /**
    * Flake k touches the surface at (x, y) with `speed`; `ue` is the surface friction velocity there. Returns true when the
