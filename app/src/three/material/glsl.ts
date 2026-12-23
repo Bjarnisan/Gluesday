@@ -12,7 +12,7 @@
 import { ShaderChunk } from 'three';
 import { FOIL_PATCH_GLSL, FOIL_PATCH_MM } from './noise';
 import { FLOC_GLSL } from '../../sheet/flocs';
-import { BITS_GLSL } from './paperTiles';
+import { BITS_GLSL, OWN_TAPS_GLSL } from './paperTiles';
 import { CRUMPLE_CELLS, FACET_CELLS, FIBRE_TILE_MM, FORM_CELLS, TOOTH_CELLS } from './textures';
 import { MOMENT_RANGE, SLOPE_RANGE } from './noise';
 
@@ -52,7 +52,7 @@ uniform sampler2D pFibreTex, pToothTex, pFormTex;
 uniform vec4 pOffset;      // seed offsets in tiles
 uniform vec4 pFibre;       // tile mm, slope, diffuse share, colour CV
 uniform vec4 pTooth;       // tile mm, slope, diffuse share, cavity
-uniform vec4 pForm;        // tile mm, (unused), blotch CV, gloss mottle
+uniform vec4 pForm;        // tile mm, tone of the felt (paperTiles.ts feltTone), blotch CV, gloss mottle
 uniform vec4 pFloc;        // clouds (sheet/flocs.ts): tile mm, light, dye, which way round
 uniform vec2 pFlocAt;      // where they start, mm
 uniform vec4 pInclude;     // light fibres, dark flecks, grazing, specular comp
@@ -134,6 +134,9 @@ vec2 pSlope( vec4 t ) { return ( t.rg * 255.0 - 128.0 ) * ${f(SLOPE_RANGE / 127)
 float pRest( vec4 t, vec2 s ) { return max( t.b * ${f(MOMENT_RANGE)} - dot( s, s ), 0.0 ); }
 ${FLOC_GLSL}
 ${BITS_GLSL}
+#ifdef P_OWN
+${OWN_TAPS_GLSL}
+#endif
 float pH( float v ) { return ( v - 0.5 ) * 6.0; }
 // Kubelka-Munk: reflectance over black of a sheet that shows colour C on white and lets T through
 vec3 pR0( vec3 C, vec3 T ) {
@@ -204,24 +207,22 @@ const FRAG_SURFACE = /* glsl */ `
   #else
     vec4 tF = texture2D( pFibreTex, mm / pFibre.x + pOffset.xy );
   #endif
-  // (a tile of its own slides along its ridges as it goes, some millimetres over the card, so that no two of its repeats stand in a row; the ridges stay
-  // as they are, for each slides along itself)
-  vec2 om = mm;
-  #if defined( P_OWN ) && !defined( P_ONCE )
-    om += vec2( 5.0 * sin( mm.y * 0.061 + 6.28 * pOffset.x ) + 2.0 * sin( mm.y * 0.147 + 6.28 * pOffset.y ), 0.8 * sin( mm.x * 0.058 + 6.28 * pOffset.w ) );
-  #endif
-  vec4 tT = texture2D( pToothTex, om / pTooth.x + pOffset.zw );
+  // the coordinates of the flat renderer: its clouds, and the tile of a paper that has one of its own, lie where they lie there
+  vec2 fq = pFloc.w * vec2( mm.x, - mm.y ) + pFlocAt;
   // second, turned and smaller tap: the two tiles never line up again
   mat2 R = mat2( 0.8, 0.6, -0.6, 0.8 );
   #ifdef P_OWN
-    // (strands and ridges keep their direction: turned 6 degrees only, as in Standard)
-    mat2 Q = mat2( 0.9945, 0.1045, -0.1045, 0.9945 );
-    float qS = 0.77;
+    #ifdef P_ONCE
+      vec2 om = fq;
+    #else
+      vec2 om = ownSlide( fq );
+    #endif
+    mat2 Q = OWN_TURN;
+    vec4 tT = texture2D( pToothTex, om / pTooth.x ), tU = texture2D( pToothTex, ownTap2( om, pTooth.x ) );
   #else
     mat2 Q = R;
-    float qS = 0.61;
+    vec4 tT = texture2D( pToothTex, mm / pTooth.x + pOffset.zw ), tU = texture2D( pToothTex, Q * mm / ( pTooth.x * 0.61 ) + pOffset.wx );
   #endif
-  vec4 tU = texture2D( pToothTex, Q * om / ( pTooth.x * qS ) + pOffset.wx );
   vec2 sF = pSlope( tF ), sT = pSlope( tT ), sU = pSlope( tU );
   #ifdef P_ONCE
     // (ruled lines: one copy)
@@ -232,6 +233,9 @@ const FRAG_SURFACE = /* glsl */ `
   #else
     vec2 sT2 = ( sT + sU * Q ) * 0.7071;
     float hF = pH( tF.a ), hT = ( pH( tT.a ) + pH( tU.a ) ) * 0.7071;
+  #endif
+  #ifdef P_OWN
+    sT2 *= pFloc.w * vec2( 1.0, -1.0 );
   #endif
   float a2 = pFibre.y * pFibre.y * pRest( tF, sF ) + pTooth.y * pTooth.y * 0.5 * ( pRest( tT, sT ) + pRest( tU, sU ) );
   vec2 sSpec = sF * pFibre.y + sT2 * pTooth.y;
@@ -295,17 +299,18 @@ const FRAG_SURFACE = /* glsl */ `
   // --- formation
   // the tile is a few centimetres wide: bent by some millimetres, no two of its repeats look alike
   vec2 wm = mm + 1.5 * sin( mm.yx * vec2( 0.13, 0.15 ) + 6.28 * pOffset.xy ) + 1.1 * sin( mm.yx * vec2( 0.29, 0.26 ) + 6.28 * pOffset.zw );
-  #if defined( P_OWN ) || defined( P_WALL )
-    vec4 tM = texture2D( pFormTex, om / pForm.x + pOffset.yw );         // (its strands and ridges lie on its own relief)
+  #if defined( P_OWN )
+    vec4 tM = texture2D( pFormTex, om / pForm.x );         // (its strands and ridges lie on its own relief)
+  #elif defined( P_WALL )
+    vec4 tM = texture2D( pFormTex, mm / pForm.x + pOffset.yw );
   #else
     vec4 tM = texture2D( pFormTex, wm / pForm.x + pOffset.yw );
   #endif
   #if defined( P_OWN ) && !defined( P_ONCE )
-    tM.gb = max( tM.gb, 0.85 * texture2D( pFormTex, Q * om / ( pForm.x * qS ) + pOffset.zy ).gb );
+    tM.gb = max( tM.gb, 0.85 * texture2D( pFormTex, ownTap2( om, pForm.x ) ).gb );
   #endif
   #if !defined( P_WALL )
-    // (the coordinates of the flat renderer, whose clouds these are)
-    vec2 fq = pFloc.w * vec2( mm.x, - mm.y ) + pFlocAt, fw = flocWander( fq );
+    vec2 fw = flocWander( fq );
     float form = pH( flocMix( texture2D( pFormTex, flocTap1( fq, fw, pFloc.x ) ).r, texture2D( pFormTex, flocTap2( fq, fw, pFloc.x ) ).r, fq ) );
   #else
     float form = pH( tM.r );
@@ -338,6 +343,9 @@ const FRAG_SURFACE = /* glsl */ `
     col = mix( col, paperBits( col, tM.g, ochre ), 0.85 );
     tM.b *= 1.0 - ochre;
     col *= darkBit( tM.b );
+  #endif
+  #ifdef P_OWN
+    col *= 1.0 + pForm.y * clamp( hT, -2.5, 2.5 );
   #endif
   col *= pShade.x * mix( vec3( 1.0 ), pFleckTint, min( tM.b * pInclude.y, 1.0 ) );
   #ifdef P_ALBEDO
@@ -463,7 +471,8 @@ const FRAG_SURFACE = /* glsl */ `
   #endif
 
   // the surface reflection is part of a matte paper's measured colour: keep a flat, evenly lit sheet at its own colour
-  #if !defined( P_FLAKES )
+  // (under the sampled lights litMaterial.ts does that, for every material: done here as well, coloured card came out some 3 % too dark)
+  #if !defined( P_FLAKES ) && !defined( GD_LIT )
     if ( metalness < 0.5 && pInclude.w > 0.0 ) {
       vec2 fab = textureLod( dfgLUT, vec2( roughnessFactor, 1.0 ), 0.0 ).rg;
       float e = pInclude.w * ( 0.04 * fab.x + fab.y );

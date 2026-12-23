@@ -84,6 +84,8 @@ export interface PaperPbr {
 /** Undyed wood pulp is visibly uneven: CV of formation and of single fibres (photos: kraft strip 3 %, box liner 4.5 %, newsprint). */
 const RAW_PULP: Partial<Record<string, [number, number]>> = { kraft: [0.026, 0.045], cardboard: [0.02, 0.03], newspaper: [0.009, 0.05], parchment: [0.012, 0.02] };
 
+export const undyedPulp = (id: string): boolean => id in RAW_PULP;
+
 const COAT_SIGMA_UM: Partial<Record<string, number>> = {
   'glossy-photo': 0.03,
   magazine: 0.18,
@@ -109,7 +111,7 @@ export function coherentFraction(sigmaUm: number, c: number): number {
 const SMOOTH_TOOTH: Partial<Record<string, number>> = { cardstock: 0.08, printer: 0.055, watercolor: 0.28 };
 
 /** Slope of the papers with a tile of their own (paperTiles.ts), RMS: crepe's folds are steep. */
-const OWN_SLOPE: Partial<Record<string, number>> = { washi: 0.075, crepe: 0.36, recycled: 0.06, laid: 0.05, linen: 0.1, greyboard: 0.07 };
+const OWN_SLOPE: Partial<Record<string, number>> = { washi: 0.075, crepe: 0.36, recycled: 0.06, laid: 0.05, linen: 0.1, greyboard: 0.1, kraft: 0.05 };
 
 /**
  * Flocs (model/pulp.ts) in this renderer's cloud texture: all its octaves together against the strongest one, and its largest cell against the

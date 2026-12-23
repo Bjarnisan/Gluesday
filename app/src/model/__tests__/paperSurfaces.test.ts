@@ -96,6 +96,8 @@ describe('dark dyed paper', () => {
     expect(specksOf(p, 1, eyeGain(0.9))).toBe(0);
     expect(specksOf(p, 0.05, eyeGain(LUM.blue))).toBeGreaterThan(specksOf(p, 0.05, eyeGain(LUM.yellow)) * 5);
     expect(fineOf(p, 0)).toBe(0);
-    expect(fineOf(PAPER_SURFACES.kraft, 0)).toBeGreaterThan(0.5);
+    expect(fineOf(p, 1)).toBeGreaterThan(0.5);
+    // (kraft has its fibres in a tile of its own)
+    expect(fineOf(PAPER_SURFACES.kraft, 0)).toBe(0);
   });
 });

@@ -11,7 +11,7 @@
 import type { FillSpec, PieceSource, Ring } from '../build/types';
 import type { PieceLook, RGB, Vec2 } from '../model/types';
 import { getPaperType } from '../model/papers';
-import { MASTER_LEVEL, ladderToResearch } from '../model/skill';
+import { MASTER_LEVEL, childScale, ladderToResearch } from '../model/skill';
 import { Rng, hashSeed } from '../util/random';
 import {
   type GlyphBox,
@@ -47,7 +47,7 @@ import {
   type Mat,
 } from './geom';
 import { profileFromPoints, type FontImpl } from './layout';
-import { getSkeleton, pointAt, polylineLength, sampleStroke, type Polyline, type SkelGlyph, type SkelVariant } from './skeleton';
+import { getSkeleton, pointAt, polylineLength, sampleStroke, smallCapsScale, CHILD_VARIANT, type Polyline, type SkelGlyph, type SkelVariant } from './skeleton';
 import { makePunchFont } from './punch';
 
 export interface SkelData {
@@ -154,10 +154,37 @@ export function skelGlyphFn(spec: SkelSpec) {
   };
 }
 
+/** How far letters are drawn the way a small child does it: 1 at Daycare, 0 from Kindergarten up. */
+const childDrawn = (env: LetterEnv): number => (env.ctx ? childScale(pieceLook(env).cut.skill) : 0);
+
+/** Whether this hand draws the letter as a small child does: between Daycare and Kindergarten one after the other gets its way in. */
+export const drawnShut = (ch: string, env: LetterEnv): boolean => hashSeed(1, 'way-in', ch) / 2 ** 32 < childDrawn(env);
+
+/** The font as this hand draws it (CHILD_VARIANT). */
+export function drawnSpec(spec: SkelSpec, ch: string, env: LetterEnv): SkelSpec {
+  const child = spec.variant && CHILD_VARIANT[spec.variant];
+  return child && drawnShut(ch, env) ? { ...spec, variant: child } : spec;
+}
+
 /** The glyph function of a font whose strokes end square at every level. */
-const plainGlyph = (spec: SkelSpec) => {
-  const glyph = skelGlyphFn(spec);
-  return (ch: string): GlyphBox | null => glyph(ch);
+const plainGlyph = (spec: SkelSpec) => (ch: string, env: LetterEnv): GlyphBox | null => skelGlyphFn(drawnSpec(spec, ch, env))(ch);
+
+/** Caps as tall as this are drawn with the font's full stroke; the smallest ones, SMALL_CAP_MM, with this share of it. */
+const FULL_CAP_MM = 9, SMALL_CAP_MM = 5, SMALL_STROKE = 0.76;
+/** Lower case is drawn as small caps: with the stroke of the big ones a hole in them is a dot. */
+const LOWER_STROKE = 0.8;
+
+/** The stroke of a letter next to the font's own: small letters are drawn lighter, or nobody gets the scissors into their holes. */
+export function strokeShare(ch: string, capMm: number): number {
+  const t = Math.max(0, Math.min(1, (capMm - SMALL_CAP_MM) / (FULL_CAP_MM - SMALL_CAP_MM)));
+  return (smallCapsScale(ch) < 1 ? LOWER_STROKE : 1) * (SMALL_STROKE + (1 - SMALL_STROKE) * t);
+}
+
+/** The glyph function of a font that is cut out: skelGlyphFn with the stroke of strokeShare. */
+const cutGlyph = (spec: SkelSpec) => (ch: string, env: LetterEnv, flat = 0): GlyphBox | null => {
+  const share = strokeShare(ch, env.capPx / env.pxPerMm);
+  // (a small child draws them all as fat as it likes)
+  return skelGlyphFn({ ...drawnSpec(spec, ch, env), sw: spec.sw * (1 - (1 - share) * (1 - childDrawn(env))) })(ch, flat);
 };
 
 /** Per-letter skeleton transform: horizontal stretch + smooth hand-drawn distortion field. */
@@ -330,11 +357,11 @@ function ringPerimeter(r: Ring): number {
 }
 
 function makeBlockFont(id: string, spec: SkelSpec, pinked = false): FontImpl {
-  const bigGlyph = skelGlyphFn(spec);
+  const bigGlyph = cutGlyph(spec);
   // fat strokes plus the teeth eating in from both sides close the counters of small pinked
   // letters (R, A, B at 6-8 mm): a crafter cutting that small draws the letters lighter
-  const smallGlyph = pinked ? skelGlyphFn({ ...spec, sw: spec.sw * 0.72 }) : bigGlyph;
-  const glyph = (ch: string, env: LetterEnv) => (env.capPx / env.pxPerMm < PINKED_SMALL_CAP_MM ? smallGlyph : bigGlyph)(ch, 1 - drawnByHand(env));
+  const smallGlyph = (ch: string, env: LetterEnv, flat: number) => skelGlyphFn({ ...drawnSpec(spec, ch, env), sw: spec.sw * 0.72 })(ch, flat);
+  const glyph = (ch: string, env: LetterEnv) => (pinked && ((smallCapsScale(ch) < 1 && childDrawn(env) < 0.5) || env.capPx / env.pxPerMm < PINKED_SMALL_CAP_MM) ? smallGlyph : bigGlyph)(ch, env, 1 - drawnByHand(env));
   const polysFor = (g: PlacedGlyph, env: LetterEnv): Ring[] => {
     const d = g.box.data as SkelData;
     const hw = d.sw / 2;
@@ -479,7 +506,7 @@ function wobblyBlob(poly: Vec2[], seed: number, amp: number): Ring {
 }
 
 function makeKinderFont(spec: SkelSpec): FontImpl {
-  const glyph = plainGlyph(spec);
+  const glyph = (ch: string, env: LetterEnv) => cutGlyph(spec)(ch, env);
   const polysFor = (g: PlacedGlyph): Ring[] => {
     const d = g.box.data as SkelData;
     const hw = d.sw / 2;
@@ -1274,7 +1301,7 @@ function makeOrigamiFont(spec: SkelSpec): FontImpl {
     id: 'origami-facet',
     spaceWidth: 0.45,
     opticalGap: 0.1,
-    glyph: plainGlyph(spec),
+    glyph: (ch, env) => cutGlyph(spec)(ch, env),
     defaultBacking: 'none',
     letterPolys: (g, env) => origamiFacets(g, spec, env).map((f) => f.ring),
     build(glyphs, env) {
@@ -1340,9 +1367,9 @@ function makeOrigamiFont(spec: SkelSpec): FontImpl {
 export const SNIP_SPEC: SkelSpec = { sw: 0.34, sb: 0.07, distort: 0.018, distortFreq: 2.2, xScale: 1.1, variant: 'block' };
 export const PINKED_SPEC: SkelSpec = { sw: 0.36, sb: 0.1, distort: 0.012, distortFreq: 2.2, xScale: 1.2, variant: 'block' };
 export const TORN_SPEC: SkelSpec = { sw: 0.31, sb: 0.09, distort: 0.012, distortFreq: 2, xScale: 1.14, variant: 'block' };
-export const KINDER_SPEC: SkelSpec = { sw: 0.28, sb: 0.07, distort: 0.075, distortFreq: 1.5 };
+export const KINDER_SPEC: SkelSpec = { sw: 0.28, sb: 0.07, distort: 0.075, distortFreq: 1.5, variant: 'round' };
 export const RIBBON_SPEC: SkelSpec = { sw: 0.24, sb: 0.08, distort: 0.008, distortFreq: 2, variant: 'ribbon' };
-export const ORIGAMI_SPEC: SkelSpec = { sw: 0.3, sb: 0.07, distort: 0.006, distortFreq: 2 };
+export const ORIGAMI_SPEC: SkelSpec = { sw: 0.3, sb: 0.07, distort: 0.006, distortFreq: 2, variant: 'round' };
 
 export const PAPER_FONTS: FontImpl[] = [
   makeBlockFont('snip-block', SNIP_SPEC),

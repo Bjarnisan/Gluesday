@@ -65,6 +65,8 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // and setting letters in a line is a task of the skill model, on the ladder
   // how much of the hand is left in a drawn letter: beyondHumanScale takes the ladder
   'fonts/common.ts': /beyondHumanScale\(pieceLook\(env\)\.cut\.skill\)/,
+  // letters a small child draws shut: childScale takes the ladder
+  'fonts/paperFonts.ts': /childScale\(pieceLook\(env\)\.cut\.skill\)/,
   'fonts/layout.ts': /mirrorChance\(env\.ctx\.look\.cut\.skill\)|handSetting\(env\.ctx\.look\.cut\.skill,/,
   'ui/panels/KindProps.tsx': /handWonkiness\(effectiveLook\(project, layer\)\.cut\.skill\)/,
   // punched dots: skillRow (cut/scale.ts) takes the ladder value: where the dots sit, a dot over the edge of the sheet
@@ -86,7 +88,7 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // the craft box: the ladder value sets how neatly a thing is glued and sewn (craftbox/model craftSkill)
   'craftbox/model.ts': /return layer\.look\.cut\?\.skill \?\?/,
   // a mechanism: how it jams, catches or glides is told per ladder level (mech/physics.ts)
-  'mech/art.ts': /skill: resolveLook\(p, main\)\.cut\.skill \?\? 0\.5,/,
+  'mech/left.ts': /return \(main && resolveLook\(p, main\)\.cut\.skill\) \?\? 0\.5;/,
   // sewing: how even the stitches are is told per ladder level (craftbox/stitches.ts); the kit plans the same holes
   'craftbox/sewn.ts': /skill: look\.cut\.skill,/,
   'export/kitDraw.ts': /look\.cut\.skill, layer\.seed/,

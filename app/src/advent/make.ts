@@ -17,6 +17,7 @@ import { createImageLayer, createShapeLayer, createTextLayer } from '../model/fa
 import { resolveLook } from '../model/look';
 import { DEFAULT_STICKER } from '../model/sticker';
 import { asRectangle } from '../model/cardShapes';
+import { cardSides } from '../model/paperSides';
 import type { ImageLayer, Layer, Project, ShapeKind, Vec2 } from '../model/types';
 import { mat3Apply } from '../render/glkit';
 import { unfold } from '../snowflake/geometry';
@@ -384,8 +385,7 @@ export async function makeAdvent(project: Project, o: AdventOptions = {}): Promi
 
     // brown paper for the table, the back of the card's own paper, eyes from the craft box, and what falls on the day
     const table = await draw(e, { ...unhurt(p), groups: undefined, layers: [], canvas: { ...p.canvas, widthPx: 2200, heightPx: 1500 }, background: { ...p.background, imageAssetId: null, color: '#6f4f33', edge: 'clean', paper: { ...p.background.paper, type: 'kraft', tint: null, wrinkle: 0.25 } } }, 0.6);
-    const printed = !!p.background.imageAssetId;
-    const back = await draw(e, { ...unhurt(p), groups: undefined, layers: [], canvas: { ...p.canvas, widthPx: 700, heightPx: 700 }, background: { ...p.background, imageAssetId: null, color: printed ? '#f6f2e8' : p.background.color, edge: 'clean' } }, 0.6);
+    const back = await draw(e, { ...unhurt(p), groups: undefined, layers: [], canvas: { ...p.canvas, widthPx: 700, heightPx: 700 }, background: { ...p.background, imageAssetId: null, color: cardSides(p.background).back, edge: 'clean' } }, 0.6);
     const small: Project = { ...p, groups: undefined, canvas: { ...p.canvas, widthPx: 900, heightPx: 600 }, background: { ...p.background, imageAssetId: null, color: '#14100e' }, layers: [] };
     const eyes = createCraftLayer('eyes', 450, 300, { sizeMm: 11, seed: 100 });
     eyes.look = { cut: { skill: 1 } };

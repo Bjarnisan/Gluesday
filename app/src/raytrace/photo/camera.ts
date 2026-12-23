@@ -53,21 +53,30 @@ export const STANDING: readonly PhotoAngle[] = [
   { ...ANGLES[2], name: 'From higher up', about: 'Down on the card, with more of the table', yaw: 4, tilt: 42, view: 32 },
 ];
 
+/** Of an open pop-up card: from the front, low enough for its pieces to stand before the wall. */
+const POPUP: readonly PhotoAngle[] = [
+  { ...ANGLES[0], about: 'The open card, seen from your chair', yaw: -9, tilt: 60, roll: -0.8, view: 32, margin: 0.1 },
+  { ...ANGLES[1], about: 'Near the pieces, the wall behind them a little soft', yaw: -16, tilt: 68, roll: -0.8, view: 30, at: [0.5, 0.5], span: 0.7, blur: 0.003 },
+  { ...ANGLES[2], name: 'From higher up', about: 'Down on the card, with more of the table', yaw: 6, tilt: 38, view: 32 },
+];
+
 /** How a folding card is photographed. `angle`: as far open as it was on the screen (nominal: 0 shut, PI lying open). */
 export interface CardShot {
   pose: CardPose;
   angle?: number;
   /** Where it folds. (One looks into a card with its fold at the side; one that stands like a tent has its insides at the bottom.) */
   fold?: 'side' | 'top';
+  /** It is a pop-up card, opened so far (popup/photo.ts). */
+  popup?: true;
 }
-export const anglesOf = (shot: CardShot | null): readonly PhotoAngle[] => (shot?.pose !== 'standing' ? ANGLES : shot.fold === 'top' ? STANDING.filter((a) => !a.lit) : STANDING);
+export const anglesOf = (shot: CardShot | null): readonly PhotoAngle[] => (shot?.popup ? POPUP : shot?.pose !== 'standing' ? ANGLES : shot.fold === 'top' ? STANDING.filter((a) => !a.lit) : STANDING);
 
 /** Width and height of what the picture shows, mm: for the shape of the picture before anything is cut. */
 export function shotSize(p: Pick<Project, 'canvas'> & Partial<Pick<Project, 'opening' | 'background' | 'layers' | 'groups'>>, shot: CardShot | null): [number, number] {
   const out = reachOf(p);
   if (out) return [out[2] - out[0], out[3] - out[1]];
   const mm = 25.4 / p.canvas.dpi, w = p.canvas.widthPx * mm, h = p.canvas.heightPx * mm;
-  return shot?.pose !== 'open' || !p.opening ? [w, h] : p.opening.fold === 'side' ? [2 * w, h] : [w, 2 * h];
+  return shot?.pose !== 'open' || shot.popup || !p.opening ? [w, h] : p.opening.fold === 'side' ? [2 * w, h] : [w, 2 * h];
 }
 
 /** What is photographed when it is not one flat sheet (shape/standing.ts Stood). */
@@ -89,8 +98,9 @@ const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
  * `lightX` < 0: the light comes from the left; then the camera stands a little to the left as well, else the other way round: the light
  * falls across the card and shows how it lies, and the table has its sheen at the top. Against a low light it glares and the colours go
  * pale; from further round the sheen is gone.
- * `reach`: the box around the card and what sticks out of it (model/cardShapes.ts reachOf): all of that is in the picture then. */
-export function aim(a: PhotoAngle, w: number, h: number, z: number, aspect: number, lightX = -1, body?: Body, reach?: readonly [number, number, number, number]): RtCamera {
+ * `reach`: the box around the card and what sticks out of it (model/cardShapes.ts reachOf): all of that is in the picture then.
+ * `more`: spots that have to be in it besides, at any height (an open door). */
+export function aim(a: PhotoAngle, w: number, h: number, z: number, aspect: number, lightX = -1, body?: Body, reach?: readonly [number, number, number, number], more: readonly V3[] = []): RtCamera {
   const side = lightX > 0 && body?.yaw === undefined ? -1 : 1, yaw = ((body?.yaw ?? 0) + side * a.yaw) * D, tilt = a.tilt * D, roll = side * a.roll * D;
   // tilt 0 = straight down with the card's top up; canvas axes (y down)
   const out: V3 = [Math.sin(tilt) * Math.sin(yaw), Math.sin(tilt) * Math.cos(yaw), Math.cos(tilt)];
@@ -99,7 +109,7 @@ export function aim(a: PhotoAngle, w: number, h: number, z: number, aspect: numb
   const forward = mul(out, -1);
   const long = Math.tan((a.view / 2) * D), hx = aspect >= 1 ? long : long * aspect, hy = aspect >= 1 ? long / aspect : long;
   const [cx0, cy0, cx1, cy1] = reach ?? [0, 0, w, h];
-  const corners = body?.points ?? [[cx0, cy0], [cx1, cy0], [cx0, cy1], [cx1, cy1]].map(([x, y]): V3 => [x, y, z]);
+  const flat = body?.points ?? [[cx0, cy0], [cx1, cy0], [cx0, cy1], [cx1, cy1]].map(([x, y]): V3 => [x, y, z]), corners = a.at || !more.length ? flat : [...flat, ...more];
   let at: V3 = body ? body.face : [w * (a.at?.[0] ?? 0.5), h * (a.at?.[1] ?? 0.5), z], dist = a.at ? ((body?.wide ?? w) * (a.span ?? 1)) / (2 * hx) : (w + h) / long;
   // all four corners in the picture, as much table on both sides: a few rounds of looking and stepping
   const off = (a.off ?? [0, 0]).map((v) => v * Math.max(0, 2 * a.margin - 0.04)); // (never nearer to the edge than 2 % of the picture)

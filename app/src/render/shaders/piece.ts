@@ -427,6 +427,7 @@ void main() {
     ps.fibD *= 1.0 - ochre;
     col *= darkBit(ps.fibD);
   }
+  col *= 1.0 + u_felt * clamp(ps.sd, -2.5, 2.5);
   float fibK = u_surfA.y * luma(inkT);
   // (undyed specks: small and round, 0.1 to 0.2 mm, at random)
   float sp = 0.0;

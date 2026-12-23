@@ -100,6 +100,7 @@ export default function MechLayer() {
       else stuck.current.delete(id);
     });
     live.current = null;
+    useMech.setState({ left: {} });
     setOn(false);
   }, []);
   // the card changed under it: what was drawn is no longer true
@@ -174,6 +175,7 @@ export default function MechLayer() {
       if (moving) raf.current = requestAnimationFrame(loop);
       else {
         raf.current = 0;
+        useMech.setState({ left: Object.fromEntries(l.art.resolved.mechs.flatMap((m, i) => (Math.abs(l.player.motions[i].pos - l.player.restPos(i)) > 0.01 ? [[m.id, l.player.motions[i].pos]] : []))) });
         if (!l.player.moved) stop();
       }
     };

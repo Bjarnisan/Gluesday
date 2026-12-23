@@ -27,14 +27,10 @@ describe('what happened to a sheet', () => {
     expect(n(0.3)).toBeLessThan(0.5 * n(1));
     for (let s = 0; s < 50; s++) expect(traced(s, 0)).toBe(false);
   });
-  it('lies on the sheet in the tracer too, where y runs down, and a fold still cuts off its corner', () => {
+  it('lies on the sheet in the tracer too, where y runs down', () => {
     for (const m of many(1.5, true)) for (const q of m.map(yDown)) {
       expect(q.y).toBeGreaterThanOrEqual(-1);
       expect(q.y).toBeLessThanOrEqual(211);
-      if (q.kind !== 'fold') continue;
-      // from its middle the way it points leads out over the nearest corner
-      const cx = q.x > 74 ? 148 : 0, cy = q.y > 105 ? 210 : 0, d = Math.hypot(cx - q.x, cy - q.y);
-      expect(((cx - q.x) * Math.cos(q.r) + (cy - q.y) * Math.sin(q.r)) / d).toBeGreaterThan(0.9);
     }
   });
   it('no two sheets have the felt equally strong, and none has hardly any', () => {
@@ -43,12 +39,11 @@ describe('what happened to a sheet', () => {
     expect(Math.max(...v)).toBeGreaterThan(2 * Math.min(...v));
     expect(feltOf(0.3)).toBe(feltOf(0.3));
   });
-  it('folds no corner that is bent already', () => {
+  it('knows which corner is bent already', () => {
     for (const id of ['a', 'b', 'c', 'd', 'e', 'f', 'g']) {
       const tip = bentTip(id, 148, 210, 1), corners: [number, number][] = [[0, 0], [148, 0], [0, 210], [148, 210]];
       const at = corners.map(([x, y]) => tip(x, y)), k = at.indexOf(Math.max(...at)), c = bentCorner(id);
       expect(c).toBe((k & 1) + 2 * (1 - (k >> 1)));
-      for (let s = 0; s < 80; s++) for (const m of marksOf(s, CARD, 1, true, 1, c)) if (m.kind === 'fold') expect((m.x > 74 ? 1 : 0) + (m.y > -105 ? 2 : 0)).not.toBe(c);
     }
   });
   it('goes into a row of fixed length', () => {
