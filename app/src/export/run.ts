@@ -1,6 +1,8 @@
 /** The browser side of an export: render the plan, put the picture together, encode it, hand it over. */
 import { FORMAT_EXT, SEND_LONG_PX, type ExportPlan } from './choices';
 import { hasShapeOrOver } from '../model/cardShapes';
+import { MM_PER_INCH } from '../model/units';
+import { onPaper, trace, trimmed, type OnPaper } from './outlineDraw';
 import { shoot } from './shot';
 import { setJpegDpi, setPngDpi } from './imageMeta';
 import { paperPreview, paperSheets, withBleed, type Faces } from './paperDraw';
@@ -48,6 +50,14 @@ async function picture(plan: ExportPlan, flatten: boolean, shrink: number): Prom
   else ctx.drawImage(bmp, 0, 0, w, h);
   bmp.close();
   return c;
+}
+
+/** A card with an outline of its own, flat on paper. `line`: drawn into the picture (at home; a print shop gets it as a line of its own). */
+async function outlined(plan: ExportPlan, shrink: number, line: boolean): Promise<OnPaper> {
+  const img = await photograph(plan, plan.project, shrink), { padMm, runMm } = plan.outline!;
+  const pxPerMm = (plan.dpi * shrink) / MM_PER_INCH, page = onPaper(img, { pxPerMm, padMm, runMm, line });
+  img.close();
+  return trimmed(page, padMm, pxPerMm);
 }
 
 const bytes = async (b: Blob) => new Uint8Array(await b.arrayBuffer());
@@ -125,6 +135,16 @@ async function kitPreview(plan: ExportPlan, longPx: number): Promise<Blob> {
 
 export async function previewBlob(plan: ExportPlan, longPx: number): Promise<Blob> {
   if (plan.kit) return kitPreview(plan, longPx);
+  if (plan.outline) {
+    const home = plan.choice === 'home', { canvas, rings } = await outlined(plan, Math.min(1, longPx / Math.max(plan.width, plan.height)), home);
+    if (!home && plan.outline.line && plan.options.format === 'pdf') {
+      const ctx = canvas.getContext('2d')!;
+      trace(ctx, rings);
+      ctx.strokeStyle = '#ec008c';
+      ctx.stroke();
+    }
+    return canvas.convertToBlob({ type: 'image/png' });
+  }
   if (plan.paper) {
     const faces = await facesOf(plan, Math.min(1, longPx / Math.max(plan.width, plan.height)));
     const page = await paperPreview(plan.paper, faces, longPx);
@@ -158,6 +178,15 @@ export async function makeFile(plan: ExportPlan, name: string): Promise<MadeFile
   }
   if (plan.kit || (plan.paper && format === 'pdf')) {
     out = makePdfDoc(await sheetsOf(plan));
+  } else if (plan.outline) {
+    const { canvas, rings } = await outlined(plan, 1, plan.choice === 'home'), w = canvas.width, h = canvas.height;
+    if (format === 'png') out = setPngDpi(await encode(canvas, 'image/png'), plan.dpi);
+    else {
+      const jpeg = setJpegDpi(await encode(canvas, 'image/jpeg', quality), plan.dpi), mm = MM_PER_INCH / plan.dpi;
+      const cuts = plan.choice === 'shop' && plan.outline.line ? rings.map((r) => r.map(([x, y]): [number, number] => [x * mm, y * mm])) : [];
+      out = format === 'jpeg' ? jpeg : makePdfDoc([{ widthMm: w * mm, heightMm: h * mm, pictures: [{ jpeg, widthPx: w, heightPx: h, box: { x: 0, y: 0, w: w * mm, h: h * mm } }], cuts }]);
+    }
+    plan = { ...plan, width: w, height: h };
   } else if (plan.paper) {
     const faces = await facesOf(plan, 1);
     const grown = withBleed(faces.front, plan.paper);
@@ -178,6 +207,10 @@ export async function printPlan(plan: ExportPlan, title: string): Promise<void> 
   const { printPicture, printSheets } = await import('../ui/menus/printCard');
   if (plan.kit || plan.paper) return printSheets(await sheetsOf(plan), title);
   // a flat card: at its real size in the middle of whatever paper the printer holds
+  if (plan.outline) {
+    const { canvas } = await outlined(plan, 1, true), mm = MM_PER_INCH / plan.dpi;
+    return printPicture(await canvas.convertToBlob({ type: 'image/png' }), { wMm: canvas.width * mm, hMm: canvas.height * mm }, title);
+  }
   const src = await picture(plan, false, 1);
   const blob = src instanceof Blob ? src : await src.convertToBlob({ type: 'image/png' });
   return printPicture(blob, { wMm: plan.widthMm, hMm: plan.heightMm }, title);

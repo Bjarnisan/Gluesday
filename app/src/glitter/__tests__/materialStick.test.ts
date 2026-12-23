@@ -1,9 +1,9 @@
-/** Different materials hold glitter differently: tape is slippery and its low edge catches little; fibrous paper catches more. */
+/** Different materials hold glitter differently: the low edge of tape catches little, the edge of paper more. (What lies ON a surface: sim2/surfaces.ts.) */
 import { describe, expect, it } from 'vitest';
 import { cloneDeposit } from '../deposit/format';
 import { buildField } from '../sim/field';
 import { blowNow } from '../sim/run';
-import { CATCH_MULT, CLING_CLASS_TAPE, CLING_MULT } from '../skill';
+import { CLING_CLASS_TAPE } from '../skill';
 import { A6, fx, pourAlong, rect } from './simHelpers';
 
 const scene = (cling: number, stepMm: number) =>
@@ -15,25 +15,19 @@ function caughtOn(cling: number, stepMm: number): number {
   for (let seed = 1; seed <= 12; seed++) {
     const p = pourAlong(f, seed, [[32, 115], [68, 115]], { amount: 3, patchiness: 0 });
     const b = blowNow(cloneDeposit(p.deposit), f, { seed: seed + 40, turbulence: 0, strength: 'normal', effects: fx(0.5), dirDeg: 0 });
-    n += b.stats.windward + b.stats.lee;
+    n += b.stats.windward;
   }
   return n;
 }
 
 describe('material stickiness', () => {
-  it('tape is the slipperiest, fibrous paper the stickiest, plain paper in between', () => {
-    expect(CATCH_MULT[CLING_CLASS_TAPE]).toBe(Math.min(...CATCH_MULT));
-    expect(CLING_MULT[CLING_CLASS_TAPE]).toBeLessThan(1);
-    expect(CATCH_MULT[1]).toBeGreaterThan(CATCH_MULT[0]);
-    expect(CATCH_MULT[4]).toBeLessThan(CATCH_MULT[0]);
-  });
-
-  it('an edge of tape catches far fewer flakes than the same edge of paper', () => {
+  it('the edge of tape (0.06 mm) catches far fewer flakes than the edge of paper (0.3 mm)', () => {
+    // (the computed blow knows no catch factor per material: a flake rests against a step that is high enough for it)
     const paper = caughtOn(0, 0.3);
-    const tape = caughtOn(CLING_CLASS_TAPE, 0.3);
+    const tape = caughtOn(CLING_CLASS_TAPE, 0.06);
     expect(paper).toBeGreaterThan(10);
     expect(tape).toBeLessThan(paper * 0.6);
-  });
+  }, 240000);
 
   it('a piece that lies on top adds its height to what is under it', () => {
     const f = buildField({

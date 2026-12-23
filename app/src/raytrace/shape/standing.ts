@@ -130,7 +130,9 @@ export function* foldedCard(project: Project, given: Pages<RenderInput>, light: 
   for (const page of PAGE_IDS) {
     yield;
     const [card, ...rest] = scenes[page].sheets;
-    scenes[page] = { ...scenes[page], sheets: [{ ...card, mesh: panel(book, page) }, ...rest] };
+    scenes[page] = { ...scenes[page], 
+      // (the panels are rectangles as yet: the lines of a torn edge do not fit them)
+      sheets: [{ ...card, tear: undefined, material: { ...card.material, tornBandMm: 0 }, mesh: panel(book, page) }, ...rest] };
   }
   book.pages = scenes;
   return { book, scenes, inputs };
@@ -179,6 +181,13 @@ const LOOSE = 0.09;
 const FROM_LAMP = 0.35, BESIDE = -0.4;
 /** The wall of a pop-up is turned further: its pieces throw their shadows beside themselves, where one sees them. */
 const WALL_FROM_LAMP = 0.75;
+
+/**
+ * No sheet was cut dead straight, and none stands on all of its edge: it touches the table at the fold and near its outer corner, and between them
+ * there is a slit one looks through into the dark under the card. Without it a card seems to float. So high it is at its middle, mm: least, most;
+ * and so far above the table nothing of the page is moved by it any more.
+ */
+const SLIT = [0.35, 0.95] as const, SLIT_FADES = 12;
 
 /** Rigid move: rows of the turn, then the shift. */
 type Move = [V3, V3, V3, V3];
@@ -298,12 +307,36 @@ export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz
     x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); top = Math.max(top, p[2]);
     return p;
   });
+  // the slit under each half: by where a spot is over the table, so whatever is stuck there goes with it (a crumpled card has its own)
+  const halves = up && (!b.crumple || b.crumple.gentle) ? (['front', 'back'] as const).map((page) => {
+    // (a card with its fold on top stands on the edges across from it)
+    const { edgeX, outerX } = panelSpan(b, page), local = onPage(b, page), ends: [number, number][] = b.fold === 'top' ? [[outerX, 0], [outerX, -Hc]] : [[edgeX(-Hc), -Hc], [outerX, -Hc]];
+    const [from, to] = ends.map(([e, along]): V3 => {
+      const [x, y] = local(e, along), p: V3 = [0, 0, 0], m: V3 = [0, 0, 0];
+      raw[page](x, y, b.t, 0, 0, 1, p, m);
+      run(rest, p, m, true);
+      return m;
+    });
+    const long = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1, dice = (k: string): number => hashSeed(`${project.id} ${page}`, k) / 4294967296;
+    return { from, long, way: [(to[0] - from[0]) / long, (to[1] - from[1]) / long], high: SLIT[0] + (SLIT[1] - SLIT[0]) * dice('slit'), at: 0.38 + 0.24 * dice('slit at') };
+  }) : [];
+  const slit = ([x, y, z]: V3): number => {
+    if (z >= SLIT_FADES) return 0;
+    let near = Infinity, u = 0, high = 0, at = 0.5;
+    for (const h of halves) {
+      const dx = x - h.from[0], dy = y - h.from[1], v = Math.min(1, Math.max(0, (dx * h.way[0] + dy * h.way[1]) / h.long)), off = Math.hypot(dx - v * h.long * h.way[0], dy - v * h.long * h.way[1]);
+      if (off < near) [near, u, high, at] = [off, v, h.high, h.at];
+    }
+    if (u <= 0 || u >= 1) return 0;
+    const v = u < at ? (0.5 * u) / at : 0.5 + (0.5 * (u - at)) / (1 - at);
+    return high * Math.sin(Math.PI * v) ** 2 * (1 - ease(Math.max(0, z) / SLIT_FADES));
+  };
   const place = pagesOf((page): Map3 => {
     const f = raw[page], a: V3 = [0, 0, 0], m: V3 = [0, 0, 0], r: V3 = [0, 0, 0];
     return (x, y, z, nx, ny, nz, p, o) => {
       f(x, -y, z, nx, -ny, nz, a, m);
       run(rest, a, r, true);
-      p[0] = c * r[0] - s * r[1] - x0; p[1] = -(s * r[0] + c * r[1]) - y0; p[2] = r[2] + TABLE_Z;
+      p[0] = c * r[0] - s * r[1] - x0; p[1] = -(s * r[0] + c * r[1]) - y0; p[2] = r[2] + TABLE_Z + slit(r);
       run(rest, m, r, false);
       o[0] = c * r[0] - s * r[1]; o[1] = -(s * r[0] + c * r[1]); o[2] = r[2];
     };
@@ -438,7 +471,7 @@ const LINE_PX = 40, LONG_PX = 14, LINE_MM = 1.1;
  */
 export function foldLine(project: Project, card: FoldedCard, page: 'front' | 'back'): { mesh: RtMesh; material: RtMaterial; tex: RtTexture } | null {
   const { book: b } = card, m = card.scenes[page].sheets[0].material, { Hc } = bookSize(b), shape = foldShape(card.inputs.front.project);
-  const plain = !m.picture, core = m.coreColor.map((c, i) => (m.paper.dyedThrough ? Math.min(0.92, 1.25 * m.faceColor[i] + 0.06) : c));
+  const plain = !m.picture, through = m.paper.dyedThrough || !!m.ownColour, core = m.coreColor.map((c, i) => (through ? Math.min(0.92, 1.25 * m.faceColor[i] + 0.06) : c));
   if (plain && Math.hypot(...core.map((c, i) => c - m.faceColor[i])) < 0.05) return null;
   const width = Math.round(LINE_MM * LINE_PX), height = Math.min(4000, Math.round(Hc * LONG_PX)), data = new Uint8Array(4 * width * height), seed = shape.seed;
   const enc = (v: number): number => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055), ink = core.map(enc);
@@ -448,7 +481,7 @@ export function foldLine(project: Project, card: FoldedCard, page: 'front' | 'ba
     const y = (j + 0.5) / LONG_PX, open = 0.34 + 1.1 * fbm2D(y, 3, seed, 7, 2) + 0.75 * fbm2D(y, 9, seed ^ 5, 0.9, 2), press = Math.max(0, 2 - shape.soft(y - Hc / 2));
     const c = middle + 0.12 * fbm2D(y, 0, seed ^ 9, 3, 2), half = (-0.02 + 0.17 * Math.max(0, open)) * (0.5 + 0.5 * shape.wear) * Math.min(1, 0.4 + press);
     for (let i = 0; i < width; i++) {
-      const s = (i + 0.5) / LINE_PX, fray = fbm2D(s * 2.2, y, seed ^ 21, 0.16, 2), d = Math.abs(s - c) - half * (1 + 1.1 * fray), k = Math.min(1, Math.max(0, 0.5 - d / 0.05)) * (m.paper.dyedThrough ? 0.7 : 0.92), o = 4 * (j * width + i);
+      const s = (i + 0.5) / LINE_PX, fray = fbm2D(s * 2.2, y, seed ^ 21, 0.16, 2), d = Math.abs(s - c) - half * (1 + 1.1 * fray), k = Math.min(1, Math.max(0, 0.5 - d / 0.05)) * (through ? 0.7 : 0.92), o = 4 * (j * width + i);
       for (let q = 0; q < 3; q++) data[o + q] = ink[q] * k;
       data[o + 3] = 255 * k;
     }

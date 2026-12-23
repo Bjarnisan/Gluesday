@@ -72,7 +72,7 @@ export interface SheetMaterial {
   faceColor: RGB3;
   coreColor: RGB3;
   backColor: RGB3;
-  /** A piece of coloured paper, not a print: the cut shows the same colour. */
+  /** Coloured paper, not a print: the cut and the back show the same colour (model/paperSides.ts). */
   ownColour?: boolean;
   /**
    * Printed face: the raster the uv points into, RGBA8, sRGB, NOT premultiplied. ALPHA IS NOT OPACITY: 255 inside the printed
@@ -110,7 +110,15 @@ export interface SheetMaterial {
   seed: number;
 }
 
+/** The two lines of a tear in numbers: the channels of a torn piece's fields (build/types.ts) at sheet mm, v up. `mm`: what one unit of theirs is. */
+export interface SheetTear {
+  mm: number;
+  field(ch: number, u: number, v: number): number;
+}
+
 export interface Sheet3D {
+  /** (final picture) The card itself, torn: a piece has these lines in its own fields. */
+  tear?: SheetTear;
   /** (final picture) It was on the card when that was crumpled: its print has cracked where Scene3D.cracks says. */
   cracked?: boolean;
   /** (final picture) Where its fibres broke: dents and creases (photo.ts Creases). */

@@ -44,6 +44,8 @@ export interface RtMaterial {
   /** The colour is what a flat sheet LOOKS like, sheen included (as the app's colours are): the tracer takes the sheen out. */
   netColor?: boolean;
   paper?: RtPaper;
+  /** Dark under a shining varnish: the noise filter takes care that its shine stays without colour (shaders.ts denoiseWgsl). */
+  varnish?: boolean;
   /** What it is made of, for photo quality (matter/table.ts). None: only its surface is known. */
   matter?: MatterId;
   /** Where the sheet was bent too far (matter/crease.ts, photo): its picture, which part of that the uv covers (u0, du, v0, dv), the colour under the skin. */

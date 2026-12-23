@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeGrid } from '../../../three/scene3d/heightfield';
-import { creasesOf, kinkHeight, kinksOf, type Handled } from '../kinks';
+import { creasesOf, cutKinks, kinkHeight, kinksOf, type Handled } from '../kinks';
 import { gathered, laid } from '../plate';
 import { YIELD } from '../yields';
 
@@ -33,6 +33,19 @@ describe('dents and creases (kinks.ts)', () => {
     let calm = 0, n = 0;
     for (const s of many({}, 12)) { const z = kinkHeight(s.filter((k) => !k.rest)); for (let y = 1; y < H; y += 3) for (let x = 1; x < W; x += 3, n++) if (Math.abs(z(x, -y)) < 0.002) calm++; }
     expect(calm / n).toBeGreaterThan(0.9);
+  });
+  it('a fold that the cutting left runs all the way, wanders a little, and is broken more the harder it was folded', () => {
+    const fold = (strength: number, wear = 1) => cutKinks(5, [{ a: [10, -20], b: [50, -30], strength }], { thicknessMm: 0.3, wear, card: false });
+    expect(fold(0.9, 0)).toHaveLength(0);
+    expect(fold(0.3)[0].broken).toBeCloseTo(0.5, 6);
+    expect(fold(0.95)[0].broken).toBeCloseTo(1, 6);
+    const [k] = fold(0.4), z = kinkHeight([k]), off = k.at.map(([x, y]) => Math.abs((x - 10) * 10 + (y + 20) * 40) / Math.hypot(40, 10));
+    expect(Math.max(...off)).toBeGreaterThan(0.05);
+    expect(Math.max(...off)).toBeLessThan(0.5);
+    for (const q of [0.1, 0.3, 0.5, 0.7, 0.9]) expect(Math.abs(z(...k.at[Math.round(q * (k.at.length - 1))]))).toBeCloseTo(Math.abs(k.high), 3);
+    const map = creasesOf([k], 60, 40)!, at = (x: number, y: number) => map.data[4 * (Math.floor((y / 40) * map.height) * map.width + Math.floor((x / 60) * map.width))];
+    expect(at(30, 25)).toBeGreaterThan(80);
+    expect(at(30, 35)).toBe(0);
   });
   it('a folded corner is the corner that stands, never the one that is bent already', () => {
     let seen = 0;

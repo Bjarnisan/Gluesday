@@ -18,6 +18,7 @@ import { glueMatter, tapeMatter } from './matter/table';
 import type { Quality } from './quality';
 import { hashSeed } from '../util/random';
 import { finish } from '../util/steps';
+import { barePaper, withoutBand } from './shape/bare';
 import { edgeSteps, type EdgeBody } from './shape/edges';
 import { filmSide, rimOf, withoutPaintedHairs } from './shape/film';
 import { edgeLookOf, feltColour } from './shape/look';
@@ -128,9 +129,9 @@ function inkUvs(s: Sheet3D, q: Ink3D): Float32Array {
 
 /** The bodies a final picture gets on top (shape/), kept as long as the sheet they are on. */
 const edges = new WeakMap<object, EdgeBody>();
-function* edgeOf(s: Sheet3D): Generator<void, EdgeBody> {
+function* edgeOf(s: Sheet3D, cardMm: readonly [number, number]): Generator<void, EdgeBody> {
   let e = edges.get(s.mesh);
-  if (!e) edges.set(s.mesh, (e = yield* edgeSteps(sheetMeshes(s)[2], edgeLookOf(s))));
+  if (!e) edges.set(s.mesh, (e = yield* edgeSteps(sheetMeshes(s)[2], edgeLookOf(s, cardMm))));
   return e;
 }
 /** A loose fibre: so thin that a ray must not start far inside it. */
@@ -340,14 +341,17 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     const front = add(behind(printed, look.back)), back = add(behind(look.back, printed)), wall = add(look.wall);
     const ms = sheetMeshes(s);
     const uvs = pic ? ms[0].uvs!.map((u, i) => u * pic.scale[i & 1] + pic.offset[i & 1]) : ms[0].uvs;
-    out.push({ ...ms[0], uvs, material: front }, { ...ms[1], uvs, material: back });
+    // (where the card's own skin was torn off there is no picture and no coating)
+    const [skin, bare] = photo ? withoutBand(s, ms[0], sc.widthMm, sc.heightMm) : [ms[0], null];
+    out.push({ ...skin, uvs, material: front }, { ...ms[1], uvs, material: back });
+    if (bare) out.push({ ...bare, material: add(barePaper(behind(look.front, look.back), look.back, v3(m.faceColor), look.wall.color, !!face)) });
     if (cracks && s.cracked) {
       // (where the print broke in a crumpled card the white of the paper shows)
       const xy = s.mesh.inkXY, at = Float32Array.from({ length: (ms[0].positions.length / 3) * 2 }, (_, i) => (xy ? (i & 1 ? -xy[i] : xy[i]) : ms[0].positions[3 * (i >> 1) + (i & 1)]) / (i & 1 ? sc.heightMm : sc.widthMm));
       const g = s.mesh.groups[0], indices = paintedTriangles(cracks, at, s.mesh.index, g.start, g.count);
       if (indices.length) out.push({ ...ms[0], positions: ms[0].positions.map((v, i) => (i % 3 === 2 ? v + FILM_STEP : v)), uvs: at, indices, material: add({ color: [1, 1, 1], texture: tex(cracks.tex), transmit: 0, thicknessMm: 0.01, roughness: 0.8, f0: 0, tooth: 0, film: { crop: cracks.crop, shadow: false } }) });
     }
-    const edge = photo ? yield* edgeOf(s) : null;
+    const edge = photo ? yield* edgeOf(s, [sc.widthMm, sc.heightMm]) : null;
     const side = edge?.side ?? ms[2], [plain, burnt] = photo && m.charred ? charredWall(side, sc.widthMm, sc.heightMm) : [side, null];
     if (plain.indices.length) out.push({ ...plain, material: wall });
     if (burnt) out.push({ ...burnt, material: add({ ...look.wall, transmit: 0, color: CHAR, matter: undefined }) });

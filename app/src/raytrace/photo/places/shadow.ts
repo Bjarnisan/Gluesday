@@ -15,10 +15,10 @@ import type { Placed } from '../light';
 /** How wide the shadow's edge is at least, mm on the card: nobody can point at it. */
 export const SOFT = 125;
 /** How much of the light it takes at the darkest place, against the lightest: from hardly to clearly. */
-export const DEPTH = [0.14, 0.32] as const;
+export const DEPTH = [0.2, 0.36] as const;
 /** How much darker the darker quarter of the card is to be than the lighter one in the picture, all light together: a shadow in one corner is not seen, and one
  *  that evens out what the lamp loses by itself does harm. */
-const BROAD = [0.1, 0.18] as const;
+const BROAD = [0.14, 0.2] as const;
 /** The camera makes up for this much at most: a body that shades all of the card brings nothing. */
 const MOST_GAIN = 1.25;
 /** Below this it is not worth a body. */
@@ -33,6 +33,8 @@ export interface Face {
   x: V3;
   y: V3;
   n: V3;
+  /** How high the highest part of it reaches that stands up from it (an open door), when that is above the face. */
+  top?: number;
 }
 export const lying = (w: number, h: number, mid: V3): Face => ({ mid, x: [w / 2, 0, 0], y: [0, h / 2, 0], n: [0, 0, 1] });
 /** Of a card that stands the side that gets most of the main light. sides: the middle of each and where it looks (standing.ts). */
@@ -135,8 +137,8 @@ export function* shadowSteps(p: Placed, face: Face, haze: V3, cams: readonly RtC
 }
 
 /** It does not touch the card: 60 mm from its middle's reach, whatever is lower than the card's top. */
-function clear(p: ArrayLike<number>, { mid, x, y }: Face): boolean {
-  const reach = Math.hypot(...x) + Math.hypot(...y) + 60, top = mid[2] + Math.abs(y[2]) + 20;
+function clear(p: ArrayLike<number>, { mid, x, y, top: high = 0 }: Face): boolean {
+  const reach = Math.hypot(...x) + Math.hypot(...y) + 60, top = Math.max(mid[2] + Math.abs(y[2]), high) + 20;
   for (let i = 0; i < p.length; i += 3) if (p[i + 2] < top && Math.hypot(p[i] - mid[0], p[i + 1] - mid[1]) < reach) return false;
   return true;
 }

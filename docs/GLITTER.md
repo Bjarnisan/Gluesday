@@ -171,39 +171,31 @@ id, because the id is known only when the simulation ends; the design's pending 
 - No animation in the slice: the result appears when the job ends (at most 1.5 s typical, 4 s worst). The design's
   falling grains and flying flakes (FxLayer) are in the deferred list.
 
-Blow (simulated in queued slices of at most 8 ms, one undo step "Blow" committed when the job ends):
-- Breaths: one 0.45 s breath per 40 mm row, stations every 16 mm, so 4 on A6 (design G-Q12). Level scales how much of
-  each row the breath covers (`puffCoverage`), the aim error in degrees (Daycare 25, Kindergarten 15, Weekend 8,
-  Master 3, God-like 0, starting values) and the strength: Gentle 6, Normal 12 (default), Hard 25 m/s.
-- Each breath moves every loose flake in its reach one hop towards the top; a flake that clings (probability by level,
-  see skill) does not move. A moving flake ends in one of: held (lands on glue, grab squared), caught (seam rule),
-  loose again, or off the card at the top edge (counted).
+Blow (one undo step "Blow", committed when the run ends). **Since 23 Dec 2026 (GLU-157) the blow is the computed one of
+`glitter/sim2/*`** (`docs/research/GLITTER_BLOW.md`); the rule-based blow of this section's first version
+(`sim/blow.ts`, `sim/turbulence.ts`, `sim/seams.ts`: hops per breath, eddy fields, catch probabilities per edge) is
+removed. What holds now:
+- One breath of 1.0 / 1.5 / 2.0 s (Gentle / Normal / Hard; longer on a large card, 2.5 s at most) from the side the
+  wind comes from, 6 / 16.5 / 25 m/s at the lips. It swells and dies and its aim swings, so the glitter goes in tongues.
+  `sim2/breath.ts` plans it, `sim2/wind.ts` gives the air over the card, `sim2/shelter.ts` the still air at steps.
+- A flake lets go when the air at the surface is stronger than its hold (`sim2/surfaces.ts`: by surface, by flake size,
+  by what lies under it), then slides or flies, lands, bounces, comes to rest, sticks to wet glue or leaves the card.
+  Nothing is drawn from a probability per breath; edges catch because the air is still there.
+- Skill (`breathPower`, puffs, tremor, spit): a child's breath is weaker (0.75) and comes in puffs that stop short; a
+  weekend crafter's is even (1); God-like is 1.4 with no puffs and no spit.
+- Glitter on glue stays at Gentle and Normal, always. Hard tears small spots out of it: about a sixth of the glue is
+  weak (`glueHold`: a fine pattern with a little of the pour's patch map in it), and the side that faces the breath and
+  thin lines go first; 8 to 20 % of the glued flakes by card. A spot torn bare takes no flake again in that blow.
+- Bare wet glue catches what rolls, slides or hops low over it (under 4 mm; `stick` in `sim2/blow2.ts`), with the
+  glue's grab, until the spot is covered; the next flakes go on over the glitter. Glue with grab 0 catches nothing.
+- A flake that rests against a step at the end is marked caught (bits 5-7 = the blow's direction). The next blow treats
+  it as an ordinary resting flake: from the side the wind finds it unsheltered and takes it.
 - Patchy glue (19 Dec 2026, GLU-130..138; `sim/patch.ts`, skill `patchiness` 1 / .9 / .75 / .55 / 0 at God-like): a baked
-  noise map (12 / 4.5 / 1.6 mm octaves) thins the glue's density and a fixed draw per slot decides if the slot can hold a
-  flake, so bare patches stay bare; the same map (seeded by the lattice key) is used by the blow's stick test. The rim of the
-  glue is thinned unevenly (`featherGlueEdges`). A second blow lets caught flakes go by how far the new direction is from the
-  catch direction (stored in bits 5-7 of the slot byte); a hard breath also strips held flakes, more where the glue is thin.
-  Edge catches: `SEAM_SCALE` .42, `LEE_SCALE` .35, clumped by `edgeLuck`, thinner wedge, scaled by the wall's angle to the wind
-  (`faceOn`) and by the material (`CATCH_MULT`; tape is slippery and a tape edge is a low sloped step). Pours with patchiness 0
-  are byte-identical to the old pour.
-- Turbulence (owner request, 19 Dec 2026: "the wind should have more turbulence so the glitter isn't just blown in a
-  straight line; glitter gets everywhere"; `glitter/sim/turbulence.ts`, `BlowParams.turbulence`, default
-  `DEFAULT_TURBULENCE` 0.7, 0 = the straight blow above, byte for byte). A breath swirls: per station two smooth eddy
-  fields (16 mm features) push neighbouring flakes together, one sideways and one along the wind, and every flake also
-  gusts on its own; the hop is the wind plus these pushes, so its heading fans out (about 70 degrees at most at the
-  default, no flake is blown back) and its length varies (0.25 to 2.5 times). A rough breath is also a little wider
-  (`JET_WIDEN_*`), so flakes the swirls scatter are still inside a later breath's reach. No trig is used (a shear of the
-  heading and one sqrt), so the determinism rule below holds. Measured on a 30 mm strip on a bare A6 card, normal strength,
-  mean of six seeds: sideways spread of what is left 4 mm straight, 17 mm at the default (about four times wider); the
-  straight blow leaves 9 % of the glitter on the card, the default about 30 to 40 %. A rough hop can land back in its own
-  slot: the slot's count is read again after the hops (a latent flake-conservation bug the straight blow could never
-  trigger). Cost: the worst blow (whole A6, Amount 6, Daycare) is 3.5 to 3.9 s against 2.5 s straight (limit 4 s;
-  gates.mjs); a typical blow 0.5 s. The calibration bands of 1.6 and the sim tests that pin aim, exit share and retention
-  describe the straight blow and run with `turbulence: 0`.
-- Seam rules (from the design, kept as is): windward up-step: catch probability = clamp((h/L - 0.1) / 0.4) with h the
-  step height and L the flake size; lee band behind a raise: `leeTrapP` 0.12 x `seamCatch`, `leeFill` 0.075; a
-  lifted edge is skipped in the slice. `seamCatch` by level: 1 / 0.9 / 0.7 / 0.6 / 0.5. Fine glitter catches at least
-  5 times chunky per mm of edge by the same rule (design G-S3).
+  noise map thins the glue's density and a fixed draw per slot decides if the slot can hold a flake, so bare patches stay
+  bare; the blow's stick test uses the same map. The rim of the glue is thinned unevenly (`featherGlueEdges`).
+- It plays as it runs (`sim2/liveRun.ts`, `blow.worker.ts`, `fx/blowShow.ts`, `ui/BlowFx.tsx`), and is got ready ahead
+  (`prepareBlow` in `actions.ts`) when the Blow step is taken up, the pour ends or the card changes.
+- `sim/run.ts` `blowNow` and `sim/port.ts` `runBlow` are thin doors to it for tests and harness scenes.
 - Leftover loose flakes at the end are the strays; where loose count piles up they are the drifts (Daycare and
   Kindergarten, design G-S5).
 - Determinism: every draw is `rnd(seed, flake index, step, slot)`, a counter hash; no `Math.exp/sin/pow/log/atan2` in
@@ -232,14 +224,18 @@ room.
   God-like: no mistakes: no wander, no aim error, full breath coverage); physics (cling) by `beyondPhysicsScale`
   (0.75 at God-like: cling x 0.75, seams still catch, so a tiny physical floor remains).
 - Effects in the slice: pour wander, breath aim error, breath coverage, cling, seam catch, drifts. Retention (off-glue
-  flakes left after the default Normal blow) bands to calibrate to: Daycare 8-15 %, Kindergarten 4-8 %, Weekend
-  crafter 1-3 %, Master paper artist 0.3-1 %, God-like 0.05-0.3 %. Retention is measured on a bare card with no pieces
+  flakes left after the default Normal blow) bands, as the computed blow is tuned (23 Dec 2026): Daycare 22-40 % (a
+  child has to blow again), Kindergarten 7-13 %, Weekend crafter 2-4 %, Master paper artist 1-2.2 %, God-like 0.6-1.8 %
+  on plain paper; on a real card with foil, tape and pieces a weekend crafter leaves 5-8 % as in the photo of a real
+  card. (The first bands were 8-15 / 4-8 / 1-3 / 0.3-1 / 0.05-0.3 %.) Retention is measured on a bare card with no pieces
   (seam catching is gated separately; the throw-away prototype's scene had a seam ring and counted its caught flakes,
   which is one reason its shares read high). The slice gate is monotone across levels and
   within x0.5-x2 of the band, mean of 8 seeds on A6 (the design's own sim measured 31, 28, 7.1, 0.9, 0.05 %: the first
   three were x2-3.5 high and are the first calibration task, design G-Q16 order).
-- Materials: the paper under a flake changes cling (design G-Q6): tissue x1.5, watercolour x1.3, cardboard x1.2, foil,
-  vellum and glossy x0.8. The slice reads the piece's paper material where a flake rests on a piece, and uses x1 on bare card.
+- Materials: what a flake lies on changes how firmly it sits (`sim2/surfaces.ts`). Fibrous papers (tissue, watercolour,
+  cardboard) hold more than plain paper. Smooth films (foil, vellum, glossy, tape) hold the MOST: a flat plastic flake
+  lies face to face on them and clings by contact and static (the first version had them hold less, x0.8 and x0.5). The
+  low edge of tape (0.06 mm) catches few flakes, a paper edge (0.3 mm) many.
   Skill sets the material's quality as well, through the same effects, and nothing else.
 - Skill never changes what the person may choose.
 

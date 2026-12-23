@@ -6,7 +6,7 @@
  */
 import { kelvinLin } from '../../../render/environment';
 import { luminance, type RtLight, type V3 } from '../../scene';
-import { flatOf, ROOM_SHARE, SHAPE, type Placed } from '../light';
+import { flatOf, ROOM_SHARE, SHAPE, whiteAt, type Placed } from '../light';
 import { unit } from '../things/mesh';
 import { developed, seenOf } from './shade';
 import { add, cross, mul } from './shapes';
@@ -21,6 +21,8 @@ const SECOND = [0.02, 0.3] as const;
 const BALANCED = 0.8;
 /** On a card that stands, the side that faces the second lamp gets at most this much of what the front gets of the main light: it stays the darker side. */
 export const SIDE = 0.15;
+/** By day, on a card that stands: how much of the second lamp's colour is the room's. */
+const LIKE_ROOM = 0.88;
 /** The tracer knows eight lamps. */
 const MOST_LAMPS = 8;
 
@@ -92,11 +94,42 @@ export function settle(main: readonly V3[], second: readonly V3[], haze: readonl
   return best;
 }
 
+/** Red against blue in a shadow on white paper, times that of the lit paper beside it (linear light): by day, and by lamp. Measured in photos of white
+ *  paper: by day 1.04 to 1.4, 1.2 in the middle, by a lamp 1.2 and 1.4, with both 1.07. A shadow is a little warm, never brown. */
+export const SHADE_DAY = [1.04, 1.38] as const, SHADE_LAMP = [0.95, 1.4] as const;
+/** The colour of a flame, a lamp, the sky: green lies between red and blue, and there is enough of it for red or blue light to look white; yellow and
+ *  turquoise have too little of the third colour for that. */
+export const isWhite = ([r, g, b]: V3): boolean => { const most = Math.max(r, b), least = Math.min(r, b), y = g / Math.max(1e-12, most); return y > 0.125 && y < 1.1 && g >= 0.98 * least && least / Math.max(1e-12, most) > y ** 3 - 0.12; };
+/** At the edge of a piece about this much of the room is seen. */
+const OPEN = 0.7;
+
+/** What is left of the light at `at` where a piece hides the main lamp: red/blue against the lit sheet. */
+export function shadeOf(p: Placed, at: V3, haze: V3): number {
+  const key = p.lamps.findIndex((l) => !l.flash), rest = p.lamps.reduce<V3>((a, l, i) => (i === key ? a : add(a, l.radiance, flatOf(l, at))), [0, 0, 0]);
+  const dark = add(rest, haze, OPEN), lit = p.suns.reduce<V3>((a, l) => add(a, l.color), add(add(rest, haze), key < 0 ? [0, 0, 0] : p.lamps[key].radiance, key < 0 ? 0 : flatOf(p.lamps[key], at)));
+  return dark[0] / Math.max(1e-9, dark[2]) / (lit[0] / Math.max(1e-9, lit[2]));
+}
+
+/**
+ * Whatever shines in from elsewhere is all that a shadow gets. Beside a hard main light with little of the room, an orange lamp or a warm wall made
+ * shadows on white paper brown (red/blue 2 to 4 times that of the lit paper). So all white lamps but the main one, warm or cool, take one colour, as bright as
+ * they were, with which the shadow comes to `want`. A green or a red lamp was put there for its colour, and keeps it.
+ */
+export function tintShade(p: Placed, at: V3, haze: V3, want: number): void {
+  const key = p.lamps.find((l) => !l.flash), others = p.lamps.filter((l) => l !== key && !l.flash && isWhite(l.radiance));
+  if (!key || !others.length) return;
+  const own = p.suns.length ? p.suns[0].color : key.radiance, ys = others.map((l) => luminance(l.radiance));
+  const paint = (f: number): void => { const c: V3 = [own[0] * Math.sqrt(f), own[1], own[2] / Math.sqrt(f)], y = Math.max(1e-9, luminance(c)); others.forEach((l, i) => (l.radiance = mul(c, ys[i] / y))); };
+  let a = 0.6, b = 2.4;
+  for (let i = 0; i < 24; i++) { const f = Math.sqrt(a * b); paint(f); if (shadeOf(p, at, haze) < want) a = f; else b = f; }
+}
+
 /**
  * Adds the second lamp with its share of the light; the others get that much less. A card that stands keeps all of the main light: its front gets
  * little back from the second lamp and would only turn grey. `haze`: what a white sheet shows of the room.
  */
-export function shareWith(p: Placed, second: RtLight, { w, h, mid, stands }: Sheet, haze: V3, want: number): Settled | null {
+export function shareWith(p: Placed, second: RtLight, { w, h, mid, stands }: Sheet, haze: V3, want: number, much = 1): Settled | null {
+  if (!(much > 0)) return null;
   const lamps = p.lamps.filter((l) => !l.flash);
   if (p.lamps.length >= MOST_LAMPS || p.lamps.some((l) => l.flash)) return null; // (a flash outshines it)
   const spots = Array.from({ length: 35 }, (_, i): V3 => [mid[0] + w * (-0.47 + (0.94 * (i % 5)) / 4), mid[1] + h * (-0.47 + (0.94 * Math.floor(i / 5)) / 6), mid[2]]);
@@ -107,7 +140,9 @@ export function shareWith(p: Placed, second: RtLight, { w, h, mid, stands }: She
   const whole = luminance(second.radiance) * seenOf(second, mid, [], undefined, 18);
   second.radiance = mul(second.radiance, white / Math.max(1e-9, whole));
   const two = spots.map((q) => mul(second.radiance, seenOf(second, q, [], undefined, 18)));
-  const settled = settle(got, two, spots.map(() => haze), want), kept = stands ? 1 : 1 - settled.share, s = stands ? Math.min(settled.share / (1 - settled.share), (SIDE * upright(p, mid)) / Math.max(1e-9, luminance(second.radiance) * seenOf(second, mid, [], sideOf(second)))) : settled.share;
+  const settled = settle(got, two, spots.map(() => haze), want);
+  settled.share *= much;
+  const kept = stands ? 1 : 1 - settled.share, s = stands ? Math.min(settled.share / (1 - settled.share), (SIDE * upright(p, mid)) / Math.max(1e-9, luminance(second.radiance) * seenOf(second, mid, [], sideOf(second)))) : settled.share;
   for (const l of lamps) l.radiance = mul(l.radiance, kept);
   for (const l of p.suns) l.color = mul(l.color, kept);
   second.radiance = mul(second.radiance, s);
@@ -138,7 +173,18 @@ const tinted = (a: V3, b: V3, y: number): V3 => { const c = a.map((x, k) => x * 
 export const wanted = (r: Dice, shot = 1): number => (shot ? CHANGE[0] + (CHANGE[1] - CHANGE[0]) * r('change') : 0.14 + 0.07 * r('change'));
 
 /** The second light of a shot. The camera takes the colour of the middle away by itself (light.ts whiteAt). hard: ShotLight; beside a
- *  hard light it gives less, or it would shine into the shadows and make them pale and orange. */
-export function addSecond(p: Placed, at: Sheet, warm: V3, r: Dice, shot = 1, hard = 0): void {
-  shareWith(p, across(p, at, r, true), at, hazeOf(p, at.mid, warm), wanted(r, shot) * (0.85 - 0.55 * hard));
+ *  hard light it gives less, or it would shine into the shadows and make them pale and orange. Returns how the colour of lit white
+ *  paper was before its shadows were painted (tintShade), against now: by a warm lamp the camera leaves part of that colour, and lit paper is to stay as it was. */
+export function addSecond(p: Placed, at: Sheet, warm: V3, r: Dice, shot = 1, hard = 0, much = 1): V3 {
+  if (p.lamps.length >= MOST_LAMPS || p.lamps.some((l) => l.flash)) return [1, 1, 1]; // (somebody's own full set of lamps, or a flash that outshines all)
+  const second = across(p, at, r, true), haze = hazeOf(p, at.mid, warm);
+  // (by day the side of a card that stands gets most of its light from here: as orange as a lamp is, the side would be of another paper than the front)
+  if (at.stands && byDay(p)) { const y = luminance(second.radiance), room = luminance(haze); second.radiance = second.radiance.map((x, c) => (1 - LIKE_ROOM) * x + (LIKE_ROOM * y * haze[c]) / Math.max(1e-9, room)) as V3; }
+  shareWith(p, second, at, haze, wanted(r, shot) * (0.85 - 0.55 * hard), much);
+  if (at.stands) return [1, 1, 1];
+  const was = whiteAt(p, at.mid, warm);
+  const [least, most] = byDay(p) ? SHADE_DAY : SHADE_LAMP;
+  tintShade(p, at.mid, haze, least + (most - least) * r('shade'));
+  const now = whiteAt(p, at.mid, warm);
+  return was.map((x, c) => x / Math.max(1e-9, now[c])) as V3;
 }

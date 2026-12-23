@@ -8,10 +8,11 @@
  * or `buildScene3D(input)` for one scene.
  */
 import type { BuiltPiece } from '../../build/types';
-import { meanColor } from '../../build/pieceColour';
+import { meanColor, pieceSides, sheetHex } from '../../build/pieceColour';
 import { fbm2D } from '../../geometry/noise';
 import { marchingSquares } from '../../geometry/contour';
 import { decodeBurn, hasHoles, sampleBurn } from '../../model/burn';
+import { colouredThrough, sidesOf } from '../../model/paperSides';
 import { bounds, pointInRing, type Ring } from '../../geometry/polygon';
 import { framingOf, pictureRect } from '../../model/cardFraming';
 import { craftTopMm } from '../../craftbox/model';
@@ -882,6 +883,8 @@ export class SceneBuilder {
     const bg = project.background;
     const paper = getPaperType(bg.paper.type);
     const { rim } = this, toRim = rim ? (u: number, v: number) => rim.inside(u, v) : (u: number, v: number) => Math.min(u, W - u, -v, H + v);
+    // (torn as its pieces are: the same two lines, the same thickness between them)
+    const lines = this.photo ? rim?.tear : undefined, tear = lines && this.photo!.tear(lines.field, lines.mm, hashSeed(project.id, 'card', 'tear'));
     const spec: SheetSpec = {
       id: 'card', layerId: null, kind: 'card', piece: null,
       frame: { sx: 1, sy: 1, a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, mirrored: false },
@@ -893,8 +896,8 @@ export class SceneBuilder {
       uvScale: [1 / W, 1 / H],
       // the card's machine direction runs along its long side
       grain: W >= H ? 0 : Math.PI / 2,
-      thickness: () => thick,
-      stiffness: 1, wave: 0, waveLength: 40, waveSeed: 0, raster: false, bevel: Math.min(0.12, 0.25 * thick), decal: null,
+      thickness: tear ? (_, u, v) => (u === undefined ? thick : thick * tear.share(u, v!)) : () => thick, ...(tear ? { tear } : {}),
+      stiffness: 1, wave: 0, waveLength: 40, waveSeed: 0, raster: false, bevel: tear ? 0 : Math.min(0.12, 0.25 * thick), decal: null,
     };
     used.add('card');
     const key = `${spec.outlineKey}|${thick}|${project.id}|${paper.stiffness}|${this.lies}${this.crease ? `|${this.crease.key}` : ''}${this.photo ? `|${this.photo.key}` : ''}`;
@@ -915,16 +918,15 @@ export class SceneBuilder {
       const cw = project.canvas.widthPx, ch = project.canvas.heightPx;
       picture = { image: img, offset: [-r.x / r.w, -r.y / r.h], scale: [cw / r.w, ch / r.h] };
     }
+    const { core, back } = sidesOf(paper, face, !!img, hexLinear);
     const material: SheetMaterial = {
-      paper, thicknessMm: thick, faceColor: face,
-      coreColor: paper.dyedThrough ? face : hexLinear(paper.coreColor),
-      backColor: paper.dyedThrough ? face : hexLinear(paper.backColor),
-      albedo: null, picture, fields: null, mmPerTexel: 1, decal: null, backUp: false, cut: bg.edge, tornBandMm: 0,
+      paper, thicknessMm: thick, faceColor: face, coreColor: core, backColor: back, ownColour: colouredThrough(paper, !!img),
+      albedo: null, picture, fields: null, mmPerTexel: 1, decal: null, backUp: false, cut: bg.edge, tornBandMm: lines ? tornBand(paper) : 0,
       translucency: 0, gloss: bg.paper.gloss ?? paper.gloss, metallic: paper.metallic ?? 0, seed: hashSeed(project.id, 'card'), clouds: cloudsAt(300 * hash01(project.id, 'bx'), 300 * hash01(project.id, 'by'), W >= H ? 0 : Math.PI / 2, W >= H ? 0 : Math.PI / 2), ...(project.burn ? { charred: true } : {}),
     };
     return {
       id: 'card', layerId: null, kind: 'card', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)),
-      materialVersion: JSON.stringify([bg, project.id, img ? project.background.imageAssetId : null]), material, castsShadow: true, piece: null,
+      materialVersion: JSON.stringify([bg, project.id, img ? project.background.imageAssetId : null]), material, castsShadow: true, piece: null, ...(lines ? { tear: lines } : {}),
     };
   }
 
@@ -1287,34 +1289,6 @@ function worldBox(s: SheetSpec): { x0: number; y0: number; x1: number; y1: numbe
   return x1 > x0 ? { x0, y0, x1, y1 } : null;
 }
 
-/**
- * Nothing is printed on it, its picture is the colour of the paper: then a cut shows that colour, whatever the paper type's core is (as in
- * the standard renderer, piece.ts dyedLook). Foil and glitter are laid on a sheet of another colour.
- */
-function ownColour(print: ReturnType<typeof resolvePrintMode>, piece: BuiltPiece): boolean {
-  const { paper } = piece;
-  return (print === 'none' || print === 'silhouette' || print === 'posterize') && !(paper.metallic ?? 0) && paper.id !== 'glitter' && oneColour(piece);
-}
-
-/** Is all of the piece (its margin too) about one colour? A sticker's white rim or a picture has no colour of its own to show at the cut. */
-const plainCache = new WeakMap<BuiltPiece, boolean>();
-function oneColour(p: BuiltPiece): boolean {
-  let v = plainCache.get(p);
-  if (v === undefined) {
-    const d = p.albedo.data, sum = [0, 0, 0], sq = [0, 0, 0];
-    const step = 4 * Math.max(1, Math.floor(d.length / 4 / 8000));
-    let n = 0;
-    for (let i = 0; i < d.length; i += step) {
-      if (p.fields[i] <= 0) continue;
-      n++;
-      for (let c = 0; c < 3; c++) (sum[c] += d[i + c]), (sq[c] += d[i + c] ** 2);
-    }
-    v = n > 0 && sum.every((s, c) => sq[c] / n - (s / n) ** 2 < 15 ** 2);
-    plainCache.set(p, v);
-  }
-  return v;
-}
-
 /** The lip a dull blade left, as Renderer.ts has it: punched dots come out of a punch, whatever tool is chosen. */
 function bladeLipOf(piece: BuiltPiece): number {
   const { cut, paper } = piece.look;
@@ -1343,22 +1317,16 @@ function cloudsAt(x: number, y: number, angle: number, grain: number): [number, 
 function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: Frame, handling: number): SheetMaterial {
   const { look, paper } = piece;
   const lay = rl.layer;
-  // a colour-filled silhouette shape on dyed-through paper is cut from paper of its fill colour (as in the standard renderer)
   const print = resolvePrintMode(look.paper, paper);
-  const fill = print === 'silhouette' && paper.dyedThrough && !lay.look.paper?.tint && lay.kind === 'shape' && lay.fill.kind === 'color' ? lay.fill.color : null;
-  const own = fill ?? look.paper.tint;
-  const face = hexLinear(own ?? paper.baseColor);
-  // an unprinted piece of dyed-through paper is cut from paper of its own colour: so are its edge, its back and a folded-over corner
-  // (never the catalogue's: a green piece folded over red)
-  const dyed = paper.dyedThrough && print === 'none' ? meanColor(piece) : face;
-  const own1 = ownColour(print, piece);
+  const face = hexLinear(sheetHex(lay, piece, print));
+  const { core, back, own } = pieceSides(lay, piece, print);
   const thick = spec.thickness(100);
   const T = getPaperSurface(paper.id).sss.T;
   return {
     paper, thicknessMm: thick, faceColor: face,
-    coreColor: paper.dyedThrough ? dyed : own1 ? meanColor(piece) : hexLinear(paper.coreColor),
-    backColor: paper.dyedThrough ? dyed : hexLinear(paper.backColor),
-    ownColour: own1,
+    coreColor: core,
+    backColor: back,
+    ownColour: own,
     albedo: piece.albedo,
     picture: null,
     fields: { width: piece.width, height: piece.height, data: piece.fields },

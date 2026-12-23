@@ -22,7 +22,7 @@ import { bentCorner } from '../matter/nature';
 import { foldsOf } from './creases';
 import { tearOf } from './tear';
 import { holeOf } from './holes';
-import { creasesOf, kinkHeight, kinkNear, kinksOf, type Handled } from './kinks';
+import { cutKinks, creasesOf, kinkHeight, kinkNear, kinksOf, type Handled, type CutFold } from './kinks';
 import { chamfer, tipsOf } from './tips';
 import { asPaper, gathered, layOn } from './plate';
 import { longFolds } from './wet';
@@ -118,9 +118,9 @@ const SLACK: Readonly<Partial<Record<GlueTypeId, number>>> = { 'glue-stick': 1, 
 /** The loose part of a sheet rises at this angle from the glue (rise / run), and bends on up with this radius, mm. */
 const PEEL = 0.075, CURL_MM = 48;
 
-/** Dents and creases of a sheet; its top left corner at 0, 0. */
-function keptBy(seed: number, W: number, H: number, o: Omit<Handled, 'box'>): Kept | null {
-  const kinks = kinksOf(seed, { ...o, box: [0, -H, W, 0] }), z = kinkHeight(kinks);
+/** Dents and creases of a sheet, `folds` those its cutting left; its top left corner at 0, 0. */
+function keptBy(seed: number, W: number, H: number, o: Omit<Handled, 'box'>, folds: readonly CutFold[] = []): Kept | null {
+  const kinks = [...cutKinks(seed, folds, o), ...kinksOf(seed, { ...o, box: [0, -H, W, 0] })], z = kinkHeight(kinks);
   return kinks.length ? { key: `kept ${seed} ${o.wear}`, z, near: kinkNear(kinks, 1.1), mm: 0.2, creases: creasesOf(kinks, W, H) } : null;
 }
 /**
@@ -133,7 +133,7 @@ const SLOW = [[22, 0.085], [9, 0.07]] as const, SLOW_STEP = 0.8, DEEP = 2, PATCH
 let slow: { key: string; z: Grid } | null = null;
 
 export const LIFE: PhotoShape = {
-  key: 'life39',
+  key: 'life40',
   lay: layOn,
   asPaper,
   cellMm: 0.2,
@@ -292,7 +292,8 @@ export const LIFE: PhotoShape = {
       return z;
     };
     lies.held = (u, v) => (foam ? 0 : 1 - yields * smooth(HELD_MM, 9, from(u, v)));
-    const kept = foam ? null : keptBy(hashSeed(p.seed, p.key, 'kept'), W, H, { thicknessMm: look.paper.thicknessMm ?? paper.thicknessMm, wear: skill > 0.97 ? 0 : Math.min(1.3, 2 * (1 - skill)), card: false });
+    const kept = foam ? null : keptBy(hashSeed(p.seed, p.key, 'kept'), W, H, { thicknessMm: look.paper.thicknessMm ?? paper.thicknessMm, wear: skill > 0.97 ? 0 : Math.min(1.3, 2 * (1 - skill)), card: false },
+      p.creases?.map(({ a, b, strength }) => ({ a: [a[0] * mm, -a[1] * mm] as const, b: [b[0] * mm, -b[1] * mm] as const, strength })));
     if (kept) lies.kept = kept;
     return lies;
   },

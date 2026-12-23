@@ -236,9 +236,9 @@ function halfSize(l: Layer, pxPerMm: number): Vec2 {
 /** The room around the card, in shares of its short side: few steps, so that the picture does not grow with every pixel of a drag. */
 const STEPS = [0.08, 0.16, 0.28, 0.45] as const;
 
-/** The box (px) around the card's rectangle and everything that sticks out of it. */
-function boxPx(p: Laid): [number, number, number, number] {
-  const { widthPx: W, heightPx: H, dpi } = p.canvas, box: [number, number, number, number] = [0, 0, W, H];
+/** The box (px) around the card (its rectangle, or `card`: the box of its shape) and everything that sticks out of it. */
+export function boxPx(p: Laid, card?: readonly [number, number, number, number]): [number, number, number, number] {
+  const { widthPx: W, heightPx: H, dpi } = p.canvas, box: [number, number, number, number] = card ? [...card] : [0, 0, W, H];
   if (!p.background || !p.layers) return box;
   const shown = groupIndex(p);
   for (const l of p.layers) {

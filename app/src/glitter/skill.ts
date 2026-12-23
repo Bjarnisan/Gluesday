@@ -1,4 +1,4 @@
-﻿/**
+/**
  * The skill table of the glitter simulation (docs/GLITTER.md 1.6).
  *
  * The skill is a ladder value 0..1 (model/skill.ts: Daycare 0, Kindergarten .25, Weekend crafter .5, Master paper
@@ -115,16 +115,14 @@ export function blowDirForSkill(dirDeg: number, skill: number): { dir: number; c
   return { dir: dirDeg, changed: false };
 }
 
-/** Paper under a flake changes how much it clings (design G-Q6). Index = `ClingClass`. */
+/**
+ * The class of what a flake lies on (index = `ClingClass`): 0 plain paper, 1 tissue, 2 watercolour, 3 cardboard, 4 foil / vellum /
+ * glossy, 5 tape. What each does to a flake is in sim2/surfaces.ts (`SURF_OF_CLING`); these factors are those of the first,
+ * rule-based blow and only order the classes now.
+ */
 export const CLING_CLASS_BARE = 0;
 export const CLING_MULT: readonly number[] = [1, 1.5, 1.3, 1.2, 0.8, 0.5];
-/** Tape: slippery, so a loose flake clings little, and an edge under or at it catches little (see `CATCH_MULT`). */
 export const CLING_CLASS_TAPE = 5;
-/**
- * How readily an edge of this material catches a flake, by the same index: fibrous papers hold flakes (tissue, cardboard,
- * watercolour), foil / vellum / glossy are smooth, tape is slippery and its low, sloped edge hardly holds any.
- */
-export const CATCH_MULT: readonly number[] = [1, 1.3, 1.15, 1.25, 0.6, 0.08];
 /** Paper type id -> cling class (tissue x1.5, watercolour x1.3, cardboard x1.2, foil / vellum / glossy x0.8, else x1). */
 export function clingClassOfPaper(paperTypeId: string): number {
   switch (paperTypeId) {
