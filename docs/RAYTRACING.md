@@ -528,7 +528,9 @@ times a live one.
 - Masking tape has its crepe as real relief (`crepe()`), not as painted light: fine wavy ridges across the strip, everywhere, 2 to 3 mm long,
   that run into each other (reference 07 crepe-roll-texture, compared at the same number of pixels per mm). Single folds on a flat strip looked like brown marks, folds in fixed columns stood in rows. For a photo the app's picture of a tape is painted as if
   the lamp hung straight above; the photo's own light does the rest.
-- **The noise filter** treats two colours on one sheet as an edge (`COLOUR_EDGE`). Without it a red line grew along the tree's trunk.
+- **The noise filter** treats two colours on one sheet as an edge (`COLOUR_EDGE`). Without it a red line grew along the tree's trunk. In a photo with a number of a shot it fits the paper's surface over
+  9 x 9 dots (`WIDE_FIT`), and weighs how light a dot is as it is seen, on the colour of the paper (`eyeOf`): in light alone (seen, divided by the paper's colour) dark red card has next to no green to
+  divide by, every small gleam counted as something real, and stayed as a lone bright dot.
   And it fits how light follows the slope of the paper in each neighbourhood (`RELIEF_FIT`), so relief stays and only the rest is smoothed.
   Before, 200 samples kept 1/4 of the fine tooth but 3/5 of the lumps; now both are within 5 % of 1600 samples without a filter.
   What a sample's choice between mirror and see-through weighed is no colour, and is kept out of what the filter puts back (`fair`): the far rim
@@ -636,6 +638,12 @@ darkest place of the card stays within `DARKEST` (24 % darker in the picture, be
 the card is 10 to 18 % darker than the lighter one, as a shadow in one corner is not seen. In such a shot the main light itself falls off less
 (`loss` times 0.4) to leave room for it, and the exposure rises by `gain`, 25 % at most. If nothing fits (a flash, a candle too near) there is none.
 The search looks at the lamps only; in the picture the light from the room makes the shadow a little fainter than it says.
+
+**The white of a card that stands** (`photo/standingWhite.ts`, by day). The camera takes away the colour of the light on the pages that are in the picture, not of that on the table: under
+*Snowy day* white card was blue in every shot, and by the window in 5 of 100. What has at least half the light of the lightest spot stays within the limits for white (red/green 0.94 to 1.08,
+blue/green 0.70 to 1.15); a shot that would come near a limit is brought down smoothly, also of a card that lies.
+Each light keeps its own aim (`aimOf`): near neutral by the window, a little cool by snow light, where an orange lamp that is on gives a tenth of what it did. A page in deeper shade keeps the colour of what lights it. With *Look inside* the lamp stands 130 degrees round,
+on the viewer's side, and turns 19 degrees at most (`INTO`): behind a page it left the table between them black.
 
 **What the surroundings do to white.** The tracer carries this by itself; nothing is added by hand. A sheet that lies flat looks at the ceiling: it
 is the same white on wood and on the green mat, and a flat coloured piece leaves no tint beside it. A sheet that stands does get it, strongest at
