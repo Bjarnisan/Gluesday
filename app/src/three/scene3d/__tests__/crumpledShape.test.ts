@@ -16,7 +16,7 @@ import { buildScene3D, type Scene3D } from '..';
 import { rimOf } from '../rim';
 
 /** Paper that has come in towards the middle by a wave of up to 2 mm, as creases take up its length. */
-const crumpled = (w: number, h: number): Required<CreaseSheet> => {
+const crumpled = (w: number, h: number): Required<Omit<CreaseSheet, 'ruled'>> => {
   const s = makeSheet(w, h, 4, 1), N = s.mat.length / 2, n = s.bend.length / 4;
   const off = new Float32Array(N * 2), z = new Float32Array(N);
   for (let i = 0; i < N; i++) {

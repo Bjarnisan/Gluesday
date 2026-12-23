@@ -22,8 +22,14 @@ export const ROOM_SHARE = 0.13;
 const tint = (c: V3): V3 => c.map((x) => x / luminance(c)) as V3;
 const windowTint = (k: number): V3 => tint([1 + 0.036 * k, 1, 1 - 0.068 * k]), roomTint = (k: number): V3 => tint([1 - 0.095 * k, 1, 1 + 0.173 * k]);
 export const WINDOW_TINT = windowTint(1), ROOM_TINT = roomTint(1);
+/**
+ * In the evening nothing but the lamps lights the room, and what comes back from its walls, wood and curtains is warmer than they are. So shadows on white paper
+ * are warm: red against blue 1.28 to 1.5 times that of the lit paper beside them. (A room without a colour filled them with something cooler than the lamp: 0.97.)
+ */
+export const WALLS: V3 = [1.12, 1, 0.74];
+const BY_LAMP: readonly string[] = ['lamp', 'candle', 'fire', 'fairy'];
 /** How a lamp's rectangle glows (RtLight.shape, glow()). */
-export const SHAPE = { plain: 0, window: 1, round: 2 } as const;
+export const SHAPE = { plain: 0, window: 1, round: 2, tree: 3 } as const;
 
 /**
  * The most light that may be lost over 150 mm of table, going away from the window (0.4 = the far side gets 40 % less). The one number
@@ -51,8 +57,13 @@ const PLACE: Record<LightKind | 'flash', { near: number; far: number; size: numb
   flash: { near: 300, far: 600, size: 1, tall: 1, shape: SHAPE.plain },
 };
 
+/** In a shot the tree lights are a tree in the room: how far off, half as wide as it is, how much taller than wide. (As far as the rig goes they are one bulb: that made a second hard shadow.) */
+const TREE = { near: 1800, far: 2600, half: 450, tall: 1.5 };
+
 /** As glow() in wgsl.ts, luminance only. */
 export function glow(shape: number, a: number, b: number): number {
+  // (the lights of a tree: as they light the card, falling to nothing at the rim. What mirrors them sees each by itself: wgsl.ts glowSeen)
+  if (shape === SHAPE.tree) return Math.max(0, 1 - a * a - b * b);
   if (shape === SHAPE.round) return a * a + b * b > 1 ? 0 : 1 - 0.35 * (a * a + b * b);
   if (shape === SHAPE.window) {
     const cell = (x: number, n: number): number => {
@@ -237,26 +248,28 @@ export function placeLamps(rig: RigGpu, mid: V3, asked: ShotLight = { high: 1, l
     const to: V3 = [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)];
     const right: V3 = [-Math.sin(az), Math.cos(az), 0];
     // a window stands upright in its wall, a lamp looks at the card
-    const upright = l.kind === 'window' || l.kind === 'fire';
+    const tree = l.kind === 'fairy' && shot.hard !== undefined, upright = l.kind === 'window' || l.kind === 'fire' || tree;
     const dir: V3 = upright ? [-Math.cos(az), -Math.sin(az), 0] : [-to[0], -to[1], -to[2]];
     const up: V3 = upright ? [0, 0, 1] : [-Math.sin(el) * Math.cos(az), -Math.sin(el) * Math.sin(az), Math.cos(el)];
     const at = (D: number): RtLight => {
-      const r = D * Math.tan(clamp(l.half, 0.012, 0.6)) * k.size * (l.kind === 'flash' || wall ? 1 : 1 - 0.7 * hard);
+      const r = tree ? TREE.half : D * Math.tan(clamp(l.half, 0.012, 0.6)) * k.size * (l.kind === 'flash' || wall ? 1 : 1 - 0.7 * hard);
       // (a window that would reach below the table is cut off there)
-      const tall = upright ? Math.min(r * k.tall, to[2] * D * 0.92) : r * k.tall;
-      return { center: [mid[0] + to[0] * D, mid[1] + to[1] * D, mid[2] + to[2] * D], u: right.map((x) => x * r) as V3, v: up.map((x) => x * tall) as V3, dir, radiance: [0, 0, 0], shape: wall ? SHAPE.plain : k.shape, ...(l.kind === 'flash' ? { flash: true } : {}) };
+      const tall = upright ? Math.min(r * (tree ? TREE.tall : k.tall), to[2] * D * 0.92) : r * k.tall;
+      return { center: [mid[0] + to[0] * D, mid[1] + to[1] * D, mid[2] + to[2] * D], u: right.map((x) => x * r) as V3, v: up.map((x) => x * tall) as V3, dir, radiance: [0, 0, 0], shape: wall ? SHAPE.plain : tree ? SHAPE.tree : k.shape, ...(l.kind === 'flash' ? { flash: true } : {}) };
     };
-    let near = wall ? 1200 : k.near;
+    let near = wall ? 1200 : tree ? TREE.near : k.near;
+    const furthest = tree ? TREE.far : k.far;
     const most = (l.kind === 'window' ? FALL_OFF : FALL_OFF_OTHER) * shot.loss;
-    if (l.kind !== 'flash' && !wall && fallOff(at(clamp(far, near, Math.max(near, k.far))), mid) > most) for (let a = near, b = 9000, n = 0; n < 12; n++) fallOff(at((near = (a + b) / 2)), mid) > most ? (a = near) : (b = near);
-    const lamp = at(clamp(far, near, Math.max(near, k.far)));
+    if (l.kind !== 'flash' && !wall && !(tree && i) && fallOff(at(clamp(far, near, Math.max(near, furthest))), mid) > most) for (let a = near, b = 9000, n = 0; n < 12; n++) fallOff(at((near = (a + b) / 2)), mid) > most ? (a = near) : (b = near);
+    const lamp = at(clamp(far, near, Math.max(near, furthest)));
     const g = Math.max(1e-9, flatOf(lamp, mid));
     lamp.radiance = flat.map((x, c) => (x / g) * (l.kind === 'window' && day ? (wall ? roomTint(shot.tint ?? 1) : windowTint(shot.tint ?? 1))[c] : 1)) as V3;
     const own = luminance(lamp.radiance) / luminance(flat.map((x) => x / g) as V3); // (a lamp that has a colour already: as bright as it was)
     lamp.radiance = lamp.radiance.map((x) => x / own) as V3;
     lamps.push(lamp);
   });
-  return { lamps, suns, key: seen[0] ?? null, white, roomTint: day ? ROOM_TINT : [1, 1, 1], shotTint: roomTint(shot.tint ?? (day ? 1 : 0)), room: shot.room ?? ROOM_SHARE, lying: shot.lying, hard: shot.hard };
+  const all = flats.reduce<V3>((a, f) => a.map((x, c) => x + f[c]) as V3, [1e-9, 1e-9, 1e-9]), evening = shot.hard !== undefined && BY_LAMP.includes(seen[0]?.kind);
+  return { lamps, suns, key: seen[0] ?? null, white, roomTint: day ? ROOM_TINT : [1, 1, 1], shotTint: evening ? tint(all.map((x, c) => x * WALLS[c] * roomTint(0.4 * (shot.tint ?? 0))[c]) as V3) : roomTint(shot.tint ?? (day ? 1 : 0)), room: shot.room ?? ROOM_SHARE, lying: shot.lying, hard: shot.hard };
 }
 
 /** How much of a lamp's own colour a camera leaves in the picture when it balances the white by itself: candlelight stays warm. */

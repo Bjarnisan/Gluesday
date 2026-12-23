@@ -303,6 +303,22 @@ describe('the lamps', () => {
     expect(luminance(c)).toBeCloseTo(1);
     expect(Math.abs(d[0] / d[2] - 1)).toBeLessThan(0.12);
   });
+  it('in a shot the lights of the tree have no edge, and an evening room is warmer than its lamps', () => {
+    const mid: V3 = [74, 105, 0.3], asked = { high: 0.5, loss: 0.5, hard: 0.5 }, tree = (p: ReturnType<typeof placeLamps>): number => p.lamps.filter((l) => l.shape === SHAPE.tree).length;
+    expect(glow(SHAPE.tree, 0, 0)).toBe(1);
+    expect(glow(SHAPE.tree, 0.99, 0)).toBeLessThan(0.03);
+    expect(glow(SHAPE.tree, 0.9, 0.9)).toBe(0);
+    expect(tree(placeLamps(rigOf('christmas-evening'), mid, asked))).toBe(1);
+    for (const id of ['warm-evening', 'christmas-evening', 'cosy-fireside', 'candlelight', 'daylight-window'] as const) {
+      const rig = rigOf(id), p = placeLamps(rig, mid, asked), all = p.lamps.reduce<V3>((a, l) => a.map((x, c) => x + l.radiance[c] * flatOf(l, mid)) as V3, [0, 0, 0]), warmer = p.shotTint[0] / p.shotTint[2] / (all[0] / all[2]);
+      expect(luminance(p.shotTint), id).toBeCloseTo(1, 6);
+      if (id === 'daylight-window') expect(warmer).toBeLessThan(1);
+      else { expect(warmer, id).toBeGreaterThan(1.4); expect(warmer, id).toBeLessThan(1.6); }
+      // (without the number of a shot all is as it was)
+      expect(tree(placeLamps(rig, mid)), id).toBe(0);
+      if (id !== 'daylight-window') placeLamps(rig, mid).shotTint.forEach((x) => expect(x, id).toBeCloseTo(1, 6));
+    }
+  });
   it('window bars are dark, a round shade ends', () => {
     expect(glow(SHAPE.window, 0, 0.3)).toBeLessThan(0.1);
     expect(glow(SHAPE.window, 0.5, 0.1)).toBeGreaterThan(0.5);

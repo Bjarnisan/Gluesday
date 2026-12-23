@@ -124,6 +124,12 @@ const DENSER: Partial<Record<string, number>> = { washi: 1.3, recycled: 0.7, lai
 
 /** Floats per material in the photo shader's own table (body.ts Matter). */
 export const MATTER_FLOATS = 12 + NATURE_FLOATS + AGE_FLOATS + 4 + CREASE_FLOATS;
+/**
+ * Dyed construction paper: how much of its felt a photo shows. It is seen by its dye, hardly by its ridges (reference 08 kids-cutout-collage-flowers beside the
+ * same card of ours, both 2.7 dots a mm: with all of the felt our green, red and orange were 1.2 to 1.8 times as rough as the real sheets from 0.35 to 2.4 mm, without it 0.9 to 1.25;
+ * the board of craft-rough__construction-paper-shapes, reference 24, asks for a little more in brown and yellow, so half).
+ */
+const DYED_FELT = 0.5;
 /** One row per material: kind, optical depth, free way mm, layer of the mat; relief, dye, gloss, f0; offset of the mat, wall, spread of its heights, how much denser strands are; then nature.ts (its second number: how old)
  *  and the sheet for age.ts. Then the place of a print (scene.ts RtPrint.place, print.ts). At the end crease.ts: where the picture of its creases is in the atlas, the colour of the core, page + 1 (0 = none).
  *  Clear matter: kind 2 to 8, index, milk per mm, roughness; absorption per mm, share that touches; relief, spread, thickness, crepe. */
@@ -145,8 +151,8 @@ export function matterRows(materials: readonly RtMaterial[], layers: readonly Pa
     // what a white sheet lets through fixes how many times light is turned inside it (two-stream: T = 1 / (1 + 3/4 depth))
     const depth = m.transmit > 0.01 ? Math.min(24, Math.max(0.6, (1 / m.transmit - 1) / 0.75)) : 24;
     const free = m.transmit > 0.01 ? m.thicknessMm / depth : q.freeMm;
-    const wall = !m.paper, nature = m.paper?.nature, white = m.paper?.white, sheen = white?.sheen ?? 0;
-    out.set([1, depth, free, layers.indexOf(q.mat), wall ? 0 : q.relief * (nature?.grain ?? 1), q.dye * (nature?.dye ?? 1) ** 0.5, q.gloss * (1 - 0.3 * sheen), q.f0 * (1 + 0.35 * sheen), m.paper?.seed ?? 0, wall ? 1 : 0, MATS[q.mat].sd, DENSER[m.paper?.own ?? ''] ?? 0, ...natureRow(nature, m.paper?.marks, white, wall ? undefined : [q.felt[0] * Math.sqrt(nature?.grain ?? 0.5) * feltOf(m.paper?.seed ?? 0, q.smooth) * (m.paper?.own ? 0.6 : 1), q.felt[1] * (nature?.size ?? 1), q.smooth ? 1 : 0])], k * MATTER_FLOATS);
+    const wall = !m.paper, nature = m.paper?.nature, white = m.paper?.white, sheen = white?.sheen ?? 0, dyed = m.matter === 'woolly' && !white && !!nature;
+    out.set([1, depth, free, layers.indexOf(q.mat), wall ? 0 : q.relief * (nature?.grain ?? 1), q.dye * (nature?.dye ?? 1) ** 0.5, q.gloss * (1 - 0.3 * sheen), q.f0 * (1 + 0.35 * sheen), m.paper?.seed ?? 0, wall ? 1 : 0, MATS[q.mat].sd, DENSER[m.paper?.own ?? ''] ?? 0, ...natureRow(nature, m.paper?.marks, white, wall ? undefined : [q.felt[0] * Math.sqrt(nature?.grain ?? 0.5) * feltOf(m.paper?.seed ?? 0, q.smooth) * (m.paper?.own ? 0.6 : 1) * (dyed ? DYED_FELT : 1), q.felt[1] * (nature?.size ?? 1), q.smooth ? 1 : 0, dyed ? 1 : 0])], k * MATTER_FLOATS);
     if (m.age) (out[k * MATTER_FLOATS + 13] = m.age.much), out.set(m.age.at, k * MATTER_FLOATS + 12 + NATURE_FLOATS);
   });
   return out;

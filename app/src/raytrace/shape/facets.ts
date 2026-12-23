@@ -2,7 +2,6 @@
  * A height field as few flat facets: every fold becomes a straight line from one corner point to the next, coarse where the sheet is calm,
  * fine where it was squashed. Edges are merged in the order of the error that makes (quadrics, Garland and Heckbert 1997).
  */
-import { cracksAlong, harmAt, nearBits, type Torn } from '../../crumple/cracks';
 export interface Facets { x: Float64Array; y: Float64Array; z: Float64Array; tris: Int32Array }
 
 /** `at`: height at mm. `step`: of the lattice it starts from. Stops when the next merge would be off by more than `off` mm, or at `least` corner points. */
@@ -165,11 +164,11 @@ function pinches(z: Float32Array, w: number, h: number, mm: number, tips: readon
   }
 }
 
-/** Print that cracked so near to a straight fold cracked along that fold, mm. */
-const CRACK_MM = 1.6;
+/** The straight folds of a refolded sheet: between which corner points, and how sharp (rad). */
+export interface FoldLines { x: Float64Array; y: Float64Array; edges: readonly { a: number; b: number; bend: number }[] }
 
-/** `z`: heights of a crumpled sheet above the table, w x h texels of `mm`; `crack`: distance to a crack there, mm; `pale`: to a line that is only paler; `fine`: `fineOf`. All as straight folds between flat facets. */
-export function* refolded(z: Float32Array, crack: Float32Array, w: number, h: number, mm: number, noise: (x: number, y: number) => number, rnd: () => number, pale?: Float32Array, fine = 1): Generator<void, { z: Float32Array; crack: Float32Array; pale?: Float32Array }> {
+/** `z`: heights of a crumpled sheet above the table, w x h texels of `mm`; `fine`: `fineOf`; `tell`: is given the folds. All as straight folds between flat facets. */
+export function* refolded(z: Float32Array, w: number, h: number, mm: number, noise: (x: number, y: number) => number, rnd: () => number, fine = 1, tell?: (folds: FoldLines) => void): Generator<void, Float32Array> {
   const W = w * mm, H = h * mm, n = w * h;
   const tap = (a: Float32Array, x: number, y: number): number => { const p = Math.min(w - 1.001, Math.max(0, x / mm - 0.5)), q = Math.min(h - 1.001, Math.max(0, y / mm - 0.5)), i = Math.floor(p), j = Math.floor(q), s = p - i, t = q - j, k = j * w + i; return (a[k] * (1 - s) + a[k + 1] * s) * (1 - t) + (a[k + w] * (1 - s) + a[k + w + 1] * s) * t; };
   const f = yield* facetsOf((x, y) => tap(z, x, y), W, H, STEP_MM * Math.max(0.7, fine), OFF_MM * fine * fine, 40), flat = z.slice(), edges = new Map<string, { a: number; b: number; gx: number; gy: number; bend: number }>();
@@ -234,24 +233,6 @@ export function* refolded(z: Float32Array, crack: Float32Array, w: number, h: nu
     out[k] = low + 0.5 * (up + Math.hypot(up, REST_MM));
   }
   yield;
-  // the cracks go along: what broke beside a straight fold broke along that fold; all others stay where they are
-  const onFolds = (crack: Float32Array): Float32Array => {
-    const moved = crack.slice(), most = crack.reduce((m, v) => Math.max(m, v), 0), torn: Torn[] = [];
-    for (const { a, b, bend } of edges.values()) {
-      if (bend < 0.12) continue;
-      const dx = f.x[b] - f.x[a], dy = f.y[b] - f.y[a], l = Math.hypot(dx, dy), parts = Math.max(1, Math.round(l / 1.2)), pts: number[][] = [], harm: number[] = [];
-      for (let i = 0; i <= parts; i++) {
-        const x = f.x[a] + (dx * i) / parts, y = f.y[a] + (dy * i) / parts;
-        let d = most;
-        for (let q = -CRACK_MM; q <= CRACK_MM; q += 0.5 * mm) d = Math.min(d, tap(crack, x + (dy / l) * q, y - (dx / l) * q));
-        pts.push([x, y]); harm.push(harmAt(d - 0.3 * mm)); // (between two texels a hair looks farther off than it is)
-      }
-      if (Math.max(...harm) > 0) torn.push({ pts, harm: harm.map((v, i) => Math.max(v, 0.6 * (harm[i - 1] ?? 0), 0.6 * (harm[i + 1] ?? 0))) });
-    }
-    // (what lay beside such a fold is on it now)
-    for (const { pts } of torn) nearBits(pts.slice(1).map((p, i) => [pts[i][0], pts[i][1], 0, p[0], p[1], 0] as const), w, h, 1 / mm, 1 / mm, (k) => { moved[k] = most; }, 0.45 * CRACK_MM);
-    nearBits(cracksAlong(torn, 7, false), w, h, 1 / mm, 1 / mm, (k, d) => { if (d < moved[k]) moved[k] = d; });
-    return moved;
-  };
-  return { z: out, crack: onFolds(crack), ...(pale ? { pale: onFolds(pale) } : {}) };
+  tell?.({ x: f.x, y: f.y, edges: [...edges.values()] });
+  return out;
 }

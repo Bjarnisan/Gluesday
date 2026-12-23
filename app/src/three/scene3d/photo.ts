@@ -32,6 +32,8 @@ export interface Lies {
   held?(u: number, v: number): number;
   /** Dents and creases it has kept (never in a crumpled card, which has its own). */
   kept?: Kept;
+  /** The part of its height that comes from a torn edge. */
+  tears?(u: number, v: number, edgeMm: number): number;
 }
 
 /** What a sheet has kept of how it was bent, at sheet mm (y up). */
@@ -106,7 +108,7 @@ export interface PhotoShape {
   /** All its swells and puckers as paper has them: flat faces and ridges, no round hills. In place. */
   asPaper(b: Grid, support: Grid, o: { thicknessMm: number; seed: number; held(X: number, Y: number): number }): Generator<void, void>;
   /** Height of a loose edge or corner from what the piece's own field says, mm: faint lift everywhere is none. */
-  lifted(mm: number): number;
+  lifted(mm: number, piece?: BuiltPiece): number;
   /**
    * The one place of a piece that stands clear, as height (mm) at sheet mm; null = it lies down. `at`: the highest place of its own lift
    * field, sheet mm, and `peak` what that says there, mm. `edge`: distance to the outline, + inside.
