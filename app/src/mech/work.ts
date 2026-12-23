@@ -88,11 +88,11 @@ export function openOrShut(p: Project, geo: Geo, r: Resolved, mech: Mech, open: 
   return done();
 }
 
-/** The card with everything put back: what is given away is never half open. The very same project when nothing was. */
-export function allShut(p: Project, geo: Geo): Project {
+/** The card with everything put back: what is given away is never half open. The very same project when nothing was. `except`: what stays. */
+export function allShut(p: Project, geo: Geo, except: (m: Mech) => boolean = () => false): Project {
   let q = p;
   for (const m of resolveMechanisms(p, geo).mechs) {
-    if (!isOpen(q, m.id)) continue;
+    if (!isOpen(q, m.id) || except(m)) continue;
     const r = resolveMechanisms(q, geo);
     const now = r.mechs.find((x) => x.id === m.id);
     if (now) q = { ...q, ...openOrShut(q, geo, r, now, false) };

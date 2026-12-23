@@ -24,6 +24,7 @@ export const SURFACES: { value: SurfaceKind; label: string }[] = [
   { value: 'none', label: 'Nothing (just the card)' },
   { value: 'wood', label: 'Wooden table' },
   { value: 'dark-wood', label: 'Dark wooden table' },
+  { value: 'grey-paper', label: 'Grey studio paper' },
   { value: 'cutting-mat', label: 'Cutting mat' },
   { value: 'linen', label: 'Linen cloth' },
   { value: 'kraft-desk', label: 'Kraft paper desk' },

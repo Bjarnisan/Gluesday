@@ -3,7 +3,7 @@
  * A photo of a card with its surroundings (raytrace/photo/places): one picture as the camera gives it, and with --alone one more with all but
  * the card black, as the comparisons with real photos want it (a card that lies only).
  *   node scripts/raytrace-places.mjs --out <folder> --name <file> [--angle table] [--set '{"yaw":-20}'] [--w 900] [--h 1200] [--spp 120]
- *        [--edit <file.js changing p, the project>] [--shot '{"pose":"standing"}'] [--things] [--take <number of the shot>] [--alone] [--raw (no noise filter)] [--turn <degrees the lamps go round the card>] [--base http://localhost:5473]
+ *        [--edit <file.js changing p, the project>] [--shot '{"pose":"standing"}'] [--things] [--wall] [--take <number of the shot>] [--alone] [--raw (no noise filter)] [--turn <degrees the lamps go round the card>] [--base http://localhost:5473]
  * Prints where the card's corners are (0..1 of the picture), the lamps, and a hash of the picture.
  */
 import { chromium } from 'playwright-core';
@@ -27,7 +27,7 @@ try {
   await page.waitForFunction(() => window.__engine && window.__engine.getProject(), null, { timeout: 120000 });
   await page.waitForFunction(() => window.__engine.getProject().layers.length > 0, null, { timeout: 60000 }).catch(() => console.log('(an empty card)'));
   await page.evaluate(() => window.__engine.whenIdle());
-  const r = await page.evaluate(async ({ angle, w, h, spp, edit, set, shot, things, alone, turn, raw, take }) => {
+  const r = await page.evaluate(async ({ angle, w, h, spp, edit, set, shot, things, wall, alone, turn, raw, take }) => {
     // (the dev server gives a file that was changed another address: the copy that the page itself has is meant)
     const pageCopy = (path) => import(performance.getEntriesByType('resource').map((e) => e.name).filter((n) => n.includes(path)).pop() ?? path);
     const { openStudio } = await pageCopy('/src/raytrace/photo/session.ts'), cam = await pageCopy('/src/raytrace/photo/camera.ts'), { RayTracer } = await pageCopy('/src/raytrace/tracer.ts');
@@ -47,7 +47,7 @@ try {
       return own.call(this, rt, ...more);
     };
     const a = { ...cam.anglesOf(shot).find((x) => x.id === angle), ...set }, s = await openStudio(p, undefined, undefined, shot), t0 = performance.now();
-    const img = await s.take(a, { width: w, height: h, samples: spp, things, take });
+    const img = await s.take(a, { width: w, height: h, samples: spp, things, wall, take });
     const took = Math.round(performance.now() - t0), mm = 25.4 / p.canvas.dpi, W = p.canvas.widthPx * mm, H = p.canvas.heightPx * mm, c = seen.camera;
     const at = [[0, 0], [W, 0], [W, H], [0, H]].map(([x, y]) => { const d = [x - c.eye[0], y - c.eye[1], 0.3 - c.eye[2]], f = dot(d, c.forward); return [0.5 + dot(d, c.right) / dot(c.right, c.right) / f / 2, 0.5 + dot(d, c.down) / dot(c.down, c.down) / f / 2]; });
     const png = async (mask) => {
@@ -60,7 +60,7 @@ try {
       return btoa(str);
     };
     return { took, at, card: [W, H], eye: c.eye, shot: take && { ...(await pageCopy('/src/raytrace/photo/casual.ts')).lightOf(p.id, take.n), shadow: (await pageCopy('/src/raytrace/photo/places/shadow.ts')).shaded(p.id, take.n) }, lamps: seen.lights, png: await png(), alone: alone && !shot ? await png(at) : null };
-  }, { take: arg('take', null) === null ? undefined : { n: +arg('take', 0) }, raw: process.argv.includes('--raw'), turn: +arg('turn', 0), angle: arg('angle', 'table'), w: +arg('w', 900), h: +arg('h', 1200), spp: +arg('spp', 120), edit: edit && readFileSync(edit, 'utf8'), set: json('set', {}), shot: json('shot', null), things: process.argv.includes('--things'), alone: process.argv.includes('--alone') });
+  }, { wall: process.argv.includes('--wall'), take: arg('take', null) === null ? undefined : { n: +arg('take', 0) }, raw: process.argv.includes('--raw'), turn: +arg('turn', 0), angle: arg('angle', 'table'), w: +arg('w', 900), h: +arg('h', 1200), spp: +arg('spp', 120), edit: edit && readFileSync(edit, 'utf8'), set: json('set', {}), shot: json('shot', null), things: process.argv.includes('--things'), alone: process.argv.includes('--alone') });
   const file = join(out, `${name}.png`), bytes = Buffer.from(r.png, 'base64'), short = (k, v) => (typeof v === 'number' ? +v.toPrecision(4) : v);
   writeFileSync(file, bytes);
   if (r.alone) writeFileSync(join(out, `${name}-alone.png`), Buffer.from(r.alone, 'base64'));
