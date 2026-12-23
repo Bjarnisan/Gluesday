@@ -48,7 +48,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | CUT | 47 | 84 | 1 | 30 | 21 | 0 | 0 | 0 | 6 | 0 | 189 | 48 | 141 |
 | SKL | 19 | 21 | 0 | 21 | 4 | 0 | 0 | 1 | 8 | 0 | 74 | 15 | 59 |
 | PAP | 16 | 30 | 0 | 3 | 13 | 0 | 0 | 0 | 1 | 0 | 63 | 13 | 50 |
-| GLU | 24 | 48 | 7 | 68 | 5 | 0 | 0 | 0 | 0 | 0 | 152 | 52 | 100 |
+| GLU | 25 | 47 | 7 | 68 | 5 | 0 | 0 | 0 | 0 | 0 | 152 | 52 | 100 |
 | CLR | 8 | 13 | 0 | 13 | 0 | 0 | 0 | 0 | 0 | 0 | 34 | 5 | 29 |
 | RND | 86 | 64 | 5 | 8 | 13 | 0 | 0 | 1 | 4 | 1 | 182 | 48 | 134 |
 | TXT | 10 | 4 | 4 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 19 | 7 | 12 |
@@ -57,7 +57,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 0 | 8 | 7 | 1 | 121 | 38 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 0 | 8 | 0 | 0 | 50 | 13 | 37 |
 | NFR | 50 | 20 | 2 | 39 | 3 | 1 | 2 | 33 | 4 | 0 | 154 | 22 | 132 |
-| **Total** | **503** | **401** | **24** | **259** | **62** | **2** | **2** | **52** | **32** | **2** | **1339** | **318** | **1021** |
+| **Total** | **504** | **400** | **24** | **259** | **62** | **2** | **2** | **52** | **32** | **2** | **1339** | **318** | **1021** |
 
 The counts are from 23 Dec: every row of the area sections and every line of their Superseded lists, counted by its Status word and its area prefix by a script. *Built* (RND-180, UI-123) is not a status word yet; those rows are counted in a column of their own.
 
@@ -216,7 +216,7 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **PAP-61** · Watercolour edges read as wet paint, not as blur (owner: 21 Dec round 2): not seen at 800 %; the hard cauliflower blooms are subtle in the demo picture (little flat colour);
 - **PAP-62** · Water slider, Dry to Wet (owner: 21 Dec round 2): the owner has not seen the slider against the painted pictures.
 
-**Glue, layer contact, glitter and stickers (GLU)**: 48 rows
+**Glue, layer contact, glitter and stickers (GLU)**: 47 rows
 
 - **GLU-004** · Foam pads and hot glue lift pieces: See the row for what is still missing.
 - **GLU-007** · Tape responds to Pressing and Placing (owner: build order): no separate Pressing ('Rubbed down') or Placing channel exists, and the skill effect is not seen in a browser since 20 Dec.
@@ -258,7 +258,6 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **GLU-128** · Glitter and sticker answers confirmed (owner: owner decisions build, docs/DECISIONS.md): The pour-again chip, ridges under paper, star glints and stickers are not built.
 - **GLU-134** · Glitter flakes vary in colour and a few flash white (owner: this session): See the row for what is still missing.
 - **GLU-135** · How well tape is laid and torn depends on the skill level (owner: this session): See the row for what is still missing.
-- **GLU-136** · The edge of the glue is not a clean line (owner: this session): no test covers the feathered edge under a blow; the blow ignores the feathered map.
 - **GLU-138** · Materials differ in glitter stickiness; tape is slippery (owner: this session): tissue is tested ('the surface changes what stays…', cling class 1); cardboard has no test; watercolour is tested only against itself (fine flakes stay more than chunky,...
 - **GLU-139** · Glitter moves with the glue it was poured on (build of GLU-124) (owner: this session): See the row for what is still missing.
 - **GLU-140** · Hot glue strings are long, and how many and how long depends on the skill level (build of GLU-123) (owner: this session): See the row for what is still missing.
@@ -3059,7 +3058,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Evidence: Built 22 Dec: app/src/papermill (sheets.ts, maps.ts, actions.ts, ui/DeskPaper.tsx), unit tests papermill/__tests__/sheets.test.ts. Headless: click to sheet 250 ms (longest task 229 ms), export after reopening identical pixel for pixel, three and raytrace seen tilted. Missing: a card with a photo background takes no sheet texture; a piece pasted into another card loses its sheet; not compared side by side with a photo of real handmade paper; the owner has not seen it.
 ## Glue, layer contact, glitter and stickers (GLU)
 
-Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 152 requirements (24 met, 48 partly met, 7 in progress, 68 designed, 5 planned).
+Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 152 requirements (25 met, 47 partly met, 7 in progress, 68 designed, 5 planned).
 
 **GLU-001 · Glue effects such as smears** — *Met* · user
 
@@ -4073,12 +4072,11 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: at Daycare a strip has many wrinkles and creases and ragged, uneven torn ends and a crooked line; at God-like it is flat, straight and cleanly cut; every level in between lies between them; same strip, same look every time (deterministic).
 - Evidence: Built 19 Dec, extended 20 Dec (BUILT, NOT SEEN IN A BROWSER after the 20 Dec extension). glue/tapeSkill.ts is the skill table (tapeHand(skill), values at Daycare / Kindergarten / Weekend / Master, every one x beyondHumanScale so exactly 0 at God-like): torn-end raggedness x2.4/1.7/1/0.45; scissors wobble 1.4/0.9/0.35/0.08 mm; cut/tear jaggedness (polyline of snips along the end) 1.3/0.85/0.35/0.07 mm; end angle x3/2/1/0.3; long-edge waviness 1.1/0.7/0.3/0.07 mm; taper of the width from one end to the other 1.6/1.0/0.4/0.08 mm (signed by seed: strip pulled at an angle); uneven-pressure slope 0.34/0.24/0.13/0.04 (broad stretched/bunched patches in the shading normal); tip curl x1.9/1.5/1/0.7 (the tips only, the glued underside stays flat, the flat cast shadow hc=0.012 is untouched); air bubbles 2.4/1.6/0.8/0.2 per strip on every tape kind; wrinkles per 40 mm 6/4/2/0.5, strength 1.6/1.3/0.9/0.5, up to 8 (shader array widened 2 to 6 to 8, crease width grows with strength), and each wrinkle may come with a parallel neighbour (bunched film, chance 0.7/0.5/0.25/0.05). Paper tape (masking, washi) tears fibrous and gets fibre length x tear; clear and vinyl cut straighter; duct tape tears along a weft thread, its steps and threads scale with the skill and its ends gain a small jag. At God-like both ends are straight square scissors cuts, nothing is lifted, bubbled, wrinkled, tapered or pressed unevenly. The skill is read once when a Tape-tool strip is laid and stored as TapeLayer.laid = {v:1, skill} (version seam kept). The automatic tape-corners strips now follow the skill too: gluePass.drawPieceOverlay builds their spec with tapeHand(piece ladder skill) (look.cut.skill), so a Daycare piece is taped with ragged, crooked, wrinkled strips and a God-like piece with clean ones. Every random choice is a hash of the layer seed. Tests: glue/__tests__/tapeSkill.test.ts (every table value monotone and 0 at God-like; ends more uneven at Daycare than Master for masking/washi/clear/duct; monotone for one strip; God-like profile exactly 0; wrinkle and bubble counts monotone and deterministic; taper/pressure/curl monotone; auto strips are specced with the piece hand and are rougher at Daycare, clean at God-like - the wiring check reads the source of gluePass because the pass needs WebGL); src/glue, src/render (except a mojibake failure in the other agent's edgeOcclusion text test) and tsc pass. Looked at in the running app on 19 Dec only, before the extension (masking strips at 0/.5/.75/1: Daycare ragged ends and thin creases). Not done / not seen: the 20 Dec shader changes (taper, pressure patches, wider creases, 8-slot array, bubbles on opaque tapes) were not looked at in a browser or compared with the photos, so the numbers are first guesses; no crossed or twisted strips; no lay rotation of the whole strip (the crooked lay is shown as taper and end angle, not a rotated layer); the skill is not shown on the layer in the panel; bubbles on opaque tape only tilt the shading (no rim).
 
-**GLU-136 · The edge of the glue is not a clean line** — *Partly met* (owner: this session) · user
+**GLU-136 · The edge of the glue is not a clean line** — *Met* (owner: this session) · user
 
 - "The edges of the glue is too precise." Glitter along the border of a glue stroke thins and breaks up unevenly (specks, notches) instead of stopping on the outline.
 - Check: after a pour and a blow, the rim of a glued band has bare notches and sparse specks, not a crisp edge; God-like (patchiness 0) keeps the clean edge.
-- Evidence: Built 19 Dec. `patch.ts featherGlueEdges` thins the baked density map near the glue rim (24 probes in 3 rings 0.5 / 1.1 / 1.8 mm, reach set by a mid-scale noise); used by the pour. The computed blow (`glitter/sim2/blow2.ts`, where a flake lands on wet glue) asks the patch noise directly (`densityOf(patchNoise(…))`), not this feathered map, so a flake blown back onto the rim can stick in a notch. Looked at in the running app: rim ragged. Tests: `patchy.test.ts` and the glitter suite (276+) pass. Not tested: a numeric test of the rim raggedness.
-- Missing: no test covers the feathered edge under a blow; the blow ignores the feathered map.
+- Evidence: Built 19 Dec. `patch.ts featherGlueEdges` thins the baked density map near the glue rim (24 probes in 3 rings 0.5 / 1.1 / 1.8 mm, reach set by a mid-scale noise); used by the pour. 23 Dec: the rule is one function, `featherAt`, which the computed blow (`glitter/sim2/blow2.ts` `stick`, `rimAt`) now applies too, per card cell, only where the glue is patchy, so God-like keeps its clean edge. Test `glitter/sim2/__tests__/glueRim.test.ts`: glitter blown over a 12 mm glue band (3 seeds); the share of the 0.6 mm along the rim that holds a flake, against the share inside, is 0.57 at Daycare and 0.65 at Weekend crafter (limit 0.75; 0.86 before, when the test failed) and 0.86 at God-like (at least 0.8). Pours and God-like blows keep their bytes. Close-ups before and after at three levels: `docs/research/glitter-rim/`.
 
 **GLU-137 · Edge build-up between layers is thin and depends on the blow angle** — *Met* (owner: this session) · user
 
