@@ -5,6 +5,7 @@ import { createProject } from '../../model/factory';
 import type { PaperParams } from '../../model/types';
 import type { GLKit } from '../../render/glkit';
 import { CardTearTex } from '../../render/cardTearTex';
+import { cardEdgeAt } from '../cardEdgeAt';
 import { cardEdgeField, type CardEdgeField } from '../cardEdgeField';
 import { TORN_LINE_BIAS } from '../rasterize';
 
@@ -51,6 +52,18 @@ describe('the torn edge of the card for the graphics card', () => {
     }
     expect(seen).toBeGreaterThan(3000);
     expect(strip).toBeGreaterThan(100);
+  });
+
+  for (const shaped of [false, true]) it(`${shaped ? 'as one picture' : 'as four strips'}: read in numbers it says the same, also between the texels`, () => {
+    const t = tear(), field = cardEdgeAt({ ...t, shaped, torn: true });
+    let seen = 0;
+    for (let y = -20.3; y < H + 20; y += 7.1) for (let x = -20.3; x < W + 20; x += 7.1) {
+      const line = away(t.rings, x, y), skin = away(t.front, x, y), r = field(0, x, y), end = field(1, x, y) + TORN_LINE_BIAS;
+      if (Math.abs(line) < 15) expect(Math.abs(r - line), `${x},${y} outline`).toBeLessThan(0.5);
+      if (line > 1 && Math.abs(skin) < 12) (expect(Math.abs(end - Math.min(skin, line)), `${x},${y} end of the skin`).toBeLessThan(0.7), seen++);
+      if (line > 40 && skin > 30) expect(end, `${x},${y} far from the tear`).toBeGreaterThan(20);
+    }
+    expect(seen).toBeGreaterThan(150);
   });
 
   it('is made once per card; while a slider is dragged the old one stays until the hand rests', async () => {

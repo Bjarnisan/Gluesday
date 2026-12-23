@@ -1949,7 +1949,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: 22 Dec, "Yes, wider everywhere" (owner, see CUT-179); worked out from it: the card's strip was a guess in Standard only.
 - Check: Turn the table on, choose a torn card edge and change paper and skill. The outline reaches the card's rectangle and never goes beyond it; pieces, glue and shadow end at it; a crumpled or burnt card keeps it.
 - Evidence: `app/src/cut/cardTear.ts`, `app/src/build/cardEdgeField.ts`, `app/src/render/cardTearTex.ts`, `app/src/render/shaders/cardTear.ts`. Tests: `cardTear.test.ts`, `cardEdgeField.test.ts`, `cornerKeep.test.ts`. Exported pictures of cards with the other edges, before and after: the same, except single pixels that differ by 1 of 255.
-- Note: Missing: 3D paper, Ray traced and its photo (there the card is a plain rectangle), print, the cut-out sheet and folding cards, whose fold is never torn. A card with no picture on it counts as dyed through, so its strip is narrow and only a little paler.
+- Note: The photo: CUT-197. Missing: the pale strip in 3D paper and Ray traced (the outline is there), print, the cut-out sheet and folding cards, whose fold is never torn. A card with no picture on it counts as dyed through, so its strip is narrow and only a little paler.
 
 **CUT-181 · A white border stops the torn strip before the picture** — *Met* (owner: team/card-tear) · deduced
 
@@ -1973,7 +1973,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: 23 Dec, task for CUT-190.
 - Check: A heart at each of the five levels; a stamp edge at Daycare and at God-like; a torn heart.
 - Evidence: `app/src/cut/cardOutline.ts`; `cardOutline.test.ts` measures the distance from the drawn line and the spread of the holes.
-- Note: One outline for all who ask. A stamp edge ignores the chosen edge tool: it is always punched. In 3D paper, Ray traced and the photo a torn card has its torn outline, but not yet the pale band and the thin rim of a tear: that shows on coloured or printed card.
+- Note: One outline for all who ask. A stamp edge ignores the chosen edge tool: it is always punched. In 3D paper and Ray traced a torn card has its torn outline, but not yet the pale band and the thin rim of a tear: that shows on coloured or printed card. The photo has them (CUT-197).
 
 **CUT-192 · Pieces over the card's edge** — *Partly met* (owner: team/card-shapes) · user
 
@@ -2019,6 +2019,15 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/cut/snips.ts` (stroke ends, one list of errors, one way round a curve), `app/src/cut/scissors.ts` (share of big bumps kept). Test: `strokes.test.ts`. Corners of 5 degrees and more on a circle: 16-22 on five real child-cut ones; ours 16-22 at Kindergarten (before 27-40), 10-15 at Weekend crafter, 2-3 at Master paper artist, 0 at God-like, whose cuts did not change.
 - Evidence: Whatever the shape, no point of a cut is lost or further from the wanted line than the worst slip of the tool at that level: `app/src/cut/giveWay.ts` (stroke ends that give way to each other cannot make the errors grow) and `app/src/cut/net.ts` (a counted safety net under all eight tools). Test: `everyCut.test.ts` (the shape kit, the cat, the hands, letters of every font; CUTS=... makes a long run).
 - Note: The real samples are few: five circles and three leaves by one child, one quick and one careful adult cut, and no Daycare sample, so Daycare is set by the older notes. The rates of tags, slits and big bumps the owner approved on 22 Dec are kept.
+
+**CUT-197 · In a photo the card's torn edge is torn paper** — *Met* (owner: team/scissor-strokes) · deduced
+
+- Where the printed skin came away from a torn card the sheet is thinner, with a ragged edge where the skin ends and loose fibres at the rim, by the same numbers as a torn piece. A printed, glossy or foil card shows its white core there; paper dyed right through is only a little paler. A torn card with a shape has it too. A card with any other edge, and the sheet of the live view, stay as they were.
+- Source: 23 Dec, deduced from the owner's wish for more realism in the final picture, and from CUT-180.
+- Check: Photograph a torn card in white, red, with a dark picture and in foil, close to its edge (`app/tests/shapes/tornPhotos.mjs`).
+- Evidence: `app/src/build/cardEdgeAt.ts` (the lines of the tear in numbers), `app/src/raytrace/shape/bare.ts` (bare paper), `app/src/three/scene3d/build.ts` (cardSheet). Tests: `rim.test.ts` "a torn card in a photo", `cardEdgeField.test.ts`.
+- Evidence: Torn outlines have hardly any square steps left (less than a fifth of them): a fibre skip leans over some hundredths of a millimetre to a few tenths (`fibreSkips` in `app/src/cut/tornLine.ts`). Test: `tornLine.test.ts` "fibre skips lean". All torn pieces and cards changed a little by it.
+- Note: A torn foil piece still shows its strip in the foil's own colour when nothing is printed on it; the card shows the white core.
 
 ### Superseded in CUT
 
