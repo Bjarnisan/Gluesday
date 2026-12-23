@@ -12,6 +12,7 @@ import { NewProjectDialog } from '../../../dialogs/NewProjectDialog';
 import { OpenProjectDialog } from '../../../project/OpenProjectDialog';
 import { ReferenceLibraryView } from '../../../references/ReferenceLibrary';
 import type { SurfaceFixture } from '../coverageKit';
+import { ReportDialog } from '../../../diag/ReportDialog';
 import { setCard } from './_project';
 
 const noop = () => {};
@@ -80,5 +81,6 @@ export const surfaces: SurfaceFixture[] = [
     ],
   },
   { id: 'dialog:references', title: 'References', render: () => <ReferenceLibraryView onClose={noop} /> },
+  { id: 'dialog:report', title: 'Send error report', render: () => <ReportDialog opts={{}} onClose={noop} initialData={LOG} /> },
   { id: 'dialog:crash-log', title: 'Crash log', render: () => <LogViewer opts={{ session: 's1' }} onClose={noop} initialData={LOG} /> },
 ];

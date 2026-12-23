@@ -521,6 +521,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       await breathe();
       if (on?.signal?.aborted) throw givenUp();
     };
+    // (a picture of 700 px or less is a preview: its hot glue keeps the quick shapes, so its glue, pressed pieces included,
+    // differs a little from the photo's, which is laid by the slow solver first)
     const { w, h, top, rig, lamps, body, more: besides, sides, angles: ready, gain, beside, lay } = this.photoFolded ? await this.photoPosed(this.photoFolded, rest, light) : await this.photoFlat(input, rest, light, Math.max(width, height) > 700 ? on : undefined), long = Math.max(width, height);
     const from = (a: PhotoAngle, aspect: number): { camera: RtCamera; pxPerMm: number; seen: number } => {
       const camera = aim(a, w, h, top, aspect, lamps.key?.dir[0], body, this.photoFolded ? undefined : reachOf(input.project), besides), px = aspect > 1 ? long : long * aspect;
@@ -784,9 +786,12 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   private standardScene(input: RenderInput, reg: Region): Frame {
     const { ambient, envFrame, clip, cardScissor, stats } = this, kept = { ...stats };
     const f = this.makeFrame(reg.w, reg.h);
+    // (a film keeps its picture until its project changes: it must not take an older outline, CardTearTex.of `later`)
+    this.outlineNow = true;
     try {
       super.drawScene(input, reg, f);
     } finally {
+      this.outlineNow = false;
       Object.assign(this, { ambient, envFrame, clip, cardScissor });
       Object.assign(stats, kept);
     }

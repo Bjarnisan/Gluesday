@@ -4,13 +4,15 @@
  */
 import { bakeLines, bakeSheet } from './bake';
 import { decodeSheet, encodeSheet } from './format';
-import { storyOf, type Marks, type StoryFrame } from './story';
+import { MOST_POINTS, storyOf, type Marks, type StoryFrame } from './story';
 
 export interface StoryJob {
   do: 'story';
   w: number;
   h: number;
   seed: number;
+  /** Of the card's paper. */
+  thicknessMm: number;
   /** How much stiffer the glued pieces make the card, 0..255, and where the paper has a white core (first row = top of the card). */
   solid: { w: number; h: number; data: Uint8Array };
   /** How much there is to see that stays on (survey.ts), on the same cells. */
@@ -32,6 +34,8 @@ export type StoryMessage =
   | { is: 'marks'; marks: Marks }
   /** The fold lines of the ball (bake.ts). */
   | { is: 'lines'; lines: ReturnType<typeof bakeLines> }
+  /** So much of the work is done, 0..1 (only when nobody watches: then there is nothing else to see). */
+  | { is: 'far'; share: number }
   | { is: 'done'; bytes: Uint8Array };
 
 const self_ = self as unknown as { onmessage: (e: MessageEvent<StoryJob | BakeJob | HurryJob>) => void; postMessage(m: unknown, t?: Transferable[]): void };
@@ -56,11 +60,12 @@ self_.onmessage = ({ data: job }) => {
 
 async function story(job: StoryJob): Promise<void> {
   const { w, h } = job;
+  let told = 0;
   hurried ||= !!job.hurry;
   const at = (g: StoryJob['solid']) => (x: number, y: number) =>
     g.data[Math.min(g.h - 1, Math.max(0, Math.floor((0.5 - y / h) * g.h))) * g.w + Math.min(g.w - 1, Math.max(0, Math.floor((x / w + 0.5) * g.w)))] / 255;
   const it = storyOf(
-    { w, h, seed: job.seed, solid: at(job.solid), sight: at(job.sight) },
+    { w, h, seed: job.seed, thicknessMm: job.thicknessMm, points: hurried ? MOST_POINTS.unseen : MOST_POINTS.watched, solid: at(job.solid), sight: at(job.sight) },
     (frame) => self_.postMessage({ is: 'frame', frame } satisfies StoryMessage, [frame.pos.buffer]),
     {
       sheet: ({ mat, tris }) => self_.postMessage({ is: 'sheet', mat, tris } satisfies StoryMessage),
@@ -69,6 +74,11 @@ async function story(job: StoryJob): Promise<void> {
         if (!ball || hurried) return;
         const lines = bakeLines({ w, h, mat, tris, bend, z: new Float32Array(mat.length / 2), peak, rest: peak, core: job.core }, LINES_PX);
         self_.postMessage({ is: 'lines', lines } satisfies StoryMessage, [lines.data.buffer]);
+      },
+      far: (share) => {
+        if (!hurried || share < told + 0.02) return;
+        told = share;
+        self_.postMessage({ is: 'far', share } satisfies StoryMessage);
       },
       marks: (marks) => self_.postMessage({ is: 'marks', marks } satisfies StoryMessage),
     },

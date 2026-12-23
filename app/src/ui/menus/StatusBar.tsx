@@ -64,7 +64,9 @@ export function StatusBar() {
       ? 'Checking the AI helper…'
       : health === null
         ? "The AI helper isn't running.\nRestart Gluesday to start it. Click for details."
-        : [
+        : health.ai === false
+          ? 'The AI part is not installed on this computer.\nEverything else works. Click for details.'
+          : [
             ...(warming ? ['The AI helper is getting ready (cut-out and edge cleaner): a moment'] : []),
             `Running on the ${health.gpu ? 'graphics card' : 'processor'}`,
             ...models.map(([k, m]) => `${AI_PART_NAMES[k] ?? k}: ${m.available ? (m.loaded ? 'loaded' : 'ready') : 'not installed'}`),

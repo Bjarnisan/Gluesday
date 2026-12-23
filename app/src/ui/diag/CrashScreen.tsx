@@ -13,8 +13,9 @@
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { getLogger, stackOf } from '../../diag/log';
-import { currentSessionId } from '../../diag/session';
-import { buildId, buildInfo } from '../../diag/buildInfo';
+import { currentSessionId, listSessions } from '../../diag/session';
+import { browserName, buildId, buildInfo } from '../../diag/buildInfo';
+import { reportDetails, reportUrl } from '../../diag/report';
 import { downloadText, entriesToRecords, recordsToText, type LogRecord } from '../../diag/logSource';
 import type { FatalResult } from '../../diag/fatal';
 import { ASK_LOG_QUESTION, ASK_LOG_WHY, autosaveLine, errorDetailsText } from './text';
@@ -138,6 +139,18 @@ export function CrashScreen(props: { error: unknown; componentStack: string | nu
     window.setTimeout(() => setCopied('no'), 2500);
   };
 
+  /** The filled-in report opens on GitHub, where it can be read and changed before it is sent. */
+  const sendReport = () => {
+    let names: string[] = [];
+    try {
+      names = listSessions().flatMap((s) => [s.project?.name ?? '', s.project?.savedName ?? '']);
+    } catch {
+      /* none known */
+    }
+    const details = reportDetails({ build: buildId(buildInfo()), browser: browserName(navigator.userAgent), error: message, stack: stackOf(props.error) ?? null, records: sessionRecords(), names });
+    window.open(reportUrl('Something came unglued. What I did just before: ', details), '_blank', 'noopener');
+  };
+
   const saveLog = () => {
     const lg = getLogger();
     downloadText(`gluesday-log-${lg.session}.txt`, recordsToText(sessionRecords()));
@@ -176,6 +189,9 @@ export function CrashScreen(props: { error: unknown; componentStack: string | nu
           <div className="dg-cs-actions">
             <Chip seed={23} onClick={() => setShowLog(!showLog)} expanded={showLog} controls={`${uid}-log`}>
               {showLog ? 'Hide the log' : 'View log'}
+            </Chip>
+            <Chip seed={29} onClick={sendReport}>
+              Send error report
             </Chip>
             <Chip seed={37} onClick={() => void copyDetails()}>
               {copied === 'yes' ? 'Copied!' : copied === 'failed' ? "Couldn't copy" : 'Copy error details'}

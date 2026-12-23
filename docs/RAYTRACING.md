@@ -310,6 +310,9 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   are sharp, more so near a corner point, soft ones stay bends, and a third of what the facets left out comes back as slow waves. Where folds meet the
   sheet is pinched to a point with one to three short arms (`pinches`, seeded, not simulated); they never change how high the sheet stands over
   more than 3.5 mm, and paper that comes down to the table lies on it. Cracks in the print move onto the straight fold they belong to.
+  All these sizes are for card and shrink in thinner paper (`fineOf`: tissue half), as the ball itself has more and finer folds there (`crumple/story.ts` `stepFor`).
+  Folds in white look softer than real ones, but are not wider: light changes to dark over 0.64 mm (middle value; half of them 0.53 to 0.92), on
+  a photo of real white paper over 1.12 (0.67 to 1.73), both brought to the same sharpness. So they stay as they are.
 - `onGlue.ts`: a bead is laid with a flat top and then drawn up into a dome (`matter/bead.ts`). Poured glitter was drowned in it: films now ride up on
   the dome, and paper and craft things press it flat under them.
 - Clear film gets no side (it was a dark line), and the cloth threads painted at the torn ends of duct tape go whole: their thick bits stayed as loose crumbs.
@@ -408,8 +411,12 @@ with the processor almost fully taken by other programs; they have not been repe
   `light: { second: 0 }` beside a shot number turns the second lamp off. **Measure shadows only in real shots, on a card as the program glues it**: pieces lifted by hand
   and light without a shot number gave numbers three to four times too good.
 - **The darkest places** (`black.ts`). In 108 photos of cards and paper the darkest thousandth, hundredth and twentieth of the picture are at 9, 18 and 36 of
-  255; ours were at 22 to 39 and up, grey fog. More shadow is not the cure: the camera sets its black. After a shot is traced, `blackOf()` looks for its
+  255. But most of those have something black in them (print, a pen, a dark table). In 22 where nothing is black and the darkest place is a shadow at the paper it is at 37, half of them
+  between 27 and 50; a white card of ours is at 41, so nothing is missing there. After a shot is traced, `blackOf()` looks for its
   darkest places and takes part of that away, only below middle grey (`PIVOT`), so white and mid tones stay to a tenth of a step. A black card keeps its paper.
+- **The dark end of the curve** (`photo/wgsl.ts` `straight`). Below middle grey a shot goes down more gently than it did (and than `take: null` still does): with the steep end, black paper came
+  out at 0.010 of white where a real one has 0.019, and a shadow that keeps a tenth of the light kept a twentieth. White moves by less than a tenth of a step in the curve itself. The copy of the curve
+  in `places/shade.ts`, by which the second lamp and the shadows from outside are judged, is the old one on purpose: it is the stricter of the two by about 0.3 % on white paper.
 - **Camera** (`camera.ts`). Four ready angles. The distance follows from the card, and the camera stands on the side the light comes
   from, so that it falls across the card (against a low window the table glares and colours go pale). `bright` is the exposure: the
   brightest part of a white card is about 245 of 255 and nothing is clipped, as a phone does it with a white subject. The shoulder of the
@@ -536,7 +543,18 @@ There is no quick sketch of a standing card or a calendar: the frame shows a spi
 
 ### Photo quality: paper as a body
 
-Only in photo quality (`RayTracer.create('photo')`); the live shader has nothing of it. All of it is in `raytrace/matter/`.
+Only in photo quality (`RayTracer.create('photo')`), but for old and wrinkled paper: those two are in the live shader as well. All of it is in `raytrace/matter/`.
+
+**Old paper** (`matter/age.ts`, the Ageing of the card and of each piece): the photo never read it, so an old sheet was as new. Now it goes slowly from pale to
+brown, further along the edges and some centimetres in from them, with a few damp stains, uneven fibres and specks; blotches of 3 to 15 mm are faint and soft, as on
+a letter of 1778 (hard ones, as on paper soaked in tea, read as camouflage). Strengths measured on photos of old kraft and of old sheets; the numbers stand in
+the file. Each layer of noise lies turned another way and bent by a slower one: straight on their grid, stains ended in long sides and square corners. The live view
+takes the same law and the same stains (`/*AGED*/` in `surface.ts`; a photo ages the bare sheet inside `body.ts` instead).
+
+**Wrinkled paper** (`smoothed.ts`, the Wrinkle of the card and of each piece; live and photo): every sheet is a piece of one large sheet, 300 mm wide, that the
+crumpling (`src/crumple`) worked out beforehand; each is cut from another place of it and turned another way. `scripts/smoothed-sheet.mjs` makes its picture
+(`smoothed.png`, 1.2 MB, fetched the first time a tracer starts): slopes, and where the print broke. It is light and shade only: the sheet stays flat, and so
+do its edge and its shadow. Before, the facets of the 3D paper mode were tried: in a photo they looked like broken glass and repeated.
 
 - **Which matter a body has** is one word, `RtMaterial.matter`, and one small table, `table.ts`. Whoever makes a new body picks a word.
 - **Light walks inside the sheet** (`body.ts`). It goes in, is turned at every fibre and comes out beside the point it went in, on the back,
@@ -570,6 +588,11 @@ times a live one.
 - Masking tape has its crepe as real relief (`crepe()`), not as painted light: fine wavy ridges across the strip, everywhere, 2 to 3 mm long,
   that run into each other (reference 07 crepe-roll-texture, compared at the same number of pixels per mm). Single folds on a flat strip looked like brown marks, folds in fixed columns stood in rows. For a photo the app's picture of a tape is painted as if
   the lamp hung straight above; the photo's own light does the rest.
+- **The noise filter is told how unevenly dye and ink were taken up** (`dyeSeen`). Before, it took that for noise: printed green kept 65 % of its finest grain at 600 samples, brown 72 %;
+  now 86 and 95 % (measured against a separate picture of 3000 samples; dyed, white and torn paper kept 91 to 100 % all along). Without a filter 3000 samples still have twice as much noise as fibre.
+- **Very best** is 3000 dots and 1200 samples: 7 minutes on the RTX 3080 with nothing else on it (1:41 of that before the first light, for a card with hot glue). It was 3600 dots and 2500 samples, about
+  27 minutes, and looked no different. More bounces (40), no limit on bright light, finer meshes, marks painted twice as fine and loose fibres on the faces were tried at 600 samples and changed nothing one sees.
+- **Ink-jet print is made of drops** (`matter/drops.ts`, photos only). Cyan, magenta, yellow and black each lie in round drops, 600 places to the inch, in an even but irregular order (blue noise, 1024 x 1024 texels under the print noise in `walkTex`). Dark colours get some black, pale greys are thin black. The share an ink covers is solved so that the mean colour stays: against perfectly even ink the demo's tree and bauble are within 1.5 % per colour. `SAME` in that sum says how often light leaves through the drop it came in through; it was found by comparing means, so measure again if a drop's colour or size changes. Each ink also has weak bands and thin places of its own (`OWN_INK` in `matter/body.ts`): stronger, and dark green looks like moss at arm's length. The grain belongs to the piece: it moves and turns with it, and is the same at every photo size. Laser, newsprint and riso prints keep their own rules (`matter/print.ts`).
 - **The noise filter** treats two colours on one sheet as an edge (`COLOUR_EDGE`). Without it a red line grew along the tree's trunk. In a photo with a number of a shot it fits the paper's surface over
   9 x 9 dots (`WIDE_FIT`), and weighs how light a dot is as it is seen, on the colour of the paper (`eyeOf`): in light alone (seen, divided by the paper's colour) dark red card has next to no green to
   divide by, every small gleam counted as something real, and stayed as a lone bright dot.

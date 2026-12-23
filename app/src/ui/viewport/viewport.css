@@ -164,9 +164,11 @@
   background: var(--ui-panel, #f6f0e2); color: var(--ui-ink, #2b2620); box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
 }
 .vp-refining {
-  position: absolute; left: 12px; bottom: 12px; z-index: 5; padding: 3px 9px; font-size: 13px; pointer-events: none;
+  position: absolute; left: 12px; bottom: 66px; z-index: 5; padding: 3px 9px; font-size: 13px; pointer-events: none; /* (above the New paper tag, papermill/ui/paper.css) */
   background: var(--ui-panel, #f6f0e2); color: var(--ui-ink, #2b2620); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); opacity: 0.9;
 }
+.viewport:has(.page-strip) .vp-refining { bottom: max(122px, calc(var(--pages-height, 92px) + var(--pages-lift, 0px) + 22px)); }
+.vp-refining.has-more { display: flex; align-items: center; gap: 10px; padding: 5px 6px 5px 12px; white-space: nowrap; pointer-events: auto; cursor: default; opacity: 1; }
 
 /* a tug: the move was refused (tape, or a card where stuck pieces may not move); the outline jerks and settles */
 .vp-tug .vp-sel { animation: vp-tug 0.4s ease-out; }

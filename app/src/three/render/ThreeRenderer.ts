@@ -261,9 +261,12 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const { ambient, envFrame, clip, cardScissor, stats } = this;
     const kept = { ...stats };
     const f = this.makeFrame(reg.w, reg.h);
+    // (the films of a folded card are each painted from its own page, one after another: each with its own outline)
+    this.outlineNow = true;
     try {
       super.drawScene(input, reg, f);
     } finally {
+      this.outlineNow = false;
       Object.assign(this, { ambient, envFrame, clip, cardScissor });
       Object.assign(stats, kept);
     }

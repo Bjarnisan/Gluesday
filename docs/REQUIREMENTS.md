@@ -47,7 +47,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | CUT | 47 | 86 | 1 | 30 | 21 | 0 | 0 | 0 | 6 | 0 | 191 | 49 | 142 |
 | SKL | 19 | 21 | 0 | 21 | 4 | 0 | 0 | 1 | 8 | 0 | 74 | 15 | 59 |
-| PAP | 16 | 30 | 0 | 3 | 13 | 0 | 0 | 0 | 1 | 0 | 63 | 13 | 50 |
+| PAP | 17 | 30 | 0 | 3 | 13 | 0 | 0 | 0 | 1 | 0 | 64 | 13 | 51 |
 | GLU | 26 | 48 | 11 | 67 | 5 | 0 | 0 | 0 | 0 | 0 | 157 | 56 | 101 |
 | CLR | 8 | 13 | 0 | 13 | 0 | 0 | 0 | 0 | 0 | 0 | 34 | 5 | 29 |
 | RND | 86 | 64 | 5 | 8 | 13 | 0 | 0 | 1 | 4 | 1 | 182 | 48 | 134 |
@@ -57,7 +57,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 0 | 8 | 7 | 1 | 121 | 38 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 0 | 8 | 0 | 0 | 50 | 13 | 37 |
 | NFR | 50 | 20 | 2 | 39 | 3 | 1 | 2 | 33 | 4 | 0 | 154 | 22 | 132 |
-| **Total** | **506** | **402** | **28** | **258** | **62** | **2** | **2** | **52** | **32** | **2** | **1346** | **323** | **1023** |
+| **Total** | **507** | **402** | **28** | **258** | **62** | **2** | **2** | **52** | **32** | **2** | **1347** | **323** | **1024** |
 
 The counts are from 23 Dec: every row of the area sections and every line of their Superseded lists, counted by its Status word and its area prefix by a script. *Built* (RND-180, UI-123) is not a status word yet; those rows are counted in a column of their own.
 
@@ -2110,6 +2110,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/raytrace/shape/life.ts` (upAt, OFF, LEAST), `app/src/raytrace/shape/tear.ts` (layerGone). Test: `tornLift.test.ts`. Share of the edge less than 0.25 mm up, glued sheets at Weekend crafter: 34 to 46 % (27 to 63 % from sheet to sheet); highest place of a sheet 1.34 to 1.5 mm. In a film of loose sheets about 60 % (three sheets), highest about 1.5 mm.
 - Note: On average a glued sheet now stands 16 % lower than before. The other causes of height (loose parts, swells, slack rims) still keep a third of the edge off the ground. In hard light the shadow is much darker than in real photos; that comes from the light of the shot.
 
+**CUT-203 · An edge cut with fire looks burnt in photos, and burnt paper is uneven and curls** — *Partly met* (owner: team/ray-shape-burnt-2) · user
+
+- Card, folded pages, hearts and pieces set to burned have char and brown along the edge in photos. The outline of a burn is uneven as on real burnt paper, the black is not equally wide all round, and the rim curls with a shadow under it.
+- Source: U098.
+- Evidence: `app/src/raytrace/shape/charred.ts`, `__tests__/burntRim.test.ts` for char and brown. Open: outline, width of the black, curl.
+
 ### Superseded in CUT
 
 - **CUT-007 · Eight cut tools, laser and die combined** (deduced) — superseded by CUT-008. Was: Eight cut tools: scissors, craft knife, torn, burned, folded, pinking shears, deckle edge and laser/die cut. Source: work log 1 §3 (CutToolId); work log 8 §2. Note: The die/laser split (CUT-008) makes nine tools. Today's code still matches CUT-007: eight tools with one combined die/laser tool (`app/src/model/cutTools.ts:4-11`).
@@ -2630,7 +2636,7 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 
 ## Paper (PAP)
 
-Paper types and how they look: texture, imperfections, light passing through, grain, thickness, and the quality of paper and print. 63 requirements (16 met, 30 partly met, 3 designed, 13 planned, 1 superseded).
+Paper types and how they look: texture, imperfections, light passing through, grain, thickness, and the quality of paper and print. 64 requirements (17 met, 30 partly met, 3 designed, 13 planned, 1 superseded).
 
 **PAP-01 · Paper types incl. the five named** — *Met* · user
 
@@ -3105,6 +3111,20 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Source: U (owner, answered on the questions page, 22 Dec).
 - Check: with no scraps the button says what to do; a sheet in under 2 s; same picture after save and open; 3D paper and Ray traced draw it.
 - Evidence: Built 22 Dec: app/src/papermill (sheets.ts, maps.ts, actions.ts, ui/DeskPaper.tsx), unit tests papermill/__tests__/sheets.test.ts. Headless: click to sheet 250 ms (longest task 229 ms), export after reopening identical pixel for pixel, three and raytrace seen tilted. Missing: a card with a photo background takes no sheet texture; a piece pasted into another card loses its sheet; not compared side by side with a photo of real handmade paper; the owner has not seen it.
+
+**PAP-64 · A magazine page is white inside, with or without a picture on it** — *Met* · deduced
+
+**PAP-65 · Old and wrinkled paper looks old and wrinkled in ray tracing too** — *Partly met* (owner: team/crumple-real) · deduced
+
+- Paper set to old browns from its edges, with a few soft stains and small specks; paper set to wrinkled shows the folds of one real calculated crumpling. The live ray traced view and photos show the same as the other views do.
+- Source: realism round, 23 Dec.
+- Evidence: `app/src/raytrace/matter/age.ts`, `app/src/raytrace/smoothed.ts`, their tests. Dark against pale over 3 to 15 mm: 0.80 in ours, 0.87 on two real old sheets. Open: a white card set to very old looks more grey than yellow in a photo; the wrinkles are light and shade only, the edge stays flat.
+
+- Coated paper is a white sheet with its colour printed on it. A magazine page of one plain colour therefore shows white (its own inside, a slightly warm one) at the cut edge, where it is torn, along its cracked creases and on its back, just as one with a picture does. In Standard, 3D paper, Ray traced and the photo.
+- Source: Deduced from the comparison with a photo of crumpled printed paper (23 Dec), where white lines run along nearly every crease; ours, one plain colour, was taken for paper dyed all through and showed none.
+- Check: `cardSides` and `sidesOf` give a one-coloured magazine sheet the inside and the back of its paper type; cracks take the colour of that inside.
+- Evidence: `app/src/model/paperSides.ts` (`SKIN`), test `app/src/build/__tests__/paperSides.test.ts`; the cracks: `app/src/crumple/cracks.ts`, `brokenColour` in `app/src/raytrace/shape/creases.ts`, `u_core` in `app/src/render/shaders/crease.ts`.
+
 ## Glue, layer contact, glitter and stickers (GLU)
 
 Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 157 requirements (26 met, 48 partly met, 11 in progress, 67 designed, 5 planned).
@@ -4279,6 +4299,12 @@ A piece of card laid on hot glue presses it thin and wide; glue comes out at the
 - Source: owner, 22 Dec ("where the glue is under the red felt pad, it should have gotten squished when the red felt was placed on top"); coordinator's order of 23 Dec.
 - Check: `hotSim/__tests__/press.test.ts` (dot, line under the edge, line far from it, too much glue; volume kept to 0.1 %; same input, same bytes); harness `harness.html?scene=hot-glue-press&hot=new` against `&hot=today`.
 - Not there: photo only (the views show today's pressed glue); glue on top of the piece is counted, not drawn; (since 23 Dec evening the piece rests at the plate's own height and tilt); no quick version; not yet joined with glue across cut-outs.
+
+**GLU-167 · Glue squeezed out from under a piece shows in every view** — *Met* (owner: team/hot-glue) · deduced
+
+- The quick glue is there at once; when the slow shapes of the strokes are done, the pieces are pressed onto them in the background and the squeezed-out glue takes its place. Moving a piece presses again, without laying the strokes again. An exported picture waits for it.
+- Source: the owner, 23 Dec, on quick glue first and the slow one after; GLU-164.
+- Evidence: `app/src/glue/hotSim/cache.ts`, `__tests__/settle.test.ts`. Known: a thin groove between the squeezed glue and the bead beside it.
 
 **GLU-165 · Where hot glue meets the card and the cut side of a piece, it looks like glue** — *In progress* (owner: team/hot-glue) · user
 
@@ -5606,6 +5632,11 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: the limits in `app/src/raytrace/photo/__tests__/photo.test.ts`; a blind test with squares of 14 mm and pieces of 40 mm from real and made pictures.
 - Evidence so far: second blind test, 23 Dec. Squares of 14 mm: 29 and 38 of 72 right (guessing gives 33 and 30). Pieces of 40 mm: the better viewer had 26 of 28 right, but 14 of our 16 pieces came from one sheet whose relief was about three times too strong; the other cards were near real ones.
 
+**RND-186 · A slow, much better ray traced picture is one click from the quick view** — *In progress* (owner: lead, team/photo-detail) · user
+
+- The Ray traced view stays quick, for working in. While it is on, the View menu and a note on the desk have "Better quality…", which opens the photo window at Very best: only the card when it is seen from straight above, on the table when it is tilted. Very best is to take five to ten minutes and to look clearly more real than Good.
+- Source: U097.
+- Check: `app/src/ui/menus/__tests__/menuBarItems.test.tsx`; used by mouse and keyboard at 1440 and 1024 px, flat, tilted and folding card: nothing covered. Very best took 414 s on an RTX 3080 (3000 dots, 1200 samples), a card with hot glue. Open: it does not look clearly better than Good yet; trials of more samples, bounces, finer shapes and finer textures changed 0.1 to 4 % of the dots, so the gain is sought in how ink, paper and the camera are described.
 ### Superseded in RND
 
 - **RND-009 · New cards default to diorama** (deduced) — superseded by RND-008. Was: New cards default to the diorama (2.5D) style. Source: work log 8 §3, §5. Note: Superseded by U040: the default is the basic Cut & Glue style. HEAD still behaves this way until the render-defaults job lands.
@@ -8250,8 +8281,8 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - The outline stays wavy and the corners bent on the desk, in all three renderers, in saved pictures, films and the envelope. In print and in the cut-out kit it is straight, so that it fits the paper.
 - Source: 22 Dec. The owner's answers: to the crumple experiment "Yes, with the ball and the throw"; about the edges "Yes on the screen, straight in print". About the film: "The physics look very off. It doesn't need to be fully realistic, but it needs to be a bit better than this".
 - Check: Edit > Crumple the card…; `app/src/crumple/__tests__`.
-- Evidence: `app/src/crumple/`, `render/creaseDraw.ts`, `render/edgeWarp.ts`, `crumple/__tests__/edge.test.ts`, `crumple/__tests__/film.test.ts` (gravity, bounces, no jumps, pieces), `crumple/__tests__/clock.test.ts` (the throw is always shown whole, nothing waits standing still), `ui/pages/card3d/__tests__/crumpled.test.ts`.
-- Missing: the edge is still straight in a JPEG or a post without a table, in the two inside pages as one picture, in VHS and CRT looks without a table, in the advent calendar, while a match is held or parts move, and on cards crumpled before 22 Dec. The handles round a picked piece, and where a click finds it, are at the flat place (a few mm off at the corners). White cracks are missing in 3D paper and Ray traced, and in Standard they show white over burnt paper and cocoa that came later. Shadows under raised edges are stronger in Standard than in the 3D modes. The hands in the film are only shadows. The ball prefers to lie with the picture up, but a roll can still leave little of it to see. Skip takes longer than 3 s on a busy machine. On a machine that is full the film can still hang for a moment (it goes on where it was). Not tried: a real printer, a real touch screen (only an emulated one).
+- Evidence: `app/src/crumple/`, `render/creaseDraw.ts`, `render/edgeWarp.ts`, `crumple/__tests__/edge.test.ts`, `crumple/__tests__/film.test.ts` (gravity, bounces, no jumps, pieces), `crumple/__tests__/clock.test.ts` (the throw is always shown whole, nothing waits standing still), `ui/pages/card3d/__tests__/crumpled.test.ts`. Since 23 Dec thin paper takes many fine folds and thick card few and wide ones, and a card crumpled with nobody watching is the very ball of the film: hurried through, its middle stayed smooth (`crumple/story.ts` `stepFor`, tests in `film.test.ts`).
+- Missing: a film can only keep up with 4000 points, so tissue crumpled while it is watched has coarser folds than tissue crumpled unseen. The edge is still straight in a JPEG or a post without a table, in the two inside pages as one picture, in VHS and CRT looks without a table, in the advent calendar, while a match is held or parts move, and on cards crumpled before 22 Dec. The handles round a picked piece, and where a click finds it, are at the flat place (a few mm off at the corners). White cracks are missing in 3D paper and Ray traced, and in Standard they show white over burnt paper and cocoa that came later. Shadows under raised edges are stronger in Standard than in the 3D modes. The hands in the film are only shadows. The ball prefers to lie with the picture up, but a roll can still leave little of it to see. Skip takes longer than 3 s on a busy machine. On a machine that is full the film can still hang for a moment (it goes on where it was). Not tried: a real printer, a real touch screen (only an emulated one).
 
 **DOC-274 · Cards with parts that move, from ready-made mechanisms** — *Partly met* · user
 
@@ -8259,6 +8290,14 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: 22 Dec. The owner's answer to the moving-parts experiment: "Yes, with ready-made mechanisms".
 - Check: right-click a piece > Make it move; `app/src/mech/__tests__`; `docs/MECHANISMS.md`.
 - Evidence: `app/src/mech/`. Missing: nothing has been built in real paper, so the measures are not checked.
+
+**DOC-288 · Cards saved with 1.0.0 or later open in every later version** — *Met for 1.0.0* (owner: lead) · user
+
+- A card saved with any release opens whole in every later one: every value and picture that was in the file is there, and nothing is complained about.
+- Deduced: each release leaves sample cards; they are never changed to fit a new reader, the reader learns the old way of saving.
+- Source: U099 (the owner starts to use the program); replaces NFR-055.
+- Check: `src/project/__tests__/samples.test.ts` opens every card in `samples/`. New ones per release: `app/scripts/sample-cards.mjs <version>`.
+- Evidence: three cards of 1.0.0: photos with a group and undo steps; burnt, crumpled, stained and folded with words inside; one of every kind of thing.
 
 **DOC-287 · Moving parts keep out of the strip along the card's edge** — *Partly met* (owner: cloud/mech-strip) · deduced
 
@@ -8853,6 +8892,14 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: 22 Dec. The owner's answer to the little-sibling experiment: "Yes, but only when I pause".
 - Check: `app/src/sibling/__tests__/`; used in the running app in a headless browser.
 - Evidence: `app/src/sibling/`; tests `mind.test.ts`, `things.test.ts`, `door.test.ts`; branch team/sibling.
+
+**UI-124 · "Send error report"** — *Met* (owner: lead) · user
+
+- Help > Send error report, a button in the crash log and one on the crash screen. The user says what happened, sees and can change everything that goes along, and a filled-in report opens on Gluesday's GitHub page; it is sent when they press Create there. "Save as a file" for someone without an account.
+- Deduced: the page is public, so card names, folders and e-mail addresses are taken out before it is shown, the card itself is never sent, and nothing leaves the computer without two clicks of the user. The crash log keeps its limit of five controls: "Copy all" moved behind "more settings".
+- Source: U101.
+- Check: `src/diag/__tests__/report.test.ts` (what is taken out, the length of the address); the button in the browser, with the opening of GitHub caught.
+- Evidence: `diag/report.ts`, `ui/diag/ReportDialog.tsx`; browser trial 23 Dec: menu, crash log and crash screen, names and folders gone, address under 5,600 characters.
 
 **UI-123 · Hands can be shown doing the work** — *Built* (owner: team/hands) · user
 
@@ -9978,7 +10025,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: Build with git missing from PATH succeeds; the log shows build info.
 - Evidence: `app/vite.config.ts:22-53` (build info; "Never fails the build").
 
-**NFR-055 · No backward compatibility yet** — *Standing rule* · user
+**NFR-055 · No backward compatibility yet** — *Ended 23 Dec 2026 with release 1.0.0, see DOC-288* · user
 
 - No backward-compatibility work is done for now: no migrations of old project fields, no legacy look-parity gates and no old-reader tricks; existing compatibility code may stay until it gets in the way.
 - Source: U022, 18 Dec. Standing-rules note no-backcompat-yet spells out how to apply it.
@@ -10674,6 +10721,13 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Source: owner's request, 23 Dec.
 - Check: stages `film`, `twice`, `making`, `photo` of `tests/diag/context-lost.mjs`; `src/gpu/__tests__/loss.test.ts`.
 - Evidence: `gpu/loss.ts` (redoIfLost), `film/sink.ts`. Browser (23 Dec): a saved picture (all three views, same picture), the making-of film (made after one restart) and the show (stops after two, in these words). The other films in the browser are not checked (stage `film` not run).
+
+**NFR-156 · Installs, starts and saves on a computer without an NVIDIA card** — *Met* (owner: lead) · user
+
+- `start.bat` in a fresh copy sets up what is missing (it asks before it installs Node.js or Python), builds the program and opens it. Without the AI part everything else works, saving and opening above all; the AI buttons say it is not installed. `update.bat` gets the newest version; an old server that still runs is replaced.
+- Source: U099, "I'll be using the program on a different machine".
+- Check: `backend/tests/light_test.py` (the server with every AI package hidden); a fresh clone started with no tools folder and no NVIDIA program in sight.
+- Evidence: `start.ps1`, `backend/requirements-light.lock.txt` (17 packages with hashes, for Intel, AMD and ARM), `backend/server.py`. Fresh clone installed and started on 23 Dec on this computer. Not tried: a Windows without Python or Node.js, and an ARM computer.
 
 ### Superseded in NFR
 
@@ -11430,3 +11484,37 @@ Carried by: RND-181, RND-178.
 > Remember folding and such does permanently deform paper. I assume that's because there are internal micro tears or something.
 
 Carried by: RND-184.
+
+### U097 · 23 Dec 2026, about 19:16
+
+> Can you up the ray tracing quality. I'd rather spend 5-10 minutes to get something a lot better. Maybe add a quality option
+
+Carried by: RND-186.
+
+### U098 · 23 Dec 2026, 20:34, on the review site
+
+> The edge of the burn is to predictable and should be more uneven like real burnt paper, but a lot better. It should also curl as well
+
+Carried by: CUT-203. (The hole in the picture it was said about came from a test drawing, not from the match.)
+
+### U099 · 23 Dec 2026, 22:05
+
+> I'm going to start to use the program soon. Is there anything to finish before that? Realism improvements can keep getting developed as I'm using it. There is auto save right
+
+> I'll be using the program on a different machine so there won't be any conflicts
+
+Carried by: NFR-156, DOC-288.
+
+### U100 · 23 Dec 2026, 22:14
+
+> Get a git version ready and Mark it as first release
+
+> Please prioritize this work so I can get started
+
+Carried by: version 1.0.0 (tag v1.0.0), NFR-156, DOC-288.
+
+### U101 · 23 Dec 2026, 22:18
+
+> Can you add a "send error report" button as well
+
+Carried by: UI-124.

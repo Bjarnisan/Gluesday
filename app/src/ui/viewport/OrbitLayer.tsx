@@ -2,7 +2,7 @@
  * The tilted view (3D render modes): a clear sheet over the viewport that turns drags into a turn and a tilt, the wheel into
  * nearer / farther. The editing overlay belongs to the straight-down view, so nothing on the card can be picked or moved here;
  * a sheet of handmade paper on the desk can be clicked, as there.
- * Also the small note of a renderer that is still refining its picture.
+ * Also the small note of a renderer that is still refining its picture, and the way from the quick Ray traced view to a better picture.
  */
 import { memo, useEffect, useRef } from 'react';
 import { engine } from '../../engine/Engine';
@@ -10,6 +10,7 @@ import { useRenderMode } from '../../state/renderMode';
 import { useStore } from '../../state/store';
 import { needsCandle } from '../../model/candle';
 import { Button } from '../kit';
+import { betterQuality } from '../menus/actions';
 import { wheelPixels, wheelZoomFactor } from './wheelZoom';
 import { sheetSeenAt, useTiltPick } from '../../papermill/tilted';
 import { layCardFlat as leave, stopTilting } from './tiltMove';
@@ -29,12 +30,19 @@ function turn(dx: number, dy: number, zoomBy = 1): void {
 export const OrbitLayer = memo(function OrbitLayer() {
   const on = useRenderMode((s) => !!s.orbit && s.status.canOrbit);
   const progress = useRenderMode((s) => s.status.progress);
+  const traced = useRenderMode((s) => s.status.mode === 'raytrace' && s.wanted === 'raytrace');
+  const refining = !!progress && progress.value < 1;
   return (
     <>
       {on && <OrbitSheet />}
-      {progress && progress.value < 1 && (
-        <div className="vp-refining" title={progress.label}>
-          Refining {Math.floor(progress.value * 100)}%
+      {(refining || traced) && (
+        <div className={`vp-refining vp-ui ${traced ? 'has-more' : ''}`} onPointerDown={traced ? (e) => e.stopPropagation() : undefined}>
+          <span title={progress?.label}>{refining ? `Refining ${Math.floor(progress.value * 100)}%` : 'Quick quality'}</span>
+          {traced && (
+            <Button size="sm" title="This view is quick, so that you can work in it. A photo takes minutes and is much better" onClick={() => void betterQuality()}>
+              Better quality…
+            </Button>
+          )}
         </div>
       )}
     </>

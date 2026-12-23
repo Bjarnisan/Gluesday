@@ -8,7 +8,7 @@
  * height, Hc its page width, and the pages keep their own upright.
  */
 import { fbm2D } from '../../../geometry/noise';
-import { SHEET, type FoldKind, type PageId } from '../../../model/pages';
+import { otherFaceAxis, SHEET, type FoldKind, type PageId } from '../../../model/pages';
 import type { Leaf3D, Mesh3D, Scene3D, Sheet3D, Solid3D } from '../../../three/scene3d';
 import type { Rim } from '../../../three/scene3d/rim';
 import { marksId, nearFireOf, PEELS_ID } from '../../../three/scene3d/build';
@@ -117,7 +117,7 @@ export function fromFold(b: Page, page: PageId, x: number, y: number): number {
 }
 
 /** The same place on the other side of the paper: top and bottom change places on the panel that opens upwards, else left and right. */
-const overTop = (b: Page, page: PageId): boolean => b.fold === 'top' && (page === 'inside-left' || page === 'front');
+const overTop = (b: Page, page: PageId): boolean => otherFaceAxis(b.fold, page) === 'y';
 /** How far down the fold a place on a page is: y of the book frame, 0 to -Hc. */
 export const alongFold = (b: Page, page: PageId, x: number, y: number): number => {
   const turned = SHEET[b.fold].turned.includes(page);

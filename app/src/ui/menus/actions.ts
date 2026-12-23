@@ -365,6 +365,15 @@ export function toggleTilt(): void {
   else tiltCard();
 }
 
+/** The Ray traced view is quick, so that one can work in it. This takes the same look at the card with all the time it needs. */
+export async function betterQuality(): Promise<void> {
+  await run(null, 'Take a photo', async () => {
+    const { aimPhoto } = await import('../../raytrace/photo/job');
+    aimPhoto(useRenderMode.getState().orbit ? 'table' : 'card', 'best');
+    st().openDialog('take-photo');
+  });
+}
+
 /** The renderer choice of the View menu: one radio item per registered mode, then the tilted view of the 3D ones. */
 export function rendererMenuItems(m: { wanted: RenderModeId; canOrbit: boolean; tilted: boolean; problems: Partial<Record<RenderModeId, string>> }): MenuItem[] {
   return [
@@ -380,6 +389,7 @@ export function rendererMenuItems(m: { wanted: RenderModeId; canOrbit: boolean; 
         action: () => setRenderMode(d.id),
       }),
     ),
+    ...(m.wanted === 'raytrace' ? [{ id: 'better-quality', label: 'Better quality…', action: () => void betterQuality(), hint: 'Ray traced is quick here, so that you can work in it. This takes minutes and is much better.' } satisfies MenuItem] : []),
     {
       id: 'tilt',
       label: 'Tilt the card',
@@ -429,6 +439,14 @@ export async function crashLog() {
   await run(null, 'Crash log', async () => {
     const diag = await import('../diag');
     diag.openLogViewer();
+  });
+}
+
+/** Help → Send error report… (ui/diag/ReportDialog). */
+export async function sendReport() {
+  await run(null, 'Send error report', async () => {
+    const diag = await import('../diag');
+    diag.openReport();
   });
 }
 

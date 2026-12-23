@@ -632,6 +632,11 @@ export class Renderer {
 
   /** Draw with the lean piece program while the full one compiles, instead of waiting for it (the Engine sets this). */
   deferFullPiece = false;
+  /**
+   * Draw the card's own outline, never an older one of the same size while a newer is made (CardTearTex.of `later`): for a draw of
+   * another page than the last (the 3D card's marks films, three/render/flat.ts), which would take that page's outline.
+   */
+  protected outlineNow = false;
   /** Set by a draw that did without something still on its way, such as the full piece program (an export then waits and draws again). */
   missedFullPiece = false;
   /** What that was, by name (render/onItsWay.ts: a file and the gates ask there whether a picture is finished). */
@@ -2226,7 +2231,7 @@ export class Renderer {
     this.corner = bgp.shape ? null : cornerOf(sheet, project.lighting.rig?.unevenness ?? 1);
     // (it bends as much as a rectangle does, and stands off the table by the mean of that all round)
     const rim = bgp.shape && sheet ? { ...sheet, rim: sheet.rim.map(() => sheet.rim.reduce((a, b) => a + b, 0) / sheet.rim.length) } : sheet;
-    this.tear = onSurface && (bgp.shape || cardTool === 'torn') ? (this.tears ??= new CardTearTex(kit)).of(project, this.deferFullPiece) : null;
+    this.tear = onSurface && (bgp.shape || cardTool === 'torn') ? (this.tears ??= new CardTearTex(kit)).of(project, this.deferFullPiece && !this.outlineNow) : null;
     // (an older tear for now: draw again when the new one is there, and a file waits for it: missedFullPiece)
     if (this.tear && this.tears!.wait && !this.tearWait) {
       const wait = (this.tearWait = this.tears!.wait.then(() => {

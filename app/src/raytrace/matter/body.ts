@@ -15,15 +15,16 @@ import { MAT_HEIGHT, MAT_MM, MAT_SLOPE } from './fibres';
 import { GLEAM_WGSL } from './gleam';
 import { GLITTER_WGSL } from './glitter';
 import { CREASE_WGSL } from './crease';
+import { DROPS_WGSL } from './drops';
 import { FELT_WGSL } from './felt';
 import { MOST_MARKS, NATURE_WGSL } from './nature';
-import { PRINT_WGSL } from './print';
+import { NOISE_SIDE, PRINT_WGSL } from './print';
 import { MATTER_FLOATS } from './table';
 import { FOIL_PATCH_MM } from '../../three/material/noise';
 import { COLOURS, DEPTHS, DEPTH_ROW } from './walk';
 
 export const BODY_BINDINGS = /* wgsl */ `
-struct Matter { kind: f32, depth: f32, free: f32, mat: f32, relief: f32, dye: f32, gloss: f32, f0: f32, seed: f32, wall: f32, sd: f32, pad1: f32, nature: vec4f, pulp: vec4f, white: vec4f, felt: vec4f, marks: array<vec4f, ${MOST_MARKS}>, print: vec4f, crease: vec4f, core: vec4f };   // ${MATTER_FLOATS} floats
+struct Matter { kind: f32, depth: f32, free: f32, mat: f32, relief: f32, dye: f32, gloss: f32, f0: f32, seed: f32, wall: f32, sd: f32, pad1: f32, nature: vec4f, pulp: vec4f, white: vec4f, felt: vec4f, marks: array<vec4f, ${MOST_MARKS}>, age: vec4f, print: vec4f, crease: vec4f, core: vec4f };   // ${MATTER_FLOATS} floats
 @group(0) @binding(13) var<storage, read> matter: array<Matter>;
 @group(0) @binding(14) var matTex: texture_2d_array<f32>;
 @group(0) @binding(15) var walkTex: texture_2d<f32>;
@@ -158,10 +159,16 @@ const CREEP = 0.05;
 const MISSED = 0.055;   // mm
 const HAIRS = 0.3;
 const INK_UNEVEN = 0.2;
+const OWN_INK = 0.1;   // how much more or less of one ink there is in a place, whatever the others do (reference 09, patches beside a ruler)
 const TIPS = 0.0095;   // how much the pale tips add on average: taken off everywhere, so that a print keeps its colour
-${PRINT_WGSL(DEPTHS)}${FELT_WGSL}
+${PRINT_WGSL(DEPTHS)}${DROPS_WGSL(DEPTHS + NOISE_SIDE)}${FELT_WGSL}
 ${NATURE_WGSL}
 ${CREASE_WGSL}
+/** Where the sheet broke: along its creases, and where it was crumpled and smoothed out again (smoothed.ts). */
+fn brokenAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32) -> vec2f {
+  let z = tornAt(M, uv, mm); if (m.old.w <= 0.0) { return z; }
+  let t = smoothedAt(m, mm, px).w; return select(z, vec2f(t, 1.0), t > z.x);
+}
 fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   // the clouds of a sheet (where fibres lie closer) and how high this fibre stands, in its own spread
   var cloud = 0.0; var blotch = 0.0; let high = clamp(f.h / max(1e-5, M.sd * M.relief), -4.0, 4.0);
@@ -185,7 +192,7 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   // (the app's colours are what a sheet looks like, its sheen included)
   if (m.net > 0.5) { let e = select(m.f0 * clamp(1.49 - 1.17 * m.rough, 0.35, 1.0), SHINE_SEEN * M.f0, m.coat.x <= 0.0 && M.wall < 0.5); col = max((col - e) / (1.0 - e), 0.15 * col); }
   // (light stopped by the next fibre takes on colour twice, but that is well under 1 % of it: measured in an even white room, every paper)
-  let bare = m.sheet.rgb;
+  let old = agedAt(M.nature.y, M.nature.z, M.seed, M.age, mm); let bare = m.sheet.rgb;
   if (!printed) {
     // dye settles where the pulp is dense. White has none to settle
     // (a quarter is plain light and dark)
@@ -193,8 +200,8 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
     if (M.pulp.x > 0.0) { cl += M.pulp.x * flocs(M, mm, M.pulp.y); }
     var c = col * exp(cl * min(-log(own), 1.0) * (0.25 + 0.75 * dyeShare(col)));
     if (M.nature.w > 0.0) { let k = HAIRS * M.nature.w * hairs(M, mm, px) * min(-log(own), 1.0); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(k, 0.0, 0.6)) * exp(min(k, 0.0)); }
-    let t = markTone(M, mm); c = mix(c, sqrt(max(c, vec3f(1e-4))) * 0.94, clamp(t.y * min(-log(own), 1.0), 0.0, 0.5)) * (1.0 - t.x * vec3f(0.9, 1.0, 1.15));
-    let z = tornAt(M, uv, mm); if (z.x > 0.0) { c = tornDye(M, c, z); }
+    let t = markTone(M, mm); c = mix(c, sqrt(max(c, vec3f(1e-4))) * 0.94, clamp(t.y * min(-log(own), 1.0), 0.0, 0.5)) * (1.0 - t.x * vec3f(0.9, 1.0, 1.15)) * old;
+    let z = brokenAt(m, M, uv, mm, px); if (z.x > 0.0) { c = tornDye(M, c, z); }
     // undyed specks, 0.1 to 0.2 mm, at random (as Standard's: render/shaders/piece.ts)
     if (m.incl.z > 0.0) { let sp = max(0.0, 0.5 * vnoise(pm / 0.11) + 0.5 * vnoise(mat2x2f(0.8, 0.6, -0.6, 0.8) * pm / 0.13 + 5.0) - 0.54); c = mix(c, pow(max(c, vec3f(1e-4)), vec3f(0.75)), clamp(1.5 * sp * sp * m.incl.z * (1.0 - smoothstep(0.1, 0.2, px)), 0.0, 1.0)); }
     return Dye(c, vec3f(1.0));
@@ -203,13 +210,19 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   var ink = clamp(col / max(bare, vec3f(1e-3)), vec3f(1e-3), vec3f(1.0));
   // no two fibres take the same amount, and the densest clumps drink most. (the last term keeps the mean what it was)
   let li = log(ink); let ds = INK_UNEVEN * TONE_SD * li;
-  // the head goes to and fro: bands, a little more and a little less; and the drops of a pale tone lie at random (seen as grain, most in the middle tones)
-  var laid = 0.0; if (m.sheet.w < 1.5) { laid = 0.11 * (vnoise(vec2f(mm.x * 0.02, mm.y / 0.85) + 40.0 * M.seed) - 0.5) + 0.22 * (0.6 * vnoise(pm / 0.17) + 0.4 * vnoise(pm / 0.34 + 9.0) - 0.5) * (1.0 - 0.6 * smoothstep(0.7, 2.4, -(li.x + li.y + li.z) / 3.0)); }
+  // the head goes to and fro: bands, a little more and a little less. Each ink has bands and thin places of its own, so a colour leans to and fro as well
+  var laid = vec3f(0.0); if (m.sheet.w < 1.5) { for (var c = 0; c < 3; c++) { let o = 40.0 * M.seed + 23.0 * f32(c);
+    laid[c] = 0.08 * (vnoise(vec2f(mm.x * 0.02, mm.y / 0.85) + o) - 0.5) + OWN_INK * (0.6 * vnoise(pm / 0.27 + o) + 0.28 * vnoise(pm / 0.8 + o + 9.0) - 0.44); }
+    // (more of one ink where there is less of another: it leans in colour more than in light, else it looks like moss. Greys are mostly black ink: they lean less)
+    let all = vec3f((laid.x + laid.y + laid.z) / 3.0); let dull = max(li.x, max(li.y, li.z)) / min(-1e-3, min(li.x, min(li.y, li.z)));
+    laid = 0.67 * all + (laid - all) * (1.0 - 0.6 * dull * dull); }
   ink = min(vec3f(1.0), exp(li * (1.0 + laid + clamp(INK_UNEVEN * f.tone, -0.45, 0.6) + 0.045 * clamp(blotch + 0.6 * cloud - 0.35, -2.5, 2.5)) - 0.5 * ds * ds));
   // the tips of the fibres that stand out most were hardly wetted
   ink = max(0.7 * ink, mix(ink, vec3f(1.0), 0.16 * smoothstep(1.9, 3.0, high) - TIPS));
-  let z = tornAt(M, uv, mm); if (z.x > 0.0) { ink = mix(ink, vec3f(1.0), tornInk(z, m.coat.x > 0.0 || (m.sheet.w > 1.5 && m.sheet.w < 2.5))); }
-  return Dye(min(bare, vec3f(0.97)), mix(ink, vec3f(1.0), 0.3 * smoothstep(2.5, 3.4, -high - 0.2 * blotch)));
+  // (an ink-jet lays each ink in drops of its own, in the mm of the piece, so they turn with it)
+  if (m.sheet.w < 1.5) { ink = dropped(ink, select(mm, uv * M.print.xy, M.print.x > 0.0) + M.print.zw); }
+  let z = brokenAt(m, M, uv, mm, px); if (z.x > 0.0) { ink = mix(ink, vec3f(1.0), tornInk(z, m.coat.x > 0.0 || (m.sheet.w > 1.5 && m.sheet.w < 2.5))); }
+  return Dye(min(bare, vec3f(0.97)) * old, mix(ink, vec3f(1.0), 0.3 * smoothstep(2.5, 3.4, -high - 0.2 * blotch)));
 }
 /** The same with the strands, ridges and flecks of a paper that has some (surface.ts Weave). */
 fn dyeAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
@@ -220,6 +233,15 @@ fn dyeAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
     d.base = min(withStrands(m, W, d.base, t.x * m.incl.x, min(1.0, t.y * m.incl.y), high), vec3f(0.97));
   }
   return d;
+}
+/** What colour that is to the eye, dye and ink of this one fibre together: for the noise filter, which else sees the even colour of the sheet. */
+fn dyeSeen(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre, even_: vec3f) -> vec3f {
+  let d = dyeAt(m, M, uv, mm, px, f);
+  let lc = log(clamp(dot(d.base, vec3f(0.2126, 0.7152, 0.0722)), 0.02, 1.0)) * (0.1 + 0.9 * dyeShare(d.base)); let ds = M.dye * TONE_SD * lc;
+  let c = d.base * exp(clamp(M.dye * f.tone, -0.8, 0.9) * lc - 0.5 * ds * ds);
+  if (m.sheet.w < 0.5) { return c; }
+  // (half of the light came in through other ink than it goes out through: that half is even)
+  return c * sqrt(d.ink * clamp(even_ / max(d.base, vec3f(1e-3)), vec3f(0.0), vec3f(1.0)));
 }
 fn ownPlace(m: Mat, mm: vec2f) -> vec2f { return weaveOf(m).grain * (mm + fract(m.fleck.w * vec2f(7.13, 13.7)) * 97.0); }
 fn ownSlope(m: Mat, mm: vec2f, px: f32) -> vec2f {
@@ -288,6 +310,7 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
   let f1 = matTap(M, e.p.xy, fibreLod); e.h = f1.h;
   let d1 = dyeAt(m, M, uv1, e.p.xy, px, f1); e.w *= sqrt(d1.ink);
   e.uv = uv1;
+  if (m.old.z > 0.0 && abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f(smoothedAt(m, e.p.xy, px).xy * sign(e.ng.z), 0.0)); }
   if (abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f((f1.slope + feltSlope(M, e.p.xy) + ownSlope(m, e.p.xy, px)) * sign(e.ng.z), 0.0)); }
   return e;
 }
@@ -340,7 +363,8 @@ export const BODY_STEP = /* wgsl */ `
       }
 /*?foil*/      if (paint.x < 0.0 && skinHit == 0u && m.paper > 0.5 && m.metal > 0.5 && m.extra.x == 0.0 && abs(ng.z) > 0.5) {
         let px = select(P.view.z, 2.0 * length(P.camRight) * h.t, P.tilted > 0.5) / f32(P.size.x);
-        let bent = normalize(nOut - vec3f(foilSlope(m, p.xy, px) * sign(ng.z), 0.0));
+        var by = foilSlope(m, p.xy, px); if (m.old.z > 0.0) { by += smoothedAt(m, p.xy, px).xy; }
+        let bent = normalize(nOut - vec3f(by * sign(ng.z), 0.0));
         if (dot(bent, wo) > 0.02) { s.n = bent; s.nd = bent; if (b == 0u) { sN += vec4f(bent - ns, 0.0); } }
         s.a = FOIL_ROUGH; s.w = sharpness(s.a); s.F0 = 0.04 + 0.92 * (s.F0 - 0.012) / 0.988;   // (under a clear lacquer, which mirrors white)
         // (where it was bent sharply the metal is cracked: its paper shows)
@@ -373,7 +397,7 @@ export const BODY_STEP = /* wgsl */ `
           let f = matTap(M, p.xy, fibreLod); fibreH = f.h;
           if (abs(ng.z) > 0.5) { s.n = normalize(s.n - vec3f((f.slope + feltSlope(M, p.xy)) * sign(ng.z), 0.0)); }
           if (s.k <= 0.0) { s.a = M.gloss; s.F0 = vec3f(M.f0); }
-          let z = tornAt(M, uv, p.xy).x; if (z > 0.0) { s.k *= 1.0 - min(1.0, 1.2 * z); s.n = normalize(s.n - vec3f(1.4 * z * f.slope * sign(ng.z), 0.0)); }
+          let z = brokenAt(m, M, uv, p.xy, pxMm).x; if (z > 0.0) { s.k *= 1.0 - min(1.0, 1.2 * z); s.n = normalize(s.n - vec3f(1.4 * z * f.slope * sign(ng.z), 0.0)); }
           // toner is plastic, melted on: smooth and a little glossy where it lies thick
           if (m.sheet.w > 1.5 && m.sheet.w < 2.5) {
             let thick = (1.0 - z) * smoothstep(0.6, 0.15, dot(col, vec3f(0.3333)) / max(0.05, dot(m.sheet.rgb, vec3f(0.3333))));
@@ -385,6 +409,8 @@ export const BODY_STEP = /* wgsl */ `
             s.a = mix(s.a, INK_SHEEN.x, full); s.F0 = mix(s.F0, vec3f(INK_SHEEN.y), full);
           }
           // (what the noise filter knows of the paper: its shine is part of the colour, and fibres are no noise)
+          // (and it is told how unevenly the fibres took dye or ink: it took that for noise, and a third of the finest grain in print was gone. White has none)
+          if (b == 0u && over.on == 0u && (M.white.w <= 0.5 || m.sheet.w > 0.5)) { sA += vec4f(thr / fair * (dyeSeen(m, M, uv, p.xy, pxMm, f, col) - col), 0.0); }
           if (b == 0u && lens.on) { sN += vec4f(WET_RELIEF * (s.n - ns), 0.0); }
           if (b == 0u && (over.on == 0u || over.ior == 1.0)) { sA += vec4f(thr / fair * M.f0, 0.0); sN += vec4f(s.n - ns, 0.0); }
         }

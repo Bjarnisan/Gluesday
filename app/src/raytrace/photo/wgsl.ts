@@ -118,7 +118,10 @@ struct V { size: vec2u, corner: f32, filtered: f32, sensor: f32, seed: f32, nigh
 @group(0) @binding(1) var<storage, read> img: array<vec4f>;
 @group(0) @binding(2) var<storage, read> aux: array<vec4f>;
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0); }
-fn straight(y: f32) -> f32 { return 0.42 * pow(max(y, 0.0) / 0.42, 1.2); }
+/** Below middle grey a shot (drift.w) goes down more gently, with the same slope where the two meet: as it was, black paper came out half as light as in real photos (0.010 of white, there
+ *  0.019), and a shadow that kept a tenth of the light kept a twentieth. places/shade.ts developed() has a copy of this curve and stays with the old dark end on purpose: it judges how uneven
+ *  the light on white paper may be, where the two differ by 0.3 %, and the old one is the stricter. */
+fn straight(y: f32) -> f32 { if (V0.drift.w > 0.5 && y < 0.42) { return max(y, 0.0) * (y + 1.68) / 2.1; } return 0.42 * pow(max(y, 0.0) / 0.42, 1.2); }
 fn curve(y: f32) -> f32 { let x = straight(y); let k = 0.74; if (x <= k) { return x; } let r = 1.0 - k; return k + r * (1.0 - exp(-(x - k) / r)); }
 /** (a sensor is full at some point: from here on, white is white) */
 const FULL = 1.7;
@@ -137,8 +140,8 @@ fn developed(at: vec2i) -> vec3f {
   c *= 1.0 + STRONG * k; let top = max(max(c.r, c.g), max(c.b, 1e-6));
   let up = mix(vec4f(roll(c.r), roll(c.g), roll(c.b), roll(top)), min(vec4f(1.0), vec4f(straight(c.r), straight(c.g), straight(c.b), straight(top))), k);
   c = clamp(mix(c * up.w / top, up.rgb, 0.35 - 0.2 * k), vec3f(0.0), vec3f(1.0));
-  // a breath more depth in the darks, as any camera's curve has
-  c = c * (c + 0.035) / (c + 0.05) * (1.05 / 1.035);
+  // a breath more depth in the darks, as any camera's curve has (in a shot half as much)
+  let toe = select(0.035, 0.043, V0.drift.w > 0.5); c = c * (c + toe) / (c + 0.05) * (1.05 / (1.0 + toe));
   var out = select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308));
   // (its black point, black.ts: the darkest thing in the picture is nearly black)
   if (V0.balance.w > 0.0) { let y = 0.5 * (dot(out, LUM) + max(out.r, max(out.g, out.b))); let d = max(0.0, 1.0 - y / PIVOT); out *= max(0.0, y - V0.balance.w * d * d) / max(y, 1e-5); }

@@ -2,6 +2,7 @@
  * A height field as few flat facets: every fold becomes a straight line from one corner point to the next, coarse where the sheet is calm,
  * fine where it was squashed. Edges are merged in the order of the error that makes (quadrics, Garland and Heckbert 1997).
  */
+import { cracksAlong, harmAt, nearBits, type Torn } from '../../crumple/cracks';
 export interface Facets { x: Float64Array; y: Float64Array; z: Float64Array; tris: Int32Array }
 
 /** `at`: height at mm. `step`: of the lattice it starts from. Stops when the next merge would be off by more than `off` mm, or at `least` corner points. */
@@ -118,6 +119,8 @@ function blurred(a: Float32Array, w: number, h: number, sigma: number): Float32A
 
 const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+/** A thin sheet bends round less and keeps smaller facets: the sizes from here to `LINE_MM` are for card, and so many times as large in it. */
+export const fineOf = (thicknessMm: number): number => Math.min(1, Math.max(0.02, thicknessMm) / 0.2) ** 0.37;
 /** The lattice the facets start from, and how far (mm, mean) a facet may be off. */
 const STEP_MM = 1, OFF_MM = 0.16;
 /** Radius of a fold: where it is sharp, and where it is soft, mm. Sharp is a hard fold (from the first of `HARD` on, as a change of slope), more so close to a
@@ -133,7 +136,7 @@ const LINE = 0.7, LINE_MM = 0.5;
  * lines from the tip, so its height is the way from the tip times a function of the direction. Each has one to three such arms, sharp at the tip and
  * gone after some mm. `PER_CM2`: so many of them where nothing else is.
  */
-const ARM_MM = [1.5, 8], ARM_SLOPE = [0.08, 0.3], ARM_WIDE = [0.16, 0.42], APART_MM = 3.5, PER_CM2 = 0.07;
+const ARM_MM = [1.5, 8], ARM_SLOPE = [0.08, 0.3], ARM_WIDE = [0.16, 0.42], APART_MM = 8, PER_CM2 = 0.02;
 /** The pinches leave the sheet as high as it was over anything longer than the first; the second: how softly it comes down on the table, mm. */
 const STAND_MM = 3.5, REST_MM = 0.12;
 interface Tip { x: number; y: number; by: number }
@@ -165,11 +168,11 @@ function pinches(z: Float32Array, w: number, h: number, mm: number, tips: readon
 /** Print that cracked so near to a straight fold cracked along that fold, mm. */
 const CRACK_MM = 1.6;
 
-/** `z`: heights of a crumpled sheet above the table, w x h texels of `mm`; `crack`: distance to a crack there, mm; `pale`: to a line that is only paler. All as straight folds between flat facets. */
-export function* refolded(z: Float32Array, crack: Float32Array, w: number, h: number, mm: number, noise: (x: number, y: number) => number, rnd: () => number, pale?: Float32Array): Generator<void, { z: Float32Array; crack: Float32Array; pale?: Float32Array }> {
+/** `z`: heights of a crumpled sheet above the table, w x h texels of `mm`; `crack`: distance to a crack there, mm; `pale`: to a line that is only paler; `fine`: `fineOf`. All as straight folds between flat facets. */
+export function* refolded(z: Float32Array, crack: Float32Array, w: number, h: number, mm: number, noise: (x: number, y: number) => number, rnd: () => number, pale?: Float32Array, fine = 1): Generator<void, { z: Float32Array; crack: Float32Array; pale?: Float32Array }> {
   const W = w * mm, H = h * mm, n = w * h;
   const tap = (a: Float32Array, x: number, y: number): number => { const p = Math.min(w - 1.001, Math.max(0, x / mm - 0.5)), q = Math.min(h - 1.001, Math.max(0, y / mm - 0.5)), i = Math.floor(p), j = Math.floor(q), s = p - i, t = q - j, k = j * w + i; return (a[k] * (1 - s) + a[k + 1] * s) * (1 - t) + (a[k + w] * (1 - s) + a[k + w + 1] * s) * t; };
-  const f = yield* facetsOf((x, y) => tap(z, x, y), W, H, STEP_MM, OFF_MM, 40), flat = z.slice(), edges = new Map<string, { a: number; b: number; gx: number; gy: number; bend: number }>();
+  const f = yield* facetsOf((x, y) => tap(z, x, y), W, H, STEP_MM * Math.max(0.7, fine), OFF_MM * fine * fine, 40), flat = z.slice(), edges = new Map<string, { a: number; b: number; gx: number; gy: number; bend: number }>();
   for (let t = 0; t < f.tris.length; t += 3) {
     if (t % 3000 === 0) yield;
     const [a, b, c] = f.tris.subarray(t, t + 3), D = (f.x[b] - f.x[a]) * (f.y[c] - f.y[a]) - (f.y[b] - f.y[a]) * (f.x[c] - f.x[a]);
@@ -203,11 +206,11 @@ export function* refolded(z: Float32Array, crack: Float32Array, w: number, h: nu
     }
   }
   yield;
-  const sharp = blurred(flat, w, h, SHARP_MM / mm), wide = blurred(flat, w, h, LINE_MM / mm);
+  const sharp = blurred(flat, w, h, (SHARP_MM * fine) / mm), wide = blurred(flat, w, h, (LINE_MM * fine) / mm);
   yield;
-  const soft = blurred(flat, w, h, SOFT_MM / mm);
+  const soft = blurred(flat, w, h, (SOFT_MM * fine) / mm);
   yield;
-  const rest = blurred(z.map((v, k) => v - flat[k]), w, h, WAVES_MM / mm), out = new Float32Array(n);
+  const rest = blurred(z.map((v, k) => v - flat[k]), w, h, (WAVES_MM * fine) / mm), out = new Float32Array(n);
   yield;
   for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) {
     const s = Math.min(1, Math.max(0, 0.08 + hard[k] * (0.75 + 0.4 * near[k]) + 0.8 * noise((i + 0.5) * mm, (j + 0.5) * mm)));
@@ -217,7 +220,7 @@ export function* refolded(z: Float32Array, crack: Float32Array, w: number, h: nu
   const tips: Tip[] = [], hot = new Float64Array(f.x.length);
   const put = (x: number, y: number, by: number): void => { if (tips.every((q) => Math.hypot(q.x - x, q.y - y) > APART_MM)) tips.push({ x, y, by }); };
   for (const { a, b, bend } of edges.values()) { hot[a] = Math.max(hot[a], bend); hot[b] = Math.max(hot[b], bend); }
-  for (const v of [...hot.keys()].sort((a, b) => hot[b] - hot[a])) if (hot[v] > 0.22 && rnd() < 0.8) put(f.x[v], f.y[v], 0.55 + 0.45 * smooth(0.2, 0.8, hot[v]));
+  for (const v of [...hot.keys()].sort((a, b) => hot[b] - hot[a])) if (hot[v] > 0.22 && rnd() < 0.25) put(f.x[v], f.y[v], 0.55 + 0.45 * smooth(0.2, 0.8, hot[v]));
   for (let i = Math.round((PER_CM2 * W * H) / 100); i > 0; i--) put(rnd() * W, rnd() * H, 0.25 + 0.4 * rnd());
   // (they change the shape close by, not how high the sheet stands; and paper that comes down to the table lies on it)
   const add = new Float32Array(n);
@@ -231,29 +234,23 @@ export function* refolded(z: Float32Array, crack: Float32Array, w: number, h: nu
     out[k] = low + 0.5 * (up + Math.hypot(up, REST_MM));
   }
   yield;
-  // the cracks go along: onto the fold they belong to
+  // the cracks go along: what broke beside a straight fold broke along that fold; all others stay where they are
   const onFolds = (crack: Float32Array): Float32Array => {
-    const most = crack.reduce((m, v) => Math.max(m, v), 0), moved = new Float32Array(n).fill(most);
+    const moved = crack.slice(), most = crack.reduce((m, v) => Math.max(m, v), 0), torn: Torn[] = [];
     for (const { a, b, bend } of edges.values()) {
       if (bend < 0.12) continue;
-      const dx = f.x[b] - f.x[a], dy = f.y[b] - f.y[a], l = Math.hypot(dx, dy), parts = Math.max(1, Math.round(l / 0.6));
-      const deep = Array.from({ length: parts + 1 }, (_, i) => {
+      const dx = f.x[b] - f.x[a], dy = f.y[b] - f.y[a], l = Math.hypot(dx, dy), parts = Math.max(1, Math.round(l / 1.2)), pts: number[][] = [], harm: number[] = [];
+      for (let i = 0; i <= parts; i++) {
         const x = f.x[a] + (dx * i) / parts, y = f.y[a] + (dy * i) / parts;
         let d = most;
         for (let q = -CRACK_MM; q <= CRACK_MM; q += 0.5 * mm) d = Math.min(d, tap(crack, x + (dy / l) * q, y - (dx / l) * q));
-        return d > 0 ? Math.max(0, d - 0.6 * mm) : d; // (as near as the grid can tell; below 0 = inside a wide one)
-      });
-      // (where folds meet, all of them are near the one that cracked)
-      if (deep.filter((v) => v <= 0.05).length < 0.6 * deep.length) continue;
-      for (let i = 0; i < parts; i++) {
-        if (deep[i] > 0.05 && deep[i + 1] > 0.05) continue;
-        const ax = f.x[a] + (dx * i) / parts, ay = f.y[a] + (dy * i) / parts, bx = dx / parts, by = dy / parts;
-        for (let v = Math.max(0, Math.floor((Math.min(ay, ay + by) - 1) / mm)); v <= Math.min(h - 1, (Math.max(ay, ay + by) + 1) / mm); v++) for (let u = Math.max(0, Math.floor((Math.min(ax, ax + bx) - 1) / mm)); u <= Math.min(w - 1, (Math.max(ax, ax + bx) + 1) / mm); u++) {
-          const px = (u + 0.5) * mm - ax, py = (v + 0.5) * mm - ay, s = Math.min(1, Math.max(0, (px * bx + py * by) / (bx * bx + by * by))), k = v * w + u;
-          moved[k] = Math.min(moved[k], Math.hypot(px - s * bx, py - s * by) + deep[i] * (1 - s) + deep[i + 1] * s);
-        }
+        pts.push([x, y]); harm.push(harmAt(d - 0.3 * mm)); // (between two texels a hair looks farther off than it is)
       }
+      if (Math.max(...harm) > 0) torn.push({ pts, harm: harm.map((v, i) => Math.max(v, 0.6 * (harm[i - 1] ?? 0), 0.6 * (harm[i + 1] ?? 0))) });
     }
+    // (what lay beside such a fold is on it now)
+    for (const { pts } of torn) nearBits(pts.slice(1).map((p, i) => [pts[i][0], pts[i][1], 0, p[0], p[1], 0] as const), w, h, 1 / mm, 1 / mm, (k) => { moved[k] = most; }, 0.45 * CRACK_MM);
+    nearBits(cracksAlong(torn, 7, false), w, h, 1 / mm, 1 / mm, (k, d) => { if (d < moved[k]) moved[k] = d; });
     return moved;
   };
   return { z: out, crack: onFolds(crack), ...(pale ? { pale: onFolds(pale) } : {}) };

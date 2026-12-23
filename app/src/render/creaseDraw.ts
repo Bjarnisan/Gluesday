@@ -12,9 +12,11 @@ import { creaseView, type CardCrease } from '../crumple/record';
 import { getAssetBlob } from '../assets/assetStore';
 import { charTexture } from '../burn/charTex';
 import { layerScaleXY } from '../engine/layerGeometry';
+import { cardSides } from '../model/paperSides';
 import type { ID, Project, Transform } from '../model/types';
 import { mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type GLKit, type Mat3, type Program } from './glkit';
 import { CREASE_FS, CREASE_VS } from './shaders/crease';
+import { hexToRgb } from './util';
 
 const place = (t: Transform): Mat3 => {
   const [sx, sy] = layerScaleXY(t);
@@ -262,7 +264,8 @@ export class CreasePass {
       p.f('u_pass', 0);
       kit.drawQuad();
       gl.blendEquation(gl.MAX);
-      p.f('u_pass', 1);
+      const [r, g, b] = hexToRgb(cardSides(f.project.background).core).map((v) => v ** 2.2);
+      p.f('u_pass', 1).f('u_core', r, g, b);
       kit.drawQuad();
       if (this.tex!.pale) {
         gl.blendEquation(gl.FUNC_ADD);

@@ -155,3 +155,7 @@ def _host(want: str, allow: bool) -> tuple[str, str]:
 
 HOST, HOST_WARNING = _host(os.environ.get("CCC_HOST", ""), os.environ.get("CCC_ALLOW_NETWORK", "0") == "1")
 PORT = int(os.environ.get("CCC_PORT", "8765"))
+
+# What the app sends and the reference library holds. The first bytes decide, not the name: anything else is refused
+# (Pillow knows many more formats, some of which hand the file to other programs).
+FORMATS = ("JPEG", "PNG", "WEBP", "AVIF", "GIF", "BMP")

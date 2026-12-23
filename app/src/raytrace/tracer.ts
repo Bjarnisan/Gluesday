@@ -11,6 +11,7 @@ import { noteGpuDeviceLost } from '../gpu/loss';
 import { gutterFor, packAtlas, withGutter, type AtlasSlot } from './atlas';
 import { packSheets, type PackedSheets } from './pack';
 import { flatWhite, luminance, type RtCamera, type RtMaterial, type RtScene, type RtTexture } from './scene';
+import { smoothedReady } from './smoothed';
 import { SHARED_LAYERS, ownLevels, paperLevels, paperLevelsFrom } from './paper';
 import { drawnOnce, feltTone, warmSpecks } from '../three/material/paperTiles';
 import { FORM_CELLS } from '../three/material/textures';
@@ -191,7 +192,7 @@ export class RayTracer {
       device.createComputePipelineAsync({ layout: 'auto', compute: { module: d, entryPoint: 'main' } }),
       device.createRenderPipelineAsync({ layout: 'auto', vertex: { module: p, entryPoint: 'vs' }, fragment: { module: p, entryPoint: 'fs', targets: [{ format: 'rgba8unorm' }] }, primitive: { topology: 'triangle-list' } }),
     ]);
-    await textures;
+    await Promise.all([textures, smoothedReady()]);
     const i = adapter.info;
     return new RayTracer(device, [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' '), tp, dp, pp, device.createSampler({ magFilter: 'linear', minFilter: 'linear' }), quality, needs);
   }
@@ -393,6 +394,8 @@ export class RayTracer {
         const [x, y, w, hh] = at(ht), [u0, du, v0, dv] = h!.uv ?? [0, 1, 0, 1];
         scn.set([x + u0 * w, y + v0 * hh, du * w, dv * hh], o + 56);
       }
+      if (m.age) scn.set([...m.age.at, m.age.much, m.age.turn], o + 60);
+      if (m.smoothed) scn.set([m.smoothed.slope, m.smoothed.torn, ...m.smoothed.at], o + 66);
       if (m.skin) { // (fleck.y: 0 = none)
         scn.set([m.skin.round ?? 0, { painted: 1, tape: 1.2, own: 2, whole: 3, soft: 4 }[m.skin.relief], slots[m.skin.texture].page, m.skin.metal ?? 0], o + 32);
         scn.set(at(m.skin.texture), o + 56);
@@ -638,7 +641,7 @@ export class RayTracer {
     const photo = this.quality === 'photo', ub = this.device.createBuffer({ size: photo ? 96 : 32, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
     const m = ub.getMappedRange();
     new Uint32Array(m).set([this.width, this.height]);
-    if (photo) new Float32Array(m).set([this.corner, denoised ? 1 : 0, this.sensor, ((this.scene!.seed ?? 0) >>> 0) % 65521, this.night, this.noise, ...this.balance, this.black, ...this.lamp, this.soft, ...this.finish, ...this.drift, 0], 2);
+    if (photo) new Float32Array(m).set([this.corner, denoised ? 1 : 0, this.sensor, ((this.scene!.seed ?? 0) >>> 0) % 65521, this.night, this.noise, ...this.balance, this.black, ...this.lamp, this.soft, ...this.finish, ...this.drift, this.deep ? 1 : 0], 2);
     else new Float32Array(m)[2] = denoised ? 1 : 1 / this.samples;
     ub.unmap();
     const pass = enc.beginRenderPass({ colorAttachments: [{ view, loadOp: band?.top ? 'load' : 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });

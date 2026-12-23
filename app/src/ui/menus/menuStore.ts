@@ -47,6 +47,7 @@ export function listModels(h: Health | null | undefined): [string, ModelInfo][] 
 export function aiSummary(h: Health | null | undefined): { level: 'unknown' | 'off' | 'partial' | 'ready'; text: string } {
   if (h === undefined) return { level: 'unknown', text: 'AI: checking…' };
   if (h === null || !h.ok) return { level: 'off', text: 'AI offline' };
+  if (h.ai === false) return { level: 'partial', text: 'AI not installed' };
   const models = listModels(h).map(([, m]) => m);
   const avail = models.filter((m) => m.available).length;
   const dev = h.gpu ? 'GPU' : h.device || 'CPU';

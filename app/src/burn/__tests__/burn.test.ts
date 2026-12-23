@@ -9,6 +9,7 @@ import { MAT, MOST, Sim } from '../sim';
 import { buildGrid, burnResult, cardGone, materialOf, writeBurn, type Shapes } from '../grid';
 import { singeEdges } from '../edges';
 import { seenThrough } from '../underPage';
+import { HINGE_EDGE, OTHER_FACE, PAGE_IDS, SHEET, type FoldKind, type PageId } from '../../model/pages';
 import { handOf, follow, shake } from '../hand';
 
 /** No builder in node: the card and its tape need no built pieces. */
@@ -162,19 +163,39 @@ describe('the card after the fire', () => {
     expect(sampleBurn(m, m.gone, p.canvas.widthPx - 20 * k, 30 * k)).toBeGreaterThan(0.5);
   });
 
-  it('a card that lifts open: the other face of the front is the inside top, mirrored top to bottom (as printed, and in 3D)', () => {
-    for (const [open, behind] of [['front', 'inside-left'], ['back', 'inside-right'], ['inside-left', 'front'], ['inside-right', 'back']] as const) {
-      const p = createProject();
-      p.opening = { v: 1, fold: 'top', open, parked: {} };
-      const g = buildGrid(p, bare);
-      g.sim.permit(0, 0, Infinity);
-      hold(g.sim, 20, 30, 3);
-      const r = burnResult(g, bare);
-      expect(r.back?.page, open).toBe(behind);
-      const m = decodeBurn(r.back!.burn);
-      const k = p.canvas.dpi / 25.4;
-      expect(sampleBurn(m, m.gone, 20 * k, p.canvas.heightPx - 30 * k), open).toBeGreaterThan(0.5);
-    }
+  it('a hole burnt through a leaf comes out where its other face lies on the printed sheet, for every page of both folds', () => {
+    // Where a spot of a page lies on the flat sheet, seen from the outside: the pages lie as SHEET has them (a turned page half round),
+    // and the inside is the sheet turned over on the fold's own axis. Worked out here from the layout, not from otherFaceAxis.
+    const onSheet = (fold: FoldKind, page: PageId, x: number, y: number, W: number, H: number): [number, number] => {
+      const out = SHEET[fold].outside.includes(page), i = (out ? SHEET[fold].outside : SHEET[fold].inside).indexOf(page);
+      const [lx, ly] = SHEET[fold].turned.includes(page) ? [W - x, H - y] : [x, y];
+      const X = fold === 'side' ? i * W + lx : lx, Y = fold === 'side' ? ly : i * H + ly;
+      return out ? [X, Y] : fold === 'side' ? [2 * W - X, Y] : [X, 2 * H - Y];
+    };
+    for (const fold of ['side', 'top'] as const)
+      for (const open of PAGE_IDS) {
+        const p = createProject();
+        const k = p.canvas.dpi / 25.4, W = p.canvas.widthPx / k, H = p.canvas.heightPx / k;
+        // near the fold (and off its middle, so that no mirror can pass by symmetry), and near a corner far from it
+        const edge = HINGE_EDGE[fold][open];
+        const nearFold: [number, number] = edge === 'left' ? [8, 0.3 * H] : edge === 'right' ? [W - 8, 0.3 * H] : edge === 'top' ? [0.3 * W, 8] : [0.3 * W, H - 8];
+        for (const [x, y] of [nearFold, [W - 12, H - 10] as [number, number]]) {
+          p.opening = { v: 1, fold, open, parked: {} };
+          const g = buildGrid(p, bare);
+          g.sim.permit(0, 0, Infinity);
+          hold(g.sim, x, y, 3);
+          const r = burnResult(g, bare), at = `${fold} fold, ${open} at ${x.toFixed(0)}, ${y.toFixed(0)} mm`;
+          expect(r.back?.page, at).toBe(OTHER_FACE[open]);
+          // the spot of the other face that lies on the same place of the sheet
+          const [X, Y] = onSheet(fold, open, x, y, W, H);
+          const there = ([[x, y], [W - x, y], [x, H - y], [W - x, H - y]] as [number, number][]).filter(([u, v]) => Math.hypot(...onSheet(fold, r.back!.page, u, v, W, H).map((c, i) => c - [X, Y][i])) < 1e-6);
+          expect(there.length, at).toBe(1);
+          const m = decodeBurn(r.back!.burn), gone = (u: number, v: number) => sampleBurn(m, m.gone, u * k, v * k);
+          expect(gone(...there[0]), `${at}: burnt through on the other face`).toBeGreaterThan(0.5);
+          // and only there: not where the other mirror would have put it
+          for (const [u, v] of [[W - x, y], [x, H - y]] as [number, number][]) if (Math.hypot(u - there[0][0], v - there[0][1]) > 10) expect(gone(u, v), `${at}: not at ${u.toFixed(0)}, ${v.toFixed(0)}`).toBeLessThan(0.5);
+        }
+      }
   });
 
   it('through a hole in the front or the back one sees the inside page facing it when shut, for both folds', () => {

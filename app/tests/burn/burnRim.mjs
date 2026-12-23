@@ -6,6 +6,7 @@
  * card in 3D paper shut, lying open, standing, and standing seen from behind (its outside). Fixed card ids (the id moves the crease).
  *   node tests/burn/burnRim.mjs --base <url> --out <dir> [--tag x] [--only rect,heart,torn] [--folds none,side,top]
  *     [--colours white,red,kraft] [--views std,flat,closed,open,standing,behind] [--scale 0.5] [--dpr 2]
+ * --page <id>: that page open (std is its picture); --burn no: the same card unburnt; --tint: the pages told apart, inside left red, inside right blue, back green.
  * Writes <out>/<shape>-<fold>-<colour>-<view>-<tag>.png.
  *
  * --check: the rims of the holes in the standing card and the card seen from behind, white only, on the cutting mat (--table no):
@@ -23,7 +24,7 @@ const list = (k, d) => String(flag(k, d)).split(',').filter(Boolean);
 const shapes = list('only', 'rect,heart,torn'), folds = list('folds', 'none,side,top'), colours = list('colours', 'white,red,kraft');
 const views = list('views', 'std,flat,closed,open,standing,behind');
 const check = has('check'), MAX_RUN = 12, MAX_PALE = 100, failed = [];
-const COLOUR = { white: { color: '#f8f6f0' }, red: { color: '#b3202c' }, kraft: { color: '#b48958', paper: 'kraft' } };
+const COLOUR = { white: { color: '#f8f6f0' }, red: { color: '#b3202c' }, kraft: { color: '#b48958', paper: 'kraft' }, black: { color: '#151515' } };
 mkdirSync(out, { recursive: true });
 
 const zoom = Number(flag('zoom', 1)), pan = flag('pan', '') ? String(flag('pan', '')).split(',').map(Number) : null;
@@ -43,7 +44,7 @@ await withDemo({ width: 1300, height: 1000, dpr: Number(flag('dpr', 2)) }, async
     for (const fold of folds)
       for (const colour of colours) {
         const name = `${shape}-${fold}-${colour}`;
-        await page.evaluate(async ({ shape, fold, c, id, table }) => {
+        await page.evaluate(async ({ shape, fold, c, id, table, burnt, tint, open }) => {
           const { foldCard } = await import('/src/model/pages.ts'), { leaveCardView } = await import('/src/ui/pages/card3d/cardView.ts');
           const { emptyGrid, encodeBurn, mirrorBurn } = await import('/src/model/burn.ts');
           leaveCardView();
@@ -93,19 +94,21 @@ await withDemo({ width: 1300, height: 1000, dpr: Number(flag('dpr', 2)) }, async
               }
             return encodeBurn(g);
           };
-          p.burn = burnOf('front');
+          p.burn = burnt ? burnOf('front') : undefined;
           if (fold !== 'none') {
+            // (the other face of a leaf as the burn tool has it, model/pages.ts otherFaceAxis: the back left for right on both folds)
             const axis = side ? 'x' : 'y', size = side ? W : H, face = { color: c.color, imageAssetId: null };
-            const back = burnOf('back');
+            const back = burnt ? burnOf('back') : null, tinted = (colour) => (tint ? { ...face, color: colour } : face);
             p.opening.parked = {
               ...p.opening.parked,
-              'inside-left': { face, layers: [], burn: mirrorBurn(p.burn, size, axis) },
-              back: { ...(p.opening.parked?.back ?? { face, layers: [] }), face, burn: back },
-              'inside-right': { face, layers: [], burn: mirrorBurn(back, size, axis) },
+              'inside-left': { face: tinted('#ff0000'), layers: [], ...(burnt ? { burn: mirrorBurn(p.burn, size, axis) } : {}) },
+              back: { ...(p.opening.parked?.back ?? { face, layers: [] }), face: tinted('#00ff00'), ...(back ? { burn: back } : {}) },
+              'inside-right': { face: tinted('#0000ff'), layers: [], ...(back ? { burn: mirrorBurn(back, W, 'x') } : {}) },
             };
           }
+          if (open) p = (await import('/src/model/pages.ts')).switchPage(p, open);
           window.__store.setState({ project: p });
-        }, { shape, fold, c: COLOUR[colour], id: `p_burnrim_${shape}_${fold}`, table: flag('table', 'yes') !== 'no' });
+        }, { shape, fold, c: COLOUR[colour], id: `p_burnrim_${shape}_${fold}`, table: flag('table', 'yes') !== 'no', burnt: flag('burn', 'yes') !== 'no', tint: has('tint'), open: flag('page', null) });
         await waitRenderIdle(page, { quietMs: 600 });
         const save = async (view, b64) => writeFileSync(join(out, `${name}-${view}-${tag}.png`), Buffer.from(b64, 'base64'));
         const exportNow = () => page.evaluate(async (s) => window.__b64(await window.__engine.exportPng(s, 'final')), scale);
