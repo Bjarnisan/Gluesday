@@ -36,8 +36,6 @@ function shadeOf(paper: Sheet3D['material']['paper'], seed: number, pale: number
 }
 
 /** x0, y0, x1, y1 of a sheet, mm, as the tracer sees it. */
-/** Slope of the slow waves of a sheet that somebody held, cut and glued (matter/nature.ts feltSlope). ESTIMATE. */
-const WAVES = 0.01;
 function boxOf(s: Sheet3D): [number, number, number, number] {
   const b: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity], P = s.mesh.position;
   for (let i = 0; i < P.length; i += 3) (b[0] = Math.min(b[0], P[i])), (b[1] = Math.min(b[1], P[i + 1])), (b[2] = Math.max(b[2], P[i])), (b[3] = Math.max(b[3], P[i + 1]));
@@ -205,7 +203,7 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
     const coated = p.coatSigmaUm > 0;
     const paper = side === 'wall' ? undefined : withOwn(paperDetailOf(p, m.seed), m.paper.id, p, side === 'back' ? v3(m.backColor) : own ?? v3(m.faceColor), () => grainOf(s.mesh));
     if (paper && p.metalness > 0) paper.crumple.slope *= FOIL_CRUMPLE;
-    if (paper && nature) (paper.nature = nature), (paper.white = white && { ...white, dabs: side === 'front' ? dabs : 0 }), side === 'front' && ((paper.marks = marks), (paper.waves = WAVES * (o.wear ?? 0)));
+    if (paper && nature) (paper.nature = nature), (paper.white = white && { ...white, dabs: side === 'front' ? dabs : 0 }), side === 'front' && (paper.marks = marks);
     return {
       thicknessMm: m.thicknessMm, tooth: 0, metal: p.metalness * FOIL_METAL,
       // as in three/material/index.ts: a glossy coating's sheen is not part of the paper's colour

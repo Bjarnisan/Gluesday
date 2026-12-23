@@ -321,7 +321,7 @@ export const PAPER_SURFACES: Record<PaperTypeId, PaperSurface> = {
   'matte-photo':  SURF({ formMm: 1, albedo: [0.02, 0, 0, 0], toothAlbedo: 0.07, whiteFormation: 0.03, glossMottle: 0.08, peel: 0.02, bump: [0.04, 0.003, 0, 0], sss: SSS(0.03, 0.05, 0.08, 0.06) }),
   magazine:       SURF({ formMm: 3, albedo: [0.06, 0, 0.03, 0], toothAlbedo: 0.04, whiteFormation: 0.01, glossMottle: 0.2, peel: 0.01, bump: [0.015, 0, 0, 0], backPrint: 2, sss: SSS(0.15, 0.04, 0.06, 0.03) }),
   newspaper:      SURF({ formMm: 4, tone: 0.997, albedo: [0.12, 0.12, 0.45, 0.01], toothAlbedo: 0.2, whiteFormation: 0, bump: [0.08, 0.015, 0.005, 0], fibreTint: [1, 1, 0.98], fleckTint: [0.5, 0.48, 0.46], backPrint: 1, sss: SSS(0.2, 0.07, 0.15, 0.04) }),
-  kraft:          SURF({ formMm: 5, tone: 0.989, albedo: [0.12, 0.15, 0.5, 0.09], toothAlbedo: 0.32, fine: 0.75, whiteFormation: 0, bump: [0.14, 0.015, 0.01, 0], fibreTint: [0.97, 0.93, 0.86], fleckTint: [0.42, 0.33, 0.24], sss: SSS(0.06, 0.1, 0.12, 0.08) }),
+  kraft:          SURF({ formMm: 5, albedo: [0.12, 0.8, 1, 0], toothAlbedo: 0.04, fine: 0, whiteFormation: 0, bump: [0.03, 0, 0, 0], fibreTint: [0.97, 0.93, 0.86], fleckTint: [0.24, 0.2, 0.17], sss: SSS(0.06, 0.1, 0.12, 0.08) }),
   // (corrugated flutes as a ribbed pattern, pitch 8 mm, is an open question: not drawn)
   cardboard:      SURF({ formMm: 6, albedo: [0.08, 0.14, 0.45, 0.025], toothAlbedo: 0.22, whiteFormation: 0, bump: [0.09, 0.02, 0.01, 0], fibreTint: [0.97, 0.92, 0.84], fleckTint: [0.45, 0.36, 0.26], sss: SSS(0, 0.15, 0.1, 0.06) }),
   tissue:         SURF({ formMm: 3, albedo: [0.35, 0.15, 0.1, 0], toothAlbedo: 0.1, whiteFormation: 0.02, bump: [0.04, 0.015, 0, 0], crinkle: 0.7, sss: SSS(0.6, 0.05, 0.35, 0) }),
@@ -399,7 +399,7 @@ export const eyeGain = (lum: number): number => Math.min(2.6, Math.max(1, (0.5 /
  */
 export const gainOf = (s: PaperSurface, lum: number, pale: number): number => (s.formDyed === undefined ? 1 : 1 + (eyeGain(lum) - 1) * (1 - whiteness(pale)));
 
-/** Share of fine fibre in its grain (PaperSurface.fine): raw pulp has it in every colour, a dyed sheet has 0.6, white 0. */
+/** Share of fine fibre in its grain (PaperSurface.fine): a dyed sheet has 0.6, white 0; a paper with a tile of its own has it there. */
 export const fineOf = (s: PaperSurface, dyed: number): number => s.fine ?? 0.6 * dyed;
 
 /** Undyed specks, 0.1 to 0.3 mm: nothing on yellow, plain to see on deep blue (same photo). `gain`: gainOf the sheet. */

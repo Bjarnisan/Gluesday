@@ -20,9 +20,9 @@ import type { PaperType, PrintModeId } from '../../model/types';
 import { behindUniforms, copyBehind, disposeBehind } from './behind';
 import { patchShader, tiles } from './glsl';
 import { mulberry32 } from './noise';
-import { paperPbr, type PaperPbr, type PaperPrint, type PaperSide } from './params';
+import { paperPbr, undyedPulp, type PaperPbr, type PaperPrint, type PaperSide } from './params';
 import { disposePaperTextures as disposeTextures, facetTexture, ownTextures, paperTextures } from './textures';
-import { drawnOnce, paler3d, tileTone, warmSpecks } from './paperTiles';
+import { drawnOnce, feltTone, paler3d, tileTone, warmSpecks } from './paperTiles';
 import { FLOC_SUM, flocAmounts, flocTileMm } from '../../sheet/flocs';
 import type { SheetNature } from '../../sheet/nature';
 import { gainOf, getPaperSurface, paleness, whiteness } from '../../model/papers';
@@ -114,15 +114,17 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   const r = mulberry32((o.seed ^ (side === 'front' ? 0 : side === 'back' ? 0x5bd1 : 0x2f0b)) >>> 0);
   // (a sheet of no known nature: as uneven as its kind, params.ts; the field's standard deviation is 0.36)
   const cloud = flocAmounts(o.nature && side !== 'wall' && p.metalness === 0 ? Math.max(FLOC_SUM * o.nature.share * (o.texture ?? 1), p.mottleCv / 0.36) : (p.mottleCv / 0.36) * (0.3 + 0.7 * dyed), [own.r, own.g, own.b], dyed);
+  // (a felt has its fibres in its tile: the crossing ones of the shared texture lay over kraft like a net)
+  const felt = ownTex ? feltTone(o.paper.id) * Math.min(2, Math.max(0, o.texture ?? 1)) : 0;
   const defines: Record<string, string> = {};
   const uniforms: Record<string, IUniform> = {
     pFibreTex: { value: t.fibre },
     pToothTex: { value: ownTex?.tooth ?? t.tooth },
     pFormTex: { value: ownTex?.form ?? t.form },
     pOffset: { value: new Vector4(r(), r(), r(), r()) },
-    pFibre: { value: new Vector4(tiles.fibre(p.fibreScale), p.fibreSlope, p.fibreDiffuse, p.fibreCv) },
+    pFibre: { value: new Vector4(tiles.fibre(p.fibreScale), p.fibreSlope, p.fibreDiffuse, felt && undyedPulp(o.paper.id) ? 0 : p.fibreCv) },
     pTooth: { value: new Vector4(ownTex?.mm ?? tiles.tooth(p.toothMm), ownTex ? p.ownSlope : p.toothSlope, p.toothDiffuse, p.cavity) },
-    pForm: { value: new Vector4(ownTex?.mm ?? tiles.form(p.formMm), p.mottleCv, p.blotchCv, p.glossMottle) },
+    pForm: { value: new Vector4(ownTex?.mm ?? tiles.form(p.formMm), felt, p.blotchCv, p.glossMottle) },
     pFloc: { value: new Vector4(flocTileMm(o.nature, getPaperSurface(o.paper.id).formMm), cloud.light, cloud.dye, o.clouds?.[0] ?? 1) },
     pFlocAt: { value: new Vector2(o.clouds?.[1] ?? 400 * r(), o.clouds?.[2] ?? 400 * r()) },
     pInclude: { value: new Vector4(p.lightFibres * 0.5, p.darkFlecks, p.grazing, p.coatSigmaUm > 0 && p.coatSigmaUm < 0.3 ? 0 : p.specular) },
