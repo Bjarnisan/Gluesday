@@ -9,6 +9,7 @@ import { DEFAULT_STICKER } from '../model/sticker';
 import type { GlueLayer, Layer, LookOverrides, Project, ShapeLayer, TextLayer, Vec2 } from '../model/types';
 import { mmToPx } from '../model/units';
 import { FAVOURITE } from './mind';
+import { PAPER } from '../model/paperColours';
 
 export const DAYCARE: LookOverrides = {
   cut: { tool: 'scissors', skill: 0 },
@@ -59,7 +60,7 @@ export const star = (p: Project, r: Rnd): Thing => cutOut(p, FAVOURITE, spiky(5,
 
 export function heart(p: Project, r: Rnd): Thing {
   const ring: Vec2[] = [[0, 8], [-9, -1], [-8, -7], [-4, -8], [0, -4], [4, -8], [8, -7], [9, -1]].map(([x, y]) => [x + (r() - 0.5) * 1.5, y + (r() - 0.5) * 1.5]);
-  const t = cutOut(p, '#e3242b', ring, 'A heart sticker');
+  const t = cutOut(p, PAPER.brightRed, ring, 'A heart sticker');
   (t.layer as ShapeLayer).sticker = { ...DEFAULT_STICKER, outlineMm: 0.8 };
   return t;
 }
@@ -74,7 +75,7 @@ export function scrap(p: Project, r: Rnd): Thing {
 export function copyOf(p: Project, src: Layer, box: { w: number; h: number }): Thing | null {
   const k = Math.min(0.65, 34 / Math.max(box.w, box.h));
   if (src.kind === 'shape') {
-    const colour = src.fill.kind === 'color' && src.fill.color.toLowerCase() === FAVOURITE ? '#ff70a6' : FAVOURITE;
+    const colour = src.fill.kind === 'color' && src.fill.color.toLowerCase() === FAVOURITE ? PAPER.pink : FAVOURITE;
     const l = createShapeLayer(p, src.shape, colour);
     l.width = src.width;
     l.height = src.height;

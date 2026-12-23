@@ -5,6 +5,7 @@
 import { useMemo, type ReactElement } from 'react';
 import type { ProjectStyle } from '../../model/types';
 import { mulberry32 } from '../../util/random';
+import { PAPER } from '../../model/paperColours';
 
 type P = [number, number];
 
@@ -49,7 +50,7 @@ function tree(cx: number, top: number, s: number, seed: number, amt = 0.5): stri
  *  letters cut from coloured paper, glued flat on a white card: thin, tight contact shadows. */
 function CutGlue({ s }: { s: ProjectStyle }) {
   const bg = s.background.color ?? '#f6f3ec';
-  const [c0, c1, c2] = [s.palette[0] ?? '#c8102e', s.palette[1] ?? '#1f7a4d', s.palette[2] ?? '#1d4e89'];
+  const [c0, c1, c2] = [s.palette[0] ?? PAPER.red, s.palette[1] ?? '#1f7a4d', s.palette[2] ?? '#1d4e89'];
   const treeD = tree(44, 18, 1.55, 71, 0.35);
   const starD = jit([[44, 11], [46, 16], [51, 16], [47, 19], [48.5, 24], [44, 21], [39.5, 24], [41, 19], [37, 16], [42, 16]], 0.1, 74);
   const letters = ['H', 'E', 'L', 'L', 'O'];
@@ -62,7 +63,7 @@ function CutGlue({ s }: { s: ProjectStyle }) {
         </filter>
         <radialGradient id="st-cg-balloon" cx="38%" cy="34%" r="70%">
           <stop offset="0" stopColor="#f07a7a" />
-          <stop offset="0.55" stopColor="#c8102e" />
+          <stop offset="0.55" stopColor={PAPER.red} />
           <stop offset="1" stopColor="#5a0610" />
         </radialGradient>
       </defs>
@@ -79,7 +80,7 @@ function CutGlue({ s }: { s: ProjectStyle }) {
         <g transform="rotate(5 114 50)">
           <ellipse cx="114" cy="50" rx="21" ry="25" fill="#e9e3d6" />
           <path d="M114 74 q-7 9 1 14 q7 4 2 10" fill="none" stroke="#5b4a3a" strokeWidth="1.1" />
-          <path d="M110 78 L118 78 L114 72 Z" fill="#c8102e" stroke="#e9e3d6" strokeWidth="1.6" />
+          <path d="M110 78 L118 78 L114 72 Z" fill={PAPER.red} stroke="#e9e3d6" strokeWidth="1.6" />
           <ellipse cx="114" cy="50" rx="18.6" ry="22.6" fill="url(#st-cg-balloon)" />
           <ellipse cx="107" cy="40" rx="4" ry="7" fill="#fff" opacity="0.45" transform="rotate(30 107 40)" />
         </g>
@@ -124,7 +125,7 @@ function Diorama({ s }: { s: ProjectStyle }) {
         <path d={tree(132, 44, 0.8, 24)} fill="#2c5b45" />
         <path d={wave(74, 6, 7, 31)} fill="#5f9a62" />
         <path d={jit([[66, 66], [96, 66], [96, 88], [66, 88]], 0.4, 41)} fill="#e8d7b8" />
-        <path d={jit([[61, 67], [81, 50], [101, 67]], 0.4, 42)} fill="#b3202a" />
+        <path d={jit([[61, 67], [81, 50], [101, 67]], 0.4, 42)} fill={PAPER.red} />
         <path d={jit([[76, 72], [84, 72], [84, 80], [76, 80]], 0.2, 43)} fill="#e8b23a" />
         <path d={tree(46, 62, 1.1, 51)} fill="#1f6b3a" />
         <path d={wave(92, 5, 6, 61)} fill="#b9d48a" />
@@ -135,7 +136,7 @@ function Diorama({ s }: { s: ProjectStyle }) {
 
 function Cartoon({ s }: { s: ProjectStyle }) {
   const bg = s.background.color ?? '#7fb3d5';
-  const [red, green, yellow, white] = [s.palette[0] ?? '#d62828', s.palette[1] ?? '#2a9d3c', s.palette[2] ?? '#f4d35e', s.palette[3] ?? '#ffffff'];
+  const [red, green, yellow, white] = [s.palette[0] ?? PAPER.brightRed, s.palette[1] ?? PAPER.brightGreen, s.palette[2] ?? '#f4d35e', s.palette[3] ?? '#ffffff'];
   return (
     <>
       <defs>
@@ -170,7 +171,7 @@ function Cartoon({ s }: { s: ProjectStyle }) {
 }
 
 function Kinder({ s }: { s: ProjectStyle }) {
-  const bg = s.background.color ?? '#2f6d3f';
+  const bg = s.background.color ?? PAPER.darkGreen;
   const p = s.palette;
   return (
     <>
@@ -190,17 +191,17 @@ function Kinder({ s }: { s: ProjectStyle }) {
       </g>
       <g filter="url(#st-sh-kin)">
         <g transform="rotate(-7 60 60)">
-          <path d={jit([[60, 18], [70, 38], [64, 38], [76, 58], [68, 58], [82, 84], [38, 84], [52, 58], [44, 58], [56, 38], [50, 38]], 2.2, 5)} fill={p[3] ?? '#8ac926'} />
+          <path d={jit([[60, 18], [70, 38], [64, 38], [76, 58], [68, 58], [82, 84], [38, 84], [52, 58], [44, 58], [56, 38], [50, 38]], 2.2, 5)} fill={p[3] ?? PAPER.lime} />
           <path d={jit([[56, 84], [64, 84], [64, 94], [56, 94]], 1.2, 6)} fill="#8d5524" />
         </g>
-        <path d={jit([[60, 6], [64, 15], [74, 15], [66, 21], [69, 31], [60, 25], [51, 31], [54, 21], [46, 15], [56, 15]], 1.8, 7)} fill={p[1] ?? '#ffb703'} transform="translate(-34 10) rotate(14 60 18)" />
-        <path d={jit([[120, 68], [124, 68], [125, 98], [119, 98]], 0.8, 8)} fill="#8ac926" />
+        <path d={jit([[60, 6], [64, 15], [74, 15], [66, 21], [69, 31], [60, 25], [51, 31], [54, 21], [46, 15], [56, 15]], 1.8, 7)} fill={p[1] ?? PAPER.marigold} transform="translate(-34 10) rotate(14 60 18)" />
+        <path d={jit([[120, 68], [124, 68], [125, 98], [119, 98]], 0.8, 8)} fill={PAPER.lime} />
         {[0, 72, 144, 216, 288].map((a, i) => (
           <path key={a} d={blob(122 + 11 * Math.cos((a * Math.PI) / 180), 62 + 11 * Math.sin((a * Math.PI) / 180), 8, 8, 9, 0.22, 9 + i)} fill="#ffffff" />
         ))}
         <path d={blob(122, 62, 7, 7, 9, 0.2, 14)} fill="#ff8c2a" />
-        <path d={blob(38, 100, 6, 5, 8, 0.3, 11)} fill={p[0] ?? '#e63946'} />
-        <path d={blob(96, 26, 5, 5, 8, 0.3, 12)} fill={p[4] ?? '#ff70a6'} />
+        <path d={blob(38, 100, 6, 5, 8, 0.3, 11)} fill={p[0] ?? PAPER.brightRed} />
+        <path d={blob(96, 26, 5, 5, 8, 0.3, 12)} fill={p[4] ?? PAPER.pink} />
         <path d={blob(140, 20, 6, 5, 8, 0.3, 13)} fill={p[2] ?? '#219ebc'} />
       </g>
       {/* glitter */}
@@ -216,9 +217,9 @@ function Zine({ s }: { s: ProjectStyle }) {
   const bg = s.background.color ?? '#e3ddcf';
   const letters: { ch: string; bg: string; fg: string; font: string; rot: number }[] = [
     { ch: 'N', bg: '#111', fg: '#f5f5f0', font: 'Anton', rot: -6 },
-    { ch: 'E', bg: '#ffd400', fg: '#111', font: 'Abril Fatface', rot: 5 },
-    { ch: 'W', bg: '#f5f5f0', fg: '#d00000', font: 'Alfa Slab One', rot: -3 },
-    { ch: 'S', bg: '#d00000', fg: '#fff', font: 'Bebas Neue', rot: 7 },
+    { ch: 'E', bg: PAPER.brightYellow, fg: '#111', font: 'Abril Fatface', rot: 5 },
+    { ch: 'W', bg: '#f5f5f0', fg: PAPER.brightRed, font: 'Alfa Slab One', rot: -3 },
+    { ch: 'S', bg: PAPER.brightRed, fg: '#fff', font: 'Bebas Neue', rot: 7 },
   ];
   return (
     <>
@@ -436,12 +437,12 @@ function Matisse({ s }: { s: ProjectStyle }) {
       </defs>
       <rect width="160" height="112" fill={bg} />
       <g filter="url(#st-sh-mat)">
-        <path d={jit([[8, 10], [74, 6], [76, 104], [6, 106]], 0.8, 3)} fill={blue ?? '#1f3f99'} />
+        <path d={jit([[8, 10], [74, 6], [76, 104], [6, 106]], 0.8, 3)} fill={blue ?? PAPER.ultramarine} />
         <path d={jit([[90, 58], [152, 54], [154, 106], [88, 104]], 0.8, 4)} fill={pink ?? '#f7a6c1'} />
         <path d={frond(40, 102, 80, 16, 5, 5)} fill={green ?? '#2e8b57'} />
         <path d={frond(120, 104, 44, 12, 3, 6)} fill={orange ?? '#f08a4b'} />
         <path d={smooth([[118, 8], [123, 20], [137, 16], [128, 27], [140, 36], [125, 34], [121, 48], [115, 35], [101, 38], [111, 27], [103, 15], [115, 20]])} fill={yellow ?? '#f2c230'} />
-        <path d={smooth([[60, 52], [70, 46], [82, 52], [78, 64], [66, 66]])} fill={red ?? '#e0392b'} />
+        <path d={smooth([[60, 52], [70, 46], [82, 52], [78, 64], [66, 66]])} fill={red ?? PAPER.matisseRed} />
       </g>
     </>
   );
@@ -449,7 +450,7 @@ function Matisse({ s }: { s: ProjectStyle }) {
 
 function Silhouette({ s }: { s: ProjectStyle }) {
   const bg = s.background.color ?? '#f1e9d6';
-  const ink = s.palette[0] ?? '#171514';
+  const ink = s.palette[0] ?? PAPER.black1;
   return (
     <>
       <defs>
@@ -495,10 +496,10 @@ function Tissue({ s }: { s: ProjectStyle }) {
       <g style={{ mixBlendMode: 'multiply' }} opacity="0.78">
         <path d={blob(118, 28, 20, 18, 12, 0.12, 3)} fill={p[4] ?? '#f6d55c'} />
         <path d={smooth([[0, 80], [40, 70], [90, 78], [160, 66], [160, 112], [0, 112]])} fill={p[2] ?? '#1b98e0'} />
-        <path d={smooth([[0, 92], [60, 84], [120, 94], [160, 86], [160, 112], [0, 112]])} fill={p[3] ?? '#2e933c'} />
-        <path d={tri(48, 22, 46, 64, 5, 2)} fill={p[3] ?? '#2e933c'} />
+        <path d={smooth([[0, 92], [60, 84], [120, 94], [160, 86], [160, 112], [0, 112]])} fill={p[3] ?? PAPER.tissueGreen} />
+        <path d={tri(48, 22, 46, 64, 5, 2)} fill={p[3] ?? PAPER.tissueGreen} />
         <path d={tri(62, 34, 40, 54, 6, 2)} fill={p[2] ?? '#1b98e0'} />
-        <path d={blob(98, 60, 16, 15, 11, 0.15, 7)} fill={p[0] ?? '#d7263d'} />
+        <path d={blob(98, 60, 16, 15, 11, 0.15, 7)} fill={p[0] ?? PAPER.tissueRed} />
         <path d={blob(108, 66, 12, 12, 10, 0.15, 8)} fill={p[1] ?? '#f49d37'} />
         <path d={blob(30, 30, 9, 9, 9, 0.2, 9)} fill={p[5] ?? '#6a4c93'} />
       </g>

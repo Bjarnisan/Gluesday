@@ -15,6 +15,7 @@ export {
   styleCapture,
   styleCaptureFor,
 } from './captureStyles';
+import { PAPER } from './paperColours';
 export { DEFAULT_STYLE_ID, STYLE_IDS, STYLE_SKILL, type StyleId } from './styleIds';
 
 /**
@@ -93,7 +94,7 @@ export const STYLES: ProjectStyle[] = [
     finish: styleFinish('cutglue', { mode: 'photo', vignette: 0.12, grain: 0.08, showSurface: false }),
     fontId: 'snip-block',
     // every colour reads on the warm-white card (contrast >= 2.7): new shapes cycle the palette
-    palette: ['#c8102e', '#1f7a4d', '#1d4e89', '#e07b00', '#1b1b1b', '#e86a92'],
+    palette: [PAPER.red, '#1f7a4d', '#1d4e89', '#e07b00', PAPER.black, '#e86a92'],
     uiTheme: 'kraft',
   },
   {
@@ -149,7 +150,7 @@ export const STYLES: ProjectStyle[] = [
     lighting: styleLighting('cartoon'),
     finish: styleFinish('cartoon', { mode: 'clean', vignette: 0.03, grain: 0.03, showSurface: false }),
     fontId: 'snip-block',
-    palette: ['#d62828', '#2a9d3c', '#f4d35e', '#ffffff', '#3a86ff', '#8d5524', '#f2c9a0', '#1b1b1b'],
+    palette: [PAPER.brightRed, PAPER.brightGreen, '#f4d35e', '#ffffff', PAPER.brightBlue, '#8d5524', '#f2c9a0', PAPER.black],
     uiTheme: 'construction',
   },
   {
@@ -174,11 +175,11 @@ export const STYLES: ProjectStyle[] = [
     shadowSoftness: 0.8,
     // +-12 degrees
     placementJitter: 0.21,
-    background: { paper: { type: 'construction', tint: '#2f6d3f', printMode: 'none', halftoneLpi: 150, wrinkle: 0.1, aging: 0 }, color: '#2f6d3f', edge: 'clean', surface: 'none' },
+    background: { paper: { type: 'construction', tint: PAPER.darkGreen, printMode: 'none', halftoneLpi: 150, wrinkle: 0.1, aging: 0 }, color: PAPER.darkGreen, edge: 'clean', surface: 'none' },
     lighting: styleLighting('kindergarten'),
     finish: styleFinish('kindergarten', { mode: 'photo', vignette: 0.2, grain: 0.12, showSurface: false }),
     fontId: 'kinder-wobble',
-    palette: ['#e63946', '#ffb703', '#219ebc', '#8ac926', '#ff70a6', '#ffffff'],
+    palette: [PAPER.brightRed, PAPER.marigold, '#219ebc', PAPER.lime, PAPER.pink, '#ffffff'],
     uiTheme: 'construction',
   },
   {
@@ -207,7 +208,7 @@ export const STYLES: ProjectStyle[] = [
     lighting: styleLighting('zine'),
     finish: styleFinish('zine', { mode: 'scan', vignette: 0.1, grain: 0.35, showSurface: false }),
     fontId: 'ransom',
-    palette: ['#111111', '#d00000', '#f5f5f0', '#ffd400', '#e0e0e0', '#ff4fa3'],
+    palette: [PAPER.black, PAPER.brightRed, '#f5f5f0', PAPER.brightYellow, '#e0e0e0', PAPER.hotPink],
     uiTheme: 'newsprint',
   },
   {
@@ -310,7 +311,7 @@ export const STYLES: ProjectStyle[] = [
     lighting: styleLighting('matisse'),
     finish: styleFinish('matisse', { mode: 'photo', vignette: 0.1, grain: 0.06, showSurface: false }),
     fontId: 'snip-block',
-    palette: ['#1f3f99', '#e0392b', '#f2c230', '#2e8b57', '#f08a4b', '#111111', '#f7a6c1'],
+    palette: [PAPER.ultramarine, PAPER.matisseRed, '#f2c230', '#2e8b57', '#f08a4b', PAPER.black, '#f7a6c1'],
     uiTheme: 'construction',
   },
   {
@@ -325,7 +326,7 @@ export const STYLES: ProjectStyle[] = [
       // 'silhouette' print mode: the picture is not printed at all; the piece is the plain black
       // paper cut to the subject's outline. (printMode 'none' would NOT do: for photos the renderer
       // then shows the plain photo.)
-      paper: { type: 'construction', tint: '#141312', printMode: 'silhouette', halftoneLpi: 150, wrinkle: 0.02, aging: 0 },
+      paper: { type: 'construction', tint: PAPER.black, printMode: 'silhouette', halftoneLpi: 150, wrinkle: 0.02, aging: 0 },
       glue: { type: 'pva', amount: 0.6, mess: 0, lift: 0.03 },
     },
     lookByKind: {
@@ -348,7 +349,7 @@ export const STYLES: ProjectStyle[] = [
     // three near-blacks first (new lettering alternates them: cut from different black sheets).
     // Every colour reads on the cream card with a luminance contrast >= 3: antique gold #a07c14
     // (3.2; the bright gold was 2.0) and sepia #5b3a29 instead of cream (1.0: invisible on cream).
-    palette: ['#171514', '#1f1b19', '#2a2421', '#8b1e24', '#a07c14', '#5b3a29', '#1d3557'],
+    palette: [PAPER.black1, PAPER.black2, PAPER.black3, '#8b1e24', '#a07c14', '#5b3a29', '#1d3557'],
     uiTheme: 'newsprint',
   },
   {
@@ -377,7 +378,7 @@ export const STYLES: ProjectStyle[] = [
     lighting: styleLighting('tissue'),
     finish: styleFinish('tissue', { mode: 'scan', vignette: 0.04, grain: 0.1, showSurface: false }),
     fontId: 'torn-strip',
-    palette: ['#d7263d', '#f49d37', '#1b98e0', '#2e933c', '#f6d55c', '#6a4c93'],
+    palette: [PAPER.tissueRed, '#f49d37', '#1b98e0', PAPER.tissueGreen, '#f6d55c', '#6a4c93'],
     uiTheme: 'construction',
   },
 ];

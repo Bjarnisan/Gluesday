@@ -4,6 +4,7 @@
  * on every selected piece. OWNER: panels/viewport agent.
  */
 import { useRef } from 'react';
+import { PAPER } from '../../model/paperColours';
 import type { CutParams, CutToolId, GlueParams, GlueTypeId, ID, Layer, PaperParams, PaperTypeId, PrintModeId, Project, StitchKind } from '../../model/types';
 import { STITCH_KINDS } from '../../craftbox/model';
 import { SEAM_THREAD } from '../../craftbox/stitches';
@@ -375,7 +376,7 @@ export function PaperSection(props: Props) {
         <Setting level="more" changed={ovr('tint')}>
         <div className="pp-frow pp-tint">
           <span className="pp-sub">{L(mixed('tint') ? 'Paper colour (mixed)' : 'Paper colour', 'tint')}</span>
-          <ColorSwatch color={look.tint ?? pt.baseColor} label="Paper colour" swatches={getStyle(project.styleId).palette.concat(['#ffffff', '#f4efe2', '#111111', '#b58a5a'])} onChange={(c) => set({ tint: c }, 'tint')} />
+          <ColorSwatch color={look.tint ?? pt.baseColor} label="Paper colour" swatches={getStyle(project.styleId).palette.concat(['#ffffff', '#f4efe2', PAPER.black, '#b58a5a'])} onChange={(c) => set({ tint: c }, 'tint')} />
           <Button size="sm" variant="plain" disabled={look.tint == null} onClick={() => set({ tint: null })} title="Use the paper's own colour">
             natural
           </Button>

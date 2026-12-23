@@ -48,7 +48,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | SKL | 19 | 21 | 0 | 21 | 4 | 0 | 1 | 8 | 74 | 15 | 59 |
 | PAP | 16 | 30 | 0 | 3 | 13 | 0 | 0 | 1 | 63 | 13 | 50 |
 | GLU | 26 | 46 | 4 | 68 | 5 | 0 | 0 | 0 | 149 | 49 | 100 |
-| CLR | 6 | 12 | 0 | 13 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
+| CLR | 6 | 13 | 0 | 13 | 0 | 0 | 0 | 0 | 32 | 4 | 28 |
 | RND | 86 | 64 | 3 | 8 | 14 | 0 | 1 | 3 | 179 | 46 | 133 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
@@ -56,7 +56,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 120 | 37 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **508** | **381** | **15** | **261** | **63** | **2** | **50** | **31** | **1311** | **297** | **1014** |
+| **Total** | **508** | **382** | **15** | **261** | **63** | **2** | **50** | **31** | **1312** | **298** | **1014** |
 
 ### Gaps (Not started)
 
@@ -253,7 +253,7 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **GLU-148** · Holographic glitter shifts colour with the view angle (owner: this session, backlog "glitter controls"): See the row for what is still missing.
 - **GLU-149** · Hot glue melts together across layers and reflects the room (owner: this session): the cross-layer merge of hot glue has no evidence yet (the room reflection exists in code, seen: no).
 
-**Colour adjustments (CLR)**: 12 rows
+**Colour adjustments (CLR)**: 13 rows
 
 - **CLR-02** · Adjustments respect medium and technique (owner: build order: L4, print-adjust design): papers and print modes without measured data (and posterised, silhouette, photocopy, riso) show changes in full.
 - **CLR-03** · Adjust the file, then print it (owner: build order: L4, print-adjust design): the limit applies to the change; the unadjusted picture and the final file-black are not gamut-limited.
@@ -267,6 +267,7 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **CLR-24** · Before/after compare (owner: build order: L4, print-adjust design): export while "Show original" is held must still export the edited photo (open in the backlog).
 - **CLR-30** · Photo colour section placement (owner: build order: L4, print-adjust design): no "Card photo colour" under Style > Background.
 - **CLR-31** · Colour controls accessible (owner: build order: L4, print-adjust design): no axe run or reading-order check.
+- **CLR-32** · Default and suggested paper colours are colours of paper (owner: team/true-colours): the limits are not from measured sheets; the blind test has not been repeated.
 
 **Rendering (RND)**: 64 rows
 
@@ -4077,7 +4078,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 
 ## Colour adjustments (CLR)
 
-Colour and brightness adjustments that respect the print medium and printing technique, with a live preview of the finished result. 31 requirements (6 met, 12 partly met, 13 designed).
+Colour and brightness adjustments that respect the print medium and printing technique, with a live preview of the finished result. 32 requirements (6 met, 13 partly met, 13 designed).
 
 **CLR-01 · Adjust colour and brightness** — *Met* (owner: build order: L4, print-adjust design) · user
 
@@ -4308,6 +4309,13 @@ Colour and brightness adjustments that respect the print medium and printing tec
 - Source: Deduced from print-adjust design §8 Accessibility, PA-G18: Accessibility standing rule.
 - Check: PA-G18 axe clean and keyboard-only script.
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `color/{adjust,media,oklab,blackpoint}.ts`, `ui/panels/PhotoColourSection.tsx`, `build/imageSources.ts`; tests `color/__tests__/`. Sliders with value text naming the direction; Show original is a toggle. Missing: no axe run or reading-order check.
+
+**CLR-32 · Default and suggested paper colours are colours of paper** — *Partly met* (owner: team/true-colours) · user
+
+- The colours Gluesday gives paper by itself (styles, occasion stock, shapes, lettering palettes and presets, paper types, suggested swatches) are colours dyed paper can have: less saturated than screen colours, red still clearly red to crimson and never brown, black paper no blacker than L* 16, whites as the owner chose them. A colour the user picks, or one stored in a saved card, is never changed.
+- Source: owner, 23 Dec: "No feel feel to update the colors to make them more accurate". Blind-test viewers named "the same pure red, green, blue and yellow each time". `docs/research/REAL_COLOURS.md`.
+- Check: the palettes stay inside the saturation and black limits, exceptions listed with reasons; text on paper is no worse where it was already hard to read.
+- Evidence: `app/src/model/paperColours.ts`; test `model/__tests__/paperColours.test.ts`. Missing: the limits are estimates from a few photos, not from measured sheets; the blind test has not been repeated; on the dark green children's card a red piece stands out less than before.
 
 ## Rendering (RND)
 
