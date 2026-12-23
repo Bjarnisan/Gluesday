@@ -325,10 +325,10 @@ export const BODY_STEP = /* wgsl */ `
       }
 /*!*//*?chips*/      if (paint.x < 0.0 && skinHit == 0u && m.paper > 0.5 && m.extra.x > 0.0 && abs(ng.z) > 0.5) {
         // glitter card: chips all over, in dyed glue
-        let k = chipAt(p.xy, m.extra.x * 1.25, m.fleck.w, 3, 0.95, 0.42, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
         var dye = m.color; if (m.layer >= 0) { dye *= textureSampleLevel(atlas, samp, m.uv.xy + uv * m.uv.zw, m.layer, 0.0).rgb; }
+        let k = chipAt(p.xy, m.extra.x * mix(0.8, 1.25, cardBright(dye)), m.fleck.w, 3, 0.95, 0.42, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
         s.k = 0.0; s.T = vec3f(0.0); s.pT = 0.0;
-        let bare = k.on && cardBare(k);
+        dye = cardDye(dye); let bare = k.on && cardBare(k, dye);
         if (k.on && walkRand() < select(CARD_GLOW, BARE_GLOW, bare) + 0.3 * cardLight(dye)) { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = cardGlow(k, dye, bare); s.n = normalize(nOut - vec3f(0.6 * k.lean * sign(ng.z), 0.0)); s.nd = s.n; }
         else if (k.on) {
           var bent = normalize(nOut - vec3f(k.lean * sign(ng.z), 0.0)); if (dot(bent, wo) < 0.05) { bent = nOut; }
