@@ -26,6 +26,7 @@ export async function renderPages(project: Project, onStage: (text: string) => v
   const opening = project.opening!;
   const off = createOffscreenEngine();
   const eng = off.engine;
+  eng.shapes = true;
   await off.follow();
   const render = async (p: Project): Promise<Blob> => {
     eng.setProject(p);

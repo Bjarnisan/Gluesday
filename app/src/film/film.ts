@@ -27,7 +27,7 @@ import type { ID, Layer, Project } from '../model/types';
 import { carryPose, easeInOut, glueZigzag, liftShadow, liftView, lineUpTo, peelFold, pressPose, seeded, type Pt } from '../motion/handMotion';
 import type { ToolId } from '../hands/tools';
 import { getPaperType } from '../model/papers';
-import { asRectangle } from '../model/cardShapes';
+import { asCut } from '../model/cardShapes';
 import { layoutOf } from '../render/capture/caps';
 import { mat3Apply } from '../render/glkit';
 import { END_POSES, FPS, filmScript, filmSeconds, inLetters, INTRO_POSES, LAND, motionOf, onPage, PAGE_HOLD, poseCost, rowPlan, traced, traceFrames, type Beat, type ScriptOptions } from './plan';
@@ -219,7 +219,8 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
   let script = parts[0];
   // the card under its own lamp, without the camera effects and the table of its photograph
   const lens = withCapture({ ...real.finish, showSurface: false }, captureFor('clean', { clean: { vignette: 0, grain: 0 }, whiteBalance: 'mood' }));
-  const final: Project = { ...candleOut(asRectangle(real)), finish: lens };
+  // (each picture is the card and nothing beside it: with a shape it is see-through there, and what would stick out is cut off)
+  const final: Project = { ...candleOut(asCut(real)), finish: lens }, shaped = !!final.background.shape;
   const mm = 25.4 / final.canvas.dpi;
   let cardH = Math.round(H * 0.84), cardW = Math.round((cardH * final.canvas.widthPx) / final.canvas.heightPx);
   if (cardW > W * 0.5) (cardW = Math.round(W * 0.5)), (cardH = Math.round((cardW * final.canvas.heightPx) / final.canvas.widthPx));
@@ -262,7 +263,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       const key = [[...on], [...unmoved].filter((id) => on.has(id)), [...binned], [...stale].filter((id) => on.has(id)), [...(only ?? [])].map(([id, keep]) => `${id}:${[...keep].sort()}`), [...shown].map(([id, n]) => `${id}=${n}`), [...bare]].map((a) => a.sort().join()).join('|') + (crumpled ? '|crumpled' : '');
       const hit = photos.get(key);
       if (hit) return (photos.delete(key), photos.set(key, hit), hit);
-      let p: Project = { ...candleOut(asRectangle(script.state(on, unmoved, binned, stale, shown))), finish: lens };
+      let p: Project = { ...candleOut(asCut(script.state(on, unmoved, binned, stale, shown))), finish: lens };
       if (bare.size) p = { ...p, layers: p.layers.map((l) => (bare.has(l.id) ? { ...l, look: { ...l.look, glue: { ...l.look.glue, type: 'none' as const, lift: 0 } } } : l)) };
       if (crumpled) p = wavy({ ...p, crease: real.crease });
       eng.setProject(p);
@@ -1388,6 +1389,15 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       unmoved.clear();
       return photo();
     };
+    /** The plain other side of a page with a shape: its paper alone. */
+    const blank = (face: Photo, paper: string): HTMLCanvasElement => {
+      const [c, cg] = canvasOf(face.img.width, face.img.height);
+      cg.drawImage(face.img, 0, 0);
+      cg.globalCompositeOperation = 'source-in';
+      cg.fillStyle = paper;
+      cg.fillRect(0, 0, c.width, c.height);
+      return c;
+    };
     /**
      * The card's leaf swinging on its fold, seen at `angle` from lying closed (0) to lying open (180), with a little
      * perspective: the free edge comes towards the camera. It shows `face`, past upright the plain back of its paper.
@@ -1408,35 +1418,45 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       // its shadow on whatever lies under it: further off the higher the leaf is
       const lift = long * up;
       const [far, half] = at(1);
-      g.save();
+      // (a leaf with a shape is put together beside the picture first: its shadow and the shade on it are the shape's)
+      const apart = shaped ? canvasOf(W * RES, H * RES) : null, on = apart ? apart[1] : g;
+      if (apart) on.scale(RES, RES);
+      else g.save();
+      if (!apart) {
       g.filter = `blur(${Math.round(4 + lift * 0.03)}px)`;
       g.fillStyle = 'rgba(20,8,0,0.34)';
       trace(g, [[put(hinge, -across / 2), put(far, -half), put(far, half), put(hinge, across / 2)].map(([x, y], i): Pt => (i === 1 || i === 2 ? [x + lift * 0.22, y + lift * 0.14] : [x, y]))]);
       g.fill();
       g.restore();
+      }
       // the leaf, slice by slice from the fold
       const n = 90;
-      const img = face.img;
+      const img = apart && c <= 0.05 ? blank(face, paper) : face.img;
       for (let i = 0; i < n; i++) {
         const [a0, h0] = at(i / n), [a1] = at((i + 1) / n);
         const from = Math.min(a0, a1), size = Math.abs(a1 - a0) + 0.8;
-        if (c <= 0.05) {
+        if (c <= 0.05 && !apart) {
           g.fillStyle = paper;
           if (top) g.fillRect(middle - h0, from, 2 * h0, size);
           else g.fillRect(from, middle - h0, size, 2 * h0);
-        } else if (top) g.drawImage(img, 0, (i / n) * img.height, img.width, img.height / n, middle - h0, from, 2 * h0, size);
-        else g.drawImage(img, (i / n) * img.width, 0, img.width / n, img.height, from, middle - h0, size, 2 * h0);
+        } else if (top) on.drawImage(img, 0, (i / n) * img.height, img.width, img.height / n, middle - h0, from, 2 * h0, size);
+        else on.drawImage(img, (i / n) * img.width, 0, img.width / n, img.height, from, middle - h0, size, 2 * h0);
       }
       const outline: Pt[] = [put(hinge, -across / 2), put(far, -half), put(far, half), put(hinge, across / 2)];
+      on.save();
+      if (apart) on.globalCompositeOperation = 'source-atop';
+      trace(on, [outline]);
+      on.fillStyle = `rgba(20,8,0,${0.04 + 0.22 * up})`;
+      on.fill();
+      on.restore();
       g.save();
-      trace(g, [outline]);
-      g.fillStyle = `rgba(20,8,0,${0.04 + 0.22 * up})`;
-      g.fill();
-      g.restore();
+      if (apart) {
+        shade('rgba(20,8,0,0.4)', 6 + lift * 0.05, lift * 0.22, lift * 0.14);
+        g.drawImage(apart[0], 0, 0, W, H);
+      }
       // the thickness of the paper along the free edge, and the crease it swings on
-      g.save();
       g.lineCap = 'round';
-      for (const [width, style, ends] of [[5, '#d9d0bd', [put(far, -half), put(far, half)]], [2, 'rgba(60,40,20,0.55)', [put(hinge, -across / 2), put(hinge, across / 2)]]] as const) {
+      if (!apart) for (const [width, style, ends] of [[5, '#d9d0bd', [put(far, -half), put(far, half)]], [2, 'rgba(60,40,20,0.55)', [put(hinge, -across / 2), put(hinge, across / 2)]]] as const) {
         g.lineWidth = width;
         g.strokeStyle = style;
         g.beginPath();

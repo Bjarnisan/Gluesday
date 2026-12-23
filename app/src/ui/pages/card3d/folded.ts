@@ -11,6 +11,7 @@ import type { Project } from '../../../model/types';
 import type { SheetAtRest } from '../../../sheet/sheet';
 import type { Scene3D } from '../../../three/scene3d';
 import { smoothed } from '../../../three/scene3d/heightfield';
+import { rimOf, type Rim } from '../../../three/scene3d/rim';
 import { foldShape } from '../foldLine';
 import { bentOf, crumpleOf, restAngle, type Book, type Crease } from './book';
 
@@ -58,7 +59,9 @@ export function bookFrom(of: Record<PageId, Project>, fold: FoldKind, pages: Rec
   const shape = foldShape(of.front);
   const slope = (shape.at(60) - shape.at(-60)) / 120;
   const crease = { off: shape.at(0), skew: Math.atan(fold === 'side' ? -slope : slope) };
-  return { fold, W, H, t, pages, crease, crumple: sheet ? bentOf({ fold, W, H }, smoothed((x, y) => sheet.height(x, -y), 0, -H, W, 0, 2)) : crumpled(of, fold, W, H, read, runMm ? { runMm, crease } : undefined) };
+  const rims = of.front.background.shape ? PAGE_IDS.map((page) => rimOf(of[page])) : [];
+  const cut = rims.length && rims.every((r) => r) ? { rims: Object.fromEntries(PAGE_IDS.map((page, i) => [page, rims[i]])) as Record<PageId, Rim> } : {};
+  return { ...cut, fold, W, H, t, pages, crease, crumple: sheet ? bentOf({ fold, W, H }, smoothed((x, y) => sheet.height(x, -y), 0, -H, W, 0, 2)) : crumpled(of, fold, W, H, read, runMm ? { runMm, crease } : undefined) };
 }
 
 /** The angles between which this card can move: shut (what is glued inside keeps it open, the crease springs back) and wide open. */

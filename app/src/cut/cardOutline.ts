@@ -11,10 +11,11 @@
  */
 import type { PieceSource } from '../build/types';
 import { bounds, pointInRing, signedArea, type Ring } from '../geometry/polygon';
-import { drawnShape, type CardShape } from '../model/cardShapes';
+import { drawnShape, leafOf, type CardShape } from '../model/cardShapes';
 import type { CutToolId, PieceLook, Project } from '../model/types';
 import { hashSeed, Rng } from '../util/random';
 import { cardTear, cardTearKey, cardTearSpec, makerSkill, type CardTear } from './cardTear';
+import { atHinge, overHinge, type Fold } from './hinge';
 import { cutPiece } from './index';
 
 export interface CardOutline extends CardTear {
@@ -31,9 +32,9 @@ export const cardEdgeTool = (p: Pick<Project, 'background'>): CutToolId | 'clean
 
 /** Inside pages and backs are seen from the other side of the paper: the outline is turned over with it. */
 function turned(p: Card): 'x' | 'y' | null {
-  const page = p.opening?.open;
-  if (page === 'back') return 'x';
-  if (page === 'inside-left') return p.opening!.fold === 'top' ? 'y' : 'x';
+  const leaf = leafOf(p);
+  if (leaf?.page === 'back') return 'x';
+  if (leaf?.page === 'inside-left') return leaf.fold === 'top' ? 'y' : 'x';
   return null;
 }
 
@@ -45,7 +46,7 @@ export function cardOutlineKey(p: Card): string | null {
     return key && turn ? `${key}|${turn}` : key;
   }
   const { widthPx: W, heightPx: H, dpi } = p.canvas, torn = cardTearSpec(p);
-  return ['shape', s.kind, s.kind === 'own' ? ownKey(s) : '', W, H, dpi, p.id, makerSkill(p), cardEdgeTool(p), torn ? `${torn.paper.type}|${torn.paper.printMode}` : p.background.paper.type, turned(p) ?? ''].join('|');
+  return ['shape', s.kind, s.kind === 'own' ? ownKey(s) : '', W, H, dpi, p.id, makerSkill(p), cardEdgeTool(p), torn ? `${torn.paper.type}|${torn.paper.printMode}` : p.background.paper.type, turned(p) ?? '', leafOf(p)?.fold ?? ''].join('|');
 }
 const ownKeys = new WeakMap<CardShape, number>();
 let owns = 0;
@@ -85,12 +86,14 @@ function turnedOver(o: Lines, turn: 'x' | 'y' | null, W: number, H: number): Lin
 /** Torn paper keeps this far (mm) from the card's rectangle, for its fibres. */
 const TORN_REST_MM = 0.8;
 
+
 function shaped(p: Card, s: CardShape, key: string): CardOutline {
   const { widthPx: W, heightPx: H, dpi } = p.canvas, mm = dpi / 25.4, skill = makerSkill(p), seed = hashSeed(p.id, 'card-shape', s.kind);
-  const tool = cardEdgeTool(p), drawn = drawnShape(s, W, H, mm);
+  const tool = cardEdgeTool(p), fold = leafOf(p)?.fold, plain = drawnShape(s, W, H, mm), drawn = fold ? overHinge(s, plain, fold, W, H, mm) : plain;
   let rings: Ring[] = drawn.rings, front: Ring[] = [], thin: number[] = [];
-  if (s.kind === 'stamp') rings = [stampEdge(W, H, mm, skill, new Rng(seed))];
-  else if (tool !== 'clean') ({ rings, front, thin } = cutOut(p, drawn.rings, tool, mm, skill, seed));
+  if (s.kind === 'stamp') rings = [stampEdge(W, H, mm, skill, new Rng(seed), fold)];
+  else if (tool !== 'clean') ({ rings, front, thin } = cutOut(p, drawn.rings, tool, mm, skill, seed, fold));
+  if (fold && s.kind !== 'stamp') ({ rings, front, thin } = atHinge({ rings, front, thin }, fold));
   // the hole for the string: a punch makes it round for everybody, but not everybody hits the middle
   if (drawn.punched.length && rings.length) {
     const rng = new Rng(hashSeed(seed, 'hole')), off = (1 - skill) ** 1.5 * (tool === 'clean' ? 0 : 1);
@@ -106,7 +109,7 @@ function shaped(p: Card, s: CardShape, key: string): CardOutline {
 }
 
 /** Cut out along the drawn line by a hand with a tool. What came off in bits is thrown away: the card is one piece. */
-function cutOut(p: Card, line: Ring[], tool: CutToolId, mm: number, skill: number, seed: number): { rings: Ring[]; front: Ring[]; thin: number[] } {
+function cutOut(p: Card, line: Ring[], tool: CutToolId, mm: number, skill: number, seed: number, fold?: Fold): { rings: Ring[]; front: Ring[]; thin: number[] } {
   const { widthPx: W, heightPx: H } = p.canvas, paper = cardTearSpec(p)?.paper ?? p.background.paper;
   const look = {
     cut: { tool, skill, marginMm: 0, marginFill: 'source', fillHoles: true, roughness: 0.2, seed },
@@ -122,11 +125,12 @@ function cutOut(p: Card, line: Ring[], tool: CutToolId, mm: number, skill: numbe
   const mine = [whole, ...usable.filter((o) => o !== whole && o.a > 1.5 * mm * mm && pointInRing(o.r[0][0], o.r[0][1], whole.r))];
   // the hand wanders in and out of the line; the card stays as large as it was meant, and on its paper: a stretch of a percent or so
   const b = bounds([whole.r]), d = bounds(line), rest = (tool === 'torn' ? TORN_REST_MM : 0.1) * mm;
-  const fit = (lo: number, hi: number, a: number, z: number, most: number) => {
-    const from = Math.max(rest, a), to = Math.min(most - rest, z), k = (to - from) / (hi - lo);
+  const fit = (lo: number, hi: number, a: number, z: number, most: number, beyond: boolean) => {
+    // (at the fold the line runs on over the other panel)
+    const from = beyond ? a : Math.max(rest, a), to = Math.min(most - rest, z), k = (to - from) / (hi - lo);
     return (v: number) => from + (v - lo) * k;
   };
-  const fx = fit(b.minX, b.maxX, d.minX, d.maxX, W), fy = fit(b.minY, b.maxY, d.minY, d.maxY, H);
+  const fx = fit(b.minX, b.maxX, d.minX, d.maxX, W, fold === 'side'), fy = fit(b.minY, b.maxY, d.minY, d.maxY, H, fold === 'top');
   const place = (r: Ring): Ring => r.map(([x, y]) => [fx(x), fy(y)]);
   const thin: number[] = [];
   for (let i = 0; i + 2 < (cut.thin?.length ?? 0); i += 3) thin.push(fx(cut.thin![i]), fy(cut.thin![i + 1]), cut.thin![i + 2]);
@@ -142,8 +146,9 @@ const STAMP_HOLE = 0.31;
 /**
  * The edge of a stamp: a row of half circles, one bite of the punch each. A God-like hand has them all alike, with a whole tooth at every
  * corner; a child starts somewhere and goes on by eye, so the distances drift, and some bites go deep and some hardly touch the paper.
+ * `fold`: the side the card is folded at is not punched.
  */
-export function stampEdge(W: number, H: number, mm: number, skill: number, rng: Rng): Ring {
+export function stampEdge(W: number, H: number, mm: number, skill: number, rng: Rng, fold?: Fold): Ring {
   const pitch = stampPitchMm(Math.min(W, H) / mm) * mm, r = pitch * STAMP_HOLE, bad = Math.max(0, 1 - skill) ** 1.4;
   const side = (length: number): Vec2s => {
     const n = Math.max(2, Math.round(length / pitch)), step = length / n, at: { s: number; c: number }[] = [];
@@ -171,10 +176,10 @@ export function stampEdge(W: number, H: number, mm: number, skill: number, rng: 
   // round the card, each side from left to right as one looks at it from outside in
   const top = side(W), right = side(H), bottom = side(W), left = side(H);
   return [
-    [0, 0], ...top.map(([s, d]): [number, number] => [s, d]),
+    [0, 0], ...(fold === 'top' ? [] : top).map(([s, d]): [number, number] => [s, d]),
     [W, 0], ...right.map(([s, d]): [number, number] => [W - d, s]),
     [W, H], ...bottom.map(([s, d]): [number, number] => [W - s, H - d]),
-    [0, H], ...left.map(([s, d]): [number, number] => [d, H - s]),
+    [0, H], ...(fold === 'side' ? [] : left).map(([s, d]): [number, number] => [d, H - s]),
   ];
 }
 type Vec2s = [number, number][];
