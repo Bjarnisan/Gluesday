@@ -44,6 +44,7 @@ import { glueSolids, hotGlueNear, isSolidGlue, raiseGround, type GlueSite } from
 import { isGlueMesh, type GlueMesh } from './glueMesh';
 import { craftSolids, raiseOnCraft, type CraftSite } from './craft';
 import { prisms, type Block } from './solids';
+import { burntLeft, fireDistance } from './burntRim';
 import { addFringe, fringeOf } from './fringe';
 import { cleanRings, clipRing, triangulateSteps, type Tri2D } from './triangulate';
 import type { Hole, Kept, Lies, PhotoShape, Tear } from './photo';
@@ -64,6 +65,18 @@ const FILM_MM = 0.02;
 export const PEELS_ID = 'card#peels';
 /** A folded card: the marks film of each page is its own (ui/pages/card3d/book.ts poseBook), painted from that page. */
 export const marksId = (page: PageId): string => `${PEELS_ID}|${page}`;
+/**
+ * Each side of a mesh (its 'wall' group) told how far it lies inside the sheet's own outline, mm (Mesh3D.edgeMm): 0 on its own cut
+ * edge, more where fire made the side, which 3D paper draws char (three/material CHAR_SIDE).
+ */
+export function sidesFrom(m: Mesh3D, own: (x: number, y: number) => number): void {
+  const g = m.groups.find((q) => q.part === 'wall');
+  if (!g) return;
+  for (let k = g.start; k < g.start + g.count; k++) {
+    const v = m.index[k];
+    m.edgeMm[v] = Math.max(0, own(m.position[3 * v], m.position[3 * v + 1]));
+  }
+}
 export const pageOfMarks = (id: string): PageId | null => (id.startsWith(`${PEELS_ID}|`) ? (id.slice(PEELS_ID.length + 1) as PageId) : null);
 /** Vinyl of a clear sticker. */
 const STICKER_MM = 0.08;
@@ -158,6 +171,8 @@ interface SheetSpec {
   grain: number;
   /** At so far from the edge, and at sheet mm (a torn edge in a final picture is another one at every spot). */
   thickness: (edgeMm: number, u?: number, v?: number) => number;
+  /** Its underside raised off what it lies on at sheet mm (burnt paper thins from both faces: burntRim.ts). */
+  under?: (u: number, v: number) => number;
   tear?: Tear;
   /** Torn along a part of its outline: its thickness there is another, so it is asked for with the spot. */
   ripped?: boolean;
@@ -234,7 +249,7 @@ function* sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number, plus?: (X: 
     const d = onRim[i] ? 0 : Math.max(0, s.edge(u, v));
     const z = kinks ? zAt(X, Y) + kinks(X, Y) : zAt(X, Y);
     position.set([X + F.a * inX[i] + F.c * inY[i], Y + F.b * inX[i] + F.d * inY[i], z + s.thickness(d, u, v)], 3 * i);
-    position.set([X, Y, s.tear ? z + s.thickness(100) * s.tear.hollow(u, v) : z], 3 * (n + i));
+    position.set([X, Y, (s.tear ? z + s.thickness(100) * s.tear.hollow(u, v) : z) + (s.under ? s.under(u, v) : 0)], 3 * (n + i));
     let gx = 0, gy = 0;
     if (typeof bottom !== 'number') {
       gx = (zAt(X + H, Y) - zAt(X - H, Y)) / (2 * H);
@@ -942,6 +957,12 @@ export class SceneBuilder {
       thickness: tear ? (_, u, v) => (u === undefined ? thick : thick * tear.share(u, v!)) : () => thick, ...(tear ? { tear } : {}),
       stiffness: 1, wave: 0, waveLength: 40, waveSeed: 0, raster: false, bevel: tear ? 0 : Math.min(0.12, 0.25 * thick), decal: null,
     };
+    if (project.burn) {
+      // thin where fire took it, from both faces alike; whole again a millimetre in, and wherever no fire came near
+      const fire = fireDistance(spec.rings, toRim), whole = spec.thickness;
+      spec.thickness = (d, u, v) => (u === undefined ? whole(d) : (whole(d, u, v) * (1 + burntLeft(fire(u, v!)))) / 2);
+      spec.under = (u, v) => (thick * (1 - burntLeft(fire(u, v)))) / 2;
+    }
     used.add('card');
     const key = `${spec.outlineKey}|${thick}|${project.id}|${paper.stiffness}|${this.lies}${this.crease ? `|${this.crease.key}` : ''}${this.photo ? `|${this.photo.key}` : ''}`;
     let hit = this.meshes.get('card');
@@ -951,6 +972,7 @@ export class SceneBuilder {
       for (let j = 0; j < under.h; j++) for (let i = 0; i < under.w; i++) under.z[j * under.w + i] = bow(i * under.cell, -H + j * under.cell);
       const tri = (yield* this.triFor(spec))!;
       hit = { key, value: { mesh: yield* this.inParts(this.folds ? sheetMesh(tri, spec, makeGrid(0, -H, W, 0, 0, 2), this.folds.z) : sheetMesh(tri, spec, under, undefined, this.kept?.z)), top: null } };
+      if (project.burn) sidesFrom(hit.value.mesh, toRim);
       this.meshes.set('card', hit);
     }
     const img = input.backgroundImage;

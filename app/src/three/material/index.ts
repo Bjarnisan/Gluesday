@@ -18,7 +18,9 @@ import { Color, FrontSide, MeshDepthMaterial, MeshPhysicalMaterial, NoBlending, 
 import type { ColorRepresentation, IUniform, Texture } from 'three';
 import type { PaperType, PrintModeId } from '../../model/types';
 import { behindUniforms, copyBehind, disposeBehind } from './behind';
+import { CHAR_SIDE } from './charSide';
 import { patchShader, tiles } from './glsl';
+export { CHAR_SIDE, charredSide } from './charSide';
 import { mulberry32 } from './noise';
 import { paperPbr, undyedPulp, type PaperPbr, type PaperPrint, type PaperSide } from './params';
 import { disposePaperTextures as disposeTextures, facetTexture, ownTextures, paperTextures } from './textures';
@@ -83,6 +85,8 @@ export interface PaperMaterialOptions {
   clouds?: readonly [number, number, number];
   /** It is the card itself: nothing is seen through it, however thin it is. */
   whole?: boolean;
+  /** Fire has eaten into it: its sides that lie inside its own outline (aEdgeMm, sidesFrom) are char. */
+  charred?: boolean;
   /** Air gap to what lies below a tissue or vellum sheet: it blurs what is seen through. */
   gapMm?: number;
 }
@@ -187,6 +191,10 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   if (side === 'wall') {
     defines.P_WALL = '';
     uniforms.pWall = { value: new Vector2(p.thicknessMm, p.darkCore) };
+    if (o.charred) {
+      defines.P_CHAR = defines.P_EDGE = '';
+      uniforms.pChar = { value: new Color(...CHAR_SIDE.colour) };
+    }
   } else {
     if (o.fields) {
       defines.P_FIELDS = '';

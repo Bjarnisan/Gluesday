@@ -110,6 +110,7 @@ export function paperMaterialsForSheet(s: Sheet3D, o: { envDiffuse?: boolean; wr
     rawMm: raw ? m.mmPerTexel : undefined,
     envDiffuse: o.envDiffuse,
     whole: s.kind === 'card',
+    charred: m.charred,
     nature: s.kind === 'tape' ? undefined : o.natureOf?.(m.paper.id, [sheet[0], sheet[1], sheet[2]]),
   });
   const free = mats.dispose;

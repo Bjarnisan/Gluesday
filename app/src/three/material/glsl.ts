@@ -6,7 +6,7 @@
  * and only the diffuse law and the surface inputs are ours. The price is a fixed three version: every splice
  * checks its anchor and throws with a clear message when three changed (patchShader; unit test in __tests__).
  *
- * Defines: P_WALL, P_ALBEDO, P_INK, P_COPY (photocopy toner), P_SCREEN, P_THIN, P_SEE, P_CRUMPLE, P_WAVE, P_FLAKES, P_BACKINK, P_FIELDS, P_RAW, P_LIP, P_TRACE, P_DYED, P_TORN, P_WEAR, P_EDGE
+ * Defines: P_WALL, P_CHAR (a side fire made, needs P_EDGE), P_ALBEDO, P_INK, P_COPY (photocopy toner), P_SCREEN, P_THIN, P_SEE, P_CRUMPLE, P_WAVE, P_FLAKES, P_BACKINK, P_FIELDS, P_RAW, P_LIP, P_TRACE, P_DYED, P_TORN, P_WEAR, P_EDGE
  * (needs aEdgeMm), P_NO_ENV_DIFFUSE.
  */
 import { ShaderChunk } from 'three';
@@ -15,6 +15,7 @@ import { FLOC_GLSL } from '../../sheet/flocs';
 import { BITS_GLSL, OWN_TAPS_GLSL } from './paperTiles';
 import { CRUMPLE_CELLS, FACET_CELLS, FIBRE_TILE_MM, FORM_CELLS, TOOTH_CELLS } from './textures';
 import { MOMENT_RANGE, SLOPE_RANGE } from './noise';
+import { CHAR_SIDE } from './charSide';
 
 const f = (v: number): string => (Number.isInteger(v) ? `${v}.0` : String(v));
 
@@ -116,6 +117,9 @@ uniform vec3 pCoreCol;
 #endif
 #ifdef P_WALL
 uniform vec2 pWall;        // thickness mm, darker centre ply
+#endif
+#ifdef P_CHAR
+uniform vec3 pChar;        // a side fire made: char (needs vEdgeMm: mm inside the sheet's own outline)
 #endif
 
 // set by the surface block, read by the patched light equations
@@ -437,6 +441,9 @@ const FRAG_SURFACE = /* glsl */ `
     float mid = smoothstep( 0.12, 0.3, 0.5 - abs( mm.y / pWall.x - 0.5 ) );
     col = mix( col, vec3( pLuma( col ) ), 0.12 ) * ( 1.0 - pWall.y * mid );
     col *= 1.0 + 0.04 * clamp( hF, -2.0, 2.0 );
+    #ifdef P_CHAR
+      col = mix( col, pChar, smoothstep( ${f(CHAR_SIDE.from)}, ${f(CHAR_SIDE.full)}, vEdgeMm ) );
+    #endif
   #endif
 
   float NV = saturate( dot( normal, V ) );

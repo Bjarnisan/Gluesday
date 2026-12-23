@@ -13,6 +13,7 @@ import type { Leaf3D, Mesh3D, Scene3D, Sheet3D, Solid3D } from '../../../three/s
 import type { Rim } from '../../../three/scene3d/rim';
 import { marksId, PEELS_ID } from '../../../three/scene3d/build';
 import { distanceTo } from '../../../geometry/cutAway';
+import { burntLeft, fireDistance } from '../../../three/scene3d/burntRim';
 import type { Ring } from '../../../geometry/polygon';
 import { leafMesh, type LeafMesh, type Steps } from './leafMesh';
 
@@ -524,10 +525,19 @@ function edgeOf(b: Book, page: PageId): { inside(x: number, y: number): number }
   }
   return e;
 }
+/** mm inside a page's own outline, before any fire: its shape or its torn edge, else the page itself. */
+function ownOutline(b: Book, page: PageId): (x: number, y: number) => number {
+  const rims = b.rims?.[page];
+  return rims ? (x, y) => rims.inside(x, y) : (x, y) => Math.min(x, b.W - x, -y, b.H + y);
+}
 /** The same as slab(), for a panel with an outline. */
 function cutSlab(b: Book, page: PageId, h0: number, h1: number): Mesh3D | null {
   const { W, H, fold } = b, { Wc, Hc } = bookSize(b), m = leafPanel(b, page, b.crumple && !b.crumple.gentle ? FOLDED : SMOOTH), rim = edgeOf(b, page);
   if (!m) return null;
+  // burnt: thin where fire took it (each page from its own face: the two together come in from both faces alike), and its sides
+  // told whether fire made them (sidesFrom), by where they were before the paper was drawn along
+  const burnt = b.burnt?.[page], own = burnt && ownOutline(b, page), fire = burnt && own && fireDistance(burnt, own);
+  const faceAt = (x: number, y: number, z: number) => (fire && z === h1 ? h1 - (h1 - h0) * (1 - burntLeft(fire(...asDrawn(b, page, x, y)))) : z);
   const n = m.xy.length / 2, nv = 2 * n + 2 * m.walls.length, nt = m.index.length;
   const position = new Float32Array(3 * nv), normal = new Float32Array(3 * nv), uv = new Float32Array(2 * nv), paperMm = new Float32Array(2 * nv), edgeMm = new Float32Array(nv), index = new Uint32Array(2 * nt + 3 * m.walls.length);
   let at = 0;
@@ -543,8 +553,8 @@ function cutSlab(b: Book, page: PageId, h0: number, h1: number): Mesh3D | null {
   for (const z of [h1, h0]) for (let i = 0; i < n; i++) {
     const x = m.xy[2 * i], y = m.xy[2 * i + 1], px = turned ? W - x : x, py = turned ? -H - y : y, [u, v] = fold === 'side' ? [px, py] : [-py, px - W];
     // the card's grain runs along its long side
-    if (Hc >= Wc) put(x, y, z, 0, 0, z === h1 ? 1 : -1, v, -u);
-    else put(x, y, z, 0, 0, z === h1 ? 1 : -1, u, v);
+    if (Hc >= Wc) put(x, y, faceAt(x, y, z), 0, 0, z === h1 ? 1 : -1, v, -u);
+    else put(x, y, faceAt(x, y, z), 0, 0, z === h1 ? 1 : -1, u, v);
   }
   index.set(m.index);
   for (let i = 0; i < nt; i += 3) index.set([n + m.index[i], n + m.index[i + 2], n + m.index[i + 1]], nt + i);
@@ -553,8 +563,9 @@ function cutSlab(b: Book, page: PageId, h0: number, h1: number): Mesh3D | null {
     const i = m.walls[k], j = m.walls[k + 1], x = m.xy[2 * i], y = m.xy[2 * i + 1], x1 = m.xy[2 * j], y1 = m.xy[2 * j + 1], len = Math.hypot(x1 - x, y1 - y) || 1e-6;
     const nx = (y1 - y) / len, ny = -(x1 - x) / len;
     if (i !== last) run = 0;
-    const a = put(x, y, h1, nx, ny, 0, run, 0), c = put(x, y, h0, nx, ny, 0, run, h1 - h0);
-    const d = put(x1, y1, h0, nx, ny, 0, run + len, h1 - h0), e = put(x1, y1, h1, nx, ny, 0, run + len, 0);
+    const a = put(x, y, faceAt(x, y, h1), nx, ny, 0, run, 0), c = put(x, y, h0, nx, ny, 0, run, h1 - h0);
+    const d = put(x1, y1, h0, nx, ny, 0, run + len, h1 - h0), e = put(x1, y1, faceAt(x1, y1, h1), nx, ny, 0, run + len, 0);
+    if (own) for (const [q, px, py] of [[a, x, y], [c, x, y], [d, x1, y1], [e, x1, y1]] as const) edgeMm[q] = Math.max(0, own(...asDrawn(b, page, px, py)));
     index.set([a, c, d, a, d, e], w);
     w += 6;
     run += len;
