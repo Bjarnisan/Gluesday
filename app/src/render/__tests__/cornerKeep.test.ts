@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cardTear } from '../../cut/cardTear';
 import { createProject } from '../../model/factory';
 import { cardSheet } from '../../sheet/card';
-import { CORNER_KEEP_FS, cornerStrips, tornStrips } from '../cornerKeep';
+import { CORNER_KEEP_FS, cornerStrips, straightInMm, tornStrips } from '../cornerKeep';
 import { EDGE_SCENE_FS } from '../shaders/creaseEdge';
 import { PIECE_FS } from '../shaders/piece';
 import { SHADOW_FS } from '../shaders/shadow';
@@ -40,6 +40,15 @@ describe('what lies on the card stays on it where a corner stands up', () => {
     for (const [x0, y0, x1, y1] of strips) sum += (x1 - x0) * (y1 - y0);
     const d = t.inMm * t.pxPerMm + 1;
     expect(sum).toBeCloseTo(w * h - (w - 2 * d) * (h - 2 * d), 3);
+  });
+
+  it('a straight card with nothing around it: the strips are as deep as its tool can cut in, on all four sides', () => {
+    // (pieces stick out of it: glue that ran to the rectangle hung in the air as a black line beside the scissors' edge)
+    for (const tool of [1, 2, 3, 5, 6]) {
+      const d = straightInMm(tool, null), strips = tornStrips(1500, 2100, 10, d, 1);
+      expect(d).toBeGreaterThan(0);
+      for (const [x, y] of [[d * 10, 900], [1500 - d * 10, 900], [700, d * 10], [700, 2100 - d * 10]]) expect(strips.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)).toBe(true);
+    }
   });
 
   it('everything that ends at the card\'s edge asks the same torn outline', () => {

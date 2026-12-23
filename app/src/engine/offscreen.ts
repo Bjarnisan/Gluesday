@@ -12,11 +12,12 @@ export interface OffscreenEngine {
   dispose(): void;
 }
 
-/** Throws without WebGL2. `photo`: only for raytrace/photo. */
+/** Throws without WebGL2. `photo`: only for raytrace/photo. Draws every card as a rectangle, unless `engine.shapes` is set. */
 export function createOffscreenEngine(photo = false): OffscreenEngine {
   const off = new Engine({ viewport: false, photo });
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 16;
+  off.shapes = false;
   if (photo) void off.setRenderMode('raytrace'); // (before the canvas is there: the standard renderer is not started for nothing)
   off.attach(canvas);
   return {

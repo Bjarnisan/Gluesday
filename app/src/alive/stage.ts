@@ -9,6 +9,7 @@ import { mat3Apply } from '../render/glkit';
 import { exportSize } from '../render/capture/caps';
 import { candleOut } from '../model/candle';
 import { captureFor, withCapture } from '../model/capture';
+import { asCut } from '../model/cardShapes';
 import { groupIndex } from '../model/groups';
 import type { GlueTypeId, ID, Layer, Project } from '../model/types';
 import { isPiece, peelsAfter, piecesOf, type Change } from './plan';
@@ -62,7 +63,9 @@ const canvasOf = (w: number, h: number): HTMLCanvasElement => {
 
 /** `scale`: picture px per card px. `stillWanted`: asked between renders (the person may be back). */
 export async function buildStage(p: Project, change: Change, scale: number, stillWanted: () => boolean): Promise<Stage | null> {
+  p = asCut(p);
   const off = createOffscreenEngine();
+  off.engine.shapes = true;
   try {
     // the card alone, from straight above, without the camera's effects and the table of its photograph
     const finish = withCapture({ ...p.finish, showSurface: false }, captureFor('clean', { clean: { vignette: 0, grain: 0 }, whiteBalance: 'mood' }));

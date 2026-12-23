@@ -16,6 +16,7 @@ import { TISSUES } from '../model/candle';
 import { createImageLayer, createShapeLayer, createTextLayer } from '../model/factory';
 import { resolveLook } from '../model/look';
 import { DEFAULT_STICKER } from '../model/sticker';
+import { asRectangle } from '../model/cardShapes';
 import type { ImageLayer, Layer, Project, ShapeKind, Vec2 } from '../model/types';
 import { mat3Apply } from '../render/glkit';
 import { unfold } from '../snowflake/geometry';
@@ -61,7 +62,7 @@ async function address(c: OffscreenCanvas, type: 'image/jpeg' | 'image/webp', qu
 /** The card with no table, camera or frame around it. */
 /** Other paper than the card's own: nothing that has happened to the card (burnt, crumpled, stained, peeled) is on it. */
 const unhurt = (p: Project): Project => ({ ...p, burn: undefined, crease: undefined, spill: undefined, peels: undefined });
-const clean = (p: Project): Project => ({ ...p, finish: withCapture({ ...p.finish, showSurface: false }, captureFor('clean', { clean: { vignette: 0, grain: 0 } })) });
+const clean = (p: Project): Project => ({ ...asRectangle(p), finish: withCapture({ ...p.finish, showSurface: false }, captureFor('clean', { clean: { vignette: 0, grain: 0 } })) });
 
 async function draw(e: Engine, p: Project, scale: number): Promise<OffscreenCanvas> {
   e.setProject(p);

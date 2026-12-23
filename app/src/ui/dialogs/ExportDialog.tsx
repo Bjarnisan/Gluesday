@@ -17,6 +17,7 @@ import { MOVING_ABOUT, SendMoving } from '../../mech/send/SendMoving';
 import { hasMechanism } from '../../mech/tag';
 import { ADVENT_ABOUT, SendAdvent } from '../../advent/ui/SendAdvent';
 import { CARD_FILE_ABOUT, SendCardFile } from './SendCardFile';
+import { notExported } from '../cardShape/words';
 import { Button, ChoiceChips, Dialog, DialogCloseButton, Field, Slider, Spinner, StickyNote, TextArea, TextInput, Toggle } from '../kit';
 import { LevelScope } from '../level/LevelScope';
 import { Setting } from '../level/Setting';
@@ -60,7 +61,9 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
   // (a card that is tilted on screen is saved tilted, unless the person switches that off)
   const [tilted] = useState(() => engine.tiltedShot?.() ?? null);
   const options: ExportOptions | null = choice ? { ...defaultOptions(choice, project), ...(tilted ? { tilted } : {}), ...changed } : null;
-  const plan = choice && options ? planExport(project, choice, options) : null;
+  // (a renderer that shows the card as a rectangle also saves it as one)
+  const plan = choice && options ? planExport(engine.asDrawn?.(project) ?? project, choice, options) : null;
+  const rectangle = plan && choice ? notExported(project, isPrint(choice) && choice !== 'photo' ? 'print' : picked === 'picture' || picked === 'moving' || choice !== 'send' ? 'picture' : 'film', engine.getRenderMode?.() ?? 'standard') : null;
   const settingsKey = JSON.stringify([choice, options, name]);
   const set = (patch: Partial<ExportOptions>) => setChanged((c) => ({ ...c, ...patch }));
   const pick = (c: ExportChoice) => {
@@ -240,6 +243,7 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
                 </div>
                 <p className="pk-dlg-hint pk-exp-what">{film ? 'The film is made on this computer and stays here until you send it.' : envelope ? ENVELOPE_ABOUT : moving ? MOVING_ABOUT : advent ? ADVENT_ABOUT : cardFile ? CARD_FILE_ABOUT : describePlan(project, plan)}</p>
                 {envelope && <p className="pk-dlg-hint pk-exp-what">{ENVELOPE_MAIL}</p>}
+                {rectangle && <p className="pk-dlg-hint pk-exp-what" role="note">{rectangle}</p>}
               </div>
             </div>
             <div className="pk-export-form">

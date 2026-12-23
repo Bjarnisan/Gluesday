@@ -1003,7 +1003,7 @@ uniform float u_liftMm;
 uniform float u_thick;
 uniform sampler2D u_fields;
 uniform vec4 u_clip;          // card w, h (canvas px), on: pieces are trimmed at the card edge
-${SHEET_CORNER}
+${SHEET_CORNER}${CARD_TEAR}
 void main() {
   float mmPerTex = u_pieceScale / u_pxPerMm;
   float pixMm = 1.0 / (u_scale * u_pxPerMm);
@@ -1012,7 +1012,8 @@ void main() {
   float a = clamp(F.r * mmPerTex / pixMm + 0.5, 0.0, 1.0);
   if (u_clip.z > 0.5) {
     vec2 c = min(v_canvas, u_clip.xy - v_canvas) / u_pxPerMm;
-    a *= clamp((min(c.x, c.y) - cornerIn(v_canvas)) / pixMm + 0.5, 0.0, 1.0);
+    float in_ = u_tearA.x > 1.5 ? cardTearAt(v_canvas, u_clip.xy).r / u_pxPerMm : min(c.x, c.y);
+    a *= clamp((in_ - cornerIn(v_canvas)) / pixMm + 0.5, 0.0, 1.0);
   }
   if (a < 0.002) discard;
   float flap = clamp(F.g, 0.0, 1.0);
