@@ -123,9 +123,10 @@ export function natureOf(cardId: string, paper: string, colour: Linear): Nature 
   if (!k) return undefined;
   const r = mulberry32(hashSeed(cardId, paper, ...sheetKey(colour), 'nature')), is = characterOf(cardId, paper, colour);
   const at = (a: number, b: number): number => a + (b - a) * r();
-  const n = is === 'fibrous' ? { grain: at(0.95, 1.25), size: at(1.05, 1.5), dye: at(1.2, 1.9), clouds: at(0.7, 1.1), hairs: at(0.7, 1) }
-    : is === 'cloudy' ? { grain: at(0.65, 1), size: at(0.8, 1.15), dye: at(0.6, 1), clouds: at(1, 1.6), hairs: at(0.1, 0.35) }
-    : { grain: at(0.45, 0.7), size: at(0.8, 1.05), dye: at(0.45, 0.7), clouds: at(0.5, 0.9), hairs: at(0, 0.15) };
+  // (_: a number that is not used any more, still drawn so that every sheet stays what it was)
+  const n = is === 'fibrous' ? { grain: at(0.95, 1.25), size: at(1.05, 1.5), dye: at(1.2, 1.9), clouds: at(0.7, 1.1), _: r(), hairs: at(0.7, 1) }
+    : is === 'cloudy' ? { grain: at(0.65, 1), size: at(0.8, 1.15), dye: at(0.6, 1), clouds: at(1, 1.6), _: r(), hairs: at(0.1, 0.35) }
+    : { grain: at(0.45, 0.7), size: at(0.8, 1.05), dye: at(0.45, 0.7), clouds: at(0.5, 0.9), _: r(), hairs: at(0, 0.15) };
   const floc = (pulp?.share ?? 0) * flocOf(colour) * (is === 'smooth' ? at(0.7, 0.9) : at(0.9, 1.2)), flocMm = (pulp?.mm ?? 1.7) * at(0.85, 1.2);
   // (which way the sheet was turned when the piece was cut: with its sides, or nearly)
   const turn = (r() < 0.5 ? 0 : Math.PI / 2) + at(-0.12, 0.12), mild = (v: number): number => 1 + (v - 1) * k, more = grainOf(colour);
