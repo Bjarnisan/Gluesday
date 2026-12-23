@@ -534,7 +534,7 @@ export function join(base: RtScene, parts: readonly RtScene[]): RtScene {
   };
   for (const s of parts) {
     const first = out.materials.length - 1;
-    for (const m of s.materials.slice(1)) out.materials.push({ ...m, texture: move(s, m.texture), ...(m.skin ? { skin: { ...m.skin, texture: move(s, m.skin.texture)! } } : {}), ...(m.behind ? { behind: { ...m.behind, texture: move(s, m.behind.texture) } } : {}) });
+    for (const m of s.materials.slice(1)) out.materials.push({ ...m, texture: move(s, m.texture), ...(m.skin ? { skin: { ...m.skin, texture: move(s, m.skin.texture)! } } : {}), ...(m.behind ? { behind: { ...m.behind, texture: move(s, m.behind.texture) } } : {}), ...(m.creases ? { creases: { ...m.creases, texture: move(s, m.creases.texture)! } } : {}) });
     for (const m of s.meshes.slice(1)) out.meshes.push({ ...m, material: m.material + first });
   }
   return out;
