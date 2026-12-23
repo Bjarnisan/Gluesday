@@ -89,6 +89,8 @@ export interface StoryNews {
   pressed?(s: Sheet, peak: Float32Array, done: boolean): void;
   /** The throw is worked out (before its first frame). */
   marks?(m: Marks): void;
+  /** So much of the work is done, 0..1. */
+  far?(share: number): void;
 }
 
 const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -264,6 +266,11 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
     { press: 3, steps: 150, seconds: 0.44, to: [R * 0.94, R * 1.0, R * 1.0], up: R + 3 * b },
     { press: 3, steps: 30, seconds: 0.12, to: [R * 0.96, R * 1.0, R * 1.0], up: R + 3 * b },
   ];
+  // (a step in the hands takes about five times as long as one on the desk, where nothing touches itself)
+  const OP = 400, SM = 170, REST = 160, ON_DESK = 0.2;
+  const work = PARTS.reduce((s, p) => s + p.steps, 0) + ON_DESK * (OP + STROKES.length * SM + REST);
+  let did = 0;
+  const far = (steps: number) => tell.far?.(Math.min(1, (did += steps) / work));
   /** How it is turned by now, against how it lay on the desk. */
   let turned: Quat = [0, 0, 0, 1];
   const marks: Marks = { presses: [], release: 0, hits: [], still: 0, taken: 0, open: 0, smooth: 0 };
@@ -301,6 +308,7 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
     }
     for (let s = 1; s <= part.steps; s++) {
       yield;
+      far(1);
       const u = s / part.steps;
       // (a press starts hard and dies away against the paper; opening and turning start and end softly)
       const q = closing ? 1 - (1 - u) ** 1.7 : ease(u);
@@ -564,12 +572,13 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
     const firm = Float32Array.from({ length: n }, (_, i) => Math.max(...ids.map((k) => Math.max(0, 1 - Math.hypot(mat[i * 2] - mat[k * 2], mat[i * 2 + 1] - mat[k * 2 + 1]) / (46 * big)) ** 2)));
     return { ids, firm };
   });
-  const OP = 400, OPEN_S = 1.9;
+  const OPEN_S = 1.9;
   marks.open = time;
   let handed = -1;
   let grab: [(u: number) => void, (u: number) => void] | null = null;
   for (let s = 1, c = 1; s <= OP; s = next(s, OP, 3), c++) {
     yield;
+    far(ON_DESK * (hurry() ? 3 : 1));
     const t = s / OP;
     const share = 0.72 * ease(t * 1.6);
     if (c % 4 === 1) setRest((k) => Math.max(share, eased[patchOf[k]]), 1, (k) => 1 - SLACK * eased[patchOf[k]] * (1 - ease(t * 2)));
@@ -616,7 +625,7 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
   // a little weaker than before
   const smoothed = new Float32Array(peak.length), pressed = new Float32Array(peak.length);
   const settleShare = (k: number, share: number) => share - 0.65 * corner[k] * Math.min(1, share);
-  const SM = 170, STROKE_S = 0.98;
+  const STROKE_S = 0.98;
   // (a pleat that is still folded over is drawn out: a point of it goes back to its place)
   const pleat = new Float32Array(n);
   const { tris } = sheet;
@@ -652,6 +661,7 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
     }
     for (let s = 1, c = 1; s <= SM; s = next(s, SM, 3), c++) {
       yield;
+      far(ON_DESK * (hurry() ? 3 : 1));
       const u = s / SM;
       const px = mix(x0, x1, ease(u)) * sx, py = mix(y0, y1, ease(u)) * sy;
       const down = ease(u * 6) * ease((1 - u) * 6);
@@ -691,8 +701,9 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
   // ---- settle under its own weight
   setRest((k) => settleShare(k, 1), 0.85);
   const leave = moving(1, { ...away(1), z: 90 * big });
-  for (let s = 1; s <= 160; s = next(s, 160, 3)) {
+  for (let s = 1; s <= REST; s = next(s, REST, 3)) {
     yield;
+    far(ON_DESK * (hurry() ? 3 : 1));
     cloth.step(
       (x) => {
         for (let i = 0; i < n; i++) {

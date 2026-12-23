@@ -34,6 +34,8 @@ export type StoryMessage =
   | { is: 'marks'; marks: Marks }
   /** The fold lines of the ball (bake.ts). */
   | { is: 'lines'; lines: ReturnType<typeof bakeLines> }
+  /** So much of the work is done, 0..1 (only when nobody watches: then there is nothing else to see). */
+  | { is: 'far'; share: number }
   | { is: 'done'; bytes: Uint8Array };
 
 const self_ = self as unknown as { onmessage: (e: MessageEvent<StoryJob | BakeJob | HurryJob>) => void; postMessage(m: unknown, t?: Transferable[]): void };
@@ -58,6 +60,7 @@ self_.onmessage = ({ data: job }) => {
 
 async function story(job: StoryJob): Promise<void> {
   const { w, h } = job;
+  let told = 0;
   hurried ||= !!job.hurry;
   const at = (g: StoryJob['solid']) => (x: number, y: number) =>
     g.data[Math.min(g.h - 1, Math.max(0, Math.floor((0.5 - y / h) * g.h))) * g.w + Math.min(g.w - 1, Math.max(0, Math.floor((x / w + 0.5) * g.w)))] / 255;
@@ -71,6 +74,11 @@ async function story(job: StoryJob): Promise<void> {
         if (!ball || hurried) return;
         const lines = bakeLines({ w, h, mat, tris, bend, z: new Float32Array(mat.length / 2), peak, rest: peak, core: job.core }, LINES_PX);
         self_.postMessage({ is: 'lines', lines } satisfies StoryMessage, [lines.data.buffer]);
+      },
+      far: (share) => {
+        if (!hurried || share < told + 0.02) return;
+        told = share;
+        self_.postMessage({ is: 'far', share } satisfies StoryMessage);
       },
       marks: (marks) => self_.postMessage({ is: 'marks', marks } satisfies StoryMessage),
     },
