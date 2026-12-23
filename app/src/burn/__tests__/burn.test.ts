@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createProject, createShapeLayer, createTapeLayer } from '../../model/factory';
-import { allGone, decodeBurn, emptyGrid, encodeBurn, hasHoles, mirrorBurn, sampleBurn } from '../../model/burn';
+import { allGone, decodeBurn, emptyGrid, encodeBurn, hasHoles, mirrorBurn, normalizeBurn, sampleBurn } from '../../model/burn';
 import { normalizeProject, docForWrite } from '../../project/zip';
 import { getPaperType } from '../../model/papers';
 import { mat3Identity } from '../../render/glkit';
@@ -53,6 +53,24 @@ describe('the burn map', () => {
     const back = normalizeProject(JSON.parse(JSON.stringify(docForWrite(p))), []);
     expect(back.burn).toEqual(p.burn);
     expect(back.layers[0].burn).toEqual(l.burn);
+  });
+
+  it('a map that does not decode, or does not fill its grid, is not read from the file', () => {
+    const p = createProject();
+    p.layers = [createShapeLayer(p, 'star')];
+    const doc = JSON.parse(JSON.stringify(docForWrite(p)));
+    const whole = encodeBurn(emptyGrid(0, 0, 10, 4, 4));
+    const pairs = (...b: number[]): string => btoa(String.fromCharCode(...b));
+    for (const data of ['!!', 'not base64 at all', pairs(16, 0), pairs(48, 0, 1, 0), pairs(48, 0, 9)]) {
+      const bad = { ...whole, data };
+      expect(normalizeBurn(bad)).toBeUndefined();
+      doc.burn = bad;
+      doc.layers[0].burn = bad;
+      const back = normalizeProject(doc, []);
+      expect(back.burn).toBeUndefined();
+      expect(back.layers[0].burn).toBeUndefined();
+    }
+    expect(normalizeBurn(whole)).toEqual(whole);
   });
 });
 
