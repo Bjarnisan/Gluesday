@@ -310,7 +310,17 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
 - `onGlue.ts`: a bead is laid with a flat top and then drawn up into a dome (`matter/bead.ts`). Poured glitter was drowned in it: films now ride up on
   the dome, and paper and craft things press it flat under them.
 - Clear film gets no side (it was a dark line), and the cloth threads painted at the torn ends of duct tape go whole: their thick bits stayed as loose crumbs.
-- The cut side of a burnt card is charred wherever the outline is no longer the card's own (`fromScene3d.ts` `charredWall`).
+- **The rim of a burnt hole** (`shape/charred.ts`). One question decides, how far a spot is from what the fire took (`SheetMaterial.charred`, from the
+  same outline the hole is cut by): the face is char up to about half a mm from it, then brown; the cut side within 0.5 mm of it is char, so a
+  heart keeps its own pale sides; loose fibres within 1.2 mm are singed off. On a folded card the marks lie on the very face of the panel
+  (`standing.ts` `marksOn`), which near the fold is drawn along by up to 2 mm: only placed, they left a white line on the hole's side towards the fold.
+  The paper gets thin there: 25 % of the sheet at the very rim, whole 1 mm further in, smoothstep between, both faces coming in alike
+  (`RIM_SHARE`, `THINS_MM`; the share is chosen, not measured). Char only darkens what was painted: laid over a black scorch it was a paler line.
+- **The paper under the marks** (`FACE_MM`) is char itself for the last 0.3 mm. The marks' film lies 0.02 mm above it (`GAP_MM`): seen at a slant, past the
+  film's edge, a sliver of white paper was a thin grey line round the hole.
+- **Marks on a white card** (`offWhite`). The painter (`three/render/flat.ts`) makes the marks opaque where the card is lighter than 98 %: all of a
+  burnt white card was under a coat of plain white, without its paper. In a photo the card's colour is taken out of that picture again. And the
+  marks go on to the very edge of the card (`toEdges`): they ended half a mm short of it, in spots.
 - Thread and yarn have light and grooves painted in; traced light darkened them a second time. `craft.ts` `evened` takes most of the painted shade back,
   and their sides are whole (the soft rim of the picture, drawn down the sides, was a comb of white lines).
 - In a photo yarn is no picture any more (`yarn.ts`): three plies (cord) or four (wool) wound round each other, each with strands that turn the other way, and

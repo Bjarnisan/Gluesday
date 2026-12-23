@@ -12,7 +12,7 @@ import { meanColor, pieceSides, sheetHex } from '../../build/pieceColour';
 import { fbm2D } from '../../geometry/noise';
 import { marchingSquares } from '../../geometry/contour';
 import { decodeBurn, hasHoles, sampleBurn } from '../../model/burn';
-import { cutAway, keptInside, liesWithin } from '../../geometry/cutAway';
+import { cutAway, distanceTo, keptInside, liesWithin } from '../../geometry/cutAway';
 import { ownEdgeAt } from '../../build/ownTear';
 import { colouredThrough, sidesOf } from '../../model/paperSides';
 import { bounds, pointInRing, type Ring } from '../../geometry/polygon';
@@ -965,7 +965,7 @@ export class SceneBuilder {
     const material: SheetMaterial = {
       paper, thicknessMm: thick, faceColor: face, coreColor: core, backColor: back, ownColour: colouredThrough(paper, !!img),
       albedo: null, picture, fields: null, mmPerTexel: 1, decal: null, backUp: false, cut: bg.edge, tornBandMm: lines ? tornBand(paper) : 0,
-      translucency: 0, gloss: bg.paper.gloss ?? paper.gloss, metallic: paper.metallic ?? 0, seed: hashSeed(project.id, 'card'), clouds: cloudsAt(300 * hash01(project.id, 'bx'), 300 * hash01(project.id, 'by'), W >= H ? 0 : Math.PI / 2, W >= H ? 0 : Math.PI / 2), ...(project.burn ? { charred: true } : {}),
+      translucency: 0, gloss: bg.paper.gloss ?? paper.gloss, metallic: paper.metallic ?? 0, seed: hashSeed(project.id, 'card'), clouds: cloudsAt(300 * hash01(project.id, 'bx'), 300 * hash01(project.id, 'by'), W >= H ? 0 : Math.PI / 2, W >= H ? 0 : Math.PI / 2), ...charredBy(project, W, H),
     };
     return {
       id: 'card', layerId: null, kind: 'card', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)),
@@ -1015,7 +1015,7 @@ export class SceneBuilder {
       id: PEELS_ID, layerId: null, kind: 'film', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)), materialVersion: String(hashSeed(burn?.data ?? '', spill?.data ?? '', ...peels.flatMap((p) => [p.seed, p.strength, p.x, p.y]))),
       material: {
         paper: getPaperType('printer'), thicknessMm: FILM_MM, faceColor: face, coreColor: face, backColor: face, albedo: null, picture: null, fields: null, mmPerTexel: 1,
-        decal: spec.decal, backUp: false, cut: 'clean', tornBandMm: 0, translucency: 0, gloss: 0.1, metallic: 0, seed: hashSeed(PEELS_ID),
+        decal: spec.decal, backUp: false, cut: 'clean', tornBandMm: 0, translucency: 0, gloss: 0.1, metallic: 0, seed: hashSeed(PEELS_ID), ...charredBy(input.project, W, H),
       },
       piece: null, castsShadow: false,
     };
@@ -1495,6 +1495,15 @@ function firedRings(project: Project, W: number, H: number, gone: boolean): Ring
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) field[j * w + i] = sampleBurn(g, g.gone, (i + 0.5) * k, (j + 0.5) * ky);
   if (!gone) for (let i = 0; i < field.length; i++) field[i] = 1 - field[i];
   return marchingSquares(field, w, h, 0.5, { minVertices: 6 }).map((r) => r.map(([x, y]) => [(x / w) * W, (-y / h) * H] as [number, number]));
+}
+
+/** Beyond this no spot is asked how near the fire was, mm. */
+const FIRE_MM = 8;
+/** How far a spot of the card is from what fire took of it (SheetMaterial.charred), worked out only when it is asked. */
+export function charredBy(project: Project, W: number, H: number): Pick<SheetMaterial, 'charred'> {
+  if (!hasHoles(project.burn)) return {};
+  let near: ((x: number, y: number) => number) | null = null;
+  return { charred: (x, y) => (near ??= distanceTo(firedRings(project, W, H, true) ?? [], FIRE_MM))(x, y) };
 }
 
 /**

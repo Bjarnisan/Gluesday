@@ -1,0 +1,242 @@
+/**
+ * Paper beside a burnt hole, in a final picture. Fire leaves no white: at the very rim the sheet is char, right through, and going away from it brown.
+ * The marks (their picture is painted elsewhere) and the hole are cut from one map, but on lattices of their own, and near a fold the paper is drawn
+ * along: a hair of difference was a white line round the hole. So here one thing is asked of every spot, how far the fire was from it, and that decides.
+ */
+import { fbm2D } from '../../geometry/noise';
+import { FILM_CELLS, type RtFilm } from '../films';
+import type { RtMesh, RtTexture, V3 } from '../scene';
+import type { Mesh3D, Scene3D } from '../../three/scene3d';
+
+/** How far a spot is from what the fire took, mm (page, y up); below 0 it is gone (three/scene3d/build.ts fireAt). */
+export type Fire = (x: number, y: number) => number;
+
+/** Paper that fire has eaten into. */
+export const CHAR: V3 = [0.012, 0.01, 0.009];
+/** All char as far as this from the hole, mm, none after that; the same for the brown; how ragged both are; and how far a loose fibre is singed off. */
+const BLACK = [0.42, 0.75] as const, BROWN = [0.5, 2.2] as const, RAGGED = 1.1, SINGED = 1.2;
+/** sRGB, 0..1; how much of the paper the brown covers. */
+const BLACK_RGB = [0.1, 0.085, 0.075] as const, BROWN_RGB = [0.27, 0.16, 0.09] as const, BROWNED = 0.8;
+/** The cut side this near to what the fire took was made by it, mm: the outline follows the map only so closely (0.8 mm lattice). */
+export const WALL_MM = 0.5;
+/** The paper itself is char this near to it, mm, under its marks (which are all black there: BLACK). */
+export const FACE_MM = 0.3;
+
+const smooth = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/** The triangles of a body that the fire was not near, and those it was (y down). */
+export function byFire(m: RtMesh, fire: Fire, mm: number): [RtMesh, RtMesh] {
+  const parts: [number[], number[]] = [[], []], { positions: P, indices: I } = m;
+  for (let t = 0; t < I.length; t += 3) {
+    let x = 0, y = 0;
+    for (let c = 0; c < 3; c++) { x += P[3 * I[t + c]] / 3; y += P[3 * I[t + c] + 1] / 3; }
+    parts[fire(x, -y) < mm ? 1 : 0].push(I[t], I[t + 1], I[t + 2]);
+  }
+  return parts.map((p) => ({ ...m, indices: Uint32Array.from(p) })) as [RtMesh, RtMesh];
+}
+/** Loose fibres without those that the fire singed off. */
+export const singed = (m: RtMesh, fire: Fire): RtMesh => byFire(m, fire, SINGED)[0];
+
+/** Lightest a channel of the card's colour may be for its marks to come out see-through: above it the painter (three/render/flat.ts) covers it. */
+const COVERED = 249;
+const bared = new WeakMap<RtTexture, RtFilm>();
+/**
+ * The marks on a card so light that they were painted opaque: paper with nothing on it is a coat of plain colour there, and hides the real one with
+ * its fibres and its white. Here the card's colour is taken out of the picture again, and only what is darker stays.
+ */
+export function offWhite(film: RtFilm): RtFilm {
+  const had = bared.get(film.tex);
+  if (had) return had;
+  const { data: D, width, height } = film.tex, seen = new Map<number, number>();
+  let asked = 0, base = -1, most = 0;
+  for (let o = 0; o < D.length; o += 4 * 13) {
+    asked++;
+    if (D[o + 3] < 255) continue;
+    const c = (D[o] << 16) | (D[o + 1] << 8) | D[o + 2], n = (seen.get(c) ?? 0) + 1;
+    seen.set(c, n);
+    if (n > most) [most, base] = [n, c];
+  }
+  const K = [base >> 16, (base >> 8) & 255, base & 255];
+  let made = film;
+  if (base >= 0 && most > 0.05 * asked && Math.max(...K) >= COVERED && Math.min(...K) > 0) {
+    const data = new Uint8Array(D.length);
+    for (let o = 0; o < D.length; o += 4) {
+      // (what is seen of it over the card, and how much of the card's own colour that still has)
+      const E = [0, 1, 2].map((c) => D[o + c] + ((255 - D[o + 3]) * K[c]) / 255), a = 1 - Math.min(1, E[0] / K[0], E[1] / K[1], E[2] / K[2]);
+      if (a < 0.012) continue;
+      for (let c = 0; c < 3; c++) data[o + c] = Math.round(Math.max(0, E[c] - (1 - a) * K[c]));
+      data[o + 3] = Math.round(255 * a);
+    }
+    made = { ...film, tex: { width, height, data } };
+  }
+  bared.set(film.tex, made);
+  return made;
+}
+
+/** The painter's card is not quite as large as its sheet: along the sides the marks end this far short of the edge, in spots, mm. */
+const SHORT_MM = 0.7;
+/** Marks over the whole card, carried on to its very edge. `mm`: the card's width and height. */
+export function toEdges(film: RtFilm, mm: readonly [number, number]): RtFilm {
+  const { data: D, width: w, height: h } = film.tex, [cx, cy, cw, ch] = film.crop;
+  if (cx || cy || cw < 1 || ch < 1) return film;
+  const data = new Uint32Array(w * h), from = new Uint32Array(D.buffer, D.byteOffset, w * h), bx = Math.ceil((SHORT_MM * w) / mm[0]), by = Math.ceil((SHORT_MM * h) / mm[1]);
+  for (let j = 0; j < h; j++) {
+    const J = Math.min(h - 1 - by, Math.max(by, j));
+    for (let i = 0; i < w; i++) data[j * w + i] = from[J * w + Math.min(w - 1 - bx, Math.max(bx, i))];
+  }
+  return { ...film, tex: { width: w, height: h, data: new Uint8Array(data.buffer) } };
+}
+
+/** The marks with the rim of every hole charred. `rect`: where on the page (mm, y down) the whole uv of the film lies. */
+export function charredFilm(film: RtFilm, rect: readonly [number, number, number, number], fire: Fire): RtFilm {
+  const [x0, y0, x1, y1] = rect, w = x1 - x0, h = y1 - y0, far = BROWN[1] + 1.5 * RAGGED, N = FILM_CELLS;
+  const px = film.tex.width / film.crop[2], py = film.tex.height / film.crop[3];
+  // what the picture covers now, in its texels; it grows where a hole's rim is not in it
+  const had = { x: Math.round(film.crop[0] * px), y: Math.round(film.crop[1] * py), w: film.tex.width, h: film.tex.height }, box = [had.x, had.y, had.x + had.w, had.y + had.h];
+  if (!film.skin) for (let y = 0; y <= h; y += 0.4) for (let x = 0; x <= w; x += 0.4) {
+    if (fire(x0 + x, -(y0 + y)) > far) continue;
+    const i = (x / w) * px, j = (y / h) * py;
+    box[0] = Math.min(box[0], Math.max(0, Math.floor(i) - 2)); box[2] = Math.max(box[2], Math.min(Math.round(px), Math.ceil(i) + 2));
+    box[1] = Math.min(box[1], Math.max(0, Math.floor(j) - 2)); box[3] = Math.max(box[3], Math.min(Math.round(py), Math.ceil(j) + 2));
+  }
+  const W = box[2] - box[0], H = box[3] - box[1], data = new Uint8Array(4 * W * H), cells = film.cells.slice();
+  for (let j = 0; j < had.h; j++) data.set(film.tex.data.subarray(4 * j * had.w, 4 * (j + 1) * had.w), 4 * ((j + had.y - box[1]) * W + had.x - box[0]));
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const u = (box[0] + i + 0.5) / px, v = (box[1] + j + 0.5) / py, x = x0 + u * w, y = y0 + v * h, d = fire(x, -y);
+    if (d > far) continue;
+    const e = d - RAGGED * Math.max(0, fbm2D(x, y, 23, 0.45, 3) + 0.5 * fbm2D(x, y, 29, 2.2, 2)), black = 1 - smooth(BLACK[0], BLACK[1], e), brown = BROWNED * (1 - smooth(BROWN[0], BROWN[1], e)), o = 4 * (j * W + i);
+    if (brown <= 0) continue;
+    // (it only darkens: what the fire has painted blacker stays so, or the char would be a pale line round the hole)
+    const a0 = data[o + 3], a1 = 255 * black + (1 - black) * (255 * brown + (1 - brown) * a0);
+    for (let c = 0; c < 3; c++) {
+      const laid = 255 * BLACK_RGB[c] * black + (1 - black) * (255 * BROWN_RGB[c] * brown + (1 - brown) * data[o + c]);
+      data[o + c] = Math.round(Math.min(laid, Math.max(0, data[o + c] + a1 - a0)));
+    }
+    // (the painter's own hole is not quite this one, and has its table in it: nothing burnt is green or blue)
+    for (let c = 1; c < 3; c++) data[o + c] = Math.round(data[o + c] - brown * Math.max(0, data[o + c] - 0.88 * data[o + c - 1]));
+    data[o + 3] = Math.round(a1);
+    const a = Math.floor(u * N), b = Math.floor(v * N);
+    for (let q = Math.max(0, b - 1); q <= Math.min(N - 1, b + 1); q++) for (let p = Math.max(0, a - 1); p <= Math.min(N - 1, a + 1); p++) cells[q * N + p] = 1;
+  }
+  return { ...film, tex: { width: W, height: H, data }, crop: [box[0] / px, box[1] / py, W / px, H / py], cells };
+}
+
+/** Paper burns away in its thickness too: at the very rim this share of it is left, and as far in as this, mm, it is whole again (smoothstep between). */
+export const RIM_SHARE = 0.25, THINS_MM = 1;
+/** Triangles there are cut up until their sides are no longer than this, mm: a slope needs corners. */
+const FINE_MM = 0.25;
+/** How thick the paper is at `d` mm from what the fire took, as a share of the sheet. */
+export const leftAt = (d: number): number => RIM_SHARE + (1 - RIM_SHARE) * smooth(0, THINS_MM, d);
+
+const PARTS = ['position', 'normal', 'uv', 'paperMm', 'edgeMm', 'inkXY', 'onLeaf'] as const, SIZE = { position: 3, normal: 3, uv: 2, paperMm: 2, edgeMm: 1, inkXY: 2, onLeaf: 4 } as const;
+const thin = new WeakMap<Mesh3D, Mesh3D>();
+/**
+ * A sheet of `thick` mm, thinner towards what the fire took of it: both faces come in by the same, its cut side is lower, and a film on its front goes
+ * down with it. Its own cut edge stays as thick as it is wherever no fire was. Nothing gapes: an edge that two faces share is cut up alike in both.
+ */
+export function thinned(m: Mesh3D, fire: Fire, thick: number): Mesh3D {
+  const kept = thin.get(m);
+  if (kept) return kept;
+  const src = PARTS.filter((k) => m[k]), a = Object.fromEntries(src.map((k) => [k, Array.from(m[k]!)])) as Record<(typeof PARTS)[number], number[]>, P = a.position;
+  let n = P.length / 3;
+  /** A point a part of the way from i to j. */
+  const between = (i: number, j: number, t: number): number => {
+    for (const k of src) for (let c = 0, w = SIZE[k]; c < w; c++) a[k].push(a[k][w * i + c] * (1 - t) + a[k][w * j + c] * t);
+    return n++;
+  };
+  const wide = (i: number, j: number): number => Math.hypot(P[3 * j] - P[3 * i], P[3 * j + 1] - P[3 * i + 1]);
+  const MANY = 2 ** 26, side = (i: number, j: number): number => Math.min(i, j) * MANY + Math.max(i, j), asked = new Map<number, boolean>();
+  const long = (i: number, j: number): boolean => {
+    const k = side(i, j);
+    let v = asked.get(k);
+    if (v === undefined) { const l = wide(i, j); asked.set(k, (v = l > FINE_MM && fire((P[3 * i] + P[3 * j]) / 2, (P[3 * i + 1] + P[3 * j + 1]) / 2) < THINS_MM + l / 2)); }
+    return v;
+  };
+  /** Sides of the faces that were halved, by where they lie: the cut side below them is halved alike. */
+  const halved = new Set<string>(), spot = (i: number): string => `${Math.round(P[3 * i] * 2e3)} ${Math.round(P[3 * i + 1] * 2e3)}`, both = (i: number, j: number): string => { const x = spot(i), y = spot(j); return x < y ? `${x} ${y}` : `${y} ${x}`; };
+  /** Triangles cut up in rounds, the longest side of each always with the others: no slivers, no corner on a neighbour's side. */
+  const refined = (t: number[]): number[] => {
+    for (let round = 0; round < 16; round++) {
+      const cut = new Map<number, number>();
+      for (let k = 0; k < t.length; k += 3) for (let c = 0; c < 3; c++) { const i = t[k + c], j = t[k + ((c + 1) % 3)]; if (long(i, j)) cut.set(side(i, j), -1); }
+      if (!cut.size) break;
+      // (each triangle begins at its longest side)
+      for (let k = 0; k < t.length; k += 3) {
+        const [x, y, z] = [t[k], t[k + 1], t[k + 2]], xy = wide(x, y), yz = wide(y, z), zx = wide(z, x);
+        if (yz > xy && yz >= zx) { t[k] = y; t[k + 1] = z; t[k + 2] = x; } else if (zx > xy && zx > yz) { t[k] = z; t[k + 1] = x; t[k + 2] = y; }
+      }
+      for (let more = true; more; ) {
+        more = false;
+        for (let k = 0; k < t.length; k += 3) {
+          const first = side(t[k], t[k + 1]);
+          if (!cut.has(first) && (cut.has(side(t[k + 1], t[k + 2])) || cut.has(side(t[k + 2], t[k])))) { cut.set(first, -1); more = true; }
+        }
+      }
+      const mid = (i: number, j: number): number => {
+        const k = side(i, j), v = cut.get(k);
+        if (v === undefined || v >= 0) return v ?? -1;
+        halved.add(both(i, j));
+        const at = between(Math.min(i, j), Math.max(i, j), 0.5);
+        cut.set(k, at);
+        return at;
+      };
+      const next: number[] = [];
+      for (let k = 0; k < t.length; k += 3) {
+        const x = t[k], y = t[k + 1], z = t[k + 2], m1 = mid(x, y);
+        if (m1 < 0) { next.push(x, y, z); continue; }
+        const m2 = mid(y, z), m3 = mid(z, x);
+        if (m2 < 0) next.push(m1, y, z); else next.push(m1, y, m2, m1, m2, z);
+        if (m3 < 0) next.push(x, m1, z); else next.push(x, m1, m3, m3, m1, z);
+      }
+      t = next;
+    }
+    return t;
+  };
+  const index: number[] = [], groups: Mesh3D['groups'] = [], moves = new Map<number, number>();
+  for (const g of m.groups) {
+    const start = index.length;
+    if (g.part === 'wall') for (let k = g.start; k < g.start + g.count; k += 6) {
+      // (four corners: top a, bottom a, bottom b, top b)
+      const q = Math.min(m.index[k], m.index[k + 1], m.index[k + 2]), turn = [0, 1, 2, 3, 4, 5].map((c) => m.index[k + c] - q);
+      const cut = (ta: number, ba: number, bb: number, tb: number): void => {
+        if (halved.has(both(ta, tb))) {
+          const top = between(ta, tb, 0.5), low = between(ba, bb, 0.5);
+          cut(ta, ba, low, top);
+          cut(top, low, bb, tb);
+          return;
+        }
+        // (the edge builder asks for the four in a row)
+        const at = n;
+        for (const v of [ta, ba, bb, tb]) between(v, v, 0);
+        for (const c of turn) index.push(at + c);
+        moves.set(at, -1).set(at + 1, 1).set(at + 2, 1).set(at + 3, -1);
+      };
+      cut(q, q + 1, q + 2, q + 3);
+    } else for (const v of refined([...m.index.subarray(g.start, g.start + g.count)])) {
+      index.push(v);
+      moves.set(v, g.part === 'front' ? -1 : 1);
+    }
+    groups.push({ part: g.part, start, count: index.length - start });
+  }
+  const E = 0.05, N = a.normal, slope = (x: number, y: number, dx: number, dy: number): number => (thick * (leftAt(fire(x + dx, y + dy)) - leftAt(fire(x - dx, y - dy)))) / (4 * E);
+  for (const [v, way] of moves) {
+    const x = P[3 * v], y = P[3 * v + 1], d = fire(x, y), up = N[3 * v + 2];
+    if (d >= THINS_MM) continue;
+    P[3 * v + 2] += (way * thick * (1 - leftAt(d))) / 2;
+    if (Math.abs(up) < 0.5) continue; // (a cut side)
+    const nx = N[3 * v] - slope(x, y, E, 0), ny = N[3 * v + 1] - slope(x, y, 0, E), l = Math.hypot(nx, ny, up);
+    N[3 * v] = nx / l;
+    N[3 * v + 1] = ny / l;
+    N[3 * v + 2] = up / l;
+  }
+  const made: Mesh3D = { ...m, ...Object.fromEntries(src.map((k) => [k, Float32Array.from(a[k])])), index: Uint32Array.from(index), groups };
+  thin.set(m, made);
+  return made;
+}
+/** The scene with its card, and the marks on it, thin at the rim of every burnt hole. */
+export function thinBurnt(sc: Scene3D): Scene3D {
+  const card = sc.sheets.find((s) => s.kind === 'card'), fire = card?.material.charred;
+  if (!card || !fire) return sc;
+  // (the marks are asked for by the page as it was drawn, but they lie on the paper as it is now: by its fire both go down alike)
+  return { ...sc, sheets: sc.sheets.map((s) => (s.material.charred ? { ...s, mesh: thinned(s.mesh, fire, card.material.thicknessMm) } : s)) };
+}
