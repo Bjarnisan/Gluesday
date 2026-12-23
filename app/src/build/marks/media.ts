@@ -306,7 +306,7 @@ function poster(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
 const MEDIA = { crayon, felt, pencil, poster };
 
 /** The paper's heights under a w x h rect (and its character), for running strokes over it. */
-function prepare(w: number, h: number, ox: number, oy: number, pxPerMm: number, paper: PaperType, seed: number, key: string, grainAngle: number): Ctx {
+function prepare(w: number, h: number, ox: number, oy: number, pxPerMm: number, paper: PaperType, spot: readonly [number, number], grainAngle: number): Ctx {
   const n = w * h;
   const c: Ctx = {
     w, h, ox, oy, pxmm: pxPerMm,
@@ -320,7 +320,7 @@ function prepare(w: number, h: number, ox: number, oy: number, pxPerMm: number, 
     absorb: paper.inkAbsorption,
   };
   // the paper position of a texel, as render-piece computes it (v_tex * mmPerTex + u_seedOff)
-  const offx = hash01(seed, key, 'x') * 400, offy = hash01(seed, key, 'y') * 400;
+  const [offx, offy] = spot;
   const sample = toothSampler(paper.fiberScaleMm, [Math.cos(grainAngle), Math.sin(grainAngle)]);
   const t: ToothSample = { tooth: 0, fib: 0, cell: 0 };
   const cellW = isWatercolour(paper.id) ? 0.6 : 0.15;
@@ -366,7 +366,7 @@ export interface Ink {
 export function renderInk(w: number, h: number, ox: number, oy: number, pxPerMm: number, paper: PaperType, seed: number, strokes: MarkStroke[]): Ink {
   const n = w * h;
   const multiply = strokes[0]?.tool === 'felt';
-  const c = prepare(w, h, ox, oy, pxPerMm, paper, seed, 'ink', 0);
+  const c = prepare(w, h, ox, oy, pxPerMm, paper, [hash01(seed, 'ink', 'x') * 400, hash01(seed, 'ink', 'y') * 400], 0);
   const enc = (v: number) => Math.pow(clamp01(v), 1 / 2.2) * 255;
   const rgba = new Uint8ClampedArray(n * 4);
   const map = new Uint8ClampedArray(n * 4);
@@ -406,13 +406,13 @@ export function applyMarks(
   oy: number,
   pxPerMm: number,
   paper: PaperType,
-  seed: number,
-  key: string,
+  /** Where on its sheet the piece lies, mm (u_seedOff: render/paperGrainAngle.ts paperSpot). */
+  spot: readonly [number, number],
   grainAngle: number,
   marks: Marks,
 ): void {
   const n = w * h;
-  const c = prepare(w, h, ox, oy, pxPerMm, paper, seed, key, grainAngle);
+  const c = prepare(w, h, ox, oy, pxPerMm, paper, spot, grainAngle);
   const table = Float32Array.from({ length: 256 }, (_, i) => lin(i));
   for (let i = 0; i < n; i++) for (let q = 0; q < 3; q++) c.img[i * 3 + q] = table[data[i * 4 + q]];
   const orig = c.img.slice();
