@@ -260,5 +260,12 @@ describe('the studio paper behind a card that stands', () => {
     expect(Math.min(...z)).toBeCloseTo(-0.07, 5);
     expect(Math.max(...z)).toBeCloseTo(600, 3);
     for (let i = 1; i < wall.length; i += 3) expect(wall[i]).toBeCloseTo(mid[1] - 200, 3);
+    // (in its own axes it lies flat, at height 0, facing up: else the noise filter smooths it row by row)
+    const l = rt.materials[rt.meshes[1].material].leaf!, row = (k: number, v: readonly number[], w: number): number => l[k] * v[0] + l[k + 1] * v[1] + l[k + 2] * v[2] + w * l[k + 3];
+    for (let i = 0; i < wall.length; i += 3) expect(row(8, [wall[i], wall[i + 1], wall[i + 2]], 1)).toBeCloseTo(0, 3);
+    expect(row(8, rt.meshes[1].normals.subarray(0, 3) as unknown as number[], 0)).toBeCloseTo(1, 5);
+    // (the gap is there all along the part one sees)
+    const gap = rt.meshes[2].positions;
+    for (let i = 0; i < gap.length / 2; i += 3) if (Math.abs(gap[i] - mid[0]) < 380) expect(gap[i + 1]).toBeGreaterThan(mid[1] - 200.01);
   });
 });
