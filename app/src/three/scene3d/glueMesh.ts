@@ -20,6 +20,17 @@ export interface GlueMesh {
   wet?: boolean;
   /** Indices of the part seen from above; the rest is the underside. */
   topCount: number;
+  /** Hot glue whose height is the glue gun study's own shape (glue/hotSim): nothing is to round it again. */
+  sim?: boolean;
+  /**
+   * Photo only, hot glue of the study: ALL its threads (the study's own thin ones and today's long ones, each leaving the
+   * glue at the glue's height and lying down on the card) as lists of points x, y, z, radius, and its air bubbles x, y, z,
+   * radius, all in the scene's mm (z from the table up). The photo's glue material draws them (raytrace/matter); today's
+   * hairs are also still in the scene as their own solid, for what does not read these lists. Pulled tips are not in the
+   * list: they are part of the heights.
+   */
+  strands?: number[][][];
+  bubbles?: number[][];
   /** Per vertex: thickness mm, distance to the outline mm, haze or density of flakes 0..1, slope of the top (tangent). */
   glue: Float32Array;
   /** Opacity of the layer. */

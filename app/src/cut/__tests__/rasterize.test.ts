@@ -107,6 +107,25 @@ describe('rasterizePiece', () => {
     expect(f[3]).toBeGreaterThan(0);
   });
 
+  it('a lifted part has no jumps in its slope: its light would show the cells it is made of as squares', () => {
+    // (a perfect hand: no corner stamped on top)
+    const look = lookFor('scissors', 1);
+    look.glue = { type: 'none', amount: 0, mess: 0, lift: 0.8 };
+    const src = treeSource(30, look), mm = 20, p = rasterizePiece(src, cutPiece(src, mm), mm), w = p.width, A = (k: number): number => p.fields[4 * k + 3];
+    let steep = 0, jump = 0;
+    for (let y = 1; y < p.height - 1; y++)
+      for (let x = 1; x < w - 1; x++) {
+        const k = y * w + x;
+        if (p.fields[4 * k] < 2) continue;
+        for (const d of [1, w]) {
+          steep = Math.max(steep, Math.abs(A(k + d) - A(k)));
+          jump = Math.max(jump, Math.abs(A(k + d) - 2 * A(k) + A(k - d)));
+        }
+      }
+    expect(steep).toBeGreaterThan(0.001);
+    expect(jump / steep).toBeLessThan(0.3);
+  });
+
   it('glue type changes lift: none lifts, foam pads do not', () => {
     const lookNone = lookFor('scissors', 0.8);
     lookNone.glue = { type: 'none', amount: 0, mess: 0, lift: 0.8 };
