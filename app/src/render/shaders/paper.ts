@@ -8,6 +8,7 @@
 import { CRUMPLE_CELLS } from './common';
 import { edgeFibresGlsl } from '../edgeFibres';
 import { FLOC_GLSL } from '../../sheet/flocs';
+import { OWN_TAPS_GLSL } from '../../three/material/paperTiles';
 
 export const PAPER_UNIFORMS = /* glsl */ `
 uniform sampler2D u_paperTex;   // 1024^2 tileable: R tooth, G fibres, B flecks, A cold-press cells (mipmapped)
@@ -25,6 +26,8 @@ uniform float u_foil;          // foil only: how deep its creases are; u_crumple
 uniform vec4 u_surfH;           // bump amplitudes (mm): tooth, fibres, flecks, cells
 uniform float u_warpMm;          // length of the slow wander, as a floc size (sheetWarp)
 uniform float u_twoTaps;         // 1 = two copies of the tile over each other, 0 = one (ruled lines: they would make a moire)
+uniform float u_own;             // 1 = the tile is the paper's own (three/material/paperTiles.ts), read where 3D paper reads it
+uniform float u_felt;            // how much lighter its high fibres are, per standard deviation (feltTone there)
 uniform float u_warm;            // 1 = the palest flecks of the tile are bits of other paper (three/material/paperTiles.ts BITS_GLSL)
 uniform vec4 u_surfHd;          // relief seen by DIFFUSE light: u_surfH x the sheet's lateral-diffusion MTF
 uniform vec4 u_surfA;           // albedo: formation density (KM), light inclusions, dark inclusions, large mottle (x strength)
@@ -64,10 +67,10 @@ const float FIBL_MEAN = 0.048;
 const float FIBD_MEAN = 0.015;
 
 // g: relief slope (specular + diffuse), gd: relief slope that diffuse light sees (lateral transport
-// low-pass), h: height, fibL / fibD: light / dark inclusions, tooth: felted fibre bundles 0..1,
+// low-pass), h: height, sd: height of its own tile in standard deviations, fibL / fibD: light / dark inclusions, tooth: felted fibre bundles 0..1,
 // cell: cold-press cells, q: grain-space mm (x along the machine direction), cav: how deep the point lies in its surroundings
 // (height below the mean of ~4 pixels, over that width: + valley, - ridge)
-struct PSurf { vec2 g; vec2 gd; float h; float fibL; float fibD; float tooth; float cell; vec2 q; vec2 wq; float cav; };
+struct PSurf { vec2 g; vec2 gd; float h; float fibL; float fibD; float tooth; float sd; float cell; vec2 q; vec2 wq; float cav; };
 
 float surfH(vec4 t) { return dot(t - vec4(0.5, 0.0, 0.0, 0.5), u_surfH); }
 float surfHd(vec4 t) { return dot(t - vec4(0.5, 0.0, 0.0, 0.5), u_surfHd); }
@@ -85,6 +88,7 @@ vec2 sheetWarp(vec2 q) {
   return textureLod(u_paperTex2, q / (u_warpMm * 57.0) + vec2(0.31, 0.77), 6.0).rg - 0.5;
 }
 
+${OWN_TAPS_GLSL}
 PSurf paperSurf(vec2 pmm, float pixMm) {
   PSurf s;
   vec2 q = grainQ(pmm);
@@ -95,6 +99,11 @@ PSurf paperSurf(vec2 pmm, float pixMm) {
   mat2 R2 = mat2(0.9945, 0.1045, -0.1045, 0.9945);   // 6 deg: both taps keep the fibres along the grain
   vec2 uv1 = q / tile + s.wq * 0.3 * u_twoTaps;        // (ruled lines stay straight)
   vec2 uv2 = R2 * q / tile2 + vec2(0.31, 0.57) - s.wq.yx * 0.3;
+  if (u_own > 0.5) {
+    vec2 om = u_twoTaps > 0.5 ? ownSlide(q) : q;
+    uv1 = om / tile;
+    uv2 = ownTap2(om, tile);
+  }
   float d = max(pixMm, tile / 1024.0);
   vec2 g1 = vec2(pixMm / tile, 0.0), g1y = vec2(0.0, pixMm / tile);
   vec2 g2 = vec2(pixMm / tile2, 0.0), g2y = vec2(0.0, pixMm / tile2);
@@ -118,6 +127,7 @@ PSurf paperSurf(vec2 pmm, float pixMm) {
   s.fibL = clamp(max(a0.g, b0.g * 0.85 * u_twoTaps), 0.0, 1.0);
   s.fibD = clamp(max(a0.b, b0.b * 0.85 * u_twoTaps), 0.0, 1.0);
   s.tooth = clamp((a0.r - 0.5 + (b0.r - 0.5) * u_twoTaps) * 1.4 + 0.5, 0.0, 1.0);
+  s.sd = (a0.r - 0.5 + (b0.r - 0.5) * u_twoTaps) * 4.243;
   s.cell = 0.5 * (a0.a + b0.a);
   return s;
 }

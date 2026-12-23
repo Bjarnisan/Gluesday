@@ -3,6 +3,7 @@
  * marks the change will leave, one picture per piece cut along its own outline (lettering: one per letter), and one per strip
  * of tape, which stays where it is.
  */
+import { pieceSides } from '../build/pieceColour';
 import { layerMatrix } from '../engine/Engine';
 import { createOffscreenEngine } from '../engine/offscreen';
 import { mat3Apply } from '../render/glkit';
@@ -11,7 +12,8 @@ import { candleOut } from '../model/candle';
 import { captureFor, withCapture } from '../model/capture';
 import { asCut } from '../model/cardShapes';
 import { groupIndex } from '../model/groups';
-import type { GlueTypeId, ID, Layer, Project } from '../model/types';
+import type { GlueTypeId, ID, Layer, Project, RGB3 } from '../model/types';
+import { resolvePrintMode } from '../render/Renderer';
 import { isPiece, peelsAfter, piecesOf, type Change } from './plan';
 
 export type Pt = [number, number];
@@ -33,6 +35,8 @@ export interface Actor {
   rings: Pt[][];
   /** The piece's picture: the box grown by PAD px on each side. */
   sprite: HTMLCanvasElement;
+  /** The paper from behind, linear; tape has none. */
+  back?: RGB3;
   skill: number;
   glue: GlueTypeId;
   loose: number;
@@ -179,6 +183,7 @@ export async function buildStage(p: Project, change: Change, scale: number, stil
           h,
           rings: rings.map((ring) => ring.map(([x, y]): Pt => [x - home[0], y - home[1]])),
           sprite,
+          ...(built?.pieces[0] ? { back: pieceSides(layer, built.pieces[0], resolvePrintMode(built.pieces[0].look.paper, built.pieces[0].paper)).back } : {}),
           skill: info?.skill ?? 1,
           glue: info?.glue ?? 'tape-corners',
           loose: info?.loose ?? 0,

@@ -4,7 +4,7 @@
  * lists everything the browser refused. Nothing may be listed. The dev server has no policy, so only this finds a new
  * feature that works there and fails in the build.
  *
- *   node tests/csp.mjs [--base http://127.0.0.1:8765] [--out <dir>] [--only <text>]
+ *   node tests/csp.mjs [--base http://127.0.0.1:8765] [--out <dir>] [--only <text>] [--part 1/2]
  *
  * Run it from app/. It needs the test build (`npm run build:test`: the demo card, window.__store and harness.html are not in
  * the normal one) and a backend that serves it, CCC_DIST_DIR=<repo>\app\dist-test; the policy is the same for both builds. Give
@@ -21,6 +21,9 @@ const flag = (k, d) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 
 const BASE = String(flag('base', 'http://127.0.0.1:8765')).replace(/\/$/, '');
 const OUT = resolve(String(flag('out', mkdtempSync(join(tmpdir(), 'gluesday-csp-')))));
 const ONLY = flag('only', '');
+/** --part 1/2 and --part 2/2 at the same time (each with its own server): every step runs in exactly one of them. */
+const [PART, PARTS] = flag('part', '1/1').split('/').map(Number);
+let nth = 0;
 mkdirSync(OUT, { recursive: true });
 
 let seen = [];
@@ -80,6 +83,7 @@ const saved = async (page, press, name) => {
 
 const step = async (name, run) => {
   if (ONLY && !name.includes(ONLY)) return;
+  if (nth++ % PARTS !== PART - 1) return;
   seen = [];
   await start();
   let page;

@@ -37,8 +37,9 @@ export class PhotoMatter {
     device.queue.writeTexture({ texture: this.walk }, table, { bytesPerRow: COLOURS * 4 }, [COLOURS, DEPTHS]);
   }
 
-  setMaterials(m: readonly RtMaterial[]): void {
-    const rows = matterRows(m, LAYERS);
+  /** at: where in the atlas a texture is: x, y, width, height (0..1), page. */
+  setMaterials(m: readonly RtMaterial[], at: (texture: number) => readonly number[]): void {
+    const rows = matterRows(m, LAYERS, at);
     this.rows?.destroy();
     this.rows = this.device.createBuffer({ size: rows.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     this.device.queue.writeBuffer(this.rows, 0, rows);

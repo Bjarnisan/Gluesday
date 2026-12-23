@@ -12,6 +12,7 @@ import { WOOL_FIBRE, woolHairs, woolMap, woolThickness } from './matter/wool';
 import { cutFilm, flakeSkin, inkFilm, paintedTriangles, type RtFilm } from './films';
 import { paleFibres, sheetMaterials } from './materials';
 import { DRIED, HOT, WET, brushedOut, domed } from './matter/bead';
+import { creaseTexture } from './matter/crease';
 import { driedStick } from './matter/stick';
 import { glueMatter, tapeMatter } from './matter/table';
 import type { Quality } from './quality';
@@ -334,9 +335,11 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     // ink sits on one side but dims light going either way
     const page = s.kind === 'card' ? o.otherSide : undefined, there = page && { color: page.color, texture: page.texture && tex(page.texture), uv: page.uv };
     const behind = (x: RtMaterial, o2: RtMaterial): RtMaterial => (x.transmit > 0 ? { ...x, behind: there ?? { color: o2.color, texture: o2.texture } } : x);
+    const pic = s.kind === 'card' && face ? m.picture : null, broken = photo ? s.creases : undefined;
+    // (the card's picture may be larger than the card: its creases are not)
+    if (broken) printed.creases = { texture: tex(creaseTexture(broken)), core: look.wall.color, ...(pic ? { uv: [-pic.offset[0] / pic.scale[0], 1 / pic.scale[0], -pic.offset[1] / pic.scale[1], 1 / pic.scale[1]] } : {}) };
     const front = add(behind(printed, look.back)), back = add(behind(look.back, printed)), wall = add(look.wall);
     const ms = sheetMeshes(s);
-    const pic = s.kind === 'card' && face ? m.picture : null;
     const uvs = pic ? ms[0].uvs!.map((u, i) => u * pic.scale[i & 1] + pic.offset[i & 1]) : ms[0].uvs;
     // (where the card's own skin was torn off there is no picture and no coating)
     const [skin, bare] = photo ? withoutBand(s, ms[0], sc.widthMm, sc.heightMm) : [ms[0], null];
