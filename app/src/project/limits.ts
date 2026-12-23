@@ -36,6 +36,18 @@ export function fileLimits(): { entry(): void; inflate(f: { size: number; origin
   };
 }
 
+/** Why pictures and other files of this number and weight cannot be opened again as one card file; null = they can. */
+export function tooHeavy(files: number, bytes: number): string | null {
+  const limit = fileLimits();
+  try {
+    for (let i = 0; i < files; i++) limit.entry();
+    limit.inflate({ size: bytes, originalSize: bytes }, false);
+    return null;
+  } catch (e) {
+    return (e as Error).message;
+  }
+}
+
 /** Why a card of this size cannot be opened; null = it can. */
 export function canvasTooLarge(widthPx: number, heightPx: number): string | null {
   if (widthPx <= MAX_CANVAS_SIDE && heightPx <= MAX_CANVAS_SIDE && widthPx * heightPx <= MAX_CANVAS_AREA) return null;

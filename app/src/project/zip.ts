@@ -14,7 +14,7 @@
 import { normalizeSheets } from '../papermill/sheets';
 import { TAPE_LAID_VERSION } from '../glue/tapeSkill';
 import { normalizeSnow } from '../snowflake/geometry';
-import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync, type UnzipFileInfo, type Zippable } from 'fflate';
 import type { AssetMeta, CraftKind, CraftLayer, ID, Layer, PhotoAdjust, Project, ShapeKind } from '../model/types';
 import { CRAFT_DEFAULTS, CRAFT_KINDS } from '../craftbox/model';
 import { MOST_HOLES } from '../craftbox/pins';
@@ -35,7 +35,7 @@ import { normalizePieceDefaults } from '../model/pieceDefaults';
 import { normalizePeels } from '../model/peelMarks';
 import { normalizeBurn } from '../model/burn';
 import { readBackgroundColours, readLayerColours } from '../model/fileColours';
-import { canvasTooLarge, fileLimits, LimitError } from './limits';
+import { canvasTooLarge, fileLimits, LimitError, MAX_PROJECT_JSON_BYTES, RATIO_FROM_BYTES } from './limits';
 import { normalizeSpill } from '../model/spill';
 import { CREASE_MIME, normalizeCrease } from '../crumple/record';
 import { normalizeDesk } from '../desk/log';
@@ -169,7 +169,8 @@ export function packProject(
   }
   for (const a of assets) {
     const ext = extForMime(a.mime);
-    files[`assets/${a.id}.${ext}`] = [a.bytes, { level: levelFor(ext) }];
+    // (a very large file is stored as it is: one that shrinks to almost nothing is refused when the card is opened)
+    files[`assets/${a.id}.${ext}`] = [a.bytes, { level: a.bytes.length > RATIO_FROM_BYTES ? 0 : levelFor(ext) }];
   }
   if (thumbnail && thumbnail.length) files[THUMBNAIL_PATH] = [thumbnail, { level: 0 }];
   return zipSync(files);
@@ -190,26 +191,69 @@ function isZip(bytes: Uint8Array): boolean {
   return bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && (bytes[2] === 3 || bytes[2] === 5) && (bytes[3] === 4 || bytes[3] === 6);
 }
 
+/** Goes through the list of what a zip holds with the reader's rules; `take` = what to unpack. Throws LimitError. */
+function listZip(bytes: Uint8Array, take: (f: UnzipFileInfo) => boolean, skipped: string[] = []): Record<string, Uint8Array> {
+  const limit = fileLimits();
+  return unzipSync(bytes, {
+    filter: (f) => {
+      limit.entry();
+      const json = f.name === PROJECT_JSON || f.name.endsWith('/' + PROJECT_JSON);
+      // entries that are not the card (project.json, assets/) and are huge are not inflated (a hostile history.json)
+      if (!json && !/(^|\/)assets\//.test(f.name) && f.originalSize > FILE_HISTORY_READ_MAX_BYTES) {
+        skipped.push(f.name);
+        return false;
+      }
+      limit.inflate(f, json);
+      return take(f);
+    },
+  });
+}
+
+export interface TooBig {
+  /** For the person: what is too large, and the limit. */
+  why: string;
+  /** What they can do about it. */
+  advice: string;
+  /** What takes the most room, largest first. */
+  largest: { name: string; bytes: number }[];
+}
+
+const THE_PIECES = 'the pieces themselves';
+
+/** Whether the finished file would open again: the reader's own rules, without unpacking anything. null = it opens. */
+export function tooBigToOpen(bytes: Uint8Array, project: Project): TooBig | null {
+  const canvas = canvasTooLarge(project.canvas.widthPx, project.canvas.heightPx);
+  if (canvas) return { why: canvas, advice: 'Start a card of a smaller size, and copy your pieces over.', largest: [] };
+  try {
+    listZip(bytes, () => false);
+    return null;
+  } catch (e) {
+    if (!(e instanceof LimitError)) throw e;
+    const all: { name: string; bytes: number }[] = [];
+    unzipSync(bytes, {
+      filter: (f) => {
+        const id = /^assets\/(.+)\.[^.]+$/.exec(f.name)?.[1];
+        const name = f.name === PROJECT_JSON ? THE_PIECES : id ? `“${project.assets[id]?.name || id}”` : '';
+        if (name) all.push({ name, bytes: f.originalSize });
+        return false;
+      },
+    });
+    const largest = all.sort((a, b) => b.bytes - a.bytes).slice(0, 3);
+    const advice =
+      largest[0]?.name === THE_PIECES && largest[0].bytes > MAX_PROJECT_JSON_BYTES
+        ? 'Take away pieces with very much drawing, glue or cutting on them.'
+        : 'Take away pictures you do not need: the bin on a picture, in the Assets tab.';
+    return { why: e.message, advice, largest };
+  }
+}
+
 /** Parses a .gluesday / .xmascard file (zip) — or a bare project.json — into a validated project + asset bytes. */
 export function unpackProject(bytes: Uint8Array): UnpackedProject {
   let files: Record<string, Uint8Array>;
   const skipped: string[] = [];
   if (isZip(bytes)) {
     try {
-      const limit = fileLimits();
-      // entries that are not the card (project.json, assets/) and are huge are not inflated (a hostile history.json)
-      files = unzipSync(bytes, {
-        filter: (f) => {
-          limit.entry();
-          const card = f.name === PROJECT_JSON || f.name.endsWith('/' + PROJECT_JSON) || /(^|\/)assets\//.test(f.name);
-          if (!card && f.originalSize > FILE_HISTORY_READ_MAX_BYTES) {
-            skipped.push(f.name);
-            return false;
-          }
-          limit.inflate(f, f.name === PROJECT_JSON || f.name.endsWith('/' + PROJECT_JSON));
-          return true;
-        },
-      });
+      files = listZip(bytes, () => true, skipped);
     } catch (e) {
       if (e instanceof LimitError) throw new ProjectFileError(e.message);
       throw new ProjectFileError(`The file is damaged (could not unzip: ${(e as Error).message}).`);

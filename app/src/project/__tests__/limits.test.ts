@@ -2,8 +2,8 @@ import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { createProject } from '../../model/factory';
 import { CANVAS_PRESETS, canvasFromPreset } from '../../model/units';
-import { canvasTooLarge, MAX_CANVAS_AREA, MAX_CANVAS_SIDE, MAX_FILES, MAX_PROJECT_JSON_BYTES, MAX_RATIO, MAX_TOTAL_BYTES, RATIO_FROM_BYTES } from '../limits';
-import { normalizeProject, packProject, ProjectFileError, unpackProject } from '../zip';
+import { canvasTooLarge, MAX_CANVAS_AREA, MAX_CANVAS_SIDE, MAX_FILES, MAX_PROJECT_JSON_BYTES, MAX_RATIO, MAX_TOTAL_BYTES, RATIO_FROM_BYTES, tooHeavy } from '../limits';
+import { normalizeProject, packProject, ProjectFileError, tooBigToOpen, unpackProject } from '../zip';
 
 const noise = (n: number) => { const b = new Uint8Array(n); for (let i = 0, s = 1; i < n; i++) b[i] = (s = (Math.imul(s, 1103515245) + 12345) >>> 0) >>> 16; return b; };
 const json = () => strToU8(JSON.stringify(createProject()));
@@ -62,6 +62,47 @@ describe('how much a card file may hold', () => {
   it('a damaged file still says that it is damaged', () => {
     const zip = zipSync({ 'project.json': json() });
     expect(() => unpackProject(zip.slice(0, zip.length - 30))).toThrow(/damaged/);
+  });
+});
+
+describe('whether a finished file would open again', () => {
+  const card = () => {
+    const p = createProject();
+    for (const id of ['a', 'b']) p.assets[id] = { id, kind: 'source', name: `Photo ${id}`, mime: 'image/png', width: 1, height: 1, createdAt: 1 };
+    return p;
+  };
+  const file = (p = card()) => packProject(p, ['a', 'b'].map((id) => ({ id, mime: 'image/png', bytes: noise(100) })));
+
+  it('says exactly what opening says, and what takes the most room', () => {
+    const p = card();
+    expect(tooBigToOpen(file(p), p)).toBeNull();
+    const big = saying(saying(file(p), 'assets/a.png', MAX_TOTAL_BYTES / 4), 'assets/b.png', MAX_TOTAL_BYTES);
+    const t = tooBigToOpen(big, p)!;
+    expect(t.largest.map((x) => x.name)).toEqual(['“Photo b”', '“Photo a”', 'the pieces themselves']);
+    expect(t.advice).toMatch(/Take away pictures/);
+    expect(() => unpackProject(big)).toThrow(t.why);
+    p.name = Array.from(noise(200_000), (n) => (n & 63) + 100).join('');
+    expect(tooBigToOpen(saying(file(p), 'project.json', MAX_PROJECT_JSON_BYTES + 1), p)!.advice).toMatch(/drawing, glue or cutting/);
+  });
+
+  it('up to the limit itself it opens', () => {
+    expect(tooHeavy(MAX_FILES, MAX_TOTAL_BYTES)).toBeNull();
+    expect(tooHeavy(MAX_FILES + 1, 1)).toMatch(/separate files/);
+    expect(tooHeavy(1, MAX_TOTAL_BYTES + 1)).toMatch(/more than 1\.0 GB/);
+  });
+
+  it('a card with too many pixels', () => {
+    const p = card();
+    p.canvas = { ...p.canvas, widthPx: MAX_CANVAS_SIDE + 1, heightPx: 100 };
+    expect(tooBigToOpen(file(p), p)!.why).toMatch(/8193 by 100 pixels/);
+  });
+
+  it('a very large, very even part is stored so that it opens', () => {
+    const p = card();
+    p.assets.a.mime = 'audio/wav';
+    const zip = packProject(p, [{ id: 'a', mime: 'audio/wav', bytes: new Uint8Array(RATIO_FROM_BYTES + 1) }]);
+    expect(tooBigToOpen(zip, p)).toBeNull();
+    expect(unpackProject(zip).assets.get('a')!.bytes.length).toBe(RATIO_FROM_BYTES + 1);
   });
 });
 
