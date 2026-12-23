@@ -7,6 +7,8 @@
  * fire goes on in the same grid press after press. The live view stays on screen until the builder's real picture of
  * the burnt card is ready behind it, and can be burnt on meanwhile. Undo and redo put the grid back from memory.
  */
+import { useGpuAgain } from '../ui/useGpuAgain';
+import { watchGpu } from '../gpu/loss';
 import { useEffect, useRef, useState } from 'react';
 import { engine, type Engine } from '../engine/Engine';
 import type { OffscreenEngine } from '../engine/offscreen';
@@ -67,8 +69,13 @@ export default function BurnLayer() {
   const [burning, setBurning] = useState(false);
   const api = useRef<{ blow(): void }>({ blow() {} });
 
+  // the graphics card was restarted: the layer is put away (what has burnt is kept) and got out again
+  const [turn, lost] = useGpuAgain();
+
   useEffect(() => {
     const el = root.current!, canvas = top.current!;
+    setBurning(false);
+    setText('Getting the card ready…');
     const g = canvas.getContext('2d')!;
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     // (for the headless test of the automatic stop: the fire at several times its speed)
@@ -77,6 +84,10 @@ export default function BurnLayer() {
     view.canvas.className = 'burn-card';
     view.canvas.style.visibility = 'hidden';
     el.prepend(view.canvas);
+    watchGpu(view.canvas, () => {
+      view.canvas.style.display = 'none';
+      lost();
+    });
     const overlay = new Overlay();
     let ready: CardGrid | null = null;
     let gone = false;
@@ -370,7 +381,7 @@ export default function BurnLayer() {
       view.dispose();
       off?.dispose();
     };
-  }, []);
+  }, [turn]);
 
   return (
     <div className="vp-ui burn-layer" ref={root} data-testid="burn-layer">

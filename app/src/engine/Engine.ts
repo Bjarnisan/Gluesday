@@ -42,6 +42,7 @@ import { tapeOutline, tapePose } from '../glue/tapePose';
 import { layerFootprints, layersOverlap, type Footprint } from './stacking';
 import { isWorkingView, workingView } from './workingView';
 import { DEFAULT_RENDER_MODE, renderModeDef, type Availability, type EngineRenderer, type ExportQuality, type OrbitShot, type RenderModeId, type RenderModeModule, type RenderModeStatus, type RenderProgress, type ScenePose } from './renderModes';
+import { onGpuDeviceLost, gpuAlive, redoIfLost, watchGpu } from '../gpu/loss';
 import { gpuSlow, isViewScale, nextGpuBusy, targetViewScale, viewScale, type ViewMode } from '../render/viewRegion';
 
 /**
@@ -104,7 +105,12 @@ const SETTLE_MS = 150;
 /** Look animation: re-presents per second = 1000 / this (20 fps). */
 const LOOK_TICK_MS = 50;
 
-/** Said when another renderer than the standard one lost its graphics card. */
+/** A lost context that is not back after this long gets a new canvas (the browser may refuse the old one for good). */
+export const NEW_CANVAS_AFTER_MS = 4_000;
+/** Lost twice within this: the card is drawn with the Standard renderer, which needs the least. */
+export const LOST_AGAIN_MS = 60_000;
+
+/** Said when another renderer than the standard one lost its graphics card twice. */
 export const CONTEXT_FALLBACK_TEXT = 'The graphics card was reset, so your card is drawn with the Standard renderer again.';
 
 type WarmableRenderer = EngineRenderer;
@@ -128,6 +134,12 @@ export class Engine {
   private modeToken = 0;
   /** While the WebGL context is lost: the mode that drew (or was being loaded) when it went. */
   private lostIn: RenderModeId | null = null;
+  private lostAt = -Infinity;
+  /** The last loss came soon after the one before: not the same renderer again. */
+  private lostAgain = false;
+  private newCanvasTimer: ReturnType<typeof setTimeout> | 0 = 0;
+  private deadCanvasListeners = new Set<() => void>();
+  private unwatchDevice: (() => void) | null = null;
   private modeListeners = new Set<(s: RenderModeStatus) => void>();
   private lastModeStatus = '';
   private capturePrefetch = false;
@@ -222,11 +234,21 @@ export class Engine {
 
   attach(canvas: HTMLCanvasElement): void {
     if (this.canvas === canvas) return;
-    this.detach();
     const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, premultipliedAlpha: true, preserveDrawingBuffer: true });
     if (!gl) throw new Error('WebGL2 is not available');
+    // (a new canvas in the place of a lost one: the mode goes with it, see detach)
+    let fellBack: string | null = null;
+    if (this.lostIn) {
+      const again = this.lostAgain && this.lostIn !== DEFAULT_RENDER_MODE;
+      if (again) fellBack = CONTEXT_FALLBACK_TEXT;
+      this.mode = DEFAULT_RENDER_MODE;
+      this.pendingMode = again || this.lostIn === DEFAULT_RENDER_MODE ? null : this.lostIn;
+    }
+    this.detach();
     this.canvas = canvas;
     this.gl = gl;
+    watchGpu(canvas);
+    this.unwatchDevice = onGpuDeviceLost(this.onDeviceLost);
     canvas.addEventListener?.('webglcontextlost', this.onContextLost);
     canvas.addEventListener?.('webglcontextrestored', this.onContextRestored);
     this.kit = new GLKit(gl);
@@ -247,31 +269,90 @@ export class Engine {
     this.builder.warm();
     this.listenPointers();
     this.startRenderer(this.renderer);
+    if (fellBack) {
+      this.modeError = fellBack;
+      this.emitMode();
+    }
   }
 
   /**
    * The graphics card was reset (driver update, sleep, too much memory): everything on it is gone, the canvas and its context object are not.
-   * The browser gives the context back only when asked to; until then nothing is drawn. If it stays away, diag/install.ts tells the user.
+   * The browser gives the context back only when asked to; until then nothing is drawn. If it stays away a new canvas is made
+   * (onDeadCanvas), and if that does not help either diag/install.ts tells the user. The card and undo are in the store: untouched.
    */
   private readonly onContextLost = (e: Event): void => {
     e.preventDefault();
     if (this.lostIn) return;
+    const now = performance.now();
+    this.lostAgain = now - this.lostAt < LOST_AGAIN_MS;
+    this.lostAt = now;
     this.lostIn = this.pendingMode ?? this.mode;
     this.modeToken++; // (a mode still being loaded would start on a dead context)
     this.pendingMode = null;
     this.fence = null;
     this.dropRenderer();
+    this.hideCanvas(true); // (or the browser puts its sad face there)
+    this.newCanvasTimer = setTimeout(this.replaceCanvas, NEW_CANVAS_AFTER_MS);
     this.emitStatus();
   };
 
-  /** Starts again with the standard renderer, which needs the least: a heavier one may be why the card gave up. */
+  /** Starts again in the same mode; with Standard if this mode has now lost the card twice in a row. */
   private readonly onContextRestored = (): void => {
     const was = this.lostIn;
     this.lostIn = null;
+    if (this.newCanvasTimer) clearTimeout(this.newCanvasTimer);
+    this.newCanvasTimer = 0;
+    this.hideCanvas(false);
     if (!was || !this.gl) return;
-    this.modeError = was === DEFAULT_RENDER_MODE ? null : CONTEXT_FALLBACK_TEXT;
-    this.startStandard();
+    if (was === DEFAULT_RENDER_MODE || this.lostAgain) {
+      this.modeError = was === DEFAULT_RENDER_MODE ? null : CONTEXT_FALLBACK_TEXT;
+      this.startStandard();
+    } else void this.setRenderMode(was);
   };
+
+  private hideCanvas(hide: boolean): void {
+    if (this.canvas?.style) this.canvas.style.visibility = hide ? 'hidden' : '';
+  }
+
+  /** The canvas of an on-screen engine belongs to whoever made it: asked for a new one, attach() takes it over. */
+  onDeadCanvas(fn: () => void): () => void {
+    this.deadCanvasListeners.add(fn);
+    return () => void this.deadCanvasListeners.delete(fn);
+  }
+
+  /** The context did not come back: a fresh canvas, as soon as the graphics card gives one. */
+  private readonly replaceCanvas = (): void => {
+    this.newCanvasTimer = 0;
+    if (!this.lostIn || !this.canvas) return;
+    if (!gpuAlive()) {
+      this.newCanvasTimer = setTimeout(this.replaceCanvas, 2_000);
+      return;
+    }
+    if (this.canvas.isConnected) this.deadCanvasListeners.forEach((f) => f());
+    else if (typeof document !== 'undefined') {
+      const fresh = document.createElement('canvas');
+      fresh.width = fresh.height = 16;
+      this.attach(fresh);
+    }
+  };
+
+  /** The WebGPU device went while the WebGL context stayed: the ray tracer is made again (once in a while). */
+  private readonly onDeviceLost = (): void => {
+    setTimeout(() => {
+      if (this.mode !== 'raytrace' || !this.renderer || this.lostIn || this.pendingMode) return;
+      const now = performance.now();
+      if (now - this.lostAt < LOST_AGAIN_MS) return; // (the renderer says itself what happened)
+      this.lostAt = now;
+      this.dropRenderer();
+      void this.setRenderMode('raytrace');
+    }, 0);
+  };
+
+  /** Resolves when the context is there again (or after `waitMs`). */
+  async whenRestored(waitMs = 30_000): Promise<void> {
+    // (the context knows before the event is here: asked too, or the second try starts on the dead one)
+    for (let t = 0; (this.lostIn || this.gl?.isContextLost?.()) && t < waitMs; t += 100) await new Promise((r) => setTimeout(r, 100));
+  }
 
   private startRenderer(r: EngineRenderer): void {
     r.deferFullPiece = true;
@@ -500,6 +581,11 @@ export class Engine {
     this.modeToken++;
     this.canvas?.removeEventListener?.('webglcontextlost', this.onContextLost);
     this.canvas?.removeEventListener?.('webglcontextrestored', this.onContextRestored);
+    if (this.newCanvasTimer) clearTimeout(this.newCanvasTimer);
+    this.newCanvasTimer = 0;
+    this.unwatchDevice?.();
+    this.unwatchDevice = null;
+    this.hideCanvas(false);
     this.lostIn = null;
     // (the same mode starts again on the next attach)
     if (!this.pendingMode && this.mode !== DEFAULT_RENDER_MODE) this.pendingMode = this.mode;
@@ -1209,7 +1295,13 @@ export class Engine {
     return createImageBitmap(shot, Math.round(-x * scale), Math.round(-y * scale), Math.round(as.canvas.widthPx * scale), Math.round(as.canvas.heightPx * scale));
   }
 
+  /** A picture that the graphics card was restarted under is taken again, once (gpu/loss.ts). */
   private async exportCanvas(scale: number, quality: ExportQuality, as?: Project, tilted?: OrbitShot | null, edit?: (input: RenderInput) => RenderInput): Promise<OffscreenCanvas> {
+    if (this.lostIn) throw new Error('The graphics card is being reset. Try again in a moment.');
+    return redoIfLost('picture', () => this.takeCanvas(scale, quality, as, tilted, edit), { uses: () => [this.canvas], before: () => this.whenRestored() });
+  }
+
+  private async takeCanvas(scale: number, quality: ExportQuality, as?: Project, tilted?: OrbitShot | null, edit?: (input: RenderInput) => RenderInput): Promise<OffscreenCanvas> {
     // (again while the renderer changes under us: the file must come from the one the user sees now, with its programs ready)
     for (let tries = 0; tries < 20; tries++) {
       await this.modeSettled();

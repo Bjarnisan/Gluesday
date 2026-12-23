@@ -15,6 +15,21 @@ const rim = (full: boolean): P2[] =>
     return [c * k, s * k];
   });
 
+/** Words that would run over the edge of the shape (the youngest write right up to it): first towards the middle, then smaller. mm. */
+export function wordsOn(shape: CardShape, canvas: Project['canvas'], box: { x: number; y: number; w: number; h: number; turn: number }, middle: number): Fit {
+  const mm = canvas.dpi / 25.4, { rings } = drawnShape(shape, canvas.widthPx / mm, canvas.heightPx / mm, 1);
+  const c = Math.cos(box.turn), s = Math.sin(box.turn), free = 1.5;
+  const on = (x: number, size: number): boolean => rim(true).every(([u, v]) => {
+    const a = u * ((box.w * size) / 2 + free), b = v * ((box.h * size) / 2 + free);
+    return pointInRings(x + a * c - b * s, box.y + a * s + b * c, rings);
+  });
+  for (let size = 1; size > 0.5; size -= 0.04) for (let k = 0; k <= 1.001; k += 0.1) {
+    const x = box.x + (middle - box.x) * k;
+    if (on(x, size)) return { x, y: box.y, size };
+  }
+  return { x: box.x, y: box.y, size: 1 };
+}
+
 /** Where a layout for the whole card goes: its middle (mm) and how large it is (1 = as it is). */
 export interface Fit { x: number; y: number; size: number }
 

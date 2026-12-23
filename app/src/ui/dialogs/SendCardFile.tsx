@@ -2,6 +2,7 @@
  * Save or send > The card itself: a card file for somebody who has Gluesday too. It is not the owner's own saved card:
  * project/giveCopy.ts lists what goes along. The two lines under the choice say what is in the file and what is not.
  */
+import { failText } from '../../gpu/loss';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
 import { giveChoices, giveLine, giveSummary, type GiveOptions } from '../../project/giveCopy';
@@ -44,9 +45,9 @@ export function SendCardFile() {
       setResult({ url, file: made.fileName, size: made.bytes.length, trimmed: made.trimmed, missing: made.missing, redrawn: made.redrawn, leftOut: made.leftOut });
       useStore.getState().setUi({ status: `Saved ${made.fileName} (${fmtBytes(made.bytes.length)})` });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = failText('Export failed: ', e);
       setError(msg);
-      useStore.getState().setUi({ status: `Export failed: ${msg}` });
+      useStore.getState().setUi({ status: msg });
     } finally {
       setStage(null);
     }
@@ -87,7 +88,7 @@ export function SendCardFile() {
         </StickyNote>
         </div>
       )}
-      {error && <p className="pk-dlg-error">Export failed: {error}</p>}
+      {error && <p className="pk-dlg-error">{error}</p>}
     </div>
   );
 }

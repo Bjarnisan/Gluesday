@@ -5,7 +5,8 @@ import { STOCK } from '../../model/occasions';
 import { loadFace, setFontBytesLoader } from '../../fonts/fontFiles';
 import { ttBox } from '../../fonts/printFonts';
 import { colourContrast } from '../../model/styles';
-import type { AssetMeta, ImageLayer, TextLayer } from '../../model/types';
+import { CARD_SHAPE_KINDS } from '../../model/cardShapes';
+import type { AssetMeta, ImageLayer, ShapeLayer, TextLayer } from '../../model/types';
 import { composeCard, cropFor, measureLettering, pickRecipe, type QuickProject } from '../composeCard';
 import { measurePuffy, puffyWidth } from '../letterWidths';
 import { motifRing } from '../motifs';
@@ -78,6 +79,18 @@ describe('composeCard', () => {
           // no zigzag letters
           expect(l.fontId).not.toMatch(/pinked/);
         }
+      }
+    }
+  });
+
+  it.each(CARD_SHAPE_KINDS)('%s: on a card with a shape the letters keep off the colour of what lies under them, as on a rectangle', (kind) => {
+    for (const theme of IDS) for (const skill of LEVELS) for (const take of [0, 1, 2]) {
+      const p = composeCard({ theme, skill, take, edge: { shape: { v: 1, kind } } }), where = `${theme} ${skill} ${take} ${p.quick.recipe}`;
+      const strips = p.layers.filter((l): l is ShapeLayer => l.name === 'Paper strip' && l.kind === 'shape');
+      for (const l of texts(p)) {
+        const on = strips.find((s) => Math.abs(s.transform.y - l.transform.y) < s.height / 2 && Math.abs(s.transform.x - l.transform.x) < s.width / 2);
+        const under = (on as { fill?: { color?: string } } | undefined)?.fill?.color ?? p.background.color;
+        for (const c of l.palette) expect(colourContrast(c, under), `${where} ${c} on ${under}`).toBeGreaterThanOrEqual(2.9);
       }
     }
   });

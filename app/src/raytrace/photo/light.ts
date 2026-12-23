@@ -100,6 +100,8 @@ export interface ShotLight {
   second?: number;
   /** Share of the light that comes from the room, without a direction: ROOM_SHARE beside a window, 0.4 in the middle of a bright room. */
   room?: number;
+  /** For a card that stands: the share it would be if it lay. Its front is to stay as light as with that (shape/standing.ts exposed). */
+  lying?: number;
   /** The colours of window and room, times: 1 a warm window in a cool room, -1 the other way round (a grey sky, wood and lamps indoors). In
    *  the evening the lamp is what it is and only the room changes, 0 by default. */
   tint?: number;
@@ -164,6 +166,7 @@ export interface Placed {
   shotTint: V3;
   /** And its share. */
   room: number;
+  lying?: number;
 }
 
 /** The share of its light that is lost over 150 mm of table round `mid`, going away from it. */
@@ -228,7 +231,7 @@ export function placeLamps(rig: RigGpu, mid: V3, shot: ShotLight = { high: 1, lo
     lamp.radiance = lamp.radiance.map((x) => x / own) as V3;
     lamps.push(lamp);
   });
-  return { lamps, suns, key: seen[0] ?? null, white, roomTint: day ? ROOM_TINT : [1, 1, 1], shotTint: roomTint(shot.tint ?? (day ? 1 : 0)), room: shot.room ?? ROOM_SHARE };
+  return { lamps, suns, key: seen[0] ?? null, white, roomTint: day ? ROOM_TINT : [1, 1, 1], shotTint: roomTint(shot.tint ?? (day ? 1 : 0)), room: shot.room ?? ROOM_SHARE, lying: shot.lying };
 }
 
 /** How much of a lamp's own colour a camera leaves in the picture when it balances the white by itself: candlelight stays warm. */
