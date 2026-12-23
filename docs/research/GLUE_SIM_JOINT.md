@@ -408,9 +408,18 @@ seed) and the job's key, with a version number, is what a worked-out shape is ke
 - Photo (`raytrace/RayRenderer.ts load`): the build names the strokes it wants, `laySlow` lays them, the card is built again
   with them. `fromScene3d.ts` does not round the study's glue a second time.
 
-Not done, said plainly: the photo's mesh still comes from the 2.4 mm map, not from the true heights; bubbles, the solver's
-own threads and fallen tips, and the landing temperature are carried in `HotMap.sim` and nothing draws them yet; pressed
-pieces and squeeze-out are today's; a stroke's speed is not stored, so it cannot be used.
+- Photo heights (`three/scene3d/glueField.ts trueHeights`): the height field of a photo takes the shapes' own heights, so a
+  lump may stand above 2.4 mm; the outline and the run-out are the map's. The glue mesh of a photo carries the study's
+  threads, fallen tips (`strands`) and bubbles in the scene's mm.
+
+Measured in the browser (harness scene hot-glue-lay, 30 strokes, 12 cores, the machine busy with other work): live, all 30
+asked at once, ready after 1.5 s in the worker with the page never held up for more than 10 ms; slow, 46 to 70 s of clock
+time on four workers. Not yet timed with the machine to itself.
+
+Not done, said plainly: nothing draws the strands and bubbles yet (today's threads are shown); the skirt under 0.09 mm is
+in no mesh; a folded card's photo and the small pictures of the angles use the quick shapes; the landing temperature is
+not handed over; pressed pieces and squeeze-out are today's; a stroke's speed is not stored, so it cannot be used; laid
+strokes are kept for the session only.
 ## A mesh for the photo ray tracer (`app/src/raytrace/matter/field.ts`, prepared, not used)
 
 `raytrace/matter/bead.ts` bulges a dome of its own over the program's glue map. A glue that brings its own height field must

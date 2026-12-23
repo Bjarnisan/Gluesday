@@ -4168,8 +4168,8 @@ The skill level moves the hand (it strays, slows, squeezes again) and so the bea
 
 Before a photo is traced, every hot-glue stroke of the card is laid by the slow solver at 0.25 mm cells, one stroke per worker, on at most cores minus two and never more than four workers; the progress line says "Laying the glue, 12 of 30"; leaving the photo or changing the card stops it within a second and what is not laid keeps its quick shape; a laid stroke is kept by its path, width, skill, seed and a version number, so the next photo of the same card starts at once (kept for the session, not in the file).
 - Source: owner, as passed on: more than ten minutes for a photo is fine, realism comes first.
-- Check: `hotSim.test.ts` "lays a card slowly for the photo ..." (without workers); NOT yet measured on a real card of 30 strokes in the program, and not yet seen in a traced photo.
-- Not there: the photo's mesh still comes from the live map (2.4 mm at most, 8 bits); the study's true heights, bubbles and own threads are handed over in `HotMap.sim` but nothing draws them yet (agreed with the owner of the photo's glue material, see docs/research/GLUE_SIM_JOINT.md).
+- Check: `hotSim.test.ts` "lays a card slowly for the photo ..." (without workers) and `photoHeights.test.ts`; harness `harness.html?scene=hot-glue-photo&skill=0.5` (a traced photo, with the lines told while laying) and `scene=hot-glue-lay` (30 strokes in the browser's workers: 46 to 70 s of clock time on a busy 12-core machine, the page never held up for more than 10 ms; not yet timed with the machine to itself).
+- Not there: a folded card's photo and the small pictures of the angles use the quick shapes; the photo has the study's true heights, but its bubbles and own threads are only carried on the glue mesh (`GlueMesh.strands`, `bubbles`) for the photo's glue material to draw, and today's threads are shown until it does; the thin skirt (under 0.09 mm) is in no mesh; laid strokes are kept for the session only.
 
 **GLU-161 · Threads and droplets of hot glue stay** — *In progress* (owner: team/hot-glue) · user
 
