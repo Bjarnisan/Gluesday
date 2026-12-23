@@ -85,6 +85,8 @@ export function researchToLadder(r: number): number {
  * mistakes at all.
  */
 export const beyondHumanScale = (s: number): number => 1 - smoothstep(MASTER_LEVEL, 1, clamp01(s));
+/** How much of a small child's way of doing things is left: 1 at Daycare, 0 from Kindergarten (0.25) up. */
+export const childScale = (s: number): number => 1 - clamp01(s / 0.25);
 /** The tool's physical limits at God-like, as a fraction of what is physically possible ("slightly better"). */
 export const GOD_LIKE_PHYSICS = 0.75;
 /**

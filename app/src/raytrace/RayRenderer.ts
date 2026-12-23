@@ -409,9 +409,10 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     await new Promise((res) => setTimeout(res, 0));
   }
 
-  private adapt(scene: Scene3D, input: RenderInput): Pick<AdapterOptions, 'seed' | 'card' | 'wear' | 'perfect' | 'bent' | 'tape' | 'tapeTurn' | 'glitter' | 'cardPicture'> {
+  private adapt(scene: Scene3D, input: RenderInput): Pick<AdapterOptions, 'seed' | 'card' | 'wear' | 'perfect' | 'bent' | 'tape' | 'tapeTurn' | 'glitter' | 'stick' | 'cardPicture'> {
     return { seed: hashSeed(input.project.id, 'raytrace'), ...handled(input.project), tapeTurn: new Map(input.layers.map(({ layer: l, layerMatrix: m }) => [l.id, Math.atan2(m[1], m[0])])),
-      tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null) };
+      tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))),
+      stick: new Set(input.layers.flatMap(({ layer: l, built }) => ((l.kind === 'glue' ? l.glue === 'glue-stick' : built?.pieces.some((q) => q.look.glue.type === 'glue-stick')) ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null) };
   }
 
   // ------------------------------------------------------------------ a photo (photo/)
@@ -515,7 +516,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       if (things && !angle.clean) (await import('./photo/things')).addThings(rt, input.project, { w, h, top, mat, angle: angle.id, stands: body && { body, angle: angles[0], aspect: width > height ? 4 / 3 : 3 / 4 }, lamp: lamps.lamps[0] ? ([w / 2, h / 2, top].map((m, k) => lamps.lamps[0].center[k] - m) as V3) : lamps.suns[0]?.direction });
       let gain = 1;
       if (dark) {
-        const face = sides ? standing(angle.lit ? sides.slice(2) : sides.slice(0, 2), body!.wide, input.project.canvas.heightPx * (25.4 / input.project.canvas.dpi), lamps) : lying(w, h, sheet.mid);
+        const face = sides ? standing(angle.lit ? sides.slice(2) : sides.slice(0, 2), body!.wide, input.project.canvas.heightPx * (25.4 / input.project.canvas.dpi), lamps) : { ...lying(w, h, sheet.mid), top: Math.max(0, ...(besides ?? []).map((q) => q[2])) };
         const over = await this.gently(shadowSteps(lamps, face, hazeIn(lamps, warm), [own, ...angles.filter((a) => !a.clean && !!a.lit === !!angle.lit).map((a) => from(a, width > height ? 4 / 3 : 3 / 4))].map((x) => x.camera), (k) => hash01(id, 'shadow', take!.n, k)), rest);
         if (over) { rt.meshes.push(...over.body.put(rt.materials, 0, 0, 0, 0)); gain = over.gain; }
       }
