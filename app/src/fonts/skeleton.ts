@@ -145,6 +145,8 @@ const ROUND_DEFS: Record<string, GlyphDef> = {
   // (wider than an O: the stroke across it leaves two holes to cut)
   Ø: { w: 1.08, s: ['A0.54 0.5 0.54 0.5 -90 270 Z', 'M1.02 -0.04 L0.06 1.04'] },
   S: { w: 0.62, s: ['A0.3 0.25 0.29 0.25 -42 -270 A0.31 0.75 0.31 0.25 -90 138'] },
+  // (open: no room for a hole in the closed one)
+  '4': { w: 0.7, s: ['M0.1 0 L0.02 0.62 L0.7 0.6', 'M0.52 0.26 L0.5 1'] },
   '3': { w: 0.6, s: ['A0.29 0.25 0.28 0.25 -140 90', 'A0.29 0.74 0.31 0.26 -90 138'] },
   '5': { w: 0.6, s: ['M0.56 0 L0.06 0 L0.03 0.46 A0.3 0.7 0.3 0.3 -125 130'] },
 };

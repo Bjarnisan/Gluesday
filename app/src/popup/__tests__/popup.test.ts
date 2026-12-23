@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { footprint, HEAD_MM, HINGE_TAB, planSheets, type Op } from '../sheets';
 import { framing, seen } from '../frame';
-import { GAP, hidden, hides, MARGIN, point, quads, solidAt, solve, stripKey, STRUT_TAB, TAB, type Keep, type Quad, type Solution, type V3 } from '../solver';
+import { GAP, hidden, hides, MARGIN, point, quads, solidAt, solve, stripKey, STRUT_TAB, TAB, type Keep, type Quad, type Solution, type V3, type PieceIn } from '../solver';
 import { unitsOf, type Member, type Ring } from '../units';
 import { SHEETS, SHEET_MARGIN_MM, type SheetId } from '../../export/fold';
 
@@ -108,7 +108,9 @@ function check(s: Solution, degrees: number[]): void {
     for (const [a, b] of l.tabs) expect(b - a).toBeGreaterThanOrEqual(8 - 1e-6);
     expect(l.struts.length).toBeGreaterThan(0);
     for (const t of l.struts) {
-      expect(t.x1 - t.x0).toBeGreaterThanOrEqual(8 - 1e-6);
+      // (never too narrow to glue, never more than about a third of the piece)
+      expect(t.x1 - t.x0).toBeGreaterThanOrEqual(6 - 1e-6);
+      expect(t.x1 - t.x0).toBeLessThanOrEqual(Math.max(6, l.piece.w / 3) + 1e-6);
       expect(l.a - t.pBack).toBeGreaterThanOrEqual(GAP - 1e-6);
       // paper under the whole end tab, on the piece and on what it is glued to behind
       const back = t.back ? s.layers.find((q) => q.piece.id === t.back)! : null;
@@ -124,6 +126,15 @@ function check(s: Solution, degrees: number[]): void {
 const CARDS = 160;
 
 describe('pop-up solver', () => {
+  it('hides its strips behind the pieces, and keeps them short', () => {
+    const block = (id: string, cx: number, w: number, h: number, bottom: number, z: number): PieceIn => ({ id, cx, w, h, rects: [{ x0: -w / 2, x1: w / 2, v0: 0, v1: h }], bottom, z, over: [], want: true });
+    const s = solve([block('fir', 35, 52, 62, 125, 0), block('pine', 96, 42, 52, 135, 1), block('heart', 64, 30, 30, 160, 2)], 127, 178);
+    expect(s.layers).toHaveLength(3);
+    for (const l of s.layers) for (const t of l.struts) {
+      expect(l.a - t.pBack).toBeLessThanOrEqual(36);
+      expect(t.b + 0.6 * (l.a - t.pBack), l.piece.id).toBeLessThanOrEqual(l.piece.h);
+    }
+  });
   it(`${CARDS} random cards: folds flat inside, nothing cuts through anything, tabs have paper`, () => {
     let stood = 0, flat = 0;
     for (let seed = 1; seed <= CARDS; seed++) {
@@ -258,7 +269,7 @@ describe('pop-up solver', () => {
   it('short strips, each piece at its own depth', () => {
     const members: Member[] = [0, 1, 2].map((i) => ({ layerId: `p${i}`, z: i, rings: [box(8 + 42 * i, 130 + 12 * i, 30, 40)] }));
     const s = solve(unitsOf(members, 127 * 178).map((u) => u.piece), 127, 178);
-    expect(s.layers.map((l) => l.a)).toEqual([25, 35, 45]);
+    expect(s.layers.map((l) => l.a)).toEqual([18, 26, 34]);
   });
 
   it('a piece on a piece stands with it', () => {
