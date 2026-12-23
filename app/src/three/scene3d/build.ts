@@ -1541,12 +1541,20 @@ export function charredBy(project: Project, W: number, H: number): Pick<SheetMat
 }
 
 /**
+ * A hole this near to the edge of the card has taken the edge, mm: where the fire map runs out over the edge the tracing closes the hole up to half a
+ * lattice step inside it, and a strip of paper as thin as a hair was left standing across the gap.
+ */
+const SLIVER_MM = 0.5;
+
+/**
  * A page of a folded card that fire went through: its outline (its shape's, or the rectangle) without what burnt away, sheet mm, y up;
  * null: nothing burnt away. Holes clear of the edge are cut exactly; where the fire took the edge the outline is traced anew.
  */
 export function burntRings(project: Project, W: number, H: number): Ring[] | null {
-  const holes = hasHoles(project.burn) ? firedRings(project, W, H, true) : null;
-  if (!holes?.length) return null;
+  const fired = hasHoles(project.burn) ? firedRings(project, W, H, true) : null;
+  if (!fired?.length) return null;
+  const over = (v: number, size: number): number => (v < SLIVER_MM ? -1 : v > size - SLIVER_MM ? size + 1 : v);
+  const holes = fired.map((r) => r.map(([x, y]) => [over(x, W), -over(-y, H)] as [number, number]));
   const outline = rimOf(project)?.rings ?? [[[0, 0], [W, 0], [W, -H], [0, -H]]];
   return liesWithin(holes, outline) ? [...outline, ...holes] : cutAway(holes, outline);
 }

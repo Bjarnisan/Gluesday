@@ -4,7 +4,7 @@
  * along: a hair of difference was a white line round the hole. So here one thing is asked of every spot, how far the fire was from it, and that decides.
  */
 import { fbm2D } from '../../geometry/noise';
-import { FILM_CELLS, type RtFilm } from '../films';
+import { FILM_CELLS, paintedTriangles, type RtFilm } from '../films';
 import type { RtMesh, RtTexture, V3 } from '../scene';
 import type { Mesh3D, Scene3D } from '../../three/scene3d';
 
@@ -75,16 +75,49 @@ export function offWhite(film: RtFilm): RtFilm {
 
 /** The painter's card is not quite as large as its sheet: along the sides the marks end this far short of the edge, in spots, mm. */
 const SHORT_MM = 0.7;
-/** Marks over the whole card, carried on to its very edge. `mm`: the card's width and height. */
+/** Marks that come near the edge of the card carried on to it, whether their picture is of the whole card or cut close round them. `mm`: the card's width and height. */
 export function toEdges(film: RtFilm, mm: readonly [number, number]): RtFilm {
-  const { data: D, width: w, height: h } = film.tex, [cx, cy, cw, ch] = film.crop;
-  if (cx || cy || cw < 1 || ch < 1) return film;
-  const data = new Uint32Array(w * h), from = new Uint32Array(D.buffer, D.byteOffset, w * h), bx = Math.ceil((SHORT_MM * w) / mm[0]), by = Math.ceil((SHORT_MM * h) / mm[1]);
-  for (let j = 0; j < h; j++) {
-    const J = Math.min(h - 1 - by, Math.max(by, j));
-    for (let i = 0; i < w; i++) data[j * w + i] = from[J * w + Math.min(w - 1 - bx, Math.max(bx, i))];
+  if (film.skin) return film;
+  const { data: D, width: w, height: h } = film.tex, [cx, cy, cw, ch] = film.crop, W = Math.round(w / cw), H = Math.round(h / ch), X = Math.round(cx * W), Y = Math.round(cy * H);
+  const bx = Math.ceil((SHORT_MM * W) / mm[0]), by = Math.ceil((SHORT_MM * H) / mm[1]);
+  // (a side of the picture that is near an edge of the card goes to it)
+  const x0 = X <= bx ? 0 : X, y0 = Y <= by ? 0 : Y, x1 = X + w >= W - bx ? W : X + w, y1 = Y + h >= H - by ? H : Y + h;
+  if (x0 && y0 && x1 < W && y1 < H) return film;
+  const inX = (i: number): number => Math.min(W - 1 - bx, Math.max(bx, i)), inY = (j: number): number => Math.min(H - 1 - by, Math.max(by, j));
+  const data = new Uint32Array((x1 - x0) * (y1 - y0)), from = new Uint32Array(D.buffer, D.byteOffset, w * h);
+  for (let j = y0; j < y1; j++) {
+    const J = inY(j) - Y;
+    for (let i = x0; i < x1; i++) data[(j - y0) * (x1 - x0) + i - x0] = from[J * w + inX(i) - X];
   }
-  return { ...film, tex: { width: w, height: h, data: new Uint8Array(data.buffer) } };
+  const cells = film.cells.slice(), N = FILM_CELLS, at = (k: number, size: number, within: (v: number) => number): number => Math.floor(((within(Math.floor(((k + 0.5) * size) / N)) + 0.5) * N) / size);
+  for (let b = 0; b < N; b++) for (let a = 0; a < N; a++) if (film.cells[at(b, H, inY) * N + at(a, W, inX)]) cells[b * N + a] = 1;
+  return { ...film, tex: { width: x1 - x0, height: y1 - y0, data: new Uint8Array(data.buffer) }, crop: [x0 / W, y0 / H, (x1 - x0) / W, (y1 - y0) / H], cells };
+}
+
+/** Where a spot of the sheet (mm, y up) is in the whole picture of its marks. */
+export type InMarks = (x: number, y: number) => [number, number];
+/** The marks on a side lie so far off it, mm; and how much of a mark (0..255) leaves no pale fibre. */
+const OFF_MM = 0.004, NO_FIBRE = 75;
+const coverAt = (f: RtFilm, u: number, v: number): number => {
+  const i = Math.floor(((u - f.crop[0]) / f.crop[2]) * f.tex.width), j = Math.floor(((v - f.crop[1]) / f.crop[3]) * f.tex.height);
+  return i < 0 || j < 0 || i >= f.tex.width || j >= f.tex.height ? 0 : f.tex.data[4 * (j * f.tex.width + i) + 3];
+};
+/** The marks go on over the cut side (y down): scorched paper is brown there too, in the tone of the face beside it. */
+export function overSide(side: RtMesh, film: RtFilm, at: InMarks): RtMesh | null {
+  const { positions: P, normals: N } = side, n = P.length / 3, uvs = new Float32Array(2 * n), positions = P.slice(), in01 = (v: number): number => Math.min(0.99999, Math.max(0, v));
+  for (let i = 0; i < n; i++) {
+    const [u, v] = at(P[3 * i], -P[3 * i + 1]);
+    uvs[2 * i] = in01(u); uvs[2 * i + 1] = in01(v);
+    for (let c = 0; c < 3; c++) positions[3 * i + c] += OFF_MM * N[3 * i + c];
+  }
+  const indices = paintedTriangles(film, uvs, side.indices, 0, side.indices.length);
+  return indices.length ? { ...side, positions, uvs, indices } : null;
+}
+/** Loose fibres (y down) without those where the paper is marked. */
+export function unmarked(m: RtMesh, film: RtFilm, at: InMarks): RtMesh {
+  const { positions: P, indices: I } = m, kept: number[] = [];
+  for (let t = 0; t < I.length; t += 3) if (coverAt(film, ...at(P[3 * I[t]], -P[3 * I[t] + 1])) < NO_FIBRE) kept.push(I[t], I[t + 1], I[t + 2]);
+  return { ...m, indices: Uint32Array.from(kept) };
 }
 
 /** The marks with the rim of every hole charred. `rect`: where on the page (mm, y down) the whole uv of the film lies. */
