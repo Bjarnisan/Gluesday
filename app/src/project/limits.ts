@@ -16,6 +16,29 @@ export const MAX_CANVAS_SIDE = 8192;
 export const MAX_CANVAS_AREA = 40_000_000;
 /** Far above any printer; a card that says more is read as this. */
 export const MAX_DPI = 2400;
+/**
+ * How deep the description of a card (and its saved history) may nest its objects and lists. The program's own go some ten levels
+ * deep; a description nested thousands deep can be read, but no longer written or copied (the browser runs out of stack).
+ */
+export const MAX_JSON_DEPTH = 256;
+
+/** Does JSON `text` nest objects and lists more than `max` deep? Counted without recursion; what stands in quotes does not count. */
+export function nestedDeeperThan(text: string, max: number): boolean {
+  let depth = 0;
+  for (let i = 0, n = text.length; i < n; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 0x22) {
+      for (i++; i < n; i++) {
+        const d = text.charCodeAt(i);
+        if (d === 0x5c) i++;
+        else if (d === 0x22) break;
+      }
+    } else if (c === 0x7b || c === 0x5b) {
+      if (++depth > max) return true;
+    } else if (c === 0x7d || c === 0x5d) depth--;
+  }
+  return false;
+}
 
 /** A limit was passed; the message is for the person who opened the file. */
 export class LimitError extends Error {

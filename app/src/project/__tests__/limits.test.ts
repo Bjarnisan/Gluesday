@@ -2,7 +2,7 @@ import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { createProject, createShapeLayer } from '../../model/factory';
 import { CANVAS_PRESETS, canvasFromPreset } from '../../model/units';
-import { canvasTooLarge, MAX_CANVAS_AREA, MAX_CANVAS_SIDE, MAX_DPI, MAX_FILES, MAX_PROJECT_JSON_BYTES, MAX_RATIO, MAX_TOTAL_BYTES, RATIO_FROM_BYTES, tooHeavy } from '../limits';
+import { canvasTooLarge, MAX_CANVAS_AREA, MAX_CANVAS_SIDE, MAX_DPI, MAX_FILES, MAX_JSON_DEPTH, MAX_PROJECT_JSON_BYTES, MAX_RATIO, MAX_TOTAL_BYTES, nestedDeeperThan, RATIO_FROM_BYTES, tooHeavy } from '../limits';
 import { normalizeProject, packProject, ProjectFileError, tooBigToOpen, unpackProject } from '../zip';
 
 const noise = (n: number) => { const b = new Uint8Array(n); for (let i = 0, s = 1; i < n; i++) b[i] = (s = (Math.imul(s, 1103515245) + 12345) >>> 0) >>> 16; return b; };
@@ -32,6 +32,27 @@ describe('how much a card file may hold', () => {
   it('an ordinary card opens', () => {
     const p = createProject();
     expect(unpackProject(packProject(p, [])).project.id).toBe(p.id);
+  });
+
+  it('how deep a description goes: words are not counted, whatever brackets they hold', () => {
+    expect(nestedDeeperThan('[[1]]', 2)).toBe(false);
+    expect(nestedDeeperThan('[[[1]]]', 2)).toBe(true);
+    expect(nestedDeeperThan('{"a":{"b":[1]}}', 2)).toBe(true);
+    expect(nestedDeeperThan('["[[[[{{{{", "\\"[[[[", "\\\\", "]]]]"]', 1)).toBe(false);
+    expect(nestedDeeperThan('[] [] [] []', 1)).toBe(false);
+    // (the program's own cards stay far below the limit)
+    expect(nestedDeeperThan(JSON.stringify(createProject()), MAX_JSON_DEPTH / 16)).toBe(false);
+  });
+
+  it('a description nested deeper than any card (here 20,000 levels in a field nobody knows) is refused before it is read', () => {
+    const p = createProject();
+    const text = JSON.stringify({ ...p, layers: [{ ...createShapeLayer(p, 'star'), more: '@' }] });
+    const nested = (n: number) => '{"d":'.repeat(n) + '1' + '}'.repeat(n);
+    refused(zipSync({ 'project.json': strToU8(text.replace('"@"', nested(20_000))) }), /cannot be opened: its description is nested more than \d+ levels deep/);
+    refused(zipSync({ 'project.json': strToU8(text.replace('"@"', nested(MAX_JSON_DEPTH))) }), /nested more than/);
+    // (just inside the limit it opens, and the field is kept as it was)
+    const ok = unpackProject(zipSync({ 'project.json': strToU8(text.replace('"@"', nested(MAX_JSON_DEPTH - 8))) })).project;
+    expect('more' in ok.layers[0]).toBe(true);
   });
 
   it('a description that is too long', () => {
