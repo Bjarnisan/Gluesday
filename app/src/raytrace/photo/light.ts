@@ -93,7 +93,7 @@ export const windowHeight = (elDeg: number, high = 1): number => (elDeg <= 23 ? 
 export interface ShotLight {
   high: number;
   loss: number;
-  /** How hard the main light is, 0..1: smaller (a window further off, a bare bulb), lower, and less that fills from the wall across. It is what draws the
+  /** How hard the main light is, 0..1: smaller (a window further off, a bare bulb), lower, and less that fills from the wall across or from a studio's other lamps. It is what draws the
    *  dark line under every piece that does not lie quite flat: beside pieces on real cards a fifth of the edges are deep in shadow. */
   hard?: number;
   /** Share of the light that comes from the room, without a direction: ROOM_SHARE beside a window, 0.4 in the middle of a bright room. */
@@ -181,7 +181,7 @@ export function placeLamps(rig: RigGpu, mid: V3, shot: ShotLight = { high: 1, lo
   seen.forEach((l, i) => {
     // a second "window" is the light that comes back from the room on the other side: a wall, and the room here gives part of it itself
     const wall = i > 0 && l.kind === 'window';
-    const flat = [0, 1, 2].map((c) => rig.col[4 * i + c] * (wall ? 0.35 * (1 - 0.7 * hard) : 1)) as V3; // what a white sheet shows of it
+    const flat = [0, 1, 2].map((c) => rig.col[4 * i + c] * (wall ? 0.35 : 1) * (wall || (i > 0 && l.kind === 'softbox') ? 1 - 0.7 * hard : 1)) as V3; // what a white sheet shows of it
     if (luminance(flat) < 1e-4) return;
     white += luminance(flat);
     if (l.kind === 'sun') {
