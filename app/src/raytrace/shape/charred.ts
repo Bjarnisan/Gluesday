@@ -3,10 +3,12 @@
  * The marks (their picture is painted elsewhere) and the hole are cut from one map, but on lattices of their own, and near a fold the paper is drawn
  * along: a hair of difference was a white line round the hole. So here one thing is asked of every spot, how far the fire was from it, and that decides.
  */
+import { rimScorch, scorchTint } from '../../burn/look';
 import { fbm2D } from '../../geometry/noise';
 import { FILM_CELLS, paintedTriangles, type RtFilm } from '../films';
 import type { RtMesh, RtTexture, V3 } from '../scene';
 import type { Mesh3D, Scene3D } from '../../three/scene3d';
+import { toSrgb } from '../../three/render/mixing';
 
 /** How far a spot is from what the fire took, mm (page, y up); below 0 it is gone (three/scene3d/build.ts fireAt). */
 export type Fire = (x: number, y: number) => number;
@@ -14,13 +16,13 @@ export type Fire = (x: number, y: number) => number;
 /** Paper that fire has eaten into. */
 export const CHAR: V3 = [0.012, 0.01, 0.009];
 /** All char as far as this from the hole, mm, none after that; the same for the brown; how ragged both are; and how far a loose fibre is singed off. */
-const BLACK = [0.42, 0.75] as const, BROWN = [0.5, 2.2] as const, RAGGED = 1.1, SINGED = 1.2;
+const BLACK = [0.5, 0.85] as const, BROWN = [0.5, 2.2] as const, RAGGED = 1.1, SINGED = 1.2;
 /** sRGB, 0..1; how much of the paper the brown covers. */
 const BLACK_RGB = [0.1, 0.085, 0.075] as const, BROWN_RGB = [0.27, 0.16, 0.09] as const, BROWNED = 0.8;
 /** The cut side this near to what the fire took was made by it, mm: the outline follows the map only so closely (0.8 mm lattice). */
 export const WALL_MM = 0.5;
-/** The paper itself is char this near to it, mm, under its marks (which are all black there: BLACK). */
-export const FACE_MM = 0.3;
+/** The paper itself is char this near to it, mm, under its marks (which are all black there: BLACK). As far as the side: at 0.3 a triangle here and there at the rim stayed white. */
+export const FACE_MM = 0.5;
 
 const smooth = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -37,6 +39,17 @@ export function byFire(m: RtMesh, fire: Fire, mm: number): [RtMesh, RtMesh] {
 /** Loose fibres without those that the fire singed off. */
 export const singed = (m: RtMesh, fire: Fire): RtMesh => byFire(m, fire, SINGED)[0];
 
+/** Light in a colour byte. A film holds the light it gives, encoded, and next to it the share it covers: what is seen is worked out in light, never in the bytes. */
+const LIN = Float32Array.from({ length: 256 }, (_, v) => (v <= 10.31475 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+const lin = (v: number): number => LIN[Math.min(255, Math.max(0, Math.round(255 * v)))];
+/** The film that makes a paper of light `K` look like light `E`, into `out` at `o`: it covers no more than it has to. */
+function filmFor(E: readonly number[], K: readonly number[], out: Uint8Array, o: number): boolean {
+  const a = 1 - Math.min(1, E[0] / Math.max(1e-4, K[0]), E[1] / Math.max(1e-4, K[1]), E[2] / Math.max(1e-4, K[2]));
+  if (a < 0.012) return false;
+  for (let c = 0; c < 3; c++) out[o + c] = Math.round(255 * toSrgb(Math.min(1, Math.max(0, E[c] - (1 - a) * K[c]))));
+  out[o + 3] = Math.round(255 * a);
+  return true;
+}
 /** Lightest a channel of the card's colour may be for its marks to come out see-through: above it the painter (three/render/flat.ts) covers it. */
 const COVERED = 249;
 const bared = new WeakMap<RtTexture, RtFilm>();
@@ -59,13 +72,11 @@ export function offWhite(film: RtFilm): RtFilm {
   const K = [base >> 16, (base >> 8) & 255, base & 255];
   let made = film;
   if (base >= 0 && most > 0.05 * asked && Math.max(...K) >= COVERED && Math.min(...K) > 0) {
-    const data = new Uint8Array(D.length);
+    const data = new Uint8Array(D.length), own = K.map((v) => LIN[v]), E = [0, 0, 0];
     for (let o = 0; o < D.length; o += 4) {
       // (what is seen of it over the card, and how much of the card's own colour that still has)
-      const E = [0, 1, 2].map((c) => D[o + c] + ((255 - D[o + 3]) * K[c]) / 255), a = 1 - Math.min(1, E[0] / K[0], E[1] / K[1], E[2] / K[2]);
-      if (a < 0.012) continue;
-      for (let c = 0; c < 3; c++) data[o + c] = Math.round(Math.max(0, E[c] - (1 - a) * K[c]));
-      data[o + 3] = Math.round(255 * a);
+      for (let c = 0; c < 3; c++) E[c] = LIN[D[o + c]] + (1 - D[o + 3] / 255) * own[c];
+      filmFor(E, own, data, o);
     }
     made = { ...film, tex: { width, height, data } };
   }
@@ -132,7 +143,7 @@ export function charredFilm(film: RtFilm, rect: readonly [number, number, number
     box[0] = Math.min(box[0], Math.max(0, Math.floor(i) - 2)); box[2] = Math.max(box[2], Math.min(Math.round(px), Math.ceil(i) + 2));
     box[1] = Math.min(box[1], Math.max(0, Math.floor(j) - 2)); box[3] = Math.max(box[3], Math.min(Math.round(py), Math.ceil(j) + 2));
   }
-  const W = box[2] - box[0], H = box[3] - box[1], data = new Uint8Array(4 * W * H), cells = film.cells.slice();
+  const W = box[2] - box[0], H = box[3] - box[1], data = new Uint8Array(4 * W * H), cells = film.cells.slice(), mix = [0, 0, 0];
   for (let j = 0; j < had.h; j++) data.set(film.tex.data.subarray(4 * j * had.w, 4 * (j + 1) * had.w), 4 * ((j + had.y - box[1]) * W + had.x - box[0]));
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const u = (box[0] + i + 0.5) / px, v = (box[1] + j + 0.5) / py, x = x0 + u * w, y = y0 + v * h, d = fire(x, -y);
@@ -140,18 +151,67 @@ export function charredFilm(film: RtFilm, rect: readonly [number, number, number
     const e = d - RAGGED * Math.max(0, fbm2D(x, y, 23, 0.45, 3) + 0.5 * fbm2D(x, y, 29, 2.2, 2)), black = 1 - smooth(BLACK[0], BLACK[1], e), brown = BROWNED * (1 - smooth(BROWN[0], BROWN[1], e)), o = 4 * (j * W + i);
     if (brown <= 0) continue;
     // (it only darkens: what the fire has painted blacker stays so, or the char would be a pale line round the hole)
-    const a0 = data[o + 3], a1 = 255 * black + (1 - black) * (255 * brown + (1 - brown) * a0);
+    const a0 = data[o + 3] / 255, a1 = black + (1 - black) * (brown + (1 - brown) * a0);
     for (let c = 0; c < 3; c++) {
-      const laid = 255 * BLACK_RGB[c] * black + (1 - black) * (255 * BROWN_RGB[c] * brown + (1 - brown) * data[o + c]);
-      data[o + c] = Math.round(Math.min(laid, Math.max(0, data[o + c] + a1 - a0)));
+      const had = LIN[data[o + c]], laid = lin(BLACK_RGB[c]) * black + (1 - black) * (lin(BROWN_RGB[c]) * brown + (1 - brown) * had);
+      mix[c] = Math.min(laid, Math.max(0, had + a1 - a0));
     }
     // (the painter's own hole is not quite this one, and has its table in it: nothing burnt is green or blue)
-    for (let c = 1; c < 3; c++) data[o + c] = Math.round(data[o + c] - brown * Math.max(0, data[o + c] - 0.88 * data[o + c - 1]));
-    data[o + 3] = Math.round(a1);
+    for (let c = 1; c < 3; c++) mix[c] -= brown * Math.max(0, mix[c] - 0.75 * mix[c - 1]);
+    for (let c = 0; c < 3; c++) data[o + c] = Math.round(255 * toSrgb(mix[c]));
+    data[o + 3] = Math.round(255 * a1);
     const a = Math.floor(u * N), b = Math.floor(v * N);
     for (let q = Math.max(0, b - 1); q <= Math.min(N - 1, b + 1); q++) for (let p = Math.max(0, a - 1); p <= Math.min(N - 1, a + 1); p++) cells[q * N + p] = 1;
   }
   return { ...film, tex: { width: W, height: H, data }, crop: [box[0] / px, box[1] / py, W / px, H / py], cells };
+}
+
+/** The picture of a burnt edge has so many texels to a mm, and no more than this in all; it lies so far over the paper (under all other marks). */
+const EDGE_PX = 10, EDGE_MOST = 4e6, OVER_MM = 0.012;
+/** The colour of a face at a spot (mm, y down), sRGB 0..1: of its picture, or `plain` (linear). Its uv is a straight map of where it lies. */
+export function colourOn(face: RtMesh, picture: RtTexture | null, plain: V3): (x: number, y: number) => V3 {
+  const even = plain.map(toSrgb) as V3, { positions: P, uvs: U, indices: I } = face;
+  if (!picture || !U || !I.length) return () => even;
+  const at = (i: number): [number, number] => [P[3 * i], P[3 * i + 1]], a = I[0], [ax, ay] = at(a);
+  let b = a, c = a, far = 0, wide = 0;
+  for (const i of I) { const [x, y] = at(i), d = Math.hypot(x - ax, y - ay); if (d > far) [far, b] = [d, i]; }
+  const [bx, by] = at(b), cross = (i: number): number => (bx - ax) * (at(i)[1] - ay) - (by - ay) * (at(i)[0] - ax);
+  for (const i of I) if (Math.abs(cross(i)) > Math.abs(wide)) [wide, c] = [cross(i), i];
+  if (!wide) return () => even;
+  const [cx, cy] = at(c), { width: w, height: h, data: D } = picture;
+  return (x, y) => {
+    const s = ((x - ax) * (cy - ay) - (y - ay) * (cx - ax)) / wide, t = ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / wide;
+    const u = U[2 * a] + s * (U[2 * b] - U[2 * a]) + t * (U[2 * c] - U[2 * a]), v = U[2 * a + 1] + s * (U[2 * b + 1] - U[2 * a + 1]) + t * (U[2 * c + 1] - U[2 * a + 1]);
+    const o = 4 * (Math.min(h - 1, Math.max(0, Math.floor(v * h))) * w + Math.min(w - 1, Math.max(0, Math.floor(u * w))));
+    return [D[o] / 255, D[o + 1] / 255, D[o + 2] / 255];
+  };
+}
+
+/** Scorch reaches so far in from an edge, mm, from here to there (as Standard draws it, render/shaders/paper.ts); and how brown it is at the char (burn/look.ts). */
+const SCORCH_MM = [2, 7] as const, SCORCH = 0.8;
+/**
+ * The marks along an edge that was cut with fire: nobody painted them. The brown of every burn in the program (burn/look.ts), and at the rim the same char
+ * as round a hole. `face` y down, `under`: its colour.
+ */
+export function edgeMarks(face: RtMesh, fire: Fire, under: (x: number, y: number) => V3): { mesh: RtMesh; film: RtFilm } | null {
+  const { positions: P, indices: I } = face, box = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const i of I) for (let c = 0; c < 2; c++) { box[c] = Math.min(box[c], P[3 * i + c] - 0.2); box[c + 2] = Math.max(box[c + 2], P[3 * i + c] + 0.2); }
+  const [x0, y0, x1, y1] = box, w = x1 - x0, h = y1 - y0;
+  if (!(w > 0) || !(h > 0)) return null;
+  const px = Math.min(EDGE_PX, Math.sqrt(EDGE_MOST / (w * h))), W = Math.max(1, Math.ceil(w * px)), H = Math.max(1, Math.ceil(h * px));
+  const data = new Uint8Array(4 * W * H), cells = new Uint8Array(FILM_CELLS ** 2), tint: V3 = [1, 1, 1], noise = (x: number, y: number, seed: number, mm: number): number => Math.min(1, Math.max(0, 0.5 + 0.65 * fbm2D(x, y, seed, mm, 2)));
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const x = x0 + ((i + 0.5) / W) * w, y = y0 + ((j + 0.5) / H) * h, d = fire(x, -y);
+    if (d > SCORCH_MM[1]) continue;
+    const wide = SCORCH_MM[0] + (SCORCH_MM[1] - SCORCH_MM[0]) * (0.7 * noise(x, y, 17, 6.5) + 0.3 * noise(x, y, 19, 1.4));
+    scorchTint(rimScorch(SCORCH * Math.max(0, 1 - d / wide), d, noise(x, y, 7, 1.6), noise(x, y, 9, 5)), tint);
+    const own = under(x, y);
+    if (!filmFor(own.map((v, c) => lin(v * tint[c])), own.map(lin), data, 4 * (j * W + i))) continue;
+    cells[Math.floor((j / H) * FILM_CELLS) * FILM_CELLS + Math.floor((i / W) * FILM_CELLS)] = 1;
+  }
+  const film = charredFilm({ tex: { width: W, height: H, data }, crop: [0, 0, 1, 1], cells }, [x0, y0, x1, y1], fire);
+  const uvs = Float32Array.from({ length: (P.length / 3) * 2 }, (_, k) => (k & 1 ? (P[3 * (k >> 1) + 1] - y0) / h : (P[3 * (k >> 1)] - x0) / w)), indices = paintedTriangles(film, uvs, I, 0, I.length);
+  return indices.length ? { mesh: { ...face, positions: P.map((v, k) => (k % 3 === 2 ? v + OVER_MM : v)), uvs, indices }, film } : null;
 }
 
 /** Paper burns away in its thickness too: at the very rim this share of it is left, and as far in as this, mm, it is whole again (smoothstep between). */
@@ -266,10 +326,12 @@ export function thinned(m: Mesh3D, fire: Fire, thick: number): Mesh3D {
   thin.set(m, made);
   return made;
 }
-/** The scene with its card, and the marks on it, thin at the rim of every burnt hole. */
+/** The scene with its card, and the marks on it, thin at the rim of every burnt hole; and every sheet that was cut with fire thin at its edge. */
 export function thinBurnt(sc: Scene3D): Scene3D {
   const card = sc.sheets.find((s) => s.kind === 'card'), fire = card?.material.charred;
-  if (!card || !fire) return sc;
+  if (!sc.sheets.some((s) => s.material.charred)) return sc;
   // (the marks are asked for by the page as it was drawn, but they lie on the paper as it is now: by its fire both go down alike)
-  return { ...sc, sheets: sc.sheets.map((s) => (s.material.charred ? { ...s, mesh: thinned(s.mesh, fire, card.material.thicknessMm) } : s)) };
+  return { ...sc, sheets: sc.sheets.map((s) => (!s.material.charred ? s
+    : s.kind === 'paper' ? { ...s, mesh: thinned(s.mesh, s.material.charred, s.material.thicknessMm) }
+      : card && fire ? { ...s, mesh: thinned(s.mesh, fire, card.material.thicknessMm) } : s)) };
 }

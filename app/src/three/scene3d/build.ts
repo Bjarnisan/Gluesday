@@ -27,7 +27,7 @@ import { mat3Invert, mat3Mul, mat3Scale, mat3Translate, type Mat3 } from '../../
 import { edgeFibresStrength } from '../../render/edgeFibres';
 import { computeLight } from '../../render/light';
 import { paperGrainAngle, paperSpot } from '../../render/paperGrainAngle';
-import { beyondCard, sticksOut } from '../../model/cardShapes';
+import { beyondCard, sticksOut, leafOf } from '../../model/cardShapes';
 import { layoutOf } from '../../render/capture/caps';
 import { wavyEdge } from '../../render/edgeWarp';
 import { cameraFor, resolvePrintMode } from '../../render/Renderer';
@@ -50,6 +50,7 @@ import { burntLeft, fireDistance } from './burntRim';
 import { addFringe, fringeOf } from './fringe';
 import { cleanRings, clipRing, triangulateSteps, type Tri2D } from './triangulate';
 import type { Hole, Kept, Lies, PhotoShape, Tear } from './photo';
+import { cardEdgeTool } from '../../cut/cardOutline';
 import { rimOf, type Rim } from './rim';
 import type { AreaLight3D, Decal, Ink3D, Mesh3D, Scene3D, Sheet3D, SheetMaterial, Solid3D } from './types';
 
@@ -999,7 +1000,7 @@ export class SceneBuilder {
     const material: SheetMaterial = {
       paper, thicknessMm: thick, faceColor: face, coreColor: core, backColor: back, ownColour: colouredThrough(paper, !!img),
       albedo: null, picture, fields: null, mmPerTexel: 1, decal: null, backUp: false, cut: bg.edge, tornBandMm: lines ? tornBand(paper) : 0,
-      translucency: 0, gloss: bg.paper.gloss ?? paper.gloss, metallic: paper.metallic ?? 0, seed: hashSeed(project.id, 'card'), clouds: cloudsAt(300 * hash01(project.id, 'bx'), 300 * hash01(project.id, 'by'), W >= H ? 0 : Math.PI / 2, W >= H ? 0 : Math.PI / 2), ...charredBy(project, W, H),
+      translucency: 0, gloss: bg.paper.gloss ?? paper.gloss, metallic: paper.metallic ?? 0, seed: hashSeed(project.id, 'card'), clouds: cloudsAt(300 * hash01(project.id, 'bx'), 300 * hash01(project.id, 'by'), W >= H ? 0 : Math.PI / 2, W >= H ? 0 : Math.PI / 2), ...firedBy(project, W, H),
     };
     return {
       id: 'card', layerId: null, kind: 'card', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)),
@@ -1441,6 +1442,11 @@ function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: F
     metallic: paper.metallic ?? 0,
     seed: hashSeed(lay.id, piece.key),
     clouds: cloudsAt(...paperSpot(lay.id, piece.key), -spec.grain, spec.grain),
+    // (cut out with a flame: its whole outline is the rim of a burn)
+    ...(look.cut.tool === 'burned' && spec.kind === 'paper' ? byEdge(edgeFire(piece.rings.filter((r) => r.length > 2).map((r) => r.map(([x, y]) => {
+      const u = (x - piece.x) * F.sx, v = -(y - piece.y) * F.sy;
+      return [F.a * u + F.c * v + F.e, F.b * u + F.d * v + F.f] as [number, number];
+    })))) : {}),
   };
 }
 
@@ -1538,6 +1544,38 @@ export function charredBy(project: Project, W: number, H: number): Pick<SheetMat
   if (!hasHoles(project.burn)) return {};
   let near: ((x: number, y: number) => number) | null = null;
   return { charred: (x, y) => (near ??= distanceTo(firedRings(project, W, H, true) ?? [], FIRE_MM))(x, y) };
+}
+
+/** Points this near to the fold lie on it, mm; and so far past it a page goes on when only its own edges are asked for. */
+const FOLD_MM = 0.3, PAST_MM = 20;
+/**
+ * How far a spot is from the edge of a sheet that was cut with fire (sheet mm, y up): the same question as for a hole, only that the fire was outside.
+ * `past`: takes a point on the card's fold beyond it (null: it is not on the fold). There is no edge there.
+ */
+export function edgeFire(rings: readonly Ring[], past: (x: number, y: number) => [number, number] | null = () => null): (x: number, y: number) => number {
+  let away: ((x: number, y: number) => number) | null = null, near: ((x: number, y: number) => number) | null = null;
+  const open = (): Ring[] => rings.map((r) => r.flatMap(([x, y], i): Ring => {
+    const [p, q] = r[(i + 1) % r.length], a = past(x, y), b = past(p, q);
+    return a && b ? [[x, y], a, b] : [[x, y]];
+  }));
+  // (the map rounds a square corner off by a quarter of a mm: close to the edge the outline itself is asked)
+  return (x, y) => {
+    const d = -(away ??= distanceTo(open(), FIRE_MM))(x, y);
+    return Math.abs(d) > 0.6 ? d : Math.sign(d) * (near ??= fireDistance(open(), () => 1))(x, y);
+  };
+}
+const byEdge = (burntEdge: (x: number, y: number) => number): Pick<SheetMaterial, 'charred' | 'burntEdge'> => ({ charred: burntEdge, burntEdge });
+
+/** What fire took of the card: holes, and its whole edge when that was burnt (all but the fold). */
+export function firedBy(project: Project, W: number, H: number): Pick<SheetMaterial, 'charred' | 'burntEdge'> {
+  const { charred } = charredBy(project, W, H);
+  if (cardEdgeTool(project) !== 'burned') return charred ? { charred } : {};
+  const leaf = leafOf(project), far = leaf && (leaf.page === 'inside-left' || (leaf.fold === 'side' && leaf.page === 'back'));
+  const past = (x: number, y: number): [number, number] | null => (!leaf ? null
+    : leaf.fold === 'top' ? (far ? (y < FOLD_MM - H ? [x, -H - PAST_MM] : null) : y > -FOLD_MM ? [x, PAST_MM] : null)
+      : far ? (x > W - FOLD_MM ? [W + PAST_MM, y] : null) : x < FOLD_MM ? [-PAST_MM, y] : null);
+  const edge = edgeFire(rimOf(project)?.rings ?? [[[0, 0], [W, 0], [W, -H], [0, -H]]], past);
+  return charred ? { charred: (x, y) => Math.min(charred(x, y), edge(x, y)), burntEdge: edge } : byEdge(edge);
 }
 
 /**

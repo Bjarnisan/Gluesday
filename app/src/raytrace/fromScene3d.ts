@@ -26,7 +26,7 @@ import type { Quality } from './quality';
 import { hashSeed } from '../util/random';
 import { finish } from '../util/steps';
 import { barePaper, withoutBand } from './shape/bare';
-import { CHAR, FACE_MM, WALL_MM, byFire, charredFilm, offWhite, overSide, singed, thinBurnt, toEdges, unmarked, type InMarks } from './shape/charred';
+import { CHAR, FACE_MM, WALL_MM, byFire, charredFilm, colourOn, edgeMarks, offWhite, overSide, singed, thinBurnt, toEdges, unmarked, type InMarks } from './shape/charred';
 import { edgeSteps, type EdgeBody } from './shape/edges';
 import { filmSide, rimOf, withoutPaintedHairs } from './shape/film';
 import { edgeLookOf, feltColour } from './shape/look';
@@ -398,6 +398,8 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       out.push({ ...pale, material: is });
       if (dark?.indices.length) out.push({ ...dark, material: char });
     }
+    const rim = photo && m.burntEdge ? edgeMarks(ms[0], m.burntEdge, colourOn({ ...ms[0], uvs }, face, look.front.color)) : null;
+    if (rim) out.push({ ...rim.mesh, material: add({ color: [1, 1, 1], texture: tex(rim.film.tex), transmit: 0, thicknessMm: 0.01, roughness: 0.8, f0: 0, tooth: 0, film: { crop: rim.film.crop, shadow: false } }) });
     if (bare) out.push({ ...bare, material: add(barePaper(behind(look.front, look.back), look.back, v3(m.faceColor), look.wall.color, !!face)) });
     if (cracks && s.cracked) {
       // (where the print broke in a crumpled card the white of the paper shows; a sheet of one colour all through is only paler there)
