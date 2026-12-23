@@ -9,8 +9,8 @@
 /** A piece should hold the card this long, ms; one that took longer than MOST_MS halves the next one, whatever else is known. */
 export const AIM_MS = 100, MOST_MS = 400;
 /** The first piece of all, dots times samples; and what is aimed at while a part of the picture has not been measured yet, ms
- *  (glitter after a bare table can cost 25 times as much). */
-const FIRST = 4096, UNKNOWN_MS = 15;
+ *  (the dearest part of a card with much glitter cost 36 times as much as a bare table). */
+const FIRST = 1024, UNKNOWN_MS = 10;
 /** The shader works in squares of 8 x 8 dots: all cuts are there. */
 const CELL = 8;
 

@@ -48,7 +48,7 @@ describe('pieces of work for the graphics card', () => {
       for (let y = p.y; y < p.y + p.h; y++) for (let x = p.x; x < p.x + p.w; x++) seen[y * 1125 + x]++;
     });
     expect(seen.every((n) => n === 1)).toBe(true);
-    expect(first[0].p.w * first[0].p.h).toBeLessThanOrEqual(4096);
+    expect(first[0].p.w * first[0].p.h).toBeLessThanOrEqual(1024);
     expect(longest(first)).toBeLessThan(AIM_MS);
   });
 
@@ -66,6 +66,16 @@ describe('pieces of work for the graphics card', () => {
     const cut = new Pieces(1500, 2000), glitter = (x: number, y: number): number => (x > 300 && x < 1200 && y > 500 && y < 1500 ? 1 / 60 : 1 / 1500);
     for (let k = 0; k < 4; k++) expect(longest(pass(cut, 1, glitter)), `pass ${k}`).toBeLessThan(MOST_MS);
     expect(longest(pass(cut, 1, glitter))).toBeLessThan(1.6 * AIM_MS);
+  });
+
+  it('is safe on a card thirty times slower than the one this was made on, at the largest picture', () => {
+    // (dots per ms measured here on a card of 32 layers, much of it glitter and foil: 53000 on the bare table, 11000 in the middle, 1500 at the worst; the filter 670000)
+    const slow = 30, W = 3150, H = 4200, card = (x: number, y: number): number => (slow * (x < 300 || x > 2800 || y < 500 || y > 3700 ? 1 / 53000 : (Math.floor(x / 200) + Math.floor(y / 160)) % 5 ? 1 / 11000 : 1 / 1500));
+    const light = new Pieces(W, H), filter = new Pieces(W, H);
+    for (let k = 0; k < 2; k++) expect(longest(pass(light, 1, card)), `pass ${k}`).toBeLessThan(MOST_MS);
+    // (the filter takes whole rows: at least eight of them)
+    expect((8 * W * slow) / 670000).toBeLessThan(MOST_MS);
+    expect(longest(pass(filter, 1, () => slow / 670000))).toBeLessThan(1.2 * AIM_MS);
   });
 
   it('is cut down at once when another program takes the card, and grows again when it lets go', () => {

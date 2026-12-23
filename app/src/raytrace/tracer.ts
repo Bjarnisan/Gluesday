@@ -65,6 +65,8 @@ export interface Kept {
 }
 /** Bytes that are brought back from the graphics card at a time. */
 const PART = 32 << 20;
+/** ... and taken there. */
+const UPLOAD = 8 << 20;
 /** Memory for them; none if this computer has not enough left (the picture is then not kept). */
 const roomFor = (sizes: number[]): Uint8Array<ArrayBuffer>[] => {
   try {
@@ -259,7 +261,11 @@ export class RayTracer {
 
   private store(data: ArrayBuffer | Float32Array<ArrayBuffer>): GPUBuffer {
     const b = this.device.createBuffer({ size: Math.max(64, data.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    this.device.queue.writeBuffer(b, 0, data);
+    // (a photo: in parts, each on its way by itself, so that no upload is a long piece of work either)
+    if (this.quality === 'photo') {
+      const all = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+      for (let o = 0; o < all.length; o += UPLOAD) (this.device.queue.writeBuffer(b, o, all.subarray(o, o + UPLOAD)), this.device.queue.submit([]));
+    } else this.device.queue.writeBuffer(b, 0, data);
     return b;
   }
 
@@ -269,8 +275,11 @@ export class RayTracer {
     const atlas = this.device.createTexture({ size: [PAGE, textures.length ? PAGE : 1, Math.max(1, pages)].map((x, k) => (k === 0 && !textures.length ? 1 : x)), format: 'rgba8unorm-srgb', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     for (const [k, t] of textures.entries()) {
       const gx = gutterFor(t.width, PAGE), gy = gutterFor(t.height, PAGE), w = t.width + 2 * gx, h = t.height + 2 * gy;
-      this.device.queue.writeTexture({ texture: atlas, origin: [slots[k].x - gx, slots[k].y - gy, slots[k].page] }, withGutter(t, gx, gy), { bytesPerRow: w * 4 }, [w, h]);
-      if (this.quality === 'photo') this.device.queue.submit([]); // (each on its way by itself: else all of them wait for the first piece of work, and make it a long one)
+      const data = withGutter(t, gx, gy), rows = this.quality === 'photo' ? Math.max(1, Math.floor(UPLOAD / (w * 4))) : h;
+      for (let y = 0; y < h; y += rows) {
+        this.device.queue.writeTexture({ texture: atlas, origin: [slots[k].x - gx, slots[k].y - gy + y, slots[k].page] }, data, { offset: y * w * 4, bytesPerRow: w * 4 }, [w, Math.min(rows, h - y)]);
+        if (this.quality === 'photo') this.device.queue.submit([]); // (each on its way by itself: else all of them wait for the first piece of work, and make it a long one)
+      }
       yield;
     }
     return { atlas, slots, pages };
