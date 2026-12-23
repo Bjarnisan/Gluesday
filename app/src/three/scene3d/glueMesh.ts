@@ -22,6 +22,13 @@ export interface GlueMesh {
   topCount: number;
   /** Hot glue whose height is the glue gun study's own shape (glue/hotSim): nothing is to round it again. */
   sim?: boolean;
+  /**
+   * Photo only, hot glue of the study: its own threads and fallen tips as lists of points x, y, z, radius, and its air
+   * bubbles x, y, z, radius, all in the scene's mm (z from the table up). Nothing draws them yet; today's hairs are still
+   * in the scene as their own solid.
+   */
+  strands?: number[][][];
+  bubbles?: number[][];
   /** Per vertex: thickness mm, distance to the outline mm, haze or density of flakes 0..1, slope of the top (tangent). */
   glue: Float32Array;
   /** Opacity of the layer. */
