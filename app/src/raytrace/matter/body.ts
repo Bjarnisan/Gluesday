@@ -16,12 +16,13 @@ import { GLEAM_WGSL } from './gleam';
 import { GLITTER_WGSL } from './glitter';
 import { CREASE_WGSL } from './crease';
 import { MOST_MARKS, NATURE_WGSL } from './nature';
+import { PRINT_WGSL } from './print';
 import { MATTER_FLOATS } from './table';
 import { FOIL_PATCH_MM } from '../../three/material/noise';
 import { COLOURS, DEPTHS, DEPTH_ROW } from './walk';
 
 export const BODY_BINDINGS = /* wgsl */ `
-struct Matter { kind: f32, depth: f32, free: f32, mat: f32, relief: f32, dye: f32, gloss: f32, f0: f32, seed: f32, wall: f32, sd: f32, pad1: f32, nature: vec4f, pulp: vec4f, white: vec4f, felt: vec4f, marks: array<vec4f, ${MOST_MARKS}>, crease: vec4f, core: vec4f };   // ${MATTER_FLOATS} floats
+struct Matter { kind: f32, depth: f32, free: f32, mat: f32, relief: f32, dye: f32, gloss: f32, f0: f32, seed: f32, wall: f32, sd: f32, pad1: f32, nature: vec4f, pulp: vec4f, white: vec4f, felt: vec4f, marks: array<vec4f, ${MOST_MARKS}>, print: vec4f, crease: vec4f, core: vec4f };   // ${MATTER_FLOATS} floats
 @group(0) @binding(13) var<storage, read> matter: array<Matter>;
 @group(0) @binding(14) var matTex: texture_2d_array<f32>;
 @group(0) @binding(15) var walkTex: texture_2d<f32>;
@@ -149,7 +150,7 @@ const MISSED = 0.055;   // mm
 const HAIRS = 0.3;
 const INK_UNEVEN = 0.2;
 const TIPS = 0.0095;   // how much the pale tips add on average: taken off everywhere, so that a print keeps its colour
-${NATURE_WGSL}
+${PRINT_WGSL(DEPTHS)}${NATURE_WGSL}
 ${CREASE_WGSL}
 fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   // the clouds of a sheet (where fibres lie closer) and how high this fibre stands, in its own spread
@@ -169,7 +170,8 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
     col *= c;
   }
   col = min(col, vec3f(0.97));
-  if (printed) { col = printInPaper(m, col, mm, Detail(vec4f(0.0), vec2f(0.0), vec2f(1.6 * high, blotch), cloud, 0.0, 0.0, 0.0, 0.0, 1.0), px); }
+  if (m.sheet.w > 1.5) { col = printAt(m, M, col, at, px, high, false); }
+  else if (printed) { col = printInPaper(m, col, mm, Detail(vec4f(0.0), vec2f(0.0), vec2f(1.6 * high, blotch), cloud, 0.0, 0.0, 0.0, 0.0, 1.0), px); }
   // (the app's colours are what a sheet looks like, its sheen included)
   if (m.net > 0.5) { let e = select(m.f0 * clamp(1.49 - 1.17 * m.rough, 0.35, 1.0), SHINE_SEEN * M.f0, m.coat.x <= 0.0 && M.wall < 0.5); col = max((col - e) / (1.0 - e), 0.15 * col); }
   // (light stopped by the next fibre takes on colour twice, but that is well under 1 % of it: measured in an even white room, every paper)
@@ -351,6 +353,8 @@ export const BODY_STEP = /* wgsl */ `
         uvMm = mat2x2f(0.0, 0.0, 0.0, 0.0);
         if (m.sheet.w > 0.5 && abs(ng.z) > 0.5) { uvMm = uvPerMm(h.tri); }
         let pxMm = select(P.view.z, 2.0 * length(P.camRight) * h.t, P.tilted > 0.5) / f32(P.size.x); fibreLod = matLod(pxMm);
+        // dots and toner are colour, not noise: the filter is told of them
+        if (m.sheet.w > 1.5) { let tone = col; col = printAt(m, M, tone, uv, pxMm, 0.0, true); if (b == 0u) { sA += vec4f(thr / fair * (col - tone), 0.0); } }
         // where the printed skin is torn off (materials.ts BARE) there is no coating
         if (s.k > 0.0 && m.layer >= 0) { let a = textureSampleLevel(atlas, samp, m.uv.xy + uv * m.uv.zw, m.layer, 0.0).a; if (a > 0.4 && a < 0.6) { s.k = 0.0; s.m = 1.0; } }
         // the outside: each fibre with its own small shine

@@ -8,6 +8,7 @@ import type { Kept, RayTracer } from '../tracer';
 import { blackOf } from './black';
 import { givenUp } from './heavy';
 import { AIM_MS } from './pieces';
+import type { Masks } from './redraw/keepMask';
 
 export interface PhotoProgress {
   /** Light samples per pixel so far, and when it is done. */
@@ -29,6 +30,8 @@ export interface PhotoHooks {
   progress?: (p: PhotoProgress) => void;
   /** The picture so far, more often at first. */
   look?: (px: PixelImage) => void | Promise<void>;
+  /** What "Make it more real" keeps of the finished picture (redraw/keepMask.ts). */
+  mask?: (masks: Masks) => void;
 }
 
 /** What the maker of a photo is told when the graphics card was restarted and it could not go on. */

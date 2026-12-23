@@ -46,6 +46,18 @@ export interface Book {
   crumple?: Crumple;
   /** For a final picture (raytrace/shape/standing.ts): the round of the fold in small steps, and both panels meet in it at every angle. */
   fine?: boolean;
+  /** ... and what the fold left in the board for good (raytrace/shape/foldMark.ts). */
+  mark?: FoldMark;
+}
+
+/** Heights, mm, at `along` the fold (alongFold) and `s` mm from the crease. */
+export interface FoldMark {
+  /** On the inner face only; `side`: 0 on the swinging panel, 1 on the resting one. */
+  inside(side: 0 | 1, along: number, s: number): number;
+  /** Of the whole board, when the card lies open; 0 at the crease. `half`: 0 the swinging one, 1 the resting one. */
+  valley(half: 0 | 1, along: number, s: number): number;
+  /** Within about so many mm of the crease the slope of either half grows from nothing. */
+  turn: number;
 }
 
 /** The paper of a crumpled card, page by page (page mm, y up from the top edge: 0..-H). Both faces of a panel say the same. */
@@ -75,11 +87,12 @@ const STEP = 0.4, FINE_STEP = 0.04;
 const DIP = 0.13;
 const DIP_MM = 3.5;
 /**
- * Final picture, a card half open. Board does not turn in its round alone: on both sides it goes on bending a little (radians) over so many mm. And
- * inside, where it was pressed together, it sinks into a narrow groove, here deeper, there less (mm, never more than a third of the board).
+ * Final picture, a card half open. Board does not turn in its round alone: on both sides it goes on bending a little (radians) over so many mm.
  * The round is so much tighter (mm) than in a shut card: a wide smooth one caught the light, a pale line right in the shade.
  */
-const SOFT = 0.2, SOFT_MM = 1.2, GROOVE = 0.09, GROOVE_MM = 0.17, TIGHTER = 0.58;
+const SOFT = 0.2, SOFT_MM = 1.2, TIGHTER = 0.58;
+/** ... and lying open so much wider, against what the fold left in the board (FoldMark.turn): both halves turn alike. */
+const WIDER = 0.9;
 /**
  * The creases of a crumpled card run out towards the fold, so that its two panels meet: within so many mm. The heights, the
  * outline and what lifts the turned panel (placer) all by the same measure: so no ridge ever goes under the table.
@@ -160,7 +173,7 @@ function swing(b: Book, pose: Pose): Map3 {
   // (tables: a moving card asks for hundreds of thousands of points a picture)
   const px = new Float64Array(count), pz = new Float64Array(count), pc = new Float64Array(count), ps = new Float64Array(count);
   const soft = b.fine ? SOFT * Math.sin(pose.theta) : 0;
-  const round = b.fine ? ROUND_MM - TIGHTER * Math.sin(pose.theta) : ROUND_MM;
+  const round = b.fine ? ROUND_MM - TIGHTER * Math.sin(pose.theta) + (b.mark ? WIDER * b.mark.turn * (pose.theta / Math.PI) ** 4 : 0) : ROUND_MM;
   const angle = (s: number): number => {
     const k = Math.min(1, s / round);
     // (open, the sheet dips into its fold: a scored crease never irons out)
@@ -217,22 +230,24 @@ function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {
   const tn: V3 = [0, 0, 0];
   const flat = b.fine ? open : 1;
   const soft = b.fine ? SOFT * Math.sin(pose.theta) : 0;
-  const deep = b.fine && (page === 'inside-left' || page === 'inside-right') ? Math.min(GROOVE, 0.33 * t) : 0;
-  const groove = (x: number, y: number): number => {
-    const s = Math.max(0, runOut(b, page, x, y, b.crease));
-    return s > 4 * GROOVE_MM ? 0 : deep * Math.max(0.25, 0.75 + 0.7 * fbm2D(alongFold(b, page, x, y), 0, 11, 1.6, 2)) * Math.exp(-((s / GROOVE_MM) ** 2));
+  const { mark } = b, inner = page === 'inside-left' || page === 'inside-right', half = page === 'inside-left' || page === 'front' ? 0 : 1;
+  // (round only when it lies open: half open the board turns in a tight round)
+  const turn = mark ? mark.turn * open ** 4 : 0, late = (far: number): number => (turn > 1e-3 ? Math.exp(-far / turn) : 0);
+  const kept = (x: number, y: number, face: boolean): number => {
+    const s = Math.max(0, runOut(b, page, x, y, b.crease)), along = alongFold(b, page, x, y);
+    return (inner ? 1 : -1) * open ** 4 * mark!.valley(half, along, s) + (face ? mark!.inside(page === 'inside-left' ? 0 : 1, along, s) : 0);
   };
   const turned = SHEET[fold].turned.includes(page);
   // (a crumpled panel turned over lies on what was its highest ridge)
   const rest = b.crumple && (page === 'front' || page === 'inside-left') ? b.crumple.top * open * (page === 'front' ? -1 : 1) : 0;
   return (ox, oy, over, onx, ony, nz, p, n) => {
     let h = rest ? over + rest * ease(runOut(b, page, ox, oy, b.crumple!.crease) / b.crumple!.runMm) : over;
-    // (the face only: the other rim of the board's cut edge belongs to the back)
-    if (deep && over > -0.5 * t && fromFold(b, page, ox, oy) < 8) {
-      const E = 0.02;
-      h -= groove(ox, oy);
-      onx += (nz * (groove(ox + E, oy) - groove(ox - E, oy))) / (2 * E);
-      ony += (nz * (groove(ox, oy + E) - groove(ox, oy - E))) / (2 * E);
+    if (mark) {
+      // (the face only: the other rim of the board's cut edge belongs to the back)
+      const E = 0.02, face = inner && over > -0.5 * t;
+      h += kept(ox, oy, face);
+      onx -= (nz * (kept(ox + E, oy, face) - kept(ox - E, oy, face))) / (2 * E);
+      ony -= (nz * (kept(ox, oy + E, face) - kept(ox, oy - E, face))) / (2 * E);
     }
     // as the page lies on the sheet, then the book frame's way up
     const px = turned ? W - ox : ox, py = turned ? -H - oy : oy;
@@ -243,14 +258,14 @@ function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {
     if (page === 'inside-right') {
       // the resting panel's side of the valley
       const far = Math.max(0, x - b.crease.off - askew * (y + Hc / 2)), fall = Math.exp(-far / DIP_MM) * open, near = soft && Math.exp(-far / SOFT_MM);
-      p[0] = Wc + x; p[1] = y; p[2] = t + h + DIP * DIP_MM * (flat - fall) + soft * SOFT_MM * (1 - near);
-      const mx = nx - (DIP * fall + soft * near) * nz, len = Math.sqrt(mx * mx + ny * ny + nz * nz) || 1;
+      p[0] = Wc + x; p[1] = y; p[2] = t + h + DIP * DIP_MM * (flat - fall) - DIP * open * turn * (1 - late(far)) + soft * SOFT_MM * (1 - near);
+      const mx = nx - (DIP * (fall - open * late(far)) + soft * near) * nz, len = Math.sqrt(mx * mx + ny * ny + nz * nz) || 1;
       n[0] = mx / len; n[1] = ny / len; n[2] = nz / len;
     } else if (page === 'back') {
       // (the same sheet seen from below: it rises with the valley too)
       const far = Math.max(0, Wc - x - b.crease.off - askew * (y + Hc / 2)), fall = Math.exp(-far / DIP_MM) * open, near = soft && Math.exp(-far / SOFT_MM);
-      p[0] = Wc + (Wc - x); p[1] = y; p[2] = -h + DIP * DIP_MM * (flat - fall) + soft * SOFT_MM * (1 - near);
-      const mx = -nx + (DIP * fall + soft * near) * nz, len = Math.sqrt(mx * mx + ny * ny + nz * nz) || 1;
+      p[0] = Wc + (Wc - x); p[1] = y; p[2] = -h + DIP * DIP_MM * (flat - fall) - DIP * open * turn * (1 - late(far)) + soft * SOFT_MM * (1 - near);
+      const mx = -nx + (DIP * (fall - open * late(far)) + soft * near) * nz, len = Math.sqrt(mx * mx + ny * ny + nz * nz) || 1;
       n[0] = mx / len; n[1] = ny / len; n[2] = -nz / len;
     } else {
       // the swinging panel: inside left lies face up on it, the front face down under it

@@ -7,6 +7,7 @@
  * folds are in the way of the light. A slow graphics card gets fewer lamps (`samples`).
  */
 import { releaseGpu, watchGpu } from '../../gpu/loss';
+import { PALE_LINE } from '../../render/shaders/crease';
 import { LINES_CRACK_MM, LINES_SLOPE } from '../bake';
 import { eyeOver, type Hand, type StoryFrame } from '../story';
 import type { M3, V3 } from '../throw';
@@ -82,6 +83,7 @@ void main(){
     float d=(l.z*255.0-128.0)/127.0*${LINES_CRACK_MM};
     float aa=max(length(ux)+length(uy),0.02)*0.5;
     a=mix(a,uCore,uFold*smoothstep(aa,-aa,d));
+    a+=${PALE_LINE}*uFold*smoothstep(aa,-aa,(l.w*255.0-128.0)/127.0*${LINES_CRACK_MM});
   }
   oPos=vec4(vPos,bit ? 1.0 : 1.0+uEnd);
   N=gl_FrontFacing ? N : -N;

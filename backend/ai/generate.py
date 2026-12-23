@@ -20,6 +20,7 @@ them; a plain `prompt` still works.
 """
 from __future__ import annotations
 
+import contextlib
 import gc
 import itertools
 import logging
@@ -476,6 +477,24 @@ def queued() -> int:
     return max(0, _active - 1)
 
 
+@contextlib.contextmanager
+def turn():
+    """This request's turn with a generator: one at a time, two do not fit next to each other on a 10 GB card."""
+    global _active
+    with _active_lock:
+        _active += 1
+    try:
+        with _gen_lock:
+            yield
+    finally:
+        with _active_lock:
+            _active -= 1
+
+
+def free_cache() -> None:
+    torch.cuda.empty_cache()  # hand cached blocks back (the browser's WebGL canvas shares this GPU)
+
+
 def _round(v: int, m: int) -> int:
     return max(m, int(round(v / m)) * m)
 
@@ -527,26 +546,18 @@ def generate(prompt: str, width: int = 1024, height: int = 1024, steps: int | No
     images = []
     timings = []
     px = width * height / (1024 * 1024)
-    global _active
-    with _active_lock:
-        _active += 1
-    try:
-        # one generation at a time: two generators do not fit next to each other on a 10 GB card
-        with _gen_lock:
-            t_wait = time.time() - t0
-            with manager.use(gen, work_gb=(1.2 if not flux else 1.6) * px) as on_gpu:
-                if not on_gpu:
-                    raise hub.Unavailable("image generation needs a CUDA GPU")
-                for i in range(count):
-                    t1 = time.time()
-                    s = (seed + i) % (2**31 - 1)
-                    img = gen.run(full_prompt, width, height, s, steps, isolate=cutout, lab=lab)
-                    images.append({"pil": img, "seed": s})
-                    timings.append(round(time.time() - t1, 3))
-                torch.cuda.empty_cache()  # hand cached blocks back (the browser's WebGL canvas shares this GPU)
-    finally:
-        with _active_lock:
-            _active -= 1
+    with turn():
+        t_wait = time.time() - t0
+        with manager.use(gen, work_gb=(1.2 if not flux else 1.6) * px) as on_gpu:
+            if not on_gpu:
+                raise hub.Unavailable("image generation needs a CUDA GPU")
+            for i in range(count):
+                t1 = time.time()
+                s = (seed + i) % (2**31 - 1)
+                img = gen.run(full_prompt, width, height, s, steps, isolate=cutout, lab=lab)
+                images.append({"pil": img, "seed": s})
+                timings.append(round(time.time() - t1, 3))
+            free_cache()
     gen_s = time.time() - t0
     if cutout:
         from .matting import matte

@@ -4,6 +4,7 @@
  *
  * Axes: scene3d has y up, the tracer the card canvas's y down, so y changes sign here and nowhere else.
  */
+import { brokenColour, openedFibres } from './shape/creases';
 import { ambientAt, type Ink3D, type Scene3D, type Sheet3D, type Skin3D, type Solid3D } from '../three/scene3d';
 import { CLEAR_GLUE, GLITTER_GLUE, MILK_GLUE } from '../three/render/markLook';
 import { isGlueMesh, type GlueMesh } from '../three/scene3d/glueMesh';
@@ -255,8 +256,9 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     // (dye takes from the light what it takes from a sheet of this colour: inkFilm)
     if (ink && photo) Object.assign(material, film.skin ? { matter: 'ink-wax' } : { matter: 'ink-felt', color: ink.under });
     if (!ink && s.layerId) Object.assign(material, { matter: tapeMatter(o.tape?.get(s.layerId)), grain: o.tapeTurn?.get(s.layerId) });
-    // (a tape takes its colour from its picture; here goes how opaque that must be for the strip to be there: meetClear in matter/clear.ts)
-    if (photo && !ink && s.kind === 'tape') { const rim = rimOf(film.tex.data, 3, 4) / 255; material.color = [rim, rim, rim]; }
+    // (a tape takes its colour from its picture; here goes how opaque that must be for the strip to be there: meetClear in matter/clear.ts; any
+    // other film is multiplied by its colour)
+    if (photo && !ink && s.kind === 'tape' && material.matter) { const rim = rimOf(film.tex.data, 3, 4) / 255; material.color = [rim, rim, rim]; }
     if (!ink && s.layerId && o.glitter?.has(s.layerId)) {
       const [x0, , x1] = s.material.decal!.rect;
       material.skin = { texture: tex(flakeSkin(film.tex, cw * (x1 - x0))), relief: 'painted' };
@@ -323,10 +325,12 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
   for (const [n, s] of sc.sheets.entries()) {
     yield;
     addInks(n);
-    const m = s.material;
+    const m = s.material, first = out.length, of = s.kind === 'card' ? 'card' : (s.layerId ?? undefined);
+    const tag = (): void => { for (let i = first; i < out.length; i++) out[i] = { ...out[i], layerId: of }; };
     if (o.films && m.decal) {
       const film = o.films.get(s.id);
       if (film) addFilm(s, film);
+      tag();
       continue;
     }
     if (s.kind === 'film') continue;
@@ -339,7 +343,7 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     const behind = (x: RtMaterial, o2: RtMaterial): RtMaterial => (x.transmit > 0 ? { ...x, behind: there ?? { color: o2.color, texture: o2.texture } } : x);
     const pic = s.kind === 'card' && face ? m.picture : null, broken = photo ? s.creases : undefined;
     // (the card's picture may be larger than the card: its creases are not)
-    if (broken) printed.creases = { texture: tex(creaseTexture(broken)), core: look.wall.color, ...(pic ? { uv: [-pic.offset[0] / pic.scale[0], 1 / pic.scale[0], -pic.offset[1] / pic.scale[1], 1 / pic.scale[1]] } : {}) };
+    if (broken) printed.creases = { texture: tex(creaseTexture(broken)), core: broken.opened ? openedFibres(look.wall.color) : look.wall.color, ...(pic ? { uv: [-pic.offset[0] / pic.scale[0], 1 / pic.scale[0], -pic.offset[1] / pic.scale[1], 1 / pic.scale[1]] } : {}) };
     const front = add(behind(printed, look.back)), back = add(behind(look.back, printed)), wall = add(look.wall);
     const ms = sheetMeshes(s);
     const uvs = pic ? ms[0].uvs!.map((u, i) => u * pic.scale[i & 1] + pic.offset[i & 1]) : ms[0].uvs;
@@ -348,10 +352,10 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     out.push({ ...skin, uvs, material: front }, { ...ms[1], uvs, material: back });
     if (bare) out.push({ ...bare, material: add(barePaper(behind(look.front, look.back), look.back, v3(m.faceColor), look.wall.color, !!face)) });
     if (cracks && s.cracked) {
-      // (where the print broke in a crumpled card the white of the paper shows)
+      // (where the print broke in a crumpled card the white of the paper shows; a sheet of one colour all through is only paler there)
       const xy = s.mesh.inkXY, at = Float32Array.from({ length: (ms[0].positions.length / 3) * 2 }, (_, i) => (xy ? (i & 1 ? -xy[i] : xy[i]) : ms[0].positions[3 * (i >> 1) + (i & 1)]) / (i & 1 ? sc.heightMm : sc.widthMm));
       const g = s.mesh.groups[0], indices = paintedTriangles(cracks, at, s.mesh.index, g.start, g.count);
-      if (indices.length) out.push({ ...ms[0], positions: ms[0].positions.map((v, i) => (i % 3 === 2 ? v + FILM_STEP : v)), uvs: at, indices, material: add({ color: [1, 1, 1], texture: tex(cracks.tex), transmit: 0, thicknessMm: 0.01, roughness: 0.8, f0: 0, tooth: 0, film: { crop: cracks.crop, shadow: false } }) });
+      if (indices.length) out.push({ ...ms[0], positions: ms[0].positions.map((v, i) => (i % 3 === 2 ? v + FILM_STEP : v)), uvs: at, indices, material: add({ color: brokenColour(m), texture: tex(cracks.tex), transmit: 0, thicknessMm: 0.01, roughness: 0.8, f0: 0, tooth: 0, film: { crop: cracks.crop, shadow: false } }) });
     }
     const edge = photo ? yield* edgeOf(s, [sc.widthMm, sc.heightMm]) : null;
     const side = edge?.side ?? ms[2], [plain, burnt] = photo && m.charred ? charredWall(side, sc.widthMm, sc.heightMm) : [side, null];
@@ -360,6 +364,7 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     if (edge?.felt) out.push({ ...edge.felt, material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color, 0.02)) }) });
     if (edge?.ripped) out.push({ ...edge.ripped, material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color)) }) });
     if (edge?.hairs) out.push({ ...edge.hairs, material: add({ ...look.wall, thicknessMm: FIBRE_MM, ...(m.cut === 'torn' ? { color: feltColour(paleFibres(look.wall.color)) } : {}) }) });
+    tag();
   }
   yield;
   addInks(Infinity);
