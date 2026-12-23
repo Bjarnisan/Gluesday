@@ -288,6 +288,11 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   the height of the simulation's mesh, blunt. Sheets built on that height looked like heavy cloth. The height is now fitted to the slopes
   (least squares, held to the old height beyond 4 mm), the mesh is 0.32 mm fine along the folds only, and pieces that were on the card when it
   was crumpled take the very same folds. Where print broke, the white core shows (`Scene3D.cracks`), as in Standard.
+- `facets.ts` then makes those folds the folds of paper. Cloth bends in curves; paper hardly stretches, so it breaks into flat facets with straight
+  folds between corner points. The height is simplified to such facets (edges collapsed while they are less than about 0.16 mm off); hard folds
+  are sharp, more so near a corner point, soft ones stay bends, and a third of what the facets left out comes back as slow waves. Where folds meet the
+  sheet is pinched to a point with one to three short arms (`pinches`, seeded, not simulated); they never change how high the sheet stands over
+  more than 3.5 mm, and paper that comes down to the table lies on it. Cracks in the print move onto the straight fold they belong to.
 - `onGlue.ts`: a bead is laid with a flat top and then drawn up into a dome (`matter/bead.ts`). Poured glitter was drowned in it: films now ride up on
   the dome, and paper and craft things press it flat under them.
 - Clear film gets no side (it was a dark line), and the cloth threads painted at the torn ends of duct tape go whole: their thick bits stayed as loose crumbs.
