@@ -29,7 +29,7 @@ import { computeLight } from '../../render/light';
 import { paperGrainAngle } from '../../render/paperGrainAngle';
 import { beyondCard, sticksOut } from '../../model/cardShapes';
 import { layoutOf } from '../../render/capture/caps';
-import { wavyEdge } from '../../render/edgeWarp';
+import { shapeCut, wavyEdge } from '../../render/edgeWarp';
 import { cameraFor, resolvePrintMode } from '../../render/Renderer';
 import { imperfections } from '../../render/imperfections';
 import { hash01 } from '../../render/util';
@@ -611,7 +611,7 @@ export class SceneBuilder {
       if (s) sheets.push(s);
     }
     // (its outline: everything was laid out on the flat card, now what is near the edge goes where the edge is)
-    const edge = crease ? (wavyEdge(project)?.edge ?? shapedEdge(project, this.rim)) : undefined;
+    const edge = crease ? (wavyEdge(project)?.edge ?? shapedEdge(project)) : undefined;
     if (edge) for (const s of [...sheets, ...solids]) {
       s.mesh = this.bend(s.mesh, edge);
       s.meshVersion += `~${hashSeed(edge.key)}`;
@@ -1436,12 +1436,12 @@ export function buildScene3D(input: RenderInput, opts: SceneOptions = {}): Scene
 }
 
 /**
- * A crumpled card with a shape: in 3D paper and the photo its own outline goes in and out with the creases, as a rectangle's does
- * (render/edgeWarp.ts wavyEdge, which leaves a shape where it was cut: the Standard view keeps it so). Not with pieces over its edge.
+ * A crumpled card with a shape and nothing around it: 3D paper bends its own outline too (render/edgeWarp.ts wavyEdge does it only
+ * where something is around the card). Not with pieces over its edge.
  */
-function shapedEdge(project: Project, rim: Rim | null): CreaseEdge | null {
-  if (!rim || !project.background.shape || !project.crease || project.crease.edge === 'straight' || (beyondCard(project)?.px ?? 0) > 0) return null;
-  return creaseEdge(project, { key: rim.key, inside: (x, y) => rim.inside(x, -y) });
+function shapedEdge(project: Project): CreaseEdge | null {
+  if (!project.background.shape || !project.crease || project.crease.edge === 'straight' || (beyondCard(project)?.px ?? 0) > 0) return null;
+  return creaseEdge(project, shapeCut(project));
 }
 
 /** The card's outline in sheet mm (y up), with the holes fire left in it. */
