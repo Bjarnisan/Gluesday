@@ -230,16 +230,27 @@ function pencil(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
   });
 }
 
+/** How deep a felt pen's ink is, 0 (pale or bright) to 1 (dark brown, navy, black). */
+export function penDepth(color: string): number {
+  const c = hexLin(color);
+  return smooth(1.2, 2.8, -Math.log(Math.max(0.012, 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2])));
+}
+/** How much less of the same ink paper takes where a stroke has been: with this share off, a bright pen is about a third deeper there, a dark one hardly. */
+export const soaking = (depth: number): number => 0.6 + 0.3 * depth;
+
 function felt(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
   const wick = noise2(seed + 1);
   const reach = 0.04 + 0.42 * Math.max(0, c.absorb - 0.3);
-  const f = footprint(c, path, st.widthMm / 2, 0.08 + 0.3 * c.absorb, 0.1, st.clean ? null : (x, y) => [
+  const f = footprint(c, path, st.widthMm / 2 + (st.clean ? 0 : 0.18 * c.absorb), (st.clean ? 0.08 : 0.2) + 0.45 * c.absorb, 0.1, st.clean ? null : (x, y) => [
     (wick(x * 3.1, y * 3.1) - 0.5) * reach + (wick(x * 9, y * 9 + 5) - 0.5) * reach * 0.8,
     (wick(y * 3.1 + 60, x * 3.1) - 0.5) * reach + (wick(y * 9 + 30, x * 9) - 0.5) * reach * 0.8,
   ], st.nib);
   if (!f) return;
   const col = hexLin(st.color);
   const od = col.map((v) => -Math.log(Math.max(0.012, v))); // optical density of one pass
+  // a dark pen gives the paper all it can hold in one pass: strokes that cross hardly darken, and its lanes run full (photo: brown marker on sticky
+  // notes, references 24 craft-rough__adult-scissor-cut-star-with-notes). Pale and bright pens still show where they went twice
+  const dark = penDepth(st.color);
   const lanes = noise1(seed + 4), blot = noise2(seed + 6);
   const L = path[path.length - 1].s;
   const first = path[0], last = path[path.length - 1];
@@ -248,20 +259,22 @@ function felt(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
     const u = f.across[fk], s = f.arc[fk];
     const under = Math.min(1, f.prev[fk]);
     let d = Math.max(f.cur[fk], under) * (0.88 + 0.1 * lanes(u * 4.2 + 3 + s / 40) + 0.05 * lanes(s / 3 + 90));
-    d += 0.3 * Math.min(f.cur[fk], under);                               // overlap soaks in more
-    if (!st.clean) d += f.cur[fk] * (0.14 * pool(x, y, first) + 0.24 * pool(x, y, last)); // the tip rests at both ends
+    d += 0.3 * (1 - 0.85 * dark) * Math.min(f.cur[fk], under);                               // overlap soaks in more
+    if (!st.clean) d += f.cur[fk] * (0.08 * pool(x, y, first) + 0.16 * pool(x, y, last)); // the tip rests at both ends
     d += f.cur[fk] * 0.1 * smooth(0.55, 0.95, Math.abs(u));            // the meniscus leaves a darker rim
     // ink soaks unevenly: fibres drink more, the sheet's tooth shows as a mottle
-    d *= 1 + c.absorb * (0.5 * (c.fib[k] - 0.1) + 0.35 * (0.5 - c.hgt[k]) + 0.3 * (blot(x * 1.8, y * 1.8) - 0.5));
+    d *= 1 + c.absorb * (0.5 * (c.fib[k] - 0.1) + 0.35 * (0.5 - c.hgt[k]) + 0.3 * (blot(x * 1.8, y * 1.8) - 0.5) + (st.clean ? 0 : 0.35 * (blot(x * 0.45 + 40, y * 0.45) - 0.5)));
     // a fast, light stroke on rough stock skips the deepest pits
     d *= 1 - 0.55 * c.rough * smooth(0.22, 0.02, c.hgt[k]) * (1 - f.prs[fk] * 0.6) * (s / L > 0.02 ? 1 : 0);
     // the fibre tip is not evenly wet: lighter lanes run along the drag
-    d *= 1 + 0.14 * lanes(u * 9 + 31 + s / 60) - (st.clean ? 0.15 : 0.62) * smooth(0.0, 0.55, lanes(u * 5.5 + 140 + s / 40)) * smooth(-0.7, 0.3, lanes(s / 17 + 200));
+    d *= 1 + 0.14 * lanes(u * 9 + 31 + s / 60) - (st.clean ? 0.15 : 0.3 * (1 - 0.5 * dark)) * smooth(0.0, 0.55, lanes(u * 5.5 + 140 + s / 40)) * smooth(-0.7, 0.3, lanes(s / 17 + 200));
+    // a bright pen lays a wash: more where it was wet or slow, less where it ran on (photo: references 08 dad card, the cup)
+    if (!st.clean) d *= 1 + (1 - dark) * 0.34 * (lanes(s / 9 + 300) - 0.5);
     d *= 0.95 * (1 - 0.8 * Math.min(1, c.thick[k])); // wax resists water-based ink
     // the sheet is already full where ink was laid before: an overlap is only somewhat darker
     const had = c.ink[k];
     c.ink[k] = had + d;
-    d *= 1 - (st.clean ? 0.97 : 0.65) * Math.min(1, had); // (a flawless hand shows no joins)
+    d *= 1 - (st.clean ? 0.97 : soaking(dark)) * Math.min(1, had); // (a flawless hand shows no joins)
     for (let q = 0; q < 3; q++) c.img[k * 3 + q] *= Math.exp(-od[q] * d);
     c.shine[k] *= 1 - 0.5 * f.cur[fk];
   });

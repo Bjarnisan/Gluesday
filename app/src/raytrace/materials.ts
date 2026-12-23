@@ -13,9 +13,9 @@ import { TOOTH_CELLS } from '../three/material/textures';
 import type { Sheet3D } from '../three/scene3d';
 import { backPage } from './matter/backPage';
 import { natureOf, whiteOf } from '../model/pulp';
-import { dabsOf, marksOf, pencilAt, traced } from './matter/nature';
+import { dabsOf, marksOf, pencilAt, traced, yDown } from './matter/nature';
 import { matterOf } from './matter/table';
-import { paperDetailOf } from './paper';
+import { paperDetailOf, withOwn } from './paper';
 import type { RtMaterial, RtPrint, RtTexture, V3 } from './scene';
 
 const v3 = (a: readonly number[]): V3 => [a[0], a[1], a[2]];
@@ -36,13 +36,30 @@ function shadeOf(paper: Sheet3D['material']['paper'], seed: number, pale: number
 }
 
 /** x0, y0, x1, y1 of a sheet, mm, as the tracer sees it. */
+/** Slope of the slow waves of a sheet that somebody held, cut and glued (matter/nature.ts feltSlope). ESTIMATE. */
+const WAVES = 0.01;
 function boxOf(s: Sheet3D): [number, number, number, number] {
   const b: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity], P = s.mesh.position;
   for (let i = 0; i < P.length; i += 3) (b[0] = Math.min(b[0], P[i])), (b[1] = Math.min(b[1], P[i + 1])), (b[2] = Math.max(b[2], P[i])), (b[3] = Math.max(b[3], P[i + 1]));
   return b;
 }
 
-const DYED_THROUGH: ReadonlySet<string> = new Set(['cardstock', 'printer', 'watercolor']);
+/** Which way a sheet's grain runs on the table: its mesh carries mm along the grain (three/scene3d/types.ts paperMm). */
+export function grainOf(mesh: Pick<Sheet3D['mesh'], 'position' | 'paperMm' | 'edgeMm'>): number {
+  const P = mesh.position, S = mesh.paperMm, n = P.length / 3;
+  // (fibres that stick out of a tear lie as they like: three/scene3d/fringe.ts)
+  const inside = (i: number): boolean => mesh.edgeMm[i] > 0;
+  let far = 0, side = 0, most = 0;
+  for (let i = 1; i < n; i++) { const d = Math.hypot(P[3 * i] - P[0], P[3 * i + 1] - P[1]); if (d > most && inside(i)) (most = d), (far = i); }
+  const ax = P[3 * far] - P[0], ay = P[3 * far + 1] - P[1];
+  let det = 0;
+  for (let i = 1; i < n; i++) { const d = ax * (P[3 * i + 1] - P[1]) - ay * (P[3 * i] - P[0]); if (Math.abs(d) > Math.abs(det) && inside(i)) (det = d), (side = i); }
+  if (!det) return 0;
+  const bx = P[3 * side] - P[0], by = P[3 * side + 1] - P[1], a = S[2 * far] - S[0], b = S[2 * side] - S[0];
+  return Math.atan2((ax * b - bx * a) / det, (a * by - b * ay) / det);
+}
+
+const DYED_THROUGH: ReadonlySet<string> = new Set(['cardstock', 'printer', 'watercolor', 'watercolor-smooth', 'watercolor-rough', 'laid', 'linen']);
 /** Photo quality: light that gets through a sheet of copy paper (80 g), one way. Over black it is 90 to 92 % as light as over a pile of itself (its opacity), which makes 0.15 to 0.17. */
 const COPY_T = 0.17;
 const wideOf = (b: readonly number[]): number => Math.min(b[2] - b[0], b[3] - b[1]);
@@ -182,14 +199,14 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
   // what this sheet is like, and what happened to it (a card seen from above is one sheet: its front and what is glued to it do not share marks)
   const sheet = own ?? (s.kind === 'card' ? v3(m.faceColor) : v3(m.backUp ? m.backColor : m.coreColor));
   const nature = o.quality === 'photo' && o.card !== undefined && !o.perfect ? natureOf(o.card, m.paper.id, sheet) : undefined;
-  const marks = nature && marksOf(m.seed, boxOf(s), o.wear ?? 0, s.kind === 'card', own || s.kind === 'card' ? 1 - whiteness(paleness(...sheet)) : 0, o.bent);
+  const marks = nature && marksOf(m.seed, boxOf(s), o.wear ?? 0, s.kind === 'card', own || s.kind === 'card' ? 1 - whiteness(paleness(...sheet)) : 0, o.bent).map(yDown);
   const white = nature && whiteOf(m.paper.id, sheet, m.seed), dabs = white ? dabsOf(s.piece?.look.glue.type, m.thicknessMm, m.seed) : 0;
   const surface = (side: 'front' | 'back' | 'wall'): Omit<RtMaterial, 'color'> => {
     const p = paperPbr(m.gloss === m.paper.gloss ? m.paper : { ...m.paper, gloss: m.gloss }, side, { thicknessMm: m.thicknessMm, print, ...(side === 'front' ? { pale, lum } : {}) });
     const coated = p.coatSigmaUm > 0;
-    const paper = side === 'wall' ? undefined : paperDetailOf(p, m.seed);
+    const paper = side === 'wall' ? undefined : withOwn(paperDetailOf(p, m.seed), m.paper.id, p, side === 'back' ? v3(m.backColor) : own ?? v3(m.faceColor), () => grainOf(s.mesh));
     if (paper && p.metalness > 0) paper.crumple.slope *= FOIL_CRUMPLE;
-    if (paper && nature) (paper.nature = nature), (paper.white = white && { ...white, dabs: side === 'front' ? dabs : 0 }), side === 'front' && (paper.marks = marks);
+    if (paper && nature) (paper.nature = nature), (paper.white = white && { ...white, dabs: side === 'front' ? dabs : 0 }), side === 'front' && ((paper.marks = marks), (paper.waves = WAVES * (o.wear ?? 0)));
     return {
       thicknessMm: m.thicknessMm, tooth: 0, metal: p.metalness * FOIL_METAL,
       // as in three/material/index.ts: a glossy coating's sheen is not part of the paper's colour
@@ -205,7 +222,8 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
     };
   };
   // coloured card and copy paper are dyed all through: the scene's white core is for paper that is coloured on its skin only (its pieces know that already)
-  const through = s.kind === 'card' && DYED_THROUGH.has(m.paper.id), core = through ? v3(m.faceColor) : v3(m.coreColor), back = through ? v3(m.faceColor) : v3(m.backColor);
+  // (and a shape cut from a plain sheet has the sheet's colour at its cut, not that of the picture it was cut after)
+  const through = o.quality === 'photo' && ((s.kind === 'card' && DYED_THROUGH.has(m.paper.id)) || print === 'silhouette'), core = through ? v3(m.faceColor) : v3(m.coreColor), back = through ? v3(m.faceColor) : v3(m.backColor);
   const up = m.backUp ? 'back' : 'front';
   const upPbr = paperPbr(m.paper, up, { print });
   const face = s.kind === 'card' ? (o.cardPicture ?? null) : faceTexture(s, upPbr, o.quality === 'photo', shade, !!nature && !!own && !(m.tornBandMm > 0) && wideOf(boxOf(s)) > TRACED_MM && traced(m.seed, o.wear ?? 0));

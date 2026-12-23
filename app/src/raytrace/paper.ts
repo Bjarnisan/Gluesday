@@ -1,7 +1,9 @@
 /** The 3D paper material's own numbers and textures (three/material), in the form the tracer reads: both 3D modes show one paper. */
 import type { PaperPbr } from '../three/material/params';
 import { CRUMPLE_CELLS, FIBRE_TILE_MM, FORM_CELLS, TOOTH_CELLS, crumpleData, facetData, fibreData, formData, toothData } from '../three/material/textures';
-import type { RtPaper } from './scene';
+import { formTile, paperTile, reliefTile } from '../three/material/paperTiles';
+import type { PaperTypeId } from '../model/types';
+import { luminance, type RtPaper, type V3 } from './scene';
 
 /** Level 0 is n x n RGBA8; every further level averages 2 x 2 texels, down to 1 x 1. */
 export function mipChain(top: Uint8Array<ArrayBuffer>, n: number): Uint8Array<ArrayBuffer>[] {
@@ -33,6 +35,42 @@ export function paperLevels(): Uint8Array<ArrayBuffer>[][] {
 /** The same, made by a worker (photo/heavy.ts). */
 export async function paperLevelsFrom(make: () => Promise<Uint8Array<ArrayBuffer>[][]>): Promise<void> {
   if (!made) made = await make();
+}
+
+/** How many layers every paper shares (makePaperLevels); after them two for each paper with a structure of its own: relief, then clouds and strands. */
+export const SHARED_LAYERS = 5;
+const own = new Map<PaperTypeId, Uint8Array<ArrayBuffer>[][]>();
+/** Those two, with their levels. Made when a card first has such a paper. */
+export function ownLevels(id: PaperTypeId, flocMm: number): Uint8Array<ArrayBuffer>[][] {
+  let l = own.get(id);
+  if (!l) own.set(id, (l = [reliefTile(paperTile(id)!), formTile(paperTile(id)!, flocMm)].map((d) => mipChain(d, 1024))));
+  return l;
+}
+const shares = new Map<PaperTypeId, [number, number]>();
+/**
+ * What keeps the sheet at its own colour (three/material/paperTiles.ts tileTone is meant for the same, but takes the two copies of the tile for
+ * specks: crepe, which is all ridge and trough, came out 7 % too light). Here the two are laid over each other and counted.
+ */
+function toneOf(id: PaperTypeId, colour: V3, tint: V3, paleK: number, darkK: number): number {
+  let s = shares.get(id);
+  if (!s) {
+    const { pale, dark, single } = paperTile(id)!, under = single ? 0 : 0.85, n = pale.length;
+    s = [0, 0];
+    for (let i = 0; i < n; i += 3) {
+      const j = (i * 7919 + 4321) % n;
+      s[0] += Math.max(pale[i], under * pale[j]);
+      s[1] += Math.max(dark[i], under * dark[j]);
+    }
+    shares.set(id, (s = [(3 * s[0]) / n, (3 * s[1]) / n]));
+  }
+  const L = Math.max(luminance(colour), 1e-3);
+  return 1 / ((1 + paleK * s[0] * ((0.45 * (1 - L)) / L)) * (1 - darkK * s[1] * (1 - luminance(tint))));
+}
+/** The same sheet with the paper's own structure in it, if it has one. */
+export function withOwn(d: RtPaper, id: PaperTypeId, p: PaperPbr, colour: V3, grain: () => number): RtPaper {
+  const t = paperTile(id);
+  if (!t) return d;
+  return { ...d, own: id, grain: grain(), ownTone: toneOf(id, colour, p.fleckTint, d.lightFibres, d.darkFlecks), tooth: { ...d.tooth, tileMm: t.mm, slope: p.ownSlope } };
 }
 
 export function paperDetailOf(p: PaperPbr, seed: number): RtPaper {
