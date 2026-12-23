@@ -9,7 +9,7 @@
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { flag, gpuBlocked, log, reporter } from './lib.mjs';
+import { BASE, flag, gpuBlocked, log, reporter } from './lib.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const rep = reporter('edgeao-tape-mutations');
@@ -42,6 +42,8 @@ export const MUTATIONS = [
   { id: 'TM10', what: 'the ring ignores the receiver gap (a strip on a sheet sees the card)', target: SHD,
     from: 'float eoH = EO_TAPE_H + gapAll;', to: 'float eoH = EO_TAPE_H;', gates: ['T6'],
     known: 'the sheet scene lifts gap only a little; the strip height dominates; the vitest model covers the gap term' },
+  { id: 'TM11', what: 'one long side 0.02 darker than the other (every kind, whatever the light)', target: SHD,
+    from: 'ringAo *= 1.0 - u_eoClip.z * step(0.0, max(bd.x, bd.y));', to: 'ringAo *= 1.0 - u_eoClip.z * step(0.0, max(bd.x, bd.y)); ringAo += step(0.0, p.y) * (1.0 - cov) * step(abs(p.y), hw + 1.5) * 0.02 / max(0.05, u_eoAmb.g);', gates: ['T2'] },
 ];
 
 if (await gpuBlocked(rep, MUTATIONS.map((m) => [m.id, `${m.what} -> ${m.gates.join('/')} must FAIL`]))) { rep.done(); process.exit(0); }
@@ -50,7 +52,7 @@ const only = flag('only') && flag('only') !== true ? String(flag('only')).split(
 function run(mut) {
   const env = { ...process.env };
   if (mut) env.EDGEAO_MUTATION = JSON.stringify({ target: mut.target, from: mut.from, to: mut.to });
-  const args = [join(HERE, 'tape.mjs'), '--only', (mut ? mut.gates : ['T1', 'T2', 'T3', 'T4', 'T6', 'T7']).join(',')];
+  const args = [join(HERE, 'tape.mjs'), '--only', (mut ? mut.gates : ['T1', 'T2', 'T3', 'T4', 'T6', 'T7']).join(','), '--base', BASE];
   if (process.argv.includes('--force')) args.push('--force');
   const r = spawnSync(process.execPath, args, { env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 20 * 60 * 1000 });
   return `${r.stdout ?? ''}${r.stderr ?? ''}`;
