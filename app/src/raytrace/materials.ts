@@ -12,6 +12,8 @@ import type { TapeKind } from '../model/types';
 import { TOOTH_CELLS } from '../three/material/textures';
 import type { Sheet3D } from '../three/scene3d';
 import { backPage } from './matter/backPage';
+import { natureOf, whiteOf } from '../model/pulp';
+import { dabsOf, marksOf, pencilAt, traced } from './matter/nature';
 import { matterOf } from './matter/table';
 import { paperDetailOf } from './paper';
 import type { RtMaterial, RtPrint, RtTexture, V3 } from './scene';
@@ -32,6 +34,20 @@ function shadeOf(paper: Sheet3D['material']['paper'], seed: number, pale: number
   for (let k = 0; k < 4; k++) r(); // (there these four place the pattern)
   return 1 + (r() - 0.5) * 0.036 * gainOf(getPaperSurface(paper.id), lum, pale) * (1 - whiteness(pale));
 }
+
+/** x0, y0, x1, y1 of a sheet, mm, as the tracer sees it. */
+function boxOf(s: Sheet3D): [number, number, number, number] {
+  const b: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity], P = s.mesh.position;
+  for (let i = 0; i < P.length; i += 3) (b[0] = Math.min(b[0], P[i])), (b[1] = Math.min(b[1], P[i + 1])), (b[2] = Math.max(b[2], P[i])), (b[3] = Math.max(b[3], P[i + 1]));
+  return b;
+}
+
+const DYED_THROUGH: ReadonlySet<string> = new Set(['cardstock', 'printer', 'watercolor']);
+/** Photo quality: light that gets through a sheet of copy paper (80 g), one way. Over black it is 90 to 92 % as light as over a pile of itself (its opacity), which makes 0.15 to 0.17. */
+const COPY_T = 0.17;
+const wideOf = (b: readonly number[]): number => Math.min(b[2] - b[0], b[3] - b[1]);
+/** Smaller pieces get no pencil line: in the strokes of a letter two of them run side by side and look like a pattern. */
+const TRACED_MM = 22;
 
 const faces = new WeakMap<object, { key: string; tex: RtTexture }>();
 
@@ -61,12 +77,12 @@ export function tornBand(col: V3, core: V3, e: number, front: number, back: numb
 }
 
 /** The printed face of a piece: its print, the bare core along a torn edge, dark creases. Null = plain paper colour. */
-function faceTexture(s: Sheet3D, pbr: PaperPbr, photo = false, shade = 1): RtTexture | null {
+function faceTexture(s: Sheet3D, pbr: PaperPbr, photo = false, shade = 1, pencil = false): RtTexture | null {
   const m = s.material;
   if (!m.albedo) return null;
   const silhouette = s.piece ? resolvePrintMode(s.piece.look.paper, m.paper) === 'silhouette' : false;
   const page = photo && !m.backUp ? backPage(m.paper, m.thicknessMm, s.piece ? [hash01(s.piece.seed, s.piece.key, 'x') * 400, hash01(s.piece.seed, s.piece.key, 'y') * 400] : [0, 0], s.piece?.look.paper.showThrough) : null;
-  const key = [s.materialVersion, s.piece?.look.cut?.marginFill, m.mmPerTexel, m.tornBandMm, m.coreColor, m.backUp, silhouette, photo, page ? m.thicknessMm : 0, shade].join('|');
+  const key = [s.materialVersion, s.piece?.look.cut?.marginFill, m.mmPerTexel, m.tornBandMm, m.coreColor, m.backUp, silhouette, photo, page ? m.thicknessMm : 0, shade, pencil].join('|');
   const hit = faces.get(m.albedo);
   if (hit && hit.key === key) return hit.tex;
   const { width, height, data } = m.albedo;
@@ -112,6 +128,11 @@ function faceTexture(s: Sheet3D, pbr: PaperPbr, photo = false, shade = 1): RtTex
             b += (core[2] - b) * k;
           }
         }
+        if (pencil && f[4 * i] > 0) {
+          // (graphite: grey on pale paper, a dull trace on deep colours)
+          const k = 0.38 * pencilAt((i % width) * m.mmPerTexel, Math.floor(i / width) * m.mmPerTexel, f[4 * i] * m.mmPerTexel, m.seed);
+          if (k > 0.004) (r += (88 - r) * k), (g += (88 - g) * k), (b += (92 - b) * k);
+        }
         const dark = 1 - 0.35 * Math.min(1, Math.max(0, f[4 * i + 2]));
         r *= dark;
         g *= dark;
@@ -143,7 +164,7 @@ export interface SheetLook {
   face: RtTexture | null;
 }
 
-export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; tape?: ReadonlyMap<string, string>; quality?: 'live' | 'photo' }, onPads = false): SheetLook {
+export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; tape?: ReadonlyMap<string, string>; quality?: 'live' | 'photo'; card?: string; wear?: number; perfect?: boolean; bent?: number }, onPads = false): SheetLook {
   const m = s.material;
   // light from under a raised piece, blocked where a foam pad is, would draw the pads on its face: opaque paper lets none through
   const dense = onPads && isOpaqueSheet(m.paper, m.thicknessMm);
@@ -158,11 +179,17 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
   const own = s.piece && !m.backUp && (print === 'none' || print === 'silhouette') ? (print === 'none' && s.piece.albedo ? meanColor(s.piece) : v3(m.faceColor)) : undefined;
   const pale = own && paleness(...own), lum = own && 0.2126 * own[0] + 0.7152 * own[1] + 0.0722 * own[2];
   const shade = own ? shadeOf(m.paper, m.seed, pale!, lum!) : 1;
+  // what this sheet is like, and what happened to it (a card seen from above is one sheet: its front and what is glued to it do not share marks)
+  const sheet = own ?? (s.kind === 'card' ? v3(m.faceColor) : v3(m.backUp ? m.backColor : m.coreColor));
+  const nature = o.quality === 'photo' && o.card !== undefined && !o.perfect ? natureOf(o.card, m.paper.id, sheet) : undefined;
+  const marks = nature && marksOf(m.seed, boxOf(s), o.wear ?? 0, s.kind === 'card', own || s.kind === 'card' ? 1 - whiteness(paleness(...sheet)) : 0, o.bent);
+  const white = nature && whiteOf(m.paper.id, sheet, m.seed), dabs = white ? dabsOf(s.piece?.look.glue.type, m.thicknessMm, m.seed) : 0;
   const surface = (side: 'front' | 'back' | 'wall'): Omit<RtMaterial, 'color'> => {
     const p = paperPbr(m.gloss === m.paper.gloss ? m.paper : { ...m.paper, gloss: m.gloss }, side, { thicknessMm: m.thicknessMm, print, ...(side === 'front' ? { pale, lum } : {}) });
     const coated = p.coatSigmaUm > 0;
     const paper = side === 'wall' ? undefined : paperDetailOf(p, m.seed);
     if (paper && p.metalness > 0) paper.crumple.slope *= FOIL_CRUMPLE;
+    if (paper && nature) (paper.nature = nature), (paper.white = white && { ...white, dabs: side === 'front' ? dabs : 0 }), side === 'front' && (paper.marks = marks);
     return {
       thicknessMm: m.thicknessMm, tooth: 0, metal: p.metalness * FOIL_METAL,
       // as in three/material/index.ts: a glossy coating's sheen is not part of the paper's colour
@@ -172,20 +199,22 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
       coat: coated ? { sigmaUm: p.coatSigmaUm, alpha: p.coatRoughness ** 2, peelSlope: p.peelSlope, peelTileMm: TOOTH_CELLS * p.peelMm, waveSlope: p.waveSlope } : undefined,
       flakeMm: p.flakeMm,
       ...(p.flakeMm > 0 ? { metal: GLITTER_METAL } : {}),
-      transmit: side === 'wall' || dense ? 0 : p.transmittance,
+      transmit: side === 'wall' || dense ? 0 : o.quality === 'photo' && m.paper.id === 'printer' ? Math.max(p.transmittance, COPY_T) : p.transmittance,
       matter: matterOf(m.paper.id, side),
       paper,
     };
   };
+  // coloured card and copy paper are dyed all through: the scene's white core is for paper that is coloured on its skin only (its pieces know that already)
+  const through = s.kind === 'card' && DYED_THROUGH.has(m.paper.id), core = through ? v3(m.faceColor) : v3(m.coreColor), back = through ? v3(m.faceColor) : v3(m.backColor);
   const up = m.backUp ? 'back' : 'front';
   const upPbr = paperPbr(m.paper, up, { print });
-  const face = s.kind === 'card' ? (o.cardPicture ?? null) : faceTexture(s, upPbr, o.quality === 'photo', shade);
+  const face = s.kind === 'card' ? (o.cardPicture ?? null) : faceTexture(s, upPbr, o.quality === 'photo', shade, !!nature && !!own && !(m.tornBandMm > 0) && wideOf(boxOf(s)) > TRACED_MM && traced(m.seed, o.wear ?? 0));
   // (a silhouette and a back side are plain paper; the card's own picture is shown as it is)
   const printed = s.kind !== 'card' && face && !m.backUp && print !== 'silhouette' ? printOf(upPbr, v3(m.faceColor)) : undefined;
   return {
     front: { ...surface(up), color: v3(m.faceColor), print: printed },
-    back: { ...surface(m.backUp ? 'front' : 'back'), color: v3(m.backColor) },
-    wall: { ...surface('wall'), thicknessMm: 0.1, color: v3(m.coreColor) },
+    back: { ...surface(m.backUp ? 'front' : 'back'), color: back },
+    wall: { ...surface('wall'), thicknessMm: 0.1, color: core },
     face,
   };
 }
