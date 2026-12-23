@@ -501,6 +501,10 @@ There is no quick sketch of a standing card or a calendar: the frame shows a spi
 
 Only in photo quality (`RayTracer.create('photo')`); the live shader has nothing of it. All of it is in `raytrace/matter/`.
 
+**Old paper** (`matter/age.ts`, the Ageing of the card and of each piece): the photo never read it, so an old sheet was as new. Now it goes slowly from pale to
+brown, further along the edges, with damp stains, uneven fibres and specks. Strengths measured on photos of old kraft and of a tea-stained sheet; the numbers stand in
+the file. Missing: the live Ray traced view shows none of it.
+
 - **Which matter a body has** is one word, `RtMaterial.matter`, and one small table, `table.ts`. Whoever makes a new body picks a word.
 - **Light walks inside the sheet** (`body.ts`). It goes in, is turned at every fibre and comes out beside the point it went in, on the back,
   or through the cut edge. How often it is turned follows from how much light the paper type lets through. How much of each colour is lost

@@ -13,6 +13,7 @@ import { TOOTH_CELLS } from '../three/material/textures';
 import type { Sheet3D } from '../three/scene3d';
 import { backPage } from './matter/backPage';
 import { natureOf, whiteOf } from '../model/pulp';
+import { ageOf } from './matter/age';
 import { dabsOf, marksOf, pencilAt, traced, yDown } from './matter/nature';
 import { matterOf } from './matter/table';
 import { paperDetailOf, withOwn } from './paper';
@@ -181,7 +182,7 @@ export interface SheetLook {
   face: RtTexture | null;
 }
 
-export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; tape?: ReadonlyMap<string, string>; quality?: 'live' | 'photo'; card?: string; wear?: number; perfect?: boolean; bent?: number }, onPads = false): SheetLook {
+export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; tape?: ReadonlyMap<string, string>; quality?: 'live' | 'photo'; card?: string; wear?: number; perfect?: boolean; bent?: number; aged?: number }, onPads = false): SheetLook {
   const m = s.material;
   // light from under a raised piece, blocked where a foam pad is, would draw the pads on its face: opaque paper lets none through
   const dense = onPads && isOpaqueSheet(m.paper, m.thicknessMm);
@@ -203,6 +204,7 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
   const nature = o.quality === 'photo' && o.card !== undefined && !o.perfect ? natureOf(o.card, m.paper.id, sheet) : undefined;
   const marks = nature && marksOf(m.seed, boxOf(s), o.wear ?? 0, s.kind === 'card', own || s.kind === 'card' ? 1 - whiteness(paleness(...sheet)) : 0, o.bent).map(yDown);
   const white = nature && whiteOf(m.paper.id, sheet, m.seed), dabs = white ? dabsOf(s.piece?.look.glue.type, m.thicknessMm, m.seed) : 0;
+  const much = o.quality === 'photo' ? (s.kind === 'card' ? o.aged : s.piece?.look.paper.aging) : 0, age = much ? ageOf(much, boxOf(s)) : undefined;
   const surface = (side: 'front' | 'back' | 'wall'): Omit<RtMaterial, 'color'> => {
     const p = paperPbr(m.gloss === m.paper.gloss ? m.paper : { ...m.paper, gloss: m.gloss }, side, { thicknessMm: m.thicknessMm, print, lpi, ...(side === 'front' ? { pale, lum } : {}) });
     const coated = p.coatSigmaUm > 0;
@@ -220,6 +222,7 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
       ...(p.flakeMm > 0 ? { metal: GLITTER_METAL } : {}),
       transmit: side === 'wall' || dense ? 0 : o.quality === 'photo' && m.paper.id === 'printer' ? Math.max(p.transmittance, COPY_T) : p.transmittance,
       matter: matterOf(m.paper.id, side),
+      ...(age ? { age } : {}),
       paper,
     };
   };
