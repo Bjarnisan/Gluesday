@@ -5,8 +5,8 @@
  *   node tests/budget/bundle.mjs            table of app/dist (raw + gzip per file), compare with golden/bundle.json
  *   node tests/budget/bundle.mjs --record   write golden/bundle.json (--force to overwrite)
  *
- * No NFR row states an absolute bundle ceiling (checked 21 Dec), so the gate is the golden x 1.10 for the JS total,
- * the main chunk and the whole dist (gzip), and nothing is invented as an NFR number. Source maps (.map) are listed but
+ * Gate: the golden x 1.10 for the JS total, the main chunk and the whole dist (gzip), and the absolute ceiling of the main
+ * chunk, 350 KB gzip (set 23 Dec from the backlog; the same ceiling as tests/budget/bundleSize.test.ts, which vitest runs). Source maps (.map) are listed but
  * left out of the totals: they are not downloaded by the app.
  * Run `npm run build` first.
  */
@@ -21,6 +21,7 @@ const argOf = (k) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i 
 const DIST = argOf('dist') ? resolve(argOf('dist')) : resolve(HERE, '..', '..', 'dist'); // --dist <dir>: measure a scratch build (never touches app/dist)
 const GOLDEN = join(HERE, 'golden', 'bundle.json');
 const MARGIN = 1.1;
+const MAIN_GZIP_LIMIT_BYTES = 350 * 1024; // absolute ceiling of the main chunk, golden or not
 const has = (k) => argv.includes(`--${k}`);
 
 const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
@@ -60,6 +61,9 @@ console.log(`\ntotal (no maps) ${(m.totalRawBytes / 1048576).toFixed(2)} MB raw,
 console.log(`js ${(m.jsRawBytes / 1048576).toFixed(2)} MB raw / ${(m.jsGzipBytes / 1048576).toFixed(2)} MB gzip; css ${kb(m.cssRawBytes).trim()} KB / ${kb(m.cssGzipBytes).trim()} KB; main chunk ${kb(m.mainChunkRawBytes).trim()} KB / ${kb(m.mainChunkGzipBytes).trim()} KB; source maps ${(m.sourceMapBytes / 1048576).toFixed(2)} MB (not shipped to users)`);
 
 let code = 0;
+const mainOk = m.mainChunkGzipBytes <= MAIN_GZIP_LIMIT_BYTES;
+console.log(`main chunk ceiling ${MAIN_GZIP_LIMIT_BYTES / 1024} KB gzip: ${mainOk ? 'ok' : `OVER by ${kb(m.mainChunkGzipBytes - MAIN_GZIP_LIMIT_BYTES).trim()} KB`}`);
+if (!mainOk && !has('record')) code = 1;
 if (has('record')) {
   if (existsSync(GOLDEN) && !has('force')) {
     console.error(`${GOLDEN} exists: pass --force`);
@@ -75,7 +79,7 @@ if (has('record')) {
   if (bad.length) {
     console.log('OVER BUDGET:\n  ' + bad.join('\n  '));
     code = 1;
-  } else console.log('bundle gate: ok (golden x 1.10; no absolute NFR ceiling exists)');
+  } else console.log('bundle gate: ok (golden x 1.10)');
 } else console.log('no golden; run with --record');
 process.exit(code);
 
