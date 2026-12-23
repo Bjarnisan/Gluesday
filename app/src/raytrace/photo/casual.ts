@@ -13,6 +13,8 @@ import type { ShotLight } from './light';
 export interface Take {
   n: number;
   words: readonly (readonly number[])[];
+  /** All of the shot but where the camera is: that stays as asked for, to compare with a real photo taken from there. */
+  still?: boolean;
 }
 
 type Range = readonly [number, number];
@@ -96,7 +98,7 @@ export function casual(a: PhotoAngle, id: string, take: number, card: { w: numbe
 const uneven = (u: number): number => (u < 0.47 ? mix([0.08, 0.4], u / 0.47) : mix([0.55, 1], (u - 0.47) / 0.53)); // (the second lamp, places/second.ts, takes some of it back)
 export function lightOf(id: string, take: number): ShotLight {
   const u = dice(hash32(hashed(id), 77), take), hard = take ? (u(5) < 0.5 ? mix([0, 0.35], 2 * u(5)) : mix([0.6, 1], 2 * u(5) - 1)) : mix([0.75, 1], u(5));
-  return { high: mix([0.1, 1], u(0)), loss: take ? uneven(u(1)) : mix([0.5, 0.8], u(1)), turn: mix([-0.55, 0.5], u(2)), room: mix([0.1, 0.42], u(3) ** 1.5) * (1 - 0.65 * hard), tint: mix([-1.6, 1.4], u(4)), hard };
+  return { high: mix([0.1, 1], u(0)), loss: take ? uneven(u(1)) : mix([0.5, 0.8], u(1)), turn: mix([-0.55, 0.5], u(2)), room: mix([0.1, 0.42], u(3) ** 1.5) * (1 - 0.85 * hard), tint: mix([-1.6, 1.4], u(4)), hard };
 }
 
 /** How little light the phone has to work with: grain. */

@@ -96,6 +96,8 @@ export interface ShotLight {
   /** How hard the main light is, 0..1: smaller (a window further off, a bare bulb), lower, and less that fills from the wall across or from a studio's other lamps. It is what draws the
    *  dark line under every piece that does not lie quite flat: beside pieces on real cards a fifth of the edges are deep in shadow. */
   hard?: number;
+  /** How much of its second light (places/second.ts) a shot has, times what it would have; 0: none at all. */
+  second?: number;
   /** Share of the light that comes from the room, without a direction: ROOM_SHARE beside a window, 0.4 in the middle of a bright room. */
   room?: number;
   /** The colours of window and room, times: 1 a warm window in a cool room, -1 the other way round (a grey sky, wood and lamps indoors). In
@@ -178,10 +180,21 @@ export function placeLamps(rig: RigGpu, mid: V3, shot: ShotLight = { high: 1, lo
   if (rig.classic && seen[0]) seen[0] = { ...seen[0], kind: 'window', half: Math.max(seen[0].half, 0.35) };
   let white = 0;
   const day = seen[0]?.kind === 'window', hard = shot.hard ?? 0;
+  // what a white sheet shows of each. In a hard shot the wall across and a studio's other lamps give less, and the main light what they lose: the sheet
+  // stays as light as it was. (Three soft lamps overhead shine under every piece: of the edges on a real card 40 % are darker than half, with them 6 %, without 27 %)
+  const flats = seen.map((l, i) => { const k = i > 0 && l.kind === 'window' ? 0.35 : 1; return [0, 1, 2].map((c) => rig.col[4 * i + c] * k) as V3; });
+  let lost = 0;
+  if (hard && seen[0]?.kind !== 'flash') seen.forEach((l, i) => {
+    if (!i || (l.kind !== 'window' && l.kind !== 'softbox')) return;
+    const less = (l.kind === 'window' ? 0.7 : 0.92) * hard;
+    lost += less * luminance(flats[i]);
+    flats[i] = flats[i].map((x) => x * (1 - less)) as V3;
+  });
+  if (lost && luminance(flats[0]) > 1e-4) flats[0] = flats[0].map((x) => x * (1 + lost / luminance(flats[0]))) as V3;
   seen.forEach((l, i) => {
     // a second "window" is the light that comes back from the room on the other side: a wall, and the room here gives part of it itself
     const wall = i > 0 && l.kind === 'window';
-    const flat = [0, 1, 2].map((c) => rig.col[4 * i + c] * (wall ? 0.35 : 1) * (wall || (i > 0 && l.kind === 'softbox') ? 1 - 0.7 * hard : 1)) as V3; // what a white sheet shows of it
+    const flat = flats[i];
     if (luminance(flat) < 1e-4) return;
     white += luminance(flat);
     if (l.kind === 'sun') {
