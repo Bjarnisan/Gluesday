@@ -18,7 +18,7 @@ import { getPaperType } from '../../model/papers';
 import { captureFinish, captureFor } from '../../model/capture';
 import type { GlueTypeId, Layer, LookOverrides, PaperTypeId, Project, ShapeKind, TapeKind, Vec2 } from '../../model/types';
 import { ornamentPhoto, treePhoto } from '../testImages';
-import { clearHotSim, laySlow, layWorkers, setHotSimOff } from '../../glue/hotSim/cache';
+import { clearHotSim, laySlow, layWorkers, quickShape, setHotSimOff } from '../../glue/hotSim/cache';
 import { solveStrokeQuick, strokeJob, type StrokeJob } from '../../glue/hotSim/stroke';
 
 const DPI = 300;
@@ -268,6 +268,19 @@ export const scenes: Record<string, SceneFn> = {
     for (let i = 0; i < 12; i++) jobs.push(strokeJob([[0, 0], [20 + 4 * i, 3 * (i % 4)]], 3 + (i % 3), skill, 200 + i).job);
     for (let i = 0; i < 6; i++) jobs.push(strokeJob([[0, 0], [15 + 3 * i, 0], [15 + 3 * i, 12], [40 + 4 * i, 12]], 4 + (i % 2), skill, 300 + i).job);
     clearHotSim();
+    // the live way: all 30 asked for at once (a project being opened), worked out in the worker; the page must stay free meanwhile
+    const tl = performance.now();
+    let gap = 0, last = tl, watching = true;
+    const beat = (): void => { if (!watching) return; const now = performance.now(); gap = Math.max(gap, now - last); last = now; if (watching) setTimeout(beat, 0); };
+    beat();
+    const first = jobs.filter((j) => quickShape(j)).length;
+    await new Promise<void>((done) => {
+      const look = (): void => (jobs.every((j) => quickShape(j)) ? done() : void setTimeout(look, 5));
+      look();
+    });
+    watching = false;
+    const liveMs = performance.now() - tl;
+    clearHotSim();
     const tq = performance.now();
     for (const j of jobs) solveStrokeQuick(j);
     const quickMs = performance.now() - tq, told: string[] = [], t0 = performance.now();
@@ -275,7 +288,8 @@ export const scenes: Record<string, SceneFn> = {
     const say = document.createElement('div');
     say.style.cssText = 'color:#fff;font:13px monospace;padding:10px;white-space:pre-wrap';
     say.textContent = `30 strokes, skill ${skill}, ${layWorkers(navigator.hardwareConcurrency)} workers of ${navigator.hardwareConcurrency} cores\n` +
-      `quick, one after the other: ${quickMs.toFixed(0)} ms\nslow, clock time: ${((performance.now() - t0) / 1000).toFixed(1)} s; laid slowly ${r.slow}, fell back to quick ${r.quick}, stopped ${r.stopped}\n` + told.join('\n');
+      `live (quick, in the worker, all asked at once): ${first} there at once, all 30 after ${liveMs.toFixed(0)} ms; longest the page did not answer: ${gap.toFixed(0)} ms\n` +
+      `quick, one after the other on the page: ${quickMs.toFixed(0)} ms\nslow, clock time: ${((performance.now() - t0) / 1000).toFixed(1)} s; laid slowly ${r.slow}, fell back to quick ${r.quick}, stopped ${r.stopped}\n` + told.join('\n');
     document.getElementById('stage')!.appendChild(say);
     return [];
   },
