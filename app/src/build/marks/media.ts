@@ -5,6 +5,7 @@
  * Per stroke: a footprint pass (coverage, across-tip position, arc length), then the medium decides how much of it
  * sticks, given the paper's height at each pixel. A last pass bakes the relief and shine of wax and paint.
  */
+import { isWatercolour } from '../../model/papers';
 import type { PaperType } from '../../model/types';
 import { hash01 } from '../../render/util';
 import { mulberry32 } from '../../util/random';
@@ -59,7 +60,7 @@ function noise2(seed: number): (x: number, y: number) => number {
 }
 
 /** How deep the valleys are, for dry media: smooth stock lets wax cover nearly everything. */
-const PAPER_ROUGH: Record<string, number> = { 'glossy-photo': 0.05, cardstock: 0.45, printer: 0.4, construction: 0.85, kraft: 0.75, watercolor: 1, cardboard: 0.8, parchment: 0.6, newspaper: 0.55, recycled: 0.65, crepe: 1, washi: 0.6 };
+const PAPER_ROUGH: Record<string, number> = { 'glossy-photo': 0.05, cardstock: 0.45, printer: 0.4, construction: 0.85, kraft: 0.75, watercolor: 1, cardboard: 0.8, parchment: 0.6, newspaper: 0.55, recycled: 0.65, crepe: 1, washi: 0.6, laid: 0.45, linen: 0.6, greyboard: 0.7, 'watercolor-smooth': 0.5, 'watercolor-rough': 1.3 };
 
 interface Foot {
   x0: number;
@@ -309,7 +310,7 @@ function prepare(w: number, h: number, ox: number, oy: number, pxPerMm: number, 
   const offx = hash01(seed, key, 'x') * 400, offy = hash01(seed, key, 'y') * 400;
   const sample = toothSampler(paper.fiberScaleMm, [Math.cos(grainAngle), Math.sin(grainAngle)]);
   const t: ToothSample = { tooth: 0, fib: 0, cell: 0 };
-  const cellW = paper.id === 'watercolor' ? 0.6 : 0.15;
+  const cellW = isWatercolour(paper.id) ? 0.6 : 0.15;
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
       sample((i + 0.5) / pxPerMm + offx, (j + 0.5) / pxPerMm + offy, t);

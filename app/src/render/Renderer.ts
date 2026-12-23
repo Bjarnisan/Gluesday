@@ -42,7 +42,7 @@ import { isWorkingView } from '../engine/workingView';
 import type { DeskTop } from '../desk/top';
 import type { WorkSurface } from './workSurface';
 import { facetData } from '../three/material/noise';
-import { paperTile, standardTile, tileTone } from '../three/material/paperTiles';
+import { drawnOnce, paperTile, standardTile, tileTone } from '../three/material/paperTiles';
 import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS, PAPER2_BAKE_FS, PRESENT_FS, PRESENT_VIEW_FS, PRESENT_VS } from './shaders/finish';
 import { LOOK_EXPORT_FS, PRESENT_LOOK_FS, PRESENT_LOOK_VIEW_FS } from './shaders/screenLook';
 import { lookTimeFor, screenLookFor, type ScreenLook } from './capture/screenLook';
@@ -89,6 +89,7 @@ import { spillRelief } from '../spill/relief';
 import { cardSheet, type CardSheet } from '../sheet/card';
 import type { LiftedCorner } from '../sheet/sheet';
 import { meanColor } from '../build/pieceColour';
+import { cardColour, sheetColour, sheetNature, type SheetNature } from '../sheet/nature';
 import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from './sheetDraw';
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
 import { CORNER_KEEP_FS, CornerKeep, type Box4 } from './cornerKeep';
@@ -264,6 +265,8 @@ export interface Region {
 
 const SURFACE_ID: Record<string, number> = { none: 0, wood: 1, 'cutting-mat': 2, linen: 3, 'kraft-desk': 4, felt: 5 };
 const LIFT_MM = 3.0;
+/** Flocs (model/pulp.ts) in this renderer's cloud texture: its strength per share, and its largest cell against the size of a floc. */
+const FLOC_SUM = 6.2, FLOC_CELL = 1;
 /** Largest diffusion radius (mm) of what is seen through a translucent paper. */
 const FROST_MAX_MM = 3.5;
 /** Largest neighbourhood (mm) the SCENE passes read in screen space (the frost of translucent papers reads acc). */
@@ -1929,6 +1932,7 @@ export class Renderer {
     tex: { strength: number; grain: [number, number] },
     thickSeed?: number, // per-piece caliper variation (render/thickness.ts); absent = the paper's constant
     own?: readonly [number, number, number] | null, // linear colour of an unprinted sheet where it is not `base` (a yellow star on white stock)
+    nature?: SheetNature, // what this sheet is like among others of its kind (model/pulp.ts)
   ): void {
     const surf = getPaperSurface(paper.id);
     const { skill: regLadder } = cut; // a LADDER value: printRegistrationScale takes the ladder (render/thickness.ts)
@@ -1969,6 +1973,10 @@ export class Renderer {
     // (a tile of its own covers more of the sheet than the shader reckons with: the sheet keeps its colour)
     const keep = 1 / tileTone(paper.id, own ?? [base[0] ** 2.2, base[1] ** 2.2, base[2] ** 2.2], surf.fleckTint, surf.albedo[1] * ts, surf.albedo[2] * ts);
     const light = Math.min(1, Math.max(0, (baseLum - 0.3) / 0.5));
+    // how uneven its pulp is, through the part that is plain light and dark (lightK: its sign does not matter, near 0 there is little to see)
+    const lightK = light * light * (3 - 2 * light) * (1 - plain) - 0.42 * gain * plain;
+    const flocs = nature ? (FLOC_SUM * nature.share * lightK) / (lightK * lightK + 0.01) : 0;
+    const formW = surf.whiteFormation + (0.35 * form - surf.whiteFormation) * plain;
     const hairK = 0.5 + 0.5 * Math.min(1, Math.max(0, (baseLum - 0.01) / 0.09));
     p.f('u_base', Math.min(base[0] * tone, 1), Math.min(base[1] * tone, 1), Math.min(base[2] * tone, 1))
       .f('u_coreC', core[0], core[1], core[2])
@@ -1994,12 +2002,14 @@ export class Renderer {
       // reflections from the room map (glossy photo, magazine, wrapping, foil, glitter); only acts when u_envOn
       .f('u_envTap', gloss >= 0.3 || (paper.metallic ?? 0) > 0 || (paper.sparkle ?? 0) > 0 ? 1 : 0)
       .f('u_surfH', hT, hF, hK, hC)
+      .f('u_warpMm', surf.formMm)
+      .f('u_twoTaps', drawnOnce(paper.id) ? 0 : 1)
       .f('u_surfHd', hT * mtf(1.3), hF * mtf(0.15), hK * mtf(0.35), hC * mtf(1.7))
-      .f('u_surfA', form * ts, (paleFibresOf(surf, pale) / gain) * ts, surf.albedo[2] * ts, surf.albedo[3] * ts)
-      .f('u_surfA2', toothOf(surf, pale) * ts, (surf.whiteFormation + (0.35 * form - surf.whiteFormation) * plain) * ts, surf.glossMottle, surf.peel)
-      .f('u_mottle', 1 - 0.7 * plain, light * light * (3 - 2 * light) * (1 - plain) - 0.42 * gain * plain, grainOf(surf, pale) / Math.max(toothOf(surf, pale), 1e-6), shade * keep)
-      .f('u_fine', specksOf(surf, pale, gain) * ts, fineOf(surf, plain))
-      .f('u_formMm', surf.formMm)
+      .f('u_surfA', form * (nature?.clouds ?? 1) * ts, (paleFibresOf(surf, pale) / gain) * (nature?.fibres ?? 1) * ts, surf.albedo[2] * ts, surf.albedo[3] * (nature?.clouds ?? 1) * ts)
+      .f('u_surfA2', toothOf(surf, pale) * (nature?.grain ?? 1) * ts, (Math.abs(flocs) > formW ? flocs : formW) * ts, surf.glossMottle, surf.peel)
+      .f('u_mottle', 1 - 0.7 * plain, lightK, grainOf(surf, pale) / Math.max(toothOf(surf, pale), 1e-6), shade * keep)
+      .f('u_fine', specksOf(surf, pale, gain) * (nature?.fibres ?? 1) * ts, fineOf(surf, plain))
+      .f('u_formMm', nature ? FLOC_CELL * nature.mm : surf.formMm)
       .f('u_grainV', tex.grain[0], tex.grain[1])
       .f('u_pattern', pat ? PATTERN_ID[pat.kind] : 0, pat?.pitchMm ?? 1, (pat?.slope ?? 0) * rs)
       .f('u_patShape', ...(pat ? PATTERN_SHAPE[pat.kind].shape : PATTERN_SHAPE.laid.shape))
@@ -2273,7 +2283,7 @@ export class Renderer {
       this.setPaper(cp, cardPaper, bgp.paper, { tool: edge, skill: CARD_EDGE_SKILL, roughness: 0.2 }, base, print, {
         strength: project.finish.paperTexture ?? 1,
         grain: W >= H ? [1, 0] : [0, 1],
-      });
+      }, undefined, null, sheetNature(project, cardPaper.id, cardColour(img ? bgp.paper.tint ?? cardPaper.baseColor : bgp.color)));
       // edge fibres of the card's own cut edge (only with the table shown: nothing exists beyond the card without it);
       // the quad grows by the hairs' reach
       const cardFib = this.edgeFibreParams(project, cardPaper, edge, CARD_EDGE_SKILL, onSurface);
@@ -3064,10 +3074,11 @@ export class Renderer {
     // so the grain turns with the layer (the paper is cut first, then rotated when glued)
     const ga = paperGrainAngle(piece, (hash01(rl.layer.id, 'grain') < 0.5 ? 0 : Math.PI / 2) + (hash01(rl.layer.id, piece.key, 'gw') - 0.5) * 0.07);
     const lip = look.paper.clearFilm ? 0 : look.cut.punched ? bladeLip('punch', look.cut.skill) : look.cut.tool === 'knife' ? bladeLip('knife', look.cut.skill) : 0;
+    const own = print === 'none' ? meanColor(piece) : null;
     this.setPaper(prog, paper, look.paper, { ...look.cut, lip }, base, print, {
       strength: project.finish.paperTexture ?? 1,
       grain: [Math.cos(ga), Math.sin(ga)],
-    }, hash01(piece.seed, piece.key, 'caliper'), print === 'none' ? meanColor(piece) : null);
+    }, hash01(piece.seed, piece.key, 'caliper'), own, sheetNature(project, paper.id, sheetColour(paper, print, own, fillTint ?? look.paper.tint ?? paper.baseColor)));
     const imp = this.pieceImperf(project, rl, piece, print, mmPerTex);
     setImperfections(prog, imp, scratchGlint(imp, rot, light.dir));
     kit.drawQuad();
