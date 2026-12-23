@@ -57,6 +57,13 @@
 .cs-name {
   color: var(--ui-ink);
 }
+.cs-edge {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  margin: 0 0 8px;
+  line-height: 1.35;
+}
 .cs-own {
   display: flex;
   flex-wrap: wrap;

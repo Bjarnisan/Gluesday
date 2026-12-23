@@ -36,7 +36,7 @@ export function useRenderModeSync(): void {
     const name = renderModeDef(wanted)?.label ?? wanted;
     say(`Renderer: getting ${name} ready`);
     void engine.setRenderMode(wanted).then((r) => {
-      if (r.ok) say(notShown(useStore.getState().project, wanted) ?? `Renderer: ${name}`);
+      if (r.ok) say(notShown(useStore.getState().project) ?? `Renderer: ${name}`);
       else if (engine.getModeStatus().error) say(`${name} cannot be used: ${r.reason}`);
     });
   }, [wanted]);

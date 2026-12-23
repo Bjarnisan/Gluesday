@@ -114,7 +114,7 @@ const SLACK: Readonly<Partial<Record<GlueTypeId, number>>> = { 'glue-stick': 1, 
 const PEEL = 0.075, CURL_MM = 48;
 
 export const LIFE: PhotoShape = {
-  key: 'life26',
+  key: 'life27',
   cellMm: 0.2,
   // (the one sheet of all render modes; it takes the place of the scene's own small bow)
   bow(project, W, H) {
@@ -212,12 +212,12 @@ export const LIFE: PhotoShape = {
     const folds = longFolds(p, mm, smooth(0.12, 0.5, wet) * Math.min(1.2, messy) * smooth(18, 45, short), Math.min(1, 0.45 + 1.2 * soft), lean);
     // the glue itself is no even film: thicker here and there, more so from a clumsy hand
     const film = foam ? 0 : 0.045 * Math.max(0, messy - 0.1);
-    // pressed down in the middle only: a long stretch of the rim, never all of it, stands a few tenths of a mm up. In reference 08
+    // pressed down in the middle only: a long stretch of the rim, never all of it, stands up by about a mm. In reference 08
     // kids-cutout-collage-flowers half of the edge that looks away from the light has a shadow 1 to 2 mm wide
     const lift = Math.min(1, Math.max(0, look.glue.lift)), slack = unit(p.seed, p.key, 'slack') < byLevel([0.8, 0.7, 0.5, 0.2, 0], skill)
-      ? (SLACK[look.glue.type] ?? 0) * (0.35 + 0.65 * unit(p.seed, p.key, 'slack-by')) * byLevel([1.3, 1.15, 1, 0.6, 0], skill) * Math.min(1, lift / 0.05) * (1 + 0.6 * lift) * (0.4 + 0.6 * big) : 0;
+      ? (SLACK[look.glue.type] ?? 0) * (0.6 + 1.1 * unit(p.seed, p.key, 'slack-by')) * byLevel([1.3, 1.15, 1, 0.6, 0], skill) * Math.min(1, lift / 0.05) * (1 + 0.6 * lift) * (0.4 + 0.6 * big) : 0;
     // (its middle stays down: a letter is all rim)
-    const band = Math.min(reach, 0.7 * deepOf(p, mm)), stands = Math.min(slack, 0.12 * band);
+    const band = Math.min(reach, 0.7 * deepOf(p, mm)), stands = Math.min(slack, 0.17 * band);
     // teeth, points and thin arms: the stick is run over the broad part, so nearly every tip is free, and each stands up by its own amount
     const some = (SLACK[look.glue.type] ?? 0) * byLevel([1.3, 1.2, 1, 0.5, 0], skill) * Math.min(1, lift / 0.05) * (0.8 + 1.2 * lift) * yields;
     const tips = some > 0 ? tipsOf(p, mm, (n) => (unit(p.seed, p.key, 'tip', n) < byLevel([0.05, 0.1, 0.15, 0.6, 1], skill) ? 0 : some * (0.35 + 0.8 * unit(p.seed, p.key, 'tip-by', n)))) : null;

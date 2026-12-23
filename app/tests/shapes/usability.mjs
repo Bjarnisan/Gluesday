@@ -46,6 +46,18 @@ await withDemo({ width: 1440, height: 900, attempts: 1 }, async ({ page, errors 
   await heart.click();
   await shot('heart');
   step('one click makes a heart', (await project()).shape === 'heart');
+  // (the words at the bottom are gone: does one see that, and what to do?)
+  await page.waitForTimeout(500);
+  const line = page.locator('.cs-edge'), inside = page.getByRole('button', { name: 'Move them inside' });
+  step('it says that pieces are cut off', (await line.count()) > 0 && /\d+ pieces are cut off by the edge/.test(await line.innerText()), (await line.count()) ? (await line.innerText()).replace(/\n/g, ' / ') : 'nothing');
+  step('the button for it is in view', (await inside.count()) > 0 && (await seen(inside)));
+  if (await inside.count()) await inside.click();
+  await page.waitForTimeout(900);
+  await shot('moved-inside');
+  step('one click brings them all in, and the line goes', (await line.count()) === 0);
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(900);
+  step('one Ctrl+Z puts them back', (await line.count()) > 0 && (await project()).shape === 'heart');
   await page.keyboard.press('Control+z');
   await idle();
   let p = await project();
