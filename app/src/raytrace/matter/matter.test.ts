@@ -147,8 +147,9 @@ describe('which matter a body has', () => {
     const base = { color: [1, 1, 1], transmit: 0, thicknessMm: 0.1 } as unknown as RtMaterial;
     const rows = matterRows([{ ...base, matter: 'glue-dry' }, { ...base, matter: 'tape-masking' }], ['coarse', 'fine']);
     expect([rows[0], rows[MATTER_FLOATS]]).toEqual([2, 3]);
-    // (what light goes into bends it; dye in the paper, loose flakes and loose fibres are no bodies)
-    for (const m of Object.values(CLEAR)) if (m.kind !== 'dye' && m.kind !== 'chips' && m.kind !== 'wool') expect(m.ior).toBeGreaterThan(1.3);
+    // (what light goes into bends it; dye in the paper, loose flakes and loose fibres are no bodies, and a bubble is the glue round it turned about)
+    expect(CLEAR['glue-air'].ior * CLEAR['glue-hot'].ior).toBeCloseTo(1, 9);
+    for (const m of Object.values(CLEAR)) if (m !== CLEAR['glue-air'] && m.kind !== 'dye' && m.kind !== 'chips' && m.kind !== 'wool') expect(m.ior).toBeGreaterThan(1.3);
     const hides = (id: 'glue-dry' | 'glue-wet', mm: number): number => 1 - Math.exp(-CLEAR[id].milk * mm);
     expect(hides('glue-dry', 1.5)).toBeLessThan(0.05);
     expect(hides('glue-wet', 0.4)).toBeGreaterThan(0.95);
