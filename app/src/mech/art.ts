@@ -13,14 +13,14 @@ import { captureFor, withCapture } from '../model/capture';
 import { candleLit, isOfTheCard } from '../model/candle';
 import { groupIndex } from '../model/groups';
 import { isPins } from '../craftbox/pins';
-import { resolveLook } from '../model/look';
 import type { ID, Layer, Project, Vec2 } from '../model/types';
 import { punchPart } from './burnt';
 import { apply, gain, inv, mul, scaling, type Mat } from './frames';
 import type { Box } from './make';
 import type { PartConfig, PlayerConfig } from './player';
 import { boxOfRings, isThere, resolveMechanisms, type Geo, type Mech, type Resolved } from './resolve';
-import { MAIN_PART, STILL_PARTS } from './tag';
+import { mechConfigs, skillOf } from './left';
+import { STILL_PARTS } from './tag';
 
 export interface Art {
   config: PlayerConfig;
@@ -212,18 +212,17 @@ async function paint(project: Project, o: ArtOptions): Promise<Art | null> {
       order.push({ part: parts.length - 1 });
     }
 
-    const main = p.layers.find((l) => l.moves && !l.moves.on && l.moves.part === MAIN_PART[l.moves.kind] && l.moves.id === r.mechs[0].id)!;
     const { azimuthDeg, elevationDeg } = p.lighting;
     const light = lightVector(azimuthDeg, Math.max(38, elevationDeg));
     const config: PlayerConfig = {
       v: 1,
       w: p.canvas.widthPx / k,
       h: p.canvas.heightPx / k,
-      skill: resolveLook(p, main).cut.skill ?? 0.5,
+      skill: skillOf(p, r),
       light,
       order,
       parts,
-      mechs: r.mechs.map((m) => ({ kind: m.kind, name: m.name, seed: m.seed, frame: mul(toMm, m.frame), len: m.len, wid: m.kind === 'wheel' ? m.len * 2 : m.wid, travel: m.travel, stops: m.stops, up: m.up, hold: m.hold })),
+      mechs: mechConfigs(r, k),
     };
     return { config, pictures, resolved: r };
 

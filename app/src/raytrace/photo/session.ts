@@ -4,6 +4,7 @@
  */
 import { createOffscreenEngine } from '../../engine/offscreen';
 import type { PixelImage } from '../../engine/renderModes';
+import type { Left } from '../../mech/left';
 import { PAGE_IDS, pageProject, type PageId } from '../../model/pages';
 import type { Project } from '../../model/types';
 import type { RenderInput } from '../../render/contracts';
@@ -28,8 +29,9 @@ export interface PhotoStudio {
 
 /** Cuts and glues the copy once; any number of photos can then be taken of it, one after the other. `needs`: a guess at what the shader
  *  must know; a wrong one costs time, never a part of the picture. `desk`: the mat the card lies on in the straight-down view.
- *  `shot`: a folding card is photographed folded, so; without it the page that is open lies there as one sheet. */
-export async function openStudio(project: Project, needs?: ReturnType<typeof needsOfCard>, desk?: WorkSurface, shot?: CardShot | null): Promise<PhotoStudio> {
+ *  `shot`: a folding card is photographed folded, so; without it the page that is open lies there as one sheet. `doors`: how far each door of
+ *  the page that is open stands open (mech/left.ts asLeft). */
+export async function openStudio(project: Project, needs?: ReturnType<typeof needsOfCard>, desk?: WorkSurface, shot?: CardShot | null, doors: Left = {}): Promise<PhotoStudio> {
   const pages = shot && project.opening ? PAGE_IDS.map((page) => pageProject(project, page)) : null;
   needs ??= pages ? new Set(pages.flatMap((p) => [...needsOfCard(p, true)])) : needsOfCard(project);
   tracerSoon(needs); // (the driver builds the shader meanwhile)
@@ -43,7 +45,8 @@ export async function openStudio(project: Project, needs?: ReturnType<typeof nee
     const studio = renderer as RayRenderer;
     const inputs = pages && (await off.engine.renderInputs(pages));
     const folded = inputs && { project, shot: shot!, pages: Object.fromEntries(PAGE_IDS.map((page, i) => [page, inputs[i]])) as Record<PageId, RenderInput> };
-    studio.photoSoon(project, off.engine.whenWarm(), needs, desk, folded ?? undefined);
+    const ajar = Object.keys(doors).length ? await Promise.all([import('../../mech/left'), import('../../mech/art')]).then(([l, a]) => l.openDoors(project, a.geoOf(off.engine, project), doors)) : [];
+    studio.photoSoon(project, off.engine.whenWarm(), needs, desk, folded ?? undefined, ajar);
     return { take: (angle, size, on) => studio.photo(input, angle, size, on), pose: (to) => studio.photoPose(to), close: () => off.dispose() };
   } catch (e) {
     off.dispose();

@@ -89,8 +89,9 @@ const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
  * `lightX` < 0: the light comes from the left; then the camera stands a little to the left as well, else the other way round: the light
  * falls across the card and shows how it lies, and the table has its sheen at the top. Against a low light it glares and the colours go
  * pale; from further round the sheen is gone.
- * `reach`: the box around the card and what sticks out of it (model/cardShapes.ts reachOf): all of that is in the picture then. */
-export function aim(a: PhotoAngle, w: number, h: number, z: number, aspect: number, lightX = -1, body?: Body, reach?: readonly [number, number, number, number]): RtCamera {
+ * `reach`: the box around the card and what sticks out of it (model/cardShapes.ts reachOf): all of that is in the picture then.
+ * `more`: spots that have to be in it besides, at any height (an open door). */
+export function aim(a: PhotoAngle, w: number, h: number, z: number, aspect: number, lightX = -1, body?: Body, reach?: readonly [number, number, number, number], more: readonly V3[] = []): RtCamera {
   const side = lightX > 0 && body?.yaw === undefined ? -1 : 1, yaw = ((body?.yaw ?? 0) + side * a.yaw) * D, tilt = a.tilt * D, roll = side * a.roll * D;
   // tilt 0 = straight down with the card's top up; canvas axes (y down)
   const out: V3 = [Math.sin(tilt) * Math.sin(yaw), Math.sin(tilt) * Math.cos(yaw), Math.cos(tilt)];
@@ -99,7 +100,7 @@ export function aim(a: PhotoAngle, w: number, h: number, z: number, aspect: numb
   const forward = mul(out, -1);
   const long = Math.tan((a.view / 2) * D), hx = aspect >= 1 ? long : long * aspect, hy = aspect >= 1 ? long / aspect : long;
   const [cx0, cy0, cx1, cy1] = reach ?? [0, 0, w, h];
-  const corners = body?.points ?? [[cx0, cy0], [cx1, cy0], [cx0, cy1], [cx1, cy1]].map(([x, y]): V3 => [x, y, z]);
+  const flat = body?.points ?? [[cx0, cy0], [cx1, cy0], [cx0, cy1], [cx1, cy1]].map(([x, y]): V3 => [x, y, z]), corners = a.at || !more.length ? flat : [...flat, ...more];
   let at: V3 = body ? body.face : [w * (a.at?.[0] ?? 0.5), h * (a.at?.[1] ?? 0.5), z], dist = a.at ? ((body?.wide ?? w) * (a.span ?? 1)) / (2 * hx) : (w + h) / long;
   // all four corners in the picture, as much table on both sides: a few rounds of looking and stepping
   const off = (a.off ?? [0, 0]).map((v) => v * Math.max(0, 2 * a.margin - 0.04)); // (never nearer to the edge than 2 % of the picture)
