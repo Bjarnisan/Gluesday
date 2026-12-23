@@ -1,0 +1,127 @@
+/**
+ * Nobody holds a camera twice in the same way. Every card has its own way of being photographed (from its id, so always the same one),
+ * and "Another shot" takes the next: a little crooked, off the middle, from higher up or lower down, nearer with a wider view as phones
+ * have, and a white that is a trace too warm or too cool. All of the card stays in the picture, and close up no word is cut off.
+ */
+import type { LightKind } from '../../model/types';
+import { hash32 } from '../../cut/scale';
+import type { V3 } from '../scene';
+import { aim, type PhotoAngle } from './camera';
+import type { ShotLight } from './light';
+
+/** Which way of holding the camera (0 is the card's own), and where the words on the card are, mm: x0 y0 x1 y1. */
+export interface Take {
+  n: number;
+  words: readonly (readonly number[])[];
+}
+
+type Range = readonly [number, number];
+interface Hand {
+  /** Added to the angle's own turn, lean and crookedness, degrees. */
+  yaw: Range;
+  tilt: Range;
+  roll: Range;
+  view: Range;
+  margin: Range;
+}
+
+const HANDS: Record<string, Hand> = {
+  table: { yaw: [-12, 14], tilt: [-17, 13], roll: [-2.8, 5.2], view: [40, 60], margin: [0.04, 0.09] },
+  close: { yaw: [-8, 22], tilt: [-12, 3], roll: [-3, 5], view: [36, 52], margin: [0, 0] },
+  above: { yaw: [-9, 5], tilt: [0, 11], roll: [-3.5, 3.5], view: [36, 56], margin: [0.05, 0.11] },
+};
+const HANDS_STANDING: Record<string, Hand> = {
+  table: { yaw: [-11, 11], tilt: [-9, 6], roll: [-2, 3.6], view: [28, 42], margin: [0.06, 0.12] },
+  close: { yaw: [-6, 12], tilt: [-5, 4], roll: [-2, 3.5], view: [28, 38], margin: [0, 0] },
+  inside: { yaw: [-12, 12], tilt: [-14, 5], roll: [-2.5, 2.5], view: [26, 40], margin: [0.06, 0.12] },
+  above: { yaw: [-10, 6], tilt: [-8, 6], roll: [-3, 3], view: [30, 44], margin: [0.06, 0.12] },
+};
+
+const hashed = (s: string): number => [...s].reduce((h, c) => hash32(h, c.charCodeAt(0)), 7);
+const mix = ([a, b]: Range, t: number): number => a + (b - a) * t;
+/** Numbers 0..1 of one shot. The next shot of the same card is always clearly another one (golden steps), never nearly the same. */
+function dice(seed: number, take: number): (k: number) => number {
+  return (k) => (hash32(seed, k) / 4294967296 + take * [0.618034, 0.754878, 0.56984, 0.819173, 0.671044][k % 5]) % 1;
+}
+
+/** Air round a word, mm: cut letters stand out a little from where they were typed. */
+const AIR = 3;
+/** No word is cut by the edge of the picture: each is in it, or not at all. */
+export function keepsWords(a: PhotoAngle, w: number, h: number, aspect: number, words: Take['words'], lightX = -1): boolean {
+  const c = aim(a, w, h, 0.3, aspect, lightX), dot = (x: V3, y: V3): number => x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
+  return words.every((b) => {
+    const [x0, y0, x1, y1] = b.map((v, i) => v + (i < 2 ? -AIR : AIR));
+    let inside = 0, n = 0;
+    for (let i = 0; i <= 8; i++) for (let j = 0; j <= 2; j++, n++) {
+      const d: V3 = [x0 + ((x1 - x0) * i) / 8 - c.eye[0], y0 + ((y1 - y0) * j) / 2 - c.eye[1], 0.3 - c.eye[2]], f = dot(d, c.forward);
+      if (f > 0 && Math.abs(dot(d, c.right) / f / dot(c.right, c.right)) < 0.98 && Math.abs(dot(d, c.down) / f / dot(c.down, c.down)) < 0.98) inside++;
+    }
+    return inside === 0 || inside === n;
+  });
+}
+
+/** Shot number `take` (0, 1, 2…) of a card from an angle. `card`: its size in mm and its words; without words when it is folded up. */
+export function casual(a: PhotoAngle, id: string, take: number, card: { w: number; h: number; aspect: number; words?: Take['words']; lightX?: number; standing?: boolean }): PhotoAngle {
+  const hand = (card.standing ? HANDS_STANDING : HANDS)[a.id];
+  if (!hand || a.clean) return a;
+  const seed = hash32(hashed(id), hashed(a.id)), held = (n: number): PhotoAngle => {
+    // (the first one, which one gets without asking, is less far off; what the meter makes of the card comes on top: meter.ts)
+    const u = dice(seed, n);
+    return {
+      ...a, yaw: a.yaw + mix(hand.yaw, u(0)), tilt: Math.max(0, a.tilt + mix(hand.tilt, u(1))), roll: a.roll + mix(hand.roll, u(2)), view: mix(hand.view, u(3)), margin: mix(hand.margin, u(4)),
+      off: a.at ? undefined : [2 * u(5) - 1, 2 * u(6) - 1], at: a.at && [mix([0.34, 0.66], u(5)), mix([0.34, 0.7], u(6))], span: a.at && mix([0.68, 0.95], u(7)),
+      bright: a.bright * (n ? exposed(u(8)) : mix([1.16, 1.24], u(8))), white: [seldom(u(9), 1.2), seldom(u(10))].map((x) => (n ? x : 0.6 * x)) as [number, number],
+    };
+  };
+  const words = card.words ?? [];
+  if (!a.at || !words.length) return held(take);
+  // close up: of a few ways to hold it, the first that cuts no word; none does: step back until all words are in
+  const fine = (x: PhotoAngle): boolean => keepsWords(x, card.w, card.h, card.aspect, words, card.lightX);
+  for (let k = 0; k < 40; k++) {
+    const x = held(take + 1000 * k);
+    if (fine(x)) return x;
+  }
+  const x = held(take), y0 = Math.min(...words.map((q) => q[1])), y1 = Math.max(...words.map((q) => q[3]));
+  for (let span = 1; span < 1.7; span += 0.1) for (const y of [(y0 + y1) / 2 / card.h, 0.5]) {
+    const back = { ...x, at: [0.5, y] as [number, number], span };
+    if (fine(back)) return back;
+  }
+  return x;
+}
+
+/**
+ * The light of one shot. Real photos of a sheet of paper lose anything between next to nothing and 30 % of the light from side to side, and
+ * more often little than much; and they have short shadows as often as long ones.
+ */
+const uneven = (u: number): number => (u < 0.47 ? mix([0.08, 0.4], u / 0.47) : mix([0.55, 1], (u - 0.47) / 0.53)); // (the second lamp, places/second.ts, takes some of it back)
+export function lightOf(id: string, take: number): ShotLight {
+  const u = dice(hash32(hashed(id), 77), take), hard = take ? (u(5) < 0.5 ? mix([0, 0.35], 2 * u(5)) : mix([0.6, 1], 2 * u(5) - 1)) : mix([0.75, 1], u(5));
+  return { high: mix([0.1, 1], u(0)), loss: take ? uneven(u(1)) : mix([0.5, 0.8], u(1)), turn: mix([-0.55, 0.5], u(2)), room: mix([0.1, 0.42], u(3) ** 1.5) * (1 - 0.65 * hard), tint: mix([-1.6, 1.4], u(4)), hard };
+}
+
+/** How little light the phone has to work with: grain. */
+const DARK: Partial<Record<LightKind | 'flash', number>> = { window: 0.12, lamp: 0.65, fairy: 0.8, fire: 0.85, candle: 1 };
+export const nightOf = (kind?: LightKind | 'flash'): number => (kind && DARK[kind]) ?? 0;
+
+/**
+ * How far the camera's white misses, times what it does in real photos: in 286 of them blue/green of white is 0.90 to 1.02 in the middle half and
+ * 0.78 to 1.13 in nine of ten, in linear light; red/green less. This one number sets it.
+ */
+export const WHITE_MISS = 1;
+/** How much light a shot takes in, times what the meter says: most a good deal more, since people tap on the card to make white paper white, now and then
+ *  one is too dark (white at 150 to 200). */
+const exposed = (u: number): number => (u < 0.22 ? mix([0.76, 1.07], u / 0.22) : mix([1.12, 1.47], (u - 0.22) / 0.78));
+/** Most shots miss a little and a few miss much (`more` below 1.7: a few more to the upper side; white is more often too warm than too cool). */
+const seldom = (u: number, more = 1.7): number => Math.sign(u - 0.5) * Math.abs(2 * u - 1) ** (u > 0.5 ? more : 1.7);
+/**
+ * What the camera takes for white in the middle of the card, rgb. In photos of white paper it is never just right: warm or bluish, some a little
+ * green or pink. By lamp light it is only ever too warm. (The colour of the light itself, which differs across the sheet, comes from the lamps.)
+ */
+export function whiteOf(a: Pick<PhotoAngle, 'white'>, night: number): V3 {
+  const [warm, green] = a.white ?? [0, 0], lampLit = night > 0.5;
+  // (bluish white has less red too, or it would be lilac; that happens in real photos, but as seldom as pink)
+  const pink = green < 0 && warm < 0 ? 0 : green;
+  // (by day it starts out a little warm: white paper itself is bluish, and in photos of it red and blue are about even)
+  const r = (lampLit ? 1.014 : 1.045) + WHITE_MISS * (warm * (lampLit ? 0.044 : warm > 0 ? 0.02 : 0.09) - 0.014 * pink), b = (lampLit ? 0.95 : 0.93) - WHITE_MISS * (warm * (lampLit ? (warm > 0 ? 0.2 : 0.08) : warm > 0 ? 0.155 : 0.125) + 0.013 * pink);
+  return [r, 1, b];
+}

@@ -346,7 +346,7 @@ with the processor almost fully taken by other programs; they have not been repe
   card lies on it and which colours it has in this look, and the print is the text of `shaders/desk.ts` itself (`MAT_PRINT_FUNCS`, `MAT_INK`),
   so lines and digits are where one sees them while working. It is a body: 3 mm thick, rounded corners and edge, on the oak, which lies turned
   under it as `tablePlacement` says. A photo adds the fine grain of moulded plastic (0.2-0.5 mm, 3 to 5 % light and dark, as measured on a real
-  mat), a dull shine, and ink that is thin in the pits. Standard's files and their endless mat (`surface()` kind 2) are not touched.
+  mat), a dull shine, and ink that is thin in the pits.
 - **The job** (`job.ts`) lives outside the window, on an engine of its own (`session.ts`) with a copy of the card. The window can be
   closed; the photo goes on. *Stop and keep it* ends it early, *Cancel* drops it. If the graphics card fails, the last picture is kept.
 - **Nothing stands still while it gets ready.** The frame shows the card at once, as the program draws it but seen from the camera
@@ -500,6 +500,22 @@ never on the card and never where their shadow (from the main lamp) reaches it. 
 byte. Between the card and the camera lie only small, light things, and a pencil along the edge; a larger tool with no room elsewhere is left
 out. Places are chosen for the first picture and kept; a tool of which another choice would show only a sliver, or little but its shadow,
 is left out of that picture, and "Only the card" has none. A card that stands or lies open uses its own camera choices.
+
+**A second light in every shot** (`photo/places/second.ts`). Across one plain white sheet in a real photo it gets 8 to 31 % darker and red against
+blue changes by 3 to 25 %; under one lamp and an even haze the colour changed by 1 %, which reads as grey paper. So every shot has a second lamp
+from one side: warm by day, bluish in the evening (a screen or a window). `shade.ts` works out the light at 35 places of a white card, and
+`settle()` picks the lamp's share from it: enough for the colour change this shot is to have (2 to 30 %; 14 to 21 % in a card's first shot), as long
+as the darkest place keeps within 24 % (the card's bend comes on top). It is added before `whiteAt()` and `shareOut()` (light.ts), so the camera
+takes its colour away in the middle and only the ends differ. Not with a flash, and not without a shot number. `developed()` in `shade.ts` is a copy
+of the camera's curve for white in `photo/wgsl.ts`: change both.
+When the card stands, the main light keeps all of its strength: the front gets little back from the second lamp and would turn grey. The side that faces the second lamp gets at most 15 % of what the front gets, or it would be as bright and orange.
+
+**What the surroundings do to white.** The tracer carries this by itself; nothing is added by hand. A sheet that lies flat looks at the ceiling: it
+is the same white on wood and on the green mat, and a flat coloured piece leaves no tint beside it. A sheet that stands does get it, strongest at
+its foot: 15 % more red against blue over wood than over a grey table, 2 % more green over the mat. `photo/places/walls.ts` makes the room itself
+cooler on the window's side, warmer across from it, with one coloured side; a flat sheet keeps exactly its white. Only for a shot with a number.
+
+Pictures to measure: `scripts/raytrace-places.mjs`.
 
 The scissors (`things/scissors.ts`) are two ground steel blades under a slotted screw and two moulded handles built from one outline each.
 They were judged cut out on black among photographs of real ones: the black adult's pair holds up; a child's pair and orange handles are

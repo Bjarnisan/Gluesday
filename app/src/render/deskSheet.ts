@@ -4,7 +4,10 @@
  * and colours at the same place under the card, and nothing new to compile. Canvas mm, y down, z up; the mat's top is z = 0, where the card lies.
  */
 import type { Project } from '../model/types';
+import { hasHoles } from '../model/burn';
 import { layoutOf } from './capture/caps';
+import type { LightInfo, RenderInput } from './contracts';
+import { plainLightFrom, surfaceForView } from './deskPass';
 import type { GLKit, RenderTarget } from './glkit';
 import { DESK_FS, DESK_POST_DEFAULT, DESK_PROGRAM, DESK_UNIFORMS, DESK_VS, deskUniforms, type DeskLight } from './shaders/desk';
 import { MAT_BEVEL_MM, type WorkSurface } from './workSurface';
@@ -13,6 +16,18 @@ export type DeskRect = readonly [x: number, y: number, w: number, h: number];
 
 /** Does the card lie on the work mat? Otherwise the user chose a table, and that is in the picture straight down too. */
 export const liesOnMat = (p: Project): boolean => layoutOf(p).surround !== 'table' || p.background.surface === 'cutting-mat';
+
+/** Is the mat to be seen in a picture of the card straight down? Round the card, or through a hole burnt in one shown without a table. */
+export const matInPicture = (p: Project): boolean => (layoutOf(p).surround === 'table' ? p.background.surface === 'cutting-mat' : hasHoles(p.burn));
+
+/**
+ * The mat of the screen under a card in a picture (saved, thumbnail, film, print), for exactly the pixels of one frame: the table pass reads it
+ * as the colour of the table (shaders/surface.ts, three/render/table.ts). `at`: canvas px of its upper left corner; `scale`: px per canvas px.
+ */
+export function paintMatUnder(kit: GLKit, { project, workSurface }: RenderInput, light: LightInfo, at: readonly [number, number], w: number, h: number, scale: number): RenderTarget {
+  const k = project.canvas.dpi / 25.4, per = k * scale;
+  return paintDesk(kit, surfaceForView(workSurface, project.canvas), plainLightFrom(light), [at[0] / k, at[1] / k, w / per, h / per], w, h);
+}
 
 /** The mat and the table without the card, as sRGB, `w` x `h` px; the first row of pixels is the LOWER edge of `rect`. */
 export function paintDesk(kit: GLKit, spec: WorkSurface, light: DeskLight, [x, y, wide, high]: DeskRect, w: number, h: number): RenderTarget {

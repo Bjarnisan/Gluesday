@@ -5548,7 +5548,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - With Table on, the table inside the picture uses the same surface chunk, light rig and millimetre shadow model as the desk, without the 8 mm blended halo and without a plank seam on the card edge; the old infinite cutting-mat choice is replaced by Cutting mat on a table.
 - Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
 - Check: No brightness step > 2 % along the frame margin at zoom 0.25 and 1; exports with Table off unchanged.
-- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+- Evidence: The mat part is built (22 Dec, owner: "Yes, the A3 mat"): every picture of a card on the cutting mat shows the mat of the screen (`render/deskSheet.ts` paintMatUnder, `render/__tests__/matUnder.test.ts`, `docs/ZOOM_TEXTURES.md` 3.7b); the other tables are byte-identical. The rest is open. Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
 
 **RND-150 · The card picture can be moved and zoomed on the card** — *Met* (owner: piece defaults build job) · deduced
 

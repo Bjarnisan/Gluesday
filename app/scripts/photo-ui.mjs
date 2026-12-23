@@ -46,6 +46,28 @@ try {
   await page.waitForTimeout(3000);
   await gap('while the angles are drawn');
   await shot('2-choose');
+  // "Another shot", and the one before
+  const looks = () => page.evaluate(() => { const c = document.querySelector('.photo-view canvas'); return c ? c.toDataURL().length + ':' + c.toDataURL().slice(2000, 2400) : ''; });
+  const ready = () => page.waitForFunction(() => document.querySelector('.photo-view canvas') && !document.querySelector('.photo-soon'), null, { timeout: 120000 });
+  await ready();
+  const first = await looks(), t2 = Date.now();
+  check((await button('The one before').count()) === 0, 'no way back before there is anything to go back to');
+  await button('Another shot').click();
+  await page.waitForFunction(() => document.querySelector('.photo-view canvas'), null, { timeout: 30000 });
+  console.log(`     another shot stands in the frame after ${Date.now() - t2} ms`);
+  await ready();
+  console.log(`     and is lit after ${Date.now() - t2} ms`);
+  const second = await looks();
+  check(second !== first, '"Another shot" is another picture');
+  await shot('2-another');
+  await button('The one before').click();
+  await page.waitForTimeout(300);
+  await ready();
+  check((await looks()) === first, '"The one before" is the very same one again');
+  await gap('while shots are tried');
+  await page.getByRole('radio', { name: 'Only the card' }).click();
+  await page.waitForTimeout(300);
+  check((await button('Another shot').count()) === 0, '"Only the card" has no other shots');
   await page.getByRole('radio', { name: 'Close up' }).click();
   await page.waitForTimeout(400);
   await shot('3-close');

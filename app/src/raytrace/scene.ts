@@ -150,6 +150,8 @@ export interface RtLight {
   radiance: V3;
   /** Photo quality: how the rectangle glows (photo/light.ts SHAPE). */
   shape?: number;
+  /** The camera's own flash (photo/device.ts). */
+  flash?: boolean;
 }
 
 /** A lamp of the card's light rig (three/scene3d AreaLight3D, in canvas axes): the app's own even falloff, soft by its size. */
