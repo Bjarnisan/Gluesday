@@ -43,8 +43,8 @@ export function measure({ first, round, grow, most }: Steps): { to: (s: number) 
   };
 }
 
-/** `rings`: the page's outline, ending straight at the fold. */
-export function leafMesh(page: PageId, fold: FoldKind, W: number, H: number, rings: readonly Ring[], steps: Steps): LeafMesh | null {
+/** `rings`: the page's outline, ending straight at the fold. `fine`: where on the page the points lie this close together (the band of a tear). */
+export function leafMesh(page: PageId, fold: FoldKind, W: number, H: number, rings: readonly Ring[], steps: Steps, fine?: { mm: number; at: (x: number, y: number) => boolean }): LeafMesh | null {
   const m = measure(steps);
   // page <-> (even measure across, along). Both ways keep the way round.
   const far = fold === 'side' ? (page === 'front' || page === 'inside-right' ? null : 'x') : page === 'inside-left' ? 'y' : null;
@@ -52,11 +52,11 @@ export function leafMesh(page: PageId, fold: FoldKind, W: number, H: number, rin
     fold === 'side' ? (far ? [-m.to(W - x), y] : [m.to(x), y]) : far ? [x, m.to(H + y)] : [x, -m.to(-y)];
   const back = (u: number, v: number): [number, number] =>
     fold === 'side' ? (far ? [W - m.from(-u), v] : [m.from(u), v]) : far ? [u, m.from(v) - H] : [u, -m.from(-v)];
-  const fine = rings.map((r) => r.flatMap((p, i): Ring => {
+  const close = rings.map((r) => r.flatMap((p, i): Ring => {
     const q = r[(i + 1) % r.length], a = into(p), b = into(q), n = Math.max(1, Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1]) / (0.5 * steps.most)));
     return Array.from({ length: n }, (_, k) => into([p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n]));
   }));
-  const clean = cleanRings(fine, EPS), away = distanceTo(clean, 2 * steps.most), tri = triangulateSheet(clean, steps.most, (x, y) => -away(x, y));
+  const clean = cleanRings(close, EPS), away = distanceTo(clean, 2 * steps.most), tri = triangulateSheet(clean, steps.most, (x, y) => -away(x, y), 0, fine && { mm: fine.mm, at: (u, v) => fine.at(...back(u, v)) });
   if (!tri) return null;
   const xy = new Float64Array(tri.xy.length), across = new Float64Array(tri.xy.length / 2);
   for (let i = 0; i < xy.length; i += 2) {

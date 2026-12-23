@@ -21,7 +21,7 @@ import { blockStroke, clipBand, distorter, mapRing, onOtherStroke, placeMat, dra
 import { placedRings, ttBox, ttKern } from './printFonts';
 import { SMALL_CAPS, sampleStroke, smallCapsScale } from './skeleton';
 
-export const STENCIL_SPEC: SkelSpec = { sw: 0.3, sb: 0.085, distort: 0.009, distortFreq: 2, xScale: 1.08, variant: 'block' };
+export const STENCIL_SPEC: SkelSpec = { sw: 0.3, sb: 0.085, distort: 0.009, distortFreq: 2, xScale: 1.08, variant: 'block', ring: true };
 
 /**
  * Stencil bridges: [x, y, direction of the knife cut in degrees (90 = vertical), gap width
@@ -107,7 +107,7 @@ function strokePolys(g: PlacedGlyph, spec: SkelSpec, hand: number): Ring[] {
   const drawn = d.skel.strokes.map((st) => sampleStroke(st, { arcStepDeg: 6 }));
   for (const [k, pl] of drawn.entries()) {
     const inBand = pl.pts.every(([, y]) => y >= -0.02 && y <= 1.02);
-    for (const r of blockStroke(pl.pts.map(dist), pl.closed, hw, 2.2, inBand ? 1 - hand : 0, (p) => onOtherStroke(drawn, k, p))) {
+    for (const r of blockStroke(pl.pts.map(dist), pl.closed, (d.skel.strokes[k].sw ?? d.sw) / 2, 2.2, inBand ? 1 - hand : 0, (p) => onOtherStroke(drawn, k, p))) {
       const c = inBand ? clipBand(r, -hw, 1 + hw) : r;
       if (c.length >= 3) out.push(orientCW(c));
     }
@@ -137,6 +137,8 @@ function bridgeBands(g: PlacedGlyph, spec: SkelSpec, gapPx: number, hand: number
   const half = gapPx / 2 / unit;
   const L = d.sw * 1.25;
   const rng = new Rng(hashSeed(g.cutSeed, 'bridge'));
+  // (the bridge at the top of an Å stays out of its ring)
+  const top = d.skel.strokes.some((s) => s.sw) ? 1 - smallCapsScale(g.ch) - d.sw / 2 - 0.04 : -Infinity;
   return bridgesFor(g.ch).map(([x, y, ang, wMul]) => {
     const c = dist([x + rng.range(-0.012, 0.012) * hand, y]);
     const a = ((ang + rng.range(-5, 5) * hand) * Math.PI) / 180;
@@ -149,7 +151,7 @@ function bridgeBands(g: PlacedGlyph, spec: SkelSpec, gapPx: number, hand: number
       [c[0] + u[0] * L + v[0] * h, c[1] + u[1] * L + v[1] * h],
       [c[0] - u[0] * L + v[0] * h, c[1] - u[1] * L + v[1] * h],
     ];
-    return mapRing(M, orientCW(ring));
+    return mapRing(M, orientCW(top > -Infinity ? clipBand(ring, top, 2) : ring));
   });
 }
 

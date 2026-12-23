@@ -68,6 +68,8 @@ export interface SkelSpec {
   /** Horizontal stretch of the skeleton (heavy fonts need wider letters for their counters). */
   xScale?: number;
   variant?: SkelVariant;
+  /** The ring over an Å is a ring, but for a small child (a torn or pinked one that small falls to bits). */
+  ring?: true;
 }
 
 /** skeleton units -> glyph space (cap units, baseline-left origin, y down, cap top -1). */
@@ -109,7 +111,7 @@ function footReach(pts: readonly Vec2[], end: 0 | 1, hw: number): { p: Vec2; lef
 export function skelGlyphFn(spec: SkelSpec) {
   const xs = spec.xScale ?? 1;
   return (ch: string, flat = 0): GlyphBox | null => {
-    const skel = getSkeleton(ch, spec.sw, spec.variant);
+    const skel = getSkeleton(ch, spec.sw, spec.variant, spec.ring);
     if (!skel) return null;
     const pts: Vec2[] = [];
     // how far flat feet stand out on both sides: the letter needs that much more room
@@ -157,10 +159,13 @@ export function skelGlyphFn(spec: SkelSpec) {
 /** How far letters are drawn the way a small child does it: 1 at Daycare, 0 from Kindergarten up. */
 const childDrawn = (env: LetterEnv): number => (env.ctx ? childScale(pieceLook(env).cut.skill) : 0);
 
-/** The font as this hand draws it: between Daycare and Kindergarten one letter after the other gets its way in (CHILD_VARIANT). */
+/** Whether this hand draws the letter as a small child does: between Daycare and Kindergarten one after the other gets its way in. */
+export const drawnShut = (ch: string, env: LetterEnv): boolean => hashSeed(1, 'way-in', ch) / 2 ** 32 < childDrawn(env);
+
+/** The font as this hand draws it (CHILD_VARIANT). */
 export function drawnSpec(spec: SkelSpec, ch: string, env: LetterEnv): SkelSpec {
   const child = spec.variant && CHILD_VARIANT[spec.variant];
-  return child && hashSeed(1, 'way-in', ch) / 2 ** 32 < childDrawn(env) ? { ...spec, variant: child } : spec;
+  return child && drawnShut(ch, env) ? { ...spec, variant: child, ring: undefined } : spec;
 }
 
 /** The glyph function of a font whose strokes end square at every level. */
@@ -370,7 +375,7 @@ function makeBlockFont(id: string, spec: SkelSpec, pinked = false): FontImpl {
     for (const [k, pl] of drawn.entries()) {
       const inBand = pl.pts.every(([, y]) => y >= -0.02 && y <= 1.02);
       const pts = pl.pts.map(dist);
-      for (const r of blockStroke(pts, pl.closed, hw, 2.4, inBand ? 1 - hand : 0, (p) => onOtherStroke(drawn, k, p))) {
+      for (const r of blockStroke(pts, pl.closed, (d.skel.strokes[k].sw ?? d.sw) / 2, 2.4, inBand ? 1 - hand : 0, (p) => onOtherStroke(drawn, k, p))) {
         const c = inBand ? clipBand(r, -hw, 1 + hw) : r;
         if (c.length >= 3) out.push(orientCW(c));
       }
@@ -514,7 +519,7 @@ function makeKinderFont(spec: SkelSpec): FontImpl {
     d.skel.strokes.forEach((st, si) => {
       const pl = sampleStroke(st, { arcStepDeg: 7 });
       const dpl: Polyline = { pts: pl.pts.map(dist), closed: pl.closed };
-      out.push(...wobblyStroke(dpl, hw, hashSeed(g.seed, 'w', si), px, hw * 0.22));
+      out.push(...wobblyStroke(dpl, (st.sw ?? d.sw) / 2, hashSeed(g.seed, 'w', si), px, (st.sw ?? d.sw) * 0.11));
     });
     d.skel.dots.forEach((p, i) => out.push(wobblyBlob(circleRing(...dist(p), hw * 1.25, 28), hashSeed(g.seed, 'dot', i), hw * 0.12)));
     d.skel.fills.forEach((f, i) => out.push(wobblyBlob(fillToPainted(f, d.sw, d.skel.width).map(dist), hashSeed(g.seed, 'fill', i), hw * 0.18)));
@@ -1247,7 +1252,7 @@ function origamiFacets(g: PlacedGlyph, spec: SkelSpec, env: LetterEnv): Facet[] 
     const pl = sampleStroke(st, { arcStepDeg: 45, coarse: true, phaseDeg: 22.5 });
     const inBand = pl.pts.every(([, y]) => y >= -0.02 && y <= 1.02);
     const pts = dropShallowTurns(pl.pts.map(dist), pl.closed, 0.1);
-    for (const f of facetsForPolyline(pts, pl.closed, hw, 2.6)) {
+    for (const f of facetsForPolyline(pts, pl.closed, (st.sw ?? d.sw) / 2, 2.6)) {
       // pointed miters (A, M, V...) are folded under at the cap / base line like real strips
       const ring = inBand ? clipBand(f.ring, -hw * 1.05, 1 + hw * 1.05) : f.ring;
       if (ring.length >= 3) out.push({ ...f, ring });
@@ -1361,12 +1366,12 @@ function makeOrigamiFont(spec: SkelSpec): FontImpl {
 
 // ---------------------------------------------------------------------------------------------
 
-export const SNIP_SPEC: SkelSpec = { sw: 0.34, sb: 0.07, distort: 0.018, distortFreq: 2.2, xScale: 1.1, variant: 'block' };
+export const SNIP_SPEC: SkelSpec = { sw: 0.34, sb: 0.07, distort: 0.018, distortFreq: 2.2, xScale: 1.1, variant: 'block', ring: true };
 export const PINKED_SPEC: SkelSpec = { sw: 0.36, sb: 0.1, distort: 0.012, distortFreq: 2.2, xScale: 1.2, variant: 'block' };
 export const TORN_SPEC: SkelSpec = { sw: 0.31, sb: 0.09, distort: 0.012, distortFreq: 2, xScale: 1.14, variant: 'block' };
-export const KINDER_SPEC: SkelSpec = { sw: 0.28, sb: 0.07, distort: 0.075, distortFreq: 1.5, variant: 'round' };
+export const KINDER_SPEC: SkelSpec = { sw: 0.28, sb: 0.07, distort: 0.075, distortFreq: 1.5, variant: 'round', ring: true };
 export const RIBBON_SPEC: SkelSpec = { sw: 0.24, sb: 0.08, distort: 0.008, distortFreq: 2, variant: 'ribbon' };
-export const ORIGAMI_SPEC: SkelSpec = { sw: 0.3, sb: 0.07, distort: 0.006, distortFreq: 2, variant: 'round' };
+export const ORIGAMI_SPEC: SkelSpec = { sw: 0.3, sb: 0.07, distort: 0.006, distortFreq: 2, variant: 'round', ring: true };
 
 export const PAPER_FONTS: FontImpl[] = [
   makeBlockFont('snip-block', SNIP_SPEC),

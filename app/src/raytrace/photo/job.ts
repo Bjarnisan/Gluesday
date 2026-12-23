@@ -8,6 +8,7 @@ import type { Left } from '../../mech/left';
 import { useMech } from '../../mech/state';
 import { groupIndex } from '../../model/groups';
 import type { Project } from '../../model/types';
+import { isPopup, usePopupOpen } from '../../popup/left';
 import { workSurfaceForCanvas, type WorkSurface } from '../../render/workSurface';
 import { useStore } from '../../state/store';
 import { thetaNow, useCardView, type CardPose } from '../../ui/pages/card3d/cardView';
@@ -101,6 +102,7 @@ const angles = (): PhotoAngle[] => [...anglesOf(get().shot)].sort((x, y) => Numb
 
 /** A card that folds is photographed as it is looked at now, as far open as it was drawn; from its pages, standing. */
 export function shotNow(p: Project): CardShot | null {
+  if (isPopup(p)) return { pose: 'open', angle: (usePopupOpen.getState().open * Math.PI) / 2, fold: 'top', popup: true };
   if (!p.opening) return null;
   const pose = useCardView.getState().pose ?? 'standing', drawn = useCardView.getState().pose === 'standing' ? thetaNow() : 0;
   return drawn > 0.4 && Math.abs(drawn - nominalTarget(pose, p.opening.fold)) > 0.02 ? { pose, angle: drawn, fold: p.opening.fold } : { pose, fold: p.opening.fold };
@@ -108,7 +110,6 @@ export function shotNow(p: Project): CardShot | null {
 
 /** What a photo cannot show yet, in a plain sentence. */
 export function notYet(p: Project): string | null {
-  if (Object.values(p.popup?.stand ?? {}).some(Boolean)) return 'Photos show the pieces of your pop-up lying flat for now.';
   if (p.advent) return 'Photos show the card without the doors of the calendar for now.';
   return null;
 }
@@ -149,7 +150,7 @@ async function layOut(project: Project): Promise<void> {
   given = stamp(project);
   card = structuredClone(project);
   const { shot } = get();
-  if (!project.opening !== !shot) set({ shot: shotNow(project) });
+  if (!(project.opening || isPopup(project)) !== !shot) set({ shot: shotNow(project) });
   if (!anglesOf(get().shot).some((a) => a.id === get().angle)) set({ angle: ANGLES[0].id });
   set({ phase: 'opening', previews: {}, sketches: {}, picture: null, note: null });
   try {
@@ -247,7 +248,7 @@ export function chooseAngle(id: string): void {
 
 /** The card is stood up, opened or shut for the photo. */
 export function choosePose(pose: CardPose): void {
-  if (!card?.opening || get().shot?.pose === pose) return;
+  if (!card?.opening || get().shot?.popup || get().shot?.pose === pose) return;
   const now = shotNow(card), shot: CardShot = now?.pose === pose ? now : { pose, fold: card.opening.fold };
   set({ shot, previews: {} });
   if (!anglesOf(shot).some((a) => a.id === get().angle)) set({ angle: ANGLES[0].id });

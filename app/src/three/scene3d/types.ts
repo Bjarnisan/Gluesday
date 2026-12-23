@@ -72,7 +72,7 @@ export interface SheetMaterial {
   faceColor: RGB3;
   coreColor: RGB3;
   backColor: RGB3;
-  /** A piece of coloured paper, not a print: the cut shows the same colour. */
+  /** Coloured paper, not a print: the cut and the back show the same colour (model/paperSides.ts). */
   ownColour?: boolean;
   /**
    * Printed face: the raster the uv points into, RGBA8, sRGB, NOT premultiplied. ALPHA IS NOT OPACITY: 255 inside the printed
@@ -121,6 +121,8 @@ export interface Sheet3D {
   tear?: SheetTear;
   /** (final picture) It was on the card when that was crumpled: its print has cracked where Scene3D.cracks says. */
   cracked?: boolean;
+  /** (final picture) Where its fibres broke: dents and creases (photo.ts Creases). */
+  creases?: import('./photo').Creases;
   /** Stable: 'card', '<layerId>/<pieceKey>', with '#flap0' etc. */
   id: string;
   layerId: string | null;

@@ -192,6 +192,7 @@ export function rasterizeFinish(st: RasterStage, albedoBase?: Uint8ClampedArray)
     rings,
     // the renderer's paper texture offset: a property of the sheet, kept when the piece is re-cut
     seed: src.paperSeed ?? src.seed,
+    ...(cut.creases.length ? { creases: cut.creases.map(({ a, b, strength }) => ({ a: [a[0] - ox, a[1] - oy] as Vec2, b: [b[0] - ox, b[1] - oy] as Vec2, strength })) } : {}),
     version,
   };
 }
