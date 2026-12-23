@@ -253,6 +253,10 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   from a line across the paper (Daycare many, Master few and low, God-like none, none either with Lifted edges at 0). It is the highest place of
   the same field, so Standard and the photo agree on where. On top of it half of the pieces were pressed down in the middle only: along part of
   their outline they stand a few tenths of a mm up (`SLACK`). How far in that goes follows the broadest part of the piece (`deepOf`): a letter stays down.
+- Teeth, points and thin arms are free tips (`tips.ts`): what a disc that fits well into the broad part of a piece cannot reach. Nearly every one stands up from
+  its root by an amount of its own, up to about 3 mm for a long one. The corner of a card, a circle and the stroke of a letter are none.
+- A window (`holes.ts`) is a real hole here: through the card and every piece below it, with a wall as thick as the paper. The table shows through, or a scrap of
+  tissue paper behind it. The live pictures paint it. Not done: tape across a window is not cut, and pieces behind the card are not seen through one.
 - A shadow beside an edge needs a gap AND light from one side. Measured on the flowers card: one lamp gives black shadows where the soft studio light, on
   the same shapes, gives hardly any.
 - Wet glue leaves shapes, not shading: ridges along the grain (5 mm apart and up to 0.3 mm high in copy paper, a few hundredths in card), short slanting
