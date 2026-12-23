@@ -143,6 +143,9 @@ interface Made {
 }
 /** By the piece, or by the strokes of a layer: changed glue is a new object, and the old one's meshes go with it. */
 const made = new WeakMap<object, Map<string, Made>>();
+/** White glue that is still wet, where it is no layer of glue (raytrace/shape/squeezed.ts). */
+export const WET_WHITE = { kind: 'glue', ...STUFF.milk, ior: 1.49 } as const;
+
 /** What was really done so far (tests, timing). */
 export const glueStats = { fields: 0, plans: 0, meshes: 0, ms: 0 };
 

@@ -81,6 +81,13 @@ export function pressed(flat: RtMesh, bead: RtMesh, top: number, over: readonly 
   return { bead: on.length ? { ...bead, positions: P, uvs } : bead, rise: { field: f, box } };
 }
 
+/** How high the tops of `things` are over a part of the card (`P`: points in it, and `pad` mm round them); the table (0) where there are none. */
+export function topOf(things: readonly RtMesh[], P: Float32Array, pad: number): (x: number, y: number) => number {
+  const b = boxOf(P), box = [b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad], f = field(box);
+  for (const m of things) paint(f, m.positions, m.indices, m.indices.length, (i) => m.positions[3 * i + 2], Math.max);
+  return (x, y) => read(f, x, y, 0);
+}
+
 /** A film laid on glue, up on its domes. The same mesh when it touches none. */
 export function lifted(film: RtMesh, rises: readonly Rise[]): RtMesh {
   const b = boxOf(film.positions), here = rises.filter((r) => b[0] < r.box[2] && r.box[0] < b[2] && b[1] < r.box[3] && r.box[1] < b[3]);

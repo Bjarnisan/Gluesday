@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createProject } from '../../model/factory';
 import { packProject, unpackProject } from '../../project/zip';
 import type { CraftLayer, Vec2 } from '../../model/types';
-import { CRAFT_DEFAULTS, CRAFT_KINDS, createCraftLayer, craftLocalBox, craftSpec, eyePair, hitCraft } from '../model';
+import { CRAFT_DEFAULTS, CRAFT_KINDS, createCraftLayer, newSizeMm, craftLocalBox, craftSpec, eyePair, hitCraft } from '../model';
 import { isDrawn, placeCraft } from '../place';
 import { buildSprite, type Sprite } from '../sprites';
 import { spriteTiles } from '../tiles';
@@ -28,6 +28,8 @@ describe('placing', () => {
     expect([l.transform.x, l.transform.y]).toEqual([300, 120]);
     expect(l.path![0]).toEqual([-200, -20]);
     expect(placeCraft(pick('yarn'), [[5, 5]], 10)).toBeNull();
+    // (real knitting wool on a card is thicker than string)
+    expect([createCraftLayer('yarn', 0, 0).sizeMm, createCraftLayer('yarn', 0, 0, { yarn: 'cord' }).sizeMm, newSizeMm('yarn', 'cord')]).toEqual([3, 2.4, 2.4]);
     expect(placeCraft(pick('cotton'), [[5, 5]], 10)!.path).toBeUndefined();
   });
 });

@@ -536,8 +536,19 @@ function resample(pathPx: [number, number][], ppm: number, step: number): [numbe
   return out.map(([x, y]) => [x * ppm, y * ppm] as [number, number]);
 }
 
-/** 'cord': a tight hard twist. 'wool': soft knitting yarn, plump loose plies in a haze of fine fibres. */
-function yarn(it: CraftSpec, ppm: number, fine: number): Sprite {
+/** Where yarn lies: the line of its middle, mm around its own origin, how high it stands off the card there, how thick it is (1: as thick as it says), and where
+ *  glue came out beside it: at which point, in which direction, how much (0..1). */
+export interface YarnLine { pts: [number, number][]; lift: number[]; thin: number; glue?: { at: number; way: number; much: number }[] }
+
+/** The lines of a yarn (its bows are lines of their own), for who makes it another way (raytrace/shape/yarn.ts). `ppm`: px per mm of its path. */
+export function yarnLines(it: CraftSpec, ppm: number): YarnLine[] {
+  const out: YarnLine[] = [];
+  yarn(it, ppm, 1, out);
+  return out;
+}
+
+/** 'cord': a tight hard twist. 'wool': soft knitting yarn, plump loose plies in a haze of fine fibres. `lines`: only says where it lies. */
+function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Sprite {
   const path: [number, number][] = it.path && it.path.length > 1 ? it.path : [[-25 * ppm, 0], [25 * ppm, 0]];
   const soft = it.yarn !== 'cord';
   const slop = 1 - it.skill;
@@ -563,16 +574,23 @@ function yarn(it: CraftSpec, ppm: number, fine: number): Sprite {
   // stretches that never touched the glue stand off the card and throw their own shadow
   const liftAt = (s: number) => slop * slop * it.sizeMm * 1.1 * Math.max(0, noise(s / 14, 2.2, it.seed + 4) * 1.6 - 0.45) + slop * it.sizeMm * 1.2 * smooth(total - 14, total, s) ** 2;
   // glue first: a few dabs that squeezed out from under the strand
-  const dabs = Math.round(slop * total * 0.045);
+  const dabs = Math.round(slop * total * 0.045), squeezed: NonNullable<YarnLine['glue']> = [];
   for (let k = 0; k < dabs; k++) {
     const i = Math.floor(rand() * (laid.length - 1));
     if (liftAt(i * 0.5) > 0.1) continue;
+    if (lines) {
+      // (when and on which side: as glueSquish has it)
+      if (slop >= 0.36) squeezed.push({ at: i, way: rng(it.seed + 40 + k)() * 6.283, much: (slop - 0.36) / 0.64 });
+      continue;
+    }
     glueSquish(cv, laid[i][0] - x0, laid[i][1] - y0, r * 1.7, slop, it.seed + 40 + k);
   }
   const zbuf = new Float32Array(cv.n).fill(-1);
   const pitch = it.sizeMm * (soft ? 2.5 : 1.4); // one ply ridge per this many mm
   const slant = it.sizeMm * (soft ? 1.0 : 0.62);
   const strand = (pts: [number, number][], ox: number, oy: number, total: number, liftOf: (s: number) => number, thin: number) => {
+  // (the bows are drawn in the picture, the line around the origin)
+  if (lines) return void lines.push({ pts: pts.map(([x, y]) => [(x - ox + x0) / ppm, (y - oy + y0) / ppm]), lift: pts.map((_, i) => liftOf(i * 0.5)), thin, ...(lines.length ? {} : { glue: squeezed }) });
   for (let s = 0; s < pts.length - 1; s++) {
     const ax = pts[s][0] - ox, ay = pts[s][1] - oy, bx = pts[s + 1][0] - ox, by = pts[s + 1][1] - oy;
     const dx = bx - ax, dy = by - ay;
@@ -672,6 +690,7 @@ function yarn(it: CraftSpec, ppm: number, fine: number): Sprite {
       // the knot in the middle
       curve((u) => at(Math.cos(2 * Math.PI * u) * r * 0.75, Math.sin(2 * Math.PI * u) * r * 0.9), it.sizeMm * 3, it.sizeMm * 0.7, 0.85);
     }
+  if (lines) return cv.sprite(true);
   // the halo of loose fibres, and the frayed ends
   const hair = (rand: () => number, px: number, py: number, dir: number, lenMm: number, h: number, alpha: number, wide: number, curl = 1.1) => {
     const pts = [px, py];

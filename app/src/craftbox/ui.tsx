@@ -6,7 +6,7 @@ import { useToolPrefs } from '../ui/panels/toolPrefs';
 import { editLayers } from '../ui/panels/layerOps';
 import { mm } from '../ui/panels/format';
 import type { CraftKind, CraftLayer, StitchKind } from '../model/types';
-import { CRAFT_DEFAULTS, CRAFT_KINDS, STITCH_KINDS } from './model';
+import { CRAFT_DEFAULTS, CRAFT_KINDS, newSizeMm, STITCH_KINDS } from './model';
 import { SEAM_THREAD } from './stitches';
 import { gapMm, NEEDLE_DEFAULT, NEEDLES } from './pins';
 import { MECH_NAMES } from '../mech/tag';
@@ -158,7 +158,7 @@ export function CraftFlyout() {
         </>
       ) : (
         <Setting level="simple">
-          <Slider label={SIZE_LABEL[craft]} fx={craft === 'yarn' ? 'width' : 'size'} value={sizes[craft] ?? d.sizeMm} min={d.minMm} max={d.maxMm} step={craft === 'yarn' ? 0.1 : 0.5} format={mm} onChange={(v) => set({ craftSizes: { ...sizes, [craft]: v } })} />
+          <Slider label={SIZE_LABEL[craft]} fx={craft === 'yarn' ? 'width' : 'size'} value={sizes[craft] ?? newSizeMm(craft, yarn)} min={d.minMm} max={d.maxMm} step={craft === 'yarn' ? 0.1 : 0.5} format={mm} onChange={(v) => set({ craftSizes: { ...sizes, [craft]: v } })} />
         </Setting>
       )}
       <Colour craft={craft} value={colors[craft] ?? d.color} onChange={(c) => set({ craftColors: { ...colors, [craft]: c } })} />
