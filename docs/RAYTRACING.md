@@ -255,12 +255,15 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   their outline they stand a few tenths of a mm up (`SLACK`). How far in that goes follows the broadest part of the piece (`deepOf`): a letter stays down.
 - Teeth, points and thin arms are free tips (`tips.ts`): what a disc that fits well into the broad part of a piece cannot reach. Nearly every one stands up from
   its root by an amount of its own, up to about 3 mm for a long one. The corner of a card, a circle and the stroke of a letter are none.
+- The inside of a fold (`book.ts`, only when `fine`): the board goes on bending for a couple of mm on both sides, its pressed inside sinks into a narrow
+  groove, and the round is tighter in a card that stands open. A wide smooth round mirrored the lamp: a pale line in the shade.
 - A window (`holes.ts`) is a real hole here: through the card and every piece below it, with a wall as thick as the paper. The table shows through, or a scrap of
   tissue paper behind it. The live pictures paint it. Not done: tape across a window is not cut, and pieces behind the card are not seen through one.
 - A shadow beside an edge needs a gap AND light from one side. Measured on the flowers card: one lamp gives black shadows where the soft studio light, on
   the same shapes, gives hardly any.
 - Wet glue leaves shapes, not shading: ridges along the grain (5 mm apart and up to 0.3 mm high in copy paper, a few hundredths in card), short slanting
-  puckers and lumps. The film of glue itself is uneven, more from a clumsy hand. God-like has none of it.
+  puckers and lumps, and two to five long bent folds that follow the outline (`wet.ts`: measured on the letters of a real card, relative to their size).
+  The film of glue itself is uneven, more from a clumsy hand. God-like has none of it.
 - A sheet over the edge of another bridges it in a bend seven times as wide as the live one (`over`), wider still in thicker paper. At the live
   radius a step of 0.3 mm was a dark dent 5 mm wide. Tape still follows closely.
 - Tape has pinched wrinkles, trapped air and ends that do not lie down, and holds down what it goes over.
