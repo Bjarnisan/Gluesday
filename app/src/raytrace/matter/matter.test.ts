@@ -4,7 +4,7 @@ import type { RtMaterial, RtMesh, V3 } from '../scene';
 import { denoiseWgsl, traceWgsl } from '../shaders';
 import { NEEDS } from '../photo/needs';
 import { backPage, pageInk } from './backPage';
-import { DRIED, brushedOut, domed } from './bead';
+import { DRIED, HOT, WET, brushedOut, domed } from './bead';
 import { MATS, MAT_SLOPE, fibreMat, matTexels } from './fibres';
 import { CLEAR, MATTER, MATTER_FLOATS, glueMatter, matterOf, matterRows, photoMaterial, tapeMatter } from './table';
 import { woolHairs, woolMap } from './wool';
@@ -182,14 +182,30 @@ describe('a bead of white glue', () => {
     return { positions: new Float32Array(P), normals: new Float32Array(N), uvs: new Float32Array(U), indices: new Uint32Array(I), material: 0 };
   };
   it('bulges: highest in the middle, falling all the way to an outline that stays where it was', () => {
-    const flat = disc(), m = domed(flat, flat.indices.length, DRIED);
+    const flat = disc(), m = domed(flat, flat.indices.length, WET);
     const z = (ring: number): number => m.positions[3 * (ring === 0 ? 0 : 1 + (ring - 1) * 36) + 2];
     for (let r = 1; r <= 12; r++) expect(z(r)).toBeLessThan(z(r - 1));
     expect(z(12)).toBeCloseTo(0.3, 3);
     expect(z(0) - z(12)).toBeGreaterThan(0.3);
-    expect(z(0) - z(12)).toBeLessThanOrEqual(DRIED.highest + 1e-6);
+    expect(z(0) - z(12)).toBeLessThanOrEqual(WET.highest + 1e-6);
     expect(m.normals[2]).toBeGreaterThan(0.99);
     expect(m.normals[3 * (1 + 10 * 36)]).toBeGreaterThan(0.2);
+  });
+
+  it('dries low: a film that can be seen in the middle and has no step at the outline', () => {
+    const flat = disc(), top = flat.indices.length, m = domed(flat, top, DRIED), wet = domed(flat, top, WET), rim = 3 * (1 + 11 * 36) + 2;
+    expect(m.positions[2]).toBeGreaterThan(0.12);
+    expect(m.positions[2]).toBeLessThan(0.35);
+    expect(m.positions[2]).toBeLessThan(0.6 * wet.positions[2]);
+    expect(m.positions[rim]).toBeGreaterThan(0.03);
+    expect(m.positions[rim]).toBeLessThan(0.12);
+    expect(m.uvs![0]).toBeCloseTo(m.positions[2], 2);
+  });
+
+  it('hot glue does not shrink when it is cold', () => {
+    const flat = disc(), m = domed(flat, flat.indices.length, HOT);
+    expect(m.positions[3 * (1 + 11 * 36) + 2]).toBeCloseTo(0.3, 3);
+    expect(m.positions[2]).toBeGreaterThan(0.6);
   });
 
   it('brushed out it stays flat, knows how far the outline is, and has a low rim just inside it', () => {

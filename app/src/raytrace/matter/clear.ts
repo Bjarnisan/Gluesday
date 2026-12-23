@@ -62,11 +62,11 @@ fn cockle(p: vec2f) -> vec2f {
   let e = 0.1; var h = vec3f(0.0); for (var k = 0; k < 3; k++) { let q = p + vec2f(select(0.0, e, k == 1), select(0.0, e, k == 2)); h[k] = 6.0 * vnoise(q * 0.16 + 21.0) + 1.6 * vnoise(q * 0.42 + 5.0); }
   return (h.yz - h.x) / e;
 }
-const HOT_CLEAR = 0.6;   // mm: hot glue thinner than this is clear
+const HOT_CLEAR = 0.22;   // mm: hot glue thinner than this is clear
 const HOT_GLOW = 1.22;    // it is lit from all sides, not only on its skin
 const LOOSE_GLOW = 0.5;   // share of the light on strewn flakes that goes on from flake to flake
 const CLEAR_VEIL = 0.2;
-const CLEAR_WAVES = 0.06;   // their slope
+const CLEAR_WAVES = 0.022;   // their slope
 var<private> cockled: f32;   // how much, under the clear body just passed
 /** thr is multiplied by what is left. o, d: the ray, changed when it goes in. */
 fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, thr: ptr<function, vec3f>) -> u32 {
@@ -92,7 +92,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     *thr *= chipMirrors(dye, clamp(dot(bent, -*d), 0.0, 1.0), k.deep); skinN = bent; skinA = CHIP_ROUGH; return 2u;
   }/*!*/
   let gel = M.kind == 7.0; let wet = gel && (*m).fibre.w > 0.5;
-  var n = nOut; let alpha = M.mat; var deep = M.sd; var milk = 0.0; var own = (*m).color; var there = 1.0; var f0 = 0.04;
+  var n = nOut; var alpha = M.mat; var touch_ = M.f0; var skin = 1.0; var deep = M.sd; var milk = 0.0; var own = (*m).color; var there = 1.0; var f0 = 0.04;
   let film = M.kind > 2.5 && !gel; var k0A = 0.0;
   if (!film) {
     // (it ends where it ends: a rim that is there by chance puts noise in the colour the filter gives back, a dotted line round it)
@@ -102,12 +102,17 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     milk = 1.0 - exp(-select(M.free, 6.0, wet) * deep);
     // (hot glue: clear where it runs out thin, milky and a little yellow where it is thick. Its milk is lit from all sides, also from the paper below)
     if (!gel && M.wall > 0.0) { milk = 1.0 - exp(-M.free * max(0.0, deep - HOT_CLEAR)); own = mix(own, vec3f(0.97, 0.94, 0.82), 0.85); }
-    cockled = 0.0;
+    cockled = 0.0; let at = (*o + *d * h.t).xy;
     if (!gel && M.seed > 0.0) {
-      // a smear: its skin lies on the waves of the card and on the fibres
-      let at = (*o + *d * h.t).xy; cockled = M.seed * ramp(0.0, 1.2, uv.y);
-      var F = Matter(); F.mat = 1.0; F.relief = 0.04; F.seed = 3.0;
-      n = normalize(n - vec3f(cockled * cockle(at) + matTap(F, at, 0.0).slope, 0.0));
+      // white glue: its skin lies on the waves of the card. Where it is thin it sank in: the fibres stand in it, and it is hardly glossier than they are.
+      // It shines where it stayed on top, in patches, and it ends without a line
+      let body = ramp(0.03, 0.2, deep) * ramp(0.18, 0.7, 0.65 * vnoise(at * 0.38 + 17.0) + 0.35 * vnoise(at * 1.1)); cockled = M.seed * ramp(0.0, 0.12, deep);
+      var F = Matter(); F.mat = 1.0; F.relief = mix(0.16, 0.03, body); F.seed = 3.0;
+      n = normalize(n - vec3f(cockled * cockle(at) + matTap(F, at, 0.0).slope, 0.0)); alpha = mix(0.36, M.mat, sqrt(body)); skin = mix(0.15, 1.0, body); touch_ *= ramp(0.0, 0.07, deep);
+    } else if (!gel && M.wall > 0.0) {
+      // hot glue sets from outside in: a skin that is drawn into slow waves, glossy where it stayed smooth and dull where it was stretched or touched
+      let dull = ramp(0.42, 0.66, 0.6 * vnoise(at * 0.33 + 5.0) + 0.4 * vnoise(at * 1.2 + 9.0)); alpha = mix(M.mat, 0.24, dull);
+      n = normalize(n - vec3f(0.055 * cockle(at * 2.1) + 0.025 * dull * cockle(at * 9.0), 0.0));
     }
   } else {
     let q = (uv - (*m).fibre.xy) / (*m).fibre.zw;
@@ -119,7 +124,15 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     // (a tape ends where its side stands, not a texel further on: that was a pale stepped line along it)
     if (M.kind < 3.5 && c.a < (*m).color.x) { return 0u; }
     // (clear tape: the picture's veil stands for its shine too, which is real here; it never lies quite flat, so it mirrors a window in streaks)
-    if (M.kind < 3.5 && M.free == 0.0 && M.wall == 0.0) { milk *= CLEAR_VEIL; n = normalize(n - vec3f(CLEAR_WAVES * cockle(0.55 * (*o + *d * h.t).xy), 0.0)); if (n.z < 0.05) { n = nOut; } }
+    if (M.kind < 3.5 && M.free == 0.0 && M.wall == 0.0) { milk *= CLEAR_VEIL; n = normalize(n - vec3f(CLEAR_WAVES * cockle(0.55 * (*o + *d * h.t).xy), 0.0)); if (n.z < 0.05) { n = nOut; }
+      // where it was held, at its ends: the print of a finger in the gum, and dust. And small bubbles anywhere, where it does not touch
+      let at = (*o + *d * h.t).xy; let held = 1.0 - ramp(0.02, 0.15, min(q.x, 1.0 - q.x));
+      if (held > 0.0) {
+        let c0 = 19.0 * floor(at / 19.0) + 6.0; let ridge = smoothstep(-0.2, 0.7, sin(13.0 * (length(at - c0) + 0.5 * vnoise(at * 0.6)))); let print = held * ramp(0.3, 0.6, vnoise(at * 0.23 + 3.0));
+        alpha = max(alpha, 0.17 * print * ridge); milk += 0.05 * print * ridge; touch_ *= 1.0 - 0.7 * print * ridge;
+        let id = floor(at / 0.8); let k = hash4(id + 7.0); if (k.x < 0.09 * held) { let r = 0.05 + 0.09 * k.y; if (length(at / 0.8 - id - 0.2 - 0.6 * k.zw) * 0.8 < r) { milk = max(milk, 0.55); own = vec3f(0.42, 0.4, 0.37); } }
+      }
+      let id = floor(at / 3.6); let k = hash4(id + 51.0); if (k.x < 0.16) { let r = 0.18 + 0.45 * k.y * k.y; let v = (at / 3.6 - id - 0.25 - 0.5 * k.zw) * 3.6; let g = length(v * vec2f(1.0, 1.25)) / r; if (g < 1.0) { touch_ = 0.0; n = normalize(n + vec3f(0.22 * v / r * g, 0.0)); } } }
   }
 /*?marks*/  if (M.kind > 3.5 && film) {
     // drawn on: the fibres of the paper decide how it takes (fine ones, whatever the sheet)
@@ -143,7 +156,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     let e = 0.02; let zs = crepe(p, e); let z = zs.x; let s = (zs.yz - z) / e * M.pad1;
     n = normalize(n - vec3f(cs * s.x + vec2f(-cs.y, cs.x) * s.y, 0.0)); if (dot(n, -*d) < 0.05) { n = nOut; }
     // thicker in the folds, thin in between
-    let fold = 1.0 + 4.2 * (z - 0.032); milk = 1.0 - pow(max(1e-3, 1.0 - milk), max(0.6, fold)); own = pow(max(own, vec3f(1e-3)), vec3f(clamp(1.39 - 8.4 * z, 0.8, 1.35)));
+    let fold = 1.0 + 2.2 * (z - 0.032); milk = 1.0 - pow(max(1e-3, 1.0 - milk), max(0.6, fold)); own = pow(max(own, vec3f(1e-3)), vec3f(clamp(0.98 - 3.0 * z, 0.78, 0.98)));
   }/*!*/
   own = min(own, vec3f(0.97));
   if (film && M.free > 0.0) {
@@ -162,7 +175,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   // (and what it mirrors must not lie inside the body)
   let r0 = reflect(*d, n); let low = dot(r0, ng); if (low < 0.02) { n = normalize(wo + normalize(r0 + ng * (0.03 - low))); }
   let c = clamp(dot(wo, n), 0.02, 1.0);
-  let F = select(fresnel(c, 1.0 / ior), schlick(vec3f(f0), c).x, film);
+  let F = select(skin * fresnel(c, 1.0 / ior), schlick(vec3f(f0), c).x, film);   // (skin: what stands up out of the paper of it)
   let q = clamp(5.0 * F, 0.1, 0.85);
   skinN = n; skinA = select(alpha, max(alpha, k0A), M.kind == 5.0);
   let first = over.on == 0u; if (chance(q)) { *thr *= F / q; if (first) { fair = F / q; } return 2u; }
@@ -188,7 +201,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   t = normalize(t); if (dot(t, ng) > -0.05) { t = normalize(t - ng * (dot(t, ng) + 0.2)); }
   let p = *o + *d * h.t; *o = p - ng * 1e-4; *d = t;
   *thr *= exp(-eat * deep / max(0.2, -dot(t, ng)));
-  let touch = select(2u, 1u, walkRand() < M.f0);
+  let touch = select(2u, 1u, walkRand() < touch_);
   if (over.on == 0u) { over = Over(touch, p, n, ng, deep, ior, eat, film, milk, own); }
   else { over.eat = (over.eat * over.deep + eat * deep) / max(over.deep + deep, 1e-4); over.deep += deep; over.own = mix(over.own, own, milk / max(milk + over.milk, 1e-4)); over.milk = 1.0 - (1.0 - over.milk) * (1.0 - milk); }
   return 1u;
