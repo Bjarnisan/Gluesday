@@ -21,7 +21,8 @@ import { getStyle } from '../model/styles';
 import { effectiveDefault } from '../state/pieceDefaults';
 import type { CandleInput, RenderInput, RenderLayer } from '../render/contracts';
 import { mat3Apply, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type GLKit, type Mat3, type Program, type RenderTarget } from '../render/glkit';
-import { layoutOf } from '../render/capture/caps';
+import { surfaceForView } from '../render/deskPass';
+import { liesOnMat } from '../render/deskSheet';
 import { creaseRuns, takenAlong, type CreasePass } from '../render/creaseDraw';
 import type { PieceCache } from '../render/resources';
 import { resolvePrintMode, type Region } from '../render/Renderer';
@@ -62,9 +63,12 @@ interface Kept {
 
 const lin = (hex: string): [number, number, number] => hexToRgb(hex).map((v) => Math.pow(v, 2.2)) as [number, number, number];
 /** Mean colour of the table under the card (sRGB): seen in an open window, in the card's own shade. */
-const TABLE: Record<string, string> = { wood: '#8a6343', 'cutting-mat': '#2f6b4a', linen: '#b9ad98', 'kraft-desk': '#a98357', felt: '#7a2c30', none: '#5b5048' };
-/** ... and without a table in the picture, the cutting mat it is made on. */
-const MAT = '#33574a';
+const TABLE: Record<string, string> = { wood: '#8a6343', linen: '#b9ad98', 'kraft-desk': '#a98357', felt: '#7a2c30', none: '#5b5048' };
+/** ... and of the mat on screen, its thin lines in it: for a card that lies on it, and one shown without a table. */
+const matColour = ({ workSurface, project }: RenderInput): number[] => {
+  const { colour, ink } = surfaceForView(workSurface, project.canvas).mat;
+  return colour.map((v, i) => v + 0.05 * (ink[i] - v));
+};
 const LAMP_MIN_Z = 0.25;
 /** The slider: dim to bright, 1 in the middle. */
 const flameLight = (light: number): number => 0.4 + 1.2 * clamp(light, 0, 1);
@@ -311,7 +315,7 @@ export class CandlePass {
     const see = this.target(t.w, t.h, false);
     try {
       see.bind();
-      const tc = hexToRgb(layoutOf(project).surround === 'table' ? TABLE[project.background.surface] ?? TABLE.wood : MAT);
+      const tc = liesOnMat(project) ? matColour(input) : hexToRgb(TABLE[project.background.surface] ?? TABLE.wood);
       gl.clearColor(tc[0] * 0.8, tc[1] * 0.8, tc[2] * 0.8, 1);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.enable(gl.BLEND);

@@ -282,6 +282,17 @@ Pass structure and cost: render-desk draws fullscreen first; PRESENT_FS loses it
 
 Visibility note for the owner: at the fit zoom a 5x7 card shows only 69 mm of side margin and 11 mm top/bottom, while an A3 mat extends 61 mm above and below the card. The mat edge therefore first appears after one or two zoom-out notches (side edges near zoom 0.2-0.3, whole mat near 0.15). See open question Q3.
 
+### 3.7b The same mat in every picture (22 Dec, owner: "Yes, the A3 mat")
+
+A card "lying on" the cutting mat lies on the mat of the screen in saved pictures, thumbnails, films, send pages, prints with a table, the flat
+picture of 3D paper and live ray tracing. There is no second mat: `render/deskSheet.ts paintMatUnder` lets `render-desk` paint exactly the pixels
+of the frame (or export tile) with `plainLightFrom(light)`, white light from where the project's lamp stands, scaled so that what lies flat has its own
+colour. `render-table` (`u_surface` 2, `u_mat`) and the plane of 3D paper read that picture as the colour of the table and light it as any other table,
+with the card's shadow on it. So lip, rounded corner, the shadow of the mat and the table behind come along when a wide margin or a story format shows them.
+Which mat: `RenderInput.workSurface`, filled in by `Engine.renderInput`; engines off screen take it from the one on screen. The endless pattern
+(`surface()` kind 2) is gone. A new shader can differ by 1 of 255 in a few pixels during its first runs, until the graphics driver has finished
+optimising it: compare hashes only from the second or third run on.
+
 ### 3.8 Side bars (lane N5)
 Rule: tag every chrome texture and every work-surface material with a family (wood, mat, cloth, cork, toner, laminate, paint, sugar-paper, cardboard). A unit test over the six themes fails when family(theme.textures.desk) is in {mat.family, table.family} or equals the paper family used for panels. Pairing (default, open to the owner):
 

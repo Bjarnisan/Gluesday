@@ -213,7 +213,7 @@ export interface Stood {
   points: V3[];
   /** Middle of the front, and where a camera stands to see it, degrees round (absent: the card lies). */
   face: V3;
-  /** The outsides one can see, each a spot and where it looks: the front first. */
+  /** The middle of each page and where it looks: front, back, and the two insides. */
   seen: [V3, V3][];
   yaw?: number;
   /** A spot of a page as it lies flat (canvas axes) to where it is now. */
@@ -297,7 +297,7 @@ export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz
   });
   const face: V3 = [0, 0, 0], shown: PageId = shot.pose === 'open' ? 'inside-right' : 'front';
   place[shown](W / 2, H / 2, b.t + ground(shown, W / 2, -H / 2), 0, 0, 1, face, [0, 0, 0]);
-  const seen = (['front', 'back'] as const).map((page): [V3, V3] => { const p: V3 = [0, 0, 0], m: V3 = [0, 0, 1]; place[page](W / 2, H / 2, b.t, 0, 0, 1, p, m); return [p, m]; });
+  const seen = (['front', 'back', 'inside-left', 'inside-right'] as const).map((page): [V3, V3] => { const p: V3 = [0, 0, 0], m: V3 = [0, 0, 1]; place[page](W / 2, H / 2, b.t, 0, 0, 1, p, m); return [p, m]; });
   // (corners and the middle of the sides are enough to frame it)
   const points = moved.filter((_, k) => { const j = Math.floor(k / 25) % 41, i = k % 25; return j % 20 === 0 && (i === 0 || i === 24); }).map((p): V3 => [p[0] - x0, p[1] - y0, p[2] + TABLE_Z]);
   return { shot, w: x1 - x0, h: y1 - y0, top: top + TABLE_Z, points, face, seen, yaw, place };
@@ -305,13 +305,18 @@ export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz
 
 /**
  * A front that stands towards the window gets more light than a sheet that lies, and one that leans away less: how much, against a white
- * sheet on the table. The camera is set by what it looks at: the front, but the white of the other panel must not burn out either.
+ * sheet on the table. The camera is set by what it looks at from `eye`: the front, but the white of the other panel must not burn out either;
+ * or the two insides, when one looks into the card.
  */
 const SHARE = 0.88;
-export function exposed(at: Stood, light: Placed): number {
+/** Inside, the two halves light each other. */
+const BOUNCE = 1.35;
+export function exposed(at: Stood, light: Placed, eye?: V3): number {
   if (at.yaw === undefined) return 1;
-  const [front, back] = at.seen.map(([p, n]) => lit(p, n, light));
-  return Math.min(2, Math.max(0.7, front, at.seen[1][1][2] > -0.2 ? SHARE * back : 0));
+  const [front, back, left, right] = at.seen, to = ([p, n]: [V3, V3]): number => (eye ? [0, 1, 2].reduce((s, i) => s + (eye[i] - p[i]) * n[i], 0) : 1);
+  const outside = to(front) > 0 || to(back) > to(left), on = ([p, n]: [V3, V3]): number => lit(p, n, light);
+  const most = outside ? Math.max(on(front), back[1][2] > -0.2 ? SHARE * on(back) : 0) : BOUNCE * Math.max(...[left, right].filter((x) => to(x) > 0).map(on), 0);
+  return Math.min(2, Math.max(0.3, most));
 }
 
 function lit(p: V3, n: V3, light: Placed): number {
@@ -326,7 +331,7 @@ function lit(p: V3, n: V3, light: Placed): number {
     }
   }
   for (const s of light.suns) sum += (0.2126 * s.color[0] + 0.7152 * s.color[1] + 0.0722 * s.color[2]) * Math.max(0, s.direction[0] * n[0] + s.direction[1] * n[1] + s.direction[2] * n[2]) / Math.max(0.05, s.direction[2]);
-  return (1 - ROOM_SHARE) * (sum / Math.max(1e-9, light.white)) + ROOM_SHARE * (0.5 + 0.5 * n[2]);
+  return (1 - light.room) * (sum / Math.max(1e-9, light.white)) + light.room * (0.5 + 0.5 * n[2]);
 }
 
 // ------------------------------------------------------------------ bending

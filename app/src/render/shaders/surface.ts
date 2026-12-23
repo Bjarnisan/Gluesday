@@ -1,5 +1,5 @@
 /**
- * Procedural table surfaces (wood, cutting mat, linen, kraft desk, felt) + the table pass
+ * Procedural table surfaces (wood, linen, kraft desk, felt) + the table pass
  * (surface lit by the light rig, with the card's own coloured shadows). OWNER: renderer agent (lighting: LIGHTS).
  */
 import { COLOR, HEADER, NOISE, VORONOI } from './common';
@@ -8,7 +8,8 @@ import { RIG } from './rig';
 import { CARD_TEAR } from './cardTear';
 import { SHEET_CORNER, SHEET_RIM } from './sheet';
 
-/** Needs NOISE, COLOR. kind: 0 none (studio paper), 1 wood, 2 cutting-mat, 3 linen, 4 kraft-desk, 5 felt. */
+/** Needs NOISE, COLOR. kind: 0 none (studio paper), 1 wood, 3 linen, 4 kraft-desk, 5 felt. (2 is the cutting mat: no pattern but a thing, painted
+ * by shaders/desk.ts and handed over as a picture, render/deskSheet.ts paintMatUnder.) */
 export const SURFACES = /* glsl */ `
 void surface(int kind, vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out float gloss, out float rough) {
   grad = vec2(0.0);
@@ -75,35 +76,6 @@ void surface(int kind, vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out f
     grad = vec2(0.0, (streak - 0.5) * 0.02 - bev * 0.07 + (lw - 0.3) * 0.012 * rVis);
     gloss = 0.32;
     rough = 0.28 + 0.12 * figure;
-  } else if (kind == 2) {
-    // ---- self-healing cutting mat: green with 10 mm grid, 50 mm bold lines, diagonals, knife scars
-    vec3 c = vec3(0.17, 0.33, 0.28) * (0.94 + 0.12 * fbmLod(pmm / 18.0, pixMm / 18.0, 3));
-    float lw = 0.22;
-    vec2 m10 = abs(mod(pmm + 5.0, 10.0) - 5.0);
-    vec2 m50 = abs(mod(pmm + 25.0, 50.0) - 25.0);
-    float aa = max(pixMm, 0.05);
-    float l10 = max(1.0 - smoothstep(lw - aa, lw + aa, m10.x), 1.0 - smoothstep(lw - aa, lw + aa, m10.y));
-    float l50 = max(1.0 - smoothstep(0.45 - aa, 0.45 + aa, m50.x), 1.0 - smoothstep(0.45 - aa, 0.45 + aa, m50.y));
-    float fadeGrid = min(1.0, (lw * 2.0) / aa);
-    vec3 lineC = vec3(0.62, 0.72, 0.52);
-    c = mix(c, lineC, max(l10 * 0.55 * fadeGrid, l50 * 0.8));
-    float diag = abs(mod(pmm.x - pmm.y + 50.0, 100.0) - 50.0) * 0.7071;
-    c = mix(c, lineC, (1.0 - smoothstep(0.15 - aa, 0.15 + aa, diag)) * 0.35);
-    // knife scars
-    float sc = 0.0;
-    for (int k = 0; k < 3; k++) {
-      float a = float(k) * 1.7 + 0.4;
-      vec2 r = mat2(cos(a), sin(a), -sin(a), cos(a)) * pmm;
-      float id = floor(r.y / 7.0);
-      float h = hash12(vec2(id, float(k)));
-      float seg = step(0.65, vnoise(vec2(r.x / 40.0, id * 3.0 + float(k))));
-      float ly = abs(r.y - id * 7.0 - h * 7.0);
-      sc = max(sc, (1.0 - smoothstep(0.0, max(0.06, pixMm), ly)) * seg * step(0.5, h) * min(1.0, 0.08 / aa));
-    }
-    c = mix(c, c * 1.35, sc * 0.6);
-    alb = toLin(c);
-    gloss = 0.12;
-    rough = 0.7;
   } else if (kind == 3) {
     // ---- linen: plain weave of uneven flax threads. Each thread has its own tone and thick/thin
     //      sections (slubs), so from afar it reads as fine irregular streaks along warp AND weft
@@ -252,6 +224,7 @@ in vec2 v_canvas;
 // (single output: the table's height, 0, is a clear; see piece.ts HEIGHT_FS for why no MRT)
 layout(location=0) out vec4 o_color;
 uniform int u_surface;
+uniform sampler2D u_mat;    // surface 2: the mat on its table, painted for these very pixels (deskSheet.ts), last row first
 uniform vec2 u_cardSize;    // canvas px
 uniform float u_pxPerMm;
 uniform float u_scale;
@@ -275,7 +248,8 @@ void main() {
   vec3 alb; vec2 grad; float gloss, rough;
   mat2 turn = mat2(u_turn.x, u_turn.y, -u_turn.y, u_turn.x);
   vec2 mid = u_cardSize * 0.5 / u_pxPerMm;
-  surface(u_surface, turn * (pmm - mid) + mid + u_turn.zw, pixMm, alb, grad, gloss, rough);
+  if (u_surface == 2) { alb = toLin(texelFetch(u_mat, ivec2(gl_FragCoord.x, float(textureSize(u_mat, 0).y) - gl_FragCoord.y), 0).rgb); grad = vec2(0.0); gloss = 0.0; rough = 0.7; }
+  else surface(u_surface, turn * (pmm - mid) + mid + u_turn.zw, pixMm, alb, grad, gloss, rough);
   grad = grad * turn;
   vec3 N = normalize(vec3(-grad, 1.0));
   vec3 P = vec3(pmm, 0.0);

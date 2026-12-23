@@ -786,9 +786,14 @@ export class Engine {
     const { on, light } = candleOf(project);
     const lit = on && !behindView && !byLamp && !isWorkingView(project);
     const candle: CandleInput | undefined = lit || windows.length ? { lit, light, print: project.candle?.print === true, windows, behind } : undefined;
-    if (behindView) return this.backOf({ project, style, layers, backgroundImage: null, candle }, behind);
-    const card = { project, style, layers, backgroundImage: bgImage ?? cardSheetImage(project), underImage };
+    if (behindView) return this.backOf({ project, style, layers, backgroundImage: null, candle, workSurface: this.matOnScreen() }, behind);
+    const card: RenderInput = { project, style, layers, backgroundImage: bgImage ?? cardSheetImage(project), underImage, workSurface: this.matOnScreen() };
     return candle ? { ...card, candle } : card;
+  }
+
+  /** An engine beside the one on screen has no desk of its own: its pictures show the mat the user looks at. */
+  private matOnScreen(): ViewState['workSurface'] {
+    return this.view.workSurface ?? engine.view.workSurface;
   }
 
   private under: typeof import('../burn/underPage') | null = null;

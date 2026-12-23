@@ -39,6 +39,7 @@ import { tapePressedTop } from './tapePress';
 import { DESK_FS, DESK_UNIFORMS, DESK_VS } from './shaders/desk';
 import { deskCaptureFor, deskFrameUniforms, deskLightFor, surfaceForView } from './deskPass';
 import { isWorkingView } from '../engine/workingView';
+import { matInPicture, paintMatUnder } from './deskSheet';
 import type { DeskTop } from '../desk/top';
 import type { WorkSurface } from './workSurface';
 import { facetData } from '../three/material/noise';
@@ -263,6 +264,7 @@ export interface Region {
   fullH: number;
 }
 
+/** 'cutting-mat': a picture of the mat on screen (deskSheet.ts), not a pattern. */
 const SURFACE_ID: Record<string, number> = { none: 0, wood: 1, 'cutting-mat': 2, linen: 3, 'kraft-desk': 4, felt: 5 };
 const LIFT_MM = 3.0;
 /** Flocs (model/pulp.ts) in this renderer's cloud texture: its strength per share, and its largest cell against the size of a floc. */
@@ -1756,6 +1758,7 @@ export class Renderer {
       p.id, p.styleId, p.canvas, p.background, p.lighting,
       finishSceneKey(p.finish), captureSceneKey(p.canvas, p.finish, rc), lightRoleKey(lightRoleOf(p)), rc.mode === 'scanner', layoutOf(p).frameRect.join(','),
       input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), p.peels, p.burn, p.spill, input.underImage, p.pieceDefaults?.skill,
+      matInPicture(p) || input.candle?.windows.length ? input.workSurface : null,
     ];
     if (p.crease) k.push(p.crease, creaseEpoch(), p.opening?.open);
     for (const rl of input.layers) {
@@ -2098,6 +2101,7 @@ export class Renderer {
     this.paper2();
     this.wear();
     this.crumple();
+    const onMat = matInPicture(project) ? paintMatUnder(kit, input, light, [reg.cx0, reg.cy0], reg.w, reg.h, scale) : null;
 
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.SCISSOR_TEST);
@@ -2150,11 +2154,12 @@ export class Renderer {
       const place = tablePlacement(project.id, W / pxPerMm, H / pxPerMm);
       const tp = this.prog('render-table');
       setRim(tp.use(), sheet);
+      if (onMat) tp.tex('u_mat', onMat.textures[0]);
       setTear(tp, kit, this.tear, scale, this.cache.dummyTex());
       tp.tex('u_noise', this.noise)
         .mat3('u_view', view)
         .f('u_rect', reg.cx0, reg.cy0, reg.cx1, reg.cy1)
-        .i('u_surface', SURFACE_ID[showTable ? bgp.surface : 'cutting-mat'] ?? 1)
+        .i('u_surface', onMat ? 2 : SURFACE_ID[bgp.surface] ?? 1)
         .f('u_cardSize', W, H)
         .f('u_pxPerMm', pxPerMm)
         .f('u_scale', scale)
@@ -2201,6 +2206,7 @@ export class Renderer {
       }
       gl.colorMask(true, true, true, true);
       f.acc.bindDrawBuffers([true, false]);
+      onMat?.dispose();
     } else if (keepAround) this.edges().keepAround(f.acc);
 
     // ---- background card (the piece program with u_card = 1)
