@@ -4,14 +4,15 @@ import type { CutHand } from './cut';
 import { drawFlat } from './flat';
 import type { PaintHand } from './holding';
 import { armAt, sizeOf } from './room';
-import { PX, SIDE, TOUCH } from './shape';
+import { PX, SIDE, TOUCH, type PoseId } from './shape';
 
 export { COME_MS, GO_MS, type Room } from './room';
-export { Holding, type Grab } from './holding';
+export { doorFinger, handFor, Holding, type Grab } from './holding';
 
-/** One hand that pinches: the fingers with the arm, and the thumb that lies over what is held. */
+/** One hand: the fingers with the arm, and the thumb that lies over what is held. */
 export interface PackedHand { under: string; over: string }
-export interface PackedHands { left: boolean; lead: PackedHand; other: PackedHand }
+/** `pose`: the only one the page needs. */
+export interface PackedHands { left: boolean; pose: PoseId; lead: PackedHand; other: PackedHand }
 
 async function unpack(src: string, over: boolean): Promise<CutHand> {
   const img = new Image();
@@ -30,6 +31,6 @@ export async function received(p: PackedHands): Promise<PaintHand> {
   const lead = await both(p.lead), other = await both(p.other);
   return (x, left, room, q, part, outside) => {
     const h = (left === p.left ? lead : other)[part === 'under' ? 0 : 1], arm = armAt(q.at, room, left), d = q.away * arm.gone;
-    drawFlat(x, h, { at: [q.at[0] + arm.back[0] * d, q.at[1] + arm.back[1] * d], touch: TOUCH.pinch as Pt, turn: arm.turn, left, k: sizeOf(room), lift: q.lift + 4 * room.dpr, outside: part === 'under' ? outside : undefined, alpha: q.alpha });
+    drawFlat(x, h, { at: [q.at[0] + arm.back[0] * d, q.at[1] + arm.back[1] * d], touch: TOUCH[p.pose] as Pt, turn: arm.turn, left, k: sizeOf(room), lift: q.lift + 4 * room.dpr, outside: part === 'under' ? outside : undefined, alpha: q.alpha });
   };
 }

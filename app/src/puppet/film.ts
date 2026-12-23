@@ -364,7 +364,7 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
     // the scissors, in proportion to the mouth; their shadow lies on the photo, a little way off
     const sc = clamp(jaw.width / 80, 0.3, 2.4);
     const scissors = (tip: P, a: number, open: number): void => {
-      hands?.cutter(tip[0] - Math.cos(a) * 122 * sc, tip[1] - Math.sin(a) * 122 * sc, a);
+      if (hands) a = hands.cutter(tip[0], tip[1], 122 * sc);
       g.save();
       g.translate(tip[0], tip[1]);
       g.rotate(a);

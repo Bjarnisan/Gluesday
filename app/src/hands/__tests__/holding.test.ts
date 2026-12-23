@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { filmHands } from '../../film/hands';
 import { createProject } from '../../model/factory';
-import { beyond, Holding, reachesOver, type PaintHand } from '../holding';
+import { beyond, doorFinger, handFor, Holding, reachesOver, turnFrom, type PaintHand } from '../holding';
 import { packedPictures, packHands } from '../packed';
 import { COME_MS, GO_MS, PLACE_MS, type Pose, type Room } from '../room';
 import { useHands } from '../settings';
+import { takes } from '../shape';
 
 beforeEach(() => vi.stubGlobal('Path2D', class { rect() {} moveTo() {} lineTo() {} closePath() {} }));
 afterEach(() => {
@@ -69,10 +70,46 @@ describe('hands that hold on to something that moves', () => {
   });
 });
 
+describe('a door', () => {
+  const hinge: [number, number] = [100, 100], shut: [number, number] = [40, 0];
+  it('is opened by one finger from the side where it opens, which is gone before the door lies open', () => {
+    const g = doorFinger(hinge, [140, 100], shut, true)!;
+    expect(g).toMatchObject({ pose: 'point', out: [40, 0], at: [140, 100] });
+    expect(doorFinger(hinge, [125, 100], shut, true)).not.toBeNull();
+    expect(doorFinger(hinge, [108, 100], shut, true)).toBeNull();
+    expect(doorFinger(hinge, [70, 100], shut, true)).toBeNull();
+  });
+  it('is shut from the other side, until it falls by itself', () => {
+    expect(doorFinger(hinge, [65, 100], shut, false)!.out![0]).toBeLessThan(0);
+    expect(doorFinger(hinge, [110, 100], shut, false)).toBeNull();
+  });
+  it('is opened by the hand on that side', () => {
+    expect(handFor([40, 0], false)).toBe('lead');
+    expect(handFor([-40, 0], false)).toBe('other');
+    expect(handFor([-40, 0], true)).toBe('lead');
+    expect(handFor([3, 40], true)).toBe('lead');
+  });
+  it('the arm comes from outside, but never from above', () => {
+    for (const left of [false, true]) {
+      const m = left ? -1 : 1;
+      expect(turnFrom([m * 40, 0], left) * m).toBeCloseTo(1.35);
+      expect(turnFrom([0, -40], left) * m).toBeCloseTo(1.35);
+      expect(turnFrom([0, 40], left)).toBeCloseTo(0);
+      expect(Math.cos(turnFrom([m * 40, -30], left))).toBeGreaterThan(0);
+    }
+  });
+});
+
+it('a small piece is held with the finger tips at its rim, a large one between fingers and thumb', () => {
+  expect(takes(15)).toMatchObject({ pose: 'tips' });
+  expect(takes(15).inside).toBeLessThan(takes(100).inside);
+  expect(takes(100).pose).toBe('pinch');
+});
+
 describe('with View > Show hands off', () => {
   it('a page for a receiver carries no hands, and a film has none', async () => {
     const p = createProject({ name: 'x', sizeMm: { w: 148, h: 210 } });
-    expect(await packHands(p)).toBeUndefined();
+    expect(await packHands(p, 'pinch')).toBeUndefined();
     expect(packedPictures(undefined)).toEqual([]);
     expect(await filmHands({} as CanvasRenderingContext2D, p, 0.5, 4)).toBeNull();
   });

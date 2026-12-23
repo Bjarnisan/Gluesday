@@ -4,7 +4,7 @@
  *
  * Every place is given in the units the film draws in; the camera is read off the canvas.
  */
-import { gripOf } from '../hands/path';
+import { acrossOf, gripOf } from '../hands/path';
 import { handsWanted } from '../hands/settings';
 import { whose } from '../hands/who';
 import type { ToolId } from '../hands/tools';
@@ -35,8 +35,11 @@ export interface FilmHands {
   hand(pose: PoseId, x: number, y: number, o?: AtWork): void;
   /** Has hold of a piece by its rim, on the side it comes from. `rings`: the outline of the piece as it is held now. */
   hold(rings: readonly (readonly Pt[])[], o?: Pick<AtWork, 'other' | 'lift'>): void;
-  /** Has the handles of a pair of scissors at (x, y) that point along `a` (rad): the arm follows them as far as an arm goes, so it never lies over the cut. Draw the scissors after it. */
-  cutter(x: number, y: number, a: number): void;
+  /**
+   * Has a pair of scissors that cut at (x, y), `long` from there to the handles: the hand keeps to its own side of the cut and glides after it,
+   * and the scissors turn in its fingers. Gives back which way they point (rad). Draw them after it.
+   */
+  cutter(x: number, y: number, long: number): number;
   tool(tool: ToolId, colour: string, x: number, y: number, o?: Pick<AtWork, 'lift' | 'away'>): void;
   /** The picture is finished: whoever had something to do in the last one and has nothing in this one is still seen leaving. */
   done(): void;
@@ -44,7 +47,9 @@ export interface FilmHands {
 
 /** So far out of the picture a hand is in the one picture in which it leaves. */
 const LEAVING = 0.45;
-const TIPS: Pt = [-13, 71];
+/** How much of the way to the cut a hand with scissors goes from one picture to the next. */
+const GLIDE = 0.4;
+const TIPS: Pt = [-11, 69];
 
 /**
  * The hands for a film that draws on `g`, `mm` film px a mm of the card; null while the switch is off, and then nothing is loaded.
@@ -52,10 +57,12 @@ const TIPS: Pt = [-13, 71];
  */
 export async function filmHands(g: Ctx, project: Project, skill: number, mm: number, size = 1): Promise<FilmHands | null> {
   if (!handsWanted()) return null;
-  const { paint, paintTool } = await import('../hands/hold');
+  const { paint, paintTool, sizeOf } = await import('../hands/hold'), { takes } = await import('../hands/shape');
   const { width: w, height: h } = g.canvas, who = whose(project, skill);
   type Way = (away: number) => void;
   let now = new Map<string, Way>(), before = new Map<string, Way>();
+  /** Where the hand with the scissors is, in the film's own units; null before a cut. */
+  let scissors: { at: Pt; used: boolean } | null = null;
 
   /** Where the camera has a point, and how much larger it shows things. */
   const seen = (x: number, y: number): { at: Pt; zoom: number; to: DOMMatrix } => {
@@ -80,14 +87,16 @@ export async function filmHands(g: Ctx, project: Project, skill: number, mm: num
       if (!all.length) return;
       const mean = (i: 0 | 1): number => all.reduce((n, p) => n + p[i], 0) / all.length;
       // (from below, a little from its own side)
-      const side = !!o.other !== who.left ? -0.4 : 0.4, l = Math.hypot(side, 1), at = gripOf(rings, [side / l, 1 / l], 7 * mm * size) ?? [mean(0), mean(1)];
-      hands.hand('pinch', at[0], at[1], { ...o, under: rings });
+      const { zoom } = seen(0, 0), k = sizeOf({ w, h, dpr: 1, mm: mm * zoom * size, most: 0.3 }) / zoom, { pose, inside } = takes(acrossOf(rings) / k);
+      const side = !!o.other !== who.left ? -0.4 : 0.4, l = Math.hypot(side, 1), at = gripOf(rings, [side / l, 1 / l], inside * k) ?? [mean(0), mean(1)];
+      hands.hand(pose, at[0], at[1], { ...o, under: rings });
     },
-    cutter(x, y, a) {
-      const m = who.left ? -1 : 1, want = Math.atan2(-m * Math.cos(a), -Math.sin(a)), [low, high] = [-0.5, 1.35];
-      // (the nearer end of what an arm can do, the short way round)
-      const off = (n: number): number => Math.abs(Math.atan2(Math.sin(want - n), Math.cos(want - n)));
-      hands.hand('grip', x, y, { turn: m * (want >= low && want <= high ? want : off(low) < off(high) ? low : high) });
+    cutter(x, y, long) {
+      const m = who.left ? -1 : 1, want: Pt = [x + m * long * 0.45, y + long * 0.89];
+      scissors = { at: scissors ? [scissors.at[0] + (want[0] - scissors.at[0]) * GLIDE, scissors.at[1] + (want[1] - scissors.at[1]) * GLIDE] : want, used: true };
+      const a = Math.atan2(y - scissors.at[1], x - scissors.at[0]);
+      hands.hand('grip', x - Math.cos(a) * long, y - Math.sin(a) * long);
+      return a;
     },
     hand(pose, x, y, o = {}) {
       const { at, zoom, to } = seen(x, y), left = !!o.other !== who.left;
@@ -116,6 +125,7 @@ export async function filmHands(g: Ctx, project: Project, skill: number, mm: num
       for (const [key, way] of before) if (!now.has(key)) way(LEAVING);
       before = now;
       now = new Map();
+      scissors = scissors?.used ? { at: scissors.at, used: false } : null;
     },
   };
   return hands;

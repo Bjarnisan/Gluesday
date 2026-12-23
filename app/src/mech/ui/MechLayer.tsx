@@ -16,7 +16,7 @@ import { isOpen } from '../work';
 import { OPEN_WORDS } from './words';
 import type { Mech } from '../resolve';
 import { useMech } from '../state';
-import type { Grab } from '../../hands/holding';
+import type { Grab, Which } from '../../hands/holding';
 import type { HandsOver } from '../../hands/over';
 import { useHands } from '../../hands/settings';
 import { lazyHands, roomOf, whose } from '../../hands/who';
@@ -68,7 +68,7 @@ export default function MechLayer() {
   const handCanvas = useRef<HTMLCanvasElement>(null);
   const hands = useRef<HandsOver | null>(null);
   /** The part a hand has hold of, and until when it is still on its way to it. */
-  const pulled = useRef({ i: -1, wait: 0 });
+  const pulled = useRef({ i: -1, wait: 0, opening: true });
   const stuck = useRef(new Set<string>());
   const raf = useRef(0);
   const soft = useRef(null as unknown as HTMLCanvasElement);
@@ -186,23 +186,36 @@ export default function MechLayer() {
     return () => (off(), hands.current?.stop());
   }, []);
   /** Where the hand has the part it moves. */
-  const grab = useCallback((now: number, dpr: number): Grab | null => {
-    const l = live.current, { i, wait } = pulled.current, q = l?.player.motions[i];
-    if (!l || !q || !(q.held || q.shown || now < wait)) return null;
-    const m = l.art.resolved.mechs[i], k = useStore.getState().project.canvas.dpi / 25.4, v = view(), [x, y] = l.player.handle(i), at = apply(v, [x, y]) as [number, number];
+  const grab = useCallback((now: number, dpr: number): Partial<Record<Which, Grab>> => {
+    const l = live.current, { i, wait, opening } = pulled.current, q = l?.player.motions[i], by = mechHands();
+    if (!l || !q || !by || !(q.held || q.shown || now < wait)) return {};
+    type P = [number, number];
+    const m = l.art.resolved.mechs[i], k = useStore.getState().project.canvas.dpi / 25.4, v = view(), { left } = whose();
+    const put = (p: Vec2): P => apply(v, apply(m.frame, p).map((n) => n / k) as Vec2) as P, from = (a: P, b: P): P => [b[0] - a[0], b[1] - a[1]];
+    const at = apply(v, l.player.handle(i)) as P, o = put([0, 0]), aimed = q.held && dpr > 0;
     // (a string has nothing to put the fingers under)
-    const o = apply(v, apply(m.frame, m.kind === 'pullup' ? [0, 1] : [0, 0]).map((n) => n / k) as Vec2), e = m.kind === 'pullup' ? apply(v, apply(m.frame, [0, 0]).map((n) => n / k) as Vec2) : at;
-    return { at: [at[0], at[1]], into: m.kind === 'jack' ? undefined : m.kind === 'pullup' ? [o[0] - e[0], o[1] - e[1]] : [o[0] - at[0], o[1] - at[1]], aimed: q.held && dpr > 0 };
+    if (m.kind === 'jack') return { lead: { at, aimed } };
+    if (m.kind === 'flap') {
+      const g = by.doorFinger(o, at, from(o, put([m.len, 0])), opening);
+      return g ? { [by.handFor(g.out!, left)]: { ...g, aimed } } : {};
+    }
+    // a wheel by its rim, from outside; the tab of a figure by its side, so that what comes up is seen
+    if (m.kind === 'wheel') return { lead: { at, pose: 'tips', into: from(at, o), out: from(o, at), aimed } };
+    // (from the nearer side of the card; in its middle third the leading hand)
+    const share = (at[0] - v[4]) / (v[0] * useStore.getState().project.canvas.widthPx * 25.4 / useStore.getState().project.canvas.dpi), onLeft = share < 1 / 3 || (share < 2 / 3 && left);
+    const across = from(o, put([1, 0])), way = across[0] < 0 === onLeft ? 1 : -1, out: P = [across[0] * way, across[1] * way + Math.abs(across[0]) * 0.35];
+    const l5 = (5 * Math.hypot(v[0], v[1])) / (Math.hypot(...across) || 1);
+    return { [onLeft === left ? 'lead' : 'other']: { at: [at[0] + across[0] * way * l5, at[1] + across[1] * way * l5], pose: 'tips', into: [-out[0], -out[1]], out, aimed } };
   }, [view]);
   const withHand = useCallback((i: number): number => {
     const m = mechHands(), el = handCanvas.current;
     if (!m || !el || i < 0) return 0;
-    pulled.current = { i, wait: performance.now() + m.COME_MS + 60 };
+    pulled.current = { i, wait: performance.now() + m.COME_MS + 60, opening: (live.current?.player.motions[i].pos ?? 0) < 0.5 };
     hands.current?.stop();
     hands.current = new m.HandsOver(el, whose(), (w, h, dpr) => {
       const v = view();
       return roomOf(w, h, dpr, [v[4], v[5]], Math.hypot(v[0], v[1]));
-    }, (now, dpr) => ({ lead: grab(now, dpr) }));
+    }, grab);
     hands.current.wake();
     return m.COME_MS;
   }, [grab, view]);

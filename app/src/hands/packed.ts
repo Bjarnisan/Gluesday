@@ -4,7 +4,7 @@
  */
 import type { Project } from '../model/types';
 import type { CutHand } from './cut';
-import { SIDE } from './shape';
+import { SIDE, type PoseId } from './shape';
 import type { PackedHand, PackedHands } from './received';
 import { useHands } from './settings';
 import { whose } from './who';
@@ -24,15 +24,15 @@ async function address(h: CutHand, px: number): Promise<string> {
   return `data:image/${bytes[0] === 0x89 ? 'png' : 'webp'};base64,${btoa(s)}`;
 }
 
-export async function packHands(project: Project): Promise<PackedHands | undefined> {
+export async function packHands(project: Project, pose: PoseId): Promise<PackedHands | undefined> {
   if (!useHands.getState().on) return undefined;
   const { handsOf, PX } = await import('./cut');
   const who = whose(project);
   const one = async (left: boolean): Promise<PackedHand> => {
-    const all = handsOf('pinch', left, project, who.skill, who.card);
+    const all = handsOf(pose, left, project, who.skill, who.card);
     return { under: await address(all.find((h) => !h.over)!, PX), over: await address(all.find((h) => h.over)!, PX) };
   };
-  return { left: who.left, lead: await one(who.left), other: await one(!who.left) };
+  return { left: who.left, pose, lead: await one(who.left), other: await one(!who.left) };
 }
 
 /** Every picture in it, for a page that lets nothing but pictures in. */

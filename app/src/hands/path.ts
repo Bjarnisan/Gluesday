@@ -48,6 +48,13 @@ export function awayAt(t: number, inMs: number, until: number, outMs: number): n
   return t <= until ? 0 : ease((t - until) / outMs) ** 1.4;
 }
 
+/** How far across a piece is at its narrowest, upright. */
+export function acrossOf(rings: readonly (readonly Pt[])[]): number {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const r of rings) for (const [x, y] of r) (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x)), (y0 = Math.min(y0, y)), (y1 = Math.max(y1, y));
+  return x1 < x0 ? 0 : Math.min(x1 - x0, y1 - y0);
+}
+
 /** The point of an outline that a hand from `back` would take hold of, `inside` px in from its rim; null = there is none. */
 export function gripOf(rings: readonly (readonly Pt[])[], back: Pt, inside: number): Pt | null {
   // the middle of what is held, and the rim from there towards the arm
