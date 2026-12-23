@@ -59,8 +59,18 @@ function Find-Python {
             $exe = try { & py "-$v" -c "import sys; print(sys.executable)" 2>$null } catch { $null }
             if ($LASTEXITCODE -eq 0 -and $exe) { return @{ Exe = "$exe".Trim(); Version = $v } }
         }
-        $exe = Join-Path $env:LOCALAPPDATA ("Programs\Python\Python" + $v.Replace(".", "") + "\python.exe")
-        if (Test-Path $exe) { return @{ Exe = $exe; Version = $v } }
+        # (Python for ARM computers has its own folder name)
+        foreach ($dir in (Join-Path $env:LOCALAPPDATA "Programs\Python"), $env:ProgramFiles) {
+            foreach ($end in "", "-arm64") {
+                $exe = Join-Path $dir ("Python" + $v.Replace(".", "") + $end + "\python.exe")
+                if (Test-Path $exe) { return @{ Exe = $exe; Version = $v } }
+            }
+        }
+    }
+    # one that was put on the PATH (Windows' own "python" only opens the Store: it answers nothing)
+    if (Get-Command python -ErrorAction SilentlyContinue) {
+        $v = try { "$(& python -c "import sys; print('%d.%d' % sys.version_info[:2])" 2>$null)".Trim() } catch { "" }
+        if ($v -in "3.12", "3.13", "3.14") { return @{ Exe = (Get-Command python).Source; Version = $v } }
     }
     return $null
 }
