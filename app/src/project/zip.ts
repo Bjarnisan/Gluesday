@@ -44,6 +44,7 @@ import { normalizeFromDesk } from '../model/fromDesk';
 import { normalizePuppet } from '../puppet/model';
 import { normalizeDryFitMoves, recordedMoves, setRecordedMoves } from '../state/moveRecorder';
 import { DAMAGED_GROUPS_WARNING, groupsDamaged, normalizeGroups } from '../model/groupsHeal';
+import type { GroupSet } from '../model/groups';
 import { newId } from '../util/random';
 import { allLayers, OPENING_VERSION, PAGE_IDS, type Opening, type PageContent, type PageId } from '../model/pages';
 import { ASPECT_MAX, ASPECT_MIN } from '../engine/layerGeometry';
@@ -688,20 +689,33 @@ function readOpening(p: Project, json: Record<string, unknown>, raw: Record<stri
     const face = isObj(page.face) ? page.face : {};
     const bg = { ...(isObj(json.background) ? json.background : {}), imageAssetId: null, imageZoom: undefined, imageOffset: undefined, ...face };
     const one = normalizeProject({ ...json, opening: undefined, crease: undefined, desk: undefined, layers: page.layers, groups: page.groups, peels: page.peels, burn: page.burn, spill: page.spill, background: bg }, warnings, read);
-    const renamed = new Map<string, string>();
-    const content: PageContent = {
-      face: { color: one.background.color, imageAssetId: one.background.imageAssetId, ...normalizeFraming(bg) },
-      layers: one.layers.map((l) => (taken.has(l.id) ? { ...l, id: renamed.set(l.id, newId('l_')).get(l.id)! } : l)),
-    };
+    const { layers, groups } = renamePieces(one.layers, one.groups, new Map(one.layers.filter((l) => taken.has(l.id)).map((l) => [l.id, newId('l_')])));
+    const content: PageContent = { face: { color: one.background.color, imageAssetId: one.background.imageAssetId, ...normalizeFraming(bg) }, layers };
     for (const l of content.layers) taken.add(l.id);
-    // (a renamed piece stays in its group)
-    if (one.groups) content.groups = renamed.size ? { ...one.groups, parent: Object.fromEntries(Object.entries(one.groups.parent).map(([k, g]) => [renamed.get(k) ?? k, g])) } : one.groups;
+    if (groups) content.groups = groups;
     if (one.peels) content.peels = one.peels;
     if (one.burn) content.burn = one.burn;
     if (one.spill) content.spill = one.spill;
     parked[id] = content;
   }
   return { v: OPENING_VERSION, fold: raw.fold === 'top' ? 'top' : 'side', open, parked };
+}
+
+/** One page's pieces with ids renamed (`to`: old -> new) everywhere the page names a piece: groups, tape holding it, glitter on its glue, pin holes. */
+function renamePieces(layers: Layer[], groups: GroupSet | undefined, to: ReadonlyMap<string, string>): { layers: Layer[]; groups: GroupSet | undefined } {
+  if (!to.size) return { layers, groups };
+  const r = (id: string): string => to.get(id) ?? id;
+  const keys = <T>(o: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(o).map(([k, v]) => [r(k), v]));
+  return {
+    layers: layers.map((l) => {
+      const n = { ...l, id: r(l.id) };
+      if (n.punctures) n.punctures = keys(n.punctures);
+      if (n.kind === 'tape' && n.holds) n.holds = { ...n.holds, ids: n.holds.ids.map(r) };
+      if (n.kind === 'glitter' && n.follow) n.follow = { ...n.follow, glue: n.follow.glue.map(r) };
+      return n;
+    }),
+    groups: groups && { ...groups, parent: keys(groups.parent) },
+  };
 }
 
 /** Every shape there is (the type checker keeps this list whole). */
