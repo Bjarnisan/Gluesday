@@ -53,6 +53,7 @@ export async function develop(t: RayTracer, samples: number, on: PhotoHooks = {}
     console.warn(`photo: the graphics card was restarted (${t.lost}); going on from ${kept.samples} samples`);
     try {
       t = await again(t);
+      t.halt = () => !!on.signal?.aborted;
     } catch (e) {
       stopped();
       console.warn('photo:', e);
@@ -66,9 +67,11 @@ export async function develop(t: RayTracer, samples: number, on: PhotoHooks = {}
   };
   stopped();
   t.corner = corner;
+  t.halt = () => !!on.signal?.aborted;
   const picture = async (): Promise<PixelImage> => {
     t.black = 0;
     const data = await t.readPixels(true);
+    stopped();
     if (t.deep) t.black = blackOf(data);
     return { width, height, data: t.black ? await t.readPixels(true) : data };
   };
@@ -100,6 +103,7 @@ export async function develop(t: RayTracer, samples: number, on: PhotoHooks = {}
     await watch();
     on.progress?.({ samples: t.samples, of: samples, leftMs: 0, speed: t.speed });
     const px = await safely(picture);
+    stopped();
     if (px) return px;
   }
 }

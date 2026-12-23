@@ -34,12 +34,13 @@ export function pictureSize(angle: PhotoAngle, w: number, h: number, long: numbe
   return w > h ? { width: long, height: short } : { width: short, height: long };
 }
 
-/** "about 40 seconds", "about 6 minutes". */
+/** "about 40 seconds", "about 6 minutes", "about 3 hours" (a slow graphics card). */
 export function aboutTime(ms: number): string {
   const s = ms / 1000;
   if (s < 8) return 'a few seconds';
   if (s < 90) return `about ${Math.round(s / 10) * 10 || 10} seconds`;
-  return `about ${Math.round(s / 60)} minutes`;
+  if (s < 5400) return `about ${Math.round(s / 60)} minutes`;
+  return `about ${Math.round(s / 3600)} hours`;
 }
 
 export interface PhotoJob {

@@ -418,26 +418,29 @@ ${photo(BODY_BOUNCE)}      if (b >= 2u) { let q = clamp(max(thr.x, max(thr.y, th
  * `shine`: for a scene with something dark that is varnished. White shine divided by a nearly black colour, smoothed and multiplied by it again
  * would come out in stripes of pink and cyan, so there a colourless share is added to what it is divided by.
  */
-export const denoiseWgsl = (quality: Quality, shine = false): string => /* wgsl */ `
+export const denoiseWgsl = (quality: Quality, shine = false): string => {
+  // (a photo that is stopped in the middle of a pass has one more in its upper part: every dot knows how many it has)
+  const count = (i: string): string => (quality === 'photo' ? `aux[${i} * 2u + 1u].w` : 'D0.samples');
+  return /* wgsl */ `
 struct D { size: vec2u, step: u32, samples: f32, first: u32, sigmaL: f32, zMm: f32, last: u32${quality === 'photo' ? ', top: u32, p0: u32, p1: u32, p2: u32' : ''} };
 @group(0) @binding(0) var<uniform> D0: D;
 @group(0) @binding(1) var<storage, read> acc: array<vec4f>;
 @group(0) @binding(2) var<storage, read> aux: array<vec4f>;
 @group(0) @binding(3) var<storage, read> src: array<vec4f>;
 @group(0) @binding(4) var<storage, read_write> dst: array<vec4f>;
-fn alb(i: u32) -> vec3f { return max(aux[i * 2u].rgb / D0.samples, vec3f(0.02)); }
+fn alb(i: u32) -> vec3f { return max(aux[i * 2u].rgb / ${count('i')}, vec3f(0.02)); }
 ${shine ? 'fn seen(i: u32) -> vec3f { let a = alb(i); return a + 0.15 * (1.0 - smoothstep(0.03, 0.3, max(a.x, max(a.y, a.z)))); }\n' : ''}fn lum(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
 fn load(i: u32) -> vec4f {
   if (D0.first == 0u) { return src[i]; }
-  let c = acc[i].rgb / D0.samples; let y = lum(c);
+  let c = acc[i].rgb / ${count('i')}; let y = lum(c);
   let a = ${shine ? 'seen' : 'alb'}(i); let la = lum(a);
-  return vec4f(c / a, max(0.0, acc[i].w / D0.samples - y * y) / max(1.0, D0.samples - 1.0) / (la * la));
+  return vec4f(c / a, max(0.0, acc[i].w / ${count('i')} - y * y) / max(1.0, ${count('i')} - 1.0) / (la * la));
 }
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) ${quality === 'photo' ? 'gid: vec3u) {\n  let g = vec3u(gid.x, gid.y + D0.top, 0u);' : 'g: vec3u) {'}
   if (g.x >= D0.size.x || g.y >= D0.size.y) { return; }
   let i = g.y * D0.size.x + g.x; let c = load(i);
-  let n = normalize(aux[i * 2u + 1u].xyz + vec3f(0.0, 0.0, 1e-6)); let z = aux[i * 2u].w / D0.samples;
+  let n = normalize(aux[i * 2u + 1u].xyz + vec3f(0.0, 0.0, 1e-6)); let z = aux[i * 2u].w / ${count('i')};
   // the variance estimate is noisy itself: average it over 3 x 3 first
   var vs = 0.0; var vw = 0.0;
   for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) {
@@ -450,7 +453,7 @@ ${quality === 'photo' ? RELIEF_SUMS : ''}  var K = array<f32, 3>(0.375, 0.25, 0.
   for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) {
     let q = vec2i(g.xy) + vec2i(x, y) * i32(D0.step); if (any(q < vec2i(0)) || any(q >= vec2i(D0.size))) { continue; }
     let k = u32(q.y) * D0.size.x + u32(q.x); let s = load(k);
-    let nq = normalize(aux[k * 2u + 1u].xyz + vec3f(0.0, 0.0, 1e-6)); let zq = aux[k * 2u].w / D0.samples;
+    let nq = normalize(aux[k * 2u + 1u].xyz + vec3f(0.0, 0.0, 1e-6)); let zq = aux[k * 2u].w / ${count('k')};
     ${quality === 'photo' ? 'var' : 'let'} w = K[abs(x)] * K[abs(y)] * exp(-abs(lum(s.rgb) - l0) / sl - abs(zq - z) / D0.zMm) * pow(max(0.0, dot(n, nq)), 64.0);
 ${quality === 'photo' ? COLOUR_EDGE + RELIEF_TAP : ''}    sum += vec4f(s.rgb * w, s.w * w * w); ws += w;
   } }
@@ -459,6 +462,7 @@ ${quality === 'photo' ? RELIEF_FIT : ''}  if (D0.last != 0u) { r = vec4f(r.rgb *
   dst[i] = r;
 }
 `;
+};
 
 /** Shows the running average (or the filtered image) on a canvas, sRGB-encoded, no tone curve: white paper = its colour. */
 export const PRESENT_WGSL = /* wgsl */ `
