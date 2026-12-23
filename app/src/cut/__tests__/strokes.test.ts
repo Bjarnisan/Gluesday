@@ -12,13 +12,13 @@ const MM = 300 / 25.4, SEEDS = [3, 11, 27, 35, 43, 59], STEP = 0.25, SIGMA = 1.1
 const disc = (d: number): Vec2[] => Array.from({ length: 360 }, (_, i) => [50 + (Math.cos((i / 180) * Math.PI) * d) / 2, 50 + (Math.sin((i / 180) * Math.PI) * d) / 2]);
 const square = (a: number): Vec2[] => [[50 - a / 2, 50 - a / 2], [50 + a / 2, 50 - a / 2], [50 + a / 2, 50 + a / 2], [50 - a / 2, 50 + a / 2]];
 
-function cutRing(ring: Vec2[], skill: number, seed: number): Vec2[] {
+function cutRing(ring: Vec2[], skill: number, seed: number, pieceSeed = seed * 91, roughness = 0.2): Vec2[] {
   const look = JSON.parse(JSON.stringify(getStyle('cartoon').look));
-  look.cut = { ...look.cut, tool: 'scissors', skill, marginMm: 0, roughness: 0.2, seed, fillHoles: 'auto', marginFill: 'source' };
+  look.cut = { ...look.cut, tool: 'scissors', skill, marginMm: 0, roughness, seed, fillHoles: 'auto', marginFill: 'source' };
   look.paper.type = 'construction';
   const cut = cutPiece({
     key: 'k', mask: { width: 0, height: 0, data: new Uint8Array(0) }, originX: 0, originY: 0,
-    outline: [ring.map(([x, y]) => [x * MM, y * MM] as Vec2)], fill: { kind: 'color', color: '#c33' }, look, elevationMm: 0, seed: seed * 91,
+    outline: [ring.map(([x, y]) => [x * MM, y * MM] as Vec2)], fill: { kind: 'color', color: '#c33' }, look, elevationMm: 0, seed: pieceSeed,
   } as Parameters<typeof cutPiece>[0], MM);
   return cut.rings[0].map(([x, y]) => [x / MM, y / MM]);
 }
@@ -49,6 +49,31 @@ function wrongWay(ring: Vec2[]): number {
   }
   return (flips * 100) / (n * STEP);
 }
+/** The longest row of teeth: sharp bends (over 20 degrees) to changing sides, each less than 4 mm from the last. */
+function teeth(ring: Vec2[]): number {
+  const p: Vec2[] = [];
+  let carry = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    let d = carry;
+    for (; d < l; d += STEP) p.push([a[0] + ((b[0] - a[0]) * d) / l, a[1] + ((b[1] - a[1]) * d) / l]);
+    carry = d - l;
+  }
+  const n = p.length, at = (i: number): number => ((i % n) + n) % n;
+  const t = p.map((c, i) => {
+    const a = p[at(i - 3)], b = p[at(i + 3)], ux = c[0] - a[0], uy = c[1] - a[1], vx = b[0] - c[0], vy = b[1] - c[1];
+    return (Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) * 180) / Math.PI;
+  });
+  let best = 1, run = 1, last = -99, side = 0;
+  for (let i = 0; i < n; i++) {
+    if (Math.abs(t[i]) <= 20 || [1, 2, 3].some((j) => Math.abs(t[at(i + j)]) > Math.abs(t[i]) || Math.abs(t[at(i - j)]) >= Math.abs(t[i]))) continue;
+    run = (i - last) * STEP < 4 && Math.sign(t[i]) !== side ? run + 1 : 1;
+    best = Math.max(best, run);
+    last = i;
+    side = Math.sign(t[i]);
+  }
+  return best;
+}
 const mean = (v: number[]): number => v.reduce((a, b) => a + b, 0) / v.length;
 
 describe('scissor cuts are made of strokes', () => {
@@ -64,6 +89,11 @@ describe('scissor cuts are made of strokes', () => {
   it('a straight edge cut by a weekend crafter does not tremble', () => {
     // (1 now; 9 before)
     expect(mean(SEEDS.map((s) => wrongWay(cutRing(square(40), 0.5, s))))).toBeLessThan(2.5);
+  });
+
+  it('no row of even teeth on a weekend crafter\'s circle', () => {
+    // (these seeds had one while the steering followed the bend of the outline point by point)
+    for (const s of [7, 14, 15, 30, 38]) expect(teeth(cutRing(disc(46), 0.5, s, s * 7, 0.15)), 'seed ' + s).toBeLessThan(5);
   });
 
   it('a kindergarten disc is still clearly uneven, a weekend crafter\'s close to round, a God-like one exact', () => {

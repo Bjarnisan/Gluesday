@@ -790,8 +790,6 @@ export function executeRing(o: ExecOpts): ExecRing {
     // inside a hole the blade has to turn within the loop: chords show on holes up to twice the open-edge radius
     // (faint facets on a 6 mm hole even at God-like, F6)
     STE[k] = p.steer * smoothstep(0.7, 1.3, RAD[k] / (rMinEff * (hole ? 2 : 1)));
-    // a grown hand turns the paper through a gentle curve and falls into short straight snips only where it is tight; a child does not
-    if (!hole && p.steer >= 0.5 && p.h > 0) STE[k] = 1 - (1 - STE[k]) * Math.min(1, 28 / Math.max(1, RAD[k]));
   }
   // small work (section 5.9): lettering-size pieces and narrow strokes cut on the line
   const swGlobal = smallPlan ? Math.min(1, Math.max(0.05, plan.featureMm) / 3) : 1;
@@ -1231,11 +1229,25 @@ export function executeRing(o: ExecOpts): ExecRing {
     for (const k of joins) if (!inKink[k]) isJoin[k] = 1;
     const ends: number[] = [];
     for (let k = 0; k <= n; k++) if (isFacetEnd[k] || isJoin[k]) ends.push(k);
-    // no sliver of a facet beside a closing
-    const sliver = 0.3 * p.L50;
-    FS = ends.filter((k, i) => k === 0 || k === n || BRK[k] || isJoin[k] || !((isJoin[ends[i - 1]] && U[k] - U[ends[i - 1]] < sliver) || (isJoin[ends[i + 1]] && U[ends[i + 1]] - U[k] < sliver)));
+    // no sliver of a facet beside a closing: shorter than a third of the facets around it
+    const at = new Map(FS.map((k, i) => [k, i])), F0 = FS;
+    FS = ends.filter((k, i) => {
+      if (k === 0 || k === n || BRK[k] || isJoin[k]) return true;
+      const f = at.get(k) as number, sliver = Math.min(0.3 * p.L50, (U[F0[f + 1]] - U[F0[f - 1]]) / 6);
+      return !((isJoin[ends[i - 1]] && U[k] - U[ends[i - 1]] < sliver) || (isJoin[ends[i + 1]] && U[ends[i + 1]] - U[k] < sliver));
+    });
   }
   const nf = FS.length - 1;
+  // A grown hand turns the paper through a gentle curve and falls into straight snips only where it is tight; a child does not. The bend is
+  // that of the whole stroke: read point by point it flickers on a traced outline and draws teeth.
+  if (!hole && p.steer >= 0.5 && p.h > 0) {
+    for (let f = 0; f < nf; f++) {
+      let turn = 0;
+      for (let k = FS[f] + 1; k < FS[f + 1]; k++) turn += TURN_S[k];
+      const gentle = Math.min(1, 28 / Math.max(1, (U[FS[f + 1]] - U[FS[f]]) / Math.max(1e-6, Math.abs(turn))));
+      for (let k = FS[f]; k < FS[f + 1]; k++) STE[k] = 1 - (1 - STE[k]) * gentle;
+    }
+  }
   // A kid's straight snip across a convex run cuts outside the line, not through the paper: with the longer facets of
   // the real turn budget a chord on a 40 mm disc would otherwise run ~1 mm inside the subject (G10 disc margin). Each
   // facet end is pushed out by .7 of the plan arc's sagitta over its facet (the chord then straddles the line).
