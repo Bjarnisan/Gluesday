@@ -19,19 +19,37 @@
  * earlier blow start as ordinary resting flakes (a wind from another side finds them unsheltered: that is the whole
  * "blowing again from another side loosens them" rule), and at the end a flake resting against a step is marked caught.
  */
-import { CATCH_DIR_MASK, CATCH_DIR_SHIFT, COUNT_MASK, COUNT_SHIFT, MAX_LOOSE, SLOT_CAUGHT, SLOT_HELD, type Deposit, type Lattice } from '../deposit/format';
+import * as fmt from '../deposit/format';
+import type { Deposit, Lattice } from '../deposit/format';
 import { normBlowDir } from '../model';
-import { addLoose } from '../sim/common';
-import { densityOf, luck, patchNoise, patchSeedOf } from '../sim/patch';
-import { draw, hash4 } from '../sim/rng';
+import * as common from '../sim/common';
+import * as patch from '../sim/patch';
+import * as rng from '../sim/rng';
 import { glitterSkillEffects } from '../skill';
-import { COS_A, LIP_D, breathPower, planBlow, poseAt, type Blow2Params, type BlowPlan, type Pose } from './breath';
+import * as breath from './breath';
+import type { Blow2Params, BlowPlan, Pose } from './breath';
 import type { Card2 } from './card';
-import { gauss } from './det';
-import { Shelter, SHELTER_CELL, dirBin } from './shelter';
-import { CF_USTAR, SURFACES, flakeKind, glueHold, holdOf, type FlakeKind } from './surfaces';
+import * as det from './det';
+import * as shelter from './shelter';
+import { Shelter } from './shelter';
+import * as surfaces from './surfaces';
+import type { FlakeKind } from './surfaces';
 export type { Blow2Params } from './breath';
-import { BLOCK_MM, CheapWind, GridWind, LAYER_MM, type Wind } from './wind';
+import * as wind from './wind';
+import { CheapWind, GridWind } from './wind';
+import type { Wind } from './wind';
+
+// Local names for everything used per flake. A test runner that reaches each import through a getter (vitest's module
+// runner) would otherwise keep these helpers from being inlined; in the app and in plain Node this changes nothing.
+const { CATCH_DIR_MASK, CATCH_DIR_SHIFT, COUNT_MASK, COUNT_SHIFT, MAX_LOOSE, SLOT_CAUGHT, SLOT_HELD } = fmt;
+const { addLoose } = common;
+const { densityOf, luck, patchNoise, patchSeedOf } = patch;
+const { draw, hash4 } = rng;
+const { COS_A, LIP_D, breathPower, planBlow, poseAt } = breath;
+const { gauss } = det;
+const { SHELTER_CELL, dirBin } = shelter;
+const { CF_USTAR, SURFACES, flakeKind, glueHold, holdOf } = surfaces;
+const { BLOCK_MM, LAYER_MM } = wind;
 
 const G_MM = 9.81e-3;
 /** How much the wall shear flickers (share of u*, at turbulence 1). PUBLISHED order: tau_w rms is about 0.4 of its mean. */
