@@ -155,7 +155,7 @@ export function pageProject(p: Project, page: PageId): Project {
   // would have to go through the other panel)
   const shape = next.background.shape;
   if (shape) next.background = { ...next.background, shape: withLeaf(shape, { fold: p.opening.fold, page }) };
-  else if (next.background.edge === 'torn') next.background = { ...next.background, leaf: { fold: p.opening.fold, page } };
+  else if (next.background.edge === 'torn' || next.background.edge === 'burned') next.background = { ...next.background, leaf: { fold: p.opening.fold, page } };
   return asCut(next);
 }
 

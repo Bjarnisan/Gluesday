@@ -275,8 +275,8 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   held where the film of glue reached. Everything `life.ts` asks of it (swells, puckers) goes through `asPaper`, the slow swells of the card itself
   through `gathered`. Solved as a plate that yields, coarse lattice first; numbers by eye. It settles on its lowest fiftieth, not on the point
   of one tip. Laid with the smooth `drape` of the live scene, two edges 3 mm apart gave two soft ripples in every piece above them. Tape still uses that.
-- **Narrow and small pieces** (est in plate.ts, LONG, SHORT, SMALL). A 3 mm strip with one end on another piece stood out at that height for its
-  whole length: too narrow for the coarse rounds that bring a sheet down as a whole. Such a piece gets eight times the rounds on its own grid instead.
+- **Narrow and small pieces** (`rest()` in `plate.ts`, `LONG`, `SHORT`, `SMALL`). A 3 mm strip with one end on another piece stood out at that height for
+  its whole length: too narrow for the coarse rounds that bring a sheet down as a whole. Such a piece gets eight times the rounds on its own grid instead.
   Balanced on its own middle a tiny piece still stays up.
 - **When a bend stays** is said in one place, `yields.ts`: beyond about 0.8 % stretch at the outside of the bend (an estimate), so sooner in card than in thin
   paper. Its widths and how much is left when it is laid flat are estimates too.
@@ -319,7 +319,7 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   (`standing.ts` `marksOn`), which near the fold is drawn along by up to 2 mm: only placed, they left a white line on the hole's side towards the fold.
   The paper gets thin there: 25 % of the sheet at the very rim, whole 1 mm further in, smoothstep between, both faces coming in alike
   (`RIM_SHARE`, `THINS_MM`; the share is chosen, not measured). Char only darkens what was painted: laid over a black scorch it was a paler line.
-- **The paper under the marks** (`FACE_MM`) is char itself for the last 0.3 mm. The marks' film lies 0.02 mm above it (`GAP_MM`): seen at a slant, past the
+- **The paper under the marks** (`FACE_MM`) is char itself for the last 0.5 mm, as far as the cut side (at 0.3 a triangle here and there at the rim stayed white: the outline follows the fire map only roughly). The marks' film lies 0.02 mm above it (`GAP_MM`): seen at a slant, past the
   film's edge, a sliver of white paper was a thin grey line round the hole.
 - **Marks on a white card** (`offWhite`). The painter (`three/render/flat.ts`) makes the marks opaque where the card is lighter than 98 %: all of a
   burnt white card was under a coat of plain white, without its paper. In a photo the card's colour is taken out of that picture again. And the
@@ -329,6 +329,12 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   the paper is marked. Without these three a row of white dots stood along the edge where the brown ran over it.
 - **A hole burnt in from the edge of a folded card** (`burntRings` in `three/scene3d/build.ts`, `SLIVER_MM`). The traced hole closes up to 0.4 mm inside the edge, so
   a strip as thin as a hair was left across the gap. A hole nearer than 0.5 mm to the edge now takes the edge; 3D paper has the same outline.
+- **An edge that was burnt** (card or piece cut with the "burned" edge; `firedBy`, `edgeFire` in `three/scene3d/build.ts`). For a photo it is the rim of a burn like any
+  other: the same distance, char, thin rim and burnt side as round a hole, no recipe of its own. No picture has these marks, so the photo makes them
+  (`edgeMarks`), lying on the paper under everything else: the brown of every burn in the program (`burn/look.ts`) times the paper's own colour at that spot,
+  2 to 7 mm in as Standard has it. All edges of a folded card but its fold. Its outline is still the one every view has: a plain rectangle stays straight.
+- **Marks are mixed in light** (`filmFor`). A film holds the light it gives, encoded, and the share it covers. Taken apart in the sRGB numbers instead, tan
+  (0.80, 0.55, 0.29) was seen as (0.74, 0.62, 0.57): scorch on white card looked grey and a little purple.
 - Thread and yarn have light and grooves painted in; traced light darkened them a second time. `craft.ts` `evened` takes most of the painted shade back,
   and their sides are whole (the soft rim of the picture, drawn down the sides, was a comb of white lines).
 - In a photo yarn is no picture any more (`yarn.ts`): plies wound round each other, each with strands that turn the other way, a nap of short fibres along them,
