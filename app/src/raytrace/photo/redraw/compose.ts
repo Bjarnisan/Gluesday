@@ -48,6 +48,31 @@ export function gainField(exact: PixelImage, redrawn: PixelImage, keep: KeepMask
   return { cell, w, h, gain };
 }
 
+/**
+ * How much lighter the redrawn picture is at the dots near by that look like this one in the exact photo; where there are few or none,
+ * more and more `otherwise`. Along an
+ * outline the two sides are lit differently by the generator: the table must not take the light of the card (a pale rim), nor the card
+ * that of the table.
+ */
+function ofItsKind(exact: PixelImage, was: Float32Array, is: Float32Array, held: Uint8Array, p: number, r: number, otherwise: number): number {
+  const { width, height, data } = exact, x = p % width, y = (p / width) | 0, i = 4 * p, step = Math.max(1, Math.round(r / 10));
+  // (the dots looked at are the same for all that lie together, or the light would come in stripes; the far ones count for less and less)
+  let sum = 0, weight = 0;
+  for (let v = Math.ceil(Math.max(0, y - r) / step) * step; v <= Math.min(height - 1, y + r); v += step) {
+    for (let u = Math.ceil(Math.max(0, x - r) / step) * step; u <= Math.min(width - 1, x + r); u += step) {
+      const q = v * width + u, j = 4 * q;
+      if (held[q]) continue;
+      const a = data[j] - data[i], b = data[j + 1] - data[i + 1], c = data[j + 2] - data[i + 2];
+      const w = Math.exp(-(a * a + b * b + c * c) / 600) * Math.max(0, 1 - (u - x) ** 2 / (r * r + 1)) * Math.max(0, 1 - (v - y) ** 2 / (r * r + 1));
+      sum += (w * (is[q] + 4)) / (was[q] + 4);
+      weight += w;
+    }
+  }
+  // (deep inside a large stretch that is held: look further)
+  if (weight < 1 && r < Math.max(width, height) / 20) return ofItsKind(exact, was, is, held, p, 3 * r, otherwise);
+  return Math.min(GAIN[1], Math.max(GAIN[0], (sum + 0.3 * otherwise) / (weight + 0.3)));
+}
+
 /** 1 inside the mask, going down to 0 over about twice `radius` pixels outside it: a blur, but never less than the mask. */
 export function softMask(keep: KeepMask, radius: number): Float32Array {
   const { width, height, data } = keep, out = Float32Array.from(data, (v) => v / 255), row = new Float32Array(Math.max(width, height));
@@ -311,6 +336,7 @@ export function compose(exact: PixelImage, redrawn: PixelImage, masks: Partial<M
   for (const m of held.slice(1)) for (let p = 0; p < keep.data.length; p++) if (m.data[p]) keep.data[p] = 255;
   // (clamped: a bright dot made lighter must stop at white, not start over from black)
   const data = new Uint8ClampedArray(out.data.buffer);
+  const made = lights(out), reach = Math.max(6, Math.round(Math.max(width, height) / 60));
   const { cell, w, h, gain } = gainField(exact, out, keep), soft = softMask(keep, Math.max(width, height) * 0.002);
   for (let y = 0; y < height; y++) {
     const gy = Math.min(h - 1, Math.max(0, (y + 0.5) / cell - 0.5)), y0 = gy | 0, y1 = Math.min(h - 1, y0 + 1), fy = gy - y0;
@@ -318,7 +344,9 @@ export function compose(exact: PixelImage, redrawn: PixelImage, masks: Partial<M
       const p = y * width + x, m = soft[p];
       if (!m) continue;
       const gx = Math.min(w - 1, Math.max(0, (x + 0.5) / cell - 0.5)), x0 = gx | 0, x1 = Math.min(w - 1, x0 + 1), fx = gx - x0;
-      const g = (gain[y0 * w + x0] * (1 - fx) + gain[y0 * w + x1] * fx) * (1 - fy) + (gain[y1 * w + x0] * (1 - fx) + gain[y1 * w + x1] * fx) * fy;
+      // (a photo takes one light, carried in from all round; an outline or a mark takes that of what it is a part of)
+      const round = (gain[y0 * w + x0] * (1 - fx) + gain[y0 * w + x1] * fx) * (1 - fy) + (gain[y1 * w + x0] * (1 - fx) + gain[y1 * w + x1] * fx) * fy;
+      const g = masks.keep?.data[p] ? round : ofItsKind(exact, was, made, keep.data, p, reach, round);
       const i = 4 * p, top = Math.max(exact.data[i], exact.data[i + 1], exact.data[i + 2]);
       // (one number for red, green and blue, and none of them may clip: the colour stays)
       const k = top * g > 255 ? 255 / top : g;
