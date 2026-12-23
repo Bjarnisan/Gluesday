@@ -65,7 +65,7 @@ function filmLook(s: Sheet3D, film: Decal3D, pass: { value: number }): Look {
 }
 
 function paperLook(s: Sheet3D, pass: { value: number }, card: Project | null): Look {
-  const p = paperMaterialsForSheet(s, { envDiffuse: false, natureOf: card ? (paper, colour) => sheetNature(card, paper, colour) : undefined });
+  const p = paperMaterialsForSheet(s, { envDiffuse: false, texture: card?.finish.paperTexture, natureOf: card ? (paper, colour) => sheetNature(card, paper, colour) : undefined });
   for (const m of [p.front, p.back]) m.defines = { ...m.defines, GD_GAIN: '1.05' };
   return { materials: [p.front, p.back, p.wall], caster: casterFor(pass, null, p.front.userData.paperUniforms as FaceColour), through: throughOf(p.front), dispose: () => p.dispose() };
 }
@@ -112,7 +112,7 @@ export class SheetSet {
       const film = films.get(sheet.id);
       if (sheet.material.decal && !film) return;
       seen.add(sheet.id);
-      const key = film ? film.key : `${sheet.materialVersion} ${kind}`;
+      const key = film ? film.key : `${sheet.materialVersion} ${kind} ${card?.finish.paperTexture ?? 1}`;
       let e = this.entries.get(sheet.id);
       if (!e || e.key !== key || e.meshVersion !== sheet.meshVersion) {
         changed = true;

@@ -11,6 +11,8 @@
  */
 import { ShaderChunk } from 'three';
 import { FOIL_PATCH_GLSL, FOIL_PATCH_MM } from './noise';
+import { FLOC_GLSL } from '../../sheet/flocs';
+import { BITS_GLSL } from './paperTiles';
 import { CRUMPLE_CELLS, FACET_CELLS, FIBRE_TILE_MM, FORM_CELLS, TOOTH_CELLS } from './textures';
 import { MOMENT_RANGE, SLOPE_RANGE } from './noise';
 
@@ -50,7 +52,9 @@ uniform sampler2D pFibreTex, pToothTex, pFormTex;
 uniform vec4 pOffset;      // seed offsets in tiles
 uniform vec4 pFibre;       // tile mm, slope, diffuse share, colour CV
 uniform vec4 pTooth;       // tile mm, slope, diffuse share, cavity
-uniform vec4 pForm;        // tile mm, mottle CV, blotch CV, gloss mottle
+uniform vec4 pForm;        // tile mm, (unused), blotch CV, gloss mottle
+uniform vec4 pFloc;        // clouds (sheet/flocs.ts): tile mm, light, dye, which way round
+uniform vec2 pFlocAt;      // where they start, mm
 uniform vec4 pInclude;     // light fibres, dark flecks, grazing, specular comp
 uniform vec3 pFleckTint;
 uniform vec4 pCoat;        // sigma um, peel slope, peel tile mm, show-through
@@ -128,6 +132,8 @@ float pLuma( vec3 c ) { return dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); }
 vec2 pSlope( vec4 t ) { return ( t.rg * 255.0 - 128.0 ) * ${f(SLOPE_RANGE / 127)}; }
 // variance of the slope this mip level no longer resolves (LEAN)
 float pRest( vec4 t, vec2 s ) { return max( t.b * ${f(MOMENT_RANGE)} - dot( s, s ), 0.0 ); }
+${FLOC_GLSL}
+${BITS_GLSL}
 float pH( float v ) { return ( v - 0.5 ) * 6.0; }
 // Kubelka-Munk: reflectance over black of a sheet that shows colour C on white and lets T through
 vec3 pR0( vec3 C, vec3 T ) {
@@ -297,8 +303,10 @@ const FRAG_SURFACE = /* glsl */ `
   #if defined( P_OWN ) && !defined( P_ONCE )
     tM.gb = max( tM.gb, 0.85 * texture2D( pFormTex, Q * om / ( pForm.x * qS ) + pOffset.zy ).gb );
   #endif
-  #if defined( P_OWN ) && !defined( P_WALL )
-    float form = pH( texture2D( pFormTex, R * wm / pForm.x + pOffset.wx ).r );
+  #if !defined( P_WALL )
+    // (the coordinates of the flat renderer, whose clouds these are)
+    vec2 fq = pFloc.w * vec2( mm.x, - mm.y ) + pFlocAt, fw = flocWander( fq );
+    float form = pH( flocMix( texture2D( pFormTex, flocTap1( fq, fw, pFloc.x ) ).r, texture2D( pFormTex, flocTap2( fq, fw, pFloc.x ) ).r, fq ) );
   #else
     float form = pH( tM.r );
   #endif
@@ -321,9 +329,16 @@ const FRAG_SURFACE = /* glsl */ `
   // (density of the channels that carry the light: a red sheet's light is all in its red, which is hardly dyed at all)
   vec3 colD = max( col, vec3( 1e-3 ) );
   float od = max( pLuma( - log( colD ) * colD ) / pLuma( colD ), 0.35 );
-  float dye = ( pForm.y * form + pForm.z * blotch - pFibre.w * ( hF + 0.25 * hT ) ) / od;
+  float dye = ( pForm.z * blotch - pFibre.w * ( hF + 0.25 * hT ) ) / od;
   col = pow( max( col, vec3( 1e-4 ) ), vec3( clamp( 1.0 + dye, 0.5, 1.5 ) ) );
+  col = kmScale( col, exp( pFloc.z * form / 3.0 ) ) * ( 1.0 + pFloc.y * form / 3.0 );
   col = mix( col, pow( max( col, vec3( 1e-4 ) ), vec3( 0.75 ) ), min( tM.g * pInclude.x + smoothstep( 0.6, 2.4, 0.7 * hF + 0.7 * hT ) * pShade.y, 1.0 ) );
+  #ifdef P_WARM
+    float ochre = ochreBit( tM.g, tM.b );
+    col = mix( col, paperBits( col, tM.g, ochre ), 0.85 );
+    tM.b *= 1.0 - ochre;
+    col *= darkBit( tM.b );
+  #endif
   col *= pShade.x * mix( vec3( 1.0 ), pFleckTint, min( tM.b * pInclude.y, 1.0 ) );
   #ifdef P_ALBEDO
     #if defined( P_INK ) || defined( P_SCREEN )
