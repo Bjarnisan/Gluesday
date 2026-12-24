@@ -3,7 +3,7 @@
  * thing goes. Card: canvas px. Layer: layer-local units = canvas px at scale 1 (build px / buildScale).
  * Three channels per cell, 0..255: scorch (how brown), gone (burnt away), melt (wax and glue ran). Pure: no DOM.
  */
-import { dropCrumbs, ragAt } from '../burn/rag';
+import { dropCrumbs, ragAt, widened } from '../burn/rag';
 
 export interface BurnMap {
   v: 1;
@@ -61,8 +61,11 @@ const OLD_CELL_MM = 0.6, OLD_CRUMB_MM2 = 3;
 function withTeeth(g: BurnGrid): BurnGrid {
   if (!g.gone.some((v) => v > 96) || g.gone.every((v) => v > 96)) return g;
   const out = emptyGrid(g.x0, g.y0, g.cell / 2, 2 * g.w, 2 * g.h), rag = [0, 0, 0, 0], mm = OLD_CELL_MM / 2;
+  // (the teeth reach less than 5 cells: farther from every mark there is nothing to read)
+  const busy = widened(g.gone.map((v, k) => (v || g.scorch[k] || g.melt[k] ? 1 : 0)), g.w, g.h, 6);
   for (let j = 0; j < out.h; j++)
     for (let i = 0; i < out.w; i++) {
+      if (!busy[(j >> 1) * g.w + (i >> 1)]) continue;
       const k = j * out.w + i, x = g.x0 + (i + 0.5) * out.cell, y = g.y0 + (j + 0.5) * out.cell;
       out.scorch[k] = Math.round(255 * sampleBurn(g, g.scorch, x, y));
       out.melt[k] = Math.round(255 * sampleBurn(g, g.melt, x, y));

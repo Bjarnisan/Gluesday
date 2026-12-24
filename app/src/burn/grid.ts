@@ -15,7 +15,7 @@ import { cardOutline } from '../cut/cardOutline';
 import { sticksOut } from '../model/cardShapes';
 import type { BuiltLayer } from '../build/types';
 import type { Layer, PaperType, Project } from '../model/types';
-import { dropCrumbs, ragAt, ragShift } from './rag';
+import { dropCrumbs, ragAt, ragShift, widened } from './rag';
 import { hashSeed } from '../util/random';
 import { HOLE_F, LEVELS, MAT, Sim, incombustible } from './sim';
 
@@ -199,6 +199,9 @@ const FINER = 2;
 /** Crumbs of hole beside the real ones, and of paper hanging in a hole, are not kept when smaller than this, mm2. */
 const CRUMB_MM2 = 3;
 
+/** What `read` says where the fire did nothing. */
+const UNTOUCHED = [0, 0, 0] as const;
+
 /**
  * A map made from `read` over a box of `w` x `h` cells, never less than what was there; null = nothing new. `toMm2`: how many cells a square mm has
  * (0: crumbs are kept).
@@ -211,19 +214,23 @@ function mapOf(
 ): BurnMap | null {
   const g = emptyGrid(x0, y0, cell, w, h);
   const was = old ? decodeBurn(old) : null;
+  // (burnt before on the same cells: no need to read between them)
+  const same = !!was && was.w === w && was.h === h && was.cell === cell && was.x0 === x0 && was.y0 === y0;
+  const to = [g.scorch, g.gone, g.melt], from = was && [was.scorch, was.gone, was.melt];
   let fresh = false;
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
       const x = x0 + (i + 0.5) * cell, y = y0 + (j + 0.5) * cell;
       const k = j * w + i;
       const now = read(x, y);
-      [g.scorch, g.gone, g.melt].forEach((ch, c) => {
-        const before = was ? Math.round(sampleBurn(was, c === 0 ? was.scorch : c === 1 ? was.gone : was.melt, x, y) * 255) : 0;
+      if (now === UNTOUCHED && !was) continue;
+      for (let c = 0; c < 3; c++) {
+        const before = !from ? 0 : same ? from[c][k] : Math.round(sampleBurn(was!, from[c], x, y) * 255);
         const v = Math.round(now[c] * 255);
         if (v > before + 14) fresh = true;
         // (coarse steps: smaller files, and no visible banding in brown paper)
-        ch[k] = Math.max(before, v < 10 ? 0 : v > 246 ? 255 : v & ~3);
-      });
+        to[c][k] = Math.max(before, v < 10 ? 0 : v > 246 ? 255 : v & ~3);
+      }
     }
   if (fresh && toMm2) dropCrumbs(g.gone, w, h, CRUMB_MM2 * toMm2);
   return fresh ? encodeBurn(g) : null;
@@ -289,19 +296,29 @@ export function burnResult(g: CardGrid, shapes: Shapes): BurnResult {
     }
     return a;
   });
+  /** Where there is anything to see: cells that are brown, molten or burnt just now, and what is read from a few cells away (between cells, `paper`). */
+  const marked = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    let any = 255 * sim.melt[i] >= 9;
+    for (let l = 0; l < LEVELS && !any; l++) any = !!near[l][i] || (!!sim.mat[l][i] && 255 * scorchAt(g, l, i) >= 9);
+    if (any) marked[i] = 1;
+  }
+  const busy = widened(marked, w, h, 4);
   const rag = [0, 0, 0, 0];
   /**
    * What the fire did at a spot (canvas px), between its cells: brown and molten as it left it, and the hole with its ragged edge. A cell is read at
    * the level `level` says (-1: nothing there), on the cell `cell` says.
    */
-  const seen = (x: number, y: number, own: number, level: (i: number) => number, cell: (i: number) => number = (i) => i): [number, number, number] => {
+  const seen = (x: number, y: number, own: number, level: (i: number) => number, cell: (i: number) => number = (i) => i): readonly [number, number, number] => {
+    const here = Math.min(h - 1, Math.max(0, Math.floor(y / cellPx))) * w + Math.min(w - 1, Math.max(0, Math.floor(x / cellPx)));
+    if (!busy[here]) return UNTOUCHED;
     const at = (px: number, py: number, read: (l: number, i: number) => number): number => {
       const fx = Math.min(w - 1, Math.max(0, px / cellPx - 0.5)), fy = Math.min(h - 1, Math.max(0, py / cellPx - 0.5)), ix = Math.min(w - 2, Math.floor(fx)), iy = Math.min(h - 2, Math.floor(fy)), tx = fx - ix, ty = fy - iy;
       const of = (i: number): number => { const c = cell(i), l = level(c); return l < 0 || !sim.mat[l][c] ? 0 : read(l, c); }, i = iy * w + ix;
       return (of(i) * (1 - tx) + of(i + 1) * tx) * (1 - ty) + (of(i + w) * (1 - tx) + of(i + w + 1) * tx) * ty;
     };
     const scorch = at(x, y, (l, i) => scorchAt(g, l, i)), melt = at(x, y, (_, i) => sim.melt[i]);
-    const c = cell(Math.min(h - 1, Math.max(0, Math.floor(y / cellPx))) * w + Math.min(w - 1, Math.max(0, Math.floor(x / cellPx)))), l = level(c);
+    const c = cell(here), l = level(c);
     if (l < 0 || !near[l][c]) return [scorch, 0, melt];
     const [sx, sy] = ragShift(own);
     ragAt(x / k + sx, y / k + sy, rag);
@@ -411,7 +428,7 @@ export function burnResult(g: CardGrid, shapes: Shapes): BurnResult {
     const cell = cellPx / s / FINER;
     const burn = mapOf(layer.burn, x0, y0, cell, Math.min(2000, Math.ceil((x1 - x0) / cell)), Math.min(2000, Math.ceil((y1 - y0) / cell)), (x, y) => {
       const [cx, cy] = mat3Apply(m, x, y);
-      if (cellAt(cx, cy) < 0) return [0, 0, 0];
+      if (cellAt(cx, cy) < 0) return UNTOUCHED;
       // beyond the paper's own outline lies what was smeared out round it (glue): that goes where what it lies on goes
       // (holes pricked in the card go where the card goes)
       return seen(cx, cy, l ?? 0, (i) => {

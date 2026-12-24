@@ -58,27 +58,46 @@ export function ragAt(x: number, y: number, out: number[] | Float32Array): void 
   for (let k = 0; k < RAG_PARTS; k++) out[k] = (t[a + k] * (1 - tx) + t[b + k] * tx) * (1 - ty) + (t[c + k] * (1 - tx) + t[d + k] * tx) * ty;
 }
 
+/** The marked cells of a map and all within `r` cells of them: the rest of a card is not looked at when a small spot of it burnt. */
+export function widened(mask: Uint8Array, w: number, h: number, r: number): Uint8Array {
+  const rows = new Uint8Array(w * h), out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (mask[y * w + x]) rows.fill(1, y * w + Math.max(0, x - r), y * w + Math.min(w - 1, x + r) + 1);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) if (rows[y * w + x]) for (let v = Math.max(0, y - r); v <= Math.min(h - 1, y + r); v++) out[v * w + x] = 1;
+  return out;
+}
+
 /**
  * A map of what is gone (0..255) without its crumbs: holes smaller than `min` cells are closed (each would get a black rim of its own, a rash of
  * dots), and bits of paper that hang in a hole on nothing fall out. What reaches the side of the map may go on beyond it, and stays.
  */
 export function dropCrumbs(gone: Uint8Array, w: number, h: number, min: number): void {
+  // (only the box round the holes: all beyond it is paper that reaches the side of the map)
+  let x0 = w, x1 = -1, y0 = h, y1 = -1;
+  for (let k = 0; k < w * h; k++) if (gone[k] > 127) { const x = k % w, y = (k - x) / w; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; y1 = y; }
+  if (x1 < 0) return;
+  x0 = Math.max(0, x0 - 1);
+  y0 = Math.max(0, y0 - 1);
+  x1 = Math.min(w - 1, x1 + 1);
+  y1 = Math.min(h - 1, y1 + 1);
   const seen = new Uint8Array(w * h), part: number[] = [];
-  for (let start = 0; start < w * h; start++) {
-    if (seen[start]) continue;
+  for (let start = y0 * w + x0; start <= y1 * w + x1; start++) {
+    if (seen[start] || start % w < x0 || start % w > x1) continue;
     const open = gone[start] > 127;
     let side = false;
     part.length = 0;
     part.push(start);
     seen[start] = 1;
     for (let n = 0; n < part.length; n++) {
-      const k = part[n], x = k % w;
-      if (x === 0 || x === w - 1 || k < w || k >= w * (h - 1)) side = true;
-      for (const j of [x > 0 ? k - 1 : -1, x < w - 1 ? k + 1 : -1, k - w, k + w])
-        if (j >= 0 && j < w * h && !seen[j] && gone[j] > 127 === open) {
+      const k = part[n], x = k % w, y = (k - x) / w;
+      if (x === x0 || x === x1 || y === y0 || y === y1) side = true;
+      for (let e = 0; e < 4; e++) {
+        const j = e === 0 ? (x > x0 ? k - 1 : -1) : e === 1 ? (x < x1 ? k + 1 : -1) : e === 2 ? (y > y0 ? k - w : -1) : y < y1 ? k + w : -1;
+        if (j >= 0 && !seen[j] && gone[j] > 127 === open) {
           seen[j] = 1;
           part.push(j);
         }
+      }
     }
     if (side || part.length >= min) continue;
     for (const k of part) gone[k] = open ? 0 : 255;
