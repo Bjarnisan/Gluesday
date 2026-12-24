@@ -5,7 +5,7 @@
  * fit the slopes: least squares, held to the baked height over anything longer than `HOLD_MM`, so the sheet stands as high as it did.
  * Then its folds are made straight (facets.ts): cloth bends in curves, paper from one corner point to the next.
  */
-import { CHIPS, FAINT_MM } from '../../crumple/cracks';
+import { CHIPS, FAINT_MM, nearBits } from '../../crumple/cracks';
 import { NO_CRACK_MM, paleMm, type CreaseMap } from '../../crumple/bake';
 import { creaseHeights } from '../../crumple/heights';
 import { creaseMap } from '../../crumple/maps';
@@ -16,7 +16,8 @@ import { toSrgb } from '../../three/render/mixing';
 import type { Folds } from '../../three/scene3d/photo';
 import { fbm2D } from '../../geometry/noise';
 import { mulberry32 } from '../../util/random';
-import { fineOf, refolded } from './facets';
+import { fineOf, refolded, type FoldLines } from './facets';
+import { onFolds } from './onFoldsV1';
 
 const HOLD_MM = 4;
 const ROUNDS = 70, OVER = 1.75;
@@ -60,22 +61,26 @@ export function* sharpen(m: CreaseMap, mmPerPx: number, fine = 1): Generator<voi
   }
   yield;
   const data = d.slice(), folds = new Uint8Array(n);
-  // (one number says how near a crack is, or a pale line: they go along each for itself)
-  const crack = new Float32Array(n), pale = new Float32Array(n);
-  let anyPale = false;
-  for (let k = 0; k < n; k++) {
-    const v = d[4 * k + 3];
-    crack[k] = Math.min(v, NO_CRACK_MM);
-    pale[k] = Math.min(paleMm(v), NO_CRACK_MM);
-    anyPale ||= v > NO_CRACK_MM;
+  let f: FoldLines | undefined;
+  const paper = yield* refolded(z, w, h, mmPerPx, (x, y) => fbm2D(x, y, 0x3f1, 16, 2), mulberry32(0x5a7), fine, (folds) => (f = folds));
+  // (a sheet of version 1.0.0: one number says how near a crack is, or a pale line: they go along each for itself)
+  if (!m.bits && f) {
+    const crack = new Float32Array(n), pale = new Float32Array(n);
+    let anyPale = false;
+    for (let k = 0; k < n; k++) {
+      const v = d[4 * k + 3];
+      crack[k] = Math.min(v, NO_CRACK_MM);
+      pale[k] = Math.min(paleMm(v), NO_CRACK_MM);
+      anyPale ||= v > NO_CRACK_MM;
+    }
+    const c = onFolds(crack, f, w, h, mmPerPx), p = anyPale ? onFolds(pale, f, w, h, mmPerPx) : undefined;
+    for (let k = 0; k < n; k++) data[4 * k + 3] = p && p[k] < c[k] ? paleMm(p[k]) : c[k];
   }
-  const paper = yield* refolded(z, crack, w, h, mmPerPx, (x, y) => fbm2D(x, y, 0x3f1, 16, 2), mulberry32(0x5a7), anyPale ? pale : undefined, fine);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const k = y * w + x, a = x > 0 ? k - 1 : k, b = x + 1 < w ? k + 1 : k, c = y > 0 ? k - w : k, e = y + 1 < h ? k + w : k;
-    data[4 * k] = (paper.z[b] - paper.z[a]) / ((b - a || 1) * mmPerPx);
-    data[4 * k + 1] = (paper.z[e] - paper.z[c]) / (((e - c) / w || 1) * mmPerPx);
-    data[4 * k + 2] = paper.z[k];
-    data[4 * k + 3] = paper.pale && paper.pale[k] < paper.crack[k] ? paleMm(paper.pale[k]) : paper.crack[k];
+    data[4 * k] = (paper[b] - paper[a]) / ((b - a || 1) * mmPerPx);
+    data[4 * k + 1] = (paper[e] - paper[c]) / (((e - c) / w || 1) * mmPerPx);
+    data[4 * k + 2] = paper[k];
   }
   yield;
   const turn = 2 * mmPerPx * TURN;
@@ -107,6 +112,8 @@ const LOOSENED = 1.65;
 export const brokenColour = (m: { ownColour?: boolean; coreColor: readonly number[]; thicknessMm?: number }): [number, number, number] => (m.ownColour ? paler(m.coreColor, 1 + (LOOSENED * moreOpened(m.coreColor) - 1) * Math.min(1, (m.thicknessMm ?? 1) / 0.1)) : [m.coreColor[0], m.coreColor[1], m.coreColor[2]]);
 /** ... and such a line has no edge: it fades out over so many mm to each side. */
 const FADES_MM = 0.12;
+/** Farther than this from a crack nothing of it shows, however it is chipped. */
+const NEAR_MM = 0.35;
 /** The fibres that lie open in an old fold scatter so many times as much as the sheet (by eye from folds of red, orange and dark paper, references 05). */
 const OPENED = 5;
 const luma = (c: readonly number[]): number => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -130,25 +137,33 @@ export function* cracksOf(maps: readonly CreaseMap[], W: number, fx: boolean, fy
   if (known !== undefined) return known;
   if (!m) return null;
   const fine = Math.min(2, 3000 / Math.max(m.width, m.height)), w = Math.round(m.width * fine), h = Math.round(m.height * fine), mm = W / w, soft = Math.max(FAINT_MM, 0.6 * mm), data = new Uint8Array(4 * w * h);
+  // (how near a crack is, and whether it is only a paler line: drawn from the bits themselves, a hair would not outlive the coarser map)
+  const near = new Float64Array(w * h).fill(9), own = new Uint8Array(w * h), H = h * mm;
+  for (const { bits } of maps) if (bits) for (const kind of [1, 2]) {
+    yield;
+    const some = (function* () { for (let i = 0; i < bits.length; i += 7) if (bits[i + 6] === kind) yield [fx ? W - bits[i] : bits[i], fy ? H - bits[i + 1] : bits[i + 1], bits[i + 2], fx ? W - bits[i + 3] : bits[i + 3], fy ? H - bits[i + 4] : bits[i + 4], bits[i + 5]] as const; })();
+    nearBits(some, w, h, 1 / mm, 1 / mm, (k, d) => { if (d < near[k]) (near[k] = d), (own[k] = kind - 1); }, NEAR_MM);
+  }
+  const old = maps.filter((q) => !q.bits); // (of version 1.0.0: read from the map, as it was then)
   let any = false;
   for (let y = 0; y < h; y++) {
     if (y % 128 === 127) yield;
     for (let x = 0; x < w; x++) {
-      const u = ((fx ? w - 1 - x : x) + 0.5) / w, v = ((fy ? h - 1 - y : y) + 0.5) / h;
-      let d = Infinity, own = false;
-      for (const q of maps) {
-        const a = Math.min(q.width - 1.001, Math.max(0, u * q.width - 0.5)), b = Math.min(q.height - 1.001, Math.max(0, v * q.height - 0.5)), i = Math.floor(a), j = Math.floor(b), o = 4 * (j * q.width + i) + 3, r = 4 * q.width, s = a - i, t = b - j;
-        const e = (q.data[o] * (1 - s) + q.data[o + 4] * s) * (1 - t) + (q.data[o + r] * (1 - s) + q.data[o + r + 4] * s) * t, near = Math.min(e, paleMm(e));
-        if (near < d) (d = near), (own = e > near);
+      const k = y * w + x;
+      for (const q of old) {
+        const u = ((fx ? w - 1 - x : x) + 0.5) / w, v = ((fy ? h - 1 - y : y) + 0.5) / h, a = Math.min(q.width - 1.001, Math.max(0, u * q.width - 0.5)), b = Math.min(q.height - 1.001, Math.max(0, v * q.height - 0.5)), i = Math.floor(a), j = Math.floor(b), o = 4 * (j * q.width + i) + 3, r = 4 * q.width, s = a - i, t = b - j;
+        const e = (q.data[o] * (1 - s) + q.data[o + 4] * s) * (1 - t) + (q.data[o + r] * (1 - s) + q.data[o + r + 4] * s) * t, to = Math.min(e, paleMm(e));
+        if (to < near[k]) (near[k] = to), (own[k] = e > to ? 1 : 0);
       }
-      if (d > 0.35) continue;
+      let d = near[k];
+      if (d > NEAR_MM) continue;
       // chipped into flakes: gaps along the fold, ragged sides
-      const X = u * w * mm, Y = v * h * mm;
+      const X = ((fx ? w - 1 - x : x) + 0.5) * mm, Y = ((fy ? h - 1 - y : y) + 0.5) * mm;
       d += (noise(X * 6.5, Y * 6.5) - 0.5) * CHIPS[0] + (noise(X * 1.7 + 7, Y * 1.7 + 7) - 0.4) * CHIPS[1];
-      const c = Math.min(1, Math.max(0, 0.5 - d / (2 * (own ? Math.max(soft, FADES_MM) : soft))));
+      const c = Math.min(1, Math.max(0, 0.5 - d / (2 * (own[k] ? Math.max(soft, FADES_MM) : soft))));
       if (c < 0.02) continue;
-      const o = 4 * (y * w + x), tone = 0.88 + 0.2 * noise(X * 11, Y * 11);
-      for (let k = 0; k < 3; k++) data[o + k] = Math.round(255 * toSrgb(Math.min(1, own ? 0.96 + 0.2 * (tone - 0.88) : tone) * c));
+      const o = 4 * k, tone = 0.88 + 0.2 * noise(X * 11, Y * 11);
+      for (let c3 = 0; c3 < 3; c3++) data[o + c3] = Math.round(255 * toSrgb(Math.min(1, own[k] ? 0.96 + 0.2 * (tone - 0.88) : tone) * c));
       data[o + 3] = Math.round(255 * c);
       any = true;
     }

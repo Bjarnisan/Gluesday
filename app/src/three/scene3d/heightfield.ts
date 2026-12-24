@@ -217,6 +217,46 @@ export function supportUnder(g: Grid, x0: number, y0: number, x1: number, y1: nu
   return out;
 }
 
+/** What stands up in `up` comes down beside it by `step` a cell instead of all at once. In place, two passes. */
+export function runOut(up: Float32Array, w: number, h: number, step: number): void {
+  const d = step * Math.SQRT2, see = (k: number, x: number, y: number, by: number): void => { if (x >= 0 && y >= 0 && x < w && y < h) up[k] = Math.max(up[k], up[y * w + x] - by); };
+  for (let y = 0, k = 0; y < h; y++) for (let x = 0; x < w; x++, k++) { see(k, x - 1, y, step); see(k, x, y - 1, step); see(k, x - 1, y - 1, d); see(k, x + 1, y - 1, d); }
+  for (let y = h - 1, k = w * h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--, k--) { see(k, x + 1, y, step); see(k, x, y + 1, step); see(k, x + 1, y + 1, d); see(k, x - 1, y + 1, d); }
+}
+
+/**
+ * The mesh of a sheet has corners a mm apart and what lies under it may drop within less: a triangle across the raised rim of a piece cut that corner,
+ * and the piece below showed through as a white slit. Lifts `b` (same lattice as `support`) under every triangle that dips more than `most` mm into
+ * `support`, by as much, and runs out from there at `slope`. xy: the corners in mm of the grid; `plus`: what is added to b for them. Returns how many.
+ */
+export function* clearOf(b: Grid, support: Grid, xy: Float32Array, index: ArrayLike<number>, most: number, plus?: (x: number, y: number) => number, slope = 0.12): Generator<void, number> {
+  const n = xy.length / 2, z = new Float32Array(n), up = new Float32Array(b.z.length), { w, h, cell } = b;
+  for (let i = 0; i < n; i++) z[i] = sampleGrid(b, xy[2 * i], xy[2 * i + 1]) + (plus ? plus(xy[2 * i], xy[2 * i + 1]) : 0);
+  yield;
+  let dips = 0;
+  for (let t = 0; t < index.length; t += 3) {
+    if (t % 6000 === 5997) yield;
+    const p = index[t], q = index[t + 1], r = index[t + 2], px = xy[2 * p], py = xy[2 * p + 1], ax = xy[2 * q] - px, ay = xy[2 * q + 1] - py, bx = xy[2 * r] - px, by = xy[2 * r + 1] - py;
+    const parts = Math.min(24, Math.ceil(Math.sqrt(Math.max(ax * ax + ay * ay, bx * bx + by * by, (ax - bx) ** 2 + (ay - by) ** 2)) / cell));
+    if (parts < 2) continue;
+    let deep = 0;
+    for (let i = 0; i <= parts; i++) for (let j = 0; j <= parts - i; j++) {
+      const u = i / parts, v = j / parts;
+      deep = Math.max(deep, sampleGrid(support, px + u * ax + v * bx, py + u * ay + v * by) - (z[p] + u * (z[q] - z[p]) + v * (z[r] - z[p])));
+    }
+    if (deep <= most) continue;
+    dips++;
+    for (const k of [p, q, r]) {
+      const i = Math.floor(Math.min(w - 1.001, Math.max(0, (xy[2 * k] - b.x0) / cell))), j = Math.floor(Math.min(h - 1.001, Math.max(0, (xy[2 * k + 1] - b.y0) / cell)));
+      for (const c of [j * w + i, j * w + i + 1, (j + 1) * w + i, (j + 1) * w + i + 1]) up[c] = Math.max(up[c], deep);
+    }
+  }
+  if (!dips) return 0;
+  runOut(up, w, h, slope * cell);
+  for (let k = 0; k < up.length; k++) b.z[k] += up[k];
+  return dips;
+}
+
 /** Raises `g` to the top of a sheet: `top` where `covers`. The grids share one lattice. */
 export function stamp(g: Grid, top: Grid, covers: (x: number, y: number) => boolean): void {
   const i0 = Math.round((top.x0 - g.x0) / g.cell);

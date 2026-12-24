@@ -467,6 +467,10 @@ Edit menu (and right-click on the card): *Crumple the card…*, *Smooth it more*
   for a large or thin sheet. The note then has a line that shows how far it is (`StoryNews.far`), and the rest of the app can be used in
   the meantime: menus, panels and scrolling. Any change to the card stops it, with a word about it. Esc stops it too, unless a menu, a
   window or a field is what it is for.
+- **How it was handled** (`temper.ts`): the seed picks a kind (`SHARE`) and everything that goes with it: how soon the paper gives way, the size
+  of its folds, where the sheet bulges, up to four long nearly straight folds (`sim.ts Fold`: the mesh is laid along them, so they are sharp
+  all the way), how much of a crease stays, and broad waves of 34 to 74 mm. *Light*: few folds, 1.6 cm of bends on every cm2, waves of a few mm.
+  *Usual*: 3.5 cm. *Crushed*: small facets all over, 6 to 7 cm; the hands leave its ball a little more room, or it ends smaller than the others. The waves come up over the last 0.75 s, when the hands let go.
 - **A head start** (`show/run.ts getReady`): the calculation begins when the pointer or the focus is on the menu item, or when the
   question about loose pieces opens. It is dropped after 20 s, or as soon as the card is another one.
 - **The throw** (`throw.ts`): the ball as a stiff lumpy body under real gravity; what touches the desk are its own points. It keeps
@@ -493,6 +497,15 @@ Edit menu (and right-click on the card): *Crumple the card…*, *Smooth it more*
 - **Drawing** (`render/creaseDraw.ts`): `bake.ts` makes a slope and height map of the sheets; small programs of their own, compiled
   the first time a creased card is drawn, shade the finished card under the current light. The piece shader knows nothing of it. The
   creases are drawn once above everything that lay on the card then, and pieces added or moved later get none or keep their own.
+- **Cracks in print** (`cracks.ts`, from the folds in `lines.ts`): `straightened` first lays every fold along a ruler (the mesh lets it wander up to
+  0.75 mm), and relief and cracks both use that. Long folds that stayed sharp break most, as thin lines with gaps; an edge of a facet under some
+  3 mm hardly breaks. Where folds meet the print flakes off: next to nothing at most such places, a ragged patch of a few mm along the sharpest fold at a few.
+  Between them lies a web of very faint hairs, and specks: tiny and faint anywhere, a few larger ragged ones beside cracks only. All of it is kept as short strokes in mm (`CreaseMap.bits`), not as a picture:
+  read from a picture of the map's size hairs came out in crumbs. Real blue print has 1.84 cm of plainly white line on every cm2. The more folds a sheet has
+  the less each has to give (`LOAD`): without that, thin crushed paper had 3.3.
+  **Cards from version 1.0.0 keep their look:** the file holds the sheet, not the drawing. A sheet made since then has a mark (`format.ts` `ruled`); one without it is
+  drawn with the cracks of that time (`cracksV1.ts`, `raytrace/shape/onFoldsV1.ts`; `crumple/__tests__/v1.test.ts` holds it to numbers made with the old code).
+  Change how sheets are drawn again and the mark needs a new value, and the drawing of today a copy. Version 1.0.0 opens new sheets too and draws them its own way.
 - **3D paper and Ray traced**: the scene's ground gets the height of the sheet (`heights.ts`), so everything lies on the real creased
   sheet. The white cracks in the ink are not drawn there.
 - **The outline** (`edge.ts`, one source for everybody): the sheet stores how far each point ended from its flat place; the paper near
@@ -1156,6 +1169,7 @@ There is no `/docs` or `/openapi.json` (those pages load scripts from the intern
 | `POST /api/segment/prepare` | Multipart `image`: `{image_id, width, height, cached, ms}`; caches the image embedding (`image_id` is the content hash) |
 | `POST /api/segment` | JSON `{image_id, points, labels, box?, text?, multimask?}`: `{masks (base64 PNG, best first), scores, ...}`. 404 means the image is no longer cached: prepare again |
 | `POST /api/matting` | Multipart `image`: `{mask, source, ms}` (automatic subject cut-out) |
+| `POST /api/image/heic` | Multipart `image` (a HEIC/HEIF photo, by its first bytes): `image/jpeg`, upright and without the camera's notes, by Windows' own decoder (`backend/heic.py`; also without the AI part). 400 if not HEIC, 415 with what to do if Windows cannot read it |
 | `POST /api/generate` | JSON `{prompt (or subject / style / extra), width?, height?, steps?, seed?, quality: 'fast' \| 'quality', count?, cutout?}`: `{images: [{image, mask?, seed, bbox?, ...}], ...}`. One generation at a time; others queue |
 | `GET /api/projects` | `[{name, updatedAt, size}]` |
 | `GET`, `PUT`, `DELETE /api/projects/{name}` | The `.gluesday` zip bytes (see [section 8](#8-project-files-history-and-compatibility)) |

@@ -233,8 +233,10 @@ meshes usually show. A depth of 0.05 mm made contact shadows of thin sheets too 
 Live quality is untouched: its meshes are the same to the last bit. With quality `photo` a scene builder of its own gets
 `SceneOptions.photo` (`three/scene3d/photo.ts`), and `fromScene3D` gets `quality: 'photo'`.
 
-- The bare card lies as `sheet/card.ts` says: one sheet for all render modes. In photo quality its height takes the place of the scene's own
-  small bow (`life.ts` `bow`), it is never added to it. A crumpled card has its own shape and gets none.
+- The bare card is the sheet of `sheet/card.ts`, the same in all render modes, but in photo quality it lies lower (`life.ts` `lies`): its long bend a quarter as high, its lifted corner 0.4,
+  its soft waves 0.8, and low parts settle on the table. Real cards do: along 13 edges in 8 photos the shadow is 0.25 % of the edge wide in the middle, 2.7 % at most, ours were up to 6 %.
+  One card in six lies as high as in the other modes. This height takes the place of the scene's own small bow (`life.ts` `bow`), it is never added to it. A crumpled card has its own shape
+  and gets none.
 - `outline.ts` is the card's own outline: corners blunt by some tenths of a millimetre, edges that waver by less than that, now and then a dent,
   and one tip bent up a little. All by eye. It follows Handling and skill; God-like and a card never handled keep the plain rectangle, a
   burnt or crumpled card its own outline. A card with a shape, or a torn one, has the outline it was cut along (`three/scene3d/rim.ts`).
@@ -253,8 +255,18 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   from a line across the paper (Daycare many, Master few and low, God-like none, none either with Lifted edges at 0). It is the highest place of
   the same field, so Standard and the photo agree on where. On top of it half of the pieces were pressed down in the middle only: along part of
   their outline they stand a few tenths of a mm up (`SLACK`). How far in that goes follows the broadest part of the piece (`deepOf`): a letter stays down.
-- Teeth, points and thin arms are free tips (`tips.ts`): what a disc that fits well into the broad part of a piece cannot reach. Nearly every one stands up from
-  its root by an amount of its own, up to about 3 mm for a long one. The corner of a card, a circle and the stroke of a letter are none.
+- **A bend of its own** (`bend.ts`): about half of the pieces of a real collage are lit evenly; most of the others have one soft fold with a light and a dark
+  face, or go up towards one end. So a piece gets one of three shapes or none, decided by its id: a ridge, a flap or a roll. It is laid where the glue
+  holds least. A sheet over 85 mm gets strips and wedges along its edges. The faces are planes; thick card bends little, God-like not at all. A bend
+  is a kink of the paper (`Lies.kept`), added after `asPaper`, which would iron it out; `layDown` counts it when it lets the piece down, so that it touches.
+  The soft swells are weaker on every piece that was not torn (`CALM`, `SOFT`). Card stock bends less than school paper of the same thickness.
+  Lifted edges, light pressing and Wrinkles bring bends from any hand. The angles are by eye.
+- A piece that crosses the edge of a higher sheet is let down only beside it, so it had a step like a cliff there; the height now runs out over some mm (`runOut`).
+  `clearOf` then lifts the corners of a triangle that would cut through what lies below.
+- Teeth, points and thin arms are free tips (`tips.ts`): what a disc that fits well into the broad part of a piece cannot reach. The corner of a card, a circle and the
+  stroke of a letter are none. A piece is loose or not by its id (`LOOSE`, `LOOSE_LARGE`: 43 and 60 % at Weekend crafter, none at God-like; chosen, not counted). On a loose one some of the tips that are
+  thin or over 7 mm long stand up, the longest twice as often and to about 3 mm, and it gets no fold as well. All others stay nearly down: with every tip up a card looked lumpy,
+  with none a tree looked printed on it.
 - The inside of a fold (`book.ts`, only when `fine`): the board goes on bending for a couple of mm on both sides, and the round is tighter in a card
   that stands open. A wide smooth round mirrored the lamp: a pale line in the shade.
 - What a fold leaves for good (`foldMark.ts`): the board is wide and round where it turned over (more so the thicker it is), with a shallow groove and
@@ -272,7 +284,7 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   The film of glue itself is uneven, more from a clumsy hand. God-like has none of it.
 - **Paper gives way as paper does** (`plate.ts`). It hardly stretches, so it makes no dome and no row of even waves: it bends one way at a time, and
   a bend it does not want is gathered into a narrow line between flat faces. A piece over an edge (`layOn`) spans from high spot to high spot and is
-  held where the film of glue reached. Everything `life.ts` asks of it (swells, puckers) goes through `asPaper`, the slow swells of the card itself
+  held where the film of glue reached. What `life.ts` asks of it (swells, puckers; not its own bend and its dents) goes through `asPaper`, the slow swells of the card itself
   through `gathered`. Solved as a plate that yields, coarse lattice first; numbers by eye. It settles on its lowest fiftieth, not on the point
   of one tip. Laid with the smooth `drape` of the live scene, two edges 3 mm apart gave two soft ripples in every piece above them. Tape still uses that.
 - **Narrow and small pieces** (`rest()` in `plate.ts`, `LONG`, `SHORT`, `SMALL`). A 3 mm strip with one end on another piece stood out at that height for
@@ -309,7 +321,7 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   folds between corner points. The height is simplified to such facets (edges collapsed while they are less than about 0.16 mm off); hard folds
   are sharp, more so near a corner point, soft ones stay bends, and a third of what the facets left out comes back as slow waves. Where folds meet the
   sheet is pinched to a point with one to three short arms (`pinches`, seeded, not simulated); they never change how high the sheet stands over
-  more than 3.5 mm, and paper that comes down to the table lies on it. Cracks in the print move onto the straight fold they belong to.
+  more than 3.5 mm, and paper that comes down to the table lies on it. The folds arrive straight already (`crumple/lines.ts straightened`), so cracks in the print lie on them as they are (`CreaseMap.bits`).
   All these sizes are for card and shrink in thinner paper (`fineOf`: tissue half), as the ball itself has more and finer folds there (`crumple/story.ts` `stepFor`).
   Folds in white look softer than real ones, but are not wider: light changes to dark over 0.64 mm (middle value; half of them 0.53 to 0.92), on
   a photo of real white paper over 1.12 (0.67 to 1.73), both brought to the same sharpness. So they stay as they are.
@@ -549,7 +561,7 @@ Only in photo quality (`RayTracer.create('photo')`), but for old and wrinkled pa
 brown, further along the edges and some centimetres in from them, with a few damp stains, uneven fibres and specks; blotches of 3 to 15 mm are faint and soft, as on
 a letter of 1778 (hard ones, as on paper soaked in tea, read as camouflage). Strengths measured on photos of old kraft and of old sheets; the numbers stand in
 the file. Each layer of noise lies turned another way and bent by a slower one: straight on their grid, stains ended in long sides and square corners. The live view
-takes the same law and the same stains (`/*AGED*/` in `surface.ts`; a photo ages the bare sheet inside `body.ts` instead).
+takes the same law and the same stains. White card also turns yellow as a whole (`YELLOW`, set by the hue of real old sheets beside something white); kraft hardly does (`/*AGED*/` in `surface.ts`; a photo ages the bare sheet inside `body.ts` instead).
 
 **Wrinkled paper** (`smoothed.ts`, the Wrinkle of the card and of each piece; live and photo): every sheet is a piece of one large sheet, 300 mm wide, that the
 crumpling (`src/crumple`) worked out beforehand; each is cut from another place of it and turned another way. `scripts/smoothed-sheet.mjs` makes its picture
@@ -593,6 +605,7 @@ times a live one.
 - **Very best** is 3000 dots and 1200 samples: 7 minutes on the RTX 3080 with nothing else on it (1:41 of that before the first light, for a card with hot glue). It was 3600 dots and 2500 samples, about
   27 minutes, and looked no different. More bounces (40), no limit on bright light, finer meshes, marks painted twice as fine and loose fibres on the faces were tried at 600 samples and changed nothing one sees.
 - **Ink-jet print is made of drops** (`matter/drops.ts`, photos only). Cyan, magenta, yellow and black each lie in round drops, 600 places to the inch, in an even but irregular order (blue noise, 1024 x 1024 texels under the print noise in `walkTex`). Dark colours get some black, pale greys are thin black. The share an ink covers is solved so that the mean colour stays: against perfectly even ink the demo's tree and bauble are within 1.5 % per colour. `SAME` in that sum says how often light leaves through the drop it came in through; it was found by comparing means, so measure again if a drop's colour or size changes. Each ink also has weak bands and thin places of its own (`OWN_INK` in `matter/body.ts`): stronger, and dark green looks like moss at arm's length. The grain belongs to the piece: it moves and turns with it, and is the same at every photo size. Laser, newsprint and riso prints keep their own rules (`matter/print.ts`).
+- **Dyed construction paper is seen by its dye, hardly by its ridges** (`DYED_FELT`, `DYED_CLUMPS` in `matter/`, `slowCloud`, photos only). It shows half the felt of an undyed sheet, half of that slope is turned a quarter so that a lamp from one side draws no streaks, and the dye has weak clouds of some 5 to 10 mm. Measured beside two real cards at the same scale. White sheets, kraft and card are as they were.
 - **The noise filter** treats two colours on one sheet as an edge (`COLOUR_EDGE`). Without it a red line grew along the tree's trunk. In a photo with a number of a shot it fits the paper's surface over
   9 x 9 dots (`WIDE_FIT`), and weighs how light a dot is as it is seen, on the colour of the paper (`eyeOf`): in light alone (seen, divided by the paper's colour) dark red card has next to no green to
   divide by, every small gleam counted as something real, and stayed as a lone bright dot.
@@ -610,6 +623,10 @@ white card, and the window is forty times brighter than white: foil was black bu
 are more windows, a lit ceiling and a lamp over the table, and only the sharp part of a mirror's reflection sees them (as the sharp room of the live
 picture). Paper, shadows and colours do not change. The windows are narrow: a wide one lay over a whole piece of glossy paper as an even veil. In the
 evening rooms there is what their own lamps light: the wall behind each, as bright as the lamp makes a card, and the ceiling, with a round pool from a lamp shade.
+
+In a shot the fairy lights are a tree in the room (`TREE` in `light.ts`: 1.8 to 2.6 m off, 0.9 m wide), not one bulb where the rig has them: that bulb threw a second hard shadow. On paper its light is one
+soft glow without an edge. Only what mirrors sharply (foil, glossy paper, glue) sees single small bulbs (`glowSeen` in `photo/wgsl.ts`). Both hold the same light in all. The bulbs are not made smaller or brighter than
+they are, because one path of light may bring at most 25 times white, and anything above that is lost: tiny bright bulbs took the shine away from glue and glossy paper.
 
 Dried white glue is clear and touches about a third of the paper below. Where all of it
 touched, the light that its skin threw back down made white card beige.
@@ -697,6 +714,7 @@ of the camera's curve for white in `photo/wgsl.ts`: change both.
 A shadow gets only what shines in from elsewhere, so by day it was lit by that orange lamp alone and came out brown: red against blue was 1.4 to 4 times
 that of the lit paper (worst under *Snowy day*). In photos of shadows on white paper it is 1.04 to 1.4 by day. So `tintShade()` gives all white lamps
 but the main one the colour with which a shadow comes to `SHADE_DAY` or `SHADE_LAMP`, as bright as they were. Lamps with a colour (green, red) keep it. The
+In the evening the light of the room is also warmer than its lamps (`WALLS` in `light.ts`), as walls and wood give it back. The
 colour change over the sheet then no longer comes from the lamp but from the lens (`lensTint()` in `casual.ts`, `drift` in the present pass): red up and blue
 down towards one side and the corners, nothing in the middle. So a shadow shifts together with the paper it lies on.
 When the card stands, the main light keeps all of its strength: the front gets little back from the second lamp and would turn grey. The side that faces the second lamp gets at most 15 % of what the front gets, or it would be as bright and orange.

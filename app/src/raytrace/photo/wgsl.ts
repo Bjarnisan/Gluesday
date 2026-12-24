@@ -11,6 +11,7 @@ export const PHOTO_WGSL = /* wgsl */ `
 const SKY_N = ${SKY_CELLS}u;
 /** What part of its radiance a lamp sends at (a, b), both -1..1 (b up); x < 0: it is not there. In step with light.ts glow(). */
 fn glow(shape: f32, a: f32, b: f32) -> vec3f {
+  if (shape > 2.5) { return vec3f(max(0.0, 1.0 - a * a - b * b)); }
   if (shape > 1.5) { let r2 = a * a + b * b; return select(vec3f(1.0 - 0.35 * r2), vec3f(-1.0), r2 > 1.0); }
   if (shape > 0.5) {
     let g = vec2f(a, b) * 0.5 + 0.5; let f = fract(g * vec2f(2.0, 3.0)); let e = min(f, 1.0 - f) / vec2f(2.0, 3.0);
@@ -18,6 +19,16 @@ fn glow(shape: f32, a: f32, b: f32) -> vec3f {
     return mix(vec3f(0.60, 0.56, 0.50), vec3f(0.94, 1.0, 1.1), smoothstep(-0.75, 0.35, b));
   }
   return vec3f(1.0);
+}
+/** And as a ray meets it. The lights of a tree are many small ones: a gloss that mirrors sharply (much: the density of its direction) shows each by itself with nothing between them,
+ *  together as much as glow() says. Anything duller sees them as one: a reflection wider than from bulb to bulb cannot tell them apart, and as points they are so bright that the limit on
+ *  a single path of light (25 times white) took shine away from glue and glossy paper. */
+fn glowSeen(shape: f32, a: f32, b: f32, much: f32) -> vec3f {
+  if (shape < 2.5 || much < 400.0) { return glow(shape, a, b); }
+  let n = vec2f(8.0, 12.0); let g = (vec2f(a, b) * 0.5 + 0.5) * n; let c = floor(g); let k = hash(u32(c.x) + u32(c.y) * 64u + 977u);
+  let at = c + 0.2 + 0.6 * vec2f(f32(k & 1023u), f32((k >> 10u) & 1023u)) / 1023.0; let q = at / n * 2.0 - 1.0; let e = 1.0 - dot(q, q);
+  let r = select(0.2, 0.1, much > 4000.0); if (e <= 0.0 || distance(g, at) > r) { return vec3f(-1.0); }
+  return vec3f(e * (0.25 + 2.77 * pow(f32(k >> 20u) / 4095.0, 2.0)) / (PI * r * r));
 }
 fn skyUv(d: vec3f) -> vec2f { let z = max(d.z, 0.0) + 1e-5; let p = d.xy / (abs(d.x) + abs(d.y) + z); return vec2f(p.x + p.y, p.x - p.y) * 0.5 + 0.5; }
 /** The room: walls, ceiling, whatever hangs there. Below the table's edge it is dark. */
@@ -89,7 +100,7 @@ export const PHOTO_SKY = /* wgsl */ `
         if (ps > 0.0 && max(f.x, max(f.y, f.z)) > 0.0) {
           let org = select(down, up, dot(wi, ng) > 0.0);
           // (a lamp hides the wall behind it)
-          if (lampHit(/*?leaf*/outPos(/*!*/org/*?leaf*/)/*!*/, /*?leaf*/outDir(/*!*/wi/*?leaf*/)/*!*/, 1e29).w == 0.0) { shades[1] = Shade(org, 1e29, wi, thr * f * skyL(/*?leaf*/outDir(/*!*/wi/*?leaf*/)/*!*/) * (ps / (ps * ps + pb * pb))); }
+          if (lampHit(/*?leaf*/outPos(/*!*/org/*?leaf*/)/*!*/, /*?leaf*/outDir(/*!*/wi/*?leaf*/)/*!*/, 1e29, 0.0).w == 0.0) { shades[1] = Shade(org, 1e29, wi, thr * f * skyL(/*?leaf*/outDir(/*!*/wi/*?leaf*/)/*!*/) * (ps / (ps * ps + pb * pb))); }
         }
       }
       for (var k = 0; k < 2; k++) {

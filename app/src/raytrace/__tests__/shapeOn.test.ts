@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NO_CRACK_MM, paleMm, type CreaseMap } from '../../crumple/bake';
+import type { CreaseMap } from '../../crumple/bake';
 import { finish } from '../../util/steps';
 import type { RtMesh } from '../scene';
 import { srgbToLinear } from '../../three/scene3d';
@@ -39,23 +39,27 @@ describe('a crumpled card in a final picture', () => {
     expect(far).toBeLessThan(0.6);
     expect(data[4 * (30 * W + 100) + 2]).toBeCloseTo(roof(20) - 0.5, 3);
   });
-  it('cracks in the print and pale lines go along with the fold, each as what it was, and nowhere else', () => {
-    // (the upper half of the sheet is printed, the lower half one colour all through)
-    const broken = data.slice();
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = Math.min(NO_CRACK_MM, Math.abs((x + 0.5) * mm - 20.6)); broken[4 * (y * W + x) + 3] = y < H / 2 ? v : paleMm(v); }
-    const out = finish(sharpen({ width: W, height: H, data: broken }, mm)).map.data, print = [0, 0], pale = [0, 0];
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const v = out[4 * (y * W + x) + 3], half = y < H / 2 ? 0 : 1;
-      if (v < 0.35) print[half]++;
-      if (paleMm(v) < 0.35) pale[half]++;
-      if (Math.abs((x + 0.5) * mm - 20) > 3) expect(Math.min(v, paleMm(v))).toBeGreaterThan(0.35);
+  /** A line of `kind` (1 broken print, 2 only paler) and half so wide, from (20, y0) to (20, y1). */
+  const bit = (y0: number, y1: number, kind: number, half = 0.1): number[] => [20, y0, half, 20, y1, half, kind];
+  it('a hair in the print is there in full, however coarse the map: as wide as it was, white over print and paler over dyed paper', () => {
+    // (what went wrong once: read from the map it was gone half of the way, and the rest looked like confetti)
+    const h = H * mm, bits = Float32Array.from([...bit(0, h / 2, 1, 0.05), ...bit(h / 2, h, 2, 0.05)]), sharp = finish(sharpen({ ...map, data: data.slice(), bits }, mm)).map;
+    expect(sharp.bits).toEqual(bits);
+    const film = finish(cracksOf([sharp], W * mm, false, false))!, px = (W * mm) / film.width, rows = [0, 0], white = [0, 0];
+    let beside = 0;
+    for (let y = 0; y < film.height; y++) {
+      let most = 0, sum = 0;
+      for (let x = 0; x < film.width; x++) { const o = 4 * (y * film.width + x); most = Math.max(most, film.data[o + 3]); sum += film.data[o + 3] / 255; if (Math.abs((x + 0.5) * px - 20) > 0.6) beside = Math.max(beside, film.data[o + 3]); }
+      const half = y < film.height / 2 ? 0 : 1;
+      rows[half] += most > 40 ? 1 : 0;
+      white[half] += sum * px;
     }
-    expect(print[0]).toBeGreaterThan(20);
-    expect(pale[1]).toBeGreaterThan(20);
-    // (where the two meet, a fold may keep a millimetre of the other)
-    expect(print[1]).toBeLessThan(0.3 * print[0]);
-    expect(pale[0]).toBeLessThan(0.3 * pale[1]);
-    expect(print[0] + print[1] + pale[0] + pale[1]).toBeLessThan(0.06 * W * H);
+    expect(beside).toBe(0);
+    for (const half of [0, 1]) {
+      expect(rows[half] / (film.height / 2)).toBeGreaterThan(0.75); // (chipped, so not quite everywhere)
+      expect(white[half] / (film.height / 2)).toBeGreaterThan(0.05);
+      expect(white[half] / (film.height / 2)).toBeLessThan(0.2);
+    }
   });
   it('a plain piece breaks in its own colour, a little paler: never the white of the stock it was made of', () => {
     const green = [0.028, 0.147, 0.06], white = [0.96, 0.95, 0.91], c = brokenColour({ ownColour: true, faceColor: white, coreColor: green } as { ownColour: boolean; coreColor: number[] });
@@ -77,9 +81,8 @@ describe('a crumpled card in a final picture', () => {
   });
   it('a card dyed all through keeps its colour: paler along the lines, the same on average', () => {
     // (what went wrong once: "no line here" was read as "on a line", and the whole card came out white)
-    const own = data.slice(), red = [0.42, 0.018, 0.022], pale = paler(red);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = Math.abs((x + 0.5) * mm - 20) - 0.1; own[4 * (y * W + x) + 3] = v < NO_CRACK_MM ? paleMm(v) : NO_CRACK_MM; } // (a line 0.2 mm wide)
-    const { map: made } = finish(sharpen({ width: W, height: H, data: own }, mm)), film = finish(cracksOf([made], W * mm, false, false))!, n = film.width * film.height, sum = [0, 0, 0];
+    const red = [0.42, 0.018, 0.022], pale = paler(red), { map: made } = finish(sharpen({ ...map, data: data.slice(), bits: Float32Array.from(bit(0, H * mm, 2)) }, mm)); // (a line 0.2 mm wide)
+    const film = finish(cracksOf([made], W * mm, false, false))!, n = film.width * film.height, sum = [0, 0, 0];
     let most = 0;
     for (let k = 0; k < n; k++) {
       const a = film.data[4 * k + 3] / 255;
