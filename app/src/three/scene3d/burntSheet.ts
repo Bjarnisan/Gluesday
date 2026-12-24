@@ -1,0 +1,246 @@
+/**
+ * Paper at the rim of what fire took of it: thinner than the sheet, and bent. Char shrinks, so the last few mm of a burnt sheet curl, more where the
+ * char is wider and by turns round the hole (burn/look.ts, burn/rag.ts: the same bend that Standard draws as light and shade). Both 3D views use it.
+ */
+import { CURL_MM, curlMm } from '../../burn/look';
+import { ragAt } from '../../burn/rag';
+import { distanceToSeeds } from '../../geometry/edt';
+import { CHAR_FACE_MM } from '../material/charSide';
+import { smoothed } from './heightfield';
+import type { Mesh3D, Scene3D } from './types';
+
+/** How far a spot is from what the fire took, mm (sheet, y up); below 0 it is gone. */
+export type Fire = (x: number, y: number) => number;
+/** How far the rim is bent up at a spot, mm (sheet, y up). The same `key` = the same bend. */
+export interface Curl {
+  key: string;
+  at(x: number, y: number): number;
+}
+
+/** Paper burns away in its thickness too: at the very rim this share of it is left, and as far in as this, mm, it is whole again (smoothstep between). */
+export const RIM_SHARE = 0.25, THINS_MM = 1;
+/** Triangles there are cut up until their sides are no longer than this, mm: a slope needs corners. */
+const FINE_MM = 0.25, COARSE_MM = 0.35;
+/** And at the very rim, so near to it, mm, no longer than this: what is char there ends in a line, not in a row of teeth. */
+const RIM_MM = 0.3, FINEST_MM = 0.15;
+/** The cut outline of a hole follows the fire map only so closely, mm: a point this near may lie on it. */
+const OUTLINE_MM = 0.1;
+/** How thick the paper is at `d` mm from what the fire took, as a share of the sheet. */
+export const leftAt = (d: number): number => RIM_SHARE + (1 - RIM_SHARE) * smooth(0, THINS_MM, d);
+
+const PARTS = ['position', 'normal', 'uv', 'paperMm', 'edgeMm', 'nearFire', 'inkXY', 'onLeaf'] as const, SIZE = { position: 3, normal: 3, uv: 2, paperMm: 2, edgeMm: 1, nearFire: 1, inkXY: 2, onLeaf: 4 } as const;
+const thin = new WeakMap<Mesh3D, { name: string; mesh: Mesh3D }>();
+const smooth = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+/**
+ * A sheet of `thick` mm, thinner towards what the fire took of it: both faces come in by the same, its cut side is lower, and a film on its front goes
+ * down with it. Its own cut edge stays as thick as it is wherever no fire was. Nothing gapes: an edge that two faces share is cut up alike in both.
+ * `curl`: how the rim bends, both faces and what lies on them alike; with a `thick` of 0 that is all that is done. `was`: the sheet is thin at the rim
+ * already, of so many mm, and only its new points are told how thick it is where they are (half way along a side of 5 mm it is whole).
+ */
+export function thinned(m: Mesh3D, fire: Fire, thick: number, curl: Curl | null = null, coarse = COARSE_MM, was = 0): Mesh3D {
+  const kept = thin.get(m), name = `${thick} ${coarse} ${was} ${curl?.key ?? ''}`;
+  if (kept?.name === name) return kept.mesh;
+  const src = PARTS.filter((k) => m[k]), a = Object.fromEntries(src.map((k) => [k, Array.from(m[k]!)])) as Record<(typeof PARTS)[number], number[]>, P = a.position;
+  let n = P.length / 3;
+  const fine = thick > 0 ? FINEST_MM : coarse;
+  /** Of each point: the share of the sheet gone there, and how much of what its two neighbours gave it is too much. */
+  const gone = was && a.nearFire ? a.nearFire.map((v) => 1 - leftAt(1 - v)) : null, spare = gone?.map(() => 0);
+  /** A point a part of the way from i to j. */
+  const between = (i: number, j: number, t: number): number => {
+    for (const k of src) for (let c = 0, w = SIZE[k]; c < w; c++) a[k].push(a[k][w * i + c] * (1 - t) + a[k][w * j + c] * t);
+    // (asked anew: half way along a side of 5 mm it is not half as near)
+    if (a.nearFire && t > 0) a.nearFire[n] = Math.min(a.nearFire[n], Math.max(0, 1 - fire(P[3 * n], P[3 * n + 1])));
+    if (gone && spare) {
+      const given = gone[i] * (1 - t) + gone[j] * t, real = t > 0 ? Math.min(given, 1 - leftAt((1 - a.nearFire[n] - OUTLINE_MM) / (THINS_MM - OUTLINE_MM))) : given;
+      gone.push(real);
+      spare.push(spare[i] * (1 - t) + spare[j] * t + given - real);
+    }
+    return n++;
+  };
+  const wide = (i: number, j: number): number => Math.hypot(P[3 * j] - P[3 * i], P[3 * j + 1] - P[3 * i + 1]);
+  const MANY = 2 ** 26, side = (i: number, j: number): number => Math.min(i, j) * MANY + Math.max(i, j), asked = new Map<number, boolean>();
+  const long = (i: number, j: number): boolean => {
+    const k = side(i, j);
+    let v = asked.get(k);
+    if (v === undefined) {
+      const l = wide(i, j), d = l > fine ? fire((P[3 * i] + P[3 * j]) / 2, (P[3 * i + 1] + P[3 * j + 1]) / 2) - l / 2 : Infinity;
+      asked.set(k, (v = (thick > 0 && (l > FINE_MM ? d < THINS_MM : d < RIM_MM)) || (!!curl && l > coarse && d < CURL_MM)));
+    }
+    return v;
+  };
+  /** Sides of the faces that were halved, by where they lie: the cut side below them is halved alike. */
+  const halved = new Set<string>(), spot = (i: number): string => `${Math.round(P[3 * i] * 2e3)} ${Math.round(P[3 * i + 1] * 2e3)}`, both = (i: number, j: number): string => { const x = spot(i), y = spot(j); return x < y ? `${x} ${y}` : `${y} ${x}`; };
+  /** Triangles cut up in rounds, the longest side of each always with the others: no slivers, no corner on a neighbour's side. */
+  const refined = (t: number[]): number[] => {
+    for (let round = 0; round < 16; round++) {
+      const cut = new Map<number, number>();
+      for (let k = 0; k < t.length; k += 3) for (let c = 0; c < 3; c++) { const i = t[k + c], j = t[k + ((c + 1) % 3)]; if (long(i, j)) cut.set(side(i, j), -1); }
+      if (!cut.size) break;
+      // (each triangle begins at its longest side; of two alike the one farther right or up, so that both faces of the sheet are cut up the same)
+      const over = (i: number, j: number, l: number, p: number, q: number, m: number): boolean => Math.abs(l - m) > 1e-7 ? l > m : (P[3 * i] + P[3 * j] - P[3 * p] - P[3 * q] || P[3 * i + 1] + P[3 * j + 1] - P[3 * p + 1] - P[3 * q + 1]) > 0;
+      for (let k = 0; k < t.length; k += 3) {
+        const [x, y, z] = [t[k], t[k + 1], t[k + 2]], xy = wide(x, y), yz = wide(y, z), zx = wide(z, x);
+        if (over(y, z, yz, x, y, xy) && over(y, z, yz, z, x, zx)) { t[k] = y; t[k + 1] = z; t[k + 2] = x; } else if (over(z, x, zx, x, y, xy) && over(z, x, zx, y, z, yz)) { t[k] = z; t[k + 1] = x; t[k + 2] = y; }
+      }
+      for (let more = true; more; ) {
+        more = false;
+        for (let k = 0; k < t.length; k += 3) {
+          const first = side(t[k], t[k + 1]);
+          if (!cut.has(first) && (cut.has(side(t[k + 1], t[k + 2])) || cut.has(side(t[k + 2], t[k])))) { cut.set(first, -1); more = true; }
+        }
+      }
+      const mid = (i: number, j: number): number => {
+        const k = side(i, j), v = cut.get(k);
+        if (v === undefined || v >= 0) return v ?? -1;
+        halved.add(both(i, j));
+        const at = between(Math.min(i, j), Math.max(i, j), 0.5);
+        cut.set(k, at);
+        return at;
+      };
+      const next: number[] = [];
+      for (let k = 0; k < t.length; k += 3) {
+        const x = t[k], y = t[k + 1], z = t[k + 2], m1 = mid(x, y);
+        if (m1 < 0) { next.push(x, y, z); continue; }
+        const m2 = mid(y, z), m3 = mid(z, x);
+        if (m2 < 0) next.push(m1, y, z); else next.push(m1, y, m2, m1, m2, z);
+        if (m3 < 0) next.push(x, m1, z); else next.push(x, m1, m3, m3, m1, z);
+      }
+      t = next;
+    }
+    return t;
+  };
+  const index: number[] = [], groups: Mesh3D['groups'] = [], moves = new Map<number, number>();
+  for (const g of m.groups) {
+    const start = index.length;
+    if (g.part === 'wall') for (let k = g.start; k < g.start + g.count; k += 6) {
+      // (four corners: top a, bottom a, bottom b, top b)
+      const q = Math.min(m.index[k], m.index[k + 1], m.index[k + 2]), turn = [0, 1, 2, 3, 4, 5].map((c) => m.index[k + c] - q);
+      const cut = (ta: number, ba: number, bb: number, tb: number): void => {
+        if (halved.has(both(ta, tb))) {
+          const top = between(ta, tb, 0.5), low = between(ba, bb, 0.5);
+          cut(ta, ba, low, top);
+          cut(top, low, bb, tb);
+          return;
+        }
+        // (the edge builder asks for the four in a row)
+        const at = n;
+        for (const v of [ta, ba, bb, tb]) between(v, v, 0);
+        for (const c of turn) index.push(at + c);
+        moves.set(at, -1).set(at + 1, 1).set(at + 2, 1).set(at + 3, -1);
+      };
+      cut(q, q + 1, q + 2, q + 3);
+    } else for (const v of refined([...m.index.subarray(g.start, g.start + g.count)])) {
+      index.push(v);
+      moves.set(v, g.part === 'front' ? -1 : 1);
+    }
+    groups.push({ part: g.part, start, count: index.length - start });
+  }
+  if (spare) for (const [v, way] of moves) P[3 * v + 2] -= (way * was * spare[v]) / 2;
+  if (curl) for (let v = 0; v < n; v++) {
+    const x = P[3 * v], y = P[3 * v + 1], up = a.normal[3 * v + 2];
+    if (fire(x, y) > CURL_MM + 1) continue;
+    P[3 * v + 2] += curl.at(x, y);
+    if (Math.abs(up) < 0.5) continue;
+    const D = 0.15, nx = a.normal[3 * v] - (up * (curl.at(x + D, y) - curl.at(x - D, y))) / (2 * D), ny = a.normal[3 * v + 1] - (up * (curl.at(x, y + D) - curl.at(x, y - D))) / (2 * D), l = Math.hypot(nx, ny, up);
+    a.normal[3 * v] = nx / l;
+    a.normal[3 * v + 1] = ny / l;
+    a.normal[3 * v + 2] = up / l;
+  }
+  // (a rim that is bent up shows its underside: that is char as far as it bends, or it was a white patch over the hole)
+  if (was && curl && a.nearFire) for (const [v, way] of moves) {
+    const d = way > 0 ? fire(P[3 * v], P[3 * v + 1]) : Infinity;
+    if (d < CURL_MM && Math.abs(a.normal[3 * v + 2]) > 0.5) a.nearFire[v] = Math.max(a.nearFire[v], 1 - (CHAR_FACE_MM * Math.max(0, d)) / CURL_MM);
+  }
+  const E = 0.05, N = a.normal, slope = (x: number, y: number, dx: number, dy: number): number => (thick * (leftAt(fire(x + dx, y + dy)) - leftAt(fire(x - dx, y - dy)))) / (4 * E);
+  for (const [v, way] of moves) {
+    const x = P[3 * v], y = P[3 * v + 1], d = fire(x, y), up = N[3 * v + 2];
+    if (!thick || d >= THINS_MM) continue;
+    P[3 * v + 2] += (way * thick * (1 - leftAt(d))) / 2;
+    if (Math.abs(up) < 0.5) continue; // (a cut side)
+    const nx = N[3 * v] - slope(x, y, E, 0), ny = N[3 * v + 1] - slope(x, y, 0, E), l = Math.hypot(nx, ny, up);
+    N[3 * v] = nx / l;
+    N[3 * v + 1] = ny / l;
+    N[3 * v + 2] = up / l;
+  }
+  const made: Mesh3D = { ...m, ...Object.fromEntries(src.map((k) => [k, Float32Array.from(a[k])])), index: Uint32Array.from(index), groups };
+  thin.set(m, { name, mesh: made });
+  return made;
+}
+
+/** The bend is worked out on a lattice of this, mm. */
+const LATTICE_MM = 0.5;
+/** Something glued on holds the paper flat: as near as this, mm, it does not bend, and from there on more and more. */
+const HELD_MM = [0.5, 3.5] as const;
+/** A sheet that lies on something cannot bend down into it: where it would, it comes up this share of it. */
+const PUSHED_UP = 0.3;
+/**
+ * The bend of a `W` x `H` mm sheet round what the fire took. `on`: triangles (x, y, x, y, x, y; mm, y up) of what is glued to it. `lies`: on a table.
+ * Null: nothing bends.
+ */
+export function curlOf(fire: Fire, W: number, H: number, on: Iterable<ArrayLike<number>>, lies: boolean, key: string): Curl | null {
+  const S = LATTICE_MM, w = Math.ceil(W / S) + 1, h = Math.ceil(H / S) + 1, d = new Float32Array(w * h), out = new Float32Array(w * h);
+  let any = false;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const v = Math.min(CURL_MM + 1, Math.max(0, fire(i * S, -j * S)));
+    d[j * w + i] = v;
+    if (v < CURL_MM) any = true;
+  }
+  if (!any) return null;
+  // (a stiff sheet does not follow every tooth of the edge)
+  for (let n = 0; n < 3; n++) for (const [step, len, lines, next] of [[1, w, h, w], [w, h, w, 1]]) for (let l = 0; l < lines; l++) {
+    let was = d[l * next];
+    for (let i = 0; i < len; i++) { const k = l * next + i * step, v = d[k]; d[k] = (was + 2 * v + (i < len - 1 ? d[k + step] : v)) / 4; was = v; }
+  }
+  const held = new Uint8Array(w * h);
+  let holds = false;
+  for (const t of on) for (let q = 0; q < t.length; q += 6) {
+    const [ax, ay, bx, by, cx, cy] = [t[q] / S, -t[q + 1] / S, t[q + 2] / S, -t[q + 3] / S, t[q + 4] / S, -t[q + 5] / S], area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    const i0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx))), i1 = Math.min(w - 1, Math.floor(Math.max(ax, bx, cx))), j0 = Math.max(0, Math.ceil(Math.min(ay, by, cy))), j1 = Math.min(h - 1, Math.floor(Math.max(ay, by, cy)));
+    if (!area) continue;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const u = ((i - ax) * (cy - ay) - (j - ay) * (cx - ax)) / area, v = ((bx - ax) * (j - ay) - (by - ay) * (i - ax)) / area;
+      if (u >= 0 && v >= 0 && u + v <= 1) { held[j * w + i] = 1; holds = true; }
+    }
+  }
+  const far = holds ? distanceToSeeds(held, w, h) : null, rag = [0, 0, 0, 0];
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const k = j * w + i;
+    if (d[k] >= CURL_MM) continue;
+    ragAt(i * S, j * S, rag);
+    const v = curlMm(d[k], rag[3], rag[2]) * (far ? smooth(HELD_MM[0], HELD_MM[1], far[k] * S) : 1);
+    out[k] = lies && v < 0 ? -PUSHED_UP * v : v;
+  }
+  const at = smoothed((x, y) => out[Math.min(h - 1, Math.max(0, Math.round(-y / S))) * w + Math.min(w - 1, Math.max(0, Math.round(x / S)))], 0, -(h - 1) * S, (w - 1) * S, 0, S);
+  return { key, at };
+}
+/** Air between a sheet and the marks on it, mm. */
+const OVER_MM = 0.012;
+const laid = new WeakMap<Mesh3D, { name: string; mesh: Mesh3D }>();
+/**
+ * The marks on a flat card, on the card's own face: a film with triangles of its own cuts through the paper where that bends. `rect`: the film's picture
+ * on the card, mm, y down.
+ */
+export function marksOver(face: Mesh3D, rect: readonly [number, number, number, number]): Mesh3D {
+  const name = rect.join(), kept = laid.get(face);
+  if (kept?.name === name) return kept.mesh;
+  const { start, count } = face.groups[0], n = face.position.length / 3, position = face.position.slice(), uv = new Float32Array(2 * n);
+  for (let i = 0; i < n; i++) {
+    uv[2 * i] = (position[3 * i] - rect[0]) / (rect[2] - rect[0]);
+    uv[2 * i + 1] = (-position[3 * i + 1] - rect[1]) / (rect[3] - rect[1]);
+    for (let c = 0; c < 3; c++) position[3 * i + c] += OVER_MM * face.normal[3 * i + c];
+  }
+  const mesh: Mesh3D = { ...face, position, uv, index: face.index.slice(start, start + count), groups: [{ part: 'front', start: 0, count }, { part: 'back', start: count, count: 0 }, { part: 'wall', start: count, count: 0 }] };
+  laid.set(face, { name, mesh });
+  return mesh;
+}
+/** The triangles of a mesh's front as they lie on the sheet. */
+function footOf(m: Pick<Mesh3D, 'position' | 'index'>, end = m.index.length, to: (x: number, y: number) => readonly [number, number] = (x, y) => [x, y]): Float32Array {
+  const out = new Float32Array(2 * end);
+  for (let k = 0; k < end; k++) { const [x, y] = to(m.position[3 * m.index[k]], m.position[3 * m.index[k] + 1]); out[2 * k] = x; out[2 * k + 1] = y; }
+  return out;
+}
+/** What holds a card flat: every sheet and every body glued on it. */
+export function* gluedOn(sc: Pick<Scene3D, 'sheets' | 'solids'>, to?: (x: number, y: number) => readonly [number, number]): Generator<Float32Array> {
+  for (const s of sc.sheets) if (s.kind !== 'card' && s.kind !== 'film') yield footOf(s.mesh, s.mesh.groups[0].count, to);
+  for (const s of sc.solids ?? []) yield footOf(s.mesh, undefined, to);
+}

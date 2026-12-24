@@ -6,7 +6,7 @@
  *   pyrolysis: above the material's browning temperature paper chars (c 0..1)
  *   combustion: charred paper above ignition eats its fuel (f 1..0) and gives off heat; f = 0 is a hole
  */
-import { fbm } from './noise';
+import { fbm, vnoise } from './noise';
 
 export const LEVELS = 4;
 export const MAT = { none: 0, card: 1, paper: 2, construction: 3, tissue: 4, foil: 5, tape: 6, plastic: 7 } as const;
@@ -24,6 +24,8 @@ interface Fuel {
   /** burns this fraction of itself per second */ rb: number;
   /** heat given per unit of fuel burnt */ q: number;
 }
+/** Paper that is slow to burn browns at least this fast: a clump is no pale patch in the brown. */
+const BROWNS = 0.5;
 const FUEL: (Fuel | null)[] = [
   null,
   { tp: 0.3, rp: 2.4, ti: 0.8, rb: 0.95, q: 0.65 }, // thick card: slow, but a second held still goes through
@@ -84,6 +86,8 @@ export class Sim {
   readonly rate: Float32Array[] = [];
   readonly c: Float32Array[] = [];
   readonly f: Float32Array[] = [];
+  /** how brown an earlier fire left it */
+  readonly had: Float32Array[] = [];
   readonly ember: Float32Array[] = [];
   /** 1 = may catch fire (a steady hand keeps the fire where it pointed) */
   readonly allow: Uint8Array;
@@ -117,14 +121,19 @@ export class Sim {
       this.rate.push(new Float32Array(n).fill(1));
       this.c.push(new Float32Array(n));
       this.f.push(new Float32Array(n).fill(1));
+      this.had.push(new Float32Array(n));
       this.ember.push(new Float32Array(n));
     }
-    // paper is never even: thin spots, clumps, sizing. This is what makes the bites uneven.
+    // paper is never even: thin spots, clumps, sizing. Heat evens out what is small, so the fire's edge runs in long arcs (its fine teeth: burn/rag.ts).
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
         const i = y * w + x, mx = x * cell, my = y * cell;
-        this.grain[i] = 0.25 + 1.5 * fbm(mx / 2.2, my / 2.2, seed);
-        this.tough[i] = 0.55 + 0.9 * fbm(mx / 7, my / 7, seed + 9);
+        // (and weak lines here and there, along which it runs ahead: a notch, a corner)
+        const weak = Math.max(0, 1 - Math.abs(vnoise(mx / 8, my / 8, seed + 21) - 0.5) * 11) * Math.min(1, Math.max(0, 4 * vnoise(mx / 11, my / 11, seed + 22) - 1.9));
+        // (one hole comes out nearly round, the next one lobed)
+        const l = Math.min(1, Math.max(0, (vnoise(mx / 24, my / 24, seed + 31) - 0.2) / 0.65)), lobed = l * l * (3 - 2 * l);
+        this.grain[i] = Math.max(0.12, 0.95 + 0.4 * fbm(mx / 2.2, my / 2.2, seed) + (0.8 + 4 * lobed) * (fbm(mx / 7, my / 7, seed + 4) - 0.5) + (0.4 + 2.4 * lobed) * weak);
+        this.tough[i] = Math.max(0.3, -0.55 + 3 * fbm(mx / 9, my / 9, seed + 9) - 0.45 * weak);
       }
   }
 
@@ -204,7 +213,7 @@ export class Sim {
           // the glue a piece was stuck with keeps shielding the card after the piece has burnt off it
           const glued = l === 0 && !!this.mat[1][i] && this.mat[1][i] !== MAT.foil;
           const k = this.rate[l][i];
-          if (t > tp) this.c[l][i] = Math.min(1, this.c[l][i] + (t - tp) * fu.rp * k * this.grain[i] * dt * (covered || glued ? 0.1 : edge ? 1.6 : 1));
+          if (t > tp) this.c[l][i] = Math.min(1, this.c[l][i] + (t - tp) * fu.rp * k * Math.max(BROWNS, this.grain[i]) * dt * (covered || glued ? 0.1 : edge ? 1.6 : 1));
           if (this.allow[i] && !covered && this.c[l][i] > 0.55 && t > fu.ti * this.tough[i] * (edge ? 0.68 : glued ? 1.8 : 1) && wind < 2) {
             const burn = Math.min(this.f[l][i], fu.rb * k * this.grain[i] * Math.min(1.6, t / fu.ti) * dt);
             this.f[l][i] -= burn;
@@ -288,11 +297,12 @@ export class Sim {
       solid[i] = 0;
       if (any) off++;
     };
+    // (what an earlier fire left standing stays, unless this one was at it too)
     // slivers: what a square of about 3.5 mm cannot be laid on without hanging over, and is charred right through
     const r = Math.max(1, Math.round(1.7 / this.cell));
     const core = spread(solid, w, h, r, 0);
     const sound = spread(core, w, h, r, 1);
-    for (let i = 0; i < n; i++) if (solid[i] && !sound[i] && this.mat.every((_, l) => !there(l, i) || this.c[l][i] > 0.55)) drop(i);
+    for (let i = 0; i < n; i++) if (solid[i] && !sound[i] && (this.Tmax[i] > 0.1 || !this.had.some((a) => a[i] > 0)) && this.mat.every((_, l) => !there(l, i) || this.c[l][i] > 0.55)) drop(i);
     // scraps: everything not joined to the largest part, when it is a scrap (not half of the card)
     const part = new Int32Array(n);
     const sizes = [0];
@@ -354,14 +364,17 @@ export class Sim {
     const t = this.Tmax[i];
     if (this.mat[l][i] === MAT.foil) return Math.min(1, Math.max(0, (t - 0.12) * 1.3));
     if (this.mat[l][i] === MAT.plastic) return Math.min(1, Math.max(0, (t - 0.18) * 1.8));
-    return Math.min(1, Math.max(0, this.c[l][i] * 0.85, (t - 0.16) * 0.9));
+    // (what charred right through is not all one brown: the hotter it was, the darker)
+    const tp = FUEL[this.mat[l][i]]?.tp ?? 0.3;
+    return Math.min(1, Math.max(0, this.had[l][i], Math.min(this.c[l][i] * 0.85, (0.24 * (t - 0.5 * tp)) / tp), Math.min(0.4, (t - 0.16) * 0.9 * 0.5)));
   }
 
-  /** Distance (mm) from every cell to the nearest hole of level `l`, capped. */
+  /** Distance (mm) from every cell to the edge of the nearest hole of level `l`, capped. */
   holeDistance(l: number, out: Float32Array): void {
     const { w, h } = this;
     const far = 40, a = this.cell, d = a * 1.414;
-    for (let i = 0; i < w * h; i++) out[i] = this.gone(l, i) ? 0 : far;
+    // (from where it is drawn as a hole; half a cell of that is the hole's)
+    for (let i = 0; i < w * h; i++) out[i] = this.mat[l][i] && this.f[l][i] < HOLE_F ? -a / 2 : far;
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
         const i = y * w + x;

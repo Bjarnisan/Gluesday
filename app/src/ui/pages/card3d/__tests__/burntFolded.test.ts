@@ -9,11 +9,12 @@ import { createProject } from '../../../../model/factory';
 import { OPENING_VERSION, PAGE_IDS, pageProject, type FoldKind, type PageId } from '../../../../model/pages';
 import type { Project } from '../../../../model/types';
 import type { RenderInput } from '../../../../render/contracts';
+import { CURL_MM } from '../../../../burn/look';
 import { CHAR_FACE_MM, charredSide, CHAR_SIDE } from '../../../../three/material';
 import { paperMaterialsForSheet } from '../../../../three/material/fromSheet';
 import { buildScene3D, type Scene3D, type Sheet3D } from '../../../../three/scene3d';
 import { BURNT_LEFT } from '../../../../three/scene3d/burntRim';
-import { pageOfMarks } from '../../../../three/scene3d/build';
+import { pageOfMarks, PEELS_ID } from '../../../../three/scene3d/build';
 import { poseBook } from '../book';
 import { bookFrom } from '../folded';
 
@@ -218,7 +219,7 @@ function sides(s: Sheet3D): [number, number, number][] {
 
 describe('a hole burnt in a card, in 3D paper: every side of the paper within 0.4 mm of its edge is char, and the faces next to it', () => {
   /** The sides of a burnt sheet: those of its holes char all through, those of its own cut edge not at all. */
-  const charred = (s: Sheet3D, name: string) => {
+  const charred = (s: Sheet3D, name: string, curled = false) => {
     const box = bounds(s, 0), inner = bounds(s, 3), all = sides(s);
     const ofHoles = all.filter(([x, y]) => x > inner[0] && x < inner[2] && y > inner[1] && y < inner[3]);
     const own = all.filter(([x, y]) => Math.min(x - box[0], box[2] - x, y - box[1], box[3] - y) < 0.05);
@@ -240,7 +241,8 @@ describe('a hole burnt in a card, in 3D paper: every side of the paper within 0.
       for (let k = g.start; k < g.start + g.count; k++) {
         const v = index[k], d = Math.min(...ofHoles.map(([x, y]) => Math.hypot(x - P[3 * v], y - P[3 * v + 1])));
         if (d < 0.02) rim++, expect(1 - nearFire![v], `${name}: mm to the fire at its rim`).toBeLessThan(CHAR_FACE_MM - 0.05);
-        if (d > 1.5 && Math.min(...own.map(([x, y]) => Math.hypot(x - P[3 * v], y - P[3 * v + 1]))) > 1.5) off++, expect(nearFire![v], name).toBe(0);
+        // (the underside of a card that lies flat shows where its rim is bent up: it is char as far as that)
+        if (d > (curled && g.part === 'back' ? CURL_MM + 1 : 1.5) && Math.min(...own.map(([x, y]) => Math.hypot(x - P[3 * v], y - P[3 * v + 1]))) > 1.5) off++, expect(nearFire![v], name).toBe(0);
       }
     expect(rim, `${name}: face points at the rim`).toBeGreaterThan(20);
     expect(off, `${name}: face points well away from it`).toBeGreaterThan(100);
@@ -251,7 +253,7 @@ describe('a hole burnt in a card, in 3D paper: every side of the paper within 0.
     for (const at of [[0.55, 0.55], [1, 0.6]] as [number, number][]) {
       const { opening: _, ...flat } = burnt('side', 'front', undefined, 'p_burnside', at).p;
       const card = buildScene3D(renderInput(flat as Project)).sheets.find((s) => s.id === 'card')!;
-      if (at[0] < 1) charred(card, `flat, hole at ${at}`);
+      if (at[0] < 1) charred(card, `flat, hole at ${at}`, true);
       else {
         // (burnt in from the edge: the side the fire made is char, the card's own edge elsewhere is not)
         const all = sides(card), box = bounds(card, 0);
@@ -264,28 +266,45 @@ describe('a hole burnt in a card, in 3D paper: every side of the paper within 0.
   it('burnt paper is thin at the rim of the hole: a quarter of the sheet there, whole a millimetre or more in', () => {
     const { opening: _, ...flat } = burnt('side', 'front', undefined, 'p_burnside', [0.55, 0.55]).p;
     const card = buildScene3D(renderInput(flat as Project)).sheets.find((s) => s.id === 'card')!, { position: P, index, groups } = card.mesh;
-    // (sheetMesh: the top face's points, then the same points underneath, then the sides, which start from points of the rim)
-    const wall = groups.find((q) => q.part === 'wall')!;
-    let n = Infinity;
-    for (let k = wall.start; k < wall.start + wall.count; k++) n = Math.min(n, index[k]);
-    n /= 2;
-    const thick = (i: number) => P[3 * i + 2] - P[3 * (n + i) + 2], inner = bounds(card, 3);
+    // (every point of the top face has one right under it, wherever the sheet bends; not along its own cut edge, which slants)
+    const wall = groups.find((q) => q.part === 'wall')!, spot = (i: number) => `${P[3 * i]},${P[3 * i + 1]}`;
+    const points = (part: 'front' | 'back') => { const g = groups.find((q) => q.part === part)!; return [...new Set(index.subarray(g.start, g.start + g.count))]; };
+    const top = points('front'), under = new Map(points('back').map((i) => [spot(i), P[3 * i + 2]]));
+    const thick = (i: number) => P[3 * i + 2] - under.get(spot(i))!, inner = bounds(card, 3);
     const within = (i: number) => P[3 * i] > inner[0] && P[3 * i] < inner[2] && P[3 * i + 1] > inner[1] && P[3 * i + 1] < inner[3];
+    expect(top.filter((i) => within(i) && !under.has(spot(i))).length, 'points of the top with none below').toBe(0);
     const at = new Map<string, number>();
-    for (let i = 0; i < n; i++) at.set(`${P[3 * i]},${P[3 * i + 1]}`, i);
+    for (const i of top) at.set(spot(i), i);
     const rim = new Set<number>();
     for (let k = wall.start; k < wall.start + wall.count; k++) {
-      const i = at.get(`${P[3 * index[k]]},${P[3 * index[k] + 1]}`);
+      const i = at.get(spot(index[k]));
       if (i !== undefined && within(i)) rim.add(i);
     }
     let whole = 0;
-    for (let i = 0; i < n; i++) whole = Math.max(whole, thick(i));
+    for (const i of top) if (within(i)) whole = Math.max(whole, thick(i));
     const away: number[] = [];
-    for (let i = 0; i < n; i++) if (within(i) && [...rim].every((j) => Math.hypot(P[3 * j] - P[3 * i], P[3 * j + 1] - P[3 * i + 1]) > 2)) away.push(thick(i) / whole);
+    for (const i of top) if (within(i) && [...rim].every((j) => Math.hypot(P[3 * j] - P[3 * i], P[3 * j + 1] - P[3 * i + 1]) > 2)) away.push(thick(i) / whole);
     expect(rim.size, 'points on the rim of the hole').toBeGreaterThan(20);
     for (const i of rim) expect(thick(i) / whole).toBeCloseTo(BURNT_LEFT, 2);
     expect(away.length).toBeGreaterThan(100);
     for (const t of away) expect(t).toBeCloseTo(1, 3);
+  });
+
+  it('the marks lie on the bent paper everywhere: no white comes up through them', () => {
+    const { opening: _, ...flat } = burnt('side', 'front', undefined, 'p_burnside', [0.55, 0.55]).p, { sheets } = buildScene3D(renderInput(flat as Project));
+    const [card, marks] = ['card', PEELS_ID].map((id) => sheets.find((s) => s.id === id)!), P = card.mesh.position, M = marks.mesh.position, front = card.mesh.groups[0], film = marks.mesh.groups[0], over = new Map<string, number>();
+    const corners = (p: Float32Array, index: Uint32Array, k: number) => [0, 1, 2].map((c) => `${p[3 * index[k + c]].toFixed(2)},${p[3 * index[k + c] + 1].toFixed(2)}`).sort().join(' ');
+    const height = (p: Float32Array, index: Uint32Array, k: number) => (p[3 * index[k] + 2] + p[3 * index[k + 1] + 2] + p[3 * index[k + 2] + 2]) / 3;
+    for (let k = film.start; k < film.start + film.count; k += 3) over.set(corners(M, marks.mesh.index, k), height(M, marks.mesh.index, k));
+    let bare = 0, least = Infinity;
+    for (let k = front.start; k < front.start + front.count; k += 3) {
+      const h = over.get(corners(P, card.mesh.index, k));
+      if (h === undefined) bare++;
+      else least = Math.min(least, h - height(P, card.mesh.index, k));
+    }
+    // (a few corners fall on either side of a hundredth of a millimetre)
+    expect(bare / (front.count / 3)).toBeLessThan(0.1);
+    expect(least).toBeGreaterThan(0);
   });
 
   it.each(['side', 'top'] as const)('%s fold, lying open: the hole through the front panel, on both its pages', (fold) => {

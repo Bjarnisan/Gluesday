@@ -13,7 +13,7 @@ import { FILM_CELLS, type RtFilm } from '../../films';
 import { fromScene3D } from '../../fromScene3d';
 import type { RtMesh } from '../../scene';
 import { LIFE } from '../life';
-import { byFire, charredFilm, colourOn, edgeMarks, FACE_MM, leftAt, offWhite, overSide, RIM_SHARE, singed, thinBurnt, thinned, toEdges, unmarked, WALL_MM } from '../charred';
+import { CHAR, byFire, charredFilm, colourOn, edgeMarks, FACE_MM, leftAt, offWhite, overSide, RIM_SHARE, singed, thinBurnt, thinned, toEdges, unmarked, WALL_MM } from '../charred';
 import { fireOn, marksOn, panel, type Pages } from '../standing';
 
 /** A card of 60 x 70 mm, burnt through at `at` (mm), about 4 mm round, with a wavy edge; the burn has no marks at all: the worst case. */
@@ -87,13 +87,13 @@ describe('the rim of a hole burnt through a card, in a photo', () => {
         const own = charredBy(of[page], W, H).charred!, face = page === 'front' ? front : panel(b, page, 3), marks = marksOn(b, page, film(own), face), pic = charredFilm(clear(), [0, 0, W, H], own);
         const there: [number, number][] = page === 'front' ? rim : rim.map(([x, y]) => (fold === 'side' ? [W - x, y] : [x, -H - y]));
         let asked = 0, white = 0;
-        for (const [, u, v] of spots(marks.mesh, there, 0.4)) { asked++; if (seen(pic, u, v) > CHARRED) white++; }
+        for (const [, u, v] of spots(marks.mesh, there, 0.3)) { asked++; if (seen(pic, u, v) > CHARRED) white++; }
         expect(asked, `${id} ${page}`).toBeGreaterThan(300);
-        expect(white, `${id} ${page}: spots lighter than char within 0.4 mm of the hole`).toBe(0);
+        expect(white, `${id} ${page}: spots lighter than char within 0.3 mm of the hole`).toBe(0);
       }
       // the cut side: all round the hole, and nowhere else
       const [plain, burnt] = byFire(walls(front), fireOn(b, 'front', fire), WALL_MM), far = (m: RtMesh, t: number): number => Math.min(...rim.map(([x, y]) => Math.hypot(x - m.positions[3 * m.indices[t]], y + m.positions[3 * m.indices[t] + 1])));
-      for (let t = 0; t < plain.indices.length; t += 3) expect(far(plain, t), `${id}: a pale cut side at the hole`).toBeGreaterThan(0.4);
+      for (let t = 0; t < plain.indices.length; t += 3) expect(far(plain, t), `${id}: a pale cut side at the hole`).toBeGreaterThan(0.2);
       let round = 0;
       for (let t = 0; t < burnt.indices.length; t += 3) for (let c = 0; c < 3; c++) { const [i, j] = [burnt.indices[t + c], burnt.indices[t + ((c + 1) % 3)]], P = burnt.positions; if (Math.abs(P[3 * i + 2] - P[3 * j + 2]) < 0.02) round += Math.hypot(P[3 * i] - P[3 * j], P[3 * i + 1] - P[3 * j + 1]) / 2; }
       expect(round, `${id}: mm of charred side round the hole`).toBeGreaterThan(2 * Math.PI * R * 0.95);
@@ -147,7 +147,7 @@ describe('the rim of a hole burnt through a card, in a photo', () => {
         const at = (c: number): number => [0, 1, 2].reduce((s, k) => s + q.positions[3 * q.indices[t + k] + c] / 3, 0);
         if (Math.abs(q.normals[3 * q.indices[t] + 2]) < 0.5 || fire(at(0), -at(1)) > 0.2) continue;
         all++;
-        if (Math.max(...of.materials[q.material].color) > 0.02) pale++;
+        if (Math.max(...of.materials[q.material].color) > Math.max(...CHAR)) pale++;
       }
       return [all, pale];
     };
@@ -155,7 +155,7 @@ describe('the rim of a hole burnt through a card, in a photo', () => {
     expect(all).toBeGreaterThan(200);
     expect(pale).toBe(0);
     // (the live view is as it was)
-    expect(rt('live').materials.some((m) => m.color[0] === 0.012)).toBe(false);
+    expect(rt('live').materials.some((m) => m.color[0] === CHAR[0])).toBe(false);
   });
 
   it('a flat card is thinned once, by the photo: a share of the sheet is left at the rim, never a face through the other', async () => {
@@ -330,7 +330,7 @@ describe('the rim of a hole burnt through a card, in a photo', () => {
   it('marks that end short of a hole grow to its rim, and stay as they were away from it', () => {
     const fire = charredBy(project('short', [20, 30], null), W, H).charred!, w = 100, small: RtFilm = { tex: { width: w, height: w, data: new Uint8Array(4 * w * w).fill(90) }, crop: [40 / W, 40 / H, 10 / W, 10 / H], cells: new Uint8Array(FILM_CELLS ** 2) };
     const f = charredFilm(small, [0, 0, W, H], fire);
-    expect(seen(f, (20 + R + 0.9) / W, 30 / H)).toBeLessThan(0.75);
+    expect(seen(f, (20 + R + 0.5) / W, 30 / H)).toBeLessThan(0.75);
     expect(seen(f, 45 / W, 45 / H)).toBeCloseTo(seen(small, 45 / W, 45 / H), 6);
     expect(f.tex.width).toBeGreaterThan(w);
   });

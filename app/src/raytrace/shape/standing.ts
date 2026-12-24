@@ -31,7 +31,7 @@ import type { CardShot } from '../photo/camera';
 import { glow, ROOM_SHARE, type Placed } from '../photo/light';
 import { tearBand } from './bare';
 import { moreOpened } from './creases';
-import type { Fire } from './charred';
+import { curlOf, gluedOn, type Fire } from '../../three/scene3d/burntSheet';
 import { foldCreases, foldMark, onPaper, onPicture, staysOpen, wornAt } from './foldMark';
 import { LIFE } from './life';
 import { tearOf } from './tear';
@@ -243,6 +243,14 @@ export function* foldedCard(project: Project, given: Pages<RenderInput>, light: 
     const tear = panelTear(book, page, !book.crumple || !!book.crumple.gentle);
     const mesh = panel(book, page, hashSeed(project.id, 'card', 'tear')), { charred, burntEdge } = card.material, fire = charred && { charred: fireOn(book, page, charred), ...(burntEdge ? { burntEdge: fireOn(book, page, burntEdge) } : {}) };
     scenes[page] = { ...scenes[page], sheets: [{ ...card, tear, material: { ...card.material, ...(tear ? {} : { tornBandMm: 0 }), ...fire }, mesh, ...(page.startsWith('inside') ? { creases: foldCreases(book, page, shape, moreOpened(card.material.faceColor)) } : {}) }, ...rest.map((s) => (s.id === PEELS_ID ? marksOn(book, page, s, mesh) : s))] };
+  }
+  // (one board, one bend: what comes up on one page goes down on the other)
+  for (const [page, over] of [['front', 'inside-left'], ['inside-right', 'back']] as const) {
+    const [card, two] = [scenes[page].sheets[0], scenes[over].sheets[0]], fire = card.material.charred;
+    if (!fire) continue;
+    const curl = curlOf(fire, book.W, book.H, [...gluedOn(scenes[page]), ...gluedOn(scenes[over], (x, y) => behind(book, over, x, y))], false, `${scenes[page].version} ${scenes[over].version}`);
+    card.material.curl = curl;
+    two.material.curl = curl && { key: `under ${curl.key}`, at: (x, y) => -curl.at(...behind(book, over, x, y)) };
   }
   book.pages = scenes;
   return { book, scenes, inputs };

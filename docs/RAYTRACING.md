@@ -334,6 +334,15 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   (`standing.ts` `marksOn`), which near the fold is drawn along by up to 2 mm: only placed, they left a white line on the hole's side towards the fold.
   The paper gets thin there: 25 % of the sheet at the very rim, whole 1 mm further in, smoothstep between, both faces coming in alike
   (`RIM_SHARE`, `THINS_MM`; the share is chosen, not measured). Char only darkens what was painted: laid over a black scorch it was a paler line.
+- **No two burnt holes alike** (`burn/rag.ts`, `burn/sim.ts`, `burn/look.ts`). Most of the unevenness is in the long waves (12 to 40 mm) and between holes: some nearly
+  round, some lobed, a notch now and then, the char wide on one side and thin on the other. The fine teeth (0.1 to 0.8 mm) come from one tile that every view reads, and are
+  written into the burn map (`BurnMap.edge`), so the hole is the same in Standard, 3D paper and photo. Measured on 24 holes against 8 real ones, % of the size
+  of the hole, mean (spread): 2-4 waves round it 5.9 (3.4), real 5.3 (3.4); 5-12 waves 2.5 (0.8), real 2.4 (1.3); 13-40 waves 0.9 (0.3), real 0.8 (0.2).
+- **Maps saved by 1.0.0** have no `edge`: 1.0.0 drew the teeth over a plain edge. They get them when they are read (`withTeeth` in `model/burn.ts`), the file stays as it is.
+  The teeth are mirrored about the middle of the map, since the two faces of a leaf have mirrored maps and must keep one hole.
+- **The rim curls** (`three/scene3d/burntSheet.ts`): the last few mm bend up or down by turns round the hole, more where the char is wide; on a table never down into it, and
+  flat where something is glued on. A shape in photos and in 3D paper of a flat card, light and shade in Standard. Pages of a folded card in 3D paper, and
+  burnt pieces, do not bend. Not made: cracks, hanging flaps, an ash line, and a burnt card edge that leaves its straight line.
 - **The paper under the marks** (`FACE_MM`) is char itself for the last 0.5 mm, as far as the cut side (at 0.3 a triangle here and there at the rim stayed white: the outline follows the fire map only roughly). The marks' film lies 0.02 mm above it (`GAP_MM`): seen at a slant, past the
   film's edge, a sliver of white paper was a thin grey line round the hole.
 - **Marks on a white card** (`offWhite`). The painter (`three/render/flat.ts`) makes the marks opaque where the card is lighter than 98 %: all of a

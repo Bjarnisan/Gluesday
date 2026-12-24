@@ -5,7 +5,8 @@
  */
 import { releaseGpu, watchGpu } from '../gpu/loss';
 import { RAMP } from './look';
-import { LEVELS, MAT, type Sim } from './sim';
+import { RAG_MM, RAG_N, ragShift, ragTile } from './rag';
+import { HOLE_F, LEVELS, MAT, type Sim } from './sim';
 import { scorchAt, goneAt, type CardGrid } from './grid';
 
 const VS = `#version 300 es
@@ -21,7 +22,7 @@ precision highp sampler2DArray;
 out vec4 o;
 // (arrays by level and textureLod throughout: the driver compiles this in a fraction of the time)
 uniform sampler2DArray cards, fields;
-uniform sampler2D under, have, g, noise;
+uniform sampler2D under, have, g, noise, rag;
 uniform vec2 u_card;       // card size, mm
 uniform vec2 u_grid;       // size the grid covers, mm
 uniform vec2 u_origin;     // canvas px of the card's top left (y down)
@@ -36,13 +37,15 @@ const vec2 LIGHT = vec2(-0.57,-0.82);
 float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return textureLod(noise, (i+f+0.5)/256.0, 0.0).r; }
 float fbm(vec2 p){ return 0.55*vn(p)+0.3*vn(p*2.13+7.1)+0.15*vn(p*4.71+3.3); }
 vec2 U(vec2 m){ return m/u_grid; }
-vec2 warp(vec2 m){ return m + (vec2(fbm(m*0.9), fbm(m*0.9+31.0))-0.5)*1.5 + (vec2(vn(m*3.1), vn(m*3.1+9.0))-0.5)*0.4; }
+// (burn/rag.ts: the same ragged edge, black and curl as the picture that stays)
+vec4 R(int l, vec2 m){ return textureLod(rag, (m + float(l)*vec2(${ragShift(1).join(',')}))/${(RAG_N * RAG_MM).toFixed(1)}, 0.0); }
 vec4 S(int l, vec2 m){ return textureLod(fields, vec3(U(m), float(l)), 0.0); }
 vec3 C(int l, vec2 m){ return textureLod(cards, vec3(m/u_card, float(l)), 0.0).rgb; }
 // (a card with a shape: the pictures are see-through beside it, and premultiplied)
 float A(int l, vec2 m){ return textureLod(cards, vec3(m/u_card, float(l)), 0.0).a; }
 float has(int l, vec2 m){ vec4 h = textureLod(have,U(m),0.0); return h[l]; }
-bool burnt(int l, vec2 q){ return S(l,q).a + (fbm(q*1.7+float(l)*13.0)-0.5)*0.5 > 0.55; }
+bool burnt(int l, vec2 m){ return S(l, m + R(l, m).xy).a > 0.5; }
+float curlOf(float d, vec4 r){ return d >= 5.0 ? 0.0 : r.w*(0.5+2.3*r.z)*pow(1.0-smoothstep(-5.0,5.0,d),2.0)*4.0; }
 bool inCard(vec2 m){ return m.x>=0.0 && m.y>=0.0 && m.x<=u_card.x && m.y<=u_card.y; }
 
 vec3 scorch(float s){
@@ -55,16 +58,15 @@ void main(){
   vec2 px = vec2(gl_FragCoord.x, u_height - gl_FragCoord.y);
   vec2 m = (px - u_origin)/u_ppm;
   if (!inCard(m)) { o = vec4(0); return; }
-  vec2 q = warp(m);
   // the highest thing still there: what is above it here has burnt away
   int k = u_levels - 1;
   for (int l=u_levels-1;l>=1;l--) {
-    if (has(l,m) > 0.5) { if (burnt(l,q)) k = l-1; else break; }
+    if (has(l,m) > 0.5) { if (burnt(l,m)) k = l-1; else break; }
     else k = l-1;
   }
   int top = 0;
-  for (int l=u_levels-1;l>=1;l--) if (has(l,m) > 0.5 && !burnt(l,q)) { top = l; break; }
-  bool hole = top == 0 && burnt(0,q);
+  for (int l=u_levels-1;l>=1;l--) if (has(l,m) > 0.5 && !burnt(l,m)) { top = l; break; }
+  bool hole = top == 0 && burnt(0,m);
   vec4 G = textureLod(g,U(m),0.0);
   vec3 col; vec3 emit = vec3(0);
   float light = 1.0, there = 1.0;
@@ -73,15 +75,15 @@ void main(){
     there = A(0, m);
     col = textureLod(under, m/u_card, 0.0).rgb;
     float sh = 0.0;
-    for (int i=1;i<=5;i++) { vec2 a = m + LIGHT*float(i)*0.45; if (inCard(a) && !burnt(0,a+q-m)) sh += 0.2; }
+    for (int i=1;i<=5;i++) { vec2 a = m + LIGHT*float(i)*0.45; if (inCard(a) && !burnt(0,a)) sh += 0.2; }
     col *= (1.0 - 0.4*sh)*there;
   } else {
-    vec4 st = S(top,q);
-    float d = st.g + (fbm(m*1.3)-0.5)*1.1;
-    vec2 gr = vec2(S(top,q+vec2(0.8,0)).g - S(top,q-vec2(0.8,0)).g, S(top,q+vec2(0,0.8)).g - S(top,q-vec2(0,0.8)).g);
+    vec4 st = S(top,m), rg = R(top,m), rc = R(0,m);
+    // (its teeth are the edge's alone: farther in they would be dots of black in the brown)
+    float d = max(0.0, S(top, m + rg.xy*(1.0-smoothstep(0.4, 1.6, S(top, m).g))).g);
+    vec2 gr = vec2(S(top,m+vec2(0.8,0)).g - S(top,m-vec2(0.8,0)).g, S(top,m+vec2(0,0.8)).g - S(top,m-vec2(0,0.8)).g);
     float glen = length(gr); gr = glen > 0.05 ? gr/glen : vec2(0);
-    float curl = pow(1.0-smoothstep(0.0, 2.6, d), 2.0);
-    vec2 sm = m + gr*curl*0.9;                 // the rim rolls up: its print goes with it
+    vec2 sm = m;
     there = A(max(k, top), m);
     col = C(max(k, top), sm);
     // wax and ink soften and run down
@@ -92,7 +94,8 @@ void main(){
         if (max(w.r,max(w.g,w.b)) - min(w.r,min(w.g,w.b)) > 0.3) { col = mix(col, w, 0.8*smoothstep(0.0,0.2,G.g)); break; }
       }
     }
-    float n = fbm(m*0.63+17.0), n2 = fbm(m*0.21+5.0);
+    float n = fbm(m*0.63+17.0);
+    vec3 whole = col;
     if (st.b < -0.5) {
       // kitchen foil: temper colours and cockles
       float hot = st.r;
@@ -102,23 +105,23 @@ void main(){
       vec3 c = t < 0.35 ? vec3(1.35,1.0,0.55) : t < 0.6 ? vec3(1.05,0.68,1.15) : vec3(0.55,0.95,1.75);
       col = mix(col, lum*c, clamp((t-0.08)*4.0, 0.0, 1.0));
     } else {
-      float s = st.r*(0.72+0.56*n2);
-      if (d < 30.0) s = max(s, (1.0 - smoothstep(0.4, 2.2+3.2*n, d))*0.86);
-      if (d < 0.55+0.55*n) s = 1.0;
+      float s = st.r, black = 0.05 + 0.25*n + 2.2*rc.z*rc.z, reach = black + 1.5 + 3.2*rc.z;
+      s *= 0.8 + 0.3*rc.z;
+      if (d < reach) s = max(s, 0.97*pow(1.0 - max(0.0, (d-black)/(reach-black)), 2.2));
       col *= scorch(s);
+      col *= 1.0 + 0.9*(fbm(m*2.8+5.0)-0.5)*smoothstep(0.6,0.9,s);
       col *= 1.0 - 0.2*smoothstep(0.3,0.6,s)*clamp((fbm(m*1.3)-0.5)*2.0, 0.0, 1.0);
-      float ash = smoothstep(0.6,0.8, fbm(m*2.0+40.0))*step(0.9,s)*(1.0-smoothstep(0.4,1.4,d));
+      float ash = smoothstep(0.52,0.72, fbm(m*0.25+40.0))*fbm(m*1.7+40.0)*(1.0-smoothstep(0.0,0.4,d));
       col = mix(col, vec3(0.35,0.33,0.31), ash*0.7);
     }
-    // curled rim, lit from the upper left
-    float lit = dot(gr, LIGHT);
-    col *= 1.0 + curl*lit*0.6;
-    col += curl*max(lit,0.0)*0.07 + (1.0-smoothstep(0.0,0.5,d))*max(lit,0.0)*0.2;
+    // the bent rim, lit from the upper left (as build/burnPiece.ts has it)
+    float lit = st.b < -0.5 ? 0.0 : (curlOf(d, rc) - curlOf(d+0.25, rc))/0.25*dot(gr, LIGHT);
+    col = min(col*clamp((1.0 + lit*1.1)/sqrt(1.0 + lit*lit), 0.45, 1.35), st.b < -0.5 ? vec3(1.0) : whole);
     // the curled edge of something above stands off the paper and shades it
     float sh = 0.0;
     for (int i=1;i<=5;i++) {
-      vec2 a = m + LIGHT*float(i)*0.3, aq = a+q-m;   // (the same ragged edge as here: warping each tap is costly to compile)
-      if (top+1 < u_levels && has(top+1,a) > 0.5 && !burnt(top+1,aq) && S(top+1,aq).g < 2.5) sh += 0.2;
+      vec2 a = m + LIGHT*float(i)*0.3;
+      if (top+1 < u_levels && has(top+1,a) > 0.5 && !burnt(top+1,a) && S(top+1,a).g < 2.5) sh += 0.2;
     }
     col *= 1.0 - 0.32*sh;
     // embers: broken beads of orange at the edge and in the char; they breathe slowly
@@ -134,7 +137,7 @@ void main(){
   o = vec4(col, there);
 }`;
 
-const UNITS = ['cards', 'fields', 'under', 'have', 'g', 'noise'] as const;
+const UNITS = ['cards', 'fields', 'under', 'have', 'g', 'rag', 'noise'] as const;
 
 export class LiveView {
   readonly canvas = document.createElement('canvas');
@@ -174,6 +177,9 @@ export class LiveView {
       for (const [p, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(kind, p, v);
       gl.uniform1i(gl.getUniformLocation(this.prog, name), unit);
       this.textures.push(t);
+      if (name !== 'rag') return;
+      gl.texImage2D(kind, 0, gl.RGBA16F, RAG_N, RAG_N, 0, gl.RGBA, gl.FLOAT, ragTile());
+      for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(kind, p, gl.REPEAT);
     });
     // (the last unit bound above: 256 x 256 random numbers, repeating)
     const random = new Uint8Array(256 * 256);
@@ -222,7 +228,7 @@ export class LiveView {
     for (let l = 0; l < this.levels; l++) {
       // (the distance to the nearest hole only changes when a hole does: it is the costly part)
       let n2 = 0;
-      for (let i = 0; i < n; i++) if (sim.gone(l, i)) n2 += 1 + i;
+      for (let i = 0; i < n; i++) if (sim.mat[l][i] && sim.f[l][i] < HOLE_F) n2 += 1 + i;
       const d = this.fields[l];
       if (n2 !== this.holes[l]) {
         this.holes[l] = n2;

@@ -8,7 +8,8 @@ import { marchingSquares } from '../geometry/contour';
 import { rdp } from '../geometry/polygon';
 import { fbm2D } from '../geometry/noise';
 import { decodeBurn, sampleBurn, type BurnMap } from '../model/burn';
-import { LIGHT, curlAt, rimScorch, scorchTint } from '../burn/look';
+import { CURL_MM, LIGHT, RIM_MM, charGrain, curlMm, rimScorch, scorchTint } from '../burn/look';
+import { ragAt } from '../burn/rag';
 import type { Sprite } from '../craftbox/sprites';
 import type { BuiltPiece } from './types';
 import type { Vec2 } from '../model/types';
@@ -58,10 +59,8 @@ function fieldOf(map: BurnMap, x: number, y: number, w: number, h: number, build
     for (let i = 0; i < w; i++) {
       const k = j * w + i;
       if (!near[cellAt((x + i + 0.5) / buildScale, (y + j + 0.5) / buildScale)]) continue;
-      const mx = (x + i + 0.5) / pxmm, my = (y + j + 0.5) / pxmm;
-      // ragged edges, finer than the simulation's cells
-      const jx = (noise01(mx, my, 11, 1.1, 2) - 0.5) * 1.5 * pxmm, jy = (noise01(mx, my, 23, 1.1, 2) - 0.5) * 1.5 * pxmm;
-      const u = (x + i + 0.5 + jx) / buildScale, v = (y + j + 0.5 + jy) / buildScale;
+      // (the ragged edge is in the map itself: every view has the same one)
+      const u = (x + i + 0.5) / buildScale, v = (y + j + 0.5) / buildScale;
       const sc = sampleBurn(g, g.scorch, u, v), gn = sampleBurn(g, g.gone, u, v), ml = sampleBurn(g, g.melt, u, v);
       s[k] = sc;
       melt[k] = ml;
@@ -74,8 +73,42 @@ function fieldOf(map: BurnMap, x: number, y: number, w: number, h: number, build
   if (hole) {
     sdf = sdfFromCoverage(cov, w, h, 1);
     for (let k = 0; k < n; k++) dist[k] = Math.max(0, -sdf[k]) / pxmm;
+    // (heat does not follow every tooth of the edge: a little way in the brown runs even, or each tooth throws a ray)
+    const even = blurred(dist, w, h, Math.max(1, Math.round(0.7 * pxmm)));
+    const evener = blurred(even, w, h, Math.max(1, Math.round(1.5 * pxmm)));
+    for (let k = 0; k < n; k++) {
+      const d = dist[k];
+      if (d <= 0.3 || d >= RIM_MM + 2) continue;
+      const a = Math.min(1, (d - 0.3) / 1.4), b = Math.min(1, Math.max(0, (d - 1.2) / 2.5));
+      dist[k] = d + (Math.max(0.3, even[k] + (evener[k] - even[k]) * b) - d) * a;
+    }
+  }
+  if (map.filled) {
+    // (no hole to be seen, and no light on its rim: what draws it has the hole, and a rim that is really bent)
+    for (let k = 0; k < n; k++) if (cov[k] > 0) s[k] = Math.max(s[k], cov[k]);
+    cov.fill(0);
+    sdf = null;
   }
   return { s, melt, cov, dist, sdf, any };
+}
+
+/** The mean over a square of 2r + 1 texels, twice over: close to round. */
+function blurred(a: Float32Array, w: number, h: number, r: number): Float32Array {
+  const pass = (from: Float32Array, len: number, step: number, lines: number, next: number): Float32Array => {
+    const to = new Float32Array(from.length);
+    for (let l = 0; l < lines; l++) {
+      const at = (i: number): number => from[l * next + Math.min(len - 1, Math.max(0, i)) * step];
+      let sum = 0;
+      for (let i = -r; i <= r; i++) sum += at(i);
+      for (let i = 0; i < len; i++) {
+        to[l * next + i * step] = sum / (2 * r + 1);
+        sum += at(i + r + 1) - at(i - r);
+      }
+    }
+    return to;
+  };
+  for (let n = 0; n < 2; n++) a = pass(pass(a, w, 1, h, w), h, w, w, 1);
+  return a;
 }
 
 /**
@@ -118,10 +151,12 @@ export function dropPinholes(cov: Float32Array, w: number, h: number, min: numbe
   return left;
 }
 
-const tint: [number, number, number] = [1, 1, 1];
+const tint: [number, number, number] = [1, 1, 1], rag = [0, 0, 0, 0];
+/** The light comes in this steep: for one step sideways it falls so many. */
+const FALL = 1.1;
 
 /** Browns, chars and curls the colour of one pixel; `o` = byte offset in `d`. */
-function colour(d: Uint8ClampedArray | Uint8Array, o: number, f: Field, k: number, w: number, h: number, i: number, j: number, mx: number, my: number, foil: boolean): void {
+function colour(d: Uint8ClampedArray | Uint8Array, o: number, f: Field, k: number, w: number, h: number, i: number, j: number, mx: number, my: number, foil: boolean, pxmm: number): void {
   const dist = f.dist[k];
   if (foil) {
     // kitchen foil does not burn: temper colours and creases
@@ -135,26 +170,26 @@ function colour(d: Uint8ClampedArray | Uint8Array, o: number, f: Field, k: numbe
     for (let c = 0; c < 3; c++) d[o + c] = (d[o + c] * (1 - a) + lum * stop[c] * a) * crease;
     return;
   }
-  if (f.s[k] < 0.03 && dist > 6) return;
-  const n = noise01(mx, my, 7, 1.6, 2), n2 = noise01(mx, my, 9, 5, 2);
-  const sc = rimScorch(f.s[k], dist, n, n2);
+  if (f.s[k] < 0.03 && dist > RIM_MM) return;
+  ragAt(mx, my, rag);
+  const wide = rag[2], sc = rimScorch(f.s[k], dist, wide, noise01(mx, my, 7, 1.6, 2));
   scorchTint(sc, tint);
-  // fibre speckle inside the brown, grey ash on the black
-  const speck = 1 - 0.2 * Math.min(1, Math.max(0, (sc - 0.3) * 3)) * Math.max(0, noise01(mx, my, 13, 0.8, 2) - 0.5) * 2;
-  const ash = sc > 0.9 && dist < 1.4 ? Math.max(0, noise01(mx, my, 40, 0.5, 2) - 0.6) * 2 : 0;
+  // fibre speckle inside the brown, and along parts of the very edge a hair of pale ash
+  const speck = 1 - 0.2 * Math.min(1, Math.max(0, (sc - 0.3) * 3)) * Math.max(0, noise01(mx, my, 13, 0.8, 2) - 0.5) * 2, grain = sc > 0.6 ? charGrain(noise01(mx, my, 15, 0.35, 2), sc) : 1;
+  const ash = dist < 0.4 ? (1 - dist / 0.4) * Math.min(1, Math.max(0, noise01(mx, my, 40, 4, 2) - 0.52) * 5) * noise01(mx, my, 41, 0.6, 2) : 0;
+  // the rim bends up or down: one side of the hole catches the light, the other is in its own shade (by its real slope there)
   let lit = 0;
-  const curl = curlAt(dist);
-  if (curl > 0.01 && f.sdf) {
-    const gx = f.sdf[j * w + Math.min(w - 1, i + 2)] - f.sdf[j * w + Math.max(0, i - 2)];
-    const gy = f.sdf[Math.min(h - 1, j + 2) * w + i] - f.sdf[Math.max(0, j - 2) * w + i];
-    const len = Math.hypot(gx, gy);
-    // (-gradient = away from the hole)
-    if (len > 0.3) lit = -(gx * LIGHT[0] + gy * LIGHT[1]) / len;
+  if (dist < CURL_MM && f.sdf) {
+    const r = 3, gx = f.dist[j * w + Math.min(w - 1, i + r)] - f.dist[j * w + Math.max(0, i - r)];
+    const gy = f.dist[Math.min(h - 1, j + r) * w + i] - f.dist[Math.max(0, j - r) * w + i];
+    // (the gradient points away from the hole; over a corner of it, where that turns, it is short)
+    const len = Math.max(Math.hypot(gx, gy), (1.2 * r) / pxmm);
+    lit = ((curlMm(dist, rag[3], wide) - curlMm(dist + 0.25, rag[3], wide)) / 0.25) * (gx * LIGHT[0] + gy * LIGHT[1]) / len;
   }
-  // the rim rolls up: one side of the hole catches the light, the other is in its own shade
-  const roll = 1 + curl * lit * 0.6;
-  const shine = 255 * (curl * Math.max(0, lit) * 0.07 + (dist < 0.5 ? Math.max(0, lit) * 0.2 : 0));
-  for (let c = 0; c < 3; c++) d[o + c] = (d[o + c] * tint[c] * speck * (1 - ash * 0.6) + 90 * ash * 0.6) * roll + shine;
+  const roll = Math.min(1.35, Math.max(0.45, (1 + lit * FALL) / Math.sqrt(1 + lit * lit)));
+  // (char has a dull shine)
+  const shine = sc > 0.8 ? 255 * 0.09 * Math.min(1, Math.max(0, lit)) : 0;
+  for (let c = 0; c < 3; c++) d[o + c] = (d[o + c] * tint[c] * speck * grain * (1 - ash * 0.6) + 90 * ash * 0.6) * roll + shine;
 }
 
 export interface BurnOpts {
@@ -205,7 +240,7 @@ export function burnPieces(pieces: BuiltPiece[], o: BurnOpts): BuiltPiece[] {
             for (let c = 0; c < 4; c++) ink.map[q + c] *= 1 - gone;
           }
           if (albedo[q + 3] > 20) paperLeft = true;
-          colour(albedo, q, f, k, w, h, i, j, mx, my, false);
+          colour(albedo, q, f, k, w, h, i, j, mx, my, false, o.pxPerMm);
           continue;
         }
         if (f.sdf) {
@@ -218,7 +253,8 @@ export function burnPieces(pieces: BuiltPiece[], o: BurnOpts): BuiltPiece[] {
             fields[q + 1] = Math.min(0, fields[q + 1]);
             if (glue) glue[q] = glue[q + 1] = glue[q + 2] = glue[q + 3] = 0;
           }
-          fields[q + 3] = Math.max(fields[q + 3], curlAt(f.dist[k]) * 0.8);
+          ragAt((p.x + i) / o.pxPerMm, (p.y + j) / o.pxPerMm, rag);
+          fields[q + 3] = Math.max(fields[q + 3], 0.8 * Math.min(1, Math.abs(curlMm(f.dist[k], rag[3], rag[2])) / 2));
           // glue smeared out past the paper burns off well before the paper it lies on does: the two edges are not
           // ragged in the same places, and a thread of it must not be left hanging over the hole
           if (glue && fields[q] <= 0 && f.dist[k] < 1.6) glue[q + 1] = glue[q + 2] = 0;
@@ -229,7 +265,7 @@ export function burnPieces(pieces: BuiltPiece[], o: BurnOpts): BuiltPiece[] {
           if (f.s[k] > STRIP_BURNS || f.dist[k] < STRIP_NEAR_MM) fields[q + 1] = -1;
         }
         if (fields[q] > 0) paperLeft = true;
-        colour(albedo, q, f, k, w, h, i, j, mx, my, !!p.paper.metallic);
+        colour(albedo, q, f, k, w, h, i, j, mx, my, !!p.paper.metallic, o.pxPerMm);
       }
     if (!paperLeft) continue;
     let rings = p.rings;
@@ -263,7 +299,7 @@ export function burnSprite(sprite: Sprite, o: BurnOpts, burns: boolean): Sprite 
   for (let j = 0; j < sprite.h; j++)
     for (let i = 0; i < sprite.w; i++) {
       const k = j * sprite.w + i;
-      colour(alb, 4 * k, f, k, sprite.w, sprite.h, i, j, (sprite.x0 + i) / o.pxPerMm, (sprite.y0 + j) / o.pxPerMm, false);
+      colour(alb, 4 * k, f, k, sprite.w, sprite.h, i, j, (sprite.x0 + i) / o.pxPerMm, (sprite.y0 + j) / o.pxPerMm, false, o.pxPerMm);
       if (burns) alb[4 * k + 3] *= 1 - f.cov[k];
       else if (f.s[k] > 0.05) {
         // a button or an eye does not burn: the plastic blisters and goes black
@@ -293,7 +329,7 @@ export function bakeCardBurn(map: BurnMap, w: number, h: number, texelsPerPx: nu
   const mul = new Uint8ClampedArray(w * h * 4).fill(255);
   const add = new Uint8ClampedArray(w * h * 4);
   // (nothing of the card left, what the match's "under" picture asks for: all hole, no paper to colour)
-  if (decodeBurn(map).gone.every((v) => v === 255)) {
+  if (!map.filled && decodeBurn(map).gone.every((v) => v === 255)) {
     for (let q = 3; q < add.length; q += 4) add[q] = 255;
     return { mul, add };
   }
@@ -305,13 +341,13 @@ export function bakeCardBurn(map: BurnMap, w: number, h: number, texelsPerPx: nu
       mul[q + 3] = f.cov[k] * 255;
       add[q + 3] = paper ? paper[k] * 255 : 255;
       // (nothing to colour: untouched, or burnt away altogether)
-      if ((f.s[k] < 0.03 && f.dist[k] > 6) || f.cov[k] > 0.999) continue;
+      if ((f.s[k] < 0.03 && f.dist[k] > RIM_MM) || f.cov[k] > 0.999) continue;
       // the same colouring as a piece, read off a black and a mid grey pixel
       lo.fill(0);
       hi.fill(128);
       const mx = i / pxPerMm, my = j / pxPerMm;
-      colour(lo, 0, f, k, w, h, i, j, mx, my, foil);
-      colour(hi, 0, f, k, w, h, i, j, mx, my, foil);
+      colour(lo, 0, f, k, w, h, i, j, mx, my, foil, pxPerMm);
+      colour(hi, 0, f, k, w, h, i, j, mx, my, foil, pxPerMm);
       for (let c = 0; c < 3; c++) {
         add[q + c] = lo[c];
         mul[q + c] = ((hi[c] - lo[c]) * 255) / 128;

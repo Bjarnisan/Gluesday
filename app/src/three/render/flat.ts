@@ -11,7 +11,7 @@
 import type { RenderInput, RenderLayer } from '../../render/contracts';
 import type { GLKit } from '../../render/glkit';
 import type { Frame, Region } from '../../render/Renderer';
-import { decodeBurn, encodeBurn, hasHoles, type BurnMap } from '../../model/burn';
+import { hasHoles, type BurnMap } from '../../model/burn';
 import { getPaperType } from '../../model/papers';
 import { pageOfMarks, PEELS_ID } from '../scene3d/build';
 import type { PageId } from '../../model/pages';
@@ -74,10 +74,7 @@ const unholedOf = new WeakMap<BurnMap, BurnMap>();
 /** The same burn without its holes: char where they were. */
 function unholed(m: BurnMap): BurnMap {
   let u = unholedOf.get(m);
-  if (!u) {
-    const g = decodeBurn(m);
-    unholedOf.set(m, (u = encodeBurn({ ...g, scorch: g.scorch.map((v, i) => Math.max(v, g.gone[i])), gone: new Uint8Array(g.gone.length) })));
-  }
+  if (!u) unholedOf.set(m, (u = { ...m, filled: true }));
   return u;
 }
 
