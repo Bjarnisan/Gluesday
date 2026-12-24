@@ -182,11 +182,22 @@ export function buildGrid(project: Project, shapes: Shapes): CardGrid {
   return { project, sim, cellMm, cellPx, level, foot, inMm, before: sim.f.map((f) => f.slice()), out };
 }
 
-/** How brown a spot of a level is; the card stays cleaner under what was glued on it. */
+/**
+ * How brown a spot of a level is. The card stays cleaner under what was glued on it, as long as that lies there: where it charred or burnt away the
+ * fire was at the card itself, and no white shows in the hole (the glue kept the card from charring, so its brown comes from the heat).
+ */
 export function scorchAt(g: CardGrid, l: number, i: number): number {
-  const s = g.sim.scorch(l, i);
-  if (l === 0) for (let k = 1; k < LEVELS; k++) if (g.sim.mat[k][i] && !incombustible(g.sim.mat[k][i])) return s * 0.6;
-  return s;
+  const { sim } = g, s = sim.scorch(l, i);
+  if (l > 0) return s;
+  let under = false, open = 0;
+  for (let k = 1; k < LEVELS; k++) {
+    if (!sim.mat[k][i] || incombustible(sim.mat[k][i])) continue;
+    under = true;
+    open = Math.max(open, sim.f[k][i] < HOLE_F ? 1 : Math.min(1, sim.c[k][i] / 0.35));
+  }
+  if (!under) return s;
+  // (yellow brown at the least: a tooth of the hole above reaches a little beyond what was hottest)
+  return s * 0.6 * (1 - open) + Math.max(s, 0.38, Math.min(0.7, (sim.Tmax[i] - 0.16) * 0.9)) * open;
 }
 
 export const goneAt = (sim: Sim, l: number, i: number): number => (sim.mat[l][i] ? Math.min(1, Math.max(0, (1 - sim.f[l][i]) * 1.5 - 0.25)) : 0);

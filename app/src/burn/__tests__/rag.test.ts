@@ -6,7 +6,8 @@ import { createProject } from '../../model/factory';
 import type { Project } from '../../model/types';
 import { mat3Identity } from '../../render/glkit';
 import { charredBy } from '../../three/scene3d/build';
-import { buildGrid, burnResult, writeBurn, type Shapes } from '../grid';
+import { buildGrid, burnResult, scorchAt, writeBurn, type Shapes } from '../grid';
+import { HOLE_F, MAT } from '../sim';
 import { blackMm, CURL_MM, curlMm, rimScorch } from '../look';
 import { dropCrumbs, RAG_MM, RAG_N, ragAt } from '../rag';
 
@@ -105,6 +106,28 @@ describe('a hole burnt with the match', () => {
     for (let y = 30; y < 70; y += 0.2) for (let x = 20; x < 60; x += 0.2) { const g = goneAt(before, x, y); if (g !== goneAt(before, x + 0.4, y)) edge++; expect(goneAt(after, x, y), `${x} ${y}`).toBe(g); }
     expect(edge).toBeGreaterThan(50);
     expect(goneAt(after, 75, 110)).toBe(true);
+  });
+
+  it('through a glued piece: the card that shows in the hole of the piece is brown, not white, and stays clean under the piece', () => {
+    for (const id of ['glued', 'glued-2', 'glued-3']) {
+      const g = buildGrid(card(id), bare), s = g.sim, x = 50, y = 60, dt = 1 / 60;
+      s.mat[1].fill(MAT.paper);
+      for (let t = 0; t < 8; t += dt) {
+        const on = t < 2;
+        if (on) s.permit(x, y, 9);
+        s.stepHeld(dt, on ? [{ x, y, power: 4, radius: 3.6 }] : [], on ? 0 : 3.2);
+        if (!on && !s.burning) break;
+      }
+      s.crumble();
+      let shown = 0, clean = 0;
+      for (let i = 0; i < s.w * s.h; i++) {
+        const far = Math.hypot(((i % s.w) + 0.5) * g.cellMm - x, (Math.floor(i / s.w) + 0.5) * g.cellMm - y);
+        if (s.f[1][i] < HOLE_F && s.f[0][i] >= HOLE_F) { shown++; expect(scorchAt(g, 0, i), `${id} ${far.toFixed(1)} mm out`).toBeGreaterThan(0.35); }
+        if (far > 20) { clean++; expect(scorchAt(g, 0, i)).toBeLessThan(0.05); }
+      }
+      expect(shown).toBeGreaterThan(20);
+      expect(clean).toBeGreaterThan(1000);
+    }
   });
 
   it('the marks alone: no hole in them, and round where it was the same black and brown', () => {

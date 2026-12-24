@@ -174,7 +174,8 @@ describe('the card after the fire', () => {
     };
     for (const fold of ['side', 'top'] as const)
       for (const open of PAGE_IDS) {
-        const p = createProject();
+        // (always the same card: every card has its own uneven paper, and now and then a hole misses the very spot looked at)
+        const p = { ...createProject(), id: `leaf-${fold}-${open}` };
         const k = p.canvas.dpi / 25.4, W = p.canvas.widthPx / k, H = p.canvas.heightPx / k;
         // near the fold (and off its middle, so that no mirror can pass by symmetry), and near a corner far from it
         const edge = HINGE_EDGE[fold][open];
