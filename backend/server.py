@@ -56,6 +56,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
+import heic  # noqa: E402
 import projects  # noqa: E402
 import references  # noqa: E402
 
@@ -113,11 +114,13 @@ app = FastAPI(title="Gluesday backend", version="1.0", docs_url=None, redoc_url=
 APP_ORIGINS = [f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"]
 MAX_IMAGE_BYTES = 256 * 1024 ** 2  # one picture; imageutil.MAX_SIDE limits its pixels
 MAX_REDRAW_BYTES = 32 * 1024 ** 2  # a finished photo, a few megapixels
+MAX_HEIC_BYTES = 64 * 1024 ** 2  # a phone photo is 2-10 MB
 guard.install(app, APP_ORIGINS, {
     "/api/projects/": projects.MAX_BYTES,
     "/api/segment/prepare": MAX_IMAGE_BYTES,
     "/api/matting": MAX_IMAGE_BYTES,
     "/api/redraw": MAX_REDRAW_BYTES,
+    "/api/image/heic": MAX_HEIC_BYTES,
 })
 
 # the app's log file: POST/GET /api/log, POST /api/log/open (registered before the SPA fallback route).
@@ -316,6 +319,20 @@ def segment_run(req: SegmentReq):
         return res
     except Exception as ex:  # noqa: BLE001
         _fail(ex)
+
+
+# ------------------------------------------------------------------------------------------------
+# HEIC photos (the browser cannot read them): as JPEG, by Windows' own decoder (heic.py). Also without the AI part.
+# ------------------------------------------------------------------------------------------------
+@app.post("/api/image/heic")
+def heic_to_jpeg(image: UploadFile = File(...)):
+    data = image.file.read()
+    if not heic.is_heic(data):
+        raise HTTPException(400, "not a HEIC/HEIF photo")
+    try:
+        return Response(heic.to_jpeg(data), media_type="image/jpeg")
+    except heic.CannotRead as e:
+        raise HTTPException(415, str(e)) from e
 
 
 # ------------------------------------------------------------------------------------------------

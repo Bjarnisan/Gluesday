@@ -5,7 +5,7 @@ import { isProjectFileName } from './zip';
 /** Long-side limit for imported photos (keeps cut builds fast; 4000 px ≈ 34 cm at 300 dpi). */
 export const MAX_PHOTO_SIDE = 4000;
 
-const IMAGE_EXT = /\.(png|jpe?g|webp|gif|bmp|avif|jfif|pjpeg|pjp)$/i;
+const IMAGE_EXT = /\.(png|jpe?g|webp|gif|bmp|avif|jfif|pjpeg|pjp|heic|heif)$/i;
 const EXT_MIME: Record<string, string> = {
   png: 'image/png',
   jpg: 'image/jpeg',
@@ -72,6 +72,28 @@ export function sniffMime(b: Uint8Array): string | null {
   return null;
 }
 
+/**
+ * A HEIC/HEIF photo (what phones take, whatever its name says) as a JPEG, made by Gluesday's helper with Windows' own
+ * decoder (backend/heic.py): the browser cannot read those. Any other file as it is.
+ */
+export async function readablePhoto<T extends Blob & { name?: string }>(file: T): Promise<T | File> {
+  if (sniffMime(new Uint8Array(await file.slice(0, 16).arrayBuffer())) !== 'heic') return file;
+  const body = new FormData();
+  body.append('image', file, 'photo.heic');
+  let r: Response;
+  try {
+    r = await fetch('/api/image/heic', { method: 'POST', body });
+  } catch {
+    throw new Error('HEIC photos are opened by Gluesday’s helper, and it is not running. Start Gluesday again, or save the photo as JPEG first.');
+  }
+  if (!r.ok) {
+    // (400: not a HEIC photo after all, such as a phone video)
+    const detail = r.status === 400 ? null : ((await r.json().catch(() => null)) as { detail?: unknown } | null)?.detail;
+    throw new Error(typeof detail === 'string' ? detail : 'This file could not be read as a picture. Try opening it in a photo app and saving it again as JPEG.');
+  }
+  return new File([await r.blob()], `${(file.name || 'Photo').replace(/\.(heic|heif)$/i, '')}.jpg`, { type: 'image/jpeg' });
+}
+
 /** Decode through an <img> element (more forgiving than createImageBitmap for some JPEGs). */
 async function decodeViaImg(file: Blob): Promise<ImageBitmap> {
   const url = URL.createObjectURL(file);
@@ -90,18 +112,17 @@ async function decodeViaImg(file: Blob): Promise<ImageBitmap> {
  * (full quality: the pixels are not encoded again, only the camera's notes are cut out of the file),
  * otherwise a downscaled re-encode (JPEG, or PNG when transparent), which carries no notes either.
  */
-export async function preparePhoto(file: Blob & { name?: string }, maxSide = MAX_PHOTO_SIDE): Promise<Blob> {
+export async function preparePhoto(picked: Blob & { name?: string }, maxSide = MAX_PHOTO_SIDE): Promise<Blob> {
+  const file = await readablePhoto(picked);
   let mime = guessMime(file);
   const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
   const sniffed = sniffMime(head);
-  if (sniffed === 'heic') throw new Error('This is a HEIC/HEIF photo (whatever its name says) — the browser cannot open those. Export it as JPEG first.');
-  if (sniffed && sniffed !== 'heic') mime = sniffed; // the bytes win over the file name
+  if (sniffed) mime = sniffed; // the bytes win over the file name
   let bmp: ImageBitmap;
   let viaFallback = false;
   try {
     bmp = await createImageBitmap(file);
   } catch {
-    if (isHeic(file)) throw new Error('HEIC/HEIF photos are not supported by the browser — export them as JPEG first.');
     // Some files (truncated or odd JPEGs, burst/motion covers) fail here but the page's own image decoder copes.
     try {
       bmp = await decodeViaImg(file);
