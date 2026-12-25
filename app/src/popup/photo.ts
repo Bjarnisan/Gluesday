@@ -58,6 +58,7 @@ export function assemble(project: Project, view: Project, units: readonly Unit[]
   delete bare.groups;
   delete bare.peels;
   delete bare.burn;
+  delete bare.pokes;
   delete bare.spill;
   delete bare.popup;
 

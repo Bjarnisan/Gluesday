@@ -244,7 +244,10 @@ export function glueSolids(site: GlueSite): Solid3D[] {
         const mmPer = 1 / ppm, first = !threadsOut;
         threadsOut = true;
         const top = (x: number, y: number): number => m!.fields.reduce((h, q) => Math.max(h, fieldAt(q, q.z, x, y, 0)), 0);
-        for (const s of first ? m!.strings : []) {
+        // (new glue on or over pieces keeps the other views' pale threads: as clear glue a photo hardly shows them)
+        const pale = !!maker?.hand.press?.over;
+        if (pale) mesh.paleThreads = true;
+        for (const s of first && !pale ? m!.strings : []) {
           if (s.pts.length < 2) continue;
           // (as thick as today's hair solid draws it, meshThreads: thinner is lost between the pixels)
           const r = 0.5 * Math.max(0.13, s.widthMm), [sx, sy] = s.pts[0];

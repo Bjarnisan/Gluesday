@@ -13,6 +13,7 @@ import { colouredThrough } from './paperSides';
 import type { GroupSet } from './groups';
 import type { BurnMap } from './burn';
 import type { SpillMap } from './spill';
+import type { Pokes } from './pokes';
 import { creaseView } from '../crumple/record';
 import { asCut, withLeaf } from './cardShapes';
 import { backLayers } from '../craftbox/backSide';
@@ -38,6 +39,7 @@ export interface PageContent {
   peels?: PeelMark[];
   burn?: BurnMap;
   spill?: SpillMap;
+  pokes?: Pokes;
 }
 
 export interface Opening {
@@ -119,6 +121,7 @@ function openContent(p: Project): PageContent {
   if (p.peels) c.peels = p.peels;
   if (p.burn) c.burn = p.burn;
   if (p.spill) c.spill = p.spill;
+  if (p.pokes) c.pokes = p.pokes;
   return c;
 }
 
@@ -130,7 +133,7 @@ export function pageContent(p: Project, page: PageId): PageContent {
 
 function isUnused(p: Project, c: PageContent): boolean {
   const fresh = freshFace(p);
-  return !c.layers.length && !c.peels && !c.burn && !c.spill && !c.face.imageAssetId && c.face.color === fresh.color;
+  return !c.layers.length && !c.peels && !c.burn && !c.spill && !c.pokes && !c.face.imageAssetId && c.face.color === fresh.color;
 }
 
 function withOpenContent(p: Project, c: PageContent, opening: Opening): Project {
@@ -139,10 +142,12 @@ function withOpenContent(p: Project, c: PageContent, opening: Opening): Project 
   delete next.peels;
   delete next.burn;
   delete next.spill;
+  delete next.pokes;
   if (c.groups) next.groups = c.groups;
   if (c.peels) next.peels = c.peels;
   if (c.burn) next.burn = c.burn;
   if (c.spill) next.spill = c.spill;
+  if (c.pokes) next.pokes = c.pokes;
   return next;
 }
 

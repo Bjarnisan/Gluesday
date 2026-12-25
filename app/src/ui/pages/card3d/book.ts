@@ -50,6 +50,8 @@ export interface Book {
   /** A page that fire went through: its outline without what burnt away, page mm, y up (three/scene3d/build.ts burntRings). The
    *  burn tool writes a burn onto both faces of the board, so both pages of a panel have the hole. */
   burnt?: Partial<Record<PageId, Ring[]>>;
+  /** How far a spot is from the edge of a hole that was poked in a page (up to a mm): a cut edge, no fire made it. */
+  poked?: Partial<Record<PageId, (x: number, y: number) => number>>;
   /** A card that was crumpled (or has dried in waves), or the gentle bend that any card has (bentOf). */
   crumple?: Crumple;
   /** For a final picture (raytrace/shape/standing.ts): the round of the fold in small steps, and both panels meet in it at every angle. */
@@ -594,8 +596,9 @@ function edgeOf(b: Book, page: PageId): { inside(x: number, y: number): number }
 }
 /** mm inside a page's own outline, before any fire: its shape or its torn edge, else the page itself. */
 function ownOutline(b: Book, page: PageId): (x: number, y: number) => number {
-  const rims = b.rims?.[page];
-  return rims ? (x, y) => rims.inside(x, y) : (x, y) => Math.min(x, b.W - x, -y, b.H + y);
+  const rims = b.rims?.[page], poked = b.poked?.[page];
+  const own = rims ? (x: number, y: number) => rims.inside(x, y) : (x: number, y: number) => Math.min(x, b.W - x, -y, b.H + y);
+  return poked ? (x, y) => Math.min(own(x, y), poked(x, y)) : own;
 }
 /** The same as slab(), for a panel with an outline. */
 function cutSlab(b: Book, page: PageId, h0: number, h1: number): Mesh3D | null {

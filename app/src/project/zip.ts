@@ -37,6 +37,7 @@ import { normalizeBurn } from '../model/burn';
 import { readBackgroundColours, readLayerColours } from '../model/fileColours';
 import { canvasTooLarge, fileLimits, LimitError, MAX_DPI, MAX_JSON_DEPTH, MAX_PROJECT_JSON_BYTES, nestedDeeperThan } from './limits';
 import { normalizeSpill } from '../model/spill';
+import { normalizePokes } from '../model/pokes';
 import { CREASE_MIME, normalizeCrease } from '../crumple/record';
 import { normalizeOverEdge, normalizeShape } from '../model/cardShapes';
 import { normalizeDesk } from '../desk/log';
@@ -408,6 +409,11 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     if (s) l.spill = s;
     else delete l.spill;
   }
+  if (l.pokes !== undefined) {
+    const h = normalizePokes(l.pokes);
+    if (h) l.pokes = h;
+    else delete l.pokes;
+  }
   if (l.photoAdjust !== undefined) {
     const n = layer.kind === 'image' && isObj(l.photoAdjust) ? normalizeAdjust(l.photoAdjust as PhotoAdjust) : undefined;
     if (n) l.photoAdjust = n;
@@ -644,6 +650,9 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   // what spilt cocoa left on the card (model/spill.ts)
   const spill = normalizeSpill(json.spill);
   if (spill) p.spill = spill;
+  // holes poked through the card (model/pokes.ts)
+  const pokes = normalizePokes(json.pokes);
+  if (pokes) p.pokes = pokes;
   // creases (crumple/record.ts): never trusted; without its sheet the card is smooth. A piece that fell off is read as a piece on the card is
   // (a piece that is kept off the card, read by the same rules as one on it)
   const readLayer = (l: unknown) => normalizeProject({ ...json, crease: undefined, opening: undefined, desk: undefined, groups: undefined, peels: undefined, layers: [l] }, []).layers[0] ?? null;
@@ -692,7 +701,7 @@ function readOpening(p: Project, json: Record<string, unknown>, raw: Record<stri
     if (id === open || !isObj(page)) continue;
     const face = isObj(page.face) ? page.face : {};
     const bg = { ...(isObj(json.background) ? json.background : {}), imageAssetId: null, imageZoom: undefined, imageOffset: undefined, ...face };
-    const one = normalizeProject({ ...json, opening: undefined, crease: undefined, desk: undefined, layers: page.layers, groups: page.groups, peels: page.peels, burn: page.burn, spill: page.spill, background: bg }, warnings, read);
+    const one = normalizeProject({ ...json, opening: undefined, crease: undefined, desk: undefined, layers: page.layers, groups: page.groups, peels: page.peels, burn: page.burn, spill: page.spill, pokes: page.pokes, background: bg }, warnings, read);
     const { layers, groups } = renamePieces(one.layers, one.groups, new Map(one.layers.filter((l) => taken.has(l.id)).map((l) => [l.id, newId('l_')])));
     const content: PageContent = { face: { color: one.background.color, imageAssetId: one.background.imageAssetId, ...normalizeFraming(bg) }, layers };
     for (const l of content.layers) taken.add(l.id);
@@ -700,6 +709,7 @@ function readOpening(p: Project, json: Record<string, unknown>, raw: Record<stri
     if (one.peels) content.peels = one.peels;
     if (one.burn) content.burn = one.burn;
     if (one.spill) content.spill = one.spill;
+    if (one.pokes) content.pokes = one.pokes;
     parked[id] = content;
   }
   return { v: OPENING_VERSION, fold: raw.fold === 'top' ? 'top' : 'side', open, parked };
@@ -788,8 +798,15 @@ function sanitizeCraft(l: CraftLayer): void {
   else delete l.holes;
   if (!(l.craft === 'button' && typeof l.sewn === 'string' && /^#[0-9a-f]{6}$/i.test(l.sewn))) delete l.sewn;
   const path = Array.isArray(l.path) ? l.path.filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).slice(0, 2000) : [];
-  if (path.length > 1 && !l.word && (l.craft === 'yarn' || l.craft === 'cotton' || l.craft === 'thread')) l.path = path;
+  if (path.length > 1 && !l.word && (l.craft === 'yarn' || l.craft === 'cotton' || l.craft === 'thread' || l.craft === 'gold')) l.path = path;
   else delete l.path;
+  if (l.craft === 'post') {
+    l.trip = Math.min(1, Math.max(0, num(l.trip, 0.5)));
+    if (typeof l.sheet !== 'string') delete l.sheet;
+  } else {
+    delete l.trip;
+    delete l.sheet;
+  }
 }
 
 function mergeObj<T extends object>(def: T, v: unknown): T {

@@ -200,6 +200,8 @@ export interface Skin3D {
   airy: boolean;
   /** Cotton wool: half of its light goes round inside it. */
   wool: boolean;
+  /** Gold: a metal body (its see-through part, the torn lips, is not). */
+  metal?: true;
   opacity: number;
 }
 

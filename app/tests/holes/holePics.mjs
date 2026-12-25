@@ -1,0 +1,146 @@
+#!/usr/bin/env node
+/**
+ * Pictures of poked holes (docs/HOLES.md), made with the tool's own code on the demo card, every time the same.
+ *   node tests/holes/holePics.mjs --base <url> --out <dir> [--only levels,card,fold,book] [--views std,three] [--scale 2] [--tag x]
+ * levels: a plain card, a column for each skill level (left = the lowest), a row for each tool, and a row of awl holes; half of it through a glued piece.
+ * card:   the demo card with a heart pricked round it. fold: a folded card with something on the inside page behind the holes.
+ * book:   that folded card lying shut, open and standing in 3D paper.
+ */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { flag, has, log, waitRenderIdle, withDemo } from '../zoom/lib.mjs';
+
+const out = String(flag('out', 'out/holes')), tag = String(flag('tag', 'x')), scale = Number(flag('scale', 1.5));
+const only = String(flag('only', 'levels,card,fold')).split(','), views = String(flag('views', 'std')).split(',');
+mkdirSync(out, { recursive: true });
+
+await withDemo({ width: 1300, height: 1000, dpr: 1 }, async ({ page }) => {
+  await page.evaluate(async () => {
+    window.__first = window.__store.getState().project;
+    const { setSeededRandom } = await import('/src/util/random.ts');
+    const { pokeAt } = await import('/src/ui/viewport/holeTool.ts'), { useToolPrefs } = await import('/src/ui/panels/toolPrefs.ts');
+    const store = window.__store;
+    /** Pokes at points in mm, by a hand of this skill. */
+    window.__poke = (seed, skill, tool, mm, path, gap = 2.5) => {
+      setSeededRandom(seed);
+      const k = store.getState().project.canvas.dpi / 25.4, had = store.getState().project.pieceDefaults;
+      store.getState().updateProject((d) => void (d.pieceDefaults = { ...had, skill }));
+      useToolPrefs.getState().set({ holeKind: tool, holeSizes: { [tool]: mm }, holeGapMm: gap, holeAway: false });
+      pokeAt(path.map(([x, y]) => [x * k, y * k]), 1);
+      store.getState().updateProject((d) => void (had ? (d.pieceDefaults = had) : delete d.pieceDefaults));
+      setSeededRandom(null);
+    };
+    window.__png = async (scale) => {
+      const u = new Uint8Array(await (await window.__engine.exportPng(scale, 'final')).arrayBuffer());
+      let t = '';
+      for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode(...u.subarray(i, i + 0x8000));
+      return btoa(t);
+    };
+  });
+  const ready = (ms = 500) => waitRenderIdle(page, { quietMs: ms });
+  const save = async (name) => {
+    for (const v of views) {
+      await page.evaluate((v) => window.__engine.setRenderMode(v === 'std' ? 'standard' : v), v);
+      await ready(v === 'std' ? 400 : 1200);
+      const t = Date.now(), b64 = await page.evaluate((s) => window.__png(s), scale);
+      writeFileSync(join(out, `${name}-${v}-${tag}.png`), Buffer.from(b64, 'base64'));
+      log(`${name}-${v}: ${Date.now() - t} ms`);
+    }
+    await page.evaluate(() => window.__engine.setRenderMode('standard'));
+  };
+  const table = flag('table', 'no') !== 'no';
+
+  if (only.includes('levels')) {
+    await page.evaluate(async ({ table, white }) => {
+      const p = structuredClone(window.__first), { createShapeLayer } = await import('/src/model/factory.ts');
+      p.id = 'p_holes_levels';
+      const { widthPx: W, dpi } = p.canvas, k = dpi / 25.4;
+      p.background = { ...p.background, color: white ? '#f7f4ec' : '#b3202c', imageAssetId: null, edge: 'scissors' };
+      p.finish = { ...p.finish, showSurface: table };
+      const l = createShapeLayer(p, 'rect', '#f1e7cf');
+      Object.assign(l, { id: 'l_strip', seed: 5, width: W * 0.86, height: 30 * k });
+      l.transform = { ...l.transform, x: W / 2, y: 78 * k, rotation: 0, scale: 1 };
+      p.layers = [l];
+      window.__store.setState({ project: p });
+    }, { table, white: has('white') });
+    await ready();
+    await page.evaluate(() => {
+      const p = window.__store.getState().project, wide = p.canvas.widthPx / (p.canvas.dpi / 25.4), at = (i) => wide * (0.12 + 0.19 * i);
+      for (let i = 0; i < 5; i++) {
+        const s = i / 4;
+        window.__poke(100 + i, s, 'pin', 0.9, [[at(i) - 4, 14]]);
+        window.__poke(200 + i, s, 'awl', 2.2, [[at(i) + 4, 14]]);
+        window.__poke(300 + i, s, 'pencil', 4.5, [[at(i), 30]]);
+        window.__poke(400 + i, s, 'punch', 6, [[at(i), 46]]);
+        window.__poke(500 + i, s, 'awl', 2.2, [[at(i) - 5, 72]]);
+        window.__poke(600 + i, s, 'punch', 6, [[at(i) + 4, 74]]);
+        window.__poke(700 + i, s, 'awl', 1.6, [[at(i) - 9, 84], [at(i) + 9, 88]], 2.4);
+        window.__poke(800 + i, s, 'awl', 1.6, [[at(i) - 9, 102], [at(i) + 9, 102]], 2.4);
+      }
+    });
+    await save('levels');
+  }
+
+  if (only.includes('card')) {
+    await page.evaluate((table) => {
+      const p = structuredClone(window.__first);
+      if (table) p.finish = { ...p.finish, showSurface: true };
+      window.__store.setState({ project: p });
+    }, table);
+    await ready();
+    const at = await page.evaluate((skill) => {
+      const p = window.__store.getState().project, k = p.canvas.dpi / 25.4, W = p.canvas.widthPx / k, H = p.canvas.heightPx / k;
+      const ring = Array.from({ length: 200 }, (_, i) => {
+        const a = (i / 199) * 2 * Math.PI;
+        return [W * 0.5 + 1.45 * 16 * Math.sin(a) ** 3, H * 0.5 - 1.45 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a))];
+      });
+      window.__poke(31, skill, 'awl', 1.8, ring, 2.2);
+      window.__poke(32, skill, 'punch', 6, [[W * 0.5 - 6, 9]]);
+      window.__poke(33, skill, 'punch', 6, [[W * 0.5 + 6, 9]]);
+      return { card: p.canvas, holes: window.__store.getState().project.pokes?.list.length, pieces: window.__store.getState().project.layers.filter((l) => l.pokes).map((l) => [l.name, l.pokes.list.length]) };
+    }, Number(flag('skill', 0.5)));
+    log(JSON.stringify(at));
+    await save('card');
+  }
+
+  if (only.includes('fold') || only.includes('book')) {
+    await page.evaluate(async (table) => {
+      const { foldCard, switchPage } = await import('/src/model/pages.ts');
+      let p = structuredClone(window.__first);
+      p.id = 'p_holes_fold';
+      if (table) p.finish = { ...p.finish, showSurface: true };
+      const inside = p.layers.slice();
+      p.layers = [];
+      p.background = { ...p.background, color: '#b3202c', imageAssetId: null };
+      p = foldCard(p, 'side');
+      p.opening.parked = { ...p.opening.parked, 'inside-right': { face: { color: '#f3ead2', imageAssetId: null }, layers: inside } };
+      void switchPage;
+      window.__store.setState({ project: p });
+    }, table);
+    await ready();
+    await page.evaluate(() => {
+      const p = window.__store.getState().project, k = p.canvas.dpi / 25.4, W = p.canvas.widthPx / k, H = p.canvas.heightPx / k;
+      for (let j = 0; j < 7; j++) for (let i = 0; i < 6; i++) window.__poke(900 + 10 * j + i, 0.55, 'punch', 8, [[W * (0.14 + 0.144 * i), H * (0.14 + 0.12 * j)]]);
+    });
+    await ready(1500);
+    if (only.includes('book')) {
+      await page.evaluate(() => window.__engine.setRenderMode('three'));
+      await ready(1200);
+      for (const pose of ['closed', 'open', 'standing']) {
+        await page.evaluate(async (pose) => (await import('/src/ui/pages/card3d/cardView.ts')).showCard(pose), pose);
+        await page.waitForTimeout(3500);
+        await ready(800);
+        writeFileSync(join(out, `book-${pose}-${tag}.png`), await page.locator('canvas.viewport-canvas').screenshot());
+        log(`book-${pose}`);
+      }
+      return;
+    }
+    await save('fold');
+    await page.evaluate(async () => {
+      const { switchPage } = await import('/src/model/pages.ts');
+      window.__store.setState({ project: switchPage(window.__store.getState().project, 'inside-left') });
+    });
+    await ready();
+    await save('fold-inside-left');
+  }
+});

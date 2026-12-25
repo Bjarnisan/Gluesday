@@ -58,4 +58,41 @@ describe('MatDoc selections', () => {
     expect(d.isPicked(0)).toBe(true);
     expect(count(d.mask.data)).toBe(20);
   });
+
+  it('keeps items, changes and removes them, one undo step each; pieces() = the items, then the selection', () => {
+    const d = doc();
+    expect(d.keepItem()).toBe(false); // nothing selected: nothing to keep
+    d.applySelection(rect(d, 0, 0, 4, 4), 'add', 'Brush', { x0: 0, y0: 0, x1: 4, y1: 4 });
+    expect(d.keepItem()).toBe(true);
+    expect(d.items.length).toBe(1);
+    expect(d.isEmpty()).toBe(true); // the next selection starts empty
+    d.applySelection(rect(d, 10, 10, 12, 12), 'add', 'Brush', { x0: 10, y0: 10, x1: 12, y1: 12 });
+    d.keepItem();
+    d.applySelection(rect(d, 20, 20, 25, 25), 'add', 'Brush', { x0: 20, y0: 20, x1: 25, y1: 25 });
+    expect(d.pieces().map(count)).toEqual([16, 4, 25]);
+    // change item 0: it becomes the selection, the selection takes its place
+    d.editItem(0);
+    expect(count(d.mask.data)).toBe(16);
+    expect(d.items.map(count)).toEqual([25, 4]);
+    d.removeItem(1);
+    expect(d.items.map(count)).toEqual([25]);
+    // undo walks back one step at a time
+    d.undo();
+    expect(d.items.map(count)).toEqual([25, 4]);
+    d.undo();
+    expect(d.items.map(count)).toEqual([16, 4]);
+    expect(count(d.mask.data)).toBe(25);
+    d.undo(); // the brush
+    d.undo(); // the second keep
+    expect(d.items.map(count)).toEqual([16]);
+    expect(count(d.mask.data)).toBe(4);
+    d.redo();
+    expect(d.items.map(count)).toEqual([16, 4]);
+    // editing with nothing selected takes the item out of the list
+    d.mask.data.fill(0);
+    d.editItem(1);
+    expect(d.items.map(count)).toEqual([16]);
+    expect(count(d.mask.data)).toBe(4);
+    expect(d.pieces().length).toBe(2);
+  });
 });

@@ -50,7 +50,8 @@ export async function makeMovingCard(project: Project): Promise<{ blob: Blob; fi
   releaseMechEngine();
   if (!art) {
     const unburnt = { ...p, burn: undefined, layers: p.layers.map((l) => ({ ...l, burn: undefined })) };
-    const burnt = stoppedBy(unburnt, p).ids.length > 0;
+    const burnt = stoppedBy(unburnt, p).ids.length > 0, whole = { ...unburnt, pokes: undefined, layers: unburnt.layers.map((l) => ({ ...l, pokes: undefined })) };
+    if (!burnt && stoppedBy(whole, p).ids.length) throw new Error('There is a hole where something that should move is held, so it no longer moves. Undo brings it back');
     throw new Error(burnt ? 'What should move on this card is burnt, so it no longer moves. Undo brings it back' : 'Nothing on this card moves yet');
   }
   const had = Math.max(art.pictures[0].width, art.pictures[0].height);

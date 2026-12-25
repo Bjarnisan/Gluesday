@@ -4,19 +4,22 @@
  */
 import { bakeCardBurn } from '../../build/burnPiece';
 import { engine, layerMatrix } from '../../engine/Engine';
-import { hasHoles } from '../../model/burn';
+import { fireOf, hasHoles } from '../../model/burn';
+import { cardHoles, stampHoles, withHoles } from '../../holes/drawn';
 import { groupIndex } from '../../model/groups';
 import type { Project } from '../../model/types';
 import { mat3Apply } from '../../render/glkit';
 
 export async function punchHoles(picture: ImageBitmap, p: Project): Promise<ImageBitmap> {
-  const { burn, canvas } = p;
+  const { burn, canvas } = withHoles(p);
   if (!burn || !hasHoles(burn)) return picture;
   const { width: w, height: h } = picture;
   const k = w / canvas.widthPx;
   const mask = new OffscreenCanvas(w, h);
   const m = mask.getContext('2d')!;
   const { mul } = bakeCardBurn(burn, w, h, k, (canvas.dpi / 25.4) * k, false);
+  // (poked ones are too small for the fire's own mask)
+  if (burn.pokes) stampHoles(cardHoles(p, burn.pokes, fireOf(burn)), 0, 0, k, w, h, (at, open) => (mul[4 * at + 3] = Math.max(mul[4 * at + 3], 255 * open)));
   m.putImageData(new ImageData(new Uint8ClampedArray(mul), w, h), 0, 0);
   m.globalCompositeOperation = 'destination-out';
   m.setTransform(k, 0, 0, k, 0, 0);

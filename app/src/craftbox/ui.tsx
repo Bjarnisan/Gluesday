@@ -6,7 +6,7 @@ import { useToolPrefs } from '../ui/panels/toolPrefs';
 import { editLayers } from '../ui/panels/layerOps';
 import { mm } from '../ui/panels/format';
 import type { CraftKind, CraftLayer, StitchKind } from '../model/types';
-import { CRAFT_DEFAULTS, CRAFT_KINDS, newSizeMm, STITCH_KINDS } from './model';
+import { CRAFT_DEFAULTS, CRAFT_OFFERED, newSizeMm, STITCH_KINDS } from './model';
 import { SEAM_THREAD } from './stitches';
 import { gapMm, NEEDLE_DEFAULT, NEEDLES } from './pins';
 import { MECH_NAMES } from '../mech/tag';
@@ -21,9 +21,11 @@ export const CRAFT_HINTS: Record<CraftKind, string> = {
   pin: 'Click where the split pin goes through the paper.',
   thread: 'Drag to sew a line. Click a piece to sew it on. Or write a word below and click where it goes.',
   pins: 'Drag to prick a line, click for one hole, or click a piece to prick round it. The picture shines when the candle is lit.',
+  gold: 'Click to tear the card there and mend it with gold, or drag to say where it tore. Your skill says how neat the gold is.',
+  post: '',
 };
 
-const SIZE_LABEL: Record<CraftKind, string> = { cotton: 'Width of the tuft', button: 'Button size', eyes: 'Size of each eye', yarn: 'Thickness', pin: 'Size of the head', thread: 'Thread thickness', pins: 'Size of the needle' };
+const SIZE_LABEL: Record<CraftKind, string> = { cotton: 'Width of the tuft', button: 'Button size', eyes: 'Size of each eye', yarn: 'Thickness', pin: 'Size of the head', thread: 'Thread thickness', pins: 'Size of the needle', gold: 'Width of the gold', post: '' };
 
 const SWATCHES: Record<CraftKind, string[]> = {
   cotton: ['#f6f5f2', '#f4c9d2', '#c5dcf0', '#f4e3a1', '#c9e3bd'],
@@ -33,6 +35,8 @@ const SWATCHES: Record<CraftKind, string[]> = {
   pin: ['#c99a3c', '#b9bcc0', '#b3262c', '#2f6b45', '#2f5f9e', '#ece8de'],
   thread: ['#b3262c', '#2f6b45', '#d0a63a', '#ece8de', '#2f5f9e', '#8a5a36', '#222226'],
   pins: [],
+  gold: ['#d6a948', '#c3c6cb', '#c98a63'],
+  post: [],
 };
 
 function Colour(props: { craft: CraftKind; value: string; onChange: (c: string) => void }) {
@@ -132,7 +136,7 @@ export function CraftFlyout() {
     <LevelScope id="flyout:craft" title="Craft box" level="simple" chip="none">
       <Setting level="simple">
         <div className="cb-things">
-          {CRAFT_KINDS.map((k) => (
+          {CRAFT_OFFERED.map((k) => (
             <Button key={k} className="cb-thing" active={craft === k} title={CRAFT_HINTS[k]} onClick={() => set({ craftKind: k })}>
               <Icon name={k} size={34} />
               <span>{CRAFT_DEFAULTS[k].name}</span>

@@ -12,7 +12,8 @@ import { cardSheetImage } from '../papermill/maps';
 import type { GlueLayer, Layer, Project, TapeLayer } from '../model/types';
 import type { BuiltLayer } from '../build/types';
 import { LayerBuilder, isBuiltLayer, isPieceLayer } from '../build/builder';
-import { ownBuilt, ownLine, tapeTear, type OwnLine } from '../build/ownTear';
+import { ownBuilt, ownLine, tapeTear, type OwnEdge, type OwnLine } from '../build/ownTear';
+import { tapeHoles } from '../build/tapeHoles';
 import { keptPieces } from '../build/keptPiece';
 import { getPiecePool } from '../build/worker/pool';
 import { keptFromWire, keptToWire } from '../build/worker/protocol';
@@ -24,6 +25,7 @@ import { isPins, punctureLayers } from '../craftbox/pins';
 import { GLKit, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type Mat3 } from '../render/glkit';
 import { Renderer, type RenderResult, type ViewState } from '../render/Renderer';
 import { asCut, asRectangle } from '../model/cardShapes';
+import { withHoles } from '../holes/drawn';
 import { exportSize, layoutOf } from '../render/capture/caps';
 import { forFile } from '../render/edgeWarp';
 import { createGluePass } from '../glue/gluePass';
@@ -845,6 +847,8 @@ export class Engine {
     // (a torn card: what lies across its edge tears along a line of its own, build/ownTear.ts)
     const torn = !!cardOutline(project)?.torn;
     const ordered = project.layers.some(isPins) ? [...project.layers.filter(isPins), ...project.layers.filter((l) => !isPins(l))] : project.layers;
+    // (the post came after everything: its ink and dirt lie on whatever stands highest, so it is drawn last)
+    const posted: RenderLayer[] = [];
     for (const layer of ordered) {
       if (!gi.visible(layer)) continue;
       const built = isBuiltLayer(layer) ? this.builder.latest(layer.id) ?? null : null;
@@ -873,8 +877,12 @@ export class Engine {
         placed.push({ fp, box, top: base + elevationMm + thick });
       }
       let rl: RenderLayer = { layer, built, baseHeightMm: base, elevationMm, layerMatrix: m };
+      if (layer.kind === 'craft' && layer.craft === 'post') {
+        posted.push(rl);
+        continue;
+      }
       if (built && torn) rl = this.ownEdge(project, rl, onScreen);
-      else if (torn && layer.kind === 'tape') rl = this.ownTape(project, rl, onScreen);
+      else if (layer.kind === 'tape' && (torn || layer.pokes)) rl = this.ownTape(project, rl, onScreen);
       if (project.crease?.letters && built) layers.push(...this.looseLetters(project, rl));
       else layers.push(rl);
       if (built?.seam) layers.push(seamLayer(rl));
@@ -882,6 +890,7 @@ export class Engine {
       const marks = holed && this.builder.latest(holed.id);
       if (holed && marks) layers.push({ layer: holed, built: marks, baseHeightMm: base, elevationMm, layerMatrix: layerMatrix(holed, marks) });
     }
+    layers.push(...posted);
     const bgImage = project.background.imageAssetId && this.bgImage?.id === project.background.imageAssetId ? this.bgImage.bmp : null;
     // a hole through a folded card: the page behind shows (burn/underPage.ts, loaded only then)
     let underImage: ImageBitmap | null = null;
@@ -907,7 +916,8 @@ export class Engine {
    * rectangle (the interface says so, ui/cardShape/words.ts). From a card that opens nothing sticks out: it could not be shut.
    */
   asDrawn(p: Project): Project {
-    return !this.shapes ? asRectangle(p) : p.opening ? asCut(p) : p;
+    // (holes poked through the card: every way of drawing it looks through them, holes/drawn.ts)
+    return withHoles(!this.shapes ? asRectangle(p) : p.opening ? asCut(p) : p);
   }
   /** Draws cards with a shape, and pieces that stick out. An engine off screen only when its owner is ready for such pictures. */
   shapes = true;
@@ -997,15 +1007,16 @@ export class Engine {
     return { ...rl, layer: hit.layer[1], built: hit.out.built };
   }
 
-  private tapeCache = new WeakMap<Layer, { mk: string; out: ReturnType<typeof tapeTear>; whole?: Layer }>();
-  /** Tape across a torn card edge (build/ownTear.ts tapeTear): paper tape torn on its own line, film whole over the table. As ownEdge, it waits until it lies still. */
+  private tapeCache = new WeakMap<Layer, { mk: string; out: ReturnType<typeof tapeTear>; whole?: Layer; holes: OwnEdge | null }>();
+  /** Tape across a torn card edge (build/ownTear.ts tapeTear): paper tape torn on its own line, film whole over the table. As ownEdge, it waits until it lies still.
+   *  And tape with holes in it (build/tapeHoles.ts), on any card. */
   private ownTape(project: Project, rl: RenderLayer, onScreen: boolean): RenderLayer {
     const l = rl.layer;
     if (l.kind !== 'tape') return rl;
     const mk = `${cardOutline(project)?.key}|${l.seed}|${l.tape}|${l.lengthMm}|${l.widthMm}|${l.laid?.skill}|${l.overEdge}|${project.background.overEdge}|${Array.from(rl.layerMatrix).map((v) => v.toFixed(3)).join(',')}`;
     let hit = this.tapeCache.get(l);
     if (hit?.mk !== mk) {
-      if (onScreen) {
+      if (onScreen && cardOutline(project)?.torn) {
         const now = performance.now(), seen = this.ownSeen.get(l.id);
         if (!seen) this.ownSeen.set(l.id, { sig: mk, since: now - OWN_EDGE_STILL_MS });
         else if (seen.sig !== mk) (seen.sig = mk), (seen.since = now);
@@ -1014,10 +1025,13 @@ export class Engine {
           return rl;
         }
       }
-      this.tapeCache.set(l, (hit = { mk, out: tapeTear(project, l, rl.layerMatrix) }));
+      const out = tapeTear(project, l, rl.layerMatrix);
+      this.tapeCache.set(l, (hit = { mk, out, holes: tapeHoles(project, out === 'whole' ? { ...l, overEdge: 'out' } : l, rl.layerMatrix, out && out !== 'whole' ? out.torn : null) }));
     }
-    if (!hit.out) return rl;
-    if (hit.out === 'whole') return { ...rl, layer: (hit.whole ??= { ...l, overEdge: 'out' }) };
+    const holes = hit.holes ? { ownEdge: hit.holes } : null;
+    if (!hit.out) return holes ? { ...rl, ...holes } : rl;
+    if (hit.out === 'whole') return { ...rl, ...holes, layer: (hit.whole ??= { ...l, overEdge: 'out' }) };
+    if (holes) return { ...rl, ...holes };
     return { ...rl, ownEdge: hit.out.torn };
   }
 
@@ -1361,9 +1375,9 @@ export class Engine {
         if (blob) void startDecode(l.depositId, blob);
       }
       await whenGlitterReady();
-      if (p.opening && p.burn) {
+      if (p.opening && (p.burn || p.pokes)) {
         const under = await this.loadUnder();
-        under.underImage(p, () => this.requestRender());
+        under.underImage(this.asDrawn(p), () => this.requestRender());
         await under.underReady();
       }
       if (needsCandle(p)) await loadCandle();

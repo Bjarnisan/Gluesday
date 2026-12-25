@@ -11,7 +11,8 @@ import type { BuiltPiece } from '../../build/types';
 import { meanColor, pieceSides, sheetHex } from '../../build/pieceColour';
 import { fbm2D } from '../../geometry/noise';
 import { marchingSquares } from '../../geometry/contour';
-import { decodeBurn, hasHoles, sampleBurn } from '../../model/burn';
+import { fireOf, decodeBurn, hasHoles, sampleBurn } from '../../model/burn';
+import { cardHoles } from '../../holes/drawn';
 import { cutAway, distanceTo, keptInside, liesWithin } from '../../geometry/cutAway';
 import { ownEdgeAt } from '../../build/ownTear';
 import { colouredThrough, sidesOf } from '../../model/paperSides';
@@ -533,6 +534,8 @@ export class SceneBuilder {
     this.hotRest = [];
     let topMm = cardThick;
     const inks: Ink3D[] = [];
+    /** Tape and other films do not lift what is glued on after them; the post's ink lies on them all the same. */
+    const films: { top: Parameters<typeof stamp>[1]; cover: Parameters<typeof stamp>[2]; version: string }[] = [];
     const marks = yield* this.peelFilm(input, W, H, ground, used);
     if (marks) sheets.push(marks);
     // (in steep folds the film stands a little clear of the paper: the pieces lie on it, not in it)
@@ -570,13 +573,15 @@ export class SceneBuilder {
         };
         if (rl.layer.kind === 'craft' && rl.built?.craft) {
           const s = rl.built.craft;
+          const posted = rl.layer.craft === 'post';
+          if (posted) for (const f of films) stamp(ground, f.top, f.cover);
           // (a button is not cut in two: beside a card with a shape it is not there, unless it may stick out)
           if (rim && !out && rim.inside(F.e, F.f) < 0) continue;
           const cx = F.e, cy = F.f, far = Math.hypot(Math.max(-s.x0, s.x0 + s.w) * F.sx, Math.max(-s.y0, s.y0 + s.h) * F.sy);
           const site: CraftSite = {
             layer: rl.layer, sprite: s, spriteVersion: rl.built.version, at: [F.a * F.sx, F.b * F.sx, -F.c * F.sy, -F.d * F.sy, F.e, F.f],
             ground: groundAt,
-            version: String(hashSeed(cardThick, project.id, W, H, this.lies, ...(crease ? [crease.key] : []), ...special, ...placed.filter((p) => p.x0 < cx + far && cx - far < p.x1 && p.y0 < cy + far && cy - far < p.y1).map((p) => p.version))),
+            version: String(hashSeed(cardThick, project.id, W, H, this.lies, ...(crease ? [crease.key] : []), ...special, ...placed.filter((p) => p.x0 < cx + far && cx - far < p.x1 && p.y0 < cy + far && cy - far < p.y1).map((p) => p.version), ...(posted ? films.map((f) => f.version) : []))),
           };
           const made = craftSolids(site);
           if (made.length) {
@@ -614,6 +619,7 @@ export class SceneBuilder {
           if (spec.kind !== 'film') stamp(ground, top, coverOf(spec, 0.5 * ground.cell));
           const version = String(hashSeed(key));
           if (spec.kind !== 'film') placed.push({ ...box, version });
+          else films.push({ top, cover: coverOf(spec, 0.5 * ground.cell), version });
           for (let k = 2; k < mesh.position.length; k += 3) if (mesh.position[k] > topMm) topMm = mesh.position[k];
           const material = piece && !spec.decal ? pieceMaterial(rl, piece, spec, F, project.finish.handling ?? 0) : filmMaterial(rl, spec);
           sheets.push({
@@ -987,7 +993,8 @@ export class SceneBuilder {
     const { project } = input;
     const bg = project.background;
     const paper = getPaperType(bg.paper.type);
-    const { rim } = this, toRim = rim ? (u: number, v: number) => rim.inside(u, v) : (u: number, v: number) => Math.min(u, W - u, -v, H + v);
+    // (the edge of a hole that was poked is a cut like the card's own: no fire was there)
+    const { rim } = this, poked = pokedEdge(project), ofCard = rim ? (u: number, v: number) => rim.inside(u, v) : (u: number, v: number) => Math.min(u, W - u, -v, H + v), toRim = poked ? (u: number, v: number) => Math.min(ofCard(u, v), poked(u, v)) : ofCard;
     // (torn as its pieces are: the same two lines, the same thickness between them)
     const lines = this.photo ? rim?.tear : undefined, tear = lines && this.photo!.tear(lines.field, lines.mm, hashSeed(project.id, 'card', 'tear'));
     const spec: SheetSpec = {
@@ -1575,6 +1582,12 @@ const TRACE_MM = 0.2, TRACE_EPS_MM = 0.03;
 function firedRings(project: Project, W: number, H: number, gone: boolean): Ring[] | null {
   const burn = project.burn;
   if (!burn) return null;
+  if (burn.pokes) {
+    // (poked: cut along the very line of each hole)
+    const fire = fireOf(burn), only = { ...project, burn: fire }, holes = pokedRings(project);
+    if (gone) return [...(firedRings(only, W, H, true) ?? []), ...holes];
+    return without(holes, cardRings(only, W, H));
+  }
   const g = decodeBurn(burn);
   if (!g.gone.some((v) => v > 127)) return null;
   const w = Math.max(2, Math.round(W / TRACE_MM)), h = Math.max(2, Math.round(H / TRACE_MM));
@@ -1585,15 +1598,42 @@ function firedRings(project: Project, W: number, H: number, gone: boolean): Ring
   return marchingSquares(field, w, h, 0.5, { minVertices: 6 }).map((r) => rdp(r.map(([x, y]) => [(x / w) * W, (-y / h) * H] as [number, number]), TRACE_EPS_MM)).filter((r) => r.length > 2);
 }
 
+/** The holes that were poked through the card, each its own outline, sheet mm, y up. */
+function pokedRings(project: Project): Ring[] {
+  const { burn, canvas } = project, k = 25.4 / canvas.dpi;
+  return burn?.pokes ? cardHoles(project, burn.pokes, fireOf(burn)).map((q) => q.ring.map(([x, y]): [number, number] => [x * k, -y * k])) : [];
+}
+/** Paper without holes: cut exactly where they lie clear of each other and of its edge, all others traced anew. */
+export function without(holes: Ring[], paper: Ring[]): Ring[] {
+  type Box = ReturnType<typeof bounds>;
+  const apart = (a: Box, b: Box): boolean => a.minX > b.maxX || b.minX > a.maxX || a.minY > b.maxY || b.minY > a.maxY;
+  const box = holes.map((r) => bounds([r])), clear: Ring[] = [], other: { rings: Ring[]; boxes: Box[] }[] = [];
+  holes.forEach((r, i) => {
+    if (box.every((b, j) => j === i || apart(box[i], b)) && liesWithin([r], paper)) return void clear.push(r);
+    // (one that lies in another would count as an island of paper in it: each lot holds only holes that do not meet)
+    let lot = other.find((o) => o.boxes.every((b) => apart(box[i], b)));
+    if (!lot) other.push((lot = { rings: [], boxes: [] }));
+    lot.rings.push(r), lot.boxes.push(box[i]);
+  });
+  return [...other.reduce((left, o) => cutAway(o.rings, left), paper), ...clear];
+}
+/** How far a spot is from the edge of a poked hole (sheet mm, y up), Infinity beyond a millimetre; null: there is none. */
+export function pokedEdge(project: Project): ((x: number, y: number) => number) | null {
+  if (!project.burn?.pokes) return null;
+  const near = fireDistance(pokedRings(project), () => 1, 1);
+  // ("a millimetre" all over the sheet would say that no spot is far enough from an edge for the lattice of a bent card: it was left without one)
+  return (x, y) => { const d = near(x, y); return d < 1 ? d : Infinity; };
+}
+
 /** Where a burnt rim curls in the live view its triangles are no longer than this, mm. */
 const BENT_MM = 0.9;
 /** Beyond this no spot is asked how near the fire was, mm. */
 const FIRE_MM = 8;
 /** How far a spot of the card is from what fire took of it (SheetMaterial.charred), worked out only when it is asked. */
 export function charredBy(project: Project, W: number, H: number): Pick<SheetMaterial, 'charred'> {
-  if (!hasHoles(project.burn)) return {};
+  if (!hasHoles(fireOf(project.burn))) return {};
   let near: ((x: number, y: number) => number) | null = null;
-  return { charred: (x, y) => (near ??= distanceTo(firedRings(project, W, H, true) ?? [], FIRE_MM))(x, y) };
+  return { charred: (x, y) => (near ??= distanceTo(firedRings({ ...project, burn: fireOf(project.burn) }, W, H, true) ?? [], FIRE_MM))(x, y) };
 }
 
 /** Points this near to the fold lie on it, mm; and so far past it a page goes on when only its own edges are asked for. */
@@ -1644,5 +1684,6 @@ export function burntRings(project: Project, W: number, H: number): Ring[] | nul
   const over = (v: number, size: number): number => (v < SLIVER_MM ? -1 : v > size - SLIVER_MM ? size + 1 : v);
   const holes = fired.map((r) => r.map(([x, y]) => [over(x, W), -over(-y, H)] as [number, number]));
   const outline = rimOf(project)?.rings ?? [[[0, 0], [W, 0], [W, -H], [0, -H]]];
+  if (project.burn?.pokes) return without(holes, outline);
   return liesWithin(holes, outline) ? [...outline, ...holes] : cutAway(holes, outline);
 }

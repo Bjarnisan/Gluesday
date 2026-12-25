@@ -32,7 +32,7 @@ import { letteringSources } from '../fonts/lettering';
 import { shapeSources } from './shapes';
 import { applySticker } from './stickerSource';
 import { craftSpec } from '../craftbox/model';
-import { buildCraft, CRAFT_PREVIEW_FACTOR } from '../craftbox/build';
+import { buildCraft, CRAFT_PREVIEW_FACTOR, POST_FACTOR } from '../craftbox/build';
 import { BuildCancelledError, buildPieces, yieldToMain, type BuildPiecesStats } from './pieceJobs';
 import { getPiecePool, registerImageBlob } from './worker/pool';
 import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
@@ -85,7 +85,7 @@ function onItsSheet(project: Project, { fill, look }: PieceSource): FillSpec {
 /** Everything that changes pixels of the built pieces. */
 export function buildKey(project: Project, layer: Layer): string {
   // a craft thing: only its shape, never its place (craftbox/model.ts craftSpec)
-  if (layer.kind === 'craft') return JSON.stringify([craftSpec(project, layer, buildScaleFor(layer)), buildScaleFor(layer), project.canvas.dpi, ...(layer.burn ? [layer.burn] : []), ...(layer.spill ? [layer.spill] : [])]);
+  if (layer.kind === 'craft') return JSON.stringify([craftSpec(project, layer, buildScaleFor(layer)), buildScaleFor(layer), project.canvas.dpi, ...(layer.burn ? [layer.burn] : []), ...(layer.spill ? [layer.spill] : []), ...(layer.pokes ? [layer.pokes] : [])]);
   const look = resolveLook(project, layer);
   const { transform, name, visible, locked, opacity, elevationMm, ...rest } = layer;
   const light = layer.kind === 'text' ? lightKey(project) : null;
@@ -547,7 +547,8 @@ export class LayerBuilder {
     const style = getStyle(project.styleId);
     const look = resolveLook(project, layer, style);
     const full = buildScaleFor(layer);
-    const factor = !preview ? 1 : layer.kind === 'craft' ? CRAFT_PREVIEW_FACTOR : PREVIEW_FACTOR;
+    const post = layer.kind === 'craft' && layer.craft === 'post';
+    const factor = !preview ? (post ? POST_FACTOR : 1) : layer.kind === 'craft' ? CRAFT_PREVIEW_FACTOR : PREVIEW_FACTOR;
     const buildScale = full * factor;
     const canvasPxPerMm = pxPerMm(project.canvas.dpi);
     if (layer.kind === 'craft') {
@@ -565,6 +566,7 @@ export class LayerBuilder {
         const { spillSprite } = await import('./spillPiece');
         craft = spillSprite(craft, { map: layer.spill, buildScale, pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, tag: '' });
       }
+      if (layer.pokes) craft = (await import('./pokePiece')).pokeSprite(craft, { pokes: layer.pokes, buildScale, pxPerMm: canvasPxPerMm, tag: '' });
       return { layerId: layer.id, buildScale, pieces: [], craft, version: `:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
     }
     const ctx: SourceContext = { project, style, pxPerMm: canvasPxPerMm, buildScale, look };
@@ -631,6 +633,9 @@ export class LayerBuilder {
       const bpmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
       pieces.splice(0, pieces.length, ...burnPieces(pieces, { map: layer.burn, buildScale, pxPerMm: bpmm, tag: `b${hashString(layer.burn.data)}` }));
     }
+    // holes poked through it (build/pokePiece.ts, loaded only for a layer that has any)
+    const poked = layer.pokes && { pokes: layer.pokes, buildScale, pxPerMm: canvasPxPerMm, tag: `h${hashString(JSON.stringify(layer.pokes))}` };
+    if (poked) pieces.splice(0, pieces.length, ...(await import('./pokePiece')).pokePieces(pieces, layer, poked));
     // needle and thread round the edge (or the holes it left): loaded only for such a piece
     let seam: import('../craftbox/sprites').Sprite | undefined;
     if (look.glue.type === 'stitched' || layer.pricked) {
@@ -639,6 +644,7 @@ export class LayerBuilder {
       if (spec) seam = (await buildCraft(spec, canvasPxPerMm * buildScale, factor, pool, signal, preview ? 1 : 0)).sprite;
     // (cotton thread burns with the paper it lies on)
     if (seam && layer.burn) seam = (await import('./burnPiece')).burnSprite(seam, { map: layer.burn, buildScale, pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, tag: '' }, true);
+    if (seam && poked) seam = (await import('./pokePiece')).pokeSprite(seam, poked);
     }
     const t3 = nowMs();
     Object.assign(timing, { path: stats.path, piecesMs: t3 - t2, workerMs: stats.workerMs, totalMs: t3 - t0, pieces: pieces.length });
