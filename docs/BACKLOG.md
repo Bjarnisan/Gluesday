@@ -59,13 +59,13 @@ After those: copying the six real cards again, then round 2 of the guessing game
 
 **Next version after 1.0.0** (found 23 Dec while making the release, none of it stops anybody):
 
-- The note after a crash says "It was saved, so nothing was lost" also when something was changed after the save. A change of the last 2.5 seconds is not in the automatic copy; the note should say so.
+- DONE 25 Dec (branch team/next-fixes): the note after a crash said "It was saved, so nothing was lost" also when something had changed after the save. It now says the change after the save or automatic copy is not in it (tests; not walked through with a real crash).
 - DONE, in main, not on GitHub yet: films in ray tracing could keep an old card outline (3eb7a57d). Burn marks on more than one page of a folded card were read through too: each page is painted with its own marks, no fault.
 - First install on a Windows ARM computer (the owner's): every part exists for it, the install itself is not tried by us.
-- DONE 24 Dec: owner, 23 Dec: "I asked the session on my machine to make a PR that enables some AI on ARM machines and let you know when it's done so you can merge it". Pull request 1 (4d92f126) is in main: on a new set-up on an ARM computer start.bat asks about AI selection and cut-out on the processor (first look at a photo 19 to 33 s, then under 1 s a click, up to 9 GB of memory). Picture making still needs an NVIDIA card. Left: a computer that is already set up without AI is not asked (its backend/.venv folder has to go first), the whole install on a new ARM computer, and the cutting mat in a browser there.
+- DONE 24 Dec: owner, 23 Dec: "I asked the session on my machine to make a PR that enables some AI on ARM machines and let you know when it's done so you can merge it". Pull request 1 (4d92f126) is in main: on a new set-up on an ARM computer start.bat asks about AI selection and cut-out on the processor (first look at a photo 19 to 33 s, then under 1 s a click, up to 9 GB of memory). Picture making still needs an NVIDIA card. A computer already set up without AI is now asked once too, and start.bat -Ai asks again (25 Dec, team/next-fixes; dry run only). Left: the whole install on a new ARM computer, and the cutting mat in a browser there.
 - DONE 24 Dec: owner: "can you merge this PR?" (pull request 2: phone photos in HEIC open). The helper turns them into JPEG with Windows' own decoder; New card, imports, paste, Refs, the advent calendar and "Turn a drawing into paper" all take them. Tried with upright, upside-down and lying HEICs: each comes out the right way up. Not tried: a computer without Windows' HEIF Image Extensions (it says what to install).
-- "Turn a drawing into paper": a yellow circle with a thick black outline became one dark grey piece; the green and brown shapes next to it kept their colour. Seen 24 Dec with a made-up drawing, has nothing to do with HEIC.
-- Pillow 13.0.0 and setuptools 78.1.0 in the Python lists have published security notices: look at which touch us and take newer versions. Found while checking pull request 1, older than it.
+- DONE 25 Dec (team/next-fixes): "Turn a drawing into paper" made a yellow circle in a thick black outline one dark grey piece; the soft edge of the line was taken for a brown pen.
+- Security notices, looked up 25 Dec. Pillow 13.0.0: one notice (CVE-2026-137940, ImageMath crash), no fixed version exists; we do not use ImageMath. setuptools 78.1.0: CVE-2025-47273 (PackageIndex download, fixed 78.1.1), CVE-2026-59890 (building source packages, fixed 83.0.0), GHSA-xmj3-9gf7-h52w (old wheel install, fixed 84.1.0); the running app uses none of these. torch 2.11.0 needs setuptools below 82, so 78.1.1 is the step to take: new hashes in requirements.lock.txt and requirements-arm.lock.txt, then install both lists on a test environment and run the AI once. Not done (nothing may be installed here).
 
 ## Running
 
@@ -366,7 +366,7 @@ After those: copying the six real cards again, then round 2 of the guessing game
 | Scissors at Weekend crafter and Master still read a little like a drawn outline; holes too round; no long straight roughing cuts; knife at Daycare looks torn instead of slipped | CUT; opt-in gates G4, G8, G10, G11 |
 | Copies: status texts, AI cut-out re-cut | CUT-108, CUT-110 |
 | Burn: char evenness read by a shader; laser side rendering | CUT |
-| Some cuts cross their own edge: 21 of 8,000 with torn, knife, folded, pinking and deckle, 1 of 18,000 with scissors, mostly Daycare and Kindergarten, often stencil letters | Old: the same ones with the strokes from before CUT-196 and without the safety net. Not looked into; nobody has reported seeing one |
+| Some cuts cross their own edge: 21 of 8,000 with torn, knife, folded, pinking and deckle, 1 of 18,000 with scissors, mostly Daycare and Kindergarten, often stencil letters | Old: the same ones with the strokes from before CUT-196 and without the safety net. Looked at 25 Dec (first 5,300 crowd cuts, Daycare and Kindergarten): 3 cases, each two separate parts of one letter lying over each other; no outline crosses itself and both fill as one. Left as they are: changing them changes how saved cards are cut |
 
 ### Rendering and looks
 
@@ -375,7 +375,7 @@ After those: copying the six real cards again, then round 2 of the guessing game
 | Linear light, high-zoom detail, third dimension of contact shadows for very thin paper | RND-065..067, RND-075, RND-136 |
 | Newspaper prints photos too dark | Check after the realism merge |
 | Edge shadow tint not visible on flat or raised pieces | RND-173 |
-| VHS date stamp too large at the default | RND-095, S |
+| DONE 25 Dec (team/next-fixes): VHS date stamp too large at the default | It was more than half the width of a tall card; now the size a 4:3 picture gives it. Tapes saved before keep their size |
 
 ### Glue, glitter, tape, stickers
 

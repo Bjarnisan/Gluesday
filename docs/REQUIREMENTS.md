@@ -11526,3 +11526,40 @@ Carried by: version 1.0.0 (tag v1.0.0), NFR-156, DOC-288.
 > Can you add a "send error report" button as well
 
 Carried by: UI-124.
+
+## Rows from team/next-fixes, 25 Dec (numbers to be given)
+
+**DOC-NEW-1 · The crash note says what was lost** — *Met* · deduced
+
+- A change made after the last save or automatic copy is not called saved.
+- Source: backlog, next version after 1.0.0.
+- Check: the note's words for a crash with and without a later change.
+- Evidence: `ui/diag/__tests__/diagUi.test.ts`, `diag/__tests__/stepMarker.test.ts`. Not walked through with a real crash.
+
+**CUT-NEW-1 · A drawn colour inside a black line stays its colour** — *Met* · deduced
+
+- "Turn a drawing into paper": the soft edge of a thick black outline is not a second pen.
+- Source: backlog (seen 24 Dec).
+- Check: a yellow sun in a thick black outline gives one yellow piece.
+- Evidence: `drawing/__tests__/vectorize.test.ts`.
+
+**NFR-NEW-1 · A set-up without AI is asked again, once** — *Partly met* · deduced
+
+- start.bat asks an ARM or NVIDIA computer whose helper has no AI whether to add it, once; start.bat -Ai asks again.
+- Source: found with pull request 1.
+- Check: start.ps1 with stand-ins for Python and the answer.
+- Evidence: dry run, 25 Dec. The real install is not tried.
+
+**RND-NEW-1 · The tape date stamp fits a tall card** — *Met* · deduced
+
+- On a card taller than 4:3 the VHS date stamp is no larger than a 4:3 picture of that width makes it. Tapes saved before keep their size.
+- Source: backlog ("VHS date stamp too large at the default", RND-095).
+- Check: stamp width against card width on a tall card, and a stored tape without the mark.
+- Evidence: `render/__tests__/osd.test.ts`.
+
+**UI-NEW-1 · The mode switch answers to arrow keys** — *Met* · deduced
+
+- Arrow keys walk the three answers of "Moving a stuck piece"; Enter or Space picks one; the keys do not move the selected piece.
+- Source: UI-14.
+- Check: focus and the card after arrow keys.
+- Evidence: headless walk on the demo card, 25 Dec: two ArrowRight moved the focus and left the card as it was, Enter picked.
