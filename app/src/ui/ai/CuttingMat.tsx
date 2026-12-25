@@ -313,7 +313,13 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
       .workingBlob()
       .then((b) => segmentPrepare(b, { cacheKey: doc.aiCacheKey }))
       .then(
-        () => live && setPrepState('ready'),
+        () => {
+          if (!live) return;
+          setPrepState('ready');
+          // the subject hint for the first click, fetched now (it takes ~10 s on a processor): a small SAM often ranks
+          // the whole thing below one of its parts, and the hint is what picks the whole
+          if (mattingOk) doc.subjectPrior(() => fetchSubjectMatte(doc)).catch(() => null);
+        },
         (e) => {
           if (!live) return;
           setPrepState('error');
@@ -324,6 +330,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
     return () => {
       live = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc, segOk]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -435,6 +442,15 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
         const prior = wantPrior ? await Promise.race([priorP, new Promise<null>((res) => setTimeout(() => res(null), 4000))]) : null;
         if (ctrl.signal.aborted || doc.session !== s) return;
         chosen = pickCandidate(cands, scores, prior, doc.W, doc.H, s.points[0].x, s.points[0].y);
+        if (wantPrior && !prior) {
+          // the hint came too late: when it is there, pick again, unless the user chose an outline or clicked on since
+          const auto = chosen;
+          void priorP.then((late) => {
+            if (!late || doc.session !== s || s.chosen !== auto || s.points.length !== 1) return;
+            const again = pickCandidate(cands, scores, late, doc.W, doc.H, s.points[0].x, s.points[0].y);
+            if (again !== auto) doc.choose(again);
+          });
+        }
       }
       doc.setCandidates(cands, scores, chosen, { union: isUnion, labels: r.labels });
     } catch (e) {
