@@ -156,7 +156,7 @@ const tint: [number, number, number] = [1, 1, 1], rag = [0, 0, 0, 0];
 const FALL = 1.1;
 
 /** Browns, chars and curls the colour of one pixel; `o` = byte offset in `d`. */
-function colour(d: Uint8ClampedArray | Uint8Array, o: number, f: Field, k: number, w: number, h: number, i: number, j: number, mx: number, my: number, foil: boolean, pxmm: number): void {
+function colour(d: Uint8ClampedArray | Uint8Array, o: number, f: Field, k: number, w: number, h: number, i: number, j: number, mx: number, my: number, foil: boolean, pxmm: number, glued = false): void {
   const dist = f.dist[k];
   if (foil) {
     // kitchen foil does not burn: temper colours and creases
@@ -172,7 +172,8 @@ function colour(d: Uint8ClampedArray | Uint8Array, o: number, f: Field, k: numbe
   }
   if (f.s[k] < 0.03 && dist > RIM_MM) return;
   ragAt(mx, my, rag);
-  const wide = rag[2], sc = rimScorch(f.s[k], dist, wide, noise01(mx, my, 7, 1.6, 2));
+  // (a glued piece over the card: its brown is narrow, and the colour of the paper keeps up to near the edge, as on real dyed and printed paper)
+  const wide = rag[2], sc = rimScorch(glued ? f.s[k] * f.s[k] : f.s[k], glued ? dist * 1.6 : dist, wide, noise01(mx, my, 7, 1.6, 2));
   scorchTint(sc, tint);
   // fibre speckle inside the brown, and along parts of the very edge a hair of pale ash
   const speck = 1 - 0.2 * Math.min(1, Math.max(0, (sc - 0.3) * 3)) * Math.max(0, noise01(mx, my, 13, 0.8, 2) - 0.5) * 2, grain = sc > 0.6 ? charGrain(noise01(mx, my, 15, 0.35, 2), sc) : 1;
@@ -189,7 +190,9 @@ function colour(d: Uint8ClampedArray | Uint8Array, o: number, f: Field, k: numbe
   const roll = Math.min(1.35, Math.max(0.45, (1 + lit * FALL) / Math.sqrt(1 + lit * lit)));
   // (char has a dull shine)
   const shine = sc > 0.8 ? 255 * 0.09 * Math.min(1, Math.max(0, lit)) : 0;
-  for (let c = 0; c < 3; c++) d[o + c] = (d[o + c] * tint[c] * speck * grain * (1 - ash * 0.6) + 90 * ash * 0.6) * roll + shine;
+  // (what is all but burnt has lost its dye: brown black on any colour, not a darker shade of it)
+  const lost = glued ? Math.min(1, Math.max(0, (sc - 0.5) / 0.3)) : 0;
+  for (let c = 0; c < 3; c++) d[o + c] = ((d[o + c] + (200 - d[o + c]) * lost) * tint[c] * speck * grain * (1 - ash * 0.6) + 90 * ash * 0.6) * roll + shine;
 }
 
 export interface BurnOpts {
@@ -240,7 +243,7 @@ export function burnPieces(pieces: BuiltPiece[], o: BurnOpts): BuiltPiece[] {
             for (let c = 0; c < 4; c++) ink.map[q + c] *= 1 - gone;
           }
           if (albedo[q + 3] > 20) paperLeft = true;
-          colour(albedo, q, f, k, w, h, i, j, mx, my, false, o.pxPerMm);
+          colour(albedo, q, f, k, w, h, i, j, mx, my, false, o.pxPerMm, true);
           continue;
         }
         if (f.sdf) {
@@ -265,7 +268,7 @@ export function burnPieces(pieces: BuiltPiece[], o: BurnOpts): BuiltPiece[] {
           if (f.s[k] > STRIP_BURNS || f.dist[k] < STRIP_NEAR_MM) fields[q + 1] = -1;
         }
         if (fields[q] > 0) paperLeft = true;
-        colour(albedo, q, f, k, w, h, i, j, mx, my, !!p.paper.metallic, o.pxPerMm);
+        colour(albedo, q, f, k, w, h, i, j, mx, my, !!p.paper.metallic, o.pxPerMm, true);
       }
     if (!paperLeft) continue;
     let rings = p.rings;

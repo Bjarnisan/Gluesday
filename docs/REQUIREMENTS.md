@@ -2133,6 +2133,13 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: `cut/__tests__/eaten.test.ts`.
 - Evidence: Cards made since carry `burnedAs: 2` (`cut/eaten.ts`); seen 25 Dec in Standard, 3D paper and photos. 3D paper now has the brown too (`three/scene3d/singed.ts`). Missing: char in photos is still a heavy dark band beside real photos.
 
+**CUT-NEW-2 · A hole through paper glued on paper is one charred hole** — *Partly met* (owner: team/next-burnt) · user
+
+- Burnt through a glued piece and the card: what shows of the card between the two edges is black to dark brown with a few scorched strips, not a wide orange ring; the piece keeps its colour up to near its edge. Holes keep their place and size; holes in plain card look as before.
+- Source: owner, 25 Dec, on two pictures of such holes.
+- Check: `burn/__tests__/layered.test.ts`.
+- Evidence: `burn/layered.ts` (drawing only, also for saved cards); seen 25 Dec in Standard, 3D paper and photos. Missing: no lifted or flaked upper edge; the two holes are still not the same size.
+
 ### Superseded in CUT
 
 - **CUT-007 · Eight cut tools, laser and die combined** (deduced) — superseded by CUT-008. Was: Eight cut tools: scissors, craft knife, torn, burned, folded, pinking shears, deckle edge and laser/die cut. Source: work log 1 §3 (CutToolId); work log 8 §2. Note: The die/laser split (CUT-008) makes nine tools. Today's code still matches CUT-007: eight tools with one combined die/laser tool (`app/src/model/cutTools.ts:4-11`).
