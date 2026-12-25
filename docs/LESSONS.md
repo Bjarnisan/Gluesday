@@ -204,7 +204,12 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - The wool measured was about 3.4 mm thick, dull, with ridges about 0.8 of its width apart at some 30 degrees.
 - Wool is no rope: loose strands whose twist drifts and which swell and thin out. Cord is hard and even.
 - From where one looks at a card no single hair is seen. Close up they lie along the thread and lift; they do not stand like bristles.
-- Better skill means finer thread. More is being measured now, from knitting and sewing films.
+- Better skill means finer thread.
+- What makes wool wool is its rim: a soft fur of many very fine hairs that bow off the strand and curl back. A few thick straight hairs make plastic rope. More straight hairs make tinsel. Thin and curved first, then many.
+- Strands and patches differ about a tenth in lightness, not in hue.
+- Sewing floss is the opposite: fibres along the stitch, pressed flat, bright streaks, almost no fur, and it fills its hole.
+- A small child's knot is loose loops with air in them. A tight ball of loops looks crocheted.
+- Look in every view. The wool was right in photos while the everyday view, where the owner works, still had bristles and no plies (26 Dec).
 
 ### 3.7 Kintsugi and holes
 
