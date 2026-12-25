@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
  * Pictures of poked holes (docs/HOLES.md), made with the tool's own code on the demo card, every time the same.
- *   node tests/holes/holePics.mjs --base <url> --out <dir> [--only levels,card,fold] [--views std,three] [--scale 2] [--tag x]
+ *   node tests/holes/holePics.mjs --base <url> --out <dir> [--only levels,card,fold,book] [--views std,three] [--scale 2] [--tag x]
  * levels: a plain card, a column for each skill level (left = the lowest), a row for each tool, and a row of awl holes; half of it through a glued piece.
  * card:   the demo card with a heart pricked round it. fold: a folded card with something on the inside page behind the holes.
+ * book:   that folded card lying shut, open and standing in 3D paper.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -102,7 +103,7 @@ await withDemo({ width: 1300, height: 1000, dpr: 1 }, async ({ page }) => {
     await save('card');
   }
 
-  if (only.includes('fold')) {
+  if (only.includes('fold') || only.includes('book')) {
     await page.evaluate(async (table) => {
       const { foldCard, switchPage } = await import('/src/model/pages.ts');
       let p = structuredClone(window.__first);
@@ -122,6 +123,18 @@ await withDemo({ width: 1300, height: 1000, dpr: 1 }, async ({ page }) => {
       for (let j = 0; j < 7; j++) for (let i = 0; i < 6; i++) window.__poke(900 + 10 * j + i, 0.55, 'punch', 8, [[W * (0.14 + 0.144 * i), H * (0.14 + 0.12 * j)]]);
     });
     await ready(1500);
+    if (only.includes('book')) {
+      await page.evaluate(() => window.__engine.setRenderMode('three'));
+      await ready(1200);
+      for (const pose of ['closed', 'open', 'standing']) {
+        await page.evaluate(async (pose) => (await import('/src/ui/pages/card3d/cardView.ts')).showCard(pose), pose);
+        await page.waitForTimeout(3500);
+        await ready(800);
+        writeFileSync(join(out, `book-${pose}-${tag}.png`), await page.locator('canvas.viewport-canvas').screenshot());
+        log(`book-${pose}`);
+      }
+      return;
+    }
     await save('fold');
     await page.evaluate(async () => {
       const { switchPage } = await import('/src/model/pages.ts');

@@ -117,5 +117,14 @@ await withDemo({ width: 1366, height: 768, dpr: 1 }, async ({ page }) => {
   s = await now();
   rep.check('H11', 'a click on a hole takes it away', s.card < n, s);
   await shot('8-taken-away');
+
+  // 7. a card with nothing on it but holes is no empty card
+  const note = async (pokes) => {
+    await page.evaluate((pokes) => { const st = window.__store.getState(); window.__store.setState({ tool: 'select', selection: [], project: { ...st.project, layers: [], pokes: pokes ? st.project.pokes : undefined } }); }, pokes);
+    await sleep(500);
+    return page.evaluate(() => /More tools are on the/.test(document.body.innerText));
+  };
+  const [full, bare] = [await note(true), await note(false)];
+  rep.check('H12', 'the note "Empty card!" does not cover a card that has holes', !full && bare, { withHoles: full, without: bare });
   rep.done();
 });

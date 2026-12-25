@@ -1290,7 +1290,7 @@ export function Viewport() {
         </div>
       )}
       {/* (not while a drawing tool is in hand: the note would lie over the spot to draw on and swallow the click) */}
-      {project.layers.length === 0 && !project.background.imageAssetId && (!project.opening || project.opening.open === 'front') && !active && !menu && (tool === 'select' || tool === 'pan') && <EmptyState />}
+      {project.layers.length === 0 && !project.pokes && !project.background.imageAssetId && (!project.opening || project.opening.open === 'front') && !active && !menu && (tool === 'select' || tool === 'pan') && <EmptyState />}
       <OrbitLayer />
       {matchOut && (
         <Suspense fallback={null}>
