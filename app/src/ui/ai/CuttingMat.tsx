@@ -120,8 +120,9 @@ const DOUBLE_CLICK_MS = 500;
 /** Notes after a click took something away: they carry an Undo button. */
 const REMOVED_BIT = 'Removed that loose bit.';
 const REMOVED_PART = 'Took away the part you clicked.';
-const REMOVED_BITE = 'Took away a round bit where you clicked (the AI saw no smaller part there).';
-const UNDO_NOTES = new Set([REMOVED_BIT, REMOVED_PART, REMOVED_BITE]);
+const UNDO_NOTES = new Set([REMOVED_BIT, REMOVED_PART]);
+/** A click inside where the AI sees no smaller part: nothing goes (a round hole in somebody's chest is no help). */
+const ONE_THING = 'The AI sees that as one whole thing, so nothing was taken away. Rub out what you do not want with the eraser (E).';
 const WARMING_MSG = 'Warming up the AI — the first selection after starting takes a few seconds…';
 /** Said when a selection takes long. Only a computer with a graphics card for the AI can have it busy with another job. */
 const slowMsg = (warming: boolean): string => {
@@ -475,20 +476,24 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
       if (ctrl.signal.aborted) return;
       const masks = await Promise.all(r.masks.slice(0, 3).map((b) => b64PngToMask(b, doc.W, doc.H)));
       if (ctrl.signal.aborted) return;
-      const { part, bite } = partToRemove(doc.mask, masks.map((m) => m.data), r.scores.slice(0, 3), p.x, p.y);
+      const part = partToRemove(doc.mask, masks.map((m) => m.data), r.scores.slice(0, 3), p.x, p.y);
+      if (!part) {
+        setNote(ONE_THING);
+        return;
+      }
       let n = 0, all = 0;
       for (let i = 0; i < part.length; i++) {
         if (part[i]) n++;
         if (doc.mask.data[i] >= 128) all++;
       }
       if (n < all * 0.001) {
-        setNote('Almost nothing came off there. To take away a thin edge, paint it off with the eraser (E).');
+        setNote('Almost nothing came off there. To take away a thin edge, rub it out with the eraser (E).');
         return;
       }
-      op(bite ? 'Remove a round bit' : 'Remove a part', (d) => {
+      op('Remove a part', (d) => {
         for (let i = 0; i < part.length; i++) if (part[i]) d.mask.data[i] = 0;
       });
-      setNote(bite ? REMOVED_BITE : REMOVED_PART);
+      setNote(REMOVED_PART);
     } catch (e) {
       if (isAbort(e)) return;
       setAiError(errorMessage(e));

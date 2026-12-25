@@ -11629,3 +11629,10 @@ Carried by: UI-124.
 - Source: UI-14.
 - Check: focus and the card after arrow keys.
 - Evidence: headless walk on the demo card, 25 Dec: two ArrowRight moved the focus and left the card as it was, Enter picked.
+
+**UI-126 · Unwanted parts of a selection go with one click** — *Met* · user
+
+- On the cutting mat a plain click outside the selection adds what is there; a click on a selected part takes away that part and nothing else. A loose bit goes at once, without the AI. For the rest the AI is asked about that one click alone; the smallest outline it is fairly sure of is cut out, never more than half of the selection. Where it sees only the whole thing, nothing is taken away and the note names the eraser. Each is one undo step, and the note has an Undo button.
+- Source: owner, 25 Dec: "Can you work a bit on the UI to make it easier to modify the selection and remove unwanted parts?"
+- Check: select a subject in a photo, click a selected part: more than half stays, nothing is added, Ctrl+Z gives it back.
+- Evidence: 25 Dec, `tests/ui/matclicks.mjs` (pretend AI) at 1280 x 720 and 1024 x 700, and `tests/ui/matreal.mjs` with the real AI on the five sample photos, all passed; `ai/maskOps.test.ts`. Not good yet: a part of a person or an animal is often not seen as a part, so the eraser is needed there.

@@ -7,7 +7,7 @@
  *
  * Run it from app/ after `npm run build`. --no-matting hides the subject finder (as on a computer without it). For each inside
  * click it checks: more than half of the selection is left, nothing was added, and something under the click went (or the
- * mat said that almost nothing came off). It prints how far from the click the farthest removed pixel lies, as a share of the
+ * mat said that nothing or almost nothing did). It prints how far from the click the farthest removed pixel lies, as a share of the
  * selection's diagonal. Each inside click is undone (and that is checked) before the next. Exit code 1 on any FAIL.
  */
 import { chromium } from 'playwright-core';
@@ -186,7 +186,7 @@ try {
       await busy(page);
       await sleep(300);
       const c = await page.evaluate(compare, pt);
-      const nothing = /Almost nothing/.test(c.note);
+      const nothing = /[Nn]othing (came|was)/.test(c.note);
       const tag = `${name} ${where}`;
       check(`${tag}: more than half is left`, c.left > 0.5, `${(c.left * 100).toFixed(1)} %`);
       check(`${tag}: nothing added`, c.added === 0, `${c.added} px`);
