@@ -192,13 +192,13 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
 }
 
 /** What is seen through a needle hole, and the torn paper round it; linear. */
-const UNDER = [0.016, 0.012, 0.009] as const, TORN_LIP = [0.76, 0.71, 0.6] as const;
+const UNDER = [0.12, 0.092, 0.07] as const, TORN_LIP = [0.76, 0.71, 0.6] as const;
 /** holes: of a sewn thing, the needle's holes (dark) and the torn paper round them (lip), as shapes lying on what is sewn. */
 type Yarns = Map<Solid3D, ReturnType<typeof yarnMeshes> & { look: YarnLook; holes?: { dark: Flat; lip: Flat } }>;
 type Flat = Pick<RtMesh, 'positions' | 'normals' | 'indices'>;
 
 function holeMeshes(holes: readonly NeedleShape[], to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number): { dark: Flat; lip: Flat } {
-  const made = () => ({ p: [] as number[], i: [] as number[] }), dark = made(), lip = made();
+  const made = () => ({ p: [] as number[], n: [] as number[], i: [] as number[] }), dark = made(), lip = made();
   const add = (m: ReturnType<typeof made>, [x, y]: readonly [number, number], up: number): number => {
     const [X, Y] = to(x, y);
     m.p.push(X, Y, ground(X, Y) + up);
@@ -207,8 +207,14 @@ function holeMeshes(holes: readonly NeedleShape[], to: (x: number, y: number) =>
   for (const h of holes) {
     const n = h.ring.length;
     const mid: [number, number] = [h.ring.reduce((s, q) => s + q[0], 0) / n, h.ring.reduce((s, q) => s + q[1], 0) / n];
-    const c = add(dark, mid, 0.09), first = dark.p.length / 3;
-    for (const q of h.ring) add(dark, q, 0.09);
+    // (a shallow bowl, its walls turned inward, so that the light finds an edge: not a flat disc)
+    const c = add(dark, mid, 0.035), first = dark.p.length / 3;
+    dark.n.push(0, 0, 1);
+    for (const q of h.ring) {
+      add(dark, q, 0.095);
+      const [X, Y] = to(mid[0], mid[1]), [U, V] = to(q[0], q[1]), far = Math.hypot(X - U, Y - V) || 1;
+      dark.n.push((0.6 * (X - U)) / far, (0.6 * (Y - V)) / far, 0.8);
+    }
     for (let k = 0; k < n; k++) dark.i.push(c, first + k, first + ((k + 1) % n));
     if (h.lip <= 0) continue;
     const base = lip.p.length / 3;
@@ -222,7 +228,7 @@ function holeMeshes(holes: readonly NeedleShape[], to: (x: number, y: number) =>
       lip.i.push(a, a + 1, b + 1, a, b + 1, b);
     }
   }
-  const flat = (m: ReturnType<typeof made>): Flat => ({ positions: Float32Array.from(m.p), normals: Float32Array.from(m.p, (_, k) => (k % 3 === 2 ? 1 : 0)), indices: Uint32Array.from(m.i) });
+  const flat = (m: ReturnType<typeof made>): Flat => ({ positions: Float32Array.from(m.p), normals: m.n.length ? Float32Array.from(m.n) : Float32Array.from(m.p, (_, k) => (k % 3 === 2 ? 1 : 0)), indices: Uint32Array.from(m.i) });
   return { dark: flat(dark), lip: flat(lip) };
 }
 

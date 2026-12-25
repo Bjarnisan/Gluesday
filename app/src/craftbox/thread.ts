@@ -4,7 +4,7 @@
  * the export, the films, fire and the candle treat it as they treat those.
  */
 import { Canvas, hexRgb, noise, rng, type Sprite } from './sprites';
-import { needleShape, paintHole, paintNeedleHole, type NeedleShape } from './holes';
+import { holeOver, needleShape, paintHole, paintNeedleHole, type NeedleShape } from './holes';
 import { sew, type Sewing, type Thread } from './stitches';
 import type { StitchKind } from '../model/types';
 
@@ -37,27 +37,34 @@ const smooth = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** Version 2: a hole is a little wider than what goes through it, mm. */
-const holeWide = (spec: ThreadSpec): number => spec.sizeMm * (1.2 - 0.2 * spec.skill);
-/** Version 2: a torn-together pair is painted as before, only smaller. */
-const TORN = 0.6;
+/** Version 2: a hole is little wider than what goes through it, mm across. */
+const holeWide = (spec: ThreadSpec): number => spec.sizeMm * holeOver(spec.skill);
 
-/** The outlines of the needle holes of version 2 sewing as seen from the front, mm around the layer's origin: a photo makes them of real dark and torn paper. */
-export function needleHoles(spec: ThreadSpec, ppm: number): NeedleShape[] {
-  return sewingOf(spec, ppm).holes.map((h, i) => {
+/** The way the thread leaves a hole (radians): along the stitch that has it for an end. */
+function pull(sewing: Sewing, x: number, y: number): number {
+  for (const s of sewing.stitches)
+    for (const [a, b] of [[s.a, s.b], [s.b, s.a]]) if (Math.hypot(a[0] - x, a[1] - y) < 0.3) return Math.atan2(b[1] - a[1], b[0] - a[0]);
+  return 0;
+}
+
+function outlines(spec: ThreadSpec, sewing: Sewing): NeedleShape[] {
+  return sewing.holes.map((h, i) => {
     if (!h.to) {
-      const s = needleShape(holeWide(spec), spec.skill, spec.seed + 101 * i);
+      const s = needleShape(holeWide(spec), spec.skill, spec.seed + 101 * i, pull(sewing, h.x, h.y));
       return { ...s, ring: s.ring.map(([x, y]): [number, number] => [h.x + x, h.y + y]) };
     }
     // (a slit torn from one hole into the other: a half ring round each end)
-    const [bx, by] = h.to, along = Math.atan2(by - h.y, bx - h.x), R = 1.3 * TORN * h.r;
+    const [bx, by] = h.to, along = Math.atan2(by - h.y, bx - h.x), R = 0.28 * holeWide(spec);
     const ring = Array.from({ length: 24 }, (_, k): [number, number] => {
-      const far = k < 12, a = along + (far ? -0.5 : 0.5) * Math.PI + ((k % 12) / 11) * Math.PI, q = R * (1 + 0.25 * Math.sin(5.3 * k + i));
+      const far = k < 12, a = along + (far ? -0.5 : 0.5) * Math.PI + ((k % 12) / 11) * Math.PI, q = R * (1 + 0.22 * Math.sin(5.3 * k + i));
       return [(far ? bx : h.x) + Math.cos(a) * q, (far ? by : h.y) + Math.sin(a) * q];
     });
     return { ring, lipMm: 0.2, lip: 0.8 };
   });
 }
+
+/** The outlines of the needle holes of version 2 sewing as seen from the front, mm around the layer's origin: a photo makes them of real dark and torn paper. */
+export const needleHoles = (spec: ThreadSpec, ppm: number): NeedleShape[] => outlines(spec, sewingOf(spec, ppm));
 
 /** The holes and thread of a spec, in mm around the layer's origin (also what the needle's animation follows). */
 export function sewingOf(spec: ThreadSpec, ppm: number): Sewing {
@@ -232,7 +239,8 @@ export function threadSprite(spec: ThreadSpec, ppm: number, fine = 1): Sprite {
   const cv = new Canvas(px0, py0, Math.max(2, Math.ceil(x1 * ppm) - px0), Math.max(2, Math.ceil(y1 * ppm) - py0), ppm);
   cv.fine = fine;
   const wide = holeWide(spec);
-  holes.forEach((h, i) => (spec.v === 2 && !h.to ? paintNeedleHole(cv, h.x, h.y, wide, spec.skill, spec.seed + 101 * i) : paintHole(cv, h.x, h.y, spec.v === 2 ? TORN * h.r : h.r, h.to, (i % 61) + 1, back ? 1.5 : 1)));
+  if (spec.v === 2) for (const h of outlines(spec, sewing)) paintNeedleHole(cv, back ? { ...h, ring: h.ring.map(([x, y]): [number, number] => [-x, y]) } : h);
+  else holes.forEach((h, i) => paintHole(cv, h.x, h.y, h.r, h.to, (i % 61) + 1, back ? 1.5 : 1));
   const zbuf = new Float32Array(cv.n);
   const bot = new Float32Array(cv.n);
   const colour = hexRgb(spec.color) as Rgb;
