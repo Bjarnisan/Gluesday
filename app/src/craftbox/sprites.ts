@@ -668,7 +668,7 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
         cv.top[i] = h;
         cv.bot[i] = lift + (rr / ppm) * (1 - round) * 0.5;
         cv.op[i] = Math.max(cv.op[i], cov);
-        cv.occ[i] = four ? 0.66 + 0.34 * smooth(0, 0.8, ply) : soft ? 0.6 + 0.4 * Math.pow(ridge, 0.6) * (0.4 + 0.6 * round) : 0.66 + 0.34 * Math.pow(ridge, 0.5) * (0.5 + 0.5 * round);
+        cv.occ[i] = four ? 0.76 + 0.24 * smooth(0, 0.9, ply) : soft ? 0.6 + 0.4 * Math.pow(ridge, 0.6) * (0.4 + 0.6 * round) : 0.66 + 0.34 * Math.pow(ridge, 0.5) * (0.5 + 0.5 * round);
         cv.gloss[i] = soft ? 0 : 0.06;
         cv.rough[i] = soft ? 0.9 : 0.7;
         cv.wrap[i] = soft ? 0.72 : 0.45;
@@ -678,7 +678,7 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
         let nx = ty * ac + tx * al, ny = -tx * ac + ty * al;
         if (four) {
           // (away from the middle of the ply it is in, along the way the plies are stacked)
-          const ga = 1 / (1.05 * it.sizeMm), gc = 2 / (Math.PI * (rr / ppm)), g = Math.hypot(ga, gc), lean = ((2 * u - 1) * 0.48 * round) / g;
+          const ga = 1 / (1.05 * it.sizeMm), gc = 2 / (Math.PI * (rr / ppm)), g = Math.hypot(ga, gc), lean = ((2 * u - 1) * 0.48 * round * smooth(0, 0.6, ply)) / g;
           nx = ty * ac + lean * (ga * tx + gc * ty);
           ny = -tx * ac + lean * (ga * ty - gc * tx);
         }
@@ -745,7 +745,7 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
       // (four soft tufts, one a ply, each a bunch of fine fibres going much the same way)
       for (let q = 0; q < 4; q++) {
         const way = Math.atan2(dy, dx) + (q - 1.5) * 0.28 + (rand() - 0.5) * 0.3, long = it.sizeMm * (0.45 + 0.65 * rand()), across = (q - 1.5) * r * 0.34;
-        for (let k = 0; k < 22; k++) hair(rand, end[0] - x0 - dy * (across + (rand() - 0.5) * r * 0.25) - dx * r * 0.6, end[1] - y0 + dx * (across + (rand() - 0.5) * r * 0.25) - dy * r * 0.6, way + (rand() - 0.5) * 0.35, long * (0.6 + 0.6 * rand()) + 0.3, (r / ppm) * (0.3 + rand()), 0.3 + rand() * 0.3, 0.8 + rand() * 0.7, 0.5);
+        for (let k = 0; k < 16; k++) hair(rand, end[0] - x0 - dy * (across + (rand() - 0.5) * r * 0.25) - dx * r * 0.6, end[1] - y0 + dx * (across + (rand() - 0.5) * r * 0.25) - dy * r * 0.6, way + (rand() - 0.5) * 0.35, long * (0.6 + 0.6 * rand()) + 0.3, (r / ppm) * (0.3 + rand()), 0.25 + rand() * 0.25, 0.8 + rand() * 0.7, 1.3);
       }
     }
   // (new yarn is furrier; a yarn of 1.0.0 stays as it was)
