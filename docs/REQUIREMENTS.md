@@ -2142,19 +2142,19 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/raytrace/shape/bend.ts`, `app/src/raytrace/shape/life.ts` (much, CALM, SOFT), `app/src/three/scene3d/build.ts` (layDown), `app/src/three/scene3d/heightfield.ts` (runOut, clearOf). Tests: `bend.test.ts`, `clearOf.test.ts`. Measured on one card at Weekend crafter, real | before | now: unevenness of a piece over 1.5 to 4 mm 1.65 | 2.79 | 1.79 %, over 4 to 12 mm 2.27 | 3.41 | 2.42 %; shadow at half of the edge 1.0 | 0.8 | 0.9 mm. Not met yet: shadow wider than 2.5 mm at 2 | 19 | 15 % of the edge, and the folds are fainter than the real ones.
 - Note: Only in photos; 3D paper follows. The card itself has no bends of this kind: all views share one sheet. The angles are by eye, from five real collages.
 
-**CUT-NEW-1 · In a photo a few hand-glued pieces are folded once like a roof** — *Met* (owner: team/next-edges) · deduced
+**CUT-208 · In a photo a few hand-glued pieces are folded once like a roof** — *Met* (owner: team/next-edges) · deduced
 
 - Here and there a cut piece has one straight sharp line across its middle and two flat faces with clearly different light. About 2 in 10 such pieces at Daycare, 1 in 10 at Weekend crafter, few at Master, none at God-like. Never a torn piece, foam pads, or a piece narrower than 14 mm. Such a piece has no loose tips besides.
 - Source: owner's list after the guessing game (23 Dec): pieces with one fold like a roof; real photo, reference 08 kids-cutout-collage-flowers (2 of 5 triangles folded).
 - Evidence: `app/src/raytrace/shape/bend.ts` (roof), `life.ts`. Test: `bend.test.ts`. Angles and shares by eye.
 
-**CUT-NEW-2 · In a photo a torn edge has hairs standing out past it** — *Met* (owner: team/next-edges) · user
+**CUT-209 · In a photo a torn edge has hairs standing out past it** — *Met* (owner: team/next-edges) · user
 
 - Pulled fibres stand out past the edge of a tear, in furry and bare lengths, more on coarse papers, no two sheets alike. Cut edges do not have them; washi has its own.
 - Source: owner's list after the guessing game: "The small hairs in 2 look more realistic".
 - Evidence: `app/src/raytrace/shape/edges.ts` (fur), `look.ts` (furOf). Test: `tornHairs.test.ts`. Measured on three real tears (reference 03 tear-profile); amounts per paper by eye.
 
-**CUT-NEW-3 · In a photo a handled card has a crushed corner now and then** — *Met* (owner: team/next-edges) · user
+**CUT-210 · In a photo a handled card has a crushed corner now and then** — *Met* (owner: team/next-edges) · user
 
 - About 3 in 10 corners of a card made at Weekend crafter are rounded much further and ragged; fewer at Master; none at God-like or on a card never handled.
 - Source: owner's list after the guessing game: "Some of the corners are ruined while the paper in 1 is a bit too perfect".
