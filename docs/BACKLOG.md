@@ -79,7 +79,7 @@ In order: what makes the finished card look more real, then faults, then ease of
 | Pieces printed as "silhouette" drop their marks in every view (seen 23 Dec, not re-checked). | build | small | Pen lines stay |
 | About 1 in 120 Daycare pieces has a sliver hanging by almost nothing. Needs a version mark. | cut/snips.ts | small | No impossible slivers |
 | On a card with a shape (seen 23 Dec, not re-checked): glue and glitter cross burnt holes, white specks at a burnt rim, standing hearts balance on their tips, no slit shadow. Start after `team/next-burnt`. | burn, three/scene3d | middle | Burnt shaped cards look right |
-| Holes: the punched dot does not fall on the desk, the collar is painted and not bent, 3D paper and photos show the table through one page of an open card, its PDF was never looked at (docs/HOLES.md). | holes | middle | Holes that look the same everywhere |
+| Holes: the punched dot does not fall on the desk, the rim is bent paper only in the photo (3D paper and Ray traced while one works show it lit but flat), 3D paper and photos show the table through one page of an open card, its PDF was never looked at (docs/HOLES.md). | holes | middle | Holes that look the same everywhere |
 | The picture gate of the normal view and its tape part are old and may no longer catch a fault. Look at old against new before saving anew. | app/tests/zoom | middle | Changes to the look are caught |
 | Security notice: setuptools 78.1.0 to 78.1.1 in both lock files, then one AI run. Needs a download. | backend | small | A known hole closed |
 

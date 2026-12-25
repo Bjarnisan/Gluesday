@@ -153,8 +153,9 @@ function poked(q: Poke, paper: FormPaper, detail: FormDetail, limit?: Limit): Ho
   });
 
   // the dent: about as wide again as the hole, broader on the side the tool leaned to
-  const soft = film ? 1.2 : 1, deep = Math.min(0.72 * (room - t), 0.1 + 0.26 * r) * (0.75 + 0.35 * c) * soft, wide = (0.1 + (pencil ? 0.34 : 0.45) * r) * (0.85 + 0.3 * c);
-  const reach = Math.max(...corners.map((p) => p.h + p.slit)) + Math.max(0.8, Math.min(3, 4 * wide));
+  const soft = film ? 1.2 : 1, deep = Math.min(0.8 * (room - t), pencil ? 0.1 + 0.26 * r : 0.13 + 0.34 * r) * (0.75 + 0.35 * c) * soft, wide = (0.12 + (pencil ? 0.36 : 0.62) * r) * (0.85 + 0.3 * c);
+  // (nobody holds a point quite upright: the dent lies to one side of the opening, less so in a sure hand. It runs out to nothing before the patch ends)
+  const lean = (0.25 + 0.6 * c ** 0.7) * Math.sqrt(uLean), reach = Math.max(...corners.map((p) => p.h + p.slit)) + clamp(4.2 * wide * (1 + 0.7 * lean), 0.8, 4.5);
   const seed = (q.n ^ (layer * 7919)) % 99991, rough = 0.35 + 0.65 * c;
   // small wrinkles that run outwards: from the corners, and a few of their own
   const folds = [...corners.map((p) => ({ a: p.a + (u() - 0.5) * 0.12, h: (p.slit > 0 ? -1 : 0.6) * (0.35 + 0.65 * u()), w: 0.1 + 0.1 * u(), long: (0.5 + 0.9 * u()) * (0.4 + r), way: (u() - 0.5) * 0.5 })),
@@ -198,16 +199,16 @@ function poked(q: Poke, paper: FormPaper, detail: FormDetail, limit?: Limit): Ho
     return { most, ins, down, fold };
   });
   const look = (T: Float32Array, most: number, s: number): number => { const v = clamp((s / most) * STEPS, 0, STEPS - 1e-3), i = Math.floor(v); return T[i] + (T[i + 1] - T[i]) * (v - i); };
-  const leanAt = (a: number): number => 1 + (0.25 + 0.4 * c) * uLean * Math.cos(a - aLean);
+  const leanAt = (a: number): number => 1 + lean * Math.cos(a - aLean);
 
   /** Where a bit of paper goes that lay at `rho` in the direction `a`. */
   const put = (a: number, rho: number, h: number, k: number, out: Float32Array, o: number): void => {
     let fold = 1;
-    const L = leanAt(a), D = deep * L * (1 + 0.35 * rough * fbm2D(1.5 * Math.cos(a) + 20, 1.5 * Math.sin(a), seed + 5, 1, 2)), W = wide * (0.55 + 0.45 * L);
+    const L = leanAt(a), D = deep * L * (1 + 0.35 * rough * fbm2D(1.5 * Math.cos(a) + 20, 1.5 * Math.sin(a), seed + 5, 1, 2)), W = wide * (0.3 + 0.7 * L);
     let x = rho * Math.cos(a), y = rho * Math.sin(a), z = 0;
     const d = rho - h;
     if (d >= 0) {
-      const f = 1 - smooth(0.55 * (reach - h), reach - h, d);
+      const f = 1 - smooth(0.2 * (reach - h), reach - h, d);
       z = -D * Math.exp(-d / W) * f;
       for (const e of folds) {
         const v = turnBetween(a, e.a + e.way * (d / (0.5 + r))) / (e.w * (1 + 0.5 / (0.4 + rho)));

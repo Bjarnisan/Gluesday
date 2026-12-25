@@ -4,11 +4,12 @@ import type { Project } from '../../model/types';
 import { shadeSheet } from '../../holes/shadeSheet';
 
 export class HoleShade {
-  readonly mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }));
+  /** Empty while there is nothing to show. */
+  readonly root = new THREE.Group();
+  private readonly mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }));
   private of: unknown = null;
 
   constructor() {
-    this.mesh.visible = false;
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = -1;
   }
@@ -21,8 +22,9 @@ export class HoleShade {
     const { mesh } = this;
     mesh.material.map?.dispose();
     mesh.geometry.dispose();
-    mesh.visible = !!s;
+    this.root.clear();
     if (!s) return true;
+    this.root.add(mesh);
     const g = (mesh.geometry = new THREE.BufferGeometry());
     // (y is up here, so the triangles turn round)
     g.setAttribute('position', new THREE.BufferAttribute(s.positions.map((v, i) => (i % 3 === 1 ? -v : v)), 3));

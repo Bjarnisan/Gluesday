@@ -175,7 +175,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.three.info.autoReset = false;
     this.world.matrixWorldAutoUpdate = false;
     this.world.add(this.sheets.group);
-    this.world.add(this.holeShade.mesh);
+    this.world.add(this.holeShade.root);
     this.world.add(this.table.mesh);
     this.world.add(this.work.group);
     this.world.add(this.desk.group);

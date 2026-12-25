@@ -19,6 +19,8 @@ const MOST = 1_600_000;
 const UNDER = 0.03, SUNK = 0.0015;
 /** Sides of the round hole that is cut out for a patch. */
 const SIDES = 96;
+/** So far from the edge of its sheet a dent runs out, mm. */
+const EDGE_MM = 0.9;
 const FIBRE_MM = 0.012;
 /** So many shades of graphite. */
 const GREYS = 24;
@@ -65,6 +67,31 @@ function sidesOf(all: readonly { id: string; h: PlacedHole }[], i: number): Side
     const c = D / 2 + (h.poke.d ** 2 - o.h.poke.d ** 2) / (8 * D);
     if (c <= 0) return null;
     out.push({ of: k, nx: x / D, ny: y / D, c });
+  }
+  return out;
+}
+
+const smoothly = (v: number): number => { const t = Math.min(1, Math.max(0, v)); return t * t * (3 - 2 * t); };
+
+/** Where the sheet ends near a hole, as straight lines (n · p <= c from its middle, mm): so many that all that is left within them is sheet. `open`: nearer than this it is the hole's own business. */
+function edgesNear(is: (x: number, y: number) => boolean, h: PlacedHole, wide: number, open: number): { nx: number; ny: number; c: number }[] {
+  const N = 144, out: { nx: number; ny: number; c: number }[] = [], ends = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * 2 * Math.PI, nx = Math.cos(a), ny = Math.sin(a);
+    let r = open;
+    if (!is(h.x + r * nx, h.y + r * ny)) { ends[i] = Infinity; continue; }
+    while (r < wide && is(h.x + (r + 0.12) * nx, h.y + (r + 0.12) * ny)) r += 0.12;
+    ends[i] = r < wide ? r - 0.2 : Infinity;
+  }
+  for (let n = 0; n < 12; n++) {
+    let best = -1, c = Infinity;
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * 2 * Math.PI, held = out.reduce((v, e) => { const d = e.nx * Math.cos(a) + e.ny * Math.sin(a); return d > 1e-6 ? Math.min(v, e.c / d) : v; }, Infinity);
+      if (ends[i] < held - 0.02 && ends[i] < c) { best = i; c = ends[i]; }
+    }
+    if (best < 0) break;
+    const a = (best / N) * 2 * Math.PI;
+    out.push({ nx: Math.cos(a), ny: Math.sin(a), c });
   }
   return out;
 }
@@ -159,7 +186,7 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
   for (const [index, { id, h }] of all.entries()) {
     yield;
     const sides = sidesOf(all, index);
-    const M = h.m, det = M[0] * M[3] - M[1] * M[2];
+    const M = h.m, det = M[0] * M[3] - M[1] * M[2], size = Math.sqrt(Math.abs(det));
     const near = (m: RtMesh, i: number, by: number): boolean => { const a = 3 * m.indices[i], b = 3 * m.indices[i + 1], c = 3 * m.indices[i + 2], P = m.positions; return Math.max(P[a], P[b], P[c]) > h.x - by && Math.min(P[a], P[b], P[c]) < h.x + by && Math.max(P[a + 1], P[b + 1], P[c + 1]) > h.y - by && Math.min(P[a + 1], P[b + 1], P[c + 1]) < h.y + by; };
     const face = (m: RtMesh, i: number): number => (m.normals[3 * m.indices[i] + 2] + m.normals[3 * m.indices[i + 1] + 2] + m.normals[3 * m.indices[i + 2] + 2]) / 3;
     const top = new Ground(first), low = new Ground(first), wide = REACH(h);
@@ -176,7 +203,12 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
     const under = low.at(h.x, h.y), taped = filmy(meshes[mid.from]), thick = taped ? 0.06 : Math.max(0.05, under ? mid.z - under.z : materials[meshes[mid.from].material].thicknessMm);
     const back = h.poke.b === 1, paperOf = (o: PlacedHole) => ({ thickMm: thick, roomMm: Math.max(0, mid.z) * (o.poke.b === 1 ? 3 : 1), grain: o.grain, fibreMm: o.fibreMm, fuzz: o.fuzz, film: o.film });
     // (lines between neighbours, in the frame of this hole; a hair too far, so that the two patches surely meet)
-    const cell = sides.map((s) => [M[0] * s.nx + M[2] * s.ny, M[1] * s.nx + M[3] * s.ny, s.c + 0.006] as const);
+    const cell = sides.map((s) => [M[0] * s.nx + M[2] * s.ny, M[1] * s.nx + M[3] * s.ny, s.c + 0.035] as [number, number, number]);
+    // the patch ends where the sheet does: straight lines just inside its edge, the nearest first. (A hole that goes over the edge takes the edge with it)
+    const edges = edgesNear((x, y) => !!(top.at(x, y) ?? low.at(x, y)), h, wide, 0.8 * h.poke.d * size + 0.15);
+    for (const e of edges) cell.push([M[0] * e.nx + M[2] * e.ny, M[1] * e.nx + M[3] * e.ny, e.c]);
+    /** The dent runs out before the edge. */
+    const inside1 = (x: number, y: number): number => { let v = 1; for (const e of edges) v = Math.min(v, smoothly((e.c - (x - h.x) * e.nx - (y - h.y) * e.ny) / EDGE_MM)); return v; };
     const limit: Limit | undefined = cell.length ? (a) => { let v = 1e9; for (const [x, y, c] of cell) { const d = x * Math.cos(a) + y * Math.sin(a); if (d > 1e-6) v = Math.min(v, c / d); } return v; } : undefined;
     const form = holeForm(h.poke, paperOf(h), detailOf(h, share), limit);
     const near2 = sides.map((s) => {
@@ -196,15 +228,19 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
         const [sx, sy] = world(n.was[2 * i], n.was[2 * i + 1]), s = on.at(sx, sy) ?? other.at(sx, sy), [x, y] = world(n.pos[3 * i], n.pos[3 * i + 1]);
         spots.push(s);
         w.pos[3 * i] = x; w.pos[3 * i + 1] = y;
-        const flat = (s?.z ?? mid.z + dz), way = others(sx, sy);
-        w.pos[3 * i + 2] = Math.max(way ? Math.min(0.01, flat) : -1e9, flat + up(n.pos[3 * i + 2]) - dz + way + (i < n.cols ? sunk : 0));
+        const flat = (s?.z ?? mid.z + dz), calm = edges.length ? inside1(sx, sy) : 1, way = calm * others(sx, sy), less = calm < 1 ? (calm - 1) * (back ? -1 : 1) * form.dent(n.was[2 * i], n.was[2 * i + 1]) : 0;
+        w.pos[3 * i + 2] = Math.max(way ? Math.min(0.01, flat) : -1e9, flat + up(n.pos[3 * i + 2]) + less - dz + way + (i < n.cols ? sunk : 0));
       }
       const nor = normalsOf(w);
       if (det < 0) for (let i = 0; i < nor.length; i++) nor[i] = -nor[i];
       return { pos: w.pos, nor, spots };
     };
     // the round hole for the patch
-    const poly = Array.from({ length: SIDES }, (_, i) => { const a = ((det < 0 ? SIDES - i : i) / SIDES) * 2 * Math.PI, R = Math.min(form.reach * (1 - UNDER), limit?.(a) ?? 1e9); return world(R * Math.cos(a), R * Math.sin(a)); });
+    // (its corners are corners of the patch, or a hair within them: so nothing is cut away that the patch does not cover)
+    const rim = form.front, poly = Array.from({ length: SIDES }, (_, i) => {
+      const k = Math.floor(((det < 0 ? SIDES - 1 - i : i) * rim.cols) / SIDES), x = rim.was[2 * k], y = rim.was[2 * k + 1], by = Math.min(1, (form.reach * (1 - UNDER)) / Math.hypot(x, y));
+      return world(by * x, by * y);
+    });
     const box: [number, number, number, number] = [Math.min(...poly.map((p) => p[0])), Math.min(...poly.map((p) => p[1])), Math.max(...poly.map((p) => p[0])), Math.max(...poly.map((p) => p[1]))];
     /** Only paper: what of a sheet has no way through stays. */
     const put = (l: Laid, n: Net, facing: 1 | -1, materialOf: (tri: readonly [number, number, number]) => number, part?: RtMesh['part'], whole = true, films?: { lift: (x: number, y: number) => Spot | null; mesh: RtMesh; under: boolean }): void => {
@@ -275,7 +311,7 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
         const v = form.dirtAt((i + 0.5) / k - far, (j + 0.5) / k - far), o = 4 * (j * size + i);
         data[o] = 58 * v; data[o + 1] = 58 * v; data[o + 2] = 60 * v; data[o + 3] = 255 * v;
       }
-      const material = materials.push({ color: [1, 1, 1], texture: textures.push({ width: size, height: size, data }) - 1, transmit: 0, thicknessMm: 0.01, roughness: 0.42, f0: 0.05, tooth: 0, film: { crop: [0, 0, 1, 1], shadow: false } }) - 1;
+      const material = materials.push({ color: [1, 1, 1], texture: textures.push({ width: size, height: size, data }) - 1, transmit: 0, thicknessMm: 0.01, roughness: 0.6, f0: 0, tooth: 0, film: { crop: [0, 0, 1, 1], shadow: false } }) - 1; // (no shine: a film shines at full strength where it is nearly clear)
       const n = upper.cols * upper.rows, uvs = new Float32Array(2 * n), positions = new Float32Array(3 * n), indices: number[] = [];
       for (let i = 0; i < n; i++) {
         uvs[2 * i] = (upper.was[2 * i] + far) / (2 * far); uvs[2 * i + 1] = (upper.was[2 * i + 1] + far) / (2 * far);

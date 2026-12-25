@@ -30,7 +30,7 @@ await withDemo({ width: 1300, height: 1000, dpr: 1 }, async ({ page }) => {
       useToolPrefs.getState().set({ holeKind: tool, holeSizes: { [tool]: mm }, holeGapMm: gap, holeAway: false });
       pokeAt(path.map(([x, y]) => [x * k, y * k]), 1);
       store.getState().updateProject((d) => void (had ? (d.pieceDefaults = had) : delete d.pieceDefaults));
-      if (old) store.getState().updateProject((d) => { for (const q of [d, ...d.layers]) for (const h of q.pokes?.list ?? []) { delete h.f; delete h.o; } });
+      if (old) store.getState().updateProject((d) => { for (const p of [d, ...Object.values(d.opening?.parked ?? {})]) for (const q of [p, ...(p?.layers ?? [])]) for (const h of q?.pokes?.list ?? []) { delete h.f; delete h.o; } });
       setSeededRandom(null);
     };
     window.__png = async (scale) => {
