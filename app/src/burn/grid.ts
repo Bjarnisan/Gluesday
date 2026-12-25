@@ -484,8 +484,11 @@ export function burnResult(g: CardGrid, shapes: Shapes): BurnResult {
       return [joinedScorch(cardBrown(cx, cy), v[0], d - lip), joinedGone(d, lip), v[2]];
     };
     const burn = mapOf(layer.burn, x0, y0, cell, Math.min(2000, Math.ceil((x1 - x0) / cell)), Math.min(2000, Math.ceil((y1 - y0) / cell)), read, toMm2);
-    if (burn) out.layers.push({ id: layer.id, burn: joins || layer.burn?.met ? { ...burn, met: 1 } : burn });
+    if (burn) out.layers.push({ id: layer.id, burn: joins || layer.burn?.met || project.burnedAs ? { ...burn, met: 1 } : burn });
   }
+
+  // (the same mark on the card's own: its holes get ash and cracks, build/burnPiece.ts)
+  if (project.burnedAs && out.card) out.card = { ...out.card, met: 1 };
 
   if (project.opening && out.card) {
     // (the other face of the same leaf: the back of a top fold and the inside bottom left for right, model/pages.ts)

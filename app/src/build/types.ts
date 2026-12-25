@@ -108,6 +108,8 @@ export interface CutResult {
 
 /** GPU-ready piece. */
 export interface BuiltPiece {
+  /** (holes of version 2) The piece before it was poked, for a renderer that makes those holes itself (holes/whole.ts). */
+  whole?: BuiltPiece;
   key: string;
   /** Texture rect, layer-local build px (top-left), including padding. */
   x: number;
@@ -144,6 +146,8 @@ export interface BuiltPiece {
   elevationMm: number;
   /** Cut outline in layer-local build px (hit testing, outline overlay). */
   rings: Ring[];
+  /** Fire burnt a hole in it (build/burnPiece.ts): mm from each texel to what is gone. The sides there are char. */
+  byFire?: Float32Array;
   seed: number;
   /**
    * The layer's stored grain angle in the piece frame (radians; layerCutGrain, no rotation or flip because the paper texture

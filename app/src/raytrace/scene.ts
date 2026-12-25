@@ -152,8 +152,10 @@ export interface RtMesh {
   uvs?: Float32Array;
   indices: Uint32Array;
   material: number;
-  /** The sheet it is of ('card' for the card itself); only what the photo's mask needs (photo/redraw/). */
+  /** The sheet it is of ('card' for the card itself): for the photo's mask (photo/redraw/) and for holes (shape/poked.ts). */
   layerId?: string;
+  /** The cut or torn side of a sheet, no face of it. */
+  part?: 'side';
 }
 
 /** One-sided rectangular lamp facing `dir`. */

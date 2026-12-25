@@ -10,8 +10,8 @@ import type { Project } from '../model/types';
 import { rasterizeCoverage } from '../geometry/raster';
 import type { CardOutline } from '../cut/cardOutline';
 import { cardHoles, type CardHole } from '../holes/drawn';
-import { rgb01, stampPaper, tornRim } from '../holes/sheetOf';
-import { holeStamp, reachMm, type HoleStamp } from '../holes/stamp';
+import { pictureOf, reachOf, rgb01, stampPaper, tornRim } from '../holes/sheetOf';
+import type { HoleStamp } from '../holes/stamp';
 import type { GLKit, Mat3 } from './glkit';
 
 const VS = `#version 300 es
@@ -82,8 +82,8 @@ function stampOf(q: CardHole, k: number, thickMm: number, project: Project, edge
   const key = `${k}|${thickMm}|${project.background.paper.type}|${edge?.key ?? `${project.canvas.widthPx}|${project.canvas.heightPx}`}`;
   const had = stamps.get(q.shape);
   if (had?.key === key) return had.stamp;
-  const m = q.poke.m ?? [1, 0, 0, 1], far = reachMm(q.shape) * Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3]));
-  const n = Math.max(8, 2 * Math.ceil(far * k)), stamp = holeStamp(q.poke, q.shape, stampPaper(getPaperType(project.background.paper.type), thickMm), n, n, n / 2, n / 2, [m[0] * k, m[1] * k, m[2] * k, m[3] * k]);
+  const m = q.poke.m ?? [1, 0, 0, 1], far = reachOf(q.shape) * Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3]));
+  const n = Math.max(8, 2 * Math.ceil(far * k)), stamp = pictureOf(q.poke, q.shape, stampPaper(getPaperType(project.background.paper.type), thickMm), n, n, n / 2, n / 2, [m[0] * k, m[1] * k, m[2] * k, m[3] * k]);
   const { x, y } = q.poke, r = far * pxPerMm, { widthPx: W, heightPx: H } = project.canvas;
   if (edge || x - r < 0 || y - r < 0 || x + r > W || y + r > H) {
     const at = k / pxPerMm, rings = edge?.rings ?? [[[0, 0], [W, 0], [W, H], [0, H]] as [number, number][]];
@@ -109,15 +109,15 @@ export class HoleCardPass {
     this.free();
     const holes = cardHoles(project, map.pokes!, map.fire ?? undefined);
     const paper = project.background.paper, thick = paper.thicknessMm ?? getPaperType(paper.type).thicknessMm;
-    const all = holes.reduce((n, q) => n + (2 * reachMm(q.shape)) ** 2, 0);
+    const all = holes.reduce((n, q) => n + (2 * reachOf(q.shape)) ** 2, 0);
     const best = Math.min(BEST, Math.sqrt(ROOM / Math.max(1e-6, all)));
     const pics = holes.map((q) => {
       // (steps of a half: a hole more must not draw all others anew)
-      const k = 2 ** (Math.floor(2 * Math.log2(Math.min(best, SIDE / (2 * reachMm(q.shape))))) / 2);
+      const k = 2 ** (Math.floor(2 * Math.log2(Math.min(best, SIDE / (2 * reachOf(q.shape))))) / 2);
       return { q, k, stamp: stampOf(q, k, thick, project, edge, pxPerMm) };
     });
     // (what each hole reaches, against all others: a row has only its neighbours)
-    const reach = pics.map(({ q }) => reachMm(q.shape) * pxPerMm);
+    const reach = pics.map(({ q }) => reachOf(q.shape) * pxPerMm);
     const near = pics.map((a, i) => pics.filter((b, j) => j !== i && Math.hypot(a.q.poke.x - b.q.poke.x, a.q.poke.y - b.q.poke.y) < reach[i] + reach[j]));
     const lotOf = new Map<(typeof pics)[number], number>();
     pics.forEach((s, i) => {
