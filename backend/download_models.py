@@ -31,7 +31,9 @@ def main() -> int:
     ap.add_argument("--with-sam3", action="store_true", help="also download gated SAM 3 if your token has access")
     args = ap.parse_args()
 
-    keys = args.models or list(DEFAULT)
+    # only what this computer will use: "sam2" and "birefnet" mean the small ones without a CUDA graphics card
+    # (hub.wanted; CCC_AI_SIZE=large|small overrides)
+    keys = list(dict.fromkeys(hub.wanted(k) for k in (args.models or DEFAULT)))
     if args.with_sam3 and "sam3" not in keys:
         keys.append("sam3")
 
