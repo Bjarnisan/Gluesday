@@ -10693,12 +10693,12 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: GPU timer measurement in the capture-B hand-over; if over, a decision is made.
 - Evidence: the capture stage `app/src/render/capture/CaptureStage.ts`; capture design (design notes, not in repo). Missing: No recorded compile and frame-cost numbers; gate scripts come in W1/W4. Partial 20 Dec: `app/tests/budget/budget.mjs` measures the whole static frame of the demo card (Clean is the default capture), a median 1.5 ms with CPU wall time plus a 1-px GPU readback; that includes everything, so Clean's own share is at most that, but the 0.5 ms GPU-timer median (EXT_disjoint_timer_query) of this row is not measured.
 
-**NFR-122 · Capture programs prefetched** — *Partly met* · deduced
+**NFR-122 · Capture programs prefetched** — *Met* · deduced
 
 - Capture-mode shader programs (including VHS and CRT) are compiled ahead (prefetched) so switching to them does not stall.
 - Source: Deduced from build order: build_plan D14 A-6: Shader compile stalls on mode switch.
 - Check: Switching to VHS/CRT shows no compile hitch; prefetch list includes their programs.
-- Evidence: opening the Light tab calls prefetchCapturePrograms (`ui/panels/scene/ScenePanel.tsx`, `engine/Engine.ts`), which compiles the idle list CAPTURE_IDLE_PROGRAMS_SRC (`render/capture/CaptureStage.ts`: marks, raster, video, native). Missing: the VHS and CRT screen looks draw with 'render-present-look' and 'render-present-view-look', which are not in that list and compile on first use (`render/Renderer.ts`, look.kind > 0); test 'VHS and CRT present-look programs are in the prefetch list' (`ui/panels/__tests__/capturePrefetch.test.ts`) is `it.fails` until they are.
+- Evidence: opening the Light tab calls prefetchCapturePrograms, which compiles CAPTURE_IDLE_PROGRAMS_SRC (`render/capture/CaptureStage.ts`), the two screen look programs included (`ui/panels/__tests__/capturePrefetch.test.ts`). Picked before they are there, the view draws the card without the look until then (`render/Renderer.ts`, lookSoon) and the page does not wait. 25 Dec, headless Edge, ANGLE D3D11, shader cache off: longest stop when VHS is first picked 3064 ms before, 67 ms with the Light tab opened first, 11 ms picked at once.
 
 **NFR-123 · VHS and CRT budget** — *Partly met* (owner: build order: capture C, W4) · deduced
 

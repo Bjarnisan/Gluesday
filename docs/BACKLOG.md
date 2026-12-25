@@ -68,7 +68,7 @@ In order: what makes the finished card look more real, then faults, then ease of
 | What is missing | Where | Size | What the owner gets |
 |---|---|---|---|
 | **Done** (`team/next-small`): after a graphics restart the photo window begins again by itself, once, and the second time says so in the words films use (NFR-NEW-1). A real driver restart was never tried. | raytrace/photo/job.ts, gpu/loss.ts | small | A photo that does not just stop |
-| The VHS and CRT screen looks are compiled on first use and can stall (NFR-122; a test marked as failing). | render/capture/CaptureStage.ts | small | No freeze when the look is picked |
+| **Done** (`team/next-small`): the VHS and CRT screen looks are compiled ahead with the Light tab, and picked before that the card is shown without the look until it is there; picking VHS no longer stops the page for 3 s (NFR-122). | render/capture/CaptureStage.ts | small | No freeze when the look is picked |
 | 3D paper asks for a graphics extension late (NFR-096). | three/mode.ts, three/render | small | Fewer stalls at start |
 | Pieces printed as "silhouette" drop their marks in every view (seen 23 Dec, not re-checked). | build | small | Pen lines stay |
 | About 1 in 120 Daycare pieces has a sliver hanging by almost nothing. Needs a version mark. | cut/snips.ts | small | No impossible slivers |

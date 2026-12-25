@@ -46,7 +46,7 @@ import type { WorkSurface } from './workSurface';
 import { facetData } from '../three/material/noise';
 import { drawnOnce, feltTone, paperTile, standardTile, tileTone, warmSpecks } from '../three/material/paperTiles';
 import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS, PAPER2_BAKE_FS, PRESENT_FS, PRESENT_VIEW_FS, PRESENT_VS } from './shaders/finish';
-import { LOOK_EXPORT_FS, PRESENT_LOOK_FS, PRESENT_LOOK_VIEW_FS } from './shaders/screenLook';
+import { LOOK_EXPORT_FS } from './shaders/screenLook';
 import { lookTimeFor, screenLookFor, type ScreenLook } from './capture/screenLook';
 import { OSD_H, OSD_W } from './capture/osd';
 import { PieceCache, bakeCrumpleTexture, bakeFormationTexture, bakePaperTexture, bakeWearTexture, createNoiseTexture } from './resources';
@@ -151,7 +151,7 @@ const PIECE_FULL: [string, string, string] = ['render-piece-full', PIECE_VS, PIE
 const LEAN_PIECE = !legacyTornRequested();
 /** The full piece program is compiled in the background this long after the warm-up (the first frame is on screen by then). */
 const PIECE_FULL_PREFETCH_MS = 4000;
-/** The VHS / CRT look composites: not in RENDER_PROGRAMS (never warmed, never in the first frame); compiled on first use. */
+/** The VHS / CRT look composites: not in RENDER_PROGRAMS (never warmed, never in the first frame) but idle programs (CaptureStage.ts). */
 const LOOK_PRESENT = 'render-present-look';
 const LOOK_PRESENT_VIEW = 'render-present-view-look';
 const LOOK_EXPORT = 'render-look-export';
@@ -667,7 +667,25 @@ export class Renderer {
 
   /** The compile that draws are waiting for, or null. It resolves when the next frame will have the feature. */
   pieceWait(): Promise<void> | null {
-    return this.fullPieceWait ?? this.tearWait ?? null;
+    return this.fullPieceWait ?? this.tearWait ?? this.lookWait ?? null;
+  }
+
+  private lookWait: Promise<void> | null = null;
+  private lookFailed = false;
+  /** Is the screen look's program there? If not it is started, and the view draws the card without the look until then: never a stop. */
+  private lookSoon(name: string): boolean {
+    const [n, vs, fs] = IDLE_PROG[name];
+    if (this.kit.isReady(n, vs, fs)) return true;
+    if (!this.lookFailed)
+      this.lookWait ??= this.kit.programAsync(n, vs, fs).then(
+        () => void (this.lookWait = null),
+        (e: unknown) => {
+          this.lookWait = null;
+          this.lookFailed = true;
+          if (!this.kit.gl.isContextLost()) console.error('[renderer] screen look', e);
+        },
+      );
+    return false;
   }
 
   /** Starts the full piece program's compile in the driver's worker threads (non-blocking), a little after the first frame. */
@@ -1629,11 +1647,11 @@ export class Renderer {
       gl.disable(gl.BLEND);
       return;
     }
-    if (look.kind > 0) {
+    const lookName = vr && origin ? LOOK_PRESENT_VIEW : LOOK_PRESENT;
+    // (the app does not wait for it on the main thread; tests and the harness compile it here)
+    if (look.kind > 0 && (!this.deferFullPiece || this.lookSoon(lookName))) {
       const osdTex = this.osdTexture(look);
-      const lp = vr && origin
-        ? this.kit.program(LOOK_PRESENT_VIEW, PRESENT_VS, PRESENT_LOOK_VIEW_FS)
-        : this.kit.program(LOOK_PRESENT, PRESENT_VS, PRESENT_LOOK_FS);
+      const lp = this.idleProg(lookName);
       setCorner(lp.use(), corner, dpi / 25.4).tex('u_tex', result.texture)
         .f('u_frameRect', fr[0], fr[1], fr[2], fr[3])
         .f('u_pan', view.panX, view.panY).f('u_zoom', view.zoom).f('u_dpr', view.dpr).f('u_vp', W, H)
