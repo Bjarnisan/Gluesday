@@ -231,9 +231,8 @@ export function glueSolids(site: GlueSite): Solid3D[] {
     let threadsOut = false;
     const pale = !!site.photo && !!maker?.hand.over;
     m.solids = m.plans.flatMap((p, i) => {
-      const mesh = p && meshGlue(p, grounds[i], { look, wet, opacity, seed, origin: [e, f] });
+      const mesh = p && meshGlue(p, grounds[i], { look, wet, opacity, seed, origin: [e, f], ...(m!.set ? { set: true } : {}) });
       if (mesh && m!.sim) mesh.sim = true;
-      if (mesh && m!.set) mesh.set = true;
       if (mesh && m!.parts) {
         // the study's own threads, fallen tips and bubbles, in the scene's mm: for the photo's glue material to draw
         // (today's hairs stay in the scene until it does)

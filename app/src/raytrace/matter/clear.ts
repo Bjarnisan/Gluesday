@@ -66,7 +66,7 @@ const LENS_ROUND = 0.5;   // of the light, what comes to the paper by other ways
 const LENS_WALL = 0.65;   // a cut that stands in glue: light comes down to it steeply, never level, so it gets less of it than a dry one
 /** Where a body of glue begins: hot glue at its very foot, dried glue a little inside, where it is thick enough to be seen. deep, rim: mm thick and mm from its outline. */
 fn drawn(deep: f32, rim: f32, wall: f32) -> bool { return deep > select(0.008, 0.003, wall > 0.0) && rim > select(0.07, 0.0, wall > 0.0); }
-struct Lens { on: bool, at: vec2f, deep: f32, slope: vec2f, bend: vec3f };   // bend: xx, yy, xy, per mm
+struct Lens { on: bool, at: vec2f, deep: f32, slope: vec2f, bend: vec3f, skin: bool };   // bend: xx, yy, xy, per mm. skin: ask the mesh instead (skinLight)
 var<private> lens: Lens;
 fn lensFrom(T: Tri, A: Attr, at: vec3f, n: vec3f, deep: f32) -> Lens {
   let a = /*?leaf*/inDir(/*!*/T.e1/*?leaf*/)/*!*/.xy; let b = /*?leaf*/inDir(/*!*/T.e2/*?leaf*/)/*!*/.xy; let det = a.x * b.y - a.y * b.x; var bend = vec3f(0.0);
@@ -76,7 +76,7 @@ fn lensFrom(T: Tri, A: Attr, at: vec3f, n: vec3f, deep: f32) -> Lens {
     let dx = (ga * b.y - gb * a.y) / det; let dy = (gb * a.x - ga * b.x) / det;
     bend = clamp(vec3f(dx.x, dy.y, 0.5 * (dx.y + dy.x)), vec3f(-1.5), vec3f(1.5));
   }
-  return Lens(true, at.xy, deep, -n.xy / max(n.z, 0.3), bend);
+  return Lens(true, at.xy, deep, -n.xy / max(n.z, 0.3), bend, false);
 }
 fn lensHeight(x: vec2f) -> f32 { return lens.deep + dot(lens.slope, x) + 0.5 * (lens.bend.x * x.x * x.x + lens.bend.y * x.y * x.y) + lens.bend.z * x.x * x.y; }
 fn lensNormal(x: vec2f) -> vec3f { return normalize(vec3f(-lens.slope - vec2f(lens.bend.x * x.x + lens.bend.z * x.y, lens.bend.z * x.x + lens.bend.y * x.y), 1.0)); }
@@ -101,14 +101,60 @@ fn lensLight(p: vec3f, w: vec3f) -> f32 {
   let gather = 1.0 / max(0.3, abs(J.x * J.w - J.z * J.y));
   return mix(min(5.0, there * (1.0 - fresnel(c, 1.0 / 1.49)) / 0.96 * c / (n.z * w.z) * gather), 1.0, LENS_ROUND);
 }
+/**
+ * New glue (table.ts glue-hot-set): the same with its real skin instead of one patch taken for all of it. The patch was the bend of the one small
+ * triangle the eye looked through: carried on for a millimetre it ended the glue where there was plenty, and the paper under a bead lay in a flat
+ * dark band with a ragged edge that broke off at every triangle. Here the mesh is asked where its skin stands and how it leans.
+ */
+const SKIN_HIGH = 9.0;   // mm over the bed: no glue is higher
+const SKIN_ROUND = 0.5;   // as LENS_ROUND, beside what the room sends through it, which is counted by itself
+/** Its skin straight above x: normal, and height over z; height -1: there is none. */
+fn skinAbove(x: vec2f, z: f32) -> vec4f {
+  let from_ = /*?leaf*/outPos(/*!*/vec3f(x, z + SKIN_HIGH)/*?leaf*/)/*!*/; let to_ = /*?leaf*/outDir(/*!*/vec3f(0.0, 0.0, -1.0)/*?leaf*/)/*!*/; var h = Hit(0.0, NONE, 0.0, 0.0);
+  for (var i = 0; i < 10; i++) {
+    h = traceRay(from_, to_, h.t, SKIN_HIGH, false, h.tri); if (h.tri == NONE) { break; }
+    let T = tris[h.tri]; if ((T.mat & FILM) == 0u) { break; }
+    let M = &matter[T.mat & MAT_IX]; if ((*M).kind != 2.0 || (*M).sd < 0.5) { continue; }
+    let A = attrs[h.tri]; let n = normalize(/*?leaf*/inDir(/*!*/A.n0 * (1.0 - h.u - h.v) + A.n1 * h.u + A.n2 * h.v/*?leaf*/)/*!*/); if (n.z > 0.02) { return vec4f(n, SKIN_HIGH - h.t); }
+  }
+  return vec4f(0.0, 0.0, 1.0, -1.0);
+}
+/** How its slope changes on the way along a direction, per mm. */
+fn skinBend(T: Tri, A: Attr, to: vec2f) -> vec2f {
+  let a = /*?leaf*/inDir(/*!*/T.e1/*?leaf*/)/*!*/.xy; let b = /*?leaf*/inDir(/*!*/T.e2/*?leaf*/)/*!*/.xy; let det = a.x * b.y - a.y * b.x; if (abs(det) < 1e-7) { return vec2f(0.0); }
+  let n0 = /*?leaf*/inDir(/*!*/A.n0/*?leaf*/)/*!*/; let n1 = /*?leaf*/inDir(/*!*/A.n1/*?leaf*/)/*!*/; let n2 = /*?leaf*/inDir(/*!*/A.n2/*?leaf*/)/*!*/;
+  let g0 = -n0.xy / max(n0.z, 0.3); return ((-n1.xy / max(n1.z, 0.3) - g0) * (to.x * b.y - to.y * b.x) + (-n2.xy / max(n2.z, 0.3) - g0) * (a.x * to.y - a.y * to.x)) / det;
+}
+fn skinLight(p: vec3f, w: vec3f) -> f32 {
+  if (w.z < 0.02) { return SKIN_ROUND; }
+  let e1 = 1.0 / 1.49; let e = 0.15; var J = vec4f(1.0, 0.0, 0.0, 1.0); var miss = vec2f(0.0); var S = vec4f(0.0, 0.0, 1.0, -1.0);
+  // (from where it would come in through a level skin as high as the glue is here)
+  let flat_ = w.xy * e1; var x = p.xy + max(0.0, skinAbove(p.xy, p.z).w) * flat_ / sqrt(1.0 - dot(flat_, flat_));
+  for (var i = 0; i < 4; i++) {
+    var f: array<vec2f, 3>;
+    for (var k = 0; k < 3; k++) {
+      let q = x + vec2f(select(0.0, e, k == 1), select(0.0, e, k == 2)); let s = skinAbove(q, p.z); if (k == 0) { S = s; }
+      let c = max(0.02, dot(w, s.xyz)); let t = -e1 * w + (e1 * c - sqrt(1.0 - e1 * e1 * (1.0 - c * c))) * s.xyz; f[k] = q + max(0.0, s.w) * t.xy / max(0.25, -t.z);
+    }
+    J = vec4f(f[1] - f[0], f[2] - f[0]) / e; miss = p.xy - f[0]; if (i == 3 || length(miss) < 0.01) { break; }
+    let det = J.x * J.w - J.z * J.y; let d = select(det, select(-0.3, 0.3, det >= 0.0), abs(det) < 0.3);
+    var go = vec2f(J.w * miss.x - J.z * miss.y, J.x * miss.y - J.y * miss.x) / d; let far = length(go); if (far > 0.7) { go *= 0.7 / far; } x += go;
+  }
+  let c = dot(w, S.xyz); if (c <= 0.0 || S.w < 0.0) { return SKIN_ROUND; }
+  let there = 1.0 - smoothstep(0.08, 0.3, length(miss)); let gather = 1.0 / max(0.3, abs(J.x * J.w - J.z * J.y));
+  return mix(min(2.6, there * (1.0 - fresnel(c, e1)) / 0.96 * c / (S.z * w.z) * gather), 1.0, SKIN_ROUND);
+}
+/** An upright cut under it: bent at the skin, light comes down steeply, so it only grazes the cut. Lit as a dry one it stood in the glue as a hard white line. */
+fn skinWall(w: vec3f) -> f32 { let z = max(w.z, 0.02); return mix(z / (1.49 * sqrt(1.0 - (1.0 - z * z) / 2.22)), 1.0, 0.12); }
 const CREPE_HIGH = 0.16;   // mm, the ridges of masking tape
 const HOT_FOOT = 0.25;   // mm from the outline over which hot glue's shadow comes to its full strength. ESTIMATE
 const HOT_THROWN = 0.7;   // of the light that would go straight on through its steep flank: it goes aside instead, so there is a soft shadow behind it
 const HOT_CLEAR = 2.0;    // mm: hot glue thinner than this is clear (video on paper: fibres and specks are seen right through, reference 06b)
-const HOT_SET_CLEAR = 0.7;   // mm: glue set cold on its paper (table.ts glue-hot-set) is clear where it is thinner than this, milky in the thick middle
-const HOT_STREAK = 1.5;     // how far set glue's ripples lean its skin along the bead: slope, all of it
-const HOT_SET_SIDE = 0.66;   // what is left at a steep flank of set glue, of what passes it (photos of beads: a dim line along each side)
-const HOT_HAZE = 0.2;     // per mm: light its haze turns aside on its way through (EVA: some mm from one turn to the next)
+const HOT_SET_CLEAR = 1.0;   // mm: glue set cold on its paper (table.ts glue-hot-set) is clear where it is thinner than this, with a light veil where it is thick
+const HOT_STREAK = 0.26;     // how far the fine ripples of set glue lean its skin along the bead: slope, its spread
+const HOT_RIPPLED = 0.25;    // on this share of it; the rest is smooth and mirrors the lamp sharp
+const HOT_WAVES = 0.06;    // slope of the slow waves in its skin
+const HOT_HAZE = 0.2;    // per mm: light its haze turns aside on its way through (EVA: some mm from one turn to the next)
 const HOT_ASIDE = 0.45;   // how far: slope
 const HOT_GLOW = 1.0;     // it is lit from all sides, not only on its skin
 // (a thread drawn out of hot glue: it cools at once, its plastic lines up and scatters far more than the thick glue, the more the thinner it was drawn: so a share, not one per mm.
@@ -144,7 +190,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     if (walkRand() < LOOSE_GLOW) { *thr *= mix(0.35, 1.0, hash4(floor(k.mid * 40.0)).x) * pow(0.75, k.deep) * min(dye, vec3f(0.92)); skinN = nOut; return 3u; }
     *thr *= chipMirrors(dye, clamp(dot(bent, -*d), 0.0, 1.0), k.deep); skinN = bent; skinA = CHIP_ROUGH; return 2u;
   }/*!*/
-  let gel = M.kind == 7.0; let wet = gel && (*m).fibre.w > 0.5;
+  let gel = M.kind == 7.0; let wet = gel && (*m).fibre.w > 0.5; let laid = M.kind == 2.0 && M.wall > 0.0 && M.sd > 0.5 && uv.y < 50.0;
   var n = nOut; var alpha = M.mat; var touch_ = M.f0; var skin = 1.0; var deep = M.sd; var milk = 0.0; var own = (*m).color; var there = 1.0; var f0 = 0.04;
   let film = M.kind > 2.5 && !gel; var k0A = 0.0;
   if (!film) {
@@ -169,7 +215,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
       // hot glue sets from outside in: a skin that is drawn into slow waves, glossy where it stayed smooth and dull where it was stretched or touched
       let dull = ramp(0.42, 0.66, 0.6 * vnoise(at * 0.33 + 5.0) + 0.4 * vnoise(at * 1.2 + 9.0)); alpha = select(mix(M.mat, 0.045, dull), THREAD_ROUGH, uv.y > 50.0);
       // (slow ones: waves that bend quicker than the bead itself break a mirrored lamp into scraps, and it looked like a scratched patch)
-      n = normalize(n - vec3f(0.06 * cockle(at * 0.8) + 0.008 * cockle(at * 2.1), 0.0));
+      n = normalize(n - vec3f(select(0.06, HOT_WAVES, laid) * cockle(at * 0.8) + 0.008 * cockle(at * 2.1), 0.0));
     }
   } else {
     let q = (uv - (*m).fibre.xy) / (*m).fibre.zw;
@@ -228,16 +274,21 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     if (k.on && !wet) { n = normalize(n - vec3f(k.lean * 0.45 * pow(0.5, k.deep), 0.0)); }
   }/*!*/
   // (at the skyline a smooth normal may look away from the eye: turn it back until it just does not)
-  let wo = -*d; let side = dot(wo, n); let least = select(0.06, 0.3, M.kind == 2.0 && M.seed > 0.0); if (side < least) { n = normalize(n + wo * (least + 0.02 - side)); } // (a smear is too thin to have a skyline)
+  let wo = -*d; let side = dot(wo, n); let least = select(select(0.06, 0.2, laid), 0.3, M.kind == 2.0 && M.seed > 0.0); if (side < least) { n = normalize(n + wo * (least + 0.02 - side)); } // (a smear is too thin to have a skyline)
   // (and what it mirrors must not lie inside the body)
   let r0 = reflect(*d, n); let low = dot(r0, ng); if (low < 0.02) { n = normalize(wo + normalize(r0 + ng * (0.03 - low))); }
   let c = clamp(dot(wo, n), 0.02, 1.0);
   let F = select(skin * fresnel(c, 1.0 / ior), schlick(vec3f(f0), c).x, film);   // (skin: what stands up out of the paper of it)
   let q = clamp(5.0 * F, 0.1, 0.85);
   skinN = n; skinA = select(alpha, max(alpha, k0A), M.kind == 5.0);
-  // (set glue: its skin is drawn into ripples that run across the bead, which mirrors a lamp as one long streak along it; a smooth
-  // round rod would show it at a single spot, and a straight one nowhere)
-  if (M.kind == 2.0 && M.wall > 0.0 && M.sd > 0.5 && uv.y < 50.0) { let flat = length(nOut.xy); if (flat > 0.02) { skinN = normalize(n + vec3f(-nOut.y, nOut.x, 0.0) / flat * (walkRand() - 0.5) * HOT_STREAK * ramp(0.02, 0.25, flat)); } }
+  // (set glue: fine ripples run across the bead, so a lamp is drawn out along it, sharp to its sides; a smooth straight rod would show it nowhere)
+  if (laid) {
+    // (only where it runs straight: a drop's end or a climb over an edge is round both ways and shows the lamp as one clean spot)
+    let flat_ = length(nOut.xy); let along = vec2f(-nOut.y, nOut.x) / max(flat_, 1e-4);
+    let straight = 1.0 - ramp(0.06, 0.35, abs(dot(skinBend(tris[i], A, along), along)));
+    let u = sqrt(-2.0 * log(max(1e-6, walkRand()))) * cos(2.0 * PI * walkRand()); let lean = clamp(u, -2.5, 2.5) * select(0.015, HOT_STREAK * straight, walkRand() < HOT_RIPPLED) * ramp(0.02, 0.2, flat_);
+    skinN = normalize(n + vec3f(along * lean, 0.0)); let see = dot(skinN, wo); if (see < 0.1) { skinN = normalize(skinN + wo * (0.12 - see)); }   // (never away from the eye: that was a row of white dots along its far rim)
+  }
   if (chance(q)) { *thr *= F / q; fair *= F / q; return 2u; }
   let past = max(1e-4, (1.0 - F) / (1.0 - q)); *thr *= past; fair *= past;
 /*?chips*/  if (gel) {
@@ -253,7 +304,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     }
   }/*!*/
   // (milk is lit through and through: it shades softer than its skin bends)
-  if (chance(milk)) { *thr *= own * select(1.0, HOT_GLOW, !film && !gel && M.wall > 0.0); if (!film) { skinN = normalize(mix(n, vec3f(0.0, 0.0, 1.0), select(0.45, select(0.75, 0.3, M.sd > 0.5), !gel && M.wall > 0.0))); } if (M.kind == 2.0 && M.wall > 0.0 && M.sd > 0.5 && uv.y < 50.0) { *thr *= mix(1.0, HOT_SET_SIDE, ramp(0.25, 0.85, length(nOut.xy))); } return 3u; }
+  if (chance(milk)) { *thr *= own * select(1.0, HOT_GLOW, !film && !gel && M.wall > 0.0); if (!film) { skinN = normalize(mix(n, vec3f(0.0, 0.0, 1.0), select(0.45, 0.75, !gel && M.wall > 0.0))); } return 3u; }
   // in: bent towards the normal, and spread by what is in it
   let eta = 1.0 / ior; let ct = sqrt(max(0.0, 1.0 - eta * eta * (1.0 - c * c)));   // (0: a bubble's rim, which mirrors all)
   var t = eta * *d + (eta * c - ct) * n;
@@ -261,10 +312,8 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   t = normalize(t); if (dot(t, ng) > -0.05) { t = normalize(t - ng * (dot(t, ng) + 0.2)); }
   let p = *o + *d * h.t; *o = p - ng * 1e-4; *d = t;
   *thr *= exp(-eat * deep / max(0.2, -dot(t, ng)));
-  // (a steep flank of set glue shows the dark round about more than the paper: the bead is seen to be round, with an edge)
-  if (M.kind == 2.0 && M.wall > 0.0 && M.sd > 0.5 && uv.y < 50.0) { *thr *= mix(1.0, HOT_SET_SIDE, ramp(0.25, 0.85, length(nOut.xy))); }
   if (M.kind == 2.0 && uv.y > 50.0) { *thr *= THREAD_PASS; } let touch = select(2u, 1u, walkRand() < touch_);
-  if (over.on == 0u) { over = Over(touch, p, n, ng, deep, ior, eat, film, milk, own); if (!film && !gel && M.wall > 0.0 && uv.y < 50.0 && M.sd < 0.5) { lens = lensFrom(tris[i], A, p, nOut, deep); } }
+  if (over.on == 0u) { over = Over(touch, p, n, ng, deep, ior, eat, film, milk, own); if (laid) { lens.on = true; lens.skin = true; } else if (!film && !gel && M.wall > 0.0 && uv.y < 50.0) { lens = lensFrom(tris[i], A, p, nOut, deep); } }
   else { over.eat = (over.eat * over.deep + eat * deep) / max(over.deep + deep, 1e-4); over.deep += deep; over.own = mix(over.own, own, milk / max(milk + over.milk, 1e-4)); over.milk = 1.0 - (1.0 - over.milk) * (1.0 - milk); }
   return 1u;
 }

@@ -167,9 +167,8 @@ void main() {
   mat.ior = 1.49;
   // (on white card a clear bead all but disappears: less of its faint amber there, or it reads as cream)
   mat.sigA = vec3(0.008, 0.024, 0.08) * (1.0 - 0.7 * onWhite);
-  // (set glue on its paper is milky: much of what one sees of a thick bead is the glue, hotSim/meet.ts)
-  mat.sigS = u_meet.x > 0.5 ? mix(0.012, 0.1, ss(0.4, 1.8, H)) : 0.012;
-  mat.scatCol = u_meet.x > 0.5 ? vec3(0.98, 0.93, 0.8) : vec3(0.95, 0.93, 0.86);
+  mat.sigS = 0.012;
+  mat.scatCol = vec3(0.95, 0.93, 0.86);
   mat.rough = 0.05;
   mat.contact = 0.8;
 #ifdef HG_OVER

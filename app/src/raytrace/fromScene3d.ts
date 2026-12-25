@@ -490,7 +490,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     // (the uv of glitter glue has no thickness to raise)
     out.push(is === 'glue-glitter' ? { ...bead, uvs: body.uvs } : bead);
     if (is !== 'glue-hot' && is !== 'glue-hot-set') continue;
-    if (glue!.strands?.length) out.push(threadMesh(glue!.strands.map((p) => ({ pts: p.map(([x, y, ...rest]) => [x, -y, ...rest]) })), { x0: 0, y0: 0, z0: 0 }, glue!.set ? materials.push({ ...materials[body.material], matter: 'glue-hot' }) - 1 : body.material)); // (threads keep their own, approved look: a set bead's milk and streak are not theirs)
+    if (glue!.strands?.length) out.push(threadMesh(glue!.strands.map((p) => ({ pts: p.map(([x, y, ...rest]) => [x, -y, ...rest]) })), { x0: 0, y0: 0, z0: 0 }, glue!.set ? materials.push({ ...materials[body.material], matter: 'glue-hot' }) - 1 : body.material)); // (threads keep their own, approved look: a set bead's ripples are not theirs)
     if (glue!.bubbles?.length) out.push(bubbleMesh(glue!.bubbles.map(([x, y, z, r]) => [x, -y, z, r]), materials.push({ ...materials[body.material], matter: 'glue-air' }) - 1));
   }
 

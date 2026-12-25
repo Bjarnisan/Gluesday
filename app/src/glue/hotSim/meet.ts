@@ -2,8 +2,8 @@
  * Hot glue on the paper it lies on (GLU-165). Real photos of set hot glue: on coated board the bead stands steep and its
  * outline runs smooth; on rough, absorbent board it lies flatter, its outline wanders a few tenths of a millimetre over one to
  * three millimetres, and the thin glue at the rim is darker and warmer where the fibres took it up, with a narrow dark line.
- * Set cold, the thick middle of a bead is milky (the thin rim stays clear): a bead keeps its own colour and shine wherever it
- * runs (table.ts glue-hot-set, hotGlueShader.ts, markLook.ts SET_GLUE).
+ * Set cold it stays clear and a little warm, with a light veil only where it is really thick: over every paper it is the same clear
+ * body, and only the colour seen through it changes (table.ts glue-hot-set, clear.ts skinLight, markLook.ts SET_GLUE).
  * Only new glue (GlueLayer.laid.meet): what was saved before keeps its look. PURE.
  */
 import type { getPaperType } from '../../model/papers';

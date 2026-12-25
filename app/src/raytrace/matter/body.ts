@@ -120,7 +120,7 @@ fn solidBelow(o: vec3f, d: vec3f, far: f32) -> Hit {
 /** Does a ray that leaves here towards w get past the higher fibres round it? */
 fn fibresLet(p: vec3f, w: vec3f, ng: vec3f) -> bool {
 /*?clear*/  lensed = 1.0; if (bed.w > 0.0) {
-    if (lens.on) { if (ng.z > 0.5) { lensed = lensLight(bed.xyz, w); } else { lensed = LENS_WALL; } if (lensed <= 0.0) { return false; } }
+    if (lens.on) { if (ng.z <= 0.5) { lensed = select(LENS_WALL, skinWall(w), lens.skin); } else if (lens.skin) { lensed = skinLight(bed.xyz, w); } else { lensed = lensLight(bed.xyz, w); } if (lensed <= 0.0) { return false; } }
     // (from the skin of clear glue it still has to get down to its bed: a sheet that stands in or beside the glue is in the way. Without this the shadow
     //  along an edge broke off where the glue began, and what was left on bare card looked like stains. Straight, not bent as glue would: with the true,
     //  narrower shadow the bare spots still stood out)
@@ -339,7 +339,7 @@ export const RELIEF_FIT = /* wgsl */ `  {
 `;
 
 /** In main(), at the start of every stretch of the path. */
-export const BODY_START = /* wgsl */ `      over.on = 0u; lens.on = false; skinHit = 0u; fair = 1.0; bed = vec4f(0.0); wr = hash(pixSeed ^ hash(sampleIx * 0x9e3779b9u + b * 0x51ed270bu));
+export const BODY_START = /* wgsl */ `      over.on = 0u; lens.on = false; lens.skin = false; skinHit = 0u; fair = 1.0; bed = vec4f(0.0); wr = hash(pixSeed ^ hash(sampleIx * 0x9e3779b9u + b * 0x51ed270bu));
       even = -1.0; if (b == 0u) { even = fract(f32(hash(pixSeed + 77u) >> 12u) / 1048576.0 + f32(sampleIx) * 0.618034); }
 `;
 

@@ -3,12 +3,14 @@
  *   hot-glue-cross   a line over two overlapping pieces and one on foam pads, a line over a heart's round edge, a dab.
  *     &skill=0..1, &over=0 (as a card saved before this: today's glue), &w=4 (bead width), &seed,
  *     &flat=1: a line and a dab wholly on a flat piece, on a piece on foam pads and on the bare card; &on=1: a piece laid on them too,
- *     &as=standard|three|photo|low (low: a photo from low and close), &tilt, &yaw, &ax, &ay, &span, &px, &samples
+ *     &cols=f1e6c8,c8372d,e8b23a,3b63b0 (the pieces' colours in turn), &rig=warm-evening (a ready light), &light=own (the light a card starts with),
+ *     &as=standard|three|photo|low|table (low: a photo from low and close; table: as the program's own window takes it, shot &shot), &tilt, &yaw, &ax, &ay, &span, &px, &samples
  */
 import type { SceneFn } from '../main';
 import { captureFinish, captureFor } from '../../model/capture';
 import { createGlueLayer, createProject, createShapeLayer } from '../../model/factory';
 import { getPaperType } from '../../model/papers';
+import { presetLighting } from '../../model/scene';
 import type { GlueTypeId, PaperTypeId, Project, ShapeKind, Vec2 } from '../../model/types';
 
 const DPI = 300;
@@ -25,9 +27,13 @@ export function crossCard(q: URLSearchParams): Project {
   const bg = (q.get('bg') ?? 'construction') as PaperTypeId;
   p.background = { ...p.background, color: q.get('bgc') ?? (bg === 'construction' ? '#2f6d3f' : getPaperType(bg).baseColor), imageAssetId: null, paper: { ...p.background.paper, type: bg, tint: null } };
   p.finish = captureFinish(captureFor('clean'), false);
-  p.lighting = { ...p.lighting, azimuthDeg: 125, elevationDeg: num(q, 'el', 50), softness: 0.5, ambient: 0.4, intensity: 1 };
-  const piece = (id: string, shape: ShapeKind, color: string, w: number, h: number, x: number, y: number, rot: number, seed: number, glue: GlueTypeId = 'glue-stick', paper: PaperTypeId = 'cardstock'): void => {
-    const s = createShapeLayer(p, shape, color);
+  // (&rig=warm-evening: a ready light of the program; &light=own: the light the card starts with)
+  if (q.get('rig')) p.lighting = presetLighting(q.get('rig')!);
+  else if (q.get('light') !== 'own') p.lighting = { ...p.lighting, azimuthDeg: 125, elevationDeg: num(q, 'el', 50), softness: 0.5, ambient: 0.4, intensity: 1 };
+  const cols = q.get('cols')?.split(',') ?? [];
+  let turn = 0;
+  const piece = (id: string, shape: ShapeKind, plain: string, w: number, h: number, x: number, y: number, rot: number, seed: number, glue: GlueTypeId = 'glue-stick', paper: PaperTypeId = 'cardstock'): void => {
+    const own = cols[turn++], s = createShapeLayer(p, shape, own ? `#${own}` : plain);
     s.id = id;
     s.width = mm(w);
     s.height = mm(h);
@@ -74,14 +80,15 @@ export function crossCard(q: URLSearchParams): Project {
 export const scenes: Record<string, SceneFn> = {
   async 'hot-glue-cross'(q) {
     const as = q.get('as') ?? 'standard', p = crossCard(q);
-    if (as !== 'photo' && as !== 'low') return [{ label: `RENDERED ${as}, hot glue across pieces, skill ${q.get('skill') ?? 0.5}`, project: p }];
+    if (as !== 'photo' && as !== 'low' && as !== 'table') return [{ label: `RENDERED ${as}, hot glue across pieces, skill ${q.get('skill') ?? 0.5}`, project: p }];
     (globalThis as { __gluePlain?: boolean }).__gluePlain = q.get('plain') === '1';
     const stage = document.getElementById('stage')!;
     const { openStudio } = await import('../../raytrace/photo/session');
     const { ANGLES } = await import('../../raytrace/photo/camera');
-    const studio = await openStudio(p), width = Math.round(num(q, 'px', 1400)), height = Math.round(width * (as === 'photo' ? 46 / 80 : 0.5));
+    const studio = await openStudio(p), width = Math.round(num(q, 'px', 1400)), height = Math.round(width * (as === 'photo' ? 46 / 80 : as === 'table' ? 0.75 : 0.5));
     const close = { ...ANGLES.find((a) => a.id === 'close')!, yaw: num(q, 'yaw', -14), tilt: num(q, 'tilt', 62), at: [num(q, 'ax', 0.4), num(q, 'ay', 0.3)] as [number, number], span: num(q, 'span', 0.6), blur: 0.0008 };
-    const px = await studio.take(as === 'photo' ? ANGLES.find((a) => a.id === 'card')! : close, { width, height, samples: Math.round(num(q, 'samples', 64)) }, {});
+    // (table: shot number &shot, taken as the program's own window takes it)
+    const px = as === 'table' ? await studio.take(ANGLES[0], { width, height, samples: Math.round(num(q, 'samples', 64)), take: { n: Math.round(num(q, 'shot', 0)), words: [] } }, {}) : await studio.take(as === 'photo' ? ANGLES.find((a) => a.id === 'card')! : close, { width, height, samples: Math.round(num(q, 'samples', 64)) }, {});
     studio.close();
     const c = document.createElement('canvas');
     c.width = px.width;
