@@ -66,6 +66,16 @@ MODELS: dict[str, ModelSpec] = {
         size_gb=0.9,
         purpose="interactive segmentation (points / box)",
     ),
+    # The small ones are used where there is no CUDA graphics card (hub.wanted): about 6x and 3x faster on a processor.
+    "sam2_tiny": ModelSpec(
+        key="sam2_tiny",
+        repo="facebook/sam2.1-hiera-tiny",
+        revision="de431c4043854a71d8101e17995dfe596bf101a5",
+        allow=("config.json", "model.safetensors", "preprocessor_config.json", "processor_config.json"),
+        licence="Apache-2.0",
+        size_gb=0.16,
+        purpose="interactive segmentation on the processor (SAM 2.1 tiny)",
+    ),
     "sam3": ModelSpec(
         key="sam3",
         repo="facebook/sam3",
@@ -94,6 +104,17 @@ MODELS: dict[str, ModelSpec] = {
         licence="MIT",
         size_gb=0.45,
         purpose="automatic subject matting / background removal",
+    ),
+    "birefnet_lite": ModelSpec(
+        key="birefnet_lite",
+        repo="ZhengPeng7/BiRefNet_lite",
+        # trust_remote_code -> MUST stay pinned to a reviewed commit of the official repo (the code is BiRefNet's with
+        # the smaller swin_v1_t backbone; handler.py is not loaded).
+        revision="2ae66b9b0d60c56f52edeb37328a1fa5e425bfcc",
+        allow=("*.py", "config.json", "model.safetensors"),
+        licence="MIT",
+        size_gb=0.18,
+        purpose="automatic subject matting on the processor (BiRefNet lite)",
     ),
     "sdxl_base": ModelSpec(
         key="sdxl_base",

@@ -208,9 +208,10 @@ if ($running -and $Restart) {
 }
 
 if (-not $running) {
-    # without an NVIDIA card only the selection models (SAM 2.1, Grounding DINO, BiRefNet): the picture makers need CUDA
+    # without an NVIDIA card only the selection models: the picture makers need CUDA, and download_models.py takes the
+    # small SAM 2.1 tiny and BiRefNet lite there (it lists each one with its size)
     $models = if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) { @() } else { @("sam2", "gdino", "birefnet") }
-    $size = if ($models) { "2.3 GB" } else { "about 25 GB" }
+    $size = if ($models) { "about 1.3 GB" } else { "about 25 GB" }
     if ($hasAi) { & $py (Join-Path $backend "download_models.py") @models --check | Out-Host }
     if ($hasAi -and $LASTEXITCODE -ne 0) {
         Write-Host "Some AI models are missing (the app works without them; AI buttons stay disabled)." -ForegroundColor Yellow
