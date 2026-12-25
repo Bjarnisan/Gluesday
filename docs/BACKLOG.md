@@ -20,13 +20,16 @@ Rules that stay, in the owner's words:
 - The owner uses the program now: every later version must open the cards they save. A change to how a saved card looks needs a version mark and a test with an old card.
 - Every download needs the owner's yes first.
 
-Rewritten 25 Dec from a check against the code and git (tests not run). The long history is in the git history of this file.
+Rewritten 25 Dec from a check against the code and git (tests not run). The list as it was, with everything the owner said, is in [BACKLOG_ARCHIVE.md](BACKLOG_ARCHIVE.md). Look there before changing how something looks: the reason may be in it.
 
 ## Running now
 
 | Branch | Part |
 |---|---|
 | `team/next-materials` | Realism, photos: roughness of green, blue, brown and yellow paper, watercolour paper like stone, white card and copy paper, foil, glitter and hot glue with no limit on bright light, the seam beside hot glue, grey board, pipe cleaner |
+| `team/next-glue-meet` | Hot glue where it meets paper (GLU-165), quick and slow agree (GLU-164), glue with a piece on it near an edge (GLU-168) |
+| `team/next-look` | Photos and 3D paper: pieces across a torn card edge (CUT-199), creases a piece really got (DOC-168), then crushed and off-square corners of pieces |
+| `team/next-small` | The small faults, and "Duplicate" that explains itself |
 | `team/next-burnt` | Realism: burnt card edges, hearts and pieces that follow the straight cut line, cracks, flaps, flakes and ash, curl in 3D paper, char in photos; crumpled and old paper, also in 3D paper |
 
 Felt and stitches in photos (off hold, the same words) come last on `team/next-materials`. Left there from `team/next-light`: a silver foil by a window is still too white.
