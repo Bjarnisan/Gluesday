@@ -2100,7 +2100,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: 23 Dec, second blind test of edges: three viewers said the white rim is one band of even width with teeth of one size.
 - Check: Tear a printed sheet at Weekend crafter. The inner line of the white must not copy the outer one, and some centimetres are smoother than others.
 - Evidence: `app/src/cut/tornLine.ts` (outOfCourse, coreGap `bump`; tornRun: letters torn with the card's edge, desk scraps and torn halves follow the same rule), `app/src/cut/torn.ts` (CALM, RAGGED, TUG_MM, TEETH_KEEP). Tests: `tornLine.test.ts`, `tornRun.test.ts`. In photos, before to after, real in brackets: likeness of the two lines over 2 to 6 mm r = .42 to .22 (.06); teeth of about 1 mm 48 to 43 µm (34); bumps of 2 to 6 mm 96 to 83 µm (74). Real: four edges in photos, scale estimated.
-- Note: How much the width of the rim varies was right before (.49 of its mean, now .57, real .54), so that is not what the viewers saw. No blind test of the new rim yet.
+- Note: How much the width of the rim varies was right before (.49 of its mean, now .57, real .54), so that is not what the viewers saw. No blind test of the new rim yet. 25 Dec: still in the code; `tornLine.test.ts` and `tornRun.test.ts` pass.
 
 **CUT-202 · In a photo a torn sheet stands up in few places and lies down between them** — *Partly met* (owner: team/scissor-strokes) · deduced
 
@@ -2108,7 +2108,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: 23 Dec, second blind test of edges: three viewers said the shadow follows the edge at one distance and one strength, as if the sheet floated at one height, and that the white core is flat.
 - Check: Take a photo of a card with large torn sheets at Weekend crafter. Follow one edge: the shadow must open and close.
 - Evidence: `app/src/raytrace/shape/life.ts` (upAt, OFF, LEAST), `app/src/raytrace/shape/tear.ts` (layerGone). Test: `tornLift.test.ts`. Share of the edge less than 0.25 mm up, glued sheets at Weekend crafter: 34 to 46 % (27 to 63 % from sheet to sheet); highest place of a sheet 1.34 to 1.5 mm. In a film of loose sheets about 60 % (three sheets), highest about 1.5 mm.
-- Note: On average a glued sheet now stands 16 % lower than before. The other causes of height (loose parts, swells, slack rims) still keep a third of the edge off the ground. In hard light the shadow is much darker than in real photos; that comes from the light of the shot.
+- Note: On average a glued sheet now stands 16 % lower than before. The other causes of height (loose parts, swells, slack rims) still keep a third of the edge off the ground. In hard light the shadow is much darker than in real photos; that comes from the light of the shot. 25 Dec: still in the code; `raytrace/shape` tests pass.
 
 **CUT-203 · An edge cut with fire looks burnt in photos, and burnt paper is uneven and curls** — *Partly met* (owner: team/ray-shape-burnt-2) · user
 
