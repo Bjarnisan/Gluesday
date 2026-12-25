@@ -70,7 +70,8 @@ milky instead: one body, but frosted plastic. The paper's edge is seen *through*
 
 ### 2.4 Look at real ones
 
-- "Look up more examples of kintzugi. The Japanese style" (gold mending, 25 Dec).
+- "Look up more examples of kintzugi. The Japanese style" (gold mending, 25 Dec). And of the next try, 0.1 mm high: "the gold is flush with the bowl is repairing, not hovering over it". A thing
+  that fills a crack is level with what it mends. At this scale even 0.1 mm throws a dark line, and the line says "lies on top".
 - "Can you try to find more references? You can try YouTube" (burnt holes, 25 Dec).
 - "Try to find more samples of hot glue on paper as well since materials matter" and "Look for videos on YouTube and extract frames" (23 Dec).
 - "Can you also work on thread realism? You can look at knitting videos" (25 Dec).

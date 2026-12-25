@@ -41,7 +41,7 @@ Said good by the owner on the review page, 25 Dec 20:43: several things from one
 
 On holes (owner, 25 Dec 21:02, review page): "The holes look artificial. They are too smooth and have a CGI look". On `team/next-holes-real`: compared with real pin, awl, pencil and punch holes; fibres, the card's thickness, paper pushed in, every hole different.
 
-On gold mending (owner, 25 Dec 21:00, review page): "It's not looking quite right. Look up more examples of kintzugi. The Japanese style". On `team/next-kintsugi`: thin, flat, satin gold, lines that branch from one point, chips filled with gold.
+On gold mending (owner, 25 Dec 21:00, review page): "It's not looking quite right. Look up more examples of kintzugi. The Japanese style". On `team/next-kintsugi`: thin, flat, satin gold, lines that branch from one point, chips filled with gold. Second comment (25 Dec about 23:10): "In kintsagu, the gold is flush with the bowl is repairing, not hovering over it like in the examples down here". So the gold is level with the card: no height, no shadow, no dark line beside it.
 
 On the burnt holes (owner, 25 Dec): "It depends look quite accurate. Can you try to find more references? You can try YouTube" and "There's something wrong with this as well".
 
