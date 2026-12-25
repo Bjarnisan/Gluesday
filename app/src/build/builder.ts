@@ -32,7 +32,7 @@ import { letteringSources } from '../fonts/lettering';
 import { shapeSources } from './shapes';
 import { applySticker } from './stickerSource';
 import { craftSpec } from '../craftbox/model';
-import { buildCraft, CRAFT_PREVIEW_FACTOR, POST_FACTOR } from '../craftbox/build';
+import { buildCraft, CRAFT_PREVIEW_FACTOR, mendFactor, POST_FACTOR } from '../craftbox/build';
 import { BuildCancelledError, buildPieces, yieldToMain, type BuildPiecesStats } from './pieceJobs';
 import { getPiecePool, registerImageBlob } from './worker/pool';
 import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
@@ -548,7 +548,7 @@ export class LayerBuilder {
     const look = resolveLook(project, layer, style);
     const full = buildScaleFor(layer);
     const post = layer.kind === 'craft' && layer.craft === 'post';
-    const factor = !preview ? (post ? POST_FACTOR : 1) : layer.kind === 'craft' ? CRAFT_PREVIEW_FACTOR : PREVIEW_FACTOR;
+    const factor = !preview ? (post ? POST_FACTOR : layer.kind === 'craft' && layer.mend ? mendFactor(project.canvas.widthPx * full, project.canvas.heightPx * full, pxPerMm(project.canvas.dpi) * full) : 1) : layer.kind === 'craft' ? CRAFT_PREVIEW_FACTOR : PREVIEW_FACTOR;
     const buildScale = full * factor;
     const canvasPxPerMm = pxPerMm(project.canvas.dpi);
     if (layer.kind === 'craft') {

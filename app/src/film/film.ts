@@ -982,11 +982,11 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
       }
       if (layer.kind === 'craft' && layer.path) {
         const m = layerMatrix(layer, null);
-        const line = layer.path.map(([x, y]): Pt => {
+        // (a card mended with gold: one crack after the other)
+        return (layer.mend?.cracks.map((c) => c.line) ?? [layer.path]).map((path) => ({ lines: [path.map(([x, y]): Pt => {
           const [u, v] = mat3Apply(m, x, y);
           return [cardX + u * k, cardY + v * k];
-        });
-        return [{ lines: [line], w: layer.sizeMm * perMm * k * Math.abs(layer.transform.scale) * (layer.craft === 'cotton' ? 1.4 : 4) + 6 }];
+        })], w: layer.sizeMm * perMm * k * Math.abs(layer.transform.scale) * (layer.craft === 'cotton' ? 1.4 : 4) + 6 }));
       }
       if (layer.kind !== 'glitter') return [];
       const poured = layer.actions.flatMap((a) => (a.k === 'pour' && a.path ? [{ lines: [a.path.map(([x, y]): Pt => [cardX + x * perMm * k, cardY + y * perMm * k])], w: a.streamMm * perMm * k * 2.4 + 8 }] : []));

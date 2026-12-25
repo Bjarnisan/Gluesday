@@ -15,8 +15,9 @@ import { normalizeSheets } from '../papermill/sheets';
 import { TAPE_LAID_VERSION } from '../glue/tapeSkill';
 import { normalizeSnow } from '../snowflake/geometry';
 import { strFromU8, strToU8, unzipSync, zipSync, type UnzipFileInfo, type Zippable } from 'fflate';
-import type { AssetMeta, CraftKind, CraftLayer, ID, Layer, PhotoAdjust, Project, ShapeKind } from '../model/types';
+import type { AssetMeta, CraftKind, CraftLayer, ID, Layer, PhotoAdjust, Project, ShapeKind, Vec2 } from '../model/types';
 import { CRAFT_DEFAULTS, CRAFT_KINDS } from '../craftbox/model';
+import { PIECES } from '../craftbox/goldBreak';
 import { MOST_HOLES } from '../craftbox/pins';
 import { normalizeMoveTag } from '../mech/tag';
 import { normalizeAdjust } from '../color/adjust';
@@ -786,6 +787,16 @@ function sanitizeHoles(v: unknown): number[] {
 }
 
 /** A craft layer of an untrusted file: its size, colour and drawn line within sane bounds. */
+/** The cracks of a mended card; nothing where they cannot be read (then its main crack, `path`, is still there). */
+function readMend(v: unknown): CraftLayer['mend'] {
+  if (!isObj(v) || v.v !== 2 || !Array.isArray(v.cracks)) return undefined;
+  const line = (l: unknown): Vec2[] => (Array.isArray(l) ? (l.filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])) as Vec2[]).slice(0, 2000) : []);
+  const cracks = v.cracks.slice(0, 40).flatMap((c: unknown) => (isObj(c) && line(c.line).length > 1 ? [{ ...c, w: Math.min(3, Math.max(0.05, num(c.w, 1))), line: line(c.line) }] : []));
+  if (!cracks.length) return undefined;
+  const from = line(v.from);
+  return { ...v, v: 2, pieces: Math.min(PIECES.max, Math.max(PIECES.min, Math.round(num(v.pieces, PIECES.start)))), from: from.length ? from : [cracks[0].line[Math.floor(cracks[0].line.length / 2)]], cracks, chips: (Array.isArray(v.chips) ? v.chips : []).slice(0, 40).map(line).filter((l) => l.length > 2) };
+}
+
 function sanitizeCraft(l: CraftLayer): void {
   const d = CRAFT_DEFAULTS[l.craft];
   l.v = 1;
@@ -800,6 +811,9 @@ function sanitizeCraft(l: CraftLayer): void {
   else delete l.word;
   if (l.craft === 'pins') l.holes = sanitizeHoles(l.holes);
   else delete l.holes;
+  const mend = l.craft === 'gold' ? readMend(l.mend) : undefined;
+  if (mend) l.mend = mend;
+  else delete l.mend;
   if (!(l.craft === 'button' && typeof l.sewn === 'string' && /^#[0-9a-f]{6}$/i.test(l.sewn))) delete l.sewn;
   const path = Array.isArray(l.path) ? l.path.filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).slice(0, 2000) : [];
   if (path.length > 1 && !l.word && (l.craft === 'yarn' || l.craft === 'cotton' || l.craft === 'thread' || l.craft === 'gold')) l.path = path;

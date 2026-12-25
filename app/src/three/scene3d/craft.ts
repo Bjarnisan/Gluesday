@@ -15,6 +15,8 @@ import type { Skin3D, Solid3D } from './types';
 
 /** Air under a thing, mm (as under glue). */
 const AIR_MM = 0.012;
+/** A mend in gold fills its crack: next to no air under it, its rim level with the paper, and its sides go on down into it. */
+const FLUSH_MM = 0.003, INTO_MM = 0.02;
 /** Wool has no outline: its mesh goes on to where next to nothing of it is left. */
 const WOOL_FROM = 0.1;
 /** A wall looks as the thing does this far inside its outline (the outermost pixels are half card). */
@@ -117,7 +119,7 @@ function finish(s: Sprite, part: Part, px: number[], index: Uint32Array, rim: Ui
 }
 
 /** The solid part: its outline, meshed. `body` = coverage of it per pixel, `iso` = where it ends. */
-function bodyPlan(s: Sprite, body: Float32Array, iso: number, pxMm: number, spacing: number): Plan | null {
+function bodyPlan(s: Sprite, body: Float32Array, iso: number, pxMm: number, spacing: number, flush: boolean): Plan | null {
   const { w, h } = s;
   const cov = Float32Array.from(body, (v) => Math.min(1, Math.max(0, (v - iso) * 4 + 0.5)));
   const rings = marchingSquares(body, w, h, iso).map((r) => r.map(([x, y]) => [x / pxMm, -y / pxMm] as [number, number]) as Ring);
@@ -136,15 +138,17 @@ function bodyPlan(s: Sprite, body: Float32Array, iso: number, pxMm: number, spac
   if (!tri) return null;
   const px = Array.from(tri.xy, (v, k) => (k % 2 ? -v : v) * pxMm);
   const r = Math.max(1, 0.35 * wide * pxMm);
-  return finish(s, 'body', px, tri.index, tri.boundary, r, pxMm, (i) => cov[i], (x, y) => {
+  const made = finish(s, 'body', px, tri.index, tri.boundary, r, pxMm, (i) => cov[i], (x, y) => {
     // step off the outline, inwards
     const d = dist(x, y);
-    if (d > RIM_MM) return [x, y];
+    if (flush || d > RIM_MM) return [x, y];
     const e = 0.3 * pxMm;
     const gx = dist(x + e, y) - dist(x - e, y), gy = dist(x, y + e) - dist(x, y - e);
     const l = Math.hypot(gx, gy);
     return l > 1e-6 ? [x + (gx / l) * (RIM_MM - d) * pxMm, y + (gy / l) * (RIM_MM - d) * pxMm] : [x, y];
   });
+  if (flush) for (const i of made.rim) made.top[i] = 0;
+  return made;
 }
 
 /** Fibres and glue: a see-through sheet over every patch that has any, at their height. */
@@ -180,7 +184,7 @@ function fuzzPlan(s: Sprite, mask: (i: number) => number, pxMm: number, step: nu
 
 const toLinear = (v: number): number => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
 
-function reliefOf(s: Sprite, craft: CraftLayer['craft'], pxMm: number): Relief {
+function reliefOf(s: Sprite, craft: CraftLayer['craft'], pxMm: number, flush: boolean): Relief {
   const key = `${craft}|${pxMm.toFixed(3)}`;
   let all = reliefs.get(s);
   if (!all) reliefs.set(s, (all = new Map()));
@@ -195,7 +199,7 @@ function reliefOf(s: Sprite, craft: CraftLayer['craft'], pxMm: number): Relief {
   // (single fibres and the frayed ends of yarn have no body)
   if (s.drape || wool) for (let k = 0; k < 2; k++) body = blur(body, s.w, s.h, Math.round(0.25 * pxMm)) as Float32Array<ArrayBuffer>;
   const iso = wool ? WOOL_FROM : 0.5;
-  const solid = bodyPlan(s, body, iso, pxMm, craft === 'cotton' ? 0.6 : craft === 'yarn' ? 0.3 : 0.4);
+  const solid = bodyPlan(s, body, iso, pxMm, craft === 'cotton' ? 0.6 : craft === 'yarn' ? 0.3 : flush ? 0.25 : 0.4, flush);
   const mask = (i: number) => (solid ? Math.min(1, Math.max(0, (body[i] - iso) * (wool ? 40 : 6) + 0.5)) : 0);
   const fuzz = fuzzPlan(s, mask, pxMm, craft === 'post' ? POST_STEP_MM : 0.6);
   const surface = new Uint8Array(4 * n);
@@ -246,7 +250,7 @@ export function craftSolids(site: CraftSite): Solid3D[] {
   const size = Math.abs(layer.transform.scale);
   const mmPx = Math.hypot(a, b);
   if (!(mmPx > 0) || !(size > 0)) return [];
-  const relief = reliefOf(s, layer.craft, size / mmPx);
+  const flush = !!layer.mend, relief = reliefOf(s, layer.craft, size / mmPx, flush);
   const opacity = layer.opacity ?? 1;
   const key = [site.spriteVersion, ...site.at, size, opacity, site.version].join('|');
   if (relief.last?.key === key) return relief.last.solids;
@@ -261,9 +265,16 @@ export function craftSolids(site: CraftSite): Solid3D[] {
     for (const [i, j] of round) g = Math.max(g, site.ground(X + i * r, Y + j * r));
     return g;
   };
+  /** A mend is filled up to what stands beside it: a short slope at every step, not a cliff. */
+  const filled = (X: number, Y: number, steep: number) => {
+    let g = site.ground(X, Y);
+    for (const q of [0.15, 0.3, 0.5, 0.75, 1.05]) for (let k = 0; k < 8; k++) g = Math.max(g, site.ground(X + q * Math.cos(k * 0.7854), Y + q * Math.sin(k * 0.7854)) - steep * Math.max(0, q - 0.15));
+    return g;
+  };
   const version = String(hashSeed(key));
   const topZ = (z: number) => z + relief.topMm * size;
   const solids = relief.plans.map((p): Solid3D => {
+    const rim = flush ? new Set(p.rim) : null;
     const n = p.top.length, m = p.index.length, nr = p.rim.length / 2;
     const hollow = p.part === 'fuzz';
     const position = new Float32Array(3 * (2 * n + 4 * nr)), normal = new Float32Array(position.length), uv = new Float32Array(2 * (2 * n + 4 * nr));
@@ -272,9 +283,9 @@ export function craftSolids(site: CraftSite): Solid3D[] {
       const x = p.px[2 * i] + s.x0, y = p.px[2 * i + 1] + s.y0;
       const X = a * x + c * y + e, Y = b * x + d * y + f;
       // glue lies on what is there; so does a thing that drapes; a stiff one rests on the highest spot
-      const base = (s.drape || hollow ? under(X, Y) : rest) + AIR_MM;
+      const base = (flush && !hollow ? filled(X, Y, rim!.has(i) ? 2.2 : 0.9) : s.drape || hollow ? under(X, Y) : rest) + (flush ? FLUSH_MM : AIR_MM);
       most = Math.max(most, base);
-      const zt = base + p.top[i] * size, zb = hollow ? Math.max(base - 0.5 * AIR_MM, zt - 0.05) : base + p.bot[i] * size;
+      const zt = base + p.top[i] * size, zb = flush && !hollow ? site.ground(X, Y) - INTO_MM : hollow ? Math.max(base - 0.5 * AIR_MM, zt - 0.05) : base + p.bot[i] * size;
       position.set([X, Y, zt], 3 * i);
       position.set([X, Y, Math.min(zb, zt - 0.004)], 3 * (n + i));
       const sx = p.slope[2 * i], sy = p.slope[2 * i + 1];
@@ -306,14 +317,16 @@ export function craftSolids(site: CraftSite): Solid3D[] {
         position.copyWithin(3 * (q + o), 3 * from, 3 * from + 3);
         uv.copyWithin(2 * (q + o), 2 * from, 2 * from + 2);
         const v = from % n, l = Math.hypot(nx[v], ny[v]) || 1;
-        normal.set([nx[v] / l, ny[v] / l, 0], 3 * (q + o));
+        // (a mend's thin side is round: it mirrors the room, not the dark under the piece beside it)
+        const lean = flush ? 0.77 : 0, out = Math.sqrt(1 - lean * lean);
+        normal.set([(nx[v] / l) * out, (ny[v] / l) * out, lean], 3 * (q + o));
       });
       index.set(flip ? [q, q + 2, q + 1, q, q + 3, q + 2] : [q, q + 1, q + 2, q, q + 2, q + 3], m + 6 * k);
     }
     const skin: Skin3D = {
       version: site.spriteVersion, part: p.part, width: s.w, height: s.h,
       albedo: s.alb, normal: s.nrm, light: s.ext, surface: relief.surface, turn: [ux, uy, vx, vy], sizeMm: [s.w * mmPx, s.h * mmPx],
-      topMm: relief.topMm * size, topZ: topZ(s.drape ? most : rest + AIR_MM), airy: s.drape || layer.craft === 'cotton', wool: layer.craft === 'cotton', opacity, ...(layer.craft === 'gold' && p.part === 'body' ? { metal: true as const } : {}),
+      topMm: relief.topMm * size, topZ: topZ(s.drape ? most : rest + AIR_MM), airy: s.drape || layer.craft === 'cotton', wool: layer.craft === 'cotton', opacity, ...(layer.craft === 'gold' && p.part === 'body' ? { metal: flush ? ('powder' as const) : (true as const) } : {}),
     };
     return {
       id: `${layer.id}#${p.part}`, layerId: layer.id, kind: 'craft', mesh: { position, normal, index, uv, topCount: m + 6 * nr }, meshVersion: version,

@@ -1,3 +1,4 @@
+import { PIECES } from '../../craftbox/goldBreak';
 import { CLOSE_DEFAULT } from '../../craftbox/pins';
 /**
  * Small UI-only preferences shared by the toolbar flyouts, the viewport tools and the properties
@@ -53,6 +54,8 @@ export interface ToolPrefs {
   craftYarn: 'cord' | 'wool';
   craftStitch: StitchKind;
   craftWord: string;
+  /** Gold mend: in how many parts the card breaks. */
+  goldPieces: number;
   /** Pin holes: how close together (0..1), round a piece or through it, and the word to prick. */
   pinClose: number;
   pinThrough: boolean;
@@ -79,6 +82,7 @@ export const useToolPrefs = create<ToolPrefs>((set) => ({
   craftYarn: 'wool',
   craftStitch: 'back',
   craftWord: '',
+  goldPieces: PIECES.start,
   pinClose: CLOSE_DEFAULT,
   pinThrough: false,
   pinWord: '',

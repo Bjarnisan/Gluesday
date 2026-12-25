@@ -377,7 +377,8 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     const { index } = s.mesh, mesh = { positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs };
     if (!isSoft(skin)) {
       const k = hardSkin(skin);
-      materials.push({ color: [1, 1, 1], texture: tex(k.tex), transmit: 0, thicknessMm: 0.3, roughness: 0.3, f0: 0.04, tooth: 0, ...(skin.metal ? { metal: 0.92 } : {}), skin: { texture: tex(k.skin), relief: 'whole' } });
+      const own: V3 = skin.metal === 'powder' ? [1.02, 1.045, 1.2] : [1, 1, 1]; // (grains hide a part of the room from each other, their white glints take off some of the colour, and they scatter more than half of the light: without that the gold is black in lamplight)
+        materials.push({ color: own, texture: tex(k.tex), transmit: 0, thicknessMm: 0.3, roughness: 0.3, f0: 0.04, tooth: 0, ...(skin.metal ? { metal: skin.metal === 'powder' ? 0.42 : 0.92 } : {}), skin: { texture: tex(k.skin), relief: 'whole' } });
       out.push({ ...mesh, indices: index, material: materials.length - 1 });
       return;
     }
