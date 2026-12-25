@@ -191,16 +191,16 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
   return finish(fromScene3DSteps(sc, o));
 }
 
-/** What is seen through a needle hole, and the cut side of the card with its torn fibres; linear. */
-const UNDER = [0.058, 0.044, 0.033] as const, CUT_SIDE = [0.5, 0.45, 0.37] as const;
+/** What is seen through a needle hole; in a torn one of a careless hand it is darker, and the cut side of the card and its fibres show; linear. */
+const UNDER = [0.12, 0.092, 0.07] as const, DEEP = [0.058, 0.044, 0.033] as const, CUT_SIDE = [0.5, 0.45, 0.37] as const;
 /** Toward the lamp on the card, as it usually stands (upper left). */
 const LAMP = [-Math.SQRT1_2, -Math.SQRT1_2] as const;
 /** holes: of a sewn thing, the needle's holes (dark) and the torn paper round them (lip), as shapes lying on what is sewn. */
-type Yarns = Map<Solid3D, ReturnType<typeof yarnMeshes> & { look: YarnLook; holes?: { dark: Flat; lip: Flat } }>;
+type Yarns = Map<Solid3D, ReturnType<typeof yarnMeshes> & { look: YarnLook; holes?: ReturnType<typeof holeMeshes> }>;
 type Flat = Pick<RtMesh, 'positions' | 'normals' | 'indices'>;
 
-function holeMeshes(holes: readonly NeedleShape[], to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number): { dark: Flat; lip: Flat } {
-  const made = () => ({ p: [] as number[], n: [] as number[], i: [] as number[] }), dark = made(), lip = made();
+function holeMeshes(holes: readonly NeedleShape[], to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number): { dark: Flat; deep: Flat; lip: Flat } {
+  const made = () => ({ p: [] as number[], n: [] as number[], i: [] as number[] }), dark = made(), deep = made(), lip = made();
   const add = (m: ReturnType<typeof made>, [x, y]: readonly [number, number], up: number): number => {
     const [X, Y] = to(x, y);
     m.p.push(X, Y, ground(X, Y) + up);
@@ -209,9 +209,21 @@ function holeMeshes(holes: readonly NeedleShape[], to: (x: number, y: number) =>
   for (const h of holes) {
     const n = h.ring.length;
     const mid: [number, number] = [h.ring.reduce((s, q) => s + q[0], 0) / n, h.ring.reduce((s, q) => s + q[1], 0) / n];
-    const c = add(dark, mid, 0.09), first = dark.p.length / 3;
-    for (const q of h.ring) add(dark, q, 0.095);
-    for (let k = 0; k < n; k++) dark.i.push(c, first + k, first + ((k + 1) % n));
+    if (h.lip <= 0) {
+      // (a clean hole: a shallow bowl, its walls turned inward, so that the light finds an edge)
+      const c = add(dark, mid, 0.035), first = dark.p.length / 3;
+      dark.n.push(0, 0, 1);
+      for (const q of h.ring) {
+        add(dark, q, 0.095);
+        const [X, Y] = to(mid[0], mid[1]), [U, V] = to(q[0], q[1]), far = Math.hypot(X - U, Y - V) || 1;
+        dark.n.push((0.6 * (X - U)) / far, (0.6 * (Y - V)) / far, 0.8);
+      }
+      for (let k = 0; k < n; k++) dark.i.push(c, first + k, first + ((k + 1) % n));
+      continue;
+    }
+    const c = add(deep, mid, 0.09), first = deep.p.length / 3;
+    for (const q of h.ring) add(deep, q, 0.095);
+    for (let k = 0; k < n; k++) deep.i.push(c, first + k, first + ((k + 1) % n));
     // (the cut side of the card shows on the side away from the lamp, as wide as one looks into it; under the near side it is darkest)
     const base = lip.p.length / 3;
     for (const [x, y] of h.ring) {
@@ -232,7 +244,7 @@ function holeMeshes(holes: readonly NeedleShape[], to: (x: number, y: number) =>
     }
   }
   const flat = (m: ReturnType<typeof made>): Flat => ({ positions: Float32Array.from(m.p), normals: m.n.length ? Float32Array.from(m.n) : Float32Array.from(m.p, (_, k) => (k % 3 === 2 ? 1 : 0)), indices: Uint32Array.from(m.i) });
-  return { dark: flat(dark), lip: flat(lip) };
+  return { dark: flat(dark), deep: flat(deep), lip: flat(lip) };
 }
 
 /** The yarn as bodies on what lies below it, by its solid, and the scene with the glue that came out beside it, just under it. */
@@ -383,9 +395,9 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     const yarn = yarns.get(s);
     if (yarn) {
       const c = yarn.look.thread ?? s.color, m = materials.length, f = yarnFibres(Math.max(c[0], c[1], c[2]));
-      materials.push({ color: [c[0] / f.mean, c[1] / f.mean, c[2] / f.mean], texture: tex(f.tex), transmit: 0, thicknessMm: 0.3, roughness: yarn.look.thread ? (yarn.look.sizeMm > 1.3 ? 0.8 : 0.34) : 0.8, f0: yarn.look.thread ? (yarn.look.sizeMm > 1.3 ? 0.02 : 0.06) : 0.02, tooth: 0 }, { color: [c[0], c[1], c[2]], transmit: 0.45, thicknessMm: FIBRE_MM, roughness: 0.6, f0: 0.03, tooth: 0 });
+      materials.push({ color: [c[0] / f.mean, c[1] / f.mean, c[2] / f.mean], texture: tex(f.tex), transmit: 0, thicknessMm: 0.3, roughness: yarn.look.thread && yarn.look.sizeMm <= 1.3 ? 0.55 : 0.8, f0: yarn.look.thread && yarn.look.sizeMm <= 1.3 ? 0.04 : 0.02, tooth: 0 }, { color: [c[0], c[1], c[2]], transmit: 0.45, thicknessMm: FIBRE_MM, roughness: 0.6, f0: 0.03, tooth: 0 });
       out.push({ ...yarn.body, material: m }, { ...yarn.hairs, material: m + 1 });
-      for (const [mesh, color] of yarn.holes ? ([[yarn.holes.dark, UNDER], [yarn.holes.lip, CUT_SIDE]] as const) : []) {
+      for (const [mesh, color] of yarn.holes ? ([[yarn.holes.dark, UNDER], [yarn.holes.deep, DEEP], [yarn.holes.lip, CUT_SIDE]] as const) : []) {
         if (!mesh.indices.length) continue;
         materials.push({ color: [...color], transmit: 0, thicknessMm: 0.1, roughness: 1, f0: 0, tooth: 0 });
         out.push({ ...mesh, material: materials.length - 1 });

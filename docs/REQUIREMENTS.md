@@ -11783,3 +11783,12 @@ Carried by: UI-124.
 - Source: owner, 25 Dec: "it should also try out a different model for selecting in a photo for cut-out since the current one is too slow for any decent user experience", "it's super slow on the arm pc".
 - Check: on a computer without CUDA, open a photo and click: an answer within about 4 s for the first photo.
 - Evidence: 25 Dec, on the owner's ARM computer: first photo 15.7 to 3.4 s, next photos 18 to 2.3 s, automatic subject 30 to 11 s; `backend/tests/sizes_test.py`; with CUDA here the same masks on the five sample photos. Next: the NPU.
+
+## Rows from team/next-thread, 25 Dec (numbers to be given)
+
+**RND-NEW-7 · Different kinds of thread look like different things, and as good as the hand** - *Partly met* (owner: "Can you also work on thread realism?"; the sewing as it was at Weekend crafter and up was marked good and stays) · stated
+
+- In a photo and Ray traced: lacing wool in a small child's sewing (thread over 1.3 mm) is furred, uneven and splits; sewing thread of a good hand is as approved. Knitting yarn made from now on (`sewV: 2`) is softer and furrier, also a little in Standard; string is unchanged. Yarn saved before is drawn as before.
+- Below Weekend crafter a torn needle hole is dark under the edge near the lamp and shows the card's cut side and fibres on the far side. At Daycare the thread ends in a loose overhand knot, not a scribble.
+- Weak: floss (flat, silky) was tried and left out, being no clear gain at normal size; the lamp side of a hole is taken to be upper left; Standard's sewing thread is unchanged.
+- Test: `raytrace/shape/__tests__/yarnKinds.test.ts`; `craftbox/__tests__/threadV2.test.ts`.

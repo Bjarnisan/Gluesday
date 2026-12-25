@@ -160,6 +160,7 @@ export function craftSpec(project: Project, layer: CraftLayer, buildScale: numbe
   const t = layer.transform;
   const spec: CraftSpec = { kind: layer.craft, x: 0, y: 0, sizeMm: layer.sizeMm, color: layer.color, seed: layer.seed >>> 0, skill: craftSkill(project, layer) };
   if (layer.craft === 'yarn') spec.yarn = layer.yarn ?? 'wool';
+  if (layer.craft === 'yarn' && layer.sewV === 2) spec.v = 2;
   if (layer.craft === 'post') {
     const { widthPx: W, heightPx: H } = project.canvas;
     spec.trip = layer.trip ?? 0.5;

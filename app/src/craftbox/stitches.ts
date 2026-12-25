@@ -355,7 +355,7 @@ export function sew(spec: SewSpec): Sewing {
   if (skill < 0.15 && spec.flat) {
     const own = rng(spec.seed + 313);
     const [bx, by] = out.stitches[N - 1].b;
-    const k = R * (1.15 + 0.5 * wild), turn = own() * 6.28, c = Math.cos(turn), s = Math.sin(turn), squash = 0.7 + 0.25 * own();
+    const k = R * (1.55 + 0.4 * wild), turn = own() * 6.28, c = Math.cos(turn), s = Math.sin(turn), squash = 0.7 + 0.25 * own();
     const cx = bx + 4.2 * k, cy = by + 2.6 * k;
     const pts: P3[] = [[bx, by, -0.2]];
     for (let j = 0; j <= 60; j++) {
@@ -372,6 +372,8 @@ export function sew(spec: SewSpec): Sewing {
       pts.push([x, y, R * (0.9 + 0.9 * Math.sin((Math.PI * j) / 12))]);
     }
     out.extras[out.extras.length - 1] = { pts, seed: own() * 100, fray: true };
+    // (the knot takes the place of the loose end there)
+    out.extras.splice(-2, 1);
   }
   // holes too close tear into one
   if (skill < 0.15) {
