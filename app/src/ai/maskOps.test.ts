@@ -8,6 +8,7 @@ import {
   fillPolygon,
   growMask,
   invertMask,
+  looseBitAt,
   magicWand,
   maskBBox,
   paintLine,
@@ -261,5 +262,18 @@ describe('maskOps', () => {
     expect(Math.abs(countOn(r) - a0 / 4) / (a0 / 4)).toBeLessThan(0.06);
     const u = resampleMask(r, 200, 200);
     expect(Math.abs(countOn(u) - a0 * 4) / (a0 * 4)).toBeLessThan(0.06);
+  });
+
+  it('looseBitAt: a click on a separate smaller piece returns that piece, the main piece and empty spots give null', () => {
+    const m = disc(100, 100, 30, 50, 20);
+    paintLine(m, 85, 50, 85, 50, 5, true); // a loose bit
+    const bit = looseBitAt(m, 85, 50)!;
+    expect(bit).not.toBeNull();
+    expect(bit[50 * 100 + 85]).toBe(255);
+    expect(bit[50 * 100 + 30]).toBe(0); // the main piece stays
+    expect(looseBitAt(m, 30, 50)).toBeNull(); // on the main piece
+    expect(looseBitAt(m, 60, 10)).toBeNull(); // not selected
+    expect(looseBitAt(disc(100, 100, 50, 50, 20), 50, 50)).toBeNull(); // only one piece
+    expect(looseBitAt(m, -1, 200)).toBeNull();
   });
 });

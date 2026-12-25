@@ -547,6 +547,24 @@ export function labelComponents(m: Mask, selected = true): { labels: Int32Array;
   return { labels, areas };
 }
 
+/**
+ * The separate piece of the selection under (x, y) when the selection has more than one piece and this one is not the
+ * biggest (a loose bit a click can drop at once), as a 0/255 mask; null when (x, y) is unselected or on the main piece.
+ */
+export function looseBitAt(m: Mask, x: number, y: number, comps = labelComponents(m, true)): Uint8Array | null {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  if (xi < 0 || yi < 0 || xi >= m.width || yi >= m.height) return null;
+  const { labels, areas } = comps;
+  const id = labels[yi * m.width + xi];
+  if (!id || areas.length <= 2) return null;
+  let main = 1;
+  for (let i = 2; i < areas.length; i++) if (areas[i] > areas[main]) main = i;
+  if (id === main) return null;
+  const out = new Uint8Array(labels.length);
+  for (let i = 0; i < labels.length; i++) if (labels[i] === id) out[i] = 255;
+  return out;
+}
+
 /** Removes selected islands smaller than minArea px and fills holes smaller than minArea px. */
 export function removeSpecks(m: Mask, minArea: number): { removed: number; filled: number } {
   const { labels, areas } = labelComponents(m, true);

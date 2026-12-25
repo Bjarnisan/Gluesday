@@ -40,6 +40,7 @@ import {
   fillPolygon,
   growMask,
   invertMask,
+  looseBitAt,
   maskBBox,
   pickCandidate,
   removeSpecks,
@@ -113,12 +114,22 @@ const MAT_TOOLS: { id: MatTool; icon: IconName; label: string; key: string }[] =
 
 /** Most instances of a text prompt offered separately ("the baubles" → all / each one). */
 const MAX_INSTANCES = 8;
+/** A second click this soon after one that added is the other half of a double-click, not "take it away again". */
+const DOUBLE_CLICK_MS = 500;
+/** Notes after a click took something away: they carry an Undo button. */
+const REMOVED_BIT = 'Removed that loose bit.';
+const REMOVED_PART = 'Took away the part you clicked.';
+const UNDO_NOTES = new Set([REMOVED_BIT, REMOVED_PART]);
 const WARMING_MSG = 'Warming up the AI — the first selection after starting takes a few seconds…';
-const WARMING_SLOW_MSG = 'Still warming up the AI (loading it onto the graphics card) — only the first time…';
-const BUSY_SLOW_MSG = 'The AI is busy (another job is using the graphics card) — your selection is queued…';
+/** Said when a selection takes long. Only a computer with a graphics card for the AI can have it busy with another job. */
+const slowMsg = (warming: boolean): string => {
+  const gpu = !!getAiStatus().health?.gpu;
+  if (warming) return gpu ? 'Still warming up the AI (loading it onto the graphics card) — only the first time…' : 'Still warming up the AI — only the first time after starting…';
+  return gpu ? 'The AI is busy (another job is using the graphics card) — your selection is queued…' : 'The AI is still working on this photo — your selection comes next…';
+};
 
 const HINTS: Record<MatTool, string> = {
-  ai: 'Click the thing you want • right-click / Alt-click = “not this bit” • drag = box • Shift-click adds another object • Ctrl-click removes one',
+  ai: 'Click to select • click a selected bit to remove it • Shift-click: another thing • drag: box',
   brush: 'Paint to add to the selection • Alt = erase • [ ] = brush size',
   eraser: 'Paint to remove from the selection • Alt = add • [ ] = brush size',
   lasso: 'Draw around an area • Shift = add • Alt = subtract',
@@ -210,6 +221,8 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
   const [confirmClose, setConfirmClose] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  /** When (performance.now()) and where the last plain click that adds was made. */
+  const lastAddClick = useRef({ t: -Infinity, x: 0, y: 0 });
   const canvasRef = useRef<MatCanvasHandle>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   /** Height of the bottom cut bar (it wraps on narrow screens / big UI fonts). */
@@ -379,14 +392,14 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
     setAiBusy(cold ? WARMING_MSG : s.text ? `Looking for “${s.text}”…` : prepState === 'ready' ? 'Selecting…' : 'The AI is looking at your photo…');
     // a click normally answers in ~0.1-0.3 s: if it doesn't, say why instead of looking stuck
     const slow = setTimeout(() => {
-      if (abortRef.current === ctrl) setAiBusy(cold || modelWarming(getAiStatus().health, 'segment') ? WARMING_SLOW_MSG : BUSY_SLOW_MSG);
+      if (abortRef.current === ctrl) setAiBusy(slowMsg(cold || modelWarming(getAiStatus().health, 'segment')));
     }, 2500);
     setAiError(null);
     try {
       const single = s.points.length === 1 && !s.box && !s.text;
       // For a lone "this one" click, also fetch the salient-subject matte (once per photo) so the
       // whole object can win over SAM's favourite small part.
-      const wantPrior = single && s.points[0].label === 1 && mattingOk;
+      const wantPrior = single && s.points[0].label === 1 && s.mode !== 'subtract' && mattingOk;
       const priorP = wantPrior ? doc.subjectPrior(() => fetchSubjectMatte(doc)).catch(() => null) : Promise.resolve(null);
       const r = await segmentImage(
         { cacheKey: doc.aiCacheKey, blob: () => doc.workingBlob() },
@@ -414,7 +427,13 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
       const cands = masks.map((m) => m.data);
       const scores = r.scores.slice(0, limit);
       let chosen = 0;
-      if (single && cands.length > 1 && !isUnion) {
+      if (single && cands.length > 1 && !isUnion && s.part) {
+        // taking a part away: the smallest outline the AI is fairly sure of (a branch, not the whole tree)
+        const areas = cands.map((c) => c.reduce((n, v) => n + (v >= 128 ? 1 : 0), 0));
+        const top = Math.max(...scores);
+        chosen = scores.indexOf(top);
+        for (let i = 0; i < cands.length; i++) if (areas[i] > 0 && scores[i] >= top * 0.6 && areas[i] < areas[chosen]) chosen = i;
+      } else if (single && cands.length > 1 && !isUnion) {
         // don't hold the selection up for long if the matte is slow (first load)
         const prior = wantPrior ? await Promise.race([priorP, new Promise<null>((res) => setTimeout(() => res(null), 4000))]) : null;
         if (ctrl.signal.aborted || doc.session !== s) return;
@@ -442,6 +461,43 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
       if (!segOk) {
         setAiError(aiUnavailableMsg());
         return;
+      }
+      // A plain click on what is already selected takes that part away again (click to take, click again to drop):
+      // a separate loose bit goes at once, a part of the main piece as "not this bit". Outside the selection a click
+      // still adds, to the same thing while an AI selection is going on.
+      const plain = p.label === 1 && !mods.shift && !mods.ctrl && !mods.alt;
+      const at = Math.floor(p.y) * doc.W + Math.floor(p.x);
+      if (plain && doc.mask.data[at] >= 128) {
+        const last = lastAddClick.current;
+        // the second half of a double-click: soon after, and on (nearly) the same spot
+        if (performance.now() - last.t < DOUBLE_CLICK_MS && Math.hypot(p.x - last.x, p.y - last.y) < Math.max(doc.W, doc.H) * 0.02) return;
+        const bit = looseBitAt(doc.mask, p.x, p.y);
+        if (bit) {
+          op('Remove a loose bit', (d) => {
+            for (let i = 0; i < bit.length; i++) if (bit[i]) d.mask.data[i] = 0;
+          });
+          setNote(REMOVED_BIT);
+          return;
+        }
+        const cur = doc.session;
+        // the clicked spot came from the AI selection going on: tell the AI "not this bit"; otherwise select the part
+        // under the click and cut it away
+        const fromSession = !!cur && !cur.text && (cur.mode === 'replace' || (cur.mode === 'add' && cur.base[at] < 128));
+        doc.checkpoint('Remove a part');
+        if (fromSession) cur.points.push({ ...p, label: 0 });
+        else {
+          const ns = doc.startSession('subtract');
+          ns.part = true;
+          ns.points.push(p);
+        }
+        doc.changed(null);
+        setNote(REMOVED_PART);
+        void runSegment();
+        return;
+      }
+      if (plain) {
+        lastAddClick.current = { t: performance.now(), x: p.x, y: p.y };
+        setNote((n) => (n && UNDO_NOTES.has(n) ? null : n));
       }
       let s = doc.session;
       doc.checkpoint(p.label ? 'AI point' : 'AI “not this” point');
@@ -588,6 +644,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
 
   const undo = () => {
     cancelAi();
+    setNote((n) => (n && UNDO_NOTES.has(n) ? null : n));
     doc?.undo();
   };
   const redo = () => {
@@ -831,6 +888,11 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
             {(aiError || note) && (
               <div className={`cm-note ${aiError ? 'is-error' : ''}`} role={aiError ? 'alert' : 'status'} data-level-chrome="note">
                 <span>{aiError ?? note}</span>
+                {!aiError && note && UNDO_NOTES.has(note) && (
+                  <Button size="sm" onClick={undo} title="Undo (Ctrl+Z)">
+                    Undo
+                  </Button>
+                )}
                 <button type="button" className="cm-chip-x" onClick={() => (aiError ? setAiError(null) : setNote(null))} aria-label="Dismiss">
                   ×
                 </button>
@@ -1020,7 +1082,13 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
                 </Setting>
                 {/* whole-selection actions sit above the fine smoothing (impact order) */}
                 <div className="cm-row">
-                  <Setting level="more">
+                  {/* the two quick clean-ups are in plain sight once there is a selection */}
+                  <Setting level={empty ? 'more' : 'simple'}>
+                    <Button size="sm" disabled={empty} onClick={() => op('Clean specks', (d) => removeSpecks(d.mask, Math.round(d.W * d.H * 0.0004)))} title="Remove stray little islands and pinholes">
+                      Clean specks
+                    </Button>
+                  </Setting>
+                  <Setting level={empty ? 'more' : 'simple'}>
                     <Button size="sm" disabled={empty} onClick={() => op('Fill holes', (d) => fillHoles(d.mask))} title="Fill gaps inside the selection">
                       Fill holes
                     </Button>
@@ -1046,13 +1114,6 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
                 <div className="cm-row">
                   <Button size="sm" disabled={empty} onClick={() => op('Smooth', (d) => smoothMask(d.mask, smoothAmt * Math.max(1, d.W / 900)))}>
                     Smooth
-                  </Button>
-                </div>
-                </Setting>
-                <Setting level="more">
-                <div className="cm-row">
-                  <Button size="sm" disabled={empty} onClick={() => op('Clean specks', (d) => removeSpecks(d.mask, Math.round(d.W * d.H * 0.0004)))} title="Remove stray islands and pinholes">
-                    Clean specks
                   </Button>
                 </div>
                 </Setting>
