@@ -92,14 +92,34 @@ describe('glue over the edges of pieces', () => {
 describe('the map of such a layer', () => {
   const PPM = 8, line = { points: [[80, 120], [560, 120]] as [number, number][], widthMm: 4 }, below = [rect(30, 0, 50, 30, 0.3)];
   const build = (press: Parameters<typeof buildHotLayerMap>[4], skill = 0.5) => buildHotLayerMap([line], PPM, 7, skill, press, { sim: 'wait' })!;
-  it('is new only for glue with the mark, and only where it crosses an edge', () => {
+  const wide = [rect(-20, -20, 120, 60, 0.3)], foam = [rect(-20, -20, 120, 60, 0.3, 2)];
+  it('is that of a bare card for a bead and a dot wholly on one piece, flat or on foam; without the mark the drawing it had', () => {
+    const dot = { points: [[320, 120]] as [number, number][], widthMm: 4 };
+    for (const stroke of [line, dot]) for (const skill of [0, 0.5, 1]) {
+      const on = (press: Parameters<typeof buildHotLayerMap>[4]) => buildHotLayerMap([stroke], PPM, 7, skill, press, { sim: 'wait' })!;
+      const bare = on(undefined), was = on({ above: [], below: wide });
+      for (const under of [wide, foam]) {
+        const now = on({ above: [], below: under, over: true });
+        expect(Array.from(now.data)).toEqual(Array.from(bare.data));
+        expect(now.steps).toBeUndefined();
+        expect(now.hairs).toEqual(bare.hairs);
+      }
+      expect(was.sim).toBeUndefined();
+      expect(Array.from(was.data)).not.toEqual(Array.from(bare.data));
+    }
+  });
+  it('is that of pressed glue on a bare card when a piece lies on it too, on level ground', () => {
+    const top = [rect(38, 13, 52, 26, 0.3)], photo = (press: Parameters<typeof buildHotLayerMap>[4]) => buildHotLayerMap([line], PPM, 7, 0.5, press, { sim: 'photo' })!;
+    const now = photo({ above: top, below: wide, over: true });
+    expect(now.sim?.under).toBeDefined();
+    expect(Array.from(now.data)).toEqual(Array.from(photo({ above: top, below: [] }).data));
+    expect(photo({ above: top, below: wide }).sim).toBeUndefined();
+  });
+  it('is new only for glue with the mark; with a piece on glue that crosses an edge it is the drawing it had', () => {
     const old = build({ above: [], below }), now = build({ above: [], below, over: true });
     expect(old.steps).toBeUndefined();
     expect(now.steps).toBeDefined();
     expect(now.sim?.over).toBeDefined();
-    // (glue that lies wholly on one piece, and glue under a piece: the drawing it had)
-    const wide = [rect(-20, -20, 120, 60, 0.3)];
-    expect(Array.from(build({ above: [], below: wide, over: true }).data)).toEqual(Array.from(build({ above: [], below: wide }).data));
     expect(Array.from(build({ above: below, below, over: true }).data)).toEqual(Array.from(build({ above: below, below }).data));
   });
   it('is another one when the piece moves, and that of a bare card when it is gone', () => {

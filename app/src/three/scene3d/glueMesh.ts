@@ -30,6 +30,8 @@ export interface GlueMesh {
    * list: they are part of the heights.
    */
   strands?: number[][][];
+  /** The long threads are not among `strands`: a photo draws the other views' pale ones (new hot glue on or over pieces). */
+  paleThreads?: boolean;
   bubbles?: number[][];
   /** Hot glue with pieces pressed on it: the height (world mm) at which a piece's underside came to rest, under that piece and within `reach` mm beside it; NaN elsewhere. */
   rest?: (X: number, Y: number, reach: number) => number;

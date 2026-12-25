@@ -209,6 +209,38 @@ describe('the slow shape in the background (GLU-166)', () => {
     expect(Array.from(now.data)).not.toEqual(Array.from(settled.data));
   }, 60_000);
 
+  it('a piece that comes under settled glue, and leaves it again, never brings the older bead back', async () => {
+    const { buildHotLayerMap } = await import('../../strokes');
+    const { overGroup } = await import('../over');
+    const glue = [{ points: [[100, 100], [240, 100]] as [number, number][], widthMm: 3 }];
+    const at = (x: number) => ({ rings: [[[x, 4], [x + 6, 4], [x + 6, 16], [x, 16]] as [number, number][]], mm: 0.3, thick: 0.3, raise: 0, pressing: 0.5 });
+    const map = (x: number) => buildHotLayerMap(glue, 10, 7, 0.5, { above: [], below: [at(x)], over: true }, { sim: 'live', owner: 'L' })!;
+    const live = (): StandIn => StandIn.all.find((w) => w.name !== 'hot-glue-settle')!;
+    // the piece lies beside the glue: the bead of a bare card, quick and then slow
+    map(32);
+    live().answer(solveStrokeQuick(live().asked[0].job));
+    vi.advanceTimersByTime(600);
+    working()[0].answer(slowOf(working()[0].asked[0].job));
+    vi.advanceTimersByTime(2000);
+    expect(map(32).sim!.parts[0].shape.by).toBe('slow');
+    // it comes under it: the same bead until that has been laid over the piece, from the slow shape
+    const first = map(15);
+    expect(first.pending).toBe(1);
+    expect(first.steps).toBeUndefined();
+    expect(first.sim!.parts[0].shape.by).toBe('slow');
+    const over = (live().asked[1] as unknown as { over: OverJob }).over;
+    expect('jobs' in over).toBe(false);
+    live().answerWith({ pressed: overGroup(over) });
+    const laid = map(15);
+    expect(laid.steps).toBeDefined();
+    expect(laid.sim!.parts[0].shape.by).toBe('slow');
+    // and away again: at once the bead of a bare card
+    const away = map(32);
+    expect(away.pending).toBeUndefined();
+    expect(away.steps).toBeUndefined();
+    expect(away.sim!.parts[0].shape.by).toBe('slow');
+  }, 60_000);
+
   it('keeps today\'s glue under a piece when a stroke\'s slow shape fails', async () => {
     const { buildHotLayerMap } = await import('../../strokes');
     const glue = [{ points: [[300, 300]] as [number, number][], widthMm: 3 }];

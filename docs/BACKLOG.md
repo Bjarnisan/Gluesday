@@ -39,7 +39,7 @@ Owner, 23 Dec 11:45: "I want you to wrap up stuff that isn't improving realism".
 | `team/next-fixes` | Backlog: faults and small rows (the crash note, the yellow sun in "Turn a drawing into paper", security notices, the pale-rim check, cuts that cross themselves, newspaper photos too dark, the date stamp), then "UI and levels" |
 | `team/next-craft` | Backlog: "Skill and materials", "Cutting", "Glue, glitter, tape, stickers", "Peel marks and modes", then the requirement rows still owed |
 | `team/next-holes` | New. Owner, 25 Dec: "And I want to be able to puncture holes. How clean the hole is depends on skill". A tool that pokes holes through the card and the pieces on it, with what lies behind showing through, in every view and in saved files |
-| `team/next-glue-heights` | Hot glue across pieces at different heights (GLU-162, row GLU-NEW-1). Off hold: owner, 25 Dec: "And the tasks on hold can be worked on now". Built on this branch in all four views, for glue laid from now on. Left: glue with a piece both under and on top of it, and glue wholly on one piece, have the older bead |
+| `team/next-glue-heights` | Hot glue across pieces at different heights (GLU-162, row GLU-NEW-1). Off hold: owner, 25 Dec: "And the tasks on hold can be worked on now". Built on this branch in all four views, for glue laid from now on. New glue wholly on one piece has the same bead as on bare card. Left: glue that crosses an edge and has a piece on top of it has the older bead |
 | `team/next-mend-post` | Gold mending, then a card that has been through the post. Off hold, the same words |
 
 Felt and stitches in photos (off hold, the same words) come last on `team/next-materials`.

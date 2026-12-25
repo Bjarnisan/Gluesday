@@ -1,7 +1,8 @@
-﻿/**
+/**
  * Hot glue across cut-outs at different heights (GLU-162). RENDERED pictures only.
  *   hot-glue-cross   a line over two overlapping pieces and one on foam pads, a line over a heart's round edge, a dab.
  *     &skill=0..1, &over=0 (as a card saved before this: today's glue), &w=4 (bead width), &seed,
+ *     &flat=1: a line and a dab wholly on a flat piece, on a piece on foam pads and on the bare card; &on=1: a piece laid on them too,
  *     &as=standard|three|photo|low (low: a photo from low and close), &tilt, &yaw, &ax, &ay, &span, &px, &samples
  */
 import type { SceneFn } from '../main';
@@ -39,7 +40,11 @@ export function crossCard(q: URLSearchParams): Project {
     };
     p.layers.push(s);
   };
-  if (q.get('pieces') !== '0') {
+  const flat = q.get('flat') === '1';
+  if (flat && q.get('pieces') !== '0') {
+    piece('flat-a', 'rect', '#f1e6c8', 36, 20, 20, 12, 0.02, 11);
+    piece('flat-b', 'rect', '#e8b23a', 36, 20, 59, 12, -0.02, 13, 'foam-pads');
+  } else if (!flat && q.get('pieces') !== '0') {
     piece('cross-a', 'rect', '#f1e6c8', 20, 20, 23, 14, 0.05, 11);
     piece('cross-b', 'rect', '#c8372d', 14, 16, 37, 14, -0.09, 12);
     piece('cross-c', 'rect', '#e8b23a', 12, 18, 60, 14, 0.03, 13, 'foam-pads');
@@ -56,7 +61,11 @@ export function crossCard(q: URLSearchParams): Project {
     { points: [pt(8, 38), pt(24, 33), pt(44, 36)], widthMm: w },
     { points: [pt(66, 34)], widthMm: w },
   ];
+  // (under a piece: further in, so that what is squeezed out stays on the piece below)
+  const on = q.get('on') === '1';
+  if (flat) l.strokes = [...(on ? [[10, 10, 27, 10], [14, 15.5], [49, 10, 66, 10], [54, 15.5]] : [[6, 9, 28, 10], [14, 17], [46, 9, 68, 10], [54, 17]]), [8, 32, 30, 33], [38, 32]].map((v) => ({ points: v.length > 2 ? [pt(v[0], v[1]), pt(v[2], v[3])] : [pt(v[0], v[1])], widthMm: w }));
   if (q.get('strokes') !== '0') p.layers.push(l);
+  if (flat && on) { piece('on-a', 'rect', '#3b63b0', 9, 9, 22, 11, 0.1, 21); piece('on-b', 'rect', '#c8372d', 9, 9, 62, 11, 0.1, 22); }
   return p;
 }
 
