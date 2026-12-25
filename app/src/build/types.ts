@@ -108,6 +108,8 @@ export interface CutResult {
 
 /** GPU-ready piece. */
 export interface BuiltPiece {
+  /** (holes of version 2) The piece before it was poked, for a renderer that makes those holes itself (holes/whole.ts). */
+  whole?: BuiltPiece;
   key: string;
   /** Texture rect, layer-local build px (top-left), including padding. */
   x: number;

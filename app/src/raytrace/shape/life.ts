@@ -17,6 +17,7 @@ import { pressedLift } from '../../glue/contact';
 import type { Kept, Lies, PhotoShape } from '../../three/scene3d/photo';
 import { makeGrid, sampleGrid, smoothed, type Grid } from '../../three/scene3d/heightfield';
 import { getPaperType } from '../../model/papers';
+import { liftsIn } from '../../holes/whole';
 import { cardSheet, cardSheetSpec } from '../../sheet/card';
 import { sheetAtRest, type SheetForm } from '../../sheet/sheet';
 import { bentTip, cardOutline, wearOf } from './outline';
@@ -211,7 +212,9 @@ export const LIFE: PhotoShape = {
   // (it takes the place of the scene's own small bow)
   bow(project, W, H) {
     const s = lies(project), wear = s ? wearOf(project) : 0, tip = bentTip(project.id, W, H, wear);
-    return { key: `${s?.key ?? 'flat'}|${wear}`, z: s ? (x, y) => s.z(x, -y) + tip(x, -y) + restsUp(wear) : () => 0, outline: cardOutline(project.id, W, H, wear, project.background.edge !== 'burned') };
+    // (what stands out of the back of a poked hole holds the card up there: holes/whole.ts)
+    const up = liftsIn(project), own = s ? (x: number, y: number): number => s.z(x, -y) + tip(x, -y) + restsUp(wear) : (): number => 0;
+    return { key: `${s?.key ?? 'flat'}|${wear}${up ? `|${up.key}` : ''}`, z: up ? (x, y) => own(x, y) + up.z(x, -y) : own, outline: cardOutline(project.id, W, H, wear, project.background.edge !== 'burned') };
   },
   *kept(project, W, H) {
     const wear = wearOf(project), bg = project.background.paper, thick = bg.thicknessMm ?? getPaperType(bg.type).thicknessMm;

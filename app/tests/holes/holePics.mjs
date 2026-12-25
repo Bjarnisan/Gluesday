@@ -2,6 +2,8 @@
 /**
  * Pictures of poked holes (docs/HOLES.md), made with the tool's own code on the demo card, every time the same.
  *   node tests/holes/holePics.mjs --base <url> --out <dir> [--only levels,card,fold,book] [--views std,three] [--scale 2] [--tag x]
+ *   [--old] holes as version 1 had them. --views photo [--shots "name:x,y,wide[,tilt[,yaw]];..."] [--long 1500] [--spp 400]: photos; x, y (mm) in the middle, so many mm wide;
+ *   without --shots straight down on the whole card. [--color #hex] of the levels card.
  * levels: a plain card, a column for each skill level (left = the lowest), a row for each tool, and a row of awl holes; half of it through a glued piece.
  * card:   the demo card with a heart pricked round it. fold: a folded card with something on the inside page behind the holes.
  * book:   that folded card lying shut, open and standing in 3D paper.
@@ -15,7 +17,7 @@ const only = String(flag('only', 'levels,card,fold')).split(','), views = String
 mkdirSync(out, { recursive: true });
 
 await withDemo({ width: 1300, height: 1000, dpr: 1 }, async ({ page }) => {
-  await page.evaluate(async () => {
+  await page.evaluate(async (old) => {
     window.__first = window.__store.getState().project;
     const { setSeededRandom } = await import('/src/util/random.ts');
     const { pokeAt } = await import('/src/ui/viewport/holeTool.ts'), { useToolPrefs } = await import('/src/ui/panels/toolPrefs.ts');
@@ -28,6 +30,7 @@ await withDemo({ width: 1300, height: 1000, dpr: 1 }, async ({ page }) => {
       useToolPrefs.getState().set({ holeKind: tool, holeSizes: { [tool]: mm }, holeGapMm: gap, holeAway: false });
       pokeAt(path.map(([x, y]) => [x * k, y * k]), 1);
       store.getState().updateProject((d) => void (had ? (d.pieceDefaults = had) : delete d.pieceDefaults));
+      if (old) store.getState().updateProject((d) => { for (const p of [d, ...Object.values(d.opening?.parked ?? {})]) for (const q of [p, ...(p?.layers ?? [])]) for (const h of q?.pokes?.list ?? []) { delete h.f; delete h.o; } });
       setSeededRandom(null);
     };
     window.__png = async (scale) => {
@@ -36,10 +39,33 @@ await withDemo({ width: 1300, height: 1000, dpr: 1 }, async ({ page }) => {
       for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode(...u.subarray(i, i + 0x8000));
       return btoa(t);
     };
-  });
+    window.__photo = async ({ at, wide, tilt, yaw, long, spp, whole }) => {
+      const [{ openStudio }, { ANGLES, shotSize }, { pictureSize }] = await Promise.all([import('/src/raytrace/photo/session.ts'), import('/src/raytrace/photo/camera.ts'), import('/src/raytrace/photo/job.ts')]);
+      const p = structuredClone(store.getState().project), k = p.canvas.dpi / 25.4, W = p.canvas.widthPx / k, H = p.canvas.heightPx / k;
+      const a = whole ? { ...ANGLES.find((x) => x.id === whole) } : { ...ANGLES.find((x) => x.id === 'close'), yaw, tilt, roll: 0, at: [at[0] / W, at[1] / H], span: wide / W, blur: 0 };
+      window.__studio ??= await openStudio(p);
+      const img = await window.__studio.take(a, { ...(whole ? pictureSize(a, ...shotSize(p, null), long) : { width: long, height: Math.round(long * 0.72) }), samples: spp });
+      const c = new OffscreenCanvas(img.width, img.height);
+      c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(img.data), img.width, img.height), 0, 0);
+      const u = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
+      let t = '';
+      for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode(...u.subarray(i, i + 0x8000));
+      return btoa(t);
+    };
+  }, has('old'));
   const ready = (ms = 500) => waitRenderIdle(page, { quietMs: ms });
   const save = async (name) => {
     for (const v of views) {
+      if (v === 'photo') {
+        const shots = String(flag('shots', '')).split(';').filter(Boolean).map((q) => { const [n, r] = q.split(':'), [x, y, wide, tilt = 12, yaw = -4] = r.split(',').map(Number); return { n, at: [x, y], wide, tilt, yaw }; });
+        for (const q of shots.length ? shots : [{ n: 'whole', whole: String(flag('angle', 'above')) }]) {
+          const t = Date.now(), b64 = await page.evaluate((q) => window.__photo(q), { ...q, long: Number(flag('long', 1500)), spp: Number(flag('spp', 400)) });
+          writeFileSync(join(out, `${name}-photo-${q.n}-${tag}.png`), Buffer.from(b64, 'base64'));
+          log(`${name}-photo-${q.n}: ${Date.now() - t} ms`);
+        }
+        await page.evaluate(() => { window.__studio?.close(); window.__studio = undefined; });
+        continue;
+      }
       await page.evaluate((v) => window.__engine.setRenderMode(v === 'std' ? 'standard' : v), v);
       await ready(v === 'std' ? 400 : 1200);
       const t = Date.now(), b64 = await page.evaluate((s) => window.__png(s), scale);
@@ -51,18 +77,18 @@ await withDemo({ width: 1300, height: 1000, dpr: 1 }, async ({ page }) => {
   const table = flag('table', 'no') !== 'no';
 
   if (only.includes('levels')) {
-    await page.evaluate(async ({ table, white }) => {
+    await page.evaluate(async ({ table, white, color }) => {
       const p = structuredClone(window.__first), { createShapeLayer } = await import('/src/model/factory.ts');
       p.id = 'p_holes_levels';
       const { widthPx: W, dpi } = p.canvas, k = dpi / 25.4;
-      p.background = { ...p.background, color: white ? '#f7f4ec' : '#b3202c', imageAssetId: null, edge: 'scissors' };
+      p.background = { ...p.background, color: color || (white ? '#f7f4ec' : '#b3202c'), imageAssetId: null, edge: 'scissors' };
       p.finish = { ...p.finish, showSurface: table };
       const l = createShapeLayer(p, 'rect', '#f1e7cf');
       Object.assign(l, { id: 'l_strip', seed: 5, width: W * 0.86, height: 30 * k });
       l.transform = { ...l.transform, x: W / 2, y: 78 * k, rotation: 0, scale: 1 };
       p.layers = [l];
       window.__store.setState({ project: p });
-    }, { table, white: has('white') });
+    }, { table, white: has('white'), color: flag('color', '') });
     await ready();
     await page.evaluate(() => {
       const p = window.__store.getState().project, wide = p.canvas.widthPx / (p.canvas.dpi / 25.4), at = (i) => wide * (0.12 + 0.19 * i);

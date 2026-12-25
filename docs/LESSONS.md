@@ -224,6 +224,11 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **Kintsugi, height:** a small round swell that runs out to nothing at the sides. No shadow, no gap. One side of the swell is a little darker; that is all.
 - **Kintsugi, colour** (eleven pieces): much darker and browner than "gold". Beside white it is a sixth to two fifths as bright; hue 33 to 40 degrees. Ours was as bright as the card itself or brighter, and one even yellow all along: that is what looks like plastic. Painting it brown is not enough either (that became caramel). Metal reads as metal by contrast: deep brown-gold where it turns away, bright specks where the grains catch the lamp, polished and dull patches.
 - Red-brown lacquer beside the gold is a hair of 0.1 to 0.2 mm, and mostly not there.
+- **Pin holes** (one row on video, about 25): a dent about twice as wide as the opening, to one side of it; the opening is a nearly black crescent. An even glow all round is computer graphics.
+- **Punched holes** (6 on one photo): round to 1 or 3 %, uneven by about 0.01 mm, at most three tiny fibres, a thin wall seen on one side. Perfect is nearly right here; what was missing is the wall.
+- **A pencil or awl going through:** three to six rather straight sides and few, wide tears with bent flaps. Many thin spikes make a star.
+- An opening reads as a hole when what lies in it is much darker than outside, darkest toward the lamp. Evenly dimmed wood looks like a film (from our own pictures).
+- The cause to draw: a point stretches the sheet to one side before it bursts.
 
 ### 3.8 What nobody notices
 

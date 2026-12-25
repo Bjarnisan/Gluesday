@@ -9,7 +9,7 @@ import type { Poke, Pokes } from '../model/pokes';
 import type { Project, Vec2 } from '../model/types';
 import { pxPerMm } from '../model/units';
 import { rasterizeCoverage } from '../geometry/raster';
-import { grainOf, shapeIn } from './sheetOf';
+import { grainOf, shapeIn, sheetOf } from './sheetOf';
 import { holeRing, type HoleShape, type SheetGrain } from './shape';
 
 /** The joined map is at least this fine, mm. */
@@ -27,9 +27,9 @@ export interface CardHole {
 
 /** The holes in the card itself as outlines. Those in paper that has burnt away are gone with it. */
 export function cardHoles(p: Pick<Project, 'canvas' | 'background'>, pokes: Pokes, fire: BurnMap | undefined): CardHole[] {
-  const grain = cardGrain(p), k = pxPerMm(p.canvas.dpi), g = fire ? decodeBurn(fire) : null;
+  const bg = p.background.paper, sheet = sheetOf(getPaperType(bg.type), bg.thicknessMm), grain = cardGrain(p), k = pxPerMm(p.canvas.dpi), g = fire ? decodeBurn(fire) : null;
   return pokes.list.filter((q) => !g || sampleBurn(g, g.gone, q.x, q.y) < 0.5).map((poke) => {
-    const shape = shapeIn(poke, grain);
+    const shape = shapeIn(poke, grain, sheet);
     return { poke, shape, ring: holeRing(poke, shape, k) };
   });
 }
@@ -51,7 +51,7 @@ const joined = new WeakMap<Pokes, { key: string; fire: BurnMap | undefined; map:
 
 /** The fire's map with the holes in it. The same object as long as neither changes. */
 function joinedMap(p: Project, pokes: Pokes): BurnMap {
-  const fire = p.burn, key = `${p.canvas.widthPx}|${p.canvas.heightPx}|${p.canvas.dpi}|${p.background.paper.type}`;
+  const fire = p.burn, key = `${p.canvas.widthPx}|${p.canvas.heightPx}|${p.canvas.dpi}|${p.background.paper.type}|${p.background.paper.thicknessMm ?? ''}`;
   const had = joined.get(pokes);
   if (had?.key === key && had.fire === fire) return had.map;
   const cell = CELL_MM * pxPerMm(p.canvas.dpi);

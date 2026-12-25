@@ -11,8 +11,8 @@ import type { Vec2 } from '../model/types';
 import { getPaperType } from '../model/papers';
 import type { Layer, PrintModeId } from '../model/types';
 import { pieceSides } from './pieceColour';
-import { grainOf, shapeIn, stampPaper, tornRim } from '../holes/sheetOf';
-import { holeStamp, reachMm, type HoleStamp } from '../holes/stamp';
+import { grainOf, pictureOf, reachOf, shapeIn, sheetOf, stampPaper, tornRim } from '../holes/sheetOf';
+import type { HoleStamp } from '../holes/stamp';
 import type { BuiltPiece } from './types';
 
 export interface PokeOpts {
@@ -27,17 +27,17 @@ export interface PokeOpts {
 interface Spot { stamp: HoleStamp; x: number; y: number; ring: Vec2[] }
 
 /** A hole as it lies in a raster whose pixel (0, 0) sits at (x0, y0) build px; null: not in it. */
-function spotIn(q: Poke, o: PokeOpts, x0: number, y0: number, w: number, h: number, paper: Parameters<typeof stampPaper>[0], angle: number): Spot | null {
-  const shape = shapeIn(q, grainOf(paper, angle));
+function spotIn(q: Poke, o: PokeOpts, x0: number, y0: number, w: number, h: number, paper: Parameters<typeof stampPaper>[0], angle: number, thickMm = paper.thicknessMm): Spot | null {
+  const shape = shapeIn(q, grainOf(paper, angle), sheetOf(paper, thickMm));
   const k = o.pxPerMm * o.buildScale, m = q.m ?? [1, 0, 0, 1];
   const px: [number, number, number, number] = [m[0] * k, m[1] * k, m[2] * k, m[3] * k];
-  const far = reachMm(shape), rx = Math.hypot(px[0], px[1]) * far + 2, ry = Math.hypot(px[2], px[3]) * far + 2;
+  const far = reachOf(shape), rx = Math.hypot(px[0], px[1]) * far + 2, ry = Math.hypot(px[2], px[3]) * far + 2;
   const cx = q.x * o.buildScale - x0, cy = q.y * o.buildScale - y0;
   const x = Math.max(0, Math.floor(cx - rx)), y = Math.max(0, Math.floor(cy - ry));
   const sw = Math.min(w, Math.ceil(cx + rx)) - x, sh = Math.min(h, Math.ceil(cy + ry)) - y;
   if (sw < 2 || sh < 2) return null;
   const ring = shape.ring.map(([u, v]): Vec2 => [cx + px[0] * u + px[1] * v + x0, cy + px[2] * u + px[3] * v + y0]);
-  return { stamp: holeStamp(q, shape, stampPaper(paper), sw, sh, cx - x, cy - y, px), x, y, ring };
+  return { stamp: pictureOf(q, shape, stampPaper(paper), sw, sh, cx - x, cy - y, px), x, y, ring };
 }
 
 const srgb = (v: number): number => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
@@ -48,10 +48,18 @@ function rimOf(p: BuiltPiece, layer: Layer): [number, number, number] {
 }
 
 export function pokePieces(pieces: BuiltPiece[], layer: Layer, o: PokeOpts): BuiltPiece[] {
+  const young = o.pokes.list.filter((q) => q.f === 2);
+  if (!young.length) return poke(pieces, layer, o);
+  // (the piece without the new ones is kept with it: holes/whole.ts)
+  const old = o.pokes.list.filter((q) => q.f !== 2), before = old.length ? poke(pieces, layer, { ...o, pokes: { v: 1, list: old }, tag: `${o.tag}-1` }) : pieces;
+  return poke(before, layer, { ...o, pokes: { v: 1, list: young } }).map((p, i) => (p === before[i] ? p : { ...p, whole: before[i] }));
+}
+
+function poke(pieces: BuiltPiece[], layer: Layer, o: PokeOpts): BuiltPiece[] {
   return pieces.map((p) => {
     const { width: w, height: h } = p;
     // (a piece without a stored grain angle is cut along 0)
-    const spots = o.pokes.list.map((q) => spotIn(q, o, p.x, p.y, w, h, p.paper, p.grainAngle ?? 0)).filter((s) => s !== null);
+    const spots = o.pokes.list.map((q) => spotIn(q, o, p.x, p.y, w, h, p.paper, p.grainAngle ?? 0, p.look.paper.thicknessMm)).filter((s) => s !== null);
     if (!spots.length) return p;
     const albedo = new Uint8ClampedArray(p.albedo.data), fields = new Float32Array(p.fields);
     const glue = p.glue ? new Uint8ClampedArray(p.glue) : null, ink = p.ink ? { ...p.ink, map: new Uint8ClampedArray(p.ink.map) } : undefined;

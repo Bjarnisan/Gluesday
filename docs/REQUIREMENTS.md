@@ -8533,7 +8533,15 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Shown in Standard, saved pictures, PDF, 3D paper and photos.
 - Source: owner, 25 Dec 2026: "And I want to be able to puncture holes. How clean the hole is depends on skill".
 - Check: `app/src/holes/__tests__/{make,through,mesh}.test.ts`; `node tests/holes/holeTool.mjs` (a first-time user's way through the tool); pictures with `node tests/holes/holePics.mjs`.
-- Evidence: `app/src/holes/`, `app/src/build/{pokePiece,tapeHoles}.ts`, `app/src/render/holeCard.ts`, `app/src/ui/viewport/holeTool.ts`. Missing: the punched dot does not fall on the desk; in 3D paper and photos the collar is painted, not bent; in 3D paper and photos of one page of a card that opens the table shows in the hole, not the inside page (the tool says so); no real close-up of an awl's hole to compare with.
+- Evidence: `app/src/holes/`, `app/src/build/{pokePiece,tapeHoles}.ts`, `app/src/render/holeCard.ts`, `app/src/ui/viewport/holeTool.ts`. Missing: the punched dot does not fall on the desk; in 3D paper and photos of one page of a card that opens the table shows in the hole, not the inside page (the tool says so).
+
+**CUT-217 · Poked and punched holes look like holes in paper** — *Partly met* · user
+
+- New holes are bent and torn paper: a dent to one side, a few tears that follow the grain, tongues that hang away from the tool, a torn band with fibres, the thickness of the card, graphite on the rim of a pencil's hole. A punched hole has a sharp line, its wall and now and then fibres or a hanging dot. No two alike. God-like has no fault and is still paper.
+- Cards with holes saved before keep them exactly as they were.
+- Source: owner, 25 Dec 2026: "The holes look artificial. They are too smooth and have a CGI look".
+- Check: `app/src/holes/__tests__/{form,patch}.test.ts`, `app/src/project/__tests__/samples.test.ts` (holes-v1 and holes-v2); pictures with `node tests/holes/holePics.mjs` (`--old` for holes of version 1).
+- Evidence: `app/src/holes/{form,lightForm,shadeSheet,sheetOf}.ts`, `app/src/raytrace/shape/poked.ts`, docs/HOLES.md "Version 2". Missing: 3D paper and Ray traced while one works show the rim as a lit picture on a flat sheet, only the photo bends it; tape does not stretch into the hole and has no shiny lip.
 
 **SKL-075 · Skill decides how clean a hole is** — *Met* · user
 
