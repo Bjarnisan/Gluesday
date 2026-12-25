@@ -11840,7 +11840,7 @@ Carried by: UI-124.
 
 ## Rows from team/next-thread, 25 Dec (numbers to be given)
 
-**RND-NEW-7 · Different kinds of thread look like different things, and as good as the hand** - *Partly met* (owner: "Can you also work on thread realism?"; the sewing as it was at Weekend crafter and up was marked good and stays) · stated
+**RND-199 · Different kinds of thread look like different things, and as good as the hand** - *Partly met* (owner: "Can you also work on thread realism?"; the sewing as it was at Weekend crafter and up was marked good and stays) · stated
 
 - In a photo and Ray traced: lacing wool in a small child's sewing (thread over 1.3 mm) is furred, uneven and splits; sewing thread of a good hand is as approved. Knitting yarn made from now on (`sewV: 2`) is softer and furrier, also a little in Standard; string is unchanged. Yarn saved before is drawn as before.
 - Below Weekend crafter a torn needle hole is dark under the edge near the lamp and shows the card's cut side and fibres on the far side. At Daycare the thread ends in a loose overhand knot, not a scribble.
