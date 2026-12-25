@@ -1,0 +1,269 @@
+/**
+ * Poked and punched holes as real paper (docs/HOLES.md, holes of version 2). The card comes here whole (holes/whole.ts). Round every hole a round patch is
+ * cut out of the sheet, and the form of the hole (holes/form.ts) is put in: the same paper with the same print, bent, torn and with loose fibres. What is
+ * painted on the sheet (films: ink, tape, marks) goes down with it. Runs on the finished scene of a card that lies flat, before it is folded or stood up.
+ */
+import { holeForm, normalsOf, type FormDetail, type HoleForm, type Net } from '../../holes/form';
+import type { PlacedHole, PlacedHoles } from '../../holes/whole';
+import { mulberry32 } from '../../util/random';
+import { paleFibres } from '../materials';
+import type { RtMaterial, RtMesh, RtScene } from '../scene';
+import { hair, Soup } from './edges';
+import { feltColour } from './look';
+
+/** Triangles for all holes together, and for one of the finest. */
+const MOST = 1_600_000;
+/** The patch goes on under the sheet round it by this share, and lies this much inside it there, mm. */
+const UNDER = 0.03, SUNK = 0.0015;
+/** Sides of the round hole that is cut out for a patch. */
+const SIDES = 40;
+const FIBRE_MM = 0.012;
+/** So many shades of graphite. */
+const GREYS = 6;
+
+/** Farther than this from its middle a hole does nothing, mm. */
+const REACH = (h: PlacedHole): number => (2 * h.poke.d + 3.2) * Math.max(Math.hypot(h.m[0], h.m[1]), Math.hypot(h.m[2], h.m[3]));
+
+/** Every mesh in two: what is far from all holes, as it was, and the rest as a small one of its own, which is what the holes work on. */
+function* nearOf(meshes: readonly RtMesh[], spots: readonly (readonly [number, number, number])[]): Generator<void, RtMesh[]> {
+  const out: RtMesh[] = [], cell = 2, key = (i: number, j: number): number => i * 100003 + j, on = new Set<number>();
+  for (const [x, y, r] of spots) for (let j = Math.floor((y - r) / cell); j <= Math.floor((y + r) / cell); j++) for (let i = Math.floor((x - r) / cell); i <= Math.floor((x + r) / cell); i++) on.add(key(i, j));
+  for (const m of meshes) {
+    yield;
+    if (m.layerId === undefined && !m.uvs) { out.push(m); continue; }
+    const P = m.positions, I = m.indices, far: number[] = [], near: number[] = [], map = new Map<number, number>(), had: number[] = [];
+    for (let i = 0; i < I.length; i += 3) {
+      const a = 3 * I[i], b = 3 * I[i + 1], c = 3 * I[i + 2];
+      const i0 = Math.floor(Math.min(P[a], P[b], P[c]) / cell), i1 = Math.floor(Math.max(P[a], P[b], P[c]) / cell), j0 = Math.floor(Math.min(P[a + 1], P[b + 1], P[c + 1]) / cell), j1 = Math.floor(Math.max(P[a + 1], P[b + 1], P[c + 1]) / cell);
+      let hit = (i1 - i0) * (j1 - j0) > 400;
+      for (let q = j0; q <= j1 && !hit; q++) for (let p = i0; p <= i1 && !hit; p++) hit = on.has(key(p, q));
+      if (!hit) { far.push(I[i], I[i + 1], I[i + 2]); continue; }
+      for (let k = 0; k < 3; k++) { const v = I[i + k]; let n = map.get(v); if (n === undefined) { map.set(v, (n = had.length)); had.push(v); } near.push(n); }
+    }
+    if (!near.length) { out.push(m); continue; }
+    if (far.length) out.push({ ...m, indices: Uint32Array.from(far) });
+    const pick = (A: Float32Array, by: number): Float32Array => { const o = new Float32Array(had.length * by); had.forEach((v, n) => { for (let k = 0; k < by; k++) o[by * n + k] = A[by * v + k]; }); return o; };
+    out.push({ ...m, positions: pick(P, 3), normals: pick(m.normals, 3), ...(m.uvs ? { uvs: pick(m.uvs, 2) } : {}), indices: Uint32Array.from(near) });
+  }
+  return out;
+}
+
+type M2 = readonly [number, number, number, number];
+interface Spot { x: number; y: number; z: number; u: number; v: number; from: number }
+/** The triangles of some meshes near a hole, to ask what lies at a place. */
+class Ground {
+  private tris: { m: RtMesh; ix: number; i: number }[] = [];
+  constructor(private readonly meshes: readonly RtMesh[]) {}
+  add(ix: number, i: number): void { this.tris.push({ m: this.meshes[ix], ix, i }); }
+  get empty(): boolean { return !this.tris.length; }
+  private last = 0;
+  at(x: number, y: number): Spot | null {
+    for (let n = 0; n < this.tris.length; n++) {
+      const k = (this.last + n) % this.tris.length, { m, ix, i } = this.tris[k], P = m.positions, a = m.indices[i], b = m.indices[i + 1], c = m.indices[i + 2];
+      const ax = P[3 * a], ay = P[3 * a + 1], bx = P[3 * b] - ax, by = P[3 * b + 1] - ay, cx = P[3 * c] - ax, cy = P[3 * c + 1] - ay, det = bx * cy - cx * by;
+      if (Math.abs(det) < 1e-12) continue;
+      const v = ((x - ax) * cy - cx * (y - ay)) / det, w = (bx * (y - ay) - (x - ax) * by) / det, u = 1 - v - w;
+      if (u < -1e-5 || v < -1e-5 || w < -1e-5) continue;
+      this.last = k;
+      const U = m.uvs;
+      return { x, y, z: u * P[3 * a + 2] + v * P[3 * b + 2] + w * P[3 * c + 2], u: U ? u * U[2 * a] + v * U[2 * b] + w * U[2 * c] : 0, v: U ? u * U[2 * a + 1] + v * U[2 * b + 1] + w * U[2 * c + 1] : 0, from: ix };
+    }
+    return null;
+  }
+}
+
+/** A mesh without what lies within a convex polygon (turning with growing angle, xy). `take`: only those triangles are looked at; the others stay. */
+function cutOut(m: RtMesh, poly: readonly (readonly [number, number])[], box: readonly [number, number, number, number], take: (i: number) => 'cut' | 'drop' | 'keep'): RtMesh {
+  const P = m.positions, N = m.normals, U = m.uvs, I = m.indices, kept: number[] = [];
+  const p: number[] = [], n: number[] = [], t: number[] = [], first = P.length / 3;
+  let changed = false;
+  type V = number[];
+  const vert = (i: number): V => [P[3 * i], P[3 * i + 1], P[3 * i + 2], N[3 * i], N[3 * i + 1], N[3 * i + 2], U ? U[2 * i] : 0, U ? U[2 * i + 1] : 0];
+  const emit = (r: readonly V[]): void => {
+    const at = first + p.length / 3;
+    for (const v of r) { p.push(v[0], v[1], v[2]); n.push(v[3], v[4], v[5]); t.push(v[6], v[7]); }
+    for (let k = 1; k + 1 < r.length; k++) kept.push(at, at + k, at + k + 1);
+  };
+  for (let i = 0; i < I.length; i += 3) {
+    const a = I[i], b = I[i + 1], c = I[i + 2];
+    const x0 = Math.min(P[3 * a], P[3 * b], P[3 * c]), x1 = Math.max(P[3 * a], P[3 * b], P[3 * c]), y0 = Math.min(P[3 * a + 1], P[3 * b + 1], P[3 * c + 1]), y1 = Math.max(P[3 * a + 1], P[3 * b + 1], P[3 * c + 1]);
+    const how = x1 < box[0] || x0 > box[2] || y1 < box[1] || y0 > box[3] ? 'keep' : take(i);
+    if (how === 'keep') { kept.push(a, b, c); continue; }
+    let rest: V[] = [vert(a), vert(b), vert(c)];
+    const out: V[][] = [];
+    for (let k = 0; k < poly.length && rest.length > 2; k++) {
+      const [px, py] = poly[k], [qx, qy] = poly[(k + 1) % poly.length], side = (v: V): number => (qx - px) * (v[1] - py) - (qy - py) * (v[0] - px);
+      const inn: V[] = [], off: V[] = [];
+      for (let e = 0; e < rest.length; e++) {
+        const v = rest[e], w = rest[(e + 1) % rest.length], s = side(v), r = side(w);
+        (s >= 0 ? inn : off).push(v);
+        if ((s >= 0) !== (r >= 0)) { const f = s / (s - r), x = v.map((q, h) => q + (w[h] - q) * f); inn.push(x); off.push(x); }
+      }
+      if (off.length > 2) out.push(off);
+      rest = inn;
+    }
+    if (rest.length < 3) { kept.push(a, b, c); continue; }
+    changed = true;
+    if (how === 'drop') continue;
+    for (const r of out) emit(r);
+  }
+  if (!changed) return m;
+  const join = (a: Float32Array, b: number[]): Float32Array => { const o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
+  return { ...m, positions: join(P, p), normals: join(N, n), ...(U ? { uvs: join(U, t) } : {}), indices: Uint32Array.from(kept) };
+}
+
+const detailOf = (h: PlacedHole, share: number): FormDetail => {
+  const r = h.poke.d / 2, cols = Math.round(Math.min(360, 130 + 85 * r) * Math.sqrt(share)), rows = Math.round(Math.min(28, 17 + 4 * r) * Math.sqrt(share));
+  return { cols: Math.max(48, cols), rows: Math.max(9, rows) };
+};
+
+/** Every point of a net on the card: `lies` gives where its paper lay. */
+interface Laid { pos: Float32Array; nor: Float32Array; spots: (Spot | null)[] }
+
+export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtScene> {
+  const materials = rt.materials.slice(), all = [...holes].flatMap(([id, list]) => list.map((h) => ({ id, h })));
+  if (!all.length) return rt;
+  const meshes = yield* nearOf(rt.meshes, all.map(({ h }) => [h.x, h.y, REACH(h)] as const));
+  const need = all.reduce((n, { h }) => { const d = detailOf(h, 1); return n + d.cols * (4 * d.rows + 16) * 1.3; }, 0), share = Math.min(1, MOST / need);
+  const tones = new Map<string, number>();
+  const tone = (of: number, key: string, make: (m: RtMaterial) => Partial<RtMaterial>): number => {
+    const k = `${of}|${key}`;
+    let i = tones.get(k);
+    if (i === undefined) tones.set(k, (i = materials.push({ ...materials[of], ...make(materials[of]) }) - 1));
+    return i;
+  };
+  // (from the top down: a film has to know which sheet it lies on)
+  for (const { id, h } of all) {
+    yield;
+    const M = h.m, det = M[0] * M[3] - M[1] * M[2];
+    const near = (m: RtMesh, i: number, by: number): boolean => { const a = 3 * m.indices[i], b = 3 * m.indices[i + 1], c = 3 * m.indices[i + 2], P = m.positions; return Math.max(P[a], P[b], P[c]) > h.x - by && Math.min(P[a], P[b], P[c]) < h.x + by && Math.max(P[a + 1], P[b + 1], P[c + 1]) > h.y - by && Math.min(P[a + 1], P[b + 1], P[c + 1]) < h.y + by; };
+    const face = (m: RtMesh, i: number): number => (m.normals[3 * m.indices[i] + 2] + m.normals[3 * m.indices[i + 1] + 2] + m.normals[3 * m.indices[i + 2] + 2]) / 3;
+    const top = new Ground(meshes), low = new Ground(meshes), wide = REACH(h);
+    let wall = -1;
+    const mine = (m: RtMesh): boolean => m.layerId === id, filmy = (m: RtMesh): boolean => !!materials[m.material].film;
+    for (const [ix, m] of meshes.entries()) {
+      if (!mine(m) || (filmy(m) && !h.film && id !== 'card' && !tapeLike(materials[m.material])) || materials[m.material].thicknessMm === FIBRE_MM || m.part === 'side') { if (mine(m) && m.part === 'side' && wall < 0) wall = m.material; continue; }
+      if (id === 'card' && filmy(m)) continue;
+      for (let i = 0; i < m.indices.length; i += 3) if (near(m, i, wide)) { const f = face(m, i); if (f > 0.5) top.add(ix, i); else if (f < -0.5) low.add(ix, i); }
+    }
+    const mid = top.at(h.x, h.y) ?? low.at(h.x, h.y);
+    if (!mid) continue;
+    const under = low.at(h.x, h.y), taped = filmy(meshes[mid.from]), thick = taped ? 0.06 : Math.max(0.05, under ? mid.z - under.z : materials[meshes[mid.from].material].thicknessMm);
+    const back = h.poke.b === 1, form = holeForm(h.poke, { thickMm: thick, roomMm: Math.max(0, mid.z) * (back ? 3 : 1), grain: h.grain, fibreMm: h.fibreMm, fuzz: h.fuzz, film: h.film }, detailOf(h, share));
+    const world = (x: number, y: number): [number, number] => [h.x + M[0] * x + M[1] * y, h.y + M[2] * x + M[3] * y];
+    /** Heights of the form over the face of this sheet that is up. */
+    const up = (z: number): number => (back ? -z - thick : z);
+    const lay = (n: Net, on: Ground, other: Ground, dz: number, sunk: number): Laid => {
+      const count = n.cols * n.rows, w: Net = { ...n, pos: new Float32Array(3 * count) }, spots: (Spot | null)[] = [];
+      for (let i = 0; i < count; i++) {
+        const [sx, sy] = world(n.was[2 * i], n.was[2 * i + 1]), s = on.at(sx, sy) ?? other.at(sx, sy), [x, y] = world(n.pos[3 * i], n.pos[3 * i + 1]);
+        spots.push(s);
+        w.pos[3 * i] = x; w.pos[3 * i + 1] = y;
+        w.pos[3 * i + 2] = (s?.z ?? mid.z + dz) + up(n.pos[3 * i + 2]) - dz + (i < n.cols ? sunk : 0);
+      }
+      const nor = normalsOf(w);
+      if (det < 0) for (let i = 0; i < nor.length; i++) nor[i] = -nor[i];
+      return { pos: w.pos, nor, spots };
+    };
+    // the round hole for the patch
+    const R = form.reach * (1 - UNDER), poly = Array.from({ length: SIDES }, (_, i) => { const a = ((det < 0 ? SIDES - i : i) / SIDES) * 2 * Math.PI; return world(R * Math.cos(a), R * Math.sin(a)); });
+    const box: [number, number, number, number] = [Math.min(...poly.map((p) => p[0])), Math.min(...poly.map((p) => p[1])), Math.max(...poly.map((p) => p[0])), Math.max(...poly.map((p) => p[1]))];
+    /** Only paper: what of a sheet has no way through stays. */
+    const put = (l: Laid, n: Net, facing: 1 | -1, materialOf: (tri: readonly [number, number, number]) => number, part?: RtMesh['part'], whole = true, films?: { lift: (x: number, y: number) => Spot | null; mesh: RtMesh; under: boolean }): void => {
+      const byMat = new Map<number, number[]>(), uv = new Float32Array(2 * l.spots.length), nor = facing > 0 ? l.nor : l.nor.map((v) => -v);
+      let pos = l.pos;
+      l.spots.forEach((s, i) => { if (s) { uv[2 * i] = s.u; uv[2 * i + 1] = s.v; } });
+      if (films) {
+        pos = l.pos.slice();
+        l.spots.forEach((s, i) => {
+          if (!s) return;
+          const f = films.lift(s.x, s.y);
+          if (!f) { uv[2 * i] = NaN; return; }
+          uv[2 * i] = f.u; uv[2 * i + 1] = f.v; pos[3 * i + 2] += f.z - s.z;
+        });
+      }
+      const tri = (a: number, b: number, c: number): void => {
+        if (whole && (!l.spots[a] || !l.spots[b] || !l.spots[c])) return;
+        if (films && !(uv[2 * a] + uv[2 * b] + uv[2 * c] > -1e9)) return;
+        const k = materialOf([a, b, c]);
+        let list = byMat.get(k);
+        if (!list) byMat.set(k, (list = []));
+        list.push(a, b, c);
+      };
+      for (let j = 0; j + 1 < n.rows; j++) for (let i = 0; i < n.cols; i++) { const i1 = (i + 1) % n.cols, a = j * n.cols + i, b = j * n.cols + i1; tri(a, a + n.cols, b); tri(b, a + n.cols, b + n.cols); }
+      for (const [material, list] of byMat) meshes.push({ positions: pos, normals: nor, uvs: uv, indices: Uint32Array.from(list), material, layerId: films ? films.mesh.layerId : id, ...(part ? { part } : {}) });
+    };
+    // which face is where: seen from behind, the back of the form is up
+    const upper = back ? form.back : form.front, lower = back ? form.front : form.back;
+    const T = lay(upper, top, low, back ? -thick : 0, -SUNK), B = taped ? null : lay(lower, low, top, back ? 0 : -thick, SUNK);
+    const S = lay(form.side, top, low, back ? -thick : 0, 0);
+    void S;
+    // films over this sheet, and what else hangs together with it, before it is cut
+    const count = meshes.length, over: { mesh: RtMesh; at: Ground; under: boolean }[] = [];
+    for (let ix = 0; ix < count; ix++) {
+      const m = meshes[ix], film = filmy(m);
+      if (!film || (mine(m) && taped)) continue;
+      if (!mine(m) && holes.has(m.layerId ?? '') && m.layerId !== 'card') continue;
+      const g = new Ground(meshes), under2 = !!materials[m.material].film!.under;
+      let zs = 0, n = 0;
+      for (let i = 0; i < m.indices.length; i += 3) if (near(m, i, wide)) { g.add(ix, i); zs += m.positions[3 * m.indices[i] + 2]; n++; }
+      // (it lies on this very sheet, not on one above or below it)
+      if (g.empty) continue;
+      const f = g.at(h.x, h.y), z = f?.z ?? zs / n;
+      if (Math.abs(z - mid.z) > 0.09 && !mine(m)) continue;
+      over.push({ mesh: m, at: g, under: under2 });
+    }
+    const cuts = new Set<number>([...over.map((o) => meshes.indexOf(o.mesh))]);
+    for (let ix = 0; ix < count; ix++) {
+      const m = meshes[ix];
+      if (!mine(m) && !cuts.has(ix)) continue;
+      const fibre = materials[m.material].thicknessMm === FIBRE_MM || m.part === 'side';
+      const P = m.positions, I = m.indices, inside = (0.85 * form.r) ** 2;
+      // (what an earlier hole left standing goes where this one opens the paper)
+      meshes[ix] = cutOut(m, poly, box, (i) => (!fibre ? 'cut' : (P[3 * I[i]] - h.x) ** 2 + (P[3 * I[i] + 1] - h.y) ** 2 < inside ? 'drop' : 'keep'));
+    }
+    const dirtOf = (d: Float32Array | null, n: Net) => (at: number) => (tri: readonly [number, number, number]): number => {
+      if (!d || back) return at;
+      const v = (d[tri[0]] + d[tri[1]] + d[tri[2]]) / 3, g = Math.round(GREYS * v);
+      void n;
+      return g <= 0 ? at : tone(at, `grey${g}`, (m) => ({ color: m.color.map((c) => c * (1 - (0.78 * g) / GREYS)) as RtMaterial['color'], roughness: 0.4, f0: 0.05 }));
+    };
+    const matOf = (l: Laid) => (tri: readonly [number, number, number]): number => meshes[(l.spots[tri[0]] ?? l.spots[tri[1]] ?? l.spots[tri[2]])!.from].material;
+    const dirt = dirtOf(form.frontDirt, form.front);
+    put(T, upper, 1, back ? matOf(T) : (tri) => dirt(matOf(T)(tri))(tri));
+    if (B) put(B, lower, -1, matOf(B));
+    for (const o of over) put(T, upper, o.under ? -1 : 1, () => o.mesh.material, undefined, true, { lift: (x, y) => o.at.at(x, y), mesh: o.mesh, under: o.under });
+    // the middle of the sheet, torn or cut
+    const core = wall >= 0 ? wall : meshes[mid.from].material, punch = h.poke.t === 'punch';
+    const torn = h.film || punch ? core : tone(core, 'torn', (m) => ({ color: feltColour(paleFibres(m.color)) }));
+    if (!taped) {
+      const side = dirtOf(form.sideDirt, form.side)(torn);
+      const flip = back ? -1 : 1;
+      put({ ...S, spots: S.spots.map((s) => s ?? null) }, form.side, flip as 1 | -1, side, 'side');
+      if (form.dot) {
+        const { dot } = form;
+        for (const [n, facing, on, other] of [[dot.front, 1, back ? low : top, back ? top : low], [dot.back, -1, back ? top : low, back ? low : top]] as const) {
+          const l = lay(n, on, other, (back ? facing > 0 : facing < 0) ? -thick : 0, 0);
+          put(l, n, (back ? -facing : facing) as 1 | -1, matOf(l));
+        }
+        put(lay(dot.side, top, low, back ? -thick : 0, 0), dot.side, flip as 1 | -1, () => core, 'side');
+      }
+      const loose = hairsOf(form, (x, y, z) => { const [X, Y] = world(x, y), s = top.at(X, Y) ?? low.at(X, Y); return [X, Y, (s ? s.z : mid.z) + up(z)]; }, M, back);
+      if (loose) meshes.push({ ...loose, material: tone(torn, 'fibre', () => ({ thicknessMm: FIBRE_MM })), layerId: id });
+    }
+  }
+  return { ...rt, meshes: meshes.filter((m) => m.indices.length), materials };
+}
+
+const tapeLike = (m: RtMaterial): boolean => m.film !== undefined;
+
+function hairsOf(form: HoleForm, to: (x: number, y: number, z: number) => [number, number, number], m: M2, back: boolean): RtMesh | null {
+  if (!form.fibres.length) return null;
+  const s = new Soup();
+  for (const f of form.fibres) {
+    const rnd = mulberry32(f.seed), [x, y, z] = to(f.x, f.y, f.z), dx = m[0] * f.dx + m[1] * f.dy, dy = m[2] * f.dx + m[3] * f.dy, l = Math.hypot(dx, dy) || 1;
+    void back;
+    hair(s, x, y, Math.max(0.01, z), dx / l, dy / l, f.long, f.r, rnd, 1.6);
+  }
+  return s.mesh();
+}

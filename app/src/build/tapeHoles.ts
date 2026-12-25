@@ -37,7 +37,7 @@ export function tapeHoles(project: Project, layer: TapeLayer, m: Mat3, torn: Own
       }
   // (film and paper tape give no grain to a hole: it is as round as the hand made it)
   for (const poke of layer.pokes.list) {
-    const ring = holeRing(poke, shapeIn(poke, { angle: 0, strength: 0 }), ppm).map(([x, y]) => mat3Apply(m, x, y));
+    const ring = holeRing(poke, shapeIn(poke, { angle: 0, strength: 0 }, { thickMm: 0.07, fibreMm: 0.4, fuzz: 0.6, film: layer.tape !== 'washi' && layer.tape !== 'masking' }), ppm).map(([x, y]) => mat3Apply(m, x, y));
     cut(f, w, h, ring.map(([x, y]): [number, number] => [(x - x0) / c, (y - y0) / c]), c / ppm);
   }
   const keep: Ring[] = marchingSquares(f, w, h, 0, { ox: x0, oy: y0, cell: c, minVertices: 4 });

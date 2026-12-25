@@ -422,7 +422,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     }
     const edge = photo ? yield* edgeOf(s, [sc.widthMm, sc.heightMm]) : null;
     const side = edge?.side ?? ms[2], [plain, burnt] = fire ? byFire(side, fire, WALL_MM) : [side, null], left = (q: RtMesh): RtMesh => (fire ? singed(q, fire) : q);
-    if (plain.indices.length) out.push({ ...plain, material: wall });
+    if (plain.indices.length) out.push({ ...plain, material: wall, part: 'side' });
     const own = s.kind === 'card' ? marked : null, over = own && overSide(plain, own.film, own.at);
     if (over) out.push({ ...over, material: add({ color: [1, 1, 1], texture: tex(own.film.tex), transmit: 0, thicknessMm: 0.01, roughness: 0.8, f0: 0, tooth: 0, film: { crop: own.film.crop, shadow: false } }) });
     // (fire browns a sheet right through: under a rim that has curled up one sees its back. A page has its own marks there)
