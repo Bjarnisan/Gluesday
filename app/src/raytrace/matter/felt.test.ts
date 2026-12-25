@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { feltOf } from './felt';
-import { MATTER } from './table';
+import type { RtMaterial } from '../scene';
+import { MATTER, matterOf, matterRows } from './table';
 
 describe('felt', () => {
   const many = (smooth: boolean): number[] => Array.from({ length: 200 }, (_, k) => feltOf(k / 9973, smooth));
@@ -18,5 +19,21 @@ describe('felt', () => {
       expect(m.smooth).toBe(true);
       expect(most * m.felt[0]).toBeLessThan(0.8 * least);
     }
+  });
+  it('watercolour paper has a tooth of small bumps, far above card, and handmade paper keeps its own', () => {
+    const card = Math.max(...many(true)) * MATTER.card.felt[0], least = Math.min(...many(false));
+    for (const m of [MATTER.coldpress, MATTER.rough, MATTER.pressed]) {
+      expect(m.pebble).toBe(true);
+      expect(least * m.felt[0]).toBeGreaterThan(card);
+      expect(m.felt[1]).toBeLessThan(0.8);
+    }
+    expect(matterOf('watercolor', 'front')).toBe('coldpress');
+    expect(matterOf('handmade', 'front')).toBe('cotton');
+    expect(MATTER.cotton.pebble).toBeUndefined();
+    // (what the shader is told: felt.z is -1 for a pebbled sheet)
+    const z = (matter: string): number => matterRows([{ color: [1, 1, 1], transmit: 0, thicknessMm: 0.3, matter, paper: { seed: 7 } } as unknown as RtMaterial], ['coarse', 'fine'])[26];
+    expect(z('coldpress')).toBe(-1);
+    expect(z('cotton')).toBe(0);
+    expect(z('card')).toBe(1);
   });
 });
