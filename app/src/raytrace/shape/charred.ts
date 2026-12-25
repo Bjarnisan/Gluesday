@@ -135,6 +135,18 @@ export function unmarked(m: RtMesh, film: RtFilm, at: InMarks): RtMesh {
   return { ...m, indices: Uint32Array.from(kept) };
 }
 
+/** As far from the fire as this, mm, what is all but covered is no darker than char. */
+const CHARRED_MM = 4;
+/**
+ * Char gives back some 3 % of the light (real rims: 1.7 to 5.5 % of what the paper beside them does). The painted marks went far below that, by their
+ * grain and their shade: a film that covers nearly all there is brought up to char.
+ */
+function noDarkerThanChar(data: Uint8Array, o: number): void {
+  const a = data[o + 3] / 255;
+  if (a < 0.9) return;
+  for (let c = 0; c < 3; c++) if (LIN[data[o + c]] < CHAR[c] * a) data[o + c] = Math.round(255 * toSrgb(CHAR[c] * a));
+}
+
 /** The marks with the rim of every hole charred. `rect`: where on the page (mm, y down) the whole uv of the film lies. */
 export function charredFilm(film: RtFilm, rect: readonly [number, number, number, number], fire: Fire): RtFilm {
   const [x0, y0, x1, y1] = rect, w = x1 - x0, h = y1 - y0, far = BROWN[1] + 1.5 * RAGGED, N = FILM_CELLS;
@@ -151,9 +163,9 @@ export function charredFilm(film: RtFilm, rect: readonly [number, number, number
   for (let j = 0; j < had.h; j++) data.set(film.tex.data.subarray(4 * j * had.w, 4 * (j + 1) * had.w), 4 * ((j + had.y - box[1]) * W + had.x - box[0]));
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const u = (box[0] + i + 0.5) / px, v = (box[1] + j + 0.5) / py, x = x0 + u * w, y = y0 + v * h, d = fire(x, -y);
-    if (d > far) continue;
+    if (d > far) { if (d <= CHARRED_MM) noDarkerThanChar(data, 4 * (j * W + i)); continue; }
     const e = d - RAGGED * Math.max(0, fbm2D(x, y, 23, 0.45, 3) + 0.5 * fbm2D(x, y, 29, 2.2, 2)), black = 1 - smooth(BLACK[0], BLACK[1], e), brown = BROWNED * (1 - smooth(BROWN[0], BROWN[1], e)), o = 4 * (j * W + i);
-    if (brown <= 0) continue;
+    if (brown <= 0) { noDarkerThanChar(data, o); continue; }
     // (it only darkens: what the fire has painted blacker stays so, or the char would be a pale line round the hole)
     const a0 = data[o + 3] / 255, a1 = black + (1 - black) * (brown + (1 - brown) * a0);
     for (let c = 0; c < 3; c++) {
@@ -164,6 +176,7 @@ export function charredFilm(film: RtFilm, rect: readonly [number, number, number
     for (let c = 1; c < 3; c++) mix[c] -= brown * Math.max(0, mix[c] - 0.75 * mix[c - 1]);
     for (let c = 0; c < 3; c++) data[o + c] = Math.round(255 * toSrgb(mix[c]));
     data[o + 3] = Math.round(255 * a1);
+    noDarkerThanChar(data, o);
     const a = Math.floor(u * N), b = Math.floor(v * N);
     for (let q = Math.max(0, b - 1); q <= Math.min(N - 1, b + 1); q++) for (let p = Math.max(0, a - 1); p <= Math.min(N - 1, a + 1); p++) cells[q * N + p] = 1;
   }

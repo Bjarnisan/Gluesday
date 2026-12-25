@@ -2344,7 +2344,7 @@ export class Renderer {
     this.corner = bgp.shape ? null : cornerOf(sheet, project.lighting.rig?.unevenness ?? 1);
     // (it bends as much as a rectangle does, and stands off the table by the mean of that all round)
     const rim = bgp.shape && sheet ? { ...sheet, rim: sheet.rim.map(() => sheet.rim.reduce((a, b) => a + b, 0) / sheet.rim.length) } : sheet;
-    this.tear = onSurface && (bgp.shape || cardTool === 'torn') ? (this.tears ??= new CardTearTex(kit)).of(project, this.deferFullPiece && !this.outlineNow) : null;
+    this.tear = onSurface && (bgp.shape || cardTool === 'torn' || (cardTool === 'burned' && project.burnedAs)) ? (this.tears ??= new CardTearTex(kit)).of(project, this.deferFullPiece && !this.outlineNow) : null;
     // (an older tear for now: draw again when the new one is there, and a file waits for it: missedFullPiece)
     if (this.tear && this.tears!.wait && !this.tearWait) {
       const wait = (this.tearWait = this.tears!.wait.then(() => {
@@ -2498,7 +2498,7 @@ export class Renderer {
         .f('u_imgMap', imgMap[0], imgMap[1], imgMap[2], imgMap[3])
         .f('u_marginC', 0, 0, 0, 0)
         // what only a piece has: said here too, or the card keeps what the last piece of the frame before had
-        .f('u_clear', 0)
+        .f('u_clear', 0).f('u_char', 0)
         .f('u_seeThru', 0)
         .f('u_padShow', 0)
         .f('u_hotShow', 0)
@@ -3227,6 +3227,7 @@ export class Renderer {
         .f('u_dyeP', so.p)
         .f('u_dyed', so.dyed ? 1 : 0)
         .f('u_clear', look.paper.clearFilm ? 1 : 0)
+      .f('u_char', rl.layer.burn?.met ? 1 : 0)
         .f('u_paperLin', Math.pow(base[0], 2.2), Math.pow(base[1], 2.2), Math.pow(base[2], 2.2))
         .f('u_transmit', so.transmit ? 1 : 0)
         .f('u_thick', thick)
@@ -3309,6 +3310,7 @@ export class Renderer {
       .tex('u_hread', f.hread.textures[0])
       .f('u_transmit', transmit ? 1 : 0)
       .f('u_clear', look.paper.clearFilm ? 1 : 0)
+      .f('u_char', rl.layer.burn?.met ? 1 : 0)
       .f('u_glueT', glueT)
       // classic projects keep their old alpha see-through on papers that do not transmit
       .f('u_legacyTr', rig.classic && !transmit ? paper.translucency : 0)

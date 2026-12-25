@@ -22,6 +22,8 @@ import { craftLocalBox, craftRings, hitCraft } from '../craftbox/model';
 import { seamLayer } from '../craftbox/seamLayer';
 import { backLayers } from '../craftbox/backSide';
 import { isPins, punctureLayers } from '../craftbox/pins';
+import { underChar } from '../burn/layered';
+import { hasHoles } from '../model/burn';
 import { GLKit, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type Mat3 } from '../render/glkit';
 import { Renderer, type RenderResult, type ViewState } from '../render/Renderer';
 import { asCut, asRectangle } from '../model/cardShapes';
@@ -71,6 +73,14 @@ export function layerMatrix(layer: Layer, built: BuiltLayer | null | undefined):
   m = mat3Mul(m, mat3Rotate(t.rotation));
   m = mat3Mul(m, mat3Scale(t.flipX ? -kx : kx, ky));
   return m;
+}
+
+/** The card as it is drawn under paper that burnt through with it (burn/layered.ts). Holes from before (no `met`) keep their look. */
+function charredUnder(p: Project): Project {
+  if (!p.burn) return p;
+  const gi = groupIndex(p), over = p.layers.filter((l) => l.burn?.met && gi.visible(l) && !isBehind(l) && hasHoles(l.burn));
+  const burn = underChar(p.burn, over.map((l) => ({ map: l.burn!, matrix: layerMatrix(l, null) })), pxPerMm(p.canvas.dpi));
+  return burn === p.burn ? p : { ...p, burn };
 }
 
 /** Effective elevation (mm) of a layer above what it rests on. */
@@ -827,7 +837,7 @@ export class Engine {
    * (harness `stack=box`: A/B renders against images made before the fix).
    */
   renderInput(project: Project, behindView = false, byLamp = false, onScreen = false): RenderInput {
-    project = this.asDrawn(project);
+    project = charredUnder(this.asDrawn(project));
     const style = getStyle(project.styleId);
     const layers: RenderLayer[] = [];
     const placed: { fp: Footprint[]; box: Box; top: number }[] = [];

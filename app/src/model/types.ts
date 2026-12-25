@@ -106,6 +106,8 @@ export interface CutParams {
   seed: number;
   /** Build-time only (never saved): stamped out with a paper punch (Hole-Punch Dots), so the outline is exact at every level. */
   punched?: boolean;
+  /** Build-time only (never saved): the Burned edge eats in unevenly (cut/eaten.ts), as on cards made since Project.burnedAs. */
+  eaten?: boolean;
   /** Never stored: how the hand's cut is drawn, from the layer's drawV (model/look.ts). Absent = as in 1.0.0; 2 = slipping knife, snipped small holes. */
   v?: 2;
 }
@@ -1153,6 +1155,8 @@ export interface Project {
   desk?: Desk;
   /** What the quick card was made from (quick/composeCard.ts QuickMeta). Absent = not a quick card. The full app keeps it and never reads it. */
   quick?: { v: number };
+  /** How Burned edges are drawn: 2 = the fire ate unevenly. Absent = a card made before that, which keeps its edges. */
+  burnedAs?: 2;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */

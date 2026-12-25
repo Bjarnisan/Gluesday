@@ -53,6 +53,7 @@ import { addFringe, fringeOf } from './fringe';
 import { cleanRings, clipRing, triangulateSteps, type Tri2D } from './triangulate';
 import type { Hole, Kept, Lies, PhotoShape, Tear } from './photo';
 import { cardEdgeTool } from '../../cut/cardOutline';
+import { singe } from './singed';
 import { rimOf, type Rim } from './rim';
 import { cornerChance, knocked } from './corners';
 import { LIFE } from '../../raytrace/shape/life';
@@ -634,7 +635,7 @@ export class SceneBuilder {
           if (spec.kind !== 'film') placed.push({ ...box, version });
           else films.push({ top, cover: coverOf(spec, 0.5 * ground.cell), version });
           for (let k = 2; k < mesh.position.length; k += 3) if (mesh.position[k] > topMm) topMm = mesh.position[k];
-          const material = piece && !spec.decal ? pieceMaterial(rl, piece, spec, F, project.finish.handling ?? 0) : filmMaterial(rl, spec);
+          const material = piece && !spec.decal ? pieceMaterial(rl, piece, spec, F, project.finish.handling ?? 0, !this.photo) : filmMaterial(rl, spec);
           sheets.push({
             id: spec.id, layerId: rl.layer.id, kind: spec.kind, mesh, meshVersion: version,
             materialVersion: [piece?.version ?? '', spec.decal ? spec.decal.rect : '', material.faceColor, material.thicknessMm, material.backUp, material.lip ?? 0, material.trace ? Object.values(material.trace) : ''].join('|'), material, piece,
@@ -1065,9 +1066,11 @@ export class SceneBuilder {
       albedo: null, picture, fields: null, mmPerTexel: 1, decal: null, backUp: false, cut: bg.edge, tornBandMm: lines ? tornBand(paper) : 0,
       translucency: 0, gloss: bg.paper.gloss ?? paper.gloss, metallic: paper.metallic ?? 0, seed: hashSeed(project.id, 'card'), clouds: cloudsAt(300 * hash01(project.id, 'bx'), 300 * hash01(project.id, 'by'), W >= H ? 0 : Math.PI / 2, W >= H ? 0 : Math.PI / 2), ...firedBy(project, W, H),
     };
+    // (3D paper has no shader that draws a burnt edge, as Standard does: it is painted into the card's picture)
+    if (!this.photo && !img && project.burnedAs && material.burntEdge && cardEdgeTool(project) === 'burned') material.albedo = singedCard(W, H, material.burntEdge, !!project.background.shape);
     return {
       id: 'card', layerId: null, kind: 'card', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)),
-      materialVersion: JSON.stringify([bg, project.id, img ? project.background.imageAssetId : null]), material, castsShadow: true, piece: null, ...(lines ? { tear: lines } : {}),
+      materialVersion: JSON.stringify([bg, project.id, img ? project.background.imageAssetId : null, ...(material.albedo ? [rim?.key] : [])]), material, castsShadow: true, piece: null, ...(lines ? { tear: lines } : {}),
     };
   }
 
@@ -1496,15 +1499,54 @@ function cloudsAt(x: number, y: number, angle: number, grain: number): [number, 
   return [Math.cos(angle + grain) < 0 ? -1 : 1, x * c + y * s, y * c - x * s];
 }
 
-function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: Frame, handling: number): SheetMaterial {
+type Picture = NonNullable<SheetMaterial['albedo']>;
+/** A piece cut out with the Burned edge, its picture browned along the edge. Kept by the picture it was made from. */
+const singedPieces = new WeakMap<object, Picture>();
+function singedAlbedo(piece: BuiltPiece, F: Frame, edge: (x: number, y: number) => number): Picture {
+  let made = singedPieces.get(piece.albedo);
+  if (!made) {
+    const { width: w, height: h } = piece, data = new Uint8ClampedArray(piece.albedo.data);
+    // (where a texel lies on the sheet, mm, y down)
+    const at = (i: number, j: number): [number, number] => {
+      const u = (i + 0.5) * F.sx, v = -(j + 0.5) * F.sy;
+      return [F.a * u + F.c * v + F.e, -(F.b * u + F.d * v + F.f)];
+    };
+    // (outside the piece nothing is seen; inside, the distance comes from the outline: the fields hold it only a few texels deep)
+    singe(data, w, h, (i, j) => {
+      if (piece.fields[4 * (j * w + i)] <= 0) return 0;
+      const [x, y] = at(i, j);
+      return edge(x, -y);
+    }, at);
+    singedPieces.set(piece.albedo, (made = { ...piece.albedo, data } as Picture));
+  }
+  return made;
+}
+
+/** What is printed on a card whose own edge was burnt: nothing (white), but the brown along the edge. Row 0 at the top, as a piece's picture. */
+function singedCard(W: number, H: number, edge: (x: number, y: number) => number, shaped: boolean): Picture {
+  const k = Math.min(5, Math.sqrt(1.6e6 / (W * H))), w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k));
+  const data = new Uint8ClampedArray(w * h * 4);
+  data.fill(255);
+  const at = (i: number, j: number): [number, number] => [((i + 0.5) * W) / w, ((j + 0.5) * H) / h];
+  // (a rectangle's edge is never far from the card's sides: its middle is not asked)
+  singe(data, w, h, (i, j) => { const [x, y] = at(i, j); return !shaped && Math.min(x, W - x, y, H - y) > 25 ? 99 : edge(x, -y); }, at);
+  return { width: w, height: h, data } as Picture;
+}
+
+function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: Frame, handling: number, paint = false): SheetMaterial {
   const { look, paper } = piece;
   const lay = rl.layer;
   const print = resolvePrintMode(look.paper, paper);
   const face = hexLinear(sheetHex(lay, piece, print));
   const { core, back, own } = pieceSides(lay, piece, print);
   const thick = spec.thickness(100);
+  // (cut out with a flame: its whole outline is the rim of a burn)
+  const burnt = look.cut.tool === 'burned' && spec.kind === 'paper' ? byEdge(edgeFire(piece.rings.filter((r) => r.length > 2).map((r) => r.map(([x, y]) => {
+    const u = (x - piece.x) * F.sx, v = -(y - piece.y) * F.sy;
+    return [F.a * u + F.c * v + F.e, F.b * u + F.d * v + F.f] as [number, number];
+  })))) : null;
   const T = getPaperSurface(paper.id).sss.T;
-  return {
+  const made: SheetMaterial = {
     paper, thicknessMm: thick, faceColor: face,
     coreColor: core,
     backColor: back,
@@ -1520,17 +1562,17 @@ function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: F
     tornBandMm: look.cut.tool === 'torn' || (lay.kind !== 'craft' && lay.fromDesk?.torn) ? tornBand(paper) : 0,
     lip: bladeLipOf(piece),
     trace: traceOf(rl, piece, print, handling, Math.sqrt(F.sx * F.sy)),
+    ...(rl.layer.burn?.met ? { burned: true } : {}),
     translucency: T > 0 ? 1 / (1 + (1 / T - 1) * (thick / paper.thicknessMm)) : 0,
     gloss: look.paper.gloss ?? paper.gloss,
     metallic: paper.metallic ?? 0,
     seed: hashSeed(lay.id, piece.key),
     clouds: cloudsAt(...paperSpot(lay.id, piece.key), -spec.grain, spec.grain),
-    // (cut out with a flame: its whole outline is the rim of a burn)
-    ...(look.cut.tool === 'burned' && spec.kind === 'paper' ? byEdge(edgeFire(piece.rings.filter((r) => r.length > 2).map((r) => r.map(([x, y]) => {
-      const u = (x - piece.x) * F.sx, v = -(y - piece.y) * F.sy;
-      return [F.a * u + F.c * v + F.e, F.b * u + F.d * v + F.f] as [number, number];
-    })))) : {}),
+    ...burnt,
   };
+  // (3D paper draws no scorch of its own: it goes into the picture. A final picture lays it over: raytrace/shape/charred.ts)
+  if (paint && burnt && look.cut.eaten) made.albedo = singedAlbedo(piece, F, burnt.burntEdge!);
+  return made;
 }
 
 /** Without the app's own painting: the tape's colour, or a colourless film. */

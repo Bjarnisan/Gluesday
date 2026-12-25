@@ -8,6 +8,7 @@ import { RAMP } from './look';
 import { RAG_MM, RAG_N, ragShift, ragTile } from './rag';
 import { HOLE_F, LEVELS, MAT, type Sim } from './sim';
 import { scorchAt, goneAt, type CardGrid } from './grid';
+import { joinedGone, joinedScorch, lipMm } from './meet';
 
 const VS = `#version 300 es
 void main(){ vec2 p = vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position = vec4(p*2.0-1.0,0,1); }`;
@@ -22,7 +23,7 @@ precision highp sampler2DArray;
 out vec4 o;
 // (arrays by level and textureLod throughout: the driver compiles this in a fraction of the time)
 uniform sampler2DArray cards, fields;
-uniform sampler2D under, have, g, noise, rag;
+uniform sampler2D under, have, g, noise, rag, joins;
 uniform vec2 u_card;       // card size, mm
 uniform vec2 u_grid;       // size the grid covers, mm
 uniform vec2 u_origin;     // canvas px of the card's top left (y down)
@@ -38,13 +39,15 @@ float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return texture
 float fbm(vec2 p){ return 0.55*vn(p)+0.3*vn(p*2.13+7.1)+0.15*vn(p*4.71+3.3); }
 vec2 U(vec2 m){ return m/u_grid; }
 // (burn/rag.ts: the same ragged edge, black and curl as the picture that stays)
+// (paper glued on the card burns as one with it, burn/meet.ts: its hole is read where the card's is)
+float one(vec2 m, int l){ return l > 0 ? textureLod(joins,U(m),0.0)[l] : 0.0; }
 vec4 R(int l, vec2 m){ return textureLod(rag, (m + float(l)*vec2(${ragShift(1).join(',')}))/${(RAG_N * RAG_MM).toFixed(1)}, 0.0); }
 vec4 S(int l, vec2 m){ return textureLod(fields, vec3(U(m), float(l)), 0.0); }
 vec3 C(int l, vec2 m){ return textureLod(cards, vec3(m/u_card, float(l)), 0.0).rgb; }
 // (a card with a shape: the pictures are see-through beside it, and premultiplied)
 float A(int l, vec2 m){ return textureLod(cards, vec3(m/u_card, float(l)), 0.0).a; }
 float has(int l, vec2 m){ vec4 h = textureLod(have,U(m),0.0); return h[l]; }
-bool burnt(int l, vec2 m){ return S(l, m + R(l, m).xy).a > 0.5; }
+bool burnt(int l, vec2 m){ return S(l, m + R(one(m, l) > 0.5 ? 0 : l, m).xy).a > 0.5; }
 float curlOf(float d, vec4 r){ return d >= 5.0 ? 0.0 : r.w*(0.5+2.3*r.z)*pow(1.0-smoothstep(-5.0,5.0,d),2.0)*4.0; }
 bool inCard(vec2 m){ return m.x>=0.0 && m.y>=0.0 && m.x<=u_card.x && m.y<=u_card.y; }
 
@@ -106,7 +109,8 @@ void main(){
       col = mix(col, lum*c, clamp((t-0.08)*4.0, 0.0, 1.0));
     } else {
       float s = st.r, black = 0.05 + 0.25*n + 2.2*rc.z*rc.z, reach = black + 1.5 + 3.2*rc.z;
-      s *= 0.8 + 0.3*rc.z;
+      if (one(m, top) > 0.5) { black = 0.1 + 0.4*n; reach = black + 0.3 + rc.z; }
+      else s *= 0.8 + 0.3*rc.z;
       if (d < reach) s = max(s, 0.97*pow(1.0 - max(0.0, (d-black)/(reach-black)), 2.2));
       col *= scorch(s);
       col *= 1.0 + 0.9*(fbm(m*2.8+5.0)-0.5)*smoothstep(0.6,0.9,s);
@@ -137,7 +141,7 @@ void main(){
   o = vec4(col, there);
 }`;
 
-const UNITS = ['cards', 'fields', 'under', 'have', 'g', 'rag', 'noise'] as const;
+const UNITS = ['cards', 'fields', 'under', 'have', 'g', 'joins', 'rag', 'noise'] as const;
 
 export class LiveView {
   readonly canvas = document.createElement('canvas');
@@ -146,6 +150,7 @@ export class LiveView {
   private readonly textures: WebGLTexture[] = [];
   private fields: Float32Array[] = [];
   private dist = new Float32Array(0);
+  private lip = new Float32Array(0);
   private grid: CardGrid | null = null;
   private levels = 1;
   /** Holes per level when their distance field was last made. */
@@ -215,6 +220,11 @@ export class LiveView {
     const have = new Uint8Array(n * 4);
     for (let l = 0; l < LEVELS; l++) for (let i = 0; i < n; i++) have[i * 4 + l] = sim.mat[l][i] ? 255 : 0;
     this.upload(3, sim.w, sim.h, have);
+    const joins = new Uint8Array(n * 4);
+    for (let l = 1; l < LEVELS; l++) for (let i = 0; i < n; i++) joins[i * 4 + l] = grid.joined[l][i] ? 255 : 0;
+    this.upload(5, sim.w, sim.h, joins);
+    // (how far the upper sheet stands back from the card's hole, cell by cell)
+    this.lip = Float32Array.from({ length: n }, (_, i) => lipMm(((i % sim.w) + 0.5) * grid.cellMm, (Math.floor(i / sim.w) + 0.5) * grid.cellMm, grid.skill, grid.seed));
     this.fields = [0, 1, 2, 3, 4].map(() => new Float32Array(n * 4));
     this.dist = new Float32Array(n);
     gl.activeTexture(gl.TEXTURE1);
@@ -235,10 +245,18 @@ export class LiveView {
         sim.holeDistance(l, this.dist);
         for (let i = 0; i < n; i++) d[i * 4 + 1] = this.dist[i];
       }
+      // (level 0 is filled first: what is joined to the card reads how far the card's holes are)
+      const card = this.fields[0];
       for (let i = 0; i < n; i++) {
         d[i * 4] = scorchAt(grid, l, i);
         d[i * 4 + 2] = sim.mat[l][i] === MAT.foil ? -1 : sim.ember[l][i];
         d[i * 4 + 3] = goneAt(sim, l, i);
+        if (l > 0 && grid.joined[l][i]) {
+          const far = card[i * 4 + 1], lip = this.lip[i];
+          d[i * 4] = joinedScorch(sim.scorch(0, i), d[i * 4], far - lip);
+          d[i * 4 + 1] = Math.max(0, far - lip);
+          d[i * 4 + 3] = Math.max(grid.before[l][i] <= 0 ? 1 : 0, joinedGone(far, lip));
+        }
       }
       const gl = this.gl;
       gl.activeTexture(gl.TEXTURE1);
