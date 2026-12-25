@@ -803,7 +803,7 @@ function sanitizeCraft(l: CraftLayer): void {
   if (l.sewV !== undefined && ((l.craft !== 'thread' && l.craft !== 'yarn') || l.sewV !== 2)) delete l.sewV;
   l.sizeMm = Math.min(d.maxMm, Math.max(d.minMm, num(l.sizeMm, d.sizeMm)));
   if (typeof l.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(l.color)) l.color = d.color;
-  if (l.craft === 'yarn') l.yarn = l.yarn === 'cord' ? 'cord' : 'wool';
+  if (l.craft === 'yarn') l.yarn = l.yarn === 'cord' || l.yarn === 'pipe' ? l.yarn : 'wool';
   else delete l.yarn;
   if (l.craft === 'thread') l.stitch = l.stitch === 'running' || l.stitch === 'cross' ? l.stitch : 'back';
   else delete l.stitch;

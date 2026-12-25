@@ -19,6 +19,8 @@ export interface YarnLook {
   thread?: V3;
   /** Made since thread got its own kinds (CraftLayer.sewV 2): absent, a yarn as it was in 1.0.0. */
   v?: 2;
+  /** A pipe cleaner (shape/pipe.ts): 1 - the skill of who bent it. */
+  pipe?: number;
   /** 0..1: a poor, worn material in a small hand's box: it swells and thins, its twist drifts, it is furred and splits. */
   poor?: number;
 }

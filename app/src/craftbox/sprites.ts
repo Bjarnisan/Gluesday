@@ -10,6 +10,7 @@ import { postSprite } from './postSprite';
 import { STITCH_MM } from './stitches';
 import { threadSprite } from './thread';
 import { pinSprite } from './pinSprite';
+import { kinked, paintPipe } from './pipe';
 
 export interface Sprite {
   /** Build px of the sprite's top left corner, around the layer's origin. */
@@ -553,7 +554,7 @@ export function yarnLines(it: CraftSpec, ppm: number): YarnLine[] {
 /** 'cord': a tight hard twist. 'wool': soft knitting yarn, plump loose plies in a haze of fine fibres. `lines`: only says where it lies. */
 function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Sprite {
   const path: [number, number][] = it.path && it.path.length > 1 ? it.path : [[-25 * ppm, 0], [25 * ppm, 0]];
-  const soft = it.yarn !== 'cord';
+  const soft = it.yarn !== 'cord', pipe = it.yarn === 'pipe';
   const slop = 1 - it.skill;
   const rand = rng(it.seed);
   const r = (it.sizeMm / 2) * ppm * (soft ? 1.18 : 1);
@@ -564,7 +565,7 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
     const dx = q[0] - o[0], dy = q[1] - o[1];
     const l = Math.hypot(dx, dy) || 1;
     const s = i * 0.5; // mm
-    const w = (noise(s / 9, 0.3, it.seed) * 5 * slop * slop + noise(s / 3, 0.7, it.seed + 1) * 1.6 * slop * slop + noise(s / 5, 0.1, it.seed + 2) * (soft ? 0.25 : 0.12)) * ppm;
+    const w = (noise(s / 9, 0.3, it.seed) * 5 * slop * slop + noise(s / 3, 0.7, it.seed + 1) * 1.6 * slop * slop + noise(s / 5, 0.1, it.seed + 2) * (pipe ? 0 : soft ? 0.25 : 0.12)) * ppm;
     return [p[0] - (dy / l) * w, p[1] + (dx / l) * w] as [number, number];
   });
   const xs = laid.map((p) => p[0]), ys = laid.map((p) => p[1]);
@@ -587,6 +588,13 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
       continue;
     }
     glueSquish(cv, laid[i][0] - x0, laid[i][1] - y0, r * 1.7, slop, it.seed + 40 + k);
+  }
+  // (a pipe cleaner is laid the same way, and is its own thing from here: craftbox/pipe.ts)
+  if (pipe) {
+    const bent = kinked(laid, it.seed, slop, ppm);
+    if (lines) lines.push({ pts: bent.map(([x, y]) => [x / ppm, y / ppm]), lift: bent.map((_, i) => liftAt(i * 0.5)), thin: 1, glue: squeezed });
+    else paintPipe(cv, bent, { sizeMm: it.sizeMm, colour, seed: it.seed, slop, lift: liftAt });
+    return cv.sprite(true);
   }
   const zbuf = new Float32Array(cv.n).fill(-1);
   const pitch = it.sizeMm * (soft ? 2.5 : 1.4); // one ply ridge per this many mm

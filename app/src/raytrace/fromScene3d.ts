@@ -8,6 +8,7 @@ import type { YarnLine } from '../craftbox/sprites';
 import { SQUEEZED, seated, squeezedGlue } from './shape/squeezed';
 import type { NeedleShape } from '../craftbox/holes';
 import { isHalo, laidLines, yarnFibres, yarnMeshes, type YarnLook } from './shape/yarn';
+import { pipeMeshes } from './shape/pipe';
 import { PEELS_ID } from '../three/scene3d/build';
 import { WET_WHITE } from '../three/scene3d/glue';
 import { brokenColour, openedFibres } from './shape/creases';
@@ -196,7 +197,7 @@ const UNDER = [0.12, 0.092, 0.07] as const, DEEP = [0.115, 0.1, 0.085] as const,
 /** Toward the lamp on the card, as it usually stands (upper left). */
 const LAMP = [-Math.SQRT1_2, -Math.SQRT1_2] as const;
 /** holes: of a sewn thing, the needle's holes (dark) and the torn paper round them (lip), as shapes lying on what is sewn. */
-type Yarns = Map<Solid3D, ReturnType<typeof yarnMeshes> & { look: YarnLook; holes?: ReturnType<typeof holeMeshes> }>;
+type Yarns = Map<Solid3D, ReturnType<typeof yarnMeshes> & { look: YarnLook; wire?: RtMesh; holes?: ReturnType<typeof holeMeshes> }>;
 type Flat = Pick<RtMesh, 'positions' | 'normals' | 'indices'>;
 
 function holeMeshes(holes: readonly NeedleShape[], to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number): { dark: Flat; deep: Flat; lip: Flat } {
@@ -253,10 +254,10 @@ function layYarn(sc: Scene3D, yarns: NonNullable<AdapterOptions['yarn']>): { sc:
   const solids = sc.solids.flatMap((s, n): Solid3D[] => {
     const y = s.skin?.part === 'body' && !s.skin.wool ? yarns.get(s.layerId ?? '') : undefined;
     if (!y) return [s];
-    const above = s.above ?? sc.sheets.length, asIs = (x: number, z: number): [number, number] => [x, z], lines = y.look.thread ? y.lines().map((l) => ({ ...l, pts: l.pts.map(([a, b]) => y.to(a, b)) })) : laidLines(y.lines(), y.look.sizeMm, y.to);
+    const above = s.above ?? sc.sheets.length, asIs = (x: number, z: number): [number, number] => [x, z], lines = y.look.thread || y.look.pipe !== undefined ? y.lines().map((l) => ({ ...l, pts: l.pts.map(([a, b]) => y.to(a, b)) })) : laidLines(y.lines(), y.look.sizeMm, y.to);
     const below = [...sc.sheets.slice(0, above).filter((q) => q.kind !== 'film').map((q) => sheetMeshes(q)[0]), ...sc.solids.slice(0, n).filter((q) => q.kind === 'craft' && q.skin?.part === 'body').map((q): RtMesh => made.get(q)?.body ?? { positions: down(q.mesh.position), normals: down(q.mesh.normal), indices: q.mesh.index, material: 0 })];
     const ground = topOf(below, down(s.mesh.position), 3 * y.look.sizeMm);
-    made.set(s, { ...yarnMeshes(lines, y.look, asIs, ground, 0), look: y.look });
+    made.set(s, { ...(y.look.pipe === undefined ? yarnMeshes(lines, y.look, asIs, ground, 0) : pipeMeshes(lines, y.look, y.look.pipe, ground, 0)), look: y.look });
     if (y.look.thread) {
       if (y.holes) made.get(s)!.holes = holeMeshes(y.holes(), y.to, ground);
       return [s];
@@ -398,6 +399,8 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       const c = yarn.look.thread ?? s.color, m = materials.length, f = yarnFibres(Math.max(c[0], c[1], c[2]), isHalo(yarn.look));
       materials.push({ color: [c[0] / f.mean, c[1] / f.mean, c[2] / f.mean], texture: tex(f.tex), transmit: 0, thicknessMm: 0.3, roughness: yarn.look.thread && yarn.look.sizeMm <= 1.3 ? 0.55 : 0.8, f0: yarn.look.thread && yarn.look.sizeMm <= 1.3 ? 0.04 : 0.02, tooth: 0 }, { color: [c[0], c[1], c[2]], transmit: 0.45, thicknessMm: FIBRE_MM, roughness: 0.6, f0: 0.03, tooth: 0 });
       out.push({ ...yarn.body, material: m }, { ...yarn.hairs, material: m + 1 });
+      // (a pipe cleaner's bare wire: dull steel)
+      if (yarn.wire?.indices.length) out.push({ ...yarn.wire, material: materials.push({ color: [0.42, 0.42, 0.44], transmit: 0, thicknessMm: 0.3, roughness: 0.3, f0: 0.55, tooth: 0 }) - 1 });
       for (const [mesh, color] of yarn.holes ? ([[yarn.holes.dark, UNDER], [yarn.holes.deep, DEEP], [yarn.holes.lip, CUT_SIDE]] as const) : []) {
         if (!mesh.indices.length) continue;
         materials.push({ color: [...color], transmit: 0, thicknessMm: 0.1, roughness: 1, f0: 0, tooth: 0 });

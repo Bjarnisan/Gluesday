@@ -545,7 +545,7 @@ export interface CraftLayer extends LayerBase {
   sizeMm: number;
   color: string;
   /** Yarn only: twisted cord, or soft knitting wool. */
-  yarn?: 'cord' | 'wool';
+  yarn?: 'cord' | 'wool' | 'pipe';
   /** Drawn line (yarn, drawn cotton) in layer-local canvas px around the transform's x / y. */
   path?: Vec2[];
   /** Needle and thread only: the drawn line (`path` is not used), and how it is stitched. */

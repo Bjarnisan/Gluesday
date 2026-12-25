@@ -49,9 +49,9 @@ export interface ToolPrefs {
   glitterBusy: 'pour' | 'blow' | null;
   /** The craft box tool: the thing in hand, and the size, colour and kind of yarn last used. */
   craftKind: CraftKind;
-  craftSizes: Partial<Record<CraftKind, number>>;
+  craftSizes: Partial<Record<CraftKind | 'pipe', number>>;
   craftColors: Partial<Record<CraftKind, RGB>>;
-  craftYarn: 'cord' | 'wool';
+  craftYarn: 'cord' | 'wool' | 'pipe';
   craftStitch: StitchKind;
   craftWord: string;
   /** Gold mend: in how many parts the card breaks. */
