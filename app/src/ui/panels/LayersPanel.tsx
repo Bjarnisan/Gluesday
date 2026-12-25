@@ -20,7 +20,7 @@ import { LevelScope } from '../level/LevelScope';
 import { Setting } from '../level/Setting';
 import { GroupRow } from './GroupRow';
 import { LayerThumb } from './LayerThumb';
-import { duplicateSelection, editLayers, KIND_LABEL, restackSelection, sameLayerExceptTransform } from './layerOps';
+import { DUPLICATE_HINT, duplicateSelection, editLayers, KIND_LABEL, restackSelection, sameLayerExceptTransform } from './layerOps';
 import { dropPlan, dropZone, type DropPlan, type DropZone } from './dropPlan';
 import { Cell, RowButton, RowName, TreeRow, type RowDrop, type TreeHandlers } from './treeCells';
 import {
@@ -516,7 +516,7 @@ export function LayersPanel() {
       <>
         <IconButton icon="up" size="sm" label="Bring forward (])" disabled={!hasSel || topSel} onClick={() => restackSelection(1)} />
         <IconButton icon="down" size="sm" label="Send backward ([)" disabled={!hasSel || botSel} onClick={() => restackSelection(-1)} />
-        <IconButton icon="duplicate" size="sm" label="Duplicate (Ctrl+D)" disabled={!hasSel} onClick={() => duplicateSelection()} />
+        <IconButton icon="duplicate" size="sm" label="Duplicate (Ctrl+D)" title={`Duplicate (Ctrl+D): ${DUPLICATE_HINT}`} disabled={!hasSel} onClick={() => duplicateSelection()} />
         <IconButton icon="trash" size="sm" label="Delete (Del)" disabled={!hasSel} onClick={() => void deletePicked()} />
       </>
     ),

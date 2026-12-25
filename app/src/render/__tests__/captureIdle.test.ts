@@ -19,7 +19,7 @@ describe('capture programs: warm list vs idle list', () => {
   });
   it('no idle program is in the warm list', () => {
     for (const [n] of CAPTURE_IDLE_PROGRAMS_SRC) expect(warm.has(n), n).toBe(false);
-    expect(CAPTURE_IDLE_PROGRAMS_SRC.map((p) => p[0]).sort()).toEqual(['render-capture-marks', 'render-capture-native', 'render-raster', 'render-video']);
+    expect(CAPTURE_IDLE_PROGRAMS_SRC.map((p) => p[0]).sort()).toEqual(['render-capture-marks', 'render-capture-native', 'render-present-look', 'render-present-view-look', 'render-raster', 'render-video']);
   });
   it('idle programs follow the warm-list rules (one output, constant loop bounds)', () => {
     for (const [name, , fs] of CAPTURE_IDLE_PROGRAMS_SRC) {

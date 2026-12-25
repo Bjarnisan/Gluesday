@@ -74,6 +74,7 @@ const CARRIED: Record<keyof Project, 'carry' | 'leave'> = {
   dryFitMoves: 'leave',
   desk: 'leave',
   quick: 'leave',
+  burnedAs: 'carry',
 };
 
 /** What goes along of a crumpled card: the creases, not the pieces that came off. */

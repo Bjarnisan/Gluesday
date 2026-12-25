@@ -101,6 +101,8 @@ export interface SheetMaterial {
   lip?: number;
   /** The template line a child drew and did not quite cut along (render/imperfections.ts): a wandering line beside the cut. */
   trace?: { widthMm: number; wanderMm: number; bias: number; marker: boolean } | null;
+  /** Paper that burned with the card (burn/meet.ts): what burned takes no print and no traced line, both would grey it. */
+  burned?: boolean;
   /** 0 opaque .. 1: light that passes through (tissue, vellum, clear tape). */
   translucency: number;
   /** 0 matte .. 1 mirror coating; metallic 0..1. */

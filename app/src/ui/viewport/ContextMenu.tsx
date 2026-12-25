@@ -30,7 +30,7 @@ import { BURN_TEXT, holdMatch } from '../../burn/session';
 import { SPILL_TEXT, spillCocoa } from '../../spill/session';
 import { openCuttingMat } from '../ai/actions';
 import { startDrawing } from '../../drawing/start';
-import { addLettering, deleteSelection, duplicateSelection, editLayers, exactDuplicateSelection, KIND_LABEL, nextPaperColor, recutLayers, restackSelection } from '../panels/layerOps';
+import { addLettering, deleteSelection, DUPLICATE_HINT, duplicateSelection, editLayers, exactDuplicateSelection, KIND_LABEL, nextPaperColor, recutLayers, restackSelection } from '../panels/layerOps';
 import { atPickedCentre } from '../panels/groupBox';
 import { requestTextFocus, useToolPrefs } from '../panels/toolPrefs';
 import { SHAPE_NAMES } from '../panels/shapeIcons';
@@ -227,7 +227,7 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
   }
   items.push(
     { id: 's1', label: '', separator: true },
-    { id: 'dup', label: 'Duplicate', icon: 'duplicate', accel: 'Ctrl+D', action: () => duplicateSelection() },
+    { id: 'dup', label: 'Duplicate', icon: 'duplicate', accel: 'Ctrl+D', hint: `Another one like it: ${DUPLICATE_HINT}`, action: () => duplicateSelection() },
     {
       id: 'dupx',
       label: 'Duplicate exactly',

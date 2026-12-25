@@ -107,6 +107,7 @@ export function paperMaterialsForSheet(s: Sheet3D, o: { envDiffuse?: boolean; wr
     tornBandMm: m.tornBandMm,
     lip: m.lip,
     trace: m.trace,
+    burned: m.burned,
     rawMm: raw ? m.mmPerTexel : undefined,
     envDiffuse: o.envDiffuse,
     whole: s.kind === 'card',

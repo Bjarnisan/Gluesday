@@ -1458,12 +1458,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: UI motion design §2.7, gate G-C3 (design notes, not in repo); grep: no exact-copy command in `app/src`. Missing: Exact copy / Paste exact copy commands.
  Update 20 Dec (wired, not seen): rule logic in `app/src/state/recutRules.ts`; WIRED into the UI headlessly: `cloneLayer` (`ui/panels/layerOps.ts`) uses imperfectCopy by default (Duplicate, Paste, Alt-drag copy) and exactCopy for Ctrl+Shift+D / Ctrl+Shift+V (`ui/viewport/shortcuts.ts`); scale edits go through setScaleEdit (Properties Size slider, Width/Height, Straighten) and the scale/stretch drag holds cutScale and re-cuts once at release in the drag undo step (`ui/viewport/recutEdit.ts`, Viewport.tsx); Flip uses mirrorLayer. Tests: `app/src/state/__tests__/recutWiring.test.ts`. NOT seen: nobody has looked at it in the running app. Gaps: no grain field on the layer, so the grain quarter-turn flag of imperfectCopy (CUT-107) is computed but dropped; Shift-click on the Layers panel Duplicate button and a context-menu Exact copy item are not added (LayersPanel.tsx and the pinned flat-card menu tests were off limits); undo label for Paste exact copy / Exact copy is set by renaming the step.
 
-**CUT-110 · Copy commands explain themselves** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
+**CUT-110 · Copy commands explain themselves** — *Met* (owner: build order: L1-L3, UI design) · deduced
 
 - Copy commands explain themselves: Duplicate's hint says it is a hand-made copy with its own small differences; undo labels read 'Duplicate', 'Exact copy', 'Paste', 'Paste exact copy'; the status says e.g. 'Duplicated 3 pieces, each cut again by hand'.
 - Source: Deduced from U019 (18 Dec); UI motion design §2.7: The user should understand why copies differ.
 - Check: Menu hints, undo labels and status text.
-- Evidence: UI motion design §2.7 (design notes, not in repo); today: `app/src/ui/panels/layerOps.ts:46-65` undo label 'Duplicate' only. Update 20 Dec (partly wired, not seen): undo labels 'Exact copy' and 'Paste exact copy' and their status lines are set (`layerOps.ts`, `shortcuts.ts`; tested in `recutWiring.test.ts`). Missing: the Duplicate hint text, the 'each cut again by hand' status (existing tests pin 'Pasted 3 pieces'), and any menu entry for Exact copy.
+- Evidence: `ui/panels/layerOps.ts` (`DUPLICATE_HINT`, `copyStatus`), `LayersPanel.tsx`, `MenuBar.tsx`, `ContextMenu.tsx`; tests `groupOps`, `recutWiring`, `shortcutsGroups`, `controlsA11y`. Seen 25 Dec in headless Edge at 1280x720: tooltip on the Layers button and on the menu row, status 'Copied by hand: 1 piece, cut again, so not an exact twin'. 'Duplicate exactly' is in the right-click menu.
 
 **CUT-111 · Cut then first paste is a move** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
@@ -2143,6 +2143,25 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/raytrace/shape/bend.ts`, `app/src/raytrace/shape/life.ts` (much, CALM, SOFT), `app/src/three/scene3d/build.ts` (layDown), `app/src/three/scene3d/heightfield.ts` (runOut, clearOf). Tests: `bend.test.ts`, `clearOf.test.ts`. Measured on one card at Weekend crafter, real | before | now: unevenness of a piece over 1.5 to 4 mm 1.65 | 2.79 | 1.79 %, over 4 to 12 mm 2.27 | 3.41 | 2.42 %; shadow at half of the edge 1.0 | 0.8 | 0.9 mm. Not met yet: shadow wider than 2.5 mm at 2 | 19 | 15 % of the edge, and the folds are fainter than the real ones.
 - Note: Only in photos; 3D paper follows. The card itself has no bends of this kind: all views share one sheet. The angles are by eye, from five real collages.
 
+**CUT-212 · An edge lit on purpose is eaten unevenly** — *Partly met* (owner: team/next-burnt) · user
+
+- The Burned edge (the card's own, a heart, any piece) does not follow the straight cut line: fire eats in unevenly, as at a burnt hole, more for a child's hand than a master's, not at all for God-like. Cards saved before keep their edges.
+- Check: `cut/__tests__/eaten.test.ts`.
+- Evidence: Cards made since carry `burnedAs: 2` (`cut/eaten.ts`); seen 25 Dec in Standard, 3D paper and photos. 3D paper now has the brown too (`three/scene3d/singed.ts`). Missing: char in photos is still a heavy dark band beside real photos.
+
+**CUT-213 · A hole through paper glued on paper is one charred hole** — *Partly met* (owner: team/next-burnt) · user
+
+- Burnt through a glued piece and the card, the two edges nearly coincide: 0 to 1.2 mm of the card shows between them, black to dark brown, here and there nothing, now and then a spot of 2 to 3 mm; God-like leaves both edges the same. The piece has a thin black line, then brown that fades into its own colour (on green: olive, never grey or purple), wide on one side and next to nothing on the other. The hole through is as large as the card's, and while the flame is on it already is: no part of a piece comes back afterwards.
+- Source: owner, 25 Dec, on pictures of such holes.
+- Check: `burn/__tests__/meet.test.ts`, `layered.test.ts`.
+- Evidence: `burn/meet.ts`, for holes burnt from now on (the piece's map is marked `met`; holes burnt before keep their shape and their colours). The live view (`burn/view.ts`) follows the same rule, seen with the match in the program on the tree. Seen 25 Dec at Weekend crafter in Standard, 3D paper (tilted) and photos. Missing: no grey ash spots or fine cracks; Daycare and Weekend crafter burn alike; very dark print on a burnt piece (a black drawing) comes out blacker than on others; Ray traced not looked at.
+
+**CUT-214 · In a photo char is no darker than real** — *Partly met* (owner: team/next-burnt) · deduced
+
+- Beside a burnt hole or edge the black gives back about as much light as real char (1.7 to 5.5 % of what the paper does), brown black, not a flat black. Photos only, saved cards too.
+- Check: `raytrace/__tests__/charFloor.test.ts`.
+- Evidence: `raytrace/shape/charred.ts` (noDarkerThanChar). Measured 25 Dec, plain card: median 1.2 % before, 2.1 % now; the darkest twentieth there is still near 0.4 %. The test for char at the rim (burntRim.test.ts) does not let it be lighter than this.
+
 **CUT-208 · In a photo a few hand-glued pieces are folded once like a roof** — *Met* (owner: team/next-edges) · deduced
 
 - Here and there a cut piece has one straight sharp line across its middle and two flat faces with clearly different light. About 2 in 10 such pieces at Daycare, 1 in 10 at Weekend crafter, few at Master, none at God-like. Never a torn piece, foam pads, or a piece narrower than 14 mm. Such a piece has no loose tips besides.
@@ -2160,6 +2179,13 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - About 3 in 10 corners of a card made at Weekend crafter are rounded much further and ragged; fewer at Master; none at God-like or on a card never handled.
 - Source: owner's list after the guessing game: "Some of the corners are ruined while the paper in 1 is a bit too perfect".
 - Evidence: `app/src/raytrace/shape/outline.ts`. Test: `shape.test.ts`. Only photos, only the card itself; sizes by eye.
+
+**CUT-211 · A glued piece has a knocked corner now and then** — *Partly met* (owner: team/next-look) · user
+
+- In a photo and in 3D paper a corner of a cut piece is now and then crushed (rounded, a little ragged, turned up) or bent up along a line, at most two on a piece: more often from a rough hand and from a card or piece that was handled much (Handling, Wrinkles), never from God-like or on what was never handled. 3D paper also has the bends of CUT-204 and CUT-208. Only pieces made from 25 Dec on (`layer.handV`); torn pieces, stickers and foam pads are as they were.
+- Source: owner after the guessing game: "Some of the corners are ruined while the paper in 1 is a bit too perfect".
+- Evidence: `app/src/three/scene3d/corners.ts`, `build.ts`. Test: `corners.test.ts`. Before and after looked at in a photo and in 3D paper. How often and how big: by eye.
+- Missing: Standard has none; in 3D paper the bends are faint under its soft light; corners that are not square.
 
 ### Superseded in CUT
 
@@ -2180,7 +2206,8 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Source: 23 Dec, the owner on a photo of a torn heart with letters across the torn edge: "The letters tear shouldn't align perfectly with the tear in the card as it's a different element and often a different material", and "The tear looks amazingly realistic overall though" (so the look of the tear stays).
 - Check: Tear the demo card as a heart, put the lettering across its edge and look at Standard, 3D paper and a photo at Daycare, Weekend crafter and God-like.
 - Evidence: Built 23 Dec. `app/src/build/ownTear.ts`: the card's torn line (`cardEdgeAt`, the one Standard draws) moved by a slow wobble of the layer's own seed, up to 2.2 / 1.5 / 0.9 / 0.3 mm from Daycare to God-like, never more than 0.6 mm into the piece, and torn as the piece's paper by the rule of a torn half from the desk (`keptPiece.ts`). `app/src/engine/Engine.ts` hands every view these pieces, with a layer that trims itself and is torn along those runs, so Standard, 3D paper and the photo draw the same line; a layer being moved keeps the card's trim until it has lain still for 160 ms; on screen the tearing runs in a piece worker (`build/worker/handler.ts` 'kept', the very same pieces as here), an export or a photo tears at once. Tape: `tapeTear` in the same file (the pieces' stray times 0.4 for masking and 0.6 for washi, with short ragged teeth), read by Standard's keep pass (`render/cornerKeep.ts`, colour and heights put back beyond the line, over the strip's own box) and by 3D paper and the photo (`three/scene3d/build.ts`, the strip cut and ended on that line). Test `build/__tests__/ownTear.test.ts` (three of its first five checks failed first, and three of the four on tape; the others guard what must not change): the line strays from the card's both ways, by more than 0.3 mm on average at Weekend crafter and less at God-like; it never takes more than 1.5 mm beyond the card's line, at Daycare either; the band of its tear is its own paper's in 3D paper and the photo, and its pieces keep their paper in Standard; none of the three views trims it at the card's line; a cut card, a piece away from the edge and one that sticks out keep the very same objects; the worker tears to the very same pieces; masking tape strays from the card's line less than washi, 3D paper and the photo end it on its own line, clear tape hangs whole beyond the card in both, tape on the card or on a cut card is untouched. Pictures before and after at three levels, Standard, and tape in Standard and 3D paper: `docs/research/torn-pieces/`. By hand (`app/tests/shapes/tornHands.mjs`, mouse in a real browser): dragged onto the edge, turned, scaled, Ctrl+Z, Ctrl+Y, off and back: torn 0.25 to 0.4 s after each drop with no frame over 50 ms; the tearing itself takes 60 to 160 ms for a shape or the lettering and 0.75 s for the tree at twice its size, in the worker; saved to a file and opened again it is the very same picture (`by-hand.txt`).
-- Missing: cloth, felt and foil pieces tear by the same rule as paper (by their own numbers), not looked at; the photo not looked at; clear tape over the table hardly shows in 3D paper (as clear film does). A letter the line goes through loses at most 1.3 mm more than the card's own trim took (Daycare, three seeds in the test; 1.5 allowed).
+- Looked at 25 Dec (Standard, 3D paper, photo; Daycare to God-like): the pieces' lines differ from the card's in all three, foil and tissue included. One fault found and fixed: in Standard with no table shown a rectangular card is drawn straight, and pieces across it were torn all the same; now they are torn only where the card is (test `ownTear.test.ts`, a sixth check). That also straightens such pieces on cards saved since 23 Dec, in that view and its pictures.
+- Missing: the program has no felt or cloth sheets (duct tape is the only cloth), so there is nothing of those to tear; clear tape over the table hardly shows in 3D paper (as clear film does). A letter the line goes through loses at most 1.3 mm more than the card's own trim took (Daycare, three seeds in the test; 1.5 allowed).
 **SKL-01 · Overall card-maker skill** — *Designed* (owner: build order) · user
 
 - The user can set an overall skill level for the card maker.
@@ -4427,6 +4454,13 @@ Squeezed-out glue is a rounded roll with a steep front that meets the card at 30
 - Not there: glue that stands over the paper's upper edge is drawn only as far as 0.25 mm in from the edge; a piece glued with its own hot glue (glue type of the piece) does not hold the pieces above it flat; the test for "a cell of hot glue inside the outline" is in 2 mm cells.
 - Not there: glue over the upper edge of the piece is not made (nothing is drawn on the piece); 2 of 55 places at the ends of a roll where the glue is lower than the paper's underside; the glue ends at the cells of the piece's mask (0.25 mm), not at its drawn outline; the piece is laid by the scene on the glue's top like on any glue, not at the press's own height and tilt, and stiff card hangs over the card beside the glue (today's glue does the same); the paper values are plain card for every paper so far (nothing hands in the real paper yet); not compared with real photos by me yet.
 - 25 Dec: in the code as described (`glue/hotSim/`; `press.test.ts` and `photoCut.test.ts` pass). No new look at pictures; the gaps above stand.
+- 25 Dec (still Partly met): the glue is now told the paper it lies on (`hotSim/meet.ts`, from the paper's roughness and gloss; new glue only, `laid.meet`). On rough paper the outline wanders a few tenths of a millimetre, on glossy paper it runs smooth (every view), and in the photo the foot lies flatter on rough paper and steeper on glossy (`hotSim/__tests__/meet.test.ts`); in the Standard view the thin rim on paper that soaks is darker and warmer and a narrow broken dark line marks the foot. Measured on real photos of set glue on board (numbers only). Not there: the dark rim is not in the photo (ray tracer) or the 3D view; where glue climbs or leaves a cut side nothing changed; pieces pressed on and squeeze-out still use plain card (`free.ts` CARD).
+
+**GLU-169 · One line of hot glue over several pieces reads as one line, also in a photo from low** — *Partly met* — user
+- Source: owner, 25 Dec: "The glue isn't crossing from one piece to another. I want one glue line that crosses from one to another".
+- How (new glue only, `laid.meet`; glue with a piece pressed onto it, and saved glue, keep their look): the bead is clear and a little warm, with a light veil only where it is over 1 mm thick, and only the colour seen through it changes from paper to paper. (1) The light that reaches the paper under it goes through the glue's real skin (`raytrace/matter/clear.ts` skinLight); before, the bend of one small triangle was carried on for all of the bead, which made a flat dark band with a ragged edge that began anew at every piece. (2) A cut side in glue is lit as steeply as light comes down in it (skinWall), so it is no hard white line. (3) The skin mirrors sharply, with fine ripples only where the bead runs straight. (4) The foot climbs a cut side as a skin, not from node to node (`glueMesh.ts` FOOT_MM). Standard and 3D paper are clear again; the first try had made all three milky, which looked like frosted plastic.
+- Check: harness `scene=hot-glue-cross&one=1&as=low` or `as=table` with `light=own&style=cutglue` (`&meet=0` for how it was, `&cols`, `&bgc`, `&rig=warm-evening`); `three/scene3d/__tests__/glueFoot.test.ts`. Saved glue (`meet=0`) in a photo from low: every pixel looked at the same as before.
+- Not there: by a small lamp from the side a straight bead has no line of shine along it, only spots at its ends and at the steps; on dark green the shine is paler than on red and yellow; the dark side is a band, wider than the thin dark line of real blobs; in the Standard view the shine fades on the piece on foam pads.
 
 **GLU-166 · Quick hot glue at once, the slow shape replaces it when it is ready** — *Met* (owner: none) · user
 
@@ -7679,6 +7713,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `app/src/fx/` and `fx/overlay/`, DeleteFx mounted in `Viewport.tsx`, View > Paper motion; tests `fx/__tests__/`. 
 - Found 23 Dec: the damage saved with a piece is `fromDesk.creased` (a seed), and `build/keptPiece.ts` drew it with an 8 mm Voronoi stand-in (the facets the gate was written against); `fx/damage.ts` is not used by the app.
 - Evidence (23 Dec): the stand-in is replaced, not added to: `keptPiece.ts` draws the crumple's own crease network (`fx/crumple.ts` `creaseNetwork` at the first crumple's density times `FLATTENED` = 1.6, the density the gate holds at): flat facets, each leaning its own way, sharp creases of different strength between them (some peter out), fine and many on tissue, few and strong on card with the print cracked pale in broken stretches. The network runs across all the pieces of one cut. Test 'DOC-168: facets like flattened paper…' (`fx/__tests__/motion.test.ts`, now at `FLATTENED`) and `build/__tests__/keptCreases.test.ts` (grooves along the creases and flat facets between them; tissue against card; same seed, same bytes; three of its four checks failed on the stand-in). The Ray traced paper bends along the same creases: `BuiltPiece.creases` (each crease whole, a petering one up to where half of it is left, clipped to the piece; 158 on a 90 x 70 mm piece of printer paper, 258 on tissue, 61 on card). Harness scene `kept-creases`; pictures before and after: `docs/research/kept-creases/`. Not done: the gate is checked at printer paper's density only; in 3D the facets do not tilt (the desk seed stays a seed).
+- 25 Dec: a piece fetched back from then on (`fromDesk.folds` 2) is drawn anew (`build/crumpledPiece.ts`): uneven triangles of two sizes with their own light, short ridges up and down that fade, wandering instead of ruled, pale cracks on stiff paper. The long straight lines of the earlier drawing made it read as strips. Pieces from before keep that drawing. Looked at in Standard, 3D paper and a photo beside real reflattened paper; tests `build/__tests__/crumpledPiece.test.ts`, `keptCreases.test.ts`. The facet numbers above are not measured on the new drawing, and its facets do not tilt in 3D.
 - Note: No cheap generator matching all three is known yet (PAPER_MECHANICS §13 Q8). Undo and For keeps parts must agree with the mark design.
 
 **DOC-169 · Crumple damage defined once** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
@@ -10513,7 +10548,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Source: Deduced from work log 3 §2: Calling getExtension mid-compile caused problems with parallel compile on ANGLE.
 - Check: Grep: all getExtension calls happen in renderer init before warmUp.
 - Evidence: `app/src/render/glkit.ts:40-44` (the main kit asks for its extensions in its constructor).
-- Missing: the 3D paper mode on the same context asks later, after the main kit has started compiling (`three/mode.ts:6`, `three/render/ThreeRenderer.ts:191`, `three/render/workDesk.ts:127`); no test or grep check holds the rule (the `getExtension` in `render/__tests__/glkit.test.ts` is a mock).
+- Missing: 25 Dec: the app's own ask (EXT_float_blend) is made in the main kit's constructor now (`render/__tests__/glkit.test.ts`); it cost 0 ms either way. three.js still asks for WEBGL_clip_cull_distance, WEBGL_multisampled_render_to_texture and WEBGL_render_shared_exponent when its renderer is made: the first waits for the compiles in flight (2.5 s right after start, 3D paper then stops the page about 1.9 s). Asking for it at the start instead, or never, made that stop 6.3 to 7.5 s (headless Edge, ANGLE D3D11, shader cache off, several runs), so it is left alone.
 
 **NFR-097 · Capture shaders use explicit LOD** — *Met* · deduced
 
@@ -10705,12 +10740,12 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: GPU timer measurement in the capture-B hand-over; if over, a decision is made.
 - Evidence: the capture stage `app/src/render/capture/CaptureStage.ts`; capture design (design notes, not in repo). Missing: No recorded compile and frame-cost numbers; gate scripts come in W1/W4. Partial 20 Dec: `app/tests/budget/budget.mjs` measures the whole static frame of the demo card (Clean is the default capture), a median 1.5 ms with CPU wall time plus a 1-px GPU readback; that includes everything, so Clean's own share is at most that, but the 0.5 ms GPU-timer median (EXT_disjoint_timer_query) of this row is not measured.
 
-**NFR-122 · Capture programs prefetched** — *Partly met* · deduced
+**NFR-122 · Capture programs prefetched** — *Met* · deduced
 
 - Capture-mode shader programs (including VHS and CRT) are compiled ahead (prefetched) so switching to them does not stall.
 - Source: Deduced from build order: build_plan D14 A-6: Shader compile stalls on mode switch.
 - Check: Switching to VHS/CRT shows no compile hitch; prefetch list includes their programs.
-- Evidence: opening the Light tab calls prefetchCapturePrograms (`ui/panels/scene/ScenePanel.tsx`, `engine/Engine.ts`), which compiles the idle list CAPTURE_IDLE_PROGRAMS_SRC (`render/capture/CaptureStage.ts`: marks, raster, video, native). Missing: the VHS and CRT screen looks draw with 'render-present-look' and 'render-present-view-look', which are not in that list and compile on first use (`render/Renderer.ts`, look.kind > 0); test 'VHS and CRT present-look programs are in the prefetch list' (`ui/panels/__tests__/capturePrefetch.test.ts`) is `it.fails` until they are.
+- Evidence: opening the Light tab calls prefetchCapturePrograms, which compiles CAPTURE_IDLE_PROGRAMS_SRC (`render/capture/CaptureStage.ts`), the two screen look programs included (`ui/panels/__tests__/capturePrefetch.test.ts`). Picked before they are there, the view draws the card without the look until then (`render/Renderer.ts`, lookSoon) and the page does not wait. 25 Dec, headless Edge, ANGLE D3D11, shader cache off: longest stop when VHS is first picked 3064 ms before, 67 ms with the Light tab opened first, 11 ms picked at once.
 
 **NFR-123 · VHS and CRT budget** — *Partly met* (owner: build order: capture C, W4) · deduced
 
@@ -11784,11 +11819,24 @@ Carried by: UI-124.
 - Check: on a computer without CUDA, open a photo and click: an answer within about 4 s for the first photo.
 - Evidence: 25 Dec, on the owner's ARM computer: first photo 15.7 to 3.4 s, next photos 18 to 2.3 s, automatic subject 30 to 11 s; `backend/tests/sizes_test.py`; with CUDA here the same masks on the five sample photos. Next: the NPU.
 
+**NFR-160 · A restart of the graphics card does not stop a photo** — *Met* · deduced
+
+- While the photo window is at work (laying the card out, its small pictures, or the photo before any light), a restart of the graphics card makes it begin again by itself, once. The second time it says "The graphics card was restarted while the photo was being taken. Try again." A photo that already has a picture keeps it, as before.
+- Source: NFR-100; backlog of 25 Dec.
+- Check: `src/raytrace/photo/__tests__/restart.test.ts`; in the browser, lose the studio's WebGL context (WEBGL_lose_context) just after "Take the photo".
+- Evidence: 25 Dec: the five new tests failed before and pass now; in headless Edge the same loss gave "No photo this time" before and the finished photo now. Not tried: a real driver restart.
+
+**CUT-215 · Nothing hangs by a hair** — *Met* (deduced: paper that thin lets go)
+
+- A tag or sliver joined to its piece by less than 0.2 mm of paper, small (at most 2.5 mm² and 3 % of the piece) and wider beyond the neck than at it, is not part of the piece. Sharp points, holding necks and parts of the picture stay.
+- Check: `cut/__tests__/hanging.test.ts`.
+- Evidence: `cut/snips.ts` `dropHanging`, scissors only, pieces with `drawV` 3 (older cards cut as before). 25 Dec: 1544 Daycare cuts of the shapes in `cut/__tests__/crowd.ts`, 4 with such a place before, 1 after. Seen as outlines only, not on a rendered card.
+
 ## Rows from team/next-thread, 25 Dec (numbers to be given)
 
 **RND-NEW-7 · Different kinds of thread look like different things, and as good as the hand** - *Partly met* (owner: "Can you also work on thread realism?"; the sewing as it was at Weekend crafter and up was marked good and stays) · stated
 
 - In a photo and Ray traced: lacing wool in a small child's sewing (thread over 1.3 mm) is furred, uneven and splits; sewing thread of a good hand is as approved. Knitting yarn made from now on (`sewV: 2`) is softer and furrier, also a little in Standard; string is unchanged. Yarn saved before is drawn as before.
 - Below Weekend crafter a torn needle hole is dark under the edge near the lamp and shows the card's cut side and fibres on the far side. At Daycare the thread ends in a loose overhand knot, not a scribble.
-- Weak: floss (flat, silky) was tried and left out, being no clear gain at normal size; the lamp side of a hole is taken to be upper left; Standard's sewing thread is unchanged.
+- Weak: floss (flat, silky) was tried and left out, being no clear gain at normal size; the lamp side of a hole is taken to be upper left; Standard's sewing thread of a good hand is unchanged.
 - Test: `raytrace/shape/__tests__/yarnKinds.test.ts`; `craftbox/__tests__/threadV2.test.ts`.

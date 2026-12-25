@@ -15,6 +15,7 @@ import { GLITTER_PROGRAM, createGlitterPass } from '../glitter/render/glitterPas
 import { charTexture } from '../burn/charTex';
 import { GLITTER_SLOTS_FS, GLITTER_SLOTS_VS } from '../glitter/render/shaders';
 import { getPaperType } from '../model/papers';
+import { meetAt, meetKey, meetOf, type MeetOn } from './hotSim/meet';
 import { resolveLook } from '../model/look';
 import { ambientColor, effectiveLighting, lightNorm } from '../render/light';
 import { EDGE_AO_REACH_MM, edgeOcclusionSoft } from '../render/edgeOcclusion';
@@ -513,7 +514,7 @@ export function createGluePass(kit: GLKit): GluePass {
     h: number,
     m: Mat3,
     type: GlueTypeId,
-    o: { seed: number; aging: number; opacity?: number; glitSeed?: number; wet?: boolean; steps?: WebGLTexture | null },
+    o: { seed: number; aging: number; opacity?: number; glitSeed?: number; wet?: boolean; steps?: WebGLTexture | null; meet?: number | null },
   ) {
     const tid = GLUE_TYPE_ID[type];
     if (!tid) return;
@@ -550,6 +551,8 @@ export function createGluePass(kit: GLKit): GluePass {
       .f('u_holo', glit.holo)
       .f('u_opacity', o.opacity ?? 1);
     if (o.steps) p.tex('u_steps', o.steps);
+    // (hot glue on its paper, hotSim/meet.ts: whether it takes it up, and how much the paper drinks)
+    if (type === 'hot-glue') p.f('u_meet', o.meet == null ? 0 : 1, o.meet ?? 0);
     const char = charTexture(gl, ctx.project.burn);
     p.tex('u_char', char.tex).f('u_charRect', ...char.rect);
     setMat2(p, 'u_rot', normRot(m2));
@@ -1078,7 +1081,7 @@ export function createGluePass(kit: GLKit): GluePass {
             e.used = ++serial;
             let m = mat3Mul(rl.layerMatrix, mat3Translate(e.x0, e.y0));
             m = mat3Mul(m, mat3Scale(e.cell, e.cell));
-            drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, seed: layer.seed, aging: 0, opacity: layer.opacity, glitSeed: layer.seed, steps: e.steps });
+            drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, seed: layer.seed, aging: 0, opacity: layer.opacity, glitSeed: layer.seed, steps: e.steps, meet: press.input.above.length ? null : soakUnder(press.input.meet, beads, ctx.pxPerMm) });
             if (e.dome) {
               const list = domes.get(ctx) ?? [];
               list.push({ tex: e.dome, w: e.w, h: e.h, m, mmPerTexel: (e.cell / ctx.pxPerMm) * Math.sqrt(Math.abs(det2(lin(rl.layerMatrix)))), opacity: layer.opacity });
@@ -1198,14 +1201,28 @@ export function createGluePass(kit: GLKit): GluePass {
 /** Was all of this hot glue laid since it goes over pieces (GlueLayer.laid.over)? What was saved before keeps its look. */
 export const laidOver = (layer: GlueLayer, beads: readonly HotStroke[]): boolean => (beads.length ? beads.every((s) => s.over ?? layer.laid?.over === 1) : layer.laid?.over === 1);
 
+/** How much the paper under these beads drinks, on average; null: glue that does not take up its paper. */
+function soakUnder(on: MeetOn | undefined, beads: readonly HotStroke[], pxPerMm: number): number | null {
+  if (!on) return null;
+  let sum = 0, n = 0;
+  for (const s of beads) for (const [x, y] of s.points) { sum += meetAt(on, x / pxPerMm, y / pxPerMm).soak; n++; }
+  return n ? sum / n : on.base.soak;
+}
+
+/** Was all of this hot glue laid since it takes up its paper (GlueLayer.laid.meet)? What was saved before keeps its look. */
+export const meetsPaper = (layer: GlueLayer, beads: readonly HotStroke[]): boolean => (beads.length ? beads.every((s) => s.meet ?? layer.laid?.meet === 1) : layer.laid?.meet === 1);
+
 /**
  * The pieces above and below a hot-glue layer (in the draw order) that its beads reach, as rings in the layer's local mm.
  * `key` changes when any of them moves or is pressed differently.
  */
-export function hotPress(ctx: Pick<PassContext, 'layers' | 'pxPerMm'>, layer: GlueLayer, beads: readonly HotStroke[], rl: RenderLayer): { input: PressInput; key: string } {
+export function hotPress(ctx: Pick<PassContext, 'layers' | 'pxPerMm'> & { project?: PassContext['project'] }, layer: GlueLayer, beads: readonly HotStroke[], rl: RenderLayer): { input: PressInput; key: string } {
   const input: PressInput = { above: [], below: [] };
+  // (glue that takes up its paper: the card's, and each piece's under it)
+  const meet: MeetOn | null = ctx.project && meetsPaper(layer, beads) ? { base: meetOf(getPaperType(ctx.project.background.paper.type)), pieces: [] } : null;
+  if (meet) input.meet = meet;
   const at = ctx.layers?.indexOf(rl) ?? -1;
-  if (at < 0) return { input, key: '' };
+  if (at < 0) return { input, key: meet ? `m${meetKey(meet)}` : '' };
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const s of beads.length ? beads : layer.strokes)
     for (const [x, y] of s.points) {
@@ -1229,6 +1246,7 @@ export function hotPress(ctx: Pick<PassContext, 'layers' | 'pxPerMm'>, layer: Gl
       const mm = other.elevationMm + piece.elevationMm + foam + (piece.look.paper.thicknessMm ?? piece.paper.thicknessMm);
       const thick = piece.look.paper.thicknessMm ?? piece.paper.thicknessMm;
       (i > at ? input.above : input.below).push({ rings, pressing, mm, thick, raise: other.elevationMm + piece.elevationMm });
+      if (meet && i < at) meet.pieces.push({ rings, meet: meetOf(getPaperType(piece.look.paper.type)) });
       key += `${i > at ? 'a' : 'b'}${built.version}.${n}.${pressing.toFixed(2)}.${mm.toFixed(2)}.${Array.from(toLocal, (v) => Math.round(v * 100)).join(',')};`;
     });
   });
@@ -1237,6 +1255,7 @@ export function hotPress(ctx: Pick<PassContext, 'layers' | 'pxPerMm'>, layer: Gl
     input.over = true;
     key += 'o';
   }
+  if (meet) key += `m${meetKey(meet)}`;
   return { input, key };
 }
 

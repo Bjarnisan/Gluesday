@@ -16,7 +16,8 @@ import type { CaptureFeature } from '../../model/capture';
 import { GLKit, RenderTarget, type Program } from '../glkit';
 import { CAPTURE_FS, CAPTURE_UTIL_FS, GRAIN_BAKE_FS, MARKS_FS, MARKS_VS } from '../shaders/capture';
 import { NATIVE_FS, RASTER_FS, VIDEO_FS } from '../shaders/native';
-import { FULLSCREEN_VS } from '../shaders/finish';
+import { FULLSCREEN_VS, PRESENT_VS } from '../shaders/finish';
+import { PRESENT_LOOK_FS, PRESENT_LOOK_VIEW_FS } from '../shaders/screenLook';
 import { SHIPPED_FEATURES } from './caps';
 import { MARKS_TEX_W, MARK_FLOATS } from './marks';
 import { GRAIN_N, grainField, grainMips } from './grain';
@@ -97,6 +98,9 @@ export const CAPTURE_IDLE_PROGRAMS_SRC: readonly [string, string, string][] = [
   ['render-raster', FULLSCREEN_VS, RASTER_FS],
   ['render-video', FULLSCREEN_VS, VIDEO_FS],
   ['render-capture-native', FULLSCREEN_VS, NATIVE_FS],
+  // the VHS / CRT screen look on the card in the view (NFR-122): the two sizes it is shown at
+  ['render-present-look', PRESENT_VS, PRESENT_LOOK_FS],
+  ['render-present-view-look', PRESENT_VS, PRESENT_LOOK_VIEW_FS],
 ];
 
 /** The scene the capture reads (acc colour + height) and where its pixels sit in the frame. */

@@ -17,6 +17,8 @@ export interface BurnMap {
   data: string;
   /** The edge of its holes is as ragged as it will be. Absent (saved by 1.0.0, which drew the teeth over a plain edge): it gets them when it is read. */
   edge?: 1;
+  /** Glued paper that burned through with the card under it (burn/meet.ts): its brown round a hole is narrow (build/burnPiece.ts). Absent: as drawn before. */
+  met?: 1;
   /** Never in a file: the marks alone. Its holes are char, and what is round them is coloured as round a hole (three/render/flat.ts). */
   filled?: true;
   /** Never in a file: holes were poked through the card too (holes/drawn.ts), and this map has them in it. `fire`: what fire alone did. */
@@ -122,7 +124,7 @@ export function normalizeBurn(v: unknown): BurnMap | undefined {
   let cells = 0;
   for (let i = 0; i < s.length; i += 2) cells += s.charCodeAt(i);
   if (s.length % 2 || cells !== 3 * m.w! * m.h!) return undefined;
-  return { v: 1, x0: m.x0!, y0: m.y0!, cell: m.cell!, w: m.w!, h: m.h!, data: m.data, ...(m.edge === 1 ? { edge: 1 as const } : {}) };
+  return { v: 1, x0: m.x0!, y0: m.y0!, cell: m.cell!, w: m.w!, h: m.h!, data: m.data, ...(m.edge === 1 ? { edge: 1 as const } : {}), ...(m.met === 1 ? { met: 1 as const } : {}) };
 }
 
 /** Bilinear value 0..1 of one channel at a local point; 0 outside the grid. */

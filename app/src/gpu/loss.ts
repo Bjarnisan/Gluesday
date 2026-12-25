@@ -12,6 +12,7 @@
 export const LOST_TEXT = {
   film: 'The graphics card was restarted while the film was being made. Try again.',
   picture: 'The graphics card was restarted while the picture was being made. Try again.',
+  photo: 'The graphics card was restarted while the photo was being taken. Try again.',
 } as const;
 export type LostKind = keyof typeof LOST_TEXT;
 
@@ -145,6 +146,10 @@ export interface RedoOptions {
   uses?: () => readonly (object | null)[];
   /** Waited for before the second try. */
   before?: () => Promise<unknown>;
+  /** For a job that gets over a restart by itself: what it gives is good, only what it throws is asked about. */
+  keep?: boolean;
+  /** True for what a job throws when it knows that the card was restarted (the loss itself may be told a moment later). */
+  said?: (e: unknown) => boolean;
 }
 
 /**
@@ -163,11 +168,11 @@ export async function redoIfLost<T>(kind: LostKind, job: () => Promise<T>, o: Re
     try {
       const got = await job();
 
-      if (!spoilt(running)) return got;
+      if (o.keep || !spoilt(running)) return got;
     } catch (e) {
       // (begun while the card was still restarting: nothing was lost under it, there was just nothing to draw with)
       const none = losses.length > 0 && typeof WebGL2RenderingContext !== 'undefined' && !gpuAlive();
-      if (o.signal?.aborted || !(spoilt(running) || none)) throw e;
+      if (o.signal?.aborted || !(o.said?.(e) || spoilt(running) || none)) throw e;
     } finally {
       jobs.delete(running);
     }

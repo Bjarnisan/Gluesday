@@ -22,6 +22,8 @@ export interface GlueMesh {
   topCount: number;
   /** Hot glue whose height is the glue gun study's own shape (glue/hotSim): nothing is to round it again. */
   sim?: boolean;
+  /** Glue on the paper it lies on (GlueLayer.laid.meet): drawn as one clear body over whatever paper it crosses. */
+  set?: boolean;
   /**
    * Photo only, hot glue of the study: ALL its threads (the study's own thin ones and today's long ones, each leaving the
    * glue at the glue's height and lying down on the card) as lists of points x, y, z, radius, and its air bubbles x, y, z,
@@ -215,7 +217,10 @@ function soften(p: Plan, a: Float32Array, times: number, which: (k: number) => b
   }
 }
 
-export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' | 'opacity' | 'seed' | 'origin' | 'wet'>): GlueMesh | null {
+/** How far in from the outline the foot of new glue goes (mm). */
+const FOOT_MM = 0.7;
+
+export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' | 'opacity' | 'seed' | 'origin' | 'wet' | 'set'>): GlueMesh | null {
   const { nx, ny, d } = p;
   const soft = filled(p, g);
   // top: where the glue ends above; face: the surface it is shaded as
@@ -238,6 +243,12 @@ export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' |
       if (!p.near[k]) continue;
       face[k] = Math.max(own[k] + more[k], g[k] + 0.4 * p.z0[k]);
       if (base[k] - ground[k] > 0.03) under[k] = Math.max(g[k], Math.min(base[k] + more[k], face[k] - 0.02));
+    }
+    if (info.set) {
+      // its foot goes up a cut side as a stretched skin does, not from node to node: along a slanted edge that was a row of teeth
+      const skin = under.slice();
+      for (let n = passes(p, 2); n > 0; n--) { soften(p, skin, 1, (k) => p.d0[k] < FOOT_MM + p.s); for (let k = 0; k < d.length; k++) skin[k] = Math.max(skin[k], under[k]); }
+      for (let k = 0; k < d.length; k++) if (p.near[k]) under[k] += (skin[k] - under[k]) * Math.min(1, Math.max(0, 1 - p.d0[k] / FOOT_MM));
     }
   } else soften(p, face, passes(p, 2), (k) => p.d0[k] > 1.5 * p.s);
   for (let k = 0; k < top.length; k++) if (p.near[k]) top[k] = Math.max(face[k] - p.z0[k] + p.z[k], under[k] + 0.25 * p.z[k] + 0.005);

@@ -32,7 +32,7 @@ This comes back more often than anything else, on nearly every material.
 | "I think the paper is also unnaturally flat and uniform" (22 Dec) | Light and tone were the same all over the sheet | A slight bow, slow light from one side to the other, soft clouds | Done in photos |
 | "the glue is still too even. the top ridge is in too straight of  a line" (hot glue, 22 Dec) | One width, one ridge | A hand that shakes in place, height, speed and trigger | Good |
 | "The start is too evenly round and the tip is a bit too perfect as it's dificult to end the glue line properly" (hot glue, 22 Dec) | Perfect ends | Beginnings and ends are where a hand shows most | Good |
-| "The edge of the burn is to predictable and should be more uneven like real burnt paper, but a lot better. It should also curl as well" (23 Dec) | An even black ring, and flat | Unevenness mostly in long waves, black wide on one side and thin on the other, an edge that lifts | Better, holes through two layers being made again |
+| "The edge of the burn is to predictable and should be more uneven like real burnt paper, but a lot better. It should also curl as well" (23 Dec) | An even black ring, and flat | Unevenness mostly in long waves, black wide on one side and thin on the other, an edge that lifts | Better; holes through two layers made again, waiting for a verdict |
 | "It's too evenly see though. it should be effected by the roughness of the paper under" (clear sticker, 22 Dec) | One strength all over | Clear where it touches, pale where it does not | Good |
 
 **Rule.** Put unevenness in at three sizes: long waves, middle bumps and fine teeth. Long waves matter most and are forgotten most. Then vary from one to the
@@ -65,11 +65,13 @@ What was wrong the last time: the line did cross, but in a photo the glue was so
 like bulging paper that began again at each edge.
 
 **Rule.** One thing keeps its own colour, shine and outline all the way. Follow it with a finger across every edge in the picture, also in photos and from low
-down. If the finger stops, it is not done. The paper's edge is seen *through* clear glue, soft and shifted.
+down. If the finger stops, it is not done. What makes glue one thing is its outline and its shine, which run on without a break. The first repair made it
+milky instead: one body, but frosted plastic. The paper's edge is seen *through* clear glue, soft and shifted.
 
 ### 2.4 Look at real ones
 
-- "Look up more examples of kintzugi. The Japanese style" (gold mending, 25 Dec).
+- "Look up more examples of kintzugi. The Japanese style" (gold mending, 25 Dec). And of the next try, 0.1 mm high: "the gold is flush with the bowl is repairing, not hovering over it", then "the bump should be small an round so the sides are flush". A thing
+  that fills a crack thins out to nothing at its sides. Ours had a wall of a few hundredths of a mm and a gap below: that alone draws a dark line, and the line says "lies on top".
 - "Can you try to find more references? You can try YouTube" (burnt holes, 25 Dec).
 - "Try to find more samples of hot glue on paper as well since materials matter" and "Look for videos on YouTube and extract frames" (23 Dec).
 - "Can you also work on thread realism? You can look at knitting videos" (25 Dec).
@@ -117,6 +119,7 @@ A low level is a clumsy hand, never a poor drawing.
 |---|---|
 | The pictures for one glue line over several pieces showed separate lines on each piece (25 Dec) | Read the request again, then look at the picture: is it in there? |
 | Burnt holes were shown from a test script, not from the match in the program (23 Dec) | Pictures are made with the program, the way the owner would |
+| A "before" picture of burnt edges was from a half-finished step and looked worse than the program ever did (25 Dec, seen in time) | "Before" is always the version the owner has |
 | A question pointed at a film that had been taken away: "The video doesn't work" | Open every link and film after the page is updated |
 | "you should crop away/black or the background so only the card it's visible" | The card alone on black. With background only as a second test |
 | "The scissors in our background look fake btw" | A fake thing beside the card spoils the card |
@@ -170,22 +173,28 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - About half of the glued pieces lie flat. Most others have one soft fold. Only a few corners stand up, and those need a strong shadow.
 - Paper does not drape like cloth. It stays stiff, bends one way at a time, and gathers the rest in a narrow line.
 - Corners are a little worn, and not all exactly 90 degrees.
-- Crumpled paper: a few long straight folds, broad waves, small damage, and never the same pattern twice. Both players of the guessing game picked out our hard crumpled card.
+- A small piece crumpled and flattened again: short ridges that meet in knots and fade out, between faces of very uneven size. Ours had long ruled lines, which read as drawn (3 real photos, by eye).
+- A whole crumpled sheet: a few long straight folds, broad waves, small damage, and never the same pattern twice. Both players of the guessing game picked out our hard crumpled card.
 
 ### 3.4 Edges
 
 - **Scissors:** a cut is a row of clean strokes with small turns between. A child's circle has 16 to 22 corners. Ours had 27 to 40 small wobbles, now 16 to 22. There is no dark line on the lit side.
 - **Torn:** the white strip goes from nothing to about 3 mm within a few centimetres. Fibres stand out past the edge, bare in one stretch and furry in the next. The shadow opens and closes. Blind viewers named two signs of ours: a white rim that is too even, and a shadow that follows the edge too evenly.
 - **Border round a cut-out:** from nothing to wide on one piece, straight across narrow notches. An even border looks like a printed sticker.
-- **Burnt:** a black line of 0.2 to 0.7 mm that comes and goes, then 0.3 to 1 mm of brown. Edge raggedness 0.2 to 0.3 mm. Char is 1.7 to 5.5 % as bright as the paper, not pure black. Where glued paper burns, both edges nearly meet. On coloured paper it goes black, brown, then the paper's colour, never grey.
+- **Burnt:** a black line of 0.2 to 0.7 mm that comes and goes, then 0.3 to 1 mm of brown. Edge raggedness 0.2 to 0.3 mm. Char is 1.7 to 5.5 % as bright as the paper, not pure black. Where glued paper burns, both edges nearly meet. On coloured paper it goes black, brown, then the paper's colour, never grey. A grey rim of ours came from the
+  print, not from the light: no printer's black is as dark as char, so what burnt must not be printed (2 real pictures, pale paper; coloured paper is a guess).
 - **Duct tape** tears almost straight, in steps of one thread (about 1 to 2 mm), with 0 to 3 loose threads.
 
 ### 3.5 Glue
 
+- One real blob across the edge of a board shows both colours below, the edge soft and shifted, and one unbroken outline and shine. Only a light veil (4 blobs, 1 photo, sure).
+- Set hot glue has strong, sharp highlights and a clear outline. Its rim on board is a dark line 0.3 to 0.5 mm wide, about half as bright as the board, with a thin bright line outside (2 photos, not very sure). On board the outline wanders about 0.3 mm over 1 to 3 mm.
 - Thin hot glue on paper is clear: the paper under it is a little deeper and warmer, never grey. Thick or cold glue is milky; how much depends on the stick.
 - One sees it by its edge: a thin line that is bright towards the light and dark away from it, and comes and goes. Never an even dark ring.
 - It meets the paper steeply, at 30 to 60 degrees. A drop is 0.2 to 0.4 times as high as it is wide.
 - Shine is small and broken on small drops, and long on a line. It stays inside the glue.
+- Clear glue across an edge: a thin dark outline, small crisp white highlights, and the edge below seen soft and shifted (one photo with four blobs, stills from two videos). A flat, ragged shade under ours came from the light calculation, not from the glue's colour; milky glue only hid it.
+- Judge shine in a room with something to mirror. In an empty grey room any glue looks dull.
 - Squeezed-out glue is one round roll that touches both papers all the way, not a flat skirt.
 - Under a cut edge it climbs a little and unevenly.
 - A dried glue stick is nearly clear, and mostly seen as shine in low light. (No real picture of it yet.)
@@ -199,7 +208,10 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 
 ### 3.7 Kintsugi and holes
 
-Being measured now. This part is filled in when it is done.
+- **Kintsugi, shape** (about 20 real pieces): cracks run nearly straight with small sharp turns; three meet at a point with a small web of gold between them; bits that were lost are filled with solid gold. The line is 0.6 to 1.8 mm wide, and its widest place is 3 to 6 times its narrowest (5 pieces).
+- **Kintsugi, height:** a small round swell that runs out to nothing at the sides. No shadow, no gap. One side of the swell is a little darker; that is all.
+- **Kintsugi, colour** (eleven pieces): much darker and browner than "gold". Beside white it is a sixth to two fifths as bright; hue 33 to 40 degrees. Ours was as bright as the card itself or brighter, and one even yellow all along: that is what looks like plastic. Painting it brown is not enough either (that became caramel). Metal reads as metal by contrast: deep brown-gold where it turns away, bright specks where the grains catch the lamp, polished and dull patches.
+- Red-brown lacquer beside the gold is a hair of 0.1 to 0.2 mm, and mostly not there.
 
 ### 3.8 What nobody notices
 
@@ -291,3 +303,5 @@ the relatives in the same round.
 | Date | Changed |
 |---|---|
 | 25 Dec 2026 | Written, from all feedback and measurements so far |
+| 25 Dec 2026 | Crumpled pieces (3.3), hot glue across edges (2.3, 3.5), burnt paper (3.4), "before" pictures (part 2) |
+| 25 Dec 2026, late | Gold: height and colour (2.4, 3.7), clear glue across an edge (3.5) |

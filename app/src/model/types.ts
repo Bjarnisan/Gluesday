@@ -106,8 +106,12 @@ export interface CutParams {
   seed: number;
   /** Build-time only (never saved): stamped out with a paper punch (Hole-Punch Dots), so the outline is exact at every level. */
   punched?: boolean;
+  /** Build-time only (never saved): the Burned edge eats in unevenly (cut/eaten.ts), as on cards made since Project.burnedAs. */
+  eaten?: boolean;
   /** Never stored: how the hand's cut is drawn, from the layer's drawV (model/look.ts). Absent = as in 1.0.0; 2 = slipping knife, snipped small holes. */
   v?: 2;
+  /** Never stored: from drawV 3. A tag or sliver that hangs by a hair of paper comes off a scissors cut (cut/snips.ts dropHanging). */
+  tagsFall?: true;
 }
 
 export interface PaperParams {
@@ -221,7 +225,9 @@ export interface LayerBase {
   /** Pin holes through this piece, per pins layer that made them: flat x, y, radius in its own coordinates (craftbox/pins.ts). */
   punctures?: Record<string, number[]>;
   /** Version mark of how a piece is made and drawn: set on pieces made from now on; absent = as in 1.0.0 (look.cut.v, look.glue.v). */
-  drawV?: 2;
+  /** Version mark of how a piece was handled (photo and 3D paper): a knocked corner now and then, and in 3D paper the bends a photo gives. Absent = neither (three/scene3d/corners.ts). */
+  handV?: 1;
+  drawV?: 2 | 3;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;
   kind: LayerKind;
@@ -464,7 +470,7 @@ export interface GlueLayer extends LayerBase {
    * The hand that squeezed the beads: the skill ladder value, version seam. Absent = the project's default skill (glue/strokeHand.ts).
    * over: hot glue laid since it goes over the edges of pieces as one bead (glue/hotSim/over.ts); absent = the drawing of 1.0.0 there.
    */
-  laid?: { v: 1; skill: number; over?: 1 };
+  laid?: { v: 1; skill: number; over?: 1; meet?: 1 };
 }
 
 /** One pour (or the blow) of a glitter layer: the recipe, kept for a later replay (not replayed yet). */
@@ -1151,6 +1157,8 @@ export interface Project {
   desk?: Desk;
   /** What the quick card was made from (quick/composeCard.ts QuickMeta). Absent = not a quick card. The full app keeps it and never reads it. */
   quick?: { v: number };
+  /** How Burned edges are drawn: 2 = the fire ate unevenly. Absent = a card made before that, which keeps its edges. */
+  burnedAs?: 2;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */

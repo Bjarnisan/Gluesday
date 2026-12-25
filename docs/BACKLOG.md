@@ -28,23 +28,19 @@ Rewritten 25 Dec from a check against the code and git (tests not run). The list
 
 | Branch | Part |
 |---|---|
-| `team/next-materials` | Realism, photos: roughness of green, blue, brown and yellow paper, watercolour paper like stone, white card and copy paper, foil, glitter and hot glue with no limit on bright light, the seam beside hot glue, grey board, pipe cleaner |
-| `team/next-glue-meet` | Hot glue where it meets paper (GLU-165), quick and slow agree (GLU-164), glue with a piece on it near an edge (GLU-168) |
-| `team/next-look` | Photos and 3D paper: pieces across a torn card edge (CUT-199), creases a piece really got (DOC-168), then crushed and off-square corners of pieces |
-| `team/next-small` | The small faults, and "Duplicate" that explains itself |
-| `team/next-burnt` | Realism: burnt card edges, hearts and pieces that follow the straight cut line, cracks, flaps, flakes and ash, curl in 3D paper, char in photos; crumpled and old paper, also in 3D paper |
-
-Felt and stitches in photos (off hold, the same words) come last on `team/next-materials`. The silver by a window is done there (c5d76d5a). Pipe cleaners follow on `team/next-pipe`.
+| `team/next-thread` | Thread, wool and string that look real, then pipe cleaners (`team/next-pipe`) |
+| `team/next-glue-meet` | One line of hot glue over several pieces, and where it meets paper (GLU-165). Not now: quick and slow agree (GLU-164), glue with a piece on it near an edge (GLU-168) |
+| `team/next-burnt` | Realism, second round: pale line round burnt pieces in 3D paper, brown on red paper, ash, cracks and flakes, curl in 3D paper; crumpled and old cards; a burn by skill level. Merged into round 5: uneven burnt edges, one charred hole through glued pieces (CUT-212 to CUT-214) |
 
 Thread realism (owner, 25 Dec about 21:15): "Can you also work on thread realism? You can look at knitting videos". On `team/next-thread`, before the pipe cleaners: every kind of thread (stitches, seams, yarn, cord, string), measured against frames from knitting and sewing videos (references stay out of the repo).
 
-On hot glue over pieces (owner, 25 Dec 20:44, review page): "The glue isn't crossing from one piece to another. I want one glue line that crosses from one to another". The first pictures showed separate lines on each piece; one line does cross, but in photos it is too clear and dull and looks like bulging paper that starts again at each edge. First job of `team/next-glue-meet`: milky, one unbroken shine, the paper's edge seen through it, no saw-toothed shade, one string up to a raised piece. The item stays open on the review page until the owner says good.
+On hot glue over pieces (owner, 25 Dec 20:44, review page): "The glue isn't crossing from one piece to another. I want one glue line that crosses from one to another". The first pictures showed separate lines on each piece; one line does cross, but in photos it is too clear and dull and looks like bulging paper that starts again at each edge. On `team/next-glue-meet`. First try (e3e0fbe9, not merged): milky, and it became frosted plastic, grey on green; that was a wrong order of ours. Second try, by a stronger model: clear and warm, one unbroken outline and one crisp line of shine, the paper's edge seen through it soft and shifted, as on the real blobs across the edge of a circuit board (reference 06b). The item stays open on the review page until the owner says good. Second try merged into round 5 that night (GLU-169): clear, one outline, one even shade that runs on across the edges. Left: by lamplight the shine shows only at the ends and steps, and our dark side is broader than on real blobs. Waits for the owner's verdict.
 
-Said good by the owner on the review page, 25 Dec 20:43: several things from one photo, the posted card; 21:00: evening photos, hairs at torn edges, the speed work.
+Said good by the owner on the review page, 25 Dec 20:43: several things from one photo, the posted card; 21:00: evening photos, hairs at torn edges, the speed work; 22:59: stitches by skill level.
 
 On holes (owner, 25 Dec 21:02, review page): "The holes look artificial. They are too smooth and have a CGI look". On `team/next-holes-real`: compared with real pin, awl, pencil and punch holes; fibres, the card's thickness, paper pushed in, every hole different.
 
-On gold mending (owner, 25 Dec 21:00, review page): "It's not looking quite right. Look up more examples of kintzugi. The Japanese style". On `team/next-kintsugi`: thin, flat, satin gold, lines that branch from one point, chips filled with gold.
+On gold mending (owner, 25 Dec 21:00, review page): "It's not looking quite right. Look up more examples of kintzugi. The Japanese style". On `team/next-kintsugi`: thin, flat, satin gold, lines that branch from one point, chips filled with gold. Second comment (25 Dec about 23:10): "In kintsagu, the gold is flush with the bowl is repairing, not hovering over it like in the examples down here". Then, after seeing the photos: "I was wrong to say it's flush. But the bump should be small an round so the sides are flush". So: a small round swell, nothing at the sides, no wall, no gap, no shadow, no dark line beside it. And on the colour: "The gold color looks to be a bit off though. The gold looks artificial". Measured on eleven real mends: the colour of ours is being compared with them.
 
 On the burnt holes (owner, 25 Dec): "It depends look quite accurate. Can you try to find more references? You can try YouTube" and "There's something wrong with this as well".
 
@@ -66,12 +62,11 @@ In order: what makes the finished card look more real, then faults, then ease of
 | Hot glue where it meets paper (GLU-165). "The transition from glue to green paper and glue to cutout looks wrong". "Try to find more samples of hot glue on paper as well since materials matter". The paper kind is not handed to the glue, and the result was not compared with real photos. | glue/hotSim/free.ts, press.ts, raytrace/shape/onGlue.ts | middle | Glue that looks stuck to that paper |
 | The quick hot glue and the slow one differ, most at Daycare (GLU-164, target 0.9 at every level). | glue/hotSim/stroke.ts, quickMatch.test.ts | middle | The photo shows what was seen while working |
 | Glue with a piece on it, near or across an edge, keeps the older bead (GLU-168); the press knows level paper only. | glue/hotSim/press.ts, over.ts | large | Pieces glued across pieces look right |
-| A piece across a torn card edge was built but never looked at in a photo, nor for cloth, felt and foil (CUT-199). "The letters tear shouldn't align perfectly with the tear in the card". | raytrace/shape/tear.ts, cut/torn.ts | small | The owner's remark checked where it matters |
-| Creases a piece really got were never looked at in 3D paper or a photo; the card reads a little like long strips (DOC-168). "The bumps don't look real. They look too smooth and even". | raytrace/shape, three/scene3d | small (look), middle (fix) | Crumpled pieces that look crumpled |
-| Corners of pieces are never crushed or off square; bends and worn corners are in photos only, not in 3D paper or Standard. Off-square corners need a version mark. | cut, three/scene3d/build.ts | middle | Less "too perfect" (a guessing-game reason) |
+| Corners of pieces are never off square; knocked corners and bends are not in Standard, and the bends are faint in 3D paper (CUT-211). Off-square corners need a version mark. | cut, three/scene3d | middle | Less "too perfect" (a guessing-game reason) |
 | The better ray traced picture is not yet clearly better (RND-186). "Can you up the ray tracing quality. I'd rather spend 5-10 minutes to get something a lot better". | raytrace/photo | large | A final picture worth the wait |
 | Evening photos: a few light specks on the back page of a standing card; lens tint and colour noise never compared with real photos. | raytrace/photo/camera.ts, wgsl.ts | small | Cleaner dark places |
 | Scissors: holes too round, no long roughing cuts (CUT-015); the Roughness slider does not widen burnt and some other outlines (SKL-70). Needs a version mark on saved cuts. | cut/snips.ts, cut/toolRegion.ts | middle | Cuts that look cut |
+| Blue tissue paper turns purple in 3D paper (seen 25 Dec). Knocked corners were not yet compared with real worn corners (CUT-211). | three | small | The colour one chose |
 | Shapes and lettering are shaded with another grain angle than they are cut with (PAP-35). Changes how saved cards are shaded. | cut/index.ts, render/Renderer.ts | small | Paper and edge agree |
 | Videos still to look for: a fold opening, paper lifting at a corner, crumpling and smoothing out, glitter on wet glue, burning edges, light on foil. "Is there anything else where we can find YouTube videos as reference?" (frames stay on this computer). | research | middle | Better targets for the work above |
 
@@ -79,21 +74,21 @@ In order: what makes the finished card look more real, then faults, then ease of
 
 | What is missing | Where | Size | What the owner gets |
 |---|---|---|---|
-| After a graphics restart the photo window does not use the retry and wording that films use. A real driver restart was never tried. | raytrace/photo/ui/PhotoDialog.tsx, gpu/loss.ts | small | A photo that does not just stop |
-| The VHS and CRT screen looks are compiled on first use and can stall (NFR-122; a test marked as failing). | render/capture/CaptureStage.ts | small | No freeze when the look is picked |
-| 3D paper asks for a graphics extension late (NFR-096). | three/mode.ts, three/render | small | Fewer stalls at start |
-| Pieces printed as "silhouette" drop their marks in every view (seen 23 Dec, not re-checked). | build | small | Pen lines stay |
-| About 1 in 120 Daycare pieces has a sliver hanging by almost nothing. Needs a version mark. | cut/snips.ts | small | No impossible slivers |
+| **Done** (`team/next-small`): after a graphics restart the photo window begins again by itself, once, and the second time says so in the words films use (NFR-160). A real driver restart was never tried. | raytrace/photo/job.ts, gpu/loss.ts | small | A photo that does not just stop |
+| **Done** (`team/next-small`): the VHS and CRT screen looks are compiled ahead with the Light tab, and picked before that the card is shown without the look until it is there; picking VHS no longer stops the page for 3 s (NFR-122). | render/capture/CaptureStage.ts | small | No freeze when the look is picked |
+| **Partly** (`team/next-small`): our own late ask is now made at the start (it cost nothing). Left: opening 3D paper right after start stops the page about 2 s, when three.js asks for an extension of its own; asking for that one early made it 6 to 7 s (NFR-096). | three/mode.ts, three/render | middle | Fewer stalls at start |
+| **Not happening** (`team/next-small`, checked 25 Dec): a pen line drawn across a silhouette piece stays in Standard, 3D paper and Ray traced. Only the crayon experiment's `look.paper.marks`, which no button makes, is not drawn on such a piece. | build | small | Pen lines stay |
+| **Done** (`team/next-small`): a tag or sliver that hangs by less than 0.2 mm of paper comes off scissors cuts of pieces made from now on (`drawV` 3). Of 1544 Daycare cuts 4 had one before, 1 after (a slot in a letter that nearly closes, not a hanging piece). | cut/snips.ts | small | No impossible slivers |
 | On a card with a shape (seen 23 Dec, not re-checked): glue and glitter cross burnt holes, white specks at a burnt rim, standing hearts balance on their tips, no slit shadow. Start after `team/next-burnt`. | burn, three/scene3d | middle | Burnt shaped cards look right |
 | Holes: the punched dot does not fall on the desk, the collar is painted and not bent, 3D paper and photos show the table through one page of an open card, its PDF was never looked at (docs/HOLES.md). | holes | middle | Holes that look the same everywhere |
-| The picture gate of the normal view and its tape part are old and may no longer catch a fault. Look at old against new before saving anew. | app/tests/zoom | middle | Changes to the look are caught |
+| The picture gate of the normal view and its tape part are old and may no longer catch a fault. Look at old against new before saving anew. **Looked at, 25 Dec; not saved anew, the owner decides.** 76 of 175 fail (demo, edges, print, tape; the bare card is the same). All changes came on 23 Dec, before 1.0.0, and nothing has moved these pictures since. Each piece cut from its own spot of paper (`e980284e`, meant); quick hot glue like the slow one (`17b59252`, meant; tape); block letters round from Weekend crafter up (`7388c9c9`, meant); the torn rim's own course (`49e9d7c2`, meant; edges); Standard settles into the photo's pressed glue (`13c422d1`; tape). Look at the last one: a bare blob of hot glue lost its neck and tip and is now a smooth oval, which its commit does not say. Tape also differed from 21 to 23 Dec, kept on purpose (`1894c834`). | app/tests/zoom | middle | Changes to the look are caught |
 | Security notice: setuptools 78.1.0 to 78.1.1 in both lock files, then one AI run. Needs a download. | backend | small | A known hole closed |
 
 ### Easier to use
 
 | What is missing | Where | Size | What the owner gets |
 |---|---|---|---|
-| Copy commands do not say that a copy is cut again by hand (CUT-110). | ui/panels/layerOps.ts | small | Duplicate explains itself |
+| **Done** (`team/next-small`): the Duplicate button, the Edit menu and the right-click menu say in their tooltip that the copy is cut again by hand, so it is not an exact twin, and the status line after a copy says the same (CUT-110). | ui/panels/layerOps.ts | small | Duplicate explains itself |
 | Several pieces from one photo: no dragging them into another order, a word search is not split into pieces. ARM computer's files. | ui/ai | middle | "multiple selections from the same photo as separate items", finished |
 | Cutting mat buttons (close crosses, swatches, links) are not paper controls. ARM computer's files. | ui/ai | small | One look everywhere |
 | For keeps: a piece put back does not show its damage (DOC-177); the damage is worked out but nothing shows it. | desk/putBack.ts, fx | middle | A torn piece stays torn |
@@ -133,6 +128,7 @@ In order: what makes the finished card look more real, then faults, then ease of
 
 ## Finished lately (25 Dec)
 
+- For the next version, on `team/round-5`: stitches by skill level, silver foil by a window, crumpled pieces fetched back from the desk, knocked corners. A piece over a torn edge is straight where the normal view draws the card straight (no table); this one also changes saved cards.
 - Evening light in photos: white paper white by lamp, softer and wider shadows, cleaner darks, foil keeps its folds, plain words in the photo window (`team/next-light`, 577ffb58).
 - Holes with a pin, awl, pencil or punch (key O).
 - Several pieces from one photo; a click takes away an unwanted part of a selection.

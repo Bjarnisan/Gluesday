@@ -6,7 +6,7 @@
  * and only the diffuse law and the surface inputs are ours. The price is a fixed three version: every splice
  * checks its anchor and throws with a clear message when three changed (patchShader; unit test in __tests__).
  *
- * Defines: P_WALL, P_CHAR (a side fire made, needs P_EDGE), P_FIRE (the faces near fire, aNearFire), P_ALBEDO, P_INK, P_COPY (photocopy toner), P_SCREEN, P_THIN, P_SEE, P_CRUMPLE, P_WAVE, P_FLAKES, P_BACKINK, P_FIELDS, P_RAW, P_LIP, P_TRACE, P_DYED, P_TORN, P_WEAR, P_EDGE
+ * Defines: P_WALL, P_CHAR (a side fire made, needs P_EDGE), P_FIRE (the faces near fire, aNearFire), P_ALBEDO, P_INK, P_COPY (photocopy toner), P_SCREEN, P_THIN, P_SEE, P_CRUMPLE, P_WAVE, P_FLAKES, P_BACKINK, P_FIELDS, P_RAW, P_LIP, P_TRACE, P_BURNED, P_DYED, P_TORN, P_WEAR, P_EDGE
  * (needs aEdgeMm), P_NO_ENV_DIFFUSE.
  */
 import { ShaderChunk } from 'three';
@@ -382,6 +382,10 @@ const FRAG_SURFACE = /* glsl */ `
       inkT = pow( max( inkT, vec3( 1e-4 ) ), vec3( 1.0 - pInk.x * ( 0.05 * hF + 0.05 * hT + 0.04 * form ) ) );
       inkT = pInk.y + ( 1.0 - pInk.y ) * inkT;
       col *= inkT;
+      #ifdef P_BURNED
+        // char is no ink (as render/shaders/piece.ts): the print's darkest black is a grey
+        col = mix( col, printed, 1.0 - smoothstep( 0.012, 0.035, pLuma( printed ) ) );
+      #endif
     #endif
   #endif
   #ifdef P_BACKINK
@@ -416,6 +420,9 @@ const FRAG_SURFACE = /* glsl */ `
     float dl = abs( edMm - ( wn - pTrace.z ) * pTrace.y ), hw = 0.8 * pTrace.x, pp = max( px, 0.02 );
     float cov = max( 0.0, min( hw, dl + 0.5 * pp ) - max( - hw, dl - 0.5 * pp ) ) / pp;
     float lineA = pTrace.w > 0.5 ? 0.75 * cov : 0.5 * cov * mix( 0.3, 1.0, smoothstep( -0.8, 0.8, hT ) );
+    #ifdef P_BURNED
+      lineA *= smoothstep( 0.03, 0.1, pLuma( col ) );
+    #endif
     col = mix( col, pTrace.w > 0.5 ? vec3( 0.012 ) : vec3( 0.075, 0.075, 0.08 ), lineA );
   }
   #endif

@@ -680,7 +680,7 @@ export function Viewport() {
     l.glue = glue;
     l.name = `${glueName(glue)} smear`;
     // the hand that squeezes it is kept with the layer, so a later change of the default skill leaves this glue alone
-    l.laid = { v: 1, skill: effectiveDefault(s.project, 'skill'), ...(glue === 'hot-glue' ? { over: 1 as const } : {}) };
+    l.laid = { v: 1, skill: effectiveDefault(s.project, 'skill'), ...(glue === 'hot-glue' ? { over: 1 as const, meet: 1 as const } : {}) };
     const lp = mat3Apply(mat3Invert(layerMatrix(l, null)), p[0], p[1]);
     l.strokes = [{ points: [lp], widthMm }];
     begin({ kind: 'glue', layerId: l.id, key, last: p });

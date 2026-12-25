@@ -36,4 +36,10 @@ describe('glue smear skill in the file', () => {
     // (a mark this program does not know: the older drawing)
     for (const over of [2, true, 'x', null]) expect(loaded({ v: 1, skill: 0.5, over })).toEqual({ v: 1, skill: 0.5 });
   });
+
+  it('keeps the mark of glue that takes up its paper, and gives it to no smear saved without it', () => {
+    expect(loaded({ v: 1, skill: 0.5, over: 1, meet: 1 })).toEqual({ v: 1, skill: 0.5, over: 1, meet: 1 });
+    expect(loaded({ v: 1, skill: 0.5, over: 1 })).toEqual({ v: 1, skill: 0.5, over: 1 });
+    for (const meet of [2, true, 'x', null]) expect(loaded({ v: 1, skill: 0.5, meet })).toEqual({ v: 1, skill: 0.5 });
+  });
 });
