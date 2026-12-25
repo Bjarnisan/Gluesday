@@ -9,13 +9,14 @@ import { ANGLES } from '../camera';
 import { casual, lightOf, whiteOf } from '../casual';
 import { keptWarmth, placeLamps, whiteAt, type Placed } from '../light';
 import { addSecond } from '../places/second';
-import { aimByLamp, evened, WHITE_LAMP, whiteOnPages } from '../standingWhite';
+import { aimByLamp, evened, PAPER, WHITE_LAMP, whiteOnPages } from '../standingWhite';
 
 const W = 127, H = 178, MID: V3 = [W / 2, H / 2, 0.3], PLACES = [0.05, 0.5, 0.95].flatMap((x) => [0.05, 0.5, 0.95].map((y): V3 => [W * x, H * y, 0.3]));
 
 /** The colour of white at nine places of a card, before the camera, and what the camera makes of it (as RayRenderer.takePhoto does it, without the picture). */
 function shot(light: string, id: string, n: number): { bare: V3; seen: V3[]; flame: number } {
   const p = createProject();
+  p.id = id; // (its lamps get their colours from it: the same cards in every run)
   p.lighting = presetLighting(light);
   const rig = computeLight(p, { cardThickMm: 0.3 }).rig!, warm = keptWarmth(rig), L: Placed = placeLamps(rig, MID, lightOf(id, n, Math.hypot(W, H)));
   for (const l of L.lamps) l.radiance = l.radiance.map((x, c) => x * warm[c]) as V3;
@@ -52,6 +53,15 @@ describe('white card by lamp', () => {
     expect(Math.max(...blue) - Math.min(...blue)).toBeGreaterThan(0.1);
     expect(middle(as)).toBeGreaterThan(WHITE_LAMP[0][1]);
   }, 60000);
+
+  it('a card that stands is asked for less, by just what the wood before it adds', () => {
+    for (const light of [[2, 1.4, 1], [2.9, 1.7, 1]] as V3[]) {
+      const lies = aimByLamp(light, [0, 0]).aim, stands = aimByLamp(light, [0, 0], true).aim;
+      for (const c of [0, 2]) expect(stands[c] * PAPER.UP_BY_LAMP[c]).toBeCloseTo(lies[c], 6);
+      // (asked for the same it came out too red)
+      expect(lies[0] * PAPER.UP_BY_LAMP[0]).toBeGreaterThan(WHITE_LAMP[0][1]);
+    }
+  });
 
   it('a flame leaves the paper warmer than a lamp shade does', () => {
     // (the lamp of every shot has a warmth of its own: many shots)

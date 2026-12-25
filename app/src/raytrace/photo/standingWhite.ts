@@ -28,8 +28,8 @@ const LYING: V3 = [0.97, 1, 1.075];
 const STANDING: V3 = [0.99, 1, 1.015];
 /** And of any card by lamp light (measured in finished pictures of a bare card at nine places by lamp, candles and fire: 0.96 to 0.98 and 1.07 to 1.08 of it). */
 const BY_LAMP: V3 = [0.97, 1, 1.075];
-/** And of a card that stands by lamp light: the wood before it is lit from low down and throws its colour on the page. */
-const UP_BY_LAMP: V3 = [1.056, 1, 0.99];
+/** And of a card that stands by lamp light: the wood before it is lit from low down and throws its colour on the page (finished pictures, three shots by lamp and three by candles: 1.07 to 1.12 and 0.92 to 0.97 of what was asked). */
+const UP_BY_LAMP: V3 = [1.095, 1, 0.95];
 /** Up to this share of the way from the middle to a limit a shot keeps its colour; beyond, it is brought down smoothly, so that shots do not gather at the limit. */
 const FREE = 0.7;
 
@@ -95,9 +95,9 @@ export function aimOf(light: V3, white: [number, number], stands = false): { aim
 /** How red the main light is against blue as the camera would leave it (light.ts keptWarmth) for a lamp shade, and for a flame. */
 const FLAME = [1.9, 2.9] as const;
 /** The same for a lamp, a candle or a fire. In photos of white paper by lamp light the camera takes most of the colour away: lit paper is at red/green 1.00 to 1.09, blue/green 0.82 to 0.91 in the
- *  ones that look white (references 16 and 20: a letter under a lamp, a notebook, envelopes). So: a warm white, by a flame warmer than under a lamp shade. */
-export function aimByLamp(light: V3, white: readonly [number, number]): { aim: V3; missed: V3 } {
-  const flame = Math.min(1, Math.max(0, Math.log(Math.max(1e-6, light[0]) / Math.max(1e-6, light[2]) / FLAME[0]) / Math.log(FLAME[1] / FLAME[0]))), aim: V3 = [1.032 + 0.016 * flame, 1, 0.88 - 0.08 * flame], calm = 1 - 0.3 * flame;
+ *  ones that look white (references 16 and 20: a letter under a lamp, a notebook, envelopes). So: a warm white, by a flame warmer than under a lamp shade. stands: less of it, for the wood adds the rest. */
+export function aimByLamp(light: V3, white: readonly [number, number], stands = false): { aim: V3; missed: V3 } {
+  const flame = Math.min(1, Math.max(0, Math.log(Math.max(1e-6, light[0]) / Math.max(1e-6, light[2]) / FLAME[0]) / Math.log(FLAME[1] / FLAME[0]))), on: V3 = stands ? UP_BY_LAMP : [1, 1, 1], aim: V3 = [(1.032 + 0.016 * flame) / on[0], 1, (0.88 - 0.08 * flame) / on[2]], calm = 1 - 0.3 * flame;
   const none = whiteOf({ white: [0, 0] }, 1), miss = whiteOf({ white: [white[0] * calm, white[1] * calm] }, 1);
   return { aim, missed: aim.map((x, c) => (x * miss[c]) / none[c]) as V3 };
 }
