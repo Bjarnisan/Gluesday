@@ -69,9 +69,9 @@ function run(rand: Rand, seed: number, key: string, p: Vec2, a: number, w: numbe
   return { line };
 }
 
-/** The drawn line as a crack: on to the card's edge where it was drawn close to it, with a crack's fine teeth. */
-function drawn(points: readonly Vec2[], w: number, h: number, seed: number): Vec2[] {
-  const even = resample(points, STEP), near = 9, back = Math.min(even.length - 1, 8);
+/** The drawn line as a crack: with a crack's fine teeth, and on from both its ends to the edge of the card. */
+function drawn(points: readonly Vec2[], w: number, h: number, seed: number, rand: Rand): { line: Vec2[]; from: number; to: number } {
+  const even = resample(points, STEP);
   // (a hand draws in small shakes; what broke did not)
   const calm = even.map((p, i): Vec2 => {
     const r = Math.min(4, i, even.length - 1 - i);
@@ -79,17 +79,15 @@ function drawn(points: readonly Vec2[], w: number, h: number, seed: number): Vec
     for (let k = -r; k <= r; k++) (sx += even[i + k][0]), (sy += even[i + k][1]);
     return r ? [sx / (2 * r + 1), sy / (2 * r + 1)] : p;
   });
-  const on = (p: Vec2, from: Vec2): Vec2[] => {
-    if (Math.min(p[0], p[1], w - p[0], h - p[1]) > near) return [];
-    const l = dist(p, from) || 1;
-    return [[p[0] + ((p[0] - from[0]) / l) * (near + 2), p[1] + ((p[1] - from[1]) / l) * (near + 2)]];
-  };
-  const line = resample([...on(calm[0], calm[back]), ...calm, ...on(calm[calm.length - 1], calm[calm.length - 1 - back])], STEP);
-  return line.map(([x, y], i) => {
-    const p = line[Math.max(0, i - 1)], q = line[Math.min(line.length - 1, i + 1)], l = dist(p, q) || 1, s = i * STEP;
-    const o = 0.45 * wave(seed, 'dragb', s / 9) + 0.2 * wave(seed, 'dragm', s / 4.3) + 0.08 * wave(seed, 'dragf', s / 1.5);
+  const torn = calm.map(([x, y], i): Vec2 => {
+    const p = calm[Math.max(0, i - 1)], q = calm[Math.min(calm.length - 1, i + 1)], l = dist(p, q) || 1, s = i * STEP;
+    const o = Math.min(1, i / 4, (calm.length - 1 - i) / 4) * (0.45 * wave(seed, 'dragb', s / 9) + 0.2 * wave(seed, 'dragm', s / 4.3) + 0.08 * wave(seed, 'dragf', s / 1.5));
     return [x - ((q[1] - p[1]) / l) * o, y + ((q[0] - p[0]) / l) * o];
   });
+  const n = calm.length - 1, back = Math.min(n, 10), off = ([x, y]: Vec2) => x < 0 || y < 0 || x > w || y > h;
+  const on = (key: string, p: Vec2, from: Vec2): Vec2[] => (off(p) ? [] : run(rand, seed, key, p, Math.atan2(p[1] - from[1], p[0] - from[0]), w, h, []).line.slice(1));
+  const before = on('on-a', calm[0], calm[back]).reverse(), after = on('on-b', calm[n], calm[n - back]);
+  return { line: [...before, ...torn, ...after], from: before.length, to: before.length + n };
 }
 
 const headingAt = (l: readonly Vec2[], i: number): number => {
@@ -128,10 +126,10 @@ export function breakCard(points: readonly Vec2[], wPx: number, hPx: number, pxP
   const add = (width: number, line: Vec2[]): void => void (cracks.push({ w: width, line }), lines.push(line));
   let hit: Vec2;
   if (mm.length > 1) {
-    const main = drawn(mm, w, h, seed);
+    const { line: main, from, to } = drawn(mm, w, h, seed, rand);
     add(1, main);
     // (hit somewhere near its middle)
-    const i = Math.round((main.length - 1) * (0.38 + 0.24 * rand('where')));
+    const i = Math.round(from + (to - from) * (0.38 + 0.24 * rand('where')));
     hit = main[i];
     if (many > 2) {
       const s = rand('third') < 0.5 ? -1 : 1, go = (k: number) => run(rand, seed, 'c', hit, headingAt(main, i) + k * (1.1 + 0.75 * rand('third-a')), w, h, [main]);

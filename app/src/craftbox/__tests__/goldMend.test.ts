@@ -59,10 +59,12 @@ describe('where it breaks', () => {
       expect(many.length).toBeGreaterThan(few.length);
     }
   });
-  it('a drawn line is where the main crack runs', () => {
-    const line: Vec2[] = [[W * 0.1, H * 0.7], [W * 0.5, H * 0.55], [W * 0.9, H * 0.6]];
-    const main = breakCard(line, W, H, k, 9, 4).cracks[0].line;
-    for (const p of line) expect(toLine(p, main)).toBeLessThan(2.5);
+  it('a drawn line is where the main crack runs, and it runs on to the edge of the card', () => {
+    for (const line of [[[W * 0.1, H * 0.7], [W * 0.5, H * 0.55], [W * 0.9, H * 0.6]], [[W * 0.4, H * 0.7], [W * 0.6, H * 0.5]]] as Vec2[][]) {
+      const main = breakCard(line, W, H, k, 9, 4).cracks[0].line;
+      for (const p of line) expect(toLine(p, main)).toBeLessThan(2.5);
+      for (const end of [main[0], main[main.length - 1]]) expect(off(end)).toBeLessThan(0.5);
+    }
   });
 });
 

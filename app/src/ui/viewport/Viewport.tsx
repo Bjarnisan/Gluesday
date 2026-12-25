@@ -630,7 +630,7 @@ export function Viewport() {
     const off = engine.builder.onBuilt((id) => void (id === l.id && release()));
     s.addLayer(l);
     void engine.builder.ensure(st().project, l).then(release);
-    s.setUi({ status: pick.craft === 'thread' ? (l.kind === 'craft' && l.word ? 'Sewn' : 'Sewn. Click a piece to sew it on') : `Glued on: ${l.name.toLowerCase()}` });
+    s.setUi({ status: pick.craft === 'thread' ? (l.kind === 'craft' && l.word ? 'Sewn' : 'Sewn. Click a piece to sew it on') : pick.craft === 'gold' ? 'Mended with gold' : `Glued on: ${l.name.toLowerCase()}` });
   };
 
   /** A drag in the Pour step: the stream follows the pointer; the pour itself is made when the pointer is released. */
