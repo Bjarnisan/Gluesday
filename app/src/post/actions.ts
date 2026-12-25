@@ -17,6 +17,10 @@ import { planTrip } from './trip';
 
 export const DEFAULT_TRIP = 0.4;
 
+/** A folded card travels shut: its inside never meets a stamp or a sorting belt. */
+export const isInside = (p: Pick<Project, 'opening'>): boolean => !!p.opening?.open.startsWith('inside');
+export const INSIDE_STAYS_CLEAN = 'The inside of a folded card never meets the post. Turn to the front or the back.';
+
 export const postLayer = (p: Pick<Project, 'layers'>): CraftLayer | undefined => p.layers.find((l): l is CraftLayer => l.kind === 'craft' && l.craft === 'post');
 
 /** Takes the marks and their sheet off a draft. */
@@ -42,6 +46,7 @@ let turn = 0;
 export async function sendThroughPost(trip: number): Promise<void> {
   const p = useStore.getState().project;
   const mine = ++turn;
+  if (isInside(p)) return void useStore.getState().setUi({ status: INSIDE_STAYS_CLEAN });
   const old = postLayer(p), seed = old?.seed ?? hashSeed(p.id, 'post');
   const { widthPx, heightPx, dpi } = p.canvas, paper = getPaperType(p.background.paper.type);
   const sheet = tripSheet(planTrip(seed, trip, (widthPx * 25.4) / dpi, (heightPx * 25.4) / dpi), paper.dyedThrough ? 0 : 1);

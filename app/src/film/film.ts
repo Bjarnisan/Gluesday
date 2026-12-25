@@ -31,7 +31,7 @@ import { getPaperType } from '../model/papers';
 import { asCut } from '../model/cardShapes';
 import { layoutOf } from '../render/capture/caps';
 import { mat3Apply } from '../render/glkit';
-import { END_POSES, FPS, filmScript, filmSeconds, inLetters, INTRO_POSES, LAND, motionOf, onPage, PAGE_HOLD, poseCost, rowPlan, traced, traceFrames, type Beat, type ScriptOptions } from './plan';
+import { postMarks, END_POSES, FPS, filmScript, filmSeconds, inLetters, INTRO_POSES, LAND, motionOf, onPage, PAGE_HOLD, poseCost, rowPlan, traced, traceFrames, type Beat, type ScriptOptions } from './plan';
 import { filmHands } from './hands';
 import { handShadow, makeProps, type Prop } from './props';
 import { videoSink, type Video } from './sink';
@@ -1065,6 +1065,17 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
     const playAdd = async (beat: Beat): Promise<void> => {
       const layer = script.layer(beat.ids[0]);
       const motion = motionOf(layer);
+      // (the card comes back from the post: no hand brings the marks, they are simply there)
+      if (postMarks(layer)) {
+        present.add(layer.id);
+        const after = await photo();
+        cue({ kind: 'press', x: cardX + cardW / 2 });
+        for (let i = 0; i < 8; i++) {
+          pose(after, after);
+          await emit('through the post');
+        }
+        return;
+      }
       // only pieces of paper and craft box things can be laid in one row: the others arrive each in its own way
       if (beat.ids.length > 1 && !beat.ids.every((id) => ['letters', 'cut', 'craft'].includes(motionOf(script.layer(id))))) {
         for (const id of beat.ids) await playAdd({ ...beat, ids: [id] });

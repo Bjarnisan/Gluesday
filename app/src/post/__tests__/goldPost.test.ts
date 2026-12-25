@@ -1,14 +1,17 @@
 /** A torn card mended with gold, and a card that has been through the post (docs/GOLD_AND_POST.md). */
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { craftSpec, createCraftLayer } from '../../craftbox/model';
 import { sideCracks, tearThrough } from '../../craftbox/goldTear';
 import { buildSprite, type Sprite } from '../../craftbox/sprites';
 import { bakeSheet } from '../../crumple/bake';
 import { decodeSheet, encodeSheet } from '../../crumple/format';
-import { createProject } from '../../model/factory';
+import { createGlueLayer, createProject, createShapeLayer } from '../../model/factory';
+import { filmScript } from '../../film/plan';
+import { copyPicked, duplicatePicked } from '../../state/groupOps';
+import { useStore } from '../../state/store';
 import type { AssetMeta, CraftLayer, Project, Vec2 } from '../../model/types';
 import { packProject, unpackProject } from '../../project/zip';
-import { applyPost, postLayer } from '../actions';
+import { applyPost, INSIDE_STAYS_CLEAN, postLayer, sendThroughPost } from '../actions';
 import { tripSheet } from '../sheet';
 import { planTrip } from '../trip';
 
@@ -108,5 +111,76 @@ describe('through the post', () => {
     expect([l.trip, l.sheet, l.locked]).toEqual([0.9, 'a_two', true]);
     const back = unpackProject(packProject(p, [{ id: 'a_two', mime: 'application/x-gluesday-crease', bytes: encodeSheet(tripSheet(planTrip(9, 0.9, wMm, hMm), 1)) }])).project;
     expect([postLayer(back)!.trip, postLayer(back)!.sheet]).toEqual([0.9, 'a_two']);
+  });
+});
+
+describe('the marks of the post lie on top of the card', () => {
+  const posted = (seed = 9): Project => {
+    const p = structuredClone(createProject({ dpi: 60 }));
+    applyPost(p, { id: 'a_post', kind: 'crease', mime: 'application/x-gluesday-crease', name: 'creases', createdAt: 0 } as AssetMeta, seed, 1);
+    return p;
+  };
+  const piece = (p: Project) => {
+    const l = createShapeLayer(p, 'rect');
+    l.transform = { ...l.transform, x: 100, y: 100 };
+    return l;
+  };
+
+  let E: typeof import('../../engine/Engine');
+  beforeAll(async () => {
+    const g = globalThis as { requestAnimationFrame?: (cb: () => void) => number };
+    if (!g.requestAnimationFrame) g.requestAnimationFrame = () => 0;
+    E = await import('../../engine/Engine');
+    E.engine.builder.setWorkers(false);
+  });
+
+  it('are drawn last, after pieces glued on later too', async () => {
+    const p = posted();
+    const later = piece(p);
+    p.layers.push(later);
+    for (const l of p.layers) await E.engine.builder.ensure(p, l);
+    expect(E.engine.renderInput(p).layers.map((l) => l.layer.id)).toEqual([later.id, postLayer(p)!.id]);
+  }, 60000);
+
+  it('are the last thing the film shows, without a hand', () => {
+    const none = structuredClone(createProject({ dpi: 60 }));
+    const p = posted();
+    p.id = none.id;
+    const later = piece(p);
+    const beats = filmScript([none, p, { ...p, layers: [...p.layers, later] }]).beats;
+    expect(beats.map((b) => b.ids[0])).toEqual([later.id, postLayer(p)!.id]);
+  });
+
+  it('leave a bead of hot glue clean; white glue takes the ink like the card', () => {
+    const p = posted();
+    const under = (glue: 'hot-glue' | 'pva') => {
+      const bead = { ...createGlueLayer(p), glue, transform: { x: 0, y: 0, rotation: 0, scale: 1, flipX: false }, strokes: [{ widthMm: 30, points: [[0, 40], [p.canvas.widthPx, 40]] as Vec2[] }] };
+      const s = buildSprite(craftSpec({ ...p, layers: [...p.layers, bead] }, postLayer(p)!, 1), p.canvas.dpi / 25.4);
+      let inked = 0;
+      const t = postLayer(p)!.transform;
+      const row = Math.round(40 - t.y - s.y0);
+      for (let x = 0; x < s.w; x++) if (s.alb[4 * (row * s.w + x) + 3] > 8) inked++;
+      return inked;
+    };
+    expect(under('pva')).toBeGreaterThan(20);
+    expect(under('hot-glue')).toBe(0);
+  }, 60000);
+
+  it('never come to the inside of a folded card', async () => {
+    const p = structuredClone(createProject({ dpi: 60 }));
+    p.opening = { v: 1, fold: 'side', open: 'inside-left', parked: {} };
+    useStore.getState().setProject(p, { resetHistory: true });
+    await sendThroughPost(0.5);
+    expect(useStore.getState().project.layers).toHaveLength(0);
+    expect(useStore.getState().ui.status).toBe(INSIDE_STAYS_CLEAN);
+  });
+
+  it('are not copied or doubled: a card has been on one trip', () => {
+    const p = posted();
+    useStore.getState().setProject(p, { resetHistory: true });
+    useStore.getState().select([postLayer(p)!.id]);
+    expect(duplicatePicked((l) => ({ ...l, id: 'l_copy' })).clones).toEqual([]);
+    expect(copyPicked().clipboard).toBeNull();
+    expect(useStore.getState().project.layers).toHaveLength(1);
   });
 });

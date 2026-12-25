@@ -82,6 +82,10 @@ function visibleBox(s: Sprite, ppm: number): number[] {
 
 describe('building', () => {
   // (the marks of the post are not a thing put down with the tool: post/__tests__/goldPost.test.ts)
+  it('every craft-box thing is tried here or named as not one: a new one cannot slip past', () => {
+    // (CRAFT_DEFAULTS has a row for every kind there is, or the compiler refuses it)
+    expect([...CRAFT_OFFERED, 'post'].sort()).toEqual(Object.keys(CRAFT_DEFAULTS).sort());
+  });
   it('every kind builds a sprite that holds something, inside its box', () => {
     for (const craft of CRAFT_OFFERED) {
       const l = put(craft, craft === 'yarn' || craft === 'thread' ? line : [[0, 0]]);

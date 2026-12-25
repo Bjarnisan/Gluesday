@@ -4,7 +4,7 @@
  * A layer's place, turn and flip are NOT part of the build: moving or turning a thing never builds it again.
  */
 import { cardOutline } from '../cut/cardOutline';
-import { glueLocalBox, strokeOutline, type LocalBox } from '../engine/layerGeometry';
+import { glueLocalBox, layerScaleXY, strokeOutline, type LocalBox } from '../engine/layerGeometry';
 import { getPaperType } from '../model/papers';
 import { resolveLook } from '../model/look';
 import type { CraftKind, CraftLayer, Project, StitchKind, Vec2 } from '../model/types';
@@ -138,6 +138,8 @@ export interface CraftSpec {
   /** Through the post: the trip, and the card (build px around the origin: x0, y0, width, height). */
   trip?: number;
   card?: [number, number, number, number];
+  /** Through the post: beads that take no ink (hot glue): their lines and half widths, build px around the origin. */
+  bare?: { r: number; line: Vec2[] }[];
   /** Eyes: the way "down" lies in the sprite (radians), for the loose pupils. */
   down?: number;
 }
@@ -155,6 +157,18 @@ export function craftSpec(project: Project, layer: CraftLayer, buildScale: numbe
   if (layer.craft === 'post') {
     const { widthPx: W, heightPx: H } = project.canvas;
     spec.trip = layer.trip ?? 0.5;
+    // (hot glue takes no ink and holds no dirt: its beads are left clean)
+    spec.bare = project.layers.flatMap((l) => {
+      if (l.kind !== 'glue' || l.glue !== 'hot-glue' || !l.visible) return [];
+      const g = l.transform, [kx, ky] = layerScaleXY(g, 1), c = Math.cos(g.rotation), s = Math.sin(g.rotation);
+      return l.strokes.map((q) => ({
+        r: (q.widthMm / 2) * (project.canvas.dpi / 25.4) * Math.abs(kx) * buildScale,
+        line: q.points.map(([x, y]) => {
+          const X = x * (g.flipX ? -kx : kx), Y = y * ky;
+          return [(g.x + c * X - s * Y - t.x) * buildScale, (g.y + s * X + c * Y - t.y) * buildScale] as Vec2;
+        }),
+      }));
+    });
     spec.card = [-t.x * buildScale, -t.y * buildScale, W * buildScale, H * buildScale];
     return spec;
   }

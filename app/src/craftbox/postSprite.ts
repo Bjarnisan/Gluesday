@@ -134,18 +134,36 @@ export function postSprite(it: CraftSpec, ppm: number): Sprite {
   }
 
   // the sorter: belts that ran along the long side, grey where they gripped, and on a rough trip black rubber
-  const belts = 1 + Math.round(2.4 * rough);
+  /** A stroke that fades in and out along its own length, broken by the grain it rubbed over. */
+  const faded = (ax: number, ay: number, bx: number, by: number, wide: number, c: Rgb, strength: number, key: number) => {
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1e-9;
+    stroke(ax, ay, bx, by, wide, c, (X, Y) => {
+      const u = clamp(((X - ax) * dx + (Y - ay) * dy) / l2);
+      return strength * smooth(0, 0.42, u) * smooth(1, 0.45, u) * smooth(-0.3, 0.55, noise(X / 3.5, Y / 3.5, seed + key)) * (0.75 + 0.6 * noise(X / 0.3, Y / 0.3, seed + 21));
+    });
+  };
+  const belts = 1 + Math.round(1.6 * rough);
   const [len, broad] = t.along === 'x' ? [w, h] : [h, w];
   const at = (u: number, v: number): [number, number] => (t.along === 'x' ? [u, v] : [v, u]);
   for (let k = 0; k < belts; k++) {
-    const v = broad * (k === 0 ? (rand() < 0.5 ? 0.14 : 0.83) : 0.08 + 0.84 * rand()), tilt = (rand() - 0.5) * 0.025;
-    const lines = 3 + Math.floor(rand() * 5);
+    const v = broad * (k === 0 ? (rand() < 0.5 ? 0.12 : 0.84) : 0.08 + 0.84 * rand());
+    // one to three degrees off straight, each its own way
+    const tilt = (rand() < 0.5 ? -1 : 1) * (0.018 + 0.035 * rand());
+    const long = len * (0.3 + 0.45 * rand()) * (0.7 + 0.5 * rough), from = rand() * Math.max(0, len - long);
+    const lines = 2 + Math.floor(rand() * 3), body = (0.09 + 0.26 * rough) * (0.55 + 0.75 * rand());
     for (let j = 0; j < lines; j++) {
-      const off = (j - lines / 2) * (0.45 + 0.5 * rand());
-      const from = rand() < 0.6 ? -2 : len * rand() * 0.5, to = rand() < 0.6 ? len + 2 : len * (0.5 + 0.5 * rand());
-      const strength = (0.05 + 0.2 * rough) * (0.5 + rand());
-      const [ax, ay] = at(from, v + off), [bx, by] = at(to, v + off + tilt * (to - from));
-      stroke(ax, ay, bx, by, 0.18 + 0.55 * rand(), GRIME, (X, Y) => strength * smooth(-0.05, 0.6, noise(X / 4.5, Y / 4.5, seed + 20 + j)) * (0.7 + 0.6 * noise(X / 0.3, Y / 0.3, seed + 21)));
+      const off = (j - lines / 2) * (0.5 + 0.8 * rand()), own = long * (0.35 + 0.65 * rand()), a = from + (long - own) * rand();
+      const lean = tilt + (rand() - 0.5) * 0.018;
+      const [ax, ay] = at(a, v + off), [bx, by] = at(a + own, v + off + lean * own);
+      faded(ax, ay, bx, by, 0.35 + 1.1 * rand() * rand(), GRIME, body * (0.5 + rand()), 20 + j);
+    }
+  }
+  // the odd short scuff across the way it travelled: a jam, a turn at a gate
+  for (let k = 0, n = Math.round(1 + 6 * rough * rough); k < n; k++) {
+    const X = rand() * w, Y = rand() * h, a = (t.along === 'x' ? 1.5708 : 0) + (rand() - 0.5) * 1.3, l = 3 + 9 * rand();
+    for (let j = 0, m = 1 + Math.floor(rand() * 3); j < m; j++) {
+      const o = j * (0.5 + 0.5 * rand()), cx = X - Math.sin(a) * o, cy = Y + Math.cos(a) * o;
+      faded(cx, cy, cx + Math.cos(a) * l, cy + Math.sin(a) * l, 0.2 + 0.5 * rand(), GRIME, (0.12 + 0.3 * rough) * (0.6 + 0.6 * rand()), 40 + j);
     }
   }
   for (let k = 0, n = Math.round(smooth(0.4, 1, rough) * 7); k < n; k++) {
@@ -312,5 +330,22 @@ export function postSprite(it: CraftSpec, ppm: number): Sprite {
       const grain = smooth(-0.75 + 0.35 * rough, 0.25 + 0.35 * rough, noise(X / 0.32, Y / 0.32, seed + 90) + 0.8 * noise(X / 2.6, Y / 2.6, seed + 91));
       put(i, clamp(hit[i] * press * (0.35 + 0.65 * grain)) * 0.82, INK);
     }
-  return cv.sprite(true);
+  const out = cv.sprite(true);
+  for (const bead of it.bare ?? []) wipe(out, bead.line, bead.r);
+  return out;
+}
+
+/** Nothing of the marks within `r` build px of the line (a bead of glue), with a soft edge. */
+function wipe(s: Sprite, line: readonly (readonly number[])[], r: number): void {
+  for (let k = 0; k < Math.max(1, line.length - 1); k++) {
+    const [ax, ay] = line[k], [bx, by] = line[Math.min(line.length - 1, k + 1)];
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1e-9;
+    for (let y = Math.max(0, Math.floor(Math.min(ay, by) - r - 1 - s.y0)); y <= Math.min(s.h - 1, Math.max(ay, by) + r + 1 - s.y0); y++)
+      for (let x = Math.max(0, Math.floor(Math.min(ax, bx) - r - 1 - s.x0)); x <= Math.min(s.w - 1, Math.max(ax, bx) + r + 1 - s.x0); x++) {
+        const X = s.x0 + x + 0.5, Y = s.y0 + y + 0.5, u = clamp(((X - ax) * dx + (Y - ay) * dy) / l2);
+        const keep = clamp(Math.hypot(X - ax - dx * u, Y - ay - dy * u) - r + 0.5);
+        const i = 4 * (y * s.w + x) + 3;
+        s.alb[i] = Math.min(s.alb[i], Math.round(255 * keep));
+      }
+  }
 }

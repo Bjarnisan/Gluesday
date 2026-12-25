@@ -42,6 +42,20 @@ removes both, and so does deleting the layer. Skill has no say: the post office 
 and "Take it out of the post" are under Style, The card (All settings), and under the layer's own properties.
 The slider redoes the same trip when it is let go.
 
+**Ink and dirt lie on top.** A stamp and a sorting belt touch whatever stands highest, so the marks are drawn
+after everything else in every view, over pieces, tape and letters, also ones glued on after the trip. In 3D paper and
+photos the film rests on the highest spot within 1.2 mm, so it does not dip into a piece's edge. A bead of hot glue
+takes no ink and stays clean. (Not done: ink breaking at the edge of a foam-raised piece, and the missed paper in
+its "shadow"; water droplets take ink like the rest.)
+
+**The belts** leave a few soft scuffs: one to three degrees off the way it travelled, each its own way, of uneven
+length and strength, fading out at both ends, with the odd short scuff across.
+
+**With the rest of the app.** The film of the card shows the marks last, without a hand; the gold is laid along its
+tear like a line of yarn. The marks are not copied or duplicated (a card has been on one trip). A folded card
+travels shut: the inside cannot be posted, only the front or the back. The creases and bent corners are of the
+sheet, so they show through on the other pages; no ink or dirt does.
+
 **One trip from one number** (`post/trip.ts`): the seed decides which corner went first into the sack, the way the
 sorting belts ran and where the postmark landed; the roughness decides how far all of it goes. The bent corner is
 rubbed, dirty and creased where it is bent.
@@ -51,7 +65,7 @@ rubbed, dirty and creased where it is bent.
 | Bent corners | one, barely | one clear fold | two or three, one crushed |
 | Creases | none | one or two soft ones | several, one across |
 | Rubbed edges and corners | a touch at the corners | bands 1 to 2 mm | up to 4 mm, fluffed corners |
-| Sorter scuffs, scratches | faint | belt streaks along one edge | many, with black rubber marks |
+| Sorter scuffs, scratches | faint | a few belt scuffs | stronger, with scuffs across and black rubber marks |
 | Postmark | clean, a little uneven | smudged | dragged and doubled |
 | Dirt | almost none | grey bloom at the edges | grime, thumb print, specks |
 

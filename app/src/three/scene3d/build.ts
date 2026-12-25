@@ -533,6 +533,8 @@ export class SceneBuilder {
     this.hotRest = [];
     let topMm = cardThick;
     const inks: Ink3D[] = [];
+    /** Tape and other films do not lift what is glued on after them; the post's ink lies on them all the same. */
+    const films: { top: Parameters<typeof stamp>[1]; cover: Parameters<typeof stamp>[2]; version: string }[] = [];
     const marks = yield* this.peelFilm(input, W, H, ground, used);
     if (marks) sheets.push(marks);
     // (in steep folds the film stands a little clear of the paper: the pieces lie on it, not in it)
@@ -570,13 +572,15 @@ export class SceneBuilder {
         };
         if (rl.layer.kind === 'craft' && rl.built?.craft) {
           const s = rl.built.craft;
+          const posted = rl.layer.craft === 'post';
+          if (posted) for (const f of films) stamp(ground, f.top, f.cover);
           // (a button is not cut in two: beside a card with a shape it is not there, unless it may stick out)
           if (rim && !out && rim.inside(F.e, F.f) < 0) continue;
           const cx = F.e, cy = F.f, far = Math.hypot(Math.max(-s.x0, s.x0 + s.w) * F.sx, Math.max(-s.y0, s.y0 + s.h) * F.sy);
           const site: CraftSite = {
             layer: rl.layer, sprite: s, spriteVersion: rl.built.version, at: [F.a * F.sx, F.b * F.sx, -F.c * F.sy, -F.d * F.sy, F.e, F.f],
             ground: groundAt,
-            version: String(hashSeed(cardThick, project.id, W, H, this.lies, ...(crease ? [crease.key] : []), ...special, ...placed.filter((p) => p.x0 < cx + far && cx - far < p.x1 && p.y0 < cy + far && cy - far < p.y1).map((p) => p.version))),
+            version: String(hashSeed(cardThick, project.id, W, H, this.lies, ...(crease ? [crease.key] : []), ...special, ...placed.filter((p) => p.x0 < cx + far && cx - far < p.x1 && p.y0 < cy + far && cy - far < p.y1).map((p) => p.version), ...(posted ? films.map((f) => f.version) : []))),
           };
           const made = craftSolids(site);
           if (made.length) {
@@ -614,6 +618,7 @@ export class SceneBuilder {
           if (spec.kind !== 'film') stamp(ground, top, coverOf(spec, 0.5 * ground.cell));
           const version = String(hashSeed(key));
           if (spec.kind !== 'film') placed.push({ ...box, version });
+          else films.push({ top, cover: coverOf(spec, 0.5 * ground.cell), version });
           for (let k = 2; k < mesh.position.length; k += 3) if (mesh.position[k] > topMm) topMm = mesh.position[k];
           const material = piece && !spec.decal ? pieceMaterial(rl, piece, spec, F, project.finish.handling ?? 0) : filmMaterial(rl, spec);
           sheets.push({
