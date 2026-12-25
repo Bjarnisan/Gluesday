@@ -554,7 +554,7 @@ export function GlueSection(props: Props) {
           ends={['Barely', 'Pressed hard']}
           {...fmt('pressing', pct, pctText)}
           hint="How hard the piece is pressed down: more contact and less lift, but more squeeze-out of wet glue"
-          onChange={(v) => set({ pressing: v }, 'pressing')}
+          onChange={(v) => set({ pressing: v, pressingV: 2 }, 'pressing')}
         />
         </Setting>
       )}

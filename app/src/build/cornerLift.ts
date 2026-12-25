@@ -4,6 +4,7 @@
  * (model/skillTasks.ts 'glue.stick' liftedCorner: never at God-like), the glue, how much of it there is, and the Lifted edges
  * slider. The corner bends up from a hinge line across it. Pure and in mm: the same corner comes up at every build scale.
  */
+import { pressedLift } from '../glue/contact';
 import type { GlueTypeId, PaperType, PieceLook, Vec2 } from '../model/types';
 import type { Ring } from './types';
 import { taskSkill } from '../model/skillTasks';
@@ -96,7 +97,7 @@ export function outlineCorners(ring: Ring, armPx: number): Corner[] {
  */
 export function cornerLifts(rings: readonly Ring[], look: PieceLook, paper: Pick<PaperType, 'stiffness'>, seed: number, pxPerMm: number, glueAt: (x: number, y: number) => number): CornerLift[] {
   const escapes = ESCAPES[look.glue.type] ?? 0;
-  const slider = clamp(look.glue.lift, 0, 1);
+  const slider = pressedLift(look);
   if (!(escapes > 0) || !(slider > 0)) return [];
   const fault = taskSkill(look.cut.skill, 'glue.stick').faults.liftedCorner;
   if (!(fault.visibleRate > 0)) return [];
