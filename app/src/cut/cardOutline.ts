@@ -25,7 +25,10 @@ export interface CardOutline extends CardTear {
   torn: boolean;
 }
 
-type Card = Pick<Project, 'id' | 'styleId' | 'pieceDefaults' | 'canvas' | 'background' | 'opening'>;
+type Card = Pick<Project, 'id' | 'styleId' | 'pieceDefaults' | 'canvas' | 'background' | 'opening' | 'burnedAs'>;
+
+/** A plain rectangle whose edge was burnt, on a card made since fire eats unevenly: it has an outline of its own. */
+const burnt = (p: Card): boolean => !p.background.shape && p.background.edge === 'burned' && !!p.burnedAs;
 
 /** The tool that made the card's edge. (Punched holes have the clean walls of a blade.) */
 export const cardEdgeTool = (p: Pick<Project, 'background'>): CutToolId | 'clean' => (p.background.shape?.kind === 'stamp' ? 'knife' : p.background.edge);
@@ -40,13 +43,14 @@ function turned(p: Card): 'x' | 'y' | null {
 
 /** What tells the outline of this card from another, without making it. Null = the plain rectangle. */
 export function cardOutlineKey(p: Card): string | null {
-  const s = p.background.shape;
+  const s = p.background.shape, { widthPx: W, heightPx: H, dpi } = p.canvas;
+  if (burnt(p)) return ['burnt', W, H, dpi, p.id, makerSkill(p), p.background.paper.type, turned(p) ?? '', leafOf(p)?.fold ?? ''].join('|');
   if (!s) {
     const key = cardTearKey(p), turn = turned(p);
     return key && turn ? `${key}|${turn}` : key;
   }
-  const { widthPx: W, heightPx: H, dpi } = p.canvas, torn = cardTearSpec(p);
-  return ['shape', s.kind, s.kind === 'own' ? ownKey(s) : '', W, H, dpi, p.id, makerSkill(p), cardEdgeTool(p), torn ? `${torn.paper.type}|${torn.paper.printMode}` : p.background.paper.type, turned(p) ?? '', leafOf(p)?.fold ?? ''].join('|');
+  const torn = cardTearSpec(p);
+  return ['shape', s.kind, s.kind === 'own' ? ownKey(s) : '', W, H, dpi, p.id, makerSkill(p), cardEdgeTool(p), p.burnedAs ?? '', torn ? `${torn.paper.type}|${torn.paper.printMode}` : p.background.paper.type, turned(p) ?? '', leafOf(p)?.fold ?? ''].join('|');
 }
 const ownKeys = new WeakMap<CardShape, number>();
 let owns = 0;
@@ -65,6 +69,7 @@ export function cardOutline(p: Card): CardOutline | null {
   if (had >= 0) return last[had];
   let made: CardOutline;
   if (p.background.shape) made = shaped(p, p.background.shape, key);
+  else if (burnt(p)) made = burntRect(p, key);
   else {
     const t = cardTear(p)!;
     made = { ...t, ...turnedOver(t, turned(p), t.widthPx, t.heightPx), key, shaped: false, torn: true };
@@ -86,6 +91,17 @@ function turnedOver(o: Lines, turn: 'x' | 'y' | null, W: number, H: number): Lin
 /** Torn paper keeps this far (mm) from the card's rectangle, for its fibres. */
 const TORN_REST_MM = 0.8;
 
+
+/** The whole card's own edge, lit all round (all but the fold). */
+function burntRect(p: Card, key: string): CardOutline {
+  const { widthPx: W, heightPx: H, dpi } = p.canvas, mm = dpi / 25.4, fold = leafOf(p)?.fold;
+  // (at the fold the line runs on over the other panel, and is cut off there afterwards)
+  const l = fold === 'side' ? -FOLDED_ON_MM * mm : 0, t = fold === 'top' ? -FOLDED_ON_MM * mm : 0;
+  let { rings } = cutOut(p, [[[l, t], [W, t], [W, H], [l, H]]], 'burned', mm, makerSkill(p), hashSeed(p.id, 'card-burnt'), fold);
+  if (fold) ({ rings } = atHinge({ rings, front: [], thin: [] }, fold));
+  return { key, widthPx: W, heightPx: H, pxPerMm: mm, ...turnedOver({ rings, front: [], thin: [] }, turned(p), W, H), inMm: Math.min(W, H) / 2 / mm, shaped: true, torn: false };
+}
+const FOLDED_ON_MM = 12;
 
 function shaped(p: Card, s: CardShape, key: string): CardOutline {
   const { widthPx: W, heightPx: H, dpi } = p.canvas, mm = dpi / 25.4, skill = makerSkill(p), seed = hashSeed(p.id, 'card-shape', s.kind);
@@ -112,7 +128,7 @@ function shaped(p: Card, s: CardShape, key: string): CardOutline {
 function cutOut(p: Card, line: Ring[], tool: CutToolId, mm: number, skill: number, seed: number, fold?: Fold): { rings: Ring[]; front: Ring[]; thin: number[] } {
   const { widthPx: W, heightPx: H } = p.canvas, paper = cardTearSpec(p)?.paper ?? p.background.paper;
   const look = {
-    cut: { tool, skill, marginMm: 0, marginFill: 'source', fillHoles: true, roughness: 0.2, seed },
+    cut: { tool, skill, marginMm: 0, marginFill: 'source', fillHoles: true, roughness: 0.2, seed, ...(tool === 'burned' && p.burnedAs ? { eaten: true } : {}) },
     paper, glue: { type: 'none', amount: 0, mess: 0, lift: 0 },
   } as unknown as PieceLook;
   const src: PieceSource = {

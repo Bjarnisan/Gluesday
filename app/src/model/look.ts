@@ -22,7 +22,7 @@ function stripUndef<T extends object>(o: T | undefined): Partial<T> {
 }
 
 /** The slice of a Project that decides a piece's look (callers pass the whole project so every field flows). */
-export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'sheets'>;
+export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'sheets' | 'burnedAs'>;
 
 /**
  * Effective look of a layer. THE ORDER OF THE STEPS (one place; a later step wins; the maker mixer adds its step
@@ -46,6 +46,7 @@ export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind'
   if (follows) look = applyMaterials(look, look.cut.skill, styleSkill, layer.look, !!layer.sticker); // 5
   // Seed: style seed is a placeholder; a layer without explicit cut seed uses its own seed.
   if (layer.look.cut?.seed === undefined) look = { ...look, cut: { ...look.cut, seed: layer.seed } };
+  if (project.burnedAs && look.cut.tool === 'burned') look = { ...look, cut: { ...look.cut, eaten: true } };
   if (look.paper.type === 'handmade' && look.paper.sheetId) {
     const sheet = project.sheets?.list.find((h) => h.id === look.paper.sheetId);
     if (sheet) look = { ...look, paper: { ...look.paper, sheet } };

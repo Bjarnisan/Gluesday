@@ -2127,6 +2127,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/raytrace/shape/bend.ts`, `app/src/raytrace/shape/life.ts` (much, CALM, SOFT), `app/src/three/scene3d/build.ts` (layDown), `app/src/three/scene3d/heightfield.ts` (runOut, clearOf). Tests: `bend.test.ts`, `clearOf.test.ts`. Measured on one card at Weekend crafter, real | before | now: unevenness of a piece over 1.5 to 4 mm 1.65 | 2.79 | 1.79 %, over 4 to 12 mm 2.27 | 3.41 | 2.42 %; shadow at half of the edge 1.0 | 0.8 | 0.9 mm. Not met yet: shadow wider than 2.5 mm at 2 | 19 | 15 % of the edge, and the folds are fainter than the real ones.
 - Note: Only in photos; 3D paper follows. The card itself has no bends of this kind: all views share one sheet. The angles are by eye, from five real collages.
 
+**CUT-NEW-1 · An edge lit on purpose is eaten unevenly** — *Partly met* (owner: team/next-burnt) · user
+
+- The Burned edge (the card's own, a heart, any piece) does not follow the straight cut line: fire eats in unevenly, as at a burnt hole, more for a child's hand than a master's, not at all for God-like. Cards saved before keep their edges.
+- Check: `cut/__tests__/eaten.test.ts`.
+- Evidence: Cards made since carry `burnedAs: 2` (`cut/eaten.ts`); seen 25 Dec in Standard, 3D paper and photos. 3D paper now has the brown too (`three/scene3d/singed.ts`). Missing: char in photos is still a heavy dark band beside real photos.
+
 ### Superseded in CUT
 
 - **CUT-007 · Eight cut tools, laser and die combined** (deduced) — superseded by CUT-008. Was: Eight cut tools: scissors, craft knife, torn, burned, folded, pinking shears, deckle edge and laser/die cut. Source: work log 1 §3 (CutToolId); work log 8 §2. Note: The die/laser split (CUT-008) makes nine tools. Today's code still matches CUT-007: eight tools with one combined die/laser tool (`app/src/model/cutTools.ts:4-11`).

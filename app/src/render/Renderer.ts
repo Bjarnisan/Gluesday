@@ -2231,7 +2231,7 @@ export class Renderer {
     this.corner = bgp.shape ? null : cornerOf(sheet, project.lighting.rig?.unevenness ?? 1);
     // (it bends as much as a rectangle does, and stands off the table by the mean of that all round)
     const rim = bgp.shape && sheet ? { ...sheet, rim: sheet.rim.map(() => sheet.rim.reduce((a, b) => a + b, 0) / sheet.rim.length) } : sheet;
-    this.tear = onSurface && (bgp.shape || cardTool === 'torn') ? (this.tears ??= new CardTearTex(kit)).of(project, this.deferFullPiece && !this.outlineNow) : null;
+    this.tear = onSurface && (bgp.shape || cardTool === 'torn' || (cardTool === 'burned' && project.burnedAs)) ? (this.tears ??= new CardTearTex(kit)).of(project, this.deferFullPiece && !this.outlineNow) : null;
     // (an older tear for now: draw again when the new one is there, and a file waits for it: missedFullPiece)
     if (this.tear && this.tears!.wait && !this.tearWait) {
       const wait = (this.tearWait = this.tears!.wait.then(() => {
