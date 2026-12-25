@@ -1245,10 +1245,12 @@ void main() {
   vec3 silver = toLin(vec3(0.84, 0.86, 0.88)) * diffuseL(vec3(0.0, 0.0, 1.0));
   under = mix(under, silver, 0.12 * gapF);
   under = mix(under, toLin(vec3(0.9)) * diffuseL(vec3(0.0, 0.0, 1.0)), 0.14 * u_matte);
-  // a hand that did not rub it down: cloudy pockets where the film never met the paper, milky and soft edged
+  // a hand that did not rub it down: a faint silvery veil where the film never met the paper, drawn out along the strip
+  // and soft edged. The ends, which a thumb always presses to stick the strip on, are clear of it.
   if (u_loose > 0.0) {
-    float pocket = ss(-0.04, 0.16, vn(p * 0.22 + u_seed * 3.7) + 0.25 * vn(p * 0.8 + u_seed) - (0.95 - 0.27 * u_loose));
-    under = mix(under, silver, 0.22 * pocket * (0.8 + 0.4 * vn(p * 1.6)));
+    float n = vn(vec2(p.x * 0.07 + u_seed * 3.7, p.y * 0.3 + u_seed)) + 0.2 * vn(vec2(p.x * 0.3, p.y * 0.9) + u_seed);
+    float veil = ss(-0.14, 0.34, n - (0.95 - 0.27 * u_loose)) * ss(5.0, 18.0, min(abs(p.x - e0), abs(p.x - e1)));
+    under = mix(under, silver, 0.1 * veil * (0.85 + 0.3 * vn(vec2(p.x * 0.35, p.y * 1.4))));
   }
   // cut edges of the film: thin line (refraction)
   float edgeLine = exp(-pow(de / max(0.04, aa * 1.1), 2.0));
