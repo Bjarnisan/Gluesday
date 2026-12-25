@@ -43,6 +43,9 @@ def main() -> int:
         state = "ok" if k not in missing else "MISSING"
         print(f"  {k:15s} {s.repo:45s} {s.size_gb:5.1f} GB  {s.licence:28s} {state}")
     if args.check:
+        if missing:
+            # start.ps1 reads the size from this line for its question
+            print(f"Missing {len(missing)} model(s), about {sum(config.MODELS[k].size_gb for k in missing):.2g} GB")
         return 1 if missing else 0
     if not missing:
         print("All models present in", config.MODELS_DIR)
