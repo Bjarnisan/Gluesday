@@ -7,7 +7,7 @@
 import type { YarnLine } from '../craftbox/sprites';
 import { SQUEEZED, seated, squeezedGlue } from './shape/squeezed';
 import type { NeedleShape } from '../craftbox/holes';
-import { laidLines, yarnFibres, yarnMeshes, type YarnLook } from './shape/yarn';
+import { isHalo, laidLines, yarnFibres, yarnMeshes, type YarnLook } from './shape/yarn';
 import { PEELS_ID } from '../three/scene3d/build';
 import { WET_WHITE } from '../three/scene3d/glue';
 import { brokenColour, openedFibres } from './shape/creases';
@@ -192,7 +192,7 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
 }
 
 /** What is seen through a needle hole; in a torn one of a careless hand it is darker, and the cut side of the card and its fibres show; linear. */
-const UNDER = [0.12, 0.092, 0.07] as const, DEEP = [0.058, 0.044, 0.033] as const, CUT_SIDE = [0.5, 0.45, 0.37] as const;
+const UNDER = [0.12, 0.092, 0.07] as const, DEEP = [0.115, 0.1, 0.085] as const, CUT_SIDE = [0.5, 0.45, 0.37] as const;
 /** Toward the lamp on the card, as it usually stands (upper left). */
 const LAMP = [-Math.SQRT1_2, -Math.SQRT1_2] as const;
 /** holes: of a sewn thing, the needle's holes (dark) and the torn paper round them (lip), as shapes lying on what is sewn. */
@@ -394,7 +394,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     if (photo && !skin.wool && skin.part !== 'body' && o.yarn?.has(s.layerId ?? '')) return;
     const yarn = yarns.get(s);
     if (yarn) {
-      const c = yarn.look.thread ?? s.color, m = materials.length, f = yarnFibres(Math.max(c[0], c[1], c[2]));
+      const c = yarn.look.thread ?? s.color, m = materials.length, f = yarnFibres(Math.max(c[0], c[1], c[2]), isHalo(yarn.look));
       materials.push({ color: [c[0] / f.mean, c[1] / f.mean, c[2] / f.mean], texture: tex(f.tex), transmit: 0, thicknessMm: 0.3, roughness: yarn.look.thread && yarn.look.sizeMm <= 1.3 ? 0.55 : 0.8, f0: yarn.look.thread && yarn.look.sizeMm <= 1.3 ? 0.04 : 0.02, tooth: 0 }, { color: [c[0], c[1], c[2]], transmit: 0.45, thicknessMm: FIBRE_MM, roughness: 0.6, f0: 0.03, tooth: 0 });
       out.push({ ...yarn.body, material: m }, { ...yarn.hairs, material: m + 1 });
       for (const [mesh, color] of yarn.holes ? ([[yarn.holes.dark, UNDER], [yarn.holes.deep, DEEP], [yarn.holes.lip, CUT_SIDE]] as const) : []) {
