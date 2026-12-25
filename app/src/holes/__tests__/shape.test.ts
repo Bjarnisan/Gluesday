@@ -67,13 +67,14 @@ describe('the outline of a poked hole', () => {
       for (const [i, [x, y]] of h.ring.entries()) sum += (i + 1) * (x + 2 * y);
       return `${h.ring.length} ${h.far.toFixed(4)} ${signedArea(h.ring).toFixed(4)} ${sum.toFixed(3)}`;
     };
-    expect([print('pin', 0.1, 12345), print('awl', 0.3, 77), print('pencil', 0.5, 9), print('punch', 0.1, 4242), print('awl', 0.8, 31)]).toMatchInlineSnapshot(`
+    expect([print('pin', 0.1, 12345), print('awl', 0.3, 77), print('pencil', 0.5, 9), print('punch', 0.1, 4242), print('awl', 0.8, 31), print('punch', 0, 11)]).toMatchInlineSnapshot(`
       [
         "126 3.1143 6.4242 -8620.540",
         "118 1.8367 5.5896 -5151.604",
         "108 1.7696 4.6923 -5544.080",
         "89 1.1508 2.4262 -3411.423",
         "102 1.2499 4.1833 -3119.348",
+        "89 1.1674 2.6348 -3251.549",
       ]
     `);
   });

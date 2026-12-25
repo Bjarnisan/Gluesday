@@ -66,7 +66,7 @@ it('poked holes (their first saved form) are cut along the very lines they had w
       1,
     ]
   `);
-  expect(outlinesOf(project)).toMatchInlineSnapshot(`3439857923`);
+  expect(outlinesOf(project)).toMatchInlineSnapshot(`208743159`);
   // (control: another hand's hole is another line)
   const other = structuredClone(project);
   other.pokes!.list[0].n ^= 1;

@@ -48,6 +48,7 @@ hole (a hole in paper stays as it was made, as with pin holes). No tool is locke
 | Out of round | much | some | a little | hardly | round |
 | Tears | 3 to 6, long | 3 to 5 | 3 or 4, short | hair tears | none |
 | Hanging flap | often | sometimes | rarely | never | never |
+| Punch: dot pulled off, torn bit | always, if it does not hang | often | sometimes | never | never |
 | Second try beside it | often | sometimes | rarely | never | never |
 | Off the spot | 1.2 mm | 0.7 mm | 0.3 mm | 0.07 mm | 0 |
 | Row | uneven, off the line | | | | exact |

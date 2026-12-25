@@ -76,6 +76,9 @@ export function holeShape(q: Poke, grain: SheetGrain): HoleShape {
   const hangs = c > 0.4 && uFlap < (pointed ? 0.5 : 0.35) * c ** 1.5;
   const flap = hangs ? { a: aLean + Math.PI + (uFlapSide - 0.5), w: pointed ? 0.5 + 0.35 * uFlapSize : 1.35 } : null;
 
+  // a dot that did not come out by itself was pulled off: a stub of it stands in the hole, and beside the stub the card tore a little farther
+  const pulled = punch && !hangs && c > 0.4 && uFlap < c * c ? { a: aLean, w: 0.55 + 0.5 * uFlapSize, by: r * c * (0.14 + 0.2 * uTears), side: uFlapSide < 0.5 ? 1 : -1 } : null;
+
   const at = (a: number): number => {
     let v = r * (1 + oval * Math.cos(2 * (a - aOval)));
     for (const [i, w] of waves.entries()) v += (i < 4 ? (r * lumps * (0.3 + 0.7 * w.by)) / (w.n - 1) : teeth * w.by * 0.45) * Math.cos(w.n * a + w.a);
@@ -94,6 +97,10 @@ export function holeShape(q: Poke, grain: SheetGrain): HoleShape {
         // the punched dot, not quite through, hangs down by one side
         return Math.min(v, (r * (0.1 + 0.35 * uFlapSize)) / Math.max(0.05, Math.cos(off)));
       }
+    }
+    if (pulled) {
+      const x = turnBetween(a, pulled.a) / pulled.w;
+      if (Math.abs(x) < 1) v += pulled.by * (1 - x * x) * (Math.sin(Math.PI * x) * pulled.side + 0.3 * Math.cos(17 * a + waves[7].a) + 0.2 * Math.cos(29 * a + waves[8].a));
     }
     return v + slit;
   };

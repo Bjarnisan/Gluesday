@@ -104,7 +104,7 @@ function plain(p: Project, asOnScreen: boolean): Project {
 /** Nothing but a sheet of this paper, as large as the card, lit as the card is: the back of a door is cut from it. */
 export function bareSheet(p: Project, type: PaperTypeId, color: RGB): Project {
   const q = candleOut(asRectangle(p)), paper = { ...q.background.paper, type, tint: null, printMode: 'none' as const, wrinkle: 0, aging: 0 };
-  return { ...q, layers: [], groups: undefined, burn: undefined, crease: undefined, spill: undefined, peels: undefined, background: { ...q.background, imageAssetId: null, color, edge: 'clean', paper } };
+  return { ...q, layers: [], groups: undefined, burn: undefined, pokes: undefined, crease: undefined, spill: undefined, peels: undefined, background: { ...q.background, imageAssetId: null, color, edge: 'clean', paper } };
 }
 
 const hexOf = (c: RGB3): RGB => `#${c.map((v) => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)).toString(16).padStart(2, '0')).join('')}`;

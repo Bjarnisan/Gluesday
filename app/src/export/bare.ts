@@ -21,6 +21,7 @@ export function blankCard(project: Project): Project {
   delete blank.peels;
   delete blank.crease; // (the creases of a white card are what is to be printed)
   delete blank.opening;
+  delete blank.pokes; // (a hole is printed as the picture shows it)
   delete blank.spill; // (a stain on a white card is printed too)
   return blank;
 }
