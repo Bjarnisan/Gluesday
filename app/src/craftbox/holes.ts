@@ -38,12 +38,28 @@ export function paintHole(cv: Canvas, x: number, y: number, r: number, to: [numb
     }
 }
 
-/**
- * A needle hole of sewing version 2: small, dark and crisp, with the outline of the Holes tool's pin (holes/shape.ts; with its torn rim). d: how wide, mm. A pale torn rim only below Weekend crafter.
- */
+/** The outline of a needle hole of sewing version 2, mm around its middle (angles turn upward), and its torn lip. */
+export interface NeedleShape {
+  ring: [number, number][];
+  /** How wide the pale lip is (mm) and how much of it shows: 0 from Weekend crafter up. */
+  lipMm: number;
+  lip: number;
+}
+/** With the outline of the Holes tool's pin (holes/shape.ts), torn ragged in a careless hand. d: how wide, mm. Every view draws this one line. */
+export function needleShape(d: number, skill: number, seed: number): NeedleShape {
+  const rim = clamp(1 - 2 * skill);
+  const shape = holeShape({ x: 0, y: 0, d, t: 'pin', s: 0.72 + 0.28 * skill, n: seed >>> 0 }, { angle: 0, strength: 0.3 });
+  const ring = shape.ring.map(([u, v]): [number, number] => {
+    const a = Math.atan2(v, u), k = 1 + rim * (0.14 * noise(a * 3 + seed, seed * 3, 23) + 0.07 * noise(a * 9, seed * 5, 29));
+    return [u * k, v * k];
+  });
+  return { ring, lipMm: 0.14 + 0.24 * rim, lip: Math.min(1, 1.7 * rim) };
+}
+
+/** A needle hole of sewing version 2: a dark opening (what is under the paper), and in a careless hand a thin pale lip round its torn edge. */
 export function paintNeedleHole(cv: Canvas, x: number, y: number, d: number, skill: number, seed: number): void {
   const ppm = cv.ppm;
-  const shape = holeShape({ x: 0, y: 0, d, t: 'pin', s: 0.55 + 0.45 * skill, n: seed >>> 0 }, { angle: 0, strength: 0.3 });
+  const shape = needleShape(d, skill, seed);
   const ring = shape.ring.map(([u, v]) => ({ a: (Math.atan2(v, u) + 2 * Math.PI) % (2 * Math.PI), r: Math.hypot(u, v) * ppm })).sort((p, q) => p.a - q.a);
   const radius = (a: number): number => {
     let i = 0;
@@ -53,19 +69,19 @@ export function paintNeedleHole(cv: Canvas, x: number, y: number, d: number, ski
     return p.r + (q.r - p.r) * (((a - p.a + 2 * Math.PI) % (2 * Math.PI)) / span);
   };
   const cx = x * ppm - cv.x0, cy = y * ppm - cv.y0;
-  const rim = clamp(1 - 2 * skill);
-  const pad = Math.ceil(shape.far * ppm * 1.8) + 1;
+  const wide = shape.lipMm * ppm;
+  const pad = Math.ceil(Math.max(...ring.map((p) => p.r)) + wide) + 2;
   for (let j = Math.max(0, Math.floor(cy - pad)); j <= Math.min(cv.h - 1, cy + pad); j++)
     for (let i = Math.max(0, Math.floor(cx - pad)); i <= Math.min(cv.w - 1, cx + pad); i++) {
       const dx = i + 0.5 - cx, dy = j + 0.5 - cy, far = Math.hypot(dx, dy);
       const R = radius((Math.atan2(dy, dx) + 2 * Math.PI) % (2 * Math.PI));
       const k = j * cv.w + i;
-      const lip = rim * Math.exp(-(((far / R - 1.3) / 0.4) ** 2));
-      if (lip > 0.08) cv.put(k, 0.7 * lip, [0.93, 0.91, 0.86], 0.14 * lip, { gloss: 0, rough: 0.9, op: 0.15 });
+      const t = (far - R) / wide;
+      const lip = shape.lip * clamp((1 - t) * 2) * clamp(t * wide + 1);
+      if (lip > 0.08) cv.put(k, 0.9 * lip, [0.93, 0.9, 0.83], 0.13 * lip * (1 - clamp(t)), { gloss: 0, rough: 0.9, op: 0.15 });
       const cover = clamp(R - far + 0.5);
       if (cover > 0) {
-        // (a big hole shows what is under the paper, in shadow; a small one is nearly black)
-        cv.put(k, cover * (0.95 - 0.3 * rim), [0.07 + 0.4 * rim, 0.058 + 0.33 * rim, 0.05 + 0.26 * rim], 0.02, { gloss: 0, rough: 1, occ: 0.45 + 0.35 * rim, op: 1 });
+        cv.put(k, cover * 0.96, [0.11, 0.092, 0.078], 0.02, { gloss: 0, rough: 1, occ: 0.4, op: 1 });
         cv.top[k] = 0.02;
       }
     }

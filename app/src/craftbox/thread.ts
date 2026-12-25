@@ -4,7 +4,7 @@
  * the export, the films, fire and the candle treat it as they treat those.
  */
 import { Canvas, hexRgb, noise, rng, type Sprite } from './sprites';
-import { paintHole, paintNeedleHole } from './holes';
+import { needleShape, paintHole, paintNeedleHole, type NeedleShape } from './holes';
 import { sew, type Sewing, type Thread } from './stitches';
 import type { StitchKind } from '../model/types';
 
@@ -36,6 +36,28 @@ const smooth = (a: number, b: number, v: number) => {
   const t = clamp((v - a) / (b - a));
   return t * t * (3 - 2 * t);
 };
+
+/** Version 2: a hole is a little wider than what goes through it, mm. */
+const holeWide = (spec: ThreadSpec): number => spec.sizeMm * (1.2 - 0.2 * spec.skill);
+/** Version 2: a torn-together pair is painted as before, only smaller. */
+const TORN = 0.6;
+
+/** The outlines of the needle holes of version 2 sewing as seen from the front, mm around the layer's origin: a photo makes them of real dark and torn paper. */
+export function needleHoles(spec: ThreadSpec, ppm: number): NeedleShape[] {
+  return sewingOf(spec, ppm).holes.map((h, i) => {
+    if (!h.to) {
+      const s = needleShape(holeWide(spec), spec.skill, spec.seed + 101 * i);
+      return { ...s, ring: s.ring.map(([x, y]): [number, number] => [h.x + x, h.y + y]) };
+    }
+    // (a slit torn from one hole into the other: a half ring round each end)
+    const [bx, by] = h.to, along = Math.atan2(by - h.y, bx - h.x), R = 1.3 * TORN * h.r;
+    const ring = Array.from({ length: 24 }, (_, k): [number, number] => {
+      const far = k < 12, a = along + (far ? -0.5 : 0.5) * Math.PI + ((k % 12) / 11) * Math.PI, q = R * (1 + 0.25 * Math.sin(5.3 * k + i));
+      return [(far ? bx : h.x) + Math.cos(a) * q, (far ? by : h.y) + Math.sin(a) * q];
+    });
+    return { ring, lipMm: 0.2, lip: 0.8 };
+  });
+}
 
 /** The holes and thread of a spec, in mm around the layer's origin (also what the needle's animation follows). */
 export function sewingOf(spec: ThreadSpec, ppm: number): Sewing {
@@ -209,9 +231,8 @@ export function threadSprite(spec: ThreadSpec, ppm: number, fine = 1): Sprite {
   const px0 = Math.floor(x0 * ppm), py0 = Math.floor(y0 * ppm);
   const cv = new Canvas(px0, py0, Math.max(2, Math.ceil(x1 * ppm) - px0), Math.max(2, Math.ceil(y1 * ppm) - py0), ppm);
   cv.fine = fine;
-  // (version 2: a hole a little wider than what goes through it; two that tore into one are painted as before)
-  const wide = spec.sizeMm * (1.35 - 0.2 * spec.skill);
-  holes.forEach((h, i) => (spec.v === 2 && !h.to ? paintNeedleHole(cv, h.x, h.y, wide, spec.skill, spec.seed + 101 * i) : paintHole(cv, h.x, h.y, spec.v === 2 ? 0.6 * h.r : h.r, h.to, (i % 61) + 1, back ? 1.5 : 1)));
+  const wide = holeWide(spec);
+  holes.forEach((h, i) => (spec.v === 2 && !h.to ? paintNeedleHole(cv, h.x, h.y, wide, spec.skill, spec.seed + 101 * i) : paintHole(cv, h.x, h.y, spec.v === 2 ? TORN * h.r : h.r, h.to, (i % 61) + 1, back ? 1.5 : 1)));
   const zbuf = new Float32Array(cv.n);
   const bot = new Float32Array(cv.n);
   const colour = hexRgb(spec.color) as Rgb;

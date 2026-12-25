@@ -12,7 +12,7 @@ import { craftSpec } from '../craftbox/model';
 import { yarnLines } from '../craftbox/sprites';
 import { SEAM_ID } from '../craftbox/seamLayer';
 import { seamSpec } from '../craftbox/sewn';
-import { threadRuns } from './shape/stitches';
+import { holesOf, threadRuns } from './shape/stitches';
 import { laySlow, takeWantedSlow, type LayProgress } from '../glue/hotSim/cache';
 import type { StrokeJob } from '../glue/hotSim/stroke';
 import { handled } from './matter/nature';
@@ -467,7 +467,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
         const thread = sewn?.v === 2 ? sewn : null;
         if (!thread && (l.kind !== 'craft' || l.craft !== 'yarn' || l.burn)) return [];
         const spec = thread ?? craftSpec(input.project, l as CraftLayer, by);
-        return [[l.id, { lines: () => (thread ? threadRuns(thread, px * by) : yarnLines(spec, px * by)).map((q) => ({ ...q, lift: q.lift.map((v) => v * big) })), look: { sizeMm: spec.sizeMm * big, soft: !thread && spec.yarn !== 'cord', seed: spec.seed, ...(thread && { thread: hexLinear(spec.color) }) }, to: (x: number, y: number): [number, number] => [(m[0] * x + m[3] * y) * by + m[6] / px, (m[1] * x + m[4] * y) * by + m[7] / px] }] as const];
+        return [[l.id, { lines: () => (thread ? threadRuns(thread, px * by) : yarnLines(spec, px * by)).map((q) => ({ ...q, lift: q.lift.map((v) => v * big) })), look: { sizeMm: spec.sizeMm * big, soft: !thread && spec.yarn !== 'cord', seed: spec.seed, ...(thread && { thread: hexLinear(spec.color) }) }, ...(thread && { holes: () => holesOf(thread, px * by) }), to: (x: number, y: number): [number, number] => [(m[0] * x + m[3] * y) * by + m[6] / px, (m[1] * x + m[4] * y) * by + m[7] / px] }] as const];
       })),
       stick: new Set(input.layers.flatMap(({ layer: l, built }) => ((l.kind === 'glue' ? l.glue === 'glue-stick' : built?.pieces.some((q) => q.look.glue.type === 'glue-stick')) ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null) };
   }
