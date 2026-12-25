@@ -38,7 +38,11 @@ Thread realism (owner, 25 Dec about 21:15): "Can you also work on thread realism
 
 On hot glue over pieces (owner, 25 Dec 20:44, review page): "The glue isn't crossing from one piece to another. I want one glue line that crosses from one to another". The first pictures showed separate lines on each piece; one line does cross, but in photos it is too clear and dull and looks like bulging paper that starts again at each edge. First job of `team/next-glue-meet`: milky, one unbroken shine, the paper's edge seen through it, no saw-toothed shade, one string up to a raised piece. The item stays open on the review page until the owner says good.
 
-Said good by the owner on the review page, 25 Dec 20:43: several things from one photo, the posted card.
+Said good by the owner on the review page, 25 Dec 20:43: several things from one photo, the posted card; 21:00: evening photos, hairs at torn edges, the speed work.
+
+On holes (owner, 25 Dec 21:02, review page): "The holes look artificial. They are too smooth and have a CGI look". On `team/next-holes-real`: compared with real pin, awl, pencil and punch holes; fibres, the card's thickness, paper pushed in, every hole different.
+
+On gold mending (owner, 25 Dec 21:00, review page): "It's not looking quite right. Look up more examples of kintzugi. The Japanese style". On `team/next-kintsugi`: thin, flat, satin gold, lines that branch from one point, chips filled with gold.
 
 On the burnt holes (owner, 25 Dec): "It depends look quite accurate. Can you try to find more references? You can try YouTube" and "There's something wrong with this as well".
 
