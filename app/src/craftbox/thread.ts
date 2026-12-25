@@ -210,8 +210,8 @@ export function threadSprite(spec: ThreadSpec, ppm: number, fine = 1): Sprite {
   const cv = new Canvas(px0, py0, Math.max(2, Math.ceil(x1 * ppm) - px0), Math.max(2, Math.ceil(y1 * ppm) - py0), ppm);
   cv.fine = fine;
   // (version 2: a hole a little wider than what goes through it; two that tore into one are painted as before)
-  const wide = spec.sizeMm * (1.6 - 0.2 * spec.skill);
-  holes.forEach((h, i) => (spec.v === 2 && !h.to ? paintNeedleHole(cv, h.x, h.y, wide, spec.skill, spec.seed + 101 * i) : paintHole(cv, h.x, h.y, h.r, h.to, (i % 61) + 1, back ? 1.5 : 1)));
+  const wide = spec.sizeMm * (1.1 - 0.15 * spec.skill);
+  holes.forEach((h, i) => (spec.v === 2 && !h.to ? paintNeedleHole(cv, h.x, h.y, wide, spec.skill, spec.seed + 101 * i) : paintHole(cv, h.x, h.y, spec.v === 2 ? 0.6 * h.r : h.r, h.to, (i % 61) + 1, back ? 1.5 : 1)));
   const zbuf = new Float32Array(cv.n);
   const bot = new Float32Array(cv.n);
   const colour = hexRgb(spec.color) as Rgb;

@@ -39,12 +39,11 @@ export function paintHole(cv: Canvas, x: number, y: number, r: number, to: [numb
 }
 
 /**
- * A needle hole of sewing version 2: small, dark and crisp, with the outline of the Holes tool's pin (holes/shape.ts; an awl's, with its tears,
- * in a careless hand). d: how wide, mm. A pale torn rim only below Weekend crafter.
+ * A needle hole of sewing version 2: small, dark and crisp, with the outline of the Holes tool's pin (holes/shape.ts; with its torn rim). d: how wide, mm. A pale torn rim only below Weekend crafter.
  */
 export function paintNeedleHole(cv: Canvas, x: number, y: number, d: number, skill: number, seed: number): void {
   const ppm = cv.ppm;
-  const shape = holeShape({ x: 0, y: 0, d, t: skill < 0.5 ? 'awl' : 'pin', s: skill, n: seed >>> 0 }, { angle: 0, strength: 0.3 });
+  const shape = holeShape({ x: 0, y: 0, d, t: 'pin', s: 0.55 + 0.45 * skill, n: seed >>> 0 }, { angle: 0, strength: 0.3 });
   const ring = shape.ring.map(([u, v]) => ({ a: (Math.atan2(v, u) + 2 * Math.PI) % (2 * Math.PI), r: Math.hypot(u, v) * ppm })).sort((p, q) => p.a - q.a);
   const radius = (a: number): number => {
     let i = 0;
@@ -61,11 +60,12 @@ export function paintNeedleHole(cv: Canvas, x: number, y: number, d: number, ski
       const dx = i + 0.5 - cx, dy = j + 0.5 - cy, far = Math.hypot(dx, dy);
       const R = radius((Math.atan2(dy, dx) + 2 * Math.PI) % (2 * Math.PI));
       const k = j * cv.w + i;
-      const lip = rim * Math.exp(-(((far / R - 1.35) / 0.3) ** 2));
-      if (lip > 0.08) cv.put(k, 0.3 * lip, [0.93, 0.91, 0.86], 0.08 * lip, { gloss: 0, rough: 0.9, op: 0.15 });
+      const lip = rim * Math.exp(-(((far / R - 1.3) / 0.4) ** 2));
+      if (lip > 0.08) cv.put(k, 0.7 * lip, [0.93, 0.91, 0.86], 0.14 * lip, { gloss: 0, rough: 0.9, op: 0.15 });
       const cover = clamp(R - far + 0.5);
       if (cover > 0) {
-        cv.put(k, cover * 0.95, [0.07, 0.058, 0.05], 0.02, { gloss: 0, rough: 1, occ: 0.45, op: 0 });
+        // (a big hole shows what is under the paper, in shadow; a small one is nearly black)
+        cv.put(k, cover * (0.95 - 0.3 * rim), [0.07 + 0.4 * rim, 0.058 + 0.33 * rim, 0.05 + 0.26 * rim], 0.02, { gloss: 0, rough: 1, occ: 0.45 + 0.35 * rim, op: 0 });
         cv.top[k] = 0.02;
       }
     }
