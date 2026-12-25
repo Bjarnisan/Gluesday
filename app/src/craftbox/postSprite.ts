@@ -51,7 +51,7 @@ function postmark(r: number): [number, number, number, number, number][] {
       const a = at + dir * (n - (text.length - 1) / 2) * gap;
       const cx = Math.cos(a) * r * 0.81, cy = Math.sin(a) * r * 0.81;
       // the letter's own axes: down towards the middle (or away), right along the ring
-      const dx = -Math.cos(a) * dir, dy = -Math.sin(a) * dir, rx = -dy, ry = dx;
+      const dx = -Math.cos(a) * dir, dy = -Math.sin(a) * dir, rx = dy, ry = -dx;
       for (const s of GLYPHS[ch] ?? [])
         for (let i = 0; i + 3 < s.length; i += 2) {
           const p = (j: number) => {
@@ -106,7 +106,7 @@ export function postSprite(it: CraftSpec, ppm: number): Sprite {
   };
 
   // grime: a grey bloom that gathers at the edges and corners, clouds of it elsewhere, and specks
-  const dirt = 0.04 + 0.3 * rough;
+  const dirt = 0.015 + 0.14 * rough;
   const G = 0.8, gw = Math.ceil(w / G) + 3, gh = Math.ceil(h / G) + 3;
   const bloom = new Float32Array(gw * gh);
   const [lx, ly] = cornerAt(w, h, t.lead);
@@ -145,7 +145,7 @@ export function postSprite(it: CraftSpec, ppm: number): Sprite {
       const from = rand() < 0.6 ? -2 : len * rand() * 0.5, to = rand() < 0.6 ? len + 2 : len * (0.5 + 0.5 * rand());
       const strength = (0.05 + 0.2 * rough) * (0.5 + rand());
       const [ax, ay] = at(from, v + off), [bx, by] = at(to, v + off + tilt * (to - from));
-      stroke(ax, ay, bx, by, 0.18 + 0.55 * rand(), GRIME, (X, Y) => strength * smooth(-0.35, 0.45, noise(X / 4.5, Y / 4.5, seed + 20 + j)) * (0.7 + 0.6 * noise(X / 0.3, Y / 0.3, seed + 21)));
+      stroke(ax, ay, bx, by, 0.18 + 0.55 * rand(), GRIME, (X, Y) => strength * smooth(-0.05, 0.6, noise(X / 4.5, Y / 4.5, seed + 20 + j)) * (0.7 + 0.6 * noise(X / 0.3, Y / 0.3, seed + 21)));
     }
   }
   for (let k = 0, n = Math.round(smooth(0.4, 1, rough) * 7); k < n; k++) {
@@ -185,20 +185,77 @@ export function postSprite(it: CraftSpec, ppm: number): Sprite {
       const a = Math.max(side * (0.25 + 0.6 * rough), reach * (0.5 + 0.45 * rough)) * smooth(-0.75, 0.35, fuzz);
       if (a > 0.02) put(y * cv.w + x, Math.min(0.92, a), PAPER_WORN);
     }
-  // the bent corners: a pale cracked line where they folded, dirt that stayed in it, a fluffed tip
+  /**
+   * A straight line of the card, card mm: every pixel near it gets to know how far off it is (+ to the side of `nx, ny`)
+   * and how far along (0 .. 1). One stroke, so that nothing doubles where pieces of a line would meet.
+   */
+  const along = (ax: number, ay: number, bx: number, by: number, reach: number, side: number, hit: (i: number, off: number, u: number, X: number, Y: number) => void) => {
+    const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1e-9, nx = (-dy / l) * side, ny = (dx / l) * side;
+    const xa = Math.max(0, Math.floor((Math.min(ax, bx) - reach) * ppm)), xb = Math.min(cv.w - 1, Math.ceil((Math.max(ax, bx) + reach) * ppm));
+    const ya = Math.max(0, Math.floor((Math.min(ay, by) - reach) * ppm)), yb = Math.min(cv.h - 1, Math.ceil((Math.max(ay, by) + reach) * ppm));
+    for (let y = ya; y <= yb; y++)
+      for (let x = xa; x <= xb; x++) {
+        const X = (x + 0.5) / ppm, Y = (y + 0.5) / ppm;
+        const off = (X - ax) * nx + (Y - ay) * ny, u = ((X - ax) * dx + (Y - ay) * dy) / (l * l);
+        if (u > 0 && u < 1 && off < reach && off > -reach) hit(y * cv.w + x, off, u, X, Y);
+      }
+  };
+  /** A soft ridge of weight across a line: 1 at `at`, gone `wide` mm either side. */
+  const hump = (off: number, at: number, wide: number) => {
+    const v = 1 - ((off - at) / wide) ** 2;
+    return v > 0 ? v * v : 0;
+  };
+
+  // the soft creases: a shaded side and a narrow light one, as a crease in a card looks in any light
+  t.creases.forEach((c, k) => {
+    // (light from the upper left: the shaded side of a ridge is the one away from it)
+    const away = (-c.dy + c.dx >= 0 ? 1 : -1) * c.up;
+    along(c.x + c.dx * c.from, c.y + c.dy * c.from, c.x + c.dx * c.to, c.y + c.dy * c.to, 3.2, away, (i, off, u) => {
+      const s = c.from + (c.to - c.from) * u;
+      const end = Math.sqrt(Math.sin(Math.PI * u));
+      const v = c.sharp * end * (0.85 + 0.45 * wave(seed + k, 'crease', s / 7));
+      const o = off + 0.12 * wave(seed + k, 'bend', s / 5);
+      const dark = v * (0.13 * hump(o, 1, 2) + 0.12 * hump(o, 0.2, 0.45));
+      if (dark > 0.004) put(i, dark, GRIME);
+      const pale = v * 0.6 * hump(o, -0.35, 0.6);
+      if (pale > 0.004) put(i, pale, PAPER_WORN);
+    });
+  });
+  // the bent corners: the turned part is a plane of its own, darker or lighter than the card
+  for (const b of t.bent) {
+    const e = earOf(t, b), [cx, cy] = cornerAt(w, h, b.corner);
+    const away = b.corner === 2 ? 1 : b.corner === 0 ? 0.45 : 0.75;
+    const xa = Math.max(0, Math.floor((Math.min(cx, e.x) - b.a) * ppm)), xb = Math.min(cv.w - 1, Math.ceil((Math.max(cx, e.x) + b.a) * ppm));
+    const ya = Math.max(0, Math.floor((cy - b.b - 3) * ppm)), yb = Math.min(cv.h - 1, Math.ceil((cy + b.b + 3) * ppm));
+    for (let y = ya; y <= yb; y++)
+      for (let x = xa; x <= xb; x++) {
+        const X = (x + 0.5) / ppm, Y = (y + 0.5) / ppm;
+        const d = (X - e.x) * e.nx + (Y - e.y) * e.ny;
+        // (only by this corner)
+        if (Math.abs(X - cx) > b.a * 1.15 || Math.abs(Y - cy) > b.b * 1.15) continue;
+        const a = d > 0 ? (0.14 + 0.16 * clamp(b.sharp / 2)) * away * (1 - 0.45 * smooth(0, Math.hypot(b.a, b.b) * 0.45, d)) : 0.2 * away * smooth(-3, 0, d);
+        if (a > 0.004) put(y * cv.w + x, a, GRIME);
+      }
+  }
+  // a pale cracked line where they folded, dirt that stayed in it, a fluffed tip
   t.bent.forEach((b, k) => {
     const e = earOf(t, b), [cx, cy] = cornerAt(w, h, b.corner);
-    const ax = e.x, ay = e.y, bx = cx, by = cy + (b.corner >= 2 ? -b.b : b.b);
-    const n = 24;
-    let [px, py] = [ax, ay];
-    for (let i = 1; i <= n; i++) {
-      const u = i / n, off = 0.16 * wave(seed + k, 'ear', i / 2.3);
-      const x = ax + (bx - ax) * u + e.nx * off, y = ay + (by - ay) * u + e.ny * off;
-      const strength = clamp(b.sharp / 2) * (0.55 + 0.5 * wave(seed + k, 'crack', i / 1.7));
-      stroke(px + e.nx * 0.5, py + e.ny * 0.5, x + e.nx * 0.5, y + e.ny * 0.5, 0.9, GRIME, () => 0.16 + 0.2 * rough);
-      if (strength > 0.12) stroke(px, py, x, y, 0.16 + 0.22 * strength, PAPER_WORN, (X, Y) => clamp(strength * (0.9 + 0.7 * noise(X / 0.35, Y / 0.35, seed + 70))));
-      [px, py] = [x, y];
-    }
+    const by = cy + (b.corner >= 2 ? -b.b : b.b);
+    const long = Math.hypot(b.a, b.b);
+    // (positive: towards the corner)
+    const side = (-(by - e.y) * e.nx + (cx - e.x) * e.ny) >= 0 ? 1 : -1;
+    along(e.x, e.y, cx, by, 3, side, (i, off, u, X, Y) => {
+      const s = u * long;
+      const o = off + 0.14 * wave(seed + k, 'ear', s / 2.4);
+      const dirty = (0.14 + 0.2 * rough) * hump(o, -0.45, 0.9);
+      if (dirty > 0.004) put(i, dirty, GRIME);
+      // the print cracked: a broken pale line with ragged sides
+      const strength = clamp(b.sharp / 2) * (0.6 + 0.55 * wave(seed + k, 'crack', s / 1.9)) + 0.2 * noise(X / 0.35, Y / 0.35, seed + 70);
+      const crack = clamp(strength) * hump(o, 0.05, 0.16 + 0.24 * clamp(strength));
+      if (strength > 0.12 && crack > 0.01) put(i, Math.min(0.95, crack * 1.3), PAPER_WORN);
+      const lit = 0.3 * hump(o, 0.75, 0.7);
+      if (lit > 0.004) put(i, lit, PAPER_WORN);
+    });
     for (let i = 0; i < 90 * (0.3 + rough); i++) {
       const u = rand() * rand() * 0.5, v = rand() * rand() * 0.5;
       const X = cx + (cx ? -1 : 1) * u * b.a, Y = cy + (cy ? -1 : 1) * v * b.b;

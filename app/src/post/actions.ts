@@ -50,6 +50,8 @@ export async function sendThroughPost(trip: number): Promise<void> {
   await startBake(meta.id, blob);
   // (a later press of the slider has overtaken this one, or another card was opened meanwhile)
   if (mine !== turn || useStore.getState().project.id !== p.id) return;
+  // (the slider may report the same place twice: one undo step for one change)
+  if (postLayer(useStore.getState().project)?.trip === trip) return;
   useStore.getState().updateProject((d) => applyPost(d as Project, meta, seed, trip), { label: old ? 'How rough the trip was' : 'Send it through the post' });
   useStore.getState().setUi({ status: 'It has been through the post. Undo takes it back.' });
 }

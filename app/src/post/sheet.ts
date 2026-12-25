@@ -9,6 +9,8 @@ import { cornerAt, roll, type Bent, type Trip } from './trip';
 
 /** Mesh: fine enough for a corner 6 mm long. */
 const STEP_MM = 1.7;
+/** The tip of a dog ear stands up this much more than the plan's number says (a straight-down lamp shows little). */
+const LIFT = 1.5;
 
 /** The fold of a dog ear and which side of it is the ear (card mm, y down): d > 0 = towards the corner. */
 export function earOf(t: Trip, b: Bent): { x: number; y: number; nx: number; ny: number } {
@@ -43,7 +45,7 @@ export function tripSheet(t: Trip, core: number): CreaseSheet {
     let up = (0.12 + 0.55 * t.rough) * (1 + wave(t.seed, 'wx', X / 47) * wave(t.seed, 'wy', Y / 53) + 0.5 * wave(t.seed, 'w2', (X + Y) / 31));
     for (const e of ears) {
       const d = (X - e.x) * e.nx + (Y - e.y) * e.ny;
-      if (d > 0) up += d * Math.sin(e.lift);
+      if (d > 0) up += d * Math.sin(Math.min(0.6, e.lift * LIFT));
       else up += Math.max(0, 2 + d) * 0.02 * e.sharp;
     }
     for (const c of soft) {
