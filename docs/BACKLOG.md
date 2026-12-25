@@ -54,7 +54,7 @@ After those: copying the six real cards again, then round 2 of the guessing game
 - DONE 24 Dec: Burnt holes (team/ray-shape-burnt-2 acb21b50, tested on main 24b7c44b, not in main; writing one new burn takes 0.3 s instead of 0.02 s, look at that first: uneven and curling, as the owner asked on 23 Dec): WAITS for the owner's yes to five changed test limits, asked in chat 24 Dec. Left: cracks, flaps, hanging flakes and an ash line, the burnt card edge follows a straight line, char too dark in photos, folded pages and burnt pieces do not curl in 3D paper, a hole in the very middle of a card is the same left and right.
 - What was done to the burnt holes before they went in, 24 Dec: writing a burn looks only where something burnt (the maps are the same byte for byte, 5 to 10 times faster); the card that shows through a hole in a glued piece is brown again (it had come out white). Five test limits changed with the owner's yes: burntRim char within 0.3 mm (was 0.4), pale cut side from 0.2 mm (0.4), marks checked at 0.5 mm (0.9), lightest char 0.03 linear (0.02); burntFolded char underneath up to 6 mm (1.5).
 - Left on burnt paper, not started: burnt card edges, heart and pieces still follow the straight cut line; cracks, hanging flaps and grey ash; curl in 3D paper for the pages of a folded card and for burnt pieces; char in photos darker than real.
-- tests/burn/burnRim.mjs --check says PALE on a torn and a heart card with a top fold (runs of 15 and 13, limit 12), the torn one also in the version before (15). Looked at: it is the brown slope on the page behind, seen past the black rim, not a pale rim. The check should tell those apart; its limit stays.
+- DONE 25 Dec (team/next-fixes): tests/burn/burnRim.mjs --check took a brown slope on the page behind for a pale rim. It tells them apart now, limits unchanged; torn and heart with a top fold pass (longest run 3).
 - Ink-jet print made of drops: done and in main (6e96eb96), not on GitHub yet.
 
 **Next version after 1.0.0** (found 23 Dec while making the release, none of it stops anybody):
@@ -373,7 +373,7 @@ After those: copying the six real cards again, then round 2 of the guessing game
 | Item | Notes / row IDs |
 |---|---|
 | Linear light, high-zoom detail, third dimension of contact shadows for very thin paper | RND-065..067, RND-075, RND-136 |
-| Newspaper prints photos too dark | Check after the realism merge |
+| Newspaper prints photos too dark | Measured 25 Dec, not changed: on the same photo the middle tone is half as light as on glossy paper (0.149 against 0.298, linear light) and the lightest parts 0.347 against 0.651; show-through of the back print adds to the mud. Needs a photo of a real printed newspaper picture to aim at, and a version mark so saved cards keep their look |
 | Edge shadow tint not visible on flat or raised pieces | RND-173 |
 | DONE 25 Dec (team/next-fixes): VHS date stamp too large at the default | It was more than half the width of a tall card; now the size a 4:3 picture gives it. Tapes saved before keep their size |
 
@@ -397,7 +397,7 @@ After those: copying the six real cards again, then round 2 of the guessing game
 | Item | Notes / row IDs |
 |---|---|
 | Card maker (one master skill and a mixer), interface that follows it | SKL-01..27, UI-34..40, UI-64..67. The first part (interface, cursors) is merged |
-| Paper controls, what is left: buttons of the cutting mat, crash notes and lightbox; one native checkbox in History; four card kinds that still move on hover; arrow keys on the mode switch | UI-01, 02, 06, 08, 10, 11, 14 |
+| Paper controls, what is left: the small custom buttons of the cutting mat (close crosses, tint swatches, links). 25 Dec (team/next-fixes): the History tick is cut paper, cards no longer move on hover, arrow keys work on the mode switch; the crash note already uses paper buttons | UI-01, 02, 06, 08, 10, 11, 14 |
 | Desk scraps in the exported picture (switch and renderer) | DOC-206, only if the owner wants it |
 | For keeps: a returned piece shows its damage, the torn scrap stays as a mark on the card | DOC-140, 169, 177 |
 

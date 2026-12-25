@@ -11555,7 +11555,7 @@ Carried by: UI-124.
 - On a card taller than 4:3 the VHS date stamp is no larger than a 4:3 picture of that width makes it. Tapes saved before keep their size.
 - Source: backlog ("VHS date stamp too large at the default", RND-095).
 - Check: stamp width against card width on a tall card, and a stored tape without the mark.
-- Evidence: `render/__tests__/osd.test.ts`.
+- Evidence: `render/__tests__/osd.test.ts`; seen in a headless VHS render of a tall card, 25 Dec (stamp about 0.31 of the width).
 
 **UI-NEW-1 · The mode switch answers to arrow keys** — *Met* · deduced
 
