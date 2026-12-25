@@ -129,7 +129,7 @@ const slowMsg = (warming: boolean): string => {
 };
 
 const HINTS: Record<MatTool, string> = {
-  ai: 'Click to select • click a selected bit to remove it • Shift-click: another thing • drag: box',
+  ai: 'Click to select • click a selected part to remove only that part • Shift-click: another thing',
   brush: 'Paint to add to the selection • Alt = erase • [ ] = brush size',
   eraser: 'Paint to remove from the selection • Alt = add • [ ] = brush size',
   lasso: 'Draw around an area • Shift = add • Alt = subtract',
