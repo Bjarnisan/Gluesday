@@ -8328,7 +8328,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 **DOC-NEW-1 · Poke holes through the card and what is glued on it** — *In progress* · user
 
-- Holes on the tool strip (key O): Pin, Awl, Pencil, Hole punch, one size. A click makes a hole, a drag a row. It goes through the pieces that lie there and through the card; what lies behind shows (table, cutting mat, inside page). Design: docs/HOLES.md.
+- Holes, the third choice of the Cut tool (key O): Pin, Awl, Pencil, Hole punch, one size. A click makes a hole, a drag a row. It goes through the pieces that lie there and through the card; what lies behind shows (table, cutting mat, inside page). Design: docs/HOLES.md.
 - A hole belongs to the sheet it is in: it moves, turns, is copied and deleted with it. "Take away" removes single holes; undo works on every step.
 - Shown in Standard, saved pictures, PDF, 3D paper and photos.
 - Source: owner, 25 Dec 2026: "And I want to be able to puncture holes. How clean the hole is depends on skill".

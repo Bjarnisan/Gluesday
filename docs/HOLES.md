@@ -94,3 +94,5 @@ Everything else uses those two.
 
 - The dot of the punch does not fall on the desk.
 - In 3D paper and photos the collar is painted, not bent paper.
+- 3D paper and photos of one page of a card that opens show the table in the hole, not the inside page (the tool says so there). Standard, saved pictures and the PDF show the page.
+- Buttons, eyes and pins are too hard: the tool leaves them whole and says so.

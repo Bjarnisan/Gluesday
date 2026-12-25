@@ -1612,9 +1612,12 @@ export function without(holes: Ring[], paper: Ring[]): Ring[] {
   });
   return [...other.reduce((left, o) => cutAway(o.rings, left), paper), ...clear];
 }
-/** How far a spot is from the edge of a poked hole, up to a millimetre (sheet mm, y up); null: there is none. */
+/** How far a spot is from the edge of a poked hole (sheet mm, y up), Infinity beyond a millimetre; null: there is none. */
 export function pokedEdge(project: Project): ((x: number, y: number) => number) | null {
-  return project.burn?.pokes ? fireDistance(pokedRings(project), () => 1) : null;
+  if (!project.burn?.pokes) return null;
+  const near = fireDistance(pokedRings(project), () => 1, 1);
+  // ("a millimetre" all over the sheet would say that no spot is far enough from an edge for the lattice of a bent card: it was left without one)
+  return (x, y) => { const d = near(x, y); return d < 1 ? d : Infinity; };
 }
 
 /** Where a burnt rim curls in the live view its triangles are no longer than this, mm. */

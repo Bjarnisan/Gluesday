@@ -70,7 +70,11 @@ export function pokePieces(pieces: BuiltPiece[], layer: Layer, o: PokeOpts): Bui
             for (let c = 0; c < 4; c++) ink.map[at + c] *= 1 - open;
             continue;
           }
-          if (fields[at] <= 0) continue;
+          // (the rim of a hole made just before is no edge any more where this one opens it)
+          if (fields[at] <= 0) {
+            fields[at] = Math.min(fields[at], Math.max(-p.pad, -s.sdf[a]));
+            continue;
+          }
           const c = s.core[a], lit = s.lit[a];
           if (c !== 0 || lit !== 1) for (let q = 0; q < 3; q++) albedo[at + q] = (albedo[at + q] * (1 - c) + 255 * core[q] * c) * lit;
           const cut = Math.max(-p.pad, -s.sdf[a]);
