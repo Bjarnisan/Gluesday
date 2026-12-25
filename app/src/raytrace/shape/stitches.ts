@@ -6,6 +6,6 @@ import { sewingOf } from '../../craftbox/thread';
 
 /** What of a sewn thing is seen from the front, mm around its origin: every stitch, and the loose ends that hang out. `ppm`: build px per mm. */
 export function threadRuns(it: CraftSpec, ppm: number): YarnLine[] {
-  const { stitches, extras } = sewingOf({ strokes: it.strokes ?? [], stitch: it.stitch ?? 'back', color: it.color, sizeMm: it.sizeMm, skill: it.skill, seed: it.seed, len: it.len ?? STITCH_MM, room: it.room ?? 40, seam: it.seam }, ppm);
+  const { stitches, extras } = sewingOf({ strokes: it.strokes ?? [], stitch: it.stitch ?? 'back', color: it.color, sizeMm: it.sizeMm, skill: it.skill, seed: it.seed, len: it.len ?? STITCH_MM, room: it.room ?? 40, seam: it.seam, v: it.v }, ppm);
   return [...stitches, ...extras].map((t) => ({ pts: t.pts.map(([x, y]): [number, number] => [x, y]), lift: t.pts.map((p) => p[2]), thin: 1, ...(t.fray && { fray: true }) }));
 }

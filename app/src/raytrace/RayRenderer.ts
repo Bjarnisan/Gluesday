@@ -463,9 +463,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
         // (a seam is a layer of its own here, craftbox/seamLayer.ts: its stitches go by the pieces it holds)
         const of = l.id.endsWith(SEAM_ID) ? input.layers.find((q) => q.layer.id + SEAM_ID === l.id) : undefined, held = of?.built?.pieces[0]?.look;
         const sewn = l.burn || l.reverse || of?.layer.burn || l.kind !== 'craft' || l.craft !== 'thread' ? null : !of ? craftSpec(input.project, l, by) : held?.glue.type === 'stitched' ? seamSpec(held, of.layer.seed, of.built!.pieces, px * by, false) : null;
-        if (!sewn && (l.kind !== 'craft' || l.craft !== 'yarn' || l.burn)) return [];
-        const spec = sewn ?? craftSpec(input.project, l as CraftLayer, by);
-        return [[l.id, { lines: () => (sewn ? threadRuns(sewn, px * by) : yarnLines(spec, px * by)).map((q) => ({ ...q, lift: q.lift.map((v) => v * big) })), look: { sizeMm: spec.sizeMm * big, soft: !sewn && spec.yarn !== 'cord', seed: spec.seed, ...(sewn && { thread: hexLinear(spec.color) }) }, to: (x: number, y: number): [number, number] => [(m[0] * x + m[3] * y) * by + m[6] / px, (m[1] * x + m[4] * y) * by + m[7] / px] }] as const];
+        // (thread sewn before version 2 stays the picture it was)
+        const thread = sewn?.v === 2 ? sewn : null;
+        if (!thread && (l.kind !== 'craft' || l.craft !== 'yarn' || l.burn)) return [];
+        const spec = thread ?? craftSpec(input.project, l as CraftLayer, by);
+        return [[l.id, { lines: () => (thread ? threadRuns(thread, px * by) : yarnLines(spec, px * by)).map((q) => ({ ...q, lift: q.lift.map((v) => v * big) })), look: { sizeMm: spec.sizeMm * big, soft: !thread && spec.yarn !== 'cord', seed: spec.seed, ...(thread && { thread: hexLinear(spec.color) }) }, to: (x: number, y: number): [number, number] => [(m[0] * x + m[3] * y) * by + m[6] / px, (m[1] * x + m[4] * y) * by + m[7] / px] }] as const];
       })),
       stick: new Set(input.layers.flatMap(({ layer: l, built }) => ((l.kind === 'glue' ? l.glue === 'glue-stick' : built?.pieces.some((q) => q.look.glue.type === 'glue-stick')) ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null) };
   }

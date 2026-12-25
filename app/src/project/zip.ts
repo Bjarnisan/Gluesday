@@ -427,6 +427,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
   }
   if (l.drawV !== undefined && l.drawV !== 2) delete l.drawV;
   if (glue && glue.pressingV !== undefined && glue.pressingV !== 2) delete glue.pressingV;
+  if (glue && glue.sewV !== undefined && glue.sewV !== 2) delete glue.sewV;
   if (glue && glue.wet !== undefined && glue.wet !== true) delete glue.wet;
   if (l.wet !== undefined && !(layer.kind === 'glue' && l.wet === true)) delete l.wet;
   const paper = isObj(l.look) && isObj((l.look as Record<string, unknown>).paper) ? ((l.look as Record<string, unknown>).paper as Record<string, unknown>) : undefined;
@@ -786,6 +787,7 @@ function sanitizeHoles(v: unknown): number[] {
 function sanitizeCraft(l: CraftLayer): void {
   const d = CRAFT_DEFAULTS[l.craft];
   l.v = 1;
+  if (l.sewV !== undefined && (l.craft !== 'thread' || l.sewV !== 2)) delete l.sewV;
   l.sizeMm = Math.min(d.maxMm, Math.max(d.minMm, num(l.sizeMm, d.sizeMm)));
   if (typeof l.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(l.color)) l.color = d.color;
   if (l.craft === 'yarn') l.yarn = l.yarn === 'cord' ? 'cord' : 'wool';

@@ -942,7 +942,7 @@ export function buildSprite(it: CraftSpec, pxPerMm: number, fine = 1): Sprite {
       return pinSprite(it.holes ?? [], pxPerMm);
     case 'thread':
       return threadSprite(
-        { strokes: it.strokes ?? [], stitch: it.stitch ?? 'back', color: it.color, sizeMm: it.sizeMm, skill: it.skill, seed: it.seed, len: it.len ?? STITCH_MM, room: it.room ?? 40, seam: it.seam, show: it.show },
+        { strokes: it.strokes ?? [], stitch: it.stitch ?? 'back', color: it.color, sizeMm: it.sizeMm, skill: it.skill, seed: it.seed, len: it.len ?? STITCH_MM, room: it.room ?? 40, seam: it.seam, show: it.show, ...(it.v === 2 ? { v: 2 as const } : {}) },
         pxPerMm,
         fine,
       );

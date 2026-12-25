@@ -3,7 +3,7 @@ import type { BuiltPiece } from '../build/types';
 import { holeMark } from '../model/peelMarks';
 import type { CraftLayer, Layer, PeelMark, PieceLook, Project, StitchKind, Vec2 } from '../model/types';
 import { craftSkill, threadStrokes, WORD_CAP_MM, WORD_STITCH_MM, type CraftSpec } from './model';
-import { seamLines, sew, SEAM_INSET_MM, SEAM_ROOM_MM, SEAM_THREAD, SEAM_THREAD_MM, STITCH_MM } from './stitches';
+import { seamLines, sew, threadMm, SEAM_INSET_MM, SEAM_ROOM_MM, SEAM_THREAD, SEAM_THREAD_MM, STITCH_MM } from './stitches';
 
 /**
  * The sprite of a sewn piece's thread (\`holes\`: only the holes, the thread is gone), from the built pieces' cut outlines.
@@ -17,7 +17,7 @@ export function seamSpec(look: PieceLook, seed: number, pieces: readonly BuiltPi
     lines.push(...seamLines(rings, SEAM_INSET_MM));
   }
   if (!lines.length) return null;
-  return {
+  const spec: CraftSpec = {
     kind: 'thread',
     x: 0,
     y: 0,
@@ -31,6 +31,8 @@ export function seamSpec(look: PieceLook, seed: number, pieces: readonly BuiltPi
     seam: true,
     ...(holes ? { show: reverse ? ('backHoles' as const) : ('holes' as const) } : reverse ? { show: 'back' as const } : {}),
   };
+  // (version 2: thread as good as the hand that sews, on the ladder)
+  return look.glue.sewV === 2 ? { ...spec, v: 2, sizeMm: threadMm(spec.skill) } : spec;
 }
 
 /** What the cut-out kit prints for a seam or a sewn line: the way of the thread and the holes to prick (any unit of `lines`, mm for the holes' spacing). */

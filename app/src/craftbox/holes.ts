@@ -3,6 +3,7 @@
  * needle tool) paints with this. burr: how high the pushed-up rim stands on this side (the reverse has the higher one).
  * For the candle to shine through, a sprite also lists its holes (Sprite.holes; candle/flat.ts paintShine).
  */
+import { holeShape } from '../holes/shape';
 import { noise, type Canvas } from './sprites';
 
 const clamp = (v: number, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
@@ -32,6 +33,39 @@ export function paintHole(cv: Canvas, x: number, y: number, r: number, to: [numb
       const cover = clamp((1.1 - q) * R * 0.9);
       if (cover > 0) {
         cv.put(k, cover * 0.92, [0.09, 0.075, 0.065], 0.02, { gloss: 0, rough: 1, occ: 0.5, op: 0 });
+        cv.top[k] = 0.02;
+      }
+    }
+}
+
+/**
+ * A needle hole of sewing version 2: small, dark and crisp, with the outline of the Holes tool's pin (holes/shape.ts; an awl's, with its tears,
+ * in a careless hand). d: how wide, mm. A pale torn rim only below Weekend crafter.
+ */
+export function paintNeedleHole(cv: Canvas, x: number, y: number, d: number, skill: number, seed: number): void {
+  const ppm = cv.ppm;
+  const shape = holeShape({ x: 0, y: 0, d, t: skill < 0.5 ? 'awl' : 'pin', s: skill, n: seed >>> 0 }, { angle: 0, strength: 0.3 });
+  const ring = shape.ring.map(([u, v]) => ({ a: (Math.atan2(v, u) + 2 * Math.PI) % (2 * Math.PI), r: Math.hypot(u, v) * ppm })).sort((p, q) => p.a - q.a);
+  const radius = (a: number): number => {
+    let i = 0;
+    while (i < ring.length && ring[i].a < a) i++;
+    const q = ring[i % ring.length], p = ring[(i + ring.length - 1) % ring.length];
+    const span = (q.a - p.a + 2 * Math.PI) % (2 * Math.PI) || 1;
+    return p.r + (q.r - p.r) * (((a - p.a + 2 * Math.PI) % (2 * Math.PI)) / span);
+  };
+  const cx = x * ppm - cv.x0, cy = y * ppm - cv.y0;
+  const rim = clamp(1 - 2 * skill);
+  const pad = Math.ceil(shape.far * ppm * 1.8) + 1;
+  for (let j = Math.max(0, Math.floor(cy - pad)); j <= Math.min(cv.h - 1, cy + pad); j++)
+    for (let i = Math.max(0, Math.floor(cx - pad)); i <= Math.min(cv.w - 1, cx + pad); i++) {
+      const dx = i + 0.5 - cx, dy = j + 0.5 - cy, far = Math.hypot(dx, dy);
+      const R = radius((Math.atan2(dy, dx) + 2 * Math.PI) % (2 * Math.PI));
+      const k = j * cv.w + i;
+      const lip = rim * Math.exp(-(((far / R - 1.35) / 0.3) ** 2));
+      if (lip > 0.08) cv.put(k, 0.3 * lip, [0.93, 0.91, 0.86], 0.08 * lip, { gloss: 0, rough: 0.9, op: 0.15 });
+      const cover = clamp(R - far + 0.5);
+      if (cover > 0) {
+        cv.put(k, cover * 0.95, [0.07, 0.058, 0.05], 0.02, { gloss: 0, rough: 1, occ: 0.45, op: 0 });
         cv.top[k] = 0.02;
       }
     }

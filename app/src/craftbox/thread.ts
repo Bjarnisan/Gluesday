@@ -4,7 +4,7 @@
  * the export, the films, fire and the candle treat it as they treat those.
  */
 import { Canvas, hexRgb, noise, rng, type Sprite } from './sprites';
-import { paintHole } from './holes';
+import { paintHole, paintNeedleHole } from './holes';
 import { sew, type Sewing, type Thread } from './stitches';
 import type { StitchKind } from '../model/types';
 
@@ -24,6 +24,8 @@ export interface ThreadSpec {
   /** How big the smallest thing that must stay readable is (mm). */
   room: number;
   seam?: boolean;
+  /** 2: flat, with small crisp holes (stitches.ts). Absent: as in 1.0.0. */
+  v?: 2;
   /** 'holes': the thread was taken out. 'back': what the reverse of the paper shows, mirrored ('backHoles': thread out). */
   show?: 'front' | 'holes' | 'back' | 'backHoles';
 }
@@ -46,6 +48,7 @@ export function sewingOf(spec: ThreadSpec, ppm: number): Sewing {
     room: spec.room,
     r: spec.sizeMm / 2,
     ...(spec.seam ? { seam: true } : {}),
+    ...(spec.v === 2 ? { flat: true } : {}),
   });
 }
 
@@ -206,7 +209,9 @@ export function threadSprite(spec: ThreadSpec, ppm: number, fine = 1): Sprite {
   const px0 = Math.floor(x0 * ppm), py0 = Math.floor(y0 * ppm);
   const cv = new Canvas(px0, py0, Math.max(2, Math.ceil(x1 * ppm) - px0), Math.max(2, Math.ceil(y1 * ppm) - py0), ppm);
   cv.fine = fine;
-  holes.forEach((h, i) => paintHole(cv, h.x, h.y, h.r, h.to, (i % 61) + 1, back ? 1.5 : 1));
+  // (version 2: a hole a little wider than what goes through it; two that tore into one are painted as before)
+  const wide = spec.sizeMm * (1.6 - 0.2 * spec.skill);
+  holes.forEach((h, i) => (spec.v === 2 && !h.to ? paintNeedleHole(cv, h.x, h.y, wide, spec.skill, spec.seed + 101 * i) : paintHole(cv, h.x, h.y, h.r, h.to, (i % 61) + 1, back ? 1.5 : 1)));
   const zbuf = new Float32Array(cv.n);
   const bot = new Float32Array(cv.n);
   const colour = hexRgb(spec.color) as Rgb;
@@ -216,6 +221,6 @@ export function threadSprite(spec: ThreadSpec, ppm: number, fine = 1): Sprite {
   cv.bot.set(bot);
   cv.normals(0, 0.8);
   const out = cv.sprite(true);
-  if (holes.length) out.holes = Float32Array.from(holes.flatMap((h) => [h.x * ppm, h.y * ppm, 0.45 * ppm]));
+  if (holes.length) out.holes = Float32Array.from(holes.flatMap((h) => [h.x * ppm, h.y * ppm, (spec.v === 2 ? wide / 2 : 0.45) * ppm]));
   return out;
 }

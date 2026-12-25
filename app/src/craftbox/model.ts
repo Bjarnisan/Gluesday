@@ -6,7 +6,7 @@
 import { glueLocalBox, strokeOutline, type LocalBox } from '../engine/layerGeometry';
 import { resolveLook } from '../model/look';
 import type { CraftKind, CraftLayer, Project, StitchKind, Vec2 } from '../model/types';
-import { wordLines } from './stitches';
+import { wordLines, threadMm } from './stitches';
 import { NEEDLE_DEFAULT } from './pins';
 import { newId, randomSeed } from '../util/random';
 
@@ -43,6 +43,9 @@ export function threadStrokes(layer: CraftLayer, pxPerMm: number): Vec2[][] {
   return layer.path?.length ? [layer.path] : [];
 }
 
+/** How thick its thread is, mm: a thickness of its own if it has one, else what a hand of this skill sews with (version 2). */
+export const threadSizeMm = (layer: CraftLayer, skill: number): number => (layer.sewV === 2 && layer.sizeMm === CRAFT_DEFAULTS.thread.sizeMm ? threadMm(skill) : layer.sizeMm);
+
 /** A new craft layer at (x, y) canvas px. `path` is relative to (x, y). */
 export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: Partial<Pick<CraftLayer, 'sizeMm' | 'color' | 'yarn' | 'path' | 'name' | 'seed' | 'stitch' | 'word' | 'sewn' | 'holes'>> = {}): CraftLayer {
   const d = CRAFT_DEFAULTS[craft];
@@ -63,7 +66,7 @@ export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: P
     color: opts.color ?? d.color,
     ...(craft === 'yarn' ? { yarn: opts.yarn ?? 'wool' } : {}),
     ...(opts.path ? { path: opts.path } : {}),
-    ...(craft === 'thread' ? { stitch: opts.stitch ?? 'back' } : {}),
+    ...(craft === 'thread' ? { stitch: opts.stitch ?? 'back', sewV: 2 as const } : {}),
     ...(opts.word ? { word: opts.word } : {}),
     ...(opts.sewn ? { sewn: opts.sewn } : {}),
     ...(opts.holes ? { holes: opts.holes } : {}),
@@ -114,6 +117,8 @@ export interface CraftSpec {
   room?: number;
   /** Stitch length (mm; absent: the usual). */
   len?: number;
+  /** Needle and thread, version 2 (stitches.ts): flat, its thickness by the hand. */
+  v?: 2;
   /** A seam round a piece (no knots hang out at corners), its holes alone, or its reverse. */
   seam?: boolean;
   show?: 'holes' | 'back' | 'backHoles';
@@ -134,6 +139,10 @@ export function craftSpec(project: Project, layer: CraftLayer, buildScale: numbe
     spec.strokes = threadStrokes(layer, px).map((l) => l.map(([x, y]) => [x * buildScale, y * buildScale]));
     spec.stitch = layer.stitch ?? 'back';
     spec.room = layer.word ? WORD_CAP_MM : 40;
+    if (layer.sewV === 2) {
+      spec.v = 2;
+      spec.sizeMm = threadSizeMm(layer, spec.skill);
+    }
     if (layer.word) spec.len = WORD_STITCH_MM;
   } else if (layer.craft === 'pins') // (the far side of the leaf sees them left for right; where they were pricked is the layer's own transform)
     spec.holes = (layer.holes ?? []).map((v, i) => Math.round(v * buildScale * (layer.reverse && i % 3 === 0 ? -100 : 100)) / 100);

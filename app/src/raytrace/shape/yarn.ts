@@ -27,8 +27,10 @@ const WOOL = { plies: 6, strands: 6, ridge: 0.8, mid: 0.58, ply: 0.43, groove: 0
 const CORD = { plies: 3, strands: 8, ridge: 0.62, mid: 0.52, ply: 0.53, groove: 0.1, wavers: 0.03, drift: 0.03, swell: 0.03, hairs: 3.5, nap: 22, tall: 0.2, stands: 3, hairR: 0.011, hairMm: [0.6, 3], off: 0.6 } as const;
 /** Sewing cotton (references 11, 24): two plies lying close, a ridge every width and a half (closer and deeper it was rope), a little sheen and hardly a hair. As the picture of the other views it was a lump of clay. */
 const THREAD = { plies: 2, strands: 3, ridge: 1.4, mid: 0.36, ply: 0.64, groove: 0.1, wavers: 0.03, drift: 0.05, swell: 0.04, hairs: 0.8, nap: 9, tall: 0.09, stands: 3, hairR: 0.006, hairMm: [0.3, 1.1], off: 0.5 } as const;
+/** Thicker than sewing thread it is wool laced through (a small child's): more hairs, and longer ones. */
+const WOOLLY = { ...THREAD, hairs: 2.6, nap: 30, tall: 0.3, hairR: 0.012, hairMm: [0.5, 2] as const };
 /** Between two of its rings, mm; over so much of a stitch it gets narrow and goes down into the hole, and how deep, in half widths. */
-const THREAD_STEP = 0.1, DOWN_MM = 0.45, DOWN = 1.3;
+const THREAD_STEP = 0.18, DOWN_MM = 0.45, DOWN = 1.3;
 /** Between two rings of a ply, mm; corners per strand; so much of the yarn is pressed flat where it lies. */
 const STEP_MM = 0.3, PER_STRAND = 5, SUNK = 0.1;
 /** It is too stiff for a bend tighter than about its own width, and for following a step of what lies under it more steeply than this. */
@@ -153,9 +155,9 @@ function hairs(p: number[], n: number[], index: number[], line: readonly V3[], r
 
 /** Its plies as one body, and its hairs as another. The same every time for a seed. */
 export function yarnMeshes(lines: readonly YarnLine[], look: YarnLook, to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number, material: number): { body: RtMesh; hairs: RtMesh } {
-  const sewn = !!look.thread, Y = sewn ? THREAD : look.soft ? WOOL : CORD, floor = sewn ? (): number => -1e9 : ground, R = (look.sizeMm / 2) * (look.soft ? 1.12 : 1), rnd = mulberry32(look.seed);
+  const sewn = !!look.thread, Y = sewn ? (look.sizeMm > 1.3 ? WOOLLY : THREAD) : look.soft ? WOOL : CORD, floor = sewn ? (): number => -1e9 : ground, R = (look.sizeMm / 2) * (look.soft ? 1.12 : 1), rnd = mulberry32(look.seed);
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], index: number[] = [], hp: number[] = [], hn: number[] = [], hi: number[] = [];
-  const M = Y.strands * PER_STRAND, turns = (2 * Math.PI) / (Y.plies * Y.ridge * look.sizeMm);
+  const M = Y.strands * (sewn ? 3 : PER_STRAND), turns = (2 * Math.PI) / (Y.plies * Y.ridge * look.sizeMm);
   for (const l of lines) {
     if (l.pts.length < 2) continue;
     const ax = axisOf(l, R, Y.wavers, to, ground, rnd, sewn), n = ax.at.length, long = ax.s[n - 1], pull = waver(rnd, long, 9), start = rnd() * 2 * Math.PI, loose = LOOSE_END * look.sizeMm;
