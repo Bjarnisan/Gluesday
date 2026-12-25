@@ -2143,20 +2143,20 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/raytrace/shape/bend.ts`, `app/src/raytrace/shape/life.ts` (much, CALM, SOFT), `app/src/three/scene3d/build.ts` (layDown), `app/src/three/scene3d/heightfield.ts` (runOut, clearOf). Tests: `bend.test.ts`, `clearOf.test.ts`. Measured on one card at Weekend crafter, real | before | now: unevenness of a piece over 1.5 to 4 mm 1.65 | 2.79 | 1.79 %, over 4 to 12 mm 2.27 | 3.41 | 2.42 %; shadow at half of the edge 1.0 | 0.8 | 0.9 mm. Not met yet: shadow wider than 2.5 mm at 2 | 19 | 15 % of the edge, and the folds are fainter than the real ones.
 - Note: Only in photos; 3D paper follows. The card itself has no bends of this kind: all views share one sheet. The angles are by eye, from five real collages.
 
-**CUT-NEW-1 · An edge lit on purpose is eaten unevenly** — *Partly met* (owner: team/next-burnt) · user
+**CUT-212 · An edge lit on purpose is eaten unevenly** — *Partly met* (owner: team/next-burnt) · user
 
 - The Burned edge (the card's own, a heart, any piece) does not follow the straight cut line: fire eats in unevenly, as at a burnt hole, more for a child's hand than a master's, not at all for God-like. Cards saved before keep their edges.
 - Check: `cut/__tests__/eaten.test.ts`.
 - Evidence: Cards made since carry `burnedAs: 2` (`cut/eaten.ts`); seen 25 Dec in Standard, 3D paper and photos. 3D paper now has the brown too (`three/scene3d/singed.ts`). Missing: char in photos is still a heavy dark band beside real photos.
 
-**CUT-NEW-2 · A hole through paper glued on paper is one charred hole** — *Partly met* (owner: team/next-burnt) · user
+**CUT-213 · A hole through paper glued on paper is one charred hole** — *Partly met* (owner: team/next-burnt) · user
 
 - Burnt through a glued piece and the card, the two edges nearly coincide: 0 to 1.2 mm of the card shows between them, black to dark brown, here and there nothing, now and then a spot of 2 to 3 mm; God-like leaves both edges the same. The piece has a thin black line, then brown that fades into its own colour (on green: olive, never grey or purple), wide on one side and next to nothing on the other. The hole through is as large as the card's, and while the flame is on it already is: no part of a piece comes back afterwards.
 - Source: owner, 25 Dec, on pictures of such holes.
 - Check: `burn/__tests__/meet.test.ts`, `layered.test.ts`.
 - Evidence: `burn/meet.ts`, for holes burnt from now on (the piece's map is marked `met`; holes burnt before keep their shape and their colours). The live view (`burn/view.ts`) follows the same rule, seen with the match in the program on the tree. Seen 25 Dec at Weekend crafter in Standard, 3D paper (tilted) and photos. Missing: no grey ash spots or fine cracks; Daycare and Weekend crafter burn alike; very dark print on a burnt piece (a black drawing) comes out blacker than on others; Ray traced not looked at.
 
-**CUT-NEW-3 · In a photo char is no darker than real** — *Partly met* (owner: team/next-burnt) · deduced
+**CUT-214 · In a photo char is no darker than real** — *Partly met* (owner: team/next-burnt) · deduced
 
 - Beside a burnt hole or edge the black gives back about as much light as real char (1.7 to 5.5 % of what the paper does), brown black, not a flat black. Photos only, saved cards too.
 - Check: `raytrace/__tests__/charFloor.test.ts`.
