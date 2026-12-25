@@ -8551,7 +8551,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 - A new gold mend breaks the card in a few parts from the point that was clicked (or along the drawn line): thin, low, satin gold lines of changing width that fork, meet in small webs and run to the edge, with a chip or two filled with gold; the skill level decides how well it is done, and small children use paint and glue. "Pieces" says in how many parts. Cards mended before keep the gold they had.
 - Source: the owner: "It's not looking quite right. Look up more examples of kintzugi. The Japanese style". Design and measurements: docs/GOLD_AND_POST.md 1.1.
-- Evidence: PROOF
+- Evidence: `craftbox/goldBreak.ts`, `goldMend.ts`; `craftbox/__tests__/goldMend.test.ts` (every crack ends at the edge or in another crack; more pieces keeps the cracks that were there; God-like covers every crack, Daycare leaves some bare: the control; never brown, never high; a damaged file keeps the main crack); `samples/gold-v1.gluesday` opens with nothing lost. A card of the first form drawn with the code before and after, in Standard at three levels, 3D paper, ray tracing and a photo: the same but for rounding (at most 1 of 255 on a few px, as between two runs of the same code). Headless browser: clicked, dragged, Pieces moved, undone twice; Pieces is not in the Simple interface. Looked at beside photographs of 20 museum pieces. Tests: 2005 passed, 6 skipped (craftbox, post, film, project, model, build, scene3d, level, viewport). Not tried: the film of a mended card, a folded card, a touch screen.
 
 **DOC-292 · A card that has been through the post** — *Met* · user
 

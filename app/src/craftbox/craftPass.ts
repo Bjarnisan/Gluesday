@@ -227,8 +227,8 @@ void main() {
       float e = mix(60.0, 14.0, smoothstep(0.3, 0.6, rough));
       wide += u_lCol[i].rgb * F * nl * (pow(d, e) * 0.9 + pow(d, e * 0.2) * 0.35);
     }
-    glint = wide * alb * 1.9;
-    lit = alb * rg.eflat * (0.7 + 0.56 * sky) * mix(1.0, nt.a, 0.85);
+    glint = wide * alb * 3.0;
+    lit = alb * rg.eflat * (0.78 + 0.6 * sky) * mix(1.0, nt.a, 0.85);
   } else if (u_metal > 0.5 && gloss > 0.3) {
     // a metal: the room in it (pale window above left, dim floor) and the lamps, all in its own colour
     vec3 R = reflect(-normalize(u_cam - P), Ns);

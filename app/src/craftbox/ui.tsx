@@ -110,7 +110,7 @@ function PinSettings() {
 
 function Pieces(props: { value: number; onChange: (v: number) => void }) {
   return (
-    <Setting level="more">
+    <Setting level="all">
       <Slider label="Pieces" fx="size" value={props.value} min={PIECES.min} max={PIECES.max} step={1} format={String} onChange={props.onChange} />
     </Setting>
   );
