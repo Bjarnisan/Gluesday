@@ -62,3 +62,12 @@ The first look check found these effects too faint at 1x. Gains were raised (sha
 3. Wet glue: tide-mark when dry, ink feather on newsprint, big-sheet bow.
 4. Rubber cement / foam / tape yellowing with age.
 5. Pressing and bubbles under glued paper (built 20 Dec, unseen).
+
+## The effects nobody can see, 25 Dec (on and off at Daycare, Standard view, normal size; not compared with a real photo)
+| Effect | Seen | Proposal |
+|---|---|---|
+| Glitter-glue curl (tissue) | visible, but as dark slanting creases across the whole sheet, not as a curl | remove |
+| Glossy slide smear (glossy photo paper) | a washed-out band with a tinted halo along one edge; it reads as a glow, not as glue | remove |
+| Big-sheet bow, torn-edge curl, hot glue showing through | no difference to be seen; drawn on the wrong paper (a paper name that does not exist), so not judged on thin paper | draw again on newspaper; earlier checks (21 Dec) also found them next to invisible |
+
+Nothing was removed: saved cards show these effects, and removing them is the owner's choice.
