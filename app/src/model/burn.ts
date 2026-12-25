@@ -19,7 +19,13 @@ export interface BurnMap {
   edge?: 1;
   /** Never in a file: the marks alone. Its holes are char, and what is round them is coloured as round a hole (three/render/flat.ts). */
   filled?: true;
+  /** Never in a file: holes were poked through the card too (holes/drawn.ts), and this map has them in it. `fire`: what fire alone did. */
+  pokes?: import('./pokes').Pokes;
+  fire?: BurnMap | null;
 }
+
+/** What fire did, without the holes that were poked. */
+export const fireOf = (m: BurnMap | undefined): BurnMap | undefined => (m?.pokes ? (m.fire ?? undefined) : m);
 
 export interface BurnGrid {
   x0: number;
@@ -78,6 +84,8 @@ function withTeeth(g: BurnGrid): BurnGrid {
 }
 
 const decoded = new WeakMap<BurnMap, BurnGrid>();
+/** A map whose grid is known already. */
+export const keepDecoded = (m: BurnMap, g: BurnGrid): void => void decoded.set(m, g);
 
 export function decodeBurn(m: BurnMap): BurnGrid {
   const hit = decoded.get(m);
@@ -145,7 +153,7 @@ export function mirrorBurn(m: BurnMap, size: number, axis: 'x' | 'y'): BurnMap {
 
 /** Does this map open a hole anywhere? */
 export function hasHoles(map: BurnMap | undefined): boolean {
-  return !!map && !map.filled && decodeBurn(map).gone.some((v) => v > 96);
+  return !!map && !map.filled && (!!map.pokes || decodeBurn(map).gone.some((v) => v > 96));
 }
 
 /** A card burnt right away: what a renderer shows with it is only what lies under the card. */

@@ -1,0 +1,65 @@
+/**
+ * Holes poked through a strip of tape (docs/HOLES.md): they are cut out of it the way a torn edge is (ownTear.ts), so every view that shows a strip torn
+ * across the edge of a card shows these. The outline is the one of the hole in the paper under it, in the strip's own coordinates.
+ */
+import { cardOutline } from '../cut/cardOutline';
+import { marchingSquares } from '../geometry/contour';
+import type { Ring } from '../geometry/polygon';
+import { holeRing } from '../holes/shape';
+import { shapeIn } from '../holes/sheetOf';
+import { sticksOut } from '../model/cardShapes';
+import type { Project, TapeLayer } from '../model/types';
+import { mat3Apply, type Mat3 } from '../render/glkit';
+import { cardEdgeAt } from './cardEdgeAt';
+import { ownEdgeAt, type OwnEdge } from './ownTear';
+
+/** The grid of a strip with holes, mm (a pin's hole is under a millimetre), and at most this many points. */
+const CELL_MM = 0.1, MOST = 600_000;
+/** Around the strip: its frayed ends and the shadow it throws; and "well inside", mm. */
+const PAD_MM = 5, IN_MM = 9;
+
+/** The strip's line with its holes in it. `torn`: the line it has across a torn edge already. Null: it has no holes. */
+export function tapeHoles(project: Project, layer: TapeLayer, m: Mat3, torn: OwnEdge | null): OwnEdge | null {
+  if (!layer.pokes?.list.length) return null;
+  const ppm = project.canvas.dpi / 25.4;
+  const hu = (0.5 * Math.max(1, layer.lengthMm) + PAD_MM) * ppm, hv = (0.5 * Math.max(1, layer.widthMm) + PAD_MM) * ppm;
+  const q = [[-hu, -hv], [hu, -hv], [hu, hv], [-hu, hv]].map(([u, v]) => mat3Apply(m, u, v));
+  const x0 = Math.min(...q.map((p) => p[0])), y0 = Math.min(...q.map((p) => p[1])), x1 = Math.max(...q.map((p) => p[0])), y1 = Math.max(...q.map((p) => p[1]));
+  const c = Math.max(CELL_MM * ppm, Math.sqrt(((x1 - x0) * (y1 - y0)) / MOST)), w = Math.ceil((x1 - x0) / c) + 1, h = Math.ceil((y1 - y0) / c) + 1;
+  const f = new Float32Array(w * h).fill(IN_MM);
+  // the end of the strip itself: its own torn line, or the edge of the card it is cut along with, or none
+  const o = cardOutline(project), W = project.canvas.widthPx, H = project.canvas.heightPx, at = o && cardEdgeAt(o);
+  if (torn || !sticksOut(project, layer))
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) {
+        const X = x0 + i * c, Y = y0 + j * c;
+        f[j * w + i] = Math.min(IN_MM, torn ? ownEdgeAt(torn, X, Y) : at ? at(0, X, Y) / ppm : Math.min(X, W - X, Y, H - Y) / ppm);
+      }
+  // (film and paper tape give no grain to a hole: it is as round as the hand made it)
+  for (const poke of layer.pokes.list) {
+    const ring = holeRing(poke, shapeIn(poke, { angle: 0, strength: 0 }), ppm).map(([x, y]) => mat3Apply(m, x, y));
+    cut(f, w, h, ring.map(([x, y]): [number, number] => [(x - x0) / c, (y - y0) / c]), c / ppm);
+  }
+  const keep: Ring[] = marchingSquares(f, w, h, 0, { ox: x0, oy: y0, cell: c, minVertices: 4 });
+  return { x0, y0, cell: c, w, h, f, keep, key: `holes:${torn?.key ?? o?.key ?? ''}:${Array.from(m).map((v) => v.toFixed(3)).join(',')}:${layer.lengthMm}:${layer.widthMm}:${JSON.stringify(layer.pokes.list)}` };
+}
+
+/** Takes the inside of `ring` (grid points) out of the field: below nought in it, `mm` for every grid step from its edge. */
+function cut(f: Float32Array, w: number, h: number, ring: readonly (readonly [number, number])[], mm: number): void {
+  const reach = 3 / mm > 30 ? 30 : Math.ceil(3 / mm);
+  let a = 1e9, b = 1e9, c = -1e9, d = -1e9;
+  for (const [x, y] of ring) (a = Math.min(a, x)), (b = Math.min(b, y)), (c = Math.max(c, x)), (d = Math.max(d, y));
+  const i0 = Math.max(0, Math.floor(a) - reach), i1 = Math.min(w - 1, Math.ceil(c) + reach), j0 = Math.max(0, Math.floor(b) - reach), j1 = Math.min(h - 1, Math.ceil(d) + reach);
+  for (let j = j0; j <= j1; j++)
+    for (let i = i0; i <= i1; i++) {
+      let near = 1e18, odd = false;
+      for (let k = 0, l = ring.length - 1; k < ring.length; l = k++) {
+        const [px, py] = ring[l], [qx, qy] = ring[k], dx = qx - px, dy = qy - py, len = dx * dx + dy * dy;
+        const t = len > 0 ? Math.min(1, Math.max(0, ((i - px) * dx + (j - py) * dy) / len)) : 0;
+        near = Math.min(near, (px + t * dx - i) ** 2 + (py + t * dy - j) ** 2);
+        if (py > j !== qy > j && i < px + ((j - py) / dy) * dx) odd = !odd;
+      }
+      const away = Math.sqrt(near) * mm;
+      f[j * w + i] = Math.min(f[j * w + i], odd ? -away : away);
+    }
+}

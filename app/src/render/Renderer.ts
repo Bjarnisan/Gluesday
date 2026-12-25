@@ -84,7 +84,8 @@ import { styleDefaultOf } from '../model/pieceDefaults';
 import { printRegistrationScale, thicknessFor } from './thickness';
 import { drawPeels } from './peelDraw';
 import { BurnCardPass } from './burnCard';
-import { hasHoles, type BurnMap } from '../model/burn';
+import { fireOf, hasHoles, type BurnMap } from '../model/burn';
+import { withFire } from '../holes/drawn';
 import { afterFire, pastTheEdge, wholeCard } from './burntShape';
 import { creaseRuns, CreasePass, type CreaseFrame } from './creaseDraw';
 import { EdgeWarp, wavyEdge } from './edgeWarp';
@@ -826,7 +827,7 @@ export class Renderer {
     const c = input.candle;
     const code = c ? candleCode() : null;
     if (c && code) {
-      this.candlePass ??= new code.CandlePass({ kit: this.kit, cache: this.cache, float: this.floatTargets, noise: () => this.noise, picture: (i) => this.bgTexture(i.backgroundImage), creases: (p) => (this.creases ??= new CreasePass(this.kit, this.floatTargets)).sheet(p), burn: (p) => p.burn ? (this.burnPass ??= new BurnCardPass(this.kit)).mask(p.burn, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic) : null, spill: (p) => p.spill ? (this.spillPass ??= new SpillCardPass(this.kit)).mask(p.spill, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4) : null,
+      this.candlePass ??= new code.CandlePass({ kit: this.kit, cache: this.cache, float: this.floatTargets, noise: () => this.noise, picture: (i) => this.bgTexture(i.backgroundImage), creases: (p) => (this.creases ??= new CreasePass(this.kit, this.floatTargets)).sheet(p), burn: (p) => p.burn ? (this.burnPass ??= new BurnCardPass(this.kit)).mask(p.burn, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic, p) : null, spill: (p) => p.spill ? (this.spillPass ??= new SpillCardPass(this.kit)).mask(p.spill, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4) : null,
         outline: (p, project, k) => void setTear(p.f('u_pxPerMm', project.canvas.dpi / 25.4), this.kit, project.background.shape ? this.tear : null, k, this.cache.dummyTex()) });
       if (this.bentCandle) [this.candlePass.bent, this.bentCandle] = [this.bentCandle, null];
       this.candlePass.after(input, c, reg, f, info.lightDir, this.flame);
@@ -885,11 +886,14 @@ export class Renderer {
   /** Where one looks through the card at what lies under it. */
   private seenThrough({ project: p, underImage }: RenderInput): WebGLTexture | null {
     if (!p.burn || underImage || !hasHoles(p.burn)) return null;
-    return (this.burnPass ??= new BurnCardPass(this.kit)).mask(this.burnOf(p.burn), p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic);
+    return (this.burnPass ??= new BurnCardPass(this.kit)).mask(this.burnOf(p.burn), p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic, p);
   }
   /** The card's burn: on a card with a shape its holes run on past the edge. */
   private burnOf(burn: BurnMap): BurnMap {
-    return this.fireAt && hasHoles(burn) ? pastTheEdge(burn, this.fireAt) : burn;
+    const fire = this.fireAt ? fireOf(burn) : undefined;
+    if (!fire || !hasHoles(fire)) return burn;
+    const past = pastTheEdge(fire, this.fireAt!);
+    return burn.pokes ? withFire(burn, past) : past;
   }
   /** The pixels of a finished file: see-through beyond the edge when there is nothing around the card (engine/Engine.ts asks for that). */
   private cutPixels(input: RenderInput, px: { width: number; height: number; data: Uint8Array }, bent: boolean): typeof px {
@@ -2354,9 +2358,9 @@ export class Renderer {
     const keepAround = !!project.crease && wavyEdge(project)?.in === 'scene';
     const shaped = this.tear?.tear.shaped ?? false;
     // (a card that opens: under what burnt away lies its inside, which still has the whole shape and its shadow)
-    this.fireAt = burntThrough && (shaped || showTable) && !input.underImage ? this.tear?.tear ?? wholeCard(W, H, pxPerMm) : null;
+    this.fireAt = burntThrough && hasHoles(fireOf(project.burn)) && (shaped || showTable) && !input.underImage ? this.tear?.tear ?? wholeCard(W, H, pxPerMm) : null;
     // (the table: what fire took from the card throws no shadow)
-    const ground = this.fireAt && showTable && !this.tears?.wait ? (this.fireTears ??= new CardTearTex(kit)).shadowOf(afterFire(project.burn!, this.fireAt)) ?? this.tear : this.tear;
+    const ground = this.fireAt && showTable && !this.tears?.wait ? (this.fireTears ??= new CardTearTex(kit)).shadowOf(afterFire(fireOf(project.burn)!, this.fireAt)) ?? this.tear : this.tear;
     if (ground === this.tear) this.fireTears?.rest();
     const beside = (low: number, shadow: number): void => {
       // the card's rectangle was filled with the card's height: beside its shape lies something else
@@ -2548,6 +2552,11 @@ export class Renderer {
         const keep = (this.cornerKeep ??= new CornerKeep(kit, this.floatTargets)), corner = this.corner, tear = this.tear;
         this.holdCorner = (box, gone, air, own) =>
           keep.keep({ own, acc: f.acc, x0: reg.cx0, y0: reg.cy0, scale, view, noise: this.noise, corner, tear, dummy, gone, size: [W, H], pxPerMm, tool: this.clip[3], open, air: air && open && burntThrough, hole: air && hole ? { gone: hole, heights: f.hread.textures[0], top: cardThick + 0.02 } : null }, box) ?? (() => {});
+      } else if (input.layers.some((l) => l.layer.kind === 'tape' && l.ownEdge && l.layer.pokes)) {
+        // (tape with holes in it, build/tapeHoles.ts: only along its own line, whatever is around the card)
+        const keep = (this.cornerKeep ??= new CornerKeep(kit, this.floatTargets));
+        this.holdCorner = (box, _gone, _air, own) =>
+          (own && keep.keep({ own, acc: f.acc, x0: reg.cx0, y0: reg.cy0, scale, view, noise: this.noise, corner: null, tear: null, dummy, size: [W, H], pxPerMm, tool: this.clip[3] }, box)) || (() => {});
       } else this.holdCorner = () => () => {};
       // peel marks on the card (render/peelDraw.ts)
       const marked = project.peels?.length || project.spill || project.burn ? this.holdCorner(null, this.tear || this.corner ? this.seenThrough(input) : null) : null;
@@ -2562,7 +2571,7 @@ export class Renderer {
         try {
           (this.burnPass ??= new BurnCardPass(kit)).draw(this.burnOf(project.burn), {
             view, widthPx: W, heightPx: H, pxPerMm, foil: !!cardPaper.metallic, light: light.dir, inside: input.underImage ?? null,
-            beyondPx: this.tear ? EF_REACH_MAX_MM * pxPerMm : this.fireAt ? 0.6 * pxPerMm : 0, open, cast: ground !== this.tear, shape: this.tear?.tear.shaped ? this.tear.tear : null,
+            beyondPx: this.tear ? EF_REACH_MAX_MM * pxPerMm : this.fireAt ? 0.6 * pxPerMm : 0, open, cast: ground !== this.tear, shape: this.tear?.tear.shaped ? this.tear.tear : null, project, edge: this.tear?.tear ?? null,
           });
         } catch (e) {
           console.error('burn marks failed', e);

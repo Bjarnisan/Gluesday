@@ -252,6 +252,8 @@ export interface LayerBase {
   burn?: BurnMap;
   /** What spilt cocoa left on it (model/spill.ts), in its own coordinates. Absent = clean. */
   spill?: SpillMap;
+  /** Holes poked through it (model/pokes.ts), in its own coordinates. Absent = none. */
+  pokes?: import('./pokes').Pokes;
   /** It was thrown away and fetched back from the desk (model/fromDesk.ts): torn, one part only, or crumpled. */
   fromDesk?: import('./fromDesk').FromDesk;
   /** Where it reaches over the card's edge: cut off there, or left to stick out. Absent = as the card says (Background.overEdge). */
@@ -1130,6 +1132,8 @@ export interface Project {
   burn?: BurnMap;
   /** What spilt cocoa left on the card itself (model/spill.ts, canvas px). Absent = clean. */
   spill?: SpillMap;
+  /** Holes poked through the card itself (model/pokes.ts, canvas px). Absent = none. */
+  pokes?: import('./pokes').Pokes;
   /** The card was crumpled and smoothed out again (crumple/record.ts): belongs to the sheet, so to all its pages. Absent = never. */
   crease?: CardCrease;
   /** Dry-fit moves kept with the card (DOC-089): where loose pieces sat when a move began. Capped at 200; absent = none. */

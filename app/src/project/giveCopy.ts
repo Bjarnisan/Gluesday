@@ -65,6 +65,7 @@ const CARRIED: Record<keyof Project, 'carry' | 'leave'> = {
   peels: 'carry',
   burn: 'carry',
   spill: 'carry',
+  pokes: 'carry',
   crease: 'carry', // without the pieces that fell off (CREASE_CARRIED)
   editMode: 'carry',
   assets: 'carry', // only the ones the card uses, and only what ASSET_CARRIED lists of each
