@@ -8391,7 +8391,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: `app/src/craftbox/__tests__/stitches.test.ts`; sew a heart, a word and a button.
 - Evidence: `app/src/craftbox/` (stitches, thread, sewn). Missing: nothing sewn in real paper to compare; a sewn piece's edges barely lift.
 
-**DOC-NEW-1 · Poke holes through the card and what is glued on it** — *Partly met* · user
+**DOC-290 · Poke holes through the card and what is glued on it** — *Partly met* · user
 
 - Holes, the third choice of the Cut tool (key O): Pin, Awl, Pencil, Hole punch, one size. A click makes a hole, a drag a row. It goes through the pieces that lie there and through the card; what lies behind shows (table, cutting mat, inside page). Design: docs/HOLES.md.
 - A hole belongs to the sheet it is in: it moves, turns, is copied and deleted with it. "Take away" removes single holes; undo works on every step.
@@ -8400,14 +8400,14 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: `app/src/holes/__tests__/{make,through,mesh}.test.ts`; `node tests/holes/holeTool.mjs` (a first-time user's way through the tool); pictures with `node tests/holes/holePics.mjs`.
 - Evidence: `app/src/holes/`, `app/src/build/{pokePiece,tapeHoles}.ts`, `app/src/render/holeCard.ts`, `app/src/ui/viewport/holeTool.ts`. Missing: the punched dot does not fall on the desk; in 3D paper and photos the collar is painted, not bent; in 3D paper and photos of one page of a card that opens the table shows in the hole, not the inside page (the tool says so); no real close-up of an awl's hole to compare with.
 
-**SKL-NEW-1 · Skill decides how clean a hole is** — *Met* · user
+**SKL-075 · Skill decides how clean a hole is** — *Met* · user
 
 - Roundness, size, tears, flaps, a second try beside the first, and the spacing and line of a row. God-like is exact. No level locks a tool. The skill is kept with the hole.
 - Source: owner, 25 Dec 2026 (as above).
 - Check: `app/src/holes/__tests__/shape.test.ts` (cleaner with every level, exact at God-like) and `make.test.ts` (the row).
 - Evidence: `app/src/holes/{shape,make}.ts`.
 
-**NFR-NEW-1 · Holes are kept for later versions, and cost nothing when there are none** — *Met* · deduced
+**NFR-158 · Holes are kept for later versions, and cost nothing when there are none** — *Met* · deduced
 
 - `pokes` is versioned; the outline of version 1 is pinned by a test and a saved card with holes is in the samples test. A card without holes draws the same bytes as before.
 - Source: Deduced from "cards they save must open in every later version".
