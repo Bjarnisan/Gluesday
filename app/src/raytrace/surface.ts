@@ -7,7 +7,7 @@ import { feltTone } from '../three/material/paperTiles';
 import { TOOTH_CELLS } from '../three/material/textures';
 import { GLITTER_GLUE as GG } from '../three/render/markLook';
 import { AGE_WGSL } from './matter/age';
-import { SHARED_LAYERS } from './paper';
+import { BIT_FROM, BIT_FULL, SHARED_LAYERS } from './paper';
 import { FLAT } from './skin';
 import { SMOOTHED_WGSL } from './smoothed';
 
@@ -58,13 +58,15 @@ fn strandsAt(m: Mat, W: Weave, q: vec2f, seen: f32) -> vec2f {
   if (!W.own || W.b == 0.0) { return a; }
   return max(a, 0.85 * pTap(W.turn * q, W.mm * W.size, W.clouds, px).gb);
 }
-// (high: how far the grain stands up here, in standard deviations)
-fn withStrands(m: Mat, W: Weave, col: vec3f, light: f32, dark: f32, high: f32) -> vec3f {
+fn bigBitsAt(m: Mat, W: Weave, w: vec2f) -> f32 { if (!W.bits) { return 0.0; } return strandsAt(m, W, BIG_BITS * (W.grain * w) + vec2f(11.0, 23.0), 0.0).x; }
+const BIG_BITS = 0.5;
+// (high: how far the grain stands up here, in standard deviations. big: the tile again at twice the size, for the few bits of other paper that are half a mm broad)
+fn withStrands(m: Mat, W: Weave, col: vec3f, light: f32, dark: f32, high: f32, big: f32) -> vec3f {
   if (W.bits) {
     // grey board, as in the other views (three/material/paperTiles.ts BITS_GLSL): the palest are white bits, pale and dark at once is ochre, the darkest nearly black
     let pale = light / max(m.incl.x, 1e-3); let deep = dark / max(m.incl.y, 1e-3); let ochre = smoothstep(0.25, 0.55, min(pale, deep));
-    let c = mix(col, pow(max(col, vec3f(1e-4)), vec3f(0.75)), min(light, 1.0));
-    return mix(c, mix(mix(c, vec3f(0.78, 0.76, 0.70), smoothstep(0.64, 0.76, pale)), vec3f(0.42, 0.33, 0.18), ochre), 0.85) * (1.0 - 0.5 * smoothstep(0.68, 0.84, deep * (1.0 - ochre))) * mix(vec3f(1.0), m.fleck.rgb, dark * (1.0 - ochre)) * m.form.x * (1.0 + ${feltTone('greyboard')} * m.incl.y * clamp(high, -2.5, 2.5));
+    let c = mix(mix(col, pow(max(col, vec3f(1e-4)), vec3f(0.75)), min(light, 1.0)), vec3f(0.78, 0.76, 0.70), smoothstep(0.78, 0.84, big));
+    return mix(c, mix(mix(c, vec3f(0.78, 0.76, 0.70), smoothstep(${BIT_FROM}, ${BIT_FULL}, pale)), vec3f(0.42, 0.33, 0.18), ochre), 0.85) * (1.0 - 0.5 * smoothstep(0.68, 0.84, deep * (1.0 - ochre))) * mix(vec3f(1.0), m.fleck.rgb, dark * (1.0 - ochre)) * m.form.x * (1.0 + ${(0.6 * feltTone('greyboard')).toFixed(3)} * m.incl.y * clamp(high, -2.5, 2.5));
   }
   // (washi's strands are white bark, whatever the sheet is dyed: as Standard's, render/shaders/piece.ts lightC)
   return mix(col, select(pow(max(col, vec3f(1e-4)), vec3f(0.75)), 0.45 + 0.55 * col, W.own), min(light, 1.0)) * mix(vec3f(1.0), m.fleck.rgb, dark) * select(1.0, m.form.x, W.own) * (1.0 + select(0.0, ${feltTone('kraft')}, W.felt) * clamp(high, -2.5, 2.5));
@@ -294,7 +296,7 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
     // dye follows the fibre mass: more fibre is darker and more saturated, so the change is an exponent; white stays white
     let od = max(-log(max(dot(col, vec3f(0.2126, 0.7152, 0.0722)), 1e-3)), 0.35);
     col = pow(max(col, vec3f(1e-4)), vec3f(clamp(1.0 + q.dye / od, 0.5, 1.5)));
-    col = withStrands(m, weaveOf(m), col, q.light, q.dark, q.h.y);
+    col = withStrands(m, weaveOf(m), col, q.light, q.dark, q.h.y, bigBitsAt(m, weaveOf(m), p.xy + fract(m.fleck.w * vec2f(7.13, 13.7)) * 97.0));
     ns = normalize(nOut - vec3f(q.slope.xy, 0.0)); nd = normalize(nOut - vec3f(q.slope.zw, 0.0));
     alpha = min(1.0, sqrt(alpha * alpha * q.gloss * q.gloss + q.rest));
     // valleys are a little darker (the mean is 1, so the sheet as a whole is not); three/material darkens the room's light

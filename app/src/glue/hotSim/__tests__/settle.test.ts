@@ -161,7 +161,7 @@ describe('the slow shape in the background (GLU-166)', () => {
     expect(working()[0].asked[0].press).toBeDefined(); // (the stroke's slow shape is kept: only the press is made again)
   }, 60_000);
 
-  it('glue over the edge of a piece: the quick shape first, the slow one after it, and a dragged piece keeps the settled bead (GLU-NEW-1)', async () => {
+  it('glue over the edge of a piece: the quick shape first, the slow one after it, and a dragged piece keeps the settled bead (GLU-168)', async () => {
     const { buildHotLayerMap } = await import('../../strokes');
     const { overGroup, overJob } = await import('../over');
     const glue = [{ points: [[100, 100], [240, 100]] as [number, number][], widthMm: 3 }];

@@ -25,6 +25,8 @@ export interface CrashNoteInfo {
    * this saved card again by name.
    */
   savedCard: string | null;
+  /** The saved card had been changed again after the save and no autosave holds that: the note must not say nothing was lost. */
+  unsaved?: boolean;
   /** What the crashed session was working on (from its marker), when known. */
   sessionCard?: { name: string; layers: number } | null;
   /**

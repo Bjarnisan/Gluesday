@@ -273,6 +273,9 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     return f;
   }
 
+  protected override keepsParts(): boolean {
+    return false;
+  }
   protected override sceneKey(input: RenderInput, scale: number): unknown[] {
     return [...super.sceneKey(input, scale), this.pose?.key];
   }

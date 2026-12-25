@@ -1,6 +1,6 @@
 /**
  * Left tool strip + option flyouts (shape kind, tape kind, glue type & brush size...).
- * Keys: V H T S L P G J C (handled in ui/viewport/shortcuts.ts). OWNER: panels/viewport agent.
+ * Keys: V H T S L P G J C O (handled in ui/viewport/shortcuts.ts). OWNER: panels/viewport agent.
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore, type ToolId } from '../../state/store';
@@ -26,6 +26,8 @@ import { GlitterFlyout } from '../../glitter/ui/GlitterFlyout';
 import { GLITTER_TEXT } from '../../glitter/text';
 import { mm } from './format';
 import { CraftFlyout } from '../../craftbox/ui';
+import { CutChoice } from './CutChoice';
+import { HoleFlyout } from './HoleFlyout';
 import { TissuePick } from '../candle/CandleControls';
 import './panels.css';
 
@@ -35,7 +37,7 @@ export const TOOLS: { id: ToolId; word: string; icon: IconName; label: string; k
   { id: 'pan', word: 'Move view', icon: 'pan', label: 'Move view (pan)', key: 'H / Space' },
   { id: 'text', word: 'Letters', icon: 'text', label: 'Write & draw', key: 'T' },
   { id: 'shape', word: 'Shapes', icon: 'shape', label: 'Cut a paper shape', key: 'S' },
-  { id: 'lasso', word: 'Cut', icon: 'scissors', label: 'Freehand cut', key: 'L' },
+  { id: 'lasso', word: 'Cut', icon: 'scissors', label: 'Freehand cut, and poke holes', key: 'L / O' },
   { id: 'tape', word: 'Tape', icon: 'tape', label: 'Tape', key: 'P' },
   { id: 'glue', word: 'Glue', icon: 'glue', label: 'Glue smear brush', key: 'G' },
   { id: 'glitter', word: 'Glitter', icon: 'glitter', label: 'Glitter: glue, pour, blow', key: 'J' },
@@ -110,7 +112,6 @@ function LassoFlyout() {
   const color = useToolPrefs((s) => s.shapeColor);
   const handCursors = useToolPrefs((s) => s.handCursors);
   const cut = useToolPrefs((s) => s.lassoCut);
-  const setUi = useStore((s) => s.setUi);
   const tissue = useToolPrefs((s) => s.windowTissue);
   const set = useToolPrefs((s) => s.set);
   const pal = getStyle(styleId).palette;
@@ -119,19 +120,7 @@ function LassoFlyout() {
     <LevelScope id="flyout:lasso" title="Freehand cut" level="simple" chip="none">
       {/* (one choice: what is cut out, and of which colour) */}
       <Setting level="simple">
-      <ChoiceChips<'paper' | 'window' | 'card'>
-        ariaLabel="What you cut"
-        value={cut}
-        columns={2}
-        options={[
-          { value: 'paper', label: 'Paper', hint: 'A piece of coloured paper to glue on the card' },
-          { value: 'window', label: 'Window', hint: 'A hole in the card itself, with or without tissue paper behind it' },
-        ]}
-        onChange={(v) => {
-          set({ lassoCut: v });
-          setUi({ status: v === 'window' ? 'Window: draw a loop on the card, it becomes a hole in it.' : TOOL_HINTS.lasso });
-        }}
-      />
+      <CutChoice />
       {cut === 'card' ? null : cut === 'window' ? (
         <>
           <div className="pp-sub">Tissue paper behind it</div>
@@ -221,6 +210,7 @@ const FLYOUTS: Partial<Record<ToolId, { title: string; body: () => ReactNode; cl
   glue: { title: 'Glue brush', body: () => <GlueFlyout /> },
   text: { title: 'Write & draw', body: () => <TextFlyout /> },
   craft: { title: 'Craft box', body: () => <CraftFlyout />, reservePx: 460 },
+  hole: { title: 'Poke holes', body: () => <HoleFlyout />, reservePx: 330 },
   glitter: { title: GLITTER_TEXT.title, body: () => <GlitterFlyout />, className: 'gl-wide', reservePx: 560 },
 };
 
@@ -301,11 +291,13 @@ export function Toolbar() {
   const tool = useStore((s) => s.ui.tool);
   const [hidden, setHidden] = useState<ToolId | null>(null);
   const fly = FLYOUTS[tool];
+  // (poking holes is one of the things the Cut tool does: the strip has no button of its own for it, its ten places are taken)
+  const slot: ToolId = tool === 'hole' ? 'lasso' : tool;
   const theme = useUiTheme();
   const bar = useRef<HTMLDivElement>(null);
   useWordsFit(bar, theme);
   const pick = (id: ToolId) => {
-    if (tool === id && FLYOUTS[id]) setHidden(hidden === id ? null : id);
+    if (slot === id && fly) setHidden(hidden === id ? null : id);
     else {
       setHidden(null);
       setTool(id);
@@ -316,17 +308,17 @@ export function Toolbar() {
       {/* a board lying on the work surface (the work surface is a different level, UI-94) */}
       <PaperSheet seed="toolbar-board" className="bar-sheet bar-sheet-l" color="var(--ui-board)" edges={['straight', boardEdgeKind(theme), 'straight', 'straight']} amp={theme.edges.amp} />
       {TOOLS.map((t) => (
-        <div key={t.id} className={`tb-slot ${tool === t.id ? 'is-active' : ''}`}>
+        <div key={t.id} className={`tb-slot ${slot === t.id ? 'is-active' : ''}`}>
           <IconButton
             icon={t.icon}
             label={`${t.label} (${t.key})`}
-            active={tool === t.id}
+            active={slot === t.id}
             onClick={() => pick(t.id)}
           />
           <span className="tb-word" aria-hidden title={`${t.label} (${t.key})`} onClick={() => pick(t.id)}>
             {t.word}
           </span>
-          {tool === t.id && fly && hidden !== t.id && (
+          {slot === t.id && fly && hidden !== t.id && (
             <Flyout className={fly.className} reservePx={fly.reservePx}>
               <Panel title={fly.title} tone="note" actions={<IconButton icon="close" size="sm" label="Hide options (click the tool again to show)" onClick={() => setHidden(t.id)} />}>
                 {fly.body()}

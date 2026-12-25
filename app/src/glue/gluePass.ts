@@ -32,7 +32,7 @@ import { buildHotLayerMap, buildStrokeMap, settledHotMap, type HotStroke } from 
 import { hotMapStale, hotSettle, hotSettleKey, hotSimGeneration, hotSimReady, hotSlowReady, slowShapePending } from './hotSim/cache';
 import { assemblySeed, planTapeStrips, type TapeStrip } from './tapePlan';
 import { DUCT_FIB_MAX, DUCT_LONG_FIB_MAX, DUCT_WEFT_MM, TAPE_KIND_ID, cornerTapeFor, profileMips, tapeLongEdges, tapeProfile, tapeSpec, type TapeLongEdges, type TapeSpec } from './tapeLook';
-import { MAX_WRINKLES, tapeHand } from './tapeSkill';
+import { MAX_WRINKLES, tapeHand, tapeLoose } from './tapeSkill';
 import { tapeParts, tapePose } from './tapePose';
 import { seamInTopFrame, tapeOverlap, type StripFrame } from './tapeSeam';
 import { COPY_FS, COPY_VS, GLUE_VS, SEAM_FS, TAPE_VS, TENT_FINAL_FS, TENT_INIT_FS, TENT_JFA_FS, TENT_STIFF_FS, glueFS, tapeFS } from './shaders';
@@ -626,6 +626,7 @@ export function createGluePass(kit: GLKit): GluePass {
       .i('u_pattern', Math.max(0, Math.floor(spec.pattern)))
       .f('u_lift', spec.lift[0], spec.lift[1], spec.lift[2], spec.lift[3])
       .f('u_matte', spec.matte)
+      .f('u_loose', spec.loose ?? 0)
       .f('u_fold', spec.fold?.[0] ?? 0, spec.fold?.[1] ?? 0, spec.fold?.[2] ?? 0, spec.fold ? 1 : 0)
       .f('u_press', spec.press ?? 0)
       .f('u_part', part[0], part[1], part[2])
@@ -1018,6 +1019,7 @@ export function createGluePass(kit: GLKit): GluePass {
       try {
         const lift = layer.look.glue?.lift ?? 0.3;
         const spec = tapeSpec(layer.tape, Math.max(1, layer.lengthMm), Math.max(1, layer.widthMm), layer.color, layer.pattern, layer.seed, lift, tapeHand(layer.laid ? layer.laid.skill : effectiveDefault(ctx.project, 'skill')));
+        spec.loose = tapeLoose(layer.laid); // strips laid before have none
         const flat = mat3Mul(rl.layerMatrix, mat3Scale(ctx.pxPerMm, ctx.pxPerMm));
         // the hand's lay: a small turn, and now and then a pinch that sends the rest of the strip off at an angle (tapePose)
         const pose = tapePose(layer);
@@ -1118,6 +1120,9 @@ export function createGluePass(kit: GLKit): GluePass {
     },
 
     hasGlueDomes: (ctx: PassContext) => domes.has(ctx),
+
+    tapeSoFar: (ctx: PassContext) => [...(tapeFrames.get(ctx) ?? [])],
+    tapeFrom: (ctx: PassContext, laid: unknown) => void tapeFrames.set(ctx, [...(laid as StripFrame[])]),
 
     drawGlueDomes(ctx: PassContext) {
       const list = domes.get(ctx);

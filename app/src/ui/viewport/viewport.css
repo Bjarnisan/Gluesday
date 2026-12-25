@@ -82,6 +82,7 @@
 .vp-brush-dot { fill: #fffdf6; stroke: #2a2622; stroke-width: 0.8; }
 /* the stream of glitter while it is being poured: a wide translucent band along the drag, and the line of the drag */
 .vp-pour-stream { fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: 0.4; }
+.vp-holes circle { fill: rgba(20, 18, 16, 0.55); stroke: #fff; stroke-width: 1; }
 .vp-pour-spot { stroke: none; opacity: 0.4; }
 .vp-pour-line { fill: none; stroke: #fffdf6; stroke-width: 1.2; stroke-dasharray: 4 3; stroke-linecap: round; stroke-linejoin: round; }
 

@@ -6,7 +6,9 @@ complete ones.
 """
 from __future__ import annotations
 
+import functools
 import logging
+import os
 from pathlib import Path
 
 from . import config  # noqa: F401  (sets HF_HOME before huggingface_hub is imported)
@@ -64,6 +66,35 @@ def local_path(key: str) -> Path | None:
 
 def is_downloaded(key: str) -> bool:
     return local_path(key) is not None
+
+
+# Without a CUDA graphics card the small models answer about 6x (SAM) and 3x (BiRefNet) sooner, nearly as well.
+SMALL = {"sam2": "sam2_tiny", "birefnet": "birefnet_lite"}
+
+
+@functools.lru_cache(maxsize=1)
+def small_models() -> bool:
+    """Whether this computer uses the small models: CCC_AI_SIZE=small|large, else small when there is no CUDA."""
+    want = os.environ.get("CCC_AI_SIZE", "").strip().lower()
+    if want in ("small", "large"):
+        return want == "small"
+    import torch
+
+    return not torch.cuda.is_available()
+
+
+def wanted(key: str) -> str:
+    """The model this computer should have for a registry key (what download_models fetches)."""
+    return SMALL.get(key, key) if small_models() else key
+
+
+def pick(key: str) -> str:
+    """The model to load: the wanted one, or the other size while the wanted one is not downloaded and that one is (an
+    install from before the small models keeps working until download_models.py has run)."""
+    w = wanted(key)
+    if w == key or is_downloaded(w):
+        return w
+    return key if is_downloaded(key) else w
 
 
 def download(key: str) -> Path:

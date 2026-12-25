@@ -196,8 +196,9 @@ def _health_models() -> dict:
     )
     if not torch.cuda.is_available():
         gen_note = "Image generation needs a CUDA GPU. " + gen_note
-    sam_av = hub.is_downloaded("sam2")
-    mat_av = hub.is_downloaded("birefnet")
+    sam_key, mat_key = hub.pick("sam2"), hub.pick("birefnet")  # the small ones without CUDA
+    sam_av = hub.is_downloaded(sam_key)
+    mat_av = hub.is_downloaded(mat_key)
     return {
         "segment": {
             "available": sam_av,
@@ -207,7 +208,7 @@ def _health_models() -> dict:
             "warming": sam_av and (not WARMUP["segment"] or segment.sam2.loading
                                    or segment.sam2.state == "moving"),
             "ready": sam_av and segment.sam2.on_gpu,
-            "name": "SAM 2.1 Hiera-L" + (" + SAM 3" if sam3_present else " + Grounding DINO (text)"),
+            "name": ("SAM 2.1 tiny" if sam_key == "sam2_tiny" else "SAM 2.1 Hiera-L") + (" + SAM 3" if sam3_present else " + Grounding DINO (text)"),
             "note": " ".join(seg_note_parts),
             "text": text_backend != "none",
             "text_backend": text_backend,
@@ -219,7 +220,7 @@ def _health_models() -> dict:
             "warming": mat_av and (not WARMUP["matting"] or matting.birefnet.loading
                                    or matting.birefnet.state == "moving"),
             "ready": mat_av and matting.birefnet.on_gpu,
-            "name": "BiRefNet (general)",
+            "name": "BiRefNet lite" if mat_key == "birefnet_lite" else "BiRefNet (general)",
             "note": "Automatic subject cut-out; returns an anti-aliased mask (soft=true for a soft matte).",
             "error": matting.birefnet.error,
         },
@@ -575,13 +576,13 @@ def _warmup() -> None:
         WARMUP.update(segment=True, matting=True, done=True, seconds=0)
         return
     try:
-        if hub.is_downloaded("sam2"):
+        if hub.is_downloaded(hub.pick("sam2")):
             with vram.interactive():  # same stream as real requests -> its cuBLAS/cuDNN handles get created now
                 manager.ensure_gpu(segment.sam2, 0.2)
                 segment.warmup()
         WARMUP["segment"] = True
         pre = os.environ.get("CCC_PRELOAD", "matting")
-        if ("matting" in pre or "all" in pre) and hub.is_downloaded("birefnet"):
+        if ("matting" in pre or "all" in pre) and hub.is_downloaded(hub.pick("birefnet")):
             from PIL import Image
 
             from ai import matting

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { createProject } from '../../model/factory';
 import { foldCard } from '../../model/pages';
-import { isWhiteCard, whiten } from '../bare';
+import { blankCard, isWhiteCard, whiten } from '../bare';
 import { defaultOptions, planExport } from '../choices';
 import { messageCapMm } from '../paperDraw';
 
@@ -23,6 +23,13 @@ describe('whiten', () => {
     whiten(pic, fibre, light);
     expect(pic[0]).toBe(Math.round((100 * 255) / 230));
   });
+});
+
+it('the blank card has no holes: divided by one that has them, a hole would come out as bare paper with a halo', () => {
+  const p = createProject({ dpi: 150 });
+  p.pokes = { v: 1, list: [{ x: 50, y: 60, d: 6, t: 'punch', s: 1, n: 3 }] };
+  expect(blankCard(p).pokes).toBeUndefined();
+  expect(p.pokes.list).toHaveLength(1);
 });
 
 describe('which cards are white', () => {
