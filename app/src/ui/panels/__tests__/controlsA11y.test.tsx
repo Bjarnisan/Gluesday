@@ -237,6 +237,8 @@ describe('Layers tree (P39, P40, P42; LAYER_GROUPS 6.1)', () => {
     // the ▲ / ▼ buttons are out of the Tab order; one shortcut style; the panel's own action buttons stay in it
     expect(all).toContain('tabindex="-1" aria-label="Raise piece"');
     expect(h).toContain('aria-label="Duplicate (Ctrl+D)"');
+    // (CUT-110: its tooltip says that a copy is cut again)
+    expect(h).toContain('title="Duplicate (Ctrl+D): the copy is cut again by hand, so it is not an exact twin"');
     expect(h).toContain('aria-label="Bring forward (])"');
     expect(h).not.toMatch(/aria-label="Duplicate \(Ctrl\+D\)"[^>]*tabindex/);
   });

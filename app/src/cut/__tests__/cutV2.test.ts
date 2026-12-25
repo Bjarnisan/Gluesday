@@ -37,7 +37,7 @@ const jitter = (r: Ring) => {
 describe('the mark', () => {
   it('is on new pieces, reaches the cut, and a piece without it has none', () => {
     const p = createProject(), l = createShapeLayer(p, 'star');
-    expect(l.drawV).toBe(2);
+    expect(l.drawV).toBe(3);
     expect(resolveLook(p, l).cut.v).toBe(2);
     expect(resolveLook(p, l).glue.v).toBe(2); // (the glitter-glue curl and the slide on glossy paper are drawn the new way)
     delete l.drawV;

@@ -1458,12 +1458,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: UI motion design §2.7, gate G-C3 (design notes, not in repo); grep: no exact-copy command in `app/src`. Missing: Exact copy / Paste exact copy commands.
  Update 20 Dec (wired, not seen): rule logic in `app/src/state/recutRules.ts`; WIRED into the UI headlessly: `cloneLayer` (`ui/panels/layerOps.ts`) uses imperfectCopy by default (Duplicate, Paste, Alt-drag copy) and exactCopy for Ctrl+Shift+D / Ctrl+Shift+V (`ui/viewport/shortcuts.ts`); scale edits go through setScaleEdit (Properties Size slider, Width/Height, Straighten) and the scale/stretch drag holds cutScale and re-cuts once at release in the drag undo step (`ui/viewport/recutEdit.ts`, Viewport.tsx); Flip uses mirrorLayer. Tests: `app/src/state/__tests__/recutWiring.test.ts`. NOT seen: nobody has looked at it in the running app. Gaps: no grain field on the layer, so the grain quarter-turn flag of imperfectCopy (CUT-107) is computed but dropped; Shift-click on the Layers panel Duplicate button and a context-menu Exact copy item are not added (LayersPanel.tsx and the pinned flat-card menu tests were off limits); undo label for Paste exact copy / Exact copy is set by renaming the step.
 
-**CUT-110 · Copy commands explain themselves** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
+**CUT-110 · Copy commands explain themselves** — *Met* (owner: build order: L1-L3, UI design) · deduced
 
 - Copy commands explain themselves: Duplicate's hint says it is a hand-made copy with its own small differences; undo labels read 'Duplicate', 'Exact copy', 'Paste', 'Paste exact copy'; the status says e.g. 'Duplicated 3 pieces, each cut again by hand'.
 - Source: Deduced from U019 (18 Dec); UI motion design §2.7: The user should understand why copies differ.
 - Check: Menu hints, undo labels and status text.
-- Evidence: UI motion design §2.7 (design notes, not in repo); today: `app/src/ui/panels/layerOps.ts:46-65` undo label 'Duplicate' only. Update 20 Dec (partly wired, not seen): undo labels 'Exact copy' and 'Paste exact copy' and their status lines are set (`layerOps.ts`, `shortcuts.ts`; tested in `recutWiring.test.ts`). Missing: the Duplicate hint text, the 'each cut again by hand' status (existing tests pin 'Pasted 3 pieces'), and any menu entry for Exact copy.
+- Evidence: `ui/panels/layerOps.ts` (`DUPLICATE_HINT`, `copyStatus`), `LayersPanel.tsx`, `MenuBar.tsx`, `ContextMenu.tsx`; tests `groupOps`, `recutWiring`, `shortcutsGroups`, `controlsA11y`. Seen 25 Dec in headless Edge at 1280x720: tooltip on the Layers button and on the menu row, status 'Copied by hand: 1 piece, cut again, so not an exact twin'. 'Duplicate exactly' is in the right-click menu.
 
 **CUT-111 · Cut then first paste is a move** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
@@ -10548,7 +10548,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Source: Deduced from work log 3 §2: Calling getExtension mid-compile caused problems with parallel compile on ANGLE.
 - Check: Grep: all getExtension calls happen in renderer init before warmUp.
 - Evidence: `app/src/render/glkit.ts:40-44` (the main kit asks for its extensions in its constructor).
-- Missing: the 3D paper mode on the same context asks later, after the main kit has started compiling (`three/mode.ts:6`, `three/render/ThreeRenderer.ts:191`, `three/render/workDesk.ts:127`); no test or grep check holds the rule (the `getExtension` in `render/__tests__/glkit.test.ts` is a mock).
+- Missing: 25 Dec: the app's own ask (EXT_float_blend) is made in the main kit's constructor now (`render/__tests__/glkit.test.ts`); it cost 0 ms either way. three.js still asks for WEBGL_clip_cull_distance, WEBGL_multisampled_render_to_texture and WEBGL_render_shared_exponent when its renderer is made: the first waits for the compiles in flight (2.5 s right after start, 3D paper then stops the page about 1.9 s). Asking for it at the start instead, or never, made that stop 6.3 to 7.5 s (headless Edge, ANGLE D3D11, shader cache off, several runs), so it is left alone.
 
 **NFR-097 · Capture shaders use explicit LOD** — *Met* · deduced
 
@@ -10740,12 +10740,12 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: GPU timer measurement in the capture-B hand-over; if over, a decision is made.
 - Evidence: the capture stage `app/src/render/capture/CaptureStage.ts`; capture design (design notes, not in repo). Missing: No recorded compile and frame-cost numbers; gate scripts come in W1/W4. Partial 20 Dec: `app/tests/budget/budget.mjs` measures the whole static frame of the demo card (Clean is the default capture), a median 1.5 ms with CPU wall time plus a 1-px GPU readback; that includes everything, so Clean's own share is at most that, but the 0.5 ms GPU-timer median (EXT_disjoint_timer_query) of this row is not measured.
 
-**NFR-122 · Capture programs prefetched** — *Partly met* · deduced
+**NFR-122 · Capture programs prefetched** — *Met* · deduced
 
 - Capture-mode shader programs (including VHS and CRT) are compiled ahead (prefetched) so switching to them does not stall.
 - Source: Deduced from build order: build_plan D14 A-6: Shader compile stalls on mode switch.
 - Check: Switching to VHS/CRT shows no compile hitch; prefetch list includes their programs.
-- Evidence: opening the Light tab calls prefetchCapturePrograms (`ui/panels/scene/ScenePanel.tsx`, `engine/Engine.ts`), which compiles the idle list CAPTURE_IDLE_PROGRAMS_SRC (`render/capture/CaptureStage.ts`: marks, raster, video, native). Missing: the VHS and CRT screen looks draw with 'render-present-look' and 'render-present-view-look', which are not in that list and compile on first use (`render/Renderer.ts`, look.kind > 0); test 'VHS and CRT present-look programs are in the prefetch list' (`ui/panels/__tests__/capturePrefetch.test.ts`) is `it.fails` until they are.
+- Evidence: opening the Light tab calls prefetchCapturePrograms, which compiles CAPTURE_IDLE_PROGRAMS_SRC (`render/capture/CaptureStage.ts`), the two screen look programs included (`ui/panels/__tests__/capturePrefetch.test.ts`). Picked before they are there, the view draws the card without the look until then (`render/Renderer.ts`, lookSoon) and the page does not wait. 25 Dec, headless Edge, ANGLE D3D11, shader cache off: longest stop when VHS is first picked 3064 ms before, 67 ms with the Light tab opened first, 11 ms picked at once.
 
 **NFR-123 · VHS and CRT budget** — *Partly met* (owner: build order: capture C, W4) · deduced
 
@@ -11818,3 +11818,16 @@ Carried by: UI-124.
 - Source: owner, 25 Dec: "it should also try out a different model for selecting in a photo for cut-out since the current one is too slow for any decent user experience", "it's super slow on the arm pc".
 - Check: on a computer without CUDA, open a photo and click: an answer within about 4 s for the first photo.
 - Evidence: 25 Dec, on the owner's ARM computer: first photo 15.7 to 3.4 s, next photos 18 to 2.3 s, automatic subject 30 to 11 s; `backend/tests/sizes_test.py`; with CUDA here the same masks on the five sample photos. Next: the NPU.
+
+**NFR-NEW-1 · A restart of the graphics card does not stop a photo** — *Met* · deduced
+
+- While the photo window is at work (laying the card out, its small pictures, or the photo before any light), a restart of the graphics card makes it begin again by itself, once. The second time it says "The graphics card was restarted while the photo was being taken. Try again." A photo that already has a picture keeps it, as before.
+- Source: NFR-100; backlog of 25 Dec.
+- Check: `src/raytrace/photo/__tests__/restart.test.ts`; in the browser, lose the studio's WebGL context (WEBGL_lose_context) just after "Take the photo".
+- Evidence: 25 Dec: the five new tests failed before and pass now; in headless Edge the same loss gave "No photo this time" before and the finished photo now. Not tried: a real driver restart.
+
+**CUT-NEW-1 · Nothing hangs by a hair** — *Met* (deduced: paper that thin lets go)
+
+- A tag or sliver joined to its piece by less than 0.2 mm of paper, small (at most 2.5 mm² and 3 % of the piece) and wider beyond the neck than at it, is not part of the piece. Sharp points, holding necks and parts of the picture stay.
+- Check: `cut/__tests__/hanging.test.ts`.
+- Evidence: `cut/snips.ts` `dropHanging`, scissors only, pieces with `drawV` 3 (older cards cut as before). 25 Dec: 1544 Daycare cuts of the shapes in `cut/__tests__/crowd.ts`, 4 with such a place before, 1 after. Seen as outlines only, not on a rendered card.

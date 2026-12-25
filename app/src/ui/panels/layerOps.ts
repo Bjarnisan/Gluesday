@@ -42,10 +42,13 @@ const chainRoot = new Map<ID, number>();
 
 export type CopyMode = 'imperfect' | 'exact';
 
+/** What the Duplicate commands say of themselves (CUT-110). */
+export const DUPLICATE_HINT = 'the copy is cut again by hand, so it is not an exact twin';
+
 /** The status line after a copy (CUT-110): says why copies differ. */
 export function copyStatus(n: number, exact: boolean): string {
   const pieces = n === 1 ? '1 piece' : `${n} pieces`;
-  return exact ? `Copied exactly: ${pieces}, identical to the original` : `Copied by hand: ${pieces}, slightly different`;
+  return exact ? `Copied exactly: ${pieces}, identical to the original` : `Copied by hand: ${pieces}, ${n === 1 ? 'cut again, so not an exact twin' : 'each cut again, so not exact twins'}`;
 }
 
 /**

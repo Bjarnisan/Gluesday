@@ -5,6 +5,7 @@
  * accelerators.
  * OWNER: UI theme agent.
  */
+import { DUPLICATE_HINT } from '../panels/layerOps';
 import { openSnowflake } from '../../snowflake/ops';
 import { foldItems } from '../pages/pageMenu';
 import { useEffect, useRef, useState } from 'react';
@@ -131,7 +132,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'sep1', label: '', separator: true },
         // (these keys are handled by the viewport shortcuts; the menu only labels them)
         { id: 'pastephoto', label: 'Paste photo from clipboard', icon: 'image', action: () => void A.pastePhotoFromClipboard(), hint: 'Copy a picture in any app, then paste it here (or press Ctrl+V on the card)' },
-        { id: 'dup', label: 'Duplicate', icon: 'duplicate', accel: 'Ctrl+D', action: A.duplicateSelection, disabled: selCount === 0 },
+        { id: 'dup', label: 'Duplicate', icon: 'duplicate', accel: 'Ctrl+D', action: A.duplicateSelection, disabled: selCount === 0, hint: `Another one like it: ${DUPLICATE_HINT}` },
         { id: 'del', label: 'Delete', icon: 'trash', accel: 'Del', action: A.deleteSelection, disabled: selCount === 0 },
         { id: 'sep2', label: '', separator: true },
         // groups: Group and Ungroup always (greyed, with the reason), then what the pick can do with its group

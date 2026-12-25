@@ -537,6 +537,70 @@ export function nearestOnRing(pts: readonly Vec2[], x: number, y: number): Vec2 
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// What hangs by almost nothing comes off
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Paper thinner than this (mm) does not hold what is beyond it, if that is wider than the place itself. */
+const NECK_MM = 0.2;
+/** The most (mm2, and share of the piece) that comes off with a neck: a crumb or a tag, never a part of the picture. */
+const CRUMB_MM2 = 2.5, CRUMB_SHARE = 0.03;
+/** The longest way round (mm) a crumb's edge is followed. */
+const CRUMB_EDGE_MM = 30;
+
+/**
+ * A tag, or a sliver between two marks of the blade, sometimes hangs on by a hair of paper, where the real thing would
+ * be on the floor. Returns the ring (px, a piece's outer edge) without what is beyond such a neck: a point of the edge
+ * all but touching another stretch of it, with paper between, and beyond it something small that is wider than the neck
+ * (so the tip of a sharp point stays). The same ring when there is none.
+ */
+export function dropHanging(ring: Ring, pxPerMm: number): Ring {
+  let out = ring;
+  for (let round = 0; round < 12; round++) {
+    const next = dropOne(out, pxPerMm);
+    if (!next) break;
+    out = next;
+  }
+  return out;
+}
+
+function dropOne(ring: Ring, mm: number): Ring | null {
+  const n = ring.length;
+  if (n < 8) return null;
+  const whole = signedArea(ring), neck = NECK_MM * mm, far = CRUMB_EDGE_MM * mm;
+  const most = Math.min(CRUMB_MM2 * mm * mm, CRUMB_SHARE * Math.abs(whole));
+  for (let i = 0; i < n; i++) {
+    const p = ring[i];
+    // forward along the edge from p: the side [p .. ring[j], foot] is what would come off
+    let walked = 0, area2 = 0;
+    for (let k = 1; k < n - 1; k++) {
+      const a = ring[(i + k) % n], before = ring[(i + k - 1) % n];
+      walked += Math.hypot(a[0] - before[0], a[1] - before[1]);
+      if (walked > far) break;
+      // (the area about p, edge by edge: no points collected until a neck is found)
+      if (k > 1) area2 += (before[0] - p[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (before[1] - p[1]);
+      const b = ring[(i + k + 1) % n];
+      const ex = b[0] - a[0], ey = b[1] - a[1], l2 = ex * ex + ey * ey;
+      const t = l2 > 0 ? clamp01(((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / l2) : 0;
+      const qx = a[0] + ex * t, qy = a[1] + ey * t;
+      const d = Math.hypot(qx - p[0], qy - p[1]);
+      if (d > neck) continue;
+      const round = walked + Math.hypot(qx - a[0], qy - a[1]);
+      if (round < Math.max(0.9 * mm, 5 * d)) continue;
+      const beyond = 0.5 * (area2 + (a[0] - p[0]) * (qy - p[1]) - (qx - p[0]) * (a[1] - p[1]));
+      // (turning the same way as the piece: paper, not a gap of waste)
+      if (beyond * whole <= 0 || Math.abs(beyond) > most) continue;
+      if ((2 * Math.abs(beyond)) / round < Math.max(1.8 * d, neck)) continue;
+      const kept: Ring = [p];
+      if (t > 1e-6 && t < 1 - 1e-6) kept.push([qx, qy]);
+      else if (t <= 1e-6) kept.push(a);
+      for (let m = i + k + 1; m < i + n; m++) kept.push(ring[m % n]);
+      return kept.length >= 3 ? kept : null;
+    }
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Ring executor
 // ---------------------------------------------------------------------------------------------------------------
 

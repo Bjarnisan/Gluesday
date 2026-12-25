@@ -75,21 +75,21 @@ In order: what makes the finished card look more real, then faults, then ease of
 
 | What is missing | Where | Size | What the owner gets |
 |---|---|---|---|
-| After a graphics restart the photo window does not use the retry and wording that films use. A real driver restart was never tried. | raytrace/photo/ui/PhotoDialog.tsx, gpu/loss.ts | small | A photo that does not just stop |
-| The VHS and CRT screen looks are compiled on first use and can stall (NFR-122; a test marked as failing). | render/capture/CaptureStage.ts | small | No freeze when the look is picked |
-| 3D paper asks for a graphics extension late (NFR-096). | three/mode.ts, three/render | small | Fewer stalls at start |
-| Pieces printed as "silhouette" drop their marks in every view (seen 23 Dec, not re-checked). | build | small | Pen lines stay |
-| About 1 in 120 Daycare pieces has a sliver hanging by almost nothing. Needs a version mark. | cut/snips.ts | small | No impossible slivers |
+| **Done** (`team/next-small`): after a graphics restart the photo window begins again by itself, once, and the second time says so in the words films use (NFR-NEW-1). A real driver restart was never tried. | raytrace/photo/job.ts, gpu/loss.ts | small | A photo that does not just stop |
+| **Done** (`team/next-small`): the VHS and CRT screen looks are compiled ahead with the Light tab, and picked before that the card is shown without the look until it is there; picking VHS no longer stops the page for 3 s (NFR-122). | render/capture/CaptureStage.ts | small | No freeze when the look is picked |
+| **Partly** (`team/next-small`): our own late ask is now made at the start (it cost nothing). Left: opening 3D paper right after start stops the page about 2 s, when three.js asks for an extension of its own; asking for that one early made it 6 to 7 s (NFR-096). | three/mode.ts, three/render | middle | Fewer stalls at start |
+| **Not happening** (`team/next-small`, checked 25 Dec): a pen line drawn across a silhouette piece stays in Standard, 3D paper and Ray traced. Only the crayon experiment's `look.paper.marks`, which no button makes, is not drawn on such a piece. | build | small | Pen lines stay |
+| **Done** (`team/next-small`): a tag or sliver that hangs by less than 0.2 mm of paper comes off scissors cuts of pieces made from now on (`drawV` 3). Of 1544 Daycare cuts 4 had one before, 1 after (a slot in a letter that nearly closes, not a hanging piece). | cut/snips.ts | small | No impossible slivers |
 | On a card with a shape (seen 23 Dec, not re-checked): glue and glitter cross burnt holes, white specks at a burnt rim, standing hearts balance on their tips, no slit shadow. Start after `team/next-burnt`. | burn, three/scene3d | middle | Burnt shaped cards look right |
 | Holes: the punched dot does not fall on the desk, the collar is painted and not bent, 3D paper and photos show the table through one page of an open card, its PDF was never looked at (docs/HOLES.md). | holes | middle | Holes that look the same everywhere |
-| The picture gate of the normal view and its tape part are old and may no longer catch a fault. Look at old against new before saving anew. | app/tests/zoom | middle | Changes to the look are caught |
+| The picture gate of the normal view and its tape part are old and may no longer catch a fault. Look at old against new before saving anew. **Looked at, 25 Dec; not saved anew, the owner decides.** 76 of 175 fail (demo, edges, print, tape; the bare card is the same). All changes came on 23 Dec, before 1.0.0, and nothing has moved these pictures since. Each piece cut from its own spot of paper (`e980284e`, meant); quick hot glue like the slow one (`17b59252`, meant; tape); block letters round from Weekend crafter up (`7388c9c9`, meant); the torn rim's own course (`49e9d7c2`, meant; edges); Standard settles into the photo's pressed glue (`13c422d1`; tape). Look at the last one: a bare blob of hot glue lost its neck and tip and is now a smooth oval, which its commit does not say. Tape also differed from 21 to 23 Dec, kept on purpose (`1894c834`). | app/tests/zoom | middle | Changes to the look are caught |
 | Security notice: setuptools 78.1.0 to 78.1.1 in both lock files, then one AI run. Needs a download. | backend | small | A known hole closed |
 
 ### Easier to use
 
 | What is missing | Where | Size | What the owner gets |
 |---|---|---|---|
-| Copy commands do not say that a copy is cut again by hand (CUT-110). | ui/panels/layerOps.ts | small | Duplicate explains itself |
+| **Done** (`team/next-small`): the Duplicate button, the Edit menu and the right-click menu say in their tooltip that the copy is cut again by hand, so it is not an exact twin, and the status line after a copy says the same (CUT-110). | ui/panels/layerOps.ts | small | Duplicate explains itself |
 | Several pieces from one photo: no dragging them into another order, a word search is not split into pieces. ARM computer's files. | ui/ai | middle | "multiple selections from the same photo as separate items", finished |
 | Cutting mat buttons (close crosses, swatches, links) are not paper controls. ARM computer's files. | ui/ai | small | One look everywhere |
 | For keeps: a piece put back does not show its damage (DOC-177); the damage is worked out but nothing shows it. | desk/putBack.ts, fx | middle | A torn piece stays torn |

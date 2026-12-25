@@ -42,6 +42,9 @@ export class GLKit {
     this.parallelCompile = gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null;
     gl.getExtension('EXT_color_buffer_half_float');
     this.aniso = gl.getExtension('EXT_texture_filter_anisotropic') as { TEXTURE_MAX_ANISOTROPY_EXT: number } | null;
+    // (the 3D paper mode's, on this same context. three.js's own ask for WEBGL_clip_cull_distance stays where it is: enabled
+    // here, its shaders then compiled far slower, a 7 s stop instead of 2 s. Measured 25 Dec, NFR-096)
+    gl.getExtension('EXT_float_blend');
     // Unit quad (0,0)-(1,1) as two triangles, attribute location 0.
     const vao = gl.createVertexArray()!;
     gl.bindVertexArray(vao);
