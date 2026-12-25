@@ -5,6 +5,7 @@
  */
 import { eyePair, type CraftSpec } from './model';
 import { goldSprite } from './gold';
+import { mendSprite } from './goldMend';
 import { postSprite } from './postSprite';
 import { STITCH_MM } from './stitches';
 import { threadSprite } from './thread';
@@ -941,7 +942,7 @@ export function buildSprite(it: CraftSpec, pxPerMm: number, fine = 1): Sprite {
     case 'pin':
       return pin(it, pxPerMm);
     case 'gold':
-      return goldSprite(it, pxPerMm);
+      return it.mend ? mendSprite(it, pxPerMm) : goldSprite(it, pxPerMm);
     case 'post':
       return postSprite(it, pxPerMm);
     case 'pins':
