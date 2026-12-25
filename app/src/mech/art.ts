@@ -266,7 +266,7 @@ async function paint(project: Project, o: ArtOptions): Promise<Art | null> {
       g.globalCompositeOperation = plain ? 'source-atop' : 'source-in';
       g.setTransform(...mul(m, scaling(1 / s)));
       if (img) g.drawImage(img, 0, 0);
-      punchPart(g, ids.flatMap((id) => byId.get(id) ?? []), m);
+      punchPart(g, ids.flatMap((id) => byId.get(id) ?? []), m, project.canvas.dpi / 25.4);
       return { canvas: c, box: [x, y, w, h] };
     }
   });

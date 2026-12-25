@@ -4,6 +4,7 @@
  */
 import { decodeBurn, sampleBurn, type BurnMap } from '../model/burn';
 import type { Layer, Project, Vec2 } from '../model/types';
+import { holeRing, holeShape } from '../holes/shape';
 import { apply, inv, layerToCard, mul, type Mat } from './frames';
 
 const gone = (map: BurnMap | undefined, [x, y]: Vec2): boolean => {
@@ -12,10 +13,14 @@ const gone = (map: BurnMap | undefined, [x, y]: Vec2): boolean => {
   return sampleBurn(g, g.gone, x, y) > 0.5;
 };
 
+/** Is a hole poked here, wide enough that nothing holds on to its middle? */
+const poked = (l: Pick<Layer, 'pokes'>, [x, y]: Vec2, pxPerMm: number): boolean => !!l.pokes?.list.some((q) => Math.hypot(q.x - x, q.y - y) < 0.4 * q.d * pxPerMm);
+
 /** Is there no paper left at this spot of the card, in the card itself or in one of `layers`? */
 export function burntAt(p: Project, layers: readonly (Layer | undefined)[], at: Vec2): boolean {
-  if (gone(p.burn, at)) return true;
-  return layers.some((l) => !!l?.burn && gone(l.burn, apply(inv(layerToCard(l)), at)));
+  const k = p.canvas.dpi / 25.4;
+  if (gone(p.burn, at) || poked(p, at, k)) return true;
+  return layers.some((l) => !!l && ((!!l.burn && gone(l.burn, apply(inv(layerToCard(l)), at))) || (!!l.pokes && poked(l, apply(inv(layerToCard(l)), at), k))));
 }
 
 /**
@@ -36,10 +41,16 @@ export function edgeHolds(p: Project, layers: readonly (Layer | undefined)[], sp
  * Makes a cut-out picture see-through where its pieces are burnt. `toPicture` takes canvas px to the picture's px. A
  * picture is a copy of the card as drawn, so without this the table seen through a hole would move along with the part.
  */
-export function punchPart(g: OffscreenCanvasRenderingContext2D, layers: readonly Layer[], toPicture: Mat): void {
+export function punchPart(g: OffscreenCanvasRenderingContext2D, layers: readonly Layer[], toPicture: Mat, pxPerMm = 300 / 25.4): void {
   g.save();
   g.globalCompositeOperation = 'destination-out';
   for (const l of layers) {
+    for (const q of l.pokes?.list ?? []) {
+      g.setTransform(...mul(toPicture, layerToCard(l)));
+      g.beginPath();
+      holeRing(q, holeShape(q, { angle: l.grainAngle ?? 0, strength: 0.5 }), pxPerMm).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+      g.fill();
+    }
     if (!l.burn) continue;
     const map = decodeBurn(l.burn);
     const mask = new OffscreenCanvas(map.w, map.h);

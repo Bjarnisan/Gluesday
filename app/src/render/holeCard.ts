@@ -1,0 +1,206 @@
+/**
+ * The holes poked through the card itself (project.pokes, docs/HOLES.md), drawn over the card right after it: each hole is a small picture of its rim
+ * (holes/stamp.ts), all of them in one texture and one buffer. First what the push did to the paper, then the openings, through which the table (or
+ * the inside page of a card that opens) shows. Made on the first card that has holes; drawn by BurnCardPass, which keeps what lies under the card.
+ */
+import type { BurnMap } from '../model/burn';
+import { getPaperType } from '../model/papers';
+import type { Project } from '../model/types';
+import { rasterizeCoverage } from '../geometry/raster';
+import type { CardOutline } from '../cut/cardOutline';
+import { cardHoles, type CardHole } from '../holes/drawn';
+import { stampPaper } from '../holes/sheetOf';
+import { holeStamp, reachMm, type HoleStamp } from '../holes/stamp';
+import type { GLKit, Mat3 } from './glkit';
+
+const VS = `#version 300 es
+layout(location=0) in vec4 a_at;     // canvas px, texel
+uniform mat3 u_view;
+uniform vec2 u_size, u_atlas;
+out vec2 v_uv, v_card;
+void main() { v_uv = a_at.zw / u_atlas; v_card = a_at.xy / u_size; vec3 p = u_view * vec3(a_at.xy, 1.0); gl_Position = vec4(p.xy, 0.0, 1.0); }`;
+
+const FS = `#version 300 es
+precision highp float;
+in vec2 v_uv, v_card;
+uniform sampler2D u_rim;     // r: half of how it is lit, g: how much of it is the middle of the sheet, b: open, a: shade in the hole
+uniform sampler2D u_under, u_table;
+uniform int u_pass;          // 0 multiply (twice), 1 add, 2 the openings, 3 the inside page into them
+uniform float u_image;
+uniform vec2 u_targetSize;
+uniform vec3 u_core;
+layout(location=0) out vec4 o;
+void main() {
+  vec4 t = texture(u_rim, v_uv);
+  if (u_pass == 0) {
+    // (128 is "as it was": paper that nothing happened to keeps every bit)
+    float m = t.r * 255.0 / 256.0 * (1.0 - t.g);
+    if (abs(m - 0.5) < 0.003) discard;
+    o = vec4(vec3(m), 1.0);
+  } else if (u_pass == 1) {
+    if (t.g < 0.004) discard;
+    o = vec4(u_core * t.g * t.r * 2.0, 0.0);
+  } else {
+    if (t.b < 0.004) discard;
+    vec4 under = vec4(texture(u_under, gl_FragCoord.xy / u_targetSize).rgb, 1.0);
+    if (u_image > 0.5) {
+      under = any(greaterThan(abs(v_card - 0.5), vec2(0.5))) ? vec4(0.0) : texture(u_under, v_card);
+      under.rgb += (1.0 - under.a) * texture(u_table, gl_FragCoord.xy / u_targetSize).rgb;
+    }
+    // (a mix over the edge of the hole counts only what is open)
+    under.rgb *= 1.0 - min(1.0, t.a / max(t.b, 0.02));
+    o = u_pass == 3 ? under * t.b : vec4(under.rgb * t.b, t.b);
+  }
+}`;
+
+/** Texels for one mm at the best; less where there are very many holes, or very big ones. */
+const BEST = 36;
+const SIDE = 230;
+/** Texels for all holes together. */
+const ROOM = 5_000_000;
+const WIDE = 2048;
+/** Empty texels round each picture, so that no neighbour is seen in a small view. */
+const GAP = 4;
+
+interface Made {
+  map: BurnMap;
+  key: string;
+  tex: WebGLTexture;
+  vao: WebGLVertexArrayObject;
+  buffer: WebGLBuffer;
+  count: number;
+  size: [number, number];
+}
+
+const stamps = new WeakMap<object, { key: string; stamp: HoleStamp }>();
+
+/** One hole's picture at `k` texels a mm, its middle in the middle. Beside the card (`edge`, canvas px) nothing happens. */
+function stampOf(q: CardHole, k: number, thickMm: number, project: Project, edge: CardOutline | null, pxPerMm: number): HoleStamp {
+  const key = `${k}|${thickMm}|${project.background.paper.type}|${edge?.key ?? `${project.canvas.widthPx}|${project.canvas.heightPx}`}`;
+  const had = stamps.get(q.shape);
+  if (had?.key === key) return had.stamp;
+  const m = q.poke.m ?? [1, 0, 0, 1], far = reachMm(q.shape) * Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3]));
+  const n = Math.max(8, 2 * Math.ceil(far * k)), stamp = holeStamp(q.poke, q.shape, stampPaper(getPaperType(project.background.paper.type), thickMm), n, n, n / 2, n / 2, [m[0] * k, m[1] * k, m[2] * k, m[3] * k]);
+  const { x, y } = q.poke, r = far * pxPerMm, { widthPx: W, heightPx: H } = project.canvas;
+  if (edge || x - r < 0 || y - r < 0 || x + r > W || y + r > H) {
+    const at = k / pxPerMm, rings = edge?.rings ?? [[[0, 0], [W, 0], [W, H], [0, H]] as [number, number][]];
+    const paper = rasterizeCoverage(rings.map((e) => e.map(([u, v]): [number, number] => [(u - x) * at + n / 2, (v - y) * at + n / 2])), n, n);
+    for (let i = 0; i < n * n; i++) {
+      stamp.lit[i] = 1 + (stamp.lit[i] - 1) * paper[i];
+      stamp.core[i] *= paper[i];
+      stamp.shade[i] *= paper[i];
+    }
+  }
+  stamps.set(q.shape, { key, stamp });
+  return stamp;
+}
+
+export class HoleCardPass {
+  private made: Made | null = null;
+
+  constructor(private readonly kit: GLKit) {}
+
+  private make(map: BurnMap, project: Project, edge: CardOutline | null, pxPerMm: number): Made {
+    const key = edge?.key ?? '';
+    if (this.made?.map === map && this.made.key === key) return this.made;
+    this.free();
+    const holes = cardHoles(project, map.pokes!, map.fire ?? undefined);
+    const paper = project.background.paper, thick = paper.thicknessMm ?? getPaperType(paper.type).thicknessMm;
+    const all = holes.reduce((n, q) => n + (2 * reachMm(q.shape)) ** 2, 0);
+    const best = Math.min(BEST, Math.sqrt(ROOM / Math.max(1e-6, all)));
+    const pics = holes.map((q) => {
+      // (steps of a half: a hole more must not draw all others anew)
+      const k = 2 ** (Math.floor(2 * Math.log2(Math.min(best, SIDE / (2 * reachMm(q.shape))))) / 2);
+      return { q, k, stamp: stampOf(q, k, thick, project, edge, pxPerMm) };
+    });
+    const order = [...pics].sort((a, b) => b.stamp.h - a.stamp.h);
+    let x = GAP, y = GAP, row = 0;
+    const place = new Map<(typeof pics)[number], [number, number]>();
+    for (const s of order) {
+      if (x + s.stamp.w + GAP > WIDE) (x = GAP), (y += row + GAP), (row = 0);
+      place.set(s, [x, y]);
+      x += s.stamp.w + GAP;
+      row = Math.max(row, s.stamp.h);
+    }
+    const W = WIDE, H = Math.max(4, Math.ceil((y + row + GAP) / 4) * 4), data = new Uint8Array(4 * W * H), at = new Float32Array(24 * pics.length);
+    for (let i = 0; i < data.length; i += 4) data[i] = 128;
+    for (const [i, s] of pics.entries()) {
+      const [ax, ay] = place.get(s)!, { stamp: t, k, q } = s;
+      for (let v = 0; v < t.h; v++)
+        for (let u = 0; u < t.w; u++) {
+          const f = v * t.w + u, o = 4 * ((ay + v) * W + ax + u);
+          // (deep in the opening nothing is lit; near its edge a mix of the texels must not darken the paper)
+          data[o] = Math.min(255, t.lit[f] * 128);
+          data[o + 1] = 255 * t.core[f];
+          data[o + 2] = 255 * t.open[f];
+          data[o + 3] = 255 * t.shade[f] * t.open[f];
+        }
+      const half = (t.w / 2 / k) * pxPerMm, X = q.poke.x, Y = q.poke.y;
+      const c = [[X - half, Y - half, ax, ay], [X + half, Y - half, ax + t.w, ay], [X - half, Y + half, ax, ay + t.h], [X + half, Y + half, ax + t.w, ay + t.h]];
+      at.set([...c[0], ...c[1], ...c[2], ...c[2], ...c[1], ...c[3]], 24 * i);
+    }
+    const gl = this.kit.gl, vao = gl.createVertexArray()!, buffer = gl.createBuffer()!;
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, at, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    return (this.made = { map, key, tex: this.kit.texture({ width: W, height: H, data, mipmap: true }), vao, buffer, count: 6 * pics.length, size: [W, H] });
+  }
+
+  /**
+   * Over the card just drawn. `under`: what lay there before the card. `closed`: only what the push did to the paper, no opening (the views that cut
+   * the paper themselves). Leaves the blend function at premultiplied over.
+   */
+  draw(map: BurnMap, o: { project: Project; view: Mat3; pxPerMm: number; edge: CardOutline | null; under: WebGLTexture | null; targetSize: [number, number]; inside: WebGLTexture | null; open: boolean; closed: boolean }): void {
+    const gl = this.kit.gl, m = this.make(map, o.project, o.edge, o.pxPerMm);
+    if (!m.count) return;
+    const { core } = stampPaper(getPaperType(o.project.background.paper.type));
+    const p = this.kit.program('render-hole-card', VS, FS);
+    p.use()
+      .tex('u_rim', m.tex)
+      .tex('u_under', o.inside ?? o.under ?? m.tex)
+      .tex('u_table', o.under ?? m.tex)
+      .f('u_image', o.inside ? 1 : 0)
+      .mat3('u_view', o.view)
+      .f('u_size', o.project.canvas.widthPx, o.project.canvas.heightPx)
+      .f('u_atlas', ...m.size)
+      .f('u_targetSize', ...o.targetSize)
+      .f('u_core', ...core);
+    const pass = (n: number): void => {
+      p.i('u_pass', n);
+      gl.bindVertexArray(m.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, m.count);
+      gl.bindVertexArray(null);
+    };
+    gl.blendFuncSeparate(gl.DST_COLOR, gl.SRC_COLOR, gl.ZERO, gl.ONE);
+    pass(0);
+    gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
+    pass(1);
+    if (!o.closed) {
+      if (o.open) gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+      else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      pass(2);
+      if (o.open && o.inside) {
+        gl.blendFunc(gl.ONE, gl.ONE);
+        pass(3);
+      }
+    }
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  private free(): void {
+    if (!this.made) return;
+    const gl = this.kit.gl;
+    gl.deleteTexture(this.made.tex);
+    gl.deleteBuffer(this.made.buffer);
+    gl.deleteVertexArray(this.made.vao);
+    this.made = null;
+  }
+
+  dispose(): void {
+    this.free();
+  }
+}

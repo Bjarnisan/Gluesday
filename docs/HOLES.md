@@ -59,12 +59,12 @@ Two optional fields with the same shape, `model/pokes.ts`:
   piece goes: move, turn, resize, copy and delete need no code of their own.
 
 ```
-pokes: { v: 1, list: [{ x, y, r, t, s, n, a?, f?, b? }] }
+pokes: { v: 1, list: [{ x, y, d, t, s, n, m?, b? }] }
 ```
 
-`x y` middle, `r` radius the tool would make, `t` tool, `s` skill 0..1, `n` seed, `a` how the card was turned as seen
-from the sheet (radians), `f` stretch and flip of the sheet when it was made, `b: 1` seen from the back of the leaf.
-
+`x y` middle, `d` how wide the tool is (mm on the card), `t` tool, `s` skill 0..1, `n` seed, `m` how a step on the card lay in
+the sheet when the hole was made (2 x 2: turn, size, stretch and flip of the piece; absent = as the card), `b: 1` seen from
+the back of the leaf. All sheets one push went through share `n`.
 **`v` is a promise.** `holes/shape.ts` draws version 1 and is not changed any more once a release has it: a better hole
 is version 2 beside it. `holes/__tests__/shape.test.ts` pins the outline of some version 1 holes by number.
 The samples test reads a card with holes.

@@ -25,7 +25,7 @@ export function underImage(p: Project, ready: () => void): ImageBitmap | null {
   const page = seenThrough(p);
   if (!page || !hasHoles(p.burn)) return null;
   const content = p.opening!.parked[page];
-  const next = [p.id, page, content?.layers, content?.face.color, content?.face.imageAssetId, content?.burn, p.background.paper, p.lighting, p.styleId, p.background.shape];
+  const next = [p.id, page, content?.layers, content?.face.color, content?.face.imageAssetId, content?.burn, content?.pokes, p.background.paper, p.lighting, p.styleId, p.background.shape];
   if (next.length !== key.length || next.some((v, i) => v !== key[i])) {
     key = next;
     pending = make(p, page)

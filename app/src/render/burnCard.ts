@@ -6,7 +6,10 @@ import type { BurnMap } from '../model/burn';
 import { bakeCardBurn } from '../build/burnPiece';
 import type { CardOutline } from '../cut/cardOutline';
 import { rasterizeCoverage } from '../geometry/raster';
+import { cardHoles, stampHoles } from '../holes/drawn';
+import type { Project } from '../model/types';
 import type { GLKit, Mat3, RenderTarget } from './glkit';
+import { HoleCardPass } from './holeCard';
 
 const VS = `#version 300 es
 layout(location=0) in vec2 a_unit;
@@ -62,6 +65,10 @@ export class BurnCardPass {
   private under: RenderTarget | null = null;
   private image: { bmp: ImageBitmap; tex: WebGLTexture } | null = null;
 
+  /** The holes that were poked (project.pokes): how they are drawn, and the mask with them in it. */
+  private holes: HoleCardPass | null = null;
+  private holed: { map: BurnMap; tex: WebGLTexture } | null = null;
+
   constructor(private readonly kit: GLKit) {}
 
   /** `shape` undefined: any outline will do (the holes are the same for all). */
@@ -77,8 +84,18 @@ export class BurnCardPass {
     return this.baked;
   }
 
-  /** The card's burn as the flat picture has it: rgb is what it is multiplied by, a is how much is a hole. */
-  mask(map: BurnMap, widthPx: number, heightPx: number, pxPerMm: number, foil: boolean): WebGLTexture {
+  /** The card's burn as the flat picture has it: rgb is what it is multiplied by, a is how much is a hole. `project`: only for poked holes. */
+  mask(map: BurnMap, widthPx: number, heightPx: number, pxPerMm: number, foil: boolean, project?: Project): WebGLTexture {
+    if (map.pokes && project) {
+      if (this.holed?.map === map) return this.holed.tex;
+      if (this.holed) this.kit.gl.deleteTexture(this.holed.tex);
+      const k = Math.min(6 / pxPerMm, 1400 / Math.max(widthPx, heightPx)), w = Math.max(2, Math.round(widthPx * k)), h = Math.max(2, Math.round(heightPx * k));
+      const mul = map.fire ? bakeCardBurn(map.fire, w, h, k, pxPerMm * k, foil).mul : new Uint8ClampedArray(4 * w * h).fill(255);
+      if (!map.fire) for (let i = 3; i < mul.length; i += 4) mul[i] = 0;
+      stampHoles(cardHoles(project, map.pokes, map.fire ?? undefined), 0, 0, k, w, h, (at, open) => (mul[4 * at + 3] = Math.max(mul[4 * at + 3], 255 * open)));
+      this.holed = { map, tex: this.kit.texture({ width: w, height: h, data: new Uint8Array(mul.buffer), mipmap: true }) };
+      return this.holed.tex;
+    }
     return this.bake(map, widthPx, heightPx, pxPerMm, foil).mul;
   }
 
@@ -99,13 +116,17 @@ export class BurnCardPass {
   }
 
   /** Over the card just drawn. Leaves the blend function at premultiplied over. */
-  draw(map: BurnMap, o: { view: Mat3; widthPx: number; heightPx: number; pxPerMm: number; foil: boolean; light: readonly number[]; inside: ImageBitmap | null; /** Canvas px the fibres of a torn edge stand out beyond the card: gone with it. */ beyondPx: number; /** Nothing lies under the card: its holes are see-through. */ open?: boolean; /** The table's shadow follows the holes already (burntShape.ts). */ cast?: boolean; /** The outline of a card with a shape: beside it nothing is browned. */ shape?: CardOutline | null }): void {
+  draw(map: BurnMap, o: { view: Mat3; widthPx: number; heightPx: number; pxPerMm: number; foil: boolean; light: readonly number[]; inside: ImageBitmap | null; /** Canvas px the fibres of a torn edge stand out beyond the card: gone with it. */ beyondPx: number; /** Nothing lies under the card: its holes are see-through. */ open?: boolean; /** The table's shadow follows the holes already (burntShape.ts). */ cast?: boolean; /** The outline of a card with a shape: beside it nothing is browned. */ shape?: CardOutline | null; /** Asked for when holes were poked through the card. */ project?: Project; /** Its outline, straight, torn or cut. */ edge?: CardOutline | null }): void {
     const gl = this.kit.gl;
-    const b = this.bake(map, o.widthPx, o.heightPx, o.pxPerMm, o.foil, o.shape ?? null);
-    if (o.inside && this.image?.bmp !== o.inside) {
-      if (this.image) gl.deleteTexture(this.image.tex);
-      this.image = { bmp: o.inside, tex: this.kit.texture({ width: o.inside.width, height: o.inside.height, source: o.inside, mipmap: true }) };
+    if (map.pokes) {
+      if (map.fire) this.draw(map.filled ? { ...map.fire, filled: true } : map.fire, o);
+      if (o.inside) this.picture(o.inside);
+      const u = this.under;
+      if (o.project) (this.holes ??= new HoleCardPass(this.kit)).draw(map, { project: o.project, view: o.view, pxPerMm: o.pxPerMm, edge: o.edge ?? null, under: u?.textures[0] ?? null, targetSize: [u?.width ?? 1, u?.height ?? 1], inside: o.inside ? this.image!.tex : null, open: !!o.open, closed: !!map.filled });
+      return;
     }
+    const b = this.bake(map, o.widthPx, o.heightPx, o.pxPerMm, o.foil, o.shape ?? null);
+    if (o.inside) this.picture(o.inside);
     const len = Math.hypot(o.light[0], o.light[1]) || 1;
     const p = this.kit.program('render-burn-card', VS, FS);
     p.use()
@@ -139,6 +160,12 @@ export class BurnCardPass {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
 
+  private picture(bmp: ImageBitmap): void {
+    if (this.image?.bmp === bmp) return;
+    if (this.image) this.kit.gl.deleteTexture(this.image.tex);
+    this.image = { bmp, tex: this.kit.texture({ width: bmp.width, height: bmp.height, source: bmp, mipmap: true }) };
+  }
+
   private freeBaked(): void {
     if (!this.baked) return;
     this.kit.gl.deleteTexture(this.baked.mul);
@@ -148,6 +175,10 @@ export class BurnCardPass {
 
   dispose(): void {
     this.freeBaked();
+    if (this.holed) this.kit.gl.deleteTexture(this.holed.tex);
+    this.holed = null;
+    this.holes?.dispose();
+    this.holes = null;
     this.under?.dispose();
     this.under = null;
     if (this.image) this.kit.gl.deleteTexture(this.image.tex);
