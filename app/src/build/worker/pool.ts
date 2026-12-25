@@ -1,7 +1,7 @@
 /**
  * Pool of piece workers (module Web Workers running build/worker/pieceWorker.ts).
  *
- *  - size min(4, hardwareConcurrency - 1), spawned lazily (or early with warm()).
+ *  - size min(4, hardwareConcurrency - 1), up to 8 on processors with many cores, spawned lazily (or early with warm()).
  *  - one job per worker at a time; a central queue (so cancelled jobs never start and the load
  *    balances itself). Jobs may be pinned to a worker (phase 2 of a two-phase build needs the cut
  *    the worker kept) and may need resources (pictures, masks) that are sent once per worker and
@@ -431,9 +431,9 @@ let shared: PieceWorkerPool | null = null;
 /** null = automatic size; 0 = disabled (main thread builds). */
 let wanted: number | null = null;
 
-export function defaultPoolSize(): number {
-  const hc = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4;
-  return Math.max(1, Math.min(4, hc - 1));
+export function defaultPoolSize(hc = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4): number {
+  // (half of a processor with many cores: the browser, the graphics driver and the glue workers need theirs)
+  return Math.max(1, Math.min(8, Math.max(Math.min(4, hc - 1), hc >> 1)));
 }
 
 export function workersSupported(): boolean {

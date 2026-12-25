@@ -1109,6 +1109,9 @@ export function createGluePass(kit: GLKit): GluePass {
 
     hasGlueDomes: (ctx: PassContext) => domes.has(ctx),
 
+    tapeSoFar: (ctx: PassContext) => [...(tapeFrames.get(ctx) ?? [])],
+    tapeFrom: (ctx: PassContext, laid: unknown) => void tapeFrames.set(ctx, [...(laid as StripFrame[])]),
+
     drawGlueDomes(ctx: PassContext) {
       const list = domes.get(ctx);
       if (!list) return;

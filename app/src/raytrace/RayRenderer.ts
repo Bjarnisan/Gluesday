@@ -224,6 +224,9 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   }
 
   // ------------------------------------------------------------------ what the frame shows
+  protected override keepsParts(): boolean {
+    return false;
+  }
   protected override sceneKey(input: RenderInput, scale: number): unknown[] {
     return [...super.sceneKey(input, scale), this.generation];
   }
