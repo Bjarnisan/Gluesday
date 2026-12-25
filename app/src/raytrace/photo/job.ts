@@ -4,6 +4,7 @@
  */
 import { create } from 'zustand';
 import type { PixelImage } from '../../engine/renderModes';
+import { GpuLostError, redoIfLost } from '../../gpu/loss';
 import type { Left } from '../../mech/left';
 import { useMech } from '../../mech/state';
 import { asRectangle } from '../../model/cardShapes';
@@ -21,6 +22,7 @@ import { deviceOf } from './device';
 import { wordsFor } from './redraw/words';
 import type { Scene } from './redraw/real';
 import type { PhotoStudio } from './session';
+import { RESTARTED } from './take';
 
 export type QualityId = 'quick' | 'good' | 'best';
 /** `long`: pixels along the long side. `samples`: light samples for every pixel. */
@@ -94,7 +96,7 @@ const KEY = 'gluesday:photo';
 
 /** What went wrong, in our own words; what the browser says about it goes to the console. */
 const message = (e: unknown): string => {
-  if (e instanceof Error && e.name === 'Error') return e.message;
+  if (e instanceof GpuLostError || (e instanceof Error && e.name === 'Error')) return e.message;
   console.warn('photo:', e);
   return 'Something on this computer got in the way.';
 };
@@ -138,6 +140,33 @@ export function guessMs(q: QualityId, speed: number | null, most = Infinity): nu
   return speed ? READY_MS + (long * long * 0.75 * s.samples) / speed : null;
 }
 
+/** Opens a studio like the one that is (or is being) used: after a restart of the graphics card a new one is needed. */
+let reopen: (() => Promise<PhotoStudio>) | null = null;
+
+/** The studio there is, or a new one. */
+async function live(signal: AbortSignal): Promise<PhotoStudio> {
+  if (studio) return studio;
+  const s = await reopen!();
+  if (signal.aborted) {
+    s.close();
+    throw new DOMException('cancelled', 'AbortError');
+  }
+  if (get().shot) s.pose(get().shot!);
+  return (studio = s);
+}
+
+/** As films do (gpu/loss.ts): after a restart of the graphics card once more from the start, by itself; the second time says so. */
+const again = <T,>(job: () => Promise<T>, signal?: AbortSignal): Promise<T> =>
+  redoIfLost('photo', job, {
+    signal,
+    keep: true,
+    said: (e) => e instanceof Error && e.message === RESTARTED,
+    before: async () => {
+      studio?.close();
+      studio = null;
+    },
+  });
+
 /** The dialog opens: a photo under way or just taken is shown again, else the card as it is now is laid on the table. */
 export async function openPhoto(project: Project): Promise<void> {
   watched = true;
@@ -171,7 +200,9 @@ async function layOut(project: Project): Promise<void> {
     card = hung;
     void sketchAll(card);
     const { openStudio } = await import('./session');
-    const s = await openStudio(card, undefined, deskOf(card), get().shot, calendar ? {} : doors, calendar);
+    const laidOut = card;
+    reopen = () => openStudio(laidOut, undefined, deskOf(laidOut), get().shot, calendar ? {} : doors, calendar);
+    const s = await again(reopen);
     // (the calendar or the card was chosen meanwhile: that one is on its way)
     if (turn !== laid) return s.close();
     if (!watched) return s.close(), set({ phase: 'closed' });
@@ -229,10 +260,11 @@ const measure = (p: { speed: number; samples: number }): void => {
 
 /** Small pictures of all the angles, the chosen one first. */
 async function lookAround(): Promise<void> {
-  const s = studio, p = card;
-  if (!s || !p) return;
+  const p = card;
+  if (!studio || !p) return;
   try {
-    await only(async (signal) => {
+    await only((signal) => again(async () => {
+      const s = await live(signal);
       for (const a of angles()) {
         if (get().previews[a.id]) continue;
         const size = sizeOf(p, a, PREVIEW.long);
@@ -242,9 +274,9 @@ async function lookAround(): Promise<void> {
         if (things !== get().things || wall !== get().wall || take !== get().take) return;
         set((o) => ({ previews: { ...o.previews, [a.id]: px } }));
       }
-    });
+    }, signal));
   } catch (e) {
-    if ((e as Error).name !== 'AbortError' && studio === s) set({ phase: 'failed', note: message(e) });
+    if ((e as Error).name !== 'AbortError' && card === p) set({ phase: 'failed', note: message(e) });
   }
 }
 
@@ -312,8 +344,8 @@ export function chooseWall(wall: boolean): void {
 }
 
 export async function takePhoto(): Promise<void> {
-  const s = studio, p = card;
-  if (!s || !p || get().phase !== 'ready') return;
+  const p = card;
+  if (!studio || !p || get().phase !== 'ready') return;
   const angle = angles()[0], q = QUALITIES.find((x) => x.id === get().quality)!;
   const size = sizeOf(p, angle, angle.clean ? q.long : Math.min(q.long, deviceOf(p).long));
   enough = false;
@@ -321,9 +353,10 @@ export async function takePhoto(): Promise<void> {
   set({ phase: 'taking', picture: null, note: null, scene: { ...NO_MASKS, words: wordsFor(p, angle.clean) }, progress: { share: 0, leftMs: guess } });
   // (the computer should not fall asleep over it; a browser that does not know this just goes on)
   const awake = await (navigator as { wakeLock?: { request(k: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen').catch(() => null);
+  let partly: unknown;
   try {
     await only(async (signal) => {
-      const picture = await s.take(angle, { ...size, samples: q.samples, things: get().things, wall: get().wall, take: { n: get().take, words: wordsOn(p) } }, {
+      const picture = await again(async () => (await live(signal)).take(angle, { ...size, samples: q.samples, things: get().things, wall: get().wall, take: { n: get().take, words: wordsOn(p) } }, {
         signal,
         enough: () => enough,
         progress: (o) => {
@@ -331,7 +364,13 @@ export async function takePhoto(): Promise<void> {
         },
         look: (px) => set({ picture: px }),
         mask: (masks) => set((o) => ({ scene: { ...o.scene, ...masks } })),
-      });
+      // (part of the photo is there already: it is kept as it is, not begun again)
+      }).catch((e: unknown) => {
+        if (!get().picture) throw e;
+        partly = e;
+        return null;
+      }), signal);
+      if (!picture) throw partly;
       set({ phase: 'done', picture, progress: { share: 1, leftMs: 0 } });
       if (!watched) useStore.getState().setUi({ status: 'Your photo is ready: View > Take a photo…' });
     });
@@ -339,7 +378,7 @@ export async function takePhoto(): Promise<void> {
     if ((e as Error).name === 'AbortError') {
       set({ phase: studio ? 'ready' : 'closed', picture: null });
       // (the photo had stopped the small pictures: on with them)
-      if (studio === s && watched) void lookAround();
+      if (studio && card === p && watched) void lookAround();
     }
     else if (get().picture) set({ phase: 'done', note: `It stopped early (${message(e)}), but this much of the photo is yours.`.replace('.)', ')') });
     else set({ phase: 'failed', note: message(e) });

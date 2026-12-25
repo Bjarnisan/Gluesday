@@ -11771,3 +11771,10 @@ Carried by: UI-124.
 - Source: owner, 25 Dec: "it should also try out a different model for selecting in a photo for cut-out since the current one is too slow for any decent user experience", "it's super slow on the arm pc".
 - Check: on a computer without CUDA, open a photo and click: an answer within about 4 s for the first photo.
 - Evidence: 25 Dec, on the owner's ARM computer: first photo 15.7 to 3.4 s, next photos 18 to 2.3 s, automatic subject 30 to 11 s; `backend/tests/sizes_test.py`; with CUDA here the same masks on the five sample photos. Next: the NPU.
+
+**NFR-NEW-1 · A restart of the graphics card does not stop a photo** — *Met* · deduced
+
+- While the photo window is at work (laying the card out, its small pictures, or the photo before any light), a restart of the graphics card makes it begin again by itself, once. The second time it says "The graphics card was restarted while the photo was being taken. Try again." A photo that already has a picture keeps it, as before.
+- Source: NFR-100; backlog of 25 Dec.
+- Check: `src/raytrace/photo/__tests__/restart.test.ts`; in the browser, lose the studio's WebGL context (WEBGL_lose_context) just after "Take the photo".
+- Evidence: 25 Dec: the five new tests failed before and pass now; in headless Edge the same loss gave "No photo this time" before and the finished photo now. Not tried: a real driver restart.

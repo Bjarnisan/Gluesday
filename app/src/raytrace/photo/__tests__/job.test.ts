@@ -19,6 +19,7 @@ vi.mock('../session', () => ({
 }));
 vi.mock('../sketch', () => ({ flatCard: async () => ({ width: 1, height: 1, data: new Uint8Array(4), rect: [0, 0, 1, 1] }), sketch: () => ({ width: 1, height: 1, data: new Uint8Array(4) }), lightFrom: () => [-0.6, -0.4, 0.7] }));
 
+import { LOST_TEXT } from '../../../gpu/loss';
 import { createProject } from '../../../model/factory';
 import type { Project } from '../../../model/types';
 import { anglesOf } from '../camera';
@@ -88,14 +89,17 @@ describe('the photo window', () => {
     const p = createProject();
     await openPhoto(p);
     await tick();
+    // (once more by itself first; the second time it says so: restart.test.ts)
+    last().end(new Error(RESTARTED));
+    await tick();
     last().end(new Error(RESTARTED));
     await tick();
     expect(get().phase).toBe('failed');
-    expect(get().note).toBe(RESTARTED);
+    expect(get().note).toBe(LOST_TEXT.photo);
     h.gone = true;
     another(p);
     await tick();
-    expect(h.opened).toBe(2);
+    expect(h.opened).toBe(3);
     expect(get().phase).toBe('ready');
   });
 
