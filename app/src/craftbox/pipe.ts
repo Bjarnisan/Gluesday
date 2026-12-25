@@ -59,15 +59,15 @@ export function paintPipe(cv: Canvas, line: readonly P[], o: { sizeMm: number; c
   };
   // the packed middle: round, resting on the card along one line
   pts.forEach(([x, y], i) => {
-    const s = i * 0.5, low = o.lift(s), r = R * 0.62 * (1 - 0.4 * squashed(s, o.seed, o.slop));
+    const s = i * 0.5, low = o.lift(s), r = R * 0.52 * (1 - 0.4 * squashed(s, o.seed, o.slop));
     for (let q = 5; q >= 1; q--) {
-      const d = q / 5, round = Math.sqrt(1 - (d * d) * 0.92), k = 0.55 + 0.25 * round;
+      const d = q / 5, round = Math.sqrt(1 - (d * d) * 0.92), k = (0.55 + 0.25 * round) * (1 + 0.22 * noise(s * 2.3, q * 3.1, o.seed + 4));
       dot(x, y, r * d, low + R + r * round, [o.colour[0] * k, o.colour[1] * k, o.colour[2] * k], 0, 0, 0, 1, low + R * (1 - round));
     }
   });
   // the fur, the lowest first: each fibre from the wire outwards, round the whole of it
   const rand = rng(o.seed + 3);
-  const fibres = Array.from({ length: Math.round(total * 44) }, () => ({ at: rand() * (pts.length - 1), turn: rand() * 2 * Math.PI, long: 0.8 + 0.28 * rand(), lean: (rand() - 0.5) * (0.5 + 1.2 * o.slop), tone: 0.86 + 0.28 * rand() }))
+  const fibres = Array.from({ length: Math.round(total * 110) }, () => ({ at: rand() * (pts.length - 1), turn: rand() * 2 * Math.PI, long: 0.68 + 0.4 * rand(), lean: (rand() - 0.5) * (0.5 + 1.2 * o.slop), tone: 0.8 + 0.4 * rand() }))
     .sort((a, b) => Math.sin(a.turn) - Math.sin(b.turn));
   for (const f of fibres) {
     const i = Math.floor(f.at), t = f.at - i, j = Math.min(pts.length - 1, i + 1), [tx, ty] = along(i), s = f.at * 0.5;
@@ -80,7 +80,7 @@ export function paintPipe(cv: Canvas, line: readonly P[], o: { sizeMm: number; c
     const steps = Math.max(3, Math.ceil((len * Math.hypot(dx, dy) * ppm) / 1.2));
     for (let q = 1; q <= steps; q++) {
       const u = q / steps;
-      dot(x + dx * len * u * ppm, y + dy * len * u * ppm, 0.075 * (1 - 0.5 * u), o.lift(s) + R + up * len * u, c, 0.04, -ty * out * 0.7 * u, tx * out * 0.7 * u, 0.9);
+      dot(x + dx * len * u * ppm, y + dy * len * u * ppm, 0.08 * (1 - 0.55 * u), o.lift(s) + R + up * len * u, c, 0.04, -ty * out * 0.7 * u, tx * out * 0.7 * u, 0.75);
     }
   }
   // the two strands of wire, where they stick out of the ends

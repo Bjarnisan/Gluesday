@@ -123,7 +123,7 @@ function YarnKind(props: { value: 'cord' | 'wool' | 'pipe'; onChange: (v: 'cord'
       <ChoiceChips<'wool' | 'cord' | 'pipe'>
         ariaLabel="Kind of yarn"
         value={props.value}
-        columns={3}
+        columns={2}
         options={[
           { value: 'wool', label: 'Knitting wool', hint: 'Soft, fuzzy and plump.' },
           { value: 'cord', label: 'Cord', hint: 'A hard twisted string.' },

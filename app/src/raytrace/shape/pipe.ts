@@ -42,17 +42,17 @@ export function pipeMeshes(lines: readonly YarnLine[], look: { sizeMm: number; s
     const s = [0];
     for (let i = 1; i < at.length; i++) s.push(s[i - 1] + Math.hypot(at[i][0] - at[i - 1][0], at[i][1] - at[i - 1][1]));
     const total = s[s.length - 1];
-    tube(body, at, (k) => R * 0.42 * (1 - 0.4 * squashed(s[k], look.seed, slop)), 10);
+    tube(body, at, (k) => R * 0.55 * (1 - 0.4 * squashed(s[k], look.seed, slop)), 10);
     let i = 1;
-    for (let n = 0, all = Math.round(total * 150); n < all; n++) {
+    for (let n = 0, all = Math.round(total * 340); n < all; n++) {
       const d = (total * (n + rnd())) / all;
       while (i < at.length - 1 && s[i] < d) i++;
       const span = s[i] - s[i - 1] || 1, t = Math.min(1, Math.max(0, (d - s[i - 1]) / span));
       const from: V3 = add(at[i - 1], add(at[i], at[i - 1], -1), t), along = unit(add(at[i], at[i - 1], -1)), side = unit(cross([0, 0, 1], along)), up = cross(along, side);
       const turn = rnd() * 2 * Math.PI, flat = 1 - squashed(d, look.seed, slop), out = add([side[0] * Math.cos(turn), side[1] * Math.cos(turn), side[2] * Math.cos(turn)], up, Math.sin(turn) * flat);
-      const way = unit(add(out, along, (rnd() - 0.5) * (0.5 + 1.2 * slop))), long = R * (0.8 + 0.28 * rnd()), curl: V3 = [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5];
-      const line = [0.15, 0.55, 1].map((u): V3 => { const p = add(add(from, way, long * u), curl, 0.35 * u * u * R * 0.5); p[2] = Math.max(p[2], ground(p[0], p[1]) + 0.03); return p; });
-      tube(fur, line, (k) => [0.03, 0.022, 0.009][k], 3);
+      const way = unit(add(out, along, (rnd() - 0.5) * (0.5 + 1.2 * slop))), long = R * (0.72 + 0.34 * rnd()), curl: V3 = [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5];
+      const line = [0.15, 0.55, 1].map((u): V3 => { const p = add(add(from, way, long * u), curl, u * u * R * 0.3); p[2] = Math.max(p[2], ground(p[0], p[1]) + 0.03); return p; });
+      tube(fur, line, (k) => [0.024, 0.018, 0.007][k], 3);
     }
     for (const [end, before, k] of [[0, Math.min(at.length - 1, 8), 0], [at.length - 1, Math.max(0, at.length - 9), 1]] as const) {
       const stub = wireStub([at[end][0], at[end][1]], [at[before][0], at[before][1]], look.seed + k, slop);
