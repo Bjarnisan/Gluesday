@@ -3169,6 +3169,18 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 
 - A sewn word and a seam are thread of two plies, stitch by stitch as in the other views, down into the needle holes at both ends. Burnt work and the back of the card stay the picture. Yarn is as before.
 - Source: docs/BACKLOG.md, felt and stitches; references 11 cross-stitched bookmark, 24 stitched tags (both real).
+
+**RND-NEW-5 · New stitches lie flat and are as good as the hand** — *Partly met* (owner: skill also sets how good the material is) · deduced
+
+- Thread sewn from now on (`sewV: 2`; a sewn word or line, and a piece held with stitches): pulled flat from hole to hole, small dark needle holes with the outline of the Holes tool's pin (an awl's, torn, below Weekend crafter; a pale rim only there). The hand sets the thread: about 2 mm wool at Daycare, 1.45, 1, 0.6, 0.55 mm at God-like; an end stands out of a hole now and then below Weekend crafter. A thickness a card gives its thread stays. Sewing saved without the mark is drawn as before, in all three views.
+- The millimetres are a guess: the real photos (references 11 and 24) give only thread against stitch length, about 0.1 to 0.25. A seam has no thickness of its own to set.
+- Source: the coordinator's round after the owner's "sew" requests; Test: `craftbox/__tests__/threadV2.test.ts` (old sprites pinned by number; flatter, holes unmoved, thickness by hand). `project/__tests__/samples/sew-v2.gluesday`. Seen 25 Dec: five levels in Standard and in a photo; an unmarked card's Standard export differs from before in 0 of 12.6 million values.
+
+**RND-NEW-6 · In a photo a silver foil by a window is not one white patch** - *Partly met* · deduced
+
+- What a pale foil mirrors has darker things in it (frames, wall, furniture, by direction); its creases, colour and roughness are as before, and gold and red foil are untouched. Change in photos only.
+- Seen 25 Dec by day: mean brightness of a silver circle from above 189 to 164 of 255, share at 225 and up 28 % to 21 %.
+- Evidence: raytrace/matter/body.ts `BODY_BOUNCE`. No test of its own.
 - Check: raytrace/__tests__/stitches.test.ts; a photo of a sewn word and a seam by day and by lamp.
 - Evidence: shape/stitches.ts, shape/yarn.ts `THREAD`. Seen 25 Dec by day and by lamp: a sewn word, a running stitch and a cross stitch seam read as thread, no longer as lumps of clay; a card with yarn and no stitches came out pixel for pixel as before; a card with seven sewn stars and three words took 48 s instead of 39 s (one run each, +23 %). Missing: the thread is fatter and arches higher than on the real cards (both shared with the other views), the holes are less crisp, burnt work, the back of a card and a sewn button stay as they were.
 

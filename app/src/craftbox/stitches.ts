@@ -13,6 +13,18 @@ export const SEAM_ROOM_MM = 20;
 export const STITCH_MM = 3.6;
 export const SEAM_THREAD = '#b3262c';
 export const SEAM_THREAD_MM = 0.85;
+/**
+ * Version 2 of sewing (look.glue.sewV, CraftLayer.sewV): pulled flat, thinner, small crisp holes. The hand also sets what it sews with, at the five
+ * levels: thick wool, a thinner wool, embroidery thread, fine thread, the finest (measured by stitch length on references 11 and 24: 0.1 to
+ * 0.25 of it; the millimetres are a guess from the size of the cards).
+ */
+const BY_SKILL_MM = [2, 1.45, 1, 0.6, 0.55] as const;
+export function threadMm(skill: number): number {
+  const at = Math.min(1, Math.max(0, skill)) * 4, i = Math.min(3, Math.floor(at));
+  return Math.round(100 * (BY_SKILL_MM[i] + (BY_SKILL_MM[i + 1] - BY_SKILL_MM[i]) * (at - i))) / 100;
+}
+/** How loose the hand leaves it: 1 at Daycare (arching, much as in version 1), 0 from Weekend crafter up. */
+export const looseness = (skill: number): number => Math.min(1, Math.max(0, 1 - 2 * skill));
 
 export type P = [number, number];
 /** A point of a thread: place (mm) and height of its axis above what it lies on (mm). */
@@ -59,6 +71,8 @@ export interface SewSpec {
   r: number;
   /** A seam round a piece: corners need no hole of their own and nothing hangs out. */
   seam?: boolean;
+  /** Version 2: pulled flat. The holes land where they always did. */
+  flat?: boolean;
 }
 
 export function rng(seed: number): () => number {
@@ -184,6 +198,7 @@ export function sew(spec: SewSpec): Sewing {
   // what goes wrong stays small beside what is sewn: a word is still read, a little heart is still a heart
   const jit = Math.min(1.5 * slop ** 1.6, spec.room * 0.055);
   const wild = Math.min(1, spec.room / 18);
+  const loose = spec.flat ? looseness(skill) : 1, taut = spec.flat ? 0.4 + 0.6 * loose : 1;
 
   const hole = (p: P, share = 0.45): P => {
     for (const q of out.holes) if (Math.hypot(q.x - p[0], q.y - p[1]) < share) return [q.x, q.y];
@@ -240,7 +255,7 @@ export function sew(spec: SewSpec): Sewing {
     last = b;
     const nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L;
     // slack: the stitch bellies out sideways and stands off the paper
-    const slack = (rand() - 0.5) * 2 * Math.min(1.7 * slop ** 1.8, spec.room * 0.07) * Math.min(1, L / 4);
+    const slack = (rand() - 0.5) * 2 * Math.min(1.7 * slop ** 1.8, spec.room * 0.07) * Math.min(1, L / 4) * taut;
     const loop = rand() < slop ** 3 * 0.14 * wild ? 1 : 0;
     const wave = (rand() - 0.5) * slop * slop * 1.2 * wild;
     const n = Math.max(6, Math.min(28, Math.round(L * 5)));
@@ -249,7 +264,10 @@ export function sew(spec: SewSpec): Sewing {
       const t = i / n;
       const s = Math.sin(Math.PI * t);
       const off = s * slack * (1 + loop * 1.6) + Math.sin(2 * Math.PI * t) * wave;
-      const z = R * (-0.3 + 1.2 * smooth(0, 1.1, Math.min(t, 1 - t) * L)) + s * (slop * slop * 0.5 + loop * 1.4);
+      // (flat: out of one hole, down on the paper at once, and into the other; its middle rests a little pressed in)
+      const z = spec.flat
+        ? R * (-0.5 + 0.2 * loose + (1.25 - 0.05 * loose) * smooth(0, 0.5 + 0.6 * loose, Math.min(t, 1 - t) * L)) + s * (slop * slop * 0.5 * loose + loop * 1.4)
+        : R * (-0.3 + 1.2 * smooth(0, 1.1, Math.min(t, 1 - t) * L)) + s * (slop * slop * 0.5 + loop * 1.4);
       pts.push([lerp(a[0], b[0], t) + nx * off, lerp(a[1], b[1], t) + ny * off, z]);
     }
     out.stitches.push({ a, b, pts, seed: rand() * 100 });
@@ -283,6 +301,20 @@ export function sew(spec: SewSpec): Sewing {
   if (last) knot(last, 4 + 9 * slop);
   const N = out.stitches.length;
   if (!N) return out;
+  // a careless hand leaves an end standing out of a hole now and then
+  if (spec.flat && skill < 0.4) {
+    const more = rng(spec.seed + 991);
+    for (const s of out.stitches) {
+      if (more() > 0.4 * (0.4 - skill)) continue;
+      let [x, y] = s.b, dir = more() * 6.28;
+      const pts: P3[] = [[x, y, -0.2]];
+      for (let j = 1; j <= 5; j++) {
+        dir += (more() - 0.5) * 0.9;
+        pts.push([(x += Math.cos(dir) * 0.45 * (0.5 + wild)), (y += Math.sin(dir) * 0.45 * (0.5 + wild)), R * (0.7 + 0.8 * Math.sin((Math.PI * j) / 6))]);
+      }
+      out.extras.push({ pts, seed: more() * 100, fray: true });
+    }
+  }
 
   // loose ends that were never pulled through: at the two ends of the sewing, leading down and away
   const tails = spec.seam ? (skill < 0.15 ? 1 : 0) : skill < 0.15 ? 2 : skill < 0.4 ? 1 : 0;

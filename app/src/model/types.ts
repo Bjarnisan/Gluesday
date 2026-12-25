@@ -167,6 +167,8 @@ export interface GlueParams {
    * the edges down or leaves them standing up (glue/contact.ts pressedLift). Set when the Pressing slider is moved.
    */
   pressingV?: 2;
+  /** 'stitched' only: 2 = sewn flat, with thread as good as the hand (craftbox/stitches.ts). Set when Stitched is chosen; absent = as in 1.0.0. */
+  sewV?: 2;
   /** Never stored: from the layer's drawV (model/look.ts). Absent = glitter-glue curl and slide on glossy paper drawn as in 1.0.0. */
   v?: 2;
   /** White and glitter glue still wet: opaque and glossy. Absent = dried (the default at every skill level). */
@@ -515,6 +517,8 @@ export type CraftKind = 'cotton' | 'button' | 'eyes' | 'yarn' | 'pin' | 'thread'
 export type StitchKind = 'running' | 'back' | 'cross';
 
 export interface CraftLayer extends LayerBase {
+  /** Needle and thread: 2 = sewn flat, with thread as good as the hand. Absent = as in 1.0.0. */
+  sewV?: 2;
   kind: 'craft';
   /** Layer version. */
   v: 1;

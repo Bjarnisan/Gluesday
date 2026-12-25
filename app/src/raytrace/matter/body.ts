@@ -450,4 +450,10 @@ export const BODY_BOUNCE = /* wgsl */ `      gleam = min(vec3f(1.0), gMirror / m
       if (!fibresLet(p, wi, ng)) {
         thr *= max(col, vec3f(0.02)); wi = cosineDir(rand2(), ng); mirrored = vec3f(0.0); gleam = vec3f(0.0);
       } else { thr *= lensed; }
+/*?foil*/      // (a room is not one even brightness: a silver mirror by a window showed it as white over most of itself. What it mirrors has darker things
+      // in it, frames, wall and furniture, each in its own direction; the creases are as they were)
+      if (s.m > 0.5 && max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b)) < 0.12 * max(col.r, max(col.g, col.b))) {
+        let a = wi.xy / (max(wi.z, 0.0) + 0.3); let seen = sin(3.4 * a.x + 1.3) * sin(2.7 * a.y - 0.6) + 0.6 * sin(5.9 * a.x - 4.3 * a.y + 2.0);
+        thr *= mix(0.3, 1.0, smoothstep(-0.35, 0.25, seen));
+      }/*!*/
 `;
