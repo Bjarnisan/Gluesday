@@ -92,7 +92,6 @@ In order: what makes the finished card look more real, then faults, then ease of
 
 | What is missing | Where | Size | What the owner gets |
 |---|---|---|---|
-| "Update the web page with the results from performance optimization when it's done": before and after numbers. | review page | small | What the speed work gave |
 | The whole install on a new ARM computer is not tried. ARM computer. | start.ps1 | small | A first start that works |
 | "What about writing a native app in rust or something like that": answered, no full rewrite for now. Still to do: measure how much time cutting, tearing and glue flow take, then decide on Rust for those and an app window with its own icon. | cut, glue/hotSim | middle | An answer with numbers |
 | Six sticker faces, sticker outlines from a picture, accent pieces (GLU-103, AI-11, CUT-036); pressing makes no bubbles (GLU-034, 037). | sticker, render | middle | More stickers |
@@ -103,7 +102,6 @@ In order: what makes the finished card look more real, then faults, then ease of
 
 - The edge-shadow checks: `edgeao/profile` G6 and G7 measure the old pale shadow foot. Accept the darker shadow and set the limits to it, and retire the two one-time proofs?
 - Evening photos: the four evening lights now look much alike on a lying card. Is that right? (on the review page)
-- Pieces that lie over each other in a ring (a new tool): should it be built?
 - The NPU package has a licence of its own (not open source). Should other ARM users get it? Until then it stays out of start.ps1 and the repo.
 - At Daycare nearly every piece is loose. Is that wanted?
 - Should scraps on the desk be able to appear in saved pictures?
@@ -116,6 +114,8 @@ In order: what makes the finished card look more real, then faults, then ease of
 - The 33 GB image model (Z-Image-Turbo): off. Owner said: do not do it now; never start that download.
 - Photos of the owner's own paper (plain paper with a ruler): "Not now". Do not ask again.
 - Never merged: `exp/anything` (answer "No"; its leaf scan is share-alike), `exp/wide-tear`, `team/recreate` (traced from real photos, never push either), `team/ray-photo-black` (a trial).
+- Pieces that lie over each other in a ring (a new tool). Asked on the review page, owner, 25 Dec 20:33: "Not now, make the cards look more real first". Do not ask again.
+- The creases in foil stay. The owner could choose "Yes, but smoother" and chose "Yes, use the new foil".
 - "No" from the owner: blow on the card, scratch a hidden message, shake the card, walk inside the card, the card folds itself, a card you can plant.
 - "As it is now" (bending) and "As they are today" (pins by day). Envelope as a link: "No, only the file".
 
@@ -130,7 +130,7 @@ In order: what makes the finished card look more real, then faults, then ease of
 - Torn hairs, one-fold "roof" pieces and crushed card corners in photos.
 - A child's knife slips instead of tearing; small holes are snipped; clear tape never rubbed down has a faint veil.
 - Selection on a computer without NVIDIA is much faster (small models on the processor).
-- Moving a piece and typing are about twice as fast.
+- Moving a piece and typing are about twice as fast; the numbers are on the review page, as the owner asked.
 - Phone photos in HEIC open; drawings keep their colour; the crash note says what was not saved.
 
-Holes, several pieces, gold, post, glue on pieces and sewn thread are in main and on GitHub (71f93eeb). The long threads and the evening light are in `team/round-4`, not yet in main.
+Holes, several pieces, gold, post, glue on pieces and sewn thread are in main and on GitHub (71f93eeb). The long threads and the evening light too (33d56535).
