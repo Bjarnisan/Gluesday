@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { joinedRim } from '../../build/burnPiece';
 import { decodeBurn, emptyGrid, encodeBurn, normalizeBurn, sampleBurn } from '../../model/burn';
 import { blackStrip, holeFar, joinedGone, joinedScorch, lipMm } from '../meet';
 
@@ -54,5 +55,23 @@ describe('glued paper burns as one thicker sheet with the card', () => {
   it('keeps the mark of such a map through a file', () => {
     expect(normalizeBurn({ ...card(), met: 1 })!.met).toBe(1);
     expect(normalizeBurn(card())!.met).toBeUndefined();
+  });
+
+  it('on coloured paper goes black, brown, then the paper: never grey, never purple', () => {
+    const paper = [40, 110, 65];
+    let black = 0, own = 0;
+    for (let n = 0; n < 2000; n++) {
+      const d = new Uint8ClampedArray(paper), dist = (n % 50) * 0.06;
+      joinedRim(d, 0, { s: Float32Array.of(Math.max(0, 0.9 - dist)), dist: Float32Array.of(dist) }, 0, (n % 7) / 6, (n % 101) * 0.9, (n % 89) * 1.1);
+      const [r, g, b] = d, most = Math.max(r, g, b);
+      // (grey: a lit colour with next to no difference between its channels; purple: blue and red both above green)
+      expect(most < 40 || most - Math.min(r, g, b) > 0.15 * most).toBe(true);
+      expect(r > g && b > g).toBe(false);
+      if (most < 40) black++;
+      else if (g > r && g > 80) own++;
+    }
+    // (the control: there is black at the rim and the paper's own colour farther out, so the above looked at both)
+    expect(black).toBeGreaterThan(50);
+    expect(own).toBeGreaterThan(200);
   });
 });

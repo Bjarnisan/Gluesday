@@ -164,7 +164,7 @@ const RIM_BLACK = [26, 14, 8] as const, RIM_BROWN = [66, 38, 17] as const;
  * The rim of a hole in paper glued on the card (burn/meet.ts), as on real rims: a black line of 0.05 to 0.7 mm that all but vanishes in places, then
  * dark brown that fades into the paper's own colour (on green: olive), wide on the side where the flame stayed and next to nothing on the other.
  */
-function joinedRim(d: Uint8ClampedArray | Uint8Array, o: number, f: Field, k: number, wide: number, mx: number, my: number): void {
+export function joinedRim(d: Uint8ClampedArray | Uint8Array, o: number, f: Pick<Field, 's' | 'dist'>, k: number, wide: number, mx: number, my: number): void {
   const stayed = Math.min(1, Math.max(0, (noise01(mx, my, 61, 11, 2) - 0.3) * 2.2));
   const black = 0.05 + 0.65 * Math.max(0, noise01(mx, my, 62, 2.4, 2) - 0.2) * (0.6 + 0.8 * stayed), run = 0.15 + (0.35 + 0.8 * wide) * stayed * 1.4;
   const dist = f.dist[k] + 0.12 * (noise01(mx, my, 63, 0.5, 2) - 0.5);

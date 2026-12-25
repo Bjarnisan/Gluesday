@@ -73,6 +73,7 @@ export interface PaperMaterialOptions {
   lip?: number;
   /** The drawn template line beside the cut (needs `rawMm`). */
   trace?: { widthMm: number; wanderMm: number; bias: number; marker: boolean } | null;
+  burned?: boolean;
   /** 0..1: how freely ambient light reaches the back of a thin sheet (0 = lying on something, 1 = held up). */
   backLight?: number;
   /** false: the environment map lights the gloss only (the renderer adds the soft light itself). Default true. */
@@ -206,6 +207,7 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
         defines.P_RAW = '';
         uniforms.pRawMm = { value: o.rawMm };
       }
+      if (o.burned) defines.P_BURNED = '';
       if (o.rawMm && o.trace && side === 'front') {
         defines.P_TRACE = '';
         uniforms.pTrace = { value: new Vector4(o.trace.widthMm, o.trace.wanderMm, o.trace.bias, o.trace.marker ? 1 : 0) };
