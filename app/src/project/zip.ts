@@ -537,7 +537,11 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
 
   // the quick card's own note: kept as it is; quick/meta.ts reads it and trusts nothing in it
   if (isObj(json.quick) && json.quick.v === 1) p.quick = json.quick as { v: number };
+  // (the marks of new cards: `def` is a new card, a file has them only if it says so)
+  delete p.burnedAs;
+  delete p.edgeSeen;
   if (json.burnedAs === 2) p.burnedAs = 2;
+  if (json.edgeSeen === 1) p.edgeSeen = 1;
 
   if (isObj(json.assets)) {
     for (const [id, m] of Object.entries(json.assets)) {

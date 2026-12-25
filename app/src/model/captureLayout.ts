@@ -129,13 +129,15 @@ function aroundShape(s: CaptureSurround, c: CaptureSettings): CaptureSurround {
  * [L2][L4] THE geometry function. renderRect(), present(), the export size (ExportDialog), the editor overlay
  * extent and the tiler all read it. Canvas coordinates are unchanged: the card stays at [0,0,W,H].
  */
-export function captureLayout(cv: CaptureProjectView['canvas'], f: Finish, c: CaptureSettings, beyond?: { px: number }): CaptureLayout {
+export function captureLayout(cv: CaptureProjectView['canvas'], f: Finish, c: CaptureSettings, beyond?: { px: number; edge?: boolean }): CaptureLayout {
   const W = cv.widthPx;
   const H = cv.heightPx;
   // (`beyond`, model/cardShapes.ts beyondCard: the card has a shape, or pieces stick out of it this far)
   const over = beyond?.px ?? 0;
   const card: Rect = [-over, -over, W + over, H + over];
-  const surround = beyond ? aroundShape(captureSurround(f, c), c) : captureSurround(f, c);
+  // (nothing but a torn or fancy edge: where a look needs a full picture the card stays its rectangle, rather than a ragged dark rim)
+  const s = captureSurround(f, c), around = beyond ? aroundShape(s, c) : s;
+  const surround = beyond?.edge && (s !== 'none' || around === 'black') ? s : around;
   if (framingOf(c) === 'frame') {
     const r = fitAspect(card, frameAspect(c), FRAME_MARGIN);
     return { framing: 'frame', sceneRect: r, frameRect: r, imageRect: r, surround: surround === 'none' || surround === 'cut' ? 'black' : surround, border: null, presentAs: 'screen' };

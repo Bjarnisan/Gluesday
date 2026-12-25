@@ -1,6 +1,6 @@
 /** The browser side of an export: render the plan, put the picture together, encode it, hand it over. */
 import { FORMAT_EXT, SEND_LONG_PX, type ExportPlan } from './choices';
-import { hasShapeOrOver } from '../model/cardShapes';
+import { beyondCard, hasShapeOrOver } from '../model/cardShapes';
 import { MM_PER_INCH } from '../model/units';
 import { onPaper, trace, trimmed, type OnPaper } from './outlineDraw';
 import { shoot } from './shot';
@@ -40,7 +40,7 @@ async function picture(plan: ExportPlan, flatten: boolean, shrink: number): Prom
   const c = new OffscreenCanvas(w, h);
   const ctx = c.getContext('2d')!;
   // (a crumpled card, or one with a shape, can be see-through beyond its edge)
-  if (flatten || plan.place || (plan.project.crease?.edge !== 'cut' && !hasShapeOrOver(plan.project))) {
+  if (flatten || plan.place || (plan.project.crease?.edge !== 'cut' && !hasShapeOrOver(plan.project) && !beyondCard(plan.project))) {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, w, h);
   }

@@ -6,7 +6,7 @@ import { engine, layerMatrix, type Engine } from '../engine/Engine';
 import { createOffscreenEngine, type OffscreenEngine } from '../engine/offscreen';
 import { workingView } from '../engine/workingView';
 import { pieceSides } from '../build/pieceColour';
-import { asCut, asRectangle } from '../model/cardShapes';
+import { asCut, asRectangle, asStraight } from '../model/cardShapes';
 import { exportSize } from '../render/capture/caps';
 import { mat3Apply } from '../render/glkit';
 import { lightVector } from '../fx/overlay/paint';
@@ -161,7 +161,8 @@ export async function makeArt(project: Project, o: ArtOptions): Promise<Art | nu
 }
 
 async function paint(project: Project, o: ArtOptions): Promise<Art | null> {
-  const p = plain(asCut(project), o.onScreen);
+  // (over the window the pictures have the card's own torn edge; for a film it stays its rectangle)
+  const cut = asCut(project), p = plain(o.onScreen ? cut : asStraight(cut), o.onScreen);
   return withEngine(p, async (e) => {
     await e.whenIdle();
     const geo = geoOf(e, p);

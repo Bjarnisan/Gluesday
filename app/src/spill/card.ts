@@ -7,7 +7,7 @@ import { engine, layerMatrix } from '../engine/Engine';
 import { mat3Apply } from '../render/glkit';
 import { tapeOutline, tapePose } from '../glue/tapePose';
 import { cardGrid } from '../burn/actions';
-import { asRectangle } from '../model/cardShapes';
+import { asRectangle, asStraight } from '../model/cardShapes';
 import { allGone } from '../model/burn';
 import { layoutOf } from '../render/capture/caps';
 import { resolveLook } from '../model/look';
@@ -110,7 +110,7 @@ export async function readCard(widthPx: number): Promise<Card> {
   // (one picture per task: the window must answer between them)
   const shoot = async (layers: Layer[]) => {
     await yieldToMain();
-    return engine.exportCard(scale, { ...p, finish, layers });
+    return engine.exportCard(scale, asStraight({ ...p, finish, layers }));
   };
   const top = Math.max(0, ...burn.level.values());
   const levels: ImageBitmap[] = [];

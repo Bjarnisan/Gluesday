@@ -292,30 +292,46 @@ export function stickOutPx(p: Laid): number {
   return Math.round(short * (STEPS.find((v) => v >= need) ?? STEPS[STEPS.length - 1]));
 }
 
-type Laid = { canvas: Pick<Project['canvas'], 'widthPx' | 'heightPx' | 'dpi'> } & Partial<Pick<Project, 'background' | 'layers' | 'groups' | 'opening'>>;
-const rooms = new WeakMap<readonly Layer[], { bg: Background; canvas: Laid['canvas']; groups: Laid['groups']; room: { px: number } | undefined }>();
+type Laid = { canvas: Pick<Project['canvas'], 'widthPx' | 'heightPx' | 'dpi'> } & Partial<Pick<Project, 'background' | 'layers' | 'groups' | 'opening' | 'edgeSeen'>>;
+const rooms = new WeakMap<readonly Layer[], { bg: Background; canvas: Laid['canvas']; groups: Laid['groups']; seen: Laid['edgeSeen']; room: Beyond | undefined }>();
+/** `edge`: nothing but the card's edge itself asks for it (no shape, nothing sticking out). */
+export type Beyond = { px: number; edge?: true };
+/** Torn, burnt or fancy, on a card made since that is seen without a table too (Project.edgeSeen). */
+const ownEdge = (p: Partial<Pick<Project, 'background' | 'edgeSeen'>>): boolean => !!p.edgeSeen && !!p.background && p.background.edge !== 'clean';
 /**
- * The card is not simply its rectangle: it has a shape, or something sticks out of it. `px`: how much room that needs around it.
+ * The card is not simply its rectangle: it has a shape, something sticks out of it, or its edge is torn or fancy. `px`: how much room
+ * that needs around it.
  * Undefined: a card as ever.
  */
-export function beyondCard(p: Laid): { px: number } | undefined {
+export function beyondCard(p: Laid): Beyond | undefined {
   const { background: bg, layers, canvas } = p;
   if (!bg) return undefined;
-  if (!layers) return bg.shape ? { px: 0 } : undefined;
+  if (!layers) return bg.shape ? { px: 0 } : ownEdge(p) ? { px: 0, edge: true } : undefined;
   const had = rooms.get(layers);
-  if (had && had.bg === bg && had.canvas === canvas && had.groups === p.groups) return had.room;
-  const px = stickOutPx(p), room = bg.shape || px > 0 ? { px } : undefined;
-  rooms.set(layers, { bg, canvas, groups: p.groups, room });
+  if (had && had.bg === bg && had.canvas === canvas && had.groups === p.groups && had.seen === p.edgeSeen) return had.room;
+  const px = stickOutPx(p), room: Beyond | undefined = bg.shape || px > 0 ? { px } : ownEdge(p) ? { px, edge: true } : undefined;
+  rooms.set(layers, { bg, canvas, groups: p.groups, seen: p.edgeSeen, room });
   return room;
 }
 
 /** The card as a view shows it that knows rectangles only (until that view is built): without its shape, everything cut off at the edge. */
 export function asRectangle(p: Project): Project {
-  if (!hasShapeOrOver(p)) return p;
+  if (!hasShapeOrOver(p)) return asStraight(p);
   let r = plain.get(p);
-  if (!r) plain.set(p, (r = { ...p, background: plainCard(p.background), layers: p.layers.some((l) => l.overEdge) ? p.layers.map((l) => (l.overEdge ? plainPiece(l) : l)) : p.layers }));
+  if (!r) plain.set(p, (r = { ...p, edgeSeen: undefined, background: plainCard(p.background), layers: p.layers.some((l) => l.overEdge) ? p.layers.map((l) => (l.overEdge ? plainPiece(l) : l)) : p.layers }));
   return r;
 }
+/**
+ * The card as it is drawn where its torn or fancy edge cannot be seen without a table: a picture that cannot be see-through, paper, a
+ * film that lays its pictures over its own table. (A card with a shape keeps it. The same object every time.)
+ */
+export function asStraight(p: Project): Project {
+  if (!ownEdge(p)) return p;
+  let r = unseen.get(p);
+  if (!r) unseen.set(p, (r = { ...p, edgeSeen: undefined }));
+  return r;
+}
+const unseen = new WeakMap<Project, Project>();
 /** The card with its shape, but nothing sticking out of it: for a view that lays its own pictures exactly over the card. */
 export function asCut(p: Project): Project {
   if (p.background.overEdge !== 'out' && !p.layers.some((l) => l.overEdge === 'out')) return p;
