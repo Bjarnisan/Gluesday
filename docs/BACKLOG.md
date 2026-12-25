@@ -47,6 +47,7 @@ Felt and stitches in photos (off hold, the same words) come last on `team/next-m
 Owner, 25 Dec, on speed:
 - "Update the web page with the results from performance optimization when it's done": before and after numbers on the review site, once tested.
 - "What about writing a native app in rust or something like that": answered, no full rewrite for now (the graphics chip does the drawing and would get the same work). To measure first: how much time the calculations take (cutting, tearing, glue flow), and what is slow on the ARM PC itself. Then decide on Rust for those calculations only, inside today's program, and on an app window with its own icon.
+- "I asked the other machine to help with performance. You should deligate tasks to it": given to the ARM computer, 25 Dec: (1) before numbers there, the same actions as here; (2) does it get slower over time; (3) the "Very best" photo that looked stuck there and was closed: slow or a fault, is the shown time true, does Cancel answer; (4) branch `cloud/faster-start`: layout reads when a tab opens, splitting the main program chunk. It measures again when the speed work of `team/speed` is in main.
 
 After those: copying the six real cards again, then round 2 of the guessing game. The 33 GB model stays off: the owner said never to start that download. Waits for a decision: pieces that lie over each other in a ring.
 
