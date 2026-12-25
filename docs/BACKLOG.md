@@ -31,7 +31,7 @@ Rewritten 25 Dec from a check against the code and git (tests not run). The list
 | `team/next-thread` | Thread, wool and string that look real, then pipe cleaners (`team/next-pipe`) |
 | `team/next-glue-meet` | One line of hot glue over several pieces, and where it meets paper (GLU-165). Not now: quick and slow agree (GLU-164), glue with a piece on it near an edge (GLU-168) |
 | `team/next-small` | The small faults, and "Duplicate" that explains itself |
-| `team/next-burnt` | Realism: burnt card edges, hearts and pieces that follow the straight cut line, cracks, flaps, flakes and ash, curl in 3D paper, char in photos; crumpled and old paper, also in 3D paper |
+| `team/next-burnt` | Realism: burnt card edges, hearts and pieces that follow the straight cut line, cracks, flaps, flakes and ash, curl in 3D paper, char in photos; crumpled and old paper, also in 3D paper. Second round done (CUT-NEW-1): charred sides, brown on coloured paper, ash and cracks, a lifting edge. Left: the lift and its shadow in 3D paper, crumpled and old cards beside real paper, a child's burn against a crafter's |
 
 Thread realism (owner, 25 Dec about 21:15): "Can you also work on thread realism? You can look at knitting videos". On `team/next-thread`, before the pipe cleaners: every kind of thread (stitches, seams, yarn, cord, string), measured against frames from knitting and sewing videos (references stay out of the repo).
 

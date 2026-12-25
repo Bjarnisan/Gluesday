@@ -215,7 +215,7 @@ export function curlOf(fire: Fire, W: number, H: number, on: Iterable<ArrayLike<
   return { key, at };
 }
 /** How high a burnt edge stands where it stands highest, mm: the card's own on the table, a piece's past its glue. */
-export const RIM_LIFT = { card: 3.2, piece: 1.8 } as const;
+export const RIM_LIFT = { card: 2.6, piece: 1.6 } as const;
 const some = (x: number, y: number, seed: number, mm: number): number => Math.min(1, Math.max(0, 0.5 + 0.65 * fbm2D(x, y, seed, mm, 2)));
 /**
  * A burnt edge lifts (the side the flame was on shrinks): in long stretches and hardly in others, in short waves along those, the more and the
