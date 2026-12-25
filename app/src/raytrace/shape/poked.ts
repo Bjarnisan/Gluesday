@@ -5,11 +5,12 @@
  * their dents add up there. Runs on the finished scene of a card that lies flat, before it is folded or stood up.
  */
 import { COARSE, holeForm, normalsOf, type FormDetail, type HoleForm, type Limit, type Net } from '../../holes/form';
+import type { ShadeSheet } from '../../holes/shadeSheet';
 import type { PlacedHole, PlacedHoles } from '../../holes/whole';
 import { mulberry32 } from '../../util/random';
 import { paleFibres } from '../materials';
 import type { RtMaterial, RtMesh, RtScene } from '../scene';
-import { hair, Soup } from './edges';
+import { Soup } from './edges';
 import { feltColour } from './look';
 
 /** Triangles for all holes together, and for one of the finest. */
@@ -21,6 +22,8 @@ const SIDES = 96;
 const FIBRE_MM = 0.012;
 /** So many shades of graphite. */
 const GREYS = 24;
+/** Texels for the graphite of all holes together. */
+const GRAPHITE = 6_000_000;
 
 /** Farther than this from its middle a hole does nothing, mm. */
 const REACH = (h: PlacedHole): number => (2 * h.poke.d + 3.2) * Math.max(Math.hypot(h.m[0], h.m[1]), Math.hypot(h.m[2], h.m[3]));
@@ -139,7 +142,7 @@ const detailOf = (h: PlacedHole, share: number): FormDetail => {
 interface Laid { pos: Float32Array; nor: Float32Array; spots: (Spot | null)[] }
 
 export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtScene> {
-  const materials = rt.materials.slice(), all = [...holes].flatMap(([id, list]) => list.map((h) => ({ id, h })));
+  const materials = rt.materials.slice(), textures = rt.textures?.slice() ?? [], all = [...holes].flatMap(([id, list]) => list.map((h) => ({ id, h })));
   if (!all.length) return rt;
   const meshes = yield* nearOf(rt.meshes, all.map(({ h }) => [h.x, h.y, REACH(h)] as const));
   const need = all.reduce((n, { h }) => { const d = detailOf(h, 1); return n + d.cols * (4 * d.rows + 16) * 1.3; }, 0), share = Math.min(1, MOST / need);
@@ -150,6 +153,7 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
     if (i === undefined) tones.set(k, (i = materials.push({ ...materials[of], ...make(materials[of]) }) - 1));
     return i;
   };
+  const pencils = Math.max(1, all.filter(({ h }) => h.poke.t === 'pencil').length);
   // (from the top down: a film has to know which sheet it lies on)
   const first = meshes.slice(), dents = new Map<number, HoleForm>();
   for (const [index, { id, h }] of all.entries()) {
@@ -160,9 +164,10 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
     const face = (m: RtMesh, i: number): number => (m.normals[3 * m.indices[i] + 2] + m.normals[3 * m.indices[i + 1] + 2] + m.normals[3 * m.indices[i + 2] + 2]) / 3;
     const top = new Ground(first), low = new Ground(first), wide = REACH(h);
     let wall = -1;
+    const paper = first.some((m) => m.layerId === id && m.part !== 'side' && !materials[m.material].film);
     const mine = (m: RtMesh): boolean => m.layerId === id, filmy = (m: RtMesh): boolean => !!materials[m.material].film;
     for (const [ix, m] of first.entries()) {
-      if (!mine(m) || (filmy(m) && !h.film && id !== 'card' && !tapeLike(materials[m.material])) || materials[m.material].thicknessMm === FIBRE_MM || m.part === 'side') { if (mine(m) && m.part === 'side' && wall < 0) wall = m.material; continue; }
+      if (!mine(m) || (filmy(m) && paper) || materials[m.material].thicknessMm === FIBRE_MM || m.part === 'side') { if (mine(m) && m.part === 'side' && wall < 0) wall = m.material; continue; }
       if (id === 'card' && filmy(m)) continue;
       for (let i = 0; i < m.indices.length; i += 3) if (near(m, i, wide)) { const f = face(m, i); if (f > 0.5) top.add(ix, i); else if (f < -0.5) low.add(ix, i); }
     }
@@ -262,8 +267,28 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
       return g <= 0 ? at : tone(at, `grey${g}`, (m) => ({ color: m.color.map((c) => c * (1 - (0.78 * g) / GREYS)) as RtMaterial['color'], roughness: 0.4, f0: 0.05 }));
     };
     const matOf = (l: Laid) => (tri: readonly [number, number, number]): number => meshes[(l.spots[tri[0]] ?? l.spots[tri[1]] ?? l.spots[tri[2]])!.from].material;
-    const dirt = dirtOf(form.frontDirt, form.front);
-    put(T, upper, 1, back ? matOf(T) : (tri) => dirt(matOf(T)(tri))(tri));
+    put(T, upper, 1, matOf(T));
+    if (form.dirtAt && !back && !taped) {
+      // graphite, drawn finer than the net is: a film on the front
+      const far = Math.min(form.reach, form.r * 1.35 + 1.5), k = Math.min(80, 1024 / far / 2, Math.sqrt(GRAPHITE / pencils) / (2 * far)), size = Math.ceil(2 * far * k), data = new Uint8Array(4 * size * size);
+      for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+        const v = form.dirtAt((i + 0.5) / k - far, (j + 0.5) / k - far), o = 4 * (j * size + i);
+        data[o] = 58 * v; data[o + 1] = 58 * v; data[o + 2] = 60 * v; data[o + 3] = 255 * v;
+      }
+      const material = materials.push({ color: [1, 1, 1], texture: textures.push({ width: size, height: size, data }) - 1, transmit: 0, thicknessMm: 0.01, roughness: 0.42, f0: 0.05, tooth: 0, film: { crop: [0, 0, 1, 1], shadow: false } }) - 1;
+      const n = upper.cols * upper.rows, uvs = new Float32Array(2 * n), positions = new Float32Array(3 * n), indices: number[] = [];
+      for (let i = 0; i < n; i++) {
+        uvs[2 * i] = (upper.was[2 * i] + far) / (2 * far); uvs[2 * i + 1] = (upper.was[2 * i + 1] + far) / (2 * far);
+        for (let e = 0; e < 3; e++) positions[3 * i + e] = T.pos[3 * i + e] + 0.004 * T.nor[3 * i + e];
+      }
+      const inside = (i: number): boolean => !!T.spots[i] && Math.abs(uvs[2 * i] - 0.5) < 0.5 && Math.abs(uvs[2 * i + 1] - 0.5) < 0.5;
+      for (let j = 0; j + 1 < upper.rows; j++) for (let i = 0; i < upper.cols; i++) {
+        const i1 = (i + 1) % upper.cols, a = j * upper.cols + i, b = j * upper.cols + i1, c = a + upper.cols, d = b + upper.cols;
+        if (form.gone && (form.gone[i] || form.gone[i1])) continue;
+        if (inside(a) && inside(b) && inside(c) && inside(d)) indices.push(a, c, b, b, c, d);
+      }
+      if (indices.length) meshes.push({ positions, normals: T.nor, uvs, indices: Uint32Array.from(indices), material, layerId: id });
+    }
     if (B) put(B, lower, -1, matOf(B));
     for (const o of over) put(T, upper, o.under ? -1 : 1, () => o.mesh.material, undefined, true, { lift: (x, y) => o.at.at(x, y), mesh: o.mesh, under: o.under });
     // the middle of the sheet, torn or cut
@@ -285,10 +310,40 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
       if (loose) meshes.push({ ...loose, material: tone(torn, 'fibre', () => ({ thicknessMm: FIBRE_MM })), layerId: id });
     }
   }
-  return { ...rt, meshes: meshes.filter((m) => m.indices.length), materials };
+  return { ...rt, meshes: meshes.filter((m) => m.indices.length), materials, textures };
 }
 
-const tapeLike = (m: RtMaterial): boolean => m.film !== undefined;
+/** The same without a break. */
+export function punchedNow(rt: RtScene, holes: PlacedHoles): RtScene {
+  const run = punched(rt, holes);
+  for (;;) { const r = run.next(); if (r.done) return r.value; }
+}
+
+/** For the view one works in, whose light is too soft to show a dent: its rim is painted (holes/lightForm.ts), and this is the shade in the opening. */
+export function withShade(rt: RtScene, s: ShadeSheet | null): RtScene {
+  if (!s) return rt;
+  const material: RtMaterial = { color: [1, 1, 1], texture: rt.textures.length, transmit: 0, thicknessMm: 0.01, roughness: 1, f0: 0, tooth: 0, film: { crop: [0, 0, 1, 1], shadow: false } };
+  const mesh: RtMesh = { positions: s.positions, normals: s.positions.map((_v, i) => (i % 3 === 2 ? 1 : 0)), uvs: s.uvs, indices: s.indices, material: rt.materials.length };
+  return { ...rt, meshes: [...rt.meshes, mesh], materials: [...rt.materials, material], textures: [...rt.textures, s] };
+}
+
+/** One loose fibre: bent all along, however short it is (edges.ts draws short ones straight, which shows this near). */
+function strand(s: Soup, x: number, y: number, z: number, dx: number, dy: number, long: number, r: number, rnd: () => number): void {
+  const parts = Math.max(4, Math.min(9, Math.ceil(long / 0.05))), step = long / parts, bend = ((rnd() + rnd() - 1) * 2.6) / parts;
+  let rise = (rnd() - 0.5) * 0.9, wob = 0, last = -1;
+  const lift = ((rnd() - 0.5) * 1.6) / parts;
+  for (let i = 0; i <= parts; i++) {
+    const w = r * (1 - 0.65 * (i / parts) ** 2), first = s.p.length / 3;
+    for (let k = 0; k < 3; k++) { const a = (k * 2 * Math.PI) / 3 + 0.5, side = Math.cos(a), up = Math.sin(a); s.vert(x - dy * side * w, y + dx * side * w, z + up * w, -dy * side, dx * side, up); }
+    if (last >= 0) for (let k = 0; k < 3; k++) { const n = (k + 1) % 3; s.i.push(last + k, last + n, first + n, last + k, first + n, first + k); }
+    last = first;
+    wob = 0.5 * wob + (rnd() - 0.5) * 0.5;
+    const t = bend + wob, c = Math.cos(t), q = Math.sin(t), ex = dx * c - dy * q;
+    dy = dx * q + dy * c; dx = ex;
+    x += dx * step; y += dy * step; z = Math.max(0.01, z + rise * step);
+    rise += lift;
+  }
+}
 
 function hairsOf(form: HoleForm, to: (x: number, y: number, z: number) => [number, number, number], m: M2, limit?: Limit): RtMesh | null {
   if (!form.fibres.length) return null;
@@ -296,7 +351,7 @@ function hairsOf(form: HoleForm, to: (x: number, y: number, z: number) => [numbe
   for (const f of form.fibres) {
     const rnd = mulberry32(f.seed), [x, y, z] = to(f.x, f.y, f.z), dx = m[0] * f.dx + m[1] * f.dy, dy = m[2] * f.dx + m[3] * f.dy, l = Math.hypot(dx, dy) || 1;
     if (limit && Math.hypot(f.x, f.y) > limit(Math.atan2(f.y, f.x))) continue;
-    hair(s, x, y, Math.max(0.01, z), dx / l, dy / l, f.long, f.r, rnd, 2.8);
+    strand(s, x, y, Math.max(0.01, z), dx / l, dy / l, f.long, f.r, rnd);
   }
   return s.mesh();
 }

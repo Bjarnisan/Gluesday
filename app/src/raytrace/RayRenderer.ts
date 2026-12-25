@@ -68,7 +68,8 @@ import type { Quality } from './quality';
 import type { Map3 } from '../ui/pages/card3d/book';
 import { doorScenes, outlineOf, swing, without, type DoorScene } from './shape/doors';
 import { holesIn, wholeInput } from '../holes/whole';
-import { punched } from './shape/poked';
+import { shadeSheet } from '../holes/shadeSheet';
+import { punched, punchedNow, withShade } from './shape/poked';
 import { LIFE } from './shape/life';
 import { cornerOf, placeRiser, raise, riserScenes, type RiserScene } from './shape/popup';
 import type { CalendarScene, CalendarShot } from './shape/calendar';
@@ -390,11 +391,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     // how many pixels a mm of the card gets
     const c = j.camera;
     const pxPerMm = c ? (w * Math.max(1e-3, -c.forward[2])) / (2 * Math.hypot(...c.right) * Math.max(1, c.eye[2])) : w / view.width;
-    const quality = j.quality ?? 'live';
+    const quality = j.quality ?? 'live', its = quality === 'photo' ? wholeInput(j.input) : j.input;
     const old = this.traced && same(this.traced.scene, j.scene) && t.stats && this.held?.quality === quality ? this.held : null;
     const t0 = performance.now();
     if (quality === 'photo' && !old) takeWantedSlow();
-    let scene = old?.sheets ?? (quality === 'photo' ? this.photoBuilder.build(j.input, { light: j.light, photo: LIFE }) : this.builder.build(j.input, { light: j.light }));
+    let scene = old?.sheets ?? (quality === 'photo' ? this.photoBuilder.build(its, { light: j.light, photo: LIFE }) : this.builder.build(its, { light: j.light }));
     // A photo lays its hot glue with the slow solver (glue/hotSim): the strokes the build asked for are laid in workers, with
     // a word on how far it is, and the card is built again with them. Another job, or leaving, stops the laying at once;
     // what is not laid then keeps its quick shape.
@@ -411,7 +412,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
         this.laying = null;
       }
       if (left()) return;
-      scene = this.photoBuilder.build(j.input, { light: j.light, photo: LIFE });
+      scene = this.photoBuilder.build(its, { light: j.light, photo: LIFE });
       takeWantedSlow();
     }
     const t1 = performance.now();
@@ -421,7 +422,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     if (!films) {
       const missed = this.missedFullPiece;
       this.missedFullPiece = false;
-      films = this.paintFilms(scene, j.input, pxPerMm, quality);
+      films = this.paintFilms(scene, its, pxPerMm, quality);
       // a clear sticker was painted without its shine, its program is still compiling: wait for it (Standard's picture shows)
       const wait = this.missedFullPiece ? this.pieceWait() : null;
       this.missedFullPiece = missed;
@@ -429,7 +430,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
         await wait;
         // (an export has taken the tracer meanwhile, or the card has changed: work() comes back to the view)
         if (this.gone || (!tile && (this.exporting || this.job !== j))) return;
-        films = this.paintFilms(scene, j.input, pxPerMm, quality);
+        films = this.paintFilms(scene, its, pxPerMm, quality);
       }
     }
     const t2 = performance.now();
@@ -440,7 +441,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     else {
       const table = j.camera && !tile ? await this.tableOf(j.input.project, j.mat ?? null) : null;
       if (this.gone || (table && (this.exporting || this.job !== j))) return;
-      const lying = fromScene3D(scene, { quality, ...this.adapt(scene, j.input), view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), ground: table ? { color: [0.3, 0.3, 0.3] } : this.groundOf(j.input) });
+      const whole = fromScene3D(scene, { quality, ...this.adapt(scene, its), view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), ground: table ? { color: [0.3, 0.3, 0.3] } : this.groundOf(j.input) });
+      const holes = holesIn(its), lying = holes ? punchedNow(whole, holes) : withShade(whole, quality === 'photo' ? null : shadeSheet(its.project));
       if (table) layTilted(lying, table);
       const rt = layDesk(lying, j.desk, j.mat);
       const t3 = performance.now();

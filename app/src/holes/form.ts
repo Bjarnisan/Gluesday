@@ -39,6 +39,8 @@ export interface HoleForm {
   /** 0..1 a point of `front` and `side`: how much graphite is on it. */
   frontDirt: Float32Array;
   sideDirt: Float32Array;
+  /** The same, asked at a place on the front (where the paper lay); null: a tool that leaves nothing. */
+  dirtAt: ((x: number, y: number) => number) | null;
   /** The punched dot where it still hangs: its two faces and its side, nets as above. */
   dot: { front: Net; back: Net; side: Net } | null;
   fibres: Fibre[];
@@ -121,7 +123,7 @@ function poked(q: Poke, paper: FormPaper, detail: FormDetail, limit?: Limit): Ho
   const uHard = all(), aLean = all() * TAU, uLean = all(), uStuck = all(), twist = (all() - 0.5) * 2;
   const room = Math.max(1.35 * t + 0.05, paper.roomMm), film = !!paper.film;
   // a point that was not pushed right through leaves a small hole; one that was wrung about a wide one. A lower sheet is a little wider open: more of the tool was in it
-  const half = c > 0.45 && uStuck < 0.3 * (c - 0.3), r0 = q.d / 2;
+  const half = c > 0.6 && uStuck < 0.3 * (c - 0.3), r0 = q.d / 2;
   const r = r0 * (half ? 0.45 + 0.2 * uHard : 1 + 0.32 * c ** 1.2 * (uHard - 0.35)) + Math.min(0.12, 0.25 * layer * t);
   const over = Math.min(0.16 * r + 0.32 * t, 0.7 * room), along = grainOnCard(q, paper.grain.angle);
 
@@ -135,8 +137,8 @@ function poked(q: Poke, paper: FormPaper, detail: FormDetail, limit?: Limit): Ho
     const a = start + ((i + (i ? (u() - 0.5) * uneven * 1.3 : 0)) / many) * TAU;
     const withGrain = Math.abs(Math.cos(a - along)) ** 2;
     const h = (r * (1 + 0.3 * (1 - round)) + 0.5 * over) * (1 + (u() - 0.45) * (0.1 + 0.42 * c) + 0.1 * paper.grain.strength * withGrain * (0.3 + c));
-    const tears = u() < (0.22 + 0.6 * withGrain * paper.grain.strength + 0.15 * c);
-    const slit = film ? 0 : tears ? (0.03 + 0.07 * u() + c ** 1.5 * (0.06 + 0.5 * u() ** 1.8)) * Math.min(1.7, r) * (awl ? 0.6 : 1) : 0;
+    const tears = u() < (0.22 + 0.6 * withGrain * paper.grain.strength + 0.15 * c) * (1 - 0.5 * sure);
+    const slit = film ? 0 : tears ? (0.03 + 0.07 * u() + c ** 1.5 * (0.06 + 0.5 * u() ** 1.8)) * Math.min(1.7, r) * (awl ? 0.6 : 1) * Math.min(1, 0.35 + 0.4 * r) : 0;
     corners.push({ a, h, slit, w: 0.07 + 0.1 * u() + 0.05 * c });
   }
   corners.sort((p, w) => p.a - w.a);
@@ -147,7 +149,7 @@ function poked(q: Poke, paper: FormPaper, detail: FormDetail, limit?: Limit): Ho
     const fits = long * (awl ? 0.6 : 0.85) < 0.9 * room, back = u() < (film ? 0 : awl ? 0.16 * c : 0.42 * c ** 1.3) || half;
     const worn = !back && !film && u() < (awl ? 0.72 : 0.6);
     const deg = worn ? 34 + 42 * u() : back ? 22 + 34 * u() : fits ? 84 + 28 * u() : 138 + 34 * u();
-    return { m, fold: ((deg - 14 * leans * (0.4 + c)) * Math.PI) / 180, over: over * (0.75 + 0.5 * u()), curl: (awl ? 0.5 : 0.18) * u(), left: worn ? Math.min(0.5, (0.06 + 0.14 * u() + 0.35 * t) / Math.max(0.2, long)) : back ? 0.62 + 0.25 * u() : (awl ? 0.5 : pencil ? 0.75 : 0.55) + 0.2 * (u() - 0.5), blunt: 2.4 + 3 * u(), side: (u() - 0.5) * 0.5 };
+    return { m, fold: ((deg - 14 * leans * (0.4 + c)) * Math.PI) / 180, over: over * (0.75 + 0.5 * u()), curl: (awl ? 0.5 : 0.18) * u(), left: worn ? Math.min(0.34, (0.05 + 0.13 * u() + 0.3 * t) / Math.max(0.2, long)) * (1 - 0.6 * sure) : back ? 0.62 + 0.25 * u() : (awl ? 0.42 : pencil ? 0.75 : 0.46) + 0.2 * (u() - 0.5), blunt: 2.4 + 3 * u(), side: (u() - 0.5) * 0.5 };
   });
 
   // the dent: about as wide again as the hole, broader on the side the tool leaned to
@@ -180,7 +182,7 @@ function poked(q: Poke, paper: FormPaper, detail: FormDetail, limit?: Limit): Ho
       const v = Math.abs(turnBetween(a, e.a + 0.35 * e.slit * (e.w - 0.12))) / e.w;
       if (v < 1) slit = Math.max(slit, e.slit * (1 - v) ** 1.35);
     }
-    return Math.max(0, full + (film ? 0 : bite)) * (slit > 0 ? Math.max(0, 1 - (3 * slit) / (e1(k) + 0.05)) : 1) - slit;
+    return Math.max(0, full + (film ? 0 : bite)) * (slit > 0 ? Math.max(0, 1 - slit / (e1(k) + 0.01)) : 1) - slit;
   };
   const e1 = (k: number): number => Math.max(corners[k].slit, corners[(k + 1) % many].slit);
 
@@ -245,8 +247,14 @@ function poked(q: Poke, paper: FormPaper, detail: FormDetail, limit?: Limit): Ho
     const X = h * Math.cos(a), Y = h * Math.sin(a);
     bare[i] = Math.min(0.6 * (reach - h), bandMm * clamp(0.55 + 1.3 * fbm2D(X, Y, seed + 31, 0.45 + 0.4 * r, 2) + 0.5 * fbm2D(X, Y, seed + 33, 0.1, 2), 0.06, 1.7));
   }
+  // the point leaves graphite where it rubbed: on the slope and down the tongues, streaked along its way, caught by the high fibres, hardly any on the flat
+  const dirty = (a: number, rho: number, h: number): number => {
+    const x = rho * Math.cos(a), y = rho * Math.sin(a), d = h - rho, by = 0.6 + 0.55 * fbm2D(2.2 * Math.cos(a), 2.2 * Math.sin(a), seed + 41, 1, 2) + 0.3 * Math.cos(a - aLean);
+    const streak = 0.85 + 0.3 * fbm2D(r * 3.5 * a, 0.5 * rho, seed + 43, 1, 2), grit = 0.9 + 0.38 * fbm2D(x, y, seed + 47, 0.16, 3);
+    return clamp((0.8 * smooth(-0.7 * wide * by - 0.1, 0.16 * r, d) + 0.1 * smooth(-1.3 * wide, -0.2 * wide, d)) * streak * grit * clamp(by + 0.25, 0.3, 1.2), 0, 0.8);
+  };
   for (let i = 0; i < cols; i++) {
-    const a = turns[i], h = hs[i], k = ks[i], far = upTo[i], skin = Math.min(far, ends[i] + bare[i]), from = Math.min(far, Math.max(skin, h)), dirtBy = 0.55 + 0.45 * fbm2D(3 * Math.cos(a), 3 * Math.sin(a), seed + 41, 1, 2);
+    const a = turns[i], h = hs[i], k = ks[i], far = upTo[i], skin = Math.min(far, ends[i] + bare[i]), from = Math.min(far, Math.max(skin, h));
     for (const [n, end] of [[front, skin], [back, ends[i]]] as const) for (let j = 0; j < rows; j++) {
       // (out there in growing steps; a tongue in even ones)
       let rho: number;
@@ -256,11 +264,7 @@ function poked(q: Poke, paper: FormPaper, detail: FormDetail, limit?: Limit): Ho
       const o = j * cols + i;
       n.was[2 * o] = rho * Math.cos(a); n.was[2 * o + 1] = rho * Math.sin(a);
       put(a, rho, h, k, n.pos, 3 * o);
-      if (pencil && n === front) {
-        // the point leaves graphite where it rubbed: on the slope and down the tongues, streaked, hardly any on the flat
-        const d = h - rho, streak = 0.6 + 0.8 * fbm2D(26 * a, 0.9 * rho, seed + 43, 2.2, 2), grit = 0.75 + 0.9 * fbm2D(n.was[2 * o], n.was[2 * o + 1], seed + 47, 0.07, 2);
-        frontDirt[o] = clamp(0.85 * smooth(-0.42 * wide * dirtBy - 0.12, 0.18 * r, d) * streak * grit, 0, 1);
-      }
+      if (pencil && n === front) frontDirt[o] = dirty(a, rho, h);
     }
   }
   // the back lies a sheet's thickness under the front
@@ -290,7 +294,7 @@ function poked(q: Poke, paper: FormPaper, detail: FormDetail, limit?: Limit): Ho
     put(a, Math.max(d, h), h, k, spot, 0);
     return spot[2];
   };
-  return { r, reach, front, back, side, frontDirt, sideDirt, dot: null, fibres, dent, gone };
+  return { r, reach, front, back, side, frontDirt, sideDirt, dirtAt: pencil ? (x, y) => { const a = Math.atan2(y, x), k = which(a); return dirty(a, Math.hypot(x, y), hinge(a, k)); } : null, dot: null, fibres, dent, gone };
 }
 
 /** Loose fibres along a torn side: tufts and bare places, most of them short. */
@@ -361,7 +365,7 @@ function punched(q: Poke, paper: FormPaper, detail: FormDetail, limit?: Limit): 
   if (stub) for (const e of shag(side, { perMm: 16 * paper.fuzz, mm: 0.09, most: 0.55, r: 0.0085 }, seed + 5, u)) if (Math.abs(turnBetween(Math.atan2(e.y, e.x), stub.a)) < stub.w) fibres.push(e);
   // (where the dot hangs it was not cut: no fibre stands there)
   const held = hangs ? dotOf({ r, t, a: aSide, hung, fold: ((18 + 60 * uHang) * Math.PI) / 180, room, seed, cols: Math.round(0.4 * cols) }) : null;
-  return { r, reach, front, back, side, frontDirt, sideDirt, dot: held, fibres: held ? fibres.filter((e) => Math.abs(turnBetween(Math.atan2(e.y, e.x), aSide)) > hung) : fibres, dent: () => 0, gone };
+  return { r, reach, front, back, side, frontDirt, sideDirt, dirtAt: null, dot: held, fibres: held ? fibres.filter((e) => Math.abs(turnBetween(Math.atan2(e.y, e.x), aSide)) > hung) : fibres, dent: () => 0, gone };
 }
 const stub0 = (v: number): number => Math.sqrt(v);
 

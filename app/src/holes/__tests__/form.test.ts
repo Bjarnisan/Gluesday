@@ -76,6 +76,27 @@ describe('the form of a hole', () => {
   });
 });
 
+// Cards are saved with these holes: the numbers do not change any more once a release has them. A better hole is a version 3.
+it('version 2 is drawn as it was when it was made', () => {
+  const print = (t: PokeTool, d: number, s: number, n: number): string => {
+    const f = form(poke(t, d, s, n)), ring = outlineOf(f);
+    let line = 0, deep = 0;
+    ring.forEach(([x, y], i) => (line += (i + 1) * (x + 2 * y)));
+    for (let i = 2; i < f.front.pos.length; i += 3) deep += f.front.pos[i];
+    return `${ring.length} ${line.toFixed(1)} ${deep.toFixed(1)} ${f.fibres.length} ${f.dot ? 'dot' : '-'}`;
+  };
+  expect([print('pin', 0.9, 0.1, 12345), print('awl', 2.2, 0.3, 77), print('pencil', 4.5, 0.5, 9), print('punch', 6, 0.1, 4242), print('awl', 2.2, 0.8, 31), print('punch', 6, 1, 11)]).toMatchInlineSnapshot(`
+    [
+      "228 -1610.5 -241.5 82 -",
+      "352 -23239.5 -365.4 291 -",
+      "354 -33383.0 -520.6 304 -",
+      "446 115817.5 -9.9 17 dot",
+      "346 -29162.1 -255.2 239 -",
+      "488 -84125.5 -6.3 12 -",
+    ]
+  `);
+});
+
 describe('the mark', () => {
   it('new holes have it, and it is kept when a card is read', () => {
     const [q] = makeHoles([[100, 100]], { tool: 'awl', mm: 2, gapMm: 2, skill: 1, seed: 3, dpi: 300 });

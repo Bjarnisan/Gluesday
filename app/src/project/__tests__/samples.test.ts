@@ -72,3 +72,10 @@ it('poked holes (their first saved form) are cut along the very lines they had w
   other.pokes!.list[0].n ^= 1;
   expect(outlinesOf(other)).not.toBe(outlinesOf(project));
 });
+
+it('holes of version 2 keep their mark when a card is opened, and are other lines than the first ones', () => {
+  const of = (v: 1 | 2): Project => unpackProject(new Uint8Array(fs.readFileSync(`${dir}holes-v${v}.gluesday`))).project;
+  expect(of(2).pokes!.list.every((q) => q.f === 2)).toBe(true);
+  expect(of(1).pokes!.list.every((q) => q.f === undefined)).toBe(true);
+  expect(outlinesOf(of(2))).not.toBe(outlinesOf(of(1)));
+});

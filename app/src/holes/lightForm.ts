@@ -17,6 +17,8 @@ const clamp = (v: number, a = 0, b = 1): number => (v < a ? a : v > b ? b : v);
 const STEEP = 1.1, STEEPS = [0.75, 1.1, 1.8] as const;
 /** This share of the light comes from all round. */
 const ROUND = 0.42;
+/** A card never lies flat on the table: what one sees through a hole is so much deeper than the sheet is thick, mm. (In our photos 2 to 4; less here, where the table is not far off anywhere else.) */
+const LIES = 1.3;
 
 type Put = (at: number, z: number, nx: number, ny: number, nz: number, dirt: number, kind: number) => void;
 /** What of the form is seen: 0 the face that is looked at, 1 the torn or cut middle of the sheet, 2 its other face. */
@@ -114,6 +116,27 @@ export function formStamp(q: Poke, f: HoleForm, ring: readonly Vec2[], roomMm: n
     }
     return s / DIRS;
   };
+  /** What of the light reaches the ground through the opening, 0..1: without steps, as one looks right at it. */
+  const down = (x: number, y: number): number => {
+    const z = deep - LIES, wide = 0.42, end = (0.02 - z) / (STEEP * 0.62), step = Math.max(1 / K, end / 40);
+    let hid = 0;
+    for (let t = step; t < end && hid < 1; t += step) { const v = at(x + lx * t * K, y + ly * t * K); if (v !== NONE) hid = Math.max(hid, clamp(0.5 + (v - z - STEEP * t) / (2 * wide * STEEP * t))); }
+    let s = 0;
+    for (let d = 0; d < 12; d++) {
+      const a = ((d + 0.5) / 12) * 2 * Math.PI, c = Math.cos(a), e = Math.sin(a), far = 2.2 * Math.max(0.5, f.r), by2 = far / 14;
+      let r = by2;
+      while (r < far && at(x + c * r * K, y + e * r * K) === NONE) r += by2;
+      s += 1 / (1 + (z * z) / (r * r));
+    }
+    return (ROUND * s) / 12 + (1 - ROUND) * (1 - hid);
+  };
+  // (it changes slowly: worked out at every fourth texel, and between them by their distance)
+  const LAT = Math.max(1, Math.min(5, Math.round(0.14 * k))), lw = Math.ceil(w / LAT) + 2, lattice = new Float32Array(lw * (Math.ceil(h / LAT) + 2)).fill(-1);
+  const node = (i: number, j: number): number => { const o = j * lw + i; return lattice[o] >= 0 ? lattice[o] : (lattice[o] = down(i * LAT * by, j * LAT * by)); };
+  const light = (i: number, j: number): number => {
+    const x = i / LAT, y = j / LAT, a = Math.floor(x), b = Math.floor(y), u = x - a, v = y - b;
+    return (node(a, b) * (1 - u) + node(a + 1, b) * u) * (1 - v) + (node(a, b + 1) * (1 - u) + node(a + 1, b + 1) * u) * v;
+  };
   const lit = new Float32Array(n), core = new Float32Array(n), shade = new Float32Array(n), full = Math.hypot(1, STEEP), flat = STEEP / full;
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     let L = 0, C = 0, S = 0, got = 0, gaps = 0, skyAt = -1, hidAt = 0, inAt = -1;
@@ -121,7 +144,7 @@ export function formStamp(q: Poke, f: HoleForm, ring: readonly Vec2[], roomMm: n
       const x = i * by + a, y = j * by + b, o = y * W + x, z = high[o];
       if (z === NONE) {
         // (light changes slowly down there: once for every texel)
-        if (inAt < 0) inAt = 1 - (ROUND * sky(x, y, deep) + (1 - ROUND) * (1 - hidden(x, y, deep)));
+        if (inAt < 0) inAt = 1 - light(i, j);
         S += inAt; gaps++;
         continue;
       }
@@ -142,6 +165,15 @@ export function formStamp(q: Poke, f: HoleForm, ring: readonly Vec2[], roomMm: n
     lit[o] = got ? L / got : open[o] < 1 ? 0.3 : 1;
     core[o] = got ? Math.min(0.92, C / got) : 0;
     shade[o] = open[o] > 0 ? clamp(gaps ? S / gaps : 0.8) : 0;
+  }
+  // (what is left of steps goes)
+  const wide = Math.min(6, Math.round(0.09 * k)), row = new Float32Array(n);
+  if (wide > 0) for (const [from, to, dx, dy] of [[shade, row, 1, 0], [row, shade, 0, 1]] as const) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const o = j * w + i;
+    if (open[o] <= 0) { to[o] = 0; continue; }
+    let s = 0, c = 0;
+    for (let t = -wide; t <= wide; t++) { const X = i + t * dx, Y = j + t * dy; if (X >= 0 && Y >= 0 && X < w && Y < h && open[Y * w + X] > 0) { s += from[Y * w + X]; c++; } }
+    to[o] = s / c;
   }
   // single fibres that stand into the opening
   const cover = new Float32Array(n);
