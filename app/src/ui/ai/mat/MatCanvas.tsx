@@ -472,6 +472,12 @@ export const MatCanvas = forwardRef<MatCanvasHandle, Props>(function MatCanvas(p
     d.items.forEach((it, i) => {
       const mk = itemMark(it, d.W, d.H);
       if (!mk) return;
+      // the photo shows through, a little muted: kept, not taken away
+      g.save();
+      g.clip(mk.path);
+      g.globalAlpha = 0.7;
+      g.drawImage(display.current ?? d.bitmap, 0, 0, d.W, d.H);
+      g.restore();
       g.lineWidth = 2 * px;
       g.setLineDash([6 * px, 4 * px]);
       g.strokeStyle = 'rgba(255, 255, 255, 0.85)';

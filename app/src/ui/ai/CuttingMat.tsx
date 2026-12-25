@@ -132,7 +132,7 @@ const slowMsg = (warming: boolean): string => {
 };
 
 const HINTS: Record<MatTool, string> = {
-  ai: 'Click to select • click a selected part to remove only that part • Shift-click: another thing',
+  ai: 'Click to select • click a selected part to remove only that part • Shift-click: add another thing to this same piece',
   brush: 'Paint to add to the selection • Alt = erase • [ ] = brush size',
   eraser: 'Paint to remove from the selection • Alt = add • [ ] = brush size',
   lasso: 'Draw around an area • Shift = add • Alt = subtract',
@@ -976,6 +976,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
             {doc && doc.items.length > 0 && (
               <Setting level="simple">
                 <div className="cm-items" role="group" aria-label="Pieces kept so far">
+                  <div className="cm-items-head">Kept pieces · click one to change it</div>
                   {doc.items.map((it, i) => (
                     <div key={i} className="cm-item">
                       <button

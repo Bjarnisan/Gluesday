@@ -1045,17 +1045,24 @@
 .cm-items {
   position: absolute;
   z-index: 2;
-  left: 84px;
-  top: 64px;
+  left: 80px;
+  top: 56px;
   display: flex;
   flex-direction: column;
   gap: 12px;
   max-height: calc(100% - var(--cm-bar-h, 112px) - 120px);
   overflow-y: auto;
-  padding: 8px 10px 4px 8px;
+  padding: 12px 14px 6px 12px;
+}
+.cm-items-head {
+  width: 90px;
+  color: #f2efe4;
+  font: 12px/1.3 var(--ui-font);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
 }
 .cm-item {
   position: relative;
+  align-self: flex-start;
 }
 .cm-item-pick {
   display: block;
@@ -1094,6 +1101,15 @@
   position: absolute;
   right: -9px;
   top: -9px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(40, 40, 40, 0.9);
+  color: #fff;
+  font: bold 14px/20px var(--ui-font);
+  padding: 0;
+  cursor: pointer;
 }
 .cm-go-row {
   display: flex;
