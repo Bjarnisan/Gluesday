@@ -1082,13 +1082,12 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
                 </Setting>
                 {/* whole-selection actions sit above the fine smoothing (impact order) */}
                 <div className="cm-row">
-                  {/* the two quick clean-ups are in plain sight once there is a selection */}
-                  <Setting level={empty ? 'more' : 'simple'}>
+                  <Setting level="more">
                     <Button size="sm" disabled={empty} onClick={() => op('Clean specks', (d) => removeSpecks(d.mask, Math.round(d.W * d.H * 0.0004)))} title="Remove stray little islands and pinholes">
                       Clean specks
                     </Button>
                   </Setting>
-                  <Setting level={empty ? 'more' : 'simple'}>
+                  <Setting level="more">
                     <Button size="sm" disabled={empty} onClick={() => op('Fill holes', (d) => fillHoles(d.mask))} title="Fill gaps inside the selection">
                       Fill holes
                     </Button>
