@@ -4,7 +4,7 @@
  */
 import { applyHotSim, hangThreads, OUT_PHOTO, shapesAt, type PlacedShape } from './hotSim/apply';
 import { HOT_HEIGHT_MM } from './hotGlueCodec';
-import { hotSettle, hotSimOff, liveShape, onSettleWarm, overSeen, photoShape, pressedLive, quickOver, settleLayer, slowShape, type PressJob } from './hotSim/cache';
+import { hotSettle, hotSimOff, knownShape, liveShape, onSettleWarm, overSeen, photoShape, pressedLive, quickOver, settleLayer, slowShape, type PressJob } from './hotSim/cache';
 import { crossesEdge, gridAt, overGroup, overJob, OVER_VERSION, underPieces, type OverAsk, type OverHeights, type OverJob } from './hotSim/over';
 import { HOT_SIM_CELL, jobKey, strokeJob, type StrokeJob, type StrokeShape } from './hotSim/stroke';
 import type { GlueStroke, GlueTypeId } from '../model/types';
@@ -727,11 +727,18 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
   const n = f.w * f.h;
   // (a photo presses the pieces onto the study's own glue, hotSim/press.ts: good and slow; the views still show today's)
   // (the views get the same once it has been worked out in the background, look.pressed; until then today's)
-  // Glue over the edges of pieces (GLU-162, hotSim/over.ts): the strokes' shapes, laid over what is under them. A piece that
-  // lies ON such glue as well: today's glue, as before.
-  const over = !!look && !hotSimOff() && !!press?.over && crossesEdge(items.map((s, i) => ({ pts: mm[i], widthMm: s.widthMm })), press.below) && !underPieces(items.map((s, i) => ({ pts: mm[i], widthMm: s.widthMm })), press.above);
-  const steps = over ? press!.below : null, given = press;
-  if (over) press = undefined;
+  // Glue over the edges of pieces (GLU-162, hotSim/over.ts): the strokes' shapes, laid over what is under them. Glue that
+  // stays on one level, wholly on a piece or beside it, is glue on bare card: what is under it then does not matter, also
+  // when a piece lies on it. A piece that lies ON glue that crosses an edge: today's glue (the press knows level paper only).
+  const given = press;
+  let steps: PressPiece[] | null = null;
+  if (look && press?.over && !hotSimOff()) {
+    const beads = (wider: number) => items.map((s, i) => ({ pts: mm[i], widthMm: s.widthMm * wider }));
+    if (!underPieces(beads(1), press.above)) {
+      if (crossesEdge(beads(1), press.below)) steps = press.below;
+      press = undefined;
+    } else if (!crossesEdge(beads(2.5), press.below)) press = { above: press.above, below: [] }; // (room for what is squeezed out)
+  }
   const pressable = !!look && !hotSimOff() && !!press?.above.length && !press.below.length;
   const pressNew = pressable && (look!.sim === 'photo' || !!look!.pressed);
   const flat = pressNew ? null : pressField(f, press, minX, minY, layerSeed);
@@ -873,7 +880,14 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     const jobs: StrokeJob[] = [];
     if (steps) {
       const g = overSteps(steps);
-      if (g) { parts = [{ ...g.part, x: g.x, y: g.y }]; lie = { ...g.over, x: g.x, y: g.y }; } else pending++;
+      if (g) { parts = [{ ...g.part, x: g.x, y: g.y }]; lie = { ...g.over, x: g.x, y: g.y }; } else {
+        // (a piece has just come under glue that lay level: that glue as it was, until it has been laid over the piece)
+        for (let si = 0; si < items.length && parts; si++) {
+          const { job, ox, oy } = strokeJob(went[si], items[si].widthMm, items[si].skill ?? skill, hashSeed(items[si].layerSeed ?? layerSeed, items[si].index ?? si, 'sim')), shape = knownShape(job);
+          if (shape) parts.push({ shape, x: ox + shape.x0, y: oy + shape.y0 }); else parts = undefined;
+        }
+        if (parts) late = true; else { parts = []; pending++; }
+      }
     } else if (!look.pressed) items.forEach((stroke, si) => {
       const { job, ox, oy } = strokeJob(went[si], stroke.widthMm, stroke.skill ?? skill, hashSeed(stroke.layerSeed ?? layerSeed, stroke.index ?? si, 'sim'));
       const shape = look.sim === 'photo' ? photoShape(job) : liveShape(job, look.sim === 'wait', look.end);

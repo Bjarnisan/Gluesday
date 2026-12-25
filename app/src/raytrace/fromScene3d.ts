@@ -437,7 +437,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
   yield;
   addInks(Infinity);
   // (hot glue that knows its own threads: not the live view's as well)
-  const spun = new Set(photo ? sc.solids.flatMap((s) => (isGlueMesh(s.mesh) && s.mesh.strands?.length ? [s.layerId] : [])) : []);
+  const spun = new Set(photo ? sc.solids.flatMap((s) => (isGlueMesh(s.mesh) && s.mesh.strands?.length && !s.mesh.paleThreads ? [s.layerId] : [])) : []);
   for (const s of sc.solids) {
     if (spun.has(s.layerId) && isGlueMesh(s.mesh) && s.mesh.look === 'thread') continue;
     if (s.skin && s.mesh.uv) {
