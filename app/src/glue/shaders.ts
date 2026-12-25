@@ -707,6 +707,7 @@ uniform vec3 u_col, u_col2;  // sRGB
 uniform int u_pattern;
 uniform vec4 u_lift;         // lift0 mm, len0 mm, lift1 mm, len1 mm
 uniform float u_matte;
+uniform float u_loose;     // clear tape never rubbed down: how much lies loose (0 = none)
 uniform vec4 u_crease[8];    // x, y (tape mm), angle, strength: the wrinkles (tapeLook.wrinkles; skill, glue/tapeSkill.ts)
 uniform vec4 u_fold;         // an end folded onto itself (tapeLook.endFold): line n.p = c (xy n, z c), w = on
 uniform float u_press;       // slope of the uneven pressure: low-frequency stretch and bunching of the film (skill; 0 = pressed flat)
@@ -1244,6 +1245,11 @@ void main() {
   vec3 silver = toLin(vec3(0.84, 0.86, 0.88)) * diffuseL(vec3(0.0, 0.0, 1.0));
   under = mix(under, silver, 0.12 * gapF);
   under = mix(under, toLin(vec3(0.9)) * diffuseL(vec3(0.0, 0.0, 1.0)), 0.14 * u_matte);
+  // a hand that did not rub it down: cloudy pockets where the film never met the paper, milky and soft edged
+  if (u_loose > 0.0) {
+    float pocket = ss(-0.04, 0.16, vn(p * 0.22 + u_seed * 3.7) + 0.25 * vn(p * 0.8 + u_seed) - (0.95 - 0.27 * u_loose));
+    under = mix(under, silver, 0.22 * pocket * (0.8 + 0.4 * vn(p * 1.6)));
+  }
   // cut edges of the film: thin line (refraction)
   float edgeLine = exp(-pow(de / max(0.04, aa * 1.1), 2.0));
   float endD = min(abs(p.x - e0), abs(p.x - e1));
