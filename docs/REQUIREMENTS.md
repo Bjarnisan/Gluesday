@@ -10501,7 +10501,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Source: Deduced from work log 3 §2: Calling getExtension mid-compile caused problems with parallel compile on ANGLE.
 - Check: Grep: all getExtension calls happen in renderer init before warmUp.
 - Evidence: `app/src/render/glkit.ts:40-44` (the main kit asks for its extensions in its constructor).
-- Missing: the 3D paper mode on the same context asks later, after the main kit has started compiling (`three/mode.ts:6`, `three/render/ThreeRenderer.ts:191`, `three/render/workDesk.ts:127`); no test or grep check holds the rule (the `getExtension` in `render/__tests__/glkit.test.ts` is a mock).
+- Missing: 25 Dec: the app's own ask (EXT_float_blend) is made in the main kit's constructor now (`render/__tests__/glkit.test.ts`); it cost 0 ms either way. three.js still asks for WEBGL_clip_cull_distance, WEBGL_multisampled_render_to_texture and WEBGL_render_shared_exponent when its renderer is made: the first waits for the compiles in flight (2.5 s right after start, 3D paper then stops the page about 1.9 s). Asking for it at the start instead, or never, made that stop 6.3 to 7.5 s (headless Edge, ANGLE D3D11, shader cache off, several runs), so it is left alone.
 
 **NFR-097 · Capture shaders use explicit LOD** — *Met* · deduced
 

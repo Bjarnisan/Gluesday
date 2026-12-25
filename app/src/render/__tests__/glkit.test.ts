@@ -103,6 +103,12 @@ describe('GLKit', () => {
     expect(f.calls.filter((c) => c.startsWith('ext:')).length).toBe(n);
   });
 
+  it('asks at the start for what the 3D paper mode asks for later on the same context (NFR-096)', () => {
+    const f = fakeGl();
+    new GLKit(f.gl);
+    expect(f.calls).toContain('ext:EXT_float_blend');
+  });
+
   it('programAsync polls completion without blocking and resolves once compiled', async () => {
     const f = fakeGl();
     const kit = new GLKit(f.gl);
