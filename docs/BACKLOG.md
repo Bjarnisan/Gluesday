@@ -44,6 +44,10 @@ Owner, 23 Dec 11:45: "I want you to wrap up stuff that isn't improving realism".
 
 Felt and stitches in photos (off hold, the same words) come last on `team/next-materials`.
 
+Owner, 25 Dec, on speed:
+- "Update the web page with the results from performance optimization when it's done": before and after numbers on the review site, once tested.
+- "What about writing a native app in rust or something like that": answered, no full rewrite for now (the graphics chip does the drawing and would get the same work). To measure first: how much time the calculations take (cutting, tearing, glue flow), and what is slow on the ARM PC itself. Then decide on Rust for those calculations only, inside today's program, and on an app window with its own icon.
+
 After those: copying the six real cards again, then round 2 of the guessing game. The 33 GB model stays off: the owner said never to start that download. Waits for a decision: pieces that lie over each other in a ring.
 
 **NO NEW TASKS (over since 25 Dec, see above). Owner, 23 Dec about 23:25: "don't start any new tasks anymore. just let the current ones finnish".** Being finished: burnt edges, evening light in photos, dyed card, loose tips of glued pieces, cracks in crumpled print and the colour of old card, ink-jet drops (full test), and the PR for AI on ARM computers. Everything else in this file waits until the owner asks: hairs at torn edges, worn corners, copying the six real cards again, round 2 of the guessing game.
