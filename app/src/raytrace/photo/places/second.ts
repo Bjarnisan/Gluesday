@@ -6,7 +6,7 @@
  */
 import { kelvinLin } from '../../../render/environment';
 import { luminance, type RtLight, type V3 } from '../../scene';
-import { flatOf, ROOM_SHARE, SHAPE, whiteAt, type Placed } from '../light';
+import { flatOf, ROOM_SHARE, SHAPE, type Placed } from '../light';
 import { unit } from '../things/mesh';
 import { developed, seenOf } from './shade';
 import { add, cross, mul } from './shapes';
@@ -174,18 +174,14 @@ const tinted = (a: V3, b: V3, y: number): V3 => { const c = a.map((x, k) => x * 
 export const wanted = (r: Dice, shot = 1): number => (shot ? CHANGE[0] + (CHANGE[1] - CHANGE[0]) * r('change') : 0.14 + 0.07 * r('change'));
 
 /** The second light of a shot. The camera takes the colour of the middle away by itself (light.ts whiteAt). hard: ShotLight; beside a
- *  hard light it gives less, or it would shine into the shadows and make them pale and orange. Returns how the colour of lit white
- *  paper was before its shadows were painted (tintShade), against now: by a warm lamp the camera leaves part of that colour, and lit paper is to stay as it was. */
-export function addSecond(p: Placed, at: Sheet, warm: V3, r: Dice, shot = 1, hard = 0, much = 1): V3 {
-  if (p.lamps.length >= MOST_LAMPS || p.lamps.some((l) => l.flash)) return [1, 1, 1]; // (somebody's own full set of lamps, or a flash that outshines all)
+ *  hard light it gives less, or it would shine into the shadows and make them pale and orange. */
+export function addSecond(p: Placed, at: Sheet, warm: V3, r: Dice, shot = 1, hard = 0, much = 1): void {
+  if (p.lamps.length >= MOST_LAMPS || p.lamps.some((l) => l.flash)) return; // (somebody's own full set of lamps, or a flash that outshines all)
   const second = across(p, at, r, true), haze = hazeOf(p, at.mid, warm);
   // (the side of a card that stands gets most of its light from here: as orange as a lamp is, or in the evening as blue as a screen, the side would be of another paper than the front)
   if (at.stands) { const y = luminance(second.radiance), room = luminance(haze); second.radiance = second.radiance.map((x, c) => (1 - LIKE_ROOM) * x + (LIKE_ROOM * y * haze[c]) / Math.max(1e-9, room)) as V3; }
   shareWith(p, second, at, haze, wanted(r, shot) * (0.85 - 0.55 * hard), much);
-  if (at.stands) return [1, 1, 1];
-  const was = whiteAt(p, at.mid, warm);
+  if (at.stands) return;
   const [least, most] = byDay(p) ? SHADE_DAY : SHADE_LAMP;
   tintShade(p, at.mid, haze, least + (most - least) * r('shade'));
-  const now = whiteAt(p, at.mid, warm);
-  return was.map((x, c) => x / Math.max(1e-9, now[c])) as V3;
 }

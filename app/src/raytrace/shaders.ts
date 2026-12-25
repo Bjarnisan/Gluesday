@@ -30,7 +30,7 @@ import { GLITTER_GLUE as GG } from '../three/render/markLook';
 import { BODY_BINDINGS, BODY_BOUNCE, BODY_START, BODY_STEP, BODY_WGSL, COLOUR_EDGE, RELIEF_FIT, RELIEF_SUMS, RELIEF_TAP } from './matter/body';
 import { CLEAR_DIMS, CLEAR_MEET } from './matter/clear';
 import { NEEDS, only, type Need } from './photo/needs';
-import { PHOTO_CAMERA, PHOTO_LAMP, PHOTO_SHADES, PHOTO_SKY, PHOTO_WGSL, WIDE_FIT } from './photo/wgsl';
+import { PHOTO_CAMERA, PHOTO_LAMP, PHOTO_SHADES, PHOTO_SKY, PHOTO_WGSL, SLOPE_WGSL, WIDE_FIT } from './photo/wgsl';
 import type { Quality } from './quality';
 import { SURFACE_WGSL } from './surface';
 
@@ -439,12 +439,12 @@ ${quality === 'photo' ? `fn eyeOf(k: u32) -> vec3f { let own = ${shine ? 'seen' 
   let a = ${shine ? 'seen' : 'alb'}(i); let la = lum(a);
   return vec4f(c / a, max(0.0, acc[i].w / ${count('i')} - y * y) / max(1.0, ${count('i')} - 1.0) / (la * la));
 }
-@compute @workgroup_size(8, 8)
+${quality === 'photo' ? SLOPE_WGSL(count('k')) : ''}@compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) ${quality === 'photo' ? 'gid: vec3u) {\n  let g = vec3u(gid.x, gid.y + D0.top, 0u);' : 'g: vec3u) {'}
   if (g.x >= D0.size.x || g.y >= D0.size.y) { return; }
   let i = g.y * D0.size.x + g.x; let c = load(i);
-  let n = normalize(aux[i * 2u + 1u].xyz + vec3f(0.0, 0.0, 1e-6)); let z = aux[i * 2u].w / ${count('i')};
-  // the variance estimate is noisy itself: average it over 3 x 3 first
+  let n = normalize(aux[i * 2u + 1u].xyz + vec3f(0.0, 0.0, 1e-6)); let z = ${quality === 'photo' ? 'steady(vec2i(g.xy), ' : '('}aux[i * 2u].w / ${count('i')});
+${quality === 'photo' ? '  let gz = slopeAt(vec2i(g.xy), z);\n' : ''}  // the variance estimate is noisy itself: average it over 3 x 3 first
   var vs = 0.0; var vw = 0.0;
   for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) {
     let q = vec2i(g.xy) + vec2i(x, y); if (any(q < vec2i(0)) || any(q >= vec2i(D0.size))) { continue; }
@@ -457,7 +457,7 @@ ${quality === 'photo' ? RELIEF_SUMS : ''}  var K = array<f32, 3>(0.375, 0.25, 0.
     let q = vec2i(g.xy) + vec2i(x, y) * i32(D0.step); if (any(q < vec2i(0)) || any(q >= vec2i(D0.size))) { continue; }
     let k = u32(q.y) * D0.size.x + u32(q.x); let s = load(k);
     let nq = normalize(aux[k * 2u + 1u].xyz + vec3f(0.0, 0.0, 1e-6)); let zq = aux[k * 2u].w / ${count('k')};
-    ${quality === 'photo' ? 'var' : 'let'} w = K[abs(x)] * K[abs(y)] * exp(-abs(${light('s')} - l0) / sl - abs(zq - z) / D0.zMm) * pow(max(0.0, dot(n, nq)), 64.0);
+    ${quality === 'photo' ? 'var' : 'let'} w = K[abs(x)] * K[abs(y)] * exp(-abs(${light('s')} - l0) / sl - abs(zq - z) / ${quality === 'photo' ? '(D0.zMm + abs(dot(gz, vec2f(q - vec2i(g.xy)))))' : 'D0.zMm'}) * pow(max(0.0, dot(n, nq)), 64.0);
 ${quality === 'photo' ? COLOUR_EDGE + RELIEF_TAP : ''}    sum += vec4f(s.rgb * w, s.w * w * w); ws += w;
   } }
   var r = vec4f(sum.rgb / ws, sum.w / (ws * ws));
