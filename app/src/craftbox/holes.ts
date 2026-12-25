@@ -93,12 +93,15 @@ export function paintNeedleHole(cv: Canvas, h: NeedleShape): void {
       const out = inside ? -best : best;
       const k = j * cv.w + i;
       const t = out / wide;
-      const lip = h.lip * clamp((1 - t) * 2) * clamp(out + 1);
+      const lip = (h.lip > 0 ? 0.45 : 1) * h.lip * clamp((1 - t) * 2) * clamp(out + 1);
       if (lip > 0.08) cv.put(k, 0.9 * lip, [0.93, 0.9, 0.83], 0.13 * lip * (1 - clamp(t)), { gloss: 0, rough: 0.9, op: 0.15 });
-      const cover = clamp(0.5 - out);
+      const cover = clamp(0.5 - out), deep = 1;
       if (cover > 0) {
-        const lit = 1 + 0.42 * Math.max(-1, Math.min(1, (x - mx + (y - my)) / (1.4 * big)));
-        cv.put(k, cover * 0.96, [IN_HOLE[0] * lit, IN_HOLE[1] * lit, IN_HOLE[2] * lit], 0.02, { gloss: 0, rough: 1, occ: 0.85, op: 1 });
+        // (the cut side of the card, on the side away from the lamp; darkest under the near edge)
+        // (a clean hole of a good hand keeps its soft shading)
+        const toward = (x - mx + (y - my)) / (1.41 * big), wall = clamp((toward - 0.15) * 2) * clamp(1 + (out + 0.3 * big) / (0.12 * big));
+        const lit = h.lip > 0 ? 1 + 0.35 * Math.max(-1, Math.min(0, toward)) + 1.5 * wall : 1 + 0.42 * Math.max(-1, Math.min(1, (x - mx + (y - my)) / (1.4 * big)));
+        cv.put(k, cover * (h.lip > 0 ? 0.9 : 0.96), [IN_HOLE[0] * lit * deep, IN_HOLE[1] * lit * deep, IN_HOLE[2] * lit * deep], 0.02, { gloss: 0, rough: 1, occ: 0.85, op: 1 });
         cv.top[k] = 0.02;
       }
     }

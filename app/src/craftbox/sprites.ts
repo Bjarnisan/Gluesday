@@ -716,7 +716,8 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
       }
     });
   };
-  const perSample = soft ? 17 : 9;
+  // (new yarn is furrier; a yarn of 1.0.0 stays as it was)
+  const perSample = soft ? (it.v === 2 ? 34 : 17) : 9;
   for (let s = 0; s < laid.length - 1; s++) {
     for (let k = 0; k < perSample; k++) {
       const rand = own(it.seed, s, k);

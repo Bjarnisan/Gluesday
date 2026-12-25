@@ -81,8 +81,10 @@ export function sewingOf(spec: ThreadSpec, ppm: number): Sewing {
   });
 }
 
-/** One run of thread (mm, around (x0, y0) px of the canvas): two plies of cotton twisted round each other. */
-function paintThread(cv: Canvas, t: Thread, rMm: number, colour: Rgb, zbuf: Float32Array, bot: Float32Array): void {
+/** What is sewn with: two plies of cotton, or since version 2 wool in a small child's hand. */
+type Stuff = 'cotton' | 'wool';
+/** One run of thread (mm, around (x0, y0) px of the canvas). */
+function paintThread(cv: Canvas, t: Thread, rMm: number, colour: Rgb, zbuf: Float32Array, bot: Float32Array, stuff: Stuff): void {
   const ppm = cv.ppm;
   const R = rMm * ppm;
   const pts = t.pts;
@@ -130,7 +132,7 @@ function paintThread(cv: Canvas, t: Thread, rMm: number, colour: Rgb, zbuf: Floa
         const groove = 0.66 + 0.34 * smooth(0, 0.8, ply);
         const shade = (0.99 + 0.2 * fibre + 0.08 * fine) * groove * (0.8 + 0.2 * (1 - q * q)) * (0.55 + 0.45 * smooth(0, rMm * 2.4, top));
         const c: Rgb = [colour[0] * shade, colour[1] * shade, colour[2] * shade];
-        cv.put(i, cover, c, top, { gloss: 0.24, rough: 0.42, occ: 0.55 + 0.45 * ply, op: 0.85 });
+        cv.put(i, cover, c, top, { gloss: stuff === 'wool' ? 0.04 : 0.24, rough: stuff === 'wool' ? 0.9 : 0.42, occ: 0.55 + 0.45 * ply, op: 0.85 });
         cv.top[i] = top;
         bot[i] = Math.max(0, z - h);
       }
@@ -139,7 +141,7 @@ function paintThread(cv: Canvas, t: Thread, rMm: number, colour: Rgb, zbuf: Floa
 }
 
 /** Thin stray fibres, and the unravelled end where it was cut. */
-function paintHairs(cv: Canvas, t: Thread, rMm: number, colour: Rgb): void {
+function paintHairs(cv: Canvas, t: Thread, rMm: number, colour: Rgb, stuff: Stuff): void {
   const ppm = cv.ppm;
   const rand = rng(Math.floor(t.seed * 977) + 1);
   const hair = (x: number, y: number, dir: number, len: number, z: number, strong: number) => {
@@ -154,14 +156,16 @@ function paintHairs(cv: Canvas, t: Thread, rMm: number, colour: Rgb): void {
       cv.put(k, strong * (1 - 0.6 * u), colour, z * (1 - 0.6 * u), { gloss: 0.1, rough: 0.6, op: 0.25 });
     }
   };
-  for (let i = 2; i < t.pts.length - 2; i += 3) {
-    if (rand() > 0.35) continue;
+  const woolly = stuff === 'wool';
+  for (let i = woolly ? 1 : 2; i < t.pts.length - (woolly ? 1 : 2); i += woolly ? 1 : 3) {
+    if (!woolly && rand() > 0.35) continue;
     const [x, y, z] = t.pts[i];
     if (z <= 0) continue;
     const a = t.pts[i - 1], b = t.pts[i + 1];
     const tan = Math.atan2(b[1] - a[1], b[0] - a[0]);
     const side = rand() < 0.5 ? 1 : -1;
-    hair(x - Math.sin(tan) * rMm * 0.8 * side, y + Math.cos(tan) * rMm * 0.8 * side, tan + side * (0.2 + rand() * 0.6), 0.3 + rand() * 0.6, z + rMm * 0.5, 0.5);
+    hair(x - Math.sin(tan) * rMm * 0.8 * side, y + Math.cos(tan) * rMm * 0.8 * side, tan + side * (0.2 + rand() * 0.6), (0.3 + rand() * 0.6) * (woolly ? 2 : 1), z + rMm * 0.5, 0.5);
+    if (woolly) for (let q = 0; q < 3; q++) { const s2 = rand() < 0.5 ? 1 : -1; hair(x - Math.sin(tan) * rMm * 0.75 * s2, y + Math.cos(tan) * rMm * 0.75 * s2, tan + s2 * (0.12 + 0.5 * rand()), 0.3 + rand() * 1.1, z + rMm * 0.4, 0.45); }
   }
   if (t.fray) {
     const n = t.pts.length;
@@ -244,8 +248,9 @@ export function threadSprite(spec: ThreadSpec, ppm: number, fine = 1): Sprite {
   const zbuf = new Float32Array(cv.n);
   const bot = new Float32Array(cv.n);
   const colour = hexRgb(spec.color) as Rgb;
-  for (const t of runs) paintThread(cv, t, spec.sizeMm / 2, colour, zbuf, bot);
-  for (const t of runs) paintHairs(cv, t, spec.sizeMm / 2, colour);
+  const stuff: Stuff = spec.v === 2 && spec.sizeMm > 1.3 ? 'wool' : 'cotton';
+  for (const t of runs) paintThread(cv, t, spec.sizeMm / 2, colour, zbuf, bot, stuff);
+  for (const t of runs) paintHairs(cv, t, spec.sizeMm / 2, colour, stuff);
   tapes.forEach((t, i) => paintTape(cv, t, spec.seed + i));
   cv.bot.set(bot);
   cv.normals(0, 0.8);

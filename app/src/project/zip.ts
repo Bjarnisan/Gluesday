@@ -800,7 +800,7 @@ function readMend(v: unknown): CraftLayer['mend'] {
 function sanitizeCraft(l: CraftLayer): void {
   const d = CRAFT_DEFAULTS[l.craft];
   l.v = 1;
-  if (l.sewV !== undefined && (l.craft !== 'thread' || l.sewV !== 2)) delete l.sewV;
+  if (l.sewV !== undefined && ((l.craft !== 'thread' && l.craft !== 'yarn') || l.sewV !== 2)) delete l.sewV;
   l.sizeMm = Math.min(d.maxMm, Math.max(d.minMm, num(l.sizeMm, d.sizeMm)));
   if (typeof l.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(l.color)) l.color = d.color;
   if (l.craft === 'yarn') l.yarn = l.yarn === 'cord' ? 'cord' : 'wool';

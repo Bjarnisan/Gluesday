@@ -350,6 +350,31 @@ export function sew(spec: SewSpec): Sewing {
     }
     out.extras.push({ pts, seed: rand() * 100 });
   }
+  // sewn flat it is no scribble but a clumsy knot: an overhand knot (a trefoil cut open), pulled askew, its end cut off
+  // (in the tangle's place and by its own dice, so that the holes that tear stay the same ones)
+  if (skill < 0.15 && spec.flat) {
+    const own = rng(spec.seed + 313);
+    const [bx, by] = out.stitches[N - 1].b;
+    const k = R * (1.55 + 0.4 * wild), turn = own() * 6.28, c = Math.cos(turn), s = Math.sin(turn), squash = 0.7 + 0.25 * own();
+    const cx = bx + 4.2 * k, cy = by + 2.6 * k;
+    const pts: P3[] = [[bx, by, -0.2]];
+    for (let j = 0; j <= 60; j++) {
+      const t = Math.PI / 3 + 0.2 + (j / 60) * (2 * Math.PI - 0.4), loose = 1 + 0.16 * Math.sin(2.3 * t + spec.seed);
+      const u = (Math.sin(t) + 2 * Math.sin(2 * t)) * k * loose, v = (Math.cos(t) - 2 * Math.cos(2 * t)) * k * loose * squash;
+      pts.push([cx + u * c - v * s, cy + u * s + v * c, R * (1.25 - 1.15 * Math.sin(3 * t))]);
+    }
+    let [x, y] = pts[pts.length - 1];
+    let dir = Math.atan2(y - cy, x - cx);
+    for (let j = 1; j <= 9; j++) {
+      dir += (own() - 0.5) * 0.35;
+      x += Math.cos(dir) * 0.6;
+      y += Math.sin(dir) * 0.6;
+      pts.push([x, y, R * (0.9 + 0.9 * Math.sin((Math.PI * j) / 12))]);
+    }
+    out.extras[out.extras.length - 1] = { pts, seed: own() * 100, fray: true };
+    // (the knot takes the place of the loose end there)
+    out.extras.splice(-2, 1);
+  }
   // holes too close tear into one
   if (skill < 0.15) {
     let left = Math.min(3, Math.ceil(out.holes.length / 14));

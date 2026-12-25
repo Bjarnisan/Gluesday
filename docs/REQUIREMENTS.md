@@ -11837,3 +11837,12 @@ Carried by: UI-124.
 - A tag or sliver joined to its piece by less than 0.2 mm of paper, small (at most 2.5 mm² and 3 % of the piece) and wider beyond the neck than at it, is not part of the piece. Sharp points, holding necks and parts of the picture stay.
 - Check: `cut/__tests__/hanging.test.ts`.
 - Evidence: `cut/snips.ts` `dropHanging`, scissors only, pieces with `drawV` 3 (older cards cut as before). 25 Dec: 1544 Daycare cuts of the shapes in `cut/__tests__/crowd.ts`, 4 with such a place before, 1 after. Seen as outlines only, not on a rendered card.
+
+## Rows from team/next-thread, 25 Dec (numbers to be given)
+
+**RND-NEW-7 · Different kinds of thread look like different things, and as good as the hand** - *Partly met* (owner: "Can you also work on thread realism?"; the sewing as it was at Weekend crafter and up was marked good and stays) · stated
+
+- In a photo and Ray traced: lacing wool in a small child's sewing (thread over 1.3 mm) is furred, uneven and splits; sewing thread of a good hand is as approved. Knitting yarn made from now on (`sewV: 2`) is softer and furrier, also a little in Standard; string is unchanged. Yarn saved before is drawn as before.
+- Below Weekend crafter a torn needle hole is dark under the edge near the lamp and shows the card's cut side and fibres on the far side. At Daycare the thread ends in a loose overhand knot, not a scribble.
+- Weak: floss (flat, silky) was tried and left out, being no clear gain at normal size; the lamp side of a hole is taken to be upper left; Standard's sewing thread of a good hand is unchanged.
+- Test: `raytrace/shape/__tests__/yarnKinds.test.ts`; `craftbox/__tests__/threadV2.test.ts`.
