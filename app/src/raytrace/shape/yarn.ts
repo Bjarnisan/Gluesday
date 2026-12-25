@@ -183,7 +183,9 @@ export function yarnMeshes(lines: readonly YarnLine[], look: YarnLook, to: (x: n
       const turns: number[] = [];
       for (let i = 0; i < n; i++) {
         const t = unit(add(mid[Math.min(n - 1, i + 1)], mid[Math.max(0, i - 1)], -1)), away = add(mid[i], ax.at[i], -1), e1 = unit(add(away, t, -dot(away, t))), e2 = cross(t, e1), s = ax.s[i], end = coming(s);
-        const b = Y.ply * ax.r[i] * big(q, s) * (1 - 0.25 * end) * (i === 0 || i === n - 1 ? 0.8 : 1);
+        // (sewn: drawn thin where the hole takes it in, so the hole shows round it)
+        const into = sewn && !l.fray ? Math.max(0, 1 - Math.min(s, long - s) / (1.6 * DOWN_MM)) : 0;
+        const b = Y.ply * ax.r[i] * big(q, s) * (1 - 0.25 * end) * (1 - 0.45 * into) * (i === 0 || i === n - 1 ? 0.8 : 1);
         // (the strands turn against the plies: on the outside they run along the yarn)
         if (i) turned += ((dot(ax.long[i], e2) / Math.max(0.3, dot(ax.long[i], t)) / (Y.ply * ax.r[i])) * Math.hypot(...add(mid[i], mid[i - 1], -1)));
         turns.push(turned);

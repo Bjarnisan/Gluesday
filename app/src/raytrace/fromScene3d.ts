@@ -192,7 +192,7 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
 
 /** holes: of a sewn thing, the triangles of its picture that lie low, for the needle's holes are only in there. */
 type Yarns = Map<Solid3D, ReturnType<typeof yarnMeshes> & { look: YarnLook; holes?: Uint32Array }>;
-const HOLE_LOW_MM = 0.07;
+const HOLE_LOW_MM = 0.25;
 
 /** The yarn as bodies on what lies below it, by its solid, and the scene with the glue that came out beside it, just under it. */
 function layYarn(sc: Scene3D, yarns: NonNullable<AdapterOptions['yarn']>): { sc: Scene3D; made: Yarns; beside: Set<Solid3D> } {

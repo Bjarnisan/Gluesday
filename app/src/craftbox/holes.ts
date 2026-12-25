@@ -65,7 +65,7 @@ export function paintNeedleHole(cv: Canvas, x: number, y: number, d: number, ski
       const cover = clamp(R - far + 0.5);
       if (cover > 0) {
         // (a big hole shows what is under the paper, in shadow; a small one is nearly black)
-        cv.put(k, cover * (0.95 - 0.3 * rim), [0.07 + 0.4 * rim, 0.058 + 0.33 * rim, 0.05 + 0.26 * rim], 0.02, { gloss: 0, rough: 1, occ: 0.45 + 0.35 * rim, op: 0 });
+        cv.put(k, cover * (0.95 - 0.3 * rim), [0.07 + 0.4 * rim, 0.058 + 0.33 * rim, 0.05 + 0.26 * rim], 0.02, { gloss: 0, rough: 1, occ: 0.45 + 0.35 * rim, op: 1 });
         cv.top[k] = 0.02;
       }
     }
