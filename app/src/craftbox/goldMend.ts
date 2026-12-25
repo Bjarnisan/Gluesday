@@ -1,7 +1,7 @@
 /**
  * A broken card mended with gold as Japanese masters mend bowls (kintsugi, docs/GOLD_AND_POST.md 1): lacquer is laid along every crack
  * with a fine brush, fills it and laps a little over both sides, draws together where cracks meet, and is dusted with gold powder that
- * is then burnished. So it is low and softly domed, never a cord; satin, never a mirror; and red-brown lacquer shows, if at all, as a
+ * is then burnished. So it is a small round swell that runs out to nothing at its sides, never a cord, and nothing lies under its edge; satin, never a mirror; and red-brown lacquer shows, if at all, as a
  * hair beside it. The maker's skill says how even it is; a small child has gold paint and white glue instead. Pure; runs in a piece worker.
  */
 import { inside, near } from './gold';
@@ -18,10 +18,13 @@ const smooth = (a: number, b: number, v: number): number => {
 };
 const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
-/** Gold powder is duller than gold leaf or paint of the same name: less yellow, a little darker (measured on old bowls). */
+/**
+ * Gold powder is much darker and browner than gold leaf or paint of the same name (measured on eleven old bowls: a sixth to two fifths
+ * as light as the white beside it, hue 33 to 40 degrees); what makes it gold is where it catches the lamp.
+ */
 const calm = (c: Rgb): Rgb => {
-  const l = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
-  return [(c[0] + (l - c[0]) * 0.16) * 0.83, (c[1] + (l - c[1]) * 0.16) * 0.83, (c[2] + (l - c[2]) * 0.16) * 0.83];
+  const warm = 1 - 0.035 * clamp(1.4 * (c[0] - c[2])); // (silver stays grey)
+  return [c[0] * 0.76, c[1] * 0.76 * warm, c[2] * 0.72];
 };
 
 /** Red lacquer under the gold; the crack in the card; white glue that dried. */
@@ -115,11 +118,11 @@ export function mendSprite(it: CraftSpec, ppm: number): Sprite {
     }
 
   const chips = mend.chips as Pt[][];
-  const clip = (it.clip ?? []) as Pt[][], H = (0.068 + 0.03 * slop) * (1 - 0.45 * child) * Math.min(it.sizeMm, 2.4), web = (0.85 + 0.3 * slop) * it.sizeMm * ppm;
+  const clip = (it.clip ?? []) as Pt[][], H = (0.048 + 0.03 * slop) * (1 - 0.45 * child) * Math.min(it.sizeMm, 2.4), web = (0.85 + 0.3 * slop) * it.sizeMm * ppm;
   // (how far from its middle anything of the gold is felt)
   const most = Math.max(half, ...strokes.flatMap((q) => [...q.left, ...q.right]), ...discs.map((q) => q.r));
   const reach = Math.ceil(most + web + 2 * ppm);
-  const shoulder = Math.min(0.42 * ppm, 0.7 * half);
+  const shoulder = Math.min(0.62 * ppm, half);
 
   const all: Pt[] = [...strokes.flatMap((q) => [...q.line, ...q.crack]), ...chips.flat(), ...smears.map((q) => q.b)];
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -206,7 +209,7 @@ export function mendSprite(it: CraftSpec, ppm: number): Sprite {
         if (slop > 0.1 && child < 1) {
           const rim = (1 - child) ** 3 * ppm * Math.max(0, (0.19 * slop - 0.03) * smooth(0.2, 0.75, wave(seed, across[i] > 0 ? 'riml' : 'rimr', s / 5.5)) * (1 + 0.5 * wave(seed, 'rimf', s / 1.3)));
           const lac = rim > 0.15 ? clamp(in_ + rim + 0.5) * Math.min(1, rim) : 0;
-          if (lac > 0) cv.put(i, lac, LACQUER, 0.035, { gloss: 0.6, rough: 0.35, op: 0.6 });
+          if (lac > 0) cv.put(i, lac, LACQUER, 0.004, { gloss: 0.6, rough: 0.35, op: 0 });
         }
         let cov = clamp(in_ + 0.5);
         if (cov <= 0) continue;
@@ -216,23 +219,26 @@ export function mendSprite(it: CraftSpec, ppm: number): Sprite {
           cov *= smooth(dry * 1.35 - 0.22, dry * 1.35, streak);
           if (cov <= 0.02) continue;
         }
-        // low and softly domed: it leaves the paper at some 30 degrees, and wide places are flat on top
-        const t = clamp(Math.max(0, in_) / shoulder), dome = 1 - (1 - t) ** 2.2;
+        // a small round swell: level with the paper at its sides, roundest over the crack, and wide places are flat on top
+        const t = clamp(Math.max(0, in_) / shoulder), dome = (1 - (1 - t) ** 2) * (0.35 + 0.65 * smooth(0, 0.6, t));
         // lacquer never dries quite level; the brush leaves long marks; and one part of the card sits a hair higher than the other
-        const swim = 0.026 * noise(X / 3.1, Y / 3.1, seed + 5) + 0.011 * noise(X / 1.2, Y / 1.2, seed + 6);
+        const swim = 0.016 * noise(X / 3.1, Y / 3.1, seed + 5) + 0.007 * noise(X / 1.2, Y / 1.2, seed + 6);
         const brush = slop * 0.02 * noise(across[i] * 3.1, s / 5, seed + 7), lump = slop ** 1.5 * (0.05 * noise(X / 1.5, Y / 1.5, seed + 8) + 0.022 * noise(X / 0.55, Y / 0.55, seed + 9));
-        const step = 0.035 * wave(seed, 'level', s / 60) * clamp(across[i], -1, 1);
-        const h = Math.max(0.012, dome * (H + swim + brush + lump + step));
+        const step = 0.02 * wave(seed, 'level', s / 60) * clamp(across[i], -1, 1);
+        const h = Math.max(0.001, dome * (H + swim + brush + lump + step));
         // powder: every grain lies its own way
-        const g1 = noise(X / 0.085, Y / 0.085, seed + 12), g2 = noise(X / 0.19 + 7, Y / 0.19, seed + 13), grit = 0.0022 + 0.0045 * slop;
+        const g1 = noise(X / 0.085, Y / 0.085, seed + 12), g2 = noise(X / 0.19 + 7, Y / 0.19, seed + 13), grit = 0.006 + 0.0035 * slop;
         const tone = 1 + (0.035 + 0.05 * slop) * g1 + 0.03 * g2 + 0.04 * noise(X / 4.5, Y / 4.5, seed + 14) + (g1 > 0.62 ? 0.09 : 0);
+        // (rubbed bright in places with a tooth or a pebble, left dull in others)
+        const rough = clamp(0.4 + 0.15 * slop + 0.11 * noise(X / 2.7, Y / 2.7, seed + 17) + 0.05 * g2, 0.26, 0.75);
         let c: Rgb = [gold[0] * tone, gold[1] * tone, gold[2] * tone];
         // (thin powder: the red shines through a little)
         const thin = slop * (1 - child) * smooth(0.3, 0.8, wave(seed, 'thin', s / 6) + 0.3 * g2) * 0.4;
         if (thin > 0) c = mix(c, LACQUER, thin * (0.6 + 0.4 * g1));
-        cv.put(i, cov, c, h, { gloss: GOLD_GLOSS, rough: 0.38 + 0.19 * slop, op: 1 });
+        // (op: it lies in the crack, so it throws no shadow beside itself)
+        cv.put(i, cov, c, h, { gloss: GOLD_GLOSS, rough, op: 0 });
         // (written over what lay below: glue and lacquer do not shine through gold)
-        if (cov > 0.6) (cv.gloss[i] = GOLD_GLOSS), (cv.rough[i] = 0.38 + 0.19 * slop), (cv.top[i] = h);
+        if (cov > 0.6) (cv.gloss[i] = GOLD_GLOSS), (cv.rough[i] = rough), (cv.top[i] = h);
         relief[i] = h + grit * (g1 + 0.6 * g2);
       }
     // dragged gold: a thin torn film, no body

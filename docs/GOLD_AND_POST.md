@@ -11,16 +11,16 @@ Neither film's code is used. Both are built on what the card already has, so tha
 Owner, 25 Dec, on the first form: "It's not looking quite right. Look up more examples of kintzugi. The Japanese style".
 So 1.1 is what new mends are; 1.2 is the first form, kept for the cards that already have it.
 
-### 1.1 As old bowls are mended (new mends, from 26 Dec 2026)
+### 1.1 As old bowls are mended (new mends, from 25 Dec 2026)
 
 **What was measured** (about 20 museum pieces looked at, 5 measured; widths from the size of the piece, about 20 % sure):
 
 | | Real pieces | Ours at God-like |
 |---|---|---|
 | Width of a line | in the middle 0.6 to 1.8 mm; on one bowl the widest is 3 to 6 times the narrowest | about 1.1 mm at the default 1.6 mm, thinner in long runs, wider into a joint and at a chip |
-| Height | low, softly rounded at the edge, no cord | 0.11 mm at the default |
-| Surface | gold powder on lacquer, burnished: satin; the light comes back along one side | roughness 0.38, each grain its own way |
-| Colour (sRGB) | from 221,164,81 to 139,85,40 as the light is | the picked colour, a sixth greyer and a little darker |
+| Height | a small round swell that runs out to nothing at the sides; no shadow, no gap | about 0.08 mm in the middle, nothing at the sides; no shadow of its own; where it steps down from a glued piece the step is filled with a short slope |
+| Surface | gold powder on lacquer, burnished: satin; the light comes back along one side, brighter where it was polished | roughness 0.29 to 0.51 in patches, each grain its own way; in photos four tenths mirror, the rest scatters |
+| Colour (sRGB) | from 221,164,81 to 139,85,40 as the light is; beside white a sixth to two fifths as light, hue 33 to 40 | the picked colour, a quarter darker and slightly browner |
 | Joints | nearly always three lines, a small web between them | the same |
 | Lines | nearly straight between small sharp turns; some die out thin | the same |
 | Missing bits | filled with solid gold, at the rim and where it was hit | a patch where it was hit (most cards), a chip at the edge (more than half) |
@@ -52,7 +52,7 @@ The film lays the gold crack after crack.
 **Not done.** The parts of the card do not really lie at different heights (only the gold leans a little). Where a crack
 crosses a piece that stands well off the card, the gold steps up steeply and shows a small dark place in photos.
 
-### 1.2 The first form (cards mended before 26 Dec 2026)
+### 1.2 The first form (cards mended before 25 Dec 2026)
 
 **What it is in the card.** One craft box layer, kind `gold`, locked in place (a tear cannot be dragged about):
 `path` (the line of the tear, stored point by point, so it never changes), `seed`, `sizeMm` (width of the seam),

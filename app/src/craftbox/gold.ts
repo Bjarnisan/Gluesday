@@ -2,7 +2,7 @@
  * A tear mended with gold (docs/GOLD_AND_POST.md 1): the pale torn lips, the crack, a bead of lacquer and on it the gold
  * powder, as one relief sprite. The maker's skill says how neat: at God-like the gold lies exactly on the tear, one width,
  * smooth; below that the hand wobbles, pools, runs thin, drips. Pure; runs in a piece worker.
- * Only for cards mended before 26 Dec 2026, which keep it; new ones are mended by goldMend.ts.
+ * Only for cards mended before 25 Dec 2026, which keep it; new ones are mended by goldMend.ts.
  */
 import { resample, sideCracks, sideways, wave } from './goldTear';
 import type { CraftSpec } from './model';

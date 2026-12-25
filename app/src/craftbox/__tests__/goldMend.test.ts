@@ -99,6 +99,20 @@ describe('the gold', () => {
     }
     expect(god.brown).toBe(0);
   });
+  it('swells a little in the middle, runs out to nothing at its sides, and throws no shadow', () => {
+    const s = buildSprite(craftSpec(project, mended(1), 1), k);
+    let side = 0, sides = 0, middle = 0;
+    for (let i = 0; i < s.w * s.h; i++) {
+      if (s.alb[4 * i + 3] < 20) continue;
+      expect(s.ext[4 * i + 2]).toBe(0);
+      const x = i % s.w;
+      if (x > 0 && x < s.w - 1 && gold(s, i) && (s.alb[4 * (i - 1) + 3] < 20 || s.alb[4 * (i + 1) + 3] < 20)) (side += s.geo[4 * i]), sides++;
+      middle = Math.max(middle, s.geo[4 * i]);
+    }
+    expect(side / sides).toBeLessThan(0.012);
+    expect(middle).toBeGreaterThan(0.04);
+    expect(middle).toBeLessThan(0.14);
+  });
   it('is cut off at the edge of the card', () => {
     const l = mended(1), s = buildSprite(craftSpec(project, l, 1), k);
     expect(s.x0 + l.transform.x).toBeGreaterThan(-4);

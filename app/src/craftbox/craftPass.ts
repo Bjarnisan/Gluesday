@@ -217,6 +217,8 @@ void main() {
   }
   if (u_metal > 1.5 && gloss > 0.5 && gloss < 0.75) {
     // powder on lacquer: every grain mirrors its own way, so the room and the lamps come back wide and soft, in the colour of the gold
+    // (from straight above, at this size, the single grains are not told apart)
+    Ns = normalize(vec3(Ns.xy * 0.75, Ns.z));
     vec3 V = normalize(u_cam - P), R = reflect(-V, Ns);
     float sky = smoothstep(-0.9, 0.9, -R.x * 0.55 - R.y * 0.8);
     vec3 wide = vec3(0.0);
@@ -227,8 +229,8 @@ void main() {
       float e = mix(60.0, 14.0, smoothstep(0.3, 0.6, rough));
       wide += u_lCol[i].rgb * F * nl * (pow(d, e) * 0.9 + pow(d, e * 0.2) * 0.35);
     }
-    glint = wide * alb * 3.0;
-    lit = alb * rg.eflat * (0.78 + 0.6 * sky) * mix(1.0, nt.a, 0.85);
+    glint = wide * alb * vec3(1.0, 1.02, 1.12) * 2.9;
+    lit = alb * rg.eflat * (0.42 + 0.56 * sky) * mix(1.0, nt.a, 0.85);
   } else if (u_metal > 0.5 && gloss > 0.3) {
     // a metal: the room in it (pale window above left, dim floor) and the lamps, all in its own colour
     vec3 R = reflect(-normalize(u_cam - P), Ns);
