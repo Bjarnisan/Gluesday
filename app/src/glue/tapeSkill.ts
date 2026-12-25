@@ -14,16 +14,19 @@ import { beyondHumanScale } from '../model/skill';
 
 /** What is stored with a tape layer when it is laid. `v` is the version seam of this record. */
 export interface TapeLaid {
-  /** 1 = laid straight; 2 = also turned and pinched by the hand (glue/tapePose.ts). */
-  v: 1 | 2;
+  /** 1 = laid straight; 2 = also turned and pinched by the hand (glue/tapePose.ts); 3 = clear tape may also lie loose in places (tapeLoose). */
+  v: 1 | 2 | 3;
   /** The ladder value (0..1) that laid it. */
   skill: number;
 }
 
-export const TAPE_LAID_VERSION = 2;
+export const TAPE_LAID_VERSION = 3;
 
 /** The record to store when a strip is laid by a hand of this skill. */
 export const tapeLaid = (skill: number): TapeLaid => ({ v: TAPE_LAID_VERSION, skill: clamp01(Number.isFinite(skill) ? skill : 0.5) });
+
+/** How much of a clear strip was never rubbed down: 1 at Daycare, .6 at Kindergarten, 0 from Weekend crafter up. Only strips laid since version 3. */
+export const tapeLoose = (laid: TapeLaid | undefined): number => (laid && laid.v >= 3 ? lerpKnots([1, 0.6, 0, 0, 0], laid.skill) : 0);
 
 /** Ladder values of the table knots (Daycare .. God-like). */
 export const TAPE_KNOTS = [0, 0.25, 0.5, 0.75, 1] as const;
