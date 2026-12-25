@@ -33,6 +33,7 @@ ${ENV_SAMPLE}
 /** What the glossy bead mirrors: the baked room (skybox, windows, lamps, fairy lights) when there is one, else the plain room. */
 uniform sampler2D u_char;      // the card's burn marks (burn/charTex.ts): R = how brown
 uniform vec4 u_charRect;       // x0, y0, width, height in canvas px; width 0 = none
+uniform vec2 u_meet;           // glue that takes up its paper (hotSim/meet.ts): x = 1 if it does, y = how much the paper drinks
 #ifdef HG_OVER
 /**
  * Glue that runs over the edges of pieces (hotSim/over.ts; a program of its own, only made when a card has such glue): the
@@ -193,6 +194,15 @@ void main() {
   gcol = max(gcol - wash * 0.55 * onDark, vec3(0.0));
   // on white card a thin grey line is what is left of the edge
   gcol *= 1.0 - 0.1 * onWhite * (1.0 - ss(0.0, 0.45, D));
+  if (u_meet.x > 0.5) {
+    // (as in photos of set glue on board: where the thin rim soaked the fibres it is darker and warmer, wider here than
+    // there; and a narrow dark line runs where the steep foot meets the paper, plainest away from the lamp, broken)
+    float wide = vn(pmm * 0.8 + u_seed * 1.3);
+    float rim = (1.0 - ss(0.2, 0.55 + 1.5 * wide * wide, D)) * u_meet.y;
+    gcol *= mix(vec3(1.0), vec3(0.8, 0.75, 0.62), rim);
+    float line = exp(-pow((D - 0.11) / 0.1, 2.0)) * (0.35 + 0.65 * ss(-0.5, 0.8, dot(gdir, ldir))) * clamp(0.25 + 1.5 * vn(pmm * 0.55 + 11.0), 0.0, 1.0);
+    gcol *= 1.0 - (0.36 + 0.16 * u_meet.y) * line;
+  }
   if (u_envOn > 0.5) {
     // (a gentle flank shows the window out of focus: no hard-edged patch of it)
     vec3 room = hgRoom(R, 0.04 + 0.2 * (1.0 - nv) + 0.2 * (1.0 - flank));
