@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createProject } from '../../model/factory';
 import { packProject, unpackProject } from '../../project/zip';
 import type { CraftLayer, Vec2 } from '../../model/types';
-import { tearThrough } from '../goldTear';
+import { tearAlong } from '../goldTear';
 import { CRAFT_DEFAULTS, CRAFT_OFFERED, createCraftLayer, newSizeMm, craftLocalBox, craftSpec, eyePair, hitCraft } from '../model';
 import { isDrawn, placeCraft } from '../place';
 import { buildSprite, type Sprite } from '../sprites';
@@ -13,8 +13,8 @@ const pick = (craft: CraftLayer['craft']) => ({ craft, sizeMm: CRAFT_DEFAULTS[cr
 const line: Vec2[] = [[100, 100], [300, 140], [500, 100]];
 /** Pin holes are not laid down as one thing (the needle tool makes them), so a few are pricked here. */
 const put = (craft: CraftLayer['craft'], points: Vec2[]): CraftLayer =>
-  // (the gold lies on a tear across the card; a fixed one, so that every run is the same)
-  craft === 'gold' ? createCraftLayer('gold', 0, 0, { seed: 77, path: tearThrough(project.canvas.widthPx, project.canvas.heightPx, project.canvas.dpi / 25.4, [500, 700], 77) }) : craft === 'pins' ? createCraftLayer('pins', points[0][0], points[0][1], { holes: [0, 0, 6, 40, 8, 6, 80, 0, 6] }) : placeCraft(pick(craft), points, 10)!;
+  // (the gold lies on a tear; a fixed, short one, so that every run is the same)
+  craft === 'gold' ? createCraftLayer('gold', 0, 0, { seed: 77, path: tearAlong(line, project.canvas.widthPx, project.canvas.heightPx, project.canvas.dpi / 25.4, 77) }) : craft === 'pins' ? createCraftLayer('pins', points[0][0], points[0][1], { holes: [0, 0, 6, 40, 8, 6, 80, 0, 6] }) : placeCraft(pick(craft), points, 10)!;
 
 describe('placing', () => {
   it('buttons and eyes go where the click is, however the pointer moved', () => {

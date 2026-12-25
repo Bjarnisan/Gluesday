@@ -64,7 +64,7 @@ export function craftLook(s: Solid3D, skin: Skin3D, pass: { value: number }): Lo
   });
   mat.defines!.GD_OWN = '';
   // (gold: a metal, without the clear coat that plastic mirrors in)
-  if (skin.metal) (mat.metalness = 0.72), (mat.clearcoat = 0);
+  if (skin.metal) (mat.metalness = 0.72), (mat.clearcoat = 0.001); // (not 0: the shader below writes the coat's normal)
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader
