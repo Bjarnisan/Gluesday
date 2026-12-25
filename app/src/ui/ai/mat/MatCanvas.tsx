@@ -4,7 +4,7 @@
  * OWNER: AI frontend agent.
  */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { paintLine, traceContours, unionRect, type Pt, type Rect } from '../../../ai/maskOps';
+import { maskBBox, paintLine, traceContours, unionRect, type Pt, type Rect } from '../../../ai/maskOps';
 import type { DirtyRect, MatDoc } from './MatDoc';
 import type { CutPreview } from './cutPreview';
 import { drawCuttingMat } from './matBackground';
@@ -468,6 +468,27 @@ export const MatCanvas = forwardRef<MatCanvasHandle, Props>(function MatCanvas(p
       }
     }
 
+    // the items kept so far: a muted dashed outline and their number, so it is clear what is already taken
+    d.items.forEach((it, i) => {
+      const mk = itemMark(it, d.W, d.H);
+      if (!mk) return;
+      g.lineWidth = 2 * px;
+      g.setLineDash([6 * px, 4 * px]);
+      g.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      g.stroke(mk.path);
+      g.setLineDash([]);
+      const r = 11 * px;
+      g.beginPath();
+      g.arc(mk.x, mk.y, r, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(40, 40, 40, 0.85)';
+      g.fill();
+      g.fillStyle = '#fff';
+      g.font = `bold ${13 * px}px sans-serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(String(i + 1), mk.x, mk.y + 0.5 * px);
+    });
+
     // marching ants
     if (p.showAnts && antsPath.current && nonEmpty.current) {
       g.lineWidth = 1.25 * px;
@@ -775,6 +796,27 @@ function clamp(v: number, a: number, b: number) {
 
 function inside(d: MatDoc, x: number, y: number) {
   return x >= 0 && y >= 0 && x < d.W && y < d.H;
+}
+
+/** Outline and number place of a kept item (made once per item: items never change once kept). */
+const itemMarks = new WeakMap<Uint8Array, { path: Path2D; x: number; y: number } | null>();
+function itemMark(data: Uint8Array, W: number, H: number): { path: Path2D; x: number; y: number } | null {
+  let mk = itemMarks.get(data);
+  if (mk !== undefined) return mk;
+  const rings = traceContours({ width: W, height: H, data }, 0.5);
+  const box = maskBBox({ width: W, height: H, data });
+  if (!rings.length || !box) mk = null;
+  else {
+    const path = new Path2D();
+    for (const r of rings) {
+      path.moveTo(r[0][0], r[0][1]);
+      for (let i = 1; i < r.length; i++) path.lineTo(r[i][0], r[i][1]);
+      path.closePath();
+    }
+    mk = { path, x: box.x0, y: box.y0 };
+  }
+  itemMarks.set(data, mk);
+  return mk;
 }
 
 function drawPin(g: CanvasRenderingContext2D, x: number, y: number, label: 0 | 1, px: number) {

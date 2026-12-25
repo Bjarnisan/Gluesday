@@ -1040,3 +1040,64 @@
   font-size: 13px;
   text-align: center;
 }
+
+/* several items from one photo: the pieces kept so far, as small paper cut-outs beside the photo */
+.cm-items {
+  position: absolute;
+  z-index: 2;
+  left: 84px;
+  top: 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: calc(100% - var(--cm-bar-h, 112px) - 120px);
+  overflow-y: auto;
+  padding: 8px 10px 4px 8px;
+}
+.cm-item {
+  position: relative;
+}
+.cm-item-pick {
+  display: block;
+  padding: 5px;
+  border: none;
+  background: #f7f3e8;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
+  transform: rotate(-1.5deg);
+  cursor: pointer;
+}
+.cm-item:nth-child(even) .cm-item-pick {
+  transform: rotate(1.2deg);
+}
+.cm-item-pick:hover,
+.cm-item-pick:focus-visible {
+  outline: 2px solid #fff;
+}
+.cm-item-thumb {
+  display: block;
+  max-width: 56px;
+  max-height: 56px;
+}
+.cm-item-n {
+  position: absolute;
+  left: -7px;
+  top: -7px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(40, 40, 40, 0.9);
+  color: #fff;
+  font: bold 12px/20px var(--ui-font);
+  text-align: center;
+}
+.cm-item-x.cm-chip-x {
+  position: absolute;
+  right: -9px;
+  top: -9px;
+}
+.cm-go-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+

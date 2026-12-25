@@ -55,7 +55,7 @@ import { MatCanvas, type MatCanvasHandle, type MatTool, type Mods, type TintId }
 import { MatBackdrop } from './mat/MatBackdrop';
 import { computeCutPreview, type CutPreview } from './mat/cutPreview';
 import { planPlacement } from './mat/placement';
-import { commitCutout, effectiveLook, matLookFrom, mergeOverrides, styleImageLook, type MatLook } from './mat/place';
+import { commitCutout, commitItems, effectiveLook, matLookFrom, mergeOverrides, styleImageLook, type MatLook } from './mat/place';
 import { useAiStatus } from './useAiStatus';
 import { filesFromDataTransfer, importImages, pickImageFiles, pictureAssets, picturesFromClipboard, useThumb } from './sources';
 import { openGenerate } from './actions';
@@ -691,6 +691,14 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
     doc?.redo();
   };
 
+  // --- several items from one photo ---------------------------------------------------------
+  /** "Keep this, select another": the selection becomes a piece of its own, and the next one starts empty. */
+  const keep = () => {
+    if (!doc || editLayer) return;
+    cancelAi();
+    if (doc.keepItem()) setNote(`Kept as piece ${doc.items.length}. Now select the next thing, or cut them all out.`);
+  };
+
   // --- commit ----------------------------------------------------------------------------
   const canCommit = !!doc && !committing;
   const commit = async () => {
@@ -698,8 +706,16 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
     setCommitting(true);
     try {
       cancelAi();
-      const id = await commitCutout({ doc, layerId: editLayer?.id ?? null, mat, seed });
       const st = useStore.getState();
+      if (!editLayer && doc.items.length) {
+        // several items: one piece each, placed in one step (one undo), all selected
+        const ids = await commitItems({ doc, masks: doc.pieces(), mat, seed });
+        st.closeDialog();
+        st.select(ids);
+        st.setUi({ status: `Cut out ${ids.length} pieces — they are all selected: drag them into place together, or one by one.` });
+        return;
+      }
+      const id = await commitCutout({ doc, layerId: editLayer?.id ?? null, mat, seed });
       st.closeDialog();
       st.select([id]);
       st.setUi({ status: editLayer ? 'Cut-out updated.' : `Cut out “${doc.name.replace(/\.[a-z0-9]{2,5}$/i, '')}” — drag it into place on the card.` });
@@ -715,8 +731,8 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
   }, [doc, committing, closeDialog]);
 
   // --- keyboard ----------------------------------------------------------------------------
-  const keyState = useRef({ undo, redo, chooseTool, setBrushPx, doc, op, setShowPreview });
-  keyState.current = { undo, redo, chooseTool, setBrushPx, doc, op, setShowPreview };
+  const keyState = useRef({ undo, redo, chooseTool, setBrushPx, doc, op, setShowPreview, keep });
+  keyState.current = { undo, redo, chooseTool, setBrushPx, doc, op, setShowPreview, keep };
   useEffect(() => {
     // sliders and tick boxes are not typing: the mat's keys keep working after you touch one
     const isTyping = (t: EventTarget | null) =>
@@ -764,6 +780,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
       else if (e.key === ']') k.setBrushPx((b) => Math.min(BRUSH_MAX_PX, Math.round(b * 1.2 + 1)));
       else if (e.key === 'f' || e.key === 'F') canvasRef.current?.fit();
       else if (e.key === 'p' || e.key === 'P') k.setShowPreview((v) => !v);
+      else if (e.key === 'n' || e.key === 'N') k.keep();
       else return;
       e.stopImmediatePropagation();
     };
@@ -816,6 +833,8 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
   // --- render ----------------------------------------------------------------------------
   const session = doc?.session ?? null;
   const empty = !bbox;
+  /** Pieces the Cut button makes: the kept items plus the selection. */
+  const pieceCount = editLayer || !doc ? 1 : doc.items.length + (empty ? 0 : 1);
   const title = editLayer ? `Cutting mat — re-cut “${editLayer.name}”` : 'Cutting mat';
   const cutTool = getCutTool(mat.tool);
   // free height above the cut bar for the left tool strip
@@ -852,7 +871,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
             paperColor={look.paper.tint ?? getPaperType(look.paper.type).baseColor}
             marginColor={marginColorFor(look)}
             aiBusy={!!aiBusy}
-            insets={{ left: 76, right: 356, top: 30, bottom: barH + 6 }}
+            insets={{ left: doc.items.length ? 156 : 76, right: 356, top: 30, bottom: barH + 6 }}
             onAiPoint={onAiPoint}
             onAiBox={onAiBox}
             onWand={onWand}
@@ -938,6 +957,33 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
               </div>
             )}
             <div className="cm-hint">{HINTS[tool]}</div>
+            {doc && doc.items.length > 0 && (
+              <Setting level="simple">
+                <div className="cm-items" role="group" aria-label="Pieces kept so far">
+                  {doc.items.map((it, i) => (
+                    <div key={i} className="cm-item">
+                      <button
+                        type="button"
+                        className="cm-item-pick"
+                        onClick={() => {
+                          cancelAi();
+                          doc.editItem(i);
+                          setNote(`Piece ${i + 1} is selected again: change it, then keep it or cut out.`);
+                        }}
+                        title={`Change piece ${i + 1}`}
+                        aria-label={`Change piece ${i + 1}`}
+                      >
+                        <ItemThumb doc={doc} data={it} />
+                        <span className="cm-item-n">{i + 1}</span>
+                      </button>
+                      <button type="button" className="cm-chip-x cm-item-x" onClick={() => doc.removeItem(i)} title={`Remove piece ${i + 1}`} aria-label={`Remove piece ${i + 1}`}>
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </Setting>
+            )}
 
             {/* right side: paper notes. One scope for them and the cut bar: Simple keeps what every cut-out needs, the rest is
                 behind one chip in "Touch up" */}
@@ -1241,10 +1287,18 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
                   </div>
                 ) : (
                   <>
+                    {/* one group: finish this selection, by cutting it out now or by keeping it and selecting another */}
                     <Setting level="simple">
-                    <Button variant="primary" size="lg" icon="scissors" disabled={!canCommit} onClick={() => void commit()}>
-                      {committing ? 'Cutting…' : editLayer ? 'Re-cut it' : empty ? 'Cut out the whole photo' : 'Cut it out & place on card'}
-                    </Button>
+                    <div className="cm-go-row">
+                      {!editLayer && !empty && (
+                        <Button size="sm" icon="plus" onClick={keep} title="Keep this as a piece of its own, and select the next thing in this photo (N)">
+                          Keep this, select another
+                        </Button>
+                      )}
+                      <Button variant="primary" size="lg" icon="scissors" disabled={!canCommit} onClick={() => void commit()}>
+                        {committing ? 'Cutting…' : editLayer ? 'Re-cut it' : pieceCount > 1 ? `Cut out ${pieceCount} pieces` : empty && !doc?.items.length ? 'Cut out the whole photo' : 'Cut it out & place on card'}
+                      </Button>
+                    </div>
                     </Setting>
                     <div className="cm-cutbar-sub">
                       {previewError ? `Cut preview unavailable: ${previewError}` : isStyleDefault(mat, styleLook) ? 'Following the project style' : 'Custom for this piece'}
@@ -1283,6 +1337,32 @@ function marginColorFor(look: PieceLook): string | null {
 }
 
 /** The AI helper's automatic subject matte for the working image (one byte per working px). */
+/** A kept item as a small paper cut-out: the photo where the item is selected, on its own. */
+function ItemThumb({ doc, data }: { doc: MatDoc; data: Uint8Array }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current;
+    const b = maskBBox({ width: doc.W, height: doc.H, data });
+    if (!c || !b) return;
+    const w = Math.max(1, b.x1 - b.x0), h = Math.max(1, b.y1 - b.y0);
+    const k = 56 / Math.max(w, h);
+    c.width = Math.max(1, Math.round(w * k));
+    c.height = Math.max(1, Math.round(h * k));
+    const m = document.createElement('canvas');
+    m.width = w;
+    m.height = h;
+    const mg = m.getContext('2d')!;
+    const img = mg.createImageData(w, h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) img.data[(y * w + x) * 4 + 3] = data[(b.y0 + y) * doc.W + b.x0 + x];
+    mg.putImageData(img, 0, 0);
+    const g = c.getContext('2d')!;
+    g.drawImage(m, 0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'source-in';
+    g.drawImage(doc.bitmap, b.x0 / doc.k, b.y0 / doc.k, w / doc.k, h / doc.k, 0, 0, c.width, c.height);
+  }, [doc, data]);
+  return <canvas ref={ref} className="cm-item-thumb" aria-hidden="true" />;
+}
+
 async function fetchSubjectMatte(doc: MatDoc): Promise<Uint8Array> {
   const b64 = await matting(await doc.workingBlob());
   return (await b64PngToMask(b64, doc.W, doc.H)).data;
