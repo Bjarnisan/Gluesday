@@ -24,6 +24,7 @@ import { applyHomePrint, homePrintKind } from './homePrint';
 import { applyWatercolourPrint, inkBleedScale } from './watercolour';
 import { stampCornerLifts } from './cornerLift';
 import { applyMarks } from './marks/media';
+import { pressedLift } from '../glue/contact';
 import { buildGlueMap, glueOutsetMm, type GlueMapArgs } from '../glue/glueMap';
 import { bounds, pointInRing } from '../geometry/polygon';
 import { rasterizeInside, boxBlur } from '../geometry/raster';
@@ -630,7 +631,7 @@ function computeLift(
   seed: number,
   cut: CutResult,
 ): void {
-  const L = Math.min(1, Math.max(0, look.glue.lift));
+  const L = pressedLift(look);
   const type = look.glue.type;
   const hasFlaps = cut.flaps.length > 0;
   const stiff = Math.min(1, Math.max(0, paper.stiffness));

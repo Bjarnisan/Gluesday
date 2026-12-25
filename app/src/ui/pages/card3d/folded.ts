@@ -12,7 +12,7 @@ import type { SheetAtRest } from '../../../sheet/sheet';
 import type { Scene3D } from '../../../three/scene3d';
 import { smoothed } from '../../../three/scene3d/heightfield';
 import { rimOf, type Rim } from '../../../three/scene3d/rim';
-import { burntRings } from '../../../three/scene3d/build';
+import { burntRings, pokedEdge } from '../../../three/scene3d/build';
 import type { Ring } from '../../../geometry/polygon';
 import { foldShape } from '../foldLine';
 import { bentOf, crumpleOf, restAngle, type Book, type Crease } from './book';
@@ -64,7 +64,8 @@ export function bookFrom(of: Record<PageId, Project>, fold: FoldKind, pages: Rec
   const rims = of.front.background.shape || of.front.background.edge === 'torn' ? PAGE_IDS.map((page) => rimOf(of[page])) : [];
   const cut = rims.length && rims.every((r) => r) ? { rims: Object.fromEntries(PAGE_IDS.map((page, i) => [page, rims[i]])) as Record<PageId, Rim> } : {};
   const burnt = burntOf(of, fold, W, H);
-  return { ...cut, ...(burnt ? { burnt } : {}), fold, W, H, t, pages, crease, crumple: sheet ? bentOf({ fold, W, H }, smoothed((x, y) => sheet.height(x, -y), 0, -H, W, 0, 2)) : crumpled(of, fold, W, H, read, runMm ? { runMm, crease } : undefined) };
+  const poked = PAGE_IDS.flatMap((page) => { const d = pokedEdge(of[page]); return d ? [[page, d] as const] : []; });
+  return { ...cut, ...(burnt ? { burnt } : {}), ...(poked.length ? { poked: Object.fromEntries(poked) } : {}), fold, W, H, t, pages, crease, crumple: sheet ? bentOf({ fold, W, H }, smoothed((x, y) => sheet.height(x, -y), 0, -H, W, 0, 2)) : crumpled(of, fold, W, H, read, runMm ? { runMm, crease } : undefined) };
 }
 
 /** Within this of the fold, mm, a burnt outline traced anew lies on it: the two panels meet there, without a wall between them. */

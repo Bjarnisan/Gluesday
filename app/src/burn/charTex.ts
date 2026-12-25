@@ -11,11 +11,16 @@ interface Held {
   rect: [number, number, number, number];
 }
 
+/**
+ * What each context holds. Forgotten when the context is lost (its textures are gone then, the context object is not). Never ask
+ * gl.isTexture here: it waits for the graphics card to finish everything before it, for every glue layer of every frame.
+ */
 const held = new WeakMap<WebGL2RenderingContext, Held>();
+const watched = new WeakSet<WebGL2RenderingContext>();
 
 export function charTexture(gl: WebGL2RenderingContext, map: BurnMap | undefined): Held {
   const had = held.get(gl);
-  if (had && had.map === map && gl.isTexture(had.tex)) return had;
+  if (had && had.map === map) return had;
   const g = map ? decodeBurn(map) : null;
   const w = g?.w ?? 1, h = g?.h ?? 1;
   const data = new Uint8Array(w * h * 2);
@@ -24,7 +29,7 @@ export function charTexture(gl: WebGL2RenderingContext, map: BurnMap | undefined
       data[i * 2] = g.scorch[i];
       data[i * 2 + 1] = g.gone[i];
     }
-  const tex = had && gl.isTexture(had.tex) ? had.tex : gl.createTexture()!;
+  const tex = had?.tex ?? gl.createTexture()!;
   // (a unit of its own, so that the pass's bound textures stay as they are)
   const active = gl.getParameter(gl.ACTIVE_TEXTURE) as number;
   gl.activeTexture(gl.TEXTURE15);
@@ -36,6 +41,11 @@ export function charTexture(gl: WebGL2RenderingContext, map: BurnMap | undefined
   gl.bindTexture(gl.TEXTURE_2D, null);
   gl.activeTexture(active);
   const next: Held = { map, tex, rect: g ? [g.x0, g.y0, g.w * g.cell, g.h * g.cell] : [0, 0, 0, 0] };
-  held.set(gl, next);
+  // (what is made while the context is lost is no texture: made again when it is back)
+  if (!gl.isContextLost()) held.set(gl, next);
+  if (!watched.has(gl)) {
+    watched.add(gl);
+    gl.canvas.addEventListener('webglcontextlost', () => held.delete(gl));
+  }
   return next;
 }

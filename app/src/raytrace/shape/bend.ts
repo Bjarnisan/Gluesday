@@ -33,6 +33,8 @@ export interface Bent {
   bond(u: number, v: number): number;
   /** From the outline to the middle of its broadest part, mm. */
   deep: number;
+  /** It was folded and opened again: one straight sharp line across its middle, two flat faces like a roof. */
+  roof?: boolean;
 }
 
 /** A piece narrower than this folds as a whole; a wider one bulges at its edges. */
@@ -41,6 +43,8 @@ const BIG_MM = 85;
 const TRIES = 7;
 /** No glued sheet stands higher than this, mm. */
 const MOST_MM = 2.7;
+/** A folded piece stands higher: it was never pressed flat again. */
+const ROOF_MM = 3.5;
 const DEG = Math.PI / 180;
 
 /** The larger (or, with k below 0, the smaller) of two heights, round where they are within |k| of each other. */
@@ -55,9 +59,14 @@ export const givesWay = (thicknessMm: number): number => Math.min(1.4, Math.max(
 export function bendOf(o: Bent): Bend | null {
   // (by its depth, not its size: a letter is large and narrow, all of it is close to its glue)
   const { W, H, seed } = o, much = o.much * givesWay(o.thicknessMm) * Math.min(1, Math.max(0, (o.deep - 1.5) / 4)), rnd = mulberry32(hashSeed(seed, 'bend'));
-  if (!(much > 0.04) || Math.min(W, H) < 9) return null;
   // (a hand is not a ruler: the line wanders a little)
   const wander = (u: number, v: number, n: number): number => 0.7 * fbm2D(u, v, seed ^ (0x3a1 + n), 17, 2);
+  // (a fold is made with fingers, not by how the sheet was stuck down: whatever `much` is, but never in a narrow piece)
+  if (o.roof && Math.min(W, H) >= 14 && Math.min(W, H) < BIG_MM && o.deep > 3) {
+    const roof = whole(o, mulberry32(hashSeed(seed, 'roof')), 1, (u, v) => 0.25 * wander(u, v, 11));
+    return roof && { z: roof.z, near: roof.near, high: roof.high };
+  }
+  if (!(much > 0.04) || Math.min(W, H) < 9) return null;
   const parts: Bend[] = [], big = Math.min(W, H) >= BIG_MM && o.deep > 0.3 * BIG_MM;
   if (big) {
     const n = Math.min(4, Math.floor(1.6 * much * (0.6 + 0.8 * rnd()) + rnd()));
@@ -90,20 +99,22 @@ function whole(o: Bent, rnd: () => number, much: number, wander: Height): Bend |
   mu /= at.length; mv /= at.length;
   for (const [u, v] of at) { uu += (u - mu) ** 2; vv += (v - mv) ** 2; uv += (u - mu) * (v - mv); }
   const axis = 0.5 * Math.atan2(2 * uv, uu - vv), s = Math.hypot(uu - vv, 2 * uv) / (uu + vv + 1e-9), fibres = o.grain;
-  const kind = rnd(), what = kind < 0.52 ? 'ridge' : kind < 0.82 ? 'flap' : 'roll';
+  const kind = rnd(), what = o.roof || kind < 0.52 ? 'ridge' : kind < 0.82 ? 'flap' : 'roll';
   // the angle between the faces. A real fold is one that is SEEN, the light of its two sides 15 to 25 % apart: a neater hand makes fewer of them, not many faint ones
-  const turn = (9 + 11 * rnd() ** 1.2) * DEG * Math.min(1.2, 0.5 + 0.7 * much) * Math.sqrt(Math.min(1, givesWay(o.thicknessMm))), soft = 1.1 + 3 * rnd() ** 2, shift = rnd();
+  // (a roof: the folded triangles of reference 08 kids-cutout-collage-flowers, a line one can see and two clearly different faces; angles by eye)
+  const turn = o.roof ? (20 + 8 * rnd()) * DEG * Math.sqrt(Math.min(1, givesWay(o.thicknessMm))) : (9 + 11 * rnd() ** 1.2) * DEG * Math.min(1.2, 0.5 + 0.7 * much) * Math.sqrt(Math.min(1, givesWay(o.thicknessMm)));
+  const soft = o.roof ? 0.3 + 0.3 * rnd() : 1.1 + 3 * rnd() ** 2, shift = rnd();
   let best: { z: Height; near: Bend['near']; high: number; held: number } | null = null;
   for (let i = 0; i < TRIES; i++) {
     // the direction of the fold line
-    const r = rnd(), spread = 0.9 * (rnd() - 0.5), line = r < s ? axis + Math.PI / 2 + spread : r < s + 0.6 * (1 - s) ? fibres + spread : Math.PI * rnd(), back = rnd() < 0.5 ? -1 : 1;
+    const r = rnd(), spread = (o.roof ? 0.5 : 0.9) * (rnd() - 0.5), line = r < s ? axis + Math.PI / 2 + spread : r < s + 0.6 * (1 - s) ? fibres + spread : Math.PI * rnd(), back = rnd() < 0.5 ? -1 : 1;
     const c = -Math.sin(line) * back, d = Math.cos(line) * back;
     let lo = 1e9, hi = -1e9;
     for (const [u, v] of at) { const x = u * c + v * d; lo = Math.min(lo, x); hi = Math.max(hi, x); }
     const long = hi - lo;
     if (long < 9) continue;
     // (a flap is the smaller part of the piece: with half of a large leaf up, its shadow was 3 mm wide, where real ones have 1 mm nearly everywhere)
-    const place = (shift + 0.61803 * i) % 1, mid = lo + long * (what === 'flap' ? 0.62 + 0.2 * place : 0.3 + 0.4 * place), x = (u: number, v: number): number => u * c + v * d + wander(u, v);
+    const place = (shift + 0.61803 * i) % 1, mid = lo + long * (what === 'flap' ? 0.62 + 0.2 * place : o.roof ? 0.4 + 0.2 * place : 0.3 + 0.4 * place), x =(u: number, v: number): number => u * c + v * d + wander(u, v);
     let z: Height, near: Bend['near'] = () => false, w = Math.min(soft, 0.3 * long);
     if (what === 'ridge') {
       // (both faces come down at the far ends: with a foot inside the piece there were two borders and a bright band between them)
@@ -128,7 +139,7 @@ function whole(o: Bent, rnd: () => number, much: number, wander: Height): Bend |
   }
   if (!best) return null;
   // (what stands on glue was pressed down again and stands less; none is as high as a tent)
-  const { z, near, high, held } = best, most = Math.min(what === 'ridge' ? 2 : 1.4, 0.09 * Math.min(o.W, o.H)), by = Math.min(1.1 - 0.4 * held, most / high);
+  const { z, near, high, held } = best, most = Math.min(o.roof ? ROOF_MM : what === 'ridge' ? 2 : 1.4, (o.roof ? 0.16 : 0.09) * Math.min(o.W, o.H)), by = Math.min(o.roof ? 1 : 1.1 - 0.4 * held, most / high);
   return { z: (u, v) => Math.max(0, by * z(u, v)), near, high: by * high };
 }
 

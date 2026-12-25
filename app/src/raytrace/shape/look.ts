@@ -6,6 +6,7 @@ import { tearBand } from './bare';
 import { messOf } from './life';
 import { fringeOf } from '../../three/scene3d/fringe';
 import { bandAt } from './tear';
+import { mulberry32 } from '../../util/random';
 
 /** The width of the pale band at a spot of the outline (mm), from the two lines of the piece, or of the card; none where the back skin came away. */
 function tearLines(s: Sheet3D, cardMm?: readonly [number, number]): EdgeLook['tear'] {
@@ -40,6 +41,16 @@ export function edgeLookOf(s: Sheet3D, cardMm?: readonly [number, number]): Edge
   return cut;
 }
 
+/**
+ * The fibres that were pulled out and stand past the edge of a tear. MEASURED on three real tears of white paper on black (reference 03 tear-profile): 4 of 1800 pixels (some 0.15 mm, their scale is not known)
+ * out there is 11, 3 and 1 % of the paper's light, so no two sheets are alike; within a sheet edges.ts makes furry and bare lengths. Coarse papers have more
+ * and longer ones (`edgeFuzz`, `tearFiberMm`). The amounts per paper are by eye. Washi has its own (three/scene3d/fringe.ts).
+ */
+function furOf(fuzz: number, longMm: number, seed: number): EdgeLook['fur'] {
+  const r = mulberry32(seed ^ 0x3b7), sheet = Math.min(3, Math.max(0.1, Math.exp(0.8 * Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(6.283185307 * r()))));
+  return { perMm: 10 * Math.max(0.1, fuzz) * sheet, mm: 0.1 + 0.08 * Math.min(2.4, longMm), most: 0.5 + 0.5 * Math.min(2.4, longMm), r: 0.011 };
+}
+
 /** The edge a tear leaves. */
 function tornLook(s: Sheet3D, cardMm?: readonly [number, number]): EdgeLook {
   const m = s.material, t = m.thicknessMm, fuzz = m.paper.edgeFuzz, seed = m.seed ^ 0x2e6b;
@@ -48,7 +59,7 @@ function tornLook(s: Sheet3D, cardMm?: readonly [number, number]): EdgeLook {
   const long = m.paper.tearFiberMm;
   // (copy paper: a fringe of hairs as thick as a real fibre, 0.02 mm, most of a tenth or two and here and there a long one; reference 03
   // blue-paper-white-core-band and black-paper-jagged-tear)
-  return { bulge: 0.004, rough: 0.02 + 0.05 * t, burr: 0, lie: 0.25, shreds: dyed ? 45 : 22, hairs: dyed ? 36 : 22 + 6 * fuzz, hairMm: dyed ? 0.06 + 0.045 * long : 0.12 + 0.04 * long, hairMax: dyed ? 0.4 * long : 0.4 + 0.3 * long, hairR: dyed ? 0.005 : 0.009, band: 0.6 * m.tornBandMm, tear: tearLines(s, cardMm), long: fringeOf(m.paper.id), seed };
+  return { bulge: 0.004, rough: 0.02 + 0.05 * t, burr: 0, lie: 0.25, shreds: dyed ? 45 : 22, hairs: dyed ? 36 : 22 + 6 * fuzz, hairMm: dyed ? 0.06 + 0.045 * long : 0.12 + 0.04 * long, hairMax: dyed ? 0.4 * long : 0.4 + 0.3 * long, hairR: dyed ? 0.005 : 0.009, band: 0.6 * m.tornBandMm, tear: tearLines(s, cardMm), long: fringeOf(m.paper.id), fur: fringeOf(m.paper.id) ? undefined : furOf(fuzz, long, seed), seed };
 }
 
 /** How much of the outline at a uv is the ripped run, 0..1: its second line (field G, below 0) on a millimetre around the spot. */

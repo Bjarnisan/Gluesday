@@ -235,7 +235,8 @@ async function renderUncached(fontId: string, text: string, opts: PreviewOptions
   c.height = Math.max(1, Math.round(h));
   c.style.width = `${c.width / dpr}px`;
   c.style.height = `${H}px`;
-  const g = c.getContext('2d')!;
+  // (its pixels are read back for an <img>: drawn by the processor, nothing has to be fetched from the graphics card)
+  const g = c.getContext('2d', { willReadFrequently: true })!;
   if (opts.background) {
     g.fillStyle = opts.background;
     g.fillRect(0, 0, c.width, c.height);

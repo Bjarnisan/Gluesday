@@ -541,7 +541,7 @@
   transform: rotate(-0.4deg);
 }
 .cm-print:hover:not(:disabled) {
-  transform: rotate(0deg) scale(1.04);
+  filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.3));
 }
 .cm-print-img {
   aspect-ratio: 4 / 3;

@@ -10,7 +10,7 @@ import { useStore, type AppState } from '../state/store';
 import type { MarkerStep, StepAction } from '../project/history/format';
 import { updateSession } from './session';
 
-type S = Pick<AppState, 'project' | 'past' | 'future' | 'savedName' | 'loaded'>;
+type S = Pick<AppState, 'project' | 'past' | 'future' | 'savedName' | 'loaded' | 'dirty'>;
 
 const topId = (s: S): string | null => s.past[s.past.length - 1]?.id ?? null;
 
@@ -44,7 +44,7 @@ function classify(prev: S, next: S): { action: StepAction; label: string | null 
 
 /** The marker after the store went from `prev` to `next` (null = nothing to write). `old` is the marker written so far. */
 export function nextMarker(prev: S | null, next: S, old: MarkerStep | null, now: number): MarkerStep | null {
-  const card = { card: next.project.id, name: next.project.name, savedName: next.savedName, fileName: next.savedName ? null : next.loaded.fileName };
+  const card = { card: next.project.id, name: next.project.name, savedName: next.savedName, fileName: next.savedName ? null : next.loaded.fileName, unsaved: next.dirty };
   // installHistory (open / restore with steps) sets the store twice: setProject (seq + 1, no steps yet), then the steps
   // with a new `loaded` of the same seq (offset, steps). Both are the load: the second must not read as a jump from the
   // empty history, or the crash note says "go to …" and "without the last change" goes back to the very start.
@@ -63,8 +63,9 @@ export function nextMarker(prev: S | null, next: S, old: MarkerStep | null, now:
   }
   const c = classify(prev!, next);
   if (!c) {
-    // a save or rename changes where the card lives, not the steps
-    if (old && (old.savedName !== card.savedName || old.name !== card.name)) return { ...old, ...card };
+    // a save or rename changes where the card lives, not the steps; unsaved also flips on an edit that only grows the
+    // last step (a drag right after a save), which the crash note must not call saved
+    if (old && (old.savedName !== card.savedName || old.name !== card.name || old.unsaved !== card.unsaved)) return { ...old, ...card };
     return null;
   }
   return { ...card, head: headOf(next), did: { action: c.action, label: c.label, t: now, from: topId(prev!) }, load: old?.load ?? null };

@@ -45,6 +45,15 @@ export async function paleRim(b64, crop) {
   const D = new Uint8Array(n);
   for (let i = 0; i < n; i++) D[i] = L[i] < 60 && near[i] ? 1 : 0;
   const bad = new Uint8Array(n);
+  // A brown slope on the page behind, cut off by the black rim of the hole in front, is lightest right at that rim: not a
+  // pale line. A slope goes on falling, a little at each step, in scorch brown; a pale line ends in a step to what lies beyond.
+  const slope = (i, step) => {
+    for (let k = 1; k <= 5; k++) {
+      const j = i + k * step, drop = L[j - step] - L[j];
+      if (!(R[j] - B[j] > 0.3 * R[j] && R[j] > G[j] && drop > -3 && drop < 32)) return false;
+    }
+    return L[i] - L[i + 5 * step] > 30;
+  };
   const [x0, y0, x1, y1] = crop;
   for (const [dy, dx] of [[0, 1], [1, 0], [1, 1], [1, -1]])
     for (const s of [1, -1]) {
@@ -59,7 +68,7 @@ export async function paleRim(b64, crop) {
           if (!(L[i] > lc + 20)) continue;
           let beyond = 0;
           for (let k = 2; k <= 12; k++) beyond = Math.max(beyond, L[(y + k * sy) * W + (x + k * sx)]);
-          if (L[i] > beyond + 20 && !(G[i] - R[i] > 6 && G[i] - B[i] > 12)) bad[i] = 1;
+          if (L[i] > beyond + 20 && !(G[i] - R[i] > 6 && G[i] - B[i] > 12) && !slope(i, sy * W + sx)) bad[i] = 1;
         }
     }
   const runs = [];

@@ -84,7 +84,8 @@ import { styleDefaultOf } from '../model/pieceDefaults';
 import { printRegistrationScale, thicknessFor } from './thickness';
 import { drawPeels } from './peelDraw';
 import { BurnCardPass } from './burnCard';
-import { hasHoles, type BurnMap } from '../model/burn';
+import { fireOf, hasHoles, type BurnMap } from '../model/burn';
+import { withFire } from '../holes/drawn';
 import { afterFire, pastTheEdge, wholeCard } from './burntShape';
 import { creaseRuns, CreasePass, type CreaseFrame } from './creaseDraw';
 import { EdgeWarp, wavyEdge } from './edgeWarp';
@@ -98,6 +99,7 @@ import { FLOC_CELL, FLOC_SUM, flocAmounts } from '../sheet/flocs';
 import { cardColour, sheetColour, sheetNature, type SheetNature } from '../sheet/nature';
 import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from './sheetDraw';
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
+import { cutBelow, keepsUnder, sameBelow, UNDER_LINGER_MS, UNDER_MAX_BYTES, UNDER_SMALL_BYTES, type Drawn, type Under } from './under';
 import { CORNER_KEEP_FS, CornerKeep, type Box4, type OwnLineTex } from './cornerKeep';
 import type { OwnEdge } from '../build/ownTear';
 import { cardEdgeTool, type CardOutline } from '../cut/cardOutline';
@@ -223,7 +225,7 @@ export interface GpuAccounting {
   /** Largest single allocation since the last reset (one frame's targets, a cread, the lin image). */
   maxSingleBytes: number;
   makeFrameCalls: number;
-  byKind: { whole: number; view: number; other: number; cread: number; lin: number; glow: number; native: number };
+  byKind: { whole: number; view: number; other: number; cread: number; under: number; lin: number; glow: number; native: number };
 }
 
 /** What the capture passes need from the scene render (stored per frame: capture-only edits reuse it). */
@@ -249,6 +251,9 @@ export interface Frame {
   capKey?: string | null;
   /** The candle flame acc was lit with. */
   flame?: Flame;
+  /** What the last scene was drawn from, and the part of it that did not change (render/under.ts). */
+  drawn?: Drawn | null;
+  under?: Under;
 }
 
 /** Draw counters (harness / gates: a capture-only edit must not re-render the scene). */
@@ -336,7 +341,7 @@ export class Renderer {
    * `capmask=1`); presentParts = which half of present() draws ('desk' = world pass only, 'card' / 'cardWhite' = card composite only
    * over a black / white clear, from which the coverage is recovered on a canvas without alpha; tests/zoom/identity.mjs checks the frame-edge composite law with them). (The gate P reference, today's FINISH_FS, retired after gate P: see the A2 hand-off.)
    */
-  static debugFlags: { noSss: boolean; maxTile: number; captureMask: boolean; presentParts: 'both' | 'desk' | 'card' | 'cardWhite'; viewReach0: boolean; viewMarginMax: number | null; viewSnapOffset: number; viewPanDraftOff: boolean; viewReachShort: number; viewRingFull: boolean } = { noSss: false, maxTile: 0, captureMask: false, presentParts: 'both', viewReach0: false, viewMarginMax: null, viewSnapOffset: 0, viewPanDraftOff: false, viewReachShort: 1, viewRingFull: false };
+  static debugFlags: { noSss: boolean; maxTile: number; captureMask: boolean; presentParts: 'both' | 'desk' | 'card' | 'cardWhite'; viewReach0: boolean; viewMarginMax: number | null; viewSnapOffset: number; viewPanDraftOff: boolean; viewReachShort: number; viewRingFull: boolean; drawAll: boolean } = { noSss: false, maxTile: 0, captureMask: false, presentParts: 'both', viewReach0: false, viewMarginMax: null, viewSnapOffset: 0, viewPanDraftOff: false, viewReachShort: 1, viewRingFull: false, drawAll: false };
   /** Tiles of the last renderToPixels (frame px) and its apron (harness `tiles` scene, seam checks). */
   lastExport: { tiles: Tile[]; apronPx: number; alignPx: number; width: number; height: number } | null = null;
   /** present() shows the bare desk: the card is in the air (crumple/show). Never touches an export. */
@@ -611,6 +616,7 @@ export class Renderer {
     if (!need) return lean;
     if (!this.deferFullPiece || this.kit.isReady(...PIECE_FULL)) return this.kit.program(...PIECE_FULL);
     if (this.fullPieceFailed) {
+      this.lackCount++;
       this.lacks.set(`the shader '${PIECE_FULL[0]}'`, null);
       return lean;
     }
@@ -643,6 +649,7 @@ export class Renderer {
   readonly lacks: Lacks = new Map();
   protected lack(what: string, until: Promise<unknown>): void {
     this.missedFullPiece = true;
+    this.lackCount++;
     this.lacks.set(what, until);
   }
   private fullPieceWait: Promise<void> | null = null;
@@ -754,9 +761,10 @@ export class Renderer {
    * gpuAccountingReset(), and the number of makeFrame calls.
    */
   gpuAccounting(): GpuAccounting {
-    const by = { whole: 0, view: 0, other: 0, cread: 0, lin: 0, glow: 0, native: 0 };
+    const by = { whole: 0, view: 0, other: 0, cread: 0, under: 0, lin: 0, glow: 0, native: 0 };
     const c = this.floatTargets ? 8 : 4;
     for (const f of this.liveFrames) {
+      if (f.under) by.under += f.w * f.h * 2 * c;
       const b = f.w * f.h * (3 * c + 4);
       if (f === this.viewFrame) by.view += b;
       else if (this.frames.includes(f)) by.whole += b;
@@ -768,7 +776,7 @@ export class Renderer {
     by.lin = ob?.lin ?? 0;
     by.glow = ob?.glow ?? 0;
     by.native += this.nativeStage?.bytes() ?? 0;
-    const steady = by.whole + by.view + by.other + by.cread + by.lin + by.glow + by.native;
+    const steady = by.whole + by.view + by.other + by.cread + by.under + by.lin + by.glow + by.native;
     return { steadyBytes: steady, peakBytes: Math.max(this.acct.peak, steady), maxSingleBytes: Math.max(this.acct.maxSingle, ob?.maxSingle ?? 0), makeFrameCalls: this.acct.makeFrameCalls, byKind: by };
   }
 
@@ -788,6 +796,7 @@ export class Renderer {
         this.viewTimer = 0;
         this.disposeViewFrame();
       }
+      this.freeKept();
       f = this.makeFrame(w, h);
     }
     // marked most recently used BEFORE evicting: a new frame must never be the one disposed
@@ -818,7 +827,7 @@ export class Renderer {
     const c = input.candle;
     const code = c ? candleCode() : null;
     if (c && code) {
-      this.candlePass ??= new code.CandlePass({ kit: this.kit, cache: this.cache, float: this.floatTargets, noise: () => this.noise, picture: (i) => this.bgTexture(i.backgroundImage), creases: (p) => (this.creases ??= new CreasePass(this.kit, this.floatTargets)).sheet(p), burn: (p) => p.burn ? (this.burnPass ??= new BurnCardPass(this.kit)).mask(p.burn, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic) : null, spill: (p) => p.spill ? (this.spillPass ??= new SpillCardPass(this.kit)).mask(p.spill, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4) : null,
+      this.candlePass ??= new code.CandlePass({ kit: this.kit, cache: this.cache, float: this.floatTargets, noise: () => this.noise, picture: (i) => this.bgTexture(i.backgroundImage), creases: (p) => (this.creases ??= new CreasePass(this.kit, this.floatTargets)).sheet(p), burn: (p) => p.burn ? (this.burnPass ??= new BurnCardPass(this.kit)).mask(p.burn, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic, p) : null, spill: (p) => p.spill ? (this.spillPass ??= new SpillCardPass(this.kit)).mask(p.spill, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4) : null,
         outline: (p, project, k) => void setTear(p.f('u_pxPerMm', project.canvas.dpi / 25.4), this.kit, project.background.shape ? this.tear : null, k, this.cache.dummyTex()) });
       if (this.bentCandle) [this.candlePass.bent, this.bentCandle] = [this.bentCandle, null];
       this.candlePass.after(input, c, reg, f, info.lightDir, this.flame);
@@ -877,11 +886,14 @@ export class Renderer {
   /** Where one looks through the card at what lies under it. */
   private seenThrough({ project: p, underImage }: RenderInput): WebGLTexture | null {
     if (!p.burn || underImage || !hasHoles(p.burn)) return null;
-    return (this.burnPass ??= new BurnCardPass(this.kit)).mask(this.burnOf(p.burn), p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic);
+    return (this.burnPass ??= new BurnCardPass(this.kit)).mask(this.burnOf(p.burn), p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic, p);
   }
   /** The card's burn: on a card with a shape its holes run on past the edge. */
   private burnOf(burn: BurnMap): BurnMap {
-    return this.fireAt && hasHoles(burn) ? pastTheEdge(burn, this.fireAt) : burn;
+    const fire = this.fireAt ? fireOf(burn) : undefined;
+    if (!fire || !hasHoles(fire)) return burn;
+    const past = pastTheEdge(fire, this.fireAt!);
+    return burn.pokes ? withFire(burn, past) : past;
   }
   /** The pixels of a finished file: see-through beyond the edge when there is nothing around the card (engine/Engine.ts asks for that). */
   private cutPixels(input: RenderInput, px: { width: number; height: number; data: Uint8Array }, bent: boolean): typeof px {
@@ -902,6 +914,121 @@ export class Renderer {
     f.cread = undefined;
     f.cover?.dispose();
     f.cover = undefined;
+    this.dropUnder(f);
+    f.drawn = null;
+  }
+
+  // ---- what lies under the piece that is being moved (render/under.ts)
+  /** The frame on screen, while its scene is drawn: only there parts are kept (exports, films and prepasses draw everything). */
+  private keepIn: Frame | null = null;
+  /** The card the last scene showed, and how often it became another one: its outline, peel marks and burns are textures shared by all frames. */
+  private cardNow: unknown[] = [];
+  private cardCount = 0;
+  /** The small frame of the glare close up, while a card is being changed. */
+  private glowFrame: Frame | null = null;
+  /** The view frame and scale that frame was last used for. */
+  private glowFor: unknown[] = [];
+  /** Things a draw did without: what was drawn meanwhile is not kept. */
+  private lackCount = 0;
+  private underTimer: ReturnType<typeof setTimeout> | 0 = 0;
+  private underUsedAt = 0;
+  /** A mode that draws the scene its own way keeps no parts of it. */
+  protected keepsParts(): boolean {
+    return true;
+  }
+  private sceneOnScreen(input: RenderInput, reg: Region, f: Frame): SceneInfo {
+    this.keepIn = this.keepsParts() && !Renderer.debugFlags.drawAll ? f : null;
+    try {
+      return this.sceneAndCandle(input, reg, f);
+    } finally {
+      this.keepIn = null;
+    }
+  }
+  private dropUnder(f: Frame): void {
+    f.under?.colour.dispose();
+    f.under?.height.dispose();
+    f.under = undefined;
+  }
+  /** Which part of the frame's last scene is still right (`from` layers; -1: draw it all), and after how many layers to keep it (-1: not). */
+  private planUnder(input: RenderInput, reg: Region, f: Frame): { from: number; keepAt: number } {
+    const none = { from: -1, keepAt: -1 };
+    const p = input.project, card = [p.id, p.canvas, p.background, p.peels, p.burn, p.spill, p.crease, input.underImage];
+    if (!sameKey(card, this.cardNow)) this.cardCount++;
+    this.cardNow = card;
+    if (this.keepIn !== f || !keepsUnder(input)) {
+      this.dropUnder(f);
+      f.drawn = null;
+      return none;
+    }
+    const base = [...this.sceneKey({ ...input, layers: [] }, reg.scale), reg.cx0, reg.cy0, reg.cx1, reg.cy1, reg.tileX, reg.tileY, renderedCapture(input.project).mode === 'scanner' ? sceneMaxH(input, 0) : 0];
+    const last = f.drawn;
+    f.drawn = { base, layers: input.layers };
+    if (!last || !sameKey(base, last.base)) {
+      this.dropUnder(f);
+      return none;
+    }
+    const same = sameBelow(last.layers, input.layers), cut = cutBelow(input.layers, same);
+    const u = f.under;
+    const from = u && u.cardOf === this.cardCount && u.at <= same && cutBelow(input.layers, u.at) === u.at ? u.at : -1;
+    if (u && from < 0) this.dropUnder(f);
+    // (nothing changed, the same card once more: no sign of a drag, nothing to keep)
+    const still = same === input.layers.length && same === last.layers.length;
+    return { from, keepAt: from === cut || still ? -1 : cut };
+  }
+  private keepUnder(f: Frame, at: number, ctx: PassContext): void {
+    const gl = this.kit.gl, c = this.floatTargets ? 8 : 4;
+    if (!f.under) {
+      const bytes = f.w * f.h * 2 * c;
+      if (bytes > UNDER_SMALL_BYTES && this.gpuAccounting().steadyBytes + bytes > UNDER_MAX_BYTES) return;
+      const cf = this.floatTargets ? { internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT } : { internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE };
+      f.under = { at, colour: this.kit.target(f.w, f.h, [cf]), height: this.kit.target(f.w, f.h, [cf]), tape: null, card: null, cardOf: 0 };
+      this.noteMemory();
+    }
+    f.under.at = at;
+    f.under.tape = this.glue.tapeSoFar?.(ctx) ?? null;
+    f.under.card = { corner: this.corner, tear: this.tear, fireAt: this.fireAt, clip: this.clip, holdCorner: this.holdCorner };
+    f.under.cardOf = this.cardCount;
+    this.blit(f.acc.fbo, f.under.colour.fbo, f);
+    this.copyHeight(f, null, f.under.height.fbo);
+  }
+  private restoreUnder(f: Frame, ctx: PassContext): void {
+    const u = f.under!;
+    f.acc.bindDrawBuffers([true, false]);
+    this.blit(u.colour.fbo, f.acc.fbo, f);
+    this.blit(u.height.fbo, f.hw, f);
+    this.copyHeight(f, null);
+    if (u.tape) this.glue.tapeFrom?.(ctx, u.tape);
+  }
+  /** Everything about the card that drawing it would have set. */
+  private sameCard(f: Frame): void {
+    Object.assign(this, f.under!.card);
+  }
+  private blit(from: WebGLFramebuffer, to: WebGLFramebuffer, { w, h }: Frame): void {
+    const gl = this.kit.gl;
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to);
+    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+  }
+  /** Gives the memory back a while after the last change. */
+  private restUnder(): void {
+    this.underUsedAt = performance.now();
+    this.underTimer ||= setTimeout(() => this.underRests(), UNDER_LINGER_MS);
+  }
+  private underRests(): void {
+    this.underTimer = 0;
+    if (this.kit.gl.isContextLost()) return;
+    const left = this.underUsedAt + UNDER_LINGER_MS - performance.now();
+    if (left > 20) return void (this.underTimer = setTimeout(() => this.underRests(), left));
+    this.freeKept();
+  }
+  /** What is only kept to be quicker goes: after a while without a change, and before a new frame is made. */
+  private freeKept(): void {
+    if (this.glowFrame) this.glowFrame = (this.disposeFrame(this.glowFrame), null);
+    for (const f of this.liveFrames) this.dropUnder(f);
   }
 
   // ------------------------------------------------------------------ public API
@@ -964,7 +1091,7 @@ export class Renderer {
         let sceneRan = false;
         if (!f.info || !f.sceneKey || !sameKey(sk, f.sceneKey)) {
           this.standInDrawn = false;
-          f.info = this.sceneAndCandle(input, reg, f);
+          f.info = this.sceneOnScreen(input, reg, f);
           f.sceneKey = sk;
           f.capKey = null;
           sceneRan = true;
@@ -1213,6 +1340,7 @@ export class Renderer {
       this.viewOversize = dec.oversizeSince;
       if (dec.realloc || !vf) {
         if (vf) this.disposeFrame(vf);
+        this.freeKept();
         vf = this.viewFrame = this.makeFrame(dec.dims.w, dec.dims.h);
       }
       reg = this.viewRegion = regionFor({ ...cover, scale: plan.scale, margin: plan.margin, size: { w: vf.w, h: vf.h } });
@@ -1249,7 +1377,7 @@ export class Renderer {
       let sceneRan = false;
       if (!f.info || !f.sceneKey || !sameKey(sk, f.sceneKey)) {
         this.standInDrawn = false;
-        f.info = this.sceneAndCandle(input, r, f);
+        f.info = this.sceneOnScreen(input, r, f);
         f.sceneKey = sk;
         f.capKey = null;
         sceneRan = true;
@@ -1321,15 +1449,18 @@ export class Renderer {
     const optical = this.optical();
     let c = this.viewGlowCache;
     if (!c || c.epoch !== optical.glowEpoch || !sameKey(c.key, key)) {
-      const tmp: Frame[] = [];
       const d = glowPrepassDims(fr, gScale);
+      // (its frame stays while the card is being changed: made and thrown away for every step of a drag it cost more than the drawing)
       const g = this.glowPrepass(input, fr, gScale, r.fullW, r.fullH, (w, h) => {
-        const f = this.makeFrame(w, h);
-        tmp.push(f);
-        return f;
+        if (this.glowFrame && (this.glowFrame.w !== w || this.glowFrame.h !== h)) this.glowFrame = (this.disposeFrame(this.glowFrame), null);
+        return (this.glowFrame ??= this.makeFrame(w, h));
       });
       this.noteMemory();
-      for (const f of tmp) this.disposeFrame(f);
+      // (kept from the second change in the same view on, and only while there is room: not while zooming)
+      const seen = [this.viewFrame, r.scale], again = sameKey(seen, this.glowFor) && this.gpuAccounting().steadyBytes <= UNDER_MAX_BYTES;
+      this.glowFor = seen;
+      if (again) this.restUnder();
+      else if (this.glowFrame) this.glowFrame = (this.disposeFrame(this.glowFrame), null);
       if (!g || g === 'own') return null;
       c = this.viewGlowCache = { key, epoch: optical.glowEpoch, tex: g.tex, pFullW: d.fullW, pFullH: d.fullH, pw: d.padW, ph: d.padH, gen: ++this.viewGlowGen };
     }
@@ -1709,7 +1840,7 @@ export class Renderer {
     const { fullW, fullH, sx, sy, padW, padH } = glowPrepassDims(rect, gScale);
     const f = frameOf(padW, padH);
     const reg: Region = { cx0: rect[0], cy0: rect[1], cx1: rect[0] + padW / sx, cy1: rect[1] + padH / sy, w: padW, h: padH, scale: sx, tileX: 0, tileY: 0, fullW, fullH };
-    const info = this.sceneAndCandle(input, reg, f);
+    const info = f === this.glowFrame ? this.sceneOnScreen(input, reg, f) : this.sceneAndCandle(input, reg, f);
     const u = this.uniformsFor(input, reg, info);
     const seed = captureSeed(input.project, renderedCapture(input.project));
     return this.optical().buildGlow({ acc: f.acc, w: padW, h: padH, tileX: 0, tileY: 0, fullW, fullH, seed }, u, exportW, exportH);
@@ -1732,8 +1863,10 @@ export class Renderer {
     for (const f of this.viewFrame ? [...this.frames, this.viewFrame] : this.frames) {
       f.sceneKey = null;
       f.capKey = null;
+      f.drawn = null;
     }
     this.viewGlowCache = null;
+    if (this.glowFrame) this.glowFrame.drawn = null;
     if (this.nativeStage) {
       this.nativeStage.sceneKey = null;
       this.nativeStage.devKey = null;
@@ -1758,6 +1891,10 @@ export class Renderer {
     if (this.viewTimer) clearTimeout(this.viewTimer);
     this.viewTimer = 0;
     this.disposeViewFrame();
+    if (this.underTimer) clearTimeout(this.underTimer);
+    this.underTimer = 0;
+    if (this.glowFrame) this.disposeFrame(this.glowFrame);
+    this.glowFrame = null;
     this.viewGlowCache = null;
     if (this.bg) gl.deleteTexture(this.bg.tex);
     this.bg = null;
@@ -2063,6 +2200,8 @@ export class Renderer {
     const flocDye = cloud?.dye ? Math.max(0, cloud.dye - had) * ts : 0;
     const formW = surf.whiteFormation + (0.35 * form - surf.whiteFormation) * plain;
     const hairK = 0.5 + 0.5 * Math.min(1, Math.max(0, (baseLum - 0.01) / 0.09));
+    // (cheap paper in a clumsy hand's kit is cloudy: patches of more and less pulp inside one sheet, thin spots with them; PAP-43)
+    const patchy = (cut as { v?: 2 }).v === 2 ? 1 + 2.5 * (1 - (pp.evenness ?? 1)) : 1;
     p.f('u_base', Math.min(base[0] * tone, 1), Math.min(base[1] * tone, 1), Math.min(base[2] * tone, 1))
       .f('u_coreC', core[0], core[1], core[2])
       .f('u_backC', back[0], back[1], back[2])
@@ -2094,8 +2233,8 @@ export class Renderer {
       .f('u_warm', warmSpecks(paper.id) ? 1 : 0)
       .f('u_surfHd', hT * mtf(1.3), hF * mtf(0.15), hK * mtf(0.35), hC * mtf(1.7))
       // (dyed card: fewer loose pale hairs, they look combed. The real one is a felt: references/14 construction-paper__magenta)
-      .f('u_surfA', form * (nature?.clouds ?? 1) * ts, (paleFibresOf(surf, pale) / gain) * (nature?.fibres ?? 1) * ts * (surf.fine === undefined && !paperTile(paper.id) ? 1 - 0.55 * plain : 1), surf.albedo[2] * ts, surf.albedo[3] * (nature?.clouds ?? 1) * ts)
-      .f('u_surfA2', toothOf(surf, pale) * (nature?.grain ?? 1) * ts, (cloud?.dye || Math.abs(flocs) > formW ? flocs : formW) * ts, surf.glossMottle, surf.peel)
+      .f('u_surfA', form * (nature?.clouds ?? 1) * ts * patchy, (paleFibresOf(surf, pale) / gain) * (nature?.fibres ?? 1) * ts * (surf.fine === undefined && !paperTile(paper.id) ? 1 - 0.55 * plain : 1), surf.albedo[2] * ts, surf.albedo[3] * (nature?.clouds ?? 1) * ts)
+      .f('u_surfA2', toothOf(surf, pale) * (nature?.grain ?? 1) * ts, (cloud?.dye || Math.abs(flocs) > formW ? flocs : formW) * ts * patchy, surf.glossMottle, surf.peel)
       .f('u_flocDye', flocDye)
       .f('u_mottle', 1 - 0.7 * plain, lightK, grainOf(surf, pale) / Math.max(toothOf(surf, pale), 1e-6), shade * keep)
       .f('u_fine', specksOf(surf, pale, gain) * (nature?.fibres ?? 1) * ts, fineOf(surf, plain))
@@ -2154,40 +2293,19 @@ export class Renderer {
     return { light, cam };
   }
 
-  /**
-   * [A3] The SCENE of one frame / tile into f.acc (colour + height): table or surround, card, layers. No capture:
-   * the capture passes read acc (runCapture), so a capture-only edit re-runs only them. Returns what they need.
-   */
-  protected drawScene(input: RenderInput, reg: Region, f: Frame): SceneInfo {
-    const kit = this.kit;
-    const gl = kit.gl;
+  /** The table or what else lies around, the card and what is on the card itself: everything under the first layer. */
+  private drawCard(input: RenderInput, reg: Region, f: Frame, view: Mat3, light: LightInfo, cam: [number, number, number], cardThick: number, maxH: number): void {
+    const kit = this.kit, gl = kit.gl;
     const { project, style } = input;
-    const W = project.canvas.widthPx;
-    const H = project.canvas.heightPx;
-    const pxPerMm = project.canvas.dpi / 25.4;
-    this.stats.sceneRenders++;
+    const W = project.canvas.widthPx, H = project.canvas.heightPx, pxPerMm = project.canvas.dpi / 25.4, scale = reg.scale;
     const surround = layoutOf(project).surround;
     const showTable = surround === 'table';
     // the card lies on something (table, scanner bed): its cut edge shows and trims the pieces
     const onSurface = surround !== 'none';
-    // [A4] what the capture asks of the lights (scanner / copier lamp, photographer, flash)
-    const role = lightRoleOf(project);
     const scanner = renderedCapture(project).mode === 'scanner';
-    const cw = reg.cx1 - reg.cx0;
-    const ch = reg.cy1 - reg.cy0;
-    const view: Mat3 = mat3Mul(mat3Mul(mat3Translate(-1, -1), mat3Scale(2 / cw, 2 / ch)), mat3Translate(-reg.cx0, -reg.cy0));
-    const scale = reg.scale;
     const bgp = project.background;
     const cardPaper = getPaperType(bgp.paper.type);
-    const cardThick = bgp.paper.thicknessMm ?? cardPaper.thicknessMm;
-    const maxH = sceneMaxH(input, cardThick);
-    const { light, cam } = this.sceneLight(input, cardThick);
     const rig = light.rig!;
-    // one-off bakes (they bind their own program / framebuffer): before any pass state is set up
-    this.paper();
-    this.paper2();
-    this.wear();
-    this.crumple();
     const onMat = matInPicture(project) ? paintMatUnder(kit, input, light, [reg.cx0, reg.cy0], reg.w, reg.h, scale) : null;
 
     gl.disable(gl.DEPTH_TEST);
@@ -2205,12 +2323,7 @@ export class Renderer {
     gl.clearBufferfv(gl.COLOR, 0, open ? [0, 0, 0, 0] : [sc[0], sc[1], sc[2], 1]);
     // height: the table is 0, the card its thickness (a clear: every program here has ONE output,
     // see shaders/piece.ts HEIGHT_FS)
-    const cardBox = [
-      clamp(Math.floor((0 - reg.cx0) * scale), 0, reg.w),
-      clamp(Math.floor((0 - reg.cy0) * scale), 0, reg.h),
-      clamp(Math.ceil((W - reg.cx0) * scale), 0, reg.w),
-      clamp(Math.ceil((H - reg.cy0) * scale), 0, reg.h),
-    ];
+    const cardBox = cardBoxIn(reg, W, H);
     // (the closed lid presses on the glass: as high as the highest paper, sharp; the open void is far away)
     const surroundH = surround === 'scanner-lid' ? maxH : surround === 'scanner-void' || surround === 'black' ? -SCANNER_VOID_MM : showTable || open ? 0 : cardThick;
     const fullCard = surroundH !== cardThick;
@@ -2245,9 +2358,9 @@ export class Renderer {
     const keepAround = !!project.crease && wavyEdge(project)?.in === 'scene';
     const shaped = this.tear?.tear.shaped ?? false;
     // (a card that opens: under what burnt away lies its inside, which still has the whole shape and its shadow)
-    this.fireAt = burntThrough && (shaped || showTable) && !input.underImage ? this.tear?.tear ?? wholeCard(W, H, pxPerMm) : null;
+    this.fireAt = burntThrough && hasHoles(fireOf(project.burn)) && (shaped || showTable) && !input.underImage ? this.tear?.tear ?? wholeCard(W, H, pxPerMm) : null;
     // (the table: what fire took from the card throws no shadow)
-    const ground = this.fireAt && showTable && !this.tears?.wait ? (this.fireTears ??= new CardTearTex(kit)).shadowOf(afterFire(project.burn!, this.fireAt)) ?? this.tear : this.tear;
+    const ground = this.fireAt && showTable && !this.tears?.wait ? (this.fireTears ??= new CardTearTex(kit)).shadowOf(afterFire(fireOf(project.burn)!, this.fireAt)) ?? this.tear : this.tear;
     if (ground === this.tear) this.fireTears?.rest();
     const beside = (low: number, shadow: number): void => {
       // the card's rectangle was filled with the card's height: beside its shape lies something else
@@ -2439,6 +2552,11 @@ export class Renderer {
         const keep = (this.cornerKeep ??= new CornerKeep(kit, this.floatTargets)), corner = this.corner, tear = this.tear;
         this.holdCorner = (box, gone, air, own) =>
           keep.keep({ own, acc: f.acc, x0: reg.cx0, y0: reg.cy0, scale, view, noise: this.noise, corner, tear, dummy, gone, size: [W, H], pxPerMm, tool: this.clip[3], open, air: air && open && burntThrough, hole: air && hole ? { gone: hole, heights: f.hread.textures[0], top: cardThick + 0.02 } : null }, box) ?? (() => {});
+      } else if (input.layers.some((l) => l.layer.kind === 'tape' && l.ownEdge && l.layer.pokes)) {
+        // (tape with holes in it, build/tapeHoles.ts: only along its own line, whatever is around the card)
+        const keep = (this.cornerKeep ??= new CornerKeep(kit, this.floatTargets));
+        this.holdCorner = (box, _gone, _air, own) =>
+          (own && keep.keep({ own, acc: f.acc, x0: reg.cx0, y0: reg.cy0, scale, view, noise: this.noise, corner: null, tear: null, dummy, size: [W, H], pxPerMm, tool: this.clip[3] }, box)) || (() => {});
       } else this.holdCorner = () => () => {};
       // peel marks on the card (render/peelDraw.ts)
       const marked = project.peels?.length || project.spill || project.burn ? this.holdCorner(null, this.tear || this.corner ? this.seenThrough(input) : null) : null;
@@ -2453,7 +2571,7 @@ export class Renderer {
         try {
           (this.burnPass ??= new BurnCardPass(kit)).draw(this.burnOf(project.burn), {
             view, widthPx: W, heightPx: H, pxPerMm, foil: !!cardPaper.metallic, light: light.dir, inside: input.underImage ?? null,
-            beyondPx: this.tear ? EF_REACH_MAX_MM * pxPerMm : this.fireAt ? 0.6 * pxPerMm : 0, open, cast: ground !== this.tear, shape: this.tear?.tear.shaped ? this.tear.tear : null,
+            beyondPx: this.tear ? EF_REACH_MAX_MM * pxPerMm : this.fireAt ? 0.6 * pxPerMm : 0, open, cast: ground !== this.tear, shape: this.tear?.tear.shaped ? this.tear.tear : null, project, edge: this.tear?.tear ?? null,
           });
         } catch (e) {
           console.error('burn marks failed', e);
@@ -2463,6 +2581,48 @@ export class Renderer {
       marked?.();
     }
     this.copyHeight(f, null);
+  }
+
+  /**
+   * [A3] The SCENE of one frame / tile into f.acc (colour + height): table or surround, card, layers. No capture:
+   * the capture passes read acc (runCapture), so a capture-only edit re-runs only them. Returns what they need.
+   */
+  protected drawScene(input: RenderInput, reg: Region, f: Frame): SceneInfo {
+    const kit = this.kit;
+    const gl = kit.gl;
+    const { project, style } = input;
+    const W = project.canvas.widthPx;
+    const H = project.canvas.heightPx;
+    const pxPerMm = project.canvas.dpi / 25.4;
+    this.stats.sceneRenders++;
+    const surround = layoutOf(project).surround;
+    const showTable = surround === 'table';
+    // the card lies on something (table, scanner bed): its cut edge shows and trims the pieces
+    const onSurface = surround !== 'none';
+    // [A4] what the capture asks of the lights (scanner / copier lamp, photographer, flash)
+    const role = lightRoleOf(project);
+    const scanner = renderedCapture(project).mode === 'scanner';
+    const cw = reg.cx1 - reg.cx0;
+    const ch = reg.cy1 - reg.cy0;
+    const view: Mat3 = mat3Mul(mat3Mul(mat3Translate(-1, -1), mat3Scale(2 / cw, 2 / ch)), mat3Translate(-reg.cx0, -reg.cy0));
+    const scale = reg.scale;
+    const bgp = project.background;
+    const cardPaper = getPaperType(bgp.paper.type);
+    const cardThick = bgp.paper.thicknessMm ?? cardPaper.thicknessMm;
+    const maxH = sceneMaxH(input, cardThick);
+    const { light, cam } = this.sceneLight(input, cardThick);
+    const rig = light.rig!;
+    // one-off bakes (they bind their own program / framebuffer): before any pass state is set up
+    this.paper();
+    this.paper2();
+    this.wear();
+    this.crumple();
+    const pieceProg = this.prog('render-piece');
+    const sheet = this.sheetOf(project), open = surround === 'cut', cardBox = cardBoxIn(reg, W, H);
+    const lacked = this.lackCount, plan = this.planUnder(input, reg, f);
+    if (plan.from < 0) this.drawCard(input, reg, f, view, light, cam, cardThick, maxH);
+    else this.sameCard(f);
+    const shaped = this.tear?.tear.shaped ?? false;
 
     const ctx: PassContext = {
       lack: (what, until) => this.lack(what, until),
@@ -2532,7 +2692,12 @@ export class Renderer {
       }
 
     const creases = this.creasesFor(project, input, f, view, pxPerMm, rig, restore);
-    for (let i = 0; i < input.layers.length; i++) {
+    if (plan.from >= 0) this.restoreUnder(f, ctx);
+    for (let i = Math.max(0, plan.from); i < input.layers.length; i++) {
+      if (i === plan.keepAt && this.lackCount === lacked) {
+        restore();
+        this.keepUnder(f, i, ctx);
+      }
       const rl = input.layers[i];
       creases?.(i);
       const layer = rl.layer;
@@ -2646,6 +2811,7 @@ export class Renderer {
     gl.disable(gl.BLEND);
     gl.disable(gl.SCISSOR_TEST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (f.under) this.restUnder();
     return {
       maxH,
       cardH: cardThick,
@@ -3169,10 +3335,10 @@ export class Renderer {
       .f('u_ageTint', tex.glue ? adhesiveAgeTint(look, paper) : 0)
       .f('u_bubble', tex.glue ? pressBubbleShow(look) : 0)
       .f('u_foilWarp', tex.glue ? hotGlueFoilWarp(look, paper) : 0)
-      .f('u_gCurl', tex.glue ? glitterGlueCurl(look, paper) : 0)
+      .f('u_gCurl', tex.glue ? glitterGlueCurl(look, paper) * (look.glue.v === 2 ? -1 : 1) : 0) // below 0: drawn the new way
       .f('u_sheetBow', tex.glue ? bigSheetBow(look, paper, (Math.max(piece.width, piece.height) * ps) / pxPerMm) : 0)
       .f('u_tornCurl', tex.glue ? tornEdgeCurl(look, paper) : 0)
-      .f('u_slide', tex.glue ? glossySlideSmear(look, paper) : 0)
+      .f('u_slide', tex.glue ? glossySlideSmear(look, paper) * (look.glue.v === 2 ? -1 : 1) : 0)
       .mat3('u_view', ctx.view)
       .mat3('u_piece', m)
       .f('u_texSize', piece.width, piece.height)
@@ -3305,6 +3471,14 @@ export class Renderer {
     f.acc.bindDrawBuffers([true, false]);
   }
 }
+
+/** The card's rectangle in the picture (target px). */
+const cardBoxIn = (reg: Region, W: number, H: number): [number, number, number, number] => [
+  clamp(Math.floor((0 - reg.cx0) * reg.scale), 0, reg.w),
+  clamp(Math.floor((0 - reg.cy0) * reg.scale), 0, reg.h),
+  clamp(Math.ceil((W - reg.cx0) * reg.scale), 0, reg.w),
+  clamp(Math.ceil((H - reg.cy0) * reg.scale), 0, reg.h),
+];
 
 /** Canvas px box around w x h texels and `more` px beyond. */
 function boxOf(m: Mat3, w: number, h: number, more: number): Box4 {
