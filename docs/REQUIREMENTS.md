@@ -5722,31 +5722,31 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: the limits in `app/src/raytrace/photo/__tests__/photo.test.ts`; a blind test with squares of 14 mm and pieces of 40 mm from real and made pictures.
 - Evidence so far: second blind test, 23 Dec. Squares of 14 mm: 29 and 38 of 72 right (guessing gives 33 and 30). Pieces of 40 mm: the better viewer had 26 of 28 right, but 14 of our 16 pieces came from one sheet whose relief was about three times too strong; the other cards were near real ones.
 
-**RND-NEW-1 · White paper in evening photos is white, only a little warm** — *In progress* (owner: team/next-light) · user
+**RND-192 · White paper in evening photos is white, only a little warm** — *In progress* (owner: team/next-light) · user
 
 - By lamp, candle and fire the camera leaves white paper red/green 1.03 to 1.05 and blue/green 0.80 to 0.88, at every place of the card and in every shot inside the limits of RND-185. A flame leaves it warmer than a lamp shade.
 - Source: "white paper is still too beige by lamp" (work order of 25 Dec); the limits are the owner's.
 - Check: `app/src/raytrace/photo/__tests__/lampWhite.test.ts` (nine places, 16 shots, four evening lights; with the old balance as control, which breaks the limit); a bare card in the finished picture at nine places.
 
-**RND-NEW-2 · Shadows in evening photos are as wide and as soft as beside a real lamp** — *In progress* (owner: team/next-light) · user
+**RND-193 · Shadows in evening photos are as wide and as soft as beside a real lamp** — *In progress* (owner: team/next-light) · user
 
 - In a shot a lamp shade is as large as it looks from the card and shines from 24 to 34 degrees; a flame stays small, so its shadows keep their edge.
 - Source: "narrow evening shadows ... find out by measuring why" (work order of 25 Dec). What was measured is in docs/RAYTRACING.md, "Shadows by lamp".
 - Check: `app/src/raytrace/photo/__tests__/lampSize.test.ts`; close pictures of letters by lamp, candle and window beside each other.
 
-**RND-NEW-3 · Dark places in photos are clean: no specks, no more grain than a phone leaves** — *In progress* (owner: team/next-light) · user
+**RND-194 · Dark places in photos are clean: no specks, no more grain than a phone leaves** — *In progress* (owner: team/next-light) · user
 
 - The back of a card that stands is smooth paper, not speckled; where the picture is nearly black the sensor's noise is about half as strong as in the middle tones.
 - Source: "grain in dark corners and the speckled back page" (work order of 25 Dec).
 - Check: `lampSize.test.ts` (noise); what is left of light in blocks of 14 dots at 1200 long, beside 60 real photos.
 
-**RND-NEW-4 · Bright light on foil keeps its folds in a photo** — *In progress* (owner: team/next-light) · deduced
+**RND-195 · Bright light on foil keeps its folds in a photo** — *In progress* (owner: team/next-light) · deduced
 
 - Of a crumpled foil that shines, only a few percent is flat white, as in real close-ups (1 to 2 % flat, 6 to 20 % nearly white). White paper stays exactly as it was.
 - Source: 8 % of a silver circle was flat white (measured by team/next-materials, 25 Dec).
 - Check: `shine.test.ts`; the share of dots at 254 and up on the foils of the shiny test card, and its white card at three places before and after.
 
-**RND-NEW-5 · The photo window says what each button does, to somebody who sees it for the first time** — *In progress* (owner: team/next-light) · user
+**RND-196 · The photo window says what each button does, to somebody who sees it for the first time** — *In progress* (owner: team/next-light) · user
 
 - "Hold the camera differently" and "Back to how it was" (were "Another shot", "The one before"); "How good a picture?", and each choice says what it is good for and how large it can be printed; close up, the far end of the card is "blurred", not "the back".
 - Source: a run of the window as somebody who has never seen it (work order of 25 Dec).
