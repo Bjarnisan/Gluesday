@@ -28,10 +28,10 @@ Rewritten 25 Dec from a check against the code and git (tests not run). The list
 
 | Branch | Part |
 |---|---|
-| `team/next-thread` | Thread, wool and string that look real, then pipe cleaners (`team/next-pipe`) |
+| `team/next-pipe` | Wool in the everyday view, 3D paper and Ray traced as good as in photos, then pipe cleaners |
 | `team/next-burnt` | Realism, second round: pale line round burnt pieces in 3D paper, brown on red paper, ash, cracks and flakes, curl in 3D paper; crumpled and old cards; a burn by skill level. Merged into round 5: uneven burnt edges, one charred hole through glued pieces (CUT-212 to CUT-214) |
 
-Thread realism (owner, 25 Dec about 21:15): "Can you also work on thread realism? You can look at knitting videos". On `team/next-thread`, before the pipe cleaners: every kind of thread (stitches, seams, yarn, cord, string), measured against frames from knitting and sewing videos (references stay out of the repo).
+Thread realism (owner, 25 Dec about 21:15): "Can you also work on thread realism? You can look at knitting videos". On `team/next-thread`, before the pipe cleaners: every kind of thread (stitches, seams, yarn, cord, string), measured against frames from knitting and sewing videos (references stay out of the repo). Photos: made and merged into round 5 (RND-199), on the review page (26 Dec). Open: in the other three views the wool still has straight bristles and too little twist; the lacing holes are flat close up until the new holes are in.
 
 On hot glue over pieces (owner, 25 Dec 20:44, review page): "The glue isn't crossing from one piece to another. I want one glue line that crosses from one to another". The first pictures showed separate lines on each piece; one line does cross, but in photos it is too clear and dull and looks like bulging paper that starts again at each edge. On `team/next-glue-meet`. First try (e3e0fbe9, not merged): milky, and it became frosted plastic, grey on green; that was a wrong order of ours. Second try, by a stronger model: clear and warm, one unbroken outline and one crisp line of shine, the paper's edge seen through it soft and shifted, as on the real blobs across the edge of a circuit board (reference 06b). The item stays open on the review page until the owner says good. Second try merged into round 5 that night (GLU-169): clear, one outline, one even shade that runs on across the edges. Left: by lamplight the shine shows only at the ends and steps, and our dark side is broader than on real blobs. Waits for the owner's verdict.
 
