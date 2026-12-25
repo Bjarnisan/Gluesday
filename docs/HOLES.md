@@ -4,7 +4,8 @@ Owner, 25 Dec 2026: "And I want to be able to puncture holes. How clean the hole
 
 ## What it is
 
-A tool on the left strip, **Holes** (key O). A click makes a hole there, a drag a row of holes. The hole goes straight
+The third choice of the **Cut** tool, **Holes** (key O). (It has no button of its own: the tool strip has a ceiling of ten
+things, `ui/level/budgets.ts`, which only the owner raises.) A click makes a hole there, a drag a row of holes. The hole goes straight
 through everything that lies at that spot: the glued pieces and the card. Through it one sees what lies behind: the table,
 the cutting mat when no table is in the picture, or the inside page of a card that opens.
 
@@ -15,7 +16,8 @@ the cutting mat when no table is in the picture, or the inside page of a card th
 | Pencil | 2.5 to 7 (4.5) | as the awl, wider, and a grey smudge of graphite on the rim |
 | Hole punch | 2 to 8 (6) | cut out: round and clean, a small burr |
 
-One size control. Each tool remembers its own size. A row is spaced by "How far apart".
+One size control. Each tool remembers its own size. "Space in a row" is how much paper stays between two holes of a drag. Shift keeps the row straight.
+The fifth choice, "Take away", makes the paper whole again where one clicks or drags.
 
 This is not the craft box's "Pin holes" (`craftbox/pins.ts`). Those are painted points for pictures that shine by
 candlelight, up to 8000 of them, and do not open the paper. These are openings. Both stay.
@@ -44,7 +46,7 @@ hole (a hole in paper stays as it was made, as with pin holes). No tool is locke
 |---|---|---|---|---|---|
 | Too big, up to | 45 % | 31 % | 18 % | 7 % | exact |
 | Out of round | much | some | a little | hardly | round |
-| Tears | 4 to 6, long | 3 to 5 | 2 to 4 short | hair tears | none |
+| Tears | 3 to 6, long | 3 to 5 | 3 or 4, short | hair tears | none |
 | Hanging flap | often | sometimes | rarely | never | never |
 | Second try beside it | often | sometimes | rarely | never | never |
 | Off the spot | 1.2 mm | 0.7 mm | 0.3 mm | 0.07 mm | 0 |
@@ -78,7 +80,8 @@ A hole is one closed outline in mm round its middle (`holes/shape.ts`), and a sm
 Everything else uses those two.
 
 1. **Pieces**: `build/pokePiece.ts` cuts the outline out of the built piece, as `burnPiece.ts` does for fire. So every
-   renderer, the print, hit testing and shadows have the hole.
+   renderer, the print, hit testing and shadows have the hole. Tape is no built piece: `build/tapeHoles.ts` ends it at the hole the
+   way a strip is torn across the edge of a card.
 2. **The card**: `Engine.asDrawn` hands the renderers a card whose `burn` is the fire's map with the holes joined to it
    (`holes/drawn.ts`). That map is in no file. Everything that already looks through a burnt hole (table under the card,
    glue that ends at the hole, the page behind, candle, ball of paper) therefore looks through these. The map has the

@@ -9,7 +9,9 @@ import type { Sprite } from '../craftbox/sprites';
 import type { Poke, Pokes } from '../model/pokes';
 import type { Vec2 } from '../model/types';
 import { getPaperType } from '../model/papers';
-import { grainOf, shapeIn, stampPaper } from '../holes/sheetOf';
+import type { Layer, PrintModeId } from '../model/types';
+import { pieceSides } from './pieceColour';
+import { grainOf, shapeIn, stampPaper, tornRim } from '../holes/sheetOf';
 import { holeStamp, reachMm, type HoleStamp } from '../holes/stamp';
 import type { BuiltPiece } from './types';
 
@@ -38,7 +40,14 @@ function spotIn(q: Poke, o: PokeOpts, x0: number, y0: number, w: number, h: numb
   return { stamp: holeStamp(q, shape, stampPaper(paper), sw, sh, cx - x, cy - y, px), x, y, ring };
 }
 
-export function pokePieces(pieces: BuiltPiece[], o: PokeOpts): BuiltPiece[] {
+const srgb = (v: number): number => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+/** What the torn rim of this piece shows, 0..1 as its picture has it. */
+function rimOf(p: BuiltPiece, layer: Layer): [number, number, number] {
+  const mode = p.look.paper.printMode, print = (mode && mode !== 'auto' ? mode : p.paper.defaultPrint) as PrintModeId;
+  return tornRim(pieceSides(layer, p, print).core.map(srgb) as [number, number, number]);
+}
+
+export function pokePieces(pieces: BuiltPiece[], layer: Layer, o: PokeOpts): BuiltPiece[] {
   return pieces.map((p) => {
     const { width: w, height: h } = p;
     // (a piece without a stored grain angle is cut along 0)
@@ -46,7 +55,7 @@ export function pokePieces(pieces: BuiltPiece[], o: PokeOpts): BuiltPiece[] {
     if (!spots.length) return p;
     const albedo = new Uint8ClampedArray(p.albedo.data), fields = new Float32Array(p.fields);
     const glue = p.glue ? new Uint8ClampedArray(p.glue) : null, ink = p.ink ? { ...p.ink, map: new Uint8ClampedArray(p.ink.map) } : undefined;
-    const core = stampPaper(p.paper).core, dyed = p.paper.dyedThrough;
+    const core = rimOf(p, layer);
     let touched = false;
     for (const { stamp: s, x, y } of spots)
       for (let j = 0; j < s.h; j++)
@@ -62,7 +71,7 @@ export function pokePieces(pieces: BuiltPiece[], o: PokeOpts): BuiltPiece[] {
             continue;
           }
           if (fields[at] <= 0) continue;
-          const c = dyed ? 0 : s.core[a], lit = s.lit[a];
+          const c = s.core[a], lit = s.lit[a];
           if (c !== 0 || lit !== 1) for (let q = 0; q < 3; q++) albedo[at + q] = (albedo[at + q] * (1 - c) + 255 * core[q] * c) * lit;
           const cut = Math.max(-p.pad, -s.sdf[a]);
           if (cut < fields[at]) {

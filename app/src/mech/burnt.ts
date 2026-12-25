@@ -14,13 +14,12 @@ const gone = (map: BurnMap | undefined, [x, y]: Vec2): boolean => {
 };
 
 /** Is a hole poked here, wide enough that nothing holds on to its middle? */
-const poked = (l: Pick<Layer, 'pokes'>, [x, y]: Vec2, pxPerMm: number): boolean => !!l.pokes?.list.some((q) => Math.hypot(q.x - x, q.y - y) < 0.4 * q.d * pxPerMm);
+const poked = (l: Pick<Layer, 'pokes'>, [x, y]: Vec2, p: Project): boolean => !!l.pokes?.list.some((q) => Math.hypot(q.x - x, q.y - y) < (0.4 * q.d * p.canvas.dpi) / 25.4);
 
 /** Is there no paper left at this spot of the card, in the card itself or in one of `layers`? */
 export function burntAt(p: Project, layers: readonly (Layer | undefined)[], at: Vec2): boolean {
-  const k = p.canvas.dpi / 25.4;
-  if (gone(p.burn, at) || poked(p, at, k)) return true;
-  return layers.some((l) => !!l && ((!!l.burn && gone(l.burn, apply(inv(layerToCard(l)), at))) || (!!l.pokes && poked(l, apply(inv(layerToCard(l)), at), k))));
+  if (gone(p.burn, at) || poked(p, at, p)) return true;
+  return layers.some((l) => !!l && ((!!l.burn && gone(l.burn, apply(inv(layerToCard(l)), at))) || (!!l.pokes && poked(l, apply(inv(layerToCard(l)), at), p))));
 }
 
 /**

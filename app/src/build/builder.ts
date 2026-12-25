@@ -634,7 +634,7 @@ export class LayerBuilder {
     }
     // holes poked through it (build/pokePiece.ts, loaded only for a layer that has any)
     const poked = layer.pokes && { pokes: layer.pokes, buildScale, pxPerMm: canvasPxPerMm, tag: `h${hashString(JSON.stringify(layer.pokes))}` };
-    if (poked) pieces.splice(0, pieces.length, ...(await import('./pokePiece')).pokePieces(pieces, poked));
+    if (poked) pieces.splice(0, pieces.length, ...(await import('./pokePiece')).pokePieces(pieces, layer, poked));
     // needle and thread round the edge (or the holes it left): loaded only for such a piece
     let seam: import('../craftbox/sprites').Sprite | undefined;
     if (look.glue.type === 'stitched' || layer.pricked) {

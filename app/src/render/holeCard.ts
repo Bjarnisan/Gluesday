@@ -5,11 +5,12 @@
  */
 import type { BurnMap } from '../model/burn';
 import { getPaperType } from '../model/papers';
+import { cardSides } from '../model/paperSides';
 import type { Project } from '../model/types';
 import { rasterizeCoverage } from '../geometry/raster';
 import type { CardOutline } from '../cut/cardOutline';
 import { cardHoles, type CardHole } from '../holes/drawn';
-import { stampPaper } from '../holes/sheetOf';
+import { rgb01, stampPaper, tornRim } from '../holes/sheetOf';
 import { holeStamp, reachMm, type HoleStamp } from '../holes/stamp';
 import type { GLKit, Mat3 } from './glkit';
 
@@ -69,6 +70,8 @@ interface Made {
   vao: WebGLVertexArrayObject;
   buffer: WebGLBuffer;
   count: number;
+  /** Holes that touch another are drawn after it: where each lot begins and how long it is. */
+  lots: [number, number][];
   size: [number, number];
 }
 
@@ -113,6 +116,21 @@ export class HoleCardPass {
       const k = 2 ** (Math.floor(2 * Math.log2(Math.min(best, SIDE / (2 * reachMm(q.shape))))) / 2);
       return { q, k, stamp: stampOf(q, k, thick, project, edge, pxPerMm) };
     });
+    // (what each hole reaches, against all others: a row has only its neighbours)
+    const reach = pics.map(({ q }) => reachMm(q.shape) * pxPerMm);
+    const near = pics.map((a, i) => pics.filter((b, j) => j !== i && Math.hypot(a.q.poke.x - b.q.poke.x, a.q.poke.y - b.q.poke.y) < reach[i] + reach[j]));
+    const lotOf = new Map<(typeof pics)[number], number>();
+    pics.forEach((s, i) => {
+      let lot = 0;
+      while (near[i].some((o) => lotOf.get(o) === lot)) lot++;
+      lotOf.set(s, lot);
+    });
+    const byLot = [...pics].sort((a, b) => lotOf.get(a)! - lotOf.get(b)!), lots: [number, number][] = [];
+    byLot.forEach((s, i) => {
+      const l = lotOf.get(s)!;
+      if (!lots[l]) lots[l] = [6 * i, 0];
+      lots[l][1] += 6;
+    });
     const order = [...pics].sort((a, b) => b.stamp.h - a.stamp.h);
     let x = GAP, y = GAP, row = 0;
     const place = new Map<(typeof pics)[number], [number, number]>();
@@ -124,7 +142,8 @@ export class HoleCardPass {
     }
     const W = WIDE, H = Math.max(4, Math.ceil((y + row + GAP) / 4) * 4), data = new Uint8Array(4 * W * H), at = new Float32Array(24 * pics.length);
     for (let i = 0; i < data.length; i += 4) data[i] = 128;
-    for (const [i, s] of pics.entries()) {
+    for (const [i, s] of byLot.entries()) {
+      const others = near[pics.indexOf(s)];
       const [ax, ay] = place.get(s)!, { stamp: t, k, q } = s;
       for (let v = 0; v < t.h; v++)
         for (let u = 0; u < t.w; u++) {
@@ -133,7 +152,13 @@ export class HoleCardPass {
           data[o] = Math.min(255, t.lit[f] * 128);
           data[o + 1] = 255 * t.core[f];
           data[o + 2] = 255 * t.open[f];
-          data[o + 3] = 255 * t.shade[f] * t.open[f];
+          // (in one opening of two holes neither's rim shades what the other laid open)
+          let shade = t.shade[f];
+          if (shade > 0) for (const b of others) {
+            const tb = b.stamp, bu = Math.floor(((u - t.w / 2) / k + (q.poke.x - b.q.poke.x) / pxPerMm) * b.k + tb.w / 2), bv = Math.floor(((v - t.h / 2) / k + (q.poke.y - b.q.poke.y) / pxPerMm) * b.k + tb.h / 2);
+            if (bu >= 0 && bv >= 0 && bu < tb.w && bv < tb.h && tb.open[bv * tb.w + bu] > 0) shade = Math.min(shade, 1 - (1 - tb.shade[bv * tb.w + bu]) * tb.open[bv * tb.w + bu]);
+          }
+          data[o + 3] = 255 * shade * t.open[f];
         }
       const half = (t.w / 2 / k) * pxPerMm, X = q.poke.x, Y = q.poke.y;
       const c = [[X - half, Y - half, ax, ay], [X + half, Y - half, ax + t.w, ay], [X - half, Y + half, ax, ay + t.h], [X + half, Y + half, ax + t.w, ay + t.h]];
@@ -147,7 +172,7 @@ export class HoleCardPass {
     gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
     gl.bindVertexArray(null);
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
-    return (this.made = { map, key, tex: this.kit.texture({ width: W, height: H, data, mipmap: true }), vao, buffer, count: 6 * pics.length, size: [W, H] });
+    return (this.made = { map, key, tex: this.kit.texture({ width: W, height: H, data, mipmap: true }), vao, buffer, count: 6 * pics.length, lots, size: [W, H] });
   }
 
   /**
@@ -157,7 +182,7 @@ export class HoleCardPass {
   draw(map: BurnMap, o: { project: Project; view: Mat3; pxPerMm: number; edge: CardOutline | null; under: WebGLTexture | null; targetSize: [number, number]; inside: WebGLTexture | null; open: boolean; closed: boolean }): void {
     const gl = this.kit.gl, m = this.make(map, o.project, o.edge, o.pxPerMm);
     if (!m.count) return;
-    const { core } = stampPaper(getPaperType(o.project.background.paper.type));
+    const core = tornRim(rgb01(cardSides(o.project.background).core));
     const p = this.kit.program('render-hole-card', VS, FS);
     p.use()
       .tex('u_rim', m.tex)
@@ -169,16 +194,18 @@ export class HoleCardPass {
       .f('u_atlas', ...m.size)
       .f('u_targetSize', ...o.targetSize)
       .f('u_core', ...core);
-    const pass = (n: number): void => {
+    const pass = (n: number, first = 0, count = m.count): void => {
       p.i('u_pass', n);
       gl.bindVertexArray(m.vao);
-      gl.drawArrays(gl.TRIANGLES, 0, m.count);
+      gl.drawArrays(gl.TRIANGLES, first, count);
       gl.bindVertexArray(null);
     };
-    gl.blendFuncSeparate(gl.DST_COLOR, gl.SRC_COLOR, gl.ZERO, gl.ONE);
-    pass(0);
-    gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
-    pass(1);
+    for (const lot of m.lots) {
+      gl.blendFuncSeparate(gl.DST_COLOR, gl.SRC_COLOR, gl.ZERO, gl.ONE);
+      pass(0, ...lot);
+      gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
+      pass(1, ...lot);
+    }
     if (!o.closed) {
       if (o.open) gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
       else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

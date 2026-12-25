@@ -94,8 +94,7 @@ export type IconName =
   | 'jack'
   | 'wheel'
   // the toy theatre (theatre/)
-  | 'theatre'
-  | 'holes';
+  | 'theatre';
 
 /** Paper colours (resolved through CSS variables --ic-<name>). */
 type C = 'red' | 'green' | 'gold' | 'paper' | 'white' | 'ink' | 'metal' | 'blue' | 'brown' | 'orange' | 'pink' | 'tape' | 'sky' | 'skin' | 'dark';
@@ -659,15 +658,6 @@ function build(): Record<IconName, Part[]> {
       { d: poly([[6.2, 13.6], [17.8, 13], [16.8, 21.4], [7.4, 21.8]], 0.04), c: 'brown' },
       { d: poly([[11.4, 4.4], [13, 4.4], [12.6, 15.6], [11.9, 16.4]], 0.02), c: 'metal' },
       { d: poly([[12.2, 1.8], [14.4, 3.4], [12.3, 6], [10, 3.6]], 0.05), c: 'red' },
-    ],
-    // the Holes tool (added last, same reason): a row of holes in a sheet, and an awl over the last
-    holes: [
-      { d: poly([[2, 11], [22, 10.4], [21.6, 21.6], [2.4, 22]], 0.05), c: 'paper' },
-      { d: circle(6.2, 16.6, 1.9, 10), c: 'ink' },
-      { d: circle(12, 16.4, 1.9, 10), c: 'ink' },
-      { d: circle(17.6, 16.2, 1.9, 10), c: 'ink' },
-      { d: poly([[17.2, 8], [19.2, 8.8], [17.8, 16.2]], 0.02), c: 'metal' },
-      { d: poly([[18.4, 1.4], [21.8, 2.6], [20.2, 9.4], [16.6, 8.2]], 0.06), c: 'red' },
     ],
   };
 }

@@ -116,7 +116,7 @@ describe('holes in a sheet', () => {
 });
 
 describe('the rim of a poked hole', () => {
-  const paper = { core: [1, 1, 1] as const, thickMm: 0.2 };
+  const paper = { thickMm: 0.2 };
   const at = (q: Poke) => {
     const h = holeShape(q, grain);
     return holeStamp(q, h, paper, 120, 120, 60, 60, [12, 0, 0, 12]);

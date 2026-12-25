@@ -12,8 +12,6 @@ import type { Poke } from '../model/pokes';
 import { turnBetween, type HoleShape } from './shape';
 
 export interface StampPaper {
-  /** The middle of the sheet, 0..1 in the picture's own (sRGB) values: what a torn rim shows. */
-  core: readonly [number, number, number];
   thickMm: number;
 }
 
@@ -24,7 +22,7 @@ export interface HoleStamp {
   open: Float32Array;
   /** px to the rim, + inside the hole. */
   sdf: Float32Array;
-  /** The paper's colour becomes colour x (1 - core) x lit + the core's colour x core x lit. */
+  /** The paper's colour becomes colour x (1 - core) x lit + the colour of its torn middle (sheetOf.ts tornRim) x core x lit. */
   lit: Float32Array;
   core: Float32Array;
   /** 0..1: how much of the light the paper keeps from what lies under the hole. */

@@ -6,6 +6,10 @@
  */
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
+import { cardHoles } from '../../holes/drawn';
+import { holeRing, holeShape } from '../../holes/shape';
+import type { Project } from '../../model/types';
+import { hashSeed } from '../../util/random';
 import { PROJECT_JSON, referencedAssetIds, unpackProject } from '../zip';
 
 // (node:fs without @types/node: the app tsconfig is browser-only)
@@ -41,4 +45,30 @@ describe.each(files)('%s', (file) => {
 
 it('notices a value that is dropped or changed', () => {
   expect(lost({ a: [1, { b: 2 }], c: 'x' }, { a: [1, { b: 3 }], d: 1 })).toEqual(['card.a.1.b: 2 is now 3', 'card.c: "x" is now undefined']);
+});
+
+/** Every hole of a card as the outline it is cut along, in one number (a hundredth of a canvas px counts). */
+function outlinesOf(p: Project): number {
+  const rings = [
+    ...cardHoles(p, p.pokes!, undefined).map((h) => h.ring),
+    ...p.layers.flatMap((l) => (l.pokes?.list ?? []).map((q) => holeRing(q, holeShape(q, { angle: 0.4, strength: 0.6 }), p.canvas.dpi / 25.4))),
+  ];
+  return hashSeed(rings.map((r) => r.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ')).join('|'));
+}
+
+it('poked holes (their first saved form) are cut along the very lines they had when the card was saved', () => {
+  const { project } = unpackProject(new Uint8Array(fs.readFileSync(`${dir}holes-v1.gluesday`)));
+  expect([project.pokes!.v, project.pokes!.list.length, ...project.layers.map((l) => l.pokes?.list.length ?? 0)]).toMatchInlineSnapshot(`
+    [
+      1,
+      47,
+      10,
+      1,
+    ]
+  `);
+  expect(outlinesOf(project)).toMatchInlineSnapshot(`3439857923`);
+  // (control: another hand's hole is another line)
+  const other = structuredClone(project);
+  other.pokes!.list[0].n ^= 1;
+  expect(outlinesOf(other)).not.toBe(outlinesOf(project));
 });

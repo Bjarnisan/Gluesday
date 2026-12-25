@@ -404,6 +404,14 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
   picture use `STEADY`, the middle.
 - **Guard.** `craftbox/__tests__/pins.test.ts`.
 
+### Poked holes
+
+The Holes tool (under Cut; `ui/viewport/holeTool.ts`, `ui/panels/HoleFlyout.tsx`) opens the paper; the pin holes above only let light through.
+All of it is in `docs/HOLES.md`. In short: `model/pokes.ts` is what is saved (`pokes` of the card, of a page and of a layer), `holes/make.ts`
+says where a hand of some skill pokes and through what, `holes/shape.ts` makes the outline and `holes/stamp.ts` the picture of the rim.
+`Engine.asDrawn` joins the holes of the card to its `burn` (`holes/drawn.ts`, never saved), so whatever looks through a burnt hole looks
+through these. Code that means fire itself (char, thin rims, curl) must ask `fireOf(burn)`, not `burn`.
+
 ### Glitter and stickers
 
 - **Glitter.** A `glitter` layer is a deposit poured on glue and blown (`glitter/model.ts`, `actions.ts`; the
