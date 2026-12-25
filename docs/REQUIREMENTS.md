@@ -3155,6 +3155,20 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: raytrace/__tests__/greyBits.test.ts; a photo of grey board pieces seen at normal size.
 - Evidence: paper.ts `BIT_FROM`, surface.ts `bigBitsAt`. Seen 25 Dec beside the real sheet: bits show. Missing: the pale hairs of the real sheet hardly show.
 
+**RND-NEW-3 · In a photo green construction paper is calmer and yellow livelier, as real sheets are** — *Partly met* (owner: 25 Dec, realism) · deduced
+
+- From about 0.35 to 1.4 mm the green sheets of real photos vary less in light than ours did (about 1.8 times less) and the yellow ones more (about 1.4 times). Red, blue, brown and undyed paper are as before. The Standard and 3D paper views are as before.
+- Source: docs/BACKLOG.md "dyed card roughness"; references 03 rainbow tears, 08 collage and stacked sheets, 18 sheets on carpet, 24 shapes on a board (all real; their scales are estimates).
+- Check: raytrace/matter/__tests__/dyed.test.ts; photos of green and yellow pieces measured in octaves against the same sheets.
+- Evidence: nature.ts `dyedUneven`. Measured 25 Dec on three of our sheets a colour: green 0.7 to 1.4 mm from 2.3 to about 1.45 % (real 1.0 to 1.6), yellow from 0.45 to 0.55 % (real 0.56 to 0.63). Missing: only four sheets a colour, red, blue and brown have too few real sheets to say.
+
+**RND-NEW-4 · In a photo sewn thread is twisted thread that goes down into its holes** — *Partly met* (owner: 25 Dec, "the tasks on hold can be worked on now") · deduced
+
+- A sewn word and a seam are thread of two plies, stitch by stitch as in the other views, down into the needle holes at both ends. Burnt work and the back of the card stay the picture. Yarn is as before.
+- Source: docs/BACKLOG.md, felt and stitches; references 11 cross-stitched bookmark, 24 stitched tags (both real).
+- Check: raytrace/__tests__/stitches.test.ts; a photo of a sewn word and a seam by day and by lamp.
+- Evidence: shape/stitches.ts, shape/yarn.ts `THREAD`. Seen 25 Dec by day and by lamp: a sewn word, a running stitch and a cross stitch seam read as thread, no longer as lumps of clay; a card with yarn and no stitches came out pixel for pixel as before; a card with seven sewn stars and three words took 48 s instead of 39 s (one run each, +23 %). Missing: the thread is fatter and arches higher than on the real cards (both shared with the other views), the holes are less crisp, burnt work, the back of a card and a sewn button stay as they were.
+
 **PAP-62 · Water slider, Dry to Wet** — *Partly met* (owner: 21 Dec round 2) · user
 
 - Slider "Water" (Paper section, level more, only for a picture on watercolour paper), ends "Dry" and "Wet": how much water the picture is painted with. All the way left = the crisp print, untouched; the first stretch leads from the print to the painting; 50 % = the designed look (default, no stored value); right = more water, so larger washes that run and mix more. Stored as the optional look.paper.inkBleed. It was called "Ink bleed" until 22 Dec. The bleed along the grain is gone: a painted picture has no print to bleed.

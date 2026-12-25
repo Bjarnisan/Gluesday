@@ -35,5 +35,8 @@ describe('felt', () => {
     expect(z('coldpress')).toBe(-1);
     expect(z('cotton')).toBe(0);
     expect(z('card')).toBe(1);
+    // (rough paper has round bumps, and no more slope than cold press has)
+    expect(z('rough')).toBe(-2);
+    expect(MATTER.rough.felt[0]).toBeLessThanOrEqual(MATTER.coldpress.felt[0]);
   });
 });
