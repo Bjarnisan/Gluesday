@@ -292,12 +292,12 @@ export function Toolbar() {
   const [hidden, setHidden] = useState<ToolId | null>(null);
   const fly = FLYOUTS[tool];
   // (poking holes is one of the things the Cut tool does: the strip has no button of its own for it, its ten places are taken)
-  const slot: ToolId = tool === 'hole' ? 'lasso' : tool;
+  const shown: ToolId = tool === 'hole' ? 'lasso' : tool;
   const theme = useUiTheme();
   const bar = useRef<HTMLDivElement>(null);
   useWordsFit(bar, theme);
   const pick = (id: ToolId) => {
-    if (slot === id && fly) setHidden(hidden === id ? null : id);
+    if (shown === id && fly) setHidden(hidden === id ? null : id);
     else {
       setHidden(null);
       setTool(id);
@@ -308,17 +308,17 @@ export function Toolbar() {
       {/* a board lying on the work surface (the work surface is a different level, UI-94) */}
       <PaperSheet seed="toolbar-board" className="bar-sheet bar-sheet-l" color="var(--ui-board)" edges={['straight', boardEdgeKind(theme), 'straight', 'straight']} amp={theme.edges.amp} />
       {TOOLS.map((t) => (
-        <div key={t.id} className={`tb-slot ${slot === t.id ? 'is-active' : ''}`}>
+        <div key={t.id} className={`tb-slot ${shown === t.id ? 'is-active' : ''}`}>
           <IconButton
             icon={t.icon}
             label={`${t.label} (${t.key})`}
-            active={slot === t.id}
+            active={shown === t.id}
             onClick={() => pick(t.id)}
           />
           <span className="tb-word" aria-hidden title={`${t.label} (${t.key})`} onClick={() => pick(t.id)}>
             {t.word}
           </span>
-          {slot === t.id && fly && hidden !== t.id && (
+          {shown === t.id && fly && hidden !== t.id && (
             <Flyout className={fly.className} reservePx={fly.reservePx}>
               <Panel title={fly.title} tone="note" actions={<IconButton icon="close" size="sm" label="Hide options (click the tool again to show)" onClick={() => setHidden(t.id)} />}>
                 {fly.body()}

@@ -5,6 +5,7 @@
  */
 import { cardOutline } from '../cut/cardOutline';
 import { glueLocalBox, layerScaleXY, strokeOutline, type LocalBox } from '../engine/layerGeometry';
+import { groupIndex } from '../model/groups';
 import { getPaperType } from '../model/papers';
 import { resolveLook } from '../model/look';
 import type { CraftKind, CraftLayer, Project, StitchKind, Vec2 } from '../model/types';
@@ -158,8 +159,9 @@ export function craftSpec(project: Project, layer: CraftLayer, buildScale: numbe
     const { widthPx: W, heightPx: H } = project.canvas;
     spec.trip = layer.trip ?? 0.5;
     // (hot glue takes no ink and holds no dirt: its beads are left clean)
+    const groups = groupIndex(project);
     spec.bare = project.layers.flatMap((l) => {
-      if (l.kind !== 'glue' || l.glue !== 'hot-glue' || !l.visible) return [];
+      if (l.kind !== 'glue' || l.glue !== 'hot-glue' || !groups.visible(l)) return [];
       const g = l.transform, [kx, ky] = layerScaleXY(g, 1), c = Math.cos(g.rotation), s = Math.sin(g.rotation);
       return l.strokes.map((q) => ({
         r: (q.widthMm / 2) * (project.canvas.dpi / 25.4) * Math.abs(kx) * buildScale,

@@ -153,9 +153,9 @@ describe('the marks of the post lie on top of the card', () => {
 
   it('leave a bead of hot glue clean; white glue takes the ink like the card', () => {
     const p = posted();
-    const under = (glue: 'hot-glue' | 'pva') => {
+    const under = (glue: 'hot-glue' | 'pva', hiddenGroup = false) => {
       const bead = { ...createGlueLayer(p), glue, transform: { x: 0, y: 0, rotation: 0, scale: 1, flipX: false }, strokes: [{ widthMm: 30, points: [[0, 40], [p.canvas.widthPx, 40]] as Vec2[] }] };
-      const s = buildSprite(craftSpec({ ...p, layers: [...p.layers, bead] }, postLayer(p)!, 1), p.canvas.dpi / 25.4);
+      const s = buildSprite(craftSpec({ ...p, layers: [...p.layers, bead], ...(hiddenGroup && { groups: { list: [{ id: 'g', name: 'Glue', visible: false, locked: false }], parent: { [bead.id]: 'g' } } }) } as Project, postLayer(p)!, 1), p.canvas.dpi / 25.4);
       let inked = 0;
       const t = postLayer(p)!.transform;
       const row = Math.round(40 - t.y - s.y0);
@@ -164,6 +164,8 @@ describe('the marks of the post lie on top of the card', () => {
     };
     expect(under('pva')).toBeGreaterThan(20);
     expect(under('hot-glue')).toBe(0);
+    // (glue in a hidden group is not there)
+    expect(under('hot-glue', true)).toBeGreaterThan(20);
   }, 60000);
 
   it('never come to the inside of a folded card', async () => {
