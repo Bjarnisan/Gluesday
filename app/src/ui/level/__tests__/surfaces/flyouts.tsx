@@ -23,4 +23,5 @@ export const surfaces: SurfaceFixture[] = [
   flyout('glue', 'Glue flyout', 'glue'),
   flyout('glitter', 'Glitter flyout', 'glitter'),
   flyout('text', 'Letters flyout', 'text'),
+  flyout('hole', 'Holes flyout', 'hole'),
 ];

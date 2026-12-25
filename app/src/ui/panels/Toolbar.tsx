@@ -1,6 +1,6 @@
 /**
  * Left tool strip + option flyouts (shape kind, tape kind, glue type & brush size...).
- * Keys: V H T S L P G J C (handled in ui/viewport/shortcuts.ts). OWNER: panels/viewport agent.
+ * Keys: V H T S L P G J C O (handled in ui/viewport/shortcuts.ts). OWNER: panels/viewport agent.
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore, type ToolId } from '../../state/store';
@@ -26,6 +26,7 @@ import { GlitterFlyout } from '../../glitter/ui/GlitterFlyout';
 import { GLITTER_TEXT } from '../../glitter/text';
 import { mm } from './format';
 import { CraftFlyout } from '../../craftbox/ui';
+import { HoleFlyout } from './HoleFlyout';
 import { TissuePick } from '../candle/CandleControls';
 import './panels.css';
 
@@ -40,6 +41,7 @@ export const TOOLS: { id: ToolId; word: string; icon: IconName; label: string; k
   { id: 'glue', word: 'Glue', icon: 'glue', label: 'Glue smear brush', key: 'G' },
   { id: 'glitter', word: 'Glitter', icon: 'glitter', label: 'Glitter: glue, pour, blow', key: 'J' },
   { id: 'craft', word: 'Craft box', icon: 'craftbox', label: 'Craft box', key: 'C' },
+  { id: 'hole', word: 'Holes', icon: 'holes', label: 'Poke holes', key: 'O' },
 ];
 
 /**
@@ -221,6 +223,7 @@ const FLYOUTS: Partial<Record<ToolId, { title: string; body: () => ReactNode; cl
   glue: { title: 'Glue brush', body: () => <GlueFlyout /> },
   text: { title: 'Write & draw', body: () => <TextFlyout /> },
   craft: { title: 'Craft box', body: () => <CraftFlyout />, reservePx: 460 },
+  hole: { title: 'Holes', body: () => <HoleFlyout />, reservePx: 330 },
   glitter: { title: GLITTER_TEXT.title, body: () => <GlitterFlyout />, className: 'gl-wide', reservePx: 560 },
 };
 

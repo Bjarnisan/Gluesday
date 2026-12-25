@@ -71,6 +71,7 @@ import { ContextMenu, type ContextMenuState } from './ContextMenu';
 import { requestTextFocus, tapeKindDef, useToolPrefs } from '../panels/toolPrefs';
 import { addLettering, duplicateSelection, nextPaperColor } from '../panels/layerOps';
 import { DrawSurface } from './DrawSurface';
+import { inHand, plannedHoles, pokeAt } from './holeTool';
 import { WritingSketch } from './WritingSketch';
 import { pourGlitter } from '../../glitter/actions';
 import { GLITTER_INKS } from '../../glitter/model';
@@ -139,6 +140,8 @@ type Gesture =
   | { kind: 'glue'; layerId: ID; key: string; last: Vec2 }
   /** The craft box: the line being drawn for yarn or cotton wool. */
   | { kind: 'craft'; points: Vec2[]; pick: CraftPick; widthPx: number }
+  /** Holes: a click, or the line of a row. */
+  | { kind: 'hole'; points: Vec2[] }
   /** The glitter pour: the drag in canvas px, how long the pointer rested (holding still pours more), the colour and stream width for the preview. */
   | { kind: 'pour'; points: Vec2[]; dwell: Dwell; color: string; widthPx: number };
 
@@ -318,7 +321,7 @@ export function Viewport() {
   /** Forgets a shape, cut, strip or pour that is only half drawn. */
   const dropDrawing = (): boolean => {
     const k = gesture.current?.kind;
-    if (k !== 'shape' && k !== 'lasso' && k !== 'tape' && k !== 'marquee' && k !== 'pour' && k !== 'craft') return false;
+    if (k !== 'shape' && k !== 'lasso' && k !== 'tape' && k !== 'marquee' && k !== 'pour' && k !== 'craft' && k !== 'hole') return false;
     gesture.current = null;
     setPreview(null);
     setActive(null);
@@ -555,6 +558,10 @@ export function Viewport() {
         setPreview({ kind: 'pour', points: [p], widthPx, color: pick.color });
         return;
       }
+      case 'hole':
+        begin({ kind: 'hole', points: [p] });
+        showHoles([p]);
+        return;
       case 'glitter': {
         // the open step decides what a drag does; the tool never moves to another step by itself (docs/GLITTER.md 1.7)
         const prefs = useToolPrefs.getState();
@@ -564,6 +571,11 @@ export function Viewport() {
         return;
       }
     }
+  };
+
+  const showHoles = (points: Vec2[]) => {
+    const { mm, away } = inHand(), dpi = st().project.canvas.dpi;
+    setPreview(away ? null : { kind: 'holes', points: plannedHoles(points, dpi), radiusPx: mmToPx(mm, dpi) / 2 });
   };
 
   /** What the craft box tool has in hand. */
@@ -817,7 +829,7 @@ export function Viewport() {
     const [sx, sy] = screenXY(e);
     const overUi = !!(e.target as Element).closest('.vp-ui');
     const ringStep = s.ui.tool === 'glitter' && useToolPrefs.getState().glitterStep !== 'blow';
-    if (((s.ui.tool === 'glue' || ringStep) && !overUi) || g?.kind === 'glue' || g?.kind === 'pour') updatePointer(p);
+    if (((s.ui.tool === 'glue' || s.ui.tool === 'hole' || ringStep) && !overUi) || g?.kind === 'glue' || g?.kind === 'pour') updatePointer(p);
     else if (pointerRef.current) updatePointer(null);
     if (!g) {
       if (s.ui.tool === 'select' && !spaceRef.current && !overUi && !menu) {
@@ -955,6 +967,15 @@ export function Viewport() {
         }
         return;
       }
+      case 'hole': {
+        const last = g.points[g.points.length - 1];
+        if (Math.hypot(p[0] - last[0], p[1] - last[1]) * s.ui.zoom < 3) return;
+        g.points.push(p);
+        // (Shift: a straight row)
+        if (e.shiftKey) g.points = [g.points[0], p];
+        showHoles(g.points);
+        return;
+      }
       case 'glue': {
         const layer = s.project.layers.find((l) => l.id === g.layerId);
         if (!layer || layer.kind !== 'glue') return;
@@ -1010,6 +1031,10 @@ export function Viewport() {
       case 'craft':
         setPreview(null);
         if (e) stickCraft(g.pick, g.points);
+        return;
+      case 'hole':
+        setPreview(null);
+        if (e) pokeAt(g.points, s.ui.zoom);
         return;
       case 'pour': {
         setPreview(null);
@@ -1197,7 +1222,7 @@ export function Viewport() {
   const panning = active === 'pan';
   // a ring follows the pointer: the glue brush (glue tool; glitter Glue step) or the stream of glitter (Pour step)
   const ringMm =
-    active === 'glue' ? glueBrushMm : active === 'pour' ? glitterStreamMm : tool === 'glue' ? glueBrushMm : tool === 'glitter' ? (glitterStep === 'glue' ? glueBrushMm : glitterStep === 'pour' ? glitterStreamMm : 0) : 0;
+    active === 'glue' ? glueBrushMm : active === 'pour' ? glitterStreamMm : tool === 'glue' ? glueBrushMm : tool === 'glitter' ? (glitterStep === 'glue' ? glueBrushMm : glitterStep === 'pour' ? glitterStreamMm : 0) : tool === 'hole' ? inHand().mm : 0;
   const cls = [
     'viewport',
     `tool-${tool}`,
