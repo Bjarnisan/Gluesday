@@ -3115,6 +3115,13 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: raytrace/matter/felt.test.ts; a card with the three papers, photographed from above, seen at normal size.
 - Evidence: table.ts `pebble`, felt.ts `PEBBLE`. Seen 25 Dec: rough no longer reads as plaster; cold press faint but told from card. Missing: the mm scale of the real samples is an estimate, hot press and rough have no real photo at all, not seen under a low lamp.
 
+**RND-NEW-2 · In a photo grey board shows its pale bits of other paper** — *Partly met* (owner: 25 Dec, realism) · deduced
+
+- A grey board is not an even grain: small white bits, a few of them about half a millimetre broad, are seen on it from a chair. The Standard and 3D paper views are as before.
+- Source: docs/BACKLOG.md "pale bits in grey board"; references 14 cardboard grey board recycled (real).
+- Check: raytrace/__tests__/greyBits.test.ts; a photo of grey board pieces seen at normal size.
+- Evidence: paper.ts `BIT_FROM`, surface.ts `bigBitsAt`. Seen 25 Dec beside the real sheet: bits show. Missing: the pale hairs of the real sheet hardly show.
+
 **PAP-62 · Water slider, Dry to Wet** — *Partly met* (owner: 21 Dec round 2) · user
 
 - Slider "Water" (Paper section, level more, only for a picture on watercolour paper), ends "Dry" and "Wet": how much water the picture is painted with. All the way left = the crisp print, untouched; the first stretch leads from the print to the painting; 50 % = the designed look (default, no stored value); right = more water, so larger washes that run and mix more. Stored as the optional look.paper.inkBleed. It was called "Ink bleed" until 22 Dec. The bleed along the grain is gone: a painted picture has no print to bleed.
