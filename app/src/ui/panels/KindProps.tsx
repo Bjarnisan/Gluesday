@@ -77,33 +77,51 @@ export function remapLetterColors(oldText: string, newText: string, colors: (str
 
 const previewCache = new Map<string, string>();
 let previewQueue: Promise<unknown> = Promise.resolve();
+/** Until the page has drawn and answered what waits: a sample must never hold up a drag or a key. */
+const whenFree = (): Promise<void> => new Promise((ok) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(() => ok(), { timeout: 200 }) : setTimeout(ok, 0)));
 
 function FontPreview(props: { font: CutoutFont; colors: string[] }) {
   const key = `${props.font.id}|${props.colors.join(',')}`;
   const [url, setUrl] = useState(previewCache.get(key) ?? null);
+  const place = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (previewCache.has(key)) {
       setUrl(previewCache.get(key)!);
       return;
     }
     let alive = true;
-    // render previews one after another so the panel stays responsive
-    previewQueue = previewQueue.then(async () => {
-      if (!alive) return;
-      try {
-        const c = await renderFontPreview(props.font.id, 'Hello', { height: 40, colors: props.colors });
-        const u = c.toDataURL();
-        previewCache.set(key, u);
-        if (alive) setUrl(u);
-      } catch {
-        /* preview not available yet */
-      }
-    });
+    const draw = (): void => {
+      // one after another, each when the page has nothing better to do
+      previewQueue = previewQueue.then(async () => {
+        await whenFree();
+        if (!alive) return;
+        try {
+          const c = await renderFontPreview(props.font.id, 'Hello', { height: 40, colors: props.colors });
+          const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok));
+          if (!blob) return;
+          const u = previewCache.get(key) ?? URL.createObjectURL(blob);
+          previewCache.set(key, u);
+          if (alive) setUrl(u);
+        } catch {
+          /* preview not available yet */
+        }
+      });
+    };
+    // only what is in sight of the list (and a row more)
+    const at = place.current;
+    const seen = at && typeof IntersectionObserver === 'function' ? new IntersectionObserver((all) => {
+      if (!all.some((x) => x.isIntersecting)) return;
+      seen!.disconnect();
+      draw();
+    }, { root: at.closest('.pp-fonts'), rootMargin: '60px' }) : null;
+    if (seen) seen.observe(at!);
+    else draw();
     return () => {
       alive = false;
+      seen?.disconnect();
     };
   }, [key]);
-  return url ? <img className="pp-font-img" src={url} alt="" draggable={false} /> : <span className="pp-font-ph">Hello</span>;
+  return url ? <img className="pp-font-img" src={url} alt="" draggable={false} /> : <span ref={place} className="pp-font-ph">Hello</span>;
 }
 
 function FontPicker(props: { project: Project; layer: TextLayer }) {

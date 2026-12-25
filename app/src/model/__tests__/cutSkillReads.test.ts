@@ -73,6 +73,8 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   'fonts/punch.ts': /pieceLook\(env\)\.cut\.skill : 0\.5;|skillRow\('M', look\.cut\.skill, BITTEN\)/,
   // wet glue: wetSkillMult takes the ladder value (Daycare 0 .. God-like 1) and maps it to 1.5x .. 0.5x
   // (pressBubbleShow reads the ladder skill on purpose: beyondHumanScale converts it itself and (1 - skill) is the plain 0..1 clumsiness)
+  // how hard the maker presses a piece down is told on the ladder (glue/contact.ts defaultPressing)
+  'glue/contact.ts': /defaultPressing\(look\.cut\.skill\)/,
   // the overlay cache key only tells hands apart
   // the pressing a hand gives by itself: a curve over the ladder value (glue/contact.ts defaultPressing)
   'glue/contact.ts': /defaultPressing\(look\.cut\.skill\)/,
