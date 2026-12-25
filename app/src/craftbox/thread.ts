@@ -89,7 +89,8 @@ function paintThread(cv: Canvas, t: Thread, rMm: number, colour: Rgb, zbuf: Floa
   const R = rMm * ppm;
   const pts = t.pts;
   const last = pts.length - 1;
-  const pitch = rMm * 3.1 * ppm;
+  // (laced wool is three loose plies with a fold between them, cotton two that lie close)
+  const woolly = stuff === 'wool', pitch = rMm * (woolly ? 2 : 3.1) * ppm, slant = woolly ? 1.9 : 1.25;
   let s = 0;
   for (let k = 0; k < last; k++) {
     const ax = pts[k][0] * ppm - cv.x0, ay = pts[k][1] * ppm - cv.y0, bx = pts[k + 1][0] * ppm - cv.x0, by = pts[k + 1][1] * ppm - cv.y0;
@@ -113,10 +114,10 @@ function paintThread(cv: Canvas, t: Thread, rMm: number, colour: Rgb, zbuf: Floa
         if (d > r + 1) continue;
         const v = clamp((tx * py - ty * px) / r, -1, 1);
         const bend = Math.asin(v);
-        const ph = (s + u * len + bend * R * 1.25) / pitch + t.seed;
+        const ph = (s + u * len + bend * R * slant) / pitch + t.seed;
         const f = ph - Math.floor(ph);
         const ply = Math.sqrt(Math.max(0, 1 - (2 * f - 1) ** 2));
-        const lim = 0.84 + 0.16 * ply;
+        const lim = woolly ? 0.78 + 0.22 * ply : 0.84 + 0.16 * ply;
         const cover = clamp((lim * r - d) + 0.5);
         if (cover <= 0) continue;
         const q = clamp(d / (lim * r));
@@ -129,7 +130,7 @@ function paintThread(cv: Canvas, t: Thread, rMm: number, colour: Rgb, zbuf: Floa
         zbuf[i] = Math.max(zbuf[i], top);
         const fibre = noise(ph * 19, bend * 2.2 + Math.floor(ph) * 13, 3);
         const fine = noise(((s + u * len) - bend * R) * (16 / ppm), bend * 9 + t.seed, 4);
-        const groove = 0.66 + 0.34 * smooth(0, 0.8, ply);
+        const groove = woolly ? 0.73 + 0.3 * smooth(0, 0.95, ply) : 0.66 + 0.34 * smooth(0, 0.8, ply);
         const shade = (0.99 + 0.2 * fibre + 0.08 * fine) * groove * (0.8 + 0.2 * (1 - q * q)) * (0.55 + 0.45 * smooth(0, rMm * 2.4, top));
         const c: Rgb = [colour[0] * shade, colour[1] * shade, colour[2] * shade];
         cv.put(i, cover, c, top, { gloss: stuff === 'wool' ? 0.04 : 0.24, rough: stuff === 'wool' ? 0.9 : 0.42, occ: 0.55 + 0.45 * ply, op: 0.85 });
@@ -144,8 +145,9 @@ function paintThread(cv: Canvas, t: Thread, rMm: number, colour: Rgb, zbuf: Floa
 function paintHairs(cv: Canvas, t: Thread, rMm: number, colour: Rgb, stuff: Stuff): void {
   const ppm = cv.ppm;
   const rand = rng(Math.floor(t.seed * 977) + 1);
-  const hair = (x: number, y: number, dir: number, len: number, z: number, strong: number) => {
-    const bend = (rand() - 0.5) * 1.4;
+  // (`bow`: how far it turns back towards the thread on its way; wool only)
+  const hair = (x: number, y: number, dir: number, len: number, z: number, strong: number, bow = 0) => {
+    const bend = (rand() - 0.5) * 1.4 - bow;
     const n = Math.max(3, Math.round(len * ppm));
     for (let i = 0; i <= n; i++) {
       const u = i / n;
@@ -157,17 +159,33 @@ function paintHairs(cv: Canvas, t: Thread, rMm: number, colour: Rgb, stuff: Stuf
     }
   };
   const woolly = stuff === 'wool';
-  for (let i = woolly ? 1 : 2; i < t.pts.length - (woolly ? 1 : 2); i += woolly ? 1 : 3) {
-    if (!woolly && rand() > 0.35) continue;
+  for (let i = 1; woolly && i < t.pts.length - 1; i++) {
+    const [x, y, z] = t.pts[i], a = t.pts[i - 1], b = t.pts[i + 1];
+    if (z <= 0) continue;
+    const tan = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    for (let q = 0; q < 5; q++) {
+      const off = rand() * 2 - 1, side = off < 0 ? -1 : 1, back = rand() < 0.5 ? Math.PI : 0, away = side * (back ? -1 : 1), out = 0.45 + 0.8 * rand() * Math.abs(off);
+      hair(x - Math.sin(tan) * rMm * 0.9 * off, y + Math.cos(tan) * rMm * 0.9 * off, tan + back + away * out, 0.5 + rand() ** 2 * 1.3, z + rMm * (0.8 + 0.6 * rand()), 0.25 + 0.3 * rand(), away * out * 1.4);
+    }
+  }
+  for (let i = 2; !woolly && i < t.pts.length - 2; i += 3) {
+    if (rand() > 0.35) continue;
     const [x, y, z] = t.pts[i];
     if (z <= 0) continue;
     const a = t.pts[i - 1], b = t.pts[i + 1];
     const tan = Math.atan2(b[1] - a[1], b[0] - a[0]);
     const side = rand() < 0.5 ? 1 : -1;
-    hair(x - Math.sin(tan) * rMm * 0.8 * side, y + Math.cos(tan) * rMm * 0.8 * side, tan + side * (0.2 + rand() * 0.6), (0.3 + rand() * 0.6) * (woolly ? 2 : 1), z + rMm * 0.5, 0.5);
-    if (woolly) for (let q = 0; q < 3; q++) { const s2 = rand() < 0.5 ? 1 : -1; hair(x - Math.sin(tan) * rMm * 0.75 * s2, y + Math.cos(tan) * rMm * 0.75 * s2, tan + s2 * (0.12 + 0.5 * rand()), 0.3 + rand() * 1.1, z + rMm * 0.4, 0.45); }
+    hair(x - Math.sin(tan) * rMm * 0.8 * side, y + Math.cos(tan) * rMm * 0.8 * side, tan + side * (0.2 + rand() * 0.6), 0.3 + rand() * 0.6, z + rMm * 0.5, 0.5);
   }
-  if (t.fray) {
+  // (where laced wool was cut, three soft tufts: its plies parting)
+  if (t.fray && woolly && t.pts.length > 2) {
+    const [x, y, z] = t.pts[t.pts.length - 1], [ax, ay] = t.pts[t.pts.length - 3], way = Math.atan2(y - ay, x - ax);
+    for (let q = 0; q < 3; q++) {
+      const to = way + (q - 1) * 0.45 + (rand() - 0.5) * 0.3, long = rMm * (1.2 + 1.6 * rand());
+      for (let i = 0; i < 26; i++) hair(x - Math.sin(way) * (q - 1) * rMm * 0.4 + (rand() - 0.5) * rMm * 0.3, y + Math.cos(way) * (q - 1) * rMm * 0.4 + (rand() - 0.5) * rMm * 0.3, to + (rand() - 0.5) * 0.4, long * (0.6 + 0.6 * rand()), z + rMm * 0.3, 0.45 + 0.35 * rand());
+    }
+  }
+  if (t.fray && !woolly) {
     const n = t.pts.length;
     const [x, y, z] = t.pts[n - 1];
     const tan = Math.atan2(y - t.pts[n - 2][1], x - t.pts[n - 2][0]);
