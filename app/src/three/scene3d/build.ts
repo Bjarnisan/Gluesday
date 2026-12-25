@@ -1043,7 +1043,7 @@ export class SceneBuilder {
       translucency: 0, gloss: bg.paper.gloss ?? paper.gloss, metallic: paper.metallic ?? 0, seed: hashSeed(project.id, 'card'), clouds: cloudsAt(300 * hash01(project.id, 'bx'), 300 * hash01(project.id, 'by'), W >= H ? 0 : Math.PI / 2, W >= H ? 0 : Math.PI / 2), ...firedBy(project, W, H),
     };
     // (3D paper has no shader that draws a burnt edge, as Standard does: it is painted into the card's picture)
-    if (!this.photo && !img && project.burnedAs && material.burntEdge && cardEdgeTool(project) === 'burned') material.albedo = singedCard(W, H, material.burntEdge);
+    if (!this.photo && !img && project.burnedAs && material.burntEdge && cardEdgeTool(project) === 'burned') material.albedo = singedCard(W, H, material.burntEdge, !!project.background.shape);
     return {
       id: 'card', layerId: null, kind: 'card', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)),
       materialVersion: JSON.stringify([bg, project.id, img ? project.background.imageAssetId : null, ...(material.albedo ? [rim?.key] : [])]), material, castsShadow: true, piece: null, ...(lines ? { tear: lines } : {}),
@@ -1486,13 +1486,13 @@ function singedAlbedo(piece: BuiltPiece, F: Frame, edge: (x: number, y: number) 
 }
 
 /** What is printed on a card whose own edge was burnt: nothing (white), but the brown along the edge. Row 0 at the top, as a piece's picture. */
-function singedCard(W: number, H: number, edge: (x: number, y: number) => number): Picture {
+function singedCard(W: number, H: number, edge: (x: number, y: number) => number, shaped: boolean): Picture {
   const k = Math.min(5, Math.sqrt(1.6e6 / (W * H))), w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k));
   const data = new Uint8ClampedArray(w * h * 4);
   data.fill(255);
   const at = (i: number, j: number): [number, number] => [((i + 0.5) * W) / w, ((j + 0.5) * H) / h];
-  // (the edge is never far from the card's sides: the middle is not asked)
-  singe(data, w, h, (i, j) => { const [x, y] = at(i, j); return Math.min(x, W - x, y, H - y) > 25 ? 99 : edge(x, -y); }, at);
+  // (a rectangle's edge is never far from the card's sides: its middle is not asked)
+  singe(data, w, h, (i, j) => { const [x, y] = at(i, j); return !shaped && Math.min(x, W - x, y, H - y) > 25 ? 99 : edge(x, -y); }, at);
   return { width: w, height: h, data } as Picture;
 }
 
