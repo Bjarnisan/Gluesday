@@ -11778,3 +11778,9 @@ Carried by: UI-124.
 - Source: NFR-100; backlog of 25 Dec.
 - Check: `src/raytrace/photo/__tests__/restart.test.ts`; in the browser, lose the studio's WebGL context (WEBGL_lose_context) just after "Take the photo".
 - Evidence: 25 Dec: the five new tests failed before and pass now; in headless Edge the same loss gave "No photo this time" before and the finished photo now. Not tried: a real driver restart.
+
+**CUT-NEW-1 · Nothing hangs by a hair** — *Met* (deduced: paper that thin lets go)
+
+- A tag or sliver joined to its piece by less than 0.2 mm of paper, small (at most 2.5 mm² and 3 % of the piece) and wider beyond the neck than at it, is not part of the piece. Sharp points, holding necks and parts of the picture stay.
+- Check: `cut/__tests__/hanging.test.ts`.
+- Evidence: `cut/snips.ts` `dropHanging`, scissors only, pieces with `drawV` 3 (older cards cut as before). 25 Dec: 1544 Daycare cuts of the shapes in `cut/__tests__/crowd.ts`, 4 with such a place before, 1 after. Seen as outlines only, not on a rendered card.

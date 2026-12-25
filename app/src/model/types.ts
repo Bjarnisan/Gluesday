@@ -108,6 +108,8 @@ export interface CutParams {
   punched?: boolean;
   /** Never stored: how the hand's cut is drawn, from the layer's drawV (model/look.ts). Absent = as in 1.0.0; 2 = slipping knife, snipped small holes. */
   v?: 2;
+  /** Never stored: from drawV 3. A tag or sliver that hangs by a hair of paper comes off a scissors cut (cut/snips.ts dropHanging). */
+  tagsFall?: true;
 }
 
 export interface PaperParams {
@@ -219,7 +221,7 @@ export interface LayerBase {
   /** Pin holes through this piece, per pins layer that made them: flat x, y, radius in its own coordinates (craftbox/pins.ts). */
   punctures?: Record<string, number[]>;
   /** Version mark of how a piece is made and drawn: set on pieces made from now on; absent = as in 1.0.0 (look.cut.v, look.glue.v). */
-  drawV?: 2;
+  drawV?: 2 | 3;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;
   kind: LayerKind;

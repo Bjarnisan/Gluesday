@@ -46,7 +46,8 @@ export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind'
   if (follows) look = applyMaterials(look, look.cut.skill, styleSkill, layer.look, !!layer.sticker); // 5
   // Seed: style seed is a placeholder; a layer without explicit cut seed uses its own seed.
   if (layer.look.cut?.seed === undefined) look = { ...look, cut: { ...look.cut, seed: layer.seed } };
-  if (layer.drawV === 2) look = { ...look, cut: { ...look.cut, v: 2 }, glue: { ...look.glue, v: 2 } };
+  // (3 is 2 with what hangs by a hair coming off a scissors cut)
+  if (layer.drawV === 2 || layer.drawV === 3) look = { ...look, cut: { ...look.cut, v: 2, ...(layer.drawV === 3 ? { tagsFall: true as const } : {}) }, glue: { ...look.glue, v: 2 } };
   if (look.paper.type === 'handmade' && look.paper.sheetId) {
     const sheet = project.sheets?.list.find((h) => h.id === look.paper.sheetId);
     if (sheet) look = { ...look, paper: { ...look.paper, sheet } };
