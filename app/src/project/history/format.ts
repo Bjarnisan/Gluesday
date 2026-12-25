@@ -245,6 +245,8 @@ export interface MarkerStep {
   savedName: string | null;
   /** The file it was opened from (Open file…), when not saved in the projects folder; else null. */
   fileName: string | null;
+  /** The card differed from what was last saved or opened (store dirty). Absent in older markers: not known. */
+  unsaved?: boolean;
   /** The newest step contained in the editor's state (past top), or id null when past is empty. */
   head: { id: string | null; label: string | null; at: number | null; depth: number; redo: number };
   /**
