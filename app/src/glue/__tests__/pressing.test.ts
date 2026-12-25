@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildGlueMap, glueCockleFactor } from '../glueMap';
-import { contactLiftMm, defaultPressing, pressingSpreadScale } from '../contact';
+import { contactLiftMm, defaultPressing, pressedLift, pressingSpreadScale } from '../contact';
 import { getPaperType } from '../../model/papers';
 import { sanitizeLayerOptionals } from '../../project/zip';
 import type { GlueTypeId, PieceLook } from '../../model/types';
@@ -58,5 +58,29 @@ describe('pressing (GLU-033)', () => {
     expect(b.look?.glue && 'pressing' in b.look.glue).toBe(false);
     const c = mk(-1); sanitizeLayerOptionals(c);
     expect(c.look?.glue?.pressing).toBe(0);
+  });
+});
+
+describe('pressing moves the edges (GLU-035)', () => {
+  const of = (skill: number, pressing?: number, v?: 2, type: GlueTypeId = 'pva'): PieceLook => {
+    const l = look(type, skill, pressing);
+    if (v) l.glue.pressingV = v;
+    return l;
+  };
+  it('a card saved before (no pressingV) keeps its edges as they were', () => {
+    for (const p of [undefined, 0, 1]) expect(pressedLift(of(0.25, p))).toBe(0.2);
+  });
+  it("barely pressed stands up, pressed hard lies flat, the maker's own pressing changes nothing", () => {
+    for (const skill of [0, 0.25, 0.5]) {
+      expect(pressedLift(of(skill, 0, 2))).toBeGreaterThan(0.8);
+      expect(pressedLift(of(skill, 1, 2))).toBeCloseTo(0, 6);
+      expect(pressedLift(of(skill, defaultPressing(skill), 2))).toBe(0.2);
+    }
+  });
+  it('a loose piece does not care, and a bad version mark is dropped on load', () => {
+    expect(pressedLift(of(0.25, 0, 2, 'none'))).toBe(0.2);
+    const layer = { look: { glue: { pressing: 0.5, pressingV: 7 } } } as unknown as Layer;
+    sanitizeLayerOptionals(layer);
+    expect((layer as unknown as { look: { glue: object } }).look.glue).toEqual({ pressing: 0.5 });
   });
 });
