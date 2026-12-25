@@ -126,6 +126,7 @@ uniform vec4 u_clip;          // card w, h (canvas px), on, card edge tool. Piec
 uniform float u_transmit;     // 1: the sheet transmits what is below (T >= 0.18; reads u_below / u_hread)
 uniform float u_seeThru;      // thin non-transmitting paper: fraction of what lies below that the blend lets through (papers.ts thinPaperSeeThrough; 0 = opaque, exact)
 uniform float u_legacyTr;     // classic projects, non-transmitting translucent papers: the old alpha see-through
+uniform float u_char;         // paper that burned with the card (burn/meet.ts): no cut line on its burnt edge (0 = off, exact)
 uniform float u_clear;        // sticker on clear film: the albedo alpha is the ink coverage; the film shows only a ~12 % sheen where there is none (0 = off, exact)
 uniform sampler2D u_below;    // read copy of the colour target (sRGB-encoded, premultiplied, opaque)
 uniform sampler2D u_hread;    // read copy of the height buffer
@@ -392,6 +393,9 @@ void main() {
     inkT = T;
     col = paperLin * T;
   }
+
+  // char is no ink: what burned takes its own colour, not the print's, whose darkest black is a grey that reads as a rim drawn round the hole
+  if (u_char > 0.0) col = mix(col, img, 1.0 - smoothstep(0.012, 0.035, luma(img)));
 
   // ---------------- paper albedo texture ----------------
   // (amplitudes include the project's paper-texture strength: Renderer.setPaper)
@@ -726,6 +730,8 @@ void main() {
       float d = max(e, 0.0) / w;
       lineA = exp(-d * d) * (w0 / w) * smoothstep(0.45, 0.75, hn.b * 0.4 + ps.tooth * 0.6) * min(u_imp2.y, 0.6) * 0.8;
     }
+    // (no traced line and no white core where the edge is burnt: the fire took them, and on char they read as a grey or white rim)
+    if (u_char > 0.0) { float kept = smoothstep(0.03, 0.1, luma(col)); lineA *= kept; graph *= kept; }
     col = mix(col, dyedLook ? (mk ? vec3(0.012) : vec3(0.075, 0.075, 0.08)) : coreC, lineA);
     burn = rub + 0.6 * u_imp2.w * graph;
     // fingerprint oil darkens absorbent paper a touch

@@ -1,16 +1,13 @@
 /**
- * Paper glued on paper burns as one thicker sheet: where the fire went through both, the two edges nearly coincide. The upper sheet's hole is drawn
- * from the lower one's: a strip of 0 to 1.2 mm of the lower sheet shows, black, and here and there a spot of 2 to 3 mm; a God-like hand leaves both
- * edges the same. Worked out once, when the burn is written (burn/grid.ts), so holes burnt before keep theirs. No DOM.
+ * Paper glued on the card burns with it as one thicker sheet: it has a hole only where the card under it has one, and the two edges nearly coincide,
+ * a strip of 0 to 1.2 mm of the card showing, black, here and there a spot of 2 to 3 mm; a God-like hand leaves both edges the same. The same rule
+ * draws the fire while it burns (burn/view.ts) and writes the hole (burn/grid.ts), so nothing of a piece comes back when the flame goes out. It holds
+ * for what burns from now on: a map keeps what it had (burn/grid.ts mapOf). No DOM.
  */
 import { sdfFromCoverage } from '../geometry/edt';
 import { fbm2D } from '../geometry/noise';
 import { unevenness } from '../cut/eaten';
 import { decodeBurn, encodeBurn, type BurnGrid, type BurnMap } from '../model/burn';
-import { widened } from './rag';
-
-/** A hole in both sheets counts from this much of the card burnt through under the upper one's hole, mm2. */
-const THROUGH_MM2 = 8;
 
 const clamp = (v: number): number => Math.min(1, Math.max(0, v));
 
@@ -24,35 +21,15 @@ export function lipMm(x: number, y: number, skill: number, seed: number): number
   return usual + clamp((n(2, 9) - 0.8) * 9) * 1.5 * Math.min(1.2, u);
 }
 
-export interface Met {
-  /** What the upper sheet's map says at a spot (canvas px), made to meet the card's hole. */
-  piece(cx: number, cy: number, v: readonly [number, number, number]): readonly [number, number, number];
-  /** How many of these cells are still paper. */
-  left(cells: readonly number[], gone: (i: number) => boolean): number;
-}
-
-/** The fire's cells of one glued layer's holes that go on through the card, a few cells wider. Null: there are none that are new. */
-export function throughCells(w: number, h: number, cellMm: number, cells: readonly number[], upper: (i: number) => boolean, lower: (i: number) => boolean, fresh: (i: number) => boolean): Uint8Array | null {
-  const left = new Set(cells.filter(upper));
-  const out = new Uint8Array(w * h);
-  let any = false;
-  for (const start of left) {
-    const part = [start];
-    left.delete(start);
-    let through = 0, now = false;
-    for (let n = 0; n < part.length; n++) {
-      const i = part[n], x = i % w;
-      if (lower(i)) through++;
-      now ||= fresh(i);
-      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w])
-        if (left.delete(j)) part.push(j);
-    }
-    if (!now || through * cellMm * cellMm < THROUGH_MM2) continue;
-    any = true;
-    for (const i of part) out[i] = 1;
-  }
-  return any ? widened(out, w, h, 3) : null;
-}
+/** As brown as the upper sheet gets from a heat that did not open the card under it: a darker, browner shade of its colour. */
+const BROWNED = 0.42;
+/**
+ * How brown the upper sheet is: as the card under it, and a little more from the flame on itself; full near the card's hole (`farMm`), and only a
+ * third of it away from one, or the brown is a wide soft halo. It only ever rises: the card gets no less brown and its hole no farther off.
+ */
+export const joinedScorch = (card: number, own: number, farMm: number): number => Math.max(card, Math.min(own, BROWNED)) * (0.35 + 0.65 * clamp((3.5 - farMm) / 2.5));
+/** Is the upper sheet gone at a spot this far (mm) from the card's hole? The edge is soft over a quarter of a mm. */
+export const joinedGone = (farMm: number, lip: number): number => clamp(0.5 + (lip + 0.12 - farMm) * 4);
 
 /** Distance (mm) from any canvas spot to the card's hole, 0 inside it. Null: the card has no hole. */
 export function holeFar(card: BurnMap, mmPerPx: number): ((cx: number, cy: number) => number) | null {
@@ -64,23 +41,6 @@ export function holeFar(card: BurnMap, mmPerPx: number): ((cx: number, cy: numbe
   return (cx, cy) => {
     const fx = (cx - g.x0) / g.cell - 0.5, fy = (cy - g.y0) / g.cell - 0.5, i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
     return ((at(i, j) * (1 - tx) + at(i + 1, j) * tx) * (1 - ty) + (at(i, j + 1) * (1 - tx) + at(i + 1, j + 1) * tx) * ty) * mm;
-  };
-}
-
-export function meet(o: { w: number; cellPx: number; mmPerPx: number; skill: number; seed: number; near: Uint8Array; far: (cx: number, cy: number) => number }): Met {
-  const { w, cellPx, mmPerPx, near, far } = o;
-  const h = near.length / w;
-  const cellAt = (cx: number, cy: number): number => Math.min(h - 1, Math.max(0, Math.floor(cy / cellPx))) * w + Math.min(w - 1, Math.max(0, Math.floor(cx / cellPx)));
-  return {
-    piece(cx, cy, v) {
-      if (!near[cellAt(cx, cy)]) return v;
-      const d = far(cx, cy), lip = lipMm(cx * mmPerPx, cy * mmPerPx, o.skill, o.seed);
-      // (the edge is soft over a fifth of a mm; the sim's own brown goes: what shows round this edge is drawn from the edge, build/burnPiece.ts)
-      const gone = clamp(0.5 + (lip + 0.12 - d) * 4), t = clamp((d - lip - 2) / 3);
-      return [v[0] * t * t * (3 - 2 * t), gone, v[2]];
-    },
-    left: (cells, gone) =>
-      cells.filter((i) => (near[i] ? far(((i % w) + 0.5) * cellPx, (Math.floor(i / w) + 0.5) * cellPx) > lipMm((((i % w) + 0.5) * cellPx) * mmPerPx, ((Math.floor(i / w) + 0.5) * cellPx) * mmPerPx, o.skill, o.seed) : !gone(i))).length,
   };
 }
 

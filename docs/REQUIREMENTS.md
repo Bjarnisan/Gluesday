@@ -2150,10 +2150,10 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 
 **CUT-NEW-2 · A hole through paper glued on paper is one charred hole** — *Partly met* (owner: team/next-burnt) · user
 
-- Burnt through a glued piece and the card, the two edges nearly coincide: 0 to 1.2 mm of the card shows between them, black to dark brown, here and there nothing, now and then a spot of 2 to 3 mm; God-like leaves both edges the same. The piece has a thin black line and a short brown run into its colour, no wide halo. The hole through is as large as the card's.
+- Burnt through a glued piece and the card, the two edges nearly coincide: 0 to 1.2 mm of the card shows between them, black to dark brown, here and there nothing, now and then a spot of 2 to 3 mm; God-like leaves both edges the same. The piece has a thin black line, then brown that fades into its own colour (on green: olive, never grey or purple), wide on one side and next to nothing on the other. The hole through is as large as the card's, and while the flame is on it already is: no part of a piece comes back afterwards.
 - Source: owner, 25 Dec, on pictures of such holes.
 - Check: `burn/__tests__/meet.test.ts`, `layered.test.ts`.
-- Evidence: `burn/meet.ts`, for holes burnt from now on (the piece's map is marked `met`; holes burnt before keep their shape, and are only darkened beside the card's hole, `burn/layered.ts`). Seen 25 Dec at Daycare and Weekend crafter in Standard and photos. Missing: no grey ash spots or fine cracks; in Standard the thin line reads dark grey rather than black; while the flame is on, the piece's hole still looks larger than it is once written.
+- Evidence: `burn/meet.ts`, for holes burnt from now on (the piece's map is marked `met`; holes burnt before keep their shape, and are only darkened beside the card's hole, `burn/layered.ts`). The live view (`burn/view.ts`) follows the same rule, seen with the match in the program on the tree. Seen 25 Dec at Weekend crafter in Standard, 3D paper (tilted) and photos. Missing: no grey ash spots or fine cracks; Daycare and Weekend crafter burn alike; Ray traced not looked at.
 
 **CUT-NEW-3 · In a photo char is no darker than real** — *Partly met* (owner: team/next-burnt) · deduced
 

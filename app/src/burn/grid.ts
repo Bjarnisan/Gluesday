@@ -16,7 +16,7 @@ import { sticksOut } from '../model/cardShapes';
 import type { BuiltLayer } from '../build/types';
 import type { Layer, PaperType, Project } from '../model/types';
 import { dropCrumbs, ragAt, ragShift, widened } from './rag';
-import { blackStrip, holeFar, meet, throughCells, type Met } from './meet';
+import { blackStrip, holeFar, joinedGone, joinedScorch, lipMm } from './meet';
 import { effectiveDefault } from '../state/pieceDefaults';
 import { hashSeed } from '../util/random';
 import { HOLE_F, LEVELS, MAT, Sim, incombustible } from './sim';
@@ -41,6 +41,11 @@ export interface CardGrid {
   inMm?: Float32Array;
   /** The fuel of every level as it was before the fire: what burnt earlier keeps the edge it has. */
   before: Float32Array[];
+  /** Per level: the cells where paper lies glued on a card that burns, the two as one thicker sheet (burn/meet.ts). */
+  joined: Uint8Array[];
+  /** The maker's skill and the card's own seed: how evenly the two edges meet. */
+  skill: number;
+  seed: number;
   /** Cells (level x cells + cell) of the pieces that stick out over the card's edge. */
   out?: Set<number>;
 }
@@ -158,6 +163,7 @@ export function buildGrid(project: Project, shapes: Shapes): CardGrid {
   const top = new Uint8Array(w * h);
   const gi = groupIndex(project);
   let out: Set<number> | undefined;
+  const joined = sim.f.map(() => new Uint8Array(w * h));
   for (const layer of project.layers) {
     if (!gi.visible(layer)) continue;
     const cells = layer.kind === 'tape' || layer.kind === 'image' || layer.kind === 'text' || layer.kind === 'shape' || layer.kind === 'craft' ? footprint(layer, shapes, project, w, h, cellPx) : null;
@@ -170,7 +176,9 @@ export function buildGrid(project: Project, shapes: Shapes): CardGrid {
     if (sticksOut(project, layer)) for (const i of cells.keys()) (out ??= new Set()).add(l * w * h + i);
     const burn = layer.burn ? decodeBurn(layer.burn) : null;
     const inv = burn ? mat3Invert(shapes.matrix(layer, undefined)) : null;
+    const paper = layer.kind === 'image' || layer.kind === 'text' || layer.kind === 'shape';
     for (const [i, c] of cells) {
+      if (paper && c.mat !== MAT.tissue && !incombustible(c.mat) && sim.mat[0][i] && !incombustible(sim.mat[0][i])) joined[l][i] = 1;
       if (c.core) top[i] = Math.max(top[i], l);
       else if (sim.mat[l][i]) continue;
       sim.mat[l][i] = c.mat;
@@ -181,7 +189,7 @@ export function buildGrid(project: Project, shapes: Shapes): CardGrid {
       }
     }
   }
-  return { project, sim, cellMm, cellPx, level, foot, inMm, before: sim.f.map((f) => f.slice()), out };
+  return { project, sim, cellMm, cellPx, level, foot, inMm, before: sim.f.map((f) => f.slice()), joined, skill: effectiveDefault(project, 'skill'), seed: hashSeed(project.id, 'meet') % 100003, out };
 }
 
 /**
@@ -344,38 +352,31 @@ export function burnResult(g: CardGrid, shapes: Shapes): BurnResult {
   if (card) out.card = card;
 
   const gi = groupIndex(project);
-  // glued paper that the fire went through with the card: its holes are drawn from the card's (burn/meet.ts)
-  const met = new Map<string, Met>();
-  const holes = out.card ?? project.burn, far = holes ? holeFar(holes, 1 / k) : null;
-  /** Is this spot near a met hole and under glued paper? (Read between the cells: the strip must not follow their corners.) */
-  const covered = (near: Uint8Array) => (x: number, y: number): boolean => {
+  // glued paper has its holes from the card under it (burn/meet.ts)
+  /** Is this spot under paper glued on a burning card? (Read between the cells and well inside the paper: beside a letter there is no strip.) */
+  const covered = (x: number, y: number): boolean => {
     const fx = Math.min(w - 1, Math.max(0, x / cellPx - 0.5)), fy = Math.min(h - 1, Math.max(0, y / cellPx - 0.5)), i = Math.min(w - 2, Math.floor(fx)), j = Math.min(h - 2, Math.floor(fy)), tx = fx - i, ty = fy - j;
-    // (well inside the paper: a footprint reaches a millimetre past it, and beside a letter there is no strip)
-    const paper = (c: number): boolean => sim.mat.some((m, l) => l > 0 && m[c] && !incombustible(m[c]));
-    const at = (c: number): number => (near[c] && [c, c - 2, c + 2, c - 2 * w, c + 2 * w].every((q) => q >= 0 && q < w * h && paper(q)) ? 1 : 0), c = j * w + i;
+    const paper = (c: number): boolean => g.joined.some((m) => m[c]);
+    const at = (c: number): number => ([c, c - 2, c + 2, c - 2 * w, c + 2 * w].every((q) => q >= 0 && q < w * h && paper(q)) ? 1 : 0), c = j * w + i;
     return (at(c) * (1 - tx) + at(c + 1) * tx) * (1 - ty) + (at(c + w) * (1 - tx) + at(c + w + 1) * tx) * ty > 0.6;
   };
-  if (far) {
-    const skill = effectiveDefault(project, 'skill'), seed = hashSeed(project.id, 'meet') % 100003, all = new Uint8Array(w * h);
-    let any = false;
-    for (const layer of project.layers) {
-      const l = g.level.get(layer.id), cells = g.foot.get(layer.id);
-      if (!cells || l === undefined || !gi.visible(layer) || (layer.kind !== 'image' && layer.kind !== 'text' && layer.kind !== 'shape')) continue;
-      const near = throughCells(w, h, g.cellMm, cells, (i) => goneAt(sim, l, i) > 0.5, (i) => goneAt(sim, 0, i) > 0.5, (i) => sim.f[l][i] !== g.before[l][i] || sim.f[0][i] !== g.before[0][i]);
-      if (!near) continue;
-      met.set(layer.id, meet({ w, cellPx, mmPerPx: 1 / k, skill, seed, near, far }));
-      near.forEach((v, i) => v && (all[i] = 1));
-      any = true;
-    }
-    if (any && out.card) out.card = blackStrip(out.card, covered(all), far, 1 / k, skill, seed);
-  }
+  /** How brown the card itself is at a spot, read between the cells. */
+  const cardBrown = (x: number, y: number): number => {
+    const fx = Math.min(w - 1, Math.max(0, x / cellPx - 0.5)), fy = Math.min(h - 1, Math.max(0, y / cellPx - 0.5)), i = Math.min(w - 2, Math.floor(fx)), j = Math.min(h - 2, Math.floor(fy)), tx = fx - i, ty = fy - j, c = j * w + i;
+    return (sim.scorch(0, c) * (1 - tx) + sim.scorch(0, c + 1) * tx) * (1 - ty) + (sim.scorch(0, c + w) * (1 - tx) + sim.scorch(0, c + w + 1) * tx) * ty;
+  };
+  const holes = out.card ?? project.burn, far = (holes ? holeFar(holes, 1 / k) : null) ?? (() => 99);
+  const lipAt = (x: number, y: number): number => lipMm(x / k, y / k, g.skill, g.seed);
+  if (out.card && holes) out.card = blackStrip(out.card, covered, far, 1 / k, g.skill, g.seed);
+
   for (const layer of project.layers) {
     if (!gi.visible(layer) || layer.kind === 'glitter') continue;
     const l = g.level.get(layer.id);
     const cells = g.foot.get(layer.id);
     if (cells && l !== undefined) {
-      const lost = (i: number): boolean => sim.f[l][i] <= 0;
-      const gone = 1 - (met.get(layer.id)?.left(cells, lost) ?? cells.filter((i) => !lost(i)).length) / cells.length;
+      // (where it is glued on the card it is gone only where the card is)
+      const lost = (i: number): boolean => (g.joined[l][i] ? g.before[l][i] <= 0 || far(((i % w) + 0.5) * cellPx, (Math.floor(i / w) + 0.5) * cellPx) <= lipAt(((i % w) + 0.5) * cellPx, (Math.floor(i / w) + 0.5) * cellPx) : sim.f[l][i] <= 0);
+      const gone = cells.filter(lost).length / cells.length;
       if (gone > 0.92) {
         out.layers.push({ id: layer.id, remove: true });
         continue;
@@ -465,7 +466,7 @@ export function burnResult(g: CardGrid, shapes: Shapes): BurnResult {
     // canvas px per local unit
     const s = Math.sqrt(Math.abs(m[0] * m[4] - m[1] * m[3])) || 1;
     const cell = cellPx / s / FINER;
-    const joined = met.get(layer.id);
+    let joins = false;
     const read = (x: number, y: number): readonly [number, number, number] => {
       const [cx, cy] = mat3Apply(m, x, y);
       if (cellAt(cx, cy) < 0) return UNTOUCHED;
@@ -476,10 +477,14 @@ export function burnResult(g: CardGrid, shapes: Shapes): BurnResult {
         while (k > 0 && !sim.mat[k][i]) k--;
         return k;
       });
-      return joined ? joined.piece(cx, cy, v) : v;
+      const c = cellAt(cx, cy);
+      if (v === UNTOUCHED || l === undefined || !g.joined[l][c]) return v;
+      joins = true;
+      const d = far(cx, cy), lip = lipAt(cx, cy);
+      return [joinedScorch(cardBrown(cx, cy), v[0], d - lip), joinedGone(d, lip), v[2]];
     };
     const burn = mapOf(layer.burn, x0, y0, cell, Math.min(2000, Math.ceil((x1 - x0) / cell)), Math.min(2000, Math.ceil((y1 - y0) / cell)), read, toMm2);
-    if (burn) out.layers.push({ id: layer.id, burn: joined || layer.burn?.met ? { ...burn, met: 1 } : burn });
+    if (burn) out.layers.push({ id: layer.id, burn: joins || layer.burn?.met ? { ...burn, met: 1 } : burn });
   }
 
   if (project.opening && out.card) {
