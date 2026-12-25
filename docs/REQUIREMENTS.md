@@ -2150,10 +2150,16 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 
 **CUT-NEW-2 · A hole through paper glued on paper is one charred hole** — *Partly met* (owner: team/next-burnt) · user
 
-- Burnt through a glued piece and the card: what shows of the card between the two edges is black to dark brown with a few scorched strips, not a wide orange ring; the piece keeps its colour up to near its edge. Holes keep their place and size; holes in plain card look as before.
-- Source: owner, 25 Dec, on two pictures of such holes.
-- Check: `burn/__tests__/layered.test.ts`.
-- Evidence: `burn/layered.ts` (drawing only, also for saved cards); seen 25 Dec in Standard, 3D paper and photos. Missing: no lifted or flaked upper edge; the two holes are still not the same size.
+- Burnt through a glued piece and the card, the two edges nearly coincide: 0 to 1.2 mm of the card shows between them, black to dark brown, here and there nothing, now and then a spot of 2 to 3 mm; God-like leaves both edges the same. The piece has a thin black line and a short brown run into its colour, no wide halo. The hole through is as large as the card's.
+- Source: owner, 25 Dec, on pictures of such holes.
+- Check: `burn/__tests__/meet.test.ts`, `layered.test.ts`.
+- Evidence: `burn/meet.ts`, for holes burnt from now on (the piece's map is marked `met`; holes burnt before keep their shape, and are only darkened beside the card's hole, `burn/layered.ts`). Seen 25 Dec at Daycare and Weekend crafter in Standard and photos. Missing: no grey ash spots or fine cracks; in Standard the thin line reads dark grey rather than black; while the flame is on, the piece's hole still looks larger than it is once written.
+
+**CUT-NEW-3 · In a photo char is no darker than real** — *Partly met* (owner: team/next-burnt) · deduced
+
+- Beside a burnt hole or edge the black gives back about as much light as real char (1.7 to 5.5 % of what the paper does), brown black, not a flat black. Photos only, saved cards too.
+- Check: `raytrace/__tests__/charFloor.test.ts`.
+- Evidence: `raytrace/shape/charred.ts` (noDarkerThanChar). Measured 25 Dec, plain card: median 1.2 % before, 2.1 % now; the darkest twentieth there is still near 0.4 %. The test for char at the rim (burntRim.test.ts) does not let it be lighter than this.
 
 **CUT-208 · In a photo a few hand-glued pieces are folded once like a roof** — *Met* (owner: team/next-edges) · deduced
 

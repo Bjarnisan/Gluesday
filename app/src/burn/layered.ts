@@ -36,7 +36,8 @@ export function underChar(card: BurnMap, over: readonly OnCard[], mm: number): B
       for (let i = i0; i < i1; i++) {
         const k = j * g.w + i, x = g.x0 + (i + 0.5) * g.cell, y = g.y0 + (j + 0.5) * g.cell;
         const [u, v] = mat3Apply(inv, x, y), gone = smooth(0.2, 0.7, sampleBurn(top, top.gone, u, v));
-        if (gone <= 0) continue;
+        // (black already: nothing to add, and no mottle on the narrow strip of burn/meet.ts)
+        if (gone <= 0 || scorch[k] >= 205) continue;
         // (char, broken by strips that were only scorched)
         const strip = fbm2D(x / mm, y / mm, 61, 3.2, 3) + 0.45 * fbm2D(x / mm, y / mm, 67, 0.8, 2);
         const want = Math.round(255 * (0.97 - 0.28 * smooth(0.25, 0.7, strip)));

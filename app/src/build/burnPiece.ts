@@ -33,6 +33,8 @@ interface Field {
   /** signed distance to the hole's edge, px, + inside the hole; null = no hole here. */
   sdf: Float32Array | null;
   any: boolean;
+  /** The map was made to meet the card's hole (burn/meet.ts). */
+  met?: boolean;
 }
 
 /** The map as seen by a raster whose pixel (0,0) sits at (x, y) in build px. */
@@ -89,7 +91,7 @@ function fieldOf(map: BurnMap, x: number, y: number, w: number, h: number, build
     cov.fill(0);
     sdf = null;
   }
-  return { s, melt, cov, dist, sdf, any };
+  return { s, melt, cov, dist, sdf, any, met: !!map.met };
 }
 
 /** The mean over a square of 2r + 1 texels, twice over: close to round. */
@@ -155,6 +157,15 @@ const tint: [number, number, number] = [1, 1, 1], rag = [0, 0, 0, 0];
 /** The light comes in this steep: for one step sideways it falls so many. */
 const FALL = 1.1;
 
+/** What the black line at such an edge is made from, before the char's tint: warm, so that the light on it leaves it brown black and not grey. */
+const BURNT_OUT = [185, 92, 45] as const;
+
+/** Round a hole that met the card's (measured on real rims): a black line of 0.3 to 1 mm, then a short brown run into the paper. */
+function metScorch(dMm: number, wide: number, n: number): number {
+  const black = 0.2 + 0.3 * n + 0.25 * wide ** 2, run = 0.3 + 0.6 * wide;
+  return dMm <= black ? 0.97 : dMm >= black + run ? 0 : 0.8 - 0.72 * ((dMm - black) / run);
+}
+
 /** Browns, chars and curls the colour of one pixel; `o` = byte offset in `d`. */
 function colour(d: Uint8ClampedArray | Uint8Array, o: number, f: Field, k: number, w: number, h: number, i: number, j: number, mx: number, my: number, foil: boolean, pxmm: number, glued = false): void {
   const dist = f.dist[k];
@@ -173,7 +184,10 @@ function colour(d: Uint8ClampedArray | Uint8Array, o: number, f: Field, k: numbe
   if (f.s[k] < 0.03 && dist > RIM_MM) return;
   ragAt(mx, my, rag);
   // (a glued piece over the card: its brown is narrow, and the colour of the paper keeps up to near the edge, as on real dyed and printed paper)
-  const wide = rag[2], sc = rimScorch(glued ? f.s[k] * f.s[k] : f.s[k], glued ? dist * 1.6 : dist, wide, noise01(mx, my, 7, 1.6, 2));
+  const wide = rag[2], fine = noise01(mx, my, 7, 1.6, 2);
+  // (the card is coloured here too, with `glued` false: its holes keep their look)
+  const met = glued && !!f.met && !!f.sdf;
+  const sc = met ? Math.max(f.s[k] * f.s[k], metScorch(dist, wide, fine)) : rimScorch(glued ? f.s[k] * f.s[k] : f.s[k], glued ? dist * 1.6 : dist, wide, fine);
   scorchTint(sc, tint);
   // fibre speckle inside the brown, and along parts of the very edge a hair of pale ash
   const speck = 1 - 0.2 * Math.min(1, Math.max(0, (sc - 0.3) * 3)) * Math.max(0, noise01(mx, my, 13, 0.8, 2) - 0.5) * 2, grain = sc > 0.6 ? charGrain(noise01(mx, my, 15, 0.35, 2), sc) : 1;
@@ -187,12 +201,15 @@ function colour(d: Uint8ClampedArray | Uint8Array, o: number, f: Field, k: numbe
     const len = Math.max(Math.hypot(gx, gy), (1.2 * r) / pxmm);
     lit = ((curlMm(dist, rag[3], wide) - curlMm(dist + 0.25, rag[3], wide)) / 0.25) * (gx * LIGHT[0] + gy * LIGHT[1]) / len;
   }
-  const roll = Math.min(1.35, Math.max(0.45, (1 + lit * FALL) / Math.sqrt(1 + lit * lit)));
+  let roll = Math.min(1.35, Math.max(0.45, (1 + lit * FALL) / Math.sqrt(1 + lit * lit)));
+  // (where the edges meet, the rim barely lifts: light on it would make the black line grey)
+  if (met) roll = 1 + (roll - 1) * 0.3;
   // (char has a dull shine)
-  const shine = sc > 0.8 ? 255 * 0.09 * Math.min(1, Math.max(0, lit)) : 0;
+  const shine = sc > 0.8 && !met ? 255 * 0.09 * Math.min(1, Math.max(0, lit)) : 0;
   // (what is all but burnt has lost its dye: brown black on any colour, not a darker shade of it)
-  const lost = glued ? Math.min(1, Math.max(0, (sc - 0.5) / 0.3)) : 0;
-  for (let c = 0; c < 3; c++) d[o + c] = ((d[o + c] + (200 - d[o + c]) * lost) * tint[c] * speck * grain * (1 - ash * 0.6) + 90 * ash * 0.6) * roll + shine;
+  // (where the edges meet, only the black line itself has lost it: the brown run is a darker, browner shade of the paper's colour)
+  const lost = glued ? Math.min(1, Math.max(0, met ? (sc - 0.82) / 0.13 : (sc - 0.5) / 0.3)) : 0;
+  for (let c = 0; c < 3; c++) d[o + c] = ((d[o + c] + ((met ? BURNT_OUT[c] : 200) - d[o + c]) * lost) * tint[c] * speck * grain * (1 - ash * 0.6) + 90 * ash * 0.6) * roll + shine;
 }
 
 export interface BurnOpts {
@@ -257,7 +274,7 @@ export function burnPieces(pieces: BuiltPiece[], o: BurnOpts): BuiltPiece[] {
             if (glue) glue[q] = glue[q + 1] = glue[q + 2] = glue[q + 3] = 0;
           }
           ragAt((p.x + i) / o.pxPerMm, (p.y + j) / o.pxPerMm, rag);
-          fields[q + 3] = Math.max(fields[q + 3], 0.8 * Math.min(1, Math.abs(curlMm(f.dist[k], rag[3], rag[2])) / 2));
+          fields[q + 3] = Math.max(fields[q + 3], (f.met ? 0.15 : 0.8) * Math.min(1, Math.abs(curlMm(f.dist[k], rag[3], rag[2])) / 2));
           // glue smeared out past the paper burns off well before the paper it lies on does: the two edges are not
           // ragged in the same places, and a thread of it must not be left hanging over the hole
           if (glue && fields[q] <= 0 && f.dist[k] < 1.6) glue[q + 1] = glue[q + 2] = 0;
