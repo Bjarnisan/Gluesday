@@ -2120,7 +2120,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 
 **CUT-NEW-2 · A small round hole cut with scissors is a few straight snips** — *Partly met* (owner: none) · user
 
-- A round hole up to 9 mm is stabbed in the middle and snipped out: four cuts at Daycare, eight from Master paper artist, with corners; God-like exact.
+- A hole that was meant round, up to 9 mm, is stabbed in the middle and snipped out: four cuts at Daycare, eight from Master paper artist, with corners; God-like exact. Hearts, petals, squares and every letter keep their shape, and no corner breaks through the paper round the hole.
 - Source: U (puncture holes: how clean the hole is depends on skill).
 - Check: Cut a snowflake with small round holes at Weekend crafter: each hole has six corners.
 - Evidence: `app/src/cut/snipHoles.ts`. Test: `cut/__tests__/cutV2.test.ts`.
@@ -3205,7 +3205,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Tape responds to Pressing as 'Rubbed down' (bubble and crease chance) and to Placing as the strip angle.
 - Source: Deduced from contact design §4.7; contact design §6.6 per-piece Glue section: Serves U014 (skill per category) for tape.
 - Check: tapeLook/tapePlan unit tests: bubble chance falls with Pressing; strip angle jitter falls with Placing.
-- Evidence: contact design §4.7 and §6.6 (design notes, not in repo); build order W4 glue-build owns `glue/tapePlan.ts` and `glue/tapeLook.ts`; Pressing/Placing channels from model-mixer W1 and ui-mixer W3 (design notes, not in repo). Audit 20 Dec: tape bubbles, wrinkles, end angle and taper now follow the maker's skill (`app/src/glue/tapeSkill.ts` tapeHand, tests `glue/__tests__/tapeSkill.test.ts`, see GLU-135), so the effect exists, driven by the one skill value. Missing: no separate Pressing ('Rubbed down') or Placing channel exists, and the skill effect is not seen in a browser since 20 Dec. 25 Dec: clear tape laid by a child has cloudy pockets where it was never rubbed down (`glue/tapeSkill.ts` tapeLoose, `glue/shaders.ts` u_loose), only on strips laid from now on (`laid.v` 3). Test: `glue/__tests__/tapeSkill.test.ts`.
+- Evidence: contact design §4.7 and §6.6 (design notes, not in repo); build order W4 glue-build owns `glue/tapePlan.ts` and `glue/tapeLook.ts`; Pressing/Placing channels from model-mixer W1 and ui-mixer W3 (design notes, not in repo). Audit 20 Dec: tape bubbles, wrinkles, end angle and taper now follow the maker's skill (`app/src/glue/tapeSkill.ts` tapeHand, tests `glue/__tests__/tapeSkill.test.ts`, see GLU-135), so the effect exists, driven by the one skill value. Missing: no separate Pressing ('Rubbed down') or Placing channel exists, and the skill effect is not seen in a browser since 20 Dec. 25 Dec: clear tape laid by a child has a faint silvery veil along the strip where it was never rubbed down, none near the pressed ends (`glue/tapeSkill.ts` tapeLoose, `glue/shaders.ts` u_loose), only on strips laid from now on (`laid.v` 3). Test: `glue/__tests__/tapeSkill.test.ts`.
 
 **GLU-008 · More realistic contact between layers** — *Partly met* (owner: build order) · user
 

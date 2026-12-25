@@ -382,7 +382,7 @@ After those: copying the six real cards again, then round 2 of the guessing game
 | Item | Notes / row IDs |
 |---|---|
 | "you should go though all the things and think about these types of effects" (owner, 20 Dec) | First pass built (`docs/ATTACH_EFFECTS.md`). Decide on the ones nobody can see (sheet bow, torn curl, glitter curl, smear, hot glue showing through): real geometry or delete. Rule: judge at normal size against a real photo, never by a difference image. GLU-141 |
-| Use the skill-dependent contact of stickers for clear tape too | Done 25 Dec in a lighter form (team/next-craft): clear tape laid by a child from now on has cloudy pockets where it was never rubbed down. GLU-007 |
+| Use the skill-dependent contact of stickers for clear tape too | Done 25 Dec in a lighter form (team/next-craft): clear tape laid by a child from now on has a faint silvery veil where it was never rubbed down. GLU-007 |
 | Sticker control in the text panel, visible backing sheet, accent pieces | Done 25 Dec (team/next-craft): the text panel has the Sticker section; the backing sheet was built before. Left: six sticker faces (GLU-103), sticker outlines from a picture (AI-11), accent pieces (CUT-036). GLU-103, GLU-128, AI-11, CUT-036 |
 | Pressing has almost no visible result | Done 25 Dec (team/next-craft): a set pressing now presses the edges down or leaves them standing, clear at normal size; saved cards keep their look. Left: bubbles, sharper ridge (GLU-034, GLU-037). GLU-033..040 |
 

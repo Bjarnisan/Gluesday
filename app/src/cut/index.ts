@@ -217,7 +217,7 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
   if (tool !== 'scissors') settleSlits(res);
   safetyNet(res, lineRings, tool, ladder, marginMm, pxPerMm);
   if (tool === 'scissors' || tool === 'pinking' || tool === 'deckle') handlingCreases(res, ctx);
-  if (tool === 'scissors' && cut.v === 2) snipSmallHoles(res, pxPerMm, seed, ladder);
+  if (tool === 'scissors' && cut.v === 2 && !src.lettering) snipSmallHoles(res, lineRings, src.outline, pxPerMm, seed, ladder);
   res.meta = { skill: ladder, ladder, r: skill, seed: seed % 100000, ...(res.meta ?? {}) };
   lastCutTimings.tool = now() - t1;
   return res;
