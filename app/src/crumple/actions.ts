@@ -77,6 +77,7 @@ export function putLooseBack(): void {
 export function crumpleItems(p: Pick<Project, 'crease'>): MenuItem[] {
   const items: MenuItem[] = [{ id: 'crumple', label: p.crease ? 'Crumple the card again…' : 'Crumple the card…', icon: 'file', action: () => void crumpleCard(), onNear: nearCrumple, hint: 'Squeeze it into a ball, throw it, regret it and smooth it out. The creases stay. Undo takes it all back.' }];
   if (p.crease) items.push({ id: 'crumple-smooth', label: 'Smooth it more', icon: 'brush', action: smoothMore, disabled: !canSmooth(p.crease), hint: 'The creases get weaker, but they never go away' });
+  items.push({ id: 'post-send', label: 'Send it through the post', icon: 'file', action: () => void import('../post/actions').then((m) => m.sendThroughPost(m.DEFAULT_TRIP)), hint: 'Bent corners, creases, scuffs, dirt and a postmark. How rough it was: Style tab, The card. Undo takes it back.' });
   if (hasLoose(p)) items.push({ id: 'crumple-back', label: 'Put the loose pieces back', icon: 'undo', action: putLooseBack, hint: 'What came off goes back to its place, glued again' });
   return items;
 }

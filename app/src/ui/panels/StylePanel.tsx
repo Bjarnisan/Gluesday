@@ -3,6 +3,7 @@
  * with: EveryPiece.tsx) and the background card (with a picture of your own: CardPictureRow.tsx). Light, room, camera, the table and the paper look are in the Render tab (scene/ScenePanel).
  * OWNER: panels/viewport agent.
  */
+import { PostRow } from '../../post/PostRow';
 import type { Draft } from 'immer';
 import { PAPER } from '../../model/paperColours';
 import type { Background, CutToolId, PaperTypeId, Project } from '../../model/types';
@@ -224,6 +225,7 @@ function BackgroundSection(props: { project: Project }) {
         hint={edgeShows ? 'How the card itself was cut' : 'Shows only when the card lies on the table or the scanner bed (Light tab › Camera and table)'}
       />
       </Setting>
+      <PostRow project={project} />
       {!edgeShows && bg.edge !== 'clean' && <p className="pp-desc sp-edge-note">Not visible now: the picture is just the card. Turn on the table in the Light tab to see the edge.</p>}
     </Section>
   );

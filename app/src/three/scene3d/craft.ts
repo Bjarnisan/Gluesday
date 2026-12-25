@@ -183,13 +183,15 @@ function reliefOf(s: Sprite, craft: CraftLayer['craft'], pxMm: number): Relief {
   const wool = craft === 'cotton';
   const n = s.w * s.h;
   let body = new Float32Array(n);
-  for (let i = 0; i < n; i++) body[i] = isGlue(s, i) ? 0 : s.alb[4 * i + 3] / 255;
+  // (of a mend, only the glossy gold and lacquer stand up: the torn lips beside them are a film on the card)
+  // (the marks of the post are all film: ink and dirt have no body)
+  for (let i = 0; i < n; i++) body[i] = craft === 'post' || isGlue(s, i) || (craft === 'gold' && s.geo[4 * i + 2] < 0.5) ? 0 : s.alb[4 * i + 3] / 255;
   // (single fibres and the frayed ends of yarn have no body)
   if (s.drape || wool) for (let k = 0; k < 2; k++) body = blur(body, s.w, s.h, Math.round(0.25 * pxMm)) as Float32Array<ArrayBuffer>;
   const iso = wool ? WOOL_FROM : 0.5;
   const solid = bodyPlan(s, body, iso, pxMm, craft === 'cotton' ? 0.6 : craft === 'yarn' ? 0.3 : 0.4);
   const mask = (i: number) => (solid ? Math.min(1, Math.max(0, (body[i] - iso) * (wool ? 40 : 6) + 0.5)) : 0);
-  const fuzz = fuzzPlan(s, mask, pxMm, 0.6);
+  const fuzz = fuzzPlan(s, mask, pxMm, craft === 'post' ? 2.2 : 0.6);
   const surface = new Uint8Array(4 * n);
   let topMm = 0.01;
   for (let i = 0; i < n; i++) if (s.geo[4 * i] > topMm) topMm = s.geo[4 * i];
@@ -303,7 +305,7 @@ export function craftSolids(site: CraftSite): Solid3D[] {
     const skin: Skin3D = {
       version: site.spriteVersion, part: p.part, width: s.w, height: s.h,
       albedo: s.alb, normal: s.nrm, light: s.ext, surface: relief.surface, turn: [ux, uy, vx, vy], sizeMm: [s.w * mmPx, s.h * mmPx],
-      topMm: relief.topMm * size, topZ: topZ(s.drape ? most : rest + AIR_MM), airy: s.drape || layer.craft === 'cotton', wool: layer.craft === 'cotton', opacity,
+      topMm: relief.topMm * size, topZ: topZ(s.drape ? most : rest + AIR_MM), airy: s.drape || layer.craft === 'cotton', wool: layer.craft === 'cotton', opacity, ...(layer.craft === 'gold' && p.part === 'body' ? { metal: true as const } : {}),
     };
     return {
       id: `${layer.id}#${p.part}`, layerId: layer.id, kind: 'craft', mesh: { position, normal, index, uv, topCount: m + 6 * nr }, meshVersion: version,

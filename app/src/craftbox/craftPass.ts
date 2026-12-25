@@ -155,6 +155,7 @@ uniform sampler2D u_alb;
 uniform sampler2D u_nrm;
 uniform vec4 u_turn;          // sprite directions -> canvas directions (two columns)
 uniform float u_wool;         // 1: cotton wool
+uniform float u_metal;        // 1: gold (mirrors in its own colour; only where the sprite is glossy)
 uniform float u_opacity;
 uniform int u_nS;
 uniform vec4 u_sPos[2];
@@ -213,6 +214,20 @@ void main() {
       vec3 L = rigDir(i, P, F);
       glint += u_lCol[i].rgb * F * k * pow(max(dot(R, L), 0.0), n);
     }
+  }
+  if (u_metal > 0.5 && gloss > 0.3) {
+    // a metal: the room in it (pale window above left, dim floor) and the lamps, all in its own colour
+    vec3 R = reflect(-normalize(u_cam - P), Ns);
+    float sky = smoothstep(-0.55, 0.75, -R.x * 0.55 - R.y * 0.8);
+    glint = vec3(0.0);
+    for (int i = 0; i < RIG_N; i++) {
+      float F;
+      vec3 L = rigDir(i, P, F);
+      float d = max(dot(R, L), 0.0);
+      glint += u_lCol[i].rgb * F * (pow(d, 14.0) * 0.75 + pow(d, 120.0 * (1.2 - rough)) * 2.2);
+    }
+    lit = alb * rg.eflat * (0.22 + 0.85 * sky) * mix(1.0, nt.a, 0.85);
+    glint *= alb * 1.25 + 0.02;
   }
   o = vec4(toSrgb(lit + glint) * a.a, a.a) * u_opacity;
 }`;
@@ -320,7 +335,7 @@ export class CraftPass {
       }
     };
     const sh = d.rigShadow;
-    if (d.strength > 0.001) {
+    if (d.strength > 0.001 && layer.craft !== 'post') {
       d.accDraw();
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.DST_COLOR, gl.ZERO);
@@ -341,6 +356,7 @@ export class CraftPass {
       .tex('u_nrm', e.nrm)
       .f('u_turn', turn[0], turn[1], turn[2], turn[3])
       .f('u_wool', layer.craft === 'cotton' ? 1 : 0)
+      .f('u_metal', layer.craft === 'gold' ? 1 : 0)
       .f('u_opacity', layer.opacity)
       .i('u_nS', Math.min(2, sh.n))
       .f4v('u_sPos', sh.pos.subarray(0, 8))

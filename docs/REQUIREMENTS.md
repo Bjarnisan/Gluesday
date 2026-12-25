@@ -8373,6 +8373,16 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: the owner: "Yes, to watch and to send as a film"; "you choose who the hero is, and save the show as a film; the hands are made better or kept out of the picture."
 - Evidence: `app/src/theatre/`, `model/show.ts`, tests `theatre/__tests__`; tried in a headless browser in all three renderers; also a card that opens (the show is made from its front), 41 pieces, cancelling a film halfway, sound off, a changed cast saved and reopened, Simple and All settings. A figure that turns round shows the back of its own paper with the stick taped on. Not tried: a phone, a touch screen.
 
+**DOC-NEW-1 · A torn card mended with gold** — *In progress* (team/next-mend-post) · user
+
+- Any card can be torn and mended with gold, as in kintsugi: the tear stays in the card, the gold is a raised, uneven seam of lacquer and gold powder that catches the light; the skill level decides how neat it is, God-like perfect. Shown in Standard, saved pictures, 3D paper and photos; one undo step; kept in the saved card; a card without it is drawn as before.
+- Source: the owner: "Yes, on any card, and the skill level decides how neat the gold is". Design: docs/GOLD_AND_POST.md.
+
+**DOC-NEW-2 · A card that has been through the post** — *In progress* (team/next-mend-post) · user
+
+- A card can be sent through the post: bent and rubbed corners, soft creases, rub marks, sorting scuffs, a smudged invented postmark and a little dirt, all from one trip; a slider says how rough the trip was (right end rougher). Kept in the saved card, one undo step, can be taken back.
+- Source: the owner: "Yes, with a slider for how rough the trip was". Design: docs/GOLD_AND_POST.md.
+
 ## User interface (UI)
 
 The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 121 requirements (56 met, 35 partly met, 3 in progress, 11 designed, 8 standing rules, 7 superseded, 1 built).
