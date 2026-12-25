@@ -4456,7 +4456,7 @@ Squeezed-out glue is a rounded roll with a steep front that meets the card at 30
 - 25 Dec: in the code as described (`glue/hotSim/`; `press.test.ts` and `photoCut.test.ts` pass). No new look at pictures; the gaps above stand.
 - 25 Dec (still Partly met): the glue is now told the paper it lies on (`hotSim/meet.ts`, from the paper's roughness and gloss; new glue only, `laid.meet`). On rough paper the outline wanders a few tenths of a millimetre, on glossy paper it runs smooth (every view), and in the photo the foot lies flatter on rough paper and steeper on glossy (`hotSim/__tests__/meet.test.ts`); in the Standard view the thin rim on paper that soaks is darker and warmer and a narrow broken dark line marks the foot. Measured on real photos of set glue on board (numbers only). Not there: the dark rim is not in the photo (ray tracer) or the 3D view; where glue climbs or leaves a cut side nothing changed; pieces pressed on and squeeze-out still use plain card (`free.ts` CARD).
 
-**GLU-NEW-1 · One line of hot glue over several pieces reads as one line, also in a photo from low** — *Partly met* — user
+**GLU-169 · One line of hot glue over several pieces reads as one line, also in a photo from low** — *Partly met* — user
 - Source: owner, 25 Dec: "The glue isn't crossing from one piece to another. I want one glue line that crosses from one to another".
 - How (new glue only, `laid.meet`; glue with a piece pressed onto it, and saved glue, keep their look): the bead is clear and a little warm, with a light veil only where it is over 1 mm thick, and only the colour seen through it changes from paper to paper. (1) The light that reaches the paper under it goes through the glue's real skin (`raytrace/matter/clear.ts` skinLight); before, the bend of one small triangle was carried on for all of the bead, which made a flat dark band with a ragged edge that began anew at every piece. (2) A cut side in glue is lit as steeply as light comes down in it (skinWall), so it is no hard white line. (3) The skin mirrors sharply, with fine ripples only where the bead runs straight. (4) The foot climbs a cut side as a skin, not from node to node (`glueMesh.ts` FOOT_MM). Standard and 3D paper are clear again; the first try had made all three milky, which looked like frosted plastic.
 - Check: harness `scene=hot-glue-cross&one=1&as=low` or `as=table` with `light=own&style=cutglue` (`&meet=0` for how it was, `&cols`, `&bgc`, `&rig=warm-evening`); `three/scene3d/__tests__/glueFoot.test.ts`. Saved glue (`meet=0`) in a photo from low: every pixel looked at the same as before.
@@ -11819,14 +11819,14 @@ Carried by: UI-124.
 - Check: on a computer without CUDA, open a photo and click: an answer within about 4 s for the first photo.
 - Evidence: 25 Dec, on the owner's ARM computer: first photo 15.7 to 3.4 s, next photos 18 to 2.3 s, automatic subject 30 to 11 s; `backend/tests/sizes_test.py`; with CUDA here the same masks on the five sample photos. Next: the NPU.
 
-**NFR-NEW-1 · A restart of the graphics card does not stop a photo** — *Met* · deduced
+**NFR-160 · A restart of the graphics card does not stop a photo** — *Met* · deduced
 
 - While the photo window is at work (laying the card out, its small pictures, or the photo before any light), a restart of the graphics card makes it begin again by itself, once. The second time it says "The graphics card was restarted while the photo was being taken. Try again." A photo that already has a picture keeps it, as before.
 - Source: NFR-100; backlog of 25 Dec.
 - Check: `src/raytrace/photo/__tests__/restart.test.ts`; in the browser, lose the studio's WebGL context (WEBGL_lose_context) just after "Take the photo".
 - Evidence: 25 Dec: the five new tests failed before and pass now; in headless Edge the same loss gave "No photo this time" before and the finished photo now. Not tried: a real driver restart.
 
-**CUT-NEW-1 · Nothing hangs by a hair** — *Met* (deduced: paper that thin lets go)
+**CUT-215 · Nothing hangs by a hair** — *Met* (deduced: paper that thin lets go)
 
 - A tag or sliver joined to its piece by less than 0.2 mm of paper, small (at most 2.5 mm² and 3 % of the piece) and wider beyond the neck than at it, is not part of the piece. Sharp points, holding necks and parts of the picture stay.
 - Check: `cut/__tests__/hanging.test.ts`.

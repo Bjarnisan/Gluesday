@@ -75,7 +75,7 @@ In order: what makes the finished card look more real, then faults, then ease of
 
 | What is missing | Where | Size | What the owner gets |
 |---|---|---|---|
-| **Done** (`team/next-small`): after a graphics restart the photo window begins again by itself, once, and the second time says so in the words films use (NFR-NEW-1). A real driver restart was never tried. | raytrace/photo/job.ts, gpu/loss.ts | small | A photo that does not just stop |
+| **Done** (`team/next-small`): after a graphics restart the photo window begins again by itself, once, and the second time says so in the words films use (NFR-160). A real driver restart was never tried. | raytrace/photo/job.ts, gpu/loss.ts | small | A photo that does not just stop |
 | **Done** (`team/next-small`): the VHS and CRT screen looks are compiled ahead with the Light tab, and picked before that the card is shown without the look until it is there; picking VHS no longer stops the page for 3 s (NFR-122). | render/capture/CaptureStage.ts | small | No freeze when the look is picked |
 | **Partly** (`team/next-small`): our own late ask is now made at the start (it cost nothing). Left: opening 3D paper right after start stops the page about 2 s, when three.js asks for an extension of its own; asking for that one early made it 6 to 7 s (NFR-096). | three/mode.ts, three/render | middle | Fewer stalls at start |
 | **Not happening** (`team/next-small`, checked 25 Dec): a pen line drawn across a silhouette piece stays in Standard, 3D paper and Ray traced. Only the crayon experiment's `look.paper.marks`, which no button makes, is not drawn on such a piece. | build | small | Pen lines stay |
