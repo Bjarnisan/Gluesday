@@ -25,7 +25,7 @@ describe('felt', () => {
     for (const m of [MATTER.coldpress, MATTER.rough, MATTER.pressed]) {
       expect(m.pebble).toBe(true);
       expect(least * m.felt[0]).toBeGreaterThan(card);
-      expect(m.felt[1]).toBeLessThanOrEqual(0.8);
+      expect(m.felt[1]).toBeLessThan(0.8);
     }
     expect(matterOf('watercolor', 'front')).toBe('coldpress');
     expect(matterOf('handmade', 'front')).toBe('cotton');

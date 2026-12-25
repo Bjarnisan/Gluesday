@@ -103,7 +103,7 @@ export const MATTER: Record<PaperId, PaperMatter> = {
   /** Smooth watercolour paper: the same, pressed hot between plates. */
   pressed: { kind: 'paper', mat: 'coarse', relief: 0.3, dye: 0.06, freeMm: 0.024, gloss: 0.38, f0: 0.016, felt: [0.032, 0.42], pebble: true },
   /** Rough watercolour paper: the same, dried on a coarse felt. */
-  rough: { kind: 'paper', mat: 'coarse', relief: 0.3, dye: 0.06, freeMm: 0.024, gloss: 0.4, f0: 0.016, felt: [0.062, 0.8], pebble: true, round: true },
+  rough: { kind: 'paper', mat: 'coarse', relief: 0.3, dye: 0.06, freeMm: 0.024, gloss: 0.4, f0: 0.016, felt: [0.062, 0.75], pebble: true, round: true },
   /** Washi: long soft bark fibres (the strands one sees are its own structure, three/material/paperTiles.ts), loose, with a faint silk. */
   silky: { kind: 'paper', mat: 'coarse', relief: 0.24, dye: 0.05, freeMm: 0.028, gloss: 0.32, f0: 0.018, felt: [0.02, 0.6] },
   /** Recycled: short, worn fibres of many papers. */
