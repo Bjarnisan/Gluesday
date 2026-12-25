@@ -25,14 +25,14 @@ describe('paleRim', () => {
   afterEach(() => void vi.unstubAllGlobals());
 
   it('finds a pale line between the char and what is seen through the hole', async () => {
-    const r = await look((x) => (x < 40 ? SCORCH : x < 50 ? CHAR : x < 52 ? CREAM : MAT));
+    const r = await look((x) => (x < 40 ? SCORCH : x < 46 ? CHAR : x < 48 ? CREAM : MAT));
     expect(r.runs[0]).toBeGreaterThan(50);
   });
 
   it('does not take a brown slope behind the black rim for one', async () => {
     // the black rim in front, then the page behind: tan at the rim, falling to its own char
-    const slope = (k: number): RGB => [Math.max(34, 160 - 11 * k), Math.max(20, 122 - 10 * k), Math.max(12, 75 - 7 * k)];
-    const r = await look((x) => (x < 40 ? SCORCH : x < 50 ? CHAR : x < 66 ? slope(x - 50) : CHAR));
+    const slope = (k: number): RGB => [Math.max(34, 200 - 16 * k), Math.max(20, 152 - 14 * k), Math.max(12, 100 - 10 * k)];
+    const r = await look((x) => (x < 40 ? SCORCH : x < 46 ? CHAR : x < 62 ? slope(x - 46) : CHAR));
     expect(r.total).toBe(0);
   });
 });
