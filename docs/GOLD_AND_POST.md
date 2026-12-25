@@ -36,7 +36,11 @@ colour into what it mirrors). 3D paper and photos: the same relief as a solid wi
 **What it is in the card.** A craft box layer of kind `post`, locked (`seed`, `trip` 0..1 = how rough, `sheet` = the
 id of its creases), and one generated sheet of creases in `crease.sheets` (the format a crumpled card uses: bent
 corners, soft creases, waves in the outline, cracked print on the sharp folds). Taking the card out of the post
-removes both. Skill has no say: the post office is not the maker.
+removes both, and so does deleting the layer. Skill has no say: the post office is not the maker.
+
+**Where.** "Send it through the post" is in the card's menus beside crumpling; the slider "How rough the trip was"
+and "Take it out of the post" are under Style, The card (All settings), and under the layer's own properties.
+The slider redoes the same trip when it is let go.
 
 **One trip from one number** (`post/trip.ts`): the seed decides which corner went first into the sack, the way the
 sorting belts ran and where the postmark landed; the roughness decides how far all of it goes. The bent corner is

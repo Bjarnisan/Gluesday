@@ -8377,11 +8377,13 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 - Any card can be torn and mended with gold, as in kintsugi: the tear stays in the card, the gold is a raised, uneven seam of lacquer and gold powder that catches the light; the skill level decides how neat it is, God-like perfect. Shown in Standard, saved pictures, 3D paper and photos; one undo step; kept in the saved card; a card without it is drawn as before.
 - Source: the owner: "Yes, on any card, and the skill level decides how neat the gold is". Design: docs/GOLD_AND_POST.md.
+- Evidence: `craftbox/gold.ts`, `goldTear.ts`; `post/__tests__/goldPost.test.ts` (the tear is the same every time and goes edge to edge; at God-like the gold lies on it, at Daycare it wanders: the control; kept in the file). Headless browser: clicked, dragged and undone with the craft box; drawn at the five levels in Standard, and in 3D paper and photos (saved pictures of both). A card without it: the identity capture is the same, hash for hash, as with the sources before this work.
 
 **DOC-NEW-2 · A card that has been through the post** — *In progress* (team/next-mend-post) · user
 
 - A card can be sent through the post: bent and rubbed corners, soft creases, rub marks, sorting scuffs, a smudged invented postmark and a little dirt, all from one trip; a slider says how rough the trip was (right end rougher). Kept in the saved card, one undo step, can be taken back.
 - Source: the owner: "Yes, with a slider for how rough the trip was". Design: docs/GOLD_AND_POST.md.
+- Evidence: `post/`, `craftbox/postSprite.ts`; `post/__tests__/goldPost.test.ts` (a rougher trip is the same trip only rougher; the sheet of creases reads back; sending again replaces it; a card never posted has nothing of it: the control; kept in the file). Headless browser: sent from Style, The card; slider moved; undone; taken out; drawn at three strengths in Standard, and in 3D paper and photos.
 
 ## User interface (UI)
 
