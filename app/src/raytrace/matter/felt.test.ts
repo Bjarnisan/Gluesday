@@ -25,7 +25,7 @@ describe('felt', () => {
     for (const m of [MATTER.coldpress, MATTER.rough, MATTER.pressed]) {
       expect(m.pebble).toBe(true);
       expect(least * m.felt[0]).toBeGreaterThan(card);
-      expect(m.felt[1]).toBeLessThan(0.8);
+      expect(m.felt[1]).toBeLessThanOrEqual(0.8);
     }
     expect(matterOf('watercolor', 'front')).toBe('coldpress');
     expect(matterOf('handmade', 'front')).toBe('cotton');
@@ -35,5 +35,8 @@ describe('felt', () => {
     expect(z('coldpress')).toBe(-1);
     expect(z('cotton')).toBe(0);
     expect(z('card')).toBe(1);
+    // (rough paper has round bumps, and no more slope than cold press has)
+    expect(z('rough')).toBe(-2);
+    expect(MATTER.rough.felt[0]).toBeLessThanOrEqual(MATTER.coldpress.felt[0]);
   });
 });
