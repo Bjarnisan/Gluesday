@@ -184,6 +184,9 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **Burnt:** a black line of 0.2 to 0.7 mm that comes and goes, then 0.3 to 1 mm of brown. Edge raggedness 0.2 to 0.3 mm. Char is 1.7 to 5.5 % as bright as the paper, not pure black. Where glued paper burns, both edges nearly meet. On coloured paper it goes black, brown, then the paper's colour, never grey. A grey rim of ours came from the
   print, not from the light: no printer's black is as dark as char, so what burnt must not be printed (2 real pictures, pale paper; coloured paper is a guess).
 - **Duct tape** tears almost straight, in steps of one thread (about 1 to 2 mm), with 0 to 3 loose threads.
+- **Burnt, more** (26 Dec, by eye from four or five real photos): ash is a pale line of 0.3 to 1 mm in short bits, on a third of the edge at most. Cracks in char are hairlines (under 0.3 mm), in wide black only; drawn wider they look like pen strokes.
+  The edge lifts unevenly, 0.5 to 2 mm on card, more on thin paper, and the lift must reach into the brown: black on black cannot be seen. Coloured paper turns a brown of its own colour before it is black.
+  A pale line beside char was a cut side that nobody had told it was burnt.
 
 ### 3.5 Glue
 

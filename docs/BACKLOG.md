@@ -29,7 +29,7 @@ Rewritten 25 Dec from a check against the code and git (tests not run). The list
 | Branch | Part |
 |---|---|
 | `team/next-pipe` | Wool in the everyday view, 3D paper and Ray traced as good as in photos, then pipe cleaners |
-| `team/next-burnt` | Realism, third round: the black in the everyday view as wide as in photos and 3D paper; the lifted edge and its shadow in 3D paper; crumpled and old cards beside real paper; a child's burn against a crafter's. In round 5 already: CUT-212 to CUT-214, and charred sides, brown on coloured paper, ash and cracks, a lifting edge (CUT-216) |
+| `team/next-burnt` | Realism, third round: the black band is much narrower in the everyday view than in photos and 3D paper: measure real ones and make the views agree; the lifted edge and its shadow in 3D paper; crumpled and old cards beside real paper; a child's burn against a crafter's. In round 5 already: CUT-212 to CUT-214, and charred sides, brown on coloured paper, ash and cracks, a lifting edge (CUT-216) |
 
 Thread realism (owner, 25 Dec about 21:15): "Can you also work on thread realism? You can look at knitting videos". On `team/next-thread`, before the pipe cleaners: every kind of thread (stitches, seams, yarn, cord, string), measured against frames from knitting and sewing videos (references stay out of the repo). Photos: made and merged into round 5 (RND-199), on the review page (26 Dec). Open: in the other three views the wool still has straight bristles and too little twist; the lacing holes are flat close up until the new holes are in.
 
