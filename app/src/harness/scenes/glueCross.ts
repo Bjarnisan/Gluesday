@@ -54,7 +54,7 @@ export function crossCard(q: URLSearchParams): Project {
   l.id = 'cross-glue';
   l.glue = 'hot-glue';
   l.seed = num(q, 'seed', 46);
-  l.laid = { v: 1, skill, ...(q.get('over') === '0' ? {} : { over: 1 }) } as typeof l.laid;
+  l.laid = { v: 1, skill, ...(q.get('over') === '0' ? {} : { over: 1 }), ...(q.get('meet') === '0' ? {} : { meet: 1 }) } as typeof l.laid;
   const w = num(q, 'w', 4);
   l.strokes = [
     { points: [pt(7, 13), pt(73, 15)], widthMm: w },

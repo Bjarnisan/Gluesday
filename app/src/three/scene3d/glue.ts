@@ -115,7 +115,7 @@ function handOf(site: GlueSite, l: GlueLayer, ppm: number): { hand: GlueHand; ke
     const cluster = hotCluster(project, l.id, ppm, skillOf);
     if (!cluster) return null;
     const beads = cluster.strokes.length ? cluster.strokes : l.strokes;
-    const press = hotPress({ layers: input.layers, pxPerMm: ppm }, l, beads, rl);
+    const press = hotPress({ layers: input.layers, pxPerMm: ppm, project }, l, beads, rl);
     Object.assign(hand, { beads, press: press.input, over: laidOver(l, beads) });
     key.push(press.key, hashSeed(JSON.stringify(beads)));
     if (hand.over) key.push('new');

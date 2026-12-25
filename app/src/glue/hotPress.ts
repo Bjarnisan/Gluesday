@@ -17,6 +17,7 @@ import type { GlueField } from './field';
 import { noise2, smoothstep } from './noise';
 import { edt } from './sdf';
 
+import type { MeetOn } from './hotSim/meet';
 /** A piece's outline rings in the map's source millimetres, and how hard it was pressed down (0..1, 0.5 = normal). */
 export interface PressPiece {
   rings: [number, number][][];
@@ -29,6 +30,8 @@ export interface PressPiece {
 }
 
 export interface PressInput {
+  /** The paper under the glue, for glue that takes it up (hotSim/meet.ts, GlueLayer.laid.meet). */
+  meet?: MeetOn;
   above: PressPiece[];
   below: PressPiece[];
   /** Every bead was laid since glue goes over the edges of pieces (GlueLayer.laid.over): hotSim/over.ts lays it. */

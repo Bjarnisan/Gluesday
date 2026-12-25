@@ -5,6 +5,7 @@
  */
 import type { GlueField } from '../field';
 import { HOT_DR, HOT_HEIGHT_MM, hotDecodeD, hotEncodeD } from '../hotGlueCodec';
+import { atFoot } from './meet';
 import type { StrokeShape } from './stroke';
 
 /** A shape and where its grid's corner lies in the field (mm). */
@@ -80,7 +81,7 @@ function chamfer(on: Uint8Array, w: number, h: number): Float32Array {
  * beside the bead, the blob of a thread) stays and the new glue joins it. Everything else in the field is replaced.
  * Returns false (and changes nothing) when the shapes hold no glue.
  */
-export function applyHotSim(f: GlueField, parts: readonly PlacedShape[], keep: Float32Array | null, photo = false, outMm = OUT_PHOTO): Float32Array | null {
+export function applyHotSim(f: GlueField, parts: readonly PlacedShape[], keep: Float32Array | null, photo = false, outMm = OUT_PHOTO, warp?: (x: number, y: number) => [number, number]): Float32Array | null {
   const n = f.w * f.h, H = new Float32Array(n), wet = new Uint8Array(n), dry = new Uint8Array(n);
   let any = false;
   for (const p of parts) {
@@ -89,7 +90,11 @@ export function applyHotSim(f: GlueField, parts: readonly PlacedShape[], keep: F
     const j0 = Math.max(0, Math.floor(p.y / f.mm) - 1), j1 = Math.min(f.h - 1, Math.ceil((p.y + s.h * s.cell) / f.mm) + 1);
     for (let j = j0; j <= j1; j++)
       for (let i = i0; i <= i1; i++) {
-        const v = shapeAt(s, f.X(i) - p.x, f.Y(j) - p.y), k = j * f.w + i;
+        let x = f.X(i), y = f.Y(j);
+        const k = j * f.w + i;
+        // (only where there is glue near: asking the paper costs time)
+        if (warp && (shapeAt(s, x - p.x, y - p.y) > 0 || shapeAt(s, x - p.x + 0.5, y - p.y) > 0 || shapeAt(s, x - p.x - 0.5, y - p.y) > 0 || shapeAt(s, x - p.x, y - p.y + 0.5) > 0 || shapeAt(s, x - p.x, y - p.y - 0.5) > 0)) { const [dx, dy] = warp(x, y), thin = atFoot(shapeAt(s, x - p.x, y - p.y)); x += dx * thin; y += dy * thin; }
+        const v = shapeAt(s, x - p.x, y - p.y);
         H[k] += v * v * v;
       }
   }

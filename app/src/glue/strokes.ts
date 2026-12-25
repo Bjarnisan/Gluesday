@@ -2,6 +2,7 @@
  * Glue brush strokes (GlueLayer): each stroke is rasterised on the CPU into a small low-res
  * glue texture (G = visible glue, B = bead height, A = glitter) covering the stroke's bbox.
  */
+import { atFoot, meetKey, wanderer, type MeetOn } from './hotSim/meet';
 import { applyHotSim, hangThreads, OUT_PHOTO, shapesAt, type PlacedShape } from './hotSim/apply';
 import { HOT_HEIGHT_MM } from './hotGlueCodec';
 import { hotSettle, hotSimOff, knownShape, liveShape, onSettleWarm, overSeen, photoShape, pressedLive, quickOver, settleLayer, slowShape, type PressJob } from './hotSim/cache';
@@ -569,7 +570,7 @@ export type HotMap = StrokeMap & {
   /** The study's shapes this map was made from, with their true heights (the map's own thickness ends at 2.4 mm), their threads and bubbles: for the photo. Corner of each grid in mm from x0Mm, y0Mm (layer mm). */
   /** under: the cells (of cell mm, from the same corner) that lie under a piece pressed onto this glue. */
   /** outMm: how far (mm) the photo map's outline lies outside the shapes' lowest glue. */
-  sim?: { parts: PlacedShape[]; x0Mm: number; y0Mm: number; outMm: number; under?: { w: number; h: number; cell: number; mask: Uint8Array; gap: Float32Array; /** Corner of the cells, mm from x0Mm, y0Mm. */ x: number; y: number }; over?: OverHeights & { x: number; y: number } };
+  sim?: { parts: PlacedShape[]; x0Mm: number; y0Mm: number; outMm: number; under?: { w: number; h: number; cell: number; mask: Uint8Array; gap: Float32Array; /** Corner of the cells, mm from x0Mm, y0Mm. */ x: number; y: number }; over?: OverHeights & { x: number; y: number }; meet?: { on: MeetOn; skill: number } };
   /** Glue that runs over the edges of pieces: the height of its surface and of what lies under it (mm over the bare card), two numbers per cell of the map. */
   steps?: Float32Array;
   /** Strokes whose shape has not come yet (the map shows today's glue; make it again when hotSimGeneration() has changed). */
@@ -692,7 +693,7 @@ function fewer(p: [number, number][], tol: number): [number, number][] {
 }
 
 /** A bead in a hot map that may hold the beads of several layers (hotMerge.ts): its own layer's seed, index and hand. */
-export type HotStroke = GlueStroke & { layerSeed?: number; index?: number; skill?: number; /** Its layer's mark: this glue goes over the edges of pieces (hotSim/over.ts). */ over?: boolean };
+export type HotStroke = GlueStroke & { layerSeed?: number; index?: number; skill?: number; /** Its layer's mark: this glue goes over the edges of pieces (hotSim/over.ts). */ over?: boolean; /** And: it takes up its paper (hotSim/meet.ts). */ meet?: boolean };
 
 /**
  * All the hot-glue strokes of one layer (or of several melted layers) in ONE map. Hot glue is a single liquid: where a bead crosses or touches an
@@ -731,13 +732,15 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
   // stays on one level, wholly on a piece or beside it, is glue on bare card: what is under it then does not matter, also
   // when a piece lies on it. A piece that lies ON glue that crosses an edge: today's glue (the press knows level paper only).
   const given = press;
+  const meets = look ? press?.meet : undefined, warp = meets && wanderer(meets, skill);
+  const moved = warp && ((x: number, y: number): [number, number] => warp(x + minX, y + minY));
   let steps: PressPiece[] | null = null;
   if (look && press?.over && !hotSimOff()) {
     const beads = (wider: number) => items.map((s, i) => ({ pts: mm[i], widthMm: s.widthMm * wider }));
     if (!underPieces(beads(1), press.above)) {
       if (crossesEdge(beads(1), press.below)) steps = press.below;
       press = undefined;
-    } else if (!crossesEdge(beads(2.5), press.below)) press = { above: press.above, below: [] }; // (room for what is squeezed out)
+    } else if (!crossesEdge(beads(2.5), press.below)) press = { ...press, below: [] }; // (room for what is squeezed out)
   }
   const pressable = !!look && !hotSimOff() && !!press?.above.length && !press.below.length;
   const pressNew = pressable && (look!.sim === 'photo' || !!look!.pressed);
@@ -896,12 +899,12 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     });
     if (look.owner && look.sim !== 'photo' && !steps) {
       settleLayer(look.owner, jobs);
-      calls.set(`${look.owner}|${look.sim}|${pxPerMm}`, { keys: jobs.map((j) => jobKey(j, 'slow')), again: () => buildHotLayerMap(list, pxPerMm, layerSeed, skill, press, { ...look, end: 'to' }) });
+      calls.set(`${look.owner}|${look.sim}|${pxPerMm}`, { keys: jobs.map((j) => jobKey(j, 'slow')), again: () => buildHotLayerMap(list, pxPerMm, layerSeed, skill, given, { ...look, end: 'to' }) });
       if (calls.size > CALLS_KEPT) calls.delete(calls.keys().next().value!);
     }
     // (the same shapes on the same glue: the same map, made before)
     // (not a pressed map: the pieces on it are not in this key)
-    madeKey = pending || late || pressNew ? '' : `${todayKey}|${look.sim}|${parts.map((p) => shapeId(p.shape)).join(',')}`;
+    madeKey = pending || late || pressNew ? '' : `${todayKey}|${meets ? meetKey(meets) : ''}|${look.sim}|${parts.map((p) => shapeId(p.shape)).join(',')}`;
     const hit = madeKey ? made.get(madeKey) : undefined;
     if (hit) return hit;
     // (a shape that has not come yet: today's simple glue is shown for the whole map until it has)
@@ -913,7 +916,7 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
       under = { ...g.under, x: -sx, y: -sy };
       (globalThis as { __hotPressTold?: unknown }).__hotPressTold = { volumeIn: g.volumeIn, volumeOut: g.volumeOut, onTop: g.onTop, spared: g.spared, joined: g.joined, rests: g.rests, by: g.part.shape.by };
     }
-    const d = pending ? null : applyHotSim(f, parts, pressNew ? null : away, look.sim === 'photo', pressNew ? OUT_PRESSED : undefined);
+    const d = pending ? null : applyHotSim(f, parts, pressNew ? null : away, look.sim === 'photo', pressNew ? OUT_PRESSED : undefined, moved);
     // (today's threads hang on the new glue: each starts at its outline)
     if (d) hangThreads(f, d); else parts = undefined;
   }
@@ -932,11 +935,11 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     if (any) out.dome = domeMap(h, f.w, f.h, Math.max(1, Math.round(1.1 / f.mm)));
   }
 
-  if (parts) out.sim = { parts, x0Mm: minX, y0Mm: minY, outMm: pressNew ? OUT_PRESSED : OUT_PHOTO, ...(under ? { under } : {}), ...(lie ? { over: lie } : {}) };
+  if (parts) out.sim = { parts, x0Mm: minX, y0Mm: minY, outMm: pressNew ? OUT_PRESSED : OUT_PHOTO, ...(under ? { under } : {}), ...(lie ? { over: lie } : {}), ...(meets ? { meet: { on: meets, skill } } : {}) };
   if (parts && lie) {
     out.steps = new Float32Array(2 * n);
     for (let j = 0, k = 0; j < f.h; j++) for (let i = 0; i < f.w; i++, k++) {
-      const x = f.X(i), y = f.Y(j), t = shapesAt(parts, x, y);
+      const x = f.X(i), y = f.Y(j), w = moved?.(x, y), thin = w ? atFoot(shapesAt(parts, x, y)) : 0, t = shapesAt(parts, x + (w?.[0] ?? 0) * thin, y + (w?.[1] ?? 0) * thin);
       out.steps[2 * k] = gridAt(lie, lie.top, x, y) + Math.min(0, f.height[k] * HOT_HEIGHT_MM - t);
       out.steps[2 * k + 1] = gridAt(lie, lie.ground, x, y);
     }

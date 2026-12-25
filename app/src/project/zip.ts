@@ -440,7 +440,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     const v = l.laid;
     // a smear has one version of the record; tape has had TAPE_LAID_VERSION of them (glue/tapeSkill.ts)
     const known = isObj(v) && (layer.kind === 'glue' ? v.v === 1 : layer.kind === 'tape' && (v.v === 1 || v.v === 2 || v.v === TAPE_LAID_VERSION));
-    if (known && isObj(v) && typeof v.skill === 'number' && Number.isFinite(v.skill)) l.laid = { v: v.v as 1 | 2, skill: Math.min(1, Math.max(0, v.skill)), ...(layer.kind === 'glue' && v.over === 1 ? { over: 1 } : {}) };
+    if (known && isObj(v) && typeof v.skill === 'number' && Number.isFinite(v.skill)) l.laid = { v: v.v as 1 | 2, skill: Math.min(1, Math.max(0, v.skill)), ...(layer.kind === 'glue' && v.over === 1 ? { over: 1 } : {}), ...(layer.kind === 'glue' && v.meet === 1 ? { meet: 1 } : {}) };
     else delete l.laid;
   }
   sanitizeCandleFields(layer);
