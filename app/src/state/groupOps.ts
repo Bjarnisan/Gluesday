@@ -468,6 +468,10 @@ export interface DuplicateOutcome extends OpResult {
   groups: ID[];
 }
 
+/** The marks of the post are the card's own, not a thing on it: a card has been on one trip, so they are never copied. */
+const copiable = (p: Project, ids: readonly ID[]): ID[] => ids.filter((id) => !p.layers.some((l) => l.id === id && l.kind === 'craft' && l.craft === 'post'));
+const NOT_COPIED = 'The marks of the post belong to the card: they are not copied';
+
 /**
  * Duplicates what is picked and picks the copies. A whole picked group is cloned as a new group ("Sleigh copy", fresh ids,
  * unlocked) as a block directly above the original; a loose piece is cloned directly above its original and joins the
@@ -477,9 +481,10 @@ export interface DuplicateOutcome extends OpResult {
  * (An Alt-drag copy renames the step to `Copy by dragging` with `continueLastStep`, as before.)
  */
 export function duplicatePicked(cloner: LayerCloner): DuplicateOutcome {
-  const { project, selection } = st();
+  const { project } = st();
   const none: DuplicateOutcome = { ok: true, changed: false, clones: [], groups: [] };
-  if (!selection.length) return none;
+  const selection = copiable(project, st().selection);
+  if (!selection.length) return st().selection.length ? { ...refuse(NOT_COPIED), clones: [], groups: [] } : none;
   const plan = planDuplicate(project, selection, cloner);
   if (!plan.ok) return { ...refuse(plan.reason), clones: [], groups: [] };
   const run = (d: Draft<Project>) => applyDuplicate(d, plan);
@@ -504,8 +509,9 @@ export function duplicatePicked(cloner: LayerCloner): DuplicateOutcome {
  * deletes with `deletePicked`'s rules first; the line says Cut). Null when nothing is picked.
  */
 export function copyPicked(cut = false): OpResult & { clipboard: Clipboard | null } {
-  const { project, selection } = st();
-  if (!selection.length) return { ok: true, changed: false, clipboard: null };
+  const { project } = st();
+  const selection = copiable(project, st().selection);
+  if (!selection.length) return st().selection.length ? { ...refuse(NOT_COPIED), clipboard: null } : { ok: true, changed: false, clipboard: null };
   const clipboard = clipboardFor(project, selection);
   if (!clipboard.layers.length) return { ok: true, changed: false, clipboard: null };
   if (cut) asCut(deletePicked);

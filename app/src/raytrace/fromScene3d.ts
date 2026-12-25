@@ -326,7 +326,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     const { index } = s.mesh, mesh = { positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs };
     if (!isSoft(skin)) {
       const k = hardSkin(skin);
-      materials.push({ color: [1, 1, 1], texture: tex(k.tex), transmit: 0, thicknessMm: 0.3, roughness: 0.3, f0: 0.04, tooth: 0, skin: { texture: tex(k.skin), relief: 'whole' } });
+      materials.push({ color: [1, 1, 1], texture: tex(k.tex), transmit: 0, thicknessMm: 0.3, roughness: 0.3, f0: 0.04, tooth: 0, ...(skin.metal ? { metal: 0.92 } : {}), skin: { texture: tex(k.skin), relief: 'whole' } });
       out.push({ ...mesh, indices: index, material: materials.length - 1 });
       return;
     }

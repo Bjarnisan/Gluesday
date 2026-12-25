@@ -6,6 +6,8 @@ import { buildSprite, type Sprite } from './sprites';
 
 /** The coarse first look of a new thing is built at this fraction of the size (a twelfth of the px). */
 export const CRAFT_PREVIEW_FACTOR = 0.3;
+/** The marks of the post are one picture over the whole card: half as fine is fine enough for them, and a quarter of the size. */
+export const POST_FACTOR = 0.5;
 
 export async function buildCraft(spec: CraftSpec, pxPerMm: number, fine: number, pool: PieceWorkerPool | null, signal: AbortSignal, priority: number): Promise<{ sprite: Sprite; path: string }> {
   if (pool) {

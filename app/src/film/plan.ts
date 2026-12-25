@@ -81,7 +81,7 @@ export function motionOf(l: Layer): Motion {
     case 'text':
       return l.written ? (l.written.strokes ? 'strokes' : 'write') : 'letters';
     case 'craft':
-      return l.craft === 'thread' || l.craft === 'pins' || ((l.craft === 'yarn' || l.craft === 'cotton') && l.path && l.path.length > 1) ? 'line' : 'craft';
+      return l.craft === 'thread' || l.craft === 'pins' || ((l.craft === 'yarn' || l.craft === 'cotton' || l.craft === 'gold') && l.path && l.path.length > 1) ? 'line' : 'craft';
     case 'image':
     case 'shape':
       return l.sticker ? 'sticker' : 'cut';
@@ -95,6 +95,9 @@ export function motionOf(l: Layer): Motion {
 }
 
 /** Motions that appear bit by bit along a line, under the hand. */
+/** The marks of a trip through the post (post/): not a thing that is laid on the card. */
+export const postMarks = (l: Layer): boolean => l.kind === 'craft' && l.craft === 'post';
+
 export const traced = (m: Motion): boolean => m === 'write' || m === 'strokes' || m === 'line' || m === 'glitter';
 
 /** Frames a traced thing takes: longer writing takes longer, never much over 2 s. */
@@ -321,6 +324,9 @@ function pageScript(history: readonly Project[], o: ScriptOptions): Script {
   }
   const order: Record<BeatKind, number> = { remove: 0, add: 1, draw: 1, retext: 2, move: 3 };
   beats.sort((a, b) => a.at - b.at || order[a.kind] - order[b.kind]);
+  // (the post comes after everything that was made: what it left is seen last, however early it was sent)
+  const post = (b: Beat): boolean => b.ids.some((id) => postMarks(layer(id)));
+  beats = [...beats.filter((b) => !post(b)), ...beats.filter(post)];
   // strokes with nothing made in between are one go at the drawing
   beats = beats.reduce<Beat[]>((out, b) => {
     const last = out[out.length - 1];

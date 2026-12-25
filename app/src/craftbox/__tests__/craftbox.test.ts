@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createProject } from '../../model/factory';
 import { packProject, unpackProject } from '../../project/zip';
 import type { CraftLayer, Vec2 } from '../../model/types';
-import { CRAFT_DEFAULTS, CRAFT_KINDS, createCraftLayer, newSizeMm, craftLocalBox, craftSpec, eyePair, hitCraft } from '../model';
+import { tearAlong } from '../goldTear';
+import { CRAFT_DEFAULTS, CRAFT_OFFERED, createCraftLayer, newSizeMm, craftLocalBox, craftSpec, eyePair, hitCraft } from '../model';
 import { isDrawn, placeCraft } from '../place';
 import { buildSprite, type Sprite } from '../sprites';
 import { spriteTiles } from '../tiles';
@@ -12,7 +13,8 @@ const pick = (craft: CraftLayer['craft']) => ({ craft, sizeMm: CRAFT_DEFAULTS[cr
 const line: Vec2[] = [[100, 100], [300, 140], [500, 100]];
 /** Pin holes are not laid down as one thing (the needle tool makes them), so a few are pricked here. */
 const put = (craft: CraftLayer['craft'], points: Vec2[]): CraftLayer =>
-  craft === 'pins' ? createCraftLayer('pins', points[0][0], points[0][1], { holes: [0, 0, 6, 40, 8, 6, 80, 0, 6] }) : placeCraft(pick(craft), points, 10)!;
+  // (the gold lies on a tear; a fixed, short one, so that every run is the same)
+  craft === 'gold' ? createCraftLayer('gold', 0, 0, { seed: 77, path: tearAlong(line, project.canvas.widthPx, project.canvas.heightPx, project.canvas.dpi / 25.4, 77) }) : craft === 'pins' ? createCraftLayer('pins', points[0][0], points[0][1], { holes: [0, 0, 6, 40, 8, 6, 80, 0, 6] }) : placeCraft(pick(craft), points, 10)!;
 
 describe('placing', () => {
   it('buttons and eyes go where the click is, however the pointer moved', () => {
@@ -79,8 +81,13 @@ function visibleBox(s: Sprite, ppm: number): number[] {
 }
 
 describe('building', () => {
+  // (the marks of the post are not a thing put down with the tool: post/__tests__/goldPost.test.ts)
+  it('every craft-box thing is tried here or named as not one: a new one cannot slip past', () => {
+    // (CRAFT_DEFAULTS has a row for every kind there is, or the compiler refuses it)
+    expect([...CRAFT_OFFERED, 'post'].sort()).toEqual(Object.keys(CRAFT_DEFAULTS).sort());
+  });
   it('every kind builds a sprite that holds something, inside its box', () => {
-    for (const craft of CRAFT_KINDS) {
+    for (const craft of CRAFT_OFFERED) {
       const l = put(craft, craft === 'yarn' || craft === 'thread' ? line : [[0, 0]]);
       const s = buildSprite(craftSpec(project, l, 1), 4);
       const tiles = spriteTiles(s, 4);
@@ -92,7 +99,7 @@ describe('building', () => {
   // fixed seeds, so that a run tells the same thing every time: 25 of each kind at each level (default, Daycare,
   // Master paper artist, and God-like, where the yarn ends get their bows)
   for (const [level, skill] of [['the default hand', undefined], ['Daycare', 0], ['Master', 0.75], ['God-like', 1]] as const)
-    for (const craft of CRAFT_KINDS)
+    for (const craft of CRAFT_OFFERED)
       it(`the coarse first look covers the same ground as the full build: ${craft}, ${level}`, () => {
         const card = skill === undefined ? project : { ...project, pieceDefaults: { ...project.pieceDefaults, skill } };
         for (let n = 1; n <= 25; n++) {
@@ -103,7 +110,8 @@ describe('building', () => {
         }
       });
   it('moving a thing does not change what is built', () => {
-    for (const craft of CRAFT_KINDS) {
+    // (a tear is part of the card: the gold is cut off at its outline, so where it lies matters)
+    for (const craft of CRAFT_OFFERED.filter((c) => c !== 'gold')) {
       const a = createCraftLayer(craft, 10, 10, {});
       const b = { ...a, transform: { ...a.transform, x: 900, y: 700 } };
       expect(craftSpec(project, b, 1)).toEqual(craftSpec(project, a, 1));
@@ -113,7 +121,7 @@ describe('building', () => {
 
 describe('saving', () => {
   it('a craft layer comes back from the file as it went in', () => {
-    const layers = CRAFT_KINDS.map((c) => put(c, c === 'yarn' || c === 'cotton' || c === 'thread' ? line : [[40, 50]]));
+    const layers = CRAFT_OFFERED.map((c) => put(c, c === 'yarn' || c === 'cotton' || c === 'thread' ? line : [[40, 50]]));
     const back = unpackProject(packProject({ ...project, layers }, [])).project.layers as CraftLayer[];
     const seen = (l: CraftLayer) => [l.kind, l.craft, l.v, l.sizeMm, l.color, l.yarn, l.path?.length, l.seed];
     expect(back.map(seen)).toEqual(layers.map(seen));

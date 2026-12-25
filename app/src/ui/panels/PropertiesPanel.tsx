@@ -24,6 +24,7 @@ import { StickerSection } from './StickerSection';
 import { GrainSection } from './GrainSection';
 import { GlitterProps } from '../../glitter/ui/GlitterProps';
 import { CraftProps } from '../../craftbox/ui';
+import { PostRow } from '../../post/PostRow';
 import { editLayers, KIND_LABEL, sameLayerExceptTransform } from './layerOps';
 import { GroupCard, GroupPosition } from './GroupCard';
 import { HoldNote } from './HoldNote';
@@ -366,7 +367,7 @@ export function PropertiesPanel() {
       {single?.kind === 'tape' && <TapePropsM layer={single} />}
       {single?.kind === 'glue' && <GluePropsM layer={single} />}
       {single?.kind === 'glitter' && <GlitterProps layer={single} />}
-      {single?.kind === 'craft' && <CraftProps layer={single} />}
+      {single?.kind === 'craft' && (single.craft === 'post' ? <PostRow project={project} /> : <CraftProps layer={single} />)}
       {PROPS_SECTION_ORDER.map((s) =>
         s === 'paper' ? (
           papers.length > 0 && <PaperSectionM key={s} project={project} layers={papers} />
