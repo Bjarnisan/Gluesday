@@ -111,6 +111,13 @@ export function vectorize(data: Uint8ClampedArray, W: number, H: number): ReadRe
     return hex(mean.map((v) => (mx - (mx - v) * deepen) * 236 + 6));
   };
 
+  // where the dark pen lies, and a few px round it: the soft edge between it and a colour reads as a dark colour of its own
+  let byDark: Mask | null = null;
+  const hugsDark = (px: number[]) => {
+    byDark ??= dilate(mapMask(label.length, (i) => label[i] === 0), SW, SH, 5);
+    return px.reduce((s, i) => s + byDark![i], 0) > px.length * 0.75;
+  };
+
   // the dark pen first (it is first in INKS): what it outlines takes the colour inside it
   for (let ink = 0; ink < INKS.length; ink++) {
     const raw = mapMask(label.length, (i) => label[i] === ink);
@@ -144,6 +151,9 @@ export function vectorize(data: Uint8ClampedArray, W: number, H: number): ReadRe
         dropped++;
         continue;
       }
+      // that edge, filled like an outline, would cut the whole shape inside the line a second time, in dark paper
+      // (seen 24 Dec: a yellow sun with a thick black outline came out as one dark grey piece)
+      if (!dark && hugsDark(mine)) continue;
       const mean = colourOf(mine);
       // too dark to be any colour of paper: a black pen read through warm light
       const nearBlack = !dark && Math.max(...mean) < 0.2 && Math.max(...mean) - Math.min(...mean) < 0.07;
