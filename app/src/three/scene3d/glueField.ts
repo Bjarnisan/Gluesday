@@ -151,6 +151,8 @@ export interface GlueHand {
   /** Hot glue: the beads of all the layers that melt into this one, and the pieces that press it. */
   beads?: readonly HotStroke[];
   press?: PressInput;
+  /** Hot glue laid since it goes over pieces (gluePass.ts laidOver). */
+  over?: boolean;
 }
 
 /** Hot glue of a layer: one body, whatever number of beads (and layers) melted into it, and the hairs the nozzle left. */
