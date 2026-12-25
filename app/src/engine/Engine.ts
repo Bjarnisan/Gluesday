@@ -75,10 +75,10 @@ export function layerMatrix(layer: Layer, built: BuiltLayer | null | undefined):
   return m;
 }
 
-/** The card as it is drawn under paper that burnt through (burn/layered.ts). */
+/** The card as it is drawn under paper that burnt through with it (burn/layered.ts). Holes from before (no `met`) keep their look. */
 function charredUnder(p: Project): Project {
   if (!p.burn) return p;
-  const gi = groupIndex(p), over = p.layers.filter((l) => l.burn && gi.visible(l) && !isBehind(l) && hasHoles(l.burn));
+  const gi = groupIndex(p), over = p.layers.filter((l) => l.burn?.met && gi.visible(l) && !isBehind(l) && hasHoles(l.burn));
   const burn = underChar(p.burn, over.map((l) => ({ map: l.burn!, matrix: layerMatrix(l, null) })), pxPerMm(p.canvas.dpi));
   return burn === p.burn ? p : { ...p, burn };
 }

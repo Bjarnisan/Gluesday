@@ -196,10 +196,9 @@ function colour(d: Uint8ClampedArray | Uint8Array, o: number, f: Field, k: numbe
   }
   if (f.s[k] < 0.03 && dist > RIM_MM) return;
   ragAt(mx, my, rag);
-  // (`glued` false: the card, which is coloured here too and keeps its own look)
+  // (only what burnt since the two edges meet: a piece burnt before keeps its look. `glued` false: the card, which is coloured here too)
   if (glued && f.met) return joinedRim(d, o, f, k, rag[2], mx, my);
-  // (a glued piece over the card: its brown is narrow, and the colour of the paper keeps up to near the edge, as on real dyed and printed paper)
-  const wide = rag[2], sc = rimScorch(glued ? f.s[k] * f.s[k] : f.s[k], glued ? dist * 1.6 : dist, wide, noise01(mx, my, 7, 1.6, 2));
+  const wide = rag[2], sc = rimScorch(f.s[k], dist, wide, noise01(mx, my, 7, 1.6, 2));
   scorchTint(sc, tint);
   // fibre speckle inside the brown, and along parts of the very edge a hair of pale ash
   const speck = 1 - 0.2 * Math.min(1, Math.max(0, (sc - 0.3) * 3)) * Math.max(0, noise01(mx, my, 13, 0.8, 2) - 0.5) * 2, grain = sc > 0.6 ? charGrain(noise01(mx, my, 15, 0.35, 2), sc) : 1;
@@ -216,9 +215,7 @@ function colour(d: Uint8ClampedArray | Uint8Array, o: number, f: Field, k: numbe
   const roll = Math.min(1.35, Math.max(0.45, (1 + lit * FALL) / Math.sqrt(1 + lit * lit)));
   // (char has a dull shine)
   const shine = sc > 0.8 ? 255 * 0.09 * Math.min(1, Math.max(0, lit)) : 0;
-  // (what is all but burnt has lost its dye: brown black on any colour, not a darker shade of it)
-  const lost = glued ? Math.min(1, Math.max(0, (sc - 0.5) / 0.3)) : 0;
-  for (let c = 0; c < 3; c++) d[o + c] = ((d[o + c] + (200 - d[o + c]) * lost) * tint[c] * speck * grain * (1 - ash * 0.6) + 90 * ash * 0.6) * roll + shine;
+  for (let c = 0; c < 3; c++) d[o + c] = (d[o + c] * tint[c] * speck * grain * (1 - ash * 0.6) + 90 * ash * 0.6) * roll + shine;
 }
 
 export interface BurnOpts {
