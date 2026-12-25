@@ -1442,12 +1442,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: Update 21 Dec (seen: no): a copied image layer keeps sourceAssetId, maskAssetId, crop and layer.seed; its cut seed is new (imageSources feeds look.cut.seed to the cut) and its sheet seed is keyed by the new id, so the mask-following cut is redrawn with the same statistics. Test in `recutWiring.test.ts`. No separate re-run of the cut-out (AI) path is needed. Not seen in the running app.
  Update 20 Dec (wired, not seen): rule logic in `app/src/state/recutRules.ts`; WIRED into the UI headlessly: `cloneLayer` (`ui/panels/layerOps.ts`) uses imperfectCopy by default (Duplicate, Paste, Alt-drag copy) and exactCopy for Ctrl+Shift+D / Ctrl+Shift+V (`ui/viewport/shortcuts.ts`); scale edits go through setScaleEdit (Properties Size slider, Width/Height, Straighten) and the scale/stretch drag holds cutScale and re-cuts once at release in the drag undo step (`ui/viewport/recutEdit.ts`, Viewport.tsx); Flip uses mirrorLayer. Tests: `app/src/state/__tests__/recutWiring.test.ts`. NOT seen: nobody has looked at it in the running app. Gaps: no grain field on the layer, so the grain quarter-turn flag of imperfectCopy (CUT-107) is computed but dropped; Shift-click on the Layers panel Duplicate button and a context-menu Exact copy item are not added (LayersPanel.tsx and the pinned flat-card menu tests were off limits); undo label for Paste exact copy / Exact copy is set by renaming the step.
 
-**CUT-108 · Copied AI cut-outs re-cut by hand** — *Designed* (owner: build order: L1-L3, UI design) · deduced
+**CUT-108 · Copied AI cut-outs re-cut by hand** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
 
 - A copied AI-cut photo keeps its picture, mask and print, but its mask-following cut is redrawn with the same skill-dependent deviation in different places, and its paper spot, handling marks and misregistration change.
 - Source: Deduced from U001 (17 Dec); U019 (18 Dec); UI motion design §2.5: Imperfect copies apply to AI cut-outs too.
 - Check: Copy of an AI cut-out: same subject, different edge wander.
-- Evidence: UI motion design §2.5 (design notes, not in repo). Missing: Hand re-cut of copied AI cut-outs.
+- Evidence: 25 Dec: an ordinary copy has its own cut seed, also for a picture with an AI mask, so the edge wanders elsewhere (`app/src/state/recutRules.ts` imperfectCopy; `state/__tests__/recutRules.test.ts`). Missing: the paper spot, handling marks and misregistration follow the piece's own seed, which the copy keeps.
 
 **CUT-109 · Explicit exact-copy commands** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
 
@@ -2109,6 +2109,21 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Take a photo of a card with large torn sheets at Weekend crafter. Follow one edge: the shadow must open and close.
 - Evidence: `app/src/raytrace/shape/life.ts` (upAt, OFF, LEAST), `app/src/raytrace/shape/tear.ts` (layerGone). Test: `tornLift.test.ts`. Share of the edge less than 0.25 mm up, glued sheets at Weekend crafter: 34 to 46 % (27 to 63 % from sheet to sheet); highest place of a sheet 1.34 to 1.5 mm. In a film of loose sheets about 60 % (three sheets), highest about 1.5 mm.
 - Note: On average a glued sheet now stands 16 % lower than before. The other causes of height (loose parts, swells, slack rims) still keep a third of the edge off the ground. In hard light the shadow is much darker than in real photos; that comes from the light of the shot. 25 Dec: still in the code; `raytrace/shape` tests pass.
+
+**CUT-NEW-1 · A child's craft knife slips; it does not tear** — *Partly met* (owner: none) · user
+
+- At Daycare and Kindergarten a knife leaves clean edges in long straight or gently curved runs, runs past corners as clean slits, misses by a millimetre or two where it starts again and has a few facets where the hand turned. No fine ragged wobble and no hairs. Pieces saved before keep their cut.
+- Source: owner's skill ladder; 25 Dec, the knife at the two lowest levels read as torn paper.
+- Check: Cut a new picture with the knife at Daycare. The edge is smooth between its corners.
+- Evidence: `app/src/cut/knife.ts` (KNIFE_SLIP), the layer mark `drawV` (`model/look.ts`). Test: `cut/__tests__/cutV2.test.ts`.
+- Note: Compared by eye with knife-cut paper in photos, which shows practised hands only; no photo of a child's knife work.
+
+**CUT-NEW-2 · A small round hole cut with scissors is a few straight snips** — *Partly met* (owner: none) · user
+
+- A round hole up to 9 mm is stabbed in the middle and snipped out: four cuts at Daycare, eight from Master paper artist, with corners; God-like exact.
+- Source: U (puncture holes: how clean the hole is depends on skill).
+- Check: Cut a snowflake with small round holes at Weekend crafter: each hole has six corners.
+- Evidence: `app/src/cut/snipHoles.ts`. Test: `cut/__tests__/cutV2.test.ts`.
 
 **CUT-203 · An edge cut with fire looks burnt in photos, and burnt paper is uneven and curls** — *Partly met* (owner: team/ray-shape-burnt-2) · user
 
@@ -2967,7 +2982,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - How uniform the paper's thickness is depends on skill.
 - Source: U049, 18 Dec. Cheap paper shows cloudy formation, thin spots and show-through.
 - Check: At Daycare the paper shows uneven formation and thickness; at Master paper artist and above it is uniform.
-- Evidence: Wired 22 Dec: `evenness` (.4 at Daycare, .7 at Kindergarten, 1 from Weekend crafter) from `model/materials.ts` widens the caliper spread from piece to piece (`render/thickness.ts` thicknessFor), the colour difference between sheets and the ink mottle (`render/imperfections.ts`), with tests for each. Missing: cloudy formation and thin spots inside one sheet; the Three.js view uses the even caliper.
+- Evidence: Wired 22 Dec: `evenness` (.4 at Daycare, .7 at Kindergarten, 1 from Weekend crafter) from `model/materials.ts` widens the caliper spread from piece to piece (`render/thickness.ts` thicknessFor), the colour difference between sheets and the ink mottle (`render/imperfections.ts`), with tests for each. Missing: cloudy formation and thin spots inside one sheet; the Three.js view uses the even caliper. 25 Dec: pieces made from now on are also cloudy inside one sheet: the formation and the thin spots are up to 2.5 times stronger on the least even paper (`render/Renderer.ts` setPaper, `patchy`). Seen only as part of other pictures.
 - Note: User requirement U049.
 
 **PAP-44 · Paper quality within its type by skill** — *Partly met* · deduced
@@ -3190,7 +3205,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Tape responds to Pressing as 'Rubbed down' (bubble and crease chance) and to Placing as the strip angle.
 - Source: Deduced from contact design §4.7; contact design §6.6 per-piece Glue section: Serves U014 (skill per category) for tape.
 - Check: tapeLook/tapePlan unit tests: bubble chance falls with Pressing; strip angle jitter falls with Placing.
-- Evidence: contact design §4.7 and §6.6 (design notes, not in repo); build order W4 glue-build owns `glue/tapePlan.ts` and `glue/tapeLook.ts`; Pressing/Placing channels from model-mixer W1 and ui-mixer W3 (design notes, not in repo). Audit 20 Dec: tape bubbles, wrinkles, end angle and taper now follow the maker's skill (`app/src/glue/tapeSkill.ts` tapeHand, tests `glue/__tests__/tapeSkill.test.ts`, see GLU-135), so the effect exists, driven by the one skill value. Missing: no separate Pressing ('Rubbed down') or Placing channel exists, and the skill effect is not seen in a browser since 20 Dec.
+- Evidence: contact design §4.7 and §6.6 (design notes, not in repo); build order W4 glue-build owns `glue/tapePlan.ts` and `glue/tapeLook.ts`; Pressing/Placing channels from model-mixer W1 and ui-mixer W3 (design notes, not in repo). Audit 20 Dec: tape bubbles, wrinkles, end angle and taper now follow the maker's skill (`app/src/glue/tapeSkill.ts` tapeHand, tests `glue/__tests__/tapeSkill.test.ts`, see GLU-135), so the effect exists, driven by the one skill value. Missing: no separate Pressing ('Rubbed down') or Placing channel exists, and the skill effect is not seen in a browser since 20 Dec. 25 Dec: clear tape laid by a child has cloudy pockets where it was never rubbed down (`glue/tapeSkill.ts` tapeLoose, `glue/shaders.ts` u_loose), only on strips laid from now on (`laid.v` 3). Test: `glue/__tests__/tapeSkill.test.ts`.
 
 **GLU-008 · More realistic contact between layers** — *Partly met* (owner: build order) · user
 
@@ -4190,7 +4205,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Evidence: `glue/glueMap.ts` (`wetSkillMult`, `foamPadShow`, `glueCockleFactor`), `render/shaders/piece.ts` (`u_padShow`), `render/Renderer.ts`; 4 tests in `glue/__tests__/attachEffects.test.ts`. seen: yes (21 Dec round 5, headless A/B at Daycare vs Master, 1.2x and 3x, effect off vs on in the same session): hot-glue foil warp faint but visible in the foil crinkle (unchanged); adhesive yellowing clearly visible (unchanged); hot-glue strings visible, 4-18 mm at Daycare (unchanged); glossy slide smear just noticeable as a lighter band on one edge (unchanged); glitter curl and big-sheet bow were invisible by eye and were raised (curl slope 0.8->4.0, bow slope 0.7->2.8; still faint, bow stays the weakest). Missing: foam sag and corner dimples, tide-marks, ink feather (docs/ATTACH_EFFECTS.md, M rows).
 - Update 22 Dec: foam pads no longer show on opaque paper (they did on office, magazine, wrapping and kraft paper: pale squares on every Puffy Layered letter and on photos). One rule decides what is opaque, the renderer's own (`model/papers.ts` isOpaqueSheet: transmittance under 0.18 at the sheet's thickness), for the pad, its yellowing with age, and the light Ray traced lets through a raised piece; tests in `attachEffects.test.ts` and `raytrace/__tests__/fromScene3d.test.ts`.
 - Update 22 Dec: press bubbles are now a few low lit creases, wet glue only, none from Master paper artist up (`glue/glueMap.ts` pressBubbleShow; `attachEffects.test.ts`); approved by the owner 22 Dec.
-- 25 Dec, each effect drawn on and off at Daycare, Standard view, normal size (no real photo of these effects was compared): glitter-glue curl shows as dark slanting creases across the whole sheet, not a curl; glossy slide smear shows as a washed-out band with a tinted halo along one edge. Both look wrong: removing them is proposed (the owner decides; nothing was removed). See docs/ATTACH_EFFECTS.md.
+- 25 Dec: the glitter-glue curl and the slide on glossy paper are mended for pieces made from now on (`render/shaders/piece.ts` u_gCurl and u_slide below 0; layer mark `drawV`): edges rise toward the glue with a soft shade, no creases; a thin matt film, no pale band. The curl is subtle. On newspaper the big-sheet bow, torn-edge curl and hot-glue show-through cannot be seen. See docs/ATTACH_EFFECTS.md. None compared with a real photo.
 **GLU-142 · Hot glue looks like clear 3D glue: glints, lens, melting beads** — *Partly met* (owner: this session) · user
 
 - Hot glue is almost colourless, a rounded dome: bright sharp glints along the crest and a pale line at both edges, dark flanks and a darker contact line, the card colours and grain under it bent and magnified like a lens (a touch more for blue), and where beads touch or cross they melt into one mass with no seam.
@@ -6849,27 +6864,27 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Evidence: history design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. A History panel now exists (`app/src/ui/panels/HistoryPanel.tsx`; see DOC-246, DOC-247), but this row is not claimed as built by it.
 - Note: H2 also adds history-length and keep-photos controls (DOC-067).
 
-**DOC-079 · Two editing modes** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · user
+**DOC-079 · Two editing modes** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · user
 
 - There are two editing modes: a standard mode and a persistent mode.
 - Source: U016, 18 Dec.
 - Check: A mode switch offers both modes.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 25 Dec: a card has three answers to "Moving a stuck piece" (leaves no mark, leaves a mark, not allowed): `app/src/state/mode.ts`, `ui/menus/ModeSwitch.tsx`. Tests: `state/__tests__/mode.test.ts`. Not looked at in the running program.
 - Note: The finished design uses three on-theme modes: Dry fit, Stuck down and For keeps. The design gives three modes: Dry fit (standard), Stuck down (persistent) and For keeps (the hardcore history mode of U019); see DOC-081.
 
-**DOC-080 · On-theme editing mode names** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · user
+**DOC-080 · On-theme editing mode names** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · user
 
 - The editing modes get better, on-theme names than 'standard' and 'persistent'.
 - Source: U016, 18 Dec. 'try to think of better, on theme, names'.
 - Check: The UI uses paper-craft names for the modes.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 25 Dec: the names Dry fit, Stuck down and For keeps are in the code only; on screen the three are now answers to "Moving a stuck piece" (`app/src/state/mode.ts`).
 
-**DOC-081 · Dry fit, Stuck down and For keeps** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-081 · Dry fit, Stuck down and For keeps** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - The three editing modes are named Dry fit, Stuck down and For keeps; their marks are called 'peel marks'; glue is described as wet, tacky or set (never 'Dry').
 - Source: Deduced from U016 (18 Dec); U019 (18 Dec); build order: build_plan D4; build-order decision 4; work log 7 §5 (markdesign); mark design §0, §1.1; mark design open questions Q5: The user asked for on-theme names; one vocabulary across designs avoids clashes (contact used 'Dry', marks used 'setting').
 - Check: Grep UI text: modes and glue states use only these words.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 25 Dec: the three modes exist (`app/src/state/mode.ts`), worded on screen as answers to a question, not by these names. The glue words were not audited.
 - Note: Pending implementation (markdesign M1-M5). Replaces: U016 working names 'Standard' and 'persistent'; Working names 'Dry fit' / 'Glued down' (work log 6 §1).; Working names 'Dry fit' / 'Glued down' in the mark design brief.
 - Note: 19 Dec (U071): new cards start in Dry fit (DOC-245).
 
@@ -6878,38 +6893,38 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - In persistent mode, changes leave marks: taking off or moving a piece leaves residue, like paint residue.
 - Source: U016, 18 Dec.
 - Check: In persistent mode, moving a glued piece leaves glue residue and torn fibres where it was; in standard mode it leaves nothing.
-- Evidence: mark design (design notes, not in repo). Started (not seen): model/peelMarks.ts peelMarksFor + state/peel.ts withPeels (called from store.updateProject): moving or deleting a glued piece adds Project.peels in the same undo step; Loose adds none. Tests: model/__tests__/peelMarks.test.ts, state/__tests__/peel.test.ts. Missing: no Dry fit / Stuck down mode (a piece counts as stuck when its own glue is not none), nothing is drawn, no look in the running app.
+- Evidence: 25 Dec: moving or deleting a glued piece adds peel marks in the same undo step (`app/src/state/peel.ts`, `model/peelMarks.ts`) and they are drawn (`render/peelBake.ts`, `render/peelDraw.ts`); "leaves no mark" adds none. Tests: `model/__tests__/peelMarks.test.ts`, `state/__tests__/peel.test.ts`.
 
-**DOC-083 · Marks can be switched on and off** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · user
+**DOC-083 · Marks can be switched on and off** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · user
 
 - The user can switch the marks feature on and off.
 - Source: U017, 18 Dec. 'this feature' = the marks of persistent mode.
 - Check: A toggle shows or hides marks.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 25 Dec: "leaves no mark" stops new marks (`app/src/state/peel.ts`). Marks already on the card stay visible.
 
-**DOC-084 · The mode is the marks switch** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-084 · The mode is the marks switch** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - The editing mode is the on/off switch for marks: Dry fit hides every peel mark and all wear on moved pieces, Stuck down and For keeps show them, switching never deletes mark data, and switching back shows identical marks.
 - Source: Deduced from mark design §1.2; mark design §6.2 E2; work log 6 §1 item 5 (markdesign ADDED REQUIREMENT): Serves U017 ('enable and disable this feature').
 - Check: E2: a Dry fit card is pixel-identical to the same card with its peel data removed; switching back reproduces identical marks.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 25 Dec: in "leaves no mark" no new mark is made (`app/src/state/peel.ts` peelsOfEdit). Missing: existing marks are not hidden.
 - Note: A separate 'show marks' switch was rejected as a confusing extra state.
 
-**DOC-085 · Marks can be turned on afterwards** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · user
+**DOC-085 · Marks can be turned on afterwards** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · user
 
 - Marks can be switched on after the fact, so earlier changes then show their marks too.
 - Source: U017, 18 Dec. 'also after the fact'. Needs the mark events to be recorded in both modes.
 - Check: Edit with marks off, then switch them on: marks for the earlier moves appear (with a choice of 'from now on' or 'everything since the card was started').
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 25 Dec: the answer "Yes, as if glued all along" replays the recorded loose moves (`app/src/state/moveRecorder.ts`, `ui/menus/ModeSwitch.tsx`; `state/__tests__/moveRecorder.test.ts`).
 
-**DOC-086 · Moves recorded in every mode** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-086 · Moves recorded in every mode** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Moves, lifts and removals are recorded in every mode, tagged with the mode they happened in, so marks can be turned on after the fact.
 - Source: Deduced from mark design §0, §1.2; mark design context ADDED REQUIREMENT; work log 6 §1 item 5: Serves U017 ('also after the fact').
 - Check: U14 recorder tests: a Dry fit move creates an event tagged 'd'.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 25 Dec: moves of loose pieces are recorded, at most 200 (`app/src/state/moveRecorder.ts`). Moves in the other modes make marks at once.
 
-**DOC-087 · Switching from Dry fit asks first** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-087 · Switching from Dry fit asks first** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Switching from Dry fit to a marks mode when dry-fit moves exist asks 'No, start from here' (default), 'Yes, as if glued all along · N marks' or 'Keep dry fitting', and hovering 'Yes' previews the marks.
 - Source: Deduced from mark design §1.5: Serves U017 ('after the fact').
@@ -6932,19 +6947,19 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: E3: the checkbox hides and restores the dry-fit marks.
 - Evidence: the move recorder (DOC-087, state/moveRecorder.ts) is the data side. Built: Project.dryFitMoves (docForWrite writes the recorder's moves, normalizeDryFitMoves validates/caps 200, unpackProject seeds the recorder), 'Count the dry-fit moves too' checkbox in the confirm dialog (default off), button shows '(N moves)'; tests dryFitPersist.test.ts (seen: no). Not built: the checkbox in a Peel marks section that flips the choice later; hover preview.
 
-**DOC-090 · Mode stored per card** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-090 · Mode stored per card** — *Met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - The editing mode is stored per card, and an app preference 'New cards start in' (Dry fit, Stuck down or For keeps) defaults to Dry fit.
 - Source: Deduced from mark design §1.3; mark design open questions Q10: Serves U016; an app-wide mode would silently change old cards.
 - Check: Reopening a card restores its mode; a new card follows the preference.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 25 Dec: `Project.editMode` is saved with the card and "New cards start in" is an app setting, "leaves no mark" by default (`app/src/state/mode.ts`, `ui/dialogs/NewProjectDialog.tsx`; `state/__tests__/mode.test.ts`). Code and tests; not looked at in the running program.
 
-**DOC-091 · Mode changes are undoable** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-091 · Mode changes are undoable** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Switching mode, counting dry-fit moves, tidying and hiding marks are undoable labelled steps, and a strength-slider drag coalesces into one step.
 - Source: Deduced from mark design §0 Undo steps; mark design §5.4: Serves U017 ('exports, undo and saved history follow the switch').
 - Check: History panel shows 'Stuck down', 'Tidy peel marks', 'Peel marks strength' as single steps.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 25 Dec: changing the answer is a labelled undo step (`app/src/ui/menus/ModeSwitch.tsx`). There is no tidying, hiding or strength slider to undo.
 
 **DOC-092 · Editing-mode switch controls** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
@@ -6961,12 +6976,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: U14: move → peel → hand → Stick down; edits in hand create no events.
 - Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
 
-**DOC-094 · Which edits peel, replace or are free** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-094 · Which edits peel, replace or are free** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Moving, nudging, rotating, restacking over an overlap, changing the glue and removing a stuck piece peel it; scaling, flipping, re-cutting and changing paper, shape or lettering replace it (peel the old piece, stick a new one); name, lock, visibility, opacity, height, glue pressure, style and maker changes are free.
 - Source: Deduced from mark design §2.1 classification: Serves U016 ('taking off and moving something leaves marks') and the contact design's note that resizing a glued piece is a new print and cut.
 - Check: U3 classification tests (flip → replace, pressure free, evenness → reglue, maker free).
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 25 Dec: moving, turning, flipping, resizing beyond the free band and removing a glued piece leave marks; small resizes and free edits do not (`app/src/model/peelMarks.ts` liftedBy). Missing: the split between peeling and replacing.
 - Note: Resizing inside the 13 % band is free, not a replace (CUT-082).
 
 **DOC-095 · Stuck pieces need a firmer drag** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
@@ -7130,19 +7145,19 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: C4 against the dark tide-line stamp ghost.
 - Evidence: mark design (design notes, not in repo). Started (not seen): residue bakes a darker tide line along its edge (about 1.5 mm, up to 2.9x the interior); not measured against the 1.4-2.4x bar.
 
-**DOC-118 · Peeling from coated bases** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-118 · Peeling from coated bases** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - On coated bases a glue stick lifts ≥ 90 % clean (gloss ghost only), while cured PVA picks the coating off over ≥ 50 % of the area as crisp white flakes.
 - Source: Deduced from mark design §2.4 rows; mark design §6.3 C6, C6b: Serves U016 (marks depend on the papers involved).
 - Check: C6/C6b against the price-sticker-on-coated-cover photo.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 25 Dec: coated or stiff paper loses least fibre (`app/src/model/peelMarks.ts`). Missing: picking of the coating.
 
-**DOC-119 · Torn remnants are fibrous** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-119 · Torn remnants are fibrous** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Remnants and torn bits left behind are fibrous (coverage 0.4-0.85) with hard ragged edges 0.1-0.5 mm, a white core rim and whiskers, in the piece's own face colours.
 - Source: Deduced from mark design §2.4.3 deposits; mark design §6.3 C7: Quality bar for U016.
 - Check: C7 against the album-remnant and poster-tear photos.
-- Evidence: mark design (design notes, not in repo). Missing: no remnants on the piece that was lifted; only the base card shows marks.
+- Evidence: 25 Dec: torn places have fibrous fringes and whiskers (`app/src/render/peelBake.ts`). Missing: remnants in the piece's own colours.
 
 **DOC-120 · Lifting tape corners** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
@@ -7197,12 +7212,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
 - Note: build-order decision 10 quotes W\* 2.5-10 mm; the review-checked research gives 5-20 mm nominal (3-30 mm range). Also recorded as: "Strips narrower than about 5-20 mm tear through instead of peeling, and torn flaps taper at 8-25°."
 
-**DOC-127 · Peel tears form tongues** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-127 · Peel tears form tongues** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - A flap torn while peeled narrows into a triangular tongue: half-angle 8-25° on printer paper at a 90° peel (wider with stronger glue, narrower with weak or wet glue) and length within ±30 % of W/(2·tan θ) (31-52 mm for a 20 mm piece); the piece gets a V-notch and the base keeps the complementary island with torn fringes.
 - Source: Deduced from U016 (18 Dec); U023 (18 Dec); `PAPER_MECHANICS.md` §9, §12 change 12; insights_marks M4 (research notes, not in repo); insights_motion U2 (research notes, not in repo); build order: wave-1 M1 brief insight M4: Kruglova 2011 tapering tear; replaces blob-shaped torn regions.
 - Check: M4 gate on seeded trials.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 25 Dec: torn islands are longer along the pull than across it (`app/src/render/peelBake.ts`).
 
 **DOC-128 · Peel mixed-failure zone** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 

@@ -355,7 +355,7 @@ After those: copying the six real cards again, then round 2 of the guessing game
 | Item | Notes / row IDs |
 |---|---|
 | Connect paper and glue quality to skill ("Yes, connect it", owner, 22 Dec) | Done and approved ("good" on the site): paper and glue grade, lettering, sticker slip, ruler / dispenser / bone folder (fading in), fingerprints, home-printer faults, exact letters at God-like, quick cards that follow a change of skill. Left: cloudy sheets (PAP-43), the rest of the kit (SKL-73). SKL-46..49, SKL-71..74, GLU-127, PAP-43, PAP-44 |
-| Print resolution and paper thickness by skill, God-like exact in every task | SKL-42 |
+| Print resolution and paper thickness by skill, God-like exact in every task | Looked at 25 Dec (team/next-craft): paper thickness, plate registration and home-printer faults follow skill already. A finer dot pitch at God-like is smaller than a screen pixel and was not built. SKL-42 |
 | Grain: turn on the cut pull for scissors and knife (built, off), grain in curl | Checked 25 Dec: the pull is on for torn edges only, on purpose (a blade cuts through fibres); giving it to scissors and knife would change saved cards and was not done. Left: grain in curl; shapes and lettering shade with another grain angle than they are cut with (PAP-35). PAP-34..40 |
 | Widen the Roughness slider | SKL-70 |
 
@@ -364,7 +364,7 @@ After those: copying the six real cards again, then round 2 of the guessing game
 | Item | Notes / row IDs |
 |---|---|
 | Scissors at Weekend crafter and Master still read a little like a drawn outline; holes too round; no long straight roughing cuts; knife at Daycare looks torn instead of slipped | Not done (looked 25 Dec): outlines read well at Weekend and Master; 3 mm holes do come out round, which scissors cannot do; the knife at Daycare reads torn (fine ragged wobble and hairs) where a slipping blade leaves clean edges and long straight runs. Changing either needs a version mark on saved cuts and the old cutting kept. CUT; opt-in gates G4, G8, G10, G11 |
-| Copies: status texts, AI cut-out re-cut | CUT-108, CUT-110 |
+| Copies: status texts, AI cut-out re-cut | Checked 25 Dec (team/next-craft): a copy of an AI cut-out already gets its own cut. Its paper spot and print slip stay the same. CUT-108, CUT-110 |
 | Burn: char evenness read by a shader; laser side rendering | CUT |
 | Some cuts cross their own edge: 21 of 8,000 with torn, knife, folded, pinking and deckle, 1 of 18,000 with scissors, mostly Daycare and Kindergarten, often stencil letters | Old: the same ones with the strokes from before CUT-196 and without the safety net. Not looked into; nobody has reported seeing one |
 
@@ -382,7 +382,7 @@ After those: copying the six real cards again, then round 2 of the guessing game
 | Item | Notes / row IDs |
 |---|---|
 | "you should go though all the things and think about these types of effects" (owner, 20 Dec) | First pass built (`docs/ATTACH_EFFECTS.md`). Decide on the ones nobody can see (sheet bow, torn curl, glitter curl, smear, hot glue showing through): real geometry or delete. Rule: judge at normal size against a real photo, never by a difference image. GLU-141 |
-| Use the skill-dependent contact of stickers for clear tape too | After `team/glitter` and `team/peel` merge |
+| Use the skill-dependent contact of stickers for clear tape too | Done 25 Dec in a lighter form (team/next-craft): clear tape laid by a child from now on has cloudy pockets where it was never rubbed down. GLU-007 |
 | Sticker control in the text panel, visible backing sheet, accent pieces | Done 25 Dec (team/next-craft): the text panel has the Sticker section; the backing sheet was built before. Left: six sticker faces (GLU-103), sticker outlines from a picture (AI-11), accent pieces (CUT-036). GLU-103, GLU-128, AI-11, CUT-036 |
 | Pressing has almost no visible result | Done 25 Dec (team/next-craft): a set pressing now presses the edges down or leaves them standing, clear at normal size; saved cards keep their look. Left: bubbles, sharper ridge (GLU-034, GLU-037). GLU-033..040 |
 
@@ -390,7 +390,7 @@ After those: copying the six real cards again, then round 2 of the guessing game
 
 | Item | Notes / row IDs |
 |---|---|
-| Tearing when a stuck piece is moved, hover preview with the number of marks, tug badge while dragging | DOC-079..139 |
+| Tearing when a stuck piece is moved, hover preview with the number of marks, tug badge while dragging | 25 Dec (team/next-craft): status words of DOC-079 to 139 brought up to what is in the code. Not built: hover preview, peel badges, the marks panel, the hardcore undo. DOC-079..139 |
 
 ### UI and levels
 
