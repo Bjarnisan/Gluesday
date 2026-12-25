@@ -26,7 +26,7 @@ Owner, 23 Dec 11:45: "I want you to wrap up stuff that isn't improving realism".
 
 **Parked:** new wild experiments (two have the owner's yes and come after this list), code reviews, faster tests, GUI work, hands films, refactoring, and all rows under Open that do not change how a card looks.
 
-**NOW: speed. Owner, 25 Dec 15:35: "Start performance optimizing", and right after: "It was slow on my arm pc".** That is the Snapdragon computer without an NVIDIA card, the one the owner uses Gluesday on. Measure first, worst first, and nothing in how a card looks may change. 
+**Speed. The first part is in main, 25 Dec: moving a piece takes the processor about half as long per picture (8.7 to 4.7 ms) and the graphics card a quarter less (11.4 to 8.6 ms), typing a letter 6 to 10 ms (was 30 to 72), opening the letters panel about 220 ms of work (was 740); measured on an RTX 3080, two rounds each, pictures the same to the last bit. Not faster: zooming, start, opening a tab. Those go on at the ARM computer. Owner, 25 Dec 15:35: "Start performance optimizing", and right after: "It was slow on my arm pc".** That is the Snapdragon computer without an NVIDIA card, the one the owner uses Gluesday on. Measure first, worst first, and nothing in how a card looks may change. 
 
 **STARTED AGAIN. Owner, 25 Dec: "Also start dinner agents to work on realism and finish the backlog"** (read as "start some agents"). This ends "no new tasks" below. Nine agents, each on its own branch from this commit, each with its own part of this file:
 
@@ -39,10 +39,25 @@ Owner, 23 Dec 11:45: "I want you to wrap up stuff that isn't improving realism".
 | `team/next-fixes` | Backlog: faults and small rows (the crash note, the yellow sun in "Turn a drawing into paper", security notices, the pale-rim check, cuts that cross themselves, newspaper photos too dark, the date stamp), then "UI and levels" |
 | `team/next-craft` | Backlog: "Skill and materials", "Cutting", "Glue, glitter, tape, stickers", "Peel marks and modes", then the requirement rows still owed |
 | `team/next-holes` | New. Owner, 25 Dec: "And I want to be able to puncture holes. How clean the hole is depends on skill". A tool that pokes holes through the card and the pieces on it, with what lies behind showing through, in every view and in saved files |
-| `team/next-glue-heights` | Hot glue across pieces at different heights (GLU-162). Off hold: owner, 25 Dec: "And the tasks on hold can be worked on now" |
+| `team/next-glue-heights` | Hot glue across pieces at different heights (GLU-162, row GLU-168). Off hold: owner, 25 Dec: "And the tasks on hold can be worked on now". Built on this branch in all four views, for glue laid from now on. Left: glue with a piece both under and on top of it, and glue wholly on one piece, have the older bead |
 | `team/next-mend-post` | Gold mending, then a card that has been through the post. Off hold, the same words |
 
 Felt and stitches in photos (off hold, the same words) come last on `team/next-materials`.
+
+Owner, 25 Dec, on speed:
+- "Update the web page with the results from performance optimization when it's done": before and after numbers on the review site, once tested.
+- "What about writing a native app in rust or something like that": answered, no full rewrite for now (the graphics chip does the drawing and would get the same work). To measure first: how much time the calculations take (cutting, tearing, glue flow), and what is slow on the ARM PC itself. Then decide on Rust for those calculations only, inside today's program, and on an app window with its own icon.
+- "I asked the other machine to help with performance. You should deligate tasks to it": given to the ARM computer, 25 Dec: (1) before numbers there, the same actions as here; (2) does it get slower over time; (3) the "Very best" photo that looked stuck there and was closed: slow or a fault, is the shown time true, does Cancel answer; (4) branch `cloud/faster-start`: layout reads when a tab opens, splitting the main program chunk. It measures again when the speed work of `team/speed` is in main.
+- "let the other machine keep working on improving performance": speed stays with the ARM computer after those four tasks: measure, fix the worst, measure again, one branch `cloud/<name>` per fix. Here: review, full test, merge. `team/speed` is in main; its files belong to the ARM computer now.
+- "it should also try out a different model for selecting in a photo for cut-out since the current one is too slow for any decent user experience. Because of how we are cutting out things it doesn't need to have the best accuracy either": given to the ARM computer, branch `cloud/fast-select`. Today: SAM 2.1 large, on the processor there. To try: SAM 2.1 tiny and small, other small ones with a free licence, faster ways to run them. Judged by the cut shape, not the raw mask. Every download needs the owner's yes first. A proposal with numbers and pictures comes before it is built in. FIRST of the speed tasks there: "it's super slow on the arm pc". "it has an NPU that would be preferable is it can be used": NPU first, then the graphics chip, then the processor. "if there isn't an NPU compatible model available it would be great if it can make adjustments to it to support the NPU. I have no idea what work is required to do that": a ready one first, then our own conversion; no training without asking. A small model that is quick enough on the processor goes in first, the NPU follows.
+  - Measured on the ARM computer, 25 Dec (once per photo, middle of 5 photos): today's model 15 to 18 s; SAM 2.1 tiny in 8 bits 0.33 to 0.42 s on the processor and 0.05 s on the NPU (first start 61 s, then 0.65 s); each click 30 to 65 ms and 2 to 8 ms. Its shapes agree with today's 0.961 on average, worst 0.857 (a Christmas tree, hard for every model). Plan: the processor for everybody without an NVIDIA card, the NPU as an extra. The NPU package has a licence of its own (not open source): what other ARM users get is for the owner to decide; not in start.ps1 or the repo until then.
+  - Clicks needed (up to 4 selections put together): the small models need one or two, as today's; the tree reaches 0.89 of today's shape (today's own clicks 0.90). Automatic cut-out: BiRefNet lite 11 s instead of 30 s on that processor, the same shape on 4 of 5 photos, 0.84 on the tree; smaller pictures than 1024 px lose the tree. Branch cloud/fast-select, made on the ARM computer.
+- Owner, 25 Dec, on the ARM computer: "Can you work a bit on the UI to make it easier to modify the selection and remove unwanted parts?" (the cutting mat). Worked on there, branch cloud/easier-selection. Owner, here: "I asked the other machine to work on selection UI. Please add it to ongoing work and incorporate the results if good": reviewed, tested and merged here when it is good. First part (click a selected part to take it away) is in, 25 Dec: UI-126. Nobody else touches app/src/ui/ai, app/src/ai or backend meanwhile.
+- "I also want it to add the option of adding multiple selections from the same photo as separate items to put on the card" (25 Dec, for the same work on the ARM computer). Each its own piece, the photo stored once, one undo for the whole placing, and no extra click for somebody who wants one thing.
+- "zooming in and out is also slow on the ARM machine. I gave it an example file that is slow": measured there with that card, right after the photo selection: while the wheel turns, until the sharp picture is there, and which content costs most. The card stays on that computer.
+- On the limit of 200 MB graphics memory for drawing the card on screen (gate G10): "I think it's too strict. It really hinders complicated cards with a lot going on in them", then "We still want to optimize the application though". Raised to 512 MB for a moment; the limits at rest (150 MB) and for one picture (140 MB) stay. Pieces were never limited by it. Open: what a card with very many pieces costs, measured with the owner's slow card on the ARM computer.
+
+Owner on the review site, 25 Dec 16:44, about the burnt holes ("changes"), both marks on the hole through a glued piece and the card: "It depends look quite accurate. Can you try to find more references? You can try YouTube" and "There's something wrong with this as well". First on `team/next-burnt`: real references, then a new drawing of holes through several layers.
 
 After those: copying the six real cards again, then round 2 of the guessing game. The 33 GB model stays off: the owner said never to start that download. Waits for a decision: pieces that lie over each other in a ring.
 
@@ -51,25 +66,25 @@ After those: copying the six real cards again, then round 2 of the guessing game
 **Left when the agents stopped** (23 Dec, waits until the owner asks):
 
 - Photos, light and camera (team/ray-photo 0c0afc10, the false second shadow of the fairy lights is gone): white paper is still too beige by lamp, narrow evening shadows hardly changed (NOT fixed), grain in dark corners and the speckled back page, colour and fall-off across the sheet, lens and colour noise, gold star by candle, a first-time-user run of the photo panel.
-- Glued pieces (team/piece-curl e778ba8a, loose tips are back, more of them, the longest one highest): hairs at torn edges (a first version is parked outside the repo in Gluesday-worktrees/parked-hair, never tried on this code), pieces with one fold like a roof, bruised corners and corners a degree or two off square, the same bends in 3D paper. At Daycare nearly every piece is loose.
+- Glued pieces: DONE on team/next-edges (25 Dec, photos only): hairs stand out past torn edges, a few hand-glued pieces are folded once like a roof, crushed card corners. Left: corners a degree or two off square (the card is kept within 0.7 mm of its rectangle by a test; hand-cut pieces would need a change in the cut, with a version mark), crushed corners of pieces, the same bends and corners in 3D paper and Standard. At Daycare nearly every piece is loose (not decided).
 - Materials in photos (team/photo-detail 1456bac4, dyed card without slanting streaks): green still a little too rough, blue, brown and yellow a little too smooth (needs more real sheets), slow clouds in blue too weak, watercolour paper looks like stone at arm's length (its tooth was never compared with a real sheet), white card and copy paper beside real ones, foil, glitter and hot glue with no limit on bright light, the seam beside hot glue (start from bb572ff1), pale bits in grey board, a real pipe cleaner.
 - Crumpled and old paper (team/crumple-real 763d4662: cracks along straight folds, some sheets crushed hard, old white paper yellow-brown): too few bright loose flakes, the faint web between the lines is thinner than real, 3D paper shows no ageing or wrinkle. Who changes the drawing of crumpled sheets again needs a new mark value and a kept copy of today's drawing, so that saved cards keep their look.
 - Owner, 24 Dec: "burnt edges looks good". The answer to: may the five checks for burnt holes change, the 0.3 s pause be fixed and the new burnt edges go into the main version? So: fix the pause, join, test, put it in.
 - DONE 24 Dec: Burnt holes (team/ray-shape-burnt-2 acb21b50, tested on main 24b7c44b, not in main; writing one new burn takes 0.3 s instead of 0.02 s, look at that first: uneven and curling, as the owner asked on 23 Dec): WAITS for the owner's yes to five changed test limits, asked in chat 24 Dec. Left: cracks, flaps, hanging flakes and an ash line, the burnt card edge follows a straight line, char too dark in photos, folded pages and burnt pieces do not curl in 3D paper, a hole in the very middle of a card is the same left and right.
 - What was done to the burnt holes before they went in, 24 Dec: writing a burn looks only where something burnt (the maps are the same byte for byte, 5 to 10 times faster); the card that shows through a hole in a glued piece is brown again (it had come out white). Five test limits changed with the owner's yes: burntRim char within 0.3 mm (was 0.4), pale cut side from 0.2 mm (0.4), marks checked at 0.5 mm (0.9), lightest char 0.03 linear (0.02); burntFolded char underneath up to 6 mm (1.5).
 - Left on burnt paper, not started: burnt card edges, heart and pieces still follow the straight cut line; cracks, hanging flaps and grey ash; curl in 3D paper for the pages of a folded card and for burnt pieces; char in photos darker than real.
-- tests/burn/burnRim.mjs --check says PALE on a torn and a heart card with a top fold (runs of 15 and 13, limit 12), the torn one also in the version before (15). Looked at: it is the brown slope on the page behind, seen past the black rim, not a pale rim. The check should tell those apart; its limit stays.
+- DONE 25 Dec (team/next-fixes): tests/burn/burnRim.mjs --check took a brown slope on the page behind for a pale rim. It tells them apart now, limits unchanged; torn and heart with a top fold pass (longest run 3).
 - Ink-jet print made of drops: done and in main (6e96eb96), not on GitHub yet.
 
 **Next version after 1.0.0** (found 23 Dec while making the release, none of it stops anybody):
 
-- The note after a crash says "It was saved, so nothing was lost" also when something was changed after the save. A change of the last 2.5 seconds is not in the automatic copy; the note should say so.
+- DONE 25 Dec (branch team/next-fixes): the note after a crash said "It was saved, so nothing was lost" also when something had changed after the save. It now says the change after the save or automatic copy is not in it (tests; not walked through with a real crash).
 - DONE, in main, not on GitHub yet: films in ray tracing could keep an old card outline (3eb7a57d). Burn marks on more than one page of a folded card were read through too: each page is painted with its own marks, no fault.
 - First install on a Windows ARM computer (the owner's): every part exists for it, the install itself is not tried by us.
-- DONE 24 Dec: owner, 23 Dec: "I asked the session on my machine to make a PR that enables some AI on ARM machines and let you know when it's done so you can merge it". Pull request 1 (4d92f126) is in main: on a new set-up on an ARM computer start.bat asks about AI selection and cut-out on the processor (first look at a photo 19 to 33 s, then under 1 s a click, up to 9 GB of memory). Picture making still needs an NVIDIA card. Left: a computer that is already set up without AI is not asked (its backend/.venv folder has to go first), the whole install on a new ARM computer, and the cutting mat in a browser there.
+- DONE 24 Dec: owner, 23 Dec: "I asked the session on my machine to make a PR that enables some AI on ARM machines and let you know when it's done so you can merge it". Pull request 1 (4d92f126) is in main: on a new set-up on an ARM computer start.bat asks about AI selection and cut-out on the processor (first look at a photo 19 to 33 s, then under 1 s a click, up to 9 GB of memory). Picture making still needs an NVIDIA card. A computer already set up without AI is now asked once too, and start.bat -Ai asks again (25 Dec, team/next-fixes; dry run only). Left: the whole install on a new ARM computer, and the cutting mat in a browser there.
 - DONE 24 Dec: owner: "can you merge this PR?" (pull request 2: phone photos in HEIC open). The helper turns them into JPEG with Windows' own decoder; New card, imports, paste, Refs, the advent calendar and "Turn a drawing into paper" all take them. Tried with upright, upside-down and lying HEICs: each comes out the right way up. Not tried: a computer without Windows' HEIF Image Extensions (it says what to install).
-- "Turn a drawing into paper": a yellow circle with a thick black outline became one dark grey piece; the green and brown shapes next to it kept their colour. Seen 24 Dec with a made-up drawing, has nothing to do with HEIC.
-- Pillow 13.0.0 and setuptools 78.1.0 in the Python lists have published security notices: look at which touch us and take newer versions. Found while checking pull request 1, older than it.
+- DONE 25 Dec (team/next-fixes): "Turn a drawing into paper" made a yellow circle in a thick black outline one dark grey piece; the soft edge of the line was taken for a brown pen.
+- Security notices, looked up 25 Dec. Pillow 13.0.0: one notice (CVE-2026-137940, ImageMath crash), no fixed version exists; we do not use ImageMath. setuptools 78.1.0: CVE-2025-47273 (PackageIndex download, fixed 78.1.1), CVE-2026-59890 (building source packages, fixed 83.0.0), GHSA-xmj3-9gf7-h52w (old wheel install, fixed 84.1.0); the running app uses none of these. torch 2.11.0 needs setuptools below 82, so 78.1.1 is the step to take: new hashes in requirements.lock.txt and requirements-arm.lock.txt, then install both lists on a test environment and run the AI once. Not done (nothing may be installed here).
 
 ## Running
 
@@ -296,7 +311,7 @@ After those: copying the six real cards again, then round 2 of the guessing game
 | The picture check of the normal view (gate G1, `npm run zoom:identity`) has been out of date since 21 Dec: 43 of 44 saved views differ, so it cannot catch a fault. Same for the bare card in `edgeao` | Surroundings agent makes sheets of old and new with a reason for each change; saved anew only after they have been looked at, in a commit of its own |
 | The graphics card can be restarted by Windows while the program runs (four times on 23 Dec): the card then stays empty and a film stops with a technical message | Two jobs: photo agent keeps each piece of ray tracing short, so the program does not cause it itself; `team/context-lost` brings the card back without loading the page again, and lets a film or photo go on or start again with a plain message (NFR-100) |
 | How long a photo may take (owner, 23 Dec: "ray tracing being slow is acceptable") | Rule: nothing given up in the picture for speed, on any computer. A weak graphics card (tried on an Adreno, about 25 to 30 times slower) gets the same picture, only later: small safe pieces of work, a true time told beforehand, Stop that works at once |
-| Hot glue over cut-outs (owner, 23 Dec: "Can you add to the hot glue simulations crossing over cut outs at different heights?") | On hold, 23 Dec about 19:07, the owner on the plan: "Move this to the backlog". Start only when asked. Was: Being started: the glue climbs the edge of a piece, bridges the gap where the piece stands up from the card, thins over the edge and sags down on the other side; pieces of different thickness and height, one over the other. Slow and really good first, then a quick version for the live views (GLU-162) |
+| Hot glue over cut-outs (owner, 23 Dec: "Can you add to the hot glue simulations crossing over cut outs at different heights?") | Off hold 25 Dec, built on `team/next-glue-heights` (row GLU-168). Was on hold, 23 Dec about 19:07, the owner on the plan: "Move this to the backlog". The plan: the glue climbs the edge of a piece, bridges the gap where the piece stands up from the card, thins over the edge and sags down on the other side; pieces of different thickness and height, one over the other. Slow and really good first, then a quick version for the live views (GLU-162) |
 | Torn edges still give our pictures away (blind test of 76 edges, 23 Dec: three viewers found our torn edges 44 of 54 times, our cut ones 32 of 60) | Being changed, for photos first: the white core gets uneven and frayed with loose fibres, the lip thins and lifts in places, teeth of many sizes, a shadow that opens and closes; for cut edges small burrs and scissor stops. Then a new blind test with new edges |
 | Work moved to another computer and the cloud (owner, 23 Dec: "Yes. Work with it") | One branch each from main, merged here when tested. On the other computer: `cloud/faster-tests`, started; asked for: a full test of main as a yardstick, full tests of `cloud/` branches, the program tried on another kind of graphics card, a code review of the photo code, `cloud/ledger-truth`, later `cloud/paper-controls` and `cloud/glitter-more`. Cloud sessions waiting for the owner to start them: `cloud/wild-experiments`, `cloud/undo-steps`, `cloud/mech-strip`. After those: quicker photo colour, a crash walked through, a limit for the program's size |
 | Five bugs from the code review of the photo and pop-up code (other computer, 23 Dec, main 458f7a56) | Fixed: the back cover of some printed pop-up cards was 12 mm off (9ab55bed; 5x7 and A6 upright, A5 lying, 4x6 upright on A4 or Letter). Handed out, each with a failing test first: a card changed while it is being folded up stays half folded; a preview can show the old pose; after Take the photo and Cancel the window can wait for ever; pictures kept in graphics memory for too long |
@@ -359,49 +374,49 @@ After those: copying the six real cards again, then round 2 of the guessing game
 | Item | Notes / row IDs |
 |---|---|
 | Connect paper and glue quality to skill ("Yes, connect it", owner, 22 Dec) | Done and approved ("good" on the site): paper and glue grade, lettering, sticker slip, ruler / dispenser / bone folder (fading in), fingerprints, home-printer faults, exact letters at God-like, quick cards that follow a change of skill. Left: cloudy sheets (PAP-43), the rest of the kit (SKL-73). SKL-46..49, SKL-71..74, GLU-127, PAP-43, PAP-44 |
-| Print resolution and paper thickness by skill, God-like exact in every task | SKL-42 |
-| Grain: turn on the cut pull for scissors and knife (built, off), grain in curl | PAP-34..40 |
+| Print resolution and paper thickness by skill, God-like exact in every task | Looked at 25 Dec (team/next-craft): paper thickness, plate registration and home-printer faults follow skill already. A finer dot pitch at God-like is smaller than a screen pixel and was not built. SKL-42 |
+| Grain: turn on the cut pull for scissors and knife (built, off), grain in curl | Checked 25 Dec: the pull is on for torn edges only, on purpose (a blade cuts through fibres); giving it to scissors and knife would change saved cards and was not done. Left: grain in curl; shapes and lettering shade with another grain angle than they are cut with (PAP-35). PAP-34..40 |
 | Widen the Roughness slider | SKL-70 |
 
 ### Cutting
 
 | Item | Notes / row IDs |
 |---|---|
-| Scissors at Weekend crafter and Master still read a little like a drawn outline; holes too round; no long straight roughing cuts; knife at Daycare looks torn instead of slipped | CUT; opt-in gates G4, G8, G10, G11 |
-| Copies: status texts, AI cut-out re-cut | CUT-108, CUT-110 |
+| Scissors at Weekend crafter and Master still read a little like a drawn outline; holes too round; no long straight roughing cuts; knife at Daycare looks torn instead of slipped | Not done (looked 25 Dec): outlines read well at Weekend and Master; 3 mm holes do come out round, which scissors cannot do; the knife at Daycare reads torn (fine ragged wobble and hairs) where a slipping blade leaves clean edges and long straight runs. Changing either needs a version mark on saved cuts and the old cutting kept. CUT; opt-in gates G4, G8, G10, G11 |
+| Copies: status texts, AI cut-out re-cut | Checked 25 Dec (team/next-craft): a copy of an AI cut-out already gets its own cut. Its paper spot and print slip stay the same. CUT-108, CUT-110 |
 | Burn: char evenness read by a shader; laser side rendering | CUT |
-| Some cuts cross their own edge: 21 of 8,000 with torn, knife, folded, pinking and deckle, 1 of 18,000 with scissors, mostly Daycare and Kindergarten, often stencil letters | Old: the same ones with the strokes from before CUT-196 and without the safety net. Not looked into; nobody has reported seeing one |
+| Some cuts cross their own edge: 21 of 8,000 with torn, knife, folded, pinking and deckle, 1 of 18,000 with scissors, mostly Daycare and Kindergarten, often stencil letters | Old: the same ones with the strokes from before CUT-196 and without the safety net. Looked at 25 Dec (first 5,300 crowd cuts, Daycare and Kindergarten): 3 cases, each two separate parts of one letter lying over each other; no outline crosses itself and both fill as one. Left as they are: changing them changes how saved cards are cut |
 
 ### Rendering and looks
 
 | Item | Notes / row IDs |
 |---|---|
 | Linear light, high-zoom detail, third dimension of contact shadows for very thin paper | RND-065..067, RND-075, RND-136 |
-| Newspaper prints photos too dark | Check after the realism merge |
+| Newspaper prints photos too dark | Measured 25 Dec, not changed: on the same photo the middle tone is half as light as on glossy paper (0.149 against 0.298, linear light) and the lightest parts 0.347 against 0.651; show-through of the back print adds to the mud. Needs a photo of a real printed newspaper picture to aim at, and a version mark so saved cards keep their look |
 | Edge shadow tint not visible on flat or raised pieces | RND-173 |
-| VHS date stamp too large at the default | RND-095, S |
+| DONE 25 Dec (team/next-fixes): VHS date stamp too large at the default | It was more than half the width of a tall card; now the size a 4:3 picture gives it. Tapes saved before keep their size |
 
 ### Glue, glitter, tape, stickers
 
 | Item | Notes / row IDs |
 |---|---|
 | "you should go though all the things and think about these types of effects" (owner, 20 Dec) | First pass built (`docs/ATTACH_EFFECTS.md`). Decide on the ones nobody can see (sheet bow, torn curl, glitter curl, smear, hot glue showing through): real geometry or delete. Rule: judge at normal size against a real photo, never by a difference image. GLU-141 |
-| Use the skill-dependent contact of stickers for clear tape too | After `team/glitter` and `team/peel` merge |
-| Sticker control in the text panel, visible backing sheet, accent pieces | GLU-103, GLU-128, AI-11, CUT-036 |
-| Pressing has almost no visible result | GLU-033..040 |
+| Use the skill-dependent contact of stickers for clear tape too | Done 25 Dec in a lighter form (team/next-craft): clear tape laid by a child from now on has a faint silvery veil where it was never rubbed down. GLU-007 |
+| Sticker control in the text panel, visible backing sheet, accent pieces | Done 25 Dec (team/next-craft): the text panel has the Sticker section; the backing sheet was built before. Left: six sticker faces (GLU-103), sticker outlines from a picture (AI-11), accent pieces (CUT-036). GLU-103, GLU-128, AI-11, CUT-036 |
+| Pressing has almost no visible result | Done 25 Dec (team/next-craft): a set pressing now presses the edges down or leaves them standing, clear at normal size; saved cards keep their look. Left: bubbles, sharper ridge (GLU-034, GLU-037). GLU-033..040 |
 
 ### Peel marks and modes
 
 | Item | Notes / row IDs |
 |---|---|
-| Tearing when a stuck piece is moved, hover preview with the number of marks, tug badge while dragging | DOC-079..139 |
+| Tearing when a stuck piece is moved, hover preview with the number of marks, tug badge while dragging | 25 Dec (team/next-craft): status words of DOC-079 to 139 brought up to what is in the code. Not built: hover preview, peel badges, the marks panel, the hardcore undo. DOC-079..139 |
 
 ### UI and levels
 
 | Item | Notes / row IDs |
 |---|---|
 | Card maker (one master skill and a mixer), interface that follows it | SKL-01..27, UI-34..40, UI-64..67. The first part (interface, cursors) is merged |
-| Paper controls, what is left: buttons of the cutting mat, crash notes and lightbox; one native checkbox in History; four card kinds that still move on hover; arrow keys on the mode switch | UI-01, 02, 06, 08, 10, 11, 14 |
+| Paper controls, what is left: the small custom buttons of the cutting mat (close crosses, tint swatches, links). 25 Dec (team/next-fixes): the History tick is cut paper, cards no longer move on hover, arrow keys work on the mode switch; the crash note already uses paper buttons | UI-01, 02, 06, 08, 10, 11, 14 |
 | Desk scraps in the exported picture (switch and renderer) | DOC-206, only if the owner wants it |
 | For keeps: a returned piece shows its damage, the torn scrap stays as a mark on the card | DOC-140, 169, 177 |
 
@@ -411,7 +426,7 @@ After those: copying the six real cards again, then round 2 of the guessing game
 |---|---|
 | Bundle ceiling 350 KB gzip: the gate is built (`cloud/size-gate` 4d2d1035) and fails: the main chunk is about 1,199 KB on 23 Dec (331 KB on 21 Dec), nearly all own code. Merge it together with a split of the main chunk. Parked: not realism, and cold start is not a priority (owner) | M |
 | Remaining measurements: GPU time per pass, a real 12 MP photo (NFR-085), glue map test limit (NFR-087) | S each |
-| Ledger truth pass: DOC-046..061, NFR-058, UI-42, UI-97, UI-115, CUT-043 and CUT-047 (old 0.15 mm text), rows proposed by the skill, edge and droplet research | S |
+| Ledger truth pass: DOC-046..061, NFR-058, UI-42, UI-97, UI-115, CUT-043 and CUT-047 (old 0.15 mm text), rows proposed by the skill, edge and droplet research | Done: checked against the code 23 Dec (docs/research/LEDGER_CHECK.md); 25 Dec the history, give-a-copy tests pass (370), CUT-043 and DOC-058 rows are right |
 | Cold start (owner: "cold start isn't a priority") | Bottom of the queue. NFR-089, NFR-090 |
 
 ## Built, not yet seen

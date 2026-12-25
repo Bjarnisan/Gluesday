@@ -589,7 +589,7 @@ that is stored (`look.cut.skill`, the cutting mat) is a ladder value from 0 to 1
 | Magic wand | `app/src/ai/wand.worker.ts`, `ai/wand.ts` | The cutting mat's magic wand (the picture is sent once, each click only sends a point) | Main thread |
 | UI textures | `app/src/ui/theme/textures.worker.ts`, `textures.ts`, `textureGen.ts` | Procedural paper, desk and tape textures of the UI themes | Main thread |
 
-The **piece worker pool** has min(4, hardwareConcurrency - 1) module workers, spawned lazily. Each runs one job at a
+The **piece worker pool** has min(4, hardwareConcurrency - 1) module workers (half the cores, at most 8, on processors with ten or more), spawned lazily. Each runs one job at a
 time from a central priority queue (previews first; cancelled jobs never start). Pictures and masks are sent once per
 worker and cached there (LRU); idle workers prefer jobs whose resources they already hold. Large arrays travel as
 transferables. Sources (fonts, shapes, Canvas2D fills) are always made on the main thread. Two kinds of job need two

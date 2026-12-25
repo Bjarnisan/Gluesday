@@ -51,6 +51,10 @@ export const DROP_LIGHT = /* glsl */ `
 #define DL_FOCUS_BEGIN
 #define DL_FOCUS_END
 #endif
+// (the most the surface may focus the lamp at a point; a program with steps under its glue may set it lower there)
+#ifndef DL_GAIN_MAX
+#define DL_GAIN_MAX(q) 4.5
+#endif
 struct DlMat {
   float ior;      // index of refraction of the glue
   vec3 sigA;      // absorption per mm (Beer law)
@@ -102,7 +106,7 @@ float dlKeyGain(vec2 pc, float hGuess, float e, DlMat m, DlLight lt, out float h
   float det = 1.0 + dot(tau, g) + (1.0 - eta) * hq * lap;
   float flux = ci / (Nq.z * lt.L.z);                 // light caught per mm2 of card footprint, relative to flat
   float T = 1.0 - dlFres(ci, pow((m.ior - 1.0) / (m.ior + 1.0), 2.0));
-  return min(flux * T / max(abs(det), 0.22), 4.5);
+  return min(flux * T / max(abs(det), 0.22), DL_GAIN_MAX(q));
 }
 
 /** Lamp and room seen in the glue surface. The lamp is a disc; its radiance follows from its size (a small lamp is a hard, clipped glint). */

@@ -5,6 +5,7 @@
 #   start.ps1 -NoBrowser      only start the backend
 #   start.ps1 -Restart        restart a backend that is already running
 #   start.ps1 -Stop           stop the backend and start nothing
+#   start.ps1 -Ai             ask again about the AI part (it is asked once; said no, or set up before it was offered)
 #
 # On a new computer it first sets up what is missing, and asks before it installs a program (Node.js, Python).
 # Without an NVIDIA graphics card, or if you say no to the AI part, only the small list of packages is installed
@@ -16,7 +17,7 @@
 #    (server.log, console.*.log, crash.log, and app.log from the app; -Restart and -Stop first remove
 #    backend.running, the marker a crashed backend leaves behind, so a deliberate stop is not reported as a crash)
 # 4. waits for /api/health and opens Edge in app mode: msedge --app=http://127.0.0.1:8765/
-param([switch]$Rebuild, [switch]$NoBrowser, [switch]$Restart, [switch]$Stop)
+param([switch]$Rebuild, [switch]$NoBrowser, [switch]$Restart, [switch]$Stop, [switch]$Ai)
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
 $backend = Join-Path $root "backend"
@@ -41,6 +42,26 @@ function Get-Backend {
 
 function Confirm-Yes([string]$question) {
     try { return (Read-Host "$question [y/N]") -match '^(y|yes|j|ja)$' } catch { return $false }
+}
+
+# The AI part this computer can take, asked once: "full" (an NVIDIA card), "select" (an ARM computer, Snapdragon,
+# without one: the AI selection only, on the processor) or "" (not said yes, or nothing to offer). Without anybody to
+# answer it is asked next time.
+function Request-Ai([string]$exe, [string]$asked) {
+    # (both package lists with AI in them are made for Python 3.12)
+    $is = "$(& $exe -c "import sys, platform; print(sys.version_info[0], sys.version_info[1], platform.machine())" 2>$null)".Trim()
+    if ($is -notmatch "^3 12 ") { return "" }
+    if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
+        $what = "full"
+        $question = "Install the AI part too (cut-outs and picture making; several GB, and about 25 GB of models after that)?"
+    } elseif ($is -match " ARM64$") {
+        $what = "select"
+        $question = "Install the AI selection (click or type to cut out a photo, on the processor; about 1 GB, and 2.3 GB of models after that; it uses up to 9 GB of memory)? Picture making needs an NVIDIA card"
+    } else { return "" }
+    try { $answer = Read-Host "$question [y/N]" } catch { return "" }
+    Set-Content -LiteralPath $asked -Value $what
+    if ($answer -match "^(y|yes|j|ja)$") { return $what }
+    return ""
 }
 
 function Install-Program([string]$what, [string]$id, [string]$page) {
@@ -135,23 +156,28 @@ try {
         $python = Find-Python
         if (-not $python) { Install-Program "Python 3.12" "Python.Python.3.12" "https://www.python.org/downloads/"; $python = Find-Python }
         if (-not $python) { throw "Python was not found. Close this window and start Gluesday again." }
-        # the AI part is for NVIDIA cards, and its package list for Python 3.12 only
-        $nvidia = [bool](Get-Command nvidia-smi -ErrorAction SilentlyContinue)
-        # an ARM computer (Snapdragon) without one: the AI selection only, on the processor (requirements-arm.lock.txt)
-        $arm = -not $nvidia -and $python.Version -eq "3.12" -and "$(& $python.Exe -c "import platform; print(platform.machine())" 2>$null)".Trim() -eq "ARM64"
-        $ai = $python.Version -eq "3.12" -and $nvidia -and
-            (Confirm-Yes "Install the AI part too (cut-outs and picture making; several GB, and about 25 GB of models after that)?")
-        $ai = $ai -or ($arm -and
-            (Confirm-Yes "Install the AI selection (click or type to cut out a photo, on the processor; about 1 GB, and 2.3 GB of models after that; it uses up to 9 GB of memory)? Picture making needs an NVIDIA card"))
         Write-Step "Setting up Python (once) ..."
         & $python.Exe -m venv $venv
         if ($LASTEXITCODE) { throw "The Python environment could not be made." }
-        if ($ai) {
-            & $py -m pip install --disable-pip-version-check --require-hashes -r (Join-Path $backend $(if ($arm) { "requirements-arm.lock.txt" } else { "requirements.lock.txt" })) | Out-Host
-            if ($LASTEXITCODE) { Write-Host "The AI part could not be installed. Gluesday starts without it." -ForegroundColor Yellow; $ai = $false }
+    }
+    # also a computer that was set up without it: it is asked once, and -Ai asks again
+    $asked = Join-Path $venv "gluesday-ai-asked.txt"
+    $added = $false
+    if (-not (Test-Path (Join-Path $venv "Lib\site-packages\torch")) -and ($Ai -or -not (Test-Path $asked))) {
+        $offer = Request-Ai $py $asked
+        if ($offer) {
+            $list = if ($offer -eq "select") { "requirements-arm.lock.txt" } else { "requirements.lock.txt" }
+            & $py -m pip install --disable-pip-version-check --require-hashes -r (Join-Path $backend $list) | Out-Host
+            if ($LASTEXITCODE) { Write-Host "The AI part could not be installed. Gluesday starts without it (start.ps1 -Ai tries again)." -ForegroundColor Yellow }
+            else {
+                $added = $true
+                Remove-Item -LiteralPath $mark -Force -ErrorAction SilentlyContinue
+                # (a backend that is running does not have it yet)
+                $Restart = $true
+            }
         }
     }
-    if (($new -and -not $ai) -or ((Test-Path $mark) -and (Get-Content $mark -Raw) -ne (Get-Content $light -Raw))) {
+    if (($new -and -not $added) -or ((Test-Path $mark) -and (Get-Content $mark -Raw) -ne (Get-Content $light -Raw))) {
         Write-Step "Installing the packages that save and open your cards ..."
         & $py -m pip install --disable-pip-version-check --require-hashes -r $light | Out-Host
         if ($LASTEXITCODE) { throw "The packages could not be installed. Is the computer online? Start Gluesday again to try once more." }

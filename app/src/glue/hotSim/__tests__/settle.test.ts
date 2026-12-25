@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GlueLayer } from '../../../model/types';
 import type * as Cache from '../cache';
+import type { OverAsk, OverJob } from '../over';
 import { solveStrokeQuick, strokeJob, type StrokeJob, type StrokeShape } from '../stroke';
 
 interface Ask { id: number; job: StrokeJob; slow: boolean; press?: Cache.PressJob }
@@ -158,6 +159,54 @@ describe('the slow shape in the background (GLU-166)', () => {
     expect(cache.slowShapePending(['L'])).toBe(true);
     vi.advanceTimersByTime(600);
     expect(working()[0].asked[0].press).toBeDefined(); // (the stroke's slow shape is kept: only the press is made again)
+  }, 60_000);
+
+  it('glue over the edge of a piece: the quick shape first, the slow one after it, and a dragged piece keeps the settled bead (GLU-168)', async () => {
+    const { buildHotLayerMap } = await import('../../strokes');
+    const { overGroup, overJob } = await import('../over');
+    const glue = [{ points: [[100, 100], [240, 100]] as [number, number][], widthMm: 3 }];
+    const at = (x: number) => ({ rings: [[[x, 4], [x + 6, 4], [x + 6, 16], [x, 16]] as [number, number][]], mm: 0.3, thick: 0.3, raise: 0, pressing: 0.5 });
+    const map = (x: number) => buildHotLayerMap(glue, 10, 7, 0.5, { above: [], below: [at(x)], over: true }, { sim: 'live', owner: 'L' })!;
+    const live = (): StandIn => StandIn.all.find((w) => w.name !== 'hot-glue-settle')!;
+    const asked = (i: number): OverAsk | OverJob => (live().asked[i] as unknown as { over: OverAsk | OverJob }).over;
+    const laid = (o: OverAsk | OverJob) => overGroup('jobs' in o ? overJob(o, o.jobs.map(solveStrokeQuick)) : o);
+
+    // nothing yet: the older glue, and the quick shape is asked for at once
+    expect(map(15).sim).toBeUndefined();
+    expect(live().asked).toHaveLength(1);
+    expect('jobs' in asked(0)).toBe(true);
+    live().answerWith({ pressed: laid(asked(0)) });
+    const quick = map(15);
+    expect(quick.pending).toBeUndefined();
+    expect(quick.sim!.parts[0].shape.by).toBe('quick');
+
+    // the stroke's slow shape, then the slow one over the piece
+    vi.advanceTimersByTime(600);
+    working()[0].answer(slowOf(working()[0].asked[0].job));
+    const w = working()[0], over = w.asked[0].press as unknown as OverJob;
+    expect(over.over).toBe(true);
+    w.answerWith({ pressed: overGroup(over) });
+    vi.advanceTimersByTime(2000);
+    const settled = map(15);
+    expect(settled.sim!.parts[0].shape.by).toBe('slow');
+
+    // dragged: the settled glue stays until the next has come, laid from the same slow stroke; a place it has left is dropped
+    for (const x of [15.5, 16, 16.5]) {
+      const m = map(x);
+      expect(m.pending).toBe(1);
+      expect(m.sim!.parts[0].shape.by).toBe('slow');
+    }
+    expect(live().asked).toHaveLength(2);
+    expect('jobs' in asked(1)).toBe(false);
+    live().answerWith({ pressed: laid(asked(1)) });
+    expect(live().asked).toHaveLength(3);
+    expect(asked(2).pieces[0].rings[0][0][0]).toBe(16.5);
+    live().answerWith({ pressed: laid(asked(2)) });
+    expect(live().asked).toHaveLength(3); // (16 was never worked out)
+    const now = map(16.5);
+    expect(now.pending).toBeUndefined();
+    expect(now.sim!.parts[0].shape.by).toBe('slow');
+    expect(Array.from(now.data)).not.toEqual(Array.from(settled.data));
   }, 60_000);
 
   it('keeps today\'s glue under a piece when a stroke\'s slow shape fails', async () => {

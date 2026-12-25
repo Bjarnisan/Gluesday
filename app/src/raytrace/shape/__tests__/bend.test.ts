@@ -59,6 +59,27 @@ describe('the bend of its own that a glued piece has', () => {
     expect(sum / n).toBeGreaterThan(0.6);
   });
 
+  it('folded once like a roof: two flat faces and one sharp line, from any hand', () => {
+    let n = 0, sharp = 0, high = 0;
+    for (const b of many(40, { W: 40, H: 36, much: 0, roof: true })) {
+      expect(b).not.toBeNull();
+      const { z, low } = heights(b!, 40, 36), bends: number[] = [];
+      expect(low).toBeGreaterThanOrEqual(0);
+      for (let j = 1; j + 1 < z.length; j++) for (let i = 1; i + 1 < z[0].length; i++) bends.push(Math.abs(z[j][i - 1] + z[j][i + 1] + z[j - 1][i] + z[j + 1][i] - 4 * z[j][i]));
+      bends.sort((p, q) => q - p);
+      const all = bends.reduce((p, q) => p + q, 0);
+      sharp += bends.slice(0, Math.round(0.1 * bends.length)).reduce((p, q) => p + q, 0) / all; high += b!.high; n++;
+    }
+    expect(high / n).toBeGreaterThan(1.3);
+    expect(high / n).toBeLessThan(3.6);
+    // (the line: a tenth of the piece has most of the bending)
+    expect(sharp / n).toBeGreaterThan(0.6);
+    // (the control: without it, a hand that bends nothing leaves the piece flat)
+    expect(many(40, { W: 40, H: 36, much: 0 }).filter(Boolean).length).toBe(0);
+    // and a narrow strip is never folded so
+    expect(many(40, { W: 40, H: 10, much: 0, roof: true }).filter(Boolean).length).toBe(0);
+  });
+
   it('stands where the glue holds it least', () => {
     let loose = 0, held = 0;
     for (const b of many(120)) if (b) for (let v = -1; v > -28; v -= 2) for (let u = 1; u < 34; u += 2) if (u > 24) loose += b.z(u, v) / 10; else held += b.z(u, v) / 24;

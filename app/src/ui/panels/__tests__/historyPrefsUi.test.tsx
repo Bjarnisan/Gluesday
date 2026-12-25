@@ -11,7 +11,7 @@ vi.stubGlobal('localStorage', {
 });
 
 import { HistoryPrefsControls } from '../HistoryPanel';
-import { PaperSelect } from '../../kit';
+import { PaperSelect, Toggle } from '../../kit';
 import { getHistoryPrefs, getKeepRemovedPictures, setFileHistorySteps, setKeepRemovedPictures, getFileHistorySteps } from '../../../project/history/prefs';
 
 /** First element in the tree whose type is `type`. */
@@ -61,7 +61,7 @@ describe('history preferences in the History tab (DOC-054, DOC-056)', () => {
     const keeps: boolean[] = [];
     const tree = HistoryPrefsControls({ prefs: getHistoryPrefs(), onSteps: (n) => steps.push(n), onKeepRemoved: (b) => keeps.push(b) });
     (find(tree, PaperSelect)!.props.onChange as (v: string) => void)('0');
-    (find(tree, 'input')!.props.onChange as (e: unknown) => void)({ target: { checked: true } });
+    (find(tree, Toggle)!.props.onChange as (v: boolean) => void)(true);
     expect(steps).toEqual([0]);
     expect(keeps).toEqual([true]);
   });
@@ -69,7 +69,7 @@ describe('history preferences in the History tab (DOC-054, DOC-056)', () => {
   it('the handlers are the real setters: values land in the preferences the save path reads', () => {
     const tree = HistoryPrefsControls({ prefs: getHistoryPrefs(), onSteps: setFileHistorySteps, onKeepRemoved: setKeepRemovedPictures });
     (find(tree, PaperSelect)!.props.onChange as (v: string) => void)('50');
-    (find(tree, 'input')!.props.onChange as (e: unknown) => void)({ target: { checked: true } });
+    (find(tree, Toggle)!.props.onChange as (v: boolean) => void)(true);
     expect(getFileHistorySteps()).toBe(50);
     expect(getKeepRemovedPictures()).toBe(true);
     expect(store.get('gluesday.historyInFile')).toBe('50');

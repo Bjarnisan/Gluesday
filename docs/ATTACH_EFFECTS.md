@@ -62,3 +62,14 @@ The first look check found these effects too faint at 1x. Gains were raised (sha
 3. Wet glue: tide-mark when dry, ink feather on newsprint, big-sheet bow.
 4. Rubber cement / foam / tape yellowing with age.
 5. Pressing and bubbles under glued paper (built 20 Dec, unseen).
+
+## The attachment effects looked at on 25 Dec (on and off, Standard view, normal size; not compared with a real photo)
+| Effect | Seen | Done |
+|---|---|---|
+| Glitter-glue curl | dark slanting creases across the whole sheet | mended for pieces made from now on: the sheet's edges rise toward the glue with a soft shade, no creases (subtle) |
+| Slide on glossy photo paper | a washed-out band with a tinted halo | mended for pieces made from now on: a thin film along one side that dries matt, no band, no halo |
+| Big-sheet bow (newspaper, Daycare) | cannot be seen: at most 3 of 255 levels | nothing changed |
+| Torn-edge curl (newspaper, Daycare) | cannot be seen: 0.16 % of pixels differ by more than 6 levels | nothing changed |
+| Hot glue showing through (newspaper, Daycare) | cannot be seen: at most 5 of 255 levels | nothing changed |
+
+Pieces saved before keep their drawing (layer mark `drawV`).

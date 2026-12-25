@@ -361,7 +361,7 @@ export function PropertiesPanel() {
       {single?.kind === 'text' && <TextPropsM project={project} layer={single} />}
       {single?.kind === 'image' && <ImagePropsM project={project} layer={single} />}
       {single?.kind === 'shape' && <ShapePropsM project={project} layer={single} />}
-      {(single?.kind === 'image' || single?.kind === 'shape') && !isWindow(single) && <StickerSection layer={single} />}
+      {(single?.kind === 'image' || single?.kind === 'shape' || single?.kind === 'text') && !isWindow(single) && <StickerSection layer={single} />}
       {papers.length > 0 && <GrainSection layers={papers} />}
       {papers.length > 0 && papers.length === layers.length && <BehindSection layers={papers} />}
       {single?.kind === 'tape' && <TapePropsM layer={single} />}

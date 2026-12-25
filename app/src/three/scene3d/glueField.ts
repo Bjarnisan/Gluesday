@@ -9,6 +9,7 @@ import type { BuiltPiece } from '../../build/types';
 import { glueHeightMm } from '../../glue/glueMap';
 import { hotDecodeD } from '../../glue/hotGlueCodec';
 import { shapesAt } from '../../glue/hotSim/apply';
+import { gridAt } from '../../glue/hotSim/over';
 import { hotSettle, onSettleWarm } from '../../glue/hotSim/cache';
 import { contactTan } from '../../glue/hotSim/free';
 import { hotStringPaths, type HotStringPath } from '../../glue/hotStringMap';
@@ -33,6 +34,8 @@ export interface HeightField {
   extra: Float32Array;
   /** The heights are the glue gun study's own, with their own foot at the outline: the mesh rounds nothing there. */
   true_?: boolean;
+  /** Glue over the edges of pieces (glue/hotSim/over.ts), per node, mm over the bare card: its surface, its underside, and the top of what lies there. */
+  over?: { top: Float32Array; base: Float32Array; ground: Float32Array };
 }
 
 /** Wanted distance of the nodes, mm. */
@@ -156,13 +159,17 @@ export function hotLayer(layer: GlueLayer, pxPerMm: number, h: GlueHand, photo =
   const map = (end?: 'from' | 'to') => buildHotLayerMap(h.beads ?? layer.strokes, pxPerMm, layer.seed, h.skill, h.press, { sim: photo ? 'photo' : 'wait', owner: layer.id, end });
   if (photo) {
     const m = map(), f = m && heightField(m, layer.glue, 1 / pxPerMm);
-    if (f && m.sim) trueHeights(f, m.sim, pxPerMm);
+    if (f && m.sim) { trueHeights(f, m.sim, pxPerMm); overHeights(f, m.sim, pxPerMm); }
     return { fields: f ? [f] : [], hairs: m?.hairs ?? [], sim: m?.sim };
   }
   // (the glue settles onto its slow shapes, glue/hotSim/cache.ts: the field before and the field after, blended)
   const field = (m: HotMap | null): HeightField | null => {
     if (!m) return null;
-    if (!fieldOfMap.has(m)) fieldOfMap.set(m, heightField(m, layer.glue, 1 / pxPerMm));
+    if (!fieldOfMap.has(m)) {
+      const f = heightField(m, layer.glue, 1 / pxPerMm);
+      if (f && m.sim) overHeights(f, m.sim, pxPerMm);
+      fieldOfMap.set(m, f);
+    }
     return fieldOfMap.get(m)!;
   };
   const t = hotSettle(layer.id), m = map(t <= 0 ? 'from' : 'to');
@@ -183,7 +190,26 @@ function blendFields(a: HeightField, b: HeightField, t: number): HeightField {
   if (a.w !== b.w || a.h !== b.h || a.x0 !== b.x0 || a.y0 !== b.y0) return b;
   const e = t * t * (3 - 2 * t), d = b.d.slice(), z = b.z.slice();
   for (let k = 0; k < d.length; k++) { d[k] = a.d[k] + (b.d[k] - a.d[k]) * e; z[k] = a.z[k] + (b.z[k] - a.z[k]) * e; }
-  return { ...b, d, z };
+  if (!a.over || !b.over) return { ...b, d, z };
+  const A = a.over, B = b.over, mix = (p: Float32Array, q: Float32Array): Float32Array => q.map((v, k) => p[k] + (v - p[k]) * e);
+  return { ...b, d, z, over: { top: mix(A.top, B.top), base: mix(A.base, B.base), ground: B.ground } };
+}
+
+/** The heights of glue that runs over edges, at the nodes of its field. */
+function overHeights(f: HeightField, sim: NonNullable<HotMap['sim']>, pxPerMm: number): void {
+  const o = sim.over;
+  if (!o) return;
+  const n = f.w * f.h, over = { top: new Float32Array(n), base: new Float32Array(n), ground: new Float32Array(n) };
+  for (let j = 0, k = 0; j < f.h; j++)
+    for (let i = 0; i < f.w; i++, k++) {
+      const x = (f.x0 + i * f.step) / pxPerMm - sim.x0Mm, y = (f.y0 + j * f.step) / pxPerMm - sim.y0Mm, base = gridAt(o, o.base, x, y);
+      // (at its rim the glue ends as this field's thickness does; inside, the surface is the glue's own, smooth across the edges)
+      const own = gridAt(o, o.top, x, y), q = Math.min(1, Math.max(0, (f.d[k] - 0.15) / 0.45));
+      over.base[k] = base;
+      over.ground[k] = gridAt(o, o.ground, x, y);
+      over.top[k] = base + Math.max(0, f.z[k]) + (own - base - Math.max(0, f.z[k])) * q * q * (3 - 2 * q);
+    }
+  f.over = over;
 }
 
 /**

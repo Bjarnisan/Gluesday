@@ -31,6 +31,8 @@ export interface EdgeLook {
   /** How far the fibres rise and fall as they run (1 = as of a blade), and shreds per square mm of torn band. */
   lie?: number;
   shreds?: number;
+  /** Pulled fibres that stand out at the very edge of a tear, besides `hairs` (most of those grow on the band and never reach past the outline): per mm in a common stretch, mean and greatest length, half their width, mm. */
+  fur?: { perMm: number; mm: number; most: number; r: number };
   /** Another edge along a part of the outline (a ripped run of a cut piece): its look, and how much of it there is at a uv, 0..1. */
   part?: { look: EdgeLook; share: (u: number, v: number) => number };
 }
@@ -101,7 +103,7 @@ export const edgeBody = (wall: RtMesh, o: EdgeLook, frays?: (nx: number, ny: num
 /** edgeBody() in small parts. */
 export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: number) => number = () => 1): Generator<void, EdgeBody> {
   const { positions: P, normals: N, uvs: T, indices } = wall;
-  const side = new Soup(), hairs = new Soup(), felt = new Soup(), ripped = new Soup(), rnd = mulberry32(o.seed), far = mulberry32(o.seed ^ 0x77);
+  const side = new Soup(), hairs = new Soup(), felt = new Soup(), ripped = new Soup(), rnd = mulberry32(o.seed), far = mulberry32(o.seed ^ 0x77), near = mulberry32(o.seed ^ 0x9d1);
   const firsts: number[] = [];
   for (let k = 0; k < indices.length; k += 6) firsts.push(Math.min(indices[k], indices[k + 1], indices[k + 2]));
   // where two edges meet at an angle nothing may stand out, or the corner would gape
@@ -117,7 +119,7 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
     return l.length !== 2 || N[3 * l[0]] * N[3 * l[1]] + N[3 * l[0] + 1] * N[3 * l[1] + 1] + N[3 * l[0] + 2] * N[3 * l[1] + 2] < 0.995;
   };
   const rows = ROWS.length;
-  let owed = rnd(), awaited = far(), strewn = 0, done = 0, grown = 0;
+  let owed = rnd(), awaited = far(), pulled = near(), strewn = 0, done = 0, grown = 0;
   for (const q of firsts) {
     const a = 3 * q, b = 3 * (q + 1), c = 3 * (q + 2), d = 3 * (q + 3);
     const len = Math.hypot(P[c] - P[b], P[c + 1] - P[b + 1]);
@@ -204,6 +206,18 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
         const back = L.tear ? across * Math.max(0, 1.6 * rnd() - 0.6) : L.band * rnd() ** 2, long = Math.min(L.hairMax, -Math.log(1 - 0.999 * rnd()) * L.hairMm) * fray, turn = (rnd() - 0.5) * 2.6;
         const ca = Math.cos(turn), sa = Math.sin(turn);
         hair(torn ? ripped : hairs, m[0] - m[3] * back, m[1] - m[4] * back, (L.tear && back > 0 ? mix(a, d, 2, 0.5) + L.tear.thick * (wedge(across, back) - wedge(across, 0)) + 0.004 : m[2] + (back > 0 ? 0.006 : 0)), m[3] * ca - m[4] * sa, m[3] * sa + m[4] * ca, long, L.hairR * (0.7 + 0.6 * rnd()), rnd, L.lie);
+      }
+      // (its own random numbers: the other fibres stay where they were)
+      const fur = rip ? part!.look.fur : o.fur;
+      if (fur) {
+        // here a tuft, there a bare place; some lengths of a tear are furry and others nearly clean
+        const f = (j + 0.5) / lengths, x = mix(b, c, 0, f), y = mix(b, c, 1, f);
+        const stretch = Math.max(0.08, 1 + 2.2 * fbm2D(x, y, o.seed ^ 0x2f3, 11, 1)) * Math.max(0.1, 1 + 1.5 * fbm2D(x, y, o.seed ^ 0x4c5, 1.3, 2));
+        for (pulled += long1 * fur.perMm * stretch * fray * (rip ? w : 1); pulled >= 1; pulled--) {
+          where((j + near()) / lengths, 0.1 + 0.6 * near(), m);
+          const L = Math.min(fur.most, 0.03 - Math.log(1 - 0.999 * near()) * fur.mm * (near() < 0.08 ? 2.4 : 1)) * fray, turn = (near() + near() - 1) * 1.4, ca = Math.cos(turn), sa = Math.sin(turn);
+          hair(rip ? ripped : hairs, m[0], m[1], m[2], m[3] * ca - m[4] * sa, m[3] * sa + m[4] * ca, L, fur.r * (0.7 + 0.6 * near()), near, 0.5);
+        }
       }
       const lf = rip ? part!.look.long : o.long;
       if (lf) for (awaited += long1 * lf.perMm * fray * (rip ? w : 1); awaited >= 1; awaited--) {

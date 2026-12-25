@@ -122,6 +122,7 @@ async function crashFlow(crash: CrashReport): Promise<boolean> {
         card: card ? { name: card.name, layers: card.layers, savedAt: card.savedAt } : null,
         earlier: earlier ? { name: earlier.name, layers: earlier.layers, savedAt: earlier.savedAt } : null,
         savedCard,
+        unsaved: marker?.savedName === savedCard ? marker?.unsaved : undefined,
         sessionCard: noteSessionCard(marker, sp),
         lostCard: lead.lostCard,
         reason: crash.reason,

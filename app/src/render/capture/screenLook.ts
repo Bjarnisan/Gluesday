@@ -56,7 +56,8 @@ export function screenLookFor(c: CaptureSettings): ScreenLook {
       b: [0, 0, 0, v.recOsd ? (osdFor(c).play?.w ?? 0) : 0],
       lines: v.system === 'pal' ? 576 : 480,
       osd: osdFor(c),
-      osdPlace: [stampCornerCode(v.stampCorner), v.stampScale],
+      // (a minus size tells the shader and osdRect: by the 4:3 picture, stampFit)
+      osdPlace: [stampCornerCode(v.stampCorner), v.stampFit ? -v.stampScale : v.stampScale],
       animate: v.animate,
     };
   }
@@ -69,7 +70,7 @@ export function screenLookFor(c: CaptureSettings): ScreenLook {
       b: [0.2 + 0.35 * curv, c01(k.reflections), 0, k.signal === 'vhs' && c.vhs.recOsd ? (osdFor(c).play?.w ?? 0) : 0],
       lines: crtLines(k, c.vhs.system),
       osd: osdFor(c),
-      osdPlace: [stampCornerCode(c.vhs.stampCorner), c.vhs.stampScale],
+      osdPlace: [stampCornerCode(c.vhs.stampCorner), c.vhs.stampFit ? -c.vhs.stampScale : c.vhs.stampScale],
       animate: false,
     };
   }
