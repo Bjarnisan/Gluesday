@@ -98,7 +98,7 @@ import { FLOC_CELL, FLOC_SUM, flocAmounts } from '../sheet/flocs';
 import { cardColour, sheetColour, sheetNature, type SheetNature } from '../sheet/nature';
 import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from './sheetDraw';
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
-import { cutBelow, keepsUnder, sameBelow, UNDER_LINGER_MS, UNDER_MAX_BYTES, type Drawn, type Under } from './under';
+import { cutBelow, keepsUnder, sameBelow, UNDER_LINGER_MS, UNDER_MAX_BYTES, UNDER_SMALL_BYTES, type Drawn, type Under } from './under';
 import { CORNER_KEEP_FS, CornerKeep, type Box4, type OwnLineTex } from './cornerKeep';
 import type { OwnEdge } from '../build/ownTear';
 import { cardEdgeTool, type CardOutline } from '../cut/cardOutline';
@@ -795,6 +795,7 @@ export class Renderer {
         this.viewTimer = 0;
         this.disposeViewFrame();
       }
+      this.freeKept();
       f = this.makeFrame(w, h);
     }
     // marked most recently used BEFORE evicting: a new frame must never be the one disposed
@@ -921,6 +922,8 @@ export class Renderer {
   private cardCount = 0;
   /** The small frame of the glare close up, while a card is being changed. */
   private glowFrame: Frame | null = null;
+  /** The view frame and scale that frame was last used for. */
+  private glowFor: unknown[] = [];
   /** Things a draw did without: what was drawn meanwhile is not kept. */
   private lackCount = 0;
   private underTimer: ReturnType<typeof setTimeout> | 0 = 0;
@@ -964,12 +967,15 @@ export class Renderer {
     const u = f.under;
     const from = u && u.cardOf === this.cardCount && u.at <= same && cutBelow(input.layers, u.at) === u.at ? u.at : -1;
     if (u && from < 0) this.dropUnder(f);
-    return { from, keepAt: from === cut ? -1 : cut };
+    // (nothing changed, the same card once more: no sign of a drag, nothing to keep)
+    const still = same === input.layers.length && same === last.layers.length;
+    return { from, keepAt: from === cut || still ? -1 : cut };
   }
   private keepUnder(f: Frame, at: number, ctx: PassContext): void {
     const gl = this.kit.gl, c = this.floatTargets ? 8 : 4;
     if (!f.under) {
-      if (f.w * f.h * 2 * c > UNDER_MAX_BYTES) return;
+      const bytes = f.w * f.h * 2 * c;
+      if (bytes > UNDER_SMALL_BYTES && this.gpuAccounting().steadyBytes + bytes > UNDER_MAX_BYTES) return;
       const cf = this.floatTargets ? { internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT } : { internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE };
       f.under = { at, colour: this.kit.target(f.w, f.h, [cf]), height: this.kit.target(f.w, f.h, [cf]), tape: null, card: null, cardOf: 0 };
       this.noteMemory();
@@ -1013,6 +1019,10 @@ export class Renderer {
     if (this.kit.gl.isContextLost()) return;
     const left = this.underUsedAt + UNDER_LINGER_MS - performance.now();
     if (left > 20) return void (this.underTimer = setTimeout(() => this.underRests(), left));
+    this.freeKept();
+  }
+  /** What is only kept to be quicker goes: after a while without a change, and before a new frame is made. */
+  private freeKept(): void {
     if (this.glowFrame) this.glowFrame = (this.disposeFrame(this.glowFrame), null);
     for (const f of this.liveFrames) this.dropUnder(f);
   }
@@ -1326,6 +1336,7 @@ export class Renderer {
       this.viewOversize = dec.oversizeSince;
       if (dec.realloc || !vf) {
         if (vf) this.disposeFrame(vf);
+        this.freeKept();
         vf = this.viewFrame = this.makeFrame(dec.dims.w, dec.dims.h);
       }
       reg = this.viewRegion = regionFor({ ...cover, scale: plan.scale, margin: plan.margin, size: { w: vf.w, h: vf.h } });
@@ -1441,7 +1452,11 @@ export class Renderer {
         return (this.glowFrame ??= this.makeFrame(w, h));
       });
       this.noteMemory();
-      this.restUnder();
+      // (kept from the second change in the same view on, and only while there is room: not while zooming)
+      const seen = [this.viewFrame, r.scale], again = sameKey(seen, this.glowFor) && this.gpuAccounting().steadyBytes <= UNDER_MAX_BYTES;
+      this.glowFor = seen;
+      if (again) this.restUnder();
+      else if (this.glowFrame) this.glowFrame = (this.disposeFrame(this.glowFrame), null);
       if (!g || g === 'own') return null;
       c = this.viewGlowCache = { key, epoch: optical.glowEpoch, tex: g.tex, pFullW: d.fullW, pFullH: d.fullH, pw: d.padW, ph: d.padH, gen: ++this.viewGlowGen };
     }

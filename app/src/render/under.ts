@@ -32,8 +32,14 @@ export interface Drawn {
 
 /** Nobody has needed it for so long (ms): its memory goes back. */
 export const UNDER_LINGER_MS = 2500;
-/** The largest picture kept (about 8 million pixels). What all targets together may take is gate G10's (tests/zoom/memory.mjs). */
-export const UNDER_MAX_BYTES = 128 * 1024 * 1024;
+/**
+ * With it all targets together stay below this (gate G10, tests/zoom/memory.mjs, allows 512 MB for a moment: the owner, 25 Dec 2026).
+ * On a computer that says it has 4 GB or less they stay below the 200 MB of before.
+ */
+export const underRoom = (gb = (globalThis as { navigator?: { deviceMemory?: number } }).navigator?.deviceMemory): number => (gb !== undefined && gb <= 4 ? 196 : 480) * 1024 * 1024;
+export const UNDER_MAX_BYTES = underRoom();
+/** ... but a picture as small as this is always kept: a torn card's own textures alone can be near the limit. */
+export const UNDER_SMALL_BYTES = 16 * 1024 * 1024;
 
 const sameLayer = (a: RenderLayer, b: RenderLayer): boolean => {
   if (a.layer !== b.layer || a.built !== b.built || a.baseHeightMm !== b.baseHeightMm || a.elevationMm !== b.elevationMm || a.ownEdge !== b.ownEdge) return false;

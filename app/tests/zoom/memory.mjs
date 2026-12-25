@@ -5,7 +5,7 @@
  *
  *   node tests/zoom/memory.mjs [--dpr 1] [--out <dir>] [--before] [--quick]
  *
- * Gate numbers (amendment Z5): steady state of all frame targets <= 150 MB; no single allocation > 140 MB; transient peak <= 200 MB
+ * Gate numbers (amendment Z5): steady state of all frame targets <= 150 MB; no single allocation > 140 MB; transient peak <= 512 MB
  * (the whole run, and the rapid S = 1 toggling in particular, W2b D4: the view frame is freed before the whole frames are rebuilt); at most one makeFrame during a 125-frame pan; render-detail and render-desk allocate no textures.
  *
  * THE HOOK (what lane W2 must expose so that this script reads the renderer's own counter instead of estimating):
@@ -91,7 +91,7 @@ await withDemo({ width: 1600, height: 1000, dpr }, async (h) => {
   before.pan = Object.fromEntries(Object.entries(pans).map(([z, p]) => [`zoom${z}`, { makeFrame: p.made, disposeFrame: p.disposed, ms: Math.round(p.ms) }]));
 
   // ---- W2b D4: rapid S = 1 toggling. Every crossing of S = 1 swaps the 91 MB whole frame(s) for the ~130 MB view frame or back;
-  // the peak of the renderer's counter (restarted here) must stay <= 200 MB: the view frame is freed before the whole frames are rebuilt.
+  // the peak of the renderer's counter (restarted here) must stay <= 512 MB (200 until 25 Dec 2026; the owner: "I think it's too strict. It really hinders complicated cards"): the view frame is freed before the whole frames are rebuilt.
   const toggle = {};
   if (probe.hook) {
     for (const [name, steps] of Object.entries({ 'S=1 +-10%': [1.1, 0.9], 'S=1 +-2%': [1.02, 0.98], 'S 1.5 <-> 0.5': [1.5, 0.5] })) {
@@ -120,7 +120,7 @@ await withDemo({ width: 1600, height: 1000, dpr }, async (h) => {
         return { peak: acc.peakBytes, steadyMax: max, made, byKind: acc.byKind, median: times[30], p95: times[57], max: times[59] };
       }, { steps, dpr, hook: probe.hook });
       const t = toggle[name];
-      rep.check('G10', `rapid toggling ${name} (60 frames, dpr ${dpr}): transient peak <= 200 MB`, t.peak <= 200 * MB, { peakMB: mb(t.peak), steadyMaxMB: mb(t.steadyMax), makeFrame: t.made, frameMs: `${t.median.toFixed(1)} / ${t.p95.toFixed(1)} / ${t.max.toFixed(1)} (median / p95 / max)` });
+      rep.check('G10', `rapid toggling ${name} (60 frames, dpr ${dpr}): transient peak <= 512 MB`, t.peak <= 512 * MB, { peakMB: mb(t.peak), steadyMaxMB: mb(t.steadyMax), makeFrame: t.made, frameMs: `${t.median.toFixed(1)} / ${t.p95.toFixed(1)} / ${t.max.toFixed(1)} (median / p95 / max)` });
     }
     before.toggle = Object.fromEntries(Object.entries(toggle).map(([k, t]) => [k, { peakMB: mb(t.peak), steadyMaxMB: mb(t.steadyMax), makeFrame: t.made }]));
   }
@@ -137,7 +137,7 @@ await withDemo({ width: 1600, height: 1000, dpr }, async (h) => {
   const maxSingle = steady.counter ? Math.max(steady.counter.maxSingleBytes, ladder.maxSingle) : ladder.maxSingle;
   rep.check('G10', `no single allocation > 140 MB (${probe.hook ? 'renderer counter' : 'texture accounting'})`, maxSingle <= 140 * MB, { MB: mb(maxSingle) });
   const peak = steady.counter ? steady.counter.peakBytes : ladder.peak;
-  rep.check('G10', `transient peak <= 200 MB (${probe.hook ? 'renderer counter, since the page started' : 'all textures of the page, a ceiling for the frame targets'})`, peak <= 200 * MB, { peakMB: mb(peak), msAbove250MB: Math.round(ladder.over250ms) });
+  rep.check('G10', `transient peak <= 512 MB (${probe.hook ? 'renderer counter, since the page started' : 'all textures of the page, a ceiling for the frame targets'})`, peak <= 512 * MB, { peakMB: mb(peak), msAbove250MB: Math.round(ladder.over250ms) });
   for (const [z, p] of Object.entries(pans)) rep.check('G10', `at most 1 makeFrame during a 125-frame pan at zoom ${z}`, (steady.counter ? p.made : p.made) <= 1, { makeFrame: p.made, disposeFrame: p.disposed });
   rep.info('G10', 'makeFrame calls during the 125-frame zoom ladder', { makeFrame: ladder.made, disposeFrame: ladder.disposed });
   rep.skip('G10', 'render-detail and render-desk allocate no textures', 'those passes do not exist before lanes N1 to N5');

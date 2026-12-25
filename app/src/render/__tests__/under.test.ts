@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RenderInput, RenderLayer } from '../contracts';
-import { cutBelow, keepsUnder, sameBelow } from '../under';
+import { cutBelow, keepsUnder, sameBelow, underRoom } from '../under';
 
 const M = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 /** A drawn layer: `on` = the id of the layer its writing stands on. */
@@ -54,6 +54,15 @@ describe('cutBelow', () => {
     expect(cutBelow([rl('a'), rl('t'), rl('t'), rl('b'), rl('w', { on: 't' })], 4)).toBe(1);
     // ... and `t` in turn is written on the piece below
     expect(cutBelow([rl('a'), rl('t', { on: 'a' }), rl('t'), rl('b')], 2)).toBe(0);
+  });
+});
+
+describe('underRoom', () => {
+  it('is wide, and as before on a computer with little memory', () => {
+    const MB = 1024 * 1024;
+    expect(underRoom(undefined)).toBe(480 * MB);
+    expect(underRoom(8)).toBe(480 * MB);
+    expect(underRoom(4)).toBe(196 * MB);
   });
 });
 

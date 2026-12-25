@@ -121,7 +121,7 @@ async function compare({ steps, seed, zoom }) {
 
 for (const name of ALL.filter((n) => ONLY.includes(n)))
   for (const zoom of [0, 1.4])
-    await withDemo({ width: CARD ? 1100 : 760, height: CARD ? 800 : 520, dpr: 1, settle: CARD, setup: ({ page }) => page.evaluate(dress, name) }, async ({ page }) => {
+    await withDemo({ width: CARD ? 1100 : 520, height: CARD ? 800 : 400, dpr: 1, settle: CARD, setup: ({ page }) => page.evaluate(dress, name) }, async ({ page }) => {
       const r = await page.evaluate(compare, { steps: STEPS, seed: 5 + 7 * ALL.indexOf(name) + (zoom ? 100 : 0), zoom });
       const where = `${name}, ${r.mode === 'view' ? 'close up' : 'whole card'}`;
       rep.check('NFR-086', `${where}: ${r.steps} edits, every picture as if drawn from nothing`, r.diff.length === 0, { differs: r.diff.slice(0, 6), of: r.size.join('x') });
