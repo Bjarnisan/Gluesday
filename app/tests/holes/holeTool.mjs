@@ -118,11 +118,33 @@ await withDemo({ width: 1366, height: 768, dpr: 1 }, async ({ page }) => {
   rep.check('H11', 'a click on a hole takes it away', s.card < n, s);
   await shot('8-taken-away');
 
+  // 6b. a hole through tape is open whether a table is in the picture or not
+  const through = await page.evaluate(async () => {
+    const st = window.__store.getState(), p = structuredClone(st.project), tape = p.layers.find((l) => l.kind === 'tape'), out = [];
+    // (dead in the middle of the strip, and in the card under it)
+    const one = { d: 6, t: 'punch', s: 1, n: 5 }, at = { ...one, x: tape.transform.x, y: tape.transform.y };
+    for (const table of [false, true]) for (const inTape of [false, true]) {
+      const q = structuredClone(p);
+      q.finish.showSurface = table;
+      q.layers = [q.layers.find((l) => l.id === tape.id)];
+      if (inTape) q.layers[0].pokes = { v: 1, list: [{ ...one, x: 0, y: 0 }] };
+      q.pokes = { v: 1, list: [at] };
+      const b = await createImageBitmap(await window.__engine.exportPng(1, 'final', q)), c = new OffscreenCanvas(b.width, b.height).getContext('2d');
+      c.fillStyle = '#ffffff'; c.fillRect(0, 0, b.width, b.height); c.drawImage(b, 0, 0);
+      const [x, y] = [(b.width - p.canvas.widthPx) / 2 + at.x, (b.height - p.canvas.heightPx) / 2 + at.y];
+      out.push([...c.getImageData(Math.round(x), Math.round(y), 1, 1).data].slice(0, 3));
+    }
+    return out;
+  });
+  const apart = (a, b) => a.reduce((n, v, i) => n + Math.abs(v - b[i]), 0);
+  rep.check('H13', 'a hole in tape is open, without a table and with one', apart(through[0], through[1]) > 40 && apart(through[2], through[3]) > 40, { through });
+
   // 7. a card with nothing on it but holes is no empty card
   const note = async (pokes) => {
-    await page.evaluate((pokes) => { const st = window.__store.getState(); window.__store.setState({ tool: 'select', selection: [], project: { ...st.project, layers: [], pokes: pokes ? st.project.pokes : undefined } }); }, pokes);
-    await sleep(500);
-    return page.evaluate(() => /More tools are on the/.test(document.body.innerText));
+    await page.evaluate((pokes) => { const st = window.__store.getState(); window.__store.setState({ ui: { ...st.ui, tool: 'select' }, project: { ...st.project, layers: [], background: { ...st.project.background, imageAssetId: null }, pokes: pokes ? { v: 1, list: [{ x: 400, y: 400, d: 6, t: 'punch', s: 1, n: 5 }] } : undefined } }); }, pokes);
+    await sleep(800);
+    await shot(pokes ? '9-only-holes' : '9-empty');
+    return page.evaluate(() => !!document.querySelector('.vp-empty'));
   };
   const [full, bare] = [await note(true), await note(false)];
   rep.check('H12', 'the note "Empty card!" does not cover a card that has holes', !full && bare, { withHoles: full, without: bare });
