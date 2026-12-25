@@ -1,6 +1,8 @@
 /** Dyed construction paper in a photo: half its felt, rounder, clouds in the dye. No other paper changes. */
 import { describe, expect, it } from 'vitest';
 import type { RtMaterial } from '../../scene';
+import { BODY_WGSL } from '../body';
+import { dyedUneven, NATURE_WGSL } from '../nature';
 import { MATTER_FLOATS, matterRows } from '../table';
 
 const FLOC = 16, FELT = 24; // pulp.x and felt.x in a row
@@ -26,5 +28,18 @@ describe('dyed construction paper in a photo', () => {
     expect(row('pulp', { nature })[FELT + 3]).toBe(0);
     // (a perfect sheet has no nature)
     expect(row('woolly', {})[FELT + 3]).toBe(0);
+  });
+});
+
+describe('how uneven its dye is goes by its colour', () => {
+  // (linear: the green, yellow, blue, brown and red of the photos it was measured by)
+  it('green is calmer, yellow livelier, the others as they were', () => {
+    expect(dyedUneven([0.014, 0.195, 0.074])).toBeLessThan(0.6);
+    expect(dyedUneven([0.887, 0.539, 0.03])).toBeGreaterThan(1.35);
+    for (const c of [[0.012, 0.076, 0.25], [0.195, 0.068, 0.023], [0.527, 0.019, 0.024]] as const) expect(dyedUneven(c)).toBeCloseTo(1, 5);
+  });
+  it('the shader does the same, for dyed construction paper only', () => {
+    expect(NATURE_WGSL).toContain('fn dyedUneven(c: vec3f, own: f32)');
+    expect(BODY_WGSL).toContain('select(1.0, dyedUneven(col, own), M.felt.w > 0.5)');
   });
 });
