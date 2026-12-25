@@ -32,7 +32,11 @@ Rewritten 25 Dec from a check against the code and git (tests not run). The list
 | `team/next-small` | The small faults, and "Duplicate" that explains itself |
 | `team/next-burnt` | Realism: burnt card edges, hearts and pieces that follow the straight cut line, cracks, flaps, flakes and ash, curl in 3D paper, char in photos; crumpled and old paper, also in 3D paper |
 
-Felt and stitches in photos (off hold, the same words) come last on `team/next-materials`. Left there from `team/next-light`: a silver foil by a window is still too white.
+Felt and stitches in photos (off hold, the same words) come last on `team/next-materials`. The silver by a window is done there (c5d76d5a). Pipe cleaners follow on `team/next-pipe`.
+
+On hot glue over pieces (owner, 25 Dec 20:44, review page): "The glue isn't crossing from one piece to another. I want one glue line that crosses from one to another". The first pictures showed separate lines on each piece; one line does cross, but in photos it is too clear and dull and looks like bulging paper that starts again at each edge. First job of `team/next-glue-meet`: milky, one unbroken shine, the paper's edge seen through it, no saw-toothed shade, one string up to a raised piece. The item stays open on the review page until the owner says good.
+
+Said good by the owner on the review page, 25 Dec 20:43: several things from one photo, the posted card.
 
 On the burnt holes (owner, 25 Dec): "It depends look quite accurate. Can you try to find more references? You can try YouTube" and "There's something wrong with this as well".
 
