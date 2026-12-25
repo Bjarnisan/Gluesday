@@ -155,7 +155,7 @@ uniform sampler2D u_alb;
 uniform sampler2D u_nrm;
 uniform vec4 u_turn;          // sprite directions -> canvas directions (two columns)
 uniform float u_wool;         // 1: cotton wool
-uniform float u_metal;        // 1: gold (mirrors in its own colour; only where the sprite is glossy)
+uniform float u_metal;        // 1: gold (mirrors in its own colour; only where the sprite is glossy); 2: burnished gold powder (goldMend.ts)
 uniform float u_opacity;
 uniform int u_nS;
 uniform vec4 u_sPos[2];
@@ -215,7 +215,21 @@ void main() {
       glint += u_lCol[i].rgb * F * k * pow(max(dot(R, L), 0.0), n);
     }
   }
-  if (u_metal > 0.5 && gloss > 0.3) {
+  if (u_metal > 1.5 && gloss > 0.5 && gloss < 0.75) {
+    // powder on lacquer: every grain mirrors its own way, so the room and the lamps come back wide and soft, in the colour of the gold
+    vec3 V = normalize(u_cam - P), R = reflect(-V, Ns);
+    float sky = smoothstep(-0.9, 0.9, -R.x * 0.55 - R.y * 0.8);
+    vec3 wide = vec3(0.0);
+    for (int i = 0; i < RIG_N; i++) {
+      float F;
+      vec3 L = rigDir(i, P, F);
+      float d = max(dot(Ns, normalize(L + V)), 0.0), nl = max(dot(Ns, L), 0.0);
+      float e = mix(60.0, 14.0, smoothstep(0.3, 0.6, rough));
+      wide += u_lCol[i].rgb * F * nl * (pow(d, e) * 0.9 + pow(d, e * 0.2) * 0.35);
+    }
+    glint = wide * alb * 1.9;
+    lit = alb * rg.eflat * (0.56 + 0.62 * sky) * mix(1.0, nt.a, 0.85);
+  } else if (u_metal > 0.5 && gloss > 0.3) {
     // a metal: the room in it (pale window above left, dim floor) and the lamps, all in its own colour
     vec3 R = reflect(-normalize(u_cam - P), Ns);
     float sky = smoothstep(-0.55, 0.75, -R.x * 0.55 - R.y * 0.8);
@@ -356,7 +370,7 @@ export class CraftPass {
       .tex('u_nrm', e.nrm)
       .f('u_turn', turn[0], turn[1], turn[2], turn[3])
       .f('u_wool', layer.craft === 'cotton' ? 1 : 0)
-      .f('u_metal', layer.craft === 'gold' ? 1 : 0)
+      .f('u_metal', layer.craft === 'gold' ? (layer.mend ? 2 : 1) : 0)
       .f('u_opacity', layer.opacity)
       .i('u_nS', Math.min(2, sh.n))
       .f4v('u_sPos', sh.pos.subarray(0, 8))

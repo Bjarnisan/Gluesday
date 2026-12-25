@@ -2,6 +2,7 @@
  * A tear mended with gold (docs/GOLD_AND_POST.md 1): the pale torn lips, the crack, a bead of lacquer and on it the gold
  * powder, as one relief sprite. The maker's skill says how neat: at God-like the gold lies exactly on the tear, one width,
  * smooth; below that the hand wobbles, pools, runs thin, drips. Pure; runs in a piece worker.
+ * Only for cards mended before 26 Dec 2026, which keep it; new ones are mended by goldMend.ts.
  */
 import { resample, sideCracks, sideways, wave } from './goldTear';
 import type { CraftSpec } from './model';
@@ -20,7 +21,7 @@ const LACQUER: Rgb = [0.33, 0.12, 0.055];
 const CRACK: Rgb = [0.2, 0.15, 0.11];
 
 /** A line with a value per point, and for every pixel near it: the nearest distance (px) and where along the line that is. */
-function near(cv: Canvas, line: readonly Pt[], reach: number, hit: (i: number, d: number, seg: number, t: number, side: number) => void): void {
+export function near(cv: Canvas, line: readonly Pt[], reach: number, hit: (i: number, d: number, seg: number, t: number, side: number) => void): void {
   for (let k = 0; k + 1 < line.length; k++) {
     const ax = line[k][0] - cv.x0, ay = line[k][1] - cv.y0, bx = line[k + 1][0] - cv.x0, by = line[k + 1][1] - cv.y0;
     const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1e-6;
@@ -35,7 +36,7 @@ function near(cv: Canvas, line: readonly Pt[], reach: number, hit: (i: number, d
 }
 
 /** 1 inside the card's outline (even-odd), 0 beyond it. */
-function inside(cv: Canvas, rings: readonly (readonly Pt[])[]): Uint8Array {
+export function inside(cv: Canvas, rings: readonly (readonly Pt[])[]): Uint8Array {
   const out = new Uint8Array(cv.n);
   if (!rings.length) return out.fill(1);
   for (let y = 0; y < cv.h; y++) {

@@ -514,6 +514,18 @@ export type CraftKind = 'cotton' | 'button' | 'eyes' | 'yarn' | 'pin' | 'thread'
 /** How a needle's thread lies on top. */
 export type StitchKind = 'running' | 'back' | 'cross';
 
+/** Where a card broke that is mended with gold, layer-local canvas px (craftbox/goldBreak.ts). */
+export interface GoldMend {
+  v: 2;
+  /** In how many parts it broke; where it was hit, or the drawn line. */
+  pieces: number;
+  from: Vec2[];
+  /** `w`: how wide the gold on it is, 1 = the layer's sizeMm. `hair`: it died out, and thins to nothing. */
+  cracks: { w: number; line: Vec2[]; hair?: boolean }[];
+  /** Missing bits, filled with gold. */
+  chips: Vec2[][];
+}
+
 export interface CraftLayer extends LayerBase {
   kind: 'craft';
   /** Layer version. */
@@ -535,6 +547,8 @@ export interface CraftLayer extends LayerBase {
   /** Through the post only (docs/GOLD_AND_POST.md 2): how rough the trip was, 0..1, and the sheet of creases it left (Project.crease). */
   trip?: number;
   sheet?: ID;
+  /** Gold mend only: all the cracks (`path` is the main one). Absent = one tear under a cord of gold, as in cards made before 26 Dec 2026: it stays so. */
+  mend?: GoldMend;
   /** Pin holes only: the holes as they were pricked, flat x, y, radius in layer-local canvas px. */
   holes?: number[];
 }

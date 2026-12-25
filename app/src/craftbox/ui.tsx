@@ -8,7 +8,10 @@ import { mm } from '../ui/panels/format';
 import type { CraftKind, CraftLayer, StitchKind } from '../model/types';
 import { CRAFT_DEFAULTS, CRAFT_OFFERED, newSizeMm, STITCH_KINDS } from './model';
 import { SEAM_THREAD } from './stitches';
+import { PIECES } from './goldBreak';
 import { gapMm, NEEDLE_DEFAULT, NEEDLES } from './pins';
+import { inPieces } from './place';
+import { useStore } from '../state/store';
 import { MECH_NAMES } from '../mech/tag';
 import { MECH_HINTS, MECH_READY, addMoving } from '../mech/menu';
 import './craftbox.css';
@@ -21,7 +24,7 @@ export const CRAFT_HINTS: Record<CraftKind, string> = {
   pin: 'Click where the split pin goes through the paper.',
   thread: 'Drag to sew a line. Click a piece to sew it on. Or write a word below and click where it goes.',
   pins: 'Drag to prick a line, click for one hole, or click a piece to prick round it. The picture shines when the candle is lit.',
-  gold: 'Click to tear the card there and mend it with gold, or drag to say where it tore. Your skill says how neat the gold is.',
+  gold: 'Click where the card broke, or drag along its longest crack: it is put together again with gold. Your skill says how neat the gold is.',
   post: '',
 };
 
@@ -105,6 +108,14 @@ function PinSettings() {
   );
 }
 
+function Pieces(props: { value: number; onChange: (v: number) => void }) {
+  return (
+    <Setting level="more">
+      <Slider label="Pieces" fx="size" value={props.value} min={PIECES.min} max={PIECES.max} step={1} format={(v) => `${v} pieces`} onChange={props.onChange} />
+    </Setting>
+  );
+}
+
 function YarnKind(props: { value: 'cord' | 'wool'; onChange: (v: 'cord' | 'wool') => void }) {
   return (
     <Setting level="simple">
@@ -130,6 +141,7 @@ export function CraftFlyout() {
   const yarn = useToolPrefs((s) => s.craftYarn);
   const stitch = useToolPrefs((s) => s.craftStitch);
   const word = useToolPrefs((s) => s.craftWord);
+  const pieces = useToolPrefs((s) => s.goldPieces);
   const set = useToolPrefs((s) => s.set);
   const d = CRAFT_DEFAULTS[craft];
   return (
@@ -165,6 +177,7 @@ export function CraftFlyout() {
           <Slider label={SIZE_LABEL[craft]} fx={craft === 'yarn' ? 'width' : 'size'} value={sizes[craft] ?? newSizeMm(craft, yarn)} min={d.minMm} max={d.maxMm} step={craft === 'yarn' ? 0.1 : 0.5} format={mm} onChange={(v) => set({ craftSizes: { ...sizes, [craft]: v } })} />
         </Setting>
       )}
+      {craft === 'gold' && <Pieces value={pieces} onChange={(v) => set({ goldPieces: v })} />}
       <Colour craft={craft} value={colors[craft] ?? d.color} onChange={(c) => set({ craftColors: { ...colors, [craft]: c } })} />
       {craft === 'yarn' && <YarnKind value={yarn} onChange={(v) => set({ craftYarn: v })} />}
       <p className="tb-hint">{CRAFT_HINTS[craft]}</p>
@@ -212,6 +225,10 @@ export function CraftProps(props: { layer: CraftLayer }) {
           {layer.sewn && <ColorSwatch color={layer.sewn} swatches={SWATCHES.thread} onChange={(c) => edit((l) => void (l.sewn = c), 'Thread colour')} label="Thread colour" />}
         </Setting>
       )}
+      {layer.mend && <Pieces value={layer.mend.pieces} onChange={(v) => {
+        const c = useStore.getState().project.canvas;
+        edit((l) => inPieces(l, v, { w: c.widthPx, h: c.heightPx, pxPerMm: c.dpi / 25.4 }), 'Pieces');
+      }} />}
       <Colour craft={layer.craft} value={layer.color} onChange={(c) => edit((l) => void (l.color = c), 'Colour')} />
       {layer.craft === 'yarn' && <YarnKind value={layer.yarn ?? 'wool'} onChange={(v) => edit((l) => void (l.yarn = v), 'Yarn')} />}
     </Panel>
