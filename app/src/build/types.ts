@@ -144,6 +144,8 @@ export interface BuiltPiece {
   elevationMm: number;
   /** Cut outline in layer-local build px (hit testing, outline overlay). */
   rings: Ring[];
+  /** Fire burnt a hole in it (build/burnPiece.ts): mm from each texel to what is gone. The sides there are char. */
+  byFire?: Float32Array;
   seed: number;
   /**
    * The layer's stored grain angle in the piece frame (radians; layerCutGrain, no rotation or flip because the paper texture

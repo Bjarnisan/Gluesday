@@ -49,6 +49,7 @@ uniform int u_print;            // see render/util.ts PRINT_ID
 uniform float u_lpi, u_wrinkle, u_aging;
 uniform int u_tool;             // see render/util.ts TOOL_ID
 uniform float u_skill, u_cutRough, u_lip;   // u_lip: roll-over of a dull knife or punch, 0..1 (cut/scale.ts bladeLip)
+uniform float u_fresh;                      // burnt since Project.burnedAs: ash, cracks, flakes and a brown shade of its own colour
 `;
 
 export const LIGHT_UNIFORMS = /* glsl */ `
@@ -436,6 +437,23 @@ vec3 posterizeC(vec3 linL, vec3 linC, out float xL) {
 export const EDGES = /* glsl */ `
 float bandAA(float e, float w, float pix) { return clamp((w - e) / pix + 0.5, 0.0, 1.0); }
 
+// plates of char (burn/crust.ts): how far, mm, from where two meet, and a number of the plate
+float charHash(ivec2 c, uint s) {
+  uint h = uint(c.x) * 374761393u ^ uint(c.y) * 668265263u ^ s * 1442695041u;
+  h = (h ^ (h >> 13)) * 1274126177u;
+  return float(h ^ (h >> 16)) / 4294967296.0;
+}
+vec2 charPlates(vec2 p, float size, uint seed) {
+  ivec2 c = ivec2(floor(p / size));
+  float d1 = 1e9, d2 = 1e9, own = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    ivec2 q = c + ivec2(i, j);
+    float d = distance(p, (vec2(q) + vec2(charHash(q, seed), charHash(q, seed + 1u))) * size);
+    if (d < d1) { d2 = d1; d1 = d; own = charHash(q, seed + 2u); } else if (d < d2) d2 = d;
+  }
+  return vec2((d2 - d1) * 0.5, own);
+}
+
 /**
  * e: signed distance to the cut (mm, + inside). nOut: outward edge normal (paper space).
  * bandMax: widest torn core band / burned char allowed here (mm; ~0.25 x the local half-width of the
@@ -520,7 +538,15 @@ void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, v
     scorch = mix(scorch, vec3(0.10, 0.05, 0.025), smoothstep(0.75, 1.0, s));
     // the scorch is mottled (uneven heating of fibres)
     scorch = mix(scorch, scorch * scorch, (n05.r - 0.4) * 0.5 * smoothstep(0.1, 0.6, s));
+    vec3 ownS = pow(max(col, 0.0), vec3(1.0 / 2.2));
     col *= scorch;
+    if (u_fresh > 0.5) {
+      // coloured paper never stands beside its char as it is: a dark brown, then a brown shade of its own colour (burn/crust.ts)
+      float chroma = smoothstep(0.12, 0.45, max(ownS.r, max(ownS.g, ownS.b)) - min(ownS.r, min(ownS.g, ownS.b)));
+      vec3 brown = pow(vec3(0.259, 0.149, 0.067) * 0.65 + ownS * vec3(0.8, 0.55, 0.29) * 0.35, vec3(2.2));
+      col = mix(col, brown, smoothstep(0.08, 0.45, s) * (1.0 - smoothstep(0.7, 0.98, s)) * chroma);
+      col = mix(col, vec3(0.012, 0.006, 0.003), smoothstep(0.85, 1.0, s) * chroma);
+    }
     float charM = 1.0 - smoothstep(charW - 0.12 - aaW, charW + 0.05 + aaW, eW);
     // char: dark grey-brown, grainy, with lighter ash flecks (not pure black)
     float grain = mix(0.5, nPx.r, detail) * 0.6 + n05.b * 0.4;
@@ -531,17 +557,44 @@ void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, v
     // silvery ash rim right at the edge, patchy
     float ashM = 1.0 - smoothstep(ashW - 0.03 - aaW, ashW + 0.03 + aaW, eW);
     vec3 ashC = vec3(0.30, 0.29, 0.28) * (0.6 + 0.8 * mix(nPx.b, 0.5, smoothstep(0.1, 0.3, pixMm)));
-    col = mix(col, ashC, ashM * smoothstep(0.3, 0.6, nB + 0.2 * n05.a));
+    if (u_fresh < 0.5) col = mix(col, ashC, ashM * smoothstep(0.3, 0.6, nB + 0.2 * n05.a));
     sheen = charM * 0.5;
+    if (u_fresh > 0.5 && e < charW * 1.1 + 0.4) {
+      // ash along the edge in some stretches, cracks across the wide black and flakes about to come off, more where the flame stayed
+      float stayed = smoothstep(0.25, 0.9, charW);
+      float stretch = vnoise(pmm / 5.0 + 71.0), thr = 0.63 - 0.1 * stayed;
+      float wide = 0.22 + 0.4 * stayed * vnoise(pmm / 1.3 + 72.0);
+      float at = e + 0.22 * (vnoise(pmm / 0.35 + 74.0) - 0.5);
+      float ash = smoothstep(thr, thr + 0.07, stretch) * (1.0 - smoothstep(wide * 0.6 - aaW, wide + aaW, at)) * (0.3 + 0.7 * smoothstep(0.36, 0.62, vnoise(pmm / max(0.3, pixMm) + 73.0)));
+      vec2 u = pmm + 0.5 * (vec2(vnoise(pmm / 0.9 + 76.0), vnoise(pmm / 0.9 + 77.0)) - 0.5);
+      vec2 big = charPlates(u, 2.4, 911u), small = charPlates(u, 1.25, 517u);
+      float here = smoothstep(0.46, 0.6, vnoise(pmm / 4.5 + 75.0)) * stayed;
+      float fine = min(1.0, 0.12 / max(0.12, pixMm));
+      float crack = here * fine * (1.0 - smoothstep(0.05 - aaW, 0.13 + aaW, big.x)) * (1.0 - smoothstep(charW * 0.75, charW * 1.05, e));
+      float flake = 0.0;
+      if (small.y < 0.05 + 0.18 * stayed * here && big.y > 0.25) {
+        float near = 1.0 - smoothstep(0.6, 0.95, e);
+        flake = stayed * near * smoothstep(0.03, 0.16, small.x);
+        crack = max(crack, stayed * near * fine * (1.0 - smoothstep(0.04, 0.11 + aaW, small.x)));
+      }
+      col = mix(col, vec3(0.136, 0.102, 0.075), 0.55 * flake);
+      col *= 1.0 - 0.9 * crack * (1.0 - smoothstep(0.9, 1.0, 1.0 - charM));
+      col = mix(col, mix(vec3(0.366, 0.342, 0.305), vec3(0.41, 0.24, 0.138), smoothstep(0.12, 0.45, max(ownS.r, max(ownS.g, ownS.b)) - min(ownS.r, min(ownS.g, ownS.b)))), 0.75 * ash);
+    }
     float eR = e + (nPx.a * 0.5 + n05.a * 0.5 - 0.5) * 0.14 * (0.5 + sk);
     alpha = clamp(eR / pixMm + 0.5, 0.0, 1.0) * mix(0.7, 1.0, smoothstep(0.0, 0.2 + aaW, e));
     // curl upward toward the edge
     float curlW = 2.0 + 3.0 * nA;
     float curlA = 0.3 * (0.5 + sk) * (1.0 - 0.5 * u_stiff);
+    // (since Project.burnedAs: it lifts in long stretches and hardly in others, in short waves along those, farther in where the char is wide)
+    if (u_fresh > 0.5) {
+      curlA *= (0.3 + 2.4 * smoothstep(0.34, 0.66, vnoise(pmm / 16.0 + 81.0))) * (0.5 + vnoise(pmm / 4.5 + 83.0));
+      curlW = 2.5 + 2.5 * charW;
+    }
     float tt = clamp(1.0 - e / curlW, 0.0, 1.0);
     hgt += curlA * tt * tt;
     grad += nOut * (2.0 * curlA * tt / curlW);
-    bevel = bandAA(e, 0.12, pixMm) * 0.25;
+    bevel = bandAA(e, 0.12, pixMm) * (u_fresh > 0.5 ? 0.07 : 0.25);
     return;
   }
   alpha = clamp(e / pixMm + 0.5, 0.0, 1.0);

@@ -5,6 +5,7 @@
 import { CURL_MM, curlMm } from '../../burn/look';
 import { ragAt } from '../../burn/rag';
 import { distanceToSeeds } from '../../geometry/edt';
+import { fbm2D } from '../../geometry/noise';
 import { CHAR_FACE_MM } from '../material/charSide';
 import { smoothed } from './heightfield';
 import type { Mesh3D, Scene3D } from './types';
@@ -213,6 +214,47 @@ export function curlOf(fire: Fire, W: number, H: number, on: Iterable<ArrayLike<
   const at = smoothed((x, y) => out[Math.min(h - 1, Math.max(0, Math.round(-y / S))) * w + Math.min(w - 1, Math.max(0, Math.round(x / S)))], 0, -(h - 1) * S, (w - 1) * S, 0, S);
   return { key, at };
 }
+/** How high a burnt edge stands where it stands highest, mm: the card's own on the table, a piece's past its glue. */
+export const RIM_LIFT = { card: 3.2, piece: 1.8 } as const;
+const some = (x: number, y: number, seed: number, mm: number): number => Math.min(1, Math.max(0, 0.5 + 0.65 * fbm2D(x, y, seed, mm, 2)));
+/**
+ * A burnt edge lifts (the side the flame was on shrinks): in long stretches and hardly in others, in short waves along those, the more and the
+ * farther in the wider the char. `fire`: mm in from the edge; `box`: the sheet (mm, y up); `on`: what is glued on it and holds it down.
+ */
+export function edgeLift(fire: Fire, box: readonly [number, number, number, number], high: number, key: string, on: Iterable<ArrayLike<number>> = []): Curl {
+  const [x0, y0, x1, y1] = box, S = LATTICE_MM, w = Math.ceil((x1 - x0) / S) + 1, h = Math.ceil((y1 - y0) / S) + 1, out = new Float32Array(w * h), rag = [0, 0, 0, 0];
+  const held = new Uint8Array(w * h);
+  let holds = false;
+  for (const t of on) for (let q = 0; q < t.length; q += 6) {
+    const [ax, ay, bx, by, cx, cy] = [(t[q] - x0) / S, (t[q + 1] - y0) / S, (t[q + 2] - x0) / S, (t[q + 3] - y0) / S, (t[q + 4] - x0) / S, (t[q + 5] - y0) / S], area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    if (!area) continue;
+    for (let j = Math.max(0, Math.ceil(Math.min(ay, by, cy))); j <= Math.min(h - 1, Math.floor(Math.max(ay, by, cy))); j++)
+      for (let i = Math.max(0, Math.ceil(Math.min(ax, bx, cx))); i <= Math.min(w - 1, Math.floor(Math.max(ax, bx, cx))); i++) {
+        const u = ((i - ax) * (cy - ay) - (j - ay) * (cx - ax)) / area, v = ((bx - ax) * (j - ay) - (by - ay) * (i - ax)) / area;
+        if (u >= 0 && v >= 0 && u + v <= 1) { held[j * w + i] = 1; holds = true; }
+      }
+  }
+  const far = holds ? distanceToSeeds(held, w, h) : null;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const x = x0 + i * S, y = y0 + j * S, d = Math.max(0, fire(x, y));
+    if (d >= CURL_MM) continue;
+    ragAt(x, -y, rag);
+    const reach = Math.min(CURL_MM, 3.2 + 3 * rag[2]), near = Math.max(0, 1 - d / reach);
+    const stretch = smooth(0.34, 0.66, some(x, y, 81, 16)), wave = 0.55 + 0.9 * some(x, y, 83, 4.5);
+    out[j * w + i] = high * Math.min(1, (0.14 + stretch * (0.55 + rag[2])) * wave) * near * near * (far ? smooth(HELD_MM[0], HELD_MM[1], far[j * w + i] * S) : 1);
+  }
+  return { key, at: smoothed((x, y) => out[Math.min(h - 1, Math.max(0, Math.round((y - y0) / S))) * w + Math.min(w - 1, Math.max(0, Math.round((x - x0) / S)))], x0, y0, x1, y1, S) };
+}
+/** The box of a mesh, mm (x0, y0, x1, y1). */
+export function boxOf(m: Pick<Mesh3D, 'position'>): [number, number, number, number] {
+  const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let k = 0; k < m.position.length; k += 3) {
+    box[0] = Math.min(box[0], m.position[k]); box[1] = Math.min(box[1], m.position[k + 1]);
+    box[2] = Math.max(box[2], m.position[k]); box[3] = Math.max(box[3], m.position[k + 1]);
+  }
+  return box;
+}
+
 /** Air between a sheet and the marks on it, mm. */
 const OVER_MM = 0.012;
 const laid = new WeakMap<Mesh3D, { name: string; mesh: Mesh3D }>();

@@ -2256,7 +2256,8 @@ export class Renderer {
       .f('u_lip', cut.lip ?? 0)
       // cut.skill is a LADDER value (model/skill.ts); the edge shader is calibrated on the research index
       .f('u_skill', ladderToResearch(cut.skill))
-      .f('u_cutRough', clamp(cut.roughness, 0, 1));
+      .f('u_cutRough', clamp(cut.roughness, 0, 1))
+      .f('u_fresh', (cut as { eaten?: boolean }).eaten ? 1 : 0);
   }
 
   /** The light of a frame, with the baked room when the rig has one (this.envFrame), and the camera (canvas mm). */

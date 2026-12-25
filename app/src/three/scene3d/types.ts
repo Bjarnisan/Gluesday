@@ -112,6 +112,8 @@ export interface SheetMaterial {
   charred?: (x: number, y: number) => number;
   /** The same, only from the sheet's own edge, when that was cut with fire (in `charred` too): no picture has these marks, a photo makes them. */
   burntEdge?: (x: number, y: number) => number;
+  /** That edge was burnt since fire leaves ash, cracks and a brown shade of the paper's own colour (Project.burnedAs). */
+  freshEdge?: boolean;
   /** How the rim of what fire took of it bends (burntSheet.ts), where that is known already: a folded card, one board with a page on either side. Null: not at all. */
   curl?: import('./burntSheet').Curl | null;
   /** A film whose sheet was drawn along after it was painted (a folded card, near its fold): where a spot of the sheet was then, mm, y up. */

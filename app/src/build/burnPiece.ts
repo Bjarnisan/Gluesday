@@ -8,7 +8,8 @@ import { marchingSquares } from '../geometry/contour';
 import { rdp } from '../geometry/polygon';
 import { fbm2D } from '../geometry/noise';
 import { decodeBurn, sampleBurn, type BurnMap } from '../model/burn';
-import { CURL_MM, LIGHT, RIM_MM, charGrain, curlMm, rimScorch, scorchTint } from '../burn/look';
+import { CURL_MM, LIGHT, RIM_MM, blackMm, charGrain, curlMm, rimScorch, scorchTint } from '../burn/look';
+import { applyCrust, chromaOf, crustAt, type Crust } from '../burn/crust';
 import { ragAt } from '../burn/rag';
 import type { Sprite } from '../craftbox/sprites';
 import type { BuiltPiece } from './types';
@@ -170,6 +171,7 @@ export function joinedRim(d: Uint8ClampedArray | Uint8Array, o: number, f: Pick<
   const dist = f.dist[k] + 0.12 * (noise01(mx, my, 63, 0.5, 2) - 0.5);
   scorchTint(f.s[k] * (0.55 + 0.75 * stayed), tint);
   const near = Math.min(1, Math.max(0, (dist - black) / 0.12 + 0.5)), t = Math.min(1, Math.max(0, (dist - black) / run));
+  const chroma = chromaOf(d[o], d[o + 1], d[o + 2]);
   for (let c = 0; c < 3; c++) {
     const own = d[o + c] * tint[c];
     // (from the black into dark brown, from there into the paper, through a brown shade of its own colour)
@@ -177,10 +179,20 @@ export function joinedRim(d: Uint8ClampedArray | Uint8Array, o: number, f: Pick<
     const out = t < 0.3 ? RIM_BLACK[c] + (brown - RIM_BLACK[c]) * (t / 0.3) : brown + (own - brown) * ((t - 0.3) / 0.7) ** 0.8;
     d[o + c] = RIM_BLACK[c] * (1 - near) + Math.min(out, own) * near;
   }
+  sparingCrust(d, o, mx, my, f.dist[k], Math.max(black, run * 0.6), chroma);
+}
+
+/** Ash, cracks and flakes (burn/crust.ts) round a hole: less of them than along a burnt edge, the plain hole stays what it was. */
+const crust: Crust = { ash: 0, crack: 0, flake: 0 };
+function sparingCrust(d: Uint8ClampedArray | Uint8Array, o: number, mx: number, my: number, dist: number, black: number, chroma: number): void {
+  crustAt(mx, my, dist, black, crust);
+  crust.ash *= 0.75;
+  crust.flake *= 0.75;
+  applyCrust(d, o, crust, chroma);
 }
 
 /** Browns, chars and curls the colour of one pixel; `o` = byte offset in `d`. */
-function colour(d: Uint8ClampedArray | Uint8Array, o: number, f: Field, k: number, w: number, h: number, i: number, j: number, mx: number, my: number, foil: boolean, pxmm: number, glued = false): void {
+function colour(d: Uint8ClampedArray | Uint8Array, o: number, f: Field, k: number, w: number, h: number, i: number, j: number, mx: number, my: number, foil: boolean, pxmm: number, glued = false, fresh = false): void {
   const dist = f.dist[k];
   if (foil) {
     // kitchen foil does not burn: temper colours and creases
@@ -215,7 +227,9 @@ function colour(d: Uint8ClampedArray | Uint8Array, o: number, f: Field, k: numbe
   const roll = Math.min(1.35, Math.max(0.45, (1 + lit * FALL) / Math.sqrt(1 + lit * lit)));
   // (char has a dull shine)
   const shine = sc > 0.8 ? 255 * 0.09 * Math.min(1, Math.max(0, lit)) : 0;
+  const chroma = fresh ? chromaOf(d[o], d[o + 1], d[o + 2]) : 0;
   for (let c = 0; c < 3; c++) d[o + c] = (d[o + c] * tint[c] * speck * grain * (1 - ash * 0.6) + 90 * ash * 0.6) * roll + shine;
+  if (fresh && f.sdf) sparingCrust(d, o, mx, my, dist, blackMm(wide, noise01(mx, my, 7, 1.6, 2)), chroma);
 }
 
 export interface BurnOpts {
@@ -309,6 +323,7 @@ export function burnPieces(pieces: BuiltPiece[], o: BurnOpts): BuiltPiece[] {
       glue,
       ink,
       rings,
+      ...(f.met && f.sdf ? { byFire: f.dist } : {}),
       // (a charred core would blacken the strip of a torn edge all the way round, far from the fire)
       paper: holeInPaper && !torn && !p.paper.dyedThrough ? { ...p.paper, coreColor: CHAR_CORE } : p.paper,
       version: `${p.version}:${o.tag}`,
@@ -372,8 +387,9 @@ export function bakeCardBurn(map: BurnMap, w: number, h: number, texelsPerPx: nu
       lo.fill(0);
       hi.fill(128);
       const mx = i / pxPerMm, my = j / pxPerMm;
-      colour(lo, 0, f, k, w, h, i, j, mx, my, foil, pxPerMm);
-      colour(hi, 0, f, k, w, h, i, j, mx, my, foil, pxPerMm);
+      // (map.met: burnt since fire leaves ash and cracks too)
+      colour(lo, 0, f, k, w, h, i, j, mx, my, foil, pxPerMm, false, f.met);
+      colour(hi, 0, f, k, w, h, i, j, mx, my, foil, pxPerMm, false, f.met);
       for (let c = 0; c < 3; c++) {
         add[q + c] = lo[c];
         mul[q + c] = ((hi[c] - lo[c]) * 255) / 128;
