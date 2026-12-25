@@ -10,6 +10,9 @@
  */
 import { craftSpec } from '../craftbox/model';
 import { yarnLines } from '../craftbox/sprites';
+import { SEAM_ID } from '../craftbox/seamLayer';
+import { seamSpec } from '../craftbox/sewn';
+import { threadRuns } from './shape/stitches';
 import { laySlow, takeWantedSlow, type LayProgress } from '../glue/hotSim/cache';
 import type { StrokeJob } from '../glue/hotSim/stroke';
 import { handled } from './matter/nature';
@@ -21,7 +24,7 @@ import { reachOf } from '../model/cardShapes';
 import { getPaperType } from '../model/papers';
 import { PAGE_IDS, type PageId } from '../model/pages';
 import { getStyle } from '../model/styles';
-import type { Project } from '../model/types';
+import type { CraftLayer, Project } from '../model/types';
 import type { Riser } from '../popup/photo';
 import { hashSeed } from '../util/random';
 import type { LightInfo, RenderInput } from '../render/contracts';
@@ -29,7 +32,7 @@ import { exportSize, layoutOf } from '../render/capture/caps';
 import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../render/Renderer';
 import { mat3Mul, mat3Translate } from '../render/glkit';
 import { hash01 } from '../render/util';
-import { SceneBuilder, type Scene3D } from '../three/scene3d';
+import { hexLinear, SceneBuilder, type Scene3D } from '../three/scene3d';
 import type { DecalSource } from '../three/render/decals';
 import type { DeskTop } from '../desk/top';
 import { liesOnMat } from '../render/deskSheet';
@@ -452,10 +455,14 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     return { seed: hashSeed(input.project.id, 'raytrace'), ...handled(input.project), tapeTurn: new Map(input.layers.map(({ layer: l, layerMatrix: m }) => [l.id, Math.atan2(m[1], m[0])])),
       tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))),
       yarn: new Map(input.layers.flatMap(({ layer: l, layerMatrix: m, built }) => {
-        // (burnt yarn stays the picture: what the fire took is only in there)
-        if (l.kind !== 'craft' || l.craft !== 'yarn' || l.burn) return [];
-        const px = input.project.canvas.dpi / 25.4, by = built?.buildScale ?? 1, spec = craftSpec(input.project, l, by), big = Math.abs(l.transform.scale);
-        return [[l.id, { lines: () => yarnLines(spec, px * by).map((q) => ({ ...q, lift: q.lift.map((v) => v * big) })), look: { sizeMm: l.sizeMm * big, soft: l.yarn !== 'cord', seed: spec.seed }, to: (x: number, y: number): [number, number] => [(m[0] * x + m[3] * y) * by + m[6] / px, (m[1] * x + m[4] * y) * by + m[7] / px] }] as const];
+        const px = input.project.canvas.dpi / 25.4, by = built?.buildScale ?? 1, big = Math.abs(l.transform.scale);
+        // (sewn words and seams, by the very spec the other views draw. Burnt ones stay the picture: what the fire took is only in there. So does the back, with its knots and tape)
+        // (a seam is a layer of its own here, craftbox/seamLayer.ts: its stitches go by the pieces it holds)
+        const of = l.id.endsWith(SEAM_ID) ? input.layers.find((q) => q.layer.id + SEAM_ID === l.id) : undefined, held = of?.built?.pieces[0]?.look;
+        const sewn = l.burn || l.reverse || of?.layer.burn || l.kind !== 'craft' || l.craft !== 'thread' ? null : !of ? craftSpec(input.project, l, by) : held?.glue.type === 'stitched' ? seamSpec(held, of.layer.seed, of.built!.pieces, px * by, false) : null;
+        if (!sewn && (l.kind !== 'craft' || l.craft !== 'yarn' || l.burn)) return [];
+        const spec = sewn ?? craftSpec(input.project, l as CraftLayer, by);
+        return [[l.id, { lines: () => (sewn ? threadRuns(sewn, px * by) : yarnLines(spec, px * by)).map((q) => ({ ...q, lift: q.lift.map((v) => v * big) })), look: { sizeMm: spec.sizeMm * big, soft: !sewn && spec.yarn !== 'cord', seed: spec.seed, ...(sewn && { thread: hexLinear(spec.color) }) }, to: (x: number, y: number): [number, number] => [(m[0] * x + m[3] * y) * by + m[6] / px, (m[1] * x + m[4] * y) * by + m[7] / px] }] as const];
       })),
       stick: new Set(input.layers.flatMap(({ layer: l, built }) => ((l.kind === 'glue' ? l.glue === 'glue-stick' : built?.pieces.some((q) => q.look.glue.type === 'glue-stick')) ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null) };
   }

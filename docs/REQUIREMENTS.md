@@ -3134,7 +3134,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - A sewn word and a seam are thread of two plies, stitch by stitch as in the other views, down into the needle holes at both ends. Burnt work and the back of the card stay the picture. Yarn is as before.
 - Source: docs/BACKLOG.md, felt and stitches; references 11 cross-stitched bookmark, 24 stitched tags (both real).
 - Check: raytrace/__tests__/stitches.test.ts; a photo of a sewn word and a seam by day and by lamp.
-- Evidence: shape/stitches.ts, shape/yarn.ts `THREAD`.
+- Evidence: shape/stitches.ts, shape/yarn.ts `THREAD`. Seen 25 Dec by day and by lamp: a sewn word, a running stitch and a cross stitch seam read as thread, no longer as lumps of clay; a card with yarn and no stitches came out pixel for pixel as before; a card with seven sewn stars and three words took 48 s instead of 39 s (one run each, +23 %). Missing: the thread is fatter and arches higher than on the real cards (both shared with the other views), the holes are less crisp, burnt work, the back of a card and a sewn button stay as they were.
 
 **PAP-62 · Water slider, Dry to Wet** — *Partly met* (owner: 21 Dec round 2) · user
 
