@@ -76,8 +76,6 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // how hard the maker presses a piece down is told on the ladder (glue/contact.ts defaultPressing)
   'glue/contact.ts': /defaultPressing\(look\.cut\.skill\)/,
   // the overlay cache key only tells hands apart
-  // the pressing a hand gives by itself: a curve over the ladder value (glue/contact.ts defaultPressing)
-  'glue/contact.ts': /defaultPressing\(look\.cut\.skill\)/,
   'glue/gluePass.ts': /piece\.look\.cut\.skill\}\|/,
   'glue/glueMap.ts': /wetSkillMult\(look\.cut\.skill\)|beyondHumanScale\(look\.cut\.skill\)|(curlHand|slip)\(look\.cut\.skill|skill: args\.look\.cut\.skill,/, // curlHand / slip: the task curves (model/skillTasks) take the ladder;  // last: PaintArgs.skill, a deliberate raw ladder pass-through (painters.ts physicsOf -> beyondPhysicsScale)
   // snowflake: the ladder value feeds beyondHumanScale / beyondPhysicsScale (God-like: no layer slip, scissors limit x.75)
