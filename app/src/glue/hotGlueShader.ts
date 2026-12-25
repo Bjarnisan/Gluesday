@@ -73,6 +73,19 @@ float dlH(vec2 pMm) {
   return min(m.b * u_hmm * uneven, max(D, 0.0) * 4.7);   // tan 78 degrees
 #endif
 }
+#ifdef HG_OVER
+/**
+ * Where the glue climbs or leaves an edge its surface bends hard along the bead as well, and the lamp's focus, right for a
+ * bead that lies flat, turned the crest into a white line (a traced photo of the same glue has none): less focus the steeper
+ * the level the glue lies at.
+ */
+float hgLevel(vec2 pMm) { vec2 t = pMm / u_mmPerTexel; return stepAt(t).x - mapAt(t).b * u_hmm; }
+float hgFocus(vec2 q) {
+  float s = length(vec2(hgLevel(q + vec2(0.5, 0.0)) - hgLevel(q - vec2(0.5, 0.0)), hgLevel(q + vec2(0.0, 0.5)) - hgLevel(q - vec2(0.0, 0.5))));
+  return mix(4.5, 1.25, ss(0.2, 0.9, s));
+}
+#define DL_GAIN_MAX(q) hgFocus(q)
+#endif
 /** The lit card under that point (linear), from the copy of the target. */
 vec3 dlPaper(vec2 pMm) {
   vec2 fc = gl_FragCoord.xy + u_t2t * (pMm / u_mmPerTexel - v_tex);

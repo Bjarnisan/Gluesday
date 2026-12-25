@@ -37,7 +37,7 @@ let bytesQuick = 0, bytesSlow = 0, gen = 0, nextId = 1, live: Worker | null = nu
 const waiting = new Map<number, { key: string; done?: (s: StrokeShape | null) => void; tick?: (t: number) => void }>();
 
 /** Shapes asked for and not yet sent to the worker; the newest goes first. */
-const queue: { key: string; job?: StrokeJob; over?: OverAsk; owner?: string }[] = [], QUEUE = 200;
+const queue: { key: string; job?: StrokeJob; over?: OverAsk | OverJob; owner?: string }[] = [], QUEUE = 200;
 /** The quick glue over pieces of the last few layers and places (quickOver). */
 const overs = new Map<string, PressedGroup>(), OVERS_KEPT = 12;
 function keepOver(key: string, g: PressedGroup): void {
@@ -127,24 +127,26 @@ const lastOver = new Map<string, { strokes: string; group: PressedGroup }>();
 /**
  * The strokes' quick shapes laid over the pieces under them (over.ts): as quickShape, for the whole layer at once. While a
  * piece is dragged under the glue every place asks anew: `late` is the same strokes' last shape, shown until this one has
- * come, and what still waits for a place the piece has left is dropped.
+ * come, and what still waits for a place the piece has left is dropped. Glue that had settled onto its slow shapes goes on
+ * with those (`fine`): moving a piece does not change the bead itself.
  */
-export function quickOver(key: string, ask: OverAsk, wait = false, owner = '', strokes = ''): { group: PressedGroup; late?: boolean } | undefined {
-  const group = overNow(key, ask, wait, owner);
-  if (!owner) return group && { group };
-  if (group) {
-    lastOver.delete(owner); lastOver.set(owner, { strokes, group });
-    if (lastOver.size > OVERS_KEPT) lastOver.delete(lastOver.keys().next().value!);
-    return { group };
-  }
-  const last = lastOver.get(owner);
-  return last?.strokes === strokes ? { group: last.group, late: true } : undefined;
+export function quickOver(key: string, ask: OverAsk, wait = false, owner = '', strokes = '', fine?: () => OverJob | null): { group: PressedGroup; late?: boolean } | undefined {
+  const seen = owner ? lastOver.get(owner) : undefined, last = seen?.strokes === strokes ? seen.group : undefined;
+  const slowly = last?.part.shape.by === 'slow' ? fine?.() : null;
+  const group = overNow(slowly ? `fine|${key}` : key, slowly ?? ask, wait, owner);
+  if (group && owner) overSeen(owner, strokes, group);
+  return group ? { group } : last && { group: last, late: true };
 }
-function overNow(key: string, ask: OverAsk, wait: boolean, owner: string): PressedGroup | undefined {
+/** This is what a layer shows (`strokes`: of which strokes). */
+export function overSeen(owner: string, strokes: string, group: PressedGroup): void {
+  lastOver.delete(owner); lastOver.set(owner, { strokes, group });
+  if (lastOver.size > OVERS_KEPT) lastOver.delete(lastOver.keys().next().value!);
+}
+function overNow(key: string, ask: OverAsk | OverJob, wait: boolean, owner: string): PressedGroup | undefined {
   const hit = overs.get(key);
   if (hit) return hit;
   const w = wait || syncDepth > 0 ? null : liveWorker();
-  if (!w) { const g = overGroup(overJob(ask, ask.jobs.map((j) => quickShape(j, true)!))); keepOver(key, g); return g; }
+  if (!w) { const g = overGroup('jobs' in ask ? overJob(ask, ask.jobs.map((j) => quickShape(j, true)!)) : ask); keepOver(key, g); return g; }
   if (!asked.has(key)) {
     if (owner) for (let i = queue.length - 1; i >= 0; i--) if (queue[i].owner === owner) asked.delete(queue.splice(i, 1)[0].key);
     asked.add(key); queue.push({ key, over: ask, owner });

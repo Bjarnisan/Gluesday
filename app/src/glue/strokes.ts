@@ -4,8 +4,8 @@
  */
 import { applyHotSim, hangThreads, OUT_PHOTO, shapesAt, type PlacedShape } from './hotSim/apply';
 import { HOT_HEIGHT_MM } from './hotGlueCodec';
-import { hotSimOff, liveShape, onSettleWarm, photoShape, pressedLive, quickOver, settleLayer, slowShape, type PressJob } from './hotSim/cache';
-import { crossesEdge, gridAt, overGroup, overJob, OVER_VERSION, underPieces, type OverAsk, type OverHeights } from './hotSim/over';
+import { hotSettle, hotSimOff, liveShape, onSettleWarm, overSeen, photoShape, pressedLive, quickOver, settleLayer, slowShape, type PressJob } from './hotSim/cache';
+import { crossesEdge, gridAt, overGroup, overJob, OVER_VERSION, underPieces, type OverAsk, type OverHeights, type OverJob } from './hotSim/over';
 import { HOT_SIM_CELL, jobKey, strokeJob, type StrokeJob, type StrokeShape } from './hotSim/stroke';
 import type { GlueStroke, GlueTypeId } from '../model/types';
 import { Rng, hashSeed } from '../util/random';
@@ -822,18 +822,21 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
       for (const j of laidJobs) { mix(j.ox); mix(j.oy); }
       mix(minX); mix(minY);
       const own = ask.jobs.map((j) => jobKey(j, 'slow')).join('+'), key = `over${OVER_VERSION}|${own}|${h >>> 0}|${pieces.length}`;
+      const fine = (): OverJob | null => {
+        const shapes = ask.jobs.map((j) => slowShape(j));
+        return shapes.every((s): s is StrokeShape => !!s) ? overJob(ask, shapes) : null;
+      };
+      const seen = look!.owner && `${look!.owner}|${look!.sim}`, which = `${own}|${minX}|${minY}`;
       if (look!.owner) {
-        settleLayer(look!.owner, ask.jobs, { key, make: () => {
-          const shapes = ask.jobs.map((j) => slowShape(j));
-          return shapes.every((s): s is StrokeShape => !!s) ? overJob(ask, shapes) : null;
-        } });
+        settleLayer(look!.owner, ask.jobs, { key, make: fine });
         calls.set(`${look!.owner}|${look!.sim}|${pxPerMm}`, { keys: [key], again: () => buildHotLayerMap(list, pxPerMm, layerSeed, skill, given, { ...look!, end: 'to' }) });
         if (calls.size > CALLS_KEPT) calls.delete(calls.keys().next().value!);
         g = pressedLive(key, look!.end, look!.owner);
         if (g && !g.over) g = undefined;
+        if (g && hotSettle(look!.owner) >= 1) overSeen(seen!, which, g);
       }
       if (!g) {
-        const q = quickOver(`quick|${key}`, ask, look!.sim === 'wait', look!.owner && `${look!.owner}|${look!.sim}`, `${own}|${minX}|${minY}`);
+        const q = quickOver(`quick|${key}`, ask, look!.sim === 'wait', seen, which, fine);
         g = q?.group; late = !!q?.late;
       }
     }

@@ -4310,6 +4310,15 @@ A piece of card laid on hot glue presses it thin and wide; glue comes out at the
 - Check: `hotSim/__tests__/press.test.ts` (dot, line under the edge, line far from it, too much glue; volume kept to 0.1 %; same input, same bytes); harness `harness.html?scene=hot-glue-press&hot=new` against `&hot=today`.
 - Not there: photo only (the views show today's pressed glue); glue on top of the piece is counted, not drawn; (since 23 Dec evening the piece rests at the plate's own height and tilt); no quick version; not yet joined with glue across cut-outs.
 
+**GLU-NEW-1 · Hot glue drawn over cut-outs of different height is one bead** — *In progress* (owner: team/next-glue-heights) · user
+
+A bead that runs over the edge of a cut-out, up onto it, across pieces of different height and down again is one body with one smooth surface: thinner on the edge, thicker in the corner under it, on the paper all along. At a step about as high as the bead (a piece on foam pads) it leaves the edge, hangs with air under it, and lands further out, thicker there. The less skill, the bigger the lump before an edge and at the landing; God-like has neither. Standard, saved picture, 3D paper and photos show the same glue. Moving or removing a piece gives the new shape.
+- Source: owner, 23 Dec: "Can you add to the hot glue simulations crossing over cut outs at different heights?"; 25 Dec: "And the tasks on hold can be worked on now". (The backlog calls this GLU-162, a number the row above also has.)
+- How: `glue/hotSim/over.ts` lays the strokes' own shapes (GLU-157 to 160, their look is approved) over the steps under them; the quick ones at once in the live worker, the slow ones as one more job after the strokes' own (GLU-166). While a piece is dragged the last shape stays until the new one comes. The Standard view draws such glue with a program of its own (`HG_OVER`), all other glue with the one it had.
+- Old cards: only glue laid from now on (`GlueLayer.laid.over`); a saved card's glue keeps the drawing it had, also when a stroke is added to that smear.
+- Check: `hotSim/__tests__/over.test.ts` (volume kept to 0.01 %; surface bend at a 0.3 mm edge under 0.05 mm per cell where the step itself is 0.3; air under it at a raised edge and none 6 mm out; lump by skill; no crossing and no mark: the same bytes as before), `project/__tests__/glueLaidFile.test.ts`; harness `harness.html?scene=hot-glue-cross` against `&over=0`.
+- Not there: glue that has a piece both under it and on top of it, and glue that lies wholly on one piece without crossing an edge, keep the older bead.
+
 **GLU-167 · Glue squeezed out from under a piece shows in every view** — *Met* (owner: team/hot-glue) · deduced
 
 - The quick glue is there at once; when the slow shapes of the strokes are done, the pieces are pressed onto them in the background and the squeezed-out glue takes its place. Moving a piece presses again, without laying the strokes again. An exported picture waits for it.

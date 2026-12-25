@@ -247,6 +247,14 @@ function layStroke(o: OverStroke, part: PlacedShape, G: Float32Array, air: Uint8
     for (let i = 0; i < m; i++) { level[q * m + i] = D[i]; hang[q * m + i] = Math.max(0, D[i] - g[i]); }
   }
   for (let i = 0; i < m; i++) much[i] /= Math.max(1e-6, weights);
+  // (glue far out beside the line was not laid at one place of it: it goes by a stretch as long as it is far out, or a wide
+  // blob is cut off straight across where a thin stretch ends)
+  const sum = new Float32Array(m + 1);
+  for (let i = 0; i < m; i++) sum[i + 1] = sum[i] + much[i];
+  const muchAt = (i: number, off: number): number => {
+    const r = Math.round((0.25 + 1.2 * Math.abs(off)) / DS), a = Math.max(0, i - r), b = Math.min(m, i + r + 1);
+    return (sum[b] - sum[a]) / (b - a);
+  };
   // the nearest place on the path, per cell of the shape's box
   const best = new Float32Array(n).fill(1e9), S = new Int32Array(n), side = new Float32Array(n), far = 1.2 * o.widthMm + 5;
   for (let i = 0; i < m; i++) {
@@ -261,7 +269,7 @@ function layStroke(o: OverStroke, part: PlacedShape, G: Float32Array, air: Uint8
   const T = new Float32Array(n);
   for (let j = 0, k = 0; j < h; j++) for (let c = 0; c < w; c++, k++) {
     if (best[k] > far * far) continue;
-    const x = (c + 0.5) * cell, y = (j + 0.5) * cell, i = S[k], f = Math.sqrt(much[i]);
+    const x = (c + 0.5) * cell, y = (j + 0.5) * cell, i = S[k], f = Math.sqrt(muchAt(i, Math.max(Math.abs(side[k]), Math.sqrt(best[k]))));
     was += shapeAt(s, x - part.x, y - part.y);
     // (more or less glue per mm: wider and higher alike, the shape of the bead stays)
     const q = 1 / f - 1, v = f * shapeAt(s, x - uy[i] * side[k] * q - part.x, y + ux[i] * side[k] * q - part.y);
