@@ -13,6 +13,7 @@ import {
   maskBBox,
   paintLine,
   partToRemove,
+  pickBesideKept,
   pickCandidate,
   removeSpecks,
   resampleMask,
@@ -45,6 +46,19 @@ describe('maskOps', () => {
     expect(pickCandidate([whole.data, part.data], [0.9, 0.5], prior.data, W, H, 60, 62)).toBe(0);
     // the matte covers everything: no opinion
     expect(pickCandidate([part.data, whole.data], [0.97, 0.02], createMask(W, H, 255).data, W, H, 60, 62)).toBe(0);
+  });
+
+  it('pickBesideKept: a click inside a kept item gives something else than that item again', () => {
+    const W = 120, H = 100;
+    const tree = disc(W, H, 60, 50, 30), nearly = disc(W, H, 60, 50, 28), bauble = disc(W, H, 60, 62, 6);
+    const cands = [nearly.data, bauble.data], scores = [0.9, 0.4];
+    // the subject hint says "the tree" too: with nothing kept that is right
+    expect(pickBesideKept(cands, scores, tree.data, [], W, H, 60, 62)).toBe(0);
+    expect(pickBesideKept(cands, scores, tree.data, [tree.data], W, H, 60, 62)).toBe(1);
+    // a kept item somewhere else changes nothing
+    expect(pickBesideKept(cands, scores, tree.data, [disc(W, H, 10, 10, 6).data], W, H, 60, 62)).toBe(0);
+    // only the kept thing was found: better that than nothing
+    expect(pickBesideKept([nearly.data], [0.9], null, [tree.data], W, H, 60, 62)).toBe(0);
   });
 
   it('bbox of a painted disc', () => {
