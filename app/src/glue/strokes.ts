@@ -732,7 +732,8 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
   // stays on one level, wholly on a piece or beside it, is glue on bare card: what is under it then does not matter, also
   // when a piece lies on it. A piece that lies ON glue that crosses an edge: today's glue (the press knows level paper only).
   const given = press;
-  const meets = look ? press?.meet : undefined, warp = meets && wanderer(meets, skill);
+  // (not where a piece is pressed onto the glue: the look of what is squeezed out there is approved as it is)
+  const meets = look && !press?.above.length ? press?.meet : undefined, warp = meets && wanderer(meets, skill);
   const moved = warp && ((x: number, y: number): [number, number] => warp(x + minX, y + minY));
   let steps: PressPiece[] | null = null;
   if (look && press?.over && !hotSimOff()) {

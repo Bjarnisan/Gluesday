@@ -11,7 +11,7 @@ import type { Solid3D } from '../scene3d';
 import { isGlueMesh, type GlueMesh } from '../scene3d/glueMesh';
 import { craftLook } from './craftLook';
 import { casterFor, type Look } from './look';
-import { CLEAR_GLUE, GLITTER_GLUE as GG, MILK_GLUE, type ClearGlue } from './markLook';
+import { CLEAR_GLUE, SET_GLUE, GLITTER_GLUE as GG, MILK_GLUE, type ClearGlue } from './markLook';
 
 /** vGlue: thickness mm, distance to the outline mm, haze or flakes, slope. gsBody: origin x, y, opacity, seed. */
 const VARY = 'varying vec4 vGlue; varying vec3 vUp; varying vec3 vAt; uniform vec4 gsBody;';
@@ -239,7 +239,7 @@ void main() {
 export function solidLook(s: Solid3D, pass: { value: number }): Look {
   if (s.skin) return craftLook(s, s.skin, pass);
   if (isGlueMesh(s.mesh)) {
-    const c = CLEAR_GLUE[s.mesh.look];
+    const c = s.mesh.set && s.mesh.look === 'hot' ? SET_GLUE : CLEAR_GLUE[s.mesh.look];
     if (c) return clearLook(s, s.mesh, c, pass);
     const { look } = s.mesh;
     return (look === 'glitter' ? glitterLook : look === 'milk' ? milkLook : threadLook)(s, s.mesh, pass);

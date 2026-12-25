@@ -105,6 +105,9 @@ const CREPE_HIGH = 0.16;   // mm, the ridges of masking tape
 const HOT_FOOT = 0.25;   // mm from the outline over which hot glue's shadow comes to its full strength. ESTIMATE
 const HOT_THROWN = 0.7;   // of the light that would go straight on through its steep flank: it goes aside instead, so there is a soft shadow behind it
 const HOT_CLEAR = 2.0;    // mm: hot glue thinner than this is clear (video on paper: fibres and specks are seen right through, reference 06b)
+const HOT_SET_CLEAR = 0.7;   // mm: glue set cold on its paper (table.ts glue-hot-set) is clear where it is thinner than this, milky in the thick middle
+const HOT_STREAK = 1.5;     // how far set glue's ripples lean its skin along the bead: slope, all of it
+const HOT_SET_SIDE = 0.66;   // what is left at a steep flank of set glue, of what passes it (photos of beads: a dim line along each side)
 const HOT_HAZE = 0.2;     // per mm: light its haze turns aside on its way through (EVA: some mm from one turn to the next)
 const HOT_ASIDE = 0.45;   // how far: slope
 const HOT_GLOW = 1.0;     // it is lit from all sides, not only on its skin
@@ -151,7 +154,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     if (gel) { there = (*m).relief.y * ramp(0.0, 0.1, uv.x); deep = min(0.5 * uv.x, 0.4); eat -= 1.1 * log(max(own, vec3f(0.03))); }
     milk = 1.0 - exp(-select(M.free, 6.0, wet) * deep);
     // (hot glue: clear where it runs out thin, milky and a little yellow where it is thick. Its milk is lit from all sides, also from the paper below)
-    if (!gel && M.wall > 0.0) { milk = 1.0 - exp(-M.free * max(0.0, deep - HOT_CLEAR)); own = mix(own, vec3f(0.97, 0.95, 0.88), 0.85); if (uv.y > 50.0) {
+    if (!gel && M.wall > 0.0) { milk = 1.0 - exp(-M.free * max(0.0, deep - select(HOT_CLEAR, HOT_SET_CLEAR, M.sd > 0.5))); own = mix(own, select(vec3f(0.97, 0.95, 0.88), vec3f(0.98, 0.94, 0.82), M.sd > 0.5), 0.85); if (uv.y > 50.0) {
       // (a light line along the side of the lamp, wide enough to be seen of a thread as thin as a hair: the lamp in a polished rod is far narrower)
       let p = *o + *d * h.t; var l = vec3f(-0.4, -0.4, 0.8); if (P.lightCount > 0u && scn.lights[0].kind < 0.5) { l = normalize(scn.lights[0].center - p); }
       milk = (THREAD_MILK + max(0.0, uv.y - 99.0) * 0.01 + THREAD_LINE * smoothstep(0.8, 0.97, dot(nOut, normalize(l - *d)))) * mix(0.6, 1.3, ramp(0.25, 0.75, vnoise(p.xy * 0.22 + 31.0))); own = vec3f(0.95, 0.95, 0.93); touch_ = 0.0; } }
@@ -232,6 +235,9 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   let F = select(skin * fresnel(c, 1.0 / ior), schlick(vec3f(f0), c).x, film);   // (skin: what stands up out of the paper of it)
   let q = clamp(5.0 * F, 0.1, 0.85);
   skinN = n; skinA = select(alpha, max(alpha, k0A), M.kind == 5.0);
+  // (set glue: its skin is drawn into ripples that run across the bead, which mirrors a lamp as one long streak along it; a smooth
+  // round rod would show it at a single spot, and a straight one nowhere)
+  if (M.kind == 2.0 && M.wall > 0.0 && M.sd > 0.5 && uv.y < 50.0) { let flat = length(nOut.xy); if (flat > 0.02) { skinN = normalize(n + vec3f(-nOut.y, nOut.x, 0.0) / flat * (walkRand() - 0.5) * HOT_STREAK * ramp(0.02, 0.25, flat)); } }
   if (chance(q)) { *thr *= F / q; fair *= F / q; return 2u; }
   let past = max(1e-4, (1.0 - F) / (1.0 - q)); *thr *= past; fair *= past;
 /*?chips*/  if (gel) {
@@ -247,7 +253,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     }
   }/*!*/
   // (milk is lit through and through: it shades softer than its skin bends)
-  if (chance(milk)) { *thr *= own * select(1.0, HOT_GLOW, !film && !gel && M.wall > 0.0); if (!film) { skinN = normalize(mix(n, vec3f(0.0, 0.0, 1.0), select(0.45, 0.75, !gel && M.wall > 0.0))); } return 3u; }
+  if (chance(milk)) { *thr *= own * select(1.0, HOT_GLOW, !film && !gel && M.wall > 0.0); if (!film) { skinN = normalize(mix(n, vec3f(0.0, 0.0, 1.0), select(0.45, select(0.75, 0.3, M.sd > 0.5), !gel && M.wall > 0.0))); } if (M.kind == 2.0 && M.wall > 0.0 && M.sd > 0.5 && uv.y < 50.0) { *thr *= mix(1.0, HOT_SET_SIDE, ramp(0.25, 0.85, length(nOut.xy))); } return 3u; }
   // in: bent towards the normal, and spread by what is in it
   let eta = 1.0 / ior; let ct = sqrt(max(0.0, 1.0 - eta * eta * (1.0 - c * c)));   // (0: a bubble's rim, which mirrors all)
   var t = eta * *d + (eta * c - ct) * n;
@@ -255,8 +261,10 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   t = normalize(t); if (dot(t, ng) > -0.05) { t = normalize(t - ng * (dot(t, ng) + 0.2)); }
   let p = *o + *d * h.t; *o = p - ng * 1e-4; *d = t;
   *thr *= exp(-eat * deep / max(0.2, -dot(t, ng)));
+  // (a steep flank of set glue shows the dark round about more than the paper: the bead is seen to be round, with an edge)
+  if (M.kind == 2.0 && M.wall > 0.0 && M.sd > 0.5 && uv.y < 50.0) { *thr *= mix(1.0, HOT_SET_SIDE, ramp(0.25, 0.85, length(nOut.xy))); }
   if (M.kind == 2.0 && uv.y > 50.0) { *thr *= THREAD_PASS; } let touch = select(2u, 1u, walkRand() < touch_);
-  if (over.on == 0u) { over = Over(touch, p, n, ng, deep, ior, eat, film, milk, own); if (!film && !gel && M.wall > 0.0 && uv.y < 50.0) { lens = lensFrom(tris[i], A, p, nOut, deep); } }
+  if (over.on == 0u) { over = Over(touch, p, n, ng, deep, ior, eat, film, milk, own); if (!film && !gel && M.wall > 0.0 && uv.y < 50.0 && M.sd < 0.5) { lens = lensFrom(tris[i], A, p, nOut, deep); } }
   else { over.eat = (over.eat * over.deep + eat * deep) / max(over.deep + deep, 1e-4); over.deep += deep; over.own = mix(over.own, own, milk / max(milk + over.milk, 1e-4)); over.milk = 1.0 - (1.0 - over.milk) * (1.0 - milk); }
   return 1u;
 }

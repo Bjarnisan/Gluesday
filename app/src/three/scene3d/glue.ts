@@ -133,6 +133,8 @@ interface Made {
   sim: boolean;
   /** A photo's hot glue: the shapes themselves, for their threads and bubbles. */
   parts?: HotMap['sim'];
+  /** Hot glue that takes up its paper (hotSim/meet.ts). */
+  set?: boolean;
   fields: HeightField[];
   strings: HotStringPath[];
   planKey: string;
@@ -183,16 +185,16 @@ export function glueSolids(site: GlueSite): Solid3D[] {
     let fields: HeightField[] = [];
     let strings: HotStringPath[] = [];
     let sim = false;
-    let parts: HotMap['sim'];
+    let parts: HotMap['sim'], set = false;
     if (piece && what !== 'layer' && what !== 'flat') {
       const one = pieceField(piece, what, ppm);
       if (one) fields = [one];
       if (type === 'hot-glue' && what === 'over') strings = pieceStrings(piece, ppm);
     } else if (l.kind === 'glue') {
-      if (type === 'hot-glue') { const hot = hotLayer(l, ppm, maker!.hand, !!site.photo); fields = hot.fields; strings = hot.hairs; sim = !!hot.sim; if (site.photo) parts = hot.sim; }
+      if (type === 'hot-glue') { const hot = hotLayer(l, ppm, maker!.hand, !!site.photo); fields = hot.fields; strings = hot.hairs; sim = !!hot.sim; if (site.photo) parts = hot.sim; set = !!hot.sim?.meet; }
       else fields = layerFields(l, ppm, maker!.hand);
     }
-    m = { fieldKey, sim, parts, fields, strings, planKey: '', plans: [], siteKey: '', meshKey: '', solids: [] };
+    m = { fieldKey, sim, parts, set, fields, strings, planKey: '', plans: [], siteKey: '', meshKey: '', solids: [] };
     slots.set(slot, m);
   }
   const planKey = [...at, W, H, ...(rim ? [rim.key] : [])].join();
@@ -231,6 +233,7 @@ export function glueSolids(site: GlueSite): Solid3D[] {
     m.solids = m.plans.flatMap((p, i) => {
       const mesh = p && meshGlue(p, grounds[i], { look, wet, opacity, seed, origin: [e, f] });
       if (mesh && m!.sim) mesh.sim = true;
+      if (mesh && m!.set) mesh.set = true;
       if (mesh && m!.parts) {
         // the study's own threads, fallen tips and bubbles, in the scene's mm: for the photo's glue material to draw
         // (today's hairs stay in the scene until it does)

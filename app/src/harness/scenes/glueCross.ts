@@ -64,6 +64,8 @@ export function crossCard(q: URLSearchParams): Project {
   // (under a piece: further in, so that what is squeezed out stays on the piece below)
   const on = q.get('on') === '1';
   if (flat) l.strokes = [...(on ? [[10, 10, 27, 10], [14, 15.5], [49, 10, 66, 10], [54, 15.5]] : [[6, 9, 28, 10], [14, 17], [46, 9, 68, 10], [54, 17]]), [8, 32, 30, 33], [38, 32]].map((v) => ({ points: v.length > 2 ? [pt(v[0], v[1]), pt(v[2], v[3])] : [pt(v[0], v[1])], widthMm: w }));
+  // (&one=1: only the long line over the pieces)
+  if (q.get('one') === '1') { l.strokes = l.strokes.slice(0, 1); p.layers = p.layers.filter((x) => x.id !== 'cross-d'); }
   if (q.get('strokes') !== '0') p.layers.push(l);
   if (flat && on) { piece('on-a', 'rect', '#3b63b0', 9, 9, 22, 11, 0.1, 21); piece('on-b', 'rect', '#c8372d', 9, 9, 62, 11, 0.1, 22); }
   return p;

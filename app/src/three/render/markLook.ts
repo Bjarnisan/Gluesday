@@ -37,6 +37,8 @@ export const CLEAR_GLUE: Partial<Record<GlueMesh['look'], ClearGlue>> = {
   hot: { absorb: [0.012, 0.052, 0.19], veil: [0.015, 0.1], flank: 0.42, wet: 0.03, soft: 0.6, rim: 0.16, room: 1 },
   pva: { absorb: [0.01, 0.03, 0.09], veil: [0, 0.02], flank: 0.3, wet: 0.05, soft: 0.35, rim: 0.2, room: 0.6 },
 };
+/** Hot glue set cold on its paper (GlueMesh.set): milky all through, a satin skin. */
+export const SET_GLUE: ClearGlue = { absorb: [0.012, 0.035, 0.11], veil: [0.02, 0.34], flank: 0.34, wet: 0.03, soft: 0.45, rim: 0.12, room: 1 };
 
 /** White glue still wet: opaque milk in a dome. Of half a millimetre, it reads as one only with more slope than it has. */
 export const MILK_GLUE = { tone: 0.97, slope: 1.8 } as const;

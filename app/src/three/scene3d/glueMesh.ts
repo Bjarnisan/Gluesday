@@ -22,6 +22,8 @@ export interface GlueMesh {
   topCount: number;
   /** Hot glue whose height is the glue gun study's own shape (glue/hotSim): nothing is to round it again. */
   sim?: boolean;
+  /** Glue on the paper it lies on (GlueLayer.laid.meet): drawn milky, as set hot glue is. */
+  set?: boolean;
   /**
    * Photo only, hot glue of the study: ALL its threads (the study's own thin ones and today's long ones, each leaving the
    * glue at the glue's height and lying down on the card) as lists of points x, y, z, radius, and its air bubbles x, y, z,

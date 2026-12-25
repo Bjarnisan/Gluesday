@@ -4417,6 +4417,12 @@ Squeezed-out glue is a rounded roll with a steep front that meets the card at 30
 - 25 Dec: in the code as described (`glue/hotSim/`; `press.test.ts` and `photoCut.test.ts` pass). No new look at pictures; the gaps above stand.
 - 25 Dec (still Partly met): the glue is now told the paper it lies on (`hotSim/meet.ts`, from the paper's roughness and gloss; new glue only, `laid.meet`). On rough paper the outline wanders a few tenths of a millimetre, on glossy paper it runs smooth (every view), and in the photo the foot lies flatter on rough paper and steeper on glossy (`hotSim/__tests__/meet.test.ts`); in the Standard view the thin rim on paper that soaks is darker and warmer and a narrow broken dark line marks the foot. Measured on real photos of set glue on board (numbers only). Not there: the dark rim is not in the photo (ray tracer) or the 3D view; where glue climbs or leaves a cut side nothing changed; pieces pressed on and squeeze-out still use plain card (`free.ts` CARD).
 
+**GLU-NEW-1 · One line of hot glue over several pieces reads as one line, also in a photo from low** — *Partly met* — user
+- Source: owner, 25 Dec: "The glue isn't crossing from one piece to another. I want one glue line that crosses from one to another".
+- How (new glue only, `laid.meet`; glue with a piece pressed onto it keeps its look): the set bead is milky in its thick middle and clearer at the rim (photo: `raytrace/matter` `glue-hot-set`; Standard: `hotGlueShader.ts`; 3D paper: `markLook.ts` SET_GLUE), the paper's grain and the lens pattern under it are gone, and the paper's edges show softened through it. Long threads and bubbles keep their look.
+- Check: harness `scene=hot-glue-cross&one=1&as=low` (and `&meet=0` for how it was).
+- Not there: the long highlight along the bead is faint; on the dark card the bead reads greyish; a pale ragged patch stands where the bead climbs to the foam-padded piece; a pale step shows at some paper edges.
+
 **GLU-166 · Quick hot glue at once, the slow shape replaces it when it is ready** — *Met* (owner: none) · user
 
 While glue is added the quick shape is shown at once; after half a second of quiet the slow shapes are worked out in the background and replace the quick ones, in every view and not only in photos.

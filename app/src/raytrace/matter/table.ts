@@ -54,7 +54,7 @@ export interface ClearMatter {
   crepe: number;
 }
 export type PaperId = 'woolly' | 'plain' | 'card' | 'cotton' | 'coldpress' | 'pressed' | 'rough' | 'silky' | 'mixed' | 'pulp' | 'coated';
-export type ClearId = 'glue-dry' | 'glue-smear' | 'glue-wet' | 'glue-hot' | 'glue-air' | 'tape-clear' | 'tape-masking' | 'tape-washi' | 'ink-felt' | 'ink-wax' | 'glitter' | 'glue-glitter' | 'wool';
+export type ClearId = 'glue-dry' | 'glue-smear' | 'glue-wet' | 'glue-hot' | 'glue-hot-set' | 'glue-air' | 'tape-clear' | 'tape-masking' | 'tape-washi' | 'ink-felt' | 'ink-wax' | 'glitter' | 'glue-glitter' | 'wool';
 export type MatterId = PaperId | ClearId;
 
 export const CLEAR: Record<ClearId, ClearMatter> = {
@@ -68,6 +68,11 @@ export const CLEAR: Record<ClearId, ClearMatter> = {
    *  darker than the wood: its haze sends most of the light on, a little aside (HOT_HAZE in clear.ts), and only little back (milk).
    *  Up to 2 mm it is clear (HOT_CLEAR): on video fibres and specks of brown paper are seen right through it, and pale board is 3 % darker under it. */
   'glue-hot': { kind: 'clear', ior: 1.49, eat: [0.006, 0.012, 0.028], milk: 0.04, rough: 0.025, touch: 0.25, relief: 0, spread: 0.02, thick: 0, crepe: 0 },
+  /** Hot glue set cold, on glue that takes up its paper (GlueLayer.laid.meet; thick: 1 says which it is, clear.ts HOT_SET_CLEAR): milky all
+   *  through a bead 3 to 4 mm thick, so a good part of what is seen is the glue. Photos of set blobs and beads: over dark paper about a fifth of
+   *  white light comes from the glue, on pale board it is near the board, a little greyer and bluer. A satin skin, so a lamp draws a streak
+   *  along a bead, and what is behind is softened (spread): no paper grain on it, a paper's edge seen through it shifted and soft. */
+  'glue-hot-set': { kind: 'clear', ior: 1.49, eat: [0.006, 0.012, 0.028], milk: 0.17, rough: 0.09, touch: 0.25, relief: 0, spread: 0.11, thick: 1, crepe: 0 },
   /** A bubble in it. (Seen from the glue: air bends light the other way, and its rim mirrors all of it. rough: seen through haze; smooth, each was a grain of hard points) */
   'glue-air': { kind: 'clear', ior: 1 / 1.49, eat: [0, 0, 0], milk: 0, rough: 0.3, touch: 0, relief: 0, spread: 0, thick: 0, crepe: 0 },
   'tape-clear': { kind: 'film', ior: 1.49, eat: [0.1, 0.15, 0.5], milk: 0, rough: 0.035, touch: 0.25, relief: 1, spread: 0, thick: 0.05, crepe: 0 },
