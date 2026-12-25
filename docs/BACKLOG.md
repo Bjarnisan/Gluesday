@@ -375,14 +375,14 @@ After those: copying the six real cards again, then round 2 of the guessing game
 |---|---|
 | Connect paper and glue quality to skill ("Yes, connect it", owner, 22 Dec) | Done and approved ("good" on the site): paper and glue grade, lettering, sticker slip, ruler / dispenser / bone folder (fading in), fingerprints, home-printer faults, exact letters at God-like, quick cards that follow a change of skill. Left: cloudy sheets (PAP-43), the rest of the kit (SKL-73). SKL-46..49, SKL-71..74, GLU-127, PAP-43, PAP-44 |
 | Print resolution and paper thickness by skill, God-like exact in every task | SKL-42 |
-| Grain: turn on the cut pull for scissors and knife (built, off), grain in curl | PAP-34..40 |
+| Grain: turn on the cut pull for scissors and knife (built, off), grain in curl | Checked 25 Dec: the pull is on for torn edges only, on purpose (a blade cuts through fibres); giving it to scissors and knife would change saved cards and was not done. Left: grain in curl; shapes and lettering shade with another grain angle than they are cut with (PAP-35). PAP-34..40 |
 | Widen the Roughness slider | SKL-70 |
 
 ### Cutting
 
 | Item | Notes / row IDs |
 |---|---|
-| Scissors at Weekend crafter and Master still read a little like a drawn outline; holes too round; no long straight roughing cuts; knife at Daycare looks torn instead of slipped | CUT; opt-in gates G4, G8, G10, G11 |
+| Scissors at Weekend crafter and Master still read a little like a drawn outline; holes too round; no long straight roughing cuts; knife at Daycare looks torn instead of slipped | Not done (looked 25 Dec): outlines read well at Weekend and Master; 3 mm holes do come out round, which scissors cannot do; the knife at Daycare reads torn (fine ragged wobble and hairs) where a slipping blade leaves clean edges and long straight runs. Changing either needs a version mark on saved cuts and the old cutting kept. CUT; opt-in gates G4, G8, G10, G11 |
 | Copies: status texts, AI cut-out re-cut | CUT-108, CUT-110 |
 | Burn: char evenness read by a shader; laser side rendering | CUT |
 | Some cuts cross their own edge: 21 of 8,000 with torn, knife, folded, pinking and deckle, 1 of 18,000 with scissors, mostly Daycare and Kindergarten, often stencil letters | Old: the same ones with the strokes from before CUT-196 and without the safety net. Not looked into; nobody has reported seeing one |
@@ -402,8 +402,8 @@ After those: copying the six real cards again, then round 2 of the guessing game
 |---|---|
 | "you should go though all the things and think about these types of effects" (owner, 20 Dec) | First pass built (`docs/ATTACH_EFFECTS.md`). Decide on the ones nobody can see (sheet bow, torn curl, glitter curl, smear, hot glue showing through): real geometry or delete. Rule: judge at normal size against a real photo, never by a difference image. GLU-141 |
 | Use the skill-dependent contact of stickers for clear tape too | After `team/glitter` and `team/peel` merge |
-| Sticker control in the text panel, visible backing sheet, accent pieces | GLU-103, GLU-128, AI-11, CUT-036 |
-| Pressing has almost no visible result | GLU-033..040 |
+| Sticker control in the text panel, visible backing sheet, accent pieces | Done 25 Dec (team/next-craft): the text panel has the Sticker section; the backing sheet was built before. Left: six sticker faces (GLU-103), sticker outlines from a picture (AI-11), accent pieces (CUT-036). GLU-103, GLU-128, AI-11, CUT-036 |
+| Pressing has almost no visible result | Done 25 Dec (team/next-craft): a set pressing now presses the edges down or leaves them standing, clear at normal size; saved cards keep their look. Left: bubbles, sharper ridge (GLU-034, GLU-037). GLU-033..040 |
 
 ### Peel marks and modes
 
@@ -426,7 +426,7 @@ After those: copying the six real cards again, then round 2 of the guessing game
 |---|---|
 | Bundle ceiling 350 KB gzip: the gate is built (`cloud/size-gate` 4d2d1035) and fails: the main chunk is about 1,199 KB on 23 Dec (331 KB on 21 Dec), nearly all own code. Merge it together with a split of the main chunk. Parked: not realism, and cold start is not a priority (owner) | M |
 | Remaining measurements: GPU time per pass, a real 12 MP photo (NFR-085), glue map test limit (NFR-087) | S each |
-| Ledger truth pass: DOC-046..061, NFR-058, UI-42, UI-97, UI-115, CUT-043 and CUT-047 (old 0.15 mm text), rows proposed by the skill, edge and droplet research | S |
+| Ledger truth pass: DOC-046..061, NFR-058, UI-42, UI-97, UI-115, CUT-043 and CUT-047 (old 0.15 mm text), rows proposed by the skill, edge and droplet research | Done: checked against the code 23 Dec (docs/research/LEDGER_CHECK.md); 25 Dec the history, give-a-copy tests pass (370), CUT-043 and DOC-058 rows are right |
 | Cold start (owner: "cold start isn't a priority") | Bottom of the queue. NFR-089, NFR-090 |
 
 ## Built, not yet seen

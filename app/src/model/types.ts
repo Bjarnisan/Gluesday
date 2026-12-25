@@ -160,6 +160,11 @@ export interface GlueParams {
    * defaultPressing); an explicit value equal to that default changes nothing.
    */
   pressing?: number;
+  /**
+   * How an explicit pressing is drawn. Absent = as in 1.0.0 (squeeze-out width and wet cockle only); 2 = it also presses
+   * the edges down or leaves them standing up (glue/contact.ts pressedLift). Set when the Pressing slider is moved.
+   */
+  pressingV?: 2;
   /** White and glitter glue still wet: opaque and glossy. Absent = dried (the default at every skill level). */
   wet?: boolean;
 }
