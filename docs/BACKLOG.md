@@ -28,7 +28,7 @@ Owner, 23 Dec 11:45: "I want you to wrap up stuff that isn't improving realism".
 
 **NOW: speed. Owner, 25 Dec 15:35: "Start performance optimizing", and right after: "It was slow on my arm pc".** That is the Snapdragon computer without an NVIDIA card, the one the owner uses Gluesday on. Measure first, worst first, and nothing in how a card looks may change. 
 
-**STARTED AGAIN. Owner, 25 Dec: "Also start dinner agents to work on realism and finish the backlog"** (read as "start some agents"). This ends "no new tasks" below. Six agents, each on its own branch from this commit, each with its own part of this file:
+**STARTED AGAIN. Owner, 25 Dec: "Also start dinner agents to work on realism and finish the backlog"** (read as "start some agents"). This ends "no new tasks" below. Seven agents, each on its own branch from this commit, each with its own part of this file:
 
 | Branch | Part |
 |---|---|
@@ -38,6 +38,7 @@ Owner, 23 Dec 11:45: "I want you to wrap up stuff that isn't improving realism".
 | `team/next-burnt` | Realism: burnt card edges, hearts and pieces that follow the straight cut line, cracks, flaps, flakes and ash, curl in 3D paper, char in photos; crumpled and old paper, also in 3D paper |
 | `team/next-fixes` | Backlog: faults and small rows (the crash note, the yellow sun in "Turn a drawing into paper", security notices, the pale-rim check, cuts that cross themselves, newspaper photos too dark, the date stamp), then "UI and levels" |
 | `team/next-craft` | Backlog: "Skill and materials", "Cutting", "Glue, glitter, tape, stickers", "Peel marks and modes", then the requirement rows still owed |
+| `team/next-holes` | New. Owner, 25 Dec: "And I want to be able to puncture holes. How clean the hole is depends on skill". A tool that pokes holes through the card and the pieces on it, with what lies behind showing through, in every view and in saved files |
 
 After those: copying the six real cards again, then round 2 of the guessing game. Still on hold, by the owner's own answers: gold mending, the posted card, felt and stitches, glue across pieces at different heights, the 33 GB model. Waits for a decision: pieces that lie over each other in a ring.
 
