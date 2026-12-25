@@ -129,8 +129,10 @@ export function lightOf(id: string, take: number, across = 0, stands = false): S
   const u = dice(hash32(hashed(id), 77), take), hard = take ? (u(5) < 0.5 ? mix([0, 0.35], 2 * u(5)) : mix([0.6, 1], 2 * u(5) - 1)) : mix(FIRST, u(5));
   const bare = take ? hard : mix([0.75, 1], u(5)), little = mix([0.07, 0.32], u(3) ** 1.5) * (1 - 0.8 * bare), lying = take ? roomOf(between(u(3), u(5))) : mix(ROOM_FIRST, u(3));
   // (by lamp or candle it is as it was, and the first shot bare: the room and the other lamps are too white there, and more of them made the evening cooler)
-  const dusk = { hard: bare, high: mix([0.1, 1], u(0)), room: stands ? mix(STANDS, u(3)) * (1 - 0.35 * bare) : little, lying: stands ? little : undefined };
-  return { high: take ? mix([0.1, 1], u(0)) : (mix([0.1, 1], u(0)) * FIRST_LOW * (1 - u(5))) / (1 - hard), loss: (take ? uneven(u(1)) : mix([0.42, 0.7], u(1))) * Math.min(1, LARGE / Math.max(1, across)), turn: mix([-0.55, 0.5], u(2)), room: stands ? Math.max(mix(STANDS, u(3)) * (1 - 0.35 * hard), lying + 0.05) : lying, lying: stands ? lying : undefined, dusk, steep: stands ? mix(STEEP[take ? 1 : 0], u(0)) : undefined, tint: mix([-1.6, 1.4], u(4)), hard };
+  // (a lamp on the table is near: more is lost from side to side than by a window)
+  const lost = (take ? uneven(u(1)) : mix([0.42, 0.7], u(1))), size = Math.min(1, LARGE / Math.max(1, across));
+  const dusk = { hard: bare, high: mix([0.1, 1], u(0)), loss: (0.4 + 0.6 * lost) * size, room: stands ? mix(STANDS, u(3)) * (1 - 0.35 * bare) : little, lying: stands ? little : undefined };
+  return { high: take ? mix([0.1, 1], u(0)) : (mix([0.1, 1], u(0)) * FIRST_LOW * (1 - u(5))) / (1 - hard), loss: lost * size, turn: mix([-0.55, 0.5], u(2)), room: stands ? Math.max(mix(STANDS, u(3)) * (1 - 0.35 * hard), lying + 0.05) : lying, lying: stands ? lying : undefined, dusk, steep: stands ? mix(STEEP[take ? 1 : 0], u(0)) : undefined, tint: mix([-1.6, 1.4], u(4)), hard };
 }
 
 /**

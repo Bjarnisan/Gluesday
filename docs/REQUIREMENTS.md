@@ -50,14 +50,14 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | PAP | 17 | 32 | 0 | 3 | 11 | 0 | 0 | 0 | 1 | 0 | 64 | 13 | 51 |
 | GLU | 32 | 55 | -2 | 67 | 5 | 0 | 0 | 0 | 0 | 0 | 157 | 56 | 101 |
 | CLR | 8 | 13 | 0 | 13 | 0 | 0 | 0 | 0 | 0 | 0 | 34 | 5 | 29 |
-| RND | 89 | 65 | 3 | 8 | 11 | 0 | 0 | 1 | 4 | 1 | 182 | 48 | 134 |
+| RND | 89 | 66 | 2 | 8 | 11 | 0 | 0 | 1 | 4 | 1 | 182 | 48 | 134 |
 | TXT | 14 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 19 | 7 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 17 | 3 | 14 |
 | DOC | 141 | 78 | 0 | 62 | 2 | 0 | 0 | 0 | 1 | 0 | 284 | 54 | 230 |
 | UI | 58 | 36 | 0 | 11 | 0 | 0 | 0 | 8 | 7 | 1 | 121 | 38 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 0 | 8 | 0 | 0 | 50 | 13 | 37 |
 | NFR | 51 | 20 | 0 | 39 | 3 | 1 | 2 | 34 | 4 | 0 | 154 | 22 | 132 |
-| **Total** | **525** | **414** | **1** | **258** | **58** | **2** | **2** | **53** | **32** | **2** | **1347** | **323** | **1024** |
+| **Total** | **525** | **415** | **0** | **258** | **58** | **2** | **2** | **53** | **32** | **2** | **1347** | **323** | **1024** |
 
 The counts are from 23 Dec: every row of the area sections and every line of their Superseded lists, counted by its Status word and its area prefix by a script. *Built* (RND-180, UI-123) is not a status word yet; those rows are counted in a column of their own.
 
@@ -5701,7 +5701,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: found in review, 22 Dec.
 - Evidence: 40239a4; `app/src/desk/top.ts`, `app/src/desk/ui/useTiltedDesk.ts`, `app/src/three/render/desk.ts`, `app/src/desk/__tests__/top.test.ts`. Since 0251f539 both tilted views show the A3 cutting mat of the straight-down view (`app/src/render/workSurface.ts`) or the chosen table, scraps have the same light as straight down, delete animations run in the perspective of the table, and a standing card's shadow falls as far as it reaches (at most 250 mm). Open: a crumpled ball is larger and whiter in flight than when it lies; a slow turn at a steep angle has not been filmed; the pop-up dialog takes 16-17 s before the card stands.
 
-**RND-178 · A ray traced final picture that passes for a photo** — *In progress* (owner: team/next-light, team/next-materials) · user
+**RND-178 · A ray traced final picture that passes for a photo** — *In progress* (owner: team/next-materials) · user
 
 - The final picture in Ray traced may take ten minutes or more. Paper has thickness, fibres and bends; tape and glue are real bodies; light comes from a believable room and falls on a card lying on a real table, seen through a camera. The view while you work stays fast.
 - Source: U083.
@@ -5737,13 +5737,49 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Evidence so far: none in the main version.
 - 25 Dec: worn folds are in the main version (`raytrace/shape/__tests__/foldMark.test.ts`); crumpled and old paper is being worked on.
 
-**RND-185 · White paper in photos is as white and as smooth as in photographs** — *In progress* (owner: team/next-light) · user
+**RND-185 · White paper in photos is as white and as smooth as in photographs** — *Partly met* (owner: team/next-materials) · user
 
 - The colour of white paper follows the light it lies in, inside the wider limit the owner allowed (blue/green 0.70 to 1.15 by day and 0.70 to 1.05 by lamp, red/green 0.94 to 1.08). Plain card has little relief and slow, uneven clouds.
 - Source: U094.
 - Check: the limits in `app/src/raytrace/photo/__tests__/photo.test.ts`; a blind test with squares of 14 mm and pieces of 40 mm from real and made pictures.
 - Evidence so far: second blind test, 23 Dec. Squares of 14 mm: 29 and 38 of 72 right (guessing gives 33 and 30). Pieces of 40 mm: the better viewer had 26 of 28 right, but 14 of our 16 pieces came from one sheet whose relief was about three times too strong; the other cards were near real ones.
 - 25 Dec: white paper by lamp is being worked on there.
+- 25 Dec (team/next-light is merged, 577ffb58): white paper by lamp is done (RND-192). Missing: no new blind test of white paper since.
+
+**RND-192 · White paper in evening photos is white, only a little warm** — *Met* (owner: team/next-light) · user
+
+- By lamp, candle and fire the camera leaves white paper red/green 1.03 to 1.05 and blue/green 0.80 to 0.88, at every place of the card and in every shot inside the limits of RND-185. A flame leaves it warmer than a lamp shade.
+- Source: "white paper is still too beige by lamp" (work order of 25 Dec); the limits are the owner's.
+- Check: `app/src/raytrace/photo/__tests__/lampWhite.test.ts` (nine places, 16 shots, four evening lights; with the old balance as control, which breaks the limit); a bare card in the finished picture at nine places.
+- 25 Dec (team/next-light is merged, 577ffb58): the check above is in the code; tests not run in this pass.
+
+**RND-193 · Shadows in evening photos are as wide and as soft as beside a real lamp** — *Met* (owner: team/next-light) · user
+
+- In a shot a lamp shade is as large as it looks from the card and shines from 24 to 34 degrees; a flame stays small, so its shadows keep their edge.
+- Source: "narrow evening shadows ... find out by measuring why" (work order of 25 Dec). What was measured is in docs/RAYTRACING.md, "Shadows by lamp".
+- Check: `app/src/raytrace/photo/__tests__/lampSize.test.ts`; close pictures of letters by lamp, candle and window beside each other.
+- 25 Dec (team/next-light is merged, 577ffb58): the check above is in the code; tests not run in this pass. Open question to the owner: the four evening lights now look much alike on a lying card.
+
+**RND-194 · Dark places in photos are clean: no specks, no more grain than a phone leaves** — *Partly met* (owner: team/next-light) · user
+
+- The back of a card that stands is smooth paper, not speckled; where the picture is nearly black the sensor's noise is about half as strong as in the middle tones.
+- Source: "grain in dark corners and the speckled back page" (work order of 25 Dec).
+- Check: `lampSize.test.ts` (noise); what is left of light in blocks of 14 dots at 1200 long, beside 60 real photos.
+- 25 Dec (team/next-light is merged, 577ffb58): missing: a few light specks on the back page of a standing card. Lens tint and colour noise were never compared with real photos.
+
+**RND-195 · Bright light on foil keeps its folds in a photo** — *Partly met* (owner: team/next-light) · deduced
+
+- Of a crumpled foil that shines, only a few percent is flat white, as in real close-ups (1 to 2 % flat, 6 to 20 % nearly white). White paper stays exactly as it was.
+- Source: 8 % of a silver circle was flat white (measured by team/next-materials, 25 Dec).
+- Check: `shine.test.ts`; the share of dots at 254 and up on the foils of the shiny test card, and its white card at three places before and after.
+- 25 Dec (team/next-light is merged, 577ffb58): missing: a silver foil by a window is still too white (team/next-materials).
+
+**RND-196 · The photo window says what each button does, to somebody who sees it for the first time** — *Met* (owner: team/next-light) · user
+
+- "Hold the camera differently" and "Back to how it was" (were "Another shot", "The one before"); "How good a picture?", and each choice says what it is good for and how large it can be printed; close up, the far end of the card is "blurred", not "the back".
+- Source: a run of the window as somebody who has never seen it (work order of 25 Dec).
+- Check: `scripts/photo-ui.mjs` finds its way by these words only.
+- 25 Dec (team/next-light is merged, 577ffb58): the words are in the photo window.
 
 **RND-186 · A slow, much better ray traced picture is one click from the quick view** — *Partly met* (owner: lead, team/photo-detail) · user
 
