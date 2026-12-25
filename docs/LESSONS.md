@@ -65,7 +65,8 @@ What was wrong the last time: the line did cross, but in a photo the glue was so
 like bulging paper that began again at each edge.
 
 **Rule.** One thing keeps its own colour, shine and outline all the way. Follow it with a finger across every edge in the picture, also in photos and from low
-down. If the finger stops, it is not done. The paper's edge is seen *through* clear glue, soft and shifted.
+down. If the finger stops, it is not done. What makes glue one thing is its outline and its shine, which run on without a break. The first repair made it
+milky instead: one body, but frosted plastic. The paper's edge is seen *through* clear glue, soft and shifted.
 
 ### 2.4 Look at real ones
 
@@ -183,6 +184,8 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 
 ### 3.5 Glue
 
+- One real blob across the edge of a board shows both colours below, the edge soft and shifted, and one unbroken outline and shine. Only a light veil (4 blobs, 1 photo, sure).
+- Set hot glue has strong, sharp highlights and a clear outline. Its rim on board is a dark line 0.3 to 0.5 mm wide, about half as bright as the board, with a thin bright line outside (2 photos, not very sure). On board the outline wanders about 0.3 mm over 1 to 3 mm.
 - Thin hot glue on paper is clear: the paper under it is a little deeper and warmer, never grey. Thick or cold glue is milky; how much depends on the stick.
 - One sees it by its edge: a thin line that is bright towards the light and dark away from it, and comes and goes. Never an even dark ring.
 - It meets the paper steeply, at 30 to 60 degrees. A drop is 0.2 to 0.4 times as high as it is wide.
@@ -292,4 +295,4 @@ the relatives in the same round.
 | Date | Changed |
 |---|---|
 | 25 Dec 2026 | Written, from all feedback and measurements so far |
-| 25 Dec 2026 | Crumpled pieces (3.3) |
+| 25 Dec 2026 | Crumpled pieces (3.3), hot glue across edges (2.3, 3.5) |

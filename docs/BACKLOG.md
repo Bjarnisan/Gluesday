@@ -29,13 +29,13 @@ Rewritten 25 Dec from a check against the code and git (tests not run). The list
 | Branch | Part |
 |---|---|
 | `team/next-thread` | Thread, wool and string that look real, then pipe cleaners (`team/next-pipe`) |
-| `team/next-glue-meet` | Hot glue where it meets paper (GLU-165), quick and slow agree (GLU-164), glue with a piece on it near an edge (GLU-168) |
+| `team/next-glue-meet` | One line of hot glue over several pieces, and where it meets paper (GLU-165). Not now: quick and slow agree (GLU-164), glue with a piece on it near an edge (GLU-168) |
 | `team/next-small` | The small faults, and "Duplicate" that explains itself |
 | `team/next-burnt` | Realism: burnt card edges, hearts and pieces that follow the straight cut line, cracks, flaps, flakes and ash, curl in 3D paper, char in photos; crumpled and old paper, also in 3D paper |
 
 Thread realism (owner, 25 Dec about 21:15): "Can you also work on thread realism? You can look at knitting videos". On `team/next-thread`, before the pipe cleaners: every kind of thread (stitches, seams, yarn, cord, string), measured against frames from knitting and sewing videos (references stay out of the repo).
 
-On hot glue over pieces (owner, 25 Dec 20:44, review page): "The glue isn't crossing from one piece to another. I want one glue line that crosses from one to another". The first pictures showed separate lines on each piece; one line does cross, but in photos it is too clear and dull and looks like bulging paper that starts again at each edge. First job of `team/next-glue-meet`: milky, one unbroken shine, the paper's edge seen through it, no saw-toothed shade, one string up to a raised piece. The item stays open on the review page until the owner says good.
+On hot glue over pieces (owner, 25 Dec 20:44, review page): "The glue isn't crossing from one piece to another. I want one glue line that crosses from one to another". The first pictures showed separate lines on each piece; one line does cross, but in photos it is too clear and dull and looks like bulging paper that starts again at each edge. On `team/next-glue-meet`. First try (e3e0fbe9, not merged): milky, and it became frosted plastic, grey on green; that was a wrong order of ours. Second try, by a stronger model: clear and warm, one unbroken outline and one crisp line of shine, the paper's edge seen through it soft and shifted, as on the real blobs across the edge of a circuit board (reference 06b). The item stays open on the review page until the owner says good.
 
 Said good by the owner on the review page, 25 Dec 20:43: several things from one photo, the posted card; 21:00: evening photos, hairs at torn edges, the speed work.
 
