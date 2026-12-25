@@ -570,15 +570,15 @@ void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, v
       vec2 big = charPlates(u, 2.4, 911u), small = charPlates(u, 1.25, 517u);
       float here = smoothstep(0.46, 0.6, vnoise(pmm / 4.5 + 75.0)) * stayed;
       float fine = min(1.0, 0.12 / max(0.12, pixMm));
-      float crack = here * fine * (1.0 - smoothstep(0.05 - aaW, 0.13 + aaW, big.x)) * (1.0 - smoothstep(charW * 0.75, charW * 1.05, e));
+      float crack = here * fine * (1.0 - smoothstep(0.015 - aaW, 0.075 + aaW, big.x)) * (1.0 - smoothstep(charW * 0.75, charW * 1.05, e));
       float flake = 0.0;
       if (small.y < 0.05 + 0.18 * stayed * here && big.y > 0.25) {
         float near = 1.0 - smoothstep(0.6, 0.95, e);
         flake = stayed * near * smoothstep(0.03, 0.16, small.x);
-        crack = max(crack, stayed * near * fine * (1.0 - smoothstep(0.04, 0.11 + aaW, small.x)));
+        crack = max(crack, stayed * near * fine * (1.0 - smoothstep(0.015, 0.065 + aaW, small.x)));
       }
       col = mix(col, vec3(0.136, 0.102, 0.075), 0.55 * flake);
-      col *= 1.0 - 0.9 * crack * (1.0 - smoothstep(0.9, 1.0, 1.0 - charM));
+      col *= 1.0 - 0.7 * crack * (1.0 - smoothstep(0.9, 1.0, 1.0 - charM));
       col = mix(col, mix(vec3(0.366, 0.342, 0.305), vec3(0.41, 0.24, 0.138), smoothstep(0.12, 0.45, max(ownS.r, max(ownS.g, ownS.b)) - min(ownS.r, min(ownS.g, ownS.b)))), 0.75 * ash);
     }
     float eR = e + (nPx.a * 0.5 + n05.a * 0.5 - 0.5) * 0.14 * (0.5 + sk);

@@ -52,12 +52,12 @@ export function crustAt(x: number, y: number, d: number, black: number, out: Cru
     const u = x + 0.5 * (noise(x, y, 76, 0.9) - 0.5), v = y + 0.5 * (noise(x, y, 77, 0.9) - 0.5);
     const [gap, own] = plates(u, v, 2.4, 911);
     const here = smooth(0.46, 0.6, noise(x, y, 75, 4.5)) * stayed;
-    out.crack = here * (1 - smooth(0.05, 0.13, gap)) * (1 - smooth(black * 0.75, black * 1.05, d));
+    out.crack = here * (1 - smooth(0.015, 0.075, gap)) * (1 - smooth(black * 0.75, black * 1.05, d));
     if (d < 0.95) {
       const [rim, mine] = plates(u, v, 1.25, 517);
       if (mine < 0.05 + 0.18 * stayed * here && own > 0.25) {
         out.flake = stayed * (1 - smooth(0.6, 0.95, d)) * smooth(0.03, 0.16, rim);
-        out.crack = Math.max(out.crack, stayed * (1 - smooth(0.04, 0.11, rim)) * (1 - smooth(0.6, 0.95, d)));
+        out.crack = Math.max(out.crack, stayed * (1 - smooth(0.015, 0.065, rim)) * (1 - smooth(0.6, 0.95, d)));
       }
     }
   }
@@ -71,7 +71,7 @@ export function applyCrust(px: Uint8Array | Uint8ClampedArray, o: number, c: Cru
   for (let k = 0; k < 3; k++) {
     let v = px[o + k];
     v += ([104, 90, 78][k] - v) * 0.55 * c.flake;
-    v *= 1 - 0.8 * c.crack;
+    v *= 1 - 0.55 * c.crack;
     v += (ASH[k] + (WARM_ASH[k] - ASH[k]) * chroma - v) * 0.75 * c.ash;
     px[o + k] = v;
   }
