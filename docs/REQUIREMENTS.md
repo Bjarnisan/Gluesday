@@ -5666,6 +5666,12 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: 8 % of a silver circle was flat white (measured by team/next-materials, 25 Dec).
 - Check: `shine.test.ts`; the share of dots at 254 and up on the foils of the shiny test card, and its white card at three places before and after.
 
+**RND-NEW-5 · The photo window says what each button does, to somebody who sees it for the first time** — *In progress* (owner: team/next-light) · user
+
+- "Hold the camera differently" and "Back to how it was" (were "Another shot", "The one before"); "How good a picture?", and each choice says what it is good for and how large it can be printed; close up, the far end of the card is "blurred", not "the back".
+- Source: a run of the window as somebody who has never seen it (work order of 25 Dec).
+- Check: `scripts/photo-ui.mjs` finds its way by these words only.
+
 **RND-186 · A slow, much better ray traced picture is one click from the quick view** — *In progress* (owner: lead, team/photo-detail) · user
 
 - The Ray traced view stays quick, for working in. While it is on, the View menu and a note on the desk have "Better quality…", which opens the photo window at Very best: only the card when it is seen from straight above, on the table when it is tilted. Very best is to take five to ten minutes and to look clearly more real than Good.

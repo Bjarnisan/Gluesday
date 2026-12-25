@@ -43,7 +43,9 @@ async function toBlob(px: PixelImage, type: 'image/jpeg' | 'image/png', quality 
 }
 
 /** At 250 dots to the inch, which nobody sees any more. */
-const inPrint = (px: PixelImage): string => [px.width, px.height].map((n) => Math.round((n / 250) * 2.54)).join(' × ');
+const WHAT_FOR: Record<QualityId, string> = { quick: 'Fine on a phone.', good: 'Fine to keep and to print.', best: 'As good, with the least grain in the dark parts.' };
+const inCm = (dots: number): number => Math.round((dots / 250) * 2.54);
+const inPrint = (px: PixelImage): string => [px.width, px.height].map(inCm).join(' × ');
 
 export default function PhotoDialog() {
   const close = useStore((s) => s.closeDialog);
@@ -196,20 +198,20 @@ export default function PhotoDialog() {
                   <p className="pk-dlg-hint">{angle.about}.</p>
                   {!angle.clean && (
                     <div className="photo-shots">
-                      <Button size="sm" onClick={() => anotherShot()} disabled={phase !== 'ready'} title="The camera is held a little differently: nearer, more crooked, from higher up">
-                        Another shot
+                      <Button size="sm" onClick={() => anotherShot()} disabled={phase !== 'ready'} title="From the same side, but a little nearer, more crooked or from higher up">
+                        Hold the camera differently
                       </Button>
                       {job.take > 0 && (
                         <Button size="sm" variant="plain" onClick={() => anotherShot(-1)} disabled={phase !== 'ready'}>
-                          The one before
+                          Back to how it was
                         </Button>
                       )}
                     </div>
                   )}
                 </Setting>
                 <Setting level="simple">
-                  <div className="pk-field-label pk-np-label">How good?</div>
-                  <ChoiceChips<QualityId> ariaLabel="How good?" value={job.quality} onChange={chooseQuality} columns={3} options={QUALITIES.map((q) => ({ value: q.id, label: q.name, hint: `${Math.min(q.long, most)} dots along the long side` }))} />
+                  <div className="pk-field-label pk-np-label">How good a picture?</div>
+                  <ChoiceChips<QualityId> ariaLabel="How good a picture?" value={job.quality} onChange={chooseQuality} columns={3} options={QUALITIES.map((q) => ({ value: q.id, label: q.name, hint: `${WHAT_FOR[q.id]} In print it is sharp up to about ${inCm(Math.min(q.long, most))} cm.` }))} />
                   <p className="pk-dlg-hint" role="status">
                     {time ? `Takes ${aboutTime(time)} on this computer. The light is followed ray by ray, so better means longer.` : 'Working out how long it takes on this computer…'}
                   </p>
