@@ -11685,7 +11685,7 @@ Carried by: UI-124.
 - Check: select a subject in a photo, click a selected part: more than half stays, nothing is added, Ctrl+Z gives it back.
 - Evidence: 25 Dec, `tests/ui/matclicks.mjs` (pretend AI) at 1280 x 720 and 1024 x 700, and `tests/ui/matreal.mjs` with the real AI on the five sample photos, all passed; `ai/maskOps.test.ts`. Not good yet: a part of a person or an animal is often not seen as a part, so the eraser is needed there.
 
-**UI-NEW-1 · Several things from one photo, each its own piece** — *Met* · user
+**UI-127 · Several things from one photo, each its own piece** — *Met* · user
 
 - On the cutting mat "Keep this, select another" (N) keeps the selection as a piece and starts the next one empty. Kept pieces are outlined and numbered on the photo and stand in a list beside it, all of them in view up to six: a click changes one, the x removes it. "Cut out 3 pieces" lays them all on the card in one undo step, with the places and sizes they have to each other in the photo; the photo is stored once. Somebody who wants one thing meets no extra step.
 - A click inside a kept piece gives something else than that piece again (a bauble on the tree that was kept). Another picture, or closing the mat, asks before kept pieces are thrown away.
@@ -11693,7 +11693,7 @@ Carried by: UI-124.
 - Check: keep a tree and some presents from one photo, then a bauble on the tree; cut out; one Ctrl+Z takes all of them off the card.
 - Evidence: 25 Dec, `tests/ui/matitems.mjs` (pretend AI) at 1280 x 720 and 1024 x 700; by hand with the real AI on the sample photo of a tree with presents, five pieces; `MatDoc.test.ts`, `maskOps.test.ts`. Not split up: what a word search finds.
 
-**NFR-NEW-1 · Selecting in a photo is quick without an NVIDIA card** — *Met* · user
+**NFR-159 · Selecting in a photo is quick without an NVIDIA card** — *Met* · user
 
 - Such a computer uses small selection models (SAM 2.1 tiny, BiRefNet lite); one with an NVIDIA card keeps the large ones and the same shapes. The start asks before it fetches the small ones and names the size of what is missing.
 - Source: owner, 25 Dec: "it should also try out a different model for selecting in a photo for cut-out since the current one is too slow for any decent user experience", "it's super slow on the arm pc".
