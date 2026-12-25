@@ -26,6 +26,8 @@ Owner, 23 Dec 11:45: "I want you to wrap up stuff that isn't improving realism".
 
 **Parked:** new wild experiments (two have the owner's yes and come after this list), code reviews, faster tests, GUI work, hands films, refactoring, and all rows under Open that do not change how a card looks.
 
+**NOW: speed. Owner, 25 Dec 15:35: "Start performance optimizing", and right after: "It was slow on my arm pc".** That is the Snapdragon computer without an NVIDIA card, the one the owner uses Gluesday on. Measure first, worst first, and nothing in how a card looks may change. Only this is started; the rest below still waits.
+
 **NO NEW TASKS. Owner, 23 Dec about 23:25: "don't start any new tasks anymore. just let the current ones finnish".** Being finished: burnt edges, evening light in photos, dyed card, loose tips of glued pieces, cracks in crumpled print and the colour of old card, ink-jet drops (full test), and the PR for AI on ARM computers. Everything else in this file waits until the owner asks: hairs at torn edges, worn corners, copying the six real cards again, round 2 of the guessing game.
 
 **Left when the agents stopped** (23 Dec, waits until the owner asks):
