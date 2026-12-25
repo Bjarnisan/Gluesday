@@ -28,13 +28,10 @@ Rewritten 25 Dec from a check against the code and git (tests not run). The list
 
 | Branch | Part |
 |---|---|
-| `team/next-materials` | Realism, photos: roughness of green, blue, brown and yellow paper, watercolour paper like stone, white card and copy paper, foil, glitter and hot glue with no limit on bright light, the seam beside hot glue, grey board, pipe cleaner |
+| `team/next-thread` | Thread, wool and string that look real, then pipe cleaners (`team/next-pipe`) |
 | `team/next-glue-meet` | Hot glue where it meets paper (GLU-165), quick and slow agree (GLU-164), glue with a piece on it near an edge (GLU-168) |
-| `team/next-look` | Photos and 3D paper: pieces across a torn card edge (CUT-199), creases a piece really got (DOC-168), then crushed and off-square corners of pieces |
 | `team/next-small` | The small faults, and "Duplicate" that explains itself |
 | `team/next-burnt` | Realism: burnt card edges, hearts and pieces that follow the straight cut line, cracks, flaps, flakes and ash, curl in 3D paper, char in photos; crumpled and old paper, also in 3D paper |
-
-Felt and stitches in photos (off hold, the same words) come last on `team/next-materials`. The silver by a window is done there (c5d76d5a). Pipe cleaners follow on `team/next-pipe`.
 
 Thread realism (owner, 25 Dec about 21:15): "Can you also work on thread realism? You can look at knitting videos". On `team/next-thread`, before the pipe cleaners: every kind of thread (stitches, seams, yarn, cord, string), measured against frames from knitting and sewing videos (references stay out of the repo).
 
@@ -66,10 +63,11 @@ In order: what makes the finished card look more real, then faults, then ease of
 | Hot glue where it meets paper (GLU-165). "The transition from glue to green paper and glue to cutout looks wrong". "Try to find more samples of hot glue on paper as well since materials matter". The paper kind is not handed to the glue, and the result was not compared with real photos. | glue/hotSim/free.ts, press.ts, raytrace/shape/onGlue.ts | middle | Glue that looks stuck to that paper |
 | The quick hot glue and the slow one differ, most at Daycare (GLU-164, target 0.9 at every level). | glue/hotSim/stroke.ts, quickMatch.test.ts | middle | The photo shows what was seen while working |
 | Glue with a piece on it, near or across an edge, keeps the older bead (GLU-168); the press knows level paper only. | glue/hotSim/press.ts, over.ts | large | Pieces glued across pieces look right |
-| Corners of pieces are never off square; knocked corners and bends are not in Standard, and the bends are faint in 3D paper (CUT-NEW-1). Off-square corners need a version mark. | cut, three/scene3d | middle | Less "too perfect" (a guessing-game reason) |
+| Corners of pieces are never off square; knocked corners and bends are not in Standard, and the bends are faint in 3D paper (CUT-211). Off-square corners need a version mark. | cut, three/scene3d | middle | Less "too perfect" (a guessing-game reason) |
 | The better ray traced picture is not yet clearly better (RND-186). "Can you up the ray tracing quality. I'd rather spend 5-10 minutes to get something a lot better". | raytrace/photo | large | A final picture worth the wait |
 | Evening photos: a few light specks on the back page of a standing card; lens tint and colour noise never compared with real photos. | raytrace/photo/camera.ts, wgsl.ts | small | Cleaner dark places |
 | Scissors: holes too round, no long roughing cuts (CUT-015); the Roughness slider does not widen burnt and some other outlines (SKL-70). Needs a version mark on saved cuts. | cut/snips.ts, cut/toolRegion.ts | middle | Cuts that look cut |
+| Blue tissue paper turns purple in 3D paper (seen 25 Dec). Knocked corners were not yet compared with real worn corners (CUT-211). | three | small | The colour one chose |
 | Shapes and lettering are shaded with another grain angle than they are cut with (PAP-35). Changes how saved cards are shaded. | cut/index.ts, render/Renderer.ts | small | Paper and edge agree |
 | Videos still to look for: a fold opening, paper lifting at a corner, crumpling and smoothing out, glitter on wet glue, burning edges, light on foil. "Is there anything else where we can find YouTube videos as reference?" (frames stay on this computer). | research | middle | Better targets for the work above |
 
@@ -131,6 +129,7 @@ In order: what makes the finished card look more real, then faults, then ease of
 
 ## Finished lately (25 Dec)
 
+- For the next version, on `team/round-5`: stitches by skill level, silver foil by a window, crumpled pieces fetched back from the desk, knocked corners. A piece over a torn edge is straight where the normal view draws the card straight (no table); this one also changes saved cards.
 - Evening light in photos: white paper white by lamp, softer and wider shadows, cleaner darks, foil keeps its folds, plain words in the photo window (`team/next-light`, 577ffb58).
 - Holes with a pin, awl, pencil or punch (key O).
 - Several pieces from one photo; a click takes away an unwanted part of a selection.

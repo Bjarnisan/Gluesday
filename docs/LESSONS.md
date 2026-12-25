@@ -170,7 +170,8 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - About half of the glued pieces lie flat. Most others have one soft fold. Only a few corners stand up, and those need a strong shadow.
 - Paper does not drape like cloth. It stays stiff, bends one way at a time, and gathers the rest in a narrow line.
 - Corners are a little worn, and not all exactly 90 degrees.
-- Crumpled paper: a few long straight folds, broad waves, small damage, and never the same pattern twice. Both players of the guessing game picked out our hard crumpled card.
+- A small piece crumpled and flattened again: short ridges that meet in knots and fade out, between faces of very uneven size. Ours had long ruled lines, which read as drawn (3 real photos, by eye).
+- A whole crumpled sheet: a few long straight folds, broad waves, small damage, and never the same pattern twice. Both players of the guessing game picked out our hard crumpled card.
 
 ### 3.4 Edges
 
@@ -291,3 +292,4 @@ the relatives in the same round.
 | Date | Changed |
 |---|---|
 | 25 Dec 2026 | Written, from all feedback and measurements so far |
+| 25 Dec 2026 | Crumpled pieces (3.3) |

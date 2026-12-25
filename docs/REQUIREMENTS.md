@@ -2161,7 +2161,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: owner's list after the guessing game: "Some of the corners are ruined while the paper in 1 is a bit too perfect".
 - Evidence: `app/src/raytrace/shape/outline.ts`. Test: `shape.test.ts`. Only photos, only the card itself; sizes by eye.
 
-**CUT-NEW-1 · A glued piece has a knocked corner now and then** — *Partly met* (owner: team/next-look) · user
+**CUT-211 · A glued piece has a knocked corner now and then** — *Partly met* (owner: team/next-look) · user
 
 - In a photo and in 3D paper a corner of a cut piece is now and then crushed (rounded, a little ragged, turned up) or bent up along a line, at most two on a piece: more often from a rough hand and from a card or piece that was handled much (Handling, Wrinkles), never from God-like or on what was never handled. 3D paper also has the bends of CUT-204 and CUT-208. Only pieces made from 25 Dec on (`layer.handV`); torn pieces, stickers and foam pads are as they were.
 - Source: owner after the guessing game: "Some of the corners are ruined while the paper in 1 is a bit too perfect".
