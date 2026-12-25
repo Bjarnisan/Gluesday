@@ -12,6 +12,7 @@ import {
   magicWand,
   maskBBox,
   paintLine,
+  partToRemove,
   pickCandidate,
   removeSpecks,
   resampleMask,
@@ -275,5 +276,29 @@ describe('maskOps', () => {
     expect(looseBitAt(m, 60, 10)).toBeNull(); // not selected
     expect(looseBitAt(disc(100, 100, 50, 50, 20), 50, 50)).toBeNull(); // only one piece
     expect(looseBitAt(m, -1, 200)).toBeNull();
+  });
+
+  it('partToRemove: the smallest sure outline under the click, cut to the selection, never more than half; else a round bite', () => {
+    const sel = disc(100, 100, 50, 50, 30); // area ~2830
+    const whole = disc(100, 100, 50, 50, 32).data; // the AI's "whole thing"
+    const arm = disc(100, 100, 75, 50, 10).data; // a part reaching out past the selection
+    const r = partToRemove(sel, [whole, arm], [0.9, 0.8], 75, 50);
+    expect(r.bite).toBe(false);
+    expect(r.part[50 * 100 + 75]).toBe(255);
+    expect(r.part[50 * 100 + 50]).toBe(0); // the middle stays
+    expect(r.part[50 * 100 + 84]).toBe(0); // outside the selection: never in it
+    // an unsure small outline is passed over; only the whole thing left -> a round bite, much less than half
+    const b = partToRemove(sel, [whole, arm], [0.9, 0.3], 75, 50);
+    expect(b.bite).toBe(true);
+    let n = 0, all = 0;
+    for (let i = 0; i < b.part.length; i++) {
+      if (b.part[i]) n++;
+      if (sel.data[i] >= 128) all++;
+    }
+    expect(n).toBeGreaterThan(0);
+    expect(n).toBeLessThan(all * 0.1);
+    expect(b.part[50 * 100 + 75]).toBe(255);
+    // an outline that does not contain the click is passed over too
+    expect(partToRemove(sel, [whole, arm], [0.9, 0.8], 30, 50).bite).toBe(true);
   });
 });

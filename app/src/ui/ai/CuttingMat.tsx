@@ -41,6 +41,7 @@ import {
   growMask,
   invertMask,
   looseBitAt,
+  partToRemove,
   maskBBox,
   pickCandidate,
   removeSpecks,
@@ -119,7 +120,8 @@ const DOUBLE_CLICK_MS = 500;
 /** Notes after a click took something away: they carry an Undo button. */
 const REMOVED_BIT = 'Removed that loose bit.';
 const REMOVED_PART = 'Took away the part you clicked.';
-const UNDO_NOTES = new Set([REMOVED_BIT, REMOVED_PART]);
+const REMOVED_BITE = 'Took away a round bit where you clicked (the AI saw no smaller part there).';
+const UNDO_NOTES = new Set([REMOVED_BIT, REMOVED_PART, REMOVED_BITE]);
 const WARMING_MSG = 'Warming up the AI — the first selection after starting takes a few seconds…';
 /** Said when a selection takes long. Only a computer with a graphics card for the AI can have it busy with another job. */
 const slowMsg = (warming: boolean): string => {
@@ -399,7 +401,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
       const single = s.points.length === 1 && !s.box && !s.text;
       // For a lone "this one" click, also fetch the salient-subject matte (once per photo) so the
       // whole object can win over SAM's favourite small part.
-      const wantPrior = single && s.points[0].label === 1 && s.mode !== 'subtract' && mattingOk;
+      const wantPrior = single && s.points[0].label === 1 && mattingOk;
       const priorP = wantPrior ? doc.subjectPrior(() => fetchSubjectMatte(doc)).catch(() => null) : Promise.resolve(null);
       const r = await segmentImage(
         { cacheKey: doc.aiCacheKey, blob: () => doc.workingBlob() },
@@ -427,13 +429,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
       const cands = masks.map((m) => m.data);
       const scores = r.scores.slice(0, limit);
       let chosen = 0;
-      if (single && cands.length > 1 && !isUnion && s.part) {
-        // taking a part away: the smallest outline the AI is fairly sure of (a branch, not the whole tree)
-        const areas = cands.map((c) => c.reduce((n, v) => n + (v >= 128 ? 1 : 0), 0));
-        const top = Math.max(...scores);
-        chosen = scores.indexOf(top);
-        for (let i = 0; i < cands.length; i++) if (areas[i] > 0 && scores[i] >= top * 0.6 && areas[i] < areas[chosen]) chosen = i;
-      } else if (single && cands.length > 1 && !isUnion) {
+      if (single && cands.length > 1 && !isUnion) {
         // don't hold the selection up for long if the matte is slow (first load)
         const prior = wantPrior ? await Promise.race([priorP, new Promise<null>((res) => setTimeout(() => res(null), 4000))]) : null;
         if (ctrl.signal.aborted || doc.session !== s) return;
@@ -454,6 +450,57 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
       if (cold) void refreshAiStatus(); // the chip leaves its "warming up" state
     }
   }, [doc, prepState, mattingOk]);
+
+  /**
+   * A click on a part of the selection: ask the AI about that one click alone (the selection going on is left out of it, so
+   * nothing else can come or go), and cut the part it finds out of what is selected now (partToRemove: at most half).
+   */
+  const removePartAt = async (p: { x: number; y: number }) => {
+    if (!doc) return;
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    setAiBusy(prepState === 'ready' ? 'Finding that part…' : 'The AI is looking at your photo…');
+    const slow = setTimeout(() => {
+      if (abortRef.current === ctrl) setAiBusy(slowMsg(modelWarming(getAiStatus().health, 'segment')));
+    }, 2500);
+    setAiError(null);
+    try {
+      const r = await segmentImage(
+        { cacheKey: doc.aiCacheKey, blob: () => doc.workingBlob() },
+        (prep) => ({ points: [[(p.x * prep.width) / doc.W, (p.y * prep.height) / doc.H]], labels: [1], multimask: true }),
+        { signal: ctrl.signal },
+      );
+      setPrepState('ready');
+      if (ctrl.signal.aborted) return;
+      const masks = await Promise.all(r.masks.slice(0, 3).map((b) => b64PngToMask(b, doc.W, doc.H)));
+      if (ctrl.signal.aborted) return;
+      const { part, bite } = partToRemove(doc.mask, masks.map((m) => m.data), r.scores.slice(0, 3), p.x, p.y);
+      let n = 0, all = 0;
+      for (let i = 0; i < part.length; i++) {
+        if (part[i]) n++;
+        if (doc.mask.data[i] >= 128) all++;
+      }
+      if (n < all * 0.001) {
+        setNote('Almost nothing came off there. To take away a thin edge, paint it off with the eraser (E).');
+        return;
+      }
+      op(bite ? 'Remove a round bit' : 'Remove a part', (d) => {
+        for (let i = 0; i < part.length; i++) if (part[i]) d.mask.data[i] = 0;
+      });
+      setNote(bite ? REMOVED_BITE : REMOVED_PART);
+    } catch (e) {
+      if (isAbort(e)) return;
+      setAiError(errorMessage(e));
+      if ((e as AiError).kind === 'offline') void refreshAiStatus();
+    } finally {
+      clearTimeout(slow);
+      if (abortRef.current === ctrl) {
+        abortRef.current = null;
+        setAiBusy(null);
+      }
+    }
+  };
 
   const onAiPoint = useCallback(
     (p: { x: number; y: number; label: 0 | 1 }, mods: Mods) => {
@@ -479,20 +526,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
           setNote(REMOVED_BIT);
           return;
         }
-        const cur = doc.session;
-        // the clicked spot came from the AI selection going on: tell the AI "not this bit"; otherwise select the part
-        // under the click and cut it away
-        const fromSession = !!cur && !cur.text && (cur.mode === 'replace' || (cur.mode === 'add' && cur.base[at] < 128));
-        doc.checkpoint('Remove a part');
-        if (fromSession) cur.points.push({ ...p, label: 0 });
-        else {
-          const ns = doc.startSession('subtract');
-          ns.part = true;
-          ns.points.push(p);
-        }
-        doc.changed(null);
-        setNote(REMOVED_PART);
-        void runSegment();
+        void removePartAt(p);
         return;
       }
       if (plain) {

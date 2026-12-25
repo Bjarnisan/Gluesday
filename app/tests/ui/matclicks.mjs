@@ -11,8 +11,8 @@
  *   - a click on a selected loose bit removes it at once, without asking the AI, and the note offers Undo (it works);
  *   - Ctrl+Z (keyboard) brings it back, Ctrl+Shift+Z takes it away again;
  *   - a click outside the selection, far away (the other ball), adds it;
- *   - a click on a part the selection going on found asks the AI with a "not this" point in the same selection, and takes it away;
- *   - a click on a part an earlier selection found takes away the part under the click (the AI's smaller outline), not the whole;
+ *   - a click on a part of the selection asks the AI about that click alone and takes away only the part under it (the AI's
+ *     smaller outline), not the whole ball; a click that adds afterwards does not bring it back;
  *   - the second click of a double-click on what was just selected does not take it away again;
  *   - the help line under the photo is not cut off.
  * --shot keeps a picture of the mat after the first click (for a usability check by someone who has not seen it).
@@ -181,7 +181,7 @@ try {
   check('the first answer brought a loose speck along (the stray bit to remove)', await selectedAt(page, SPECK.x, SPECK.y));
   if (SHOT) await page.screenshot({ path: SHOT });
 
-  // 1b. inside, on a part the selection going on found: "not this bit" in the same selection (a moment later: not a double-click)
+  // 1b. inside, on a part of the selection going on: the AI is asked about that click alone, and only that part goes
   await sleep(600);
   let n = segRequests.length;
   const bite0 = { x: BIG.x + 60, y: BIG.y };
@@ -189,12 +189,19 @@ try {
   await idle(page);
   await sleep(150);
   let last = segRequests[segRequests.length - 1];
-  check(`a click on the ball takes that part away (${await counts(page)})`, !(await selectedAt(page, bite0.x, bite0.y)) && (await selectedAt(page, BIG.x - 40, BIG.y)));
-  check('…by telling the AI "not this" in the same selection', segRequests.length === n + 1 && last.labels?.join(',') === '1,0', JSON.stringify(last?.labels));
+  check('a click on the ball takes the part under the click away, not the whole ball', !(await selectedAt(page, bite0.x, bite0.y)) && (await selectedAt(page, BIG.x - 40, BIG.y)) && (await selectedAt(page, SPECK.x, SPECK.y)));
+  check('…by asking the AI about that one click alone', segRequests.length === n + 1 && last.labels?.join(',') === '1', JSON.stringify(last?.labels));
   check(`…and the note offers Undo: "${await note(page)}"`, await mat.locator('.cm-note').getByRole('button', { name: /^Undo/ }).isVisible());
+  await sleep(600);
+  await clickAt(page, SMALL.x, SMALL.y);
+  await idle(page);
+  await sleep(150);
+  check('a click that adds afterwards adds on top: the part taken away stays away', (await selectedAt(page, SMALL.x, SMALL.y)) && !(await selectedAt(page, bite0.x, bite0.y)));
   await page.keyboard.press('Control+z');
   await sleep(200);
-  check('Ctrl+Z gives the part back', (await selectedAt(page, bite0.x, bite0.y)) && (await selectedAt(page, SPECK.x, SPECK.y)));
+  await page.keyboard.press('Control+z');
+  await sleep(200);
+  check('Ctrl+Z twice gives the part back', (await selectedAt(page, bite0.x, bite0.y)) && !(await selectedAt(page, SMALL.x, SMALL.y)) && (await selectedAt(page, SPECK.x, SPECK.y)));
 
   // 2. a click on the loose bit drops it at once, no AI
   n = segRequests.length;

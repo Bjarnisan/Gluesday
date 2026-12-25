@@ -38,8 +38,6 @@ export interface AiSession {
   picked?: number[];
   /** Instance labels (same order as candidates[1..]). */
   labels?: string[];
-  /** A click to take away a part of the selection: the smallest likely outline wins, not the whole object. */
-  part?: boolean;
 }
 
 /**
