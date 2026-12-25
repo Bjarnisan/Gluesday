@@ -1,0 +1,93 @@
+/** Holes of version 2: the paper itself, bent and torn. New holes have the mark, saved ones keep the look they had. */
+import { describe, expect, it } from 'vitest';
+import { normalizePokes, type Poke, type PokeTool } from '../../model/pokes';
+import { SKILL_LADDER } from '../../model/skill';
+import { COARSE, holeForm, liftMm, type FormPaper, type HoleForm } from '../form';
+import { outlineOf } from '../lightForm';
+import { makeHoles } from '../make';
+import { holeShape } from '../shape';
+import { shapeIn } from '../sheetOf';
+
+const GRAIN = { angle: 0.3, strength: 0.5 }, TOOLS: [PokeTool, number][] = [['pin', 0.9], ['awl', 2.2], ['pencil', 4.5], ['punch', 6]];
+const poke = (t: PokeTool, d: number, s: number, n: number): Poke => ({ x: 0, y: 0, d, t, s, n, f: 2 });
+const paper = (q: Poke, thickMm = 0.3): FormPaper => ({ thickMm, roomMm: thickMm + liftMm(q, thickMm), grain: GRAIN, fibreMm: 0.8, fuzz: 1 });
+const form = (q: Poke, thick = 0.3): HoleForm => holeForm(q, paper(q, thick), COARSE);
+const SEEDS = Array.from({ length: 24 }, (_, i) => (i + 1) * 48271);
+/** How far an outline is from a circle: the spread of its distance from its own middle, as a share. */
+function oval(ring: readonly (readonly [number, number])[]): number {
+  const cx = ring.reduce((v, p) => v + p[0], 0) / ring.length, cy = ring.reduce((v, p) => v + p[1], 0) / ring.length, r = ring.map(([x, y]) => Math.hypot(x - cx, y - cy)), m = r.reduce((a, b) => a + b, 0) / r.length;
+  return Math.sqrt(r.reduce((v, q) => v + (q - m) ** 2, 0) / r.length) / m;
+}
+
+describe('the form of a hole', () => {
+  it('is the same every time, and no two are alike', () => {
+    for (const [t, d] of TOOLS) {
+      const [a, b, c] = [form(poke(t, d, 0.5, 11)), form(poke(t, d, 0.5, 11)), form(poke(t, d, 0.5, 12))];
+      expect(a.front.pos).toEqual(b.front.pos);
+      expect(a.front.pos).not.toEqual(c.front.pos);
+    }
+  });
+
+  it('is made of numbers, stays over what the sheet lies on, and meets the flat sheet at its rim', () => {
+    for (const [t, d] of TOOLS) for (const { value } of SKILL_LADDER) for (const n of SEEDS.slice(0, 8)) {
+      const q = poke(t, d, value, n), p = paper(q), f = holeForm(q, p, COARSE);
+      for (const net of [f.front, f.back, f.side]) {
+        for (const v of net.pos) if (!Number.isFinite(v)) throw new Error(`${t} ${value} ${n}: not a number`);
+        for (let i = 2; i < net.pos.length; i += 3) expect(net.pos[i]).toBeGreaterThan(-Math.max(p.roomMm, 1.35 * p.thickMm + 0.05) - 1e-3);
+      }
+      for (let i = 0; i < f.front.cols; i++) expect(Math.abs(f.front.pos[3 * i + 2])).toBeLessThan(0.01);
+    }
+  });
+
+  it('every hole is open, about as wide as its tool', () => {
+    for (const [t, d] of TOOLS) for (const n of SEEDS) {
+      const ring = outlineOf(form(poke(t, d, 1, n)));
+      let area = 0;
+      ring.forEach(([x, y], i) => { const [u, v] = ring[(i + 1) % ring.length]; area += (x * v - u * y) / 2; });
+      const wide = 2 * Math.sqrt(Math.abs(area) / Math.PI);
+      expect(wide / d, `${t} ${n}`).toBeGreaterThan(0.6);
+      expect(wide / d, `${t} ${n}`).toBeLessThan(1.35);
+    }
+  });
+
+  it('a surer hand makes rounder holes, and even the best is no circle where a point went through', () => {
+    for (const [t, d] of TOOLS.slice(1, 3)) {
+      const of = (s: number): number => SEEDS.reduce((v, n) => v + oval(outlineOf(form(poke(t, d, s, n)))), 0) / SEEDS.length;
+      const [day, week, god] = [of(0), of(0.5), of(1)];
+      expect(day).toBeGreaterThan(week);
+      expect(week).toBeGreaterThan(god);
+      expect(god).toBeGreaterThan(0.01);
+    }
+  });
+
+  it('God-like: no dot hangs and nothing was pulled off, but there are fibres and the side is as high as the sheet', () => {
+    for (const n of SEEDS) {
+      const f = form(poke('punch', 6, 1, n)), last = 3 * (f.side.rows - 1) * f.side.cols;
+      expect(f.dot).toBeNull();
+      expect(oval(outlineOf(f))).toBeLessThan(0.012);
+      expect(f.fibres.length).toBeGreaterThan(0);
+      expect(f.side.pos[2] - f.side.pos[last + 2]).toBeGreaterThan(0.24);
+    }
+  });
+
+  it('sheets that one push went through tear each in their own way', () => {
+    const q = poke('awl', 2.2, 0.5, 5);
+    expect(form(q).front.pos).not.toEqual(form({ ...q, o: 1 }).front.pos);
+  });
+});
+
+describe('the mark', () => {
+  it('new holes have it, and it is kept when a card is read', () => {
+    const [q] = makeHoles([[100, 100]], { tool: 'awl', mm: 2, gapMm: 2, skill: 1, seed: 3, dpi: 300 });
+    expect(q.f).toBe(2);
+    expect(normalizePokes({ v: 1, list: [{ ...q, o: 1 }] })?.list[0]).toMatchObject({ f: 2, o: 1 });
+  });
+
+  it('a hole without it is drawn as it always was', () => {
+    for (const [t, d] of TOOLS) {
+      const { f: _f, ...old } = poke(t, d, 0.25, 99);
+      expect(normalizePokes({ v: 1, list: [old] })?.list[0]).not.toHaveProperty('f');
+      expect(shapeIn(old, GRAIN)).toEqual(holeShape(old, GRAIN));
+    }
+  });
+});

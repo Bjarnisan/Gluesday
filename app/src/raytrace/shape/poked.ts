@@ -1,9 +1,10 @@
 /**
  * Poked and punched holes as real paper (docs/HOLES.md, holes of version 2). The card comes here whole (holes/whole.ts). Round every hole a round patch is
  * cut out of the sheet, and the form of the hole (holes/form.ts) is put in: the same paper with the same print, bent, torn and with loose fibres. What is
- * painted on the sheet (films: ink, tape, marks) goes down with it. Runs on the finished scene of a card that lies flat, before it is folded or stood up.
+ * painted on the sheet (films: ink, tape, marks) goes down with it. Neighbours share the sheet: each has the paper up to a straight line between them, and
+ * their dents add up there. Runs on the finished scene of a card that lies flat, before it is folded or stood up.
  */
-import { holeForm, normalsOf, type FormDetail, type HoleForm, type Net } from '../../holes/form';
+import { COARSE, holeForm, normalsOf, type FormDetail, type HoleForm, type Limit, type Net } from '../../holes/form';
 import type { PlacedHole, PlacedHoles } from '../../holes/whole';
 import { mulberry32 } from '../../util/random';
 import { paleFibres } from '../materials';
@@ -16,10 +17,10 @@ const MOST = 1_600_000;
 /** The patch goes on under the sheet round it by this share, and lies this much inside it there, mm. */
 const UNDER = 0.03, SUNK = 0.0015;
 /** Sides of the round hole that is cut out for a patch. */
-const SIDES = 40;
+const SIDES = 96;
 const FIBRE_MM = 0.012;
 /** So many shades of graphite. */
-const GREYS = 6;
+const GREYS = 24;
 
 /** Farther than this from its middle a hole does nothing, mm. */
 const REACH = (h: PlacedHole): number => (2 * h.poke.d + 3.2) * Math.max(Math.hypot(h.m[0], h.m[1]), Math.hypot(h.m[2], h.m[3]));
@@ -44,6 +45,23 @@ function* nearOf(meshes: readonly RtMesh[], spots: readonly (readonly [number, n
     if (far.length) out.push({ ...m, indices: Uint32Array.from(far) });
     const pick = (A: Float32Array, by: number): Float32Array => { const o = new Float32Array(had.length * by); had.forEach((v, n) => { for (let k = 0; k < by; k++) o[by * n + k] = A[by * v + k]; }); return o; };
     out.push({ ...m, positions: pick(P, 3), normals: pick(m.normals, 3), ...(m.uvs ? { uvs: pick(m.uvs, 2) } : {}), indices: Uint32Array.from(near) });
+  }
+  return out;
+}
+
+/** The holes of one sheet that are so near that they share its paper: where the line between two of them runs (n · p <= c, from the middle of the first), mm. */
+interface Side { of: number; nx: number; ny: number; c: number }
+function sidesOf(all: readonly { id: string; h: PlacedHole }[], i: number): Side[] | null {
+  const { id, h } = all[i], out: Side[] = [];
+  for (const [k, o] of all.entries()) {
+    if (k === i || o.id !== id) continue;
+    const x = o.h.x - h.x, y = o.h.y - h.y, D = Math.hypot(x, y);
+    if (D > REACH(h) + REACH(o.h)) continue;
+    // (two on one spot: the wider one, or the first)
+    if (D < 0.05) { if (o.h.poke.d > h.poke.d || (o.h.poke.d === h.poke.d && k < i)) return null; continue; }
+    const c = D / 2 + (h.poke.d ** 2 - o.h.poke.d ** 2) / (8 * D);
+    if (c <= 0) return null;
+    out.push({ of: k, nx: x / D, ny: y / D, c });
   }
   return out;
 }
@@ -133,23 +151,37 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
     return i;
   };
   // (from the top down: a film has to know which sheet it lies on)
-  for (const { id, h } of all) {
+  const first = meshes.slice(), dents = new Map<number, HoleForm>();
+  for (const [index, { id, h }] of all.entries()) {
     yield;
+    const sides = sidesOf(all, index);
     const M = h.m, det = M[0] * M[3] - M[1] * M[2];
     const near = (m: RtMesh, i: number, by: number): boolean => { const a = 3 * m.indices[i], b = 3 * m.indices[i + 1], c = 3 * m.indices[i + 2], P = m.positions; return Math.max(P[a], P[b], P[c]) > h.x - by && Math.min(P[a], P[b], P[c]) < h.x + by && Math.max(P[a + 1], P[b + 1], P[c + 1]) > h.y - by && Math.min(P[a + 1], P[b + 1], P[c + 1]) < h.y + by; };
     const face = (m: RtMesh, i: number): number => (m.normals[3 * m.indices[i] + 2] + m.normals[3 * m.indices[i + 1] + 2] + m.normals[3 * m.indices[i + 2] + 2]) / 3;
-    const top = new Ground(meshes), low = new Ground(meshes), wide = REACH(h);
+    const top = new Ground(first), low = new Ground(first), wide = REACH(h);
     let wall = -1;
     const mine = (m: RtMesh): boolean => m.layerId === id, filmy = (m: RtMesh): boolean => !!materials[m.material].film;
-    for (const [ix, m] of meshes.entries()) {
+    for (const [ix, m] of first.entries()) {
       if (!mine(m) || (filmy(m) && !h.film && id !== 'card' && !tapeLike(materials[m.material])) || materials[m.material].thicknessMm === FIBRE_MM || m.part === 'side') { if (mine(m) && m.part === 'side' && wall < 0) wall = m.material; continue; }
       if (id === 'card' && filmy(m)) continue;
       for (let i = 0; i < m.indices.length; i += 3) if (near(m, i, wide)) { const f = face(m, i); if (f > 0.5) top.add(ix, i); else if (f < -0.5) low.add(ix, i); }
     }
     const mid = top.at(h.x, h.y) ?? low.at(h.x, h.y);
-    if (!mid) continue;
+    if (!mid || !sides) continue;
     const under = low.at(h.x, h.y), taped = filmy(meshes[mid.from]), thick = taped ? 0.06 : Math.max(0.05, under ? mid.z - under.z : materials[meshes[mid.from].material].thicknessMm);
-    const back = h.poke.b === 1, form = holeForm(h.poke, { thickMm: thick, roomMm: Math.max(0, mid.z) * (back ? 3 : 1), grain: h.grain, fibreMm: h.fibreMm, fuzz: h.fuzz, film: h.film }, detailOf(h, share));
+    const back = h.poke.b === 1, paperOf = (o: PlacedHole) => ({ thickMm: thick, roomMm: Math.max(0, mid.z) * (o.poke.b === 1 ? 3 : 1), grain: o.grain, fibreMm: o.fibreMm, fuzz: o.fuzz, film: o.film });
+    // (lines between neighbours, in the frame of this hole; a hair too far, so that the two patches surely meet)
+    const cell = sides.map((s) => [M[0] * s.nx + M[2] * s.ny, M[1] * s.nx + M[3] * s.ny, s.c + 0.006] as const);
+    const limit: Limit | undefined = cell.length ? (a) => { let v = 1e9; for (const [x, y, c] of cell) { const d = x * Math.cos(a) + y * Math.sin(a); if (d > 1e-6) v = Math.min(v, c / d); } return v; } : undefined;
+    const form = holeForm(h.poke, paperOf(h), detailOf(h, share), limit);
+    const near2 = sides.map((s) => {
+      const o = all[s.of].h, det2 = o.m[0] * o.m[3] - o.m[1] * o.m[2];
+      let f = dents.get(s.of);
+      if (!f) dents.set(s.of, (f = holeForm(o.poke, paperOf(o), COARSE)));
+      const { dent } = f, way = o.poke.b === 1 ? -1 : 1;
+      return (x: number, y: number): number => { const X = x - o.x, Y = y - o.y; return way * dent((o.m[3] * X - o.m[1] * Y) / det2, (o.m[0] * Y - o.m[2] * X) / det2); };
+    });
+    const others = (x: number, y: number): number => { let z = 0; for (const f of near2) z += f(x, y); return z; };
     const world = (x: number, y: number): [number, number] => [h.x + M[0] * x + M[1] * y, h.y + M[2] * x + M[3] * y];
     /** Heights of the form over the face of this sheet that is up. */
     const up = (z: number): number => (back ? -z - thick : z);
@@ -159,14 +191,15 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
         const [sx, sy] = world(n.was[2 * i], n.was[2 * i + 1]), s = on.at(sx, sy) ?? other.at(sx, sy), [x, y] = world(n.pos[3 * i], n.pos[3 * i + 1]);
         spots.push(s);
         w.pos[3 * i] = x; w.pos[3 * i + 1] = y;
-        w.pos[3 * i + 2] = (s?.z ?? mid.z + dz) + up(n.pos[3 * i + 2]) - dz + (i < n.cols ? sunk : 0);
+        const flat = (s?.z ?? mid.z + dz), way = others(sx, sy);
+        w.pos[3 * i + 2] = Math.max(way ? Math.min(0.01, flat) : -1e9, flat + up(n.pos[3 * i + 2]) - dz + way + (i < n.cols ? sunk : 0));
       }
       const nor = normalsOf(w);
       if (det < 0) for (let i = 0; i < nor.length; i++) nor[i] = -nor[i];
       return { pos: w.pos, nor, spots };
     };
     // the round hole for the patch
-    const R = form.reach * (1 - UNDER), poly = Array.from({ length: SIDES }, (_, i) => { const a = ((det < 0 ? SIDES - i : i) / SIDES) * 2 * Math.PI; return world(R * Math.cos(a), R * Math.sin(a)); });
+    const poly = Array.from({ length: SIDES }, (_, i) => { const a = ((det < 0 ? SIDES - i : i) / SIDES) * 2 * Math.PI, R = Math.min(form.reach * (1 - UNDER), limit?.(a) ?? 1e9); return world(R * Math.cos(a), R * Math.sin(a)); });
     const box: [number, number, number, number] = [Math.min(...poly.map((p) => p[0])), Math.min(...poly.map((p) => p[1])), Math.max(...poly.map((p) => p[0])), Math.max(...poly.map((p) => p[1]))];
     /** Only paper: what of a sheet has no way through stays. */
     const put = (l: Laid, n: Net, facing: 1 | -1, materialOf: (tri: readonly [number, number, number]) => number, part?: RtMesh['part'], whole = true, films?: { lift: (x: number, y: number) => Spot | null; mesh: RtMesh; under: boolean }): void => {
@@ -190,7 +223,7 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
         if (!list) byMat.set(k, (list = []));
         list.push(a, b, c);
       };
-      for (let j = 0; j + 1 < n.rows; j++) for (let i = 0; i < n.cols; i++) { const i1 = (i + 1) % n.cols, a = j * n.cols + i, b = j * n.cols + i1; tri(a, a + n.cols, b); tri(b, a + n.cols, b + n.cols); }
+      for (let j = 0; j + 1 < n.rows; j++) for (let i = 0; i < n.cols; i++) { const i1 = (i + 1) % n.cols; if (form.gone && n.cols === form.gone.length && (form.gone[i] || form.gone[i1])) continue; const a = j * n.cols + i, b = j * n.cols + i1; tri(a, a + n.cols, b); tri(b, a + n.cols, b + n.cols); }
       for (const [material, list] of byMat) meshes.push({ positions: pos, normals: nor, uvs: uv, indices: Uint32Array.from(list), material, layerId: films ? films.mesh.layerId : id, ...(part ? { part } : {}) });
     };
     // which face is where: seen from behind, the back of the form is up
@@ -199,12 +232,12 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
     const S = lay(form.side, top, low, back ? -thick : 0, 0);
     void S;
     // films over this sheet, and what else hangs together with it, before it is cut
-    const count = meshes.length, over: { mesh: RtMesh; at: Ground; under: boolean }[] = [];
+    const count = first.length, over: { mesh: RtMesh; at: Ground; under: boolean }[] = [];
     for (let ix = 0; ix < count; ix++) {
-      const m = meshes[ix], film = filmy(m);
+      const m = first[ix], film = filmy(m);
       if (!film || (mine(m) && taped)) continue;
       if (!mine(m) && holes.has(m.layerId ?? '') && m.layerId !== 'card') continue;
-      const g = new Ground(meshes), under2 = !!materials[m.material].film!.under;
+      const g = new Ground(first), under2 = !!materials[m.material].film!.under;
       let zs = 0, n = 0;
       for (let i = 0; i < m.indices.length; i += 3) if (near(m, i, wide)) { g.add(ix, i); zs += m.positions[3 * m.indices[i] + 2]; n++; }
       // (it lies on this very sheet, not on one above or below it)
@@ -213,7 +246,7 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
       if (Math.abs(z - mid.z) > 0.09 && !mine(m)) continue;
       over.push({ mesh: m, at: g, under: under2 });
     }
-    const cuts = new Set<number>([...over.map((o) => meshes.indexOf(o.mesh))]);
+    const cuts = new Set<number>([...over.map((o) => first.indexOf(o.mesh))]);
     for (let ix = 0; ix < count; ix++) {
       const m = meshes[ix];
       if (!mine(m) && !cuts.has(ix)) continue;
@@ -248,7 +281,7 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
         }
         put(lay(dot.side, top, low, back ? -thick : 0, 0), dot.side, flip as 1 | -1, () => core, 'side');
       }
-      const loose = hairsOf(form, (x, y, z) => { const [X, Y] = world(x, y), s = top.at(X, Y) ?? low.at(X, Y); return [X, Y, (s ? s.z : mid.z) + up(z)]; }, M, back);
+      const loose = hairsOf(form, (x, y, z) => { const [X, Y] = world(x, y), s = top.at(X, Y) ?? low.at(X, Y); return [X, Y, (s ? s.z : mid.z) + up(z) + others(X, Y)]; }, M, limit);
       if (loose) meshes.push({ ...loose, material: tone(torn, 'fibre', () => ({ thicknessMm: FIBRE_MM })), layerId: id });
     }
   }
@@ -257,13 +290,13 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
 
 const tapeLike = (m: RtMaterial): boolean => m.film !== undefined;
 
-function hairsOf(form: HoleForm, to: (x: number, y: number, z: number) => [number, number, number], m: M2, back: boolean): RtMesh | null {
+function hairsOf(form: HoleForm, to: (x: number, y: number, z: number) => [number, number, number], m: M2, limit?: Limit): RtMesh | null {
   if (!form.fibres.length) return null;
   const s = new Soup();
   for (const f of form.fibres) {
     const rnd = mulberry32(f.seed), [x, y, z] = to(f.x, f.y, f.z), dx = m[0] * f.dx + m[1] * f.dy, dy = m[2] * f.dx + m[3] * f.dy, l = Math.hypot(dx, dy) || 1;
-    void back;
-    hair(s, x, y, Math.max(0.01, z), dx / l, dy / l, f.long, f.r, rnd, 1.6);
+    if (limit && Math.hypot(f.x, f.y) > limit(Math.atan2(f.y, f.x))) continue;
+    hair(s, x, y, Math.max(0.01, z), dx / l, dy / l, f.long, f.r, rnd, 2.8);
   }
   return s.mesh();
 }

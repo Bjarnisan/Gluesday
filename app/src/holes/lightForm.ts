@@ -104,30 +104,32 @@ export function formStamp(q: Poke, f: HoleForm, ring: readonly Vec2[], roomMm: n
     }
     return s;
   };
-  const DIRS = 8, sky = (x: number, y: number, z: number): number => {
+  const DIRS = 6, FAR = [0.1, 0.28, 0.7, 1.6], sky = (x: number, y: number, z: number): number => {
     let s = 0;
     for (let d = 0; d < DIRS; d++) {
       const a = ((d + 0.5) / DIRS) * 2 * Math.PI, c = Math.cos(a), e = Math.sin(a);
       let most = 0;
-      for (const t of [0.07, 0.18, 0.4, 0.85, 1.7]) { const r = t * Math.max(0.5, f.r), v = at(x + c * r * K, y + e * r * K) - z; if (v > most * r) most = v / r; }
+      for (let q = 0; q < FAR.length; q++) { const r = FAR[q] * Math.max(0.5, f.r), v = at(x + c * r * K, y + e * r * K) - z; if (v > most * r) most = v / r; }
       s += 1 / (1 + most * most);
     }
     return s / DIRS;
   };
   const lit = new Float32Array(n), core = new Float32Array(n), shade = new Float32Array(n), full = Math.hypot(1, STEEP), flat = STEEP / full;
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    let L = 0, C = 0, S = 0, got = 0, gaps = 0;
+    let L = 0, C = 0, S = 0, got = 0, gaps = 0, skyAt = -1, hidAt = 0, inAt = -1;
     for (let b = 0; b < by; b++) for (let a = 0; a < by; a++) {
       const x = i * by + a, y = j * by + b, o = y * W + x, z = high[o];
       if (z === NONE) {
-        const s = 1 - (ROUND * sky(x, y, deep) + (1 - ROUND) * (1 - hidden(x, y, deep)));
-        S += s; gaps++;
+        // (light changes slowly down there: once for every texel)
+        if (inAt < 0) inAt = 1 - (ROUND * sky(x, y, deep) + (1 - ROUND) * (1 - hidden(x, y, deep)));
+        S += inAt; gaps++;
         continue;
       }
       got++;
-      if (z === 0 && nz[o] > 0.9999) { L += 1; continue; }
+      if (is[o] === Is.Face && Math.abs(z) < 0.02 && nz[o] > 0.99995) { L += 1; continue; }
+      if (skyAt < 0) { skyAt = z > -0.015 && up > 0 ? 1 : sky(x, y, z); hidAt = z > -0.015 && up > 0 ? 0 : hidden(x, y, z); }
       const direct = Math.max(0, (nx[o] * lx + ny[o] * ly + nz[o] * STEEP) / full) / flat;
-      let v = ROUND * sky(x, y, z) * (0.5 + 0.5 * Math.max(0, nz[o])) + (1 - ROUND) * Math.min(1.5, direct) * (1 - hidden(x, y, z));
+      let v = ROUND * skyAt * (0.5 + 0.5 * Math.max(0, nz[o])) + (1 - ROUND) * Math.min(1.5, direct) * (1 - hidAt);
       // (light goes through a torn edge and round in it)
       if (is[o] === Is.Core) v = 0.12 + 0.88 * v;
       v *= 1 - 0.72 * dirt[o];
