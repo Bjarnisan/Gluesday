@@ -15,6 +15,7 @@ const state = (past: ReturnType<typeof e>[], future: ReturnType<typeof e>[], o: 
   past,
   future,
   savedName: 'Family',
+  dirty: false,
   loaded: { seq: 1, at: 100, kind: 'open', fileName: null, offset: 0, steps: 0 },
   ...o,
 });
@@ -94,5 +95,15 @@ describe('the crash step marker (what the crash note plans from)', () => {
     const m = nextMarker(state(past, [], { savedName: null }), state(past, [], { savedName: 'Saved as' }), old, 800)!;
     expect(m.savedName).toBe('Saved as');
     expect(m.did).toEqual(old.did);
+  });
+
+  it('an edit that only grows the last step after a save still marks the card as changed', () => {
+    const past = [a];
+    const clean = state(past, [], { dirty: false });
+    const written = nextMarker(null, clean, null, 100)!;
+    expect(written.unsaved).toBe(false);
+    const m = nextMarker(clean, state(past, [], { dirty: true }), written, 900)!;
+    expect(m.unsaved).toBe(true);
+    expect(nextMarker(state(past, [], { dirty: true }), state(past, [], { dirty: true }), m, 950)).toBeNull();
   });
 });

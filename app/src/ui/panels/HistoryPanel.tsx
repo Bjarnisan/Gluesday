@@ -8,7 +8,7 @@
 import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useStore } from '../../state/store';
-import { Panel, PaperSelect } from '../kit';
+import { Panel, PaperSelect, Toggle } from '../kit';
 import { usePaneStore } from './paneActive';
 import type { Project } from '../../model/types';
 import type { HistoryEntryV2 } from '../../project/history/format';
@@ -84,10 +84,7 @@ export function HistoryPrefsControls(props: { prefs: HistoryPrefs; onSteps: (n: 
           options={FILE_HISTORY_STEP_CHOICES.map((n) => ({ value: String(n), label: n === 0 ? 'Off' : `${n} steps` }))}
         />
       </label>
-      <label className="hist-pref">
-        <input type="checkbox" checked={props.prefs.keepRemovedPictures} onChange={(e) => props.onKeepRemoved(e.target.checked)} />
-        <span>Also keep photos you removed, so removing them can be undone</span>
-      </label>
+      <Toggle label="Also keep photos you removed, so removing them can be undone" checked={props.prefs.keepRemovedPictures} onChange={props.onKeepRemoved} />
       <p className="hist-note">Applies to saved files. A kept photo travels with the file (up to 8 MB).</p>
     </div>
   );

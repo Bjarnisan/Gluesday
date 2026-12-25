@@ -108,6 +108,9 @@ export function crashNoteCopy(info: CrashNoteInfo, now: number = Date.now()): Cr
   const at = clockTime(info.stoppedAt, now);
   const earlierLabel = info.earlier ? `Restore the earlier copy (from ${clockTime(info.earlier.savedAt, now)})` : '';
   const name = info.card?.name ?? info.sessionCard?.name ?? info.savedCard ?? info.earlier?.name ?? null;
+  // the autosave is written 2.5 s after a change: the last change can be missing from the copy (and from the saved card)
+  const notCopied = !!info.steps?.lastNotAutosaved;
+  const changedAfterSave = info.unsaved ?? notCopied;
   const extra = { earlierLabel, detail: lastChangeText(info), withoutLabel: withoutText(info), withoutLeads: !!info.steps?.without && info.steps.recommendWithout };
   switch (variant) {
     case 'loop':
@@ -129,14 +132,14 @@ export function crashNoteCopy(info: CrashNoteInfo, now: number = Date.now()): Cr
       return {
         variant,
         title: 'Gluesday closed unexpectedly',
-        text: `Last time, Gluesday stopped at ${at} while you were working on ${quoted(info.card!.name)}. Your card was ${autosavedBefore(info.card!.savedAt, info.stoppedAt)} (${pieces(info.card!.layers)}).`,
+        text: `Last time, Gluesday stopped at ${at} while you were working on ${quoted(info.card!.name)}. Your card was ${autosavedBefore(info.card!.savedAt, info.stoppedAt)} (${pieces(info.card!.layers)}).${notCopied ? ' Your last change came after that and is not in it.' : ''}`,
         ...extra,
       };
     case 'saved':
       return {
         variant,
         title: 'Gluesday closed unexpectedly',
-        text: `Last time, Gluesday stopped at ${at} while you were working on ${quoted(info.sessionCard?.name ?? info.savedCard!)}. It was saved, so nothing was lost.`,
+        text: `Last time, Gluesday stopped at ${at} while you were working on ${quoted(info.sessionCard?.name ?? info.savedCard!)}. ${changedAfterSave ? 'You changed it after saving, and those changes were not copied in time. The saved card is as you last saved it.' : 'It was saved, so nothing was lost.'}`,
         ...extra,
       };
     case 'file': {

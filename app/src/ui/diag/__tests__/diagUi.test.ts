@@ -62,6 +62,16 @@ describe('crash note wording (step 1)', () => {
     expect(earlier.text).toBe('Last time, Gluesday stopped at 21:42 while you were working on “Old”. An earlier autosave of the card was kept (1 piece).');
   });
 
+  it('a change after the save or the autosave is not called saved', () => {
+    const gone = crashNoteCopy(info({ card: null, savedCard: 'Saved one', unsaved: true }), NOW).text;
+    expect(gone).not.toMatch(/nothing was lost/);
+    expect(gone).toMatch(/You changed it after saving/);
+    expect(crashNoteCopy(info({ card: null, savedCard: 'Saved one', unsaved: false }), NOW).text).toMatch(/nothing was lost/);
+    const steps = { lastNotAutosaved: { action: 'edit' as const, label: 'Move', at: T(21, 41, 59) } } as NonNullable<CrashNoteInfo['steps']>;
+    expect(crashNoteCopy(info({ steps }), NOW).text).toMatch(/Your last change came after that and is not in it\.$/);
+    expect(crashNoteCopy(info(), NOW).text).not.toMatch(/last change/);
+  });
+
   it('step 2 asks the brief\'s question', () => {
     expect(`${ASK_LOG_QUESTION} ${ASK_LOG_WHY}`).toBe('Do you want to view the log file? It shows what happened, so the crash can be fixed.');
   });

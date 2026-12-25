@@ -73,18 +73,18 @@ After those: copying the six real cards again, then round 2 of the guessing game
 - DONE 24 Dec: Burnt holes (team/ray-shape-burnt-2 acb21b50, tested on main 24b7c44b, not in main; writing one new burn takes 0.3 s instead of 0.02 s, look at that first: uneven and curling, as the owner asked on 23 Dec): WAITS for the owner's yes to five changed test limits, asked in chat 24 Dec. Left: cracks, flaps, hanging flakes and an ash line, the burnt card edge follows a straight line, char too dark in photos, folded pages and burnt pieces do not curl in 3D paper, a hole in the very middle of a card is the same left and right.
 - What was done to the burnt holes before they went in, 24 Dec: writing a burn looks only where something burnt (the maps are the same byte for byte, 5 to 10 times faster); the card that shows through a hole in a glued piece is brown again (it had come out white). Five test limits changed with the owner's yes: burntRim char within 0.3 mm (was 0.4), pale cut side from 0.2 mm (0.4), marks checked at 0.5 mm (0.9), lightest char 0.03 linear (0.02); burntFolded char underneath up to 6 mm (1.5).
 - Left on burnt paper, not started: burnt card edges, heart and pieces still follow the straight cut line; cracks, hanging flaps and grey ash; curl in 3D paper for the pages of a folded card and for burnt pieces; char in photos darker than real.
-- tests/burn/burnRim.mjs --check says PALE on a torn and a heart card with a top fold (runs of 15 and 13, limit 12), the torn one also in the version before (15). Looked at: it is the brown slope on the page behind, seen past the black rim, not a pale rim. The check should tell those apart; its limit stays.
+- DONE 25 Dec (team/next-fixes): tests/burn/burnRim.mjs --check took a brown slope on the page behind for a pale rim. It tells them apart now, limits unchanged; torn and heart with a top fold pass (longest run 3).
 - Ink-jet print made of drops: done and in main (6e96eb96), not on GitHub yet.
 
 **Next version after 1.0.0** (found 23 Dec while making the release, none of it stops anybody):
 
-- The note after a crash says "It was saved, so nothing was lost" also when something was changed after the save. A change of the last 2.5 seconds is not in the automatic copy; the note should say so.
+- DONE 25 Dec (branch team/next-fixes): the note after a crash said "It was saved, so nothing was lost" also when something had changed after the save. It now says the change after the save or automatic copy is not in it (tests; not walked through with a real crash).
 - DONE, in main, not on GitHub yet: films in ray tracing could keep an old card outline (3eb7a57d). Burn marks on more than one page of a folded card were read through too: each page is painted with its own marks, no fault.
 - First install on a Windows ARM computer (the owner's): every part exists for it, the install itself is not tried by us.
-- DONE 24 Dec: owner, 23 Dec: "I asked the session on my machine to make a PR that enables some AI on ARM machines and let you know when it's done so you can merge it". Pull request 1 (4d92f126) is in main: on a new set-up on an ARM computer start.bat asks about AI selection and cut-out on the processor (first look at a photo 19 to 33 s, then under 1 s a click, up to 9 GB of memory). Picture making still needs an NVIDIA card. Left: a computer that is already set up without AI is not asked (its backend/.venv folder has to go first), the whole install on a new ARM computer, and the cutting mat in a browser there.
+- DONE 24 Dec: owner, 23 Dec: "I asked the session on my machine to make a PR that enables some AI on ARM machines and let you know when it's done so you can merge it". Pull request 1 (4d92f126) is in main: on a new set-up on an ARM computer start.bat asks about AI selection and cut-out on the processor (first look at a photo 19 to 33 s, then under 1 s a click, up to 9 GB of memory). Picture making still needs an NVIDIA card. A computer already set up without AI is now asked once too, and start.bat -Ai asks again (25 Dec, team/next-fixes; dry run only). Left: the whole install on a new ARM computer, and the cutting mat in a browser there.
 - DONE 24 Dec: owner: "can you merge this PR?" (pull request 2: phone photos in HEIC open). The helper turns them into JPEG with Windows' own decoder; New card, imports, paste, Refs, the advent calendar and "Turn a drawing into paper" all take them. Tried with upright, upside-down and lying HEICs: each comes out the right way up. Not tried: a computer without Windows' HEIF Image Extensions (it says what to install).
-- "Turn a drawing into paper": a yellow circle with a thick black outline became one dark grey piece; the green and brown shapes next to it kept their colour. Seen 24 Dec with a made-up drawing, has nothing to do with HEIC.
-- Pillow 13.0.0 and setuptools 78.1.0 in the Python lists have published security notices: look at which touch us and take newer versions. Found while checking pull request 1, older than it.
+- DONE 25 Dec (team/next-fixes): "Turn a drawing into paper" made a yellow circle in a thick black outline one dark grey piece; the soft edge of the line was taken for a brown pen.
+- Security notices, looked up 25 Dec. Pillow 13.0.0: one notice (CVE-2026-137940, ImageMath crash), no fixed version exists; we do not use ImageMath. setuptools 78.1.0: CVE-2025-47273 (PackageIndex download, fixed 78.1.1), CVE-2026-59890 (building source packages, fixed 83.0.0), GHSA-xmj3-9gf7-h52w (old wheel install, fixed 84.1.0); the running app uses none of these. torch 2.11.0 needs setuptools below 82, so 78.1.1 is the step to take: new hashes in requirements.lock.txt and requirements-arm.lock.txt, then install both lists on a test environment and run the AI once. Not done (nothing may be installed here).
 
 ## Running
 
@@ -385,16 +385,16 @@ After those: copying the six real cards again, then round 2 of the guessing game
 | Scissors at Weekend crafter and Master still read a little like a drawn outline; holes too round; no long straight roughing cuts; knife at Daycare looks torn instead of slipped | Not done (looked 25 Dec): outlines read well at Weekend and Master; 3 mm holes do come out round, which scissors cannot do; the knife at Daycare reads torn (fine ragged wobble and hairs) where a slipping blade leaves clean edges and long straight runs. Changing either needs a version mark on saved cuts and the old cutting kept. CUT; opt-in gates G4, G8, G10, G11 |
 | Copies: status texts, AI cut-out re-cut | CUT-108, CUT-110 |
 | Burn: char evenness read by a shader; laser side rendering | CUT |
-| Some cuts cross their own edge: 21 of 8,000 with torn, knife, folded, pinking and deckle, 1 of 18,000 with scissors, mostly Daycare and Kindergarten, often stencil letters | Old: the same ones with the strokes from before CUT-196 and without the safety net. Not looked into; nobody has reported seeing one |
+| Some cuts cross their own edge: 21 of 8,000 with torn, knife, folded, pinking and deckle, 1 of 18,000 with scissors, mostly Daycare and Kindergarten, often stencil letters | Old: the same ones with the strokes from before CUT-196 and without the safety net. Looked at 25 Dec (first 5,300 crowd cuts, Daycare and Kindergarten): 3 cases, each two separate parts of one letter lying over each other; no outline crosses itself and both fill as one. Left as they are: changing them changes how saved cards are cut |
 
 ### Rendering and looks
 
 | Item | Notes / row IDs |
 |---|---|
 | Linear light, high-zoom detail, third dimension of contact shadows for very thin paper | RND-065..067, RND-075, RND-136 |
-| Newspaper prints photos too dark | Check after the realism merge |
+| Newspaper prints photos too dark | Measured 25 Dec, not changed: on the same photo the middle tone is half as light as on glossy paper (0.149 against 0.298, linear light) and the lightest parts 0.347 against 0.651; show-through of the back print adds to the mud. Needs a photo of a real printed newspaper picture to aim at, and a version mark so saved cards keep their look |
 | Edge shadow tint not visible on flat or raised pieces | RND-173 |
-| VHS date stamp too large at the default | RND-095, S |
+| DONE 25 Dec (team/next-fixes): VHS date stamp too large at the default | It was more than half the width of a tall card; now the size a 4:3 picture gives it. Tapes saved before keep their size |
 
 ### Glue, glitter, tape, stickers
 
@@ -416,7 +416,7 @@ After those: copying the six real cards again, then round 2 of the guessing game
 | Item | Notes / row IDs |
 |---|---|
 | Card maker (one master skill and a mixer), interface that follows it | SKL-01..27, UI-34..40, UI-64..67. The first part (interface, cursors) is merged |
-| Paper controls, what is left: buttons of the cutting mat, crash notes and lightbox; one native checkbox in History; four card kinds that still move on hover; arrow keys on the mode switch | UI-01, 02, 06, 08, 10, 11, 14 |
+| Paper controls, what is left: the small custom buttons of the cutting mat (close crosses, tint swatches, links). 25 Dec (team/next-fixes): the History tick is cut paper, cards no longer move on hover, arrow keys work on the mode switch; the crash note already uses paper buttons | UI-01, 02, 06, 08, 10, 11, 14 |
 | Desk scraps in the exported picture (switch and renderer) | DOC-206, only if the owner wants it |
 | For keeps: a returned piece shows its damage, the torn scrap stays as a mark on the card | DOC-140, 169, 177 |
 

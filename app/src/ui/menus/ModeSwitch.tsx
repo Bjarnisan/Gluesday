@@ -5,6 +5,7 @@
  * chosen yet, the part for the derived mode is lit. Leaving "leaves no mark" while loose pieces are on the card asks first
  * (DOC-087/088). Also listens for the "tug" warning (a refused move) and says it on the status line.
  */
+import type * as React from 'react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useStore } from '../../state/store';
 import { EDIT_MODES, EDIT_MODE_NAME, EDIT_MODE_TIP, MOVE_QUESTION, TAPE_TUG_MESSAGE, TUG_MESSAGE, moveSentence, onTug, storedMode, type EditMode } from '../../state/mode';
@@ -156,6 +157,19 @@ const useNarrow = (): boolean =>
     () => false,
   );
 
+/**
+ * Arrow keys walk the answers. They only move: picking one changes the card (and may ask first), so that stays with Enter,
+ * Space or a click. The keys stop here, so they do not also nudge the selected piece.
+ */
+function arrowFocus(e: React.KeyboardEvent<HTMLElement>): void {
+  const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+  if (!step) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')];
+  all[(all.indexOf(e.target as HTMLElement) + step + all.length) % all.length]?.focus();
+}
+
 /** `shown` = the mode that is lit now (the chosen one, else the derived one). */
 export function ModeSwitch({ shown }: { shown: EditMode }) {
   useEffect(watchTugs, []);
@@ -177,13 +191,14 @@ export function ModeSwitch({ shown }: { shown: EditMode }) {
   }, [open]);
 
   const answers = (
-    <span className="pk-mode-switch" role="radiogroup" aria-label="Moving a stuck piece" data-testid="mode-switch">
+    <span className="pk-mode-switch" role="radiogroup" aria-label="Moving a stuck piece" data-testid="mode-switch" onKeyDown={arrowFocus}>
       {EDIT_MODES.map((m) => (
         <button
           key={m}
           type="button"
           role="radio"
           aria-checked={m === shown}
+          tabIndex={m === shown ? 0 : -1}
           className={`pk-mode-opt${m === shown ? ' on' : ''}`}
           title={EDIT_MODE_TIP[m]}
           data-testid={`mode-${m}`}
