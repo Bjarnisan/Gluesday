@@ -3155,14 +3155,14 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: raytrace/__tests__/greyBits.test.ts; a photo of grey board pieces seen at normal size.
 - Evidence: paper.ts `BIT_FROM`, surface.ts `bigBitsAt`. Seen 25 Dec beside the real sheet: bits show. Missing: the pale hairs of the real sheet hardly show.
 
-**RND-NEW-3 · In a photo green construction paper is calmer and yellow livelier, as real sheets are** — *Partly met* (owner: 25 Dec, realism) · deduced
+**RND-190 · In a photo green construction paper is calmer and yellow livelier, as real sheets are** — *Partly met* (owner: 25 Dec, realism) · deduced
 
 - From about 0.35 to 1.4 mm the green sheets of real photos vary less in light than ours did (about 1.8 times less) and the yellow ones more (about 1.4 times). Red, blue, brown and undyed paper are as before. The Standard and 3D paper views are as before.
 - Source: docs/BACKLOG.md "dyed card roughness"; references 03 rainbow tears, 08 collage and stacked sheets, 18 sheets on carpet, 24 shapes on a board (all real; their scales are estimates).
 - Check: raytrace/matter/__tests__/dyed.test.ts; photos of green and yellow pieces measured in octaves against the same sheets.
 - Evidence: nature.ts `dyedUneven`. Measured 25 Dec on three of our sheets a colour: green 0.7 to 1.4 mm from 2.3 to about 1.45 % (real 1.0 to 1.6), yellow from 0.45 to 0.55 % (real 0.56 to 0.63). Missing: only four sheets a colour, red, blue and brown have too few real sheets to say.
 
-**RND-NEW-4 · In a photo sewn thread is twisted thread that goes down into its holes** — *Partly met* (owner: 25 Dec, "the tasks on hold can be worked on now") · deduced
+**RND-191 · In a photo sewn thread is twisted thread that goes down into its holes** — *Partly met* (owner: 25 Dec, "the tasks on hold can be worked on now") · deduced
 
 - A sewn word and a seam are thread of two plies, stitch by stitch as in the other views, down into the needle holes at both ends. Burnt work and the back of the card stay the picture. Yarn is as before.
 - Source: docs/BACKLOG.md, felt and stitches; references 11 cross-stitched bookmark, 24 stitched tags (both real).
