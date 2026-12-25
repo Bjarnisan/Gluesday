@@ -193,6 +193,8 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - One sees it by its edge: a thin line that is bright towards the light and dark away from it, and comes and goes. Never an even dark ring.
 - It meets the paper steeply, at 30 to 60 degrees. A drop is 0.2 to 0.4 times as high as it is wide.
 - Shine is small and broken on small drops, and long on a line. It stays inside the glue.
+- Clear glue across an edge: a thin dark outline, small crisp white highlights, and the edge below seen soft and shifted (one photo with four blobs, stills from two videos). A flat, ragged shade under ours came from the light calculation, not from the glue's colour; milky glue only hid it.
+- Judge shine in a room with something to mirror. In an empty grey room any glue looks dull.
 - Squeezed-out glue is one round roll that touches both papers all the way, not a flat skirt.
 - Under a cut edge it climbs a little and unevenly.
 - A dried glue stick is nearly clear, and mostly seen as shine in low light. (No real picture of it yet.)
@@ -206,7 +208,10 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 
 ### 3.7 Kintsugi and holes
 
-Being measured now. This part is filled in when it is done.
+- **Kintsugi, shape** (about 20 real pieces): cracks run nearly straight with small sharp turns; three meet at a point with a small web of gold between them; bits that were lost are filled with solid gold. The line is 0.6 to 1.8 mm wide, and its widest place is 3 to 6 times its narrowest (5 pieces).
+- **Kintsugi, height:** a small round swell that runs out to nothing at the sides. No shadow, no gap. One side of the swell is a little darker; that is all.
+- **Kintsugi, colour** (eleven pieces): much darker and browner than "gold". Beside white it is a sixth to two fifths as bright; hue 33 to 40 degrees. Ours was as bright as the card itself or brighter, and one even yellow all along: that is what looks like plastic. Painting it brown is not enough either (that became caramel). Metal reads as metal by contrast: deep brown-gold where it turns away, bright specks where the grains catch the lamp, polished and dull patches.
+- Red-brown lacquer beside the gold is a hair of 0.1 to 0.2 mm, and mostly not there.
 
 ### 3.8 What nobody notices
 
@@ -299,3 +304,4 @@ the relatives in the same round.
 |---|---|
 | 25 Dec 2026 | Written, from all feedback and measurements so far |
 | 25 Dec 2026 | Crumpled pieces (3.3), hot glue across edges (2.3, 3.5), burnt paper (3.4), "before" pictures (part 2) |
+| 25 Dec 2026, late | Gold: height and colour (2.4, 3.7), clear glue across an edge (3.5) |
