@@ -4,6 +4,8 @@
  * (craftPass.ts) light it with the card's own light rig and march its heights for the shadows.
  */
 import { eyePair, type CraftSpec } from './model';
+import { goldSprite } from './gold';
+import { postSprite } from './postSprite';
 import { STITCH_MM } from './stitches';
 import { threadSprite } from './thread';
 import { pinSprite } from './pinSprite';
@@ -538,7 +540,7 @@ function resample(pathPx: [number, number][], ppm: number, step: number): [numbe
 
 /** Where yarn lies: the line of its middle, mm around its own origin, how high it stands off the card there, how thick it is (1: as thick as it says), and where
  *  glue came out beside it: at which point, in which direction, how much (0..1). */
-export interface YarnLine { pts: [number, number][]; lift: number[]; thin: number; glue?: { at: number; way: number; much: number }[] }
+export interface YarnLine { pts: [number, number][]; lift: number[]; thin: number; glue?: { at: number; way: number; much: number }[]; /** A thread: its last point is a cut end. */ fray?: boolean }
 
 /** The lines of a yarn (its bows are lines of their own), for who makes it another way (raytrace/shape/yarn.ts). `ppm`: px per mm of its path. */
 export function yarnLines(it: CraftSpec, ppm: number): YarnLine[] {
@@ -938,6 +940,10 @@ export function buildSprite(it: CraftSpec, pxPerMm: number, fine = 1): Sprite {
       return cotton(it, pxPerMm, fine);
     case 'pin':
       return pin(it, pxPerMm);
+    case 'gold':
+      return goldSprite(it, pxPerMm);
+    case 'post':
+      return postSprite(it, pxPerMm);
     case 'pins':
       return pinSprite(it.holes ?? [], pxPerMm);
     case 'thread':

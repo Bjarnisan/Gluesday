@@ -154,7 +154,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     if (!gel && M.wall > 0.0) { milk = 1.0 - exp(-M.free * max(0.0, deep - HOT_CLEAR)); own = mix(own, vec3f(0.97, 0.95, 0.88), 0.85); if (uv.y > 50.0) {
       // (a light line along the side of the lamp, wide enough to be seen of a thread as thin as a hair: the lamp in a polished rod is far narrower)
       let p = *o + *d * h.t; var l = vec3f(-0.4, -0.4, 0.8); if (P.lightCount > 0u && scn.lights[0].kind < 0.5) { l = normalize(scn.lights[0].center - p); }
-      milk = (THREAD_MILK + THREAD_LINE * smoothstep(0.8, 0.97, dot(nOut, normalize(l - *d)))) * mix(0.6, 1.3, ramp(0.25, 0.75, vnoise(p.xy * 0.22 + 31.0))); own = vec3f(0.95, 0.95, 0.93); touch_ = 0.0; } }
+      milk = (THREAD_MILK + max(0.0, uv.y - 99.0) * 0.01 + THREAD_LINE * smoothstep(0.8, 0.97, dot(nOut, normalize(l - *d)))) * mix(0.6, 1.3, ramp(0.25, 0.75, vnoise(p.xy * 0.22 + 31.0))); own = vec3f(0.95, 0.95, 0.93); touch_ = 0.0; } }
     cockled = 0.0; let at = (*o + *d * h.t).xy;
     if (!gel && M.seed > 0.0) {
       // white glue: its skin lies on the waves of the card. Where it is thin it sank in: the fibres stand in it, and it is hardly glossier than they are.

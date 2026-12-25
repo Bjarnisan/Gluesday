@@ -112,6 +112,7 @@ const PIECE_TEXTS: Record<string, Decision> = {
   '.paintSubject.of': 'carry',
   '.paintSubject.mask': 'carry',
   '.depositId': 'carry',
+  '.sheet': 'carry', // the creases of a trip through the post
   '.snow.id': 'carry',
   '.window.tissue': 'carry',
   '.look.glue.thread': 'carry',

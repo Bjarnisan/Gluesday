@@ -90,11 +90,13 @@ function liveWorker(): Worker | null {
   if (live || !canWork()) return live;
   try {
     live = newWorker('hot-glue');
-    live.onmessage = (e: MessageEvent<{ id: number; shape?: StrokeShape; pressed?: PressedGroup; error?: string }>) => {
+    live.onmessage = (e: MessageEvent<{ id: number; shape?: StrokeShape; pressed?: PressedGroup; shapes?: [string, StrokeShape][]; error?: string }>) => {
       const w = waiting.get(e.data.id);
       if (!w) return;
       waiting.delete(e.data.id); asked.delete(w.key); busy = false;
       if (e.data.pressed) keepOver(w.key, e.data.pressed);
+      // (the strokes it was laid from: the same glue once the piece under it is gone)
+      for (const [k, s] of e.data.shapes ?? []) if (!quick.has(k)) keep(quick, k, s, false);
       if (e.data.shape) keep(quick, w.key, e.data.shape, false);
       if (e.data.shape || e.data.pressed) { gen++; for (const fn of listeners) fn(); }
       pump();
@@ -122,6 +124,9 @@ export function quickShape(job: StrokeJob, wait = false): StrokeShape | undefine
   return undefined;
 }
 
+/** The best shape of a stroke that is there now; nothing is asked for. */
+export const knownShape = (job: StrokeJob): StrokeShape | undefined => slow.get(jobKey(job, 'slow')) ?? quick.get(jobKey(job));
+
 /** What each layer's glue over pieces was last seen as, and of which strokes. */
 const lastOver = new Map<string, { strokes: string; group: PressedGroup }>();
 /**
@@ -132,7 +137,8 @@ const lastOver = new Map<string, { strokes: string; group: PressedGroup }>();
  */
 export function quickOver(key: string, ask: OverAsk, wait = false, owner = '', strokes = '', fine?: () => OverJob | null): { group: PressedGroup; late?: boolean } | undefined {
   const seen = owner ? lastOver.get(owner) : undefined, last = seen?.strokes === strokes ? seen.group : undefined;
-  const slowly = last?.part.shape.by === 'slow' ? fine?.() : null;
+  // (none seen yet, but slow shapes there: glue that had settled on level ground)
+  const slowly = owner && (!last || last.part.shape.by === 'slow') ? fine?.() : null;
   const group = overNow(slowly ? `fine|${key}` : key, slowly ?? ask, wait, owner);
   if (group && owner) overSeen(owner, strokes, group);
   return group ? { group } : last && { group: last, late: true };

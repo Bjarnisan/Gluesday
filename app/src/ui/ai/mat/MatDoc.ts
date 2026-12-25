@@ -97,6 +97,8 @@ interface Step {
   label: string;
   mask: Packed;
   session: SessionSnap | null;
+  /** The kept items (shared: an item's mask is never changed once kept). */
+  items: Uint8Array[];
 }
 
 const MAX_UNDO = 60;
@@ -115,6 +117,11 @@ export class MatDoc {
   readonly k: number;
   readonly mask: Mask;
   session: AiSession | null = null;
+  /**
+   * Items kept so far ("Keep this, select another"): each becomes a piece of its own on the card, next to the current
+   * selection. Working-res masks, never changed once kept (undo steps share them).
+   */
+  items: Uint8Array[] = [];
   /** True once the user changed anything. */
   edited = false;
   /** Set when the initial mask came from the image's own transparency. */
@@ -224,6 +231,47 @@ export class MatDoc {
   }
 
   // -------------------------------------------------------------------------
+  // Items (several pieces from one photo)
+  // -------------------------------------------------------------------------
+
+  /** Keeps the current selection as an item and starts the next one empty. One undo step. */
+  keepItem(): boolean {
+    if (this.isEmpty()) return false;
+    this.checkpoint('Keep item');
+    this.session = null;
+    this.items = [...this.items, this.mask.data.slice()];
+    this.mask.data.fill(0);
+    this.changed('all');
+    return true;
+  }
+
+  /** Item i becomes the selection to change; what was selected (if anything) is kept as an item in its place. */
+  editItem(i: number): void {
+    const it = this.items[i];
+    if (!it) return;
+    this.checkpoint('Change item');
+    this.session = null;
+    const items = this.items.slice();
+    if (this.isEmpty()) items.splice(i, 1);
+    else items[i] = this.mask.data.slice();
+    this.items = items;
+    this.mask.data.set(it);
+    this.changed('all');
+  }
+
+  removeItem(i: number): void {
+    if (!this.items[i]) return;
+    this.checkpoint('Remove item');
+    this.items = this.items.filter((_, j) => j !== i);
+    this.changed('all');
+  }
+
+  /** What "Cut out" makes: the kept items, then the current selection when there is one. */
+  pieces(): Uint8Array[] {
+    return this.isEmpty() ? this.items : [...this.items, this.mask.data];
+  }
+
+  // -------------------------------------------------------------------------
   // Change notification
   // -------------------------------------------------------------------------
 
@@ -251,6 +299,7 @@ export class MatDoc {
       label,
       mask: pack(this.mask.data),
       session: s ? { mode: s.mode, base: pack(s.base), points: s.points.map((p) => ({ ...p })), box: s.box ? [...s.box] : null, text: s.text } : null,
+      items: this.items,
     };
   }
 
@@ -258,6 +307,7 @@ export class MatDoc {
     this.mask.data.set(unpack(step.mask));
     const s = step.session;
     this.session = s ? { mode: s.mode, base: unpack(s.base).slice(), points: s.points, box: s.box, text: s.text, candidates: [], scores: [], chosen: 0 } : null;
+    this.items = step.items;
     this.changed('all');
   }
 

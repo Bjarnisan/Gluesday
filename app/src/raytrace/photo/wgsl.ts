@@ -5,6 +5,20 @@
 import { PIVOT } from './black';
 import { SKY_CELLS } from './light';
 
+/**
+ * How much of the sensor's noise is left where it is nearly black: a phone crushes its darks, and the noise with them. Beside 60 real photos (blocks of 14 dots at 1200 long, the calmest quarter of
+ * them) ours had 2.2 steps of 255 where the picture is at 4 to 15, real ones 0.9 to 1.5; 2.2 against 1.1 to 1.7 at 15 to 30; from 50 up it was right. The least, and from where on all of it.
+ */
+export const CALM = [0.45, 0.22] as const;
+
+/**
+ * Bright shine, the last step of the curve. What is lighter than HIGH (0..1 as it is seen: 247 of 255) is laid out evenly, stop by stop, up to MOST, a lamp mirrored in foil: so foil keeps folds in its
+ * highlights. In real close-ups of crumpled foil (references 08, 18) 6 to 20 % is at 248 and up, but only 1 to 2 % is flat white; here it was 8 %. White paper stays below HIGH and is not touched.
+ */
+export const HIGH = 0.97, MOST = 1.5;
+/** The same as `high` in the shader. */
+export const high = (v: number): number => { const r = 1 - HIGH, o = Math.max(0, v - HIGH); return Math.min(1, Math.min(v, HIGH) + (r * Math.log(1 + o / r)) / Math.log(1 + MOST / r)); };
+
 export const PHOTO_WGSL = /* wgsl */ `
 /** Cells of the room picture as a table to draw from (alias method): keep, other cell, chance. */
 @group(0) @binding(12) var<storage, read> skyTab: array<vec4f>;
@@ -134,9 +148,11 @@ struct V { size: vec2u, corner: f32, filtered: f32, sensor: f32, seed: f32, nigh
  *  the light on white paper may be, where the two differ by 0.3 %, and the old one is the stricter. */
 fn straight(y: f32) -> f32 { if (V0.drift.w > 0.5 && y < 0.42) { return max(y, 0.0) * (y + 1.68) / 2.1; } return 0.42 * pow(max(y, 0.0) / 0.42, 1.2); }
 fn curve(y: f32) -> f32 { let x = straight(y); let k = 0.74; if (x <= k) { return x; } let r = 1.0 - k; return k + r * (1.0 - exp(-(x - k) / r)); }
-/** (a sensor is full at some point: from here on, white is white) */
+/** (the curve is steered as if the sensor were full at FULL. Past the lightest white paper, 1, it goes straight on, as steep as it is there: what shines is up to 30 times as light, and high() finds room for it) */
 const FULL = 1.7;
-fn roll(y: f32) -> f32 { return curve(y) / curve(FULL); }
+const PAST = 0.2535;
+fn roll(y: f32) -> f32 { return curve(min(y, 1.0)) / curve(FULL) + PAST * max(0.0, y - 1.0); }
+fn high(v: vec3f) -> vec3f { let r = 1.0 - ${HIGH}; let o = max(v - ${HIGH}, vec3f(0.0)); return min(vec3f(1.0), min(v, vec3f(${HIGH})) + r * log(1.0 + o / r) / log(1.0 + ${MOST} / r)); }
 const STRONG = 0.1;
 const PIVOT = ${PIVOT};
 fn dither(p: vec2u) -> f32 { var x = (p.x * 0x9e3779b1u) ^ (p.y * 0x85ebca77u); x ^= x >> 15u; x *= 0x2c1b3c6du; x ^= x >> 12u; x *= 0x297a2d39u; x ^= x >> 15u; return f32(x) * 2.3283064365386963e-10 - 0.5; }
@@ -149,14 +165,14 @@ fn developed(at: vec2i) -> vec3f {
   let shift = dot(V0.drift.xy, e) + V0.drift.z * dot(e, e); c *= vec3f(1.0 + shift, 1.0, 1.0 - shift);   // (0 in the middle, where white was balanced)
   let k = smoothstep(0.3, 0.75, 1.0 - min(own.r, min(own.g, own.b)) / max(max(own.r, own.g), max(own.b, 1e-6)));
   c *= 1.0 + STRONG * k; let top = max(max(c.r, c.g), max(c.b, 1e-6));
-  let up = mix(vec4f(roll(c.r), roll(c.g), roll(c.b), roll(top)), min(vec4f(1.0), vec4f(straight(c.r), straight(c.g), straight(c.b), straight(top))), k);
-  c = clamp(mix(c * up.w / top, up.rgb, 0.35 - 0.2 * k), vec3f(0.0), vec3f(1.0));
+  let up = mix(vec4f(roll(c.r), roll(c.g), roll(c.b), roll(top)), vec4f(straight(c.r), straight(c.g), straight(c.b), straight(top)), k);
+  c = clamp(mix(c * up.w / top, up.rgb, 0.35 - 0.2 * k), vec3f(0.0), vec3f(60.0));
   // a breath more depth in the darks, as any camera's curve has (in a shot half as much)
   let toe = select(0.035, 0.043, V0.drift.w > 0.5); c = c * (c + toe) / (c + 0.05) * (1.05 / (1.0 + toe));
   var out = select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308));
   // (its black point, black.ts: the darkest thing in the picture is nearly black)
   if (V0.balance.w > 0.0) { let y = 0.5 * (dot(out, LUM) + max(out.r, max(out.g, out.b))); let d = max(0.0, 1.0 - y / PIVOT); out *= max(0.0, y - V0.balance.w * d * d) / max(y, 1e-5); }
-  return min(out + V0.finish.w * k * max(out - 0.75, vec3f(0.0)), vec3f(1.0));   // (a small sensor is full in a strong colour before it is in white)
+  return high(out + V0.finish.w * k * max(out - 0.75, vec3f(0.0)));   // (a small sensor is full in a strong colour before it is in white)
 }
 const LUM = vec3f(0.299, 0.587, 0.114);
 const EDGE = 0.5;           // of the difference to its surroundings a dot gets on top,
@@ -184,12 +200,12 @@ fn spots(p: vec2f, cell: f32, salt: i32) -> vec3f {
       let n = grain(at + vec2i(x, y)); gc += n * w;
       if (r2 < 2.5) { g += n * select(select(0.3, 0.55, r2 < 1.5), 1.0, r2 < 0.5); }
     } }
-    let y0 = dot(s, LUM); let edge = (y0 - wide / ws) * EDGE; let sharp = V0.sensor * mix(1.0, 0.3, V0.night);
+    let y0 = dot(s, LUM); let calm = mix(${CALM[0]}, 1.0, smoothstep(0.0, ${CALM[1]}, y0)); let edge = (y0 - wide / ws) * EDGE; let sharp = V0.sensor * mix(1.0, 0.3, V0.night);
     s += clamp(edge, -EDGE_MOST, EDGE_MOST) * V0.finish.x * sharp;
     let unit = f32(max(V0.size.x, V0.size.y)) / 3000.0;
     // (0.624 and 0.495: the dots above add up to a spread of 1.6 and 2.02. Neighbours are alike by 0.7 in light and 0.8 in colour, as in photos by
     // four cameras (0.62-0.78 and 0.76-0.94): the phone smooths. A smaller picture is one made smaller: a little less of the finest grain is left)
-    let much = GRAIN * (0.45 + 0.55 * smoothstep(0.0, 0.18, y0)) * sqrt(max(0.0, 1.08 - y0)) * 0.624 / 255.0 * V0.sensor * V0.noise * mix(1.0, 1.6, V0.night) * clamp(unit, 0.7, 1.0);
+    let much = calm * GRAIN * (0.45 + 0.55 * smoothstep(0.0, 0.18, y0)) * sqrt(max(0.0, 1.08 - y0)) * 0.624 / 255.0 * V0.sensor * V0.noise * mix(1.0, 1.6, V0.night) * clamp(unit, 0.7, 1.0);
     s += much * (vec3f(g.x) + V0.finish.z * 0.793 * vec3f(gc.y, -0.5 * (gc.y + gc.z), gc.z));
     // the same at the size the picture is looked at
     let far = max(1, i32(round(2.0 * unit + V0.lamp.w)));
@@ -198,13 +214,34 @@ fn spots(p: vec2f, cell: f32, salt: i32) -> vec3f {
     let step_ = y0 - round_ / wr;
     s += sign(step_) * min(HALO * max(0.0, abs(step_) - HALO_FROM), HALO_MOST) * V0.finish.y * sharp;
     let light = spots(p.xy, 2.7 * unit, 911).x; let tone = 0.75 * spots(p.xy, 5.5 * unit, 3571).yz + 0.66 * spots(p.xy, 13.0 * unit, 7907).yz;
-    let bare = smoothstep(0.0, 0.05, y0) * 0.6 + 0.4; let more = V0.sensor * V0.noise * mix(1.0, 1.7, V0.night) / 255.0;
+    let bare = calm; let more = V0.sensor * V0.noise * mix(1.0, 1.7, V0.night) / 255.0;
     // (and what a phone leaves after it has smoothed the colour: soft clouds of 3 and 8 mm on the card, half a step, on white too: more, and one sees them before the grain)
     let cloud = CLOUD * (0.75 * spots(p.xy, 32.0 * unit, 1213).yz + 0.66 * spots(p.xy, 85.0 * unit, 5059).yz);
     s += bare * V0.sensor * V0.noise / 255.0 * vec3f(cloud.x, -0.35 * (cloud.x + cloud.y), cloud.y);
     s += bare * more * (BLOTCH * exp(-y0 * y0 / 0.11) * vec3f(light) + BLOTCH_COLOUR * exp(-y0 * y0 / 0.6) * vec3f(tone.x, -0.35 * (tone.x + tone.y), tone.y));
   }
   return vec4f(s + dither(q) / 255.0, 1.0);
+}
+`;
+
+/**
+ * In the noise filter of a shot: how much higher the page gets from dot to dot, across and down. A neighbour counts as the same paper when it is as high to 0.05 mm, and on a page that is bent
+ * and seen from the side the very next dot is already higher than that: nothing was smoothed there, and the back of a card that stands was full of light and dark specks (with 900 samples
+ * instead of 200 they were gone, so it was chance). Of the two sides the smaller step, and none where it goes up on one and down on the other: the edge of a piece is no slope.
+ * steady: one sample of 200 that slips past the page and meets something far behind it moves the height of its dot by half a millimetre, and that dot was like none beside it and stayed as it was.
+ * So a dot that is alone with its height, among four that agree, has the height of those four.
+ */
+export const SLOPE_WGSL = (count: string): string => /* wgsl */ `
+fn highAt(p: vec2i) -> f32 { let q = vec2u(clamp(p, vec2i(0), vec2i(D0.size) - 1)); let k = q.y * D0.size.x + q.x; return aux[k * 2u].w / ${count}; }
+fn steady(p: vec2i, z: f32) -> f32 {
+  if (D0.wide == 0u) { return z; }
+  let q = vec4f(highAt(p + vec2i(1, 0)), highAt(p - vec2i(1, 0)), highAt(p + vec2i(0, 1)), highAt(p - vec2i(0, 1))); let m = dot(q, vec4f(0.25)); let d = abs(q - m); let far = max(max(d.x, d.y), max(d.z, d.w));
+  return select(z, m, far < 4.0 * D0.zMm && abs(z - m) > 2.0 * far + D0.zMm);
+}
+fn slopeAt(p: vec2i, z: f32) -> vec2f {
+  if (D0.wide == 0u) { return vec2f(0.0); }
+  let a = vec2f(highAt(p + vec2i(1, 0)), highAt(p + vec2i(0, 1))) - z; let b = z - vec2f(highAt(p - vec2i(1, 0)), highAt(p - vec2i(0, 1)));
+  return select(vec2f(0.0), sign(a) * min(abs(a), abs(b)), a * b > vec2f(0.0));
 }
 `;
 
@@ -219,7 +256,7 @@ export const WIDE_FIT = /* wgsl */ `{
       let q = vec2i(g.xy) + vec2i(x, y) * i32(D0.step); if (any(q < vec2i(0)) || any(q >= vec2i(D0.size))) { continue; }
       let k = u32(q.y) * D0.size.x + u32(q.x); let s = load(k);
       let nq = normalize(aux[k * 2u + 1u].xyz + vec3f(0.0, 0.0, 1e-6)); let zq = aux[k * 2u].w / aux[k * 2u + 1u].w;
-      var w = exp(-abs(dot(s.rgb, eye) - l0) / sl - abs(zq - z) / D0.zMm) * pow(max(0.0, dot(n, nq)), 64.0);
+      var w = exp(-abs(dot(s.rgb, eye) - l0) / sl - abs(zq - z) / (D0.zMm + abs(dot(gz, vec2f(q - vec2i(g.xy)))))) * pow(max(0.0, dot(n, nq)), 64.0);
       if (k != i) { w *= exp(-5.0 * max(0.0, length(log(alb(i)) - log(alb(k))) - 0.3)); }
       let dn = nq.xy - n.xy; wf += w; wc += w * s.rgb; wm += w * dn; wn += w * vec3f(dn.x * dn.x, dn.y * dn.y, dn.x * dn.y); wx += w * dn.x * s.rgb; wy += w * dn.y * s.rgb;
     } }

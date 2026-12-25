@@ -32,7 +32,7 @@ const PROJECT_FIELDS = [...Object.keys(BACKGROUND_COLOURS).map((k) => `.backgrou
 /** Texts that are no colours: names, words, ids, packed data. A new text field belongs here or in a table of fileColours.ts. */
 const LAYER_TEXTS = new Set([
   '.id', '.name', '.text', '.word', '.fontId', '.sourceAssetId', '.maskAssetId', '.depositId', '.fill.assetId', '.paintSubject.of', '.paintSubject.mask',
-  '.look.paper.sheetId', '.look.paper.sheet.id', '.burn.data', '.spill.data', '.follow.glue[]', '.holds.ids[]', '.moves.id', '.moves.part', '.snow.id',
+  '.look.paper.sheetId', '.look.paper.sheet.id', '.sheet', '.burn.data', '.spill.data', '.follow.glue[]', '.holds.ids[]', '.moves.id', '.moves.part', '.snow.id',
   '.written.strokes[].on[].id', '.fromDesk.text',
   '.inks[]', '.actions[].ink', '.actions[].mix.ink', // names of glitters (glitter/inks), not their colours
 ]);

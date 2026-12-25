@@ -30,6 +30,8 @@ export interface PaperMatter {
   smooth?: true;
   /** Watercolour paper: its tooth is a dense pebble, and there is little in it that is broad (felt.ts toothSlope). */
   pebble?: true;
+  /** Of a pebble: its bumps are round, the light rolls over them (rough paper). */
+  round?: true;
 }
 /** Glue and tape: what lets light through. */
 export interface ClearMatter {
@@ -101,7 +103,7 @@ export const MATTER: Record<PaperId, PaperMatter> = {
   /** Smooth watercolour paper: the same, pressed hot between plates. */
   pressed: { kind: 'paper', mat: 'coarse', relief: 0.3, dye: 0.06, freeMm: 0.024, gloss: 0.38, f0: 0.016, felt: [0.032, 0.42], pebble: true },
   /** Rough watercolour paper: the same, dried on a coarse felt. */
-  rough: { kind: 'paper', mat: 'coarse', relief: 0.42, dye: 0.06, freeMm: 0.024, gloss: 0.4, f0: 0.016, felt: [0.085, 0.75], pebble: true },
+  rough: { kind: 'paper', mat: 'coarse', relief: 0.3, dye: 0.06, freeMm: 0.024, gloss: 0.4, f0: 0.016, felt: [0.062, 0.75], pebble: true, round: true },
   /** Washi: long soft bark fibres (the strands one sees are its own structure, three/material/paperTiles.ts), loose, with a faint silk. */
   silky: { kind: 'paper', mat: 'coarse', relief: 0.24, dye: 0.05, freeMm: 0.028, gloss: 0.32, f0: 0.018, felt: [0.02, 0.6] },
   /** Recycled: short, worn fibres of many papers. */
@@ -156,7 +158,7 @@ export function matterRows(materials: readonly RtMaterial[], layers: readonly Pa
     const depth = m.transmit > 0.01 ? Math.min(24, Math.max(0.6, (1 / m.transmit - 1) / 0.75)) : 24;
     const free = m.transmit > 0.01 ? m.thicknessMm / depth : q.freeMm;
     const wall = !m.paper, nature = m.paper?.nature, white = m.paper?.white, sheen = white?.sheen ?? 0, dyed = m.matter === 'woolly' && !white && !!nature;
-    out.set([1, depth, free, layers.indexOf(q.mat), wall ? 0 : q.relief * (nature?.grain ?? 1), q.dye * (nature?.dye ?? 1) ** 0.5, q.gloss * (1 - 0.3 * sheen), q.f0 * (1 + 0.35 * sheen), m.paper?.seed ?? 0, wall ? 1 : 0, MATS[q.mat].sd, DENSER[m.paper?.own ?? ''] ?? 0, ...natureRow(nature, m.paper?.marks, white, wall ? undefined : [q.felt[0] * Math.sqrt(nature?.grain ?? 0.5) * feltOf(m.paper?.seed ?? 0, q.smooth) * (m.paper?.own ? 0.6 : 1) * (dyed ? DYED_FELT : 1), q.felt[1] * (nature?.size ?? 1), q.smooth ? 1 : q.pebble ? -1 : 0, dyed ? 1 : 0])], k * MATTER_FLOATS);
+    out.set([1, depth, free, layers.indexOf(q.mat), wall ? 0 : q.relief * (nature?.grain ?? 1), q.dye * (nature?.dye ?? 1) ** 0.5, q.gloss * (1 - 0.3 * sheen), q.f0 * (1 + 0.35 * sheen), m.paper?.seed ?? 0, wall ? 1 : 0, MATS[q.mat].sd, DENSER[m.paper?.own ?? ''] ?? 0, ...natureRow(nature, m.paper?.marks, white, wall ? undefined : [q.felt[0] * Math.sqrt(nature?.grain ?? 0.5) * feltOf(m.paper?.seed ?? 0, q.smooth) * (m.paper?.own ? 0.6 : 1) * (dyed ? DYED_FELT : 1), q.felt[1] * (nature?.size ?? 1), q.smooth ? 1 : q.round ? -2 : q.pebble ? -1 : 0, dyed ? 1 : 0])], k * MATTER_FLOATS);
     if (m.age) (out[k * MATTER_FLOATS + 13] = m.age.much), out.set(m.age.at, k * MATTER_FLOATS + 12 + NATURE_FLOATS);
   });
   return out;

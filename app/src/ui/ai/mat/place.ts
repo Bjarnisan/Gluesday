@@ -8,7 +8,7 @@ import type { AssetMeta, ImageLayer, LookOverrides, PieceLook } from '../../../m
 import { createImageLayer } from '../../../model/factory';
 import { resolveLook, type LookProjectInput } from '../../../model/look';
 import { useStore } from '../../../state/store';
-import { maskBBox, resampleMask } from '../../../ai/maskOps';
+import { maskBBox, resampleMask, type Mask, type Rect } from '../../../ai/maskOps';
 import type { MatDoc } from './MatDoc';
 import { planPlacement } from './placement';
 
@@ -66,8 +66,8 @@ export function effectiveLook(project: string | LookProjectInput, overrides: Loo
   return resolveLook(asLookProject(project), { kind: 'image', look: overrides, seed });
 }
 
-async function fullResMask(doc: MatDoc): Promise<Blob> {
-  const full = doc.k === 1 ? doc.mask : resampleMask(doc.mask, doc.srcW, doc.srcH);
+async function fullResMask(doc: MatDoc, mask: Mask = doc.mask): Promise<Blob> {
+  const full = doc.k === 1 ? mask : resampleMask(mask, doc.srcW, doc.srcH);
   return maskToPngBlob(full);
 }
 
@@ -143,6 +143,51 @@ export async function commitCutout({ doc, layerId, mat, seed }: CommitArgs): Pro
   );
   st.select([layer.id]);
   return layer.id;
+}
+
+/**
+ * Several items from one photo ("Keep this, select another"): one piece each, all in ONE undo step, sharing the one stored
+ * photo. They keep the places and sizes they have to each other in the photo (laid down by hand, each with its own
+ * slip), the group centred where a single cut-out would land, and all are selected afterwards. Returns the new ids.
+ */
+export async function commitItems({ doc, masks, mat, seed }: { doc: MatDoc; masks: Uint8Array[]; mat: MatLook; seed: number }): Promise<string[]> {
+  const st = useStore.getState();
+  const project = st.project;
+  const boxes = masks.map((data) => maskBBox({ width: doc.W, height: doc.H, data }));
+  const all = boxes.reduce<Rect | null>((u, b) => (!b ? u : !u ? b : { x0: Math.min(u.x0, b.x0), y0: Math.min(u.y0, b.y0), x1: Math.max(u.x1, b.x1), y1: Math.max(u.y1, b.y1) }), null);
+  // one scale for the whole group: the one a single cut-out of all of them would get
+  const group = planPlacement(project, doc, all, mat.marginMm);
+  const same = { sourceScale: group.sourceScale, transform: { scale: 1 } } as ImageLayer;
+  const gx = group.crop.x + group.crop.w / 2, gy = group.crop.y + group.crop.h / 2;
+  const srcMeta = getAssetMeta(doc.assetId);
+  const styleLook = styleImageLook(project, seed);
+  const name = layerName(doc.name);
+  const metas: AssetMeta[] = [];
+  const layers: ImageLayer[] = [];
+  for (let i = 0; i < masks.length; i++) {
+    const b = boxes[i];
+    if (!b) continue;
+    const meta = await putAsset(await fullResMask(doc, { width: doc.W, height: doc.H, data: masks[i] }), 'mask', `${baseName(doc.name)} mask ${i + 1}.png`, { parentId: doc.assetId });
+    metas.push(meta);
+    const pl = planPlacement(project, doc, b, mat.marginMm, same);
+    const layer = createImageLayer(project, { sourceAssetId: doc.assetId, maskAssetId: meta.id, crop: pl.crop, name: `${name} ${i + 1}` });
+    layer.sourceScale = group.sourceScale;
+    layer.seed = (seed + i * 7919) >>> 0; // each piece its own wobble
+    layer.look = mergeOverrides({}, mat, styleLook);
+    layer.transform = { ...layer.transform, x: layer.transform.x + (pl.crop.x + pl.crop.w / 2 - gx) * group.sourceScale, y: layer.transform.y + (pl.crop.y + pl.crop.h / 2 - gy) * group.sourceScale };
+    layers.push(placeByHand(layer, project));
+  }
+  st.updateProject(
+    (d) => {
+      for (const m of metas) d.assets[m.id] = m;
+      if (srcMeta && !d.assets[srcMeta.id]) d.assets[srcMeta.id] = srcMeta;
+      d.layers.push(...layers);
+    },
+    { label: `Cut out ${layers.length} pieces from ${name}` },
+  );
+  const ids = layers.map((l) => l.id);
+  st.select(ids);
+  return ids;
 }
 
 function baseName(n: string): string {

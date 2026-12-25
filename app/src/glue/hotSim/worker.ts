@@ -7,11 +7,13 @@ import { jobKey, solveStrokeQuick, solveStrokeSlow, type StrokeJob, type StrokeS
 interface Ask { id: number; job?: StrokeJob; slow?: boolean; press?: PressJob | OverJob; over?: OverAsk | OverJob }
 /** The last quick shapes made for glue over pieces: a piece that is dragged under the glue asks for the same ones in every frame. */
 const shapes = new Map<string, StrokeShape>();
+let fresh: [string, StrokeShape][] = [];
 const quick = (j: StrokeJob): StrokeShape => {
   const key = jobKey(j), hit = shapes.get(key);
   if (hit) return hit;
   const s = solveStrokeQuick(j);
   shapes.set(key, s);
+  fresh.push([key, s]);
   if (shapes.size > 40) shapes.delete(shapes.keys().next().value!);
   return s;
 };
@@ -21,7 +23,9 @@ ctx.onmessage = (e) => {
   const { id, job, slow, press, over } = e.data;
   try {
     if (over) {
-      ctx.postMessage({ id, pressed: overGroup('jobs' in over ? overJob(over, over.jobs.map(quick)) : over) });
+      fresh = [];
+      const pressed = overGroup('jobs' in over ? overJob(over, over.jobs.map(quick)) : over);
+      ctx.postMessage({ id, pressed, shapes: fresh });
       return;
     }
     if (press && 'over' in press) {

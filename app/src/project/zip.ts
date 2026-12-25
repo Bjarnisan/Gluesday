@@ -799,8 +799,15 @@ function sanitizeCraft(l: CraftLayer): void {
   else delete l.holes;
   if (!(l.craft === 'button' && typeof l.sewn === 'string' && /^#[0-9a-f]{6}$/i.test(l.sewn))) delete l.sewn;
   const path = Array.isArray(l.path) ? l.path.filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).slice(0, 2000) : [];
-  if (path.length > 1 && !l.word && (l.craft === 'yarn' || l.craft === 'cotton' || l.craft === 'thread')) l.path = path;
+  if (path.length > 1 && !l.word && (l.craft === 'yarn' || l.craft === 'cotton' || l.craft === 'thread' || l.craft === 'gold')) l.path = path;
   else delete l.path;
+  if (l.craft === 'post') {
+    l.trip = Math.min(1, Math.max(0, num(l.trip, 0.5)));
+    if (typeof l.sheet !== 'string') delete l.sheet;
+  } else {
+    delete l.trip;
+    delete l.sheet;
+  }
 }
 
 function mergeObj<T extends object>(def: T, v: unknown): T {

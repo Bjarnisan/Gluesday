@@ -37,7 +37,7 @@ def _dtype() -> torch.dtype:
 # ------------------------------------------------------------------------------------------------
 class Sam2(Managed):
     name = "sam2"
-    title = "SAM 2.1 Hiera-Large (Meta, Apache-2.0)"
+    title = "SAM 2.1 (Meta, Apache-2.0)"
     priority = 100  # stays resident: clicks must be instant
     weights_gb = 0.45
     ram_gb = 0.5
@@ -46,11 +46,15 @@ class Sam2(Managed):
         super().__init__()
         self.model = None
         self.processor = None
+        # registry key of the weights loaded last ("sam2" large / "sam2_tiny"): a photo studied by one is never answered
+        # by the other (cache.get and _sam2_decode check it)
+        self.key: str | None = None
 
     def _load(self) -> None:
         from transformers import Sam2Model, Sam2Processor
 
-        path = hub.model_path("sam2")
+        self.key = hub.pick("sam2")
+        path = hub.model_path(self.key)
         self.processor = Sam2Processor.from_pretrained(path)
         self.model = Sam2Model.from_pretrained(path, dtype=_dtype(), use_safetensors=True).eval()
 
@@ -142,6 +146,7 @@ class Entry:
     small: Image.Image  # downscaled copy for the text detectors
     small_scale: float  # small px = full px * small_scale
     created: float = field(default_factory=time.time)
+    model: str = ""  # Sam2.key of the weights that made the embeddings
     detections: dict = field(default_factory=dict)  # text -> list[(box, score, label)]
 
 
@@ -154,6 +159,9 @@ class EmbeddingCache:
     def get(self, image_id: str) -> Entry | None:
         with self.lock:
             e = self.items.get(image_id)
+            if e is not None and e.model != sam2.key:
+                del self.items[image_id]  # studied by the other size of SAM
+                e = None
             if e is not None:
                 self.items.move_to_end(image_id)
             return e
@@ -195,7 +203,7 @@ def prepare(image: Image.Image, image_id: str) -> Entry:
         emb = [t.detach() for t in emb]
     s = min(1.0, 1333.0 / max(W, H))
     small = image if s >= 1.0 else image.resize((max(1, round(W * s)), max(1, round(H * s))), Image.BILINEAR)
-    e = Entry(image_id=image_id, width=W, height=H, embeddings=emb, small=small, small_scale=s)
+    e = Entry(image_id=image_id, width=W, height=H, embeddings=emb, small=small, small_scale=s, model=sam2.key or "")
     cache.put(e)
     return e
 
@@ -231,6 +239,8 @@ def _sam2_decode(e: Entry, points, labels, box, multimask: bool):
     if box is not None:
         kw["input_boxes"] = [[list(map(float, box))]]
     with manager.use(sam2, work_gb=0.3) as on_gpu:
+        if e.model != sam2.key:  # the model was loaded again in the other size since the photo was studied
+            raise KeyError(e.image_id)
         dev = device() if on_gpu else torch.device("cpu")
         dtype = _dtype() if on_gpu else torch.float32
         inputs = sam2.processor(original_sizes=[[e.height, e.width]], return_tensors="pt", **kw)

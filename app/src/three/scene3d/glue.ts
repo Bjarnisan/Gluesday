@@ -12,7 +12,7 @@
 import { isTip } from '../../glue/hotSim/stroke';
 import type { HotMap } from '../../glue/strokes';
 import type { BuiltPiece } from '../../build/types';
-import { glitterColorFor, glueLayerMess, hotPress } from '../../glue/gluePass';
+import { glitterColorFor, glueLayerMess, hotPress, laidOver } from '../../glue/gluePass';
 import { hotCluster } from '../../glue/hotMerge';
 import type { HotStringPath } from '../../glue/hotStringMap';
 import type { GlueLayer, GlueTypeId, RGB3 } from '../../model/types';
@@ -21,7 +21,7 @@ import { effectiveDefault } from '../../state/pieceDefaults';
 import { hashSeed } from '../../util/random';
 import { fieldAt, hotLayer, layerFields, pieceField, pieceStrings, type GlueHand, type HeightField } from './glueField';
 import { hotSettleKey, hotSimGeneration } from '../../glue/hotSim/cache';
-import { groundUnder, isGlueMesh, meshGlue, meshThreads, planGlue, type Affine, type GlueMesh, type Plan } from './glueMesh';
+import { groundUnder, hairLines, isGlueMesh, meshGlue, meshThreads, planGlue, type Affine, type GlueMesh, type Plan } from './glueMesh';
 import type { Grid } from './heightfield';
 import type { Rim } from './rim';
 import type { Decal, Solid3D } from './types';
@@ -116,8 +116,9 @@ function handOf(site: GlueSite, l: GlueLayer, ppm: number): { hand: GlueHand; ke
     if (!cluster) return null;
     const beads = cluster.strokes.length ? cluster.strokes : l.strokes;
     const press = hotPress({ layers: input.layers, pxPerMm: ppm }, l, beads, rl);
-    Object.assign(hand, { beads, press: press.input });
+    Object.assign(hand, { beads, press: press.input, over: laidOver(l, beads) });
     key.push(press.key, hashSeed(JSON.stringify(beads)));
+    if (hand.over) key.push('new');
   }
   return { hand, key: key.join('|') };
 }
@@ -226,6 +227,7 @@ export function glueSolids(site: GlueSite): Solid3D[] {
       ...STUFF[mesh.look], ...(smeared ? { roughness: SMEAR_ROUGH } : {}), ...(look === 'glitter' ? { color: glitterRgb(l.seed) } : {}), ior: 1.49,
     });
     let threadsOut = false;
+    const pale = !!site.photo && !!maker?.hand.over;
     m.solids = m.plans.flatMap((p, i) => {
       const mesh = p && meshGlue(p, grounds[i], { look, wet, opacity, seed, origin: [e, f] });
       if (mesh && m!.sim) mesh.sim = true;
@@ -244,7 +246,9 @@ export function glueSolids(site: GlueSite): Solid3D[] {
         const mmPer = 1 / ppm, first = !threadsOut;
         threadsOut = true;
         const top = (x: number, y: number): number => m!.fields.reduce((h, q) => Math.max(h, fieldAt(q, q.z, x, y, 0)), 0);
-        for (const s of first ? m!.strings : []) {
+        // (new glue has threads that grow out of it and are drawn out thin and pale: as clear hairs a photo hardly shows them)
+        if (first && pale) mesh.strands.push(...hairLines(m!.strings, at, W, H, ground, top, rim?.inside));
+        for (const s of first && !pale ? m!.strings : []) {
           if (s.pts.length < 2) continue;
           // (as thick as today's hair solid draws it, meshThreads: thinner is lost between the pixels)
           const r = 0.5 * Math.max(0.13, s.widthMm), [sx, sy] = s.pts[0];

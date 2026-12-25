@@ -81,6 +81,13 @@ export function natureRow(n: Nature | undefined, marks: readonly Mark[] | undefi
   return out;
 }
 
+const GREEN_LESS = 0.55, LIGHT_MORE = 0.5;
+/** The rule of dyedUneven below, for a test. c: the colour, linear. */
+export function dyedUneven(c: readonly [number, number, number]): number {
+  const step = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const own = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], green = step(0.1, 0.5, (c[1] - Math.max(c[0], c[2])) / Math.max(c[1], 1e-3));
+  return (1 - GREEN_LESS * green) * (1 + LIGHT_MORE * step(0.3, 0.5, own));
+}
 export const NATURE_WGSL = /* wgsl */ `
 const SLOW_CLOUD = 0.5;
 /** x: how much darker, y: how much paler it made the sheet. */
@@ -108,6 +115,9 @@ fn flocs(M: Matter, p: vec2f, mm: f32) -> f32 {
 }
 /** Dyed construction paper has slow clouds too, some 5 to 10 mm (same reference as DYED_FELT in table.ts). */
 fn slowCloud(M: Matter, p: vec2f) -> f32 { let q = (p + 47.0 * fract(M.seed * vec2f(2.93, 6.17))) / M.pulp.y; return 4.7 * SLOW_CLOUD * (0.6 * vnoise(q / 5.6) + 0.4 * vnoise(q / 3.4 + 19.0) - 0.5); }
+/** Of dyed construction paper, how uneven its dye is, by its colour: beside real sheets (references 03, 08, 18, 24; four of each and more) green ones of ours were 1.8 times as rough
+ *  from 0.35 to 1.4 mm and yellow ones 0.7 times. Other colours stay: there are too few real sheets of them to say. */
+fn dyedUneven(c: vec3f, own: f32) -> f32 { let green = smoothstep(0.1, 0.5, (c.g - max(c.r, c.b)) / max(c.g, 1e-3)); return (1.0 - ${GREEN_LESS} * green) * (1.0 + ${LIGHT_MORE} * smoothstep(0.3, 0.5, own)); }
 /** White paper at a point, times its colour: its own shade, lighter and darker and yellower clouds, and glue that shows through from below. */
 fn whiteAt(M: Matter, p: vec2f) -> vec3f {
   if (M.white.w < 0.5) { return vec3f(1.0); }

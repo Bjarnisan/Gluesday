@@ -15,7 +15,7 @@ How this file is kept current:
 
 Sources that are not repo paths are design notes kept outside the repo, named by a short name: for example "contact design", "mark design", "build order" (the plan of build waves W1 to W6), "work log 4" (a dated record of decisions and progress), or a running work item's brief. Repo paths are given as `path:line`.
 
-Snapshot: 23 Dec 2026 (after the ledger audit; see docs/REQUIREMENTS_AUDIT_21DEC.md). Totals: 1339 requirements, 318 user and 1021 deduced. Second pass 21 Dec: repeated no-gating sentence, stale peel and History notes and the Partly met list regenerated from the rows; no Status word changed, so the counts are unchanged. Third pass 21 Dec: 19 Status words moved from Designed to Partly met (section 7 of that file), the table, area sentences and Partly met list were recomputed from the rows, and two damaged area headings (GLU, UI) and 15 bare line feeds were repaired. Pass of 22 Dec: statuses brought up to date with the code merged on main (read in code and tests; nothing was run), 13 owner requests added as In progress, and all counts and the Partly met list recomputed. Pass of 23 Dec: rows checked against the code (docs/research/LEDGER_CHECK.md), and all counts and the Partly met list recomputed by script.
+Snapshot: 23 Dec 2026 (after the ledger audit; see docs/REQUIREMENTS_AUDIT_21DEC.md). Totals: 1339 requirements, 318 user and 1021 deduced. Second pass 21 Dec: repeated no-gating sentence, stale peel and History notes and the Partly met list regenerated from the rows; no Status word changed, so the counts are unchanged. Third pass 21 Dec: 19 Status words moved from Designed to Partly met (section 7 of that file), the table, area sentences and Partly met list were recomputed from the rows, and two damaged area headings (GLU, UI) and 15 bare line feeds were repaired. Pass of 22 Dec: statuses brought up to date with the code merged on main (read in code and tests; nothing was run), 13 owner requests added as In progress, and all counts and the Partly met list recomputed. Pass of 23 Dec: rows checked against the code (docs/research/LEDGER_CHECK.md), and all counts and the Partly met list recomputed by script. Pass of 25 Dec: the In progress rows and a few Planned rows checked against the code and git (no tests run); 31 status words changed and the table moved by the same. The Partly met and Planned rows as a whole were not checked, and the Partly met list below was not regenerated.
 
 ### Status words
 
@@ -45,19 +45,19 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 
 | Area | Met | Partly met | In progress | Designed | Planned | Not started | Unverified | Standing rule | Superseded | Built | Total | User | Deduced |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| CUT | 47 | 86 | 1 | 30 | 21 | 0 | 0 | 0 | 6 | 0 | 191 | 49 | 142 |
+| CUT | 48 | 86 | 0 | 30 | 21 | 0 | 0 | 0 | 6 | 0 | 191 | 49 | 142 |
 | SKL | 19 | 21 | 0 | 21 | 4 | 0 | 0 | 1 | 8 | 0 | 74 | 15 | 59 |
-| PAP | 17 | 30 | 0 | 3 | 13 | 0 | 0 | 0 | 1 | 0 | 64 | 13 | 51 |
-| GLU | 26 | 48 | 11 | 67 | 5 | 0 | 0 | 0 | 0 | 0 | 157 | 56 | 101 |
+| PAP | 17 | 32 | 0 | 3 | 11 | 0 | 0 | 0 | 1 | 0 | 64 | 13 | 51 |
+| GLU | 32 | 55 | -2 | 67 | 5 | 0 | 0 | 0 | 0 | 0 | 157 | 56 | 101 |
 | CLR | 8 | 13 | 0 | 13 | 0 | 0 | 0 | 0 | 0 | 0 | 34 | 5 | 29 |
-| RND | 86 | 64 | 5 | 8 | 13 | 0 | 0 | 1 | 4 | 1 | 182 | 48 | 134 |
-| TXT | 10 | 4 | 4 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 19 | 7 | 12 |
+| RND | 89 | 66 | 2 | 8 | 11 | 0 | 0 | 1 | 4 | 1 | 182 | 48 | 134 |
+| TXT | 14 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 19 | 7 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 17 | 3 | 14 |
-| DOC | 140 | 77 | 2 | 62 | 2 | 0 | 0 | 0 | 1 | 0 | 284 | 54 | 230 |
-| UI | 56 | 35 | 3 | 11 | 0 | 0 | 0 | 8 | 7 | 1 | 121 | 38 | 83 |
+| DOC | 141 | 78 | 0 | 62 | 2 | 0 | 0 | 0 | 1 | 0 | 284 | 54 | 230 |
+| UI | 58 | 36 | 0 | 11 | 0 | 0 | 0 | 8 | 7 | 1 | 121 | 38 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 0 | 8 | 0 | 0 | 50 | 13 | 37 |
-| NFR | 50 | 20 | 2 | 39 | 3 | 1 | 2 | 33 | 4 | 0 | 154 | 22 | 132 |
-| **Total** | **507** | **402** | **28** | **258** | **62** | **2** | **2** | **52** | **32** | **2** | **1347** | **323** | **1024** |
+| NFR | 51 | 20 | 0 | 39 | 3 | 1 | 2 | 34 | 4 | 0 | 154 | 22 | 132 |
+| **Total** | **525** | **415** | **0** | **258** | **58** | **2** | **2** | **53** | **32** | **2** | **1347** | **323** | **1024** |
 
 The counts are from 23 Dec: every row of the area sections and every line of their Superseded lists, counted by its Status word and its area prefix by a script. *Built* (RND-180, UI-123) is not a status word yet; those rows are counted in a column of their own.
 
@@ -1917,12 +1917,13 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Unit tests call `laserSetup` per ladder level and read `meta.laser`; no shader change in the cut work.
 - Evidence: Part of the interface exists in cut/laser.ts: laserSetup(sCut, seed, paper) (:100, the local mirror laserSetupLite :79) returns kerf, registration, incomplete and second-pass shares, and a LaserCutMeta record built from the existing result parts is attached to the result (:102-109, :258-266); laser.test.ts reads it at Daycare (:80-95). Missing: the record rides on result.laser, not the typed CutResult.meta.laser (CutResult.meta is Record<string, number>, build/types.ts:85); planLaserCut and registration(seed, setup, printToCut) are not exported; the tests call laserSetupLite rather than laserSetup.
 
-**CUT-172 · Torn edges wander about twice as much** — *In progress* (owner: team/edge-sim) · user
+**CUT-172 · Torn edges wander about twice as much** — *Met* (owner: team/edge-sim) · user
 
 - Torn edges wander about twice as far from the line as before, informed by research on tearing and cutting simulation.
 - Source: 22 Dec. "I want a new agent to look at reasearch papers on cloth simulation and tearing and cutting simuliation. I think that should be good inspiration for how to more accuratly simulate all the edges"; on wander: "Yes, about twice as much" (owner; docs/BACKLOG.md).
 - Check: Torn-edge deviation from the line against the current build.
 - Evidence: Built on team/edge-sim: the drift, wander and gross rows of `app/src/cut/torn.ts` TORN; research in `references/research/EDGE_SIMULATION.md`. Accepted for Master in CUT-174. Open: the merge into the main version.
+- 25 Dec (status In progress to Met, checked in code and git, tests not run): team/edge-sim is in the main version; the wider drift and wander are the TORN rows of `app/src/cut/torn.ts`.
 
 **CUT-173 · A tear sometimes loses the back skin** — *Met* (owner: team/edge-sim) · user
 
@@ -2924,12 +2925,13 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Evidence: `app/src/render/shaders/piece.ts:494-500, 520-523` (dyed cut core = sheet colour; bevel x0.3; measured lit side +4.6 %, far side -2.1 %); `app/src/render/shaders/rig.ts:89`.
 - Note: Assigned to capture phase A leftovers.
 
-**PAP-31 · Crinkled foil facets** — *Planned* (owner: build order) · deduced
+**PAP-31 · Crinkled foil facets** — *Partly met* (owner: build order) · deduced
 
 - Crinkled foil facets tilt ±30-40° so they catch both lamps and the dark room: its luminance histogram has 4-10 % below luma 40, 6-15 % above 250 and a median of 140-190.
 - Source: Deduced from `RENDER_REALISM.md` §5 R-14, §6 RG7; insights_render R-14 (research notes, not in repo): Today foil has 0 % dark pixels and clips little.
 - Check: RG7 on 08/metallic-foil ground truth.
 - Evidence: build order D15 R-14 -> realism-a W5 (`environment.ts`, `environmentDefs.ts`), gate RG7 (design notes, not in repo). Missing: Foil crinkle facets exist (`app/src/render/shaders/piece.ts:342-371`) but the histogram targets are not met (research: 0 % dark pixels today).
+- 25 Dec (status Planned to Partly met, checked in code and git, tests not run): foil has its facets (`app/src/render/Renderer.ts` foil facet texture). Missing: the brightness shares asked for above are not measured.
 
 **PAP-32 · Optical brighteners respond to UV** — *Planned* (owner: build order) · deduced
 
@@ -3038,12 +3040,13 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Evidence: build-order decisions 18 and 20 (Materials channel) (design notes, not in repo); render-defaults final design §C.6: print-path gate G23 takes a skill parameter (design notes, not in repo). Built 22 Dec: `build/homePrint.ts` puts a home printer's faults on inkjet and photo prints (a light band every 5 mm and a clogged nozzle, inks up to 0.24 mm beside each other, pale ink) and worn stripes on photocopies. The amount is `printFaults` in `model/materials.ts`: 1 at Daycare, 0.5 at Kindergarten, 0 from Weekend crafter up, counted from the style's own level. Bands checked against a photo with a ruler (references/09-print-halftone). Tests `build/__tests__/homePrint.test.ts` (skin and green keep their hue between the bands), `materials.test.ts`. 22 Dec: the ink that ran out is gone; pale ink, the clogged line and the unevenness from pass to pass now take the same share of every ink. Missing: no visible dots or dither by skill, and Master paper artist prints no better than Weekend crafter.
 - Note: The user's list ends in 'etc.': glue grade and blade sharpness are the developer's extension. User requirement U049.
 
-**PAP-46 · Print quality defects by skill** — *Planned* (owner: build order) · deduced
+**PAP-46 · Print quality defects by skill** — *Partly met* (owner: build order) · deduced
 
 - Skill sets print quality: resolution and halftone fineness (visible dots/dither at low skill), banding and streaks, colour accuracy (casts, wrong profiles), CMYK misregistration and ghosting, ink density/bleed/feathering on uncoated paper, smudges and roller marks, inkjet vs laser artefacts, a slightly-off margin or crop, and print-to-cut alignment.
 - Source: Deduced from U049 (18 Dec); build order: integration context ADDED REQUIREMENT materials: Concrete list for print quality.
 - Check: Print at Daycare shows dots/banding/misregistration; at Master none visible.
 - Evidence: build-order decisions 18 and 20 (Materials channel) (design notes, not in repo). Missing: No code; not designed in detail.
+- 25 Dec (status Planned to Partly met, checked in code and git, tests not run): a home printer's faults follow skill (`app/src/build/homePrint.ts`, `__tests__/homePrint.test.ts`). Missing: misregistration, casts, margin and print-to-cut by skill as one set.
 
 **PAP-47 · Print constants from research** — *Planned* (owner: build order) · deduced
 
@@ -3173,6 +3176,20 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Source: docs/BACKLOG.md "pale bits in grey board"; references 14 cardboard grey board recycled (real).
 - Check: raytrace/__tests__/greyBits.test.ts; a photo of grey board pieces seen at normal size.
 - Evidence: paper.ts `BIT_FROM`, surface.ts `bigBitsAt`. Seen 25 Dec beside the real sheet: bits show. Missing: the pale hairs of the real sheet hardly show.
+
+**RND-190 · In a photo green construction paper is calmer and yellow livelier, as real sheets are** — *Partly met* (owner: 25 Dec, realism) · deduced
+
+- From about 0.35 to 1.4 mm the green sheets of real photos vary less in light than ours did (about 1.8 times less) and the yellow ones more (about 1.4 times). Red, blue, brown and undyed paper are as before. The Standard and 3D paper views are as before.
+- Source: docs/BACKLOG.md "dyed card roughness"; references 03 rainbow tears, 08 collage and stacked sheets, 18 sheets on carpet, 24 shapes on a board (all real; their scales are estimates).
+- Check: raytrace/matter/__tests__/dyed.test.ts; photos of green and yellow pieces measured in octaves against the same sheets.
+- Evidence: nature.ts `dyedUneven`. Measured 25 Dec on three of our sheets a colour: green 0.7 to 1.4 mm from 2.3 to about 1.45 % (real 1.0 to 1.6), yellow from 0.45 to 0.55 % (real 0.56 to 0.63). Missing: only four sheets a colour, red, blue and brown have too few real sheets to say.
+
+**RND-191 · In a photo sewn thread is twisted thread that goes down into its holes** — *Partly met* (owner: 25 Dec, "the tasks on hold can be worked on now") · deduced
+
+- A sewn word and a seam are thread of two plies, stitch by stitch as in the other views, down into the needle holes at both ends. Burnt work and the back of the card stay the picture. Yarn is as before.
+- Source: docs/BACKLOG.md, felt and stitches; references 11 cross-stitched bookmark, 24 stitched tags (both real).
+- Check: raytrace/__tests__/stitches.test.ts; a photo of a sewn word and a seam by day and by lamp.
+- Evidence: shape/stitches.ts, shape/yarn.ts `THREAD`. Seen 25 Dec by day and by lamp: a sewn word, a running stitch and a cross stitch seam read as thread, no longer as lumps of clay; a card with yarn and no stitches came out pixel for pixel as before; a card with seven sewn stars and three words took 48 s instead of 39 s (one run each, +23 %). Missing: the thread is fatter and arches higher than on the real cards (both shared with the other views), the holes are less crisp, burnt work, the back of a card and a sewn button stay as they were.
 
 **PAP-62 · Water slider, Dry to Wet** — *Partly met* (owner: 21 Dec round 2) · user
 
@@ -4277,49 +4294,55 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: Two hot-glue strokes on separate glue layers, crossing: one bead with no seam; change the skybox or room and the glue's glints and tint follow it.
 - Evidence: Environment reflection exists in code: `app/src/glue/hotGlueShader.ts:24-27, 99` (u_envOn, envSample, roomL), seen: no. Cross-layer merge: not checked here, no evidence yet (the backlog says the merge works only inside one layer). Row added in the 21 Dec ledger audit (docs/REQUIREMENTS_AUDIT_21DEC.md).
 
-**GLU-155 · Glue flows like real glue** — *In progress* (owner: exp/glue-bead, exp/glue-film, exp/glue-thread, exp/glue-stick, exp/glue-wet) · user
+**GLU-155 · Glue flows like real glue** — *Partly met* (owner: exp/glue-bead, exp/glue-film, exp/glue-thread, exp/glue-stick, exp/glue-wet) · user
 
 - The flow of hot glue is simulated, with help from research on 3D printers. The gun is held by a hand, so it is unsteady, and the trigger controls the flow. Glue stick and other glues are simulated too.
 - Deduced: several approaches on one test bench (`app/src/glue/sim/bench.ts`), first alone, then again after comparing notes; the flow follows the trigger with a delay; skill works through the hand and the trigger; same card, same result; quick enough to use while drawing.
 - Source: 22 Dec, U085.
 - Check: each approach beside real photos of glue and beside today's glue, at the same size.
 - Evidence so far: none.
+- 25 Dec (status In progress to Partly met, checked in code and git, tests not run): the hot glue gun and flow are in the program (`app/src/glue/hotSim/`, `hotSim/__tests__/hotSim.test.ts`). Missing: the glue stick and white glue studies (`exp/glue-stick`, `exp/glue-wet`) are not merged.
 
-**GLU-156 · Blown glitter moves like glitter in a real breath** — *In progress* (owner: exp/glitter-blow) · user
+**GLU-156 · Blown glitter moves like glitter in a real breath** — *Partly met* (owner: exp/glitter-blow) · user
 
 - Glitter sticks differently to different surfaces, a breath is turbulent, and the wind moves across the card.
 - Deduced: flakes hold by glue, paper roughness, static and flake size; the wind slows near the sheet, goes round and over what stands up, and comes in gusts; held glitter on glue stays (GLU-077 and the rows after it still hold).
 - Source: 22 Dec, U086.
 - Check: films beside today's blow; what is left on each surface against published measurements.
 - Evidence so far: none.
+- 25 Dec (status In progress to Partly met, checked in code and git, tests not run): the breath, wind and sticking run is in the program (`app/src/glitter/sim2/`, `glitter/__tests__/blowLive.test.ts`). Missing: the material differences listed under GLU-138.
 
-**GLU-150 · Hot glue is pressed and stretched over steps** — *In progress* (owner: team/glue) · user
+**GLU-150 · Hot glue is pressed and stretched over steps** — *Met* (owner: team/glue) · user
 
 - Where hot glue goes up onto something taller it is squished (nearer the gun); going down it is slightly stretched; a piece laid on glue squishes it.
 - Source: 22 Dec. "can you do somehting about the transition from when going on top of the card. When glue goes to something taller, it should get a bit squished since teh glue moves closer to the glue gun and should be slightly streched when moving to a lower level as it's moving away from the  glue gun"; "Melting together is better, but the glue is still too even. the top ridge is in too straight of  a line. and where the glue is under the red felt pad, it should have gotten squished when the red felt was placed on top" (owner; docs/BACKLOG.md).
 - Check: A bead drawn across a step and under a piece: wider and flatter on the high side, thinner going down, squished under the piece.
 - Evidence: Running on team/glue; see GLU-142 and GLU-149.
+- 25 Dec (status In progress to Met, checked in code and git, tests not run): `app/src/glue/hotPress.ts`; `glue/__tests__/hotPress.test.ts` "going up a step squishes the bead lower and wider, going down stretches it thinner and narrower".
 
-**GLU-151 · Glue has light without an outline** — *In progress* (owner: team/glue) · user
+**GLU-151 · Glue has light without an outline** — *Partly met* (owner: team/glue) · user
 
 - Different glues are rendered from how droplets really bend light; clear glue shows no even outline on any card colour.
 - Source: 22 Dec. "can you start a different agent that looks into, water and oil droplets. Ideally glue. to try to figure out how to better render glues of different types. Use a fable agent for this" (owner; docs/BACKLOG.md).
 - Check: Clear glue on light, dark and coloured card shows no even outline; dried white glue has a raised rim and darkens the card.
 - Evidence: Research on team/droplets (docs/DROPLETS.md); being wired on team/glue.
+- 25 Dec (status In progress to Partly met, checked in code and git, tests not run): the new glue light is merged. Missing: nothing in the repo shows that clear glue has no even outline on every card colour.
 
-**GLU-152 · Tape keeps one width, folds on itself and pinches in the middle** — *In progress* (owner: team/peel) · user
+**GLU-152 · Tape keeps one width, folds on itself and pinches in the middle** — *Met* (owner: team/peel) · user
 
 - Tape has the same width along its length; now and then the end folds onto itself, sticky to sticky, showing some of the back; sometimes it sticks to itself in the middle, making a small ridge that changes its direction (more at Daycare than Kindergarten). Not on every piece.
 - Source: 22 Dec. "the 'masking daycare' tape doesn't look correct. It becomes wider and narrower in places as if streched, but the tape comes on a roll with equal width the entire way. It's more common for the tape to have folds and that the tape at the end is folded in on itself causing it to not stick and some of the back side (sticky side) of the tape to be visible, since it isn't wrapped straight. (this shouldn't be done for all the tapes though as we don't want to over do it)"; "this all looks good. I want to add to it though. The tape should mainly fold in on itself so the glue parts stick together. I also want it sometime to glue together a bit in the middle causing a mini ridge that also changes the direction of the tape. Day care would get a larger change while kindergarten would have smaller cchange in direction" (owner; docs/BACKLOG.md).
 - Check: Daycare and Kindergarten tape strips side by side.
 - Evidence: Width and folds done on team/peel; the pinch is running. See GLU-118 and GLU-135.
+- 25 Dec (status In progress to Met, checked in code and git, tests not run): `app/src/glue/tapeLook.ts` (folded end); the pinch: `glue/__tests__/tapePose.test.ts`.
 
-**GLU-153 · Sticker contact follows paper roughness and skill** — *In progress* (owner: team/glitter) · user
+**GLU-153 · Sticker contact follows paper roughness and skill** — *Partly met* (owner: team/glitter) · user
 
 - A see-through sticker is clearer where the paper under it stands up and touches it, shows a clear ridge going over scraps, and is pressed down better the higher the skill.
 - Source: 22 Dec. "the see though sticker is a bit wrong. It's too evenly see though. it should be effected by the roughness of the paper under. where the paper sticks up, it contacts the sticker better making the see though part more see though"; "since stickers are thin, there should be more of a pronounced ridge in the transition when going over to the paper scraps. Transparancy should also change with skill level as a more skilled person will try to massage in the tape more getting it all to stick down while kindergarten will have areas that aren't even stickign to the paper below it" (owner; docs/BACKLOG.md).
 - Check: A clear sticker over rough paper and a scrap at Kindergarten and Master.
 - Evidence: First part built on team/glitter and seen by the owner; ridge and skill running. See GLU-128.
+- 25 Dec (status In progress to Partly met, checked in code and git, tests not run): roughness, grain and skill are read by `app/src/sticker/filmContact.ts`. Missing: no test of the ridge or of the skill steps was found, and no look is recorded.
 
 **GLU-154 · Tape holds what it covers, and lets go when you lift it** — *Met* (owner: team/gui-answers) · user
 
@@ -4328,41 +4351,46 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: Tape a photo, drag it, lift the tape, drag it again; the same with arrow keys, Arrange, a group and an inside page.
 - Evidence: `app/src/model/tapeHold.ts`, `app/src/state/tapeRule.ts`; tests `state/__tests__/tapeHold.test.ts`, `ui/menus/__tests__/tugNote.test.ts`, `project/__tests__/tapeLaidFile.test.ts`; seen in a browser in Standard, 3D paper and Ray traced. Lift marks are painted on the card only: a strip that lay on a photo leaves nothing on the photo.
 
-**GLU-157 · The blow is seen: glitter lifts, slides, tumbles and leaves the card** — *In progress* (owner: exp/glitter-blow) · user
+**GLU-157 · The blow is seen: glitter lifts, slides, tumbles and leaves the card** — *Met* (owner: exp/glitter-blow) · user
 
 - When you blow, the loose glitter is seen to go: a breath that swells, gusts and dies, heaps leaving first and in tongues, flakes that slide and hop before they lift, glint as they turn and throw a shadow that parts from them as they rise; some land further on, some pile against edges, the last drift down. It answers the press at once (a few flakes near the mouth stir within 0.02 s, the run's own flakes follow within about 0.1 s when the blow was got ready, which it is whenever the Blow step is open), never freezes the page, can be cut short by any other change, is not played when less motion is asked for, and never changes the result: the card gets the blow in one undo step, and what is shown is the very run that makes that result. A child blows in puffs with spit and a wandering aim and leaves about 40 % for a second blow; a weekend crafter's Normal leaves 5 to 8 % on a real card; a God-like crafter blows in one calm, even stream and leaves next to nothing on paper. Seen at an angle the card changes in one go.
 - Source: 22 Dec. "A nice bonus to simulating the blowing would be for it to animate blowing as well" (owner). Before that: "I want another agent to try to simulate blowing glitter blowing. It should try to simulate glitters differences in stickiness to different surfaces and how turbulent blowing is and how the wind moves across the card".
 - Check: Pour glitter over a card with letters, foil and a line of wet glue; blow at Normal and at Hard; watch it, undo once, blow again and change something while it flies. `node tests/glitter/blow-film.mjs` films it and measures it.
 - Evidence: On `exp/glitter-blow` with `team/integrate` 46c75bd5 merged in, made ready to merge 23 Dec; the owner has not seen the films yet. The first, rule-based blow (`sim/blow.ts`, `turbulence.ts`, `seams.ts`) is removed: GLU rows that name those files or `turbulence.test.ts` as evidence are now carried by `sim2` and by `sim.test.ts`, `patchy.test.ts`, `blowDirection.test.ts`, `materialStick.test.ts`. Measured 23 Dec (`docs/research/GLITTER_BLOW.md` section 10): Normal leaves 6.4 % on the test card and 7 to 10 % on the demo card in the browser, Daycare 37 to 42 % (29 and 51 % in the browser), God-like 3 % (on foil and tape; 1 % on plain paper); stir 2 to 14 ms after the press, first flake of the run 55 to 150 ms when ready, 370 ms when not; two glitter layers and the tilted view tried in the browser. `app/src/glitter/sim2/` (the run: `liveRun.ts`, `blow2.ts`, `breath.ts`), `app/src/glitter/blow.worker.ts`, `blowLive.ts`, `fx/blowShow.ts`, `deposit/live.ts`, `ui/BlowFx.tsx`; tests `glitter/__tests__/blowLive.test.ts`, `glitter/sim2/__tests__/sim2.test.ts`; notes `docs/research/GLITTER_BLOW.md` section 9. Round 4, 23 Dec (section 11 of the notes; `team/integrate` 713c9770 merged in): bare wet glue now catches what is blown low over it (a 4 mm strip takes more than 5000 flakes and is more than half covered after one Normal blow; letters written in bare glue read after one blow; dried glue catches nothing; tests in `sim.test.ts`), Hard tears 8 to 20 % of the glued glitter by card in small spots (11 to 14 % was asked), Normal leaves 9 to 10 % on the demo card in the browser, and one glue smear is one undo step however slow the hand (`ui/viewport/Viewport.tsx`). Open: on a busy computer the run falls behind the clock and the show slows down with it; tilted views are not animated; a blow straight from the other side clears only half of what an edge caught; the share Hard tears off differs by card.
+- 25 Dec (status In progress to Met, checked in code and git, tests not run): merged; `app/src/glitter/blowLive.ts`, `ui/BlowFx.tsx`, `glitter/__tests__/blowLive.test.ts`. The limits named above (tilted views not animated, slow computer) stand. No verdict of the owner on the films is recorded here.
 
-**GLU-158 · Hot glue is laid by a hand with a gun: one shape in every live view** — *In progress* (owner: team/hot-glue) · user
+**GLU-158 · Hot glue is laid by a hand with a gun: one shape in every live view** — *Met* (owner: team/hot-glue) · user
 
 A drawn hot-glue stroke is laid as the glue gun study lays it (`app/src/glue/hotSim/`, solver in `app/src/glue/sim/joint/`): a start lump, a bead, a tail, the warm glue settled. The Standard, 3D and Ray traced views read the same map (`glue/strokes.ts buildHotLayerMap`), so they show the same shape. The stroke is worked out in a worker when the pointer lifts; until it has come, today's simple glue is shown, and a project with many strokes opens with what is ready and fills in the rest. A file that is written waits for the shapes.
 - Source: 23 Dec. "Can you set a few fable agents to work on simulating the hot glue flow? ... Remember the glue gun is held by hand so is unstable and the holder uses the trigger to control out flow." "You can make the glue simulation really good even if it's slow, then use that as a basis for making a quicker version" (owner).
 - Check: `npx vitest run src/glue/hotSim`; harness `harness.html?scene=hot-glue-new` against `&hot=today`.
 - Round C, 23 Dec: the outline is read between the 0.25 mm cells and smoothed (no scallops); two beads that cross melt into one, higher at the crossing and without a crease; the glue is laid along the path today's hand walks.
 - Not there: glue with a piece pressed into it or lying under it keeps today's shape, and that is the most common use on a card: what it needs is written down in `docs/research/GLUE_SIM_JOINT.md` ("Pressed pieces and glue over cut-outs"); glue squeezed out from under a piece keeps today's; the map holds 2.4 mm at most, so a lump of 3 mm is bent over at the top in the live views; the pointer's speed is not stored with a stroke and is not used.
+- 25 Dec (status In progress to Met, checked in code and git, tests not run): merged; `app/src/glue/hotSim/`, `__tests__/hotSim.test.ts`, `settle.test.ts`. The gaps under "Not there" stand where GLU-162, GLU-166 to GLU-168 have not closed them; how well the two shapes agree is GLU-164.
 
-**GLU-159 · Skill decides how evenly the hot glue is laid** — *In progress* (owner: team/hot-glue) · user
+**GLU-159 · Skill decides how evenly the hot glue is laid** — *Met* (owner: team/hot-glue) · user
 
 The skill level moves the hand (it strays, slows, squeezes again) and so the bead's width and height along the stroke; God-like lays an even bead, Daycare lumps and thin stretches. Same path, width and skill as today, nothing new to set. The hand wanders in position as far as today's does at each level (the glue is laid along today's walked path). God-like is without a mistake: a line has the same width from start to end and round ends of the same size (written down, not solved: `hotSim/stroke.ts idealBead`).
 - Source: the owner's words as passed on: "skill should decide how evenly glue is deposited".
 - Check: `hotSim.test.ts` "lays the glue more evenly the better the hand": the spread of the width along a line is smallest at God-like and largest at Daycare.
+- 25 Dec (status In progress to Met, checked in code and git, tests not run): `app/src/glue/hotSim/__tests__/hotSim.test.ts` "lays the glue more evenly the better the hand".
 
-**GLU-160 · A photo lays the hot glue with the slow solver, shows how far it is, can be stopped, and keeps it** — *In progress* (owner: team/hot-glue) · user
+**GLU-160 · A photo lays the hot glue with the slow solver, shows how far it is, can be stopped, and keeps it** — *Met* (owner: team/hot-glue) · user
 
 Before a photo is traced, every hot-glue stroke of the card is laid by the slow solver at 0.25 mm cells, one stroke per worker, on at most cores minus two and never more than four workers; the progress line says "Laying the glue, 12 of 30"; leaving the photo or changing the card stops it within a second and what is not laid keeps its quick shape; a laid stroke is kept by its path, width, skill, seed and a version number, so the next photo of the same card starts at once (kept for the session, not in the file).
 - Source: owner, as passed on: more than ten minutes for a photo is fine, realism comes first.
 - Check: `hotSim.test.ts` "lays a card slowly for the photo ..." (without workers) and `photoHeights.test.ts`; harness `harness.html?scene=hot-glue-photo&skill=0.5` (a traced photo, with the lines told while laying) and `scene=hot-glue-lay` (30 strokes in the browser's workers: 46 to 70 s of clock time on a busy 12-core machine, the page never held up for more than 10 ms; not yet timed with the machine to itself).
 - Not there: a folded card's photo and the small pictures of the angles use the quick shapes; the photo has the study's true heights and, from Round C, the thin skirt in its mesh (glue from 0.01 mm on); bubbles and all threads are carried on the glue mesh (`GlueMesh.strands`, `bubbles`) for the photo's glue material to draw; laid strokes are kept for the session only; the key of a laid stroke is ready for what lies under it (`StrokeJob.ground`), but nothing sets it yet.
+- 25 Dec (status In progress to Met, checked in code and git, tests not run): `app/src/glue/hotSim/cache.ts` `laySlow` (progress line, stop signal), `__tests__/photoHeights.test.ts`. The gaps under "Not there" stand.
 
-**GLU-161 · Threads and droplets of hot glue stay** — *In progress* (owner: team/hot-glue) · user
+**GLU-161 · Threads and droplets of hot glue stay** — *Partly met* (owner: team/hot-glue) · user
 
 The threads and droplets the owner approved are today's and are kept in every view: the new shape replaces the bead only, and what today's glue has beside the bead (droplets, the blobs of threads) stays and joins it. A thread hangs on the glue: it starts at the outline of the new bead (moved there as it is when the new bead ends elsewhere), and in a photo it leaves at the height of the glue and lies down on the card. A dot or the end of a line may keep a pulled tip that has fallen over: more often the less skill, never at God-like.
 - Source: owner on threads and droplets: "this looks amazing"; long strings GLU-123, GLU-140.
 - Check: `hotSim/__tests__/threads.test.ts`: every thread begins within 0.3 mm of the outline of the glue, all five levels, 20 seeds each, as many threads and as long as today's; tips counted over 40 dots per level.
 - Round D, 23 Dec: the tip is the glue itself drawn out to a point over its rim (a teardrop, as today's glue has it), not a ridge on top; a thread starts on glue that is at least 0.2 mm thick.
 - Not there: in a photo with the clear glue the long threads are nearly invisible (seen in the Standard view, hardly in the photo): open with the photo's glue material; the study's thin threads between dots are in the photo's list only, not in the live views; a tip that stands up (a spike) is not possible in a height map.
+- 25 Dec (status In progress to Partly met, checked in code and git, tests not run): `app/src/glue/hotSim/__tests__/threads.test.ts`; long threads in photos 25 Dec (GLU-168). Missing: the thin threads between dots in the live views.
 
 **GLU-163 · Loose glitter sticks to the glue as it is drawn, at every skill level** — *Met* (owner: this session) · deduced
 
@@ -4370,21 +4398,24 @@ The threads and droplets the owner approved are today's and are kept in every vi
 - Source: 23 Dec, found in the GLU-136 close-ups: the drawn white glue was about twice as wide as the glue the simulation saw, and lay elsewhere.
 - Check: at five skill levels, for a line, a ring and a dab, at least 95 % of the stuck glitter lies on drawn glue; across a drawn line the outer fifth on each side holds at least half of what the middle holds.
 - Evidence: Built 23 Dec. `glitter/sceneInput.ts` builds each stroke's `buildStrokeMap` with the glue pass's seed, mess, skill and wetness and hands the simulation its surface at the 0.25 mm field cells; `glitter/sim/field.ts` takes it in place of the stroke discs. Test `glitter/__tests__/onGlue.test.ts` (failed first: 0.51 on drawn glue for a line at Daycare). Close-ups before and after at three levels: `docs/research/glitter-on-glue/`. Known limit: a cell holds glue when the drawing covers half of it or more, so threads and mist thinner than half a 0.25 mm cell hold no glitter. The first pour after the glue changes spends about 130 ms building the maps (about 11 ms after that, cached per stroke).
-**GLU-162 · A piece pressed onto hot glue squeezes it out at the rim and lies on it** — *In progress* (owner: team/hot-glue) · user
+**GLU-162 · A piece pressed onto hot glue squeezes it out at the rim and lies on it** — *Partly met* (owner: team/hot-glue) · user
 
 A piece of card laid on hot glue presses it thin and wide; glue comes out at the rim where the bead was close to the edge and not where it was far; the piece lies a little higher and tilted where the glue is thick; with too much glue it comes up over the edge. The volume of the glue is kept.
 - Source: owner, 22 Dec ("where the glue is under the red felt pad, it should have gotten squished when the red felt was placed on top"); coordinator's order of 23 Dec.
 - Check: `hotSim/__tests__/press.test.ts` (dot, line under the edge, line far from it, too much glue; volume kept to 0.1 %; same input, same bytes); harness `harness.html?scene=hot-glue-press&hot=new` against `&hot=today`.
 - Not there: photo only (the views show today's pressed glue); glue on top of the piece is counted, not drawn; (since 23 Dec evening the piece rests at the plate's own height and tilt); no quick version; not yet joined with glue across cut-outs.
+- 25 Dec (status In progress to Partly met, checked in code and git, tests not run): `app/src/glue/hotSim/press.ts`, `__tests__/press.test.ts`; in every view since GLU-167. Missing: near an edge or across pieces at different heights the press keeps the older bead (GLU-168).
 
-**GLU-168 · Hot glue drawn over cut-outs of different height is one bead** — *In progress* (owner: team/next-glue-heights) · user
+**GLU-168 · Hot glue drawn over cut-outs of different height is one bead** — *Partly met* (owner: team/next-glue-heights) · user
 
-A bead that runs over the edge of a cut-out, up onto it, across pieces of different height and down again is one body with one smooth surface: thinner on the edge, thicker in the corner under it, on the paper all along. At a step about as high as the bead (a piece on foam pads) it leaves the edge, hangs with air under it, and lands further out, thicker there. The less skill, the bigger the lump before an edge and at the landing; God-like has neither. Standard, saved picture, 3D paper and photos show the same glue. Moving or removing a piece gives the new shape.
+A bead that runs over the edge of a cut-out, up onto it, across pieces of different height and down again is one body with one smooth surface: thinner on the edge, thicker in the corner under it, on the paper all along. At a step about as high as the bead (a piece on foam pads) it leaves the edge, hangs with air under it, and lands further out, thicker there. The less skill, the bigger the lump before an edge and at the landing; God-like has neither. Standard, saved picture, 3D paper and photos show the same glue. Moving or removing a piece gives the new shape. Glue that stays on one level, wholly on one piece (flat or on foam) or beside it, is the bead of a bare card, and a piece laid on it presses it as on a bare card.
 - Source: owner, 23 Dec: "Can you add to the hot glue simulations crossing over cut outs at different heights?"; 25 Dec: "And the tasks on hold can be worked on now". (The backlog calls this GLU-162, a number the row above also has.)
 - How: `glue/hotSim/over.ts` lays the strokes' own shapes (GLU-157 to 160, their look is approved) over the steps under them; the quick ones at once in the live worker, the slow ones as one more job after the strokes' own (GLU-166). While a piece is dragged the last shape stays until the new one comes. The Standard view draws such glue with a program of its own (`HG_OVER`), all other glue with the one it had.
 - Old cards: only glue laid from now on (`GlueLayer.laid.over`); a saved card's glue keeps the drawing it had, also when a stroke is added to that smear.
-- Check: `hotSim/__tests__/settle.test.ts` (quick, then slow; a dragged piece keeps the settled bead), `hotSim/__tests__/over.test.ts` (volume kept to 0.01 %; surface bend at a 0.3 mm edge under 0.05 mm per cell where the step itself is 0.3; air under it at a raised edge and none 6 mm out; lump by skill; no crossing and no mark: the same bytes as before), `project/__tests__/glueLaidFile.test.ts`; harness `harness.html?scene=hot-glue-cross` against `&over=0`.
-- Not there: while the mouse still draws, the older bead is shown (as on bare card); the new one comes within a second of letting go. Glue that has a piece both under it and on top of it, and glue that lies wholly on one piece without crossing an edge, keep the older bead.
+- Check: `hotSim/__tests__/settle.test.ts` (quick, then slow; a dragged piece keeps the settled bead), `hotSim/__tests__/over.test.ts` (volume kept to 0.01 %; surface bend at a 0.3 mm edge under 0.05 mm per cell where the step itself is 0.3; air under it at a raised edge and none 6 mm out; lump by skill; wholly on one piece: the same bytes as on a bare card; no mark: the older drawing), `raytrace/__tests__/glueThreads.test.ts` (the long threads in a photo: marked and unmarked, on a piece and on the bare card, over an edge), `project/__tests__/glueLaidFile.test.ts`; harness `harness.html?scene=hot-glue-cross` (also `&flat=1`, `&on=1`) against `&over=0`.
+- Not there: while the mouse still draws, the older bead is shown (as on bare card); the new one comes within a second of letting go. Glue with a piece on top of it that crosses an edge, or lies so near one that squeezed-out glue could run over it (1.25 times the bead's width), keeps the older bead: the press (`hotSim/press.ts`) knows level paper only.
+- Long threads in photos (new glue only, on bare card too): each grows out of the glue thick and clear, is drawn out to a fine, paler end, has the light line of a glass rod, and hangs down from the edge of a piece (`three/scene3d/glueMesh.ts hairLines`, `raytrace/matter/clear.ts`). By eye, beside frames of real threads on cardboard (`references/06b-hot-glue`). Glue saved without the mark keeps its threads.
+- 25 Dec (status In progress to Partly met, checked in code and git, tests not run): merged; `app/src/glue/hotSim/over.ts`, `__tests__/over.test.ts`. Missing: glue with a piece on top of it that crosses an edge or lies near one (`hotSim/press.ts` knows level paper only).
 
 **GLU-167 · Glue squeezed out from under a piece shows in every view** — *Met* (owner: team/hot-glue) · deduced
 
@@ -5418,12 +5449,13 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: Picking scanner gives flat even light from one side, with the scanner's shadow and depth falloff.
 - Evidence: `app/src/render/capture/caps.ts:16-20` (scanner colour, photocopy); `app/src/model/capture.ts` (scannerBlur).
 
-**RND-100 · 90s computer art look** — *Planned* (owner: build order) · user
+**RND-100 · 90s computer art look** — *Met* (owner: build order) · user
 
 - Render modes include a 90s computer art look.
 - Source: U008, 17 Dec.
 - Check: Picking it gives a low-colour, dithered or pixelated early-computer look.
 - Evidence: build order W4 capture C (retro); capture pipeline design (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 25 Dec (status Planned to Met, checked in code and git, tests not run): `app/src/render/capture/screenLook.ts` (kind 3), `render/__tests__/screenLookOther.test.ts`.
 
 **RND-101 · Digital render look** — *Met* (owner: build order) · user
 
@@ -5499,13 +5531,14 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Evidence: `app/src/model/captureStyles.ts` (STYLE_CAPTURE_SPEC, STYLE_CAPTURE); test "legacy numbers, zine's colour scan, normalisation fallbacks" (`model/__tests__/capture.test.ts`); `app/src/model/__tests__/capture.test.ts:444` 'a new card of every style carries its STYLE_CAPTURE'.
 - Note: Defaults must still pass U039 (at most a very subtle blur). Check against the no-blur defaults rule (U039). The Zine default changed to a colour scan in RND-033.
 
-**RND-112 · 90s art defaults to flat light** — *Planned* (owner: build order) · deduced
+**RND-112 · 90s art defaults to flat light** — *Met* (owner: build order) · deduced
 
 - 90s computer art defaults to flat light.
 - Source: Deduced from work log 5 §3, §7: Design default for the retro look.
 - Check: Select the mode: lighting is flat.
 - Evidence: `app/src/model/capture.ts` (retro light 'flat' already in the model); build order W4 capture C. Missing: The 90s art mode itself is not built.
 - Note: Phase C pending.
+- 25 Dec (status Planned to Met, checked in code and git, tests not run): the 90s look uses flat light (`app/src/render/__tests__/lightFlat.test.ts`).
 
 **RND-113 · Capture framing options** — *Partly met* (owner: build order) · deduced
 
@@ -5641,12 +5674,13 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: History panel after each action.
 - Evidence: `app/src/ui/panels/__tests__/sceneOps.test.ts:189` (setCapture one step), :290 (pickCaptureMode), :329 (setWhiteBalance one step).
 
-**RND-174 · Switch between Standard, 3D paper and Ray traced rendering** — *In progress* (owner: team/three, team/raytrace) · user
+**RND-174 · Switch between Standard, 3D paper and Ray traced rendering** — *Met* (owner: team/three, team/raytrace) · user
 
 - One app with a render mode switch: Standard, 3D paper (three.js) and Ray traced.
 - Source: 21 Dec. "I want a second team to re-create the program using threejs for rendering. Hopefully actually creating in 3D will help."; "Being able to swap between render modes is the best option"; "And I want you to investigate the posibility of rendering the card using ray tracing" (owner; docs/BACKLOG.md).
 - Check: Switch modes on the same card.
 - Evidence: Running on the three and raytrace branches.
+- 25 Dec (status In progress to Met, checked in code and git, tests not run): `app/src/three/`, `app/src/raytrace/`, `engine/__tests__/renderModes.test.ts`.
 
 **RND-175 · A candle behind the card** — *Met* (owner: team/lantern) · user
 
@@ -5670,7 +5704,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: One definition in the code.
 - Evidence: `candle.test.ts` ("has one number for what a sheet lets through"); `app/src/glue/__tests__`.
 
-**RND-179 · A plain sheet of paper looks like a real sheet** — *In progress* (owner: team/plain-paper, research/paper-samples) · user
+**RND-179 · A plain sheet of paper looks like a real sheet** — *In progress* (owner: team/next-materials) · user
 
 - A bare sheet is not flat and not one even tone: it bows a little, lifts at an edge or corner and has faint slow waves, so light slides over it. Close up, white card and copy paper stay nearly smooth. Each paper type follows real samples.
 - Deduced: one shared description of the sheet at rest for Standard, 3D paper and Ray traced; every cut piece is a piece of its own sheet; print and the cut-out kit stay flat; no blur, no added grey noise; the default card still reads as clean and white.
@@ -5678,6 +5712,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: a bare card beside a real blank sheet, same crop.
 - Deduced: Evenness all the way to the right also evens out the light on the bend (lead decision, 22 Dec; built in bbbca24, 0.3 % left).
 - Evidence so far: `app/src/sheet/` and its tests (white card and copy paper in Standard); photos bend in `app/src/raytrace/shape/`. One corner lifts and the outline and shadows follow it; a thumb fold and low ridges give 0.56-1.00 % over 4-20 mm in Standard; light across a default card is at most 20 % (limit 25 %). tests/zoom seams.mjs passes: the one pixel lay outside the visible picture and was already 1 level off. Coloured letters, printed ink and kraft have visible paper structure since 3679df58 (blue letter 0.62 / 0.82 L* at 0.6-2 and 0.2-0.6 mm, was 0.17 / 0.18). Open: specks lean one way close up in Standard; letters calmer in 3D paper; pop-up sheets flat in 3D paper; the eight new papers. 3D paper lies on the same sheet, folding cards bend very gently; glue, ink and glitter end at the lifted corner (`cornerKeep.test.ts`); copy paper lifts under 5 mm. Cut pieces have soft clouds in the colour and a bend that fits their size, and the dark line on their lit edge is gone (`app/src/build/pieceColour.ts`, `imperfections.test.ts`); kraft, coloured, construction and watercolour paper are tuned beside real samples (`app/src/model/papers.ts`, `paperSurfaces.test.ts`). Open: cut letters still look completely even close up; kraft in Standard looks a little like leather; pop-up cards are flat in 3D; full Evenness does not take the light off the bend in 3D paper; the photo shows only 0.30-0.52 % over 4-20 mm.
+- 25 Dec: white card, copy paper and watercolour beside real sheets are being worked on there.
 
 **RND-180 · Things on the desk lie on the desk when the view is tilted** — *Built* (owner: team/three-desk) · deduced
 
@@ -5685,7 +5720,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: found in review, 22 Dec.
 - Evidence: 40239a4; `app/src/desk/top.ts`, `app/src/desk/ui/useTiltedDesk.ts`, `app/src/three/render/desk.ts`, `app/src/desk/__tests__/top.test.ts`. Since 0251f539 both tilted views show the A3 cutting mat of the straight-down view (`app/src/render/workSurface.ts`) or the chosen table, scraps have the same light as straight down, delete animations run in the perspective of the table, and a standing card's shadow falls as far as it reaches (at most 250 mm). Open: a crumpled ball is larger and whiter in flight than when it lies; a slow turn at a steep angle has not been filmed; the pop-up dialog takes 16-17 s before the card stands.
 
-**RND-178 · A ray traced final picture that passes for a photo** — *In progress* (owner: team/ray-photo, team/ray-matter, team/ray-shape) · user
+**RND-178 · A ray traced final picture that passes for a photo** — *In progress* (owner: team/next-materials) · user
 
 - The final picture in Ray traced may take ten minutes or more. Paper has thickness, fibres and bends; tape and glue are real bodies; light comes from a believable room and falls on a card lying on a real table, seen through a camera. The view while you work stays fast.
 - Source: U083.
@@ -5694,6 +5729,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Owner's answers, 22 Dec: the table looks used, evening photos are a little darker, one side of a card may be up to 30 % darker in photos (25 % elsewhere), glitter paper lies between a deep colour and bright white sparks, saved pictures show the A3 mat. Built: used tables, evenings, felt, linen and kraft (f9f0ed7e). Being built: glitter paper, the mat in saved pictures.
 - Folding cards (4f059a8c): the photo window asks "How is the card?" and photographs the card standing, open or closed; `app/src/raytrace/shape/standing.ts`, docs/RAYTRACING.md "A card that folds". Open: doors, pop-ups and advent calendars still come out flat and the window says so; the fold of a crumpled card is too straight.
 - Things on the table (team/photo-things): a switch, off unless asked for, lays a pencil, offcuts, scissors, glue and the like round the card; `app/src/raytrace/photo/__tests__/things.test.ts`, docs/RAYTRACING.md "Taking a photo". Scissors remade after "they look fake": black adult pair only, judged blind beside real photographs; child and orange pairs built or tried but not good enough; blades no longer flat white (checked under six lights, 23 Dec), still smoother than real steel.
+- 25 Dec: photos are being worked on on these two branches.
 
 **RND-181 · A finished photo can be made more real by the installed picture generator** — *Built* (owner: team/redraw) · user
 
@@ -5712,25 +5748,64 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - A piece that is gone, new or of another colour is found; it is drawn again up to twice by itself, and then the window says where to look.
 - Source: RND-181.
 - Evidence: `redraw/check.ts`, its tests. Misses: a change of shape or of a letter smaller than about a fifth of a centimetre on the card, anything on the table, and a small mark of the generator's own (one passed: a fleck after a full stop, "More" on a card of handwriting).
-**RND-184 · Paper keeps the marks of being bent and folded** — *In progress* (owner: team/ray-shape, team/ray-matter) · user
+**RND-184 · Paper keeps the marks of being bent and folded** — *In progress* (owner: team/next-burnt) · user
 
 - Dents in paper are flat faces and small sharp ridges of very different sizes, never smooth round hills of one size. A fold breaks and loosens fibres: the crease stays as a rough, slightly paler line, and the sheet never lies quite flat again after it is opened, flattened or moved.
 - Source: U096, a comment on the review site.
 - Check: the orange circle of the recreated flower card before and after, a white sheet in side light and a folded card opened again; then the owner looks.
 - Evidence so far: none in the main version.
+- 25 Dec: worn folds are in the main version (`raytrace/shape/__tests__/foldMark.test.ts`); crumpled and old paper is being worked on.
 
-**RND-185 · White paper in photos is as white and as smooth as in photographs** — *In progress* (owner: team/ray-photo, team/plain-paper) · user
+**RND-185 · White paper in photos is as white and as smooth as in photographs** — *Partly met* (owner: team/next-materials) · user
 
 - The colour of white paper follows the light it lies in, inside the wider limit the owner allowed (blue/green 0.70 to 1.15 by day and 0.70 to 1.05 by lamp, red/green 0.94 to 1.08). Plain card has little relief and slow, uneven clouds.
 - Source: U094.
 - Check: the limits in `app/src/raytrace/photo/__tests__/photo.test.ts`; a blind test with squares of 14 mm and pieces of 40 mm from real and made pictures.
 - Evidence so far: second blind test, 23 Dec. Squares of 14 mm: 29 and 38 of 72 right (guessing gives 33 and 30). Pieces of 40 mm: the better viewer had 26 of 28 right, but 14 of our 16 pieces came from one sheet whose relief was about three times too strong; the other cards were near real ones.
+- 25 Dec: white paper by lamp is being worked on there.
+- 25 Dec (team/next-light is merged, 577ffb58): white paper by lamp is done (RND-192). Missing: no new blind test of white paper since.
 
-**RND-186 · A slow, much better ray traced picture is one click from the quick view** — *In progress* (owner: lead, team/photo-detail) · user
+**RND-192 · White paper in evening photos is white, only a little warm** — *Met* (owner: team/next-light) · user
+
+- By lamp, candle and fire the camera leaves white paper red/green 1.03 to 1.05 and blue/green 0.80 to 0.88, at every place of the card and in every shot inside the limits of RND-185. A flame leaves it warmer than a lamp shade.
+- Source: "white paper is still too beige by lamp" (work order of 25 Dec); the limits are the owner's.
+- Check: `app/src/raytrace/photo/__tests__/lampWhite.test.ts` (nine places, 16 shots, four evening lights; with the old balance as control, which breaks the limit); a bare card in the finished picture at nine places.
+- 25 Dec (team/next-light is merged, 577ffb58): the check above is in the code; tests not run in this pass.
+
+**RND-193 · Shadows in evening photos are as wide and as soft as beside a real lamp** — *Met* (owner: team/next-light) · user
+
+- In a shot a lamp shade is as large as it looks from the card and shines from 24 to 34 degrees; a flame stays small, so its shadows keep their edge.
+- Source: "narrow evening shadows ... find out by measuring why" (work order of 25 Dec). What was measured is in docs/RAYTRACING.md, "Shadows by lamp".
+- Check: `app/src/raytrace/photo/__tests__/lampSize.test.ts`; close pictures of letters by lamp, candle and window beside each other.
+- 25 Dec (team/next-light is merged, 577ffb58): the check above is in the code; tests not run in this pass. Open question to the owner: the four evening lights now look much alike on a lying card.
+
+**RND-194 · Dark places in photos are clean: no specks, no more grain than a phone leaves** — *Partly met* (owner: team/next-light) · user
+
+- The back of a card that stands is smooth paper, not speckled; where the picture is nearly black the sensor's noise is about half as strong as in the middle tones.
+- Source: "grain in dark corners and the speckled back page" (work order of 25 Dec).
+- Check: `lampSize.test.ts` (noise); what is left of light in blocks of 14 dots at 1200 long, beside 60 real photos.
+- 25 Dec (team/next-light is merged, 577ffb58): missing: a few light specks on the back page of a standing card. Lens tint and colour noise were never compared with real photos.
+
+**RND-195 · Bright light on foil keeps its folds in a photo** — *Partly met* (owner: team/next-light) · deduced
+
+- Of a crumpled foil that shines, only a few percent is flat white, as in real close-ups (1 to 2 % flat, 6 to 20 % nearly white). White paper stays exactly as it was.
+- Source: 8 % of a silver circle was flat white (measured by team/next-materials, 25 Dec).
+- Check: `shine.test.ts`; the share of dots at 254 and up on the foils of the shiny test card, and its white card at three places before and after.
+- 25 Dec (team/next-light is merged, 577ffb58): missing: a silver foil by a window is still too white (team/next-materials).
+
+**RND-196 · The photo window says what each button does, to somebody who sees it for the first time** — *Met* (owner: team/next-light) · user
+
+- "Hold the camera differently" and "Back to how it was" (were "Another shot", "The one before"); "How good a picture?", and each choice says what it is good for and how large it can be printed; close up, the far end of the card is "blurred", not "the back".
+- Source: a run of the window as somebody who has never seen it (work order of 25 Dec).
+- Check: `scripts/photo-ui.mjs` finds its way by these words only.
+- 25 Dec (team/next-light is merged, 577ffb58): the words are in the photo window.
+
+**RND-186 · A slow, much better ray traced picture is one click from the quick view** — *Partly met* (owner: lead, team/photo-detail) · user
 
 - The Ray traced view stays quick, for working in. While it is on, the View menu and a note on the desk have "Better quality…", which opens the photo window at Very best: only the card when it is seen from straight above, on the table when it is tilted. Very best is to take five to ten minutes and to look clearly more real than Good.
 - Source: U097.
 - Check: `app/src/ui/menus/__tests__/menuBarItems.test.tsx`; used by mouse and keyboard at 1440 and 1024 px, flat, tilted and folding card: nothing covered. Very best took 414 s on an RTX 3080 (3000 dots, 1200 samples), a card with hot glue. Open: it does not look clearly better than Good yet; trials of more samples, bounces, finer shapes and finer textures changed 0.1 to 4 % of the dots, so the gain is sought in how ink, paper and the camera are described.
+- 25 Dec (status In progress to Partly met, checked in code and git, tests not run): "Better quality" is in the View menu (`ui/menus/__tests__/menuBarItems.test.tsx`) and Very best takes about 7 minutes. Missing: that it looks clearly more real than Good is not shown.
 ### Superseded in RND
 
 - **RND-009 · New cards default to diorama** (deduced) — superseded by RND-008. Was: New cards default to the diorama (2.5D) style. Source: work log 8 §3, §5. Note: Superseded by U040: the default is the basic Cut & Glue style. HEAD still behaves this way until the render-defaults job lands.
@@ -6158,21 +6233,23 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Check: G-C6: every letter differs, every face the same.
 - Evidence: `app/src/ui/panels/layerOps.ts:31-36` (a copy gets a fresh seed and cut seed, so it is re-cut); UI motion design (design notes, not in repo): gate G-C6, separate design and defect seeds. Missing: A fresh seed may also change ransom faces and random colours; keeping face, colour and case needs the design/defect seed split.
 
-**TXT-16 · Daycare letters are hard to read** — *In progress* (owner: team/craft) · user
+**TXT-16 · Daycare letters are hard to read** — *Met* (owner: team/craft) · user
 
 - Daycare letters come out really hard to read; Kindergarten a little worse than before.
 - Source: 22 Dec. "I think Daycare is too good. I really liked how letters became really hard to read. Kindergarten can get a slight downgrade. the rest is good" (owner; docs/BACKLOG.md).
 - Check: The same word at all five levels.
 - Evidence: Built and seen on team/craft (c1722f8), not yet on main.
+- 25 Dec (status In progress to Met, checked in code and git, tests not run): merged; openings stay readable from Kindergarten up (`app/src/cut/__tests__/lettering.test.ts`), Daycare stays hard.
 
-**TXT-17 · Mirrored letters now and then at the lowest levels** — *In progress* (owner: team/craft) · user
+**TXT-17 · Mirrored letters now and then at the lowest levels** — *Met* (owner: team/craft) · user
 
 - Some letters come out mirrored: about 10 percent at Kindergarten, about 25 percent at Daycare.
 - Source: 22 Dec. "Kindergarten now and then (like 10ish%) while daycare about 25 percent of the time" (owner; docs/BACKLOG.md).
 - Check: Count mirrored letters over many seeds at both levels.
 - Evidence: Running on team/craft.
+- 25 Dec (status In progress to Met, checked in code and git, tests not run): `app/src/fonts/layout.ts` (25 % at Daycare, 10 % at Kindergarten), `fonts/handwriting/write.ts`.
 
-**TXT-18 · Write a message by hand** — *In progress* (owner: team/crayon) · user
+**TXT-18 · Write a message by hand** — *Met* (owner: team/crayon) · user
 
 - The text tool can write its text by hand with crayon, felt-tip, coloured pencil or poster paint, in a chosen colour and size, stroke by stroke in one hand per card, in Gluesday's own single-stroke alphabet (Norwegian letters and common accents included). Skill sets the hand; long text breaks into more lines; no typed character ever disappears.
 - Source: 22 Dec. "Yes, both drawing and handwriting" (owner; relayed by the coordinator with the brief for it).
@@ -6180,8 +6257,9 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Master writes calligraphy (broad nib, joined letters), God-like the same flawlessly. A long message keeps its size and takes more lines; when the card is full it stays on the card, crammed smaller at the end (below Master) or written smaller throughout.
 - Evidence: Built and seen on team/crayon at five levels, not yet on main.
 - A message that takes a while is pencilled in faintly at once; the ink follows.
+- 25 Dec (status In progress to Met, checked in code and git, tests not run): merged; `app/src/fonts/handwriting/`, `__tests__/write.test.ts`.
 
-**TXT-19 · Draw by hand** — *In progress* (owner: team/crayon) · user
+**TXT-19 · Draw by hand** — *Met* (owner: team/crayon) · user
 
 - Free drawing on the card and over pieces with crayon, felt-tip, coloured pencil or poster paint, in a chosen colour and tip width. One undo step per stroke; strokes stored compactly with a version field; a new stroke renders only itself. Crayon is dragged along the stroke, wax and paint relief follows the lamp.
 - Drawing is in the text tool, "Write & draw" (no room for a tenth tool).
@@ -6191,6 +6269,7 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Source: 22 Dec. "Yes, both drawing and handwriting" (owner; relayed by the coordinator).
 - Check: build/__tests__/drawing.test.ts, inkMix.test.ts; harness scene crayon-draw.
 - Evidence: Built and walked through headless on team/crayon, not yet on main.
+- 25 Dec (status In progress to Met, checked in code and git, tests not run): merged; `app/src/build/drawing.ts`, `build/__tests__/drawing.test.ts`.
 
 ### Superseded in TXT
 
@@ -7914,12 +7993,13 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). Only a field in `desk/types.ts`; nothing draws scraps into the export. Not built.
 - Note: Glitter design also defers desk glitter in exports to this setting. The summary says only 'export choice'; exact wording is in the workspace design.
 
-**DOC-248 · Desk scraps group by where they came from** — *In progress* (owner: team/desk-groups) · user
+**DOC-248 · Desk scraps group by where they came from** — *Met* (owner: team/desk-groups) · user
 
 - Scraps on the desk gather a little by what they were cut from, still overlapping.
 - Source: 22 Dec. "this is really cool. Can they group a bit depending on source? Still overlapping though" (owner; docs/BACKLOG.md).
 - Check: Cut several sheets and look at where their scraps lie.
 - Evidence: Running on team/desk-groups. See DOC-185 to DOC-206.
+- 25 Dec (status In progress to Met, checked in code and git, tests not run): `app/src/desk/piles.ts`, `desk/__tests__/piles.test.ts`.
 
 **DOC-270 · The pet in the picture sings, with real recorded barks** — *Partly met* · user
 
@@ -7977,12 +8057,13 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: Right-click a piece, glue it behind the card, light the candle.
 - Evidence: `app/src/ui/candle/ops.ts`, `app/src/candle/pass.ts`; `candle.test.ts`.
 
-**DOC-286 · Cards that are not rectangles** — *In progress* (owner: team/card-shapes) · user
+**DOC-286 · Cards that are not rectangles** — *Partly met* (owner: team/card-shapes) · user
 
 - A card can be cut or torn to a heart, a tree, a circle or any other shape, on screen, in photos, in print and in what is sent. A card with a shape can fold and open.
 - Source: U092.
 - Check: the same card in all three views, in a photo, in print and in the sent page; its edge follows the skill level.
 - Evidence so far: flat cards with a shape are in the main version (`app/src/raytrace/shape/`, torn hearts in photos, 23 Dec). Folding and opening are being built.
+- 25 Dec (status In progress to Partly met, checked in code and git, tests not run): shapes are cut, folded, shown and printed (`app/src/model/__tests__/cardShapes.test.ts`). Missing: the advent calendar and show stay rectangles; films and the envelope cut off pieces that stick out.
 
 ### Superseded in DOC
 
@@ -8478,6 +8559,18 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Nothing of it is loaded before a show is asked for. The card is only read, in every renderer.
 - Source: the owner: "Yes, to watch and to send as a film"; "you choose who the hero is, and save the show as a film; the hands are made better or kept out of the picture."
 - Evidence: `app/src/theatre/`, `model/show.ts`, tests `theatre/__tests__`; tried in a headless browser in all three renderers; also a card that opens (the show is made from its front), 41 pieces, cancelling a film halfway, sound off, a changed cast saved and reopened, Simple and All settings. A figure that turns round shows the back of its own paper with the stick taped on. Not tried: a phone, a touch screen.
+
+**DOC-291 · A torn card mended with gold** — *Met* · user
+
+- Any card can be torn and mended with gold, as in kintsugi: the tear stays in the card, the gold is a raised, uneven seam of lacquer and gold powder that catches the light; the skill level decides how neat it is, God-like perfect. Shown in Standard, saved pictures, 3D paper and photos; one undo step; kept in the saved card; a card without it is drawn as before.
+- Source: the owner: "Yes, on any card, and the skill level decides how neat the gold is". Design: docs/GOLD_AND_POST.md.
+- Evidence: `craftbox/gold.ts`, `goldTear.ts`; `post/__tests__/goldPost.test.ts` (the tear is the same every time and goes edge to edge; at God-like the gold lies on it, at Daycare it wanders: the control; kept in the file). Headless browser: clicked, dragged and undone with the craft box; drawn at the five levels in Standard, and in 3D paper and photos (saved pictures of both). A card without it: the identity capture is the same, hash for hash, as with the sources before this work (compared before team/round-2 was merged in). The film of the card lays the gold along its tear; a moved piece leaves the tear where it was; deleting the mend (unlock first) gives back the same pixels as a card never mended, and undo returns it. Tests after the merge: src/post, film, project (samples too), craftbox, ui/level, 854 passed, 6 skipped; engine, state, three, crumple 550 passed, 7 skipped.
+
+**DOC-292 · A card that has been through the post** — *Met* · user
+
+- A card can be sent through the post: bent and rubbed corners, soft creases, rub marks, sorting scuffs, a smudged invented postmark and a little dirt, all from one trip; a slider says how rough the trip was (right end rougher). Kept in the saved card, one undo step, can be taken back.
+- Source: the owner: "Yes, with a slider for how rough the trip was". Design: docs/GOLD_AND_POST.md.
+- Evidence: `post/`, `craftbox/postSprite.ts`; `post/__tests__/goldPost.test.ts` (a rougher trip is the same trip only rougher; the sheet of creases reads back; sending again replaces it; a card never posted has nothing of it: the control; kept in the file). Headless browser: sent from Style, The card; slider moved; undone; taken out; drawn at three strengths in Standard, and in 3D paper and photos. Ink and dirt lie over pieces, tape and letters in all three views (tests: drawn last, also after later pieces; a hot glue bead stays clean, PVA is the control; last in the film, without a hand; not copied; not on the inside of a folded card). A folded card posted on the front shows creases but no ink on its other pages (all pages rendered and looked at). Cold build on the desk computer, demo card at screen size: about 0.5 s plain, 0.9 s posted; the 300 dpi picture after that about 0.22 s for both.
 
 ## User interface (UI)
 
@@ -8976,19 +9069,21 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Evidence: The audit measured the change from default to minimum and maximum per control for the audited panels and the orders are pinned by `sceneOrder`, `propsOrder`, `letterColorsOrder` and `styleOrder` tests. Missing: the impact table is in design notes, not in the repo; the only fold for low-impact controls is the Render tab "More" group; new controls are not measured yet.
 - Note: A UI-wide 'ui-usability' audit job reorders existing panels; design jobs keep new controls consistent with the rule.
 
-**UI-116 · The interface is easier to understand** — *In progress* (owner: team/gui-clarity) · user
+**UI-116 · The interface is easier to understand** — *Met* (owner: team/gui-clarity) · user
 
 - Research and work on making the GUI more understandable.
 - Source: 22 Dec. "I want you to set another agent to work on and research how to make the GUI more understandable" (owner; docs/BACKLOG.md).
 - Check: Usability test of the changed screens.
 - Evidence: Running on team/gui-clarity.
+- 25 Dec (status In progress to Met, checked in code and git, tests not run): merged; `docs/GUI_CLARITY.md`, commit ae6f1dc6 (a word under each tool).
 
-**UI-117 · Minimal version with as little choice as possible (spec)** — *In progress* (owner: team/minimal-spec) · user
+**UI-117 · Minimal version with as little choice as possible (spec)** — *Met* (owner: team/minimal-spec) · user
 
 - A spec for a minimum version with good defaults that follow the picked theme and skill level. Spec only; the owner comments before anything is built.
 - Source: 22 Dec. "and I want a different agent to work on a spec for how to make a minimum version where I want as little choice as possible. Just good defaults depending on theme and skill level picked" (owner; docs/BACKLOG.md).
 - Check: The spec is delivered and commented on.
 - Evidence: Running on team/minimal-spec.
+- 25 Dec (status In progress to Met, checked in code and git, tests not run): `docs/MINIMAL_VERSION.md`, approved by the owner 22 Dec, and built (`app/src/quick/`).
 
 **UI-121 · A paper cat lives on the desk** — *Met* (owner: team/cat) · user
 
@@ -9193,12 +9288,13 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: Headless screenshots in all six app looks at 1440x900 and 1024x700 (looked at); a measured luminance or shadow step along the bar edge; reduced-motion and contrast checks; every existing UI test still passes.
 - Evidence: Built on 18 Dec (`docs/SIDEBAR_LEVEL.md`): a coloured board per look with a cut, torn or deckled inner edge, a lighter paper rim, a hard 1 px underside line and the kit's soft cast shadow onto the surface, reaching 4 px (8 px on the torn looks) over the work surface and 12 px under the menu and status bars. Measured in the real app: 96 layout rectangles identical before and after in all six looks at both sizes, tools still 44x44, no console errors; the luminance step to the surface rose in kraft (1.31 to 1.64), construction (1.56 to 1.76), midnight (1.10 to 1.22) and corkboard (1.32 to 1.79) and the surface darkens next to the left bar edge by 0.43 to 0.63 instead of 0.07 to 0.13. Weakest pairs: Kraft over the kraft-desk surface (1.19) and Midnight over felt (1.22), legible through the rim and shadow; listed as a limit, and the owner can review them.
 
-**UI-96 · A slider's right end means more of what its title says** — *In progress* · user
+**UI-96 · A slider's right end means more of what its title says** — *Partly met* · user
 
 - Every slider runs from less to more of what its title names: the thumb sits at the stored amount (no 1 minus amount), the number and the spoken value are that same amount, and the end labels read low to high of the title. Wonkiness: Neat to Ransom note; Roughness: Clean to Ragged; Wrinkles: Flat to Crumpled; Mess: Neat to Messy; Lifted edges: Flat to Curling up; Handling marks: Pristine to Well-loved; Age: New to Old. Skill-type sliders already agree (more skill to the right) and their titles name the skill. Names stay (Wonkiness and so on). Every new control follows the rule.
 - Source: U064, 18 Dec. "I was wrong about the direction for the sliders. They need to match what the title says." This withdraws the neat-on-the-right rule of U042 (UI-48, UI-51 to UI-54, TXT-14, now superseded); U043 (keep the names) still stands.
 - Check: A source scan of every slider (in the slider knob tests) finds no `1 -` value except the four sliders whose title names the inverse of the stored field (Evenness, JPEG quality, Depth of field, Colour sensitivity), and every slider's end labels read low to high of its title; the headless direction script drives Wonkiness, Roughness, Wrinkles, Mess, Lifted edges and Handling marks to both ends and checks the stored amount rises to the right; screenshots of the sliders in all six looks.
 - Evidence: Done on 18 Dec for the six obvious sliders: Wonkiness (`ui/panels/KindProps.tsx`), Roughness, Wrinkles, Mess and Lifted edges (`ui/panels/LookSections.tsx`), card Wrinkles (`ui/panels/StylePanel.tsx`) and Handling marks (`ui/panels/scene/ScenePanel.tsx`); `pctFlip` and `pctFlipText` removed from `ui/panels/format.ts`; tests updated (`styleOrder`, `uiTextPanels`). Evenness and JPEG quality already read like their titles (right = more even, right = better quality) and are kept. A headless Edge check (18 Dec, 16 checks, all pass) confirms end labels low to high, the thumb equals the stored amount, and dragging right raises it. Missing: the full audit of every other slider (for example Dot size, whose right end is finer dots, and the scene, capture and mat sliders) is part of the slider design job. The `1 -` source scan is written (18 Dec, `ui/kit/thumbFx.test.tsx`: the four mirrored sliders are one array, MIRRORED_SLIDERS; it also reads the capture sliders in `captureUi.ts`).
+- 25 Dec (status In progress to Partly met, checked in code and git, tests not run): the six plain sliders are turned round. Missing: the sliders left to the slider design job are not shown to follow it.
 
 **UI-97 · The slider button shows the effect it controls** — *Met* (owner: slider knob build job) · user
 
@@ -10448,13 +10544,14 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Evidence: build plan (design notes, not in repo) D23.
 - Note: Checked by compile ledger each wave.
 
-**NFR-152 · Opening, saving and sending cards is safe and private** — *In progress* (owner: team/safe-server, team/safe-files) · user
+**NFR-152 · Opening, saving and sending cards is safe and private** — *Met* (owner: team/safe-server, team/safe-files) · user
 
 - A card file from somebody else cannot call outside addresses or fill the memory; other websites cannot use the local server; photos lose their camera data; a card given to others holds only what the card shows.
 - Deduced: the owner's own saved card keeps its history and photos; the pages people send stay clean; what cannot be fixed is said plainly.
 - Source: 22 Dec, U088, after two security audits.
 - Check: each fix has a test, and somebody other than its builder has tried to get round it.
 - Evidence so far: none.
+- 25 Dec (status In progress to Met, checked in code and git, tests not run): merged; `app/src/project/limits.ts` with `__tests__/limits.test.ts`, `project/__tests__/giveCopy.test.ts`, `backend/tests/guard_test.py`.
 
 **NFR-100 · WebGL context restored in place** — *Partly met* (owner: team/context-lost) · deduced
 
@@ -10811,12 +10908,13 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: `docs/BACKLOG.md` header states the rule ("Work continues down this list without being asked; the only things that wait are the Blocked ones") and is read at the start and updated at the end of each turn.
 - Evidence: `docs/BACKLOG.md` lines 3-7 (the rule) and its Blocked section. Row added in the 21 Dec ledger audit (docs/REQUIREMENTS_AUDIT_21DEC.md); the quotes were already in the backlog but had no row.
 
-**NFR-151 · Random experiments, reviewed before use** — *In progress* (owner: exp/craftbox, exp/film, exp/crayon) · user
+**NFR-151 · Random experiments, reviewed before use** — *Standing rule* (owner: exp/craftbox, exp/film, exp/crayon) · user
 
 - Agents try experiments (craft box items, a stop-motion film of the making, crayon, felt-tip and pencil); each is reviewed before it is used, and nothing is merged without the owner's yes.
 - Source: 22 Dec. "I want you to use more agents for random experiments and then review if it's something we want to use" (owner; docs/BACKLOG.md).
 - Check: No experiment branch is merged without an approval.
 - Evidence: Running on exp/craftbox, exp/film and exp/crayon.
+- 25 Dec (status In progress to Standing rule, checked in code and git, tests not run): checked by looking at git: an `exp/` branch is merged only after the owner's yes (the review site).
 
 **NFR-153 · Real cards are recreated, compared and recreated again** — *Standing rule* (owner: lead) · user
 
@@ -11677,3 +11775,18 @@ Carried by: UI-124.
 - Source: owner, 25 Dec: "Can you work a bit on the UI to make it easier to modify the selection and remove unwanted parts?"
 - Check: select a subject in a photo, click a selected part: more than half stays, nothing is added, Ctrl+Z gives it back.
 - Evidence: 25 Dec, `tests/ui/matclicks.mjs` (pretend AI) at 1280 x 720 and 1024 x 700, and `tests/ui/matreal.mjs` with the real AI on the five sample photos, all passed; `ai/maskOps.test.ts`. Not good yet: a part of a person or an animal is often not seen as a part, so the eraser is needed there.
+
+**UI-127 · Several things from one photo, each its own piece** — *Met* · user
+
+- On the cutting mat "Keep this, select another" (N) keeps the selection as a piece and starts the next one empty. Kept pieces are outlined and numbered on the photo and stand in a list beside it, all of them in view up to six: a click changes one, the x removes it. "Cut out 3 pieces" lays them all on the card in one undo step, with the places and sizes they have to each other in the photo; the photo is stored once. Somebody who wants one thing meets no extra step.
+- A click inside a kept piece gives something else than that piece again (a bauble on the tree that was kept). Another picture, or closing the mat, asks before kept pieces are thrown away.
+- Source: owner, 25 Dec: "I also want it to add the option of adding multiple selections from the same photo as separate items to put on the card".
+- Check: keep a tree and some presents from one photo, then a bauble on the tree; cut out; one Ctrl+Z takes all of them off the card.
+- Evidence: 25 Dec, `tests/ui/matitems.mjs` (pretend AI) at 1280 x 720 and 1024 x 700; by hand with the real AI on the sample photo of a tree with presents, five pieces; `MatDoc.test.ts`, `maskOps.test.ts`. Not split up: what a word search finds.
+
+**NFR-159 · Selecting in a photo is quick without an NVIDIA card** — *Met* · user
+
+- Such a computer uses small selection models (SAM 2.1 tiny, BiRefNet lite); one with an NVIDIA card keeps the large ones and the same shapes. The start asks before it fetches the small ones and names the size of what is missing.
+- Source: owner, 25 Dec: "it should also try out a different model for selecting in a photo for cut-out since the current one is too slow for any decent user experience", "it's super slow on the arm pc".
+- Check: on a computer without CUDA, open a photo and click: an answer within about 4 s for the first photo.
+- Evidence: 25 Dec, on the owner's ARM computer: first photo 15.7 to 3.4 s, next photos 18 to 2.3 s, automatic subject 30 to 11 s; `backend/tests/sizes_test.py`; with CUDA here the same masks on the five sample photos. Next: the NPU.

@@ -857,6 +857,8 @@ export class Engine {
     // (a torn card: what lies across its edge tears along a line of its own, build/ownTear.ts)
     const torn = !!cardOutline(project)?.torn;
     const ordered = project.layers.some(isPins) ? [...project.layers.filter(isPins), ...project.layers.filter((l) => !isPins(l))] : project.layers;
+    // (the post came after everything: its ink and dirt lie on whatever stands highest, so it is drawn last)
+    const posted: RenderLayer[] = [];
     for (const layer of ordered) {
       if (!gi.visible(layer)) continue;
       const built = isBuiltLayer(layer) ? this.builder.latest(layer.id) ?? null : null;
@@ -885,6 +887,10 @@ export class Engine {
         placed.push({ fp, box, top: base + elevationMm + thick });
       }
       let rl: RenderLayer = { layer, built, baseHeightMm: base, elevationMm, layerMatrix: m };
+      if (layer.kind === 'craft' && layer.craft === 'post') {
+        posted.push(rl);
+        continue;
+      }
       if (built && torn) rl = this.ownEdge(project, rl, onScreen);
       else if (layer.kind === 'tape' && (torn || layer.pokes)) rl = this.ownTape(project, rl, onScreen);
       if (project.crease?.letters && built) layers.push(...this.looseLetters(project, rl));
@@ -894,6 +900,7 @@ export class Engine {
       const marks = holed && this.builder.latest(holed.id);
       if (holed && marks) layers.push({ layer: holed, built: marks, baseHeightMm: base, elevationMm, layerMatrix: layerMatrix(holed, marks) });
     }
+    layers.push(...posted);
     const bgImage = project.background.imageAssetId && this.bgImage?.id === project.background.imageAssetId ? this.bgImage.bmp : null;
     // a hole through a folded card: the page behind shows (burn/underPage.ts, loaded only then)
     let underImage: ImageBitmap | null = null;

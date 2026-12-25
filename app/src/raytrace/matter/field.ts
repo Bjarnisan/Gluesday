@@ -19,11 +19,13 @@ export interface GlueField {
   y0: number;
   z0: number;
 }
-/** A thread or pulled tip: points x, y, z (above the sheet), radius, all mm, in the field's own coordinates. */
+/** A thread or pulled tip: points x, y, z (above the sheet), radius, all mm, in the field's own coordinates; and how much milkier than any thread (0..1, none: 0). */
 export interface GlueThread { pts: number[][] }
 
 /** uv.y of a thread: farther from an outline than any body of glue, so that it is known as one (./clear.ts CLEAR_DIMS). */
 export const THREAD = 99;
+/** ... and so much more for a thread that is all milk (./clear.ts). */
+export const THREAD_PALE = 100;
 /** Below this the glue is not there (mm). */
 const DRY = 0.02;
 
@@ -97,7 +99,7 @@ export function threadMesh(threads: GlueThread[], f: Pick<GlueField, 'x0' | 'y0'
         const ang = (Math.PI * s) / SIDES, c = Math.cos(ang), q = Math.sin(ang), ox = ux * c + wx * q, oy = uy * c + wy * q, oz = uz * c + wz * q;
         pos.push(f.x0 + p[i][0] + ox * r, f.y0 + p[i][1] + oy * r, f.z0 + p[i][2] + oz * r);
         nor.push(ox, oy, oz);
-        uv.push(2 * p[i][3] * Math.max(0.15, q), THREAD);
+        uv.push(2 * p[i][3] * Math.max(0.15, q), THREAD + THREAD_PALE * (p[i][4] ?? 0));
       }
       if (i > 0)
         for (let s = 0; s < SIDES; s++) {
