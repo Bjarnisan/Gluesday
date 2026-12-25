@@ -11,7 +11,7 @@ export function PostRow(props: { project: Project }) {
   const [value, setValue] = useState(kept);
   useEffect(() => setValue(kept), [kept]);
   return (
-    <Setting level="simple" changed={!!layer}>
+    <Setting level="more" changed={!!layer}>
       {layer ? (
         <>
           <Slider

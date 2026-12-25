@@ -137,7 +137,7 @@ void csDirect(const in IncidentLight dl, const in vec3 gp, const in vec3 gn, con
     bool dome = csGloss > 0.95, glue = csGloss > 0.8 && !dome;
     float n = dome ? 350.0 : glue ? 55.0 : 45.0;
     float k = (dome ? 2.6 : glue ? 1.3 : 0.3) * csGloss;
-    csGlint += k * flatly * RECIPROCAL_PI * dl.color *${skin.metal ? ' diffuseColor.rgb * 1.6 *' : ''} pow(max(dot(reflect(-gv, cn), dl.direction), 0.0), n);
+    csGlint += k * flatly * RECIPROCAL_PI * dl.color *${skin.metal ? ' m.diffuseColor.rgb * 1.6 *' : ''} pow(max(dot(reflect(-gv, cn), dl.direction), 0.0), n);
   }
 }
 #undef RE_Direct

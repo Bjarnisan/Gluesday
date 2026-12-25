@@ -175,9 +175,16 @@ export function goldSprite(it: CraftSpec, ppm: number): Sprite {
   for (let k = 0; k < specks; k++) {
     const i = Math.floor(rand() * main.length), far = rand() * rand() * 4.5 * ppm, a = rand() * 6.283;
     const x = Math.round(main[i][0] + Math.cos(a) * far - cv.x0), y = Math.round(main[i][1] + Math.sin(a) * far - cv.y0);
+    const v = 0.65 + 0.6 * rand(), solid = 0.55 + 0.4 * rand();
     if (x < 1 || y < 1 || x >= cv.w - 1 || y >= cv.h - 1 || !on[y * cv.w + x]) continue;
-    const v = 0.65 + 0.6 * rand();
-    cv.put(y * cv.w + x, 0.55 + 0.4 * rand(), [gold[0] * v, gold[1] * v, gold[2] * v], 0.05, { gloss: 0.9, rough: 0.3, op: 0 });
+    // (a tenth of a millimetre across: in a coarse build a part of one px, in a fine one a few)
+    const r = 0.11 * ppm, R = Math.floor(r);
+    for (let dy = -R; dy <= R; dy++)
+      for (let dx = -R; dx <= R; dx++) {
+        const cover = r < 0.7 ? Math.min(1, Math.PI * r * r) : clamp(r - Math.hypot(dx, dy) + 0.5);
+        const i = (y + dy) * cv.w + x + dx;
+        if (cover > 0 && on[i]) cv.put(i, solid * cover, [gold[0] * v, gold[1] * v, gold[2] * v], 0.05, { gloss: 0.9, rough: 0.3, op: 0 });
+      }
   }
 
   const H = 0.2 * it.sizeMm;
