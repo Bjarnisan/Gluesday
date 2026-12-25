@@ -1458,12 +1458,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: UI motion design §2.7, gate G-C3 (design notes, not in repo); grep: no exact-copy command in `app/src`. Missing: Exact copy / Paste exact copy commands.
  Update 20 Dec (wired, not seen): rule logic in `app/src/state/recutRules.ts`; WIRED into the UI headlessly: `cloneLayer` (`ui/panels/layerOps.ts`) uses imperfectCopy by default (Duplicate, Paste, Alt-drag copy) and exactCopy for Ctrl+Shift+D / Ctrl+Shift+V (`ui/viewport/shortcuts.ts`); scale edits go through setScaleEdit (Properties Size slider, Width/Height, Straighten) and the scale/stretch drag holds cutScale and re-cuts once at release in the drag undo step (`ui/viewport/recutEdit.ts`, Viewport.tsx); Flip uses mirrorLayer. Tests: `app/src/state/__tests__/recutWiring.test.ts`. NOT seen: nobody has looked at it in the running app. Gaps: no grain field on the layer, so the grain quarter-turn flag of imperfectCopy (CUT-107) is computed but dropped; Shift-click on the Layers panel Duplicate button and a context-menu Exact copy item are not added (LayersPanel.tsx and the pinned flat-card menu tests were off limits); undo label for Paste exact copy / Exact copy is set by renaming the step.
 
-**CUT-110 · Copy commands explain themselves** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
+**CUT-110 · Copy commands explain themselves** — *Met* (owner: build order: L1-L3, UI design) · deduced
 
 - Copy commands explain themselves: Duplicate's hint says it is a hand-made copy with its own small differences; undo labels read 'Duplicate', 'Exact copy', 'Paste', 'Paste exact copy'; the status says e.g. 'Duplicated 3 pieces, each cut again by hand'.
 - Source: Deduced from U019 (18 Dec); UI motion design §2.7: The user should understand why copies differ.
 - Check: Menu hints, undo labels and status text.
-- Evidence: UI motion design §2.7 (design notes, not in repo); today: `app/src/ui/panels/layerOps.ts:46-65` undo label 'Duplicate' only. Update 20 Dec (partly wired, not seen): undo labels 'Exact copy' and 'Paste exact copy' and their status lines are set (`layerOps.ts`, `shortcuts.ts`; tested in `recutWiring.test.ts`). Missing: the Duplicate hint text, the 'each cut again by hand' status (existing tests pin 'Pasted 3 pieces'), and any menu entry for Exact copy.
+- Evidence: `ui/panels/layerOps.ts` (`DUPLICATE_HINT`, `copyStatus`), `LayersPanel.tsx`, `MenuBar.tsx`, `ContextMenu.tsx`; tests `groupOps`, `recutWiring`, `shortcutsGroups`, `controlsA11y`. Seen 25 Dec in headless Edge at 1280x720: tooltip on the Layers button and on the menu row, status 'Copied by hand: 1 piece, cut again, so not an exact twin'. 'Duplicate exactly' is in the right-click menu.
 
 **CUT-111 · Cut then first paste is a move** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 

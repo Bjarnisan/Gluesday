@@ -293,6 +293,8 @@ const ICON_BTN_PX = { sm: 30, md: 44, lg: 54 } as const;
 export function IconButton(props: {
   icon: IconName;
   label: string;
+  /** The tooltip, where it says more than the label. */
+  title?: string;
   active?: boolean;
   disabled?: boolean;
   onClick?: () => void;
@@ -310,7 +312,7 @@ export function IconButton(props: {
       className={`pk-iconbtn pk-iconbtn-${props.variant ?? 'chip'} pk-size-${props.size ?? 'md'} ${props.active ? 'is-active' : ''} ${props.className ?? ''}`}
       onClick={props.onClick}
       disabled={props.disabled}
-      title={props.label}
+      title={props.title ?? props.label}
       aria-label={props.label}
       aria-pressed={props.active}
       tabIndex={props.tabIndex}
