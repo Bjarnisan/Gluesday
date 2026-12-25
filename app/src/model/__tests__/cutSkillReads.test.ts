@@ -74,6 +74,8 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // wet glue: wetSkillMult takes the ladder value (Daycare 0 .. God-like 1) and maps it to 1.5x .. 0.5x
   // (pressBubbleShow reads the ladder skill on purpose: beyondHumanScale converts it itself and (1 - skill) is the plain 0..1 clumsiness)
   // the overlay cache key only tells hands apart
+  // the pressing a hand gives by itself: a curve over the ladder value (glue/contact.ts defaultPressing)
+  'glue/contact.ts': /defaultPressing\(look\.cut\.skill\)/,
   'glue/gluePass.ts': /piece\.look\.cut\.skill\}\|/,
   'glue/glueMap.ts': /wetSkillMult\(look\.cut\.skill\)|beyondHumanScale\(look\.cut\.skill\)|(curlHand|slip)\(look\.cut\.skill|skill: args\.look\.cut\.skill,/, // curlHand / slip: the task curves (model/skillTasks) take the ladder;  // last: PaintArgs.skill, a deliberate raw ladder pass-through (painters.ts physicsOf -> beyondPhysicsScale)
   // snowflake: the ladder value feeds beyondHumanScale / beyondPhysicsScale (God-like: no layer slip, scissors limit x.75)
