@@ -2110,7 +2110,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/raytrace/shape/life.ts` (upAt, OFF, LEAST), `app/src/raytrace/shape/tear.ts` (layerGone). Test: `tornLift.test.ts`. Share of the edge less than 0.25 mm up, glued sheets at Weekend crafter: 34 to 46 % (27 to 63 % from sheet to sheet); highest place of a sheet 1.34 to 1.5 mm. In a film of loose sheets about 60 % (three sheets), highest about 1.5 mm.
 - Note: On average a glued sheet now stands 16 % lower than before. The other causes of height (loose parts, swells, slack rims) still keep a third of the edge off the ground. In hard light the shadow is much darker than in real photos; that comes from the light of the shot. 25 Dec: still in the code; `raytrace/shape` tests pass.
 
-**CUT-NEW-1 · A child's craft knife slips; it does not tear** — *Partly met* (owner: none) · user
+**CUT-206 · A child's craft knife slips; it does not tear** — *Partly met* (owner: none) · user
 
 - At Daycare and Kindergarten a knife leaves clean edges in long straight or gently curved runs, runs past corners as clean slits, misses by a millimetre or two where it starts again and has a few facets where the hand turned. No fine ragged wobble and no hairs. Pieces saved before keep their cut.
 - Source: owner's skill ladder; 25 Dec, the knife at the two lowest levels read as torn paper.
@@ -2118,7 +2118,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/cut/knife.ts` (KNIFE_SLIP), the layer mark `drawV` (`model/look.ts`). Test: `cut/__tests__/cutV2.test.ts`.
 - Note: Compared by eye with knife-cut paper in photos, which shows practised hands only; no photo of a child's knife work.
 
-**CUT-NEW-2 · A small round hole cut with scissors is a few straight snips** — *Partly met* (owner: none) · user
+**CUT-207 · A small round hole cut with scissors is a few straight snips** — *Partly met* (owner: none) · user
 
 - A hole that was meant round, up to 9 mm, is stabbed in the middle and snipped out: four cuts at Daycare, eight from Master paper artist, with corners; God-like exact. Hearts, petals, squares and every letter keep their shape, and no corner breaks through the paper round the hole.
 - Source: U (puncture holes: how clean the hole is depends on skill).
