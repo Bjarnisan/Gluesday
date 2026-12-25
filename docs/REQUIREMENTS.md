@@ -6784,12 +6784,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Evidence: history design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. A History panel now exists (`app/src/ui/panels/HistoryPanel.tsx`; see DOC-246, DOC-247), but this row is not claimed as built by it.
 - Note: Also recorded as: "The History panel docks on the right, about 280 px wide and full height, overlays the viewport below 1100 px window width, lists steps newest first with the current step marked, updates live, and works in all six UI themes." Also recorded as: "The History side panel slides out as a notepad strip pulled from under the right panel (200 ms in, 160 ms out)." H2 also adds history-length and keep-photos controls (DOC-067). Replaces: history design's earlier panel placement (replaced by the H2 amendment).
 
-**DOC-071 · Hover previews a history step** — *Designed* (owner: build order: H2, W1) · user
+**DOC-071 · Hover previews a history step** — *Met* (owner: none) · user
 
 - Hovering over a history entry previews what the card looked like at that step.
 - Source: U018, 18 Dec.
 - Check: Hovering an entry shows a preview of that state without changing the card.
-- Evidence: history design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. A History panel now exists (`app/src/ui/panels/HistoryPanel.tsx`; see DOC-246, DOC-247), but this row is not claimed as built by it.
+- Evidence: built as DOC-246: resting on a step button shows a small picture of the card at that step and changes nothing (`ui/panels/historyPreview.ts`, `HistoryPanel.tsx`; test `ui/panels/__tests__/historyPreview.test.ts`; seen 21 Dec, see DOC-246).
 - Note: H2 also adds history-length and keep-photos controls (DOC-067).
 
 **DOC-072 · Hover 120 ms to preview** — *Designed* (owner: build order: H2, W1) · deduced
