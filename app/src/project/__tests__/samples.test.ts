@@ -44,7 +44,7 @@ describe.each(files)('%s', (file) => {
 });
 
 it('sewing of version 2 keeps its mark, on the thread and on the stitched piece', () => {
-  const { project } = unpackProject(new Uint8Array(fs.readFileSync(`sew-v2.gluesday`)));
+  const { project } = unpackProject(new Uint8Array(fs.readFileSync(`${dir}sew-v2.gluesday`)));
   expect(project.layers.map((l) => (l.kind === 'craft' ? l.sewV : l.look?.glue?.sewV))).toEqual([2, 2]);
 });
 
