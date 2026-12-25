@@ -40,7 +40,7 @@ export interface PhotoAngle {
 /** The first one is what you get without choosing. */
 export const ANGLES: readonly PhotoAngle[] = [
   { id: 'table', name: 'On the table', about: 'The whole card, seen from your chair', yaw: -3, tilt: 36, roll: -1.2, view: 42, margin: 0.09, bright: 0.93, blur: 0.0008 },
-  { id: 'close', name: 'Close up', about: 'Near the paper, the back a little soft', yaw: -12, tilt: 52, roll: -1, view: 36, margin: 0, at: [0.5, 0.62], span: 0.85, bright: 0.92, blur: 0.0035 },
+  { id: 'close', name: 'Close up', about: 'Near the card, its far end a little blurred', yaw: -12, tilt: 52, roll: -1, view: 36, margin: 0, at: [0.5, 0.62], span: 0.85, bright: 0.92, blur: 0.0035 },
   { id: 'above', name: 'From above', about: 'Straight down, with some table round it', yaw: 4, tilt: 3, roll: 0, view: 34, margin: 0.12, bright: 0.94, blur: 0.0004 },
   { id: 'card', name: 'Only the card', about: 'Straight down to its edges, for printing', yaw: 0, tilt: 0, roll: 0, view: 14, margin: 0, bright: 0.95, blur: 0, clean: true },
 ];
@@ -48,7 +48,7 @@ export const ANGLES: readonly PhotoAngle[] = [
 /** Of a card that stands: seen from the side, as one looks at it on a shelf or a table. There is no "only the card" of it. */
 export const STANDING: readonly PhotoAngle[] = [
   { ...ANGLES[0], about: 'The card as it stands, seen from your chair', yaw: 0, tilt: 60, roll: -0.8, view: 30, margin: 0.12 },
-  { ...ANGLES[1], about: 'Near the front, what is behind it a little soft', yaw: -6, tilt: 62, roll: -0.8, view: 30, blur: 0.003 },
+  { ...ANGLES[1], about: 'Near the front, what is behind it a little blurred', yaw: -6, tilt: 62, roll: -0.8, view: 30, blur: 0.003 },
   { ...ANGLES[0], id: 'inside', name: 'Look inside', about: 'Into the open card, from behind', yaw: 154, tilt: 68, roll: 0.6, view: 32, margin: 0.09, lit: 130 },
   { ...ANGLES[2], name: 'From higher up', about: 'Down on the card, with more of the table', yaw: 4, tilt: 42, view: 32 },
 ];
@@ -56,7 +56,7 @@ export const STANDING: readonly PhotoAngle[] = [
 /** Of an open pop-up card: from the front, low enough for its pieces to stand before the wall. */
 const POPUP: readonly PhotoAngle[] = [
   { ...ANGLES[0], about: 'The open card, seen from your chair', yaw: -9, tilt: 60, roll: -0.8, view: 32, margin: 0.1 },
-  { ...ANGLES[1], about: 'Near the pieces, the wall behind them a little soft', yaw: -16, tilt: 68, roll: -0.8, view: 30, at: [0.5, 0.5], span: 0.7, blur: 0.003 },
+  { ...ANGLES[1], about: 'Near the pieces, the wall behind them a little blurred', yaw: -16, tilt: 68, roll: -0.8, view: 30, at: [0.5, 0.5], span: 0.7, blur: 0.003 },
   { ...ANGLES[2], name: 'From higher up', about: 'Down on the card, with more of the table', yaw: 6, tilt: 38, view: 32 },
 ];
 
