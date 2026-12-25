@@ -71,6 +71,8 @@ export interface Plan {
   cells: number;
   /** Made for a final picture (PlanOptions.fine). */
   fine?: boolean;
+  /** As in HeightField. */
+  over?: { top: Float32Array; base: Float32Array; ground: Float32Array };
 }
 
 export interface PlanOptions {
@@ -110,6 +112,7 @@ export function planGlue(f: HeightField, o: PlanOptions): Plan | null {
     nx, ny, s, xy: new Float32Array(2 * N), d: new Float32Array(N), z: new Float32Array(N), d0: new Float32Array(N), z0: new Float32Array(N), extra: new Float32Array(N), near: new Uint8Array(N),
     ex: [a / lx, b / lx], ey: [c / ly, d / ly], cells: 0, ...(o.fine ? { fine: true } : {}),
   };
+  if (f.over) p.over = { top: new Float32Array(N), base: new Float32Array(N), ground: new Float32Array(N) };
   const tiny = 0.06 * s;
   for (let j = 0, k = 0; j < ny; j++)
     for (let i = 0; i < nx; i++, k++) {
@@ -135,6 +138,7 @@ export function planGlue(f: HeightField, o: PlanOptions): Plan | null {
       // (the wall at a cut is steep: 5 times the distance)
       p.z[k] = D > 0 ? Math.min(p.z0[k], cut ? 5 * D : Infinity) : 0;
       p.extra[k] = fieldAt(f, f.extra, x, y, 0);
+      if (p.over && f.over) { p.over.top[k] = fieldAt(f, f.over.top, x, y, 0); p.over.base[k] = fieldAt(f, f.over.base, x, y, 0); p.over.ground[k] = fieldAt(f, f.over.ground, x, y, 0); }
       if (D > 0) p.cells++;
     }
   dropFilms(p);
@@ -221,8 +225,22 @@ export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' |
     const level = g[k] + (soft[k] - g[k]) * Math.min(1, Math.max(0, p.d0[k] / 1.2));
     face[k] = Math.max(level + p.z0[k], g[k] + 0.5 * p.z0[k]);
   }
-  soften(p, face, passes(p, 2), (k) => p.d0[k] > 1.5 * p.s);
-  for (let k = 0; k < top.length; k++) if (p.near[k]) top[k] = Math.max(face[k] - p.z0[k] + p.z[k], g[k] + 0.25 * p.z[k] + 0.005);
+  // the underside: what it lies on, and higher where it hangs over an edge
+  let under = g;
+  if (p.over) {
+    // glue over edges knows its own surface. How much higher the scene has what lies there than the glue was told (a sheet
+    // that waves, paper that stands off) changes slowly: that goes on top, evened out, and no edge of paper shows in the glue
+    const { top: own, base, ground } = p.over, more = new Float32Array(d.length);
+    for (let k = 0; k < d.length; k++) if (p.near[k]) more[k] = g[k] - ground[k];
+    soften(p, more, passes(p, 14), () => true);
+    under = g.slice();
+    for (let k = 0; k < d.length; k++) {
+      if (!p.near[k]) continue;
+      face[k] = Math.max(own[k] + more[k], g[k] + 0.4 * p.z0[k]);
+      if (base[k] - ground[k] > 0.03) under[k] = Math.max(g[k], Math.min(base[k] + more[k], face[k] - 0.02));
+    }
+  } else soften(p, face, passes(p, 2), (k) => p.d0[k] > 1.5 * p.s);
+  for (let k = 0; k < top.length; k++) if (p.near[k]) top[k] = Math.max(face[k] - p.z0[k] + p.z[k], under[k] + 0.25 * p.z[k] + 0.005);
   // slope of the top along the lattice
   const gx = new Float32Array(d.length), gy = new Float32Array(d.length);
   for (let j = 1; j < ny - 1; j++)
@@ -251,7 +269,7 @@ export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' |
   };
   const nodes = new Int32Array(d.length).fill(-1), across = new Int32Array(d.length).fill(-1), down = new Int32Array(d.length).fill(-1);
   const node = (k: number) => {
-    if (nodes[k] < 0) nodes[k] = add(p.xy[2 * k], p.xy[2 * k + 1], top[k] + LIFT_MM, g[k] + LIFT_MM, gx[k], gy[k], top[k] - g[k], p.d0[k], p.extra[k]);
+    if (nodes[k] < 0) nodes[k] = add(p.xy[2 * k], p.xy[2 * k + 1], top[k] + LIFT_MM, under[k] + LIFT_MM, gx[k], gy[k], top[k] - under[k], p.d0[k], p.extra[k]);
     return nodes[k];
   };
   /** The outline between node k and its neighbour k + q. */
@@ -260,7 +278,7 @@ export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' |
     if (map[k] >= 0) return map[k];
     const o = k + q, t = d[k] / (d[k] - d[o]);
     const mix = (a: Float32Array) => a[k] + (a[o] - a[k]) * t;
-    const z = mix(g) + LIFT_MM;
+    const z = mix(under) + LIFT_MM;
     const X = p.xy[2 * k] + (p.xy[2 * o] - p.xy[2 * k]) * t, Y = p.xy[2 * k + 1] + (p.xy[2 * o + 1] - p.xy[2 * k + 1]) * t;
     return (map[k] = add(X, Y, z, z, mix(gx), mix(gy), Math.max(0, mix(p.z0)), Math.max(0, mix(p.d0)), mix(p.extra)));
   };

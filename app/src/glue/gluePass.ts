@@ -175,6 +175,8 @@ interface StrokeEntry extends TexEntry {
   y0: number;
   /** The rise a covering piece makes over this glue (hot glue only). */
   dome?: WebGLTexture | null;
+  /** Glue that runs over the edges of pieces: its heights (hot glue only). */
+  steps?: WebGLTexture | null;
 }
 
 /**
@@ -511,7 +513,7 @@ export function createGluePass(kit: GLKit): GluePass {
     h: number,
     m: Mat3,
     type: GlueTypeId,
-    o: { seed: number; aging: number; opacity?: number; glitSeed?: number; wet?: boolean },
+    o: { seed: number; aging: number; opacity?: number; glitSeed?: number; wet?: boolean; steps?: WebGLTexture | null },
   ) {
     const tid = GLUE_TYPE_ID[type];
     if (!tid) return;
@@ -525,7 +527,9 @@ export function createGluePass(kit: GLKit): GluePass {
     const glit = glitterColorFor(o.glitSeed ?? o.seed);
     const gc = hexToRgb(glit.c);
     const surface = glueSurface(type, o.wet);
-    const p = timed(`program glue-surface-${tid}`, () => kit.program(`glue-surface-${tid}`, GLUE_VS, glueFS(tid)));
+    const p = o.steps
+      ? timed(`program glue-surface-${tid}-over`, () => kit.program(`glue-surface-${tid}-over`, GLUE_VS, glueFS(tid).replace('\n', '\n#define HG_OVER\n')))
+      : timed(`program glue-surface-${tid}`, () => kit.program(`glue-surface-${tid}`, GLUE_VS, glueFS(tid)));
     p.use()
       .mat3('u_view', ctx.view)
       .mat3('u_mat', m)
@@ -545,6 +549,7 @@ export function createGluePass(kit: GLKit): GluePass {
       .f('u_glitter', gc[0], gc[1], gc[2])
       .f('u_holo', glit.holo)
       .f('u_opacity', o.opacity ?? 1);
+    if (o.steps) p.tex('u_steps', o.steps);
     const char = charTexture(gl, ctx.project.burn);
     p.tex('u_char', char.tex).f('u_charRect', ...char.rect);
     setMat2(p, 'u_rot', normRot(m2));
@@ -731,8 +736,13 @@ export function createGluePass(kit: GLKit): GluePass {
 
   /** A hot layer's map; `gen` is set while shapes of it are still being worked out (hotSim/cache.ts). */
   type HotEntry = StrokeEntry & { gen?: number };
-  function freeStroke(e: TexEntry & { dome?: WebGLTexture | null }) {
+  /** The heights of glue over the edges of pieces (strokes.ts HotMap.steps), two numbers per cell. */
+  function uploadSteps(data: Float32Array, w: number, h: number): WebGLTexture {
+    return kit.texture({ width: w, height: h, internalFormat: gl.RG16F, format: gl.RG, type: gl.FLOAT, data, filter: gl.LINEAR });
+  }
+  function freeStroke(e: TexEntry & { dome?: WebGLTexture | null; steps?: WebGLTexture | null }) {
     gl.deleteTexture(e.tex);
+    if (e.steps) gl.deleteTexture(e.steps);
     if (e.dome) gl.deleteTexture(e.dome);
   }
 
@@ -1059,7 +1069,7 @@ export function createGluePass(kit: GLKit): GluePass {
             }
             strokeSlots.set(slot, key);
             const sm = timed('stroke map', () => settledHotMap((end) => buildHotLayerMap(beads, ctx.pxPerMm, layer.seed, skill, press.input, { sim: 'live', owner: layer.id, end }), hotSettle(layer.id)));
-            e = sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: 0, dome: sm.dome ? uploadRGBA(sm.dome, sm.w, sm.h) : null, gen: sm.pending ? hotSimGeneration() : undefined } : null;
+            e = sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: 0, dome: sm.dome ? uploadRGBA(sm.dome, sm.w, sm.h) : null, steps: sm.steps ? uploadSteps(sm.steps, sm.w, sm.h) : null, gen: sm.pending ? hotSimGeneration() : undefined } : null;
             strokes.set(key, e);
           }
           if (e) {
@@ -1068,7 +1078,7 @@ export function createGluePass(kit: GLKit): GluePass {
             e.used = ++serial;
             let m = mat3Mul(rl.layerMatrix, mat3Translate(e.x0, e.y0));
             m = mat3Mul(m, mat3Scale(e.cell, e.cell));
-            drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, seed: layer.seed, aging: 0, opacity: layer.opacity, glitSeed: layer.seed });
+            drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, seed: layer.seed, aging: 0, opacity: layer.opacity, glitSeed: layer.seed, steps: e.steps });
             if (e.dome) {
               const list = domes.get(ctx) ?? [];
               list.push({ tex: e.dome, w: e.w, h: e.h, m, mmPerTexel: (e.cell / ctx.pxPerMm) * Math.sqrt(Math.abs(det2(lin(rl.layerMatrix)))), opacity: layer.opacity });
@@ -1214,10 +1224,16 @@ export function hotPress(ctx: Pick<PassContext, 'layers' | 'pxPerMm'>, layer: Gl
       // (a piece on foam pads stands about 1.5 mm higher than its paper)
       const foam = piece.look.glue.type === 'foam-pads' ? 1.5 : 0;
       const mm = other.elevationMm + piece.elevationMm + foam + (piece.look.paper.thicknessMm ?? piece.paper.thicknessMm);
-      (i > at ? input.above : input.below).push({ rings, pressing, mm });
+      const thick = piece.look.paper.thicknessMm ?? piece.paper.thicknessMm;
+      (i > at ? input.above : input.below).push({ rings, pressing, mm, thick, raise: other.elevationMm + piece.elevationMm });
       key += `${i > at ? 'a' : 'b'}${built.version}.${n}.${pressing.toFixed(2)}.${mm.toFixed(2)}.${Array.from(toLocal, (v) => Math.round(v * 100)).join(',')};`;
     });
   });
+  // (glue laid before it went over edges keeps the look it was saved with)
+  if (input.below.length && (beads.length ? beads.every((s) => s.over ?? layer.laid?.over === 1) : layer.laid?.over === 1)) {
+    input.over = true;
+    key += 'o';
+  }
   return { input, key };
 }
 
