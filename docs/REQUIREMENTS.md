@@ -5660,6 +5660,12 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: "grain in dark corners and the speckled back page" (work order of 25 Dec).
 - Check: `lampSize.test.ts` (noise); what is left of light in blocks of 14 dots at 1200 long, beside 60 real photos.
 
+**RND-NEW-4 · Bright light on foil keeps its folds in a photo** — *In progress* (owner: team/next-light) · deduced
+
+- Of a crumpled foil that shines, only a few percent is flat white, as in real close-ups (1 to 2 % flat, 6 to 20 % nearly white). White paper stays exactly as it was.
+- Source: 8 % of a silver circle was flat white (measured by team/next-materials, 25 Dec).
+- Check: `shine.test.ts`; the share of dots at 254 and up on the foils of the shiny test card, and its white card at three places before and after.
+
 **RND-186 · A slow, much better ray traced picture is one click from the quick view** — *In progress* (owner: lead, team/photo-detail) · user
 
 - The Ray traced view stays quick, for working in. While it is on, the View menu and a note on the desk have "Better quality…", which opens the photo window at Very best: only the card when it is seen from straight above, on the table when it is tilted. Very best is to take five to ten minutes and to look clearly more real than Good.
