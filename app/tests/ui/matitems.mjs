@@ -9,6 +9,7 @@
  *   - one selection is still one click and the Cut button ("Cut it out & place on card"), no Keep step in the way;
  *   - Keep (button) and N (key) keep a selection as a piece and start the next one empty; the strip shows the pieces, numbered;
  *   - the Cut button counts them ("Cut out 3 pieces");
+ *   - "Change" (another picture) asks before the kept pieces are thrown away; with more than three kept, all of them are in view;
  *   - a piece in the strip can be selected again (keyboard: Tab to it, Enter) and removed (x), each one undo step (Ctrl+Z);
  *   - cutting out makes three image pieces, each with its own mask, sharing ONE stored photo, in the places they have to each
  *     other in the photo, all selected; ONE undo takes all three away, redo brings them back;
@@ -202,6 +203,30 @@ try {
   check(`the Cut button counts them: "${await cut.innerText()}"`, /Cut out 3 pieces/.test(await cut.innerText()));
   check('the strip is on screen', await onScreen(page, '.cm-items'));
   if (SHOT) await page.screenshot({ path: SHOT });
+
+  // 2b. another picture: not without asking
+  await mat.getByRole('button', { name: /^Change$/ }).click();
+  const ask = (await page.locator('.cm-confirm').innerText()).split('\n')[0];
+  await page.locator('.cm-confirm').getByRole('button', { name: /Keep cutting/ }).click();
+  s = await state(page);
+  check(`Change asks first: "${ask}", and Keep cutting keeps all (${JSON.stringify(s)})`, /these 3 pieces/.test(ask) && s.items.join() === '0,1' && s.sel === '2');
+
+  // 2c. five kept (the same things again): none hides below the edge
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press('n');
+    await selectThing(page, i);
+  }
+  const hidden = await page.evaluate(() => {
+    const box = document.querySelector('.cm-items').getBoundingClientRect(), bar = document.querySelector('.cm-cutbar').getBoundingClientRect();
+    return [...document.querySelectorAll('.cm-item-pick')].filter((e) => { const r = e.getBoundingClientRect(); return r.bottom > Math.min(box.bottom, bar.top) + 1 || r.top < box.top - 1 || r.right > box.right; }).length;
+  });
+  s = await state(page);
+  check(`five kept: all in view (${hidden} hidden, ${JSON.stringify(s)})`, s.strip === 5 && hidden === 0);
+  if (SHOT) await page.screenshot({ path: SHOT.replace(/(\.png)?$/, '-five.png') });
+  for (let i = 0; i < 6; i++) await page.keyboard.press('Control+z');
+  await sleep(300);
+  s = await state(page);
+  check(`six undos: as before (${JSON.stringify(s)})`, s.items.join() === '0,1' && s.sel === '2');
 
   // 3. change a piece (keyboard: Tab to it, Enter), remove one, undo each step
   let found = false;

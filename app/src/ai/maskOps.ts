@@ -182,6 +182,28 @@ export function pickCandidate(cands: Uint8Array[], scores: number[], prior: Uint
   return ious[top] >= 0.5 && ious[top] > ious[best] + 0.08 ? top : best;
 }
 
+/**
+ * pickCandidate when some items are kept already: a click inside a kept one (a bauble on the tree that was kept) asks for
+ * something else than that same thing again, so the outlines that are the kept item once more are passed over.
+ */
+export function pickBesideKept(cands: Uint8Array[], scores: number[], prior: Uint8Array | null, kept: readonly Uint8Array[], W: number, H: number, x: number, y: number): number {
+  const at = Math.floor(y) * W + Math.floor(x), under = kept.filter((k) => k[at] > 127);
+  if (!under.length) return pickCandidate(cands, scores, prior, W, H, x, y);
+  const again = (c: Uint8Array): boolean =>
+    under.some((k) => {
+      let inter = 0, uni = 0;
+      for (let i = 0; i < k.length; i++) {
+        const a = c[i] > 127, b = k[i] > 127;
+        if (a && b) inter++;
+        if (a || b) uni++;
+      }
+      return uni > 0 && inter / uni > 0.7;
+    });
+  let best = -1;
+  for (let i = 0; i < cands.length; i++) if ((best < 0 || (scores[i] ?? 0) > (scores[best] ?? 0)) && !again(cands[i])) best = i;
+  return best < 0 ? pickCandidate(cands, scores, null, W, H, x, y) : best;
+}
+
 // ---------------------------------------------------------------------------
 // Painting
 // ---------------------------------------------------------------------------

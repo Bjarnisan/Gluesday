@@ -43,7 +43,7 @@ import {
   looseBitAt,
   partToRemove,
   maskBBox,
-  pickCandidate,
+  pickBesideKept,
   removeSpecks,
   smoothMask,
   subjectFromPlainBackground,
@@ -132,7 +132,7 @@ const slowMsg = (warming: boolean): string => {
 };
 
 const HINTS: Record<MatTool, string> = {
-  ai: 'Click to select • click a selected part to remove only that part • Shift-click: add another thing to this same piece',
+  ai: 'Click to select • click a selected part to remove only that part • Shift-click: add to this piece',
   brush: 'Paint to add to the selection • Alt = erase • [ ] = brush size',
   eraser: 'Paint to remove from the selection • Alt = add • [ ] = brush size',
   lasso: 'Draw around an area • Shift = add • Alt = subtract',
@@ -221,7 +221,8 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
   const [findText, setFindText] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const [committing, setCommitting] = useState(false);
-  const [confirmClose, setConfirmClose] = useState(false);
+  /** What waits for a yes to throw the work away: closing the mat, or another picture (null: back to choosing one). */
+  const [confirmClose, setConfirmClose] = useState<null | 'close' | { photo: string | null }>(null);
   const [dragOver, setDragOver] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   /** When (performance.now()) and where the last plain click that adds was made. */
@@ -441,13 +442,13 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
         // don't hold the selection up for long if the matte is slow (first load)
         const prior = wantPrior ? await Promise.race([priorP, new Promise<null>((res) => setTimeout(() => res(null), 4000))]) : null;
         if (ctrl.signal.aborted || doc.session !== s) return;
-        chosen = pickCandidate(cands, scores, prior, doc.W, doc.H, s.points[0].x, s.points[0].y);
+        chosen = pickBesideKept(cands, scores, prior, doc.items, doc.W, doc.H, s.points[0].x, s.points[0].y);
         if (wantPrior && !prior) {
           // the hint came too late: when it is there, pick again, unless the user chose an outline or clicked on since
           const auto = chosen;
           void priorP.then((late) => {
             if (!late || doc.session !== s || s.chosen !== auto || s.points.length !== 1) return;
-            const again = pickCandidate(cands, scores, late, doc.W, doc.H, s.points[0].x, s.points[0].y);
+            const again = pickBesideKept(cands, scores, late, doc.items, doc.W, doc.H, s.points[0].x, s.points[0].y);
             if (again !== auto) doc.choose(again);
           });
         }
@@ -742,9 +743,22 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
   };
 
   const requestClose = useCallback(() => {
-    if (doc?.edited && !committing) setConfirmClose(true);
+    if (doc?.edited && !committing) setConfirmClose('close');
     else closeDialog();
   }, [doc, committing, closeDialog]);
+
+  /** Another picture on the mat. The kept pieces belong to this one: they are not thrown away without asking. */
+  const changePhoto = (id: string | null) => {
+    if (doc?.items.length && id !== sourceId) setConfirmClose({ photo: id });
+    else setSourceId(id);
+  };
+  const changePhotoRef = useRef(changePhoto);
+  changePhotoRef.current = changePhoto;
+  const discard = () => {
+    if (!confirmClose || confirmClose === 'close') return closeDialog();
+    setConfirmClose(null);
+    setSourceId(confirmClose.photo);
+  };
 
   // --- keyboard ----------------------------------------------------------------------------
   const keyState = useRef({ undo, redo, chooseTool, setBrushPx, doc, op, setShowPreview, keep });
@@ -822,7 +836,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
       e.stopImmediatePropagation();
       const { metas, errors } = await importImages(files);
       if (errors.length) setAiError(errors.join(' '));
-      if (metas[0]) setSourceId(metas[0].id);
+      if (metas[0]) changePhotoRef.current(metas[0].id);
     };
     window.addEventListener('paste', onPaste, true);
     return () => window.removeEventListener('paste', onPaste, true);
@@ -835,7 +849,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
     if (!files.length) return;
     const { metas, errors } = await importImages(files);
     if (errors.length) setAiError(errors.join(' '));
-    if (metas[0]) setSourceId(metas[0].id);
+    if (metas[0]) changePhotoRef.current(metas[0].id);
   };
 
   const importFromDisk = async () => {
@@ -843,12 +857,17 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
     if (!files.length) return;
     const { metas, errors } = await importImages(files);
     if (errors.length) setAiError(errors.join(' '));
-    if (metas[0]) setSourceId(metas[0].id);
+    if (metas[0]) changePhotoRef.current(metas[0].id);
   };
 
   // --- render ----------------------------------------------------------------------------
   const session = doc?.session ?? null;
   const empty = !bbox;
+  const itemCount = doc?.items.length ?? 0, itemsRef = useRef<HTMLDivElement>(null);
+  // (the piece kept last is in view)
+  useEffect(() => {
+    if (itemsRef.current) itemsRef.current.scrollTop = itemsRef.current.scrollHeight;
+  }, [itemCount]);
   /** Pieces the Cut button makes: the kept items plus the selection. */
   const pieceCount = editLayer || !doc ? 1 : doc.items.length + (empty ? 0 : 1);
   const title = editLayer ? `Cutting mat — re-cut “${editLayer.name}”` : 'Cutting mat';
@@ -887,7 +906,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
             paperColor={look.paper.tint ?? getPaperType(look.paper.type).baseColor}
             marginColor={marginColorFor(look)}
             aiBusy={!!aiBusy}
-            insets={{ left: doc.items.length ? 156 : 76, right: 356, top: 30, bottom: barH + 6 }}
+            insets={{ left: doc.items.length > 3 ? 244 : doc.items.length ? 156 : 76, right: 356, top: 30, bottom: barH + 6 }}
             onAiPoint={onAiPoint}
             onAiBox={onAiBox}
             onWand={onWand}
@@ -975,7 +994,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
             <div className="cm-hint">{HINTS[tool]}</div>
             {doc && doc.items.length > 0 && (
               <Setting level="simple">
-                <div className="cm-items" role="group" aria-label="Pieces kept so far">
+                <div className={`cm-items${doc.items.length > 3 ? ' cm-items-wide' : ''}`} role="group" aria-label="Pieces kept so far" ref={itemsRef}>
                   <div className="cm-items-head">Kept pieces · click one to change it</div>
                   {doc.items.map((it, i) => (
                     <div key={i} className="cm-item">
@@ -1012,7 +1031,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
                 actions={
                   !editLayer && (
                     <Setting level="simple">
-                      <Button size="sm" variant="plain" icon="image" onClick={() => setSourceId(null)} title="Choose another picture">
+                      <Button size="sm" variant="plain" icon="image" onClick={() => changePhoto(null)} title="Choose another picture">
                         Change
                       </Button>
                     </Setting>
@@ -1294,11 +1313,11 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
               <div className="cm-cutbar-go">
                 {confirmClose ? (
                   <div className="cm-confirm" data-level-chrome="note">
-                    <span>Throw away this selection?</span>
-                    <Button size="sm" onClick={() => setConfirmClose(false)}>
+                    <span>{doc?.items.length ? `Throw away ${pieceCount > 1 ? `these ${pieceCount} pieces` : 'this piece'}?` : 'Throw away this selection?'}</span>
+                    <Button size="sm" onClick={() => setConfirmClose(null)}>
                       Keep cutting
                     </Button>
-                    <Button size="sm" variant="danger" onClick={closeDialog}>
+                    <Button size="sm" variant="danger" onClick={discard}>
                       Discard
                     </Button>
                   </div>
@@ -1353,7 +1372,6 @@ function marginColorFor(look: PieceLook): string | null {
   return lum < 200 ? '#f7f5ef' : white;
 }
 
-/** The AI helper's automatic subject matte for the working image (one byte per working px). */
 /** A kept item as a small paper cut-out: the photo where the item is selected, on its own. */
 function ItemThumb({ doc, data }: { doc: MatDoc; data: Uint8Array }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -1380,6 +1398,7 @@ function ItemThumb({ doc, data }: { doc: MatDoc; data: Uint8Array }) {
   return <canvas ref={ref} className="cm-item-thumb" aria-hidden="true" />;
 }
 
+/** The AI helper's automatic subject matte for the working image (one byte per working px). */
 async function fetchSubjectMatte(doc: MatDoc): Promise<Uint8Array> {
   const b64 = await matting(await doc.workingBlob());
   return (await b64PngToMask(b64, doc.W, doc.H)).data;
