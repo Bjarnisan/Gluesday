@@ -32,7 +32,7 @@ This comes back more often than anything else, on nearly every material.
 | "I think the paper is also unnaturally flat and uniform" (22 Dec) | Light and tone were the same all over the sheet | A slight bow, slow light from one side to the other, soft clouds | Done in photos |
 | "the glue is still too even. the top ridge is in too straight of  a line" (hot glue, 22 Dec) | One width, one ridge | A hand that shakes in place, height, speed and trigger | Good |
 | "The start is too evenly round and the tip is a bit too perfect as it's dificult to end the glue line properly" (hot glue, 22 Dec) | Perfect ends | Beginnings and ends are where a hand shows most | Good |
-| "The edge of the burn is to predictable and should be more uneven like real burnt paper, but a lot better. It should also curl as well" (23 Dec) | An even black ring, and flat | Unevenness mostly in long waves, black wide on one side and thin on the other, an edge that lifts | Better, holes through two layers being made again |
+| "The edge of the burn is to predictable and should be more uneven like real burnt paper, but a lot better. It should also curl as well" (23 Dec) | An even black ring, and flat | Unevenness mostly in long waves, black wide on one side and thin on the other, an edge that lifts | Better; holes through two layers made again, waiting for a verdict |
 | "It's too evenly see though. it should be effected by the roughness of the paper under" (clear sticker, 22 Dec) | One strength all over | Clear where it touches, pale where it does not | Good |
 
 **Rule.** Put unevenness in at three sizes: long waves, middle bumps and fine teeth. Long waves matter most and are forgotten most. Then vary from one to the
@@ -118,6 +118,7 @@ A low level is a clumsy hand, never a poor drawing.
 |---|---|
 | The pictures for one glue line over several pieces showed separate lines on each piece (25 Dec) | Read the request again, then look at the picture: is it in there? |
 | Burnt holes were shown from a test script, not from the match in the program (23 Dec) | Pictures are made with the program, the way the owner would |
+| A "before" picture of burnt edges was from a half-finished step and looked worse than the program ever did (25 Dec, seen in time) | "Before" is always the version the owner has |
 | A question pointed at a film that had been taken away: "The video doesn't work" | Open every link and film after the page is updated |
 | "you should crop away/black or the background so only the card it's visible" | The card alone on black. With background only as a second test |
 | "The scissors in our background look fake btw" | A fake thing beside the card spoils the card |
@@ -179,7 +180,8 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **Scissors:** a cut is a row of clean strokes with small turns between. A child's circle has 16 to 22 corners. Ours had 27 to 40 small wobbles, now 16 to 22. There is no dark line on the lit side.
 - **Torn:** the white strip goes from nothing to about 3 mm within a few centimetres. Fibres stand out past the edge, bare in one stretch and furry in the next. The shadow opens and closes. Blind viewers named two signs of ours: a white rim that is too even, and a shadow that follows the edge too evenly.
 - **Border round a cut-out:** from nothing to wide on one piece, straight across narrow notches. An even border looks like a printed sticker.
-- **Burnt:** a black line of 0.2 to 0.7 mm that comes and goes, then 0.3 to 1 mm of brown. Edge raggedness 0.2 to 0.3 mm. Char is 1.7 to 5.5 % as bright as the paper, not pure black. Where glued paper burns, both edges nearly meet. On coloured paper it goes black, brown, then the paper's colour, never grey.
+- **Burnt:** a black line of 0.2 to 0.7 mm that comes and goes, then 0.3 to 1 mm of brown. Edge raggedness 0.2 to 0.3 mm. Char is 1.7 to 5.5 % as bright as the paper, not pure black. Where glued paper burns, both edges nearly meet. On coloured paper it goes black, brown, then the paper's colour, never grey. A grey rim of ours came from the
+  print, not from the light: no printer's black is as dark as char, so what burnt must not be printed (2 real pictures, pale paper; coloured paper is a guess).
 - **Duct tape** tears almost straight, in steps of one thread (about 1 to 2 mm), with 0 to 3 loose threads.
 
 ### 3.5 Glue
@@ -295,4 +297,4 @@ the relatives in the same round.
 | Date | Changed |
 |---|---|
 | 25 Dec 2026 | Written, from all feedback and measurements so far |
-| 25 Dec 2026 | Crumpled pieces (3.3), hot glue across edges (2.3, 3.5) |
+| 25 Dec 2026 | Crumpled pieces (3.3), hot glue across edges (2.3, 3.5), burnt paper (3.4), "before" pictures (part 2) |
