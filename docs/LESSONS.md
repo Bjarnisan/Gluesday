@@ -135,6 +135,10 @@ overall", "amazing. I love it" (camera looks), "this is really really great work
 What they share: they were compared with real pictures, they went through several rounds, and light and shadow follow the shape. Small true details, such as a
 bubble, are noticed.
 
+On 26 Dec gold, hot glue, wool and burnt paper all got a "good" the same night, three of them after a "not right" or a wrong first try of ours. What changed in
+between was the same each time: measuring several real ones, close up, before touching a number; and drawing what causes the look (fine fibres, grains of
+metal, an edge that lifts), not only its colour.
+
 ## 3. What the comparisons with real things showed
 
 Millimetres in photos without a ruler are estimates. "Ours before" is what the comparison found; the last column says where it stands.
