@@ -3,14 +3,15 @@
  * The marks (their picture is painted elsewhere) and the hole are cut from one map, but on lattices of their own, and near a fold the paper is drawn
  * along: a hair of difference was a white line round the hole. So here one thing is asked of every spot, how far the fire was from it, and that decides.
  */
-import { CHAR_RGB, rimScorch, scorchTint } from '../../burn/look';
+import { CHAR_RGB, blackMm, rimScorch, scorchTint } from '../../burn/look';
+import { applyCrust, browned, chromaOf, crustAt, type Crust } from '../../burn/crust';
 import { ragAt } from '../../burn/rag';
 import { fbm2D } from '../../geometry/noise';
 import { FILM_CELLS, paintedTriangles, type RtFilm } from '../films';
 import type { RtMesh, RtTexture, V3 } from '../scene';
 import type { Scene3D, Sheet3D } from '../../three/scene3d';
 import { PEELS_ID } from '../../three/scene3d/build';
-import { curlOf, gluedOn, marksOver, RIM_SHARE, leftAt, thinned, THINS_MM, type Curl, type Fire } from '../../three/scene3d/burntSheet';
+import { RIM_LIFT, boxOf, curlOf, edgeLift, gluedOn, marksOver, RIM_SHARE, leftAt, thinned, THINS_MM, type Curl, type Fire } from '../../three/scene3d/burntSheet';
 import { toSrgb } from '../../three/render/mixing';
 
 export { leftAt, RIM_SHARE, thinned, THINS_MM, type Fire };
@@ -210,7 +211,7 @@ const SCORCH_MM = [2, 7] as const, SCORCH = 0.8;
  * The marks along an edge that was cut with fire: nobody painted them. The brown of every burn in the program (burn/look.ts), and at the rim the same char
  * as round a hole. `face` y down, `under`: its colour.
  */
-export function edgeMarks(face: RtMesh, fire: Fire, under: (x: number, y: number) => V3): { mesh: RtMesh; film: RtFilm } | null {
+export function edgeMarks(face: RtMesh, fire: Fire, under: (x: number, y: number) => V3, fresh = false): { mesh: RtMesh; film: RtFilm } | null {
   const { positions: P, indices: I } = face, box = [Infinity, Infinity, -Infinity, -Infinity];
   for (const i of I) for (let c = 0; c < 2; c++) { box[c] = Math.min(box[c], P[3 * i + c] - 0.2); box[c + 2] = Math.max(box[c + 2], P[3 * i + c] + 0.2); }
   const [x0, y0, x1, y1] = box, w = x1 - x0, h = y1 - y0;
@@ -222,14 +223,29 @@ export function edgeMarks(face: RtMesh, fire: Fire, under: (x: number, y: number
     if (d > SCORCH_MM[1]) continue;
     const wide = SCORCH_MM[0] + (SCORCH_MM[1] - SCORCH_MM[0]) * (0.7 * noise(x, y, 17, 6.5) + 0.3 * noise(x, y, 19, 1.4));
     ragAt(x, y, rag);
-    scorchTint(rimScorch(SCORCH * Math.max(0, 1 - d / wide), d, rag[2], noise(x, y, 7, 1.6)), tint);
-    const own = under(x, y);
-    if (!filmFor(own.map((v, c) => lin(v * tint[c])), own.map(lin), data, 4 * (j * W + i))) continue;
+    const sc = rimScorch(SCORCH * Math.max(0, 1 - d / wide), d, rag[2], noise(x, y, 7, 1.6));
+    scorchTint(sc, tint);
+    const own = under(x, y), chroma = fresh ? chromaOf(255 * own[0], 255 * own[1], 255 * own[2]) : 0;
+    if (!filmFor(own.map((v, c) => lin(chroma ? browned(255 * v * tint[c], 255 * v, c, sc, chroma) / 255 : v * tint[c])), own.map(lin), data, 4 * (j * W + i))) continue;
     cells[Math.floor((j / H) * FILM_CELLS) * FILM_CELLS + Math.floor((i / W) * FILM_CELLS)] = 1;
   }
   const film = charredFilm({ tex: { width: W, height: H, data }, crop: [0, 0, 1, 1], cells }, [x0, y0, x1, y1], fire);
+  if (fresh) crusted(film, [x0, y0, x1, y1], fire, (x, y) => { const c = under(x, y); return chromaOf(255 * c[0], 255 * c[1], 255 * c[2]); });
   const uvs = Float32Array.from({ length: (P.length / 3) * 2 }, (_, k) => (k & 1 ? (P[3 * (k >> 1) + 1] - y0) / h : (P[3 * (k >> 1)] - x0) / w)), indices = paintedTriangles(film, uvs, I, 0, I.length);
   return indices.length ? { mesh: { ...face, positions: P.map((v, k) => (k % 3 === 2 ? v + OVER_MM : v)), uvs, indices }, film } : null;
+}
+
+/** Ash, cracks and flakes on the char of a burnt edge's marks (burn/crust.ts), in place. */
+function crusted(film: RtFilm, rect: readonly [number, number, number, number], fire: Fire, chromaAt: (x: number, y: number) => number): void {
+  const [x0, y0, x1, y1] = rect, { width: W, height: H, data } = film.tex, rag = [0, 0, 0, 0], crust: Crust = { ash: 0, crack: 0, flake: 0 };
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const o = 4 * (j * W + i);
+    if (!data[o + 3]) continue;
+    const x = x0 + (film.crop[0] + ((i + 0.5) / W) * film.crop[2]) * (x1 - x0), y = y0 + (film.crop[1] + ((j + 0.5) / H) * film.crop[3]) * (y1 - y0), d = Math.max(0, fire(x, -y));
+    if (d > 3) continue;
+    ragAt(x, y, rag);
+    applyCrust(data, o, crustAt(x, y, d, blackMm(rag[2], Math.min(1, Math.max(0, 0.5 + 0.65 * fbm2D(x, y, 7, 1.6, 2)))), crust));
+  }
 }
 
 /** The bend of a card that lies flat on something (a folded card knows its own: standing.ts). */
@@ -241,11 +257,16 @@ const lyingCurl = (sc: Scene3D, card: Sheet3D, fire: Fire): Curl | null => curlO
 export function thinBurnt(sc: Scene3D): Scene3D {
   const card = sc.sheets.find((s) => s.kind === 'card'), fire = card?.material.charred;
   if (!sc.sheets.some((s) => s.material.charred)) return sc;
-  const curl = card && fire ? (card.material.curl !== undefined ? card.material.curl : lyingCurl(sc, card, fire)) : null;
+  const bent = card && fire ? (card.material.curl !== undefined ? card.material.curl : lyingCurl(sc, card, fire)) : null;
+  // (the card's own burnt edge lifts from the table besides)
+  const own_ = card?.material.freshEdge && card.material.burntEdge && card.material.curl === undefined ? edgeLift(card.material.burntEdge, boxOf(card.mesh), RIM_LIFT.card, `edge ${sc.version}`, gluedOn(sc)) : null;
+  const curl: Curl | null = own_ ? { key: `${bent?.key}|${own_.key}`, at: (x, y) => Math.max(bent?.at(x, y) ?? 0, own_.at(x, y)) } : bent;
+  /** A piece cut out with fire: its edge lifts past its glue. */
+  const lifted = (s: Sheet3D): Curl | null => (s.material.freshEdge && s.material.burntEdge ? edgeLift(s.material.burntEdge, boxOf(s.mesh), RIM_LIFT.piece, `edge ${s.id} ${s.meshVersion}`) : null);
   // (the marks of a folded card lie on its panel already: standing.ts marksOn)
   const thick = card?.material.thicknessMm ?? 0, paper = card && fire && thinned(card.mesh, fire, thick, curl), own = (s: Sheet3D): boolean => s.id === PEELS_ID && !s.material.drawnAt && !!s.material.decal;
   // (the marks are asked for by the page as it was drawn, but they lie on the paper as it is now: by its fire both go down alike)
-  return { ...sc, sheets: sc.sheets.map((s) => (s.kind === 'paper' ? (s.material.charred ? { ...s, mesh: thinned(s.mesh, s.material.charred, s.material.thicknessMm) } : s)
+  return { ...sc, sheets: sc.sheets.map((s) => (s.kind === 'paper' ? (s.material.charred ? { ...s, mesh: thinned(s.mesh, s.material.charred, s.material.thicknessMm, lifted(s)) } : s)
     : s === card && paper ? { ...s, mesh: paper }
       : paper && s.kind === 'film' && s.mesh.index.length ? { ...s, mesh: curl && own(s) ? marksOver(paper, s.material.decal!.rect) : thinned(s.mesh, fire!, thick, curl) } : s)) };
 }

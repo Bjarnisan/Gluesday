@@ -463,7 +463,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       out.push({ ...pale, material: is });
       if (dark?.indices.length) out.push({ ...dark, material: char });
     }
-    const rim = photo && m.burntEdge ? edgeMarks(ms[0], m.burntEdge, colourOn({ ...ms[0], uvs }, face, look.front.color)) : null;
+    const rim = photo && m.burntEdge ? edgeMarks(ms[0], m.burntEdge, colourOn({ ...ms[0], uvs }, face, look.front.color), m.freshEdge) : null;
     if (rim) out.push({ ...rim.mesh, material: add({ color: [1, 1, 1], texture: tex(rim.film.tex), transmit: 0, thicknessMm: 0.01, roughness: 0.8, f0: 0, tooth: 0, film: { crop: rim.film.crop, shadow: false } }) });
     if (bare) out.push({ ...bare, material: add(barePaper(behind(look.front, look.back), look.back, v3(m.faceColor), look.wall.color, !!face)) });
     if (cracks && s.cracked) {

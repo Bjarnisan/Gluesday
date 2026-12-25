@@ -1718,6 +1718,13 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Edges scene: burned pieces show these bands.
 - Evidence: `app/src/render/shaders/paper.ts:449-493` ash rim, char, scorch gradient and curl; test 'adds tool specific details' (`cut.test.ts`, burned charWidthMm > 0).
 
+**CUT-216 · Burnt edges made from now on: charred sides, brown on colour, ash and cracks, a lifting edge** — *Partly met* · user
+
+- A burnt edge or hole has no pale cut side; coloured paper goes from black through brown into its own colour; ash, cracks and flakes show here and there; the edge is thinner and lifts unevenly, with a shadow. Only on things made since `Project.burnedAs`.
+- Source: the owner on burnt paper, 25 Dec: the edge "should also curl", is "really thin at the edge of the burn", and "There's a white edge inside along the burn path. It should be burned as well".
+- Check: A burnt card edge, pieces glued on a dark card and holes, in Standard, 3D paper and photos, beside the same card before.
+- Evidence: `app/src/burn/crust.ts`, `app/src/three/scene3d/burntSheet.ts` edgeLift, `app/src/render/shaders/paper.ts`; `app/src/burn` tests. Short of it: 3D paper shows little of the lift and hardly any shadow from it; Standard shows little of the ash and cracks.
+
 **CUT-145 · Burning has two regimes** — *Planned* (owner: build order) · deduced
 
 - Burned edges follow two regimes (as in the research): slow char and fast burn.
