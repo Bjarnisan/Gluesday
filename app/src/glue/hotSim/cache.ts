@@ -19,9 +19,13 @@
  * pressed onto the strokes' slow shapes (pressed.ts pressGroup). It runs in the same worker when all those slow shapes are
  * there, and settles in like a slow shape; until then the views show today's pressed glue. Its key holds the strokes'
  * keys and the pieces' outlines and heights, so a moved piece is a new job.
+ *
+ * OVER PIECES (GLU-162): a layer whose glue runs over the edges of pieces takes the same road: its strokes' quick shapes are
+ * laid over the pieces in the live worker (quickOver), and its slow ones as that one more job (over.ts overGroup).
  */
 import type { PlacedShape } from './apply';
 import type { PressPiece } from '../hotPress';
+import { overGroup, overJob, type OverAsk, type OverJob } from './over';
 import type { PressedGroup } from './pressed';
 import { jobKey, solveStrokeQuick, solveStrokeSlow, type StrokeJob, type StrokeShape } from './stroke';
 
@@ -33,14 +37,20 @@ let bytesQuick = 0, bytesSlow = 0, gen = 0, nextId = 1, live: Worker | null = nu
 const waiting = new Map<number, { key: string; done?: (s: StrokeShape | null) => void; tick?: (t: number) => void }>();
 
 /** Shapes asked for and not yet sent to the worker; the newest goes first. */
-const queue: { key: string; job: StrokeJob }[] = [], QUEUE = 200;
+const queue: { key: string; job?: StrokeJob; over?: OverAsk; owner?: string }[] = [], QUEUE = 200;
+/** The quick glue over pieces of the last few layers and places (quickOver). */
+const overs = new Map<string, PressedGroup>(), OVERS_KEPT = 12;
+function keepOver(key: string, g: PressedGroup): void {
+  overs.set(key, g);
+  if (overs.size > OVERS_KEPT) overs.delete(overs.keys().next().value!);
+}
 let busy = false;
 function pump(): void {
   const w = live;
   if (busy || !w || !queue.length) return;
-  const { key, job } = queue.pop()!, id = nextId++;
+  const { key, job, over } = queue.pop()!, id = nextId++;
   busy = true; waiting.set(id, { key });
-  w.postMessage({ id, job, slow: false });
+  w.postMessage(over ? { id, over } : { id, job, slow: false });
 }
 
 /** Called when a shape that was asked for has come (draw again). */
@@ -80,11 +90,13 @@ function liveWorker(): Worker | null {
   if (live || !canWork()) return live;
   try {
     live = newWorker('hot-glue');
-    live.onmessage = (e: MessageEvent<{ id: number; shape?: StrokeShape; error?: string }>) => {
+    live.onmessage = (e: MessageEvent<{ id: number; shape?: StrokeShape; pressed?: PressedGroup; error?: string }>) => {
       const w = waiting.get(e.data.id);
       if (!w) return;
       waiting.delete(e.data.id); asked.delete(w.key); busy = false;
-      if (e.data.shape) { keep(quick, w.key, e.data.shape, false); gen++; for (const fn of listeners) fn(); }
+      if (e.data.pressed) keepOver(w.key, e.data.pressed);
+      if (e.data.shape) keep(quick, w.key, e.data.shape, false);
+      if (e.data.shape || e.data.pressed) { gen++; for (const fn of listeners) fn(); }
       pump();
     };
     live.onerror = () => { liveBroken = true; live = null; busy = false; asked.clear(); queue.length = 0; gen++; for (const fn of listeners) fn(); };
@@ -104,6 +116,38 @@ export function quickShape(job: StrokeJob, wait = false): StrokeShape | undefine
   if (!asked.has(key)) {
     asked.add(key); queue.push({ key, job });
     // (a stroke that is being dragged asks for a new shape every frame: the oldest that nobody waits for any more are let go)
+    while (queue.length > QUEUE) asked.delete(queue.shift()!.key);
+    pump();
+  }
+  return undefined;
+}
+
+/** What each layer's glue over pieces was last seen as, and of which strokes. */
+const lastOver = new Map<string, { strokes: string; group: PressedGroup }>();
+/**
+ * The strokes' quick shapes laid over the pieces under them (over.ts): as quickShape, for the whole layer at once. While a
+ * piece is dragged under the glue every place asks anew: `late` is the same strokes' last shape, shown until this one has
+ * come, and what still waits for a place the piece has left is dropped.
+ */
+export function quickOver(key: string, ask: OverAsk, wait = false, owner = '', strokes = ''): { group: PressedGroup; late?: boolean } | undefined {
+  const group = overNow(key, ask, wait, owner);
+  if (!owner) return group && { group };
+  if (group) {
+    lastOver.delete(owner); lastOver.set(owner, { strokes, group });
+    if (lastOver.size > OVERS_KEPT) lastOver.delete(lastOver.keys().next().value!);
+    return { group };
+  }
+  const last = lastOver.get(owner);
+  return last?.strokes === strokes ? { group: last.group, late: true } : undefined;
+}
+function overNow(key: string, ask: OverAsk, wait: boolean, owner: string): PressedGroup | undefined {
+  const hit = overs.get(key);
+  if (hit) return hit;
+  const w = wait || syncDepth > 0 ? null : liveWorker();
+  if (!w) { const g = overGroup(overJob(ask, ask.jobs.map((j) => quickShape(j, true)!))); keepOver(key, g); return g; }
+  if (!asked.has(key)) {
+    if (owner) for (let i = queue.length - 1; i >= 0; i--) if (queue[i].owner === owner) asked.delete(queue.splice(i, 1)[0].key);
+    asked.add(key); queue.push({ key, over: ask, owner });
     while (queue.length > QUEUE) asked.delete(queue.shift()!.key);
     pump();
   }
@@ -209,7 +253,7 @@ export function laySlow(jobs: readonly StrokeJob[], o: { progress?: (p: LayProgr
 
 /** For tests: forget everything. */
 export function clearHotSim(): void {
-  quick.clear(); slow.clear(); asked.clear(); wanted.clear(); queue.length = 0; bytesQuick = bytesSlow = 0; gen++;
+  quick.clear(); slow.clear(); overs.clear(); lastOver.clear(); asked.clear(); wanted.clear(); queue.length = 0; bytesQuick = bytesSlow = 0; gen++;
   stopSettle(); shown.clear(); jobs.clear(); failed.clear(); came.clear();
 }
 
@@ -228,8 +272,8 @@ let run: { key: string; owner: string; w: Worker; id: number } | null = null;
 /** What pressGroup is given (pressed.ts), as it goes to the worker. */
 export interface PressJob { parts: PlacedShape[]; pieces: PressPiece[]; ox: number; oy: number; wMm: number; hMm: number; skill: number; seed: number; join: boolean }
 /** The press of a layer: its key, the slow keys of the strokes it needs, and how its job is made once they are there. */
-export interface PressAsk { key: string; make: () => PressJob | null }
-const pressAsks = new Map<string, { strokes: string[]; make: () => PressJob | null }>(), pressedGroups = new Map<string, PressedGroup>(), PRESSED_KEPT = 12;
+export interface PressAsk { key: string; make: () => PressJob | OverJob | null }
+const pressAsks = new Map<string, { strokes: string[]; make: () => PressJob | OverJob | null }>(), pressedGroups = new Map<string, PressedGroup>(), PRESSED_KEPT = 12;
 /** The pressed glue of a layer once it has come; end as liveShape: 'from' only once it has settled. */
 export function pressedLive(key: string, end: 'from' | 'to' = 'to', owner?: string): PressedGroup | undefined {
   const g = pressedGroups.get(key);
@@ -382,7 +426,7 @@ function nextSettle(): void {
       if (j && !slow.has(key) && !failed.has(key) && (!best || j.seq > best.seq)) best = { key, owner, job: j.job, seq: j.seq };
     }
   // (no stroke waits: a press whose strokes all have their slow shape; one whose stroke failed keeps today's glue)
-  let press: { key: string; owner: string; job: PressJob } | null = null;
+  let press: { key: string; owner: string; job: PressJob | OverJob } | null = null;
   if (!best)
     for (const [owner, keys] of shown) {
       const key = keys[keys.length - 1], ask = key === undefined ? undefined : pressAsks.get(key);

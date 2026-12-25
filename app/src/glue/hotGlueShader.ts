@@ -33,6 +33,15 @@ ${ENV_SAMPLE}
 /** What the glossy bead mirrors: the baked room (skybox, windows, lamps, fairy lights) when there is one, else the plain room. */
 uniform sampler2D u_char;      // the card's burn marks (burn/charTex.ts): R = how brown
 uniform vec4 u_charRect;       // x0, y0, width, height in canvas px; width 0 = none
+#ifdef HG_OVER
+/**
+ * Glue that runs over the edges of pieces (hotSim/over.ts; a program of its own, only made when a card has such glue): the
+ * height of its surface (R) and of what lies under it (G), mm over the bare card, on the map's cells. The surface is smooth
+ * over an edge where the thickness jumps, so what is bright and dark goes by the surface.
+ */
+uniform highp sampler2D u_steps;
+vec2 stepAt(vec2 t) { return texture(u_steps, t / u_size).rg; }
+#endif
 vec3 hgRoom(vec3 R, float sigma) {
   if (u_envOn > 0.5) return u_envM * envSample(R, sigma);
   return roomL(R) * 0.75;
@@ -55,7 +64,14 @@ float dlH(vec2 pMm) {
   float D = (m.g - 0.5) * (2.0 * HG_DR);
   // (the skin is never dead smooth: hundredths of a millimetre, which is what breaks a long highlight)
   float uneven = 1.0 + 0.09 * (vn(pMm * 0.55 + u_seed) - 0.5) + 0.05 * dlSkin * (vn(pMm * 1.5 + 7.0) - 0.5);
+#ifdef HG_OVER
+  // (over the level the glue has under it at THIS pixel: right in thickness here, and in slope everywhere)
+  vec2 here = stepAt(v_tex), there = stepAt(pMm / u_mmPerTexel);
+  float base = here.x - mapAt(v_tex).b * u_hmm;
+  return min(there.x - base + m.b * u_hmm * (uneven - 1.0), there.y - base + max(D, 0.0) * 4.7);
+#else
   return min(m.b * u_hmm * uneven, max(D, 0.0) * 4.7);   // tan 78 degrees
+#endif
 }
 /** The lit card under that point (linear), from the copy of the target. */
 vec3 dlPaper(vec2 pMm) {
@@ -73,10 +89,18 @@ float hgShadow(vec2 t, float h0, vec3 Lt) {
   float tanE = max(Lt.z / lxy, 0.2);
   float reach = clamp(u_hmm / tanE, 0.4, 5.0);
   float occ = 0.0;
+#ifdef HG_OVER
+  vec2 at = stepAt(t);
+  h0 = h0 > 0.01 ? at.x : at.y;
+#endif
   for (int i = 1; i <= 7; i++) {
     float s = reach * float(i) / 7.0;
     float hq = hAt(t + d * s / u_mmPerTexel);
     float ray = h0 + s * tanE;
+#ifdef HG_OVER
+    float up = hq > 0.01 ? stepAt(t + d * s / u_mmPerTexel).x - hq : -1.0;
+    ray -= up;
+#endif
     float pen = 0.05 + 0.2 * s * (0.3 + u_soft);
     // thin film casts next to no shadow, a thick blob a soft one
     occ = max(occ, clamp((hq - ray) / pen, 0.0, 1.0) * (0.35 + 0.65 * ss(0.15, 1.1, hq)));
@@ -97,6 +121,10 @@ void main() {
   float e = max(0.2 / u_mmPerTexel, 0.9 / u_tpx);
   float hl = hAt(v_tex - vec2(e, 0.0)), hr = hAt(v_tex + vec2(e, 0.0));
   float hu = hAt(v_tex - vec2(0.0, e)), hd = hAt(v_tex + vec2(0.0, e));
+#ifdef HG_OVER
+  hl = stepAt(v_tex - vec2(e, 0.0)).x; hr = stepAt(v_tex + vec2(e, 0.0)).x;
+  hu = stepAt(v_tex - vec2(0.0, e)).x; hd = stepAt(v_tex + vec2(0.0, e)).x;
+#endif
   vec2 g = vec2(hr - hl, hd - hu) / (2.0 * e * u_mmPerTexel);   // uphill gradient, texel frame
   float gl = length(g);
   vec2 gdir = g / max(gl, 1e-4);
@@ -129,6 +157,12 @@ void main() {
   mat.scatCol = vec3(0.95, 0.93, 0.86);
   mat.rough = 0.05;
   mat.contact = 0.8;
+#ifdef HG_OVER
+  // (where it hangs there is air under it: it does not wet the paper there)
+  vec2 lies = stepAt(v_tex);
+  float hangs = ss(0.08, 0.5, lies.x - lies.y - H);
+  mat.contact *= 1.0 - hangs;
+#endif
   DlLight lamp;
   lamp.L = normalize(Lt);
   float kd = dot(u_Lcol, vec3(0.333)) * u_int * max(lamp.L.z, 0.05), ad = dot(u_Acol, vec3(0.333)) * u_amb;

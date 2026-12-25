@@ -23,11 +23,16 @@ export interface PressPiece {
   pressing: number;
   /** How high its top stands above the card (mm): the step a bead crossing it meets. Default 0.3. */
   mm?: number;
+  /** How thick its paper is, and how much air there is between it and what it lies on (mm; hotSim/over.ts). */
+  thick?: number;
+  raise?: number;
 }
 
 export interface PressInput {
   above: PressPiece[];
   below: PressPiece[];
+  /** Every bead was laid since glue goes over the edges of pieces (GlueLayer.laid.over): hotSim/over.ts lays it. */
+  over?: boolean;
 }
 
 export interface PressField {

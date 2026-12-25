@@ -5,6 +5,7 @@
  */
 import type { PressPiece } from '../hotPress';
 import { shapesAt, type PlacedShape } from './apply';
+import type { OverHeights } from './over';
 import { pressPiece, type Pressed } from './press';
 import { HOT_SIM_CELL, type StrokeShape } from './stroke';
 
@@ -24,6 +25,8 @@ export function rollSection(skill: number): number {
 
 export interface PressedGroup {
   part: PlacedShape;
+  /** Glue laid over the edges of pieces (over.ts overGroup): the heights it lies at. Nothing is pressed then. */
+  over?: OverHeights;
   /** The cells of the part's grid that lie under a pressed piece. */
   under: { w: number; h: number; cell: number; mask: Uint8Array; /** How high (mm over the ground) the piece's underside came to rest there; 0 where no piece lies or it has no glue. */ gap: Float32Array };
   /** Per piece that met glue: where it came to rest and the volumes (mm, mm3), in the order of `pieces`. */
