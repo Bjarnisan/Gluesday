@@ -598,7 +598,7 @@ export function Viewport() {
     const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
     const fill = l.kind === 'shape' && l.fill.kind !== 'image' && 'color' in l.fill ? l.fill.color : null;
     const same = fill && Math.hypot(...rgb(fill).map((v, i) => v - rgb(pick.color)[i])) < 90;
-    setLook([l.id], 'glue', { type: 'stitched', thread: same ? (rgb(pick.color).reduce((a, v) => a + v, 0) > 500 ? '#b3262c' : '#ece8de') : pick.color, stitch: pick.stitch });
+    setLook([l.id], 'glue', { type: 'stitched', sewV: 2, thread: same ? (rgb(pick.color).reduce((a, v) => a + v, 0) > 500 ? '#b3262c' : '#ece8de') : pick.color, stitch: pick.stitch });
     s.select([l.id]);
     s.setUi({ status: 'Sewn on: held at the stitches' });
   };

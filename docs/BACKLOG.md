@@ -6,6 +6,8 @@ Standing orders (owner, 20 Dec): "ALWAYS WORK ON OUTSTANDING TASKS. don't wait f
 
 Standing order (owner, 25 Dec about 20:10): "Remember to add stuff to review desk for review and feedback". Every finished thing the owner can see or use gets its own item with pictures on the review page as soon as it is built and looked at. Done that evening for holes, several pieces from one photo, gold mending, the posted card, hot glue over edges, evening light in photos and hairs on torn edges.
 
+Standing order (owner, 25 Dec about 21:25): "Can you make an overview of the type of feedback I'm giving and the solutions as a guide for avoiding the same issues in the future?", "As well as things you've found out with all the comparisons to sources", "And keep it up to date", "You've figured out a lot from my often vague notes, so you should add your own stuff as well". That is [LESSONS.md](LESSONS.md). Read it before making anything one can see; add new feedback the same day and new measurements when they come (its last section says how).
+
 Now (owner, 25 Dec): "Also start dinner agents to work on realism and finish the backlog" (read as "start some agents"), and "And the tasks on hold can be worked on now".
 
 Rules that stay, in the owner's words:
@@ -26,13 +28,20 @@ Rewritten 25 Dec from a check against the code and git (tests not run). The list
 
 | Branch | Part |
 |---|---|
-| `team/next-materials` | Realism, photos: roughness of green, blue, brown and yellow paper, watercolour paper like stone, white card and copy paper, foil, glitter and hot glue with no limit on bright light, the seam beside hot glue, grey board, pipe cleaner |
-| `team/next-glue-meet` | Hot glue where it meets paper (GLU-165), quick and slow agree (GLU-164), glue with a piece on it near an edge (GLU-168) |
-| `team/next-look` | Photos and 3D paper: pieces across a torn card edge (CUT-199), creases a piece really got (DOC-168), then crushed and off-square corners of pieces |
+| `team/next-thread` | Thread, wool and string that look real, then pipe cleaners (`team/next-pipe`) |
+| `team/next-glue-meet` | One line of hot glue over several pieces, and where it meets paper (GLU-165). Not now: quick and slow agree (GLU-164), glue with a piece on it near an edge (GLU-168) |
 | `team/next-small` | The small faults, and "Duplicate" that explains itself |
 | `team/next-burnt` | Realism: burnt card edges, hearts and pieces that follow the straight cut line, cracks, flaps, flakes and ash, curl in 3D paper, char in photos; crumpled and old paper, also in 3D paper |
 
-Felt and stitches in photos (off hold, the same words) come last on `team/next-materials`. Left there from `team/next-light`: a silver foil by a window is still too white.
+Thread realism (owner, 25 Dec about 21:15): "Can you also work on thread realism? You can look at knitting videos". On `team/next-thread`, before the pipe cleaners: every kind of thread (stitches, seams, yarn, cord, string), measured against frames from knitting and sewing videos (references stay out of the repo).
+
+On hot glue over pieces (owner, 25 Dec 20:44, review page): "The glue isn't crossing from one piece to another. I want one glue line that crosses from one to another". The first pictures showed separate lines on each piece; one line does cross, but in photos it is too clear and dull and looks like bulging paper that starts again at each edge. On `team/next-glue-meet`. First try (e3e0fbe9, not merged): milky, and it became frosted plastic, grey on green; that was a wrong order of ours. Second try, by a stronger model: clear and warm, one unbroken outline and one crisp line of shine, the paper's edge seen through it soft and shifted, as on the real blobs across the edge of a circuit board (reference 06b). The item stays open on the review page until the owner says good.
+
+Said good by the owner on the review page, 25 Dec 20:43: several things from one photo, the posted card; 21:00: evening photos, hairs at torn edges, the speed work.
+
+On holes (owner, 25 Dec 21:02, review page): "The holes look artificial. They are too smooth and have a CGI look". On `team/next-holes-real`: compared with real pin, awl, pencil and punch holes; fibres, the card's thickness, paper pushed in, every hole different.
+
+On gold mending (owner, 25 Dec 21:00, review page): "It's not looking quite right. Look up more examples of kintzugi. The Japanese style". On `team/next-kintsugi`: thin, flat, satin gold, lines that branch from one point, chips filled with gold.
 
 On the burnt holes (owner, 25 Dec): "It depends look quite accurate. Can you try to find more references? You can try YouTube" and "There's something wrong with this as well".
 
@@ -54,12 +63,11 @@ In order: what makes the finished card look more real, then faults, then ease of
 | Hot glue where it meets paper (GLU-165). "The transition from glue to green paper and glue to cutout looks wrong". "Try to find more samples of hot glue on paper as well since materials matter". The paper kind is not handed to the glue, and the result was not compared with real photos. | glue/hotSim/free.ts, press.ts, raytrace/shape/onGlue.ts | middle | Glue that looks stuck to that paper |
 | The quick hot glue and the slow one differ, most at Daycare (GLU-164, target 0.9 at every level). | glue/hotSim/stroke.ts, quickMatch.test.ts | middle | The photo shows what was seen while working |
 | Glue with a piece on it, near or across an edge, keeps the older bead (GLU-168); the press knows level paper only. | glue/hotSim/press.ts, over.ts | large | Pieces glued across pieces look right |
-| A piece across a torn card edge was built but never looked at in a photo, nor for cloth, felt and foil (CUT-199). "The letters tear shouldn't align perfectly with the tear in the card". | raytrace/shape/tear.ts, cut/torn.ts | small | The owner's remark checked where it matters |
-| Creases a piece really got were never looked at in 3D paper or a photo; the card reads a little like long strips (DOC-168). "The bumps don't look real. They look too smooth and even". | raytrace/shape, three/scene3d | small (look), middle (fix) | Crumpled pieces that look crumpled |
-| Corners of pieces are never crushed or off square; bends and worn corners are in photos only, not in 3D paper or Standard. Off-square corners need a version mark. | cut, three/scene3d/build.ts | middle | Less "too perfect" (a guessing-game reason) |
+| Corners of pieces are never off square; knocked corners and bends are not in Standard, and the bends are faint in 3D paper (CUT-211). Off-square corners need a version mark. | cut, three/scene3d | middle | Less "too perfect" (a guessing-game reason) |
 | The better ray traced picture is not yet clearly better (RND-186). "Can you up the ray tracing quality. I'd rather spend 5-10 minutes to get something a lot better". | raytrace/photo | large | A final picture worth the wait |
 | Evening photos: a few light specks on the back page of a standing card; lens tint and colour noise never compared with real photos. | raytrace/photo/camera.ts, wgsl.ts | small | Cleaner dark places |
 | Scissors: holes too round, no long roughing cuts (CUT-015); the Roughness slider does not widen burnt and some other outlines (SKL-70). Needs a version mark on saved cuts. | cut/snips.ts, cut/toolRegion.ts | middle | Cuts that look cut |
+| Blue tissue paper turns purple in 3D paper (seen 25 Dec). Knocked corners were not yet compared with real worn corners (CUT-211). | three | small | The colour one chose |
 | Shapes and lettering are shaded with another grain angle than they are cut with (PAP-35). Changes how saved cards are shaded. | cut/index.ts, render/Renderer.ts | small | Paper and edge agree |
 | Videos still to look for: a fold opening, paper lifting at a corner, crumpling and smoothing out, glitter on wet glue, burning edges, light on foil. "Is there anything else where we can find YouTube videos as reference?" (frames stay on this computer). | research | middle | Better targets for the work above |
 
@@ -92,7 +100,6 @@ In order: what makes the finished card look more real, then faults, then ease of
 
 | What is missing | Where | Size | What the owner gets |
 |---|---|---|---|
-| "Update the web page with the results from performance optimization when it's done": before and after numbers. | review page | small | What the speed work gave |
 | The whole install on a new ARM computer is not tried. ARM computer. | start.ps1 | small | A first start that works |
 | "What about writing a native app in rust or something like that": answered, no full rewrite for now. Still to do: measure how much time cutting, tearing and glue flow take, then decide on Rust for those and an app window with its own icon. | cut, glue/hotSim | middle | An answer with numbers |
 | Six sticker faces, sticker outlines from a picture, accent pieces (GLU-103, AI-11, CUT-036); pressing makes no bubbles (GLU-034, 037). | sticker, render | middle | More stickers |
@@ -103,7 +110,6 @@ In order: what makes the finished card look more real, then faults, then ease of
 
 - The edge-shadow checks: `edgeao/profile` G6 and G7 measure the old pale shadow foot. Accept the darker shadow and set the limits to it, and retire the two one-time proofs?
 - Evening photos: the four evening lights now look much alike on a lying card. Is that right? (on the review page)
-- Pieces that lie over each other in a ring (a new tool): should it be built?
 - The NPU package has a licence of its own (not open source). Should other ARM users get it? Until then it stays out of start.ps1 and the repo.
 - At Daycare nearly every piece is loose. Is that wanted?
 - Should scraps on the desk be able to appear in saved pictures?
@@ -116,11 +122,14 @@ In order: what makes the finished card look more real, then faults, then ease of
 - The 33 GB image model (Z-Image-Turbo): off. Owner said: do not do it now; never start that download.
 - Photos of the owner's own paper (plain paper with a ruler): "Not now". Do not ask again.
 - Never merged: `exp/anything` (answer "No"; its leaf scan is share-alike), `exp/wide-tear`, `team/recreate` (traced from real photos, never push either), `team/ray-photo-black` (a trial).
+- Pieces that lie over each other in a ring (a new tool). Asked on the review page, owner, 25 Dec 20:33: "Not now, make the cards look more real first". Do not ask again.
+- The creases in foil stay. The owner could choose "Yes, but smoother" and chose "Yes, use the new foil".
 - "No" from the owner: blow on the card, scratch a hidden message, shake the card, walk inside the card, the card folds itself, a card you can plant.
 - "As it is now" (bending) and "As they are today" (pins by day). Envelope as a link: "No, only the file".
 
 ## Finished lately (25 Dec)
 
+- For the next version, on `team/round-5`: stitches by skill level, silver foil by a window, crumpled pieces fetched back from the desk, knocked corners. A piece over a torn edge is straight where the normal view draws the card straight (no table); this one also changes saved cards.
 - Evening light in photos: white paper white by lamp, softer and wider shadows, cleaner darks, foil keeps its folds, plain words in the photo window (`team/next-light`, 577ffb58).
 - Holes with a pin, awl, pencil or punch (key O).
 - Several pieces from one photo; a click takes away an unwanted part of a selection.
@@ -130,7 +139,7 @@ In order: what makes the finished card look more real, then faults, then ease of
 - Torn hairs, one-fold "roof" pieces and crushed card corners in photos.
 - A child's knife slips instead of tearing; small holes are snipped; clear tape never rubbed down has a faint veil.
 - Selection on a computer without NVIDIA is much faster (small models on the processor).
-- Moving a piece and typing are about twice as fast.
+- Moving a piece and typing are about twice as fast; the numbers are on the review page, as the owner asked.
 - Phone photos in HEIC open; drawings keep their colour; the crash note says what was not saved.
 
-Holes, several pieces, gold, post, glue on pieces and sewn thread are in main and on GitHub (71f93eeb). The long threads and the evening light are in `team/round-4`, not yet in main.
+Holes, several pieces, gold, post, glue on pieces and sewn thread are in main and on GitHub (71f93eeb). The long threads and the evening light too (33d56535).

@@ -29,11 +29,13 @@ beforeAll(async () => {
 
 let made = 0;
 /** A torn card with a strip of `paper` across its bottom edge, wider than the card, laid by a hand of `skill`. */
-async function card(skill: number, o: { paper?: PaperTypeId; y?: number; w?: number; h?: number; edge?: 'torn' | 'scissors'; out?: boolean; seed?: number } = {}): Promise<Project> {
+async function card(skill: number, o: { paper?: PaperTypeId; y?: number; w?: number; h?: number; edge?: 'torn' | 'scissors'; out?: boolean; seed?: number; bare?: boolean } = {}): Promise<Project> {
   setSeededRandom(1);
   const p = createProject({ dpi: 150 }), { widthPx: W, heightPx: H } = p.canvas;
   p.id = 'own-tear';
   p.background = { ...p.background, edge: o.edge ?? 'torn' };
+  // (on the table: without one Standard draws a rectangular card as its rectangle, and no torn edge shows)
+  p.finish = { ...p.finish, showSurface: !o.bare };
   const l = createShapeLayer(p, 'rect', '#2a5cc0') as ShapeLayer;
   p.layers = [
     {
@@ -76,6 +78,12 @@ describe('CUT-199: a piece across the torn edge tears on a line of its own', { t
     const god = offsets(await card(1));
     expect(mean(god.map(Math.abs))).toBeLessThan(0.5);
     expect(mean(god.map(Math.abs))).toBeLessThan(mean(weekend.map(Math.abs)));
+  });
+
+  it('a rectangular card with no table around it is drawn straight in Standard: what lies across is not torn there', async () => {
+    const p = await card(0.5, { bare: true }), rl = E.engine.renderInput(p).layers.find((r) => r.layer.id === p.layers[0].id)!;
+    expect(rl.layer).toBe(p.layers[0]);
+    expect(rl.built).toBe(E.engine.builder.latest(p.layers[0].id));
   });
 
   it('it never takes more than 1.5 mm beyond the card\'s line, even at Daycare: letters stay readable', async () => {
@@ -176,6 +184,7 @@ function taped(tape: TapeKind, skill: number, o: { seed?: number; y?: number; he
   const p = createProject({ dpi: 150 }), { widthPx: W, heightPx: H } = p.canvas;
   p.id = 'own-tape';
   p.background = { ...p.background, edge: 'torn', ...(o.heart ? { shape: { v: 1, kind: 'heart' } as const } : {}) };
+  p.finish = { ...p.finish, showSurface: true };
   const l = createTapeLayer(p, 0.5 * W, (o.y ?? 1) * H, Math.PI / 2);
   p.layers = [{ ...l, id: `tape${made++}`, seed: o.seed ?? 21, tape, lengthMm: 50, widthMm: 40, laid: { v: 2, skill } }];
   setSeededRandom(null);

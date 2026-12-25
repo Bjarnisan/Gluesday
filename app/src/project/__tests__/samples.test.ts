@@ -43,6 +43,11 @@ describe.each(files)('%s', (file) => {
   });
 });
 
+it('sewing of version 2 keeps its mark, on the thread and on the stitched piece', () => {
+  const { project } = unpackProject(new Uint8Array(fs.readFileSync(`${dir}sew-v2.gluesday`)));
+  expect(project.layers.map((l) => (l.kind === 'craft' ? l.sewV : l.look?.glue?.sewV))).toEqual([2, 2]);
+});
+
 it('notices a value that is dropped or changed', () => {
   expect(lost({ a: [1, { b: 2 }], c: 'x' }, { a: [1, { b: 3 }], d: 1 })).toEqual(['card.a.1.b: 2 is now 3', 'card.c: "x" is now undefined']);
 });

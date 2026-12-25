@@ -414,6 +414,7 @@ export const LIFE: PhotoShape = {
     // (its Wrinkles setting: how much this piece was handled, on top of what this hand does to every piece. Nothing in the photo read it before)
     const kept = foam ? null : keptBy(hashSeed(p.seed, p.key, 'kept'), W, H, { thicknessMm: thick, wear: Math.min(2.2, (skill > 0.97 ? 0 : Math.min(1.3, 2 * (1 - skill))) + 2.2 * wrinkle), card: false },
       p.creases?.map(({ a, b, strength }) => ({ a: [a[0] * mm, -a[1] * mm] as const, b: [b[0] * mm, -b[1] * mm] as const, strength })));
+    lies.bend = bend?.z;
     if (bend) {
       const dents = kept?.z, fine = kept?.near;
       lies.kept = { key: `bend ${kept?.key ?? ''} ${much}`, z: dents ? (u, v) => dents(u, v) + bend.z(u, v) : bend.z, near: fine ? (u, v) => fine(u, v) || bend.near(u, v) : bend.near, mm: kept?.mm ?? 0.4, creases: kept?.creases ?? null };
