@@ -94,10 +94,10 @@ export function motionOf(l: Layer): Motion {
   }
 }
 
-/** Motions that appear bit by bit along a line, under the hand. */
 /** The marks of a trip through the post (post/): not a thing that is laid on the card. */
 export const postMarks = (l: Layer): boolean => l.kind === 'craft' && l.craft === 'post';
 
+/** Motions that appear bit by bit along a line, under the hand. */
 export const traced = (m: Motion): boolean => m === 'write' || m === 'strokes' || m === 'line' || m === 'glitter';
 
 /** Frames a traced thing takes: longer writing takes longer, never much over 2 s. */

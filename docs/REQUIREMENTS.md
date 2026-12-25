@@ -8474,13 +8474,13 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: the owner: "Yes, to watch and to send as a film"; "you choose who the hero is, and save the show as a film; the hands are made better or kept out of the picture."
 - Evidence: `app/src/theatre/`, `model/show.ts`, tests `theatre/__tests__`; tried in a headless browser in all three renderers; also a card that opens (the show is made from its front), 41 pieces, cancelling a film halfway, sound off, a changed cast saved and reopened, Simple and All settings. A figure that turns round shows the back of its own paper with the stick taped on. Not tried: a phone, a touch screen.
 
-**DOC-NEW-1 · A torn card mended with gold** — *Met* · user
+**DOC-291 · A torn card mended with gold** — *Met* · user
 
 - Any card can be torn and mended with gold, as in kintsugi: the tear stays in the card, the gold is a raised, uneven seam of lacquer and gold powder that catches the light; the skill level decides how neat it is, God-like perfect. Shown in Standard, saved pictures, 3D paper and photos; one undo step; kept in the saved card; a card without it is drawn as before.
 - Source: the owner: "Yes, on any card, and the skill level decides how neat the gold is". Design: docs/GOLD_AND_POST.md.
 - Evidence: `craftbox/gold.ts`, `goldTear.ts`; `post/__tests__/goldPost.test.ts` (the tear is the same every time and goes edge to edge; at God-like the gold lies on it, at Daycare it wanders: the control; kept in the file). Headless browser: clicked, dragged and undone with the craft box; drawn at the five levels in Standard, and in 3D paper and photos (saved pictures of both). A card without it: the identity capture is the same, hash for hash, as with the sources before this work (compared before team/round-2 was merged in). The film of the card lays the gold along its tear; a moved piece leaves the tear where it was; deleting the mend (unlock first) gives back the same pixels as a card never mended, and undo returns it. Tests after the merge: src/post, film, project (samples too), craftbox, ui/level, 854 passed, 6 skipped; engine, state, three, crumple 550 passed, 7 skipped.
 
-**DOC-NEW-2 · A card that has been through the post** — *Met* · user
+**DOC-292 · A card that has been through the post** — *Met* · user
 
 - A card can be sent through the post: bent and rubbed corners, soft creases, rub marks, sorting scuffs, a smudged invented postmark and a little dirt, all from one trip; a slider says how rough the trip was (right end rougher). Kept in the saved card, one undo step, can be taken back.
 - Source: the owner: "Yes, with a slider for how rough the trip was". Design: docs/GOLD_AND_POST.md.
