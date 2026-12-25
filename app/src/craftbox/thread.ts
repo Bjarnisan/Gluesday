@@ -117,12 +117,12 @@ function paintThread(cv: Canvas, t: Thread, rMm: number, colour: Rgb, zbuf: Floa
         const ph = (s + u * len + bend * R * slant) / pitch + t.seed;
         const f = ph - Math.floor(ph);
         const ply = Math.sqrt(Math.max(0, 1 - (2 * f - 1) ** 2));
-        const lim = woolly ? 0.78 + 0.22 * ply : 0.84 + 0.16 * ply;
+        const lim = woolly ? 0.86 + 0.14 * ply : 0.84 + 0.16 * ply;
         const cover = clamp((lim * r - d) + 0.5);
         if (cover <= 0) continue;
         const q = clamp(d / (lim * r));
         const z = lerp(pts[k][2], pts[k + 1][2], u);
-        const h = Math.sqrt(Math.max(0, 1 - q * q)) * rMm * (0.72 + 0.28 * ply);
+        const h = Math.sqrt(Math.max(0, 1 - q * q)) * rMm * (woolly ? 0.9 + 0.1 * ply : 0.72 + 0.28 * ply);
         const top = z + h;
         if (top < 0.02) continue;
         const i = y * cv.w + x;
@@ -130,10 +130,10 @@ function paintThread(cv: Canvas, t: Thread, rMm: number, colour: Rgb, zbuf: Floa
         zbuf[i] = Math.max(zbuf[i], top);
         const fibre = noise(ph * 19, bend * 2.2 + Math.floor(ph) * 13, 3);
         const fine = noise(((s + u * len) - bend * R) * (16 / ppm), bend * 9 + t.seed, 4);
-        const groove = woolly ? 0.73 + 0.3 * smooth(0, 0.95, ply) : 0.66 + 0.34 * smooth(0, 0.8, ply);
-        const shade = (0.99 + 0.2 * fibre + 0.08 * fine) * groove * (0.8 + 0.2 * (1 - q * q)) * (0.55 + 0.45 * smooth(0, rMm * 2.4, top));
+        const groove = woolly ? 0.76 + 0.26 * smooth(0, 0.75, ply) : 0.66 + 0.34 * smooth(0, 0.8, ply);
+        const shade = (0.99 + (woolly ? 0.09 : 0.2) * fibre + 0.08 * fine) * groove * (0.8 + 0.2 * (1 - q * q)) * (0.55 + 0.45 * smooth(0, rMm * 2.4, top));
         const c: Rgb = [colour[0] * shade, colour[1] * shade, colour[2] * shade];
-        cv.put(i, cover, c, top, { gloss: stuff === 'wool' ? 0.04 : 0.24, rough: stuff === 'wool' ? 0.9 : 0.42, occ: 0.55 + 0.45 * ply, op: 0.85 });
+        cv.put(i, cover, c, top, { gloss: stuff === 'wool' ? 0.04 : 0.24, rough: stuff === 'wool' ? 0.9 : 0.42, occ: woolly ? 0.74 + 0.26 * ply : 0.55 + 0.45 * ply, op: 0.85 });
         cv.top[i] = top;
         bot[i] = Math.max(0, z - h);
       }
@@ -182,7 +182,7 @@ function paintHairs(cv: Canvas, t: Thread, rMm: number, colour: Rgb, stuff: Stuf
     const [x, y, z] = t.pts[t.pts.length - 1], [ax, ay] = t.pts[t.pts.length - 3], way = Math.atan2(y - ay, x - ax);
     for (let q = 0; q < 3; q++) {
       const to = way + (q - 1) * 0.45 + (rand() - 0.5) * 0.3, long = rMm * (1.2 + 1.6 * rand());
-      for (let i = 0; i < 26; i++) hair(x - Math.sin(way) * (q - 1) * rMm * 0.4 + (rand() - 0.5) * rMm * 0.3, y + Math.cos(way) * (q - 1) * rMm * 0.4 + (rand() - 0.5) * rMm * 0.3, to + (rand() - 0.5) * 0.4, long * (0.6 + 0.6 * rand()), z + rMm * 0.3, 0.45 + 0.35 * rand());
+      for (let i = 0; i < 13; i++) hair(x - Math.sin(way) * (q - 1) * rMm * 0.4 + (rand() - 0.5) * rMm * 0.3, y + Math.cos(way) * (q - 1) * rMm * 0.4 + (rand() - 0.5) * rMm * 0.3, to + (rand() - 0.5) * 0.4, long * (0.6 + 0.5 * rand()), z + rMm * 0.3, 0.35 + 0.3 * rand(), (rand() - 0.5) * 2.4);
     }
   }
   if (t.fray && !woolly) {

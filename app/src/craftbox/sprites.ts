@@ -643,27 +643,29 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
         // fibres run along each ply, at a slant to the strand
         const across = sm - ang * slant, along = sm + ang * slant;
         const fibre = four
-          ? noise(turn * 13, sm * 1.3 + Math.floor(turn) * 7, it.seed + 8) * 0.75 + noise(turn * 29, sm * 2.6, it.seed + 9) * 0.45
+          ? noise(turn * 8, sm * 0.9 + Math.floor(turn) * 7, it.seed + 8) * 0.8 + noise(turn * 15, sm * 1.5, it.seed + 9) * 0.3
           : soft
           ? noise(along * 1.1, across * 7 + noise(along, across, it.seed + 21) * 2, it.seed + 8) * 0.7 + noise(along * 2.3, across * 13, it.seed + 9) * 0.45
           : noise(across * 0.9, along * 9, it.seed + 8) * 0.5 + noise((x0 + x + 0.5) / (0.14 * ppm), (y0 + y + 0.5) / (0.14 * ppm), it.seed + 9) * 0.3;
         // a soft yarn has no hard outline: its edge breaks up into fibres
-        const fuzz = soft ? (noise((x0 + x + 0.5) / (0.22 * ppm), (y0 + y + 0.5) / (0.22 * ppm), it.seed + 15) * (four ? 0.14 : 0.2) + fibre * (four ? 0.07 : 0.12)) * rr : 0;
-        const cov = soft ? clamp((reff + fuzz - d) / (0.28 * rr) + 0.45) : clamp(reff - d + 0.5);
+        const fuzz = soft ? (noise((x0 + x + 0.5) / (0.22 * ppm), (y0 + y + 0.5) / (0.22 * ppm), it.seed + 15) * (four ? 0.06 : 0.2) + fibre * (four ? 0.03 : 0.12)) * rr : 0;
+        const cov = soft ? clamp((reff + fuzz - d) / ((four ? 0.42 : 0.28) * rr) + 0.45) : clamp(reff - d + 0.5);
         if (cov <= 0) continue;
         const i = y * cv.w + x;
         const q = clamp(d / reff);
         const round = Math.sqrt(1 - q * q);
         const lift = liftOf(sm);
-        const h = lift + (rr / ppm) * (0.85 + round * (0.75 + (soft ? 0.18 : 0.35) * Math.pow(ridge, 0.5)));
+        const h = lift + (rr / ppm) * (0.85 + round * (0.75 + (four ? 0.07 * ply : (soft ? 0.18 : 0.35) * Math.pow(ridge, 0.5))));
         const z = h + cov * 0.001;
         if (z <= zbuf[i] && cv.a[i] > 0.9) continue;
         zbuf[i] = z;
         // (each ply round from light to dark, a soft fold between, and no two quite one lightness)
-        const tone = four ? (0.71 + 0.29 * smooth(0, 0.95, ply)) * (1 + 0.17 * fibre) * (1 + 0.09 * noise((((Math.floor(turn) % 4) + 4) % 4) * 3.3 + sm / 11, 0.5, it.seed + 19)) : soft ? (0.84 + 0.2 * Math.pow(ridge, 0.6)) * (1 + 0.2 * fibre) : (0.9 + 0.13 * Math.pow(ridge, 0.4)) * (1 + 0.24 * fibre);
+        const tone = four ? (0.71 + 0.29 * smooth(0, 0.95, ply)) * (1 + 0.11 * fibre) * (1 + 0.09 * noise((((Math.floor(turn) % 4) + 4) % 4) * 3.3 + sm / 11, 0.5, it.seed + 19)) : soft ? (0.84 + 0.2 * Math.pow(ridge, 0.6)) * (1 + 0.2 * fibre) : (0.9 + 0.13 * Math.pow(ridge, 0.4)) * (1 + 0.24 * fibre);
         const prev = cv.a[i];
         const k0 = cov / Math.max(cov, cov + prev * (1 - cov));
-        for (let j = 0; j < 3; j++) cv.col[3 * i + j] = lerp(cv.col[3 * i + j], colour[j] * tone, k0);
+        // (new wool: under the plies' own shading the whole yarn is round, darkest on the side away from the lamp, upper left; and its dye is deep)
+        const wide = clamp(v, -1, 1), body = four ? 0.9 * (1 - 0.22 * wide * wide + 0.24 * wide * (tx - ty) * 0.707) : 1;
+        for (let j = 0; j < 3; j++) cv.col[3 * i + j] = lerp(cv.col[3 * i + j], (four ? colour[j] ** 1.12 : colour[j]) * tone * body, k0);
         cv.a[i] = Math.max(prev, cov);
         cv.top[i] = h;
         cv.bot[i] = lift + (rr / ppm) * (1 - round) * 0.5;
@@ -671,7 +673,7 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
         cv.occ[i] = four ? 0.76 + 0.24 * smooth(0, 0.9, ply) : soft ? 0.6 + 0.4 * Math.pow(ridge, 0.6) * (0.4 + 0.6 * round) : 0.66 + 0.34 * Math.pow(ridge, 0.5) * (0.5 + 0.5 * round);
         cv.gloss[i] = soft ? 0 : 0.06;
         cv.rough[i] = soft ? 0.9 : 0.7;
-        cv.wrap[i] = soft ? 0.72 : 0.45;
+        cv.wrap[i] = four ? 0.55 : soft ? 0.72 : 0.45;
         // across the strand, plus the ply groove's slope along it
         const ac = clamp(v, -1, 1) * (soft ? 0.72 : 0.85);
         const al = -Math.cos(ph) * Math.sign(Math.sin(ph)) * (1 - ridge * 0.6) * (soft ? 0.34 : 0.3);
@@ -716,7 +718,7 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
   if (lines) return cv.sprite(true);
   const newWool = soft && it.v === 2;
   // the halo of loose fibres, and the frayed ends
-  const hair = (rand: () => number, px: number, py: number, dir: number, lenMm: number, h: number, alpha: number, wide: number, curl = 1.1, bow = 0) => {
+  const hair = (rand: () => number, px: number, py: number, dir: number, lenMm: number, h: number, alpha: number, wide: number, curl = 1.1, bow = 0, casts = 0.5) => {
     const pts = [px, py];
     let a = dir;
     for (let k = 0; k < 7; k++) {
@@ -729,7 +731,7 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
     stroke(cv, pts, wide, (i, cov) => {
       if (cv.a[i] > 0.95 && (Math.imul(i, 2654435761 | 0) >>> 0) > 0.3 * 4294967296) return;
       const flat = cv.a[i] < 0.3;
-      cv.put(i, cov * alpha, [colour[0] * tone + lighter, colour[1] * tone + lighter, colour[2] * tone + lighter], h, { gloss: 0, rough: 0.8, occ: 0.95, wrap: 0.7, op: 0.5 });
+      cv.put(i, cov * alpha, [colour[0] * tone + lighter, colour[1] * tone + lighter, colour[2] * tone + lighter], h, { gloss: 0, rough: 0.8, occ: 0.95, wrap: 0.7, op: casts });
       if (flat) {
         cv.nx[i] = 0;
         cv.ny[i] = 0;
@@ -745,7 +747,7 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
       // (four soft tufts, one a ply, each a bunch of fine fibres going much the same way)
       for (let q = 0; q < 4; q++) {
         const way = Math.atan2(dy, dx) + (q - 1.5) * 0.28 + (rand() - 0.5) * 0.3, long = it.sizeMm * (0.45 + 0.65 * rand()), across = (q - 1.5) * r * 0.34;
-        for (let k = 0; k < 16; k++) hair(rand, end[0] - x0 - dy * (across + (rand() - 0.5) * r * 0.25) - dx * r * 0.6, end[1] - y0 + dx * (across + (rand() - 0.5) * r * 0.25) - dy * r * 0.6, way + (rand() - 0.5) * 0.35, long * (0.6 + 0.6 * rand()) + 0.3, (r / ppm) * (0.3 + rand()), 0.25 + rand() * 0.25, 0.8 + rand() * 0.7, 1.3);
+        for (let k = 0; k < 16; k++) hair(rand, end[0] - x0 - dy * (across + (rand() - 0.5) * r * 0.25) - dx * r * 0.6, end[1] - y0 + dx * (across + (rand() - 0.5) * r * 0.25) - dy * r * 0.6, way + (rand() - 0.5) * 0.35, long * (0.6 + 0.6 * rand()) + 0.3, (r / ppm) * (0.2 + 0.4 * rand()), 0.25 + rand() * 0.25, 0.8 + rand() * 0.7, 1.3, 0, 0.1);
       }
     }
   // (new yarn is furrier; a yarn of 1.0.0 stays as it was)
@@ -762,7 +764,7 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
         const lie = Math.atan2(dy, dx) - Math.atan(0.75 * Math.sqrt(1 - off * off)) + back;
         const away = side * (back ? -1 : 1), out = (0.35 + 0.8 * rand()) * Math.abs(off) + 0.15;
         const len = wander ? 1.8 + rand() * 2 : 0.7 + rand() ** 2 * 1.4;
-        hair(rand, px, py, lie + away * out, len, liftAt(s * 0.5) + (r / ppm) * (0.9 + rand() * 0.9), 0.2 + rand() * 0.32, 0.5 + rand() * 0.35, wander ? 1.5 : 0.5, away * out * (wander ? 0.1 : 0.24));
+        hair(rand, px, py, lie + away * out, len, liftAt(s * 0.5) + (r / ppm) * (0.2 + rand() * 0.5), 0.2 + rand() * 0.32, 0.5 + rand() * 0.35, wander ? 1.5 : 0.5, away * out * (wander ? 0.1 : 0.24), 0.08);
       }
   for (let s = 0; s < laid.length - 1; s++) {
     for (let k = 0; k < perSample; k++) {
