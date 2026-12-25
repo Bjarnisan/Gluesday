@@ -34,6 +34,8 @@ Rewritten 25 Dec from a check against the code and git (tests not run). The list
 
 Felt and stitches in photos (off hold, the same words) come last on `team/next-materials`. The silver by a window is done there (c5d76d5a). Pipe cleaners follow on `team/next-pipe`.
 
+Thread realism (owner, 25 Dec about 21:15): "Can you also work on thread realism? You can look at knitting videos". On `team/next-thread`, before the pipe cleaners: every kind of thread (stitches, seams, yarn, cord, string), measured against frames from knitting and sewing videos (references stay out of the repo).
+
 On hot glue over pieces (owner, 25 Dec 20:44, review page): "The glue isn't crossing from one piece to another. I want one glue line that crosses from one to another". The first pictures showed separate lines on each piece; one line does cross, but in photos it is too clear and dull and looks like bulging paper that starts again at each edge. First job of `team/next-glue-meet`: milky, one unbroken shine, the paper's edge seen through it, no saw-toothed shade, one string up to a raised piece. The item stays open on the review page until the owner says good.
 
 Said good by the owner on the review page, 25 Dec 20:43: several things from one photo, the posted card.
