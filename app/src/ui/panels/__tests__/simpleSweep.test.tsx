@@ -180,7 +180,7 @@ describe('Properties: lettering, shapes, tape and glue (UI-85)', () => {
 });
 
 describe('Style tab (UI-86)', () => {
-  it('Simple: the project style cards, the card colour and picture; Card paper, Age, Wrinkles and Card edge behind a chip', () => {
+  it('Simple: the project style cards, the card colour and picture; Card paper, Age, Wrinkles, Card edge and the post behind a chip', () => {
     setup();
     const s = at('simple', <StylePanel />);
     const a = at('all', <StylePanel />);
@@ -189,7 +189,9 @@ describe('Style tab (UI-86)', () => {
       expect(has(s, l), `${l} hidden at Simple`).toBe(false);
       expect(a.includes(l), `${l} at All settings`).toBe(true);
     }
-    expect(moreByScope(a)['style-bg']).toBe(5);
+    expect(s).not.toContain('Send it through the post');
+    expect(a).toContain('Send it through the post');
+    expect(moreByScope(a)['style-bg']).toBe(6);
     // budget 7 (firstcard.mjs): "Reset all pieces to style" is behind the chip until a piece was changed by hand
     expect(s).not.toContain('Reset all pieces to style');
     expect(a).toContain('Reset all pieces to style');

@@ -27,7 +27,7 @@ export interface GlueMesh {
    * glue at the glue's height and lying down on the card) as lists of points x, y, z, radius, and its air bubbles x, y, z,
    * radius, all in the scene's mm (z from the table up). The photo's glue material draws them (raytrace/matter); today's
    * hairs are also still in the scene as their own solid, for what does not read these lists. Pulled tips are not in the
-   * list: they are part of the heights.
+   * list: they are part of the heights. Those of new glue have a fifth number, how milky (hairLines).
    */
   strands?: number[][][];
   bubbles?: number[][];
@@ -321,6 +321,51 @@ export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' |
   return { ...info, position, normal, index, topCount: m, glue: attr };
 }
 
+/** A thread of new glue in a photo: a point every so many mm, falling no steeper than this from what holds it up. */
+const HAIR_STEP_MM = 0.4, HAIR_FALL = 0.45;
+/** At least so thick (thinner is lost between the pixels), this much thicker where it leaves the glue, over so many mm, and this share of it at its end. */
+const HAIR_MM = 0.2, HAIR_ROOT = 1.6, HAIR_ROOT_MM = 1.2, HAIR_END = 0.35;
+/** How milky it is where it is drawn out thinnest (share, on top of what a photo gives every thread); clear where it leaves the glue. By eye, beside frames of real threads on cardboard. */
+const HAIR_MILK = 0.6;
+
+/** How thick a thread is at a share `u` of its length, `way` mm from the glue: 1 in its middle. */
+export const hairTaper = (u: number, way: number): number => (1 + HAIR_ROOT * Math.exp(-way / HAIR_ROOT_MM)) * (1 - (1 - HAIR_END) * Math.max(0, (u - 0.35) / 0.65) ** 1.4);
+
+/**
+ * The same hairs as meshThreads, as a photo sees those of new glue: lists of points x, y, z, radius (world mm) and how milky
+ * (0..1). Each comes out of the glue's surface (`glueAt`: the glue's height over the ground at a layer point), thick and clear
+ * there, is drawn out to a fine pale end, and hangs down from an edge of paper where meshThreads takes a step.
+ */
+export function hairLines(paths: readonly HotStringPath[], at: Affine, W: number, H: number, ground: Ground, glueAt: (x: number, y: number) => number, on?: PlanOptions['on']): number[][][] {
+  const [a, b, c, d, e, f] = at, mmPer = Math.sqrt(Math.abs(a * d - b * c));
+  return paths.flatMap((path, pi) => {
+    const full = 0.5 * Math.max(HAIR_MM, path.widthMm), pts: [number, number][] = [];
+    path.pts.forEach(([x, y], i) => {
+      if (i) {
+        const [px, py] = path.pts[i - 1], n = Math.ceil((Math.hypot(x - px, y - py) * mmPer) / HAIR_STEP_MM);
+        for (let k = 1; k < n; k++) pts.push([px + ((x - px) * k) / n, py + ((y - py) * k) / n]);
+      }
+      pts.push([x, y]);
+    });
+    const X = pts.map(([x, y]) => a * x + c * y + e), Y = pts.map(([x, y]) => b * x + d * y + f);
+    // (what is past the edge of the card is not there)
+    const out = X.findIndex((_, i) => !(X[i] > 2 * full && Y[i] < -2 * full && X[i] < W - 2 * full && Y[i] > 2 * full - H && (!on || on(X[i], Y[i]) > 2 * full))), N = out < 0 ? pts.length : out;
+    if (N < 3) return [];
+    const way = new Float64Array(N);
+    for (let i = 1; i < N; i++) way[i] = way[i - 1] + Math.hypot(X[i] - X[i - 1], Y[i] - Y[i - 1]);
+    const r = Array.from(way, (w) => full * hairTaper(w / way[N - 1], w));
+    // (its middle in the glue's skin where it starts, so no blunt end stands on the glue)
+    const z = Array.from(way, (w, i) => ground(X[i], Y[i]) + glueAt(...pts[i]) + r[i] * (1 - 1.5 * Math.exp(-w / 0.5)));
+    for (let i = 1; i < N; i++) z[i] = Math.max(z[i], z[i - 1] - HAIR_FALL * (way[i] - way[i - 1]));
+    for (let i = N - 2; i > 0; i--) z[i] = Math.max(z[i], z[i + 1] - HAIR_FALL * (way[i + 1] - way[i]));
+    // (stiff: no corner where it leaves an edge; and off the paper by turns)
+    for (let k = 0; k < 3; k++) for (let i = 1, was = z[0]; i < N - 1; i++) { const v = Math.max(z[i], (was + 2 * z[i] + z[i + 1]) / 4); was = z[i]; z[i] = v; }
+    return [Array.from(way, (w, i) => {
+      const u = w / way[N - 1], lift = 0.2 * Math.min(1, way[N - 1] / 14) * Math.sin(Math.PI * u) ** 2 * (0.5 + 0.5 * Math.sin(9 * u + 2.4 * pi));
+      return [X[i], Y[i], z[i] + lift, r[i], HAIR_MILK * (1 - Math.exp(-w / 1.5))];
+    })];
+  });
+}
 const SIDES = 4;
 
 /** Hairs of glue as thin closed tubes lying on the card; the long ones bow up a little between the points where they stick. */

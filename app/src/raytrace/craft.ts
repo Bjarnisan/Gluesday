@@ -46,7 +46,7 @@ function reliefOf(s: Skin3D, seen?: Uint8Array): Uint8Array {
 }
 
 /** Fibres: seen by their coverage. */
-export const isSoft = (s: Skin3D): boolean => s.part === 'fuzz' || s.airy;
+export const isSoft = (s: Skin3D): boolean => s.part === 'fuzz' || (s.airy && !s.metal);
 
 export function hardSkin(s: Skin3D): HardSkin {
   const m = of(s);

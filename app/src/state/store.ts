@@ -5,6 +5,7 @@
  * Feature modules should NOT edit this file to add actions. Write helper functions in your
  * own module that call `useStore.getState().updateProject(...)` / `setUi(...)` instead.
  */
+import { dropLayers } from '../post/drop';
 import { create } from 'zustand';
 import { produce, type Draft } from 'immer';
 import type { ID, Layer, Project } from '../model/types';
@@ -417,7 +418,7 @@ export const useStore = create<AppState>((set, get) => ({
 
   removeLayers(ids) {
     get().updateProject((d) => {
-      d.layers = d.layers.filter((l) => !ids.includes(l.id));
+      dropLayers(d as Project, ids);
     }, { label: 'Delete' });
     set({ selection: get().selection.filter((s) => !ids.includes(s)) });
   },

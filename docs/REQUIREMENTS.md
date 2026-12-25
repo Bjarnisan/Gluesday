@@ -3155,14 +3155,14 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: raytrace/__tests__/greyBits.test.ts; a photo of grey board pieces seen at normal size.
 - Evidence: paper.ts `BIT_FROM`, surface.ts `bigBitsAt`. Seen 25 Dec beside the real sheet: bits show. Missing: the pale hairs of the real sheet hardly show.
 
-**RND-NEW-3 · In a photo green construction paper is calmer and yellow livelier, as real sheets are** — *Partly met* (owner: 25 Dec, realism) · deduced
+**RND-190 · In a photo green construction paper is calmer and yellow livelier, as real sheets are** — *Partly met* (owner: 25 Dec, realism) · deduced
 
 - From about 0.35 to 1.4 mm the green sheets of real photos vary less in light than ours did (about 1.8 times less) and the yellow ones more (about 1.4 times). Red, blue, brown and undyed paper are as before. The Standard and 3D paper views are as before.
 - Source: docs/BACKLOG.md "dyed card roughness"; references 03 rainbow tears, 08 collage and stacked sheets, 18 sheets on carpet, 24 shapes on a board (all real; their scales are estimates).
 - Check: raytrace/matter/__tests__/dyed.test.ts; photos of green and yellow pieces measured in octaves against the same sheets.
 - Evidence: nature.ts `dyedUneven`. Measured 25 Dec on three of our sheets a colour: green 0.7 to 1.4 mm from 2.3 to about 1.45 % (real 1.0 to 1.6), yellow from 0.45 to 0.55 % (real 0.56 to 0.63). Missing: only four sheets a colour, red, blue and brown have too few real sheets to say.
 
-**RND-NEW-4 · In a photo sewn thread is twisted thread that goes down into its holes** — *Partly met* (owner: 25 Dec, "the tasks on hold can be worked on now") · deduced
+**RND-191 · In a photo sewn thread is twisted thread that goes down into its holes** — *Partly met* (owner: 25 Dec, "the tasks on hold can be worked on now") · deduced
 
 - A sewn word and a seam are thread of two plies, stitch by stitch as in the other views, down into the needle holes at both ends. Burnt work and the back of the card stay the picture. Yarn is as before.
 - Source: docs/BACKLOG.md, felt and stitches; references 11 cross-stitched bookmark, 24 stitched tags (both real).
@@ -4380,12 +4380,13 @@ A piece of card laid on hot glue presses it thin and wide; glue comes out at the
 
 **GLU-168 · Hot glue drawn over cut-outs of different height is one bead** — *In progress* (owner: team/next-glue-heights) · user
 
-A bead that runs over the edge of a cut-out, up onto it, across pieces of different height and down again is one body with one smooth surface: thinner on the edge, thicker in the corner under it, on the paper all along. At a step about as high as the bead (a piece on foam pads) it leaves the edge, hangs with air under it, and lands further out, thicker there. The less skill, the bigger the lump before an edge and at the landing; God-like has neither. Standard, saved picture, 3D paper and photos show the same glue. Moving or removing a piece gives the new shape.
+A bead that runs over the edge of a cut-out, up onto it, across pieces of different height and down again is one body with one smooth surface: thinner on the edge, thicker in the corner under it, on the paper all along. At a step about as high as the bead (a piece on foam pads) it leaves the edge, hangs with air under it, and lands further out, thicker there. The less skill, the bigger the lump before an edge and at the landing; God-like has neither. Standard, saved picture, 3D paper and photos show the same glue. Moving or removing a piece gives the new shape. Glue that stays on one level, wholly on one piece (flat or on foam) or beside it, is the bead of a bare card, and a piece laid on it presses it as on a bare card.
 - Source: owner, 23 Dec: "Can you add to the hot glue simulations crossing over cut outs at different heights?"; 25 Dec: "And the tasks on hold can be worked on now". (The backlog calls this GLU-162, a number the row above also has.)
 - How: `glue/hotSim/over.ts` lays the strokes' own shapes (GLU-157 to 160, their look is approved) over the steps under them; the quick ones at once in the live worker, the slow ones as one more job after the strokes' own (GLU-166). While a piece is dragged the last shape stays until the new one comes. The Standard view draws such glue with a program of its own (`HG_OVER`), all other glue with the one it had.
 - Old cards: only glue laid from now on (`GlueLayer.laid.over`); a saved card's glue keeps the drawing it had, also when a stroke is added to that smear.
-- Check: `hotSim/__tests__/settle.test.ts` (quick, then slow; a dragged piece keeps the settled bead), `hotSim/__tests__/over.test.ts` (volume kept to 0.01 %; surface bend at a 0.3 mm edge under 0.05 mm per cell where the step itself is 0.3; air under it at a raised edge and none 6 mm out; lump by skill; no crossing and no mark: the same bytes as before), `project/__tests__/glueLaidFile.test.ts`; harness `harness.html?scene=hot-glue-cross` against `&over=0`.
-- Not there: while the mouse still draws, the older bead is shown (as on bare card); the new one comes within a second of letting go. Glue that has a piece both under it and on top of it, and glue that lies wholly on one piece without crossing an edge, keep the older bead.
+- Check: `hotSim/__tests__/settle.test.ts` (quick, then slow; a dragged piece keeps the settled bead), `hotSim/__tests__/over.test.ts` (volume kept to 0.01 %; surface bend at a 0.3 mm edge under 0.05 mm per cell where the step itself is 0.3; air under it at a raised edge and none 6 mm out; lump by skill; wholly on one piece: the same bytes as on a bare card; no mark: the older drawing), `raytrace/__tests__/glueThreads.test.ts` (the long threads in a photo: marked and unmarked, on a piece and on the bare card, over an edge), `project/__tests__/glueLaidFile.test.ts`; harness `harness.html?scene=hot-glue-cross` (also `&flat=1`, `&on=1`) against `&over=0`.
+- Not there: while the mouse still draws, the older bead is shown (as on bare card); the new one comes within a second of letting go. Glue with a piece on top of it that crosses an edge, or lies so near one that squeezed-out glue could run over it (1.25 times the bead's width), keeps the older bead: the press (`hotSim/press.ts`) knows level paper only.
+- Long threads in photos (new glue only, on bare card too): each grows out of the glue thick and clear, is drawn out to a fine, paler end, has the light line of a glass rod, and hangs down from the edge of a piece (`three/scene3d/glueMesh.ts hairLines`, `raytrace/matter/clear.ts`). By eye, beside frames of real threads on cardboard (`references/06b-hot-glue`). Glue saved without the mark keeps its threads.
 
 **GLU-167 · Glue squeezed out from under a piece shows in every view** — *Met* (owner: team/hot-glue) · deduced
 
@@ -8480,6 +8481,18 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: the owner: "Yes, to watch and to send as a film"; "you choose who the hero is, and save the show as a film; the hands are made better or kept out of the picture."
 - Evidence: `app/src/theatre/`, `model/show.ts`, tests `theatre/__tests__`; tried in a headless browser in all three renderers; also a card that opens (the show is made from its front), 41 pieces, cancelling a film halfway, sound off, a changed cast saved and reopened, Simple and All settings. A figure that turns round shows the back of its own paper with the stick taped on. Not tried: a phone, a touch screen.
 
+**DOC-291 · A torn card mended with gold** — *Met* · user
+
+- Any card can be torn and mended with gold, as in kintsugi: the tear stays in the card, the gold is a raised, uneven seam of lacquer and gold powder that catches the light; the skill level decides how neat it is, God-like perfect. Shown in Standard, saved pictures, 3D paper and photos; one undo step; kept in the saved card; a card without it is drawn as before.
+- Source: the owner: "Yes, on any card, and the skill level decides how neat the gold is". Design: docs/GOLD_AND_POST.md.
+- Evidence: `craftbox/gold.ts`, `goldTear.ts`; `post/__tests__/goldPost.test.ts` (the tear is the same every time and goes edge to edge; at God-like the gold lies on it, at Daycare it wanders: the control; kept in the file). Headless browser: clicked, dragged and undone with the craft box; drawn at the five levels in Standard, and in 3D paper and photos (saved pictures of both). A card without it: the identity capture is the same, hash for hash, as with the sources before this work (compared before team/round-2 was merged in). The film of the card lays the gold along its tear; a moved piece leaves the tear where it was; deleting the mend (unlock first) gives back the same pixels as a card never mended, and undo returns it. Tests after the merge: src/post, film, project (samples too), craftbox, ui/level, 854 passed, 6 skipped; engine, state, three, crumple 550 passed, 7 skipped.
+
+**DOC-292 · A card that has been through the post** — *Met* · user
+
+- A card can be sent through the post: bent and rubbed corners, soft creases, rub marks, sorting scuffs, a smudged invented postmark and a little dirt, all from one trip; a slider says how rough the trip was (right end rougher). Kept in the saved card, one undo step, can be taken back.
+- Source: the owner: "Yes, with a slider for how rough the trip was". Design: docs/GOLD_AND_POST.md.
+- Evidence: `post/`, `craftbox/postSprite.ts`; `post/__tests__/goldPost.test.ts` (a rougher trip is the same trip only rougher; the sheet of creases reads back; sending again replaces it; a card never posted has nothing of it: the control; kept in the file). Headless browser: sent from Style, The card; slider moved; undone; taken out; drawn at three strengths in Standard, and in 3D paper and photos. Ink and dirt lie over pieces, tape and letters in all three views (tests: drawn last, also after later pieces; a hot glue bead stays clean, PVA is the control; last in the film, without a hand; not copied; not on the inside of a folded card). A folded card posted on the front shows creases but no ink on its other pages (all pages rendered and looked at). Cold build on the desk computer, demo card at screen size: about 0.5 s plain, 0.9 s posted; the 300 dpi picture after that about 0.22 s for both.
+
 ## User interface (UI)
 
 The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 121 requirements (56 met, 35 partly met, 3 in progress, 11 designed, 8 standing rules, 7 superseded, 1 built).
@@ -11678,3 +11691,18 @@ Carried by: UI-124.
 - Source: owner, 25 Dec: "Can you work a bit on the UI to make it easier to modify the selection and remove unwanted parts?"
 - Check: select a subject in a photo, click a selected part: more than half stays, nothing is added, Ctrl+Z gives it back.
 - Evidence: 25 Dec, `tests/ui/matclicks.mjs` (pretend AI) at 1280 x 720 and 1024 x 700, and `tests/ui/matreal.mjs` with the real AI on the five sample photos, all passed; `ai/maskOps.test.ts`. Not good yet: a part of a person or an animal is often not seen as a part, so the eraser is needed there.
+
+**UI-127 · Several things from one photo, each its own piece** — *Met* · user
+
+- On the cutting mat "Keep this, select another" (N) keeps the selection as a piece and starts the next one empty. Kept pieces are outlined and numbered on the photo and stand in a list beside it, all of them in view up to six: a click changes one, the x removes it. "Cut out 3 pieces" lays them all on the card in one undo step, with the places and sizes they have to each other in the photo; the photo is stored once. Somebody who wants one thing meets no extra step.
+- A click inside a kept piece gives something else than that piece again (a bauble on the tree that was kept). Another picture, or closing the mat, asks before kept pieces are thrown away.
+- Source: owner, 25 Dec: "I also want it to add the option of adding multiple selections from the same photo as separate items to put on the card".
+- Check: keep a tree and some presents from one photo, then a bauble on the tree; cut out; one Ctrl+Z takes all of them off the card.
+- Evidence: 25 Dec, `tests/ui/matitems.mjs` (pretend AI) at 1280 x 720 and 1024 x 700; by hand with the real AI on the sample photo of a tree with presents, five pieces; `MatDoc.test.ts`, `maskOps.test.ts`. Not split up: what a word search finds.
+
+**NFR-159 · Selecting in a photo is quick without an NVIDIA card** — *Met* · user
+
+- Such a computer uses small selection models (SAM 2.1 tiny, BiRefNet lite); one with an NVIDIA card keeps the large ones and the same shapes. The start asks before it fetches the small ones and names the size of what is missing.
+- Source: owner, 25 Dec: "it should also try out a different model for selecting in a photo for cut-out since the current one is too slow for any decent user experience", "it's super slow on the arm pc".
+- Check: on a computer without CUDA, open a photo and click: an answer within about 4 s for the first photo.
+- Evidence: 25 Dec, on the owner's ARM computer: first photo 15.7 to 3.4 s, next photos 18 to 2.3 s, automatic subject 30 to 11 s; `backend/tests/sizes_test.py`; with CUDA here the same masks on the five sample photos. Next: the NPU.

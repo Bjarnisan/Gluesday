@@ -63,6 +63,8 @@ export function craftLook(s: Solid3D, skin: Skin3D, pass: { value: number }): Lo
     polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4,
   });
   mat.defines!.GD_OWN = '';
+  // (gold: a metal, without the clear coat that plastic mirrors in)
+  if (skin.metal) (mat.metalness = 0.72), (mat.clearcoat = 0.001); // (not 0: the shader below writes the coat's normal)
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader
@@ -110,7 +112,7 @@ vec2 csXy = csE.rg * 2.0 - 1.0;
 vec3 csC = csWorld(csXy, sqrt(max(1.0 - dot(csXy, csXy), 0.05)));
 normal = normalize((viewMatrix * vec4(mix(csGeo, csD, csUp), 0.0)).xyz);
 clearcoatNormal = normalize((viewMatrix * vec4(mix(csGeo, csC, csUp), 0.0)).xyz);`)
-      .replace('#include <lights_physical_fragment>', /* glsl */ `#include <lights_physical_fragment>
+      .replace('#include <lights_physical_fragment>', skin.metal ? '#include <lights_physical_fragment>' : /* glsl */ `#include <lights_physical_fragment>
 // (plastic mirrors once: in its coat)
 material.specularColor *= 1.0 - csGloss;
 material.specularColorBlended *= 1.0 - csGloss;
@@ -135,14 +137,14 @@ void csDirect(const in IncidentLight dl, const in vec3 gp, const in vec3 gn, con
     bool dome = csGloss > 0.95, glue = csGloss > 0.8 && !dome;
     float n = dome ? 350.0 : glue ? 55.0 : 45.0;
     float k = (dome ? 2.6 : glue ? 1.3 : 0.3) * csGloss;
-    csGlint += k * flatly * RECIPROCAL_PI * dl.color * pow(max(dot(reflect(-gv, cn), dl.direction), 0.0), n);
+    csGlint += k * flatly * RECIPROCAL_PI * dl.color *${skin.metal ? ' m.diffuseColor.rgb * 1.6 *' : ''} pow(max(dot(reflect(-gv, cn), dl.direction), 0.0), n);
   }
 }
 #undef RE_Direct
 #define RE_Direct csDirect`)
       .replace('#include <opaque_fragment>', 'outgoingLight += csGlint;\n#include <opaque_fragment>');
   };
-  mat.customProgramCacheKey = () => `gluesday-craft-${skin.part}-${skin.airy}-${skin.wool}`;
+  mat.customProgramCacheKey = () => `gluesday-craft-${skin.part}-${skin.airy}-${skin.wool}${skin.metal ? '-metal' : ''}`;
   return { materials: [mat], caster: craftCaster(skin, m, pass), dispose: () => (mat.dispose(), release(skin, m)) };
 }
 

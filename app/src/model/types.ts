@@ -511,7 +511,7 @@ export interface GlitterLayer extends LayerBase {
 }
 
 /** What is in the craft box: things glued on that are not paper (src/craftbox). */
-export type CraftKind = 'cotton' | 'button' | 'eyes' | 'yarn' | 'pin' | 'thread' | 'pins';
+export type CraftKind = 'cotton' | 'button' | 'eyes' | 'yarn' | 'pin' | 'thread' | 'pins' | 'gold' | 'post';
 
 /** How a needle's thread lies on top. */
 export type StitchKind = 'running' | 'back' | 'cross';
@@ -536,6 +536,9 @@ export interface CraftLayer extends LayerBase {
   word?: string;
   /** Button only: sewn on with a thread of this colour, not glued. */
   sewn?: string;
+  /** Through the post only (docs/GOLD_AND_POST.md 2): how rough the trip was, 0..1, and the sheet of creases it left (Project.crease). */
+  trip?: number;
+  sheet?: ID;
   /** Pin holes only: the holes as they were pricked, flat x, y, radius in layer-local canvas px. */
   holes?: number[];
 }

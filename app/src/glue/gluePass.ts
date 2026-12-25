@@ -1195,6 +1195,9 @@ export function createGluePass(kit: GLKit): GluePass {
   };
 }
 
+/** Was all of this hot glue laid since it goes over pieces (GlueLayer.laid.over)? What was saved before keeps its look. */
+export const laidOver = (layer: GlueLayer, beads: readonly HotStroke[]): boolean => (beads.length ? beads.every((s) => s.over ?? layer.laid?.over === 1) : layer.laid?.over === 1);
+
 /**
  * The pieces above and below a hot-glue layer (in the draw order) that its beads reach, as rings in the layer's local mm.
  * `key` changes when any of them moves or is pressed differently.
@@ -1230,7 +1233,7 @@ export function hotPress(ctx: Pick<PassContext, 'layers' | 'pxPerMm'>, layer: Gl
     });
   });
   // (glue laid before it went over edges keeps the look it was saved with)
-  if (input.below.length && (beads.length ? beads.every((s) => s.over ?? layer.laid?.over === 1) : layer.laid?.over === 1)) {
+  if (input.below.length && laidOver(layer, beads)) {
     input.over = true;
     key += 'o';
   }

@@ -20,6 +20,12 @@ const WOOL_FROM = 0.1;
 /** A wall looks as the thing does this far inside its outline (the outermost pixels are half card). */
 const RIM_MM = 0.18;
 
+/**
+ * The mesh of the post's marks, mm: each corner of it rests on the highest spot within one step, so that no triangle dips
+ * into a piece it lies across (the ink floats that far past the edge, which straight from above cannot be seen).
+ */
+const POST_STEP_MM = 1.2;
+
 type Part = Skin3D['part'];
 
 /** One mesh over the sprite, flat, before it is put down. */
@@ -183,13 +189,15 @@ function reliefOf(s: Sprite, craft: CraftLayer['craft'], pxMm: number): Relief {
   const wool = craft === 'cotton';
   const n = s.w * s.h;
   let body = new Float32Array(n);
-  for (let i = 0; i < n; i++) body[i] = isGlue(s, i) ? 0 : s.alb[4 * i + 3] / 255;
+  // (of a mend, only the glossy gold and lacquer stand up: the torn lips beside them are a film on the card)
+  // (the marks of the post are all film: ink and dirt have no body)
+  for (let i = 0; i < n; i++) body[i] = craft === 'post' || isGlue(s, i) || (craft === 'gold' && s.geo[4 * i + 2] < 0.5) ? 0 : s.alb[4 * i + 3] / 255;
   // (single fibres and the frayed ends of yarn have no body)
   if (s.drape || wool) for (let k = 0; k < 2; k++) body = blur(body, s.w, s.h, Math.round(0.25 * pxMm)) as Float32Array<ArrayBuffer>;
   const iso = wool ? WOOL_FROM : 0.5;
   const solid = bodyPlan(s, body, iso, pxMm, craft === 'cotton' ? 0.6 : craft === 'yarn' ? 0.3 : 0.4);
   const mask = (i: number) => (solid ? Math.min(1, Math.max(0, (body[i] - iso) * (wool ? 40 : 6) + 0.5)) : 0);
-  const fuzz = fuzzPlan(s, mask, pxMm, 0.6);
+  const fuzz = fuzzPlan(s, mask, pxMm, craft === 'post' ? POST_STEP_MM : 0.6);
   const surface = new Uint8Array(4 * n);
   let topMm = 0.01;
   for (let i = 0; i < n; i++) if (s.geo[4 * i] > topMm) topMm = s.geo[4 * i];
@@ -246,9 +254,11 @@ export function craftSolids(site: CraftSite): Solid3D[] {
   const flip = a * -d - b * -c < 0;
   // unit directions of the sprite's axes in the world
   const [ux, uy, vx, vy] = [a / mmPx, b / mmPx, c / Math.hypot(c, d), d / Math.hypot(c, d)];
+  const r = layer.craft === 'post' ? POST_STEP_MM : 0.4;
+  const round = layer.craft === 'post' ? [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]] : [[1, 0], [-1, 0], [0, 1], [0, -1]];
   const under = (X: number, Y: number) => {
     let g = site.ground(X, Y);
-    for (const [i, j] of [[0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]]) g = Math.max(g, site.ground(X + i, Y + j));
+    for (const [i, j] of round) g = Math.max(g, site.ground(X + i * r, Y + j * r));
     return g;
   };
   const version = String(hashSeed(key));
@@ -303,7 +313,7 @@ export function craftSolids(site: CraftSite): Solid3D[] {
     const skin: Skin3D = {
       version: site.spriteVersion, part: p.part, width: s.w, height: s.h,
       albedo: s.alb, normal: s.nrm, light: s.ext, surface: relief.surface, turn: [ux, uy, vx, vy], sizeMm: [s.w * mmPx, s.h * mmPx],
-      topMm: relief.topMm * size, topZ: topZ(s.drape ? most : rest + AIR_MM), airy: s.drape || layer.craft === 'cotton', wool: layer.craft === 'cotton', opacity,
+      topMm: relief.topMm * size, topZ: topZ(s.drape ? most : rest + AIR_MM), airy: s.drape || layer.craft === 'cotton', wool: layer.craft === 'cotton', opacity, ...(layer.craft === 'gold' && p.part === 'body' ? { metal: true as const } : {}),
     };
     return {
       id: `${layer.id}#${p.part}`, layerId: layer.id, kind: 'craft', mesh: { position, normal, index, uv, topCount: m + 6 * nr }, meshVersion: version,

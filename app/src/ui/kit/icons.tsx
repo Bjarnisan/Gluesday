@@ -87,6 +87,8 @@ export type IconName =
   | 'yarn'
   | 'thread'
   | 'pins'
+  | 'gold'
+  | 'post'
   | 'glitter'
   // things that move (mech/)
   | 'flap'
@@ -658,6 +660,18 @@ function build(): Record<IconName, Part[]> {
       { d: poly([[6.2, 13.6], [17.8, 13], [16.8, 21.4], [7.4, 21.8]], 0.04), c: 'brown' },
       { d: poly([[11.4, 4.4], [13, 4.4], [12.6, 15.6], [11.9, 16.4]], 0.02), c: 'metal' },
       { d: poly([[12.2, 1.8], [14.4, 3.4], [12.3, 6], [10, 3.6]], 0.05), c: 'red' },
+    ],
+    // a torn card, mended: two halves and the seam of gold between
+    gold: [
+      { d: poly([[3.4, 5], [10.4, 4.6], [13, 9.4], [9.6, 13.2], [12.4, 19.4], [3.8, 19.2]], 0.05), c: 'red' },
+      { d: poly([[12.6, 4.6], [20.4, 5], [20.2, 19], [14.6, 19.4], [11.8, 13.2], [15.2, 9.4]], 0.05), c: 'red' },
+      { d: poly([[10.2, 4.2], [12.8, 4.2], [15.4, 9.5], [12, 13.2], [14.8, 19.8], [12.2, 19.8], [9.3, 13.2], [12.8, 9.4]], 0.03), c: 'gold' },
+    ],
+    // through the post: an envelope with a stamp
+    post: [
+      { d: poly(rect(3, 6, 18, 12.4), 0.04), c: 'brown' },
+      { d: poly([[3, 6], [12, 13], [21, 6]], 0.04), c: 'dark' },
+      { d: poly(rect(15.4, 13.2, 3.8, 3.4), 0.03), c: 'red' },
     ],
   };
 }

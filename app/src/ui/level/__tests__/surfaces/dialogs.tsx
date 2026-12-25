@@ -23,7 +23,7 @@ function photoOnMat(): MatDoc {
   const H = 30;
   const data = new Uint8Array(W * H);
   for (let y = 8; y < 22; y++) data.fill(255, y * W + 10, y * W + 30);
-  return { assetId: 'a_src', name: 'Tree.jpg', bitmap: { width: W, height: H }, srcW: W, srcH: H, W, H, k: 1, mask: { width: W, height: H, data }, session: null, version: 1, canUndo: true, canRedo: true, undoLabel: 'Brush', redoLabel: 'Brush', subscribe: () => noop } as unknown as MatDoc;
+  return { assetId: 'a_src', name: 'Tree.jpg', bitmap: { width: W, height: H }, srcW: W, srcH: H, W, H, k: 1, mask: { width: W, height: H, data }, session: null, items: [], version: 1, canUndo: true, canRedo: true, undoLabel: 'Brush', redoLabel: 'Brush', subscribe: () => noop } as unknown as MatDoc;
 }
 
 const line = (key: string, level: 'INFO' | 'ERROR', msg: string, rest: string[] = []) =>
