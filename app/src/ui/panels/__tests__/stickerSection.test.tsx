@@ -30,7 +30,7 @@ vi.mock('../../../state/store', async (importOriginal) => {
 import { useStore } from '../../../state/store';
 import { LevelOverride } from '../../level/useInterfaceLevel';
 import type { InterfaceLevel } from '../../level/levels';
-import { createProject, createShapeLayer } from '../../../model/factory';
+import { createProject, createShapeLayer, createTextLayer } from '../../../model/factory';
 import type { ShapeLayer } from '../../../model/types';
 import { DEFAULT_STICKER } from '../../../model/sticker';
 import { fixInPlace } from '../../../state/pieceDefaults';
@@ -135,5 +135,13 @@ describe('Sticker section', () => {
     setSticker(shape().id, undefined, 'Remove sticker');
     expect('sticker' in shape()).toBe(false);
     expect(JSON.stringify(shape())).toBe(before);
+  });
+
+  it('is there for lettering too: every letter becomes a sticker of its own', () => {
+    const text = createTextLayer(st().project);
+    st().updateProject((d) => void d.layers.push(text));
+    expect(at('all', <StickerSection layer={text} />)).toContain('Die-cut sticker');
+    setSticker(text.id, { ...DEFAULT_STICKER }, 'Make sticker');
+    expect(st().project.layers.find((l) => l.id === text.id)).toMatchObject({ sticker: DEFAULT_STICKER });
   });
 });

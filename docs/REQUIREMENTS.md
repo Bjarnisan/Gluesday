@@ -1442,12 +1442,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: Update 21 Dec (seen: no): a copied image layer keeps sourceAssetId, maskAssetId, crop and layer.seed; its cut seed is new (imageSources feeds look.cut.seed to the cut) and its sheet seed is keyed by the new id, so the mask-following cut is redrawn with the same statistics. Test in `recutWiring.test.ts`. No separate re-run of the cut-out (AI) path is needed. Not seen in the running app.
  Update 20 Dec (wired, not seen): rule logic in `app/src/state/recutRules.ts`; WIRED into the UI headlessly: `cloneLayer` (`ui/panels/layerOps.ts`) uses imperfectCopy by default (Duplicate, Paste, Alt-drag copy) and exactCopy for Ctrl+Shift+D / Ctrl+Shift+V (`ui/viewport/shortcuts.ts`); scale edits go through setScaleEdit (Properties Size slider, Width/Height, Straighten) and the scale/stretch drag holds cutScale and re-cuts once at release in the drag undo step (`ui/viewport/recutEdit.ts`, Viewport.tsx); Flip uses mirrorLayer. Tests: `app/src/state/__tests__/recutWiring.test.ts`. NOT seen: nobody has looked at it in the running app. Gaps: no grain field on the layer, so the grain quarter-turn flag of imperfectCopy (CUT-107) is computed but dropped; Shift-click on the Layers panel Duplicate button and a context-menu Exact copy item are not added (LayersPanel.tsx and the pinned flat-card menu tests were off limits); undo label for Paste exact copy / Exact copy is set by renaming the step.
 
-**CUT-108 · Copied AI cut-outs re-cut by hand** — *Designed* (owner: build order: L1-L3, UI design) · deduced
+**CUT-108 · Copied AI cut-outs re-cut by hand** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
 
 - A copied AI-cut photo keeps its picture, mask and print, but its mask-following cut is redrawn with the same skill-dependent deviation in different places, and its paper spot, handling marks and misregistration change.
 - Source: Deduced from U001 (17 Dec); U019 (18 Dec); UI motion design §2.5: Imperfect copies apply to AI cut-outs too.
 - Check: Copy of an AI cut-out: same subject, different edge wander.
-- Evidence: UI motion design §2.5 (design notes, not in repo). Missing: Hand re-cut of copied AI cut-outs.
+- Evidence: 25 Dec: an ordinary copy has its own cut seed, also for a picture with an AI mask, so the edge wanders elsewhere (`app/src/state/recutRules.ts` imperfectCopy; `state/__tests__/recutRules.test.ts`). Missing: the paper spot, handling marks and misregistration follow the piece's own seed, which the copy keeps.
 
 **CUT-109 · Explicit exact-copy commands** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
 
@@ -2100,7 +2100,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: 23 Dec, second blind test of edges: three viewers said the white rim is one band of even width with teeth of one size.
 - Check: Tear a printed sheet at Weekend crafter. The inner line of the white must not copy the outer one, and some centimetres are smoother than others.
 - Evidence: `app/src/cut/tornLine.ts` (outOfCourse, coreGap `bump`; tornRun: letters torn with the card's edge, desk scraps and torn halves follow the same rule), `app/src/cut/torn.ts` (CALM, RAGGED, TUG_MM, TEETH_KEEP). Tests: `tornLine.test.ts`, `tornRun.test.ts`. In photos, before to after, real in brackets: likeness of the two lines over 2 to 6 mm r = .42 to .22 (.06); teeth of about 1 mm 48 to 43 µm (34); bumps of 2 to 6 mm 96 to 83 µm (74). Real: four edges in photos, scale estimated.
-- Note: How much the width of the rim varies was right before (.49 of its mean, now .57, real .54), so that is not what the viewers saw. No blind test of the new rim yet.
+- Note: How much the width of the rim varies was right before (.49 of its mean, now .57, real .54), so that is not what the viewers saw. No blind test of the new rim yet. 25 Dec: still in the code; `tornLine.test.ts` and `tornRun.test.ts` pass.
 
 **CUT-202 · In a photo a torn sheet stands up in few places and lies down between them** — *Partly met* (owner: team/scissor-strokes) · deduced
 
@@ -2108,7 +2108,22 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: 23 Dec, second blind test of edges: three viewers said the shadow follows the edge at one distance and one strength, as if the sheet floated at one height, and that the white core is flat.
 - Check: Take a photo of a card with large torn sheets at Weekend crafter. Follow one edge: the shadow must open and close.
 - Evidence: `app/src/raytrace/shape/life.ts` (upAt, OFF, LEAST), `app/src/raytrace/shape/tear.ts` (layerGone). Test: `tornLift.test.ts`. Share of the edge less than 0.25 mm up, glued sheets at Weekend crafter: 34 to 46 % (27 to 63 % from sheet to sheet); highest place of a sheet 1.34 to 1.5 mm. In a film of loose sheets about 60 % (three sheets), highest about 1.5 mm.
-- Note: On average a glued sheet now stands 16 % lower than before. The other causes of height (loose parts, swells, slack rims) still keep a third of the edge off the ground. In hard light the shadow is much darker than in real photos; that comes from the light of the shot.
+- Note: On average a glued sheet now stands 16 % lower than before. The other causes of height (loose parts, swells, slack rims) still keep a third of the edge off the ground. In hard light the shadow is much darker than in real photos; that comes from the light of the shot. 25 Dec: still in the code; `raytrace/shape` tests pass.
+
+**CUT-206 · A child's craft knife slips; it does not tear** — *Partly met* (owner: none) · user
+
+- At Daycare and Kindergarten a knife leaves clean edges in long straight or gently curved runs, runs past corners as clean slits, misses by a millimetre or two where it starts again and has a few facets where the hand turned. No fine ragged wobble and no hairs. Pieces saved before keep their cut.
+- Source: owner's skill ladder; 25 Dec, the knife at the two lowest levels read as torn paper.
+- Check: Cut a new picture with the knife at Daycare. The edge is smooth between its corners.
+- Evidence: `app/src/cut/knife.ts` (KNIFE_SLIP), the layer mark `drawV` (`model/look.ts`). Test: `cut/__tests__/cutV2.test.ts`.
+- Note: Compared by eye with knife-cut paper in photos, which shows practised hands only; no photo of a child's knife work.
+
+**CUT-207 · A small round hole cut with scissors is a few straight snips** — *Partly met* (owner: none) · user
+
+- A hole that was meant round, up to 9 mm, is stabbed in the middle and snipped out: four cuts at Daycare, eight from Master paper artist, with corners; God-like exact. Hearts, petals, squares and every letter keep their shape, and no corner breaks through the paper round the hole.
+- Source: U (puncture holes: how clean the hole is depends on skill).
+- Check: Cut a snowflake with small round holes at Weekend crafter: each hole has six corners.
+- Evidence: `app/src/cut/snipHoles.ts`. Test: `cut/__tests__/cutV2.test.ts`.
 
 **CUT-203 · An edge cut with fire looks burnt in photos, and burnt paper is uneven and curls** — *Partly met* (owner: team/ray-shape-burnt-2) · user
 
@@ -2139,6 +2154,24 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: owner, 25 Dec, on two pictures of such holes.
 - Check: `burn/__tests__/layered.test.ts`.
 - Evidence: `burn/layered.ts` (drawing only, also for saved cards); seen 25 Dec in Standard, 3D paper and photos. Missing: no lifted or flaked upper edge; the two holes are still not the same size.
+
+**CUT-208 · In a photo a few hand-glued pieces are folded once like a roof** — *Met* (owner: team/next-edges) · deduced
+
+- Here and there a cut piece has one straight sharp line across its middle and two flat faces with clearly different light. About 2 in 10 such pieces at Daycare, 1 in 10 at Weekend crafter, few at Master, none at God-like. Never a torn piece, foam pads, or a piece narrower than 14 mm. Such a piece has no loose tips besides.
+- Source: owner's list after the guessing game (23 Dec): pieces with one fold like a roof; real photo, reference 08 kids-cutout-collage-flowers (2 of 5 triangles folded).
+- Evidence: `app/src/raytrace/shape/bend.ts` (roof), `life.ts`. Test: `bend.test.ts`. Angles and shares by eye.
+
+**CUT-209 · In a photo a torn edge has hairs standing out past it** — *Met* (owner: team/next-edges) · user
+
+- Pulled fibres stand out past the edge of a tear, in furry and bare lengths, more on coarse papers, no two sheets alike. Cut edges do not have them; washi has its own.
+- Source: owner's list after the guessing game: "The small hairs in 2 look more realistic".
+- Evidence: `app/src/raytrace/shape/edges.ts` (fur), `look.ts` (furOf). Test: `tornHairs.test.ts`. Measured on three real tears (reference 03 tear-profile); amounts per paper by eye.
+
+**CUT-210 · In a photo a handled card has a crushed corner now and then** — *Met* (owner: team/next-edges) · user
+
+- About 3 in 10 corners of a card made at Weekend crafter are rounded much further and ragged; fewer at Master; none at God-like or on a card never handled.
+- Source: owner's list after the guessing game: "Some of the corners are ruined while the paper in 1 is a bit too perfect".
+- Evidence: `app/src/raytrace/shape/outline.ts`. Test: `shape.test.ts`. Only photos, only the card itself; sizes by eye.
 
 ### Superseded in CUT
 
@@ -2912,7 +2945,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Some paper types have properties that depend on direction (grain).
 - Source: U020, 18 Dec. The user wrote 'pine direction': the grain direction.
 - Check: Papers with grain store a grain direction, and that direction changes how they cut or tear.
-- Evidence: `app/src/cut/context.ts:17-22, 31-39` (grainFactor); `app/src/cut/torn.ts:49-50, 163-165` (tears straighter along the grain; newsprint 0.4, others 0.55); `app/src/cut/folded.ts:278-281, 491-501`; `app/src/cut/index.ts:77-81` (grain per sheet); `app/src/render/shaders/paper.ts:63-65` (texture in grain space). Update 21 Dec (seen: no): per-paper grain table `PAPER_GRAIN` (strength + longFibre) in `app/src/model/grain.ts`; sideways pull toward the grain in scissors (`cut/snips.ts`), knife (`cut/strokes.ts` hand, set in `cut/knife.ts`) and torn (`cut/torn.ts`, long-fibre papers x1.5), scaled by strength x human (God-like 0); `glueCockleRidgeAngle` (`glue/glueMap.ts`) gives the cockle ridge direction. The pull is OFF (`GRAIN_PULL_ENABLED = false`) so pinned outputs are unchanged; tests `model/__tests__/grain.test.ts`, `cut/__tests__/grainPull.test.ts`. Missing: switching the pull on needs a golden refresh; curl and motion do not use the grain data; the cockle shader has no ridge-angle uniform. Designed in contact design §5.2 (PAPER_CONTACT W1, csg W2-W3).
+- Evidence: `app/src/cut/context.ts:17-22, 31-39` (grainFactor); `app/src/cut/torn.ts:49-50, 163-165` (tears straighter along the grain; newsprint 0.4, others 0.55); `app/src/cut/folded.ts:278-281, 491-501`; `app/src/cut/index.ts:77-81` (grain per sheet); `app/src/render/shaders/paper.ts:63-65` (texture in grain space). Update 21 Dec (seen: no): per-paper grain table `PAPER_GRAIN` (strength + longFibre) in `app/src/model/grain.ts`; sideways pull toward the grain in scissors (`cut/snips.ts`), knife (`cut/strokes.ts` hand, set in `cut/knife.ts`) and torn (`cut/torn.ts`, long-fibre papers x1.5), scaled by strength x human (God-like 0); `glueCockleRidgeAngle` (`glue/glueMap.ts`) gives the cockle ridge direction. 25 Dec, as in the code: the pull is ON (`GRAIN_PULL_ENABLED = true`) and `cut/index.ts` applies it to TORN edges only, on purpose (a blade cuts straight through the fibres); tests `model/__tests__/grain.test.ts`, `cut/__tests__/grainPull.test.ts`. Missing: scissors and knife get no pull (turning it on would change saved cards); curl and motion do not use the grain data; the cockle shader has no ridge-angle uniform. Designed in contact design §5.2 (PAPER_CONTACT W1, csg W2-W3).
 - Note: User requirement U020.
 
 **PAP-35 · One grain angle per piece** — *Partly met* (owner: build order) · deduced
@@ -2920,8 +2953,8 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Each piece has one paper grain angle taken from the sheet it was printed on (along one sheet side ±0.06 rad), stored on the layer with an override field, and the shader grain equals the cut grain.
 - Source: Deduced from U020 (18 Dec); U029 (18 Dec); contact design §5.2 (D24, F21); contact design §11.3 G29; contact design open questions O29; work log 4 §7 (design decisions); work log 5 §7; build order: build_plan D8 A3, D15 C6; `PAPER_MECHANICS.md` §12 change 17; insights_contact C6 (research notes, not in repo); insights_motion U9 (research notes, not in repo); build order D15: C6 (design notes, not in repo): Serves U020 ('properties dependent on orientation').
 - Check: Gate G29 unit test: u_grain == BuiltPiece.grainAngle for every piece kind; the derived angle is stable per sheet seed.
-- Evidence: `app/src/build/imageSources.ts:54-61` and `app/src/render/Renderer.ts:1615-1618` (image layers: cut and shader share one per-layer grain); `app/src/cut/index.ts:80-81`; test `build/__tests__/imageSources.test.ts:51` 'keeps paperSeed and grain when the cut seed changes'. Update 21 Dec (seen: no): when a layer sets grainAngle, cut and shader now share it (`BuiltPiece.grainAngle`). Missing: without grainAngle shapes and lettering still differ (seed vs layer id); Shapes and lettering take their cut grain from the cut seed (`cut/index.ts:80`) while the shader uses the layer id (`Renderer.ts:1618`), so they differ. No Layer.grainAngle override field, no BuiltPiece.grainAngle, no gate G29. Designed in contact design §5.2 (D24, F21); build csg W2, rc S1 W3 (u_grain).
-- Note: A per-layer override exists for the cutting mat; there is no UI for it yet (O29). Image layers already share the angle via `build/imageSources.ts` layerGrainAngle. Also recorded as: "Every piece stores one grain angle that the cut, the render and all animations use; copies cut from the same sheet keep the sheet's grain and dye lot." Replaces: Paper design review checklist: all pieces of a layer share a random 0 or 90° grain.
+- Evidence: `app/src/build/imageSources.ts:54-61` and `app/src/render/Renderer.ts:1615-1618` (image layers: cut and shader share one per-layer grain); `app/src/cut/index.ts:80-81`; test `build/__tests__/imageSources.test.ts:51` 'keeps paperSeed and grain when the cut seed changes'. Update 21 Dec (seen: no): when a layer sets grainAngle, cut and shader now share it (`BuiltPiece.grainAngle`). Missing: without grainAngle shapes and lettering still differ (seed vs layer id); Shapes and lettering take their cut grain from the cut seed (`cut/index.ts:80`) while the shader uses the layer id (`Renderer.ts:1618`), so they differ. 25 Dec: the override field `Layer.grainAngle`, `BuiltPiece.grainAngle` and a control (Grain section, `ui/panels/GrainSection.tsx`) exist; without an override the two still differ (`cut/index.ts` draws the angle from the paper seed, `Renderer.ts` from the layer id); no gate G29.
+- Note: A per-layer override exists, with a control at level 'all' (CUT-107). Image layers already share the angle via `build/imageSources.ts` layerGrainAngle. Also recorded as: "Every piece stores one grain angle that the cut, the render and all animations use; copies cut from the same sheet keep the sheet's grain and dye lot." Replaces: Paper design review checklist: all pieces of a layer share a random 0 or 90° grain.
 
 **PAP-36 · Grain stable across re-cuts** — *Met* · deduced
 
@@ -2954,12 +2987,12 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Evidence: `app/src/render/shaders/finish.ts:356-363` (formation octaves 1.75x longer along the grain); `app/src/render/shaders/finish.ts:267, 291` (fibres 1.4-3.9:1, tooth 1.5:1); `app/src/render/Renderer.ts:1133-1136` (card grain along its long side). Missing: Formation elongation is 1.75:1, below the 2-3:1 target; no autocorrelation measurement.
 - Note: The contact design later moved piece grain to the sheet a piece was cut from (see contact grain requirement).
 
-**PAP-40 · No grain control in the UI yet** — *Partly met* (owner: build order) · deduced
+**PAP-40 · No grain control in the UI yet** — *Met* (owner: none; overtaken by CUT-107) · deduced
 
 - There is no grain-direction control in the UI for now; the per-layer grain field exists for later use.
 - Source: Deduced from build order: build_plan D13 (contact O29): Keeps the UI simple; data is ready.
 - Check: No grain control in panels; Layer.grainAngle exists.
-- Evidence: no grain control in `app/src/ui/panels/LookSections.tsx` PaperSection (:194-248); build order D13 O29 (design notes, not in repo). Update 21 Dec (seen: no): `LayerBase.grainAngle?` (absent = 0) in `app/src/model/types.ts` and `grainAngleFor(layer, { quarterTurn })` in `app/src/model/grain.ts` (adds rotation, mirror, quarter turn). Update 21 Dec (seen: no): the builder now reads it: `layerCutGrain` (`app/src/build/imageSources.ts`) feeds `PieceSource.grainAngle` for every layer kind in `build/builder.ts` (piece frame, no rotation or flip; absent = seed-derived grain, byte-identical); `sanitizeLayerOptionals` in `app/src/project/zip.ts` keeps and validates it (finite, wrapped), with a round-trip test in zip.test.ts. Update 21 Dec (seen: no): `BuiltPiece.grainAngle?` (piece frame, set in `build/builder.ts` when the layer sets one) and `paperGrainAngle(piece, fallback)` in `app/src/render/paperGrainAngle.ts`; the Renderer paper-texture grain uses it when present (absent = seed-derived, byte-identical); unit test `render/__tests__/paperGrainAngle.test.ts`. Missing: no UI.
+- Evidence: no grain control in `app/src/ui/panels/LookSections.tsx` PaperSection (:194-248); build order D13 O29 (design notes, not in repo). Update 21 Dec (seen: no): `LayerBase.grainAngle?` (absent = 0) in `app/src/model/types.ts` and `grainAngleFor(layer, { quarterTurn })` in `app/src/model/grain.ts` (adds rotation, mirror, quarter turn). Update 21 Dec (seen: no): the builder now reads it: `layerCutGrain` (`app/src/build/imageSources.ts`) feeds `PieceSource.grainAngle` for every layer kind in `build/builder.ts` (piece frame, no rotation or flip; absent = seed-derived grain, byte-identical); `sanitizeLayerOptionals` in `app/src/project/zip.ts` keeps and validates it (finite, wrapped), with a round-trip test in zip.test.ts. Update 21 Dec (seen: no): `BuiltPiece.grainAngle?` (piece frame, set in `build/builder.ts` when the layer sets one) and `paperGrainAngle(piece, fallback)` in `app/src/render/paperGrainAngle.ts`; the Renderer paper-texture grain uses it when present (absent = seed-derived, byte-identical); unit test `render/__tests__/paperGrainAngle.test.ts`. 25 Dec: the field exists, which is what this row asked for; the "no control yet" part is overtaken: CUT-107 added the Grain section (`ui/panels/GrainSection.tsx`, level 'all', test `grainSection.test.tsx`).
 
 **PAP-41 · Paper bends more easily along the grain** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
@@ -2980,7 +3013,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - How uniform the paper's thickness is depends on skill.
 - Source: U049, 18 Dec. Cheap paper shows cloudy formation, thin spots and show-through.
 - Check: At Daycare the paper shows uneven formation and thickness; at Master paper artist and above it is uniform.
-- Evidence: Wired 22 Dec: `evenness` (.4 at Daycare, .7 at Kindergarten, 1 from Weekend crafter) from `model/materials.ts` widens the caliper spread from piece to piece (`render/thickness.ts` thicknessFor), the colour difference between sheets and the ink mottle (`render/imperfections.ts`), with tests for each. Missing: cloudy formation and thin spots inside one sheet; the Three.js view uses the even caliper.
+- Evidence: Wired 22 Dec: `evenness` (.4 at Daycare, .7 at Kindergarten, 1 from Weekend crafter) from `model/materials.ts` widens the caliper spread from piece to piece (`render/thickness.ts` thicknessFor), the colour difference between sheets and the ink mottle (`render/imperfections.ts`), with tests for each. Missing: cloudy formation and thin spots inside one sheet; the Three.js view uses the even caliper. 25 Dec: pieces made from now on are also cloudy inside one sheet: the formation and the thin spots are up to 2.5 times stronger on the least even paper (`render/Renderer.ts` setPaper, `patchy`). Seen only as part of other pictures.
 - Note: User requirement U049.
 
 **PAP-44 · Paper quality within its type by skill** — *Partly met* · deduced
@@ -3121,6 +3154,20 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: build/watercolour.ts `applyWatercolourPrint`; deterministic (sheet seed + piece frame); only the watercolor paper's printed pictures; identity 175/175; amount 0 returns before touching any pixel.
 - Evidence: Built 21 Dec round 2; tsc, vitest (3794 pass), identity 175/175 and compilebench ok. Seen: yes at 150 % and 400 % (looks13 r8_*). The baubles show a defined darker rim with a feathered outside. Round 3 (22 Dec, "specks read as dust/snow at 400 %"): the paper-white skips are now the highest spots of the same tooth noise the granulation uses (aligned with the grain), about 0.4 % of a saturated area (measured in a unit test, was about 3 %), soft-edged by a 3x3 box pass, soft (22 % toward paper) everywhere and harder (up to 50 %) only in very saturated colour. Seen: yes, looks14 s1_A150 / s1_A400 (the dust is gone, one tiny soft dot remains in the tree) against looks13 r8_A400; also s1_B150 / s1_B400shape (Painted Paper Cut-outs: the picture layers are watercolour-printed, a flat star shape layer is untouched). Compared with references/29-watercolour wc16, wc20 (REAL). Missing: not seen at 800 %; the hard cauliflower blooms are subtle in the demo picture (little flat colour); the skip density was tuned by eye against wc16 / wc18, not measured.
 
+**RND-188 · In a photo watercolour paper has a small dense tooth, not the look of stone** — *Partly met* (owner: 25 Dec, realism) · deduced
+
+- Cold press, hot press and rough watercolour paper show a tooth of small bumps (about 0.3 to 1.3 mm in cold press), with little that is broad. Rough is the strongest, hot press nearly smooth, all of them rougher than card. Handmade paper and parchment are not part of this.
+- Source: docs/BACKLOG.md "watercolour paper looks like stone at arm's length"; references 08 cotton fine grain scan and 14 cold press soft side light (both real).
+- Check: raytrace/matter/felt.test.ts; a card with the three papers, photographed from above, seen at normal size.
+- Evidence: table.ts `pebble`, felt.ts `PEBBLE`. Seen 25 Dec: rough no longer reads as plaster; cold press faint but told from card. Missing: the mm scale of the real samples is an estimate, hot press and rough have no real photo at all, not seen under a low lamp.
+
+**RND-189 · In a photo grey board shows its pale bits of other paper** — *Partly met* (owner: 25 Dec, realism) · deduced
+
+- A grey board is not an even grain: small white bits, a few of them about half a millimetre broad, are seen on it from a chair. The Standard and 3D paper views are as before.
+- Source: docs/BACKLOG.md "pale bits in grey board"; references 14 cardboard grey board recycled (real).
+- Check: raytrace/__tests__/greyBits.test.ts; a photo of grey board pieces seen at normal size.
+- Evidence: paper.ts `BIT_FROM`, surface.ts `bigBitsAt`. Seen 25 Dec beside the real sheet: bits show. Missing: the pale hairs of the real sheet hardly show.
+
 **PAP-62 · Water slider, Dry to Wet** — *Partly met* (owner: 21 Dec round 2) · user
 
 - Slider "Water" (Paper section, level more, only for a picture on watercolour paper), ends "Dry" and "Wet": how much water the picture is painted with. All the way left = the crisp print, untouched; the first stretch leads from the print to the painting; 50 % = the designed look (default, no stored value); right = more water, so larger washes that run and mix more. Stored as the optional look.paper.inkBleed. It was called "Ink bleed" until 22 Dec. The bleed along the grain is gone: a painted picture has no print to bleed.
@@ -3203,7 +3250,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Tape responds to Pressing as 'Rubbed down' (bubble and crease chance) and to Placing as the strip angle.
 - Source: Deduced from contact design §4.7; contact design §6.6 per-piece Glue section: Serves U014 (skill per category) for tape.
 - Check: tapeLook/tapePlan unit tests: bubble chance falls with Pressing; strip angle jitter falls with Placing.
-- Evidence: contact design §4.7 and §6.6 (design notes, not in repo); build order W4 glue-build owns `glue/tapePlan.ts` and `glue/tapeLook.ts`; Pressing/Placing channels from model-mixer W1 and ui-mixer W3 (design notes, not in repo). Audit 20 Dec: tape bubbles, wrinkles, end angle and taper now follow the maker's skill (`app/src/glue/tapeSkill.ts` tapeHand, tests `glue/__tests__/tapeSkill.test.ts`, see GLU-135), so the effect exists, driven by the one skill value. Missing: no separate Pressing ('Rubbed down') or Placing channel exists, and the skill effect is not seen in a browser since 20 Dec.
+- Evidence: contact design §4.7 and §6.6 (design notes, not in repo); build order W4 glue-build owns `glue/tapePlan.ts` and `glue/tapeLook.ts`; Pressing/Placing channels from model-mixer W1 and ui-mixer W3 (design notes, not in repo). Audit 20 Dec: tape bubbles, wrinkles, end angle and taper now follow the maker's skill (`app/src/glue/tapeSkill.ts` tapeHand, tests `glue/__tests__/tapeSkill.test.ts`, see GLU-135), so the effect exists, driven by the one skill value. Missing: no separate Pressing ('Rubbed down') or Placing channel exists, and the skill effect is not seen in a browser since 20 Dec. 25 Dec: clear tape laid by a child has a faint silvery veil along the strip where it was never rubbed down, none near the pressed ends (`glue/tapeSkill.ts` tapeLoose, `glue/shaders.ts` u_loose), only on strips laid from now on (`laid.v` 3). Test: `glue/__tests__/tapeSkill.test.ts`.
 
 **GLU-008 · More realistic contact between layers** — *Partly met* (owner: build order) · user
 
@@ -3404,22 +3451,22 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - The layer-contact effects depend on how hard the maker pressed down when gluing.
 - Source: U014, 18 Dec.
 - Check: Harder pressing gives tighter contact and sharper bumps; light pressing gives lifted areas.
-- Evidence: contact design §6.5 Pressing, §3.1, §4.1 (design notes, not in repo); build order W1 model-mixer, W3 ui-mixer, W3 rc S1, W4 glue-build. Partly wired (21 Dec, seen: yes (21 Dec round 4): the slider drags and Home/End set 0 and 1 and the render changes a little, PVA edge band differs; the squeeze-out direction is only plausible): optional `look.glue.pressing` (0..1, absent = `defaultPressing(skill)`) in `app/src/model/types.ts`; loader clamps/drops junk in `sanitizeLayerOptionals` (`project/zip.ts`); an explicit value scales the squeeze-out bead width of PVA and glitter glue (`pressingSpreadScale` via `glueSpreadMm`, `PaintArgs.spread`) and wet cockle (`pressingWetScale` via `glueEvenness`, in `glueCockleFactor`), both exactly 1 when absent or equal to the default (test `glue/__tests__/pressing.test.ts`: identical maps); 'Pressing' slider in the Glue section at level 'more' (`LookSections.tsx`). Missing: not yet drawn as contact area / lift / ridge sharpness in the shader (no render change); never looked at in the app.
+- Evidence: contact design §6.5 Pressing, §3.1, §4.1 (design notes, not in repo); build order W1 model-mixer, W3 ui-mixer, W3 rc S1, W4 glue-build. Partly wired (21 Dec, seen: yes (21 Dec round 4): the slider drags and Home/End set 0 and 1 and the render changes a little, PVA edge band differs; the squeeze-out direction is only plausible): optional `look.glue.pressing` (0..1, absent = `defaultPressing(skill)`) in `app/src/model/types.ts`; loader clamps/drops junk in `sanitizeLayerOptionals` (`project/zip.ts`); an explicit value scales the squeeze-out bead width of PVA and glitter glue (`pressingSpreadScale` via `glueSpreadMm`, `PaintArgs.spread`) and wet cockle (`pressingWetScale` via `glueEvenness`, in `glueCockleFactor`), both exactly 1 when absent or equal to the default (test `glue/__tests__/pressing.test.ts`: identical maps); 'Pressing' slider in the Glue section at level 'more' (`LookSections.tsx`). 25 Dec: a pressing set from now on (`look.glue.pressingV` 2, set by the slider) also moves the edges (`pressedLift`, GLU-035); seen at Kindergarten, Standard view: at Pressing 0 the letters and corners throw clear soft shadows, at 1 they lie flat. A card saved before keeps its look. Missing: contact area and ridge sharpness do not follow pressing.
 - Note: User requirement U014.
 
-**GLU-034 · Pressing alone visibly changes a piece** — *Designed* (owner: build order) · deduced
+**GLU-034 · Pressing alone visibly changes a piece** — *Partly met* (owner: team/next-craft) · deduced
 
 - Pressing alone visibly changes a glued piece: lifted-edge area is ≥ 3x larger at Pressing 0 than at Pressing 1, and draping glues show ≥ 2 bubbles per dm² at Pressing 0.
 - Source: Deduced from contact design §11.4 M2b; contact design §4.1: Serves U014 ('how hard they press down when gluing').
 - Check: Gate M2b: Pressing 0 vs 1 with other channels fixed.
-- Evidence: contact design §11.4 M2b, §4.1 (design notes, not in repo); build order W1 model-mixer (M gates), W4 glue-build. Missing: No code.
+- Evidence: contact design §11.4 M2b, §4.1 (design notes, not in repo). 25 Dec: the lifted edges follow Pressing (GLU-035), visible at normal size. Missing: no bubbles from pressing on draping glues; the 3x area is not measured.
 
 **GLU-035 · Unpressed glued edges lift** — *Partly met* (owner: build order) · deduced
 
 - Unpressed glued edges lift 0.2-1 mm at Pressing 0 (stiffer sheets more) and ≤ 0.02 mm at Pressing 1, and the lift height updates every frame while the Pressing fader is dragged.
 - Source: Deduced from contact design §3.3 Lift (F2, CR-06); contact design §11.3 G16b: Serves U014 (pressing) and the live-mixer feel of U014's 'volume control'.
 - Check: Gate G16b on printer and cardstock; drag shows lifting edges with no rebuild.
-- Evidence: contact design §3.3 Lift (F2, CR-06), §11.3 G16b (design notes, not in repo); build order W3 rc S1. `contactLiftMm(look, paper)` (air-gap driven lift in mm, exported from `glue/contact.ts`, tested, deliberately NOT fed into bigSheetBow or the shader: it would move defaults; seen: no). Missing: Today's 'Lifted edges' slider (`app/src/ui/panels/LookSections.tsx:286-297`) changes lift through a rebuild (`build/rasterize.ts` computeLift), not live from Pressing.
+- Evidence: contact design §3.3 Lift (F2, CR-06), §11.3 G16b (design notes, not in repo); 25 Dec: `pressedLift(look)` (`glue/contact.ts`) turns a set pressing into the 'Lifted edges' value: less than the maker's own lifts towards 0.85 of the way to fully curling, pressed all the way is 0, the maker's own changes nothing. Read by the piece's lift and corner lift (`build/rasterize.ts`, `build/cornerLift.ts`) and the photo's shape (`raytrace/shape/life.ts`). Only with `glue.pressingV` 2, so saved cards keep their look. Test `glue/__tests__/pressing.test.ts` 'pressing moves the edges'. Seen 25 Dec, Standard view. Missing: the lift in mm is not measured (and not by stiffness beyond what 'Lifted edges' already does); a drag rebuilds the pieces instead of updating every frame.
 
 **GLU-036 · Lifted edges shade smoothly** — *Partly met* (owner: team/scissor-strokes) · deduced
 
@@ -4203,6 +4250,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Evidence: `glue/glueMap.ts` (`wetSkillMult`, `foamPadShow`, `glueCockleFactor`), `render/shaders/piece.ts` (`u_padShow`), `render/Renderer.ts`; 4 tests in `glue/__tests__/attachEffects.test.ts`. seen: yes (21 Dec round 5, headless A/B at Daycare vs Master, 1.2x and 3x, effect off vs on in the same session): hot-glue foil warp faint but visible in the foil crinkle (unchanged); adhesive yellowing clearly visible (unchanged); hot-glue strings visible, 4-18 mm at Daycare (unchanged); glossy slide smear just noticeable as a lighter band on one edge (unchanged); glitter curl and big-sheet bow were invisible by eye and were raised (curl slope 0.8->4.0, bow slope 0.7->2.8; still faint, bow stays the weakest). Missing: foam sag and corner dimples, tide-marks, ink feather (docs/ATTACH_EFFECTS.md, M rows).
 - Update 22 Dec: foam pads no longer show on opaque paper (they did on office, magazine, wrapping and kraft paper: pale squares on every Puffy Layered letter and on photos). One rule decides what is opaque, the renderer's own (`model/papers.ts` isOpaqueSheet: transmittance under 0.18 at the sheet's thickness), for the pad, its yellowing with age, and the light Ray traced lets through a raised piece; tests in `attachEffects.test.ts` and `raytrace/__tests__/fromScene3d.test.ts`.
 - Update 22 Dec: press bubbles are now a few low lit creases, wet glue only, none from Master paper artist up (`glue/glueMap.ts` pressBubbleShow; `attachEffects.test.ts`); approved by the owner 22 Dec.
+- 25 Dec: the glitter-glue curl and the slide on glossy paper are mended for pieces made from now on (`render/shaders/piece.ts` u_gCurl and u_slide below 0; layer mark `drawV`): edges rise toward the glue with a soft shade, no creases; a thin matt film, no pale band. The curl is subtle. On newspaper the big-sheet bow, torn-edge curl and hot-glue show-through cannot be seen. See docs/ATTACH_EFFECTS.md. None compared with a real photo.
 **GLU-142 · Hot glue looks like clear 3D glue: glints, lens, melting beads** — *Partly met* (owner: this session) · user
 
 - Hot glue is almost colourless, a rounded dome: bright sharp glints along the crest and a pale line at both edges, dark flanks and a darker contact line, the card colours and grain under it bent and magnified like a lens (a touch more for blue), and where beads touch or cross they melt into one mass with no seam.
@@ -4323,13 +4371,22 @@ A piece of card laid on hot glue presses it thin and wide; glue comes out at the
 - Check: `hotSim/__tests__/press.test.ts` (dot, line under the edge, line far from it, too much glue; volume kept to 0.1 %; same input, same bytes); harness `harness.html?scene=hot-glue-press&hot=new` against `&hot=today`.
 - Not there: photo only (the views show today's pressed glue); glue on top of the piece is counted, not drawn; (since 23 Dec evening the piece rests at the plate's own height and tilt); no quick version; not yet joined with glue across cut-outs.
 
+**GLU-168 · Hot glue drawn over cut-outs of different height is one bead** — *In progress* (owner: team/next-glue-heights) · user
+
+A bead that runs over the edge of a cut-out, up onto it, across pieces of different height and down again is one body with one smooth surface: thinner on the edge, thicker in the corner under it, on the paper all along. At a step about as high as the bead (a piece on foam pads) it leaves the edge, hangs with air under it, and lands further out, thicker there. The less skill, the bigger the lump before an edge and at the landing; God-like has neither. Standard, saved picture, 3D paper and photos show the same glue. Moving or removing a piece gives the new shape.
+- Source: owner, 23 Dec: "Can you add to the hot glue simulations crossing over cut outs at different heights?"; 25 Dec: "And the tasks on hold can be worked on now". (The backlog calls this GLU-162, a number the row above also has.)
+- How: `glue/hotSim/over.ts` lays the strokes' own shapes (GLU-157 to 160, their look is approved) over the steps under them; the quick ones at once in the live worker, the slow ones as one more job after the strokes' own (GLU-166). While a piece is dragged the last shape stays until the new one comes. The Standard view draws such glue with a program of its own (`HG_OVER`), all other glue with the one it had.
+- Old cards: only glue laid from now on (`GlueLayer.laid.over`); a saved card's glue keeps the drawing it had, also when a stroke is added to that smear.
+- Check: `hotSim/__tests__/settle.test.ts` (quick, then slow; a dragged piece keeps the settled bead), `hotSim/__tests__/over.test.ts` (volume kept to 0.01 %; surface bend at a 0.3 mm edge under 0.05 mm per cell where the step itself is 0.3; air under it at a raised edge and none 6 mm out; lump by skill; no crossing and no mark: the same bytes as before), `project/__tests__/glueLaidFile.test.ts`; harness `harness.html?scene=hot-glue-cross` against `&over=0`.
+- Not there: while the mouse still draws, the older bead is shown (as on bare card); the new one comes within a second of letting go. Glue that has a piece both under it and on top of it, and glue that lies wholly on one piece without crossing an edge, keep the older bead.
+
 **GLU-167 · Glue squeezed out from under a piece shows in every view** — *Met* (owner: team/hot-glue) · deduced
 
 - The quick glue is there at once; when the slow shapes of the strokes are done, the pieces are pressed onto them in the background and the squeezed-out glue takes its place. Moving a piece presses again, without laying the strokes again. An exported picture waits for it.
 - Source: the owner, 23 Dec, on quick glue first and the slow one after; GLU-164.
 - Evidence: `app/src/glue/hotSim/cache.ts`, `__tests__/settle.test.ts`. Known: a thin groove between the squeezed glue and the bead beside it.
 
-**GLU-165 · Where hot glue meets the card and the cut side of a piece, it looks like glue** — *In progress* (owner: team/hot-glue) · user
+**GLU-165 · Where hot glue meets the card and the cut side of a piece, it looks like glue** — *Partly met* (owner: none; team/hot-glue stopped 23 Dec) · user
 
 Squeezed-out glue is a rounded roll with a steep front that meets the card at 30 to 60 degrees, uneven along the edge; it touches the cut side of the piece and climbs it a little; a roll higher than the paper leans on the side and stands over its upper edge; with too much glue it bulges over that edge as one body. How the glue meets paper depends on the paper (thickness, roughness, how much it soaks up, how fast it cools the glue).
 - Source: owner, 23 Dec: "The transition from glue to green paper and glue to cutout looks wrong"; "Try to find more samples of hot glue on paper as well since materials matter".
@@ -4339,6 +4396,14 @@ Squeezed-out glue is a rounded roll with a steep front that meets the card at 30
 - 23 Dec, evening: (1) the pale bands beside a piece on hot glue were the piece's own glue (its glue-stick smears, `look.glue.mess`), found by switching off with one paper seed; a piece that lies on hot glue now has none of its own glue (`build.ts liesOnHot`). (2) The wall: the piece stood 0.15 mm above its glue because the mesh rounds the roll off into the place under its edge and the paper rested on that; it now rests where the press left its underside (`PressedGroup.under.gap`, `GlueMesh.rest`), the glue climbs at least half the side of paper that soaks (`free.ts`), and the photo keeps down only glue that is quite under the paper (`onGlue.ts pressed(..., true_)`), so the roll stands against the side. Measured in the final meshes at ten places along a wall (harness `&wall=x,y0,y1`). (3) Within 8 mm of hot glue a piece has no loose-edge lift and none of its own waves, further out (to 40 mm) a third (`build.ts hotNear`, `SheetSpec.free`; `scene3d/__tests__/hotNear.test.ts`). (4) A later piece that lies partly on a pressed piece is not pressed into the glue: the roll stays and carries it (`press.test.ts` "a third piece ..."; harness `&third=1`).
 - Not there: glue that stands over the paper's upper edge is drawn only as far as 0.25 mm in from the edge; a piece glued with its own hot glue (glue type of the piece) does not hold the pieces above it flat; the test for "a cell of hot glue inside the outline" is in 2 mm cells.
 - Not there: glue over the upper edge of the piece is not made (nothing is drawn on the piece); 2 of 55 places at the ends of a roll where the glue is lower than the paper's underside; the glue ends at the cells of the piece's mask (0.25 mm), not at its drawn outline; the piece is laid by the scene on the glue's top like on any glue, not at the press's own height and tilt, and stiff card hangs over the card beside the glue (today's glue does the same); the paper values are plain card for every paper so far (nothing hands in the real paper yet); not compared with real photos by me yet.
+- 25 Dec: in the code as described (`glue/hotSim/`; `press.test.ts` and `photoCut.test.ts` pass). No new look at pictures; the gaps above stand.
+
+**GLU-166 · Quick hot glue at once, the slow shape replaces it when it is ready** — *Met* (owner: none) · user
+
+While glue is added the quick shape is shown at once; after half a second of quiet the slow shapes are worked out in the background and replace the quick ones, in every view and not only in photos.
+- Source: owner, 23 Dec: "we can use the qick glue simulation for instant feedback while adding glue and the slow one can run in the background and replace the quick one when done".
+- Check: Lay a stroke and wait: the views change to the slow shape over about 0.4 s. A new stroke or undo stops the work. Nothing new is saved in the card.
+- Evidence: `app/src/glue/hotSim/cache.ts` (settleLayer, QUIET_MS, SETTLE_MS); `glue/hotSim/__tests__/settle.test.ts` 'the slow shape in the background (GLU-166)' (passes 25 Dec). Pieces pressed on the glue: GLU-167. That the two shapes agree is GLU-164, not met at Daycare.
 
 **GLU-164 · What one sees while working is what the photo shows (hot glue)** — *Not met* (owner: team/hot-glue) · deduced
 
@@ -6789,12 +6854,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Evidence: history design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. A History panel now exists (`app/src/ui/panels/HistoryPanel.tsx`; see DOC-246, DOC-247), but this row is not claimed as built by it.
 - Note: Also recorded as: "The History panel docks on the right, about 280 px wide and full height, overlays the viewport below 1100 px window width, lists steps newest first with the current step marked, updates live, and works in all six UI themes." Also recorded as: "The History side panel slides out as a notepad strip pulled from under the right panel (200 ms in, 160 ms out)." H2 also adds history-length and keep-photos controls (DOC-067). Replaces: history design's earlier panel placement (replaced by the H2 amendment).
 
-**DOC-071 · Hover previews a history step** — *Designed* (owner: build order: H2, W1) · user
+**DOC-071 · Hover previews a history step** — *Met* (owner: none) · user
 
 - Hovering over a history entry previews what the card looked like at that step.
 - Source: U018, 18 Dec.
 - Check: Hovering an entry shows a preview of that state without changing the card.
-- Evidence: history design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. A History panel now exists (`app/src/ui/panels/HistoryPanel.tsx`; see DOC-246, DOC-247), but this row is not claimed as built by it.
+- Evidence: built as DOC-246: resting on a step button shows a small picture of the card at that step and changes nothing (`ui/panels/historyPreview.ts`, `HistoryPanel.tsx`; test `ui/panels/__tests__/historyPreview.test.ts`; seen 21 Dec, see DOC-246).
 - Note: H2 also adds history-length and keep-photos controls (DOC-067).
 
 **DOC-072 · Hover 120 ms to preview** — *Designed* (owner: build order: H2, W1) · deduced
@@ -6853,27 +6918,27 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Evidence: history design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. A History panel now exists (`app/src/ui/panels/HistoryPanel.tsx`; see DOC-246, DOC-247), but this row is not claimed as built by it.
 - Note: H2 also adds history-length and keep-photos controls (DOC-067).
 
-**DOC-079 · Two editing modes** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · user
+**DOC-079 · Two editing modes** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · user
 
 - There are two editing modes: a standard mode and a persistent mode.
 - Source: U016, 18 Dec.
 - Check: A mode switch offers both modes.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 25 Dec: a card has three answers to "Moving a stuck piece" (leaves no mark, leaves a mark, not allowed): `app/src/state/mode.ts`, `ui/menus/ModeSwitch.tsx`. Tests: `state/__tests__/mode.test.ts`. Not looked at in the running program.
 - Note: The finished design uses three on-theme modes: Dry fit, Stuck down and For keeps. The design gives three modes: Dry fit (standard), Stuck down (persistent) and For keeps (the hardcore history mode of U019); see DOC-081.
 
-**DOC-080 · On-theme editing mode names** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · user
+**DOC-080 · On-theme editing mode names** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · user
 
 - The editing modes get better, on-theme names than 'standard' and 'persistent'.
 - Source: U016, 18 Dec. 'try to think of better, on theme, names'.
 - Check: The UI uses paper-craft names for the modes.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 25 Dec: the names Dry fit, Stuck down and For keeps are in the code only; on screen the three are now answers to "Moving a stuck piece" (`app/src/state/mode.ts`).
 
-**DOC-081 · Dry fit, Stuck down and For keeps** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-081 · Dry fit, Stuck down and For keeps** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - The three editing modes are named Dry fit, Stuck down and For keeps; their marks are called 'peel marks'; glue is described as wet, tacky or set (never 'Dry').
 - Source: Deduced from U016 (18 Dec); U019 (18 Dec); build order: build_plan D4; build-order decision 4; work log 7 §5 (markdesign); mark design §0, §1.1; mark design open questions Q5: The user asked for on-theme names; one vocabulary across designs avoids clashes (contact used 'Dry', marks used 'setting').
 - Check: Grep UI text: modes and glue states use only these words.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 25 Dec: the three modes exist (`app/src/state/mode.ts`), worded on screen as answers to a question, not by these names. The glue words were not audited.
 - Note: Pending implementation (markdesign M1-M5). Replaces: U016 working names 'Standard' and 'persistent'; Working names 'Dry fit' / 'Glued down' (work log 6 §1).; Working names 'Dry fit' / 'Glued down' in the mark design brief.
 - Note: 19 Dec (U071): new cards start in Dry fit (DOC-245).
 
@@ -6882,38 +6947,38 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - In persistent mode, changes leave marks: taking off or moving a piece leaves residue, like paint residue.
 - Source: U016, 18 Dec.
 - Check: In persistent mode, moving a glued piece leaves glue residue and torn fibres where it was; in standard mode it leaves nothing.
-- Evidence: mark design (design notes, not in repo). Started (not seen): model/peelMarks.ts peelMarksFor + state/peel.ts withPeels (called from store.updateProject): moving or deleting a glued piece adds Project.peels in the same undo step; Loose adds none. Tests: model/__tests__/peelMarks.test.ts, state/__tests__/peel.test.ts. Missing: no Dry fit / Stuck down mode (a piece counts as stuck when its own glue is not none), nothing is drawn, no look in the running app.
+- Evidence: 25 Dec: moving or deleting a glued piece adds peel marks in the same undo step (`app/src/state/peel.ts`, `model/peelMarks.ts`) and they are drawn (`render/peelBake.ts`, `render/peelDraw.ts`); "leaves no mark" adds none. Tests: `model/__tests__/peelMarks.test.ts`, `state/__tests__/peel.test.ts`.
 
-**DOC-083 · Marks can be switched on and off** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · user
+**DOC-083 · Marks can be switched on and off** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · user
 
 - The user can switch the marks feature on and off.
 - Source: U017, 18 Dec. 'this feature' = the marks of persistent mode.
 - Check: A toggle shows or hides marks.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 25 Dec: "leaves no mark" stops new marks (`app/src/state/peel.ts`). Marks already on the card stay visible.
 
-**DOC-084 · The mode is the marks switch** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-084 · The mode is the marks switch** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - The editing mode is the on/off switch for marks: Dry fit hides every peel mark and all wear on moved pieces, Stuck down and For keeps show them, switching never deletes mark data, and switching back shows identical marks.
 - Source: Deduced from mark design §1.2; mark design §6.2 E2; work log 6 §1 item 5 (markdesign ADDED REQUIREMENT): Serves U017 ('enable and disable this feature').
 - Check: E2: a Dry fit card is pixel-identical to the same card with its peel data removed; switching back reproduces identical marks.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 25 Dec: in "leaves no mark" no new mark is made (`app/src/state/peel.ts` peelsOfEdit). Missing: existing marks are not hidden.
 - Note: A separate 'show marks' switch was rejected as a confusing extra state.
 
-**DOC-085 · Marks can be turned on afterwards** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · user
+**DOC-085 · Marks can be turned on afterwards** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · user
 
 - Marks can be switched on after the fact, so earlier changes then show their marks too.
 - Source: U017, 18 Dec. 'also after the fact'. Needs the mark events to be recorded in both modes.
 - Check: Edit with marks off, then switch them on: marks for the earlier moves appear (with a choice of 'from now on' or 'everything since the card was started').
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 25 Dec: the answer "Yes, as if glued all along" replays the recorded loose moves (`app/src/state/moveRecorder.ts`, `ui/menus/ModeSwitch.tsx`; `state/__tests__/moveRecorder.test.ts`).
 
-**DOC-086 · Moves recorded in every mode** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-086 · Moves recorded in every mode** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Moves, lifts and removals are recorded in every mode, tagged with the mode they happened in, so marks can be turned on after the fact.
 - Source: Deduced from mark design §0, §1.2; mark design context ADDED REQUIREMENT; work log 6 §1 item 5: Serves U017 ('also after the fact').
 - Check: U14 recorder tests: a Dry fit move creates an event tagged 'd'.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 25 Dec: moves of loose pieces are recorded, at most 200 (`app/src/state/moveRecorder.ts`). Moves in the other modes make marks at once.
 
-**DOC-087 · Switching from Dry fit asks first** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-087 · Switching from Dry fit asks first** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Switching from Dry fit to a marks mode when dry-fit moves exist asks 'No, start from here' (default), 'Yes, as if glued all along · N marks' or 'Keep dry fitting', and hovering 'Yes' previews the marks.
 - Source: Deduced from mark design §1.5: Serves U017 ('after the fact').
@@ -6936,19 +7001,19 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: E3: the checkbox hides and restores the dry-fit marks.
 - Evidence: the move recorder (DOC-087, state/moveRecorder.ts) is the data side. Built: Project.dryFitMoves (docForWrite writes the recorder's moves, normalizeDryFitMoves validates/caps 200, unpackProject seeds the recorder), 'Count the dry-fit moves too' checkbox in the confirm dialog (default off), button shows '(N moves)'; tests dryFitPersist.test.ts (seen: no). Not built: the checkbox in a Peel marks section that flips the choice later; hover preview.
 
-**DOC-090 · Mode stored per card** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-090 · Mode stored per card** — *Met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - The editing mode is stored per card, and an app preference 'New cards start in' (Dry fit, Stuck down or For keeps) defaults to Dry fit.
 - Source: Deduced from mark design §1.3; mark design open questions Q10: Serves U016; an app-wide mode would silently change old cards.
 - Check: Reopening a card restores its mode; a new card follows the preference.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 25 Dec: `Project.editMode` is saved with the card and "New cards start in" is an app setting, "leaves no mark" by default (`app/src/state/mode.ts`, `ui/dialogs/NewProjectDialog.tsx`; `state/__tests__/mode.test.ts`). Code and tests; not looked at in the running program.
 
-**DOC-091 · Mode changes are undoable** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-091 · Mode changes are undoable** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Switching mode, counting dry-fit moves, tidying and hiding marks are undoable labelled steps, and a strength-slider drag coalesces into one step.
 - Source: Deduced from mark design §0 Undo steps; mark design §5.4: Serves U017 ('exports, undo and saved history follow the switch').
 - Check: History panel shows 'Stuck down', 'Tidy peel marks', 'Peel marks strength' as single steps.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 25 Dec: changing the answer is a labelled undo step (`app/src/ui/menus/ModeSwitch.tsx`). There is no tidying, hiding or strength slider to undo.
 
 **DOC-092 · Editing-mode switch controls** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
@@ -6965,12 +7030,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: U14: move → peel → hand → Stick down; edits in hand create no events.
 - Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
 
-**DOC-094 · Which edits peel, replace or are free** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-094 · Which edits peel, replace or are free** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Moving, nudging, rotating, restacking over an overlap, changing the glue and removing a stuck piece peel it; scaling, flipping, re-cutting and changing paper, shape or lettering replace it (peel the old piece, stick a new one); name, lock, visibility, opacity, height, glue pressure, style and maker changes are free.
 - Source: Deduced from mark design §2.1 classification: Serves U016 ('taking off and moving something leaves marks') and the contact design's note that resizing a glued piece is a new print and cut.
 - Check: U3 classification tests (flip → replace, pressure free, evenness → reglue, maker free).
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 25 Dec: moving, turning, flipping, resizing beyond the free band and removing a glued piece leave marks; small resizes and free edits do not (`app/src/model/peelMarks.ts` liftedBy). Missing: the split between peeling and replacing.
 - Note: Resizing inside the 13 % band is free, not a replace (CUT-082).
 
 **DOC-095 · Stuck pieces need a firmer drag** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
@@ -7134,19 +7199,19 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: C4 against the dark tide-line stamp ghost.
 - Evidence: mark design (design notes, not in repo). Started (not seen): residue bakes a darker tide line along its edge (about 1.5 mm, up to 2.9x the interior); not measured against the 1.4-2.4x bar.
 
-**DOC-118 · Peeling from coated bases** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-118 · Peeling from coated bases** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - On coated bases a glue stick lifts ≥ 90 % clean (gloss ghost only), while cured PVA picks the coating off over ≥ 50 % of the area as crisp white flakes.
 - Source: Deduced from mark design §2.4 rows; mark design §6.3 C6, C6b: Serves U016 (marks depend on the papers involved).
 - Check: C6/C6b against the price-sticker-on-coated-cover photo.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 25 Dec: coated or stiff paper loses least fibre (`app/src/model/peelMarks.ts`). Missing: picking of the coating.
 
-**DOC-119 · Torn remnants are fibrous** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-119 · Torn remnants are fibrous** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Remnants and torn bits left behind are fibrous (coverage 0.4-0.85) with hard ragged edges 0.1-0.5 mm, a white core rim and whiskers, in the piece's own face colours.
 - Source: Deduced from mark design §2.4.3 deposits; mark design §6.3 C7: Quality bar for U016.
 - Check: C7 against the album-remnant and poster-tear photos.
-- Evidence: mark design (design notes, not in repo). Missing: no remnants on the piece that was lifted; only the base card shows marks.
+- Evidence: 25 Dec: torn places have fibrous fringes and whiskers (`app/src/render/peelBake.ts`). Missing: remnants in the piece's own colours.
 
 **DOC-120 · Lifting tape corners** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
@@ -7201,12 +7266,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
 - Note: build-order decision 10 quotes W\* 2.5-10 mm; the review-checked research gives 5-20 mm nominal (3-30 mm range). Also recorded as: "Strips narrower than about 5-20 mm tear through instead of peeling, and torn flaps taper at 8-25°."
 
-**DOC-127 · Peel tears form tongues** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-127 · Peel tears form tongues** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - A flap torn while peeled narrows into a triangular tongue: half-angle 8-25° on printer paper at a 90° peel (wider with stronger glue, narrower with weak or wet glue) and length within ±30 % of W/(2·tan θ) (31-52 mm for a 20 mm piece); the piece gets a V-notch and the base keeps the complementary island with torn fringes.
 - Source: Deduced from U016 (18 Dec); U023 (18 Dec); `PAPER_MECHANICS.md` §9, §12 change 12; insights_marks M4 (research notes, not in repo); insights_motion U2 (research notes, not in repo); build order: wave-1 M1 brief insight M4: Kruglova 2011 tapering tear; replaces blob-shaped torn regions.
 - Check: M4 gate on seeded trials.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 25 Dec: torn islands are longer along the pull than across it (`app/src/render/peelBake.ts`).
 
 **DOC-128 · Peel mixed-failure zone** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
@@ -8338,6 +8403,28 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: 22 Dec. The owner's answer to the sewing experiment: "Yes, sew lines, words and buttons, and pieces instead of glue".
 - Check: `app/src/craftbox/__tests__/stitches.test.ts`; sew a heart, a word and a button.
 - Evidence: `app/src/craftbox/` (stitches, thread, sewn). Missing: nothing sewn in real paper to compare; a sewn piece's edges barely lift.
+
+**DOC-290 · Poke holes through the card and what is glued on it** — *Partly met* · user
+
+- Holes, the third choice of the Cut tool (key O): Pin, Awl, Pencil, Hole punch, one size. A click makes a hole, a drag a row. It goes through the pieces that lie there and through the card; what lies behind shows (table, cutting mat, inside page). Design: docs/HOLES.md.
+- A hole belongs to the sheet it is in: it moves, turns, is copied and deleted with it. "Take away" removes single holes; undo works on every step.
+- Shown in Standard, saved pictures, PDF, 3D paper and photos.
+- Source: owner, 25 Dec 2026: "And I want to be able to puncture holes. How clean the hole is depends on skill".
+- Check: `app/src/holes/__tests__/{make,through,mesh}.test.ts`; `node tests/holes/holeTool.mjs` (a first-time user's way through the tool); pictures with `node tests/holes/holePics.mjs`.
+- Evidence: `app/src/holes/`, `app/src/build/{pokePiece,tapeHoles}.ts`, `app/src/render/holeCard.ts`, `app/src/ui/viewport/holeTool.ts`. Missing: the punched dot does not fall on the desk; in 3D paper and photos the collar is painted, not bent; in 3D paper and photos of one page of a card that opens the table shows in the hole, not the inside page (the tool says so); no real close-up of an awl's hole to compare with.
+
+**SKL-075 · Skill decides how clean a hole is** — *Met* · user
+
+- Roundness, size, tears, flaps, a second try beside the first, and the spacing and line of a row. God-like is exact. No level locks a tool. The skill is kept with the hole.
+- Source: owner, 25 Dec 2026 (as above).
+- Check: `app/src/holes/__tests__/shape.test.ts` (cleaner with every level, exact at God-like) and `make.test.ts` (the row).
+- Evidence: `app/src/holes/{shape,make}.ts`.
+
+**NFR-158 · Holes are kept for later versions, and cost nothing when there are none** — *Met* · deduced
+
+- `pokes` is versioned; the outline of version 1 is pinned by a test and a saved card with holes is in the samples test. A card without holes draws the same bytes as before.
+- Source: Deduced from "cards they save must open in every later version".
+- Check: `app/src/project/__tests__/samples.test.ts` (holes-v1.gluesday), `app/src/holes/__tests__/shape.test.ts`; `tests/zoom/identity.mjs --capture` before and after: 25 Dec, the same file byte for byte.
 
 **DOC-284 · Pictures made of pin holes that shine by candlelight** — *Partly met* · user
 
@@ -10254,6 +10341,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Source: Deduced from mechresearch brief constraints (research notes, not in repo); insights_render C2 (research notes, not in repo); `RENDER_REALISM.md` §0: Realism additions must not cost interactivity.
 - Check: Perf scene median frame time recorded per wave; demo card ≤16.7 ms.
 - Evidence: `app/src/harness/scenes/render.ts:659` (perf scene); build plan (design notes, not in repo) §7 step 7. Missing: 60 fps on the demo card has never been measured (audit 20 Dec: no frame-rate test or recorded number exists). Measured 20 Dec by `app/tests/budget/budget.mjs`: a static redraw of the demo card is a median 1.5 ms, p95 3.5 ms (budget 16.7 ms), a redraw with the view nudged 0.4 ms (pan mode, probably reuses the last render and only presents, so it is no proof of a full re-render); headless, one machine, real RTX 3080 via ANGLE/D3D11, no interaction, no 30-piece card. Not a measured 60 fps while editing. 21 Dec (`prod.mjs`, production build, 30-piece card, see NFR-085): static redraw median 1.5 ms, forced full re-render median 16.0 ms (p95 18.5 ms, max 18.5), GPU time of that full re-render median 7.0 ms; the full re-render is just ABOVE 16.7 ms at p95, so a content change that redraws everything may drop a frame (static and pan redraws are far under). Still no interactive-editing measurement. 21 Dec follow-up (investigated, NO render-path change): the 16.0/18.5 ms (and 11.9/14.7 ms) were the GPU power-state ramp, not the renderer. Over 20 samples the first ~15 forced frames after idle run 13-17 ms (CPU submit flat at 4.2-4.8 ms throughout; wall time falls 14 -> 9 -> 7 ms over ~200 ms) and set the p95 and often the median. `prod.mjs` now discards a 40-frame warm-up, takes 100 steady samples and reports the first 15 frames separately. 6 runs, steady state: median 7.0-7.2 ms, p95 7.9-9.6 ms, max 8.5-10.4 ms; CPU submit median 4.2 ms, p95 4.9-6.3 ms; GPU full frame 5.6 ms; first 15 frames after idle: median 9.5-14.9 ms, max 15.5-18.3 ms (hardware ramp, the one case still above 16.7 ms on its first frames). Per-piece CPU is 4.15 ms / 78 pieces (drawScene 4.3 ms, runCapture 0.18 ms); copies are already bbox-limited, so no culling or uniform caching was warranted. identity 175/175 and compilebench ok unchanged.
+- 25 Dec 2026 (owner: "Start performance optimizing", "It was slow on my arm pc"): only the piece that changes and what lies over it is drawn again; what lies under it is kept as a picture and put back bit for bit (`app/src/render/under.ts`, `Renderer.ts` planUnder). Check: `app/tests/zoom/under.mjs`, in software, four cards, whole and close up, with a control. Built program, RTX 3080, screen scaling 2, median per picture: moving a piece 8.7 to 4.7 ms processor, 11.4 to 8.6 ms graphics; the letters panel 740 to 220 ms of script. The numbers from the owner's ARM computer are still to come. Memory for it: all targets together up to 512 MB for a moment (200 before; owner: "I think it's too strict. It really hinders complicated cards with a lot going on in them", and "We still want to optimize the application though": the limits at rest, 150 MB, and for one target, 140 MB, stay), given back 2.5 s after the last change.
 - Note: Perf scene re-run after render changes.
 
 **NFR-087 · Glue map under 100 ms** — *Partly met* (owner: build order: tests-gates) · deduced
@@ -11539,3 +11627,47 @@ Carried by: version 1.0.0 (tag v1.0.0), NFR-156, DOC-288.
 > Can you add a "send error report" button as well
 
 Carried by: UI-124.
+
+## Rows from team/next-fixes, 25 Dec (numbers to be given)
+
+**DOC-289 · The crash note says what was lost** — *Met* · deduced
+
+- A change made after the last save or automatic copy is not called saved.
+- Source: backlog, next version after 1.0.0.
+- Check: the note's words for a crash with and without a later change.
+- Evidence: `ui/diag/__tests__/diagUi.test.ts`, `diag/__tests__/stepMarker.test.ts`. Not walked through with a real crash.
+
+**CUT-205 · A drawn colour inside a black line stays its colour** — *Met* · deduced
+
+- "Turn a drawing into paper": the soft edge of a thick black outline is not a second pen.
+- Source: backlog (seen 24 Dec).
+- Check: a yellow sun in a thick black outline gives one yellow piece.
+- Evidence: `drawing/__tests__/vectorize.test.ts`.
+
+**NFR-157 · A set-up without AI is asked again, once** — *Partly met* · deduced
+
+- start.bat asks an ARM or NVIDIA computer whose helper has no AI whether to add it, once; start.bat -Ai asks again.
+- Source: found with pull request 1.
+- Check: start.ps1 with stand-ins for Python and the answer.
+- Evidence: dry run, 25 Dec. The real install is not tried.
+
+**RND-187 · The tape date stamp fits a tall card** — *Met* · deduced
+
+- On a card taller than 4:3 the VHS date stamp is no larger than a 4:3 picture of that width makes it. Tapes saved before keep their size.
+- Source: backlog ("VHS date stamp too large at the default", RND-095).
+- Check: stamp width against card width on a tall card, and a stored tape without the mark.
+- Evidence: `render/__tests__/osd.test.ts`; seen in a headless VHS render of a tall card, 25 Dec (stamp about 0.31 of the width).
+
+**UI-125 · The mode switch answers to arrow keys** — *Met* · deduced
+
+- Arrow keys walk the three answers of "Moving a stuck piece"; Enter or Space picks one; the keys do not move the selected piece.
+- Source: UI-14.
+- Check: focus and the card after arrow keys.
+- Evidence: headless walk on the demo card, 25 Dec: two ArrowRight moved the focus and left the card as it was, Enter picked.
+
+**UI-126 · Unwanted parts of a selection go with one click** — *Met* · user
+
+- On the cutting mat a plain click outside the selection adds what is there; a click on a selected part takes away that part and nothing else. A loose bit goes at once, without the AI. For the rest the AI is asked about that one click alone; the smallest outline it is fairly sure of is cut out, never more than half of the selection. Where it sees only the whole thing, nothing is taken away and the note names the eraser. Each is one undo step, and the note has an Undo button.
+- Source: owner, 25 Dec: "Can you work a bit on the UI to make it easier to modify the selection and remove unwanted parts?"
+- Check: select a subject in a photo, click a selected part: more than half stays, nothing is added, Ctrl+Z gives it back.
+- Evidence: 25 Dec, `tests/ui/matclicks.mjs` (pretend AI) at 1280 x 720 and 1024 x 700, and `tests/ui/matreal.mjs` with the real AI on the five sample photos, all passed; `ai/maskOps.test.ts`. Not good yet: a part of a person or an animal is often not seen as a part, so the eraser is needed there.

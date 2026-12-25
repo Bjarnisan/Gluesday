@@ -505,6 +505,7 @@ void main() {
   }
 
   // ---------------- glue under the paper: streak bumps + cockle ----------------
+  float matt = 0.0;
   if (u_hasGlue > 0.5) {
     vec2 uv = v_tex / u_texSize;
     // (a) the glue film telegraphs through the paper: the paper bridges it, so sample it blurred
@@ -544,6 +545,17 @@ void main() {
     }
     // dried glitter glue shrinks and pulls thin paper toward the glitter side: a broad, gentle tilt rising to the glued rim
     // and a slight lift (reuses g0/gx/gy; capped slope; u_gCurl = 0 skips it exactly)
+    // below 0 (pieces made from now on): the sheet's own edges and corners rise toward the thick glue, with a soft shade
+    // under the turn and nothing across the sheet. The distance is read blurred (~2 mm), so no mitre fold shows at corners
+    if (u_gCurl < 0.0) {
+      float cl = max(lodF, log2(2.0 / mmPerTex)), cs = 3.0 / mmPerTex;
+      vec3 et = vec3(textureLod(u_fields, uv, cl).r, textureLod(u_fields, uv + vec2(cs / u_texSize.x, 0.0), cl).r, textureLod(u_fields, uv + vec2(0.0, cs / u_texSize.y), cl).r) * mmPerTex;
+      vec3 ct = clamp(1.0 - et / 9.0, 0.0, 1.0);
+      vec3 ch = ct * ct * min(2.6, -8.0 * u_gCurl);
+      grad += vec2(ch.y - ch.x, ch.z - ch.x) / 3.0;
+      hgt += ch.x;
+      col *= 1.0 + 2.2 * u_gCurl * ct.x * ct.x * (1.0 - ct.x);
+    }
     if (u_gCurl > 0.0) {
       vec2 cu = vec2(gx - g0, gy - g0) / (gs * mmPerTex) * (4.0 * u_gCurl);
       grad += cu * min(1.0, 1.5 / max(length(cu), 1e-4));
@@ -568,6 +580,11 @@ void main() {
     }
     // glossy paper slid on wet glue: a bright glossy squeeze-out smear along one (per-piece) side's edge (reuses w0 and nOut;
     // u_slide = 0 skips it exactly)
+    // below 0: at most a thin film of glue along that side, which dries matt on the gloss: no pale band, no tint
+    if (u_slide < 0.0) {
+      matt = smoothstep(0.0, 0.7, dot(nOut, normalize(vec2(sin(u_seedOff.x), cos(u_seedOff.y))))) * smoothstep(1.8, 0.4, e + 0.5 * sin(dot(pmm, vec2(0.9, 1.3)) + u_seedOff.x)) * clamp(w0 * 3.0, 0.0, 1.0) * min(1.0, -u_slide * 1.5);
+      col *= 1.0 - 0.02 * matt;
+    }
     if (u_slide > 0.0) {
       float sq = smoothstep(0.0, 0.7, dot(nOut, normalize(vec2(sin(u_seedOff.x), cos(u_seedOff.y))))) * smoothstep(4.0, 0.0, e) * clamp(w0 * 3.0, 0.0, 1.0) * u_slide;
       hgt += sq * 0.35;
@@ -824,7 +841,7 @@ void main() {
   N = normalize(N + vec3(nOutC * bevel, 0.0));
   float hTop = u_baseH + u_thick + hgt;
   vec3 P = vec3(v_canvas / u_pxPerMm, hTop);
-  float gloss = u_gloss * (1.0 - flap * 0.85);
+  float gloss = u_gloss * (1.0 - flap * 0.85) * (1.0 - 0.6 * matt);
   gloss *= 1.0 + (pf.f - 0.5) * 2.0 * u_surfA2.z;                   // coated stock: gloss mottle follows formation
   gloss = max(gloss, sheen * 0.25);
   // coating orange peel / pebble tilts only the specular normal; peel finer than a pixel widens the

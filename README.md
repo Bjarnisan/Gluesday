@@ -21,7 +21,7 @@ For Windows 10 or 11 with Microsoft Edge.
 3. Double-click **`start.bat`** in the new `Gluesday` folder. The first start sets everything up and takes some minutes. It asks
    before it installs Node.js or Python.
 
-The AI part (cut a photo out by clicking it, make pictures) needs an NVIDIA graphics card. Without one, everything else works.
+The AI part (cut a photo out by clicking it, make pictures) needs an NVIDIA graphics card; a Windows ARM computer can have the cut-out alone, on the processor. Without either, everything else works. It is asked once; `.\start.ps1 -Ai` asks again.
 
 **To update**, double-click **`update.bat`**. Cards saved with version 1.0.0 or later open in every later version.
 
@@ -34,7 +34,7 @@ crash or if you closed it without saving. That copy is in the browser on this co
 - Double-click **`start.bat`**, or run in PowerShell:
 
   ```powershell
-  .\start.ps1 [-Rebuild] [-Restart] [-NoBrowser]
+  .\start.ps1 [-Rebuild] [-Restart] [-NoBrowser] [-Ai]
   ```
 
   | Option | What it does |
@@ -43,6 +43,7 @@ crash or if you closed it without saving. That copy is in the browser on this co
   | `-Rebuild` | Rebuilds the app even if `app\dist` exists |
   | `-Restart` | Restarts a backend that is already running |
   | `-NoBrowser` | Only starts the backend (open http://127.0.0.1:8765/ yourself) |
+  | `-Ai` | Asks again about the AI part, if it is not installed |
 
 - What the first start sets up, and the AI models, are described in [`backend/README.md`](backend/README.md).
   Without the AI part the app still works; the AI buttons stay disabled.

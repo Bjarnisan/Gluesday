@@ -49,6 +49,8 @@ export interface TapeSpec {
   bubbles: [number, number, number, number][];
   /** 0 glossy .. 1 matte (clear tape: glossy vs "magic" frosted). */
   matte: number;
+  /** Clear tape: how much was never rubbed down and lies loose, milky (tapeSkill tapeLoose; absent = none). */
+  loose?: number;
   /** Skill (glue/tapeSkill.ts): torn-end raggedness multiplier (1 = the plain look), scissors cut wobble (mm). The long edges never change: tape comes off a roll at one width. */
   tear?: number;
   waver?: number;

@@ -404,6 +404,14 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
   picture use `STEADY`, the middle.
 - **Guard.** `craftbox/__tests__/pins.test.ts`.
 
+### Poked holes
+
+The Holes tool (under Cut; `ui/viewport/holeTool.ts`, `ui/panels/HoleFlyout.tsx`) opens the paper; the pin holes above only let light through.
+All of it is in `docs/HOLES.md`. In short: `model/pokes.ts` is what is saved (`pokes` of the card, of a page and of a layer), `holes/make.ts`
+says where a hand of some skill pokes and through what, `holes/shape.ts` makes the outline and `holes/stamp.ts` the picture of the rim.
+`Engine.asDrawn` joins the holes of the card to its `burn` (`holes/drawn.ts`, never saved), so whatever looks through a burnt hole looks
+through these. Code that means fire itself (char, thin rims, curl) must ask `fireOf(burn)`, not `burn`.
+
 ### Glitter and stickers
 
 - **Glitter.** A `glitter` layer is a deposit poured on glue and blown (`glitter/model.ts`, `actions.ts`; the
@@ -589,7 +597,7 @@ that is stored (`look.cut.skill`, the cutting mat) is a ladder value from 0 to 1
 | Magic wand | `app/src/ai/wand.worker.ts`, `ai/wand.ts` | The cutting mat's magic wand (the picture is sent once, each click only sends a point) | Main thread |
 | UI textures | `app/src/ui/theme/textures.worker.ts`, `textures.ts`, `textureGen.ts` | Procedural paper, desk and tape textures of the UI themes | Main thread |
 
-The **piece worker pool** has min(4, hardwareConcurrency - 1) module workers, spawned lazily. Each runs one job at a
+The **piece worker pool** has min(4, hardwareConcurrency - 1) module workers (half the cores, at most 8, on processors with ten or more), spawned lazily. Each runs one job at a
 time from a central priority queue (previews first; cancelled jobs never start). Pictures and masks are sent once per
 worker and cached there (LRU); idle workers prefer jobs whose resources they already hold. Large arrays travel as
 transferables. Sources (fonts, shapes, Canvas2D fills) are always made on the main thread. Two kinds of job need two

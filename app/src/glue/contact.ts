@@ -90,6 +90,20 @@ export function pressingWetScale(look: PieceLook): number {
 }
 
 /**
+ * How much the unglued edges and corners of a piece stand up (the 'Lifted edges' value, 0..1) after its pressing (GLU-035).
+ * Unchanged when pressing is absent or the maker's own, for a loose piece, and for a card saved before pressing moved the
+ * edges (no pressingV). Pressed less than the maker would, they stand up more; pressed all the way, they lie flat.
+ */
+export function pressedLift(look: PieceLook): number {
+  const { pressing, pressingV, lift, type } = look.glue;
+  const own = clamp01(lift);
+  if (pressingV !== 2 || typeof pressing !== 'number' || !Number.isFinite(pressing) || type === 'none') return own;
+  const dp = defaultPressing(look.cut.skill), p = clamp01(pressing);
+  if (p < dp) return own + (1 - own) * 0.85 * ((dp - p) / dp);
+  return p > dp ? own * (1 - (p - dp) / (1 - dp)) : own;
+}
+
+/**
  * How far (mm) the unglued stretches of a piece stand off the card because the contact left an air gap (GLU-035): the air
  * gap fraction times how much the paper wants to lift (the Lifted edges slider) and how limp it is. 0 for no glue. Not
  * used by bigSheetBow (it would move outputs at the default skills); for the later glue-build stage.

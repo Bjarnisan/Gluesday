@@ -84,6 +84,18 @@ describe('a drawing becomes pieces', () => {
     expect(chosen(d, { ...DEFAULT_CHOICES, penLines: false }).map((c) => c.item.kind)).toEqual(['fill']);
   });
 
+  it('a yellow sun in a thick black outline is one yellow piece, not a dark one', () => {
+    // coloured right up to the line: between yellow and black the photo has a dark brown edge
+    const disc = Array.from({ length: 21 }, (_, k) => {
+      const y = -80 + 8 * k, x = Math.sqrt(88 * 88 - y * y) * (k % 2 ? 1 : -1);
+      return [[350 - x, 250 + y], [350 + x, 250 + y]] as Pt[];
+    }).flat();
+    const d = read(sheet([{ pts: disc, rgb: [250, 225, 30], r: 8 }, { pts: ring(350, 250, 90, 90), rgb: BLACK, r: 11 }]));
+    const fills = d.items.filter((i) => i.kind === 'fill' && i.only !== 'lines');
+    expect(fills.map((i) => i.ink)).toEqual(['yellow']);
+    expect(d.items.some((i) => i.kind === 'line' && i.ink === 'black')).toBe(true);
+  }, 30_000);
+
   it('reads the same through uneven light and a shadow, and on lined paper', () => {
     const strokes = [{ pts: ring(250, 240, 90, 90), rgb: ORANGE }, { pts: scribble(430, 180, 560, 300), rgb: BLUE }];
     const shadow = (x: number, y: number) => (1 - (0.3 * x) / W) * (Math.hypot(x, y - H) < 330 ? 0.6 : 1);

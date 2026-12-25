@@ -8,6 +8,8 @@ import { create } from 'zustand';
 import type { CraftKind, GlueTypeId, RGB, StitchKind, TapeKind } from '../../model/types';
 import { DEFAULT_GLITTER_INK, GLITTER_AMOUNT_DEFAULT, GLITTER_STREAM_DEFAULT_MM, MIX_SHARE_OFF, type GlitterSize, type GlitterStrength } from '../../glitter/model';
 import type { GlitterStep } from '../../glitter/text';
+import type { PokeTool } from '../../model/pokes';
+import { GAP_MM } from '../../holes/make';
 import { TISSUE_YELLOW } from '../../model/candle';
 
 export interface ToolPrefs {
@@ -55,6 +57,11 @@ export interface ToolPrefs {
   pinClose: number;
   pinThrough: boolean;
   pinWord: string;
+  /** The Holes tool: what is in hand, the size last used of each, the paper left between two holes of a row (mm), or holes are taken away. */
+  holeKind: PokeTool;
+  holeSizes: Partial<Record<PokeTool, number>>;
+  holeGapMm: number;
+  holeAway: boolean;
   set(patch: Partial<Omit<ToolPrefs, 'set'>>): void;
 }
 
@@ -75,6 +82,10 @@ export const useToolPrefs = create<ToolPrefs>((set) => ({
   pinClose: CLOSE_DEFAULT,
   pinThrough: false,
   pinWord: '',
+  holeKind: 'awl',
+  holeSizes: {},
+  holeGapMm: GAP_MM.start,
+  holeAway: false,
   handCursors: true,
   glitterInk: DEFAULT_GLITTER_INK,
   glitterSize: 'fine',

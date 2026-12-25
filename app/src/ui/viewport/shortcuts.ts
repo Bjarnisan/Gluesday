@@ -21,7 +21,7 @@ import { useMenuUi } from '../menus/menuStore';
 import { LEVEL_KEY } from '../level/wording';
 import { blowGlitter } from '../../glitter/actions';
 
-const TOOL_KEYS: Record<string, ToolId> = { v: 'select', h: 'pan', t: 'text', s: 'shape', l: 'lasso', p: 'tape', g: 'glue', j: 'glitter', c: 'craft' };
+const TOOL_KEYS: Record<string, ToolId> = { v: 'select', h: 'pan', t: 'text', s: 'shape', l: 'lasso', p: 'tape', g: 'glue', j: 'glitter', c: 'craft', o: 'hole' };
 
 export const TOOL_HINTS: Record<ToolId, string> = {
   // short on purpose: it is read on one line of the status bar. Groups, Alt and Shift are in Help > How to make a card (AboutDialog KEYS)
@@ -34,6 +34,7 @@ export const TOOL_HINTS: Record<ToolId, string> = {
   glue: 'Glue brush: paint glue smears. Brush size and kind of glue are next to the tool.',
   glitter: 'Glitter: paint glue, pour glitter on it, then blow the loose glitter off towards the top (press B).',
   craft: 'Craft box: click to stick on a button or eyes, drag to lay yarn or cotton wool. Pick the thing in the flyout.',
+  hole: 'Holes: click for one hole, drag for a row. They go through the pieces and the card.',
 };
 
 /** Typing into a text field: no single-key shortcuts. */

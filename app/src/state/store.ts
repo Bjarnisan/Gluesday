@@ -31,7 +31,8 @@ export type ToolId =
   | 'tape' // drag to place tape
   | 'glue' // paint glue smears
   | 'glitter'
-  | 'craft'; // glue, pour glitter, blow the loose flakes off (key J)
+  | 'craft' // glue, pour glitter, blow the loose flakes off (key J)
+  | 'hole'; // poke holes through the card and its pieces (key O)
 
 export type DialogId =
   | null

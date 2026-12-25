@@ -24,6 +24,8 @@ export type Preview =
   | { kind: 'tape'; a: Vec2; b: Vec2; widthPx: number; color: string }
   /** The glitter stream while it is poured: the drag (canvas px), the stream's width (canvas px), the glitter colour. */
   | { kind: 'pour'; points: Vec2[]; widthPx: number; color: string }
+  /** Where the holes of this drag will be (canvas px). */
+  | { kind: 'holes'; points: Vec2[]; radiusPx: number }
   | null;
 
 export interface OverlayProps {
@@ -456,6 +458,8 @@ function OverlayImpl(props: OverlayProps) {
         <circle className="vp-pour-spot" cx={pts[0][0]} cy={pts[0][1]} r={w / 2} style={{ fill: preview.color }} />
       );
   }
+
+  if (preview?.kind === 'holes') pv = <g className="vp-holes">{preview.points.map(S).map((q, i) => <circle key={i} cx={q[0]} cy={q[1]} r={Math.max(1.5, preview.radiusPx * zoom)} />)}</g>;
 
   let brush: ReactNode = null;
   if (props.brush) {

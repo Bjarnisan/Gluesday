@@ -1,8 +1,8 @@
-﻿/**
+/**
  * Sticker section (GLU-128): turns an image or shape piece into a die-cut sticker (printed border, white or clear backing, cut
  * by a machine). Section level "all" (its settings are "more"): a beginner never meets it. Border width: right = wider border.
  */
-import type { ImageLayer, ShapeLayer } from '../../model/types';
+import type { ImageLayer, ShapeLayer, TextLayer } from '../../model/types';
 import { DEFAULT_STICKER, STICKER_OUTLINE_MAX_MM, type StickerAttr } from '../../model/sticker';
 import { Slider, Toggle } from '../kit';
 import { Section } from './controls';
@@ -24,7 +24,7 @@ export function setSticker(layerId: string, next: StickerAttr | undefined, label
   );
 }
 
-export function StickerSection(props: { layer: ImageLayer | ShapeLayer }) {
+export function StickerSection(props: { layer: ImageLayer | ShapeLayer | TextLayer }) {
   const { layer } = props;
   const s = layer.sticker;
   const change = (patch: Partial<StickerAttr>, label: string, coalesce?: string) => setSticker(layer.id, { ...(s ?? DEFAULT_STICKER), ...patch }, label, coalesce);
@@ -34,7 +34,7 @@ export function StickerSection(props: { layer: ImageLayer | ShapeLayer }) {
         <Toggle
           label="Die-cut sticker"
           checked={!!s}
-          hint="Print this piece as a vinyl sticker with a border, cut out by a machine (clean edges at every skill)"
+          hint={layer.kind === 'text' ? 'Print every letter as its own vinyl sticker with a border, cut out by a machine (clean edges at every skill)' : 'Print this piece as a vinyl sticker with a border, cut out by a machine (clean edges at every skill)'}
           onChange={(on) => setSticker(layer.id, on ? { ...DEFAULT_STICKER } : undefined, on ? 'Make sticker' : 'Remove sticker')}
         />
       </Setting>

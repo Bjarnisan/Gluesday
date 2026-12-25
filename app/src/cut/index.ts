@@ -32,7 +32,8 @@ import { cutTimings, lap, now, skillTable } from './context';
 import { findCrossings, scissorsCutPlan } from './scissors';
 import { nearestOnRing } from './snips';
 import { safetyNet } from './net';
-import { knifeCutPiece } from './knife';
+import { knifeCutPiece, slipCalm } from './knife';
+import { snipSmallHoles } from './snipHoles';
 import { tornCut } from './torn';
 import { burnedCut } from './burned';
 import { foldedCut } from './folded';
@@ -147,6 +148,7 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
     lineRings = plan ? plan.rings.map((R) => R.pts) : [];
   } else {
     const rp = regionParams(tool, skill, rough, marginMm, cut.fillHoles, featureMm, { ladder, physics: sk.physics });
+    if (tool === 'knife' && cut.v === 2) rp.unevenMm *= slipCalm(ladder);
     ({ rings: lineRings, outside } = idealRegion(src, pxPerMm, { marginMm, seed, params: rp, bounds: sb }));
   }
   const t1 = now();
@@ -216,6 +218,7 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
   if (tool !== 'scissors') settleSlits(res);
   safetyNet(res, lineRings, tool, ladder, marginMm, pxPerMm);
   if (tool === 'scissors' || tool === 'pinking' || tool === 'deckle') handlingCreases(res, ctx);
+  if (tool === 'scissors' && cut.v === 2 && !src.lettering) snipSmallHoles(res, lineRings, src.outline, pxPerMm, seed, ladder);
   res.meta = { skill: ladder, ladder, r: skill, seed: seed % 100000, ...(res.meta ?? {}) };
   lastCutTimings.tool = now() - t1;
   return res;

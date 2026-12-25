@@ -49,7 +49,7 @@ export const CAPTURE_DRAWN: ReadonlySet<string> = new Set([
   'film.lightLeak', 'film.crossProcess', 'film.stamp', 'film.instant',
   // composite looks (shaders/screenLook.ts). Left out, so the UI hides them: vhs.sharpening, vhs.tape, crt.signal,
   // crt.refreshBand, retro.surround, render.light / depthOfField / focus, antique.border
-  'vhs.wear', 'vhs.colourBleed', 'vhs.tracking', 'vhs.stamp', 'vhs.system', 'vhs.stampCorner', 'vhs.stampScale', 'vhs.playOsd', 'vhs.recOsd', 'vhs.animate',
+  'vhs.wear', 'vhs.colourBleed', 'vhs.tracking', 'vhs.stamp', 'vhs.system', 'vhs.stampCorner', 'vhs.stampScale', 'vhs.stampFit', 'vhs.playOsd', 'vhs.recOsd', 'vhs.animate',
   'crt.screen', 'crt.scanlines', 'crt.mask', 'crt.curvature', 'crt.glow', 'crt.reflections',
   'retro.variant', 'retro.resolution', 'retro.palette', 'retro.dither', 'retro.ditherAmount', 'retro.outlines', 'retro.pixelShape', 'retro.light',
   'render.variant', 'render.backdrop', 'render.backdropColour', 'render.cleanliness',

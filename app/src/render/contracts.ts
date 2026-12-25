@@ -250,6 +250,9 @@ export interface GluePassApi {
   /** After all layers: the soft rise of the pieces that lie on hot glue. `hasGlueDomes`: there are any in this frame. */
   drawGlueDomes?(ctx: PassContext): void;
   hasGlueDomes?(ctx: PassContext): boolean;
+  /** The tape strips laid so far in this frame, and giving them to another frame that starts above them (render/under.ts). */
+  tapeSoFar?(ctx: PassContext): unknown;
+  tapeFrom?(ctx: PassContext, laid: unknown): void;
   /** Poured glitter (docs/GLITTER.md 1.8): drawn after the glue layers, scissored to the card, writes no height. */
   drawGlitterLayer?(ctx: PassContext, layer: GlitterLayer, rl: RenderLayer): void;
   /** Compile/prime the glue programs ahead of the first frame (Renderer.warmUp awaits it). */

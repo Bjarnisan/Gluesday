@@ -82,7 +82,7 @@ export const DEFAULT_CAPTURE: CaptureSettings = {
   },
   vhs: {
     wear: 0.15, colourBleed: 0.3, sharpening: 0.4, tracking: 0.22, tape: 'SP', system: 'ntsc',
-    stamp: { ...VHS_STAMP_DEFAULT }, playOsd: false, recOsd: false, stampCorner: 'bottom-right', stampScale: 1, animate: false, framing: 'card',
+    stamp: { ...VHS_STAMP_DEFAULT }, playOsd: false, recOsd: false, stampCorner: 'bottom-right', stampScale: 1, stampFit: true, animate: false, framing: 'card',
   },
   crt: {
     screen: 'tv', signal: 'rgb', scanlines: 0.55, mask: 0.45, curvature: 0.35, glow: 0.25, reflections: 0.25,
@@ -481,6 +481,7 @@ export function normalizeCapture(v: unknown, fb: CaptureSettings): CaptureSettin
       recOsd: bool(x.recOsd, d.recOsd),
       stampCorner: oneOf(x.stampCorner, STAMP_CORNERS, d.stampCorner),
       stampScale: typeof x.stampScale === 'number' && Number.isFinite(x.stampScale) ? Math.min(2, Math.max(0.5, x.stampScale)) : d.stampScale,
+      stampFit: bool(x.stampFit, d.stampFit),
       animate: bool(x.animate, d.animate),
       framing: oneOf(x.framing, ['card', 'frame'] as const, d.framing),
     })),
@@ -582,7 +583,10 @@ export function migrateFinish(def: Finish, json: unknown, legacy?: LegacyFinish)
   if (typeof o.edgeOcclusion === 'number' && Number.isFinite(o.edgeOcclusion)) fin.edgeOcclusion = clamp(o.edgeOcclusion, 0, 2);
   if (typeof o.edgeFibres === 'number' && Number.isFinite(o.edgeFibres)) fin.edgeFibres = clamp(o.edgeFibres, 0, 2);
   if (!isObj(o.capture)) return fin;
-  const c = normalizeCapture(o.capture, captureFromLegacy(fin));
+  // (a tape saved before the stamp was sized to a narrow picture keeps the size it was saved with)
+  const cap = o.capture as Record<string, unknown>;
+  const vhs = isObj(cap.vhs) && cap.vhs.stampFit === undefined ? { ...cap, vhs: { ...cap.vhs, stampFit: false } } : cap;
+  const c = normalizeCapture(vhs, captureFromLegacy(fin));
   if (legacyMirror(c).mode !== fin.mode) return fin;
   return withCapture(fin, resolveCapture({ ...fin, capture: c }));
 }
