@@ -1,0 +1,293 @@
+# Lessons: what the owner's feedback keeps saying, and what real things look like
+
+Read this before making or changing anything one can see. Part 1 is the short version. Part 2 is the owner's feedback, sorted by kind.
+Part 3 is what the comparisons with real photos showed. Part 4 is how to compare. Part 5 is the assistant's own reading: how a short note becomes a fault
+one can fix, and what was learned without anybody saying it. Part 6 is the check before showing anything.
+
+Kept up to date (owner, 25 Dec 2026: "And keep it up to date"): see the last section. Last change: 25 Dec 2026, evening.
+
+Where it comes from: every answer on the review page (109 verdicts as they stand now: 97 good, 7 "needs changes", 5 with words only; and 90 answers
+to questions), the chat, [BACKLOG_ARCHIVE.md](BACKLOG_ARCHIVE.md), and the measurements named in part 3.
+
+## 1. The short version
+
+1. **Look at the real thing first.** No good picture of it? Then find one, or say so before building. Numbers from a guess get a no.
+2. **Too even is the most common fault.** Real things are uneven at several sizes at once, and no two are alike.
+3. **Ask what causes it.** Paper, glue and fire follow a cause. Draw the cause, not the look.
+4. **Follow the join.** Most "looks wrong" remarks are about the place where two things meet.
+5. **Skill decides how often and how much, not whether it looks like paper.** God-like has no mistakes, but is still paper.
+6. **Do not overdo it.** One bent corner is real, ten are an effect.
+7. **Show exactly what was asked for**, large, and look at the picture yourself before the owner does.
+
+## 2. What the owner's feedback says
+
+### 2.1 Too smooth, too even: the computer look
+
+This comes back more often than anything else, on nearly every material.
+
+| The owner's words | What was wrong | What to do | Now |
+|---|---|---|---|
+| "The holes look artificial. They are too smooth and have a CGI look" (holes, 25 Dec) | Airbrushed shading, the same all round. No fibres, no thickness of the card | Torn fibres, the cut side of the card, paper pushed in, every hole different | Being made again |
+| "The bumps don't look real. They look too smooth and even. It gives them a very computer generated look" (crumpled paper, 23 Dec) | Round hills of one size | Flat faces with small sharp ridges between them, of very different sizes | Better, more to do |
+| "I think the paper is also unnaturally flat and uniform" (22 Dec) | Light and tone were the same all over the sheet | A slight bow, slow light from one side to the other, soft clouds | Done in photos |
+| "the glue is still too even. the top ridge is in too straight of  a line" (hot glue, 22 Dec) | One width, one ridge | A hand that shakes in place, height, speed and trigger | Good |
+| "The start is too evenly round and the tip is a bit too perfect as it's dificult to end the glue line properly" (hot glue, 22 Dec) | Perfect ends | Beginnings and ends are where a hand shows most | Good |
+| "The edge of the burn is to predictable and should be more uneven like real burnt paper, but a lot better. It should also curl as well" (23 Dec) | An even black ring, and flat | Unevenness mostly in long waves, black wide on one side and thin on the other, an edge that lifts | Better, holes through two layers being made again |
+| "It's too evenly see though. it should be effected by the roughness of the paper under" (clear sticker, 22 Dec) | One strength all over | Clear where it touches, pale where it does not | Good |
+
+**Rule.** Put unevenness in at three sizes: long waves, middle bumps and fine teeth. Long waves matter most and are forgotten most. Then vary from one to the
+next. If two of the same thing can be laid on top of each other, it is wrong.
+
+### 2.2 Not how it behaves: the cause was missing
+
+| The owner's words | The cause to follow |
+|---|---|
+| "The letters tear shouldn't align perfectly with the tear in the card as it's a different element and often a different material" | Every sheet tears by itself, on its own line |
+| "it shouldn't always be front side ripping off. Sometimes it's the back side. Then we don't get a white edge, but the paper is more see though because it's thinner" | A tear splits the sheet. Which side comes off changes along it |
+| "Remember folding and such does permanently deform paper" | A fold breaks fibres and never goes away |
+| "It becomes wider and narrower in places as if streched, but the tape comes on a roll with equal width the entire way" | Tape keeps its width. It folds and sticks to itself instead |
+| "When glue goes to something taller, it should get a bit squished [...] and should be slightly streched when moving to a lower level" | The distance to the gun changes |
+| "where the glue is under the red felt pad, it should have gotten squished when the red felt was placed on top" | What is laid on top presses |
+| "It shouldn't cause a double shadow since neither the letter, nor the white outline lets though a lot of light" | One lamp is blocked once |
+| "There's a white edge inside along the burn path. It should be burned as well" and "Burnt paper is really thin at the edge of the burn" | Fire takes the cut side and the thickness too |
+| "Glue makes paper a bit wet, especially when done by someone not skilled" and "foam pads can be seen through some papers" | How a thing is stuck down shows on the thing |
+| "The White Line through the crease is the same color as the way. I think it looks unrealistic" | Bright lines are light on a shape, not white paint |
+
+**Rule.** Before drawing, write one sentence: "this looks like this because ...". If the sentence is missing, the picture will be wrong.
+
+### 2.3 One thing, not two: where things meet
+
+- "The transition from glue to green paper and glue to cutout looks wrong" (23 Dec).
+- "in your squigle, the glues should merge and melt together" (20 Dec).
+- "The glue isn't crossing from one piece to another. I want one glue line that crosses from one to another" (25 Dec).
+
+What was wrong the last time: the line did cross, but in a photo the glue was so clear and dull that it took the colour and grain of each paper. So it looked
+like bulging paper that began again at each edge.
+
+**Rule.** One thing keeps its own colour, shine and outline all the way. Follow it with a finger across every edge in the picture, also in photos and from low
+down. If the finger stops, it is not done. The paper's edge is seen *through* clear glue, soft and shifted.
+
+### 2.4 Look at real ones
+
+- "Look up more examples of kintzugi. The Japanese style" (gold mending, 25 Dec).
+- "Can you try to find more references? You can try YouTube" (burnt holes, 25 Dec).
+- "Try to find more samples of hot glue on paper as well since materials matter" and "Look for videos on YouTube and extract frames" (23 Dec).
+- "Can you also work on thread realism? You can look at knitting videos" (25 Dec).
+
+Two of the three newest "no" answers have the same history. For the holes our own notes say that no close-up of an awl hole had been found and that the
+numbers were estimates. For the gold, our notes name no real piece of kintsugi at all. Both were built and shown anyway.
+
+**Rule.** No real picture, no building. Use the traditional or common way the thing is made, not the word for it. Films show how it is made and what goes wrong.
+
+### 2.5 Skill: the right mistakes, in the right amount
+
+| The owner's words | Meaning |
+|---|---|
+| "you don't need a high skill level before you're able to lay down tape straight" | Each task has its own difficulty. Easy things go well early |
+| "I think Daycare is too good. I really liked how letters became really hard to read" | Daycare may be far off |
+| "Kindergarten now and then (like 10ish%) while daycare about 25 percent of the time" (mirrored letters) | Mistakes have a rate, not on or off |
+| "at weekend crafter level it should be close to even. Very uneven for kindergarten though" (white border) | The big step lies between Kindergarten and Weekend crafter |
+| "Since it's wobbly in output it should also wobble in position, height as well" | One shaky hand moves everything at once |
+| "this shouldn't be done for all the tapes though as we don't want to over do it" | Special mistakes are rare |
+| "How clean the hole is depends on skill" | Every new tool needs the five levels from the start |
+
+**Rule.** Make the five levels side by side. Each step must be seen, Daycare and Kindergarten too. Skill also decides how good the paper, glue and thread are.
+A low level is a clumsy hand, never a poor drawing.
+
+### 2.6 Movement
+
+- Short: "1 second normally. 1.5 seconds if it rips", "quick to not be anoying". Placing a piece: "A little faster, about 1 second".
+- In step: "The ring animation should happen as it's lifted" (ripping). Cause and effect at the same moment.
+- Weight: "The physics look very off. It doesn't need to be fully realistic, but it needs to be a bit better than this" (crumpling and throwing).
+- Living light: "Candle light should move slightly in position as the flame flickers".
+- One by one, fast: "Can you place the letters quickly one by one?"
+
+### 2.7 The program itself
+
+- **Few choices, good defaults:** "as little choice as possible. Just good defaults depending on theme and skill level picked". The right end of a slider is more of what its title says.
+- **Plain words:** "Write the question out" was chosen over short names.
+- **Limits must not get in the way:** "I think it's too strict. It really hinders complicated cards with a lot going on in them". But: "We still want to optimize the application though".
+- **Slow only where it is worth it:** "ray tracing being slow is acceptable", while selecting in a photo was "too slow for any decent user experience". A quick version while working and the good one after it.
+- **No surprises:** a card that ends as a download stays "marked as not saved".
+- **New things are choices, often off at first:** hands, things on the table, sounds only in films.
+
+### 2.8 Showing and asking
+
+| What happened | Rule |
+|---|---|
+| The pictures for one glue line over several pieces showed separate lines on each piece (25 Dec) | Read the request again, then look at the picture: is it in there? |
+| Burnt holes were shown from a test script, not from the match in the program (23 Dec) | Pictures are made with the program, the way the owner would |
+| A question pointed at a film that had been taken away: "The video doesn't work" | Open every link and film after the page is updated |
+| "you should crop away/black or the background so only the card it's visible" | The card alone on black. With background only as a second test |
+| "The scissors in our background look fake btw" | A fake thing beside the card spoils the card |
+| "Remember to add stuff to review desk for review and feedback" | Every finished visible thing gets its own item with pictures at once |
+| "You can remove a lot of the answered stuff from the page" | Keep the page short |
+| "don't wait for me to respond" and "just skip over them" | Go on with the next thing. Never ask the same question twice |
+
+### 2.9 What gets a "good"
+
+Worth copying, since praise says as much as faults: "this looks amazing! especially the shadow and such" (glue drops), "The tear looks amazingly realistic
+overall", "amazing. I love it" (camera looks), "this is really really great work!" (peel marks), "Those animations are really good!", "Nice detail with the bubbles".
+
+What they share: they were compared with real pictures, they went through several rounds, and light and shadow follow the shape. Small true details, such as a
+bubble, are noticed.
+
+## 3. What the comparisons with real things showed
+
+Millimetres in photos without a ruler are estimates. "Ours before" is what the comparison found; the last column says where it stands.
+
+### 3.1 Light and camera: gives away more than the paper does
+
+| | Real | Ours before | Now |
+|---|---|---|---|
+| Light across one white sheet | falls 13 to 30 % | about 4 % | 13 to 30 % in photos |
+| Colour across one white sheet (blue against red) | changes 3 to 25 % | about 1 %, reads as grey paper | a second light in every shot |
+| Hard shadow, light left in it | 3.7 to 42 %, middle 10 % | middle 4.4 % | more light from the room, gentler dark end |
+| Edges with a clearly dark shadow (one real card) | 40 % | 6 %, three soft lamps overhead filled them | overhead lamps give way |
+| White paper by lamp, blue against green | 0.82 to 0.91 | 0.60 to 0.68, beige | 0.80 to 0.88 |
+| Lamp in the evening | a large shade, wide soft shadows | a point far away, narrow hard shadows | large and low. A flame stays small |
+| Grain in nearly black places | calm | twice too strong | halved |
+| Shiny foil, flat white | 1 to 2 % | 8 % | about 4 % |
+
+- Every edge equally sharp, one even light and one even colour are signs of a computer. So are pure black and pure white.
+- Shadows on coloured paper keep the colour of the paper. They do not go black.
+- More computing does not help. More samples, more bounces and finer meshes changed nothing one sees. Materials, shape and light did.
+
+### 3.2 Colour
+
+- Bright red, green, blue and pink were stronger than dyed paper can be. Yellow and orange were right.
+- Black paper is a warm dark grey (lightness 11 to 20), not `#111111`. White paper is about 94, not 100.
+- When red is toned down it must go darker and stay red, or it turns brown.
+- Do not read a colour off a shiny spot in a photo: it comes out too pale.
+- Paper from the same sheet matches. Two sheets of the same colour never do quite.
+
+### 3.3 Paper
+
+- From a normal distance most paper is one flat colour. What says "paper" is slow light across it, its edge and its shadow. More fine grain does not help.
+- White card was first too smooth, then too bumpy: one sheet with bumps three times too strong gave us away in a blind test (14 of our 16 pieces came from it). One bad sheet spoils a whole test.
+- Each paper has its own size of bumps. Watercolour paper has small ones, 0.3 to 1.3 mm. Ours had many of 2 to 3 mm and looked like stone.
+- Green construction paper is calmer than ours was, and yellow is livelier.
+- About half of the glued pieces lie flat. Most others have one soft fold. Only a few corners stand up, and those need a strong shadow.
+- Paper does not drape like cloth. It stays stiff, bends one way at a time, and gathers the rest in a narrow line.
+- Corners are a little worn, and not all exactly 90 degrees.
+- Crumpled paper: a few long straight folds, broad waves, small damage, and never the same pattern twice. Both players of the guessing game picked out our hard crumpled card.
+
+### 3.4 Edges
+
+- **Scissors:** a cut is a row of clean strokes with small turns between. A child's circle has 16 to 22 corners. Ours had 27 to 40 small wobbles, now 16 to 22. There is no dark line on the lit side.
+- **Torn:** the white strip goes from nothing to about 3 mm within a few centimetres. Fibres stand out past the edge, bare in one stretch and furry in the next. The shadow opens and closes. Blind viewers named two signs of ours: a white rim that is too even, and a shadow that follows the edge too evenly.
+- **Border round a cut-out:** from nothing to wide on one piece, straight across narrow notches. An even border looks like a printed sticker.
+- **Burnt:** a black line of 0.2 to 0.7 mm that comes and goes, then 0.3 to 1 mm of brown. Edge raggedness 0.2 to 0.3 mm. Char is 1.7 to 5.5 % as bright as the paper, not pure black. Where glued paper burns, both edges nearly meet. On coloured paper it goes black, brown, then the paper's colour, never grey.
+- **Duct tape** tears almost straight, in steps of one thread (about 1 to 2 mm), with 0 to 3 loose threads.
+
+### 3.5 Glue
+
+- Thin hot glue on paper is clear: the paper under it is a little deeper and warmer, never grey. Thick or cold glue is milky; how much depends on the stick.
+- One sees it by its edge: a thin line that is bright towards the light and dark away from it, and comes and goes. Never an even dark ring.
+- It meets the paper steeply, at 30 to 60 degrees. A drop is 0.2 to 0.4 times as high as it is wide.
+- Shine is small and broken on small drops, and long on a line. It stays inside the glue.
+- Squeezed-out glue is one round roll that touches both papers all the way, not a flat skirt.
+- Under a cut edge it climbs a little and unevenly.
+- A dried glue stick is nearly clear, and mostly seen as shine in low light. (No real picture of it yet.)
+
+### 3.6 Thread and wool
+
+- The wool measured was about 3.4 mm thick, dull, with ridges about 0.8 of its width apart at some 30 degrees.
+- Wool is no rope: loose strands whose twist drifts and which swell and thin out. Cord is hard and even.
+- From where one looks at a card no single hair is seen. Close up they lie along the thread and lift; they do not stand like bristles.
+- Better skill means finer thread. More is being measured now, from knitting and sewing films.
+
+### 3.7 Kintsugi and holes
+
+Being measured now. This part is filled in when it is done.
+
+### 3.8 What nobody notices
+
+Do not spend time on these: exact paper thickness, a white core in very thin paper, print colours slightly out of place, lens colour fringes, more dust,
+scratches and fingerprints, still finer fibres. More dirt looks like a filter; clean cards are normal.
+
+## 4. How to compare
+
+1. **Real photos only.** Mark every picture as real or made by a computer. Redrawn pictures are not real either.
+2. **Same size, same angle, the card alone on black.** First at normal size, then close up.
+3. **Several real ones.** One real sheet is an example, not a rule. Say how many were used.
+4. **Several of ours too**, from different cards, and never the same letter or shape twice in a test. Repeated shapes gave our cards away before the paper did.
+5. **Measure the finished picture**, with the light people get, on a card glued the way the program glues it.
+6. **Let somebody look who does not know which is which**, and ask why. The reasons are worth more than the score. Small pieces of our paper can hardly be told from real; whole cards still can.
+7. **A number that passes does not mean it looks right.** Some checks measured the wrong thing: bits of shadow counted as hairs, and a picture check was out of date for days.
+8. **Copy a real card**, compare, fix the worst fault, copy it again. This finds what single tests miss.
+9. **Good first, quick later.** Make the slow, right version, then teach the quick one from it.
+
+## 5. The assistant's own reading
+
+Not the owner's words. These are conclusions, and may be wrong; the owner corrects them.
+
+### 5.1 What a short note usually means
+
+The note names the feeling. The fault is one step behind it, and often not in the thing that was named.
+
+| The note | Look here first |
+|---|---|
+| "CGI", "artificial", "computer generated" | Shading that fades equally on all sides, edges like a drawn line, no thickness. Not "add noise" |
+| "Looks wrong" at a place where two things meet | One of them takes over the other's colour or grain, or stops too soon. Follow it across |
+| "Too flat", "2D" | Shadow and shine first, shape second. A thing without its own shadow lies *in* the paper, not on it |
+| "Weird", "off" | Something that belongs together is not: a hand that shakes sideways but not up and down, a ball that falls without weight |
+| "Too good", "too perfect" | Ends, corners and repeats. The middle of a line is rarely the problem |
+| "Something wrong with this as well", nothing more | The same fault as the remark beside it, seen again. Do not ask; put it beside a real one, and the difference is usually clear |
+| "Good", then a wish | The wish is the next round. The rest is approved and must not change |
+| "Good", no words | Leave it alone |
+| "Not quite right" about something from a tradition or craft | The idea was taken from its name. Find out how it is made |
+| "I'm not sure what I'm asking for" | Try the physical version of the thought. It was right about the candle: a flame does sway, and it is brighter to the sides |
+
+A complaint about one thing usually holds for its relatives. "Too even" about the burnt hole was also true of the burnt card edge, hearts and pieces. Look at
+the relatives in the same round.
+
+### 5.2 What was learned without being told
+
+- **People see the fault in the order light, shadow, edge, repeat, surface.** We work in the opposite order, because surface is the easiest to code. Start with light.
+- **Painted shape is the root of most "CGI".** A dent, lip or fold that is only light and dark paint looks right from one angle under one lamp and wrong in all others. If a view can bend the paper, bend it.
+- **The same curve used twice looks fake, also when each one is right.** Two edges that run side by side at an equal distance (a black ring round a hole, a shadow along a tear, a border round a figure) are the clearest sign there is. Give each its own wandering.
+- **Soft edges everywhere are as false as sharp edges everywhere.** In a real picture some are sharp and some soft within a few centimetres.
+- **Colour comes from what is behind and beside.** Clear, thin and shiny things have to be judged on white, on a strong colour and on dark. Something that is right on white is often invisible or grey on green.
+- **Random is not natural.** Pure chance gives even noise. Real unevenness has a reason and a direction: along the fibres, towards the flame, away from the hand, where the stroke began.
+- **Perfect skill is the hardest level.** Without mistakes only light and material are left to make it real. If God-like looks real, the others will.
+- **A fix in one view is half a fix.** The owner looks at whichever view is open. The usual surprise is that a photo shows a fault that Standard hides.
+- **Fixing one thing uncovers the next.** When the light got better, flat pieces showed; when the pieces lay right, the even edges showed. A new "no" after a "good" is often progress, not a step back.
+- **The maker cannot judge alone.** After an hour with one picture everybody thinks it looks real. Fresh eyes, or the real thing beside it, every time.
+- **An honest weak point under the picture works.** It gets a useful answer. A hidden one gets a "no".
+- **Praise goes to things that surprise by being true**, not to more effects: a bubble in the glue, a tear that changes side, the cat's legs.
+
+### 5.3 From a note to a fix
+
+1. Write the owner's words down as they are.
+2. Look at the exact picture they looked at, at the size they saw it.
+3. Say what is wrong in plain words, without naming code. If the picture does not show the thing they asked for, that is the first fault.
+4. Put a real one beside it. The biggest difference is the job; the second biggest waits.
+5. Find the cause by switching parts off one at a time, not by guessing. (Shadows were too pale because of three lamps nobody thought of.)
+6. Fix it, look from another angle and on another colour, then at the relatives.
+7. Show before and now, and what is still weak.
+
+## 6. Check before showing
+
+- [ ] Real pictures were looked at, and the sheet with ours beside them was made. If there are none: said so.
+- [ ] One sentence says why it looks the way it does.
+- [ ] Uneven at three sizes, and three of them side by side are all different.
+- [ ] Every join followed with a finger, from above and from low down.
+- [ ] Five levels side by side, each step seen, God-like without mistakes but still paper.
+- [ ] Standard, 3D paper, Ray traced and a photo agree.
+- [ ] What one sees while working is what one gets.
+- [ ] Cards saved before look as they did.
+- [ ] The picture shows exactly what was asked for, made with the program, large enough, and the weak points are written under it.
+- [ ] It is on the review page.
+
+## 7. Keeping this up to date
+
+- **New feedback:** when the owner answers or writes, the words go into the fitting table in part 2 the same day, with what was wrong and the rule. A new kind of feedback gets a new heading. "Now" is changed when the owner says good.
+- **New measurements:** whoever compares with real things hands back one to five lines for part 3: real, ours, how many real ones, how sure.
+- **New conclusions of our own:** go into part 5, marked as ours. When the owner confirms one with their own words it moves to part 2.
+- **A rule that turns out wrong is changed**, not kept beside the new one.
+- Only numbers and words from reference photos, never the pictures.
+
+| Date | Changed |
+|---|---|
+| 25 Dec 2026 | Written, from all feedback and measurements so far |

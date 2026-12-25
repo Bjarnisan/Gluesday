@@ -6,6 +6,8 @@ Standing orders (owner, 20 Dec): "ALWAYS WORK ON OUTSTANDING TASKS. don't wait f
 
 Standing order (owner, 25 Dec about 20:10): "Remember to add stuff to review desk for review and feedback". Every finished thing the owner can see or use gets its own item with pictures on the review page as soon as it is built and looked at. Done that evening for holes, several pieces from one photo, gold mending, the posted card, hot glue over edges, evening light in photos and hairs on torn edges.
 
+Standing order (owner, 25 Dec about 21:25): "Can you make an overview of the type of feedback I'm giving and the solutions as a guide for avoiding the same issues in the future?", "As well as things you've found out with all the comparisons to sources", "And keep it up to date", "You've figured out a lot from my often vague notes, so you should add your own stuff as well". That is [LESSONS.md](LESSONS.md). Read it before making anything one can see; add new feedback the same day and new measurements when they come (its last section says how).
+
 Now (owner, 25 Dec): "Also start dinner agents to work on realism and finish the backlog" (read as "start some agents"), and "And the tasks on hold can be worked on now".
 
 Rules that stay, in the owner's words:
