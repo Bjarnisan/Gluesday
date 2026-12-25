@@ -36,7 +36,7 @@ export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'shee
  * then the seed rule. Lettering takes a font suggestion between 3 and 4 in the builder and in the panel
  * (fonts/common.ts withDefaults, ui/panels/layerOps.ts effectiveLook), never over a field step 3 set.
  */
-export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind' | 'look' | 'seed' | 'gluedAt'> & { sticker?: unknown }, style?: ProjectStyle): PieceLook {
+export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind' | 'look' | 'seed' | 'gluedAt' | 'drawV'> & { sticker?: unknown }, style?: ProjectStyle): PieceLook {
   const s = style ?? getStyle(project.styleId);
   let look = mergeLook(s.look, s.lookByKind?.[layer.kind]); // 1, 2
   const styleSkill = look.cut.skill;
@@ -46,6 +46,7 @@ export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind'
   if (follows) look = applyMaterials(look, look.cut.skill, styleSkill, layer.look, !!layer.sticker); // 5
   // Seed: style seed is a placeholder; a layer without explicit cut seed uses its own seed.
   if (layer.look.cut?.seed === undefined) look = { ...look, cut: { ...look.cut, seed: layer.seed } };
+  if (layer.drawV === 2) look = { ...look, cut: { ...look.cut, v: 2 }, glue: { ...look.glue, v: 2 } };
   if (look.paper.type === 'handmade' && look.paper.sheetId) {
     const sheet = project.sheets?.list.find((h) => h.id === look.paper.sheetId);
     if (sheet) look = { ...look, paper: { ...look.paper, sheet } };

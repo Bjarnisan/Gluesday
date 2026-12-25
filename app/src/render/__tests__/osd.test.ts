@@ -1,6 +1,6 @@
-﻿import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import rendererSrc from '../Renderer.ts?raw';
-import { DEFAULT_CAPTURE, normalizeCapture } from '../../model/capture';
+import { DEFAULT_CAPTURE, migrateFinish, normalizeCapture } from '../../model/capture';
 import type { CaptureMode, CaptureSettings } from '../../model/types';
 import { CAPTURE_MODES } from '../../model/types';
 import { GLYPH_CHARS, OSD_H, OSD_W, glyphRows, osdFor, osdRect, osdText, stampCornerCode, textWidthDots } from '../capture/osd';
@@ -193,10 +193,25 @@ describe('stamp corner and size (RND-095/096)', () => {
     expect(osdRect('top-right', 1, W, H, 67, 17, 9, 37).y).toBe(m + 11 * dot); // runs into PLAY: below it
     expect(osdRect('top-right', 1, 1000, 480, 67, 17, 9, 37).y).toBe(8 * 3); // wide frame: stays on the top row
   });
+  it('on a tall card the stamp is sized by the 4:3 picture a tape holds; on a wide one nothing changes', () => {
+    const W = 500, H = 700, was = osdRect('bottom-right', 1, W, H, 67, 9), is = osdRect('bottom-right', -1, W, H, 67, 9);
+    expect(is.w / was.w).toBeCloseTo((0.75 * W) / H, 6);
+    expect(is.w / W).toBeLessThan(0.33);
+    expect(was.w / W).toBeGreaterThan(0.5); // (the control: by the height alone it takes over half the width)
+    expect(osdRect('bottom-right', -1, 700, 500, 67, 9)).toEqual(osdRect('bottom-right', 1, 700, 500, 67, 9));
+  });
+  it('a tape saved before keeps the size it was saved with', () => {
+    const load = (vhs: object) => migrateFinish({ mode: 'clean', vignette: 0, grain: 0, showSurface: true }, { mode: 'photo', capture: { ...DEFAULT_CAPTURE, mode: 'vhs', vhs } }).capture!.vhs.stampFit;
+    const { stampFit: _new, ...old } = DEFAULT_CAPTURE.vhs;
+    expect(load(old)).toBe(false);
+    expect(load(DEFAULT_CAPTURE.vhs)).toBe(true);
+    expect(DEFAULT_CAPTURE.vhs.stampFit).toBe(true);
+  });
   it('the corner codes and the look carry the placement', () => {
     expect(['bottom-right', 'bottom-left', 'top-right', 'top-left'].map((c) => stampCornerCode(c as never))).toEqual([0, 1, 2, 3]);
-    expect(screenLookFor(vhs({ stampCorner: 'top-left', stampScale: 2 })).osdPlace).toEqual([3, 2]);
-    expect(screenLookFor(vhs()).osdPlace).toEqual([0, 1]);
+    expect(screenLookFor(vhs({ stampCorner: 'top-left', stampScale: 2 })).osdPlace).toEqual([3, -2]);
+    expect(screenLookFor(vhs()).osdPlace).toEqual([0, -1]);
+    expect(screenLookFor(vhs({ stampFit: false })).osdPlace).toEqual([0, 1]);
   });
 });
 

@@ -63,11 +63,13 @@ The first look check found these effects too faint at 1x. Gains were raised (sha
 4. Rubber cement / foam / tape yellowing with age.
 5. Pressing and bubbles under glued paper (built 20 Dec, unseen).
 
-## The effects nobody can see, 25 Dec (on and off at Daycare, Standard view, normal size; not compared with a real photo)
-| Effect | Seen | Proposal |
+## The attachment effects looked at on 25 Dec (on and off, Standard view, normal size; not compared with a real photo)
+| Effect | Seen | Done |
 |---|---|---|
-| Glitter-glue curl (tissue) | visible, but as dark slanting creases across the whole sheet, not as a curl | remove |
-| Glossy slide smear (glossy photo paper) | a washed-out band with a tinted halo along one edge; it reads as a glow, not as glue | remove |
-| Big-sheet bow, torn-edge curl, hot glue showing through | no difference to be seen; drawn on the wrong paper (a paper name that does not exist), so not judged on thin paper | draw again on newspaper; earlier checks (21 Dec) also found them next to invisible |
+| Glitter-glue curl | dark slanting creases across the whole sheet | mended for pieces made from now on: the sheet's edges rise toward the glue with a soft shade, no creases (subtle) |
+| Slide on glossy photo paper | a washed-out band with a tinted halo | mended for pieces made from now on: a thin film along one side that dries matt, no band, no halo |
+| Big-sheet bow (newspaper, Daycare) | cannot be seen: at most 3 of 255 levels | nothing changed |
+| Torn-edge curl (newspaper, Daycare) | cannot be seen: 0.16 % of pixels differ by more than 6 levels | nothing changed |
+| Hot glue showing through (newspaper, Daycare) | cannot be seen: at most 5 of 255 levels | nothing changed |
 
-Nothing was removed: saved cards show these effects, and removing them is the owner's choice.
+Pieces saved before keep their drawing (layer mark `drawV`).

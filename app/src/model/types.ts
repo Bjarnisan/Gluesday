@@ -106,6 +106,8 @@ export interface CutParams {
   seed: number;
   /** Build-time only (never saved): stamped out with a paper punch (Hole-Punch Dots), so the outline is exact at every level. */
   punched?: boolean;
+  /** Never stored: how the hand's cut is drawn, from the layer's drawV (model/look.ts). Absent = as in 1.0.0; 2 = slipping knife, snipped small holes. */
+  v?: 2;
 }
 
 export interface PaperParams {
@@ -165,6 +167,8 @@ export interface GlueParams {
    * the edges down or leaves them standing up (glue/contact.ts pressedLift). Set when the Pressing slider is moved.
    */
   pressingV?: 2;
+  /** Never stored: from the layer's drawV (model/look.ts). Absent = glitter-glue curl and slide on glossy paper drawn as in 1.0.0. */
+  v?: 2;
   /** White and glitter glue still wet: opaque and glossy. Absent = dried (the default at every skill level). */
   wet?: boolean;
 }
@@ -214,6 +218,8 @@ export interface LayerBase {
   pricked?: true;
   /** Pin holes through this piece, per pins layer that made them: flat x, y, radius in its own coordinates (craftbox/pins.ts). */
   punctures?: Record<string, number[]>;
+  /** Version mark of how a piece is made and drawn: set on pieces made from now on; absent = as in 1.0.0 (look.cut.v, look.glue.v). */
+  drawV?: 2;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;
   kind: LayerKind;
@@ -425,7 +431,7 @@ export interface TapeLayer extends LayerBase {
    * The hand that laid it (GLU-135): the skill ladder value, read once when the strip was laid, with a version seam.
    * Absent = the plain look (automatic strips, older cards). See glue/tapeSkill.ts.
    */
-  laid?: { v: 1 | 2; skill: number };
+  laid?: { v: 1 | 2 | 3; skill: number };
   /** What it holds where it lies (model/tapeHold.ts), written when laid or moved. Absent = holds nothing. */
   holds?: TapeHolds;
 }
@@ -450,8 +456,11 @@ export interface GlueLayer extends LayerBase {
   strokes: GlueStroke[];
   /** Still wet (white and glitter glue): absent = dried. */
   wet?: boolean;
-  /** The hand that squeezed the beads: the skill ladder value, version seam. Absent = the project's default skill (glue/strokeHand.ts). */
-  laid?: { v: 1; skill: number };
+  /**
+   * The hand that squeezed the beads: the skill ladder value, version seam. Absent = the project's default skill (glue/strokeHand.ts).
+   * over: hot glue laid since it goes over the edges of pieces as one bead (glue/hotSim/over.ts); absent = the drawing of 1.0.0 there.
+   */
+  laid?: { v: 1; skill: number; over?: 1 };
 }
 
 /** One pour (or the blow) of a glitter layer: the recipe, kept for a later replay (not replayed yet). */
@@ -849,6 +858,8 @@ export interface VhsCapture {
   stampCorner: StampCorner;
   /** Size of the stamp, 0.5 .. 2 (default 1). */
   stampScale: number;
+  /** The stamp is sized by the tape's 4:3 picture, so it is not larger on a tall card. False: saved before that, by the frame's height alone. */
+  stampFit: boolean;
   /** Viewport only: the tracking band drifts and the picture jitters over time. Default off; exports never move (time 0). */
   animate: boolean;
   framing: CaptureFraming;

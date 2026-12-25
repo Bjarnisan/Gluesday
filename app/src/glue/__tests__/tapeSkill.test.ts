@@ -1,12 +1,22 @@
 /** GLU-135: the skill table of a tape strip and the torn ends / wrinkles it drives. */
 import { describe, expect, it } from 'vitest';
-import { tapeHand, tapeLaid, MAX_WRINKLES } from '../tapeSkill';
+import { tapeHand, tapeLaid, tapeLoose, MAX_WRINKLES } from '../tapeSkill';
 import { tapeProfile, tapeSpec } from '../tapeLook';
 import type { TapeKind } from '../../model/types';
 import gluePassSource from '../gluePass.ts?raw';
 
 const LEVELS = [0, 0.25, 0.5, 0.75, 1];
 const KEYS = ['tear', 'waver', 'skew', 'wrinkles', 'wrinkleStrength', 'jag', 'press', 'curl', 'bubbles', 'bunch'] as const;
+
+describe('clear tape that was never rubbed down', () => {
+  it('lies loose for a child, not from Weekend crafter up, and not on strips laid before', () => {
+    expect(tapeLoose(tapeLaid(0))).toBe(1);
+    expect(tapeLoose(tapeLaid(0.25))).toBeCloseTo(0.6);
+    for (const s of [0.5, 0.75, 1]) expect(tapeLoose(tapeLaid(s)), ``).toBe(0);
+    expect(tapeLoose({ v: 2, skill: 0 })).toBe(0);
+    expect(tapeLoose(undefined)).toBe(0);
+  });
+});
 
 describe('tape skill table', () => {
   it('never rises with the level and is exactly zero at God-like', () => {
@@ -23,7 +33,7 @@ describe('tape skill table', () => {
 
   it('is deterministic and stores a versioned record', () => {
     expect(tapeHand(0.3)).toEqual(tapeHand(0.3));
-    expect(tapeLaid(0.5)).toEqual({ v: 2, skill: 0.5 });
+    expect(tapeLaid(0.5)).toEqual({ v: 3, skill: 0.5 });
     expect(tapeLaid(7).skill).toBe(1);
     expect(tapeLaid(NaN).skill).toBe(0.5);
   });

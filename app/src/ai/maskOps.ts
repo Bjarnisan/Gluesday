@@ -547,6 +547,51 @@ export function labelComponents(m: Mask, selected = true): { labels: Int32Array;
   return { labels, areas };
 }
 
+/**
+ * The separate piece of the selection under (x, y) when the selection has more than one piece and this one is not the
+ * biggest (a loose bit a click can drop at once), as a 0/255 mask; null when (x, y) is unselected or on the main piece.
+ */
+export function looseBitAt(m: Mask, x: number, y: number, comps = labelComponents(m, true)): Uint8Array | null {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  if (xi < 0 || yi < 0 || xi >= m.width || yi >= m.height) return null;
+  const { labels, areas } = comps;
+  const id = labels[yi * m.width + xi];
+  if (!id || areas.length <= 2) return null;
+  let main = 1;
+  for (let i = 2; i < areas.length; i++) if (areas[i] > areas[main]) main = i;
+  if (id === main) return null;
+  const out = new Uint8Array(labels.length);
+  for (let i = 0; i < labels.length; i++) if (labels[i] === id) out[i] = 255;
+  return out;
+}
+
+/**
+ * What a click on a part of the selection takes away: of the AI's outlines for that one click (cands, scores), the smallest
+ * one it is fairly sure of that contains the click and covers at most half of what is selected, cut to the selection (0/255
+ * mask; nothing outside the selection is ever in it). null when every outline is bigger: the AI sees one thing there.
+ */
+export function partToRemove(sel: Mask, cands: Uint8Array[], scores: number[], x: number, y: number): Uint8Array | null {
+  const { width: W, data: s } = sel;
+  const at = Math.floor(y) * W + Math.floor(x);
+  let selArea = 0;
+  for (let i = 0; i < s.length; i++) if (s[i] >= 128) selArea++;
+  const top = Math.max(0, ...scores);
+  let best = -1, bestArea = Infinity;
+  cands.forEach((c, k) => {
+    if ((scores[k] ?? 0) < top * 0.6 || c[at] < 128) return;
+    let a = 0;
+    for (let i = 0; i < c.length; i++) if (c[i] >= 128 && s[i] >= 128) a++;
+    if (a > 0 && a <= selArea * 0.5 && a < bestArea) {
+      best = k;
+      bestArea = a;
+    }
+  });
+  if (best < 0) return null;
+  const part = new Uint8Array(s.length), c = cands[best];
+  for (let i = 0; i < c.length; i++) if (c[i] >= 128 && s[i] >= 128) part[i] = 255;
+  return part;
+}
+
 /** Removes selected islands smaller than minArea px and fills holes smaller than minArea px. */
 export function removeSpecks(m: Mask, minArea: number): { removed: number; filled: number } {
   const { labels, areas } = labelComponents(m, true);

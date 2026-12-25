@@ -1,0 +1,84 @@
+﻿/**
+ * Hot glue across cut-outs at different heights (GLU-162). RENDERED pictures only.
+ *   hot-glue-cross   a line over two overlapping pieces and one on foam pads, a line over a heart's round edge, a dab.
+ *     &skill=0..1, &over=0 (as a card saved before this: today's glue), &w=4 (bead width), &seed,
+ *     &as=standard|three|photo|low (low: a photo from low and close), &tilt, &yaw, &ax, &ay, &span, &px, &samples
+ */
+import type { SceneFn } from '../main';
+import { captureFinish, captureFor } from '../../model/capture';
+import { createGlueLayer, createProject, createShapeLayer } from '../../model/factory';
+import { getPaperType } from '../../model/papers';
+import type { GlueTypeId, PaperTypeId, Project, ShapeKind, Vec2 } from '../../model/types';
+
+const DPI = 300;
+const mm = (v: number) => Math.round((v * DPI) / 25.4);
+const num = (q: URLSearchParams, k: string, d: number): number => {
+  const v = q.get(k);
+  return v === null ? d : parseFloat(v);
+};
+
+export function crossCard(q: URLSearchParams): Project {
+  const skill = num(q, 'skill', 0.5), p = createProject({ styleId: q.get('style') ?? 'kindergarten' });
+  p.canvas = { widthPx: mm(80), heightPx: mm(46), dpi: DPI, presetId: 'custom' };
+  p.id = 'scene_glue_cross';
+  const bg = (q.get('bg') ?? 'construction') as PaperTypeId;
+  p.background = { ...p.background, color: q.get('bgc') ?? (bg === 'construction' ? '#2f6d3f' : getPaperType(bg).baseColor), imageAssetId: null, paper: { ...p.background.paper, type: bg, tint: null } };
+  p.finish = captureFinish(captureFor('clean'), false);
+  p.lighting = { ...p.lighting, azimuthDeg: 125, elevationDeg: num(q, 'el', 50), softness: 0.5, ambient: 0.4, intensity: 1 };
+  const piece = (id: string, shape: ShapeKind, color: string, w: number, h: number, x: number, y: number, rot: number, seed: number, glue: GlueTypeId = 'glue-stick', paper: PaperTypeId = 'cardstock'): void => {
+    const s = createShapeLayer(p, shape, color);
+    s.id = id;
+    s.width = mm(w);
+    s.height = mm(h);
+    s.seed = seed;
+    s.transform = { ...s.transform, x: mm(x), y: mm(y), rotation: rot };
+    s.look = {
+      cut: { ...s.look.cut, tool: 'scissors', skill: 0.75, marginMm: 0 },
+      paper: { ...s.look.paper, type: paper, printMode: 'auto', wrinkle: 0, aging: 0 },
+      glue: { ...s.look.glue, type: glue, amount: 0.3, mess: 0 },
+    };
+    p.layers.push(s);
+  };
+  if (q.get('pieces') !== '0') {
+    piece('cross-a', 'rect', '#f1e6c8', 20, 20, 23, 14, 0.05, 11);
+    piece('cross-b', 'rect', '#c8372d', 14, 16, 37, 14, -0.09, 12);
+    piece('cross-c', 'rect', '#e8b23a', 12, 18, 60, 14, 0.03, 13, 'foam-pads');
+    piece('cross-d', 'heart', '#3b63b0', 18, 17, 26, 35, 0.1, 14);
+  }
+  const l = createGlueLayer(p), pt = (x: number, y: number): Vec2 => [mm(x), mm(y)];
+  l.id = 'cross-glue';
+  l.glue = 'hot-glue';
+  l.seed = num(q, 'seed', 46);
+  l.laid = { v: 1, skill, ...(q.get('over') === '0' ? {} : { over: 1 }) } as typeof l.laid;
+  const w = num(q, 'w', 4);
+  l.strokes = [
+    { points: [pt(7, 13), pt(73, 15)], widthMm: w },
+    { points: [pt(8, 38), pt(24, 33), pt(44, 36)], widthMm: w },
+    { points: [pt(66, 34)], widthMm: w },
+  ];
+  if (q.get('strokes') !== '0') p.layers.push(l);
+  return p;
+}
+
+export const scenes: Record<string, SceneFn> = {
+  async 'hot-glue-cross'(q) {
+    const as = q.get('as') ?? 'standard', p = crossCard(q);
+    if (as !== 'photo' && as !== 'low') return [{ label: `RENDERED ${as}, hot glue across pieces, skill ${q.get('skill') ?? 0.5}`, project: p }];
+    (globalThis as { __gluePlain?: boolean }).__gluePlain = q.get('plain') === '1';
+    const stage = document.getElementById('stage')!;
+    const { openStudio } = await import('../../raytrace/photo/session');
+    const { ANGLES } = await import('../../raytrace/photo/camera');
+    const studio = await openStudio(p), width = Math.round(num(q, 'px', 1400)), height = Math.round(width * (as === 'photo' ? 46 / 80 : 0.5));
+    const close = { ...ANGLES.find((a) => a.id === 'close')!, yaw: num(q, 'yaw', -14), tilt: num(q, 'tilt', 62), at: [num(q, 'ax', 0.4), num(q, 'ay', 0.3)] as [number, number], span: num(q, 'span', 0.6), blur: 0.0008 };
+    const px = await studio.take(as === 'photo' ? ANGLES.find((a) => a.id === 'card')! : close, { width, height, samples: Math.round(num(q, 'samples', 64)) }, {});
+    studio.close();
+    const c = document.createElement('canvas');
+    c.width = px.width;
+    c.height = px.height;
+    c.id = 'photo';
+    c.style.cssText = 'display:block;margin:10px';
+    c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
+    stage.appendChild(c);
+    return [];
+  },
+};

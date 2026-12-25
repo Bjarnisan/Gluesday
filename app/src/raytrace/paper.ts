@@ -49,12 +49,14 @@ export function ownLevels(id: PaperTypeId, flocMm: number): Uint8Array<ArrayBuff
   if (!l) own.set(id, (l = [reliefTile(paperTile(id)!), formTile(paperTile(id)!, flocMm)].map((d) => mipChain(d, 1024))));
   return l;
 }
+/** In a photo a white bit of grey board shows from a paler place of the tile on than in the other views: there the bits were lost in the grain. */
+export const BIT_FROM = 0.56, BIT_FULL = 0.68;
 /** How light grey board is on average, bits of other paper and all (surface.ts withStrands, in light and dark only). */
 function bitsMean(id: PaperTypeId, L: number, tint: number, paleK: number, darkK: number): number {
   const { pale, dark } = paperTile(id)!, step = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
   let sum = 0, n = 0;
   for (let i = 0; i < pale.length; i += 7, n++) {
-    const p = pale[i], ochre = step(0.25, 0.55, Math.min(p, dark[i])), d = dark[i] * (1 - ochre), c = L + (L ** 0.75 - L) * Math.min(1, p * paleK), white = c + (0.76 - c) * step(0.64, 0.76, p);
+    const p = pale[i], ochre = step(0.25, 0.55, Math.min(p, dark[i])), d = dark[i] * (1 - ochre), c = L + (L ** 0.75 - L) * Math.min(1, p * paleK), white = c + (0.76 - c) * step(BIT_FROM, BIT_FULL, p);
     sum += (c + 0.85 * (white + (0.34 - white) * ochre - c)) * (1 - 0.5 * step(0.68, 0.84, d)) * (1 - Math.min(1, d * darkK) * (1 - tint));
   }
   return sum / n;

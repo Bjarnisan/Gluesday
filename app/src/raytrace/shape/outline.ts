@@ -20,11 +20,14 @@ export function wearOf(p: Project): number {
   return Math.min(1.5, Math.sqrt((p.finish.handling ?? 0) / USUAL_HANDLING)) * Math.min(1.3, 2 * (1 - skill));
 }
 
-/** Clockwise from the top left corner, mm, y up (0 at the top edge). Never outside the rectangle. */
-export function cardOutline(id: string, W: number, H: number, wear: number): [number, number][] {
+/** Clockwise from the top left corner, mm, y up (0 at the top edge). Never outside the rectangle. `whole`: its corners may be crushed (not those of a burnt edge: the fire is laid out on the rectangle and took them). */
+export function cardOutline(id: string, W: number, H: number, wear: number, whole = true): [number, number][] {
   if (!(wear > 0)) return [[0, 0], [W, 0], [W, -H], [0, -H]];
   const seed = hashSeed(id, 'outline'), rnd = mulberry32(seed), out: [number, number][] = [];
   const blunt = [0, 1, 2, 3].map(() => wear * (0.16 + 0.34 * rnd() ** 2));
+  // a corner that was knocked is crushed: rounded much further and ragged, one or two of a handled card (a player of the guessing game told our card by its perfect corners)
+  const crush = mulberry32(seed ^ 0x2c9), bruised = [0, 1, 2, 3].map(() => crush() < 0.3 * Math.min(1.2, wear) && whole);
+  bruised.forEach((b, k) => { if (b) blunt[k] = Math.min(2.2, wear * (1 + 0.9 * crush())); });
   // corner, way along the edge, way in
   const sides = [[0, 0, 1, 0, 0, -1, W], [W, 0, 0, -1, -1, 0, H], [W, -H, -1, 0, 0, 1, W], [0, -H, 0, 1, 1, 0, H]];
   sides.forEach(([x, y, ax, ay, ix, iy, long], k) => {
@@ -38,9 +41,12 @@ export function cardOutline(id: string, W: number, H: number, wear: number): [nu
     }
     // round the next corner
     const cx = x + ax * long, cy = y + ay * long, [, , bx, by] = sides[(k + 1) % 4];
-    for (let i = 1; i < 4; i++) {
-      const t = i / 4, p = b * (1 - t) ** 2, q = b * t ** 2;
-      out.push([cx - ax * p + bx * q, cy - ay * p + by * q]);
+    const crushed = bruised[(k + 1) % 4], n2 = crushed ? 9 : 4;
+    for (let i = 1; i < n2; i++) {
+      const t = i / n2, p = b * (1 - t) ** 2, q = b * t ** 2;
+      // (ragged: pressed in here and there, never out)
+      const rag = crushed ? 0.12 * crush() * Math.sin(Math.PI * t) : 0;
+      out.push([cx - ax * p + bx * q + (bx - ax) * rag, cy - ay * p + by * q + (by - ay) * rag]);
     }
   });
   return out;

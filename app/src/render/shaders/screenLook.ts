@@ -42,7 +42,7 @@ vec3 osdOver(vec2 f, vec3 c) {
   // stamp corner in u_osdPlay.w (0 bottom-right, 1 bottom-left, 2 top-right, 3 top-left), size scale in u_osdStamp.w; mirrors osdRect()
   float cc = u_osdPlay.w;
   // never wider than the frame inside its margins; a top stamp sits below PLAY (top-left always, top-right when it would run into it)
-  float ds = g_lkDot * min(u_osdStamp.w, max(g_lkPx.x - 2.0 * m, g_lkDot) / max(u_osdStamp.x * g_lkDot, 0.001));
+  float ds = g_lkDot * min(abs(u_osdStamp.w), max(g_lkPx.x - 2.0 * m, g_lkDot) / max(u_osdStamp.x * g_lkDot, 0.001));
   vec2 sz = u_osdStamp.xy * ds;
   float sx = (cc < 0.5 || (cc > 1.5 && cc < 2.5)) ? g_lkPx.x - m - sz.x : m;
   float playGap = (u_osdPlay.y + ${glf(OSD_PLAY_GAP_DOTS)}) * (u_osdPlay.x > 0.5 ? g_lkDot : 0.0);
@@ -116,7 +116,8 @@ vec3 recDot(vec2 f, vec3 c) {
 
 vec3 screenLook(vec2 f, vec2 px) {
   g_lkPx = px;
-  g_lkDot = max(px.y * ${glf(OSD_DOT_LINES)} / 480.0, 0.001);
+  // (a minus stamp size: the dots are sized by the 4:3 picture a tape holds, not by a tall card's height; mirrors osdRect())
+  g_lkDot = max((u_osdStamp.w < 0.0 ? min(px.y, 0.75 * px.x) : px.y) * ${glf(OSD_DOT_LINES)} / 480.0, 0.001);
   if (u_look > 4.5) return lookOld(f, px);
   if (u_look > 3.5) return lookStudio(f, px);
   if (u_look > 2.5) return lookRetro(f, px);

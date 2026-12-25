@@ -35,10 +35,12 @@ export function stampCornerCode(corner: StampCorner): number {
  * marker (`playH` dots high, 0 = no marker). The shader (shaders/screenLook.ts) does the same sum.
  */
 export function osdRect(corner: StampCorner, scale: number, frameW: number, frameH: number, osdW: number, osdH: number, playH = 0, playW = 0): { x: number; y: number; w: number; h: number } {
-  const dot = Math.max((frameH * OSD_DOT_LINES) / 480, 0.001);
+  // a minus scale (vhs.stampFit): a tall card is no taller to the camcorder than the 4:3 picture as wide as it
+  const high = scale < 0 ? Math.min(frameH, 0.75 * frameW) : frameH;
+  const dot = Math.max((high * OSD_DOT_LINES) / 480, 0.001);
   const m = OSD_MARGIN_DOTS * dot;
   // the stamp never grows wider than the frame inside its margins (a 200 % stamp on a narrow card would be cut off)
-  const sc = Math.min(scale, Math.max(frameW - 2 * m, dot) / Math.max(osdW * dot, 0.001));
+  const sc = Math.min(Math.abs(scale), Math.max(frameW - 2 * m, dot) / Math.max(osdW * dot, 0.001));
   const w = osdW * dot * sc;
   const h = osdH * dot * sc;
   const right = corner === 'bottom-right' || corner === 'top-right';

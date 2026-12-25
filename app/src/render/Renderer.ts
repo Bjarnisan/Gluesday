@@ -2196,6 +2196,8 @@ export class Renderer {
     const flocDye = cloud?.dye ? Math.max(0, cloud.dye - had) * ts : 0;
     const formW = surf.whiteFormation + (0.35 * form - surf.whiteFormation) * plain;
     const hairK = 0.5 + 0.5 * Math.min(1, Math.max(0, (baseLum - 0.01) / 0.09));
+    // (cheap paper in a clumsy hand's kit is cloudy: patches of more and less pulp inside one sheet, thin spots with them; PAP-43)
+    const patchy = (cut as { v?: 2 }).v === 2 ? 1 + 2.5 * (1 - (pp.evenness ?? 1)) : 1;
     p.f('u_base', Math.min(base[0] * tone, 1), Math.min(base[1] * tone, 1), Math.min(base[2] * tone, 1))
       .f('u_coreC', core[0], core[1], core[2])
       .f('u_backC', back[0], back[1], back[2])
@@ -2227,8 +2229,8 @@ export class Renderer {
       .f('u_warm', warmSpecks(paper.id) ? 1 : 0)
       .f('u_surfHd', hT * mtf(1.3), hF * mtf(0.15), hK * mtf(0.35), hC * mtf(1.7))
       // (dyed card: fewer loose pale hairs, they look combed. The real one is a felt: references/14 construction-paper__magenta)
-      .f('u_surfA', form * (nature?.clouds ?? 1) * ts, (paleFibresOf(surf, pale) / gain) * (nature?.fibres ?? 1) * ts * (surf.fine === undefined && !paperTile(paper.id) ? 1 - 0.55 * plain : 1), surf.albedo[2] * ts, surf.albedo[3] * (nature?.clouds ?? 1) * ts)
-      .f('u_surfA2', toothOf(surf, pale) * (nature?.grain ?? 1) * ts, (cloud?.dye || Math.abs(flocs) > formW ? flocs : formW) * ts, surf.glossMottle, surf.peel)
+      .f('u_surfA', form * (nature?.clouds ?? 1) * ts * patchy, (paleFibresOf(surf, pale) / gain) * (nature?.fibres ?? 1) * ts * (surf.fine === undefined && !paperTile(paper.id) ? 1 - 0.55 * plain : 1), surf.albedo[2] * ts, surf.albedo[3] * (nature?.clouds ?? 1) * ts)
+      .f('u_surfA2', toothOf(surf, pale) * (nature?.grain ?? 1) * ts, (cloud?.dye || Math.abs(flocs) > formW ? flocs : formW) * ts * patchy, surf.glossMottle, surf.peel)
       .f('u_flocDye', flocDye)
       .f('u_mottle', 1 - 0.7 * plain, lightK, grainOf(surf, pale) / Math.max(toothOf(surf, pale), 1e-6), shade * keep)
       .f('u_fine', specksOf(surf, pale, gain) * (nature?.fibres ?? 1) * ts, fineOf(surf, plain))
@@ -3324,10 +3326,10 @@ export class Renderer {
       .f('u_ageTint', tex.glue ? adhesiveAgeTint(look, paper) : 0)
       .f('u_bubble', tex.glue ? pressBubbleShow(look) : 0)
       .f('u_foilWarp', tex.glue ? hotGlueFoilWarp(look, paper) : 0)
-      .f('u_gCurl', tex.glue ? glitterGlueCurl(look, paper) : 0)
+      .f('u_gCurl', tex.glue ? glitterGlueCurl(look, paper) * (look.glue.v === 2 ? -1 : 1) : 0) // below 0: drawn the new way
       .f('u_sheetBow', tex.glue ? bigSheetBow(look, paper, (Math.max(piece.width, piece.height) * ps) / pxPerMm) : 0)
       .f('u_tornCurl', tex.glue ? tornEdgeCurl(look, paper) : 0)
-      .f('u_slide', tex.glue ? glossySlideSmear(look, paper) : 0)
+      .f('u_slide', tex.glue ? glossySlideSmear(look, paper) * (look.glue.v === 2 ? -1 : 1) : 0)
       .mat3('u_view', ctx.view)
       .mat3('u_piece', m)
       .f('u_texSize', piece.width, piece.height)

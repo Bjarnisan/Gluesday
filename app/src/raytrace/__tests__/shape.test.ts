@@ -177,6 +177,11 @@ describe('the bodies of a final picture', { timeout: 90000 }, () => {
       expect(most).toBeGreaterThan(0.03);
       expect(most).toBeLessThan(0.7);
     }
+    // some corners of handled cards are crushed: much more paper is gone there than at a blunt one
+    const gone = (id: string, wear: number): number[] => [[0, 0], [127, 0], [127, -178], [0, -178]].map(([cx, cy]) => Math.min(...cardOutline(id, 127, 178, wear).map(([x, y]) => Math.hypot(x - cx, y - cy))));
+    const all = Array.from({ length: 40 }, (_, i) => gone(`card-${i}`, 1)).flat(), crushed = all.filter((d) => d > 0.3).length / all.length;
+    expect(crushed).toBeGreaterThan(0.15);
+    expect(crushed).toBeLessThan(0.45);
     const p = createProject({ dpi: 100 });
     p.finish = { ...p.finish, handling: 0.25 };
     expect(wearOf({ ...p, pieceDefaults: { skill: 0 } })).toBeGreaterThan(wearOf({ ...p, pieceDefaults: { skill: 0.75 } }));

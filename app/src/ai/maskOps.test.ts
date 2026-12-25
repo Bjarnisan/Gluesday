@@ -8,9 +8,11 @@ import {
   fillPolygon,
   growMask,
   invertMask,
+  looseBitAt,
   magicWand,
   maskBBox,
   paintLine,
+  partToRemove,
   pickCandidate,
   removeSpecks,
   resampleMask,
@@ -261,5 +263,31 @@ describe('maskOps', () => {
     expect(Math.abs(countOn(r) - a0 / 4) / (a0 / 4)).toBeLessThan(0.06);
     const u = resampleMask(r, 200, 200);
     expect(Math.abs(countOn(u) - a0 * 4) / (a0 * 4)).toBeLessThan(0.06);
+  });
+
+  it('looseBitAt: a click on a separate smaller piece returns that piece, the main piece and empty spots give null', () => {
+    const m = disc(100, 100, 30, 50, 20);
+    paintLine(m, 85, 50, 85, 50, 5, true); // a loose bit
+    const bit = looseBitAt(m, 85, 50)!;
+    expect(bit).not.toBeNull();
+    expect(bit[50 * 100 + 85]).toBe(255);
+    expect(bit[50 * 100 + 30]).toBe(0); // the main piece stays
+    expect(looseBitAt(m, 30, 50)).toBeNull(); // on the main piece
+    expect(looseBitAt(m, 60, 10)).toBeNull(); // not selected
+    expect(looseBitAt(disc(100, 100, 50, 50, 20), 50, 50)).toBeNull(); // only one piece
+    expect(looseBitAt(m, -1, 200)).toBeNull();
+  });
+
+  it('partToRemove: the smallest sure outline under the click, cut to the selection, never more than half; else nothing', () => {
+    const sel = disc(100, 100, 50, 50, 30); // area ~2830
+    const whole = disc(100, 100, 50, 50, 32).data; // the AI's "whole thing"
+    const arm = disc(100, 100, 75, 50, 10).data; // a part reaching out past the selection
+    const r = partToRemove(sel, [whole, arm], [0.9, 0.8], 75, 50);
+    expect(r?.[50 * 100 + 75]).toBe(255);
+    expect(r?.[50 * 100 + 50]).toBe(0); // the middle stays
+    expect(r?.[50 * 100 + 84]).toBe(0); // outside the selection: never in it
+    // an unsure small outline is passed over, and so is one that does not contain the click; only the whole thing is left
+    expect(partToRemove(sel, [whole, arm], [0.9, 0.3], 75, 50)).toBeNull();
+    expect(partToRemove(sel, [whole, arm], [0.9, 0.8], 30, 50)).toBeNull();
   });
 });
