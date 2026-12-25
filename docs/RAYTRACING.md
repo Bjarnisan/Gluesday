@@ -403,9 +403,16 @@ with the processor almost fully taken by other programs; they have not been repe
   corner is still 217 of 255. By candle, fire and lamp: 24 to 30 %. A white sheet at the middle of the card
   gets exactly what the Light tab says, so light falls off to one side by itself. The room (the same picture the mirrors see, without
   the lamps) gives an eighth of the light. By day the window is a little warm and the room a little cool (`WINDOW_TINT`, `ROOM_TINT`). It is drawn from by an alias table and weighed against the scattered rays, so there are no fireflies.
-  When the camera balances the white, 30 % of a warm lamp's colour stays: candlelight looks like candlelight. And in the evening it does not make
-  the card as bright as by day (`EVENING`, 0.5 to 0.6 stops less with a lamp, candles or a fire as the main light; a dark card loses a third of that,
+  **White paper by lamp** (`standingWhite.ts` `aimByLamp`). The camera takes the whole colour of the lamp away and leaves white paper a little warm: red/green 1.03 and blue/green 0.88 under a
+  lamp shade, 1.05 and 0.80 by a flame (with less red it looked green). In real photos of white paper by lamp that look white it is 1.00 to 1.08 and 0.82 to 0.91. Before, 30 % of the lamp's colour stayed on top of what the
+  camera missed, and white paper came out at 1.24 to 1.44 and 0.60 to 0.68: beige, and outside the owner's limits (0.94 to 1.08, 0.70 to 1.05), which were only checked on what the camera missed.
+  Without a shot number (`take: null`) the 30 % are still there. And in the evening it does not make
+  the card as bright as by day (`EVENING`, 0.42 to 0.5 stops less with a lamp, candles or a fire as the main light; a dark card loses a third of that,
   or dark letters on it would be lost). The card's own Exposure comes on top (`exposureOf`); before, a photo ignored it.
+- **Shadows by lamp** (`light.ts` `LOOKS`). They were narrow, flat and had an edge as sharp as a knife. Measured with the letters of one card before anything was changed: without the noise filter
+  (500 samples) the shadow is as wide and as deep, so it is not the filter; more light from the room (4 to 20 %) makes it paler, not wider; the curve does not touch its width. It was the lamp: the
+  fall-off of the light puts it 4 to 9 m away, where it was a point (1.1 degrees; a real shade beside a card is some 10), and it hung at 36 to 42 degrees in every shot. Now it is as large as it
+  looks from the card (half as wide as 0.1 to 0.2 of the way to it) and shines from 24 to 34 degrees. A flame stays small, so by candle shadows keep their edge, as they do.
 - **Light from shot to shot** (`casual.ts` `lightOf`, `ShotLight` in `light.ts`). A card's first shot is a window with its room (`hard` 0.35 to 0.6, 20 to 28 % of the light from the room, as low as before: about 80 % of the
   relief that a bare lamp gave on white card). The others get 10 to 50 % from the room by day, 21 % in the middle and less where the light is hard (`ROOM_LEAST`, `roomOf`); by lamp
   it may be less. Measured in 16 real photos of paper (and two tables) in clear direct light with a hard shadow, spots set by hand, light in the shadow against light beside it in the
@@ -429,6 +436,10 @@ with the processor almost fully taken by other programs; they have not been repe
 - **The dark end of the curve** (`photo/wgsl.ts` `straight`). Below middle grey a shot goes down more gently than it did (and than `take: null` still does): with the steep end, black paper came
   out at 0.010 of white where a real one has 0.019, and a shadow that keeps a tenth of the light kept a twentieth. White moves by less than a tenth of a step in the curve itself. The copy of the curve
   in `places/shade.ts`, by which the second lamp and the shadows from outside are judged, is the old one on purpose: it is the stricter of the two by about 0.3 % on white paper.
+- **Noise in the darks.** The sensor's grain is calmer where the picture is nearly black (`CALM`): beside 60 real photos it was twice too strong there, and right from middle grey up. And the noise
+  filter follows a page that is bent and seen from the side (`SLOPE_WGSL`): a neighbour had to be as high to 0.05 mm, which there not even the next dot is, so the back of a card that stands kept all its specks.
+- **Shine.** Light above white paper was cut off at 1.7 times paper, and in strong colours at once. It now goes on (`roll`, `PAST`), and the last few steps up to white are laid out stop by stop
+  (`high`): silver foil went from 8.3 to 4.0 % flat white, the red in gold from 14 to 10 % by a window. White paper is below `HIGH` and is the same to the dot. Glints of glitter still go white, as they do in photos.
 - **Camera** (`camera.ts`). Four ready angles. The distance follows from the card, and the camera stands on the side the light comes
   from, so that it falls across the card (against a low window the table glares and colours go pale). `bright` is the exposure: the
   brightest part of a white card is about 245 of 255 and nothing is clipped, as a phone does it with a white subject. The shoulder of the
