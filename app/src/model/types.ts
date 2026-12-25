@@ -844,6 +844,8 @@ export interface VhsCapture {
   stampCorner: StampCorner;
   /** Size of the stamp, 0.5 .. 2 (default 1). */
   stampScale: number;
+  /** The stamp is sized by the tape's 4:3 picture, so it is not larger on a tall card. False: saved before that, by the frame's height alone. */
+  stampFit: boolean;
   /** Viewport only: the tracking band drifts and the picture jitters over time. Default off; exports never move (time 0). */
   animate: boolean;
   framing: CaptureFraming;
