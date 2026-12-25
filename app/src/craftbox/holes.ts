@@ -66,7 +66,7 @@ export function needleShape(d: number, skill: number, seed: number, along: numbe
 }
 
 /** What shows through beside the thread: the walls of the hole and the dark under the paper. A warm dark brown-grey, not black (sRGB). */
-const IN_HOLE = [0.34, 0.29, 0.25] as const;
+const IN_HOLE = [0.25, 0.21, 0.18] as const;
 /**
  * A needle hole of sewing version 2 from its outline (mm, the canvas's own space): an opening in shade, and in a careless hand a thin pale
  * lip round its torn edge. Under its upper left edge the wall is in shadow and the far wall catches the light, as the lamp usually stands.
@@ -93,11 +93,12 @@ export function paintNeedleHole(cv: Canvas, h: NeedleShape): void {
       const out = inside ? -best : best;
       const k = j * cv.w + i;
       const t = out / wide;
-      const lip = h.lip * clamp((1 - t) * 2) * clamp(out + 1);
+      const lip = 0.45 * h.lip * clamp((1 - t) * 2) * clamp(out + 1);
       if (lip > 0.08) cv.put(k, 0.9 * lip, [0.93, 0.9, 0.83], 0.13 * lip * (1 - clamp(t)), { gloss: 0, rough: 0.9, op: 0.15 });
       const cover = clamp(0.5 - out);
       if (cover > 0) {
-        const lit = 1 + 0.42 * Math.max(-1, Math.min(1, (x - mx + (y - my)) / (1.4 * big)));
+        // (the cut side of the card, on the side away from the lamp; darkest under the near edge)
+        const toward = (x - mx + (y - my)) / (1.41 * big), wall = clamp((toward - 0.15) * 2) * clamp(1 + (out + 0.3 * big) / (0.12 * big)), lit = 1 + 0.35 * Math.max(-1, Math.min(0, toward)) + 1.5 * wall;
         cv.put(k, cover * 0.96, [IN_HOLE[0] * lit, IN_HOLE[1] * lit, IN_HOLE[2] * lit], 0.02, { gloss: 0, rough: 1, occ: 0.85, op: 1 });
         cv.top[k] = 0.02;
       }
