@@ -92,7 +92,8 @@ import { afterFire, pastTheEdge, wholeCard } from './burntShape';
 import { creaseRuns, CreasePass, type CreaseFrame } from './creaseDraw';
 import { EdgeWarp, wavyEdge } from './edgeWarp';
 import { SpillCardPass } from './spillCard';
-import { spillRelief } from '../spill/relief';
+import { hasWaves, spillRelief } from '../spill/relief';
+import { hasSpill } from '../model/spill';
 import { cardSheet, type CardSheet } from '../sheet/card';
 import type { LiftedCorner } from '../sheet/sheet';
 import { meanColor, pieceSides } from '../build/pieceColour';
@@ -108,7 +109,6 @@ import { cardEdgeTool, type CardOutline } from '../cut/cardOutline';
 import { sticksOut } from '../model/cardShapes';
 import { CutSheet } from './cutSheet';
 import { CardTearTex, setTear, type CardTearOn } from './cardTearTex';
-import { hasSpill } from '../model/spill';
 import { creaseEpoch } from '../crumple/maps';
 
 /** RMS slope of one size of foil's facets (the shader adds two). */
@@ -2013,9 +2013,16 @@ export class Renderer {
 
   /** What draws the creases of a crumpled card, called before each layer and after the last; null for every other card. */
   private creasesFor(project: Project, input: RenderInput, f: Frame, view: Mat3, pxPerMm: number, rig: RigGpu, restore: () => void): ((next: number) => void) | null {
-    // a card that was wet stands in waves (spill/relief.ts): drawn after the last layer, with or without creases
-    const waves = hasSpill(project) ? spillRelief(project) : null;
+    // a card that was wet, or has wet paint on it, stands in waves (spill/relief.ts): drawn after the last layer, with or without creases
+    const waves = hasWaves(project) ? spillRelief(project) : null;
     if (!waves) return this.foldsFor(project, input, f, view, pxPerMm, rig, restore);
+    // (the first brush stroke on thin paper must not stop the app while the program compiles: the waves come a moment later)
+    if (!hasSpill(project) && !CreasePass.ready(this.kit)) {
+      const done = (): void => void (this.lookWait = null);
+      this.lookWait ??= CreasePass.soon(this.kit).then(done, done);
+      this.lack('the waves of the paper', this.lookWait);
+      return this.foldsFor(project, input, f, view, pxPerMm, rig, restore);
+    }
     const folds = this.foldsFor(project, input, f, view, pxPerMm, rig, restore);
     const pass = (this.creases ??= new CreasePass(this.kit, this.floatTargets));
     return (next) => {
@@ -2054,8 +2061,8 @@ export class Renderer {
 
   private foldsFor(project: Project, input: RenderInput, f: Frame, view: Mat3, pxPerMm: number, rig: RigGpu, restore: () => void): ((next: number) => void) | null {
     if (!project.crease) {
-      if (this.creases && !hasSpill(project)) this.creases.rest();
-      if (!hasSpill(project)) this.creases = null;
+      if (this.creases && !hasWaves(project)) this.creases.rest();
+      if (!hasWaves(project)) this.creases = null;
       return null;
     }
     const pass = (this.creases ??= new CreasePass(this.kit, this.floatTargets));

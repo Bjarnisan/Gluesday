@@ -3,8 +3,8 @@ import type { ID, Layer, Project } from '../model/types';
 import type { CreaseMap } from './bake';
 import { creaseMap } from './maps';
 import { creaseView } from './record';
-import { spillRelief } from '../spill/relief';
-import { hasSpill } from '../model/spill';
+import { hasWaves, spillRelief } from '../spill/relief';
+import { paintedIds } from '../spill/paintWet';
 
 export interface CreaseHeights {
   /** Changes whenever the heights do. */
@@ -18,9 +18,9 @@ export interface CreaseHeights {
 /** Null without creases, and while they are being read (a frame follows as soon as they are, maps.ts). `as`: another reading of a baked map. */
 export function creaseHeights(p: Project, as?: (m: CreaseMap) => CreaseMap): CreaseHeights | null {
   const folds = foldHeights(p, as);
-  const waves = hasSpill(p) ? spillRelief(p) : null;
+  const waves = hasWaves(p) ? spillRelief(p) : null;
   if (!waves || (p.crease && !folds)) return folds;
-  // (a card that was wet, spill/relief.ts: the same sheets follow its waves; lifted so that no trough goes under the table)
+  // (a card that was wet or painted, spill/relief.ts: the same sheets follow its waves; lifted so that no trough goes under the table)
   let low = 0;
   for (let i = 2; i < waves.data.length; i += 4) low = Math.min(low, waves.data[i]);
   const W = (p.canvas.widthPx * 25.4) / p.canvas.dpi, H = (p.canvas.heightPx * 25.4) / p.canvas.dpi;
@@ -31,10 +31,11 @@ export function creaseHeights(p: Project, as?: (m: CreaseMap) => CreaseMap): Cre
     const d = waves.data;
     return (d[o] * (1 - s) + d[o + 4] * s) * (1 - t) + (d[o + r] * (1 - s) + d[o + r + 4] * s) * t - low;
   };
+  const paint = paintedIds(p);
   return {
     key: [folds?.key, waveId(waves)].join('|'),
     at: folds ? (x, y) => folds.at(x, y) + wave(x, y) : wave,
-    creased: (l) => !!l.spill || !!folds?.creased(l),
+    creased: (l) => !!l.spill || paint.has(l.id) || !!folds?.creased(l),
   };
 }
 
