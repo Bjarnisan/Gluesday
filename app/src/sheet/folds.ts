@@ -10,9 +10,9 @@
 import { SLOPE_RANGE } from '../three/material/noise';
 
 /** How steep the sheet is at Wrinkles 100 %, on average (mm per mm). */
-export const FOLD_SLOPE = 0.3;
-/** How far the edge comes in at most, mm per mm of mean slope (sheet/foldRag.ts): 0.9 mm at Wrinkles 100 %. */
-export const RAG_MM = 3;
+export const FOLD_SLOPE = 0.38;
+/** How far the edge comes in at most, mm per mm of mean slope above RAG_FROM (sheet/foldRag.ts): 1.1 mm at Wrinkles 100 %, nothing below about 35 %: a gentle wrinkle leaves the cut as it was. */
+export const RAG_MM = 5, RAG_FROM = 0.16;
 /** Lengths of the large sheet, mm: its side, and the smallest it is made (a small piece was a small ball, with small facets). */
 const SIDE_MM = 300, LEAST_MM = 120, ROOM = 1.35;
 /** What counts as a broad bend (mm), and how much stronger those are drawn than they are on the large sheet. */
@@ -72,7 +72,7 @@ const step = (a: number, b: number, x: number): number => {
 
 export function foldAmount(wrinkle: number): FoldAmount {
   const w = Math.min(1, Math.max(0, wrinkle));
-  return { slope: FOLD_SLOPE * w ** 0.65, fine: 0.2 + 0.8 * step(0, 0.75, w) + step(0.5, 1, w), torn: step(0.35, 0.95, w) };
+  return { slope: FOLD_SLOPE * w ** 0.85, fine: 0.2 + 0.8 * step(0, 0.75, w) + step(0.5, 1, w), torn: step(0.35, 0.95, w) };
 }
 
 const fract = (v: number): number => v - Math.floor(v);

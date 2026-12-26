@@ -93,7 +93,7 @@ fn smoothedAt(m: Mat, p: vec2f, px: f32) -> vec4f {
   var s0 = pSlope(t); var k = 1.0; var crack = t.a;
   if (folds) {
     // (its broad bends first; what is finer comes up as the sheet is crumpled more: sheet/folds.ts foldAmount, from the slope)
-    let w = pow(clamp(m.old.z / ${FOLD_SLOPE.toFixed(3)}, 0.0, 1.0), ${(1 / 0.65).toFixed(4)});
+    let w = pow(clamp(m.old.z / ${FOLD_SLOPE.toFixed(3)}, 0.0, 1.0), ${(1 / 0.85).toFixed(4)});
     k = 0.2 + 0.8 * smoothstep(0.0, 0.75, w);
     let broad = max(0.0, log2(${BROAD_MM.toFixed(1)} * ${PX}.0 * m.bent.w)); let o = ${(BROAD_MM / 2.6).toFixed(2)} * m.bent.w;
     let soft = 0.25 * (foldSlope(q + vec2f(o, 0.4 * o), broad) + foldSlope(q - vec2f(o, 0.4 * o), broad) + foldSlope(q + vec2f(-0.4 * o, o), broad) + foldSlope(q - vec2f(-0.4 * o, o), broad));

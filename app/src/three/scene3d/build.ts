@@ -1048,7 +1048,7 @@ export class SceneBuilder {
     const lines = this.photo ? rim?.tear : undefined, tear = lines && this.photo!.tear(lines.field, lines.mm, hashSeed(project.id, 'card', 'tear'));
     const wrinkles = this.cardFolds(project, W, H, W >= H ? 0 : Math.PI / 2);
     // (a plain card's outline goes in and out with its folds; fire, creases and a torn or cut shape make their own)
-    const ragKey = wrinkles && !project.burn && !this.crease && !rim && !this.holes.length ? `|rag${wrinkles.slope.toFixed(4)} ${wrinkles.at.join()} ${smoothedPicture()[0]}` : '';
+    const ragKey = wrinkles && !project.burn && !this.crease && !rim && !this.holes.length && ragMm(wrinkles.slope) ? `|rag${wrinkles.slope.toFixed(4)} ${wrinkles.at.join()} ${smoothedPicture()[0]}` : '';
     const spec: SheetSpec = {
       id: 'card', layerId: null, kind: 'card', piece: null,
       frame: { sx: 1, sy: 1, a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, mirrored: false },
@@ -1211,7 +1211,7 @@ export class SceneBuilder {
     const hurt = marked ? remembered(HURT, piece, `${F.sx}|${F.sy}|${often}`, () => knocked(rings, hashSeed(piece.seed, piece.key), often, (Math.min(piece.width, piece.height) - 2 * piece.pad) * Math.sqrt(F.sx * F.sy))) : null;
     if (hurt) rings = hurt.rings;
     // (and its edge goes in and out with its own folds)
-    if (wrinkles) rings = rings.map((r) => ragged(r, wrinkles));
+    if (wrinkles && ragMm(wrinkles.slope)) rings = rings.map((r) => ragged(r, wrinkles));
     const { clipped, key: clipKey } = this.trim(rings, F, W, H, over0);
     rings = clipped;
     const shape = `${piece.version}|${F.sx}|${F.sy}|${clipKey}${hurt ? `|${hurt.key}` : ''}${wrinkles ? `|rag${wrinkles.slope.toFixed(4)} ${smoothedPicture()[0]}` : ''}`;

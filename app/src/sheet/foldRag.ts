@@ -5,7 +5,7 @@
  */
 import type { Ring } from '../geometry/polygon';
 import { smoothedPicture } from '../raytrace/smoothed';
-import { RAG_MM, type SheetFolds } from './folds';
+import { FOLD_SLOPE, RAG_FROM, RAG_MM, type SheetFolds } from './folds';
 
 const N = 256;
 let small: { of: Uint8Array; data: Float32Array } | null = null;
@@ -42,7 +42,7 @@ export function ragAt({ at: [px, py, turn, k], slope }: SheetFolds, x: number, y
   };
   return ragMm(slope) * Math.min(1, Math.max(0, 0.5 + 0.45 * (mu * get(0) + mv * get(1))));
 }
-export const ragMm = (slope: number): number => RAG_MM * slope;
+export const ragMm = (slope: number): number => RAG_MM * Math.max(0, slope - RAG_FROM);
 
 /** A ring of sheet mm (u right, v up) with its edge drawn in where the folds are: points every 1.5 mm. */
 export function ragged(ring: Ring, folds: SheetFolds): Ring {
@@ -70,7 +70,7 @@ export function cornerLift(folds: SheetFolds, w: number, h: number): (x: number,
   const seed = folds.at[0] * 91.7 + folds.at[1] * 57.3;
   const high = [0, 1, 2, 3].map((i) => {
     const r = Math.sin(seed + 12.9898 * (i + 1)) * 43758.5453;
-    return LIFT_MM * (folds.slope / 0.3) * Math.max(0, r - Math.floor(r) - 0.35) / 0.65;
+    return ragMm(folds.slope) / ragMm(FOLD_SLOPE) * LIFT_MM * Math.max(0, r - Math.floor(r) - 0.35) / 0.65;
   });
   return (x, y) =>
     high.reduce((z, up, i) => {
