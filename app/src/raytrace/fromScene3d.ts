@@ -145,10 +145,11 @@ function inkUvs(s: Sheet3D, q: Ink3D): Float32Array {
 }
 
 /** The bodies a final picture gets on top (shape/), kept as long as the sheet they are on. */
-const edges = new WeakMap<object, EdgeBody>();
-function* edgeOf(s: Sheet3D, cardMm: readonly [number, number]): Generator<void, EdgeBody> {
-  let e = edges.get(s.mesh);
-  if (!e) edges.set(s.mesh, (e = yield* edgeSteps(sheetMeshes(s)[2], edgeLookOf(s, cardMm))));
+const edges = new WeakMap<object, EdgeBody>(), unbrokenEdges = new WeakMap<object, EdgeBody>();
+function* edgeOf(s: Sheet3D, cardMm: readonly [number, number], unbroken = false): Generator<void, EdgeBody> {
+  const made = unbroken ? unbrokenEdges : edges;
+  let e = made.get(s.mesh);
+  if (!e) made.set(s.mesh, (e = yield* edgeSteps(sheetMeshes(s)[2], edgeLookOf(s, cardMm, unbroken))));
   return e;
 }
 /** What burnt, spilt and torn off paper left on the card. */
@@ -463,7 +464,9 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       if (indices.length) out.push({ ...ms[0], positions: ms[0].positions.map((v, i) => (i % 3 === 2 ? v + FILM_STEP : v)), uvs: at, indices, material: add({ color: brokenColour(m), texture: tex(cracks.tex), transmit: 0, thicknessMm: 0.01, roughness: 0.8, f0: 0, tooth: 0, film: { crop: cracks.crop, shadow: false } }) });
     }
     const edge = photo ? yield* edgeOf(s, [sc.widthMm, sc.heightMm]) : null;
-    const side = edge?.side ?? ms[2], [plain, burnt] = fire ? byFire(side, fire, WALL_MM) : [side, null], left = (q: RtMesh): RtMesh => (fire ? singed(q, fire) : q);
+    // (where the cut side was made by the fire there is no break of the tool: the char is as it was)
+    const whole = fire && edge?.broken ? yield* edgeOf(s, [sc.widthMm, sc.heightMm], true) : null;
+    const side = edge?.side ?? ms[2], [plain] = fire ? byFire(side, fire, WALL_MM) : [side], burnt = fire ? byFire(whole?.side ?? side, fire, WALL_MM)[1] : null, left = (q: RtMesh): RtMesh => (fire ? singed(q, fire) : q);
     if (plain.indices.length) out.push({ ...plain, material: wall, part: 'side' });
     const own = s.kind === 'card' ? marked : null, over = own && overSide(plain, own.film, own.at);
     if (over) out.push({ ...over, material: add({ color: [1, 1, 1], texture: tex(own.film.tex), transmit: 0, thicknessMm: 0.01, roughness: 0.8, f0: 0, tooth: 0, film: { crop: own.film.crop, shadow: false } }) });

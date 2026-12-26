@@ -4,7 +4,7 @@
  *
  * WATERTIGHT: the new side starts and ends exactly on the rims of the two faces, and only ever stands OUTWARDS from the old one.
  */
-import { fbm2D } from '../../geometry/noise';
+import { fbm2D, hash2 } from '../../geometry/noise';
 import { mulberry32 } from '../../util/random';
 import { finish } from '../../util/steps';
 import type { RtMesh } from '../scene';
@@ -53,6 +53,8 @@ export interface EdgeBreak {
   /** Fibres that stick out of the break, per mm of edge, and their mean length, mm. */
   hairs: number;
   hairMm: number;
+  /** How far apart along the edge the shreds that hang on are, mm. */
+  apartMm: number;
   thick: number;
 }
 
@@ -175,7 +177,7 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
       // layers: ledges that run along the side for a millimetre or so, and the grain of the break
       const ledge = fbm2D(q * 0.07, z, o.seed ^ 0x2a7, 0.06, 1), grain = fbm2D(q, z * 0.35, o.seed ^ 0x38d, 0.11, 2);
       // here and there a shred hangs on
-      const flap = 1 + 2.5 * Math.max(0, fbm2D(x, y, o.seed ^ 0x49f, 2.2, 1) - 0.3);
+      const u = q / br!.apartMm, k = Math.floor(u), flap = 1 + 2 * Math.max(0, 1 - (Math.abs(u - k - 0.15 - 0.7 * hash2(k, 0, o.seed ^ 0x49f)) * br!.apartMm) / 0.6);
       const score = br!.streak * Math.max(0, 0.3 + fbm2D(q, z * 0.04, o.seed ^ 0x517, 0.08, 1)) * Math.sin(Math.PI * Math.min(1, Math.max(0, s)));
       return round + score + br!.out * low * flap * Math.max(0, 0.4 + 0.7 * ledge + 0.9 * grain);
     };
