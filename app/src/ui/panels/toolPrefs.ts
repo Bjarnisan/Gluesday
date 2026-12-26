@@ -51,7 +51,7 @@ export interface ToolPrefs {
   craftKind: CraftKind;
   craftSizes: Partial<Record<CraftKind | 'pipe', number>>;
   craftColors: Partial<Record<CraftKind, RGB>>;
-  craftYarn: 'cord' | 'wool' | 'pipe';
+  craftYarn: 'cord' | 'wool' | 'pipe' | 'tinsel';
   craftStitch: StitchKind;
   craftWord: string;
   /** Gold mend: in how many parts the card breaks. */

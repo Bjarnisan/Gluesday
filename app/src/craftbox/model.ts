@@ -42,12 +42,15 @@ export const CRAFT_DEFAULTS: Record<CraftKind, { name: string; sizeMm: number; c
   post: { name: 'Through the post', sizeMm: 1, color: '#2b2a33', minMm: 1, maxMm: 1 },
 };
 
+/** A pipe cleaner, fuzzy or of tinsel. */
+export const isPipe = (yarn?: CraftLayer['yarn']): boolean => yarn === 'pipe' || yarn === 'tinsel';
+
 /** How big a new one is, mm. Knitting wool lies about a tenth thicker than its number: 3.4 mm, as measured on a real card. Cord is thinner. */
-export const newSizeMm = (craft: CraftKind, yarn?: CraftLayer['yarn']): number => (craft === 'yarn' && yarn === 'cord' ? 2.4 : craft === 'yarn' && yarn === 'pipe' ? 6 : CRAFT_DEFAULTS[craft].sizeMm);
+export const newSizeMm = (craft: CraftKind, yarn?: CraftLayer['yarn']): number => (craft === 'yarn' && yarn === 'cord' ? 2.4 : craft === 'yarn' && isPipe(yarn) ? 6 : CRAFT_DEFAULTS[craft].sizeMm);
 /** The thicknesses offered for it, mm. */
-export const sizeRange = (craft: CraftKind, yarn?: CraftLayer['yarn']): [number, number] => (craft === 'yarn' && yarn === 'pipe' ? [4, 8] : [CRAFT_DEFAULTS[craft].minMm, CRAFT_DEFAULTS[craft].maxMm]);
+export const sizeRange = (craft: CraftKind, yarn?: CraftLayer['yarn']): [number, number] => (craft === 'yarn' && isPipe(yarn) ? [4, 8] : [CRAFT_DEFAULTS[craft].minMm, CRAFT_DEFAULTS[craft].maxMm]);
 /** A pipe cleaner is a kind of yarn that keeps a thickness of its own in the tool. */
-export const sizeKey = (craft: CraftKind, yarn?: CraftLayer['yarn']): CraftKind | 'pipe' => (craft === 'yarn' && yarn === 'pipe' ? 'pipe' : craft);
+export const sizeKey = (craft: CraftKind, yarn?: CraftLayer['yarn']): CraftKind | 'pipe' => (craft === 'yarn' && isPipe(yarn) ? 'pipe' : craft);
 
 /** The lines a needle and thread layer is sewn along, layer-local canvas px. */
 export function threadStrokes(layer: CraftLayer, pxPerMm: number): Vec2[][] {
@@ -66,7 +69,7 @@ export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: P
     kind: 'craft',
     v: 1,
     craft,
-    name: opts.name ?? (craft === 'yarn' && opts.yarn === 'pipe' ? 'Pipe cleaner' : d.name),
+    name: opts.name ?? (craft === 'yarn' && isPipe(opts.yarn) ? 'Pipe cleaner' : d.name),
     visible: true,
     locked: false,
     transform: { x, y, rotation: 0, scale: 1, flipX: false },
@@ -125,7 +128,7 @@ export interface CraftSpec {
   color: string;
   seed: number;
   skill: number;
-  yarn?: 'cord' | 'wool' | 'pipe';
+  yarn?: 'cord' | 'wool' | 'pipe' | 'tinsel';
   /** Build px around the origin. */
   path?: [number, number][];
   /** Needle and thread: the lines (build px), the stitch, and how big the smallest readable thing is (mm). */

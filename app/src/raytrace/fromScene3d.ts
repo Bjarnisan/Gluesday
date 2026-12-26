@@ -9,6 +9,7 @@ import { DRY_WHITE, SEEPED, SQUEEZED, seated, squeezedGlue } from './shape/squee
 import type { NeedleShape } from '../craftbox/holes';
 import { isHalo, laidLines, yarnFibres, yarnMeshes, type YarnLook } from './shape/yarn';
 import { givenWay, pipeMeshes, pressUnder } from './shape/pipe';
+import { tinselMeshes } from './shape/tinsel';
 import { PEELS_ID } from '../three/scene3d/build';
 import { WET_WHITE } from '../three/scene3d/glue';
 import { brokenColour, openedFibres } from './shape/creases';
@@ -227,7 +228,7 @@ function layYarn(sc: Scene3D, yarns: NonNullable<AdapterOptions['yarn']>): { sc:
     const above = s.above ?? sc.sheets.length, asIs = (x: number, z: number): [number, number] => [x, z], lines = y.look.thread || y.look.pipe !== undefined ? y.lines().map((l) => ({ ...l, pts: l.pts.map(([a, b]) => y.to(a, b)) })) : laidLines(y.lines(), y.look.sizeMm, y.to);
     const below = [...sc.sheets.slice(0, above).filter((q) => q.kind !== 'film').map((q) => sheetMeshes(q)[0]), ...sc.solids.slice(0, n).filter((q) => q.kind === 'craft' && q.skin?.part === 'body').map((q): RtMesh => (y.look.pipe !== undefined && made.get(q)?.look.pipe !== undefined ? givenWay(made.get(q)!.body) : made.get(q)?.body) ?? { positions: down(q.mesh.position), normals: down(q.mesh.normal), indices: q.mesh.index, material: 0 })];
     const ground = topOf(below, down(s.mesh.position), 3 * y.look.sizeMm);
-    made.set(s, { ...(y.look.pipe === undefined ? yarnMeshes(lines, y.look, asIs, ground, 0) : pipeMeshes(lines, y.look, y.look.pipe, ground, 0)), look: y.look });
+    made.set(s, { ...(y.look.pipe === undefined ? yarnMeshes(lines, y.look, asIs, ground, 0) : (y.look.tinsel ? tinselMeshes : pipeMeshes)(lines, y.look, y.look.pipe, ground, 0)), look: y.look });
     if (y.look.pipe !== undefined) for (const q of sc.solids.slice(0, n)) {
       const under = made.get(q);
       if (under?.look.pipe !== undefined) for (const m of [under.body, under.hairs]) pressUnder(m, lines, ground, y.look.sizeMm / 2);
@@ -378,9 +379,16 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
         Object.assign(materials[m], { color: [c[0], c[1], c[2]], texture: undefined, transmit: 0.22, thicknessMm: FIBRE_MM, roughness: 0.7, f0: 0 });
         Object.assign(materials[m + 1], { color: [c[0], c[1], c[2]], transmit: 0.38, roughness: 0.6, f0: 0.004 });
       }
+      // (tinsel is film with metal on it: it mirrors in its dye. Its wires are bright, tinned)
+      if (yarn.look.tinsel) {
+        // (the deep strips and the flashing ones: nearly white, with a breath of the dye)
+        const most = Math.max(c[0], c[1], c[2], 0.01), white = 0.75 - 0.25 * (1 - Math.min(c[0], c[1], c[2]) / most), pale = (v: number): number => (v / most) * (1 - white) + white;
+        Object.assign(materials[m], { color: [c[0] * 0.75, c[1] * 0.75, c[2] * 0.75], texture: undefined, transmit: 0, thicknessMm: 0.03, roughness: 0.14, f0: 0.04, metal: 0.9 });
+        Object.assign(materials[m + 1], { color: [pale(c[0]), pale(c[1]), pale(c[2])], texture: undefined, transmit: 0, thicknessMm: 0.03, roughness: 0.1, f0: 0.04, metal: 0.95 });
+      }
       out.push({ ...yarn.body, material: m }, { ...yarn.hairs, material: m + 1 });
       // (a pipe cleaner's bare wire: dull steel)
-      if (yarn.wire?.indices.length) out.push({ ...yarn.wire, material: materials.push({ color: [0.36, 0.36, 0.38], transmit: 0, thicknessMm: 0.3, roughness: 0.32, f0: 0.5, tooth: 0 }) - 1 });
+      if (yarn.wire?.indices.length) out.push({ ...yarn.wire, material: materials.push(yarn.look.tinsel ? { color: [0.82, 0.82, 0.84], transmit: 0, thicknessMm: 0.3, roughness: 0.3, f0: 0.04, tooth: 0, metal: 0.7 } : { color: [0.36, 0.36, 0.38], transmit: 0, thicknessMm: 0.3, roughness: 0.32, f0: 0.5, tooth: 0 }) - 1 });
       if (yarn.holes?.indices.length) out.push({ ...yarn.holes, material: materials.push({ color: [...UNDER], transmit: 0, thicknessMm: 0.1, roughness: 1, f0: 0, tooth: 0 }) - 1 });
       return;
     }
@@ -391,7 +399,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     for (const under of shadow ? [false, true] : [false]) {
       const indices = paintedTriangles(film, uvs, index, under ? top : 0, under ? index.length - top : top);
       if (!indices.length) continue;
-      materials.push({ color: [1, 1, 1], texture: tex(film.tex), transmit: 0, thicknessMm: 0.3, roughness: 0.6, f0: 0, tooth: 0, film: { crop: film.crop, shadow, under, loose: skin.wool ? WOOL_LOOSE : 0 }, ...(under ? {} : { skin: { texture: tex(film.skin!), relief: skin.wool ? 'soft' : 'whole', round: skin.part === 'fuzz' ? 1 : skin.wool ? WOOL_ROUND : 0 } }) });
+      materials.push({ color: [1, 1, 1], texture: tex(film.tex), transmit: 0, thicknessMm: 0.3, roughness: 0.6, f0: 0, tooth: 0, film: { crop: film.crop, shadow, under, loose: skin.wool ? WOOL_LOOSE : 0 }, ...(skin.metal === 'tinsel' ? { metal: 0.7 } : {}), ...(under ? {} : { skin: { texture: tex(film.skin!), relief: skin.wool ? 'soft' : 'whole', round: skin.part === 'fuzz' ? 1 : skin.wool ? WOOL_ROUND : 0 } }) });
       out.push({ ...mesh, indices, material: materials.length - 1 });
     }
   };
