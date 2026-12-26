@@ -34,10 +34,11 @@ export const SHAPE = { plain: 0, window: 1, round: 2, tree: 3 } as const;
 /**
  * The most light that may be lost over 150 mm of table, going away from the window (0.4 = the far side gets 40 % less). The one number
  * for "one side of the picture is darker": the window stands as far away as it takes, whatever its height. How the card bends comes on
- * top of it. OTHER: for lamps, candles and a fire. The photo is darker then and the soft shoulder of the curve hides less of it, so it takes less to
- * come to the same in the finished picture.
+ * top of it. OTHER: for lamps, candles and a fire. In 33 real photos of cards and sheets that lie, one side was 11 % darker than the other by day (middle; one in ten 28 %) and
+ * 20 % by lamp (43 %), for a lamp stands near. Ours were 9 to 12 and 8, for this was 0.24 and 0.15: lamps 4 to 9 m away. What would go past MOST_DARKER is held back
+ * photo by photo (places/limit.ts), so this need not be so low that the worst of them keeps within it.
  */
-export const FALL_OFF = 0.24, FALL_OFF_OTHER = 0.15;
+export const FALL_OFF = 0.38, FALL_OFF_OTHER = 0.55;
 /**
  * The most by which one side of a bare white card may be darker than the other in the finished photo, lamps and bend together. Only here:
  * everywhere else the limit is 25 %. Real photos of a sheet by a window lose 13 to 30 % from side to side (more only right beside the window),
@@ -59,7 +60,7 @@ const PLACE: Record<LightKind | 'flash', { near: number; far: number; size: numb
 
 /**
  * In a shot of the evening a lamp is as large as it looks from the card in a real room (half as wide as it is far away, before `hard` makes it smaller): a shade 25 cm wide at arm's length, a flame of 1 cm
- * at 40 cm, a fireplace across the rug. The fall-off of the light puts it 4 to 9 m away (FALL_OFF_OTHER), and with the size that goes with the Light tab's softness it was a point there, 1.1 degrees:
+ * at 40 cm, a fireplace across the rug. The fall-off of the light put it 4 to 9 m away then (FALL_OFF_OTHER; 1 to 3 m now), and with the size that goes with the Light tab's softness it was a point there, 1.1 degrees:
  * every shadow beside a piece was one flat dark tone with an edge narrower than a dot. By a window the same edge fades over 1 to 2 mm. (Measured with the letters of one card, 25 Dec: neither the
  * noise filter nor the curve nor how high the lamp hangs changes that edge, only this.) HARDER: how much smaller at the hardest; a window 0.7.
  * low: a lamp on the table beside the card shines on it from about 24 to 34 degrees (the shade 35 to 45 cm up, 65 to 80 cm away), so a shadow is up to twice as wide as its piece stands
@@ -122,10 +123,14 @@ export interface ShotLight {
   second?: number;
   /** Share of the light that comes from the room, without a direction: ROOM_SHARE beside a window, 0.4 in the middle of a bright room. */
   room?: number;
+  /** The same for the camera on its inside, if it is not INTO of `turn`. */
+  into?: number;
   /** For a card that stands: how high the main lamp is, 0 to 1 as `high`, however hard it is. */
   steep?: number;
   /** For a card that stands: the share it would be if it lay. Its front is to stay as light as with that (shape/standing.ts exposed). */
   lying?: number;
+  /** The light falls off as it comes, past MOST_DARKER. OFF: nothing in the program sets it. Only to look at what the darker fifth of the real photos would need. */
+  past?: boolean;
   /** What is otherwise when the main light is no window but a lamp, a candle or a fire. */
   dusk?: Pick<ShotLight, 'hard' | 'high' | 'room' | 'lying'> & { loss?: number };
   /** The colours of window and room, times: 1 a warm window in a cool room, -1 the other way round (a grey sky, wood and lamps indoors). In
@@ -183,6 +188,8 @@ export function shareOut(p: Placed): V3 {
  * at most. Beyond that it comes to stand behind one of the pages: the table between them goes black, and the front of the card shows through.
  */
 export const INTO = 0.6;
+/** How far the lamps go round a card that the camera looks into, radians, on top of `lit`. */
+export const intoTurn = (l: Pick<ShotLight, 'turn' | 'into'>): number => l.into ?? (l.turn ?? 0) * INTO;
 /** All lamps go round the upright through `mid`. */
 export function turned(p: Placed, mid: V3, by: number): Placed {
   const c = Math.cos(by), s = Math.sin(by), r = ([x, y, z]: V3): V3 => [c * x - s * y, s * x + c * y, z];

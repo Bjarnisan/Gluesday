@@ -11,7 +11,7 @@ import { luminance, type V3 } from '../../scene';
 import { stand, type FoldedCard, type Pages } from '../../shape/standing';
 import { aim, ANGLES, anglesOf } from '../camera';
 import { casual, lightOf, whiteOf } from '../casual';
-import { INTO, keptWarmth, placeLamps, turned, turnOf, type Placed } from '../light';
+import { intoTurn, keptWarmth, placeLamps, turned, turnOf, type Placed } from '../light';
 import { addSecond } from '../places/second';
 import { aimOf, evened, inLight, onPages, PAPER, strayed, whiteOnPages } from '../standingWhite';
 
@@ -31,7 +31,7 @@ function* shots(lightId: string, angleId: string, n: number): Generator<{ pages:
     const at = stand(project, card, shot, Math.atan2(key[1], key[0])), beside = [(at.w - W) / 2, (at.h - H) / 2];
     for (const l of p.lamps) l.center = [l.center[0] + beside[0], l.center[1] + beside[1], l.center[2]];
     const asked = anglesOf({ ...shot, fold: 'side' }).find((a) => a.id === angleId)!, angle = casual(asked, id, take, { w: at.w, h: at.h, aspect: 0.75, lightX: key[0], standing: true });
-    turned(p, [at.w / 2, at.h / 2, 0], turnOf(made.lighting.azimuthDeg) + (light.turn ?? 0) * (asked.lit ? INTO : 1) - ((asked.lit ?? 0) * Math.PI) / 180);
+    turned(p, [at.w / 2, at.h / 2, 0], turnOf(made.lighting.azimuthDeg) + (asked.lit ? intoTurn(light) : light.turn ?? 0) - ((asked.lit ?? 0) * Math.PI) / 180);
     const warm = keptWarmth(rig), sky = SKY[lightId] ?? [1, 1, 1], goal = aimOf([0, 1, 2].map((c) => rig.col[c] * warm[c]) as V3, angle.white as [number, number], true);
     for (const l of p.lamps) l.radiance = l.radiance.map((x, c) => x * warm[c]) as V3;
     addSecond(p, { w: at.w, h: at.h, mid: at.face, stands: true }, warm, (k) => hash01(id, 'light', take, k), take, p.hard, 1 - 0.8 * goal.cool);
