@@ -1,6 +1,6 @@
 /**
- * Where wet brush paint lies, for the waves it leaves in thin paper (PAP-NEW-1: spill/relief.ts makes them, as for a card that was
- * wet). Only paint drawn from now on (poster strokes with edge 3, build/marks/media.ts paintFlat): felt pen and crayon do not wet
+ * Where wet brush paint lies, for the waves it leaves in thin paper (PAP-NEW-1: spill/paintRelief.ts makes them).
+ * Only paint drawn from now on (poster strokes with edge 3, build/marks/media.ts paintFlat): felt pen and crayon do not wet
  * a sheet enough, and older strokes keep their look. How much the sheet waves goes by the paper under the paint (thin paper that
  * cockles, hardly card) and by the hand that painted (next to nothing at God-like).
  */
@@ -19,6 +19,17 @@ export interface Wetting {
   half: number;
   /** The layer the paint lies on; absent = the card itself. */
   on?: ID;
+  /** The way that sheet's fibres run on the card, radians from the card's x axis. */
+  grain: number;
+  /** That sheet's outline on the card (canvas px, flat x, y); absent = the card. */
+  rings?: number[][];
+}
+
+/** Which way the fibres of a sheet run on the card: along its long side (a set grain angle goes first), turned as it is turned. */
+function grainOn(p: Project, l: Layer | undefined): number {
+  if (!l) return p.canvas.heightPx > p.canvas.widthPx ? Math.PI / 2 : 0;
+  const size = l as { width?: number; height?: number };
+  return (l.grainAngle ?? ((size.height ?? 0) > (size.width ?? 0) ? Math.PI / 2 : 0)) + l.transform.rotation;
 }
 
 /** Below this the waves are not made at all (card, God-like): nothing to see, and nothing to pay for. */
@@ -56,10 +67,10 @@ const inside = (rings: number[][], x: number, y: number): boolean => {
 const paints = (l: Layer): boolean =>
   (l.kind === 'text' && !!l.written?.strokes?.some((s) => s.t === 'poster' && s.e === 3)) || !!l.look.paper?.marks?.strokes.some((s) => s.tool === 'poster' && s.edge === 3);
 
-/** Whether anything on the card was painted so that its sheet may wave (cheap: asked for every picture). */
+/** Whether anything on the card was painted so that its sheet may wave (cheap: asked before anything is worked out). */
 export const hasWetPaint = (p: Project): boolean => p.layers.some(paints);
 
-/** What the waves of the paint depend on (the cache of spill/relief.ts): the painted layers and what their paint lies on. */
+/** What the waves of the paint depend on (the cache of spill/paintRelief.ts): the painted layers and what their paint lies on. */
 export function paintKey(p: Project): unknown[] {
   if (!hasWetPaint(p)) return [];
   const painted = p.layers.filter(paints);
@@ -67,12 +78,6 @@ export function paintKey(p: Project): unknown[] {
   const groups = groupIndex(p);
   return [p.background.paper, p.styleId, p.pieceDefaults, p.easedAs, ...p.layers.filter((l) => hosts.has(l.id) || painted.includes(l)).flatMap((l) => [l, groups.visible(l)])];
 }
-
-/**
- * The layers whose sheets follow the waves in 3D paper and photos (crumple/heights.ts): the pieces with wet paint on them, and
- * the drawings themselves, whose paint must go up and down with the card under it.
- */
-export const paintedIds = (p: Project): Set<ID> => new Set([...wettings(p).flatMap((w) => (w.on ? [w.on] : [])), ...p.layers.filter(paints).map((l) => l.id)]);
 
 export function wettings(p: Project): Wetting[] {
   if (!hasWetPaint(p)) return [];
@@ -96,6 +101,12 @@ export function wettings(p: Project): Wetting[] {
     // (a long straight step of a mouse line is walked: the paint lies all along it)
     const step = Math.max(1, widthMm / 2);
     let run: Wetting | undefined;
+    const outline = (i: number): number[][] => hosts[i].rings.map((r) => Array.from({ length: r.length / 2 }, (_, j) => here(r[2 * j] * k, r[2 * j + 1] * k)).flat());
+    const ownOutline = (): number[][] => {
+      const size = layer as { width?: number; height?: number };
+      const w = (size.width ?? p.canvas.widthPx) / 2, h = (size.height ?? p.canvas.heightPx) / 2;
+      return [[here(-w, -h), here(w, -h), here(w, h), here(-w, h)].flat()];
+    };
     const put = (mx: number, my: number): void => {
       const i = hosts.findIndex((h) => inside(h.rings, mx, my));
       const lx = mx * k, ly = my * k;
@@ -112,7 +123,8 @@ export function wettings(p: Project): Wetting[] {
       }
       amount *= flood;
       if (amount < NONE) return void (run = undefined);
-      if (!run || run.on !== on) out.push((run = { pts: [], half, on }));
+      if (!run || run.on !== on)
+        out.push((run = { pts: [], half, on, grain: grainOn(p, on === undefined ? undefined : byId.get(on)), rings: i >= 0 ? outline(i) : own ? ownOutline() : undefined }));
       run.pts.push([at[0], at[1], amount]);
     };
     points.forEach(([x, y], n) => {

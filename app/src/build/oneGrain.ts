@@ -1,5 +1,5 @@
 /**
- * One grain angle per piece (PAP-35; pieces made from now on, drawV 5: PaperParams.oneGrain). The cut takes the grain from the
+ * One grain angle per piece (PAP-35; pieces made from now on, drawV 6: PaperParams.oneGrain). The cut takes the grain from the
  * sheet's seed, but the views took it from the layer id, so shapes and lettering tore along one way and showed their paper's
  * grain another. Here the source is given the angle the cut would take anyway (the cut does not change), and the built piece
  * carries it to every view (render/paperGrainAngle.ts). Pictures and a layer's own grain angle already join the two.

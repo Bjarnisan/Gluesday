@@ -105,8 +105,6 @@ export class CreasePass {
   /** Compiles beside the page what a card with creases needs: somebody is about to crumple this one. */
   static soon = (kit: GLKit): Promise<unknown> => kit.programAsync('render-crease', CREASE_VS, CREASE_FS);
 
-  static ready = (kit: GLKit): boolean => kit.isReady('render-crease', CREASE_VS, CREASE_FS);
-
   private waves: { map: CreaseMap; tex: WebGLTexture } | null = null;
   /** `pale`: somewhere on it a fold only made the paper paler. */
   private tex: { key: string; tex: WebGLTexture; w: number; h: number; pale: boolean } | null = null;
