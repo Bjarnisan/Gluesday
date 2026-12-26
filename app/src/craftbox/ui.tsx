@@ -6,7 +6,7 @@ import { useToolPrefs } from '../ui/panels/toolPrefs';
 import { editLayers } from '../ui/panels/layerOps';
 import { mm } from '../ui/panels/format';
 import type { CraftKind, CraftLayer, StitchKind } from '../model/types';
-import { CRAFT_DEFAULTS, CRAFT_OFFERED, newSizeMm, STITCH_KINDS } from './model';
+import { CRAFT_DEFAULTS, CRAFT_OFFERED, newSizeMm, sizeKey, sizeRange, STITCH_KINDS } from './model';
 import { SEAM_THREAD } from './stitches';
 import { PIECES } from './goldBreak';
 import { gapMm, NEEDLE_DEFAULT, NEEDLES } from './pins';
@@ -116,17 +116,18 @@ function Pieces(props: { value: number; onChange: (v: number) => void }) {
   );
 }
 
-function YarnKind(props: { value: 'cord' | 'wool'; onChange: (v: 'cord' | 'wool') => void }) {
+function YarnKind(props: { value: 'cord' | 'wool' | 'pipe'; onChange: (v: 'cord' | 'wool' | 'pipe') => void }) {
   return (
     <Setting level="simple">
       <div className="pp-sub">Kind of yarn</div>
-      <ChoiceChips<'wool' | 'cord'>
+      <ChoiceChips<'wool' | 'cord' | 'pipe'>
         ariaLabel="Kind of yarn"
         value={props.value}
         columns={2}
         options={[
           { value: 'wool', label: 'Knitting wool', hint: 'Soft, fuzzy and plump.' },
           { value: 'cord', label: 'Cord', hint: 'A hard twisted string.' },
+          { value: 'pipe', label: 'Pipe cleaner', hint: 'A furry wire that bends.' },
         ]}
         onChange={props.onChange}
       />
@@ -174,7 +175,7 @@ export function CraftFlyout() {
         </>
       ) : (
         <Setting level="simple">
-          <Slider label={SIZE_LABEL[craft]} fx={craft === 'yarn' ? 'width' : 'size'} value={sizes[craft] ?? newSizeMm(craft, yarn)} min={d.minMm} max={d.maxMm} step={craft === 'yarn' ? 0.1 : 0.5} format={mm} onChange={(v) => set({ craftSizes: { ...sizes, [craft]: v } })} />
+          <Slider label={SIZE_LABEL[craft]} fx={craft === 'yarn' ? 'width' : 'size'} value={sizes[sizeKey(craft, yarn)] ?? newSizeMm(craft, yarn)} min={sizeRange(craft, yarn)[0]} max={sizeRange(craft, yarn)[1]} step={craft === 'yarn' ? 0.1 : 0.5} format={mm} onChange={(v) => set({ craftSizes: { ...sizes, [sizeKey(craft, yarn)]: v } })} />
         </Setting>
       )}
       {craft === 'gold' && <Pieces value={pieces} onChange={(v) => set({ goldPieces: v })} />}
@@ -191,7 +192,7 @@ export function CraftProps(props: { layer: CraftLayer }) {
   const d = CRAFT_DEFAULTS[layer.craft];
   const edit = (recipe: (l: CraftLayer) => void, label: string) => editLayers([layer.id], (l) => recipe(l as CraftLayer), label, `craft-${label}`);
   return (
-    <Panel tone="note" seed="pp-craft" title={d.name}>
+    <Panel tone="note" seed="pp-craft" title={layer.yarn === 'pipe' ? 'Pipe cleaner' : d.name}>
       {layer.craft === 'pins' ? (
         <p className="tb-hint">{(layer.holes?.length ?? 0) / 3} holes. A hole in paper stays where it was made; light the candle to see the picture.</p>
       ) : layer.craft === 'thread' ? (
@@ -205,7 +206,7 @@ export function CraftProps(props: { layer: CraftLayer }) {
         </>
       ) : (
         <Setting level="simple">
-          <Slider label={SIZE_LABEL[layer.craft]} fx={layer.craft === 'yarn' ? 'width' : 'size'} value={layer.sizeMm} min={d.minMm} max={d.maxMm} step={layer.craft === 'yarn' ? 0.1 : 0.5} format={mm} onChange={(v) => edit((l) => void (l.sizeMm = v), 'Size')} />
+          <Slider label={SIZE_LABEL[layer.craft]} fx={layer.craft === 'yarn' ? 'width' : 'size'} value={layer.sizeMm} min={sizeRange(layer.craft, layer.yarn)[0]} max={sizeRange(layer.craft, layer.yarn)[1]} step={layer.craft === 'yarn' ? 0.1 : 0.5} format={mm} onChange={(v) => edit((l) => void (l.sizeMm = v), 'Size')} />
         </Setting>
       )}
       {layer.craft === 'button' && (
@@ -230,7 +231,13 @@ export function CraftProps(props: { layer: CraftLayer }) {
         edit((l) => inPieces(l, v, { w: c.widthPx, h: c.heightPx, pxPerMm: c.dpi / 25.4 }), 'Pieces');
       }} />}
       <Colour craft={layer.craft} value={layer.color} onChange={(c) => edit((l) => void (l.color = c), 'Colour')} />
-      {layer.craft === 'yarn' && <YarnKind value={layer.yarn ?? 'wool'} onChange={(v) => edit((l) => void (l.yarn = v), 'Yarn')} />}
+      {layer.craft === 'yarn' && <YarnKind value={layer.yarn ?? 'wool'} onChange={(v) => edit((l) => {
+        // (a pipe cleaner is twice as thick as yarn: going to or from it takes that kind's usual thickness, and its name)
+        if ((v === 'pipe') !== (l.yarn === 'pipe')) l.sizeMm = newSizeMm('yarn', v);
+        if (l.name === 'Yarn' && v === 'pipe') l.name = 'Pipe cleaner';
+        else if (l.name === 'Pipe cleaner' && v !== 'pipe') l.name = 'Yarn';
+        l.yarn = v;
+      }, 'Yarn')} />}
     </Panel>
   );
 }

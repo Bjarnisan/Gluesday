@@ -16,7 +16,7 @@ import { TAPE_LAID_VERSION } from '../glue/tapeSkill';
 import { normalizeSnow } from '../snowflake/geometry';
 import { strFromU8, strToU8, unzipSync, zipSync, type UnzipFileInfo, type Zippable } from 'fflate';
 import type { AssetMeta, CraftKind, CraftLayer, ID, Layer, PhotoAdjust, Project, ShapeKind, Vec2 } from '../model/types';
-import { CRAFT_DEFAULTS, CRAFT_KINDS } from '../craftbox/model';
+import { CRAFT_DEFAULTS, CRAFT_KINDS, sizeRange } from '../craftbox/model';
 import { PIECES } from '../craftbox/goldBreak';
 import { MOST_HOLES } from '../craftbox/pins';
 import { normalizeMoveTag } from '../mech/tag';
@@ -805,10 +805,12 @@ function sanitizeCraft(l: CraftLayer): void {
   const d = CRAFT_DEFAULTS[l.craft];
   l.v = 1;
   if (l.sewV !== undefined && ((l.craft !== 'thread' && l.craft !== 'yarn') || l.sewV !== 2)) delete l.sewV;
-  l.sizeMm = Math.min(d.maxMm, Math.max(d.minMm, num(l.sizeMm, d.sizeMm)));
-  if (typeof l.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(l.color)) l.color = d.color;
-  if (l.craft === 'yarn') l.yarn = l.yarn === 'cord' ? 'cord' : 'wool';
+  // (the kind of yarn first: a pipe cleaner is thicker than yarn may be)
+  if (l.craft === 'yarn') l.yarn = l.yarn === 'cord' || l.yarn === 'pipe' ? l.yarn : 'wool';
   else delete l.yarn;
+  const [least, most] = sizeRange(l.craft, l.yarn);
+  l.sizeMm = Math.min(most, Math.max(least, num(l.sizeMm, l.yarn === 'pipe' ? 6 : d.sizeMm)));
+  if (typeof l.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(l.color)) l.color = d.color;
   if (l.craft === 'thread') l.stitch = l.stitch === 'running' || l.stitch === 'cross' ? l.stitch : 'back';
   else delete l.stitch;
   if (l.craft === 'thread' && typeof l.word === 'string' && l.word.trim()) l.word = l.word.slice(0, 40);

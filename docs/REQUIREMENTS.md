@@ -11868,3 +11868,14 @@ Carried by: UI-124.
 - Below Weekend crafter a torn needle hole is dark under the edge near the lamp and shows the card's cut side and fibres on the far side. At Daycare the thread ends in a loose overhand knot, not a scribble.
 - Weak: floss (flat, silky) was tried and left out, being no clear gain at normal size; the lamp side of a hole is taken to be upper left; Standard's sewing thread of a good hand is unchanged.
 - Test: `raytrace/shape/__tests__/yarnKinds.test.ts`; `craftbox/__tests__/threadV2.test.ts`.
+
+**RND-200 · Pipe cleaners in the craft box** - *Partly met* (owner; skill decides how true and how neat) · stated
+
+- A third kind of yarn (Craft box, Yarn, Kind of yarn): a furry wire 6 mm across (4 to 8), bent in curves, in the yarn's colours. Drawn in Standard, 3D paper, Ray traced and photos. A poor hand kinks it, presses the fur flat in places and leaves more wire sticking out (and glue shows, as with yarn); a God-like hand bends it true.
+- Weak: not compared with photographs of real ones; no glittery tinsel kind; it burns like yarn and the wire does not stay behind.
+- Test: `craftbox/__tests__/pipeCleaner.test.ts`.
+
+**RND-201 · New wool looks like wool in every view** - *Partly met* · stated
+
+- Knitting yarn and laced wool made from now on, in Standard, 3D paper and Ray traced: round plies with soft folds, the whole yarn round with the lamp at upper left, fine bowed fur, ends that part. Yarn saved before, cord and sewing thread are drawn as before; photos are as the owner marked them good.
+- Weak: redder and finer in its plies than the photo; the lamp side is fixed at upper left in the colour.
