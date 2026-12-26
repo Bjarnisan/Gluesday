@@ -1433,6 +1433,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
  Update 20 Dec (wired, not seen): rule logic in `app/src/state/recutRules.ts`; WIRED into the UI headlessly: `cloneLayer` (`ui/panels/layerOps.ts`) uses imperfectCopy by default (Duplicate, Paste, Alt-drag copy) and exactCopy for Ctrl+Shift+D / Ctrl+Shift+V (`ui/viewport/shortcuts.ts`); scale edits go through setScaleEdit (Properties Size slider, Width/Height, Straighten) and the scale/stretch drag holds cutScale and re-cuts once at release in the drag undo step (`ui/viewport/recutEdit.ts`, Viewport.tsx); Flip uses mirrorLayer. Tests: `app/src/state/__tests__/recutWiring.test.ts`. NOT seen: nobody has looked at it in the running app. Gaps: no grain field on the layer, so the grain quarter-turn flag of imperfectCopy (CUT-107) is computed but dropped; Shift-click on the Layers panel Duplicate button and a context-menu Exact copy item are not added (LayersPanel.tsx and the pinned flat-card menu tests were off limits); undo label for Paste exact copy / Exact copy is set by renaming the step.
 
 - Evidence: Update 21 Dec (seen: yes (21 Dec, headless Edge: section present, toggle reveals 'Grain angle' slider -90..+90)): Properties has a 'Grain' section (All level): 'Set the grain by hand' toggle and a typed 'Grain angle' slider -90..90 degrees writing layer.grainAngle, one undo step (`ui/panels/GrainSection.tsx`, `grainSection.test.tsx`). A quarter-turned low-skill copy shows 90 degrees there.
+
 **CUT-107 · Low-skill copies sometimes grain-turned** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
 
 - At low Cutting skill a copy is sometimes cut with the template turned 90° on the sheet (grain quarter-turn): 35 % at Daycare, never from Master paper artist.
@@ -2255,6 +2256,7 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Evidence: Built 23 Dec. `app/src/build/ownTear.ts`: the card's torn line (`cardEdgeAt`, the one Standard draws) moved by a slow wobble of the layer's own seed, up to 2.2 / 1.5 / 0.9 / 0.3 mm from Daycare to God-like, never more than 0.6 mm into the piece, and torn as the piece's paper by the rule of a torn half from the desk (`keptPiece.ts`). `app/src/engine/Engine.ts` hands every view these pieces, with a layer that trims itself and is torn along those runs, so Standard, 3D paper and the photo draw the same line; a layer being moved keeps the card's trim until it has lain still for 160 ms; on screen the tearing runs in a piece worker (`build/worker/handler.ts` 'kept', the very same pieces as here), an export or a photo tears at once. Tape: `tapeTear` in the same file (the pieces' stray times 0.4 for masking and 0.6 for washi, with short ragged teeth), read by Standard's keep pass (`render/cornerKeep.ts`, colour and heights put back beyond the line, over the strip's own box) and by 3D paper and the photo (`three/scene3d/build.ts`, the strip cut and ended on that line). Test `build/__tests__/ownTear.test.ts` (three of its first five checks failed first, and three of the four on tape; the others guard what must not change): the line strays from the card's both ways, by more than 0.3 mm on average at Weekend crafter and less at God-like; it never takes more than 1.5 mm beyond the card's line, at Daycare either; the band of its tear is its own paper's in 3D paper and the photo, and its pieces keep their paper in Standard; none of the three views trims it at the card's line; a cut card, a piece away from the edge and one that sticks out keep the very same objects; the worker tears to the very same pieces; masking tape strays from the card's line less than washi, 3D paper and the photo end it on its own line, clear tape hangs whole beyond the card in both, tape on the card or on a cut card is untouched. Pictures before and after at three levels, Standard, and tape in Standard and 3D paper: `docs/research/torn-pieces/`. By hand (`app/tests/shapes/tornHands.mjs`, mouse in a real browser): dragged onto the edge, turned, scaled, Ctrl+Z, Ctrl+Y, off and back: torn 0.25 to 0.4 s after each drop with no frame over 50 ms; the tearing itself takes 60 to 160 ms for a shape or the lettering and 0.75 s for the tree at twice its size, in the worker; saved to a file and opened again it is the very same picture (`by-hand.txt`).
 - Looked at 25 Dec (Standard, 3D paper, photo; Daycare to God-like): the pieces' lines differ from the card's in all three, foil and tissue included. One fault found and fixed: in Standard with no table shown a rectangular card is drawn straight, and pieces across it were torn all the same; now they are torn only where the card is (test `ownTear.test.ts`, a sixth check). That also straightens such pieces on cards saved since 23 Dec, in that view and its pictures.
 - Missing: the program has no felt or cloth sheets (duct tape is the only cloth), so there is nothing of those to tear; clear tape over the table hardly shows in 3D paper (as clear film does). A letter the line goes through loses at most 1.3 mm more than the card's own trim took (Daycare, three seeds in the test; 1.5 allowed).
+
 **SKL-01 · Overall card-maker skill** — *Designed* (owner: build order) · user
 
 - The user can set an overall skill level for the card maker.
@@ -4348,6 +4350,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Update 22 Dec: foam pads no longer show on opaque paper (they did on office, magazine, wrapping and kraft paper: pale squares on every Puffy Layered letter and on photos). One rule decides what is opaque, the renderer's own (`model/papers.ts` isOpaqueSheet: transmittance under 0.18 at the sheet's thickness), for the pad, its yellowing with age, and the light Ray traced lets through a raised piece; tests in `attachEffects.test.ts` and `raytrace/__tests__/fromScene3d.test.ts`.
 - Update 22 Dec: press bubbles are now a few low lit creases, wet glue only, none from Master paper artist up (`glue/glueMap.ts` pressBubbleShow; `attachEffects.test.ts`); approved by the owner 22 Dec.
 - 25 Dec: the glitter-glue curl and the slide on glossy paper are mended for pieces made from now on (`render/shaders/piece.ts` u_gCurl and u_slide below 0; layer mark `drawV`): edges rise toward the glue with a soft shade, no creases; a thin matt film, no pale band. The curl is subtle. On newspaper the big-sheet bow, torn-edge curl and hot-glue show-through cannot be seen. See docs/ATTACH_EFFECTS.md. None compared with a real photo.
+
 **GLU-142 · Hot glue looks like clear 3D glue: glints, lens, melting beads** — *Partly met* (owner: this session) · user
 
 - Hot glue is almost colourless, a rounded dome: bright sharp glints along the crest and a pale line at both edges, dark flanks and a darker contact line, the card colours and grain under it bent and magnified like a lens (a touch more for blue), and where beads touch or cross they melt into one mass with no seam.
@@ -4472,6 +4475,7 @@ The threads and droplets the owner approved are today's and are kept in every vi
 - Source: 23 Dec, found in the GLU-136 close-ups: the drawn white glue was about twice as wide as the glue the simulation saw, and lay elsewhere.
 - Check: at five skill levels, for a line, a ring and a dab, at least 95 % of the stuck glitter lies on drawn glue; across a drawn line the outer fifth on each side holds at least half of what the middle holds.
 - Evidence: Built 23 Dec. `glitter/sceneInput.ts` builds each stroke's `buildStrokeMap` with the glue pass's seed, mess, skill and wetness and hands the simulation its surface at the 0.25 mm field cells; `glitter/sim/field.ts` takes it in place of the stroke discs. Test `glitter/__tests__/onGlue.test.ts` (failed first: 0.51 on drawn glue for a line at Daycare). Close-ups before and after at three levels: `docs/research/glitter-on-glue/`. Known limit: a cell holds glue when the drawing covers half of it or more, so threads and mist thinner than half a 0.25 mm cell hold no glitter. The first pour after the glue changes spends about 130 ms building the maps (about 11 ms after that, cached per stroke).
+
 **GLU-162 · A piece pressed onto hot glue squeezes it out at the rim and lies on it** — *Partly met* (owner: team/hot-glue) · user
 
 A piece of card laid on hot glue presses it thin and wide; glue comes out at the rim where the bead was close to the edge and not where it was far; the piece lies a little higher and tilted where the glue is thick; with too much glue it comes up over the edge. The volume of the glue is kept.
@@ -4511,6 +4515,14 @@ Squeezed-out glue is a rounded roll with a steep front that meets the card at 30
 - 25 Dec (still Partly met): the glue is now told the paper it lies on (`hotSim/meet.ts`, from the paper's roughness and gloss; new glue only, `laid.meet`). On rough paper the outline wanders a few tenths of a millimetre, on glossy paper it runs smooth (every view), and in the photo the foot lies flatter on rough paper and steeper on glossy (`hotSim/__tests__/meet.test.ts`); in the Standard view the thin rim on paper that soaks is darker and warmer and a narrow broken dark line marks the foot. Measured on real photos of set glue on board (numbers only). Not there: the dark rim is not in the photo (ray tracer) or the 3D view; where glue climbs or leaves a cut side nothing changed; pieces pressed on and squeeze-out still use plain card (`free.ts` CARD).
 - 26 Dec (still Partly met, for the owner to judge): new glue only, `laid.foot`. (1) The paper's kind reaches every solver: glue squeezed out from under a piece (`press.ts` on, piece), glue over a cut edge (`over.ts` footOf) and free glue stand 24 to 62 degrees by the paper, flatter and more ragged on rough soft paper; along the corner under a cut edge the glue is drawn out by about a quarter of a millimetre where the paper drinks, not on a glossy sheet. (2) The rim, the same in Standard (`hotGlueShader.ts`), 3D paper (`solidLook.ts` rim) and photos (`raytrace/matter/clear.ts` footTone, skinCaught; `glue-hot-foot`): thin and clear, so the paper shows as it is, a broken line of about 0.2 mm, 0.5 to 0.7 as bright as the paper, warm where the fibres soaked, hardly any on glossy paper, and away from the lamp an uneven bright line just inside. Before, Standard had a nearly black outline half a millimetre wide and a photo a flat dark band; glue squeezed out from under a piece had dark patches with a ragged edge in photos. Measured on real photos and video frames of set glue on kraft, chipboard and cardboard (numbers only). Check: `hotSim/__tests__/foot.test.ts`, `project/__tests__/glueLaidFile.test.ts`; harness `scene=hot-glue-cross` against `&foot=0`, `&bg=kraft`, `&pp=glossy-photo`, `&flat=1&on=1`. Shapes of glue without the mark are the same bytes as before. Not there: how thick a paper is and how fast it cools the glue is the same for every paper; real glue throws a soft shadow of 2 to 3 mm, ours only by a low lamp; the colour changes at a cut edge as sharply as before.
 
+**GLU-172 · A thick bead of hot glue throws a soft shadow on the side away from the lamp** — *Partly met* (owner: team/next-glue-shadow) · user
+
+A bead of dried hot glue stands 1 to 4 mm high: on the paper beside it, away from the lamp, lies a soft shadow 2 to 3 mm wide, partly lit again by light that went through the clear glue. It follows the height of the bead (thin glue has almost none) and is no even dark ring.
+- Source: owner, 23 Dec: "The transition from glue to green paper and glue to cutout looks wrong" (GLU-165).
+- 26 Dec, new glue only (`laid.shade`, with `laid.foot`): in the Standard view the height of the bead is marched toward the lamp (`hotGlueShader.ts` hgCast, never lower than a lamp about 29 degrees up), with a lighter line just beside the glue; glue over pieces falls across piece and card. In photos the thick part of a bead takes more of the lamp's light (`raytrace/matter/clear.ts` HOT_SHADE, `glue-hot-shade`). Measured on green, white card and kraft below a dab, brightness against the same paper without it: Standard 0.74 at the darkest tenth, photos by day and lamp 0.77 to 0.83. Real clear glue on a cardboard tube (one video, numbers only): 0.6 to 0.65, 1.5 to 2 mm wide with a tail to 3 to 5 mm. Saved glue without the mark keeps its look.
+- Check: `project/__tests__/glueLaidFile.test.ts`, `glue/hotSim/__tests__/foot.test.ts`; harness `scene=hot-glue-cross` against `&shade=0`, `&bg=cardstock`, `&bg=kraft`, `&as=photo`, `&rig=warm-evening`.
+- Not there: the 3D paper view has no such shadow (a denser shadow caster greyed the paper under the clear glue and was taken back); ours is fainter and narrower than the real one, most in photos, where the beads as solved are about 1 mm high.
+
 **GLU-169 · One line of hot glue over several pieces reads as one line, also in a photo from low** — *Partly met* — user
 - Source: owner, 25 Dec: "The glue isn't crossing from one piece to another. I want one glue line that crosses from one to another".
 - How (new glue only, `laid.meet`; glue with a piece pressed onto it, and saved glue, keep their look): the bead is clear and a little warm, with a light veil only where it is over 1 mm thick, and only the colour seen through it changes from paper to paper. (1) The light that reaches the paper under it goes through the glue's real skin (`raytrace/matter/clear.ts` skinLight); before, the bend of one small triangle was carried on for all of the bead, which made a flat dark band with a ragged edge that began anew at every piece. (2) A cut side in glue is lit as steeply as light comes down in it (skinWall), so it is no hard white line. (3) The skin mirrors sharply, with fine ripples only where the bead runs straight. (4) The foot climbs a cut side as a skin, not from node to node (`glueMesh.ts` FOOT_MM). Standard and 3D paper are clear again; the first try had made all three milky, which looked like frosted plastic.
@@ -4530,6 +4542,7 @@ The quick shape of the views and the slow shape of the photo must agree. Known f
 - Source: coordinator, 23 Dec.
 - Check: none kept yet (measured once by hand, see GLUE_SIM_JOINT.md "Known fault").
 - 26 Dec (Not met to Partly met): the quick glue now comes down as the slow solver's own thread does, beside and behind a nozzle that is held high and leans (`glue/sim/joint/falls.ts`); before, it was laid straight under the nozzle. Shared area over 95 strokes, before and after: Daycare 0.78 to 0.86 (the worst stroke 0.21 to 0.69), Kindergarten 0.91 to 0.92, Weekend crafter 0.91 to 0.92, Master as good as before (0.910 to 0.915), God-like 1.00; lines at Daycare 0.79 to 0.92. 13 to 31 ms a stroke instead of 8 to 25. Check: `hotSim/__tests__/quickMatch.test.ts` (floors raised at the two low levels), `tests/hotglue/match.mjs`. Not there: Daycare's dots (0.86) and dabs (0.74), where the low nozzle ploughs through the lump; the slow solver on cells twice as wide gets no nearer (0.85) and takes over a second.
+- 26 Dec, later (still Partly met): tried again on Daycare's dots and dabs (`tests/hotglue/match.mjs`, held-back strokes apart): no other setting of the quick solver (angle, skin, settling, neighbourhood, shape, bead, cap, taper, thread) is better on both the tuning and the held-back strokes, so the quick shape is as it was. Amounts of glue agree; heights and outlines of single lumps do not.
 
 **DOC-269 · The card’s setting is asked as a question** — *Met* (owner: team/gui-answers) · user
 
@@ -5831,6 +5844,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - A piece that is gone, new or of another colour is found; it is drawn again up to twice by itself, and then the window says where to look.
 - Source: RND-181.
 - Evidence: `redraw/check.ts`, its tests. Misses: a change of shape or of a letter smaller than about a fifth of a centimetre on the card, anything on the table, and a small mark of the generator's own (one passed: a fleck after a full stop, "More" on a card of handwriting).
+
 **RND-184 · Paper keeps the marks of being bent and folded** — *In progress* (owner: team/next-burnt) · user
 
 - Dents in paper are flat faces and small sharp ridges of very different sizes, never smooth round hills of one size. A fold breaks and loosens fibres: the crease stays as a rough, slightly paler line, and the sheet never lies quite flat again after it is opened, flattened or moved.
@@ -6183,6 +6197,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: U071 (19 Dec), question zoom-desk-capture, answer "Desk gets the camera look"; docs/OUTSTANDING.md zoom-desk-capture. Amends ZOOM_TEXTURES.md Z13 Q8 and RND-134; extends RND-142 to the desk.
 - Check: Headless: Render off gives the same desk uniforms as no capture; a camera capture gives noise amplitudes equal to the card's `captureUniforms`; noise is deterministic and constant per output pixel above scale 1; the export path has no desk code. By eye in a browser: with Render on and a noisy camera look the mat and table show fine grain and the look's tone and colour cast; with Render off the desk is clean.
 - Evidence: Built 20 Dec: `render/deskPass.ts` (`deskCaptureFor`, `deskCaptureFromUniforms`, `deskToneFit`), `render/shaders/desk.ts` (`deskCapture`, `deskTone`, 7 `u_cap*` uniforms, `DESK_CAPTURE_OFF`), `engine/workingView.ts` (`isWorkingView`), a localised call in `Renderer.present()`; tests in `render/__tests__/deskCapture.test.ts`. NOT seen in a browser or on a real GPU: the new GLSL was only checked as text and by the existing uniform-list tests (not compiled); no screenshot, no compile-time or frame-time measurement (the render-desk compile gate G11 is unmeasured with the extra code), no identity or noise-sd measurement on pixels. Not carried to the desk: per-channel parts of film curves (cross-process, push blacks, instant tints), the instant print's shoulder from 0.75, the colour scan's hard clip (a clamp), photocopy thresholding, film grain's physical size and clumps. Partly met until it has been looked at.
+
 **RND-169 · Zoom, mat and table answers confirmed** — *Partly met* (owner: owner decisions build, docs/DECISIONS.md) · user
 
 - The owner confirmed: Zoom to fit unchanged (card only, with a Show the whole desk action); an A3 mat for every card, growing for big cards; at least 64 px of mat stays in view when panning; zoom 8x now, 16x after the piece detail tiles, 32x ceiling; a rougher picture while panning, sharp as soon as it stops; keep the 4.5 Mpx cap on very large screens; accept soft photos when zoomed in; fine camera noise at high zoom; mat and table colours follow the app look (no per-card colours); finer mat lines (0.30 and 0.55 mm) and a 12 percent desk vignette; the mouse wheel feel stays as is.
@@ -9545,6 +9560,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: 20 Dec. "I get this error when trying to start a new card from a picture: 00001IMG_00001_BURST20170807225124_COVER.jpg: This file could not be read as a picture."
 - Check: sniffMime knows jpeg/png/gif/webp/bmp/avif and flags HEIC; unknown bytes give null.
 - Evidence: `project/photos.ts` (`sniffMime`, `decodeViaImg`), 3 tests in `project/__tests__/sniffMime.test.ts`. Missing: the owner's actual file was not available here, so the fallback was not run on it; if it still fails the message now names the reason.
+
 **UI-118 · The tab with the lamps is called Light** — *Met* (owner: team/gui-answers) · user
 
 - The right-hand tab "Render" is now "Light". Its tip and heading name the camera and the table, and its sections read "Light presets" and "Camera and table". The "Render view" switch and View > Renderer keep their names.
@@ -11950,7 +11966,7 @@ Carried by: UI-124.
 - A third kind of yarn (Craft box, Yarn, Kind of yarn): a furry wire 6 mm across (4 to 8), bent in curves, in the yarn's colours. Drawn in Standard, 3D paper, Ray traced and photos. A poor hand kinks it, presses the fur flat in places and leaves more wire sticking out (and glue shows, as with yarn); a God-like hand bends it true.
 - Airy, with no core (owner, 26 Dec: "All the pipe cleaners look too dense"): hairs run from the twisted wire outwards in bundles wound like a screw, trimmed to one length, paper showing through the outer part; short glints of wire in the parting along the middle. A poor hand leaves a short stub of wire (under 2 mm).
 - Very fine, slightly wavy hairs in small tufts, deep in the chosen colour; a glint of wire only now and then. Measured (photo, 26 Dec): light rim/middle 1.19 green, 1.42 red (real green 1.26); red fur is the chosen colour, green darker (lightness 0.20 for 0.30).
-- Weak: outline more bristly than a real one (roughness 0.06 to 0.07, real 0.03); a close-up of tight loops takes some 15 minutes as a photo; no glittery tinsel kind; it burns like yarn and the wire does not stay behind.
+- Weak: outline more bristly than a real one (roughness 0.06 to 0.07, real 0.03); a close-up of tight loops takes some 15 minutes as a photo; the tinsel kind is RND-213; it burns like yarn and the wire does not stay behind.
 - Test: `craftbox/__tests__/pipeCleaner.test.ts`.
 
 **RND-204 · White glue under a line dries clear** - *Partly met* (deduced: white glue dries clear and thin, and a line of wool is glued with a thin line under it) · deduced
@@ -11977,6 +11993,7 @@ Carried by: UI-124.
 - Measured beside one real child's card: green, grain under 1 mm 1.6 of 255 (real 1.9, before 1.1), lying one way 0.26 to 0.30 (real 0.30, before 0.04).
 - Weak: the everyday view and 3D paper still have the soft mottle; pink a little more streaked than the real one; bright orange and yellow stop short where the card gets less light than white (not the paper).
 - Test: `sheet/__tests__/folds.test.ts`, `raytrace/matter/__tests__/dyed.test.ts`.
+
 **RND-206 · The fold of an opened card is a soft valley in photos** - *Partly met* · stated
 
 - Cards made from now on (`softFold`): the two pages meet in a slightly rounded bend with shading on both sides and only a faint worn trace. Cards saved before keep their fold as it was.
@@ -12019,26 +12036,28 @@ Carried by: UI-124.
 **RND-209 · White paper by a warm light is warm in a photo, whatever the lamp is called** - *Met* · deduced
 
 - A main light of the colour of a lamp (a window set to 3500 K or warmer) is balanced as a lamp is: white paper is a little warm and inside the owner's limits by lamp. Before, it went by the kind of lamp and came out bluish (found by copying a real card).
+- Owner, 26 Dec, on the first version: "The card looks too yellow now. Somewhere midway between the before and after". A window with warm light is now set halfway: white paper has about 0.86 of blue against green (0.98 before, 0.74 in the first version), and shots differ less. Lamps are as they were.
 - Daylight windows (4000 K and up) are as they were.
 - Test: `raytrace/photo/__tests__/lampWhite.test.ts`.
 
-**RND-210 Â· Yellow and orange paper are as bright in a photo as on real photos** - *Partly met* Â· stated
+**RND-210 · Yellow and orange paper are as bright in a photo as on real photos** - *Partly met* · stated
 
 - The photo's camera gives strong yellow, marigold and orange a little more light (`WARM` in `raytrace/photo/wgsl.ts`). Yellow gains about 4 levels of value out of 100, orange about 1. White, grey, red, green and blue are the same to the level.
 - Weak: orange was already near the top of what a picture holds (its red is 249 of 255), so it hardly changes.
 - Test: none of its own; measured by hand on plain sheets before and after.
 
-**RND-211 Â· A shape coloured in with a felt pen is no row of even stripes** - *Partly met* Â· stated
+**RND-211 · A shape coloured in with a felt pen is no row of even stripes** - *Partly met* · stated
 
 - In drawings made from now on (stroke mark `e: 3`) every pass of the hand is its own: more or less ink, a little broader or narrower, a dark pool where it turns round and here and there a dry streak. The line stays where it was drawn.
 - Saved drawings (no mark, or `e: 2`) look as they did; written words are as before.
 - Weak: it shows most in fillings; a filling of very even passes still looks rather tidy.
 - Test: `build/marks/__tests__/feltEdge.test.ts`.
 
-**RND-212 Â· The oak table looks like wood from close up too** - *Met* Â· stated
+**RND-212 · The oak table looks like wood from close up too** - *Met* · stated
 
 - The pores are about 40 % narrower and much lighter than before 26 Dec, so they no longer read as black holes.
 - Test: `raytrace/photo/__tests__/table.test.ts` (nothing breaks); the look was judged on pictures.
+
 **GLU-170 · Glue and glitter end at burnt holes in every view** - *Met* · stated
 
 - On a card lying on a table, 3D paper and photos cut glue and glitter where the card burnt away and no piece lies under it, as Standard does.
@@ -12074,3 +12093,12 @@ Carried by: UI-124.
 
 - Tissue paper is the colour one chose, not purple or olive.
 - Test: `three/scene3d/__tests__/sheerColour.test.ts`.
+
+**RND-213 · Tinsel pipe cleaners, the shiny kind** - *Partly met* (owner; not yet judged) · stated
+
+- A fourth kind of yarn (Craft box, Yarn, Kind of yarn: "Tinsel"): flat strips of metal film about 0.3 to 0.7 mm wide (at 6 mm), in uneven bunches round two twisted wires, of uneven length, some bent, curled at the tip or cut at a slant, the wire showing between. Silver, gold, red, green and blue in the colour setting. Thickness, bending by skill, glue and crossing are those of the pipe cleaner; glued down it rests lower, on its lower strips.
+- Each strip lights up or goes dark by itself: about one in four flashes nearly white with a breath of the dye (less white in Standard, so that red stays red). In Standard, 3D paper, Ray traced, photos and the exported picture. In a photo the strips and wires are shapes of their own.
+- Measured on a green stem in a photo against a close real photo: 13.8 % of its pixels nearly white (real 12.5 %), 48 % deep dark (real 34 %).
+- Fuzzy pipe cleaners, yarn and cards saved before are drawn as before.
+- Weak: not yet judged by the owner; a burnt stem is drawn in a photo from its flat picture, as the fuzzy one is, and looks stiffer; a punched hole cuts it in the flat views but not in a photo; no photo of one tinsel stem lying alone on paper was found to compare with.
+- Test: `craftbox/__tests__/tinsel.test.ts`.

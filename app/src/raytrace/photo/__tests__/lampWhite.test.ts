@@ -76,10 +76,15 @@ describe('white card by lamp', () => {
     for (const k of [3500, 3000, 2800, 2500]) expect(warmLit(key('daylight-window', k))).toBe(true);
     expect(warmLit(key('snowy-day'))).toBe(false);
     expect(warmLit(key('warm-evening'))).toBe(true);
-    // and white paper by such a window is asked for as by a lamp: a little warm
-    const { aim } = aimByLamp(key('daylight-window', 3000), [0, 0]);
-    expect(aim[2]).toBeGreaterThan(WHITE_LAMP[1][0]);
-    expect(aim[2]).toBeLessThan(0.9);
+    // and white paper by such a window is a little warm: less than by a lamp of the same colour, and in every shot (owner, 26 Dec: "too yellow")
+    const light = key('daylight-window', 2800);
+    for (const white of [[0, 0], [1, 0], [-1, 0]] as const) {
+      const lamp = aimByLamp(light, white), window = aimByLamp(light, white, false, true);
+      expect(window.aim[2]).toBeGreaterThan(lamp.aim[2] * 1.08);
+      expect(window.missed[2]).toBeGreaterThan(0.8); // (the picture that was too yellow: 0.74)
+      expect(window.missed[2]).toBeLessThan(1.02);
+      expect(window.missed[0]).toBeLessThan(1.05);
+    }
   });
 
   it('a flame leaves the paper warmer than a lamp shade does', () => {

@@ -94,10 +94,14 @@ export function aimOf(light: V3, white: [number, number], stands = false): { aim
 
 /** How red the main light is against blue as the camera would leave it (light.ts keptWarmth) for a lamp shade, and for a flame. */
 const FLAME = [1.9, 2.9] as const;
+/** A window with warm light is not a lamp: halfway between what the camera made of it as daylight (bluish) and as a lamp (owner, 26 Dec: "The card looks too yellow now. Somewhere midway between the before and after"). Times the aim by lamp; and it misses by less, or some shots would be as yellow again. */
+const BY_WINDOW: V3 = [0.982, 1, 1.11], WINDOW_MISS = 0.4;
 /** The same for a lamp, a candle or a fire. In photos of white paper by lamp light the camera takes most of the colour away: lit paper is at red/green 1.00 to 1.09, blue/green 0.82 to 0.91 in the
  *  ones that look white (references 16 and 20: a letter under a lamp, a notebook, envelopes). So: a warm white, by a flame warmer than under a lamp shade. stands: less of it, for the wood adds the rest. */
-export function aimByLamp(light: V3, white: readonly [number, number], stands = false): { aim: V3; missed: V3 } {
+export function aimByLamp(light: V3, white: readonly [number, number], stands = false, window = false): { aim: V3; missed: V3 } {
+  if (window) white = [white[0] * WINDOW_MISS, white[1] * WINDOW_MISS];
   const flame = Math.min(1, Math.max(0, Math.log(Math.max(1e-6, light[0]) / Math.max(1e-6, light[2]) / FLAME[0]) / Math.log(FLAME[1] / FLAME[0]))), on: V3 = stands ? UP_BY_LAMP : [1, 1, 1], aim: V3 = [(1.032 + 0.016 * flame) / on[0], 1, (0.88 - 0.08 * flame) / on[2]], calm = 1 - 0.3 * flame;
+  if (window) for (const c of [0, 2]) aim[c] *= BY_WINDOW[c];
   const none = whiteOf({ white: [0, 0] }, 1), miss = whiteOf({ white: [white[0] * calm, white[1] * calm] }, 1);
   return { aim, missed: aim.map((x, c) => (x * miss[c]) / none[c]) as V3 };
 }

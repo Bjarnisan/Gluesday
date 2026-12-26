@@ -26,6 +26,8 @@ export interface GlueMesh {
   set?: boolean;
   /** Its foot goes by that paper everywhere (GlueLayer.laid.foot), and it ends in a narrow rim: how much the card drinks, 0..1. */
   foot?: number;
+  /** Photo only: it throws a soft shadow on the side away from the lamp (GlueLayer.laid.shade, raytrace/matter/table.ts glue-hot-shade). */
+  shade?: boolean;
   /**
    * Photo only, hot glue of the study: ALL its threads (the study's own thin ones and today's long ones, each leaving the
    * glue at the glue's height and lying down on the card) as lists of points x, y, z, radius, and its air bubbles x, y, z,
@@ -222,7 +224,7 @@ function soften(p: Plan, a: Float32Array, times: number, which: (k: number) => b
 /** How far in from the outline the foot of new glue goes (mm). */
 const FOOT_MM = 0.7;
 
-export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' | 'opacity' | 'seed' | 'origin' | 'wet' | 'set' | 'foot'>): GlueMesh | null {
+export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' | 'opacity' | 'seed' | 'origin' | 'wet' | 'set' | 'foot' | 'shade'>): GlueMesh | null {
   const { nx, ny, d } = p;
   const soft = filled(p, g);
   // top: where the glue ends above; face: the surface it is shaded as

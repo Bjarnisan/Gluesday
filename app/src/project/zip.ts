@@ -16,7 +16,7 @@ import { TAPE_LAID_VERSION } from '../glue/tapeSkill';
 import { normalizeSnow } from '../snowflake/geometry';
 import { strFromU8, strToU8, unzipSync, zipSync, type UnzipFileInfo, type Zippable } from 'fflate';
 import type { AssetMeta, CraftKind, CraftLayer, ID, Layer, PhotoAdjust, Project, ShapeKind, Vec2 } from '../model/types';
-import { CRAFT_DEFAULTS, CRAFT_KINDS, sizeRange } from '../craftbox/model';
+import { CRAFT_DEFAULTS, CRAFT_KINDS, isPipe, sizeRange } from '../craftbox/model';
 import { PIECES } from '../craftbox/goldBreak';
 import { MOST_HOLES } from '../craftbox/pins';
 import { normalizeMoveTag } from '../mech/tag';
@@ -450,7 +450,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     const v = l.laid;
     // a smear has one version of the record; tape has had TAPE_LAID_VERSION of them (glue/tapeSkill.ts)
     const known = isObj(v) && (layer.kind === 'glue' ? v.v === 1 : layer.kind === 'tape' && (v.v === 1 || v.v === 2 || v.v === TAPE_LAID_VERSION));
-    if (known && isObj(v) && typeof v.skill === 'number' && Number.isFinite(v.skill)) l.laid = { v: v.v as 1 | 2, skill: Math.min(1, Math.max(0, v.skill)), ...(layer.kind === 'glue' && v.over === 1 ? { over: 1 } : {}), ...(layer.kind === 'glue' && v.meet === 1 ? { meet: 1 } : {}), ...(layer.kind === 'glue' && v.foot === 1 ? { foot: 1 } : {}) };
+    if (known && isObj(v) && typeof v.skill === 'number' && Number.isFinite(v.skill)) l.laid = { v: v.v as 1 | 2, skill: Math.min(1, Math.max(0, v.skill)), ...(layer.kind === 'glue' && v.over === 1 ? { over: 1 } : {}), ...(layer.kind === 'glue' && v.meet === 1 ? { meet: 1 } : {}), ...(layer.kind === 'glue' && v.foot === 1 ? { foot: 1 } : {}), ...(layer.kind === 'glue' && v.shade === 1 ? { shade: 1 } : {}) };
     else delete l.laid;
   }
   sanitizeCandleFields(layer);
@@ -824,10 +824,10 @@ function sanitizeCraft(l: CraftLayer): void {
   if (l.sewV !== undefined && ((l.craft !== 'thread' && l.craft !== 'yarn') || l.sewV !== 2)) delete l.sewV;
   if (l.holeV !== undefined && (l.craft !== 'thread' || l.holeV !== 2)) delete l.holeV;
   // (the kind of yarn first: a pipe cleaner is thicker than yarn may be)
-  if (l.craft === 'yarn') l.yarn = l.yarn === 'cord' || l.yarn === 'pipe' ? l.yarn : 'wool';
+  if (l.craft === 'yarn') l.yarn = l.yarn === 'cord' || l.yarn === 'pipe' || l.yarn === 'tinsel' ? l.yarn : 'wool';
   else delete l.yarn;
   const [least, most] = sizeRange(l.craft, l.yarn);
-  l.sizeMm = Math.min(most, Math.max(least, num(l.sizeMm, l.yarn === 'pipe' ? 6 : d.sizeMm)));
+  l.sizeMm = Math.min(most, Math.max(least, num(l.sizeMm, isPipe(l.yarn) ? 6 : d.sizeMm)));
   if (typeof l.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(l.color)) l.color = d.color;
   if (l.craft === 'thread') l.stitch = l.stitch === 'running' || l.stitch === 'cross' ? l.stitch : 'back';
   else delete l.stitch;

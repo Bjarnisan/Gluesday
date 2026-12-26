@@ -480,8 +480,9 @@ export interface GlueLayer extends LayerBase {
    * The hand that squeezed the beads: the skill ladder value, version seam. Absent = the project's default skill (glue/strokeHand.ts).
    * over: hot glue laid since it goes over the edges of pieces as one bead (glue/hotSim/over.ts); absent = the drawing of 1.0.0 there.
    * meet: it takes up the paper it lies on (glue/hotSim/meet.ts). foot: and its foot and rim go by that paper everywhere (MeetOn.foot).
+   * shade: a thick bead throws a soft shadow on the side away from the lamp (GLU-172, MeetOn.shade; only with foot).
    */
-  laid?: { v: 1; skill: number; over?: 1; meet?: 1; foot?: 1 };
+  laid?: { v: 1; skill: number; over?: 1; meet?: 1; foot?: 1; shade?: 1 };
 }
 
 /** One pour (or the blow) of a glitter layer: the recipe, kept for a later replay (not replayed yet). */
@@ -558,7 +559,7 @@ export interface CraftLayer extends LayerBase {
   sizeMm: number;
   color: string;
   /** Yarn only: twisted cord, or soft knitting wool. */
-  yarn?: 'cord' | 'wool' | 'pipe';
+  yarn?: 'cord' | 'wool' | 'pipe' | 'tinsel';
   /** Drawn line (yarn, drawn cotton) in layer-local canvas px around the transform's x / y. */
   path?: Vec2[];
   /** Needle and thread only: the drawn line (`path` is not used), and how it is stitched. */
