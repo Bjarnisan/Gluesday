@@ -266,6 +266,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **A pencil or awl going through:** three to six rather straight sides and few, wide tears with bent flaps. Many thin spikes make a star.
 - An opening reads as a hole when what lies in it is much darker than outside, darkest toward the lamp. Evenly dimmed wood looks like a film (from our own pictures).
 - **Whatever lies on paper ends where the paper is gone**, and through a hole in an open card one sees its next page, not the table. Two of our views had glitter hanging over burnt holes (26 Dec, from how paper behaves, no photo needed). Look at each new material together with a hole.
+- **Would it stand?** A folded card with a pointed or round foot touches the table at one point a page and tips over; a maker cuts the foot flat (26 Dec, reasoned from the outline, no real card tried; how wide a foot people cut is a guess).
 - The cause to draw: a point stretches the sheet to one side before it bursts.
 - **A chosen card edge** must be looked for with no table, in all views and in the saved PNG. Ours was straight there for weeks, and 3D paper had drawn deckle and pinking straight all along. When the owner asks why something is as it is, the answer may be a shortcut of ours: look before explaining.
 - **What is stuck on a sheet takes its shape from that sheet**, never a dent of its own: tape goes down with the paper round a hole (26 Dec, own reading, no real tape measured). A tiny hole is read by its dent; tears copied from a big tool turn it into a black star.

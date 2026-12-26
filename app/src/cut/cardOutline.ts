@@ -50,7 +50,7 @@ export function cardOutlineKey(p: Card): string | null {
     return key && turn ? `${key}|${turn}` : key;
   }
   const torn = cardTearSpec(p);
-  return ['shape', s.kind, s.kind === 'own' ? ownKey(s) : (s.hole ?? ''), W, H, dpi, p.id, makerSkill(p), cardEdgeTool(p), p.burnedAs ?? '', torn ? `${torn.paper.type}|${torn.paper.printMode}` : p.background.paper.type, turned(p) ?? '', leafOf(p)?.fold ?? ''].join('|');
+  return ['shape', s.kind, s.kind === 'own' ? ownKey(s) : (s.hole ?? (s.foot ? 'foot' : '')), W, H, dpi, p.id, makerSkill(p), cardEdgeTool(p), p.burnedAs ?? '', torn ? `${torn.paper.type}|${torn.paper.printMode}` : p.background.paper.type, turned(p) ?? '', leafOf(p)?.fold ?? ''].join('|');
 }
 const ownKeys = new WeakMap<CardShape, number>();
 let owns = 0;

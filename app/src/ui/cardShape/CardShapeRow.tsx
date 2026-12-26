@@ -1,12 +1,12 @@
 /** Style tab, "The card": its shape, and what happens to pieces that reach over its edge. */
 import { useState } from 'react';
-import { STAMP_HOLE_USUAL } from '../../model/cardShapes';
+import { FOOTED, STAMP_HOLE_USUAL } from '../../model/cardShapes';
 import type { Project } from '../../model/types';
 
 import { useStore } from '../../state/store';
-import { Button, Select, Slider } from '../kit';
+import { Button, Select, Slider, Toggle } from '../kit';
 import { Setting } from '../level/Setting';
-import { anyCrosses, drawCardShape, outlineOf, setCardShape, setOverEdge, setStampHole, shapeFromPiece, type ShapeChoice } from './ops';
+import { anyCrosses, drawCardShape, outlineOf, setCardShape, setFlatFoot, setOverEdge, setStampHole, shapeFromPiece, type ShapeChoice } from './ops';
 import { EdgeLine } from './EdgeLine';
 import { ShapePictures, shapeName } from './ShapePictures';
 import { notShown, OVER_EDGE } from './words';
@@ -53,6 +53,9 @@ export function CardShapeRow(props: { project: Project }) {
         )}
         {shape?.kind === 'stamp' && (
           <Slider label="Hole size" fx="size" min={0} max={1} step={0.02} value={shape.hole ?? OLD_HOLE} defaultValue={STAMP_HOLE_USUAL} ends={['Fine', 'Coarse']} onChange={setStampHole} />
+        )}
+        {project.opening && shape && FOOTED.includes(shape.kind) && (
+          <Toggle label="Flat at the bottom, so it can stand" checked={!!shape.foot} onChange={setFlatFoot} />
         )}
         {note && <p className="pp-desc">{note}</p>}
         <EdgeLine project={project} />

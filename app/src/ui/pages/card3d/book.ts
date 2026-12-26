@@ -14,7 +14,7 @@ import type { Rim } from '../../../three/scene3d/rim';
 import { marksId, nearFireOf, PEELS_ID } from '../../../three/scene3d/build';
 import { distanceTo } from '../../../geometry/cutAway';
 import { charredSide } from '../../../three/material/charSide';
-import { burntLeft, fireDistance } from '../../../three/scene3d/burntRim';
+import { burntLeft, exactlyOn, fireDistance } from '../../../three/scene3d/burntRim';
 import type { Ring } from '../../../geometry/polygon';
 import { leafMesh, type LeafMesh, type Steps } from './leafMesh';
 
@@ -47,6 +47,8 @@ export interface Book {
   crease: Crease;
   /** A card that is not a rectangle: the outline of each page, page mm, y up. */
   rims?: Record<PageId, Rim>;
+  /** A card with a shape that has feet to stand on (a flat foot, or a star's tips): standing in 3D paper it settles on them. */
+  rests?: boolean;
   /** A page that fire went through: its outline without what burnt away, page mm, y up (three/scene3d/build.ts burntRings). The
    *  burn tool writes a burn onto both faces of the board, so both pages of a panel have the hole. */
   burnt?: Partial<Record<PageId, Ring[]>>;
@@ -605,7 +607,7 @@ function edgeOf(b: Book, page: PageId): { inside(x: number, y: number): number }
 /** mm inside a page's own outline, before any fire: its shape or its torn edge, else the page itself. */
 function ownOutline(b: Book, page: PageId): (x: number, y: number) => number {
   const rims = b.rims?.[page], poked = b.poked?.[page];
-  const own = rims ? (x: number, y: number) => rims.inside(x, y) : (x: number, y: number) => Math.min(x, b.W - x, -y, b.H + y);
+  const own = rims ? exactlyOn(rims.rings, (x, y) => rims.inside(x, y)) : (x: number, y: number) => Math.min(x, b.W - x, -y, b.H + y);
   return poked ? (x, y) => Math.min(own(x, y), poked(x, y)) : own;
 }
 /** The same as slab(), for a panel with an outline. */
@@ -856,6 +858,30 @@ export function freeEdge(b: Book, pose: Pose): V3[] {
   });
 }
 
+/** A point moved as a thing that was put down is (Move). */
+const leant = ([r, f, u]: Move, p: V3): void => {
+  const [x, y, z] = p;
+  p[0] = r[0] * x + r[1] * y + r[2] * z; p[1] = f[0] * x + f[1] * y + f[2] * z; p[2] = u[0] * x + u[1] * y + u[2] * z;
+};
+
+/**
+ * A card with feet to stand on settles on them (Book.rests), as it does in a photo: scissors leave no two alike, and it leans until
+ * both pages touch. Told by the outline of every page, so that a hand on the edge (edgeIn) and the card itself agree.
+ */
+function settleOf(b: Book, pose: Pose): Move | null {
+  if (!b.rests || !b.rims || pose.stand <= 0) return null;
+  const posed = placedPages(b, pose), feet: V3[] = [], n: V3 = [0, 0, 0];
+  for (const page of LEAF_ORDER) {
+    const place = posed(page);
+    for (const [x, y] of b.rims[page].rings[0]) for (const over of [0, -b.t]) {
+      const p: V3 = [0, 0, 0];
+      place(x, y, over, 0, 0, 1, p, n);
+      feet.push(p);
+    }
+  }
+  return putDown(feet, ease(pose.stand));
+}
+
 /**
  * The free edge where `poseBook` puts it, standing too (rested on the table, turned to the lamp), without building the
  * card: what a hand on the edge is matched against. The card's lowest point is at one of its sides' ends.
@@ -864,8 +890,9 @@ export function edgeIn(b: Book, pose: Pose, turn?: Turn): V3[] {
   const edge = freeEdge(b, pose);
   if (pose.stand <= 0 && pose.flip <= 0) return edge;
   const { Wc, Hc } = bookSize(b);
-  const after = carry(b, pose);
+  const after = carry(b, pose), settle = settleOf(b, pose);
   const n: V3 = [0, 0, 1];
+  if (settle) for (const p of edge) leant(settle, p);
   let low = Math.min(...edge.map((p) => p[2]));
   // the spine and the resting side
   const rest: [number, number][] = b.rims ? b.rims['inside-right'].rings[0].map(([x, y]) => [Wc + fromFold(b, 'inside-right', x, y), alongFold(b, 'inside-right', x, y)]) : [Wc, 2 * Wc].flatMap((x) => [-Hc, 0].map((y): [number, number] => [x, y]));
@@ -873,6 +900,7 @@ export function edgeIn(b: Book, pose: Pose, turn?: Turn): V3[] {
     const p: V3 = [x, y, 0];
     after(p, n);
     world(b, p, n);
+    if (settle) leant(settle, p);
     low = Math.min(low, p[2]);
   }
   if (b.rims) {
@@ -883,6 +911,7 @@ export function edgeIn(b: Book, pose: Pose, turn?: Turn): V3[] {
       move(2 * Wc - x, y, 0, 0, 0, 1, p, n);
       after(p, n);
       world(b, p, n);
+      if (settle) leant(settle, p);
       low = Math.min(low, p[2]);
     }
   }
@@ -891,6 +920,37 @@ export function edgeIn(b: Book, pose: Pose, turn?: Turn): V3[] {
     if (turn) spin(p, 0, 1, turn.pivot[0], turn.pivot[1], turn.angle * pose.stand);
   }
   return edge;
+}
+
+/** Rigid move: rows of the turn, then the shift. */
+export type Move = [V3, V3, V3, V3];
+const unit = (v: V3): V3 => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+/**
+ * Puts a stiff thing down: it comes to rest on spots with its middle between them. That is the plane under it that is highest below its
+ * middle (concave in the two tilts, so a nested search finds it; as sheet/sheet.ts rest). A crease that is askew leaves a standing card
+ * leaning a little: both panels still touch the table. `part`: so much of the way there.
+ */
+export function putDown(points: readonly V3[], part = 1): Move {
+  const mid = [0, 1].map((k) => points.reduce((s, p) => s + p[k], 0) / points.length);
+  const under = (a: number, b: number): number => {
+    let m = Infinity;
+    for (const p of points) m = Math.min(m, p[2] - a * (p[0] - mid[0]) - b * (p[1] - mid[1]));
+    return m;
+  };
+  const best = (f: (v: number) => number): number => {
+    let lo = -0.2, hi = 0.2;
+    for (let i = 0; i < 30; i++) {
+      const p = lo + (hi - lo) * 0.382, q = lo + (hi - lo) * 0.618;
+      if (f(p) > f(q)) hi = q;
+      else lo = p;
+    }
+    return (lo + hi) / 2;
+  };
+  const alongY = (a: number): number => best((b) => under(a, b)), found = best((v) => under(v, alongY(v))), a = part * found, b = part * alongY(found);
+  const up = unit([-a, -b, 1]), right = unit([1, 0, a]), back = cross(up, right);
+  return [right, back, up, [0, 0, -Math.min(...points.map((p) => up[0] * p[0] + up[1] * p[1] + up[2] * p[2]))]];
 }
 
 /** The whole card at one pose. `key` names the pose (meshes are rebuilt when it changes). */
@@ -930,6 +990,18 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
     for (const solid of s.solids) solids.push({ ...solid, ...keep(page, solid.mesh, lift), above: solid.above === undefined ? undefined : after(solid.above) });
     // drawing and handwriting: on this page's own leaf
     for (const q of s.inks ?? []) inks.push({ ...q, sheet: q.sheet === 'card' ? LEAF_OF[page] : q.sheet, above: after(q.above) });
+  }
+
+  // a card with a shape settles on its feet (settleOf)
+  const settle = settleOf(b, pose);
+  if (settle) {
+    const lean: Map3 = (x, y, z, nx, ny, nz, p, n) => {
+      p[0] = x; p[1] = y; p[2] = z; n[0] = nx; n[1] = ny; n[2] = nz;
+      leant(settle, p);
+      leant(settle, n);
+    };
+    for (const s of [...sheets, ...solids]) { s.mesh = turned(s.mesh, lean); s.meshVersion = key; }
+    for (const p of edge) leant(settle, p);
   }
 
   // standing or turned over, the card rests on the table; then it may be turned to the lamp
@@ -977,6 +1049,7 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
     const toLeaf = [0, 1, 2].flatMap((axis) => {
       const n: V3 = [0, 0, 0];
       place(W / 2, -H / 2, 0, +(axis === 0), +(axis === 1), +(axis === 2), p, n);
+      if (settle) leant(settle, n);
       if (angle) spin(n, 0, 1, 0, 0, angle);
       return n;
     });

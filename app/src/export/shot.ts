@@ -6,8 +6,13 @@ import type { Project } from '../model/types';
 import { blankCard, isWhiteCard, whiten } from './bare';
 import { onEngine } from './engineFor';
 import { fillOut } from './outline';
+import { behindEdit } from './through';
 
-const render = (project: Project, scale: number, tilted?: OrbitShot | null) => onEngine(project, (e) => e.exportPng(scale, 'final', project, tilted));
+const render = async (project: Project, scale: number, tilted?: OrbitShot | null) => {
+  // (made before the engine is taken: it has one of its own)
+  const edit = await behindEdit(project, Math.round(project.canvas.widthPx * Math.max(1, scale)));
+  return onEngine(project, (e) => e.exportPng(scale, 'final', project, tilted, edit));
+};
 
 /** `forPrinter`: a white card is left as bare paper. `tilted`: seen from the side, as on screen. */
 export async function shoot(project: Project, scale: number, forPrinter: boolean, tilted?: OrbitShot | null): Promise<Blob> {

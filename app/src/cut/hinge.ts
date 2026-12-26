@@ -7,7 +7,7 @@
  * at y = 0. The other pages are the same paper seen from its other side (cut/cardOutline.ts turns them).
  */
 import { bounds, pointInRing, signedArea, type Ring } from '../geometry/polygon';
-import { shapeBox, type CardShape, type DrawnShape } from '../model/cardShapes';
+import { FOOTED, shapeBox, type CardShape, type DrawnShape } from '../model/cardShapes';
 
 export type Fold = 'side' | 'top';
 
@@ -26,6 +26,20 @@ const MOST = 0.45;
 const STRETCHES: readonly CardShape['kind'][] = ['rounded', 'oval', 'stamp'];
 
 const swap = (r: Ring): Ring => r.map(([x, y]) => [y, x]);
+
+/** How long the flat foot is, as a share of the page's width of paper: about a finger's width on a card in the hand. */
+export const FOOT = 0.22;
+
+/** The bottom of the outline cut off straight, where it has become FOOT wide: what a maker does with a heart that is to stand. */
+function flatFoot(r: Ring, fold: Fold, pxPerMm: number): Ring {
+  const b = bounds([r]), want = FOOT * (b.maxX - (fold === 'side' ? Math.max(0, b.minX) : b.minX)), across = swap(r);
+  let at = b.maxY;
+  while (at > (b.minY + b.maxY) / 2 && chordAt([across], at) < want) at -= 0.1 * pxPerMm;
+  return r.flatMap((p, i): Ring => {
+    const q = r[(i + 1) % r.length], me: Ring = p[1] <= at ? [[p[0], p[1]]] : [];
+    return p[1] <= at === q[1] <= at ? me : [...me, [p[0] + ((q[0] - p[0]) * (at - p[1])) / (q[1] - p[1]), at]];
+  });
+}
 
 /** The longest piece of the line x = `at` that lies on the paper (`all`: all of them together). */
 export function chordAt(rings: readonly Ring[], at: number, all = false): number {
@@ -65,8 +79,10 @@ export function overHinge(s: CardShape, drawn: DrawnShape, fold: Fold, W: number
     const q = r[(i + 1) % r.length], me: [number, number] = p[0] <= near ? [p[0] - BEYOND * pxPerMm, p[1]] : [p[0], p[1]];
     return p[0] <= near === q[0] <= near ? [me] : [me, [near + 1e-3, p[1] + ((q[1] - p[1]) * (near - p[0])) / (q[0] - p[0])]];
   });
+  const laid = rings.map((r) => back(past(r.map(place))));
+  if (s.foot && FOOTED.includes(s.kind)) laid[0] = flatFoot(laid[0], fold, pxPerMm);
   return {
-    rings: rings.map((r) => back(past(r.map(place)))),
+    rings: laid,
     punched: drawn.punched.flatMap(({ x, y, r }) => {
       const [px, py] = place(top ? [y, x] : [x, y]), q = r * Math.min(kx, ky);
       // (a hole in the fold would be half a hole in each panel, and the string would tear it)

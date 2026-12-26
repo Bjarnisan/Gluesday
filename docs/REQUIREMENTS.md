@@ -12046,15 +12046,24 @@ Carried by: UI-124.
 
 **CUT-224 · A shaped card with burns looks right** - *Partly met* · stated
 
-- Standard leaves no white specks along a burnt edge.
-- Weak: a standing heart or star stands on two tips. 3D paper shows a few tiny black specks on the outline of a heart with burnt holes.
+- Standard leaves no white specks along a burnt edge. 3D paper leaves no black specks on the outline of a shaped card with burnt holes: what the fire made is told from what the scissors made by the card's own line (`exactlyOn`, three/scene3d/burntRim.ts). Checked on a heart.
+- A standing heart or star: see CUT-228.
 
 **CUT-225 · The page behind shows through a hole in one open page** - *Partly met* · stated
 
 - The Standard view, 3D paper and photos show the inside page that lies behind the front or the back.
-- Not in files saved through Export (PDF, PNG): they are made of the page alone.
+- Files saved through Export show it too (PNG, JPEG, PDF, the pictures of every page), and so do the home and print-shop files, where the cutting mat was printed in a punched hole before (export/through.ts). Seen: the picture to send, a PNG, home and shop PDF, with burnt, punched and pencil holes.
+- Weak: a burnt hole is not in the home and print-shop files at all (as before).
 - Weak: in a photo little is seen of a punched dot that still hangs.
-- Test: `three/scene3d/__tests__/pageBehind.test.ts`.
+- Test: `three/scene3d/__tests__/pageBehind.test.ts`, `export/__tests__/through.test.ts`.
+
+**CUT-228 · A folded card with a shape can stand** - *Partly met* · deduced
+
+- A folded card stands on the foot of its two pages. A heart, circle, oval or bauble gives one low point on each page, level with the card's weight: no lean and no opening angle holds it up, so it falls. What a maker does is cut the foot flat.
+- A shape chosen from now on for one of these four has that flat foot (`foot: 1`), with a switch beside the shape for a card that opens: "Flat at the bottom, so it can stand".
+- Such a card, and a star on its own tips, settles until both pages touch the table, in 3D paper as in photos. Rectangular cards stand as before.
+- Weak: a card saved before keeps its drawn outline, so its standing heart still balances on two tips until the switch is ticked. The share of the width cut flat (0.22) is a judgement, not measured on a real card.
+- Test: `raytrace/shape/__tests__/standShaped.test.ts`.
 
 **CUT-226 · The holes under stitches are torn holes** - *Met* · stated
 
