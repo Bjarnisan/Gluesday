@@ -28,7 +28,7 @@ describe('a tinsel pipe cleaner', () => {
     expect(neat).toEqual(tinselStrips(100, 6, 7, 0));
     expect(neat.length).toBeGreaterThan(900);
     expect(poor.length).toBeLessThan(neat.length);
-    const ends = neat.map((s) => s.line[2]);
+    const ends = neat.map((s) => s.line[3]);
     expect([ends.some((e) => e[1] > 2), ends.some((e) => e[1] < -2), ends.some((e) => e[2] > 2), ends.some((e) => e[2] < -2)]).toEqual([true, true, true, true]);
     // (flat strips, 0.3 to 1 mm wide)
     expect(neat.every((s) => s.wide >= 0.3 && s.wide <= 1)).toBe(true);

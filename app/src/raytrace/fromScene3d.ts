@@ -381,12 +381,14 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       }
       // (tinsel is film with metal on it: it mirrors in its dye. Its wires are bright, tinned)
       if (yarn.look.tinsel) {
-        Object.assign(materials[m], { color: [c[0], c[1], c[2]], texture: undefined, transmit: 0, thicknessMm: 0.03, roughness: 0.2, f0: 0.04, metal: 0.86 });
-        Object.assign(materials[m + 1], { color: [c[0] * 0.8, c[1] * 0.8, c[2] * 0.8], transmit: 0, thicknessMm: 0.03, roughness: 0.32, f0: 0.04, metal: 0.8 });
+        // (the deep strips and the flashing ones: nearly white, with a breath of the dye)
+        const most = Math.max(c[0], c[1], c[2], 0.01), white = 0.75 - 0.25 * (1 - Math.min(c[0], c[1], c[2]) / most), pale = (v: number): number => (v / most) * (1 - white) + white;
+        Object.assign(materials[m], { color: [c[0] * 0.75, c[1] * 0.75, c[2] * 0.75], texture: undefined, transmit: 0, thicknessMm: 0.03, roughness: 0.14, f0: 0.04, metal: 0.9 });
+        Object.assign(materials[m + 1], { color: [pale(c[0]), pale(c[1]), pale(c[2])], texture: undefined, transmit: 0, thicknessMm: 0.03, roughness: 0.1, f0: 0.04, metal: 0.95 });
       }
       out.push({ ...yarn.body, material: m }, { ...yarn.hairs, material: m + 1 });
       // (a pipe cleaner's bare wire: dull steel)
-      if (yarn.wire?.indices.length) out.push({ ...yarn.wire, material: materials.push(yarn.look.tinsel ? { color: [0.66, 0.66, 0.69], transmit: 0, thicknessMm: 0.3, roughness: 0.25, f0: 0.04, tooth: 0, metal: 0.85 } : { color: [0.36, 0.36, 0.38], transmit: 0, thicknessMm: 0.3, roughness: 0.32, f0: 0.5, tooth: 0 }) - 1 });
+      if (yarn.wire?.indices.length) out.push({ ...yarn.wire, material: materials.push(yarn.look.tinsel ? { color: [0.82, 0.82, 0.84], transmit: 0, thicknessMm: 0.3, roughness: 0.3, f0: 0.04, tooth: 0, metal: 0.7 } : { color: [0.36, 0.36, 0.38], transmit: 0, thicknessMm: 0.3, roughness: 0.32, f0: 0.5, tooth: 0 }) - 1 });
       if (yarn.holes?.indices.length) out.push({ ...yarn.holes, material: materials.push({ color: [...UNDER], transmit: 0, thicknessMm: 0.1, roughness: 1, f0: 0, tooth: 0 }) - 1 });
       return;
     }

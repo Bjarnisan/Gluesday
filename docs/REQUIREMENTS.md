@@ -11974,8 +11974,9 @@ Carried by: UI-124.
 
 **RND-NEW-1 · Tinsel pipe cleaners, the shiny kind** - *Partly met* (owner; not yet judged) · stated
 
-- A fourth kind of yarn (Craft box, Yarn, Kind of yarn: "Tinsel"): flat strips of metal film 0.3 to 0.8 mm wide (at 6 mm), two at a time from opposite sides of two twisted wires, so they go round as a loose screw; some bent, some missing, the wires showing between. Silver, gold, red, green and blue in the colour setting. Thickness, bending by skill, glue and crossing are those of the pipe cleaner.
-- Each strip mirrors by its own angle: in Standard, 3D paper, Ray traced, photos and the exported picture. In a photo the strips and wires are shapes of their own.
-- Fuzzy pipe cleaners, yarn and cards saved before are drawn exactly as before (same sprites and shapes, checked byte for byte).
-- Weak: not yet judged by the owner; squared ends and even spacing may look neater than a real stem; in Standard the strips light up in broad bands more than singly; no photo of one tinsel stem lying alone on paper was found to compare with.
+- A fourth kind of yarn (Craft box, Yarn, Kind of yarn: "Tinsel"): flat strips of metal film about 0.3 to 0.7 mm wide (at 6 mm), in uneven bunches round two twisted wires, of uneven length, some bent, curled at the tip or cut at a slant, the wire showing between. Silver, gold, red, green and blue in the colour setting. Thickness, bending by skill, glue and crossing are those of the pipe cleaner; glued down it rests lower, on its lower strips.
+- Each strip lights up or goes dark by itself: about one in four flashes nearly white with a breath of the dye (less white in Standard, so that red stays red). In Standard, 3D paper, Ray traced, photos and the exported picture. In a photo the strips and wires are shapes of their own.
+- Measured on a green stem in a photo against a close real photo: 13.8 % of its pixels nearly white (real 12.5 %), 48 % deep dark (real 34 %).
+- Fuzzy pipe cleaners, yarn and cards saved before are drawn as before.
+- Weak: not yet judged by the owner; a burnt stem is drawn in a photo from its flat picture, as the fuzzy one is, and looks stiffer; a punched hole cuts it in the flat views but not in a photo; no photo of one tinsel stem lying alone on paper was found to compare with.
 - Test: `craftbox/__tests__/tinsel.test.ts`.

@@ -220,7 +220,7 @@ void main() {
     // looks: the window above left, a second pale place below right, dim room between; and the lamps, nearly white where they hit
     if (gloss < 0.62) {
       vec3 V = normalize(u_cam - P), R = reflect(-V, Ns);
-      float window = smoothstep(0.1, 0.8, -R.x * 0.6 - R.y * 0.75), wall = smoothstep(0.35, 0.85, R.x * 0.8 + R.y * 0.35);
+      float window = smoothstep(0.55, 0.75, -R.x * 0.6 - R.y * 0.75), wall = smoothstep(0.6, 0.8, R.x * 0.8 + R.y * 0.35);
       vec3 mirrored = vec3(0.0);
       for (int i = 0; i < RIG_N; i++) {
         float F;
@@ -228,8 +228,10 @@ void main() {
         float d = max(dot(R, L), 0.0);
         mirrored += u_lCol[i].rgb * F * (pow(d, 9.0) * 0.55 + pow(d, 60.0) * 2.0);
       }
-      lit = alb * rg.eflat * (0.12 + 1.0 * window + 0.5 * wall + 0.3 * R.z * R.z) * mix(1.0, nt.a, 0.85);
-      glint = mirrored * (alb * 1.6 + 0.05) + rg.eflat * 0.1 * window * window * window;
+      // (never more than its dye can give: a red that is pushed past itself turns pink)
+      float full = 1.0 / max(max(alb.r, max(alb.g, alb.b)), 0.02);
+      lit = alb * min(rg.eflat * (0.5 + 0.75 * window + 0.4 * wall), full) * mix(1.0, nt.a, 0.85);
+      glint = mirrored * alb * 1.5 + alb * rg.eflat * 0.25 * window;
     }
   } else if (u_metal > 1.5 && gloss > 0.5 && gloss < 0.75) {
     // powder on lacquer: every grain mirrors its own way, so the room and the lamps come back wide and soft, in the colour of the gold

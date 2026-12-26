@@ -1,9 +1,9 @@
 /**
  * A tinsel pipe cleaner in a final picture: the strips of craftbox/tinsel.ts as flat shapes, each a little mirror in its own
- * colour, and the two twisted wires. `body` and `hairs`: the strips, in two lots of film, so that they can differ a little.
+ * colour, and the two twisted wires. `body`: the deep strips. `hairs`: those that flash, nearly white.
  */
 import { wireStub } from '../../craftbox/pipe';
-import { TWIST_MM, WIRE_OFF, WIRE_R, tinselStrips, type Local } from '../../craftbox/tinsel';
+import { REST, TWIST_MM, WIRE_OFF, WIRE_R, tinselStrips, type Local } from '../../craftbox/tinsel';
 import type { YarnLine } from '../../craftbox/sprites';
 import type { V3 } from '../../ui/pages/card3d/book';
 import type { RtMesh } from '../scene';
@@ -35,7 +35,7 @@ export function tinselMeshes(lines: readonly YarnLine[], look: { sizeMm: number;
   const R = look.sizeMm / 2, film = [buf(), buf()], wire = buf();
   for (const l of lines) {
     if (l.pts.length < 2) continue;
-    const at: V3[] = l.pts.map(([x, y], i) => [x, y, ground(x, y) + l.lift[i] + R]);
+    const at: V3[] = l.pts.map(([x, y], i) => [x, y, ground(x, y) + l.lift[i] + R * REST]);
     // (a wire does not follow a step of what lies under it)
     for (let i = 1; i < at.length; i++) at[i][2] = Math.max(at[i][2], at[i - 1][2] - 0.18);
     for (let i = at.length - 2; i >= 0; i--) at[i][2] = Math.max(at[i][2], at[i + 1][2] - 0.18);
@@ -49,23 +49,28 @@ export function tinselMeshes(lines: readonly YarnLine[], look: { sizeMm: number;
       const t = Math.min(1, Math.max(0, (d - s[lo - 1]) / (s[lo] - s[lo - 1] || 1))), along = unit(add(ways[lo - 1], add(ways[lo], ways[lo - 1], -1), t)), side = unit(cross([0, 0, 1], along));
       return { from: add(at[lo - 1], add(at[lo], at[lo - 1], -1), t), along, side, up: cross(along, side) };
     };
-    tinselStrips(total, look.sizeMm, look.seed, slop).forEach((q, k) => {
+    for (const q of tinselStrips(total, look.sizeMm, look.seed, slop)) {
       const f = place(q.d), world = (v: Local): V3 => add(add([f.along[0] * v[0], f.along[1] * v[0], f.along[2] * v[0]], f.side, v[1]), f.up, v[2]);
       const line = q.line.map((v) => {
         const p = add(f.from, world([v[0] - q.d, v[1], v[2]]));
         p[2] = Math.max(p[2], ground(p[0], p[1]) + 0.05);
         return p;
       });
-      const b = film[(k * 7919) % 5 < 2 ? 1 : 0];
-      for (let half = 0; half < 2; half++) {
-        const a = world(q.across[half]), first = b.p.length / 3;
-        let n = unit(cross(add(line[half + 1], line[half], -1), a));
+      const b = film[q.lot === 2 ? 1 : 0];
+      for (let part = 0; part < 3; part++) {
+        const a = world(q.across[part]), first = b.p.length / 3, run = unit(add(line[part + 1], line[part], -1));
+        let n = unit(cross(run, a));
         if (n[2] < 0) n = [-n[0], -n[1], -n[2]];
-        // (a strip turned on its edge where it reaches the card stops at it)
-        for (const at of [line[half], line[half + 1]]) for (const side of [-0.5, 0.5]) { const v = add(at, a, side * q.wide); v[2] = Math.max(v[2], ground(v[0], v[1]) + 0.02); b.p.push(...v); b.n.push(...n); }
+        for (const [end, at] of [line[part], line[part + 1]].entries()) for (const side of [-0.5, 0.5]) {
+          const v = add(add(at, a, side * q.wide), run, end && part === 2 ? side * q.wide * q.slant * 0.5 : 0);
+          // (a strip turned on its edge where it reaches the card stops at it)
+          v[2] = Math.max(v[2], ground(v[0], v[1]) + 0.02);
+          b.p.push(...v);
+          b.n.push(...n);
+        }
         b.i.push(first, first + 1, first + 3, first, first + 3, first + 2);
       }
-    });
+    }
     for (let phase = 0; phase < 2; phase++) {
       const strand: V3[] = [];
       for (let d = 0; d <= total; d += 0.2) {
