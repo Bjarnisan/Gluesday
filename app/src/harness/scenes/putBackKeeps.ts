@@ -6,6 +6,7 @@
  */
 import type { SceneFn } from '../main';
 import type { Project } from '../../model/types';
+import { skillName } from '../../model/skill';
 import { createProject, createShapeLayer } from '../../model/factory';
 import { engine } from '../../engine/Engine';
 import { putBackScrap } from '../../desk/putBack';
@@ -73,7 +74,7 @@ export const scenes: Record<string, SceneFn> = {
     const kind = (params.get('kind') ?? 'rip') as Case;
     const one = params.get('one');
     if (one !== null) return card(params, kind, Number(one), params.get('old') === '1');
-    const levels = [['Daycare', 0], ['Weekend crafter', 0.5], ['Master', 0.75]] as const;
+    const levels = [0, 0.5, 0.75].map((s) => [skillName(s), s] as const);
     const out = [];
     for (const old of [true, false]) for (const [name, s] of levels) out.push({ label: `${old ? 'before' : 'now'}: ${name}`, project: await card(params, kind, s, old) });
     return out;
