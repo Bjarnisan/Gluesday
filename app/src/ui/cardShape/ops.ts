@@ -6,7 +6,7 @@ import type { Draft } from 'immer';
 import { cardOutline } from '../../cut/cardOutline';
 import { engine } from '../../engine/Engine';
 import { bounds, pointInRing, signedArea, type Ring } from '../../geometry/polygon';
-import { CARD_SHAPE_NAMES, CARD_SHAPE_VERSION, STAMP_HOLE_USUAL, canStickOut, ownShape, sticksOut, type CardShape, type CardShapeKind, type OverEdge } from '../../model/cardShapes';
+import { CARD_SHAPE_NAMES, CARD_SHAPE_VERSION, FOOTED, STAMP_HOLE_USUAL, canStickOut, ownShape, sticksOut, type CardShape, type CardShapeKind, type OverEdge } from '../../model/cardShapes';
 import { groupIndex } from '../../model/groups';
 import { getStyle } from '../../model/styles';
 import type { ID, Layer, Project, Vec2 } from '../../model/types';
@@ -34,7 +34,17 @@ export function putShape(p: Project | Draft<Project>, shape: CardShape | null): 
   if (b.edge === 'clean') b.edge = 'scissors';
 }
 
-export const shapeOf = (kind: Exclude<ShapeChoice, 'own'>): CardShape | null => (kind === 'rect' ? null : { v: CARD_SHAPE_VERSION, kind, ...(kind === 'stamp' ? { hole: STAMP_HOLE_USUAL } : {}) });
+export const shapeOf = (kind: Exclude<ShapeChoice, 'own'>): CardShape | null => (kind === 'rect' ? null : { v: CARD_SHAPE_VERSION, kind, ...(kind === 'stamp' ? { hole: STAMP_HOLE_USUAL } : {}), ...(FOOTED.includes(kind) ? { foot: 1 as const } : {}) });
+
+/** The flat foot of a folded card with a round or pointed bottom, on or off. */
+export function setFlatFoot(on: boolean): void {
+  st().updateProject((d) => {
+    const s = d.background.shape;
+    if (!s) return;
+    if (on) s.foot = 1;
+    else delete s.foot;
+  }, { label: 'Flat foot' });
+}
 
 /** The holes of the stamp edge, larger or smaller (one drag of the slider is one undo step). */
 export function setStampHole(hole: number): void {

@@ -27,9 +27,13 @@ export interface CardShape {
   box?: [number, number, number, number];
   /** 'stamp' only: how large the punched holes are, 0..1 (STAMP_HOLE_USUAL for a new card). Absent = the small holes of cards made before the choice. */
   hole?: number;
+  /** A card that folds is cut flat at the bottom, so that it can stand (FOOTED shapes; new cards). Absent = the drawn line as it is. */
+  foot?: 1;
   /** Never saved, only on a page taken out of a card that opens (pageProject): how it is folded, and which of its pages this is. */
   leaf?: Leaf;
 }
+/** The shapes that come to a point or are round at the bottom: folded, they cannot stand unless the foot is cut flat. */
+export const FOOTED: readonly CardShapeKind[] = ['circle', 'heart', 'oval', 'bauble'];
 export interface Leaf {
   fold: 'side' | 'top';
   page: 'front' | 'inside-left' | 'inside-right' | 'back';
@@ -223,7 +227,8 @@ export function normalizeShape(raw: unknown): CardShape | undefined {
   if (o.kind !== 'own') {
     if (!(CARD_SHAPE_KINDS as readonly unknown[]).includes(o.kind)) return undefined;
     const hole = o.kind === 'stamp' && num(o.hole) ? { hole: Math.min(1, Math.max(0, o.hole)) } : {};
-    return { v: CARD_SHAPE_VERSION, kind: o.kind as CardShapeKind, ...hole };
+    const foot = o.foot === 1 && FOOTED.includes(o.kind as CardShapeKind) ? { foot: 1 as const } : {};
+    return { v: CARD_SHAPE_VERSION, kind: o.kind as CardShapeKind, ...hole, ...foot };
   }
   if (!Array.isArray(o.ring) || o.ring.length < 3 || o.ring.length > MAX_POINTS) return undefined;
   if (!o.ring.every((p) => Array.isArray(p) && num(p[0]) && num(p[1]) && p[0] >= -0.001 && p[1] >= -0.001 && p[0] <= 1.001 && p[1] <= 1.001)) return undefined;

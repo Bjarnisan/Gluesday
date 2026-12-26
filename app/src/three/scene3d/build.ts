@@ -52,7 +52,7 @@ import { liesOnHotGlue } from '../../glue/onHot';
 
 import { craftSolids, raiseOnCraft, type CraftSite } from './craft';
 import { prisms, type Block } from './solids';
-import { burntLeft, fireDistance } from './burntRim';
+import { burntLeft, exactlyOn, fireDistance } from './burntRim';
 import { RIM_LIFT, boxOf, curlOf, edgeLift, gluedOn, marksOver, thinned } from './burntSheet';
 import { addFringe, fringeOf } from './fringe';
 import { cleanRings, clipRing, triangulateSteps, type Tri2D } from './triangulate';
@@ -1131,14 +1131,16 @@ export class SceneBuilder {
       thickness: tear ? (_, u, v) => (u === undefined ? thick : thick * tear.share(u, v!)) : () => thick, ...(tear ? { tear } : {}),
       stiffness: 1, wave: 0, waveLength: 40, waveSeed: 0, raster: false, bevel: tear ? 0 : Math.min(0.12, 0.25 * thick), decal: null,
     };
+    // (what fire made of the outline is told from what the scissors made by the card's own line, to a hair)
+    const own = rim && project.burn ? exactlyOn(rim.rings, toRim) : toRim;
     if (project.burn && hasHoles(project.burn)) {
-      const fire = fireDistance(spec.rings, toRim);
+      const fire = fireDistance(spec.rings, own);
       spec.square = (u, v) => fire(u, v) < 0.5;
     }
     if (project.burn && !this.photo) {
       // thin where fire took it, from both faces alike; whole again a millimetre in, and wherever no fire came near
       // (a photo thins it itself, in finer triangles: raytrace/shape/charred.ts thinBurnt; both at once would turn the rim inside out)
-      const fire = fireDistance(spec.rings, toRim), whole = spec.thickness;
+      const fire = fireDistance(spec.rings, own), whole = spec.thickness;
       spec.thickness = (d, u, v) => (u === undefined ? whole(d) : (whole(d, u, v) * (1 + burntLeft(fire(u, v!)))) / 2);
       spec.under = (u, v) => (thick * (1 - burntLeft(fire(u, v)))) / 2;
     }
@@ -1153,7 +1155,7 @@ export class SceneBuilder {
       hit = { key, value: { mesh: yield* this.inParts(this.folds ? sheetMesh(tri, spec, makeGrid(0, -H, W, 0, 0, 2), this.folds.z) : sheetMesh(tri, spec, under, undefined, this.kept?.z)), top: null } };
       // (a card whose own edge was burnt, made since fire takes the sides too: char along that edge, not the core)
       const burnt = !this.photo && project.burnedAs && cardEdgeTool(project) === 'burned' ? firedBy(project, W, H).burntEdge : undefined;
-      if (project.burn || burnt) sidesFrom(hit.value.mesh, burnt ? (u, v) => (burnt(u, v) < 0.6 ? 1 : toRim(u, v)) : toRim, project.burn ? fireDistance(spec.rings, toRim) : undefined);
+      if (project.burn || burnt) sidesFrom(hit.value.mesh, burnt ? (u, v) => (burnt(u, v) < 0.6 ? 1 : own(u, v)) : own, project.burn ? fireDistance(spec.rings, own) : undefined);
       this.meshes.set('card', hit);
     }
     const img = input.backgroundImage;

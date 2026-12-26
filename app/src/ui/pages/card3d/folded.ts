@@ -58,14 +58,14 @@ export function pageSize(front: Project): { W: number; H: number; t: number } {
 export function bookFrom(of: Record<PageId, Project>, fold: FoldKind, pages: Record<PageId, Scene3D>, sheet: SheetAtRest | null, read: (p: Project) => CreaseHeights | null = creaseHeights, runMm?: number): Book {
   const { W, H, t } = pageSize(of.front);
   // the same crease the flat spread draws; `at` is measured across the middle of the sheet, towards the resting page
-  const shape = foldShape(of.front);
-  const slope = (shape.at(60) - shape.at(-60)) / 120;
-  const crease = { off: shape.at(0), skew: Math.atan(fold === 'side' ? -slope : slope) };
+  const line = foldShape(of.front);
+  const slope = (line.at(60) - line.at(-60)) / 120;
+  const crease = { off: line.at(0), skew: Math.atan(fold === 'side' ? -slope : slope) };
   const rims = of.front.background.shape || of.front.background.edge === 'torn' || of.front.background.edge === 'burned' ? PAGE_IDS.map((page) => rimOf(of[page])) : [];
   const cut = rims.length && rims.every((r) => r) ? { rims: Object.fromEntries(PAGE_IDS.map((page, i) => [page, rims[i]])) as Record<PageId, Rim> } : {};
-  const burnt = burntOf(of, fold, W, H);
+  const burnt = burntOf(of, fold, W, H), shape = of.front.background.shape, rests = !!cut.rims && !!shape && (!!shape.foot || shape.kind === 'star');
   const poked = PAGE_IDS.flatMap((page) => { const d = pokedEdge(of[page]); return d ? [[page, d] as const] : []; });
-  return { ...cut, ...(burnt ? { burnt } : {}), ...(poked.length ? { poked: Object.fromEntries(poked) } : {}), fold, W, H, t, pages, crease, crumple: sheet ? bentOf({ fold, W, H }, smoothed((x, y) => sheet.height(x, -y), 0, -H, W, 0, 2)) : crumpled(of, fold, W, H, read, runMm ? { runMm, crease } : undefined) };
+  return { ...cut, ...(rests ? { rests } : {}), ...(burnt ? { burnt } : {}), ...(poked.length ? { poked: Object.fromEntries(poked) } : {}), fold, W, H, t, pages, crease, crumple: sheet ? bentOf({ fold, W, H }, smoothed((x, y) => sheet.height(x, -y), 0, -H, W, 0, 2)) : crumpled(of, fold, W, H, read, runMm ? { runMm, crease } : undefined) };
 }
 
 /** Within this of the fold, mm, a burnt outline traced anew lies on it: the two panels meet there, without a wall between them. */
