@@ -27,6 +27,7 @@ import { getStyle } from '../model/styles';
 import { pxPerMm } from '../model/units';
 import { layerWornChance } from '../model/wornCorners';
 import { imageBuildScaleCap, imageSources, layerCutGrain } from './imageSources';
+import { joinGrain } from './oneGrain';
 import { buildDrawn } from './drawn';
 import { buildWritten, writtenKey } from './written';
 import { letteringSources } from '../fonts/lettering';
@@ -582,6 +583,7 @@ export class LayerBuilder {
     for (const s of sources) s.layerId = layer.id;
     const setGrain = layerCutGrain(layer);
     if (setGrain !== undefined) for (const s of sources) s.grainAngle = setGrain;
+    const oneGrain = !!look.paper.oneGrain;
     // die-cut sticker (image / shape layers): the main piece gets the machine-clean sticker outline and its printed border
     if ((layer.kind === 'image' || layer.kind === 'shape') && layer.sticker && sources.length) {
       const k = Math.max(0, sources.findIndex((s) => s.key === 'main'));
@@ -592,6 +594,8 @@ export class LayerBuilder {
       const st = layer.sticker;
       sources = sources.map((s) => (/^g\d/.test(s.key) ? applySticker(s, st, pxmm) : s));
     }
+    // (after the sticker step: the sources are as the cut will get them)
+    const grains = oneGrain ? joinGrain(sources) : null;
     if (signal.aborted) throw new BuildCancelledError();
     const pool = this.useWorkers ? getPiecePool() : null;
     if (pool) await registerLayerImages(layer);
@@ -611,6 +615,7 @@ export class LayerBuilder {
       stats,
     );
     if (setGrain !== undefined) for (const p of pieces) p.grainAngle = setGrain;
+    else if (grains) for (const p of pieces) p.grainAngle = grains.get(p.key);
     // handwriting is ink, not cut pieces (build/written.ts)
     if (layer.kind === 'text' && layer.written) {
       const inkPx = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;

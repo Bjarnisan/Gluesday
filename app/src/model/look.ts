@@ -52,7 +52,7 @@ export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind'
   // (3 is 2 with what hangs by a hair coming off a scissors cut, 4 is 3 cut as a real hand cuts)
   if (layer.drawV === 2 || layer.drawV === 3 || layer.drawV === 4 || layer.drawV === 5) look = { ...look, cut: { ...look.cut, v: 2, ...(layer.drawV >= 3 ? { tagsFall: true as const } : {}), ...(layer.drawV >= 4 ? { handCut: true as const } : {}), ...(layer.drawV === 5 ? { lips: true as const } : {}) }, glue: { ...look.glue, v: 2 } };
   // (5: what a clumsy hand's cut shows lies where paper would have it: cut/lips.ts, cut/templateLine.ts)
-  if (layer.drawV === 5) look = { ...look, paper: { ...look.paper, template: true } };
+  if (layer.drawV === 5) look = { ...look, paper: { ...look.paper, template: true, oneGrain: true } };
   if (project.foldedAs) look = { ...look, paper: { ...look.paper, folds: 1 } };
   if (project.printedAs) look = { ...look, paper: { ...look.paper, homeInk: true } };
   if (look.paper.type === 'handmade' && look.paper.sheetId) {

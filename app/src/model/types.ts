@@ -158,6 +158,8 @@ export interface PaperParams {
   clearFilm?: boolean;
   /** Never stored: from drawV 5. The pencil line round the template is drawn where the shape was, into the print (cut/templateLine.ts). */
   template?: true;
+  /** Never stored: from drawV 5. The piece is shaded with the grain it is cut with (build/oneGrain.ts). */
+  oneGrain?: true;
   /** Build-time only (never saved), with clearFilm: the skill of whoever rubbed the sticker down (its die cut is always top skill). */
   filmSkill?: number;
 }
