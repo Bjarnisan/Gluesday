@@ -555,6 +555,7 @@ export class SceneBuilder {
     const placed: { x0: number; y0: number; x1: number; y1: number; version: string }[] = [];
     this.hotNear = [];
     this.hotRest = [];
+    this.lain = [];
     let topMm = cardThick;
     const inks: Ink3D[] = [];
     /** Tape and other films do not lift what is glued on after them; the post's ink lies on them all the same. */
@@ -645,6 +646,7 @@ export class SceneBuilder {
           yield* this.pause();
           if (spec.kind !== 'film') stamp(ground, top, coverOf(spec, 0.5 * ground.cell));
           const version = String(hashSeed(key));
+          if (spec.kind !== 'film' && this.air && !spec.decal) this.lain.push(spec.rings.map((r) => r.map(([u, v]) => toWorld(spec.frame, u, v))));
           if (spec.kind !== 'film') placed.push({ ...box, version });
           else films.push({ top, cover: coverOf(spec, 0.5 * ground.cell), version });
           for (let k = 2; k < mesh.position.length; k += 3) if (mesh.position[k] > topMm) topMm = mesh.position[k];
@@ -776,8 +778,33 @@ export class SceneBuilder {
 
   /** Where glue ends: at the edge of the card, and at the windows that were cut through it. */
   private glueEnds(): Pick<Rim, 'key' | 'inside'> | null {
-    const { rim, through } = this;
-    return through.length ? { key: [rim?.key ?? '', ...through.map((q) => q.key)].join('|'), inside: (X, Y) => through.reduce((d, q) => Math.min(d, q.outside(X, Y)), rim ? rim.inside(X, Y) : Infinity) } : rim;
+    const { rim, through, air, size } = this;
+    const open = air ? this.openOf([[[0, 0], [size[0], 0], [size[0], -size[1]], [0, -size[1]]]]) : [];
+    if (!through.length && !open.length) return rim;
+    const hole = open.length ? distanceTo(open) : null;
+    return {
+      key: [rim?.key ?? '', ...through.map((q) => q.key), ...(hole ? [`${air!.key}|${this.lain.length}`] : [])].join('|'),
+      inside: (X, Y) => through.reduce((d, q) => Math.min(d, q.outside(X, Y)), Math.min(rim ? rim.inside(X, Y) : Infinity, hole ? hole(X, Y) : Infinity)),
+    };
+  }
+
+  /** The paper that was glued on so far, each piece's outline, sheet mm, y up. */
+  private lain: Ring[][] = [];
+
+  /**
+   * Where in `paper` there is nothing to lie on since a fire: not the card any more, and no piece either. Glue and glitter are not there
+   * (Standard shows none), whatever lies under the card.
+   */
+  private openOf(paper: Ring[]): Ring[] {
+    const { air } = this;
+    if (!air) return [];
+    let open = cutAway(air.rings, paper);
+    for (const piece of this.lain) {
+      if (!open.length) break;
+      const a = bounds(piece), b = bounds(open);
+      if (a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY) open = cutAway(piece, open);
+    }
+    return open;
   }
 
   /**
@@ -1295,11 +1322,18 @@ export class SceneBuilder {
       stiffness: 0, wave: 0, waveLength: 40, waveSeed: 0, raster: false, bevel: 0,
       decal: { what, rect, opacity }, ...(out ? { out: true } : {}),
     };
-    // (where the card burnt away, glue would hang in the air. Over a table a whole layer of it stays: it may lie on a piece above the hole)
+    // (where the card burnt away, glue would hang in the air, over a table too. A whole layer of it stays where a piece lies: openOf)
     const { rim, air } = this;
-    if (air && (what === 'under' || (what === 'layer' && air.bare))) {
+    if (air && what === 'under') {
       const rings = keptInside(air.rings, spec.rings);
       return rings.length ? { ...spec, rings, outlineKey: `${spec.outlineKey}|${air.key}` } : null;
+    }
+    if (air && what === 'layer') {
+      const open = this.openOf(spec.rings);
+      if (open.length) {
+        const rings = cutAway(open, spec.rings);
+        return rings.length ? { ...spec, rings, outlineKey: `${spec.outlineKey}|${air.key}|${this.lain.length}` } : null;
+      }
     }
     const left = rim && !out ? rim.cut(spec.rings) : null, own = spec.edge;
     if (!left) return spec;
@@ -1579,8 +1613,8 @@ function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: F
   const { look, paper } = piece;
   const lay = rl.layer;
   const print = resolvePrintMode(look.paper, paper);
-  const face = hexLinear(sheetHex(lay, piece, print));
   const { core, back, own } = pieceSides(lay, piece, print);
+  const face = hexLinear(sheetHex(lay, piece, print));
   const thick = spec.thickness(100);
   // (cut out with a flame: its whole outline is the rim of a burn)
   const burnt = look.cut.tool === 'burned' && spec.kind === 'paper' ? byEdge(edgeFire(piece.rings.filter((r) => r.length > 2).map((r) => r.map(([x, y]) => {
