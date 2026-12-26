@@ -266,6 +266,17 @@ export class MatDoc {
     this.changed('all');
   }
 
+  /** Item `from` goes to place `to` (0 = underneath; the last one lies on top). The selection is left as it is. */
+  moveItem(from: number, to: number): void {
+    const it = this.items[from];
+    if (!it || to === from || to < 0 || to >= this.items.length) return;
+    this.checkpoint('Reorder pieces');
+    const items = this.items.filter((_, j) => j !== from);
+    items.splice(to, 0, it);
+    this.items = items;
+    this.changed('all');
+  }
+
   /** What "Cut out" makes: the kept items, then the current selection when there is one. */
   pieces(): Uint8Array[] {
     return this.isEmpty() ? this.items : [...this.items, this.mask.data];

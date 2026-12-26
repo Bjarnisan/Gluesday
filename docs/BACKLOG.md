@@ -113,7 +113,7 @@ In order: what makes the finished card look more real, then faults, then ease of
 | What is missing | Where | Size | What the owner gets |
 |---|---|---|---|
 | **Done** (`team/next-small`): the Duplicate button, the Edit menu and the right-click menu say in their tooltip that the copy is cut again by hand, so it is not an exact twin, and the status line after a copy says the same (CUT-110). | ui/panels/layerOps.ts | small | Duplicate explains itself |
-| Several pieces from one photo: no dragging them into another order, a word search is not split into pieces. ARM computer's files. | ui/ai | middle | "multiple selections from the same photo as separate items", finished |
+| Several pieces from one photo: a word search is not split into pieces. (Putting the kept pieces in another order is done, 26 Dec: UI-NEW-1.) ARM computer's files. | ui/ai | middle | "multiple selections from the same photo as separate items", finished |
 | Cutting mat buttons (close crosses, swatches, links) are not paper controls. ARM computer's files. | ui/ai | small | One look everywhere |
 | For keeps: a piece put back does not show its damage (DOC-177); the damage is worked out but nothing shows it. | desk/putBack.ts, fx | middle | A torn piece stays torn |
 | Moving a stuck piece: no hover preview, no count of marks, no marks panel, no hardcore undo (DOC-079 to 139). | state, ui | large | Knowing what a move will cost |
