@@ -103,7 +103,7 @@ In order: what makes the finished card look more real, then faults, then ease of
 | Knocked corners were not yet compared with real worn corners (CUT-211). | three | small | Corners as worn ones are |
 | Evening photos: lens tint and colour noise never compared with real photos. A few light specks on pages in shade at Quick quality only (chance noise, checked 26 Dec; all but gone at Good). | raytrace/photo/camera.ts, wgsl.ts | small | Cleaner dark places |
 | Shapes and lettering are shaded with another grain angle than they are cut with (PAP-35). Changes how saved cards are shaded. | cut/index.ts, render/Renderer.ts | small | Paper and edge agree |
-| Videos still to look for: a fold opening, paper lifting at a corner, crumpling and smoothing out, glitter on wet glue, burning edges, light on foil. "Is there anything else where we can find YouTube videos as reference?" (frames stay on this computer). | research | middle | Better targets for the work above |
+| **Partly** (`team/next-watch-real`): videos watched for a fold opening, a lifting corner, glitter glue and light on foil (crumpling and burning edges before). Glitter glue mended (GLU-NEW-1). Fold: nothing needed. Still open: no usable video of a real paper corner lifting or a loose glued edge; our crinkled foil was not compared with the foil videos (they show smooth mirror and embossed foil). "Is there anything else where we can find YouTube videos as reference?" (frames stay on this computer). | research | small | Better targets for the work above |
 
 ### Faults
 

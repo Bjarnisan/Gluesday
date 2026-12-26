@@ -12092,3 +12092,11 @@ Carried by: UI-124.
 - Fuzzy pipe cleaners, yarn and cards saved before are drawn as before.
 - Weak: not yet judged by the owner; a burnt stem is drawn in a photo from its flat picture, as the fuzzy one is, and looks stiffer; a punched hole cuts it in the flat views but not in a photo; no photo of one tinsel stem lying alone on paper was found to compare with.
 - Test: `craftbox/__tests__/tinsel.test.ts`.
+
+**GLU-NEW-1 · Glitter glue is a clear gel with flakes in it, wet or dry** - *Partly met* (not yet judged) · deduced
+
+- A squeezed line of glitter glue shows what it lies on between its flakes: on black card about a third of the line is dark. Wet glue is not milky.
+- Measured inside a line on black (brightness 0 to 255): videos of two real lines, tenth / half / nine tenths 44-66 / 106-135 / 214-227, share darker than half its nine tenths 0.38-0.50. Our photo before: dry 128 / 159 / 200, 0.04; wet 150 / 170 / 207, 0.04. After: dry 53 / 104 / 176, 0.36; wet 55 / 108 / 177, 0.34.
+- In photos; wet glue also in Standard and 3D paper. Only smears squeezed from now on (`laid.gel`); saved cards keep their look, and so does glitter glue round a piece.
+- Weak: the brightest flakes are dimmer than the real ones; wet and dry look much alike; measured on frames of videos, not on sharp photos.
+- Test: `project/__tests__/glueLaidFile.test.ts`, `raytrace/__tests__/fromScene3d.test.ts`.

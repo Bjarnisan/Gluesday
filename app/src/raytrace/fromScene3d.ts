@@ -177,10 +177,11 @@ function glueMaterial(g: GlueMesh, color: V3, opacity: number, roughness: number
   if (body) return { body: { ...body, wet: body.wet + 0.18 * (1 - body.room), rim: body.rim * 1.5 }, opacity: g.opacity };
   if (g.look === 'milk') return { opacity: opacity * g.opacity, color: color.map((c) => c * MILK_GLUE.tone) as V3, dome: MILK_GLUE.slope };
   if (g.look !== 'glitter') return { opacity: opacity * g.opacity };
-  const G = GLITTER_GLUE, wet = !!g.wet;
+  const G = GLITTER_GLUE, wet = !!g.wet, pure = !!g.clear;
   return {
-    color: wet ? (color.map((c, i) => c + (G.milk[i] - c) * G.milkShare) as V3) : color, metal: wet ? G.wetMetal : G.metal, flakeMm: G.flakeMm,
-    opacity: g.opacity, gel: { origin: [g.origin[0], -g.origin[1]], seed: g.seed % 97, wet },
+    // (a clear gel has no milk of its own, wet or not: the flakes keep their colour)
+    color: wet && !pure ? (color.map((c, i) => c + (G.milk[i] - c) * G.milkShare) as V3) : color, metal: wet && !pure ? G.wetMetal : G.metal, flakeMm: G.flakeMm,
+    opacity: g.opacity, gel: { origin: [g.origin[0], -g.origin[1]], seed: g.seed % 97, wet, ...(pure ? { clear: true } : {}) },
   };
 }
 /** Clear glue: thickness, distance to the outline; glitter glue: distance to the outline, density of the flakes. */

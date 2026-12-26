@@ -186,6 +186,10 @@ const THREAD_ROUGH = 0.06;
 const THREAD_PASS = 0.95;   // what a round rod lets through to the eye, the rest goes aside
 const LOOSE_GLOW = 0.5;   // share of the light on strewn flakes that goes on from flake to flake
 const CLEAR_VEIL = 0.2;
+// Glitter glue as a clear gel (GlueLayer.laid.gel; seen on black paper in a video of two lines squeezed there): half of a line is under half
+// as bright as its brighter parts, because the paper shows between the flakes. So the gel hardly scatters (mm^-1) and its flakes lie thinner.
+const GEL_HAZE = 0.12;
+const GEL_FEW = 0.06;
 const CLEAR_WAVES = 0.022;   // their slope
 var<private> cockled: f32;   // how much, under the clear body just passed
 /** thr is multiplied by what is left. o, d: the ray, changed when it goes in. */
@@ -211,7 +215,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     if (walkRand() < LOOSE_GLOW) { *thr *= mix(0.35, 1.0, hash4(floor(k.mid * 40.0)).x) * pow(0.75, k.deep) * min(dye, vec3f(0.92)); skinN = nOut; return 3u; }
     *thr *= chipMirrors(dye, clamp(dot(bent, -*d), 0.0, 1.0), k.deep); skinN = bent; skinA = CHIP_ROUGH; return 2u;
   }/*!*/
-  let gel = M.kind == 7.0; let wet = gel && (*m).fibre.w > 0.5; let laid = M.kind == 2.0 && M.wall > 0.0 && M.sd > 0.5 && uv.y < 50.0;
+  let gel = M.kind == 7.0; let wet = gel && (*m).fibre.w > 0.5; let pure = gel && (*m).fibre.w > 0.1 && (*m).fibre.w < 0.9; let laid = M.kind == 2.0 && M.wall > 0.0 && M.sd > 0.5 && uv.y < 50.0;
   var n = nOut; var alpha = M.mat; var touch_ = M.f0; var skin = 1.0; var deep = M.sd; var milk = 0.0; var own = (*m).color; var there = 1.0; var f0 = 0.04;
   let film = M.kind > 2.5 && !gel; var k0A = 0.0;
   if (!film) {
@@ -219,7 +223,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     deep = max(uv.x, 0.0); there = select(0.0, (*m).relief.y, drawn(uv.x, uv.y, M.wall));
     // (the mesh of glitter glue says how far the outline is and how close the flakes lie)
     if (gel) { there = (*m).relief.y * ramp(0.0, 0.1, uv.x); deep = min(0.5 * uv.x, 0.4); eat -= 1.1 * log(max(own, vec3f(0.03))); }
-    milk = 1.0 - exp(-select(M.free, 6.0, wet) * deep);
+    milk = 1.0 - exp(-select(select(M.free, 6.0, wet), GEL_HAZE, pure) * deep);
     // (hot glue: clear where it runs out thin, milky and a little yellow where it is thick. Its milk is lit from all sides, also from the paper below)
     if (!gel && M.wall > 0.0) { milk = 1.0 - exp(-M.free * max(0.0, deep - select(HOT_CLEAR, HOT_SET_CLEAR, M.sd > 0.5))); own = mix(own, select(vec3f(0.97, 0.95, 0.88), vec3f(0.98, 0.94, 0.82), M.sd > 0.5), 0.85); if (uv.y > 50.0) {
       // (a light line along the side of the lamp, wide enough to be seen of a thread as thin as a hair: the lamp in a polished rod is far narrower)
@@ -291,7 +295,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
 /*?chips*/  var k: Chip;
   if (gel) {
     // chips strewn in it at every depth, leaning up to 40 degrees. The glue dried down over them, so its skin rises and falls with the top ones
-    k = chipAt((*o + *d * h.t).xy - 0.12 * n.xy, (*m).extra.x * 1.3, (*m).fibre.z + 1.3, 3, 0.4 + 0.4 * uv.y, 0.55, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
+    k = chipAt((*o + *d * h.t).xy - 0.12 * n.xy, (*m).extra.x * 1.3, (*m).fibre.z + 1.3, 3, select(0.4, GEL_FEW, pure) + 0.4 * uv.y, 0.55, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
     if (k.on && !wet) { n = normalize(n - vec3f(k.lean * 0.45 * pow(0.5, k.deep), 0.0)); }
   }/*!*/
   // (at the skyline a smooth normal may look away from the eye: turn it back until it just does not)
@@ -314,11 +318,11 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   let past = max(1e-4, (1.0 - F) / (1.0 - q)); *thr *= past; fair *= past;
 /*?chips*/  if (gel) {
     // light is bent on its way in, mirrored by a chip and bent again on its way out; from a steep chip it does not get out at once, but goes from chip to chip until it does: that is the colour between the sparks
-    if (k.on && !(wet && walkRand() < 0.35)) {
+    if (k.on && !(wet && !pure && walkRand() < 0.35)) {
       let e1 = 1.0 / ior; let inside = normalize(e1 * *d + (e1 * c - sqrt(1.0 - e1 * e1 * (1.0 - c * c))) * n);
       let back = reflect(inside, normalize(vec3f(-k.lean, 1.0))); let cb = dot(back, n); let s2 = ior * ior * (1.0 - cb * cb);
       let gone = exp(-eat * (0.12 + 0.15 * k.deep));
-      if (cb < 0.05 || s2 > 0.97 || walkRand() < CHIP_GLOW) { *thr *= 0.9 * min(own, vec3f(0.92)) * gone; skinN = normalize(mix(n, vec3f(0.0, 0.0, 1.0), 0.45)); return 3u; }
+      if (cb < 0.05 || s2 > 0.97 || walkRand() < select(CHIP_GLOW, GEL_GLOW, pure)) { *thr *= 0.9 * min(own, vec3f(0.92)) * gone * select(1.0, gelShare(k), pure); skinN = normalize(mix(n, vec3f(0.0, 0.0, 1.0), 0.45)); return 3u; }
       let outside = normalize(ior * back + (sqrt(1.0 - s2) - ior * cb) * n); let bent = normalize(outside + wo);
       // (in glue the bare plastic of a chip mirrors nothing: they bend light alike. Its glint is coloured by the dye and by the gel over it)
       *thr *= min(own, vec3f(0.92)) * pow(0.62, k.deep) * gone; skinN = bent; skinA = CHIP_ROUGH; return 2u;

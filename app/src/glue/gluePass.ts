@@ -515,7 +515,7 @@ export function createGluePass(kit: GLKit): GluePass {
     h: number,
     m: Mat3,
     type: GlueTypeId,
-    o: { seed: number; aging: number; opacity?: number; glitSeed?: number; wet?: boolean; steps?: WebGLTexture | null; meet?: number | null; foot?: boolean },
+    o: { seed: number; aging: number; opacity?: number; glitSeed?: number; wet?: boolean; clear?: boolean; steps?: WebGLTexture | null; meet?: number | null; foot?: boolean },
   ) {
     const tid = GLUE_TYPE_ID[type];
     if (!tid) return;
@@ -543,7 +543,7 @@ export function createGluePass(kit: GLKit): GluePass {
       .f('u_tpx', Math.sqrt(Math.abs(det2(t2t))))
       .f('u_pxPerMm', ctx.pxPerMm)
       .f('u_hmm', surface.heightMm)
-      .f('u_wet', surface.wet)
+      .f('u_wet', surface.wet * (o.clear && type === 'glitter-glue' ? 2 : 1))
       .f('u_film', GLUE_FILM_MM[type] ?? 0)
       .f('u_porosity', surfacePorosity(ctx))
       .f('u_seed', (o.seed % 1000) + 0.37)
@@ -1085,7 +1085,7 @@ export function createGluePass(kit: GLKit): GluePass {
             e.used = ++serial;
             let m = mat3Mul(rl.layerMatrix, mat3Translate(e.x0, e.y0));
             m = mat3Mul(m, mat3Scale(e.cell, e.cell));
-            drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, seed: layer.seed, aging: 0, opacity: layer.opacity, glitSeed: layer.seed, steps: e.steps, meet: press.input.above.length && !press.input.meet?.foot ? null : soakUnder(press.input.meet, beads, ctx.pxPerMm), foot: !!press.input.meet?.foot });
+            drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, seed: layer.seed, aging: 0, opacity: layer.opacity, glitSeed: layer.seed, clear: !!layer.laid?.gel, steps: e.steps, meet: press.input.above.length && !press.input.meet?.foot ? null : soakUnder(press.input.meet, beads, ctx.pxPerMm), foot: !!press.input.meet?.foot });
             if (e.dome) {
               const list = domes.get(ctx) ?? [];
               list.push({ tex: e.dome, w: e.w, h: e.h, m, mmPerTexel: (e.cell / ctx.pxPerMm) * Math.sqrt(Math.abs(det2(lin(rl.layerMatrix)))), opacity: layer.opacity });
@@ -1118,7 +1118,7 @@ export function createGluePass(kit: GLKit): GluePass {
           e.used = ++serial;
           let m = mat3Mul(rl.layerMatrix, mat3Translate(e.x0, e.y0));
           m = mat3Mul(m, mat3Scale(e.cell, e.cell));
-          drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, seed: hashSeed(layer.seed, i), aging: 0, opacity: layer.opacity, glitSeed: layer.seed });
+          drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, clear: !!layer.laid?.gel, seed: hashSeed(layer.seed, i), aging: 0, opacity: layer.opacity, glitSeed: layer.seed });
         });
         evict(strokes, 256);
       } finally {

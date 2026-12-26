@@ -35,6 +35,9 @@ fn chipAt(mm: vec2f, size: f32, seed: f32, layers: i32, fill: f32, lean: f32, pi
 }
 /** In a heap much of what a chip mirrors is the next chip, and that one's light in turn: this share comes back from all sides, in their colour. */
 const CHIP_GLOW = 0.5;
+/** In a clear gel: less of a chip's light comes back from all sides, and each has its own share of that (0.1 to 1.7, so that many lie dark). */
+const GEL_GLOW = 0.28;
+fn gelShare(k: Chip) -> f32 { let h = hash4(floor(k.mid * 40.0) + 11.0).x; return 0.1 + 1.6 * h * h; }
 /** The same for glitter card, where they lie flat in dyed glue, close together: the sheet has its colour, with sparks on it. */
 const CARD_GLOW = 0.68;
 /** Its share, 1 on average: one lies open and bright, the next in the shade of its neighbours. With the same for all, the card between the sparks was an even ground, like felt. */

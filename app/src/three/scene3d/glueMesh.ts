@@ -18,6 +18,8 @@ export interface GlueMesh {
   look: 'hot' | 'pva' | 'milk' | 'glitter' | 'thread';
   /** Glitter glue still wet: its flakes lie in milk. */
   wet?: boolean;
+  /** Glitter glue squeezed since it is a clear gel (GlueLayer.laid.gel): dark shows between its flakes, wet or dry. */
+  clear?: boolean;
   /** Indices of the part seen from above; the rest is the underside. */
   topCount: number;
   /** Hot glue whose height is the glue gun study's own shape (glue/hotSim): nothing is to round it again. */
@@ -222,7 +224,7 @@ function soften(p: Plan, a: Float32Array, times: number, which: (k: number) => b
 /** How far in from the outline the foot of new glue goes (mm). */
 const FOOT_MM = 0.7;
 
-export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' | 'opacity' | 'seed' | 'origin' | 'wet' | 'set' | 'foot'>): GlueMesh | null {
+export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' | 'opacity' | 'seed' | 'origin' | 'wet' | 'set' | 'foot' | 'clear'>): GlueMesh | null {
   const { nx, ny, d } = p;
   const soft = filled(p, g);
   // top: where the glue ends above; face: the surface it is shaded as
