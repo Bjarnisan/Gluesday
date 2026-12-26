@@ -100,7 +100,8 @@ export function imperfections(i: ImperfInput): ImperfUniforms {
   let trace = 0,
     traceW = 0.18,
     marker = 0;
-  if (human > 0 && !card && dyed && (i.kind === 'shape' || i.kind === 'text') && k < 0.5 && r('tr') < (1 - k / 0.5) * 0.7 * Math.min(1, 1.5 * h)) {
+  // (a piece from drawV 5 has the line in its print, where the template was: cut/templateLine.ts)
+  if (human > 0 && !card && dyed && !i.paperParams.template && (i.kind === 'shape' || i.kind === 'text') && k < 0.5 && r('tr') < (1 - k / 0.5) * 0.7 * Math.min(1, 1.5 * h)) {
     trace = 1;
     marker = k < 0.2 && h > 0.6 && r('mk') < 0.2 ? 1 : 0;
     traceW = marker ? 0.3 + 0.15 * r('tw') : 0.15 + 0.08 * r('tw');

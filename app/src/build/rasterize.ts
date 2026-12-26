@@ -33,6 +33,7 @@ import { rasterizeInside, boxBlur } from '../geometry/raster';
 import { propagateClosestPoints } from '../geometry/edt';
 import { fbm2D } from '../geometry/noise';
 import { hashSeed } from '../util/random';
+import { drewRound, paintTemplateLine } from '../cut/templateLine';
 import { hash01 } from '../render/util';
 import { paperSpot } from '../render/paperGrainAngle';
 
@@ -143,7 +144,9 @@ export function rasterizeFields(src: PieceSource, cut: CutResult, pxPerMm: numbe
     if (cut.thin) stampThin(cut.thin, fields, w, h, ox, oy);
   }
   // ---- slits: subtract thin capsules, darken (B)
-  for (const s of cut.slits) stampSlit(s.points, s.widthPx, fields, w, h, ox, oy, mm);
+  // (from drawV 5 a scissors slit is stamped after the lift: found before it, the glue's gap ran round the tip and stood it up as a round blister)
+  const flatSlits = !!src.look.cut.lips && src.look.cut.tool === 'scissors';
+  if (!flatSlits) for (const s of cut.slits) stampSlit(s.points, s.widthPx, fields, w, h, ox, oy, mm);
   // ---- flaps (G) unioned into R
   for (const f of cut.flaps) stampFlap(f, fields, w, h, ox, oy);
   // ---- creases (B)
@@ -158,6 +161,7 @@ export function rasterizeFields(src: PieceSource, cut: CutResult, pxPerMm: numbe
   if (glue && src.look.glue.type === 'foam-pads' && src.look.cut.skill >= PADS_HIDDEN) tuckPads(glue);
   lap('glue');
   computeLift(fields, glue, w, h, ox, oy, mm, src.look, paper, src.seed, cut);
+  if (flatSlits) for (const s of cut.slits) stampSlit(s.points, s.widthPx, fields, w, h, ox, oy, mm);
   if (src.look.paper.sheet) sheetRelief(src.look.paper.sheet, fields, w, h, ox, oy, mm, sheetSeed(src));
   if (src.folds) stampFolds(fields, w, h, ox, oy, mm, src.folds);
   lap('lift');
@@ -728,7 +732,8 @@ function computeLift(
       const fb = bounds([f]);
       const x0 = Math.max(0, Math.floor(fb.minX - ox)), x1 = Math.min(w - 1, Math.ceil(fb.maxX - ox));
       const y0 = Math.max(0, Math.floor(fb.minY - oy)), y1 = Math.min(h - 1, Math.ceil(fb.maxY - oy));
-      const rise = 0.25 + 0.35 * (1 - stiff * 0.5);
+      // (a sliver of a mm folded over by the blades lies nearly flat; a dog-ear rises towards its tip)
+      const rise = look.cut.lips && look.cut.tool === 'scissors' ? 0.07 : 0.25 + 0.35 * (1 - stiff * 0.5);
       for (let y = y0; y <= y1; y++)
         for (let x = x0; x <= x1; x++) {
           const k = (y * w + x) * 4;
@@ -747,6 +752,16 @@ function computeLift(
 // Albedo
 // ---------------------------------------------------------------------------
 
+/** The pencil line a child drew round the template (cut/templateLine.ts): coloured shapes and letters cut with scissors. */
+function templateLine(src: PieceSource, paper: PaperType, data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, mm: number): void {
+  const { look } = src;
+  if (!look.paper.template || look.cut.tool !== 'scissors' || look.cut.punched || src.fill.kind !== 'color' || !src.outline?.length) return;
+  const print = look.paper.printMode === 'auto' ? paper.defaultPrint : look.paper.printMode;
+  if (print !== 'none' && print !== 'silhouette' && print !== 'posterize') return;
+  const key = hashSeed(src.seed >>> 0, src.key);
+  if (drewRound(look.cut, key)) paintTemplateLine(data, w, h, ox, oy, mm, src.outline, key);
+}
+
 /** Where on a handmade sheet a piece was cut: from its layer id (copies keep layer.seed); image layers' paperSeed is this already. */
 const sheetSeed = (src: PieceSource): number => (src.layerId ? hashSeed(src.layerId, 'sheet') : (src.paperSeed ?? src.seed));
 
@@ -762,6 +777,7 @@ function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, o
   const data = base ?? drawFillBase(src, paper, w, h, ox, oy);
   // handmade paper: a coloured fill becomes the sheet itself; a picture or print lies on it
   if (look.paper.sheet && pxPerMm) sheetAlbedo(look.paper.sheet, data, w, h, ox, oy, pxPerMm, sheetSeed(src), src.fill.kind === 'color');
+  if (pxPerMm) templateLine(src, paper, data, w, h, ox, oy, pxPerMm);
   if (pxPerMm && typeof OffscreenCanvas !== 'undefined') {
     if (src.fill.kind === 'image' && look.paper.homeInk && !look.paper.clearFilm && printsDull(paper.id, look.paper.printMode)) applyHomeInk(data);
     if (!paintOnWatercolour(src, paper, data, w, h, ox, oy, pxPerMm)) printAtHome(src, paper, data, w, h, ox, oy, pxPerMm);
