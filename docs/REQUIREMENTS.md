@@ -2214,6 +2214,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: deduced from the blind tests (whole cards are found out by being too neat) and docs/LESSONS.md 3.3.
 - Evidence: `app/src/cut/offSquare.ts`. Tests: `cut/__tests__/offSquare.test.ts`, `oldCuts.test.ts` (saved cuts unchanged). Before and after looked at in the program at five levels.
 
+**CUT-NEW-2 · The stamp edge has holes like a stamp's, and their size can be chosen** — *Met* (owner: team/next-cut-real) · user
+
+- A new stamp edge has round holes 0.72 of the distance from hole to hole, with teeth narrower than the holes, 16 distances on the short side (4.7 mm holes on a 105 mm card). A slider under Card shape (Hole size, Fine to Coarse) grows holes and distances together, about 2.6 to 6.9 mm. A card saved before keeps its small holes.
+- Source: the owner's list: the perforation holes are too small and cannot be adjusted. Proportion from two real photos in the references (teeth about as wide as or narrower than the holes), by eye.
+- Evidence: `cut/cardOutline.ts` stampHoles, `CardShape.hole`. Test: `cut/__tests__/stampHole.test.ts`, `oldCuts.test.ts`. Looked at in the program.
+
 **CUT-218 · A torn, burnt or fancy card edge shows without a table too** — *Met* (owner: team/next-tear-seen) · user
 
 - The edge chosen for the card (torn, burnt, deckle, pinking, a cut shape) is seen in Standard, 3D paper and Ray traced with and without a table, on screen and in a PNG saved without a table, which is see-through beyond it. 3D paper and Ray traced now draw deckle and pinking on a rectangular card too (before: straight, also on a table). The slight wander of a scissors or knife cut on a rectangular card is seen in Standard only, as before. It is the same line with and without the table, and pieces across a torn edge are torn there on their own line. On a card made before this the edge is as it was saved until the edge is picked anew (or "Show the edge without a table" in the Style tab is pressed). Still straight: paper (printed, cut-out kit), a JPEG or a post saved without a table, films and shows (the match and the spill while running too), and a camera whose picture has to be full (video tape, old screen, old computer, studio, old photograph, compact camera) without a table.

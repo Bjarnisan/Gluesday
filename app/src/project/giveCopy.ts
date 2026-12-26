@@ -85,7 +85,7 @@ const CARRIED: Record<keyof Project, 'carry' | 'leave'> = {
 const CREASE_CARRIED = ['v', 'sheets', 'relief', 'page', 'view', 'at', 'letters'] as const;
 
 /** What goes along of the card's shape: the line itself, in numbers. Nothing of a piece it was taken from. */
-const SHAPE_CARRIED = ['v', 'kind', 'ring', 'aspect', 'box'] as const;
+const SHAPE_CARRIED = ['v', 'kind', 'ring', 'aspect', 'box', 'hole'] as const;
 
 /** What goes along of a picture's entry. */
 const ASSET_CARRIED = ['id', 'kind', 'mime', 'width', 'height', 'parentId'] as const;
