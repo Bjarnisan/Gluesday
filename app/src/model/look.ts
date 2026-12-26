@@ -41,6 +41,8 @@ export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind'
   let look = mergeLook(s.look, s.lookByKind?.[layer.kind]); // 1, 2
   const styleSkill = look.cut.skill;
   const follows = followsPieceDefaults(layer.kind);
+  // (nobody has crumpled a new piece: with real folds (sheet/folds.ts) the styles' 0.03 to 0.06 showed as crinkles all over white paper)
+  if (project.easedAs && follows && look.paper.wrinkle <= 0.06) look = { ...look, paper: { ...look.paper, wrinkle: Math.round((look.paper.wrinkle / 3) * 1000) / 1000 } };
   if (follows) look = applyPieceDefaults(look, project.pieceDefaults, layer.gluedAt !== undefined); // 3
   look = mergeLook(look, layer.look); // 4
   if (follows) look = applyMaterials(look, look.cut.skill, styleSkill, layer.look, !!layer.sticker, !!project.easedAs); // 5

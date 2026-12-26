@@ -71,7 +71,7 @@ describe('wrinkles as folds', () => {
     expect(old.easedAs).toBeUndefined();
     const w = (of: typeof p, skill: number, set?: number) => resolveLook(of, layer(skill, set)).paper.wrinkle;
     expect([0, 0.25, 0.5, 0.75, 1].map((s) => w(old, s))).toEqual([0.34, 0.2, 0.06, 0.02, 0]);
-    expect([0, 0.25, 0.5, 0.75, 1].map((s) => w(p, s))).toEqual([0.18, 0.11, 0.06, 0.02, 0]);
+    expect([0, 0.25, 0.5, 0.75, 1].map((s) => w(p, s))).toEqual([0.14, 0.07, 0.02, 0, 0]);
     expect(w(p, 0, 0.8)).toBe(0.8);
   });
 
