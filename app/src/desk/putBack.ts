@@ -6,9 +6,11 @@
 import { layerScaleXY } from '../engine/layerGeometry';
 import { newId } from '../util/random';
 import { resolveLook } from '../model/look';
+import { capPeels } from '../model/peelMarks';
 import { MAX_KEPT_POINTS, MAX_KEPT_RINGS, type FromDesk } from '../model/fromDesk';
 import type { ID, Layer, Project, Vec2 } from '../model/types';
 import { unpackOutline } from './geometry';
+import { forKeeps, mend } from './mend';
 import type { DiscardEvent, PlacedScrap } from './types';
 
 const PIECES: ReadonlySet<PlacedScrap['kind']> = new Set(['piece', 'half', 'letter', 'ball', 'wad']);
@@ -99,6 +101,11 @@ export function putBackScrap(d: Project, a: PutBackArgs): ID | null {
   const layer = e && broughtBack(d, a.scrap, a.total, a.at);
   if (!e || !layer || !d.desk) return null;
   if (d.editMode !== 'dry-fit' && resolveLook(d, layer).glue.type !== 'none') layer.gluedAt = a.now;
+  // (For keeps it comes back as this hand can get it back, and the card keeps what stayed: desk/mend.ts)
+  if (forKeeps(d, e.src!)) {
+    const marks = mend(d, e, a.scrap, layer, a.at);
+    if (marks.length) d.peels = capPeels([...(d.peels ?? []), ...marks]);
+  }
   d.layers.push(layer);
   // (the lines drawn on it go with it again, when all of it came back)
   if (!layer.fromDesk?.keep)
