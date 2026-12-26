@@ -3,12 +3,13 @@
  * other, the pages meet at the fold, and what is glued on goes with the paper.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createProject, createShapeLayer } from '../../../../model/factory';
+import { createGlueLayer, createProject, createShapeLayer } from '../../../../model/factory';
 import { OPENING_VERSION, PAGE_IDS, pageProject, type FoldKind, type PageId } from '../../../../model/pages';
 import type { Pinches } from '../../../../model/pinches';
 import type { Project } from '../../../../model/types';
 import type { RenderInput } from '../../../../render/contracts';
 import { buildScene3D, type Scene3D, type Sheet3D } from '../../../../three/scene3d';
+import { isGlueMesh } from '../../../../three/scene3d/glueMesh';
 import { panel } from '../../../../raytrace/shape/standing';
 import { poseBook } from '../book';
 import { pageDents } from '../dents';
@@ -111,6 +112,20 @@ describe('a crease on a folded card', () => {
       expect(Number.isFinite(at(c))).toBe(Number.isFinite(at(e)));
       if (Number.isFinite(at(c))) expect(Math.abs(at(c) - at(e))).toBeLessThan(0.12);
     }
+  }, 120_000);
+
+  it('new hot glue throws its 3D paper shadow on a card that lies, not on a page that stands', async () => {
+    const p = card('side', false), { widthPx: w, heightPx: h } = p.canvas, g = createGlueLayer(p);
+    g.glue = 'hot-glue';
+    g.laid = { v: 1, skill: 0.5, over: 1, meet: 1, foot: 1, shade: 1 };
+    g.strokes = [{ points: [[w * 0.2, h * 0.8], [w * 0.8, h * 0.82]], widthMm: 4 }];
+    p.layers.push(g);
+    const { book } = await folded(p, 'side');
+    // (shut, the front lies uppermost; standing, it is upright)
+    const marked = (stand: number): boolean[] => poseBook(book, { theta: stand ? Math.PI / 2 : 0.02, lag: 0, stand, flip: 0 }, `glue${stand}`).scene.solids.filter((s) => isGlueMesh(s.mesh)).map((s) => isGlueMesh(s.mesh) && !!s.mesh.shade);
+    expect(marked(0).length).toBeGreaterThan(0);
+    expect(marked(0).every((v) => v)).toBe(true);
+    expect(marked(1).some((v) => v)).toBe(false);
   }, 120_000);
 
   it('a photo has fine triangles and leaning faces along the ridge', async () => {

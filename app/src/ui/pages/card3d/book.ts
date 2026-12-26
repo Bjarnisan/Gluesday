@@ -17,6 +17,7 @@ import { charredSide } from '../../../three/material/charSide';
 import { burntLeft, exactlyOn, fireDistance } from '../../../three/scene3d/burntRim';
 import type { Ring } from '../../../geometry/polygon';
 import { FINE_MM } from '../../../three/scene3d/pinched';
+import { isGlueMesh, type GlueMesh } from '../../../three/scene3d/glueMesh';
 import type { PageDent } from './dents';
 import { leafMesh, type LeafMesh, type Steps } from './leafMesh';
 
@@ -981,6 +982,13 @@ export function putDown(points: readonly V3[], part = 1): Move {
 }
 
 /** The whole card at one pose. `key` names the pose (meshes are rebuilt when it changes). */
+/** Whether glue lies on a page that is level: its underside (the second half of its vertices, glueMesh.ts) still looks straight down, all in all. */
+function facesDown(n: Float32Array): boolean {
+  let x = 0, y = 0, z = 0;
+  for (let i = n.length >> 1; i < n.length; i += 3) (x += n[i]), (y += n[i + 1]), (z += n[i + 2]);
+  return z < -0.7 * Math.hypot(x, y, z);
+}
+
 export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
   const { W, H, t, fold } = b;
   const posed = placedPages(b, pose);
@@ -1064,6 +1072,8 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
       if (p[k] > max[a]) max[a] = p[k];
     }
   }
+  // (the shadow of new hot glue in 3D paper is cast upwards off a card that lies: on a page that stands or swings it would go astray)
+  for (const s of solids) if (isGlueMesh(s.mesh) && s.mesh.shade && !facesDown(s.mesh.normal)) s.mesh = { ...s.mesh, shade: undefined } as GlueMesh;
   let topMm = t;
   for (const m of [...sheets, ...solids]) {
     const p = m.mesh.position;
