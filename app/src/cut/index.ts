@@ -34,6 +34,7 @@ import { nearestOnRing } from './snips';
 import { safetyNet } from './net';
 import { knifeCutPiece, slipCalm } from './knife';
 import { snipSmallHoles } from './snipHoles';
+import { offSquareRing } from './offSquare';
 import { tornCut } from './torn';
 import { burnedCut } from './burned';
 import { foldedCut } from './folded';
@@ -151,6 +152,12 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
     if (tool === 'knife' && cut.v === 2) rp.unevenMm *= slipCalm(ladder);
     ({ rings: lineRings, outside } = idealRegion(src, pxPerMm, { marginMm, seed, params: rp, bounds: sb }));
   }
+  // a hand does not cut a square corner (cut/offSquare.ts). Lettering has its own unevenness, a laser is exact, and a photo cut close
+  // to its subject by a practised hand keeps the subject's own corners
+  if (cut.handCut && !src.lettering && tool !== 'laser' && !(cut.marginFill === 'subject' && ladder >= 0.5)) {
+    lineRings = lineRings.map((r, i) => offSquareRing(r, pxPerMm, marginMm, ladder, hashSeed(seed, i)));
+    if (plan) plan = { ...plan, rings: plan.rings.map((R, i) => ({ ...R, pts: lineRings[i], arcMm: arcsMm(lineRings[i], pxPerMm) })) };
+  }
   const t1 = now();
   lastCutTimings.region = t1 - t0;
   if (!lineRings.length) return emptyCut();
@@ -223,6 +230,13 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
   res.meta = { skill: ladder, ladder, r: skill, seed: seed % 100000, ...(res.meta ?? {}) };
   lastCutTimings.tool = now() - t1;
   return res;
+}
+
+/** Arc length (mm) of a ring from its first point, at every point. */
+function arcsMm(pts: Ring, pxPerMm: number): Float64Array {
+  const out = new Float64Array(pts.length);
+  for (let i = 1; i < pts.length; i++) out[i] = out[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) / pxPerMm;
+  return out;
 }
 
 /**

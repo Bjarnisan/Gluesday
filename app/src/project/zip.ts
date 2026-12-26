@@ -427,7 +427,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     else delete glue.pressing;
   }
   if (l.handV !== undefined && l.handV !== 1) delete l.handV;
-  if (l.drawV !== undefined && l.drawV !== 2 && l.drawV !== 3) delete l.drawV;
+  if (l.drawV !== undefined && l.drawV !== 2 && l.drawV !== 3 && l.drawV !== 4) delete l.drawV;
   if (glue && glue.pressingV !== undefined && glue.pressingV !== 2) delete glue.pressingV;
   if (glue && glue.sewV !== undefined && glue.sewV !== 2) delete glue.sewV;
   if (glue && glue.wet !== undefined && glue.wet !== true) delete glue.wet;

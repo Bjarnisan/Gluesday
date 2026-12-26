@@ -45,7 +45,7 @@ describe('in a cut', () => {
   it('a new layer asks for it, an older one does not', () => {
     const p = createProject();
     const l = createShapeLayer(p, 'rect', '#c1121f');
-    expect(l.drawV).toBe(3);
+    expect(l.drawV).toBe(4);
     expect(resolveLook(p, l).cut).toMatchObject({ v: 2, tagsFall: true });
     expect(resolveLook(p, { ...l, drawV: 2 }).cut.tagsFall).toBeUndefined();
     expect(resolveLook(p, { ...l, drawV: undefined }).cut.tagsFall).toBeUndefined();
