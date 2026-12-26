@@ -39,6 +39,7 @@ import { readBackgroundColours, readLayerColours } from '../model/fileColours';
 import { canvasTooLarge, fileLimits, LimitError, MAX_DPI, MAX_JSON_DEPTH, MAX_PROJECT_JSON_BYTES, nestedDeeperThan } from './limits';
 import { normalizeSpill } from '../model/spill';
 import { normalizePokes } from '../model/pokes';
+import { normalizePinches } from '../model/pinches';
 import { CREASE_MIME, normalizeCrease } from '../crumple/record';
 import { normalizeOverEdge, normalizeShape } from '../model/cardShapes';
 import { normalizeDesk } from '../desk/log';
@@ -415,6 +416,11 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     if (h) l.pokes = h;
     else delete l.pokes;
   }
+  if (l.pinches !== undefined) {
+    const q = normalizePinches(l.pinches);
+    if (q) l.pinches = q;
+    else delete l.pinches;
+  }
   if (l.photoAdjust !== undefined) {
     const n = layer.kind === 'image' && isObj(l.photoAdjust) ? normalizeAdjust(l.photoAdjust as PhotoAdjust) : undefined;
     if (n) l.photoAdjust = n;
@@ -667,6 +673,9 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   // holes poked through the card (model/pokes.ts)
   const pokes = normalizePokes(json.pokes);
   if (pokes) p.pokes = pokes;
+  // creases and puckers put on the card (model/pinches.ts)
+  const pinches = normalizePinches(json.pinches);
+  if (pinches) p.pinches = pinches;
   // creases (crumple/record.ts): never trusted; without its sheet the card is smooth. A piece that fell off is read as a piece on the card is
   // (a piece that is kept off the card, read by the same rules as one on it)
   const readLayer = (l: unknown) => normalizeProject({ ...json, crease: undefined, opening: undefined, desk: undefined, groups: undefined, peels: undefined, layers: [l] }, []).layers[0] ?? null;
@@ -715,7 +724,7 @@ function readOpening(p: Project, json: Record<string, unknown>, raw: Record<stri
     if (id === open || !isObj(page)) continue;
     const face = isObj(page.face) ? page.face : {};
     const bg = { ...(isObj(json.background) ? json.background : {}), imageAssetId: null, imageZoom: undefined, imageOffset: undefined, ...face };
-    const one = normalizeProject({ ...json, opening: undefined, crease: undefined, desk: undefined, layers: page.layers, groups: page.groups, peels: page.peels, burn: page.burn, spill: page.spill, pokes: page.pokes, background: bg }, warnings, read);
+    const one = normalizeProject({ ...json, opening: undefined, crease: undefined, desk: undefined, layers: page.layers, groups: page.groups, peels: page.peels, burn: page.burn, spill: page.spill, pokes: page.pokes, pinches: page.pinches, background: bg }, warnings, read);
     const { layers, groups } = renamePieces(one.layers, one.groups, new Map(one.layers.filter((l) => taken.has(l.id)).map((l) => [l.id, newId('l_')])));
     const content: PageContent = { face: { color: one.background.color, imageAssetId: one.background.imageAssetId, ...normalizeFraming(bg) }, layers };
     for (const l of content.layers) taken.add(l.id);
@@ -724,6 +733,7 @@ function readOpening(p: Project, json: Record<string, unknown>, raw: Record<stri
     if (one.burn) content.burn = one.burn;
     if (one.spill) content.spill = one.spill;
     if (one.pokes) content.pokes = one.pokes;
+    if (one.pinches) content.pinches = one.pinches;
     parked[id] = content;
   }
   return { v: OPENING_VERSION, fold: raw.fold === 'top' ? 'top' : 'side', open, parked };

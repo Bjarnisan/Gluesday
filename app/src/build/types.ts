@@ -123,6 +123,8 @@ export interface BuiltPiece {
    * a = 255 inside the original subject, 0 in the margin and outside (lets shaders treat margins).
    */
   albedo: RGBAImage;
+  /** (a crease or pucker on it) `albedo` without the painted light of it, for renderers that bend the paper (build/pinchPiece.ts). */
+  plain?: RGBAImage;
   /**
    * Float32 RGBA per pixel:
    *  R = signed distance to the cut edge in px (+ inside paper, - outside), clamped to +/- pad

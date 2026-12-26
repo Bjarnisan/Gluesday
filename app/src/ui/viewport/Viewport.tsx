@@ -71,6 +71,7 @@ import { ContextMenu, type ContextMenuState } from './ContextMenu';
 import { requestTextFocus, tapeKindDef, useToolPrefs } from '../panels/toolPrefs';
 import { addLettering, duplicateSelection, nextPaperColor } from '../panels/layerOps';
 import { DrawSurface } from './DrawSurface';
+import { PinchSurface } from './PinchSurface';
 import { inHand, plannedHoles, pokeAt } from './holeTool';
 import { WritingSketch } from './WritingSketch';
 import { pourGlitter } from '../../glitter/actions';
@@ -1283,6 +1284,7 @@ export function Viewport() {
       )}
       <WritingSketch />
       <DrawSurface />
+      <PinchSurface />
       <HandsAtWork />
       {hud && (
         <div className="vp-hud" style={{ left: hud.x + 16, top: hud.y + 18 }}>

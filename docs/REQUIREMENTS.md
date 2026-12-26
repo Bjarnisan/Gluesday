@@ -636,7 +636,7 @@ Each entry gives the ID and title, the status (with owner), whether the user ask
 
 ## Cutting (CUT)
 
-Which cutting tools exist and how their edges look, and how skill, scale, rotation, paper grain, holes, margins and copying change a cut. 191 requirements (47 met, 86 partly met, 1 in progress, 30 designed, 21 planned, 6 superseded).
+Which cutting tools exist and how their edges look, and how skill, scale, rotation, paper grain, holes, margins and copying change a cut. 192 requirements (47 met, 87 partly met, 1 in progress, 30 designed, 21 planned, 6 superseded).
 
 **CUT-001 · Scissors cut tool** — *Met* · user
 
@@ -2213,6 +2213,13 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: 26 Dec, the owner: "Why is the edge on the right straight?"
 - Check: New card, torn edge, no table, three pieces over the right edge: the edge is torn in all three views and in the saved PNG.
 - Evidence: `Project.edgeSeen` (`model/cardShapes.ts` beyondCard, `model/captureLayout.ts`). Test: `model/__tests__/edgeSeen.test.ts`, `three/scene3d/__tests__/cutRim.test.ts`, `build/__tests__/ownTear.test.ts`, `project/__tests__/samples.test.ts`. Looked at in the program's own pictures at three skill levels on white and dark green card.
+
+**CUT-NEW-1 · One crease or one pucker, where you want it** — *Partly met* · deduced
+
+- A person can put one crease (drag a line) or one pucker (click) on a piece or on the card, set its strength (right = stronger), take it back in one step and remove it. It shows in Standard, 3D paper, Ray traced and photos; the fibre line is paler of the paper's own hue on colour and print, never a white line; the hand's skill decides how straight it is (God-like exactly as drawn).
+- Check: under Wrinkles (a piece: Paper; the card: Style tab, The card): "Add one crease", "Add one pucker". Saved in a new optional field; older cards open unchanged.
+- Evidence: `app/src/sheet/pinch.ts`, `app/src/model/pinches.ts`, `app/src/ui/viewport/pinchTool.ts`, `app/src/ui/panels/PinchRow.tsx`; `app/src/sheet/__tests__/pinch.test.ts`.
+- Open: the panels of a standing (folded) card shown in 3D do not show it; a crumpled card shows none; the other face of an opened card does not show the back of it. In 3D paper, Ray traced and photos the change of light across a card crease is weaker than in real photos (mostly the fibre line shows), and a pucker is faint.
 
 ### Superseded in CUT
 
