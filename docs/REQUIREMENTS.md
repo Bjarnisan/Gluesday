@@ -11922,7 +11922,7 @@ Carried by: UI-124.
 - Knitting yarn and laced wool made from now on, in Standard, 3D paper and Ray traced: round plies with soft folds, the whole yarn round with the lamp at upper left, fine bowed fur, ends that part. Yarn saved before, cord and sewing thread are drawn as before; photos are as the owner marked them good.
 - Weak: redder and finer in its plies than the photo; the lamp side is fixed at upper left in the colour.
 
-**PAP-NEW-1 · Construction paper in a photo has its own grain** - *Partly met* (from the six copied real cards, 26 Dec) · deduced
+**PAP-066 · Construction paper in a photo has its own grain** - *Partly met* (from the six copied real cards, 26 Dec) · deduced
 
 - Dyed construction paper in a photo: short thin fibres and streaks, paler and darker, lying mostly one way on each sheet, where soft cloudy blotches were; the colour of a sheet stays. Saved cards get the finer grain too.
 - A card made from now on (mark `easedAs`): a piece nobody has crumpled starts with a few soft bends: Daycare 0.14 (was 0.34), Kindergarten 0.07 (was 0.20), Weekend, the default, 0.02 (was 0.06). Cards saved before keep their wrinkles; a set Wrinkles slider is as it was.
