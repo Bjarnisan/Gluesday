@@ -25,6 +25,7 @@ import { Button, ColorSwatch, Select, Slider, CHRISTMAS_SWATCHES } from '../kit'
 import { Section } from './controls';
 import { WatercolourSurface } from './LookSections';
 import { Setting } from '../level/Setting';
+import { PinchRow } from './PinchRow';
 import { LevelRoot } from '../level/LevelRoot';
 import { CardPictureFraming } from './CardPictureFraming';
 import { CardPictureRow } from './CardPictureRow';
@@ -220,6 +221,7 @@ function BackgroundSection(props: { project: Project }) {
       {/* right = more crumpled, like the title says (UI-96) */}
       <Setting level="more" changed={bg.paper.wrinkle !== own.paper.wrinkle}>
       <Slider label="Wrinkles" fx="wrinkles" value={bg.paper.wrinkle} min={0} max={1} step={0.01} ends={['Flat', 'Crumpled']} format={pct} valueText={pctText} hint="Crumples and handling creases" onChange={(v) => set((b) => void ((b.paper.wrinkle = v), (b.paper.folds = 1)), 'Card wrinkles', 'wrinkle')} />
+        <PinchRow target="card" />
       </Setting>
       <Setting level="more" changed={bg.edge !== own.edge}>
       <Select<CutToolId | 'clean'>

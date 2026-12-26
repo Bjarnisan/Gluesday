@@ -22,7 +22,7 @@ import { SceneBuilder, type Mesh3D, type Scene3D, type Sheet3D, type SheetTear }
 import { PEELS_ID } from '../../three/scene3d/build';
 import { GAP_MM } from '../../three/scene3d/heightfield';
 import type { Folds } from '../../three/scene3d/photo';
-import { alongFold, asDrawn, behind, bookSize, ease, heldAt, leafPanel, middleOf, runOut, liftOf, onPage, panelSpan, placedPages, slopeAt, type Book, type Map3, type V3 } from '../../ui/pages/card3d/book';
+import { alongFold, asDrawn, behind, bookSize, ease, heldAt, leafPanel, middleOf, runOut, liftOf, onPage, panelSpan, placedPages, putDown, slopeAt, type Book, type Move, type Map3, type V3 } from '../../ui/pages/card3d/book';
 import { bookFrom, nominalTarget, opened, reachOf } from '../../ui/pages/card3d/folded';
 import { foldShape } from '../../ui/pages/foldLine';
 import { hashSeed } from '../../util/random';
@@ -307,40 +307,12 @@ const WALL_FROM_LAMP = 0.75;
  */
 const SLIT = [0.35, 0.95] as const, SLIT_FADES = 12;
 
-/** Rigid move: rows of the turn, then the shift. */
-type Move = [V3, V3, V3, V3];
 const run = (m: Move, v: V3, p: V3, shift: boolean): void => {
   for (let i = 0; i < 3; i++) p[i] = m[i][0] * v[0] + m[i][1] * v[1] + m[i][2] * v[2] + (shift ? m[3][i] : 0);
 };
 const unit = (v: V3): V3 => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-
-/**
- * Puts a stiff thing down: it comes to rest on spots with its middle between them. That is the plane under it that is highest below its
- * middle (concave in the two tilts, so a nested search finds it; as sheet/sheet.ts rest). A crease that is askew leaves a standing card
- * leaning a little: both panels still touch the table.
- */
-export function putDown(points: readonly V3[]): Move {
-  const mid = [0, 1].map((k) => points.reduce((s, p) => s + p[k], 0) / points.length);
-  const under = (a: number, b: number): number => {
-    let m = Infinity;
-    for (const p of points) m = Math.min(m, p[2] - a * (p[0] - mid[0]) - b * (p[1] - mid[1]));
-    return m;
-  };
-  const best = (f: (v: number) => number): number => {
-    let lo = -0.2, hi = 0.2;
-    for (let i = 0; i < 30; i++) {
-      const p = lo + (hi - lo) * 0.382, q = lo + (hi - lo) * 0.618;
-      if (f(p) > f(q)) hi = q;
-      else lo = p;
-    }
-    return (lo + hi) / 2;
-  };
-  const alongY = (a: number): number => best((b) => under(a, b)), a = best((v) => under(v, alongY(v))), b = alongY(a);
-  const up = unit([-a, -b, 1]), right = unit([1, 0, a]), back = cross(up, right);
-  return [right, back, up, [0, 0, -Math.min(...points.map((p) => up[0] * p[0] + up[1] * p[1] + up[2] * p[2]))]];
-}
-
+export { putDown };
 export interface Stood {
   shot: CardShot;
   /** Room it takes on the table, mm (its corner is at 0, 0), and its highest point. */

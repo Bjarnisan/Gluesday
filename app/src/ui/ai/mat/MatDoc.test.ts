@@ -59,6 +59,25 @@ describe('MatDoc selections', () => {
     expect(count(d.mask.data)).toBe(20);
   });
 
+  it('moves a kept item up or down (one undo step), leaving the selection alone', () => {
+    const d = doc();
+    for (const n of [4, 2, 5]) {
+      d.applySelection(rect(d, 0, 0, n, n), 'add', 'Brush', { x0: 0, y0: 0, x1: n, y1: n });
+      d.keepItem();
+    }
+    d.applySelection(rect(d, 10, 10, 13, 13), 'add', 'Brush', { x0: 10, y0: 10, x1: 13, y1: 13 });
+    d.moveItem(0, 2);
+    expect(d.pieces().map(count)).toEqual([4, 25, 16, 9]); // the selection stays on top of them all
+    d.moveItem(2, 2);
+    d.moveItem(2, 3);
+    d.moveItem(5, 0);
+    d.undo(); // the only step those three calls made is the first move
+    expect(d.items.map(count)).toEqual([16, 4, 25]);
+    expect(count(d.mask.data)).toBe(9);
+    d.redo();
+    expect(d.items.map(count)).toEqual([4, 25, 16]);
+  });
+
   it('keeps items, changes and removes them, one undo step each; pieces() = the items, then the selection', () => {
     const d = doc();
     expect(d.keepItem()).toBe(false); // nothing selected: nothing to keep

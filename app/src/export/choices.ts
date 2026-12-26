@@ -4,6 +4,7 @@
  * The card itself is never changed: `plan.project` is a copy, and nothing here reaches the store.
  */
 import { blankCard, isWhiteCard } from './bare';
+import { throughHoles } from './through';
 import { cutOut, straightEdge } from '../crumple/record';
 import { candleOf, needsCandle } from '../model/candle';
 import { captureFor, resolveCapture, withCapture } from '../model/capture';
@@ -252,13 +253,13 @@ export function planExport(project: Project, choice: ExportChoice, options: Expo
     const { background: bg } = project, fold = bg.shape && foldLayout(...cardSizeMm(project.canvas), choice === 'home' ? options.sheet : null).fold;
     return planFolded(fold ? { ...project, background: { ...bg, shape: withLeaf(bg.shape!, { fold, page: 'front' }) } } : project, choice, options, fold);
   }
-  const front = pageProject(project, 'front');
+  const front = throughHoles(pageProject(project, 'front'), project, 'front');
   const pictures = choice === 'send' || choice === 'post' || choice === 'picture';
   if (pictures && options.pages === 'all' && choice !== 'post') return { ...planOne(front, choice, options), zip: exportProject(project, choice, choice === 'send' ? { ...options, format: 'jpeg' } : options) };
   if (pictures && options.pages !== 'front') return planSpread(project, choice, options);
   if (!folded) return { ...planOne(front, choice, options), tilted };
   const own = OTHER_FACES.filter(([, page]) => used(project, page));
-  return planFolded(front, choice, options, opening.fold, own.map(([face, page]) => [face, pageProject(project, page)]));
+  return planFolded(front, choice, options, opening.fold, own.map(([face, page]) => [face, throughHoles(pageProject(project, page), project, page)]));
 }
 
 /** A folded card: its front, the pages it has, and on a coloured card the card's colour on the empty ones. */

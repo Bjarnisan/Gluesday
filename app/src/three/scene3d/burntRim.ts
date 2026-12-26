@@ -19,6 +19,19 @@ export function burntLeft(d: number): number {
 }
 
 /**
+ * `own` (mm inside a sheet's outline), exact on the outline `rings` themselves. A card with a shape reads it off a picture of its
+ * outline, which at a sharp tooth of the scissors says a tenth of a mm where the truth is nothing: that bit of the edge was then taken
+ * for the fire's, and showed as a black speck.
+ */
+export function exactlyOn(rings: readonly Ring[], own: (x: number, y: number) => number): (x: number, y: number) => number {
+  const off = fireDistance(rings, () => 1, 2);
+  return (x, y) => {
+    const d = own(x, y), to = off(x, y);
+    return to < 2 ? Math.min(d, to) : d;
+  };
+}
+
+/**
  * Distance (mm, at most `most`) to the part of a sheet's outline that fire made: the edges of `rings` that lie off its own
  * outline, `own(x, y)` being mm inside that. Both in the same coordinates.
  */

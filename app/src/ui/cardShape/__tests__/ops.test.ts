@@ -20,7 +20,7 @@ describe('the card’s shape', () => {
   it('a card trimmed by machine is cut out with scissors; one undo brings everything back', () => {
     const before = bg();
     setCardShape('heart');
-    expect(bg().shape).toEqual({ v: 1, kind: 'heart' });
+    expect(bg().shape).toEqual({ v: 1, kind: 'heart', foot: 1 });
     expect(bg().edge).toBe('scissors');
     st().undo();
     expect(bg()).toEqual(before);

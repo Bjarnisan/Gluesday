@@ -10,6 +10,7 @@ import { captureFor, resolveCapture, withCapture } from '../../model/capture';
 import { PAGE_IDS, pageLabel, pageProject, SHEET } from '../../model/pages';
 import type { Project } from '../../model/types';
 import { log } from '../../diag/log';
+import { behindEdit, throughHoles } from '../../export/through';
 import { sanitizeProjectName } from '../../project/zip';
 import { useStore } from '../../state/store';
 
@@ -29,8 +30,10 @@ export async function renderPages(project: Project, onStage: (text: string) => v
   eng.shapes = true;
   await off.follow();
   const render = async (p: Project): Promise<Blob> => {
+    // (the front or the back with a hole in it: the next page shows through, export/through.ts)
+    const edit = await behindEdit(p, p.canvas.widthPx);
     eng.setProject(p);
-    const png = await eng.exportPng(1);
+    const png = await eng.exportPng(1, 'final', undefined, undefined, edit);
     eng.releaseGpu();
     return png;
   };
@@ -39,7 +42,7 @@ export async function renderPages(project: Project, onStage: (text: string) => v
   try {
     for (const [i, page] of PAGE_IDS.entries()) {
       onStage(`Page ${i + 1} of ${PAGE_IDS.length}…`);
-      await add(`${i + 1}-${fileName(pageLabel(page, opening.fold))}.png`, await render(pageProject(project, page)));
+      await add(`${i + 1}-${fileName(pageLabel(page, opening.fold))}.png`, await render(throughHoles(pageProject(project, page), project, page)));
     }
     onStage('The open card…');
     const halves: ImageBitmap[] = [];

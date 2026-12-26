@@ -1989,7 +1989,7 @@ export class Renderer {
     const k: unknown[] = [
       p.id, p.styleId, p.canvas, p.background, p.lighting,
       finishSceneKey(p.finish), captureSceneKey(p.canvas, p.finish, rc), lightRoleKey(lightRoleOf(p)), rc.mode === 'scanner', [...layoutOf(p).frameRect, layoutOf(p).surround].join(','),
-      input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), hotSimGeneration(), p.peels, p.burn, p.spill, input.underImage, p.pieceDefaults?.skill,
+      input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), hotSimGeneration(), p.peels, p.burn, p.spill, p.pinches, input.underImage, p.pieceDefaults?.skill,
       matInPicture(p) || input.candle?.windows.length ? input.workSurface : null,
     ];
     if (p.crease) k.push(p.crease, creaseEpoch(), p.opening?.open);

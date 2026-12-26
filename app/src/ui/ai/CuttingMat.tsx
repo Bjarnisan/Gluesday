@@ -57,6 +57,7 @@ import {
 import { MatDoc, type AiSession } from './mat/MatDoc';
 import { MatCanvas, type MatCanvasHandle, type MatTool, type Mods, type TintId } from './mat/MatCanvas';
 import { MatBackdrop } from './mat/MatBackdrop';
+import { KeptPieces } from './mat/KeptPieces';
 import { computeCutPreview, type CutPreview } from './mat/cutPreview';
 import { planPlacement } from './mat/placement';
 import { commitCutout, commitItems, effectiveLook, matLookFrom, mergeOverrides, styleImageLook, type MatLook } from './mat/place';
@@ -888,6 +889,8 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
         return;
       }
       if (ctrl || e.altKey) return;
+      // on a kept piece [ and ] move it down and up, as in the Layers list (not the brush size)
+      if ((e.key === '[' || e.key === ']') && e.target instanceof HTMLElement && e.target.matches('.cm-items.can-order .cm-item-pick')) return;
       const t = MAT_TOOLS.find((x) => x.key === e.key.toLowerCase());
       if (t) {
         k.chooseTool(t.id);
@@ -951,11 +954,6 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
   // --- render ----------------------------------------------------------------------------
   const session = doc?.session ?? null;
   const empty = !bbox;
-  const itemCount = doc?.items.length ?? 0, itemsRef = useRef<HTMLDivElement>(null);
-  // (the piece kept last is in view)
-  useEffect(() => {
-    if (itemsRef.current) itemsRef.current.scrollTop = itemsRef.current.scrollHeight;
-  }, [itemCount]);
   /** Pieces the Cut button makes: the kept items plus the selection. */
   const pieceCount = editLayer || !doc ? 1 : doc.items.length + (empty ? 0 : 1);
   const title = editLayer ? `Cutting mat — re-cut “${editLayer.name}”` : 'Cutting mat';
@@ -1082,32 +1080,19 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
               </div>
             )}
             <div className="cm-hint">{HINTS[tool]}</div>
-            {doc && doc.items.length > 0 && (
+            {doc.items.length > 0 && (
               <Setting level="simple">
-                <div className={`cm-items${doc.items.length > 3 ? ' cm-items-wide' : ''}`} role="group" aria-label="Pieces kept so far" ref={itemsRef}>
-                  <div className="cm-items-head">Kept pieces · click one to change it</div>
-                  {doc.items.map((it, i) => (
-                    <div key={i} className="cm-item">
-                      <button
-                        type="button"
-                        className="cm-item-pick"
-                        onClick={() => {
-                          cancelAi();
-                          doc.editItem(i);
-                          setNote(`Piece ${i + 1} is selected again: change it, then keep it or cut out.`);
-                        }}
-                        title={`Change piece ${i + 1}`}
-                        aria-label={`Change piece ${i + 1}`}
-                      >
-                        <ItemThumb doc={doc} data={it} />
-                        <span className="cm-item-n">{i + 1}</span>
-                      </button>
-                      <button type="button" className="cm-chip-x cm-item-x" onClick={() => doc.removeItem(i)} title={`Remove piece ${i + 1}`} aria-label={`Remove piece ${i + 1}`}>
-                        ×
-                      </button>
-                    </div>
-                  ))}
-                </div>
+                <KeptPieces
+                  doc={doc}
+                  selecting={!empty}
+                  onPick={(i) => {
+                    cancelAi();
+                    doc.editItem(i);
+                    setNote(`Piece ${i + 1} is selected again: change it, then keep it or cut out.`);
+                  }}
+                  onRemove={(i) => doc.removeItem(i)}
+                  onMoved={() => setNote(null)}
+                />
               </Setting>
             )}
 
@@ -1460,32 +1445,6 @@ function marginColorFor(look: PieceLook): string | null {
   const n = parseInt(white.slice(1), 16);
   const lum = (((n >> 16) & 255) + ((n >> 8) & 255) + (n & 255)) / 3;
   return lum < 200 ? '#f7f5ef' : white;
-}
-
-/** A kept item as a small paper cut-out: the photo where the item is selected, on its own. */
-function ItemThumb({ doc, data }: { doc: MatDoc; data: Uint8Array }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const c = ref.current;
-    const b = maskBBox({ width: doc.W, height: doc.H, data });
-    if (!c || !b) return;
-    const w = Math.max(1, b.x1 - b.x0), h = Math.max(1, b.y1 - b.y0);
-    const k = 56 / Math.max(w, h);
-    c.width = Math.max(1, Math.round(w * k));
-    c.height = Math.max(1, Math.round(h * k));
-    const m = document.createElement('canvas');
-    m.width = w;
-    m.height = h;
-    const mg = m.getContext('2d')!;
-    const img = mg.createImageData(w, h);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) img.data[(y * w + x) * 4 + 3] = data[(b.y0 + y) * doc.W + b.x0 + x];
-    mg.putImageData(img, 0, 0);
-    const g = c.getContext('2d')!;
-    g.drawImage(m, 0, 0, c.width, c.height);
-    g.globalCompositeOperation = 'source-in';
-    g.drawImage(doc.bitmap, b.x0 / doc.k, b.y0 / doc.k, w / doc.k, h / doc.k, 0, 0, c.width, c.height);
-  }, [doc, data]);
-  return <canvas ref={ref} className="cm-item-thumb" aria-hidden="true" />;
 }
 
 /** The AI helper's automatic subject matte for the working image (one byte per working px). */

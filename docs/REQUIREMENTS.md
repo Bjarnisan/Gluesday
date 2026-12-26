@@ -636,7 +636,7 @@ Each entry gives the ID and title, the status (with owner), whether the user ask
 
 ## Cutting (CUT)
 
-Which cutting tools exist and how their edges look, and how skill, scale, rotation, paper grain, holes, margins and copying change a cut. 191 requirements (47 met, 86 partly met, 1 in progress, 30 designed, 21 planned, 6 superseded).
+Which cutting tools exist and how their edges look, and how skill, scale, rotation, paper grain, holes, margins and copying change a cut. 192 requirements (47 met, 87 partly met, 1 in progress, 30 designed, 21 planned, 6 superseded).
 
 **CUT-001 · Scissors cut tool** — *Met* · user
 
@@ -2226,6 +2226,13 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: 26 Dec, the owner: "Why is the edge on the right straight?"
 - Check: New card, torn edge, no table, three pieces over the right edge: the edge is torn in all three views and in the saved PNG.
 - Evidence: `Project.edgeSeen` (`model/cardShapes.ts` beyondCard, `model/captureLayout.ts`). Test: `model/__tests__/edgeSeen.test.ts`, `three/scene3d/__tests__/cutRim.test.ts`, `build/__tests__/ownTear.test.ts`, `project/__tests__/samples.test.ts`. Looked at in the program's own pictures at three skill levels on white and dark green card.
+
+**CUT-227 · One crease or one pucker, where you want it** — *Partly met* · deduced
+
+- A person can put one crease (drag a line) or one pucker (click) on a piece or on the card, set its strength (right = stronger), take it back in one step and remove it. It shows in Standard, 3D paper, Ray traced and photos; the fibre line is paler of the paper's own hue on colour and print, never a white line; the hand's skill decides how straight it is (God-like exactly as drawn).
+- Check: under Wrinkles (a piece: Paper; the card: Style tab, The card): "Add one crease", "Add one pucker". Saved in a new optional field; older cards open unchanged.
+- Evidence: `app/src/sheet/pinch.ts`, `app/src/model/pinches.ts`, `app/src/ui/viewport/pinchTool.ts`, `app/src/ui/panels/PinchRow.tsx`; `app/src/sheet/__tests__/pinch.test.ts`.
+- Open: the panels of a standing (folded) card shown in 3D do not show it; a crumpled card shows none; the other face of an opened card does not show the back of it. How far apart the two faces of a crease are lit depends on how it lies to the light: across it about 3-8 % (up to 11 % on a green card in a photo), along it less.
 
 ### Superseded in CUT
 
@@ -11900,6 +11907,13 @@ Carried by: UI-124.
 - Check: keep a tree and some presents from one photo, then a bauble on the tree; cut out; one Ctrl+Z takes all of them off the card.
 - Evidence: 25 Dec, `tests/ui/matitems.mjs` (pretend AI) at 1280 x 720 and 1024 x 700; by hand with the real AI on the sample photo of a tree with presents, five pieces; `MatDoc.test.ts`, `maskOps.test.ts`. Not split up: what a word search finds.
 
+**UI-130 · The kept pieces can be put in another order before they go on the card** — *Met* · deduced
+
+- With two or more kept, the list beside the photo runs from on top to underneath, as the Layers list does, and says which end is on top. A piece is dragged to another place with mouse, finger or pen, or moved with Alt+Up / Alt+Down or ] and [; the move is said to screen readers and is one undo step on the mat. A selection not yet kept lies above them all, and the list says so. Untouched, the order is the order they were kept in. On a narrow window the list is a row over the mat, on top at the left.
+- Source: deduced from the owner's 25 Dec wish for several pieces from one photo (UI-127): which piece lies on top could not be chosen.
+- Check: keep three things that overlap, drag the lowest to the top, cut out: the card has them as listed; one Ctrl+Z takes all of them off.
+- Evidence: 26 Dec, `tests/ui/matorder.mjs` (mouse, touch events, keys) at 1400 x 850, 1024 x 700 and 390 x 844, and `tests/ui/matitems.mjs` at 1024 x 700, 1280 x 720 and 1400 x 850, all passed in headless Edge; `MatDoc.test.ts`. Not tried: a real touch screen or screen reader. The rest of the cutting mat is not laid out for a window as narrow as 390.
+
 **NFR-159 · Selecting in a photo is quick without an NVIDIA card** — *Met* · user
 
 - Such a computer uses small selection models (SAM 2.1 tiny, BiRefNet lite); one with an NVIDIA card keeps the large ones and the same shapes. The start asks before it fetches the small ones and names the size of what is missing.
@@ -12032,15 +12046,24 @@ Carried by: UI-124.
 
 **CUT-224 · A shaped card with burns looks right** - *Partly met* · stated
 
-- Standard leaves no white specks along a burnt edge.
-- Weak: a standing heart or star stands on two tips. 3D paper shows a few tiny black specks on the outline of a heart with burnt holes.
+- Standard leaves no white specks along a burnt edge. 3D paper leaves no black specks on the outline of a shaped card with burnt holes: what the fire made is told from what the scissors made by the card's own line (`exactlyOn`, three/scene3d/burntRim.ts). Checked on a heart.
+- A standing heart or star: see CUT-228.
 
 **CUT-225 · The page behind shows through a hole in one open page** - *Partly met* · stated
 
 - The Standard view, 3D paper and photos show the inside page that lies behind the front or the back.
-- Not in files saved through Export (PDF, PNG): they are made of the page alone.
+- Files saved through Export show it too (PNG, JPEG, PDF, the pictures of every page), and so do the home and print-shop files, where the cutting mat was printed in a punched hole before (export/through.ts). Seen: the picture to send, a PNG, home and shop PDF, with burnt, punched and pencil holes.
+- Weak: a burnt hole is not in the home and print-shop files at all (as before).
 - Weak: in a photo little is seen of a punched dot that still hangs.
-- Test: `three/scene3d/__tests__/pageBehind.test.ts`.
+- Test: `three/scene3d/__tests__/pageBehind.test.ts`, `export/__tests__/through.test.ts`.
+
+**CUT-228 · A folded card with a shape can stand** - *Partly met* · deduced
+
+- A folded card stands on the foot of its two pages. A heart, circle, oval or bauble gives one low point on each page, level with the card's weight: no lean and no opening angle holds it up, so it falls. What a maker does is cut the foot flat.
+- A shape chosen from now on for one of these four has that flat foot (`foot: 1`), with a switch beside the shape for a card that opens: "Flat at the bottom, so it can stand".
+- Such a card, and a star on its own tips, settles until both pages touch the table, in 3D paper as in photos. Rectangular cards stand as before.
+- Weak: a card saved before keeps its drawn outline, so its standing heart still balances on two tips until the switch is ticked. The share of the width cut flat (0.22) is a judgement, not measured on a real card.
+- Test: `raytrace/shape/__tests__/standShaped.test.ts`.
 
 **CUT-226 · The holes under stitches are torn holes** - *Met* · stated
 
