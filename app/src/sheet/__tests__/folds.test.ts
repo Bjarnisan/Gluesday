@@ -3,6 +3,7 @@ import { createProject } from '../../model/factory';
 import { cardPaperOf, resolveLook } from '../../model/look';
 import { PROJECT_JSON, packProject, unpackProject } from '../../project/zip';
 import { smoothedFolds, turned } from '../../raytrace/smoothed';
+import { cornerLift, ragMm } from '../foldRag';
 import { FOLDS_AT_GLSL, FOLD_SLOPE, foldAmount, foldsAt, hasFolds, sheetFolds } from '../folds';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
@@ -57,6 +58,18 @@ describe('wrinkles as folds', () => {
     expect(cardPaperOf(old).folds).toBeUndefined();
     expect(resolveLook(old, layer).paper.folds).toBeUndefined();
     expect(resolveLook(old, { ...layer, look: { paper: { folds: 1 as const, wrinkle: 0.4 } } }).paper.folds).toBe(1);
+  });
+
+  it('leave the cut and the corners alone when gentle, and move them only a little when crumpled', () => {
+    const sheet = (wrinkle: number, n: number) => sheetFolds('printer', { folds: 1, wrinkle }, [n * 31, n * 17], 148, 210, [74, -105], 0, FLAT)!;
+    expect(ragMm(sheet(0.3, 1).slope)).toBe(0);
+    expect(ragMm(sheet(1, 1).slope)).toBeLessThan(1.2);
+    for (let n = 0; n < 40; n++) {
+      expect(cornerLift(sheet(0.3, n), 148, 210)(0, 0)).toBe(0);
+      const lift = cornerLift(sheet(1, n), 148, 210);
+      for (const [x, y] of [[0, 0], [148, 0], [0, -210], [148, -210]]) expect(lift(x, y)).toBeLessThanOrEqual(3);
+      expect(lift(74, -105)).toBe(0);
+    }
   });
 
   it('keep their mark in a file, and a file without it gets none', async () => {

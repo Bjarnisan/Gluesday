@@ -107,6 +107,8 @@ fn smoothedAt(m: Mat, p: vec2f, px: f32) -> vec4f {
   var s = select(s0, -s0, odd);
   if ((turn & 2) != 0) { s.x = -s.x; } if ((turn & 4) != 0) { s.y = -s.y; } if ((turn & 1) != 0) { s = s.yx; }
   if (folds) { let g = vec2f(s.x, -s.y * mir); s = vec2f(c * g.x - s0n * g.y, -(s0n * g.x + c * g.y)); }
-  return vec4f(s * m.old.z, pRest(t, pSlope(t)) * k * k * m.old.z * m.old.z, select(crack, smoothstep(0.55, 1.0, crack), folds) * m.old.w);
+  // (the tracer lights each slope fully: what reads right in Standard turns black under a low lamp here)
+  let z = m.old.z * select(1.0, 0.55, folds);
+  return vec4f(s * z, pRest(t, pSlope(t)) * k * k * z * z, select(crack, smoothstep(0.55, 1.0, crack), folds) * m.old.w);
 }
 `;
