@@ -11,7 +11,7 @@ import { tableSwitch, type ExportFinish } from '../model/captureLayout';
 import type { OrbitShot } from '../engine/renderModes';
 import { cardOutline } from '../cut/cardOutline';
 import { bounds } from '../geometry/polygon';
-import { asCut, beyondCard, boxPx, withLeaf } from '../model/cardShapes';
+import { asCut, asStraight, beyondCard, boxPx, withLeaf } from '../model/cardShapes';
 import type { Project } from '../model/types';
 import { CANVAS_PRESETS, MM_PER_INCH, mmToPx, pxToMm } from '../model/units';
 import { exportSize, renderedCapture } from '../render/capture/caps';
@@ -153,6 +153,8 @@ export function cameraLookName(project: Project): string | null {
 export function exportProject(project: Project, choice: ExportChoice, o: ExportOptions): Project {
   // (what sticks out of a folded card is cut off with it)
   if (isPrint(choice) && choice !== 'photo' && o.make === 'folded') project = asCut(project);
+  // a torn or fancy edge: straight on paper (it is torn by hand) and in a file that cannot be see-through without the table
+  if (isPrint(choice) ? choice !== 'photo' : !o.table && (o.format !== 'png' || choice === 'post')) project = asStraight(project);
   // a crumpled card: straight on paper; as a picture without its table see-through beyond the wavy edge, when the file can be that
   // (else render/edgeWarp.ts: wavy on the table, straight without)
   if (project.crease && !project.crease.edge) {
@@ -274,7 +276,7 @@ function planFolded(front: Project, choice: ExportChoice, options: ExportOptions
 function planSpread(whole: Project, choice: ExportChoice, options: ExportOptions): ExportPlan {
   const side = whole.opening!.fold === 'side';
   const flat: ExportOptions = { ...options, table: false, look: 'plain' };
-  const pages = SHEET[whole.opening!.fold].inside.map((page) => exportProject(pageProject(straightEdge(whole), page), choice, flat)) as [Project, Project];
+  const pages = SHEET[whole.opening!.fold].inside.map((page) => exportProject(pageProject(straightEdge(asStraight(whole)), page), choice, flat)) as [Project, Project];
   const base = exportSize(pages[0], 1);
   const [cardW, cardH] = cardSizeMm(pages[0].canvas);
   const w = side ? 2 * base.w : base.w;
@@ -348,7 +350,8 @@ function planOne(project: Project, choice: ExportChoice, options: ExportOptions,
   }
 
   const folded = (choice === 'home' || choice === 'shop') && options.make === 'folded';
-  if (!folded && (choice === 'home' || choice === 'shop') && beyondCard(p)) {
+  const room = beyondCard(project);
+  if (!folded && (choice === 'home' || choice === 'shop') && room && !room.edge) {
     // (the page is what is cut out and a little round it; how large to a hair is known when it is drawn)
     const pad = BLEED_MM, sizeMm = cutSizeMm(p), k = (cardDpi * options.detail) / MM_PER_INCH, home = choice === 'home';
     const [widthMm, heightMm] = sizeMm.map((v) => v + 2 * pad);

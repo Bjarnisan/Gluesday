@@ -1173,6 +1173,8 @@ export interface Project {
   quick?: { v: number };
   /** How Burned edges are drawn: 2 = the fire ate unevenly. Absent = a card made before that, which keeps its edges. */
   burnedAs?: 2;
+  /** A card edge that is not plain trimmed is seen without a table too. Absent = a card made before that: drawn as its plain rectangle there, until the edge is picked anew. */
+  edgeSeen?: 1;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */

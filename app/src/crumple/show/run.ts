@@ -19,6 +19,7 @@ import type { DeskScene, PlacedScrap } from '../../desk/types';
 import { engine } from '../../engine/Engine';
 import { workingView } from '../../engine/workingView';
 import { candleOut } from '../../model/candle';
+import { asStraight } from '../../model/cardShapes';
 import { handsWanted, useHands } from '../../hands/settings';
 import { getPaperType } from '../../model/papers';
 import { cardSides } from '../../model/paperSides';
@@ -270,7 +271,7 @@ function follow(worker: Worker, survey: Survey, seed: number, project: Project, 
 /** The card as it is lit now, without camera and table. */
 async function cardPicture(p: Project): Promise<ImageBitmap> {
   const scale = Math.min(1, CARD_PX / Math.max(p.canvas.widthPx, p.canvas.heightPx));
-  const as = { ...p, finish: { ...p.finish, mode: 'clean', capture: undefined, vignette: 0, grain: 0, showSurface: false } as Project['finish'] };
+  const as = { ...asStraight(p), finish: { ...p.finish, mode: 'clean', capture: undefined, vignette: 0, grain: 0, showSurface: false } as Project['finish'] };
   return punchHoles(await engine.exportCard(scale, as, engine.getModeStatus().mode === 'raytrace' ? 'preview' : 'final'), p);
 }
 

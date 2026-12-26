@@ -229,6 +229,8 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **A pencil or awl going through:** three to six rather straight sides and few, wide tears with bent flaps. Many thin spikes make a star.
 - An opening reads as a hole when what lies in it is much darker than outside, darkest toward the lamp. Evenly dimmed wood looks like a film (from our own pictures).
 - The cause to draw: a point stretches the sheet to one side before it bursts.
+- **A chosen card edge** must be looked for with no table, in all views and in the saved PNG. Ours was straight there for weeks, and 3D paper had drawn deckle and pinking straight all along. When the owner asks why something is as it is, the answer may be a shortcut of ours: look before explaining.
+- **A mark that says "new look" must be taken off when an old file is read.** A new card was the starting point for reading, so old burnt cards got the new look (found before it was released).
 
 ### 3.8 What nobody notices
 

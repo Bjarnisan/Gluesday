@@ -14,7 +14,7 @@ import { engine, type Engine } from '../engine/Engine';
 import type { OffscreenEngine } from '../engine/offscreen';
 import { useStore } from '../state/store';
 import { pxPerMm } from '../model/units';
-import { asRectangle } from '../model/cardShapes';
+import { asRectangle, asStraight } from '../model/cardShapes';
 import { layoutOf } from '../render/capture/caps';
 import type { Project } from '../model/types';
 import { allGone } from '../model/burn';
@@ -33,7 +33,7 @@ const handsNow = lazyHands(() => import('../hands/hold'));
 
 /** The app's own pictures of the card: the card with one more stacking level each time. */
 async function picturesOf(grid: CardGrid, widthPx: number, by: Engine): Promise<ImageBitmap[]> {
-  const p = grid.project;
+  const p = asStraight(grid.project); // (over the picture of the card as a rectangle, below)
   const scale = Math.min(1, widthPx / p.canvas.widthPx);
   const finish = plain(p);
   const top = Math.max(0, ...grid.level.values());

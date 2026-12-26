@@ -18,7 +18,7 @@ import { captureFor, withCapture } from '../model/capture';
 import { createProject, createShapeLayer, createTextLayer, fitLetteringSize } from '../model/factory';
 import type { Layer, PaperTypeId, Project, ShapeLayer, TextLayer, Vec2 } from '../model/types';
 import { seeded } from '../motion/handMotion';
-import { asCut } from '../model/cardShapes';
+import { asCut, asStraight } from '../model/cardShapes';
 import { layoutOf } from '../render/capture/caps';
 import { mat3Apply } from '../render/glkit';
 import { effectiveDefault } from '../state/pieceDefaults';
@@ -179,7 +179,7 @@ async function puppetOnce(o: PuppetOptions): Promise<PuppetResult> {
   const t0 = performance.now();
   const s = o.settings;
   const lens = withCapture({ ...o.project.finish, showSurface: false }, captureFor('clean', { clean: { vignette: 0, grain: 0 }, whiteBalance: 'mood' }));
-  const card: Project = cutOut({ ...candleOut(asCut(o.project)), finish: lens });
+  const card: Project = cutOut({ ...candleOut(asStraight(asCut(o.project))), finish: lens });
   const pet = sitters(card).find((q) => q.id === s.layerId);
   if (!pet) throw new Error('The picture that was to sing is no longer on the card.');
 

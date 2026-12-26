@@ -2194,6 +2194,13 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/three/scene3d/corners.ts`, `build.ts`. Test: `corners.test.ts`. Before and after looked at in a photo and in 3D paper. How often and how big: by eye.
 - Missing: Standard has none; in 3D paper the bends are faint under its soft light; corners that are not square.
 
+**CUT-218 · A torn, burnt or fancy card edge shows without a table too** — *Met* (owner: team/next-tear-seen) · user
+
+- The edge chosen for the card (torn, burnt, deckle, pinking, a cut shape) is seen in Standard, 3D paper and Ray traced with and without a table, on screen and in a PNG saved without a table, which is see-through beyond it. 3D paper and Ray traced now draw deckle and pinking on a rectangular card too (before: straight, also on a table). The slight wander of a scissors or knife cut on a rectangular card is seen in Standard only, as before. It is the same line with and without the table, and pieces across a torn edge are torn there on their own line. On a card made before this the edge is as it was saved until the edge is picked anew (or "Show the edge without a table" in the Style tab is pressed). Still straight: paper (printed, cut-out kit), a JPEG or a post saved without a table, films and shows (the match and the spill while running too), and a camera whose picture has to be full (video tape, old screen, old computer, studio, old photograph, compact camera) without a table.
+- Source: 26 Dec, the owner: "Why is the edge on the right straight?"
+- Check: New card, torn edge, no table, three pieces over the right edge: the edge is torn in all three views and in the saved PNG.
+- Evidence: `Project.edgeSeen` (`model/cardShapes.ts` beyondCard, `model/captureLayout.ts`). Test: `model/__tests__/edgeSeen.test.ts`, `three/scene3d/__tests__/cutRim.test.ts`, `build/__tests__/ownTear.test.ts`, `project/__tests__/samples.test.ts`. Looked at in the program's own pictures at three skill levels on white and dark green card.
+
 ### Superseded in CUT
 
 - **CUT-007 · Eight cut tools, laser and die combined** (deduced) — superseded by CUT-008. Was: Eight cut tools: scissors, craft knife, torn, burned, folded, pinking shears, deckle edge and laser/die cut. Source: work log 1 §3 (CutToolId); work log 8 §2. Note: The die/laser split (CUT-008) makes nine tools. Today's code still matches CUT-007: eight tools with one combined die/laser tool (`app/src/model/cutTools.ts:4-11`).
@@ -11862,13 +11869,13 @@ Carried by: UI-124.
 - Weak: floss (flat, silky) was tried and left out, being no clear gain at normal size; the lamp side of a hole is taken to be upper left; Standard's sewing thread of a good hand is unchanged.
 - Test: `raytrace/shape/__tests__/yarnKinds.test.ts`; `craftbox/__tests__/threadV2.test.ts`.
 
-**RND-NEW-8 · Pipe cleaners in the craft box** - *Partly met* (owner; skill decides how true and how neat) · stated
+**RND-200 · Pipe cleaners in the craft box** - *Partly met* (owner; skill decides how true and how neat) · stated
 
 - A third kind of yarn (Craft box, Yarn, Kind of yarn): a furry wire 6 mm across (4 to 8), bent in curves, in the yarn's colours. Drawn in Standard, 3D paper, Ray traced and photos. A poor hand kinks it, presses the fur flat in places and leaves more wire sticking out (and glue shows, as with yarn); a God-like hand bends it true.
 - Weak: not compared with photographs of real ones; no glittery tinsel kind; it burns like yarn and the wire does not stay behind.
 - Test: `craftbox/__tests__/pipeCleaner.test.ts`.
 
-**RND-NEW-9 · New wool looks like wool in every view** - *Partly met* · stated
+**RND-201 · New wool looks like wool in every view** - *Partly met* · stated
 
 - Knitting yarn and laced wool made from now on, in Standard, 3D paper and Ray traced: round plies with soft folds, the whole yarn round with the lamp at upper left, fine bowed fur, ends that part. Yarn saved before, cord and sewing thread are drawn as before; photos are as the owner marked them good.
 - Weak: redder and finer in its plies than the photo; the lamp side is fixed at upper left in the colour.

@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useUrlList } from '../../export/urls';
-import { asCut } from '../../model/cardShapes';
+import { asCut, asStraight } from '../../model/cardShapes';
 import { useStore } from '../../state/store';
 import { Button, Field, Spinner, StickyNote, TextArea } from '../../ui/kit';
 import './sendEnvelope.css';
@@ -34,7 +34,7 @@ export function SendEnvelope() {
     const t = setTimeout(async () => {
       try {
         const art = await import('../art');
-        if (card.current?.of !== project) card.current = { of: project, bmp: art.cardPictures(asCut(project), true).then((p) => p[0].bmp) };
+        if (card.current?.of !== project) card.current = { of: project, bmp: art.cardPictures(asStraight(asCut(project)), true).then((p) => p[0].bmp) };
         const c = await art.frontPicture(project, name, await card.current.bmp);
         const url = urls.add(await c.convertToBlob({ type: 'image/jpeg', quality: 0.85 }));
         if (url && alive) setPreview(url);
