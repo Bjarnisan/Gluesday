@@ -16,6 +16,15 @@ export interface FromDesk {
   creased?: number;
   /** How those creases are drawn: 2 = short ridges and uneven faces (build/crumpledPiece.ts). Absent = as before 25 Dec 2026. */
   folds?: 2;
+  /**
+   * Put back For keeps (desk/mend.ts); none of these on any other piece. Rings, flat x, y in the same px: `gone` stayed on
+   * the card, right through the paper; `skin` lost only its face. `crease` is one soft crease: x, y, x, y, strength.
+   */
+  gone?: number[][];
+  skin?: number[][];
+  crease?: number[];
+  /** The discard it came from (its seed) and where the whole piece belongs, card mm: another part of it is laid against this. */
+  mend?: { k: number; x: number; y: number; rot: number };
   /** Lettering: the text `keep` was made from. A changed text is whole again. */
   text?: string;
 }
@@ -24,6 +33,7 @@ export interface FromDesk {
 export const MAX_KEPT_RINGS = 40;
 export const MAX_KEPT_POINTS = 600;
 
+const num = (n: unknown): boolean => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e10;
 const isRun = (v: unknown, min: number): v is number[] =>
   Array.isArray(v) && v.length >= min && v.length % 2 === 0 && v.length <= MAX_KEPT_POINTS * 2 && v.every((n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e6);
 const runs = (v: unknown, min: number): number[][] | undefined =>
@@ -42,5 +52,11 @@ export function normalizeFromDesk(raw: unknown): FromDesk | undefined {
   if (typeof r.creased === 'number' && Number.isFinite(r.creased)) out.creased = r.creased >>> 0;
   if (r.folds === 2 && out.creased !== undefined) out.folds = 2;
   if (typeof r.text === 'string') out.text = r.text;
-  return out.keep || out.creased !== undefined ? out : undefined;
+  const gone = runs(r.gone, 6), skin = runs(r.skin, 6);
+  if (gone) out.gone = gone;
+  if (skin) out.skin = skin;
+  if (Array.isArray(r.crease) && r.crease.length === 5 && r.crease.every(num)) out.crease = (r.crease as number[]).slice();
+  const m = r.mend as Record<string, unknown> | undefined;
+  if (m && typeof m === 'object' && [m.k, m.x, m.y, m.rot].every(num)) out.mend = { k: (m.k as number) >>> 0, x: m.x as number, y: m.y as number, rot: m.rot as number };
+  return out.keep || out.creased !== undefined || out.gone || out.skin || out.crease || out.mend ? out : undefined;
 }
