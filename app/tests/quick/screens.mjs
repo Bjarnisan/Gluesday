@@ -174,7 +174,7 @@ try {
     await shot(page, '7-saved');
     await tidy(page, 'saved');
     // print: the browser's own window is stood in for
-    const printed = page.evaluate(() => new Promise((r) => { const id = setInterval(() => { const f = document.querySelector('iframe[aria-hidden]'); if (f?.contentWindow && !f.contentWindow.__s) { f.contentWindow.__s = 1; f.contentWindow.print = () => { clearInterval(id); const i = f.contentDocument.images[0]; r([i.style.cssText, getComputedStyle(i).width, i.naturalWidth]); }; } }, 1); }));
+    const printed = page.evaluate(() => new Promise((r) => { const id = setInterval(() => { const f = document.querySelector('iframe[aria-hidden]'); if (f?.contentWindow && !f.contentWindow.__s) { f.contentWindow.__s = 1; f.contentWindow.print = () => { clearInterval(id); const i = f.contentDocument.images[0]; f.style.width = '190mm'; f.style.height = '277mm'; /* (as printing does: the page is as wide as the paper, here A4 without its margins; on the screen the frame is 0 wide) */ r([i.style.cssText, getComputedStyle(i).width, i.naturalWidth]); }; } }, 1); }));
     await page.getByRole('button', { name: 'Print' }).click();
     const size = await printed;
     check(size[2] === 1500 && Math.abs(parseFloat(size[1]) - 480) < 1, `Print: a picture of ${size[2]} px, ${size[1]} wide on paper (127 mm = 480 px)`);
