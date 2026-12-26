@@ -11982,3 +11982,10 @@ Carried by: UI-124.
 - The photo's camera gives strong yellow, marigold and orange a little more light (`WARM` in `raytrace/photo/wgsl.ts`). Yellow gains about 4 levels of value out of 100, orange about 1. White, grey, red, green and blue are the same to the level.
 - Weak: orange was already near the top of what a picture holds (its red is 249 of 255), so it hardly changes.
 - Test: none of its own; measured by hand on plain sheets before and after.
+
+**RND-NEW-3 Â· A shape coloured in with a felt pen is no row of even stripes** - *Partly met* Â· stated
+
+- In drawings made from now on (stroke mark `e: 3`) every pass of the hand is its own: more or less ink, a little broader or narrower, a dark pool where it turns round and here and there a dry streak. The line stays where it was drawn.
+- Saved drawings (no mark, or `e: 2`) look as they did; written words are as before.
+- Weak: it shows most in fillings; a filling of very even passes still looks rather tidy.
+- Test: `build/marks/__tests__/feltEdge.test.ts`.

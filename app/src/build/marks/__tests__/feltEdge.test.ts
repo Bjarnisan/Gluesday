@@ -33,6 +33,17 @@ describe('felt pen', () => {
 
 const OLD_PRINTER = 543990619, OLD_CONSTRUCTION = 2483291333;
 
+describe('a felt line of edge 2', () => {
+  // (drawings saved while this was the newest line: they keep their look)
+  it('is written as it was', () => {
+    const two = { ...unpackStroke(OLD), edge: 2 as const };
+    expect(sum(write(two).rgba)).toBe(TWO_PRINTER);
+    expect(sum(write(two, 'construction').rgba)).toBe(TWO_CONSTRUCTION);
+  });
+});
+
+const TWO_PRINTER = 4090780555, TWO_CONSTRUCTION = 1743522078;
+
 /** Steps between inked and bare dots: a ragged edge has many more of them than a smooth one of the same line. */
 function rim(a: Uint8ClampedArray): number {
   const on = (x: number, y: number): boolean => a[4 * (420 * y + x) + 1] < 180;
@@ -45,8 +56,8 @@ describe('the line of a felt pen drawn now', () => {
   const now = () => packStroke('felt', '#55281f', 1.3, line(), 0.5, 100);
 
   it('is marked so when it is drawn, and only a felt pen', () => {
-    expect(now().e).toBe(2);
-    expect(unpackStroke(now()).edge).toBe(2);
+    expect(now().e).toBe(3);
+    expect(unpackStroke(now()).edge).toBe(3);
     expect(unpackStroke(OLD).edge).toBeUndefined();
     expect(packStroke('crayon', '#55281f', 3, line(), 0.5, 1).e).toBeUndefined();
   });
@@ -64,6 +75,21 @@ describe('the line of a felt pen drawn now', () => {
   it('is a little transparent: going over itself shows', () => {
     expect(soakingFine(0)).toBeLessThan(soaking(0));
     expect(soakingFine(1)).toBeLessThan(soaking(1));
+  });
+
+  it('colours in unevenly: the passes of one zigzag differ, where those of edge 2 were all alike', () => {
+    // back and forth, side by side: a shape coloured in
+    const zig = Array.from({ length: 12 }, (_, i) => [i % 2 ? [31, 3 + i] : [4, 3 + i]]).flat();
+    const stroke = packStroke('felt', '#1b8fc4', 1.6, zig, 0.5, 5);
+    // the ink left in the middle of each pass
+    const passes = (a: Uint8ClampedArray): number[] => Array.from({ length: 9 }, (_, i) => {
+      let s = 0;
+      for (let x = 90; x < 320; x++) for (let y = Math.round((4 + i) * PX); y < Math.round((5 + i) * PX); y++) s += 255 - a[4 * (420 * y + x)];
+      return s / (230 * PX);
+    });
+    const spread = (v: number[]): number => Math.sqrt(v.reduce((q, x) => q + (x - v.reduce((p, y) => p + y, 0) / v.length) ** 2, 0) / v.length);
+    const three = passes(write(unpackStroke(stroke)).rgba), two = passes(write(unpackStroke({ ...stroke, e: 2 })).rgba);
+    expect(spread(three)).toBeGreaterThan(1.6 * spread(two));
   });
 
   it('is written words too, when the words were written since', () => {
