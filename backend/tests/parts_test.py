@@ -87,5 +87,16 @@ check("and nothing else changes", bool(on[far < 116].all()) and not bool(on[far 
 flat = parts._outline(torch.from_numpy(wide.astype(np.float32)), torch.full((3, H, W), 0.5), H, W) > 127
 check("where the photo shows no edge SAM's line stays", abs(float(np.sqrt(flat.sum() / np.pi)) - 124) < 1.5)
 
+# half in the dark: a weak answer there, and nothing in the photo to hold on to
+dim = np.where((xx > 320)[..., None], np.float32(0.02), rgb).astype(np.float32)
+weak = np.where(lx > 128, wide * 0.08, wide).astype(np.float32)
+a = parts._outline(torch.from_numpy(weak), torch.from_numpy(dim).permute(2, 0, 1), H, W) > 127
+check("in the dark it does not wander off", not bool(a[far > 128].any()) and bool(a[far < 119].all()), f"{int(a[far > 128].sum())} px too far")
+
+# two pieces with a narrow dark gap between them
+gap = np.minimum(np.abs(lx - 128) - 1.6, 60 - np.maximum(np.abs(lx - 128), np.abs(ly - 128))).astype(np.float32) * 2
+a = parts._outline(torch.from_numpy(gap), torch.full((3, H, W), 0.03), H, W) > 127
+check("what is apart stays apart", bool(a.any()) and not bool(a.all(0).any()) and not bool(a[:, 318:322].any(1).all()) and not bool(a[:, 320].any()))
+
 print(f"{bad} wrong" if bad else "all right")
 sys.exit(1 if bad else 0)

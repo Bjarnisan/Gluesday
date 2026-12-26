@@ -10,8 +10,10 @@ from __future__ import annotations
 import logging
 import time
 
+import cv2
 import numpy as np
 import torch
+import torch.nn.functional as F
 from PIL import Image
 
 from . import hub, maskops, segment
@@ -88,7 +90,7 @@ def _iou(a: torch.Tensor, areas: torch.Tensor, i: int) -> torch.Tensor:
 def _outline(logits: torch.Tensor, rgb: torch.Tensor, h: int, w: int) -> np.ndarray:
     """One part's 256 px answer -> its outline (h, w), drawn along the edges of the photo itself: SAM's own runs a few px outside."""
     full = segment._to_full(logits[None], h, w)[0]
-    on = full > -8
+    on = full > 0
     if not bool(on.any()):
         return np.zeros((h, w), np.uint8)
     r = max(2, round(max(h, w) / 256 * 1.5))
@@ -97,9 +99,17 @@ def _outline(logits: torch.Tensor, rgb: torch.Tensor, h: int, w: int) -> np.ndar
     x0, x1 = max(0, int(xs[0]) - 3 * r), min(w, int(xs[-1]) + 1 + 3 * r)
     if min(y1 - y0, x1 - x0) > 2 * r:
         p = snap_to_picture(rgb[:, y0:y1, x0:x1], torch.sigmoid(full[y0:y1, x0:x1]), r)
-        # (never further from SAM's own line than the filter reaches: inside it stays inside, far outside stays outside)
-        near = full[y0:y1, x0:x1]
-        p = torch.where(near > 8, torch.ones_like(p), torch.where(near < -8, torch.zeros_like(p), p))
+        # never further from SAM's own line than the filter reaches: in the dark, where the photo shows no edge, it would wander off
+        near = lambda v, k=r: F.max_pool2d(v[None, None], 2 * k + 1, 1, k)[0, 0]  # noqa: E731
+        inside = (full[y0:y1, x0:x1] > 0).float()
+        p = torch.maximum(torch.minimum(p, near(inside)), 1 - near(1 - inside))
+        # and what SAM keeps apart stays apart: a scrap beside the part is not joined to it across a narrow gap
+        n, lab = cv2.connectedComponents(inside.to(torch.uint8).cpu().numpy(), connectivity=8)
+        if n > 2:
+            lab = torch.from_numpy(lab).to(p)
+            # (one px more than the filter: both sides reach the middle of the widest gap it could close)
+            one, other = near(lab, r + 1), n - near(torch.where(inside > 0, n - lab, torch.zeros_like(lab)), r + 1)
+            p = torch.where((inside == 0) & (one != other), torch.zeros_like(p), p)
         a = torch.zeros_like(full)
         a[y0:y1, x0:x1] = maskops.soft_threshold(p, 0.5, 0.3)
     else:
