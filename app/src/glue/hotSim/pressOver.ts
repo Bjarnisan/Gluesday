@@ -98,10 +98,10 @@ function squeeze(v: Float32Array, under: Uint8Array, gap: Float32Array, w: numbe
  * The extra glue `add` (mm per cell) takes its shape on `solid` (the top of what is there) beside the walls, and no film
  * stays behind. Changes `add`.
  */
-function roll(w: number, h: number, cell: number, add: Float32Array, solid: Float32Array, wall: Float32Array, seed: number, on: GluedPaper, side: GluedPaper): void {
+function roll(w: number, h: number, cell: number, add: Float32Array, solid: Float32Array, wall: Float32Array, seed: number, on: GluedPaper, side: GluedPaper, rounds: number): void {
   const n = w * h, wet = new Uint8Array(n);
   for (let k = 0; k < n; k++) if (add[k] > 1e-3 && !(wall[k] > 0)) wet[k] = 1;
-  settleFree(w, h, cell, add, wet, wall, seed, on, side, solid);
+  settleFree(w, h, cell, add, wet, wall, seed, on, side, solid, rounds);
   for (let pass = 0; pass < 3; pass++)
     for (let j = 1; j < h - 1; j++)
       for (let i = 1; i < w - 1; i++) {
@@ -170,9 +170,18 @@ export function pressOver(w: number, h: number, cell: number, ox: number, oy: nu
       solid[k] = under[k] ? G[k] : was[k] > 0 ? base[all(k)] + was[k] : G[k];
       if (under[k]) wall[k] = G[k] + over[k] + paperMm;
     }
+    // (a corner under a high edge is not filled by the little that comes out: the roll sees it no steeper than 45 degrees,
+    // or its one smooth skin would hang a web of glue all along the edge)
+    for (let pass = 0; pass < 2; pass++)
+      for (let q = 0; q < m; q++) {
+        const k = pass ? m - 1 - q : q, i = k % cw, s = pass ? 1 : -1, row = k + s * cw;
+        if ((pass ? i < cw - 1 : i > 0) && !under[k + s]) solid[k] = Math.max(solid[k], solid[k + s] - cell);
+        if (row >= 0 && row < m && !under[row]) solid[k] = Math.max(solid[k], solid[row] - cell);
+      }
     const lay = (): number => {
       for (let k = 0; k < m; k++) add[k] = under[k] ? 0 : out[k] * share;
-      roll(cw, ch, cell, add, solid, wall, on.seed + 31 * at, glued, own);
+      // (the quick one stops early: its front has as good as come to rest)
+      roll(cw, ch, cell, add, solid, wall, on.seed + 31 * at, glued, own, slow ? 90 : 25);
       let high = 0;
       for (let j = 1; j < ch - 1; j++)
         for (let i = 1; i < cw - 1; i++) {

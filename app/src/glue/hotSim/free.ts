@@ -71,7 +71,7 @@ export const FRONT_RUNS = 1.08, FRONT_BACK = 0.9;
  * `ground`: what lies under the glue is not level (mm per cell); the skin is then one surface over it, and `wall` is the
  * paper's upper edge over the same zero.
  */
-export function settleFree(w: number, h: number, cell: number, v: Float32Array, wet: Uint8Array, wall: Float32Array, seed: number, paper: GluedPaper = CARD, side: GluedPaper = paper, ground?: Float32Array): Uint8Array {
+export function settleFree(w: number, h: number, cell: number, v: Float32Array, wet: Uint8Array, wall: Float32Array, seed: number, paper: GluedPaper = CARD, side: GluedPaper = paper, ground?: Float32Array, rounds = 90): Uint8Array {
   const n = w * h, W = Uint8Array.from(wet), S = new Float32Array(n), h1 = new Float32Array(n), hb = new Float32Array(n), kept = new Uint8Array(n);
   const G = (k: number): number => (ground ? ground[k] : 0);
   let volume = 0;
@@ -81,7 +81,7 @@ export function settleFree(w: number, h: number, cell: number, v: Float32Array, 
   for (let k = 0; k < n; k++) tan[k] = contactTan(((k % w) + 0.5) * cell, (Math.floor(k / w) + 0.5) * cell, seed, paper);
   const nb = [0, 0, 0, 0];
   const around = (k: number): void => { const i = k % w; nb[0] = i > 0 ? k - 1 : -1; nb[1] = i < w - 1 ? k + 1 : -1; nb[2] = k >= w ? k - w : -1; nb[3] = k < n - w ? k + w : -1; };
-  for (let round = 0; round < 90; round++) {
+  for (let round = 0; round < rounds; round++) {
     // S = hb + c h1: hb takes the edges (dry card 0, older glue its height, the paper's upper edge where the glue reaches it), h1 a unit of curvature
     const list: number[] = [];
     for (let k = 0; k < n; k++) if (W[k]) list.push(k);

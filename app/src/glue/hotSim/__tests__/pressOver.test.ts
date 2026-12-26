@@ -69,12 +69,11 @@ describe('a piece laid on glue that runs over an edge', () => {
       // (and nowhere outside the piece is there less than before, or a step: the roll only adds)
       if (!on.g.under.mask[k]) expect(on.T[k]).toBeGreaterThanOrEqual(bare.T[k] - 1e-6);
     }
-    // at the piece's two sides, along the middle of the bead: no jump in height, none in width
-    for (const x of [25.6, 36.4]) {
-      expect(Math.abs(on.T[on.k(x)] - bare.T[bare.k(x)])).toBeLessThan(0.3);
+    // at the piece's two sides, along the middle of the bead: no jump in height; 2.5 mm out the bead is as wide as before
+    for (const x of [25.6, 36.4]) expect(Math.abs(on.T[on.k(x)] - bare.T[bare.k(x)])).toBeLessThan(0.3);
+    for (const x of [23.4, 38.6]) {
       const width = (r: Laid): number => { let c = 0; for (let y = 7; y < 23; y += 0.25) if (r.T[r.k(x, y)] > 0.1) c++; return c * 0.25; };
-      expect(width(on) - width(bare)).toBeGreaterThanOrEqual(0);
-      expect(width(on) - width(bare)).toBeLessThan(1.6);
+      expect(Math.abs(width(on) - width(bare))).toBeLessThanOrEqual(0.5);
     }
   });
 
