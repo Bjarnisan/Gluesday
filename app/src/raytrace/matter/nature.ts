@@ -89,7 +89,7 @@ export function dyedUneven(c: readonly [number, number, number]): number {
   return (1 - GREEN_LESS * green) * (1 + LIGHT_MORE * step(0.3, 0.5, own));
 }
 export const NATURE_WGSL = /* wgsl */ `
-const SLOW_CLOUD = 0.3;
+const SLOW_CLOUD = 0.3; const WHITE_FIBRE = 0.03;
 /** x: how much darker, y: how much paler it made the sheet. */
 fn markTone(M: Matter, p: vec2f) -> vec2f {
   var o = vec2f(0.0);
@@ -119,13 +119,15 @@ fn slowCloud(M: Matter, p: vec2f) -> f32 { let q = (p + 47.0 * fract(M.seed * ve
  *  from 0.35 to 1.4 mm and yellow ones 0.7 times. Other colours stay: there are too few real sheets of them to say. */
 fn dyedUneven(c: vec3f, own: f32) -> f32 { let green = smoothstep(0.1, 0.5, (c.g - max(c.r, c.b)) / max(c.g, 1e-3)); return (1.0 - ${GREEN_LESS} * green) * (1.0 + ${LIGHT_MORE} * smoothstep(0.3, 0.5, own)); }
 /** White paper at a point, times its colour: its own shade, lighter and darker and yellower clouds, and glue that shows through from below. */
-fn whiteAt(M: Matter, p: vec2f) -> vec3f {
+fn whiteAt(M: Matter, p: vec2f, px: f32) -> vec3f {
   if (M.white.w < 0.5) { return vec3f(1.0); }
   let q = p + 71.0 * fract(M.seed * vec2f(5.77, 9.31));
   let slow = 3.4 * (0.62 * vnoise(q / 24.0) + 0.38 * vnoise(q / 9.5 + 9.0) - 0.5);
   let mid = 3.4 * (0.6 * vnoise(q / 3.4 + 27.0) + 0.4 * vnoise(q / 1.5 + 41.0) - 0.5);
   let warm = M.white.z + M.white.y * (slow + 0.7 * mid);
   var o = vec3f(1.0 + 0.34 * warm, 1.0, 1.0 - warm) * (1.0 + M.white.x * flocs(M, p, M.pulp.z) - 0.35 * M.white.y * slow) * (1.0 - fleckAt(M, p));
+  // (watercolour paper shows the fibres that lie on top, long ones and short, a little paler or a little in shade)
+  if (M.felt.z < -0.5) { o *= 1.0 + WHITE_FIBRE * (hairs(M, p, px) + hairs(M, 2.3 * p + 7.0, 2.3 * px)); }
   if (M.pulp.w > 0.0) {
     // (each spot lies whole in its own square. It dried from its rim in, so the rim is a little darker)
     let g = p / 19.0 + 31.0 * fract(M.seed * 2.39); let id = floor(g); let h = hash4(id + 7.0);

@@ -331,7 +331,7 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
   let d1 = dyeAt(m, M, uv1, e.p.xy, px, f1); e.w *= sqrt(d1.ink);
   e.uv = uv1; cutFibres(&e);
   if (m.old.z > 0.0 && abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f(smoothedAt(m, e.p.xy, px).xy * sign(e.ng.z), 0.0)); }
-  if (abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f((f1.slope + feltSlope(M, e.p.xy) + ownSlope(m, e.p.xy, px)) * sign(e.ng.z), 0.0)); }
+  if (abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f((f1.slope + bodyTooth(M) * feltSlope(M, e.p.xy) + ownSlope(m, e.p.xy, px)) * sign(e.ng.z), 0.0)); }
   return e;
 }
 ${GLEAM_WGSL}${GLITTER_WGSL}${WOOL_WGSL}${CLEAR_WGSL}${CLEAR_OUT}`;
@@ -442,7 +442,7 @@ export const BODY_STEP = /* wgsl */ `
           var e: Exit; var last = Exit(p, nOut, ng, vec3f(1.0), 0.0, false, ix, uv);
           thr *= (1.0 - shineF) / (1.0 - go);
           // (white paper loses next to nothing on its way through the sheet, so its own white cannot be a matter of dye: it was cut off there, and every white came out the same)
-          if (M.white.w > 0.5) { let own = whiteAt(M, p.xy); if (b == 0u) { sA += vec4f(thr / fair * col * (own - 1.0), 0.0); } thr *= own; }
+          if (M.white.w > 0.5) { let own = whiteAt(M, p.xy, pxMm); if (b == 0u) { sA += vec4f(thr / fair * col * (own - 1.0), 0.0); } thr *= own; }
           for (var r = 0u; r < 24u; r++) {
             e = bodyWalk(m, ix, last.p, last.uv, nOut, ng, pxMm); thr *= e.w;
             if (over.on == 0u || e.back || e.mat != ix || max(thr.x, max(thr.y, thr.z)) < 1e-4) { break; }
