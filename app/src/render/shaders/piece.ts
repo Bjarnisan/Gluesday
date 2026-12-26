@@ -809,6 +809,7 @@ void main() {
     looseLin = mix(col, mix(dull, vec3(1.0), 0.09), k);
   }
   if (efEdge && efB.x > 0.0 && e < 0.5) eC = e + edgeRim(pmm + nOut * e, u_efA.y, efB.x);
+  g_fireAt = v_canvas / u_pxPerMm;
   if (!card || edgeOn) cutEdge(torn ? 2 : u_tool, eC, pmm, nOut, pixMm, ps.tooth, coreLin, bandMax, frontE, dyedLook ? 1.0 : 0.0, wallT, col, alpha, grad, hgt, bevel, sheen, lip);
   // the closed slit itself, fading towards its tip with B: a cut is a dark hairline (the shadow between
   // the lips); an over-tear shows its fibrous light core with the dark hairline in the middle

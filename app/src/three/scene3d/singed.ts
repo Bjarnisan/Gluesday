@@ -1,15 +1,40 @@
 /**
- * The brown along an edge that was burnt, painted into a sheet's own picture for 3D paper (a photo paints its own: raytrace/shape/charred.ts edgeMarks;
- * Standard draws it in its shader). The same ramp as every burn in the program (burn/look.ts), with its ash and cracks (burn/crust.ts). Only for things
+ * The char and brown along an edge that was burnt, painted into a sheet's own picture for 3D paper. The same map as a photo (raytrace/shape/charred.ts
+ * edgeMarks and charredFilm) and as Standard's shader, with the same noise at the same places: The same ramp as every burn in the program (burn/look.ts), with its ash and cracks (burn/crust.ts). Only for things
  * made since Project.burnedAs: what was burnt before is not painted at all.
  */
 import { applyCrust, browned, chromaOf, crustAt, type Crust } from '../../burn/crust';
-import { blackMm, rimScorch, scorchTint } from '../../burn/look';
+import { blackMm, CHAR_RGB, EDGE_BLACK as BLACK, EDGE_BROWN as BROWN, EDGE_BROWN_RGB as BROWN_RGB, EDGE_BROWNED as BROWNED, EDGE_RAGGED as RAGGED, rimScorch, scorchTint } from '../../burn/look';
 import { ragAt } from '../../burn/rag';
 import { fbm2D } from '../../geometry/noise';
 
 /** Scorch reaches so far in from the edge, mm, from here to there, and is so brown at the char (as the photo has it). */
 const FROM_MM = 2, TO_MM = 7, SCORCH = 0.8;
+
+const lin = (v: number): number => (v <= 10.31475 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+const srgb = (v: number): number => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+const smooth = (a: number, b: number, v: number): number => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+const CHAR = CHAR_RGB.map((v) => lin(255 * v)), BROWNS = BROWN_RGB.map((v) => lin(255 * v));
+
+/** The black and the dark brown along the very edge, over what the scorch made of the paper (`px`), as the photo lays them. */
+function charred(px: Uint8ClampedArray, own: readonly number[], x: number, y: number, d: number): void {
+  if (d > BROWN[1] + 1.5 * RAGGED) return;
+  const e = d - RAGGED * Math.max(0, fbm2D(x, y, 23, 0.45, 3) + 0.5 * fbm2D(x, y, 29, 2.2, 2));
+  const black = 1 - smooth(BLACK[0], BLACK[1], e), brown = BROWNED * (1 - smooth(BROWN[0], BROWN[1], e));
+  if (brown <= 0) return;
+  // (how much of the paper the marks cover already, and then)
+  const a0 = Math.max(0, 1 - Math.min(...own.map((v, c) => lin(px[c]) / Math.max(1e-4, lin(v))))), a1 = black + (1 - black) * (brown + (1 - brown) * a0);
+  const mix = [0, 1, 2].map((c) => {
+    const had = lin(px[c]) - (1 - a0) * lin(own[c]), laid = CHAR[c] * black + (1 - black) * (BROWNS[c] * brown + (1 - brown) * had);
+    return Math.min(laid, Math.max(0, had + a1 - a0));
+  });
+  // (nothing burnt is green or blue)
+  for (let c = 1; c < 3; c++) mix[c] -= brown * Math.max(0, mix[c] - 0.75 * mix[c - 1]);
+  for (let c = 0; c < 3; c++) px[c] = srgb(Math.min(1, Math.max(a1 >= 0.9 ? CHAR[c] * a1 : 0, mix[c]) + (1 - a1) * lin(own[c])));
+}
 
 /**
  * Browns `data` (RGBA, w x h) in place. `inMm`: how far a texel lies inside the paper's edge (mm); `at`: where it lies on the sheet (mm).
@@ -30,6 +55,7 @@ export function singe(data: Uint8Array | Uint8ClampedArray, w: number, h: number
       for (let c = 0; c < 3; c++) own[c] = paper ? (paper[c] * data[o + c]) / 255 : data[o + c];
       const chroma = chromaOf(own[0], own[1], own[2]);
       for (let c = 0; c < 3; c++) px[c] = browned(own[c] * tint[c], own[c], c, sc, chroma);
+      charred(px, own, x, y, d);
       applyCrust(px, 0, crustAt(x, y, d, blackMm(rag[2], fine), crust), chroma);
       for (let c = 0; c < 3; c++) data[o + c] = paper ? (px[c] * 255) / Math.max(1, paper[c]) : px[c];
     }
