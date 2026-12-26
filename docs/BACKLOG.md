@@ -28,6 +28,9 @@ Rewritten 25 Dec from a check against the code and git (tests not run). The list
 
 | Branch | Part |
 |---|---|
+| `team/next-daylight` | The six real cards made again (26 Dec). Worst first: light over the card is too even (same saved card, right against left: 2.3 in round 1, 1.1 now, the real one 2.0) and shadows under lifted paper are too weak (darkest 1 of 255 on the real one, 82 on ours). First measure many real photos. The owner allows one side 30 % darker in photos; more than that is their decision |
+| `team/next-colourpaper` | From the same six cards: coloured paper has soft blotches where real paper has fine specks and short streaks; white card has no slow unevenness; the default folds make small pieces look crumpled all over; bright orange and yellow stop short |
+| `team/next-foldline` | From the same six cards: the fold of a standing card is a thin bright line where the real one is a soft shaded valley; pen lines drawn now look beaded; pipe cleaners over each other throw loose dashes of shadow; white paper bluish by lamp light |
 | `team/next-pipe` | Pipe cleaners, third round: in the program since 26 Dec, on the review page for the owner. Left: rim still a little more bristly than real fur, a close-up photo of tight loops is slow, no tinsel kind, dried glue hardly seen in photos |
 | `team/next-wrinkle` | Crumpled paper is real folds in every view, never the same twice: in the program since 26 Dec, on the review page for the owner. Left: ridges paler than real, facets in photos a little small, no fold throws a shadow of its own, a glued piece keeps a straight outline in Standard |
 | `team/next-tear-seen` | Done 26 Dec, waits to be merged: a torn, burnt or fancy card edge shows without a table too (CUT-218) |
@@ -65,7 +68,7 @@ In order: what makes the finished card look more real, then faults, then ease of
 
 | What is missing | Where | Size | What the owner gets |
 |---|---|---|---|
-| A new blind test (white paper, torn edges, whole cards) and the same six real cards made again, compared card alone on black. Round 2 of the guessing game needs better pictures. Needs this computer and the real photos. | scripts, review page | middle | The list of what still gives our cards away |
+| A new blind test (white paper, torn edges, whole cards). Round 2 of the guessing game needs better pictures. Needs this computer and the real photos. | scripts, review page | middle | The list of what still gives our cards away |
 | Hot glue where it meets paper (GLU-165). "The transition from glue to green paper and glue to cutout looks wrong". "Try to find more samples of hot glue on paper as well since materials matter". The paper kind is not handed to the glue, and the result was not compared with real photos. | glue/hotSim/free.ts, press.ts, raytrace/shape/onGlue.ts | middle | Glue that looks stuck to that paper |
 | The quick hot glue and the slow one differ, most at Daycare (GLU-164, target 0.9 at every level). | glue/hotSim/stroke.ts, quickMatch.test.ts | middle | The photo shows what was seen while working |
 | Glue with a piece on it, near or across an edge, keeps the older bead (GLU-168); the press knows level paper only. | glue/hotSim/press.ts, over.ts | large | Pieces glued across pieces look right |
