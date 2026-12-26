@@ -117,6 +117,7 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // the piece defaults only show, compare and store ladder values (the style's own skill for display; skip a no-op)
   'model/pieceDefaults.ts': /(\?\? s\.look\.cut\.skill;|d\.skill !== look\.cut\.skill)/,  // how far a piece's own tear strays from the card's: a table over the ladder levels (build/ownTear.ts STRAY)
   'build/ownTear.ts': /A = strayMm\(skill\)/,
+  'model/wornCorners.ts': /wornChance\(look\.cut\.skill,/,  // how often a corner is worn: a table over the ladder levels (OFTEN)
 };
 
 describe('look.cut.skill read sites (ladder -> research)', () => {

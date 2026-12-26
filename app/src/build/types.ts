@@ -125,6 +125,8 @@ export interface BuiltPiece {
   albedo: RGBAImage;
   /** (a crease or pucker on it) `albedo` without the painted light of it, for renderers that bend the paper (build/pinchPiece.ts). */
   plain?: RGBAImage;
+  /** (a worn corner on it) `plain` with the light on the corner's faces, for 3D paper, whose own light is too soft to show it (build/cornerPiece.ts). */
+  soft?: RGBAImage;
   /**
    * Float32 RGBA per pixel:
    *  R = signed distance to the cut edge in px (+ inside paper, - outside), clamped to +/- pad

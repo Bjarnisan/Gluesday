@@ -59,7 +59,24 @@ export function cornersOf(rings: readonly Ring[]): Corner[] {
   return out;
 }
 
-function toLine(line: readonly P[], u: number, v: number): number {
+/** The point `s` along a ring (mm from its first point, round and round). */
+export const along = (r: Ring): ((s: number) => P) => walk(r).at;
+
+/** Puts each new stretch `line` in place of what the ring had between s0 and s1. */
+export function relay(rings: Ring[], laid: readonly { ring: number; s0: number; s1: number; line: P[] }[]): void {
+  rings.forEach((r, ring) => {
+    const here = laid.filter((l) => l.ring === ring);
+    if (!here.length) return;
+    const w = walk(r), { total } = w, wrap = (s: number): number => ((s % total) + total) % total;
+    const parts: { s: number; points: Ring }[] = [
+      ...r.flatMap((p, i) => (here.some((l) => wrap(w.from[i] - l.s0) <= l.s1 - l.s0) ? [] : [{ s: w.from[i], points: [p] as Ring }])),
+      ...here.map((l) => ({ s: wrap(l.s0), points: l.line as Ring })),
+    ];
+    rings[ring] = parts.sort((a, b) => a.s - b.s).flatMap((p) => p.points);
+  });
+}
+
+export function toLine(line: readonly P[], u: number, v: number): number {
   let d = Infinity;
   for (let i = 1; i < line.length; i++) {
     const [ax, ay] = line[i - 1], dx = line[i][0] - ax, dy = line[i][1] - ay, t = Math.max(0, Math.min(1, ((u - ax) * dx + (v - ay) * dy) / (dx * dx + dy * dy || 1)));
@@ -105,16 +122,7 @@ export function knocked(rings: readonly Ring[], seed: number, chance: number, sh
       ups.push({ at: c.at, in: c.in, long: 2.4 * a, high: 0.3 + 0.6 * h.b });
     } else ups.push({ at: c.at, in: c.in, long: Math.min(4.5 + 4.5 * h.a, 0.32 * short), high: (0.8 + 1.2 * h.b) * Math.min(1, short / 25) });
   }
-  out.forEach((r, ring) => {
-    const here = laid.filter((l) => l.ring === ring);
-    if (!here.length) return;
-    const w = walk(r), { total } = w, wrap = (s: number): number => ((s % total) + total) % total;
-    const parts: { s: number; points: Ring }[] = [
-      ...r.flatMap((p, i) => (here.some((l) => wrap(w.from[i] - l.s0) <= l.s1 - l.s0) ? [] : [{ s: w.from[i], points: [p] as Ring }])),
-      ...here.map((l) => ({ s: wrap(l.s0), points: l.line as Ring })),
-    ];
-    out[ring] = parts.sort((a, b) => a.s - b.s).flatMap((p) => p.points);
-  });
+  relay(out, laid);
   return {
     key: `knocked ${hit.map((h) => `${h.c.ring},${h.c.s.toFixed(2)},${h.crush ? 'c' : 'b'}${h.a.toFixed(3)},${h.b.toFixed(3)}`).join(';')}`,
     rings: out,
