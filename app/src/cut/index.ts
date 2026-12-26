@@ -35,6 +35,7 @@ import { safetyNet } from './net';
 import { knifeCutPiece, slipCalm } from './knife';
 import { snipSmallHoles } from './snipHoles';
 import { offSquareRing } from './offSquare';
+import { straightSnips } from './handSnips';
 import { tornCut } from './torn';
 import { burnedCut } from './burned';
 import { foldedCut } from './folded';
@@ -225,6 +226,11 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
   if (tool === 'burned' || tool === 'torn') dropCrossingHoles(res, pxPerMm);
   if (tool !== 'scissors') settleSlits(res);
   safetyNet(res, lineRings, tool, ladder, marginMm, pxPerMm);
+  // the scissors leave straight snips, and here and there a stretch of the rough first cut (cut/handSnips.ts)
+  if (cut.handCut && tool === 'scissors' && !src.lettering) {
+    const close = cut.marginFill === 'subject' && ladder >= 0.5;
+    res.rings = res.rings.map((r, i) => straightSnips(r, { pxPerMm, ladder, seed: hashSeed(seed, i), close }));
+  }
   if (tool === 'scissors' || tool === 'pinking' || tool === 'deckle') handlingCreases(res, ctx);
   if (tool === 'scissors' && cut.v === 2 && !src.lettering) snipSmallHoles(res, lineRings, src.outline, pxPerMm, seed, ladder);
   res.meta = { skill: ladder, ladder, r: skill, seed: seed % 100000, ...(res.meta ?? {}) };
