@@ -237,6 +237,8 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
       let body = ramp(0.03, 0.2, deep) * ramp(0.18, 0.7, 0.65 * vnoise(at * 0.38 + 17.0) + 0.35 * vnoise(at * 1.1)); cockled = M.seed * ramp(0.0, 0.12, deep);
       var F = Matter(); F.mat = 1.0; F.relief = mix(0.16, 0.03, body); F.seed = 3.0;
       n = normalize(n - vec3f(cockled * cockle(at) + matTap(F, at, 0.0).slope, 0.0)); alpha = mix(0.36, M.mat, sqrt(body)); skin = mix(0.15, 1.0, body); touch_ *= ramp(0.0, 0.07, deep);
+      // (a dried film, table.ts glue-film: it stayed on top, glossy all over; only its skin follows the waves)
+      if (M.sd > 0.5) { n = normalize(nOut - vec3f(cockled * cockle(at), 0.0)); alpha = M.mat; skin = 1.0; }
     } else if (!gel && M.wall > 0.0) {
       // hot glue sets from outside in: a skin that is drawn into slow waves, glossy where it stayed smooth and dull where it was stretched or touched
       let dull = ramp(0.42, 0.66, 0.6 * vnoise(at * 0.33 + 5.0) + 0.4 * vnoise(at * 1.2 + 9.0)); alpha = select(mix(M.mat, 0.045, dull), THREAD_ROUGH, uv.y > 50.0);

@@ -37,6 +37,8 @@ export const CLEAR_GLUE: Partial<Record<GlueMesh['look'], ClearGlue>> = {
   hot: { absorb: [0.012, 0.052, 0.19], veil: [0.015, 0.1], flank: 0.42, wet: 0.03, soft: 0.6, rim: 0.16, room: 1 },
   pva: { absorb: [0.01, 0.03, 0.09], veil: [0, 0.02], flank: 0.3, wet: 0.05, soft: 0.35, rim: 0.2, room: 0.6 },
 };
+/** White glue dried to a thin film (GlueMesh.film): no veil, the card under it deeper, a shine and a clear rim. */
+export const FILM_GLUE: ClearGlue = { absorb: [0.014, 0.038, 0.1], veil: [0, 0], flank: 0.55, wet: 0.035, soft: 0.2, rim: 0.45, room: 0.45 };
 /** Hot glue on the paper it lies on (GlueMesh.set): clear, as in the photo; a darker foot, so its outline holds over every colour. */
 export const SET_GLUE: ClearGlue = { absorb: [0.012, 0.045, 0.15], veil: [0.015, 0.08], flank: 0.42, wet: 0.05, soft: 0.6, rim: 0.2, room: 1 };
 

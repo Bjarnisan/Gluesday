@@ -29,6 +29,8 @@ export const DRIED: Bulge = { rim: 0.2, highest: 0.45, keep: 0.3, thin: 0.3, lum
 /** Hot glue sets before it can run: the steepest and the highest. */
 export const HOT: Bulge = { rim: 1, highest: 1.6, keep: 0.45, thin: 1, lumps: 0.45 };
 export const WET: Bulge = { rim: 0.8, highest: 1.2, keep: 0.4, thin: 1, lumps: 0 };
+/** White glue brushed out and still wet (GlueLayer.laid.film): a brush leaves it flat, it cannot stand in a dome. */
+export const BRUSHED_WET: Bulge = { rim: 0.45, highest: 0.3, keep: 0.5, thin: 0.6, lumps: 0 };
 const ROUNDS = 220;
 
 /** Dried rim of glue that was brushed out: how far in it lies and how wide it is (mm), how steep its flanks are at most, and how much of the

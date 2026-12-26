@@ -548,11 +548,11 @@ export class CandlePass {
     const mess = glueLayerMess({ project, style: getStyle(project.styleId) }, l);
     const skill = l.laid ? l.laid.skill : effectiveDefault(project, 'skill');
     l.strokes.forEach((s, i) => {
-      const key = [l.glue, l.seed, i, k, mess, skill, !!l.wet].join('|');
+      const key = [l.glue, l.seed, i, k, mess, skill, !!l.wet, l.laid?.film ?? 0].join('|');
       let hit = this.smears.get(s);
       if (hit?.key !== key) {
         if (hit?.map) kit.gl.deleteTexture(hit.map.tex);
-        const sm = buildStrokeMap(l.glue, s, k, hashSeed(l.seed, i), mess, skill, l.wet);
+        const sm = buildStrokeMap(l.glue, s, k, hashSeed(l.seed, i), mess, skill, l.wet, !!l.laid?.film);
         hit = { key, map: sm && { tex: kit.texture({ width: sm.w, height: sm.h, data: new Uint8Array(sm.data.buffer, sm.data.byteOffset, sm.data.byteLength), mipmap: true }), w: sm.w, h: sm.h, m: mat3Mul(mat3Translate(sm.x0, sm.y0), mat3Scale(sm.cell, sm.cell)) } };
         this.smears.set(s, hit);
         for (const [o, old] of this.smears) {
