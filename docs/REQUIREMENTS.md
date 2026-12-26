@@ -2201,12 +2201,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: owner's list after the guessing game: "Some of the corners are ruined while the paper in 1 is a bit too perfect".
 - Evidence: `app/src/raytrace/shape/outline.ts`. Test: `shape.test.ts`. Only photos, only the card itself; sizes by eye.
 
-**CUT-211 · A glued piece has a knocked corner now and then** — *Partly met* (owner: team/next-look) · user
+**CUT-211 · A glued piece has a knocked corner now and then** — *Met* (owner: team/next-corners) · user
 
-- In a photo and in 3D paper a corner of a cut piece is now and then crushed (rounded, a little ragged, turned up) or bent up along a line, at most two on a piece: more often from a rough hand and from a card or piece that was handled much (Handling, Wrinkles), never from God-like or on what was never handled. 3D paper also has the bends of CUT-204 and CUT-208. Only pieces made from 25 Dec on (`layer.handV`); torn pieces, stickers and foam pads are as they were.
+- In every view (Standard, 3D paper, Ray traced, export) a corner of a cut piece is now and then crushed (blunt, crinkled, a little turned up, a short crease behind it) or bent up along a line (two faces that catch the light differently, a shadow under the raised tip), at most two on a piece, the same corner and size in every view. More often from a rough hand and a wrinkled paper, never at God-like or on a card never handled. Pieces made from this change on (`layer.handV` 2); pieces marked 1 keep what they had (3D views only); torn pieces, stickers and foam pads are as they were.
 - Source: owner after the guessing game: "Some of the corners are ruined while the paper in 1 is a bit too perfect".
-- Evidence: `app/src/three/scene3d/corners.ts`, `build.ts`. Test: `corners.test.ts`. Before and after looked at in a photo and in 3D paper. How often and how big: by eye.
-- Missing: Standard has none; in 3D paper the bends are faint under its soft light. Corners that are not square: CUT-222.
+- Evidence: `app/src/build/cornerPiece.ts`, `model/wornCorners.ts`, `three/scene3d/build.ts`. Tests: `cornerPiece.test.ts`, `corners.test.ts`, `samples.test.ts`. Before and after looked at in Standard, 3D paper and a photo at Daycare, Weekend crafter and Master on white, green and a photo print, and on a whole card.
+- Sizes from real cut paper (few examples, not very sure): a child's cut-paper card with about two bent tips in some thirty corners, 9 and 15 mm from tip to fold, the turned face about a fifth darker; corners of old card photographs rounded 0.7 to 3 mm. Corners that are not square: CUT-222.
 
 **CUT-222 · No hand cuts a square corner** — *Met* (owner: team/next-cut-real) · deduced
 

@@ -1350,13 +1350,16 @@ export class SceneBuilder {
       const X = F.e + F.a * u + F.c * v, Y = F.f + F.b * u + F.d * v;
       return this.hotNear.some((n) => n(X, Y, 8)) ? 0 : this.hotNear.some((n) => n(X, Y, 40)) ? 1 / 3 : 1;
     };
-    const lift = (u: number, v: number) => (liftMm + stands) * Math.max(0, field(3, u, v)) * (flaps ? 1 - smooth(0.05, 0.6, field(1, u, v)) : 1) * onHot(u, v);
+    // (worn corners go to the mesh as they are, with what was handled: the soft lift smoothed a bend of some mm away in a photo)
+    const corner = piece.worn && !this.crease && rl.elevationMm < RAISED_MM ? { ...piece, fields: piece.worn } : null;
+    const loosely = (u: number, v: number) => (corner ? fieldAt(corner, 0, u / F.sx, -v / F.sy) : field(3, u, v));
+    const lift = (u: number, v: number) => (liftMm + stands) * Math.max(0, loosely(u, v)) * (flaps ? 1 - smooth(0.05, 0.6, field(1, u, v)) : 1) * onHot(u, v);
     const loose = this.photo?.piece(piece, { mm, skill: look.cut.skill, grain, spacing });
     // (paper lace has no broad parts that could swell)
     const life: Lies | undefined = loose && snow ? Object.assign((u: number, v: number, e: number) => snow.lift * loose(u, v, e), { held: loose.held }) : loose;
     // (3D paper: the bends a photo gives, for pieces made from now on)
     const bend = marked && !this.photo ? remembered(BEND, piece, `${mm}|${look.cut.skill}|${grain}`, () => LIFE.piece(piece, { mm, skill: look.cut.skill, grain, spacing }).bend) : undefined;
-    const handled = hurt || bend ? (u: number, v: number) => (hurt?.up(u, v) ?? 0) + (bend?.(u, v) ?? 0) : undefined;
+    const handled = hurt || bend || corner ? (u: number, v: number) => (hurt?.up(u, v) ?? 0) + (bend?.(u, v) ?? 0) + (corner ? fieldAt(corner, 1, u / F.sx, -v / F.sy) : 0) : undefined;
     let pads: Ring[] | undefined;
     if (foam) {
       // the glue map has each pad: the part under the paper in R, what sticks out in G

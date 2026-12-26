@@ -42,7 +42,6 @@ The hands (owner, on the review page, 26 Dec 16:48, about "Hands that make the c
 | `team/next-tinsel` | Running since 26 Dec: tinsel pipe cleaners. First version works in every view; second round for fuller strips, brighter flashes, thicker wire and a stem that rests on the paper |
 | `team/next-photo-order` | Done 26 Dec, in the next round: kept pieces from one photo can be dragged into another order. Left: a kept piece that is changed goes back to the top |
 | `team/next-stand-shape` | Running since 26 Dec: a heart or star card stands as paper would, a saved PNG or PDF shows the next page through a hole, dark specks on the outline in 3D paper |
-| `team/next-corners` | Running since 26 Dec: knocked and bent corners in Standard and stronger in 3D paper, compared with real worn corners (CUT-211) |
 | `team/next-best-photo` | Running since 26 Dec: a clearly better photo in 5 to 10 minutes (RND-186) |
 | `team/next-put-back` | Running since 26 Dec: a torn or crumpled piece put back in For keeps shows its damage (DOC-177, DOC-178) |
 | `team/next-glue-shadow` | Running since 26 Dec: the soft shadow beside hot glue, Daycare dots and dabs (GLU-164, GLU-165) |
@@ -94,9 +93,7 @@ In order: what makes the finished card look more real, then faults, then ease of
 | A new blind test (white paper, torn edges, whole cards). Round 2 of the guessing game needs better pictures. Needs this computer and the real photos. | scripts, review page | middle | The list of what still gives our cards away |
 | The quick hot glue and the slow one differ at Daycare (GLU-164, target 0.9 at every level). 26 Dec on `team/next-glue-paper`: 0.92 at the three levels above it, Daycare 0.86 (was 0.78). Left: Daycare's dots and dabs. | glue/sim/joint/falls.ts, quickMatch.test.ts | small | The photo shows what was seen while working |
 | Glue with a piece on it, near or across an edge, keeps the older bead (GLU-168); the press knows level paper only. | glue/hotSim/press.ts, over.ts | large | Pieces glued across pieces look right |
-| Knocked corners and bends are not in Standard, and the bends are faint in 3D paper (CUT-211). Off-square corners are done (CUT-222). | three/scene3d | middle | Less "too perfect" (a guessing-game reason) |
 | The better ray traced picture is not yet clearly better (RND-186). "Can you up the ray tracing quality. I'd rather spend 5-10 minutes to get something a lot better". | raytrace/photo | large | A final picture worth the wait |
-| Knocked corners were not yet compared with real worn corners (CUT-211). | three | small | Corners as worn ones are |
 | Evening photos: lens tint and colour noise never compared with real photos. A few light specks on pages in shade at Quick quality only (chance noise, checked 26 Dec; all but gone at Good). | raytrace/photo/camera.ts, wgsl.ts | small | Cleaner dark places |
 | Shapes and lettering are shaded with another grain angle than they are cut with (PAP-35). Changes how saved cards are shaded. | cut/index.ts, render/Renderer.ts | small | Paper and edge agree |
 | Videos still to look for: a fold opening, paper lifting at a corner, crumpling and smoothing out, glitter on wet glue, burning edges, light on foil. "Is there anything else where we can find YouTube videos as reference?" (frames stay on this computer). | research | middle | Better targets for the work above |

@@ -64,7 +64,7 @@ export function wornCorners(rings: readonly Ring[], seed: number, chance: number
         // (on the chord, and on the old edges by way of the tip)
         const x = pa[0] + (pb[0] - pa[0]) * t, y = pa[1] + (pb[1] - pa[1]) * t;
         const ux = t < 0.5 ? pa[0] + (c.at[0] - pa[0]) * w : c.at[0] + (pb[0] - c.at[0]) * v, uy = t < 0.5 ? pa[1] + (c.at[1] - pa[1]) * w : c.at[1] + (pb[1] - c.at[1]) * v;
-        const out = 0.1 + 0.75 * r();
+        const out = 0.25 + 0.4 * r();
         line.push([x + (ux - x) * out, y + (uy - y) * out]);
       }
       line.push(pb);
@@ -90,7 +90,7 @@ export function wornHeight(c: Worn, x: number, y: number): number {
   // (a flat face out to the tip, a tight round at the fold)
   const round = c.kind === 'bent' ? 0.07 : 0.3;
   if (t <= -round) return 0;
-  const far = Math.max(0, Math.min(1, (Math.hypot(dx, dy) / c.long - 1.8) / 0.5));
+  const far = Math.max(0, Math.min(1, c.kind === 'bent' ? (Math.hypot(dx, dy) / c.long - 1.8) / 0.5 : (Math.hypot(dx, dy) / c.long - 0.8) / 0.8));
   // (a real face is not quite flat: steepest at the fold)
   const up = t >= round ? Math.min(t, 1.05) : (t + round) ** 2 / (4 * round);
   return c.high * up * (1.25 - 0.25 * up) * (1 - far * far * (3 - 2 * far));
@@ -126,12 +126,13 @@ function wornPiece(p: BuiltPiece, o: WornOpts): BuiltPiece {
   const rings = p.rings.filter((r) => r.length > 2).map((r) => r.map(([x, y]) => [(x - p.x) / k, (y - p.y) / k] as P) as Ring);
   const wear = wornCorners(rings, hashSeed(p.seed, p.key), o.chance, (Math.min(w, h) - 2 * p.pad) / k);
   if (!wear) return p;
-  const F = new Float32Array(p.fields), albedo = new Uint8ClampedArray(p.albedo.data), plain = new Uint8ClampedArray(p.plain?.data ?? p.albedo.data), soft = new Uint8ClampedArray(plain);
+  const F = new Float32Array(p.fields), worn = new Float32Array(F.length), albedo = new Uint8ClampedArray(p.albedo.data), plain = new Uint8ClampedArray(p.plain?.data ?? p.albedo.data), soft = new Uint8ClampedArray(plain);
   const unit = unitMm(p.paper.stiffness);
   const box = (at: P, reach: number): [number, number, number, number] => [
     Math.max(0, Math.floor((at[0] - reach) * k)), Math.max(0, Math.floor((at[1] - reach) * k)),
     Math.min(w, Math.ceil((at[0] + reach) * k)), Math.min(h, Math.ceil((at[1] + reach) * k)),
   ];
+  for (let i = 0; i < w * h; i++) worn[4 * i] = F[4 * i + 3];
   for (const cut of wear.cuts) {
     const [x0, y0, x1, y1] = box(cut.at, 2.2 * cut.reach);
     for (let y = y0; y < y1; y++)
@@ -149,6 +150,7 @@ function wornPiece(p: BuiltPiece, o: WornOpts): BuiltPiece {
         const high = wornHeight(c, u, v);
         const up = Math.min(1, high / unit);
         if (up > F[q + 3]) F[q + 3] = up;
+        if (high > worn[q + 1]) worn[q + 1] = high;
         const sx = (wornHeight(c, u + step, v) - wornHeight(c, u - step, v)) / (2 * step), sy = (wornHeight(c, u, v + step) - wornHeight(c, u, v - step)) / (2 * step);
         // (a face that rises away from the lamp, towards lower right, is turned to it; a turned away one darkens more than the other brightens)
         const towards = (sx + sy) * Math.SQRT1_2;
@@ -172,7 +174,7 @@ function wornPiece(p: BuiltPiece, o: WornOpts): BuiltPiece {
   }
   const out = wear.rings.map((r) => r.map(([x, y]) => [x * k + p.x, y * k + p.y] as [number, number]) as Ring);
   return {
-    ...p, fields: F, rings: wear.cuts.length ? out : p.rings,
+    ...p, fields: F, worn, rings: wear.cuts.length ? out : p.rings,
     albedo: { width: w, height: h, data: albedo }, plain: { width: w, height: h, data: plain }, soft: { width: w, height: h, data: soft },
     version: `${p.version}:worn:${wear.corners.map((c) => `${c.kind[0]}${c.at[0].toFixed(1)},${c.at[1].toFixed(1)}`).join(';')}`,
   };
