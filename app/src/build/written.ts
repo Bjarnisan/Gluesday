@@ -63,6 +63,7 @@ export function writeJob(project: Project, layer: TextLayer, skill: number, pxPe
     scale: Math.max(0.05, layer.transform.scale),
     pxPerMm,
     paper,
+    ...(layer.written!.e === 2 ? { edge: 2 as const } : {}),
   };
 }
 

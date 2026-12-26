@@ -19,6 +19,11 @@ export interface MarkStroke {
   drawn?: boolean;
   /** A flawless line: no ragged edge. */
   clean?: boolean;
+  /**
+   * How a felt tip's line is made: 2 = a nearly smooth edge with the paper's own fine feathers, darker where it begins, turns and ends, a little
+   * transparent, and filling that goes over itself. Absent = drawn before that: it looks as it did (media.ts felt).
+   */
+  edge?: 2;
 }
 
 export interface Marks {

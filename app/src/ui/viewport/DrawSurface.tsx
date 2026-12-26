@@ -75,7 +75,7 @@ export function addStroke(points: Point[]): void {
     layer = createTextLayer(p, ' ');
     layer.name = 'Drawing';
     layer.text = '';
-    layer.written = { v: 1, tool, strokes: [] };
+    layer.written = { v: 1, tool, strokes: [], e: 2 };
     layer.transform = { ...layer.transform, x: p.canvas.widthPx / 2, y: p.canvas.heightPx / 2, rotation: 0, scale: 1 };
   }
   const inv = mat3Invert(layerMatrix(layer, null));

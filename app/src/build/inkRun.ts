@@ -23,6 +23,8 @@ export interface WriteJob {
   scale: number;
   pxPerMm: number;
   paper: PaperTypeId;
+  /** How a felt tip's line is made (MarkStroke.edge). */
+  edge?: 2;
 }
 
 /** One stroke of a free drawing. */
@@ -71,7 +73,7 @@ export function layWrite(j: WriteJob): { strokes: MarkStroke[]; box: InkResult['
   const dx = inside(text.box[0], text.box[2], (MARGIN - cx) / scale, (cardW - MARGIN - cx) / scale);
   const dy = inside(text.box[1], text.box[3], (MARGIN - cy) / scale, (cardH - MARGIN - cy) / scale);
   return {
-    strokes: text.strokes.map((s) => ({ ...s, points: s.points.map(([x, y, ...p]) => [x + dx, y + dy, ...p]) })),
+    strokes: text.strokes.map((s) => ({ ...s, ...(j.edge ? { edge: j.edge } : {}), points: s.points.map(([x, y, ...p]) => [x + dx, y + dy, ...p]) })),
     box: [text.box[0] + dx, text.box[1] + dy, text.box[2] + dx, text.box[3] + dy],
   };
 }
