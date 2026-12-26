@@ -12,15 +12,16 @@ import { foldCreases, foldMark, onPaper, onPicture, staysOpen, wornAt } from '..
 import { panel, stand, type FoldedCard, type Pages } from '../standing';
 
 const LAMP = Math.atan2(-0.4, -0.6), HC = 148, T = 0.3;
-function folded(fold: FoldKind, skill?: number) {
+function folded(fold: FoldKind, skill?: number, old = false) {
   const made = createProject({ styleId: 'cutglue' });
   made.id = 'keeps';
   if (skill !== undefined) made.pieceDefaults = { ...made.pieceDefaults, skill } as typeof made.pieceDefaults;
+  if (old) delete made.softFold;
   const project = foldCard(made, fold), shape = foldShape(project);
   const of = Object.fromEntries(PAGE_IDS.map((p) => [p, pageProject(project, p)])) as Record<PageId, typeof project>;
   const scenes = Object.fromEntries(PAGE_IDS.map((p) => [p, { sheets: [], solids: [] }])) as unknown as Pages<Scene3D>;
   const book: FoldedCard['book'] = { ...bookFrom(of, fold, scenes, null), fine: true };
-  book.mark = foldMark(shape, fold, bookSize(book).Hc, book.t);
+  book.mark = foldMark(shape, fold, bookSize(book).Hc, book.t, !!project.softFold);
   return { project, shape, card: { book, scenes, inputs: {} as FoldedCard['inputs'] } };
 }
 const spread = (v: number[]): number => { const m = v.reduce((a, b) => a + b, 0) / v.length; return Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length); };
@@ -77,6 +78,18 @@ describe('the mark of a fold', () => {
     expect(Math.abs(torn([0.014, 0.1, 0.045]) / white - 1)).toBeLessThan(0.06);
     expect(torn([0.27, 0.012, 0.016])).toBeGreaterThan(1.2 * white);
     expect(torn([0.76, 0.21, 0.33])).toBeCloseTo(white, 9);
+  });
+
+  it('a new card shows fainter wear and fewer tufts than one saved before, which keeps its fold as it was', () => {
+    const [now, was] = [false, true].map((old) => {
+      const { card, shape, project } = folded('side', 0.5, old), m = card.book.mark!, { data } = foldCreases(card.book, 'inside-left', shape);
+      let red = 0;
+      for (let i = 0; i < data.length; i += 4) red += data[i];
+      return { soft: m.soft, red, tufts: along.filter((y) => [0, 0.2, 0.4].some((s) => m.inside(0, y, s) > 0.03)).length, mark: project.softFold };
+    });
+    expect([now.mark, now.soft, was.mark, was.soft]).toEqual([1, true, undefined, false]);
+    expect(now.red).toBeLessThan(0.85 * was.red);
+    expect(now.tufts).toBeLessThan(was.tufts);
   });
 
   it('is worn most at its ends, and less where a clumsy hand did not press', () => {

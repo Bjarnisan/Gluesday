@@ -1181,6 +1181,8 @@ export interface Project {
   edgeSeen?: 1;
   /** A card made since wrinkles are folds (sheet/folds.ts): every paper on it has them. Absent = only a paper that says so itself. */
   foldedAs?: 1;
+  /** A card made since the fold of an opened card is a soft valley with only a faint worn trace (raytrace/shape/foldMark.ts). Absent = its fold looks as it did. */
+  softFold?: 1;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */

@@ -68,6 +68,8 @@ export interface FoldMark {
   valley(half: 0 | 1, along: number, s: number): number;
   /** Within about so many mm of the crease the slope of either half grows from nothing. */
   turn: number;
+  /** A card made since the fold is a soft valley (Project.softFold): the pages give over it and little of it shows as worn. */
+  soft?: boolean;
 }
 
 /** The paper of a crumpled card, page by page (page mm, y up from the top edge: 0..-H). Both faces of a panel say the same. */
@@ -101,6 +103,11 @@ const DIP_MM = 3.5;
  * The round is so much tighter (mm) than in a shut card: a wide smooth one caught the light, a pale line right in the shade.
  */
 const SOFT = 0.2, SOFT_MM = 1.2, TIGHTER = 0.58;
+/**
+ * ... but a card with the mark of its fold, half open, turns over a soft valley 1 to 2 mm wide: the round is so much wider at a right angle, and both
+ * halves come into it gently (no sharp edge in it anywhere: that is a bright or a dark line down the card). The resting half gives over GIVE_MM.
+ */
+const VALLEY_MM = 1.6, GIVE_MM = 0.5;
 /** ... and lying open so much wider, against what the fold left in the board (FoldMark.turn): both halves turn alike. */
 const WIDER = 0.9;
 /**
@@ -183,9 +190,10 @@ function swing(b: Book, pose: Pose): Map3 {
   // (tables: a moving card asks for hundreds of thousands of points a picture)
   const px = new Float64Array(count), pz = new Float64Array(count), pc = new Float64Array(count), ps = new Float64Array(count);
   const soft = b.fine ? SOFT * Math.sin(pose.theta) : 0;
-  const round = b.fine ? ROUND_MM - TIGHTER * Math.sin(pose.theta) + (b.mark ? WIDER * b.mark.turn * (pose.theta / Math.PI) ** 4 : 0) : ROUND_MM;
+  const eased = b.fine && !!b.mark?.soft;
+  const round = b.fine ? ROUND_MM - TIGHTER * Math.sin(pose.theta) + (b.mark ? WIDER * b.mark.turn * (pose.theta / Math.PI) ** 4 : 0) + (b.mark?.soft ? VALLEY_MM * Math.sin(pose.theta) : 0) : ROUND_MM;
   const angle = (s: number): number => {
-    const k = Math.min(1, s / round);
+    const k = eased ? ease(s / round) : Math.min(1, s / round);
     // (open, the sheet dips into its fold: a scored crease never irons out)
     return Math.PI - (Math.PI - pose.theta) * k + pose.lag * Math.min(1.3, s / Wc) ** 2 - (DIP * Math.exp(-s / DIP_MM) * (pose.theta / Math.PI) + soft * Math.exp(-s / SOFT_MM)) * k;
   };
@@ -242,7 +250,7 @@ function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {
   const soft = b.fine ? SOFT * Math.sin(pose.theta) : 0;
   const { mark } = b, inner = page === 'inside-left' || page === 'inside-right', half = page === 'inside-left' || page === 'front' ? 0 : 1;
   // (round only when it lies open: half open the board turns in a tight round)
-  const turn = mark ? mark.turn * open ** 4 : 0, late = (far: number): number => (turn > 1e-3 ? Math.exp(-far / turn) : 0);
+  const turn = mark ? Math.max(mark.turn * open ** 4, mark.soft && b.fine ? GIVE_MM * Math.sin(pose.theta) : 0) : 0, late = (far: number): number => (turn > 1e-3 ? Math.exp(-far / turn) : 0);
   const kept = (x: number, y: number, face: boolean): number => {
     const s = Math.max(0, runOut(b, page, x, y, b.crease)), along = alongFold(b, page, x, y);
     return (inner ? 1 : -1) * open ** 4 * mark!.valley(half, along, s) + (face ? mark!.inside(page === 'inside-left' ? 0 : 1, along, s) : 0);
@@ -268,14 +276,14 @@ function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {
     if (page === 'inside-right') {
       // the resting panel's side of the valley
       const far = Math.max(0, x - b.crease.off - askew * (y + Hc / 2)), fall = Math.exp(-far / DIP_MM) * open, near = soft && Math.exp(-far / SOFT_MM);
-      p[0] = Wc + x; p[1] = y; p[2] = t + h + DIP * DIP_MM * (flat - fall) - DIP * open * turn * (1 - late(far)) + soft * SOFT_MM * (1 - near);
-      const mx = nx - (DIP * (fall - open * late(far)) + soft * near) * nz, len = Math.sqrt(mx * mx + ny * ny + nz * nz) || 1;
+      p[0] = Wc + x; p[1] = y; p[2] = t + h + DIP * DIP_MM * (flat - fall) - DIP * open * turn * (1 - late(far)) + soft * (SOFT_MM * (1 - near) - turn * (1 - late(far)));
+      const mx = nx - (DIP * (fall - open * late(far)) + soft * (near - late(far))) * nz, len = Math.sqrt(mx * mx + ny * ny + nz * nz) || 1;
       n[0] = mx / len; n[1] = ny / len; n[2] = nz / len;
     } else if (page === 'back') {
       // (the same sheet seen from below: it rises with the valley too)
       const far = Math.max(0, Wc - x - b.crease.off - askew * (y + Hc / 2)), fall = Math.exp(-far / DIP_MM) * open, near = soft && Math.exp(-far / SOFT_MM);
-      p[0] = Wc + (Wc - x); p[1] = y; p[2] = -h + DIP * DIP_MM * (flat - fall) - DIP * open * turn * (1 - late(far)) + soft * SOFT_MM * (1 - near);
-      const mx = -nx + (DIP * (fall - open * late(far)) + soft * near) * nz, len = Math.sqrt(mx * mx + ny * ny + nz * nz) || 1;
+      p[0] = Wc + (Wc - x); p[1] = y; p[2] = -h + DIP * DIP_MM * (flat - fall) - DIP * open * turn * (1 - late(far)) + soft * (SOFT_MM * (1 - near) - turn * (1 - late(far)));
+      const mx = -nx + (DIP * (fall - open * late(far)) + soft * (near - late(far))) * nz, len = Math.sqrt(mx * mx + ny * ny + nz * nz) || 1;
       n[0] = mx / len; n[1] = ny / len; n[2] = -nz / len;
     } else {
       // the swinging panel: inside left lies face up on it, the front face down under it
