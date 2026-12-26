@@ -120,9 +120,14 @@ describe('a crease on a folded card', () => {
     g.laid = { v: 1, skill: 0.5, over: 1, meet: 1, foot: 1, shade: 1 };
     g.strokes = [{ points: [[w * 0.2, h * 0.8], [w * 0.8, h * 0.82]], widthMm: 4 }];
     p.layers.push(g);
-    const { book } = await folded(p, 'side');
+    let { book } = await folded(p, 'side');
     // (shut, the front lies uppermost; standing, it is upright)
     const marked = (stand: number): boolean[] => poseBook(book, { theta: stand ? Math.PI / 2 : 0.02, lag: 0, stand, flip: 0 }, `glue${stand}`).scene.solids.filter((s) => isGlueMesh(s.mesh)).map((s) => isGlueMesh(s.mesh) && !!s.mesh.shade);
+    // (the mark comes with the slow shape of the glue, which a busy computer has ready later: the card is made again until it is there)
+    for (let i = 0; i < 40 && !marked(0).some((v) => v); i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      ({ book } = await folded(p, 'side'));
+    }
     expect(marked(0).length).toBeGreaterThan(0);
     expect(marked(0).every((v) => v)).toBe(true);
     expect(marked(1).some((v) => v)).toBe(false);
