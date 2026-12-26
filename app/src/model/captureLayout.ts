@@ -133,11 +133,11 @@ export function captureLayout(cv: CaptureProjectView['canvas'], f: Finish, c: Ca
   const W = cv.widthPx;
   const H = cv.heightPx;
   // (`beyond`, model/cardShapes.ts beyondCard: the card has a shape, or pieces stick out of it this far)
-  const over = beyond?.px ?? 0;
-  const card: Rect = [-over, -over, W + over, H + over];
   // (nothing but a torn or fancy edge: where a look needs a full picture the card stays its rectangle, rather than a ragged dark rim)
   const s = captureSurround(f, c), around = beyond ? aroundShape(s, c) : s;
   const surround = beyond?.edge && (s !== 'none' || around === 'black') ? s : around;
+  const over = beyond?.edge && surround === 'none' ? 0 : (beyond?.px ?? 0);
+  const card: Rect = [-over, -over, W + over, H + over];
   if (framingOf(c) === 'frame') {
     const r = fitAspect(card, frameAspect(c), FRAME_MARGIN);
     return { framing: 'frame', sceneRect: r, frameRect: r, imageRect: r, surround: surround === 'none' || surround === 'cut' ? 'black' : surround, border: null, presentAs: 'screen' };

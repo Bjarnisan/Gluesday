@@ -37,6 +37,7 @@ vi.mock('../../../state/store', async (importOriginal) => {
 
 import { useStore } from '../../../state/store';
 import { createProject } from '../../../model/factory';
+import { captureFor, withCapture } from '../../../model/capture';
 import { getStyle } from '../../../model/styles';
 import { StylePanel, cardDiffersFromStyle, sameJson } from '../StylePanel';
 
@@ -69,17 +70,27 @@ describe('Style › The card (P23-P26)', () => {
     expect(h).toMatch(/>Wrinkles<\/span><span class="pk-slider-value">\d+%</);
   });
 
-  it('the card edge says when it can show; a non-clean edge without a table gets a note', () => {
+  it('the card edge says when it can show; a non-clean edge that is not seen gets a note', () => {
+    const html = () => unescape(renderToStaticMarkup(<LevelOverride level="all"><StylePanel /></LevelOverride>));
     useStore.getState().updateProject((d) => void (d.finish = { ...d.finish, showSurface: false }));
-    let h = unescape(renderToStaticMarkup(<LevelOverride level="all"><StylePanel /></LevelOverride>));
-    expect(h).toContain('Shows only when the card lies on the table or the scanner bed');
-    expect(h).not.toContain('sp-edge-note');
     useStore.getState().updateProject((d) => void (d.background.edge = 'torn'));
-    h = unescape(renderToStaticMarkup(<LevelOverride level="all"><StylePanel /></LevelOverride>));
-    expect(h).toContain('sp-edge-note');
+    let h = html();
+    // (a new card shows its edge without a table: Project.edgeSeen)
+    expect(h).toContain('title="How the card itself was cut"');
+    expect(h).not.toContain('sp-edge-note');
+    // a card from before is drawn as it was, and can be told to show it
+    useStore.getState().updateProject((d) => void delete d.edgeSeen);
+    h = html();
     expect(h).toContain('Not visible now');
+    expect(h).toContain('Show the edge without a table');
+    // a video camera's picture is full: there only a table shows the edge
+    useStore.getState().updateProject((d) => void ((d.edgeSeen = 1), (d.finish = withCapture(d.finish, captureFor('vhs')))));
+    h = html();
+    expect(h).toContain('Shows only when the card lies on the table or the scanner bed');
+    expect(h).toContain('Not visible now');
+    expect(h).not.toContain('Show the edge without a table');
     useStore.getState().updateProject((d) => void (d.finish = { ...d.finish, showSurface: true }));
-    h = unescape(renderToStaticMarkup(<LevelOverride level="all"><StylePanel /></LevelOverride>));
+    h = html();
     expect(h).toContain('title="How the card itself was cut"');
     expect(h).not.toContain('sp-edge-note');
   });

@@ -38,6 +38,9 @@ describe.each(files)('%s', (file) => {
     expect(up.warnings).toEqual([]);
     expect(lost(JSON.parse(strFromU8(raw[PROJECT_JSON])), up.project)).toEqual([]);
   });
+  it('keeps its look: no mark of a new card is added', () => {
+    expect([up.project.edgeSeen, up.project.burnedAs]).toEqual([(JSON.parse(strFromU8(raw[PROJECT_JSON])) as Project).edgeSeen, (JSON.parse(strFromU8(raw[PROJECT_JSON])) as Project).burnedAs]);
+  });
   it('has all its pictures', () => {
     for (const id of referencedAssetIds(up.project)) expect(up.assets.get(id)?.bytes.length, id).toBeGreaterThan(0);
   });

@@ -262,12 +262,12 @@ function halfSize(l: Layer, pxPerMm: number): Vec2 {
 const STEPS = [0.08, 0.16, 0.28, 0.45] as const;
 
 /** The box (px) around the card (its rectangle, or `card`: the box of its shape) and everything that sticks out of it. */
-export function boxPx(p: Laid, card?: readonly [number, number, number, number]): [number, number, number, number] {
+export function boxPx(p: Laid, card?: readonly [number, number, number, number], every = false): [number, number, number, number] {
   const { widthPx: W, heightPx: H, dpi } = p.canvas, box: [number, number, number, number] = card ? [...card] : [0, 0, W, H];
   if (!p.background || !p.layers) return box;
   const shown = groupIndex(p);
   for (const l of p.layers) {
-    if (!shown.visible(l) || l.behind || !sticksOut({ background: p.background }, l)) continue;
+    if (!shown.visible(l) || l.behind || !(every ? canStickOut(l) : sticksOut({ background: p.background }, l))) continue;
     const [w, h] = halfSize(l, dpi / 25.4), c = Math.abs(Math.cos(l.transform.rotation)), s = Math.abs(Math.sin(l.transform.rotation));
     const hx = w * c + h * s, hy = w * s + h * c, { x, y } = l.transform;
     box[0] = Math.min(box[0], x - hx); box[1] = Math.min(box[1], y - hy); box[2] = Math.max(box[2], x + hx); box[3] = Math.max(box[3], y + hy);
@@ -292,6 +292,15 @@ export function stickOutPx(p: Laid): number {
   return Math.round(short * (STEPS.find((v) => v >= need) ?? STEPS[STEPS.length - 1]));
 }
 
+/** How far (mm) past the card's rectangle a piece may tear on its own line (build/ownTear.ts), with its hairs. */
+const OWN_TEAR_MM = 2.5;
+/** The room (px) that needs, on a torn card with something across its edge and no room of its own yet: else the picture would cut it straight. */
+function tornRoom(p: Laid): number {
+  if (p.background?.edge !== 'torn') return 0;
+  const { widthPx: W, heightPx: H, dpi } = p.canvas, b = boxPx(p, undefined, true);
+  return b[0] < 0 || b[1] < 0 || b[2] > W || b[3] > H ? Math.round((OWN_TEAR_MM * dpi) / 25.4) : 0;
+}
+
 type Laid = { canvas: Pick<Project['canvas'], 'widthPx' | 'heightPx' | 'dpi'> } & Partial<Pick<Project, 'background' | 'layers' | 'groups' | 'opening' | 'edgeSeen'>>;
 const rooms = new WeakMap<readonly Layer[], { bg: Background; canvas: Laid['canvas']; groups: Laid['groups']; seen: Laid['edgeSeen']; room: Beyond | undefined }>();
 /** `edge`: nothing but the card's edge itself asks for it (no shape, nothing sticking out). */
@@ -309,7 +318,7 @@ export function beyondCard(p: Laid): Beyond | undefined {
   if (!layers) return bg.shape ? { px: 0 } : ownEdge(p) ? { px: 0, edge: true } : undefined;
   const had = rooms.get(layers);
   if (had && had.bg === bg && had.canvas === canvas && had.groups === p.groups && had.seen === p.edgeSeen) return had.room;
-  const px = stickOutPx(p), room: Beyond | undefined = bg.shape || px > 0 ? { px } : ownEdge(p) ? { px, edge: true } : undefined;
+  const px = stickOutPx(p), room: Beyond | undefined = bg.shape || px > 0 ? { px } : ownEdge(p) ? { px: tornRoom(p), edge: true } : undefined;
   rooms.set(layers, { bg, canvas, groups: p.groups, seen: p.edgeSeen, room });
   return room;
 }

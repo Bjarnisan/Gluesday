@@ -234,7 +234,7 @@ function BackgroundSection(props: { project: Project }) {
       {!edgeShows && bg.edge !== 'clean' && (couldShow ? (
         // (a card from before: drawn as it was saved)
         <p className="pp-desc sp-edge-note">
-          This card was made when the edge showed only on a table, and it is drawn as it was.{' '}
+          Not visible now: this card is from when an edge showed only on a table, and it is drawn as it was.{' '}
           <Button size="sm" variant="plain" onClick={() => edit((d) => void (d.edgeSeen = 1), 'Show the card edge')}>Show the edge without a table</Button>
         </p>
       ) : (
