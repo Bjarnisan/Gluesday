@@ -33,7 +33,7 @@ def main() -> int:
 
     # only what this computer will use: "sam2" and "birefnet" mean the small ones without a CUDA graphics card
     # (hub.wanted; CCC_AI_SIZE=large|small overrides)
-    keys = list(dict.fromkeys(hub.wanted(k) for k in (args.models or DEFAULT)))
+    keys = list(dict.fromkeys(k2 for k in (args.models or DEFAULT) for k2 in hub.wanted_all(k)))
     if args.with_sam3 and "sam3" not in keys:
         keys.append("sam3")
 

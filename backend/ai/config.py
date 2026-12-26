@@ -52,6 +52,9 @@ class ModelSpec:
     gated: bool = False
     purpose: str = ""
     extra: dict = field(default_factory=dict)
+    # Not on Hugging Face: a zip at this address, checked against sha256, of which only `allow` is unpacked
+    url: str = ""
+    sha256: str = ""
 
 
 # All repos are the publishers' official repos. Revisions pinned to the commits verified on 2026-12-17 (sam3: 12-22).
@@ -75,6 +78,20 @@ MODELS: dict[str, ModelSpec] = {
         licence="Apache-2.0",
         size_gb=0.16,
         purpose="interactive segmentation on the processor (SAM 2.1 tiny)",
+    ),
+    # Qualcomm's prepared 8-bit SAM 2.1 tiny (built from Meta's weights): its picture part opens a photo in ~0.4 s on a
+    # processor (0.05 s on a Snapdragon NPU) instead of ~2.5 s; SAM 2.1 tiny's own picture part follows in the background
+    # and its click part answers every click (segment.py). An ONNX graph runs no Python. Only with onnxruntime installed.
+    "sam2_q8": ModelSpec(
+        key="sam2_q8",
+        repo="qualcomm/sam2-onnx-w8a8 (Qualcomm AI Hub)",
+        revision="v0.70.0",
+        allow=("metadata.json", "encoder_onnx/encoder.onnx", "encoder_onnx/encoder.data"),
+        licence="Apache-2.0",
+        size_gb=0.094,
+        purpose="opening a photo quickly on the processor or NPU (SAM 2.1 tiny picture part, 8-bit)",
+        url="https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/sam2/releases/v0.70.0/sam2-onnx-w8a8.zip",
+        sha256="fdd7c30e93fdff84327a4d3ee121aa951569fe5ee9f8c08b0939cd47716e56a4",
     ),
     "sam3": ModelSpec(
         key="sam3",
