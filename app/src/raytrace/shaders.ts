@@ -32,7 +32,7 @@ import { CLEAR_DIMS, CLEAR_MEET } from './matter/clear';
 import { NEEDS, only, type Need } from './photo/needs';
 import { PHOTO_CAMERA, PHOTO_LAMP, PHOTO_SHADES, PHOTO_SKY, PHOTO_WGSL, SLOPE_WGSL, WIDE_FIT } from './photo/wgsl';
 import type { Quality } from './quality';
-import { SEARCH_WGSL } from './search';
+import { searchWgsl, type Way } from './search';
 import { SURFACE_WGSL } from './surface';
 
 export const MATERIAL_FLOATS = 72;
@@ -65,7 +65,7 @@ const FADES = `if (b == 0u && P.tilted > 0.5 && p.z < 1.0) {
         L += thr * f * ${ROUND_IT} / P.exposure; thr *= 1.0 - f;
       }`;
 
-export function traceWgsl(quality: Quality, needs: ReadonlySet<Need> = new Set(NEEDS)): string {
+export function traceWgsl(quality: Quality, needs: ReadonlySet<Need> = new Set(NEEDS), way: Way = 'new'): string {
   const photo = (wgsl: string): string => (quality === 'photo' ? wgsl : '');
   const plain = (wgsl: string): string => (quality === 'photo' ? '' : wgsl);
   const v = quality === 'photo' ? 'var' : 'let'; // (in a photo light comes out of the paper somewhere else than it went in)
@@ -85,7 +85,7 @@ struct Mat { color: vec3f, transmit: f32, uv: vec4f, layer: i32, thickness: f32,
 struct Light { center: vec3f, power: f32, u: vec3f, area: f32, v: vec3f, kind: f32, dir: vec3f, p1: f32, rad: vec3f, p2: f32 };   // (p1: shape of a lamp of a photo)
 struct Scene { lights: array<Light, ${MAX_LIGHTS}>, sh: array<vec4f, 9>, mats: array<Mat> };
 
-@group(0) @binding(1) var<storage, read> nodes: array<vec4u>;   // 4 a node, wide.ts
+@group(0) @binding(1) var<storage, read> nodes: array<vec4u>;   // 4 a node, wide.ts (the old way: bvh.ts)
 @group(0) @binding(2) var<storage, read> tris: array<Tri>;
 @group(0) @binding(3) var<storage, read> attrs: array<Attr>;
 @group(0) @binding(4) var<storage, read> scn: Scene;
@@ -154,7 +154,7 @@ ${photo(CLEAR_DIMS)}  if ((*m).relief.x > 1.5) { return vec4f(0.0, 0.0, 0.0, (*m
   if (any(q < vec2f(0.0)) || any(q > vec2f(1.0))) { return vec4f(0.0); }
   return textureSampleLevel(atlas, samp, (*m).uv.xy + q * (*m).uv.zw, (*m).layer, 0.0);
 }
-${SEARCH_WGSL}
+${searchWgsl(way)}
 // ---- room and lamps ----
 fn envL(d: vec3f) -> vec3f {
   if ((P.flags & F_SH) != 0u) {

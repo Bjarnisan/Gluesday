@@ -26,20 +26,20 @@ export interface Wide {
 }
 
 /** Entries the walk in shaders.ts has room for. */
-export const STACK = 32;
+export const STACK = 48;
 const BINS = 16, LEAF = 2, MAX_LEAF = 8;
 /** What a step down the tree costs against testing one triangle. */
 const STEP = 1;
 /** Boxes are this much larger than what is in them, mm: more than a sum of 32-bit floats is ever wrong by, on a table 2 m wide. */
 const PAD = 1e-3;
 /** Slope that `lean` = 127 stands for. */
-export const LEAN = 4;
-/** Faces steeper than this are cut sides. */
-const SIDE = 1.5;
+export const LEAN = 2;
+/** Faces steeper than this go with the cut sides. (Measured on five cards, triangles and nodes a ray fetches: at 1.5 a tenth to a third more, at 0.02 a tenth.) */
+const SIDE = 0.1;
 
 /** `verts`: 9 floats per triangle, turned so that cross(b - a, c - a) points outward. */
 export function buildWide(verts: Float32Array, count: number): Wide {
-  for (let depth = 40; ; depth = Math.floor(depth * 0.7)) {
+  for (let depth = 40; ; depth--) {
     const w = attempt(verts, count, depth);
     if (w.stack <= STACK || depth < 4) return w;
   }
@@ -111,10 +111,12 @@ function attempt(verts: Float32Array, count: number, sahDepth: number): Wide {
       if (!(ext > 0)) continue;
       const k = (BINS * 0.99999) / ext;
       binN.fill(0);
-      for (let b = 0; b < BINS * 6; b += 6) { binB[b] = binB[b + 1] = binB[b + 2] = Infinity; binB[b + 3] = binB[b + 4] = binB[b + 5] = -Infinity; }
       for (let i = s; i < e; i++) {
         const q = order[i] * 3, b = Math.floor((lo[q + ax] + hi[q + ax] - from) * k), r = b * 6;
-        binN[b]++;
+        if (binN[b]++ === 0) {
+          (binB[r] = lo[q]), (binB[r + 1] = lo[q + 1]), (binB[r + 2] = lo[q + 2]), (binB[r + 3] = hi[q]), (binB[r + 4] = hi[q + 1]), (binB[r + 5] = hi[q + 2]);
+          continue;
+        }
         if (lo[q] < binB[r]) binB[r] = lo[q];
         if (lo[q + 1] < binB[r + 1]) binB[r + 1] = lo[q + 1];
         if (lo[q + 2] < binB[r + 2]) binB[r + 2] = lo[q + 2];
@@ -123,14 +125,16 @@ function attempt(verts: Float32Array, count: number, sahDepth: number): Wide {
         if (hi[q + 2] > binB[r + 5]) binB[r + 5] = hi[q + 2];
       }
       clear();
-      let nr = 0;
-      for (let b = BINS - 1; b > 0; b--) { grow(b); nr += binN[b]; rightA[b] = nr ? areaOf(acc, 0) * nr : Infinity; }
+      let nr = 0, last = Infinity;
+      // (a bin with nothing in it changes nothing)
+      for (let b = BINS - 1; b > 0; b--) { if (binN[b]) { grow(b); nr += binN[b]; last = areaOf(acc, 0) * nr; } rightA[b] = last; }
       clear();
       let nl = 0;
       for (let b = 0; b < BINS - 1; b++) {
+        if (!binN[b]) continue;
         grow(b);
         nl += binN[b];
-        if (!nl || nl === n) continue;
+        if (nl === n) continue;
         const cost = areaOf(acc, 0) * nl + rightA[b + 1];
         if (cost < best) (best = cost), (axis = ax), (at = b);
       }

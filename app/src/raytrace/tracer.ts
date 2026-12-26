@@ -23,6 +23,7 @@ import { photoMaterial } from './matter/table';
 import { missing, NEEDS, type Need } from './photo/needs';
 import { Pieces } from './photo/pieces';
 import type { Quality } from './quality';
+import type { Way } from './search';
 import { denoiseWgsl, LIGHT_FLOATS, MATERIAL_FLOATS, MAX_LIGHTS, PARAMS_BYTES, PRESENT_WGSL, traceWgsl } from './shaders';
 
 export interface TraceOptions {
@@ -102,6 +103,8 @@ export async function webgpuProblem(): Promise<string | null> {
 }
 
 export class RayTracer {
+  /** The speed test (raytest/) sees here what every tracer is given. */
+  static watch: ((scene: RtScene, opts: Partial<TraceOptions>, needs: ReadonlySet<Need>) => void) | null = null;
   /** Samples per pixel in the picture so far. */
   samples = 0;
   stats: UploadStats | null = null;
@@ -153,6 +156,7 @@ export class RayTracer {
     readonly quality: Quality,
     /** Photo: what its shader knows. */
     private readonly needs: ReadonlySet<Need>,
+    private readonly way: Way,
   ) {
     if (quality === 'photo') {
       this.matter = new PhotoMatter(device);
@@ -169,8 +173,8 @@ export class RayTracer {
     });
   }
 
-  /** `needs`: what the photo's shader must know (photo/needs.ts); a card that needs more is another tracer. */
-  static async create(quality: Quality = 'live', needs: ReadonlySet<Need> = new Set(NEEDS)): Promise<RayTracer> {
+  /** `needs`: what the photo's shader must know (photo/needs.ts); a card that needs more is another tracer. `way`: search.ts. */
+  static async create(quality: Quality = 'live', needs: ReadonlySet<Need> = new Set(NEEDS), way: Way = 'new'): Promise<RayTracer> {
     const problem = await webgpuProblem();
     if (problem) throw new RayTraceUnavailable(problem);
     const adapter = (await navigator.gpu.requestAdapter())!;
@@ -186,7 +190,7 @@ export class RayTracer {
       if (bad.length) throw new Error(`${label}: ${bad.map((x) => `${x.lineNum}:${x.linePos} ${x.message}`).join('\n')}`);
       return m;
     };
-    const [t, d, p] = await Promise.all([mod(traceWgsl(quality, needs), 'trace'), mod(denoiseWgsl(quality), 'denoise'), mod(quality === 'photo' ? PHOTO_PRESENT_WGSL : PRESENT_WGSL, 'present')]);
+    const [t, d, p] = await Promise.all([mod(traceWgsl(quality, needs, way), 'trace'), mod(denoiseWgsl(quality), 'denoise'), mod(quality === 'photo' ? PHOTO_PRESENT_WGSL : PRESENT_WGSL, 'present')]);
     const [tp, dp, pp] = await Promise.all([
       device.createComputePipelineAsync({ layout: 'auto', compute: { module: t, entryPoint: 'main' } }),
       device.createComputePipelineAsync({ layout: 'auto', compute: { module: d, entryPoint: 'main' } }),
@@ -194,19 +198,20 @@ export class RayTracer {
     ]);
     await Promise.all([textures, smoothedReady()]);
     const i = adapter.info;
-    return new RayTracer(device, [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' '), tp, dp, pp, device.createSampler({ magFilter: 'linear', minFilter: 'linear' }), quality, needs);
+    return new RayTracer(device, [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' '), tp, dp, pp, device.createSampler({ magFilter: 'linear', minFilter: 'linear' }), quality, needs, way);
   }
 
   /** Uploads the scene and restarts. `ready`: what of it was made beforehand, off the main thread or bit by bit. */
   setScene(scene: RtScene, width: number, height: number, opts: Partial<TraceOptions> = {}, ready: { sheets?: PackedSheets; pictures?: Pictures } = {}): UploadStats {
     const dev = this.device;
     const t0 = performance.now();
+    RayTracer.watch?.(scene, opts, this.needs);
     if (scene.lights.length + (scene.rigLights?.length ?? 0) > MAX_LIGHTS) throw new Error(`At most ${MAX_LIGHTS} lamps`);
     const lacks = this.quality === 'photo' ? missing(this.needs, scene.materials) : [];
     if (lacks.length) throw new Error(`This shader was built without: ${lacks.join(', ')}`); // (never a picture with something left out)
     this.sceneRes.forEach((r) => r.destroy());
     this.sceneRes = [];
-    const p = ready.sheets ?? packSheets(scene.meshes, sheetFlags(scene.materials));
+    const p = ready.sheets ?? packSheets(scene.meshes, sheetFlags(scene.materials), this.way);
 
     const store = (data: ArrayBuffer | Float32Array<ArrayBuffer>): GPUBuffer => {
       const b = this.store(data);

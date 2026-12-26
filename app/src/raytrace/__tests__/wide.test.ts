@@ -103,7 +103,7 @@ const ray = (r: () => number): [V3, V3] => {
 };
 
 describe('the tree of four', () => {
-  it.each([[1, 12], [2, 40], [3, 150]])('finds what testing every face finds (pile %i)', (seed, sheets) => {
+  it.each([[1, 20], [2, 40], [3, 150]])('finds what testing every face finds (pile %i)', (seed, sheets) => {
     const v = pile(seed, sheets), n = v.length / 9, w = buildWide(v, n), rank = ranks(v, n), r = rng(seed + 100);
     let met = 0;
     for (let k = 0; k < 1500; k++) {
@@ -127,10 +127,12 @@ describe('the tree of four', () => {
   });
 
   it('holds every face once, and never more on the stack than the shader has room for', () => {
-    for (const [seed, sheets] of [[5, 300], [6, 1]]) {
+    for (const [seed, sheets] of [[5, 300], [6, 1], [8, 3000]]) {
       const v = pile(seed, sheets), n = v.length / 9, w = buildWide(v, n);
       expect([...w.order].sort((a, b) => a - b)).toEqual(Array.from({ length: n }, (_, i) => i));
       expect(w.stack).toBeLessThanOrEqual(STACK);
+      // (a tree that was cut short to fit the stack is ten times slower and looks no different)
+      expect(w.nodeCount).toBeGreaterThanOrEqual(n / 8);
     }
     // (all on one line, growing: the worst there is for a tree)
     const v = new Float32Array(2000 * 9);

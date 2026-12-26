@@ -3,6 +3,7 @@
  * card in here: a photo has it done by a worker (photo/heavy.ts), the live view does it on the spot.
  */
 import { buildBvh } from './bvh';
+import type { Way } from './search';
 import { buildWide } from './wide';
 import { flatten, type FlatScene, type RtMesh, type RtScene } from './scene';
 
@@ -36,14 +37,15 @@ export function turnOutward(f: FlatScene): void {
 }
 
 /** `flags`: what is added to the material number of every triangle, by material. */
-export function packSheets(meshes: RtMesh[], flags: ArrayLike<number>): PackedSheets {
+export function packSheets(meshes: RtMesh[], flags: ArrayLike<number>, way: Way = 'new'): PackedSheets {
   const t0 = performance.now();
   const flat = flatten({ meshes } as RtScene); // (it reads nothing else)
   const t1 = performance.now();
-  const old = buildBvh(flat.verts, flat.count).order, rank = new Uint32Array(flat.count);
-  for (let i = 0; i < flat.count; i++) rank[old[i]] = i;
+  // (which of two faces at the very same height counts goes by the order of the older tree, so that every card looks as it did)
+  const two = buildBvh(flat.verts, flat.count, way === 'new'), rank = new Uint32Array(flat.count);
+  for (let i = 0; i < flat.count; i++) rank[two.order[i]] = i;
   turnOutward(flat);
-  const bvh = buildWide(flat.verts, flat.count);
+  const bvh = way === 'new' ? buildWide(flat.verts, flat.count) : two;
   const t2 = performance.now();
 
   const tris = new Float32Array(Math.max(1, flat.count) * 12);
@@ -71,5 +73,5 @@ export function packSheets(meshes: RtMesh[], flags: ArrayLike<number>): PackedSh
   }
   let topMm = 1;
   for (let i = 2; i < flat.verts.length; i += 3) if (flat.verts[i] > topMm) topMm = flat.verts[i];
-  return { nodes: bvh.nodes.buffer, tris, attrs, count: flat.count, nodeCount: bvh.nodeCount, depth: bvh.depth, topMm, flattenMs: t1 - t0, bvhMs: t2 - t1 };
+  return { nodes: bvh.nodes instanceof ArrayBuffer ? bvh.nodes : bvh.nodes.buffer, tris, attrs, count: flat.count, nodeCount: bvh.nodeCount, depth: bvh.depth, topMm, flattenMs: t1 - t0, bvhMs: t2 - t1 };
 }
