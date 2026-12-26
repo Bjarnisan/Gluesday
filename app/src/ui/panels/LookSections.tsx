@@ -19,7 +19,7 @@ import { GLUE_TYPES, getGlueType } from '../../model/glues';
 import { getStyle } from '../../model/styles';
 import { defaultPressing } from '../../glue/contact';
 import { formatSkill, skillName, SKILL_END_NAMES, SKILL_LADDER, SKILL_WORDS } from '../../model/skill';
-import { Button, ChoiceChips, ColorSwatch, Select, Slider, type IconName } from '../kit';
+import { Button, ChoiceChips, ColorSwatch, Select, Slider } from '../kit';
 import { ovrLabel, Section, Stops } from './controls';
 import { customNowStatus, defaultValueName, followAgainStatus, isNoopPick, type FollowChoice } from './defaultsText';
 import { FollowRow } from './FollowRow';
@@ -33,26 +33,7 @@ import { DOT_PITCH_MAX_MM, DOT_PITCH_MIN_MM, DOT_STEP_MM, dotLpiForPitch, dotPit
 /** The skill ladder's stops under the Skill slider: the full level names (never the short chip text). */
 export const SKILL_STOPS = SKILL_LADDER.map((s) => ({ label: s.name, value: s.value, hint: `${s.name}: ${s.description}` }));
 
-const CUT_ICON: Record<CutToolId, IconName> = {
-  scissors: 'scissors',
-  knife: 'knife',
-  torn: 'torn',
-  burned: 'flame',
-  folded: 'fold',
-  pinking: 'pinking',
-  deckle: 'deckle',
-  laser: 'laser',
-};
-const CUT_SHORT: Record<CutToolId, string> = {
-  scissors: 'Scissors',
-  knife: 'Knife',
-  torn: 'Torn',
-  burned: 'Burned',
-  folded: 'Folded',
-  pinking: 'Pinking',
-  deckle: 'Deckle',
-  laser: 'Laser',
-};
+import { CUT_ICON, CUT_SHORT } from './cutToolLooks';
 
 
 const PAPER_SHORT: Record<PaperTypeId, string> = {

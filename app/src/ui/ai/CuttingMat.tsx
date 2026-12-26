@@ -11,6 +11,7 @@ import { LevelScope } from '../level/LevelScope';
 import { MoreSettings } from '../level/MoreSettings';
 import { Setting } from '../level/Setting';
 import { Button, ChoiceChips, Dialog, IconButton, Panel, Select, Slider, Spinner, TextInput, Toggle, type IconName } from '../kit';
+import { CUT_ICON, CUT_SHORT } from '../panels/cutToolLooks';
 import type { CutToolId, ImageLayer, PaperTypeId, PieceLook } from '../../model/types';
 import { CUT_TOOLS, getCutTool, formatMarginMm, MARGIN_MAX_MM, MARGIN_MIN_MM, marginValueText } from '../../model/cutTools';
 import { formatSkill, SKILL_LADDER } from '../../model/skill';
@@ -76,27 +77,7 @@ interface MatArgs {
 /** Largest brush, for the slider and the ] key alike. */
 const BRUSH_MAX_PX = 300;
 
-const TOOL_ICONS: Record<CutToolId, IconName> = {
-  scissors: 'scissors',
-  knife: 'knife',
-  torn: 'torn',
-  burned: 'flame',
-  folded: 'fold',
-  pinking: 'pinking',
-  deckle: 'deckle',
-  laser: 'laser',
-};
 
-const SHORT_TOOL: Record<CutToolId, string> = {
-  scissors: 'Scissors',
-  knife: 'Knife',
-  torn: 'Torn',
-  burned: 'Burned',
-  folded: 'Folded',
-  pinking: 'Pinking',
-  deckle: 'Deckle',
-  laser: 'Laser',
-};
 
 /**
  * Simple shows AI select, Brush and Eraser (docs/SIMPLE_INTERFACE.md section 7); the others are behind the strip's chip, and the
@@ -1374,7 +1355,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
                   onChange={(t) => {
                     setMat((m) => ({ ...m, tool: t, marginMm: marginTouched.current ? m.marginMm : getCutTool(t).defaultMarginMm }));
                   }}
-                  options={CUT_TOOLS.map((t) => ({ value: t.id, label: SHORT_TOOL[t.id], hint: t.description, icon: TOOL_ICONS[t.id] }))}
+                  options={CUT_TOOLS.map((t) => ({ value: t.id, label: CUT_SHORT[t.id], hint: t.description, icon: CUT_ICON[t.id] }))}
                 />
                 </Setting>
               </div>

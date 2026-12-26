@@ -1,8 +1,8 @@
 # A card made from one photo
 
-File > "Make a card from a photo…" (also a button in the New card window). You give one photo. The program prints it on a new card, cuts parts
-out of a second print of the same photo and glues them back where they were. The window has two sliders: **Cut-outs** (how many) and
-**Skill** (the same ladder as everywhere, from Daycare to God-like).
+File > "Make a card from a photo…" (also a button in the New card window). You give one photo. The program takes it apart from the front to the
+back, rips each part out of a print of it and glues them on again, the farthest first, on a card that shows what was behind them all. The window has two sliders, **Cut-outs** (how many) and
+**Skill** (the same ladder as everywhere, from Daycare to God-like), and a choice of how the pieces are cut out (ripped to start with).
 
 The owner's words (26 Dec 2026): "I give you a photo, then you use segmentation to select differnent parts of the card that are cut out and
 placed back on the photo. I want you to really think about how to solve this. Which parts should be cut out and which not to cut out. Maybe use
@@ -16,6 +16,7 @@ another for quality/skill".
 | Find | `backend/ai/parts.py`, `POST /api/segment/parts` | Finds everything that could be cut out: a grid of points over the photo (SAM 2.1) and a list of words (Grounding DINO: person, dog, snowman, gift box, tree …). At most 80 outlines, each with a word (or none) and how sure it is. The main subject comes from the matting model. No new models. |
 | Choose | `app/src/parts/score.ts` | Gives every part a score and puts them in the order they are cut out. Pure code, no AI. |
 | Order | `app/src/parts/order.ts` | Decides which piece is glued first (the farthest) and which last (the nearest). |
+| Take apart | `app/src/parts/apart.ts`, `POST /api/peel` (`backend/ai/peel.py`, `fill.py`) | Takes the pieces out of the photo from the front to the back and fills in what was behind each, so every piece is whole. |
 | Make | `app/src/parts/makeCard.ts` | Makes the card. It can be edited like any other. |
 
 ## What is worth cutting out
@@ -28,13 +29,16 @@ A part's score is a product, so one bad mark is enough to keep it off the card:
 - **Whole.** What runs out over the photo's border is worth less: its straight side looks wrong.
 - **Cuttable.** Thin twigs and loose scraps count against it.
 - **Edge.** The outline should follow a clear edge in the photo.
+- **Overlap.** The owner: "Overlap is super important when determining priority of cutting something out". A part that stands before or behind
+  something else worth cutting out scores up to 30 % more, and up to 60 % more again once that other one is taken: layers are what makes the card
+  look built. Its notches count only half against it, since it is cut out whole.
 
 Never cut out: a face, an ear or a hand of somebody who is cut out; a blurred patch of background; a wall, floor or sky; one outline round two
 people when both were found by themselves. Allowed on top of another piece: a hat or scarf on its wearer, a present in front of a tree, and a
 large plain part such as the hair or a jumper (a second layer, as in 3D decoupage).
 
-**The slider only ever adds.** The next part is the best of what is left, given what was taken: one more of the same is worth a little less, and so
-is a piece that would lie edge to edge with others like a jigsaw puzzle. A card with eight pieces therefore holds the card with five. A new card
+**The slider only ever adds.** The next part is the best of what is left, given what was taken: one more of the same is worth a little less, and
+one that lies on or under a piece that is taken is worth more. A card with eight pieces therefore holds the card with five. A new card
 starts with what is clearly worth it: 1 to 8 pieces. Parts can also be clicked on and off, on the photo or in the row under the sliders.
 
 ## Which piece lies on top
@@ -43,7 +47,45 @@ Two pieces that touch are compared, by the first of these that says anything:
 
 1. One lies inside the other: it is on top.
 2. With a depth map: the nearer side of the line they share is on top. (There is no depth model in the program yet; the code is ready for one.)
-3. The piece whose outline goes on round, where the other has a bite out of it, is in front. So is the one that stands lower in the photo.
+3. One lies across the other and leaves it in two pieces: it is in front (a child's arm across a snowman).
+4. The one that fills a deep bite in the other is in front, and so is the one that stands lower in the photo. A shallow bite says nothing: an arm
+   held out makes one too.
+
+Checked on 24 pairs in seven photos where a person can tell: 21 right, none wrong, and three that say nothing because the two hardly touch (before the third
+rule: 20 right, one wrong). How the outline bends beside the line they share was tried as well, and is no better than a coin.
+
+## Taken apart, front to back
+
+The owner (26 Dec 2026): "we can remove the front most item, for eksemple a person standing of front of a tree, then we use image gen to fill in
+the [missing] parts, [some] of which will be tree that was covered. Then we cut out the entire tree and glue it on again. That way when we glue on
+the person that was standing in front of the tree we'll get the bumps from the person cutout laying on top of the tree."
+
+1. The pieces nothing lies on are taken out together. What was behind them is painted.
+2. In that picture SAM is asked for the outline of each piece right behind, at points that could be seen before. What was seen of it is kept as
+   it was; only inside the hole its new part is added. When no answer agrees with what was seen, the gap is closed as a rubber band would.
+3. Those are taken out, and so on, at most five layers deep.
+4. What is printed on the card is painted once more, straight from the photo with everything taken out at once: taken out one by one, a gap in the shape of
+   a person beside another person tends to be filled with a new person.
+
+**The painting** is FLUX.2 klein, which is installed already for "Make it more real". Painting only inside a hole gives fog, and "remove every
+person" also takes people that should stay. What works is to paint the pieces over in one loud colour and ask for that colour to be taken away.
+Only the holes are used from its picture, with the colours brought back to the photo's.
+
+**How quick** (the owner: "Can we use [a] really quick one?"). RTX 3080, one picture:
+
+| Size, steps | Time | |
+|---|---|---|
+| 1.05 megapixels, 4 steps | 7.7 s | a pink tint |
+| 0.6 megapixels, 4 steps | 4.3 s | |
+| **0.6 megapixels, 2 steps** | **2.4 s** | as good: used |
+| SDXL-Lightning, 1.05 megapixels, 4 steps | 2.2 to 3.2 s | knows nothing of the photo: outlines stay, things are made up |
+
+Six pieces in four layers take about 12 s, and the generator's first start 30 s more. The window starts on it as soon as the choice of pieces has
+stood still for 1.2 s, so it is often done before the button is pressed. Without a graphics card the holes are closed with the colours round them
+(under a second a layer): nearly all of that is covered again, and the pieces still lie on each other.
+
+The generator stays ready on the graphics card after a card is made. It steps aside when the next photo is looked at (`manager.step_aside`): with both
+there the card is full, and finding the parts took 40 s instead of 3.
 
 ## The pieces
 
@@ -55,18 +97,24 @@ in the everyday view. A photo of the card shows their edges and shadows.
 dots over the whole photo and runs 2 to 3 dots outside the subject; the helper now moves it to where the colours in the photo change
 (`refine.snap_to_picture`). Measured on 21 outlines in three photos, as how strong the photo's own edge is along the line: 146 as SAM draws it, 178 gone
 over once, 187 three times. A longer reach (2.5 dots instead of 1.5) hits a clear edge even better, but nibbles at hair in front of something
-equally dark. The scissors aim 0.2 mm inside that line instead of the style's 1 mm outside. Where they stray outside anyway, the
+equally dark. Where a hand strays outside that line, the
 paper shows the subject mirrored at its edge (margin fill 'subject', `app/src/build/marginBleed.ts`), never the room behind it. Averaged colours
 were tried first: a wide strip then looks like a brown smear.
 
+**Ripped, not cut** (owner, 26 Dec 2026: "I think it's better to rip than cut out since rip boarder makes it clearer that it's a cutout"). Neatly cut pieces of the
+same photo can hardly be told from a plain print. The rip follows the outline itself (margin 0), and the white core shows only where the paper gave way. Tried
+and left: an even white border of 1.2 mm looks like a sticker; a rip 1.6 mm further out needs a wide strip of made-up colour. The window has a choice
+("Let's make cut out method selectable") of all eight ways the program can cut, and any piece can still be changed afterwards. Each tool has its own distance
+to the outline (`OUTSIDE_MM`): scissors and knives 0.2 mm inside, a rip on it, a burnt edge 2.5 mm outside: the fire eats into it, and the brown goes further still (at 1.2 mm it went over the faces).
+
 ## Known weak spots
 
-- Behind a cut-out the card still shows the same thing, as with two real prints. At Daycare a second tree top, or half a second
-  face, can stick out beside the first: with the strip of background gone there is less paper to hide it.
+- What was hidden is made up: somebody half hidden in the photo gets legs the program has never seen. Nearly all of it is covered again.
+- Which of two pieces is in front is still guessed from their outlines (no depth model yet). A wrong guess puts the wrong one underneath.
 - Things seen through a window, or two chairs that overlap, are sometimes one part.
 - Without the AI helper the window says so and makes nothing.
 
 ## Tried on
 
 Twelve photos (families, pets, snow, birthday, street, portraits), looked at one by one, three rounds of scores. Tests:
-`app/src/parts/__tests__/parts.test.ts`, `backend/tests/parts_test.py`; with the real AI and real clicks: `app/tests/ui/autocard.mjs`.
+`app/src/parts/__tests__/parts.test.ts`, `backend/tests/parts_test.py`, `backend/tests/peel_test.py`; with the real AI and real clicks: `app/tests/ui/autocard.mjs`.

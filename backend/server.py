@@ -120,6 +120,7 @@ guard.install(app, APP_ORIGINS, {
     "/api/segment/prepare": MAX_IMAGE_BYTES,
     "/api/matting": MAX_IMAGE_BYTES,
     "/api/redraw": MAX_REDRAW_BYTES,
+    "/api/peel": MAX_IMAGE_BYTES,
     "/api/image/heic": MAX_HEIC_BYTES,
 })
 
@@ -439,6 +440,36 @@ def generate_run(req: GenerateReq):
                 d["touches_edge"] = it.get("touches_edge")
             imgs.append(d)
         res["images"] = imgs
+        return res
+    except Exception as ex:  # noqa: BLE001
+        _fail(ex)
+
+
+@app.post("/api/peel", dependencies=[Depends(_need_ai)])
+def peel_run(image: UploadFile = File(...), masks: list[UploadFile] = File(...), seed: int | None = Form(None)):
+    """A photo taken apart from the front to the back (ai/peel.py). masks: white where each piece is, the one on top first."""
+    import base64
+    import io
+
+    import numpy as np
+
+    from ai import peel
+
+    def photo(pic) -> str:  # (as a photo: they lie in the card's file beside the first one)
+        buf = io.BytesIO()
+        pic.save(buf, "JPEG", quality=92, subsampling=0)
+        return base64.b64encode(buf.getvalue()).decode("ascii")
+
+    try:
+        if len(masks) > peel.MAX_PIECES:
+            raise ValueError(f"at most {peel.MAX_PIECES} masks are taken")
+        pic = imageutil.decode_image(image.file.read())
+        res = peel.peel(pic, [np.asarray(imageutil.decode_image(m.file.read()).convert("L")) for m in masks], seed)
+        # (only the pictures something is cut from, and the last one, are sent)
+        used = {p["picture"] for p in res["pieces"]} | {len(res["pictures"])}
+        res["pictures"] = [photo(p) if n in used else None for n, p in enumerate(res["pictures"], 1)]
+        for p in res["pieces"]:
+            p["mask"] = None if p["mask"] is None else imageutil.png_b64(p["mask"])
         return res
     except Exception as ex:  # noqa: BLE001
         _fail(ex)

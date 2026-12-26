@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { createProject } from '../../model/factory';
 import { pictureRect, framingOf } from '../../model/cardFraming';
+import { CUT_TOOLS } from '../../model/cutTools';
 import type { AssetMeta } from '../../model/types';
 import { plainName } from '../find';
 import { placedAsInPhoto } from '../makeCard';
@@ -50,6 +51,20 @@ describe('which parts are cut out', () => {
     expect(r.order.map((p) => r.parts[p.i].name)).toEqual(['child', 'hat']);
   });
 
+  it('what stands before or behind another thing goes before what stands by itself', () => {
+    // (two of the same presents, one of them before the tree)
+    const tree: Box = [10, 10, 70, 100], at: Box = [60, 70, 85, 105], alone: Box = [120, 70, 145, 105];
+    const r = rankParts(photoOf(tree, at, alone), [part(alone, 'gift box'), part(at, 'gift box'), { ...part(tree, 'tree'), mask: maskOf([10, 10, 60, 100], [60, 10, 70, 70]) }]);
+    const names = r.order.map((p) => p.i);
+    expect(names).toHaveLength(3);
+    expect(names.indexOf(1)).toBeLessThan(names.indexOf(0));
+    expect(names.indexOf(2)).toBeLessThan(names.indexOf(0));
+    expect(r.order.find((p) => p.i === 1)!.why.overlap).toBeGreaterThan(0.5);
+    expect(r.order.find((p) => p.i === 0)!.why.overlap).toBe(0);
+    // (and the slider still only ever adds one)
+    expect(new Set(names).size).toBe(3);
+  });
+
   it('the main subject is there even when there was no word for it', () => {
     const r = rankParts({ ...photo, subject: maskOf(child) }, []);
     expect(r.order).toHaveLength(1);
@@ -61,7 +76,7 @@ describe('which parts are cut out', () => {
   });
 
   it('starts with what is clearly worth it, at most eight, at least one', () => {
-    const of = (...s: number[]) => startCount(s.map((score, i): Pick => ({ i, score, area: 0.1, why: { interest: 1, size: 1, whole: 1, cuttable: 1, edge: 1 } })));
+    const of = (...s: number[]) => startCount(s.map((score, i): Pick => ({ i, score, area: 0.1, why: { interest: 1, size: 1, whole: 1, cuttable: 1, edge: 1, overlap: 0 } })));
     expect(of(0.9, 0.8, 0.1)).toBe(2);
     expect(of(0.13)).toBe(1);
     expect(of(0.5, 0.22, 0.21, 0.2)).toBe(3);
@@ -89,6 +104,12 @@ describe('the order they are glued in', () => {
     expect(order([sofa, dog])).toEqual([0, 1]);
   });
 
+  it('what lies across another and leaves it in two pieces is in front of it, also when it stands higher', () => {
+    const across = maskOf([60, 20, 90, 75]), behind = maskOf([20, 40, 60, 100], [90, 40, 130, 100]);
+    expect(order([across, behind])).toEqual([1, 0]);
+    expect(order([behind, across])).toEqual([0, 1]);
+  });
+
   it('what is known of the depth goes before any guess', () => {
     const left = maskOf([20, 30, 80, 90]), right = maskOf([80, 30, 140, 100]);
     const near = (which: Uint8Array) => Uint8Array.from(which, (v) => (v ? 200 : 60));
@@ -104,11 +125,22 @@ describe('the order they are glued in', () => {
 });
 
 describe('where a piece lies', () => {
-  it('cuts close: inside the outline, and no background where the scissors stray', () => {
+  it('is ripped right along the outline, and no background where the rip strays', () => {
     const project = createProject(), photo = { id: 'p', width: 1000, height: 1400 } as AssetMeta;
     const cut = placedAsInPhoto(project, photo, 'mask', { x0: 400, y0: 300, x1: 700, y1: 800 }, 'Dog').look.cut!;
-    expect(cut.marginMm).toBeLessThan(0);
+    expect(cut.tool).toBe('torn');
+    expect(cut.marginMm).toBeLessThanOrEqual(0);
     expect(cut.marginFill).toBe('subject');
+  });
+  it('every other tool can be picked; scissors and knives stay inside the outline', () => {
+    const project = createProject(), photo = { id: 'p', width: 1000, height: 1400 } as AssetMeta;
+    for (const t of CUT_TOOLS) {
+      const cut = placedAsInPhoto(project, photo, 'mask', { x0: 400, y0: 300, x1: 700, y1: 800 }, 'Dog', t.id).look.cut!;
+      expect(cut).toMatchObject({ tool: t.id, marginFill: 'subject' });
+      // (only the fire, which eats that much of it again, starts far out)
+      expect(cut.marginMm).toBeLessThan(t.id === 'burned' ? 5 : 1.5);
+      if (['scissors', 'knife', 'laser'].includes(t.id)) expect(cut.marginMm).toBeLessThan(0);
+    }
   });
   it('covers the very place in the photo it was cut from', () => {
     const project = createProject();

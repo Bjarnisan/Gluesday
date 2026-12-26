@@ -8,15 +8,22 @@ import { errorMessage, isAbort } from '../ai/client';
 import { DEFAULT_PHOTO_LONG_SIDE_MM } from '../model/photoCard';
 import { formatSkill, SKILL_END_NAMES, SKILL_LADDER, SKILL_WORDS } from '../model/skill';
 import { useStore } from '../state/store';
-import { Button, Dialog, DialogCloseButton, Slider, Spinner } from '../ui/kit';
+import { CUT_TOOLS } from '../model/cutTools';
+import type { CutToolId } from '../model/types';
+import { CUT_ICON, CUT_SHORT } from '../ui/panels/cutToolLooks';
+import { Button, ChoiceChips, Dialog, DialogCloseButton, Slider, Spinner } from '../ui/kit';
 import { LevelScope } from '../ui/level/LevelScope';
 import { Setting } from '../ui/level/Setting';
 import { findParts, type Found, type FoundPart } from './find';
-import { gluedInOrder, makeCard } from './makeCard';
+import { takeApart, type Apart } from './apart';
+import { makeCard, START_TOOL } from './makeCard';
+import { gluedInOrder } from './order';
 import { pendingPhotoParts, startPhotoParts } from './start';
 import './photoParts.css';
 
 const START_SKILL = SKILL_LADDER[2].value;
+/** The choice of parts has stood still for so long (ms): the photo is taken apart for it, so that is done when the button is pressed. */
+const STILL_MS = 1200;
 
 /** The outline of a part as a picture in one colour, `grow` px larger all round, at the preview's size. */
 function shapeOf(part: Uint8Array, w: number, h: number, W: number, H: number, colour: string): OffscreenCanvas {
@@ -154,6 +161,7 @@ export default function PhotoPartsDialog() {
   /** Put in or taken out by hand; the slider leaves these alone. */
   const [byHand, setByHand] = useState<ReadonlyMap<FoundPart, boolean>>(new Map());
   const [skill, setSkill] = useState<number>(START_SKILL);
+  const [tool, setTool] = useState<CutToolId>(START_TOOL);
   const [making, setMaking] = useState(false);
   useEffect(() => {
     if (!file) return;
@@ -179,11 +187,28 @@ export default function PhotoPartsDialog() {
     await startPhotoParts();
     setFile(pendingPhotoParts());
   };
+  /** The photo taken apart for one choice of parts: being done, or done. Null in it: this computer cannot. */
+  const apart = useRef<{ chosen: FoundPart[]; stop: AbortController; done: Promise<Apart | null> } | null>(null);
+  const apartFor = (f: Found, parts: FoundPart[]) => {
+    if (apart.current?.chosen !== parts) {
+      apart.current?.stop.abort();
+      const stop = new AbortController();
+      // (the card can be made without: the reason is in the log)
+      apart.current = { chosen: parts, stop, done: takeApart(f, parts, stop.signal).catch(() => null) };
+    }
+    return apart.current!.done;
+  };
+  useEffect(() => {
+    if (!found || !chosen.length) return;
+    const t = setTimeout(() => void apartFor(found, chosen), STILL_MS);
+    return () => clearTimeout(t);
+  }, [found, chosen]);
+  useEffect(() => () => apart.current?.stop.abort(), []);
   const make = async () => {
     if (!found || making) return;
     setMaking(true);
     try {
-      await makeCard(found, chosen, skill, DEFAULT_PHOTO_LONG_SIDE_MM);
+      await makeCard(found, chosen, skill, DEFAULT_PHOTO_LONG_SIDE_MM, await apartFor(found, chosen), tool);
     } catch (e) {
       setProblem(errorMessage(e));
     } finally {
@@ -205,7 +230,7 @@ export default function PhotoPartsDialog() {
           </Button>
           <DialogCloseButton variant="plain">Cancel</DialogCloseButton>
           <Button variant="primary" icon="scissors" size="lg" disabled={!chosen.length || making} onClick={() => void make()}>
-            {making ? 'Cutting…' : 'Make the card'}
+            {making ? 'Taking the photo apart…' : 'Make the card'}
           </Button>
         </>
       }
@@ -239,6 +264,12 @@ export default function PhotoPartsDialog() {
                   <p className="pp-desc">{SKILL_WORDS}</p>
                 </div>
               </Setting>
+              <Setting level="simple">
+                <div className="pp-cut-tools">
+                  <div className="pk-field-label">How they are cut out</div>
+                  <ChoiceChips<CutToolId> ariaLabel="How they are cut out" value={tool} columns={4} options={CUT_TOOLS.map((t) => ({ value: t.id, label: CUT_SHORT[t.id], icon: CUT_ICON[t.id], hint: `${t.name}: ${t.description}` }))} onChange={setTool} />
+                </div>
+              </Setting>
               <div>
                 <div className="pk-field-label" id="pps-parts">Click a part to cut it out or leave it</div>
                 <div className="pps-chips" role="group" aria-labelledby="pps-parts">
@@ -247,7 +278,7 @@ export default function PhotoPartsDialog() {
                   ))}
                 </div>
               </div>
-              <p className="pps-hint">A new card in the shape of your photo, with the photo printed on it and these parts cut out and glued back on. Everything can still be moved and changed. Your photo stays on this computer.</p>
+              <p className="pps-hint">A new card in the shape of your photo, with these parts taken out and glued back on, one on top of the other. What was behind them is drawn in. Everything can still be moved and changed. Your photo stays on this computer.</p>
             </div>
           </div>
         )}

@@ -258,6 +258,17 @@ class VramManager:
                             self.free_gb())
             return ok
 
+    def step_aside(self) -> None:
+        """The big generators leave the GPU, unless one is at work. For jobs that use several small models one after another:
+        with a generator beside them the card fills to the brim, and they ran 14 times slower (other programs need some of it
+        too). A generator keeps its copy in RAM, so it is back in about 2 s."""
+        with self.lock:
+            for m in list(self.models.values()):
+                if m.shadowed and m.on_gpu and m.pins == 0:
+                    self._park(m)
+            if cuda_ok():
+                torch.cuda.empty_cache()
+
     def ensure_loaded(self, m: Managed) -> None:
         """Loads `m` into RAM. Loading (up to ~30 s for FLUX) runs WITHOUT the manager lock, so clicks and
         matting on other models keep working meanwhile."""

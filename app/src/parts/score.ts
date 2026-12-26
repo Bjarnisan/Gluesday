@@ -4,6 +4,10 @@
  *
  * The order is what the slider walks along: every step to the right adds one piece and never swaps one, so a card with
  * eight pieces holds the card with five. A part is taken when its score is the best of what is left, given what was taken.
+ *
+ * Things that stand one before the other count for more, together (owner, 26 Dec: "Overlap is super important when determining
+ * priority of cutting something out"): the photo is taken apart from the front to the back (apart.ts), so each is whole and the one in
+ * front bends over the one behind it. That is what makes a card of layers and not a flat picture with cuts in it.
  */
 
 export interface PhotoPart {
@@ -34,6 +38,8 @@ export interface Why {
   whole: number;
   cuttable: number;
   edge: number;
+  /** How much of it meets something else worth cutting out. */
+  overlap: number;
 }
 
 export interface Pick {
@@ -243,6 +249,8 @@ export interface Ranked {
 /** Below this a part is not offered at all. */
 export const FLOOR = 0.12;
 const MOST = 40;
+/** What meeting others is worth: before anything is taken, and beside what is taken already (both x the share that meets). */
+const MEETS = 0.3, LAYERED = 0.6;
 /** Less sharp than this is a blur in the background. */
 const SHARP = 0.5;
 
@@ -305,6 +313,27 @@ export function rankParts(photo: SmallPhoto, given: PhotoPart[]): Ranked {
     return n > 0.6 * shapes[i].count;
   });
 
+  /** 0..1: how much two parts meet, by the outline of the one that has the shorter one. A quarter of it is already much. */
+  const R = Math.max(1, Math.round(1.6 / mmPerPx));
+  const beside = new Map<number, Uint8Array>();
+  const besideOf = (q: number) => {
+    let m = beside.get(q);
+    if (m) return m;
+    beside.set(q, (m = new Uint8Array(total)));
+    for (const i of shapes[q].rim) {
+      const x = i % w, y = (i / w) | 0;
+      for (let v = Math.max(0, y - R); v <= Math.min(h - 1, y + R); v++) for (let u = Math.max(0, x - R); u <= Math.min(w - 1, x + R); u++) m[v * w + u] = 1;
+    }
+    return m;
+  };
+  const meets = (p: number, q: number) => {
+    if (both(p, q) > 0.8 * Math.max(shapes[p].count, shapes[q].count)) return 0; // (the same thing, found twice)
+    const [a, b] = shapes[p].rim.length <= shapes[q].rim.length ? [p, q] : [q, p], m = besideOf(b), rim = shapes[a].rim;
+    let n = 0;
+    for (const i of rim) n += m[i] | (shapes[b].on[i] ? 1 : 0);
+    return rim.length ? step(0.04, 0.3, n / rim.length) : 0;
+  };
+
   /** The being a layer lies on (-1: a thing of its own). It is only cut out when that one is. */
   const on: number[] = [];
   const first = parts.map((p, i): Pick | null => {
@@ -336,13 +365,21 @@ export function rankParts(photo: SmallPhoto, given: PhotoPart[]): Ranked {
     const whole = 1 - step(0.1, 0.42, s.border) * (k.kind === 'being' ? 0.25 : k.kind === 'none' ? 0.95 : 0.7);
     const cuttable = (0.25 + 0.75 * step(0.45, 0.92, s.solid)) * (0.3 + 0.7 * step(0.55, 0.95, s.main));
     const edge = 0.3 + 0.7 * step(0.12, 0.5, e);
-    return { i, area, score: interest * size * whole * cuttable * edge * (0.7 + 0.3 * Math.min(1, p.iou)), why: { interest, size, whole, cuttable, edge } };
+    return { i, area, score: interest * size * whole * cuttable * edge * (0.7 + 0.3 * Math.min(1, p.iou)), why: { interest, size, whole, cuttable, edge, overlap: 0 } };
   });
 
-  const left = first.filter((p): p is Pick => !!p && p.score >= FLOOR);
+  const left = first.filter((p): p is Pick => !!p && p.score >= 0.7 * FLOOR);
+  // worth more when it stands before or behind something else that is worth cutting out
+  const top = Math.max(...left.map((p) => p.score), 1e-6), alone = left.map((p) => p.score);
+  left.forEach((p, k) => {
+    left.forEach((q, j) => {
+      if (j !== k && on[p.i] !== q.i && on[q.i] !== p.i) p.why.overlap = Math.max(p.why.overlap, meets(p.i, q.i) * Math.min(1, (1.5 * alone[j]) / top));
+    });
+    // (a notch or a gap where the other one stands before it is not its own: it is cut out whole)
+    const own = p.why.cuttable, better = own + (1 - own) * 0.5 * p.why.overlap;
+    p.score *= (better / own) * (1 + MEETS * p.why.overlap);
+  });
   const order: Pick[] = [];
-  const near = new Uint8Array(total); // on or right beside a piece that was taken
-  const R = Math.max(1, Math.round(1.2 / mmPerPx));
   while (left.length && order.length < MOST) {
     let best = -1, bestScore = FLOOR;
     left.forEach((p, k) => {
@@ -360,19 +397,13 @@ export function rankParts(photo: SmallPhoto, given: PhotoPart[]): Ranked {
       }
       // one more of the same is worth a little less, so a card gets a mix first
       if (parts[p.i].name) v *= Math.pow(0.93, order.filter((q) => kinds[q.i].kind === kinds[p.i].kind && parts[q.i].name === parts[p.i].name).length);
-      // a piece whose outline runs along other pieces makes a jigsaw puzzle, not a cut-out
-      let touch = 0;
-      for (const i of s.rim) touch += near[i];
-      if (s.rim.length) v *= 1 - 0.5 * step(0.3, 0.9, touch / s.rim.length);
+      // it lies on one that is taken, or under it: one more layer
+      v *= 1 + LAYERED * Math.max(0, ...order.map((q) => (on[p.i] === q.i ? 0 : meets(p.i, q.i))));
       if (v > bestScore) (best = k), (bestScore = v);
     });
     if (best < 0) break;
     const [p] = left.splice(best, 1);
     order.push({ ...p, score: bestScore });
-    for (const i of shapes[p.i].rim) {
-      const x = i % w, y = (i / w) | 0;
-      for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) if (x + dx >= 0 && x + dx < w && y + dy >= 0 && y + dy < h) near[(y + dy) * w + x + dx] = 1;
-    }
   }
   return { parts, order, start: startCount(order) };
 }
