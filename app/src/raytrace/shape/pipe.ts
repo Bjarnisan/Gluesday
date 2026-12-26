@@ -47,9 +47,27 @@ function tube(b: Buf, line: readonly V3[], r: (k: number) => number, sides: numb
  * So much of the lower one's height holds the upper one up. Held up by the tips, short bits twisted round a long one hung in the air and threw
  * their shadows on bare paper.
  */
-const HAIRS_HOLD = 0.3;
+const HAIRS_HOLD = 0.45;
 /** A pipe cleaner's hairs as what lies on them finds them. */
 export const givenWay = (m: RtMesh): RtMesh => ({ ...m, positions: m.positions.map((v, i) => (i % 3 === 2 ? v * HAIRS_HOLD : v)) });
+
+/**
+ * The hairs of a pipe cleaner that another is pressed onto lie flat under it: without this they poke up through the upper one, which
+ * then looks like a smear at the crossing. `lines`: the upper one's; `ground`: what it lies on; `R`: half its width.
+ */
+export function pressUnder(m: RtMesh, lines: readonly YarnLine[], ground: (x: number, y: number) => number, R: number): void {
+  const p = m.positions, reach = 0.9 * R;
+  for (const { pts } of lines) for (let k = 1; k < pts.length; k++) {
+    const [ax, ay] = pts[k - 1], dx = pts[k][0] - ax, dy = pts[k][1] - ay, len = dx * dx + dy * dy || 1;
+    const x0 = Math.min(ax, ax + dx) - reach, x1 = Math.max(ax, ax + dx) + reach, y0 = Math.min(ay, ay + dy) - reach, y1 = Math.max(ay, ay + dy) + reach;
+    for (let i = 0; i < p.length; i += 3) {
+      const x = p[i], y = p[i + 1];
+      if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+      const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / len));
+      if (Math.hypot(x - ax - t * dx, y - ay - t * dy) < reach) p[i + 2] = Math.min(p[i + 2], ground(x, y) + 0.8 * R);
+    }
+  }
+}
 
 /** Hairs for a mm of wire, and how many stand in one small tuft. */
 const HAIRS = 520, TUFT = 8;
