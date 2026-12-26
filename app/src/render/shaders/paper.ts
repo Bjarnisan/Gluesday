@@ -528,7 +528,13 @@ vec3 freshFire(vec3 own, float e, out float blackW, out float charM) {
   m.b -= brown * max(0.0, m.b - 0.75 * m.g);
   if (a1 >= 0.9) m = max(m, C * a1);
   charM = max(charM, black);
-  return min(m + (1.0 - a1) * own, vec3(1.0));
+  vec3 done = min(m + (1.0 - a1) * own, vec3(1.0));
+  // (char is not one flat tone: three/scene3d/singed.ts has the same)
+  vec3 s = pow(max(done, 0.0), vec3(1.0 / 2.2));
+  float dark = 1.0 - smoothstep(0.176, 0.333, dot(s, vec3(0.3, 0.6, 0.1)));
+  float shade = 0.82 * (1.0 + 0.6 * (fireNoise(p, 101u, 0.35) - 0.5) + 0.45 * (fireNoise(p, 102u, 1.6) - 0.5));
+  s = mix(s, s * shade * vec3(1.03, 1.0, 0.95) + 0.055 * smoothstep(0.6, 0.85, fireNoise(p, 103u, 1.1)), dark);
+  return pow(max(s, 0.0), vec3(2.2));
 }
 
 /**

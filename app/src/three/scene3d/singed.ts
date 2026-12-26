@@ -56,6 +56,12 @@ export function singe(data: Uint8Array | Uint8ClampedArray, w: number, h: number
       const chroma = chromaOf(own[0], own[1], own[2]);
       for (let c = 0; c < 3; c++) px[c] = browned(own[c] * tint[c], own[c], c, sc, chroma);
       charred(px, own, x, y, d);
+      // char is not one flat tone: brown black as in a photo, its shade comes and goes, the tooth shows and here and there it shines dully
+      const dark = 1 - smooth(45, 85, 0.3 * px[0] + 0.6 * px[1] + 0.1 * px[2]);
+      if (dark > 0) {
+        const shade = 0.82 * (1 + 0.6 * (noise(x, y, 101, 0.35) - 0.5) + 0.45 * (noise(x, y, 102, 1.6) - 0.5)), shine = 14 * smooth(0.6, 0.85, noise(x, y, 103, 1.1));
+        for (let c = 0; c < 3; c++) px[c] += (px[c] * shade * [1.03, 1, 0.95][c] + shine - px[c]) * dark;
+      }
       applyCrust(px, 0, crustAt(x, y, d, blackMm(rag[2], fine), crust), chroma);
       for (let c = 0; c < 3; c++) data[o + c] = paper ? (px[c] * 255) / Math.max(1, paper[c]) : px[c];
     }
