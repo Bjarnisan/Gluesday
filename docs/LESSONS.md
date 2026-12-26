@@ -228,11 +228,15 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - A sheet that is being crumpled bends in a few large smooth folds first; the small crinkles come after. Ours did so too, except at the corners: the hands were given too little room there, so the corners were shoved in at once and crinkled while the sheet lay flat (mended on `team/next-big-folds`, 26 Dec). The first comparison with another method used a simplified hand, not the program's own, and made ours look worse than it is: compare with what the program really does.
 - **Crumpled and smoothed out again** (26 Dec; two or three real sheets, by eye): folds all over, in facets of about 2 to 3 cm, with thin bright ridges. The cut edge stays whole and only runs in soft waves; small chips make it look torn. The slow bends of a simulated sheet look like dark patches and have to be taken out. A dense net of fine cracks on coloured print looks like old glaze: only the sharpest ridges crack.
 - The same slopes look right in Standard and far too harsh in a photo by a low lamp: judge every view by itself.
+- **Crayon** (26 Dec; two real photos, fairly sure): the light specks are not holes down to bare paper. They keep a fifth to two fifths of the colour, are 0.2 to 0.35 mm wide and about twice as long. In a filled area the hand shows as lanes about 1 mm wide, dense beside pale (one photo). Ours was one flat colour with clean holes.
+- **Coloured pencil** (one scanned chart, not sure): even the darkest end keeps small light cells, 3 to 6 % of the area. **Gouache** (one painting measured, two looked at, not sure): matt, and the tone within one wet stroke varies little, about 0.1 to 0.2; soft patches read as blur.
+- Look at a filled area close up, not only at single lines: in ours a later pass cut a pale seam through the earlier one of the same stroke.
 
 ### 3.4 Edges
 
 - **Scissors:** a cut is a row of clean strokes with small turns between. A child's circle has 16 to 22 corners. Ours had 27 to 40 small wobbles, now 16 to 22. There is no dark line on the lit side.
 - **Scissors, more** (26 Dec): rectangles cut by hand are several degrees off square (one real photo). A bit left standing must taper to nothing at one end; the same step at both ends reads as a fault of the program (our own pictures). Holes of a stamp's edge are as wide as the teeth between them or wider (two real photos).
+- **The side of thick card** (26 Dec; no real close-up at hand, by eye): a dense card's side must stay nearly even. Shreds that stand out as far as the sheet is thick made a cut edge look torn. Grey board may be fuzzy.
 - **Torn:** the white strip goes from nothing to about 3 mm within a few centimetres. Fibres stand out past the edge, bare in one stretch and furry in the next. The shadow opens and closes. Blind viewers named two signs of ours: a white rim that is too even, and a shadow that follows the edge too evenly.
 - **Border round a cut-out:** from nothing to wide on one piece, straight across narrow notches. An even border looks like a printed sticker.
 - **Burnt:** a black line of 0.2 to 0.7 mm that comes and goes, then 0.3 to 1 mm of brown. Edge raggedness 0.2 to 0.3 mm. Char is 1.7 to 5.5 % as bright as the paper, not pure black. Where glued paper burns, both edges nearly meet. On coloured paper it goes black, brown, then the paper's colour, never grey. A grey rim of ours came from the
@@ -259,6 +263,8 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **The rim, measured again** (26 Dec, a few video frames and photos on kraft, chipboard and cardboard, fairly sure): a broken line of about 0.2 mm, 0.55 to 0.7 as bright as the paper; ours was 0.5 mm wide and nearly black. Away from the lamp a thin bright line just inside it (one video, less sure). That line must come and go: even all along it looks drawn on. Through clear glue kraft is 1.15 to 1.3 times brighter in red and a little darker in blue. A soft shadow of 2 to 3 mm beside it is still missing in ours.
 - When the quick shape and the slow one differ, look first at where the glue lands. Most of the difference at Daycare was place, not shape (26 Dec, ours).
 - A dried glue stick is nearly clear, and mostly seen as shine in low light. (No real picture of it yet.)
+- **Stickers** (27 Dec; one real vinyl figure measured, not sure): the white rim has the same width all round and rounded inner corners, about 1.2 % of the height. A plain offset leaves whiskers standing out as fingers; grow, then shrink, then smooth. No real photo of air under a sticker here.
+- A small bump that is both painted light and lifted counts twice in Standard and reads as a drop of glue: give that view only part of its height.
 
 ### 3.6 Thread and wool
 

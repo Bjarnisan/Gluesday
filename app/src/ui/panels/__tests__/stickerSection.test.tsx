@@ -57,15 +57,15 @@ describe('Sticker section', () => {
     expect(all).not.toContain('Border width');
   });
 
-  it('turning it on adds the default sticker (1.5 mm, white, gloss 0.8) in one undo step; Border width and Backing appear', () => {
+  it('turning it on adds the default sticker (2.5 mm, white, gloss 0.7, the newer look) in one undo step; Border width and Backing appear', () => {
     setSticker(shape().id, { ...DEFAULT_STICKER }, 'Make sticker');
-    expect(shape().sticker).toEqual({ outlineMm: 1.5, backing: 'white', gloss: 0.8 });
+    expect(shape().sticker).toEqual({ outlineMm: 2.5, backing: 'white', gloss: 0.7, v: 2 });
     expect(st().past.at(-1)?.label).toBe('Make sticker');
     const all = at('all', <StickerSection layer={shape()} />);
     expect(all).toContain('Border width');
     expect(all).toMatch(/min="0"[^>]*max="5"|max="5"[^>]*min="0"/);
     expect(all).toContain('<span>None</span><span>Wide</span>'); // right = wider
-    expect(all).toContain('1.5 mm');
+    expect(all).toContain('2.5 mm');
     expect(all).toContain('Clear backing');
     st().undo();
     expect(shape().sticker).toBeUndefined();
@@ -76,11 +76,11 @@ describe('Sticker section', () => {
     const all = at('all', <StickerSection layer={shape()} />);
     expect(all).toContain('Glossy');
     expect(all).toContain('<span>Matte</span><span>Glossy</span>');
-    expect(all).toContain('80%');
+    expect(all).toContain('70%');
     setSticker(shape().id, { ...shape().sticker!, gloss: 0.2 }, 'Sticker gloss');
     expect(shape().sticker?.gloss).toBe(0.2);
     st().undo();
-    expect(shape().sticker?.gloss).toBe(0.8);
+    expect(shape().sticker?.gloss).toBe(0.7);
   });
 
   it('Add sticker adds a selected shape layer with the default sticker', async () => {

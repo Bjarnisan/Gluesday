@@ -3243,6 +3243,14 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: raytrace/photo/__tests__/fine.test.ts; a very best photo of a dark card against the one before.
 - Evidence: wgsl.ts `place`. 26 Dec: a picture by day in one piece is byte for byte as before; of one in parts only the first part is, all others have their own spots now. The old repeat was about 3 steps of 255 and hard to see.
 
+**RND-217 · The cut side of thick card is pressed above and broken below** — *Partly met* (owner: team/next-thick-edge) · deduced
+
+- In photos and Ray traced, sheets thicker than about a quarter millimetre that were cut with scissors or a knife have a rounded, pressed upper rim, a broken lower part with thin ledges, and short fibres. Dense card stays nearly even; grey board and cardboard are fuzzier. Scissors break more than a knife, a clumsy hand more than a good one, God-like not at all. Where fire made the side nothing changes. No piece changes its outline or colour.
+- White watercolour paper has a more crooked and uneven tooth.
+- Source: docs/BACKLOG.md, "Thick card edges" (26 Dec).
+- Evidence: 4bcbc0ca, 1094c533; app/src/raytrace/shape/edges.ts, look.ts; white by lamp unchanged (red/green 1.02 to 1.04, blue/green 0.87 to 0.91).
+- Missing: the sizes are by eye, no real photo shows the side of a cut card from close by; the upper rim is still a sharp straight line for a good hand; watercolour paper gained little; time per photo not measured again.
+
 **RND-188 · In a photo watercolour paper has a small dense tooth, not the look of stone** — *Partly met* (owner: 25 Dec, realism) · deduced
 
 - Cold press, hot press and rough watercolour paper show a tooth of small bumps (about 0.3 to 1.3 mm in cold press), with little that is broad. Rough is the strongest, hot press nearly smooth, all of them rougher than card. Handmade paper and parchment are not part of this.
@@ -6435,20 +6443,19 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - 25 Dec (status In progress to Met, checked in code and git, tests not run): merged; `app/src/build/drawing.ts`, `build/__tests__/drawing.test.ts`.
 - 26 Dec, a fault found and mended (c8adcfcd): on a card with nothing but drawings the everyday view drew ink with blending off, so each felt-tip stroke brought a pale box that hid the strokes under it, and crayon, pencil and the edges of paint came out black. `Renderer` now sets blending in the reset before every draw. Check: `node tests/ui/drawpens.mjs --base <address>` (the version before fails it).
 
-**PAP-070 · Crayon looks like wax on the paper's grain** — *Partly met* (owner: team/next-drawings) · user
+**PAP-070 · Crayon and coloured pencil look like wax on the paper's grain** — *Partly met* (owner: team/next-drawings-2) · user
 
-- New crayon strokes and handwriting: the wax sits on the bumps of the paper and leaves white specks in the hollows, more of them the lighter the hand presses; a thin film without a raised, wavy paste; crayon over crayon gets deeper and shinier. Saved drawings keep their look (`StoredStroke.e` / `written.e` 3 marks the new ones).
+- New crayon strokes and handwriting: the wax sits on the bumps of the paper and leaves small specks of uneven size, drawn out across the hand's way and mostly thinly tinted; it is a little see-through (coloured paper shows through), deep along lanes where the tip pressed, at the ends and at the turns, with its own tone for each pass back and forth; small loose crumbs beside dark strokes. Coloured pencil: finer tooth, dense to pale by pressure, strokes side by side run into one field. Rough paper shows more specks than smooth; Daycare presses hard and unevenly, God-like lays an even tone without crumbs. Saved drawings keep their look (`StoredStroke.e` / `written.e` 3 marks the new ones, now pencil strokes too).
 - Source: 26 Dec, "drawings that look drawn by hand on real paper" (owner; relayed by the lead).
 - Check: build/marks/__tests__/waxAndPaint.test.ts.
-- Evidence: 26 Dec, measured on a 4 mm line on card: bare paper 68 % at pressure 0.3, 34 % at 0.6, 3 % at 0.95; relief step a third of before; two layers 34 % darker than one. Seen in Standard and photo, not yet on main. Missing: **no real photo of crayon on paper was in the references**, so the look follows the request and physics, not a comparison; partial cover on coloured paper comes from the specks only (the wax itself is nearly opaque).
+- Evidence: 26 Dec, round two, compared with real photos (crayon: a child's drawing and three light swatches; pencil: three boxes of one scanned colour chart, scale uncertain). Crayon speck width 0.23 mm (real 0.20 to 0.36), tint left in specks 0.33 of the full tone (real 0.18 to 0.43), bare paper in a mouse field 2 % (real child's field 0 %, light swatches 12 to 21 %). Old strokes byte for byte as before (waxAndPaint.test.ts). Seen in Standard, 3D paper, Ray traced, photo and a part of a Very best photo, on white card, plain, blue and rough paper; not yet on main. Missing: tone varies less at 1 to 2 mm than in the real photos (0.11 against 0.12 to 0.19); on rough watercolour paper the specks come in patches of 1 to 2 mm, with no real photo to judge by; pencil against one chart only.
 
 **PAP-071 · Brush paint lies flat, with the hairs' streaks** — *Partly met* (owner: team/next-drawings) · user
 
-- New paint strokes and handwriting: a flat coat with straight streaks along the stroke (no wavy ripples, no raised tubes), thinner here and there so the paper tints through, a slightly darker dried rim, and a dry brush towards the end of a long stroke (not at God-like). Saved drawings keep their look (as PAP-070).
+- New paint strokes and handwriting: a flat matt coat whose tone varies (thin where the hairs pressed, rich at the dried rim and where the brush was set down or turned), wet strokes running a little into each other (drawings), and a dry brush of bundles of fine broken streaks towards the end of a long stroke (not at God-like). Saved drawings keep their look (as PAP-070).
 - Source: as PAP-070.
 - Check: build/marks/__tests__/waxAndPaint.test.ts.
-- Evidence: 26 Dec, compared with two real photos of painted paper (references 11 kid letter K, 01 Matisse cut gouache notes); relief step near nought (0.001 against 0.02), edge wander half of before. Seen in Standard and photo, not yet on main. Missing: the paper does not wave under wet paint; no real close-up of poster paint.
-- Coloured pencil was looked at and left as it was (fine grain, pale, single strokes); no real photo of it was in the references either.
+- Evidence: 26 Dec, round two, compared with two strokes of one real gouache painting and looked at beside two more (sheet size unknown, so by ratio to the stroke's width). Seen in all views and on white, plain, blue and rough paper; not yet on main. Missing: at God-like it is very smooth and round-ended; handwriting does not run wet into itself; in photos the paper's light dots show on the paint (as before this round); the paper does not wave under wet paint here (another job).
 
 ### Superseded in TXT
 
@@ -12190,6 +12197,7 @@ Carried by: UI-124.
 - Weak: on new pieces the Handling slider no longer takes the line away; it is part of the paper.
 - Test: `cut/__tests__/clumsyMarks.test.ts`.
 
+
 **DOC-294 · The making-of film keeps the card and the work in the picture** - *Partly met* (not yet judged) · deduced
 
 - The whole card is in every picture with room round it, and the sheet or spot being worked on, with the fingers and the tool of the hand (the palm and arm may leave the picture). The camera steps back or aside only when the work would leave, and ends on the whole card a little closer. The table now runs on beyond the first view.
@@ -12207,3 +12215,16 @@ Carried by: UI-124.
 
 - The hard grey shapes beside a swinging card came from the two points of sky that its one pass had. While a standing card moves those points are now taken high up; a still picture takes the whole sky as before.
 - A faint narrow shadow can still be seen on the far side: the real shadow of the second (fill) lamp, drawn with a hard edge while the card moves. Left in.
+
+**GLU-174 · A picture becomes a sticker** - *Met* · deduced
+
+- Right-click a picture, "Make it a sticker", in both interfaces, or tick "Die-cut sticker" in the full one (the Simple panel of a photo is full: 12 settings). The white rim is one smooth kiss-cut line (2.5 mm by default, was 1.5): thin parts such as whiskers share one rim and near islands are joined. Thin glossy body; the rim lifts a hair. Wet glues do not apply to it.
+- Stickers from before (no `sticker.v`) keep their outline, border and look.
+- Weak: the 3D paper view draws the gloss as pale patches.
+- Test: `build/__tests__/stickerPiece.test.ts`, `project/__tests__/zip.test.ts`.
+
+**GLU-175 · Air under a badly pressed sticker** - *Met* · deduced
+
+- By skill and pressing: none at God-like, rarely one at Master paper artist, one or two low ones of about 1 to 6 mm at the default level, several and sometimes a short crease at Daycare. Seeded, the same in every view. No real photo of such bubbles exists among the references: the look is from general knowledge.
+- Weak: up close in Standard a bubble can read as a drop on top.
+- Test: `build/__tests__/stickerPiece.test.ts`.

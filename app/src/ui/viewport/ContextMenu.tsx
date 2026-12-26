@@ -43,6 +43,8 @@ import { inView, isBehind } from '../../model/candle';
 import { behindMenuItems, candlePieceItems } from '../candle/ops';
 import { zoomToFit } from './viewActions';
 import { addSticker, renderViewMenuItem } from '../menus/actions';
+import { setSticker } from '../panels/StickerSection';
+import { DEFAULT_STICKER } from '../../model/sticker';
 import { blowGlitter, removeGlitter } from '../../glitter/actions';
 import { GLITTER_TEXT } from '../../glitter/text';
 import { isStickable, pieceHold } from '../panels/holdState';
@@ -181,6 +183,14 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
   }
   if (single?.kind === 'image') {
     items.push({ id: 'edit-cut', label: 'Change the cut-out…', icon: 'magic', action: () => openCuttingMat({ layerId: single.id }) });
+    const on = !single.sticker;
+    items.push({
+      id: 'make-sticker',
+      label: on ? 'Make it a sticker' : 'Not a sticker',
+      icon: 'shape',
+      disabled: gi.locked(single),
+      action: () => setSticker(single.id, on ? { ...DEFAULT_STICKER } : undefined, on ? 'Make sticker' : 'Remove sticker'),
+    });
   }
   if (single?.kind === 'glue') {
     items.push({
