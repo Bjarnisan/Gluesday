@@ -37,11 +37,12 @@ The hands (owner, on the review page, 26 Dec 16:48, about "Hands that make the c
 | `team/next-cut-real` | Done 26 Dec, in main (3e73c05e): corners off square, scissors in straight snips, Roughness slider, holes of the stamp edge. On the review page for the owner |
 | `team/next-same-views` | Done 26 Dec, in main (094f5711), on the review page: glue and glitter end at burnt holes, blue tissue stays blue, the page behind shows through holes, torn holes under a careless hand's stitches |
 | `team/next-thumb-under` | Done 26 Dec, in main (094f5711), on the review page: "The thumb needs to be under the hand" (UI-129) |
-| `team/next-one-crease` | Running since 26 Dec: place one single crease or pucker |
+| `team/next-one-crease` | Done 26 Dec, in the next round: place one crease or one pucker where you want it. Left: quiet on white card in photos, neighbouring skill levels look much alike |
 | `team/next-white-card` | Done 26 Dec: nothing changed. Our white card is as uneven as real ones, up to 6 dots a mm (no closer real photo here). The light specks are chance noise at Quick, all but gone at Good |
-| `team/next-tinsel` | Running since 26 Dec: tinsel pipe cleaners |
+| `team/next-tinsel` | Running since 26 Dec: tinsel pipe cleaners. First version works in every view; second round for fuller strips, brighter flashes, thicker wire and a stem that rests on the paper |
 | `team/next-photo-order` | Done 26 Dec, in the next round: kept pieces from one photo can be dragged into another order. Left: a kept piece that is changed goes back to the top |
 | `team/next-stand-shape` | Running since 26 Dec: a heart or star card stands as paper would, a saved PNG or PDF shows the next page through a hole, dark specks on the outline in 3D paper |
+| `team/next-corners` | Running since 26 Dec: knocked and bent corners in Standard and stronger in 3D paper, compared with real worn corners (CUT-211) |
 | `team/next-best-photo` | Running since 26 Dec: a clearly better photo in 5 to 10 minutes (RND-186) |
 | `team/next-put-back` | Running since 26 Dec: a torn or crumpled piece put back in For keeps shows its damage (DOC-177, DOC-178) |
 | `team/next-glue-shadow` | Running since 26 Dec: the soft shadow beside hot glue, Daycare dots and dabs (GLU-164, GLU-165) |
@@ -91,7 +92,6 @@ In order: what makes the finished card look more real, then faults, then ease of
 | What is missing | Where | Size | What the owner gets |
 |---|---|---|---|
 | A new blind test (white paper, torn edges, whole cards). Round 2 of the guessing game needs better pictures. Needs this computer and the real photos. | scripts, review page | middle | The list of what still gives our cards away |
-| Hot glue where it meets paper (GLU-165). "The transition from glue to green paper and glue to cutout looks wrong". "Try to find more samples of hot glue on paper as well since materials matter". Done 26 Dec on `team/next-glue-paper`, waits to be merged and for the owner to look: the paper kind is handed to the glue, and the rim follows real photos in every view. Left: a paper's thickness and how fast it cools the glue. | glue/hotSim/meet.ts, free.ts, over.ts | small | Glue that looks stuck to that paper |
 | The quick hot glue and the slow one differ at Daycare (GLU-164, target 0.9 at every level). 26 Dec on `team/next-glue-paper`: 0.92 at the three levels above it, Daycare 0.86 (was 0.78). Left: Daycare's dots and dabs. | glue/sim/joint/falls.ts, quickMatch.test.ts | small | The photo shows what was seen while working |
 | Glue with a piece on it, near or across an edge, keeps the older bead (GLU-168); the press knows level paper only. | glue/hotSim/press.ts, over.ts | large | Pieces glued across pieces look right |
 | Knocked corners and bends are not in Standard, and the bends are faint in 3D paper (CUT-211). Off-square corners are done (CUT-222). | three/scene3d | middle | Less "too perfect" (a guessing-game reason) |

@@ -39,7 +39,9 @@ import { cameraFor, resolvePrintMode } from '../../render/Renderer';
 import { imperfections } from '../../render/imperfections';
 import { hash01 } from '../../render/util';
 import { thicknessFor } from '../../render/thickness';
-import { cardSheet, type CardSheet } from '../../sheet/card';
+import { cardPinches, cardSheet, type CardSheet } from '../../sheet/card';
+import { pinchShape, type PinchShape } from '../../sheet/pinch';
+import { cardPicture, printedPicture, withMarks } from './pinched';
 import { hashSeed } from '../../util/random';
 import { finish } from '../../util/steps';
 import type { SheetFolds } from '../../sheet/folds';
@@ -219,6 +221,10 @@ interface SheetSpec {
   free?: (u: number, v: number) => number;
   /** ... and what a renderer with time adds to it (photo.ts). */
   life?: Lies;
+  /** Creases and puckers put on this sheet (sheet/pinch.ts), sheet mm with y down. */
+  marks?: PinchShape;
+  /** Normals along a crease lean this much more than the mesh does (the soft light of the views one works in). */
+  steep?: number;
   /** Height (mm) of a knocked corner, and in 3D paper of the bend a photo gives (pieces with layer.handV). */
   handled?: (u: number, v: number) => number;
   /** (photo) How much wider than paper of this kind it bends, for its own thickness. */
@@ -239,6 +245,8 @@ interface SheetSpec {
 const cross2 = (ax: number, ay: number, bx: number, by: number) => ax * by - ay * bx;
 
 /** Extrudes a flat mesh between the two height functions. `plus`: a height with sharp folds, on top of `bottom`. */
+const LIVE_STEEP = 2.4, LIVE_STEEP_PIECE = 1.8;
+
 function* sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number, plus?: (X: number, Y: number) => number, kinks?: (X: number, Y: number) => number): Generator<void, Mesh3D> {
   const n = tri.xy.length / 2;
   const nb = tri.boundary.length / 2;
@@ -293,8 +301,9 @@ function* sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number, plus?: (X: 
     }
     // (a dent is narrower than the lattice)
     if (kinks) {
-      gx += (kinks(X + 0.1, Y) - kinks(X - 0.1, Y)) / 0.2;
-      gy += (kinks(X, Y + 0.1) - kinks(X, Y - 0.1)) / 0.2;
+      const by = s.steep ?? 1;
+      gx += (by * (kinks(X + 0.1, Y) - kinks(X - 0.1, Y))) / 0.2;
+      gy += (by * (kinks(X, Y + 0.1) - kinks(X, Y - 0.1))) / 0.2;
     }
     let l = 1 / Math.hypot(gx, gy, 1);
     normal.set([gx * l, gy * l, -l], 3 * (n + i));
@@ -501,14 +510,18 @@ export class SceneBuilder {
     const crease = (this.crease = photo ? folds : creaseHeights(project));
     this.strips = photo ? stripsOf(input, ppm) : [];
     // (one sheet in every render mode: sheet/card.ts; crumpled, or never handled: none)
-    const sheet = lies || opts.flat ? null : cardSheet(project);
+    // (the creases are not in it: the meshes make them finer than it could)
+    const sheet = lies || opts.flat ? null : cardSheet(project, false, false);
+    const dents = (this.marks = opts.flat ? null : cardPinches(project));
     this.lies = sheet?.key ?? '';
     const flat = lies?.z ?? (sheet ? this.bendOf(sheet) : () => 0), lain = kept ? (x: number, y: number) => flat(x, y) + kept.slow!(x, y) : flat;
     // (a wrinkled card's corners stand up a little; everything on it goes with them)
     const wrinkled = !crease && !opts.flat ? this.cardFolds(project, W, H, 0) : undefined, lift = wrinkled && cornerLift(wrinkled, W, H);
     const lies0 = kept ? (x: number, y: number) => lain(x, y) + kept.z(x, y) : crease ? (x: number, y: number) => flat(x, y) + crease.at(x, -y) : flat;
-    const bow = lift ? (x: number, y: number) => lies0(x, y) + lift(x, y) : lies0;
+    const slow = lift ? (x: number, y: number) => lies0(x, y) + lift(x, y) : lies0;
+    const bow = dents ? (x: number, y: number) => slow(x, y) + dents.z(x, -y) : slow;
     this.lies += wrinkled ? `|lift ${wrinkled.slope.toFixed(4)} ${wrinkled.at.join()}` : '';
+    this.lies += dents ? `|pinched ${hashSeed(JSON.stringify(project.pinches))}` : '';
     this.cardMm = cardThick;
     this.folds = folds && { sharp: (x, y) => folds.sharp(x, -y), z: bow };
     const rim = (this.rim = rimOf(project)), room = 2 + Math.ceil((beyondCard(project)?.px ?? 0) / ppm);
@@ -546,7 +559,7 @@ export class SceneBuilder {
       }),
     }, project)) : [];
     const used = new Set<string>();
-    const sheets: Sheet3D[] = [yield* this.cardSheet(input, W, H, cardThick, kept ? lain : bow, used, lies?.outline)];
+    const sheets: Sheet3D[] = [yield* this.cardSheet(input, W, H, cardThick, kept ? lain : slow, used, lies?.outline)];
     if (kept?.creases) sheets[0].creases = kept.creases;
     if (folds?.cracks) sheets[0].cracked = true;
     yield* this.pause();
@@ -622,6 +635,8 @@ export class SceneBuilder {
         const squeezed = piece && !onHot ? glue('under') : [];
         // (a trace too thin to be a body stays a painted film)
         const smear = photo && !piece && rl.layer.kind === 'glue' ? glue('layer') : null;
+        const creased = rl.layer.pinches && piece ? pinchShape(rl.layer.pinches.list, (x, y) => [(x * rl.built!.buildScale - piece.x) * F.sx, (y * rl.built!.buildScale - piece.y) * F.sy]) : null;
+        if (creased) for (const spec of specs) if (!spec.decal && (spec.kind === 'paper' || spec.kind === 'flap')) (spec.marks = creased), (spec.steep = this.photo ? 1 : LIVE_STEEP_PIECE), (spec.outlineKey += `|pinched ${hashSeed(JSON.stringify(rl.layer.pinches))}`);
         for (const spec of specs) {
           if (spec.decal && (onHot || (smear ? smear.length > 0 : isSolidGlue(rl, piece, spec.decal.what)))) continue;
           const box = worldBox(spec);
@@ -920,13 +935,22 @@ export class SceneBuilder {
     };
   }
 
+  /** The card's own creases and puckers, card mm with y down. */
+  private marks: PinchShape | null = null;
+
+  /** What bends the sheet by itself: a photo's dents, and its creases. The card's dents are not in `spec`. */
+  private keptOf(spec: SheetSpec, own: boolean) {
+    const base = !own ? null : spec.kind === 'card' ? this.kept : spec.life?.kept;
+    return withMarks(base, spec.marks);
+  }
+
   private *triFor(spec: SheetSpec): Generator<void, Tri2D | null> {
     // (a final picture has finer ones of the same outline)
     const { folds, photo } = this, F = spec.frame;
     const hit = this.tris.get(spec.id), key = `${spec.outlineKey}${photo ? `|${photo.key}` : ''}${folds ? `|${[this.crease!.key, F.a, F.b, F.c, F.d, F.e, F.f]}` : ''}`;
     if (hit && hit.key === key) return hit.value;
     this.stats.triangulated++;
-    const { tear } = spec, kept = spec.kind === 'card' ? this.kept : this.crease ? null : spec.life?.kept, fold = folds ? (u: number, v: number) => folds.sharp(F.a * u + F.c * v + F.e, F.b * u + F.d * v + F.f) : kept?.near;
+    const { tear } = spec, kept = this.keptOf(spec, spec.kind === 'card' || !this.crease), fold = folds ? (u: number, v: number) => folds.sharp(F.a * u + F.c * v + F.e, F.b * u + F.d * v + F.f) : kept?.near;
     const fine = tear ? { mm: tear.fineMm, at: fold ? (u: number, v: number) => tear.fine(u, v) || fold(u, v) : tear.fine } : fold ? { mm: folds ? photo!.foldMm : kept!.mm, at: fold } : undefined;
     const value = yield* this.inParts(triangulateSteps(cleanRings(spec.rings, OUTLINE_EPS_MM), spec.spacing, spec.edge, this.photo && (spec.kind === 'paper' || spec.kind === 'flap') ? this.photo.rimMm : 0, fine));
     this.tris.set(spec.id, { key, value });
@@ -1038,7 +1062,7 @@ export class SceneBuilder {
       b.z[j * b.w + i] += spec.handled(u, v) * (spec.piece ? looseUnder(this.strips, b.x0 + i * b.cell, b.y0 + j * b.cell) : 1);
     }
     yield* this.pause();
-    const kept = raised || this.crease ? undefined : spec.life?.kept, bends = kept && paper ? new Float32Array(b.z.length) : null;
+    const kept = this.keptOf(spec, !raised && !this.crease), bends = kept && paper ? new Float32Array(b.z.length) : null;
     if (bends) for (let j = 0; j < b.h; j++) {
       if (j % 24 === 23) yield* this.pause();
       for (let i = 0; i < b.w; i++) bends[j * b.w + i] = kept!.z(...toSheet(F, b.x0 + i * b.cell, b.y0 + j * b.cell));
@@ -1068,7 +1092,7 @@ export class SceneBuilder {
       }
     }
     yield* this.pause();
-    const { cardMm } = this, kinks = kept && ((X: number, Y: number) => kept.z(...toSheet(F, X, Y)));
+    const { cardMm } = this, kinks = kept ? (X: number, Y: number) => kept.z(...toSheet(F, X, Y)) : undefined;
     if (paper && !same) yield* this.inParts(clearOf(b, support, onCard(tri.xy, F), tri.index, Math.min(0.08, 0.5 * spec.thickness(100)), kinks));
     let mesh = yield* this.inParts(sheetMesh(tri, spec, b, same ? (X, Y) => cardMm + same.z(X, Y) : undefined, kinks));
     if (hairs > 0) mesh = addFringe(mesh, tri, fringeOf(spec.piece!.paper.id)!, hashSeed(spec.piece!.seed, spec.id, 'fringe'), hairs, (X, Y) => sampleGrid(ground, X, Y),
@@ -1122,8 +1146,8 @@ export class SceneBuilder {
       frame: { sx: 1, sy: 1, a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, mirrored: false },
       // (fire and creases make an outline of their own)
       rings: this.holes.reduce((r, q) => q.cut(r) ?? r, outline && !project.burn && !this.crease && !rim ? [outline] : this.cardRings(project, W, H)).map((r) => (ragKey ? ragged(r, wrinkles!) : r)),
-      outlineKey: `card|${W}|${H}${this.crease ? '|creased' : this.lies ? '|bent' : ''}${project.burn ? `|${hashSeed(project.burn.data)}` : ''}${this.holes.map((q) => `|${q.key}`).join('')}${rim ? `|${rim.key}` : ''}${ragKey}`,
-      spacing: this.crease ? 1.3 : this.photo ? 2 : this.lies ? 3 : 6,
+      outlineKey: `card|${W}|${H}${this.crease ? '|creased' : this.lies ? '|bent' : ''}${project.burn ? `|${hashSeed(project.burn.data)}` : ''}${this.holes.map((q) => `|${q.key}`).join('')}${rim ? `|${rim.key}` : ''}${ragKey}${this.marks ? '|pinched' : ''}`,
+      spacing: this.crease || this.marks ? 1.3 : this.photo ? 2 : this.lies ? 3 : 6,
       edge: this.holes.length ? (u, v) => this.holes.reduce((d, q) => Math.min(d, q.outside(u, v)), toRim(u, v)) : toRim,
       uvScale: [1 / W, 1 / H],
       // the card's machine direction runs along its long side
@@ -1131,6 +1155,7 @@ export class SceneBuilder {
       thickness: tear ? (_, u, v) => (u === undefined ? thick : thick * tear.share(u, v!)) : () => thick, ...(tear ? { tear } : {}),
       stiffness: 1, wave: 0, waveLength: 40, waveSeed: 0, raster: false, bevel: tear ? 0 : Math.min(0.12, 0.25 * thick), decal: null,
     };
+    if (this.marks) (spec.marks = this.marks), (spec.steep = this.photo ? 1 : LIVE_STEEP);
     if (project.burn && hasHoles(project.burn)) {
       const fire = fireDistance(spec.rings, toRim);
       spec.square = (u, v) => fire(u, v) < 0.5;
@@ -1147,10 +1172,10 @@ export class SceneBuilder {
     let hit = this.meshes.get('card');
     if (!hit || hit.key !== key) {
       this.stats.meshed++;
-      const under = makeGrid(0, -H, W, 0, 0, this.crease || this.photo ? 0.5 : this.lies ? 1 : 2);
+      const under = makeGrid(0, -H, W, 0, 0, this.crease || this.photo || this.marks ? 0.5 : this.lies ? 1 : 2);
       for (let j = 0; j < under.h; j++) for (let i = 0; i < under.w; i++) under.z[j * under.w + i] = bow(i * under.cell, -H + j * under.cell);
       const tri = (yield* this.triFor(spec))!;
-      hit = { key, value: { mesh: yield* this.inParts(this.folds ? sheetMesh(tri, spec, makeGrid(0, -H, W, 0, 0, 2), this.folds.z) : sheetMesh(tri, spec, under, undefined, this.kept?.z)), top: null } };
+      hit = { key, value: { mesh: yield* this.inParts(this.folds ? sheetMesh(tri, spec, makeGrid(0, -H, W, 0, 0, 2), this.folds.z) : sheetMesh(tri, spec, under, undefined, this.keptOf(spec, true)?.z)), top: null } };
       // (a card whose own edge was burnt, made since fire takes the sides too: char along that edge, not the core)
       const burnt = !this.photo && project.burnedAs && cardEdgeTool(project) === 'burned' ? firedBy(project, W, H).burntEdge : undefined;
       if (project.burn || burnt) sidesFrom(hit.value.mesh, burnt ? (u, v) => (burnt(u, v) < 0.6 ? 1 : toRim(u, v)) : toRim, project.burn ? fireDistance(spec.rings, toRim) : undefined);
@@ -1174,9 +1199,14 @@ export class SceneBuilder {
     };
     // (3D paper has no shader that draws a burnt edge, as Standard does: it is painted into the card's picture)
     if (!this.photo && !img && project.burnedAs && material.burntEdge && cardEdgeTool(project) === 'burned') material.albedo = singedCard(W, H, material.burntEdge, !!project.background.shape, bg.color);
+    const { marks } = this;
+    if (marks && picture) {
+      const painted = printedPicture(img!, picture.offset, picture.scale, W, H, marks);
+      if (painted) picture.image = painted;
+    } else if (marks) (material.marked = true), (material.albedo = cardPicture(W, H, bg.color, marks, material.albedo as Picture | null | undefined));
     return {
       id: 'card', layerId: null, kind: 'card', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)),
-      materialVersion: JSON.stringify([bg, project.id, img ? project.background.imageAssetId : null, ...(material.albedo ? [rim?.key] : [])]), material, castsShadow: true, piece: null, ...(lines ? { tear: lines } : {}),
+      materialVersion: JSON.stringify([bg, project.id, img ? project.background.imageAssetId : null, ...(material.albedo ? [rim?.key] : []), ...(marks ? [project.pinches] : [])]), material, castsShadow: true, piece: null, ...(lines ? { tear: lines } : {}),
     };
   }
 
@@ -1676,7 +1706,8 @@ function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: F
     coreColor: core,
     backColor: back,
     ownColour: own,
-    albedo: piece.albedo,
+    // (with a crease: the picture without its painted light, the mesh bends)
+    albedo: piece.plain ?? piece.albedo,
     picture: null,
     fields: { width: piece.width, height: piece.height, data: piece.fields },
     mmPerTexel: Math.sqrt(F.sx * F.sy),

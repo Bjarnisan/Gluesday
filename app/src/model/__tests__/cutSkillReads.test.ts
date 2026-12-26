@@ -102,6 +102,8 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   'film/film.ts': /resolveLook\(final, first\)\.cut\.skill < 0\.75;|writeJob\(p, l, resolveLook\(p, l\)\.cut\.skill, perMm\)/,
   // the films' sound and the music box's wrong notes: both are tables over the ladder itself (the card's middle skill)
   'sound/filmSound.ts': /resolveLook\(p, l\)\.cut\.skill\)\.sort/,
+  // one crease or pucker keeps the hand's ladder value; sheet/pinch.ts takes the ladder
+  'ui/viewport/pinchTool.ts': /const skill = layer \? effectiveLook\(p, layer\)\.cut\.skill : effectiveDefault\(p, 'skill'\);/,
   // fifty years: how fast it ages and how long it holds are tables with one entry per ladder level (timemachine/model.ts knots)
   'timemachine/maps.ts': /skill: look\.cut\.skill, fix:/,
   // whether it tears on its way off: tearOdds takes the ladder value (God-like never)

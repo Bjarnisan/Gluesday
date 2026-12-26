@@ -14,6 +14,7 @@ import type { GroupSet } from './groups';
 import type { BurnMap } from './burn';
 import type { SpillMap } from './spill';
 import type { Pokes } from './pokes';
+import type { Pinches } from './pinches';
 import { creaseView } from '../crumple/record';
 import { asCut, withLeaf } from './cardShapes';
 import { backLayers } from '../craftbox/backSide';
@@ -40,6 +41,7 @@ export interface PageContent {
   burn?: BurnMap;
   spill?: SpillMap;
   pokes?: Pokes;
+  pinches?: Pinches;
 }
 
 export interface Opening {
@@ -122,6 +124,7 @@ function openContent(p: Project): PageContent {
   if (p.burn) c.burn = p.burn;
   if (p.spill) c.spill = p.spill;
   if (p.pokes) c.pokes = p.pokes;
+  if (p.pinches) c.pinches = p.pinches;
   return c;
 }
 
@@ -133,7 +136,7 @@ export function pageContent(p: Project, page: PageId): PageContent {
 
 function isUnused(p: Project, c: PageContent): boolean {
   const fresh = freshFace(p);
-  return !c.layers.length && !c.peels && !c.burn && !c.spill && !c.pokes && !c.face.imageAssetId && c.face.color === fresh.color;
+  return !c.layers.length && !c.peels && !c.burn && !c.spill && !c.pokes && !c.pinches && !c.face.imageAssetId && c.face.color === fresh.color;
 }
 
 function withOpenContent(p: Project, c: PageContent, opening: Opening): Project {
@@ -143,11 +146,13 @@ function withOpenContent(p: Project, c: PageContent, opening: Opening): Project 
   delete next.burn;
   delete next.spill;
   delete next.pokes;
+  delete next.pinches;
   if (c.groups) next.groups = c.groups;
   if (c.peels) next.peels = c.peels;
   if (c.burn) next.burn = c.burn;
   if (c.spill) next.spill = c.spill;
   if (c.pokes) next.pokes = c.pokes;
+  if (c.pinches) next.pinches = c.pinches;
   return next;
 }
 

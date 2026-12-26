@@ -39,7 +39,7 @@ const mechHands = lazyHands(() => Promise.all([import('../../hands/over'), impor
 let kept: { key: readonly unknown[]; job: Promise<Art | null> } | null = null;
 
 function artFor(p: Project, scale: number): Promise<Art | null> {
-  const key = [p.layers, p.pokes, p.burn, p.spill, p.background, p.lighting, p.styleId, p.pieceDefaults, p.canvas, p.candle, p.crease, engine.isRenderOn(), engine.getRenderMode(), scale];
+  const key = [p.layers, p.pokes, p.pinches, p.burn, p.spill, p.background, p.lighting, p.styleId, p.pieceDefaults, p.canvas, p.candle, p.crease, engine.isRenderOn(), engine.getRenderMode(), scale];
   if (kept && kept.key.every((v, i) => v === key[i])) return kept.job;
   const job = makeArt(p, { scale, onScreen: true });
   kept = { key, job };

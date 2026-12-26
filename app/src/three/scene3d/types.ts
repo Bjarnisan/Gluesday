@@ -79,6 +79,8 @@ export interface SheetMaterial {
   backColor: RGB3;
   /** Coloured paper, not a print: the cut and the back show the same colour (model/paperSides.ts). */
   ownColour?: boolean;
+  /** The card's picture holds the broken fibres of a crease (pinched.ts): a view that otherwise lays its own card picture shows this one. */
+  marked?: boolean;
   /**
    * Printed face: the raster the uv points into, RGBA8, sRGB, NOT premultiplied. ALPHA IS NOT OPACITY: 255 inside the printed
    * subject, 0 in the unprinted margin (rgb there = paper colour). null = use faceColor. Valid a little beyond the outline.

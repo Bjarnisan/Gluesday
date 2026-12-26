@@ -24,6 +24,7 @@ import { ovrLabel, Section, Stops } from './controls';
 import { customNowStatus, defaultValueName, followAgainStatus, isNoopPick, type FollowChoice } from './defaultsText';
 import { FollowRow } from './FollowRow';
 import { Setting } from '../level/Setting';
+import { PinchRow } from './PinchRow';
 import { effectiveLook, recutLayers, resetLook, setLook } from './layerOps';
 import { glueSwatch, paperSwatch, sheetSwatch } from './swatches';
 import { cutFrom, throwAway, UNDRESS } from '../../papermill/actions';
@@ -406,6 +407,8 @@ export function PaperSection(props: Props) {
       </Setting>
       <Setting level="more" changed={ovr('wrinkle')}>
       <Slider label={L('Wrinkles', 'wrinkle')} fx="wrinkles" value={look.wrinkle} min={0} max={1} step={0.01} ends={['Flat', 'Crumpled']} {...fmt('wrinkle', pct, pctText)} hint="Crumples and handling creases" onChange={(v) => set({ wrinkle: v, folds: 1 }, 'wrinkle')} />
+        {/* (on one piece of paper: cut-outs, pictures and lettering; handwriting is ink) */}
+        {layers.length === 1 && (layers[0].kind === 'image' || layers[0].kind === 'shape' || (layers[0].kind === 'text' && !layers[0].written)) && <PinchRow target={layers[0].id} />}
       </Setting>
     </Section>
   );
