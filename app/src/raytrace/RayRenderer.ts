@@ -70,6 +70,7 @@ import { doorScenes, outlineOf, swing, without, type DoorScene } from './shape/d
 import { holesIn, wholeInput } from '../holes/whole';
 import { shadeSheet } from '../holes/shadeSheet';
 import { punched, punchedNow, withShade } from './shape/poked';
+import { withLaced } from './shape/laced';
 import { LIFE } from './shape/life';
 import { cornerOf, placeRiser, raise, riserScenes, type RiserScene } from './shape/popup';
 import type { CalendarScene, CalendarShot } from './shape/calendar';
@@ -441,8 +442,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     else {
       const table = j.camera && !tile ? await this.tableOf(j.input.project, j.mat ?? null) : null;
       if (this.gone || (table && (this.exporting || this.job !== j))) return;
-      const whole = fromScene3D(scene, { quality, ...this.adapt(scene, its), view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), ground: table ? { color: [0.3, 0.3, 0.3] } : this.groundOf(j.input) });
-      const holes = holesIn(its), lying = holes ? punchedNow(whole, holes) : withShade(whole, quality === 'photo' ? null : shadeSheet(its.project));
+      const adapted = this.adapt(scene, its), whole = fromScene3D(scene, { quality, ...adapted, view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), ground: table ? { color: [0.3, 0.3, 0.3] } : this.groundOf(j.input) });
+      const holes = quality === 'photo' ? withLaced(whole, holesIn(its), adapted.yarn, its.project) : holesIn(its), lying = holes ? punchedNow(whole, holes) : withShade(whole, quality === 'photo' ? null : shadeSheet(its.project));
       if (table) layTilted(lying, table);
       const rt = layDesk(lying, j.desk, j.mat);
       const t3 = performance.now();
@@ -745,7 +746,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
 
   /** The sheets for the tracer, with the holes that were poked through them as paper (holes/whole.ts took them out before the sheets were made). */
   private *laidOut(input: RenderInput, ...of: Parameters<typeof fromScene3DSteps>): ReturnType<typeof fromScene3DSteps> {
-    const rt = yield* fromScene3DSteps(...of), holes = holesIn(input);
+    const rt = yield* fromScene3DSteps(...of), holes = of[1].quality === 'photo' ? withLaced(rt, holesIn(input), of[1].yarn, input.project) : holesIn(input);
     return holes ? yield* punched(rt, holes) : rt;
   }
 

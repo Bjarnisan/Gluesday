@@ -4,6 +4,8 @@
  * the export, the films, fire and the candle treat it as they treat those.
  */
 import { Canvas, hexRgb, noise, rng, type Sprite } from './sprites';
+import { paintLacedHole } from './lacedHole';
+import { lacedPokes } from './lacedPoke';
 import { holeOver, needleShape, paintHole, paintNeedleHole, type NeedleShape } from './holes';
 import { sew, type Sewing, type Thread } from './stitches';
 import type { StitchKind } from '../model/types';
@@ -253,7 +255,9 @@ export function threadSprite(spec: ThreadSpec, ppm: number, fine = 1): Sprite {
   const grow = (x: number, y: number, m: number) => {
     x0 = Math.min(x0, x - m), y0 = Math.min(y0, y - m), x1 = Math.max(x1, x + m), y1 = Math.max(y1, y + m);
   };
-  for (const h of holes) grow(h.x, h.y, 1.5);
+  // (a careless hand's holes are dents in the paper round them too, lacedHole.ts: more room)
+  const rim = spec.v === 2 ? Math.max(0, 1 - 2 * spec.skill) : 0;
+  for (const h of holes) grow(h.x, h.y, rim > 0 ? 1.5 + 1.4 * holeWide(spec) : 1.5);
   for (const t of runs) for (const [x, y] of t.pts) grow(x, y, 2);
   for (const t of tapes) grow(t.x, t.y, t.w);
   if (!(x1 > x0)) (x0 = y0 = -1), (x1 = y1 = 1);
@@ -261,8 +265,11 @@ export function threadSprite(spec: ThreadSpec, ppm: number, fine = 1): Sprite {
   const cv = new Canvas(px0, py0, Math.max(2, Math.ceil(x1 * ppm) - px0), Math.max(2, Math.ceil(y1 * ppm) - py0), ppm);
   cv.fine = fine;
   const wide = holeWide(spec);
-  if (spec.v === 2) for (const h of outlines(spec, sewing)) paintNeedleHole(cv, back ? { ...h, ring: h.ring.map(([x, y]): [number, number] => [-x, y]) } : h);
-  else holes.forEach((h, i) => paintHole(cv, h.x, h.y, h.r, h.to, (i % 61) + 1, back ? 1.5 : 1));
+  if (spec.v === 2) {
+    const made = outlines(spec, sewing).map((h) => (back ? { ...h, ring: h.ring.map(([x, y]): [number, number] => [-x, y]) } : h));
+    for (const h of made) if (h.lip <= 0) paintNeedleHole(cv, h);
+    for (const h of lacedPokes(made, rim, spec.seed)) paintLacedHole(cv, h);
+  } else holes.forEach((h, i) => paintHole(cv, h.x, h.y, h.r, h.to, (i % 61) + 1, back ? 1.5 : 1));
   const zbuf = new Float32Array(cv.n);
   const bot = new Float32Array(cv.n);
   const colour = hexRgb(spec.color) as Rgb;

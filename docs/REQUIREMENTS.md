@@ -11872,8 +11872,21 @@ Carried by: UI-124.
 **RND-200 · Pipe cleaners in the craft box** - *Partly met* (owner; skill decides how true and how neat) · stated
 
 - A third kind of yarn (Craft box, Yarn, Kind of yarn): a furry wire 6 mm across (4 to 8), bent in curves, in the yarn's colours. Drawn in Standard, 3D paper, Ray traced and photos. A poor hand kinks it, presses the fur flat in places and leaves more wire sticking out (and glue shows, as with yarn); a God-like hand bends it true.
-- Weak: not compared with photographs of real ones; no glittery tinsel kind; it burns like yarn and the wire does not stay behind.
+- Airy, with no core (owner, 26 Dec: "All the pipe cleaners look too dense"): hairs run from the twisted wire outwards in bundles wound like a screw, trimmed to one length, paper showing through the outer part; short glints of wire in the parting along the middle. A poor hand leaves a short stub of wire (under 2 mm).
+- Weak: compared with real photographs by eye only (rim against middle not measured after the last change); hairs look finer and more bristly than real ones; no glittery tinsel kind; it burns like yarn and the wire does not stay behind.
 - Test: `craftbox/__tests__/pipeCleaner.test.ts`.
+
+**RND-NEW-1 · White glue under a line dries clear** - *Partly met* (deduced: white glue dries clear and thin, and a line of wool is glued with a thin line under it) · deduced
+
+- New yarn and pipe cleaners: the glue lies under the line, a little coming out at the sides here and there, more at Daycare, none at God-like; dried clear, the paper under it a little darker, with a soft shine. Yarn saved before keeps its white puddle.
+- Weak: in a photo it is barely visible on white paper.
+- Test: `raytrace/shape/__tests__/seepLaced.test.ts`.
+
+**RND-NEW-2 · Careless laced holes have the form of real punched holes** - *Partly met* · deduced
+
+- Thread and wool laced by a poor hand: the holes are those of the hole form of version 2 (dented, torn paper, open through the sheet in a photo), in the sprite too. Neat holes of a good hand are as before.
+- Weak: in Standard they are painted with one lamp from above and read darker and simpler than in a photo.
+- Test: `raytrace/shape/__tests__/seepLaced.test.ts`.
 
 **RND-201 · New wool looks like wool in every view** - *Partly met* · stated
 

@@ -5,7 +5,7 @@
  * Axes: scene3d has y up, the tracer the card canvas's y down, so y changes sign here and nowhere else.
  */
 import type { YarnLine } from '../craftbox/sprites';
-import { SQUEEZED, seated, squeezedGlue } from './shape/squeezed';
+import { DRY_WHITE, SEEPED, SQUEEZED, seated, squeezedGlue } from './shape/squeezed';
 import type { NeedleShape } from '../craftbox/holes';
 import { isHalo, laidLines, yarnFibres, yarnMeshes, type YarnLook } from './shape/yarn';
 import { pipeMeshes } from './shape/pipe';
@@ -192,60 +192,30 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
   return finish(fromScene3DSteps(sc, o));
 }
 
-/** What is seen through a needle hole; in a torn one of a careless hand it is darker, and the cut side of the card and its fibres show; linear. */
-const UNDER = [0.12, 0.092, 0.07] as const, DEEP = [0.115, 0.1, 0.085] as const, CUT_SIDE = [0.5, 0.45, 0.37] as const;
-/** Toward the lamp on the card, as it usually stands (upper left). */
-const LAMP = [-Math.SQRT1_2, -Math.SQRT1_2] as const;
-/** holes: of a sewn thing, the needle's holes (dark) and the torn paper round them (lip), as shapes lying on what is sewn. */
-type Yarns = Map<Solid3D, ReturnType<typeof yarnMeshes> & { look: YarnLook; wire?: RtMesh; holes?: ReturnType<typeof holeMeshes> }>;
+/** What is seen through a needle hole; linear. */
+const UNDER = [0.12, 0.092, 0.07] as const;
+/** holes: of a sewn thing, the clean needle holes (a careless hand's are real holes in the paper, shape/laced.ts), as shapes lying on what is sewn. */
+type Yarns = Map<Solid3D, ReturnType<typeof yarnMeshes> & { look: YarnLook; wire?: RtMesh; holes?: Flat }>;
 type Flat = Pick<RtMesh, 'positions' | 'normals' | 'indices'>;
 
-function holeMeshes(holes: readonly NeedleShape[], to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number): { dark: Flat; deep: Flat; lip: Flat } {
-  const made = () => ({ p: [] as number[], n: [] as number[], i: [] as number[] }), dark = made(), deep = made(), lip = made();
-  const add = (m: ReturnType<typeof made>, [x, y]: readonly [number, number], up: number): number => {
-    const [X, Y] = to(x, y);
-    m.p.push(X, Y, ground(X, Y) + up);
-    return m.p.length / 3 - 1;
-  };
+/** A clean hole: a shallow bowl, its walls turned inward, so that the light finds an edge. */
+function holeMeshes(holes: readonly NeedleShape[], to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number): Flat {
+  const p: number[] = [], nor: number[] = [], ix: number[] = [];
+  const add = ([x, y]: readonly [number, number], up: number): void => { const [X, Y] = to(x, y); p.push(X, Y, ground(X, Y) + up); };
   for (const h of holes) {
-    const n = h.ring.length;
-    const mid: [number, number] = [h.ring.reduce((s, q) => s + q[0], 0) / n, h.ring.reduce((s, q) => s + q[1], 0) / n];
-    if (h.lip <= 0) {
-      // (a clean hole: a shallow bowl, its walls turned inward, so that the light finds an edge)
-      const c = add(dark, mid, 0.035), first = dark.p.length / 3;
-      dark.n.push(0, 0, 1);
-      for (const q of h.ring) {
-        add(dark, q, 0.095);
-        const [X, Y] = to(mid[0], mid[1]), [U, V] = to(q[0], q[1]), far = Math.hypot(X - U, Y - V) || 1;
-        dark.n.push((0.6 * (X - U)) / far, (0.6 * (Y - V)) / far, 0.8);
-      }
-      for (let k = 0; k < n; k++) dark.i.push(c, first + k, first + ((k + 1) % n));
-      continue;
+    if (h.lip > 0) continue;
+    const n = h.ring.length, mid: [number, number] = [h.ring.reduce((v, q) => v + q[0], 0) / n, h.ring.reduce((v, q) => v + q[1], 0) / n];
+    const c = p.length / 3;
+    add(mid, 0.035);
+    nor.push(0, 0, 1);
+    for (const q of h.ring) {
+      add(q, 0.095);
+      const [X, Y] = to(mid[0], mid[1]), [U, V] = to(q[0], q[1]), far = Math.hypot(X - U, Y - V) || 1;
+      nor.push((0.6 * (X - U)) / far, (0.6 * (Y - V)) / far, 0.8);
     }
-    const c = add(deep, mid, 0.09), first = deep.p.length / 3;
-    for (const q of h.ring) add(deep, q, 0.095);
-    for (let k = 0; k < n; k++) deep.i.push(c, first + k, first + ((k + 1) % n));
-    // (the cut side of the card shows on the side away from the lamp, as wide as one looks into it; under the near side it is darkest)
-    const base = lip.p.length / 3;
-    for (const [x, y] of h.ring) {
-      const far = Math.hypot(x - mid[0], y - mid[1]) || 1, away = Math.max(0, -((x - mid[0]) * LAMP[0] + (y - mid[1]) * LAMP[1]) / far), in_ = 0.55 * away ** 0.7;
-      add(lip, [x, y], 0.102);
-      add(lip, [x + (mid[0] - x) * in_, y + (mid[1] - y) * in_], 0.099);
-    }
-    for (let k = 0; k < n; k++) {
-      const a = base + 2 * k, b = base + 2 * ((k + 1) % n);
-      lip.i.push(a, b + 1, a + 1, a, b, b + 1);
-    }
-    // (and a few torn fibres over the rim, more of them and longer in a careless hand)
-    for (let f = 0; f < 1 + Math.round(3 * h.lip); f++) {
-      const k = (7 * f + 3 + Math.floor(17 * Math.abs(mid[0] + mid[1]))) % n, [x, y] = h.ring[k], far = Math.hypot(x - mid[0], y - mid[1]) || 1;
-      const in_ = Math.min(0.8, (0.08 + 0.05 * f + 0.1 * h.lip) / far), skew = 0.05 * (f % 2 ? 1 : -1);
-      const u = add(lip, [x - (y - mid[1]) * 0.03 / far, y + (x - mid[0]) * 0.03 / far], 0.11), v = add(lip, [x + (y - mid[1]) * 0.03 / far, y - (x - mid[0]) * 0.03 / far], 0.11);
-      lip.i.push(u, v, add(lip, [x + (mid[0] - x) * in_ + skew, y + (mid[1] - y) * in_ - skew], 0.11));
-    }
+    for (let k = 0; k < n; k++) ix.push(c, c + 1 + k, c + 1 + ((k + 1) % n));
   }
-  const flat = (m: ReturnType<typeof made>): Flat => ({ positions: Float32Array.from(m.p), normals: m.n.length ? Float32Array.from(m.n) : Float32Array.from(m.p, (_, k) => (k % 3 === 2 ? 1 : 0)), indices: Uint32Array.from(m.i) });
-  return { dark: flat(dark), deep: flat(deep), lip: flat(lip) };
+  return { positions: Float32Array.from(p), normals: Float32Array.from(nor), indices: Uint32Array.from(ix) };
 }
 
 /** The yarn as bodies on what lies below it, by its solid, and the scene with the glue that came out beside it, just under it. */
@@ -262,7 +232,7 @@ function layYarn(sc: Scene3D, yarns: NonNullable<AdapterOptions['yarn']>): { sc:
       if (y.holes) made.get(s)!.holes = holeMeshes(y.holes(), y.to, ground);
       return [s];
     }
-    const glue = squeezedGlue(lines, y.look.sizeMm, y.look.seed, asIs, ground, sc.widthMm, sc.heightMm).map((mesh, i): Solid3D => ({ ...WET_WHITE, id: `${s.id}#glue-${i}`, layerId: s.layerId, above, mesh, meshVersion: s.meshVersion }));
+    const glue = squeezedGlue(lines, y.look.sizeMm, y.look.seed, asIs, ground, sc.widthMm, sc.heightMm).map((mesh, i): Solid3D => ({ ...WET_WHITE, ...(lines.some((l) => l.dried) ? DRY_WHITE : {}), id: `${s.id}#glue-${i}`, layerId: s.layerId, above, mesh, meshVersion: s.meshVersion }));
     for (const g of glue) beside.add(g);
     return [...glue, s];
   });
@@ -313,7 +283,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     // (poured glitter was laid on it while it was wet and high)
     const strewn = sc.sheets.slice(above).some((q) => q.kind === 'film' && !!q.layerId && !!o.glitter?.has(q.layerId));
     // (hot glue in the glue gun study's shapes has its height already: it is not rounded again, glue/hotSim)
-    const made = pressed(flat, glue.sim ? { ...flat, positions: flat.positions.slice(), normals: flat.normals.slice() } : domed(flat, glue.topCount, is === 'glue-dry' ? (strewn ? { ...DRIED, thin: 1 } : DRIED) : is === 'glue-hot' ? HOT : beside.has(s) ? SQUEEZED : WET), glue.topCount, over, !!glue.sim);
+    const made = pressed(flat, glue.sim ? { ...flat, positions: flat.positions.slice(), normals: flat.normals.slice() } : domed(flat, glue.topCount, is === 'glue-dry' && beside.has(s) ? SEEPED : is === 'glue-dry' ? (strewn ? { ...DRIED, thin: 1 } : DRIED) : is === 'glue-hot' ? HOT : beside.has(s) ? SQUEEZED : WET), glue.topCount, over, !!glue.sim);
     beads.set(s, beside.has(s) ? seated(made.bead) : made.bead);
     rises.push({ above, rise: made.rise });
   }
@@ -398,14 +368,15 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     if (yarn) {
       const c = yarn.look.thread ?? s.color, m = materials.length, f = yarnFibres(Math.max(c[0], c[1], c[2]), isHalo(yarn.look));
       materials.push({ color: [c[0] / f.mean, c[1] / f.mean, c[2] / f.mean], texture: tex(f.tex), transmit: 0, thicknessMm: 0.3, roughness: yarn.look.thread && yarn.look.sizeMm <= 1.3 ? 0.55 : 0.8, f0: yarn.look.thread && yarn.look.sizeMm <= 1.3 ? 0.04 : 0.02, tooth: 0 }, { color: [c[0], c[1], c[2]], transmit: 0.45, thicknessMm: FIBRE_MM, roughness: 0.6, f0: 0.03, tooth: 0 });
+      // (a pipe cleaner is fine nylon hair that light comes through, deep in colour by its wire and pale and bright at the tips)
+      if (yarn.look.pipe !== undefined) {
+        Object.assign(materials[m], { color: [c[0], c[1], c[2]], texture: undefined, transmit: 0.2, thicknessMm: FIBRE_MM, roughness: 0.55, f0: 0.02 });
+        Object.assign(materials[m + 1], { color: [c[0], c[1], c[2]].map((v) => 1.1 * v + 0.012), transmit: 0.42, roughness: 0.45, f0: 0.018 });
+      }
       out.push({ ...yarn.body, material: m }, { ...yarn.hairs, material: m + 1 });
       // (a pipe cleaner's bare wire: dull steel)
-      if (yarn.wire?.indices.length) out.push({ ...yarn.wire, material: materials.push({ color: [0.42, 0.42, 0.44], transmit: 0, thicknessMm: 0.3, roughness: 0.3, f0: 0.55, tooth: 0 }) - 1 });
-      for (const [mesh, color] of yarn.holes ? ([[yarn.holes.dark, UNDER], [yarn.holes.deep, DEEP], [yarn.holes.lip, CUT_SIDE]] as const) : []) {
-        if (!mesh.indices.length) continue;
-        materials.push({ color: [...color], transmit: 0, thicknessMm: 0.1, roughness: 1, f0: 0, tooth: 0 });
-        out.push({ ...mesh, material: materials.length - 1 });
-      }
+      if (yarn.wire?.indices.length) out.push({ ...yarn.wire, material: materials.push({ color: [0.36, 0.36, 0.38], transmit: 0, thicknessMm: 0.3, roughness: 0.32, f0: 0.5, tooth: 0 }) - 1 });
+      if (yarn.holes?.indices.length) out.push({ ...yarn.holes, material: materials.push({ color: [...UNDER], transmit: 0, thicknessMm: 0.1, roughness: 1, f0: 0, tooth: 0 }) - 1 });
       return;
     }
     const film = softSkin(skin, photo && !skin.wool), top = s.mesh.topCount ?? index.length;
@@ -501,7 +472,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     }
     const glue = isGlueMesh(s.mesh) ? s.mesh : null;
     const base = { transmit: 0, thicknessMm: 0.3, tooth: 0, roughness: glue ? s.roughness ** 2 : Math.max(0.05, s.roughness), f0: ((s.ior - 1) / (s.ior + 1)) ** 2 };
-    materials.push({ ...base, color: v3(s.color), opacity: s.opacity, ...(glue && { ...glueMaterial(glue, v3(s.color), s.opacity, s.roughness), matter: glue.set && glue.look === 'hot' ? 'glue-hot-set' as const : glueMatter(glue.look, s.roughness > DULL_GLUE) }) });
+    materials.push({ ...base, color: v3(s.color), opacity: s.opacity, ...(glue && { ...glueMaterial(glue, v3(s.color), s.opacity, s.roughness), matter: glue.set && glue.look === 'hot' ? 'glue-hot-set' as const : glue.look === 'pva' && beside.has(s) ? 'glue-seep' as const : glueMatter(glue.look, s.roughness > DULL_GLUE) }) });
     // (what a point of glue needs to know: glueUvs)
     const body: RtMesh = { positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glue ? glueUvs(glue) : undefined, indices: s.mesh.index, material: materials.length - 1 };
     const is = photo && glue ? materials[body.material].matter : undefined, dried = beads.get(s);
