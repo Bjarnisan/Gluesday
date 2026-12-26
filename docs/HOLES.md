@@ -141,5 +141,5 @@ Everything else uses those two.
 - Paper that is creased, posed or curled is bent only in the photo; 3D paper leaves out the shade in the opening there.
 - Tape over tape: the upper strip takes the dent of the sheet below both, not of the strip between. Tape glued over a hole that was there before it stays flat, as it should.
 - The graphite of a pencil and the back of an awl's hole have no real close-up of the same paper to compare with.
-- A dot that still hangs from a punched hole lies over the inside page in Standard and 3D paper; in a photo of one open page little of it is seen. The PDF of a card that opens uses the Standard picture.
+- A dot that still hangs from a punched hole lies over the inside page in Standard and 3D paper; in a photo of one open page little of it is seen. A PDF or picture saved through the Export dialog is made of the page alone and shows the table (or nothing) in the hole, not the inside page (looked at 26 Dec); not fixed.
 - Buttons, eyes and pins are too hard: the tool leaves them whole and says so.

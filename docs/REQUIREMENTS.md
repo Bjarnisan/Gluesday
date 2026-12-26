@@ -11970,3 +11970,30 @@ Carried by: UI-124.
 - Cards saved before get the new light as well when a photo is taken anew; the camera stands where it did.
 - Weak: on a small card our lamps seldom come past 45 % by themselves (real: one in ten past 64 %, larger sheets). By lamp shadows beside pieces are still narrow (0.9 mm).
 - Test: `raytrace/photo/__tests__/limit.test.ts`, `raytrace/photo/__tests__/photo.test.ts`, `raytrace/__tests__/looseTips.test.ts`.
+
+**GLU-NEW-1 · Glue and glitter end at burnt holes in every view** - *Met* · stated
+
+- On a card lying on a table, 3D paper and photos cut glue and glitter where the card burnt away and no piece lies under it, as Standard does.
+- Test: `three/scene3d/__tests__/rim.test.ts`.
+
+**CUT-NEW-1 · A shaped card with burns looks right** - *Partly met* · stated
+
+- Standard leaves no white specks along a burnt edge.
+- Weak: a standing heart or star stands on two tips. 3D paper shows a few tiny black specks on the outline of a heart with burnt holes.
+
+**CUT-NEW-2 · The page behind shows through a hole in one open page** - *Partly met* · stated
+
+- The Standard view, 3D paper and photos show the inside page that lies behind the front or the back.
+- Not in files saved through Export (PDF, PNG): they are made of the page alone.
+- Weak: in a photo little is seen of a punched dot that still hangs.
+- Test: `three/scene3d/__tests__/pageBehind.test.ts`.
+
+**CUT-NEW-3 · The holes under stitches are torn holes** - *Met* · stated
+
+- New thread and newly chosen stitches from a careless hand have the form of poked holes in Standard and 3D paper, as in photos. Saved sewing is drawn as before (holeV 2).
+- Test: `craftbox/__tests__/threadV2.test.ts`.
+
+**GLU-NEW-2 · A see-through paper keeps its colour in 3D paper** - *Met* · stated
+
+- Tissue paper is the colour one chose, not purple or olive.
+- Test: `three/scene3d/__tests__/sheerColour.test.ts`.
