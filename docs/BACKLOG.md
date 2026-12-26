@@ -28,7 +28,7 @@ Rewritten 25 Dec from a check against the code and git (tests not run). The list
 
 | Branch | Part |
 |---|---|
-| `team/next-daylight` | The six real cards made again (26 Dec). Worst first: light over the card is too even (same saved card, right against left: 2.3 in round 1, 1.1 now, the real one 2.0) and shadows under lifted paper are too weak (darkest 1 of 255 on the real one, 82 on ours). First measure many real photos. The owner allows one side 30 % darker in photos; more than that is their decision |
+| `team/next-daylight` | Done 26 Dec, waits to be merged (RND-NEW-1): light over a card falls off as in real photos and never past 30 %, large cards too; unglued edges and grass stand up higher; a standing card has one page in shade. For the owner: half of the real photos by lamp go past 30 %; four pictures show what that looks like. Left: shadows beside pieces by lamp are narrower than real |
 | `team/next-colourpaper` | From the same six cards: coloured paper has soft blotches where real paper has fine specks and short streaks; white card has no slow unevenness; the default folds make small pieces look crumpled all over; bright orange and yellow stop short |
 | `team/next-foldline` | From the same six cards: the fold of a standing card is a thin bright line where the real one is a soft shaded valley; pen lines drawn now look beaded; pipe cleaners over each other throw loose dashes of shadow; white paper bluish by lamp light |
 | `team/next-pipe` | Pipe cleaners, third round: in the program since 26 Dec, on the review page for the owner. Left: rim still a little more bristly than real fur, a close-up photo of tight loops is slow, no tinsel kind, dried glue hardly seen in photos |

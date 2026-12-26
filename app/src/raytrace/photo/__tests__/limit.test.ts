@@ -8,7 +8,7 @@ import { luminance, type V3 } from '../../scene';
 import { LIFE } from '../../shape/life';
 import { lightOf, nightOf } from '../casual';
 import { exposureOf, keptWarmth, MOST_DARKER, placeLamps } from '../light';
-import { BEFORE_SHADOW, darker, further, paperOf, takenIn, within } from '../places/limit';
+import { BEFORE_SHADOW, darker, further, higher, LEFT, paperOf, takenIn, within } from '../places/limit';
 import { addSecond, hazeOf } from '../places/second';
 import { seenOf } from '../places/shade';
 
@@ -34,8 +34,7 @@ describe('the light across a card', () => {
       const s = shot('p_l' + i, n, preset), bright = s.taken(paper);
       if (darker(s.lamps, SHEET, s.haze, s.up, paper, bright) > MOST_DARKER) past++;
       within(s.lamps, SHEET, s.haze, s.up, paper, bright);
-      // (LEFT where the lamp can do it; the bend of one card in many is a little more by itself)
-      expect(darker(s.lamps, SHEET, s.haze, s.up, paper, bright), `${preset} ${i} ${n}`).toBeLessThan(MOST_DARKER - 0.03);
+      expect(darker(s.lamps, SHEET, s.haze, s.up, paper, bright), `${preset} ${i} ${n}`).toBeLessThanOrEqual(LEFT + 1e-6);
       all++;
     }
     // (it has something to do, and is no rule for every photo)
@@ -55,6 +54,14 @@ describe('the light across a card', () => {
     expect(lit(far) / lit(l)).toBeCloseTo(1, 2);
     const way = (x: typeof l): number[] => { const d = x.center.map((c, i) => c - MID[i]), k = Math.hypot(...d); return d.map((c) => c / k); };
     way(far).forEach((c, i) => expect(c).toBeCloseTo(way(l)[i], 6));
+  });
+
+  it('comes from higher up with the same light in the middle, on the same side', () => {
+    const { lamps } = shot('p_l1', 0, 'candlelight'), l = lamps.lamps[0], up = higher(l, MID, 0.2), lit = (x: typeof l): number => luminance(x.radiance) * seenOf(x, MID, [], [0, 0, 1], 8);
+    const at = (x: typeof l): { high: number; side: number } => { const d = x.center.map((c, i) => c - MID[i]); return { high: Math.atan2(d[2], Math.hypot(d[0], d[1])), side: Math.atan2(d[1], d[0]) }; };
+    expect(at(up).high - at(l).high).toBeCloseTo(0.2, 6);
+    expect(at(up).side).toBeCloseTo(at(l).side, 6);
+    expect(lit(up) / lit(l)).toBeCloseTo(1, 6);
   });
 
   it('leaves a photo alone that is within the limit', () => {

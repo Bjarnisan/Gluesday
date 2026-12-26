@@ -11921,3 +11921,14 @@ Carried by: UI-124.
 
 - Knitting yarn and laced wool made from now on, in Standard, 3D paper and Ray traced: round plies with soft folds, the whole yarn round with the lamp at upper left, fine bowed fur, ends that part. Yarn saved before, cord and sewing thread are drawn as before; photos are as the owner marked them good.
 - Weak: redder and finer in its plies than the photo; the lamp side is fixed at upper left in the colour.
+
+**RND-NEW-1 · Light and shadow in a photo are as in real photos of paper cards** - *Partly met* (owner: realism first; one side of a card at most 30 % darker in photos) · stated
+
+- Measured in 37 real photos of one sheet or card: the darker side against the lighter one 11 % by day and 20 % by lamp in the middle (one in ten 28 and 43 %). Ours on a bare card, 65 photos: by day 9 to 12 % before and 12 to 16 % now, by lamp 7 to 9 % before and 15 to 19 % now.
+- No side or corner of a lying card gets more than 30 % darker (ninths of the card, finished picture). It is worked out for each photo from the lamps, the bend, the colour of the card and the exposure, and the main lamp goes further away, or a little higher, where it would be more.
+- Large cards too: a card of 26 by 35 cm had its window 5.6 m away and was lit evenly.
+- Shadows beside pieces, where one is seen: 1.6 mm wide in the middle by day (1.3 before; 2.1 in 11 real photos), and about as dark as real ones. Unglued rims stand higher, and the points of a strip of grass mostly stand up, each by its own amount; less from a Master, not at all at God-like.
+- Looking into a standing card one page lies in more shade than the other, darkest beside the fold, in the first photo and most others.
+- Cards saved before get the new light as well when a photo is taken anew; the camera stands where it did.
+- Weak: half of the real photos by lamp go past 30 % somewhere on the sheet and ours may not (`ShotLight.past` lets them, nothing sets it: for the owner to decide). By lamp shadows beside pieces are still narrow (0.9 mm).
+- Test: `raytrace/photo/__tests__/limit.test.ts`, `raytrace/photo/__tests__/photo.test.ts`, `raytrace/__tests__/looseTips.test.ts`.

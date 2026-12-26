@@ -11,19 +11,29 @@ import { metered } from '../meter';
 import { developed, seenOf, type Blocker } from './shade';
 import type { Sheet } from './second';
 
-/** This much is kept back for what is not reckoned here: the grain, where in the picture the card lies, light that comes back from the table. (With 0.02 five of 34 finished photos by lamp were at 31 and 32 %.) */
-const KEPT_BACK = 0.05;
+/** This much is kept back for what is not reckoned here: the grain, where in the picture the card lies, light that comes back from the table. (With 0.02 five of 34 finished photos by lamp were at 31 and 32 %, with 0.05 one at 30.) */
+const KEPT_BACK = 0.06;
 /** The lens takes so much of the light from the corners of the card (device.ts corner; the card fills three quarters of the picture). */
 const LENS = 0.07;
 /** Places looked at, each way; the slope of the sheet there is that over so many mm to either side. */
 const N = 7, OVER = 9;
 /** The main light goes no further away than this many times. */
 const FURTHEST = 12;
+/** Where that is not enough, the slope of a bent card is what is dark: then the light comes from higher up, by so much at a time, at most so often. */
+const HIGHER = (2 * Math.PI) / 180, STEPS = 10;
 
 /** The same light from k times as far: as bright in the middle, and as large as seen from there. */
 export function further(l: RtLight, mid: V3, k: number): RtLight {
   const by = (v: V3): V3 => v.map((x) => x * k) as V3;
   return { ...l, center: l.center.map((x, i) => mid[i] + (x - mid[i]) * k) as V3, u: by(l.u), v: by(l.v) };
+}
+
+/** The same light from higher up, by so many radians: as bright in the middle. */
+export function higher(l: RtLight, mid: V3, by: number): RtLight {
+  const d = l.center.map((x, i) => x - mid[i]) as V3, flat = Math.max(1e-6, Math.hypot(d[0], d[1])), hx = d[0] / flat, hy = d[1] / flat, c = Math.cos(by), s = Math.sin(by);
+  const up = (v: V3): V3 => { const h = v[0] * hx + v[1] * hy, k = h * c - v[2] * s - h; return [v[0] + k * hx, v[1] + k * hy, v[2] * c + h * s]; };
+  const at = up(d), to: RtLight = { ...l, center: [mid[0] + at[0], mid[1] + at[1], mid[2] + at[2]], u: up(l.u), v: up(l.v), dir: up(l.dir) }, k = seenOf(l, mid, [], [0, 0, 1], 8) / Math.max(1e-12, seenOf(to, mid, [], [0, 0, 1], 8));
+  return { ...to, radiance: l.radiance.map((x) => x * k) as V3 };
 }
 
 /** The colour of the card, linear. One with a picture on it counts as white. */
@@ -91,7 +101,15 @@ export function within(p: Placed, at: Sheet, haze: V3, up: Up = null, paper?: V3
   };
   let near = 1, far = FURTHEST;
   const least = to(far);
-  if (least > most) return least; // (that is the bend of the card itself)
+  if (least > most) {
+    // (seldom: about one shot in a hundred)
+    let now = least;
+    for (let n = 1; n <= STEPS && now > most; n++) {
+      p.lamps[i] = higher(further(was, at.mid, far), at.mid, n * HIGHER);
+      now = look();
+    }
+    return now;
+  }
   for (let n = 0; n < 7; n++) {
     const k = Math.sqrt(near * far);
     if (to(k) > most) near = k; else far = k;
