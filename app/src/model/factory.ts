@@ -207,7 +207,7 @@ export function createImageLayer(
   return {
     ...base(p, 'image', args.name ?? 'Cut-out'),
     kind: 'image',
-    drawV: 4,
+    drawV: 5,
     sourceAssetId: args.sourceAssetId,
     maskAssetId: args.maskAssetId,
     crop: args.crop,
@@ -285,7 +285,7 @@ export function createTextLayer(p: Project, text?: string, opts: { balance?: boo
   return {
     ...base(p, 'text', letteringName(t)),
     kind: 'text',
-    drawV: 4,
+    drawV: 5,
     text: t,
     fontId: style.fontId,
     sizeMm: t.trim() ? fitLetteringSize(p, t, letterSpacing, undefined, 0.86, lineSpacing) : 12,
@@ -306,7 +306,7 @@ export function createShapeLayer(p: Project, shape: ShapeKind, color = PAPER.red
   return {
     ...base(p, 'shape', shape[0].toUpperCase() + shape.slice(1)),
     kind: 'shape',
-    drawV: 4,
+    drawV: 5,
     shape,
     width: size,
     height: size,

@@ -12111,3 +12111,19 @@ Carried by: UI-124.
 - In photos; wet glue also in Standard and 3D paper. Only smears squeezed from now on (`laid.gel`); saved cards keep their look, and so does glitter glue round a piece.
 - Weak: the brightest flakes are dimmer than the real ones; wet and dry look much alike; measured on frames of videos, not on sharp photos.
 - Test: `project/__tests__/glueLaidFile.test.ts`, `raytrace/__tests__/fromScene3d.test.ts`.
+
+**CUT-NEW-1 · Folded-over slivers lie on the edge the piece ends with** - *Met* · deduced
+
+- A very clumsy hand's scissors still fold slivers over (Daycare only), but each lies along a straight stretch of the final edge, as two or three straight snips at most 1.2 mm in, nearly flat. None stands out past the paper as a loose curl or lies across a notch as half a ring. Pieces made from now on (drawV 5); older pieces keep theirs.
+- Test: `cut/__tests__/clumsyMarks.test.ts`.
+
+**CUT-NEW-2 · A snip that went too far is a slit, not a slit with a blister** - *Met* · deduced
+
+- The glue's gap no longer runs round the end of a slit and stands it up as a round blister: the slit is put in after the lift (drawV 5).
+- Test: `cut/__tests__/clumsyMarks.test.ts`.
+
+**CUT-NEW-3 · The pencil line is where the template was** - *Met* · deduced
+
+- The line a small child drew round the shape is along the outline the hand was following, a little uneven, drawn on the paper before cutting: where the scissors cut inside it, it went with the offcut. Standard, 3D paper and photos show the same line (photos showed none before). Pieces made from now on (drawV 5); older pieces keep the line that follows their cut edge.
+- Weak: on new pieces the Handling slider no longer takes the line away; it is part of the paper.
+- Test: `cut/__tests__/clumsyMarks.test.ts`.
