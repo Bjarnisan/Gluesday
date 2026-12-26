@@ -12212,7 +12212,7 @@ Carried by: UI-124.
 
 **GLU-174 · A picture becomes a sticker** - *Met* · deduced
 
-- Right-click a picture, "Make it a sticker", or tick "Die-cut sticker" (also in Simple). The white rim is one smooth kiss-cut line (2.5 mm by default, was 1.5): thin parts such as whiskers share one rim and near islands are joined. Thin glossy body; the rim lifts a hair. Wet glues do not apply to it.
+- Right-click a picture, "Make it a sticker", in both interfaces, or tick "Die-cut sticker" in the full one (the Simple panel of a photo is full: 12 settings). The white rim is one smooth kiss-cut line (2.5 mm by default, was 1.5): thin parts such as whiskers share one rim and near islands are joined. Thin glossy body; the rim lifts a hair. Wet glues do not apply to it.
 - Stickers from before (no `sticker.v`) keep their outline, border and look.
 - Weak: the 3D paper view draws the gloss as pale patches.
 - Test: `build/__tests__/stickerPiece.test.ts`, `project/__tests__/zip.test.ts`.
