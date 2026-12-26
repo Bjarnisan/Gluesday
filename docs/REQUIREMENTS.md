@@ -12168,3 +12168,16 @@ Carried by: UI-124.
 - The line a small child drew round the shape is along the outline the hand was following, a little uneven, drawn on the paper before cutting: where the scissors cut inside it, it went with the offcut. Standard, 3D paper and photos show the same line (photos showed none before). Pieces made from now on (drawV 5); older pieces keep the line that follows their cut edge.
 - Weak: on new pieces the Handling slider no longer takes the line away; it is part of the paper.
 - Test: `cut/__tests__/clumsyMarks.test.ts`.
+
+**GLU-NEW-1 - A picture becomes a sticker** - *Met* · deduced
+
+- Right-click a picture, "Make it a sticker", or tick "Die-cut sticker" (also in Simple). The white rim is one smooth kiss-cut line (2.5 mm by default, was 1.5): thin parts such as whiskers share one rim and near islands are joined. Thin glossy body; the rim lifts a hair. Wet glues do not apply to it.
+- Stickers from before (no `sticker.v`) keep their outline, border and look.
+- Weak: the 3D paper view draws the gloss as pale patches.
+- Test: `build/__tests__/stickerPiece.test.ts`, `project/__tests__/zip.test.ts`.
+
+**GLU-NEW-2 - Air under a badly pressed sticker** - *Met* · deduced
+
+- By skill and pressing: none at God-like, rarely one at Master paper artist, one or two low ones of about 1 to 6 mm at the default level, several and sometimes a short crease at Daycare. Seeded, the same in every view. No real photo of such bubbles exists among the references: the look is from general knowledge.
+- Weak: up close in Standard a bubble can read as a drop on top.
+- Test: `build/__tests__/stickerPiece.test.ts`.

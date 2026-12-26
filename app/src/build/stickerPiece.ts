@@ -77,7 +77,7 @@ export function airUnder(seed: number, rub: number, w: number, h: number, depth:
     const long = 1 + (inLine ? 0.9 : 0.45) * r();
     if (depth(x, y) < rad * long + 0.8) continue;
     if (bubbles.some((q) => Math.hypot(q.x - x, q.y - y) < 1.15 * (q.r + rad))) continue;
-    bubbles.push({ x, y, r: rad, long, turn: inLine ? way + (r() - 0.5) * 0.4 : r() * Math.PI, a: r() * 2 * Math.PI, b: r() * 2 * Math.PI, high: (0.09 + 0.07 * rad) * (0.75 + 0.5 * r()) });
+    bubbles.push({ x, y, r: rad, long, turn: inLine ? way + (r() - 0.5) * 0.4 : r() * Math.PI, a: r() * 2 * Math.PI, b: r() * 2 * Math.PI, high: (0.08 + 0.06 * rad) * (0.75 + 0.5 * r()) });
   }
   const pleats: Pleat[] = [];
   // (rare: half of the clumsiest stickers, hardly any from Weekend crafter up)
@@ -91,7 +91,7 @@ export function airUnder(seed: number, rub: number, w: number, h: number, depth:
       const x0 = mx + dx * far, y0 = my + dy * far, c = Math.cos(slant), s = Math.sin(slant);
       const x1 = x0 - (dx * c - dy * s) * long, y1 = y0 - (dx * s + dy * c) * long;
       if (depth(x1, y1) < 1) continue;
-      pleats.push({ x0, y0, x1, y1, bow: (r() - 0.5) * 0.22 * long, high: 0.22 + 0.16 * r(), half: 0.55 + 0.35 * r() });
+      pleats.push({ x0, y0, x1, y1, bow: (r() - 0.5) * 0.22 * long, high: 0.13 + 0.09 * r(), half: 0.55 + 0.35 * r() });
     }
   }
   return { bubbles, pleats };
@@ -122,6 +122,9 @@ export function airHeight(air: Air, x: number, y: number): number {
 
 /** How high the die-cut rim stands, mm, and how far in it lies down again. */
 const RIM_MM = 0.09, RIM_IN_MM = 1.4;
+
+/** How much of a bubble's height the Standard view is told. */
+const STANDARD = 0.3;
 
 /** Fields A = 1 is this high, mm (rasterize.ts, the renderers' LIFT_MM times their stiffness term). */
 const unitMm = (stiffness: number): number => 3 * (0.7 + 0.3 * (1 - Math.max(0, Math.min(1, stiffness))));
@@ -177,12 +180,13 @@ function pressed(p: BuiltPiece, k: number): BuiltPiece {
       const sx = ((high[i + 1] - high[i - 1]) * k) / 2, sy = ((high[i + w] - high[i - w]) * k) / 2;
       if (!(z > 0) && !sx && !sy) continue;
       worn[q + 1] = z;
-      F[q + 3] = Math.min(1, F[q + 3] + z / unit);
+      // (Standard lights and shadows a lifted part strongly: told all of the height, a bubble was a drop of glue on top)
+      F[q + 3] = Math.min(1, F[q + 3] + (STANDARD * z) / unit);
       // the lamp is up to the left: a side that rises toward the lower right is turned to it
       const towards = Math.max(-0.5, Math.min(0.5, (sx + sy) * Math.SQRT1_2));
-      const light = Math.max(0.86, Math.min(1.07, 1 + 0.38 * towards * (towards > 0 ? 0.6 : 1)));
+      const light = Math.max(0.94, Math.min(1.04, 1 + 0.25 * towards * (towards > 0 ? 0.6 : 1)));
       // the gloss: a small soft spot where the dome is turned half way to the lamp, on the vinyl's own colour
-      const spot = gloss * 0.28 * Math.exp(-(((towards - 0.17) / 0.08) ** 2));
+      const spot = gloss * 0.14 * Math.exp(-(((towards - 0.12) / 0.05) ** 2));
       for (let c = 0; c < 3; c++) {
         const lit = albedo[q + c] * light;
         albedo[q + c] = lit + (255 - lit) * spot;
