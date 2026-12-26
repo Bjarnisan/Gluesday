@@ -6193,7 +6193,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - One switch, off at first: "Shadow of a hand with a phone", with "Shadow on the card" (right = more) and "Softness" (right = softer). One hand holding a phone is the only choice, with every camera look, so that an old-camera picture reads as a filter on a phone photo. The shadow is soft and never deep, yet can be told for a phone and fingers. It is a body in the traced scene, never in the picture; the lamps are moved, nothing is painted. Where no shape can be had (a card that stands) there is only a little soft shade.
 - Source: owner, 26 Dec, the same words; and on the review page 26 Dec 10:39: "can you make the shadow softer? [...] the only shadow I want as an option is 1 hand holding a phone [...] I still want to be able to use the phone shadow for all camera types."
 - Check: `raytrace/photo/__tests__/person.test.ts` (nothing in the picture or before the lens, the arms reach, the shadow lies on the card as asked, the card keeps its light).
-- Evidence: Third round, `team/round-6`, 26 Dec: looked at on a lying card from three views, by window, evening and candle light, with the 2000s digicam, close up and zoomed. The two hands, the pocket camera and the whole person are gone; a choice of them that was remembered becomes the one hand. Partly met until the owner has judged it.
+- Evidence: Third round, in main since 26 Dec (c8adcfcd): looked at on a lying card from three views, by window, evening and candle light, with the 2000s digicam, close up and zoomed. The two hands, the pocket camera and the whole person are gone; a choice of them that was remembered becomes the one hand. Partly met until the owner has judged it.
 
 ## Lettering (TXT)
 
@@ -6339,7 +6339,7 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Check: build/__tests__/drawing.test.ts, inkMix.test.ts; harness scene crayon-draw.
 - Evidence: Built and walked through headless on team/crayon, not yet on main.
 - 25 Dec (status In progress to Met, checked in code and git, tests not run): merged; `app/src/build/drawing.ts`, `build/__tests__/drawing.test.ts`.
-- 26 Dec, a fault found and mended on `team/round-6`: on a card with nothing but drawings the everyday view drew ink with blending off, so each felt-tip stroke brought a pale box that hid the strokes under it, and crayon, pencil and the edges of paint came out black. `Renderer` now sets blending in the reset before every draw. Check: `node tests/ui/drawpens.mjs --base <address>` (the version before fails it).
+- 26 Dec, a fault found and mended (c8adcfcd): on a card with nothing but drawings the everyday view drew ink with blending off, so each felt-tip stroke brought a pale box that hid the strokes under it, and crayon, pencil and the edges of paint came out black. `Renderer` now sets blending in the reset before every draw. Check: `node tests/ui/drawpens.mjs --base <address>` (the version before fails it).
 
 ### Superseded in TXT
 
