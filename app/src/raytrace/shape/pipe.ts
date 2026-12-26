@@ -42,6 +42,15 @@ function tube(b: Buf, line: readonly V3[], r: (k: number) => number, sides: numb
   });
 }
 
+/**
+ * A pipe cleaner laid on another does not rest on the tips of its hairs: they give way and pass between one another, and it lies almost on the wire.
+ * So much of the lower one's height holds the upper one up. Held up by the tips, short bits twisted round a long one hung in the air and threw
+ * their shadows on bare paper.
+ */
+const HAIRS_HOLD = 0.3;
+/** A pipe cleaner's hairs as what lies on them finds them. */
+export const givenWay = (m: RtMesh): RtMesh => ({ ...m, positions: m.positions.map((v, i) => (i % 3 === 2 ? v * HAIRS_HOLD : v)) });
+
 /** Hairs for a mm of wire, and how many stand in one small tuft. */
 const HAIRS = 520, TUFT = 8;
 
