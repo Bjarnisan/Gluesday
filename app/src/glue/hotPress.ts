@@ -17,7 +17,7 @@ import type { GlueField } from './field';
 import { noise2, smoothstep } from './noise';
 import { edt } from './sdf';
 
-import type { MeetOn } from './hotSim/meet';
+import type { Meet, MeetOn } from './hotSim/meet';
 /** A piece's outline rings in the map's source millimetres, and how hard it was pressed down (0..1, 0.5 = normal). */
 export interface PressPiece {
   rings: [number, number][][];
@@ -27,6 +27,8 @@ export interface PressPiece {
   /** How thick its paper is, and how much air there is between it and what it lies on (mm; hotSim/over.ts). */
   thick?: number;
   raise?: number;
+  /** Its paper, where the glue's foot goes by it (hotSim/meet.ts MeetOn.foot). */
+  meet?: Meet;
 }
 
 export interface PressInput {

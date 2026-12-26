@@ -42,4 +42,10 @@ describe('glue smear skill in the file', () => {
     expect(loaded({ v: 1, skill: 0.5, over: 1 })).toEqual({ v: 1, skill: 0.5, over: 1 });
     for (const meet of [2, true, 'x', null]) expect(loaded({ v: 1, skill: 0.5, meet })).toEqual({ v: 1, skill: 0.5 });
   });
+
+  it('keeps the mark of glue whose foot goes by its paper everywhere, and gives it to no smear saved without it', () => {
+    expect(loaded({ v: 1, skill: 0.5, over: 1, meet: 1, foot: 1 })).toEqual({ v: 1, skill: 0.5, over: 1, meet: 1, foot: 1 });
+    expect(loaded({ v: 1, skill: 0.5, over: 1, meet: 1 })).toEqual({ v: 1, skill: 0.5, over: 1, meet: 1 });
+    for (const foot of [2, true, 'x', null]) expect(loaded({ v: 1, skill: 0.5, meet: 1, foot })).toEqual({ v: 1, skill: 0.5, meet: 1 });
+  });
 });

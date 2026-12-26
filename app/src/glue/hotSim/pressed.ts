@@ -5,6 +5,7 @@
  */
 import type { PressPiece } from '../hotPress';
 import { shapesAt, type PlacedShape } from './apply';
+import { gluedOn, meetAt, type MeetOn } from './meet';
 import type { OverHeights } from './over';
 import { pressPiece, type Pressed } from './press';
 import { HOT_SIM_CELL, type StrokeShape } from './stroke';
@@ -129,9 +130,10 @@ export function joinFronts(height: Float32Array, w: number, h: number, cell: num
 }
 
 /**
- * `parts` lie in a field of `wMm` x `hMm` whose corner is at `ox, oy` in the rings' millimetres.
+ * `parts` lie in a field of `wMm` x `hMm` whose corner is at `ox, oy` in the rings' millimetres. `paper`: what the glue lies
+ * on, for glue whose foot goes by it (MeetOn.foot): what is squeezed out ends there as glue does on that paper.
  */
-export function pressGroup(parts: readonly PlacedShape[], pieces: readonly PressPiece[], ox: number, oy: number, wMm: number, hMm: number, skill: number, seed: number, join = false): PressedGroup {
+export function pressGroup(parts: readonly PlacedShape[], pieces: readonly PressPiece[], ox: number, oy: number, wMm: number, hMm: number, skill: number, seed: number, join = false, paper?: MeetOn): PressedGroup {
   const cell = HOT_SIM_CELL, w = Math.ceil(wMm / cell), h = Math.ceil(hMm / cell), n = w * h;
   const height = new Float32Array(n);
   let volumeIn = 0;
@@ -155,7 +157,7 @@ export function pressGroup(parts: readonly PlacedShape[], pieces: readonly Press
     let any = false;
     for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) { const v = (thick[j * cw + i] = height[(j0 + j) * w + i0 + i]); if (v > 0 && under[j * cw + i]) any = true; }
     if (!any) return null;
-    const opt = { paperMm: piece.mm ?? 0.3, pressing: piece.pressing, skill, seed: seed + 31 * at };
+    const opt = { paperMm: piece.mm ?? 0.3, pressing: piece.pressing, skill, seed: seed + 31 * at, ...(paper?.foot ? { on: gluedOn(meetAt(paper, ox + (bx0 + bx1) / 2, oy + (by0 + by1) / 2)), ...(piece.meet ? { piece: gluedOn(piece.meet) } : {}) } : {}) };
     let r = pressPiece(cw, ch, cell, thick, under, opt);
     // A hand that knows a piece is coming lays less under it: about what fills the gap and leaves a roll of ROLL_MM2 along
     // the edge where it comes out. The stroke is the owner's; the amount under the piece is the hand's.

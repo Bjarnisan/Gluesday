@@ -515,7 +515,7 @@ export function createGluePass(kit: GLKit): GluePass {
     h: number,
     m: Mat3,
     type: GlueTypeId,
-    o: { seed: number; aging: number; opacity?: number; glitSeed?: number; wet?: boolean; steps?: WebGLTexture | null; meet?: number | null },
+    o: { seed: number; aging: number; opacity?: number; glitSeed?: number; wet?: boolean; steps?: WebGLTexture | null; meet?: number | null; foot?: boolean },
   ) {
     const tid = GLUE_TYPE_ID[type];
     if (!tid) return;
@@ -553,7 +553,7 @@ export function createGluePass(kit: GLKit): GluePass {
       .f('u_opacity', o.opacity ?? 1);
     if (o.steps) p.tex('u_steps', o.steps);
     // (hot glue on its paper, hotSim/meet.ts: whether it takes it up, and how much the paper drinks)
-    if (type === 'hot-glue') p.f('u_meet', o.meet == null ? 0 : 1, o.meet ?? 0);
+    if (type === 'hot-glue') p.f('u_meet', o.meet == null ? 0 : o.foot ? 2 : 1, o.meet ?? 0);
     const char = charTexture(gl, ctx.project.burn);
     p.tex('u_char', char.tex).f('u_charRect', ...char.rect);
     setMat2(p, 'u_rot', normRot(m2));
@@ -1085,7 +1085,7 @@ export function createGluePass(kit: GLKit): GluePass {
             e.used = ++serial;
             let m = mat3Mul(rl.layerMatrix, mat3Translate(e.x0, e.y0));
             m = mat3Mul(m, mat3Scale(e.cell, e.cell));
-            drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, seed: layer.seed, aging: 0, opacity: layer.opacity, glitSeed: layer.seed, steps: e.steps, meet: press.input.above.length ? null : soakUnder(press.input.meet, beads, ctx.pxPerMm) });
+            drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, seed: layer.seed, aging: 0, opacity: layer.opacity, glitSeed: layer.seed, steps: e.steps, meet: press.input.above.length && !press.input.meet?.foot ? null : soakUnder(press.input.meet, beads, ctx.pxPerMm), foot: !!press.input.meet?.foot });
             if (e.dome) {
               const list = domes.get(ctx) ?? [];
               list.push({ tex: e.dome, w: e.w, h: e.h, m, mmPerTexel: (e.cell / ctx.pxPerMm) * Math.sqrt(Math.abs(det2(lin(rl.layerMatrix)))), opacity: layer.opacity });
@@ -1206,6 +1206,9 @@ export function createGluePass(kit: GLKit): GluePass {
 /** Was all of this hot glue laid since it goes over pieces (GlueLayer.laid.over)? What was saved before keeps its look. */
 export const laidOver = (layer: GlueLayer, beads: readonly HotStroke[]): boolean => (beads.length ? beads.every((s) => s.over ?? layer.laid?.over === 1) : layer.laid?.over === 1);
 
+/** And since its foot goes by the paper everywhere (GlueLayer.laid.foot)? */
+export const footPaper = (layer: GlueLayer, beads: readonly HotStroke[]): boolean => (beads.length ? beads.every((s) => s.foot ?? layer.laid?.foot === 1) : layer.laid?.foot === 1);
+
 /** How much the paper under these beads drinks, on average; null: glue that does not take up its paper. */
 function soakUnder(on: MeetOn | undefined, beads: readonly HotStroke[], pxPerMm: number): number | null {
   if (!on) return null;
@@ -1224,7 +1227,7 @@ export const meetsPaper = (layer: GlueLayer, beads: readonly HotStroke[]): boole
 export function hotPress(ctx: Pick<PassContext, 'layers' | 'pxPerMm'> & { project?: PassContext['project'] }, layer: GlueLayer, beads: readonly HotStroke[], rl: RenderLayer): { input: PressInput; key: string } {
   const input: PressInput = { above: [], below: [] };
   // (glue that takes up its paper: the card's, and each piece's under it)
-  const meet: MeetOn | null = ctx.project && meetsPaper(layer, beads) ? { base: meetOf(getPaperType(ctx.project.background.paper.type)), pieces: [] } : null;
+  const meet: MeetOn | null = ctx.project && meetsPaper(layer, beads) ? { base: meetOf(getPaperType(ctx.project.background.paper.type)), pieces: [], ...(footPaper(layer, beads) ? { foot: true as const } : {}) } : null;
   if (meet) input.meet = meet;
   const at = ctx.layers?.indexOf(rl) ?? -1;
   if (at < 0) return { input, key: meet ? `m${meetKey(meet)}` : '' };
@@ -1250,7 +1253,7 @@ export function hotPress(ctx: Pick<PassContext, 'layers' | 'pxPerMm'> & { projec
       const foam = piece.look.glue.type === 'foam-pads' ? 1.5 : 0;
       const mm = other.elevationMm + piece.elevationMm + foam + (piece.look.paper.thicknessMm ?? piece.paper.thicknessMm);
       const thick = piece.look.paper.thicknessMm ?? piece.paper.thicknessMm;
-      (i > at ? input.above : input.below).push({ rings, pressing, mm, thick, raise: other.elevationMm + piece.elevationMm });
+      (i > at ? input.above : input.below).push({ rings, pressing, mm, thick, raise: other.elevationMm + piece.elevationMm, ...(meet?.foot && i > at ? { meet: meetOf(getPaperType(piece.look.paper.type)) } : {}) });
       if (meet && i < at) meet.pieces.push({ rings, meet: meetOf(getPaperType(piece.look.paper.type)) });
       key += `${i > at ? 'a' : 'b'}${built.version}.${n}.${pressing.toFixed(2)}.${mm.toFixed(2)}.${Array.from(toLocal, (v) => Math.round(v * 100)).join(',')};`;
     });

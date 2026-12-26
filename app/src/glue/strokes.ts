@@ -2,7 +2,7 @@
  * Glue brush strokes (GlueLayer): each stroke is rasterised on the CPU into a small low-res
  * glue texture (G = visible glue, B = bead height, A = glitter) covering the stroke's bbox.
  */
-import { atFoot, meetKey, wanderer, type MeetOn } from './hotSim/meet';
+import { atFoot, meetAt, meetKey, wanderer, type MeetOn } from './hotSim/meet';
 import { applyHotSim, hangThreads, OUT_PHOTO, shapesAt, type PlacedShape } from './hotSim/apply';
 import { HOT_HEIGHT_MM } from './hotGlueCodec';
 import { hotSettle, hotSimOff, knownShape, liveShape, onSettleWarm, overSeen, photoShape, pressedLive, quickOver, settleLayer, slowShape, type PressJob } from './hotSim/cache';
@@ -570,7 +570,7 @@ export type HotMap = StrokeMap & {
   /** The study's shapes this map was made from, with their true heights (the map's own thickness ends at 2.4 mm), their threads and bubbles: for the photo. Corner of each grid in mm from x0Mm, y0Mm (layer mm). */
   /** under: the cells (of cell mm, from the same corner) that lie under a piece pressed onto this glue. */
   /** outMm: how far (mm) the photo map's outline lies outside the shapes' lowest glue. */
-  sim?: { parts: PlacedShape[]; x0Mm: number; y0Mm: number; outMm: number; under?: { w: number; h: number; cell: number; mask: Uint8Array; gap: Float32Array; /** Corner of the cells, mm from x0Mm, y0Mm. */ x: number; y: number }; over?: OverHeights & { x: number; y: number }; meet?: { on: MeetOn; skill: number } };
+  sim?: { parts: PlacedShape[]; x0Mm: number; y0Mm: number; outMm: number; under?: { w: number; h: number; cell: number; mask: Uint8Array; gap: Float32Array; /** Corner of the cells, mm from x0Mm, y0Mm. */ x: number; y: number }; over?: OverHeights & { x: number; y: number }; meet?: { on: MeetOn; skill: number }; /** Glue whose foot goes by its paper everywhere (MeetOn.foot). */ foot?: MeetOn };
   /** Glue that runs over the edges of pieces: the height of its surface and of what lies under it (mm over the bare card), two numbers per cell of the map. */
   steps?: Float32Array;
   /** Strokes whose shape has not come yet (the map shows today's glue; make it again when hotSimGeneration() has changed). */
@@ -693,7 +693,7 @@ function fewer(p: [number, number][], tol: number): [number, number][] {
 }
 
 /** A bead in a hot map that may hold the beads of several layers (hotMerge.ts): its own layer's seed, index and hand. */
-export type HotStroke = GlueStroke & { layerSeed?: number; index?: number; skill?: number; /** Its layer's mark: this glue goes over the edges of pieces (hotSim/over.ts). */ over?: boolean; /** And: it takes up its paper (hotSim/meet.ts). */ meet?: boolean };
+export type HotStroke = GlueStroke & { layerSeed?: number; index?: number; skill?: number; /** Its layer's mark: this glue goes over the edges of pieces (hotSim/over.ts). */ over?: boolean; /** And: it takes up its paper (hotSim/meet.ts). */ meet?: boolean; /** And its foot goes by it everywhere (MeetOn.foot). */ foot?: boolean };
 
 /**
  * All the hot-glue strokes of one layer (or of several melted layers) in ONE map. Hot glue is a single liquid: where a bead crosses or touches an
@@ -734,6 +734,8 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
   const given = press;
   // (not where a piece is pressed onto the glue: the look of what is squeezed out there is approved as it is)
   const meets = look && !press?.above.length ? press?.meet : undefined, warp = meets && wanderer(meets, skill);
+  /** The paper, for glue whose foot goes by it everywhere, pressed out by a piece too. */
+  const foot = look && press?.meet?.foot ? press.meet : undefined;
   const moved = warp && ((x: number, y: number): [number, number] => warp(x + minX, y + minY));
   let steps: PressPiece[] | null = null;
   if (look && press?.over && !hotSimOff()) {
@@ -822,6 +824,7 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     const ask: OverAsk = {
       over: true, jobs: laidJobs.map((j) => j.job), at: laidJobs.map((j) => [j.ox + sx, j.oy + sy]), pieces, ox: gx, oy: gy, wMm: maxX - minX + sx, hMm: maxY - minY + sy,
       strokes: items.map((stroke, si) => ({ pts: went[si].map(([x, y]) => [x + sx, y + sy] as [number, number]), widthMm: stroke.widthMm, skill: stroke.skill ?? skill })),
+      ...(meets?.foot ? { paper: meets } : {}),
     };
     let g: PressedGroup | undefined;
     late = false;
@@ -832,7 +835,7 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
       for (const q of pieces) { mix(q.thick ?? 0); mix(q.raise ?? 0); for (const ring of q.rings) { mix(ring.length); for (const [x, y] of ring) { mix(x); mix(y); } } }
       for (const j of laidJobs) { mix(j.ox); mix(j.oy); }
       mix(minX); mix(minY);
-      const own = ask.jobs.map((j) => jobKey(j, 'slow')).join('+'), key = `over${OVER_VERSION}|${own}|${h >>> 0}|${pieces.length}`;
+      const own = ask.jobs.map((j) => jobKey(j, 'slow')).join('+'), key = `over${OVER_VERSION}|${own}|${h >>> 0}|${pieces.length}${meets?.foot ? `|f${meetKey(meets)}` : ''}`;
       const fine = (): OverJob | null => {
         const shapes = ask.jobs.map((j) => slowShape(j));
         return shapes.every((s): s is StrokeShape => !!s) ? overJob(ask, shapes) : null;
@@ -865,12 +868,12 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
       for (const q of press!.above) { mix(q.pressing); mix(q.mm ?? 0.3); for (const ring of q.rings) { mix(ring.length); for (const [x, y] of ring) { mix(x); mix(y); } } }
       for (const j of laidJobs) { mix(j.ox); mix(j.oy); }
       mix(minX); mix(minY);
-      const key = `press|${laidJobs.map((j) => jobKey(j.job, 'slow')).join('+')}|${h >>> 0}|${press!.above.length}|${skill}|${layerSeed}`;
+      const key = `press|${laidJobs.map((j) => jobKey(j.job, 'slow')).join('+')}|${h >>> 0}|${press!.above.length}|${skill}|${layerSeed}${foot ? `|f${meetKey(foot)}|${press!.above.map((q) => (q.meet ? meetKey({ base: q.meet, pieces: [] }) : '')).join()}` : ''}`;
       const above = press!.above, wMm = maxX - minX + sx, hMm = maxY - minY + sy;
       const make = (): PressJob | null => {
         const placed: PlacedShape[] = [];
         for (const j of laidJobs) { const s = slowShape(j.job); if (!s) return null; placed.push({ shape: s, x: j.ox + s.x0 + sx, y: j.oy + s.y0 + sy }); }
-        return { parts: placed, pieces: above, ox: gx, oy: gy, wMm, hMm, skill, seed: layerSeed, join: JOIN_FRONTS };
+        return { parts: placed, pieces: above, ox: gx, oy: gy, wMm, hMm, skill, seed: layerSeed, join: JOIN_FRONTS, ...(foot ? { paper: foot } : {}) };
       };
       settleLayer(look.owner, laidJobs.map((j) => j.job), { key, make });
       calls.set(`${look.owner}|${look.sim}|${pxPerMm}`, { keys: [key], again: () => buildHotLayerMap(list, pxPerMm, layerSeed, skill, press, { ...look, end: 'to' }) });
@@ -912,7 +915,7 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     if (!pending && pressNew) {
       // (the press's grid hangs on the card's own millimetres, not on this map's corner: the same glue at every size of picture)
       const gx = Math.floor(minX / HOT_SIM_CELL) * HOT_SIM_CELL, gy = Math.floor(minY / HOT_SIM_CELL) * HOT_SIM_CELL, sx = minX - gx, sy = minY - gy;
-      const g = look.pressed ?? pressGroup(parts.map((p) => ({ ...p, x: p.x + sx, y: p.y + sy })), press!.above, gx, gy, maxX - minX + sx, maxY - minY + sy, skill, layerSeed, JOIN_FRONTS || !!(globalThis as { __hotJoin?: boolean }).__hotJoin);
+      const g = look.pressed ?? pressGroup(parts.map((p) => ({ ...p, x: p.x + sx, y: p.y + sy })), press!.above, gx, gy, maxX - minX + sx, maxY - minY + sy, skill, layerSeed, JOIN_FRONTS || !!(globalThis as { __hotJoin?: boolean }).__hotJoin, foot);
       parts = [{ ...g.part, x: -sx, y: -sy }];
       under = { ...g.under, x: -sx, y: -sy };
       (globalThis as { __hotPressTold?: unknown }).__hotPressTold = { volumeIn: g.volumeIn, volumeOut: g.volumeOut, onTop: g.onTop, spared: g.spared, joined: g.joined, rests: g.rests, by: g.part.shape.by };
@@ -924,6 +927,8 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
   const out: HotMap = { data: f.toRGBALow(), w: f.w, h: f.h, cell: f.cell, x0: minX * pxPerMm, y0: minY * pxPerMm,
     hairs: f.stamps.flatMap((s) => (s.kind === 'hotstring' ? [{ widthMm: s.widthMm, pts: s.pts.map(([x, y]) => [(x + minX) * pxPerMm, (y + minY) * pxPerMm] as [number, number]) }] : [])),
   };
+  // (how much the paper drinks where the glue meets it, for the rim: channel 0, which hot glue's shader has no other use for)
+  if (foot) soakAlong(out, foot, minX, minY, f.mm);
   // the soft dome a covering piece makes over the glue under it: the thickness there, blurred out over a couple of mm
   if (flat && press?.above.length) {
     const h = new Float32Array(n);
@@ -936,7 +941,7 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     if (any) out.dome = domeMap(h, f.w, f.h, Math.max(1, Math.round(1.1 / f.mm)));
   }
 
-  if (parts) out.sim = { parts, x0Mm: minX, y0Mm: minY, outMm: pressNew ? OUT_PRESSED : OUT_PHOTO, ...(under ? { under } : {}), ...(lie ? { over: lie } : {}), ...(meets ? { meet: { on: meets, skill } } : {}) };
+  if (parts) out.sim = { parts, x0Mm: minX, y0Mm: minY, outMm: pressNew ? OUT_PRESSED : OUT_PHOTO, ...(under ? { under } : {}), ...(lie ? { over: lie } : {}), ...(meets ? { meet: { on: meets, skill } } : {}), ...(foot ? { foot } : {}) };
   if (parts && lie) {
     out.steps = new Float32Array(2 * n);
     for (let j = 0, k = 0; j < f.h; j++) for (let i = 0; i < f.w; i++, k++) {
@@ -951,6 +956,21 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     if (made.size > TODAY_KEPT) made.delete(made.keys().next().value!);
   }
   return out;
+}
+
+/** Writes how much the paper drinks (0..1, meet.ts) into the map's first channel, near the outline. */
+function soakAlong(m: HotMap, on: MeetOn, x0: number, y0: number, mm: number): void {
+  const known = new Map<number, number>(), all = Math.round(on.base.soak * 255);
+  for (let j = 0, k = 0; j < m.h; j++)
+    for (let i = 0; i < m.w; i++, k++) {
+      const g = m.data[4 * k + 1];
+      if (!on.pieces.length || g < 2) { m.data[4 * k] = all; continue; }
+      // (asked once per third of a millimetre)
+      const x = x0 + (i + 0.5) * mm, y = y0 + (j + 0.5) * mm, key = Math.round(x * 3) * 100003 + Math.round(y * 3);
+      let v = known.get(key);
+      if (v === undefined) known.set(key, (v = Math.round(meetAt(on, x, y).soak * 255)));
+      m.data[4 * k] = v;
+    }
 }
 
 /**

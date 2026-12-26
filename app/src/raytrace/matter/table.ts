@@ -54,7 +54,7 @@ export interface ClearMatter {
   crepe: number;
 }
 export type PaperId = 'woolly' | 'plain' | 'card' | 'cotton' | 'coldpress' | 'pressed' | 'rough' | 'silky' | 'mixed' | 'pulp' | 'coated';
-export type ClearId = 'glue-seep' | 'glue-dry' | 'glue-smear' | 'glue-wet' | 'glue-hot' | 'glue-hot-set' | 'glue-air' | 'tape-clear' | 'tape-masking' | 'tape-washi' | 'ink-felt' | 'ink-wax' | 'glitter' | 'glue-glitter' | 'wool';
+export type ClearId = 'glue-seep' | 'glue-dry' | 'glue-smear' | 'glue-wet' | 'glue-hot' | 'glue-hot-set' | 'glue-hot-foot' | 'glue-air' | 'tape-clear' | 'tape-masking' | 'tape-washi' | 'ink-felt' | 'ink-wax' | 'glitter' | 'glue-glitter' | 'wool';
 export type MatterId = PaperId | ClearId;
 
 export const CLEAR: Record<ClearId, ClearMatter> = {
@@ -72,6 +72,8 @@ export const CLEAR: Record<ClearId, ClearMatter> = {
    *  with a light veil only where it is really thick. Photos of set blobs across the edge of a board: both colours show, deeper, the edge is soft and
    *  shifted, and the outline and the shine run on over it. (With 0.17 of milk and a satin skin it was frosted plastic, grey on dark card.) */
   'glue-hot-set': { kind: 'clear', ior: 1.49, eat: [0.006, 0.016, 0.045], milk: 0.05, rough: 0.028, touch: 0.25, relief: 0, spread: 0.06, thick: 1, crepe: 0 },
+  /** The same where its foot goes by the paper too (GlueLayer.laid.foot; thick: 2 says so): it ends in a narrow rim, clear.ts footTone and skinCaught. */
+  'glue-hot-foot': { kind: 'clear', ior: 1.49, eat: [0.006, 0.016, 0.045], milk: 0.05, rough: 0.028, touch: 0.25, relief: 0, spread: 0.06, thick: 2, crepe: 0 },
   /** A bubble in it. (Seen from the glue: air bends light the other way, and its rim mirrors all of it. rough: seen through haze; smooth, each was a grain of hard points) */
   'glue-air': { kind: 'clear', ior: 1 / 1.49, eat: [0, 0, 0], milk: 0, rough: 0.3, touch: 0, relief: 0, spread: 0, thick: 0, crepe: 0 },
   'tape-clear': { kind: 'film', ior: 1.49, eat: [0.1, 0.15, 0.5], milk: 0, rough: 0.035, touch: 0.25, relief: 1, spread: 0, thick: 0.05, crepe: 0 },

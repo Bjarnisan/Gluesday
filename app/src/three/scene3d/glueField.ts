@@ -236,7 +236,7 @@ function trueHeights(f: HeightField, sim: NonNullable<HotMap['sim']>, pxPerMm: n
       const l = Math.hypot(nx, ny);
       if (l > 1e-6) { nx /= l; ny /= l; } else nx = ny = 0;
       // (on the paper it lies on: how steep the foot is, and the shape read where the fibres let it run, hotSim/meet.ts)
-      const here = sim.meet && meetAt(sim.meet.on, sim.x0Mm + x, sim.y0Mm + y);
+      const lies = sim.meet?.on ?? sim.foot, here = lies && meetAt(lies, sim.x0Mm + x, sim.y0Mm + y);
       const tan = contactTan(sim.x0Mm + x, sim.y0Mm + y, 1) * (here ? here.tan / TAN_CARD : 1);
       const w = wander?.(sim.x0Mm + x, sim.y0Mm + y), thin = w ? atFoot(shapesAt(sim.parts, x, y)) : 0, wx = x + (w?.[0] ?? 0) * thin, wy = y + (w?.[1] ?? 0) * thin;
       if (d <= 0) {

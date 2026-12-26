@@ -19,6 +19,7 @@
  */
 import type { PressPiece } from '../hotPress';
 import { shapeAt, type PlacedShape } from './apply';
+import { meetAt, TAN_CARD, type MeetOn } from './meet';
 import type { PressedGroup } from './pressed';
 import { HOT_SIM_CELL, type StrokeJob, type StrokeShape } from './stroke';
 
@@ -41,6 +42,8 @@ export interface OverJob {
   oy: number;
   wMm: number;
   hMm: number;
+  /** What the glue lies on, for glue whose foot goes by it (meet.ts MeetOn.foot). */
+  paper?: MeetOn;
 }
 
 /** The same before the strokes' shapes are there: their jobs, and where each path's own corner lies in the field (mm). */
@@ -294,8 +297,30 @@ function layStroke(o: OverStroke, part: PlacedShape, G: Float32Array, air: Uint8
   }
 }
 
+/** In the corner under a cut edge warm glue is drawn along: it lies this much flatter there (tangent), up to this far from the side (mm). */
+const CORNER_TAN = 0.42, CORNER_MM = 0.45;
+/**
+ * For glue whose foot goes by its paper: per cell how steep it stands there (tangent), and how high the cut side beside the cell
+ * is (mm; 0: no corner). A step of a few tenths fills to its upper edge, a high one no more than half a millimetre up.
+ */
+function footOf(paper: MeetOn, G: Float32Array, ox: number, oy: number, w: number, h: number, cell: number): { tan: Float32Array; corner: Float32Array } {
+  const tan = new Float32Array(w * h), corner = new Float32Array(w * h), R = Math.max(1, Math.round(CORNER_MM / cell));
+  // (which paper: asked once per 2 x 2 cells)
+  for (let j = 0; j < h; j += 2) for (let i = 0; i < w; i += 2) {
+    const v = (1.2 * meetAt(paper, ox + (i + 1) * cell, oy + (j + 1) * cell).tan) / TAN_CARD;
+    for (let b = j; b < Math.min(h, j + 2); b++) for (let a = i; a < Math.min(w, i + 2); a++) tan[b * w + a] = v;
+  }
+  for (let j = R; j < h - R; j++) for (let i = R; i < w - R; i++) {
+    const k = j * w + i;
+    let up = 0;
+    for (let r = 1; r <= R && !(up > 0); r++) up = Math.max(G[k - r], G[k + r], G[k - r * w], G[k + r * w]) - G[k];
+    if (up > 2 * LEAST_STEP) corner[k] = Math.min(up, 0.5) * meetAt(paper, ox + (i + 0.5) * cell, oy + (j + 0.5) * cell).soak;
+  }
+  return { tan, corner };
+}
+
 /** The surface levels out over the steps while the glue is warm, and the glue runs out where it would stand too steep. */
-function settle(T0: Float32Array, base: Float32Array, G: Float32Array, hang: Float32Array, w: number, h: number, cell: number): Float32Array {
+function settle(T0: Float32Array, base: Float32Array, G: Float32Array, hang: Float32Array, w: number, h: number, cell: number, foot?: ReturnType<typeof footOf>): Float32Array {
   const n = w * h, T = T0.slice(), REACH = 2.6, D = 0.2, rounds = Math.round((REACH * REACH) / (D * cell * cell)), TAN = 1.2;
   // cells within reach of a step under the glue: nothing else can change
   // (through the glue, and up to 1.5 mm out over the paper beside it)
@@ -337,7 +362,9 @@ function settle(T0: Float32Array, base: Float32Array, G: Float32Array, hang: Flo
         go = D * much * (R[k] - R[q]);
       }
       // (steeper than glue stands on paper, and steeper than it was laid: it runs down)
-      const down = sk - sq, may = Math.max(TAN * cell, down > 0 ? T0[k] - T0[q] : T0[q] - T0[k]);
+      // (and along the corner under a cut edge it is drawn out into a thin tongue)
+      const lean = !foot ? TAN : foot.corner[k] > 0 && foot.corner[q] > 0 && Math.max(tk, tq) < 1.25 * foot.corner[k] ? CORNER_TAN : 0.5 * (foot.tan[k] + foot.tan[q]);
+      const down = sk - sq, may = Math.max(lean * cell, down > 0 ? T0[k] - T0[q] : T0[q] - T0[k]);
       if (Math.abs(down) > may) go += Math.sign(down) * 0.18 * (Math.abs(down) - may);
       if (go > 0) go = Math.min(go, 0.2 * tk); else go = -Math.min(-go, 0.2 * tq);
       if (go) { dT[k] -= go; dT[q] += go; }
@@ -355,7 +382,7 @@ export function overGroup(job: OverJob): PressedGroup {
   job.strokes.forEach((o, i) => layStroke(o, job.parts[i], G, air, w, h, cell, into));
   let volumeIn = 0, volumeOut = 0;
   for (let k = 0; k < n; k++) volumeIn += into.thick[k];
-  const height = settle(into.thick, into.carry, G, into.hang, w, h, cell), base = into.carry, top = new Float32Array(n);
+  const height = settle(into.thick, into.carry, G, into.hang, w, h, cell, job.paper && footOf(job.paper, G, job.ox, job.oy, w, h, cell)), base = into.carry, top = new Float32Array(n);
   for (let k = 0; k < n; k++) { volumeOut += height[k]; if (!(height[k] > 0)) base[k] = G[k]; top[k] = base[k] + height[k]; }
   const { parts } = job;
   const shape: StrokeShape = {
