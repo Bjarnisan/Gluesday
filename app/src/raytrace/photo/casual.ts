@@ -152,6 +152,22 @@ export function lensTint(id: string, take: number): [number, number, number] {
   return [0.9 * much * Math.cos(way), 0.9 * much * Math.sin(way), 0.45 * much * (u(2) < 0.5 ? -1 : 1)];
 }
 
+/**
+ * By lamp white is not evenly warm: one end of a sheet is yellower than the other, more where less of the lamp comes and more of the warm room. In three photos of
+ * white paper by a lamp red against blue changed by 9 to 20 % from end to end; ours, over the white of a card, by 2 to 9 %, 4.5 in the middle shot. So the end that
+ * the lights make the warmer one is a little warmer still (wgsl.ts): nothing in the middle of the picture, mostly in the blue, and none of the brightness.
+ * warmth: red against blue of the light at a place of the card, mm; key: the way the main lamp's light goes; right, down: the camera's.
+ */
+export function warmLean(id: string, take: number, card: { w: number; h: number }, warmth: (x: number, y: number) => number, key: V3, right: V3, down: V3): [number, number, number, number] {
+  const u = dice(hash32(hashed(id), 79), take), much = take ? mix([0.02, 0.12], u(0)) : mix([0.075, 0.095], u(0));
+  const { w, h } = card, lr = (x: number, y: number): number => Math.log(Math.max(1e-6, warmth(x, y)));
+  let way: V3 = [(lr(0.85 * w, 0.5 * h) - lr(0.15 * w, 0.5 * h)) / (0.7 * w), (lr(0.5 * w, 0.85 * h) - lr(0.5 * w, 0.15 * h)) / (0.7 * h), 0];
+  // (lights of one colour all round: then it goes by the lamp alone, away from it)
+  if (Math.hypot(way[0] * w, way[1] * h) < 0.01) way = key;
+  const on = (axis: V3): number => (way[0] * axis[0] + way[1] * axis[1]) / Math.hypot(...axis), x = on(right), y = on(down), far = Math.max(1e-9, Math.hypot(x, y));
+  return [(much * x) / far, (much * y) / far, 0, 0];
+}
+
 /** How little light the phone has to work with: grain. */
 const DARK: Partial<Record<LightKind | 'flash', number>> = { window: 0.12, lamp: 0.65, fairy: 0.8, fire: 0.85, candle: 1 };
 export const nightOf = (kind?: LightKind | 'flash'): number => (kind && DARK[kind]) ?? 0;

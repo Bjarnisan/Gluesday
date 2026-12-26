@@ -46,7 +46,7 @@ import { FilmReader, type RtFilm } from './films';
 import { fromScene3D, fromScene3DSteps, type AdapterOptions } from './fromScene3d';
 import { aim, ANGLES, anglesOf, partOf, type Body, type PhotoAngle } from './photo/camera';
 import { boxOf, FINER, HALO, handyBy, OPENING, partsOf, SOFT, takeInParts } from './photo/fine';
-import { casual, lensTint, lightOf, nightOf, warmLit, whiteOf, type Take } from './photo/casual';
+import { casual, lensTint, lightOf, nightOf, warmLean, warmLit, whiteOf, type Take } from './photo/casual';
 import { deviceOf, flashAt } from './photo/device';
 import { framed, isFramed, UNFRAMED, type Ground } from './photo/framing';
 import { cast } from './photo/person/cast';
@@ -708,6 +708,9 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     t.noise = device.noise;
     t.deep = !!take && !angle.clean;
     t.drift = take && !angle.clean ? lensTint(id, take.n) : [0, 0, 0];
+    // (a card that stands keeps its pages alike: their white has limits of its own)
+    const warmth = (x: number, y: number): number => { const [r, , b] = whiteAt(lamps, [x, y, top], above); return r / Math.max(1e-9, b); };
+    t.lean = evening && !sides ? warmLean(id, take!.n, { w, h }, warmth, mainWay(lamps), own.camera.right, own.camera.down) : [0, 0, 0, 0];
     t.finish = [device.edge, device.halo * (t.fine ? HALO : 1), device.colour, angle.clean ? 0 : device.full];
     t.soft = small || angle.clean ? 0 : t.fine ? SOFT : (device.soft * (part ? long : Math.max(first.width, first.height))) / 1200;
     t.balance = (missed ?? whiteOf(angle, t.night)).map((x, c) => (x * mixed[c]) / level) as V3;

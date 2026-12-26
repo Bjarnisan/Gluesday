@@ -140,7 +140,7 @@ export const PHOTO_SKY = /* wgsl */ `
  * as wide as a dot of the small picture, 8 to 14 % of its step; what is as faint as the grain of paper is left alone. No blur is added.
  */
 export const PHOTO_PRESENT_WGSL = /* wgsl */ `
-struct V { size: vec2u, corner: f32, filtered: f32, sensor: f32, seed: f32, night: f32, noise: f32, balance: vec4f, lamp: vec4f, finish: vec4f, drift: vec4f, whole: vec4f };   // (whole: the size of the picture this is a part of, and where in it)
+struct V { size: vec2u, corner: f32, filtered: f32, sensor: f32, seed: f32, night: f32, noise: f32, balance: vec4f, lamp: vec4f, finish: vec4f, drift: vec4f, whole: vec4f, lean: vec4f };   // (whole: the size of the picture this is a part of, and where in it)
 @group(0) @binding(0) var<uniform> V0: V;
 @group(0) @binding(1) var<storage, read> img: array<vec4f>;
 @group(0) @binding(2) var<storage, read> aux: array<vec4f>;
@@ -166,6 +166,7 @@ fn developed(at: vec2i) -> vec3f {
   var c = max(img[i].rgb, vec3f(0.0)) / select(max(1.0, aux[i * 2u + 1u].w), 1.0, V0.filtered > 0.5) * (1.0 - V0.corner * dot(e, e)) * V0.balance.rgb;
   let own = c / V0.lamp.rgb;
   let shift = dot(V0.drift.xy, e) + V0.drift.z * dot(e, e); c *= vec3f(1.0 + shift, 1.0, 1.0 - shift);   // (0 in the middle, where white was balanced)
+  let lean = dot(V0.lean.xy, e); c *= vec3f(1.0 + 0.35 * lean, 1.0, 1.0 - lean);   // (by lamp: casual.ts warmLean)
   let k = smoothstep(0.3, 0.75, 1.0 - min(own.r, min(own.g, own.b)) / max(max(own.r, own.g), max(own.b, 1e-6)));
   // bright orange and yellow paper reach the top of the sensor in real photos (red at 250 to 255) and here stopped short: a little more light for them, and for nothing else (not red, not wood or kraft paper,
   // which are darker or not as pure)
@@ -184,9 +185,9 @@ const LUM = vec3f(0.299, 0.587, 0.114);
 const EDGE = 0.5;           // of the difference to its surroundings a dot gets on top,
 const EDGE_MOST = 0.035;    // but no more than this. (With HALO: 0.7 and 0.085 in photos by phones, in a dim room 0.1)
 const GRAIN = 1.2;          // steps of 255
-/** Even noise with the spread of a bell curve of width 1, one number for the light and two for the colour. */
+/** Even noise with the spread of a bell curve of width 1, one number for the light and two for the colour. p: a place in the whole picture. */
 fn grain(p: vec2i) -> vec3f {
-  let q = vec2u(p + 7 + vec2i(V0.whole.zw)) + vec2u(u32(V0.seed) * 131u, u32(V0.seed) * 71u);
+  let q = vec2u(p + 7) + vec2u(u32(V0.seed) * 131u, u32(V0.seed) * 71u);
   return (vec3f(dither(q), dither(q + vec2u(50021u, 7u)), dither(q + vec2u(13u, 60013u))) + vec3f(dither(q + vec2u(9001u, 3001u)), dither(q + vec2u(4003u, 20011u)), dither(q + vec2u(31013u, 17u)))) * 2.4495;
 }
 const HALO = 0.3; const HALO_FROM = 0.02; const HALO_MOST = 0.05;
@@ -198,12 +199,14 @@ fn spots(p: vec2f, cell: f32, salt: i32) -> vec3f {
 }
 @fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
   let q = min(vec2u(p.xy), V0.size - 1u); let at = vec2i(q);
+  // (all noise goes by the place in the whole picture: a part of the very best photo has the same as the whole one has there, or its clouds began again in every part)
+  let place = p.xy + V0.whole.zw; let dot_ = at + vec2i(V0.whole.zw);
   var s = developed(at);
   if (V0.sensor > 0.0) {
     var wide = 0.0; var ws = 0.0; var g = vec3f(0.0); var gc = vec3f(0.0);
     for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) {
       let r2 = f32(x * x + y * y); let w = exp(-r2 / 2.6); wide += w * dot(developed(at + vec2i(x, y)), LUM); ws += w;
-      let n = grain(at + vec2i(x, y)); gc += n * w;
+      let n = grain(dot_ + vec2i(x, y)); gc += n * w;
       if (r2 < 2.5) { g += n * select(select(0.3, 0.55, r2 < 1.5), 1.0, r2 < 0.5); }
     } }
     let y0 = dot(s, LUM); let calm = mix(${CALM[0]}, 1.0, smoothstep(0.0, ${CALM[1]}, y0)); let edge = (y0 - wide / ws) * EDGE; let sharp = V0.sensor * mix(1.0, 0.3, V0.night);
@@ -219,14 +222,14 @@ fn spots(p: vec2f, cell: f32, salt: i32) -> vec3f {
     for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) { let w = exp(-f32(x * x + y * y) / 2.6); round_ += w * dot(developed(at + far * vec2i(x, y)), LUM); wr += w; } }
     let step_ = y0 - round_ / wr;
     s += sign(step_) * min(HALO * max(0.0, abs(step_) - HALO_FROM), HALO_MOST) * V0.finish.y * sharp;
-    let light = spots(p.xy, 2.7 * unit, 911).x; let tone = 0.75 * spots(p.xy, 5.5 * unit, 3571).yz + 0.66 * spots(p.xy, 13.0 * unit, 7907).yz;
+    let light = spots(place, 2.7 * unit, 911).x; let tone = 0.75 * spots(place, 5.5 * unit, 3571).yz + 0.66 * spots(place, 13.0 * unit, 7907).yz;
     let bare = calm; let more = V0.sensor * V0.noise * mix(1.0, 1.7, V0.night) / 255.0;
     // (and what a phone leaves after it has smoothed the colour: soft clouds of 3 and 8 mm on the card, half a step, on white too: more, and one sees them before the grain)
-    let cloud = CLOUD * (0.75 * spots(p.xy, 32.0 * unit, 1213).yz + 0.66 * spots(p.xy, 85.0 * unit, 5059).yz);
+    let cloud = CLOUD * (0.75 * spots(place, 32.0 * unit, 1213).yz + 0.66 * spots(place, 85.0 * unit, 5059).yz);
     s += bare * V0.sensor * V0.noise / 255.0 * vec3f(cloud.x, -0.35 * (cloud.x + cloud.y), cloud.y);
     s += bare * more * (BLOTCH * exp(-y0 * y0 / 0.11) * vec3f(light) + BLOTCH_COLOUR * exp(-y0 * y0 / 0.6) * vec3f(tone.x, -0.35 * (tone.x + tone.y), tone.y));
   }
-  return vec4f(s + dither(q) / 255.0, 1.0);
+  return vec4f(s + dither(vec2u(dot_)) / 255.0, 1.0);
 }
 `;
 

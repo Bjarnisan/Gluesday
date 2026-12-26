@@ -8,7 +8,8 @@ import { useRenderMode } from '../../../state/renderMode';
 import type { HandsOver } from '../../../hands/over';
 import { useHands } from '../../../hands/settings';
 import { whose } from '../../../hands/who';
-import { cardHands, edgeAt, holdable, holdEdge, leaveCardView, onCardMove, seenNow, showCard, swung, thetaNow, useCardView, type CardPose } from './cardView';
+import { wrist } from './motion';
+import { cardHands, edgeAt, holdable, holdEdge, insideEdge, leaveCardView, onCardMove, seenNow, showCard, swung, thetaNow, useCardView, type CardPose } from './cardView';
 import { eyeProjector } from './project';
 import './card3d.css';
 
@@ -49,8 +50,13 @@ export function CardViewControl() {
 
 /** Where along the free edge the hand holds it: near its lower end, or on a card with the fold at the top near the end on the side of the hand. */
 const LOW = 0.2;
+/** How far in from the edge the finger tips lie on the front, mm of the card; the thumb is under it there. */
+const ON_MM = 17;
 
-/** View > Show hands: the hand that swings the front, at its free edge: low, so that the arm does not lie over the picture. */
+/**
+ * View > Show hands: the hand that swings the front holds its free edge, the fingers on it and the thumb under it, and keeps hold
+ * all the way round: low, so that the arm does not lie over the picture.
+ */
 function EdgeHand() {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -60,16 +66,19 @@ function EdgeHand() {
       const seen = seenNow(), orbit = useRenderMode.getState().orbit;
       if (!seen || !orbit || !el.clientWidth) return null;
       const at = eyeProjector({ ...seen, orbit, viewW: el.clientWidth, viewH: el.clientHeight }), n = seen.edge.length;
-      const [p, q] = [seen.edge[0], seen.edge[n - 1]], [a, b] = [at(p), at(q)], who = whose();
-      const along = who.project.opening?.fold === 'top' && !who.left ? 1 - LOW : LOW, mid = at(seen.edge[Math.round((n - 1) * along)]);
-      return { mid, in: at(seen.target), scale: Math.hypot(b[0] - a[0], b[1] - a[1]) / (Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) || 1) };
+      const [p, q] = [seen.edge[0], seen.edge[n - 1]], [a, b] = [at(p), at(q)], who = whose(), top = who.project.opening?.fold === 'top';
+      const i = Math.round((n - 1) * (top && !who.left ? 1 - LOW : LOW)), rim = at(seen.edge[i]);
+      const on = insideEdge(ON_MM), deep = insideEdge(), mid = on ? at(on[i]) : rim;
+      // (the front itself, as far as it is seen: from the edge nearly to the fold)
+      const paper = deep ? [...seen.edge.map(at), ...deep.map(at).reverse()] : null;
+      return { mid, in: [mid[0] - rim[0], mid[1] - rim[1]] as const, paper, turn: wrist(thetaNow(), who.left ? -1 : 1, top), scale: Math.hypot(b[0] - a[0], b[1] - a[1]) / (Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) || 1) };
     };
     const wake = () => {
       const m = cardHands(), by = swung();
       if (!m || (!by && !hands)) return;
       hands ??= new m.HandsOver(el, whose(), (w, h, dpr) => ({ w, h, dpr, mm: (place()?.scale ?? 1) * dpr }), (_, dpr) => {
         const now = swung(), p = now && place();
-        return { lead: p ? { at: [p.mid[0] * dpr, p.mid[1] * dpr], into: [p.in[0] - p.mid[0], p.in[1] - p.mid[1]], aimed: now === 'aimed' } : null };
+        return { lead: p ? { at: [p.mid[0] * dpr, p.mid[1] * dpr], into: [p.in[0], p.in[1]], paper: p.paper ? [p.paper.map(([u, v]): [number, number] => [u * dpr, v * dpr])] : undefined, turn: p.turn, aimed: now === 'aimed' } : null };
       });
       hands.wake();
     };
