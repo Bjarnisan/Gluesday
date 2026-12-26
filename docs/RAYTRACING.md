@@ -397,10 +397,14 @@ with the processor almost fully taken by other programs; they have not been repe
 - **Light** (`light.ts`). The lamps of the Light tab keep their side, colour and strength, and become things in a room: a window with
   panes, a round shade, a flame. A lamp set very high comes down a little, a window much more: it shines along the table at about
   26 degrees (`windowHeight`), or a white card would show neither its bow nor its surface. How much darker the far side is stands in one
-  number, `FALL_OFF` (0.24 = 24 % less light over 150 mm; `FALL_OFF_OTHER`, 0.15, for lamps and flames); the distance follows from it, about 1.2 m for
-  the window. The bend of the card comes on top: together at most 30 % on a bare white card (`MOST_DARKER`; the owner said that a photo may go over the
-  25 % that hold everywhere else, and real photos by a window lose 13 to 30 %). Four measured in the finished picture: 29, 26, 13 and 30 %; the darkest
-  corner is still 217 of 255. By candle, fire and lamp: 24 to 30 %. A white sheet at the middle of the card
+  number, `FALL_OFF` (0.38 = 38 % less light over 150 mm at the most; `FALL_OFF_OTHER`, 0.55, for lamps and flames); the distance follows from it. The bend of the card comes on top: together at most 30 % on a bare white card (`MOST_DARKER`; the owner said that a photo may go over the
+  25 % that hold everywhere else).
+  **How even is real light?** In 33 real photos of a card or sheet that lies (37 measured, 5 left out for a flash or somebody's shadow), the darker side against the lighter one, 10 / 50 / 90 % of them: by day 4 / 11 / 28 %, by lamp
+  5 / 20 / 43 %; corner to corner 9 / 22 / 48 and 10 / 37 / 62. The numbers were 0.24 and 0.15 before, and ours came to 9 to 12 by day and 8 by lamp: too even.
+  **The limit is kept photo by photo** (`places/limit.ts` `within`): it works out how much darker the darkest ninth of the card (a side or a corner) will be than the lightest in the finished picture, with
+  the bend of the card, its colour, the second lamp, the exposure and the corners of the lens. If that is past `MOST_DARKER` the main lamp goes further away, just as far as it takes, with the same light in the middle and
+  looking as large from there: shadows keep their place and their edge. Of a card that stands each page the lamp falls on is looked at by itself (`darkerPages`). About half of the real photos by lamp and one in four by day go
+  past it somewhere on the sheet; `ShotLight.past` lets ours do so too, and nothing in the program sets it: that is for the owner to decide. A white sheet at the middle of the card
   gets exactly what the Light tab says, so light falls off to one side by itself. The room (the same picture the mirrors see, without
   the lamps) gives an eighth of the light. By day the window is a little warm and the room a little cool (`WINDOW_TINT`, `ROOM_TINT`). It is drawn from by an alias table and weighed against the scattered rays, so there are no fireflies.
   **White paper by lamp** (`standingWhite.ts` `aimByLamp`). The camera takes the whole colour of the lamp away and leaves white paper a little warm: red/green 1.03 and blue/green 0.88 under a
@@ -411,7 +415,7 @@ with the processor almost fully taken by other programs; they have not been repe
   or dark letters on it would be lost). The card's own Exposure comes on top (`exposureOf`); before, a photo ignored it.
 - **Shadows by lamp** (`light.ts` `LOOKS`). They were narrow, flat and had an edge as sharp as a knife. Measured with the letters of one card before anything was changed: without the noise filter
   (500 samples) the shadow is as wide and as deep, so it is not the filter; more light from the room (4 to 20 %) makes it paler, not wider; the curve does not touch its width. It was the lamp: the
-  fall-off of the light puts it 4 to 9 m away, where it was a point (1.1 degrees; a real shade beside a card is some 10), and it hung at 36 to 42 degrees in every shot. Now it is as large as it
+  fall-off of the light put it 4 to 9 m away then, where it was a point (1.1 degrees; a real shade beside a card is some 10), and it hung at 36 to 42 degrees in every shot. Now it is as large as it
   looks from the card (half as wide as 0.1 to 0.2 of the way to it) and shines from 24 to 34 degrees. A flame stays small, so by candle shadows keep their edge, as they do.
 - **Light from shot to shot** (`casual.ts` `lightOf`, `ShotLight` in `light.ts`). A card's first shot is a window with its room (`hard` 0.35 to 0.6, 20 to 28 % of the light from the room, as low as before: about 80 % of the
   relief that a bare lamp gave on white card). The others get 10 to 50 % from the room by day, 21 % in the middle and less where the light is hard (`ROOM_LEAST`, `roomOf`); by lamp
@@ -751,9 +755,9 @@ When the card stands, the main light keeps all of its strength: the front gets l
 
 **A soft shadow in half of the shots** (`photo/places/shadow.ts`, chosen by the shot number). Somebody bending over from one side, an upright bar or
 a few leaves stand between the main light and the card, as real bodies outside every camera's picture. No edge is narrower than 125 mm, and the
-darkest place of the card stays within `DARKEST` (24 % darker in the picture, below the 30 % of `MOST_DARKER`). The aim is that the darker quarter of
+darkest place of the card stays within `DARKEST` (24 % darker in the picture, below the 30 % of `MOST_DARKER`); with the bend and the colour of the card it is made smaller until it keeps the limit (`fits`). The aim is that the darker quarter of
 the card is 10 to 18 % darker than the lighter one, as a shadow in one corner is not seen. In such a shot the main light itself falls off less
-(`loss` times 0.4) to leave room for it, and the exposure rises by `gain`, 25 % at most. If nothing fits (a flash, a candle too near) there is none.
+(`loss` times `SHADED`, 0.6) to leave room for it, and the exposure rises by `gain`, 25 % at most. If nothing fits (a flash, a candle too near) there is none.
 The search looks at the lamps only; in the picture the light from the room makes the shadow a little fainter than it says.
 
 **The white of a card that stands** (`photo/standingWhite.ts`, by day). The camera takes away the colour of the light on the pages that are in the picture, not of that on the table: under

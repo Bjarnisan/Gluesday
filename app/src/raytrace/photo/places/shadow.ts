@@ -16,6 +16,8 @@ import type { Placed } from '../light';
 export const SOFT = 125;
 /** How much of the light it takes at the darkest place, against the lightest: from hardly to clearly. */
 export const DEPTH = [0.2, 0.36] as const;
+/** So much of what the light would lose over the card by itself is left in such a shot: the rest is the shadow's. */
+export const SHADED = 0.6;
 /** How much darker the darker quarter of the card is to be than the lighter one in the picture, all light together: a shadow in one corner is not seen, and one
  *  that evens out what the lamp loses by itself does harm. */
 const BROAD = [0.14, 0.2] as const;
@@ -66,12 +68,13 @@ export interface Shadow {
 
 const CLOTH = stuff(linear('#4a4b50'), 1, 0), HAIR = stuff([0.03, 0.022, 0.017], 0.6), WOOD = stuff(linear('#6e675c'), 0.7), LEAF = stuff(linear('#4c5a44'), 0.6);
 
-/** The shadow of a shot, or null if none fits (a flash, the sun alone, a lamp too close). haze: what a white sheet shows of the room; cams: every camera of this scene. */
+/** The shadow of a shot, or null if none fits (a flash, the sun alone, a lamp too close). haze: what a white sheet shows of the room; cams: every camera of this scene; paper: the colour of the card, linear; fits: is no
+ *  side of the card darker than is allowed with these bodies in the way (limit.ts). */
 export function shadowOn(...of: Parameters<typeof shadowSteps>): Shadow | null {
   for (const steps = shadowSteps(...of); ; ) { const s = steps.next(); if (s.done) return s.value; }
 }
 /** The same in small steps, so that the window stays awake. */
-export function* shadowSteps(p: Placed, face: Face, haze: V3, cams: readonly RtCamera[], r: Dice): Generator<void, Shadow | null> {
+export function* shadowSteps(p: Placed, face: Face, haze: V3, cams: readonly RtCamera[], r: Dice, paper: V3 = [0.85, 0.85, 0.85], fits?: (by: readonly Blocker[]) => boolean): Generator<void, Shadow | null> {
   const l = p.lamps.find((x) => !x.flash);
   if (!l || p.lamps.some((x) => x.flash)) return null;
   const { mid, x, y, n } = face, way = add(l.center, mid, -1), far = Math.hypot(...way), to = unit(way), t = unit(cross([0, 0, 1], to)), up = cross(to, t);
@@ -83,7 +86,7 @@ export function* shadowSteps(p: Placed, face: Face, haze: V3, cams: readonly RtC
   const rest = spots.map((q) => suns + p.lamps.reduce((a, s) => a + (s === l ? 0 : luminance(s.radiance) * seenOf(s, q, [], n, 10)), 0)), own = luminance(l.radiance);
   const light = (by: readonly Blocker[]): number[] => spots.map((q, i) => rest[i] + own * seenOf(l, q, by, n, 10));
   const open = light([]), most = Math.max(...open), shown = (y: number[]): [darker: number, broad: number] => {
-    const s = y.map((v) => developed([v / most, v / most, v / most])[1]).sort((a, b) => a - b), sum = (v: number[]): number => v.reduce((a, b) => a + b, 0);
+    const s = y.map((v) => luminance(developed(paper.map((c) => (c / 0.85) * (v / most)) as V3))).sort((a, b) => a - b), sum = (v: number[]): number => v.reduce((a, b) => a + b, 0);
     return [1 - s[0] / s[34], 1 - sum(s.slice(0, 9)) / sum(s.slice(-9))];
   };
   if (most < 1e-6) return null;
@@ -124,6 +127,11 @@ export function* shadowSteps(p: Placed, face: Face, haze: V3, cams: readonly RtC
         yield;
         const s = (low + high) / 2, now = judge(s);
         if (now.depth <= want && now.darker <= cap && now.gain <= MOST_GAIN) { low = s; best = now; } else high = s;
+      }
+      // (the bend of the card is counted only here)
+      for (let s = low; best && fits && !fits(blockers(best.body.put([], 0, 0, 0, 0))); s *= 0.85) {
+        yield;
+        best = s > 0.1 * low ? judge(0.85 * s) : null;
       }
       if (!best || best.depth < LEAST) continue;
       if (!hidden(best.body)) continue;

@@ -204,8 +204,18 @@ export function lies(p: Project): { key: string; z: (x: number, y: number) => nu
   return lying;
 }
 
+/**
+ * Of a stretch of rim that the glue did not hold, how much of its height is left. In 11 real photos (42 edges with a shadow, 21 of them with a scale) the shadow beside a cut
+ * piece is 2.1 mm wide in the middle and 0.8 to 3.7 in most; ours were 0.7 and 0.4 to 3. How dark they are was right, only how high the paper stands was not. RIM_TIPS: of a piece with
+ * points, where the points are what stands up, and of one that was folded. OTHER_TIP: how often a free tip that is not the longest one stands up.
+ */
+const RIM = 1, RIM_TIPS = 0.4, OTHER_TIP = 0.5;
+/** A strip with a row of points (grass, a fence, flames) is glued along its broad part and hardly ever out to the points: from this many on, in a piece so many times as long as it is broad (a star or a snowflake is none). In the one real card with such a strip
+ *  (reference 08 kids-cutout-collage-flowers) all six teeth stood up, each by its own amount: shadows of 1.3 to 3.2 mm. */
+const ROW = 6, STRIP = 1.7, LOOSE_ROW = [0.95, 0.92, 0.88, 0.25, 0] as const, ROW_TIP = 0.8;
+
 export const LIFE: PhotoShape = {
-  key: 'life44',
+  key: 'life45',
   lay: layOn,
   asPaper,
   cellMm: 0.2,
@@ -238,7 +248,7 @@ export const LIFE: PhotoShape = {
   // (a step of one card, 0.3 mm, is crossed in 2 cm: in 5 mm it was a dark dent across every piece that lay over another)
   over: 7,
   // (a tenth of a millimetre all along an edge is what drew the dark rim; a corner that is really up keeps nearly all of its height)
-  lifted: (mm, p) => ((!p || p.look.cut.tool === 'torn' || pressedLift(p.look) > 0.12 || loosened.has(p) ? 1 : folded.has(p) ? CALM : 0.5) * mm * mm) / (mm + 0.25),
+  lifted: (mm, p) => ((!p || p.look.cut.tool === 'torn' || pressedLift(p.look) > 0.12 || loosened.has(p) ? 1 : folded.has(p) ? CALM : 0.8) * mm * mm) / (mm + 0.25),
   // (narrow and slight: as a slope 0.2 mm wide it drew a dark line along every edge that looks away from the light)
   rimMm: 0.1,
   rim: (skill, d) => 1 - (0.05 + 0.05 * Math.min(1, messOf(skill))) * Math.max(0, 1 - d / 0.1),
@@ -248,7 +258,7 @@ export const LIFE: PhotoShape = {
     const lift = pressedLift(p.look);
     if (!(lift > 0) || peak < 0.02 || p.look.glue.type === 'foam-pads' || folded.has(p) || loosened.get(p) === 'tips') return null;
     // (a corner that Standard lifts too is always one of them)
-    if (peak < 0.22 + 2 * lift && !loosened.has(p) && unit(p.seed, p.key, 'comes-up') > byLevel([0.6, 0.5, 0.25, 0.08, 0], skill)) return null;
+    if (peak < 0.22 + 2 * lift && !loosened.has(p) && unit(p.seed, p.key, 'comes-up') > byLevel([0.62, 0.52, 0.34, 0.1, 0], skill)) return null;
     const some = byLevel([1.2, 1.1, 1, 0.55, 0], skill) * Math.min(1, lift / 0.05) * (0.8 + 1.2 * lift);
     const high = (1 + 2 * unit(p.seed, p.key, 'how-high') ** 2) * some;
     if (!(high > 0)) return null;
@@ -337,22 +347,24 @@ export const LIFE: PhotoShape = {
     // here and there a piece that was folded and opened again (reference 08 kids-cutout-collage-flowers: 2 of its 5 triangles; how often by hand is chosen)
     const roof = !foam && look.cut.tool !== 'torn' && unit(p.seed, p.key, 'roof') < byLevel([0.22, 0.17, 0.11, 0.04, 0], skill);
     // (some pieces only, and not every tip of them: when all stood a little, a card looked lumpy; when none did, a tree looked printed on it)
-    const isLoose = (by: typeof LOOSE | typeof LOOSE_LARGE): boolean => some > 0 && look.cut.tool !== 'torn' && unit(p.seed, p.key, 'loose-tips') < Math.max(byLevel(by, skill), smooth(0.1, 0.5, lift));
+    const isLoose = (by: typeof LOOSE | typeof LOOSE_LARGE | typeof LOOSE_ROW): boolean => some > 0 && look.cut.tool !== 'torn' && unit(p.seed, p.key, 'loose-tips') < Math.max(byLevel(by, skill), smooth(0.1, 0.5, lift));
     let unheld = !roof && isLoose(LOOSE), longest = -1;
     const up = new Set<number>();
     const tips = some > 0 && !roof ? tipsOf(p, mm, (n, slim, all) => {
       if (n === 0) {
         if (all.some((l) => l > LONG_TIP)) unheld = isLoose(LOOSE_LARGE);
         const k = slim / all[0], free = all.map((_, i) => i).filter((i) => all[i] * k > SLIM || (all[i] > LONG_TIP && all[i] * k > BLUNT));
+        const row = free.length >= ROW && Math.max(W, H) > STRIP * Math.min(W, H);
+        if (row) unheld = isLoose(LOOSE_ROW);
         if (unheld && free.length) {
           // (the longest is the furthest from the glue: up twice as often as another, and higher)
           longest = free.reduce((a, i) => (all[i] > all[a] ? i : a));
-          for (const i of free) if (unit(p.seed, p.key, 'tip', i) < (i === longest ? 0.8 : 0.4)) up.add(i);
+          for (const i of free) if (unit(p.seed, p.key, 'tip', i) < (row ? ROW_TIP : i === longest ? 0.8 : OTHER_TIP)) up.add(i);
           if (!up.size) up.add(longest);
         }
       }
       const by = unit(p.seed, p.key, 'tip-by', n);
-      if (up.has(n)) return some * (n === longest ? 0.85 + 0.4 * by : 0.5 + 0.4 * by);
+      if (up.has(n)) return some * (n === longest ? 0.9 + 0.25 * by : 0.65 + 0.35 * by);
       return unit(p.seed, p.key, 'tip', n) < byLevel([0.05, 0.1, 0.15, 0.6, 1], skill) ? 0 : (look.cut.tool === 'torn' ? 1 : SOFT) * some * (0.12 + 0.75 * by ** 3);
     }, 1.15 + 0.4 * (1 - smooth(0.3, 0.85, paper.stiffness))) : null;
     // beside a tear a sheet stands off for some cm, whatever glue is behind it, and lies in between: in the real photos of reference 03 the shadow
@@ -371,7 +383,7 @@ export const LIFE: PhotoShape = {
     const bend = own && { ...own, z: (u: number, v: number) => own.z(u - rim, v + rim), near: (u: number, v: number) => own.near(u - rim, v + rim) };
     // (then it is flat between its folds: soft swells and curled tips on top of them were smudges, where a real triangle has one clear border)
     // (a torn sheet keeps all of it: that lift was measured on real ones)
-    const calm = look.cut.tool === 'torn' ? 1 : bend ? CALM : SOFT, rimmed = look.cut.tool === 'torn' ? 1 : 0.4;
+    const calm = look.cut.tool === 'torn' ? 1 : bend ? CALM : SOFT, rimmed = look.cut.tool === 'torn' ? 1 : tips || roof ? RIM_TIPS : RIM;
     if (bend && look.cut.tool !== 'torn') folded.add(p); else folded.delete(p);
     // how far it is to where the glue holds
     const from = (u: number, v: number): number => (foam ? 0 : Math.max(0, at(c.free, c, u, -v) - 0.4));

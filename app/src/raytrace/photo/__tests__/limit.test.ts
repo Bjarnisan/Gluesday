@@ -1,0 +1,77 @@
+/** How uneven the light on a lying card may be in a photo (photo/places/limit.ts): as much as in real ones, and never past what the owner allows. */
+import { describe, expect, it } from 'vitest';
+import { createProject } from '../../../model/factory';
+import { presetLighting } from '../../../model/scene';
+import { computeLight } from '../../../render/light';
+import { hash01 } from '../../../render/util';
+import { luminance, type V3 } from '../../scene';
+import { LIFE } from '../../shape/life';
+import { lightOf, nightOf } from '../casual';
+import { exposureOf, keptWarmth, MOST_DARKER, placeLamps } from '../light';
+import { BEFORE_SHADOW, darker, further, LEFT, paperOf, takenIn, within } from '../places/limit';
+import { addSecond, hazeOf } from '../places/second';
+import { seenOf } from '../places/shade';
+
+const W = 127, H = 178, MID: V3 = [W / 2, H / 2, 0.3], SHEET = { w: W, h: H, mid: MID };
+const COLOURS: V3[] = [[0.85, 0.85, 0.82], [0.03, 0.09, 0.5], [0.02, 0.02, 0.02], [0.8, 0.3, 0.4]];
+
+/** The lamps of one photo of a card, as RayRenderer places them, and what the guard needs to know. */
+function shot(id: string, n: number, preset: string) {
+  const p = createProject();
+  p.id = id;
+  p.lighting = presetLighting(preset);
+  const rig = computeLight(p, { cardThickMm: 0.3 }).rig!, warm = keptWarmth(rig), lamps = placeLamps(rig, MID, lightOf(id, n, Math.hypot(W, H)));
+  for (const l of lamps.lamps) l.radiance = l.radiance.map((x, c) => x * warm[c]) as V3;
+  addSecond(lamps, SHEET, warm, (k) => hash01(id, 'light', n, k), n, lamps.hard, 0.5);
+  const z = LIFE.bow!(p, W, H).z;
+  return { lamps, haze: hazeOf(lamps, MID, warm), up: (x: number, y: number) => z(x, -y), taken: (paper: V3) => takenIn(paper, nightOf(lamps.key?.kind), exposureOf(lamps.key, p)) };
+}
+
+describe('the light across a card', () => {
+  it('never leaves a side or a corner darker than is allowed, whatever the lamp, the bend and the colour', () => {
+    let past = 0, all = 0;
+    for (const preset of ['daylight-window', 'warm-evening', 'candlelight', 'cosy-fireside']) for (let i = 0; i < 6; i++) for (const n of [0, 1, 2]) for (const paper of COLOURS) {
+      const s = shot('p_l' + i, n, preset), bright = s.taken(paper);
+      if (darker(s.lamps, SHEET, s.haze, s.up, paper, bright) > MOST_DARKER) past++;
+      within(s.lamps, SHEET, s.haze, s.up, paper, bright);
+      expect(darker(s.lamps, SHEET, s.haze, s.up, paper, bright), `${preset} ${i} ${n}`).toBeLessThanOrEqual(LEFT + 1e-6);
+      all++;
+    }
+    // (it has something to do, and is no rule for every photo)
+    expect(past).toBeGreaterThan(0);
+    expect(past).toBeLessThan(0.6 * all);
+  });
+
+  it('is held back further where a shadow comes on top', () => {
+    for (let i = 0; i < 6; i++) {
+      const s = shot('p_l' + i, 1, 'warm-evening'), paper = COLOURS[0], bright = s.taken(paper);
+      expect(within(s.lamps, SHEET, s.haze, null, paper, bright, true)).toBeLessThanOrEqual(BEFORE_SHADOW + 1e-6);
+    }
+  });
+
+  it('keeps the light in the middle, and the size and the place of the lamp as seen from there', () => {
+    const { lamps } = shot('p_l1', 0, 'warm-evening'), l = lamps.lamps[0], far = further(l, MID, 3), lit = (x: typeof l): number => luminance(x.radiance) * seenOf(x, MID, [], [0, 0, 1], 8);
+    expect(lit(far) / lit(l)).toBeCloseTo(1, 2);
+    const way = (x: typeof l): number[] => { const d = x.center.map((c, i) => c - MID[i]), k = Math.hypot(...d); return d.map((c) => c / k); };
+    way(far).forEach((c, i) => expect(c).toBeCloseTo(way(l)[i], 6));
+  });
+
+  it('leaves a photo alone that is within the limit', () => {
+    const s = shot('p_l0', 0, 'daylight-window'), paper = COLOURS[0], bright = s.taken(paper);
+    within(s.lamps, SHEET, s.haze, null, paper, bright);
+    const was = [...s.lamps.lamps];
+    within(s.lamps, SHEET, s.haze, null, paper, bright);
+    expect(s.lamps.lamps.every((l, i) => l === was[i])).toBe(true);
+  });
+
+  it('takes the colour of the card, and white for one with a picture on it', () => {
+    const p = createProject();
+    p.background.paper.tint = null;
+    p.background.color = '#0000ff';
+    p.background.imageAssetId = null;
+    expect(paperOf(p)[2]).toBeGreaterThan(0.8);
+    expect(paperOf(p)[0]).toBe(0);
+    p.background.imageAssetId = 'a';
+    expect(paperOf(p)).toEqual([0.85, 0.85, 0.85]);
+  });
+});
