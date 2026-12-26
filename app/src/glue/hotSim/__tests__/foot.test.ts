@@ -88,6 +88,13 @@ describe('the foot of hot glue goes by its paper', () => {
     expect(now.sim!.foot!.base.soak).toBe(rough.soak);
     expect(Array.from(now.data)).not.toEqual(Array.from(was.data));
   });
+
+  it('the soft shadow (GLU-NEW-1) is another drawing for the cache and leaves the glue itself as it was', () => {
+    const on: MeetOn = { base: board, pieces: [], foot: true };
+    expect(meetKey({ ...on, shade: true })).not.toBe(meetKey(on));
+    const draw = (meet: MeetOn): NonNullable<ReturnType<typeof buildHotLayerMap>> => buildHotLayerMap([{ points: [[100, 100], [400, 120]], widthMm: 4 }], 10, 5, 0.5, { above: [], below: [], over: true, meet }, { sim: 'wait' })!;
+    expect(Array.from(draw({ ...on, shade: true }).data)).toEqual(Array.from(draw(on).data));
+  });
 });
 
 describe('the quick glue comes down where the thread does', () => {

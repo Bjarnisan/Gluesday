@@ -12,6 +12,8 @@
  *     the side away from the lamp only gets a faint darker refracted line, never an outline all round,
  *   - a soft contact shadow cast by the thickness (marched towards the lamp) and a little ambient
  *     occlusion hugging the outline,
+ *   - newest glue (u_meet.x 3): instead of the contact shadow a soft one as long as the bead is high, on the side away from the
+ *     lamp only, with a broken brighter line in it where light comes through the clear glue (hgCast),
  *   - tiny air bubbles trapped in thick glue, and the fine strings as pale glinting hairs.
  * It uses the helpers and uniforms declared by glueFS (mapAt, hAt, G_COMMON, G_LIGHT).
  */
@@ -33,7 +35,7 @@ ${ENV_SAMPLE}
 /** What the glossy bead mirrors: the baked room (skybox, windows, lamps, fairy lights) when there is one, else the plain room. */
 uniform sampler2D u_char;      // the card's burn marks (burn/charTex.ts): R = how brown
 uniform vec4 u_charRect;       // x0, y0, width, height in canvas px; width 0 = none
-uniform vec2 u_meet;           // glue that takes up its paper (hotSim/meet.ts): x = 1 if it does (2: its foot goes by it everywhere, and the map's R says how much the paper drinks there), y = how much the paper drinks
+uniform vec2 u_meet;           // glue that takes up its paper (hotSim/meet.ts): x = 1 if it does (3: and it throws a soft shadow; 2 and 3: its foot goes by it everywhere, and the map's R says how much the paper drinks there), y = how much the paper drinks
 #ifdef HG_OVER
 /**
  * Glue that runs over the edges of pieces (hotSim/over.ts; a program of its own, only made when a card has such glue): the
@@ -122,14 +124,50 @@ float hgShadow(vec2 t, float h0, vec3 Lt) {
   return occ;
 }
 
+/**
+ * The soft shadow of a bead (GLU-NEW-1), 0..1: how much of the lamp the glue towards it hides from the paper here. Real beads of hot
+ * glue, 1 to 4 mm high, throw one 2 to 3 mm wide on the side away from the lamp (video of glue on brown card, reference 06b); thin
+ * glue none. It is as long as the bead is high (never longer than under a lamp 29 degrees up: a lamp overhead still leaves a little
+ * of it) and its edge is the softer the further it falls. On a piece or beside one: by the heights of the surfaces (HG_OVER).
+ */
+float hgCast(vec2 t, float h0, vec3 Lt) {
+  float lxy = length(Lt.xy);
+  if (lxy < 1e-3) return 0.0;
+  vec2 d = Lt.xy / lxy;
+  float tanE = clamp(Lt.z / lxy, 0.3, 0.55);
+  float reach = min(u_hmm / tanE, 4.0);
+  float occ = 0.0;
+#ifdef HG_OVER
+  vec2 at = stepAt(t);
+  h0 = h0 > 0.01 ? at.x : at.y;
+#endif
+  for (int i = 1; i <= 10; i++) {
+    float s = reach * float(i) / 10.0;
+    vec2 q = t + d * s / u_mmPerTexel;
+    float hq = hAt(q);
+    float high = hq - h0;
+#ifdef HG_OVER
+    // (how high its skin stands over this paper; never more than itself and a little: what a piece under it shades is the piece's own shadow)
+    high = hq > 0.01 ? min(stepAt(q).x - h0, hq + 0.3) : -1.0;
+#endif
+    float over = high - s * tanE;
+    float pen = 0.1 + s * (0.12 + 0.24 * u_soft);
+    occ = max(occ, clamp(over / pen + 0.5, 0.0, 1.0) * ss(0.25, 0.9, hq));
+  }
+  return occ;
+}
+
 void main() {
   vec4 m = mapAt(v_tex);
   float tpmm = u_tpx / u_mmPerTexel;                 // target px per mm
   float D = (m.g - 0.5) * (2.0 * HG_DR);             // mm, positive inside the glue
   float H = m.b * u_hmm;                             // mm thick
   vec3 Lt = vec3(transpose(u_rot) * u_L.xy, u_L.z);
-  float sh = hgShadow(v_tex, H, Lt);
-  if (m.g < 0.004 && m.a < 0.004 && sh < 0.004) discard;
+  // (newest glue: the paper beside it is shaded by hgCast, the glue itself as before)
+  bool casts = u_meet.x > 2.5;
+  float sh = casts && D < -1.0 / tpmm ? 0.0 : hgShadow(v_tex, H, Lt);
+  float shaded = casts && D < 1.0 / tpmm ? hgCast(v_tex, H, Lt) : 0.0;
+  if (m.g < 0.004 && m.a < 0.004 && sh < 0.004 && shaded < 0.004) discard;
 
   // surface slope: central differences over >= ~0.2 mm (the 8-bit height has ~0.01 mm steps)
   float e = max(0.2 / u_mmPerTexel, 0.9 / u_tpx);
@@ -351,6 +389,15 @@ void main() {
   // ---- shadow and ambient occlusion on the card, a little of it through the glue itself
   float ao = 0.1 * exp(-max(-D, 0.0) / 0.28);
   vec3 Cbg = C * (1.0 - 0.32 * sh - ao);
+  if (casts) {
+    // as dark as the lamp has a share of the light (in the shadow the room still lights it, a little bluer), more here than there;
+    // and a broken brighter line in it: light that went through the clear glue
+    float kd = dot(u_Lcol, vec3(0.333)) * u_int * max(Lt.z, 0.05), ad = dot(u_Acol, vec3(0.333)) * u_amb;
+    float line = (-D - 0.5) / 0.2;
+    shaded *= 1.0 - 0.6 * exp(-line * line) * ss(0.3, 0.7, vn(pmm * 0.45 + 31.0));
+    float deep = 1.0 * kd / max(kd + ad, 1e-3) * (0.75 + 0.5 * vn(pmm * 0.3 + 5.0));
+    Cbg = C * (1.0 - min(deep, 0.72) * shaded * vec3(1.0, 0.97, 0.92) - 0.4 * ao);
+  }
   gcol *= 1.0 - 0.12 * sh;
   vec3 col = mix(Cbg, gcol, cov);
   // the faintest thin edge line where the gel meets the card (meniscus), never a heavy outline

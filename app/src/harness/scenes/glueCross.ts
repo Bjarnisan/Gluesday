@@ -1,7 +1,7 @@
 /**
  * Hot glue across cut-outs at different heights (GLU-162). RENDERED pictures only.
  *   hot-glue-cross   a line over two overlapping pieces and one on foam pads, a line over a heart's round edge, a dab.
- *     &skill=0..1, &over=0 (as a card saved before this: today's glue), &foot=0 (as a card saved before the foot went by its paper), &pp=construction (the pieces' paper), &w=4 (bead width), &seed,
+ *     &skill=0..1, &over=0 (as a card saved before this: today's glue), &foot=0 (as a card saved before the foot went by its paper), &shade=0 (before it threw a shadow), &pp=construction (the pieces' paper), &w=4 (bead width), &seed,
  *     &flat=1: a line and a dab wholly on a flat piece, on a piece on foam pads and on the bare card; &on=1: a piece laid on them too,
  *     &cols=f1e6c8,c8372d,e8b23a,3b63b0 (the pieces' colours in turn), &rig=warm-evening (a ready light), &light=own (the light a card starts with),
  *     &as=standard|three|photo|low|table (low: a photo from low and close; table: as the program's own window takes it, shot &shot), &tilt, &yaw, &ax, &ay, &span, &px, &samples
@@ -60,7 +60,7 @@ export function crossCard(q: URLSearchParams): Project {
   l.id = 'cross-glue';
   l.glue = 'hot-glue';
   l.seed = num(q, 'seed', 46);
-  l.laid = { v: 1, skill, ...(q.get('over') === '0' ? {} : { over: 1 }), ...(q.get('meet') === '0' ? {} : { meet: 1 }), ...(q.get('foot') === '0' ? {} : { foot: 1 }) } as typeof l.laid;
+  l.laid = { v: 1, skill, ...(q.get('over') === '0' ? {} : { over: 1 }), ...(q.get('meet') === '0' ? {} : { meet: 1 }), ...(q.get('foot') === '0' ? {} : { foot: 1 }), ...(q.get('shade') === '0' || q.get('foot') === '0' ? {} : { shade: 1 }) } as typeof l.laid;
   const w = num(q, 'w', 4);
   l.strokes = [
     { points: [pt(7, 13), pt(73, 15)], widthMm: w },

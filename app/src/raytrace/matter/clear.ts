@@ -170,6 +170,7 @@ fn skinWall(w: vec3f) -> f32 { let z = max(w.z, 0.02); return mix(z / (1.49 * sq
 const CREPE_HIGH = 0.16;   // mm, the ridges of masking tape
 const HOT_FOOT = 0.25;   // mm from the outline over which hot glue's shadow comes to its full strength. ESTIMATE
 const HOT_THROWN = 0.7;   // of the light that would go straight on through its steep flank: it goes aside instead, so there is a soft shadow behind it
+const HOT_SHADE = 0.9;    // of the lamp's light, taken where new glue is about half a millimetre thick and more (glue-hot-shade)
 const HOT_CLEAR = 2.0;    // mm: hot glue thinner than this is clear (video on paper: fibres and specks are seen right through, reference 06b)
 const HOT_SET_CLEAR = 1.0;   // mm: glue set cold on its paper (table.ts glue-hot-set) is clear where it is thinner than this, with a light veil where it is thick
 const HOT_STREAK = 0.26;     // how far the fine ripples of set glue lean its skin along the bead: slope, its spread
@@ -343,8 +344,10 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
 /** In filmAt(): what a clear body takes from light that passes on its way to a lamp. No more than its skin mirrors and its milk stops (hot glue's sends most of it on).
  *  Only where the eye sees glue too: the shade of a rim that was not drawn lay on bare paper, an even dark line along the outline.
  *  Hot glue's mesh hovers a hundredth of a millimetre over the card, so its foot would shade a hair's breadth of bare paper beside it: the shadow begins at nothing on the outline.
- *  A thread is a round rod: a lens that throws much of the light aside, so it has a shadow, clear as it is (THREAD in ./field.ts). */
-export const CLEAR_DIMS = /* wgsl */ `${WOOL_DIMS}/*?clear*/  if (matter[tris[i].mat & MAT_IX].kind == 2.0) { if (A.v0 > 50.0) { return vec4f(0.0, 0.0, 0.0, 0.5); } let w = 1.0 - u - v; if (!drawn(A.u0 * w + A.u1 * u + A.u2 * v, A.v0 * w + A.v1 * u + A.v2 * v, matter[tris[i].mat & MAT_IX].wall)) { return vec4f(0.0); } let thrown = HOT_THROWN * select(0.0, ramp(0.05, 0.6, 1.0 - normalize(A.n0 * (1.0 - u - v) + A.n1 * u + A.n2 * v).z), matter[tris[i].mat & MAT_IX].wall > 0.0); let foot = select(1.0, ramp(0.0, HOT_FOOT, A.v0 * w + A.v1 * u + A.v2 * v), matter[tris[i].mat & MAT_IX].wall > 0.0); return vec4f(0.0, 0.0, 0.0, foot * (*m).relief.y * (1.0 - (1.0 - thrown) * 0.94 * exp(-matter[tris[i].mat & MAT_IX].free * select(1.0, 0.25, matter[tris[i].mat & MAT_IX].wall > 0.0) * max(0.0, A.u0 * (1.0 - u - v) + A.u1 * u + A.u2 * v)))); }/*!*/
+ *  A thread is a round rod: a lens that throws much of the light aside, so it has a shadow, clear as it is (THREAD in ./field.ts).
+ *  New glue that throws a soft shadow (table.ts glue-hot-shade, GLU-NEW-1): where it is thick it takes a good part of the light whatever its
+ *  slope, but for a line a little inside its outline, so the shadow has the light that went through the bead in it. */
+export const CLEAR_DIMS = /* wgsl */ `${WOOL_DIMS}/*?clear*/  if (matter[tris[i].mat & MAT_IX].kind == 2.0) { if (A.v0 > 50.0) { return vec4f(0.0, 0.0, 0.0, 0.5); } let w = 1.0 - u - v; if (!drawn(A.u0 * w + A.u1 * u + A.u2 * v, A.v0 * w + A.v1 * u + A.v2 * v, matter[tris[i].mat & MAT_IX].wall)) { return vec4f(0.0); } var thrown = HOT_THROWN * select(0.0, ramp(0.05, 0.6, 1.0 - normalize(A.n0 * (1.0 - u - v) + A.n1 * u + A.n2 * v).z), matter[tris[i].mat & MAT_IX].wall > 0.0); let foot = select(1.0, ramp(0.0, HOT_FOOT, A.v0 * w + A.v1 * u + A.v2 * v), matter[tris[i].mat & MAT_IX].wall > 0.0); if (matter[tris[i].mat & MAT_IX].sd > 2.5) { let line = (A.v0 * w + A.v1 * u + A.v2 * v - 0.6) / 0.22; thrown = 1.0 - (1.0 - thrown) * (1.0 - HOT_SHADE * ramp(0.08, 0.7, A.u0 * w + A.u1 * u + A.u2 * v)); thrown *= 1.0 - 0.4 * exp(-line * line); } return vec4f(0.0, 0.0, 0.0, foot * (*m).relief.y * (1.0 - (1.0 - thrown) * 0.94 * exp(-matter[tris[i].mat & MAT_IX].free * select(1.0, 0.25, matter[tris[i].mat & MAT_IX].wall > 0.0) * max(0.0, A.u0 * (1.0 - u - v) + A.u1 * u + A.u2 * v)))); }/*!*/
 `;
 
 /** In the loop over the films a ray passes, first thing: `F` is the triangle, `h` the hit. */

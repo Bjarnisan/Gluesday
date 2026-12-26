@@ -28,6 +28,8 @@ export interface MeetOn {
    * piece presses it out (press.ts) too, it wicks along the corner under a cut edge, and all views draw the same narrow rim.
    */
   foot?: true;
+  /** And (GlueLayer.laid.shade, only with foot): a thick bead throws a soft shadow beside it, the same in every view. */
+  shade?: true;
 }
 
 /** The mean of contactTan on plain card: a paper's own angle goes by it. */
@@ -99,6 +101,7 @@ export function meetKey(on: MeetOn): string {
   const paper = (m: Meet): void => { mix(m.wander); mix(m.tan); mix(m.soak); };
   paper(on.base);
   if (on.foot) mix(7);
+  if (on.shade) mix(9);
   for (const p of on.pieces) { paper(p.meet); for (const r of p.rings) for (const [x, y] of r) { mix(x); mix(y); } }
   return `${h >>> 0}`;
 }
