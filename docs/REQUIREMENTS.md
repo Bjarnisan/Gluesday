@@ -11995,26 +11995,26 @@ Carried by: UI-124.
 - Weak: on a small card our lamps seldom come past 45 % by themselves (real: one in ten past 64 %, larger sheets). By lamp shadows beside pieces are still narrow (a tenth to a fifth wider than the 0.9 mm before 26 Dec; real 2.1): a lower lamp would help, but a test holds it above 22 degrees.
 - Test: `raytrace/photo/__tests__/limit.test.ts`, `raytrace/photo/__tests__/photo.test.ts`, `raytrace/__tests__/looseTips.test.ts`.
 
-**RND-NEW-1 · White paper by a warm light is warm in a photo, whatever the lamp is called** - *Met* · deduced
+**RND-209 · White paper by a warm light is warm in a photo, whatever the lamp is called** - *Met* · deduced
 
 - A main light of the colour of a lamp (a window set to 3500 K or warmer) is balanced as a lamp is: white paper is a little warm and inside the owner's limits by lamp. Before, it went by the kind of lamp and came out bluish (found by copying a real card).
 - Daylight windows (4000 K and up) are as they were.
 - Test: `raytrace/photo/__tests__/lampWhite.test.ts`.
 
-**RND-NEW-2 Â· Yellow and orange paper are as bright in a photo as on real photos** - *Partly met* Â· stated
+**RND-210 Â· Yellow and orange paper are as bright in a photo as on real photos** - *Partly met* Â· stated
 
 - The photo's camera gives strong yellow, marigold and orange a little more light (`WARM` in `raytrace/photo/wgsl.ts`). Yellow gains about 4 levels of value out of 100, orange about 1. White, grey, red, green and blue are the same to the level.
 - Weak: orange was already near the top of what a picture holds (its red is 249 of 255), so it hardly changes.
 - Test: none of its own; measured by hand on plain sheets before and after.
 
-**RND-NEW-3 Â· A shape coloured in with a felt pen is no row of even stripes** - *Partly met* Â· stated
+**RND-211 Â· A shape coloured in with a felt pen is no row of even stripes** - *Partly met* Â· stated
 
 - In drawings made from now on (stroke mark `e: 3`) every pass of the hand is its own: more or less ink, a little broader or narrower, a dark pool where it turns round and here and there a dry streak. The line stays where it was drawn.
 - Saved drawings (no mark, or `e: 2`) look as they did; written words are as before.
 - Weak: it shows most in fillings; a filling of very even passes still looks rather tidy.
 - Test: `build/marks/__tests__/feltEdge.test.ts`.
 
-**RND-NEW-4 Â· The oak table looks like wood from close up too** - *Met* Â· stated
+**RND-212 Â· The oak table looks like wood from close up too** - *Met* Â· stated
 
 - The pores are about 40 % narrower and much lighter than before 26 Dec, so they no longer read as black holes.
 - Test: `raytrace/photo/__tests__/table.test.ts` (nothing breaks); the look was judged on pictures.
