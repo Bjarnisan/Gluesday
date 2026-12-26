@@ -155,7 +155,7 @@ fn streaks(M: Matter, p: vec2f, px: f32) -> vec2f {
   for (var l = 0; l < 2; l++) {
     let size = vec2f(2.4, 0.7); let g = q / size + vec2f(0.37, 0.61) * f32(l) * 3.0; let id = floor(g); let h = hash4(id + 19.0 * f32(l) + 5.0);
     if (h.w > 0.3) { continue; }
-    let k = hash4(id * 2.3 + 29.0); let d = (g - id - vec2f(0.5, 0.3 + 0.4 * h.y)) * size; let long_ = 0.35 + 0.6 * h.x; let wide = 0.045 + 0.04 * h.z;
+    let k = hash4(id * 2.3 + 29.0); let d = (g - id - vec2f(0.5, 0.3 + 0.4 * h.y)) * size; let long_ = 0.35 + 0.6 * h.x; let wide = select(0.045 + 0.04 * h.z, 0.018 + 0.018 * h.z, fineDots());
     let across = d.y - (k.x - 0.5) * 1.1 * d.x; let end = 1.0 - d.x * d.x / (long_ * long_); if (end <= 0.0) { continue; }
     let w = max(wide, 0.7 * px); let much = (wide / w) * exp(-across * across / (w * w)) * smoothstep(0.0, 0.35, end) * (0.5 + 0.5 * k.y);
     if (k.z < 0.7) { pale += much; } else { o -= 0.8 * much; }   // (stronger, they were scratches)
@@ -171,7 +171,7 @@ fn hairs(M: Matter, p: vec2f, px: f32) -> f32 {
     let k = hash4(id * 1.7 + 11.0); let a = 6.2831853 * h.z; let u = vec2f(cos(a), sin(a)); let half_ = 0.16 + 0.24 * k.x; let v = (q - id - 0.42 - 0.16 * h.xy);
     let along = dot(v, u); if (abs(along) > half_) { continue; }
     let across = dot(v, vec2f(-u.y, u.x)) + (k.y - 0.5) * 0.9 * (along * along / half_ - 0.3 * half_);
-    let wide = 0.045 + 0.05 * k.z; let w = max(wide, 0.7 * px) / size; let end = 1.0 - along * along / (half_ * half_);
+    let wide = select(0.045 + 0.05 * k.z, 0.018 + 0.02 * k.z, fineDots()); let w = max(wide, 0.7 * px) / size; let end = 1.0 - along * along / (half_ * half_);
     o += select(-0.7, 1.0, k.w > 0.32) * (wide / size / w) * exp(-across * across / (w * w)) * smoothstep(0.0, 0.3, end);
   }
   return o;

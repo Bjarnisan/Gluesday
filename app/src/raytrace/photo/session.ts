@@ -26,6 +26,10 @@ export interface ShotSize {
   width: number;
   height: number;
   samples: number;
+  /** Only this part of the picture, in its own dots, as it is in the whole one: for trying things without waiting for the rest. */
+  part?: { x: number; y: number; width: number; height: number };
+  /** The very best photo (fine.ts): taken part by part, so fine that single fibres show. */
+  fine?: boolean;
   things?: boolean;
   wall?: boolean;
   take?: Take | null;

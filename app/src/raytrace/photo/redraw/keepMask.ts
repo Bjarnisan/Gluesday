@@ -88,16 +88,17 @@ function raster(data: Uint8Array, triangles: Float32Array, cam: RtCamera, width:
     const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]) - grow)), x1 = Math.min(width - 1, Math.ceil(Math.max(a[0], b[0], c[0]) + grow));
     const y0 = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]) - grow)), y1 = Math.min(height - 1, Math.ceil(Math.max(a[1], b[1], c[1]) + grow));
     if (x0 > x1 || y0 > y1) continue;
-    // (each side as a line with its distance; inside, or within `grow` of all three)
+    // (each side as a line with its distance; inside, or within `grow` of all three. In plain numbers, and no dot twice: the sheets of a photo have
+    // hundreds of thousands of triangles, most of them smaller than `grow`, and the page stood still for half a minute over them)
     const turn = Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) || 1;
-    const sides = [[a, b], [b, c], [c, a]].map(([u, v]) => {
-      const len = Math.hypot(v[0] - u[0], v[1] - u[1]) || 1;
-      return [(-turn * (v[1] - u[1])) / len, (turn * (v[0] - u[0])) / len, u[0], u[1]];
-    });
+    const l1 = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, l2 = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1, l3 = Math.hypot(a[0] - c[0], a[1] - c[1]) || 1;
+    const nx1 = (-turn * (b[1] - a[1])) / l1, ny1 = (turn * (b[0] - a[0])) / l1, nx2 = (-turn * (c[1] - b[1])) / l2, ny2 = (turn * (c[0] - b[0])) / l2, nx3 = (-turn * (a[1] - c[1])) / l3, ny3 = (turn * (a[0] - c[0])) / l3;
     for (let y = y0; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) {
-        if (sides.every(([nx, ny, ux, uy]) => (x + 0.5 - ux) * nx + (y + 0.5 - uy) * ny >= -grow)) {
-          data[y * width + x] = 255;
+      for (let x = x0, i = y * width + x0; x <= x1; x++, i++) {
+        if (data[i]) continue;
+        const px = x + 0.5, py = y + 0.5;
+        if ((px - a[0]) * nx1 + (py - a[1]) * ny1 >= -grow && (px - b[0]) * nx2 + (py - b[1]) * ny2 >= -grow && (px - c[0]) * nx3 + (py - c[1]) * ny3 >= -grow) {
+          data[i] = 255;
           any = true;
         }
       }

@@ -146,3 +146,9 @@ export function aim(a: PhotoAngle, w: number, h: number, z: number, aspect: numb
   const zoom = a.zoom ?? 1;
   return { eye, forward, right: mul(right, hx / zoom), down: mul(down, hy / zoom), lens: { radius: deep > 1e-3 ? Math.min((a.blur * across) / deep / 2, dist * 0.02) : 0, at, normal: out } };
 }
+
+/** The same camera, for a part of its picture (given in dots of a picture of W x H). */
+export function partOf(c: RtCamera, W: number, H: number, p: { x: number; y: number; width: number; height: number }): RtCamera {
+  const x = (2 * p.x + p.width) / W - 1, y = (2 * p.y + p.height) / H - 1;
+  return { ...c, forward: add(add(c.forward, c.right, x), c.down, y), right: mul(c.right, p.width / W), down: mul(c.down, p.height / H) };
+}

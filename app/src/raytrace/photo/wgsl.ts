@@ -140,7 +140,7 @@ export const PHOTO_SKY = /* wgsl */ `
  * as wide as a dot of the small picture, 8 to 14 % of its step; what is as faint as the grain of paper is left alone. No blur is added.
  */
 export const PHOTO_PRESENT_WGSL = /* wgsl */ `
-struct V { size: vec2u, corner: f32, filtered: f32, sensor: f32, seed: f32, night: f32, noise: f32, balance: vec4f, lamp: vec4f, finish: vec4f, drift: vec4f };
+struct V { size: vec2u, corner: f32, filtered: f32, sensor: f32, seed: f32, night: f32, noise: f32, balance: vec4f, lamp: vec4f, finish: vec4f, drift: vec4f, whole: vec4f };   // (whole: the size of the picture this is a part of, and where in it)
 @group(0) @binding(0) var<uniform> V0: V;
 @group(0) @binding(1) var<storage, read> img: array<vec4f>;
 @group(0) @binding(2) var<storage, read> aux: array<vec4f>;
@@ -162,7 +162,7 @@ fn dither(p: vec2u) -> f32 { var x = (p.x * 0x9e3779b1u) ^ (p.y * 0x85ebca77u); 
 /** What the camera makes of the light at a dot. */
 fn developed(at: vec2i) -> vec3f {
   let q = vec2u(clamp(at, vec2i(0), vec2i(V0.size) - 1)); let i = q.y * V0.size.x + q.x;
-  let e = ((vec2f(q) + 0.5) / vec2f(V0.size) - 0.5) * vec2f(V0.size) / length(vec2f(V0.size)) * 2.0;
+  let e = ((vec2f(q) + V0.whole.zw + 0.5) / V0.whole.xy - 0.5) * V0.whole.xy / length(V0.whole.xy) * 2.0;
   var c = max(img[i].rgb, vec3f(0.0)) / select(max(1.0, aux[i * 2u + 1u].w), 1.0, V0.filtered > 0.5) * (1.0 - V0.corner * dot(e, e)) * V0.balance.rgb;
   let own = c / V0.lamp.rgb;
   let shift = dot(V0.drift.xy, e) + V0.drift.z * dot(e, e); c *= vec3f(1.0 + shift, 1.0, 1.0 - shift);   // (0 in the middle, where white was balanced)
@@ -186,7 +186,7 @@ const EDGE_MOST = 0.035;    // but no more than this. (With HALO: 0.7 and 0.085 
 const GRAIN = 1.2;          // steps of 255
 /** Even noise with the spread of a bell curve of width 1, one number for the light and two for the colour. */
 fn grain(p: vec2i) -> vec3f {
-  let q = vec2u(p + 7) + vec2u(u32(V0.seed) * 131u, u32(V0.seed) * 71u);
+  let q = vec2u(p + 7 + vec2i(V0.whole.zw)) + vec2u(u32(V0.seed) * 131u, u32(V0.seed) * 71u);
   return (vec3f(dither(q), dither(q + vec2u(50021u, 7u)), dither(q + vec2u(13u, 60013u))) + vec3f(dither(q + vec2u(9001u, 3001u)), dither(q + vec2u(4003u, 20011u)), dither(q + vec2u(31013u, 17u)))) * 2.4495;
 }
 const HALO = 0.3; const HALO_FROM = 0.02; const HALO_MOST = 0.05;
@@ -208,7 +208,7 @@ fn spots(p: vec2f, cell: f32, salt: i32) -> vec3f {
     } }
     let y0 = dot(s, LUM); let calm = mix(${CALM[0]}, 1.0, smoothstep(0.0, ${CALM[1]}, y0)); let edge = (y0 - wide / ws) * EDGE; let sharp = V0.sensor * mix(1.0, 0.3, V0.night);
     s += clamp(edge, -EDGE_MOST, EDGE_MOST) * V0.finish.x * sharp;
-    let unit = f32(max(V0.size.x, V0.size.y)) / 3000.0;
+    let unit = max(V0.whole.x, V0.whole.y) / 3000.0;
     // (0.624 and 0.495: the dots above add up to a spread of 1.6 and 2.02. Neighbours are alike by 0.7 in light and 0.8 in colour, as in photos by
     // four cameras (0.62-0.78 and 0.76-0.94): the phone smooths. A smaller picture is one made smaller: a little less of the finest grain is left)
     let much = calm * GRAIN * (0.45 + 0.55 * smoothstep(0.0, 0.18, y0)) * sqrt(max(0.0, 1.08 - y0)) * 0.624 / 255.0 * V0.sensor * V0.noise * mix(1.0, 1.6, V0.night) * clamp(unit, 0.7, 1.0);
