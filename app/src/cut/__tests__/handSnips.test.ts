@@ -56,6 +56,15 @@ describe('a disc with a hole, cut by hand', () => {
     }
   }, 120000);
 
+  it('at Weekend crafter a small round hole is 12 to 16 short snips, an uneven circle', () => {
+    for (const seed of [1, 2, 3, 4]) {
+      const out = straightSnips(circleRing(C, C, 6 * MM).reverse(), { pxPerMm: MM, ladder: 0.5, seed });
+      expect(out.length).toBeGreaterThanOrEqual(12);
+      expect(out.length).toBeLessThanOrEqual(16);
+      expect(spread(out)).toBeLessThan(0.7);
+    }
+  });
+
   it('the same every time', () => {
     expect(cut(0.5).outer).toEqual(cut(0.5).outer);
     expect(spread(cut(0.5).outer)).toBeGreaterThan(spread(cut(1).outer));
