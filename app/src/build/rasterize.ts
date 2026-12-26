@@ -21,6 +21,7 @@ import type { GlueTypeId, PaperType, PieceLook, Vec2 } from '../model/types';
 import { getInkBleed, getPaperType } from '../model/papers';
 import { sheetAlbedo, sheetRelief } from '../papermill/maps';
 import { applyHomePrint, homePrintKind } from './homePrint';
+import { applyHomeInk, printsDull } from './homeInk';
 import { applyWatercolourPrint, inkBleedScale } from './watercolour';
 import { stampCornerLifts } from './cornerLift';
 import { bleedSubject } from './marginBleed';
@@ -762,6 +763,7 @@ function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, o
   // handmade paper: a coloured fill becomes the sheet itself; a picture or print lies on it
   if (look.paper.sheet && pxPerMm) sheetAlbedo(look.paper.sheet, data, w, h, ox, oy, pxPerMm, sheetSeed(src), src.fill.kind === 'color');
   if (pxPerMm && typeof OffscreenCanvas !== 'undefined') {
+    if (src.fill.kind === 'image' && look.paper.homeInk && !look.paper.clearFilm && printsDull(paper.id, look.paper.printMode)) applyHomeInk(data);
     if (!paintOnWatercolour(src, paper, data, w, h, ox, oy, pxPerMm)) printAtHome(src, paper, data, w, h, ox, oy, pxPerMm);
     // drawn over the print or the painting, so not in drawFillBase either: the painter would repaint the strokes
     const marks = src.look.paper.marks;

@@ -3295,6 +3295,19 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Source: "I think the paper is also unnaturally flat and uniform"; "Work on making a plain piece of paper as realistic as possible" (owner).
 - Evidence: measured 26 Dec, nothing changed. At 4 dots a mm, share of the brightness, by size of detail (under 0.5, 0.5 to 1, 1 to 2, 2 to 4, 4 to 8 mm): ours by day 0.19, 0.26, 0.16, 0.14, 0.11 %; six plain places in three real photos, middle value 0.11, 0.22, 0.16, 0.12, 0.08 % (from 0.06 to 0.53). No real photo of white card closer than about 6 dots a mm is in the references, so nothing closer was compared.
 
+**PAP-068 · A home print on plain paper or card has only the colours a printer can lay** — *Partly met* (inkjet and photo prints on uncoated paper) · deduced
+
+- A picture printed at home on uncoated paper has no pure screen red, green or blue: what no ink can reach is drawn in to the ink's own colour of that hue, the same on the card and on the pieces and in every view. Greys, skin, fur, deep colours and anything a printer can lay stay as they are.
+- Source: the owner's "realism is number one"; docs/LESSONS.md 3.2 (bright red, green and blue were stronger than they can be).
+- Check: a chart of pure colours on Printer paper, before and after, in Standard and a photo.
+- Evidence: `app/src/build/homeInk.ts`, `__tests__/homeInk.test.ts`; new cards only (mark `printedAs`). Measured on one real inkjet chart (share of the paper's light in the patch's own channel): red 0.56, green 0.21, blue 0.28; ours before about 1.0 for all three, after 0.66, 0.28, 0.37 (Standard). Missing: a second real print to check the solids, laser and copier colours, photo paper's colours; 3D paper not looked at.
+
+**PAP-069 · The card's own picture in a photo is ink on its paper, like the pieces cut from it** — *Met* (photo view) · deduced
+
+- In a photo the card's printed picture takes the paper's colour and has the same darkest black as a piece printed from the same photo; it was the bare picture file, with pure black and pure white.
+- Source: docs/LESSONS.md 3.3 ("two prints of one photo must be the same print") and 3.1 (pure black and pure white are signs of a computer).
+- Evidence: `app/src/raytrace/materials.ts` onSheet; new cards only (mark `printedAs`). Printer paper, the chart's large black: 1.65 % to 2.3 % of linear light in a photo, and card and piece look alike.
+
 ## Glue, layer contact, glitter and stickers (GLU)
 
 Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 157 requirements (26 met, 48 partly met, 11 in progress, 67 designed, 5 planned).

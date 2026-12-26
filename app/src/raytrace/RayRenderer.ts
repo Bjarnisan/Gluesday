@@ -22,6 +22,7 @@ import { createGluePass } from '../glue/gluePass';
 import type { OpenDoor } from '../mech/left';
 import { reachOf } from '../model/cardShapes';
 import { getPaperType } from '../model/papers';
+import { paperPbr } from '../three/material/params';
 import { PAGE_IDS, type PageId } from '../model/pages';
 import { getStyle } from '../model/styles';
 import type { CraftLayer, Project } from '../model/types';
@@ -29,7 +30,7 @@ import type { Riser } from '../popup/photo';
 import { hashSeed } from '../util/random';
 import type { LightInfo, RenderInput } from '../render/contracts';
 import { exportSize, layoutOf } from '../render/capture/caps';
-import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../render/Renderer';
+import { Renderer, resolvePrintMode, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../render/Renderer';
 import { mat3Mul, mat3Translate } from '../render/glkit';
 import { hash01 } from '../render/util';
 import { hexLinear, SceneBuilder, type Scene3D } from '../three/scene3d';
@@ -163,6 +164,13 @@ interface Subject {
   beside: [number, number];
   lay(pxPerMm: number, view: RtScene['view']): Promise<RtScene>;
 }
+/** How dark the print on the card's picture gets: on cards with the mark printedAs it is ink on paper like the pieces' prints, not the picture file. */
+function cardInkOf({ project }: RenderInput): { cardInk?: number } {
+  if (!project.printedAs || !project.background.imageAssetId) return {};
+  const bg = project.background.paper, paper = getPaperType(bg.type), mode = resolvePrintMode(bg, paper);
+  return { cardInk: paperPbr(paper, 'front', { print: mode === 'none' ? 'photo' : mode }).inkFloor };
+}
+
 /** A folded card to be photographed: its pages as cards of their own, and how it stands. */
 export interface FoldedShot { project: Project; pages: Pages<RenderInput>; shot: CardShot; /** What stands on a pop-up card, and what each of them is cut from. */ risers?: { list: readonly Riser[]; inputs: readonly RenderInput[] } }
 
@@ -464,7 +472,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     await new Promise((res) => setTimeout(res, 0));
   }
 
-  private adapt(scene: Scene3D, input: RenderInput): Pick<AdapterOptions, 'seed' | 'card' | 'wear' | 'perfect' | 'bent' | 'tape' | 'tapeTurn' | 'glitter' | 'yarn' | 'stick' | 'cardPicture'> {
+  private adapt(scene: Scene3D, input: RenderInput): Pick<AdapterOptions, 'seed' | 'card' | 'wear' | 'perfect' | 'bent' | 'tape' | 'tapeTurn' | 'glitter' | 'yarn' | 'stick' | 'cardPicture' | 'cardInk'> {
     return { seed: hashSeed(input.project.id, 'raytrace'), ...handled(input.project), tapeTurn: new Map(input.layers.map(({ layer: l, layerMatrix: m }) => [l.id, Math.atan2(m[1], m[0])])),
       tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))),
       yarn: new Map(input.layers.flatMap(({ layer: l, layerMatrix: m, built }) => {
@@ -479,7 +487,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
         const spec = thread ?? craftSpec(input.project, l as CraftLayer, by);
         return [[l.id, { lines: () => (thread ? threadRuns(thread, px * by) : yarnLines(spec, px * by)).map((q) => ({ ...q, lift: q.lift.map((v) => v * big) })), look: { sizeMm: spec.sizeMm * big, soft: !thread && spec.yarn !== 'cord', seed: spec.seed, ...(thread && { thread: hexLinear(spec.color) }), ...(!thread && (l as CraftLayer).sewV === 2 && { v: 2 as const }), ...(!thread && (spec.yarn === 'pipe' || spec.yarn === 'tinsel') && { pipe: 1 - spec.skill }), ...(!thread && spec.yarn === 'tinsel' && { tinsel: true as const }), ...((thread || (l as CraftLayer).sewV === 2) && { poor: Math.max(0, 1 - 2 * spec.skill) }) }, ...(thread && { holes: () => holesOf(thread, px * by) }), to: (x: number, y: number): [number, number] => [(m[0] * x + m[3] * y) * by + m[6] / px, (m[1] * x + m[4] * y) * by + m[7] / px] }] as const];
       })),
-      stick: new Set(input.layers.flatMap(({ layer: l, built }) => ((l.kind === 'glue' ? l.glue === 'glue-stick' : built?.pieces.some((q) => q.look.glue.type === 'glue-stick')) ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null) };
+      stick: new Set(input.layers.flatMap(({ layer: l, built }) => ((l.kind === 'glue' ? l.glue === 'glue-stick' : built?.pieces.some((q) => q.look.glue.type === 'glue-stick')) ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ...cardInkOf(input) };
   }
 
   // ------------------------------------------------------------------ a photo (photo/)

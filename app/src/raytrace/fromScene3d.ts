@@ -41,6 +41,8 @@ export interface AdapterOptions {
   quality?: Quality;
   /** The card's picture as pixels (background image), sRGB. */
   cardPicture?: RtTexture | null;
+  /** The darkest a print gets on the card (materials.ts). */
+  cardInk?: number;
   /** What the card lies on: a picture of the table over `rect` (canvas mm: x, y, width, height), or a plain colour. */
   ground: { texture: RtTexture; rect: [number, number, number, number] } | { color: V3 };
   /** What to show, canvas mm. */
