@@ -23,7 +23,8 @@ import { LOST_TEXT } from '../../../gpu/loss';
 import { createProject } from '../../../model/factory';
 import type { Project } from '../../../model/types';
 import { anglesOf } from '../camera';
-import { another, choosePose, giveUp, leavePhoto, openPhoto, putAway, takePhoto, usePhoto } from '../job';
+import { UNFRAMED } from '../framing';
+import { another, chooseFraming, choosePerson, chooseShadow, chooseShape, choosePose, giveUp, leavePhoto, openPhoto, putAway, takePhoto, usePhoto } from '../job';
 import { RESTARTED } from '../take';
 
 const shots = h.shots as Shot[], get = usePhoto.getState, last = (): Shot => shots[shots.length - 1];
@@ -111,5 +112,36 @@ describe('the photo window', () => {
     await tick();
     expect(get().phase).toBe('failed');
     expect(get().note).not.toMatch(/GPU|execute/);
+  });
+});
+
+describe('what the photo window remembers', () => {
+  const opened = async (kept: string | null): Promise<Record<string, string>> => {
+    const store: Record<string, string> = kept === null ? {} : { 'gluesday:photo': kept };
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => void (store[k] = v), removeItem: (k: string) => void delete store[k] });
+    usePhoto.setState({ phase: 'closed' });
+    await openPhoto(createProject());
+    await tick();
+    return store;
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('from before there was framing or anybody to take it: as it was then', async () => {
+    await opened(JSON.stringify({ angle: 'above', quality: 'quick', things: true, wall: false }));
+    expect(get()).toMatchObject({ angle: 'above', things: true, framing: UNFRAMED, person: 'none', shape: 'auto', shadow: 0.5 });
+  });
+
+  it('keeps the framing, the shape, who takes it and their shadow, and reads nonsense as nothing', async () => {
+    const store = await opened(null);
+    chooseFraming({ ...UNFRAMED, turn: 20 });
+    chooseShape('square');
+    choosePerson('whole');
+    chooseShadow(0.8);
+    const kept = store['gluesday:photo'];
+    usePhoto.setState({ framing: UNFRAMED, shape: 'auto', person: 'none', shadow: 0.5 });
+    await opened(kept);
+    expect(get()).toMatchObject({ framing: { ...UNFRAMED, turn: 20 }, shape: 'square', person: 'whole', shadow: 0.8 });
+    await opened(JSON.stringify({ framing: 7, shape: 'round', person: 'a dog', shadow: 'x' }));
+    expect(get()).toMatchObject({ framing: UNFRAMED, shape: 'auto', person: 'none', shadow: 0.5 });
   });
 });

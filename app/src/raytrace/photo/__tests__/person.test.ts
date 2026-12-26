@@ -1,0 +1,140 @@
+/** Whoever takes the photo: wherever the camera goes they hold it, their arms reach, nothing of them is in the picture or before the lens, and their shadow lies where it is asked to. */
+import { describe, expect, it } from 'vitest';
+import { createProject } from '../../../model/factory';
+import { computeLight } from '../../../render/light';
+import { presetLighting } from '../../../model/scene';
+import type { RtCamera, V3 } from '../../scene';
+import { wrongWith, LIMITS, limited, UNFRAMED, type Framing } from '../framing';
+import { placeLamps } from '../light';
+import { seenOf } from '../places/shade';
+import { lying } from '../places/shadow';
+import { cast, covered, inTheWay, MOST_COVERED } from '../person/cast';
+import { bend, meshOf, pose, REACH, type Held, type Person } from '../person/pose';
+import { SHAPES } from '../job';
+import { cardsFor, shotOf, type Case } from './shots';
+
+const dot = (a: readonly number[], b: readonly number[]): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const dist = (a: V3, b: V3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+/** How many points of the person a picture from `c` would show, or would stand before the lens (the lens has a width: camera.ts). */
+function inPicture(p: Person, c: RtCamera): { seen: number; lens: number } {
+  const radius = c.lens?.radius ?? 0, meshes = meshOf(p, 24).put([], 0, 0, 0, 0), hx = Math.hypot(...c.right), hy = Math.hypot(...c.down);
+  let seen = 0, lens = 0;
+  for (const { positions: q, indices } of meshes) {
+    const at = (i: number): V3 => [q[3 * i], q[3 * i + 1], q[3 * i + 2]];
+    // every corner and the middle of every triangle
+    const points: V3[] = [];
+    for (let i = 0; i < q.length / 3; i++) points.push(at(i));
+    for (let k = 0; k < indices.length; k += 3) points.push([0, 1, 2].map((n) => (at(indices[k])[n] + at(indices[k + 1])[n] + at(indices[k + 2])[n]) / 3) as V3);
+    for (const s of points) {
+      const d = [s[0] - c.eye[0], s[1] - c.eye[1], s[2] - c.eye[2]], f = dot(d, c.forward), x = Math.abs(dot(d, c.right) / hx), y = Math.abs(dot(d, c.down) / hy);
+      // the cone of all that the lens takes in: from the opening outwards
+      if (f > 0 && x < 1.02 * f * hx + radius && y < 1.02 * f * hy + radius) seen++;
+      if (Math.abs(f) < 0.5 && Math.hypot(x, y) < radius + 1) lens++;
+    }
+  }
+  return { seen, lens };
+}
+
+const HELD: Held[] = ['phone', 'compact', 'dslr'];
+const personOf = (k: Case, camera: RtCamera, held: Held, upright: boolean, whole: boolean, id = 'p_test'): Person =>
+  pose({ camera, held, upright, whole, card: { mid: [k.w / 2, k.h / 2, k.top], reach: Math.hypot(k.w, k.h) / 2 }, id });
+
+/** The ends of what one can ask for, and far corners of all of it, as far as the limits let it. */
+function framings(k: Case, a: Case['angles'][number]): Framing[] {
+  const ok = (f: Framing): boolean => { const s = shotOf(k, a, 0, f); return !wrongWith(s.camera, s.ground); };
+  const tries: Framing[] = (['turn', 'high', 'near', 'x', 'y', 'roll'] as const).flatMap((n) => LIMITS[n].map((v) => ({ ...UNFRAMED, [n]: v })));
+  for (let i = 0; i < 8; i++) tries.push({ turn: LIMITS.turn[i & 1], high: LIMITS.high[(i >> 1) & 1], near: LIMITS.near[(i >> 2) & 1], roll: 0, x: 0.3, y: -0.3 });
+  return [UNFRAMED, ...tries.map((t) => limited(UNFRAMED, t, ok))];
+}
+
+describe('whoever takes the photo', () => {
+  it('is never in the picture and never before the lens, from any ready view or any framing, with any camera', () => {
+    let checked = 0;
+    for (const k of cardsFor()) for (const a of k.angles) for (const [n, f] of framings(k, a).entries()) {
+      const shape = SHAPES[n % SHAPES.length], s = shotOf(k, a, n % 3, f, 520, shape);
+      for (const held of n % 4 ? [HELD[0]] : HELD) {
+        const got = inPicture(personOf(k, s.camera, held, s.size.height > s.size.width, true), s.camera);
+        expect(got, `${k.name} ${a.id} ${held} ${shape} ${JSON.stringify(f)}`).toEqual({ seen: 0, lens: 0 });
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(300);
+  });
+
+  it('holds the camera wherever it is: the arms reach, the elbows bend and stay over the table, the head is behind the camera', () => {
+    let longest = 0;
+    for (const k of cardsFor()) for (const a of k.angles) for (const [n, f] of framings(k, a).entries()) {
+      const s = shotOf(k, a, 0, f), held = HELD[n % 3], p = personOf(k, s.camera, held, s.size.height > s.size.width, true);
+      for (const i of [0, 1] as const) {
+        const far = dist(p.shoulders[i], p.wrists[i]);
+        longest = Math.max(longest, far);
+        expect(far, `${k.name} ${a.id} ${held} ${JSON.stringify(f)}`).toBeLessThanOrEqual(REACH + 1);
+        expect(dist(p.shoulders[i], p.elbows[i])).toBeCloseTo(310, 0);
+        expect(dist(p.elbows[i], p.wrists[i])).toBeLessThan(330);
+        // (a hand a little below the edge of the table is under it; an elbow is not put through the card)
+        expect(Math.hypot(p.elbows[i][0] - k.w / 2, p.elbows[i][1] - k.h / 2) > Math.min(k.w, k.h) / 2 || p.elbows[i][2] > k.top + 20).toBe(true);
+      }
+      // the wrists are near the camera
+      for (const w of p.wrists) expect(dist(w, s.camera.eye)).toBeLessThan(320);
+      expect(dot(p.head!.map((v, i) => v - s.camera.eye[i]), s.camera.forward)).toBeLessThan(-60);
+    }
+    console.log(`arms: at most ${longest.toFixed(0)} mm from shoulder to wrist of ${REACH.toFixed(0)}`);
+  });
+
+  it('nothing of them goes into the card', () => {
+    for (const k of cardsFor()) for (const a of k.angles) for (const f of framings(k, a)) {
+      const s = shotOf(k, a, 0, f), p = personOf(k, s.camera, 'phone', s.size.height > s.size.width, true);
+      for (const m of meshOf(p, 12).put([], 0, 0, 0, 0)) for (let i = 0; i < m.positions.length; i += 3) {
+        const [x, y, z] = [m.positions[i], m.positions[i + 1], m.positions[i + 2]];
+        if (!k.body) expect(x > 0 && x < k.w && y > 0 && y < k.h && z < k.top + 12 && z > -4, `${k.name} ${a.id} ${JSON.stringify(f)}`).toBe(false);
+      }
+    }
+  });
+
+  it('camera and hands is only that; a whole person has a head, and each has their own skin and sleeves', () => {
+    const k = cardsFor()[0], s = shotOf(k, k.angles[0], 0), hands = personOf(k, s.camera, 'phone', true, false), whole = personOf(k, s.camera, 'phone', true, true);
+    expect(hands.lofts.some((l) => l.name === 'head')).toBe(false);
+    expect(hands.head).toBeNull();
+    for (const n of ['head', 'neck', 'chest', 'hair', 'left finger 4', 'right finger 0']) expect(whole.lofts.some((l) => l.name === n), n).toBe(true);
+    const skins = new Set(Array.from({ length: 30 }, (_, i) => personOf(k, s.camera, 'phone', true, false, `card ${i}`).lofts[0].look.color.join()));
+    expect(skins.size).toBeGreaterThan(3);
+  });
+
+  it('an arm of 310 and 265 mm bends to reach', () => {
+    const e = bend([0, 0, 0], [300, 0, 0], [0, 0, -1]);
+    expect(Math.hypot(...e)).toBeCloseTo(310, 3);
+    expect(dist(e, [300, 0, 0])).toBeCloseTo(265, 3);
+    expect(e[2]).toBeLessThan(0);
+  });
+});
+
+describe('the shadow of whoever takes it', () => {
+  const k = cardsFor()[0], mid: V3 = [k.w / 2, k.h / 2, k.top], face = lying(k.w, k.h, mid);
+  const lampsFor = (id: string) => {
+    const project = createProject();
+    project.lighting = presetLighting(id);
+    return placeLamps(computeLight(project, { cardThickMm: 0.3 }).rig!, mid, { high: 0.3, loss: 0.6, hard: 0.5, room: 0.22 });
+  };
+
+  it('lies on the card as much as is asked for, and the card keeps its light where nobody is in the way', () => {
+    for (const id of ['daylight-window', 'christmas-evening', 'studio', 'candlelight']) for (const [i, whole] of [false, true].entries()) for (const a of k.angles) {
+      const s = shotOf(k, a, i), who = personOf(k, s.camera, 'phone', true, whole), got: number[] = [];
+      for (const amount of [0, 0.25, 0.5, 1]) {
+        const lamps = lampsFor(id), before = seenOf(lamps.lamps[0], mid, [], face.n, 24) * lamps.lamps[0].radiance[0], was = lamps.lamps.length;
+        const c = cast(lamps, face, amount, who);
+        const lamp = lamps.lamps[0];
+        got.push(covered(face, lamp.center, lamp.u, lamp.v, inTheWay(who)));
+        expect(c.covered).toBeCloseTo(got[got.length - 1], 6);
+        expect(lamps.lamps.length).toBe(was);
+        expect((seenOf(lamp, mid, [], face.n, 24) * lamp.radiance[0]) / before, `${id} light`).toBeCloseTo(1, 1);
+      }
+      const why = `${id} ${a.id} ${whole ? 'whole' : 'hands'} ${got.map((x) => x.toFixed(2)).join(' ')}`;
+      expect(got[0], why).toBeLessThan(0.04);
+      expect(got[2], why).toBeGreaterThan(0.1);
+      expect(got[2], why).toBeLessThan(0.45);
+      expect(got[3], why).toBeGreaterThanOrEqual(got[2] - 0.03);
+      expect(got[3], why).toBeLessThanOrEqual(MOST_COVERED + 0.13);
+    }
+  });
+});
