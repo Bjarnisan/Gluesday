@@ -1,6 +1,7 @@
 /**
- * A pipe cleaner (chenille stem) as a craft box sprite: a wire of two twisted strands with short dense fibres standing
- * out all round. It is laid like yarn (sprites.ts gives the line). It is round, so it touches the card only along a line.
+ * A pipe cleaner (chenille stem) as a craft box sprite. No core: two thin wires are twisted and every hair is caught between
+ * them and runs all the way out, square to them, trimmed to one length, in a bundle for each half turn of the twist, winding
+ * round as a screw. So it is full by the wire and airy at the rim, the paper showing through. It is laid like yarn (sprites.ts gives the line). It is round, so it touches the card only along a line.
  */
 import type { YarnLine } from './sprites';
 import { noise, rng, type Canvas } from './sprites';
@@ -19,9 +20,29 @@ export function kinked(pts: readonly P[], seed: number, slop: number, ppm: numbe
   });
 }
 
-/** The bare wire that sticks out of an end, mm from it: longer and more bent from a poor hand. */
+/** A bundle of hair every so much of the thickness (a ridge on a real straight one), which is half a turn of the twist. */
+export const PITCH = 0.3;
+/** How far to each side of the top the hairs part (radians): a narrow valley along the middle, the wire at the bottom. */
+const PARTING = 0.05;
+
+/**
+ * The hairs are caught in the twist: where one that would stand at `d` mm along the wire, `turn` (radians) round it, stands.
+ * They gather into bundles that wind round as a screw, a thin place between them, no two quite even; on top they part to
+ * both sides.
+ */
+export function tufted(d: number, turn: number, pitch: number, seed: number): { d: number; turn: number } {
+  const phase = d / pitch - turn / (2 * Math.PI), k = Math.floor(phase), f = phase - k - 0.5;
+  const at = k + 0.5 + f * 0.86 + 0.16 * noise(k * 1.7, 0.3, seed + 31) + 0.07 * noise(turn * 2.2, k * 3.1, seed + 32);
+  let off = turn - Math.PI / 2;
+  off -= 2 * Math.PI * Math.round(off / (2 * Math.PI));
+  const part = PARTING * (1 + 0.6 * noise(d / 1.3, 0.8, seed + 33));
+  if (Math.abs(off) < part) turn = Math.PI / 2 + (off < 0 ? -1 : 1) * (part + 0.45 * (part - Math.abs(off)));
+  return { d: (at + turn / (2 * Math.PI)) * pitch, turn };
+}
+
+/** The bare wire that sticks out of an end, mm from it: cut with scissors where the fur ends, a short stub from a poor hand. */
 export function wireStub(end: P, before: P, seed: number, slop: number): P[] {
-  const rand = rng(seed + 11), long = 0.9 + 5 * slop * slop, bend = (rand() - 0.5) * 2.4 * slop;
+  const rand = rng(seed + 11), long = 0.3 + 1.6 * slop * slop, bend = (rand() - 0.5) * 1.2 * slop;
   let a = Math.atan2(end[1] - before[1], end[0] - before[0]), [x, y] = end;
   return Array.from({ length: 9 }, (_, i): P => {
     if (i === 4) a += bend;
@@ -57,30 +78,37 @@ export function paintPipe(cv: Canvas, line: readonly P[], o: { sizeMm: number; c
     const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
   };
-  // the packed middle: round, resting on the card along one line
-  pts.forEach(([x, y], i) => {
-    const s = i * 0.5, low = o.lift(s), r = R * 0.52 * (1 - 0.4 * squashed(s, o.seed, o.slop));
-    for (let q = 5; q >= 1; q--) {
-      const d = q / 5, round = Math.sqrt(1 - (d * d) * 0.92), k = (0.55 + 0.25 * round) * (1 + 0.22 * noise(s * 2.3, q * 3.1, o.seed + 4));
-      dot(x, y, r * d, low + R + r * round, [o.colour[0] * k, o.colour[1] * k, o.colour[2] * k], 0, 0, 0, 1, low + R * (1 - round));
-    }
-  });
-  // the fur, the lowest first: each fibre from the wire outwards, round the whole of it
-  const rand = rng(o.seed + 3);
-  const fibres = Array.from({ length: Math.round(total * 110) }, () => ({ at: rand() * (pts.length - 1), turn: rand() * 2 * Math.PI, long: 0.68 + 0.4 * rand(), lean: (rand() - 0.5) * (0.5 + 1.2 * o.slop), tone: 0.8 + 0.4 * rand() }))
-    .sort((a, b) => Math.sin(a.turn) - Math.sin(b.turn));
-  for (const f of fibres) {
-    const i = Math.floor(f.at), t = f.at - i, j = Math.min(pts.length - 1, i + 1), [tx, ty] = along(i), s = f.at * 0.5;
-    const flat = 1 - squashed(s, o.seed, o.slop), out = Math.cos(f.turn), up = Math.sin(f.turn) * flat;
-    const x = pts[i][0] + (pts[j][0] - pts[i][0]) * t, y = pts[i][1] + (pts[j][1] - pts[i][1]) * t, len = R * f.long * (s < 1 || s > total - 1 ? 0.8 : 1);
-    const dx = -ty * out + tx * f.lean, dy = tx * out + ty * f.lean;
-    // (lit from the upper left, darker where it is underneath)
-    const k = f.tone * (0.78 + 0.22 * Math.sin(f.turn) - 0.14 * (dx + dy) * 0.7);
-    const c: Rgb = [o.colour[0] * k + 0.03, o.colour[1] * k + 0.03, o.colour[2] * k + 0.03];
-    const steps = Math.max(3, Math.ceil((len * Math.hypot(dx, dy) * ppm) / 1.2));
+  // the hairs, the lowest first: each from the wire outwards, square to it, all to one length
+  const rand = rng(o.seed + 3), pitch = PITCH * o.sizeMm;
+  const hairs = Array.from({ length: Math.round(total * 620) }, () => {
+    const turn = rand() * 2 * Math.PI, stray = rand() < 0.004, t = tufted(rand() * total, turn, pitch, o.seed);
+    return { s: Math.min(total, Math.max(0, t.d)), turn: t.turn, stray, long: stray ? 1.06 + 0.1 * rand() : 0.93 + 0.1 * rand(), wave: (rand() - 0.5) * 0.24, lean: (rand() - 0.5) * (0.34 + 0.3 * o.slop), tone: 0.92 + 0.16 * rand() };
+  }).sort((a, b) => Math.sin(a.turn) - Math.sin(b.turn));
+  for (const f of hairs) {
+    const at = f.s * 2, i = Math.min(pts.length - 1, Math.floor(at)), t = at - i, j = Math.min(pts.length - 1, i + 1), [ax, ay] = along(i), [bx, by] = along(j), tx = ax + (bx - ax) * t, ty = ay + (by - ay) * t;
+    const flat = 1 - squashed(f.s, o.seed, o.slop), out = Math.cos(f.turn), up = Math.sin(f.turn) * flat;
+    const x = pts[i][0] + (pts[j][0] - pts[i][0]) * t, y = pts[i][1] + (pts[j][1] - pts[i][1]) * t, len = R * f.long;
+    // (at the very ends they fan out over the end)
+    const end = Math.max(0, 1 - Math.min(f.s, total - f.s) / 0.9), lean = f.lean + (f.s < total / 2 ? -0.4 : 0.4) * end * end;
+    const dx = -ty * out + tx * lean, dy = tx * out + ty * lean;
+    // (lit from the upper left, a little darker underneath)
+    const k = f.tone * (1 + 0.08 * Math.sin(f.turn) - 0.05 * (dx + dy) * 0.7);
+    const steps = Math.max(4, Math.ceil((len * Math.hypot(dx, dy) * ppm) / 1.1));
     for (let q = 1; q <= steps; q++) {
       const u = q / steps;
-      dot(x + dx * len * u * ppm, y + dy * len * u * ppm, 0.08 * (1 - 0.55 * u), o.lift(s) + R + up * len * u, c, 0.04, -ty * out * 0.7 * u, tx * out * 0.7 * u, 0.75);
+      // (deep colour down by the wire, pale and bright at the tips, which light comes through)
+      const v = k * (0.82 + 0.24 * u), pale = 0.05 * u * u, bow = f.wave * Math.sin(Math.PI * u);
+      const c: Rgb = [Math.min(1, o.colour[0] * v * (1 - pale) + pale), Math.min(1, o.colour[1] * v * (1 - pale) + pale), Math.min(1, o.colour[2] * v * (1 - pale) + pale)];
+      dot(x + (dx * len * u + tx * bow) * ppm, y + (dy * len * u + ty * bow) * ppm, f.stray ? 0.025 : 0.042 - 0.016 * u, o.lift(f.s) + R + up * len * u, c, 0.02, -ty * out * 0.45 * u, tx * out * 0.45 * u, f.stray ? 0.5 : 0.85 - 0.2 * u, o.lift(f.s) + R * 0.5);
+    }
+  }
+  // down in the parting, a short glint of the wire for each half turn
+  for (let s = pitch * 0.6, k = 0; s < total - 0.6; s += pitch, k++) {
+    if (rng(o.seed + 45 + 613 * k)() < 0.72) continue;
+    const i = Math.min(pts.length - 1, Math.floor(s * 2)), [tx, ty] = along(i), [x, y] = pts[i], long = 0.24 + 0.14 * noise(k * 3.7, 0.9, o.seed + 41);
+    for (let q = -3; q <= 3; q++) {
+      const u = q / 3, k2 = 0.68 - 0.24 * u * u + 0.12 * noise(k * 1.3, 2.2, o.seed + 43);
+      dot(x + (tx * long - ty * 0.2) * u * ppm, y + (ty * long + tx * 0.2) * u * ppm, 0.11, o.lift(s) + R * 1.6, [k2, k2, k2 * 1.03], 0.7, 0, 0, 0.8);
     }
   }
   // the two strands of wire, where they stick out of the ends

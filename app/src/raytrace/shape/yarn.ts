@@ -110,7 +110,8 @@ function waver(rnd: () => number, long: number, mm: number): (s: number) => numb
 export function laidLines(lines: readonly YarnLine[], sizeMm: number, to: (x: number, y: number) => [number, number]): YarnLine[] {
   return lines.map((l, q) => {
     const P = l.pts.map(([x, y]) => to(x, y)), n = P.length;
-    const glue = l.glue?.map((g) => { const [x, y] = l.pts[g.at], a = to(x + Math.cos(g.way), y + Math.sin(g.way)); return { ...g, way: Math.atan2(a[1] - P[g.at][1], a[0] - P[g.at][0]) }; });
+    // (of new glue `way` is a side of the line, not a direction: craftbox/seep.ts)
+    const glue = l.dried ? l.glue : l.glue?.map((g) => { const [x, y] = l.pts[g.at],a = to(x + Math.cos(g.way), y + Math.sin(g.way)); return { ...g, way: Math.atan2(a[1] - P[g.at][1], a[0] - P[g.at][0]) }; });
     if (q || n < 4) return { ...l, pts: P, glue };
     const step = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]) || 0.5, wide = (STIFF * sizeMm) / step, far = Math.min(n - 1, Math.ceil(3 * wide)), w = Array.from({ length: far + 1 }, (_, k) => Math.exp(-0.5 * (k / wide) ** 2)), all = 2 * w.reduce((a, v) => a + v, 0) - 1;
     const smooth = (A: readonly [number, number][]): [number, number][] => A.map((_, i) => [0, 1].map((c) => {

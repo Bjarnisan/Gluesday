@@ -159,6 +159,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - Every edge equally sharp, one even light and one even colour are signs of a computer. So are pure black and pure white.
 - Shadows on coloured paper keep the colour of the paper. They do not go black.
 - More computing does not help. More samples, more bounces and finer meshes changed nothing one sees. Materials, shape and light did.
+- **A shadow is known by its outline.** A real 3D model gives a right shadow, but a hand or phone seen from its narrow side is only a dark strip (26 Dec, our own renders). The lamp has to stand where the known outline falls on the card. A soft lamp of about 5 degrees wipes out fingers held 30 cm up; 1 to 2 degrees leaves them a shape. In one real snapshot the shadow came in from the near edge and took about a quarter of the light (by eye, one photo, so not sure).
 
 ### 3.2 Colour
 
@@ -189,6 +190,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **Burnt:** a black line of 0.2 to 0.7 mm that comes and goes, then 0.3 to 1 mm of brown. Edge raggedness 0.2 to 0.3 mm. Char is 1.7 to 5.5 % as bright as the paper, not pure black. Where glued paper burns, both edges nearly meet. On coloured paper it goes black, brown, then the paper's colour, never grey. A grey rim of ours came from the
   print, not from the light: no printer's black is as dark as char, so what burnt must not be printed (2 real pictures, pale paper; coloured paper is a guess).
 - **Duct tape** tears almost straight, in steps of one thread (about 1 to 2 mm), with 0 to 3 loose threads.
+- **Burnt, all views** (26 Dec): what is approved in a photo is then the model for the other views, with the same marks in the same places. Our black is wider than most light singeing (ours 0.5 to 2.5 mm, five real pictures 0.2 to 0.7; heavy burns 2 to 8). A child's big bites are a guess, no real one was measured.
 - **Burnt, more** (26 Dec, by eye from four or five real photos): ash is a pale line of 0.3 to 1 mm in short bits, on a third of the edge at most. Cracks in char are hairlines (under 0.3 mm), in wide black only; drawn wider they look like pen strokes.
   The edge lifts unevenly, 0.5 to 2 mm on card, more on thin paper, and the lift must reach into the brown: black on black cannot be seen. Coloured paper turns a brown of its own colour before it is black.
   A pale line beside char was a cut side that nobody had told it was burnt.
@@ -220,6 +222,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - Look in every view. The wool was right in photos while the everyday view, where the owner works, still had bristles and no plies (26 Dec).
 - A pipe cleaner has no solid middle (owner, 26 Dec: "All the pipe cleaners look too dense"). Every fine hair starts at the thin twisted wire and ends at one trimmed distance, in tufts wound like a screw. It is full by the wire and airy outside, light comes through the tips, and glints of wire show along the middle. Ours was a solid tube with short hair on it. In a bend the tufts fan out on the outside and press together on the inside.
 - Look at real ones before making a new material, also a small one. The pipe cleaners were made from memory and had to be made again the same night, after the owner asked for the comparison (26 Dec).
+- **Pipe cleaners** (26 Dec; about 20 real photos looked at, one measured): "too dense" meant a solid tube. A real one has none: each hair starts at the thin twisted wire. The hairs are so fine that none is seen by itself at card distance. The colour stays deep out to the rim, which is about a quarter lighter than the middle. White shine on every hair turned red into salmon; taking it away gave the chosen colour back. The wire is a furrow and hardly ever glints. Coarse straight hairs look like a bottle brush.
 
 ### 3.7 Kintsugi and holes
 
@@ -233,6 +236,8 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - An opening reads as a hole when what lies in it is much darker than outside, darkest toward the lamp. Evenly dimmed wood looks like a film (from our own pictures).
 - The cause to draw: a point stretches the sheet to one side before it bursts.
 - **A chosen card edge** must be looked for with no table, in all views and in the saved PNG. Ours was straight there for weeks, and 3D paper had drawn deckle and pinking straight all along. When the owner asks why something is as it is, the answer may be a shortcut of ours: look before explaining.
+- **What is stuck on a sheet takes its shape from that sheet**, never a dent of its own: tape goes down with the paper round a hole (26 Dec, own reading, no real tape measured). A tiny hole is read by its dent; tears copied from a big tool turn it into a black star.
+- Black dots in a photo need not come from the shape: look at the traced picture before the noise filter first.
 - **A mark that says "new look" must be taken off when an old file is read.** A new card was the starting point for reading, so old burnt cards got the new look (found before it was released).
 
 ### 3.8 What nobody notices
@@ -242,6 +247,8 @@ scratches and fingerprints, still finer fibres. More dirt looks like a filter; c
 
 ## 4. How to compare
 
+- A picture that repeats over a sheet is seen at once, however good it is once (crumpled paper in 3D paper, 26 Dec). Look at the whole sheet, not only close up.
+- Compare times only with the graphics card free: the same view took 21 s and 171 s.
 1. **Real photos only.** Mark every picture as real or made by a computer. Redrawn pictures are not real either.
 2. **Same size, same angle, the card alone on black.** First at normal size, then close up.
 3. **Several real ones.** One real sheet is an example, not a rule. Say how many were used.

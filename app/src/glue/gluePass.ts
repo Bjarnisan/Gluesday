@@ -35,6 +35,7 @@ import { assemblySeed, planTapeStrips, type TapeStrip } from './tapePlan';
 import { DUCT_FIB_MAX, DUCT_LONG_FIB_MAX, DUCT_WEFT_MM, TAPE_KIND_ID, cornerTapeFor, profileMips, tapeLongEdges, tapeProfile, tapeSpec, type TapeLongEdges, type TapeSpec } from './tapeLook';
 import { MAX_WRINKLES, tapeHand, tapeLoose } from './tapeSkill';
 import { tapeParts, tapePose } from './tapePose';
+import { TapeLight } from '../holes/tapeLight';
 import { seamInTopFrame, tapeOverlap, type StripFrame } from './tapeSeam';
 import { COPY_FS, COPY_VS, GLUE_VS, SEAM_FS, TAPE_VS, TENT_FINAL_FS, TENT_INIT_FS, TENT_JFA_FS, TENT_STIFF_FS, glueFS, tapeFS } from './shaders';
 
@@ -894,6 +895,7 @@ export function createGluePass(kit: GLKit): GluePass {
   }
 
   let glitterPrimed: Promise<void> | null = null;
+  let tapeLight: TapeLight | null = null;
 
   return {
     primeGlitter(): Promise<void> {
@@ -1030,6 +1032,8 @@ export function createGluePass(kit: GLKit): GluePass {
           const side = pose?.pinch?.side ?? 0;
           drawTape(ctx, spec, mat3Mul(flat, q.m), layer.opacity, TENT_REACH_LAYER, [q.x, q.keep, side], pressedTop);
         }
+        // (holes poked through it: it goes down with the paper round them)
+        if (layer.pokes) { ctx.target.bindDrawBuffers([true, false]); withScissor(); (tapeLight ??= new TapeLight(kit)).draw(ctx, layer, rl, hexToRgb(spec.color)); }
         const m = mat3Mul(flat, tapeParts(pose, spec.widthMm)[0].m);
         // a tape strip laid across an earlier tape layer of this frame: the doubled film is denser (tapeSeam). Frames in mm of this render.
         const o = mat3Apply(m, 0, 0), ax = mat3Apply(m, 1, 0);
@@ -1164,6 +1168,7 @@ export function createGluePass(kit: GLKit): GluePass {
 
     dispose() {
       glitter.dispose();
+      tapeLight?.dispose();
       for (const e of overlays.values()) if (e) gl.deleteTexture(e.tex);
       for (const e of strokes.values()) if (e) freeStroke(e);
       for (const e of profiles.values()) gl.deleteTexture(e.tex);

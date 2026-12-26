@@ -35,6 +35,12 @@ export interface PhotoAngle {
   lit?: number;
   /** No traces of a camera at all: neither grain nor its sharpening. */
   clean?: boolean;
+  /** The person's own framing (framing.ts): further round and more askew, degrees, whichever side the light is on; so much nearer; and the card
+   *  moved in the picture, shares of it, plus = right and up. */
+  turn?: number;
+  twist?: number;
+  near?: number;
+  shift?: [number, number];
 }
 
 /** The first one is what you get without choosing. */
@@ -101,7 +107,7 @@ const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
  * `reach`: the box around the card and what sticks out of it (model/cardShapes.ts reachOf): all of that is in the picture then.
  * `more`: spots that have to be in it besides, at any height (an open door). */
 export function aim(a: PhotoAngle, w: number, h: number, z: number, aspect: number, lightX = -1, body?: Body, reach?: readonly [number, number, number, number], more: readonly V3[] = []): RtCamera {
-  const side = lightX > 0 && body?.yaw === undefined ? -1 : 1, yaw = ((body?.yaw ?? 0) + side * a.yaw) * D, tilt = a.tilt * D, roll = side * a.roll * D;
+  const side = lightX > 0 && body?.yaw === undefined ? -1 : 1, yaw = ((body?.yaw ?? 0) + side * a.yaw + (a.turn ?? 0)) * D, tilt = a.tilt * D, roll = (side * a.roll + (a.twist ?? 0)) * D;
   // tilt 0 = straight down with the card's top up; canvas axes (y down)
   const out: V3 = [Math.sin(tilt) * Math.sin(yaw), Math.sin(tilt) * Math.cos(yaw), Math.cos(tilt)];
   const r0: V3 = [Math.cos(yaw), -Math.sin(yaw), 0], d0: V3 = [Math.cos(tilt) * Math.sin(yaw), Math.cos(tilt) * Math.cos(yaw), -Math.sin(tilt)];
@@ -123,6 +129,12 @@ export function aim(a: PhotoAngle, w: number, h: number, z: number, aspect: numb
     const move = add(mul(right, ((x0 + x1 - 2 * off[0]) * hx * dist) / 2), down, ((y0 + y1 - 2 * off[1]) * hy * dist) / 2);
     at = add(add(at, move), out, -move[2] / out[2]); // (stay in the plane of the card)
     dist *= Math.max(x1 - x0, y1 - y0) / 2 / (1 - 2 * a.margin);
+  }
+  // the person's own: nearer or further, and the card moved in the picture (the camera goes the other way, along the card)
+  if (a.near !== undefined || a.shift) {
+    dist /= a.near ?? 1;
+    const [sx, sy] = a.shift ?? [0, 0], move = add(mul(right, -2 * sx * hx * dist), down, 2 * sy * hy * dist);
+    at = add(add(at, move), out, -move[2] / out[2]);
   }
   const eye = add(at, out, dist);
   // the lens opening that blurs the furthest corner by just so much

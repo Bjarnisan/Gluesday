@@ -6180,6 +6180,21 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: Owner request of 20 Dec: the layers all need a slight drop shadow, or ambient occlusion in all directions, not just light dependent; corners get a bit darker toward the edge even though the light points at the corner.
 - Check: Unit: the light-facing side has a ring at default settings and a longer tail than before; with an overhead light lit and shadow side agree; K 0 gives 0; AO_CAP holds; the GLSL twin matches. Headless render of a default card, not yet looked at.
 - Evidence: 20 Dec: `render/edgeOcclusion.ts` (EO_FLOOR, edgeOcclusionAoWithFloor, eoAoFloor in GLSL), `render/shaders/shadow.ts` (a second disc-filtered coverage tap centred on the pixel), `render/__tests__/edgeOcclusionFloor.test.ts`, `docs/EDGE_OCCLUSION.md` section 13. Not seen in a browser: the shader was not compiled on a GPU here and the look was not judged; the 0.5 fraction is a pure-function estimate. The lit side already had a ring AT the edge (about 4 to 26 percent of the ambient at default strength 1.0), so the floor mainly lengthens its tail.
+
+**RND-202 · A photo on the desk is framed by hand** — *Partly met* (owner: team/next-photographer) · user
+
+- From a ready view the person goes round the card, higher or lower, tips the camera, comes nearer or further and moves the card in the frame: on the picture itself (drag, Shift and drag, wheel or pinch), by keys and by sliders, with "Back to the ready-made view" and a choice of the picture's shape. The camera never goes under the table or into the card, and never sees past the table or the wall. "Only the card" is not framed. The choice is remembered.
+- Source: owner, 26 Dec (the backlog row "Photo with the desk: framing, angle, and whoever takes it").
+- Check: `raytrace/photo/__tests__/framing.test.ts` (limits on lying, wide, open, standing and pop-up cards; preview against photo corners).
+- Evidence: Built on team/next-photographer, not yet on main. Partly met until the owner has used it.
+
+**RND-203 · Whoever takes the photo, and their shadow** — *Partly met* (owner: team/next-photographer) · user
+
+- One choice: nobody (the default: the picture is as before), camera and hands, a whole person. A body of our own shapes in real sizes holds the camera where the lens is; it is in the traced scene, so shadow and dim reflections are the tracer's. It is never in the picture. "Shadow on the card" (right = more) is met by turning and raising the lamps and making the main one small, never by darkening. With somebody there the unknown shading body of places/shadow.ts is off.
+- Source: owner, 26 Dec, the same words.
+- Check: `raytrace/photo/__tests__/person.test.ts` (nothing in the picture or before the lens, the arms reach, the shadow lies on the card as asked, the card keeps its light).
+- Evidence: Built on team/next-photographer and looked at in own renders, not yet on main. With nobody and nothing framed, 9 pictures (table in four shots, close, above, things, lamp, standing by a wall) were byte for byte those of the code before. The hands are simple shapes and their shadow is often told by its outline more than by fingers. Partly met until the owner has judged it. First look (26 Dec): the shadow of hands reads as dark strips, no phone to be seen; second round under way.
+
 ## Lettering (TXT)
 
 Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkiness. 19 requirements (10 met, 4 partly met, 4 in progress, 1 superseded).
@@ -8561,7 +8576,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Cards with holes saved before keep them exactly as they were.
 - Source: owner, 25 Dec 2026: "The holes look artificial. They are too smooth and have a CGI look".
 - Check: `app/src/holes/__tests__/{form,patch}.test.ts`, `app/src/project/__tests__/samples.test.ts` (holes-v1 and holes-v2); pictures with `node tests/holes/holePics.mjs` (`--old` for holes of version 1).
-- Evidence: `app/src/holes/{form,lightForm,shadeSheet,sheetOf}.ts`, `app/src/raytrace/shape/poked.ts`, docs/HOLES.md "Version 2". Missing: 3D paper and Ray traced while one works show the rim as a lit picture on a flat sheet, only the photo bends it; tape does not stretch into the hole and has no shiny lip.
+- Evidence: `app/src/holes/{form,lightForm,shadeSheet,sheetOf}.ts`, `app/src/raytrace/shape/poked.ts`, docs/HOLES.md "Version 2". Missing: 3D paper and Ray traced while one works show the rim as a lit picture on a flat sheet, only the photo bends it. Tape follows the dent in every view: paper tape tears short and crisp, plastic tape has a smooth lip that catches light (`app/src/holes/{tapeForm,tapeLight}.ts`, `app/src/raytrace/shape/pokedTape.ts`, tests `holes/__tests__/tape.test.ts`). The thinnest pin holes at Daycare and Kindergarten are a dent with a small dark crescent.
 
 **SKL-075 · Skill decides how clean a hole is** — *Met* · user
 
@@ -11885,8 +11900,22 @@ Carried by: UI-124.
 **RND-200 · Pipe cleaners in the craft box** - *Partly met* (owner; skill decides how true and how neat) · stated
 
 - A third kind of yarn (Craft box, Yarn, Kind of yarn): a furry wire 6 mm across (4 to 8), bent in curves, in the yarn's colours. Drawn in Standard, 3D paper, Ray traced and photos. A poor hand kinks it, presses the fur flat in places and leaves more wire sticking out (and glue shows, as with yarn); a God-like hand bends it true.
-- Weak: not compared with photographs of real ones; no glittery tinsel kind; it burns like yarn and the wire does not stay behind.
+- Airy, with no core (owner, 26 Dec: "All the pipe cleaners look too dense"): hairs run from the twisted wire outwards in bundles wound like a screw, trimmed to one length, paper showing through the outer part; short glints of wire in the parting along the middle. A poor hand leaves a short stub of wire (under 2 mm).
+- Very fine, slightly wavy hairs in small tufts, deep in the chosen colour; a glint of wire only now and then. Measured (photo, 26 Dec): light rim/middle 1.19 green, 1.42 red (real green 1.26); red fur is the chosen colour, green darker (lightness 0.20 for 0.30).
+- Weak: outline more bristly than a real one (roughness 0.06 to 0.07, real 0.03); a close-up of tight loops takes some 15 minutes as a photo; no glittery tinsel kind; it burns like yarn and the wire does not stay behind.
 - Test: `craftbox/__tests__/pipeCleaner.test.ts`.
+
+**RND-204 · White glue under a line dries clear** - *Partly met* (deduced: white glue dries clear and thin, and a line of wool is glued with a thin line under it) · deduced
+
+- New yarn and pipe cleaners: the glue lies under the line, a little coming out at the sides here and there, more at Daycare, none at God-like; dried clear, the paper under it a little darker, with a soft shine. Yarn saved before keeps its white puddle.
+- Weak: in a photo it is barely visible on white paper.
+- Test: `raytrace/shape/__tests__/seepLaced.test.ts`.
+
+**RND-205 · Careless laced holes have the form of real punched holes** - *Partly met* · deduced
+
+- Thread and wool laced by a poor hand, in photos: the holes are those of the hole form of version 2 (dented, torn paper, open through the sheet). Standard, 3D paper and Ray traced keep the needle holes as the owner approved them.
+- Weak: a photo shows them differently from the other views.
+- Test: `raytrace/shape/__tests__/seepLaced.test.ts`.
 
 **RND-201 · New wool looks like wool in every view** - *Partly met* · stated
 

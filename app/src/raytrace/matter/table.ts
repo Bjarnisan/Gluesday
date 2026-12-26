@@ -54,7 +54,7 @@ export interface ClearMatter {
   crepe: number;
 }
 export type PaperId = 'woolly' | 'plain' | 'card' | 'cotton' | 'coldpress' | 'pressed' | 'rough' | 'silky' | 'mixed' | 'pulp' | 'coated';
-export type ClearId = 'glue-dry' | 'glue-smear' | 'glue-wet' | 'glue-hot' | 'glue-hot-set' | 'glue-air' | 'tape-clear' | 'tape-masking' | 'tape-washi' | 'ink-felt' | 'ink-wax' | 'glitter' | 'glue-glitter' | 'wool';
+export type ClearId = 'glue-seep' | 'glue-dry' | 'glue-smear' | 'glue-wet' | 'glue-hot' | 'glue-hot-set' | 'glue-air' | 'tape-clear' | 'tape-masking' | 'tape-washi' | 'ink-felt' | 'ink-wax' | 'glitter' | 'glue-glitter' | 'wool';
 export type MatterId = PaperId | ClearId;
 
 export const CLEAR: Record<ClearId, ClearMatter> = {
@@ -86,6 +86,9 @@ export const CLEAR: Record<ClearId, ClearMatter> = {
   'glue-glitter': { kind: 'gel', ior: 1.47, eat: [0.05, 0.05, 0.05], milk: 1, rough: 0.05, touch: 1, relief: 0, spread: 0, thick: 0, crepe: 0 },
   /** Cotton wool: wool.ts knows the rest. */
   wool: { kind: 'wool', ior: 1, eat: [0, 0, 0], milk: 0, rough: 1, touch: 0, relief: 0, spread: 0, thick: 0, crepe: 0 },
+  /** White glue that came out beside yarn and dried: clear, but the paper under it is seen a little darker and warmer, as wetted and
+   *  smoothed paper is, and it has a soft shine. */
+  'glue-seep': { kind: 'clear', ior: 1.49, eat: [0.2, 0.25, 0.36], milk: 0.02, rough: 0.09, touch: 0.25, relief: 0.03, spread: 0, thick: 0, crepe: 0 },
 };
 const isClear = (m: MatterId): m is ClearId => m in CLEAR;
 /** Of a layer of tape. Duct and electrical tape: only their surface is known. */
