@@ -72,7 +72,7 @@ export const NATURE_FLOATS = 16 + 4 * MOST_MARKS;
 const WHITE_CLOUDS = 0.5, WHITE_TINT = 0.6;
 /** Relief and single fibres add to what pulp does here, more than in the other views: this share of its clumps is left, and dyed sheets are as uneven as the real ones (measured per
  *  colour of light, 1 to 3 mm: red paper 2 % in red light and 6 in green, green 3 in green and 4 in blue, orange 0.5, 3 and 5, blue 2 in blue, 5 in green, 7 in red). */
-const PHOTO_CLUMPS = 0.85, DYED_CLUMPS = 0.75;
+const PHOTO_CLUMPS = 0.85, DYED_CLUMPS = 0.45;
 /** felt: slope of the felt's pattern, its size mm, 1 = a smooth sheet, 1 = dyed construction paper (felt.ts). */
 export function natureRow(n: Nature | undefined, marks: readonly Mark[] | undefined, w?: White & { dabs: number }, felt: readonly [number, number, number, number] = [0, 1, 0, 0]): number[] {
   const out = n ? [n.size, 0, n.turn, n.hairs, n.floc * (felt[3] ? DYED_CLUMPS : PHOTO_CLUMPS), n.flocMm] : [1, 0, 0, 0, 0, 1];
@@ -89,7 +89,7 @@ export function dyedUneven(c: readonly [number, number, number]): number {
   return (1 - GREEN_LESS * green) * (1 + LIGHT_MORE * step(0.3, 0.5, own));
 }
 export const NATURE_WGSL = /* wgsl */ `
-const SLOW_CLOUD = 0.5;
+const SLOW_CLOUD = 0.3;
 /** x: how much darker, y: how much paler it made the sheet. */
 fn markTone(M: Matter, p: vec2f) -> vec2f {
   var o = vec2f(0.0);
@@ -135,6 +135,32 @@ fn whiteAt(M: Matter, p: vec2f) -> vec3f {
     }
   }
   return o;
+}
+/**
+ * Dyed construction paper is groundwood laid down on a moving wire: short thin fibres and streaks, paler and darker, lying mostly one way (M.nature.z, the way the sheet ran through the machine).
+ * That is its grain far more than its clouds are (real sheets: references 08, 14, 24 and 03; streaks of 1 to 2 mm, 0.2 to 0.3 mm wide, and most of the unevenness under 1 mm).
+ * x: paler and darker streaks, about 1 = one standard deviation; its mean is 0, so the colour stays. y: a single pale fibre here, 0..1.
+ */
+fn streaks(M: Matter, p: vec2f, px: f32) -> vec2f {
+  let c = cos(M.nature.z); let s = sin(M.nature.z); var q = vec2f(c * p.x + s * p.y, c * p.y - s * p.x) + 47.0 * fract(M.seed * vec2f(7.19, 3.43));
+  q.y += 0.3 * (vnoise(q / 2.3 + 11.0) - 0.5);   // (they do not run in ruled lines)
+  var o = 0.0;
+  for (var k = 0; k < 3; k++) {
+    let size = array<vec2f, 3>(vec2f(1.7, 0.36), vec2f(0.8, 0.23), vec2f(0.34, 0.17))[k]; let a = vec3f(0.11, -0.17, 0.05)[k];
+    let at = mat2x2f(cos(a), sin(a), -sin(a), cos(a)) * q / size + 23.0 * f32(k);
+    // (a pattern finer than a dot of the picture can show is left out, not turned into sparkle)
+    o += vec3f(0.25 + 0.3 * fract(M.seed * 5.3), 0.68, 0.68)[k] * (vnoise(at) - 0.5) * min(1.0, size.y / (0.9 * max(px, 1e-4)));
+  }
+  var pale = 0.0;
+  for (var l = 0; l < 2; l++) {
+    let size = vec2f(2.4, 0.7); let g = q / size + vec2f(0.37, 0.61) * f32(l) * 3.0; let id = floor(g); let h = hash4(id + 19.0 * f32(l) + 5.0);
+    if (h.w > 0.3) { continue; }
+    let k = hash4(id * 2.3 + 29.0); let d = (g - id - vec2f(0.5, 0.3 + 0.4 * h.y)) * size; let long_ = 0.35 + 0.6 * h.x; let wide = 0.045 + 0.04 * h.z;
+    let across = d.y - (k.x - 0.5) * 0.5 * d.x; let end = 1.0 - d.x * d.x / (long_ * long_); if (end <= 0.0) { continue; }
+    let w = max(wide, 0.7 * px); let much = (wide / w) * exp(-across * across / (w * w)) * smoothstep(0.0, 0.35, end) * (0.5 + 0.5 * k.y);
+    if (k.z < 0.7) { pale += much; } else { o -= 2.2 * much; }
+  }
+  return vec2f(5.2 * o, pale);
 }
 /** Single fibres: above 0 a paler one, below a darker. Each lies whole in its own square, so one look tells. */
 fn hairs(M: Matter, p: vec2f, px: f32) -> f32 {
