@@ -3,7 +3,7 @@
  * a card (src/crumple), worked out beforehand (scripts/smoothed-sheet.mjs); every sheet is a piece of it, cut at a place of its own, turned its own
  * way. So nothing repeats, and its folds run as folds do. Only its light and shade: the sheet itself stays flat, and so does its edge.
  */
-import { BROAD_GAIN, BROAD_MM, FOLD_SLOPE, type SheetFolds } from '../sheet/folds';
+import { EVEN_LEAST, EVEN_MOST, EVEN_POWER, FOLD_SLOPE, SLOW_APART_MM, SLOW_MM, type SheetFolds } from '../sheet/folds';
 import { MOMENT_RANGE, SLOPE_RANGE } from '../three/material/noise';
 import { mulberry32 } from '../util/random';
 import url from './smoothed.png?url';
@@ -77,6 +77,10 @@ export function smoothedReady(): Promise<void> {
 /** Needs pSlope, pRest, Mat (old.z: how steep, old.w: how torn, bent: as Smoothed.at) and paperTex. xy: slope, z: what of it is too fine to see, w: how torn. */
 export const SMOOTHED_WGSL = (layer: number): string => /* wgsl */ `
 fn foldSlope(q: vec2f, lod: f32) -> vec2f { return pSlope(textureSampleLevel(paperTex, paperSamp, clamp(q, vec2f(0.001), vec2f(0.999)), ${layer}, lod)); }
+fn foldSlow(q: vec2f, w: f32) -> vec2f {
+  let lod = log2(${SLOW_MM.toFixed(1)} * ${PX}.0 * w); let o = ${SLOW_APART_MM.toFixed(1)} * w;
+  return 0.25 * (foldSlope(q + vec2f(o, 0.4 * o), lod) + foldSlope(q - vec2f(o, 0.4 * o), lod) + foldSlope(q + vec2f(-0.4 * o, o), lod) + foldSlope(q - vec2f(-0.4 * o, o), lod));
+}
 fn smoothedAt(m: Mat, p: vec2f, px: f32) -> vec4f {
   var turn = i32(m.bent.z); var l = p; var c = 1.0; var s0n = 0.0; var mir = 1.0; let folds = turn >= 8;
   // (folds: the place is the sheet's own, as it lies turned on the table)
@@ -90,25 +94,27 @@ fn smoothedAt(m: Mat, p: vec2f, px: f32) -> vec4f {
   // (a sheet larger than that one goes on as its mirror image)
   q += m.bent.xy; let odd = (vec2i(floor(q)) & vec2i(1)) == vec2i(1); q = fract(q); q = select(q, 1.0 - q, odd);
   let t = textureSampleLevel(paperTex, paperSamp, clamp(q, vec2f(0.001), vec2f(0.999)), ${layer}, max(0.0, log2(px * ${PX}.0 * m.bent.w)));
-  var s0 = pSlope(t); var k = 1.0; var crack = t.a;
+  var s0 = pSlope(t); var crack = t.a;
   if (folds) {
-    // (its broad bends first; what is finer comes up as the sheet is crumpled more: sheet/folds.ts foldAmount, from the slope)
+    // (sheet/folds.ts: the same folds, without the lean over more than 2 cm and evened out. Every slope is lit here in full and nothing is
+    // drawn stronger: the sheet is as steep as one without folds of its own, which photos had before)
     let w = pow(clamp(m.old.z / ${FOLD_SLOPE.toFixed(3)}, 0.0, 1.0), ${(1 / 0.85).toFixed(4)});
-    k = 0.2 + 0.8 * smoothstep(0.0, 0.75, w);
-    let broad = max(0.0, log2(${BROAD_MM.toFixed(1)} * ${PX}.0 * m.bent.w)); let o = ${(BROAD_MM / 2.6).toFixed(2)} * m.bent.w;
-    let soft = 0.25 * (foldSlope(q + vec2f(o, 0.4 * o), broad) + foldSlope(q - vec2f(o, 0.4 * o), broad) + foldSlope(q + vec2f(-0.4 * o, o), broad) + foldSlope(q - vec2f(-0.4 * o, o), broad));
-    s0 = ${BROAD_GAIN.toFixed(2)} * soft + k * (s0 - soft);
-    let again = smoothstep(0.5, 1.0, w);
+    let wide = log2(${SLOW_MM.toFixed(1)} * ${PX}.0 * m.bent.w); var much = textureSampleLevel(paperTex, paperSamp, clamp(q, vec2f(0.001), vec2f(0.999)), ${layer}, wide).b * ${MOMENT_RANGE}.0;
+    s0 -= foldSlow(q, m.bent.w);
+    let again = smoothstep(0.2, 0.85, w);
     if (again > 0.0) {
-      let t2 = textureSampleLevel(paperTex, paperSamp, clamp(vec2f(1.0 - q.y, q.x), vec2f(0.001), vec2f(0.999)), ${layer}, max(0.0, log2(px * ${PX}.0 * m.bent.w)));
-      let g2 = pSlope(t2); s0 += again * vec2f(g2.y, -g2.x); crack = max(crack, again * t2.a);
+      let r = vec2f(1.0 - q.y, q.x);
+      let t2 = textureSampleLevel(paperTex, paperSamp, clamp(r, vec2f(0.001), vec2f(0.999)), ${layer}, max(0.0, log2(px * ${PX}.0 * m.bent.w)));
+      let g2 = pSlope(t2) - foldSlow(r, m.bent.w); s0 = (s0 + again * vec2f(g2.y, -g2.x)) / sqrt(1.0 + again * again); crack = max(crack, again * t2.a);
+      much = (much + again * textureSampleLevel(paperTex, paperSamp, clamp(r, vec2f(0.001), vec2f(0.999)), ${layer}, wide).b * ${MOMENT_RANGE}.0) / (1.0 + again);
     }
+    s0 *= clamp(pow(max(much, 0.01), -${EVEN_POWER.toFixed(2)}), ${EVEN_LEAST.toFixed(2)}, ${EVEN_MOST.toFixed(2)});
   }
   var s = select(s0, -s0, odd);
   if ((turn & 2) != 0) { s.x = -s.x; } if ((turn & 4) != 0) { s.y = -s.y; } if ((turn & 1) != 0) { s = s.yx; }
   if (folds) { let g = vec2f(s.x, -s.y * mir); s = vec2f(c * g.x - s0n * g.y, -(s0n * g.x + c * g.y)); }
   // (the tracer lights each slope fully: what reads right in Standard turns black under a low lamp here)
-  let z = m.old.z * select(1.0, 0.55, folds);
-  return vec4f(s * z, pRest(t, pSlope(t)) * k * k * z * z, select(crack, smoothstep(0.55, 1.0, crack), folds) * m.old.w);
+  let z = m.old.z * select(1.0, 0.7, folds);
+  return vec4f(s * z, pRest(t, pSlope(t)) * z * z, select(crack, smoothstep(0.55, 1.0, crack), folds) * m.old.w);
 }
 `;

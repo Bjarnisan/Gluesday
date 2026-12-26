@@ -5,18 +5,24 @@
  * same place of it. Pure.
  *
  * The slider grows one pattern: its broad bends come first and grow all the way, the sharp folds between them come up later, the cracked print last.
- * Past the middle the same sheet's folds come up a second time, a quarter turned: it was crushed again the other way, so no part stays smooth.
+ * From a fifth of the slider the same sheet's folds come up a second time, a quarter turned: it was crushed again the other way, so no part stays smooth.
+ * What of the large sheet bends over more than about 2 cm is taken out (a corner of it stands tilted as a whole, which read as a dark patch), and
+ * where it is nearly smooth its folds are drawn stronger, so that they lie all over.
  */
-import { SLOPE_RANGE } from '../three/material/noise';
+import { MOMENT_RANGE, SLOPE_RANGE } from '../three/material/noise';
 
 /** How steep the sheet is at Wrinkles 100 %, on average (mm per mm). */
 export const FOLD_SLOPE = 0.38;
-/** How far the edge comes in at most, mm per mm of mean slope above RAG_FROM (sheet/foldRag.ts): 1.1 mm at Wrinkles 100 %, nothing below about 35 %: a gentle wrinkle leaves the cut as it was. */
-export const RAG_MM = 5, RAG_FROM = 0.16;
+/** How far the edge comes in at most, mm per mm of mean slope above RAG_FROM (sheet/foldRag.ts): 0.9 mm at Wrinkles 100 %, nothing below about 35 %: a gentle wrinkle leaves the cut as it was. */
+export const RAG_MM = 4, RAG_FROM = 0.16;
 /** Lengths of the large sheet, mm: its side, and the smallest it is made (a small piece was a small ball, with small facets). */
 const SIDE_MM = 300, LEAST_MM = 120, ROOM = 1.35;
 /** What counts as a broad bend (mm), and how much stronger those are drawn than they are on the large sheet. */
 export const BROAD_MM = 9, BROAD_GAIN = 1.8;
+/** Over more than this (mm) no part of a sheet leans to one side; and how far apart the four taps that find that lean lie. */
+export const SLOW_MM = 16, SLOW_APART_MM = 7;
+/** How far a sheet's local folds are evened out: its strength goes as their local mean square to this power, between these. */
+export const EVEN_POWER = 0.35, EVEN_LEAST = 0.8, EVEN_MOST = 1.8;
 
 /**
  * The pattern under a spot, the same in Standard and 3D paper (and, in WGSL, in raytrace/smoothed.ts). tex: the large sheet as raytrace/smoothed.ts
@@ -25,6 +31,10 @@ export const BROAD_MM = 9, BROAD_GAIN = 1.8;
  */
 export const FOLDS_AT_GLSL = /* glsl */ `
 vec2 foldSlope(sampler2D tex, vec2 q, float lod) { return (textureLod(tex, q, lod).rg * 255.0 - 128.0) * ${(SLOPE_RANGE / 127).toFixed(6)}; }
+vec2 foldSlow(sampler2D tex, vec2 q, float w) {
+  float lod = log2(${SLOW_MM.toFixed(1)} * 1024.0 * w), o = ${SLOW_APART_MM.toFixed(1)} * w;
+  return 0.25 * (foldSlope(tex, q + vec2(o, 0.4 * o), lod) + foldSlope(tex, q - vec2(o, 0.4 * o), lod) + foldSlope(tex, q + vec2(-0.4 * o, o), lod) + foldSlope(tex, q - vec2(-0.4 * o, o), lod));
+}
 vec3 foldsUnder(sampler2D tex, vec2 local, vec4 at, float pixMm, float fine) {
   int turn = int(at.z);
   vec2 q = local;
@@ -39,14 +49,17 @@ vec3 foldsUnder(sampler2D tex, vec2 local, vec4 at, float pixMm, float fine) {
   float lod = max(0.0, log2(pixMm * 1024.0 * at.w)), broad = max(lod, log2(${BROAD_MM.toFixed(1)} * 1024.0 * at.w));
   float o = ${(BROAD_MM / 2.6).toFixed(2)} * at.w;
   vec2 soft = 0.25 * (foldSlope(tex, q + vec2(o, 0.4 * o), broad) + foldSlope(tex, q - vec2(o, 0.4 * o), broad) + foldSlope(tex, q + vec2(-0.4 * o, o), broad) + foldSlope(tex, q - vec2(-0.4 * o, o), broad));
-  vec2 s = ${BROAD_GAIN.toFixed(2)} * soft + min(fine, 1.0) * (foldSlope(tex, q, lod) - soft);
+  vec2 s = ${BROAD_GAIN.toFixed(2)} * (soft - foldSlow(tex, q, at.w)) + min(fine, 1.0) * (foldSlope(tex, q, lod) - soft);
+  float wide = log2(${SLOW_MM.toFixed(1)} * 1024.0 * at.w), much = textureLod(tex, q, wide).b * ${MOMENT_RANGE.toFixed(1)};
   float again = max(0.0, fine - 1.0), crack = textureLod(tex, q, lod).a;
   if (again > 0.0) {
     vec2 r = vec2(1.0 - q.y, q.x);
-    vec2 g = foldSlope(tex, r, lod);
+    vec2 g = foldSlope(tex, r, lod) - foldSlow(tex, r, at.w);
     s += again * vec2(g.y, -g.x);
+    much = (much + again * textureLod(tex, r, wide).b * ${MOMENT_RANGE.toFixed(1)}) / (1.0 + again);
     crack = max(crack, again * textureLod(tex, r, lod).a);
   }
+  s *= clamp(pow(max(much, 0.01), -${EVEN_POWER.toFixed(2)}), ${EVEN_LEAST.toFixed(2)}, ${EVEN_MOST.toFixed(2)});
   s = mix(s, -s, vec2(odd));
   if ((turn & 2) != 0) s.x = -s.x;
   if ((turn & 4) != 0) s.y = -s.y;
@@ -72,7 +85,7 @@ const step = (a: number, b: number, x: number): number => {
 
 export function foldAmount(wrinkle: number): FoldAmount {
   const w = Math.min(1, Math.max(0, wrinkle));
-  return { slope: FOLD_SLOPE * w ** 0.85, fine: 0.2 + 0.8 * step(0, 0.75, w) + step(0.5, 1, w), torn: step(0.35, 0.95, w) };
+  return { slope: FOLD_SLOPE * w ** 0.85, fine: 0.2 + 0.8 * step(0, 0.75, w) + step(0.2, 0.85, w), torn: step(0.35, 0.95, w) };
 }
 
 const fract = (v: number): number => v - Math.floor(v);

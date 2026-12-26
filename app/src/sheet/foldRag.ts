@@ -7,9 +7,10 @@ import type { Ring } from '../geometry/polygon';
 import { smoothedPicture } from '../raytrace/smoothed';
 import { FOLD_SLOPE, RAG_FROM, RAG_MM, type SheetFolds } from './folds';
 
-const N = 256;
+// (32 across the large sheet: a cell is some 9 mm, so the edge bends over 10 to 30 mm, with soft kinks and no chips)
+const N = 32;
 let small: { of: Uint8Array; data: Float32Array } | null = null;
-/** The slopes at a quarter of the picture's size (its mip level 2). */
+/** The slopes at a thirty-second of the picture's size (its mip level 5). */
 function slopes(): Float32Array {
   const px = smoothedPicture();
   if (small?.of === px) return small.data;
@@ -40,7 +41,7 @@ export function ragAt({ at: [px, py, turn, k], slope }: SheetFolds, x: number, y
     const o = 2 * (j * N + i) + c;
     return (d[o] * (1 - fx) + d[o + 2] * fx) * (1 - fy) + (d[o + 2 * N] * (1 - fx) + d[o + 2 * N + 2] * fx) * fy;
   };
-  return ragMm(slope) * Math.min(1, Math.max(0, 0.5 + 0.45 * (mu * get(0) + mv * get(1))));
+  return ragMm(slope) * Math.min(1, Math.max(0, 0.5 + 0.9 * (mu * get(0) + mv * get(1))));
 }
 export const ragMm = (slope: number): number => RAG_MM * Math.max(0, slope - RAG_FROM);
 

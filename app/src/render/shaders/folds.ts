@@ -23,9 +23,9 @@ float foldRag(vec2 local, vec2 size) {
   bvec2 odd = bvec2((int(floor(q.x)) & 1) != 0, (int(floor(q.y)) & 1) != 0);
   q = fract(q);
   q = mix(q, 1.0 - q, vec2(odd));
-  vec2 s = foldSlope(u_folds, q, 2.0);
+  vec2 s = foldSlope(u_folds, q, 5.0);
   s = mix(s, -s, vec2(odd));
-  return ${RAG_MM.toFixed(1)} * max(0.0, u_foldAmt.x - ${RAG_FROM.toFixed(3)}) * clamp(0.5 + 0.45 * (s.x + s.y), 0.0, 1.0);
+  return ${RAG_MM.toFixed(1)} * max(0.0, u_foldAmt.x - ${RAG_FROM.toFixed(3)}) * clamp(0.5 + 0.9 * (s.x + s.y), 0.0, 1.0);
 }
 /** local: mm from the middle of the sheet, y down; size: of the sheet, mm. Returns the slope (mm per mm) and how torn the print is. */
 vec3 folds(vec2 local, vec2 size, float pixMm) {
