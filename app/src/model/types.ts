@@ -129,6 +129,8 @@ export interface PaperParams {
   halftoneLpi: number;
   /** 0..1 crumple / handling creases. */
   wrinkle: number;
+  /** The wrinkles are folds of a sheet that was really crumpled (sheet/folds.ts). Absent = as they were drawn before there were folds. */
+  folds?: 1;
   /** 0..1 yellowing, fading and wear. */
   aging: number;
   /** Overrides of the paper type's physical constants (undefined = use paper type). */
@@ -1177,6 +1179,8 @@ export interface Project {
   burnedAs?: 2 | 3;
   /** A card edge that is not plain trimmed is seen without a table too. Absent = a card made before that: drawn as its plain rectangle there, until the edge is picked anew. */
   edgeSeen?: 1;
+  /** A card made since wrinkles are folds (sheet/folds.ts): every paper on it has them. Absent = only a paper that says so itself. */
+  foldedAs?: 1;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */

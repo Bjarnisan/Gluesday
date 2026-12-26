@@ -24,6 +24,8 @@ import { candleCode } from '../candle/load';
 import { STEADY, type Flame } from '../candle/flame';
 import type { CandlePass } from '../candle/pass';
 import { paperGrainAngle, paperSpot } from './paperGrainAngle';
+import { foldsReady, setFolds } from './foldsDraw';
+import { cardPaperOf } from '../model/look';
 import { InkPass } from './inkPass';
 import { GLUE_TRANSLUCENCY, PATTERN_ID, PATTERN_SHAPE, PRINT_ID, TOOL_ID, clamp, hash01, hexToRgb, marginFillRgb, matRot, matScale } from './util';
 import { TRANSMIT_MIN_T, ambientColor, castShadowSoftTrim, castShadowStrength, pieceTilt, computeLight, effectiveLighting, lightNorm, lightRoleKey, lightRoleOf } from './light';
@@ -1990,6 +1992,7 @@ export class Renderer {
       matInPicture(p) || input.candle?.windows.length ? input.workSurface : null,
     ];
     if (p.crease) k.push(p.crease, creaseEpoch(), p.opening?.open);
+    k.push(foldsReady()); // (the sheet that wrinkles are cut from)
     for (const rl of input.layers) {
       k.push(rl.layer, rl.built, rl.baseHeightMm, rl.elevationMm);
       for (let i = 0; i < 9; i++) k.push(rl.layerMatrix[i]);
@@ -2268,7 +2271,7 @@ export class Renderer {
       .i('u_print', PRINT_ID[print])
       .f('u_lpi', pp.halftoneLpi || 85)
       .f('u_regScale', printRegistrationScale(regLadder)) // plate misregistration by skill (full piece program only; the lean one has no such uniform)
-      .f('u_wrinkle', clamp(pp.wrinkle, 0, 1))
+      .f('u_wrinkle', setFolds(p, this.kit, paper.id, pp))
       .f('u_aging', clamp(pp.aging, 0, 1))
       .i('u_tool', TOOL_ID[cut.tool] ?? 0)
       .f('u_lip', cut.lip ?? 0)
@@ -2537,7 +2540,7 @@ export class Renderer {
       // research .7, the pre-ladder card look)
       // (a card burnt since Project.burnedAs has the same edge as in a photo: render/shaders/paper.ts)
       const fired = edge === 'burned' && project.burnedAs ? { eaten: true } : {};
-      this.setPaper(cp, cardPaper, bgp.paper, { tool: edge, skill: CARD_EDGE_SKILL, roughness: 0.2, ...fired }, base, print, {
+      this.setPaper(cp, cardPaper, cardPaperOf(project), { tool: edge, skill: CARD_EDGE_SKILL, roughness: 0.2, ...fired }, base, print, {
         strength: project.finish.paperTexture ?? 1,
         grain: W >= H ? [1, 0] : [0, 1],
       }, undefined, null, sheetNature(project, cardPaper.id, cardColour(img ? bgp.paper.tint ?? cardPaper.baseColor : bgp.color)), colouredThrough(cardPaper, !!img));

@@ -12,6 +12,7 @@
  * HEIGHT_FS (see there why).
  */
 import { CARD_TEAR } from './cardTear';
+import { FOLDS_GLSL } from './folds';
 import { SHEET_CORNER } from './sheet';
 import { COLOR, HEADER, NOISE } from './common';
 import { EDGES, LEGACY_TORN_FIBRES, LIGHT_UNIFORMS, PAPER_SURFACE, PAPER_UNIFORMS, PRINT, SHEET_OPTICS } from './paper';
@@ -149,6 +150,7 @@ ${BITS_GLSL}
 ${PAPER_UNIFORMS}
 ${LIGHT_UNIFORMS}
 ${PAPER_SURFACE}
+${FOLDS_GLSL}
 ${PRINT}
 ${EDGES}
 ${legacyTorn ? LEGACY_TORN_FIBRES : ''}
@@ -214,6 +216,8 @@ void main() {
   // from the desk: build/keptPiece.ts)
   torn = torn || (!card && F.g < -0.5);
   float e = F.r * mmPerTex;
+  // (wrinkled paper: its edge goes in and out with the folds; the card only where its own edge is seen)
+  if (u_foldAmt.x > 0.0 && (!card || edgeOn) && e < 2.0) e -= foldRag((v_tex - u_texSize * 0.5) * mmPerTex, u_texSize * mmPerTex);
   // B < 0: the edge of a tear where the BACK skin is the missing one (build/rasterize.ts stampThin)
   float tornBack = clamp(-F.b, 0.0, 1.0);
   F.b = max(F.b, 0.0);
@@ -506,6 +510,12 @@ void main() {
     // ink cracks on sharp ridges of printed paper show the white core a little
     if (!dyedLook) col = mix(col, coreC, max(cl, 0.0) * 0.12 * u_wrinkle * u_wrinkle);
     col *= 1.0 - max(-cl, 0.0) * 0.06 * u_wrinkle;
+  }
+  if (u_foldAmt.x > 0.0) {
+    // a sheet that was crumpled and smoothed out: its folds (folds.ts), and along some of them the print is cracked or the dye loosened
+    vec3 fd = folds((v_tex - u_texSize * 0.5) * mmPerTex, u_texSize * mmPerTex, pixMm);
+    grad += fd.xy;
+    col = mix(col, dyedLook ? min(col * 1.3 + 0.02, vec3(1.0)) : coreC, 0.55 * fd.z);
   }
 
   // ---------------- glue under the paper: streak bumps + cockle ----------------

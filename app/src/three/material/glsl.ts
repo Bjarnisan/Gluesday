@@ -9,6 +9,7 @@
  * Defines: P_WALL, P_CHAR (a side fire made, needs P_EDGE), P_FIRE (the faces near fire, aNearFire), P_ALBEDO, P_INK, P_COPY (photocopy toner), P_SCREEN, P_THIN, P_SEE, P_CRUMPLE, P_WAVE, P_FLAKES, P_BACKINK, P_FIELDS, P_RAW, P_LIP, P_TRACE, P_BURNED, P_DYED, P_TORN, P_WEAR, P_EDGE
  * (needs aEdgeMm), P_NO_ENV_DIFFUSE.
  */
+import { FOLDS_AT_GLSL } from '../../sheet/folds';
 import { ShaderChunk } from 'three';
 import { FOIL_PATCH_GLSL, FOIL_PATCH_MM } from './noise';
 import { FLOC_GLSL } from '../../sheet/flocs';
@@ -92,6 +93,14 @@ uniform vec2 pCrumple;     // tile mm, slope
 #endif
 #ifdef P_FOIL
 ${FOIL_PATCH_GLSL}
+#endif
+#ifdef P_FOLDS
+uniform sampler2D pFoldTex;
+uniform vec4 pFoldAt;      // sheet/folds.ts foldsAt
+uniform vec3 pFoldAmt;     // slope, finer folds, cracks
+uniform vec4 pFoldFrame;   // middle of the sheet (mm), cos and sin of the grain its paper coordinates are turned by
+uniform vec3 pFoldCore;
+${FOLDS_AT_GLSL}
 #endif
 #ifdef P_WAVE
 uniform vec2 pWave;        // tile mm, slope
@@ -278,6 +287,20 @@ const FRAG_SURFACE = /* glsl */ `
     a2 += pCrumple.y * pCrumple.y * ( 0.64 * pRest( tC, sC1 ) + 0.36 * pRest( tD, sC2 ) );
   #endif
 
+  #ifdef P_FOLDS
+    // a sheet that was crumpled and smoothed out (Standard: render/shaders/folds.ts)
+    float pCrack;
+    {
+      mat2 G = mat2( pFoldFrame.z, pFoldFrame.w, - pFoldFrame.w, pFoldFrame.z );
+      vec2 uvMm = G * mm;
+      vec3 f = foldsUnder( pFoldTex, vec2( uvMm.x - pFoldFrame.x, pFoldFrame.y - uvMm.y ), pFoldAt, px, pFoldAmt.y );
+      vec2 sFold = vec2( f.x, - f.y ) * G * pFoldAmt.x;
+      sSpec += sFold;
+      sDiff += sFold;
+      pCrack = f.z * pFoldAmt.z;
+    }
+  #endif
+
   // screen derivatives -> derivatives per mm of paper
   float jd = mx.x * my.y - mx.y * my.x;
   jd = sign( jd ) / max( abs( jd ), 1e-12 );
@@ -428,6 +451,13 @@ const FRAG_SURFACE = /* glsl */ `
   #endif
   #ifdef P_FIELDS
     col *= 1.0 - 0.3 * crease * crease;
+  #endif
+  #ifdef P_FOLDS
+    #if defined( P_INK ) || defined( P_SCREEN )
+      col = mix( col, pFoldCore, 0.55 * pCrack );
+    #else
+      col = mix( col, min( col * 1.3 + 0.02, vec3( 1.0 ) ), 0.55 * pCrack );
+    #endif
   #endif
   #ifdef P_WEAR
     #if defined( P_CRUMPLE ) && ( defined( P_INK ) || defined( P_SCREEN ) )

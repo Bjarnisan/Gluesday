@@ -18,7 +18,7 @@ import { dabsOf, marksOf, pencilAt, traced, yDown } from './matter/nature';
 import { matterOf } from './matter/table';
 import { paperDetailOf, withOwn } from './paper';
 import type { RtMaterial, RtPrint, RtTexture, V3 } from './scene';
-import { smoothedOf } from './smoothed';
+import { smoothedFolds, smoothedOf } from './smoothed';
 import { coreTone, frayed, hazy } from './shape/tear';
 
 const v3 = (a: readonly number[]): V3 => [a[0], a[1], a[2]];
@@ -208,7 +208,7 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
   const much = s.kind === 'card' ? o.aged : s.piece?.look.paper.aging;
   // (stains run the way the sheet ran through the machine: the same in both, though only a photo shows the pulp itself)
   const age = much ? ageOf(much, boxOf(s), o.card !== undefined && !o.perfect ? (nature ?? natureOf(o.card, m.paper.id, sheet))?.turn : 0) : undefined;
-  const old = s.kind === 'card' ? o.wrinkled : s.piece?.look.paper.wrinkle, smoothed = old ? smoothedOf(old, boxOf(s), m.seed) : undefined;
+  const old = s.kind === 'card' ? o.wrinkled : s.piece?.look.paper.wrinkle, smoothed = m.folds ? smoothedFolds(m.folds) : old ? smoothedOf(old, boxOf(s), m.seed) : undefined;
   const surface = (side: 'front' | 'back' | 'wall'): Omit<RtMaterial, 'color'> => {
     const p = paperPbr(m.gloss === m.paper.gloss ? m.paper : { ...m.paper, gloss: m.gloss }, side, { thicknessMm: m.thicknessMm, print, lpi, ...(side === 'front' ? { pale, lum } : {}) });
     const coated = p.coatSigmaUm > 0;

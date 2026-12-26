@@ -28,6 +28,10 @@ import { mat3Invert, mat3Mul, mat3Scale, mat3Translate, type Mat3 } from '../../
 import { edgeFibresStrength } from '../../render/edgeFibres';
 import { computeLight } from '../../render/light';
 import { paperGrainAngle, paperSpot } from '../../render/paperGrainAngle';
+import { sheetFolds } from '../../sheet/folds';
+import { cornerLift, ragged, ragMm } from '../../sheet/foldRag';
+import { smoothedPicture } from '../../raytrace/smoothed';
+import { cardPaperOf } from '../../model/look';
 import { beyondCard, sticksOut, leafOf } from '../../model/cardShapes';
 import { layoutOf } from '../../render/capture/caps';
 import { wavyEdge } from '../../render/edgeWarp';
@@ -38,6 +42,7 @@ import { thicknessFor } from '../../render/thickness';
 import { cardSheet, type CardSheet } from '../../sheet/card';
 import { hashSeed } from '../../util/random';
 import { finish } from '../../util/steps';
+import type { SheetFolds } from '../../sheet/folds';
 import type { CreaseEdge } from '../../crumple/edge';
 import { creaseHeights, type CreaseHeights } from '../../crumple/heights';
 import { bendRadiusMm, clearOf, drapeSteps, GAP_MM, makeGrid, runOut, sampleGrid, smoothed, soften, stamp, supportUnder, type Grid } from './heightfield';
@@ -499,7 +504,11 @@ export class SceneBuilder {
     const sheet = lies || opts.flat ? null : cardSheet(project);
     this.lies = sheet?.key ?? '';
     const flat = lies?.z ?? (sheet ? this.bendOf(sheet) : () => 0), lain = kept ? (x: number, y: number) => flat(x, y) + kept.slow!(x, y) : flat;
-    const bow = kept ? (x: number, y: number) => lain(x, y) + kept.z(x, y) : crease ? (x: number, y: number) => flat(x, y) + crease.at(x, -y) : flat;
+    // (a wrinkled card's corners stand up a little; everything on it goes with them)
+    const wrinkled = !crease && !opts.flat ? this.cardFolds(project, W, H, 0) : undefined, lift = wrinkled && cornerLift(wrinkled, W, H);
+    const lies0 = kept ? (x: number, y: number) => lain(x, y) + kept.z(x, y) : crease ? (x: number, y: number) => flat(x, y) + crease.at(x, -y) : flat;
+    const bow = lift ? (x: number, y: number) => lies0(x, y) + lift(x, y) : lies0;
+    this.lies += wrinkled ? `|lift ${wrinkled.slope.toFixed(4)} ${wrinkled.at.join()}` : '';
     this.cardMm = cardThick;
     this.folds = folds && { sharp: (x, y) => folds.sharp(x, -y), z: bow };
     const rim = (this.rim = rimOf(project)), room = 2 + Math.ceil((beyondCard(project)?.px ?? 0) / ppm);
@@ -801,7 +810,7 @@ export class SceneBuilder {
       }
       if (!hit.value.mesh.index.length) continue;
       const material = pieceMaterial(rl, piece, spec, F, input.project.finish.handling ?? 0);
-      out.push({ id, layerId: rl.layer.id, kind: 'paper', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)), materialVersion: [piece.version, material.faceColor, material.thicknessMm].join('|'), material, piece, castsShadow: true });
+      out.push({ id, layerId: rl.layer.id, kind: 'paper', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)), materialVersion: [piece.version, material.faceColor, material.thicknessMm, ...(material.folds ? [material.folds.slope] : [])].join('|'), material, piece, castsShadow: true });
       yield* this.pause();
     }
     return out;
@@ -1023,6 +1032,12 @@ export class SceneBuilder {
     return { mesh, top, pads: blocks.length ? prisms(blocks) : null };
   }
 
+  /** The card's own wrinkles, where they are folds (sheet/folds.ts). */
+  private cardFolds(project: Project, W: number, H: number, grain: number): SheetFolds | undefined {
+    const pp = cardPaperOf(project), id = getPaperType(pp.type).id;
+    return sheetFolds(id, pp, [hash01(project.id, 'bx') * 300, hash01(project.id, 'by') * 300], W, H, [W / 2, -H / 2], grain, { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, mirrored: false });
+  }
+
   private *cardSheet(input: RenderInput, W: number, H: number, thick: number, bow: (x: number, y: number) => number, used: Set<string>, outline?: Ring): Generator<void, Sheet3D> {
     const { project } = input;
     const bg = project.background;
@@ -1031,12 +1046,15 @@ export class SceneBuilder {
     const { rim } = this, poked = pokedEdge(project), ofCard = rim ? (u: number, v: number) => rim.inside(u, v) : (u: number, v: number) => Math.min(u, W - u, -v, H + v), toRim = poked ? (u: number, v: number) => Math.min(ofCard(u, v), poked(u, v)) : ofCard;
     // (torn as its pieces are: the same two lines, the same thickness between them)
     const lines = this.photo ? rim?.tear : undefined, tear = lines && this.photo!.tear(lines.field, lines.mm, hashSeed(project.id, 'card', 'tear'));
+    const wrinkles = this.cardFolds(project, W, H, W >= H ? 0 : Math.PI / 2);
+    // (a plain card's outline goes in and out with its folds; fire, creases and a torn or cut shape make their own)
+    const ragKey = wrinkles && !project.burn && !this.crease && !rim && !this.holes.length ? `|rag${wrinkles.slope.toFixed(4)} ${wrinkles.at.join()} ${smoothedPicture()[0]}` : '';
     const spec: SheetSpec = {
       id: 'card', layerId: null, kind: 'card', piece: null,
       frame: { sx: 1, sy: 1, a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, mirrored: false },
       // (fire and creases make an outline of their own)
-      rings: this.holes.reduce((r, q) => q.cut(r) ?? r, outline && !project.burn && !this.crease && !rim ? [outline] : this.cardRings(project, W, H)),
-      outlineKey: `card|${W}|${H}${this.crease ? '|creased' : this.lies ? '|bent' : ''}${project.burn ? `|${hashSeed(project.burn.data)}` : ''}${this.holes.map((q) => `|${q.key}`).join('')}${rim ? `|${rim.key}` : ''}`,
+      rings: this.holes.reduce((r, q) => q.cut(r) ?? r, outline && !project.burn && !this.crease && !rim ? [outline] : this.cardRings(project, W, H)).map((r) => (ragKey ? ragged(r, wrinkles!) : r)),
+      outlineKey: `card|${W}|${H}${this.crease ? '|creased' : this.lies ? '|bent' : ''}${project.burn ? `|${hashSeed(project.burn.data)}` : ''}${this.holes.map((q) => `|${q.key}`).join('')}${rim ? `|${rim.key}` : ''}${ragKey}`,
       spacing: this.crease ? 1.3 : this.photo ? 2 : this.lies ? 3 : 6,
       edge: this.holes.length ? (u, v) => this.holes.reduce((d, q) => Math.min(d, q.outside(u, v)), toRim(u, v)) : toRim,
       uvScale: [1 / W, 1 / H],
@@ -1084,6 +1102,7 @@ export class SceneBuilder {
       albedo: null, picture, fields: null, mmPerTexel: 1, decal: null, backUp: false, cut: bg.edge, tornBandMm: lines ? tornBand(paper) : 0,
       translucency: 0, gloss: bg.paper.gloss ?? paper.gloss, metallic: paper.metallic ?? 0, seed: hashSeed(project.id, 'card'), clouds: cloudsAt(300 * hash01(project.id, 'bx'), 300 * hash01(project.id, 'by'), W >= H ? 0 : Math.PI / 2, W >= H ? 0 : Math.PI / 2), ...firedBy(project, W, H),
       ...(project.burnedAs && cardEdgeTool(project) === 'burned' ? { freshEdge: true } : {}),
+      folds: this.cardFolds(project, W, H, spec.grain),
     };
     // (3D paper has no shader that draws a burnt edge, as Standard does: it is painted into the card's picture)
     if (!this.photo && !img && project.burnedAs && material.burntEdge && cardEdgeTool(project) === 'burned') material.albedo = singedCard(W, H, material.burntEdge, !!project.background.shape, bg.color);
@@ -1188,11 +1207,14 @@ export class SceneBuilder {
     const marked = rl.layer.handV === 1 && !torn && !ripped && !look.paper.clearFilm && !snow;
     const wear = marked ? Math.min(1.5, Math.sqrt(this.handling / 0.25)) + 2 * Math.min(1, Math.max(0, look.paper.wrinkle ?? 0)) : 0;
     const often = marked ? cornerChance(look.cut.skill, wear) : 0;
+    const wrinkles = sheetFolds(paper.id, look.paper, paperSpot(rl.layer.id, piece.key), piece.width * F.sx, piece.height * F.sy, [(piece.width * F.sx) / 2, -(piece.height * F.sy) / 2], grain, F);
     const hurt = marked ? remembered(HURT, piece, `${F.sx}|${F.sy}|${often}`, () => knocked(rings, hashSeed(piece.seed, piece.key), often, (Math.min(piece.width, piece.height) - 2 * piece.pad) * Math.sqrt(F.sx * F.sy))) : null;
     if (hurt) rings = hurt.rings;
+    // (and its edge goes in and out with its own folds)
+    if (wrinkles) rings = rings.map((r) => ragged(r, wrinkles));
     const { clipped, key: clipKey } = this.trim(rings, F, W, H, over0);
     rings = clipped;
-    const shape = `${piece.version}|${F.sx}|${F.sy}|${clipKey}${hurt ? `|${hurt.key}` : ''}`;
+    const shape = `${piece.version}|${F.sx}|${F.sy}|${clipKey}${hurt ? `|${hurt.key}` : ''}${wrinkles ? `|rag${wrinkles.slope.toFixed(4)} ${smoothedPicture()[0]}` : ''}`;
     const out: SheetSpec[] = [];
     const uncut = (u: number, v: number) => fieldAt(piece, 0, u / F.sx, -v / F.sy) * mm;
     const cutLine = hurt ? (u: number, v: number) => hurt.edge(uncut(u, v), u, v) : uncut;
@@ -1588,6 +1610,7 @@ function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: F
     metallic: paper.metallic ?? 0,
     seed: hashSeed(lay.id, piece.key),
     clouds: cloudsAt(...paperSpot(lay.id, piece.key), -spec.grain, spec.grain),
+    folds: sheetFolds(paper.id, look.paper, paperSpot(lay.id, piece.key), piece.width * F.sx, piece.height * F.sy, [(piece.width * F.sx) / 2, -(piece.height * F.sy) / 2], spec.grain, F),
     ...burnt,
     ...(burnt && look.cut.eaten ? { freshEdge: true } : {}),
   };

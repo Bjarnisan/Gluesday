@@ -1,0 +1,100 @@
+/**
+ * Wrinkles as folds (CUT-NEW-1): a sheet with the mark is drawn from the one large sheet that the Crumple action's own calculation pressed to a ball
+ * and smoothed out (raytrace/smoothed.png), every sheet a piece of it, cut at a place of its own and turned its own way. So the folds are one connected
+ * net of many sizes and nothing repeats. Standard (render/foldsDraw.ts), 3D paper (three/material) and Ray traced (raytrace/smoothed.ts) read the
+ * same place of it. Pure.
+ *
+ * The slider grows one pattern: its broad bends come first and grow all the way, the sharp folds between them come up later, the cracked print last.
+ */
+import { SLOPE_RANGE } from '../three/material/noise';
+
+/** How steep the sheet is at Wrinkles 100 %, on average (mm per mm). */
+export const FOLD_SLOPE = 0.3;
+/** How far the edge comes in at most, mm per mm of mean slope (sheet/foldRag.ts): 0.9 mm at Wrinkles 100 %. */
+export const RAG_MM = 3;
+/** Lengths of the large sheet, mm: its side, and the smallest it is made (a small piece was a small ball, with small facets). */
+const SIDE_MM = 300, LEAST_MM = 120, ROOM = 1.35;
+/** What counts as a broad bend (mm), and how much stronger those are drawn than they are on the large sheet. */
+export const BROAD_MM = 9, BROAD_GAIN = 1.8;
+
+/**
+ * The pattern under a spot, the same in Standard and 3D paper (and, in WGSL, in raytrace/smoothed.ts). tex: the large sheet as raytrace/smoothed.ts
+ * packs it (red and green: slope in units of its mean; alpha: cracks). local: mm from the middle of the sheet, y down. at: foldsAt. fine: FoldAmount.
+ * Returns the slope (in units of FoldAmount.slope, y down) and the cracks.
+ */
+export const FOLDS_AT_GLSL = /* glsl */ `
+vec2 foldSlope(sampler2D tex, vec2 q, float lod) { return (textureLod(tex, q, lod).rg * 255.0 - 128.0) * ${(SLOPE_RANGE / 127).toFixed(6)}; }
+vec3 foldsUnder(sampler2D tex, vec2 local, vec4 at, float pixMm, float fine) {
+  int turn = int(at.z);
+  vec2 q = local;
+  if ((turn & 1) != 0) q = q.yx;
+  if ((turn & 2) != 0) q.x = -q.x;
+  if ((turn & 4) != 0) q.y = -q.y;
+  q = q * at.w + at.xy;
+  // (a sheet larger than the large one goes on as its mirror image)
+  bvec2 odd = bvec2((int(floor(q.x)) & 1) != 0, (int(floor(q.y)) & 1) != 0);
+  q = fract(q);
+  q = mix(q, 1.0 - q, vec2(odd));
+  float lod = max(0.0, log2(pixMm * 1024.0 * at.w)), broad = max(lod, log2(${BROAD_MM.toFixed(1)} * 1024.0 * at.w));
+  float o = ${(BROAD_MM / 2.6).toFixed(2)} * at.w;
+  vec2 soft = 0.25 * (foldSlope(tex, q + vec2(o, 0.4 * o), broad) + foldSlope(tex, q - vec2(o, 0.4 * o), broad) + foldSlope(tex, q + vec2(-0.4 * o, o), broad) + foldSlope(tex, q - vec2(-0.4 * o, o), broad));
+  vec2 s = ${BROAD_GAIN.toFixed(2)} * soft + fine * (foldSlope(tex, q, lod) - soft);
+  s = mix(s, -s, vec2(odd));
+  if ((turn & 2) != 0) s.x = -s.x;
+  if ((turn & 4) != 0) s.y = -s.y;
+  if ((turn & 1) != 0) s = s.yx;
+  return vec3(s, textureLod(tex, q, lod).a);
+}
+`;
+
+export interface FoldAmount {
+  /** Mean slope of the broad bends, mm per mm. */
+  slope: number;
+  /** How much of what is finer than the broad bends has come up, 0..1. */
+  fine: number;
+  /** How much of the cracks shows, 0..1. */
+  torn: number;
+}
+
+const step = (a: number, b: number, x: number): number => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+export function foldAmount(wrinkle: number): FoldAmount {
+  const w = Math.min(1, Math.max(0, wrinkle));
+  return { slope: FOLD_SLOPE * w ** 0.65, fine: 0.2 + 0.8 * step(0, 0.75, w), torn: step(0.35, 0.95, w) };
+}
+
+const fract = (v: number): number => v - Math.floor(v);
+
+/**
+ * Where a sheet of w x h mm lies on the large one. `spot`: its own place on its paper, mm (u_seedOff; render/foldsDraw.ts has the same sums in
+ * GLSL). Returns its middle there (0..1) and which way it is turned (bits: x and y changed, x mirrored, y mirrored), 1 / mm.
+ */
+export function foldsAt([x, y]: readonly [number, number], w: number, h: number): [number, number, number, number] {
+  const turn = Math.floor(8 * fract((x + y) / 71));
+  const long = Math.max(w, h), side = Math.max(long, Math.min(SIDE_MM, Math.max(LEAST_MM, ROOM * long)));
+  const [w2, h2] = turn & 1 ? [h, w] : [w, h];
+  const place = (r: number, l: number): number => 0.5 + (r - 0.5) * Math.max(0, 1 - l / side);
+  return [place(fract(x / 47), w2), place(fract(y / 53), h2), turn, 1 / side];
+}
+
+/** True: this sheet's wrinkles are folds. Foil keeps its own facets (the owner approved how it looks). */
+export const hasFolds = (paper: string, pp: { folds?: 1; wrinkle: number }): boolean => !!pp.folds && pp.wrinkle > 0.002 && paper !== 'foil';
+
+/** A sheet of 3D paper with folds (scene3d SheetMaterial.folds). */
+export interface SheetFolds extends FoldAmount {
+  /** foldsAt. */
+  at: [number, number, number, number];
+  /** The middle of the sheet in its own mm (u right, v up), and the grain its paper coordinates are turned by. */
+  centre: [number, number];
+  grain: number;
+  /** Ray traced: the middle of the sheet on the table (mm, y up), which way its u axis points there, mirrored or not. */
+  world: [number, number, number, boolean];
+}
+/** Undefined: no folds. The same place as Standard takes (render/shaders/folds.ts). */
+export function sheetFolds(paper: string, pp: { folds?: 1; wrinkle: number }, spot: readonly [number, number], w: number, h: number, centre: [number, number], grain: number, F: { a: number; b: number; c: number; d: number; e: number; f: number; mirrored: boolean }): SheetFolds | undefined {
+  const world: SheetFolds['world'] = [F.a * centre[0] + F.c * centre[1] + F.e, F.b * centre[0] + F.d * centre[1] + F.f, Math.atan2(F.b, F.a), F.mirrored];
+  return hasFolds(paper, pp) ? { ...foldAmount(pp.wrinkle), at: foldsAt(spot, w, h), centre, grain, world } : undefined;
+}
