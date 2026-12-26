@@ -2206,15 +2206,15 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - In a photo and in 3D paper a corner of a cut piece is now and then crushed (rounded, a little ragged, turned up) or bent up along a line, at most two on a piece: more often from a rough hand and from a card or piece that was handled much (Handling, Wrinkles), never from God-like or on what was never handled. 3D paper also has the bends of CUT-204 and CUT-208. Only pieces made from 25 Dec on (`layer.handV`); torn pieces, stickers and foam pads are as they were.
 - Source: owner after the guessing game: "Some of the corners are ruined while the paper in 1 is a bit too perfect".
 - Evidence: `app/src/three/scene3d/corners.ts`, `build.ts`. Test: `corners.test.ts`. Before and after looked at in a photo and in 3D paper. How often and how big: by eye.
-- Missing: Standard has none; in 3D paper the bends are faint under its soft light. Corners that are not square: CUT-NEW-1.
+- Missing: Standard has none; in 3D paper the bends are faint under its soft light. Corners that are not square: CUT-222.
 
-**CUT-NEW-1 · No hand cuts a square corner** — *Met* (owner: team/next-cut-real) · deduced
+**CUT-222 · No hand cuts a square corner** — *Met* (owner: team/next-cut-real) · deduced
 
 - On a piece made from now on (drawV 4), each straight side that meets another at about a right angle is turned a little: mean corner error about 4 to 7 degrees at Daycare, 1.4 to 1.8 at Weekend crafter, 0.3 to 0.4 at Master, none at God-like. Lettering, laser cuts, punched shapes, curves and sharp points are left alone; so is a photo cut close to its subject from Weekend crafter up. The card's own outline is not touched.
 - Source: deduced from the blind tests (whole cards are found out by being too neat) and docs/LESSONS.md 3.3.
 - Evidence: `app/src/cut/offSquare.ts`. Tests: `cut/__tests__/offSquare.test.ts`, `oldCuts.test.ts` (saved cuts unchanged). Before and after looked at in the program at five levels.
 
-**CUT-NEW-2 · The stamp edge has holes like a stamp's, and their size can be chosen** — *Met* (owner: team/next-cut-real) · user
+**CUT-223 · The stamp edge has holes like a stamp's, and their size can be chosen** — *Met* (owner: team/next-cut-real) · user
 
 - A new stamp edge has round holes 0.72 of the distance from hole to hole, with teeth narrower than the holes, 16 distances on the short side (4.7 mm holes on a 105 mm card). A slider under Card shape (Hole size, Fine to Coarse) grows holes and distances together, about 2.6 to 6.9 mm. A card saved before keeps its small holes.
 - Source: the owner's list: the perforation holes are too small and cannot be adjusted. Proportion from two real photos in the references (teeth about as wide as or narrower than the holes), by eye.

@@ -1,5 +1,5 @@
 /**
- * A hand does not cut a square corner (CUT-NEW-1; pieces made from now on, drawV 4). Each straight side that meets another at
+ * A hand does not cut a square corner (CUT-222; pieces made from now on, drawV 4). Each straight side that meets another at
  * about a right angle is turned a little about its middle, by the maker's skill; the corner is where the two turned lines meet.
  * Curves, points and sharp stars are left as they are. A perfect hand (God-like) turns nothing.
  */
