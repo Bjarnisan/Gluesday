@@ -1,0 +1,135 @@
+"""
+Everything in a photo that could be cut out (for "Make a card from a photo", docs/AUTO_CARD.md).
+
+Two ways of looking, put together: SAM 2.1 asked at a grid of points (finds things nobody has a word for), and Grounding DINO
+asked for things people like to cut out (finds whole things and says what they are; SAM draws their outline). What is worth
+cutting out is not decided here: the app scores the parts (app/src/parts/score.ts), so its slider needs no AI.
+"""
+from __future__ import annotations
+
+import logging
+import time
+
+import numpy as np
+import torch
+
+from . import hub, maskops, segment
+from .vram import manager
+
+log = logging.getLogger("ccc.parts")
+
+# What is asked for by name. Two short lists: with one long one Grounding DINO mixes the words up.
+BEINGS = "person. child. baby. dog. cat. bird. horse. animal. snowman. teddy bear."
+THINGS = "hat. scarf. gift box. toy. balloon. ball. flower. tree. candle. cake. cup. car. bicycle. boat. house. sled. star. lantern. basket. chair."
+#: parts smaller than this share of the photo are never offered, nor larger ones than MOST
+LEAST, MOST = 0.0015, 0.8
+SAME = 0.8  # two masks that share this much (IoU) are one part
+MASK_PX = 1024  # the masks' long side: finer than any scissors on a card
+MAX_PARTS = 80
+
+
+def _decode(e: segment.Entry, points=None, boxes=None) -> tuple[torch.Tensor, torch.Tensor]:
+    """Many points, or many boxes, at once -> (logits (n, k, 256, 256), predicted IoU (n, k)) on the processor."""
+    sam2 = segment.sam2
+    with manager.use(sam2, work_gb=0.8) as on_gpu:
+        if e.model != sam2.key:
+            raise KeyError(e.image_id)
+        dev = segment.device() if on_gpu else torch.device("cpu")
+        dtype = segment._dtype() if on_gpu else torch.float32
+        emb = [t.to(dev, dtype) for t in e.embeddings]
+        out_l, out_s = [], []
+        what = points if points is not None else boxes
+        step = 64 if on_gpu else 16
+        with torch.inference_mode():
+            for i in range(0, len(what), step):
+                part = what[i:i + step]
+                kw = ({"input_points": [[[list(p)] for p in part]], "input_labels": [[[1] for _ in part]]} if points is not None
+                      else {"input_boxes": [[list(map(float, b)) for b in part]]})
+                inputs = sam2.processor(original_sizes=[[e.height, e.width]], return_tensors="pt", **kw)
+                args = {}
+                for k in kw:
+                    v = inputs[k].to(dev)
+                    args[k] = v.to(dtype) if v.is_floating_point() else v
+                out = sam2.model(image_embeddings=emb, multimask_output=points is not None, **args)
+                out_l.append(out.pred_masks[0].float().cpu())
+                out_s.append(out.iou_scores[0].float().cpu())
+        return torch.cat(out_l), torch.cat(out_s)
+
+
+def _named(e: segment.Entry) -> list[tuple[list[float], float, str]]:
+    """Grounding DINO's boxes for the two lists: (box in photo px, score, word)."""
+    if not hub.is_downloaded("gdino"):
+        return []
+    gdino = segment.gdino
+    found = []
+    with manager.use(gdino, work_gb=1.0) as on_gpu:
+        dev = segment.device() if on_gpu else torch.device("cpu")
+        for words in (BEINGS, THINGS):
+            inputs = gdino.processor(images=e.small, text=words, return_tensors="pt").to(dev)
+            with torch.inference_mode():
+                out = gdino.model(**inputs)
+            res = gdino.processor.post_process_grounded_object_detection(
+                out, inputs.input_ids, threshold=0.3, text_threshold=0.25, target_sizes=[(e.small.height, e.small.width)])[0]
+            names = res["text_labels"] if "text_labels" in res else res.get("labels", [])
+            for b, s, name in zip(res["boxes"].tolist(), res["scores"].tolist(), names):
+                b = [v / e.small_scale for v in b]
+                if (b[2] - b[0]) * (b[3] - b[1]) < 0.95 * e.width * e.height:
+                    found.append((b, float(s), str(name).strip()))
+    return segment._nms(found, 0.75)[:40]
+
+
+def _iou(a: torch.Tensor, areas: torch.Tensor, i: int) -> torch.Tensor:
+    inter = a @ a[i]
+    return inter / (areas + areas[i] - inter).clamp(min=1)
+
+
+def find(e: segment.Entry) -> dict:
+    """-> {"width", "height", "parts": [{"mask": u8 (h, w), "iou", "stability", "name", "named", "area"}], "ms"}"""
+    t0 = time.time()
+    n = 24 if torch.cuda.is_available() else 12
+    long = max(e.width, e.height)
+    nx, ny = max(4, round(n * e.width / long)), max(4, round(n * e.height / long))
+    pts = [((x + 0.5) * e.width / nx, (y + 0.5) * e.height / ny) for y in range(ny) for x in range(nx)]
+    logits, iou = _decode(e, points=pts)
+    logits, iou = logits.flatten(0, 1), iou.flatten()
+    names, sure = [""] * len(iou), [0.0] * len(iou)
+    t1 = time.time()
+    dets = _named(e)
+    if dets:
+        bl, bi = _decode(e, boxes=[d[0] for d in dets])
+        logits, iou = torch.cat([bl[:, 0], logits]), torch.cat([bi[:, 0], iou])
+        names, sure = [d[2] for d in dets] + names, [d[1] for d in dets] + sure
+    t2 = time.time()
+    area = (logits > 0).float().mean((1, 2))
+    # steady: the outline hardly moves when the threshold does
+    steady = (logits > 1).float().sum((1, 2)) / (logits > -1).float().sum((1, 2)).clamp(min=1)
+    known = torch.tensor([bool(x) for x in names])
+    ok = (area > LEAST) & (area < MOST) & (((iou > 0.8) & (steady > 0.85)) | (known & (iou > 0.6)))
+    idx = [int(i) for i in torch.nonzero(ok).flatten()]
+    # the best of each lot that is the same part: one with a name first, then the surest
+    idx.sort(key=lambda i: -(float(iou[i]) * float(steady[i]) + (1.0 if names[i] else 0.0)))
+    keep: list[int] = []
+    if idx:
+        flat = (logits[idx] > 0).float().flatten(1)
+        areas = flat.sum(1)
+        gone = torch.zeros(len(idx), dtype=torch.bool)
+        for j in range(len(idx)):
+            if gone[j]:
+                continue
+            keep.append(idx[j])
+            gone |= _iou(flat, areas, j) > SAME
+            if len(keep) == MAX_PARTS:
+                break
+    k = min(1.0, MASK_PX / long)
+    w, h = max(1, round(e.width * k)), max(1, round(e.height * k))
+    parts = []
+    for i in keep:
+        a = maskops.soft_threshold(segment._to_full(logits[i:i + 1], h, w)[0], 0.0, 3.0)
+        a = maskops.to_u8(maskops.clean_alpha(a, None))
+        share = float((a > 127).mean())
+        if share < LEAST:
+            continue
+        parts.append({"mask": a, "iou": round(float(iou[i]), 4), "stability": round(float(steady[i]), 4), "name": names[i],
+                      "named": round(sure[i], 4), "area": round(share, 5)})
+    log.info("%d parts: points %.2f s, words %.2f s, masks %.2f s", len(parts), t1 - t0, t2 - t1, time.time() - t2)
+    return {"width": w, "height": h, "parts": parts, "ms": round((time.time() - t0) * 1000)}

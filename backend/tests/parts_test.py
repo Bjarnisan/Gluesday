@@ -1,0 +1,74 @@
+"""The parts of a photo ("Make a card from a photo"): what POST /api/segment/parts answers. No GPU work, no models.
+
+    backend\\.venv\\Scripts\\python.exe -I backend\\tests\\parts_test.py
+
+What the AI itself finds is tried with real photos (app/tests/ui/autocard.mjs). Exit code 1 if any check failed.
+"""
+from __future__ import annotations
+
+import base64
+import io
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+tmp = Path(tempfile.mkdtemp(prefix="gluesday-parts-test-"))
+os.environ.update(CCC_PROJECTS_DIR=str(tmp / "projects"), CCC_LOG_DIR=str(tmp / "logs"), CCC_PRELOAD="none", CUDA_VISIBLE_DEVICES="-1")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import numpy as np  # noqa: E402
+
+import server  # noqa: E402
+from ai import parts, segment  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+from PIL import Image  # noqa: E402
+
+bad = 0
+
+
+def check(name: str, ok: bool, info: str = "") -> None:
+    global bad
+    bad += not ok
+    print(("  ok   " if ok else "  FAIL ") + name + (f"  ({info})" if info and not ok else ""), flush=True)
+
+
+c = TestClient(server.app, base_url="http://127.0.0.1:8765", raise_server_exceptions=False)
+post = lambda body: c.post("/api/segment/parts", json=body)  # noqa: E731
+
+r = post({"image_id": "gone"})
+check("a photo it does not know is a 404 that says so", r.status_code == 404 and "unknown image_id" in r.text, f"{r.status_code} {r.text[:200]}")
+check("no photo named is a 422", post({}).status_code == 422)
+
+mask = np.zeros((30, 40), np.uint8)
+mask[5:20, 10:30] = 255
+entry = object()
+was = parts.find, segment.wait_refined, segment.cache.get
+try:
+    segment.wait_refined = lambda image_id, timeout: entry if image_id == "here" else None
+    segment.cache.get = lambda image_id: entry if image_id == "here" else None
+    asked = []
+
+    def find(e):
+        asked.append(e)
+        return {"width": 40, "height": 30, "parts": [{"mask": mask.copy(), "name": "dog", "named": 0.7, "iou": 0.9}]}
+
+    parts.find = find
+    r = post({"image_id": "here"})
+    check("it answers with the parts", r.status_code == 200 and asked == [entry], f"{r.status_code} {r.text[:200]}")
+    a = r.json() if r.status_code == 200 else {"parts": [{}]}
+    check("the size, the word and how sure it is", (a.get("width"), a.get("height"), len(a["parts"])) == (40, 30, 1) and a["parts"][0].get("name") == "dog" and a["parts"][0].get("iou") == 0.9)
+    png = a["parts"][0].get("mask", "")
+    got = np.array(Image.open(io.BytesIO(base64.b64decode(png.split(",")[-1]))).convert("L")) if png else None
+    check("the outline comes as a picture, unchanged", got is not None and np.array_equal(got, mask))
+
+    def lost(e):
+        raise KeyError("here")
+
+    parts.find = lost
+    check("a photo that was put away meanwhile is a 404", post({"image_id": "here"}).status_code == 404)
+finally:
+    parts.find, segment.wait_refined, segment.cache.get = was
+
+print(f"{bad} wrong" if bad else "all right")
+sys.exit(1 if bad else 0)

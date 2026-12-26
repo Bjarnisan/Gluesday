@@ -48,7 +48,7 @@ import { casual, lensTint, lightOf, nightOf, whiteOf, type Take } from './photo/
 import { deviceOf, flashAt } from './photo/device';
 import { framed, isFramed, UNFRAMED, type Ground } from './photo/framing';
 import { cast } from './photo/person/cast';
-import { meshOf, pose, type Person } from './photo/person/pose';
+import { meshOf, pose, sized, sizeFor, type Person } from './photo/person/pose';
 import type { ShotSize } from './photo/session';
 import { breathe, givenUp, heavy, painted } from './photo/heavy';
 import { lightness, metered } from './photo/meter';
@@ -56,10 +56,11 @@ import { needsOf, needsOfCard, type Need } from './photo/needs';
 import { takeTracer, tracerFor } from './photo/ready';
 import { RESTARTED } from './photo/take';
 import { aimByLamp, aimOf, evened, onPages, PAPER, WHITE_LAMP, whiteOnPages } from './photo/standingWhite';
-import { exposureOf, flatOf, INTO, keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw, shareOut, skyFlat, turned, turnOf, usualRoomLight, whiteAt, withRoomLight, type ShotLight } from './photo/light';
-import { addSecond, hazeIn, mainWay } from './photo/places/second';
+import { exposureOf, flatOf, intoTurn, keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw, shareOut, skyFlat, turned, turnOf, usualRoomLight, whiteAt, withRoomLight, type ShotLight } from './photo/light';
+import { addSecond, hazeIn, hazeOf, mainWay } from './photo/places/second';
+import { darker, LEFT, paperOf, takenIn, within } from './photo/places/limit';
 import { masksOf, sheetTriangles } from './photo/redraw/keepMask';
-import { lying, shaded, shadowSteps, standing } from './photo/places/shadow';
+import { lying, SHADED, shaded, shadowSteps, standing } from './photo/places/shadow';
 import { colourWalls } from './photo/places/walls';
 import { tapePrograms } from './photo/programs';
 import { footprint, layTable, onMat, paintTable, tablePrograms, tiles } from './photo/table';
@@ -75,7 +76,7 @@ import { holesIn, wholeInput } from '../holes/whole';
 import { shadeSheet } from '../holes/shadeSheet';
 import { punched, punchedNow, withShade } from './shape/poked';
 import { withLaced } from './shape/laced';
-import { LIFE } from './shape/life';
+import { LIFE, lies } from './shape/life';
 import { cornerOf, placeRiser, raise, riserScenes, type RiserScene } from './shape/popup';
 import type { CalendarScene, CalendarShot } from './shape/calendar';
 import { addFold, bend, exposed, foldedCard, join, otherSide, stand, type CardShot, type FoldedCard, type Pages } from './shape/standing';
@@ -545,7 +546,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     input = wholeInput(input);
     // (the light of this shot, of the first one with the camera held still, or (null) just as it was set; `light` says it outright, to copy the light of a real photo. dark: something takes light from the
     // card, places/shadow.ts, and then the light falls off less by itself)
-    const { width, height, samples, things } = size, take: Take | null = size.take === undefined && !size.light ? { n: 0, words: [], still: true } : size.take ?? null, id = (this.photoFolded?.project ?? input.project).id, framing = angle.clean ? UNFRAMED : size.framing ?? UNFRAMED, who = take && !angle.clean && size.person && size.person !== 'none' ? size.person : null, dark = !!take && !who && !angle.clean && shaded(id, take.n), lit0 = (this.photoFolded?.project ?? input.project).lighting, shot = take ? withRoomLight(lightOf(id, take.n, Math.hypot(input.project.canvas.widthPx, input.project.canvas.heightPx) * (25.4 / input.project.canvas.dpi), this.photoFolded?.shot.pose === 'standing'), lit0.ambient, usualRoomLight(lit0, getStyle((this.photoFolded?.project ?? input.project).styleId).lighting)) : undefined, light: ShotLight = { high: 1, loss: 1, ...shot, ...(dark && shot && { loss: 0.4 * shot.loss, dusk: shot.dusk && { ...shot.dusk, loss: 0.4 * (shot.dusk.loss ?? shot.loss) } }), ...size.light, ...(size.light && { dusk: undefined }) }, rest = async (): Promise<void> => {
+    const { width, height, samples, things } = size, take: Take | null = size.take === undefined && !size.light ? { n: 0, words: [], still: true } : size.take ?? null, id = (this.photoFolded?.project ?? input.project).id, framing = angle.clean ? UNFRAMED : size.framing ?? UNFRAMED, who = take && !angle.clean && size.person && size.person !== 'none' ? size.person : null, dark = !!take && !who && !angle.clean && shaded(id, take.n), lit0 = (this.photoFolded?.project ?? input.project).lighting, shot = take ? withRoomLight(lightOf(id, take.n, Math.hypot(input.project.canvas.widthPx, input.project.canvas.heightPx) * (25.4 / input.project.canvas.dpi), this.photoFolded?.shot.pose === 'standing'), lit0.ambient, usualRoomLight(lit0, getStyle((this.photoFolded?.project ?? input.project).styleId).lighting)) : undefined, light: ShotLight = { high: 1, loss: 1, ...shot, ...(dark && shot && { loss: SHADED * shot.loss, dusk: shot.dusk && { ...shot.dusk, loss: SHADED * (shot.dusk.loss ?? shot.loss) } }), ...size.light, ...(size.light && { dusk: undefined }) }, rest = async (): Promise<void> => {
       await breathe();
       if (on?.signal?.aborted) throw givenUp();
     };
@@ -563,7 +564,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const angles = ready.map((a) => through(a));
     angle = framed(through(angle), framing);
     // a card that stands: the lamps where the Light tab has them, a little further round from shot to shot, and with the camera to the inside
-    let turn = body?.yaw === undefined ? 0 : turnOf(folded!.project.lighting.azimuthDeg) + (light.turn ?? 0) * (take && angle.lit ? INTO : 1) - ((angle.lit ?? 0) * Math.PI) / 180;
+    let turn = body?.yaw === undefined ? 0 : turnOf(folded!.project.lighting.azimuthDeg) + (take && angle.lit ? intoTurn(light) : light.turn ?? 0) - ((angle.lit ?? 0) * Math.PI) / 180;
     turned(lamps, [w / 2, h / 2, 0], turn);
     // what is behind a card that stands: whoever looks into it from behind has it on the other side, and no lamp stands where it is
     const behind = body?.yaw === undefined ? null : input.project.background.surface === 'grey-paper' ? 'paper' : size.wall ? 'wall' : null, places = behind && (await import('./photo/places/behind'));
@@ -574,9 +575,13 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const lampWas = lamps.lamps[0] ? ([w / 2, h / 2, top].map((m, k) => lamps.lamps[0].center[k] - m) as V3) : lamps.suns[0]?.direction;
     let someone: Person | null = null;
     const faceOf = () => (sides ? standing(angle.lit ? sides.slice(2) : sides.slice(0, 2), body!.wide, input.project.canvas.heightPx * (25.4 / input.project.canvas.dpi), lamps) : { ...lying(w, h, sheet.mid), top: Math.max(0, ...(besides ?? []).map((q) => q[2])) });
+    // (near lamps, the bend of the card and its colour together: never one side darker than is allowed)
+    const paper = paperOf(input.project), bow = folded ? null : lies(input.project)?.z, takes = takenIn(paper, nightOf(lamps.key?.kind), exposureOf(lamps.key, input.project)), even = (warm: V3) => take && !angle.clean && !light.past && within(lamps, sheet, hazeOf(lamps, sheet.mid, warm), bow, paper, takes, dark, sheet.stands ? (angle.lit ? sides!.slice(2) : sides!.slice(0, 2)) : undefined, sheet.stands ? [body!.wide, input.project.canvas.heightPx * (25.4 / input.project.canvas.dpi)] : undefined);
     if (who) {
-      someone = pose({ camera: own.camera, upright: height > width, card: { mid: sheet.mid, reach: Math.hypot(w, h) / 2 }, id });
-      turn += cast(lamps, faceOf(), size.shadow ?? 0.5, someone, back, own.camera, size.softness).turn;
+      even([1, 1, 1]);
+      const amount = size.shadow ?? 0.5, k = sizeFor(amount);
+      someone = sized(pose({ camera: own.camera, upright: height > width, card: { mid: sheet.mid, reach: Math.hypot(w, h) / 2 }, id }), own.camera.eye, k);
+      turn += cast(lamps, faceOf(), amount * k * k, someone, back, own.camera, size.softness, size.strength).turn;
     }
     const taken = gain(own.camera.eye), warm = keptWarmth(rig);
     for (const l of lamps.lamps) l.radiance = l.radiance.map((x, c) => x * warm[c]) as V3;
@@ -586,6 +591,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     // the second light of a shot, from one side and of another colour; in about half of them something takes light from the card, and less colour comes with it
     const keyColour = [0, 1, 2].map((c) => rig.col[c] * warm[c]) as V3;
     if (take) addSecond(lamps, sheet, warm, (k) => hash01(id, 'light', take.n, k), take.n, dark ? Math.max(lamps.hard ?? 0, 0.8) : lamps.hard, light.second ?? 1 - 0.8 * aimOf(keyColour, [0, 0]).cool);
+    if (!who) even(warm);
     const free = clear();
     const ofWhite = lamps.lamps[0]?.radiance ?? lamps.suns[0]?.color ?? [1, 1, 1], most = Math.max(...ofWhite, 1e-6), night = nightOf(lamps.key?.kind), middle: V3 = [w / 2, h / 2, top];
     // (of a card that stands it goes by the pages in the picture, not by the table)
@@ -621,7 +627,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       return t;
     };
     // (the person: the same scene with them in it, sent anew when the camera or the lamps have moved)
-    const inIt = someone ? JSON.stringify([own.camera.eye, own.camera.forward, own.camera.right, turn, size.shadow ?? 0.5, size.softness, who, height > width]) : '';
+    const inIt = someone ? JSON.stringify([own.camera.eye, own.camera.forward, own.camera.right, turn, size.shadow ?? 0.5, size.softness, size.strength, who, height > width]) : '';
     const upload = async (rt: RtScene): Promise<void> => {
       await rest();
       const room = bare ?? roomOf(), sky = makeSky(room.data, room.size, lamps.white);
@@ -652,7 +658,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       if (things && !angle.clean) (await import('./photo/things')).addThings(rt, input.project, { w, h, top, mat, angle: angle.id, stands: body && { body, angle: angles[0], aspect: width > height ? 4 / 3 : 3 / 4 }, lamp: lampWas });
       let gain = 1;
       if (dark) {
-        const over = await this.gently(shadowSteps(lamps, faceOf(), hazeIn(lamps, warm), [own, ...angles.filter((a) => !a.clean && !!a.lit === !!angle.lit).map((a) => from(a, width > height ? 4 / 3 : 3 / 4))].map((x) => x.camera), (k) => hash01(id, 'shadow', take!.n, k)), rest);
+        const over = await this.gently(shadowSteps(lamps, faceOf(), hazeIn(lamps, warm), [own, ...angles.filter((a) => !a.clean && !!a.lit === !!angle.lit).map((a) => from(a, width > height ? 4 / 3 : 3 / 4))].map((x) => x.camera), (k) => hash01(id, 'shadow', take!.n, k), paper, sheet.stands || light.past ? undefined : (by) => darker(lamps, sheet, hazeIn(lamps, warm), bow, paper, takes, by) <= LEFT), rest);
         if (over) { rt.meshes.push(...over.body.put(rt.materials, 0, 0, 0, 0)); gain = over.gain; }
       }
       this.staged = null;

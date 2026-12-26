@@ -6187,13 +6187,14 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: owner, 26 Dec (the backlog row "Photo with the desk: framing, angle, and whoever takes it").
 - Check: `raytrace/photo/__tests__/framing.test.ts` (limits on lying, wide, open, standing and pop-up cards; preview against photo corners).
 - Evidence: In the program since 26 Dec; good on the review page (26 Dec 10:41: "yes, can I also zoom?"). Zoom: round 6, tried by mouse and keys in the window (buttons, slider, wheel at the pointer, keys). Partly met until the zoom is out and looked at.
+- Second round (26 Dec): no Zoom slider in the window; zooming and moving the camera are done in the picture, from the moment the card lies on the table, with a quick drawing that follows the hand until the photo is there. Owner: "zoom shouldn't be a slider, but instead part of fine-tuning the view. I really just want to be able to move the camera and zoom in the view window".
 
 **RND-203 · The shadow of one hand with a phone** — *Partly met* (owner: team/next-photographer) · user
 
-- One switch, off at first: "Shadow of a hand with a phone", with "Shadow on the card" (right = more) and "Softness" (right = softer). One hand holding a phone is the only choice, with every camera look, so that an old-camera picture reads as a filter on a phone photo. The shadow is soft and never deep, yet can be told for a phone and fingers. It is a body in the traced scene, never in the picture; the lamps are moved, nothing is painted. Where no shape can be had (a card that stands) there is only a little soft shade.
-- Source: owner, 26 Dec, the same words; and on the review page 26 Dec 10:39: "can you make the shadow softer? [...] the only shadow I want as an option is 1 hand holding a phone [...] I still want to be able to use the phone shadow for all camera types."
+- One switch, off at first: "Shadow of a hand with a phone", with a fold-out "Adjust the shadow": "Shadow size" (right = larger; life size at the end), "Shadow strength" (right = darker) and "Softness" (right = softer). One hand holding a phone is the only choice, with every camera look, so that an old-camera picture reads as a filter on a phone photo. The shadow is soft and never deep, yet can be told for a phone and fingers. It is a body in the traced scene, never in the picture; the lamps are moved, nothing is painted. Where no shape can be had (a card that stands) there is only a little soft shade.
+- Source: owner, 26 Dec, the same words; and on the review page 26 Dec 10:39: "can you make the shadow softer? [...] the only shadow I want as an option is 1 hand holding a phone [...] I still want to be able to use the phone shadow for all camera types." 26 Dec, with three photos of real ones: "I want it a bit weaker than this so it's visible, but not distracting"; "I like the weaker shadows"; "Just add a slider for shadow strength"; "Yeah, expandable settings for adjusting". On the review page: "the shadow is too large".
 - Check: `raytrace/photo/__tests__/person.test.ts` (nothing in the picture or before the lens, the arms reach, the shadow lies on the card as asked, the card keeps its light).
-- Evidence: Third round, `team/round-6`, 26 Dec: looked at on a lying card from three views, by window, evening and candle light, with the 2000s digicam, close up and zoomed. The two hands, the pocket camera and the whole person are gone; a choice of them that was remembered becomes the one hand. Partly met until the owner has judged it.
+- Evidence: Third round, in main since 26 Dec (c8adcfcd): looked at on a lying card from three views, by window, evening and candle light, with the 2000s digicam, close up and zoomed. The two hands, the pocket camera and the whole person are gone; a choice of them that was remembered becomes the one hand. Fourth round (26 Dec): in the middle of the slider the shadow keeps 56 to 64 % of the light and is a little cooler, against 20 to 57 % in the owner's real ones; liked by the owner. Looked at at three strengths in four lights and three views. Partly met until it is in main.
 
 ## Lettering (TXT)
 
@@ -6339,7 +6340,7 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Check: build/__tests__/drawing.test.ts, inkMix.test.ts; harness scene crayon-draw.
 - Evidence: Built and walked through headless on team/crayon, not yet on main.
 - 25 Dec (status In progress to Met, checked in code and git, tests not run): merged; `app/src/build/drawing.ts`, `build/__tests__/drawing.test.ts`.
-- 26 Dec, a fault found and mended on `team/round-6`: on a card with nothing but drawings the everyday view drew ink with blending off, so each felt-tip stroke brought a pale box that hid the strokes under it, and crayon, pencil and the edges of paint came out black. `Renderer` now sets blending in the reset before every draw. Check: `node tests/ui/drawpens.mjs --base <address>` (the version before fails it).
+- 26 Dec, a fault found and mended (c8adcfcd): on a card with nothing but drawings the everyday view drew ink with blending off, so each felt-tip stroke brought a pale box that hid the strokes under it, and crayon, pencil and the edges of paint came out black. `Renderer` now sets blending in the reset before every draw. Check: `node tests/ui/drawpens.mjs --base <address>` (the version before fails it).
 
 ### Superseded in TXT
 
@@ -11944,8 +11945,27 @@ Carried by: UI-124.
 - Weak: filling laid as perfectly parallel strokes still reads as even stripes. In the everyday view a drawing made straight on the card can show pale boxes that hide earlier strokes (seen with old drawings too).
 - Test: `build/marks/__tests__/feltEdge.test.ts`.
 
+**UI-128 · A card made from one photo** - *Partly met* · user
+
+- File > "Make a card from a photo…": the photo is printed on a new card, and parts of it are cut from a second print and glued back where they were. Two sliders: "Cut-outs" (right = more; it only ever adds) and "Skill" (the ladder). Parts can be clicked on and off. People and animals first; never a face by itself, a wall or a blur (docs/AUTO_CARD.md).
+- The pieces are glued from the farthest to the nearest.
+- Source: owner, 26 Dec: "I give you a photo, then you use segmentation to select differnent parts of the card that are cut out and placed back on the photo."; "it would be one slider for number of cutouts and another for quality/skill"; "make sure that pieses are added in the correct order".
+- Test: `parts/__tests__/parts.test.ts`, `backend/tests/parts_test.py`, `tests/ui/autocard.mjs` (real AI, real clicks).
+- Weak: which piece is nearer is worked out from the outlines; no depth model yet. Partly met until the owner has judged it.
+
 **RND-207 · Pipe cleaners laid over each other throw no loose shadows** - *Partly met* · stated
 
 - In photos the upper one lies down among the lower one's hairs, which are pressed flat under it. This also changes photos of cards saved before, only where two pipe cleaners cross.
 - Weak: one small dash remains beside the hook of the candy cane.
 - Test: `raytrace/shape/__tests__/pipeOnPipe.test.ts`.
+
+**RND-208 · Light and shadow in a photo are as in real photos of paper cards** - *Partly met* (owner: realism first; one side of a card at most 30 % darker in photos) · stated
+
+- Measured in 37 real photos of one sheet or card: the darker side against the lighter one 11 % by day and 20 % by lamp in the middle (one in ten 28 and 43 %). Ours on a bare card, 72 photos: by day 9 to 12 % before and 12 to 16 % now, by lamp 7 to 9 % before and 15 to 19 % now.
+- No side or corner of a lying card gets more than 30 % darker (ninths of the card, finished picture). It is worked out for each photo from the lamps, the bend, the colour of the card and the exposure, and the main lamp goes further away, or a little higher, where it would be more.
+- Large cards too: a card of 26 by 35 cm had its window 5.6 m away and was lit evenly.
+- Shadows beside pieces, where one is seen: 1.6 mm wide in the middle by day (1.3 before; 2.1 in 11 real photos), and about as dark as real ones. Unglued rims stand higher, and the points of a strip of grass mostly stand up, each by its own amount; less from a Master, not at all at God-like.
+- Looking into a standing card one page lies in more shade than the other, darkest beside the fold, in the first photo and most others.
+- Cards saved before get the new light as well when a photo is taken anew; the camera stands where it did.
+- Weak: half of the real photos by lamp go past 30 % somewhere on the sheet and ours may not (`ShotLight.past` lets them, nothing sets it: for the owner to decide). By lamp shadows beside pieces are still narrow (0.9 mm).
+- Test: `raytrace/photo/__tests__/limit.test.ts`, `raytrace/photo/__tests__/photo.test.ts`, `raytrace/__tests__/looseTips.test.ts`.

@@ -1,0 +1,124 @@
+/** "Make a card from a photo" (docs/AUTO_CARD.md): which parts are cut out, in which order they are glued, and where they lie. */
+import { describe, expect, it } from 'vitest';
+import { createProject } from '../../model/factory';
+import { pictureRect, framingOf } from '../../model/cardFraming';
+import type { AssetMeta } from '../../model/types';
+import { plainName } from '../find';
+import { placedAsInPhoto } from '../makeCard';
+import { backToFront } from '../order';
+import { rankParts, startCount, type PhotoPart, type Pick } from '../score';
+
+const W = 160, H = 120;
+type Box = [x0: number, y0: number, x1: number, y1: number];
+const maskOf = (...boxes: Box[]): Uint8Array => {
+  const m = new Uint8Array(W * H);
+  for (const [x0, y0, x1, y1] of boxes) for (let y = y0; y < y1; y++) m.fill(255, y * W + x0, y * W + x1);
+  return m;
+};
+/** A photo with these things in it, each in a colour of its own with something to see on it. */
+const photoOf = (...boxes: Box[]) => {
+  const rgb = new Uint8Array(W * H * 3).fill(200);
+  boxes.forEach(([x0, y0, x1, y1], k) => {
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) rgb.set([(40 + 90 * k) % 256, ((x + y) % 8 < 4 ? 30 : 110) + 10 * k, (220 - 70 * k + 256) % 256], (y * W + x) * 3);
+  });
+  return { width: W, height: H, rgb, subject: null, longMm: 178 };
+};
+const part = (box: Box, name: string, named = 0.6): PhotoPart => ({ mask: maskOf(box), name, named, iou: 0.95 });
+
+describe('which parts are cut out', () => {
+  const child: Box = [20, 20, 55, 100], dog: Box = [80, 50, 115, 100], gift: Box = [125, 75, 150, 100], blob: Box = [0, 0, 160, 14];
+  const photo = photoOf(child, dog, gift);
+
+  it('people and animals first, then things; a wall or the sky never', () => {
+    const r = rankParts(photo, [part(blob, ''), part(gift, 'gift box'), part(dog, 'dog'), part(child, 'child')]);
+    const names = r.order.map((p) => r.parts[p.i].name);
+    expect(names).toHaveLength(3);
+    expect(names[2]).toBe('gift box');
+    expect(names).not.toContain('');
+    expect(r.start).toBeGreaterThanOrEqual(1);
+    expect(r.start).toBeLessThanOrEqual(3);
+  });
+
+  it('a face or an ear is not cut out of somebody who is', () => {
+    const r = rankParts(photo, [part(child, 'child'), part([30, 28, 45, 45], ''), part([22, 22, 27, 28], '')]);
+    expect(r.order.map((p) => p.i)).toEqual([0]);
+  });
+
+  it('a hat lies on the child it is on, and is only taken after it', () => {
+    const hat: Box = [22, 20, 53, 40];
+    const r = rankParts(photoOf(child, hat), [part(hat, 'hat'), part(child, 'child')]);
+    expect(r.order.map((p) => r.parts[p.i].name)).toEqual(['child', 'hat']);
+  });
+
+  it('the main subject is there even when there was no word for it', () => {
+    const r = rankParts({ ...photo, subject: maskOf(child) }, []);
+    expect(r.order).toHaveLength(1);
+    expect(r.parts[r.order[0].i].name).toBe('subject');
+  });
+
+  it('nothing found: nothing to start with', () => {
+    expect(rankParts(photo, [])).toMatchObject({ order: [], start: 0 });
+  });
+
+  it('starts with what is clearly worth it, at most eight, at least one', () => {
+    const of = (...s: number[]) => startCount(s.map((score, i): Pick => ({ i, score, area: 0.1, why: { interest: 1, size: 1, whole: 1, cuttable: 1, edge: 1 } })));
+    expect(of(0.9, 0.8, 0.1)).toBe(2);
+    expect(of(0.13)).toBe(1);
+    expect(of(0.5, 0.22, 0.21, 0.2)).toBe(3);
+    expect(of(...Array.from({ length: 12 }, () => 0.9))).toBe(8);
+  });
+
+  it('has a plain name for each', () => {
+    expect(['child baby', 'gift box', 'subject', ''].map(plainName)).toEqual(['Child', 'Gift box', 'Main one', 'Cut-out']);
+  });
+});
+
+describe('the order they are glued in', () => {
+  const order = (masks: Uint8Array[], depth: Uint8Array | null = null) => backToFront({ width: W, height: H, masks, depth });
+
+  it('what lies within another is on top of it', () => {
+    const big = maskOf([20, 20, 120, 100]), small = maskOf([50, 40, 80, 70]);
+    expect(order([small, big])).toEqual([1, 0]);
+    expect(order([big, small])).toEqual([0, 1]);
+  });
+
+  it('what covers a corner of another is in front of it', () => {
+    // (a sofa with a dog before its lower corner)
+    const dog = maskOf([70, 60, 110, 110]), sofa = maskOf([20, 30, 70, 90], [70, 30, 110, 60]);
+    expect(order([dog, sofa])).toEqual([1, 0]);
+    expect(order([sofa, dog])).toEqual([0, 1]);
+  });
+
+  it('what is known of the depth goes before any guess', () => {
+    const left = maskOf([20, 30, 80, 90]), right = maskOf([80, 30, 140, 100]);
+    const near = (which: Uint8Array) => Uint8Array.from(which, (v) => (v ? 200 : 60));
+    expect(order([left, right], near(left))).toEqual([1, 0]);
+    expect(order([left, right], near(right))).toEqual([0, 1]);
+  });
+
+  it('every part once, whatever they do', () => {
+    const all = [maskOf([0, 0, 60, 60]), maskOf([50, 50, 120, 110]), maskOf([40, 20, 90, 70]), maskOf([130, 5, 150, 20]), new Uint8Array(W * H)];
+    expect([...order(all)].sort()).toEqual([0, 1, 2, 3, 4]);
+    expect(order([])).toEqual([]);
+  });
+});
+
+describe('where a piece lies', () => {
+  it('covers the very place in the photo it was cut from', () => {
+    const project = createProject();
+    project.background.imageAssetId = 'photo';
+    const photo = { id: 'photo', kind: 'image', width: 1600, height: 1000 } as unknown as AssetMeta;
+    const l = placedAsInPhoto(project, photo, 'mask', { x0: 400, y0: 300, x1: 700, y1: 800 }, 'Dog');
+    const r = pictureRect(1600, 1000, project.canvas.widthPx, project.canvas.heightPx, framingOf(project.background)), k = r.w / 1600;
+    const crop = l.crop!;
+    expect(l.sourceScale).toBeCloseTo(k, 6);
+    expect(crop.x).toBeLessThanOrEqual(400);
+    expect(crop.x + crop.w).toBeGreaterThanOrEqual(700);
+    // the middle of what was cut out, on the card and in the photo printed on it
+    expect(l.transform.x).toBeCloseTo(r.x + (crop.x + crop.w / 2) * k, 4);
+    expect(l.transform.y).toBeCloseTo(r.y + (crop.y + crop.h / 2) * k, 4);
+    expect(l.transform.rotation).toBe(0);
+    // from the same printer as the card
+    expect(l.look?.paper).toMatchObject({ type: 'matte-photo', printMode: 'photo', printFaults: 0 });
+  });
+});

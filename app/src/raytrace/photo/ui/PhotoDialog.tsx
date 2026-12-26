@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { isFramed, LIMITS, zoomed } from '../framing';
+import type { RtCamera } from '../../scene';
 import type { PixelImage } from '../../../engine/renderModes';
 import { download, fmtBytes, safeName } from '../../../export/run';
 import { useStore } from '../../../state/store';
@@ -13,7 +14,7 @@ import { Setting } from '../../../ui/level/Setting';
 import type { CardPose } from '../../../ui/pages/card3d/cardView';
 import { anglesOf } from '../camera';
 import { deviceOf } from '../device';
-import { aboutTime, another, anotherShot, chooseAngle, chooseCalendar, chooseFraming, choosePerson, choosePose, chooseQuality, chooseShadow, chooseShape, chooseSoftness, chooseThings, chooseWall, giveUp, guessMs, leavePhoto, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, tryAgain, unframe, usePhoto, type QualityId, type Shape } from '../job';
+import { aboutTime, another, anotherShot, chooseAngle, chooseCalendar, chooseFraming, choosePerson, choosePose, chooseQuality, chooseShadow, chooseShape, chooseSoftness, chooseStrength, chooseThings, chooseWall, giveUp, guessMs, leavePhoto, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, tryAgain, unframe, usePhoto, type QualityId, type Shape } from '../job';
 import { Frame, Picture } from './Frame';
 import { RealPanel } from '../redraw/RealPanel';
 import { shownPicture, useReal } from '../redraw/real';
@@ -39,12 +40,6 @@ const SHAPES: { value: Shape; label: string; hint: string }[] = [
   { value: 'square', label: 'Square', hint: 'As wide as high' },
 ];
 
-/** The lens, as on a phone. (Each step to the right is so many times as large as the one before.) */
-function Zoom() {
-  const framing = usePhoto((s) => s.framing), [low, high] = LIMITS.zoom.map(Math.log2);
-  return <Slider label="Zoom" fx="size" min={low} max={high} step={0.01} value={Math.log2(framing.zoom)} defaultValue={0} mark={0} format={(v) => `${(2 ** v).toFixed(1)}×`} onChange={(v) => chooseFraming(zoomed(framing, 2 ** v))} />;
-}
-
 /** The sliders that frame it, for keys and fingers: the same as dragging the picture. */
 function FineFraming() {
   const framing = usePhoto((s) => s.framing), shape = usePhoto((s) => s.shape);
@@ -53,6 +48,15 @@ function FineFraming() {
   return (
     <details className="photo-fine">
       <summary>Fine-tune the view</summary>
+      <div className="photo-shots photo-fine-zoom" role="group" aria-label="Zoom, finely">
+        <span className="pk-field-label">Zoom {framing.zoom.toFixed(1)}×</span>
+        <Button size="sm" title="Zoom out a little" disabled={framing.zoom <= LIMITS.zoom[0]} onClick={() => chooseFraming(zoomed(framing, framing.zoom / 1.1))}>
+          Smaller
+        </Button>
+        <Button size="sm" title="Zoom in a little" disabled={framing.zoom >= LIMITS.zoom[1]} onClick={() => chooseFraming(zoomed(framing, framing.zoom * 1.1))}>
+          Larger
+        </Button>
+      </div>
       <Slider label="Round to the right" fx="rotation" min={-180} max={180} step={1} value={framing.turn} defaultValue={0} mark={0} format={degrees} onChange={set('turn')} />
       <Slider label="From higher up" fx="distance" min={-45} max={70} step={1} value={framing.high} defaultValue={0} mark={0} format={degrees} onChange={set('high')} />
       <Slider label="Camera nearer" fx="size" min={0.55} max={2.4} step={0.01} value={framing.near} defaultValue={1} mark={1} format={(v) => `${v.toFixed(2)}×`} onChange={set('near')} />
@@ -91,9 +95,12 @@ export default function PhotoDialog() {
   const framedNow = !angle.clean && isFramed(job.framing), framedPx = framedNow && view?.angle === job.angle ? view : null;
   const small = framedPx ? framedPx.px : previews[job.angle], camera = framedPx ? framedPx.camera : (job.cameras[job.angle] ?? null);
   // (after a choice that needs a new picture, the last one of this view stays until it is there)
-  const last = useRef<{ of: string; px: PixelImage } | null>(null), of = JSON.stringify([job.angle, job.shot, job.calendar, job.shape]);
-  if (small) last.current = { of, px: small };
-  const real = kept_ ?? small ?? null, shown = real ?? (phase === 'ready' && last.current?.of === of ? last.current.px : null) ?? sketches[job.angle] ?? null, live = phase === 'ready' && !angle.clean && !!small;
+  const last = useRef<{ of: string; px: PixelImage; camera: RtCamera | null } | null>(null), of = JSON.stringify([job.angle, job.shot, job.calendar, job.shape]);
+  if (small) last.current = { of, px: small, camera };
+  const before = phase === 'ready' && last.current?.of === of ? last.current : null;
+  const real = kept_ ?? small ?? null, shown = real ?? before?.px ?? (framedNow ? sketches.now : null) ?? sketches[job.angle] ?? null;
+  // (it can be moved from the moment the card lies there, not only when its first picture is done: "I really just want to be able to move the camera and zoom in the view window")
+  const live = phase === 'ready' && !angle.clean && !!shown, from = small ? camera : (before?.camera ?? null);
   const project = useStore((s) => s.project), device = deviceOf(project), most = angle.clean ? Infinity : device.long;
   const time = guessMs(job.quality, job.speed, most);
 
@@ -168,7 +175,7 @@ export default function PhotoDialog() {
       <LevelScope id="dialog:photo" title="Take a photo" level="simple" chip="none">
         <div className="photo">
           <div className="photo-view">
-            {shown ? <Frame px={shown} label={done ? 'Your photo' : taking ? 'The photo so far' : `Your card, ${angle.name.toLowerCase()}`} camera={kept_ ? null : camera} live={live} /> : phase !== 'failed' && <Spinner label={phase === 'ready' ? 'Setting up the camera…' : job.calendar ? 'Cutting the doors of your calendar…' : job.shot ? 'Folding your card up…' : 'Laying your card on the table…'} />}
+            {shown ? <Frame px={shown} label={done ? 'Your photo' : taking ? 'The photo so far' : `Your card, ${angle.name.toLowerCase()}`} camera={kept_ ? null : from} live={live} /> : phase !== 'failed' && <Spinner label={phase === 'ready' ? 'Setting up the camera…' : job.calendar ? 'Cutting the doors of your calendar…' : job.shot ? 'Folding your card up…' : 'Laying your card on the table…'} />}
             {shown && !real && phase !== 'failed' && (
               <span className="photo-soon">
                 <Spinner label="Working out the light…" />
@@ -227,8 +234,7 @@ export default function PhotoDialog() {
                   <p className="pk-dlg-hint">{angle.about}.</p>
                   {!angle.clean && (
                     <>
-                      <p className="pk-dlg-hint">Drag the picture to look from another side, scroll or pinch to zoom, and hold Shift while dragging to move the card.</p>
-                      <Zoom />
+                      <p className="pk-dlg-hint">In the picture: drag to move the camera round the card, scroll or pinch to zoom, and drag with the right button (or with Shift) to move the card.</p>
                       {framedNow && (
                         <div className="photo-shots">
                           <Button size="sm" onClick={unframe}>
@@ -257,9 +263,13 @@ export default function PhotoDialog() {
                     <Toggle label="Shadow of a hand with a phone" checked={job.person !== 'none'} onChange={(on) => choosePerson(on ? 'phone' : 'none')} />
                     {job.person !== 'none' && (
                       <>
-                        <Slider label="Shadow on the card" fx="strength" min={0} max={1} step={0.05} value={job.shadow} defaultValue={0.5} format={(v) => (v < 0.01 ? 'none' : `${Math.round(v * 100)} %`)} ends={['None', 'Much']} onChange={(v) => usePhoto.setState({ shadow: v })} onCommit={chooseShadow} />
-                        <Slider label="Softness" fx="softness" min={0} max={1} step={0.05} value={job.softness} defaultValue={0.5} format={(v) => `${Math.round(v * 100)} %`} ends={['Clear edge', 'Very soft']} onChange={(v) => usePhoto.setState({ softness: v })} onCommit={chooseSoftness} />
                         <p className="pk-dlg-hint">As if somebody took it with a phone in one hand. It works with every camera you choose for the look.</p>
+                        <details className="photo-fine">
+                          <summary>Adjust the shadow</summary>
+                          <Slider label="Shadow size" fx="size" min={0} max={1} step={0.05} value={job.shadow} defaultValue={0.5} format={(v) => (v < 0.01 ? 'none' : `${Math.round(v * 100)} %`)} ends={['None', 'Large']} onChange={(v) => usePhoto.setState({ shadow: v })} onCommit={chooseShadow} />
+                          <Slider label="Shadow strength" fx="strength" min={0} max={1} step={0.05} value={job.strength} defaultValue={0.5} format={(v) => `${Math.round(v * 100)} %`} ends={['Faint', 'Dark']} onChange={(v) => usePhoto.setState({ strength: v })} onCommit={chooseStrength} />
+                          <Slider label="Softness" fx="softness" min={0} max={1} step={0.05} value={job.softness} defaultValue={0.5} format={(v) => `${Math.round(v * 100)} %`} ends={['Clear edge', 'Very soft']} onChange={(v) => usePhoto.setState({ softness: v })} onCommit={chooseSoftness} />
+                        </details>
                       </>
                     )}
                   </Setting>
