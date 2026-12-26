@@ -24,7 +24,7 @@ import { candleCode } from '../candle/load';
 import { STEADY, type Flame } from '../candle/flame';
 import type { CandlePass } from '../candle/pass';
 import { paperGrainAngle, paperSpot } from './paperGrainAngle';
-import { foldsReady, setFolds } from './foldsDraw';
+import { dropFolds, foldsReady, setFolds } from './foldsDraw';
 import { cardPaperOf } from '../model/look';
 import { InkPass } from './inkPass';
 import { GLUE_TRANSLUCENCY, PATTERN_ID, PATTERN_SHAPE, PRINT_ID, TOOL_ID, clamp, hash01, hexToRgb, marginFillRgb, matRot, matScale } from './util';
@@ -1903,6 +1903,7 @@ export class Renderer {
     const gl = this.kit.gl;
     this.candlePass?.dispose();
     this.candlePass = null;
+    dropFolds(this.kit);
     this.cache.dispose();
     this.craftPass?.dispose();
     this.craftPass = null;

@@ -251,6 +251,7 @@ scratches and fingerprints, still finer fibres. More dirt looks like a filter; c
 
 - A picture that repeats over a sheet is seen at once, however good it is once (crumpled paper in 3D paper, 26 Dec). Look at the whole sheet, not only close up.
 - Compare times only with the graphics card free: the same view took 21 s and 171 s.
+- After every merge that touches drawing: how long after a zoom the sharp picture comes, released and new in turn, at least six runs each (`tests/zoom/glide.mjs`). One question to the graphics card for each piece (`isTexture`) cost 15 to 20 ms a picture on a fast computer, and no other test noticed (26 Dec).
 1. **Real photos only.** Mark every picture as real or made by a computer. Redrawn pictures are not real either.
 2. **Same size, same angle, the card alone on black.** First at normal size, then close up.
 3. **Several real ones.** One real sheet is an example, not a rule. Say how many were used.

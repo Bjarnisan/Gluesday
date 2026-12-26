@@ -13,12 +13,20 @@ if (typeof createImageBitmap === 'function') waitFor(smoothedReady().then(() => 
 const textures = new WeakMap<GLKit, { tex: WebGLTexture; loaded: boolean }>();
 function texture(kit: GLKit): WebGLTexture {
   const had = textures.get(kit);
-  if (had && had.loaded === loaded && kit.gl.isTexture(had.tex)) return had.tex;
+  // (a restarted graphics card gets a new kit; asking it for each piece whether the picture is still there made every frame wait)
+  if (had && had.loaded === loaded) return had.tex;
   const { gl } = kit;
   if (had) gl.deleteTexture(had.tex);
   const tex = kit.texture({ width: 1024, height: 1024, data: smoothedPicture(), filter: gl.LINEAR, wrap: gl.CLAMP_TO_EDGE, mipmap: true });
   textures.set(kit, { tex, loaded });
   return tex;
+}
+
+/** The renderer goes, the graphics context lives on: its picture is freed. */
+export function dropFolds(kit: GLKit): void {
+  const had = textures.get(kit);
+  if (had) kit.gl.deleteTexture(had.tex);
+  textures.delete(kit);
 }
 
 /** Sets what the piece program reads; returns the u_wrinkle left for the older crumple code (0 when the sheet has folds). */
