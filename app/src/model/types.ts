@@ -233,8 +233,8 @@ export interface LayerBase {
   /** Pin holes through this piece, per pins layer that made them: flat x, y, radius in its own coordinates (craftbox/pins.ts). */
   punctures?: Record<string, number[]>;
   /** Version mark of how a piece is made and drawn: set on pieces made from now on; absent = as in 1.0.0 (look.cut.v, look.glue.v). */
-  /** Version mark of how a piece was handled (photo and 3D paper): a knocked corner now and then, and in 3D paper the bends a photo gives. Absent = neither (three/scene3d/corners.ts). */
-  handV?: 1;
+  /** Version mark of how a piece was handled (photo and 3D paper): a knocked corner now and then, and in 3D paper the bends a photo gives. Absent = neither. 1: corners drawn by the 3D views only (three/scene3d/corners.ts). 2: worn corners in every view (build/cornerPiece.ts). */
+  handV?: 1 | 2;
   drawV?: 2 | 3 | 4;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;

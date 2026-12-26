@@ -25,6 +25,7 @@ import { makerOf } from '../model/maker';
 import { sheetColour } from '../model/pulp';
 import { getStyle } from '../model/styles';
 import { pxPerMm } from '../model/units';
+import { layerWornChance } from '../model/wornCorners';
 import { imageBuildScaleCap, imageSources, layerCutGrain } from './imageSources';
 import { buildDrawn } from './drawn';
 import { buildWritten, writtenKey } from './written';
@@ -94,7 +95,9 @@ export function buildKey(project: Project, layer: Layer): string {
   // handwriting also depends on the card's width (line breaks), the card's hand and the paper it lies on
   const written = layer.kind === 'text' && layer.written ? writtenKey(project, layer) : null;
   // (project.id: which sheets it was cut from, model/sheetShade.ts)
-  return JSON.stringify([rest, look, buildScaleFor(layer), project.canvas.dpi, project.styleId, light, project.id, ...climb, ...(written ? [written] : [])]);
+  // (worn corners: by the hand and the piece's wrinkles; 0 for every piece made before they were)
+  const worn = layerWornChance(project, layer, look);
+  return JSON.stringify([rest, look, buildScaleFor(layer), project.canvas.dpi, project.styleId, light, project.id, ...climb, ...(written ? [written] : []), ...(worn ? [`worn ${worn}`] : [])]);
 }
 
 /** Edits closer together than this (ms) form a burst (slider drag). */
@@ -640,6 +643,12 @@ export class LayerBuilder {
     if (layer.pinches) {
       const { pinchPieces } = await import('./pinchPiece');
       pieces.splice(0, pieces.length, ...pinchPieces(pieces, { pinches: layer.pinches, buildScale, pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, tag: `p${hashString(JSON.stringify(layer.pinches))}` }));
+    }
+    // a corner now and then crushed or bent (build/cornerPiece.ts): last, so that what lay on the piece before goes with it
+    const worn = layerWornChance(project, layer, look);
+    if (worn) {
+      const { cornerPieces } = await import('./cornerPiece');
+      pieces.splice(0, pieces.length, ...cornerPieces(pieces, { pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, chance: worn }));
     }
     // needle and thread round the edge (or the holes it left): loaded only for such a piece
     let seam: import('../craftbox/sprites').Sprite | undefined;

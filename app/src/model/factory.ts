@@ -194,7 +194,7 @@ function base(p: Project, kind: LayerBase['kind'], name: string, x?: number, y?:
     opacity: 1,
     look: {},
     seed,
-    handV: 1,
+    handV: 2,
   };
 }
 
