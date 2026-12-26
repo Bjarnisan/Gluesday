@@ -844,14 +844,14 @@ export const FACE_MID = midOf(GRID);
 /** The first sheets of a posed card: the four faces of the folded sheet. */
 export const LEAVES = 4;
 
-/** The swinging panel's free edge, world, from one end to the other (lying: standing also lifts it, see poseBook). */
-export function freeEdge(b: Book, pose: Pose): V3[] {
+/** The swinging panel's free edge, world, from one end to the other (lying: standing also lifts it, see poseBook). `inset`: the same line so many mm in from the edge. */
+export function freeEdge(b: Book, pose: Pose, inset = 0): V3[] {
   const { Hc } = bookSize(b);
   const move = swing(b, pose), after = carry(b, pose);
   const n: V3 = [0, 0, 0], outer = b.rims && outerEdge(b);
   return Array.from({ length: EDGE_POINTS }, (_, i) => {
     const p: V3 = [0, 0, 0], [x, y] = outer ? outer[i] : [0, -Hc + (Hc * i) / (EDGE_POINTS - 1)];
-    move(x, y, -b.t / 2, 0, 0, 1, p, n);
+    move(x + inset, y, -b.t / 2, 0, 0, 1, p, n);
     after(p, n);
     world(b, p, n);
     return p;
@@ -886,13 +886,15 @@ function settleOf(b: Book, pose: Pose): Move | null {
  * The free edge where `poseBook` puts it, standing too (rested on the table, turned to the lamp), without building the
  * card: what a hand on the edge is matched against. The card's lowest point is at one of its sides' ends.
  */
-export function edgeIn(b: Book, pose: Pose, turn?: Turn): V3[] {
+export function edgeIn(b: Book, pose: Pose, turn?: Turn, inset = 0): V3[] {
   const edge = freeEdge(b, pose);
-  if (pose.stand <= 0 && pose.flip <= 0) return edge;
+  // (a line further in is moved just as the edge is)
+  const inner = inset ? freeEdge(b, pose, inset) : [];
+  if (pose.stand <= 0 && pose.flip <= 0) return inset ? inner : edge;
   const { Wc, Hc } = bookSize(b);
   const after = carry(b, pose), settle = settleOf(b, pose);
   const n: V3 = [0, 0, 1];
-  if (settle) for (const p of edge) leant(settle, p);
+  if (settle) for (const p of [...edge, ...inner]) leant(settle, p);
   let low = Math.min(...edge.map((p) => p[2]));
   // the spine and the resting side
   const rest: [number, number][] = b.rims ? b.rims['inside-right'].rings[0].map(([x, y]) => [Wc + fromFold(b, 'inside-right', x, y), alongFold(b, 'inside-right', x, y)]) : [Wc, 2 * Wc].flatMap((x) => [-Hc, 0].map((y): [number, number] => [x, y]));
@@ -915,11 +917,11 @@ export function edgeIn(b: Book, pose: Pose, turn?: Turn): V3[] {
       low = Math.min(low, p[2]);
     }
   }
-  for (const p of edge) {
+  for (const p of [...edge, ...inner]) {
     p[2] -= low;
     if (turn) spin(p, 0, 1, turn.pivot[0], turn.pivot[1], turn.angle * pose.stand);
   }
-  return edge;
+  return inset ? inner : edge;
 }
 
 /** Rigid move: rows of the turn, then the shift. */

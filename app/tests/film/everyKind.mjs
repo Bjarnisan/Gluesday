@@ -130,13 +130,12 @@ async function filmAndCheck(seconds) {
   const s = window.__store.getState();
   const history = [...s.past.map((e) => e.project), s.project];
   const frames = [];
-  const film = await makeFilm({ history, seconds, onPose: (c, i, label) => frames.push({ i, label, url: c.toDataURL('image/jpeg', 0.86) }) });
+  const film = await makeFilm({ history, seconds, onPose: (c, i, label, seen) => frames.push({ i, label, seen, url: c.toDataURL('image/jpeg', 0.86) }) });
 
   const front = onPage(s.project, 'front');
   const lens = withCapture({ ...front.finish, showSurface: false }, captureFor('clean', { clean: { vignette: 0, grain: 0 }, whiteBalance: 'mood' }));
-  const H = 896, W = 1280;
-  const cardH = Math.round(H * 0.84), cardW = Math.round((cardH * front.canvas.widthPx) / front.canvas.heightPx);
-  const cardX = Math.round((W - cardW) / 2), cardY = Math.round((H - cardH) / 2);
+  const { cardPlace, W } = await load('/src/film/camera.ts');
+  const { w: cardW, h: cardH } = cardPlace(front.canvas.widthPx, front.canvas.heightPx);
   const k = cardW / front.canvas.widthPx;
   const w = Math.round(cardW / 2), h = Math.round(cardH / 2);
   const pixels = (img, sx, sy, sw, sh) => {
@@ -168,7 +167,9 @@ async function filmAndCheck(seconds) {
     let best = null;
     for (let dy = -4; dy <= 4; dy++)
       for (let dx = -4; dx <= 4; dx++) {
-        const got = pixels(img, cardX + dx, cardY + dy, cardW, cardH);
+        // (where the camera of that picture has the card)
+        const { view, card } = last.seen, z = W / (view.x1 - view.x0);
+        const got = pixels(img, (card.x0 - view.x0) * z + dx, (card.y0 - view.y0) * z + dy, cardW * z, cardH * z);
         let e = 0;
         for (let i = 0; i < got.length; i += 4) e += Math.abs(got[i] - full[i]) + Math.abs(got[i + 1] - full[i + 1]) + Math.abs(got[i + 2] - full[i + 2]);
         if (!best || e < best.e) best = { e, got };

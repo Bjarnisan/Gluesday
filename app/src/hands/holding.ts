@@ -17,6 +17,10 @@ export interface Grab {
   into?: Pt;
   /** The arm comes from this side of the thing (px, any length), so that it does not lie over it. */
   out?: Pt;
+  /** Or: the way the fingers point, as Room.turn (before `out`). */
+  turn?: number;
+  /** The paper it has hold of, where the scene knows its outline (px): the thumb goes under that (before `into`). */
+  paper?: readonly (readonly Pt[])[];
   /** The person's own pointer moves it: see-through when it goes slowly. */
   aimed?: boolean;
 }
@@ -95,10 +99,10 @@ export class Holding {
     for (const [k, h] of this.hands) {
       const left = (k === 'other') !== this.left, { grab } = h, away = awayPressed(now, h.since, h.letGo);
       if (away >= 1) continue;
-      const seen = grab.out ? { ...room, turn: turnFrom(grab.out, left) } : room;
+      const seen = grab.turn !== undefined ? { ...room, turn: grab.turn } : grab.out ? { ...room, turn: turnFrom(grab.out, left) } : room;
       const p: Pose = { at: grab.at, pose: h.letGo === null || grab.pose === 'point' || grab.pose === 'tips' ? (grab.pose ?? 'pinch') : 'open', lift: 2 * room.dpr, rot: 0, away, alpha: grab.aimed ? h.seen.at(grab.at, now) : 1 };
       x.setTransform(1, 0, 0, 1, 0, 0);
-      this.paint(x, left, seen, p, 'under', h.letGo === null && grab.into ? outsideOf(room, beyond(grab, 90 * room.mm)) : undefined);
+      this.paint(x, left, seen, p, 'under', h.letGo === null && (grab.paper ?? grab.into) ? outsideOf(room, grab.paper ?? beyond(grab, 90 * room.mm)) : undefined);
       this.paint(x, left, seen, p, 'over');
     }
     x.setTransform(1, 0, 0, 1, 0, 0);

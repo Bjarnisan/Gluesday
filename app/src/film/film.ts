@@ -33,6 +33,7 @@ import { layoutOf } from '../render/capture/caps';
 import { mat3Apply } from '../render/glkit';
 import { postMarks, END_POSES, FPS, filmScript, filmSeconds, inLetters, INTRO_POSES, LAND, motionOf, onPage, PAGE_HOLD, poseCost, rowPlan, traced, traceFrames, type Beat, type ScriptOptions } from './plan';
 import { filmHands } from './hands';
+import { benchY, boxOf, cardPlace, frameFor, H, handPx, holdIn, mustSee, PAD, seenBy, union, W, withHand, type Box, type Cam } from './camera';
 import { handShadow, makeProps, type Prop } from './props';
 import { videoSink, type Video } from './sink';
 
@@ -42,10 +43,16 @@ export interface FilmOptions extends ScriptOptions {
   signal?: AbortSignal;
   /** 0..1. */
   onProgress?: (done: number) => void;
-  onPose?: (canvas: HTMLCanvasElement, index: number, label: string) => void;
+  onPose?: (canvas: HTMLCanvasElement, index: number, label: string, seen: PoseSeen) => void;
   format?: 'auto' | 'webm';
   /** Snip, tear, glue and the rest, each at the picture it happens in. */
   sound?: boolean;
+}
+/** Of one picture, table px: what the camera has, where the card lies and what is worked on (fingers and tool included). */
+export interface PoseSeen {
+  view: Box;
+  card: Box;
+  work: Box[];
 }
 export interface FilmResult extends Video {
   frames: number;
@@ -56,9 +63,10 @@ export interface FilmResult extends Video {
   events: SoundEvent[];
 }
 
-const W = 1280, H = 896;
 /** Photographs and the desk are made this much finer than the film, so the camera may come closer. */
 const RES = 1.5;
+/** How much closer the camera comes for writing and the like, and for the finished card. */
+const CLOSER = 1.06, END_CLOSER = 1.14;
 
 type Ctx = CanvasRenderingContext2D;
 interface Photo {
@@ -105,11 +113,6 @@ interface Sprite {
   parts: Pt[][][];
   colour: string;
 }
-interface Cam {
-  x: number;
-  y: number;
-  z: number;
-}
 interface Bench {
   dx: number;
   dy: number;
@@ -135,22 +138,24 @@ const trace = (g: Ctx, rings: readonly Pt[][], dx = 0, dy = 0): void => {
 };
 
 /** A plain wooden table top. */
-export function table(): HTMLCanvasElement {
-  const [c, g] = canvasOf(W * RES, H * RES);
+export function table(pad = 0): HTMLCanvasElement {
+  const tw = W + 2 * pad, th = H + 2 * pad;
+  const [c, g] = canvasOf(tw * RES, th * RES);
   g.scale(RES, RES);
   const rnd = seeded(7);
   g.fillStyle = '#8a6343';
-  g.fillRect(0, 0, W, H);
-  for (let y = 0; y < H; ) {
+  g.fillRect(0, 0, tw, th);
+  for (let y = 0; y < th; ) {
     const h = 130 + rnd() * 70;
     g.fillStyle = `rgba(${rnd() < 0.5 ? '40,20,8' : '190,140,90'},${0.05 + rnd() * 0.09})`;
-    g.fillRect(0, y, W, h);
+    g.fillRect(0, y, tw, h);
     g.fillStyle = 'rgba(30,14,5,0.35)';
-    g.fillRect(0, y, W, 1.5);
+    g.fillRect(0, y, tw, 1.5);
     y += h;
   }
-  for (let i = 0; i < 2600; i++) {
-    const x = rnd() * W, y = rnd() * H, len = 30 + rnd() * 240;
+  const grain = Math.round((2600 * tw * th) / (W * H));
+  for (let i = 0; i < grain; i++) {
+    const x = rnd() * tw, y = rnd() * th, len = 30 + rnd() * 240;
     g.strokeStyle = `rgba(${rnd() < 0.6 ? '45,22,8' : '205,160,110'},${0.04 + rnd() * 0.12})`;
     g.lineWidth = 0.5 + rnd() * 1.4;
     g.beginPath();
@@ -158,11 +163,11 @@ export function table(): HTMLCanvasElement {
     g.bezierCurveTo(x + len * 0.3, y + rnd() * 5 - 2.5, x + len * 0.6, y + rnd() * 5 - 2.5, x + len, y + rnd() * 4 - 2);
     g.stroke();
   }
-  const v = g.createRadialGradient(W * 0.42, H * 0.38, H * 0.2, W * 0.5, H * 0.5, W * 0.75);
+  const v = g.createRadialGradient(pad + W * 0.42, pad + H * 0.38, H * 0.2, pad + W * 0.5, pad + H * 0.5, W * 0.75);
   v.addColorStop(0, 'rgba(255,235,200,0.10)');
   v.addColorStop(1, 'rgba(20,8,0,0.38)');
   g.fillStyle = v;
-  g.fillRect(0, 0, W, H);
+  g.fillRect(0, 0, tw, th);
   return c;
 }
 
@@ -227,9 +232,8 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
   // (each picture is the card and nothing beside it: with a shape it is see-through there, and what would stick out is cut off)
   const final: Project = { ...candleOut(asStraight(asCut(real))), finish: lens }, shaped = !!final.background.shape;
   const mm = 25.4 / final.canvas.dpi;
-  let cardH = Math.round(H * 0.84), cardW = Math.round((cardH * final.canvas.widthPx) / final.canvas.heightPx);
-  if (cardW > W * 0.5) (cardW = Math.round(W * 0.5)), (cardH = Math.round((cardW * final.canvas.heightPx) / final.canvas.widthPx));
-  const cardX = Math.round((W - cardW) / 2), cardY = Math.round((H - cardH) / 2);
+  const { x: cardX, y: cardY, w: cardW, h: cardH } = cardPlace(final.canvas.widthPx, final.canvas.heightPx);
+  const cardArea = boxOf(cardX, cardY, cardW, cardH), handMm = handPx(cardW / final.canvas.widthPx / mm);
   const k = cardW / final.canvas.widthPx; // film px per canvas px
   const benchRight = !!final.desk?.left;
 
@@ -246,7 +250,7 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
     const tapes = o.history.flatMap((p) => allLayers(p).flatMap((l) => (l.kind === 'tape' ? [l.color] : [])));
     const props = await makeProps(eng, final, tapes, RES);
     const hand = handShadow();
-    const wood = table();
+    const wood = table(PAD);
     const pics = new Map<ID, ImageBitmap>();
     for (const id of Object.keys(final.assets)) await getAssetBitmap(id).then((b) => void pics.set(id, b), () => undefined);
 
@@ -364,14 +368,18 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
     const [out, g] = canvasOf(W, H);
     const hands = await filmHands(g, final, cardSkill(final), k / mm);
     const rnd = seeded(1224);
-    const cam: Cam = { x: W / 2, y: H / 2, z: 1 };
-    const wide: Cam = { ...cam };
-    let aim: Cam = { ...cam };
-    /** Come closer the smaller the thing is. */
-    const look = (x: number, y: number, size: number): void => {
-      const z = size < cardH * 0.16 ? 1.45 : size < cardH * 0.34 ? 1.25 : 1.06;
-      aim = { x: Math.min(W - W / 2 / z, Math.max(W / 2 / z, x)), y: Math.min(H - H / 2 / z, Math.max(H / 2 / z, y)), z };
+    // (as the camera stands it already holds a hand at work anywhere on the card: it has seldom to move)
+    const rest = withHand(cardArea, handMm, 'tool');
+    const home = frameFor(cardArea, [rest]);
+    const cam: Cam = { ...home };
+    let aim: Cam = { ...home }, work: Box[] = [];
+    /** A new job: what it works on (with room for the hands), and whether it is worth coming a little closer. */
+    const look = (boxes: Box[], want = 1): void => {
+      work = boxes;
+      aim = frameFor(cardArea, want > 1 ? boxes : [rest, ...boxes], want);
     };
+    const boxAt = (s: Sprite, dx = 0, dy = 0): Box => boxOf(s.x + dx, s.y + dy, s.w, s.h);
+    const layWood = (): void => g.drawImage(wood, -PAD, -PAD, W + 2 * PAD, H + 2 * PAD);
     const shade = (colour: string, blur: number, dx: number, dy: number): void => {
       g.shadowColor = colour;
       g.shadowBlur = blur * cam.z;
@@ -384,13 +392,15 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
       cam.x += (aim.x - cam.x) * 0.3;
       cam.y += (aim.y - cam.y) * 0.3;
       cam.z += (aim.z - cam.z) * 0.3;
+      // (on the way there nothing that is worked on is left outside)
+      if (work.length) Object.assign(cam, holdIn(cam, mustSee(cardArea, work)));
       // the camera and the table were touched: the whole picture sits a hair differently
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.translate(W / 2 + (rnd() - 0.5) * 2.6, H / 2 + (rnd() - 0.5) * 2.6);
       g.rotate((rnd() - 0.5) * 0.0032);
       g.scale(cam.z * 1.008, cam.z * 1.008);
       g.translate(-cam.x, -cam.y);
-      g.drawImage(wood, -4, -4, W + 8, H + 8);
+      layWood();
       paintDesk(desk);
       g.drawImage(deskCanvas, 0, 0, W, H);
       if (!card) return;
@@ -412,7 +422,7 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
       g.fillStyle = flick > 0 ? `rgba(255,244,220,${flick})` : `rgba(20,10,0,${-flick})`;
       g.fillRect(0, 0, W, H);
       await sink.add(out);
-      o.onPose?.(out, frames, label);
+      o.onPose?.(out, frames, label, { view: seenBy(cam), card: cardArea, work });
       frames++;
       o.onProgress?.(Math.min(0.99, frames / planned));
       if (frames % 4 === 0) await new Promise((r) => setTimeout(r, 0));
@@ -577,7 +587,13 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
         g.lineWidth = width;
         g.strokeStyle = style;
         g.beginPath();
-        line.forEach(([x, y], i) => (i ? g.lineTo(x + off, y + off) : g.moveTo(x + off, y + off)));
+        // (a squeezed line rounds its turns: through the middle of each stretch, bent at each corner)
+        line.forEach(([x, y], i) => {
+          if (!i) return g.moveTo(x + off, y + off);
+          const next = line[i + 1];
+          if (next) g.quadraticCurveTo(x + off, y + off, (x + next[0]) / 2 + off, (y + next[1]) / 2 + off);
+          else g.lineTo(x + off, y + off);
+        });
         g.stroke();
       }
       g.restore();
@@ -625,7 +641,7 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
         g.save();
         trace(g, s.rings, b.dx + slide, b.dy);
         g.clip('nonzero');
-        g.drawImage(wood, -4, -4, W + 8, H + 8);
+        layWood();
         g.fillStyle = 'rgba(20,8,0,0.3)';
         g.fillRect(x, y, b.w, b.h);
         g.restore();
@@ -657,10 +673,18 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
       const w = Math.max(170, s.w + 56), h = Math.max(140, s.h + 48);
       const mid = Math.max(w / 2 + 12, cardX / 2);
       const bx = benchRight ? W - mid : mid;
-      const by = Math.min(H - h / 2 - 14, Math.max(h / 2 + 14, H * 0.5 + (s.cy - H / 2) * 0.5));
+      const by = benchY(h, s.h, s.cy, handMm);
       return { dx: bx - s.cx, dy: by - s.cy, w, h };
     };
     const big = (s: Sprite): number => Math.max(s.w, s.h);
+    /** The sheet of a piece, where it lies on the bench. */
+    const sheetBox = (s: Sprite, b: Bench): Box => boxOf(s.cx + b.dx - b.w / 2, s.cy + b.dy - b.h / 2, b.w, b.h);
+    const boxOfWays = (ways: readonly Way[]): Box | null => {
+      const all = ways.flatMap((w) => w.lines[0] ?? []);
+      if (!all.length) return null;
+      const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
+      return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+    };
     /** The sheet must not lie on the spot its letters go to. */
     const clearOf = (s: Sprite, b: Bench): Bench => {
       if (Math.abs(b.dx) >= (b.w + s.w) / 2 || Math.abs(b.dy) >= (b.h + s.h) / 2) return b;
@@ -808,10 +832,8 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
         present.delete(id);
         const bare = await photo();
         const span = (ways: readonly Way[]): void => {
-          const xs = ways.flatMap((w) => w.lines[0].map((p) => p[0])), ys = ways.flatMap((w) => w.lines[0].map((p) => p[1]));
-          if (!xs.length) return;
-          const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
-          look(Math.min(...xs) + w / 2, Math.min(...ys) + h / 2, Math.max(w, h));
+          const at = boxOfWays(ways);
+          if (at) look([withHand(at, handMm, 'tool')], CLOSER);
         };
         span(were);
         // (the desk stays as it is meanwhile: the lettering is not gone from it)
@@ -842,8 +864,7 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
       const side = benchRight ? 1 : -1;
       const all = [...old, ...now];
       if (!all.length) return;
-      const xs = all.map((u) => u.s.cx);
-      look((Math.min(...xs) + Math.max(...xs)) / 2, all[0].s.cy, cardH);
+      look([withHand(union(all.map((u) => boxAt(u.s))), handMm, 'hand')]);
       if (out.length) {
         stale.add(id);
         // a few letters are picked up one by one; with nothing to keep, one sweep of the hand takes the whole word
@@ -1017,11 +1038,9 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
       const s = layer.kind === 'glitter' || layer.kind === 'craft' ? spriteOf(id, after, before) : null;
       let ways = waysOf(layer, after, s);
       if (strokes) ways = ways.slice(beat.from ?? 0, beat.upto);
-      const xs = ways.flatMap((w) => w.lines[0].map((p) => p[0])), ys = ways.flatMap((w) => w.lines[0].map((p) => p[1]));
-      if (xs.length) {
-        const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
-        look(Math.min(...xs) + w / 2, Math.min(...ys) + h / 2, Math.max(w, h));
-      }
+      const at = boxOfWays(ways);
+      // (a sewing hand has only the very ends of its fingers there)
+      if (at) look([withHand(at, handMm, layer.kind === 'craft' && (layer.craft === 'thread' || layer.craft === 'yarn') ? 'hand' : 'tool')], CLOSER);
       const frames = beat.style === 'short' ? 5 : traceFrames(layer, strokes ? ways.length : undefined);
       if (layer.kind === 'text' && layer.written) pen = { tool: layer.written.tool, colour: layer.written.strokes?.[beat.from ?? 0]?.c ?? layer.letterColors[0] ?? '#3a3a3a' };
       laid = layer.kind === 'craft';
@@ -1038,7 +1057,7 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
       const after = await photo();
       const s = spriteOf(layer.id, after, before);
       if (s) {
-        look(s.cx, s.cy, big(s));
+        look([withHand(boxAt(s), handMm, 'hand')]);
         const off = { dx: (benchRight ? 1 : -1) * cardW * 0.55, dy: 90 };
         for (const u of [0.35, 0.62, 0.86]) {
           const p = carryPose(u, off, 54);
@@ -1096,10 +1115,10 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
         if (beat.style === 'full' && whole) {
           if (inLetters(layer)) whole.parts = units.flatMap((u) => u.s.parts);
           const b = clearOf(whole, benchFor(whole));
-          look(whole.cx + b.dx * 0.3, whole.cy + b.dy * 0.3, big(whole));
+          look([withHand(sheetBox(whole, b), handMm, 'cut'), withHand(boxAt(whole), handMm, 'hand')]);
           await layRow(units, { label, after, from: b, quick: false, sheetOf: { s: whole, layer, b } });
         } else {
-          look(W / 2, H / 2, cardH);
+          look(units.map((u) => withHand(boxAt(u.s), handMm, 'hand')));
           await layRow(units, { label, after, from: { dx: from * cardW * 0.45, dy: 60 }, quick: beat.style === 'short' });
         }
         return;
@@ -1114,7 +1133,7 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
       // a sticker in a hurry still comes off its sheet: the same way, with fewer pictures
       const quick = beat.style === 'short';
       if (quick && motion === 'glue') {
-        look(s.cx, s.cy, big(s));
+        look([withHand(boxAt(s), handMm, 'tool')]);
         for (const t of [0.5, 1]) {
           pose(before, before);
           g.save();
@@ -1132,7 +1151,7 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
         return;
       }
       if (quick && motion !== 'sticker') {
-        look(W / 2, H / 2, cardH);
+        look([withHand(union(sprites.map((one) => boxAt(one))), handMm, 'hand')]);
         const off = { dx: from * cardW * 0.8, dy: 40 };
         for (const u of [0.3, 0.55, 0.82]) {
           const p = carryPose(u, off, 40);
@@ -1165,7 +1184,7 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
       };
 
       if (layer.kind === 'glue') {
-        look(s.cx, s.cy, big(s));
+        look([withHand(boxAt(s), handMm, 'tool')]);
         for (const t of [0.2, 0.4, 0.6, 0.8, 1]) {
           // what is squeezed out so far is the card's own glue
           pose(before, before);
@@ -1192,7 +1211,7 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
         const end = (t: number): Pt => [cx + c * len * (t - 0.5), cy + n * len * (t - 0.5)];
         const roll = props.roll(layer.color);
         const size = Math.max(0.6, Math.min(1.1, (wide * 2.2) / 108));
-        look(cx, cy, len);
+        look([withHand(boxAt(s), handMm, 'tool')]);
         /** The hand has the roll by its rim. */
         const rolled = (x: number, y: number): void => hands?.hold([Array.from({ length: 24 }, (_, i): Pt => [x + 50 * size * Math.cos(i * 0.2618), y + 50 * size * Math.sin(i * 0.2618)])]);
         const strip = (t: number): void => {
@@ -1233,7 +1252,8 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
 
       const b = benchFor(s);
       const sticker = 'sticker' in layer && !!layer.sticker;
-      look(s.cx + b.dx, s.cy + b.dy, big(s));
+      // one framing for the whole job, from the sheet to the pressing: the sheet and its scissors, the glue and the spot
+      look([withHand(sheetBox(s, b), handMm, sticker ? 'hand' : 'cut'), withHand(boxAt(s), handMm, 'tool')]);
       for (const slide of quick ? [0] : [260 * from, 60 * from]) {
         pose(before, before);
         sheet(s, layer, b, slide, false, sticker);
@@ -1273,7 +1293,6 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
         await emit(label);
       }
       // the sheet goes away (its offcuts stay on the desk), glue goes on where the piece will lie
-      look(s.cx + b.dx * 0.2, s.cy + b.dy * 0.2, big(s));
       // (a sewn piece gets no glue)
       const dry = sticker || resolveLook(final, layer).glue.type === 'stitched';
       if (!dry)
@@ -1311,7 +1330,7 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
       }
       const s = spriteOf(id, before, after);
       if (!s) return;
-      look(s.cx, s.cy, big(s));
+      look([withHand(boxAt(s), handMm, 'hand')]);
       // a moment of doubt before it comes off
       for (const near of beat.style === 'full' ? [60, 14, 0] : [0]) {
         pose(before, before);
@@ -1327,7 +1346,8 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
       const had = new Set(before.scene.scraps.map((p) => p.key));
       const mine = after.scene.scraps.find((p) => !p.discs && !had.has(p.key));
       const tx = mine ? cardX + (mine.x / mm) * k : W + 140, ty = mine ? cardY + (mine.y / mm) * k : s.cy;
-      look(tx, ty, big(s));
+      // (to the scraps: as far as they are on the table in the picture)
+      if (tx > 0 && tx < W) look([withHand(boxAt(s), handMm, 'hand'), withHand(boxOf(tx - s.w / 2, ty - s.h / 2, s.w, s.h), handMm, 'hand')]);
       for (const [u, lift] of [[0.35, 48], [0.75, 42], [0.97, 10]] as const) {
         const dx = (tx - s.cx) * u, dy = (ty - s.cy) * u;
         pose(before, after);
@@ -1351,7 +1371,7 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
       const after = await photo();
       const a = spriteOf(id, before, bare), b = spriteOf(id, after, bare);
       if (!a || !b) return;
-      look((a.cx + b.cx) / 2, (a.cy + b.cy) / 2, big(b) + Math.hypot(b.cx - a.cx, b.cy - a.cy));
+      look([withHand(boxAt(a), handMm, 'hand'), withHand(boxAt(b), handMm, 'hand')]);
       pose(before, before);
       finger(a.x + a.w * 0.74, a.y + a.h * 0.6);
       await emit(label);
@@ -1488,6 +1508,7 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
     /** To the front or the back the card closes over its fold (the new page is on the leaf); else it opens (the old one is). */
     const turnPage = async (from: Photo, to: Photo, page: PageId): Promise<void> => {
       const closes = page === 'front' || page === 'back';
+      look([]);
       const paper = averageColour((() => {
         const [c, cg] = canvasOf(cardW, cardH);
         cg.drawImage(from.img, 0, 0, cardW, cardH);
@@ -1545,16 +1566,18 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
       if (i === parts.length - 1) break;
       // the page as it ended, seen whole, before it is turned
       ended = await complete();
-      aim = wide;
+      look([]);
       for (let n = 0; n < PAGE_HOLD; n++) {
-        if (n === PAGE_HOLD - 1) Object.assign(cam, wide);
+        if (n === PAGE_HOLD - 1) Object.assign(cam, home);
         pose(ended, ended);
         await emit(`page done ${part.page}`);
       }
     }
     // the finished card stays, seen whole (with whatever was left out of the story but is on the card)
     let last = await complete();
-    aim = wide;
+    // the finished card, a little closer, with the table round it
+    work = [];
+    aim = frameFor(cardArea, [], END_CLOSER, cardArea);
     planned = frames + END_POSES;
     for (let i = 0; i < END_POSES; i++) {
       if (real.crease && i === Math.round(END_POSES / 3)) {
