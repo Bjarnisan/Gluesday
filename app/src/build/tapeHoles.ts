@@ -9,6 +9,7 @@ import { holeRing } from '../holes/shape';
 import { shapeIn } from '../holes/sheetOf';
 import { tapeShape } from '../holes/tapeForm';
 import { sticksOut } from '../model/cardShapes';
+import { groupIndex } from '../model/groups';
 import type { Project, TapeLayer } from '../model/types';
 import { mat3Apply, type Mat3 } from '../render/glkit';
 import { cardEdgeAt } from './cardEdgeAt';
@@ -48,7 +49,7 @@ export function tapeHoles(project: Project, layer: TapeLayer, m: Mat3, torn: Own
 }
 
 /** (what lies under the strip gives its holes their shape) */
-const under = (p: Project, l: TapeLayer): string => JSON.stringify([p.background.paper.type, p.background.paper.thicknessMm ?? '', ...p.layers.slice(0, p.layers.findIndex((v) => v.id === l.id)).filter((v) => v.pokes).map((v) => [v.id, v.visible, v.pokes!.list.length])]);
+const under = (p: Project, l: TapeLayer): string => JSON.stringify([p.background.paper.type, p.background.paper.thicknessMm ?? '', ...p.layers.slice(0, p.layers.findIndex((v) => v.id === l.id)).filter((v) => v.pokes).map((v) => [v.id, groupIndex(p).visible(v), v.pokes!.list.length])]);
 
 /** Takes the inside of `ring` (grid points) out of the field: below nought in it, `mm` for every grid step from its edge. */
 function cut(f: Float32Array, w: number, h: number, ring: readonly (readonly [number, number])[], mm: number): void {

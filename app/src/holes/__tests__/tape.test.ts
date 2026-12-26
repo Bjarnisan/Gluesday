@@ -1,6 +1,6 @@
 /** Tape round holes of version 2: its form follows the sheet below, and in a photo it goes down with that sheet and never through it. */
 import { describe, expect, it } from 'vitest';
-import { createProject, createTapeLayer } from '../../model/factory';
+import { createProject, createShapeLayer, createTapeLayer } from '../../model/factory';
 import type { Poke, PokeTool } from '../../model/pokes';
 import type { TapeKind } from '../../model/types';
 import type { RtMaterial, RtMesh } from '../../raytrace/scene';
@@ -48,6 +48,20 @@ describe('the form of tape round a hole', () => {
     p.pokes = { v: 1, list: [q] };
     p.background = { ...p.background, paper: { ...p.background.paper, thicknessMm: 0.6 } };
     expect(tapeShape(p, l, { ...q }).form.front.pos).not.toEqual(alone.form.front.pos);
+  });
+
+  it('does not follow a piece that is hidden, by itself or by its group', () => {
+    const p = createProject(), l = createTapeLayer(p, 0, 0), piece = createShapeLayer(p, 'circle'), q = poke('awl', 2.2, 31);
+    p.layers = [piece, l];
+    p.pokes = { v: 1, list: [q] };
+    piece.pokes = { v: 1, list: [{ ...q, d: 4 }] };
+    const r = (): number => tapeShape(p, l, { ...q }).form.r, on = r();
+    piece.visible = false;
+    const off = r();
+    expect(off).toBeLessThan(on);
+    piece.visible = true;
+    p.groups = { v: 1, list: [{ id: 'g', name: 'G', visible: false, locked: false }], parent: { [piece.id]: 'g' } };
+    expect(r()).toBe(off);
   });
 
   it('only plastic catches a line of light on its lip', () => {

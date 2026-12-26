@@ -7,6 +7,7 @@
  * the strip itself goes down with the paper (raytrace/shape/pokedTape.ts). Pure and seeded.
  */
 import { fbm2D } from '../geometry/noise';
+import { groupIndex } from '../model/groups';
 import { getPaperType } from '../model/papers';
 import type { Poke } from '../model/pokes';
 import type { Project, TapeKind, TapeLayer } from '../model/types';
@@ -99,8 +100,9 @@ export function tapeShapeOn(q: Poke, kind: TapeKind, under: HoleForm): TapeShape
 export interface TapeShape extends FormShape { form: TapeForm }
 /** The hole that the same push made in the sheet right under the strip: a piece below it, else the card. */
 export function tapeShape(p: Project, l: TapeLayer, q: Poke): TapeShape {
+  const shown = groupIndex(p);
   for (let i = p.layers.findIndex((v) => v.id === l.id) - 1; i >= 0; i--) {
-    const v = p.layers[i], hole = v.kind === 'tape' || v.visible === false ? undefined : v.pokes?.list.find((h) => h.n === q.n && h.f === 2);
+    const v = p.layers[i], hole = v.kind === 'tape' || !shown.visible(v) ? undefined : v.pokes?.list.find((h) => h.n === q.n && h.f === 2);
     if (hole) { const paper = getPaperType(resolveLook(p, v).paper.type); return tapeShapeOn(q, l.tape, asForm(hole, shapeIn(hole, grainOf(paper, 0), sheetOf(paper)))); }
   }
   const card = p.pokes?.list.find((h) => h.n === q.n && h.f === 2), bg = p.background.paper;
