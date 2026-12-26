@@ -3,7 +3,8 @@
  * pure red, green or blue that no ink on office paper or card comes near: measured on a printed chart with a ruler beside it
  * (references/09-print-halftone, inkjet banding photo; one photo), green keeps about a fifth of the paper's light in its own channel
  * and blue about a quarter, and both are far darker than on the screen. Red and yellow lose less. A printer keeps the colours it can
- * print as they are and draws the vivid ones in, so only strong, light colours move here: greys, skin, fur and dark colours do not.
+ * print as they are and draws in only what it cannot reach, so only strong, light colours move here: greys, skin, fur and dark
+ * colours do not.
  *
  * The solids are what the ink lets through in linear light, without the black's own grey (each view adds that: render/shaders/paper.ts
  * inkjetT, raytrace/materials.ts). Changes the picture itself, so every view shows the same.
@@ -24,24 +25,27 @@ export function printsDull(paper: PaperTypeId, mode: PrintModeId): boolean {
   return (m === 'inkjet' || m === 'photo' || m === 'auto') && UNCOATED.has(paper);
 }
 
-const smooth = (a: number, b: number, x: number): number => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
+/** A channel's share of colour, kept as it is up to nine tenths of what the ink reaches, then bent so that it never passes it. */
+const soft = (a: number, most: number): number => (a <= 0.9 * most ? a : 0.9 * most + 0.1 * most * (1 - Math.exp((0.9 * most - a) / (0.1 * most))));
 
 /** One colour, linear 0..1, as the printer gets it onto the paper. */
 export function inkColour(r: number, g: number, b: number): [number, number, number] {
   const hi = Math.max(r, g, b), lo = Math.min(r, g, b);
-  // how far out of reach: how pure the colour is, and how light (a deep dark red is inside what inks can do)
-  const k = hi > 0 ? smooth(0.4, 1, (hi - lo) / hi) * smooth(0.03, 0.45, hi) : 0;
-  if (k <= 0) return [r, g, b];
-  // between white, the nearest two solids and black, in the shares the colour has of each (so greys stay as they are)
-  const mid = r + g + b - hi - lo;
+  if (hi - lo <= 0) return [r, g, b];
+  // the ink's own colour of this hue, between the two solids next to it
   const one = hi === r ? RED : hi === g ? GREEN : BLUE;
   const two = lo === b ? YELLOW : lo === r ? CYAN : MAGENTA;
-  const c = [r, g, b], out: [number, number, number] = [0, 0, 0];
-  for (let i = 0; i < 3; i++) out[i] = c[i] + k * (lo + (mid - lo) * two[i] + (hi - mid) * one[i] - c[i]);
-  return out;
+  const part = (r + g + b - hi - 2 * lo) / (hi - lo);
+  const c = [r, g, b], most = [0, 0, 0], kept = [0, 0, 0];
+  // how much of the colour is out of reach (over the paper that still shows through the grey of it)
+  let lost = 0;
+  for (let i = 0; i < 3; i++) {
+    most[i] = (1 - lo) * (one[i] + (two[i] - one[i]) * part);
+    kept[i] = soft(c[i] - lo, most[i]);
+    if (c[i] > lo) lost = Math.max(lost, 1 - kept[i] / (c[i] - lo));
+  }
+  // where much is lost, the ink that stands in brings its own other colours with it: a printed green is bluish, not only darker
+  return [lo + Math.max(kept[0], lost * most[0]), lo + Math.max(kept[1], lost * most[1]), lo + Math.max(kept[2], lost * most[2])];
 }
 
 const TO_LIN = Float32Array.from({ length: 256 }, (_, v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));

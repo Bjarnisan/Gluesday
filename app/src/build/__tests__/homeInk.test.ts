@@ -10,7 +10,7 @@ const lum = (c: readonly number[]): number => 0.2126 * c[0] + 0.7152 * c[1] + 0.
 
 describe('the colours of a home printer on uncoated paper', () => {
   it('keeps greys, white, black and mild or deep colours as they are', () => {
-    for (const c of [[0, 0, 0], [1, 1, 1], [0.2, 0.2, 0.2], [0.55, 0.4, 0.3], [0.2, 0.25, 0.3], [0.03, 0.002, 0.002]] as const) {
+    for (const c of [[0, 0, 0], [1, 1, 1], [0.2, 0.2, 0.2], [0.55, 0.4, 0.3], [0.2, 0.25, 0.3], [0.03, 0.002, 0.002], [0.012, 0.076, 0.35], [0.5, 0.03, 0.03]] as const) {
       const o = inkColour(c[0], c[1], c[2]);
       for (let i = 0; i < 3; i++) expect(Math.abs(o[i] - c[i])).toBeLessThan(0.012);
     }
@@ -23,17 +23,21 @@ describe('the colours of a home printer on uncoated paper', () => {
     expect(blue[2]).toBeCloseTo(0.32, 2);
     expect(lum(green) / lum([0, 1, 0])).toBeLessThan(0.3);
     const yellow = inkColour(1, 1, 0);
-    expect(yellow[0]).toBeCloseTo(1, 5);
+    expect(yellow[0]).toBeGreaterThan(0.94);
     expect(yellow[1]).toBeGreaterThan(0.8);
   });
 
   it('never steps: a ramp from grey to a pure colour moves smoothly', () => {
     for (const end of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 0.6, 0]] as const) {
-      let was = inkColour(0.5, 0.5, 0.5);
+      let was = inkColour(0.5, 0.5, 0.5), high = 0;
       for (let t = 0.02; t <= 1.0001; t += 0.02) {
         const c = end.map((e) => 0.5 + (e - 0.5) * t), now = inkColour(c[0], c[1], c[2]);
         for (let i = 0; i < 3; i++) expect(Math.abs(now[i] - was[i])).toBeLessThan(0.05);
         was = now;
+        // (the strongest channel of the colour asked for never falls as it is asked for more strongly)
+        const top = end.indexOf(1);
+        expect(now[top]).toBeGreaterThan(high - 0.02);
+        high = now[top];
       }
     }
   });
