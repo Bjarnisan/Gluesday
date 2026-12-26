@@ -199,7 +199,9 @@ export function pressOver(w: number, h: number, cell: number, ox: number, oy: nu
         thick[q] = v[k];
         // (a thread that hung over a step is pressed down onto what is under it)
         base[q] = G[k];
-        gap[q] = Math.max(0, over[k] - pad);
+        // (what the views rest the paper on: the glue where it reaches the piece, never over air, where the paper's own drape
+        // says how it lies; not 0, or the roll beside the piece would lift it)
+        gap[q] = Math.max(0.01, Math.min(v[k], over[k] - pad));
       } else if (add[k] > 0) {
         if (!(was[k] > 0)) base[q] = G[k];
         thick[q] += add[k];

@@ -44,7 +44,7 @@ The hands (owner, on the review page, 26 Dec 16:48, about "Hands that make the c
 | `team/next-stand-shape` | Done 26 Dec, in the next round: a new heart, circle, oval or bauble card has a flat foot and stands; saved PNG, JPEG and PDF show the next page through a hole; dark specks gone. Left: a burnt hole is not in the two print files at all |
 | `team/next-hand-films` | Running since 26 Dec: the films with hands again, with the thumb underneath (hands approved 26 Dec) |
 | `team/next-watch-real` | Running since 26 Dec: videos of real paper (a fold opening, a corner lifting, glitter on wet glue, burning edges, light on foil), measured beside ours, and the worst difference mended |
-| `team/next-glue-edge` | Running since 26 Dec: hot glue with a piece pressed on it near or across an edge (GLU-168) |
+| `team/next-glue-edge` | Done 26 Dec, on its branch: a piece laid on hot glue near or across an edge is pressed onto it and the bead beside it stays the same, for new glue (GLU-168). For the owner to judge |
 | `team/next-corners` | Running since 26 Dec: knocked and bent corners in Standard and stronger in 3D paper, compared with real worn corners (CUT-211) |
 | `team/next-best-photo` | Running since 26 Dec: a clearly better photo in 5 to 10 minutes (RND-186) |
 | `team/next-put-back` | Running since 26 Dec: a torn or crumpled piece put back in For keeps shows its damage (DOC-177, DOC-178) |
@@ -98,7 +98,7 @@ In order: what makes the finished card look more real, then faults, then ease of
 |---|---|---|---|
 | A new blind test (white paper, torn edges, whole cards). Round 2 of the guessing game needs better pictures. Needs this computer and the real photos. | scripts, review page | middle | The list of what still gives our cards away |
 | The quick hot glue and the slow one differ at Daycare (GLU-164, target 0.9 at every level). 26 Dec on `team/next-glue-paper`: 0.92 at the three levels above it, Daycare 0.86 (was 0.78). Left: Daycare's dots and dabs. | glue/sim/joint/falls.ts, quickMatch.test.ts | small | The photo shows what was seen while working |
-| Glue with a piece on it, near or across an edge, keeps the older bead (GLU-168); the press knows level paper only. | glue/hotSim/press.ts, over.ts | large | Pieces glued across pieces look right |
+| Done 26 Dec (team/next-glue-edge): glue with a piece on it, near or across an edge, is the same bead with the squeezed-out glue beside the piece (GLU-168); glue saved before keeps the older bead. | glue/hotSim/pressOver.ts | large | Pieces glued across pieces look right |
 | Knocked corners and bends are not in Standard, and the bends are faint in 3D paper (CUT-211). Off-square corners are done (CUT-222). | three/scene3d | middle | Less "too perfect" (a guessing-game reason) |
 | The better ray traced picture is not yet clearly better (RND-186). "Can you up the ray tracing quality. I'd rather spend 5-10 minutes to get something a lot better". | raytrace/photo | large | A final picture worth the wait |
 | Knocked corners were not yet compared with real worn corners (CUT-211). | three | small | Corners as worn ones are |

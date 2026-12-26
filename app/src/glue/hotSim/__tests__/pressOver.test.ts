@@ -87,9 +87,10 @@ describe('a piece laid on glue that runs over an edge', () => {
   it('bridges a high step: air where the gap is higher than the glue', () => {
     // (a piece on foam pads and the bare card beside it, the piece above laid from one to the other)
     const r = lay([rect(30, 0, 50, 30, 0.3, 2)], [rect(44, 9, 58, 22)], 0.5);
-    let air = 0;
-    for (let k = 0; k < r.n; k++) if (r.g.under.mask[k] && r.T[k] > 0 && r.g.under.gap[k] - r.T[k] > 0.5) air++;
-    expect(air).toBeGreaterThan(20);
+    // (over the lowest ground under it the piece is higher than any glue there: gapHigh is its underside there)
+    let thickest = 0;
+    for (let k = 0; k < r.n; k++) if (r.g.under.mask[k] && r.o.ground[k] === 0) thickest = Math.max(thickest, r.T[k]);
+    expect(r.g.rests[0]!.gapHigh - thickest).toBeGreaterThan(0.5);
     expect(Math.abs((r.g.volumeOut + r.g.spared) / r.g.volumeIn - 1)).toBeLessThan(1e-4);
   });
 
