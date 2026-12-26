@@ -17,7 +17,7 @@ export interface Dented<C> {
 }
 
 /** The mesh along a ridge, mm. */
-const FINE_MM = 0.4;
+export const FINE_MM = 0.4;
 
 /** The dents a sheet has (or none), with its creases added. `marks`: sheet mm with y down. */
 export function withMarks<C>(own: Dented<C> | null | undefined, marks: PinchShape | null | undefined): Dented<C | null> | null | undefined {
