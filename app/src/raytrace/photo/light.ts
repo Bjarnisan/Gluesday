@@ -64,10 +64,10 @@ const PLACE: Record<LightKind | 'flash', { near: number; far: number; size: numb
  * at 40 cm, a fireplace across the rug. The fall-off of the light put it 4 to 9 m away then (FALL_OFF_OTHER; 1 to 3 m now), and with the size that goes with the Light tab's softness it was a point there, 1.1 degrees:
  * every shadow beside a piece was one flat dark tone with an edge narrower than a dot. By a window the same edge fades over 1 to 2 mm. (Measured with the letters of one card, 25 Dec: neither the
  * noise filter nor the curve nor how high the lamp hangs changes that edge, only this.) HARDER: how much smaller at the hardest; a window 0.7.
- * low: a lamp on the table beside the card shines on it from about 24 to 34 degrees (the shade 35 to 45 cm up, 65 to 80 cm away), so a shadow is up to twice as wide as its piece stands
+ * low: a lamp on the table beside the card shines on it from about 23 to 26 degrees (the shade some 35 cm up, 80 cm away; 26 to 31 before), so a shadow is up to twice as wide as its piece stands
  * high. It hung at 36 to 42 in every shot, for that is where the Light tab has it, and all shadows were narrow.
  */
-const LOOKS: Partial<Record<LightKind | 'flash', { half: number; tall: number; low?: number }>> = { lamp: { half: 0.2, tall: 0.8, low: 24 }, candle: { half: 0.017, tall: 2.4 }, fire: { half: 0.2, tall: 0.6 } };
+const LOOKS: Partial<Record<LightKind | 'flash', { half: number; tall: number; low?: number }>> = { lamp: { half: 0.21, tall: 0.8, low: 22 }, candle: { half: 0.017, tall: 2.4 }, fire: { half: 0.2, tall: 0.6 } };
 const HARDER = 0.5;
 
 /** In a shot the tree lights are a tree in the room: how far off, half as wide as it is, how much taller than wide. (As far as the rig goes they are one bulb: that made a second hard shadow.) */
@@ -259,7 +259,7 @@ export function placeLamps(rig: RigGpu, mid: V3, asked: ShotLight = { high: 1, l
       return;
     }
     const k = PLACE[l.kind], looks = shot.hard !== undefined ? LOOKS[l.kind] : undefined, az = Math.atan2(l.dir[1], l.dir[0]), set = (Math.asin(clamp(l.dir[2], 0.05, 1)) * 180) / Math.PI;
-    const height = shot.steep ?? shot.high * (1 - hard), el = ((l.kind === 'flash' ? set : l.kind === 'window' && !wall ? windowHeight(set, height) : looks?.low && !wall ? Math.min(set, looks.low + Math.max(0, set - looks.low) * (0.1 + 0.3 * height)) : lowered(set, wall ? 0 : height)) * Math.PI) / 180;
+    const height = shot.steep ?? shot.high * (1 - hard), el = ((l.kind === 'flash' ? set : l.kind === 'window' && !wall ? windowHeight(set, height) : looks?.low && !wall ? Math.min(set, looks.low + Math.max(0, set - looks.low) * (0.04 + 0.08 * height)) : lowered(set, wall ? 0 : height)) * Math.PI) / 180;
     const p = rig.pos.subarray(4 * i, 4 * i + 4);
     const far = p[3] > 0.5 ? Math.hypot(p[0] - mid[0], p[1] - mid[1], p[2] - mid[2]) : 1e9;
     const to: V3 = [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)];

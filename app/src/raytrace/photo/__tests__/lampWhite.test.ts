@@ -6,7 +6,7 @@ import { presetLighting } from '../../../model/scene';
 import { computeLight } from '../../../render/light';
 import type { V3 } from '../../scene';
 import { ANGLES } from '../camera';
-import { casual, lightOf, whiteOf } from '../casual';
+import { casual, lightOf, warmLit, whiteOf } from '../casual';
 import { keptWarmth, placeLamps, whiteAt, type Placed } from '../light';
 import { addSecond } from '../places/second';
 import { aimByLamp, evened, PAPER, WHITE_LAMP, whiteOnPages } from '../standingWhite';
@@ -61,6 +61,25 @@ describe('white card by lamp', () => {
       // (asked for the same it came out too red)
       expect(lies[0] * PAPER.UP_BY_LAMP[0]).toBeGreaterThan(WHITE_LAMP[0][1]);
     }
+  });
+
+  it('a window that was given the colour of a lamp is balanced as a lamp is, a window of daylight is not', () => {
+    const key = (light: string, kelvin?: number): V3 => {
+      const p = createProject();
+      p.id = 'card 1';
+      p.lighting = presetLighting(light);
+      if (kelvin) p.lighting.rig!.key.kelvin = kelvin;
+      const rig = computeLight(p, { cardThickMm: 0.3 }).rig!, warm = keptWarmth(rig);
+      return [0, 1, 2].map((c) => rig.col[c] * warm[c]) as V3;
+    };
+    for (const k of [7500, 6000, 5000, 4500]) expect(warmLit(key('daylight-window', k))).toBe(false);
+    for (const k of [3500, 3000, 2800, 2500]) expect(warmLit(key('daylight-window', k))).toBe(true);
+    expect(warmLit(key('snowy-day'))).toBe(false);
+    expect(warmLit(key('warm-evening'))).toBe(true);
+    // and white paper by such a window is asked for as by a lamp: a little warm
+    const { aim } = aimByLamp(key('daylight-window', 3000), [0, 0]);
+    expect(aim[2]).toBeGreaterThan(WHITE_LAMP[1][0]);
+    expect(aim[2]).toBeLessThan(0.9);
   });
 
   it('a flame leaves the paper warmer than a lamp shade does', () => {

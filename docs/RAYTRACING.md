@@ -409,13 +409,16 @@ with the processor almost fully taken by other programs; they have not been repe
   **White paper by lamp** (`standingWhite.ts` `aimByLamp`). The camera takes the whole colour of the lamp away and leaves white paper a little warm: red/green 1.03 and blue/green 0.88 under a
   lamp shade, 1.05 and 0.80 by a flame (with less red it looked green). In real photos of white paper by lamp that look white it is 1.00 to 1.08 and 0.82 to 0.91. Before, 30 % of the lamp's colour stayed on top of what the
   camera missed, and white paper came out at 1.24 to 1.44 and 0.60 to 0.68: beige, and outside the owner's limits (0.94 to 1.08, 0.70 to 1.05), which were only checked on what the camera missed.
+  **By the colour, not the name** (`casual.ts` `warmLit`): a window that was given the colour of a lamp (3500 K and lower; 4000 K and up are still daylight) is balanced in this way too. Balanced as daylight, the camera
+  took away the lamp's colour and left the blue that its own balance had given the room: white paper came out at blue/green 0.97 to 1.05, bluish; a real photo by such a light has 0.88. Now 0.72 to 0.90.
   Without a shot number (`take: null`) the 30 % are still there. And in the evening it does not make
   the card as bright as by day (`EVENING`, 0.42 to 0.5 stops less with a lamp, candles or a fire as the main light; a dark card loses a third of that,
   or dark letters on it would be lost). The card's own Exposure comes on top (`exposureOf`); before, a photo ignored it.
 - **Shadows by lamp** (`light.ts` `LOOKS`). They were narrow, flat and had an edge as sharp as a knife. Measured with the letters of one card before anything was changed: without the noise filter
   (500 samples) the shadow is as wide and as deep, so it is not the filter; more light from the room (4 to 20 %) makes it paler, not wider; the curve does not touch its width. It was the lamp: the
   fall-off of the light put it 4 to 9 m away then, where it was a point (1.1 degrees; a real shade beside a card is some 10), and it hung at 36 to 42 degrees in every shot. Now it is as large as it
-  looks from the card (half as wide as 0.1 to 0.2 of the way to it) and shines from 24 to 34 degrees. A flame stays small, so by candle shadows keep their edge, as they do.
+  looks from the card (half as wide as 0.1 to 0.2 of the way to it) and shines from 23 to 26 degrees (24 to 34 until 26 Dec: beside lifted pieces shadows were 0.9 mm wide in the middle, real ones 2.1), and the room gives a
+  little more in the hardest shots. That widens them by a tenth to a fifth, not to the real 2.1 mm: a lamp at 14 to 20 degrees gave about two fifths, but the test `lampSize.test.ts` holds the lamp above 22 degrees.
 - **Light from shot to shot** (`casual.ts` `lightOf`, `ShotLight` in `light.ts`). A card's first shot is a window with its room (`hard` 0.35 to 0.6, 20 to 28 % of the light from the room, as low as before: about 80 % of the
   relief that a bare lamp gave on white card). The others get 10 to 50 % from the room by day, 21 % in the middle and less where the light is hard (`ROOM_LEAST`, `roomOf`); by lamp
   it may be less. Measured in 16 real photos of paper (and two tables) in clear direct light with a hard shadow, spots set by hand, light in the shadow against light beside it in the
@@ -443,6 +446,8 @@ with the processor almost fully taken by other programs; they have not been repe
   filter follows a page that is bent and seen from the side (`SLOPE_WGSL`): a neighbour had to be as high to 0.05 mm, which there not even the next dot is, so the back of a card that stands kept all its specks.
 - **Shine.** Light above white paper was cut off at 1.7 times paper, and in strong colours at once. It now goes on (`roll`, `PAST`), and the last few steps up to white are laid out stop by stop
   (`high`): silver foil went from 8.3 to 4.0 % flat white, the red in gold from 14 to 10 % by a window. White paper is below `HIGH` and is the same to the dot. Glints of glitter still go white, as they do in photos.
+- **Yellow and orange** (`WARM`). Real photos show them brighter than ours did, so the photo's camera lifts strong warm colours a little more. It goes by the colour (much red, hardly any blue), so white, grey, red,
+  green and blue do not move.
 - **Camera** (`camera.ts`). Four ready angles. The distance follows from the card, and the camera stands on the side the light comes
   from, so that it falls across the card (against a low window the table glares and colours go pale). `bright` is the exposure: the
   brightest part of a white card is about 245 of 255 and nothing is clipped, as a phone does it with a white subject. The shoulder of the
@@ -466,7 +471,7 @@ with the processor almost fully taken by other programs; they have not been repe
   the filter (`denoiseWgsl(quality, true)`). Every other scene keeps the first one. Open pores and single fibres (`pore`, as in the oak) are
   drawn up to 0.4 mm to a texel: they are what is sharp about this wood; without them it looks out of focus beside the card.
 - **The oak from close by** (`wood.ts`, `NEAR`). Below about 0.1 mm of table to a pixel the streaks give way to what they are made of: pores in rows
-  where a year begins, each a chain of cells, nearly black with a pale lip; a thin line where a year ends; small pale flecks; calm wood between. From
+  where a year begins, each a chain of cells, brown with a pale lip (nearly black and wider until 26 Dec, which read as holes); a thin line where a year ends; small pale flecks; calm wood between. From
   further off the table looks as it did, but it is not identical: in three photos on oak (480 x 640) 4 to 10 pixels differ by one step of 255 from
   those before this was added. Nobody sees it; it is known and accepted. The old version gives 0 against itself, so it is not noise of the
   comparison. Likely cause, not proven: the driver rounds a longer shader differently. Mat, felt and "nothing" are identical.

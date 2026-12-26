@@ -16,6 +16,8 @@ export const CALM = [0.45, 0.22] as const;
  * highlights. In real close-ups of crumpled foil (references 08, 18) 6 to 20 % is at 248 and up, but only 1 to 2 % is flat white; here it was 8 %. White paper stays below HIGH and is not touched.
  */
 export const HIGH = 0.97, MOST = 1.5;
+/** So much more light for bright, pure orange and yellow (the shader, developed()). */
+export const WARM = 0.11;
 /** The same as `high` in the shader. */
 export const high = (v: number): number => { const r = 1 - HIGH, o = Math.max(0, v - HIGH); return Math.min(1, Math.min(v, HIGH) + (r * Math.log(1 + o / r)) / Math.log(1 + MOST / r)); };
 
@@ -154,6 +156,7 @@ const PAST = 0.2535;
 fn roll(y: f32) -> f32 { return curve(min(y, 1.0)) / curve(FULL) + PAST * max(0.0, y - 1.0); }
 fn high(v: vec3f) -> vec3f { let r = 1.0 - ${HIGH}; let o = max(v - ${HIGH}, vec3f(0.0)); return min(vec3f(1.0), min(v, vec3f(${HIGH})) + r * log(1.0 + o / r) / log(1.0 + ${MOST} / r)); }
 const STRONG = 0.1;
+const WARM = ${WARM};
 const PIVOT = ${PIVOT};
 fn dither(p: vec2u) -> f32 { var x = (p.x * 0x9e3779b1u) ^ (p.y * 0x85ebca77u); x ^= x >> 15u; x *= 0x2c1b3c6du; x ^= x >> 12u; x *= 0x297a2d39u; x ^= x >> 15u; return f32(x) * 2.3283064365386963e-10 - 0.5; }
 /** What the camera makes of the light at a dot. */
@@ -164,7 +167,10 @@ fn developed(at: vec2i) -> vec3f {
   let own = c / V0.lamp.rgb;
   let shift = dot(V0.drift.xy, e) + V0.drift.z * dot(e, e); c *= vec3f(1.0 + shift, 1.0, 1.0 - shift);   // (0 in the middle, where white was balanced)
   let k = smoothstep(0.3, 0.75, 1.0 - min(own.r, min(own.g, own.b)) / max(max(own.r, own.g), max(own.b, 1e-6)));
-  c *= 1.0 + STRONG * k; let top = max(max(c.r, c.g), max(c.b, 1e-6));
+  // bright orange and yellow paper reach the top of the sensor in real photos (red at 250 to 255) and here stopped short: a little more light for them, and for nothing else (not red, not wood or kraft paper,
+  // which are darker or not as pure)
+  let warm = select(0.0, k * smoothstep(0.1, 0.22, own.g / max(own.r, 1e-6)) * (1.0 - smoothstep(1.05, 1.25, own.g / max(own.r, 1e-6))) * smoothstep(0.76, 0.9, 1.0 - own.b / max(own.r, 1e-6)) * smoothstep(0.45, 0.75, own.r), V0.drift.w > 0.5);
+  c *= 1.0 + STRONG * k + WARM * warm; let top = max(max(c.r, c.g), max(c.b, 1e-6));
   let up = mix(vec4f(roll(c.r), roll(c.g), roll(c.b), roll(top)), vec4f(straight(c.r), straight(c.g), straight(c.b), straight(top)), k);
   c = clamp(mix(c * up.w / top, up.rgb, 0.35 - 0.2 * k), vec3f(0.0), vec3f(60.0));
   // a breath more depth in the darks, as any camera's curve has (in a shot half as much)
