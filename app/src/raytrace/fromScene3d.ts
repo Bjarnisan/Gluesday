@@ -471,7 +471,8 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     const under = own && fire && !o.otherSide && overSide(byFire(ms[1], fire, THROUGH_MM)[1], own.film, own.at);
     if (under) out.push({ ...under, material: add({ color: [1, 1, 1], texture: tex(own.film.tex), transmit: 0, thicknessMm: 0.01, roughness: 0.8, f0: 0, tooth: 0, film: { crop: own.film.crop, shadow: false } }) });
     if (burnt?.indices.length) out.push({ ...burnt, material: char });
-    if (edge?.felt) out.push({ ...left(edge.felt), material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color, 0.02)) }) });
+    if (edge?.felt) out.push({ ...left(edge.felt), material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color, 0.07)) }) });
+    if (edge?.broken) out.push({ ...left(edge.broken), material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color, 0.07)) }) });
     if (edge?.ripped) out.push({ ...left(edge.ripped), material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color)) }) });
     if (edge?.hairs) out.push({ ...(own ? unmarked(left(edge.hairs), own.film, own.at) : left(edge.hairs)), material: add({ ...look.wall, thicknessMm: FIBRE_MM, ...(m.cut === 'torn' ? { color: feltColour(paleFibres(look.wall.color)) } : {}) }) });
     tag();

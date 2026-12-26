@@ -28,6 +28,8 @@ export interface EdgeLook {
   /** ... or as wide as the band is at this uv (a tear with two lines), on its slope of a sheet `thick` mm. */
   tear?: { gap: (u: number, v: number) => number; thick: number };
   seed: number;
+  /** What the tool did to the side of a thick sheet (look.ts). Absent: a thin sheet, or a clean cut. */
+  broke?: EdgeBreak;
   /** How far the fibres rise and fall as they run (1 = as of a blade), and shreds per square mm of torn band. */
   lie?: number;
   shreds?: number;
@@ -37,9 +39,29 @@ export interface EdgeLook {
   part?: { look: EdgeLook; share: (u: number, v: number) => number };
 }
 
+/**
+ * The side of a thick sheet as a tool leaves it. From the face the blade first presses the fibres over into a round shoulder, down to `at` of
+ * the thickness; below that the card gives way and breaks, in the thin layers it was made in. Everything stands outwards only.
+ */
+export interface EdgeBreak {
+  at: number;
+  /** How far the broken part stands out, and the scores a blade drags down the side, mm. */
+  out: number;
+  streak: number;
+  /** 0..1: how round the pressed shoulder is. */
+  shoulder: number;
+  /** Fibres that stick out of the break, per mm of edge, and their mean length, mm. */
+  hairs: number;
+  hairMm: number;
+  thick: number;
+}
+
 /** Along the edge and through the sheet. */
 const STEP_MM = 0.07;
 const ROWS = [0, 0.12, 0.35, 0.62, 0.86, 1];
+// (with a break: 0..1 is the shoulder, 1..2 the broken part below it)
+const BROKE_STEP = 0.045;
+const BROKE_ROWS = [0, 0.14, 0.36, 0.66, 1, 1.13, 1.27, 1.41, 1.55, 1.7, 1.85, 2];
 
 /** Triangles being gathered. */
 export class Soup {
@@ -93,6 +115,8 @@ export interface EdgeBody {
   felt: RtMesh | null;
   /** The loose fibres of `part`, which have the colour of torn ones. */
   ripped: RtMesh | null;
+  /** Those that stick out of the break of a thick side, a little paler than the face. */
+  broken: RtMesh | null;
 }
 /** Columns between two stops of edgeSteps(). */
 const STOP = 500;
@@ -103,7 +127,7 @@ export const edgeBody = (wall: RtMesh, o: EdgeLook, frays?: (nx: number, ny: num
 /** edgeBody() in small parts. */
 export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: number) => number = () => 1): Generator<void, EdgeBody> {
   const { positions: P, normals: N, uvs: T, indices } = wall;
-  const side = new Soup(), hairs = new Soup(), felt = new Soup(), ripped = new Soup(), rnd = mulberry32(o.seed), far = mulberry32(o.seed ^ 0x77), near = mulberry32(o.seed ^ 0x9d1);
+  const side = new Soup(), hairs = new Soup(), felt = new Soup(), ripped = new Soup(), broken = new Soup(), br = o.broke, stuck = mulberry32(o.seed ^ 0x5c3), rnd = mulberry32(o.seed), far = mulberry32(o.seed ^ 0x77), near = mulberry32(o.seed ^ 0x9d1);
   const firsts: number[] = [];
   for (let k = 0; k < indices.length; k += 6) firsts.push(Math.min(indices[k], indices[k + 1], indices[k + 2]));
   // where two edges meet at an angle nothing may stand out, or the corner would gape
@@ -118,7 +142,8 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
     const l = at.get(name(v))!;
     return l.length !== 2 || N[3 * l[0]] * N[3 * l[1]] + N[3 * l[0] + 1] * N[3 * l[1] + 1] + N[3 * l[0] + 2] * N[3 * l[1] + 2] < 0.995;
   };
-  const rows = ROWS.length;
+  const levels = br ? BROKE_ROWS : ROWS, rows = levels.length;
+  let snapped = stuck();
   let owed = rnd(), awaited = far(), pulled = near(), strewn = 0, done = 0, grown = 0;
   for (const q of firsts) {
     const a = 3 * q, b = 3 * (q + 1), c = 3 * (q + 2), d = 3 * (q + 3);
@@ -135,6 +160,25 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
       return atShare;
     };
     const blend = (key: 'bulge' | 'rough' | 'burr', w: number): number => (w ? o[key] + (part!.look[key] - o[key]) * w : o[key]);
+    const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    /** How deep the blade got at a place, as a share of the thickness, before the card broke. */
+    const depth = (f: number): number => (br ? Math.min(0.85, Math.max(0.15, br.at + 0.3 * fbm2D(mix(b, c, 0, f), mix(b, c, 1, f), o.seed ^ 0x6b1, 1.6, 2))) : 0);
+    /** A row of the mesh at a place: how far through the sheet it lies. */
+    const through = (f: number, v: number): number => (br ? (v <= 1 ? v * depth(f) : depth(f) + (v - 1) * (1 - depth(f))) : v);
+    /** What the tool did to the side there, mm outwards: nothing at either rim. */
+    const tool = (f: number, s: number, x: number, y: number, nx: number, ny: number): number => {
+      const q = y * nx - x * ny, z = s * br!.thick, at = depth(f);
+      // (the old wall leans from the rim of the face out to the outline: rounded, the shoulder stands out from that slope)
+      const lean = Math.max(0, (x - mix(a, d, 0, f)) * nx + (y - mix(a, d, 1, f)) * ny);
+      const round = br!.shoulder * lean * Math.max(0, Math.sin((Math.PI / 2) * Math.min(1, s / at)) - s);
+      const low = smooth(at - 0.06, at + 0.08, s) * (1 - smooth(0.9, 1, s));
+      // layers: ledges that run along the side for a millimetre or so, and the grain of the break
+      const ledge = fbm2D(q * 0.07, z, o.seed ^ 0x2a7, 0.06, 1), grain = fbm2D(q, z * 0.35, o.seed ^ 0x38d, 0.11, 2);
+      // here and there a shred hangs on
+      const flap = 1 + 2.5 * Math.max(0, fbm2D(x, y, o.seed ^ 0x49f, 2.2, 1) - 0.3);
+      const score = br!.streak * Math.max(0, 0.3 + fbm2D(q, z * 0.04, o.seed ^ 0x517, 0.08, 1)) * Math.sin(Math.PI * Math.min(1, Math.max(0, s)));
+      return round + score + br!.out * low * flap * Math.max(0, 0.4 + 0.7 * ledge + 0.9 * grain);
+    };
     /** Place f along, s through; out: position, direction outwards. */
     const where = (f: number, s: number, out: number[]): void => {
       const x = mix(b, c, 0, f), y = mix(b, c, 1, f);
@@ -149,7 +193,7 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
       const round = Math.sqrt(Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, s)))));
       const big = fbm2D(x, y, o.seed, 1.1, 2), small = fbm2D(x + 0.31 * s, y - 0.23 * s, o.seed ^ 0x51, 0.24, 2);
       const w = shareAt(f);
-      const e = k * round * Math.max(0, blend('bulge', w) + blend('rough', w) * (0.7 * big + 0.75 * small + 0.25));
+      const e = k * (round * Math.max(0, blend('bulge', w) + blend('rough', w) * (0.7 * big + 0.75 * small + 0.25)) + (br && w < 1 ? (1 - w) * tool(f, s, x, y, nx, ny) : 0));
       const up = k * blend('burr', w) * Math.max(0, 0.35 + big + 0.4 * small) * Math.max(0, 1 - Math.abs(s - 0.12) / 0.14) * (s > 0 ? 1 : 0);
       out[0] = mix(a, d, 0, f) * (1 - s) + x * s + nx * e;
       out[1] = mix(a, d, 1, f) * (1 - s) + y * s + ny * e;
@@ -157,7 +201,7 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
       out[3] = nx;
       out[4] = ny;
     };
-    const cols = Math.max(1, Math.ceil(len / STEP_MM));
+    const cols = Math.max(1, Math.ceil(len / (br ? BROKE_STEP : STEP_MM))), dv = br ? 0.04 : 0.06;
     if ((done += cols) > STOP || hairs.p.length + felt.p.length + ripped.p.length - grown > STOP * 60) {
       done = 0;
       grown = hairs.p.length + felt.p.length + ripped.p.length;
@@ -167,12 +211,12 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
     const turned = (P[d + 1] - P[a + 1]) * (P[b + 2] - P[a + 2]) * N[a] - (P[d] - P[a]) * (P[b + 2] - P[a + 2]) * N[a + 1] < 0;
     const m = [0, 0, 0, 0, 0], l0 = m.slice(), l1 = m.slice(), u0 = m.slice(), u1 = m.slice();
     for (let i = 0; i <= cols; i++) for (let r = 0; r < rows; r++) {
-      const f = i / cols, s = ROWS[r];
+      const f = i / cols, s = through(f, levels[r]);
       where(f, s, m);
       where(f - h, s, l0);
       where(f + h, s, l1);
-      where(f, Math.max(0, s - 0.06), u0);
-      where(f, Math.min(1, s + 0.06), u1);
+      where(f, Math.max(0, s - dv), u0);
+      where(f, Math.min(1, s + dv), u1);
       const tx = l1[0] - l0[0], ty = l1[1] - l0[1], tz = l1[2] - l0[2], vx = u1[0] - u0[0], vy = u1[1] - u0[1], vz = u1[2] - u0[2];
       let nx = ty * vz - tz * vy, ny = tz * vx - tx * vz, nz = tx * vy - ty * vx;
       // (one turn for the whole edge: the inner flank of a burr looks back over the face)
@@ -207,6 +251,13 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
         const ca = Math.cos(turn), sa = Math.sin(turn);
         hair(torn ? ripped : hairs, m[0] - m[3] * back, m[1] - m[4] * back, (L.tear && back > 0 ? mix(a, d, 2, 0.5) + L.tear.thick * (wedge(across, back) - wedge(across, 0)) + 0.004 : m[2] + (back > 0 ? 0.006 : 0)), m[3] * ca - m[4] * sa, m[3] * sa + m[4] * ca, long, L.hairR * (0.7 + 0.6 * rnd()), rnd, L.lie);
       }
+      // (their own random numbers, as below)
+      if (br) for (snapped += long1 * br.hairs * fray; snapped >= 1; snapped--) {
+        const f = (j + stuck()) / lengths, at = depth(f);
+        where(f, at + (0.93 - at) * stuck(), m);
+        const turn = (stuck() + stuck() - 1) * 1.5, ca = Math.cos(turn), sa = Math.sin(turn);
+        hair(broken, m[0], m[1], m[2], m[3] * ca - m[4] * sa, m[3] * sa + m[4] * ca, Math.min(0.4, 0.025 - Math.log(1 - 0.999 * stuck()) * br.hairMm), 0.005 + 0.004 * stuck(), stuck, 0.6);
+      }
       // (its own random numbers: the other fibres stay where they were)
       const fur = rip ? part!.look.fur : o.fur;
       if (fur) {
@@ -240,5 +291,5 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
   yield;
   const loose = hairs.i.length ? hairs.mesh() : null;
   yield;
-  return { side: body, hairs: loose, felt: felt.i.length ? felt.mesh() : null, ripped: ripped.i.length ? ripped.mesh() : null };
+  return { side: body, hairs: loose, felt: felt.i.length ? felt.mesh() : null, ripped: ripped.i.length ? ripped.mesh() : null, broken: broken.i.length ? broken.mesh() : null };
 }

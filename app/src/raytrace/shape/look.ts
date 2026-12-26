@@ -1,7 +1,7 @@
 /** How the edge of each sheet was made, in numbers for edges.ts: from the tool, the hand and the paper. */
 import type { Sheet3D } from '../../three/scene3d';
 import type { V3 } from '../scene';
-import type { EdgeLook } from './edges';
+import type { EdgeBreak, EdgeLook } from './edges';
 import { tearBand } from './bare';
 import { messOf } from './life';
 import { fringeOf } from '../../three/scene3d/fringe';
@@ -32,13 +32,28 @@ export function edgeLookOf(s: Sheet3D, cardMm?: readonly [number, number]): Edge
   const mess = s.kind === 'card' ? 0.4 : messOf(s.piece?.look.cut.skill ?? 0.5), some = 0.35 + 0.65 * mess;
   if (m.cut === 'torn') return tornLook(s, cardMm);
   const clean = m.cut === 'laser' || m.cut === 'clean' ? 0.35 : m.cut === 'knife' ? 0.55 : 1;
+  // A thick sheet shows what the tool and the hand did to its side; the best hands leave a clean one
+  const thick = Math.min(1, Math.max(0, (t - 0.23) / 0.06)) * (COATED.has(m.paper.id) ? 0.3 : 1), rough = Math.max(0, mess - 0.1) / 0.9;
+  const broke = thick > 0 && (m.cut === 'scissors' || m.cut === 'knife') && rough > 0 ? brokenSide(m.cut === 'knife', t, fuzz, rough * thick) : undefined;
+  const calm = 1 - thick * (1 - Math.min(1, 0.35 + 0.65 * rough));
   const cut: EdgeLook = {
-    bulge: 0.05 * t, rough: (0.006 + 0.09 * t) * some * clean, burr: Math.min(0.045, 0.012 + 0.11 * t) * some * clean,
-    hairs: 2.6 * fuzz * some * clean, hairMm: 0.075, hairMax: 0.45, hairR: 0.006, band: 0, seed,
+    bulge: 0.05 * t, rough: (0.006 + 0.09 * t) * some * clean * calm, burr: Math.min(0.045, 0.012 + 0.11 * t) * some * clean * calm,
+    hairs: 2.6 * fuzz * some * clean * calm, hairMm: 0.075, hairMax: 0.45, hairR: 0.006, band: 0, seed, broke,
   };
   // a torn half fetched back from the desk: cut by this tool, torn along one run (build/keptPiece.ts)
   if (s.kind === 'paper' && s.piece && m.tornBandMm > 0) cut.part = { look: tornLook(s), share: rippedShare(s) };
   return cut;
+}
+
+const COATED = new Set(['glossy-photo', 'matte-photo', 'magazine', 'wrapping', 'glitter', 'foil']);
+/**
+ * Scissors press the sheet down to about two fifths and then it breaks; a knife goes most of the way through and only drags fine scores.
+ * ESTIMATES, by eye: no photo here shows the side of a cut card from close by (reference 08 construction-paper macro-cut-edge shows fibres
+ * and little shreds that hang on; reference 02 cardboard and mat board only the edge from afar).
+ */
+function brokenSide(knife: boolean, t: number, fuzz: number, rough: number): EdgeBreak {
+  const much = Math.min(0.14, 0.03 + 0.13 * t) * Math.min(1.8, rough);
+  return { at: knife ? 0.72 : 0.4, out: much * (knife ? 0.3 : 1), streak: (knife ? 0.012 : 0.006) * Math.min(1.8, rough), shoulder: knife ? 0.35 : 0.9, hairs: (knife ? 1.5 : 7) * Math.max(0.25, fuzz) * Math.min(1.8, rough), hairMm: knife ? 0.04 : 0.09, thick: t };
 }
 
 /**

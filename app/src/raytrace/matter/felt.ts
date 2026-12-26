@@ -25,7 +25,9 @@ const PEBBLE = vec4f(1.0, 1.0, 0.5, 0.15);
 const ROUND = vec4f(0.3, 1.0, 0.85, 0.2);
 /** Paper with a tooth: short low ridges, 0.4 to 3 mm, that lie every way. */
 fn toothSlope(M: Matter, p: vec2f) -> vec2f {
-  let q = p + 53.0 * fract(M.seed * vec2f(9.17, 3.71)); var s = vec2f(0.0);
+  var q = p + 53.0 * fract(M.seed * vec2f(9.17, 3.71)); var s = vec2f(0.0);
+  // (watercolour paper: ridges crooked and by places more or less of them, else it looked like plaster)
+  let paint = M.felt.z < -0.5; if (paint) { q += 0.7 * M.felt.y * (vec2f(vnoise(q / (1.3 * M.felt.y) + 5.0), vnoise(q / (1.3 * M.felt.y) + 61.0)) - 0.5); }
   // (watercolour paper is a pebble of one size or so: with as much that is broad as other felts have, it looked like stone from a chair)
   var much = select(vec4f(0.5, 1.0, 0.8, 0.5), PEBBLE, M.felt.z < -0.5);
   if (M.felt.z < -1.5) { much = ROUND; }
@@ -33,7 +35,7 @@ fn toothSlope(M: Matter, p: vec2f) -> vec2f {
     let a = M.nature.z + 0.4 + 2.1 * f32(k); let u = vec2f(cos(a), sin(a)); let v = vec2f(-u.y, u.x);
     let mm = M.felt.y * vec4f(0.5, 0.85, 1.5, 2.9)[k]; let l = mm * vec2f(1.2, 0.82);
     // (some places have more of it than others)
-    let w = M.felt.x * much[k] * (0.7 + 0.6 * vnoise(q / 6.0 + 7.0 * f32(k)));
+    let w = M.felt.x * much[k] * select(0.7 + 0.6 * vnoise(q / 6.0 + 7.0 * f32(k)), 0.45 + 1.1 * vnoise(q / (3.1 + f32(k)) + 7.0 * f32(k)), paint);
     let at = vec2f(dot(q, u), dot(q, v)) / l + 19.0 * f32(k); var g = hdnoise(at).yz * vec2f(0.82 / 1.2, 1.0);
     // (dyed sheets: a lamp from one side shows no streaks across the light. Half is slope turned a quarter, as in smoothSlope)
     if (M.felt.w > 0.5) { let h = hdnoise(at + vec2f(137.0, 71.0)).yz * vec2f(0.82 / 1.2, 1.0); g = 0.707 * (g + vec2f(-h.y, h.x)); }
@@ -68,6 +70,9 @@ fn feltSlope(M: Matter, p: vec2f) -> vec2f {
   if (M.felt.z > 0.5) { return smoothSlope(M, p); }
   return toothSlope(M, p);
 }
+/** Light goes into a sheet and comes out a little beside: of the tooth of watercolour paper so much shows in the light that went through it (its shine keeps all). */
+fn bodyTooth(M: Matter) -> f32 { return select(1.0, PAPER_SOFT, M.felt.z < -0.5); }
+const PAPER_SOFT = 0.7;
 /** A few faint flecks in white pulp, 0.1 to 0.3 mm, one in some 3 cm2: how much darker, 0..1. */
 fn fleckAt(M: Matter, p: vec2f) -> f32 {
   let g = p / 11.0 + 43.0 * fract(M.seed * 4.73); let id = floor(g); let h = hash4(id + 3.0);
