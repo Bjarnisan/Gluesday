@@ -69,6 +69,64 @@ vec3 foldsUnder(sampler2D tex, vec2 local, vec4 at, float pixMm, float fine) {
 }
 `;
 
+/** How much steeper the real ridges are than the smoothed sheet's slopes, for the shadow they throw. */
+const RIDGE_HEIGHT = 1.8;
+
+/**
+ * Since the mark 2: the shadow a ridge throws, and its thin line of broken fibres with a dark line beside it on the side away from the lamp. Needs
+ * FOLDS_AT_GLSL before it. local, at, pixMm as foldsUnder. toL: toward the lamp in the sheet's own frame (x right, y down), unit; rise: the tangent of
+ * the lamp's height over the sheet; amt: FoldAmount.slope. Returns (shadow, bright line, dark line), each 0..1. (WGSL: raytrace/smoothed.ts foldMarksAt)
+ */
+export const FOLD_MARKS_GLSL = /* glsl */ `
+float foldHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float foldNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(foldHash(i), foldHash(i + vec2(1, 0)), f.x), mix(foldHash(i + vec2(0, 1)), foldHash(i + vec2(1, 1)), f.x), f.y);
+}
+// (+ on a ridge, per mm)
+float foldConvex(sampler2D tex, vec2 q, float w, float lod) {
+  float e = 0.4 * w;
+  return -(foldSlope(tex, q + vec2(e, 0.0), lod).x - foldSlope(tex, q - vec2(e, 0.0), lod).x + foldSlope(tex, q + vec2(0.0, e), lod).y - foldSlope(tex, q - vec2(0.0, e), lod).y) / 0.8;
+}
+vec3 foldMarks(sampler2D tex, vec2 local, vec4 at, float pixMm, vec2 toL, float rise, float amt) {
+  float grow = smoothstep(0.08, 0.28, amt);
+  if (grow <= 0.0) return vec3(0.0);
+  int turn = int(at.z);
+  vec2 q = local, d = toL;
+  if ((turn & 1) != 0) { q = q.yx; d = d.yx; }
+  if ((turn & 2) != 0) { q.x = -q.x; d.x = -d.x; }
+  if ((turn & 4) != 0) { q.y = -q.y; d.y = -d.y; }
+  q = q * at.w + at.xy;
+  bvec2 odd = bvec2((int(floor(q.x)) & 1) != 0, (int(floor(q.y)) & 1) != 0);
+  q = fract(q);
+  q = mix(q, 1.0 - q, vec2(odd));
+  d = mix(d, -d, vec2(odd));
+  float lod = max(0.0, log2(pixMm * 1024.0 * at.w));
+  vec2 slow = foldSlow(tex, q, at.w);
+  // walk toward the lamp: does the paper stand above the ray?
+  float t = 0.0, h = 0.0, over = 0.0, step = 0.5;
+  for (int i = 0; i < 6; i++) {
+    vec2 s = foldSlope(tex, q + d * (t + 0.5 * step) * at.w, max(lod, log2(0.5 * step * 1024.0 * at.w))) - slow;
+    h += dot(s, d) * amt * ${RIDGE_HEIGHT.toFixed(2)} * step;
+    t += step;
+    over = max(over, h - rise * t);
+    step *= 1.3;
+  }
+  float fine = 1.0 - smoothstep(0.5, 1.1, pixMm);
+  float line = smoothstep(0.9, 2.6, foldConvex(tex, q, at.w, max(lod, 0.3)));
+  float lee = smoothstep(0.9, 2.6, foldConvex(tex, q + d * 0.55 * at.w, at.w, max(lod, 0.3)));
+  // (broken unevenly along its length)
+  float uneven = smoothstep(0.2, 0.8, foldNoise(local * 0.55)) * (0.6 + 0.8 * foldNoise(local * 2.1 + 17.0));
+  return grow * vec3(smoothstep(0.02, 0.3, over), fine * line * uneven, fine * lee * (1.0 - line) * (0.3 + 0.7 * uneven));
+}
+// (col: the paper's colour; marks: what foldMarks returned)
+vec3 foldMarked(vec3 col, vec3 marks) {
+  vec3 pale = col + (vec3(1.0) - col) * 0.14 * marks.y;
+  return pale * (1.0 + 0.05 * marks.y) * (1.0 - 0.2 * marks.x) * (1.0 - 0.14 * marks.z);
+}
+`;
+
 export interface FoldAmount {
   /** Mean slope of the broad bends, mm per mm. */
   slope: number;
@@ -103,10 +161,12 @@ export function foldsAt([x, y]: readonly [number, number], w: number, h: number)
 }
 
 /** True: this sheet's wrinkles are folds. Foil keeps its own facets (the owner approved how it looks). */
-export const hasFolds = (paper: string, pp: { folds?: 1; wrinkle: number }): boolean => !!pp.folds && pp.wrinkle > 0.002 && paper !== 'foil';
+export const hasFolds = (paper: string, pp: { folds?: 1 | 2; wrinkle: number }): boolean => !!pp.folds && pp.wrinkle > 0.002 && paper !== 'foil';
 
 /** A sheet of 3D paper with folds (scene3d SheetMaterial.folds). */
 export interface SheetFolds extends FoldAmount {
+  /** Mark 2: ridges throw shadows and have their broken line. */
+  marked?: boolean;
   /** foldsAt. */
   at: [number, number, number, number];
   /** The middle of the sheet in its own mm (u right, v up), and the grain its paper coordinates are turned by. */
@@ -116,7 +176,7 @@ export interface SheetFolds extends FoldAmount {
   world: [number, number, number, boolean];
 }
 /** Undefined: no folds. The same place as Standard takes (render/shaders/folds.ts). */
-export function sheetFolds(paper: string, pp: { folds?: 1; wrinkle: number }, spot: readonly [number, number], w: number, h: number, centre: [number, number], grain: number, F: { a: number; b: number; c: number; d: number; e: number; f: number; mirrored: boolean }): SheetFolds | undefined {
+export function sheetFolds(paper: string, pp: { folds?: 1 | 2; wrinkle: number }, spot: readonly [number, number], w: number, h: number, centre: [number, number], grain: number, F: { a: number; b: number; c: number; d: number; e: number; f: number; mirrored: boolean }): SheetFolds | undefined {
   const world: SheetFolds['world'] = [F.a * centre[0] + F.c * centre[1] + F.e, F.b * centre[0] + F.d * centre[1] + F.f, Math.atan2(F.b, F.a), F.mirrored];
-  return hasFolds(paper, pp) ? { ...foldAmount(pp.wrinkle), at: foldsAt(spot, w, h), centre, grain, world } : undefined;
+  return hasFolds(paper, pp) ? { ...foldAmount(pp.wrinkle), ...(pp.folds === 2 ? { marked: true } : {}), at: foldsAt(spot, w, h), centre, grain, world } : undefined;
 }

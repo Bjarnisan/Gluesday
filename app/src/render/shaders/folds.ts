@@ -1,16 +1,19 @@
 /** The folds of a wrinkled sheet in the piece program (sheet/folds.ts, whose foldsAt this repeats from u_seedOff). */
-import { FOLDS_AT_GLSL, RAG_FROM, RAG_MM } from '../../sheet/folds';
+import { FOLDS_AT_GLSL, FOLD_MARKS_GLSL, RAG_FROM, RAG_MM } from '../../sheet/folds';
 
 export const FOLDS_GLSL = /* glsl */ `
 uniform sampler2D u_folds;
 uniform vec3 u_foldAmt;   // mean slope (0: the sheet has no folds), share of the finer folds, share of the cracks
+uniform float u_foldMarks; // 1: the sheet has the mark 2
 ${FOLDS_AT_GLSL}
+${FOLD_MARKS_GLSL}
 vec4 foldPlace(vec2 size) {
   float turn = floor(8.0 * fract((u_seedOff.x + u_seedOff.y) / 71.0));
   float len = max(size.x, size.y), side = max(len, min(300.0, max(120.0, 1.35 * len)));
   vec2 ext = (int(turn) & 1) != 0 ? size.yx : size.xy;
   return vec4(0.5 + (fract(u_seedOff / vec2(47.0, 53.0)) - 0.5) * max(vec2(0.0), 1.0 - ext / side), turn, 1.0 / side);
 }
+float ragMost() { return ${RAG_MM.toFixed(1)} * max(0.0, u_foldAmt.x - ${RAG_FROM.toFixed(3)}); }
 /** How far the edge has come in here, mm (sheet/foldRag.ts ragAt). */
 float foldRag(vec2 local, vec2 size) {
   vec4 at = foldPlace(size);

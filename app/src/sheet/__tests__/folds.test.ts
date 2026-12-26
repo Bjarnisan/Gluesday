@@ -50,10 +50,10 @@ describe('wrinkles as folds', () => {
 
   it('are on a new card and all its pieces; a card from before keeps its own, until its slider is moved', () => {
     const p = createProject();
-    expect(p.foldedAs).toBe(1);
-    expect(cardPaperOf(p).folds).toBe(1);
+    expect(p.foldedAs).toBe(2);
+    expect(cardPaperOf(p).folds).toBe(2);
     const layer = { id: 'l1', kind: 'image' as const, look: {}, seed: 3 };
-    expect(resolveLook(p, layer).paper.folds).toBe(1);
+    expect(resolveLook(p, layer).paper.folds).toBe(2);
     const old = { ...p, foldedAs: undefined };
     expect(cardPaperOf(old).folds).toBeUndefined();
     expect(resolveLook(old, layer).paper.folds).toBeUndefined();
@@ -90,12 +90,28 @@ describe('wrinkles as folds', () => {
   it('keep their mark in a file, and a file without it gets none', async () => {
     const p = createProject();
     const bytes = await packProject(p, []);
-    expect(unpackProject(bytes).project.foldedAs).toBe(1);
+    expect(unpackProject(bytes).project.foldedAs).toBe(2);
     const files = unzipSync(bytes), json = JSON.parse(strFromU8(files[PROJECT_JSON])) as Record<string, unknown>;
     delete json.foldedAs;
     const old = unpackProject(zipSync({ ...files, [PROJECT_JSON]: strToU8(JSON.stringify(json)) })).project;
     expect(old.foldedAs).toBeUndefined();
     expect(cardPaperOf(old).folds).toBeUndefined();
+  });
+
+  it('throw shadows only on a card with the mark 2: one saved with the mark 1 looks as it did', async () => {
+    const p = createProject();
+    const bytes = await packProject(p, []);
+    const files = unzipSync(bytes), json = JSON.parse(strFromU8(files[PROJECT_JSON])) as Record<string, unknown>;
+    json.foldedAs = 1;
+    const old = unpackProject(zipSync({ ...files, [PROJECT_JSON]: strToU8(JSON.stringify(json)) })).project;
+    expect(old.foldedAs).toBe(1);
+    expect(cardPaperOf(old).folds).toBe(1);
+    const of = (folds: 1 | 2) => sheetFolds('printer', { folds, wrinkle: 0.6 }, [10, 20], 148, 210, [74, -105], 0, FLAT)!;
+    expect(of(1).marked).toBeUndefined();
+    expect(of(2).marked).toBe(true);
+    expect(of(2).at).toEqual(of(1).at);
+    // (Ray traced reads the mark from the turn: 16 more)
+    expect(Math.floor(smoothedFolds(of(2)).at[2])).toBe(Math.floor(smoothedFolds(of(1)).at[2]) + 16);
   });
 
   it('lie on the same place of the large sheet in Ray traced as in Standard', () => {

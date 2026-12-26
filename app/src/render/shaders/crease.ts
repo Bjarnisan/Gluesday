@@ -39,6 +39,7 @@ uniform float u_up;           // relief; below 0 on the other side of the paper
 uniform float u_pxPerMm;
 uniform float u_crack;        // 0..1 how much the print has cracked
 uniform float u_pass;
+uniform float u_lit;          // 1: the card was crumpled since creases throw shadows
 uniform vec3 u_core;          // the inside of the card's paper, linear
 uniform float u_wave;         // > 0: the waves of a wet card; how much they are made of, and written for a blend that can also brighten
 uniform vec4 u_lPos[RIG_N];
@@ -59,6 +60,23 @@ vec3 room(vec3 n) {
   vec3 e = u_sh[0] + u_sh[1] * n.y + u_sh[2] * n.z + u_sh[3] * n.x + u_sh[4] * (n.x * n.y) + u_sh[5] * (n.y * n.z)
     + u_sh[6] * (3.0 * n.z * n.z - 1.0) + u_sh[7] * (n.x * n.z) + u_sh[8] * (n.x * n.x - n.y * n.y);
   return max(e, u_sh[0] * 0.05);
+}
+// Does the paper stand above the ray to the lamp? (toL: along the canvas, unit; rise: the tangent of the lamp's height; h0: the height here, mm)
+float shaded(vec2 toL, float rise, float h0) {
+  float t = 0.0, over = 0.0, step = 0.4;
+  for (int i = 0; i < 7; i++) {
+    t += step;
+    vec2 at = (u_toMap * vec3(v_px + toL * t * u_pxPerMm, 1.0)).xy;
+    over = max(over, textureLod(u_map, at, 1.0).z * u_up - h0 - rise * t);
+    step *= 1.3;
+  }
+  return smoothstep(0.02, 0.25, over);
+}
+// (+ on a ridge, per mm: what the slopes on either side of this place say)
+float convex(vec2 uv) {
+  vec2 e = 0.4 / u_mapMm.xy;
+  return -(textureLod(u_map, uv + vec2(e.x, 0.0), 0.0).x - textureLod(u_map, uv - vec2(e.x, 0.0), 0.0).x
+    + textureLod(u_map, uv + vec2(0.0, e.y), 0.0).y - textureLod(u_map, uv - vec2(0.0, e.y), 0.0).y) / 0.8 * u_up;
 }
 void main() {
   vec2 uv = (u_toMap * vec3(v_px, 1.0)).xy;
@@ -93,6 +111,7 @@ void main() {
     if (i == 0) e *= lamp.x;
     if (i == 1) e *= lamp.y;
     flatL += e;
+    if (u_lit > 0.5 && i < 2 && dot(L.xy, L.xy) > 1e-6) e *= 1.0 - 0.9 * shaded(normalize(L.xy), L.z / length(L.xy), m.z * u_up);
     // (the light bounced about between the facets: a face turned away is never black)
     lit += e * (max(dot(N, L), 0.0) / lz * 0.94 + 0.06) * mix(open, 1.0, 0.6);
   }
@@ -104,6 +123,15 @@ void main() {
   float crack = u_crack * smoothstep(0.5 * w + ${FAINT_MM}, -0.5 * w - ${FAINT_MM}, d);
   if (u_pass < 0.5) {
     vec3 k = lit / max(flatL, vec3(1e-3));
+    if (u_lit > 0.5) {
+      // the broken line along a ridge, and a dark one beside it on the side away from the main lamp; uneven along its length
+      vec2 to = u_lPos[0].xy - P.xy * u_lPos[0].w;
+      vec2 side = (u_toMap * vec3(v_px + to / max(length(to), 1e-4) * 0.55 * u_pxPerMm, 1.0)).xy;
+      float line = smoothstep(0.35, 1.4, convex(uv)), lee = smoothstep(0.35, 1.4, convex(side)) * (1.0 - line);
+      vec2 g2 = uv * u_mapMm.xy;
+      float uneven = smoothstep(0.2, 0.8, noise(g2 * 0.55)) * (0.6 + 0.8 * noise(g2 * 2.1 + 17.0));
+      k *= (1.0 + 0.16 * line * uneven) * (1.0 - 0.2 * lee * (0.3 + 0.7 * uneven));
+    }
     o_color = vec4(mix(pow(k, vec3(1.0 / 2.2)), vec3(1.0), hole), 1.0);
     if (u_wave > 0.0) {
       // (a soft room nearly hides so gentle a slope: the main lamp's side of each wave is told apart as the eye does)

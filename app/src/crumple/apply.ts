@@ -54,6 +54,7 @@ export function applyCrumple(d: Project, sheet: AssetMeta, fates: ReadonlyMap<st
   const page = d.opening?.open;
   const c: CardCrease = {
     v: CREASE_VERSION,
+    lit: 1,
     // (creases made from the other side of the paper would lie mirrored among the new ones: they are lost in them)
     sheets: [...(was && was.page === page && !was.view ? was.sheets : []), sheet.id].slice(-MAX_SHEETS),
     relief: 1,

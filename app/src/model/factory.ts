@@ -61,7 +61,7 @@ export function createProject(opts: { name?: string; styleId?: string; presetId?
     version: 1,
     burnedAs: 3,
     edgeSeen: 1,
-    foldedAs: 1,
+    foldedAs: 2,
     easedAs: 1,
     printedAs: 1,
     softFold: 1,

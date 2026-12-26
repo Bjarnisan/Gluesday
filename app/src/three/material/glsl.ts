@@ -9,7 +9,7 @@
  * Defines: P_WALL, P_CHAR (a side fire made, needs P_EDGE), P_FIRE (the faces near fire, aNearFire), P_ALBEDO, P_INK, P_COPY (photocopy toner), P_SCREEN, P_THIN, P_SEE, P_CRUMPLE, P_WAVE, P_FLAKES, P_BACKINK, P_FIELDS, P_RAW, P_LIP, P_TRACE, P_BURNED, P_DYED, P_TORN, P_WEAR, P_EDGE
  * (needs aEdgeMm), P_NO_ENV_DIFFUSE.
  */
-import { FOLDS_AT_GLSL } from '../../sheet/folds';
+import { FOLDS_AT_GLSL, FOLD_MARKS_GLSL } from '../../sheet/folds';
 import { ShaderChunk } from 'three';
 import { FOIL_PATCH_GLSL, FOIL_PATCH_MM } from './noise';
 import { FLOC_GLSL } from '../../sheet/flocs';
@@ -101,6 +101,9 @@ uniform vec3 pFoldAmt;     // slope, finer folds, cracks
 uniform vec4 pFoldFrame;   // middle of the sheet (mm), cos and sin of the grain its paper coordinates are turned by
 uniform vec3 pFoldCore;
 ${FOLDS_AT_GLSL}
+#ifdef P_FOLD_MARKS
+${FOLD_MARKS_GLSL}
+#endif
 #endif
 #ifdef P_WAVE
 uniform vec2 pWave;        // tile mm, slope
@@ -299,6 +302,18 @@ const FRAG_SURFACE = /* glsl */ `
       sDiff += sFold;
       pCrack = f.z * pFoldAmt.z;
     }
+    #if defined( P_FOLD_MARKS ) && NUM_DIR_LIGHTS > 0
+      vec3 pFoldMark;
+      {
+        // the lamp as the sheet sees it: along its mm axes, then turned as the folds are read
+        vec3 L = directionalLights[ 0 ].direction;
+        vec2 onSheet = mat2( pFoldFrame.z, pFoldFrame.w, - pFoldFrame.w, pFoldFrame.z ) * vec2( dot( L, gX ) / max( length( gX ), 1e-6 ), dot( L, gY ) / max( length( gY ), 1e-6 ) );
+        vec2 toL = vec2( onSheet.x, - onSheet.y );
+        float across = max( length( toL ), 1e-4 );
+        vec2 uvMm = mat2( pFoldFrame.z, pFoldFrame.w, - pFoldFrame.w, pFoldFrame.z ) * mm;
+        pFoldMark = foldMarks( pFoldTex, vec2( uvMm.x - pFoldFrame.x, pFoldFrame.y - uvMm.y ), pFoldAt, px, toL / across, abs( dot( L, normal ) ) / across, pFoldAmt.x );
+      }
+    #endif
   #endif
 
   // screen derivatives -> derivatives per mm of paper
@@ -457,6 +472,9 @@ const FRAG_SURFACE = /* glsl */ `
       col = mix( col, pFoldCore, 0.55 * pCrack );
     #else
       col = mix( col, min( col * 1.3 + 0.02, vec3( 1.0 ) ), 0.55 * pCrack );
+    #endif
+    #if defined( P_FOLD_MARKS ) && NUM_DIR_LIGHTS > 0
+      col = foldMarked( col, pFoldMark );
     #endif
   #endif
   #ifdef P_WEAR

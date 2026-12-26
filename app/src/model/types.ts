@@ -134,7 +134,7 @@ export interface PaperParams {
   /** 0..1 crumple / handling creases. */
   wrinkle: number;
   /** The wrinkles are folds of a sheet that was really crumpled (sheet/folds.ts). Absent = as they were drawn before there were folds. */
-  folds?: 1;
+  folds?: 1 | 2;
   /** 0..1 yellowing, fading and wear. */
   aging: number;
   /** Overrides of the paper type's physical constants (undefined = use paper type). */
@@ -1205,7 +1205,7 @@ export interface Project {
   /** A card edge that is not plain trimmed is seen without a table too. Absent = a card made before that: drawn as its plain rectangle there, until the edge is picked anew. */
   edgeSeen?: 1;
   /** A card made since wrinkles are folds (sheet/folds.ts): every paper on it has them. Absent = only a paper that says so itself. */
-  foldedAs?: 1;
+  foldedAs?: 1 | 2;
   /** A card made since a piece nobody has crumpled is wrinkled less at the low skills (model/materials.ts wrinkleEased). Absent = as before. */
   easedAs?: 1;
   /** Cards made since pictures on uncoated paper have only a home printer's colours (build/homeInk.ts). */

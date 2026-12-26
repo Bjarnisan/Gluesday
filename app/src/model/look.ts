@@ -53,7 +53,7 @@ export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind'
   if (layer.drawV === 2 || layer.drawV === 3 || layer.drawV === 4 || layer.drawV === 5) look = { ...look, cut: { ...look.cut, v: 2, ...(layer.drawV >= 3 ? { tagsFall: true as const } : {}), ...(layer.drawV >= 4 ? { handCut: true as const } : {}), ...(layer.drawV === 5 ? { lips: true as const } : {}) }, glue: { ...look.glue, v: 2 } };
   // (5: what a clumsy hand's cut shows lies where paper would have it: cut/lips.ts, cut/templateLine.ts)
   if (layer.drawV === 5) look = { ...look, paper: { ...look.paper, template: true } };
-  if (project.foldedAs) look = { ...look, paper: { ...look.paper, folds: 1 } };
+  if (project.foldedAs) look = { ...look, paper: { ...look.paper, folds: project.foldedAs } };
   if (project.printedAs) look = { ...look, paper: { ...look.paper, homeInk: true } };
   if (look.paper.type === 'handmade' && look.paper.sheetId) {
     const sheet = project.sheets?.list.find((h) => h.id === look.paper.sheetId);
@@ -64,7 +64,7 @@ export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind'
 
 /** The paper of the card itself, with the card's mark for its wrinkles. */
 export const cardPaperOf = (p: Pick<Project, 'background' | 'foldedAs'>): Project['background']['paper'] =>
-  p.foldedAs && !p.background.paper.folds ? { ...p.background.paper, folds: 1 } : p.background.paper;
+  p.foldedAs && !p.background.paper.folds ? { ...p.background.paper, folds: p.foldedAs } : p.background.paper;
 
 /** Which look fields the layer overrides (for UI "reset to style" affordances). */
 export function isOverridden(layer: Layer, section: keyof LookOverrides, field: string): boolean {

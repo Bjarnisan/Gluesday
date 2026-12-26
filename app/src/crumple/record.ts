@@ -31,6 +31,8 @@ export interface LooseLetters {
 
 export interface CardCrease {
   v: typeof CREASE_VERSION;
+  /** Crumpled since 27 Dec 2026: in Standard the creases throw shadows of their own and have a thin line that catches the light. */
+  lit?: 1;
   /** The crumpled sheets (assets), oldest first. */
   sheets: ID[];
   /** How much of the height is left, 1 = as the palm left it. */
@@ -87,6 +89,7 @@ export function normalizeCrease(raw: unknown, hasAsset: (id: ID) => boolean, rea
     if (q) at[id] = q;
   }
   const out: CardCrease = { v: CREASE_VERSION, sheets, relief: fin(raw.relief) ? Math.min(1, Math.max(RELIEF_FLOOR, raw.relief)) : 1, at };
+  if (raw.lit === 1) out.lit = 1;
   if (isPage(raw.page)) out.page = raw.page;
   if (isObj(raw.view)) out.view = { fx: raw.view.fx === true, fy: raw.view.fy === true, up: raw.view.up === -1 ? -1 : 1 };
   if (isObj(raw.letters)) {
