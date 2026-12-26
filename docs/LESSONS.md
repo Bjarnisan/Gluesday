@@ -263,6 +263,8 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **The rim, measured again** (26 Dec, a few video frames and photos on kraft, chipboard and cardboard, fairly sure): a broken line of about 0.2 mm, 0.55 to 0.7 as bright as the paper; ours was 0.5 mm wide and nearly black. Away from the lamp a thin bright line just inside it (one video, less sure). That line must come and go: even all along it looks drawn on. Through clear glue kraft is 1.15 to 1.3 times brighter in red and a little darker in blue. A soft shadow of 2 to 3 mm beside it is still missing in ours.
 - When the quick shape and the slow one differ, look first at where the glue lands. Most of the difference at Daycare was place, not shape (26 Dec, ours).
 - A dried glue stick is nearly clear, and mostly seen as shine in low light. (No real picture of it yet.)
+- **Stickers** (27 Dec; one real vinyl figure measured, not sure): the white rim has the same width all round and rounded inner corners, about 1.2 % of the height. A plain offset leaves whiskers standing out as fingers; grow, then shrink, then smooth. No real photo of air under a sticker here.
+- A small bump that is both painted light and lifted counts twice in Standard and reads as a drop of glue: give that view only part of its height.
 
 ### 3.6 Thread and wool
 

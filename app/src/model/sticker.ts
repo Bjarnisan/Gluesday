@@ -8,7 +8,7 @@
  * the peel-off liner, a little wider than the die-cut.
  */
 import type { Vec2 } from './types';
-import { bounds, chaikin, hasSelfIntersections, rdp, marchingSquares, rasterizeCoverage, sdfFromCoverage, signedArea, type Ring } from '../geometry';
+import { bounds, chaikin, hasSelfIntersections, rdp, resample, marchingSquares, rasterizeCoverage, sdfFromCoverage, signedArea, smoothRing, type Ring } from '../geometry';
 
 export type StickerBacking = 'white' | 'clear';
 
@@ -21,13 +21,18 @@ export interface StickerAttr {
   gloss: number;
   /** Show the peel-off backing sheet (liner) behind the die-cut; absent / false = no liner (byte-identical to before it existed). */
   liner?: boolean;
+  /**
+   * The look. Absent = as in 1.0.0 (the border follows every point of the outline, glued like paper). 2 = a die-cut rim
+   * that is smooth and joins what lies close, its own adhesive, and air under it where the hand was clumsy. New stickers only.
+   */
+  v?: 2;
 }
 
 export const STICKER_OUTLINE_MAX_MM = 10;
 /** Liner margin beyond the die-cut (mm). */
 export const STICKER_LINER_MARGIN_MM = 1.5;
 /** Default sticker (the shop-sticker look of DECISIONS sticker-look: white border, glossy). */
-export const DEFAULT_STICKER: StickerAttr = { outlineMm: 1.5, backing: 'white', gloss: 0.8 };
+export const DEFAULT_STICKER: StickerAttr = { outlineMm: 2.5, backing: 'white', gloss: 0.7, v: 2 };
 
 /** Whether a layer kind may carry the sticker attribute. */
 export function canBeSticker(kind: string): boolean {
@@ -44,7 +49,7 @@ export function normalizeSticker(v: unknown): StickerAttr | undefined {
   const g = s.gloss;
   if (typeof g !== 'number' || !Number.isFinite(g) || g < 0 || g > 1) return undefined;
   // liner: kept only when true (false / junk = absent, so an old project round-trips unchanged)
-  return { outlineMm: o, backing: s.backing, gloss: g, ...(s.liner === true ? { liner: true } : {}) };
+  return { outlineMm: o, backing: s.backing, gloss: g, ...(s.liner === true ? { liner: true } : {}), ...(s.v === 2 ? { v: 2 as const } : {}) };
 }
 
 /** Grid cell (mm) for the offset field: fine enough for the width, capped so big cards stay cheap. */
@@ -74,6 +79,35 @@ export function offsetOuter(rings: readonly Ring[], distMm: number): Ring[] {
   // the traced iso-line follows the grid: thin it (RDP) then round the tiny steps off (one Chaikin pass) so no stair shows at zoom
   const smooth = out.map((r) => (r.length >= 8 ? chaikin(rdp(r, cell * 0.3), 1) : r));
   return smooth.filter((r) => signedArea(r) > 0 && !hasSelfIntersections(r));
+}
+
+/** How far a gap or a notch is bridged by the die (mm), beyond the border itself; and how much the die's line is eased. */
+const RIM_CLOSE_MM = 2;
+const RIM_EASE_MM = 0.9;
+
+/** `rings` shrunk by `distMm` (rings from offsetOuter, at least that much inside them). */
+function shrink(rings: readonly Ring[], distMm: number): Ring[] {
+  const b = bounds(rings);
+  const cell = cellFor(b.maxX - b.minX, b.maxY - b.minY, distMm);
+  const x0 = b.minX - 3 * cell, y0 = b.minY - 3 * cell;
+  const w = Math.ceil((b.maxX - b.minX) / cell) + 7, h = Math.ceil((b.maxY - b.minY) / cell) + 7;
+  const sdf = sdfFromCoverage(rasterizeCoverage(rings, w, h, x0, y0, 1 / cell), w, h);
+  return marchingSquares(sdf, w, h, distMm / cell, { ox: x0 + 0.5 * cell, oy: y0 + 0.5 * cell, cell }).filter((r) => signedArea(r) > 0);
+}
+
+/**
+ * The line a die cuts round a picture (v 2): the border, a little generous. Narrow notches and small gaps between parts are
+ * bridged (grown further and shrunk back), holes are filled, parts far apart each keep their own, and the line is eased so
+ * that it has no points or steps. Never inside the contour grown by half the border.
+ */
+export function stickerRim(contour: readonly Ring[], outlineMm: number): Ring[] {
+  const close = Math.min(RIM_CLOSE_MM, outlineMm);
+  if (!(close > 0)) return offsetOuter(contour, outlineMm);
+  const closed = shrink(offsetOuter(contour, outlineMm + close), close);
+  const ease = Math.min(RIM_EASE_MM, 0.4 * outlineMm);
+  return closed
+    .map((r) => (r.length >= 8 ? rdp(smoothRing(resample(r, 0.3), ease, 0.3), 0.03) : r))
+    .filter((r) => r.length >= 3 && !hasSelfIntersections(r));
 }
 
 /** The die-cut border: the cut contour grown by outlineMm (rounded corners). outlineMm 0 returns the contour's own outer. */

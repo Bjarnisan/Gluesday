@@ -136,6 +136,16 @@ describe('optional layer fields in files (cutScale, photoAdjust, grainAngle)', (
       expect(m.sticker).toBeUndefined();
     }
   });
+  it('keeps a sticker of an older card on the old look, and a new one on the new', () => {
+    const p = sampleProject();
+    const img = p.layers.find((l) => l.kind === 'image')!;
+    const shp = p.layers.find((l) => l.kind === 'shape')!;
+    Object.assign(img, { sticker: { outlineMm: 1.5, backing: 'white', gloss: 0.8 } });
+    Object.assign(shp, { sticker: { outlineMm: 2.5, backing: 'white', gloss: 0.7, v: 2 } });
+    const back = pack(p).project.layers;
+    expect((back.find((l) => l.id === img.id) as unknown as { sticker: object }).sticker).toEqual({ outlineMm: 1.5, backing: 'white', gloss: 0.8 });
+    expect((back.find((l) => l.id === shp.id) as unknown as { sticker: object }).sticker).toEqual({ outlineMm: 2.5, backing: 'white', gloss: 0.7, v: 2 });
+  });
 });
 
 describe('project zip', () => {

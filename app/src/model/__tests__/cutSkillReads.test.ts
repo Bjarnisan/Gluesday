@@ -46,8 +46,8 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // the handling marks take the ladder value and convert inside imperfections() (checked below)
   // the lip of a dull knife or punch: bladeLip looks the blade up by ladder level (cut/scale.ts)
   'render/Renderer.ts': /skill:\s*look\.cut\.skill\s*,|bladeLip\('punch', look\.cut\.skill\) : look\.cut\.tool === 'knife' \? bladeLip\('knife', look\.cut\.skill\)/,
-  // clear film: how well the sticker was rubbed down is a plain 0..1 of the ladder (sticker/filmContact.ts)
-  'build/stickerSource.ts': /filmSkill: src\.look\.cut\.skill/,
+  // a sticker: how well it was rubbed down is a plain 0..1 of the ladder (sticker/filmContact.ts, build/stickerPiece.ts)
+  'build/stickerSource.ts': /filmSkill: src\.look\.cut\.skill|rubbedDown\(src\.look\.cut\.skill,/,
   // the cutting mat compares and copies ladder with ladder
   'ui/ai/CuttingMat.tsx': /Math\.abs\(m\.skill - s\.cut\.skill\)/,
   'ui/ai/mat/place.ts': /skill:\s*look\.cut\.skill\s*,/,

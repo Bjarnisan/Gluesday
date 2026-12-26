@@ -12191,6 +12191,8 @@ Carried by: UI-124.
 - Weak: on new pieces the Handling slider no longer takes the line away; it is part of the paper.
 - Test: `cut/__tests__/clumsyMarks.test.ts`.
 
+<<<<<<< HEAD
+
 **DOC-294 · The making-of film keeps the card and the work in the picture** - *Partly met* (not yet judged) · deduced
 
 - The whole card is in every picture with room round it, and the sheet or spot being worked on, with the fingers and the tool of the hand (the palm and arm may leave the picture). The camera steps back or aside only when the work would leave, and ends on the whole card a little closer. The table now runs on beyond the first view.
@@ -12208,3 +12210,17 @@ Carried by: UI-124.
 
 - The hard grey shapes beside a swinging card came from the two points of sky that its one pass had. While a standing card moves those points are now taken high up; a still picture takes the whole sky as before.
 - A faint narrow shadow can still be seen on the far side: the real shadow of the second (fill) lamp, drawn with a hard edge while the card moves. Left in.
+=======
+**GLU-174 - A picture becomes a sticker** - *Met* · deduced
+
+- Right-click a picture, "Make it a sticker", or tick "Die-cut sticker" (also in Simple). The white rim is one smooth kiss-cut line (2.5 mm by default, was 1.5): thin parts such as whiskers share one rim and near islands are joined. Thin glossy body; the rim lifts a hair. Wet glues do not apply to it.
+- Stickers from before (no `sticker.v`) keep their outline, border and look.
+- Weak: the 3D paper view draws the gloss as pale patches.
+- Test: `build/__tests__/stickerPiece.test.ts`, `project/__tests__/zip.test.ts`.
+
+**GLU-175 - Air under a badly pressed sticker** - *Met* · deduced
+
+- By skill and pressing: none at God-like, rarely one at Master paper artist, one or two low ones of about 1 to 6 mm at the default level, several and sometimes a short crease at Daycare. Seeded, the same in every view. No real photo of such bubbles exists among the references: the look is from general knowledge.
+- Weak: up close in Standard a bubble can read as a drop on top.
+- Test: `build/__tests__/stickerPiece.test.ts`.
+>>>>>>> team/next-stickers
