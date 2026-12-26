@@ -101,6 +101,8 @@ export interface SheetMaterial {
   lip?: number;
   /** The template line a child drew and did not quite cut along (render/imperfections.ts): a wandering line beside the cut. */
   trace?: { widthMm: number; wanderMm: number; bias: number; marker: boolean } | null;
+  /** Paper that burned with the card (burn/meet.ts): what burned takes no print and no traced line, both would grey it. */
+  burned?: boolean;
   /** 0 opaque .. 1: light that passes through (tissue, vellum, clear tape). */
   translucency: number;
   /** 0 matte .. 1 mirror coating; metallic 0..1. */
@@ -110,6 +112,10 @@ export interface SheetMaterial {
   charred?: (x: number, y: number) => number;
   /** The same, only from the sheet's own edge, when that was cut with fire (in `charred` too): no picture has these marks, a photo makes them. */
   burntEdge?: (x: number, y: number) => number;
+  /** That edge was burnt since fire leaves ash, cracks and a brown shade of the paper's own colour (Project.burnedAs). */
+  freshEdge?: boolean;
+  /** Its wrinkles are folds (sheet/folds.ts). */
+  folds?: import('../../sheet/folds').SheetFolds;
   /** How the rim of what fire took of it bends (burntSheet.ts), where that is known already: a folded card, one board with a page on either side. Null: not at all. */
   curl?: import('./burntSheet').Curl | null;
   /** A film whose sheet was drawn along after it was painted (a folded card, near its fold): where a spot of the sheet was then, mm, y up. */
@@ -201,7 +207,7 @@ export interface Skin3D {
   /** Cotton wool: half of its light goes round inside it. */
   wool: boolean;
   /** Gold: a metal body (its see-through part, the torn lips, is not). */
-  metal?: true;
+  metal?: true | 'powder';
   opacity: number;
 }
 

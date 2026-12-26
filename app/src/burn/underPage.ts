@@ -5,6 +5,7 @@
  */
 import { openPage, pageContent, pageProject, type PageId } from '../model/pages';
 import type { Project } from '../model/types';
+import { asStraight } from '../model/cardShapes';
 import { hasHoles } from '../model/burn';
 
 /** The inside page one sees through a hole burnt in the open page, when the card is shut; null: the open page is inside. */
@@ -43,7 +44,7 @@ export const underReady = (): Promise<void> => pending ?? Promise.resolve();
 
 async function make(p: Project, page: PageId): Promise<ImageBitmap> {
   const { createOffscreenEngine } = await import('../engine/offscreen');
-  const one = pageProject(p, page);
+  const one = asStraight(pageProject(p, page));
   const face = pageContent(p, page).face;
   const copy: Project = {
     ...one,

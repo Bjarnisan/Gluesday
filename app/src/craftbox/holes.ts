@@ -3,6 +3,7 @@
  * needle tool) paints with this. burr: how high the pushed-up rim stands on this side (the reverse has the higher one).
  * For the candle to shine through, a sprite also lists its holes (Sprite.holes; candle/flat.ts paintShine).
  */
+import { holeShape } from '../holes/shape';
 import { noise, type Canvas } from './sprites';
 
 const clamp = (v: number, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
@@ -32,6 +33,75 @@ export function paintHole(cv: Canvas, x: number, y: number, r: number, to: [numb
       const cover = clamp((1.1 - q) * R * 0.9);
       if (cover > 0) {
         cv.put(k, cover * 0.92, [0.09, 0.075, 0.065], 0.02, { gloss: 0, rough: 1, occ: 0.5, op: 0 });
+        cv.top[k] = 0.02;
+      }
+    }
+}
+
+/** The outline of a needle hole of sewing version 2, mm around its middle (angles turn upward), and its torn lip. */
+export interface NeedleShape {
+  ring: [number, number][];
+  /** How wide the pale lip is (mm) and how much of it shows: 0 from Weekend crafter up. */
+  lipMm: number;
+  lip: number;
+}
+/** How much wider than its thread a needle hole is: hardly, in a sure hand; torn wider in a careless one. */
+export const holeOver = (skill: number): number => (skill >= 0.5 ? 1.08 : 1.08 + 0.4 * (0.5 - skill));
+/** How much longer than wide it is, along the way the thread pulls. */
+const PULLED = 1.18;
+/**
+ * With the outline of the Holes tool's pin (holes/shape.ts), torn ragged in a careless hand and drawn out where the thread pulls (`along`,
+ * radians). d: how wide across, mm. Every view draws this one line.
+ */
+export function needleShape(d: number, skill: number, seed: number, along: number): NeedleShape {
+  const rim = clamp(1 - 2 * skill);
+  const shape = holeShape({ x: 0, y: 0, d, t: 'pin', s: 0.72 + 0.28 * skill, n: seed >>> 0 }, { angle: 0, strength: 0.3 });
+  const c = Math.cos(along), s = Math.sin(along);
+  const ring = shape.ring.map(([u, v]): [number, number] => {
+    const a = Math.atan2(v, u), k = 1 + rim * (0.14 * noise(a * 3 + seed, seed * 3, 23) + 0.07 * noise(a * 9, seed * 5, 29));
+    const x = k * (u * c + v * s) * PULLED, y = k * (v * c - u * s);
+    return [x * c - y * s, x * s + y * c];
+  });
+  return { ring, lipMm: 0.1 + 0.12 * rim, lip: Math.min(1, 1.7 * rim) };
+}
+
+/** What shows through beside the thread: the walls of the hole and the dark under the paper. A warm dark brown-grey, not black (sRGB). */
+const IN_HOLE = [0.34, 0.29, 0.25] as const;
+/**
+ * A needle hole of sewing version 2 from its outline (mm, the canvas's own space): an opening in shade, and in a careless hand a thin pale
+ * lip round its torn edge. Under its upper left edge the wall is in shadow and the far wall catches the light, as the lamp usually stands.
+ */
+export function paintNeedleHole(cv: Canvas, h: NeedleShape): void {
+  const ppm = cv.ppm;
+  const P = h.ring.map(([x, y]) => [x * ppm - cv.x0, y * ppm - cv.y0]);
+  const n = P.length;
+  const xs = P.map((p) => p[0]), ys = P.map((p) => p[1]);
+  const mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const big = Math.max(1, (Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys)) / 4);
+  const wide = Math.max(0.5, h.lipMm * ppm);
+  const pad = wide + 2;
+  for (let j = Math.max(0, Math.floor(Math.min(...ys) - pad)); j <= Math.min(cv.h - 1, Math.max(...ys) + pad); j++)
+    for (let i = Math.max(0, Math.floor(Math.min(...xs) - pad)); i <= Math.min(cv.w - 1, Math.max(...xs) + pad); i++) {
+      const x = i + 0.5, y = j + 0.5;
+      let inside = false, best = Infinity;
+      for (let q = 0, p = n - 1; q < n; p = q++) {
+        const [ax, ay] = P[q], [bx, by] = P[p];
+        if (ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) inside = !inside;
+        const dx = bx - ax, dy = by - ay, u = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1));
+        best = Math.min(best, Math.hypot(x - ax - dx * u, y - ay - dy * u));
+      }
+      const out = inside ? -best : best;
+      const k = j * cv.w + i;
+      const t = out / wide;
+      const lip = (h.lip > 0 ? 0.45 : 1) * h.lip * clamp((1 - t) * 2) * clamp(out + 1);
+      if (lip > 0.08) cv.put(k, 0.9 * lip, [0.93, 0.9, 0.83], 0.13 * lip * (1 - clamp(t)), { gloss: 0, rough: 0.9, op: 0.15 });
+      const cover = clamp(0.5 - out), deep = 1;
+      if (cover > 0) {
+        // (the cut side of the card, on the side away from the lamp; darkest under the near edge)
+        // (a clean hole of a good hand keeps its soft shading)
+        const toward = (x - mx + (y - my)) / (1.41 * big), wall = clamp((toward - 0.15) * 2) * clamp(1 + (out + 0.3 * big) / (0.12 * big));
+        const lit = h.lip > 0 ? 1 + 0.35 * Math.max(-1, Math.min(0, toward)) + 1.5 * wall : 1 + 0.42 * Math.max(-1, Math.min(1, (x - mx + (y - my)) / (1.4 * big)));
+        cv.put(k, cover * (h.lip > 0 ? 0.9 : 0.96), [IN_HOLE[0] * lit * deep, IN_HOLE[1] * lit * deep, IN_HOLE[2] * lit * deep], 0.02, { gloss: 0, rough: 1, occ: 0.85, op: 1 });
         cv.top[k] = 0.02;
       }
     }

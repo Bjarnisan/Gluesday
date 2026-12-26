@@ -12,6 +12,7 @@ import { shapesAt } from '../../glue/hotSim/apply';
 import { gridAt } from '../../glue/hotSim/over';
 import { hotSettle, onSettleWarm } from '../../glue/hotSim/cache';
 import { contactTan } from '../../glue/hotSim/free';
+import { atFoot, meetAt, wanderer } from '../../glue/hotSim/meet';
 import { hotStringPaths, type HotStringPath } from '../../glue/hotStringMap';
 import { buildOverlayMap } from '../../glue/overlay';
 import type { PressInput } from '../../glue/hotPress';
@@ -221,8 +222,10 @@ function overHeights(f: HeightField, sim: NonNullable<HotMap['sim']>, pxPerMm: n
  * left standing and no last step, and the field goes on at that slope outside, so the mesh's normal at the rim is the
  * contact angle. What the map has beside the shapes (today's droplets) stays.
  */
+const TAN_CARD = Math.tan((48 * Math.PI) / 180);
 function trueHeights(f: HeightField, sim: NonNullable<HotMap['sim']>, pxPerMm: number): void {
   const at = (i: number, j: number): number => f.d[Math.min(f.h - 1, Math.max(0, j)) * f.w + Math.min(f.w - 1, Math.max(0, i))];
+  const wander = sim.meet && wanderer(sim.meet.on, sim.meet.skill);
   for (let j = 0, k = 0; j < f.h; j++)
     for (let i = 0; i < f.w; i++, k++) {
       const d = f.d[k];
@@ -232,15 +235,18 @@ function trueHeights(f: HeightField, sim: NonNullable<HotMap['sim']>, pxPerMm: n
       let nx = at(i + 1, j) - at(i - 1, j), ny = at(i, j + 1) - at(i, j - 1);
       const l = Math.hypot(nx, ny);
       if (l > 1e-6) { nx /= l; ny /= l; } else nx = ny = 0;
-      const tan = contactTan(sim.x0Mm + x, sim.y0Mm + y, 1);
+      // (on the paper it lies on: how steep the foot is, and the shape read where the fibres let it run, hotSim/meet.ts)
+      const here = sim.meet && meetAt(sim.meet.on, sim.x0Mm + x, sim.y0Mm + y);
+      const tan = contactTan(sim.x0Mm + x, sim.y0Mm + y, 1) * (here ? here.tan / TAN_CARD : 1);
+      const w = wander?.(sim.x0Mm + x, sim.y0Mm + y), thin = w ? atFoot(shapesAt(sim.parts, x, y)) : 0, wx = x + (w?.[0] ?? 0) * thin, wy = y + (w?.[1] ?? 0) * thin;
       if (d <= 0) {
         // (beside an outline of the shapes: the slope of the edge)
-        if (shapesAt(sim.parts, x + nx * (sim.outMm + 0.15 - d), y + ny * (sim.outMm + 0.15 - d)) > 0.01) f.z[k] = tan * d;
+        if (shapesAt(sim.parts, wx + nx * (sim.outMm + 0.15 - d), wy + ny * (sim.outMm + 0.15 - d)) > 0.01) f.z[k] = tan * d;
         continue;
       }
       // the shapes' own front lies outMm inside the outline: near it they are read that much further in
       const q = Math.min(1, d / 0.6), back = sim.outMm * (1 - q * q * (3 - 2 * q));
-      const h = Math.max(shapesAt(sim.parts, x, y), back > 0 ? shapesAt(sim.parts, x + nx * back, y + ny * back) : 0);
+      const h = Math.max(shapesAt(sim.parts, wx, wy), back > 0 ? shapesAt(sim.parts, wx + nx * back, wy + ny * back) : 0);
       // (where the shapes have glue it is theirs, dents and all; beside them the map's stays)
       // (the foot is the first half millimetre: the distance is not known further in than about one)
       if (h > 0.01) { f.z[k] = d < 0.5 ? Math.min(h, (tan * d) / (1 - (d / 0.5) ** 3)) : h; f.true_ = true; }

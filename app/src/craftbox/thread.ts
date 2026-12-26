@@ -4,7 +4,7 @@
  * the export, the films, fire and the candle treat it as they treat those.
  */
 import { Canvas, hexRgb, noise, rng, type Sprite } from './sprites';
-import { paintHole } from './holes';
+import { holeOver, needleShape, paintHole, paintNeedleHole, type NeedleShape } from './holes';
 import { sew, type Sewing, type Thread } from './stitches';
 import type { StitchKind } from '../model/types';
 
@@ -24,6 +24,8 @@ export interface ThreadSpec {
   /** How big the smallest thing that must stay readable is (mm). */
   room: number;
   seam?: boolean;
+  /** 2: flat, with small crisp holes (stitches.ts). Absent: as in 1.0.0. */
+  v?: 2;
   /** 'holes': the thread was taken out. 'back': what the reverse of the paper shows, mirrored ('backHoles': thread out). */
   show?: 'front' | 'holes' | 'back' | 'backHoles';
 }
@@ -34,6 +36,35 @@ const smooth = (a: number, b: number, v: number) => {
   const t = clamp((v - a) / (b - a));
   return t * t * (3 - 2 * t);
 };
+
+/** Version 2: a hole is little wider than what goes through it, mm across. */
+const holeWide = (spec: ThreadSpec): number => spec.sizeMm * holeOver(spec.skill);
+
+/** The way the thread leaves a hole (radians): along the stitch that has it for an end. */
+function pull(sewing: Sewing, x: number, y: number): number {
+  for (const s of sewing.stitches)
+    for (const [a, b] of [[s.a, s.b], [s.b, s.a]]) if (Math.hypot(a[0] - x, a[1] - y) < 0.3) return Math.atan2(b[1] - a[1], b[0] - a[0]);
+  return 0;
+}
+
+function outlines(spec: ThreadSpec, sewing: Sewing): NeedleShape[] {
+  return sewing.holes.map((h, i) => {
+    if (!h.to) {
+      const s = needleShape(holeWide(spec), spec.skill, spec.seed + 101 * i, pull(sewing, h.x, h.y));
+      return { ...s, ring: s.ring.map(([x, y]): [number, number] => [h.x + x, h.y + y]) };
+    }
+    // (a slit torn from one hole into the other: a half ring round each end)
+    const [bx, by] = h.to, along = Math.atan2(by - h.y, bx - h.x), R = 0.28 * holeWide(spec);
+    const ring = Array.from({ length: 24 }, (_, k): [number, number] => {
+      const far = k < 12, a = along + (far ? -0.5 : 0.5) * Math.PI + ((k % 12) / 11) * Math.PI, q = R * (1 + 0.22 * Math.sin(5.3 * k + i));
+      return [(far ? bx : h.x) + Math.cos(a) * q, (far ? by : h.y) + Math.sin(a) * q];
+    });
+    return { ring, lipMm: 0.2, lip: 0.8 };
+  });
+}
+
+/** The outlines of the needle holes of version 2 sewing as seen from the front, mm around the layer's origin: a photo makes them of real dark and torn paper. */
+export const needleHoles = (spec: ThreadSpec, ppm: number): NeedleShape[] => outlines(spec, sewingOf(spec, ppm));
 
 /** The holes and thread of a spec, in mm around the layer's origin (also what the needle's animation follows). */
 export function sewingOf(spec: ThreadSpec, ppm: number): Sewing {
@@ -46,16 +77,20 @@ export function sewingOf(spec: ThreadSpec, ppm: number): Sewing {
     room: spec.room,
     r: spec.sizeMm / 2,
     ...(spec.seam ? { seam: true } : {}),
+    ...(spec.v === 2 ? { flat: true } : {}),
   });
 }
 
-/** One run of thread (mm, around (x0, y0) px of the canvas): two plies of cotton twisted round each other. */
-function paintThread(cv: Canvas, t: Thread, rMm: number, colour: Rgb, zbuf: Float32Array, bot: Float32Array): void {
+/** What is sewn with: two plies of cotton, or since version 2 wool in a small child's hand. */
+type Stuff = 'cotton' | 'wool';
+/** One run of thread (mm, around (x0, y0) px of the canvas). */
+function paintThread(cv: Canvas, t: Thread, rMm: number, colour: Rgb, zbuf: Float32Array, bot: Float32Array, stuff: Stuff): void {
   const ppm = cv.ppm;
   const R = rMm * ppm;
   const pts = t.pts;
   const last = pts.length - 1;
-  const pitch = rMm * 3.1 * ppm;
+  // (laced wool is three loose plies with a fold between them, cotton two that lie close)
+  const woolly = stuff === 'wool', pitch = rMm * (woolly ? 2 : 3.1) * ppm, slant = woolly ? 1.9 : 1.25;
   let s = 0;
   for (let k = 0; k < last; k++) {
     const ax = pts[k][0] * ppm - cv.x0, ay = pts[k][1] * ppm - cv.y0, bx = pts[k + 1][0] * ppm - cv.x0, by = pts[k + 1][1] * ppm - cv.y0;
@@ -79,15 +114,15 @@ function paintThread(cv: Canvas, t: Thread, rMm: number, colour: Rgb, zbuf: Floa
         if (d > r + 1) continue;
         const v = clamp((tx * py - ty * px) / r, -1, 1);
         const bend = Math.asin(v);
-        const ph = (s + u * len + bend * R * 1.25) / pitch + t.seed;
+        const ph = (s + u * len + bend * R * slant) / pitch + t.seed;
         const f = ph - Math.floor(ph);
         const ply = Math.sqrt(Math.max(0, 1 - (2 * f - 1) ** 2));
-        const lim = 0.84 + 0.16 * ply;
+        const lim = woolly ? 0.86 + 0.14 * ply : 0.84 + 0.16 * ply;
         const cover = clamp((lim * r - d) + 0.5);
         if (cover <= 0) continue;
         const q = clamp(d / (lim * r));
         const z = lerp(pts[k][2], pts[k + 1][2], u);
-        const h = Math.sqrt(Math.max(0, 1 - q * q)) * rMm * (0.72 + 0.28 * ply);
+        const h = Math.sqrt(Math.max(0, 1 - q * q)) * rMm * (woolly ? 0.9 + 0.1 * ply : 0.72 + 0.28 * ply);
         const top = z + h;
         if (top < 0.02) continue;
         const i = y * cv.w + x;
@@ -95,10 +130,10 @@ function paintThread(cv: Canvas, t: Thread, rMm: number, colour: Rgb, zbuf: Floa
         zbuf[i] = Math.max(zbuf[i], top);
         const fibre = noise(ph * 19, bend * 2.2 + Math.floor(ph) * 13, 3);
         const fine = noise(((s + u * len) - bend * R) * (16 / ppm), bend * 9 + t.seed, 4);
-        const groove = 0.66 + 0.34 * smooth(0, 0.8, ply);
-        const shade = (0.99 + 0.2 * fibre + 0.08 * fine) * groove * (0.8 + 0.2 * (1 - q * q)) * (0.55 + 0.45 * smooth(0, rMm * 2.4, top));
+        const groove = woolly ? 0.76 + 0.26 * smooth(0, 0.75, ply) : 0.66 + 0.34 * smooth(0, 0.8, ply);
+        const shade = (0.99 + (woolly ? 0.09 : 0.2) * fibre + 0.08 * fine) * groove * (0.8 + 0.2 * (1 - q * q)) * (0.55 + 0.45 * smooth(0, rMm * 2.4, top));
         const c: Rgb = [colour[0] * shade, colour[1] * shade, colour[2] * shade];
-        cv.put(i, cover, c, top, { gloss: 0.24, rough: 0.42, occ: 0.55 + 0.45 * ply, op: 0.85 });
+        cv.put(i, cover, c, top, { gloss: stuff === 'wool' ? 0.04 : 0.24, rough: stuff === 'wool' ? 0.9 : 0.42, occ: woolly ? 0.74 + 0.26 * ply : 0.55 + 0.45 * ply, op: 0.85 });
         cv.top[i] = top;
         bot[i] = Math.max(0, z - h);
       }
@@ -107,11 +142,12 @@ function paintThread(cv: Canvas, t: Thread, rMm: number, colour: Rgb, zbuf: Floa
 }
 
 /** Thin stray fibres, and the unravelled end where it was cut. */
-function paintHairs(cv: Canvas, t: Thread, rMm: number, colour: Rgb): void {
+function paintHairs(cv: Canvas, t: Thread, rMm: number, colour: Rgb, stuff: Stuff): void {
   const ppm = cv.ppm;
   const rand = rng(Math.floor(t.seed * 977) + 1);
-  const hair = (x: number, y: number, dir: number, len: number, z: number, strong: number) => {
-    const bend = (rand() - 0.5) * 1.4;
+  // (`bow`: how far it turns back towards the thread on its way; wool only)
+  const hair = (x: number, y: number, dir: number, len: number, z: number, strong: number, bow = 0) => {
+    const bend = (rand() - 0.5) * 1.4 - bow;
     const n = Math.max(3, Math.round(len * ppm));
     for (let i = 0; i <= n; i++) {
       const u = i / n;
@@ -122,7 +158,17 @@ function paintHairs(cv: Canvas, t: Thread, rMm: number, colour: Rgb): void {
       cv.put(k, strong * (1 - 0.6 * u), colour, z * (1 - 0.6 * u), { gloss: 0.1, rough: 0.6, op: 0.25 });
     }
   };
-  for (let i = 2; i < t.pts.length - 2; i += 3) {
+  const woolly = stuff === 'wool';
+  for (let i = 1; woolly && i < t.pts.length - 1; i++) {
+    const [x, y, z] = t.pts[i], a = t.pts[i - 1], b = t.pts[i + 1];
+    if (z <= 0) continue;
+    const tan = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    for (let q = 0; q < 5; q++) {
+      const off = rand() * 2 - 1, side = off < 0 ? -1 : 1, back = rand() < 0.5 ? Math.PI : 0, away = side * (back ? -1 : 1), out = 0.45 + 0.8 * rand() * Math.abs(off);
+      hair(x - Math.sin(tan) * rMm * 0.9 * off, y + Math.cos(tan) * rMm * 0.9 * off, tan + back + away * out, 0.5 + rand() ** 2 * 1.3, z + rMm * (0.8 + 0.6 * rand()), 0.25 + 0.3 * rand(), away * out * 1.4);
+    }
+  }
+  for (let i = 2; !woolly && i < t.pts.length - 2; i += 3) {
     if (rand() > 0.35) continue;
     const [x, y, z] = t.pts[i];
     if (z <= 0) continue;
@@ -131,7 +177,15 @@ function paintHairs(cv: Canvas, t: Thread, rMm: number, colour: Rgb): void {
     const side = rand() < 0.5 ? 1 : -1;
     hair(x - Math.sin(tan) * rMm * 0.8 * side, y + Math.cos(tan) * rMm * 0.8 * side, tan + side * (0.2 + rand() * 0.6), 0.3 + rand() * 0.6, z + rMm * 0.5, 0.5);
   }
-  if (t.fray) {
+  // (where laced wool was cut, three soft tufts: its plies parting)
+  if (t.fray && woolly && t.pts.length > 2) {
+    const [x, y, z] = t.pts[t.pts.length - 1], [ax, ay] = t.pts[t.pts.length - 3], way = Math.atan2(y - ay, x - ax);
+    for (let q = 0; q < 3; q++) {
+      const to = way + (q - 1) * 0.45 + (rand() - 0.5) * 0.3, long = rMm * (1.2 + 1.6 * rand());
+      for (let i = 0; i < 13; i++) hair(x - Math.sin(way) * (q - 1) * rMm * 0.4 + (rand() - 0.5) * rMm * 0.3, y + Math.cos(way) * (q - 1) * rMm * 0.4 + (rand() - 0.5) * rMm * 0.3, to + (rand() - 0.5) * 0.4, long * (0.6 + 0.5 * rand()), z + rMm * 0.3, 0.35 + 0.3 * rand(), (rand() - 0.5) * 2.4);
+    }
+  }
+  if (t.fray && !woolly) {
     const n = t.pts.length;
     const [x, y, z] = t.pts[n - 1];
     const tan = Math.atan2(y - t.pts[n - 2][1], x - t.pts[n - 2][0]);
@@ -206,16 +260,19 @@ export function threadSprite(spec: ThreadSpec, ppm: number, fine = 1): Sprite {
   const px0 = Math.floor(x0 * ppm), py0 = Math.floor(y0 * ppm);
   const cv = new Canvas(px0, py0, Math.max(2, Math.ceil(x1 * ppm) - px0), Math.max(2, Math.ceil(y1 * ppm) - py0), ppm);
   cv.fine = fine;
-  holes.forEach((h, i) => paintHole(cv, h.x, h.y, h.r, h.to, (i % 61) + 1, back ? 1.5 : 1));
+  const wide = holeWide(spec);
+  if (spec.v === 2) for (const h of outlines(spec, sewing)) paintNeedleHole(cv, back ? { ...h, ring: h.ring.map(([x, y]): [number, number] => [-x, y]) } : h);
+  else holes.forEach((h, i) => paintHole(cv, h.x, h.y, h.r, h.to, (i % 61) + 1, back ? 1.5 : 1));
   const zbuf = new Float32Array(cv.n);
   const bot = new Float32Array(cv.n);
   const colour = hexRgb(spec.color) as Rgb;
-  for (const t of runs) paintThread(cv, t, spec.sizeMm / 2, colour, zbuf, bot);
-  for (const t of runs) paintHairs(cv, t, spec.sizeMm / 2, colour);
+  const stuff: Stuff = spec.v === 2 && spec.sizeMm > 1.3 ? 'wool' : 'cotton';
+  for (const t of runs) paintThread(cv, t, spec.sizeMm / 2, colour, zbuf, bot, stuff);
+  for (const t of runs) paintHairs(cv, t, spec.sizeMm / 2, colour, stuff);
   tapes.forEach((t, i) => paintTape(cv, t, spec.seed + i));
   cv.bot.set(bot);
   cv.normals(0, 0.8);
   const out = cv.sprite(true);
-  if (holes.length) out.holes = Float32Array.from(holes.flatMap((h) => [h.x * ppm, h.y * ppm, 0.45 * ppm]));
+  if (holes.length) out.holes = Float32Array.from(holes.flatMap((h) => [h.x * ppm, h.y * ppm, (spec.v === 2 ? wide / 2 : 0.45) * ppm]));
   return out;
 }

@@ -12,7 +12,7 @@ import { craftSpec } from '../craftbox/model';
 import { yarnLines } from '../craftbox/sprites';
 import { SEAM_ID } from '../craftbox/seamLayer';
 import { seamSpec } from '../craftbox/sewn';
-import { threadRuns } from './shape/stitches';
+import { holesOf, threadRuns } from './shape/stitches';
 import { laySlow, takeWantedSlow, type LayProgress } from '../glue/hotSim/cache';
 import type { StrokeJob } from '../glue/hotSim/stroke';
 import { handled } from './matter/nature';
@@ -45,7 +45,11 @@ import { FilmReader, type RtFilm } from './films';
 import { fromScene3D, fromScene3DSteps, type AdapterOptions } from './fromScene3d';
 import { aim, ANGLES, anglesOf, type Body, type PhotoAngle } from './photo/camera';
 import { casual, lensTint, lightOf, nightOf, whiteOf, type Take } from './photo/casual';
-import { deviceOf, flashAt } from './photo/device';
+import { deviceOf, flashAt, heldOf } from './photo/device';
+import { framed, isFramed, UNFRAMED, type Ground } from './photo/framing';
+import { cast } from './photo/person/cast';
+import { meshOf, pose, type Person } from './photo/person/pose';
+import type { ShotSize } from './photo/session';
 import { breathe, givenUp, heavy, painted } from './photo/heavy';
 import { lightness, metered } from './photo/meter';
 import { needsOf, needsOfCard, type Need } from './photo/needs';
@@ -67,6 +71,10 @@ import { luminance, type RtCamera, type RtLight, type RtRigLight, type RtRoom, t
 import type { Quality } from './quality';
 import type { Map3 } from '../ui/pages/card3d/book';
 import { doorScenes, outlineOf, swing, without, type DoorScene } from './shape/doors';
+import { holesIn, wholeInput } from '../holes/whole';
+import { shadeSheet } from '../holes/shadeSheet';
+import { punched, punchedNow, withShade } from './shape/poked';
+import { withLaced } from './shape/laced';
 import { LIFE } from './shape/life';
 import { cornerOf, placeRiser, raise, riserScenes, type RiserScene } from './shape/popup';
 import type { CalendarScene, CalendarShot } from './shape/calendar';
@@ -388,11 +396,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     // how many pixels a mm of the card gets
     const c = j.camera;
     const pxPerMm = c ? (w * Math.max(1e-3, -c.forward[2])) / (2 * Math.hypot(...c.right) * Math.max(1, c.eye[2])) : w / view.width;
-    const quality = j.quality ?? 'live';
+    const quality = j.quality ?? 'live', its = quality === 'photo' ? wholeInput(j.input) : j.input;
     const old = this.traced && same(this.traced.scene, j.scene) && t.stats && this.held?.quality === quality ? this.held : null;
     const t0 = performance.now();
     if (quality === 'photo' && !old) takeWantedSlow();
-    let scene = old?.sheets ?? (quality === 'photo' ? this.photoBuilder.build(j.input, { light: j.light, photo: LIFE }) : this.builder.build(j.input, { light: j.light }));
+    let scene = old?.sheets ?? (quality === 'photo' ? this.photoBuilder.build(its, { light: j.light, photo: LIFE }) : this.builder.build(its, { light: j.light }));
     // A photo lays its hot glue with the slow solver (glue/hotSim): the strokes the build asked for are laid in workers, with
     // a word on how far it is, and the card is built again with them. Another job, or leaving, stops the laying at once;
     // what is not laid then keeps its quick shape.
@@ -409,7 +417,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
         this.laying = null;
       }
       if (left()) return;
-      scene = this.photoBuilder.build(j.input, { light: j.light, photo: LIFE });
+      scene = this.photoBuilder.build(its, { light: j.light, photo: LIFE });
       takeWantedSlow();
     }
     const t1 = performance.now();
@@ -419,7 +427,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     if (!films) {
       const missed = this.missedFullPiece;
       this.missedFullPiece = false;
-      films = this.paintFilms(scene, j.input, pxPerMm, quality);
+      films = this.paintFilms(scene, its, pxPerMm, quality);
       // a clear sticker was painted without its shine, its program is still compiling: wait for it (Standard's picture shows)
       const wait = this.missedFullPiece ? this.pieceWait() : null;
       this.missedFullPiece = missed;
@@ -427,7 +435,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
         await wait;
         // (an export has taken the tracer meanwhile, or the card has changed: work() comes back to the view)
         if (this.gone || (!tile && (this.exporting || this.job !== j))) return;
-        films = this.paintFilms(scene, j.input, pxPerMm, quality);
+        films = this.paintFilms(scene, its, pxPerMm, quality);
       }
     }
     const t2 = performance.now();
@@ -438,7 +446,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     else {
       const table = j.camera && !tile ? await this.tableOf(j.input.project, j.mat ?? null) : null;
       if (this.gone || (table && (this.exporting || this.job !== j))) return;
-      const lying = fromScene3D(scene, { quality, ...this.adapt(scene, j.input), view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), ground: table ? { color: [0.3, 0.3, 0.3] } : this.groundOf(j.input) });
+      const adapted = this.adapt(scene, its), whole = fromScene3D(scene, { quality, ...adapted, view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), ground: table ? { color: [0.3, 0.3, 0.3] } : this.groundOf(j.input) });
+      const holes = quality === 'photo' ? withLaced(whole, holesIn(its), adapted.yarn, its.project) : holesIn(its), lying = holes ? punchedNow(whole, holes) : withShade(whole, quality === 'photo' ? null : shadeSheet(its.project));
       if (table) layTilted(lying, table);
       const rt = layDesk(lying, j.desk, j.mat);
       const t3 = performance.now();
@@ -463,9 +472,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
         // (a seam is a layer of its own here, craftbox/seamLayer.ts: its stitches go by the pieces it holds)
         const of = l.id.endsWith(SEAM_ID) ? input.layers.find((q) => q.layer.id + SEAM_ID === l.id) : undefined, held = of?.built?.pieces[0]?.look;
         const sewn = l.burn || l.reverse || of?.layer.burn || l.kind !== 'craft' || l.craft !== 'thread' ? null : !of ? craftSpec(input.project, l, by) : held?.glue.type === 'stitched' ? seamSpec(held, of.layer.seed, of.built!.pieces, px * by, false) : null;
-        if (!sewn && (l.kind !== 'craft' || l.craft !== 'yarn' || l.burn)) return [];
-        const spec = sewn ?? craftSpec(input.project, l as CraftLayer, by);
-        return [[l.id, { lines: () => (sewn ? threadRuns(sewn, px * by) : yarnLines(spec, px * by)).map((q) => ({ ...q, lift: q.lift.map((v) => v * big) })), look: { sizeMm: spec.sizeMm * big, soft: !sewn && spec.yarn !== 'cord', seed: spec.seed, ...(sewn && { thread: hexLinear(spec.color) }) }, to: (x: number, y: number): [number, number] => [(m[0] * x + m[3] * y) * by + m[6] / px, (m[1] * x + m[4] * y) * by + m[7] / px] }] as const];
+        // (thread sewn before version 2 stays the picture it was)
+        const thread = sewn?.v === 2 ? sewn : null;
+        if (!thread && (l.kind !== 'craft' || l.craft !== 'yarn' || l.burn)) return [];
+        const spec = thread ?? craftSpec(input.project, l as CraftLayer, by);
+        return [[l.id, { lines: () => (thread ? threadRuns(thread, px * by) : yarnLines(spec, px * by)).map((q) => ({ ...q, lift: q.lift.map((v) => v * big) })), look: { sizeMm: spec.sizeMm * big, soft: !thread && spec.yarn !== 'cord', seed: spec.seed, ...(thread && { thread: hexLinear(spec.color) }), ...(!thread && (l as CraftLayer).sewV === 2 && { v: 2 as const }), ...(!thread && spec.yarn === 'pipe' && { pipe: 1 - spec.skill }), ...((thread || (l as CraftLayer).sewV === 2) && { poor: Math.max(0, 1 - 2 * spec.skill) }) }, ...(thread && { holes: () => holesOf(thread, px * by) }), to: (x: number, y: number): [number, number] => [(m[0] * x + m[3] * y) * by + m[6] / px, (m[1] * x + m[4] * y) * by + m[7] / px] }] as const];
       })),
       stick: new Set(input.layers.flatMap(({ layer: l, built }) => ((l.kind === 'glue' ? l.glue === 'glue-stick' : built?.pieces.some((q) => q.look.glue.type === 'glue-stick')) ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null) };
   }
@@ -477,11 +488,17 @@ export class RayRenderer extends Renderer implements EngineRenderer {
    */
   private photoTracer: ReturnType<typeof takeTracer> | null = null;
   /** The scene the photo tracer holds: what it was made for, and all but the camera of it. */
-  private staged: { key: unknown[]; view: RtScene['view']; /** How light it is, by angle (meter.ts). */ card: ReadonlyMap<string, number>; /** How much more light the camera takes in, for what is in the way of the lamp (places/shadow.ts). */ gain: number; /** Every sheet by itself, for what "Make it more real" keeps (redraw/keepMask.ts). */ sheetsSeen: ReadonlyMap<string, Float32Array> } | null = null;
+  private staged: { key: unknown[]; view: RtScene['view']; /** How light it is, by angle (meter.ts). */ card: ReadonlyMap<string, number>; /** All of it but whoever takes the photo, and who is in the tracer with it ('' nobody). */ rt: RtScene; body: string; /** How much more light the camera takes in, for what is in the way of the lamp (places/shadow.ts). */ gain: number; /** Every sheet by itself, for what "Make it more real" keeps (redraw/keepMask.ts). */ sheetsSeen: ReadonlyMap<string, Float32Array> } | null = null;
+
+  /** The camera of the last shot asked for, for any framing of it (photo/framing.ts). */
+  private aimer: ((angle: PhotoAngle, size: Pick<ShotSize, 'width' | 'height' | 'take' | 'framing'>) => { camera: RtCamera; ground: Ground }) | null = null;
+  photoAim(angle: PhotoAngle, size: Pick<ShotSize, 'width' | 'height' | 'take' | 'framing'>): { camera: RtCamera; ground: Ground } | null {
+    return this.aimer?.(angle, size) ?? null;
+  }
 
   /** What a photo of this card needs from the driver, asked for before anything else (it takes seconds and runs beside the page). */
   photoSoon(project: Project, warm: Promise<void>, needs: ReadonlySet<Need> = needsOfCard(project), desk?: WorkSurface, folded?: FoldedShot, doors: readonly OpenDoor[] = [], calendar: CalendarShot | null = null): void {
-    this.photoFolded = folded ?? null;
+    this.photoFolded = folded ? { ...folded, pages: Object.fromEntries(Object.entries(folded.pages).map(([k, v]) => [k, wholeInput(v)])) as FoldedShot['pages'], ...(folded.risers ? { risers: { ...folded.risers, inputs: folded.risers.inputs.map(wholeInput) } } : {}) } : null;
     this.photoDoors = doors;
     this.photoCalendar = calendar;
     this.photoWarm = warm;
@@ -524,10 +541,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     return this.gone || this.kit.gl.isContextLost();
   }
 
-  private async takePhoto(input: RenderInput, angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean; wall?: boolean; take?: Take | null; light?: Partial<ShotLight> }, on?: PhotoHooks): Promise<PixelImage> {
+  private async takePhoto(input: RenderInput, angle: PhotoAngle, size: ShotSize, on?: PhotoHooks): Promise<PixelImage> {
+    input = wholeInput(input);
     // (the light of this shot, of the first one with the camera held still, or (null) just as it was set; `light` says it outright, to copy the light of a real photo. dark: something takes light from the
     // card, places/shadow.ts, and then the light falls off less by itself)
-    const { width, height, samples, things } = size, take: Take | null = size.take === undefined && !size.light ? { n: 0, words: [], still: true } : size.take ?? null, id = (this.photoFolded?.project ?? input.project).id, dark = !!take && !angle.clean && shaded(id, take.n), lit0 = (this.photoFolded?.project ?? input.project).lighting, shot = take ? withRoomLight(lightOf(id, take.n, Math.hypot(input.project.canvas.widthPx, input.project.canvas.heightPx) * (25.4 / input.project.canvas.dpi), this.photoFolded?.shot.pose === 'standing'), lit0.ambient, usualRoomLight(lit0, getStyle((this.photoFolded?.project ?? input.project).styleId).lighting)) : undefined, light: ShotLight = { high: 1, loss: 1, ...shot, ...(dark && shot && { loss: 0.4 * shot.loss, dusk: shot.dusk && { ...shot.dusk, loss: 0.4 * (shot.dusk.loss ?? shot.loss) } }), ...size.light, ...(size.light && { dusk: undefined }) }, rest = async (): Promise<void> => {
+    const { width, height, samples, things } = size, take: Take | null = size.take === undefined && !size.light ? { n: 0, words: [], still: true } : size.take ?? null, id = (this.photoFolded?.project ?? input.project).id, framing = angle.clean ? UNFRAMED : size.framing ?? UNFRAMED, who = take && !angle.clean && size.person && size.person !== 'none' ? size.person : null, dark = !!take && !who && !angle.clean && shaded(id, take.n), lit0 = (this.photoFolded?.project ?? input.project).lighting, shot = take ? withRoomLight(lightOf(id, take.n, Math.hypot(input.project.canvas.widthPx, input.project.canvas.heightPx) * (25.4 / input.project.canvas.dpi), this.photoFolded?.shot.pose === 'standing'), lit0.ambient, usualRoomLight(lit0, getStyle((this.photoFolded?.project ?? input.project).styleId).lighting)) : undefined, light: ShotLight = { high: 1, loss: 1, ...shot, ...(dark && shot && { loss: 0.4 * shot.loss, dusk: shot.dusk && { ...shot.dusk, loss: 0.4 * (shot.dusk.loss ?? shot.loss) } }), ...size.light, ...(size.light && { dusk: undefined }) }, rest = async (): Promise<void> => {
       await breathe();
       if (on?.signal?.aborted) throw givenUp();
     };
@@ -540,24 +558,32 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     };
     // (held by hand: shot number `take` of this card; without a number exactly as asked for)
     const folded = this.photoFolded, words = folded ? [] : take?.words;
-    const held = (a: PhotoAngle): PhotoAngle => (!take ? a : (take.still ? (to: PhotoAngle): PhotoAngle => ({ ...a, bright: to.bright, white: to.white }) : (to: PhotoAngle): PhotoAngle => to)(casual(a, folded?.project.id ?? input.project.id, take.n, { w, h, aspect: width / height, words, lightX: lamps.key?.dir[0], standing: folded?.shot.pose === 'standing' || folded?.shot.popup })));
-    const device = deviceOf(folded?.project ?? input.project), through = (a: PhotoAngle): PhotoAngle => (a.clean ? a : { ...held(a), blur: a.blur * device.deep + device.open });
-    const angles = ready.map(through);
-    angle = through(angle);
+    const held = (a: PhotoAngle, aspect = width / height, by = take, said = words): PhotoAngle => (!by ? a : (by.still ? (to: PhotoAngle): PhotoAngle => ({ ...a, bright: to.bright, white: to.white }) : (to: PhotoAngle): PhotoAngle => to)(casual(a, folded?.project.id ?? input.project.id, by.n, { w, h, aspect, words: said, lightX: lamps.key?.dir[0], standing: folded?.shot.pose === 'standing' || folded?.shot.popup })));
+    const device = deviceOf(folded?.project ?? input.project), through = (a: PhotoAngle, ...of: [aspect?: number, by?: Take | null, said?: Take['words']]): PhotoAngle => (a.clean ? a : { ...held(a, ...of), blur: a.blur * device.deep + device.open });
+    const angles = ready.map((a) => through(a));
+    angle = framed(through(angle), framing);
     // a card that stands: the lamps where the Light tab has them, a little further round from shot to shot, and with the camera to the inside
-    const turn = body?.yaw === undefined ? 0 : turnOf(folded!.project.lighting.azimuthDeg) + (light.turn ?? 0) * (take && angle.lit ? INTO : 1) - ((angle.lit ?? 0) * Math.PI) / 180;
+    let turn = body?.yaw === undefined ? 0 : turnOf(folded!.project.lighting.azimuthDeg) + (light.turn ?? 0) * (take && angle.lit ? INTO : 1) - ((angle.lit ?? 0) * Math.PI) / 180;
     turned(lamps, [w / 2, h / 2, 0], turn);
     // what is behind a card that stands: whoever looks into it from behind has it on the other side, and no lamp stands where it is
     const behind = body?.yaw === undefined ? null : input.project.background.surface === 'grey-paper' ? 'paper' : size.wall ? 'wall' : null, places = behind && (await import('./photo/places/behind'));
     const back = places?.backOf(body!.yaw! + (angle.lit ? (ready.find((a) => a.lit)?.yaw ?? 180) : 0)), dice = (k: string): number => hash01(id, 'behind', k), clear = () => places && places.roomFor(lamps, body!.face, back!, 2 * body!.face[2], behind!, dice);
     clear();
-    const own = from(angle, width / height), taken = gain(own.camera.eye), warm = keptWarmth(rig);
+    const own = from(angle, width / height), sheet = { w, h, mid: body?.face ?? ([w / 2, h / 2, top] as V3), stands: body?.yaw !== undefined };
+    // whoever takes it, round the camera; and the lamps so that their shadow lies on the card as much as is asked for (photo/person/)
+    const lampWas = lamps.lamps[0] ? ([w / 2, h / 2, top].map((m, k) => lamps.lamps[0].center[k] - m) as V3) : lamps.suns[0]?.direction;
+    let someone: Person | null = null;
+    const faceOf = () => (sides ? standing(angle.lit ? sides.slice(2) : sides.slice(0, 2), body!.wide, input.project.canvas.heightPx * (25.4 / input.project.canvas.dpi), lamps) : { ...lying(w, h, sheet.mid), top: Math.max(0, ...(besides ?? []).map((q) => q[2])) });
+    if (who) {
+      someone = pose({ camera: own.camera, held: heldOf(folded?.project ?? input.project), upright: height > width, whole: who === 'whole', card: { mid: sheet.mid, reach: Math.hypot(w, h) / 2 }, id });
+      turn += cast(lamps, faceOf(), size.shadow ?? 0.5, someone, back, own.camera).turn;
+    }
+    const taken = gain(own.camera.eye), warm = keptWarmth(rig);
     for (const l of lamps.lamps) l.radiance = l.radiance.map((x, c) => x * warm[c]) as V3;
     for (const l of lamps.suns) l.color = l.color.map((x, c) => x * warm[c]) as V3;
     const flash = lamps.lamps.find((l) => l.flash);
-    if (flash) flashAt(flash, own.camera, body?.face ?? [w / 2, h / 2, top], 45, flatOf);
+    if (flash) flashAt(flash, own.camera, body?.face ?? [w / 2, h / 2, top], someone?.flash ?? 45, flatOf);
     // the second light of a shot, from one side and of another colour; in about half of them something takes light from the card, and less colour comes with it
-    const sheet = { w, h, mid: body?.face ?? ([w / 2, h / 2, top] as V3), stands: body?.yaw !== undefined };
     const keyColour = [0, 1, 2].map((c) => rig.col[c] * warm[c]) as V3;
     if (take) addSecond(lamps, sheet, warm, (k) => hash01(id, 'light', take.n, k), take.n, dark ? Math.max(lamps.hard ?? 0, 0.8) : lamps.hard, light.second ?? 1 - 0.8 * aimOf(keyColour, [0, 0]).cool);
     const free = clear();
@@ -583,7 +609,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     // (and in steps, so that "Another shot" is of that same scene too)
     const steps = (v: number, by: number): number => (small && take ? by ** Math.ceil(Math.log(v) / Math.log(by)) : v);
     const seen = steps(Math.max(0.5 * Math.max(w, h) + 65, ...all.map((x) => x.seen)), 1.6), pxPerMm = steps(Math.max(...all.map((x) => x.pxPerMm)), 1.4);
-    const key = [input, pxPerMm, seen, small && !(folded && things) && !dark ? undefined : take?.n, small ? '' : `${angle.id} ${width} ${height}`, JSON.stringify(this.photoFolded?.shot), ...(things && !angle.clean ? [`things ${angle.id}`] : []), ...(take ? ['shot'] : []), ...(dark ? ['shadow', turn] : []), ...(behind ? [behind, !!angle.lit, turn] : [])], view = { x: 0, y: 0, width: w, height: h };
+    const key = [input, pxPerMm, seen, small && !(folded && things) && !dark ? undefined : take?.n, small ? '' : `${angle.id} ${width} ${height}`, JSON.stringify(this.photoFolded?.shot), ...(things && !angle.clean ? [`things ${angle.id}`] : []), ...(take ? ['shot'] : []), ...(dark ? ['shadow', turn] : []), ...(behind ? [behind, !!angle.lit, turn] : []), ...(behind && (who || isFramed(framing)) ? ['tall'] : []), ...((dark || !small) && isFramed(framing) ? [JSON.stringify(framing)] : [])], view = { x: 0, y: 0, width: w, height: h };
     // (the graphics card was restarted since the last picture: what was on it is made again)
     if (this.staged && (await this.photoTracer?.tracer)?.lost) this.photoTracer = this.staged = null;
     const tracer = async (needs: ReadonlySet<Need> = new Set(), anew = false): Promise<RayTracer> => {
@@ -594,6 +620,22 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       if (t.lost) return (this.photoTracer = this.staged = null), needs.size && !anew ? tracer(needs, true) : Promise.reject(new Error(RESTARTED));
       return t;
     };
+    // (the person: the same scene with them in it, sent anew when the camera or the lamps have moved)
+    const inIt = someone ? JSON.stringify([own.camera.eye, own.camera.forward, own.camera.right, turn, size.shadow ?? 0.5, who, height > width]) : '';
+    const upload = async (rt: RtScene): Promise<void> => {
+      await rest();
+      const room = bare ?? roomOf(), sky = makeSky(room.data, room.size, lamps.white);
+      // (exposure 1 = a white card under the lamps and the room shows as white; the camera gives it a little less, or white paper would have no light and dark)
+      const white = lamps.white / (1 - ROOM_SHARE) / exposureOf(lamps.key, input.project);
+      const materials = someone ? [...rt.materials] : rt.materials, meshes = someone ? [...rt.meshes, ...meshOf(someone).put(materials, 0, 0, 0, 0)] : rt.meshes;
+      const sheets = await heavy('sheets', { meshes, flags: sheetFlags(materials) }, on?.signal);
+      const t = await tracer(needsOf(materials)), todo = t.pictures(rt.textures);
+      const pictures = await this.gently(todo, breathe); // (to the end: they are on the graphics card)
+      if (on?.signal?.aborted) return pictures.atlas.destroy(), Promise.reject(givenUp());
+      this.staged = null;
+      if (this.kit.gl.isContextLost()) throw new Error(RESTARTED); // (its pictures would be empty)
+      t.setScene({ ...rt, materials, meshes, lights: lamps.lamps, rigLights: lamps.suns, sky, room: undefined, exposure: 0.89 / Math.max(1e-6, white), camera: own.camera }, width, height, { bounces: 16 }, { sheets, pictures });
+    };
     if (!this.staged || !same(this.staged.key, key)) {
       const rt = await lay(pxPerMm, view), sheetsSeen = sheetTriangles(rt.meshes);
       const room = bare ?? roomOf();
@@ -602,35 +644,38 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       const cut = onMat(input.project) ? surfaceForView(this.photoDesk, input.project.canvas).mat : null, mat = cut && this.photoFolded ? { ...cut, x: cut.x + beside[0], y: cut.y + beside[1] } : cut;
       layTable(rt, await paintTable(this.kit, this.noise, input.project, tiles(all.map((x) => ({ camera: x.camera, tall: height })), [w / 2, h / 2], seen, mat), mat), mat);
       if (free) {
-        const high = Math.max(...all.map((x) => x.camera.eye[2])) + 150;
+        const high = Math.max(who || isFramed(framing) ? 1000 : 0, Math.max(...all.map((x) => x.camera.eye[2])) + 150);
         if (behind === 'wall') places!.wallBehind(rt, sheet.mid, back!, free, high, dice);
         else places!.riseBehind(rt, sheet.mid, back!, free, high, [w / 2 - 1500, h / 2 - 1500, 3000, 3000]);
       }
       // ("Things on the table": loaded only when it is on; a sun alone has no lamp in the room)
-      if (things && !angle.clean) (await import('./photo/things')).addThings(rt, input.project, { w, h, top, mat, angle: angle.id, stands: body && { body, angle: angles[0], aspect: width > height ? 4 / 3 : 3 / 4 }, lamp: lamps.lamps[0] ? ([w / 2, h / 2, top].map((m, k) => lamps.lamps[0].center[k] - m) as V3) : lamps.suns[0]?.direction });
+      if (things && !angle.clean) (await import('./photo/things')).addThings(rt, input.project, { w, h, top, mat, angle: angle.id, stands: body && { body, angle: angles[0], aspect: width > height ? 4 / 3 : 3 / 4 }, lamp: lampWas });
       let gain = 1;
       if (dark) {
-        const face = sides ? standing(angle.lit ? sides.slice(2) : sides.slice(0, 2), body!.wide, input.project.canvas.heightPx * (25.4 / input.project.canvas.dpi), lamps) : { ...lying(w, h, sheet.mid), top: Math.max(0, ...(besides ?? []).map((q) => q[2])) };
-        const over = await this.gently(shadowSteps(lamps, face, hazeIn(lamps, warm), [own, ...angles.filter((a) => !a.clean && !!a.lit === !!angle.lit).map((a) => from(a, width > height ? 4 / 3 : 3 / 4))].map((x) => x.camera), (k) => hash01(id, 'shadow', take!.n, k)), rest);
+        const over = await this.gently(shadowSteps(lamps, faceOf(), hazeIn(lamps, warm), [own, ...angles.filter((a) => !a.clean && !!a.lit === !!angle.lit).map((a) => from(a, width > height ? 4 / 3 : 3 / 4))].map((x) => x.camera), (k) => hash01(id, 'shadow', take!.n, k)), rest);
         if (over) { rt.meshes.push(...over.body.put(rt.materials, 0, 0, 0, 0)); gain = over.gain; }
       }
-      await rest();
-      const sky = makeSky(room.data, room.size, lamps.white);
-      // (exposure 1 = a white card under the lamps and the room shows as white; the camera gives it a little less, or white paper would have no light and dark)
-      const white = lamps.white / (1 - ROOM_SHARE) / exposureOf(lamps.key, input.project);
-      const sheets = await heavy('sheets', { meshes: rt.meshes, flags: sheetFlags(rt.materials) }, on?.signal);
-      const t = await tracer(needsOf(rt.materials)), todo = t.pictures(rt.textures);
-      const pictures = await this.gently(todo, breathe); // (to the end: they are on the graphics card)
-      if (on?.signal?.aborted) return pictures.atlas.destroy(), Promise.reject(givenUp());
       this.staged = null;
-      if (this.kit.gl.isContextLost()) throw new Error(RESTARTED); // (its pictures would be empty)
-      t.setScene({ ...rt, lights: lamps.lamps, rigLights: lamps.suns, sky, room: undefined, exposure: 0.89 / Math.max(1e-6, white), camera: own.camera }, width, height, { bounces: 16 }, { sheets, pictures });
-      this.staged = { key, view, card, gain, sheetsSeen };
+      await upload(rt);
+      this.staged = { key, view, card, gain, sheetsSeen, rt, body: inIt };
+    } else if (this.staged.body !== inIt) {
+      const kept = this.staged;
+      await upload(kept.rt);
+      this.staged = { ...kept, body: inIt };
     } else {
       const held = await tracer();
       held.setLights(lamps.lamps, lamps.suns);
       held.setView(view, width, height, own.camera);
     }
+    // where the camera of this shot is for any other framing, at once (the window draws it while one drags)
+    const flatCard = reachOf(input.project) ?? [0, 0, w, h];
+    const round = body?.points ?? [[flatCard[0], flatCard[1]], [flatCard[2], flatCard[1]], [flatCard[0], flatCard[3]], [flatCard[2], flatCard[3]]].map(([x, y]): V3 => [x, y, top]);
+    const wallAt = free && back ? { back, from: free.from + free.round, high: Math.max(1000, own.camera.eye[2] + 150), half: behind === 'wall' ? 1500 : 680 } : null;
+    this.aimer = (a, shot) => {
+      const aspect = shot.width / shot.height, plain = through(ready.find((x) => x.id === a.id) ?? a, aspect, shot.take, folded ? [] : shot.take?.words);
+      const at = (to: PhotoAngle): RtCamera => aim(to, w, h, top, aspect, lamps.key?.dir[0], body, folded ? undefined : reachOf(input.project), besides);
+      return { camera: at(framed(plain, shot.framing ?? UNFRAMED)), ground: { card: round, mid: sheet.mid, wall: wallAt, ready: at(plain) } };
+    };
     on?.mask?.(masksOf(this.staged!.sheetsSeen, input.project, own.camera, width, height));
     const t = await tracer();
     // (never more than white paper can take: what the shot lets in on top of the meter burns nothing out)
@@ -669,10 +714,10 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       w, h, top, rig: scene.rig, lamps: placeLamps(scene.rig, [w / 2, h / 2, top], light), angles: ANGLES, gain: () => 1, beside: [0, 0],
       lay: async (pxPerMm, view) => {
         const films = await this.photoFilms(scene, input, pxPerMm, rest);
-        const rt = await this.gently(fromScene3DSteps(scene, { quality: 'photo', ...this.adapt(scene, input), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+        const rt = await this.gently(this.laidOut(input, scene, { quality: 'photo', ...this.adapt(scene, input), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
         if (cal) {
           const { input: its, scene: sheet } = cal.back, papers = await this.photoFilms(sheet, its, pxPerMm, rest);
-          const under = await this.gently(fromScene3DSteps(sheet, { quality: 'photo', ...this.adapt(sheet, its), view, films: papers, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+          const under = await this.gently(this.laidOut(its, sheet, { quality: 'photo', ...this.adapt(sheet, its), view, films: papers, ground: { color: [0.5, 0.5, 0.5] } }), rest);
           return join(rt, [under, ...(await this.gently(made!.openUp(rt, under, cal), rest))]);
         }
         return doors.length ? join(rt, [rt, ...(await this.photoAjar(doors, pxPerMm, view, rest))]) : rt;
@@ -703,7 +748,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
         const parts: RtScene[] = [];
         for (const page of PAGE_IDS) {
           const scene = card.scenes[page], input = card.inputs[page], films = await this.photoFilms(scene, input, pxPerMm, rest);
-          const rt = await this.gently(fromScene3DSteps(scene, { quality: 'photo', ...this.adapt(scene, input), cardPicture: picture(page), otherSide: otherSide(card, page, picture), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+          const rt = await this.gently(this.laidOut(input, scene, { quality: 'photo', ...this.adapt(scene, input), cardPicture: picture(page), otherSide: otherSide(card, page, picture), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
           addFold(rt, f.project, card, page);
           await this.gently(bend(rt, card, at, page), rest);
           parts.push(rt);
@@ -711,7 +756,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
         }
         for (const { r, at: to } of risers ?? []) {
           const films = await this.photoFilms(r.scene, r.input, pxPerMm, rest);
-          const rt = await this.gently(fromScene3DSteps(r.scene, { quality: 'photo', ...this.adapt(r.scene, r.input), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+          const rt = await this.gently(this.laidOut(r.input, r.scene, { quality: 'photo', ...this.adapt(r.scene, r.input), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
           await this.gently(raise(rt, r, to), rest);
           parts.push(rt);
         }
@@ -729,11 +774,17 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const out: RtScene[] = [];
     for (const d of doors) {
       const films = await this.photoFilms(d.scene, d.input, pxPerMm, rest);
-      const rt = await this.gently(fromScene3DSteps(d.scene, { quality: 'photo', ...this.adapt(d.scene, d.input), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+      const rt = await this.gently(this.laidOut(d.input, d.scene, { quality: 'photo', ...this.adapt(d.scene, d.input), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
       await this.gently(swing(rt, d, page), rest);
       out.push(rt);
     }
     return out;
+  }
+
+  /** The sheets for the tracer, with the holes that were poked through them as paper (holes/whole.ts took them out before the sheets were made). */
+  private *laidOut(input: RenderInput, ...of: Parameters<typeof fromScene3DSteps>): ReturnType<typeof fromScene3DSteps> {
+    const rt = yield* fromScene3DSteps(...of), holes = of[1].quality === 'photo' ? withLaced(rt, holesIn(input), of[1].yarn, input.project) : holesIn(input);
+    return holes ? yield* punched(rt, holes) : rt;
   }
 
   /** Work that stops now and then, so that the page can answer. */

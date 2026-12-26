@@ -24,6 +24,8 @@ import { candleCode } from '../candle/load';
 import { STEADY, type Flame } from '../candle/flame';
 import type { CandlePass } from '../candle/pass';
 import { paperGrainAngle, paperSpot } from './paperGrainAngle';
+import { dropFolds, foldsReady, setFolds } from './foldsDraw';
+import { cardPaperOf } from '../model/look';
 import { InkPass } from './inkPass';
 import { GLUE_TRANSLUCENCY, PATTERN_ID, PATTERN_SHAPE, PRINT_ID, TOOL_ID, clamp, hash01, hexToRgb, marginFillRgb, matRot, matScale } from './util';
 import { TRANSMIT_MIN_T, ambientColor, castShadowSoftTrim, castShadowStrength, pieceTilt, computeLight, effectiveLighting, lightNorm, lightRoleKey, lightRoleOf } from './light';
@@ -46,7 +48,7 @@ import type { WorkSurface } from './workSurface';
 import { facetData } from '../three/material/noise';
 import { drawnOnce, feltTone, paperTile, standardTile, tileTone, warmSpecks } from '../three/material/paperTiles';
 import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS, PAPER2_BAKE_FS, PRESENT_FS, PRESENT_VIEW_FS, PRESENT_VS } from './shaders/finish';
-import { LOOK_EXPORT_FS, PRESENT_LOOK_FS, PRESENT_LOOK_VIEW_FS } from './shaders/screenLook';
+import { LOOK_EXPORT_FS } from './shaders/screenLook';
 import { lookTimeFor, screenLookFor, type ScreenLook } from './capture/screenLook';
 import { OSD_H, OSD_W } from './capture/osd';
 import { PieceCache, bakeCrumpleTexture, bakeFormationTexture, bakePaperTexture, bakeWearTexture, createNoiseTexture } from './resources';
@@ -151,7 +153,7 @@ const PIECE_FULL: [string, string, string] = ['render-piece-full', PIECE_VS, PIE
 const LEAN_PIECE = !legacyTornRequested();
 /** The full piece program is compiled in the background this long after the warm-up (the first frame is on screen by then). */
 const PIECE_FULL_PREFETCH_MS = 4000;
-/** The VHS / CRT look composites: not in RENDER_PROGRAMS (never warmed, never in the first frame); compiled on first use. */
+/** The VHS / CRT look composites: not in RENDER_PROGRAMS (never warmed, never in the first frame) but idle programs (CaptureStage.ts). */
 const LOOK_PRESENT = 'render-present-look';
 const LOOK_PRESENT_VIEW = 'render-present-view-look';
 const LOOK_EXPORT = 'render-look-export';
@@ -667,7 +669,25 @@ export class Renderer {
 
   /** The compile that draws are waiting for, or null. It resolves when the next frame will have the feature. */
   pieceWait(): Promise<void> | null {
-    return this.fullPieceWait ?? this.tearWait ?? null;
+    return this.fullPieceWait ?? this.tearWait ?? this.lookWait ?? null;
+  }
+
+  private lookWait: Promise<void> | null = null;
+  private lookFailed = false;
+  /** Is the screen look's program there? If not it is started, and the view draws the card without the look until then: never a stop. */
+  private lookSoon(name: string): boolean {
+    const [n, vs, fs] = IDLE_PROG[name];
+    if (this.kit.isReady(n, vs, fs)) return true;
+    if (!this.lookFailed)
+      this.lookWait ??= this.kit.programAsync(n, vs, fs).then(
+        () => void (this.lookWait = null),
+        (e: unknown) => {
+          this.lookWait = null;
+          this.lookFailed = true;
+          if (!this.kit.gl.isContextLost()) console.error('[renderer] screen look', e);
+        },
+      );
+    return false;
   }
 
   /** Starts the full piece program's compile in the driver's worker threads (non-blocking), a little after the first frame. */
@@ -1629,11 +1649,11 @@ export class Renderer {
       gl.disable(gl.BLEND);
       return;
     }
-    if (look.kind > 0) {
+    const lookName = vr && origin ? LOOK_PRESENT_VIEW : LOOK_PRESENT;
+    // (the app does not wait for it on the main thread; tests and the harness compile it here)
+    if (look.kind > 0 && (!this.deferFullPiece || this.lookSoon(lookName))) {
       const osdTex = this.osdTexture(look);
-      const lp = vr && origin
-        ? this.kit.program(LOOK_PRESENT_VIEW, PRESENT_VS, PRESENT_LOOK_VIEW_FS)
-        : this.kit.program(LOOK_PRESENT, PRESENT_VS, PRESENT_LOOK_FS);
+      const lp = this.idleProg(lookName);
       setCorner(lp.use(), corner, dpi / 25.4).tex('u_tex', result.texture)
         .f('u_frameRect', fr[0], fr[1], fr[2], fr[3])
         .f('u_pan', view.panX, view.panY).f('u_zoom', view.zoom).f('u_dpr', view.dpr).f('u_vp', W, H)
@@ -1883,6 +1903,7 @@ export class Renderer {
     const gl = this.kit.gl;
     this.candlePass?.dispose();
     this.candlePass = null;
+    dropFolds(this.kit);
     this.cache.dispose();
     this.craftPass?.dispose();
     this.craftPass = null;
@@ -1972,6 +1993,7 @@ export class Renderer {
       matInPicture(p) || input.candle?.windows.length ? input.workSurface : null,
     ];
     if (p.crease) k.push(p.crease, creaseEpoch(), p.opening?.open);
+    k.push(foldsReady()); // (the sheet that wrinkles are cut from)
     for (const rl of input.layers) {
       k.push(rl.layer, rl.built, rl.baseHeightMm, rl.elevationMm);
       for (let i = 0; i < 9; i++) k.push(rl.layerMatrix[i]);
@@ -2250,13 +2272,14 @@ export class Renderer {
       .i('u_print', PRINT_ID[print])
       .f('u_lpi', pp.halftoneLpi || 85)
       .f('u_regScale', printRegistrationScale(regLadder)) // plate misregistration by skill (full piece program only; the lean one has no such uniform)
-      .f('u_wrinkle', clamp(pp.wrinkle, 0, 1))
+      .f('u_wrinkle', setFolds(p, this.kit, paper.id, pp))
       .f('u_aging', clamp(pp.aging, 0, 1))
       .i('u_tool', TOOL_ID[cut.tool] ?? 0)
       .f('u_lip', cut.lip ?? 0)
       // cut.skill is a LADDER value (model/skill.ts); the edge shader is calibrated on the research index
       .f('u_skill', ladderToResearch(cut.skill))
-      .f('u_cutRough', clamp(cut.roughness, 0, 1));
+      .f('u_cutRough', clamp(cut.roughness, 0, 1))
+      .f('u_fresh', (cut as { eaten?: boolean }).eaten ? 1 : 0);
   }
 
   /** The light of a frame, with the baked room when the rig has one (this.envFrame), and the camera (canvas mm). */
@@ -2344,7 +2367,7 @@ export class Renderer {
     this.corner = bgp.shape ? null : cornerOf(sheet, project.lighting.rig?.unevenness ?? 1);
     // (it bends as much as a rectangle does, and stands off the table by the mean of that all round)
     const rim = bgp.shape && sheet ? { ...sheet, rim: sheet.rim.map(() => sheet.rim.reduce((a, b) => a + b, 0) / sheet.rim.length) } : sheet;
-    this.tear = onSurface && (bgp.shape || cardTool === 'torn') ? (this.tears ??= new CardTearTex(kit)).of(project, this.deferFullPiece && !this.outlineNow) : null;
+    this.tear = onSurface && (bgp.shape || cardTool === 'torn' || (cardTool === 'burned' && project.burnedAs)) ? (this.tears ??= new CardTearTex(kit)).of(project, this.deferFullPiece && !this.outlineNow) : null;
     // (an older tear for now: draw again when the new one is there, and a file waits for it: missedFullPiece)
     if (this.tear && this.tears!.wait && !this.tearWait) {
       const wait = (this.tearWait = this.tears!.wait.then(() => {
@@ -2498,7 +2521,7 @@ export class Renderer {
         .f('u_imgMap', imgMap[0], imgMap[1], imgMap[2], imgMap[3])
         .f('u_marginC', 0, 0, 0, 0)
         // what only a piece has: said here too, or the card keeps what the last piece of the frame before had
-        .f('u_clear', 0)
+        .f('u_clear', 0).f('u_char', 0)
         .f('u_seeThru', 0)
         .f('u_padShow', 0)
         .f('u_hotShow', 0)
@@ -2516,7 +2539,9 @@ export class Renderer {
       const base = img ? hexToRgb(bgp.paper.tint ?? cardPaper.baseColor) : bgc;
       // the card's machine direction runs along its long side. Card skill on the ladder: CARD_EDGE_SKILL (.475 =
       // research .7, the pre-ladder card look)
-      this.setPaper(cp, cardPaper, bgp.paper, { tool: edge, skill: CARD_EDGE_SKILL, roughness: 0.2 }, base, print, {
+      // (a card burnt since Project.burnedAs has the same edge as in a photo: render/shaders/paper.ts)
+      const fired = edge === 'burned' && project.burnedAs ? { eaten: true } : {};
+      this.setPaper(cp, cardPaper, cardPaperOf(project), { tool: edge, skill: CARD_EDGE_SKILL, roughness: 0.2, ...fired }, base, print, {
         strength: project.finish.paperTexture ?? 1,
         grain: W >= H ? [1, 0] : [0, 1],
       }, undefined, null, sheetNature(project, cardPaper.id, cardColour(img ? bgp.paper.tint ?? cardPaper.baseColor : bgp.color)), colouredThrough(cardPaper, !!img));
@@ -3227,6 +3252,7 @@ export class Renderer {
         .f('u_dyeP', so.p)
         .f('u_dyed', so.dyed ? 1 : 0)
         .f('u_clear', look.paper.clearFilm ? 1 : 0)
+      .f('u_char', rl.layer.burn?.met ? 1 : 0)
         .f('u_paperLin', Math.pow(base[0], 2.2), Math.pow(base[1], 2.2), Math.pow(base[2], 2.2))
         .f('u_transmit', so.transmit ? 1 : 0)
         .f('u_thick', thick)
@@ -3309,6 +3335,7 @@ export class Renderer {
       .tex('u_hread', f.hread.textures[0])
       .f('u_transmit', transmit ? 1 : 0)
       .f('u_clear', look.paper.clearFilm ? 1 : 0)
+      .f('u_char', rl.layer.burn?.met ? 1 : 0)
       .f('u_glueT', glueT)
       // classic projects keep their old alpha see-through on papers that do not transmit
       .f('u_legacyTr', rig.classic && !transmit ? paper.translucency : 0)

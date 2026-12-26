@@ -4,7 +4,8 @@
  */
 import { decodeBurn, sampleBurn, type BurnMap } from '../model/burn';
 import type { Layer, Project, Vec2 } from '../model/types';
-import { holeRing, holeShape } from '../holes/shape';
+import { holeRing } from '../holes/shape';
+import { shapeIn } from '../holes/sheetOf';
 import { apply, inv, layerToCard, mul, type Mat } from './frames';
 
 const gone = (map: BurnMap | undefined, [x, y]: Vec2): boolean => {
@@ -47,7 +48,7 @@ export function punchPart(g: OffscreenCanvasRenderingContext2D, layers: readonly
     for (const q of l.pokes?.list ?? []) {
       g.setTransform(...mul(toPicture, layerToCard(l)));
       g.beginPath();
-      holeRing(q, holeShape(q, { angle: l.grainAngle ?? 0, strength: 0.5 }), pxPerMm).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+      holeRing(q, shapeIn(q, { angle: l.grainAngle ?? 0, strength: 0.5 }), pxPerMm).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
       g.fill();
     }
     if (!l.burn) continue;

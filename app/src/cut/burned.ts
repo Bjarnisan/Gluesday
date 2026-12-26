@@ -28,6 +28,7 @@ import { lap, now, type ToolContext } from './context';
 import { ringHalfWidths, type InsideField } from './width';
 import { grossHalfBandMm, TOOL_FACTOR, roughFactor, wanderGain, type Level7 } from './scale';
 import { grossPool, legacyWander, row, toolSkill } from './toolRegion';
+import { eatenField, eatenMostMm } from './eaten';
 
 /** Burned tables by level (LEVELS 0 .. .75). */
 export const BURN = {
@@ -130,7 +131,10 @@ export function burnedCut(rings: Ring[], ctx: ToolContext): CutResult {
   const blur = boxBlur(cov, gw, gh, rad);
   const seedN = hashSeed(ctx.seed, 'burnfield');
   const seedU = hashSeed(ctx.seed, 'burnwander');
-  const maxDepth = baseMm * mm + noiseAmp * 1.6 + 0.5 * convexK; // px
+  // (lit on purpose, and made since fire eats unevenly: cut/eaten.ts)
+  const eat = ctx.eaten ? eatenField(ctx.ladder ?? ctx.skill, ctx.seed, ctx.held) : null;
+  const eatMost = eat ? eatenMostMm(ctx.ladder ?? ctx.skill, ctx.held) * mm : 0;
+  const maxDepth = baseMm * mm + noiseAmp * 1.6 + 0.5 * convexK + eatMost; // px
   const size = ctx.sizeMm ?? 100;
 
   // ---- local width caps (fraction of the local width each side may lose)
@@ -199,6 +203,7 @@ export function burnedCut(rings: Ring[], ctx: ToolContext): CutResult {
       const nz = noiseAmp > 0 ? fbm2D(px, py, seedN, noiseWl, 3, 0.5) : 0;
       const open = 1 - blur[i];
       let depth = baseMm * mm + Math.abs(nz) * noiseAmp * 1.6 + Math.max(0, open - 0.5) * convexK;
+      if (eat) depth += eat(px / mm, py / mm) * mm;
       if (near && capCell && v >= 0) {
         const sd = near[i];
         if (sd >= 0 && capCell[sd] < depth) depth = capCell[sd];

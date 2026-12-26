@@ -75,7 +75,7 @@ export function broughtBack(project: Project, s: PlacedScrap, total: number, at?
     else delete fromDesk.torn;
     if (src.kind === 'text') fromDesk.text = src.text;
   }
-  if (crumpled) fromDesk.creased = e.sd;
+  if (crumpled) (fromDesk.creased = e.sd), (fromDesk.folds = 2);
 
   const out = { ...src, id: newId('l_'), transform, visible: true, locked: false } as Layer;
   if (fromDesk.keep || fromDesk.creased !== undefined) out.fromDesk = fromDesk;

@@ -32,6 +32,8 @@ export interface Lies {
   held?(u: number, v: number): number;
   /** Dents and creases it has kept (never in a crumpled card, which has its own). */
   kept?: Kept;
+  /** The part of it that is one clear bend of its own (raytrace/shape/bend.ts): 3D paper takes this much. */
+  bend?(u: number, v: number): number;
   /** The part of its height that comes from a torn edge. */
   tears?(u: number, v: number, edgeMm: number): number;
 }

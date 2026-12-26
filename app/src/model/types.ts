@@ -106,8 +106,14 @@ export interface CutParams {
   seed: number;
   /** Build-time only (never saved): stamped out with a paper punch (Hole-Punch Dots), so the outline is exact at every level. */
   punched?: boolean;
+  /** Build-time only (never saved): the Burned edge eats in unevenly (cut/eaten.ts), as on cards made since Project.burnedAs. */
+  eaten?: boolean;
+  /** Build-time only (never saved): a child's Burned edge has big scoops as well (cut/eaten.ts heldMm), Project.burnedAs 3. */
+  held?: boolean;
   /** Never stored: how the hand's cut is drawn, from the layer's drawV (model/look.ts). Absent = as in 1.0.0; 2 = slipping knife, snipped small holes. */
   v?: 2;
+  /** Never stored: from drawV 3. A tag or sliver that hangs by a hair of paper comes off a scissors cut (cut/snips.ts dropHanging). */
+  tagsFall?: true;
 }
 
 export interface PaperParams {
@@ -123,6 +129,8 @@ export interface PaperParams {
   halftoneLpi: number;
   /** 0..1 crumple / handling creases. */
   wrinkle: number;
+  /** The wrinkles are folds of a sheet that was really crumpled (sheet/folds.ts). Absent = as they were drawn before there were folds. */
+  folds?: 1;
   /** 0..1 yellowing, fading and wear. */
   aging: number;
   /** Overrides of the paper type's physical constants (undefined = use paper type). */
@@ -167,6 +175,8 @@ export interface GlueParams {
    * the edges down or leaves them standing up (glue/contact.ts pressedLift). Set when the Pressing slider is moved.
    */
   pressingV?: 2;
+  /** 'stitched' only: 2 = sewn flat, with thread as good as the hand (craftbox/stitches.ts). Set when Stitched is chosen; absent = as in 1.0.0. */
+  sewV?: 2;
   /** Never stored: from the layer's drawV (model/look.ts). Absent = glitter-glue curl and slide on glossy paper drawn as in 1.0.0. */
   v?: 2;
   /** White and glitter glue still wet: opaque and glossy. Absent = dried (the default at every skill level). */
@@ -219,7 +229,9 @@ export interface LayerBase {
   /** Pin holes through this piece, per pins layer that made them: flat x, y, radius in its own coordinates (craftbox/pins.ts). */
   punctures?: Record<string, number[]>;
   /** Version mark of how a piece is made and drawn: set on pieces made from now on; absent = as in 1.0.0 (look.cut.v, look.glue.v). */
-  drawV?: 2;
+  /** Version mark of how a piece was handled (photo and 3D paper): a knocked corner now and then, and in 3D paper the bends a photo gives. Absent = neither (three/scene3d/corners.ts). */
+  handV?: 1;
+  drawV?: 2 | 3;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;
   kind: LayerKind;
@@ -462,7 +474,7 @@ export interface GlueLayer extends LayerBase {
    * The hand that squeezed the beads: the skill ladder value, version seam. Absent = the project's default skill (glue/strokeHand.ts).
    * over: hot glue laid since it goes over the edges of pieces as one bead (glue/hotSim/over.ts); absent = the drawing of 1.0.0 there.
    */
-  laid?: { v: 1; skill: number; over?: 1 };
+  laid?: { v: 1; skill: number; over?: 1; meet?: 1 };
 }
 
 /** One pour (or the blow) of a glitter layer: the recipe, kept for a later replay (not replayed yet). */
@@ -514,7 +526,21 @@ export type CraftKind = 'cotton' | 'button' | 'eyes' | 'yarn' | 'pin' | 'thread'
 /** How a needle's thread lies on top. */
 export type StitchKind = 'running' | 'back' | 'cross';
 
+/** Where a card broke that is mended with gold, layer-local canvas px (craftbox/goldBreak.ts). */
+export interface GoldMend {
+  v: 2;
+  /** In how many parts it broke; where it was hit, or the drawn line. */
+  pieces: number;
+  from: Vec2[];
+  /** `w`: how wide the gold on it is, 1 = the layer's sizeMm. `hair`: it died out, and thins to nothing. */
+  cracks: { w: number; line: Vec2[]; hair?: boolean }[];
+  /** Missing bits, filled with gold. */
+  chips: Vec2[][];
+}
+
 export interface CraftLayer extends LayerBase {
+  /** Needle and thread: 2 = sewn flat, with thread as good as the hand. Absent = as in 1.0.0. */
+  sewV?: 2;
   kind: 'craft';
   /** Layer version. */
   v: 1;
@@ -523,7 +549,7 @@ export interface CraftLayer extends LayerBase {
   sizeMm: number;
   color: string;
   /** Yarn only: twisted cord, or soft knitting wool. */
-  yarn?: 'cord' | 'wool';
+  yarn?: 'cord' | 'wool' | 'pipe';
   /** Drawn line (yarn, drawn cotton) in layer-local canvas px around the transform's x / y. */
   path?: Vec2[];
   /** Needle and thread only: the drawn line (`path` is not used), and how it is stitched. */
@@ -535,6 +561,8 @@ export interface CraftLayer extends LayerBase {
   /** Through the post only (docs/GOLD_AND_POST.md 2): how rough the trip was, 0..1, and the sheet of creases it left (Project.crease). */
   trip?: number;
   sheet?: ID;
+  /** Gold mend only: all the cracks (`path` is the main one). Absent = one tear under a cord of gold, as in cards made before 26 Dec 2026: it stays so. */
+  mend?: GoldMend;
   /** Pin holes only: the holes as they were pricked, flat x, y, radius in layer-local canvas px. */
   holes?: number[];
 }
@@ -1147,6 +1175,12 @@ export interface Project {
   desk?: Desk;
   /** What the quick card was made from (quick/composeCard.ts QuickMeta). Absent = not a quick card. The full app keeps it and never reads it. */
   quick?: { v: number };
+  /** How Burned edges are drawn: 2 = the fire ate unevenly. 3 = and at Daycare and Kindergarten in big scoops. Absent = a card made before that, which keeps its edges. */
+  burnedAs?: 2 | 3;
+  /** A card edge that is not plain trimmed is seen without a table too. Absent = a card made before that: drawn as its plain rectangle there, until the edge is picked anew. */
+  edgeSeen?: 1;
+  /** A card made since wrinkles are folds (sheet/folds.ts): every paper on it has them. Absent = only a paper that says so itself. */
+  foldedAs?: 1;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */

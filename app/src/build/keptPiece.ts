@@ -12,6 +12,7 @@ import { fbm2D } from '../geometry/noise';
 import { hashSeed, mulberry32 } from '../util/random';
 import { creaseNetwork, firstDensity, FLATTENED, type CreaseNetwork } from '../fx/crumple';
 import { paperFx } from '../fx/paperFx';
+import { crumpleInto } from './crumpledPiece';
 import type { FromDesk } from '../model/fromDesk';
 import type { Vec2 } from '../model/types';
 import { stampCrease, TORN_LINE_BIAS } from './rasterize';
@@ -295,7 +296,9 @@ export function keptPieces(pieces: BuiltPiece[], o: KeptOpts): BuiltPiece[] {
     }
     let creases = p.creases;
     if (creased !== undefined && box && !p.ink) {
-      const folds = creaseFolds(crease(p, o, creased, (net ??= flattenedCreases(creased, p.paper.id, box.w, box.h, p.grainAngle ?? 0)), box, albedo, fields), w, h);
+      // (folds 2: fetched back since 25 Dec 2026; a piece from before keeps the drawing it had)
+      const made = o.map.folds === 2 ? crumpleInto(p, o.pxPerMm, creased, box, albedo, fields) : crease(p, o, creased, (net ??= flattenedCreases(creased, p.paper.id, box.w, box.h, p.grainAngle ?? 0)), box, albedo, fields);
+      const folds = creaseFolds(made, w, h);
       // (the Ray traced paper bends along them as along the folds of the cut: raytrace/shape/kinks.ts cutKinks)
       if (folds.length) creases = [...(p.creases ?? []), ...folds];
     }

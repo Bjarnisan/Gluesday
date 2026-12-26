@@ -2,7 +2,8 @@
  * Holes poked through a sheet (docs/HOLES.md): the card, or one piece, each in the sheet's OWN coordinates, so that a hole goes where
  * its sheet goes. Card: canvas px. Piece: layer-local units = canvas px at scale 1. Pure: no DOM.
  *
- * Saved in cards: `v` says how the holes are drawn (holes/shape.ts), and version 1 is always drawn as it was.
+ * Saved in cards. A hole without `f` is one of version 1 (holes/shape.ts), and is always drawn as it was; `f: 2` = the paper itself, bent and torn
+ * (holes/form.ts). Old and new ones may lie in one list.
  */
 import type { ID } from './types';
 
@@ -23,6 +24,10 @@ export interface Poke {
   m?: [number, number, number, number];
   /** Seen from the back of the leaf. */
   b?: 1;
+  /** Which form the hole has; absent = version 1. */
+  f?: 2;
+  /** (f: 2) How many sheets the tool had gone through before this one; absent = none. */
+  o?: number;
 }
 
 export interface Pokes {
@@ -49,7 +54,7 @@ export function normalizePokes(v: unknown): Pokes | undefined {
     if (!(q.d > 0) || q.d > MOST_MM || !POKE_TOOLS.includes(q.t as PokeTool)) continue;
     const m = Array.isArray(q.m) && q.m.length === 4 && q.m.every(finite) && Math.abs(q.m[0] * q.m[3] - q.m[1] * q.m[2]) > 1e-6 ? (q.m.slice() as Poke['m']) : undefined;
     if (q.m !== undefined && !m) continue;
-    list.push({ x: q.x, y: q.y, d: q.d, t: q.t as PokeTool, s: Math.min(1, Math.max(0, q.s)), n: q.n >>> 0, ...(m ? { m } : {}), ...(q.b === 1 ? { b: 1 as const } : {}) });
+    list.push({ x: q.x, y: q.y, d: q.d, t: q.t as PokeTool, s: Math.min(1, Math.max(0, q.s)), n: q.n >>> 0, ...(m ? { m } : {}), ...(q.b === 1 ? { b: 1 as const } : {}), ...(q.f === 2 ? { f: 2 as const, ...(finite(q.o) && q.o >= 1 ? { o: Math.min(99, Math.floor(q.o)) } : {}) } : {}) });
   }
   return list.length ? { v: 1, list } : undefined;
 }

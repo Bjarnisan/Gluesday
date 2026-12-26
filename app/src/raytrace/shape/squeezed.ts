@@ -5,6 +5,7 @@
  * (three/scene3d/glueMesh.ts) and is rounded, pressed flat under the yarn and coloured like all wet white glue (matter/bead.ts, onGlue.ts).
  */
 import type { YarnLine } from '../../craftbox/sprites';
+import { HIDDEN, seepReach, type Seep } from '../../craftbox/seep';
 import { fbm2D } from '../../geometry/noise';
 import type { Bulge } from '../matter/bead';
 import type { HeightField } from '../../three/scene3d/glueField';
@@ -73,11 +74,47 @@ export function squeezedField(line: YarnLine, spot: { at: number; way: number; m
   return { w, h, x0, y0, step: STEP_MM, d, z, extra: new Float32Array(w * h) };
 }
 
+/** New white glue (craftbox/seep.ts): a spot of the thin line under the yarn that came out at one side. It dried clear (matter/bead.ts DRIED). */
+export function seepField(line: YarnLine, spot: Seep, R: number, seed: number): HeightField | null {
+  const n = line.pts.length, P = line.pts, S = [0];
+  for (let i = 1; i < n; i++) S.push(S[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+  const long = spot.long * R, from = S[Math.min(n - 1, spot.at)] - long / 2, end = from + long;
+  const reach = (s: number): number => R * seepReach(spot, (s - from) / long) * (1 + 0.16 * fbm2D(s, 3.7, seed ^ spot.at, 0.9, 2));
+  const near = P.map((p, i) => ({ p, i })).filter(({ i }) => S[i] > from - R && S[i] < end + R);
+  if (near.length < 2) return null;
+  const pad = R * (1.3 + spot.much) + 0.4;
+  const xs = near.map(({ p }) => p[0]), ys = near.map(({ p }) => p[1]);
+  const x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad, x1 = Math.max(...xs) + pad, y1 = Math.max(...ys) + pad;
+  const w = Math.ceil((x1 - x0) / STEP_MM) + 1, h = Math.ceil((y1 - y0) / STEP_MM) + 1, d = new Float32Array(w * h), z = new Float32Array(w * h);
+  for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) {
+    const x = x0 + i * STEP_MM, y = y0 + j * STEP_MM;
+    let best = Infinity, s = 0, side = 1;
+    for (const { p, i: m } of near) {
+      if (m + 1 >= n) continue;
+      const cx = P[m + 1][0] - p[0], cy = P[m + 1][1] - p[1], l2 = cx * cx + cy * cy;
+      if (!l2) continue;
+      const t = Math.min(1, Math.max(0, ((x - p[0]) * cx + (y - p[1]) * cy) / l2)), ex = x - p[0] - t * cx, ey = y - p[1] - t * cy, far = ex * ex + ey * ey;
+      if (far < best) { best = far; s = S[m] + t * Math.sqrt(l2); side = -cy * (x - p[0]) + cx * (y - p[1]) >= 0 ? 1 : -1; }
+    }
+    const whole = reach(s), r = side === spot.way ? whole : Math.min(whole, HIDDEN * R);
+    d[k] = r > 0 ? r - Math.sqrt(best) : -Math.max(0.1, from - s, s - end);
+    z[k] = d[k] > 0 ? BODY * (1 - Math.exp((-FOOT * d[k]) / BODY)) : 2 * d[k];
+  }
+  return { w, h, x0, y0, step: STEP_MM, d, z, extra: new Float32Array(w * h) };
+}
+
+/** White glue that dried clear (three/scene3d/glue.ts, look pva); in a photo it is matter/table.ts glue-seep. */
+export const DRY_WHITE = { color: [0.72, 0.72, 0.67] as [number, number, number], roughness: 0.2, opacity: 0.08 };
+
+/** It keeps its height (matter/bead.ts DRIED lets most of it sink into the paper, and so little as this lies under the paper's tooth). */
+export const SEEPED: Bulge = { rim: 0.4, highest: 0.45, keep: 0.45, thin: 1, lumps: 0.2 };
+
 /** All of it beside one yarn, as bodies of glue in the scene (mm, y up). `ground`: how high the card is (y down). */
 export function squeezedGlue(lines: readonly YarnLine[], sizeMm: number, seed: number, to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number, W: number, H: number): GlueMesh[] {
   return lines.flatMap((l) => (l.glue ?? []).flatMap((spot) => {
-    const f = squeezedField(l, spot, (sizeMm / 2) * l.thin, seed, to), plan = f && planGlue(f, { at: [1, 0, 0, -1, 0, 0], W, H, spacingMm: SPACING_MM, maxCells: MAX_CELLS, fine: true });
-    const mesh = plan && meshGlue(plan, groundUnder(plan, (x, y) => ground(x, -y)), { look: 'milk', opacity: 1, seed: hashSeed(seed, 'glue3d') % 1000, origin: [0, 0] });
+    // (lines of new pieces come already where they lie)
+    const f = l.dried ? seepField(l, spot as Seep, (sizeMm / 2) * l.thin, seed) : squeezedField(l, spot, (sizeMm / 2) * l.thin, seed, to), plan = f && planGlue(f, { at: [1, 0, 0, -1, 0, 0], W, H, spacingMm: SPACING_MM, maxCells: MAX_CELLS, fine: true });
+    const mesh = plan && meshGlue(plan, groundUnder(plan, (x, y) => ground(x, -y)), { look: l.dried ? 'pva' : 'milk', opacity: 1, seed: hashSeed(seed, 'glue3d') % 1000, origin: [0, 0] });
     return mesh ? [mesh] : [];
   }));
 }

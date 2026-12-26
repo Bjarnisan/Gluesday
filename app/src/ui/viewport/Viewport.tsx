@@ -29,7 +29,7 @@ import { getGlueType } from '../../model/glues';
 import { inView } from '../../model/candle';
 import { BehindNote } from '../candle/CandleControls';
 import { createGlueLayer, createShapeLayer, createTapeLayer } from '../../model/factory';
-import { CRAFT_DEFAULTS, newSizeMm } from '../../craftbox/model';
+import { CRAFT_DEFAULTS, newSizeMm, sizeKey } from '../../craftbox/model';
 import { isDrawn, placeCraft, type CraftPick } from '../../craftbox/place';
 import { prickAt } from './pinTool';
 import { isStickable } from '../panels/holdState';
@@ -582,7 +582,7 @@ export function Viewport() {
   const craftPick = (): CraftPick => {
     const t = useToolPrefs.getState();
     const d = CRAFT_DEFAULTS[t.craftKind];
-    return { craft: t.craftKind, sizeMm: t.craftSizes[t.craftKind] ?? newSizeMm(t.craftKind, t.craftYarn), color: t.craftColors[t.craftKind] ?? d.color, yarn: t.craftYarn, stitch: t.craftStitch, word: t.craftWord, card: { w: st().project.canvas.widthPx, h: st().project.canvas.heightPx, pxPerMm: st().project.canvas.dpi / 25.4 } };
+    return { craft: t.craftKind, sizeMm: t.craftSizes[sizeKey(t.craftKind, t.craftYarn)] ?? newSizeMm(t.craftKind, t.craftYarn), color: t.craftColors[t.craftKind] ?? d.color, yarn: t.craftYarn, stitch: t.craftStitch, word: t.craftWord, pieces: t.goldPieces, card: { w: st().project.canvas.widthPx, h: st().project.canvas.heightPx, pxPerMm: st().project.canvas.dpi / 25.4 } };
   };
 
   /** A click with the needle on a piece: it is sewn on (the same holding method as "Stuck down with"). */
@@ -598,7 +598,7 @@ export function Viewport() {
     const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
     const fill = l.kind === 'shape' && l.fill.kind !== 'image' && 'color' in l.fill ? l.fill.color : null;
     const same = fill && Math.hypot(...rgb(fill).map((v, i) => v - rgb(pick.color)[i])) < 90;
-    setLook([l.id], 'glue', { type: 'stitched', thread: same ? (rgb(pick.color).reduce((a, v) => a + v, 0) > 500 ? '#b3262c' : '#ece8de') : pick.color, stitch: pick.stitch });
+    setLook([l.id], 'glue', { type: 'stitched', sewV: 2, thread: same ? (rgb(pick.color).reduce((a, v) => a + v, 0) > 500 ? '#b3262c' : '#ece8de') : pick.color, stitch: pick.stitch });
     s.select([l.id]);
     s.setUi({ status: 'Sewn on: held at the stitches' });
   };
@@ -630,7 +630,7 @@ export function Viewport() {
     const off = engine.builder.onBuilt((id) => void (id === l.id && release()));
     s.addLayer(l);
     void engine.builder.ensure(st().project, l).then(release);
-    s.setUi({ status: pick.craft === 'thread' ? (l.kind === 'craft' && l.word ? 'Sewn' : 'Sewn. Click a piece to sew it on') : `Glued on: ${l.name.toLowerCase()}` });
+    s.setUi({ status: pick.craft === 'thread' ? (l.kind === 'craft' && l.word ? 'Sewn' : 'Sewn. Click a piece to sew it on') : pick.craft === 'gold' ? 'Mended with gold' : `Glued on: ${l.name.toLowerCase()}` });
   };
 
   /** A drag in the Pour step: the stream follows the pointer; the pour itself is made when the pointer is released. */
@@ -680,7 +680,7 @@ export function Viewport() {
     l.glue = glue;
     l.name = `${glueName(glue)} smear`;
     // the hand that squeezes it is kept with the layer, so a later change of the default skill leaves this glue alone
-    l.laid = { v: 1, skill: effectiveDefault(s.project, 'skill'), ...(glue === 'hot-glue' ? { over: 1 as const } : {}) };
+    l.laid = { v: 1, skill: effectiveDefault(s.project, 'skill'), ...(glue === 'hot-glue' ? { over: 1 as const, meet: 1 as const } : {}) };
     const lp = mat3Apply(mat3Invert(layerMatrix(l, null)), p[0], p[1]);
     l.strokes = [{ points: [lp], widthMm }];
     begin({ kind: 'glue', layerId: l.id, key, last: p });

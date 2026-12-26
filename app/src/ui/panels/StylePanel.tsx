@@ -14,7 +14,8 @@ import { HANDMADE_PAPER, SHELF_PAPERS, getPaperType, isWatercolour, shelfPaperOf
 import { cardFrom, cardOffSheet } from '../../papermill/actions';
 import { sheetLabel, sheetsOf } from '../../papermill/sheets';
 import { CUT_TOOLS } from '../../model/cutTools';
-import { captureSurround } from '../../model/captureLayout';
+import { captureLayout } from '../../model/captureLayout';
+import { beyondCard } from '../../model/cardShapes';
 import { resolveCapture } from '../../model/capture';
 import { applyProjectStyle } from '../../project/styleSwitch';
 import { setCardBackground } from '../ai/assetActions';
@@ -50,7 +51,8 @@ export const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(sort
 /** Does the card differ from what its style gives? ("Reset to style" is enabled only then.) */
 export function cardDiffersFromStyle(project: Project): boolean {
   const bg = project.background;
-  return !sameJson({ ...styleBackground(bg, project.styleId), surface: bg.surface }, bg);
+  const { folds: _, ...paper } = bg.paper; // (which way its wrinkles are drawn is not a choice)
+  return !sameJson({ ...styleBackground(bg, project.styleId), surface: bg.surface }, { ...bg, paper });
 }
 
 function edit(recipe: (d: Draft<Project>) => void, label: string, coalesce?: string) {
@@ -131,7 +133,10 @@ function BackgroundSection(props: { project: Project }) {
   const images = Object.values(project.assets).filter((a) => a.kind === 'source' || a.kind === 'generated');
   const swatches = [...new Set([...style.palette, '#1d3557', '#7fb3d5', '#2f6d3f', '#e3ddcf', '#b58a5a', '#ecd9b0', PAPER.black, ...CHRISTMAS_SWATCHES])];
   // the card's edge only shows when something lies around the card (the table, the scanner bed, a backdrop)
-  const edgeShows = !!bg.shape || captureSurround(project.finish, resolveCapture(project.finish)) !== 'none';
+  const capture = resolveCapture(project.finish), around = (room: ReturnType<typeof beyondCard>) => captureLayout(project.canvas, project.finish, capture, room).surround !== 'none';
+  const edgeShows = !!bg.shape || around(beyondCard(project));
+  // (would it, if the edge were picked now?)
+  const couldShow = around({ px: 0, edge: true });
   // order: measured impact (plan 1.11): colour, picture, paper, age, wrinkles; the edge last (it often cannot show)
   return (
     <Section
@@ -214,19 +219,28 @@ function BackgroundSection(props: { project: Project }) {
       </Setting>
       {/* right = more crumpled, like the title says (UI-96) */}
       <Setting level="more" changed={bg.paper.wrinkle !== own.paper.wrinkle}>
-      <Slider label="Wrinkles" fx="wrinkles" value={bg.paper.wrinkle} min={0} max={1} step={0.01} ends={['Flat', 'Crumpled']} format={pct} valueText={pctText} hint="Crumples and handling creases" onChange={(v) => set((b) => void (b.paper.wrinkle = v), 'Card wrinkles', 'wrinkle')} />
+      <Slider label="Wrinkles" fx="wrinkles" value={bg.paper.wrinkle} min={0} max={1} step={0.01} ends={['Flat', 'Crumpled']} format={pct} valueText={pctText} hint="Crumples and handling creases" onChange={(v) => set((b) => void ((b.paper.wrinkle = v), (b.paper.folds = 1)), 'Card wrinkles', 'wrinkle')} />
       </Setting>
       <Setting level="more" changed={bg.edge !== own.edge}>
       <Select<CutToolId | 'clean'>
         label="Card edge"
         value={bg.edge}
         options={[{ value: 'clean', label: 'Clean (straight trimmed)' }, ...CUT_TOOLS.map((t) => ({ value: t.id, label: t.name, hint: t.description }))]}
-        onChange={(v) => set((b) => void (b.edge = v), 'Card edge')}
-        hint={edgeShows ? 'How the card itself was cut' : 'Shows only when the card lies on the table or the scanner bed (Light tab › Camera and table)'}
+        // (picked anew: from now on it is seen without a table too, Project.edgeSeen)
+        onChange={(v) => edit((d) => void ((d.background.edge = v), (d.edgeSeen = 1)), 'Card edge')}
+        hint={edgeShows || couldShow ? 'How the card itself was cut' : 'Shows only when the card lies on the table or the scanner bed (Light tab › Camera and table)'}
       />
       </Setting>
       <PostRow project={project} />
-      {!edgeShows && bg.edge !== 'clean' && <p className="pp-desc sp-edge-note">Not visible now: the picture is just the card. Turn on the table in the Light tab to see the edge.</p>}
+      {!edgeShows && bg.edge !== 'clean' && (couldShow ? (
+        // (a card from before: drawn as it was saved)
+        <p className="pp-desc sp-edge-note">
+          Not visible now: this card is from when an edge showed only on a table, and it is drawn as it was.{' '}
+          <Button size="sm" variant="plain" onClick={() => edit((d) => void (d.edgeSeen = 1), 'Show the card edge')}>Show the edge without a table</Button>
+        </p>
+      ) : (
+        <p className="pp-desc sp-edge-note">Not visible now: the picture is just the card. Turn on the table in the Light tab to see the edge.</p>
+      ))}
     </Section>
   );
 }

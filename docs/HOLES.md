@@ -34,8 +34,18 @@ Looked at (real photos, `references/`): `03-torn-edges/tear-profile__torn-hole-c
 - Punched: no slope to speak of, a sharp line, the odd tooth where the punch was blunt.
 - What lies behind is in shade on the side the light comes from. A hole of a millimetre is simply dark.
 
-No close-up of an awl hole with a free licence was found on 25 Dec (the archive's search was too busy), so depth of
-the dent and width of the white rim are estimates.
+Measured later the same day, for version 2 (real photographs and films; only the numbers are kept here):
+
+| | Real | How many, how sure |
+|---|---|---|
+| Line of a punched hole (1.17 and 1.83 mm, paper tape) | uneven by 6 to 14 µm | 6 holes, one photograph with a scale: sure for that paper |
+| Fibres standing into a punched hole | 0 to 3, each 0.02 to 0.15 mm | the same 6 |
+| Pin from the front | the dent is about twice as wide as the opening and lies to one side of it; the opening is a nearly black crescent; one flank dark, one light; dents of neighbours run together | about 25 in one row, one film |
+| Awl in card on foam, from the front | small dark ovals, hardly a rim | about 40, one film |
+| A point through foil or paper | 3 to 6 straight sides with corners, not round | about 15, two films |
+| The back | torn collar 0.5 to 0.8 of the tool high, fur 0.1 to 0.25 of the tool, single fibres to 0.9 mm | a few, two films, scale only from the tool |
+
+No real close-up of a pencil's hole in white card from the front was found: how much graphite stays on the rim is an estimate.
 
 ## Skill
 
@@ -53,6 +63,39 @@ hole (a hole in paper stays as it was made, as with pin holes). No tool is locke
 | Off the spot | 1.2 mm | 0.7 mm | 0.3 mm | 0.07 mm | 0 |
 | Row | uneven, off the line | | | | exact |
 
+## Version 2: the paper itself, bent and torn
+
+The owner on version 1: "The holes look artificial. They are too smooth and have a CGI look". It was a painted picture round a cut-out line: the same glow on
+every side, no thickness, no fibres. A new hole (`f: 2` in the saved hole) is one body, and every view shows that same body.
+
+- `holes/form.ts`, `holeForm(q, paper, detail, limit?)`: a net of the front, one of the back, the torn band between them, loose fibres, the punched dot where
+  it still hangs, dirt. In mm round the hole's middle. The paper is pulled down round the tool, more on the side the tool leaned to; it gives way at a few corners
+  chosen by the grain; the tongues between them hang down and are worn by the tool. A punch cuts straight, rounds the front edge a little and leaves a
+  few fibres. All of it comes from the hole's seed, so no two are alike and the same one is the same every time.
+- Skill: a surer hand makes a rounder opening with shorter tears. Even God-like has fibres, thickness and a slightly uneven line, and no fault. Below about
+  Weekend crafter a hole may be only half through, or a dot may still hang.
+- The thinnest pins (up to 1.1 mm) at Daycare and Kindergarten (skill under 0.375) mostly leave a dent: one soft tongue stays in the hole and the opening is a small nearly black
+  crescent on one side of it (`moonOf`). With the tears of a bigger tool they read as little stars from card distance.
+- Each sheet under one push tears in its own way (`o`: how many sheets the tool had gone through before).
+- Holes close together share the sheet between them (`Limit`): their dents add up and neither draws the other's paper. Near the edge of a piece the dent runs out (photo).
+
+| View | How it shows the body |
+|---|---|
+| Photo | laid into the sheet as real paper (`raytrace/shape/poked.ts`, `punched`). Light, shadow and what lies under it come by themselves |
+| Standard, saved picture, PDF | the body lit once from the card's light (`holes/lightForm.ts`), laid on as a small picture |
+| 3D paper, Ray traced while one works | the outline is cut out, the lit rim is on the sheet, and the opening has the shade of the same body (`holes/shadeSheet.ts`): without it the table in the hole was as light as beside the card and read as a film lying on it |
+
+Tape over a hole (`holes/tapeForm.ts`) has no form of its own: it takes the dent of the sheet right under it, made by the same push. Masking and washi tape tear there, short and
+crisp, with a few small creases, and a little of the tape is pulled in over the rim. Clear, electrical and duct tape stretch first: a smaller, rounder hole with a smooth lip that catches
+a thin line of light. A punch cuts all of them along the sheet's own line. In the photo the strip itself goes down (`raytrace/shape/pokedTape.ts`): by as much as the sheets under
+it did, never steeper than tape bends and never more, so the paper cannot come through. In the other views its light and shade are laid on the strip (`holes/tapeLight.ts`); clear tape gets
+only the line on its lip there, for the shade of the paper is seen through it.
+
+Ray traced while one works does not bend the paper: its light is too soft to show a dent, tried and looked at.
+
+A hole without `f` is version 1 and is drawn by `holes/shape.ts` and `holes/stamp.ts` as before. `holes/sheetOf.ts` decides. An old card shown by the old and the new code: no pixel
+is different. The numbers of version 2 are pinned too (`holes/__tests__/form.test.ts`, `samples/holes-v2.gluesday`): a better hole is a version 3.
+
 ## Saved data
 
 Two optional fields with the same shape, `model/pokes.ts`:
@@ -62,14 +105,14 @@ Two optional fields with the same shape, `model/pokes.ts`:
   piece goes: move, turn, resize, copy and delete need no code of their own.
 
 ```
-pokes: { v: 1, list: [{ x, y, d, t, s, n, m?, b? }] }
+pokes: { v: 1, list: [{ x, y, d, t, s, n, m?, b?, f?, o? }] }
 ```
 
 `x y` middle, `d` how wide the tool is (mm on the card), `t` tool, `s` skill 0..1, `n` seed, `m` how a step on the card lay in
 the sheet when the hole was made (2 x 2: turn, size, stretch and flip of the piece; absent = as the card), `b: 1` seen from
-the back of the leaf. All sheets one push went through share `n`.
+the back of the leaf. All sheets one push went through share `n`. `f: 2` the form of the hole (absent = version 1), `o` how many sheets the tool had been through before.
 **`v` is a promise.** `holes/shape.ts` draws version 1 and is not changed any more once a release has it: a better hole
-is version 2 beside it. `holes/__tests__/shape.test.ts` pins the outline of some version 1 holes by number.
+gets a mark beside it (`f`). `holes/__tests__/shape.test.ts` pins the outline of some version 1 holes by number.
 The samples test reads a card with holes.
 
 A card without holes has none of these keys, and takes none of the paths below.
@@ -94,6 +137,9 @@ Everything else uses those two.
 ## Not done
 
 - The dot of the punch does not fall on the desk.
-- In 3D paper and photos the collar is painted, not bent paper.
+- In 3D paper and in Ray traced while one works the rim is a lit picture on a flat sheet: seen from low down it has no height. The photo has it.
+- Paper that is creased, posed or curled is bent only in the photo; 3D paper leaves out the shade in the opening there.
+- Tape over tape: the upper strip takes the dent of the sheet below both, not of the strip between. Tape glued over a hole that was there before it stays flat, as it should.
+- The graphite of a pencil and the back of an awl's hole have no real close-up of the same paper to compare with.
 - 3D paper and photos of one page of a card that opens show the table in the hole, not the inside page (the tool says so there). Standard and saved pictures show the page, and so does the card lying shut in 3D paper. The PDF of such a card was not looked at yet.
 - Buttons, eyes and pins are too hard: the tool leaves them whole and says so.

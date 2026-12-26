@@ -27,6 +27,7 @@ import { SampledLights, sample2, type Bounds2 } from './lighting';
 import { EdgeRing, facesOf, type RingLight } from './ring';
 import { SheetSet } from './sheets';
 import { DecalPainter } from './decals';
+import { HoleShade } from './holeShade';
 import { FlatPainter } from './flat';
 import { Table } from './table';
 import { fadeAt, ROUND_IT, WorkDesk } from './workDesk';
@@ -124,6 +125,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   private builder = new SceneBuilder();
   private lights = new SampledLights();
   private sheets = new SheetSet(this.lights.u);
+  private holeShade = new HoleShade();
   private ring = new EdgeRing(this.lights.u);
   private ringLight: RingLight = { k: 0, dir: [0, 0, 1], soft: 0 };
   private table = new Table(this.lights.u);
@@ -173,6 +175,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.three.info.autoReset = false;
     this.world.matrixWorldAutoUpdate = false;
     this.world.add(this.sheets.group);
+    this.world.add(this.holeShade.root);
     this.world.add(this.table.mesh);
     this.world.add(this.work.group);
     this.world.add(this.desk.group);
@@ -309,7 +312,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     );
     this.flats.sync(scene, drawn, pxPerMm, films, pose?.pages && { ...pose.pages, [openPage(input.project)]: input });
     this.three.resetState();
-    const changed = this.sheets.sync(scene, films, input.project);
+    // (only on a card that lies flat on the table)
+    const shade = this.holeShade.sync(pose || input.project.crease ? null : input.project), changed = this.sheets.sync(scene, films, input.project) || shade;
     this.scene = { key, built, pose: pose?.key, scene, epoch: (old?.epoch ?? 0) + (changed ? 1 : 0) };
     this.info3.sceneMs = performance.now() - t0;
     // room and bounce
@@ -641,6 +645,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.three.resetState();
     this.three.setRenderTarget(null);
     this.sheets.dispose();
+    this.holeShade.dispose();
     this.ring.dispose();
     this.decals.dispose();
     this.flats.dispose();

@@ -22,6 +22,8 @@ import { craftLocalBox, craftRings, hitCraft } from '../craftbox/model';
 import { seamLayer } from '../craftbox/seamLayer';
 import { backLayers } from '../craftbox/backSide';
 import { isPins, punctureLayers } from '../craftbox/pins';
+import { underChar } from '../burn/layered';
+import { hasHoles } from '../model/burn';
 import { GLKit, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type Mat3 } from '../render/glkit';
 import { Renderer, type RenderResult, type ViewState } from '../render/Renderer';
 import { asCut, asRectangle } from '../model/cardShapes';
@@ -71,6 +73,14 @@ export function layerMatrix(layer: Layer, built: BuiltLayer | null | undefined):
   m = mat3Mul(m, mat3Rotate(t.rotation));
   m = mat3Mul(m, mat3Scale(t.flipX ? -kx : kx, ky));
   return m;
+}
+
+/** The card as it is drawn under paper that burnt through with it (burn/layered.ts). Holes from before (no `met`) keep their look. */
+function charredUnder(p: Project): Project {
+  if (!p.burn) return p;
+  const gi = groupIndex(p), over = p.layers.filter((l) => l.burn?.met && gi.visible(l) && !isBehind(l) && hasHoles(l.burn));
+  const burn = underChar(p.burn, over.map((l) => ({ map: l.burn!, matrix: layerMatrix(l, null) })), pxPerMm(p.canvas.dpi));
+  return burn === p.burn ? p : { ...p, burn };
 }
 
 /** Effective elevation (mm) of a layer above what it rests on. */
@@ -827,7 +837,7 @@ export class Engine {
    * (harness `stack=box`: A/B renders against images made before the fix).
    */
   renderInput(project: Project, behindView = false, byLamp = false, onScreen = false): RenderInput {
-    project = this.asDrawn(project);
+    project = charredUnder(this.asDrawn(project));
     const style = getStyle(project.styleId);
     const layers: RenderLayer[] = [];
     const placed: { fp: Footprint[]; box: Box; top: number }[] = [];
@@ -844,8 +854,9 @@ export class Engine {
     }
     // pin holes (craftbox/pins.ts): those in the card lie under everything, a pierced piece shows its own on top
     const punct = punctureLayers(project);
-    // (a torn card: what lies across its edge tears along a line of its own, build/ownTear.ts)
-    const torn = !!cardOutline(project)?.torn;
+    // (a torn card: what lies across its edge tears along a line of its own, build/ownTear.ts. Not where Standard draws the card as its
+    // plain rectangle, with nothing around it: there is no torn edge to see there)
+    const torn = !!cardOutline(project)?.torn && (this.mode !== 'standard' || layoutOf(project).surround !== 'none');
     const ordered = project.layers.some(isPins) ? [...project.layers.filter(isPins), ...project.layers.filter((l) => !isPins(l))] : project.layers;
     // (the post came after everything: its ink and dirt lie on whatever stands highest, so it is drawn last)
     const posted: RenderLayer[] = [];
@@ -882,7 +893,7 @@ export class Engine {
         continue;
       }
       if (built && torn) rl = this.ownEdge(project, rl, onScreen);
-      else if (layer.kind === 'tape' && (torn || layer.pokes)) rl = this.ownTape(project, rl, onScreen);
+      else if (layer.kind === 'tape' && (torn || layer.pokes)) rl = this.ownTape(project, rl, onScreen, torn);
       if (project.crease?.letters && built) layers.push(...this.looseLetters(project, rl));
       else layers.push(rl);
       if (built?.seam) layers.push(seamLayer(rl));
@@ -1010,13 +1021,13 @@ export class Engine {
   private tapeCache = new WeakMap<Layer, { mk: string; out: ReturnType<typeof tapeTear>; whole?: Layer; holes: OwnEdge | null }>();
   /** Tape across a torn card edge (build/ownTear.ts tapeTear): paper tape torn on its own line, film whole over the table. As ownEdge, it waits until it lies still.
    *  And tape with holes in it (build/tapeHoles.ts), on any card. */
-  private ownTape(project: Project, rl: RenderLayer, onScreen: boolean): RenderLayer {
+  private ownTape(project: Project, rl: RenderLayer, onScreen: boolean, torn: boolean): RenderLayer {
     const l = rl.layer;
     if (l.kind !== 'tape') return rl;
-    const mk = `${cardOutline(project)?.key}|${l.seed}|${l.tape}|${l.lengthMm}|${l.widthMm}|${l.laid?.skill}|${l.overEdge}|${project.background.overEdge}|${Array.from(rl.layerMatrix).map((v) => v.toFixed(3)).join(',')}`;
+    const mk = `${torn && cardOutline(project)?.key}|${l.seed}|${l.tape}|${l.lengthMm}|${l.widthMm}|${l.laid?.skill}|${l.overEdge}|${project.background.overEdge}|${Array.from(rl.layerMatrix).map((v) => v.toFixed(3)).join(',')}`;
     let hit = this.tapeCache.get(l);
     if (hit?.mk !== mk) {
-      if (onScreen && cardOutline(project)?.torn) {
+      if (onScreen && torn) {
         const now = performance.now(), seen = this.ownSeen.get(l.id);
         if (!seen) this.ownSeen.set(l.id, { sig: mk, since: now - OWN_EDGE_STILL_MS });
         else if (seen.sig !== mk) (seen.sig = mk), (seen.since = now);
@@ -1025,7 +1036,7 @@ export class Engine {
           return rl;
         }
       }
-      const out = tapeTear(project, l, rl.layerMatrix);
+      const out = torn ? tapeTear(project, l, rl.layerMatrix) : null;
       this.tapeCache.set(l, (hit = { mk, out, holes: tapeHoles(project, out === 'whole' ? { ...l, overEdge: 'out' } : l, rl.layerMatrix, out && out !== 'whole' ? out.torn : null) }));
     }
     const holes = hit.holes ? { ownEdge: hit.holes } : null;

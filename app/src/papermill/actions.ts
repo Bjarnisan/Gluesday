@@ -123,6 +123,7 @@ export function cardFrom(sheetId: ID): void {
     d.background.paper = { ...d.background.paper, type: 'handmade', sheetId, tint: sheet.ground, printMode: 'none' };
     d.background.color = sheet.ground;
     d.background.edge = 'torn'; // (the closest there is to a soft deckle)
+    d.edgeSeen = 1;
   }, { label: `Card of ${sheetLabel(sheet).toLowerCase()} paper` });
 }
 

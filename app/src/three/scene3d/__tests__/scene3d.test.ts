@@ -160,7 +160,8 @@ describe('sheets', { timeout: 60000 }, () => {
 
   // (2 and 42: cuts with a needle; 37: a star point with a corner of the cut 0.15 mm from its tip)
   it.each([1, 2, 3, 37, 42, 80])('match the piece outline to a few hundredths of a millimetre (seed %i)', async (seed) => {
-    const input = await inputFor([{ x: 0.5, y: 0.5, rotation: 0.4, seed }]);
+    // (a piece without the mark of handling: one with it may have a knocked corner, which is not its rings' outline; corners.test.ts)
+    const input = await inputFor([{ x: 0.5, y: 0.5, rotation: 0.4, seed }], (p) => delete p.layers[0].handV);
     const s = solid(buildScene3D(input))[1];
     const rl = input.layers[0];
     const ppm = input.project.canvas.dpi / 25.4;

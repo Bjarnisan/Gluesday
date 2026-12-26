@@ -14,6 +14,8 @@ export interface FromDesk {
   torn?: number[][];
   /** It had been crumpled up and is flattened again: the seed of its creases. */
   creased?: number;
+  /** How those creases are drawn: 2 = short ridges and uneven faces (build/crumpledPiece.ts). Absent = as before 25 Dec 2026. */
+  folds?: 2;
   /** Lettering: the text `keep` was made from. A changed text is whole again. */
   text?: string;
 }
@@ -38,6 +40,7 @@ export function normalizeFromDesk(raw: unknown): FromDesk | undefined {
   const torn = keep && runs(r.torn, 4);
   if (torn) out.torn = torn;
   if (typeof r.creased === 'number' && Number.isFinite(r.creased)) out.creased = r.creased >>> 0;
+  if (r.folds === 2 && out.creased !== undefined) out.folds = 2;
   if (typeof r.text === 'string') out.text = r.text;
   return out.keep || out.creased !== undefined ? out : undefined;
 }

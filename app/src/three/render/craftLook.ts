@@ -64,7 +64,7 @@ export function craftLook(s: Solid3D, skin: Skin3D, pass: { value: number }): Lo
   });
   mat.defines!.GD_OWN = '';
   // (gold: a metal, without the clear coat that plastic mirrors in)
-  if (skin.metal) (mat.metalness = 0.72), (mat.clearcoat = 0.001); // (not 0: the shader below writes the coat's normal)
+  if (skin.metal) (mat.metalness = skin.metal === 'powder' ? 0.9 : 0.72), (mat.clearcoat = 0.001); // (not 0: the shader below writes the coat's normal)
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader
@@ -102,7 +102,7 @@ diffuseColor.rgb = csA.rgb * mix(1.0, csN.a, 0.4); // (less than painted: the sk
 diffuseColor.a = csTop.z * ${fuzz ? 'csA.a * (1.0 - csS.b)' : skin.airy ? 'csA.a' : '1.0'};
 ${soft ? 'if (diffuseColor.a < 0.004) discard;' : ''}
 csGloss = csS.r;`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = max(csS.g, 0.045);')
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = max(csS.g, 0.045);${skin.metal === 'powder' ? '\n// (powder: the lamps of this view are many and broad, and every grain hides some of them from the next)\ndiffuseColor.rgb *= 0.66; roughnessFactor = min(1.0, roughnessFactor + 0.08);' : ''}`)
       .replace('#include <clearcoat_normal_fragment_maps>', /* glsl */ `
 // the walls have only the mesh's own normal; what is seen from above has the relief's
 vec3 csGeo = normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz);
@@ -144,7 +144,7 @@ void csDirect(const in IncidentLight dl, const in vec3 gp, const in vec3 gn, con
 #define RE_Direct csDirect`)
       .replace('#include <opaque_fragment>', 'outgoingLight += csGlint;\n#include <opaque_fragment>');
   };
-  mat.customProgramCacheKey = () => `gluesday-craft-${skin.part}-${skin.airy}-${skin.wool}${skin.metal ? '-metal' : ''}`;
+  mat.customProgramCacheKey = () => `gluesday-craft-${skin.part}-${skin.airy}-${skin.wool}${skin.metal ? `-${skin.metal}` : ''}`;
   return { materials: [mat], caster: craftCaster(skin, m, pass), dispose: () => (mat.dispose(), release(skin, m)) };
 }
 

@@ -61,7 +61,7 @@ export function bookFrom(of: Record<PageId, Project>, fold: FoldKind, pages: Rec
   const shape = foldShape(of.front);
   const slope = (shape.at(60) - shape.at(-60)) / 120;
   const crease = { off: shape.at(0), skew: Math.atan(fold === 'side' ? -slope : slope) };
-  const rims = of.front.background.shape || of.front.background.edge === 'torn' ? PAGE_IDS.map((page) => rimOf(of[page])) : [];
+  const rims = of.front.background.shape || of.front.background.edge === 'torn' || of.front.background.edge === 'burned' ? PAGE_IDS.map((page) => rimOf(of[page])) : [];
   const cut = rims.length && rims.every((r) => r) ? { rims: Object.fromEntries(PAGE_IDS.map((page, i) => [page, rims[i]])) as Record<PageId, Rim> } : {};
   const burnt = burntOf(of, fold, W, H);
   const poked = PAGE_IDS.flatMap((page) => { const d = pokedEdge(of[page]); return d ? [[page, d] as const] : []; });

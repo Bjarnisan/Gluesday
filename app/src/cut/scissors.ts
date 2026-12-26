@@ -17,7 +17,7 @@ import { dedupe, normalizeOrientation, pointInRings, removeSelfIntersections, re
 import type { ToolContext } from './context';
 import { atLevel, beyondHumanScale, beyondPhysicsScale, grossAmplitudeScale, grossCandidates, grossCount, grossHalfBandMm, hash32, hashU01, keepCandidate, ladderToResearch } from './scale';
 import { PK_MITRE, PK_RUN, PK_V, type HolePlan, type PlanRing, type ScissorsPlan } from './planTypes';
-import { executeRing, nearestOnRing, PlanIndex, snipParams, type DampSpan, type ExecEvent, type ExecRing, type GrossEvent, type SnipParams } from './snips';
+import { executeRing, nearestOnRing, PlanIndex, snipParams, dropHanging, type DampSpan, type ExecEvent, type ExecRing, type GrossEvent, type SnipParams } from './snips';
 import { executeHole, holeMarks, holePlanOf, type HoleExec } from './holes';
 
 const GROSS_POOL = 64;
@@ -365,7 +365,8 @@ export function scissorsCutPlan(plan0: ScissorsPlan, ctx: ToolContext): CutResul
     const e = execs[i];
     if (!e) continue;
     const r = cleanRing(e.pts, !isHole[i], mm);
-    if (r) finalRings[i] = r;
+    // (pieces made from now on, drawV 3: what hangs by a hair comes off)
+    if (r) finalRings[i] = ctx.look?.cut.tagsFall && !isHole[i] ? dropHanging(r, mm) : r;
   }
   const rings: Ring[] = [];
   const slits: CutResult['slits'] = [];

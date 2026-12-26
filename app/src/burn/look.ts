@@ -16,6 +16,13 @@ export const RAMP: readonly (readonly [number, number, number, number])[] = [
 /** Char, sRGB 0..1. */
 export const CHAR_RGB = RAMP[RAMP.length - 1].slice(1) as [number, number, number];
 
+/**
+ * The black and the dark brown along a burnt edge, over the scorch: from and to (mm in from the edge), how ragged their inner side is (mm), and the
+ * brown (sRGB 0..1) with how much of the paper it covers. A photo (raytrace/shape/charred.ts), 3D paper (three/scene3d/singed.ts) and Standard's
+ * shader (which has the same numbers) lay them alike.
+ */
+export const EDGE_BLACK = [0.45, 0.65] as const, EDGE_BROWN = [0.45, 1.3] as const, EDGE_RAGGED = 0.35, EDGE_BROWN_RGB = [0.27, 0.16, 0.09] as const, EDGE_BROWNED = 0.8;
+
 export function scorchTint(s: number, out: [number, number, number]): [number, number, number] {
   let i = 1;
   while (i < RAMP.length - 1 && s > RAMP[i][0]) i++;

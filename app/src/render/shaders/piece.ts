@@ -12,6 +12,7 @@
  * HEIGHT_FS (see there why).
  */
 import { CARD_TEAR } from './cardTear';
+import { FOLDS_GLSL } from './folds';
 import { SHEET_CORNER } from './sheet';
 import { COLOR, HEADER, NOISE } from './common';
 import { EDGES, LEGACY_TORN_FIBRES, LIGHT_UNIFORMS, PAPER_SURFACE, PAPER_UNIFORMS, PRINT, SHEET_OPTICS } from './paper';
@@ -126,6 +127,7 @@ uniform vec4 u_clip;          // card w, h (canvas px), on, card edge tool. Piec
 uniform float u_transmit;     // 1: the sheet transmits what is below (T >= 0.18; reads u_below / u_hread)
 uniform float u_seeThru;      // thin non-transmitting paper: fraction of what lies below that the blend lets through (papers.ts thinPaperSeeThrough; 0 = opaque, exact)
 uniform float u_legacyTr;     // classic projects, non-transmitting translucent papers: the old alpha see-through
+uniform float u_char;         // paper that burned with the card (burn/meet.ts): no cut line on its burnt edge (0 = off, exact)
 uniform float u_clear;        // sticker on clear film: the albedo alpha is the ink coverage; the film shows only a ~12 % sheen where there is none (0 = off, exact)
 uniform sampler2D u_below;    // read copy of the colour target (sRGB-encoded, premultiplied, opaque)
 uniform sampler2D u_hread;    // read copy of the height buffer
@@ -148,6 +150,7 @@ ${BITS_GLSL}
 ${PAPER_UNIFORMS}
 ${LIGHT_UNIFORMS}
 ${PAPER_SURFACE}
+${FOLDS_GLSL}
 ${PRINT}
 ${EDGES}
 ${legacyTorn ? LEGACY_TORN_FIBRES : ''}
@@ -213,6 +216,9 @@ void main() {
   // from the desk: build/keptPiece.ts)
   torn = torn || (!card && F.g < -0.5);
   float e = F.r * mmPerTex;
+  // (wrinkled paper: the card's edge goes in and out with the folds, where it is seen. A piece's stays here: its shadow is drawn by another program
+  // from the unmoved outline, and would peek out as a dark rim. 3D paper and Ray traced move the mesh itself, pieces too)
+  if (u_foldAmt.x > 0.0 && card && edgeOn && e < 2.0) e -= foldRag((v_tex - u_texSize * 0.5) * mmPerTex, u_texSize * mmPerTex);
   // B < 0: the edge of a tear where the BACK skin is the missing one (build/rasterize.ts stampThin)
   float tornBack = clamp(-F.b, 0.0, 1.0);
   F.b = max(F.b, 0.0);
@@ -265,6 +271,7 @@ void main() {
   // ---------------- paper surface (fibres, tooth, flecks) ----------------
   PSurf ps = paperSurf(pmm, pixMm);
   vec2 grad = ps.g;
+  vec2 foldG = vec2(0.0);
   float hgt = ps.h;
   if (u_pattern.x > 0.5) {                       // laid / ribbed / linen / wire, analytic, grain space
     vec3 pt = paperPattern(ps.q, pixMm) * u_pattern.z;
@@ -393,6 +400,9 @@ void main() {
     col = paperLin * T;
   }
 
+  // char is no ink: what burned takes its own colour, not the print's, whose darkest black is a grey that reads as a rim drawn round the hole
+  if (u_char > 0.0) col = mix(col, img, 1.0 - smoothstep(0.012, 0.035, luma(img)));
+
   // ---------------- paper albedo texture ----------------
   // (amplitudes include the project's paper-texture strength: Renderer.setPaper)
   // (a) fibre / dye density: flocs (formation, 2-10 mm) and felted fibre bundles (tooth, 0.2-1 mm).
@@ -502,6 +512,13 @@ void main() {
     // ink cracks on sharp ridges of printed paper show the white core a little
     if (!dyedLook) col = mix(col, coreC, max(cl, 0.0) * 0.12 * u_wrinkle * u_wrinkle);
     col *= 1.0 - max(-cl, 0.0) * 0.06 * u_wrinkle;
+  }
+  if (u_foldAmt.x > 0.0) {
+    // a sheet that was crumpled and smoothed out: its folds (folds.ts), and along some of them the print is cracked or the dye loosened
+    vec3 fd = folds((v_tex - u_texSize * 0.5) * mmPerTex, u_texSize * mmPerTex, pixMm);
+    grad += fd.xy;
+    foldG = fd.xy;
+    col = mix(col, dyedLook ? min(col * 1.3 + 0.02, vec3(1.0)) : coreC, 0.55 * fd.z);
   }
 
   // ---------------- glue under the paper: streak bumps + cockle ----------------
@@ -726,6 +743,8 @@ void main() {
       float d = max(e, 0.0) / w;
       lineA = exp(-d * d) * (w0 / w) * smoothstep(0.45, 0.75, hn.b * 0.4 + ps.tooth * 0.6) * min(u_imp2.y, 0.6) * 0.8;
     }
+    // (no traced line and no white core where the edge is burnt: the fire took them, and on char they read as a grey or white rim)
+    if (u_char > 0.0) { float kept = smoothstep(0.03, 0.1, luma(col)); lineA *= kept; graph *= kept; }
     col = mix(col, dyedLook ? (mk ? vec3(0.012) : vec3(0.075, 0.075, 0.08)) : coreC, lineA);
     burn = rub + 0.6 * u_imp2.w * graph;
     // fingerprint oil darkens absorbent paper a touch
@@ -803,6 +822,7 @@ void main() {
     looseLin = mix(col, mix(dull, vec3(1.0), 0.09), k);
   }
   if (efEdge && efB.x > 0.0 && e < 0.5) eC = e + edgeRim(pmm + nOut * e, u_efA.y, efB.x);
+  g_fireAt = v_canvas / u_pxPerMm;
   if (!card || edgeOn) cutEdge(torn ? 2 : u_tool, eC, pmm, nOut, pixMm, ps.tooth, coreLin, bandMax, frontE, dyedLook ? 1.0 : 0.0, wallT, col, alpha, grad, hgt, bevel, sheen, lip);
   // the closed slit itself, fading towards its tip with B: a cut is a dark hairline (the shadow between
   // the lips); an over-tear shows its fibrous light core with the dark hairline in the middle
@@ -873,6 +893,11 @@ void main() {
   vec3 clearHi = vec3(0.0);
   if (u_clear > 0.0) clearHi = max(lit - (col * rg.diff + Tsh * rg.back * backW) * (1.0 - u_metal * (1.0 - flap) * 0.88) * (1.0 - 0.04 * gloss), vec3(0.0)) + impSpec;
   lit += impSpec;
+  // (crumpled white paper stays as white as flat: what faces the lamp is a little brighter, and the whole makes up for what its slopes lose)
+  if (u_foldAmt.x > 0.0) {
+    float toward = dot(-(u_pieceRot * foldG), u_L.xy / max(length(u_L.xy), 1e-4));
+    lit *= 1.0 + 0.12 * u_foldAmt.x + 0.12 * clamp(toward, 0.0, 1.0);
+  }
   // the cut wall (R-08): the sheet's core seen edge-on, LIT: bright toward a lamp (at most 1.25 x an open sheet: a photo of
   // white cards measures that), a little sky light elsewhere and never brighter there than the face beside it. Dyed paper
   // shows its own fibres edge-on: a shade paler and greyer (Neuman 2011), so a coloured sheet has no white outline.

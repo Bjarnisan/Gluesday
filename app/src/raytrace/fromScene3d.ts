@@ -5,8 +5,10 @@
  * Axes: scene3d has y up, the tracer the card canvas's y down, so y changes sign here and nowhere else.
  */
 import type { YarnLine } from '../craftbox/sprites';
-import { SQUEEZED, seated, squeezedGlue } from './shape/squeezed';
-import { laidLines, yarnFibres, yarnMeshes, type YarnLook } from './shape/yarn';
+import { DRY_WHITE, SEEPED, SQUEEZED, seated, squeezedGlue } from './shape/squeezed';
+import type { NeedleShape } from '../craftbox/holes';
+import { isHalo, laidLines, yarnFibres, yarnMeshes, type YarnLook } from './shape/yarn';
+import { pipeMeshes } from './shape/pipe';
 import { PEELS_ID } from '../three/scene3d/build';
 import { WET_WHITE } from '../three/scene3d/glue';
 import { brokenColour, openedFibres } from './shape/creases';
@@ -61,7 +63,7 @@ export interface AdapterOptions {
   /** Which layers are loose (poured) glitter. */
   glitter?: ReadonlySet<string>;
   /** Yarn by its layer: how it is made, and where on the card (canvas axes) a point of it lies, mm. For a photo. */
-  yarn?: ReadonlyMap<string, { lines: () => readonly YarnLine[]; look: YarnLook; to: (x: number, y: number) => [number, number] }>;
+  yarn?: ReadonlyMap<string, { lines: () => readonly YarnLine[]; look: YarnLook; to: (x: number, y: number) => [number, number]; holes?: () => readonly NeedleShape[] }>;
   /** Which layers are glued with a glue stick, or are strokes of one. */
   stick?: ReadonlySet<string>;
   /** The painted tape, glue and glitter by sheet id (films.ts). Without it tape is a plain strip, glue and glitter are left out. */
@@ -190,9 +192,31 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
   return finish(fromScene3DSteps(sc, o));
 }
 
-/** holes: of a sewn thing, the triangles of its picture that lie low, for the needle's holes are only in there. */
-type Yarns = Map<Solid3D, ReturnType<typeof yarnMeshes> & { look: YarnLook; holes?: Uint32Array }>;
-const HOLE_LOW_MM = 0.07;
+/** What is seen through a needle hole; linear. */
+const UNDER = [0.12, 0.092, 0.07] as const;
+/** holes: of a sewn thing, the clean needle holes (a careless hand's are real holes in the paper, shape/laced.ts), as shapes lying on what is sewn. */
+type Yarns = Map<Solid3D, ReturnType<typeof yarnMeshes> & { look: YarnLook; wire?: RtMesh; holes?: Flat }>;
+type Flat = Pick<RtMesh, 'positions' | 'normals' | 'indices'>;
+
+/** A clean hole: a shallow bowl, its walls turned inward, so that the light finds an edge. */
+function holeMeshes(holes: readonly NeedleShape[], to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number): Flat {
+  const p: number[] = [], nor: number[] = [], ix: number[] = [];
+  const add = ([x, y]: readonly [number, number], up: number): void => { const [X, Y] = to(x, y); p.push(X, Y, ground(X, Y) + up); };
+  for (const h of holes) {
+    if (h.lip > 0) continue;
+    const n = h.ring.length, mid: [number, number] = [h.ring.reduce((v, q) => v + q[0], 0) / n, h.ring.reduce((v, q) => v + q[1], 0) / n];
+    const c = p.length / 3;
+    add(mid, 0.035);
+    nor.push(0, 0, 1);
+    for (const q of h.ring) {
+      add(q, 0.095);
+      const [X, Y] = to(mid[0], mid[1]), [U, V] = to(q[0], q[1]), far = Math.hypot(X - U, Y - V) || 1;
+      nor.push((0.6 * (X - U)) / far, (0.6 * (Y - V)) / far, 0.8);
+    }
+    for (let k = 0; k < n; k++) ix.push(c, c + 1 + k, c + 1 + ((k + 1) % n));
+  }
+  return { positions: Float32Array.from(p), normals: Float32Array.from(nor), indices: Uint32Array.from(ix) };
+}
 
 /** The yarn as bodies on what lies below it, by its solid, and the scene with the glue that came out beside it, just under it. */
 function layYarn(sc: Scene3D, yarns: NonNullable<AdapterOptions['yarn']>): { sc: Scene3D; made: Yarns; beside: Set<Solid3D> } {
@@ -200,17 +224,15 @@ function layYarn(sc: Scene3D, yarns: NonNullable<AdapterOptions['yarn']>): { sc:
   const solids = sc.solids.flatMap((s, n): Solid3D[] => {
     const y = s.skin?.part === 'body' && !s.skin.wool ? yarns.get(s.layerId ?? '') : undefined;
     if (!y) return [s];
-    const above = s.above ?? sc.sheets.length, asIs = (x: number, z: number): [number, number] => [x, z], lines = y.look.thread ? y.lines().map((l) => ({ ...l, pts: l.pts.map(([a, b]) => y.to(a, b)) })) : laidLines(y.lines(), y.look.sizeMm, y.to);
+    const above = s.above ?? sc.sheets.length, asIs = (x: number, z: number): [number, number] => [x, z], lines = y.look.thread || y.look.pipe !== undefined ? y.lines().map((l) => ({ ...l, pts: l.pts.map(([a, b]) => y.to(a, b)) })) : laidLines(y.lines(), y.look.sizeMm, y.to);
     const below = [...sc.sheets.slice(0, above).filter((q) => q.kind !== 'film').map((q) => sheetMeshes(q)[0]), ...sc.solids.slice(0, n).filter((q) => q.kind === 'craft' && q.skin?.part === 'body').map((q): RtMesh => made.get(q)?.body ?? { positions: down(q.mesh.position), normals: down(q.mesh.normal), indices: q.mesh.index, material: 0 })];
     const ground = topOf(below, down(s.mesh.position), 3 * y.look.sizeMm);
-    made.set(s, { ...yarnMeshes(lines, y.look, asIs, ground, 0), look: y.look });
+    made.set(s, { ...(y.look.pipe === undefined ? yarnMeshes(lines, y.look, asIs, ground, 0) : pipeMeshes(lines, y.look, y.look.pipe, ground, 0)), look: y.look });
     if (y.look.thread) {
-      const P = down(s.mesh.position), low = (k: number): boolean => P[3 * k + 2] - ground(P[3 * k], P[3 * k + 1]) < HOLE_LOW_MM, I = s.mesh.index.subarray(0, s.mesh.topCount ?? s.mesh.index.length), holes: number[] = [];
-      for (let k = 0; k < I.length; k += 3) if (low(I[k]) && low(I[k + 1]) && low(I[k + 2])) holes.push(I[k], I[k + 1], I[k + 2]);
-      made.get(s)!.holes = Uint32Array.from(holes);
+      if (y.holes) made.get(s)!.holes = holeMeshes(y.holes(), y.to, ground);
       return [s];
     }
-    const glue = squeezedGlue(lines, y.look.sizeMm, y.look.seed, asIs, ground, sc.widthMm, sc.heightMm).map((mesh, i): Solid3D => ({ ...WET_WHITE, id: `${s.id}#glue-${i}`, layerId: s.layerId, above, mesh, meshVersion: s.meshVersion }));
+    const glue = squeezedGlue(lines, y.look.sizeMm, y.look.seed, asIs, ground, sc.widthMm, sc.heightMm).map((mesh, i): Solid3D => ({ ...WET_WHITE, ...(lines.some((l) => l.dried) ? DRY_WHITE : {}), id: `${s.id}#glue-${i}`, layerId: s.layerId, above, mesh, meshVersion: s.meshVersion }));
     for (const g of glue) beside.add(g);
     return [...glue, s];
   });
@@ -261,7 +283,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     // (poured glitter was laid on it while it was wet and high)
     const strewn = sc.sheets.slice(above).some((q) => q.kind === 'film' && !!q.layerId && !!o.glitter?.has(q.layerId));
     // (hot glue in the glue gun study's shapes has its height already: it is not rounded again, glue/hotSim)
-    const made = pressed(flat, glue.sim ? { ...flat, positions: flat.positions.slice(), normals: flat.normals.slice() } : domed(flat, glue.topCount, is === 'glue-dry' ? (strewn ? { ...DRIED, thin: 1 } : DRIED) : is === 'glue-hot' ? HOT : beside.has(s) ? SQUEEZED : WET), glue.topCount, over, !!glue.sim);
+    const made = pressed(flat, glue.sim ? { ...flat, positions: flat.positions.slice(), normals: flat.normals.slice() } : domed(flat, glue.topCount, is === 'glue-dry' && beside.has(s) ? SEEPED : is === 'glue-dry' ? (strewn ? { ...DRIED, thin: 1 } : DRIED) : is === 'glue-hot' ? HOT : beside.has(s) ? SQUEEZED : WET), glue.topCount, over, !!glue.sim);
     beads.set(s, beside.has(s) ? seated(made.bead) : made.bead);
     rises.push({ above, rise: made.rise });
   }
@@ -326,7 +348,8 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     const { index } = s.mesh, mesh = { positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs };
     if (!isSoft(skin)) {
       const k = hardSkin(skin);
-      materials.push({ color: [1, 1, 1], texture: tex(k.tex), transmit: 0, thicknessMm: 0.3, roughness: 0.3, f0: 0.04, tooth: 0, ...(skin.metal ? { metal: 0.92 } : {}), skin: { texture: tex(k.skin), relief: 'whole' } });
+      const own: V3 = skin.metal === 'powder' ? [1.02, 1.045, 1.2] : [1, 1, 1]; // (grains hide a part of the room from each other, their white glints take off some of the colour, and they scatter more than half of the light: without that the gold is black in lamplight)
+        materials.push({ color: own, texture: tex(k.tex), transmit: 0, thicknessMm: 0.3, roughness: 0.3, f0: 0.04, tooth: 0, ...(skin.metal ? { metal: skin.metal === 'powder' ? 0.42 : 0.92 } : {}), skin: { texture: tex(k.skin), relief: 'whole' } });
       out.push({ ...mesh, indices: index, material: materials.length - 1 });
       return;
     }
@@ -339,18 +362,22 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       out.push({ ...woolHairs({ ...mesh, indices: index }, s.mesh.topCount ?? index.length, hashSeed(s.id)), material: materials.length - 1 });
       return;
     }
-    // (the loose fibres of yarn are bodies too, not a picture. Of sewn thread the picture stays: the needle's holes are in there)
-    if (photo && !skin.wool && skin.part !== 'body' && o.yarn?.has(s.layerId ?? '') && !o.yarn.get(s.layerId ?? '')!.look.thread) return;
+    // (the loose fibres of yarn and thread are bodies too, not a picture)
+    if (photo && !skin.wool && skin.part !== 'body' && o.yarn?.has(s.layerId ?? '')) return;
     const yarn = yarns.get(s);
     if (yarn) {
-      const c = yarn.look.thread ?? s.color, m = materials.length, f = yarnFibres(Math.max(c[0], c[1], c[2]));
-      materials.push({ color: [c[0] / f.mean, c[1] / f.mean, c[2] / f.mean], texture: tex(f.tex), transmit: 0, thicknessMm: 0.3, roughness: yarn.look.thread ? 0.55 : 0.8, f0: yarn.look.thread ? 0.04 : 0.02, tooth: 0 }, { color: [c[0], c[1], c[2]], transmit: 0.45, thicknessMm: FIBRE_MM, roughness: 0.6, f0: 0.03, tooth: 0 });
-      out.push({ ...yarn.body, material: m }, { ...yarn.hairs, material: m + 1 });
-      const pricked = yarn.holes?.length ? softSkin(skin, true) : null, low = pricked ? paintedTriangles(pricked, uvs, yarn.holes!, 0, yarn.holes!.length) : [];
-      if (pricked && low.length) {
-        materials.push({ color: [1, 1, 1], texture: tex(pricked.tex), transmit: 0, thicknessMm: 0.3, roughness: 0.6, f0: 0, tooth: 0, film: { crop: pricked.crop, shadow: false, under: false, loose: 0 }, skin: { texture: tex(pricked.skin!), relief: 'whole', round: 0 } });
-        out.push({ ...mesh, indices: Uint32Array.from(low), material: materials.length - 1 });
+      const c = yarn.look.thread ?? s.color, m = materials.length, f = yarnFibres(Math.max(c[0], c[1], c[2]), isHalo(yarn.look));
+      materials.push({ color: [c[0] / f.mean, c[1] / f.mean, c[2] / f.mean], texture: tex(f.tex), transmit: 0, thicknessMm: 0.3, roughness: yarn.look.thread && yarn.look.sizeMm <= 1.3 ? 0.55 : 0.8, f0: yarn.look.thread && yarn.look.sizeMm <= 1.3 ? 0.04 : 0.02, tooth: 0 }, { color: [c[0], c[1], c[2]], transmit: 0.45, thicknessMm: FIBRE_MM, roughness: 0.6, f0: 0.03, tooth: 0 });
+      // (a pipe cleaner is fine dyed nylon: deep in its colour right to the tips, which a little light comes through. No white sheen
+      // on every hair: with so many it washed red to salmon)
+      if (yarn.look.pipe !== undefined) {
+        Object.assign(materials[m], { color: [c[0], c[1], c[2]], texture: undefined, transmit: 0.22, thicknessMm: FIBRE_MM, roughness: 0.7, f0: 0 });
+        Object.assign(materials[m + 1], { color: [c[0], c[1], c[2]], transmit: 0.38, roughness: 0.6, f0: 0.004 });
       }
+      out.push({ ...yarn.body, material: m }, { ...yarn.hairs, material: m + 1 });
+      // (a pipe cleaner's bare wire: dull steel)
+      if (yarn.wire?.indices.length) out.push({ ...yarn.wire, material: materials.push({ color: [0.36, 0.36, 0.38], transmit: 0, thicknessMm: 0.3, roughness: 0.32, f0: 0.5, tooth: 0 }) - 1 });
+      if (yarn.holes?.indices.length) out.push({ ...yarn.holes, material: materials.push({ color: [...UNDER], transmit: 0, thicknessMm: 0.1, roughness: 1, f0: 0, tooth: 0 }) - 1 });
       return;
     }
     const film = softSkin(skin, photo && !skin.wool), top = s.mesh.topCount ?? index.length;
@@ -411,7 +438,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       out.push({ ...pale, material: is });
       if (dark?.indices.length) out.push({ ...dark, material: char });
     }
-    const rim = photo && m.burntEdge ? edgeMarks(ms[0], m.burntEdge, colourOn({ ...ms[0], uvs }, face, look.front.color)) : null;
+    const rim = photo && m.burntEdge ? edgeMarks(ms[0], m.burntEdge, colourOn({ ...ms[0], uvs }, face, look.front.color), m.freshEdge) : null;
     if (rim) out.push({ ...rim.mesh, material: add({ color: [1, 1, 1], texture: tex(rim.film.tex), transmit: 0, thicknessMm: 0.01, roughness: 0.8, f0: 0, tooth: 0, film: { crop: rim.film.crop, shadow: false } }) });
     if (bare) out.push({ ...bare, material: add(barePaper(behind(look.front, look.back), look.back, v3(m.faceColor), look.wall.color, !!face)) });
     if (cracks && s.cracked) {
@@ -422,7 +449,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     }
     const edge = photo ? yield* edgeOf(s, [sc.widthMm, sc.heightMm]) : null;
     const side = edge?.side ?? ms[2], [plain, burnt] = fire ? byFire(side, fire, WALL_MM) : [side, null], left = (q: RtMesh): RtMesh => (fire ? singed(q, fire) : q);
-    if (plain.indices.length) out.push({ ...plain, material: wall });
+    if (plain.indices.length) out.push({ ...plain, material: wall, part: 'side' });
     const own = s.kind === 'card' ? marked : null, over = own && overSide(plain, own.film, own.at);
     if (over) out.push({ ...over, material: add({ color: [1, 1, 1], texture: tex(own.film.tex), transmit: 0, thicknessMm: 0.01, roughness: 0.8, f0: 0, tooth: 0, film: { crop: own.film.crop, shadow: false } }) });
     // (fire browns a sheet right through: under a rim that has curled up one sees its back. A page has its own marks there)
@@ -446,15 +473,15 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     }
     const glue = isGlueMesh(s.mesh) ? s.mesh : null;
     const base = { transmit: 0, thicknessMm: 0.3, tooth: 0, roughness: glue ? s.roughness ** 2 : Math.max(0.05, s.roughness), f0: ((s.ior - 1) / (s.ior + 1)) ** 2 };
-    materials.push({ ...base, color: v3(s.color), opacity: s.opacity, ...(glue && { ...glueMaterial(glue, v3(s.color), s.opacity, s.roughness), matter: glueMatter(glue.look, s.roughness > DULL_GLUE) }) });
+    materials.push({ ...base, color: v3(s.color), opacity: s.opacity, ...(glue && { ...glueMaterial(glue, v3(s.color), s.opacity, s.roughness), matter: glue.set && glue.look === 'hot' ? 'glue-hot-set' as const : glue.look === 'pva' && beside.has(s) ? 'glue-seep' as const : glueMatter(glue.look, s.roughness > DULL_GLUE) }) });
     // (what a point of glue needs to know: glueUvs)
     const body: RtMesh = { positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glue ? glueUvs(glue) : undefined, indices: s.mesh.index, material: materials.length - 1 };
     const is = photo && glue ? materials[body.material].matter : undefined, dried = beads.get(s);
     const bead = dried ? { ...dried, material: body.material } : is === 'glue-smear' ? brushedOut(body, glue!.topCount) : body;
     // (the uv of glitter glue has no thickness to raise)
     out.push(is === 'glue-glitter' ? { ...bead, uvs: body.uvs } : bead);
-    if (is !== 'glue-hot') continue;
-    if (glue!.strands?.length) out.push(threadMesh(glue!.strands.map((p) => ({ pts: p.map(([x, y, ...rest]) => [x, -y, ...rest]) })), { x0: 0, y0: 0, z0: 0 }, body.material));
+    if (is !== 'glue-hot' && is !== 'glue-hot-set') continue;
+    if (glue!.strands?.length) out.push(threadMesh(glue!.strands.map((p) => ({ pts: p.map(([x, y, ...rest]) => [x, -y, ...rest]) })), { x0: 0, y0: 0, z0: 0 }, glue!.set ? materials.push({ ...materials[body.material], matter: 'glue-hot' }) - 1 : body.material)); // (threads keep their own, approved look: a set bead's ripples are not theirs)
     if (glue!.bubbles?.length) out.push(bubbleMesh(glue!.bubbles.map(([x, y, z, r]) => [x, -y, z, r]), materials.push({ ...materials[body.material], matter: 'glue-air' }) - 1));
   }
 

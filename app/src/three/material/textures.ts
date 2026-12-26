@@ -1,3 +1,4 @@
+import { smoothedPicture, smoothedReady } from '../../raytrace/smoothed';
 /**
  * The shared detail textures. Made once per page (about 0.3 s of CPU, on first use), shared by every piece and paper type:
  * the papers differ only in scale and amplitude, pieces in offset and grain angle (uniforms).
@@ -114,6 +115,22 @@ export function ownTextures(id: PaperTypeId, flocMm: number): OwnTextures | null
 let facets: Texture | null = null;
 let foilFacets: Texture | null = null;
 
+let folds: DataTexture | null = null;
+/** The large crumpled sheet that wrinkles with the mark are cut from (sheet/folds.ts): flat until it has come. */
+export function foldsTexture(): Texture {
+  if (folds) return folds;
+  const t = (folds = new DataTexture(smoothedPicture().slice(), 1024, 1024, RGBAFormat, UnsignedByteType));
+  t.magFilter = LinearFilter;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  void smoothedReady().then(() => {
+    (t.image.data as Uint8Array).set(smoothedPicture());
+    t.needsUpdate = true;
+  });
+  return t;
+}
+
 /** Relief of foil, and of a crumpled and flattened sheet (paper.wrinkle). */
 export function facetTexture(foil = false): Texture {
   return foil ? (foilFacets ??= tex(facetData(), 1024, 'paper-foil')) : (facets ??= tex(facetData(1024, false), 1024, 'paper-facets'));
@@ -131,6 +148,8 @@ export function paperTextures(): PaperTextures {
 }
 
 export function disposePaperTextures(): void {
+  folds?.dispose();
+  folds = null;
   facets?.dispose();
   foilFacets?.dispose();
   facets = foilFacets = null;

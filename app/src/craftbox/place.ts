@@ -1,17 +1,19 @@
 /** Craft box: what a click or a drawn line with the tool puts on the card. Pure (DOM-free). */
 import type { CraftKind, CraftLayer, StitchKind, Vec2 } from '../model/types';
 import { randomSeed } from '../util/random';
-import { tearAlong, tearThrough } from './goldTear';
+import { breakCard, movedMend, PIECES } from './goldBreak';
 import { createCraftLayer } from './model';
 
 export interface CraftPick {
   craft: CraftKind;
   sizeMm: number;
   color: string;
-  yarn: 'cord' | 'wool';
+  yarn: 'cord' | 'wool' | 'pipe';
   stitch?: StitchKind;
   /** Gold mend: the card being torn (canvas px, and px per mm). */
   card?: { w: number; h: number; pxPerMm: number };
+  /** Gold mend: in how many parts it breaks. */
+  pieces?: number;
   /** Needle and thread: the word to sew where it is clicked (empty: a line is drawn). */
   word?: string;
 }
@@ -19,13 +21,22 @@ export interface CraftPick {
 /** Does this thing follow a drawn line? (Buttons and eyes are clicked on.) */
 export const isDrawn = (craft: CraftKind): boolean => craft === 'yarn' || craft === 'cotton' || craft === 'thread' || craft === 'pins' || craft === 'gold';
 
-/** The card torn (where it was clicked, or along the drawn line) and mended: the line is kept in the card from now on. */
-function mended({ sizeMm, color, card }: CraftPick, points: readonly Vec2[], drawn: boolean): CraftLayer {
+/** The card broken (where it was clicked, or along the drawn line) and mended: the cracks are kept in the card from now on. */
+function mended({ sizeMm, color, card, pieces }: CraftPick, points: readonly Vec2[], drawn: boolean): CraftLayer {
   const { w, h, pxPerMm } = card!, seed = randomSeed();
-  const line = drawn ? tearAlong(points, w, h, pxPerMm, seed) : tearThrough(w, h, pxPerMm, points[0], seed);
-  const xs = line.map((p) => p[0]), ys = line.map((p) => p[1]);
+  const mend = breakCard(drawn ? points : [points[0]], w, h, pxPerMm, seed, pieces ?? PIECES.start), all = mend.cracks.flatMap((c) => c.line);
+  const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
   const x = Math.round((Math.min(...xs) + Math.max(...xs)) / 2), y = Math.round((Math.min(...ys) + Math.max(...ys)) / 2);
-  return { ...createCraftLayer('gold', x, y, { sizeMm, color, seed, path: line.map((p) => [p[0] - x, p[1] - y] as Vec2) }), locked: true };
+  const here = movedMend(mend, -x, -y);
+  return { ...createCraftLayer('gold', x, y, { sizeMm, color, seed, path: here.cracks[0].line, mend: here }), locked: true };
+}
+
+/** A mended card broken in more or fewer parts: the same blow, the same main crack. */
+export function inPieces(l: CraftLayer, pieces: number, card: NonNullable<CraftPick['card']>): void {
+  if (!l.mend || pieces === l.mend.pieces) return;
+  const { x, y } = l.transform, from = l.mend.from.map((p): Vec2 => [p[0] + x, p[1] + y]);
+  l.mend = movedMend(breakCard(from, card.w, card.h, card.pxPerMm, l.seed >>> 0, pieces), -x, -y);
+  l.path = l.mend.cracks[0].line;
 }
 
 /**

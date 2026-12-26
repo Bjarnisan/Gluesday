@@ -45,6 +45,15 @@ export function startBake(id: string, blob: Blob): Promise<void> {
   running.set(id, p);
   return p;
 }
+/** Something else a picture waits for in the same way (the sheet that wrinkles are cut from, render/foldsDraw.ts); a frame follows when it has come. */
+export function waitFor(done: Promise<void>): void {
+  const id = 'wait:' + epoch + ':' + running.size;
+  running.set(id, done.catch(() => {}).then(() => {
+    running.delete(id);
+    epoch++;
+    listeners.forEach((f) => f());
+  }));
+}
 export async function whenCreasesReady(): Promise<void> {
   while (running.size) await Promise.all([...running.values()]);
 }

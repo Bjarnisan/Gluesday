@@ -92,7 +92,7 @@ describe('copy status lines (CUT-110)', () => {
   it('Duplicate says it was copied by hand; Exact copy says it was copied exactly', () => {
     st().select(['a']);
     duplicateSelection();
-    expect(st().ui.status).toBe('Copied by hand: 1 piece, slightly different');
+    expect(st().ui.status).toBe('Copied by hand: 1 piece, cut again, so not an exact twin');
     st().select(['a']);
     exactDuplicateSelection();
     expect(st().ui.status).toBe('Copied exactly: 1 piece, identical to the original');

@@ -17,6 +17,7 @@ import { pressedLift } from '../../glue/contact';
 import type { Kept, Lies, PhotoShape } from '../../three/scene3d/photo';
 import { makeGrid, sampleGrid, smoothed, type Grid } from '../../three/scene3d/heightfield';
 import { getPaperType } from '../../model/papers';
+import { liftsIn } from '../../holes/whole';
 import { cardSheet, cardSheetSpec } from '../../sheet/card';
 import { sheetAtRest, type SheetForm } from '../../sheet/sheet';
 import { bentTip, cardOutline, wearOf } from './outline';
@@ -211,7 +212,9 @@ export const LIFE: PhotoShape = {
   // (it takes the place of the scene's own small bow)
   bow(project, W, H) {
     const s = lies(project), wear = s ? wearOf(project) : 0, tip = bentTip(project.id, W, H, wear);
-    return { key: `${s?.key ?? 'flat'}|${wear}`, z: s ? (x, y) => s.z(x, -y) + tip(x, -y) + restsUp(wear) : () => 0, outline: cardOutline(project.id, W, H, wear, project.background.edge !== 'burned') };
+    // (what stands out of the back of a poked hole holds the card up there: holes/whole.ts)
+    const up = liftsIn(project), own = s ? (x: number, y: number): number => s.z(x, -y) + tip(x, -y) + restsUp(wear) : (): number => 0;
+    return { key: `${s?.key ?? 'flat'}|${wear}${up ? `|${up.key}` : ''}`, z: up ? (x, y) => own(x, y) + up.z(x, -y) : own, outline: cardOutline(project.id, W, H, wear, project.background.edge !== 'burned') };
   },
   *kept(project, W, H) {
     const wear = wearOf(project), bg = project.background.paper, thick = bg.thicknessMm ?? getPaperType(bg.type).thicknessMm;
@@ -414,6 +417,7 @@ export const LIFE: PhotoShape = {
     // (its Wrinkles setting: how much this piece was handled, on top of what this hand does to every piece. Nothing in the photo read it before)
     const kept = foam ? null : keptBy(hashSeed(p.seed, p.key, 'kept'), W, H, { thicknessMm: thick, wear: Math.min(2.2, (skill > 0.97 ? 0 : Math.min(1.3, 2 * (1 - skill))) + 2.2 * wrinkle), card: false },
       p.creases?.map(({ a, b, strength }) => ({ a: [a[0] * mm, -a[1] * mm] as const, b: [b[0] * mm, -b[1] * mm] as const, strength })));
+    lies.bend = bend?.z;
     if (bend) {
       const dents = kept?.z, fine = kept?.near;
       lies.kept = { key: `bend ${kept?.key ?? ''} ${much}`, z: dents ? (u, v) => dents(u, v) + bend.z(u, v) : bend.z, near: fine ? (u, v) => fine(u, v) || bend.near(u, v) : bend.near, mm: kept?.mm ?? 0.4, creases: kept?.creases ?? null };

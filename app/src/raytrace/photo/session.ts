@@ -12,6 +12,9 @@ import type { WorkSurface } from '../../render/workSurface';
 import type { RayRenderer } from '../RayRenderer';
 import type { CardShot } from '../shape/standing';
 import type { PhotoAngle } from './camera';
+import type { Framing, Ground } from './framing';
+import type { PersonKind } from './person/pose';
+import type { RtCamera } from '../scene';
 import type { Take } from './casual';
 import type { ShotLight } from './light';
 import { needsOfCard } from './needs';
@@ -19,11 +22,28 @@ import { tracerSoon } from './ready';
 import { givenUp } from './heavy';
 import { RESTARTED, type PhotoHooks } from './take';
 
+export interface ShotSize {
+  width: number;
+  height: number;
+  samples: number;
+  things?: boolean;
+  wall?: boolean;
+  take?: Take | null;
+  light?: Partial<ShotLight>;
+  /** The person's own framing (framing.ts). */
+  framing?: Framing;
+  /** Who takes it (person/), and how much of their shadow lies on the card, 0..1. */
+  person?: PersonKind;
+  shadow?: number;
+}
+
 export interface PhotoStudio {
   /** `take`: the how-manyth way of holding the camera (casual.ts). Without it: the light of the first shot, the camera exactly where the angle says. null: no shot at all, the
    *  lamps just as the Light tab has them, with none of what makes a photo of it; nobody sees that light in the program, it is there to check that nothing else changed.
    *  `light`: this light, whatever the shot (light.ts). */
-  take(angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean; wall?: boolean; take?: Take | null; light?: Partial<ShotLight> }, on?: PhotoHooks): Promise<PixelImage>;
+  take(angle: PhotoAngle, size: ShotSize, on?: PhotoHooks): Promise<PixelImage>;
+  /** Where the camera of such a shot is, at once, and what it may see (framing.ts). null until a picture has been asked for. */
+  aim(angle: PhotoAngle, size: Pick<ShotSize, 'width' | 'height' | 'take' | 'framing'>): { camera: RtCamera; ground: Ground } | null;
   /** The next photos are of the card standing or lying so (a card that folds only). */
   pose(shot: CardShot): void;
   /** The graphics card was restarted: no more photos from here, another studio has to be opened. */
@@ -53,13 +73,13 @@ export async function openStudio(project: Project, needs?: ReturnType<typeof nee
     if (calendar) {
       const { card, back, leaves } = await (await import('../../advent/photo')).calendarOf(project, off.engine), [front, behind] = await off.engine.renderInputs([card, back]);
       studio.photoSoon(card, off.engine.whenWarm(), new Set([...needs, ...needsOfCard(card), ...needsOfCard(back)]), desk, undefined, [], { leaves, back: behind });
-      return { take: (angle, size, on) => studio.photo(front, angle, size, on), pose: () => undefined, lost: () => studio.photoLost, close: () => off.dispose() };
+      return { take: (angle, size, on) => studio.photo(front, angle, size, on), aim: (angle, size) => studio.photoAim(angle, size), pose: () => undefined, lost: () => studio.photoLost, close: () => off.dispose() };
     }
     const inputs = pages && (await off.engine.renderInputs(pages));
     const folded = inputs && { project: whole, shot: shot!, ...(pop && { risers: { list: pop.risers, inputs: pop.of.map((i) => inputs[PAGE_IDS.length + i]) } }), pages: Object.fromEntries(PAGE_IDS.map((page, i) => [page, inputs[i]])) as Record<PageId, RenderInput> };
     const ajar = Object.keys(doors).length && !pop ? await Promise.all([import('../../mech/left'), import('../../mech/art')]).then(([l, a]) => l.openDoors(project, a.geoOf(off.engine, project), doors)) : [];
     studio.photoSoon(project, off.engine.whenWarm(), needs, desk, folded ?? undefined, ajar);
-    return { take: (angle, size, on) => Promise.race([studio.photo(input, angle, size, on), off.gone.then(() => (studio.photoGoesOn ? new Promise<never>(() => undefined) : Promise.reject(on?.signal?.aborted ? givenUp() : new Error(RESTARTED))))]), pose: (to) => studio.photoPose(to), lost: () => studio.photoLost, close: () => off.dispose() };
+    return { take: (angle, size, on) => Promise.race([studio.photo(input, angle, size, on), off.gone.then(() => (studio.photoGoesOn ? new Promise<never>(() => undefined) : Promise.reject(on?.signal?.aborted ? givenUp() : new Error(RESTARTED))))]), aim: (angle, size) => studio.photoAim(angle, size), pose: (to) => studio.photoPose(to), lost: () => studio.photoLost, close: () => off.dispose() };
   } catch (e) {
     off.dispose();
     throw e;

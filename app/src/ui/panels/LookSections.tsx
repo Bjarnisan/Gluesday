@@ -423,7 +423,7 @@ export function PaperSection(props: Props) {
       <Slider label={L('Age', 'aging')} fx="age" value={look.aging} min={0} max={1} step={0.01} ends={['New', 'Old']} {...fmt('aging', pct, pctText)} hint="Yellowing, fading and wear" onChange={(v) => set({ aging: v }, 'aging')} />
       </Setting>
       <Setting level="more" changed={ovr('wrinkle')}>
-      <Slider label={L('Wrinkles', 'wrinkle')} fx="wrinkles" value={look.wrinkle} min={0} max={1} step={0.01} ends={['Flat', 'Crumpled']} {...fmt('wrinkle', pct, pctText)} hint="Crumples and handling creases" onChange={(v) => set({ wrinkle: v }, 'wrinkle')} />
+      <Slider label={L('Wrinkles', 'wrinkle')} fx="wrinkles" value={look.wrinkle} min={0} max={1} step={0.01} ends={['Flat', 'Crumpled']} {...fmt('wrinkle', pct, pctText)} hint="Crumples and handling creases" onChange={(v) => set({ wrinkle: v, folds: 1 }, 'wrinkle')} />
       </Setting>
     </Section>
   );
@@ -485,7 +485,7 @@ export function GlueSection(props: Props) {
           ariaLabel="Stuck down with"
           options={GLUE_TYPES.map((g) => ({ value: g.id, label: GLUE_SHORT[g.id], swatch: glueSwatch(g.id), hint: `${g.name}: ${g.description}` }))}
           // (the glue the piece already follows is not a choice: it would make a custom value that looks the same)
-          onChange={(v) => (isNoopPick(glueState, mixed('type'), v === look.type) ? undefined : set({ type: v }))}
+          onChange={(v) => (isNoopPick(glueState, mixed('type'), v === look.type) ? undefined : set({ type: v, ...(v === 'stitched' ? { sewV: 2 as const } : {}) }))}
         />
         <p className="pp-desc">{mixed('type') ? 'The selected pieces are stuck down with different glues: pick one for all of them.' : getGlueType(look.type).description}</p>
       </div>

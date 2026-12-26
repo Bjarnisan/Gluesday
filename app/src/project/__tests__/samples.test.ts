@@ -38,9 +38,17 @@ describe.each(files)('%s', (file) => {
     expect(up.warnings).toEqual([]);
     expect(lost(JSON.parse(strFromU8(raw[PROJECT_JSON])), up.project)).toEqual([]);
   });
+  it('keeps its look: no mark of a new card is added', () => {
+    expect([up.project.edgeSeen, up.project.burnedAs]).toEqual([(JSON.parse(strFromU8(raw[PROJECT_JSON])) as Project).edgeSeen, (JSON.parse(strFromU8(raw[PROJECT_JSON])) as Project).burnedAs]);
+  });
   it('has all its pictures', () => {
     for (const id of referencedAssetIds(up.project)) expect(up.assets.get(id)?.bytes.length, id).toBeGreaterThan(0);
   });
+});
+
+it('sewing of version 2 keeps its mark, on the thread and on the stitched piece', () => {
+  const { project } = unpackProject(new Uint8Array(fs.readFileSync(`${dir}sew-v2.gluesday`)));
+  expect(project.layers.map((l) => (l.kind === 'craft' ? l.sewV : l.look?.glue?.sewV))).toEqual([2, 2]);
 });
 
 it('notices a value that is dropped or changed', () => {
@@ -71,4 +79,11 @@ it('poked holes (their first saved form) are cut along the very lines they had w
   const other = structuredClone(project);
   other.pokes!.list[0].n ^= 1;
   expect(outlinesOf(other)).not.toBe(outlinesOf(project));
+});
+
+it('holes of version 2 keep their mark when a card is opened, and are other lines than the first ones', () => {
+  const of = (v: 1 | 2): Project => unpackProject(new Uint8Array(fs.readFileSync(`${dir}holes-v${v}.gluesday`))).project;
+  expect(of(2).pokes!.list.every((q) => q.f === 2)).toBe(true);
+  expect(of(1).pokes!.list.every((q) => q.f === undefined)).toBe(true);
+  expect(outlinesOf(of(2))).not.toBe(outlinesOf(of(1)));
 });

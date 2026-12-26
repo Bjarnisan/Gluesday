@@ -75,7 +75,7 @@ describe('putting a thrown-away piece back', () => {
     const [s] = deskScene(after).scraps;
     expect(s.kind).toBe('ball');
     const { l } = fetch(after, s, 1);
-    expect(l.fromDesk).toEqual({ v: 1, creased: after.desk!.events[0].sd });
+    expect(l.fromDesk).toEqual({ v: 1, creased: after.desk!.events[0].sd, folds: 2 });
   });
 
   it('keeps everything through saving and opening', () => {

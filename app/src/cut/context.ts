@@ -32,6 +32,10 @@ export interface ToolContext {
   rng: Rng;
   paper: PaperType;
   look: PieceLook;
+  /** Burned edge: the fire eats in unevenly (CutParams.eaten). */
+  eaten?: boolean;
+  /** Burned edge: a child's scoops (CutParams.held). */
+  held?: boolean;
   /** Typical stroke width of the subject (mm, 2A/P); Infinity if unknown. */
   featureMm?: number;
   /**

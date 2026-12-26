@@ -22,7 +22,7 @@ function stripUndef<T extends object>(o: T | undefined): Partial<T> {
 }
 
 /** The slice of a Project that decides a piece's look (callers pass the whole project so every field flows). */
-export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'sheets'>;
+export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'sheets' | 'burnedAs' | 'foldedAs'>;
 
 /**
  * Effective look of a layer. THE ORDER OF THE STEPS (one place; a later step wins; the maker mixer adds its step
@@ -46,13 +46,20 @@ export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind'
   if (follows) look = applyMaterials(look, look.cut.skill, styleSkill, layer.look, !!layer.sticker); // 5
   // Seed: style seed is a placeholder; a layer without explicit cut seed uses its own seed.
   if (layer.look.cut?.seed === undefined) look = { ...look, cut: { ...look.cut, seed: layer.seed } };
-  if (layer.drawV === 2) look = { ...look, cut: { ...look.cut, v: 2 }, glue: { ...look.glue, v: 2 } };
+  if (project.burnedAs && look.cut.tool === 'burned') look = { ...look, cut: { ...look.cut, eaten: true, ...(project.burnedAs >= 3 ? { held: true as const } : {}) } };
+  // (3 is 2 with what hangs by a hair coming off a scissors cut)
+  if (layer.drawV === 2 || layer.drawV === 3) look = { ...look, cut: { ...look.cut, v: 2, ...(layer.drawV === 3 ? { tagsFall: true as const } : {}) }, glue: { ...look.glue, v: 2 } };
+  if (project.foldedAs) look = { ...look, paper: { ...look.paper, folds: 1 } };
   if (look.paper.type === 'handmade' && look.paper.sheetId) {
     const sheet = project.sheets?.list.find((h) => h.id === look.paper.sheetId);
     if (sheet) look = { ...look, paper: { ...look.paper, sheet } };
   }
   return look;
 }
+
+/** The paper of the card itself, with the card's mark for its wrinkles. */
+export const cardPaperOf = (p: Pick<Project, 'background' | 'foldedAs'>): Project['background']['paper'] =>
+  p.foldedAs && !p.background.paper.folds ? { ...p.background.paper, folds: 1 } : p.background.paper;
 
 /** Which look fields the layer overrides (for UI "reset to style" affordances). */
 export function isOverridden(layer: Layer, section: keyof LookOverrides, field: string): boolean {

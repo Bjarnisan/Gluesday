@@ -408,7 +408,7 @@ export async function makeKit(project: Project, cardMm: [number, number], sheet:
   const left = (s.shortMm - picW) / 2;
   const top = SHEET_MARGIN_MM + 14;
   label(g, 'How it goes together', px(s.shortMm / 2), px(SHEET_MARGIN_MM), 7);
-  const beyond = beyondCard(project);
+  const room = beyondCard(project), beyond = room?.edge ? undefined : room; // (on paper a torn rectangle is its rectangle)
   if (beyond) g.drawImage(...outlined(finished, pxToMm(beyond.px, project.canvas.dpi), px(left), px(top), px(k)));
   else {
     g.drawImage(finished, px(left), px(top), px(picW), px(picH));

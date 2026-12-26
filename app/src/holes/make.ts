@@ -10,7 +10,8 @@ import type { ID, Project, Vec2 } from '../model/types';
 import { pxPerMm } from '../model/units';
 import { Rng } from '../util/random';
 import { cardGrain } from './drawn';
-import { holeRing, holeShape } from './shape';
+import { holeRing } from './shape';
+import { shapeIn } from './sheetOf';
 
 export interface HoleToolDef { id: PokeTool; name: string; hint: string; min: number; max: number; size: number }
 /** Sizes: how wide the hole is that a sure hand makes with it, mm. */
@@ -49,7 +50,7 @@ export function makeHoles(path: readonly Vec2[], o: { tool: PokeTool; mm: number
   const k = pxPerMm(o.dpi), step = o.mm + o.gapMm, c = 1 - o.skill, r = new Rng(o.seed);
   const row = rowPoints(path.map(([x, y]): Vec2 => [x / k, y / k]), step);
   const out: Poke[] = [];
-  const put = (x: number, y: number): void => void out.push({ x: Math.round(100 * x * k) / 100, y: Math.round(100 * y * k) / 100, d: o.mm, t: o.tool, s: o.skill, n: Math.floor(r.float() * 4294967296) >>> 0 });
+  const put = (x: number, y: number): void => void out.push({ x: Math.round(100 * x * k) / 100, y: Math.round(100 * y * k) / 100, d: o.mm, t: o.tool, s: o.skill, n: Math.floor(r.float() * 4294967296) >>> 0, f: 2 });
   // (along a row the hand drifts slowly off the line; single holes miss each by itself)
   let drift = 0;
   for (const [i, [x, y]] of row.entries()) {
@@ -86,11 +87,13 @@ export function pokeThrough(p: Project, holes: readonly Poke[], sheets: readonly
   const own = new Map<ID, Poke[]>(), inCard: Poke[] = [];
   let made = 0;
   for (const q of holes) {
-    const ring = holeRing(q, holeShape(q, grain), k);
-    let any = false;
-    if (goesThrough(q, ring, card)) inCard.push(q), (any = true);
-    for (const s of sheets) if (goesThrough(q, ring, s.rings)) own.set(s.id, [...(own.get(s.id) ?? []), pokeIn(q, s.at)]), (any = true);
-    if (any) made++;
+    const ring = holeRing(q, shapeIn(q, grain), k);
+    // (from the top down: each sheet knows how many the tool had gone through before it)
+    const hit = sheets.filter((s) => goesThrough(q, ring, s.rings)), at = (o: number): Poke => (o && q.f === 2 ? { ...q, o } : q);
+    for (const [i, s] of hit.entries()) own.set(s.id, [...(own.get(s.id) ?? []), pokeIn(at(hit.length - 1 - i), s.at)]);
+    const through = goesThrough(q, ring, card);
+    if (through) inCard.push(at(hit.length));
+    if (through || hit.length) made++;
   }
   if (!made) return { project: p, made: 0, pieces: 0 };
   const project = produce(p, (d) => {
