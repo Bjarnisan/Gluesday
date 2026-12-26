@@ -1614,7 +1614,9 @@ function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: F
   const lay = rl.layer;
   const print = resolvePrintMode(look.paper, paper);
   const { core, back, own } = pieceSides(lay, piece, print);
-  const face = hexLinear(sheetHex(lay, piece, print));
+  // (3D paper colours the light that comes through a see-through sheet by the sheet's colour: cut from paper of one colour, that is the
+  // colour chosen, not the paper's usual one, pink for tissue, which turned blue pieces purple)
+  const face = paint && own && getPaperSurface(paper.id).sss.T >= 0.3 ? meanColor(piece) : hexLinear(sheetHex(lay, piece, print));
   const thick = spec.thickness(100);
   // (cut out with a flame: its whole outline is the rim of a burn)
   const burnt = look.cut.tool === 'burned' && spec.kind === 'paper' ? byEdge(edgeFire(piece.rings.filter((r) => r.length > 2).map((r) => r.map(([x, y]) => {
