@@ -32,7 +32,7 @@ export function seamSpec(look: PieceLook, seed: number, pieces: readonly BuiltPi
     ...(holes ? { show: reverse ? ('backHoles' as const) : ('holes' as const) } : reverse ? { show: 'back' as const } : {}),
   };
   // (version 2: thread as good as the hand that sews, on the ladder)
-  return look.glue.sewV === 2 ? { ...spec, v: 2, sizeMm: threadMm(spec.skill) } : spec;
+  return look.glue.sewV === 2 ? { ...spec, v: 2, sizeMm: threadMm(spec.skill), ...(look.glue.holeV === 2 ? { holeV: 2 as const } : {}) } : spec;
 }
 
 /** What the cut-out kit prints for a seam or a sewn line: the way of the thread and the holes to prick (any unit of `lines`, mm for the holes' spacing). */

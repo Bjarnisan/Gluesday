@@ -132,7 +132,7 @@ Everything else uses those two.
    fire's own map in it (`fire`), and char, thinning and curling ask only that.
 3. **Standard, saved picture, PDF**: `render/holeCard.ts` lays the small pictures on the card in one draw call.
 4. **3D paper, photo**: the outline is cut exactly out of the card's sheet; the rim comes with the marks film.
-5. **A card that opens**: the other face of the leaf gets the same holes mirrored, with `b` turned round.
+5. **A card that opens**: the other face of the leaf gets the same holes mirrored, with `b` turned round. With one page open, the inside page behind it is pictured (`burn/underPage.ts`) and shown in the hole by every view; 3D paper and photos lay it as a sheet under the card (`pageBehind`, three/scene3d/build.ts).
 
 ## Not done
 
@@ -141,5 +141,5 @@ Everything else uses those two.
 - Paper that is creased, posed or curled is bent only in the photo; 3D paper leaves out the shade in the opening there.
 - Tape over tape: the upper strip takes the dent of the sheet below both, not of the strip between. Tape glued over a hole that was there before it stays flat, as it should.
 - The graphite of a pencil and the back of an awl's hole have no real close-up of the same paper to compare with.
-- 3D paper and photos of one page of a card that opens show the table in the hole, not the inside page (the tool says so there). Standard and saved pictures show the page, and so does the card lying shut in 3D paper. The PDF of such a card was not looked at yet.
+- A dot that still hangs from a punched hole lies over the inside page in Standard and 3D paper; in a photo of one open page little of it is seen. A PDF or picture saved through the Export dialog is made of the page alone and shows the table (or nothing) in the hole, not the inside page (looked at 26 Dec); not fixed.
 - Buttons, eyes and pins are too hard: the tool leaves them whole and says so.

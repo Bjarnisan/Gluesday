@@ -37,7 +37,8 @@ void main() {
   if (u_pass == 0) o = vec4(mix(vec3(1.0), m.rgb, s.a), 1.0);
   else if (u_pass == 1) o = vec4(s.rgb * (1.0 - m.a) * s.a, 0.0);
   else {
-    float a = u_rim.x > 0.0 ? gone(v_uv) : m.a;
+    // (what the map itself has gone is gone, in that outermost strip too: else a tooth further in kept a white speck of paper beside it)
+    float a = u_rim.x > 0.0 ? max(gone(v_uv), m.a) : m.a;
     if (a < 0.004) discard;
     vec4 under = vec4(texture(u_under, gl_FragCoord.xy / u_targetSize).rgb, 1.0);
     if (u_image > 0.5) under = any(greaterThan(abs(v_uv - 0.5), vec2(0.5))) ? vec4(0.0) : texture(u_under, v_uv);

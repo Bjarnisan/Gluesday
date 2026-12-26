@@ -84,18 +84,21 @@ describe('the edge of the card in the scene', { timeout: 90000 }, () => {
     }
   });
 
-  it('glue goes with the paper that burnt away, unless a table lies under it', async () => {
-    const film = async (burnt: boolean, table: boolean): Promise<number> => {
+  it('glue goes with the paper that burnt away, over a table too, unless a piece lies there', async () => {
+    const film = async (burnt: boolean, table: boolean, piece = false): Promise<number> => {
       const p = await card('heart', 0.5, 0.4), { widthPx: W, heightPx: H } = p.canvas, w = 80, h = Math.ceil((w * H) / W), n = w * h;
       // (the right half is gone)
       if (burnt) p.burn = encodeBurn({ x0: 0, y0: 0, cell: W / w, w, h, scorch: new Uint8Array(n), melt: new Uint8Array(n), gone: Uint8Array.from({ length: n }, (_, i) => (i % w >= w / 2 ? 255 : 0)) });
       p.finish = { ...p.finish, showSurface: table };
-      p.layers = [{ ...createGlueLayer(p), id: 'glue', strokes: [{ widthMm: 6, points: [[-0.2 * W, 0], [0.2 * W, 0]] }], transform: { ...p.layers[0].transform } } as (typeof p.layers)[number]];
+      const glue = { ...createGlueLayer(p), id: 'glue', strokes: [{ widthMm: 6, points: [[-0.2 * W, 0], [0.2 * W, 0]] }], transform: { ...p.layers[0].transform } } as (typeof p.layers)[number];
+      p.layers = piece ? [p.layers[0], glue] : [glue];
       return face(scene(p).sheets.find((s) => s.layerId === 'glue')!);
     };
     const whole = await film(false, false);
-    expect(await film(true, true)).toBeCloseTo(whole, 0);
+    expect((await film(true, true)) / whole).toBeCloseTo(0.5, 1);
     expect((await film(true, false)) / whole).toBeCloseTo(0.5, 1);
+    // (the piece lies across the middle, on the half that is gone too)
+    expect((await film(true, true, true)) / whole).toBeGreaterThan(0.55);
   });
 
   it('glue beside a piece ends at a hole that fire made, also over a table and on a rectangle', async () => {

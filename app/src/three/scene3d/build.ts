@@ -555,6 +555,7 @@ export class SceneBuilder {
     const placed: { x0: number; y0: number; x1: number; y1: number; version: string }[] = [];
     this.hotNear = [];
     this.hotRest = [];
+    this.lain = [];
     let topMm = cardThick;
     const inks: Ink3D[] = [];
     /** Tape and other films do not lift what is glued on after them; the post's ink lies on them all the same. */
@@ -645,6 +646,7 @@ export class SceneBuilder {
           yield* this.pause();
           if (spec.kind !== 'film') stamp(ground, top, coverOf(spec, 0.5 * ground.cell));
           const version = String(hashSeed(key));
+          if (spec.kind !== 'film' && this.air && !spec.decal) this.lain.push(spec.rings.map((r) => r.map(([u, v]) => toWorld(spec.frame, u, v))));
           if (spec.kind !== 'film') placed.push({ ...box, version });
           else films.push({ top, cover: coverOf(spec, 0.5 * ground.cell), version });
           for (let k = 2; k < mesh.position.length; k += 3) if (mesh.position[k] > topMm) topMm = mesh.position[k];
@@ -684,6 +686,8 @@ export class SceneBuilder {
 
     const behind = this.holes.length ? yield* this.behind(input, ppm, W, H, bow, used) : [];
     sheets.push(...behind);
+    const page = yield* this.pageBehind(input, W, H, bow, used);
+    if (page) sheets.push(page);
     for (const q of this.holes) {
       const s = yield* this.tissue(q, W, H, bow, used, behind.length ? STACK * cardThick : 0);
       if (s) sheets.push(s);
@@ -776,8 +780,33 @@ export class SceneBuilder {
 
   /** Where glue ends: at the edge of the card, and at the windows that were cut through it. */
   private glueEnds(): Pick<Rim, 'key' | 'inside'> | null {
-    const { rim, through } = this;
-    return through.length ? { key: [rim?.key ?? '', ...through.map((q) => q.key)].join('|'), inside: (X, Y) => through.reduce((d, q) => Math.min(d, q.outside(X, Y)), rim ? rim.inside(X, Y) : Infinity) } : rim;
+    const { rim, through, air, size } = this;
+    const open = air ? this.openOf([[[0, 0], [size[0], 0], [size[0], -size[1]], [0, -size[1]]]]) : [];
+    if (!through.length && !open.length) return rim;
+    const hole = open.length ? distanceTo(open) : null;
+    return {
+      key: [rim?.key ?? '', ...through.map((q) => q.key), ...(hole ? [`${air!.key}|${this.lain.length}`] : [])].join('|'),
+      inside: (X, Y) => through.reduce((d, q) => Math.min(d, q.outside(X, Y)), Math.min(rim ? rim.inside(X, Y) : Infinity, hole ? hole(X, Y) : Infinity)),
+    };
+  }
+
+  /** The paper that was glued on so far, each piece's outline, sheet mm, y up. */
+  private lain: Ring[][] = [];
+
+  /**
+   * Where in `paper` there is nothing to lie on since a fire: not the card any more, and no piece either. Glue and glitter are not there
+   * (Standard shows none), whatever lies under the card.
+   */
+  private openOf(paper: Ring[]): Ring[] {
+    const { air } = this;
+    if (!air) return [];
+    let open = cutAway(air.rings, paper);
+    for (const piece of this.lain) {
+      if (!open.length) break;
+      const a = bounds(piece), b = bounds(open);
+      if (a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY) open = cutAway(piece, open);
+    }
+    return open;
   }
 
   /**
@@ -815,6 +844,45 @@ export class SceneBuilder {
     }
     return out;
   }
+
+  /**
+   * One page of a card that opens, with a hole through it: the inside page that lies behind it when the card is shut (burn/underPage.ts,
+   * as Standard shows it). Lies at the very bottom of the card's thickness (under a dot that still hangs), so only a hole gives it away.
+   */
+  private *pageBehind(input: RenderInput, W: number, H: number, bow: (x: number, y: number) => number, used: Set<string>): Generator<void, Sheet3D | null> {
+    const { underImage: image, project } = input;
+    // (there is one only when a hole goes through; in a photo the card is laid whole here and punched afterwards, holes/whole.ts)
+    if (!image) return null;
+    const bg = project.background, paper = getPaperType(bg.paper.type), id = 'page-behind', thick = 0.01, { rim } = this;
+    const spec: SheetSpec = {
+      id, layerId: null, kind: 'paper', piece: null, frame: { sx: 1, sy: 1, a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, mirrored: false },
+      rings: rim?.rings ?? [[[0, 0], [W, 0], [W, -H], [0, -H]]], outlineKey: `behind|${W}|${H}${rim ? `|${rim.key}` : ''}`, spacing: 3,
+      edge: rim ? (u, v) => rim.inside(u, v) : (u, v) => Math.min(u, W - u, -v, H + v), uvScale: [1 / W, 1 / H], grain: W >= H ? 0 : Math.PI / 2,
+      thickness: () => thick, stiffness: 1, wave: 0, waveLength: 40, waveSeed: 0, raster: false, bevel: 0, decal: null,
+    };
+    used.add(id);
+    const key = [spec.outlineKey, thick, this.lies, this.photo?.key ?? '', this.crease?.key ?? ''].join('|');
+    let hit = this.meshes.get(id);
+    if (!hit || hit.key !== key) {
+      const under = makeGrid(0, -H, W, 0, 0, this.crease || this.photo ? 0.5 : this.lies ? 1 : 2), tri = yield* this.triFor(spec);
+      for (let j = 0; j < under.h; j++) for (let i = 0; i < under.w; i++) under.z[j * under.w + i] = bow(i * under.cell, -H + j * under.cell) + 0.001;
+      hit = { key, value: { mesh: tri ? yield* this.inParts(sheetMesh(tri, spec, under)) : EMPTY_MESH, top: null } };
+      this.meshes.set(id, hit);
+    }
+    if (!hit.value.mesh.index.length) return null;
+    let seen = this.pictured.get(image);
+    if (!seen) this.pictured.set(image, (seen = { n: ++this.pictures, pixels: pixelsOf(image) }));
+    const color = hexLinear(bg.paper.tint ?? paper.baseColor);
+    return {
+      id, layerId: null, kind: 'paper', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)), materialVersion: `behind|${seen.n}`, piece: null, castsShadow: false,
+      material: {
+        paper, thicknessMm: thick, faceColor: color, coreColor: color, backColor: color, albedo: seen.pixels, picture: null, fields: null, mmPerTexel: 1,
+        decal: null, backUp: false, cut: bg.edge, tornBandMm: 0, translucency: 0, gloss: bg.paper.gloss ?? paper.gloss, metallic: 0, seed: hashSeed(project.id, 'behind'),
+      },
+    };
+  }
+  private pictured = new WeakMap<ImageBitmap, { n: number; pixels: ImageData }>();
+  private pictures = 0;
 
   /** The tissue paper behind a window. `over`: what lies between it and the table. It lies between the card and the table: where the card is, it is inside the card's thickness and not seen. */
   private *tissue(q: Hole, W: number, H: number, bow: (x: number, y: number) => number, used: Set<string>, over = 0): Generator<void, Sheet3D | null> {
@@ -1295,11 +1363,18 @@ export class SceneBuilder {
       stiffness: 0, wave: 0, waveLength: 40, waveSeed: 0, raster: false, bevel: 0,
       decal: { what, rect, opacity }, ...(out ? { out: true } : {}),
     };
-    // (where the card burnt away, glue would hang in the air. Over a table a whole layer of it stays: it may lie on a piece above the hole)
+    // (where the card burnt away, glue would hang in the air, over a table too. A whole layer of it stays where a piece lies: openOf)
     const { rim, air } = this;
-    if (air && (what === 'under' || (what === 'layer' && air.bare))) {
+    if (air && what === 'under') {
       const rings = keptInside(air.rings, spec.rings);
       return rings.length ? { ...spec, rings, outlineKey: `${spec.outlineKey}|${air.key}` } : null;
+    }
+    if (air && what === 'layer') {
+      const open = this.openOf(spec.rings);
+      if (open.length) {
+        const rings = cutAway(open, spec.rings);
+        return rings.length ? { ...spec, rings, outlineKey: `${spec.outlineKey}|${air.key}|${this.lain.length}` } : null;
+      }
     }
     const left = rim && !out ? rim.cut(spec.rings) : null, own = spec.edge;
     if (!left) return spec;
@@ -1541,6 +1616,12 @@ function cloudsAt(x: number, y: number, angle: number, grain: number): [number, 
 }
 
 type Picture = NonNullable<SheetMaterial['albedo']>;
+/** A picture's pixels, as both 3D renderers take them. */
+function pixelsOf(image: ImageBitmap): ImageData {
+  const g = new OffscreenCanvas(image.width, image.height).getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(image, 0, 0);
+  return g.getImageData(0, 0, image.width, image.height);
+}
 /** A piece cut out with the Burned edge, its picture browned along the edge. Kept by the picture it was made from. */
 const singedPieces = new WeakMap<object, Picture>();
 function singedAlbedo(piece: BuiltPiece, F: Frame, edge: (x: number, y: number) => number): Picture {
@@ -1579,8 +1660,10 @@ function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: F
   const { look, paper } = piece;
   const lay = rl.layer;
   const print = resolvePrintMode(look.paper, paper);
-  const face = hexLinear(sheetHex(lay, piece, print));
   const { core, back, own } = pieceSides(lay, piece, print);
+  // (3D paper colours the light that comes through a see-through sheet by the sheet's colour: cut from paper of one colour, that is the
+  // colour chosen, not the paper's usual one, pink for tissue, which turned blue pieces purple)
+  const face = paint && own && getPaperSurface(paper.id).sss.T >= 0.3 ? meanColor(piece) : hexLinear(sheetHex(lay, piece, print));
   const thick = spec.thickness(100);
   // (cut out with a flame: its whole outline is the rim of a burn)
   const burnt = look.cut.tool === 'burned' && spec.kind === 'paper' ? byEdge(edgeFire(piece.rings.filter((r) => r.length > 2).map((r) => r.map(([x, y]) => {
