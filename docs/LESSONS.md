@@ -179,6 +179,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - Corners are a little worn, and not all exactly 90 degrees.
 - A small piece crumpled and flattened again: short ridges that meet in knots and fade out, between faces of very uneven size. Ours had long ruled lines, which read as drawn (3 real photos, by eye).
 - A whole crumpled sheet: a few long straight folds, broad waves, small damage, and never the same pattern twice. Both players of the guessing game picked out our hard crumpled card.
+- A sheet that is being crumpled bends in a few large smooth folds first; the small crinkles come after. Ours crinkles round the rim while the middle stays flat (seen beside another method, 26 Dec, not mended yet).
 
 ### 3.4 Edges
 
