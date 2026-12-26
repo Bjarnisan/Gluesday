@@ -56,7 +56,7 @@ import { needsOf, needsOfCard, type Need } from './photo/needs';
 import { takeTracer, tracerFor } from './photo/ready';
 import { RESTARTED } from './photo/take';
 import { aimByLamp, aimOf, evened, onPages, PAPER, WHITE_LAMP, whiteOnPages } from './photo/standingWhite';
-import { exposureOf, flatOf, INTO, keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw, shareOut, skyFlat, turned, turnOf, usualRoomLight, whiteAt, withRoomLight, type ShotLight } from './photo/light';
+import { exposureOf, flatOf, intoTurn, keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw, shareOut, skyFlat, turned, turnOf, usualRoomLight, whiteAt, withRoomLight, type ShotLight } from './photo/light';
 import { addSecond, hazeIn, hazeOf, mainWay } from './photo/places/second';
 import { darker, LEFT, paperOf, takenIn, within } from './photo/places/limit';
 import { masksOf, sheetTriangles } from './photo/redraw/keepMask';
@@ -564,7 +564,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const angles = ready.map((a) => through(a));
     angle = framed(through(angle), framing);
     // a card that stands: the lamps where the Light tab has them, a little further round from shot to shot, and with the camera to the inside
-    let turn = body?.yaw === undefined ? 0 : turnOf(folded!.project.lighting.azimuthDeg) + (light.turn ?? 0) * (take && angle.lit ? INTO : 1) - ((angle.lit ?? 0) * Math.PI) / 180;
+    let turn = body?.yaw === undefined ? 0 : turnOf(folded!.project.lighting.azimuthDeg) + (take && angle.lit ? intoTurn(light) : light.turn ?? 0) - ((angle.lit ?? 0) * Math.PI) / 180;
     turned(lamps, [w / 2, h / 2, 0], turn);
     // what is behind a card that stands: whoever looks into it from behind has it on the other side, and no lamp stands where it is
     const behind = body?.yaw === undefined ? null : input.project.background.surface === 'grey-paper' ? 'paper' : size.wall ? 'wall' : null, places = behind && (await import('./photo/places/behind'));

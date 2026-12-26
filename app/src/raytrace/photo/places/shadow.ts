@@ -17,7 +17,7 @@ export const SOFT = 125;
 /** How much of the light it takes at the darkest place, against the lightest: from hardly to clearly. */
 export const DEPTH = [0.2, 0.36] as const;
 /** So much of what the light would lose over the card by itself is left in such a shot: the rest is the shadow's. */
-export const SHADED = 0.6;
+export const SHADED = 0.85;
 /** How much darker the darker quarter of the card is to be than the lighter one in the picture, all light together: a shadow in one corner is not seen, and one
  *  that evens out what the lamp loses by itself does harm. */
 const BROAD = [0.14, 0.2] as const;

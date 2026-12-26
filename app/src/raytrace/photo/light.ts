@@ -123,6 +123,8 @@ export interface ShotLight {
   second?: number;
   /** Share of the light that comes from the room, without a direction: ROOM_SHARE beside a window, 0.4 in the middle of a bright room. */
   room?: number;
+  /** The same for the camera on its inside, if it is not INTO of `turn`. */
+  into?: number;
   /** For a card that stands: how high the main lamp is, 0 to 1 as `high`, however hard it is. */
   steep?: number;
   /** For a card that stands: the share it would be if it lay. Its front is to stay as light as with that (shape/standing.ts exposed). */
@@ -186,6 +188,8 @@ export function shareOut(p: Placed): V3 {
  * at most. Beyond that it comes to stand behind one of the pages: the table between them goes black, and the front of the card shows through.
  */
 export const INTO = 0.6;
+/** How far the lamps go round a card that the camera looks into, radians, on top of `lit`. */
+export const intoTurn = (l: Pick<ShotLight, 'turn' | 'into'>): number => l.into ?? (l.turn ?? 0) * INTO;
 /** All lamps go round the upright through `mid`. */
 export function turned(p: Placed, mid: V3, by: number): Placed {
   const c = Math.cos(by), s = Math.sin(by), r = ([x, y, z]: V3): V3 => [c * x - s * y, s * x + c * y, z];

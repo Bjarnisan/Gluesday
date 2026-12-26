@@ -425,8 +425,8 @@ with the processor almost fully taken by other programs; they have not been repe
   hardly anything, and the main light gives what they lose, so white paper stays as light. Reason, measured beside a real card of coloured paper: 40 % of
   the edges there are darker than half. The same card, glued as the program glues it, had 6 % under the studio light; without the lamps overhead
   27 %; without the second lamp still only 7 %. The room is next: with almost none of it the darkest place by a window goes from 21 to 4 of 255 (in 243
-  photographers' pictures the darkest thousandth is at 8, half of them between 2 and 21). A sheet larger than `LARGE` from corner to corner
-  loses less per mm, or it would go past `MOST_DARKER`, which counts light, not pixel values. **Room light** in the Light tab moves the room's share of every shot (`withRoomLight`): nothing happens at the number the card's style starts with, further right
+  photographers' pictures the darkest thousandth is at 8, half of them between 2 and 21). A sheet larger than `LARGE` (60 cm) from corner to corner
+  loses less per mm; up to there `places/limit.ts` sees to `MOST_DARKER`. Looking into a card that stands, the lamp is mostly to one side of the middle of the fold (`into`), so that one page lies in more shade than the other. **Room light** in the Light tab moves the room's share of every shot (`withRoomLight`): nothing happens at the number the card's style starts with, further right
   shadows get lighter, further left deeper, and the ready lights go by their own number.
   To compare with a real photo, call `take` without a shot number: that is the light of the first shot, with the camera where one asks (`take: { n, words: [], still: true }` for
   another one). `take: null` gives the lamps just as the Light tab has them, with three soft ones overhead: nobody sees that light in the program, no bend of the paper shows in it, and it
@@ -757,7 +757,7 @@ When the card stands, the main light keeps all of its strength: the front gets l
 a few leaves stand between the main light and the card, as real bodies outside every camera's picture. No edge is narrower than 125 mm, and the
 darkest place of the card stays within `DARKEST` (24 % darker in the picture, below the 30 % of `MOST_DARKER`); with the bend and the colour of the card it is made smaller until it keeps the limit (`fits`). The aim is that the darker quarter of
 the card is 10 to 18 % darker than the lighter one, as a shadow in one corner is not seen. In such a shot the main light itself falls off less
-(`loss` times `SHADED`, 0.6) to leave room for it, and the exposure rises by `gain`, 25 % at most. If nothing fits (a flash, a candle too near) there is none.
+(`loss` times `SHADED`, 0.85) to leave room for it, and the exposure rises by `gain`, 25 % at most. If nothing fits (a flash, a candle too near) there is none.
 The search looks at the lamps only; in the picture the light from the room makes the shadow a little fainter than it says.
 
 **The white of a card that stands** (`photo/standingWhite.ts`, by day). The camera takes away the colour of the light on the pages that are in the picture, not of that on the table: under

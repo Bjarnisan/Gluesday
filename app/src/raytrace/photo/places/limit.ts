@@ -11,8 +11,8 @@ import { metered } from '../meter';
 import { developed, seenOf, type Blocker } from './shade';
 import type { Sheet } from './second';
 
-/** This much is kept back for the grain of the paper and for where in the picture the card lies. */
-const KEPT_BACK = 0.02;
+/** This much is kept back for what is not reckoned here: the grain, where in the picture the card lies, light that comes back from the table. (With 0.02 five of 34 finished photos by lamp were at 31 and 32 %.) */
+const KEPT_BACK = 0.05;
 /** The lens takes so much of the light from the corners of the card (device.ts corner; the card fills three quarters of the picture). */
 const LENS = 0.07;
 /** Places looked at, each way; the slope of the sheet there is that over so many mm to either side. */

@@ -96,8 +96,9 @@ export function casual(a: PhotoAngle, id: string, take: number, card: { w: numbe
  * more often little than much; and they have short shadows as often as long ones.
  */
 const uneven = (u: number): number => (u < 0.47 ? mix([0.08, 0.4], u / 0.47) : mix([0.5, 0.92], (u - 0.47) / 0.53)); // (the second lamp, places/second.ts, takes some of it back)
-/** (what is lost is counted over 150 mm: a sheet larger than this from corner to corner, mm, would lose more than any may, light.ts MOST_DARKER) */
-const LARGE = 240;
+/** (What is lost is counted over 150 mm. A sheet larger than this from corner to corner, mm, lost less per mm, so that it kept within MOST_DARKER: the window of a card of 26 by 35 cm stood 5.6 m away and its light was
+ *  even, where the real one was twice as bright on one side. places/limit.ts keeps the limit now, so this only holds for posters.) */
+const LARGE = 600;
 /** Share of the room in the light of a card that stands. It hides a good part of walls and ceiling from the table at its foot: that soft shade is what puts it
  *  on the table, and with as little of the room as lies on a flat card in hard light (2 to 9 %) it seemed to float. */
 const STANDS = [0.2, 0.42] as const;
@@ -124,6 +125,12 @@ const between = (a: number, b: number): number => {
   return x < 0.5 ? y : 1 - y;
 };
 const roomOf = (u: number): number => ROOM_LEAST * (ROOM_MOST / ROOM_LEAST) ** (u ** 1.15);
+/**
+ * Looking into a card that stands: how far round its lamp goes on the side of the right page, radians (at 130 degrees less this: 110 to 124). Between 139 and 149 it shone into the middle of
+ * the fold and both pages were alike; in the real photo of a card seen from inside the left page lies half in the shade, darkest at its foot beside the fold. So the first shot, and
+ * three of four others.
+ */
+const ASIDE = [0.105, 0.35] as const;
 /** across: the card from corner to corner, mm. */
 export function lightOf(id: string, take: number, across = 0, stands = false): ShotLight {
   const u = dice(hash32(hashed(id), 77), take), hard = take ? (u(5) < 0.5 ? mix([0, 0.35], 2 * u(5)) : mix([0.6, 1], 2 * u(5) - 1)) : mix(FIRST, u(5));
@@ -132,7 +139,7 @@ export function lightOf(id: string, take: number, across = 0, stands = false): S
   // (a lamp on the table is near: more is lost from side to side than by a window)
   const lost = (take ? uneven(u(1)) : mix([0.42, 0.7], u(1))), size = Math.min(1, LARGE / Math.max(1, across));
   const dusk = { hard: bare, high: mix([0.1, 1], u(0)), loss: (0.4 + 0.6 * lost) * size, room: stands ? mix(STANDS, u(3)) * (1 - 0.35 * bare) : little, lying: stands ? little : undefined };
-  return { high: take ? mix([0.1, 1], u(0)) : (mix([0.1, 1], u(0)) * FIRST_LOW * (1 - u(5))) / (1 - hard), loss: lost * size, turn: mix([-0.55, 0.5], u(2)), room: stands ? Math.max(mix(STANDS, u(3)) * (1 - 0.35 * hard), lying + 0.05) : lying, lying: stands ? lying : undefined, dusk, steep: stands ? mix(STEEP[take ? 1 : 0], u(0)) : undefined, tint: mix([-1.6, 1.4], u(4)), hard };
+  return { high: take ? mix([0.1, 1], u(0)) : (mix([0.1, 1], u(0)) * FIRST_LOW * (1 - u(5))) / (1 - hard), loss: lost * size, turn: mix([-0.55, 0.5], u(2)), into: stands && (!take || u(6) < 0.75) ? mix(ASIDE, u(2)) : undefined, room: stands ? Math.max(mix(STANDS, u(3)) * (1 - 0.35 * hard), lying + 0.05) : lying, lying: stands ? lying : undefined, dusk, steep: stands ? mix(STEEP[take ? 1 : 0], u(0)) : undefined, tint: mix([-1.6, 1.4], u(4)), hard };
 }
 
 /**
