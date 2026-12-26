@@ -103,6 +103,8 @@ A low level is a clumsy hand, never a poor drawing.
 - Weight: "The physics look very off. It doesn't need to be fully realistic, but it needs to be a bit better than this" (crumpling and throwing).
 - Living light: "Candle light should move slightly in position as the flame flickers".
 - One by one, fast: "Can you place the letters quickly one by one?"
+- **Films: keep the whole card in view, and move only when the hand would leave.** The making-of film followed the action and cut the word off the card (seen by us, 26 Dec).
+- **A stray shape beside something that moves is some lamp's shadow.** Switch the lights off one at a time to find which. Drawn once per picture, even the faintest light casts a hard edge.
 
 ### 2.7 The program itself
 
