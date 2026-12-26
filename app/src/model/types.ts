@@ -481,8 +481,9 @@ export interface GlueLayer extends LayerBase {
    * over: hot glue laid since it goes over the edges of pieces as one bead (glue/hotSim/over.ts); absent = the drawing of 1.0.0 there.
    * meet: it takes up the paper it lies on (glue/hotSim/meet.ts). foot: and its foot and rim go by that paper everywhere (MeetOn.foot).
    * shade: a thick bead throws a soft shadow on the side away from the lamp (GLU-172, MeetOn.shade; only with foot).
+   * gel: glitter glue is a clear gel with its flakes in it, wet or dry; absent, wet glitter glue is milky.
    */
-  laid?: { v: 1; skill: number; over?: 1; meet?: 1; foot?: 1; shade?: 1 };
+  laid?: { v: 1; skill: number; over?: 1; meet?: 1; foot?: 1; shade?: 1; gel?: 1 };
 }
 
 /** One pour (or the blow) of a glitter layer: the recipe, kept for a later replay (not replayed yet). */

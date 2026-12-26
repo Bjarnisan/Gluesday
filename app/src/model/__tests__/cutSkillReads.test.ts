@@ -51,6 +51,8 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // the cutting mat compares and copies ladder with ladder
   'ui/ai/CuttingMat.tsx': /Math\.abs\(m\.skill - s\.cut\.skill\)/,
   'ui/ai/mat/place.ts': /skill:\s*look\.cut\.skill\s*,/,
+  // a piece put back from the desk: how crooked and how damaged are tables with one entry per ladder level (desk/mend.ts at)
+  'desk/mend.ts': /const skill = look\.cut\.skill;/,
   // lifted corners: model/skillTasks.ts taskSkill takes the ladder value
   'build/cornerLift.ts': /taskSkill\(look\.cut\.skill, 'glue\.stick'\)/,
   // the cut edge in a ray traced photo: messOf (raytrace/shape/life.ts) looks its value up by ladder level

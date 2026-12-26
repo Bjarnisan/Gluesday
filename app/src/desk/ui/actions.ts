@@ -10,6 +10,7 @@ import { cleanDesk, setSwitch, tidyDesk, type DeskSwitch } from '../log';
 import { putBackScrap, scrapName, takeable } from '../putBack';
 import { deskScene, sceneBox, type SceneOutlines } from '../scene';
 import { fromTheHand } from '../../hands/settings';
+import { storedMode } from '../../state/mode';
 import { fetching, getPileUp, setPileUp } from '../session';
 import type { Desk, PlacedScrap } from '../types';
 
@@ -86,7 +87,9 @@ export function putBack(key: string, at?: readonly [number, number]): boolean {
 /** Most rows in a menu, one per thrown-away piece. */
 const PUT_BACK_ROWS = 5;
 function putBackItems(p: Project): MenuItem[] {
-  return takeableScraps(p).slice(0, PUT_BACK_ROWS).map((s) => ({ id: `desk-back-${s.key}`, label: `Put back on the card: ${scrapName(p, s)}`, icon: 'undo', action: () => void putBack(s.key), hint: 'Glued down where it was, as it lies now' }));
+  // (For keeps it is mended as well as this hand can, at its old place: desk/mend.ts)
+  const hint = storedMode(p) === 'keeps' ? 'Glued back where it was, the right way up. What happened to it still shows' : 'Glued down where it was, as it lies now';
+  return takeableScraps(p).slice(0, PUT_BACK_ROWS).map((s) => ({ id: `desk-back-${s.key}`, label: `Put back on the card: ${scrapName(p, s)}`, icon: 'undo', action: () => void putBack(s.key), hint }));
 }
 
 export const TIDY = 'Tidy up the desk';

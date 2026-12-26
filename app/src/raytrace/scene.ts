@@ -108,6 +108,8 @@ export interface RtMaterial {
     seed: number;
     /** Still wet: in milk, nothing shows through. */
     wet: boolean;
+    /** A clear gel (GlueLayer.laid.gel): dark shows between the flakes. */
+    clear?: boolean;
   };
   /** A dome is shaded with this many times its slope. */
   dome?: number;

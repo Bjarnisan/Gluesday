@@ -45,12 +45,14 @@ export interface Torn {
  * of the tear cut (cut/tornLine.ts tornRun) for the piece's own paper and level.
  */
 function tornSamples(o: KeptOpts, p: BuiltPiece): Torn[] {
+  // (what stayed on the card tore all round: desk/mend.ts)
+  const runsOf = [...(o.map.torn ?? []), ...(o.map.gone ?? []).map((r) => [...r, r[0], r[1]])];
   const out: Torn[] = [];
   const paper = p.paper;
   const dyed = showsOwnColour(p.look.paper.printMode, paper.defaultPrint);
   const r = ladderToResearch(p.look.cut.skill);
   const k = o.buildScale / o.pxPerMm;
-  o.map.torn?.forEach((run, ri) => {
+  runsOf.forEach((run, ri) => {
     const pts = Array.from({ length: run.length / 2 }, (_, i): Vec2 => [run[2 * i] * k, run[2 * i + 1] * k]);
     const along = tornRun(pts, { paper: { id: paper.id, tearCoreMm: paper.tearCoreMm, tearFibreMm: paper.tearFiberMm }, r, dyed, out: 1, grain: p.grainAngle });
     const seed = hashSeed('kept', ri, Math.round(run[0]), Math.round(run[1]));
@@ -245,21 +247,67 @@ export function creaseFolds(creases: readonly PieceCrease[], w: number, h: numbe
   return out;
 }
 
+/**
+ * The one crease of a careful pull (FromDesk.crease): not a ruled line, one flank a little lit and the other a little in
+ * shade, deeper in the middle than at its ends, and no pale core. Returns it as short runs in the piece's texture px.
+ */
+function softCrease(p: BuiltPiece, o: KeptOpts, c: number[], albedo: Uint8ClampedArray, fields: Float32Array): PieceCrease[] {
+  const w = p.width, h = p.height, k = o.pxPerMm;
+  const a: Vec2 = [c[0] * o.buildScale - p.x, c[1] * o.buildScale - p.y], b: Vec2 = [c[2] * o.buildScale - p.x, c[3] * o.buildScale - p.y];
+  const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy);
+  if (l < k) return [];
+  const seed = hashSeed('crease', Math.round(c[0]), Math.round(c[1]));
+  const nx = -dy / l, ny = dx / l, mm = l / k;
+  const bend = (t: number): number => (1.3 * fbm2D(t * mm, 0.5, seed, 22, 2) + 0.3 * fbm2D(t * mm, 7.5, seed, 3.5, 2)) * k * Math.min(1, 5 * Math.min(t, 1 - t) + 0.3);
+  const power = (t: number): number => c[4] * Math.max(0, Math.min(1.25, 0.55 + 0.6 * Math.sin(Math.PI * t) + 0.9 * fbm2D(t * mm, 3.5, seed, 9, 2)));
+  const facing = (nx + ny) * -Math.SQRT1_2 < 0 ? -1 : 1; // (which flank the lamp, upper left, finds)
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const q = y * w + x;
+      if (fields[4 * q] <= 0) continue;
+      const t = ((x + 0.5 - a[0]) * dx + (y + 0.5 - a[1]) * dy) / (l * l);
+      if (t < 0 || t > 1) continue;
+      const d = ((x + 0.5 - a[0]) * nx + (y + 0.5 - a[1]) * ny - bend(t)) / k;
+      if (Math.abs(d) > 5) continue;
+      const side = Math.tanh(d / 0.3) * facing;
+      const m = 1 + side * power(t) * (side > 0 ? 0.07 * Math.exp(-((d / 1.1) ** 2)) : 0.1 * Math.exp(-((d / 1.8) ** 2)));
+      for (let ch = 0; ch < 3; ch++) albedo[4 * q + ch] = albedo[4 * q + ch] * m;
+    }
+  const steps = Math.max(2, Math.ceil(mm / 1.5));
+  const pts = Array.from({ length: steps + 1 }, (_, i): Vec2 => {
+    const t = i / steps, m = bend(t);
+    return [a[0] + dx * t + nx * m, a[1] + dy * t + ny * m];
+  });
+  const out: PieceCrease[] = [];
+  for (let i = 0; i < steps; i++) {
+    const s = power((i + 0.5) / steps);
+    out.push({ a: pts[i], b: pts[i + 1], strength: Math.min(1, 0.5 * s), up: facing > 0, fade: 0 });
+    stampCrease(pts[i], pts[i + 1], 0.45 * s, 0.7 * k, fields, w, h, 0, 0);
+  }
+  return out;
+}
+
 export function keptPieces(pieces: BuiltPiece[], o: KeptOpts): BuiltPiece[] {
   const out: BuiltPiece[] = [];
   const creased = o.map.creased;
   const box = creased !== undefined ? creaseBox(pieces, o.pxPerMm) : null;
   let net: CreaseNetwork | null = null;
-  const keep = o.map.keep?.map((r) => Array.from({ length: r.length / 2 }, (_, i): Vec2 => [r[2 * i] * o.buildScale, r[2 * i + 1] * o.buildScale]));
+  const ringsOf = (runs: number[][] | undefined) => runs?.map((r) => Array.from({ length: r.length / 2 }, (_, i): Vec2 => [r[2 * i] * o.buildScale, r[2 * i + 1] * o.buildScale]));
+  const keep = ringsOf(o.map.keep), gone = ringsOf(o.map.gone), skin = ringsOf(o.map.skin);
   for (const p of pieces) {
     const w = p.width, h = p.height, n = w * h;
     const albedo = new Uint8ClampedArray(p.albedo.data);
     const fields = new Float32Array(p.fields);
     const glue = p.glue ? new Uint8ClampedArray(p.glue) : null;
     let rings = p.rings;
-    if (keep && !p.ink) {
-      const cov = rasterizeCoverage(keep.map((r) => r.map(([x, y]): Vec2 => [x - p.x, y - p.y])), w, h);
-      const sdf = sdfFromCoverage(cov, w, h, 1); // (+ inside the kept part)
+    if ((keep || gone) && !p.ink) {
+      const field = (rings: Vec2[][]) => sdfFromCoverage(rasterizeCoverage(rings.map((r) => r.map(([x, y]): Vec2 => [x - p.x, y - p.y])), w, h), w, h, 1);
+      const sdf = keep ? field(keep) : new Float32Array(n).fill(1e6); // (+ inside the kept part)
+      // (one by one: two that lie over each other must not cancel out, as even-odd rings would)
+      for (const ring of gone ?? []) {
+        const g = field([ring]);
+        for (let i = 0; i < n; i++) sdf[i] = Math.min(sdf[i], -g[i]);
+      }
       const samples = tornSamples(o, p);
       const torn = nearTorn(samples, o, p);
       // (the outline as the cut drew it, without its slits: traced from the field, a slit is a notch that glue and shadow run out of)
@@ -294,13 +342,31 @@ export function keptPieces(pieces: BuiltPiece[], o: KeptOpts): BuiltPiece[] {
         .filter((r) => r.length > 2);
       if (!rings.length) continue;
     }
+    // the face that stayed on the card: bare torn paper, drawn as along any tear (below 0 in G, past the printed skin)
+    for (const ring of p.ink ? [] : (skin ?? [])) {
+      const s = sdfFromCoverage(rasterizeCoverage([ring.map(([x, y]): Vec2 => [x - p.x, y - p.y])], w, h), w, h, 1);
+      for (let i = 0; i < n; i++) {
+        const q = 4 * i;
+        if (fields[q] <= 0 || s[i] < -1.5 * o.pxPerMm) continue;
+        // (ragged, not the drawn ring)
+        const x = (p.x + (i % w)) / o.pxPerMm, y = (p.y + Math.floor(i / w)) / o.pxPerMm;
+        const v = Math.min(23, (0.55 * fbm2D(x, y, 77, 1.1, 3) + 0.2 * fbm2D(x, y, 78, 0.25, 2)) * o.pxPerMm - s[i]);
+        const had = fields[q + 1] < -0.5 ? fields[q + 1] + TORN_LINE_BIAS : 99;
+        fields[q + 1] = Math.max(-p.pad, Math.min(v, had)) - TORN_LINE_BIAS;
+      }
+    }
     let creases = p.creases;
+    if (o.map.crease && !p.ink) {
+      // (the Ray traced paper bends along it a little)
+      const folds = creaseFolds(softCrease(p, o, o.map.crease, albedo, fields), w, h);
+      if (folds.length) creases = [...(creases ?? []), ...folds];
+    }
     if (creased !== undefined && box && !p.ink) {
       // (folds 2: fetched back since 25 Dec 2026; a piece from before keeps the drawing it had)
       const made = o.map.folds === 2 ? crumpleInto(p, o.pxPerMm, creased, box, albedo, fields) : crease(p, o, creased, (net ??= flattenedCreases(creased, p.paper.id, box.w, box.h, p.grainAngle ?? 0)), box, albedo, fields);
       const folds = creaseFolds(made, w, h);
       // (the Ray traced paper bends along them as along the folds of the cut: raytrace/shape/kinks.ts cutKinks)
-      if (folds.length) creases = [...(p.creases ?? []), ...folds];
+      if (folds.length) creases = [...(creases ?? []), ...folds];
     }
     out.push({ ...p, albedo: { width: w, height: h, data: albedo }, fields, glue, rings, ...(creases ? { creases } : {}), version: `${p.version}:${o.tag}` });
   }
