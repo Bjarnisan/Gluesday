@@ -25,6 +25,7 @@
  */
 import type { PlacedShape } from './apply';
 import type { PressPiece } from '../hotPress';
+import type { MeetOn } from './meet';
 import { overGroup, overJob, type OverAsk, type OverJob } from './over';
 import type { PressedGroup } from './pressed';
 import { jobKey, solveStrokeQuick, solveStrokeSlow, type StrokeJob, type StrokeShape } from './stroke';
@@ -278,7 +279,7 @@ let seq = 0, quietTimer: ReturnType<typeof setTimeout> | null = null, tickTimer:
 let run: { key: string; owner: string; w: Worker; id: number } | null = null;
 
 /** What pressGroup is given (pressed.ts), as it goes to the worker. */
-export interface PressJob { parts: PlacedShape[]; pieces: PressPiece[]; ox: number; oy: number; wMm: number; hMm: number; skill: number; seed: number; join: boolean }
+export interface PressJob { parts: PlacedShape[]; pieces: PressPiece[]; ox: number; oy: number; wMm: number; hMm: number; skill: number; seed: number; join: boolean; paper?: MeetOn }
 /** The press of a layer: its key, the slow keys of the strokes it needs, and how its job is made once they are there. */
 export interface PressAsk { key: string; make: () => PressJob | OverJob | null }
 const pressAsks = new Map<string, { strokes: string[]; make: () => PressJob | OverJob | null }>(), pressedGroups = new Map<string, PressedGroup>(), PRESSED_KEPT = 12;

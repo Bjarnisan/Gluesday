@@ -345,7 +345,7 @@ export const RELIEF_FIT = /* wgsl */ `  {
 `;
 
 /** In main(), at the start of every stretch of the path. */
-export const BODY_START = /* wgsl */ `      over.on = 0u; lens.on = false; lens.skin = false; skinHit = 0u; fair = 1.0; bed = vec4f(0.0); wr = hash(pixSeed ^ hash(sampleIx * 0x9e3779b9u + b * 0x51ed270bu));
+export const BODY_START = /* wgsl */ `      over.on = 0u; lens.on = false; lens.skin = false; footAt = 1e3; skinHit = 0u; fair = 1.0; bed = vec4f(0.0); wr = hash(pixSeed ^ hash(sampleIx * 0x9e3779b9u + b * 0x51ed270bu));
       even = -1.0; if (b == 0u) { even = fract(f32(hash(pixSeed + 77u) >> 12u) / 1048576.0 + f32(sampleIx) * 0.618034); }
 `;
 
@@ -445,7 +445,7 @@ export const BODY_STEP = /* wgsl */ `
             // out of the skin of what lies on it
             let beside = vec3f((e.p - over.p).xy, 0.0); up = over.p + select(vec3f(0.0), beside, length(beside) < 3.0);
             // (clear glue does not shade its bed: that lies flat below and gets its light through it. Tape scatters, and does)
-            if (!over.film) { bed = vec4f(e.p, over.deep); if (lens.on && m.coat.x <= 0.0) { thr *= soaked(col); } }
+            if (!over.film) { bed = vec4f(e.p, over.deep); if (lens.on && m.coat.x <= 0.0) { thr *= soaked(col); } if (footAt < 1e2) { let rim = footTone(e.p.xy, select(clamp(0.5 + 1.2 * M.relief, 0.0, 1.0), 0.0, m.coat.x > 0.0)); thr *= rim; if (b == 0u) { sA += vec4f(thr / fair * (1.0 - 1.0 / rim), 0.0); } } }
             fibreH = 1.0; s.n = select(e.ng, over.n, over.film); if (lens.on) { s.n = normalize(e.ng + WET_RELIEF * (e.n - e.ng)); } if (cockled > 0.0 && !over.film) { s.n = normalize(s.n - vec3f(cockled * cockle(e.p.xy), 0.0)); } s.nd = s.n;
           }
         }

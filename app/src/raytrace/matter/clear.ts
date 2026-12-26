@@ -129,7 +129,8 @@ fn skinLight(p: vec3f, w: vec3f) -> f32 {
   if (w.z < 0.02) { return SKIN_ROUND; }
   let e1 = 1.0 / 1.49; let e = 0.15; var J = vec4f(1.0, 0.0, 0.0, 1.0); var miss = vec2f(0.0); var S = vec4f(0.0, 0.0, 1.0, -1.0);
   // (from where it would come in through a level skin as high as the glue is here)
-  let flat_ = w.xy * e1; var x = p.xy + max(0.0, skinAbove(p.xy, p.z).w) * flat_ / sqrt(1.0 - dot(flat_, flat_));
+  let over_ = skinAbove(p.xy, p.z); var caught = 0.0; if (footAt < 1e2) { caught = skinCaught(over_, w) * (0.3 + 0.7 * smoothstep(0.3, 0.7, vnoise(p.xy * 0.4 + 23.0))); }
+  let flat_ = w.xy * e1; var x = p.xy + max(0.0, over_.w) * flat_ / sqrt(1.0 - dot(flat_, flat_));
   for (var i = 0; i < 4; i++) {
     var f: array<vec2f, 3>;
     for (var k = 0; k < 3; k++) {
@@ -140,9 +141,29 @@ fn skinLight(p: vec3f, w: vec3f) -> f32 {
     let det = J.x * J.w - J.z * J.y; let d = select(det, select(-0.3, 0.3, det >= 0.0), abs(det) < 0.3);
     var go = vec2f(J.w * miss.x - J.z * miss.y, J.x * miss.y - J.y * miss.x) / d; let far = length(go); if (far > 0.7) { go *= 0.7 / far; } x += go;
   }
-  let c = dot(w, S.xyz); if (c <= 0.0 || S.w < 0.0) { return SKIN_ROUND; }
+  let c = dot(w, S.xyz); if (c <= 0.0 || S.w < 0.0) { return SKIN_ROUND + caught; }
   let there = 1.0 - smoothstep(0.08, 0.3, length(miss)); let gather = 1.0 / max(0.3, abs(J.x * J.w - J.z * J.y));
-  return mix(min(2.6, there * (1.0 - fresnel(c, e1)) / 0.96 * c / (S.z * w.z) * gather), 1.0, SKIN_ROUND);
+  return mix(min(2.6, there * (1.0 - fresnel(c, e1)) / 0.96 * c / (S.z * w.z) * gather), 1.0, SKIN_ROUND) + caught;
+}
+/**
+ * Where glue ends on paper (table.ts glue-hot-foot). Measured on photos and video of set hot glue on kraft, chipboard and cardboard (reference 06b): right at its
+ * outline the paper is 0.55 to 0.7 of what it is beside it, on a line of about 0.2 mm, broken and uneven; coated board takes nothing in and has hardly any. And on the side
+ * away from the lamp a thin bright line lies just inside: light that ran through the bead is thrown down by the skin of its far flank.
+ */
+const FOOT_DARK = 0.42;
+const FOOT_CAUGHT = 1.4;
+/** mm from the outline where the ray went in; big: glue with no such rim. */
+var<private> footAt: f32 = 1e3;
+/** What the soaked fibres at the outline leave of the light. drinks: 0 a coated sheet .. 1 */
+fn footTone(p: vec2f, drinks: f32) -> vec3f {
+  let wide = 0.09 + 0.09 * drinks * vnoise(p * 0.9 + 41.0); let x = (footAt - 0.55 * wide) / wide; let much = mix(0.45, 1.0, drinks) * (0.55 + 0.6 * vnoise(p * 0.62 + 13.0));
+  let soak = drinks * (1.0 - smoothstep(0.12, 0.3 + 0.9 * vnoise(p * 0.8 + 29.0), footAt));
+  return (1.0 - FOOT_DARK * much * exp(-x * x)) * mix(vec3f(1.0), vec3f(0.9, 0.86, 0.76), soak);
+}
+/** Light from w that the far flank throws down on its bed: S, its skin over the point (skinAbove). */
+fn skinCaught(S: vec4f, w: vec3f) -> f32 {
+  if (S.w < 0.0) { return 0.0; } let far = -dot(normalize(S.xy + vec2f(1e-5)), normalize(w.xy + vec2f(1e-5))); let x = (S.w - 0.36) / 0.15;
+  return FOOT_CAUGHT * smoothstep(0.1, 0.8, far) * exp(-x * x) * smoothstep(0.25, 0.6, length(S.xy)) * length(w.xy);
 }
 /** An upright cut under it: bent at the skin, light comes down steeply, so it only grazes the cut. Lit as a dry one it stood in the glue as a hard white line. */
 fn skinWall(w: vec3f) -> f32 { let z = max(w.z, 0.02); return mix(z / (1.49 * sqrt(1.0 - (1.0 - z * z) / 2.22)), 1.0, 0.12); }
@@ -313,7 +334,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   let p = *o + *d * h.t; *o = p - ng * 1e-4; *d = t;
   *thr *= exp(-eat * deep / max(0.2, -dot(t, ng)));
   if (M.kind == 2.0 && uv.y > 50.0) { *thr *= THREAD_PASS; } let touch = select(2u, 1u, walkRand() < touch_);
-  if (over.on == 0u) { over = Over(touch, p, n, ng, deep, ior, eat, film, milk, own); if (laid) { lens.on = true; lens.skin = true; } else if (!film && !gel && M.wall > 0.0 && uv.y < 50.0) { lens = lensFrom(tris[i], A, p, nOut, deep); } }
+  if (over.on == 0u) { over = Over(touch, p, n, ng, deep, ior, eat, film, milk, own); if (laid) { lens.on = true; lens.skin = true; if (M.sd > 1.5) { footAt = uv.y; } } else if (!film && !gel && M.wall > 0.0 && uv.y < 50.0) { lens = lensFrom(tris[i], A, p, nOut, deep); } }
   else { over.eat = (over.eat * over.deep + eat * deep) / max(over.deep + deep, 1e-4); over.deep += deep; over.own = mix(over.own, own, milk / max(milk + over.milk, 1e-4)); over.milk = 1.0 - (1.0 - over.milk) * (1.0 - milk); }
   return 1u;
 }

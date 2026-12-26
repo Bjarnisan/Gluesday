@@ -15,7 +15,7 @@
  * Pure TypeScript: no DOM, no clock, no Math.random; the same input gives the same bytes.
  */
 
-import { CARD, settleFree } from './free';
+import { CARD, settleFree, type GluedPaper } from './free';
 
 export interface PressOptions {
   /** Thickness of the piece (mm). */
@@ -25,6 +25,9 @@ export interface PressOptions {
   /** LADDER value 0..1: a poor hand presses beside the middle. */
   skill: number;
   seed: number;
+  /** The paper the glue lies on, and that of the piece (meet.ts gluedOn). Absent: plain card, as glue saved before had it. */
+  on?: GluedPaper;
+  piece?: GluedPaper;
 }
 
 export interface Pressed {
@@ -334,6 +337,6 @@ export function pressPiece(w: number, h: number, cell: number, thick: Float32Arr
   // the glue that came out finds its shape as a liquid: round, at the contact angle, against the paper's side (./free.ts)
   const wall = new Float32Array(n), wetOut = new Uint8Array(n);
   for (let k = 0; k < n; k++) { if (under[k]) wall[k] = gap[k] + o.paperMm; else if (fresh[k] && v[k] > 0) wetOut[k] = 1; }
-  settleFree(w, h, cell, v, wetOut, wall, o.seed, { ...CARD, thickMm: o.paperMm });
+  settleFree(w, h, cell, v, wetOut, wall, o.seed, o.on ?? { ...CARD, thickMm: o.paperMm }, { ...(o.piece ?? CARD), thickMm: o.paperMm });
   return done(z, ax, ay, force, t, steps, squeezed);
 }

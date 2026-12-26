@@ -33,6 +33,8 @@ export interface GluedPaper {
   soak: number;
   /** 0 .. 1, how fast it takes the heat out of the glue (thick board 1, thin paper 0.3): the faster, the sooner the front stops, the steeper it stands. */
   cool: number;
+  /** The paper's own contact angle over plain card's, as tangents (meet.ts gluedOn). Given: the front is ragged by the paper's fibres too. Absent: glue laid before that. */
+  lean?: number;
 }
 /** Plain card of 0.3 mm. */
 export const CARD: GluedPaper = { thickMm: 0.3, rough: 0.5, soak: 1, cool: 0.6 };
@@ -51,6 +53,10 @@ export function contactTan(xMm: number, yMm: number, seed: number, paper: GluedP
     a = a * a * (3 - 2 * a); b = b * b * (3 - 2 * b);
     return (unit(i, j, seed + salt) * (1 - a) + unit(i + 1, j, seed + salt) * a) * (1 - b) + (unit(i, j + 1, seed + salt) * (1 - a) + unit(i + 1, j + 1, seed + salt) * a) * b;
   };
+  if (paper.lean !== undefined) {
+    const d = 48 + 9 * (wave(5, 0) - 0.5) + 26 * paper.rough * (0.7 * wave(2.2, 7) + 0.3 * wave(0.9, 9) - 0.5);
+    return Math.tan((Math.max(24, Math.min(62, (Math.atan(paper.lean * Math.tan((d * Math.PI) / 180)) * 180) / Math.PI)) * Math.PI) / 180);
+  }
   const deg = 40 + 15 * wave(5, 0) + 8 * paper.rough * (wave(1.3, 7) - 0.5) + 6 * (paper.cool - 0.6) - 5 * (1 - paper.soak);
   return Math.tan((Math.max(32, Math.min(58, deg)) * Math.PI) / 180);
 }
@@ -61,9 +67,9 @@ export const FRONT_RUNS = 1.08, FRONT_BACK = 0.9;
  * Lets the glue in the cells `wet` (1) find its shape. `v`: thickness per cell (w x h cells of `cell` mm), changed in
  * place. `wall`: per cell the height (mm) of the upper edge of a piece of paper standing there, 0 where there is none;
  * glue never goes onto a wall cell. Cells that are neither wet nor wall keep what they have (dry card, or older glue the
- * roll leans on). Returns the cells that are wet at the end.
+ * roll leans on). `paper`: what it lies on; `side`: the piece whose cut side it leans on. Returns the cells that are wet at the end.
  */
-export function settleFree(w: number, h: number, cell: number, v: Float32Array, wet: Uint8Array, wall: Float32Array, seed: number, paper: GluedPaper = CARD): Uint8Array {
+export function settleFree(w: number, h: number, cell: number, v: Float32Array, wet: Uint8Array, wall: Float32Array, seed: number, paper: GluedPaper = CARD, side: GluedPaper = paper): Uint8Array {
   const n = w * h, W = Uint8Array.from(wet), S = new Float32Array(n), h1 = new Float32Array(n), hb = new Float32Array(n), kept = new Uint8Array(n);
   let volume = 0;
   for (let k = 0; k < n; k++) { if (wall[k] > 0) W[k] = 0; if (W[k]) { volume += v[k]; S[k] = v[k]; hb[k] = v[k]; } }
@@ -87,7 +93,7 @@ export function settleFree(w: number, h: number, cell: number, v: Float32Array, 
             // (glue wets the cut side: it climbs it by CLIMB in a small hollow curve, never lower than half way up the side of paper that soaks, and is held at its upper edge)
             // (the edge is no cap: a roll that stands higher than the paper leans on its side and bulges over it)
             if (S[k] >= wall[m]) continue;
-            d += 2; sb += 2 * Math.min(wall[m], Math.max(S[k] + CLIMB * paper.soak, wall[m] - paper.thickMm + Math.max(0.05, 0.5 * paper.thickMm * paper.soak)));
+            d += 2; sb += 2 * Math.min(wall[m], Math.max(S[k] + CLIMB * side.soak, wall[m] - side.thickMm + Math.max(0.05, 0.5 * side.thickMm * side.soak)));
             continue;
           }
           // (the edge lies half a cell away)

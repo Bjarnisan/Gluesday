@@ -23,6 +23,7 @@ import type { GlueCase, HandSample } from '../bench';
 import { runGun } from '../bead/gun';
 import { humanHand } from '../bead/hand';
 import type { Gun } from '../bead/material';
+import { falls } from './falls';
 import { GOOD_GUN, handSkill, tipChance, wipeChance, TIP_MAX } from './good';
 import { handMarks, seeded } from './marks';
 
@@ -71,6 +72,9 @@ export interface QuickOptions {
   /** Other rules than the study's (default: the constants here): the shape across of a lump and of a bead (POWER), the skin's
    *  blur (SKIN, mm), how fast a lump may run out into its bead (TAPER, mm per mm) and what counts as near (NEAR, mm). */
   power?: readonly [number, number]; skin?: number; taper?: number; near?: number;
+  /** Let the glue come down as a thread from the leaning nozzle (./falls.ts) instead of straight under it; the number is about how wide it lies (mm).
+   *  Not for God-like, whose glue goes where it is meant. */
+  thread?: number;
 }
 export interface QuickResult {
   w: number; h: number; cell: number;
@@ -114,6 +118,13 @@ export function widthOf(vol: number, line: number, shape = SHAPE, cap = CAP, bea
   }
   return 0.5 * (lo + hi);
 }
+/** The last of the points nearest to x, y. */
+function nearest(xs: readonly number[], ys: readonly number[], x: number, y: number): number {
+  let best = 0, d = Infinity;
+  for (let i = 0; i < xs.length; i++) { const e = (xs[i] - x) ** 2 + (ys[i] - y) ** 2; if (e <= d) { d = e; best = i; } }
+  return best;
+}
+
 export function solveQuick(c: GlueCase, cell: number, o: QuickOptions = {}): QuickResult {
   const gun = o.gun ?? GOOD_GUN, skill = o.skill ?? 1, clean = skill >= 0.999;
   const NEAR = o.near ?? NEAR_MM, FAR = 2 * NEAR, pw = o.power ?? POWER, TAPER = o.taper ?? TAPER_MM;
@@ -181,6 +192,13 @@ export function solveQuick(c: GlueCase, cell: number, o: QuickOptions = {}): Qui
   }
   // (the bunches take from each other: the amount that fell from high up is the same as without them)
   if (swung > 0) { const f = plain / swung; for (const k of sw) pv[k] *= f; }
+  if (o.thread && !clean) {
+    // (a lift points at the last glue before it: found again by its place)
+    const f = falls(hand, g.q, c.w, c.h, o.thread, gun.hot);
+    for (const l of lifts) l.at = nearest(f.x, f.y, px[l.at], py[l.at]);
+    px.splice(0, Infinity, ...f.x); py.splice(0, Infinity, ...f.y); pv.splice(0, Infinity, ...f.vol);
+    if (!px.length) lifts.length = 0;
+  }
   const m = px.length;
   // the points in squares of FAR mm, to find the glue near a point
   const bw = Math.ceil(c.w / FAR) + 2, bh = Math.ceil(c.h / FAR) + 2;

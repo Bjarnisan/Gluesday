@@ -7,6 +7,7 @@
  * Only new glue (GlueLayer.laid.meet): what was saved before keeps its look. PURE.
  */
 import type { getPaperType } from '../../model/papers';
+import { CARD, type GluedPaper } from './free';
 
 export interface Meet {
   /** How far the outline is moved to and fro by the fibres (mm). */
@@ -22,7 +23,17 @@ export interface MeetOn {
   base: Meet;
   /** The pieces under the glue, lowest first: rings in the layer's local mm. */
   pieces: { rings: [number, number][][]; meet: Meet }[];
+  /**
+   * Glue laid since its foot goes by the paper everywhere (GlueLayer.laid.foot): over the edges of pieces (over.ts) and where a
+   * piece presses it out (press.ts) too, it wicks along the corner under a cut edge, and all views draw the same narrow rim.
+   */
+  foot?: true;
 }
+
+/** The mean of contactTan on plain card: a paper's own angle goes by it. */
+export const TAN_CARD = Math.tan((48 * Math.PI) / 180);
+/** What the solver of free glue wants to know of a paper. */
+export const gluedOn = (m: Meet, thickMm = CARD.thickMm): GluedPaper => ({ thickMm, rough: clamp01((m.wander - 0.02) / 0.17), soak: m.soak, cool: CARD.cool, lean: m.tan / TAN_CARD });
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
@@ -87,6 +98,7 @@ export function meetKey(on: MeetOn): string {
   const mix = (v: number): void => { h = Math.imul(h ^ Math.round(v * 100), 16777619); };
   const paper = (m: Meet): void => { mix(m.wander); mix(m.tan); mix(m.soak); };
   paper(on.base);
+  if (on.foot) mix(7);
   for (const p of on.pieces) { paper(p.meet); for (const r of p.rings) for (const [x, y] of r) { mix(x); mix(y); } }
   return `${h >>> 0}`;
 }

@@ -72,6 +72,22 @@ const linear = (c: readonly [number, number, number]) => new THREE.Color().setRG
 /** (glue and a film at the same place lie at nearly the same height: what comes later wins) */
 const NEARER = { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4 } as const;
 
+/**
+ * GLSL: the narrow rim of glue whose foot goes by its paper (GlueMesh.foot), as glue/hotGlueShader.ts and the photo (raytrace/matter/clear.ts footTone) have it.
+ * vGlue.y: mm from the outline; side: how much its flank faces the lamp, -1..1.
+ */
+const rim = (drinks: number) => /* glsl */ `
+  vec2 rq = vAt.xy * 0.9;
+  float uneven = 0.5 + 0.25 * sin(rq.x * 1.7 + 1.3 * sin(rq.y * 1.1)) + 0.25 * sin(rq.y * 2.3 + 1.7 * sin(rq.x * 0.9 + 2.0));
+  float wide = 0.1 + ${(0.09 * drinks).toFixed(3)} * uneven;
+  float thinIn = 1.0 - gsRamp(0.12, 0.8, vGlue.y);
+  T = mix(T, vec3(1.0, 0.985, 0.93), 0.7 * thinIn);
+  float rx = (vGlue.y - 0.55 * wide) / wide;
+  T *= 1.0 - ${(0.24 + 0.22 * drinks).toFixed(3)} * (0.55 + 0.6 * uneven) * exp(-rx * rx);
+  T *= mix(vec3(1.0), vec3(0.9, 0.86, 0.76), ${drinks.toFixed(3)} * (1.0 - gsRamp(0.12, 0.3 + 0.9 * uneven, vGlue.y)));
+  float cx = (vGlue.y - 0.44) / 0.2;
+  T *= 1.0 + 0.45 * (0.25 + 0.75 * gsRamp(0.25, 0.75, 0.5 + 0.3 * sin(rq.x * 0.8 + 1.1 * sin(rq.y * 0.7)) + 0.2 * sin(rq.y * 1.3 + 0.8))) * exp(-cx * cx) * gsRamp(0.1, 0.8, -side);`;
+
 function clearLook(s: Solid3D, m: GlueMesh, c: ClearGlue, pass: { value: number }): Look {
   const over = {
     ...NEARER, transparent: true, depthWrite: false,
@@ -97,11 +113,11 @@ void main() {
   T *= 1.0 + 0.2 * gsRamp(0.0, 0.25, slope) * (1.0 - gsRamp(0.45, 1.0, slope)) * (1.0 - lit) * gsRamp(0.1, 0.7, t);
   T *= 1.0 - ${c.wet.toFixed(3)} * gsRamp(0.0, 0.05, t);
   float veil = ${c.veil[0].toFixed(3)} + ${c.veil[1].toFixed(3)} * (1.0 - exp(-t / 1.1));
-  T *= (1.0 - veil) * (1.0 - gsFresnel(dot(N, V)));
+  T *= (1.0 - veil) * (1.0 - gsFresnel(dot(N, V)));${m.foot === undefined ? '' : rim(m.foot)}
   gl_FragColor = vec4(mix(vec3(1.0), T, gsBody.z), 1.0);
 }`;
   };
-  through.customProgramCacheKey = () => `gluesday-glue-through-${m.look}`;
+  through.customProgramCacheKey = () => `gluesday-glue-through-${m.look}${m.foot === undefined ? '' : `-foot${m.foot.toFixed(2)}`}`;
 
   const own = new THREE.MeshPhysicalMaterial({ ...over, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, color: linear(s.color), roughness: s.roughness, ior: s.ior });
   own.onBeforeCompile = (sh) => {
@@ -116,7 +132,7 @@ diffuseColor.rgb *= gsVeil;`)
       .replace('#include <lights_physical_pars_fragment>', direct(true, c.soft))
       .replace('#include <opaque_fragment>', `outgoingLight = (outgoingLight - ${(1 - c.room).toFixed(3)} * reflectedLight.indirectSpecular + gsGlint) * gsBody.z;\n#include <opaque_fragment>`);
   };
-  own.customProgramCacheKey = () => `gluesday-glue-own-${m.look}`;
+  own.customProgramCacheKey = () => `gluesday-glue-own-${m.look}${m.foot === undefined ? '' : '-foot'}`;
   return { materials: [through, own], caster: glueCaster(pass, m), dispose: () => park(through, own) };
 }
 
