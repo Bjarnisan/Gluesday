@@ -36,6 +36,7 @@ import { knifeCutPiece, slipCalm } from './knife';
 import { snipSmallHoles } from './snipHoles';
 import { offSquareRing } from './offSquare';
 import { straightSnips } from './handSnips';
+import { lumpMm, roughLine } from './roughLine';
 import { tornCut } from './torn';
 import { burnedCut } from './burned';
 import { foldedCut } from './folded';
@@ -158,6 +159,12 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
   if (cut.handCut && !src.lettering && tool !== 'laser' && !(cut.marginFill === 'subject' && ladder >= 0.5)) {
     lineRings = lineRings.map((r, i) => offSquareRing(r, pxPerMm, marginMm, ladder, hashSeed(seed, i)));
     if (plan) plan = { ...plan, rings: plan.rings.map((R, i) => ({ ...R, pts: lineRings[i], arcMm: arcsMm(lineRings[i], pxPerMm) })) };
+  }
+  // the upper half of the Roughness slider, for the hands that barely showed it: a burnt or bladed line goes in and out in
+  // lumps (cut/roughLine.ts). Scissors and tearing answer the slider by themselves, a laser not at all
+  if (cut.handCut && !src.lettering && tool !== 'scissors' && tool !== 'laser' && tool !== 'torn') {
+    const swing = lumpMm(rough, ladder) * (cut.marginFill === 'subject' && ladder >= 0.5 ? 0.3 : 1);
+    if (swing > 0) lineRings = lineRings.map((r, i) => roughLine(r, pxPerMm, swing, hashSeed(seed, i)));
   }
   const t1 = now();
   lastCutTimings.region = t1 - t0;
