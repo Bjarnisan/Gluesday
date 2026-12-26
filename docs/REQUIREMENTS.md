@@ -5876,6 +5876,14 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: U097.
 - Check: `app/src/ui/menus/__tests__/menuBarItems.test.tsx`; used by mouse and keyboard at 1440 and 1024 px, flat, tilted and folding card: nothing covered. Very best took 414 s on an RTX 3080 (3000 dots, 1200 samples), a card with hot glue. Open: it does not look clearly better than Good yet; trials of more samples, bounces, finer shapes and finer textures changed 0.1 to 4 % of the dots, so the gain is sought in how ink, paper and the camera are described.
 - 25 Dec (status In progress to Partly met, checked in code and git, tests not run): "Better quality" is in the View menu (`ui/menus/__tests__/menuBarItems.test.tsx`) and Very best takes about 7 minutes. Missing: that it looks clearly more real than Good is not shown.
+- 26 Dec (team/next-best-photo): Very best has four times as many dots each way as Quick, through a lens as sharp as they are, taken part by part: single fibres, hairs at the edges, printed drops and the cut side of the paper show. On an RTX 3080, with getting ready: the demo card on its table about 7 minutes, a card with torn pieces 7, only the card (6000 dots) 5 and a half. Quick is the same to the last bit. Stopped early it gives the quick picture with the finished parts in it. Check: `raytrace/photo/__tests__/fine.test.ts`. Open: the owner has not looked yet.
+
+**RND-NEW-1 · A close look at the finished photo** — *Met* (owner: team/next-best-photo) · deduced
+
+- The photo window shows the finished photo small. A click on it shows it dot for dot, right where one clicked; drag or arrow keys look elsewhere, another click, Enter or Escape goes back. Without it one cannot see in the program what Very best gives.
+- Source: RND-186.
+- Check: used by mouse and keyboard at 1440 px (click, drag, arrow keys, Escape does not close the window, the frame keeps its size).
+
 ### Superseded in RND
 
 - **RND-009 · New cards default to diorama** (deduced) — superseded by RND-008. Was: New cards default to the diorama (2.5D) style. Source: work log 8 §3, §5. Note: Superseded by U040: the default is the basic Cut & Glue style. HEAD still behaves this way until the render-defaults job lands.
