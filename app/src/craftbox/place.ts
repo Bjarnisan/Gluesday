@@ -8,7 +8,7 @@ export interface CraftPick {
   craft: CraftKind;
   sizeMm: number;
   color: string;
-  yarn: 'cord' | 'wool' | 'pipe';
+  yarn: 'cord' | 'wool' | 'pipe' | 'tinsel';
   stitch?: StitchKind;
   /** Gold mend: the card being torn (canvas px, and px per mm). */
   card?: { w: number; h: number; pxPerMm: number };

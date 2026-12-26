@@ -11906,7 +11906,7 @@ Carried by: UI-124.
 - A third kind of yarn (Craft box, Yarn, Kind of yarn): a furry wire 6 mm across (4 to 8), bent in curves, in the yarn's colours. Drawn in Standard, 3D paper, Ray traced and photos. A poor hand kinks it, presses the fur flat in places and leaves more wire sticking out (and glue shows, as with yarn); a God-like hand bends it true.
 - Airy, with no core (owner, 26 Dec: "All the pipe cleaners look too dense"): hairs run from the twisted wire outwards in bundles wound like a screw, trimmed to one length, paper showing through the outer part; short glints of wire in the parting along the middle. A poor hand leaves a short stub of wire (under 2 mm).
 - Very fine, slightly wavy hairs in small tufts, deep in the chosen colour; a glint of wire only now and then. Measured (photo, 26 Dec): light rim/middle 1.19 green, 1.42 red (real green 1.26); red fur is the chosen colour, green darker (lightness 0.20 for 0.30).
-- Weak: outline more bristly than a real one (roughness 0.06 to 0.07, real 0.03); a close-up of tight loops takes some 15 minutes as a photo; no glittery tinsel kind; it burns like yarn and the wire does not stay behind.
+- Weak: outline more bristly than a real one (roughness 0.06 to 0.07, real 0.03); a close-up of tight loops takes some 15 minutes as a photo; the tinsel kind is RND-NEW-1; it burns like yarn and the wire does not stay behind.
 - Test: `craftbox/__tests__/pipeCleaner.test.ts`.
 
 **RND-204 · White glue under a line dries clear** - *Partly met* (deduced: white glue dries clear and thin, and a line of wool is glued with a thin line under it) · deduced
@@ -11971,3 +11971,11 @@ Carried by: UI-124.
 - Cards saved before get the new light as well when a photo is taken anew; the camera stands where it did.
 - Weak: on a small card our lamps seldom come past 45 % by themselves (real: one in ten past 64 %, larger sheets). By lamp shadows beside pieces are still narrow (0.9 mm).
 - Test: `raytrace/photo/__tests__/limit.test.ts`, `raytrace/photo/__tests__/photo.test.ts`, `raytrace/__tests__/looseTips.test.ts`.
+
+**RND-NEW-1 · Tinsel pipe cleaners, the shiny kind** - *Partly met* (owner; not yet judged) · stated
+
+- A fourth kind of yarn (Craft box, Yarn, Kind of yarn: "Tinsel"): flat strips of metal film 0.3 to 0.8 mm wide (at 6 mm), two at a time from opposite sides of two twisted wires, so they go round as a loose screw; some bent, some missing, the wires showing between. Silver, gold, red, green and blue in the colour setting. Thickness, bending by skill, glue and crossing are those of the pipe cleaner.
+- Each strip mirrors by its own angle: in Standard, 3D paper, Ray traced, photos and the exported picture. In a photo the strips and wires are shapes of their own.
+- Fuzzy pipe cleaners, yarn and cards saved before are drawn exactly as before (same sprites and shapes, checked byte for byte).
+- Weak: not yet judged by the owner; squared ends and even spacing may look neater than a real stem; in Standard the strips light up in broad bands more than singly; no photo of one tinsel stem lying alone on paper was found to compare with.
+- Test: `craftbox/__tests__/tinsel.test.ts`.

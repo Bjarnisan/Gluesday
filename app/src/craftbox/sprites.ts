@@ -11,6 +11,7 @@ import { STITCH_MM } from './stitches';
 import { threadSprite } from './thread';
 import { pinSprite } from './pinSprite';
 import { kinked, paintPipe } from './pipe';
+import { paintTinsel } from './tinsel';
 import { seepReach, seepSpots, type Seep } from './seep';
 
 export interface Sprite {
@@ -603,7 +604,7 @@ export function yarnLines(it: CraftSpec, ppm: number): YarnLine[] {
 /** 'cord': a tight hard twist. 'wool': soft knitting yarn, plump loose plies in a haze of fine fibres. `lines`: only says where it lies. */
 function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Sprite {
   const path: [number, number][] = it.path && it.path.length > 1 ? it.path : [[-25 * ppm, 0], [25 * ppm, 0]];
-  const soft = it.yarn !== 'cord', pipe = it.yarn === 'pipe';
+  const soft = it.yarn !== 'cord', tinsel = it.yarn === 'tinsel', pipe = it.yarn === 'pipe' || tinsel;
   const slop = 1 - it.skill;
   const rand = rng(it.seed);
   const r = (it.sizeMm / 2) * ppm * (soft ? 1.18 : 1);
@@ -646,7 +647,7 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
   if (pipe) {
     const bent = kinked(laid, it.seed, slop, ppm);
     if (lines) lines.push({ pts: bent.map(([x, y]) => [x / ppm, y / ppm]), lift: bent.map((_, i) => liftAt(i * 0.5)), thin: PIPE_GLUE, glue: squeezed, dried: true });
-    else paintPipe(cv, bent, { sizeMm: it.sizeMm, colour, seed: it.seed, slop, lift: liftAt });
+    else (tinsel ? paintTinsel : paintPipe)(cv, bent, { sizeMm: it.sizeMm, colour, seed: it.seed, slop, lift: liftAt });
     return cv.sprite(true);
   }
   const zbuf = new Float32Array(cv.n).fill(-1);

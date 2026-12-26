@@ -155,7 +155,7 @@ uniform sampler2D u_alb;
 uniform sampler2D u_nrm;
 uniform vec4 u_turn;          // sprite directions -> canvas directions (two columns)
 uniform float u_wool;         // 1: cotton wool
-uniform float u_metal;        // 1: gold (mirrors in its own colour; only where the sprite is glossy); 2: burnished gold powder (goldMend.ts)
+uniform float u_metal;        // 1: gold (mirrors in its own colour; only where the sprite is glossy); 2: burnished gold powder (goldMend.ts); 3: tinsel
 uniform float u_opacity;
 uniform int u_nS;
 uniform vec4 u_sPos[2];
@@ -215,7 +215,23 @@ void main() {
       glint += u_lCol[i].rgb * F * k * pow(max(dot(R, L), 0.0), n);
     }
   }
-  if (u_metal > 1.5 && gloss > 0.5 && gloss < 0.75) {
+  if (u_metal > 2.5) {
+    // tinsel (the strips and wires, not the glue beside them): each strip a flat mirror in its dye. It shows what is where it
+    // looks: the window above left, a second pale place below right, dim room between; and the lamps, nearly white where they hit
+    if (gloss < 0.62) {
+      vec3 V = normalize(u_cam - P), R = reflect(-V, Ns);
+      float window = smoothstep(0.1, 0.8, -R.x * 0.6 - R.y * 0.75), wall = smoothstep(0.35, 0.85, R.x * 0.8 + R.y * 0.35);
+      vec3 mirrored = vec3(0.0);
+      for (int i = 0; i < RIG_N; i++) {
+        float F;
+        vec3 L = rigDir(i, P, F);
+        float d = max(dot(R, L), 0.0);
+        mirrored += u_lCol[i].rgb * F * (pow(d, 9.0) * 0.55 + pow(d, 60.0) * 2.0);
+      }
+      lit = alb * rg.eflat * (0.12 + 1.0 * window + 0.5 * wall + 0.3 * R.z * R.z) * mix(1.0, nt.a, 0.85);
+      glint = mirrored * (alb * 1.6 + 0.05) + rg.eflat * 0.1 * window * window * window;
+    }
+  } else if (u_metal > 1.5 && gloss > 0.5 && gloss < 0.75) {
     // powder on lacquer: every grain mirrors its own way, so the room and the lamps come back wide and soft, in the colour of the gold
     // (from straight above, at this size, the single grains are not told apart)
     Ns = normalize(vec3(Ns.xy * 0.75, Ns.z));
@@ -372,7 +388,7 @@ export class CraftPass {
       .tex('u_nrm', e.nrm)
       .f('u_turn', turn[0], turn[1], turn[2], turn[3])
       .f('u_wool', layer.craft === 'cotton' ? 1 : 0)
-      .f('u_metal', layer.craft === 'gold' ? (layer.mend ? 2 : 1) : 0)
+      .f('u_metal', layer.craft === 'gold' ? (layer.mend ? 2 : 1) : layer.craft === 'yarn' && layer.yarn === 'tinsel' ? 3 : 0)
       .f('u_opacity', layer.opacity)
       .i('u_nS', Math.min(2, sh.n))
       .f4v('u_sPos', sh.pos.subarray(0, 8))
