@@ -216,8 +216,9 @@ void main() {
   // from the desk: build/keptPiece.ts)
   torn = torn || (!card && F.g < -0.5);
   float e = F.r * mmPerTex;
-  // (wrinkled paper: its edge goes in and out with the folds; the card only where its own edge is seen)
-  if (u_foldAmt.x > 0.0 && (!card || edgeOn) && e < 2.0) e -= foldRag((v_tex - u_texSize * 0.5) * mmPerTex, u_texSize * mmPerTex);
+  // (wrinkled paper: the card's edge goes in and out with the folds, where it is seen. A piece's stays here: its shadow is drawn by another program
+  // from the unmoved outline, and would peek out as a dark rim. 3D paper and Ray traced move the mesh itself, pieces too)
+  if (u_foldAmt.x > 0.0 && card && edgeOn && e < 2.0) e -= foldRag((v_tex - u_texSize * 0.5) * mmPerTex, u_texSize * mmPerTex);
   // B < 0: the edge of a tear where the BACK skin is the missing one (build/rasterize.ts stampThin)
   float tornBack = clamp(-F.b, 0.0, 1.0);
   F.b = max(F.b, 0.0);

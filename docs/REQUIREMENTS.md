@@ -2164,10 +2164,10 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 
 **CUT-NEW-1 · Wrinkled paper looks crumpled and smoothed, not stained** — *Partly met* (owner: team/next-wrinkle) · user
 
-- The Wrinkles setting draws real folds: one connected net of many sizes, a lit and a shadow side, nothing repeating, every piece its own. More on the slider is the same sheet more crumpled: broad bends first, sharp folds next, crushed again the other way near the top, cracked print only on the sharpest ridges. The outline goes in and out a little; a card's corners lift a little on a table. Standard, 3D paper and Ray traced show the same folds in the same places. Foil keeps its own.
+- The Wrinkles setting draws real folds: one connected net of many sizes, a lit and a shadow side, nothing repeating, every piece its own. More on the slider is the same sheet more crumpled: broad bends first, sharp folds next, crushed again the other way near the top, cracked print only on the sharpest ridges. Past about a third of the slider the outline goes in and out by up to 1 mm (in Standard the card's only, not a piece's); in 3D paper and Ray traced a card's corners lift by up to 3 mm, which hardly shows. Standard, 3D paper and Ray traced show the same folds in the same places. Foil keeps its own.
 - Cards saved before look as they did until their Wrinkles slider is moved.
 - Check: `sheet/__tests__/folds.test.ts`; by eye beside real crumpled paper.
-- Evidence: the large sheet the Crumple calculation made (`raytrace/smoothed.png`, no new data), `sheet/folds.ts`; new cards carry `foldedAs: 1`. Seen 26 Dec. Missing: ridges are less bright and facets in places larger than on real paper; the outline and corners change very little; the slope is shading only, so no fold throws a shadow of its own.
+- Evidence: the large sheet the Crumple calculation made (`raytrace/smoothed.png`, no new data), `sheet/folds.ts`; new cards carry `foldedAs: 1`. Seen 26 Dec. Missing: ridges are less bright and facets in places larger than on real paper; a piece's outline stays in Standard; the slope is shading only, so no fold throws a shadow of its own.
 
 **CUT-213 · A hole through paper glued on paper is one charred hole** — *Partly met* (owner: team/next-burnt) · user
 
