@@ -12,14 +12,14 @@ export function PinchRow({ target }: { target: PinchTarget }) {
   return (
     <>
       <div className="pp-actions">
-        <Button size="sm" aria-pressed={armed === 'crease'} title="One crease, where you want it: then drag a line" onClick={() => armPinch('crease', target)}>
+        <Button size="sm" aria-pressed={armed === 'crease'} title="One crease from edge to edge, where you want it: then drag a line" onClick={() => armPinch('crease', target)}>
           Add one crease
         </Button>
         <Button size="sm" aria-pressed={armed === 'pucker'} title="A bump where glue pulled the paper, or where it was poked: then click the spot" onClick={() => armPinch('pucker', target)}>
           Add one pucker
         </Button>
       </div>
-      {armed && <p className="pp-desc">{armed === 'crease' ? 'Now drag a line where the crease goes.' : 'Now click the spot.'} Esc cancels.</p>}
+      {armed && <p className="pp-desc">{armed === 'crease' ? 'Now drag a line where the crease goes. It runs on to both edges.' : 'Now click the spot.'} Esc cancels.</p>}
       {last && (
         <>
           <Slider

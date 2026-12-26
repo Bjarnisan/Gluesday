@@ -4,7 +4,7 @@
  */
 import { create } from 'zustand';
 import { engine, layerMatrix } from '../../engine/Engine';
-import { MOST_PINCHES, PINCH_MUCH, withPinch, type Pinch, type PinchKind, type Pinches } from '../../model/pinches';
+import { boxRound, edgeToEdge, MOST_PINCHES, PINCH_MUCH, withPinch, type Pinch, type PinchKind, type Pinches } from '../../model/pinches';
 import type { ID, Project, Vec2 } from '../../model/types';
 import { mat3Apply, mat3Invert } from '../../render/glkit';
 import { effectiveDefault } from '../../state/pieceDefaults';
@@ -20,6 +20,15 @@ export const usePinchTool = create<{ armed: { kind: PinchKind; target: PinchTarg
 
 /** A crease shorter than this (mm) was a slip of the hand. */
 const LEAST_MM = 4;
+/** How far past the edge of its sheet a crease goes on: more than the stretch in which it dies away (sheet/pinch.ts foldZ). */
+const PAST_MM = 12;
+
+/** The sheet a crease goes across, canvas px. Null: not known yet. */
+export function sheetBox(p: Project, target: PinchTarget): [number, number, number, number] | null {
+  if (target === 'card') return [0, 0, p.canvas.widthPx, p.canvas.heightPx];
+  const rings = engine.outlines(target);
+  return rings.length ? boxRound(rings) : null;
+}
 
 export const pinchesOf = (p: Project, target: PinchTarget): Pinches | undefined => (target === 'card' ? p.pinches : p.layers.find((l) => l.id === target)?.pinches);
 
@@ -32,7 +41,7 @@ export function armPinch(kind: PinchKind, target: PinchTarget): void {
   useRenderMode.getState().setOrbit(null);
   usePinchTool.setState({ armed: { kind, target } });
   const where = target === 'card' ? 'the card' : 'the piece';
-  s.setUi({ status: kind === 'crease' ? `Drag a line on ${where} where the crease goes. Esc cancels.` : `Click on ${where} where the pucker is. Esc cancels.` });
+  s.setUi({ status: kind === 'crease' ? `Drag a line on ${where} where the crease goes. It runs on to both edges. Esc cancels.` : `Click on ${where} where the pucker is. Esc cancels.` });
 }
 
 export function dropPinch(): void {
@@ -72,6 +81,7 @@ export function placePinch(a: Vec2, b: Vec2): boolean {
   const layer = target === 'card' ? undefined : p.layers.find((l) => l.id === target);
   if (target !== 'card' && !layer) return (dropPinch(), false);
   let from = a, to = kind === 'crease' ? b : a;
+  const box = kind === 'crease' ? sheetBox(p, target) : null;
   if (layer) {
     const rings = engine.outlines(layer.id);
     const touches = Array.from({ length: 21 }, (_, i): Vec2 => [from[0] + ((to[0] - from[0]) * i) / 20, from[1] + ((to[1] - from[1]) * i) / 20]).some((q) => inRings(q, rings));
@@ -79,6 +89,9 @@ export function placePinch(a: Vec2, b: Vec2): boolean {
       s.setUi({ status: 'That is beside the piece. Try on it.' });
       return false;
     }
+  }
+  if (box) [from, to] = edgeToEdge(from, to, box, PAST_MM / mm);
+  if (layer) {
     const inv = mat3Invert(layerMatrix(layer, null));
     (from = mat3Apply(inv, from[0], from[1])), (to = mat3Apply(inv, to[0], to[1]));
   }

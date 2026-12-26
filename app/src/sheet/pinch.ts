@@ -107,11 +107,13 @@ function creaseShape(p: Pinch, ax: number, ay: number, bx: number, by: number): 
   const all = folds(p, ax, ay, bx, by);
   if (!all.length) return null;
   const far = Math.max(...all.map((f) => Math.max(f.left, f.right))) + 8;
+  // (the second fold of a clumsy hand runs off to the side: cut off there, the sheet had a step in it, and a crack)
+  const xs = all.flatMap((f) => [f.ax, f.ax + f.ux * f.len]), ys = all.flatMap((f) => [f.ay, f.ay + f.uy * f.len]);
   return {
     z: (x, y) => all.reduce((z, f) => Math.max(z, foldZ(f, x, y)), 0),
     line: (x, y) => all.reduce((n, f) => Math.max(n, foldLine(f, x, y) * f.faint), 0),
     near: (x, y) => all.some((f) => { const [u, v] = place(f, x, y); return u > -5 && u < f.len + 5 && Math.abs(v) < 1.6; }),
-    box: [Math.min(ax, bx) - far, Math.min(ay, by) - far, Math.max(ax, bx) + far, Math.max(ay, by) + far],
+    box: [Math.min(...xs) - far, Math.min(...ys) - far, Math.max(...xs) + far, Math.max(...ys) + far],
   };
 }
 

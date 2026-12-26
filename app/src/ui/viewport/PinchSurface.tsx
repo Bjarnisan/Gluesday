@@ -1,8 +1,9 @@
-/** The sheet over the viewport while a crease or pucker is in hand (pinchTool.ts): the drag shows as a dashed line, Esc puts it away. */
+/** The sheet over the viewport while a crease or pucker is in hand (pinchTool.ts): the drag shows as a line, dashed where it runs on to the edges, Esc puts it away. */
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { edgeToEdge } from '../../model/pinches';
 import type { Vec2 } from '../../model/types';
 import { useStore } from '../../state/store';
-import { dropPinch, placePinch, usePinchTool } from './pinchTool';
+import { dropPinch, placePinch, sheetBox, usePinchTool } from './pinchTool';
 
 export function PinchSurface() {
   const armed = usePinchTool((s) => s.armed);
@@ -39,6 +40,8 @@ export function PinchSurface() {
     const r = e.currentTarget.getBoundingClientRect();
     return [(e.clientX - r.left - panX) / zoom, (e.clientY - r.top - panY) / zoom];
   };
+  // (thin and dashed: where it will run on to by itself)
+  const box = line && armed.kind === 'crease' ? sheetBox(useStore.getState().project, armed.target) : null, whole = line && box ? edgeToEdge(line[0], line[1], box) : line;
   const end = () => {
     from.current = null;
     setLine(null);
@@ -68,9 +71,9 @@ export function PinchSurface() {
       onPointerCancel={end}
       onDoubleClick={(e) => e.stopPropagation()}
     >
-      {line && armed.kind === 'crease' && (
-        <line x1={line[0][0] * zoom + panX} y1={line[0][1] * zoom + panY} x2={line[1][0] * zoom + panX} y2={line[1][1] * zoom + panY} stroke="#2b6cb0" strokeWidth={1.5} strokeDasharray="6 4" />
-      )}
+      {line && whole && armed.kind === 'crease' && [whole, line].map((l, i) => (
+        <line key={i} x1={l[0][0] * zoom + panX} y1={l[0][1] * zoom + panY} x2={l[1][0] * zoom + panX} y2={l[1][1] * zoom + panY} stroke="#2b6cb0" strokeWidth={i ? 2 : 1.25} strokeDasharray={i ? undefined : '6 4'} />
+      ))}
     </svg>
   );
 }
