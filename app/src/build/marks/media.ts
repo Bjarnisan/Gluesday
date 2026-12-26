@@ -517,8 +517,8 @@ function paintFlat(c: Ctx, st: MarkStroke, path: Sample[], f: Foot, seed: number
     // how much paint lies here: less where the hairs pressed, more where it was set down or turned, and in slow pools
     const rest = resting(hand, s, st.widthMm * 1.4);
     const patch = 0.6 * pool(s / 3.4, mm / 1.3) + 0.4 * pool(s / 1.3 + 40, mm * 1.6) - 0.5;
-    const much = clamp01(0.6 + (st.clean ? 0.12 : 0.3) * streak + 0.4 * rest + (st.clean ? 0.4 : 0.55 + 0.9 * hand.rough) * patch + 0.3 * rim - 0.25 * dry);
-    const a = cover * clamp01(0.74 + 0.34 * much + 0.1 * Math.max(0, 0.6 - c.rough));
+    const much = clamp01(0.6 + (st.clean ? 0.08 : 0.2) * streak + 0.3 * rest + (st.clean ? 0.2 : 0.2 + 0.5 * hand.rough) * patch + 0.3 * rim - 0.25 * dry);
+    const a = cover * clamp01(0.79 + 0.27 * much + 0.1 * Math.max(0, 0.6 - c.rough));
     const d = clamp01((much - 0.55) * 1.2);
     over(c, k, [col[0] + (deep[0] - col[0]) * d, col[1] + (deep[1] - col[1]) * d, col[2] + (deep[2] - col[2]) * d], a, 0.96 + 0.08 * tone(x / 2.5, y / 2.5) + 0.05 * (0.55 - much));
     c.thick[k] = Math.min(1.5, c.thick[k] + a * clamp01(load) * (0.09 + 0.02 * streak + 0.04 * rim));
