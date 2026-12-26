@@ -74,6 +74,8 @@ every side, no thickness, no fibres. A new hole (`f: 2` in the saved hole) is on
   few fibres. All of it comes from the hole's seed, so no two are alike and the same one is the same every time.
 - Skill: a surer hand makes a rounder opening with shorter tears. Even God-like has fibres, thickness and a slightly uneven line, and no fault. Below about
   Weekend crafter a hole may be only half through, or a dot may still hang.
+- The thinnest pins (up to 1.1 mm) at Daycare and Kindergarten (skill under 0.375) mostly leave a dent: one soft tongue stays in the hole and the opening is a small nearly black
+  crescent on one side of it (`moonOf`). With the tears of a bigger tool they read as little stars from card distance.
 - Each sheet under one push tears in its own way (`o`: how many sheets the tool had gone through before).
 - Holes close together share the sheet between them (`Limit`): their dents add up and neither draws the other's paper. Near the edge of a piece the dent runs out (photo).
 
@@ -82,6 +84,12 @@ every side, no thickness, no fibres. A new hole (`f: 2` in the saved hole) is on
 | Photo | laid into the sheet as real paper (`raytrace/shape/poked.ts`, `punched`). Light, shadow and what lies under it come by themselves |
 | Standard, saved picture, PDF | the body lit once from the card's light (`holes/lightForm.ts`), laid on as a small picture |
 | 3D paper, Ray traced while one works | the outline is cut out, the lit rim is on the sheet, and the opening has the shade of the same body (`holes/shadeSheet.ts`): without it the table in the hole was as light as beside the card and read as a film lying on it |
+
+Tape over a hole (`holes/tapeForm.ts`) has no form of its own: it takes the dent of the sheet right under it, made by the same push. Masking and washi tape tear there, short and
+crisp, with a few small creases, and a little of the tape is pulled in over the rim. Clear, electrical and duct tape stretch first: a smaller, rounder hole with a smooth lip that catches
+a thin line of light. A punch cuts all of them along the sheet's own line. In the photo the strip itself goes down (`raytrace/shape/pokedTape.ts`): by as much as the sheets under
+it did, never steeper than tape bends and never more, so the paper cannot come through. In the other views its light and shade are laid on the strip (`holes/tapeLight.ts`); clear tape gets
+only the line on its lip there, for the shade of the paper is seen through it.
 
 Ray traced while one works does not bend the paper: its light is too soft to show a dent, tried and looked at.
 
@@ -131,7 +139,7 @@ Everything else uses those two.
 - The dot of the punch does not fall on the desk.
 - In 3D paper and in Ray traced while one works the rim is a lit picture on a flat sheet: seen from low down it has no height. The photo has it.
 - Paper that is creased, posed or curled is bent only in the photo; 3D paper leaves out the shade in the opening there.
-- Tape has its own opening with corners, but stays flat: it does not stretch down into the hole and has no shiny lip. Bending it was tried in the photo and taken out again: the paper came through it and single points of the picture were black.
+- Tape over tape: the upper strip takes the dent of the sheet below both, not of the strip between. Tape glued over a hole that was there before it stays flat, as it should.
 - The graphite of a pencil and the back of an awl's hole have no real close-up of the same paper to compare with.
 - 3D paper and photos of one page of a card that opens show the table in the hole, not the inside page (the tool says so there). Standard and saved pictures show the page, and so does the card lying shut in 3D paper. The PDF of such a card was not looked at yet.
 - Buttons, eyes and pins are too hard: the tool leaves them whole and says so.

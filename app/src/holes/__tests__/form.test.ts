@@ -70,6 +70,18 @@ describe('the form of a hole', () => {
     }
   });
 
+  it("a child's thin pin leaves a dent with a small crescent on one side; a surer hand and every other tool do not", () => {
+    // (the opening is far smaller than the pin, and its middle lies beside that of the push)
+    const of = (q: Poke): [number, number] => { const ring = outlineOf(form(q)); let area = 0; ring.forEach(([x, y], i) => { const [u, v] = ring[(i + 1) % ring.length]; area += (x * v - u * y) / 2; }); return [(2 * Math.sqrt(Math.abs(area) / Math.PI)) / q.d, Math.hypot(ring.reduce((v, p) => v + p[0], 0), ring.reduce((v, p) => v + p[1], 0)) / ring.length / q.d]; };
+    const mean = (d: number, s: number): number[] => [0, 1].map((k) => SEEDS.reduce((v, n) => v + of(poke('pin', d, s, n))[k], 0) / SEEDS.length);
+    for (const s of [0, 0.25]) {
+      expect(mean(0.9, s)[0]).toBeLessThan(0.75 * mean(0.9, 0.5)[0]);
+      expect(mean(0.9, s)[1]).toBeGreaterThan(1.5 * mean(0.9, 0.5)[1]);
+      expect(mean(1.6, s)[0]).toBeGreaterThan(mean(0.9, s)[0]);
+      expect(-Math.min(...form(poke('pin', 0.9, s, 5)).front.pos.filter((_, i) => i % 3 === 2))).toBeGreaterThan(0.1);
+    }
+  });
+
   it('sheets that one push went through tear each in their own way', () => {
     const q = poke('awl', 2.2, 0.5, 5);
     expect(form(q).front.pos).not.toEqual(form({ ...q, o: 1 }).front.pos);
@@ -87,7 +99,7 @@ it('version 2 is drawn as it was when it was made', () => {
   };
   expect([print('pin', 0.9, 0.1, 12345), print('awl', 2.2, 0.3, 77), print('pencil', 4.5, 0.5, 9), print('punch', 6, 0.1, 4242), print('awl', 2.2, 0.8, 31), print('punch', 6, 1, 11)]).toMatchInlineSnapshot(`
     [
-      "212 1506.3 -268.9 82 -",
+      "152 -4300.5 -256.9 30 -",
       "348 -24097.5 -361.4 286 -",
       "354 -32722.4 -527.4 312 -",
       "446 115817.5 -9.9 17 dot",
