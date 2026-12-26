@@ -22,18 +22,24 @@ import { framed, cleanFraming, isFramed, limited, UNFRAMED, wrongWith, type Fram
 import type { PersonKind } from './person/pose';
 import type { RtCamera } from '../scene';
 import { deviceOf } from './device';
+import { handy } from './fine';
 import { wordsFor } from './redraw/words';
 import type { Scene } from './redraw/real';
 import type { PhotoStudio } from './session';
 import { RESTARTED } from './take';
 
 export type QualityId = 'quick' | 'good' | 'best';
-/** `long`: pixels along the long side. `samples`: light samples for every pixel. */
-export const QUALITIES: readonly { id: QualityId; name: string; long: number; samples: number }[] = [
+/** `long`: pixels along the long side. `samples`: light samples for every pixel. `fine`: taken part by part, with every fibre (fine.ts). */
+export const QUALITIES: readonly { id: QualityId; name: string; long: number; samples: number; fine?: boolean }[] = [
   { id: 'quick', name: 'Quick', long: 2000, samples: 200 },
   { id: 'good', name: 'Good', long: 3000, samples: 600 },
-  { id: 'best', name: 'Very best', long: 3000, samples: 1200 },
+  { id: 'best', name: 'Very best', long: 8000, samples: 150, fine: true },
 ];
+/** Only the card fills the picture: with this many dots along its long side a dot is as large on the card as when it lies on its table, and the photo takes as long. */
+const CARD_ONLY = 6000;
+const longOf = (q: { long: number; fine?: boolean }, clean?: boolean): number => (q.fine && clean ? CARD_ONLY : q.long);
+/** The light samples of the very best through an old digicam: there is no finer picture to be had from that, only one with less grain. */
+const BEST_OF_FEW = 1200;
 
 const PREVIEW = { long: 520, samples: 40 };
 
@@ -87,8 +93,10 @@ export interface PhotoJob {
   previews: Record<string, PixelImage>;
   /** What stands in for them until then: the card as the program draws it, seen from there (sketch.ts). */
   sketches: Record<string, PixelImage>;
-  /** The photo, or as much of it as there is. */
+  /** The photo, or as much of it as there is; the very best one is shown at a third of its size (fine.ts handy). */
   picture: PixelImage | null;
+  /** The finished one with all its dots, to be saved: null = `picture` is all there is. */
+  full: PixelImage | null;
   progress: { share: number; leftMs: number | null; /** What is being got ready before the light (the hot glue being laid). */ doing?: string };
   /** What went wrong, or what to know about the picture. */
   note: string | null;
@@ -100,7 +108,7 @@ export interface PhotoJob {
 
 const NO_MASKS = { keep: null, card: null, edges: null, print: null };
 
-export const usePhoto = create<PhotoJob>(() => ({ phase: 'closed', angle: ANGLES[0].id, shot: null, calendar: false, quality: 'good', things: false, wall: false, framing: UNFRAMED, shape: 'auto', person: 'none', shadow: 0.5, softness: 0.5, strength: 0.5, view: null, cameras: {}, take: 0, previews: {}, sketches: {}, picture: null, progress: { share: 0, leftMs: null }, note: null, scene: { ...NO_MASKS, words: '' }, speed: null }));
+export const usePhoto = create<PhotoJob>(() => ({ phase: 'closed', angle: ANGLES[0].id, shot: null, calendar: false, quality: 'good', things: false, wall: false, framing: UNFRAMED, shape: 'auto', person: 'none', shadow: 0.5, softness: 0.5, strength: 0.5, view: null, cameras: {}, take: 0, previews: {}, sketches: {}, picture: null, full: null, progress: { share: 0, leftMs: null }, note: null, scene: { ...NO_MASKS, words: '' }, speed: null }));
 const set = usePhoto.setState, get = usePhoto.getState;
 
 let card: Project | null = null;
@@ -157,10 +165,12 @@ const stamp = (p: Project): string => JSON.stringify([p, useMech.getState().left
 const READY_MS = 60000;
 /** A small picture keeps the graphics card waiting between its passes: a photo goes this much faster (15 000 against 26 000 dots a ms). */
 const SMALL = 1.7;
+/** A dot of the very best takes this much longer: the parts with the card in them are most of it, and each dot of them shows its fibres. */
+const FINE_COST = 1.5;
 /** How long a photo takes here, ms. */
-export function guessMs(q: QualityId, speed: number | null, most = Infinity): number | null {
-  const s = QUALITIES.find((x) => x.id === q)!, long = Math.min(s.long, most);
-  return speed ? READY_MS + (long * long * 0.75 * s.samples) / speed : null;
+export function guessMs(q: QualityId, speed: number | null, most = Infinity, clean = false): number | null {
+  const s = QUALITIES.find((x) => x.id === q)!, long = Math.min(longOf(s, clean), most), samples = s.fine ? (most < s.long ? BEST_OF_FEW : s.samples * FINE_COST) : s.samples;
+  return speed ? READY_MS + (long * long * 0.75 * samples) / speed : null;
 }
 
 /** Opens a studio like the one that is (or is being) used: after a restart of the graphics card a new one is needed. */
@@ -220,7 +230,7 @@ async function layOut(project: Project): Promise<void> {
   const { shot, calendar } = get();
   if ((calendar || !(project.opening || isPopup(project))) !== !shot) set({ shot: calendar ? null : shotNow(project) });
   if (!anglesOf(get().shot).some((a) => a.id === get().angle)) set({ angle: ANGLES[0].id });
-  set({ phase: 'opening', previews: {}, sketches: {}, view: null, cameras: {}, picture: null, note: null });
+  set({ phase: 'opening', previews: {}, sketches: {}, view: null, cameras: {}, picture: null, full: null, note: null });
   try {
     const mine = given, { project: hung, doors } = await whole(card);
     if (mine !== given) return;
@@ -454,18 +464,18 @@ export async function takePhoto(): Promise<void> {
   const p = card;
   if (!studio || !p || get().phase !== 'ready') return;
   const angle = angles()[0], q = QUALITIES.find((x) => x.id === get().quality)!;
-  const size = sizeOf(p, angle, angle.clean ? q.long : Math.min(q.long, deviceOf(p).long));
+  const most = angle.clean ? Infinity : deviceOf(p).long, size = sizeOf(p, angle, Math.min(longOf(q, angle.clean), most)), fine = q.fine && q.long <= most;
   enough = false;
   clearTimeout(soon);
-  const guess = guessMs(q.id, get().speed, angle.clean ? undefined : deviceOf(p).long);
-  set({ phase: 'taking', picture: null, note: null, scene: { ...NO_MASKS, words: wordsFor(p, angle.clean) }, progress: { share: 0, leftMs: guess } });
+  const guess = guessMs(q.id, get().speed, most, angle.clean);
+  set({ phase: 'taking', picture: null, full: null, note: null, scene: { ...NO_MASKS, words: wordsFor(p, angle.clean) }, progress: { share: 0, leftMs: guess } });
   // (the computer should not fall asleep over it; a browser that does not know this just goes on)
   const awake = await (navigator as { wakeLock?: { request(k: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen').catch(() => null);
   let partly: unknown;
   try {
     await only(async (signal) => {
       const { things, wall, take, person, shadow, softness, strength, framing } = get();
-      const picture = await again(async () => (await live(signal)).take(angle, { ...size, samples: q.samples, things, wall, take: { n: take, words: wordsOn(p) }, person, shadow, softness, strength, framing }, {
+      const picture = await again(async () => (await live(signal)).take(angle, { ...size, samples: q.fine && !fine ? BEST_OF_FEW : q.samples, fine, things, wall, take: { n: take, words: wordsOn(p) }, person, shadow, softness, strength, framing }, {
         signal,
         enough: () => enough,
         progress: (o) => {
@@ -480,12 +490,13 @@ export async function takePhoto(): Promise<void> {
         return null;
       }), signal);
       if (!picture) throw partly;
-      set({ phase: 'done', picture, progress: { share: 1, leftMs: 0 } });
+      const shown = handy(picture);
+      set({ phase: 'done', picture: shown, full: shown === picture ? null : picture, progress: { share: 1, leftMs: 0 } });
       if (!watched) useStore.getState().setUi({ status: 'Your photo is ready: View > Take a photo…' });
     });
   } catch (e) {
     if ((e as Error).name === 'AbortError') {
-      set({ phase: studio ? 'ready' : 'closed', picture: null });
+      set({ phase: studio ? 'ready' : 'closed', picture: null, full: null });
       // (the photo had stopped the small pictures: on with them)
       if (studio && card === p && watched) void lookAround();
     }
@@ -510,7 +521,7 @@ export const giveUp = (): void => work?.stop.abort();
 
 /** Back to choosing an angle, with the card as it is now. */
 export function another(project: Project): void {
-  set({ picture: null, note: null });
+  set({ picture: null, full: null, note: null });
   if (studio && !studio.lost() && card && project === useStore.getState().project && stamp(project) === given) {
     set({ phase: 'ready' });
     void lookAround();
@@ -530,10 +541,10 @@ export function leavePhoto(): void {
   }
   closeStudio();
   clearTimeout(soon);
-  if (phase !== 'done' && phase !== 'opening') set({ phase: 'closed', previews: {}, sketches: {}, view: null, picture: null });
+  if (phase !== 'done' && phase !== 'opening') set({ phase: 'closed', previews: {}, sketches: {}, view: null, picture: null, full: null });
 }
 
 /** The finished picture was dealt with: the next time starts fresh. */
 export function putAway(): void {
-  if (get().phase === 'done') set({ phase: 'closed', previews: {}, sketches: {}, view: null, picture: null, note: null });
+  if (get().phase === 'done') set({ phase: 'closed', previews: {}, sketches: {}, view: null, picture: null, full: null, note: null });
 }

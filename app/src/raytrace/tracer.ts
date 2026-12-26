@@ -429,6 +429,10 @@ export class RayTracer {
   drift: readonly [number, number, number] = [0, 0, 0];
   /** Photo: the colour white paper has in this light, its strongest channel 1. */
   lamp: readonly [number, number, number] = [1, 1, 1];
+  /** Photo: this is only a part of a picture: the size of all of it, and where the part begins (photo/session.ts part). */
+  whole: readonly [number, number, number, number] | null = null;
+  /** Photo: its dots are so small that single fibres show (photo/fine.ts). */
+  fine = false;
   private topMm = 1;
 
   /** Same sheets, another part of the card (or another camera) or size. Restarts. */
@@ -512,12 +516,13 @@ export class RayTracer {
     f.set([s.view.x, s.view.y, s.view.width, s.view.height], 4);
     f.set([...s.env.zenith, s.cameraHeightMm, ...s.env.horizon, this.exposure * this.bright], 8);
     f.set([...(s.env.side?.radiance ?? [0, 0, 0]), o.sinkMm, ...(s.env.side?.dir ?? [0, 0, 1])], 16);
-    u.set([s.seed >>> 0, this.spp, o.bounces, s.lights.length + (s.rigLights?.length ?? 0), (s.env.sh ? 1 : 0) | (o.white ? 2 : 0) | (s.room && this.quality === 'live' ? 4 : 0)], 23);
+    u.set([s.seed >>> 0, this.spp, o.bounces, s.lights.length + (s.rigLights?.length ?? 0), (s.env.sh ? 1 : 0) | (o.white ? 2 : 0) | (s.room && this.quality === 'live' ? 4 : 0) | (this.fine ? 8 : 0)], 23);
     // (a photo has no use for the one path in a million that finds a flame in a mirror by chance)
     f.set([this.topMm + 10, this.lightPower, (this.quality === 'photo' ? 25 : 1e6) / this.exposure], 28); // (not `bright`: the same rays, however much of them the camera takes in)
     u[31] = rows;
     if (s.camera) f.set([...s.camera.eye, 1, ...s.camera.forward, 0, ...s.camera.right, 0, ...s.camera.down, 0], 32);
     else if (s.room) [f[39], f[43], f[47]] = s.room.eye;
+    if (this.fine && this.whole) [f[39], f[43], f[47]] = [this.whole[2], this.whole[3], this.whole[0]];
     const lens = s.camera?.lens;
     if (lens) f.set([lens.radius, s.materials.length, this.soft, 0, ...lens.normal, lens.normal[0] * lens.at[0] + lens.normal[1] * lens.at[1] + lens.normal[2] * lens.at[2]], 48);
     f[51] = piece?.x ?? 0;
@@ -638,10 +643,10 @@ export class RayTracer {
   /** `band`: only these rows (top, how many), of a picture that is filtered already. */
   private draw(enc: GPUCommandEncoder, view: GPUTextureView, denoised: boolean, band?: { src: GPUBuffer; top: number; rows: number }): void {
     const src = band?.src ?? (denoised ? this.denoise(enc, this.samples) : this.img!.acc);
-    const photo = this.quality === 'photo', ub = this.device.createBuffer({ size: photo ? 96 : 32, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
+    const photo = this.quality === 'photo', ub = this.device.createBuffer({ size: photo ? 112 : 32, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
     const m = ub.getMappedRange();
     new Uint32Array(m).set([this.width, this.height]);
-    if (photo) new Float32Array(m).set([this.corner, denoised ? 1 : 0, this.sensor, ((this.scene!.seed ?? 0) >>> 0) % 65521, this.night, this.noise, ...this.balance, this.black, ...this.lamp, this.soft, ...this.finish, ...this.drift, this.deep ? 1 : 0], 2);
+    if (photo) new Float32Array(m).set([this.corner, denoised ? 1 : 0, this.sensor, ((this.scene!.seed ?? 0) >>> 0) % 65521, this.night, this.noise, ...this.balance, this.black, ...this.lamp, this.soft, ...this.finish, ...this.drift, this.deep ? 1 : 0, ...(this.whole ?? [this.width, this.height, 0, 0])], 2);
     else new Float32Array(m)[2] = denoised ? 1 : 1 / this.samples;
     ub.unmap();
     const pass = enc.beginRenderPass({ colorAttachments: [{ view, loadOp: band?.top ? 'load' : 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
@@ -747,8 +752,8 @@ export class RayTracer {
     let r = todo.next();
     for (; !r.done; r = todo.next()) await breathe();
     t.setScene(scene, width, height, opts, { sheets, pictures: r.value });
-    const { bright, corner, sensor, night, noise, soft, finish, deep, black, balance, drift, lamp } = this;
-    Object.assign(t, { bright, corner, sensor, night, noise, soft, finish, deep, black, balance, drift, lamp });
+    const { bright, corner, sensor, night, noise, soft, finish, deep, black, balance, drift, lamp, whole, fine } = this;
+    Object.assign(t, { bright, corner, sensor, night, noise, soft, finish, deep, black, balance, drift, lamp, whole, fine });
     this.dispose();
     return t;
   }
