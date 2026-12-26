@@ -3,16 +3,19 @@
  * button, watch it get sharper. The work itself is in ../job.ts, so this window can be closed meanwhile. Loaded when it is opened.
  */
 import { useEffect, useRef, useState } from 'react';
+import { isFramed } from '../framing';
 import type { PixelImage } from '../../../engine/renderModes';
 import { download, fmtBytes, safeName } from '../../../export/run';
 import { useStore } from '../../../state/store';
-import { Button, ChoiceChips, Dialog, DialogCloseButton, Spinner, StickyNote, Toggle } from '../../../ui/kit';
+import { Button, ChoiceChips, Dialog, DialogCloseButton, Slider, Spinner, StickyNote, Toggle } from '../../../ui/kit';
 import { LevelScope } from '../../../ui/level/LevelScope';
 import { Setting } from '../../../ui/level/Setting';
 import type { CardPose } from '../../../ui/pages/card3d/cardView';
 import { anglesOf } from '../camera';
 import { deviceOf } from '../device';
-import { aboutTime, another, anotherShot, chooseAngle, chooseCalendar, choosePose, chooseQuality, chooseThings, chooseWall, giveUp, guessMs, leavePhoto, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, tryAgain, usePhoto, type QualityId } from '../job';
+import { aboutTime, another, anotherShot, chooseAngle, chooseCalendar, chooseFraming, choosePerson, choosePose, chooseQuality, chooseShadow, chooseShape, chooseThings, chooseWall, giveUp, guessMs, leavePhoto, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, tryAgain, unframe, usePhoto, type QualityId, type Shape } from '../job';
+import type { PersonKind } from '../person/pose';
+import { Frame, Picture } from './Frame';
 import { RealPanel } from '../redraw/RealPanel';
 import { shownPicture, useReal } from '../redraw/real';
 import './photo.css';
@@ -24,22 +27,42 @@ const POSES: { value: CardPose; label: string; hint: string }[] = [
   { value: 'closed', label: 'Closed', hint: 'Lying shut, the front up' },
 ];
 
-function Picture(props: { px: PixelImage; label: string }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const c = ref.current;
-    if (!c) return;
-    c.width = props.px.width;
-    c.height = props.px.height;
-    c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(props.px.data), props.px.width, props.px.height), 0, 0);
-  }, [props.px]);
-  return <canvas ref={ref} role="img" aria-label={props.label} />;
-}
-
 async function toBlob(px: PixelImage, type: 'image/jpeg' | 'image/png', quality = 0.95): Promise<Blob> {
   const c = new OffscreenCanvas(px.width, px.height);
   c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
   return c.convertToBlob({ type, quality });
+}
+
+const PEOPLE: { value: PersonKind; label: string; hint: string }[] = [
+  { value: 'none', label: 'Nobody', hint: 'The camera alone: no shadow of anybody' },
+  { value: 'hands', label: 'Camera and hands', hint: 'Two hands hold it; their shadow can fall on the card' },
+  { value: 'whole', label: 'A whole person', hint: 'Head, shoulders and arms as well' },
+];
+const SHAPES: { value: Shape; label: string; hint: string }[] = [
+  { value: 'auto', label: 'As the card', hint: 'Upright for an upright card, lying for a wide one' },
+  { value: 'upright', label: 'Upright', hint: 'Three wide, four high' },
+  { value: 'lying', label: 'Lying', hint: 'Four wide, three high' },
+  { value: 'square', label: 'Square', hint: 'As wide as high' },
+];
+
+/** The sliders that frame it, for keys and fingers: the same as dragging the picture. */
+function FineFraming() {
+  const framing = usePhoto((s) => s.framing), shape = usePhoto((s) => s.shape);
+  const degrees = (v: number): string => `${Math.round(v)}°`, percent = (v: number): string => `${Math.round(v * 100)} %`;
+  const set = (k: keyof typeof framing) => (v: number): void => chooseFraming({ ...framing, [k]: v });
+  return (
+    <details className="photo-fine">
+      <summary>Fine-tune the view</summary>
+      <Slider label="Round to the right" fx="rotation" min={-180} max={180} step={1} value={framing.turn} defaultValue={0} mark={0} format={degrees} onChange={set('turn')} />
+      <Slider label="From higher up" fx="distance" min={-45} max={70} step={1} value={framing.high} defaultValue={0} mark={0} format={degrees} onChange={set('high')} />
+      <Slider label="Nearer" fx="size" min={0.55} max={2.4} step={0.01} value={framing.near} defaultValue={1} mark={1} format={(v) => `${v.toFixed(2)}×`} onChange={set('near')} />
+      <Slider label="Camera tipped to the right" fx="wonkiness" min={-20} max={20} step={0.5} value={framing.roll} defaultValue={0} mark={0} format={degrees} onChange={set('roll')} />
+      <Slider label="Card further right" fx="length" min={-0.35} max={0.35} step={0.01} value={framing.x} defaultValue={0} mark={0} format={percent} onChange={set('x')} />
+      <Slider label="Card further up" fx="width" min={-0.35} max={0.35} step={0.01} value={framing.y} defaultValue={0} mark={0} format={percent} onChange={set('y')} />
+      <div className="pk-field-label pk-np-label">Shape of the picture</div>
+      <ChoiceChips<Shape> ariaLabel="Shape of the picture" value={shape} onChange={chooseShape} columns={2} options={SHAPES} />
+    </details>
+  );
 }
 
 /** At 250 dots to the inch, which nobody sees any more. */
@@ -60,11 +83,14 @@ export default function PhotoDialog() {
     };
   }, []);
 
-  const { phase, picture, previews, sketches } = job;
+  const { phase, picture, previews, sketches, view } = job;
   const taking = phase === 'taking', done = phase === 'done';
   const angles = anglesOf(job.shot), angle = angles.find((a) => a.id === job.angle) ?? angles[0];
   const more = useReal(), kept_ = done ? shownPicture(more, picture) : picture;
-  const real = kept_ ?? previews[job.angle] ?? null, shown = real ?? sketches[job.angle] ?? null;
+  // (the chosen angle as it is framed, where that has been traced; else the ready-made one, leant to where the camera is)
+  const framedNow = !angle.clean && isFramed(job.framing), framedPx = framedNow && view?.angle === job.angle ? view : null;
+  const small = framedPx ? framedPx.px : previews[job.angle], camera = framedPx ? framedPx.camera : (job.cameras[job.angle] ?? null);
+  const real = kept_ ?? small ?? null, shown = real ?? sketches[job.angle] ?? null, live = phase === 'ready' && !angle.clean && !!small;
   const project = useStore((s) => s.project), device = deviceOf(project), most = angle.clean ? Infinity : device.long;
   const time = guessMs(job.quality, job.speed, most);
 
@@ -139,7 +165,7 @@ export default function PhotoDialog() {
       <LevelScope id="dialog:photo" title="Take a photo" level="simple" chip="none">
         <div className="photo">
           <div className="photo-view">
-            {shown ? <Picture px={shown} label={done ? 'Your photo' : taking ? 'The photo so far' : `Your card, ${angle.name.toLowerCase()}`} /> : phase !== 'failed' && <Spinner label={phase === 'ready' ? 'Setting up the camera…' : job.calendar ? 'Cutting the doors of your calendar…' : job.shot ? 'Folding your card up…' : 'Laying your card on the table…'} />}
+            {shown ? <Frame px={shown} label={done ? 'Your photo' : taking ? 'The photo so far' : `Your card, ${angle.name.toLowerCase()}`} camera={kept_ ? null : camera} live={live} /> : phase !== 'failed' && <Spinner label={phase === 'ready' ? 'Setting up the camera…' : job.calendar ? 'Cutting the doors of your calendar…' : job.shot ? 'Folding your card up…' : 'Laying your card on the table…'} />}
             {shown && !real && phase !== 'failed' && (
               <span className="photo-soon">
                 <Spinner label="Working out the light…" />
@@ -197,6 +223,19 @@ export default function PhotoDialog() {
                   </div>
                   <p className="pk-dlg-hint">{angle.about}.</p>
                   {!angle.clean && (
+                    <>
+                      <p className="pk-dlg-hint">Drag the picture to look from another side, scroll or pinch to come nearer, and hold Shift while dragging to move the card.</p>
+                      {framedNow && (
+                        <div className="photo-shots">
+                          <Button size="sm" onClick={unframe}>
+                            Back to the ready-made view
+                          </Button>
+                        </div>
+                      )}
+                      <FineFraming />
+                    </>
+                  )}
+                  {!angle.clean && (
                     <div className="photo-shots">
                       <Button size="sm" onClick={() => anotherShot()} disabled={phase !== 'ready'} title="From the same side, but a little nearer, more crooked or from higher up">
                         Hold the camera differently
@@ -209,6 +248,18 @@ export default function PhotoDialog() {
                     </div>
                   )}
                 </Setting>
+                {!angle.clean && (
+                  <Setting level="simple">
+                    <div className="pk-field-label pk-np-label">Who is taking it?</div>
+                    <ChoiceChips<PersonKind> ariaLabel="Who is taking it?" value={job.person} onChange={choosePerson} columns={3} options={PEOPLE} />
+                    {job.person !== 'none' && (
+                      <>
+                        <Slider label="Shadow on the card" fx="strength" min={0} max={1} step={0.05} value={job.shadow} defaultValue={0.5} format={(v) => (v < 0.01 ? 'none' : `${Math.round(v * 100)} %`)} ends={['None', 'Much']} onChange={(v) => usePhoto.setState({ shadow: v })} onCommit={chooseShadow} />
+                        <p className="pk-dlg-hint">The light comes from behind whoever holds the camera, so that hand and phone, or head and shoulders, shade part of the card.</p>
+                      </>
+                    )}
+                  </Setting>
+                )}
                 <Setting level="simple">
                   <div className="pk-field-label pk-np-label">How good a picture?</div>
                   <ChoiceChips<QualityId> ariaLabel="How good a picture?" value={job.quality} onChange={chooseQuality} columns={3} options={QUALITIES.map((q) => ({ value: q.id, label: q.name, hint: `${WHAT_FOR[q.id]} In print it is sharp up to about ${inCm(Math.min(q.long, most))} cm.` }))} />

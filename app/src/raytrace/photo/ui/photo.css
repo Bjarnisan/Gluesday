@@ -14,12 +14,36 @@
   display: block;
   max-width: 100%;
   max-height: min(62vh, 600px);
-  /* a print: white edge, lying flat */
-  border: 8px solid #fffdf8;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 16px rgb(0 0 0 / 0.22);
 }
 .photo-view > * {
   grid-area: 1 / 1;
+}
+/* the picture, which can be dragged; what leans out of the print while the next one is traced is cut off */
+.photo-frame {
+  overflow: hidden;
+  max-width: 100%;
+  border: 8px solid #fffdf8;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 16px rgb(0 0 0 / 0.22);
+  background: color-mix(in srgb, var(--ui-ink) 30%, transparent);
+}
+.photo-frame.is-live {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.photo-frame.is-live:active {
+  cursor: grabbing;
+}
+.photo-frame:focus-visible {
+  outline: 3px dashed var(--ui-focus);
+  outline-offset: 2px;
+}
+.photo-fine {
+  margin: 0 0 10px;
+}
+.photo-fine summary {
+  cursor: pointer;
+  padding: 4px 0;
 }
 /* on the picture that stands in for the photo: what is still going on */
 .photo-soon {

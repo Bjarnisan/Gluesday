@@ -18,6 +18,9 @@ import { nominalTarget } from '../../ui/pages/card3d/folded';
 import { layerWorldBox } from '../../ui/viewport/geometry';
 import { ANGLES, anglesOf, shotSize, type CardShot, type PhotoAngle } from './camera';
 import { casual } from './casual';
+import { cleanFraming, isFramed, limited, UNFRAMED, wrongWith, type Framing } from './framing';
+import type { PersonKind } from './person/pose';
+import type { RtCamera } from '../scene';
 import { deviceOf } from './device';
 import { wordsFor } from './redraw/words';
 import type { Scene } from './redraw/real';
@@ -34,10 +37,15 @@ export const QUALITIES: readonly { id: QualityId; name: string; long: number; sa
 
 const PREVIEW = { long: 520, samples: 40 };
 
-/** The shape of the picture: 3 to 4 like any camera, lying down for a card that is wider than high; or just the card. */
-export function pictureSize(angle: PhotoAngle, w: number, h: number, long: number): { width: number; height: number } {
-  const ratio = angle.id === 'card' ? Math.min(w, h) / Math.max(w, h) : 0.75, short = Math.max(8, Math.round(long * ratio));
-  return w > h ? { width: long, height: short } : { width: short, height: long };
+export type Shape = 'auto' | 'upright' | 'lying' | 'square';
+export const SHAPES: readonly Shape[] = ['auto', 'upright', 'lying', 'square'];
+export const PEOPLE: readonly PersonKind[] = ['none', 'hands', 'whole'];
+
+/** The shape of the picture: 3 to 4 like any camera, lying down for a card that is wider than high (or as asked for); or just the card. */
+export function pictureSize(angle: PhotoAngle, w: number, h: number, long: number, shape: Shape = 'auto'): { width: number; height: number } {
+  const card = angle.id === 'card', how = card ? 'auto' : shape, lying = how === 'auto' ? w > h : how === 'lying';
+  const ratio = card ? Math.min(w, h) / Math.max(w, h) : how === 'square' ? 1 : 0.75, short = Math.max(8, Math.round(long * ratio));
+  return lying ? { width: long, height: short } : { width: short, height: long };
 }
 
 /** "about 40 seconds", "about 6 minutes", "about 3 hours" (a slow graphics card). */
@@ -61,6 +69,16 @@ export interface PhotoJob {
   things: boolean;
   /** A wall close behind a card that stands (places/behind.ts): off unless asked for. */
   wall: boolean;
+  /** The person's own framing of the chosen angle (framing.ts), and the shape of the picture. */
+  framing: Framing;
+  shape: Shape;
+  /** Who takes it (person/), and how much of their shadow lies on the card, 0..1. */
+  person: PersonKind;
+  shadow: number;
+  /** The small picture of the chosen angle as it is framed now, or was a moment ago, and where its camera was. null: see `previews`. */
+  view: { angle: string; px: PixelImage; camera: RtCamera | null } | null;
+  /** Where the camera of each small picture was: with it the window can show a framing before it is traced. */
+  cameras: Record<string, RtCamera>;
   /** "Another shot": how the camera is held this time (casual.ts), 0 is the card's own way. */
   take: number;
   /** Small pictures of the ready angles, as they come. */
@@ -80,7 +98,7 @@ export interface PhotoJob {
 
 const NO_MASKS = { keep: null, card: null, edges: null, print: null };
 
-export const usePhoto = create<PhotoJob>(() => ({ phase: 'closed', angle: ANGLES[0].id, shot: null, calendar: false, quality: 'good', things: false, wall: false, take: 0, previews: {}, sketches: {}, picture: null, progress: { share: 0, leftMs: null }, note: null, scene: { ...NO_MASKS, words: '' }, speed: null }));
+export const usePhoto = create<PhotoJob>(() => ({ phase: 'closed', angle: ANGLES[0].id, shot: null, calendar: false, quality: 'good', things: false, wall: false, framing: UNFRAMED, shape: 'auto', person: 'none', shadow: 0.5, view: null, cameras: {}, take: 0, previews: {}, sketches: {}, picture: null, progress: { share: 0, leftMs: null }, note: null, scene: { ...NO_MASKS, words: '' }, speed: null }));
 const set = usePhoto.setState, get = usePhoto.getState;
 
 let card: Project | null = null;
@@ -102,7 +120,10 @@ const message = (e: unknown): string => {
 };
 /** The mat this card lies on in the straight-down view (ui/viewport/workSurfaceView.ts). */
 const deskOf = (p: Project): WorkSurface => workSurfaceForCanvas(p.canvas, p.desk?.left ? 'left' : 'right', useStore.getState().ui.theme);
-const sizeOf = (p: Project, a: PhotoAngle, long: number): { width: number; height: number } => pictureSize(a, ...shotSize(get().calendar ? asRectangle(p) : p, get().shot), long);
+const sizeOf = (p: Project, a: PhotoAngle, long: number): { width: number; height: number } => pictureSize(a, ...shotSize(get().calendar ? asRectangle(p) : p, get().shot), long, get().shape);
+/** All that says which picture is asked for, but for the framing. */
+const asked = () => { const { things, wall, take, person, shadow, shape } = get(); return { things, wall, take, person, shadow, shape }; };
+const stale = (was: ReturnType<typeof asked>): boolean => Object.entries(asked()).some(([k, v]) => was[k as keyof typeof was] !== v);
 /** Where the words on the card are, mm. */
 export const wordsOn = (p: Project): number[][] => p.layers.filter((l) => l.kind === 'text' && groupIndex(p).visible(l)).flatMap((l) => {
   const b = layerWorldBox(p, l), mm = 25.4 / p.canvas.dpi;
@@ -172,8 +193,9 @@ export async function openPhoto(project: Project): Promise<void> {
   watched = true;
   if (get().phase === 'taking' || get().phase === 'done' || get().phase === 'opening') return;
   try {
-    const kept = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { angle?: string; quality?: string; things?: boolean; wall?: boolean } | null;
-    if (kept) set({ angle: ANGLES.find((a) => a.id === kept.angle)?.id ?? ANGLES[0].id, quality: QUALITIES.find((q) => q.id === kept.quality)?.id ?? 'good', things: kept.things === true, wall: kept.wall === true });
+    const kept = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { angle?: string; quality?: string; things?: boolean; wall?: boolean; framing?: unknown; shape?: string; person?: string; shadow?: unknown } | null;
+    // (what was remembered before there was framing or anybody to take it: as it was then)
+    if (kept) set({ angle: ANGLES.find((a) => a.id === kept.angle)?.id ?? (kept.angle === 'inside' ? 'inside' : ANGLES[0].id), quality: QUALITIES.find((q) => q.id === kept.quality)?.id ?? 'good', things: kept.things === true, wall: kept.wall === true, framing: cleanFraming(kept.framing), shape: SHAPES.find((s) => s === kept.shape) ?? 'auto', person: PEOPLE.find((x) => x === kept.person) ?? 'none', shadow: typeof kept.shadow === 'number' && Number.isFinite(kept.shadow) ? Math.min(1, Math.max(0, kept.shadow)) : 0.5 });
   } catch {
     /* storage blocked: the first ones */
   }
@@ -193,7 +215,7 @@ async function layOut(project: Project): Promise<void> {
   const { shot, calendar } = get();
   if ((calendar || !(project.opening || isPopup(project))) !== !shot) set({ shot: calendar ? null : shotNow(project) });
   if (!anglesOf(get().shot).some((a) => a.id === get().angle)) set({ angle: ANGLES[0].id });
-  set({ phase: 'opening', previews: {}, sketches: {}, picture: null, note: null });
+  set({ phase: 'opening', previews: {}, sketches: {}, view: null, cameras: {}, picture: null, note: null });
   try {
     const mine = given, { project: hung, doors } = await whole(card);
     if (mine !== given) return;
@@ -258,21 +280,39 @@ const measure = (p: { speed: number; samples: number }): void => {
   if (p.samples >= 10 && p.speed * SMALL > (get().speed ?? 0)) set({ speed: p.speed * SMALL });
 };
 
-/** Small pictures of all the angles, the chosen one first. */
+/** Small pictures of all the angles, the chosen one first; and that one as the person has framed it. */
 async function lookAround(): Promise<void> {
   const p = card;
   if (!studio || !p) return;
   try {
     await only((signal) => again(async () => {
       const s = await live(signal);
+      const look = async (a: PhotoAngle, framing: Framing | undefined): Promise<{ px: PixelImage; camera: RtCamera | null } | null> => {
+        const size = sizeOf(p, a, PREVIEW.long), was = asked();
+        const { things, wall, take, person, shadow } = was, of = { ...size, samples: PREVIEW.samples, things, wall, take: { n: take, words: wordsOn(p) }, person, shadow, framing };
+        const px = await s.take(a, of, { signal, progress: measure });
+        // (finished in the same moment as it was given up: it is of the card as it stood before)
+        return signal.aborted || stale(was) ? null : { px, camera: s.aim?.(a, of)?.camera ?? null };
+      };
+      // the framed one first: it is the one in the frame
+      const chosen = async (): Promise<boolean> => {
+        const a = angles()[0], framing = get().framing;
+        if (a.clean || !isFramed(framing)) return set({ view: null }), true;
+        const got = await look(a, framing);
+        if (got && framing === get().framing && a.id === get().angle) set({ view: { angle: a.id, ...got } });
+        return !!got;
+      };
+      if (get().previews[get().angle] && !(await chosen())) return;
       for (const a of angles()) {
         if (get().previews[a.id]) continue;
-        const size = sizeOf(p, a, PREVIEW.long);
-        const { things, wall, take } = get(), px = await s.take(a, { ...size, samples: PREVIEW.samples, things, wall, take: { n: take, words: wordsOn(p) } }, { signal, progress: measure });
-        // (finished in the same moment as it was given up: it is of the card as it stood before)
-        if (signal.aborted) return;
-        if (things !== get().things || wall !== get().wall || take !== get().take) return;
-        set((o) => ({ previews: { ...o.previews, [a.id]: px } }));
+        const got = await look(a, undefined);
+        if (!got) return;
+        set((o) => ({ previews: { ...o.previews, [a.id]: got.px }, cameras: got.camera ? { ...o.cameras, [a.id]: got.camera } : o.cameras }));
+        if (a.id === get().angle) {
+          // (a framing remembered from another card may not do here)
+          keepWithin();
+          if (!(await chosen())) return;
+        }
       }
     }, signal));
   } catch (e) {
@@ -280,17 +320,55 @@ async function lookAround(): Promise<void> {
   }
 }
 
+/** May the camera be there? (Not known before a first picture: then every framing may.) */
+function allows(framing: Framing): boolean {
+  const p = card, a = angles()[0];
+  if (!studio?.aim || !p || a.clean || !isFramed(framing)) return true;
+  const size = sizeOf(p, a, PREVIEW.long), aim = studio.aim(a, { ...size, take: { n: get().take, words: wordsOn(p) }, framing });
+  return !aim || !wrongWith(aim.camera, aim.ground);
+}
+const keepWithin = (): void => {
+  if (!allows(get().framing)) set({ framing: limited(UNFRAMED, get().framing, allows) });
+};
+
+/** Where the camera is now, for the preview: null before a first picture. */
+export function cameraNow(): { camera: RtCamera; top: number } | null {
+  const p = card, a = angles()[0];
+  if (!studio?.aim || !p || !a) return null;
+  const size = sizeOf(p, a, PREVIEW.long), aim = studio.aim(a, { ...size, take: { n: get().take, words: wordsOn(p) }, framing: get().framing });
+  return aim ? { camera: aim.camera, top: aim.ground.mid[2] } : null;
+}
+
+/** The picture in the frame is traced a moment after the framing stopped changing. */
+let soon: ReturnType<typeof setTimeout> | undefined;
+export const SETTLE_MS = 220;
+/** The person frames it: as far as the limits let the camera go. */
+export function chooseFraming(to: Framing): void {
+  const framing = limited(get().framing, cleanFraming(to), allows);
+  set({ framing });
+  remember();
+  clearTimeout(soon);
+  if (get().phase !== 'ready') return;
+  // (a picture of where the camera was a moment ago is no use: it stops)
+  work?.stop.abort();
+  soon = setTimeout(() => void lookAround(), SETTLE_MS);
+}
+/** "Back to the ready-made view". */
+export const unframe = (): void => chooseFraming(UNFRAMED);
+
 const remember = (): void => {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ angle: get().angle, quality: get().quality, things: get().things, wall: get().wall }));
+    localStorage.setItem(KEY, JSON.stringify({ angle: get().angle, quality: get().quality, things: get().things, wall: get().wall, framing: get().framing, shape: get().shape, person: get().person, shadow: get().shadow }));
   } catch {
     /* storage blocked */
   }
 };
 
 export function chooseAngle(id: string): void {
-  set({ angle: id });
+  // (a ready-made view is where one starts from: choosing one gives it as it is)
+  set({ angle: id, framing: UNFRAMED, view: null });
   remember();
+  clearTimeout(soon);
   if (get().phase === 'ready' && !get().previews[id]) void lookAround();
 }
 
@@ -298,7 +376,7 @@ export function chooseAngle(id: string): void {
 export function choosePose(pose: CardPose): void {
   if (!card?.opening || get().shot?.popup || get().shot?.pose === pose) return;
   const now = shotNow(card), shot: CardShot = now?.pose === pose ? now : { pose, fold: card.opening.fold };
-  set({ shot, previews: {} });
+  set({ shot, previews: {}, view: null });
   if (!anglesOf(shot).some((a) => a.id === get().angle)) set({ angle: ANGLES[0].id });
   studio?.pose(shot);
   if (get().phase === 'ready') void lookAround();
@@ -314,7 +392,7 @@ export function chooseCalendar(calendar: boolean): void {
 /** "Another shot": the camera is held differently, from everywhere (or as it was before). */
 export function anotherShot(step: 1 | -1 = 1): void {
   if (get().phase !== 'ready' || !card) return;
-  set({ take: Math.max(0, get().take + step), previews: {}, sketches: {} });
+  set({ take: Math.max(0, get().take + step), previews: {}, sketches: {}, view: null });
   void sketchAll(card);
   void lookAround();
 }
@@ -322,7 +400,7 @@ export function anotherShot(step: 1 | -1 = 1): void {
 /** The window will open like this (the Ray traced view asks for a better picture of what it shows). A photo on its way or just taken stays. */
 export function aimPhoto(angle: string, quality: QualityId): void {
   if (get().phase !== 'closed') return;
-  set({ angle, quality });
+  set({ angle, quality, framing: UNFRAMED });
   remember();
 }
 
@@ -331,17 +409,21 @@ export function chooseQuality(quality: QualityId): void {
   remember();
 }
 
-export function chooseThings(things: boolean): void {
-  set({ things, previews: {} });
+function anew(to: Partial<PhotoJob>): void {
+  set({ ...to, previews: {}, view: null });
+  keepWithin();
   remember();
   if (get().phase === 'ready') void lookAround();
 }
+export const chooseThings = (things: boolean): void => anew({ things });
+export const choosePerson = (person: PersonKind): void => anew({ person });
+export const chooseShadow = (shadow: number): void => anew({ shadow });
+export const chooseShape = (shape: Shape): void => {
+  set({ sketches: {} });
+  anew({ shape });
+};
 
-export function chooseWall(wall: boolean): void {
-  set({ wall, previews: {} });
-  remember();
-  if (get().phase === 'ready') void lookAround();
-}
+export const chooseWall = (wall: boolean): void => anew({ wall });
 
 export async function takePhoto(): Promise<void> {
   const p = card;
@@ -349,6 +431,7 @@ export async function takePhoto(): Promise<void> {
   const angle = angles()[0], q = QUALITIES.find((x) => x.id === get().quality)!;
   const size = sizeOf(p, angle, angle.clean ? q.long : Math.min(q.long, deviceOf(p).long));
   enough = false;
+  clearTimeout(soon);
   const guess = guessMs(q.id, get().speed, angle.clean ? undefined : deviceOf(p).long);
   set({ phase: 'taking', picture: null, note: null, scene: { ...NO_MASKS, words: wordsFor(p, angle.clean) }, progress: { share: 0, leftMs: guess } });
   // (the computer should not fall asleep over it; a browser that does not know this just goes on)
@@ -356,7 +439,8 @@ export async function takePhoto(): Promise<void> {
   let partly: unknown;
   try {
     await only(async (signal) => {
-      const picture = await again(async () => (await live(signal)).take(angle, { ...size, samples: q.samples, things: get().things, wall: get().wall, take: { n: get().take, words: wordsOn(p) } }, {
+      const { things, wall, take, person, shadow, framing } = get();
+      const picture = await again(async () => (await live(signal)).take(angle, { ...size, samples: q.samples, things, wall, take: { n: take, words: wordsOn(p) }, person, shadow, framing }, {
         signal,
         enough: () => enough,
         progress: (o) => {
@@ -420,10 +504,11 @@ export function leavePhoto(): void {
     return;
   }
   closeStudio();
-  if (phase !== 'done' && phase !== 'opening') set({ phase: 'closed', previews: {}, sketches: {}, picture: null });
+  clearTimeout(soon);
+  if (phase !== 'done' && phase !== 'opening') set({ phase: 'closed', previews: {}, sketches: {}, view: null, picture: null });
 }
 
 /** The finished picture was dealt with: the next time starts fresh. */
 export function putAway(): void {
-  if (get().phase === 'done') set({ phase: 'closed', previews: {}, sketches: {}, picture: null, note: null });
+  if (get().phase === 'done') set({ phase: 'closed', previews: {}, sketches: {}, view: null, picture: null, note: null });
 }
