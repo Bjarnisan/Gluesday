@@ -54,3 +54,20 @@ describe('sewing, version 2', () => {
     expect(print(buildSprite({ ...spec(1, 'back'), v: 2 }, 10))).not.toBe(print(buildSprite(spec(1, 'back'), 10)));
   });
 });
+
+describe('laced holes of new sewing', () => {
+  const v2 = (skill: number): CraftSpec => ({ ...spec(skill, 'back'), v: 2 });
+  it('sewing of version 2 saved without the mark is drawn the same to the last bit', () => {
+    expect([print(buildSprite(v2(0.1), 10)), print(buildSprite(v2(1), 10))]).toMatchInlineSnapshot(`
+      [
+        798149423,
+        3926258031,
+      ]
+    `);
+  });
+  it('new thread has the mark; a careless hand tears its holes, a sure one does not', () => {
+    expect(createCraftLayer('thread', 0, 0).holeV).toBe(2);
+    expect(print(buildSprite({ ...v2(0.1), holeV: 2 }, 10))).not.toBe(print(buildSprite(v2(0.1), 10)));
+    expect(print(buildSprite({ ...v2(1), holeV: 2 }, 10))).toBe(print(buildSprite(v2(1), 10)));
+  });
+});

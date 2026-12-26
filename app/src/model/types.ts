@@ -177,6 +177,8 @@ export interface GlueParams {
   pressingV?: 2;
   /** 'stitched' only: 2 = sewn flat, with thread as good as the hand (craftbox/stitches.ts). Set when Stitched is chosen; absent = as in 1.0.0. */
   sewV?: 2;
+  /** With sewV 2: a careless hand's holes are torn, laced holes (craftbox/thread.ts). Absent = needle holes, as before. */
+  holeV?: 2;
   /** Never stored: from the layer's drawV (model/look.ts). Absent = glitter-glue curl and slide on glossy paper drawn as in 1.0.0. */
   v?: 2;
   /** White and glitter glue still wet: opaque and glossy. Absent = dried (the default at every skill level). */
@@ -541,6 +543,8 @@ export interface GoldMend {
 export interface CraftLayer extends LayerBase {
   /** Needle and thread: 2 = sewn flat, with thread as good as the hand. Absent = as in 1.0.0. */
   sewV?: 2;
+  /** With sewV 2: torn, laced holes for a careless hand (craftbox/thread.ts). Absent = needle holes, as before. */
+  holeV?: 2;
   kind: 'craft';
   /** Layer version. */
   v: 1;
