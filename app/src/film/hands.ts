@@ -21,7 +21,7 @@ export interface AtWork {
   lift?: number;
   /** 0 = at its work .. 1 = out of the picture. */
   away?: number;
-  /** The paper it has hold of: the fingers go under it, the thumb over. */
+  /** The paper it has hold of: the thumb goes under it, the fingers over. */
   under?: readonly (readonly Pt[])[];
   /** Which way the fingers point: 0 = up, + = to the left (rad). Left out: as the arm of somebody who sits below comes. */
   turn?: number;
@@ -112,8 +112,7 @@ export async function filmHands(g: Ctx, project: Project, skill: number, mm: num
       }
       put(o.other ? 'other' : 'lead', o.away ?? 0, (away) => onScreen(() => {
         const p = { pose, at, away, lift: (o.lift ?? 2) * 0.5 * zoom, rot: 0, alpha: 1, touch: o.tips ? TIPS : undefined };
-        // (once it leaves, it has let go)
-        paint(g, { ...who, left }, room, p, 'under', away > (o.away ?? 0) ? undefined : outside);
+        paint(g, { ...who, left }, room, p, 'under', outside);
         paint(g, { ...who, left }, room, p, 'over');
       }));
     },

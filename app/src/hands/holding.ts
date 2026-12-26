@@ -4,7 +4,7 @@
  * the pages for a receiver use it too, with pictures of the hands (packed.ts, received.ts). In the program: over.ts.
  */
 import type { Pt } from '../motion/handMotion';
-import { armAt, awayPressed, COME_MS, GO_MS, outsideOf, SeeThrough, type Pose, type Room } from './room';
+import { awayPressed, COME_MS, GO_MS, outsideOf, SeeThrough, type Pose, type Room } from './room';
 import type { PoseId } from './shape';
 
 export type Which = 'lead' | 'other';
@@ -13,7 +13,7 @@ export interface Grab {
   /** Where the fingers have it, px. */
   at: Pt;
   pose?: PoseId;
-  /** To the middle or the far side of the paper it holds: the fingers go under it. Absent = the whole hand is seen. */
+  /** To the middle or the far side of the paper it holds: the thumb goes under it. Absent = the whole hand is seen. */
   into?: Pt;
   /** The arm comes from this side of the thing (px, any length), so that it does not lie over it. */
   out?: Pt;
@@ -26,7 +26,7 @@ export type PaintHand = (x: CanvasRenderingContext2D, left: boolean, room: Room,
 
 interface One { grab: Grab; since: number; letGo: number | null; seen: SeeThrough }
 
-/** The paper on the far side of an edge, as a piece no larger than the paper is and than fingers need. */
+/** The paper on the far side of an edge, as a piece no larger than the paper is and than a thumb needs. */
 export function beyond({ at, into }: Grab, size: number): Pt[][] {
   if (!into) return [];
   const l = Math.hypot(into[0], into[1]) || 1, x = into[0] / l, y = into[1] / l;
@@ -34,9 +34,6 @@ export function beyond({ at, into }: Grab, size: number): Pt[][] {
   const p = (along: number, across: number): Pt => [at[0] + x * along - y * across, at[1] + y * along + x * across];
   return [[p(-size * 0.05, -wide), p(-size * 0.05, wide), p(deep, wide), p(deep, -wide)]];
 }
-
-/** The paper lies between the person and its edge: the hand reaches over it and has the edge from above, so nothing of it is hidden. */
-export const reachesOver = ({ into }: Grab, back: Pt): boolean => !!into && (into[0] * back[0] + into[1] * back[1]) / (Math.hypot(into[0], into[1]) || 1) > 0.15;
 
 /** The way the fingers point when an arm comes from `out`: as far to the side as an arm goes, never from above. `left`: the hand it is. */
 export function turnFrom([x, y]: Pt, left: boolean): number {
@@ -101,7 +98,7 @@ export class Holding {
       const seen = grab.out ? { ...room, turn: turnFrom(grab.out, left) } : room;
       const p: Pose = { at: grab.at, pose: h.letGo === null || grab.pose === 'point' || grab.pose === 'tips' ? (grab.pose ?? 'pinch') : 'open', lift: 2 * room.dpr, rot: 0, away, alpha: grab.aimed ? h.seen.at(grab.at, now) : 1 };
       x.setTransform(1, 0, 0, 1, 0, 0);
-      this.paint(x, left, seen, p, 'under', h.letGo === null && grab.into && !reachesOver(grab, armAt(grab.at, seen, left).back) ? outsideOf(room, beyond(grab, 90 * room.mm)) : undefined);
+      this.paint(x, left, seen, p, 'under', h.letGo === null && grab.into ? outsideOf(room, beyond(grab, 90 * room.mm)) : undefined);
       this.paint(x, left, seen, p, 'over');
     }
     x.setTransform(1, 0, 0, 1, 0, 0);

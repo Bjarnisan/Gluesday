@@ -25,7 +25,7 @@ export interface Leaver {
   bar(which: 'pull' | 'second'): Pick<Bar, 'o' | 'L' | 'W' | 'angle'>;
 }
 
-/** Where a hand is, card mm. `over`: all of it lies over the paper (else the fingers are under it). */
+/** Where a hand is, card mm. `over`: all of it lies over the paper (else its thumb is under it, as it always is where it pinches an edge). */
 interface Hold { at: Pt; z: number; pose: PoseId; over?: boolean; touch?: Pt; /** The arm comes from this side (as Grab.out), as far as `turned` says (0..1). */ out?: Pt; turned?: number }
 /** One hand: from when it is there until it lets go, and what it does. */
 interface Work { other: boolean; from: number; until: number; at(t: number): Hold }
@@ -115,7 +115,7 @@ export function handle(q: Leaver, backOf: (at: Pt, other: boolean) => Pt, mmOfHa
   const two = apart(q, mmOfHand, left);
   if (two) return two;
   const p = q.plan, o = p.outcome, { removeMs, totalMs } = p.time, main = totalMs - (p.time.pullMs ?? 0);
-  // (fingers go under an edge on their own side; at the far side the whole hand lies over the paper)
+  // (a thumb goes under an edge on its own side; at the far side the whole hand lies over the paper)
   const ahead = (at: Pt, other: boolean): number => { const [bx, by] = backOf(p.centre, other); return (at[0] - p.centre[0]) * bx + (at[1] - p.centre[1]) * by; };
   // the hand on whose side the edge lies takes it, so that its arm does not go over the piece
   const at = o.removal === 'wipe' ? p.centre : edge(p, q.bar('pull'), 0).at, out: Pt = [at[0] - p.centre[0], at[1] - p.centre[1]];
@@ -202,12 +202,13 @@ export class LeaveHands {
     });
   }
 
-  /** `below`: the fingers that are under the paper, before it is drawn; else what lies over it. */
+  /** `below`: the thumbs that are under the paper, before it is drawn; else what lies over it. */
   draw(x: CanvasRenderingContext2D, room: Room, view: View, centre: Pt, t: number, below: boolean): void {
     for (const h of this.poses(t, view, centre, room.dpr)) {
       const who = { ...this.who, left: h.left }, own = h.out && h.turned ? armAt(h.pose.at, room, h.left).turn : 0;
       const seen = h.out && h.turned ? { ...room, turn: lerp(own, turnFrom(h.out, h.left), h.turned) } : room;
-      if (below === !h.over) paint(x, who, seen, h.pose, 'under');
+      const held = !h.over || h.pose.pose === 'pinch' || h.pose.pose === 'tips';
+      if (below === held) paint(x, who, seen, h.pose, 'under');
       if (!below) paint(x, who, seen, h.pose, 'over');
     }
   }

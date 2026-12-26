@@ -9225,6 +9225,13 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: a film of each animation with the switch on; pictures unchanged with it off.
 - Evidence so far: three example films (3143fb19). All 5 steps (branch team/hands): the switch and the card colour in the View menu, the crumple film, laying, dropping, sticking, taping and moving pieces, and the tools (pens, glue, glitter tube, needle, match, mug, snowflake), every way of taking a piece off, the broom, taking a piece back from the desk, the folded card, moving parts, the pop-up, the receiver's envelope and advent pages, and the making-of, music box and singing pet films. A piece is placed in about 1 second (owner, 22 Dec: "A little faster, about 1 second"). Second round (22 to 23 Dec): the hand glides behind the scissors on one side, small pieces are held with finger tips, doors are opened by one finger, the crank of the music box is reached without covering the comb, and the scenes of steps 4 and 5 were looked at left-handed and those of step 5 at 1024 wide (no button is under a hand). Third round (23 Dec): a sheet that is torn is held by its outer edges from both sides, so that the tear is seen, and finger and thumb go through the rings of the scissors in the making-of and singing pet films. Which hand does what, or why none: docs/HANDS.md. Tests: app/src/hands/__tests__, app/src/fx/__tests__/placeHands.test.ts, leaveHands.test.ts.
 
+**UI-NEW-1 · The thumb is under the hand** — *Built* · user
+
+- Where a hand holds something, the fingers and the back of the hand lie over it and the thumb under it and under the palm; the thumb is still seen at its base beside the palm. In the scissors the thumb stays in its ring, under the palm.
+- Source: the owner, 26 Dec, on the hands films: "The thumb needs to be under the hand. It looks weird with the thumb resting on top".
+- Check: pictures of every hold with the switch on, right and left hand, Weekend crafter and Daycare; `src/hands/__tests__/hands.test.ts` says for each pose which part lies over and which under.
+- Evidence: `hands/shape.ts`, `fold.ts` (the crumple film), `tools.ts` (what lies over a tool). Nothing about hands is saved in a card.
+
 ### Superseded in UI
 
 - **UI-50 · Flipped sliders renamed to neatness** (deduced) — superseded by UI-49. Was: Flipped messy-to-neat sliders get new names describing neatness. Source: work log 8 §3. Note: Superseded by U043 ('I prefered the name wonkeyness'): names kept, only direction flipped.

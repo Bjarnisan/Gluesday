@@ -23,9 +23,14 @@ scissors at the card's skill level. The code is in `app/src/hands/`.
 | `film/hands.ts` | Hands in the program's own films, picture by picture. |
 | `who.ts` | Whose hands they are, and loading them for another scene only when the switch is on. |
 
-Poses: **open** (closes round a thing), **flat** (smooths, presses down), **pinch** (fingers under, thumb over), **tips** (a small
-piece between the ends of thumb and forefinger), **point** (one finger), **grip** (round a tool), **snip** (forefinger and thumb in the
+Poses: **open** (closes round a thing), **flat** (smooths, presses down), **pinch** (fingers over, thumb under), **tips** (a small
+piece between the ends of forefinger and thumb), **point** (one finger), **grip** (round a tool), **snip** (forefinger and thumb in the
 rings of a pair of scissors). The leading hand is the right one, or the left one when the card says "I cut with my left hand".
+
+**What lies over what.** The hand is seen from above, palm down: the back of the hand and the fingers are over whatever is held, the
+thumb is under it and under the palm. It is seen where it would be, at its base beside the palm. A thin tool (pen, pencil, brush)
+lies over the palm with the end of the forefinger on it; a bottle, a tube and the hand brush lie under the whole hand. In the
+scissors the thumb goes through its own ring, under the palm.
 
 ## Rules
 

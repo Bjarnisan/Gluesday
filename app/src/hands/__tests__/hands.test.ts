@@ -8,6 +8,7 @@ import { armTo, awayAt, gripOf } from '../path';
 import { HAND_CARDS, HANDS_CARD_KEY, HANDS_KEY, handsWanted, setHandCard, setShowHands, useHands } from '../settings';
 import { distanceTo, JOINT, JOINT2, KNUCKLES, POSES, TOUCH, WRIST } from '../shape';
 import { snipAt } from '../snip';
+import { TOOLS } from '../tools';
 
 const less = vi.hoisted(() => ({ motion: false }));
 vi.mock('../../ui/kit/useExit', async (real) => ({ ...(await real<object>()), prefersReducedMotion: () => less.motion }));
@@ -55,6 +56,30 @@ describe('the cut-outs', () => {
       const [x, y] = TOUCH[pose as keyof typeof TOUCH];
       expect(Math.min(...cutouts.map((c) => distanceTo(c.limbs, x, y)))).toBeLessThan(6);
     }
+  });
+});
+
+describe('what lies over what is held, and what under it', () => {
+  // in the order they are drawn: what is held comes between those under it and those over it
+  const lies = Object.fromEntries(Object.entries(POSES).map(([pose, cutouts]) => [pose, cutouts.map((c) => `${c.arm ? 'hand' : 'thumb'} ${c.over ? 'over' : 'under'}`)]));
+
+  it('the back of the hand and the fingers are on top, a thumb of its own is under', () => {
+    const parted = ['thumb under', 'hand over'];
+    expect(lies).toEqual({ open: ['hand over'], flat: ['hand over'], pinch: parted, tips: parted, point: parted, grip: parted, snip: parted });
+  });
+
+  it('a thumb is seen beside the palm', () => {
+    for (const pose of ['pinch', 'tips', 'grip', 'point', 'snip'] as const) {
+      const [thumb, hand] = POSES[pose];
+      // (somewhere along it there is thumb well clear of the rest of the hand)
+      expect(thumb.limbs.some(([ax, ay, , , r]) => distanceTo(hand.limbs, ax - r * 0.8, ay) > 3), pose).toBe(true);
+    }
+  });
+
+  it('a tool lies over the thumb, and only part of the hand over the tool', () => {
+    for (const t of Object.values(TOOLS)) expect(POSES[t.pose][0].arm, t.pose).toBe(false);
+    // (a pen: the end of the forefinger alone; the palm is under it)
+    expect(distanceTo([TOOLS.felt.front], 0, -20)).toBeGreaterThan(0);
   });
 });
 
@@ -114,10 +139,10 @@ describe('folding', () => {
     expect(at(0)).toBeGreaterThan(50);
   });
 
-  it('a pinch has its fingers under the paper and its thumb over it', () => {
-    const [under, over] = pinchAt(cut(0, 'pinch'), { ...hold, high: () => 12, feel: new Feel(), tip: [0, 0] });
-    expect(placed(under[1], ...(TOUCH.pinch as Vec2))[2]).toBeLessThan(12);
-    expect(placed(over[1], ...(TOUCH.pinch as Vec2))[2]).toBeGreaterThan(12);
+  it('a pinch has its fingers over the paper and its thumb under it', () => {
+    const [thumb, fingers] = pinchAt(cut(1, 'pinch'), { ...hold, high: () => 12, feel: new Feel(), tip: [0, 0] });
+    expect(placed(thumb[1], ...(TOUCH.pinch as Vec2))[2]).toBeLessThan(12);
+    expect(placed(fingers[1], ...(TOUCH.pinch as Vec2))[2]).toBeGreaterThan(12);
   });
 
   it('the left hand is the right one mirrored, with its printed side up as well', () => {
