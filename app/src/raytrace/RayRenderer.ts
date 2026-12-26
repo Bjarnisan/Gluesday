@@ -57,8 +57,8 @@ import { takeTracer, tracerFor } from './photo/ready';
 import { RESTARTED } from './photo/take';
 import { aimByLamp, aimOf, evened, onPages, PAPER, WHITE_LAMP, whiteOnPages } from './photo/standingWhite';
 import { exposureOf, flatOf, intoTurn, keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw, shareOut, skyFlat, turned, turnOf, usualRoomLight, whiteAt, withRoomLight, type ShotLight } from './photo/light';
-import { addSecond, hazeIn, hazeOf, mainWay } from './photo/places/second';
-import { darker, LEFT, paperOf, takenIn, within } from './photo/places/limit';
+import { addSecond, byDay, hazeIn, hazeOf, mainWay } from './photo/places/second';
+import { darker, leftOf, mostDarker, paperOf, takenIn, within } from './photo/places/limit';
 import { masksOf, sheetTriangles } from './photo/redraw/keepMask';
 import { lying, SHADED, shaded, shadowSteps, standing } from './photo/places/shadow';
 import { colourWalls } from './photo/places/walls';
@@ -575,8 +575,9 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const lampWas = lamps.lamps[0] ? ([w / 2, h / 2, top].map((m, k) => lamps.lamps[0].center[k] - m) as V3) : lamps.suns[0]?.direction;
     let someone: Person | null = null;
     const faceOf = () => (sides ? standing(angle.lit ? sides.slice(2) : sides.slice(0, 2), body!.wide, input.project.canvas.heightPx * (25.4 / input.project.canvas.dpi), lamps) : { ...lying(w, h, sheet.mid), top: Math.max(0, ...(besides ?? []).map((q) => q[2])) });
-    // (near lamps, the bend of the card and its colour together: never one side darker than is allowed)
-    const paper = paperOf(input.project), bow = folded ? null : lies(input.project)?.z, takes = takenIn(paper, nightOf(lamps.key?.kind), exposureOf(lamps.key, input.project)), even = (warm: V3) => take && !angle.clean && !light.past && within(lamps, sheet, hazeOf(lamps, sheet.mid, warm), bow, paper, takes, dark, sheet.stands ? (angle.lit ? sides!.slice(2) : sides!.slice(0, 2)) : undefined, sheet.stands ? [body!.wide, input.project.canvas.heightPx * (25.4 / input.project.canvas.dpi)] : undefined);
+    // (near lamps, the bend of the card and its colour together: never one side darker than in a real photo; each shot has its own limit)
+    const limit = mostDarker(byDay(lamps), hash01(id, 'uneven', take?.n ?? 0));
+    const paper = paperOf(input.project), bow = folded ? null : lies(input.project)?.z, takes = takenIn(paper, nightOf(lamps.key?.kind), exposureOf(lamps.key, input.project)), even = (warm: V3) => take && !angle.clean && within(lamps, sheet, hazeOf(lamps, sheet.mid, warm), bow, paper, takes, dark, sheet.stands ? (angle.lit ? sides!.slice(2) : sides!.slice(0, 2)) : undefined, sheet.stands ? [body!.wide, input.project.canvas.heightPx * (25.4 / input.project.canvas.dpi)] : undefined, limit);
     if (who) {
       even([1, 1, 1]);
       const amount = size.shadow ?? 0.5, k = sizeFor(amount);
@@ -658,7 +659,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       if (things && !angle.clean) (await import('./photo/things')).addThings(rt, input.project, { w, h, top, mat, angle: angle.id, stands: body && { body, angle: angles[0], aspect: width > height ? 4 / 3 : 3 / 4 }, lamp: lampWas });
       let gain = 1;
       if (dark) {
-        const over = await this.gently(shadowSteps(lamps, faceOf(), hazeIn(lamps, warm), [own, ...angles.filter((a) => !a.clean && !!a.lit === !!angle.lit).map((a) => from(a, width > height ? 4 / 3 : 3 / 4))].map((x) => x.camera), (k) => hash01(id, 'shadow', take!.n, k), paper, sheet.stands || light.past ? undefined : (by) => darker(lamps, sheet, hazeIn(lamps, warm), bow, paper, takes, by) <= LEFT), rest);
+        const over = await this.gently(shadowSteps(lamps, faceOf(), hazeIn(lamps, warm), [own, ...angles.filter((a) => !a.clean && !!a.lit === !!angle.lit).map((a) => from(a, width > height ? 4 / 3 : 3 / 4))].map((x) => x.camera), (k) => hash01(id, 'shadow', take!.n, k), paper, sheet.stands ? undefined : (by) => darker(lamps, sheet, hazeIn(lamps, warm), bow, paper, takes, by) <= leftOf(limit)), rest);
         if (over) { rt.meshes.push(...over.body.put(rt.materials, 0, 0, 0, 0)); gain = over.gain; }
       }
       this.staged = null;
