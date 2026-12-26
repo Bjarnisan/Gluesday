@@ -3536,7 +3536,7 @@ function stretchedRot(m: Mat3): Float32Array {
 
 /** u_marginC: the albedo's flat margin fill (rgb, w = 1) or (0,0,0,0) when the margin shows the photo. */
 function marginUniform(
-  fill: 'source' | 'white' | 'paper' | undefined,
+  fill: Parameters<typeof marginFillRgb>[0],
   paperColor: string,
   paper: PaperType,
 ): [number, number, number, number] {

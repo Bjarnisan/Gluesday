@@ -23,6 +23,7 @@ import { sheetAlbedo, sheetRelief } from '../papermill/maps';
 import { applyHomePrint, homePrintKind } from './homePrint';
 import { applyWatercolourPrint, inkBleedScale } from './watercolour';
 import { stampCornerLifts } from './cornerLift';
+import { bleedSubject } from './marginBleed';
 import { applyMarks } from './marks/media';
 import { pressedLift } from '../glue/contact';
 import { buildGlueMap, glueOutsetMm, type GlueMapArgs } from '../glue/glueMap';
@@ -778,6 +779,7 @@ function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, o
   const keepInkAlpha = look.paper.clearFilm === true;
   if (!mcol) {
     if (keepInkAlpha) return data;
+    if (mode === 'subject' && src.fill.kind === 'image' && pxPerMm) bleedSubject(data, maskIn(src.mask, w, h, ox, oy), w, h, pxPerMm);
     // no margin fill: only the alpha channel (= the mask) is written
     const xa = Math.min(w, Math.max(0, -ox)), xb = Math.max(xa, Math.min(w, mw - ox));
     for (let y = 0; y < h; y++) {
@@ -892,6 +894,13 @@ export function drawFillBase(src: PieceSource, paper: PaperType, w: number, h: n
     }
   }
   return data;
+}
+
+/** The subject mask over the piece's texture rect; outside the mask's own picture there is none. */
+function maskIn(m: PieceSource['mask'], w: number, h: number, ox: number, oy: number): Uint8Array {
+  const out = new Uint8Array(w * h), x0 = Math.max(0, -ox), x1 = Math.min(w, m.width - ox);
+  if (x1 > x0) for (let y = Math.max(0, -oy); y < Math.min(h, m.height - oy); y++) out.set(m.data.subarray((y + oy) * m.width + x0 + ox, (y + oy) * m.width + x1 + ox), y * w + x0);
+  return out;
 }
 
 /** "White" margin: the paper's own white (warm/cool tinted) rather than pure #fff. */

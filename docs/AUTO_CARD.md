@@ -51,9 +51,18 @@ The card and the pieces are the same matte photo paper, printed equally well: ot
 Each lies exactly where it was in the photo; how crooked it is cut and glued is up to the skill. At high skill the pieces are therefore hard to see
 in the everyday view. A photo of the card shows their edges and shadows.
 
+**Cut close** (owner, 26 Dec 2026: "For the cut outs you need to replace the boarder and cut closer to the subjects"). SAM draws its outline on 256
+dots over the whole photo and runs 2 to 3 dots outside the subject; the helper now moves it to where the colours in the photo change
+(`refine.snap_to_picture`). Measured on 21 outlines in three photos, as how strong the photo's own edge is along the line: 146 as SAM draws it, 178 gone
+over once, 187 three times. A longer reach (2.5 dots instead of 1.5) hits a clear edge even better, but nibbles at hair in front of something
+equally dark. The scissors aim 0.2 mm inside that line instead of the style's 1 mm outside. Where they stray outside anyway, the
+paper shows the subject mirrored at its edge (margin fill 'subject', `app/src/build/marginBleed.ts`), never the room behind it. Averaged colours
+were tried first: a wide strip then looks like a brown smear.
+
 ## Known weak spots
 
-- Behind a cut-out the card still shows the same thing, as with two real prints. At Daycare a second tree top can stick out beside the first.
+- Behind a cut-out the card still shows the same thing, as with two real prints. At Daycare a second tree top, or half a second
+  face, can stick out beside the first: with the strip of background gone there is less paper to hide it.
 - Things seen through a window, or two chairs that overlap, are sometimes one part.
 - Without the AI helper the window says so and makes nothing.
 

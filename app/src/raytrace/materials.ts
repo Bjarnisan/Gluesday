@@ -111,7 +111,7 @@ function faceTexture(s: Sheet3D, pbr: PaperPbr, photo = false, shade = 1, pencil
   // a printed picture is what the ink lets through on this sheet's own colour, and black ink is never quite black
   const ink = !flat && pbr.print !== 'none' ? m.faceColor.map((c) => Uint8Array.from({ length: 256 }, (_, v) => enc(c * (pbr.inkFloor + (1 - pbr.inkFloor) * dec(v))))) : null;
   // (alpha = the drawn shape. A tear wanders outside it, and with no margin fill the print goes on there: so does its ink)
-  const runs = s.piece?.look.cut?.marginFill === 'source' && !s.piece.look.paper.clearFilm;
+  const fill = s.piece?.look.cut?.marginFill, runs = (fill === 'source' || fill === 'subject') && !s.piece!.look.paper.clearFilm;
   if (f || flat || ink || page || shade !== 1) {
     for (let i = 0; i < width * height; i++) {
       let r = flat ? plain[0] : data[4 * i], g = flat ? plain[1] : data[4 * i + 1], b = flat ? plain[2] : data[4 * i + 2];

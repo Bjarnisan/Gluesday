@@ -166,7 +166,7 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
     bladeSharpness: bladeSharpnessFor(ladder),
     rough,
     marginMm,
-    ...(marginMm > 0 && cut.marginFill !== 'source' ? { outsidePicture: outside } : {}),
+    ...(marginMm > 0 && cut.marginFill !== 'source' && cut.marginFill !== 'subject' ? { outsidePicture: outside } : {}),
     seed,
     rng: new Rng(seed),
     paper: getPaperType(src.look.paper.type),
