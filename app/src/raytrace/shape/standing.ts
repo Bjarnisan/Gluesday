@@ -236,7 +236,7 @@ export function* foldedCard(project: Project, given: Pages<RenderInput>, light: 
     scenes[page] = yield* new SceneBuilder().buildSteps(inputs[page], { light, photo: LIFE, flat: true });
   }
   const book: Book = { ...bookFrom(pagesOf((page) => inputs[page].project), project.opening!.fold, scenes, yield* panelOf(inputs.front.project), (p) => heights.get(p) ?? null, RUN_MM), fine: true }, shape = foldShape(inputs.front.project);
-  book.mark = foldMark(shape, book.fold, bookSize(book).Hc, book.t);
+  book.mark = foldMark(shape, book.fold, bookSize(book).Hc, book.t, !!project.softFold);
   for (const page of PAGE_IDS) {
     yield;
     const [card, ...rest] = scenes[page].sheets;

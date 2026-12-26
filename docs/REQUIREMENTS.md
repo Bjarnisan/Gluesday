@@ -11929,3 +11929,20 @@ Carried by: UI-124.
 - Measured beside one real child's card: green, grain under 1 mm 1.6 of 255 (real 1.9, before 1.1), lying one way 0.26 to 0.30 (real 0.30, before 0.04).
 - Weak: the everyday view and 3D paper still have the soft mottle; pink a little more streaked than the real one; bright orange and yellow stop short where the card gets less light than white (not the paper).
 - Test: `sheet/__tests__/folds.test.ts`, `raytrace/matter/__tests__/dyed.test.ts`.
+**RND-206 · The fold of an opened card is a soft valley in photos** - *Partly met* · stated
+
+- Cards made from now on (`softFold`): the two pages meet in a slightly rounded bend with shading on both sides and only a faint worn trace. Cards saved before keep their fold as it was.
+- Weak: a faint dotted pale edge still shows close up; the real one is smoother.
+- Test: `raytrace/shape/__tests__/foldMark.test.ts`.
+
+**CUT-221 · A felt pen line has a nearly smooth edge** - *Partly met* · stated
+
+- Drawn and written from now on (mark `e: 2`): fine feathers instead of a saw edge, darker where it begins, ends and turns, a little transparent. Drawings saved before are unchanged.
+- Weak: filling laid as perfectly parallel strokes still reads as even stripes. In the everyday view a drawing made straight on the card can show pale boxes that hide earlier strokes (seen with old drawings too).
+- Test: `build/marks/__tests__/feltEdge.test.ts`.
+
+**RND-207 · Pipe cleaners laid over each other throw no loose shadows** - *Partly met* · stated
+
+- In photos the upper one lies down among the lower one's hairs, which are pressed flat under it. This also changes photos of cards saved before, only where two pipe cleaners cross.
+- Weak: one small dash remains beside the hook of the candy cane.
+- Test: `raytrace/shape/__tests__/pipeOnPipe.test.ts`.

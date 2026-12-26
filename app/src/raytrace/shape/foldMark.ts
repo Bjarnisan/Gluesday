@@ -29,6 +29,11 @@ const GROOVE = 0.024, GROOVE_MM = 0.55, WANDER_MM = 0.35;
 const SWELL = 0.22, SWELL_MM = 0.6;
 /** One tuft and one crack at the most in so many mm of the fold. */
 const TUFT_MM = 0.8, CRACK_MM = 2.1;
+/** A tuft stands up here and there only: as many as may be, in a row down a standing card, they were a string of pale beads. */
+const TUFTS = 0.45;
+/** How much of the fold shows its broken fibres, at the least and more where it is worn: a faint trace that comes and goes (matter/crease.ts shows little of it
+ *  near a half), no line from end to end. */
+const TRACE = 0.49, TRACE_WORN = 0.24;
 /** Inside a fold the fibres are only crushed (matter/crease.ts: 0), outside they are torn (1). Opened again the inside is pulled apart too. */
 const PULLED = 0.8;
 
@@ -57,7 +62,7 @@ export function wornAt(shape: FoldShape, fold: FoldKind, long: number): (y: numb
 export const staysOpen = (shape: FoldShape, t: number): number => (0.05 + 0.115 * (0.55 * hash2(shape.seed & 0xffff, 5, 9091) + 0.45 * board(t))) * YIELD.stays(Math.PI);
 
 /** The real height of it, for the pages of a card `t` mm thick whose fold is `long` mm. */
-export function foldMark(shape: FoldShape, fold: FoldKind, long: number, t: number): FoldMark {
+export function foldMark(shape: FoldShape, fold: FoldKind, long: number, t: number, soft = false): FoldMark {
   const worn = wornAt(shape, fold, long), deep = Math.min(GROOVE, 0.3 * t), { seed } = shape, less = 0.35 + 0.65 * shape.wear, crude = less * (0.3 + 0.7 * board(t));
   const turn = (TURN_MM + TURN_PER_MM * t) * shape.width, bow = BOW * (0.5 + 0.5 * board(t));
   const line = (y: number): number => WANDER_MM * less * 2 * (fbm2D(y, 0, seed ^ 19, 24, 1) + 0.35 * fbm2D(y, 0, seed ^ 23, 8, 1));
@@ -66,7 +71,7 @@ export function foldMark(shape: FoldShape, fold: FoldKind, long: number, t: numb
     let z = 0;
     for (let k = Math.floor(y / TUFT_MM) - 1, e = k + 2; k <= e; k++) {
       const h = (n: number): number => hash2(k, n, seed ^ 401), y0 = (k + h(1)) * TUFT_MM;
-      if (h(0) > 1.3 * crude * worn(y0)) continue;
+      if (h(0) > (soft ? TUFTS : 1.3) * crude * worn(y0)) continue;
       const r = 0.08 + 0.08 * h(2), dx = (x - line(y0) - 0.9 * (h(3) - 0.5)) / r, dy = (y - y0) / (r * (1 + 1.6 * h(4)));
       z += (0.035 + 0.055 * h(5)) * Math.exp(-dx * dx - dy * dy);
     }
@@ -84,6 +89,7 @@ export function foldMark(shape: FoldShape, fold: FoldKind, long: number, t: numb
   };
   return {
     turn,
+    soft,
     inside(side, y, s) {
       if (s > 4 * SWELL_MM) return 0;
       const x = side ? s : -s;
@@ -135,7 +141,7 @@ export function foldCreases(b: Book, page: PageId, shape: FoldShape, more = 1): 
   const { W, H } = b, width = Math.max(2, Math.ceil(W / TEXEL_MM)), height = Math.max(2, Math.ceil(H / TEXEL_MM)), data = new Uint8Array(4 * width * height), worn = wornAt(shape, b.fold, bookSize(b).Hc), broken = YIELD.broken(Math.PI);
   for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
     const [x, y] = onPaper(b, page, ((i + 0.5) * W) / width, (-(j + 0.5) * H) / height), d = runOut(b, page, x, y, b.crease), o = 4 * (j * width + i), red = clamp((RED_MM[1] - Math.abs(d)) / (RED_MM[1] - RED_MM[0]));
-    data[o] = red ? Math.round(255 * red * Math.min(1, more * broken * (0.62 + 0.38 * worn(alongFold(b, page, x, y))))) : 0;
+    data[o] = red ? Math.round(255 * red * Math.min(1, more * broken * ((b.mark?.soft ? TRACE : 0.62) + (b.mark?.soft ? TRACE_WORN : 0.38) * worn(alongFold(b, page, x, y))))) : 0;
     data[o + 1] = Math.round(255 * PULLED);
     data[o + 3] = Math.min(255, Math.max(0, Math.round(127.5 + (127.5 * d) / FAR_MM)));
   }

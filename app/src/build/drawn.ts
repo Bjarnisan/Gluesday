@@ -10,7 +10,7 @@ import { hashSeed } from '../util/random';
 import { unpackStroke, type StoredStroke } from './drawing';
 import { inkOffThread } from './inkClient';
 import { onRidges, overlapping, soaked, split, waxResist } from './inkMix';
-import { penDepth, soaking } from './marks/media';
+import { penDepth, soaking, soakingFine } from './marks/media';
 import type { InkResult } from './inkRun';
 import type { BuiltPiece, SourceContext } from './types';
 import { paperUnder } from './written';
@@ -100,7 +100,7 @@ export async function buildDrawn(project: Project, layer: TextLayer, strokes: St
     if (below.length || wet.length) {
       own = { ...ink, rgba: ink.rgba.slice(), map: ink.map.slice() };
       for (const b of below) (under === 'crayon' ? waxResist : onRidges)(own, b.ink, pxPerMm);
-      const less = wet.length ? soaking(penDepth(unpackStroke(stroke).color)) : 0;
+      const less = wet.length ? (stroke.e === 2 ? soakingFine : soaking)(penDepth(unpackStroke(stroke).color)) : 0;
       for (const b of wet) soaked(own, b.ink, less);
     }
     const on = stroke.on ?? [];
