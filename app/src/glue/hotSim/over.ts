@@ -388,8 +388,8 @@ export function overGroup(job: OverJob): PressedGroup {
   const height = settle(into.thick, into.carry, G, into.hang, w, h, cell, job.paper && footOf(job.paper, G, job.ox, job.oy, w, h, cell)), base = into.carry, top = new Float32Array(n);
   for (let k = 0; k < n; k++) if (!(height[k] > 0)) base[k] = G[k];
   const { parts } = job;
-  // (pieces laid on it: the squeeze film when the glue was laid slowly, a quick stand-in before)
-  const pressed = job.above && pressOver(w, h, cell, job.ox, job.oy, height, base, G, job.above, parts.every((p) => p.shape.by === 'slow'), job.paper);
+  // (pieces laid on it)
+  const pressed = job.above && pressOver(w, h, cell, job.ox, job.oy, height, base, G, job.above, job.paper);
   for (let k = 0; k < n; k++) { volumeOut += height[k]; top[k] = base[k] + height[k]; }
   /** A bubble or a thread under a piece is under paper. */
   const open = (x: number, y: number): boolean => { const i = Math.floor(x / cell), j = Math.floor(y / cell); return !pressed || i < 0 || j < 0 || i >= w || j >= h || !pressed.under.mask[j * w + i]; };

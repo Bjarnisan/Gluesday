@@ -14,7 +14,7 @@ const PTS: [number, number][] = [[10, 15], [70, 15]];
 /** A line of 60 mm along y = 15 over the pieces `below`, with the pieces `above` laid on it. */
 function lay(below: PressPiece[], above: PressPiece[] = [], skill = 0.5, by: 'quick' | 'slow' = 'quick') {
   const { job, ox, oy } = strokeJob(PTS, 4, skill, 7), shape = by === 'slow' ? solveStrokeSlow(job) : solveStrokeQuick(job);
-  const j: OverJob = { over: true, parts: [{ shape, x: ox + shape.x0, y: oy + shape.y0 }], strokes: [{ pts: PTS, widthMm: 4, skill }], pieces: below, ox: 0, oy: 0, wMm: 84, hMm: 30, ...(above.length ? { above: { pieces: above, skill, seed: 3 } } : {}) };
+  const j: OverJob = { over: true, parts: [{ shape, x: ox + shape.x0, y: oy + shape.y0 }], strokes: [{ pts: PTS, widthMm: 4, skill }], pieces: below, ox: 0, oy: 0, wMm: 84, hMm: 30, ...(above.length ? { above: { pieces: above, skill, seed: 3, slow: by === 'slow' } } : {}) };
   const g = overGroup(j), o = g.over!, T = g.part.shape.height, n = T.length;
   const k = (x: number, y = 15): number => Math.floor(y / o.cell) * o.w + Math.floor(x / o.cell);
   return { g, o, T, n, k };

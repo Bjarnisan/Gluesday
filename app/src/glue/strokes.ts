@@ -833,7 +833,7 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     };
     let g: PressedGroup | undefined;
     late = false;
-    if (look!.sim === 'photo') g = overGroup(overJob(ask, ask.jobs.map((j) => photoShape(j))));
+    if (look!.sim === 'photo') g = overGroup(overJob(bridged ? { ...ask, above: { ...ask.above!, slow: true } } : ask, ask.jobs.map((j) => photoShape(j))));
     else {
       let h = 2166136261;
       const mix = (v: number): void => { h = Math.imul(h ^ Math.round(v * 100), 16777619); };
@@ -847,9 +847,11 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
         const shapes = ask.jobs.map((j) => slowShape(j));
         return shapes.every((s): s is StrokeShape => !!s) ? overJob(ask, shapes) : null;
       };
+      /** The job in the background and a photo press with the squeeze film; what is shown at once does not wait for it. */
+      const film = (j: OverJob | null): OverJob | null => (j?.above ? { ...j, above: { ...j.above, slow: true } } : j);
       const seen = look!.owner && `${look!.owner}|${look!.sim}`, which = `${own}|${minX}|${minY}`;
       if (look!.owner) {
-        settleLayer(look!.owner, ask.jobs, { key, make: fine });
+        settleLayer(look!.owner, ask.jobs, { key, make: () => film(fine()) });
         calls.set(`${look!.owner}|${look!.sim}|${pxPerMm}`, { keys: [key], again: () => buildHotLayerMap(list, pxPerMm, layerSeed, skill, given, { ...look!, end: 'to' }) });
         if (calls.size > CALLS_KEPT) calls.delete(calls.keys().next().value!);
         g = pressedLive(key, look!.end, look!.owner);

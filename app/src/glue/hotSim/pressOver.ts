@@ -21,7 +21,7 @@ import { gluedOn, meetAt, type MeetOn } from './meet';
 import { pressPiece } from './press';
 import { rollSection, type PressedGroup } from './pressed';
 
-export interface PiecesOn { pieces: PressPiece[]; skill: number; seed: number }
+export interface PiecesOn { pieces: PressPiece[]; skill: number; seed: number; /** The squeeze film (seconds of work: the job in the background, and a photo); else the quick stand-in. */ slow?: boolean }
 
 /** Room (mm) round a piece that the press looks at, as pressed.ts. */
 const ROOM = 6;
@@ -115,10 +115,10 @@ function roll(w: number, h: number, cell: number, add: Float32Array, solid: Floa
 
 /**
  * `thick`, `base`, `ground`: the group as over.ts laid it (w x h cells of `cell` mm, mm over the bare card), with the corner
- * at ox, oy in the pieces' millimetres. Changes `thick` and, under the pieces, `base`. `slow`: the squeeze film (press.ts).
+ * at ox, oy in the pieces' millimetres. Changes `thick` and, under the pieces, `base`.
  */
-export function pressOver(w: number, h: number, cell: number, ox: number, oy: number, thick: Float32Array, base: Float32Array, ground: Float32Array, on: PiecesOn, slow: boolean, paper?: MeetOn): Pick<PressedGroup, 'under' | 'rests' | 'onTop' | 'spared'> {
-  const n = w * h, covered = new Uint8Array(n), gap = new Float32Array(n), a = cell * cell;
+export function pressOver(w: number, h: number, cell: number, ox: number, oy: number, thick: Float32Array, base: Float32Array, ground: Float32Array, on: PiecesOn, paper?: MeetOn): Pick<PressedGroup, 'under' | 'rests' | 'onTop' | 'spared'> {
+  const slow = !!on.slow, n = w * h, covered = new Uint8Array(n), gap = new Float32Array(n), a = cell * cell;
   let spared = 0;
   const rests = on.pieces.map((piece, at): PressedGroup['rests'][number] => {
     let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
