@@ -80,12 +80,24 @@ Only the holes are used from its picture, with the colours brought back to the p
 | **0.6 megapixels, 2 steps** | **2.4 s** | as good: used |
 | SDXL-Lightning, 1.05 megapixels, 4 steps | 2.2 to 3.2 s | knows nothing of the photo: outlines stay, things are made up |
 
-Six pieces in four layers take about 12 s, and the generator's first start 30 s more. The window starts on it as soon as the choice of pieces has
+Six pieces in four layers take about 12 s. The window starts on it as soon as the choice of pieces has
 stood still for 1.2 s, so it is often done before the button is pressed. Without a graphics card the holes are closed with the colours round them
 (under a second a layer): nearly all of that is covered again, and the pieces still lie on each other.
 
 The generator stays ready on the graphics card after a card is made. It steps aside when the next photo is looked at (`manager.step_aside`): with both
 there the card is full, and finding the parts took 40 s instead of 3.
+
+**The first card after a start** (owner, 26 Dec 2026: "I think under a minute is preferable and add a progress bar if possible") took a bit over a minute,
+because the generator had to be read from disk first: 36 to 52 s. Half of that was its text reader (8 of 16 GB), and the words for this job are always the
+same. What the reader makes of them is now kept in a small file beside the models (`models/.prompts`), so it is read once ever. The rest is read while the
+parts are being found (`/api/peel/ready`, called when the window opens). Measured from picking the photo to the finished card, the button pressed at once,
+RTX 3080, six pieces, a newly started helper each time: 56 s the very first time, then 40, 33 and 31 s.
+
+**The bar** (`app/src/parts/progress.tsx`): while looking it goes through four steps by the clock; while the photo is taken apart the helper says which layer it is
+at (`/api/peel/progress`). It never goes back and never stands at the end before it is done.
+
+**Two models must not be built at the same moment.** The libraries switch a setting of the whole program while they build one, and the other came out
+empty and stayed so until the helper was started again. `vram.build_lock` lets only one be built at a time; reading from disk may still overlap.
 
 ## The pieces
 

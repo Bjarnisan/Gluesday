@@ -34,6 +34,9 @@ import { nearestOnRing } from './snips';
 import { safetyNet } from './net';
 import { knifeCutPiece, slipCalm } from './knife';
 import { snipSmallHoles } from './snipHoles';
+import { offSquareRing } from './offSquare';
+import { straightSnips } from './handSnips';
+import { lumpMm, roughLine } from './roughLine';
 import { tornCut } from './torn';
 import { burnedCut } from './burned';
 import { foldedCut } from './folded';
@@ -151,6 +154,18 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
     if (tool === 'knife' && cut.v === 2) rp.unevenMm *= slipCalm(ladder);
     ({ rings: lineRings, outside } = idealRegion(src, pxPerMm, { marginMm, seed, params: rp, bounds: sb }));
   }
+  // a hand does not cut a square corner (cut/offSquare.ts). Lettering has its own unevenness, a laser is exact, and a photo cut close
+  // to its subject by a practised hand keeps the subject's own corners
+  if (cut.handCut && !src.lettering && tool !== 'laser' && !(cut.marginFill === 'subject' && ladder >= 0.5)) {
+    lineRings = lineRings.map((r, i) => offSquareRing(r, pxPerMm, marginMm, ladder, hashSeed(seed, i)));
+    if (plan) plan = { ...plan, rings: plan.rings.map((R, i) => ({ ...R, pts: lineRings[i], arcMm: arcsMm(lineRings[i], pxPerMm) })) };
+  }
+  // the upper half of the Roughness slider, for the hands that barely showed it: a burnt or bladed line goes in and out in
+  // lumps (cut/roughLine.ts). Scissors and tearing answer the slider by themselves, a laser not at all
+  if (cut.handCut && !src.lettering && tool !== 'scissors' && tool !== 'laser' && tool !== 'torn') {
+    const swing = lumpMm(rough, ladder) * (cut.marginFill === 'subject' && ladder >= 0.5 ? 0.3 : 1);
+    if (swing > 0) lineRings = lineRings.map((r, i) => roughLine(r, pxPerMm, swing, hashSeed(seed, i)));
+  }
   const t1 = now();
   lastCutTimings.region = t1 - t0;
   if (!lineRings.length) return emptyCut();
@@ -218,11 +233,23 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
   if (tool === 'burned' || tool === 'torn') dropCrossingHoles(res, pxPerMm);
   if (tool !== 'scissors') settleSlits(res);
   safetyNet(res, lineRings, tool, ladder, marginMm, pxPerMm);
+  // the scissors leave straight snips, and here and there a stretch of the rough first cut (cut/handSnips.ts)
+  if (cut.handCut && tool === 'scissors' && !src.lettering) {
+    const close = cut.marginFill === 'subject' && ladder >= 0.5;
+    res.rings = res.rings.map((r, i) => straightSnips(r, { pxPerMm, ladder, seed: hashSeed(seed, i), close }));
+  }
   if (tool === 'scissors' || tool === 'pinking' || tool === 'deckle') handlingCreases(res, ctx);
   if (tool === 'scissors' && cut.v === 2 && !src.lettering) snipSmallHoles(res, lineRings, src.outline, pxPerMm, seed, ladder);
   res.meta = { skill: ladder, ladder, r: skill, seed: seed % 100000, ...(res.meta ?? {}) };
   lastCutTimings.tool = now() - t1;
   return res;
+}
+
+/** Arc length (mm) of a ring from its first point, at every point. */
+function arcsMm(pts: Ring, pxPerMm: number): Float64Array {
+  const out = new Float64Array(pts.length);
+  for (let i = 1; i < pts.length; i++) out[i] = out[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) / pxPerMm;
+  return out;
 }
 
 /**

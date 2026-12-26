@@ -1,7 +1,7 @@
 /** The card's shapes as small pictures, in the card's own proportions, the most used first (CUT-190). A radio group: arrows, Home, End. */
 import { useMemo, useRef } from 'react';
 import { stampEdge } from '../../cut/cardOutline';
-import { CARD_SHAPE_KINDS, CARD_SHAPE_NAMES, CARD_SHAPE_VERSION, drawnShape, type CardShape } from '../../model/cardShapes';
+import { CARD_SHAPE_KINDS, CARD_SHAPE_NAMES, CARD_SHAPE_VERSION, STAMP_HOLE_USUAL, drawnShape, type CardShape } from '../../model/cardShapes';
 import { Rng } from '../../util/random';
 import type { ShapeChoice } from './ops';
 import './cardShape.css';
@@ -18,7 +18,7 @@ export function shapePath(kind: ShapeChoice, w: number, h: number, own?: CardSha
   // (as if the card were 22 mm: then the punched holes are few enough to be seen)
   const mm = Math.min(W, H) / 22;
   const drawn = drawnShape(kind === 'own' ? own ?? SOMEONES : { v: CARD_SHAPE_VERSION, kind: kind === 'rect' ? 'stamp' : kind }, W, H, kind === 'rounded' ? mm * 3 : mm * 5);
-  const rings = kind === 'stamp' ? [stampEdge(W, H, mm, 1, new Rng(1))] : drawn.rings;
+  const rings = kind === 'stamp' ? [stampEdge(W, H, mm, 1, new Rng(1), undefined, STAMP_HOLE_USUAL)] : drawn.rings;
   const n = (v: number) => Math.round(v * 100) / 100;
   const paths = rings.map((r) => `M${r.map(([x, y]) => `${n(x + x0)} ${n(y + y0)}`).join('L')}Z`);
   for (const { x, y, r } of drawn.punched) paths.push(`M${n(x + x0 - r)} ${n(y + y0)}a${n(r)} ${n(r)} 0 1 0 ${n(2 * r)} 0a${n(r)} ${n(r)} 0 1 0 ${n(-2 * r)} 0Z`);

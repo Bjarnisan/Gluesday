@@ -10,6 +10,8 @@ import { groupIndex } from './groups';
 import type { Background, Layer, Project, Vec2 } from './types';
 
 export const CARD_SHAPE_VERSION = 1;
+/** The hole size of a new stamp edge: holes and teeth in the proportion of a real stamp's perforation. */
+export const STAMP_HOLE_USUAL = 0.5;
 
 /** Without `rect`: that is a card without a shape. The most used first (the order of the pictures one chooses from). */
 export const CARD_SHAPE_KINDS = ['rounded', 'circle', 'heart', 'star', 'tree', 'bauble', 'house', 'tag', 'stamp', 'oval'] as const;
@@ -23,6 +25,8 @@ export interface CardShape {
   aspect?: number;
   /** 'own' only, a line drawn on the card: where its box lies, in shares of the card (x, y, w, h). Absent = as large as fits. */
   box?: [number, number, number, number];
+  /** 'stamp' only: how large the punched holes are, 0..1 (STAMP_HOLE_USUAL for a new card). Absent = the small holes of cards made before the choice. */
+  hole?: number;
   /** Never saved, only on a page taken out of a card that opens (pageProject): how it is folded, and which of its pages this is. */
   leaf?: Leaf;
 }
@@ -216,7 +220,11 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 export function normalizeShape(raw: unknown): CardShape | undefined {
   const o = raw as Partial<CardShape> | null;
   if (!o || typeof o !== 'object' || o.v !== CARD_SHAPE_VERSION) return undefined;
-  if (o.kind !== 'own') return (CARD_SHAPE_KINDS as readonly unknown[]).includes(o.kind) ? { v: CARD_SHAPE_VERSION, kind: o.kind as CardShapeKind } : undefined;
+  if (o.kind !== 'own') {
+    if (!(CARD_SHAPE_KINDS as readonly unknown[]).includes(o.kind)) return undefined;
+    const hole = o.kind === 'stamp' && num(o.hole) ? { hole: Math.min(1, Math.max(0, o.hole)) } : {};
+    return { v: CARD_SHAPE_VERSION, kind: o.kind as CardShapeKind, ...hole };
+  }
   if (!Array.isArray(o.ring) || o.ring.length < 3 || o.ring.length > MAX_POINTS) return undefined;
   if (!o.ring.every((p) => Array.isArray(p) && num(p[0]) && num(p[1]) && p[0] >= -0.001 && p[1] >= -0.001 && p[0] <= 1.001 && p[1] <= 1.001)) return undefined;
   if (!num(o.aspect) || o.aspect < 0.05 || o.aspect > 20) return undefined;

@@ -34,7 +34,7 @@ ctx.onmessage = (e) => {
     }
     if (press) {
       // (pieces pressed onto a layer's slow shapes, pressed.ts)
-      ctx.postMessage({ id, pressed: pressGroup(press.parts, press.pieces, press.ox, press.oy, press.wMm, press.hMm, press.skill, press.seed, press.join) });
+      ctx.postMessage({ id, pressed: pressGroup(press.parts, press.pieces, press.ox, press.oy, press.wMm, press.hMm, press.skill, press.seed, press.join, press.paper) });
       return;
     }
     const shape = slow ? solveStrokeSlow(job!, (t) => ctx.postMessage({ id, t })) : solveStrokeQuick(job!);

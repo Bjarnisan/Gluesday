@@ -109,7 +109,7 @@ A low level is a clumsy hand, never a poor drawing.
 - **Few choices, good defaults:** "as little choice as possible. Just good defaults depending on theme and skill level picked". The right end of a slider is more of what its title says.
 - **Plain words:** "Write the question out" was chosen over short names.
 - **Limits must not get in the way:** "I think it's too strict. It really hinders complicated cards with a lot going on in them". But: "We still want to optimize the application though".
-- **Slow only where it is worth it:** "ray tracing being slow is acceptable", while selecting in a photo was "too slow for any decent user experience". A quick version while working and the good one after it.
+- **Slow only where it is worth it:** "ray tracing being slow is acceptable", while selecting in a photo was "too slow for any decent user experience". A quick version while working and the good one after it. A wait of up to a minute is accepted when it shows how far it is: "I think under a minute is preferable and add a progress bar if possible".
 - **No surprises:** a card that ends as a download stays "marked as not saved".
 - **New things are choices, often off at first:** hands, things on the table, sounds only in films.
 
@@ -160,6 +160,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - Every edge equally sharp, one even light and one even colour are signs of a computer. So are pure black and pure white.
 - Shadows on coloured paper keep the colour of the paper. They do not go black.
 - More computing does not help. More samples, more bounces and finer meshes changed nothing one sees. Materials, shape and light did.
+- **Two safety limits in a row flatten everything.** Each kept uneven light within its bounds, and together they took nearly all of it away (26 Dec). A sheet's light falls by 11 % by day and 20 % by lamp in the middle photo; one photo in ten reaches 28 and 43 %. The shadow beside a lifted piece is 2.1 mm wide (0.8 to 3.7) and keeps 19 % of the light; ours was 0.9 to 1.6 mm. A standing card looks real when one page shades the other.
 - **A shadow is known by its outline.** A real 3D model gives a right shadow, but a hand or phone seen from its narrow side is only a dark strip (26 Dec, our own renders). The lamp has to stand where the known outline falls on the card. A soft lamp of about 5 degrees wipes out fingers held 30 cm up; 1 to 2 degrees leaves them a shape. In one real snapshot the shadow came in from the near edge and took about a quarter of the light (by eye, one photo, so not sure).
 - **Look for faces in a shadow.** Two small light gaps between fingers and phone became eyes, and the shadow a robot (26 Dec, our own renders). In a real grip the flesh of the hand fills them. Measure the holes in the outline from many light directions; no single picture shows them all.
 - **A head and shoulders are wider than a picture of one card.** Close by they are only a round dark shape; with the camera further back one sees who it is (26 Dec, our own renders).
@@ -206,6 +207,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 ### 3.4 Edges
 
 - **Scissors:** a cut is a row of clean strokes with small turns between. A child's circle has 16 to 22 corners. Ours had 27 to 40 small wobbles, now 16 to 22. There is no dark line on the lit side.
+- **Scissors, more** (26 Dec): rectangles cut by hand are several degrees off square (one real photo). A bit left standing must taper to nothing at one end; the same step at both ends reads as a fault of the program (our own pictures). Holes of a stamp's edge are as wide as the teeth between them or wider (two real photos).
 - **Torn:** the white strip goes from nothing to about 3 mm within a few centimetres. Fibres stand out past the edge, bare in one stretch and furry in the next. The shadow opens and closes. Blind viewers named two signs of ours: a white rim that is too even, and a shadow that follows the edge too evenly.
 - **Border round a cut-out:** from nothing to wide on one piece, straight across narrow notches. An even border looks like a printed sticker.
 - **Burnt:** a black line of 0.2 to 0.7 mm that comes and goes, then 0.3 to 1 mm of brown. Edge raggedness 0.2 to 0.3 mm. Char is 1.7 to 5.5 % as bright as the paper, not pure black. Where glued paper burns, both edges nearly meet. On coloured paper it goes black, brown, then the paper's colour, never grey. A grey rim of ours came from the
@@ -228,6 +230,8 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - Judge shine in a room with something to mirror. In an empty grey room any glue looks dull.
 - Squeezed-out glue is one round roll that touches both papers all the way, not a flat skirt.
 - Under a cut edge it climbs a little and unevenly.
+- **The rim, measured again** (26 Dec, a few video frames and photos on kraft, chipboard and cardboard, fairly sure): a broken line of about 0.2 mm, 0.55 to 0.7 as bright as the paper; ours was 0.5 mm wide and nearly black. Away from the lamp a thin bright line just inside it (one video, less sure). That line must come and go: even all along it looks drawn on. Through clear glue kraft is 1.15 to 1.3 times brighter in red and a little darker in blue. A soft shadow of 2 to 3 mm beside it is still missing in ours.
+- When the quick shape and the slow one differ, look first at where the glue lands. Most of the difference at Daycare was place, not shape (26 Dec, ours).
 - A dried glue stick is nearly clear, and mostly seen as shine in low light. (No real picture of it yet.)
 
 ### 3.6 Thread and wool
@@ -322,6 +326,7 @@ the relatives in the same round.
 - Test with the barest card as well as the full one. Drawing on an empty card was wrong with every pen, and nobody saw it because every test card had a cut piece on it, which happened to leave things right (26 Dec).
 - **What is covered may be made quickly.** What an image generator paints under a piece is hardly seen, so its quickest setting (2.4 s) did as well as the good one (7.7 s). Spend the time where people look (26 Dec).
 - **An image generator does what the picture shows, not what the words say.** "Remove every person" took too many, and a blurred hole gave fog; painting what must go in one loud colour worked at once. A gap in the shape of a person is filled with a person when another one sits beside it, so take them all out together (26 Dec).
+- **Before making something faster, look at what it loads and why.** Half of a minute's wait was a part whose answer is always the same. And whatever starts earlier now runs beside something else: try it from a fresh start several times, not once (26 Dec: the first run was fine, the second broke).
 
 ### 5.3 From a note to a fix
 

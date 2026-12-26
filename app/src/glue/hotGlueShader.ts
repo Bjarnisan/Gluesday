@@ -33,7 +33,7 @@ ${ENV_SAMPLE}
 /** What the glossy bead mirrors: the baked room (skybox, windows, lamps, fairy lights) when there is one, else the plain room. */
 uniform sampler2D u_char;      // the card's burn marks (burn/charTex.ts): R = how brown
 uniform vec4 u_charRect;       // x0, y0, width, height in canvas px; width 0 = none
-uniform vec2 u_meet;           // glue that takes up its paper (hotSim/meet.ts): x = 1 if it does, y = how much the paper drinks
+uniform vec2 u_meet;           // glue that takes up its paper (hotSim/meet.ts): x = 1 if it does (2: its foot goes by it everywhere, and the map's R says how much the paper drinks there), y = how much the paper drinks
 #ifdef HG_OVER
 /**
  * Glue that runs over the edges of pieces (hotSim/over.ts; a program of its own, only made when a card has such glue): the
@@ -194,7 +194,18 @@ void main() {
   gcol = max(gcol - wash * 0.55 * onDark, vec3(0.0));
   // on white card a thin grey line is what is left of the edge
   gcol *= 1.0 - 0.1 * onWhite * (1.0 - ss(0.0, 0.45, D));
-  if (u_meet.x > 0.5) {
+  if (u_meet.x > 1.5) {
+    // (photos and video of set glue on kraft, chipboard and cardboard: the glue runs out clear, so the thin rim shows the paper as it is;
+    // right at the outline a line of about 0.2 mm where the fibres are soaked, half to two thirds as bright, broken and uneven, hardly
+    // there on a coated sheet; and just inside it, away from the lamp, a thin bright one, light thrown down by the far flank)
+    float drinks = m.r, uneven = vn(pmm * 0.85 + u_seed * 1.3), broken = 0.55 + 0.6 * vn(pmm * 0.6 + 11.0);
+    float wide = max(0.09 + 0.09 * drinks * uneven, 0.7 / tpmm);
+    gcol = mix(gcol, C * vec3(1.0, 0.985, 0.93), 0.8 * (1.0 - ss(0.15, 0.85, D)));
+    gcol *= mix(vec3(1.0), vec3(0.9, 0.86, 0.76), drinks * (1.0 - ss(0.12, 0.3 + 0.9 * uneven, D)));
+    float dark = (D - 0.55 * wide) / wide, caught = (D - 0.44) / 0.2, patchy = 0.25 + 0.75 * ss(0.3, 0.7, vn(pmm * 0.4 + 23.0));
+    gcol *= 1.0 - (0.25 + 0.25 * drinks) * broken * exp(-dark * dark);
+    gcol += C * 0.45 * patchy * (1.0 - sh) * exp(-caught * caught) * ss(0.1, 0.8, dot(gdir, ldir));
+  } else if (u_meet.x > 0.5) {
     // (as in photos of set glue on board: where the thin rim soaked the fibres it is darker and warmer, wider here than
     // there; and a narrow dark line runs where the steep foot meets the paper, plainest away from the lamp, broken)
     float wide = vn(pmm * 0.8 + u_seed * 1.3);

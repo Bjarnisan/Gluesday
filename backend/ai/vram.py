@@ -38,6 +38,10 @@ def device() -> torch.device:
     return torch.device("cuda" if cuda_ok() else "cpu")
 
 
+#: Held while a model is built. The libraries switch settings of the whole program for that moment (parameters without memory):
+#: a second model built beside it came out empty, and stayed so until the helper was started again.
+build_lock = threading.RLock()
+
 _hi_stream = None
 _hi_lock = threading.Lock()
 
@@ -69,6 +73,7 @@ class Managed:
     ram_gb = 1.0          # CPU RAM taken when parked on CPU
     gpu_capable = True
     shadowed = False      # True if a RAM copy is kept while on the GPU (generators)
+    builds_itself = False  # True if _load takes build_lock by itself, only for the short part that needs it
     # Park on the CPU after this many idle seconds (None = stay). The browser's WebGL canvas shares the GPU:
     # a 5 GB generator idling on it pushes the app's textures into slow shared memory.
     idle_park_s: float | None = None
@@ -280,7 +285,7 @@ class VramManager:
             t0 = time.time()
             m.loading = True
             try:
-                with m.lock:
+                with m.lock, (contextlib.nullcontext() if m.builds_itself else build_lock):
                     m._load()
             except Exception as e:
                 m.error = f"{type(e).__name__}: {e}"

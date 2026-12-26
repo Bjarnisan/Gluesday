@@ -5,8 +5,10 @@ import { pictureRect, framingOf } from '../../model/cardFraming';
 import { CUT_TOOLS } from '../../model/cutTools';
 import type { AssetMeta } from '../../model/types';
 import { plainName } from '../find';
+import { LOOKING } from '../find';
 import { placedAsInPhoto } from '../makeCard';
 import { backToFront } from '../order';
+import { APART, apartStep, TOGETHER, within } from '../progress';
 import { rankParts, startCount, type PhotoPart, type Pick } from '../score';
 
 const W = 160, H = 120;
@@ -121,6 +123,25 @@ describe('the order they are glued in', () => {
     const all = [maskOf([0, 0, 60, 60]), maskOf([50, 50, 120, 110]), maskOf([40, 20, 90, 70]), maskOf([130, 5, 150, 20]), new Uint8Array(W * H)];
     expect([...order(all)].sort()).toEqual([0, 1, 2, 3, 4]);
     expect(order([])).toEqual([]);
+  });
+});
+
+describe('the progress bar', () => {
+  it('the steps of looking follow on each other, and none runs past its end', () => {
+    const s = Object.values(LOOKING);
+    expect(s[0].from).toBe(0);
+    s.slice(1).forEach((x, i) => expect(x.from).toBe(s[i].to));
+    for (const x of s) {
+      expect(within(x, 0)).toBeCloseTo(x.from, 9);
+      expect(within(x, x.seconds)).toBeGreaterThan(within(x, x.seconds / 2));
+      expect(within(x, 600)).toBeLessThanOrEqual(x.to);
+    }
+    expect(s[s.length - 1].to).toBeLessThan(1);
+  });
+  it('says which layer it is at, and leaves room for putting the card together', () => {
+    expect(apartStep({ share: 0.5, what: 'layer', layer: 2, of: 4 })).toEqual({ share: APART / 2, text: 'Drawing what is behind the pieces: layer 2 of 4' });
+    expect(apartStep({ share: 0.1, what: 'loading', layer: 0, of: 4 }).text).toBe('Starting the picture generator');
+    expect(apartStep({ share: 1, what: 'layer', layer: 4, of: 4 }).share).toBe(TOGETHER.from);
   });
 });
 

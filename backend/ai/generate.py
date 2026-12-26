@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import contextlib
 import gc
+import hashlib
 import itertools
 import logging
 import os
@@ -30,14 +31,16 @@ import re
 import threading
 import time
 from collections import OrderedDict
+from pathlib import Path
 
 import numpy as np
 import torch
 from PIL import Image
 
 from . import hub
+from .config import MODELS, MODELS_DIR
 from .offload import Shadow
-from .vram import Managed, cuda_ok, manager
+from .vram import Managed, build_lock, cuda_ok, manager
 
 log = logging.getLogger("ccc.generate")
 
@@ -318,14 +321,19 @@ class Flux2Klein(Managed):
     (diffusers layerwise casting; prompt embeddings stay within cos 0.9997 of bf16, images indistinguishable).
     Transformer + VAE stay on the GPU while active; the text encoder only visits the GPU for prompts that are
     not in the prompt cache - layer by layer when VRAM is short (see encode()); if even that does not fit,
-    the transformer is swapped out meanwhile (free, it has a CPU shadow copy)."""
+    the transformer is swapped out meanwhile (free, it has a CPU shadow copy).
+
+    The text encoder is half of what is read from disk (8 of 16 GB). It is read only for a prompt nobody has the numbers of:
+    those of a prompt that is always the same (`keep`) are kept in a small file beside the models."""
 
     name = "flux2_klein"
+    builds_itself = True  # (reading it takes 10 to 20 s: the small models do not wait for that)
     title = "FLUX.2 [klein] 4B distilled (Black Forest Labs, Apache-2.0)"
     priority = 10
     shadowed = True
     weights_gb = 4.0
-    ram_gb = 7.5
+    ram_gb = 4.1  # (TEXT_GB more once the text encoder is there)
+    TEXT_GB = 3.4
     idle_park_s = GEN_IDLE_S
 
     def __init__(self) -> None:
@@ -333,14 +341,54 @@ class Flux2Klein(Managed):
         self.pipe = None
         self.prompts = _PromptCache()
         self.sh: dict[str, Shadow] = {}
+        self.te_rest: Shadow | None = None
+        self.te_layers: list[Shadow] = []
+        self._te_modules: list = []
+        self._text_lock = threading.Lock()
+
+    @staticmethod
+    def _own(mod) -> None:
+        """The few tensors left in bf16 (norms, embeddings) are views of the memory-mapped safetensors files and
+        would keep the whole bf16 mappings (7+ GB) committed: give them their own storage."""
+        for t in itertools.chain(mod.parameters(), mod.buffers()):
+            if t.dtype != torch.float8_e4m3fn:
+                t.data = t.data.clone()
 
     def _load(self) -> None:
         from diffusers import Flux2KleinPipeline
-        from diffusers.hooks import apply_layerwise_casting
 
         path = hub.model_path("flux2_klein")
-        pipe = Flux2KleinPipeline.from_pretrained(str(path), dtype=torch.bfloat16, use_safetensors=True)
-        te = pipe.text_encoder
+        with build_lock:
+            pipe = Flux2KleinPipeline.from_pretrained(str(path), dtype=torch.bfloat16, use_safetensors=True, text_encoder=None)
+        pipe.transformer.enable_layerwise_casting(storage_dtype=torch.float8_e4m3fn, compute_dtype=torch.bfloat16)
+        self._own(pipe.transformer)
+        pipe.vae.tile_latent_min_size = 64
+        pipe.vae.tile_sample_min_size = 512
+        pipe.set_progress_bar_config(disable=True)
+        self.sh = {k: Shadow(getattr(pipe, k)) for k in ("transformer", "vae")}
+        self.pipe = pipe
+        gc.collect()
+
+    def load_text(self) -> None:
+        """Reads the text encoder too (about 10 s), if it is not there yet."""
+        with self._text_lock:
+            if self.te_rest is not None:
+                return
+            t0 = time.time()
+            self._load_text()
+            self.ram_gb = type(self).ram_gb + self.TEXT_GB
+            log.info("loaded the text encoder of %s in %.1fs", self.name, time.time() - t0)
+        with manager.lock:
+            manager._trim_ram(keep=self)
+
+    def _load_text(self) -> None:
+        import transformers
+        from diffusers.hooks import apply_layerwise_casting
+
+        pipe, path = self.pipe, hub.model_path("flux2_klein")
+        kind = getattr(transformers, type(pipe).load_config(str(path))["text_encoder"][1])
+        with build_lock:
+            te = kind.from_pretrained(str(path / "text_encoder"), dtype=torch.bfloat16, use_safetensors=True).eval()
         # FLUX.2 only reads hidden_states[9, 18, 27]: hidden_states[k] is the *input* of layer k, so layers
         # 0..27 are needed and layers 28+ (8 of 36) are dead weight -> drop them (-1.6 GB).
         keep = max(TE_LAYERS_USED) + 1
@@ -352,33 +400,23 @@ class Flux2Klein(Managed):
                 inner.config.num_hidden_layers = keep
             if getattr(te.config, "layer_types", None):
                 te.config.layer_types = te.config.layer_types[:keep]
-        pipe.transformer.enable_layerwise_casting(storage_dtype=torch.float8_e4m3fn, compute_dtype=torch.bfloat16)
         # embed_tokens is tied to lm_head (Embedding lookups cannot read fp8) and norms stay in bf16
         apply_layerwise_casting(te, storage_dtype=torch.float8_e4m3fn, compute_dtype=torch.bfloat16,
                                 skip_modules_pattern=("embed_tokens", "norm", "lm_head"))
-        # The few tensors left in bf16 (norms, embeddings) are views of the memory-mapped safetensors files and
-        # would keep the whole bf16 mappings (7+ GB) committed: give them their own storage.
-        for mod in (pipe.transformer, te):
-            for t in itertools.chain(mod.parameters(), mod.buffers()):
-                if t.dtype != torch.float8_e4m3fn:
-                    t.data = t.data.clone()
-        pipe.vae.tile_latent_min_size = 64
-        pipe.vae.tile_sample_min_size = 512
-        pipe.set_progress_bar_config(disable=True)
-        self.sh = {k: Shadow(getattr(pipe, k)) for k in ("transformer", "vae")}
-        # Text encoder: streamed through the GPU one decoder layer at a time (see encode()).
+        self._own(te)
+        # streamed through the GPU one decoder layer at a time (see encode()).
         layers = inner.layers
         prefix = "model.layers." if inner is not te else "layers."
-        self.te_rest = Shadow(te, skip=(prefix,))      # embeddings (tied lm_head), final norm, rotary
         self.te_layers = [Shadow(layer) for layer in layers]
         self._te_modules = list(layers)
-        self.pipe = pipe
+        pipe.text_encoder = te
+        self.te_rest = Shadow(te, skip=(prefix,))      # embeddings (tied lm_head), final norm, rotary
         gc.collect()
 
     def _to(self, dev: torch.device) -> None:
         self.sh["transformer"].to(dev)
         self.sh["vae"].to(dev)
-        if dev.type == "cpu" and self.pipe is not None:
+        if dev.type == "cpu" and self.te_rest is not None:
             self.te_rest.to(dev)
             for s in self.te_layers:
                 s.to(dev)
@@ -389,16 +427,55 @@ class Flux2Klein(Managed):
         self.te_rest = None
         self.te_layers = []
         self._te_modules = []
+        self.ram_gb = type(self).ram_gb
         self.prompts = _PromptCache()
 
-    def encode(self, prompt: str) -> torch.Tensor:
-        """Prompt embeddings (cached). The 3.6 GB text encoder is never on the GPU as a whole: the embedding
+    @staticmethod
+    def _kept(prompt: str) -> Path:
+        key = hashlib.sha256(f"{MODELS['flux2_klein'].revision} {TE_LAYERS_USED} {prompt}".encode()).hexdigest()[:24]
+        return MODELS_DIR / ".prompts" / f"{key}.safetensors"
+
+    def knows(self, prompt: str) -> bool:
+        """Whether this prompt needs no text encoder."""
+        return self.prompts.get(prompt) is not None or self._kept(prompt).is_file()
+
+    def _read_kept(self, prompt: str) -> torch.Tensor | None:
+        from safetensors.torch import load_file
+
+        f = self._kept(prompt)
+        try:
+            # (a copy: the file itself is not held open, so it can be written anew)
+            pe = load_file(str(f))["embeds"].clone() if f.is_file() else None
+            return pe if pe is not None and pe.ndim == 3 and pe.dtype == torch.bfloat16 and bool(pe.isfinite().all()) else None
+        except Exception as e:  # noqa: BLE001  (a damaged file: made anew)
+            log.warning("the kept prompt %s cannot be read: %s", f.name, e)
+            return None
+
+    def _keep(self, prompt: str, pe: torch.Tensor) -> None:
+        from safetensors.torch import save_file
+
+        f = self._kept(prompt)
+        part = f.with_suffix(f".{os.getpid()}.part")
+        try:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            save_file({"embeds": pe.contiguous()}, str(part))
+            os.replace(part, f)
+        except OSError as e:  # (a full or read-only disk: it works without, only slower)
+            log.warning("the prompt could not be kept: %s", e)
+            with contextlib.suppress(OSError):
+                part.unlink(missing_ok=True)
+
+    def encode(self, prompt: str, keep: bool = False) -> torch.Tensor:
+        """Prompt embeddings (cached; `keep`: on disk too, for a prompt that is always the same). The 3.6 GB text encoder is never on the GPU as a whole: the embedding
         table (0.8 GB) visits for the encode and the 28 decoder layers (~0.1 GB each in fp8) are copied in and
         dropped again one by one by forward hooks - the same 3.6 GB of PCIe traffic as moving it at once, but
         peak VRAM ~1.2 GB instead of ~3.9 GB, so nothing else (SAM, BiRefNet) has to be evicted for it."""
         hit = self.prompts.get(prompt)
+        if hit is None and keep and (hit := self._read_kept(prompt)) is not None:
+            self.prompts.put(prompt, hit)
         if hit is not None:
             return hit.to("cuda")
+        self.load_text()
         whole = self.te_rest.gb + sum(s.gb for s in self.te_layers) + 0.6
         # whole encoder at once when it fits without evicting anything (0.6 s), else streamed (1.0 s)
         stream = manager.free_gb() < whole + manager.safety_gb
@@ -432,6 +509,8 @@ class Flux2Klein(Managed):
             if swapped:
                 self.sh["transformer"].to("cuda")
         self.prompts.put(prompt, pe.cpu())
+        if keep:
+            self._keep(prompt, pe.cpu())
         return pe
 
     def run(self, prompt: str, width: int, height: int, seed: int, steps: int = 4,

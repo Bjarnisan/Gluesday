@@ -4,20 +4,21 @@
  * Nothing changes until "Make the card"; closing stops the work.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { errorMessage, isAbort } from '../ai/client';
+import { errorMessage, isAbort, peelReady } from '../ai/client';
 import { DEFAULT_PHOTO_LONG_SIDE_MM } from '../model/photoCard';
 import { formatSkill, SKILL_END_NAMES, SKILL_LADDER, SKILL_WORDS } from '../model/skill';
 import { useStore } from '../state/store';
 import { CUT_TOOLS } from '../model/cutTools';
 import type { CutToolId } from '../model/types';
 import { CUT_ICON, CUT_SHORT } from '../ui/panels/cutToolLooks';
-import { Button, ChoiceChips, Dialog, DialogCloseButton, Slider, Spinner } from '../ui/kit';
+import { Button, ChoiceChips, Dialog, DialogCloseButton, Slider } from '../ui/kit';
 import { LevelScope } from '../ui/level/LevelScope';
 import { Setting } from '../ui/level/Setting';
-import { findParts, type Found, type FoundPart } from './find';
+import { findParts, LOOKING, type Found, type FoundPart } from './find';
 import { takeApart, type Apart } from './apart';
 import { makeCard, START_TOOL } from './makeCard';
 import { gluedInOrder } from './order';
+import { ApartBar, StepBar, type Step } from './progress';
 import { pendingPhotoParts, startPhotoParts } from './start';
 import './photoParts.css';
 
@@ -163,12 +164,17 @@ export default function PhotoPartsDialog() {
   const [skill, setSkill] = useState<number>(START_SKILL);
   const [tool, setTool] = useState<CutToolId>(START_TOOL);
   const [making, setMaking] = useState(false);
+  const [step, setStep] = useState<Step>(LOOKING.photo);
+  /** The photo is being taken apart, or that is done and the card is being made; null: neither. */
+  const [busy, setBusy] = useState<'apart' | 'together' | null>(null);
+  // (loaded while the parts are looked for and chosen: without the helper that says so by itself)
+  useEffect(() => void peelReady().catch(() => undefined), []);
   useEffect(() => {
     if (!file) return;
     const stop = new AbortController();
     setFound(null);
     setProblem(null);
-    findParts(file, { signal: stop.signal, longMm: DEFAULT_PHOTO_LONG_SIDE_MM }).then(
+    findParts(file, { signal: stop.signal, longMm: DEFAULT_PHOTO_LONG_SIDE_MM, onStep: (s) => !stop.signal.aborted && setStep(s) }).then(
       (f) => {
         if (stop.signal.aborted) return;
         setByHand(new Map());
@@ -194,7 +200,10 @@ export default function PhotoPartsDialog() {
       apart.current?.stop.abort();
       const stop = new AbortController();
       // (the card can be made without: the reason is in the log)
-      apart.current = { chosen: parts, stop, done: takeApart(f, parts, stop.signal).catch(() => null) };
+      const mine = { chosen: parts, stop, done: takeApart(f, parts, stop.signal).catch(() => null) };
+      apart.current = mine;
+      setBusy('apart');
+      void mine.done.then(() => apart.current === mine && setBusy((b) => (b === 'apart' ? null : b)));
     }
     return apart.current!.done;
   };
@@ -208,11 +217,14 @@ export default function PhotoPartsDialog() {
     if (!found || making) return;
     setMaking(true);
     try {
-      await makeCard(found, chosen, skill, DEFAULT_PHOTO_LONG_SIDE_MM, await apartFor(found, chosen), tool);
+      const taken = await apartFor(found, chosen);
+      setBusy('together');
+      await makeCard(found, chosen, skill, DEFAULT_PHOTO_LONG_SIDE_MM, taken, tool);
     } catch (e) {
       setProblem(errorMessage(e));
     } finally {
       setMaking(false);
+      setBusy(null);
     }
   };
   const offered = found ? [...found.parts, ...found.rest.filter((p) => byHand.has(p))] : [];
@@ -230,7 +242,7 @@ export default function PhotoPartsDialog() {
           </Button>
           <DialogCloseButton variant="plain">Cancel</DialogCloseButton>
           <Button variant="primary" icon="scissors" size="lg" disabled={!chosen.length || making} onClick={() => void make()}>
-            {making ? 'Taking the photo apart…' : 'Make the card'}
+            {making ? 'Making the card…' : 'Make the card'}
           </Button>
         </>
       }
@@ -242,13 +254,14 @@ export default function PhotoPartsDialog() {
             <Button onClick={() => setAgain(again + 1)}>Try again</Button>
           </div>
         ) : !found ? (
-          <div className="pps-note" role="status">
-            <Spinner /> Looking for things to cut out… The first photo takes a little longer.
+          <div className="pps-note">
+            <StepBar step={step} />
           </div>
         ) : (
           <div className="pps">
             <div className="pps-main">
               <Preview found={found} chosen={chosen} onToggle={toggle} />
+              {busy && <ApartBar together={busy === 'together'} />}
             </div>
             <div className="pps-side">
               {found.parts.length ? (

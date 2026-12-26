@@ -475,6 +475,21 @@ def peel_run(image: UploadFile = File(...), masks: list[UploadFile] = File(...),
         _fail(ex)
 
 
+@app.post("/api/peel/ready", dependencies=[Depends(_need_ai)])
+def peel_ready():
+    """A photo is going to be taken apart soon: what that needs is loaded meanwhile."""
+    from ai import peel
+
+    return {"loading": peel.ready()}
+
+
+@app.get("/api/peel/progress", dependencies=[Depends(_need_ai)])
+def peel_progress():
+    from ai import peel
+
+    return peel.progress()
+
+
 @app.post("/api/redraw", dependencies=[Depends(_need_ai)])
 def redraw_run(image: UploadFile = File(...), how: str = Form("alone"), noise: float = Form(0.45),
                seed: int | None = Form(None), words: str = Form("")):
@@ -665,6 +680,8 @@ def _warmup() -> None:
         for q in ("fast", "quality"):
             if (q in pre or "all" in pre) and gen.available(q):
                 manager.ensure_loaded(gen.fast if q == "fast" else gen.quality)
+        if gen.available("quality"):
+            from diffusers import Flux2KleinPipeline  # noqa: F401  (up to 20 s the first time after Windows starts)
         if torch.cuda.is_available():
             torch.cuda.empty_cache()  # warm-up activations: ~2 GB of cache the browser can use instead
         log.info("warm-up done: %s", manager.stats())

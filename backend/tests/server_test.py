@@ -267,7 +267,7 @@ for key, spec in config.MODELS.items():
     check(f"{key}: no weights but .safetensors", [a for a in loose if a not in ("scheduler/*", "tokenizer/*", "tokenizer_2/*")] == [], str(loose))
 src = "".join((config.BACKEND_DIR / "ai" / f).read_text(encoding="utf-8") for f in ("generate.py", "matting.py", "segment.py"))
 loads = [ln for ln in src.replace("(\n", "(").splitlines() if ".from_pretrained(" in ln and "Processor" not in ln]
-check("every model is loaded from .safetensors", len(loads) == 6 and all("use_safetensors=True" in ln for ln in loads), str(loads))
+check("every model is loaded from .safetensors", len(loads) == 7 and all("use_safetensors=True" in ln for ln in loads), str(loads))
 
 print("-- Python packages")
 lines = lambda f: [ln.split("#")[0].strip() for ln in (config.BACKEND_DIR / f).read_text(encoding="utf-8").splitlines() if ln.split("#")[0].strip() and not ln.startswith("--")]
