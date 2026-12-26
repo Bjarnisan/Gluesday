@@ -155,6 +155,10 @@ function hand(name: string, at: (p: P) => V3, g: Grip, elbow: V3, look: Look, cu
     // (the skin between thumb and forefinger)
     { name: `${name} web`, look: skinOf, rings: closed(along([thumb[1], mix(thumb[1], knuckles[0], 0.5), knuckles[0]], [[10, 8], [13, 7], [9, 8]], sub(wrist, hub))) },
   ];
+  // the flesh inside the fingers, pressed to the edge of what is held: without it light came through on both sides of the phone, and its shadow had two eyes
+  const inner = fingers.slice(1).map((f) => add(mix(f[0], f[1], 0.5), unit(sub(f[2], f[1])), 7));
+  const first = add(inner[0], unit(sub(inner[0], inner[1])), 8), last = add(inner[3], unit(sub(inner[3], inner[2])), 6);
+  out.push({ name: `${name} palm inside`, look: skinOf, rings: closed(along([first, ...inner.slice(1, 3), last], [[15, 7], [16, 7], [16, 7], [14, 7]], sub(fingers[2][2], fingers[2][1])), 0.7) });
   fingers.forEach((f, i) => {
     const wide = (i ? FINGER : THUMB).map(([a, b]): [number, number] => [a * OF[i], b * OF[i]]);
     // a knuckle in the middle of each part makes the joints show

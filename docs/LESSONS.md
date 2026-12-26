@@ -160,6 +160,8 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - Shadows on coloured paper keep the colour of the paper. They do not go black.
 - More computing does not help. More samples, more bounces and finer meshes changed nothing one sees. Materials, shape and light did.
 - **A shadow is known by its outline.** A real 3D model gives a right shadow, but a hand or phone seen from its narrow side is only a dark strip (26 Dec, our own renders). The lamp has to stand where the known outline falls on the card. A soft lamp of about 5 degrees wipes out fingers held 30 cm up; 1 to 2 degrees leaves them a shape. In one real snapshot the shadow came in from the near edge and took about a quarter of the light (by eye, one photo, so not sure).
+- **Look for faces in a shadow.** Two small light gaps between fingers and phone became eyes, and the shadow a robot (26 Dec, our own renders). In a real grip the flesh of the hand fills them. Measure the holes in the outline from many light directions; no single picture shows them all.
+- **A head and shoulders are wider than a picture of one card.** Close by they are only a round dark shape; with the camera further back one sees who it is (26 Dec, our own renders).
 
 ### 3.2 Colour
 

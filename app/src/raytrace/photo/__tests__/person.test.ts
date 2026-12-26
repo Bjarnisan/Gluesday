@@ -149,4 +149,36 @@ describe('the shadow of whoever takes it', () => {
       expect(got[3], why).toBeLessThanOrEqual(MOST_COVERED + 0.13);
     }
   });
+
+  // (the two gaps between fingers and phone let light through: the shadow had two eyes)
+  it('lets no light through between the hands and what they hold', () => {
+    const tilt = Math.PI / 3, eye: V3 = [0, 330 * Math.cos(tilt), 330 * Math.sin(tilt)], N = 160, MM = 3;
+    for (const [held, upright] of [['phone', true], ['phone', false], ['compact', false]] as const) for (const high of [45, 60, 74]) {
+      const camera: RtCamera = { eye, forward: [0, -Math.cos(tilt), -Math.sin(tilt)], right: [0.36, 0, 0], down: [0, 0.36 * Math.sin(tilt), -0.36 * Math.cos(tilt)] };
+      const p = pose({ camera, held, upright, whole: false, card: { mid: [0, 0, 0], reach: 90 }, id: 'p_test' }), h = (high * Math.PI) / 180;
+      // the shadow on the table, on a net of 3 mm round the middle of what is held
+      const flat = (q: ArrayLike<number>, i = 0): [number, number] => [q[i], q[i + 1] - (q[i + 2] * Math.cos(h)) / Math.sin(h)], mid = flat(p.slabs[0].c), dark = new Uint8Array(N * N);
+      for (const { positions: q, indices } of meshOf(p, 24).put([], 0, 0, 0, 0)) for (let k = 0; k < indices.length; k += 3) {
+        const [a, b, c] = [0, 1, 2].map((n) => flat(q, 3 * indices[k + n]).map((v, m) => (v - mid[m]) / MM + N / 2)), size = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+        if (Math.abs(size) < 1e-9) continue;
+        for (let y = Math.max(0, Math.ceil(Math.min(a[1], b[1], c[1]))); y <= Math.min(N - 1, Math.max(a[1], b[1], c[1])); y++) for (let x = Math.max(0, Math.ceil(Math.min(a[0], b[0], c[0]))); x <= Math.min(N - 1, Math.max(a[0], b[0], c[0])); x++) {
+          const u = ((x - a[0]) * (c[1] - a[1]) - (y - a[1]) * (c[0] - a[0])) / size, v = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / size;
+          if (u >= 0 && v >= 0 && u + v <= 1) dark[y * N + x] = 1;
+        }
+      }
+      // all light that is reached from the edge of the net; what is left is a hole
+      const todo: number[] = [];
+      for (let i = 0; i < N; i++) todo.push(i, (N - 1) * N + i, i * N, i * N + N - 1);
+      while (todo.length) {
+        const i = todo.pop()!;
+        if (dark[i]) continue;
+        dark[i] = 2;
+        if (i % N) todo.push(i - 1);
+        if (i % N < N - 1) todo.push(i + 1);
+        if (i >= N) todo.push(i - N);
+        if (i < N * (N - 1)) todo.push(i + N);
+      }
+      expect(dark.filter((v) => !v).length * MM * MM, `${held} ${upright ? 'upright' : 'on its side'}, light from ${high} degrees: holes, mm2`).toBeLessThan(90);
+    }
+  });
 });
