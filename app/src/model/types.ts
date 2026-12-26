@@ -143,6 +143,8 @@ export interface PaperParams {
   evenness?: number;
   /** 0..1 how badly a home printer printed the picture on it (build/homePrint.ts: bands, pale ink, inks beside each other); from the maker's skill (model/materials.ts), undefined = 0. */
   printFaults?: number;
+  /** Never stored: from the card's mark printedAs (model/look.ts). Absent = a picture on uncoated paper keeps the screen's colours, as before. */
+  homeInk?: true;
   /** Watercolour paper only (slider Water): how much water it is painted with, 0..1 (0 = a crisp print, undefined / 0.5 = the designed look, 1 = twice as much). */
   inkBleed?: number;
   /** EXPERIMENT (exp/crayon): hand-drawn crayon / felt-tip / pencil / paint strokes (build/marks). */
@@ -1195,6 +1197,8 @@ export interface Project {
   foldedAs?: 1;
   /** A card made since a piece nobody has crumpled is wrinkled less at the low skills (model/materials.ts wrinkleEased). Absent = as before. */
   easedAs?: 1;
+  /** Cards made since pictures on uncoated paper have only a home printer's colours (build/homeInk.ts). */
+  printedAs?: 1;
   /** A card made since the fold of an opened card is a soft valley with only a faint worn trace (raytrace/shape/foldMark.ts). Absent = its fold looks as it did. */
   softFold?: 1;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
