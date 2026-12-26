@@ -28,6 +28,8 @@ Owner, 26 Dec 15:35: "Are you working on all the in progress items". No: nothing
 
 The hands (owner, on the review page, 26 Dec 16:48, about "Hands that make the card"): "The thumb needs to be under the hand. It looks [weird] with the thumb [resting] on top". Every hold where a thumb lies over the paper or the thing held (pinch, grip, tips; `app/src/hands/shape.ts`, `fold.ts`, `received.ts`): fingers on top, thumb underneath, as a hand held palm down looks from above. Next in line, for the first free agent. "The picture generator makes our photo more real": good.
 
+Standing order (owner, 26 Dec about 23:45, going to bed): "keep picking up backlog items while I sleep". The computer is full with ten jobs, so one new item starts each time one ends. Order: (1) burnt holes in the home and print-shop files, the punched dot that falls on the desk, and the bent rim of holes in 3D paper; (2) folds of crumpled paper that throw their own shadow, and ridges less pale; (3) quick hot glue at Daycare like the slow one, dots and dabs too (GLU-164); (4) moving a stuck piece: see beforehand what it costs (DOC-079 to 139); (5) the 2 second stop when 3D paper opens right after start (NFR-096); (6) how much time cutting, tearing and glue flow take, for the question about Rust; (7) the card maker (SKL-01 to 27). When tonight's realism work is in: the same six cards again and a new blind test. Nothing that needs the owner's yes is started.
+
 ## Running now
 
 | Branch | Part |
