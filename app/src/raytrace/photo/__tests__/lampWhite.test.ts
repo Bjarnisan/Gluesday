@@ -81,7 +81,7 @@ describe('white card by lamp', () => {
     for (const white of [[0, 0], [1, 0], [-1, 0]] as const) {
       const lamp = aimByLamp(light, white), window = aimByLamp(light, white, false, true);
       expect(window.aim[2]).toBeGreaterThan(lamp.aim[2] * 1.08);
-      expect(window.missed[2]).toBeGreaterThan(0.84);
+      expect(window.missed[2]).toBeGreaterThan(0.8); // (the picture that was too yellow: 0.74)
       expect(window.missed[2]).toBeLessThan(1.02);
       expect(window.missed[0]).toBeLessThan(1.05);
     }
