@@ -191,7 +191,7 @@ gsPale = mix(diffuseColor.rgb, vec3(1.0), 0.45);
 diffuseColor.rgb *= mix(${GG.between}, 1.0, gsMirror);
 // flakes on the flank away from the lamp mirror the dark part of the room
 diffuseColor.rgb *= mix(0.3, 0.85, gsRamp(-0.55, 0.15, dot(normalize(vUp).xy, normalize(gdKey.xy + vec2(1e-5)))));
-diffuseColor.a *= gsRamp(0.0, 0.1, vGlue.y) * mix(${GG.cover[1]}, ${GG.cover[0]} * gsDense, gsMirror);${m.wet ? `
+diffuseColor.a *= gsRamp(0.0, 0.1, vGlue.y) * mix(${GG.cover[1]}, ${GG.cover[0]} * gsDense, gsMirror);${m.wet && !m.clear ? `
 // still wet: seen through milk
 diffuseColor.rgb = mix(diffuseColor.rgb, ${vec(GG.milk)}, ${GG.milkShare});
 diffuseColor.a = gsRamp(0.0, 0.1, vGlue.y) * opacity;
@@ -205,13 +205,13 @@ normal = normalize(normal + gsMirror * (viewMatrix * vec4((gsF.xy - 0.5) * ${GG.
     gel.roughness = 0.5;
     gel.specularColor = gel.specularColorBlended = vec3(0.04);
     gel.specularF90 = 1.0;
-    gsGlint += ${m.wet ? '1.0' : '5.0'} * dl.color * saturate(dot(cn, dl.direction)) * BRDF_GGX(dl.direction, gv, cn, gel);
+    gsGlint += ${m.wet && !m.clear ? '1.0' : '5.0'} * dl.color * saturate(dot(cn, dl.direction)) * BRDF_GGX(dl.direction, gv, cn, gel);
     // the flake that mirrors this lamp flashes
     float flash = smoothstep(cos(0.2), cos(0.17), dot(reflect(-gv, gn), dl.direction));
-    gsGlint += ${m.wet ? '0.6' : '1.0'} * 7.0 * flash * gsShine * gsPale * dl.color * RECIPROCAL_PI;`))
+    gsGlint += ${m.wet && !m.clear ? '0.6' : '1.0'} * 7.0 * flash * gsShine * gsPale * dl.color * RECIPROCAL_PI;`))
       .replace('#include <opaque_fragment>', 'outgoingLight += gsGlint;\n#include <opaque_fragment>');
   };
-  mat.customProgramCacheKey = () => `gluesday-glue-glitter-2-${!!m.wet}`;
+  mat.customProgramCacheKey = () => `gluesday-glue-glitter-2-${!!m.wet && !m.clear}`;
   return { materials: [mat], caster: glueCaster(pass, m), dispose: () => park(mat) };
 }
 

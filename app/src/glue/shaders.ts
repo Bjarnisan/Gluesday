@@ -512,7 +512,8 @@ void main() {
 #if GT == 2
     col = mix(under, milk + glint, wc);
 #else
-    col = mix(under, mix(col, milk, 0.4) + glint, wc);
+    // (u_wet 2: glitter glue that is a clear gel, GlueLayer.laid.gel: wet it is the dried colour under a wet skin)
+    col = mix(under, mix(col, milk, u_wet > 1.5 ? 0.0 : 0.4) + glint, wc);
 #endif
     sh = 0.0;
     Ng = Nw; gMuch = wc; gA = 0.06;

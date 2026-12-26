@@ -100,6 +100,23 @@ describe('fromScene3D', () => {
     expect(t.materials[of('pva').material].body!.rim).toBeGreaterThan(0); // dried white glue shows by its rim
   });
 
+  it('draws glitter glue squeezed since as a clear gel, wet or dry, and saved glue as before', async () => {
+    const { engine } = await import('../../engine/Engine');
+    const gel = async (wet: boolean, gel1: boolean) => {
+      const p = createProject({ dpi: 100 });
+      p.layers = [{ ...createGlueLayer(p), id: 'g', seed: 5, glue: 'glitter-glue' as GlueTypeId, wet, strokes: [{ points: [[60, 100], [200, 100]] as Vec2[], widthMm: 4 }], ...(gel1 ? { laid: { v: 1 as const, skill: 0.5, gel: 1 as const } } : {}) }];
+      const scene = new SceneBuilder().build(engine.renderInput(p));
+      const t = fromScene3D(scene, { ground: { color: [0.3, 0.3, 0.3] }, view: { x: 0, y: 0, width: 10, height: 10 }, seed: 1 });
+      return t.materials.find((m) => m.gel)!;
+    };
+    const [wetOld, wetNew, dryOld, dryNew] = [await gel(true, false), await gel(true, true), await gel(false, false), await gel(false, true)];
+    expect([wetOld.gel!.clear, dryOld.gel!.clear]).toEqual([undefined, undefined]);
+    expect([wetNew.gel!.clear, dryNew.gel!.clear]).toEqual([true, true]);
+    // (saved wet glue was milk: its colour is paler than dried; a clear gel keeps the flakes' colour)
+    expect(wetOld.color).not.toEqual(dryOld.color);
+    expect(wetNew.color).toEqual(dryNew.color);
+  }, 60000);
+
   it('sends from the room what a flat sheet receives in the app', () => {
     const env = roomRadiance(sc.ambientSh);
     const got: V3 = [0, 0, 0];

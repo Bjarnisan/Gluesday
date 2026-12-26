@@ -379,7 +379,7 @@ export class RayTracer {
         scn.set([m.opacity ?? 1, ...m.body.veil, ...m.body.absorb, m.body.flank], o + 21);
         scn.set([m.body.wet, m.body.rim, m.body.soft], o + 28);
       } else if (m.gel) {
-        scn.set([...m.gel.origin, m.gel.seed, m.gel.wet ? 1 : 0, 2, m.opacity ?? 1], o + 16);
+        scn.set([...m.gel.origin, m.gel.seed, (m.gel.wet ? 1 : 0) + (m.gel.clear ? (m.gel.wet ? -0.25 : 0.25) : 0), 2, m.opacity ?? 1], o + 16);
       }
       else if ((m.opacity ?? 1) < 1) scn.set([1, m.opacity!], o + 21);
       const i = m.print, c = m.coat;

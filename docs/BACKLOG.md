@@ -43,9 +43,10 @@ The hands (owner, on the review page, 26 Dec 16:48, about "Hands that make the c
 | `team/next-photo-order` | Done 26 Dec, in main (14e07c11), on the review page: kept pieces from one photo can be dragged into another order. Left: a kept piece that is changed goes back to the top |
 | `team/next-stand-shape` | Done 26 Dec, in main (14e07c11), on the review page: a new heart, circle, oval or bauble card has a flat foot and stands; saved PNG, JPEG and PDF show the next page through a hole; dark specks gone. Left: a burnt hole is not in the two print files at all |
 | `team/next-hand-films` | Running since 26 Dec: the films with hands again, with the thumb underneath (hands approved 26 Dec) |
-| `team/next-watch-real` | Running since 26 Dec: videos of real paper (a fold opening, a corner lifting, glitter on wet glue, burning edges, light on foil), measured beside ours, and the worst difference mended |
+| `team/next-watch-real` | Done 26 Dec, in the next round: squeezed glitter glue is a clear gel with flakes in it (was an even grey paint, white while wet). A half-open fold and poured glitter hold up beside videos. Left: the brightest flakes are dimmer than real ones; foil and a lifting corner have no usable video yet; glitter glue round a piece keeps the old look |
 | `team/next-glue-edge` | Running since 26 Dec: hot glue with a piece pressed on it near or across an edge (GLU-168) |
 | `team/next-pen-print` | Running since 26 Dec: pen, print and mixed materials beside real ones, the worst difference mended |
+| `team/next-clumsy-cut` | Running since 26 Dec: thin dark lines and small dark flaps inside pieces cut by a very clumsy hand (seen in Standard and in photos) |
 | `team/next-corners` | Running since 26 Dec: knocked and bent corners in Standard and stronger in 3D paper, compared with real worn corners (CUT-211) |
 | `team/next-best-photo` | Running since 26 Dec: a clearly better photo in 5 to 10 minutes (RND-186) |
 | `team/next-put-back` | Done 26 Dec, in the next round: in For keeps a piece put back shows its damage (DOC-177, DOC-178); dropped on its old place it is laid back to fit, anywhere else "as it lies there" (owner, 22 Dec). Left: undo of a delete is an exact undo (DOC-106); no sight of the mending itself |
@@ -109,7 +110,7 @@ In order: what makes the finished card look more real, then faults, then ease of
 | Knocked corners were not yet compared with real worn corners (CUT-211). | three | small | Corners as worn ones are |
 | Evening photos: lens tint and colour noise never compared with real photos. A few light specks on pages in shade at Quick quality only (chance noise, checked 26 Dec; all but gone at Good). | raytrace/photo/camera.ts, wgsl.ts | small | Cleaner dark places |
 | Shapes and lettering are shaded with another grain angle than they are cut with (PAP-35). Changes how saved cards are shaded. | cut/index.ts, render/Renderer.ts | small | Paper and edge agree |
-| Videos still to look for: a fold opening, paper lifting at a corner, crumpling and smoothing out, glitter on wet glue, burning edges, light on foil. "Is there anything else where we can find YouTube videos as reference?" (frames stay on this computer). | research | middle | Better targets for the work above |
+| **Partly** (`team/next-watch-real`): videos watched for a fold opening, a lifting corner, glitter glue and light on foil (crumpling and burning edges before). Glitter glue mended (GLU-173). Fold: nothing needed. Still open: no usable video of a real paper corner lifting or a loose glued edge; our crinkled foil was not compared with the foil videos (they show smooth mirror and embossed foil). "Is there anything else where we can find YouTube videos as reference?" (frames stay on this computer). | research | small | Better targets for the work above |
 
 ### Faults
 
