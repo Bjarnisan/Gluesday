@@ -11921,3 +11921,21 @@ Carried by: UI-124.
 
 - Knitting yarn and laced wool made from now on, in Standard, 3D paper and Ray traced: round plies with soft folds, the whole yarn round with the lamp at upper left, fine bowed fur, ends that part. Yarn saved before, cord and sewing thread are drawn as before; photos are as the owner marked them good.
 - Weak: redder and finer in its plies than the photo; the lamp side is fixed at upper left in the colour.
+
+**RND-NEW-1 · The fold of an opened card is a soft valley in photos** - *Partly met* · stated
+
+- Cards made from now on (`softFold`): the two pages meet in a slightly rounded bend with shading on both sides and only a faint worn trace. Cards saved before keep their fold as it was.
+- Weak: a faint dotted pale edge still shows close up; the real one is smoother.
+- Test: `raytrace/shape/__tests__/foldMark.test.ts`.
+
+**CUT-NEW-1 · A felt pen line has a nearly smooth edge** - *Partly met* · stated
+
+- Drawn and written from now on (mark `e: 2`): fine feathers instead of a saw edge, darker where it begins, ends and turns, a little transparent. Drawings saved before are unchanged.
+- Weak: filling laid as perfectly parallel strokes still reads as even stripes. In the everyday view a drawing made straight on the card can show pale boxes that hide earlier strokes (seen with old drawings too).
+- Test: `build/marks/__tests__/feltEdge.test.ts`.
+
+**RND-NEW-2 · Pipe cleaners laid over each other throw no loose shadows** - *Partly met* · stated
+
+- In photos the upper one lies down among the lower one's hairs, which are pressed flat under it. This also changes photos of cards saved before, only where two pipe cleaners cross.
+- Weak: one small dash remains beside the hook of the candy cane.
+- Test: `raytrace/shape/__tests__/pipeOnPipe.test.ts`.
