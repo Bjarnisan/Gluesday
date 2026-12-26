@@ -148,6 +148,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 | | Real | Ours before | Now |
 |---|---|---|---|
 | Light across one white sheet | falls 13 to 30 % | about 4 % | 13 to 30 % in photos |
+| How much that differs from photo to photo, by lamp (darkest place of the sheet) | 10 to 64 % | 23 to 31 %: one limit for all makes all photos alike | a limit for each photo, drawn from the real ones |
 | Colour across one white sheet (blue against red) | changes 3 to 25 % | about 1 %, reads as grey paper | a second light in every shot |
 | Hard shadow, light left in it | 3.7 to 42 %, middle 10 % | middle 4.4 % | more light from the room, gentler dark end |
 | Edges with a clearly dark shadow (one real card) | 40 % | 6 %, three soft lamps overhead filled them | overhead lamps give way |

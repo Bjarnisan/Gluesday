@@ -58,11 +58,19 @@ export function darkerPages(p: Placed, pages: readonly Page[], [wide, tall]: rea
   }, 0);
 }
 
-/** The most it may be before something takes light from the card (shadow.ts): the shadow comes on top. */
-export const BEFORE_SHADOW = 0.2;
+/** The darkest place of a sheet against its lightest one, in real photos of sheets that lie: of 19 by day, of 14 by lamp, from the calmest to the most uneven one (one in ten each way is left out). */
+const REAL_DAY = [0.09, 0.15, 0.26, 0.31, 0.55] as const, REAL_LAMP = [0.1, 0.23, 0.38, 0.57, 0.64] as const;
+/** The most one side of a card may be darker in this photo: u 0..1 is one throw for the shot. As often calm and as often uneven as real photos. */
+export function mostDarker(day: boolean, u: number): number {
+  const real = day ? REAL_DAY : REAL_LAMP, x = Math.min(0.9999, Math.max(0, u)) * (real.length - 1), i = Math.floor(x);
+  // (by day the light falls off less by itself: a calm limit as well would make our days calmer than real ones)
+  return Math.max(day ? MOST_DARKER : 0.18, real[i] + (real[i + 1] - real[i]) * (x - i));
+}
 
-/** The most one side of a lying card may be darker than another by this reckoning. */
-export const LEFT = MOST_DARKER - KEPT_BACK;
+/** So much of it is kept for a shadow that comes on top (shadow.ts). */
+const FOR_SHADOW = 0.1;
+/** The most one side of a lying card may be darker than another by this reckoning, and before something takes light from it. */
+export const leftOf = (most: number, shadow = false): number => most - (shadow ? FOR_SHADOW : KEPT_BACK);
 
 export type Up = ((x: number, y: number) => number) | null;
 
@@ -90,9 +98,9 @@ export function darker(p: Placed, at: Sheet, haze: V3, up: Up = null, paper: V3 
   return 1 - Math.min(...parts) / Math.max(...parts, 1e-9);
 }
 
-/** Moves the main light away until no side or corner of the card is darker than MOST_DARKER allows. Returns how much darker one is then. */
-export function within(p: Placed, at: Sheet, haze: V3, up: Up = null, paper?: V3, bright?: number, shadow = false, pages?: readonly Page[], size: readonly [number, number] = [at.w, at.h]): number {
-  const most = shadow ? BEFORE_SHADOW : LEFT, look = (): number => (pages ? darkerPages(p, pages, size, haze, paper, bright) : darker(p, at, haze, up, paper, bright));
+/** Moves the main light away until no side or corner of the card is darker than `limit` (mostDarker) allows. Returns how much darker one is then. */
+export function within(p: Placed, at: Sheet, haze: V3, up: Up = null, paper?: V3, bright?: number, shadow = false, pages?: readonly Page[], size: readonly [number, number] = [at.w, at.h], limit = MOST_DARKER): number {
+  const most = leftOf(limit, shadow), look = (): number => (pages ? darkerPages(p, pages, size, haze, paper, bright) : darker(p, at, haze, up, paper, bright));
   const i = p.lamps.findIndex((l) => !l.flash), now = look();
   if ((at.stands && !pages) || i < 0 || now <= most) return now;
   const was = p.lamps[i], to = (k: number): number => {

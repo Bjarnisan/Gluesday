@@ -8,7 +8,7 @@ import { luminance, type V3 } from '../../scene';
 import { LIFE } from '../../shape/life';
 import { lightOf, nightOf } from '../casual';
 import { exposureOf, keptWarmth, MOST_DARKER, placeLamps } from '../light';
-import { BEFORE_SHADOW, darker, further, higher, LEFT, paperOf, takenIn, within } from '../places/limit';
+import { darker, further, higher, leftOf, mostDarker, paperOf, takenIn, within } from '../places/limit';
 import { addSecond, hazeOf } from '../places/second';
 import { seenOf } from '../places/shade';
 
@@ -34,7 +34,7 @@ describe('the light across a card', () => {
       const s = shot('p_l' + i, n, preset), bright = s.taken(paper);
       if (darker(s.lamps, SHEET, s.haze, s.up, paper, bright) > MOST_DARKER) past++;
       within(s.lamps, SHEET, s.haze, s.up, paper, bright);
-      expect(darker(s.lamps, SHEET, s.haze, s.up, paper, bright), `${preset} ${i} ${n}`).toBeLessThanOrEqual(LEFT + 1e-6);
+      expect(darker(s.lamps, SHEET, s.haze, s.up, paper, bright), `${preset} ${i} ${n}`).toBeLessThanOrEqual(leftOf(MOST_DARKER) + 1e-6);
       all++;
     }
     // (it has something to do, and is no rule for every photo)
@@ -45,7 +45,21 @@ describe('the light across a card', () => {
   it('is held back further where a shadow comes on top', () => {
     for (let i = 0; i < 6; i++) {
       const s = shot('p_l' + i, 1, 'warm-evening'), paper = COLOURS[0], bright = s.taken(paper);
-      expect(within(s.lamps, SHEET, s.haze, null, paper, bright, true)).toBeLessThanOrEqual(BEFORE_SHADOW + 1e-6);
+      expect(within(s.lamps, SHEET, s.haze, null, paper, bright, true)).toBeLessThanOrEqual(leftOf(MOST_DARKER, true) + 1e-6);
+    }
+  });
+
+  it('is as different from photo to photo as in real ones, and never more uneven than those', () => {
+    const throws = Array.from({ length: 200 }, (_, i) => (i + 0.5) / 200), day = throws.map((u) => mostDarker(true, u)), lamp = throws.map((u) => mostDarker(false, u));
+    expect(Math.max(...day)).toBeLessThanOrEqual(0.55);
+    expect(Math.max(...lamp)).toBeLessThanOrEqual(0.64);
+    expect(Math.min(...day)).toBe(MOST_DARKER);
+    // (by lamp a third is calm, half go past the old 30 %)
+    expect(lamp.filter((x) => x < 0.28).length / 200).toBeGreaterThan(0.25);
+    expect(lamp.filter((x) => x > MOST_DARKER).length / 200).toBeGreaterThan(0.5);
+    for (const n of [0, 1, 2]) for (const u of [0.1, 0.6, 0.99]) {
+      const s = shot('p_l2', n, 'warm-evening'), paper = COLOURS[0], bright = s.taken(paper), limit = mostDarker(false, u);
+      expect(within(s.lamps, SHEET, s.haze, s.up, paper, bright, false, undefined, undefined, limit)).toBeLessThanOrEqual(leftOf(limit) + 1e-6);
     }
   });
 

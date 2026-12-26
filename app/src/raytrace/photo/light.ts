@@ -42,7 +42,8 @@ export const FALL_OFF = 0.38, FALL_OFF_OTHER = 0.55;
 /**
  * The most by which one side of a bare white card may be darker than the other in the finished photo, lamps and bend together. Only here:
  * everywhere else the limit is 25 %. Real photos of a sheet by a window lose 13 to 30 % from side to side (more only right beside the window),
- * so this is the end of what is usual, and the dark corner is still white paper. (Measured by hand in finished pictures; see docs/RAYTRACING.md.)
+ * so this is the end of what is usual, and the dark corner is still white paper. (Measured by hand in finished pictures; see docs/RAYTRACING.md.) A photo with a shot number has a
+ * limit of its own, as real ones do (places/limit.ts mostDarker: the owner said "as uneven as real photos are").
  */
 export const MOST_DARKER = 0.3;
 
@@ -129,8 +130,6 @@ export interface ShotLight {
   steep?: number;
   /** For a card that stands: the share it would be if it lay. Its front is to stay as light as with that (shape/standing.ts exposed). */
   lying?: number;
-  /** The light falls off as it comes, past MOST_DARKER. OFF: nothing in the program sets it. Only to look at what the darker fifth of the real photos would need. */
-  past?: boolean;
   /** What is otherwise when the main light is no window but a lamp, a candle or a fire. */
   dusk?: Pick<ShotLight, 'hard' | 'high' | 'room' | 'lying'> & { loss?: number };
   /** The colours of window and room, times: 1 a warm window in a cool room, -1 the other way round (a grey sky, wood and lamps indoors). In
