@@ -11873,7 +11873,8 @@ Carried by: UI-124.
 
 - A third kind of yarn (Craft box, Yarn, Kind of yarn): a furry wire 6 mm across (4 to 8), bent in curves, in the yarn's colours. Drawn in Standard, 3D paper, Ray traced and photos. A poor hand kinks it, presses the fur flat in places and leaves more wire sticking out (and glue shows, as with yarn); a God-like hand bends it true.
 - Airy, with no core (owner, 26 Dec: "All the pipe cleaners look too dense"): hairs run from the twisted wire outwards in bundles wound like a screw, trimmed to one length, paper showing through the outer part; short glints of wire in the parting along the middle. A poor hand leaves a short stub of wire (under 2 mm).
-- Weak: compared with real photographs by eye only (rim against middle not measured after the last change); hairs look finer and more bristly than real ones; no glittery tinsel kind; it burns like yarn and the wire does not stay behind.
+- Very fine, slightly wavy hairs in small tufts, deep in the chosen colour; a glint of wire only now and then. Measured (photo, 26 Dec): light rim/middle 1.19 green, 1.42 red (real green 1.26); red fur is the chosen colour, green darker (lightness 0.20 for 0.30).
+- Weak: outline more bristly than a real one (roughness 0.06 to 0.07, real 0.03); a close-up of tight loops takes some 15 minutes as a photo; no glittery tinsel kind; it burns like yarn and the wire does not stay behind.
 - Test: `craftbox/__tests__/pipeCleaner.test.ts`.
 
 **RND-NEW-1 · White glue under a line dries clear** - *Partly met* (deduced: white glue dries clear and thin, and a line of wool is glued with a thin line under it) · deduced
@@ -11884,8 +11885,8 @@ Carried by: UI-124.
 
 **RND-NEW-2 · Careless laced holes have the form of real punched holes** - *Partly met* · deduced
 
-- Thread and wool laced by a poor hand: the holes are those of the hole form of version 2 (dented, torn paper, open through the sheet in a photo), in the sprite too. Neat holes of a good hand are as before.
-- Weak: in Standard they are painted with one lamp from above and read darker and simpler than in a photo.
+- Thread and wool laced by a poor hand, in photos: the holes are those of the hole form of version 2 (dented, torn paper, open through the sheet). Standard, 3D paper and Ray traced keep the needle holes as the owner approved them.
+- Weak: a photo shows them differently from the other views.
 - Test: `raytrace/shape/__tests__/seepLaced.test.ts`.
 
 **RND-201 · New wool looks like wool in every view** - *Partly met* · stated

@@ -368,10 +368,11 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     if (yarn) {
       const c = yarn.look.thread ?? s.color, m = materials.length, f = yarnFibres(Math.max(c[0], c[1], c[2]), isHalo(yarn.look));
       materials.push({ color: [c[0] / f.mean, c[1] / f.mean, c[2] / f.mean], texture: tex(f.tex), transmit: 0, thicknessMm: 0.3, roughness: yarn.look.thread && yarn.look.sizeMm <= 1.3 ? 0.55 : 0.8, f0: yarn.look.thread && yarn.look.sizeMm <= 1.3 ? 0.04 : 0.02, tooth: 0 }, { color: [c[0], c[1], c[2]], transmit: 0.45, thicknessMm: FIBRE_MM, roughness: 0.6, f0: 0.03, tooth: 0 });
-      // (a pipe cleaner is fine nylon hair that light comes through, deep in colour by its wire and pale and bright at the tips)
+      // (a pipe cleaner is fine dyed nylon: deep in its colour right to the tips, which a little light comes through. No white sheen
+      // on every hair: with so many it washed red to salmon)
       if (yarn.look.pipe !== undefined) {
-        Object.assign(materials[m], { color: [c[0], c[1], c[2]], texture: undefined, transmit: 0.2, thicknessMm: FIBRE_MM, roughness: 0.55, f0: 0.02 });
-        Object.assign(materials[m + 1], { color: [c[0], c[1], c[2]].map((v) => 1.1 * v + 0.012), transmit: 0.42, roughness: 0.45, f0: 0.018 });
+        Object.assign(materials[m], { color: [c[0], c[1], c[2]], texture: undefined, transmit: 0.22, thicknessMm: FIBRE_MM, roughness: 0.7, f0: 0 });
+        Object.assign(materials[m + 1], { color: [c[0], c[1], c[2]], transmit: 0.38, roughness: 0.6, f0: 0.004 });
       }
       out.push({ ...yarn.body, material: m }, { ...yarn.hairs, material: m + 1 });
       // (a pipe cleaner's bare wire: dull steel)

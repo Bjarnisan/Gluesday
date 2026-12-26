@@ -80,31 +80,31 @@ export function paintPipe(cv: Canvas, line: readonly P[], o: { sizeMm: number; c
   };
   // the hairs, the lowest first: each from the wire outwards, square to it, all to one length
   const rand = rng(o.seed + 3), pitch = PITCH * o.sizeMm;
-  const hairs = Array.from({ length: Math.round(total * 320) }, () => {
-    const turn = rand() * 2 * Math.PI, stray = rand() < 0.012, t = tufted(rand() * total, turn, pitch, o.seed);
-    return { s: Math.min(total, Math.max(0, t.d)), turn: t.turn, stray, long: stray ? 1.08 + 0.14 * rand() : 0.95 + 0.08 * rand(), lean: (rand() - 0.5) * (0.34 + 0.3 * o.slop), tone: 0.92 + 0.16 * rand() };
+  const hairs = Array.from({ length: Math.round(total * 620) }, () => {
+    const turn = rand() * 2 * Math.PI, stray = rand() < 0.004, t = tufted(rand() * total, turn, pitch, o.seed);
+    return { s: Math.min(total, Math.max(0, t.d)), turn: t.turn, stray, long: stray ? 1.06 + 0.1 * rand() : 0.93 + 0.1 * rand(), wave: (rand() - 0.5) * 0.24, lean: (rand() - 0.5) * (0.34 + 0.3 * o.slop), tone: 0.92 + 0.16 * rand() };
   }).sort((a, b) => Math.sin(a.turn) - Math.sin(b.turn));
   for (const f of hairs) {
     const at = f.s * 2, i = Math.min(pts.length - 1, Math.floor(at)), t = at - i, j = Math.min(pts.length - 1, i + 1), [ax, ay] = along(i), [bx, by] = along(j), tx = ax + (bx - ax) * t, ty = ay + (by - ay) * t;
     const flat = 1 - squashed(f.s, o.seed, o.slop), out = Math.cos(f.turn), up = Math.sin(f.turn) * flat;
     const x = pts[i][0] + (pts[j][0] - pts[i][0]) * t, y = pts[i][1] + (pts[j][1] - pts[i][1]) * t, len = R * f.long;
     // (at the very ends they fan out over the end)
-    const end = Math.max(0, 1 - Math.min(f.s, total - f.s) / 0.9), lean = f.lean + (f.s < total / 2 ? -0.7 : 0.7) * end * end;
+    const end = Math.max(0, 1 - Math.min(f.s, total - f.s) / 0.9), lean = f.lean + (f.s < total / 2 ? -0.4 : 0.4) * end * end;
     const dx = -ty * out + tx * lean, dy = tx * out + ty * lean;
     // (lit from the upper left, a little darker underneath)
-    const k = f.tone * (1 + 0.12 * Math.sin(f.turn) - 0.08 * (dx + dy) * 0.7);
+    const k = f.tone * (1 + 0.08 * Math.sin(f.turn) - 0.05 * (dx + dy) * 0.7);
     const steps = Math.max(4, Math.ceil((len * Math.hypot(dx, dy) * ppm) / 1.1));
     for (let q = 1; q <= steps; q++) {
       const u = q / steps;
       // (deep colour down by the wire, pale and bright at the tips, which light comes through)
-      const v = k * (0.78 + 0.34 * u), pale = 0.2 * u * u;
+      const v = k * (0.82 + 0.24 * u), pale = 0.05 * u * u, bow = f.wave * Math.sin(Math.PI * u);
       const c: Rgb = [Math.min(1, o.colour[0] * v * (1 - pale) + pale), Math.min(1, o.colour[1] * v * (1 - pale) + pale), Math.min(1, o.colour[2] * v * (1 - pale) + pale)];
-      dot(x + dx * len * u * ppm, y + dy * len * u * ppm, f.stray ? 0.035 : 0.06 - 0.022 * u, o.lift(f.s) + R + up * len * u, c, 0.05, -ty * out * 0.6 * u, tx * out * 0.6 * u, f.stray ? 0.3 : 0.6 - 0.36 * u, o.lift(f.s) + R * 0.5);
+      dot(x + (dx * len * u + tx * bow) * ppm, y + (dy * len * u + ty * bow) * ppm, f.stray ? 0.025 : 0.042 - 0.016 * u, o.lift(f.s) + R + up * len * u, c, 0.02, -ty * out * 0.45 * u, tx * out * 0.45 * u, f.stray ? 0.5 : 0.85 - 0.2 * u, o.lift(f.s) + R * 0.5);
     }
   }
   // down in the parting, a short glint of the wire for each half turn
   for (let s = pitch * 0.6, k = 0; s < total - 0.6; s += pitch, k++) {
-    if (noise(k * 5.3, 1.7, o.seed + 45) < -0.08) continue;
+    if (rng(o.seed + 45 + 613 * k)() < 0.72) continue;
     const i = Math.min(pts.length - 1, Math.floor(s * 2)), [tx, ty] = along(i), [x, y] = pts[i], long = 0.24 + 0.14 * noise(k * 3.7, 0.9, o.seed + 41);
     for (let q = -3; q <= 3; q++) {
       const u = q / 3, k2 = 0.68 - 0.24 * u * u + 0.12 * noise(k * 1.3, 2.2, o.seed + 43);

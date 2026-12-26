@@ -1,6 +1,6 @@
 /**
  * The holes that thread and wool are laced through in a careless hand (lip > 0: below a Weekend crafter), as holes of version 2
- * (holes/form.ts): the paper itself dented and burst into tongues. The sprite (lacedHole.ts) and the photo (raytrace/shape/laced.ts) make
+ * (holes/form.ts): the paper itself dented and burst into tongues. The photo (raytrace/shape/laced.ts) makes
  * the same ones. Where they are and how wide is the needle's outline (holes.ts needleShape), as before.
  */
 import type { Poke } from '../model/pokes';
