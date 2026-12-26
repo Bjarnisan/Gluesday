@@ -7,6 +7,7 @@ import { isPins } from '../craftbox/pins';
 import { onEngine } from '../export/engineFor';
 import { videoSink, type Video } from '../film/sink';
 import { candleOut } from '../model/candle';
+import { asStraight } from '../model/cardShapes';
 import { groupIndex } from '../model/groups';
 import type { Project } from '../model/types';
 import { exportSize, layoutOf } from '../render/capture/caps';
@@ -34,7 +35,8 @@ export function lightingAt(t: number): { day: number; flame: Flame } {
 }
 
 export function flameFilm(project: Project, o: { signal?: AbortSignal; onProgress?(p: number): void; want?: 'auto' | 'webm' } = {}): Promise<Video & { seconds: number }> {
-  return redoIfLost('film', () => flameOnce(project, o), { signal: o.signal });
+  // (nothing but a torn or fancy edge and no table: the card stays its rectangle, not ragged against the dark)
+  return redoIfLost('film', () => flameOnce(asStraight(project), o), { signal: o.signal });
 }
 
 function flameOnce(project: Project, o: { signal?: AbortSignal; onProgress?(p: number): void; want?: 'auto' | 'webm' }): Promise<Video & { seconds: number }> {

@@ -2194,6 +2194,13 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/three/scene3d/corners.ts`, `build.ts`. Test: `corners.test.ts`. Before and after looked at in a photo and in 3D paper. How often and how big: by eye.
 - Missing: Standard has none; in 3D paper the bends are faint under its soft light; corners that are not square.
 
+**CUT-218 · A torn, burnt or fancy card edge shows without a table too** — *Met* (owner: team/next-tear-seen) · user
+
+- The edge chosen for the card (torn, burnt, deckle, pinking, a cut shape) is seen in Standard, 3D paper and Ray traced with and without a table, on screen and in a PNG saved without a table, which is see-through beyond it. 3D paper and Ray traced now draw deckle and pinking on a rectangular card too (before: straight, also on a table). The slight wander of a scissors or knife cut on a rectangular card is seen in Standard only, as before. It is the same line with and without the table, and pieces across a torn edge are torn there on their own line. On a card made before this the edge is as it was saved until the edge is picked anew (or "Show the edge without a table" in the Style tab is pressed). Still straight: paper (printed, cut-out kit), a JPEG or a post saved without a table, films and shows (the match and the spill while running too), and a camera whose picture has to be full (video tape, old screen, old computer, studio, old photograph, compact camera) without a table.
+- Source: 26 Dec, the owner: "Why is the edge on the right straight?"
+- Check: New card, torn edge, no table, three pieces over the right edge: the edge is torn in all three views and in the saved PNG.
+- Evidence: `Project.edgeSeen` (`model/cardShapes.ts` beyondCard, `model/captureLayout.ts`). Test: `model/__tests__/edgeSeen.test.ts`, `three/scene3d/__tests__/cutRim.test.ts`, `build/__tests__/ownTear.test.ts`, `project/__tests__/samples.test.ts`. Looked at in the program's own pictures at three skill levels on white and dark green card.
+
 ### Superseded in CUT
 
 - **CUT-007 · Eight cut tools, laser and die combined** (deduced) — superseded by CUT-008. Was: Eight cut tools: scissors, craft knife, torn, burned, folded, pinking shears, deckle edge and laser/die cut. Source: work log 1 §3 (CutToolId); work log 8 §2. Note: The die/laser split (CUT-008) makes nine tools. Today's code still matches CUT-007: eight tools with one combined die/laser tool (`app/src/model/cutTools.ts:4-11`).

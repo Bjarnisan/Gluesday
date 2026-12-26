@@ -34,7 +34,7 @@ async function card(skill: number, o: { paper?: PaperTypeId; y?: number; w?: num
   const p = createProject({ dpi: 150 }), { widthPx: W, heightPx: H } = p.canvas;
   p.id = 'own-tear';
   p.background = { ...p.background, edge: o.edge ?? 'torn' };
-  // (on the table: without one Standard draws a rectangular card as its rectangle, and no torn edge shows)
+  // (on the table, unless `bare`)
   p.finish = { ...p.finish, showSurface: !o.bare };
   const l = createShapeLayer(p, 'rect', '#2a5cc0') as ShapeLayer;
   p.layers = [
@@ -80,10 +80,19 @@ describe('CUT-199: a piece across the torn edge tears on a line of its own', { t
     expect(mean(god.map(Math.abs))).toBeLessThan(mean(weekend.map(Math.abs)));
   });
 
-  it('a rectangular card with no table around it is drawn straight in Standard: what lies across is not torn there', async () => {
-    const p = await card(0.5, { bare: true }), rl = E.engine.renderInput(p).layers.find((r) => r.layer.id === p.layers[0].id)!;
+  it('a card from before (no edgeSeen) with no table around it is drawn straight in Standard: what lies across is not torn there', async () => {
+    const p = await card(0.5, { bare: true });
+    delete p.edgeSeen;
+    const rl = E.engine.renderInput(p).layers.find((r) => r.layer.id === p.layers[0].id)!;
     expect(rl.layer).toBe(p.layers[0]);
     expect(rl.built).toBe(E.engine.builder.latest(p.layers[0].id));
+  });
+
+  it('a new card with no table: the same pieces as on one, torn on their own line', async () => {
+    const bare = await card(0.5, { bare: true }), of = (p: Project) => E.engine.renderInput(p).layers.find((r) => r.layer.id === p.layers[0].id)!;
+    const off = of(bare), on = of({ ...bare, finish: { ...bare.finish, showSurface: true } });
+    expect(off.layer.fromDesk?.torn?.length).toBeGreaterThan(0);
+    expect(off.built!.pieces.map((q) => q.rings)).toEqual(on.built!.pieces.map((q) => q.rings));
   });
 
   it('it never takes more than 1.5 mm beyond the card\'s line, even at Daycare: letters stay readable', async () => {

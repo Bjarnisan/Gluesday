@@ -28,7 +28,7 @@ import { FULLSCREEN_VS } from './shaders/finish';
 export function wavyEdge(p: Project): { edge: CreaseEdge; in: 'scene' | 'sheet' } | null {
   if (!p.crease || p.crease.edge === 'straight') return null;
   // (with something that sticks out: its edge stays where it was cut)
-  const room = beyondCard(p);
+  const beyond = beyondCard(p), room = beyond?.edge ? undefined : beyond; // (a torn rectangle waves as it did)
   if (room && room.px > 0) return null;
   const l = layoutOf(p);
   if (l.surround === 'none' && (l.border || l.presentAs !== 'card' || screenLookFor(resolveCapture(p.finish)).kind > 0)) return null;

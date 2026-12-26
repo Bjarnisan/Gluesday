@@ -28,7 +28,7 @@ import type { ID, Layer, Project } from '../model/types';
 import { carryPose, easeInOut, glueZigzag, liftShadow, liftView, lineUpTo, peelFold, pressPose, seeded, type Pt } from '../motion/handMotion';
 import type { ToolId } from '../hands/tools';
 import { getPaperType } from '../model/papers';
-import { asCut } from '../model/cardShapes';
+import { asCut, asStraight } from '../model/cardShapes';
 import { layoutOf } from '../render/capture/caps';
 import { mat3Apply } from '../render/glkit';
 import { postMarks, END_POSES, FPS, filmScript, filmSeconds, inLetters, INTRO_POSES, LAND, motionOf, onPage, PAGE_HOLD, poseCost, rowPlan, traced, traceFrames, type Beat, type ScriptOptions } from './plan';
@@ -225,7 +225,7 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
   // the card under its own lamp, without the camera effects and the table of its photograph
   const lens = withCapture({ ...real.finish, showSurface: false }, captureFor('clean', { clean: { vignette: 0, grain: 0 }, whiteBalance: 'mood' }));
   // (each picture is the card and nothing beside it: with a shape it is see-through there, and what would stick out is cut off)
-  const final: Project = { ...candleOut(asCut(real)), finish: lens }, shaped = !!final.background.shape;
+  const final: Project = { ...candleOut(asStraight(asCut(real))), finish: lens }, shaped = !!final.background.shape;
   const mm = 25.4 / final.canvas.dpi;
   let cardH = Math.round(H * 0.84), cardW = Math.round((cardH * final.canvas.widthPx) / final.canvas.heightPx);
   if (cardW > W * 0.5) (cardW = Math.round(W * 0.5)), (cardH = Math.round((cardW * final.canvas.heightPx) / final.canvas.widthPx));
@@ -268,7 +268,7 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
       const key = [[...on], [...unmoved].filter((id) => on.has(id)), [...binned], [...stale].filter((id) => on.has(id)), [...(only ?? [])].map(([id, keep]) => `${id}:${[...keep].sort()}`), [...shown].map(([id, n]) => `${id}=${n}`), [...bare]].map((a) => a.sort().join()).join('|') + (crumpled ? '|crumpled' : '');
       const hit = photos.get(key);
       if (hit) return (photos.delete(key), photos.set(key, hit), hit);
-      let p: Project = { ...candleOut(asCut(script.state(on, unmoved, binned, stale, shown))), finish: lens };
+      let p: Project = { ...candleOut(asStraight(asCut(script.state(on, unmoved, binned, stale, shown)))), finish: lens };
       if (bare.size) p = { ...p, layers: p.layers.map((l) => (bare.has(l.id) ? { ...l, look: { ...l.look, glue: { ...l.look.glue, type: 'none' as const, lift: 0 } } } : l)) };
       if (crumpled) p = wavy({ ...p, crease: real.crease });
       eng.setProject(p);

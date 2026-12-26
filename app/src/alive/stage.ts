@@ -10,7 +10,7 @@ import { mat3Apply } from '../render/glkit';
 import { exportSize } from '../render/capture/caps';
 import { candleOut } from '../model/candle';
 import { captureFor, withCapture } from '../model/capture';
-import { asCut } from '../model/cardShapes';
+import { asCut, asStraight } from '../model/cardShapes';
 import { groupIndex } from '../model/groups';
 import type { GlueTypeId, ID, Layer, Project, RGB3 } from '../model/types';
 import { resolvePrintMode } from '../render/Renderer';
@@ -67,7 +67,7 @@ const canvasOf = (w: number, h: number): HTMLCanvasElement => {
 
 /** `scale`: picture px per card px. `stillWanted`: asked between renders (the person may be back). */
 export async function buildStage(p: Project, change: Change, scale: number, stillWanted: () => boolean): Promise<Stage | null> {
-  p = asCut(p);
+  p = asStraight(asCut(p));
   const off = createOffscreenEngine();
   off.engine.shapes = true;
   try {
