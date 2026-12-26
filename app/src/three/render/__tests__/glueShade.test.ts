@@ -16,6 +16,9 @@ describe('the shadow of hot glue in 3D paper', () => {
     const c = caster(true);
     // (the top is turned towards the lamp's camera: with back faces alone it casts nothing)
     expect(c.side).toBe(DoubleSide);
+    // (it casts from a raised copy, at the height of the paper under it: a bead's own shadow would end under its rim)
+    expect(c.vertexShader).toContain('position.z - aGlue.x + 0.03');
+    expect(c.vertexShader).toContain('1.60 * aGlue.x');
     expect(c.fragmentShader).toContain('if (gl_FrontFacing && vDown < 0.5) dense = 0.0;');
     expect(c.fragmentShader).toMatch(/if \(vDown < 0\.5\) dense = max\(dense, 0\.8 \* gsRamp\(0\.05, 0\.50, vGlue\.x\) \* gsRamp\(0\.05, 0\.45, vAway\)\)/);
   });
