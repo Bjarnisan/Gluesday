@@ -525,6 +525,8 @@ export interface GlitterLayer extends LayerBase {
    * drawn now; the deposit itself stays in card mm until a pour or blow bakes it. Absent = glitter that follows nothing.
    */
   follow?: { glue: ID[]; m: [number, number, number, number, number, number] };
+  /** 2: the brighter metal of glitter poured since 26 Dec 2026 (glitter/render/look.ts). Absent = drawn as it was saved. */
+  metal?: 2;
   /** 'gd' + 16 hex of the deposit's content hash (asset 'assets/<id>.glitter'); null = nothing poured yet. */
   depositId: ID | null;
   /** The recipe, at most 200 actions. */

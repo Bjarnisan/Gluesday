@@ -231,6 +231,8 @@ export function normalizeGlitterLayer(layer: unknown, assets: Readonly<Record<st
     transform: { x: 0, y: 0, rotation: 0, scale: 1, flipX: false },
     elevationMm: 0,
     opacity: fin(l.opacity) ? clamp(l.opacity, 0, 1) : 1,
+    // (only actions.ts gives it, never createGlitterLayer: zip.ts lays a new layer's fields under every file it reads)
+    metal: l.metal === 2 ? 2 : undefined,
     look: isObj(l.look) ? l.look : {},
     seed: u32(l.seed, 1),
     depositId,
