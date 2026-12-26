@@ -6,7 +6,7 @@ import type { Project } from '../../model/types';
 import { useStore } from '../../state/store';
 import { Button, Select, Slider, Toggle } from '../kit';
 import { Setting } from '../level/Setting';
-import { anyCrosses, drawCardShape, outlineOf, setCardShape, setFlatFoot,setOverEdge, setStampHole, shapeFromPiece, type ShapeChoice } from './ops';
+import { anyCrosses, drawCardShape, outlineOf, setCardShape, setFlatFoot, setOverEdge, setStampHole, shapeFromPiece, type ShapeChoice } from './ops';
 import { EdgeLine } from './EdgeLine';
 import { ShapePictures, shapeName } from './ShapePictures';
 import { notShown, OVER_EDGE } from './words';
