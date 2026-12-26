@@ -12036,6 +12036,7 @@ Carried by: UI-124.
 **RND-209 · White paper by a warm light is warm in a photo, whatever the lamp is called** - *Met* · deduced
 
 - A main light of the colour of a lamp (a window set to 3500 K or warmer) is balanced as a lamp is: white paper is a little warm and inside the owner's limits by lamp. Before, it went by the kind of lamp and came out bluish (found by copying a real card).
+- Owner, 26 Dec, on the first version: "The card looks too yellow now. Somewhere midway between the before and after". A window with warm light is now set halfway: white paper has about 0.86 of blue against green (0.98 before, 0.74 in the first version), and shots differ less. Lamps are as they were.
 - Daylight windows (4000 K and up) are as they were.
 - Test: `raytrace/photo/__tests__/lampWhite.test.ts`.
 
