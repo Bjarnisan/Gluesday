@@ -12168,3 +12168,21 @@ Carried by: UI-124.
 - The line a small child drew round the shape is along the outline the hand was following, a little uneven, drawn on the paper before cutting: where the scissors cut inside it, it went with the offcut. Standard, 3D paper and photos show the same line (photos showed none before). Pieces made from now on (drawV 5); older pieces keep the line that follows their cut edge.
 - Weak: on new pieces the Handling slider no longer takes the line away; it is part of the paper.
 - Test: `cut/__tests__/clumsyMarks.test.ts`.
+
+**DOC-294 · The making-of film keeps the card and the work in the picture** - *Partly met* (not yet judged) · deduced
+
+- The whole card is in every picture with room round it, and the sheet or spot being worked on, with the fingers and the tool of the hand (the palm and arm may leave the picture). The camera steps back or aside only when the work would leave, and ends on the whole card a little closer. The table now runs on beyond the first view.
+- Checked on four cards (upright with many pieces, lying, square with few, folded): no picture with the card or the work cut; largest step of the camera in one pose 5 to 10 % of the picture's width.
+- Weak: the card is a little smaller in the picture than before (72 % of its height, was 84 %); at the start the card slides in from the edge; the hand that turns a page is as it was.
+- Test: `film/__tests__/camera.test.ts`; in the browser `tests/film/camera.mjs`.
+
+**UI-131 · A hand holds the folded card by its edge** - *Partly met* (not yet judged) · deduced
+
+- In the 3D card view the hand takes the front by its free edge, fingers on top and thumb under it, about 17 mm in, stays on it the whole way round and lets go when the card lies still. The wrist turns a little as it goes. A swing opens or shuts in 1.3 s (a short one in 0.45 s or more). Dragging is as before.
+- Weak: the same flat paper hand, so the grip is only seen by what covers what; lower cards and cards folded at the top were not filmed.
+- Test: `ui/pages/card3d/__tests__/edgeHand.test.ts`.
+
+**UI-132 · No grey ghost on the table while the card swings** - *Partly met* (not yet judged) · deduced
+
+- The hard grey shapes beside a swinging card came from the two points of sky that its one pass had. While a standing card moves those points are now taken high up; a still picture takes the whole sky as before.
+- A faint narrow shadow can still be seen on the far side: the real shadow of the second (fill) lamp, drawn with a hard edge while the card moves. Left in.

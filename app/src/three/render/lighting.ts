@@ -34,6 +34,13 @@ export function sample2(i: number, dim: number): [number, number] {
   return [a - Math.floor(a), b - Math.floor(b)];
 }
 
+/**
+ * A MOVING CARD IS DRAWN IN ONE PASS, and one pass has two points of sky. Low ones draw the card's outline far out over the
+ * table, hard and grey: a ghost beside it (only many passes together make a sky). So in such a picture they are drawn in towards
+ * straight up, where their shadows stay under the card. A flat sheet gets the same light either way.
+ */
+export const MOVING_SKY = 0.2;
+
 /** Uniform disc from a unit square. */
 function disc(u: number, v: number): [number, number] {
   const r = Math.sqrt(u);
@@ -143,7 +150,7 @@ export class SampledLights {
    * Chooses the light samples of pass `i` and draws their shadow maps for what is seen inside `view` (world mm, card plane).
    * `glows`: the sheets with what they let through (null when all are opaque).
    */
-  pass(gl: THREE.WebGLRenderer, casters: THREE.Scene, s: Scene3D, i: number, view: Bounds2, glows: THREE.Scene | null = null): void {
+  pass(gl: THREE.WebGLRenderer, casters: THREE.Scene, s: Scene3D, i: number, view: Bounds2, glows: THREE.Scene | null = null, sky = 1): void {
     const { u } = this;
     this.calibrate(s.ambientSh);
     const lamps = s.lights.slice(0, MAX_SAMPLES - SKY_SAMPLES);
@@ -167,7 +174,8 @@ export class SampledLights {
         const [px, py] = disc(...sample2(SKY_SAMPLES * i + k - lamps.length, 9));
         const pz = Math.sqrt(Math.max(0.0025, 1 - px * px - py * py));
         const r = skyRadiance(s.ambientSh, px, py, pz);
-        u.gdPos.value[k].set(px, py, pz, 0);
+        // (its colour is the sky's where it was picked; `sky` draws only its direction in)
+        u.gdPos.value[k].set(px * sky, py * sky, Math.sqrt(Math.max(0.0025, 1 - (px * px + py * py) * sky * sky)), 0);
         u.gdCol.value[k].set((r[0] * this.skyScale[0]) / SKY_SAMPLES, (r[1] * this.skyScale[1]) / SKY_SAMPLES, (r[2] * this.skyScale[2]) / SKY_SAMPLES);
         u.gdFall.value[k].set(1, 0, 1, 0);
       }
