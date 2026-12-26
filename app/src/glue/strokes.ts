@@ -693,7 +693,7 @@ function fewer(p: [number, number][], tol: number): [number, number][] {
 }
 
 /** A bead in a hot map that may hold the beads of several layers (hotMerge.ts): its own layer's seed, index and hand. */
-export type HotStroke = GlueStroke & { layerSeed?: number; index?: number; skill?: number; /** Its layer's mark: this glue goes over the edges of pieces (hotSim/over.ts). */ over?: boolean; /** And: it takes up its paper (hotSim/meet.ts). */ meet?: boolean; /** And its foot goes by it everywhere (MeetOn.foot). */ foot?: boolean };
+export type HotStroke = GlueStroke & { layerSeed?: number; index?: number; skill?: number; /** Its layer's mark: this glue goes over the edges of pieces (hotSim/over.ts). */ over?: boolean; /** And: it takes up its paper (hotSim/meet.ts). */ meet?: boolean; /** And its foot goes by it everywhere (MeetOn.foot). */ foot?: boolean; /** And it throws a soft shadow (MeetOn.shade). */ shade?: boolean };
 
 /**
  * All the hot-glue strokes of one layer (or of several melted layers) in ONE map. Hot glue is a single liquid: where a bead crosses or touches an

@@ -137,6 +137,8 @@ interface Made {
   set?: boolean;
   /** Its foot goes by the paper everywhere: how much the card drinks (GlueMesh.foot). */
   foot?: number;
+  /** It throws a soft shadow in a photo (GlueMesh.shade). */
+  shade?: boolean;
   fields: HeightField[];
   strings: HotStringPath[];
   planKey: string;
@@ -187,16 +189,16 @@ export function glueSolids(site: GlueSite): Solid3D[] {
     let fields: HeightField[] = [];
     let strings: HotStringPath[] = [];
     let sim = false;
-    let parts: HotMap['sim'], set = false, foot: number | undefined;
+    let parts: HotMap['sim'], set = false, foot: number | undefined, shade = false;
     if (piece && what !== 'layer' && what !== 'flat') {
       const one = pieceField(piece, what, ppm);
       if (one) fields = [one];
       if (type === 'hot-glue' && what === 'over') strings = pieceStrings(piece, ppm);
     } else if (l.kind === 'glue') {
-      if (type === 'hot-glue') { const hot = hotLayer(l, ppm, maker!.hand, !!site.photo); fields = hot.fields; strings = hot.hairs; sim = !!hot.sim; if (site.photo) parts = hot.sim; set = !!hot.sim?.meet || !!hot.sim?.foot; foot = hot.sim?.foot?.base.soak; }
+      if (type === 'hot-glue') { const hot = hotLayer(l, ppm, maker!.hand, !!site.photo); fields = hot.fields; strings = hot.hairs; sim = !!hot.sim; if (site.photo) parts = hot.sim; set = !!hot.sim?.meet || !!hot.sim?.foot; foot = hot.sim?.foot?.base.soak; shade = !!hot.sim?.foot?.shade; }
       else fields = layerFields(l, ppm, maker!.hand);
     }
-    m = { fieldKey, sim, parts, set, foot, fields, strings, planKey: '', plans: [], siteKey: '', meshKey: '', solids: [] };
+    m = { fieldKey, sim, parts, set, foot, shade, fields, strings, planKey: '', plans: [], siteKey: '', meshKey: '', solids: [] };
     slots.set(slot, m);
   }
   const planKey = [...at, W, H, ...(rim ? [rim.key] : [])].join();
@@ -233,7 +235,7 @@ export function glueSolids(site: GlueSite): Solid3D[] {
     let threadsOut = false;
     const pale = !!site.photo && !!maker?.hand.over;
     m.solids = m.plans.flatMap((p, i) => {
-      const mesh = p && meshGlue(p, grounds[i], { look, wet, opacity, seed, origin: [e, f], ...(m!.set ? { set: true } : {}), ...(m!.foot !== undefined ? { foot: m!.foot } : {}) });
+      const mesh = p && meshGlue(p, grounds[i], { look, wet, opacity, seed, origin: [e, f], ...(m!.set ? { set: true } : {}), ...(m!.foot !== undefined ? { foot: m!.foot } : {}), ...(m!.shade ? { shade: true } : {}) });
       if (mesh && m!.sim) mesh.sim = true;
       if (mesh && m!.parts) {
         // the study's own threads, fallen tips and bubbles, in the scene's mm: for the photo's glue material to draw

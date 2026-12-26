@@ -229,6 +229,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - One real blob across the edge of a board shows both colours below, the edge soft and shifted, and one unbroken outline and shine. Only a light veil (4 blobs, 1 photo, sure).
 - Set hot glue has strong, sharp highlights and a clear outline. Its rim on board is a dark line 0.3 to 0.5 mm wide, about half as bright as the board, with a thin bright line outside (2 photos, not very sure). On board the outline wanders about 0.3 mm over 1 to 3 mm.
 - Thin hot glue on paper is clear: the paper under it is a little deeper and warmer, never grey. Thick or cold glue is milky; how much depends on the stick.
+- A thick lump or bead of hot glue throws a soft shadow, only on the side away from the lamp: 0.6 to 0.65 of the lit paper, 1.5 to 2 mm wide with a tail to 3 to 5 mm (one video, two frames: fairly unsure). A thin line of 1 mm has only a narrow dark line. A dark ring all round is wrong.
 - One sees it by its edge: a thin line that is bright towards the light and dark away from it, and comes and goes. Never an even dark ring.
 - It meets the paper steeply, at 30 to 60 degrees. A drop is 0.2 to 0.4 times as high as it is wide.
 - Shine is small and broken on small drops, and long on a line. It stays inside the glue.
