@@ -1,7 +1,7 @@
 /**
  * Putting a piece back For keeps (DOC-177): nothing is undone for free. A ripped one is short of the strips and spots that
- * stayed on the card, a torn one is laid together again with a seam, one that was peeled off has a soft crease, and each
- * goes down as straight as this hand can. A crumpled one has its folds already (desk/putBack.ts). Pure; only putBackScrap
+ * stayed on the card, a torn one is laid together again with a seam, one that was peeled off has a soft crease. Let go on
+ * its old place it is laid back as straight as this hand can; anywhere else it goes down as it lay on the desk. A crumpled one has its folds already (desk/putBack.ts). Pure; only putBackScrap
  * calls it, and only on such a card, so every other piece is as before.
  */
 import { paperFx } from '../fx/paperFx';
@@ -166,15 +166,22 @@ export function mend(project: Project, e: DiscardEvent, s: PlacedScrap, out: Lay
 
   // (one of two halves; a bitten piece is one piece still)
   const half = s.kind === 'half' && !!s.rip?.length;
-  // where the whole piece was; a part already back says where it lies now
-  const other = project.layers.find((l) => l.id !== out.id && l.fromDesk?.mend?.k === e.sd && half)?.fromDesk?.mend;
-  const frame = other ? { x: other.x, y: other.y, rot: other.rot } : { x: src.transform.x / perMm, y: src.transform.y / perMm, rot: src.transform.rotation };
   const turned = (q: Vec2, rot: number): Vec2 => [flip * q[0] * Math.cos(rot) - q[1] * Math.sin(rot), flip * q[0] * Math.sin(rot) + q[1] * Math.cos(rot)];
-  const o = turned(mid, frame.rot);
-  if (where && Math.hypot(where[0] - frame.x - o[0], where[1] - frame.y - o[1]) > SNAP_MM) (frame.x = where[0] - o[0]), (frame.y = where[1] - o[1]);
+  // Where it goes. Let go ON its old place (or a half beside its other half) it is laid back to fit, the right way up.
+  // Let go anywhere else it stays as it lay on the desk (DOC-285, "as it lies there"). From the menu: its old place.
+  type Frame = { x: number; y: number; rot: number };
+  const near = (f: Frame): boolean => {
+    const o = turned(mid, f.rot);
+    return !where || Math.hypot(where[0] - f.x - o[0], where[1] - f.y - o[1]) <= SNAP_MM;
+  };
+  const old: Frame = { x: src.transform.x / perMm, y: src.transform.y / perMm, rot: src.transform.rotation };
+  const others = where && half ? project.layers.filter((l) => l.id !== out.id && l.fromDesk?.mend?.k === e.sd).map((l) => l.fromDesk!.mend!) : [];
+  const fit = others.find(near) ?? (near(old) ? old : null);
+  const o = turned(mid, fit ? fit.rot : s.rot);
+  const frame: Frame = fit ? { x: fit.x, y: fit.y, rot: fit.rot } : { x: where![0] - o[0], y: where![1] - o[1], rot: s.rot };
   let cx = frame.x + o[0], cy = frame.y + o[1];
   const rot = frame.rot + ((at(TURN, skill) * Math.PI) / 180) * (rnd() < 0.5 ? -1 : 1) * (0.55 + 0.45 * rnd());
-  if (half) {
+  if (half && fit) {
     // away from the other half (or over it), and a little along the tear
     const l = Math.hypot(o[0], o[1]) || 1, n: Vec2 = [o[0] / l, o[1] / l];
     const gap = (at(GAP_LOW, skill) + rnd() * (at(GAP_HIGH, skill) - at(GAP_LOW, skill))) / 2;
@@ -188,6 +195,8 @@ export function mend(project: Project, e: DiscardEvent, s: PlacedScrap, out: Lay
   }
   const back = turned(mid, rot);
   out.transform = { ...out.transform, rotation: rot, x: (cx - back[0]) * perMm, y: (cy - back[1]) * perMm };
+  // (put down somewhere new, its other half is laid against it where it really lies)
+  if (!fit) Object.assign(frame, { x: cx - back[0], y: cy - back[1], rot });
 
   const fromDesk: FromDesk = { ...(out.fromDesk ?? { v: 1 }), mend: { k: e.sd, x: frame.x, y: frame.y, rot: frame.rot } };
   if (src.kind === 'text') fromDesk.text = src.text;

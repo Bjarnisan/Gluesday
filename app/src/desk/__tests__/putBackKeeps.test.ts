@@ -116,18 +116,48 @@ describe('For keeps: a piece put back', () => {
     expect(god.layers.every((l) => !l.fromDesk!.torn && !l.fromDesk!.gone)).toBe(true);
   });
 
-  it('torn in two: a part dropped far off takes the other one with it', () => {
-    const { after } = thrown('half');
-    const d = clone(after);
-    const [a] = deskScene(d).scraps;
-    putBackScrap(d, { scrap: a, total: 2, at: [20, 25], now: 1 });
-    const e = clone(d);
-    const [b] = deskScene(e).scraps;
-    expect(b.key).not.toBe(a.key);
-    putBackScrap(e, { scrap: b, total: 2, now: 2 });
-    const [x, y] = e.layers;
-    expect(Math.hypot(x.transform.x - y.transform.x, x.transform.y - y.transform.y) * mm(d)).toBeLessThan(3);
-    expect(y.fromDesk!.mend).toEqual(x.fromDesk!.mend);
+  /** The next scrap dragged to `to` (card mm), or put back from the menu. */
+  const drop = (d: Project, total: number, to?: [number, number]) => {
+    const n = clone(d);
+    const s = deskScene(n).scraps.find((x) => x.kind === 'half' || x.kind === 'piece')!;
+    putBackScrap(n, { scrap: s, total, at: to, now: 1 });
+    return { d: n, s, l: n.layers[n.layers.length - 1] };
+  };
+  const apart = (d: Project, a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y) * mm(d);
+
+  it('let go away from its old place it stays turned as it lay, with its damage', () => {
+    const { after, piece } = thrown('rip');
+    // (turned on the desk as no mending would leave it)
+    const { d, s, l } = drop(after, 1, [20, 25]);
+    expect(Math.abs(l.transform.rotation - s.rot)).toBeLessThan(0.05);
+    expect(l.fromDesk!.gone).toBeDefined();
+    expect(Math.hypot(l.transform.x * mm(d) - 20, l.transform.y * mm(d) - 25)).toBeLessThan(piece.width * mm(d));
+    expect(apart(d, l.transform, piece.transform)).toBeGreaterThan(25);
+  });
+
+  it('let go on its old place it is laid back to fit, the right way up', () => {
+    const { after, piece } = thrown('rip');
+    const here: [number, number] = [piece.transform.x * mm(after) + 8, piece.transform.y * mm(after) - 6];
+    const { d, l } = drop(after, 1, here);
+    expect(Math.abs(l.transform.rotation - piece.transform.rotation)).toBeLessThan(0.05);
+    expect(apart(d, l.transform, piece.transform)).toBeLessThan(5);
+    // and from the menu: the same place
+    expect(drop(after, 1).l.transform).toEqual(l.transform);
+  });
+
+  it('a half: beside its other half it is mended to it, elsewhere it stays as it lay', () => {
+    const { after, piece } = thrown('half');
+    const first = drop(after, 2, [20, 25]);
+    expect(Math.abs(first.l.transform.rotation - first.s.rot)).toBeLessThan(0.05);
+    const beside = drop(first.d, 2, [20, 30]);
+    expect(Math.abs(beside.l.transform.rotation - first.l.transform.rotation)).toBeLessThan(0.08);
+    expect(apart(beside.d, beside.l.transform, first.l.transform)).toBeLessThan(4);
+    expect(beside.l.fromDesk!.mend).toEqual(first.l.fromDesk!.mend);
+    // far from both: as it lay
+    const far = drop(first.d, 2, [100, 120]);
+    expect(Math.abs(far.l.transform.rotation - far.s.rot)).toBeLessThan(0.05);
+    // the menu: its old place, as on any card
+    expect(apart(after, drop(first.d, 2).l.transform, piece.transform)).toBeLessThan(5);
   });
 
   it('after a careful pull: one soft crease from a middling hand, nothing from a sure one', () => {
