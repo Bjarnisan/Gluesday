@@ -4,8 +4,6 @@ import { LevelScope } from '../level/LevelScope';
 import { Setting } from '../level/Setting';
 import { GAP_MM, HOLE_TOOLS, holeTool } from '../../holes/make';
 import type { PokeTool } from '../../model/pokes';
-import { openPage } from '../../model/pages';
-import { useStore } from '../../state/store';
 import { CutChoice } from './CutChoice';
 import { useToolPrefs } from './toolPrefs';
 
@@ -18,8 +16,6 @@ export function HoleFlyout() {
   const away = useToolPrefs((s) => s.holeAway);
   const set = useToolPrefs((s) => s.set);
   const tool = holeTool(kind);
-  // (3D paper and photos of one page know nothing of the page behind it, burn/underPage.ts)
-  const outside = useStore((s) => !!s.project.opening && (openPage(s.project) === 'front' || openPage(s.project) === 'back'));
   return (
     <LevelScope id="flyout:hole" title="Holes" level="simple" chip="none">
       <Setting level="simple">
@@ -46,7 +42,6 @@ export function HoleFlyout() {
         </>
       )}
       <p className="tb-hint">{away ? 'Click a hole to take it away, or drag over several.' : 'Click for one hole, drag for a row. It goes through the pieces and the card. Skill decides how clean it is.'}</p>
-      {outside && !away ? <p className="tb-hint">The inside page shows through the holes in the Standard view and on the folded card. 3D paper and photos of this page show the table there.</p> : null}
     </LevelScope>
   );
 }
