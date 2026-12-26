@@ -6180,7 +6180,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - One choice: nobody (the default: the picture is as before), camera and hands, a whole person. A body of our own shapes in real sizes holds the camera where the lens is; it is in the traced scene, so shadow and dim reflections are the tracer's. It is never in the picture. "Shadow on the card" (right = more) is met by turning and raising the lamps and making the main one small, never by darkening. With somebody there the unknown shading body of places/shadow.ts is off.
 - Source: owner, 26 Dec, the same words.
 - Check: `raytrace/photo/__tests__/person.test.ts` (nothing in the picture or before the lens, the arms reach, the shadow lies on the card as asked, the card keeps its light).
-- Evidence: Built on team/next-photographer and looked at in own renders, not yet on main. The hands are simple shapes and their shadow is often told by its outline more than by fingers. Partly met until the owner has judged it.
+- Evidence: Built on team/next-photographer and looked at in own renders, not yet on main. With nobody and nothing framed, 9 pictures (table in four shots, close, above, things, lamp, standing by a wall) were byte for byte those of the code before. The hands are simple shapes and their shadow is often told by its outline more than by fingers. Partly met until the owner has judged it.
 ## Lettering (TXT)
 
 Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkiness. 19 requirements (10 met, 4 partly met, 4 in progress, 1 superseded).
