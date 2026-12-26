@@ -17,7 +17,7 @@ describe('dyed construction paper in a photo', () => {
 
   it('shows half the felt of an undyed sheet and keeps its clumps', () => {
     expect(dyed[FELT] / white[FELT]).toBeCloseTo(0.5, 5);
-    expect(dyed[FLOC] / white[FLOC]).toBeCloseTo(0.75 / 0.85, 5);
+    expect(dyed[FLOC] / white[FLOC]).toBeCloseTo(0.45 / 0.85, 5);   // (0.75 until its grain became fibres, nature.ts streaks: the clumps were the soft blotches no real sheet has)
     expect(dyed[FLOC]).toBeGreaterThan(0);
   });
 

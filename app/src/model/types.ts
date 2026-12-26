@@ -1181,6 +1181,8 @@ export interface Project {
   edgeSeen?: 1;
   /** A card made since wrinkles are folds (sheet/folds.ts): every paper on it has them. Absent = only a paper that says so itself. */
   foldedAs?: 1;
+  /** A card made since a piece nobody has crumpled is wrinkled less at the low skills (model/materials.ts wrinkleEased). Absent = as before. */
+  easedAs?: 1;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */
