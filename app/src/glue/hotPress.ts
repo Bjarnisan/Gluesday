@@ -38,6 +38,8 @@ export interface PressInput {
   below: PressPiece[];
   /** Every bead was laid since glue goes over the edges of pieces (GlueLayer.laid.over): hotSim/over.ts lays it. */
   over?: boolean;
+  /** And laid since a piece on such glue is pressed onto it over the edge (GlueLayer.laid.bridge, hotSim/pressOver.ts). */
+  bridge?: boolean;
 }
 
 export interface PressField {

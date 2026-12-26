@@ -208,6 +208,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **The card behind the pieces is a print too.** In photos it was the bare picture file, darker and purer than a piece cut from the same photo. Whatever is done to pieces has to be done to the card.
 - **When more of something shows nothing, look for what hides it.** Weeks of more dots and more samples gave no better photo, because the lens stayed equally soft at every size. With a lens as sharp as its dots, single fibres, cut sides and hairs were there at once.
 - **A sharp picture needs a way to be seen sharp.** 8000 dots in a window of 1000 look like any other picture; a click that shows it dot for dot belongs to the feature.
+- **A piece rests on glue only where glue reaches it.** Paper laid on every bump of the height under it shows soft blotches in photos, because in the gaps there is only air to rest on.
 - **A pucker from glue** reads as one short ridge across the light on a low swelling. A round bump with thin rays was a smudge (our own pictures, fairly sure).
 - **Try new things on coloured paper too, not only on white.** A crease made a coloured card dark because its colour was counted twice; on white nobody could see it (26 Dec).
 - **Felt pen**: the edge is nearly smooth, ends and turns are darker, crossings too (1 real card close up, fairly sure). Ours had an edge like a saw. A filling of even parallel stripes reads as printed; real ones overlap and turn (2 real cards).
