@@ -139,6 +139,12 @@
   gap: 8px;
   margin: 2px 0 10px;
 }
+.photo-fine-zoom {
+  align-items: center;
+}
+.photo-fine-zoom > span {
+  flex: 1;
+}
 .photo-bar {
   height: 14px;
   margin: 12px 0 6px;

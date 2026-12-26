@@ -176,6 +176,23 @@ function shows(p: Person, c: RtCamera): boolean {
   return p.lofts.some((l) => l.rings.some((r) => Array.from({ length: 12 }, (_, i) => i * (Math.PI / 6)).some((t) => seen(add(add(r.c, r.a, Math.cos(t) * 1.08), r.b, Math.sin(t) * 1.08)))));
 }
 
+/** With the size of the shadow at 0..1: how large phone and hand are, against life size. */
+export const sizeFor = (amount: number): number => 0.4 + 0.6 * Math.min(1, Math.max(0, amount));
+
+/**
+ * The same person k times as large, as seen from the camera at `eye` (so what was out of the picture stays out of it). A real phone is nearly as long as a card,
+ * and its shadow covers half of one; the owner found that too large (26 Dec). A smaller one is still told for a phone in a hand.
+ */
+export function sized(p: Person, eye: V3, k: number): Person {
+  const at = (q: V3): V3 => add(eye, sub(q, eye), k);
+  return {
+    ...p,
+    lofts: p.lofts.map((l) => ({ ...l, rings: l.rings.map((r) => ({ c: at(r.c), a: mul(r.a, k), b: mul(r.b, k) })) })),
+    slabs: p.slabs.map((s) => ({ ...s, c: at(s.c), x: mul(s.x, k), y: mul(s.y, k), z: mul(s.z, k), round: s.round * k })),
+    shoulder: at(p.shoulder), elbow: at(p.elbow), wrist: at(p.wrist), stands: at(p.stands),
+  };
+}
+
 /** Whoever takes it, no nearer to the picture than lets them stay out of it: looking straight down, they stand further back. */
 export function pose(of: PoseOf): Person {
   let p = build(of, 0);

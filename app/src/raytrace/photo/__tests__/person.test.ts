@@ -9,7 +9,7 @@ import { placeLamps } from '../light';
 import { seenOf } from '../places/shade';
 import { lying } from '../places/shadow';
 import { cast, covered, inTheWay, MOST_COVERED, softOf } from '../person/cast';
-import { bend, meshOf, pose, REACH, type Person } from '../person/pose';
+import { bend, meshOf, pose, sized, sizeFor, REACH, type Person } from '../person/pose';
 import { SHAPES } from '../job';
 import { cardsFor, shotOf, type Case } from './shots';
 
@@ -167,6 +167,22 @@ describe('the shadow of whoever takes it', () => {
       expect(softOf(0.5, strong).firm).toBeGreaterThan(softOf(0.5, weak).firm);
       expect(softOf(0.5, strong).wide).toBeLessThan(softOf(0.5, weak).wide);
       expect(softOf(0.5, strong).half).toBe(softOf(0.5, weak).half);
+    }
+  });
+
+  // (the owner, 26 Dec: "the shadow is too large")
+  it('is smaller than a real phone throws until it is asked for life size, and stays out of the picture', () => {
+    expect(sizeFor(1)).toBe(1);
+    expect(sizeFor(0.5)).toBeCloseTo(0.7, 6);
+    const upright = true;
+    for (const a of k.angles) {
+      const s = shotOf(k, a, 0), who = personOf(k, s.camera, upright), small = sized(who, s.camera.eye, sizeFor(0.5));
+      expect(Math.hypot(...small.slabs[0].y)).toBeCloseTo(0.7 * Math.hypot(...who.slabs[0].y), 4);
+      const behind = (p: typeof who) => Math.min(...p.lofts.flatMap((l) => l.rings.map((r) => dot(r.c.map((v, i) => s.camera.eye[i] - v), s.camera.forward))));
+      expect(Math.sign(behind(small))).toBe(Math.sign(behind(who)));
+      const lit = (p: typeof who, amount: number) => { const lamps = lampsFor('daylight-window'); return cast(lamps, face, amount, p, null, s.camera).covered; };
+      expect(lit(small, 0.5 * 0.7 ** 2), a.id).toBeLessThan(lit(who, 1));
+      expect(lit(small, 0.5 * 0.7 ** 2), a.id).toBeLessThan(0.3);
     }
   });
 

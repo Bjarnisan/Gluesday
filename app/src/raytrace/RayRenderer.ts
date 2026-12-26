@@ -48,7 +48,7 @@ import { casual, lensTint, lightOf, nightOf, whiteOf, type Take } from './photo/
 import { deviceOf, flashAt } from './photo/device';
 import { framed, isFramed, UNFRAMED, type Ground } from './photo/framing';
 import { cast } from './photo/person/cast';
-import { meshOf, pose, type Person } from './photo/person/pose';
+import { meshOf, pose, sized, sizeFor, type Person } from './photo/person/pose';
 import type { ShotSize } from './photo/session';
 import { breathe, givenUp, heavy, painted } from './photo/heavy';
 import { lightness, metered } from './photo/meter';
@@ -579,8 +579,9 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const paper = paperOf(input.project), bow = folded ? null : lies(input.project)?.z, takes = takenIn(paper, nightOf(lamps.key?.kind), exposureOf(lamps.key, input.project)), even = (warm: V3) => take && !angle.clean && !light.past && within(lamps, sheet, hazeOf(lamps, sheet.mid, warm), bow, paper, takes, dark, sheet.stands ? (angle.lit ? sides!.slice(2) : sides!.slice(0, 2)) : undefined, sheet.stands ? [body!.wide, input.project.canvas.heightPx * (25.4 / input.project.canvas.dpi)] : undefined);
     if (who) {
       even([1, 1, 1]);
-      someone = pose({ camera: own.camera, upright: height > width, card: { mid: sheet.mid, reach: Math.hypot(w, h) / 2 }, id });
-      turn += cast(lamps, faceOf(), size.shadow ?? 0.5, someone, back, own.camera, size.softness, size.strength).turn;
+      const amount = size.shadow ?? 0.5, k = sizeFor(amount);
+      someone = sized(pose({ camera: own.camera, upright: height > width, card: { mid: sheet.mid, reach: Math.hypot(w, h) / 2 }, id }), own.camera.eye, k);
+      turn += cast(lamps, faceOf(), amount * k * k, someone, back, own.camera, size.softness, size.strength).turn;
     }
     const taken = gain(own.camera.eye), warm = keptWarmth(rig);
     for (const l of lamps.lamps) l.radiance = l.radiance.map((x, c) => x * warm[c]) as V3;
