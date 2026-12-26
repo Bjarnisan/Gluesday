@@ -22,7 +22,7 @@ function stripUndef<T extends object>(o: T | undefined): Partial<T> {
 }
 
 /** The slice of a Project that decides a piece's look (callers pass the whole project so every field flows). */
-export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'sheets' | 'burnedAs' | 'foldedAs' | 'easedAs'>;
+export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'sheets' | 'burnedAs' | 'foldedAs' | 'easedAs' | 'printedAs'>;
 
 /**
  * Effective look of a layer. THE ORDER OF THE STEPS (one place; a later step wins; the maker mixer adds its step
@@ -52,6 +52,7 @@ export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind'
   // (3 is 2 with what hangs by a hair coming off a scissors cut, 4 is 3 cut as a real hand cuts)
   if (layer.drawV === 2 || layer.drawV === 3 || layer.drawV === 4) look = { ...look, cut: { ...look.cut, v: 2, ...(layer.drawV >= 3 ? { tagsFall: true as const } : {}), ...(layer.drawV === 4 ? { handCut: true as const } : {}) }, glue: { ...look.glue, v: 2 } };
   if (project.foldedAs) look = { ...look, paper: { ...look.paper, folds: 1 } };
+  if (project.printedAs) look = { ...look, paper: { ...look.paper, homeInk: true } };
   if (look.paper.type === 'handmade' && look.paper.sheetId) {
     const sheet = project.sheets?.list.find((h) => h.id === look.paper.sheetId);
     if (sheet) look = { ...look, paper: { ...look.paper, sheet } };

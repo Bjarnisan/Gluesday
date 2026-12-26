@@ -8,6 +8,7 @@
  *    shader programs (Renderer.warmUp, non-blocking), `building` = layers waiting for a build.
  *    While warming no frames are rendered (a render would force a blocking compile).
  */
+import { cardFace, cardFaceKey } from '../build/cardInk';
 import { cardSheetImage } from '../papermill/maps';
 import type { GlueLayer, Layer, Project, TapeLayer } from '../model/types';
 import type { BuiltLayer } from '../build/types';
@@ -39,7 +40,7 @@ import { prefersReducedMotion } from '../ui/kit/useExit';
 import { getStyle } from '../model/styles';
 import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
-import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
+import { getAssetBlob } from '../assets/assetStore';
 import { getPaperType } from '../model/papers';
 import { pxPerMm } from '../model/units';
 import { setPieceOutlineSource } from '../model/peelMarks';
@@ -737,7 +738,7 @@ export class Engine {
     return Promise.all(projects.map(async (p) => {
       const input = this.renderInput(this.renderOn ? p : workingView(p));
       const id = p.background.imageAssetId;
-      return { ...input, backgroundImage: id ? await getAssetBitmap(id).catch(() => null) : cardSheetImage(p) };
+      return { ...input, backgroundImage: id ? await cardFace(p).catch(() => null) : cardSheetImage(p) };
     }));
   }
 
@@ -761,10 +762,10 @@ export class Engine {
     // a card that has glitter on it compiles the flake program ahead of its first draw (a card without glitter never does)
     if (!this.glitterWanted && p.layers.some((l) => l.kind === 'glitter')) this.primeGlitter();
     if (needsCandle(p) && !candleCode()) void loadCandle().then(() => this.requestRender());
-    if (p.background.imageAssetId && this.bgImage?.id !== p.background.imageAssetId) {
-      const id = p.background.imageAssetId;
-      getAssetBitmap(id).then((bmp) => {
-        this.bgImage = { id, bmp };
+    const face = cardFaceKey(p);
+    if (face && this.bgImage?.id !== face) {
+      cardFace(p).then((bmp) => {
+        this.bgImage = { id: face, bmp };
         this.requestRender();
       }, () => {});
     }
@@ -902,7 +903,7 @@ export class Engine {
       if (holed && marks) layers.push({ layer: holed, built: marks, baseHeightMm: base, elevationMm, layerMatrix: layerMatrix(holed, marks) });
     }
     layers.push(...posted);
-    const bgImage = project.background.imageAssetId && this.bgImage?.id === project.background.imageAssetId ? this.bgImage.bmp : null;
+    const bgImage = project.background.imageAssetId && this.bgImage?.id === cardFaceKey(project) ? this.bgImage.bmp : null;
     // a hole through a folded card: the page behind shows (burn/underPage.ts, loaded only then)
     let underImage: ImageBitmap | null = null;
     if (project.opening && project.burn) {
@@ -1371,8 +1372,8 @@ export class Engine {
       const p = this.project;
       if (!p) return;
       // the card's printed picture too (an export just after a page turn or a load must not come out blank)
-      const face = p.background.imageAssetId;
-      if (face && this.bgImage?.id !== face) await getAssetBitmap(face).then((bmp) => void (this.bgImage = { id: face, bmp }), () => {});
+      const face = cardFaceKey(p);
+      if (face && this.bgImage?.id !== face) await cardFace(p).then((bmp) => void (this.bgImage = { id: face, bmp }), () => {});
       const gi = groupIndex(p);
       await Promise.all([...p.layers.filter((l) => gi.visible(l)), ...extraLayers(p)].map((l) => this.builder.ensure(p, l)));
       // glitter deposits: start the decode of any visible one that is not in memory (after an Undo, a Redo or a reopen it may

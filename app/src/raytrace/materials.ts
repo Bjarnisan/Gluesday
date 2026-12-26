@@ -183,7 +183,20 @@ export interface SheetLook {
   face: RtTexture | null;
 }
 
-export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; tape?: ReadonlyMap<string, string>; quality?: 'live' | 'photo'; card?: string; wear?: number; perfect?: boolean; bent?: number; aged?: number; wrinkled?: number }, onPads = false): SheetLook {
+const onSheets = new WeakMap<RtTexture, { key: string; tex: RtTexture }>();
+
+/** The card's own picture as ink on its sheet, as a piece's picture is (faceTexture): through the paper's colour, and black never quite black. */
+function onSheet(pic: RtTexture, paper: V3, floor: number): RtTexture {
+  const key = [...paper, floor].join('|'), hit = onSheets.get(pic);
+  if (hit && hit.key === key) return hit.tex;
+  const out = new Uint8Array(pic.data), lut = paper.map((c) => Uint8Array.from({ length: 256 }, (_, v) => enc(c * (floor + (1 - floor) * dec(v)))));
+  for (let i = 0; i < out.length; i += 4) (out[i] = lut[0][out[i]]), (out[i + 1] = lut[1][out[i + 1]]), (out[i + 2] = lut[2][out[i + 2]]);
+  const tex = { width: pic.width, height: pic.height, data: out };
+  onSheets.set(pic, { key, tex });
+  return tex;
+}
+
+export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; /** The darkest a print on the card's picture gets, of its paper (cards with the mark printedAs); absent: the picture as it is. */ cardInk?: number; tape?: ReadonlyMap<string, string>; quality?: 'live' | 'photo'; card?: string; wear?: number; perfect?: boolean; bent?: number; aged?: number; wrinkled?: number }, onPads = false): SheetLook {
   const m = s.material;
   // light from under a raised piece, blocked where a foam pad is, would draw the pads on its face: opaque paper lets none through
   const dense = onPads && isOpaqueSheet(m.paper, m.thicknessMm);
@@ -234,7 +247,8 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
   const up = m.backUp ? 'back' : 'front';
   const upPbr = paperPbr(m.paper, up, { print, lpi });
   // (a creased card of one colour has a picture of its own, the broken fibres: its colour is the paper's already, no ink on top of it)
-  const face = s.kind === 'card' ? (o.cardPicture ?? (m.marked ? faceTexture(s, { ...upPbr, print: 'none' }, o.quality === 'photo') : null)) : faceTexture(s, upPbr, o.quality === 'photo', shade, !!nature && !!own && !(m.tornBandMm > 0) && wideOf(boxOf(s)) > TRACED_MM && traced(m.seed, o.wear ?? 0));
+  const picture = o.cardPicture && o.cardInk !== undefined ? onSheet(o.cardPicture, v3(m.faceColor), o.cardInk) : o.cardPicture;
+  const face = s.kind === 'card' ? (picture ?? (m.marked ? faceTexture(s, { ...upPbr, print: 'none' }, o.quality === 'photo') : null)) : faceTexture(s, upPbr, o.quality === 'photo', shade, !!nature && !!own && !(m.tornBandMm > 0) && wideOf(boxOf(s)) > TRACED_MM && traced(m.seed, o.wear ?? 0));
   // (a silhouette and a back side are plain paper; the card's own picture is shown as it is)
   const printed = s.kind !== 'card' && face && !m.backUp && print !== 'silhouette' ? printOf(upPbr, v3(m.faceColor), {
     riso: print === 'riso' || undefined,

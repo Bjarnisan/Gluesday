@@ -2202,12 +2202,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: owner's list after the guessing game: "Some of the corners are ruined while the paper in 1 is a bit too perfect".
 - Evidence: `app/src/raytrace/shape/outline.ts`. Test: `shape.test.ts`. Only photos, only the card itself; sizes by eye.
 
-**CUT-211 · A glued piece has a knocked corner now and then** — *Partly met* (owner: team/next-look) · user
+**CUT-211 · A glued piece has a knocked corner now and then** — *Met* (owner: team/next-corners) · user
 
-- In a photo and in 3D paper a corner of a cut piece is now and then crushed (rounded, a little ragged, turned up) or bent up along a line, at most two on a piece: more often from a rough hand and from a card or piece that was handled much (Handling, Wrinkles), never from God-like or on what was never handled. 3D paper also has the bends of CUT-204 and CUT-208. Only pieces made from 25 Dec on (`layer.handV`); torn pieces, stickers and foam pads are as they were.
+- In every view (Standard, 3D paper, Ray traced, export) a corner of a cut piece is now and then crushed (blunt, crinkled, a little turned up, a short crease behind it) or bent up along a line (two faces that catch the light differently, a shadow under the raised tip), at most two on a piece, the same corner and size in every view. More often from a rough hand and a wrinkled paper, never at God-like or on a card never handled. Pieces made from this change on (`layer.handV` 2); pieces marked 1 keep what they had (3D views only); torn pieces, stickers and foam pads are as they were.
 - Source: owner after the guessing game: "Some of the corners are ruined while the paper in 1 is a bit too perfect".
-- Evidence: `app/src/three/scene3d/corners.ts`, `build.ts`. Test: `corners.test.ts`. Before and after looked at in a photo and in 3D paper. How often and how big: by eye.
-- Missing: Standard has none; in 3D paper the bends are faint under its soft light. Corners that are not square: CUT-222.
+- Evidence: `app/src/build/cornerPiece.ts`, `model/wornCorners.ts`, `three/scene3d/build.ts`. Tests: `cornerPiece.test.ts`, `corners.test.ts`, `samples.test.ts`. Before and after looked at in Standard, 3D paper and a photo at Daycare, Weekend crafter and Master on white, green and a photo print, and on a whole card.
+- Sizes from real cut paper (few examples, not very sure): a child's cut-paper card with about two bent tips in some thirty corners, 9 and 15 mm from tip to fold, the turned face about a fifth darker; corners of old card photographs rounded 0.7 to 3 mm. Corners that are not square: CUT-222.
 
 **CUT-222 · No hand cuts a square corner** — *Met* (owner: team/next-cut-real) · deduced
 
@@ -3294,6 +3294,19 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - A plain white card in a photo has the fine grain and the slow unevenness of real white card and white paper, neither smoother nor rougher.
 - Source: "I think the paper is also unnaturally flat and uniform"; "Work on making a plain piece of paper as realistic as possible" (owner).
 - Evidence: measured 26 Dec, nothing changed. At 4 dots a mm, share of the brightness, by size of detail (under 0.5, 0.5 to 1, 1 to 2, 2 to 4, 4 to 8 mm): ours by day 0.19, 0.26, 0.16, 0.14, 0.11 %; six plain places in three real photos, middle value 0.11, 0.22, 0.16, 0.12, 0.08 % (from 0.06 to 0.53). No real photo of white card closer than about 6 dots a mm is in the references, so nothing closer was compared.
+
+**PAP-068 · A home print on plain paper or card has only the colours a printer can lay** — *Partly met* (inkjet and photo prints on uncoated paper) · deduced
+
+- A picture printed at home on uncoated paper has no pure screen red, green or blue: what no ink can reach is drawn in to the ink's own colour of that hue, the same on the card and on the pieces and in every view. Greys, skin, fur, deep colours and anything a printer can lay stay as they are.
+- Source: the owner's "realism is number one"; docs/LESSONS.md 3.2 (bright red, green and blue were stronger than they can be).
+- Check: a chart of pure colours on Printer paper, before and after, in Standard and a photo.
+- Evidence: `app/src/build/homeInk.ts`, `__tests__/homeInk.test.ts`; new cards only (mark `printedAs`). Measured on one real inkjet chart (share of the paper's light in the patch's own channel): red 0.56, green 0.21, blue 0.28; ours before about 1.0 for all three, after 0.66, 0.28, 0.37 (Standard). Missing: a second real print to check the solids, laser and copier colours, photo paper's colours; 3D paper not looked at.
+
+**PAP-069 · The card's own picture in a photo is ink on its paper, like the pieces cut from it** — *Met* (photo view) · deduced
+
+- In a photo the card's printed picture takes the paper's colour and has the same darkest black as a piece printed from the same photo; it was the bare picture file, with pure black and pure white.
+- Source: docs/LESSONS.md 3.3 ("two prints of one photo must be the same print") and 3.1 (pure black and pure white are signs of a computer).
+- Evidence: `app/src/raytrace/materials.ts` onSheet; new cards only (mark `printedAs`). Printer paper, the chart's large black: 1.65 % to 2.3 % of linear light in a photo, and card and piece look alike.
 
 ## Glue, layer contact, glitter and stickers (GLU)
 

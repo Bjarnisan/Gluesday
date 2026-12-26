@@ -1304,11 +1304,12 @@ export class SceneBuilder {
     // the card's edge trims what hangs over it
     let rings = piece.rings.filter((r) => r.length > 2).map((r) => toMm(r, piece.x, piece.y));
     // (handled: how the card was, and how this piece was wrinkled; scissors' and knife's pieces only, a tear has no such corners)
-    const marked = rl.layer.handV === 1 && !torn && !ripped && !look.paper.clearFilm && !snow;
+    const marked = !!rl.layer.handV && !torn && !ripped && !look.paper.clearFilm && !snow;
     const wear = marked ? Math.min(1.5, Math.sqrt(this.handling / 0.25)) + 2 * Math.min(1, Math.max(0, look.paper.wrinkle ?? 0)) : 0;
-    const often = marked ? cornerChance(look.cut.skill, wear) : 0;
+    // (from mark 2 on the worn corners are in the piece itself, build/cornerPiece.ts; mark 1 keeps these)
+    const often = marked && rl.layer.handV === 1 ? cornerChance(look.cut.skill, wear) : 0;
     const wrinkles = sheetFolds(paper.id, look.paper, paperSpot(rl.layer.id, piece.key), piece.width * F.sx, piece.height * F.sy, [(piece.width * F.sx) / 2, -(piece.height * F.sy) / 2], grain, F);
-    const hurt = marked ? remembered(HURT, piece, `${F.sx}|${F.sy}|${often}`, () => knocked(rings, hashSeed(piece.seed, piece.key), often, (Math.min(piece.width, piece.height) - 2 * piece.pad) * Math.sqrt(F.sx * F.sy))) : null;
+    const hurt = often ? remembered(HURT, piece, `${F.sx}|${F.sy}|${often}`, () => knocked(rings, hashSeed(piece.seed, piece.key), often, (Math.min(piece.width, piece.height) - 2 * piece.pad) * Math.sqrt(F.sx * F.sy))) : null;
     if (hurt) rings = hurt.rings;
     // (and its edge goes in and out with its own folds)
     if (wrinkles && ragMm(wrinkles.slope)) rings = rings.map((r) => ragged(r, wrinkles));
@@ -1351,13 +1352,16 @@ export class SceneBuilder {
       const X = F.e + F.a * u + F.c * v, Y = F.f + F.b * u + F.d * v;
       return this.hotNear.some((n) => n(X, Y, 8)) ? 0 : this.hotNear.some((n) => n(X, Y, 40)) ? 1 / 3 : 1;
     };
-    const lift = (u: number, v: number) => (liftMm + stands) * Math.max(0, field(3, u, v)) * (flaps ? 1 - smooth(0.05, 0.6, field(1, u, v)) : 1) * onHot(u, v);
+    // (worn corners go to the mesh as they are, with what was handled: the soft lift smoothed a bend of some mm away in a photo)
+    const corner = piece.worn && !this.crease && rl.elevationMm < RAISED_MM ? { ...piece, fields: piece.worn } : null;
+    const loosely = (u: number, v: number) => (corner ? fieldAt(corner, 0, u / F.sx, -v / F.sy) : field(3, u, v));
+    const lift = (u: number, v: number) => (liftMm + stands) * Math.max(0, loosely(u, v)) * (flaps ? 1 - smooth(0.05, 0.6, field(1, u, v)) : 1) * onHot(u, v);
     const loose = this.photo?.piece(piece, { mm, skill: look.cut.skill, grain, spacing });
     // (paper lace has no broad parts that could swell)
     const life: Lies | undefined = loose && snow ? Object.assign((u: number, v: number, e: number) => snow.lift * loose(u, v, e), { held: loose.held }) : loose;
     // (3D paper: the bends a photo gives, for pieces made from now on)
     const bend = marked && !this.photo ? remembered(BEND, piece, `${mm}|${look.cut.skill}|${grain}`, () => LIFE.piece(piece, { mm, skill: look.cut.skill, grain, spacing }).bend) : undefined;
-    const handled = hurt || bend ? (u: number, v: number) => (hurt?.up(u, v) ?? 0) + (bend?.(u, v) ?? 0) : undefined;
+    const handled = hurt || bend || corner ? (u: number, v: number) => (hurt?.up(u, v) ?? 0) + (bend?.(u, v) ?? 0) + (corner ? fieldAt(corner, 1, u / F.sx, -v / F.sy) : 0) : undefined;
     let pads: Ring[] | undefined;
     if (foam) {
       // the glue map has each pad: the part under the paper in R, what sticks out in G
@@ -1709,7 +1713,7 @@ function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: F
     backColor: back,
     ownColour: own,
     // (with a crease: the picture without its painted light, the mesh bends)
-    albedo: piece.plain ?? piece.albedo,
+    albedo: (paint && piece.soft) || piece.plain || piece.albedo,
     picture: null,
     fields: { width: piece.width, height: piece.height, data: piece.fields },
     mmPerTexel: Math.sqrt(F.sx * F.sy),

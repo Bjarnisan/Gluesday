@@ -432,7 +432,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     if (typeof v === 'number' && Number.isFinite(v)) glue.pressing = Math.min(1, Math.max(0, v));
     else delete glue.pressing;
   }
-  if (l.handV !== undefined && l.handV !== 1) delete l.handV;
+  if (l.handV !== undefined && l.handV !== 1 && l.handV !== 2) delete l.handV;
   if (l.drawV !== undefined && l.drawV !== 2 && l.drawV !== 3 && l.drawV !== 4) delete l.drawV;
   if (glue && glue.pressingV !== undefined && glue.pressingV !== 2) delete glue.pressingV;
   if (glue && glue.sewV !== undefined && glue.sewV !== 2) delete glue.sewV;
@@ -551,6 +551,8 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   if (json.foldedAs === 1) p.foldedAs = 1;
   delete p.easedAs;
   if (json.easedAs === 1) p.easedAs = 1;
+  delete p.printedAs;
+  if (json.printedAs === 1) p.printedAs = 1;
   delete p.softFold;
   if (json.softFold === 1) p.softFold = 1;
   if (json.burnedAs === 2 || json.burnedAs === 3) p.burnedAs = json.burnedAs;
