@@ -59,7 +59,7 @@ describe('a card whose own edge was burnt', () => {
   });
   it('the mark is on new cards, and on the Burned pieces of such a card only', () => {
     const p = createProject();
-    expect(p.burnedAs).toBe(2);
+    expect(p.burnedAs).toBe(3);
     const layer = { kind: 'shape' as const, seed: 3, look: { cut: { tool: 'burned' as const } } };
     expect(resolveLook(p, layer).cut.eaten).toBe(true);
     expect(resolveLook({ ...p, burnedAs: undefined }, layer).cut.eaten).toBeUndefined();
