@@ -1482,7 +1482,7 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
       }
       g.restore();
       const tip = put(far, half * 0.55);
-      if (hands) hands.hand('pinch', tip[0], tip[1], { under: top || tip[0] > cardX + cardW / 2 !== hands.left ? [outline] : undefined });
+      if (hands) hands.hand('pinch', tip[0], tip[1], { under: [outline] });
       else finger(tip[0] + 4, tip[1], 0.9);
     };
     /** To the front or the back the card closes over its fold (the new page is on the leaf); else it opens (the old one is). */

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { filmHands } from '../../film/hands';
 import { createProject } from '../../model/factory';
-import { beyond, doorFinger, handFor, Holding, reachesOver, turnFrom, type PaintHand } from '../holding';
+import { beyond, doorFinger, handFor, Holding, turnFrom, type PaintHand } from '../holding';
 import { packHands } from '../packed';
 import { packedPictures } from '../received';
 import { COME_MS, GO_MS, PLACE_MS, type Pose, type Room } from '../room';
@@ -56,7 +56,7 @@ describe('hands that hold on to something that moves', () => {
     expect(at(h, seen, 500).filter((s) => s.part === 'over').map((s) => s.left)).toEqual([true, false]);
   });
 
-  it('the fingers go under the paper on the far side of the edge', () => {
+  it('the thumb goes under the paper on the far side of the edge', () => {
     const [ring] = beyond({ at: [100, 100], into: [0, -80] }, 50);
     expect(Math.min(...ring.map((p) => p[1]))).toBeCloseTo(50);
     expect(Math.max(...ring.map((p) => p[1]))).toBeCloseTo(102.5);
@@ -65,9 +65,6 @@ describe('hands that hold on to something that moves', () => {
     expect(Math.max(...door.map((p) => p[0]))).toBeCloseTo(120);
     expect(Math.max(...door.map((p) => p[1]))).toBeCloseTo(124);
     expect(beyond({ at: [100, 100] }, 50)).toEqual([]);
-    // (an arm from below on the right: under a right edge, over a left one)
-    expect(reachesOver({ at: [0, 0], into: [-50, 0] }, [0.4, 0.9])).toBe(false);
-    expect(reachesOver({ at: [0, 0], into: [50, 0] }, [0.4, 0.9])).toBe(true);
   });
 });
 

@@ -53,7 +53,7 @@ export class TableHand {
     const p = { ...this.last, away };
     let round: Path2D | undefined;
     if (this.was === 'hold' && mug.tip < 0.5) {
-      // the fingers go through the handle: they are never over the mug itself
+      // the fingers go through the handle: nothing of the hand is over the mug itself
       const k = EYE / (EYE - MUG_H - mug.lift), [x, y] = q.px([q.look[0] + (mug.x - q.look[0]) * k, q.look[1] + (mug.y - q.look[1]) * k]);
       round = new Path2D();
       round.rect(0, 0, room.w, room.h);
@@ -61,6 +61,6 @@ export class TableHand {
       round.arc(x, y, MUG_R * k * room.mm, 0, Math.PI * 2);
     }
     paint(g, who, room, p, 'under', round);
-    paint(g, who, room, p, 'over');
+    paint(g, who, room, p, 'over', round);
   }
 }

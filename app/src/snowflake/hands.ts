@@ -45,7 +45,7 @@ export function openingHands(t: number): { left: boolean; pose: Pose }[] {
   return [false, true].map((left) => ({ left, pose: { pose: 'pinch' as const, at: [STAGE.w / 2 + (left ? -1 : 1) * Math.sin(a) * r, STAGE.h / 2 - Math.cos(a) * r] as Pt, lift: 8 * Math.sin(Math.PI * Math.min(1, open / Math.PI)), rot: 0, away, alpha: 1 } }));
 }
 
-/** Draws them on what is there: the fingers go under the paper, the thumbs over it. */
+/** Draws them on what is there: the thumbs go under the paper, the fingers over it. */
 export function drawHands(canvas: HTMLCanvasElement, who: Who, hands: { left: boolean; pose: Pose }[]): void {
   const dpr = canvas.width / STAGE.w, g = canvas.getContext('2d')!;
   const room: Room = { w: canvas.width, h: canvas.height, mm: 3 * dpr, dpr, most: 0.3 };

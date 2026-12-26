@@ -1,7 +1,7 @@
 /**
  * A pair of scissors in a hand, seen from above: two halves cut out of card, one ring for the thumb and one for the forefinger. A paper hand has
  * two layers, and that is enough: the finger comes up through its ring (the near rim lies over it, its tip over the far rim), the thumb goes
- * down through the other (it lies over the near rim, its tip under the far one).
+ * down through the other (it lies over the near rim, its tip under the far one). The palm lies over the thumb.
  */
 import type { Vec2 } from '../model/types';
 import type { Pt } from '../motion/handMotion';
@@ -60,7 +60,7 @@ export function paintSnip(x: CanvasRenderingContext2D, who: Who, room: Room, q: 
   if (q.away >= 1) return;
   const k = sizeOf(room), arm = armAt(q.tip, { ...room, turn: q.turn }, who.left), d = q.away * arm.gone, { left } = who;
   const at = snipAt({ ...q, tip: [q.tip[0] + arm.back[0] * d, q.tip[1] + arm.back[1] * d] }, k, left);
-  const [palm, thumb] = handsOf('snip', left, who.project, who.skill, who.card), [a, b] = halves(who), lift = q.lift + 4 * room.dpr;
+  const [thumb, palm] = handsOf('snip', left, who.project, who.skill, who.card), [a, b] = halves(who), lift = q.lift + 4 * room.dpr;
   const path = (half: 0 | 1, pts: readonly Vec2[], on = new Path2D()): Path2D => { ofRing(pts, half ? -1 : 1).forEach((p, i) => { const [u, v] = at.of(half, p as Pt); on[i ? 'lineTo' : 'moveTo'](u, v); }); on.closePath(); return on; };
   const hand = (outside?: Path2D): void => drawFlat(x, palm, { at: at.hand, touch: FINGER, turn: q.turn, left, k, lift, outside });
   hand();
@@ -77,4 +77,6 @@ export function paintSnip(x: CanvasRenderingContext2D, who: Who, room: Room, q: 
   outside.rect(0, 0, room.w, room.h);
   path(1, [...round(RIM[0], RIM[1], 0, Math.PI), ...round(HOLE[0], HOLE[1], Math.PI, 0)], outside);
   drawFlat(x, thumb, { at: at.root, touch: ROOT, turn: at.thumb, left, k, lift, outside });
+  // the palm once more, short of the rings: the thumb comes out from under it
+  drawFlat(x, palm, { at: at.hand, touch: FINGER, turn: q.turn, left, k, lift, only: [2, -300, 2, -22, 44, 44] });
 }

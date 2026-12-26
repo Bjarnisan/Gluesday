@@ -1,7 +1,7 @@
 /** Draws a cut-out hand on a flat canvas over the card, with the shadow of card that is held a little above the paper. */
 import type { Pt } from '../motion/handMotion';
 import type { CutHand } from './cut';
-import { ABOVE, JOINT, JOINT2, KNUCKLES, PX, SIDE } from './shape';
+import { ABOVE, JOINT, JOINT2, KNUCKLES, PX, SIDE, type Limb } from './shape';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -25,7 +25,9 @@ function drawnOf(h: CutHand): Drawn {
     g.fillStyle = colour;
     g.fillRect(0, (ABOVE - to) * PX, w, (to - from) * PX);
   };
-  if (!h.over) {
+  // (the thumb is under everything: a little in the shade)
+  if (!h.shape.arm && h.shape.limbs.length) band(-ABOVE * 5, ABOVE, 'rgba(60, 26, 8, 0.10)');
+  if (h.shape.arm) {
     band(KNUCKLES, JOINT, 'rgba(255, 246, 230, 0.10)');
     band(JOINT, JOINT2, 'rgba(60, 26, 8, 0.05)');
     band(JOINT2, ABOVE, 'rgba(60, 26, 8, 0.11)');
@@ -54,8 +56,10 @@ export interface Held {
   k: number;
   /** px above the paper. */
   lift: number;
-  /** Only outside this (the piece that lies over the fingers). */
+  /** Only outside this (the piece that lies over the thumb). */
   outside?: Path2D;
+  /** Only this part of the hand (two round ends and what lies between, mm on it): what is drawn a second time, over a thing that goes through it. */
+  only?: Limb;
   /** Below 1: one sees through it. */
   alpha?: number;
 }
@@ -71,6 +75,15 @@ export function drawFlat(x: Ctx, h: CutHand, q: Held): void {
   };
   x.save();
   if (q.outside) x.clip(q.outside, 'evenodd');
+  if (q.only) {
+    const [ax, ay, bx, by, ra, rb] = q.only, edge = new Path2D(), a = Math.atan2(ay - by, bx - ax);
+    set(0, 0);
+    // (round one end, over to the other, round that one; y runs down in the picture)
+    edge.arc(ax, -ay, ra, a + Math.PI / 2, a + Math.PI * 1.5);
+    edge.arc(bx, -by, rb, a - Math.PI / 2, a + Math.PI / 2);
+    edge.closePath();
+    x.clip(edge);
+  }
   // (the lamp is top left, as for a lifted piece)
   set(1 + q.lift * 0.55, 2 + q.lift * 1.0);
   const alpha = q.alpha ?? 1;
