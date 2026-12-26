@@ -9,7 +9,7 @@ import type { PaperTypeId, Project, TextLayer } from '../model/types';
 import { hashSeed } from '../util/random';
 import { unpackStroke, type StoredStroke } from './drawing';
 import { inkOffThread } from './inkClient';
-import { onRidges, overlapping, soaked, split, waxResist } from './inkMix';
+import { onRidges, onWax, overlapping, soaked, split, waxResist } from './inkMix';
 import { penDepth, soaking, soakingFine } from './marks/media';
 import type { InkResult } from './inkRun';
 import type { BuiltPiece, SourceContext } from './types';
@@ -93,13 +93,16 @@ export async function buildDrawn(project: Project, layer: TextLayer, strokes: St
     const under = stroke.t === 'felt' ? 'crayon' : stroke.t === 'crayon' ? 'poster' : null;
     const below = under ? bases.slice(0, i).filter((b) => b.stroke.t === under && overlapping(ink, b.ink)) : [];
     const wet = stroke.t === 'felt' ? bases.slice(0, i).filter((b) => b.stroke.t === 'felt' && overlapping(ink, b.ink)).slice(-MOST_WET) : [];
-    const version = `draw:${layer.id}:${i}:${hash}:${hashSeed(0, JSON.stringify(stroke.on ?? []), ...below.map((b) => b.hash), ...wet.map((b) => b.hash))}:${paper}:${pxPerMm.toFixed(3)}`;
+    const wax = stroke.t === 'crayon' && stroke.e ? bases.slice(0, i).filter((b) => b.stroke.t === 'crayon' && overlapping(ink, b.ink)).slice(-MOST_WET) : [];
+    const version = `draw:${layer.id}:${i}:${hash}:${hashSeed(0, JSON.stringify(stroke.on ?? []), ...below.map((b) => b.hash), ...wet.map((b) => b.hash), ...wax.map((b) => b.hash))}:${paper}:${pxPerMm.toFixed(3)}`;
     const had = built.get(version);
     if (had) return had;
     let own = ink;
-    if (below.length || wet.length) {
+    if (below.length || wet.length || wax.length) {
       own = { ...ink, rgba: ink.rgba.slice(), map: ink.map.slice() };
-      for (const b of below) (under === 'crayon' ? waxResist : onRidges)(own, b.ink, pxPerMm);
+      // (paint drawn from now on lies flat: crayon takes on it as on a matt surface, not only on ridges)
+      for (const b of below) if (under === 'crayon') waxResist(own, b.ink, pxPerMm); else onRidges(own, b.ink, pxPerMm, b.stroke.e ? 0.65 : undefined);
+      for (const b of wax) onWax(own, b.ink);
       const less = wet.length ? (stroke.e ? soakingFine : soaking)(penDepth(unpackStroke(stroke).color)) : 0;
       for (const b of wet) soaked(own, b.ink, less);
     }

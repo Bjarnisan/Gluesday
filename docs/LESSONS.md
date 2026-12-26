@@ -210,6 +210,8 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **A sharp picture needs a way to be seen sharp.** 8000 dots in a window of 1000 look like any other picture; a click that shows it dot for dot belongs to the feature.
 - **A piece rests on glue only where glue reaches it.** Paper laid on every bump of the height under it shows soft blotches in photos, because in the gaps there is only air to rest on.
 - **Clumsy is a shape, not marks on top.** Stray lines inside Daycare cuts came from details placed on an earlier outline than the one the piece ends with. Whatever belongs to an edge is laid on the final edge; a pencil line belongs to the shape that was traced, never to the cut.
+- **Roughen the outline, not what runs along it.** Bending a stroke to give it a rough edge bent the streaks inside too, and paint turned into wood grain. The edge is roughened alone; streaks follow the hand.
+- **Crayon is specks, paint is flat.** Wax catches on the tops of the grain and leaves the hollows bare; a child's brush paint has next to no thickness. (From how wax and paint behave and one real painted letter; no real crayon photo yet.)
 - **A pucker from glue** reads as one short ridge across the light on a low swelling. A round bump with thin rays was a smudge (our own pictures, fairly sure).
 - **Try new things on coloured paper too, not only on white.** A crease made a coloured card dark because its colour was counted twice; on white nobody could see it (26 Dec).
 - **Felt pen**: the edge is nearly smooth, ends and turns are darker, crossings too (1 real card close up, fairly sure). Ours had an edge like a saw. A filling of even parallel stripes reads as printed; real ones overlap and turn (2 real cards).

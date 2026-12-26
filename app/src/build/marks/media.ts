@@ -77,7 +77,7 @@ interface Foot {
 }
 
 /** Stamps the tip along the path. warp() displaces the sampled pixel (ragged / wicking edges). */
-function footprint(c: Ctx, path: Sample[], radiusMm: number, soft: number, pressureWidth: number, warp: ((x: number, y: number) => [number, number]) | null, nib = 0): Foot | null {
+function footprint(c: Ctx, path: Sample[], radiusMm: number, soft: number, pressureWidth: number, warp: ((x: number, y: number) => [number, number]) | null, nib = 0, straight = false): Foot | null {
   const R = radiusMm * c.pxmm;
   const pad = R + 1.5 * c.pxmm;
   let ax = Infinity, ay = Infinity, bx = -Infinity, by = -Infinity;
@@ -132,7 +132,9 @@ function footprint(c: Ctx, path: Sample[], radiusMm: number, soft: number, press
         if (cov >= f.cur[k]) {
           f.cur[k] = cov;
           f.prs[k] = s.p;
-          f.across[k] = (-dx * s.ty + dy * s.tx) / Math.max(1, r);
+          // (straight: the warp roughens the outline only, not what runs along the stroke inside it)
+          const ux = straight ? dx - off[k * 2] : dx, uy = straight ? dy - off[k * 2 + 1] : dy;
+          f.across[k] = (-ux * s.ty + uy * s.tx) / Math.max(1, r);
         }
       }
     }
@@ -156,13 +158,41 @@ function over(c: Ctx, k: number, col: [number, number, number], a: number, mul =
   c.img[k * 3 + 2] += (col[2] * mul - c.img[k * 3 + 2]) * a;
 }
 
+/**
+ * Crayon drawn from now on (edge 3): the paper's grain decides where the wax sits. It lies on the bumps and leaves white specks in the hollows,
+ * fewer the harder the hand presses; the tip's drag only shades it. A thin film: no thick paste, a little shine where it was pressed.
+ */
+function waxGrain(c: Ctx, st: MarkStroke, path: Sample[], f: Foot, seed: number): void {
+  const col = hexLin(st.color);
+  const grain = noise2(seed + 2), clump = noise2(seed + 3), lanes = noise1(seed + 4), fine = noise2(seed + 6);
+  each(c, f, (k, fk, x, y) => {
+    const u = f.across[fk], s = f.arc[fk];
+    const press = f.prs[fk] * Math.min(1, f.cur[fk] * 1.4);
+    const lane = 0.6 * lanes(u * 3.4 + 9 + s / 23) + 0.4 * lanes(u * 8.5 + 40 + s / 11);
+    // how high this dot of paper stands: its own tooth, the finer bumps between, and a little of the tip's lanes
+    const H = 0.5 * c.hgt[k] + 0.32 * grain(x * 3.1, y * 3.1) + 0.18 * fine(x * 7.3, y * 7.3) + 0.11 * lane;
+    // the wax reaches down as far as the pressure and what is already there let it; smooth stock has little to skip
+    const th = 0.84 - 0.62 * press - 0.07 * Math.min(1, f.prev[fk]) - 0.1 * Math.min(1, c.thick[k]) - 0.3 * Math.max(0, 0.6 - c.rough) + 0.06 * (clump(x * 0.7, y * 0.7) - 0.5);
+    const contact = smooth(th - 0.07, th + 0.07, H) * Math.min(1, (f.cur[fk] + 0.6 * f.prev[fk]) * 1.6);
+    const film = 0.12 * f.cur[fk] * press; // a thin greasy tint in the hollows
+    const a = Math.min(0.94, contact * (0.74 + 0.2 * press) + film);
+    if (a <= 0.003) return;
+    const deep = 1.05 - 0.2 * clamp01(c.thick[k] + contact * (press - 0.55)) + 0.05 * lane;
+    over(c, k, col, a, deep * (0.95 + 0.1 * clump(x * 1.3 + 11, y * 1.3)));
+    c.thick[k] = Math.min(1.5, c.thick[k] + contact * (0.08 + 0.18 * press));
+    c.shine[k] = Math.max(c.shine[k] * (1 - a), contact * press * (0.25 + 0.3 * Math.min(1, c.thick[k] * 2)));
+  });
+}
+
 function crayon(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
   const edge = noise2(seed + 1);
-  const f = footprint(c, path, st.widthMm / 2, 0.3, 0.3, (x, y) => [(edge(x * 2.3, y * 2.3) - 0.5) * 0.45, (edge(y * 2.3 + 40, x * 2.3) - 0.5) * 0.45], st.nib);
+  const grainy = st.edge === 3;
+  const f = footprint(c, path, st.widthMm / 2, 0.3, 0.3, (x, y) => [(edge(x * 2.3, y * 2.3) - 0.5) * 0.45, (edge(y * 2.3 + 40, x * 2.3) - 0.5) * 0.45], st.nib, grainy);
   if (!f) return;
   const col = hexLin(st.color);
   const fine = noise2(seed + 2), clump = noise2(seed + 3), facet = noise1(seed + 4), drag = noise1(seed + 5);
-  each(c, f, (k, fk, x, y) => {
+  if (grainy) waxGrain(c, st, path, f, seed);
+  else each(c, f, (k, fk, x, y) => {
     const u = f.across[fk], s = f.arc[fk];
     // the worn flat of the tip leaves lanes along the stroke: some touch hard, some barely
     const lane = 0.2 * facet(u * 3.6 + 9 + 0.5 * drag(s / 7)) + 0.13 * facet(u * 9 + 40 + s / 25);
@@ -341,11 +371,41 @@ function felt(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
   });
 }
 
+/**
+ * Poster paint drawn from now on (edge 3): a flat coat with the brush's straight hairs in it, thinner along some of them so the paper tints through, a
+ * darker rim where its outline dried, and a dry brush that only touches the bumps. (photo: references 11 kid letter K, painted paper)
+ */
+function paintFlat(c: Ctx, path: Sample[], f: Foot, col: [number, number, number], seed: number, clean?: boolean): void {
+  const hair = noise1(seed + 4), grain = noise2(seed + 2), tone = noise2(seed + 3);
+  const L = Math.max(1, path[path.length - 1].s), r = Math.max(1, Math.round(0.45 * c.pxmm));
+  const bare = (i: number, j: number) => i < 0 || j < 0 || i >= f.w || j >= f.h || f.cur[j * f.w + i] < 0.5;
+  each(c, f, (k, fk, x, y) => {
+    const u = f.across[fk], s = f.arc[fk];
+    const bristle = 0.6 * hair(u * 7 + 20 + s / 70) + 0.4 * hair(u * 17 + 70 + s / 30);
+    // (a flawless hand dips the brush again before it runs dry)
+    const load = 1.15 - (clean ? 0 : 0.75 * Math.pow(s / Math.max(L, 22), 2)) - 0.12 * smooth(0.6, 1, Math.abs(u));
+    const dry = clamp01(1.05 - load);
+    // (running dry, the hairs part first: streaks along the drag, broken up by the paper's bumps)
+    const body = load + (0.34 + 0.8 * dry) * bristle + (c.hgt[k] - 0.5) * (0.3 * c.rough + 0.4 * dry) + 0.08 * (grain(x * 5, y * 5) - 0.5);
+    const cover = smooth(0.4, 0.58, body) * f.cur[fk];
+    if (cover <= 0.003) return;
+    const thin = smooth(0.15, -0.55, bristle);
+    const i = fk % f.w, j = Math.floor(fk / f.w);
+    const rim = bare(i - r, j) || bare(i + r, j) || bare(i, j - r) || bare(i, j + r) ? 1 : 0;
+    const a = cover * (0.97 - 0.18 * thin * (1 - rim));
+    over(c, k, col, a, 0.95 + 0.1 * tone(x / 2.5, y / 2.5) + 0.035 * bristle - 0.08 * rim);
+    c.thick[k] = Math.min(1.5, c.thick[k] + a * clamp01(load) * (0.11 + 0.04 * bristle + 0.03 * rim));
+    c.shine[k] = c.shine[k] * (1 - a) + a * 0.05;
+  });
+}
+
 function poster(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
   const edge = noise2(seed + 1);
-  const rag = 0.7 * Math.min(1, st.widthMm / 4.5); // a small brush has a finer edge
-  const f = footprint(c, path, st.widthMm / 2, 0.12, 0.35, st.clean ? null : (x, y) => [(edge(x * 1.1, y * 1.1) - 0.5) * rag, (edge(y * 1.1 + 4, x * 1.1) - 0.5) * rag], st.nib);
+  const flat = st.edge === 3;
+  const rag = (flat ? 0.3 : 0.7) * Math.min(1, st.widthMm / 4.5); // a small brush has a finer edge
+  const f = footprint(c, path, st.widthMm / 2, 0.12, 0.35, st.clean ? null : (x, y) => [(edge(x * 1.1, y * 1.1) - 0.5) * rag, (edge(y * 1.1 + 4, x * 1.1) - 0.5) * rag], st.nib, flat);
   if (!f) return;
+  if (flat) return paintFlat(c, path, f, hexLin(st.color), seed, st.clean);
   const col = hexLin(st.color);
   const hair = noise1(seed + 4), grain = noise2(seed + 2), tone = noise2(seed + 3);
   const L = Math.max(1, path[path.length - 1].s);
