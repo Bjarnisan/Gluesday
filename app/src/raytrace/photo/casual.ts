@@ -157,6 +157,14 @@ const DARK: Partial<Record<LightKind | 'flash', number>> = { window: 0.12, lamp:
 export const nightOf = (kind?: LightKind | 'flash'): number => (kind && DARK[kind]) ?? 0;
 
 /**
+ * A main light that is this much redder than blue (as the camera would leave it, light.ts keptWarmth) is a warm one, whatever it is called: the camera balances it as it balances a lamp
+ * (standingWhite.ts aimByLamp), room and all. By its name alone a window of 2800 K was taken for daylight, and white paper came out bluish: the camera took away the lamp's colour but not the
+ * blue of a room that it had itself made blue. Daylight by a window is below 1.2 (6000 K: 0.96), a window of 3500 K 1.75, a lamp shade 1.9.
+ */
+export const WARM_FROM = 1.6;
+export const warmLit = (key: V3): boolean => key[0] > WARM_FROM * key[2];
+
+/**
  * How far the camera's white misses, times what it does in real photos: in 286 of them blue/green of white is 0.90 to 1.02 in the middle half and
  * 0.78 to 1.13 in nine of ten, in linear light; red/green less. This one number sets it.
  */

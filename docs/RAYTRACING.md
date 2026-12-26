@@ -409,6 +409,8 @@ with the processor almost fully taken by other programs; they have not been repe
   **White paper by lamp** (`standingWhite.ts` `aimByLamp`). The camera takes the whole colour of the lamp away and leaves white paper a little warm: red/green 1.03 and blue/green 0.88 under a
   lamp shade, 1.05 and 0.80 by a flame (with less red it looked green). In real photos of white paper by lamp that look white it is 1.00 to 1.08 and 0.82 to 0.91. Before, 30 % of the lamp's colour stayed on top of what the
   camera missed, and white paper came out at 1.24 to 1.44 and 0.60 to 0.68: beige, and outside the owner's limits (0.94 to 1.08, 0.70 to 1.05), which were only checked on what the camera missed.
+  **By the colour, not the name** (`casual.ts` `warmLit`): a window that was given the colour of a lamp (3500 K and lower; 4000 K and up are still daylight) is balanced in this way too. Balanced as daylight, the camera
+  took away the lamp's colour and left the blue that its own balance had given the room: white paper came out at blue/green 0.97 to 1.05, bluish; a real photo by such a light has 0.88. Now 0.72 to 0.90.
   Without a shot number (`take: null`) the 30 % are still there. And in the evening it does not make
   the card as bright as by day (`EVENING`, 0.42 to 0.5 stops less with a lamp, candles or a fire as the main light; a dark card loses a third of that,
   or dark letters on it would be lost). The card's own Exposure comes on top (`exposureOf`); before, a photo ignored it.

@@ -11970,3 +11970,9 @@ Carried by: UI-124.
 - Cards saved before get the new light as well when a photo is taken anew; the camera stands where it did.
 - Weak: on a small card our lamps seldom come past 45 % by themselves (real: one in ten past 64 %, larger sheets). By lamp shadows beside pieces are still narrow (0.9 mm).
 - Test: `raytrace/photo/__tests__/limit.test.ts`, `raytrace/photo/__tests__/photo.test.ts`, `raytrace/__tests__/looseTips.test.ts`.
+
+**RND-NEW-1 · White paper by a warm light is warm in a photo, whatever the lamp is called** - *Met* · deduced
+
+- A main light of the colour of a lamp (a window set to 3500 K or warmer) is balanced as a lamp is: white paper is a little warm and inside the owner's limits by lamp. Before, it went by the kind of lamp and came out bluish (found by copying a real card).
+- Daylight windows (4000 K and up) are as they were.
+- Test: `raytrace/photo/__tests__/lampWhite.test.ts`.

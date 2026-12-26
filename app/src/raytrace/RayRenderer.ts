@@ -44,7 +44,7 @@ import { layDesk } from './desk';
 import { FilmReader, type RtFilm } from './films';
 import { fromScene3D, fromScene3DSteps, type AdapterOptions } from './fromScene3d';
 import { aim, ANGLES, anglesOf, type Body, type PhotoAngle } from './photo/camera';
-import { casual, lensTint, lightOf, nightOf, whiteOf, type Take } from './photo/casual';
+import { casual, lensTint, lightOf, nightOf, warmLit, whiteOf, type Take } from './photo/casual';
 import { deviceOf, flashAt } from './photo/device';
 import { framed, isFramed, UNFRAMED, type Ground } from './photo/framing';
 import { cast } from './photo/person/cast';
@@ -596,7 +596,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const free = clear();
     const ofWhite = lamps.lamps[0]?.radiance ?? lamps.suns[0]?.color ?? [1, 1, 1], most = Math.max(...ofWhite, 1e-6), night = nightOf(lamps.key?.kind), middle: V3 = [w / 2, h / 2, top];
     // (of a card that stands it goes by the pages in the picture, not by the table)
-    const day = !!take && !angle.clean && night < 0.5 && !flash, evening = !!take && night >= 0.5 && !flash, upright = (day || evening) && !!sides, roomOf = (): RtRoom => {
+    // (by lamp light, or by a window that was given the colour of one)
+    const lampLit = night >= 0.5 || warmLit(keyColour), day = !!take && !angle.clean && !lampLit && !flash, evening = !!take && lampLit && !flash, upright = (day || evening) && !!sides, roomOf = (): RtRoom => {
       const room = this.rooms.bare(input.project, rig, roomYaw(rig, lamps.key) - turn, environmentDef('daylight-window')!);
       for (let i = 0; i < room.data.length; i++) if (i % 4 < 3) room.data[i] *= warm[i % 4] * lamps.roomTint[i % 4];
       if (take) colourWalls(room.data, room.size, mainWay(lamps), (k) => hash01(id, 'walls', k));
@@ -606,7 +607,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const up = bare ? sky([0, 0, 1]) : null, above = up ? (warm.map((x, c) => x * up[c]) as V3) : warm, asked: [number, number] = angle.white ?? [0, 0];
     // (in the evening at nine places of a card that lies: its lamps have colours further apart than those of the day, and all of the sheet is to look white)
     const pages = upright ? onPages(lamps, middle, warm, sides, [body!.wide, input.project.canvas.heightPx * (25.4 / input.project.canvas.dpi)], own.camera.eye, sky) : evening ? [0.05, 0.5, 0.95].flatMap((x) => [0.05, 0.5, 0.95].map((y) => whiteAt(lamps, [w * x, h * y, top], above))) : [];
-    const goal = evening ? aimByLamp(keyColour, asked, upright) : aimOf(keyColour, asked, upright), onPage = !pages.length ? null : evening ? whiteOnPages(pages, goal.missed, goal.aim, undefined, WHITE_LAMP, upright ? PAPER.UP_BY_LAMP : PAPER.BY_LAMP) : whiteOnPages(pages, goal.missed, goal.aim);
+    // (only a lamp stands so low that the wood before a standing card colours it)
+    const low = upright && night >= 0.5, goal = evening ? aimByLamp(keyColour, asked, low) : aimOf(keyColour, asked, upright), onPage = !pages.length ? null : evening ? whiteOnPages(pages, goal.missed, goal.aim, undefined, WHITE_LAMP, low ? PAPER.UP_BY_LAMP : upright ? PAPER.STANDING : PAPER.BY_LAMP) : whiteOnPages(pages, goal.missed, goal.aim);
     if (onPage) evened(lamps, onPage, above);
     const white = onPage?.away ?? whiteAt(lamps, middle, warm), missed = onPage?.white ?? (day ? whiteOnPages([whiteAt(lamps, middle, above)], goal.missed, goal.aim, white).white : null), more = shareOut(lamps);
     // (the camera takes away the colour that all light together has on the card; what it leaves of a warm lamp is in `missed`. Without a shot a lamp keeps its colour)
