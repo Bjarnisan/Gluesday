@@ -471,7 +471,7 @@ with the processor almost fully taken by other programs; they have not been repe
   the filter (`denoiseWgsl(quality, true)`). Every other scene keeps the first one. Open pores and single fibres (`pore`, as in the oak) are
   drawn up to 0.4 mm to a texel: they are what is sharp about this wood; without them it looks out of focus beside the card.
 - **The oak from close by** (`wood.ts`, `NEAR`). Below about 0.1 mm of table to a pixel the streaks give way to what they are made of: pores in rows
-  where a year begins, each a chain of cells, nearly black with a pale lip; a thin line where a year ends; small pale flecks; calm wood between. From
+  where a year begins, each a chain of cells, brown with a pale lip (nearly black and wider until 26 Dec, which read as holes); a thin line where a year ends; small pale flecks; calm wood between. From
   further off the table looks as it did, but it is not identical: in three photos on oak (480 x 640) 4 to 10 pixels differ by one step of 255 from
   those before this was added. Nobody sees it; it is known and accepted. The old version gives 0 against itself, so it is not noise of the
   comparison. Likely cause, not proven: the driver rounds a longer shader differently. Mat, felt and "nothing" are identical.

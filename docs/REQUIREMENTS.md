@@ -11989,3 +11989,8 @@ Carried by: UI-124.
 - Saved drawings (no mark, or `e: 2`) look as they did; written words are as before.
 - Weak: it shows most in fillings; a filling of very even passes still looks rather tidy.
 - Test: `build/marks/__tests__/feltEdge.test.ts`.
+
+**RND-NEW-4 Â· The oak table looks like wood from close up too** - *Met* Â· stated
+
+- The pores are about 40 % narrower and much lighter than before 26 Dec, so they no longer read as black holes.
+- Test: `raytrace/photo/__tests__/table.test.ts` (nothing breaks); the look was judged on pictures.

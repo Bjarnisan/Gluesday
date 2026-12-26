@@ -146,7 +146,7 @@ void photoWood(vec2 pmm, vec2 pc, float pixMm, out vec3 alb, out vec2 grad, out 
   if (near > 0.0) {
     // the rows: a year begins with two or three of them close together, and has hardly any for the rest of it
     float crowd = spring * spring * rich, by = v + 0.12 * (grain(vec2(g.x * 0.7, v * 1.9) + bh.xw * 200.0) - 0.5);
-    vec3 a1 = pore(vec2(g.x, by), vec2(4.6, 0.38), vec2(0.17, 0.37), 41.0 + bh.x * 50.0, 0.03 + 1.25 * crowd, pixMm), a2 = pore(vec2(g.x, by + 0.13), vec2(2.7, 0.29), vec2(0.11, 0.25), 47.0 + bh.y * 50.0, 0.05 + 1.05 * crowd, pixMm);
+    vec3 a1 = pore(vec2(g.x, by), vec2(4.6, 0.38), vec2(0.10, 0.23), 41.0 + bh.x * 50.0, 0.03 + 1.25 * crowd, pixMm), a2 = pore(vec2(g.x, by + 0.13), vec2(2.7, 0.29), vec2(0.07, 0.16), 47.0 + bh.y * 50.0, 0.05 + 1.05 * crowd, pixMm);
     vec3 a3 = pore(vec2(g.x, by + 0.29), vec2(1.3, 0.17), vec2(0.03, 0.08), 53.0 + bh.z * 50.0, 0.10 + 0.22 * summer, pixMm);
     q = a1.x > a2.x ? a1 : a2;
     q.y = max(a1.y, a2.y) * (1.0 - q.x);
@@ -162,7 +162,7 @@ void photoWood(vec2 pmm, vec2 pc, float pixMm, out vec3 alb, out vec2 grad, out 
     calm_ *= 1.0 - lens * vec3(0.22, 0.28, 0.32);
     calm_ = mix(calm_, calm_ * vec3(0.72, 0.62, 0.54), 0.8 * a3.x);
     // old polish and dust in the pores: dark, with hardly any of the wood's colour left; the lip is wood that was planed thin
-    calm_ = mix(calm_, vec3(0.31, 0.195, 0.115) * (0.75 + 0.5 * grain(vec2(g.x * 3.0, v * 4.0))), 0.86 * q.x) * (1.0 + 0.19 * q.y);
+    calm_ = mix(calm_, vec3(0.47, 0.32, 0.20) * (0.78 + 0.44 * grain(vec2(g.x * 3.0, v * 4.0))), 0.66 * q.x) * (1.0 + 0.12 * q.y);
     c = mix(c, calm_, near);
     pores = mix(pores, max(q.x, 0.4 * a3.x), near);
   }
