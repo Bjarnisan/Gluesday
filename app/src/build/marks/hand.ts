@@ -12,6 +12,8 @@ export interface Sample {
   s: number; // arc length mm
   tx: number; // unit tangent
   ty: number;
+  /** Of a felt tip's pass: how broad it touches, times the tip (media.ts passes). */
+  wide?: number;
 }
 
 export function noise1(seed: number): (t: number) => number {

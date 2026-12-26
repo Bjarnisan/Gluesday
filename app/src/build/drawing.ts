@@ -17,7 +17,7 @@ export interface StoredStroke {
   k: number;
   s: number;
   /** How a felt tip's line is made (MarkStroke.edge). Absent = as it was. */
-  e?: 2;
+  e?: 2 | 3;
   /**
    * The pieces the stroke crossed, topmost first: their layer, the matrix from the drawing's local px to theirs when it
    * was drawn, and their outline then (flat x, y in tenths of a mm, drawing local). Absent = only on the card.
@@ -38,7 +38,7 @@ export function packStroke(tool: MarkTool, color: string, widthMm: number, point
     lx = ix;
     ly = iy;
   });
-  return { t: tool, c: color, w: Math.round(widthMm * 10), p, ...(f.length ? { f } : {}), k: Math.round(skill * 100), s: seed, ...(tool === 'felt' ? { e: 2 as const } : {}) };
+  return { t: tool, c: color, w: Math.round(widthMm * 10), p, ...(f.length ? { f } : {}), k: Math.round(skill * 100), s: seed, ...(tool === 'felt' ? { e: 3 as const } : {}) };
 }
 
 export function unpackStroke(s: StoredStroke): MarkStroke {
@@ -52,5 +52,5 @@ export function unpackStroke(s: StoredStroke): MarkStroke {
   }
   const skill = s.k / 100;
   // the line is the one the person drew: no shake at any skill (skill still shapes the pressure of a mouse line)
-  return { tool: s.t, color: s.c, widthMm: s.w / 10, points, skill, shake: 0, drawn: true, seed: s.s, ...(skill >= 0.99 ? { clean: true } : {}), ...(s.e === 2 ? { edge: 2 as const } : {}) };
+  return { tool: s.t, color: s.c, widthMm: s.w / 10, points, skill, shake: 0, drawn: true, seed: s.s, ...(skill >= 0.99 ? { clean: true } : {}), ...(s.e ? { edge: s.e } : {}) };
 }

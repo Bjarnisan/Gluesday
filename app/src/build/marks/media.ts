@@ -109,7 +109,7 @@ function footprint(c: Ctx, path: Sample[], radiusMm: number, soft: number, press
     const s = path[q];
     // a broad tip: full width across the nib's edge (35 degrees), a hairline along it
     const broad = nib ? 1 - nib + nib * (0.819 * s.ty + 0.574 * s.tx) ** 2 : 1;
-    const r = Math.max(0.12 * c.pxmm, R * (1 - pressureWidth + pressureWidth * s.p) * broad);
+    const r = Math.max(0.12 * c.pxmm, R * (1 - pressureWidth + pressureWidth * s.p) * broad * (s.wide ?? 1));
     const cx = s.x * c.pxmm - c.ox - x0 - 0.5, cy = s.y * c.pxmm - c.oy - y0 - 0.5;
     // a fat tip need not be stamped at every sample (samples lie about 1.4 px apart)
     if (r > 4 && q % 2 === 1 && q < path.length - 1) continue;
@@ -253,12 +253,41 @@ function corners(path: Sample[]): Sample[] {
   return out;
 }
 
+/**
+ * The passes of a hand that colours in: from one turn round to the next (a sharp turn within a few mm). Each gets its own breadth, wandering a little along it (the tip is tilted
+ * now this way, now that: neighbouring passes overlap unevenly and leave slivers of paper), and its own load of ink. at(s): which pass so far along.
+ */
+function passes(path: Sample[], seed: number): { path: Sample[]; turns: Sample[]; at: (s: number) => number; ink: (n: number) => number } {
+  const span = 12, turn = path.map((p, i) => {
+    const a = path[i - span] ?? path[0], b = path[i + span] ?? path[path.length - 1];
+    return Math.acos(Math.max(-1, Math.min(1, a.tx * b.tx + a.ty * b.ty)));
+  });
+  const turns: Sample[] = [];
+  for (let i = 1; i < path.length - 1; i++)
+    if (turn[i] > 1.9 && (!turns.length || path[i].s - turns[turns.length - 1].s > 3) && turn.slice(Math.max(0, i - span), i).every((t) => t < turn[i]) && turn.slice(i + 1, i + span + 1).every((t) => t <= turn[i])) turns.push(path[i]);
+  const r = mulberry32(seed + 31), of = Array.from({ length: turns.length + 1 }, () => [r(), r()]), wander = noise1(seed + 32);
+  const at = (s: number): number => {
+    let lo = 0, hi = turns.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (turns[m].s < s) lo = m + 1; else hi = m; }
+    return lo;
+  };
+  return {
+    path: path.map((p) => ({ ...p, wide: 0.8 + 0.27 * of[at(p.s)][0] + 0.09 * wander(p.s / 5.5) })),
+    turns,
+    at,
+    ink: (n) => 0.68 + 0.62 * of[n][1],
+  };
+}
+
 function felt(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
   const wick = noise2(seed + 1);
   const reach = 0.04 + 0.42 * Math.max(0, c.absorb - 0.3);
   // (edge 2: the warp of the older line, at 3 and 9 to the mm with dots at 12, came out as a saw edge or a string of beads. Its edge only wanders
   //  slowly; what is fine about it comes from the fibres, below)
-  const fine = st.edge === 2;
+  const fine = !!st.edge;
+  // (edge 3: each pass of the hand on its own, see passes())
+  const hand = st.edge === 3 && !st.clean ? passes(path, seed) : null;
+  if (hand) path = hand.path;
   const f = footprint(c, path, st.widthMm / 2 + (st.clean ? 0 : (fine ? 0.14 : 0.18) * c.absorb), (st.clean ? 0.08 : fine ? 0.16 : 0.2) + (fine ? 0.22 : 0.45) * c.absorb, 0.1, st.clean ? null : fine ? (x, y) => [
     (wick(x * 1.1, y * 1.1) - 0.5) * reach * 0.45,
     (wick(y * 1.1 + 60, x * 1.1) - 0.5) * reach * 0.45,
@@ -276,7 +305,8 @@ function felt(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
   const L = path[path.length - 1].s;
   const first = path[0], last = path[path.length - 1];
   const pool = (x: number, y: number, p: Sample) => 1 - smooth(st.widthMm * 0.2, st.widthMm * 0.62, Math.hypot(x - p.x, y - p.y));
-  const turns = fine && !st.clean ? corners(path) : [];
+  const turns = fine && !st.clean ? hand ? hand.turns : corners(path) : [];
+  const own = noise2(seed + 8), gap = noise2(seed + 9);
   each(c, f, (k, fk, x, y) => {
     const u = f.across[fk], s = f.arc[fk];
     const under = Math.min(1, f.prev[fk]);
@@ -285,7 +315,7 @@ function felt(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
     let d = Math.max(cur, under) * (fine ? 0.82 * (1 + 0.05 * lanes(u * 2.1 + 3 + s / 9) + 0.03 * lanes(s / 3 + 90)) : 0.88 + 0.1 * lanes(u * 4.2 + 3 + s / 40) + 0.05 * lanes(s / 3 + 90));
     d += (fine ? 0.34 : 0.3) * (1 - (fine ? 0.6 : 0.85) * dark) * Math.min(cur, under);       // overlap soaks in more
     if (!st.clean) d += cur * ((fine ? 0.1 : 0.08) * pool(x, y, first) + (fine ? 0.17 : 0.16) * pool(x, y, last)); // the tip rests at both ends
-    for (const p of turns) d += cur * 0.08 * pool(x, y, p); // and where it turns
+    for (const p of turns) d += cur * (hand ? 0.26 * (1 - 0.5 * dark) : 0.08) * pool(x, y, p); // and where it turns
     d += cur * (fine ? 0.07 : 0.1) * smooth(0.55, 0.95, Math.abs(u));            // the meniscus leaves a darker rim
     // ink soaks unevenly: fibres drink more, the sheet's tooth shows as a mottle
     d *= 1 + c.absorb * ((fine ? 0.6 : 1) * (0.5 * (c.fib[k] - 0.1) + 0.35 * (0.5 - c.hgt[k]) + 0.3 * (blot(x * 1.8, y * 1.8) - 0.5)) + (st.clean ? 0 : 0.35 * (blot(x * 0.45 + 40, y * 0.45) - 0.5)));
@@ -295,6 +325,12 @@ function felt(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
     d *= 1 + (fine ? 0.04 : 0.14) * lanes(u * 9 + 31 + s / 60) - (st.clean ? 0.15 : (fine ? 0.08 : 0.3) * (1 - 0.5 * dark)) * smooth(0.0, 0.55, lanes(u * 5.5 + 140 + s / 40)) * smooth(-0.7, 0.3, lanes(s / 17 + 200));
     // a bright pen lays a wash: more where it was wet or slow, less where it ran on (photo: references 08 dad card, the cup)
     if (!st.clean) d *= 1 + (1 - dark) * 0.34 * (lanes(s / 9 + 300) - 0.5);
+    if (hand) {
+      // the pass this dot belongs to was laid with more or less ink; where the tip is tilted or runs on fast its side does not touch: dry streaks along the drag
+      const n = hand.at(s), side = smooth(0.45, 0.95, Math.abs(u)), dry = smooth(0.56, 0.74, gap(s / 4.5 + 17 * n, u * 2.4 + 5 * n));
+      d *= (1 + (hand.ink(n) - 1) * (1 - 0.5 * dark)) * (1 + 0.14 * (1 - 0.6 * dark) * (own(s / 5, u * 2.3 + n * 3) - 0.5));
+      d *= 1 - (0.5 * side + 0.22) * dry * (1 - 0.35 * dark);
+    }
     d *= 0.95 * (1 - 0.8 * Math.min(1, c.thick[k])); // wax resists water-based ink
     // the sheet is already full where ink was laid before: an overlap is only somewhat darker
     const had = c.ink[k];

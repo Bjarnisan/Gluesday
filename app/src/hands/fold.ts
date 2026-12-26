@@ -293,30 +293,34 @@ export function layFlat(h: CutHand, q: Holding & { at: Vec2; down: number }): Bo
   return bones;
 }
 
-/** Fingers under and thumb over the paper at `tip`: the parts of both cut-outs of the pose "pinch". */
-export function pinchAt(under: CutHand, q: Holding & { tip: Vec2; open?: number }): [Bone[], Bone[]] {
+/**
+ * Fingers on top of the paper and thumb under it at `tip`: the parts of both cut-outs of the pose "pinch", thumb first. `open`: the fingers
+ * let go, 0..1.
+ */
+export function pinchAt(hand: CutHand, q: Holding & { tip: Vec2; open?: number }): [Bone[], Bone[]] {
   const { f, s } = ways(q.turn, q.left);
   const [tx, ty] = TOUCH.pinch;
   let low = Infinity, top = 0;
-  for (const d of [-3, 3, 9, 15]) for (const e of [-8, 0, 8, 16]) {
+  for (const d of [-9, -3, 3, 9]) for (const e of [-8, 0, 8, 16]) {
     const z = q.high(q.tip[0] + f[0] * d + s[0] * e, q.tip[1] + f[1] * d + s[1] * e);
     if (z > 0) low = Math.min(low, z);
-    if (Math.abs(e) < 9 && d < 6) top = Math.max(top, z);
+    if (Math.abs(e) < 9) top = Math.max(top, z);
   }
   const lift = q.lift ?? 0;
-  const zu = q.feel.to('under', Math.max(1.1, (Number.isFinite(low) ? low : 3) - 1.6)) + lift;
-  const zo = q.feel.to('over', Math.max(2.8, top + 1.2)) + lift + 16 * (q.open ?? 0);
-  // (the hand comes from beside the card: its wrist is a little higher than the finger tips)
-  const wrist = Math.max(9, zu + 5), pitch = Math.asin(Math.max(-0.5, Math.min(0.5, (zu - wrist) / (ty - WRIST))));
+  const under = q.feel.to('under', Math.max(0.5, (Number.isFinite(low) ? low : 3) - 1.6)) + lift;
+  const over = q.feel.to('over', Math.max(2.8, top + 1.2)) + lift + 16 * (q.open ?? 0);
+  // (the hand comes from beside the card and from above: its wrist is higher than the finger tips)
+  const wrist = Math.max(12, over + 8), pitch = Math.asin(Math.max(-0.5, Math.min(0.5, (over - wrist) / (ty - WRIST))));
   const flat = palmAt([0, 0, 0], q.turn, q.left, pitch);
   const there = placed(flat, tx, ty);
-  const palm: Bone = { ...flat, o: add(flat.o, [q.tip[0] - there[0], q.tip[1] - there[1], zu - there[2]]) };
+  const palm: Bone = { ...flat, o: add(flat.o, [q.tip[0] - there[0], q.tip[1] - there[1], over - there[2]]) };
   const bones: Bone[] = [];
   bones[PALM] = palm;
   for (let i = 0; i < 16; i++) bones[i] ??= palm;
-  bones[ARM] = armOf(palm, pitch, under.below);
-  const root = placed(palm, -18, -14, 1.6);
-  const lean = Math.asin(Math.max(-0.7, Math.min(0.7, (zo - root[2]) / 66)));
-  const over = folded({ ...palm, o: add(palm.o, palm.n, 1.6) }, [0, -14], WAY, lean - pitch);
-  return [bones, [over, over]];
+  bones[ARM] = armOf(palm, pitch, hand.below);
+  // the thumb hangs from the palm, a little below it, and reaches under the paper
+  const root = placed(palm, -18, -14, -1.6);
+  const lean = Math.asin(Math.max(-0.7, Math.min(0.7, (under - root[2]) / 66)));
+  const thumb = folded({ ...palm, o: add(palm.o, palm.n, -1.6) }, [0, -14], WAY, lean - pitch);
+  return [[thumb, thumb], bones];
 }

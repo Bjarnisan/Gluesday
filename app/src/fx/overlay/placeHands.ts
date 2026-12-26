@@ -156,7 +156,8 @@ export class CarryingHand {
   draw(x: CanvasRenderingContext2D, p: Pose | null, rings: Pt[][]): void {
     if (!p || p.away >= 1) return;
     x.setTransform(1, 0, 0, 1, 0, 0);
-    paint(x, this.who, this.room, p, 'under', p.pose === this.takes && p.away <= 0 ? outsideOf(this.room, rings) : undefined);
+    // (the thumb stays under the piece, on the way out too)
+    paint(x, this.who, this.room, p, 'under', outsideOf(this.room, rings));
     paint(x, this.who, this.room, p, 'over');
   }
 }

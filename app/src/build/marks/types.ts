@@ -21,9 +21,10 @@ export interface MarkStroke {
   clean?: boolean;
   /**
    * How a felt tip's line is made: 2 = a nearly smooth edge with the paper's own fine feathers, darker where it begins, turns and ends, a little
-   * transparent, and filling that goes over itself. Absent = drawn before that: it looks as it did (media.ts felt).
+   * transparent, and filling that goes over itself. 3 = 2, and every pass of the hand is its own: lighter or darker, broader or narrower, with a pool where it turns round and here and there a
+   * dry gap, so that a coloured-in shape is no row of even stripes. Absent = drawn before all that: it looks as it did (media.ts felt).
    */
-  edge?: 2;
+  edge?: 2 | 3;
 }
 
 export interface Marks {

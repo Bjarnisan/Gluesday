@@ -3279,6 +3279,12 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: `cardSides` and `sidesOf` give a one-coloured magazine sheet the inside and the back of its paper type; cracks take the colour of that inside.
 - Evidence: `app/src/model/paperSides.ts` (`SKIN`), test `app/src/build/__tests__/paperSides.test.ts`; the cracks: `app/src/crumple/cracks.ts`, `brokenColour` in `app/src/raytrace/shape/creases.ts`, `u_core` in `app/src/render/shaders/crease.ts`.
 
+**PAP-067 · White card seen close up in a photo is as uneven as a real one** — *Met* (measured, up to 6 dots a mm) · user
+
+- A plain white card in a photo has the fine grain and the slow unevenness of real white card and white paper, neither smoother nor rougher.
+- Source: "I think the paper is also unnaturally flat and uniform"; "Work on making a plain piece of paper as realistic as possible" (owner).
+- Evidence: measured 26 Dec, nothing changed. At 4 dots a mm, share of the brightness, by size of detail (under 0.5, 0.5 to 1, 1 to 2, 2 to 4, 4 to 8 mm): ours by day 0.19, 0.26, 0.16, 0.14, 0.11 %; six plain places in three real photos, middle value 0.11, 0.22, 0.16, 0.12, 0.08 % (from 0.06 to 0.53). No real photo of white card closer than about 6 dots a mm is in the references, so nothing closer was compared.
+
 ## Glue, layer contact, glitter and stickers (GLU)
 
 Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 157 requirements (26 met, 48 partly met, 11 in progress, 67 designed, 5 planned).
@@ -5855,6 +5861,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: "grain in dark corners and the speckled back page" (work order of 25 Dec).
 - Check: `lampSize.test.ts` (noise); what is left of light in blocks of 14 dots at 1200 long, beside 60 real photos.
 - 25 Dec (team/next-light is merged, 577ffb58): missing: a few light specks on the back page of a standing card. Lens tint and colour noise were never compared with real photos.
+- 26 Dec, looked at again, nothing changed: the light specks are chance noise, not light leaking through. They are on the pages in shade and along the fold at 200 samples (Quick) and all but gone at 600 (Good, the usual quality) and 800. The outer back page had none at 200. Lone dots above 10 of 255 on one page in shade: 18 at 200 samples, none at 600.
 
 **RND-195 · Bright light on foil keeps its folds in a photo** — *Partly met* (owner: team/next-light) · deduced
 
@@ -9225,6 +9232,13 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: a film of each animation with the switch on; pictures unchanged with it off.
 - Evidence so far: three example films (3143fb19). All 5 steps (branch team/hands): the switch and the card colour in the View menu, the crumple film, laying, dropping, sticking, taping and moving pieces, and the tools (pens, glue, glitter tube, needle, match, mug, snowflake), every way of taking a piece off, the broom, taking a piece back from the desk, the folded card, moving parts, the pop-up, the receiver's envelope and advent pages, and the making-of, music box and singing pet films. A piece is placed in about 1 second (owner, 22 Dec: "A little faster, about 1 second"). Second round (22 to 23 Dec): the hand glides behind the scissors on one side, small pieces are held with finger tips, doors are opened by one finger, the crank of the music box is reached without covering the comb, and the scenes of steps 4 and 5 were looked at left-handed and those of step 5 at 1024 wide (no button is under a hand). Third round (23 Dec): a sheet that is torn is held by its outer edges from both sides, so that the tear is seen, and finger and thumb go through the rings of the scissors in the making-of and singing pet films. Which hand does what, or why none: docs/HANDS.md. Tests: app/src/hands/__tests__, app/src/fx/__tests__/placeHands.test.ts, leaveHands.test.ts.
 
+**UI-129 · The thumb is under the hand** — *Built* · user
+
+- Where a hand holds something, the fingers and the back of the hand lie over it and the thumb under it and under the palm; the thumb is still seen at its base beside the palm. In the scissors the thumb stays in its ring, under the palm.
+- Source: the owner, 26 Dec, on the hands films: "The thumb needs to be under the hand. It looks weird with the thumb resting on top".
+- Check: pictures of every hold with the switch on, right and left hand, Weekend crafter and Daycare; `src/hands/__tests__/hands.test.ts` says for each pose which part lies over and which under.
+- Evidence: `hands/shape.ts`, `fold.ts` (the crumple film), `tools.ts` (what lies over a tool). Nothing about hands is saved in a card.
+
 ### Superseded in UI
 
 - **UI-50 · Flipped sliders renamed to neatness** (deduced) — superseded by UI-49. Was: Flipped messy-to-neat sliders get new names describing neatness. Source: work log 8 §3. Note: Superseded by U043 ('I prefered the name wonkeyness'): names kept, only direction flipped.
@@ -11985,5 +11999,55 @@ Carried by: UI-124.
 - Shadows beside pieces, where one is seen: 1.6 mm wide in the middle by day (1.3 before; 2.1 in 11 real photos), and about as dark as real ones. Unglued rims stand higher, and the points of a strip of grass mostly stand up, each by its own amount; less from a Master, not at all at God-like.
 - Looking into a standing card one page lies in more shade than the other, darkest beside the fold, in the first photo and most others.
 - Cards saved before get the new light as well when a photo is taken anew; the camera stands where it did.
-- Weak: on a small card our lamps seldom come past 45 % by themselves (real: one in ten past 64 %, larger sheets). By lamp shadows beside pieces are still narrow (0.9 mm).
+- Weak: on a small card our lamps seldom come past 45 % by themselves (real: one in ten past 64 %, larger sheets). By lamp shadows beside pieces are still narrow (a tenth to a fifth wider than the 0.9 mm before 26 Dec; real 2.1): a lower lamp would help, but a test holds it above 22 degrees.
 - Test: `raytrace/photo/__tests__/limit.test.ts`, `raytrace/photo/__tests__/photo.test.ts`, `raytrace/__tests__/looseTips.test.ts`.
+
+**RND-209 · White paper by a warm light is warm in a photo, whatever the lamp is called** - *Met* · deduced
+
+- A main light of the colour of a lamp (a window set to 3500 K or warmer) is balanced as a lamp is: white paper is a little warm and inside the owner's limits by lamp. Before, it went by the kind of lamp and came out bluish (found by copying a real card).
+- Daylight windows (4000 K and up) are as they were.
+- Test: `raytrace/photo/__tests__/lampWhite.test.ts`.
+
+**RND-210 Â· Yellow and orange paper are as bright in a photo as on real photos** - *Partly met* Â· stated
+
+- The photo's camera gives strong yellow, marigold and orange a little more light (`WARM` in `raytrace/photo/wgsl.ts`). Yellow gains about 4 levels of value out of 100, orange about 1. White, grey, red, green and blue are the same to the level.
+- Weak: orange was already near the top of what a picture holds (its red is 249 of 255), so it hardly changes.
+- Test: none of its own; measured by hand on plain sheets before and after.
+
+**RND-211 Â· A shape coloured in with a felt pen is no row of even stripes** - *Partly met* Â· stated
+
+- In drawings made from now on (stroke mark `e: 3`) every pass of the hand is its own: more or less ink, a little broader or narrower, a dark pool where it turns round and here and there a dry streak. The line stays where it was drawn.
+- Saved drawings (no mark, or `e: 2`) look as they did; written words are as before.
+- Weak: it shows most in fillings; a filling of very even passes still looks rather tidy.
+- Test: `build/marks/__tests__/feltEdge.test.ts`.
+
+**RND-212 Â· The oak table looks like wood from close up too** - *Met* Â· stated
+
+- The pores are about 40 % narrower and much lighter than before 26 Dec, so they no longer read as black holes.
+- Test: `raytrace/photo/__tests__/table.test.ts` (nothing breaks); the look was judged on pictures.
+**GLU-170 · Glue and glitter end at burnt holes in every view** - *Met* · stated
+
+- On a card lying on a table, 3D paper and photos cut glue and glitter where the card burnt away and no piece lies under it, as Standard does.
+- Test: `three/scene3d/__tests__/rim.test.ts`.
+
+**CUT-224 · A shaped card with burns looks right** - *Partly met* · stated
+
+- Standard leaves no white specks along a burnt edge.
+- Weak: a standing heart or star stands on two tips. 3D paper shows a few tiny black specks on the outline of a heart with burnt holes.
+
+**CUT-225 · The page behind shows through a hole in one open page** - *Partly met* · stated
+
+- The Standard view, 3D paper and photos show the inside page that lies behind the front or the back.
+- Not in files saved through Export (PDF, PNG): they are made of the page alone.
+- Weak: in a photo little is seen of a punched dot that still hangs.
+- Test: `three/scene3d/__tests__/pageBehind.test.ts`.
+
+**CUT-226 · The holes under stitches are torn holes** - *Met* · stated
+
+- New thread and newly chosen stitches from a careless hand have the form of poked holes in Standard and 3D paper, as in photos. Saved sewing is drawn as before (holeV 2).
+- Test: `craftbox/__tests__/threadV2.test.ts`.
+
+**GLU-171 · A see-through paper keeps its colour in 3D paper** - *Met* · stated
+
+- Tissue paper is the colour one chose, not purple or olive.
+- Test: `three/scene3d/__tests__/sheerColour.test.ts`.

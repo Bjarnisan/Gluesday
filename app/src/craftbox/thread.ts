@@ -5,6 +5,8 @@
  */
 import { Canvas, hexRgb, noise, rng, type Sprite } from './sprites';
 import { holeOver, needleShape, paintHole, paintNeedleHole, type NeedleShape } from './holes';
+import { paintLacedHole } from './lacedHole';
+import { lacedPokes } from './lacedPoke';
 import { sew, type Sewing, type Thread } from './stitches';
 import type { StitchKind } from '../model/types';
 
@@ -26,6 +28,8 @@ export interface ThreadSpec {
   seam?: boolean;
   /** 2: flat, with small crisp holes (stitches.ts). Absent: as in 1.0.0. */
   v?: 2;
+  /** 2 (with v 2): a careless hand's holes are laced holes with torn fibres, as the Holes tool pokes them (lacedPoke.ts). */
+  holeV?: 2;
   /** 'holes': the thread was taken out. 'back': what the reverse of the paper shows, mirrored ('backHoles': thread out). */
   show?: 'front' | 'holes' | 'back' | 'backHoles';
 }
@@ -253,7 +257,9 @@ export function threadSprite(spec: ThreadSpec, ppm: number, fine = 1): Sprite {
   const grow = (x: number, y: number, m: number) => {
     x0 = Math.min(x0, x - m), y0 = Math.min(y0, y - m), x1 = Math.max(x1, x + m), y1 = Math.max(y1, y + m);
   };
-  for (const h of holes) grow(h.x, h.y, 1.5);
+  // (torn holes are wider than needle holes)
+  const torn = spec.v === 2 && spec.holeV === 2;
+  for (const h of holes) grow(h.x, h.y, torn && spec.skill < 0.5 ? 1.5 + 1.4 * holeWide(spec) : 1.5);
   for (const t of runs) for (const [x, y] of t.pts) grow(x, y, 2);
   for (const t of tapes) grow(t.x, t.y, t.w);
   if (!(x1 > x0)) (x0 = y0 = -1), (x1 = y1 = 1);
@@ -261,8 +267,11 @@ export function threadSprite(spec: ThreadSpec, ppm: number, fine = 1): Sprite {
   const cv = new Canvas(px0, py0, Math.max(2, Math.ceil(x1 * ppm) - px0), Math.max(2, Math.ceil(y1 * ppm) - py0), ppm);
   cv.fine = fine;
   const wide = holeWide(spec);
-  if (spec.v === 2) for (const h of outlines(spec, sewing)) paintNeedleHole(cv, back ? { ...h, ring: h.ring.map(([x, y]): [number, number] => [-x, y]) } : h);
-  else holes.forEach((h, i) => paintHole(cv, h.x, h.y, h.r, h.to, (i % 61) + 1, back ? 1.5 : 1));
+  if (spec.v === 2) {
+    const made = outlines(spec, sewing).map((h) => (back ? { ...h, ring: h.ring.map(([x, y]): [number, number] => [-x, y]) } : h));
+    for (const h of made) if (!torn || h.lip <= 0) paintNeedleHole(cv, h);
+    if (torn) for (const h of lacedPokes(made, Math.max(0, 1 - 2 * spec.skill), spec.seed)) paintLacedHole(cv, h);
+  } else holes.forEach((h, i) => paintHole(cv, h.x, h.y, h.r, h.to, (i % 61) + 1, back ? 1.5 : 1));
   const zbuf = new Float32Array(cv.n);
   const bot = new Float32Array(cv.n);
   const colour = hexRgb(spec.color) as Rgb;

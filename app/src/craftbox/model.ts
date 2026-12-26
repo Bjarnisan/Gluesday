@@ -78,7 +78,7 @@ export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: P
     color: opts.color ?? d.color,
     ...(craft === 'yarn' ? { yarn: opts.yarn ?? 'wool', sewV: 2 as const } : {}),
     ...(opts.path ? { path: opts.path } : {}),
-    ...(craft === 'thread' ? { stitch: opts.stitch ?? 'back', sewV: 2 as const } : {}),
+    ...(craft === 'thread' ? { stitch: opts.stitch ?? 'back', sewV: 2 as const, holeV: 2 as const } : {}),
     ...(opts.word ? { word: opts.word } : {}),
     ...(opts.sewn ? { sewn: opts.sewn } : {}),
     ...(opts.holes ? { holes: opts.holes } : {}),
@@ -136,6 +136,8 @@ export interface CraftSpec {
   len?: number;
   /** Needle and thread, version 2 (stitches.ts): flat, its thickness by the hand. */
   v?: 2;
+  /** Needle and thread: the new laced holes (thread.ts). */
+  holeV?: 2;
   /** A seam round a piece (no knots hang out at corners), its holes alone, or its reverse. */
   seam?: boolean;
   show?: 'holes' | 'back' | 'backHoles';
@@ -206,6 +208,7 @@ export function craftSpec(project: Project, layer: CraftLayer, buildScale: numbe
     if (layer.sewV === 2) {
       spec.v = 2;
       spec.sizeMm = threadSizeMm(layer, spec.skill);
+      if (layer.holeV === 2) spec.holeV = 2;
     }
     if (layer.word) spec.len = WORD_STITCH_MM;
   } else if (layer.craft === 'pins') // (the far side of the leaf sees them left for right; where they were pricked is the layer's own transform)

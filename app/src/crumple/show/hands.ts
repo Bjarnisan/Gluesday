@@ -88,8 +88,8 @@ export class FilmHands {
       // two corners between finger and thumb; let go, across, and hold again
       const go = h.lift ?? 0;
       const { feel, hands, first } = use('pinch');
-      const [under, over] = pinchAt(hands[0], { left, turn, high, feel, tip, open: Math.min(1, go * 1.6), lift: 30 * go });
-      return [{ i: first, corners: corners(hands[0], under) }, { i: first + 1, corners: corners(hands[1], over) }];
+      const [thumb, rest] = pinchAt(hands[1], { left, turn, high, feel, tip, open: Math.min(1, go * 1.6), lift: 30 * go });
+      return [{ i: first, corners: corners(hands[0], thumb) }, { i: first + 1, corners: corners(hands[1], rest) }];
     }
     if (phase === 'smooth') {
       const { feel, hands, first } = use('flat');
