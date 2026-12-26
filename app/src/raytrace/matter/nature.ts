@@ -143,7 +143,7 @@ fn whiteAt(M: Matter, p: vec2f) -> vec3f {
  */
 fn streaks(M: Matter, p: vec2f, px: f32) -> vec2f {
   let c = cos(M.nature.z); let s = sin(M.nature.z); var q = vec2f(c * p.x + s * p.y, c * p.y - s * p.x) + 47.0 * fract(M.seed * vec2f(7.19, 3.43));
-  q.y += 0.3 * (vnoise(q / 2.3 + 11.0) - 0.5);   // (they do not run in ruled lines)
+  q.y += 0.3 * (vnoise(q / 2.3 + 11.0) - 0.5) + 1.6 * (vnoise(q / 5.5 + 3.0) - 0.5);   // (they do not run in ruled lines)
   var o = 0.0;
   for (var k = 0; k < 3; k++) {
     let size = array<vec2f, 3>(vec2f(1.7, 0.36), vec2f(0.8, 0.23), vec2f(0.34, 0.17))[k]; let a = vec3f(0.11, -0.17, 0.05)[k];
@@ -156,9 +156,9 @@ fn streaks(M: Matter, p: vec2f, px: f32) -> vec2f {
     let size = vec2f(2.4, 0.7); let g = q / size + vec2f(0.37, 0.61) * f32(l) * 3.0; let id = floor(g); let h = hash4(id + 19.0 * f32(l) + 5.0);
     if (h.w > 0.3) { continue; }
     let k = hash4(id * 2.3 + 29.0); let d = (g - id - vec2f(0.5, 0.3 + 0.4 * h.y)) * size; let long_ = 0.35 + 0.6 * h.x; let wide = 0.045 + 0.04 * h.z;
-    let across = d.y - (k.x - 0.5) * 0.5 * d.x; let end = 1.0 - d.x * d.x / (long_ * long_); if (end <= 0.0) { continue; }
+    let across = d.y - (k.x - 0.5) * 1.1 * d.x; let end = 1.0 - d.x * d.x / (long_ * long_); if (end <= 0.0) { continue; }
     let w = max(wide, 0.7 * px); let much = (wide / w) * exp(-across * across / (w * w)) * smoothstep(0.0, 0.35, end) * (0.5 + 0.5 * k.y);
-    if (k.z < 0.7) { pale += much; } else { o -= 2.2 * much; }
+    if (k.z < 0.7) { pale += much; } else { o -= 0.8 * much; }   // (stronger, they were scratches)
   }
   return vec2f(5.2 * o, pale);
 }
