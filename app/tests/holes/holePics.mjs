@@ -6,6 +6,7 @@
  *   without --shots straight down on the whole card. [--color #hex] of the levels card.
  * levels: a plain card, a column for each skill level (left = the lowest), a row for each tool, and a row of awl holes; half of it through a glued piece.
  * card:   the demo card with a heart pricked round it. fold: a folded card with something on the inside page behind the holes.
+ * tape:   a strip of each tape, poked with every tool. pins: rows of the thinnest pins by a child's hand, and one by a better one.
  * book:   that folded card lying shut, open and standing in 3D paper.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -17,6 +18,8 @@ const only = String(flag('only', 'levels,card,fold')).split(','), views = String
 mkdirSync(out, { recursive: true });
 
 await withDemo({ width: 1300, height: 1000, dpr: 1 }, async ({ page }) => {
+  page.on('pageerror', (e) => log('page error: ' + String(e).slice(0, 300)));
+  page.on('console', (m) => { if (m.type() === 'error' && !/health|Failed to load/.test(m.text())) log('console: ' + m.text().slice(0, 300)); });
   await page.evaluate(async (old) => {
     window.__first = window.__store.getState().project;
     const { setSeededRandom } = await import('/src/util/random.ts');
@@ -105,6 +108,37 @@ await withDemo({ width: 1300, height: 1000, dpr: 1 }, async ({ page }) => {
       }
     });
     await save('levels');
+  }
+
+  if (only.includes('tape') || only.includes('pins')) for (const what of ['tape', 'pins'].filter((v) => only.includes(v))) {
+    await page.evaluate(async ({ table, what }) => {
+      const p = structuredClone(window.__first), { createTapeLayer } = await import('/src/model/factory.ts');
+      p.id = `p_holes_${what}`;
+      const { widthPx: W, dpi } = p.canvas, k = dpi / 25.4;
+      p.background = { ...p.background, color: what === 'tape' ? '#e9dfc6' : '#f4ecd8', imageAssetId: null, edge: 'scissors' };
+      p.finish = { ...p.finish, showSurface: table };
+      p.layers = what === 'tape' ? [['masking', '#e8d79a'], ['washi', '#7fb3a6'], ['clear', '#ffffff'], ['electrical', '#1d1d20'], ['duct', '#9a9da1']].map(([kind, color], i) => {
+        const l = createTapeLayer(p, 0, 0);
+        Object.assign(l, { id: `l_${kind}`, seed: 11 + i, tape: kind, color, lengthMm: 104, widthMm: 18 });
+        l.transform = { ...l.transform, x: W / 2, y: (18 + 27 * i) * k, rotation: i === 1 ? 3 : 0, scale: 1 };
+        return l;
+      }) : [];
+      window.__store.setState({ project: p });
+    }, { table, what });
+    await ready();
+    await page.evaluate((what) => {
+      if (what === 'tape') for (let i = 0; i < 5; i++) {
+        const y = 18 + 27 * i;
+        window.__poke(1000 + i, 0.5, 'pin', 0.9, [[22, y - 4], [44, y - 3]], 2.4);
+        window.__poke(1100 + i, 0.5, 'awl', 2.2, [[24, y + 4], [44, y + 4]], 3.4);
+        window.__poke(1200 + i, 0.5, 'pencil', 4.5, [[60, y]]);
+        window.__poke(1300 + i, 0.5, 'awl', 3, [[75, y - 2]]);
+        window.__poke(1400 + i, 0.5, 'punch', 6, [[90, y]]);
+        window.__poke(1500 + i, 0.5, 'awl', 2.2, [[70, y + 9], [82, y + 9]], 3.4);
+      }
+      else [0, 0.1, 0.25, 0.35, 0.5].forEach((s, i) => { for (const [j, d] of [0.7, 0.9].entries()) window.__poke(1600 + 10 * i + j, s, 'pin', d, [[25, 25 + 26 * i + 10 * j], [102, 25 + 26 * i + 10 * j]], 2.6); });
+    }, what);
+    await save(what);
   }
 
   if (only.includes('card')) {

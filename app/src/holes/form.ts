@@ -46,6 +46,8 @@ export interface HoleForm {
   fibres: Fibre[];
   /** How far the sheet gives way at a place round the hole (0 or less), to be added to what a neighbour does there. */
   dent(x: number, y: number): number;
+  /** In a direction from the middle: the line the paper bends down at, and where it ends (more than that: torn on past the line). */
+  rimAt(a: number): readonly [number, number];
   /** Columns of the nets that are nothing: the paper there belongs to a neighbour, and the hole is open up to it. */
   gone: Uint8Array | null;
 }
@@ -130,7 +132,7 @@ function poked(q: Poke, paper: FormPaper, detail: FormDetail, limit?: Limit): Ho
   // how round the lines are that the tongues bend about: an awl is wrung about in its hole
   const sure = smooth(0.2, 1, q.s), round = film ? 1 : (awl ? 0.6 : pencil ? 0.25 : 0.35) + (awl ? 0.3 : 0.5) * sure;
   // the corners: 3 to 6, none opposite its like; the first follow the fibres
-  const many = film ? 5 : (pencil ? 4 + Math.floor(2.4 * u()) : awl ? 5 + Math.floor(2.5 * u()) : 3 + Math.floor(2.5 * u())) + Math.round(2 * sure);
+  let many = film ? 5 : (pencil ? 4 + Math.floor(2.4 * u()) : awl ? 5 + Math.floor(2.5 * u()) : 3 + Math.floor(2.5 * u())) + Math.round(2 * sure);
   const uneven = 0.18 + 0.5 * c, corners: Corner[] = [];
   const start = along + (u() - 0.5) * 0.5;
   for (let i = 0; i < many; i++) {
@@ -142,7 +144,9 @@ function poked(q: Poke, paper: FormPaper, detail: FormDetail, limit?: Limit): Ho
     corners.push({ a, h, slit, w: 0.07 + 0.1 * u() + 0.05 * c });
   }
   corners.sort((p, w) => p.a - w.a);
-  const tongues: Tongue[] = corners.map((p, i) => {
+  const moon = moonOf(q, r, aLean + Math.PI);
+  if (moon) { corners.splice(0, many, ...moon.corners); many = 2; }
+  const tongues: Tongue[] = moon?.tongues ?? corners.map((p, i) => {
     const n = corners[(i + 1) % many], b = n.a + (i === many - 1 ? TAU : 0), m = (p.a + b) / 2, long = Math.min(p.h, n.h) * Math.cos((b - p.a) / 2);
     const leans = Math.cos(m - aLean) * uLean;
     // a tongue longer than there is room for lies folded under the sheet, or has sprung back into the opening
@@ -153,26 +157,28 @@ function poked(q: Poke, paper: FormPaper, detail: FormDetail, limit?: Limit): Ho
   });
 
   // the dent: about as wide again as the hole, broader on the side the tool leaned to
-  const soft = film ? 1.2 : 1, deep = Math.min(0.8 * (room - t), pencil ? 0.1 + 0.26 * r : 0.13 + 0.34 * r) * (0.75 + 0.35 * c) * soft, wide = (0.12 + (pencil ? 0.36 : 0.62) * r) * (0.85 + 0.3 * c);
+  const soft = film ? 1.2 : 1, deep = Math.min(0.8 * (room - t), pencil ? 0.1 + 0.26 * r : 0.13 + 0.34 * r) * (0.75 + 0.35 * c) * soft, wide = moon ? 0.16 + 0.8 * r0 : (0.12 + (pencil ? 0.36 : 0.62) * r) * (0.85 + 0.3 * c);
   // (nobody holds a point quite upright: the dent lies to one side of the opening, less so in a sure hand. It runs out to nothing before the patch ends)
-  const lean = (0.25 + 0.6 * c ** 0.7) * Math.sqrt(uLean), reach = Math.max(...corners.map((p) => p.h + p.slit)) + clamp(4.2 * wide * (1 + 0.7 * lean), 0.8, 4.5);
+  const lean = moon ? 0.6 + 0.25 * uLean : (0.25 + 0.6 * c ** 0.7) * Math.sqrt(uLean), reach = Math.max(...corners.map((p) => p.h + p.slit)) + clamp(4.2 * wide * (1 + 0.7 * lean), 0.8, 4.5);
   const seed = (q.n ^ (layer * 7919)) % 99991, rough = 0.35 + 0.65 * c;
   // small wrinkles that run outwards: from the corners, and a few of their own
   const folds = [...corners.map((p) => ({ a: p.a + (u() - 0.5) * 0.12, h: (p.slit > 0 ? -1 : 0.6) * (0.35 + 0.65 * u()), w: 0.1 + 0.1 * u(), long: (0.5 + 0.9 * u()) * (0.4 + r), way: (u() - 0.5) * 0.5 })),
     ...Array.from({ length: 3 + Math.floor(4 * u()) }, () => ({ a: u() * TAU, h: (u() - 0.4) * 1.1, w: 0.07 + 0.12 * u(), long: (0.3 + 0.7 * u()) * (0.3 + r), way: (u() - 0.5) * 0.7 }))];
-  const crease = Math.min(0.075, 0.016 + 0.03 * Math.min(1.4, r)) * (0.35 + 0.65 * c) * (film ? 0.6 : 1);
+  const crease = Math.min(0.075, 0.016 + 0.03 * Math.min(1.4, r)) * (0.35 + 0.65 * c) * (film ? 0.6 : 1) * (moon ? 0.12 : 1);
 
   const TA = 0.0001, first = corners[0].a;
   const turn = (a: number): number => { let v = (a - first) % TAU; if (v < 0) v += TAU; return v; };
   const which = (a: number): number => { const v = turn(a); let k = 0; for (let i = 1; i < many; i++) if (v >= corners[i].a - first - 1e-9) k = i; return k; };
   /** The line a tongue bends about, seen from the middle. */
   const hinge = (a: number, k: number): number => {
+    if (moon) return moon.line(a);
     const p = corners[k], n = corners[(k + 1) % many], b = n.a + (k === many - 1 ? TAU : 0), v = p.a + clamp(turn(a) - turn(p.a), 0, b - p.a), wide2 = b - p.a, s = (v - p.a) / wide2;
     const straight = (p.h * n.h * Math.sin(wide2)) / Math.max(1e-6, p.h * Math.sin(v - p.a) + n.h * Math.sin(b - v)), bow = p.h + (n.h - p.h) * s;
     return (wide2 < 2.9 ? straight * (1 - round) + bow * round : bow) + 0.07 * r * (0.3 + rough) * fbm2D(2.2 * Math.cos(a), 2.2 * Math.sin(a), seed + 3, 1, 3);
   };
   /** How far in from that line paper is left; below 0: torn on past it. */
   const leftOf = (a: number, k: number, h: number): number => {
+    if (moon) return moon.left(a, h);
     const p = corners[k], n = corners[(k + 1) % many], span = turn(n.a) - turn(p.a) + (k === many - 1 ? TAU : 0), s = clamp((turn(a) - turn(p.a)) / Math.max(TA, span), 0, 1), g = tongues[k];
     const x = Math.abs(2 * s - 1 + g.side * 4 * s * (1 - s)), full = h * g.left * (1 - x ** g.blunt);
     // big bites, then small teeth (a tear goes from fibre to fibre)
@@ -204,9 +210,10 @@ function poked(q: Poke, paper: FormPaper, detail: FormDetail, limit?: Limit): Ho
   /** Where a bit of paper goes that lay at `rho` in the direction `a`. */
   const put = (a: number, rho: number, h: number, k: number, out: Float32Array, o: number): void => {
     let fold = 1;
-    const L = leanAt(a), D = deep * L * (1 + 0.35 * rough * fbm2D(1.5 * Math.cos(a) + 20, 1.5 * Math.sin(a), seed + 5, 1, 2)), W = wide * (0.3 + 0.7 * L);
+    const L = leanAt(a), D = deep * L * (1 + (moon ? 0.12 : 0.35) * rough * fbm2D(1.5 * Math.cos(a) + 20, 1.5 * Math.sin(a), seed + 5, 1, 2)), W = wide * (0.3 + 0.7 * L);
     let x = rho * Math.cos(a), y = rho * Math.sin(a), z = 0;
-    const d = rho - h;
+    // (a thin crescent has a round dent, not one with rays)
+    const d = moon && rho > h ? (rho - h) + (h - 0.8 * r) * smooth(0, 0.8 * r, rho - h) : rho - h;
     if (d >= 0) {
       const f = 1 - smooth(0.2 * (reach - h), reach - h, d);
       z = -D * Math.exp(-d / W) * f;
@@ -295,11 +302,37 @@ function poked(q: Poke, paper: FormPaper, detail: FormDetail, limit?: Limit): Ho
     put(a, Math.max(d, h), h, k, spot, 0);
     return spot[2];
   };
-  return { r, reach, front, back, side, frontDirt, sideDirt, dirtAt: pencil ? (x, y) => { const a = Math.atan2(y, x), k = which(a); return dirty(a, Math.hypot(x, y), hinge(a, k)); } : null, dot: null, fibres, dent, gone };
+  const rimAt = (a: number): readonly [number, number] => { const k = which(a), h = hinge(a, k); return [h, Math.max(0.02 * r, h - leftOf(a, k, h))]; };
+  return { r, reach, front, back, side, rimAt, frontDirt, sideDirt, dirtAt: pencil ? (x, y) => { const a = Math.atan2(y, x), k = which(a); return dirty(a, Math.hypot(x, y), hinge(a, k)); } : null, dot: null, fibres, dent, gone };
+}
+
+/** A pin in an unsure hand: so little skill, and so thin (mm). */
+const MOON_SKILL = 0.375, MOON_MM = 1.1;
+/**
+ * A thin pin pushed in askew hardly opens the paper: the sheet gives way in a dent beside it, runs on into the opening as one round tongue, and what is
+ * left open is a small crescent on the far side (real pin rows from the front). `far`: the way to that side. Null: every other hole.
+ */
+function moonOf(q: Poke, r: number, far: number): { corners: Corner[]; tongues: Tongue[]; line(a: number): number; left(a: number, h: number): number } | null {
+  if (q.t !== 'pin' || q.s >= MOON_SKILL || q.d > MOON_MM) return null;
+  const u = mulberry32((q.n ^ 0x51ab3c97) >>> 0), seed = q.n % 99991, long = r * (0.82 + 0.22 * u()), slim = r * (0.6 + 0.2 * u()), turn = (u() - 0.5) * 0.7, tip = [1.25 + 0.25 * u(), 1.25 + 0.25 * u()], full = 0.8 + 0.25 * u(), bent = 0.75 + 0.45 * u(), sinks = 0.5 + 0.5 * u();
+  const at = (a: number): number => turnBetween(a, far + turn);
+  const tongue = (m: number, fold: number): Tongue => ({ m, fold, over: 0.12, curl: 0.1, left: 0, blunt: 3, side: 0 });
+  // (corner k starts tongue k: the far lip first, then the big one)
+  const corners: Corner[] = [{ a: far + turn - tip[0], h: r, slit: 0, w: 0.1 }, { a: far + turn + tip[1], h: r, slit: 0, w: 0.1 }];
+  const tongues = [tongue(far + turn, 1.2 + 0.4 * bent), tongue(far + turn + Math.PI, 0.45 + 0.35 * sinks)];
+  return {
+    corners, tongues,
+    line: (a) => { const v = at(a), c = Math.cos(v) / slim, s = Math.sin(v) / long; return (1 / Math.hypot(c, s)) * (1 + 0.1 * fbm2D(1.7 * Math.cos(a), 1.7 * Math.sin(a), seed + 3, 1, 3)); },
+    left: (a, h) => {
+      const v = Math.abs(at(a)), ragged = 0.035 * fbm2D(h * Math.cos(a), h * Math.sin(a), seed + 23, 0.12, 2);
+      // the far lip: next to nothing; from the tips on the tongue, which reaches the middle and a little over it by its own slope
+      return Math.max(0, 0.05 * h + ragged) + h * Math.min(0.97, full) * smooth(1.05, 1.75, v);
+    },
+  };
 }
 
 /** Loose fibres along a torn side: tufts and bare places, most of them short. */
-function shag(side: Net, o: { perMm: number; mm: number; most: number; r: number }, seed: number, u: () => number): Fibre[] {
+export function shag(side: Net, o: { perMm: number; mm: number; most: number; r: number }, seed: number, u: () => number): Fibre[] {
   const out: Fibre[] = [], { cols, rows, pos } = side;
   let owed = u();
   for (let i = 0; i < cols; i++) {
@@ -366,7 +399,7 @@ function punched(q: Poke, paper: FormPaper, detail: FormDetail, limit?: Limit): 
   if (stub) for (const e of shag(side, { perMm: 16 * paper.fuzz, mm: 0.09, most: 0.55, r: 0.0085 }, seed + 5, u)) if (Math.abs(turnBetween(Math.atan2(e.y, e.x), stub.a)) < stub.w) fibres.push(e);
   // (where the dot hangs it was not cut: no fibre stands there)
   const held = hangs ? dotOf({ r, t, a: aSide, hung, fold: ((18 + 60 * uHang) * Math.PI) / 180, room, seed, cols: Math.round(0.4 * cols) }) : null;
-  return { r, reach, front, back, side, frontDirt, sideDirt, dirtAt: null, dot: held, fibres: held ? fibres.filter((e) => Math.abs(turnBetween(Math.atan2(e.y, e.x), aSide)) > hung) : fibres, dent: () => 0, gone };
+  return { r, reach, front, back, side, rimAt: (a) => { const v = line(a); return [v, v]; }, frontDirt, sideDirt, dirtAt: null, dot: held, fibres: held ? fibres.filter((e) => Math.abs(turnBetween(Math.atan2(e.y, e.x), aSide)) > hung) : fibres, dent: () => 0, gone };
 }
 const stub0 = (v: number): number => Math.sqrt(v);
 

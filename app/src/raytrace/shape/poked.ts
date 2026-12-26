@@ -11,6 +11,7 @@ import { mulberry32 } from '../../util/random';
 import { paleFibres } from '../materials';
 import type { RtMaterial, RtMesh, RtScene } from '../scene';
 import { Soup } from './edges';
+import { tapeDown } from './pokedTape';
 import { feltColour } from './look';
 
 /** Triangles for all holes together, and for one of the finest. */
@@ -184,6 +185,8 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
   // (from the top down: a film has to know which sheet it lies on)
   const first = meshes.slice(), dents = new Map<number, HoleForm>();
   for (const [index, { id, h }] of all.entries()) {
+    // (tape goes down with what it lies on, when all of that is done)
+    if (h.tape) continue;
     yield;
     const sides = sidesOf(all, index);
     const M = h.m, det = M[0] * M[3] - M[1] * M[2], size = Math.sqrt(Math.abs(det));
@@ -346,6 +349,7 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
       if (loose) meshes.push({ ...loose, material: tone(torn, 'fibre', () => ({ thicknessMm: FIBRE_MM })), layerId: id });
     }
   }
+  yield* tapeDown([...holes].filter(([, list]) => list.some((h) => h.tape)).map(([id, list]) => ({ id, holes: list })), first, meshes, materials, (m) => materials[m.material].thicknessMm === FIBRE_MM);
   return { ...rt, meshes: meshes.filter((m) => m.indices.length), materials, textures };
 }
 

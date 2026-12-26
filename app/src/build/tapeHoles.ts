@@ -7,6 +7,7 @@ import { marchingSquares } from '../geometry/contour';
 import type { Ring } from '../geometry/polygon';
 import { holeRing } from '../holes/shape';
 import { shapeIn } from '../holes/sheetOf';
+import { tapeShape } from '../holes/tapeForm';
 import { sticksOut } from '../model/cardShapes';
 import type { Project, TapeLayer } from '../model/types';
 import { mat3Apply, type Mat3 } from '../render/glkit';
@@ -15,6 +16,8 @@ import { ownEdgeAt, type OwnEdge } from './ownTear';
 
 /** The grid of a strip with holes, mm (a pin's hole is under a millimetre), and at most this many points. */
 const CELL_MM = 0.1, MOST = 600_000;
+/** The same for a strip with holes of version 2: their torn edge is crisp. */
+const CRISP_MM = 0.05, MORE = 1_500_000;
 /** Around the strip: its frayed ends and the shadow it throws; and "well inside", mm. */
 const PAD_MM = 5, IN_MM = 9;
 
@@ -25,7 +28,7 @@ export function tapeHoles(project: Project, layer: TapeLayer, m: Mat3, torn: Own
   const hu = (0.5 * Math.max(1, layer.lengthMm) + PAD_MM) * ppm, hv = (0.5 * Math.max(1, layer.widthMm) + PAD_MM) * ppm;
   const q = [[-hu, -hv], [hu, -hv], [hu, hv], [-hu, hv]].map(([u, v]) => mat3Apply(m, u, v));
   const x0 = Math.min(...q.map((p) => p[0])), y0 = Math.min(...q.map((p) => p[1])), x1 = Math.max(...q.map((p) => p[0])), y1 = Math.max(...q.map((p) => p[1]));
-  const c = Math.max(CELL_MM * ppm, Math.sqrt(((x1 - x0) * (y1 - y0)) / MOST)), w = Math.ceil((x1 - x0) / c) + 1, h = Math.ceil((y1 - y0) / c) + 1;
+  const crisp = layer.pokes.list.some((q) => q.f === 2), c = Math.max((crisp ? CRISP_MM : CELL_MM) * ppm, Math.sqrt(((x1 - x0) * (y1 - y0)) / (crisp ? MORE : MOST))), w = Math.ceil((x1 - x0) / c) + 1, h = Math.ceil((y1 - y0) / c) + 1;
   const f = new Float32Array(w * h).fill(IN_MM);
   // the end of the strip itself: its own torn line, or the edge of the card it is cut along with, or none
   const o = cardOutline(project), W = project.canvas.widthPx, H = project.canvas.heightPx, at = o && cardEdgeAt(o);
@@ -37,12 +40,15 @@ export function tapeHoles(project: Project, layer: TapeLayer, m: Mat3, torn: Own
       }
   // (film and paper tape give no grain to a hole: it is as round as the hand made it)
   for (const poke of layer.pokes.list) {
-    const ring = holeRing(poke, shapeIn(poke, { angle: 0, strength: 0 }, { thickMm: 0.07, fibreMm: 0.4, fuzz: 0.6, film: layer.tape !== 'washi' && layer.tape !== 'masking' }), ppm).map(([x, y]) => mat3Apply(m, x, y));
+    const ring = holeRing(poke, poke.f === 2 ? tapeShape(project, layer, poke) : shapeIn(poke, { angle: 0, strength: 0 }, { thickMm: 0.07, fibreMm: 0.4, fuzz: 0.6, film: layer.tape !== 'washi' && layer.tape !== 'masking' }), ppm).map(([x, y]) => mat3Apply(m, x, y));
     cut(f, w, h, ring.map(([x, y]): [number, number] => [(x - x0) / c, (y - y0) / c]), c / ppm);
   }
   const keep: Ring[] = marchingSquares(f, w, h, 0, { ox: x0, oy: y0, cell: c, minVertices: 4 });
-  return { x0, y0, cell: c, w, h, f, keep, key: `holes:${torn?.key ?? o?.key ?? ''}:${Array.from(m).map((v) => v.toFixed(3)).join(',')}:${layer.lengthMm}:${layer.widthMm}:${JSON.stringify(layer.pokes.list)}` };
+  return { x0, y0, cell: c, w, h, f, keep, key: `holes:${torn?.key ?? o?.key ?? ''}:${Array.from(m).map((v) => v.toFixed(3)).join(',')}:${layer.lengthMm}:${layer.widthMm}:${JSON.stringify(layer.pokes.list)}${crisp ? `:${under(project, layer)}` : ''}` };
 }
+
+/** (what lies under the strip gives its holes their shape) */
+const under = (p: Project, l: TapeLayer): string => JSON.stringify([p.background.paper.type, p.background.paper.thicknessMm ?? '', ...p.layers.slice(0, p.layers.findIndex((v) => v.id === l.id)).filter((v) => v.pokes).map((v) => [v.id, v.visible, v.pokes!.list.length])]);
 
 /** Takes the inside of `ring` (grid points) out of the field: below nought in it, `mm` for every grid step from its edge. */
 function cut(f: Float32Array, w: number, h: number, ring: readonly (readonly [number, number])[], mm: number): void {

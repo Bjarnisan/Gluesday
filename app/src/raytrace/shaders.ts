@@ -461,7 +461,10 @@ ${quality === 'photo' ? RELIEF_SUMS : ''}  var K = array<f32, 3>(0.375, 0.25, 0.
 ${quality === 'photo' ? COLOUR_EDGE + RELIEF_TAP : ''}    sum += vec4f(s.rgb * w, s.w * w * w); ws += w;
   } }
   var r = vec4f(sum.rgb / ws, sum.w / (ws * ws));
-${quality === 'photo' ? `  if (D0.wide == 0u) ${RELIEF_FIT.trimStart()}  else ${WIDE_FIT}` : ''}  if (D0.last != 0u) { r = vec4f(r.rgb * ${shine ? 'seen' : 'alb'}(i), 1.0); }
+${quality === 'photo' ? `  if (D0.wide == 0u) ${RELIEF_FIT.trimStart()}  else ${WIDE_FIT}  // (a dot that is like none around it, not even like its own height once that was put right: the rim of a hole in thin tape. It stays as it is; divided by nothing it was
+  // lost, and each pass spread the loss: a black star of dots)
+  r = select(r, c, ws < 1e-16);
+` : ''}  if (D0.last != 0u) { r = vec4f(r.rgb * ${shine ? 'seen' : 'alb'}(i), 1.0); }
   dst[i] = r;
 }
 `;
