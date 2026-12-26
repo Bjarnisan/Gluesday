@@ -116,6 +116,8 @@ export interface CutParams {
   tagsFall?: true;
   /** Never stored: from drawV 4. Cut as a real hand cuts: square corners off square (cut/offSquare.ts), straight snips and roughing cuts, rougher burnt and torn outlines. */
   handCut?: true;
+  /** Never stored: from drawV 5. Folded-over slivers lie on the edge the piece ends with, nearly flat (cut/lips.ts), and a slit's lips do not spring up. */
+  lips?: true;
 }
 
 export interface PaperParams {
@@ -154,6 +156,8 @@ export interface PaperParams {
    * (the film is see-through where there is no ink), and the shader's u_clear turns that into the piece's own alpha.
    */
   clearFilm?: boolean;
+  /** Never stored: from drawV 5. The pencil line round the template is drawn where the shape was, into the print (cut/templateLine.ts). */
+  template?: true;
   /** Build-time only (never saved), with clearFilm: the skill of whoever rubbed the sticker down (its die cut is always top skill). */
   filmSkill?: number;
 }
@@ -237,7 +241,7 @@ export interface LayerBase {
   /** Version mark of how a piece is made and drawn: set on pieces made from now on; absent = as in 1.0.0 (look.cut.v, look.glue.v). */
   /** Version mark of how a piece was handled (photo and 3D paper): a knocked corner now and then, and in 3D paper the bends a photo gives. Absent = neither. 1: corners drawn by the 3D views only (three/scene3d/corners.ts). 2: worn corners in every view (build/cornerPiece.ts). */
   handV?: 1 | 2;
-  drawV?: 2 | 3 | 4;
+  drawV?: 2 | 3 | 4 | 5;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;
   kind: LayerKind;

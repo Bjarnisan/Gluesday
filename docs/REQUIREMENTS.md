@@ -2234,7 +2234,8 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: under Wrinkles (a piece: Paper; the card: Style tab, The card): "Add one crease", "Add one pucker". Saved in a new optional field; older cards open unchanged.
 - Evidence: `app/src/sheet/pinch.ts`, `app/src/model/pinches.ts`, `app/src/ui/viewport/pinchTool.ts`, `app/src/ui/panels/PinchRow.tsx`; `app/src/sheet/__tests__/pinch.test.ts`.
 - A crease runs from edge to edge, whatever length was drawn (owner, 26 Dec: "It looks weird with the crease that doesn't do all the way to the edge"): the drawn line is made longer when it is placed (`edgeToEdge`), and dashes show where it will run while it is drawn. Creases placed before that stay as they were.
-- Open: the panels of a standing (folded) card shown in 3D do not show it; a crumpled card shows none; the other face of an opened card does not show the back of it. How far apart the two faces of a crease are lit depends on how it lies to the light: across it about 3-8 % (up to 11 % on a green card in a photo), along it less.
+- A folded card that stands or lies open (3D paper and photos) shows each page's creases and puckers (team/next-stand-crease): a ridge on one page is a valley on the page behind it, the print and the pieces glued over it go with it, and it has run out at the card's own fold (within 6 mm). `ui/pages/card3d/dents.ts`; `ui/pages/card3d/__tests__/dents.test.ts`.
+- Open: a crumpled card shows none. How far apart the two faces of a crease are lit depends on how it lies to the light: across it about 3-8 % (up to 11 % on a green card in a photo), along it less.
 
 ### Superseded in CUT
 
@@ -3221,6 +3222,20 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Source: U (owner request 21 Dec, round 2); analysis in references/29-watercolour/NOTES.md from 10 new REAL references (README.md).
 - Check: build/watercolour.ts `applyWatercolourPrint`; deterministic (sheet seed + piece frame); only the watercolor paper's printed pictures; identity 175/175; amount 0 returns before touching any pixel.
 - Evidence: Built 21 Dec round 2; tsc, vitest (3794 pass), identity 175/175 and compilebench ok. Seen: yes at 150 % and 400 % (looks13 r8_*). The baubles show a defined darker rim with a feathered outside. Round 3 (22 Dec, "specks read as dust/snow at 400 %"): the paper-white skips are now the highest spots of the same tooth noise the granulation uses (aligned with the grain), about 0.4 % of a saturated area (measured in a unit test, was about 3 %), soft-edged by a 3x3 box pass, soft (22 % toward paper) everywhere and harder (up to 50 %) only in very saturated colour. Seen: yes, looks14 s1_A150 / s1_A400 (the dust is gone, one tiny soft dot remains in the tree) against looks13 r8_A400; also s1_B150 / s1_B400shape (Painted Paper Cut-outs: the picture layers are watercolour-printed, a flat star shape layer is untouched). Compared with references/29-watercolour wc16, wc20 (REAL). Missing: not seen at 800 %; the hard cauliflower blooms are subtle in the demo picture (little flat colour); the skip density was tuned by eye against wc16 / wc18, not measured.
+
+**RND-215 · By lamp white paper is not evenly warm from end to end** — *Partly met* (owner: realism) · deduced
+
+- In a photo by lamp, candle or fire of a card that lies, one end of white paper is a little yellower than the other: the end the lights already make warmer. The middle keeps its white, the brightness is as it was. By day, and for a card that stands, nothing changes.
+- Source: docs/BACKLOG.md "Evening photos: lens tint and colour noise"; three real photos of white paper by lamp (references 16), red against blue 9 to 20 % from end to end; ours 2 to 9 %.
+- Check: raytrace/photo/__tests__/lampWhite.test.ts; the same card and shot before and after, under the three evening lights.
+- Evidence: casual.ts `warmLean`, wgsl.ts `lean`. 26 Dec, one card, six shots each of three lights: median 2.8 % before, about 6.5 % after. Missing: still below those three real photos; three is few; not seen on a card that stands.
+
+**RND-216 · The very best photo has the same noise as a whole picture, part by part** — *Built* (owner: realism) · deduced
+
+- The soft spots of colour and light, and the grain, go by the place in the whole picture; they do not begin again in each part.
+- Source: found in raytrace/photo/wgsl.ts while comparing noise, 26 Dec.
+- Check: raytrace/photo/__tests__/fine.test.ts; a very best photo of a dark card against the one before.
+- Evidence: wgsl.ts `place`. 26 Dec: a picture by day in one piece is byte for byte as before; of one in parts only the first part is, all others have their own spots now. The old repeat was about 3 steps of 255 and hard to see.
 
 **RND-188 · In a photo watercolour paper has a small dense tooth, not the look of stone** — *Partly met* (owner: 25 Dec, realism) · deduced
 
@@ -4539,7 +4554,9 @@ A bead of dried hot glue stands 1 to 4 mm high: on the paper beside it, away fro
 - Source: owner, 23 Dec: "The transition from glue to green paper and glue to cutout looks wrong" (GLU-165).
 - 26 Dec, new glue only (`laid.shade`, with `laid.foot`): in the Standard view the height of the bead is marched toward the lamp (`hotGlueShader.ts` hgCast, never lower than a lamp about 29 degrees up), with a lighter line just beside the glue; glue over pieces falls across piece and card. In photos the thick part of a bead takes more of the lamp's light (`raytrace/matter/clear.ts` HOT_SHADE, `glue-hot-shade`). Measured on green, white card and kraft below a dab, brightness against the same paper without it: Standard 0.74 at the darkest tenth, photos by day and lamp 0.77 to 0.83. Real clear glue on a cardboard tube (one video, numbers only): 0.6 to 0.65, 1.5 to 2 mm wide with a tail to 3 to 5 mm. Saved glue without the mark keeps its look.
 - Check: `project/__tests__/glueLaidFile.test.ts`, `glue/hotSim/__tests__/foot.test.ts`; harness `scene=hot-glue-cross` against `&shade=0`, `&bg=cardstock`, `&bg=kraft`, `&as=photo`, `&rig=warm-evening`.
-- Not there: the 3D paper view has no such shadow (a denser shadow caster greyed the paper under the clear glue and was taken back); ours is fainter and narrower than the real one, most in photos, where the beads as solved are about 1 mm high.
+- 3D paper has it too (team/next-stand-crease): only the flank that faces away from the lamp casts it, from a copy raised to 2.6 times the thickness, no further out than a lamp 45 degrees up would throw it (a bead's true shadow ends under its own rim; `three/render/solidLook.ts` GLUE_SHADE; `three/render/__tests__/glueShade.test.ts`). The cause it was missing: the shadow pass drew only what faces away from the light, which for a bead is its underside, and one low share of the light (at most about 0.4) served the paper under the clear bead and beside it alike.
+- Not there: in 3D paper a page of a folded card that stands or swings has no such shadow yet (only a card that lies), and it is fainter than in Standard on green;
+- Not there: ours is fainter and narrower than the real one, most in photos, where the beads as solved are about 1 mm high.
 
 **GLU-169 · One line of hot glue over several pieces reads as one line, also in a photo from low** — *Partly met* — user
 - Source: owner, 25 Dec: "The glue isn't crossing from one piece to another. I want one glue line that crosses from one to another".
@@ -12155,3 +12172,37 @@ Carried by: UI-124.
 - A thin matt smear: streaks along the way the stick was drawn, ragged sides with skips, a few small crumbs, almost invisible on white card and a faint greyish veil on coloured card. God-like leaves an even band and no crumb.
 - Only swipes from now on (`laid.film`).
 - Weak: there is no "still wet" for the stick; the streaks are more parallel than a real stick's; crumbs on dark card read as white specks.
+
+**CUT-229 · Folded-over slivers lie on the edge the piece ends with** - *Met* · deduced
+
+- A very clumsy hand's scissors still fold slivers over (Daycare only), but each lies along a straight stretch of the final edge, as two or three straight snips at most 1.2 mm in, nearly flat. None stands out past the paper as a loose curl or lies across a notch as half a ring. Pieces made from now on (drawV 5); older pieces keep theirs.
+- Test: `cut/__tests__/clumsyMarks.test.ts`.
+
+**CUT-230 · A snip that went too far is a slit, not a slit with a blister** - *Met* · deduced
+
+- The glue's gap no longer runs round the end of a slit and stands it up as a round blister: the slit is put in after the lift (drawV 5).
+- Test: `cut/__tests__/clumsyMarks.test.ts`.
+
+**CUT-231 · The pencil line is where the template was** - *Met* · deduced
+
+- The line a small child drew round the shape is along the outline the hand was following, a little uneven, drawn on the paper before cutting: where the scissors cut inside it, it went with the offcut. Standard, 3D paper and photos show the same line (photos showed none before). Pieces made from now on (drawV 5); older pieces keep the line that follows their cut edge.
+- Weak: on new pieces the Handling slider no longer takes the line away; it is part of the paper.
+- Test: `cut/__tests__/clumsyMarks.test.ts`.
+
+**DOC-294 · The making-of film keeps the card and the work in the picture** - *Partly met* (not yet judged) · deduced
+
+- The whole card is in every picture with room round it, and the sheet or spot being worked on, with the fingers and the tool of the hand (the palm and arm may leave the picture). The camera steps back or aside only when the work would leave, and ends on the whole card a little closer. The table now runs on beyond the first view.
+- Checked on four cards (upright with many pieces, lying, square with few, folded): no picture with the card or the work cut; largest step of the camera in one pose 5 to 10 % of the picture's width.
+- Weak: the card is a little smaller in the picture than before (72 % of its height, was 84 %); at the start the card slides in from the edge; the hand that turns a page is as it was.
+- Test: `film/__tests__/camera.test.ts`; in the browser `tests/film/camera.mjs`.
+
+**UI-131 · A hand holds the folded card by its edge** - *Partly met* (not yet judged) · deduced
+
+- In the 3D card view the hand takes the front by its free edge, fingers on top and thumb under it, about 17 mm in, stays on it the whole way round and lets go when the card lies still. The wrist turns a little as it goes. A swing opens or shuts in 1.3 s (a short one in 0.45 s or more). Dragging is as before.
+- Weak: the same flat paper hand, so the grip is only seen by what covers what; lower cards and cards folded at the top were not filmed.
+- Test: `ui/pages/card3d/__tests__/edgeHand.test.ts`.
+
+**UI-132 · No grey ghost on the table while the card swings** - *Partly met* (not yet judged) · deduced
+
+- The hard grey shapes beside a swinging card came from the two points of sky that its one pass had. While a standing card moves those points are now taken high up; a still picture takes the whole sky as before.
+- A faint narrow shadow can still be seen on the far side: the real shadow of the second (fill) lamp, drawn with a hard edge while the card moves. Left in.
