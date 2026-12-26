@@ -87,8 +87,14 @@ fn matTap(M: Matter, p: vec2f, lod: f32) -> Fibre {
   let b = textureSampleLevel(matTex, paperSamp, (MAT_TURN * q) / ${(MAT_MM * 1.31).toFixed(3)} + 0.37, ly, lod) * 255.0 / 127.0 - 1.003937;
   return Fibre((a.xy + (b.xy * MAT_TURN) * 0.76) * (0.75 * ${MAT_SLOPE} * M.relief), 0.75 * (a.z + b.z), (a.w + b.w) * (0.75 * ${MAT_HEIGHT} * M.relief));
 }
+/** The very best photo (photo/fine.ts): its dots are 0.03 to 0.05 mm wide, and single fibres show. */
+fn fineDots() -> bool { return (P.flags & F_FINE) != 0u; }
 /** What is finer than two pixels is no bump in the picture: it is averaged away. px: mm per pixel */
-fn matLod(px: f32) -> f32 { return clamp(log2(px * ${(2048 / MAT_MM).toFixed(1)}) - 0.6, 0.0, 5.0); }
+fn matLod(px: f32) -> f32 { return clamp(log2(px * ${(2048 / MAT_MM).toFixed(1)}) - select(0.6, FINE_LOD, fineDots()), 0.0, 5.0); }
+/** How unevenly single fibres took the dye. Where one sees each by itself the difference is there whole: what the mats leave of it is that of two of them mixed, and measured on dots wider than a fibre. */
+fn fibreDye(M: Matter) -> f32 { return M.dye * select(1.0, FINE_DYE, fineDots()); }
+fn dyeSpread(k: f32) -> f32 { return clamp(k, select(-0.8, -0.9, fineDots()), select(0.9, 1.1, fineDots())); }
+const FINE_LOD = 1.2; const FINE_DYE = 1.7;
 /** Is the way from the height of the point out along w free of higher fibres? */
 fn fibresOpen(M: Matter, p: vec2f, h0: f32, w: vec3f, ng: vec3f) -> bool {
   if (M.relief <= 0.0 || abs(ng.z) < 0.5) { return true; }
@@ -158,7 +164,7 @@ const WET_RELIEF = 0.6;   // how much of the light and shade of its fibres paper
 const CREEP = 0.05;
 const MISSED = 0.055;   // mm
 const HAIRS = 0.3;
-const STREAK = 0.068; const PALE_FIBRE = 0.14;   // (dyed construction paper, nature.ts streaks)
+const STREAK = 0.068; const FINE_STREAK = 0.045; const PALE_FIBRE = 0.14;   // (dyed construction paper, nature.ts streaks. They stand for fibres too fine to see: where those show, less of it)
 const INK_UNEVEN = 0.2;
 const OWN_INK = 0.1;   // how much more or less of one ink there is in a place, whatever the others do (reference 09, patches beside a ruler)
 const TIPS = 0.0095;   // how much the pale tips add on average: taken off everywhere, so that a print keeps its colour
@@ -204,7 +210,7 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
     if (M.felt.w > 0.5) {
       // (no two sheets show them as much. What takes more dye loses most where the sheet already takes most, as dye does: so red and pink vary in lightness, hardly in colour)
       let k = streaks(M, mm, px); let much = 0.75 + 0.5 * fract(M.seed * 11.7);
-      c *= exp(STREAK * much * k.x * (0.45 + 0.4 * clamp(-log(max(c, vec3f(1e-3))), vec3f(0.0), vec3f(2.5)))); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(PALE_FIBRE * much * k.y * min(-log(own), 1.0), 0.0, 0.5));
+      c *= exp(select(STREAK, FINE_STREAK, fineDots()) * much * k.x * (0.45 + 0.4 * clamp(-log(max(c, vec3f(1e-3))), vec3f(0.0), vec3f(2.5)))); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(PALE_FIBRE * much * k.y * min(-log(own), 1.0), 0.0, 0.5));
     }
     if (M.nature.w > 0.0) { let k = HAIRS * M.nature.w * hairs(M, mm, px) * min(-log(own), 1.0) * uneven; c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(k, 0.0, 0.6)) * exp(min(k, 0.0)); }
     let t = markTone(M, mm); c = mix(c, sqrt(max(c, vec3f(1e-4))) * 0.94, clamp(t.y * min(-log(own), 1.0), 0.0, 0.5)) * (1.0 - t.x * vec3f(0.9, 1.0, 1.15)) * old;
@@ -244,8 +250,8 @@ fn dyeAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
 /** What colour that is to the eye, dye and ink of this one fibre together: for the noise filter, which else sees the even colour of the sheet. */
 fn dyeSeen(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre, even_: vec3f) -> vec3f {
   let d = dyeAt(m, M, uv, mm, px, f);
-  let lc = log(clamp(dot(d.base, vec3f(0.2126, 0.7152, 0.0722)), 0.02, 1.0)) * (0.1 + 0.9 * dyeShare(d.base)); let ds = M.dye * TONE_SD * lc;
-  let c = d.base * exp(clamp(M.dye * f.tone, -0.8, 0.9) * lc - 0.5 * ds * ds);
+  let lc = log(clamp(dot(d.base, vec3f(0.2126, 0.7152, 0.0722)), 0.02, 1.0)) * (0.1 + 0.9 * dyeShare(d.base)); let ds = fibreDye(M) * TONE_SD * lc;
+  let c = d.base * exp(dyeSpread(fibreDye(M) * f.tone) * lc - 0.5 * ds * ds);
   if (m.sheet.w < 0.5) { return c; }
   // (half of the light came in through other ink than it goes out through: that half is even)
   return c * sqrt(d.ink * clamp(even_ / max(d.base, vec3f(1e-3)), vec3f(0.0), vec3f(1.0)));
@@ -257,6 +263,13 @@ fn ownSlope(m: Mat, mm: vec2f, px: f32) -> vec2f {
 }
 /** Where light that went in comes out: the point, the surface there, what is left of each colour. */
 struct Exit { p: vec3f, n: vec3f, ng: vec3f, w: vec3f, h: f32, back: bool, mat: u32, uv: vec2f };
+/** The very best photo: the side of a cut sheet is no smooth slope but the ends of fibres in thin layers, some light and some dark. It turns where the light leaves by them. */
+fn cutFibres(e: ptr<function, Exit>) {
+  if (!fineDots() || abs((*e).ng.z) > 0.5) { return; }
+  let t = normalize(vec2f(-(*e).ng.y, (*e).ng.x)); let q = vec2f(dot((*e).p.xy, t), (*e).p.z);
+  let a = vnoise(q / vec2f(0.21, 0.022) + 3.0) - 0.5; let b = vnoise(q / vec2f(0.05, 0.03) + 41.0) - 0.5; let c = vnoise(q / vec2f(0.034, 0.05) + 77.0) - 0.5;
+  (*e).n = normalize((*e).n + 1.1 * vec3f(t * (0.7 * b + c), 0.0) + vec3f(0.0, 0.0, 1.2 * a + 0.7 * b)); (*e).w *= 1.0 + 0.5 * (0.6 * a + 0.5 * c);
+}
 fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f32) -> Exit {
   let M = matter[ix];
   let f0 = matTap(M, p.xy, fibreLod);
@@ -265,10 +278,10 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
   // (uneven dye makes a sheet paler on average, dark colours most: the mean stays what the sheet looks like)
   // (not by the whole colour once more: that made yellow orange and green. And not all colours alike: that made blue pale and grey, like felt)
   let lc = log(clamp(dot(d0.base, vec3f(0.2126, 0.7152, 0.0722)), 0.02, 1.0)) * (0.1 + 0.9 * dyeShare(d0.base));
-    let ds = M.dye * TONE_SD * lc;
+    let ds = fibreDye(M) * TONE_SD * lc;
   // (where strands lie the sheet is denser: less gets through)
   var deep = M.depth; if (M.pad1 > 0.0) { let t = strandsAt(m, weaveOf(m), ownPlace(m, p.xy), px); deep *= 1.0 + M.pad1 * max(t.x, t.y); }
-  let a = absorption(deep, clamp(d0.base * exp(clamp(M.dye * f0.tone, -0.8, 0.9) * lc - 0.5 * ds * ds), vec3f(0.0), vec3f(1.0)));
+  let a = absorption(deep, clamp(d0.base * exp(dyeSpread(fibreDye(M) * f0.tone) * lc - 0.5 * ds * ds), vec3f(0.0), vec3f(1.0)));
   let least = min(a.x, min(a.y, a.z));
   var q = vec3f(0.0); var way = 0.0; var side = 0;   // 0 lost, 1 front, 2 back
   let c0 = sqrt(walkRand()); let t0 = 2.0 * PI * walkRand();
@@ -297,7 +310,7 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
       if (h.tri != NONE && (cut == 1 || (tris[h.tri].mat & MAT_IX) == ix)) {
         let T = tris[h.tri]; let A = attrs[h.tri]; let w0 = 1.0 - h.u - h.v;
         e.p = /*?leaf*/inPos(/*!*/T.v0 + T.e1 * h.u + T.e2 * h.v/*?leaf*/)/*!*/; e.n = normalize(/*?leaf*/inDir(/*!*/A.n0 * w0 + A.n1 * h.u + A.n2 * h.v/*?leaf*/)/*!*/); e.ng = normalize(/*?leaf*/inDir(/*!*/cross(T.e1, T.e2)/*?leaf*/)/*!*/);
-        if (cut == 1) { e.mat = T.mat & MAT_IX; e.h = 1.0; return e; }
+        if (cut == 1) { e.mat = T.mat & MAT_IX; e.h = 1.0; cutFibres(&e); return e; }
         uv1 = vec2f(A.u0, A.v0) * w0 + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v; break;
       }
       // over the edge: it left through the cut (or, going in at the cut, through a face)
@@ -316,7 +329,7 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
   }
   let f1 = matTap(M, e.p.xy, fibreLod); e.h = f1.h;
   let d1 = dyeAt(m, M, uv1, e.p.xy, px, f1); e.w *= sqrt(d1.ink);
-  e.uv = uv1;
+  e.uv = uv1; cutFibres(&e);
   if (m.old.z > 0.0 && abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f(smoothedAt(m, e.p.xy, px).xy * sign(e.ng.z), 0.0)); }
   if (abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f((f1.slope + feltSlope(M, e.p.xy) + ownSlope(m, e.p.xy, px)) * sign(e.ng.z), 0.0)); }
   return e;

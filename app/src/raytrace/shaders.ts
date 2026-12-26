@@ -103,6 +103,7 @@ const F_SH = 1u;       // the room is 9 spherical harmonics (scn.sh) instead of 
 const F_WHITE = 2u;    // debug: every material white and opaque
 const GEL_TINT = 0.8;   // how much glitter glue between the chips colours what shows through it
 const GEL_DEEP = 0.65;  // and how much of its painted colour a chip keeps: the rest is lost inside the gel
+const F_FINE = 8u;     // photo: dots so small that single fibres show (photo/fine.ts)
 const F_ROOM = 4u;     // sharp reflections see roomTex (with its lamps in it) instead of the smooth room
 const NONE = 0xffffffffu;
 const FILM = 0x80000000u;   // Tri.mat: the material is a painted film
@@ -267,8 +268,10 @@ fn tent(x: f32) -> f32 { return select(1.0 - sqrt(2.0 - 2.0 * x), sqrt(2.0 * x) 
 fn main(@builtin(global_invocation_id) gid: vec3u) {
   let px = vec2u(gid.x${photo(' + u32(P.lens.w)')}, gid.y + P.rowStart);
   if (px.x >= P.size.x || px.y >= P.size.y || gid.y >= P.rowCount) { return; }
-  let id = px.y * P.size.x + px.x;
-  pixSeed = hash(id ^ hash(P.seed));
+  ${quality === 'photo' ? 'var' : 'let'} id = px.y * P.size.x + px.x;
+${photo(`  // (where two parts of a picture overlap both of them see the very same rays: no seam)
+  if ((P.flags & F_FINE) != 0u) { id = (px.y + u32(P.c1)) * u32(P.c2) + px.x + u32(P.c0); }
+`)}  pixSeed = hash(id ^ hash(P.seed));
   var sum = vec4f(0.0); var sA = vec4f(0.0); var sN = vec4f(0.0);
   for (var k = 0u; k < P.spp; k++) {
     sampleIx = P.sampleStart + k; dim = 0u;

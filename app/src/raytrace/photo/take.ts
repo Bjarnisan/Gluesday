@@ -39,8 +39,9 @@ export const RESTARTED = 'The graphics card was restarted while the photo was be
 /** The picture is kept in memory for the first time after this, and then every so often, ms; and how often it may start again. */
 const KEEP_FIRST_MS = 20_000, KEEP_MS = 60_000, AGAIN = 2;
 
-/** `t`: a tracer of photo quality that holds the scene and the camera. `again`: another one like it, when this one was lost. */
-export async function develop(t: RayTracer, samples: number, on: PhotoHooks = {}, corner = 0.12, again?: (lost: RayTracer) => Promise<RayTracer>): Promise<PixelImage> {
+/** `t`: a tracer of photo quality that holds the scene and the camera. `again`: another one like it, when this one was lost. `keeps`: what is there is kept
+ *  now and then, to go on from. */
+export async function develop(t: RayTracer, samples: number, on: PhotoHooks = {}, corner = 0.12, again?: (lost: RayTracer) => Promise<RayTracer>, keeps = true): Promise<PixelImage> {
   const { width, height } = t, kept: Kept = { samples: 0, parts: [] };
   let keepAt = performance.now() + KEEP_FIRST_MS, tries = 0;
   /** Does some work, and all of it again if the graphics card went away meanwhile. */
@@ -74,6 +75,12 @@ export async function develop(t: RayTracer, samples: number, on: PhotoHooks = {}
   t.corner = corner;
   t.halt = () => !!on.signal?.aborted;
   const picture = async (): Promise<PixelImage> => {
+    // (a part of a picture has the black point of the whole one)
+    if (t.whole) {
+      const data = await t.readPixels(true);
+      stopped();
+      return { width, height, data };
+    }
     t.black = 0;
     const data = await t.readPixels(true);
     stopped();
@@ -86,7 +93,7 @@ export async function develop(t: RayTracer, samples: number, on: PhotoHooks = {}
     while (t.samples < samples) {
       if ((await safely(async () => (await t.step(AIM_MS, samples), true))) === null) continue;
       stopped();
-      if (again && t.betweenPasses && performance.now() > keepAt && t.samples < samples) {
+      if (again && keeps && t.betweenPasses && performance.now() > keepAt && t.samples < samples) {
         if ((await safely(async () => (await t.keep(kept), true))) === null) continue;
         keepAt = performance.now() + KEEP_MS;
       }

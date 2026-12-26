@@ -15,6 +15,7 @@ import type { CardPose } from '../../../ui/pages/card3d/cardView';
 import { anglesOf } from '../camera';
 import { deviceOf } from '../device';
 import { aboutTime, another, anotherShot, chooseAngle, chooseCalendar, chooseFraming, choosePerson, choosePose, chooseQuality, chooseShadow, chooseShape, chooseSoftness, chooseStrength, chooseThings, chooseWall, giveUp, guessMs, leavePhoto, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, tryAgain, unframe, usePhoto, type QualityId, type Shape } from '../job';
+import { CloseLook } from './CloseLook';
 import { Frame, Picture } from './Frame';
 import { RealPanel } from '../redraw/RealPanel';
 import { shownPicture, useReal } from '../redraw/real';
@@ -69,8 +70,10 @@ function FineFraming() {
   );
 }
 
+/** The very best through an old digicam, which has only so many dots. */
+const BEST_OF_FEW = 'As good, with the least grain in the dark parts.';
+const WHAT_FOR: Record<QualityId, string> = { quick: 'Fine on a phone.', good: 'Fine to keep and to print.', best: 'As real as it gets: look close, and you see single fibres in the paper and at every edge.' };
 /** At 250 dots to the inch, which nobody sees any more. */
-const WHAT_FOR: Record<QualityId, string> = { quick: 'Fine on a phone.', good: 'Fine to keep and to print.', best: 'As good, with the least grain in the dark parts.' };
 const inCm = (dots: number): number => Math.round((dots / 250) * 2.54);
 const inPrint = (px: PixelImage): string => [px.width, px.height].map(inCm).join(' × ');
 
@@ -91,6 +94,8 @@ export default function PhotoDialog() {
   const taking = phase === 'taking', done = phase === 'done';
   const angles = anglesOf(job.shot), angle = angles.find((a) => a.id === job.angle) ?? angles[0];
   const more = useReal(), kept_ = done ? shownPicture(more, picture) : picture;
+  // (all its dots, for keeping; the window shows a smaller one)
+  const all = kept_ === picture ? (job.full ?? picture) : kept_;
   // (the chosen angle as it is framed, where that has been traced; else the ready-made one, leant to where the camera is)
   const framedNow = !angle.clean && isFramed(job.framing), framedPx = framedNow && view?.angle === job.angle ? view : null;
   const small = framedPx ? framedPx.px : previews[job.angle], camera = framedPx ? framedPx.camera : (job.cameras[job.angle] ?? null);
@@ -106,18 +111,19 @@ export default function PhotoDialog() {
 
   const name = () => `${safeName(useStore.getState().project.name)} photo${kept_ !== picture ? ', more real' : ''}`;
   const save = async () => {
-    const blob = await toBlob(kept_!, 'image/jpeg', angle.clean ? 0.95 : device.jpeg), url = URL.createObjectURL(blob), file = `${name()}.jpg`;
+    const blob = await toBlob(all!, 'image/jpeg', angle.clean ? 0.95 : device.jpeg), url = URL.createObjectURL(blob), file = `${name()}.jpg`;
     download(url, file);
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     kept.current = true;
-    setSaved(`Saved ${file} (${kept_!.width} × ${kept_!.height}, ${fmtBytes(blob.size)}) to your downloads.`);
+    setSaved(`Saved ${file} (${all!.width} × ${all!.height}, ${fmtBytes(blob.size)}) to your downloads.`);
   };
   const copy = async () => {
     try {
       // (asked for inside the click; the picture follows)
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': toBlob(kept_!, 'image/png') })]);
       kept.current = true;
-      setSaved('Copied. Paste it into a message or an e-mail.');
+      // (nobody can paste 48 million dots into a message)
+      setSaved(`Copied${all === kept_ ? '' : `, at ${kept_!.width} × ${kept_!.height} dots`}. Paste it into a message or an e-mail.${all === kept_ ? '' : ' Save it to have every dot.'}`);
     } catch {
       setSaved('This browser does not let me copy the photo. Save it instead.');
     }
@@ -175,7 +181,7 @@ export default function PhotoDialog() {
       <LevelScope id="dialog:photo" title="Take a photo" level="simple" chip="none">
         <div className="photo">
           <div className="photo-view">
-            {shown ? <Frame px={shown} label={done ? 'Your photo' : taking ? 'The photo so far' : `Your card, ${angle.name.toLowerCase()}`} camera={kept_ ? null : from} live={live} /> : phase !== 'failed' && <Spinner label={phase === 'ready' ? 'Setting up the camera…' : job.calendar ? 'Cutting the doors of your calendar…' : job.shot ? 'Folding your card up…' : 'Laying your card on the table…'} />}
+            {done && kept_ && all ? <CloseLook px={kept_} full={all} label="Your photo" /> : shown ? <Frame px={shown} label={taking ? 'The photo so far' : `Your card, ${angle.name.toLowerCase()}`} camera={kept_ ? null : from} live={live} /> : phase !== 'failed' && <Spinner label={phase === 'ready' ? 'Setting up the camera…' : job.calendar ? 'Cutting the doors of your calendar…' : job.shot ? 'Folding your card up…' : 'Laying your card on the table…'} />}
             {shown && !real && phase !== 'failed' && (
               <span className="photo-soon">
                 <Spinner label="Working out the light…" />
@@ -199,7 +205,8 @@ export default function PhotoDialog() {
             ) : done ? (
               <>
                 <h3 className="pk-exp-question">Here it is</h3>
-                <p className="pk-dlg-hint">{job.note ?? `${picture!.width} × ${picture!.height} dots: a print stays sharp up to about ${inPrint(picture!)} cm.`}</p>
+                <p className="pk-dlg-hint">{job.note ?? `${all!.width} × ${all!.height} dots: a print stays sharp up to about ${inPrint(all!)} cm.`}</p>
+                <p className="pk-dlg-hint">Click the photo to look close.</p>
                 <RealPanel picture={picture!} scene={job.scene} onChange={() => setSaved(null)} />
                 {saved && (
                   <StickyNote seed="photo-saved" color="#d9f2c4">
@@ -276,7 +283,7 @@ export default function PhotoDialog() {
                 )}
                 <Setting level="simple">
                   <div className="pk-field-label pk-np-label">How good a picture?</div>
-                  <ChoiceChips<QualityId> ariaLabel="How good a picture?" value={job.quality} onChange={chooseQuality} columns={3} options={QUALITIES.map((q) => ({ value: q.id, label: q.name, hint: `${WHAT_FOR[q.id]} In print it is sharp up to about ${inCm(Math.min(q.long, most))} cm.` }))} />
+                  <ChoiceChips<QualityId> ariaLabel="How good a picture?" value={job.quality} onChange={chooseQuality} columns={3} options={QUALITIES.map((q) => ({ value: q.id, label: q.name, hint: `${q.long > most && q.fine ? BEST_OF_FEW : WHAT_FOR[q.id]} In print it is sharp up to about ${inCm(Math.min(q.long, most))} cm.` }))} />
                   <p className="pk-dlg-hint" role="status">
                     {time ? `Takes ${aboutTime(time)} on this computer. The light is followed ray by ray, so better means longer.` : 'Working out how long it takes on this computer…'}
                   </p>

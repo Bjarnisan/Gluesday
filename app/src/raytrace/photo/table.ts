@@ -134,7 +134,7 @@ const looks = (project: Project): Look[] => (onMat(project) ? ['wood', 'mat'] : 
 export const tablePrograms = (project: Project): [name: string, vs: string, fs: string][] => looks(project).map(program);
 
 /** The first patch is all of the table, coarse, and the second all of the mat if there is one; then the tiles. */
-export async function paintTable(kit: GLKit, noise: WebGLTexture, project: Project, parts: readonly Tile[], mat: WorkMat | null = null): Promise<Patch[]> {
+export async function paintTable(kit: GLKit, noise: WebGLTexture, project: Project, parts: readonly Tile[], mat: WorkMat | null = null, fine = false): Promise<Patch[]> {
   const { gl } = kit, dpmm = project.canvas.dpi / 25.4, w = project.canvas.widthPx / dpmm, h = project.canvas.heightPx / dpmm;
   const under = looks(project)[0], { turn } = tablePlacement(project.id, w, h);
   const paint = async (rect: Rect, px: number, what: number, look: Look): Promise<RtTexture> => {
@@ -150,6 +150,7 @@ export async function paintTable(kit: GLKit, noise: WebGLTexture, project: Proje
         .i('u_what', what);
       if (look === 'other') p.i('u_kind', SURFACE_KIND[project.background.surface]);
       if (look === 'wood' || look === 'dark' || look === 'grey' || look === 'mat') for (const [name, ...value] of [['u_lived', LIVED_IN.on] as const, ...wearUniforms(project.id, w, h)]) p.f(name, ...value);
+      if (look === 'wood') p.f('u_whole', fine ? 1 : 0);
       if (look === 'mat') for (const [name, ...value] of matUniforms(mat!)) p.f(name, ...value);
       kit.drawQuad();
       await painted(gl);
