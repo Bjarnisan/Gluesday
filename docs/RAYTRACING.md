@@ -524,9 +524,14 @@ Not done yet: adaptive sampling, a hidden-tab measurement, remembering the angle
 - **Who takes it** (nobody, camera and hands, a whole person) is a body of our own lofts and slabs in mm (`person/pose.ts`): the phone or camera
   at the place of the lens, fingers, arms that bend to reach, and for a whole person chest, neck, head and hair. It is in the traced scene, so
   its shadow and its dim reflection are the tracer's own. It is moved back until none of it is in the picture.
-- **The shadow** is never painted. The lamps are turned round the card and the main one raised or lowered until the asked share of what is seen of
-  the card is in the person's shadow (`person/cast.ts`), and that lamp is made small (about 1 to 2 degrees) so that a hand's shadow has an edge;
-  its light on the card stays the same. So this option changes the light of the shot, not only adds a shadow.
+- **The shadow** is never painted. The lamps are turned round the card and the main one raised or lowered (`person/cast.ts`), always from the
+  side the photographer stands on. A shadow is known by its outline, so of all such places the one is taken from which the edge of the phone, the
+  finger joints and a head fall in the picture, seen from their broad side, with about the asked share of the card shaded and little of it bare
+  arm. That lamp is made small (about 1 to 2 degrees) so that the shadow has an edge; its light on the card stays the same. So this option changes
+  the light of the shot, not only adds a shadow. Where less than 0.4 of the outline can be had (a card that stands) the lamp stays large and at its
+  height.
+- **What is held** is a phone, or a pocket camera for a card set to the 2000s digicam (`heldOf`): "Modern camera", the style's own choice, is
+  taken to mean a phone.
 - With nobody and nothing framed the picture is made by the same steps as before.
 
 ### A card that folds (`raytrace/shape/standing.ts`)

@@ -11,7 +11,7 @@ import { add, cross, dot, mul } from '../places/shapes';
 import { along, closed, len, mix, skin, sub, type Loft, type Ring } from './loft';
 
 export type PersonKind = 'none' | 'hands' | 'whole';
-export type Held = 'phone' | 'compact' | 'dslr';
+export type Held = 'phone' | 'compact';
 
 export interface PoseOf {
   camera: RtCamera;
@@ -139,38 +139,6 @@ function compact(): Camera {
   };
 }
 
-/** A camera with a lens of its own: held to the eye, the right hand on the grip, the left one under the lens. */
-function dslr(): Camera {
-  return {
-    slabs: [
-      { name: 'camera', x0: -68, x1: 72, y0: -44, y1: 54, z0: 78, z1: 142, round: 18, look: 'black' },
-      { name: 'finder', x0: -28, x1: 24, y0: -72, y1: -42, z0: 88, z1: 140, round: 12, look: 'black' },
-    ],
-    tubes: [{ x: 0, y: 0, r: 34, z0: 1.2, z1: 16, look: 'black' }, { x: 0, y: 0, r: 37, z0: 16, z1: 78, look: 'black' }],
-    right: {
-      wrist: [112, 82, 172],
-      fingers: [
-        [[94, 48, 150], [72, 26, 154], [50, 14, 150], [34, 8, 148]],
-        [[88, -18, 112], [78, -47, 92], [62, -53, 80], [50, -52, 72]],
-        [[92, 2, 112], [90, 0, 74], [72, 5, 66], [56, 8, 68]],
-        [[93, 22, 115], [91, 24, 78], [74, 28, 69], [58, 29, 71]],
-        [[92, 42, 120], [89, 47, 86], [72, 52, 77], [58, 52, 78]],
-      ],
-    },
-    left: {
-      wrist: [-78, 122, 122],
-      fingers: [
-        [[-62, 86, 92], [-55, 42, 52], [-46, 14, 40], [-35, -6, 36]],
-        [[-26, 66, 36], [14, 60, 28], [38, 38, 28], [44, 16, 28]],
-        [[-28, 68, 54], [12, 64, 46], [38, 42, 46], [45, 20, 46]],
-        [[-32, 70, 72], [6, 66, 66], [30, 52, 66], [39, 34, 66]],
-        [[-38, 71, 89], [-10, 69, 85], [13, 61, 85], [26, 50, 85]],
-      ],
-    },
-    flash: [-2, -78, 88],
-  };
-}
-
 const FINGER: readonly (readonly [number, number])[] = [[10.6, 10.2], [9.6, 9], [8.4, 7.8], [7, 6.2]];
 const THUMB: readonly (readonly [number, number])[] = [[16, 14], [12.6, 11.4], [10.8, 9.6], [8.8, 7.4]];
 /** The little finger is thinner, the middle one the thickest. */
@@ -236,9 +204,9 @@ export function pose(of: PoseOf): Person {
 
 function build({ camera: c, held, upright: tall, whole, card, id }: PoseOf, stepBack: number): Person {
   const R = unit(c.right), D = unit(c.down), B = mul(unit(c.forward), -1), look = looksOf(id);
-  const rig = held === 'phone' ? phone(tall) : held === 'compact' ? compact() : dslr();
+  const rig = held === 'phone' ? phone(tall) : compact();
   // near the table a phone is turned about, its lens at the lower end, as one does to get close
-  const low = Math.min(...[rig.right, rig.left].map((g) => c.eye[2] + D[2] * g.wrist[1] + B[2] * g.wrist[2])), turned = held !== 'dslr' && low < 15;
+  const low = Math.min(...[rig.right, rig.left].map((g) => c.eye[2] + D[2] * g.wrist[1] + B[2] * g.wrist[2])), turned = low < 15;
   const at = ([x, y, z]: P): V3 => add(add(add(c.eye, R, turned ? -x : x), D, turned ? -y : y), B, z);
   // (turned about, the hand that was the right one is on the left)
   const right = turned ? rig.left : rig.right, left = turned ? rig.right : rig.left, grips = [right, left] as const;
@@ -251,10 +219,10 @@ function build({ camera: c, held, upright: tall, whole, card, id }: PoseOf, step
     return { name: s.name, c: at([(s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2, s.z0]), x: mul(R, w), y: mul(D, h), z: mul(B, s.z1 - s.z0), round: s.round, look: look[s.look] };
   };
   const middle = slab(rig.slabs[0]).c;
-  // the head: behind the camera, looking at it (a camera with a finder is at the eye)
-  let head = held === 'dslr' ? add(add(at([-2, -56, 145]), B, 92), UP, -12) : add(middle, unit(add(add(B, UP, 0.2), facing, -0.15)), 330);
-  head = [head[0], head[1], Math.max(held === 'dslr' ? 250 : 370, head[2])];
-  const back = -dot(sub(head, middle), facing), least = held === 'dslr' ? 70 : 130;
+  // the head: behind the camera, looking at it
+  let head = add(middle, unit(add(add(B, UP, 0.2), facing, -0.15)), 330);
+  head = [head[0], head[1], Math.max(370, head[2])];
+  const back = -dot(sub(head, middle), facing), least = 130;
   if (back < least) head = add(head, facing, back - least);
   // nobody's chest is over the card: back until it is clear of it
   const clearOf = -dot(sub(head, card.mid), facing) - 110 - card.reach;
@@ -277,7 +245,9 @@ function build({ camera: c, held, upright: tall, whole, card, id }: PoseOf, step
   const shoulders: [V3, V3] = [shoulderAt(1), shoulderAt(-1)];
   const elbows = shoulders.map((s, i) => {
     const out = i ? -1 : 1;
-    let elbow = bend(s, wrists[i], add(add(mul(side, 0.75 * out), UP, -1), facing, -0.25));
+    // (of a whole person they stand away from the sides: in the shadow, light then lies between arm and body)
+    const wide = whole ? 1.5 : 0.75;
+    let elbow = bend(s, wrists[i], add(add(mul(side, wide * out), UP, -1), facing, -0.25));
     // an elbow does not go into the table: it goes out to the side instead
     for (let k = 1; k <= 8 && elbow[2] < 35; k++) elbow = bend(s, wrists[i], add(add(mul(side, out), UP, -1 + 0.2 * k), facing, -0.25));
     return elbow;

@@ -22,21 +22,33 @@ function inPicture(p: Person, c: RtCamera): { seen: number; lens: number } {
   let seen = 0, lens = 0;
   for (const { positions: q, indices } of meshes) {
     const at = (i: number): V3 => [q[3 * i], q[3 * i + 1], q[3 * i + 2]];
-    // every corner and the middle of every triangle
-    const points: V3[] = [];
-    for (let i = 0; i < q.length / 3; i++) points.push(at(i));
-    for (let k = 0; k < indices.length; k += 3) points.push([0, 1, 2].map((n) => (at(indices[k])[n] + at(indices[k + 1])[n] + at(indices[k + 2])[n]) / 3) as V3);
-    for (const s of points) {
-      const d = [s[0] - c.eye[0], s[1] - c.eye[1], s[2] - c.eye[2]], f = dot(d, c.forward), x = Math.abs(dot(d, c.right) / hx), y = Math.abs(dot(d, c.down) / hy);
-      // the cone of all that the lens takes in: from the opening outwards
-      if (f > 0 && x < 1.02 * f * hx + radius && y < 1.02 * f * hy + radius) seen++;
+    for (let i = 0; i < q.length / 3; i++) {
+      const s = at(i), d = [s[0] - c.eye[0], s[1] - c.eye[1], s[2] - c.eye[2]], f = dot(d, c.forward), x = Math.abs(dot(d, c.right) / hx), y = Math.abs(dot(d, c.down) / hy);
       if (Math.abs(f) < 0.5 && Math.hypot(x, y) < radius + 1) lens++;
+    }
+    // every triangle, cut against the plane of the lens and the four sides of all that the lens takes in (a forearm can cross the view between its corners)
+    for (let k = 0; k < indices.length; k += 3) {
+      let poly = [0, 1, 2].map((j) => {
+        const s = at(indices[k + j]), d = [s[0] - c.eye[0], s[1] - c.eye[1], s[2] - c.eye[2]];
+        return [dot(d, c.right) / hx, dot(d, c.down) / hy, dot(d, c.forward)];
+      });
+      for (const side of [(v: number[]) => v[2], (v: number[]) => v[2] * hx + radius - v[0], (v: number[]) => v[2] * hx + radius + v[0], (v: number[]) => v[2] * hy + radius - v[1], (v: number[]) => v[2] * hy + radius + v[1]]) {
+        const kept: number[][] = [];
+        for (let i = 0; i < poly.length; i++) {
+          const a = poly[i], b = poly[(i + 1) % poly.length], ga = side(a), gb = side(b);
+          if (ga > 0) kept.push(a);
+          if (ga > 0 !== gb > 0) kept.push(a.map((v, m) => v + ((b[m] - v) * ga) / (ga - gb)));
+        }
+        poly = kept;
+        if (!poly.length) break;
+      }
+      if (poly.length) seen++;
     }
   }
   return { seen, lens };
 }
 
-const HELD: Held[] = ['phone', 'compact', 'dslr'];
+const HELD: Held[] = ['phone', 'compact'];
 const personOf = (k: Case, camera: RtCamera, held: Held, upright: boolean, whole: boolean, id = 'p_test'): Person =>
   pose({ camera, held, upright, whole, card: { mid: [k.w / 2, k.h / 2, k.top], reach: Math.hypot(k.w, k.h) / 2 }, id });
 
@@ -65,7 +77,7 @@ describe('whoever takes the photo', () => {
   it('holds the camera wherever it is: the arms reach, the elbows bend and stay over the table, the head is behind the camera', () => {
     let longest = 0;
     for (const k of cardsFor()) for (const a of k.angles) for (const [n, f] of framings(k, a).entries()) {
-      const s = shotOf(k, a, 0, f), held = HELD[n % 3], p = personOf(k, s.camera, held, s.size.height > s.size.width, true);
+      const s = shotOf(k, a, 0, f), held = HELD[n % HELD.length], p = personOf(k, s.camera, held, s.size.height > s.size.width, true);
       for (const i of [0, 1] as const) {
         const far = dist(p.shoulders[i], p.wrists[i]);
         longest = Math.max(longest, far);

@@ -45,10 +45,10 @@ export function deviceOf(p: Pick<Project, 'finish'>): Device {
   return { long: LONG[megapixels], soft: 0.4 + 1.4 * lens, noise: 1 + 3 * noise, edge: 0, halo: 0, colour: 0.75, full: 0, deep: 0.5, open: 0, corner: 0.05 + 0.4 * vignette, jpeg: 0.92 - 0.5 * jpeg };
 }
 
-/** What is held in the hands of whoever takes the photo (person/). */
-export function heldOf(p: Pick<Project, 'finish'>): 'phone' | 'compact' | 'dslr' {
+/** What is held in the hands of whoever takes the photo (person/). "Modern camera" is a phone: what a card on a table is photographed with, and the one thing a shadow is known by. */
+export function heldOf(p: Pick<Project, 'finish'>): 'phone' | 'compact' {
   const c = renderedCapture(p);
-  return c.mode !== 'camera' ? 'phone' : c.camera.body === 'dslr' ? 'dslr' : 'compact';
+  return c.mode === 'camera' && c.camera.body === 'compact' ? 'compact' : 'phone';
 }
 
 /** The flash is where the camera is: `up` mm above the lens (or just where it is said to be). What a white sheet at `mid` shows of it stays the same (`flat` tells how much). */
