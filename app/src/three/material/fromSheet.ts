@@ -82,7 +82,8 @@ export function paperMaterialsForSheet(s: Sheet3D, o: { envDiffuse?: boolean; wr
   }
   const linear = (c: readonly number[]) => new Color(c[0], c[1], c[2]);
   // (the card has no piece: a picture on it is printed the way its paper prints)
-  const print = s.piece ? resolvePrintMode(s.piece.look.paper, m.paper) : undefined;
+  // (a creased card of one colour carries its picture for the broken fibres: that is the paper's own colour, no ink on it)
+  const print = s.piece ? resolvePrintMode(s.piece.look.paper, m.paper) : m.marked ? 'none' : undefined;
   const look = s.piece?.look.paper;
   const own1 = m.paper.dyedThrough && m.albedo && print === 'none' ? meanColor(m.albedo) : null;
   const own2 = m.albedo && print === 'none' ? (own1 ?? meanColor(m.albedo)) : null;

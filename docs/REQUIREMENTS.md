@@ -2219,7 +2219,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - A person can put one crease (drag a line) or one pucker (click) on a piece or on the card, set its strength (right = stronger), take it back in one step and remove it. It shows in Standard, 3D paper, Ray traced and photos; the fibre line is paler of the paper's own hue on colour and print, never a white line; the hand's skill decides how straight it is (God-like exactly as drawn).
 - Check: under Wrinkles (a piece: Paper; the card: Style tab, The card): "Add one crease", "Add one pucker". Saved in a new optional field; older cards open unchanged.
 - Evidence: `app/src/sheet/pinch.ts`, `app/src/model/pinches.ts`, `app/src/ui/viewport/pinchTool.ts`, `app/src/ui/panels/PinchRow.tsx`; `app/src/sheet/__tests__/pinch.test.ts`.
-- Open: the panels of a standing (folded) card shown in 3D do not show it; a crumpled card shows none; the other face of an opened card does not show the back of it. In 3D paper, Ray traced and photos the change of light across a card crease is weaker than in real photos (mostly the fibre line shows), and a pucker is faint.
+- Open: the panels of a standing (folded) card shown in 3D do not show it; a crumpled card shows none; the other face of an opened card does not show the back of it. How far apart the two faces of a crease are lit depends on how it lies to the light: across it about 3-8 % (up to 11 % on a green card in a photo), along it less.
 
 ### Superseded in CUT
 

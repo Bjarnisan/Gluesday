@@ -17,7 +17,7 @@ export interface PinchOpts {
 }
 
 /** Change of light per slope (mm per mm) towards the lamp. Real creases on flat paper: one face some 10 % lighter than the other. */
-const LIGHT = 0.95;
+const LIGHT = 0.32;
 
 export function pinchPieces(pieces: BuiltPiece[], o: PinchOpts): BuiltPiece[] {
   const k = o.pxPerMm;

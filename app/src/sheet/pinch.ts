@@ -30,9 +30,9 @@ const smooth = (a: number, b: number, x: number): number => {
 };
 
 /** The slope of a face beside the ridge, mm per mm. */
-export const creaseSlope = (much: number): number => 0.035 + 0.19 * clamp01(much);
+export const creaseSlope = (much: number): number => 0.06 + 0.32 * clamp01(much);
 /** How far from the ridge a face has come back to flat, mm. */
-export const creaseReach = (much: number): number => 9 + 9 * clamp01(much);
+export const creaseReach = (much: number): number => 8 + 6 * clamp01(much);
 /** Half the width of the round of the ridge, mm. */
 const ROUND_MM = 0.25;
 
@@ -117,43 +117,31 @@ function creaseShape(p: Pinch, ax: number, ay: number, bx: number, by: number): 
 
 function puckerShape(p: Pinch, cx: number, cy: number): PinchShape {
   const much = clamp01(p.much), mess = 1 - clamp01(p.skill), seed = hashSeed(p.n, 'pucker'), r = mulberry32(seed);
-  const R = 3.2 + 3.6 * much, high = 0.25 + 0.85 * much;
-  const lean = Math.PI * r(), c = Math.cos(lean), s = Math.sin(lean), squash = 0.62 + 0.25 * r();
-  const n = 2 + Math.floor(1.5 * r() + mess), turn = 6.283 * r();
-  const rays = Array.from({ length: n }, (_, i) => {
-    const a = turn + (6.283 * i) / n + (0.5 + 0.9 * mess) * (r() - 0.5);
-    return { c: Math.cos(a), s: Math.sin(a), long: R * (1.7 + 1.1 * r()), high: high * (0.1 + 0.14 * r()), bend: (r() - 0.5) * (0.1 + 0.2 * mess), k: i };
-  });
-  const rayAt = (k: (typeof rays)[number], x: number, y: number): [number, number] => {
-    const t = (x - cx) * k.c + (y - cy) * k.s;
-    return [t, (y - cy) * k.c - (x - cx) * k.s - (k.bend * t * t) / k.long - 0.35 * mess * fbm2D(t / 2.2, k.k + 0.5, seed ^ 0x19, 1, 1)];
+  // the swelling round it, and the ridge the paper was pinched up into
+  const R = 3.5 + 2.5 * much, high = 0.15 + 0.5 * much;
+  const half = 3 + 3 * much, slope = 1.15 * creaseSlope(much), reach = 3 + 2 * much;
+  // (it runs from lower left to upper right or near that, so that one face is turned to the window and one away)
+  const a = -0.785 + 1.2 * (r() - 0.5), c = Math.cos(a), s = Math.sin(a), bend = (r() - 0.5) * (0.12 + 0.3 * mess);
+  const at = (x: number, y: number): [number, number] => {
+    const t = (x - cx) * c + (y - cy) * s;
+    return [t, (y - cy) * c - (x - cx) * s - (bend * t * t) / half - 0.6 * mess * fbm2D(t / 2.4, 0.5, seed ^ 0x19, 1, 1)];
   };
-  const far = 3.2 * R;
+  const far = 3 * R;
   return {
     z(x, y) {
       const dx = x - cx, dy = y - cy;
       if (Math.abs(dx) > far || Math.abs(dy) > far) return 0;
-      const lump = 1 + 0.3 * mess * fbm2D(x / 2.6, y / 2.6, seed ^ 0x33, 1, 2);
-      const q = (((dx * c + dy * s) / R) ** 2 + ((dy * c - dx * s) / (R * squash)) ** 2) * lump * lump;
-      const core = high * Math.exp(-1.4 * q);
-      let ridge = 0;
-      for (const k of rays) {
-        const [t, v] = rayAt(k, x, y);
-        if (t <= 0 || t >= k.long) continue;
-        const d = Math.sqrt(v * v + ROUND_MM * ROUND_MM) - ROUND_MM, wide = 0.7 + 1.6 * (t / k.long);
-        ridge = Math.max(ridge, k.high * Math.exp(-((d / wide) ** 2)) * smooth(0, 0.3 * k.long, t) * (1 - t / k.long));
-      }
-      return core + ridge * (1 - core / high);
+      const lump = 1 + 0.35 * mess * fbm2D(x / 2.6, y / 2.6, seed ^ 0x33, 1, 2);
+      const dome = high * Math.exp(-1.3 * ((dx * dx + dy * dy) / (R * R)) * lump * lump);
+      const [t, v] = at(x, y), d = Math.sqrt(v * v + ROUND_MM * ROUND_MM) - ROUND_MM;
+      const ridge = d < reach ? ((slope * reach) / 2) * Math.exp(-((t / half) ** 4)) * (1 - d / reach) ** 2 : 0;
+      return dome + ridge;
     },
     line(x, y) {
-      let most = 0;
-      for (const k of rays) {
-        const [t, v] = rayAt(k, x, y);
-        if (t < 0.25 * R || t > 0.7 * k.long || Math.abs(v) > 0.6) continue;
-        const open = smooth(-0.05, 0.15, fbm2D(t / 1.6, k.k + 3.5, seed ^ 0x55, 1, 2) + 0.2 * much - 0.24);
-        most = Math.max(most, open * clamp01((0.05 + 0.08 * much - Math.abs(v)) / 0.12 + 0.5) * (1 - t / (0.7 * k.long)));
-      }
-      return 0.5 * most;
+      const [t, v] = at(x, y);
+      if (Math.abs(t) > 0.8 * half || Math.abs(v) > 0.6) return 0;
+      const open = smooth(-0.1, 0.15, fbm2D(t / 1.7, 3.5, seed ^ 0x55, 1, 2) + 0.2 * much - 0.14);
+      return 0.6 * open * clamp01((0.06 + 0.09 * much - Math.abs(v)) / 0.14 + 0.5) * (1 - (t / (0.8 * half)) ** 2);
     },
     near: (x, y) => Math.hypot(x - cx, y - cy) < 2 * R,
     box: [cx - far, cy - far, cx + far, cy + far],

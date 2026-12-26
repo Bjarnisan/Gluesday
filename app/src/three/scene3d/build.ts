@@ -223,6 +223,8 @@ interface SheetSpec {
   life?: Lies;
   /** Creases and puckers put on this sheet (sheet/pinch.ts), sheet mm with y down. */
   marks?: PinchShape;
+  /** Normals along a crease lean this much more than the mesh does (the soft light of the views one works in). */
+  steep?: number;
   /** Height (mm) of a knocked corner, and in 3D paper of the bend a photo gives (pieces with layer.handV). */
   handled?: (u: number, v: number) => number;
   /** (photo) How much wider than paper of this kind it bends, for its own thickness. */
@@ -243,6 +245,8 @@ interface SheetSpec {
 const cross2 = (ax: number, ay: number, bx: number, by: number) => ax * by - ay * bx;
 
 /** Extrudes a flat mesh between the two height functions. `plus`: a height with sharp folds, on top of `bottom`. */
+const LIVE_STEEP = 2.4, LIVE_STEEP_PIECE = 1.8;
+
 function* sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number, plus?: (X: number, Y: number) => number, kinks?: (X: number, Y: number) => number): Generator<void, Mesh3D> {
   const n = tri.xy.length / 2;
   const nb = tri.boundary.length / 2;
@@ -297,8 +301,9 @@ function* sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number, plus?: (X: 
     }
     // (a dent is narrower than the lattice)
     if (kinks) {
-      gx += (kinks(X + 0.1, Y) - kinks(X - 0.1, Y)) / 0.2;
-      gy += (kinks(X, Y + 0.1) - kinks(X, Y - 0.1)) / 0.2;
+      const by = s.steep ?? 1;
+      gx += (by * (kinks(X + 0.1, Y) - kinks(X - 0.1, Y))) / 0.2;
+      gy += (by * (kinks(X, Y + 0.1) - kinks(X, Y - 0.1))) / 0.2;
     }
     let l = 1 / Math.hypot(gx, gy, 1);
     normal.set([gx * l, gy * l, -l], 3 * (n + i));
@@ -630,7 +635,7 @@ export class SceneBuilder {
         // (a trace too thin to be a body stays a painted film)
         const smear = photo && !piece && rl.layer.kind === 'glue' ? glue('layer') : null;
         const creased = rl.layer.pinches && piece ? pinchShape(rl.layer.pinches.list, (x, y) => [(x * rl.built!.buildScale - piece.x) * F.sx, (y * rl.built!.buildScale - piece.y) * F.sy]) : null;
-        if (creased) for (const spec of specs) if (!spec.decal && (spec.kind === 'paper' || spec.kind === 'flap')) (spec.marks = creased), (spec.outlineKey += `|pinched ${hashSeed(JSON.stringify(rl.layer.pinches))}`);
+        if (creased) for (const spec of specs) if (!spec.decal && (spec.kind === 'paper' || spec.kind === 'flap')) (spec.marks = creased), (spec.steep = this.photo ? 1 : LIVE_STEEP_PIECE), (spec.outlineKey += `|pinched ${hashSeed(JSON.stringify(rl.layer.pinches))}`);
         for (const spec of specs) {
           if (spec.decal && (onHot || (smear ? smear.length > 0 : isSolidGlue(rl, piece, spec.decal.what)))) continue;
           const box = worldBox(spec);
@@ -1082,7 +1087,7 @@ export class SceneBuilder {
       thickness: tear ? (_, u, v) => (u === undefined ? thick : thick * tear.share(u, v!)) : () => thick, ...(tear ? { tear } : {}),
       stiffness: 1, wave: 0, waveLength: 40, waveSeed: 0, raster: false, bevel: tear ? 0 : Math.min(0.12, 0.25 * thick), decal: null,
     };
-    if (this.marks) spec.marks = this.marks;
+    if (this.marks) (spec.marks = this.marks), (spec.steep = this.photo ? 1 : LIVE_STEEP);
     if (project.burn && hasHoles(project.burn)) {
       const fire = fireDistance(spec.rings, toRim);
       spec.square = (u, v) => fire(u, v) < 0.5;

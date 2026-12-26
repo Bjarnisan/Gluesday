@@ -75,6 +75,9 @@ function fibreTone(p: Project): number {
   return Math.min(0.9, (lum(f) / Math.max(20, lum([r, g, b]))) ** 2.2 - 1);
 }
 
+/** The light is told that the faces of a crease stand this much steeper than they do: Standard's lamp on the card is soft. Set on renders, 4-8 % between the faces. */
+const STEEP = 1.35;
+
 /** The sheet with the creases on it. */
 function creased(base: SheetAtRest, marks: PinchShape, tone: number, key: string): SheetAtRest {
   const E = 0.2, z = marks.z;
@@ -83,7 +86,7 @@ function creased(base: SheetAtRest, marks: PinchShape, tone: number, key: string
     height: (x, y) => base.height(x, y) + z(x, y),
     slope: (x, y) => {
       const [a, b] = base.slope(x, y);
-      return [a + (z(x + E, y) - z(x - E, y)) / (2 * E), b + (z(x, y + E) - z(x, y - E)) / (2 * E)];
+      return [a + (STEEP * (z(x + E, y) - z(x - E, y))) / (2 * E), b + (STEEP * (z(x, y + E) - z(x, y - E))) / (2 * E)];
     },
     tone: (x, y) => base.tone(x, y) + tone * marks.line(x, y),
   };

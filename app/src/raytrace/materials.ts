@@ -233,8 +233,8 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
   };
   const up = m.backUp ? 'back' : 'front';
   const upPbr = paperPbr(m.paper, up, { print, lpi });
-  // (a creased card of one colour has a picture of its own: the broken fibres)
-  const face = s.kind === 'card' ? (o.cardPicture ?? (m.marked ? faceTexture(s, upPbr, o.quality === 'photo') : null)) : faceTexture(s, upPbr, o.quality === 'photo', shade, !!nature && !!own && !(m.tornBandMm > 0) && wideOf(boxOf(s)) > TRACED_MM && traced(m.seed, o.wear ?? 0));
+  // (a creased card of one colour has a picture of its own, the broken fibres: its colour is the paper's already, no ink on top of it)
+  const face = s.kind === 'card' ? (o.cardPicture ?? (m.marked ? faceTexture(s, { ...upPbr, print: 'none' }, o.quality === 'photo') : null)) : faceTexture(s, upPbr, o.quality === 'photo', shade, !!nature && !!own && !(m.tornBandMm > 0) && wideOf(boxOf(s)) > TRACED_MM && traced(m.seed, o.wear ?? 0));
   // (a silhouette and a back side are plain paper; the card's own picture is shown as it is)
   const printed = s.kind !== 'card' && face && !m.backUp && print !== 'silhouette' ? printOf(upPbr, v3(m.faceColor), {
     riso: print === 'riso' || undefined,
