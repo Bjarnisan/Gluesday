@@ -88,7 +88,7 @@ def _paint(marked: Image.Image, seed: int, steps: int) -> Image.Image:
 
     q = gen.quality
     vae = q.pipe.vae
-    embeds = q.encode(PROMPT)
+    embeds = q.encode(PROMPT, keep=True)
     tiling = vae.use_tiling
     vae.enable_tiling()
     try:

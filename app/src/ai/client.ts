@@ -392,6 +392,22 @@ export interface PeeledPhoto {
   pieces: { picture: number; mask: string | null }[];
 }
 
+/** A photo is going to be taken apart: what that needs is loaded meanwhile (the first time after a start it takes a while). */
+export async function peelReady(): Promise<void> {
+  await call('Getting ready', '/peel/ready', { method: 'POST' }, { timeoutMs: 10_000 });
+}
+
+/** How far peelPhoto is. `what` '': nothing is being taken apart. */
+export interface PeelProgress {
+  share: number;
+  what: '' | 'loading' | 'layer';
+  layer: number;
+  of: number;
+}
+export async function peelProgress(): Promise<PeelProgress> {
+  return call<PeelProgress>('Asking how far it is', '/peel/progress', {}, { timeoutMs: 5_000 });
+}
+
 /** `masks`: white where each piece is, the one on top first. */
 export async function peelPhoto(photo: Blob, masks: readonly Blob[], opts: CallOptions = {}): Promise<PeeledPhoto> {
   const body = new FormData();

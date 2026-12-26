@@ -1,5 +1,5 @@
 .pps { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(250px, 1fr); gap: 18px; align-items: start; }
-.pps-main { display: flex; justify-content: center; }
+.pps-main { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .pps-pic { display: block; max-width: 100%; max-height: 62vh; width: auto; height: auto; box-shadow: 0 2px 8px rgba(40, 25, 10, 0.35); }
 .pps-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .pps-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; max-height: 190px; overflow-y: auto; padding: 3px; }
@@ -9,4 +9,8 @@
 .pps-chip.is-on canvas { opacity: 1; }
 .pps-hint { margin: 0; font-size: 0.88em; }
 .pps-note { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 280px; text-align: center; }
+.pps-progress { width: 100%; max-width: 440px; text-align: center; }
+.pps-progress p { margin: 6px 0 0; font-size: 0.92em; }
+.pps-bar { height: 14px; border-radius: 7px; overflow: hidden; background: rgba(120, 100, 70, 0.22); }
+.pps-bar span { display: block; height: 100%; background: var(--ui-accent); transition: width 0.3s linear; }
 @media (max-width: 720px) { .pps { grid-template-columns: 1fr; } }

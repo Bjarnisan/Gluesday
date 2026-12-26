@@ -96,11 +96,13 @@ check("it is asked for at points on it", len(pts) >= 2 and all(tree_seen[y, x] f
 print("-- refused before the model is asked")
 called: list[tuple] = []
 real_paint, real_available, real_use, real_ask = fill._paint, generate.available, generate.manager.use, peel._ask
+real_load, loads, far_on = peel._load, [], []
 asked: list[tuple] = []
 
 
 def paint(marked, seed, steps):
     called.append((np.asarray(marked), seed, steps))
+    far_on.append(peel.progress())
     return Image.fromarray(painted).resize(marked.size)
 
 
@@ -118,6 +120,7 @@ def ask(picture, seen, holes):
 
 
 fill._paint = paint
+peel._load = lambda: loads.append(peel.progress())
 peel._ask = ask
 generate.manager.use = lambda *a, **k: Held()
 generate.available = lambda q: True
@@ -158,10 +161,68 @@ try:
     check("what lies within another's outline is not printed on it", b["pieces"][1]["picture"] == 1)
     check("nobody is left waiting", generate.queued() == 0)
 
+    print("-- how far it is")
+    idle = c.get("/api/peel/progress").json()
+    check("nothing is being taken apart", idle == {"share": 0, "what": "", "layer": 0, "of": 0}, str(idle))
+    far_on.clear(), loads.clear()
+    post(masks=[png(person), png(tree_seen), png(far)])
+    check("the generator is loaded first, and it says so", len(loads) == 1 and (loads[0]["what"], loads[0]["layer"], loads[0]["of"]) == ("loading", 0, 2) and loads[0]["share"] < 0.05, str(loads))
+    check("then layer 1 of 2 and 2 of 2", [(p["what"], p["layer"], p["of"]) for p in far_on] == [("layer", 1, 2), ("layer", 2, 2)], str(far_on))
+    check("always further, never done too soon", 0 < loads[0]["share"] + 0.01 < far_on[0]["share"] + 0.01 < far_on[1]["share"] < 1, str(far_on))
+    check("and nothing again when it is over", c.get("/api/peel/progress").json() == idle)
+    post(masks=[png(who), png(who[::2])])
+    check("nor when it went wrong", c.get("/api/peel/progress").json() == idle)
+    import time
+    loads.clear()
+    r = c.post("/api/peel/ready").json()
+    time.sleep(0.2)
+    check("it can be loaded ahead of time", r == {"loading": True} and len(loads) == 1, f"{r} {loads}")
+
+    print("-- a prompt that is always the same")
+    import torch
+    was_dir, generate.MODELS_DIR = generate.MODELS_DIR, tmp / "models"
+    q = generate.quality
+    pe = torch.arange(24, dtype=torch.bfloat16).reshape(1, 3, 8)
+    check("not known at first", not q.knows("a") and q._read_kept("a") is None)
+    q._keep("a", pe)
+    back = q._read_kept("a")
+    check("kept on disk, the very same numbers", q.knows("a") and back is not None and back.dtype == pe.dtype and torch.equal(back, pe))
+    check("another prompt is another file", not q.knows("b") and q._read_kept("b") is None)
+    q._kept("a").write_bytes(b"broken")
+    check("a damaged file is no answer, and no crash", q._read_kept("a") is None)
+    check("no half-written files are left", [f.suffix for f in (tmp / "models" / ".prompts").iterdir()] == [".safetensors"])
+    generate.MODELS_DIR = was_dir
+
+    print("-- two models at once")
+    import threading
+    from ai import vram
+    building, most = [], []
+
+    def fake(by_itself: bool):
+        class Fake(vram.Managed):
+            builds_itself = by_itself
+
+            def _load(self):
+                with (vram.build_lock if by_itself else vram.contextlib.nullcontext()):
+                    building.append(1)
+                    most.append(len(building))
+                    time.sleep(0.05)
+                    building.pop()
+
+        return Fake()
+
+    four = [fake(False), fake(True), fake(False), fake(True)]
+    threads = [threading.Thread(target=generate.manager.ensure_loaded, args=(m,)) for m in four]
+    [t.start() for t in threads], [t.join(20) for t in threads]
+    check("they are built one after the other", all(m.loaded for m in four) and max(most) == 1 and len(most) == 4, str(most))
+    check("and the big one keeps nobody waiting while it is read", generate.quality.builds_itself)
+
     print("-- without the model")
     generate.available = lambda q: False
     n = len(called)
     n_asked = len(asked)
+    n_loads = len(loads)
+    check("nothing to load ahead of time", c.post("/api/peel/ready").json() == {"loading": False} and len(loads) == n_loads)
     r = post(masks=[png(person), png(tree_seen)])
     body = r.json()
     check("200 all the same: closed softly", r.status_code == 200 and len(called) == n and len(asked) == n_asked, r.text[:120])
@@ -172,6 +233,7 @@ try:
     check("and the wall is there, softly", np.abs(got[450, 550].astype(int) - photo[450, 550]).max() < 30, str(got[450, 550]))
 finally:
     fill._paint, generate.available, generate.manager.use, peel._ask = real_paint, real_available, real_use, real_ask
+    peel._load = real_load
 
 source = Path(fill.__file__).read_text(encoding="utf-8") + Path(peel.__file__).read_text(encoding="utf-8")
 check("they load nothing themselves (the installed generator is used, no download)", "from_pretrained" not in source and "snapshot_download" not in source)

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import random
+import threading
 import time
 
 import cv2
@@ -23,6 +24,7 @@ import numpy as np
 from PIL import Image
 
 from . import fill, segment
+from . import generate as gen
 from .vram import manager
 
 log = logging.getLogger("ccc.peel")
@@ -35,6 +37,57 @@ TOUCH = fill.GROW + 0.004
 AGREE, MOST_NEW = 0.6, 2.0
 MAX_PIECES, MAX_DEPTH = 40, 5
 _asked_for = 0
+#: How long the steps take about (s), only to say how far it is: the generator's loading, one layer painted, one closed softly.
+LOAD_S, TEXT_S, LAYER_S, SOFT_S = 14.0, 10.0, 3.2, 0.4
+_loading_since: float | None = None
+_step: dict | None = None
+
+
+def _load() -> None:
+    """What painting needs, into memory."""
+    global _loading_since
+    if _loading_since is None:
+        _loading_since = time.time()
+    try:
+        manager.ensure_loaded(gen.quality)
+        if not gen.quality.knows(fill.PROMPT):
+            gen.quality.load_text()
+    finally:
+        _loading_since = None
+
+
+def _to_load() -> float:
+    """About how many seconds of loading there are still to go."""
+    if not fill.can():
+        return 0.0
+    s = (0.0 if gen.quality.loaded else LOAD_S) + (0.0 if gen.quality.knows(fill.PROMPT) else TEXT_S)
+    return max(2.0, s - (time.time() - _loading_since if _loading_since else 0.0)) if s else 0.0
+
+
+def ready() -> bool:
+    """Starts loading, beside whatever else is done: the window is open, so a photo is going to be taken apart. -> whether there is
+    anything to load."""
+    if _loading_since is not None or not _to_load():
+        return False
+
+    def run() -> None:
+        try:
+            _load()
+        except Exception:  # noqa: BLE001  (said again, to somebody who listens, when it is really wanted)
+            log.exception("the generator could not be loaded ahead of time")
+
+    threading.Thread(target=run, name="peel-ready", daemon=True).start()
+    return True
+
+
+def progress() -> dict:
+    """How far the photo is that is being taken apart: {"share": 0..1, "what": "" (nothing is), "loading" or "layer", "layer", "of"}.
+    Within a step it goes by the clock, and waits for the step to end."""
+    s = _step
+    if s is None:
+        return {"share": 0.0, "what": "", "layer": 0, "of": 0}
+    part = min(0.95, (time.time() - s["since"]) / s["worth"])
+    return {"share": round((s["done"] + s["worth"] * part) / s["total"], 4), "what": s["what"], "layer": s["layer"], "of": s["of"]}
 
 
 def levels(masks: list[np.ndarray]) -> list[int]:
@@ -119,6 +172,17 @@ def _box(m: np.ndarray) -> list[float]:
 
 
 def peel(picture: Image.Image, masks: list[np.ndarray], seed: int | None = None) -> dict:
+    """_peel, and progress() says how far it is."""
+    global _step
+    try:
+        return _peel(picture, masks, seed)
+    finally:
+        # (one that was overtaken by a newer one leaves that one's alone)
+        if _step is not None and _step["by"] == threading.get_ident():
+            _step = None
+
+
+def _peel(picture: Image.Image, masks: list[np.ndarray], seed: int | None = None) -> dict:
     """masks: uint8 of one size and the picture's shape, the piece on top first. -> {"pictures": [PIL, ...] (the photo is not among them:
     the first is what is left when the top pieces are gone, the last, without any of them, is what is printed on the card), "pieces": [{"picture": 0 = the photo,
     n = pictures[n - 1], "mask": None (as given) or uint8}], "seconds"}"""
@@ -129,7 +193,7 @@ def peel(picture: Image.Image, masks: list[np.ndarray], seed: int | None = None)
         raise ValueError("the masks must have one size and the shape of the picture")
     if seed is None or seed < 0:
         seed = random.randint(0, 2**31 - 2)
-    global _asked_for
+    global _asked_for, _step
     _asked_for += 1
     mine = _asked_for
     t0 = time.time()
@@ -143,9 +207,20 @@ def peel(picture: Image.Image, masks: list[np.ndarray], seed: int | None = None)
     pictures: list[Image.Image] = []
     gone, taken = np.zeros((h, w), bool), np.zeros((h, w), np.uint8)
     last = max(level)
+    load, each = _to_load(), LAYER_S if fill.can() else SOFT_S
+
+    def step(what: str, lv: int, done: float, worth: float) -> None:
+        global _step
+        if mine == _asked_for:
+            _step = {"what": what, "layer": lv, "of": last + 1, "done": done, "worth": worth, "total": load + each * (last + 1), "since": time.time(), "by": threading.get_ident()}
+
+    if load:
+        step("loading", 0, 0.0, load)
+        _load()
     for lv in range(last + 1):
         if mine != _asked_for:  # (another choice of pieces was asked for meanwhile: this one is no longer wanted)
             raise ValueError("a newer photo or choice of pieces was asked for")
+        step("layer", lv + 1, load + each * lv, each)
         here = [i for i, v in enumerate(level) if v == lv]
         if lv:
             small = now.resize((w, h), Image.LANCZOS)
