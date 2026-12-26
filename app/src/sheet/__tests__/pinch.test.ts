@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { createProject, createShapeLayer } from '../../model/factory';
 import { PAPER } from '../../model/paperColours';
-import { normalizePinches, type Pinch } from '../../model/pinches';
+import { boxRound, edgeToEdge, normalizePinches, type Pinch } from '../../model/pinches';
 import { switchPage } from '../../model/pages';
 import { packProject, unpackProject } from '../../project/zip';
 import { cardSheet } from '../card';
@@ -53,6 +53,34 @@ describe('a crease', () => {
     expect(r - g).toBeGreaterThan(90);
     expect(b).toBeLessThan(150);
     for (const v of fibreColour(244, 242, 236)) expect(v).toBeLessThan(244);
+  });
+});
+
+describe('a line drawn on a sheet', () => {
+  const box = [0, 0, 100, 60] as const;
+  it('runs on in its own direction to both edges, and a little past them', () => {
+    expect(edgeToEdge([40, 30], [60, 30], box)).toEqual([[0, 30], [100, 30]]);
+    expect(edgeToEdge([60, 30], [40, 30], box, 12)).toEqual([[112, 30], [-12, 30]]);
+    // (across a corner: from one side to the other)
+    const [a, b] = edgeToEdge([10, 20], [20, 10], box);
+    expect([...a, ...b].map((v) => Math.round(v * 1e6) / 1e6 + 0)).toEqual([0, 30, 30, 0]);
+    expect(edgeToEdge([0, 80], [100, 80], box)).toEqual([[0, 80], [100, 80]]);
+    expect(boxRound([[[3, 4], [9, 1]], [[5, 8], [4, 4]]])).toEqual([3, 1, 9, 8]);
+  });
+
+  it('has no step in it anywhere, also where a clumsy hand made a second fold', () => {
+    for (let n = 1; n <= 12; n++) {
+      const s = pinchShape([{ ...crease(0, 1), x: 50, y: -12, x2: 60, y2: 222, n }], mm)!;
+      let step = 0;
+      for (let y = 0; y <= 210; y += 3) for (let x = 0; x < 148; x += 0.25) step = Math.max(step, Math.abs(s.z(x + 0.25, y) - s.z(x, y)));
+      expect(step).toBeLessThan(0.15);
+    }
+  });
+
+  it('is as strong at the edge as in the middle', () => {
+    const [a, b] = edgeToEdge([40, 30], [60, 30], box, 12);
+    const s = pinchShape([{ ...crease(1), x: a[0], y: a[1], x2: b[0], y2: b[1] }], mm)!;
+    for (const x of [0.2, 5, 95, 99.8]) expect(s.z(x, 30)).toBeGreaterThan(0.97 * s.z(50, 30));
   });
 });
 

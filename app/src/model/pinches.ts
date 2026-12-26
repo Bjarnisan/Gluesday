@@ -50,4 +50,28 @@ export function normalizePinches(v: unknown): Pinches | undefined {
   return list.length ? { v: 1, list } : undefined;
 }
 
+/** The smallest upright box round all of these spots: x0, y0, x1, y1. */
+export const boxRound = (rings: readonly (readonly (readonly [number, number])[])[]): [number, number, number, number] =>
+  rings.flat().reduce<[number, number, number, number]>((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [Infinity, Infinity, -Infinity, -Infinity]);
+
+/**
+ * A line drawn on a sheet, made as long as a fold in paper is: from edge to edge (owner, 26 Dec: "It looks weird with the crease that doesn't do all the way to the edge").
+ * box: the sheet's; past: how far beyond it the ends lie, so that the fold is whole right up to the edge. A line that misses the sheet stays as it is.
+ */
+export function edgeToEdge(a: readonly [number, number], b: readonly [number, number], box: readonly [number, number, number, number], past = 0): [[number, number], [number, number]] {
+  const d = [b[0] - a[0], b[1] - a[1]], len = Math.hypot(d[0], d[1]);
+  let from = -Infinity, to = Infinity;
+  for (const k of [0, 1]) {
+    if (Math.abs(d[k]) < 1e-9 * len) {
+      if (a[k] < box[k] || a[k] > box[k + 2]) to = -Infinity;
+      continue;
+    }
+    const p = (box[k] - a[k]) / d[k], q = (box[k + 2] - a[k]) / d[k];
+    (from = Math.max(from, Math.min(p, q))), (to = Math.min(to, Math.max(p, q)));
+  }
+  if (!(len > 0) || !Number.isFinite(from) || !Number.isFinite(to) || from >= to) return [[a[0], a[1]], [b[0], b[1]]];
+  const [s, e] = [from - past / len, to + past / len];
+  return [[a[0] + d[0] * s, a[1] + d[1] * s], [a[0] + d[0] * e, a[1] + d[1] * e]];
+}
+
 export const withPinch = (p: Pinches | undefined, one: Pinch): Pinches => ({ v: 1, list: [...(p?.list ?? []), one].slice(-MOST_PINCHES) });
