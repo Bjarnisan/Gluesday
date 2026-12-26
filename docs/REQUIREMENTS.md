@@ -6339,6 +6339,7 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Check: build/__tests__/drawing.test.ts, inkMix.test.ts; harness scene crayon-draw.
 - Evidence: Built and walked through headless on team/crayon, not yet on main.
 - 25 Dec (status In progress to Met, checked in code and git, tests not run): merged; `app/src/build/drawing.ts`, `build/__tests__/drawing.test.ts`.
+- 26 Dec, a fault found and mended on `team/round-6`: on a card with nothing but drawings the everyday view drew ink with blending off, so each felt-tip stroke brought a pale box that hid the strokes under it, and crayon, pencil and the edges of paint came out black. `Renderer` now sets blending in the reset before every draw. Check: `node tests/ui/drawpens.mjs --base <address>` (the version before fails it).
 
 ### Superseded in TXT
 

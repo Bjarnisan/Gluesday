@@ -312,6 +312,7 @@ the relatives in the same round.
 - **The maker cannot judge alone.** After an hour with one picture everybody thinks it looks real. Fresh eyes, or the real thing beside it, every time.
 - **An honest weak point under the picture works.** It gets a useful answer. A hidden one gets a "no".
 - **Praise goes to things that surprise by being true**, not to more effects: a bubble in the glue, a tear that changes side, the cat's legs.
+- Test with the barest card as well as the full one. Drawing on an empty card was wrong with every pen, and nobody saw it because every test card had a cut piece on it, which happened to leave things right (26 Dec).
 
 ### 5.3 From a note to a fix
 

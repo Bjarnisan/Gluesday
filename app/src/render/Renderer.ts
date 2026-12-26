@@ -2676,7 +2676,10 @@ export class Renderer {
     // Every draw into acc enables ONLY the colour attachment (the height has its own framebuffer,
     // f.hw): a draw with both enabled makes ANGLE/D3D11 recompile that program's pixel shader
     // synchronously (seconds for the big ones).
+    // (blending too: ink, tape and glue count on it, and on a card with nothing but a drawing no piece had switched it on)
     const restore = () => {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.disable(gl.DEPTH_TEST);
       gl.disable(gl.SCISSOR_TEST);
       gl.disable(gl.CULL_FACE);
