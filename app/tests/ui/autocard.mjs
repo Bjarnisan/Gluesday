@@ -1,11 +1,11 @@
 // "Make a card from a photo", as a person does it: menu, photo, window, sliders, clicks, card. Needs the AI helper behind --base.
-//   node tests/ui/autocard.mjs --base http://localhost:5242 --out <dir> [--skill 0.5] [--count n] <photo.jpg> ...
+//   node tests/ui/autocard.mjs --base http://localhost:5242 --out <dir> [--skill 0.5] [--count n] [--tool Scissors] <photo.jpg> ...
 import { mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { chromium } from 'playwright-core';
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i < 0 ? d : args.splice(i, 2)[1]; };
-const base = opt('--base', 'http://localhost:5173'), out = opt('--out', 'autocard-out'), skill = opt('--skill', null), count = opt('--count', null), photos = args;
+const base = opt('--base', 'http://localhost:5173'), out = opt('--out', 'autocard-out'), skill = opt('--skill', null), count = opt('--count', null), tool = opt('--tool', null), photos = args;
 mkdirSync(out, { recursive: true });
 let bad = 0;
 const check = (name, ok, info = '') => { if (!ok) bad++; console.log(`${ok ? '  ok  ' : '  FAIL'} ${name}${info ? `  (${info})` : ''}`); };
@@ -58,6 +58,12 @@ try {
       await page.keyboard.press('Home');
       for (let i = 1; i < Number(count); i++) await page.keyboard.press('ArrowRight');
     }
+    const way = (name) => win.getByRole('radio', { name, exact: true });
+    check('ripped to start with, and eight ways to choose from', (await way('Torn').getAttribute('aria-checked')) === 'true' && (await win.getByRole('radio').count()) === 8);
+    if (tool) {
+      await way(tool).click();
+      check(`${tool} can be chosen`, (await way(tool).getAttribute('aria-checked')) === 'true' && (await way('Torn').getAttribute('aria-checked')) === 'false');
+    }
     if (skill !== null) {
       await win.getByRole('slider', { name: 'Skill' }).focus();
       await page.keyboard.press('Home');
@@ -69,15 +75,16 @@ try {
     const wanted = await on(), t1 = Date.now();
     await make.click();
     const discard = page.getByRole('button', { name: /start a new card|Discard|Don.t save|without saving/i });
-    await Promise.race([win.waitFor({ state: 'detached', timeout: 60000 }), discard.first().waitFor({ timeout: 60000 }).then(() => discard.first().click())]).catch(() => undefined);
-    await win.waitFor({ state: 'detached', timeout: 60000 });
-    await page.waitForFunction((n) => window.__engine.getProject().layers.length === n, wanted, { timeout: 60000 }).catch(() => undefined);
+    await Promise.race([win.waitFor({ state: 'detached', timeout: 150000 }), discard.first().waitFor({ timeout: 150000 }).then(() => discard.first().click())]).catch(() => undefined);
+    await win.waitFor({ state: 'detached', timeout: 150000 });
+    await page.waitForFunction((n) => window.__engine.getProject().layers.length === n, wanted, { timeout: 150000 }).catch(() => undefined);
     await page.evaluate(() => window.__engine.whenIdle());
     // (the leftovers fall away after that)
     await page.getByText('cutting…').waitFor({ state: 'detached', timeout: 30000 }).catch(() => undefined);
     await page.waitForTimeout(1500);
-    const got = await page.evaluate(() => { const p = window.__engine.getProject(); return { layers: p.layers.map((l) => l.name), printed: !!p.background.imageAssetId, skill: p.pieceDefaults?.skill, undo: window.__store?.getState().past.length }; });
+    const got = await page.evaluate(() => { const p = window.__engine.getProject(); return { layers: p.layers.map((l) => l.name), tools: [...new Set(p.layers.map((l) => l.look?.cut?.tool))].join(), printed: !!p.background.imageAssetId, skill: p.pieceDefaults?.skill, undo: window.__store?.getState().past.length }; });
     check('the card has the pieces, on the printed photo', got.layers.length === wanted && got.printed, `${((Date.now() - t1) / 1000).toFixed(1)} s, skill ${got.skill}, from the bottom: ${got.layers.join(', ')}`);
+    check('every piece is cut out the way that was chosen', got.tools === ({ Knife: 'knife', Burned: 'burned' }[tool] ?? (tool ?? 'torn').toLowerCase()), got.tools);
     await page.screenshot({ path: join(out, `${name}-card.png`) });
   }
 } finally {

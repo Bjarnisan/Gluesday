@@ -384,6 +384,28 @@ export async function photoParts(imageId: string, opts: CallOptions = {}): Promi
   return r;
 }
 
+/** A photo taken apart from the front to the back (backend/ai/peel.py). */
+export interface PeeledPhoto {
+  /** What was left each time a layer was taken out, painted where it was; null: nothing is cut from it. The last is what the card shows. */
+  pictures: (Blob | null)[];
+  /** Per mask: the picture it is cut from (0 = the photo, n = pictures[n - 1]), and its outline there when it is larger now (base64 PNG). */
+  pieces: { picture: number; mask: string | null }[];
+}
+
+/** `masks`: white where each piece is, the one on top first. */
+export async function peelPhoto(photo: Blob, masks: readonly Blob[], opts: CallOptions = {}): Promise<PeeledPhoto> {
+  const body = new FormData();
+  body.append('image', photo, 'image.' + extFor(photo));
+  masks.forEach((m, i) => body.append('masks', m, `mask${i}.png`));
+  const r = await call<{ pictures: (string | null)[]; pieces: { picture: number; mask: string | null }[] }>('Taking the photo apart', '/peel', { method: 'POST', body }, {
+    timeoutMs: opts.timeoutMs ?? 300_000,
+    signal: opts.signal,
+  });
+  const n = r?.pictures?.length;
+  if (!n || !r.pictures[n - 1] || r.pieces?.length !== masks.length || r.pieces.some((p) => !(p.picture >= 0 && p.picture <= n) || (p.picture > 0 && (!p.mask || !r.pictures[p.picture - 1])))) throw new AiError('bad-response', 'Taking the photo apart: the AI helper sent an unexpected answer.');
+  return { pictures: r.pictures.map((p) => (p ? b64ToBlob(p) : null)), pieces: r.pieces };
+}
+
 // ---------------------------------------------------------------------------
 // Matting ("auto subject")
 // ---------------------------------------------------------------------------

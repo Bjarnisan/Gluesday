@@ -4,9 +4,15 @@
  *
  * The owner (26 Dec): "make sure that pieces are added in the correct order. Maybe add a small depth estimation model for
  * figuring out the order". With a depth picture the two sides of the shared line are compared in it. Without one (the model is
- * not on this computer), and where it does not say, by what a person goes by as well: what fills the other's notch is in front
- * of it, and of two things on the same ground the one that stands lower in the picture is nearer. Pure.
+ * not on this computer), and where it does not say, by what a person goes by as well: what cuts another in two is in front of it, so is what
+ * fills a deep notch in it, and of two things on the same ground the one that stands lower in the picture is nearer (alone that
+ * is right for 18 of 19 pairs in two photos; a shallow notch is not a sign: an arm held out makes one too). Pure.
  */
+
+/** The parts of a photo from the first glued on to the one on top. */
+export function gluedInOrder<P extends { small: Uint8Array }>(found: { small: { width: number; height: number; depth: Uint8Array | null } }, parts: readonly P[]): P[] {
+  return backToFront({ ...found.small, masks: parts.map((p) => p.small) }).map((i) => parts[i]);
+}
 
 export interface OrderInput {
   width: number;
@@ -21,6 +27,8 @@ export interface OrderInput {
 const BESIDE = 3;
 /** So much of a part inside another: it lies on it (a hat on a head). */
 const ON_IT = 0.8;
+/** A piece of a part that is at least so much of it counts when the part is in several. */
+const HALF = 0.06;
 /** A step in the depth picture (of 255) that is a full answer. */
 const STEP = 10;
 
@@ -30,6 +38,8 @@ interface Part {
   rim: number[];
   bottom: number;
   hull: Uint8Array;
+  /** When it is in several pieces: which (1..) every pixel is of; null: in one. */
+  pieces: Uint8Array | null;
 }
 
 function partOf(mask: Uint8Array, w: number, h: number): Part {
@@ -47,7 +57,37 @@ function partOf(mask: Uint8Array, w: number, h: number): Part {
   // (where it stands: not its very last pixel, which may be a stray one)
   let bottom = h - 1, below = 0;
   while (bottom > 0 && (below += rows[bottom]) < 0.01 * count) bottom--;
-  return { on, count, rim, bottom, hull: hullOf(rim, w, h) };
+  return { on, count, rim, bottom, hull: hullOf(rim, w, h), pieces: piecesOf(on, count, w, h) };
+}
+
+function piecesOf(on: Uint8Array, count: number, w: number, h: number): Uint8Array | null {
+  const of = new Uint8Array(w * h), seen = new Uint8Array(w * h);
+  let n = 0;
+  for (let s = 0; s < on.length; s++) {
+    if (!on[s] || seen[s]) continue;
+    const list = [s];
+    seen[s] = 1;
+    for (let k = 0; k < list.length; k++) {
+      const i = list[k], x = i % w;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < on.length && on[j] && !seen[j]) (seen[j] = 1), list.push(j);
+    }
+    if (list.length < HALF * count || n === 255) continue;
+    n++;
+    for (const i of list) of[i] = n;
+  }
+  return n > 1 ? of : null;
+}
+
+/** Does `b` lie across `a`: two pieces of a, both up against it? */
+function splits(b: Part, a: Part, w: number, h: number): boolean {
+  if (!a.pieces) return false;
+  const met = new Map<number, number>();
+  for (const i of b.rim) {
+    const x = i % w, y = Math.floor(i / w), here = new Set<number>();
+    for (let v = -BESIDE; v <= BESIDE; v++) for (let u = -BESIDE; u <= BESIDE; u++) if (x + u >= 0 && x + u < w && y + v >= 0 && y + v < h) here.add(a.pieces[(y + v) * w + x + u]);
+    for (const p of here) if (p) met.set(p, (met.get(p) ?? 0) + 1);
+  }
+  return [...met.values()].filter((n) => n >= 4).length > 1;
 }
 
 /** The part with a rubber band round it, filled. */
@@ -108,8 +148,9 @@ function front(a: Part, b: Part, w: number, h: number, depth: Uint8Array | null)
   if (Math.abs(seen) >= 0.6) return seen;
   let aIn = 0, bIn = 0;
   for (let i = 0; i < a.on.length; i++) (aIn += a.on[i] & b.hull[i]), (bIn += b.on[i] & a.hull[i]);
-  const small = Math.min(a.count, b.count);
-  const notch = Math.max(-1, Math.min(1, (2.5 * (aIn - bIn)) / small)), lower = Math.max(-1, Math.min(1, (6 * (a.bottom - b.bottom)) / h));
+  const small = Math.min(a.count, b.count), acrossB = splits(a, b, w, h), acrossA = splits(b, a, w, h);
+  if (acrossA !== acrossB) return seen + (acrossB ? 0.9 : -0.9);
+  const bite = (2.5 * (aIn - bIn)) / small, notch = Math.sign(bite) * Math.max(0, Math.min(1, (Math.abs(bite) - 0.4) / 0.5)), lower = Math.max(-1, Math.min(1, (6 * (a.bottom - b.bottom)) / h));
   return seen + 0.45 * notch + 0.35 * lower;
 }
 

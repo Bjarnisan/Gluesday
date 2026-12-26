@@ -98,5 +98,35 @@ gap = np.minimum(np.abs(lx - 128) - 1.6, 60 - np.maximum(np.abs(lx - 128), np.ab
 a = parts._outline(torch.from_numpy(gap), torch.full((3, H, W), 0.03), H, W) > 127
 check("what is apart stays apart", bool(a.any()) and not bool(a.all(0).any()) and not bool(a[:, 318:322].any(1).all()) and not bool(a[:, 320].any()))
 
+# the image generator, still on the card from the photo before, makes room; one that is at work stays
+from ai.vram import Managed, VramManager  # noqa: E402
+
+
+class Fake(Managed):
+    def __init__(self, name: str, big: bool, pins: int = 0) -> None:
+        super().__init__()
+        self.name, self.shadowed, self.pins, self.state = name, big, pins, "gpu"
+
+    def _to(self, dev) -> None:
+        pass
+
+
+room = VramManager()
+idle, busy, small = room.register(Fake("idle", True)), room.register(Fake("busy", True, 1)), room.register(Fake("small", False))
+room.step_aside()
+check("an idle generator leaves the card, a busy one and the small models stay", (idle.state, busy.state, small.state) == ("cpu", "gpu", "gpu"), f"{idle.state} {busy.state} {small.state}")
+seen = []
+was_aside, was_all = parts.manager.step_aside, parts._decode
+try:
+    parts.manager.step_aside = lambda: seen.append("aside")
+    parts._decode = lambda *a, **k: (_ for _ in ()).throw(KeyError("stop here"))
+    try:
+        parts.find(type("E", (), {"width": 64, "height": 48})())
+    except KeyError:
+        pass
+    check("and it is asked to before anything is looked for", seen == ["aside"], str(seen))
+finally:
+    parts.manager.step_aside, parts._decode = was_aside, was_all
+
 print(f"{bad} wrong" if bad else "all right")
 sys.exit(1 if bad else 0)

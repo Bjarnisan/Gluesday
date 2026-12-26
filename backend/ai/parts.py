@@ -119,6 +119,7 @@ def _outline(logits: torch.Tensor, rgb: torch.Tensor, h: int, w: int) -> np.ndar
 
 def find(e: segment.Entry) -> dict:
     """-> {"width", "height", "parts": [{"mask": u8 (h, w), "iou", "stability", "name", "named", "area"}], "ms"}"""
+    manager.step_aside()  # (what was painted for the photo before this one is done)
     t0 = time.time()
     n = 24 if torch.cuda.is_available() else 12
     long = max(e.width, e.height)

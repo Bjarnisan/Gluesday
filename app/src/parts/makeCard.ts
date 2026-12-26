@@ -1,22 +1,24 @@
 /**
  * "Make a card from a photo", the making part (docs/AUTO_CARD.md): a new card of the photo's shape with the photo printed on it,
- * and the chosen parts cut from a second print of the same photo and glued back where they were, the farthest first.
+ * and the chosen parts ripped from a second print of it and glued back where they were, the farthest first. Where the photo could be
+ * taken apart (apart.ts), what lies under another piece is whole, and the card shows what was behind them all.
  */
 import { resampleMask, maskBBox } from '../ai/maskOps';
-import { maskToPngBlob, putAsset } from '../assets/assetStore';
+import { imageSize, maskToPngBlob, putAsset } from '../assets/assetStore';
 import { framingOf, pictureRect } from '../model/cardFraming';
 import { createImageLayer } from '../model/factory';
 import { WHOLE_PHOTO } from '../model/photoCard';
 import { DEFAULT_STYLE_ID } from '../model/styles';
-import type { AssetMeta, ImageLayer, Project } from '../model/types';
+import type { AssetMeta, CutToolId, ImageLayer, Project } from '../model/types';
 import { photoName } from '../project/photos';
 import { placeByHand } from '../state/placeByHand';
 import { useStore } from '../state/store';
 import { planPlacement } from '../ui/ai/mat/placement';
 import type { MatDoc } from '../ui/ai/mat/MatDoc';
 import { startNewCard } from '../ui/dialogs/NewProjectDialog';
+import type { Apart } from './apart';
 import type { Found, FoundPart } from './find';
-import { backToFront } from './order';
+import { gluedInOrder } from './order';
 
 /**
  * Two prints of one photo, from the same printer: the card and the pieces are the same paper and printed equally well, or the
@@ -25,42 +27,48 @@ import { backToFront } from './order';
 const PRINT_PAPER = 'matte-photo';
 
 /**
- * Cut just inside the outline, so no strip of the background comes along (owner: "cut closer to the subjects"); where the scissors stray
- * outside all the same, the subject's own colours are printed instead of what was behind it ("replace the boarder").
+ * How far outside the outline (mm) each tool goes. Where a hand strays outside, the subject's own colours are printed (owner, 26 Dec: "replace
+ * the boarder"), never what was behind it. Ripped is what a card starts with ("it's better to rip than cut out since rip boarder makes it
+ * clearer that it's a cutout"), right along the outline: an even white border of 1.2 mm looks like a sticker, and 1.6 mm further out the
+ * colours become a smear. Scissors and knives go just inside the line ("cut closer to the subjects"); what eats into the paper, or folds
+ * it back, needs some of it.
  */
-const CLOSE_CUT = { marginMm: -0.2, marginFill: 'subject' } as const;
-
-/** The parts from the first glued on to the one on top. */
-export function gluedInOrder(found: Found, parts: readonly FoundPart[]): FoundPart[] {
-  return backToFront({ ...found.small, masks: parts.map((p) => p.small) }).map((i) => parts[i]);
-}
+const OUTSIDE_MM: Record<CutToolId, number> = { torn: 0, scissors: -0.2, knife: -0.2, laser: -0.2, pinking: 0.8, deckle: 0.8, burned: 2.5, folded: 0.6 };
+export const START_TOOL: CutToolId = 'torn';
 
 /** Where a piece with this outline lies on the card so that it covers the very same place in the photo. */
-export function placedAsInPhoto(project: Project, photo: AssetMeta, maskId: string, box: { x0: number; y0: number; x1: number; y1: number }, name: string): ImageLayer {
+export function placedAsInPhoto(project: Project, photo: AssetMeta, maskId: string, box: { x0: number; y0: number; x1: number; y1: number }, name: string, tool: CutToolId = START_TOOL): ImageLayer {
   const { widthPx: W, heightPx: H } = project.canvas;
   const r = pictureRect(photo.width, photo.height, W, H, framingOf(project.background));
   const sourceScale = r.w / photo.width;
   const doc = { k: 1, srcW: photo.width, srcH: photo.height } as MatDoc;
   const { crop } = planPlacement(project, doc, box, 0, { sourceScale, transform: { scale: 1 } } as ImageLayer);
   const layer = createImageLayer(project, { sourceAssetId: photo.id, maskAssetId: maskId, crop, name });
-  layer.look = { ...layer.look, cut: { ...layer.look.cut, ...CLOSE_CUT }, paper: { ...layer.look.paper, type: PRINT_PAPER, printMode: 'photo', printFaults: 0 } };
+  layer.look = { ...layer.look, cut: { ...layer.look.cut, tool, marginMm: OUTSIDE_MM[tool], marginFill: 'subject' }, paper: { ...layer.look.paper, type: PRINT_PAPER, printMode: 'photo', printFaults: 0 } };
   layer.sourceScale = sourceScale;
   // (straight: how crooked it is glued is the skill's, placeByHand)
   layer.transform = { ...layer.transform, rotation: 0, x: r.x + (crop.x + crop.w / 2) * sourceScale, y: r.y + (crop.y + crop.h / 2) * sourceScale };
   return layer;
 }
 
-/** False: the person kept the card they had. */
-export async function makeCard(found: Found, chosen: readonly FoundPart[], skill: number, longSideMm: number): Promise<boolean> {
+/** False: the person kept the card they had. `apart` null: this computer cannot take a photo apart, so the photo itself is behind the pieces. */
+export async function makeCard(found: Found, chosen: readonly FoundPart[], skill: number, longSideMm: number, apart: Apart | null = null, tool: CutToolId = START_TOOL): Promise<boolean> {
   const parts = gluedInOrder(found, chosen);
   const name = photoName(found.file.name, 'Card from a photo');
   // (the outlines first: once the new card is there the pieces follow at once)
   const cut = [];
+  const sizes = new Map<Blob, { width: number; height: number }>([[found.file, found]]);
+  const sizeOf = async (b: Blob) => {
+    if (!sizes.has(b)) sizes.set(b, await imageSize(b));
+    return sizes.get(b)!;
+  };
   for (const p of parts) {
-    const mask = resampleMask(p.fine(), found.width, found.height), box = maskBBox(mask);
-    if (box) cut.push({ name: p.name, box, png: await maskToPngBlob(mask) });
+    const { from, mask: m } = apart?.whole.get(p) ?? { from: found.file, mask: p.fine() };
+    const { width, height } = await sizeOf(from), mask = resampleMask(m, width, height), box = maskBBox(mask);
+    if (box) cut.push({ name: p.name, box, from, png: await maskToPngBlob(mask) });
   }
-  const photo = { file: found.file, imgW: found.width, imgH: found.height, crop: { ...WHOLE_PHOTO }, longSideMm };
+  const back = apart ? await sizeOf(apart.behind) : found;
+  const photo = { file: apart ? new File([apart.behind], `${name} without the pieces.jpg`, { type: apart.behind.type }) : found.file, imgW: back.width, imgH: back.height, crop: { ...WHOLE_PHOTO }, longSideMm };
   if (!(await startNewCard({ name, styleId: DEFAULT_STYLE_ID, presetId: '5x7-portrait', themeId: null, paperId: PRINT_PAPER, photo }))) return false;
   const st = useStore.getState();
   const id = st.project.background.imageAssetId, meta = id ? st.project.assets[id] : null;
@@ -68,23 +76,30 @@ export async function makeCard(found: Found, chosen: readonly FoundPart[], skill
   // (glued on, not laid down loose as on other new cards: this one is finished)
   const { dryStart: _, ...defaults } = st.project.pieceDefaults ?? {};
   const project: Project = { ...st.project, pieceDefaults: { ...defaults, skill: Math.round(skill * 100) / 100 } };
-  const masks: AssetMeta[] = [], layers: ImageLayer[] = [];
+  const added: AssetMeta[] = [], layers: ImageLayer[] = [];
+  const prints = new Map<Blob, AssetMeta>(apart ? [] : [[found.file, meta]]);
   for (const c of cut) {
-    const m = await putAsset(c.png, 'mask', `${name} ${c.name}.png`, { parentId: meta.id });
-    masks.push(m);
-    layers.push(placeByHand(placedAsInPhoto(project, meta, m.id, c.box, c.name), project));
+    let print = prints.get(c.from);
+    if (!print) {
+      print = await putAsset(c.from, 'source', c.from === found.file ? found.file.name : `${name} ${prints.size + 1}.jpg`);
+      prints.set(c.from, print);
+      added.push(print);
+    }
+    const m = await putAsset(c.png, 'mask', `${name} ${c.name}.png`, { parentId: print.id });
+    added.push(m);
+    layers.push(placeByHand(placedAsInPhoto(project, print, m.id, c.box, c.name, tool), project));
   }
   st.updateProject(
     (d) => {
       d.pieceDefaults = project.pieceDefaults;
       d.background.paper.printMode = 'photo';
-      for (const m of masks) d.assets[m.id] = m;
+      for (const m of added) d.assets[m.id] = m;
       d.layers.push(...layers);
     },
     { label: 'Make a card from a photo' },
   );
   // the card starts here
   useStore.setState({ past: [], future: [] });
-  useStore.getState().setUi({ status: `Your card is ready: ${layers.length} ${layers.length === 1 ? 'piece' : 'pieces'} cut from the photo and glued back on. Move, change or remove any of them.` });
+  useStore.getState().setUi({ status: `Your card is ready: ${layers.length} ${layers.length === 1 ? 'piece' : 'pieces'} ${tool === 'torn' ? 'ripped' : 'cut'} from the photo and glued back on. Move, change or remove any of them.` });
   return true;
 }
