@@ -23,6 +23,7 @@
 }
 /* the picture, which can be dragged; what leans out of the print while the next one is traced is cut off */
 .photo-frame {
+  position: relative;
   overflow: hidden;
   max-width: 100%;
   border: 8px solid #fffdf8;
@@ -40,6 +41,39 @@
 .photo-frame:focus-visible {
   outline: 3px dashed var(--ui-focus);
   outline-offset: 2px;
+}
+/* zoom, on the picture as on a phone */
+.photo-zoom {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  border-radius: 22px;
+  overflow: hidden;
+  background: rgb(30 24 18 / 0.72);
+}
+.photo-zoom button {
+  min-width: 44px;
+  height: 40px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: #fffdf8;
+  font: inherit;
+  font-size: 17px;
+  cursor: pointer;
+}
+.photo-zoom button:hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.18);
+}
+.photo-zoom button:focus-visible {
+  outline: 2px solid #fffdf8;
+  outline-offset: -4px;
+  border-radius: 20px;
+}
+.photo-zoom button:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 .photo-fine {
   margin: 0 0 10px;

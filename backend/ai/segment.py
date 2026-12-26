@@ -49,6 +49,8 @@ class Sam2(Managed):
         # registry key of the weights loaded last ("sam2" large / "sam2_tiny"): a photo studied by one is never answered
         # by the other (cache.get and _sam2_decode check it)
         self.key: str | None = None
+        # with SAM 2.1 tiny: Qualcomm's 8-bit picture part (onnxruntime), for a quick first look at a photo
+        self.quick: Quick | None = None
 
     def _load(self) -> None:
         from transformers import Sam2Model, Sam2Processor
@@ -57,6 +59,7 @@ class Sam2(Managed):
         path = hub.model_path(self.key)
         self.processor = Sam2Processor.from_pretrained(path)
         self.model = Sam2Model.from_pretrained(path, dtype=_dtype(), use_safetensors=True).eval()
+        self.quick = Quick.load() if self.key == "sam2_tiny" else None
 
     def _to(self, dev: torch.device) -> None:
         self.model.to(dev)
@@ -64,9 +67,101 @@ class Sam2(Managed):
     def _unload(self) -> None:
         self.model = None
         self.processor = None
+        self.quick = None
 
     def on_evicted(self) -> None:
         cache.to_cpu()
+
+
+class Quick:
+    """Qualcomm's 8-bit SAM 2.1 tiny picture part: SAM 2.1 tiny's picture features in ~0.4 s on the processor instead of
+    ~2.5 s (0.05 s on a Snapdragon NPU, when Qualcomm's onnxruntime-qnn happens to be installed: Gluesday does not install
+    it). A little coarser, so prepare() lets the real ones follow in the background."""
+
+    def __init__(self, path, session) -> None:
+        import json
+
+        self.path = path
+        self.session = session
+        meta = json.loads((path / "metadata.json").read_text(encoding="utf-8"))["model_files"][0]
+        self.q = {o["name"]: o.get("quantization_parameters", {}) for o in meta["inputs"] + meta["outputs"]}
+        self.device = "processor"
+
+    @classmethod
+    def load(cls) -> Quick | None:
+        try:
+            import onnxruntime as ort
+        except ImportError:
+            return None
+        p = hub.local_path("sam2_q8")
+        if p is None:
+            return None
+        try:
+            so = ort.SessionOptions()
+            so.log_severity_level = 3
+            q = cls(p, ort.InferenceSession(str(p / "encoder_onnx" / "encoder.onnx"), so, providers=["CPUExecutionProvider"]))
+        except Exception as e:  # noqa: BLE001  (a broken file must not stop SAM 2.1 tiny)
+            log.warning("the quick picture part could not be loaded: %s", e)
+            return None
+        threading.Thread(target=q._try_npu, args=(ort,), daemon=True, name="sam2-npu").start()
+        return q
+
+    def _try_npu(self, ort) -> None:
+        """Moves to the NPU when its package is there. The first time Qualcomm's tools prepare the model for the chip
+        (about a minute, kept in models/zip/sam2_q8/npu); until then the processor answers."""
+        try:
+            import onnxruntime_qnn as qnn
+        except ImportError:
+            return
+        try:
+            ort.register_execution_provider_library(qnn.EP_NAME, qnn.get_library_path())
+            npu = [d for d in ort.get_ep_devices() if d.ep_name == qnn.EP_NAME and "NPU" in str(d.device.type)]
+            if not npu:
+                return
+            so = ort.SessionOptions()
+            so.log_severity_level = 3
+            so.add_session_config_entry("session.disable_cpu_ep_fallback", "1")
+            ctx = self.path / "npu" / "encoder_ctx.onnx"
+            ctx.parent.mkdir(exist_ok=True)
+            src = ctx if ctx.exists() else self.path / "encoder_onnx" / "encoder.onnx"
+            if not ctx.exists():
+                so.add_session_config_entry("ep.context_enable", "1")
+                so.add_session_config_entry("ep.context_file_path", str(ctx))
+            so.add_provider_for_devices(npu[:1], {"htp_performance_mode": "burst"})
+            t = time.time()
+            self.session = ort.InferenceSession(str(src), so)
+            self.device = "NPU"
+            log.info("quick picture part on the NPU (%.1f s)", time.time() - t)
+        except Exception as e:  # noqa: BLE001
+            log.warning("the NPU could not be used, the processor answers: %s", e)
+
+    def _in(self, name: str, v: np.ndarray, typ: str) -> np.ndarray:
+        if typ != "tensor(uint8)":
+            return v.astype(np.float32)
+        p = self.q[name]
+        return np.clip(np.round(v / p["scale"] + p.get("zero_point", 0)), 0, 255).astype(np.uint8)
+
+    def features(self, image: Image.Image) -> list[torch.Tensor]:
+        """[high_res_features1, high_res_features2, pix_feat] as Sam2Model.get_image_embeddings gives them (float32)."""
+        sess = self.session
+        types = {i.name: i.type for i in sess.get_inputs()}
+        # like Sam2Processor: squeezed to 1024 x 1024
+        px = np.asarray(image.convert("RGB").resize((1024, 1024), Image.BILINEAR)).transpose(2, 0, 1)[None]
+        feeds = {
+            "image": np.ascontiguousarray(px) if types["image"] == "tensor(uint8)" else px.astype(np.float32) / 255.0,
+            # the model also takes a prompt; the picture features do not depend on it
+            "unnorm_coords": self._in("unnorm_coords", np.zeros((1, 2, 2), np.float32), types["unnorm_coords"]),
+            "labels": self._in("labels", np.array([[1, -1]], np.float32), types["labels"]),
+        }
+        names = [o.name for o in sess.get_outputs()]
+        out = dict(zip(names, sess.run(None, feeds)))
+
+        def deq(k: str) -> torch.Tensor:
+            v, p = out[k], self.q.get(k, {})
+            f = (v.astype(np.float32) - p.get("zero_point", 0)) * p["scale"] if v.dtype == np.uint8 else v.astype(np.float32)
+            return torch.from_numpy(np.ascontiguousarray(f))
+
+        return [deq("high_res_features1"), deq("high_res_features2"), deq("pix_feat")]
 
 
 class GroundingDino(Managed):
@@ -148,6 +243,8 @@ class Entry:
     created: float = field(default_factory=time.time)
     model: str = ""  # Sam2.key of the weights that made the embeddings
     detections: dict = field(default_factory=dict)  # text -> list[(box, score, label)]
+    # set once the embeddings are SAM 2.1's own (at once, or after the quick 8-bit ones: prepare)
+    refined: threading.Event = field(default_factory=threading.Event)
 
 
 class EmbeddingCache:
@@ -194,18 +291,68 @@ def prepare(image: Image.Image, image_id: str) -> Entry:
     if e is not None:
         return e
     W, H = image.size
+    quick = None
     with manager.use(sam2, work_gb=1.2) as on_gpu:
-        dev = device() if on_gpu else torch.device("cpu")
-        dtype = _dtype() if on_gpu else torch.float32
-        inputs = sam2.processor(images=image, return_tensors="pt")
-        pv = inputs["pixel_values"].to(dev, dtype)
-        emb = sam2.model.get_image_embeddings(pv)
-        emb = [t.detach() for t in emb]
+        if sam2.quick is not None and not on_gpu:
+            t = time.time()
+            try:
+                emb = sam2.quick.features(image)
+                quick = sam2.quick
+                log.info("quick picture part (%s): %.2f s", quick.device, time.time() - t)
+            except Exception as ex:  # noqa: BLE001
+                log.warning("the quick picture part failed, SAM 2.1 tiny looks instead: %s", ex)
+        if quick is None:
+            emb = _embed(image, on_gpu)
     s = min(1.0, 1333.0 / max(W, H))
     small = image if s >= 1.0 else image.resize((max(1, round(W * s)), max(1, round(H * s))), Image.BILINEAR)
     e = Entry(image_id=image_id, width=W, height=H, embeddings=emb, small=small, small_scale=s, model=sam2.key or "")
+    if quick is None:
+        e.refined.set()
+    else:
+        threading.Thread(target=_refine, args=(e, image), daemon=True, name="sam2-refine").start()
     cache.put(e)
     return e
+
+
+def _embed(image: Image.Image, on_gpu: bool, model=None, processor=None) -> list[torch.Tensor]:
+    """SAM 2.1's own picture features (inside manager.use(sam2), or with a model of its own on the processor)."""
+    dev = device() if on_gpu else torch.device("cpu")
+    dtype = _dtype() if on_gpu else torch.float32
+    inputs = (processor or sam2.processor)(images=image, return_tensors="pt")
+    pv = inputs["pixel_values"].to(dev, dtype)
+    with torch.inference_mode():
+        return [t.detach() for t in (model or sam2.model).get_image_embeddings(pv)]
+
+
+def _refine(e: Entry, image: Image.Image) -> None:
+    """After the quick 8-bit look: SAM 2.1 tiny's own features take their place (clicks from then on use them)."""
+    t = time.time()
+    try:
+        if torch.cuda.is_available():
+            with manager.use(sam2, work_gb=1.2) as on_gpu:
+                if e.model == sam2.key:  # (not if SAM was loaded again in another size meanwhile)
+                    e.embeddings = _embed(image, on_gpu)
+        else:
+            # without CUDA the model never moves: no inference lock, so clicks are not held up for the 2-3 s this takes
+            # (the references keep this model alive even if it is unloaded meanwhile)
+            model, processor, key = sam2.model, sam2.processor, sam2.key
+            if model is not None and e.model == key:
+                emb = _embed(image, False, model, processor)
+                if e.model == sam2.key:
+                    e.embeddings = emb
+        log.info("SAM 2.1 tiny's own picture part followed in %.1f s", time.time() - t)
+    except Exception as ex:  # noqa: BLE001  (the quick features stay)
+        log.warning("SAM 2.1 tiny's own picture part failed, the quick one stays: %s", ex)
+    finally:
+        e.refined.set()
+
+
+def wait_refined(image_id: str, timeout: float) -> bool | None:
+    """Waits until a photo's features are SAM 2.1's own. None = the photo is not studied (any more)."""
+    e = cache.get(image_id)
+    if e is None:
+        return None
+    return e.refined.wait(timeout)
 
 
 # ------------------------------------------------------------------------------------------------
@@ -374,8 +521,12 @@ def remember_image(image_id: str, image: Image.Image) -> None:
         _images.popitem(last=False)
 
 
+# a hover preview's masks: at most this many px on the long side, not cleaned (what a click would select, roughly)
+PREVIEW_PX = 256
+
+
 def segment(image_id: str, points=None, labels=None, box=None, text: str | None = None,
-            multimask: bool | None = None, clean: bool = True) -> dict:
+            multimask: bool | None = None, clean: bool = True, preview: bool = False) -> dict:
     e = cache.get(image_id)
     if e is None:
         raise KeyError(image_id)
@@ -394,6 +545,12 @@ def segment(image_id: str, points=None, labels=None, box=None, text: str | None 
     if multimask is None:
         multimask = len(points) <= 1 and box is None
     logits, scores = _sam2_decode(e, points, labels, box, multimask)
+    if preview:
+        k = PREVIEW_PX / max(e.width, e.height)
+        w, h = max(1, round(e.width * k)), max(1, round(e.height * k))
+        small = (_to_full(logits, h, w) > 0).to(torch.uint8).mul_(255).cpu().numpy()
+        return {"masks": list(small), "scores": scores, "ms": round((time.time() - t0) * 1000), "union": False,
+                "width": w, "height": h}
     full = _to_full(logits, e.height, e.width)
     masks = _masks_to_u8(full, pos_pts, clean)
     return {"masks": masks, "scores": scores, "ms": round((time.time() - t0) * 1000), "union": False}

@@ -22,7 +22,7 @@ function stripUndef<T extends object>(o: T | undefined): Partial<T> {
 }
 
 /** The slice of a Project that decides a piece's look (callers pass the whole project so every field flows). */
-export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'sheets' | 'burnedAs' | 'foldedAs'>;
+export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'sheets' | 'burnedAs' | 'foldedAs' | 'easedAs'>;
 
 /**
  * Effective look of a layer. THE ORDER OF THE STEPS (one place; a later step wins; the maker mixer adds its step
@@ -41,9 +41,11 @@ export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind'
   let look = mergeLook(s.look, s.lookByKind?.[layer.kind]); // 1, 2
   const styleSkill = look.cut.skill;
   const follows = followsPieceDefaults(layer.kind);
+  // (nobody has crumpled a new piece: with real folds (sheet/folds.ts) the styles' 0.03 to 0.06 showed as crinkles all over white paper)
+  if (project.easedAs && follows && look.paper.wrinkle <= 0.06) look = { ...look, paper: { ...look.paper, wrinkle: Math.round((look.paper.wrinkle / 3) * 1000) / 1000 } };
   if (follows) look = applyPieceDefaults(look, project.pieceDefaults, layer.gluedAt !== undefined); // 3
   look = mergeLook(look, layer.look); // 4
-  if (follows) look = applyMaterials(look, look.cut.skill, styleSkill, layer.look, !!layer.sticker); // 5
+  if (follows) look = applyMaterials(look, look.cut.skill, styleSkill, layer.look, !!layer.sticker, !!project.easedAs); // 5
   // Seed: style seed is a placeholder; a layer without explicit cut seed uses its own seed.
   if (layer.look.cut?.seed === undefined) look = { ...look, cut: { ...look.cut, seed: layer.seed } };
   if (project.burnedAs && look.cut.tool === 'burned') look = { ...look, cut: { ...look.cut, eaten: true, ...(project.burnedAs >= 3 ? { held: true as const } : {}) } };

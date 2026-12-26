@@ -6183,17 +6183,17 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 
 **RND-202 · A photo on the desk is framed by hand** — *Partly met* (owner: team/next-photographer) · user
 
-- From a ready view the person goes round the card, higher or lower, tips the camera, comes nearer or further and moves the card in the frame: on the picture itself (drag, Shift and drag, wheel or pinch), by keys and by sliders, with "Back to the ready-made view" and a choice of the picture's shape. The camera never goes under the table or into the card, and never sees past the table or the wall. "Only the card" is not framed. The choice is remembered.
+- From a ready view the person goes round the card, higher or lower, tips the camera, zooms (0.5 to 5 times), comes nearer or further and moves the card in the frame: on the picture itself (drag, Shift and drag, wheel or pinch to zoom, + and - on the picture), by keys and by sliders, with "Back to the ready-made view" and a choice of the picture's shape. The camera never goes under the table or into the card, and never sees past the table or the wall. "Only the card" is not framed. The choice is remembered.
 - Source: owner, 26 Dec (the backlog row "Photo with the desk: framing, angle, and whoever takes it").
 - Check: `raytrace/photo/__tests__/framing.test.ts` (limits on lying, wide, open, standing and pop-up cards; preview against photo corners).
-- Evidence: Built on team/next-photographer, not yet on main. Partly met until the owner has used it.
+- Evidence: In the program since 26 Dec; good on the review page (26 Dec 10:41: "yes, can I also zoom?"). Zoom: round 6, tried by mouse and keys in the window (buttons, slider, wheel at the pointer, keys). Partly met until the zoom is out and looked at.
 
-**RND-203 · Whoever takes the photo, and their shadow** — *Partly met* (owner: team/next-photographer) · user
+**RND-203 · The shadow of one hand with a phone** — *Partly met* (owner: team/next-photographer) · user
 
-- One choice: nobody (the default: the picture is as before), camera and hands, a whole person. A body of our own shapes in real sizes holds the camera where the lens is; it is in the traced scene, so shadow and dim reflections are the tracer's. It is never in the picture. "Shadow on the card" (right = more) is met by turning and raising the lamps and making the main one small, never by darkening. The lamp comes from the side the photographer stands on and is put where the outline of the phone, the fingers and a head falls in the picture; where no shape can be had (a card that stands) the shadow is left soft. With the card's camera set to "Modern camera" what is held is a phone. With somebody there the unknown shading body of places/shadow.ts is off.
-- Source: owner, 26 Dec, the same words.
+- One switch, off at first: "Shadow of a hand with a phone", with "Shadow on the card" (right = more) and "Softness" (right = softer). One hand holding a phone is the only choice, with every camera look, so that an old-camera picture reads as a filter on a phone photo. The shadow is soft and never deep, yet can be told for a phone and fingers. It is a body in the traced scene, never in the picture; the lamps are moved, nothing is painted. Where no shape can be had (a card that stands) there is only a little soft shade.
+- Source: owner, 26 Dec, the same words; and on the review page 26 Dec 10:39: "can you make the shadow softer? [...] the only shadow I want as an option is 1 hand holding a phone [...] I still want to be able to use the phone shadow for all camera types."
 - Check: `raytrace/photo/__tests__/person.test.ts` (nothing in the picture or before the lens, the arms reach, the shadow lies on the card as asked, the card keeps its light).
-- Evidence: Built on team/next-photographer and looked at in own renders, not yet on main. With nobody and nothing framed the pictures were byte for byte those of the code before (second round: see the hand-back). Second round (26 Dec): on a lying card at the table view the phone and the hands read by their outline; from above less surely; a whole person reads as a rounded dark shape at best, because head and shoulders are wider than a picture of one card; a standing card gets soft room shade, with the table up to a quarter darker. A blur of an arm before the lens, seen once, was reproduced with the code of before the person was moved back, and is kept out by an exact test. Partly met until the owner has judged it.
+- Evidence: Third round, `team/round-6`, 26 Dec: looked at on a lying card from three views, by window, evening and candle light, with the 2000s digicam, close up and zoomed. The two hands, the pocket camera and the whole person are gone; a choice of them that was remembered becomes the one hand. Partly met until the owner has judged it.
 
 ## Lettering (TXT)
 
@@ -6339,6 +6339,7 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Check: build/__tests__/drawing.test.ts, inkMix.test.ts; harness scene crayon-draw.
 - Evidence: Built and walked through headless on team/crayon, not yet on main.
 - 25 Dec (status In progress to Met, checked in code and git, tests not run): merged; `app/src/build/drawing.ts`, `build/__tests__/drawing.test.ts`.
+- 26 Dec, a fault found and mended on `team/round-6`: on a card with nothing but drawings the everyday view drew ink with blending off, so each felt-tip stroke brought a pale box that hid the strokes under it, and crayon, pencil and the edges of paint came out black. `Renderer` now sets blending in the reset before every draw. Check: `node tests/ui/drawpens.mjs --base <address>` (the version before fails it).
 
 ### Superseded in TXT
 
@@ -11871,6 +11872,8 @@ Carried by: UI-124.
 **NFR-159 · Selecting in a photo is quick without an NVIDIA card** — *Met* · user
 
 - Such a computer uses small selection models (SAM 2.1 tiny, BiRefNet lite); one with an NVIDIA card keeps the large ones and the same shapes. The start asks before it fetches the small ones and names the size of what is missing.
+- There a photo opens with a quick first look (Qualcomm's 8-bit SAM 2.1 tiny picture part, Apache-2.0 on its page, a zip pinned by SHA-256 of which only three listed files are unpacked); the real picture part follows by itself and the AI's own pick is asked again, never one the user made. First answer 10.0 to 5.6 s, next photos 2.3 to 0.8 s (measured on the ARM computer, 26 Dec).
+- While the mouse rests on a photo a light outline shows what a click would select, on every computer; slower than 150 ms and it switches itself off. Check: `app/tests/ui/matrefine.mjs`, `backend/tests/sizes_test.py`.
 - Source: owner, 25 Dec: "it should also try out a different model for selecting in a photo for cut-out since the current one is too slow for any decent user experience", "it's super slow on the arm pc".
 - Check: on a computer without CUDA, open a photo and click: an answer within about 4 s for the first photo.
 - Evidence: 25 Dec, on the owner's ARM computer: first photo 15.7 to 3.4 s, next photos 18 to 2.3 s, automatic subject 30 to 11 s; `backend/tests/sizes_test.py`; with CUDA here the same masks on the five sample photos. Next: the NPU.
@@ -11921,3 +11924,28 @@ Carried by: UI-124.
 
 - Knitting yarn and laced wool made from now on, in Standard, 3D paper and Ray traced: round plies with soft folds, the whole yarn round with the lamp at upper left, fine bowed fur, ends that part. Yarn saved before, cord and sewing thread are drawn as before; photos are as the owner marked them good.
 - Weak: redder and finer in its plies than the photo; the lamp side is fixed at upper left in the colour.
+
+**PAP-066 · Construction paper in a photo has its own grain** - *Partly met* (from the six copied real cards, 26 Dec) · deduced
+
+- Dyed construction paper in a photo: short thin fibres and streaks, paler and darker, lying mostly one way on each sheet, where soft cloudy blotches were; the colour of a sheet stays. Saved cards get the finer grain too.
+- A card made from now on (mark `easedAs`): a piece nobody has crumpled starts with a few soft bends: Daycare 0.14 (was 0.34), Kindergarten 0.07 (was 0.20), Weekend, the default, 0.02 (was 0.06). Cards saved before keep their wrinkles; a set Wrinkles slider is as it was.
+- Measured beside one real child's card: green, grain under 1 mm 1.6 of 255 (real 1.9, before 1.1), lying one way 0.26 to 0.30 (real 0.30, before 0.04).
+- Weak: the everyday view and 3D paper still have the soft mottle; pink a little more streaked than the real one; bright orange and yellow stop short where the card gets less light than white (not the paper).
+- Test: `sheet/__tests__/folds.test.ts`, `raytrace/matter/__tests__/dyed.test.ts`.
+**RND-206 · The fold of an opened card is a soft valley in photos** - *Partly met* · stated
+
+- Cards made from now on (`softFold`): the two pages meet in a slightly rounded bend with shading on both sides and only a faint worn trace. Cards saved before keep their fold as it was.
+- Weak: a faint dotted pale edge still shows close up; the real one is smoother.
+- Test: `raytrace/shape/__tests__/foldMark.test.ts`.
+
+**CUT-221 · A felt pen line has a nearly smooth edge** - *Partly met* · stated
+
+- Drawn and written from now on (mark `e: 2`): fine feathers instead of a saw edge, darker where it begins, ends and turns, a little transparent. Drawings saved before are unchanged.
+- Weak: filling laid as perfectly parallel strokes still reads as even stripes. In the everyday view a drawing made straight on the card can show pale boxes that hide earlier strokes (seen with old drawings too).
+- Test: `build/marks/__tests__/feltEdge.test.ts`.
+
+**RND-207 · Pipe cleaners laid over each other throw no loose shadows** - *Partly met* · stated
+
+- In photos the upper one lies down among the lower one's hairs, which are pressed flat under it. This also changes photos of cards saved before, only where two pipe cleaners cross.
+- Weak: one small dash remains beside the hook of the candy cane.
+- Test: `raytrace/shape/__tests__/pipeOnPipe.test.ts`.

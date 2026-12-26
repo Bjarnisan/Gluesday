@@ -32,9 +32,10 @@ export interface ShotSize {
   light?: Partial<ShotLight>;
   /** The person's own framing (framing.ts). */
   framing?: Framing;
-  /** Who takes it (person/), and how much of their shadow lies on the card, 0..1. */
+  /** Who takes it (person/), how much of their shadow lies on the card, and how soft it is, 0..1. */
   person?: PersonKind;
   shadow?: number;
+  softness?: number;
 }
 
 export interface PhotoStudio {

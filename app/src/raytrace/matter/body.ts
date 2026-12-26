@@ -158,6 +158,7 @@ const WET_RELIEF = 0.6;   // how much of the light and shade of its fibres paper
 const CREEP = 0.05;
 const MISSED = 0.055;   // mm
 const HAIRS = 0.3;
+const STREAK = 0.068; const PALE_FIBRE = 0.14;   // (dyed construction paper, nature.ts streaks)
 const INK_UNEVEN = 0.2;
 const OWN_INK = 0.1;   // how much more or less of one ink there is in a place, whatever the others do (reference 09, patches beside a ruler)
 const TIPS = 0.0095;   // how much the pale tips add on average: taken off everywhere, so that a print keeps its colour
@@ -200,6 +201,11 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
     if (M.pulp.x > 0.0) { cl += M.pulp.x * flocs(M, mm, M.pulp.y); if (M.felt.w > 0.5) { cl += M.pulp.x * slowCloud(M, mm); } }
     let uneven = select(1.0, dyedUneven(col, own), M.felt.w > 0.5);
     var c = col * exp(cl * min(-log(own), 1.0) * (0.25 + 0.75 * dyeShare(col)) * uneven);
+    if (M.felt.w > 0.5) {
+      // (no two sheets show them as much. What takes more dye loses most where the sheet already takes most, as dye does: so red and pink vary in lightness, hardly in colour)
+      let k = streaks(M, mm, px); let much = 0.75 + 0.5 * fract(M.seed * 11.7);
+      c *= exp(STREAK * much * k.x * (0.45 + 0.4 * clamp(-log(max(c, vec3f(1e-3))), vec3f(0.0), vec3f(2.5)))); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(PALE_FIBRE * much * k.y * min(-log(own), 1.0), 0.0, 0.5));
+    }
     if (M.nature.w > 0.0) { let k = HAIRS * M.nature.w * hairs(M, mm, px) * min(-log(own), 1.0) * uneven; c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(k, 0.0, 0.6)) * exp(min(k, 0.0)); }
     let t = markTone(M, mm); c = mix(c, sqrt(max(c, vec3f(1e-4))) * 0.94, clamp(t.y * min(-log(own), 1.0), 0.0, 0.5)) * (1.0 - t.x * vec3f(0.9, 1.0, 1.15)) * old;
     let z = brokenAt(m, M, uv, mm, px); if (z.x > 0.0) { c = tornDye(M, c, z); }

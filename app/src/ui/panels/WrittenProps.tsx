@@ -46,7 +46,7 @@ export function TextModeChips({ layer }: { layer: TextLayer }) {
               delete l.written;
               return;
             }
-            l.written = { v: 1, tool: 'felt' };
+            l.written = { v: 1, tool: 'felt', e: 2 };
             l.colorMode = 'single';
             l.sizeMm = Math.min(l.sizeMm, MESSAGE_CAP_MM);
           },
@@ -92,7 +92,7 @@ export function WrittenControls({ project, layer, swatches }: { project: Project
       </Setting>
       <Setting level="simple">
         <div className="pp-sub">Write with</div>
-        <ChoiceChips<MarkTool> ariaLabel="Write with" value={layer.written!.tool} columns={4} options={PENS} onChange={(v) => edit(layer, (l) => void (l.written = { v: 1, tool: v }), 'Pen')} />
+        <ChoiceChips<MarkTool> ariaLabel="Write with" value={layer.written!.tool} columns={4} options={PENS} onChange={(v) => edit(layer, (l) => void (l.written = { ...l.written, v: 1, tool: v }), 'Pen')} />
       </Setting>
       <Setting level="simple">
         <div className="pp-frow pp-tint">

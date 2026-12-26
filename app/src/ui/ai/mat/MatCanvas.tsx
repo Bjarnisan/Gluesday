@@ -3,7 +3,7 @@
  * preview outline, AI prompt points/box, brush/lasso/wand interaction.
  * OWNER: AI frontend agent.
  */
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { maskBBox, paintLine, traceContours, unionRect, type Pt, type Rect } from '../../../ai/maskOps';
 import type { DirtyRect, MatDoc } from './MatDoc';
 import type { CutPreview } from './cutPreview';
@@ -50,6 +50,10 @@ interface Props {
   /** A brush/eraser stroke finished (mask already modified + checkpointed). */
   onStroke(): void;
   onZoom?(zoomPercent: number): void;
+  /** The mouse rests over the photo with the AI tool (working px), or left it (null). */
+  onHover?(p: { x: number; y: number } | null): void;
+  /** What a click there would select (a small mask: drawn as a light outline). */
+  hoverMask?: { width: number; height: number; data: Uint8Array } | null;
 }
 
 const TINTS: Record<Exclude<TintId, 'dim'>, [number, number, number]> = {
@@ -232,7 +236,7 @@ export const MatCanvas = forwardRef<MatCanvasHandle, Props>(function MatCanvas(p
 
   useEffect(() => {
     needs.current = true;
-  }, [props.preview, props.showPreview, props.showAnts, props.aiBusy, props.brushRadius, props.tool, props.paperColor]);
+  }, [props.preview, props.showPreview, props.showAnts, props.aiBusy, props.brushRadius, props.tool, props.paperColor, props.hoverMask]);
 
   // --- view helpers -----------------------------------------------------------
   const reportZoom = () => propsRef.current.onZoom?.(Math.round(view.current.zoom * 100 * (1 / propsRef.current.doc.k)));
@@ -495,6 +499,26 @@ export const MatCanvas = forwardRef<MatCanvasHandle, Props>(function MatCanvas(p
       g.fillText(String(i + 1), mk.x, mk.y + 0.5 * px);
     });
 
+    // what a click under the mouse would select: a light dashed outline over a dark one (seen on light and dark photos)
+    if (p.hoverMask) {
+      const hm = p.hoverMask;
+      const mk = itemMark(hm.data, hm.width, hm.height);
+      if (mk) {
+        g.save();
+        g.scale(d.W / hm.width, d.H / hm.height);
+        const lw = (1.5 * px * hm.width) / d.W;
+        g.lineWidth = lw * 2;
+        g.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+        g.stroke(mk.path);
+        g.lineWidth = lw;
+        g.setLineDash([5 * lw, 4 * lw]);
+        g.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+        g.stroke(mk.path);
+        g.setLineDash([]);
+        g.restore();
+      }
+    }
+
     // marching ants
     if (p.showAnts && antsPath.current && nonEmpty.current) {
       g.lineWidth = 1.25 * px;
@@ -679,7 +703,10 @@ export const MatCanvas = forwardRef<MatCanvasHandle, Props>(function MatCanvas(p
     hover.current = [wx, wy];
     needs.current = true;
     const dr = drag.current;
-    if (!dr) return;
+    if (!dr) {
+      if (p.tool === 'ai' && e.buttons === 0) p.onHover?.(inside(p.doc, wx, wy) ? { x: wx, y: wy } : null);
+      return;
+    }
     if (dr.kind === 'pan') {
       const [sx, sy] = local(e);
       autoFit.current = false;
@@ -748,13 +775,16 @@ export const MatCanvas = forwardRef<MatCanvasHandle, Props>(function MatCanvas(p
     }
   };
 
+  const hoverPx = useMemo(() => (props.hoverMask ? props.hoverMask.data.reduce((n, v) => n + (v > 127 ? 1 : 0), 0) : null), [props.hoverMask]);
   const onLeave = () => {
     hover.current = null;
     needs.current = true;
+    propsRef.current.onHover?.(null);
   };
 
   return (
-    <div className="cm-mat" ref={wrapRef}>
+    // data-hover-px: how much the hover outline holds, in its own px (for headless tests; React's props are not the DOM's)
+    <div className="cm-mat" ref={wrapRef} data-hover-px={hoverPx ?? undefined}>
       <canvas ref={bgRef} className="cm-mat-bg" />
       <canvas
         ref={cvRef}

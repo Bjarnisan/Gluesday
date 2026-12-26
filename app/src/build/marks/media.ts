@@ -238,10 +238,31 @@ export function penDepth(color: string): number {
 /** How much less of the same ink paper takes where a stroke has been: with this share off, a bright pen is about a third deeper there, a dark one hardly. */
 export const soaking = (depth: number): number => 0.6 + 0.3 * depth;
 
+/** As soaking(), for a line of edge 2: felt-tip ink stays a little transparent, so where a stroke goes over another one it is seen. */
+export const soakingFine = (dark: number): number => 0.45 + 0.3 * dark;
+
+/** Where the line turns sharply: the tip stops there for a moment. A dozen at most. */
+function corners(path: Sample[]): Sample[] {
+  const span = 8, turn = path.map((p, i) => {
+    const a = path[i - span], b = path[i + span];
+    return a && b ? Math.acos(Math.max(-1, Math.min(1, a.tx * b.tx + a.ty * b.ty))) : 0;
+  });
+  const out: Sample[] = [];
+  for (let i = span; i < path.length - span && out.length < 12; i++)
+    if (turn[i] > 1.1 && turn.slice(i - span, i).every((t) => t < turn[i]) && turn.slice(i + 1, i + span + 1).every((t) => t <= turn[i])) out.push(path[i]);
+  return out;
+}
+
 function felt(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
   const wick = noise2(seed + 1);
   const reach = 0.04 + 0.42 * Math.max(0, c.absorb - 0.3);
-  const f = footprint(c, path, st.widthMm / 2 + (st.clean ? 0 : 0.18 * c.absorb), (st.clean ? 0.08 : 0.2) + 0.45 * c.absorb, 0.1, st.clean ? null : (x, y) => [
+  // (edge 2: the warp of the older line, at 3 and 9 to the mm with dots at 12, came out as a saw edge or a string of beads. Its edge only wanders
+  //  slowly; what is fine about it comes from the fibres, below)
+  const fine = st.edge === 2;
+  const f = footprint(c, path, st.widthMm / 2 + (st.clean ? 0 : (fine ? 0.14 : 0.18) * c.absorb), (st.clean ? 0.08 : fine ? 0.16 : 0.2) + (fine ? 0.22 : 0.45) * c.absorb, 0.1, st.clean ? null : fine ? (x, y) => [
+    (wick(x * 1.1, y * 1.1) - 0.5) * reach * 0.45,
+    (wick(y * 1.1 + 60, x * 1.1) - 0.5) * reach * 0.45,
+  ] : (x, y) => [
     (wick(x * 3.1, y * 3.1) - 0.5) * reach + (wick(x * 9, y * 9 + 5) - 0.5) * reach * 0.8,
     (wick(y * 3.1 + 60, x * 3.1) - 0.5) * reach + (wick(y * 9 + 30, x * 9) - 0.5) * reach * 0.8,
   ], st.nib);
@@ -255,26 +276,30 @@ function felt(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
   const L = path[path.length - 1].s;
   const first = path[0], last = path[path.length - 1];
   const pool = (x: number, y: number, p: Sample) => 1 - smooth(st.widthMm * 0.2, st.widthMm * 0.62, Math.hypot(x - p.x, y - p.y));
+  const turns = fine && !st.clean ? corners(path) : [];
   each(c, f, (k, fk, x, y) => {
     const u = f.across[fk], s = f.arc[fk];
     const under = Math.min(1, f.prev[fk]);
-    let d = Math.max(f.cur[fk], under) * (0.88 + 0.1 * lanes(u * 4.2 + 3 + s / 40) + 0.05 * lanes(s / 3 + 90));
-    d += 0.3 * (1 - 0.85 * dark) * Math.min(f.cur[fk], under);                               // overlap soaks in more
-    if (!st.clean) d += f.cur[fk] * (0.08 * pool(x, y, first) + 0.16 * pool(x, y, last)); // the tip rests at both ends
-    d += f.cur[fk] * 0.1 * smooth(0.55, 0.95, Math.abs(u));            // the meniscus leaves a darker rim
+    // (edge 2: ink creeps along single fibres, so where the tip only half touched the paper, the fibres decide)
+    const cur = !fine || st.clean ? f.cur[fk] : clamp01(f.cur[fk] + 1.6 * f.cur[fk] * (1 - f.cur[fk]) * Math.min(0.45, c.fib[k] - 0.15) * (0.4 + c.absorb));
+    let d = Math.max(cur, under) * (fine ? 0.82 * (1 + 0.05 * lanes(u * 2.1 + 3 + s / 9) + 0.03 * lanes(s / 3 + 90)) : 0.88 + 0.1 * lanes(u * 4.2 + 3 + s / 40) + 0.05 * lanes(s / 3 + 90));
+    d += (fine ? 0.34 : 0.3) * (1 - (fine ? 0.6 : 0.85) * dark) * Math.min(cur, under);       // overlap soaks in more
+    if (!st.clean) d += cur * ((fine ? 0.1 : 0.08) * pool(x, y, first) + (fine ? 0.17 : 0.16) * pool(x, y, last)); // the tip rests at both ends
+    for (const p of turns) d += cur * 0.08 * pool(x, y, p); // and where it turns
+    d += cur * (fine ? 0.07 : 0.1) * smooth(0.55, 0.95, Math.abs(u));            // the meniscus leaves a darker rim
     // ink soaks unevenly: fibres drink more, the sheet's tooth shows as a mottle
-    d *= 1 + c.absorb * (0.5 * (c.fib[k] - 0.1) + 0.35 * (0.5 - c.hgt[k]) + 0.3 * (blot(x * 1.8, y * 1.8) - 0.5) + (st.clean ? 0 : 0.35 * (blot(x * 0.45 + 40, y * 0.45) - 0.5)));
+    d *= 1 + c.absorb * ((fine ? 0.6 : 1) * (0.5 * (c.fib[k] - 0.1) + 0.35 * (0.5 - c.hgt[k]) + 0.3 * (blot(x * 1.8, y * 1.8) - 0.5)) + (st.clean ? 0 : 0.35 * (blot(x * 0.45 + 40, y * 0.45) - 0.5)));
     // a fast, light stroke on rough stock skips the deepest pits
     d *= 1 - 0.55 * c.rough * smooth(0.22, 0.02, c.hgt[k]) * (1 - f.prs[fk] * 0.6) * (s / L > 0.02 ? 1 : 0);
     // the fibre tip is not evenly wet: lighter lanes run along the drag
-    d *= 1 + 0.14 * lanes(u * 9 + 31 + s / 60) - (st.clean ? 0.15 : 0.3 * (1 - 0.5 * dark)) * smooth(0.0, 0.55, lanes(u * 5.5 + 140 + s / 40)) * smooth(-0.7, 0.3, lanes(s / 17 + 200));
+    d *= 1 + (fine ? 0.04 : 0.14) * lanes(u * 9 + 31 + s / 60) - (st.clean ? 0.15 : (fine ? 0.08 : 0.3) * (1 - 0.5 * dark)) * smooth(0.0, 0.55, lanes(u * 5.5 + 140 + s / 40)) * smooth(-0.7, 0.3, lanes(s / 17 + 200));
     // a bright pen lays a wash: more where it was wet or slow, less where it ran on (photo: references 08 dad card, the cup)
     if (!st.clean) d *= 1 + (1 - dark) * 0.34 * (lanes(s / 9 + 300) - 0.5);
     d *= 0.95 * (1 - 0.8 * Math.min(1, c.thick[k])); // wax resists water-based ink
     // the sheet is already full where ink was laid before: an overlap is only somewhat darker
     const had = c.ink[k];
     c.ink[k] = had + d;
-    d *= 1 - (st.clean ? 0.97 : soaking(dark)) * Math.min(1, had); // (a flawless hand shows no joins)
+    d *= 1 - (st.clean ? 0.97 : fine ? soakingFine(dark) : soaking(dark)) * Math.min(1, had); // (a flawless hand shows no joins)
     for (let q = 0; q < 3; q++) c.img[k * 3 + q] *= Math.exp(-od[q] * d);
     c.shine[k] *= 1 - 0.5 * f.cur[fk];
   });

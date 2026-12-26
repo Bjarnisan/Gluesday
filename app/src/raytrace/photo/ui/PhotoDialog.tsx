@@ -3,7 +3,7 @@
  * button, watch it get sharper. The work itself is in ../job.ts, so this window can be closed meanwhile. Loaded when it is opened.
  */
 import { useEffect, useRef, useState } from 'react';
-import { isFramed } from '../framing';
+import { isFramed, LIMITS, zoomed } from '../framing';
 import type { PixelImage } from '../../../engine/renderModes';
 import { download, fmtBytes, safeName } from '../../../export/run';
 import { useStore } from '../../../state/store';
@@ -13,8 +13,7 @@ import { Setting } from '../../../ui/level/Setting';
 import type { CardPose } from '../../../ui/pages/card3d/cardView';
 import { anglesOf } from '../camera';
 import { deviceOf } from '../device';
-import { aboutTime, another, anotherShot, chooseAngle, chooseCalendar, chooseFraming, choosePerson, choosePose, chooseQuality, chooseShadow, chooseShape, chooseThings, chooseWall, giveUp, guessMs, leavePhoto, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, tryAgain, unframe, usePhoto, type QualityId, type Shape } from '../job';
-import type { PersonKind } from '../person/pose';
+import { aboutTime, another, anotherShot, chooseAngle, chooseCalendar, chooseFraming, choosePerson, choosePose, chooseQuality, chooseShadow, chooseShape, chooseSoftness, chooseThings, chooseWall, giveUp, guessMs, leavePhoto, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, tryAgain, unframe, usePhoto, type QualityId, type Shape } from '../job';
 import { Frame, Picture } from './Frame';
 import { RealPanel } from '../redraw/RealPanel';
 import { shownPicture, useReal } from '../redraw/real';
@@ -33,17 +32,18 @@ async function toBlob(px: PixelImage, type: 'image/jpeg' | 'image/png', quality 
   return c.convertToBlob({ type, quality });
 }
 
-const PEOPLE: { value: PersonKind; label: string; hint: string }[] = [
-  { value: 'none', label: 'Nobody', hint: 'The camera alone: no shadow of anybody' },
-  { value: 'hands', label: 'Camera and hands', hint: 'Two hands hold it; their shadow can fall on the card' },
-  { value: 'whole', label: 'A whole person', hint: 'Head, shoulders and arms as well' },
-];
 const SHAPES: { value: Shape; label: string; hint: string }[] = [
   { value: 'auto', label: 'As the card', hint: 'Upright for an upright card, lying for a wide one' },
   { value: 'upright', label: 'Upright', hint: 'Three wide, four high' },
   { value: 'lying', label: 'Lying', hint: 'Four wide, three high' },
   { value: 'square', label: 'Square', hint: 'As wide as high' },
 ];
+
+/** The lens, as on a phone. (Each step to the right is so many times as large as the one before.) */
+function Zoom() {
+  const framing = usePhoto((s) => s.framing), [low, high] = LIMITS.zoom.map(Math.log2);
+  return <Slider label="Zoom" fx="size" min={low} max={high} step={0.01} value={Math.log2(framing.zoom)} defaultValue={0} mark={0} format={(v) => `${(2 ** v).toFixed(1)}×`} onChange={(v) => chooseFraming(zoomed(framing, 2 ** v))} />;
+}
 
 /** The sliders that frame it, for keys and fingers: the same as dragging the picture. */
 function FineFraming() {
@@ -55,7 +55,7 @@ function FineFraming() {
       <summary>Fine-tune the view</summary>
       <Slider label="Round to the right" fx="rotation" min={-180} max={180} step={1} value={framing.turn} defaultValue={0} mark={0} format={degrees} onChange={set('turn')} />
       <Slider label="From higher up" fx="distance" min={-45} max={70} step={1} value={framing.high} defaultValue={0} mark={0} format={degrees} onChange={set('high')} />
-      <Slider label="Nearer" fx="size" min={0.55} max={2.4} step={0.01} value={framing.near} defaultValue={1} mark={1} format={(v) => `${v.toFixed(2)}×`} onChange={set('near')} />
+      <Slider label="Camera nearer" fx="size" min={0.55} max={2.4} step={0.01} value={framing.near} defaultValue={1} mark={1} format={(v) => `${v.toFixed(2)}×`} onChange={set('near')} />
       <Slider label="Camera tipped to the right" fx="wonkiness" min={-20} max={20} step={0.5} value={framing.roll} defaultValue={0} mark={0} format={degrees} onChange={set('roll')} />
       <Slider label="Card further right" fx="length" min={-0.35} max={0.35} step={0.01} value={framing.x} defaultValue={0} mark={0} format={percent} onChange={set('x')} />
       <Slider label="Card further up" fx="width" min={-0.35} max={0.35} step={0.01} value={framing.y} defaultValue={0} mark={0} format={percent} onChange={set('y')} />
@@ -227,7 +227,8 @@ export default function PhotoDialog() {
                   <p className="pk-dlg-hint">{angle.about}.</p>
                   {!angle.clean && (
                     <>
-                      <p className="pk-dlg-hint">Drag the picture to look from another side, scroll or pinch to come nearer, and hold Shift while dragging to move the card.</p>
+                      <p className="pk-dlg-hint">Drag the picture to look from another side, scroll or pinch to zoom, and hold Shift while dragging to move the card.</p>
+                      <Zoom />
                       {framedNow && (
                         <div className="photo-shots">
                           <Button size="sm" onClick={unframe}>
@@ -253,12 +254,12 @@ export default function PhotoDialog() {
                 </Setting>
                 {!angle.clean && (
                   <Setting level="simple">
-                    <div className="pk-field-label pk-np-label">Who is taking it?</div>
-                    <ChoiceChips<PersonKind> ariaLabel="Who is taking it?" value={job.person} onChange={choosePerson} columns={3} options={PEOPLE} />
+                    <Toggle label="Shadow of a hand with a phone" checked={job.person !== 'none'} onChange={(on) => choosePerson(on ? 'phone' : 'none')} />
                     {job.person !== 'none' && (
                       <>
                         <Slider label="Shadow on the card" fx="strength" min={0} max={1} step={0.05} value={job.shadow} defaultValue={0.5} format={(v) => (v < 0.01 ? 'none' : `${Math.round(v * 100)} %`)} ends={['None', 'Much']} onChange={(v) => usePhoto.setState({ shadow: v })} onCommit={chooseShadow} />
-                        <p className="pk-dlg-hint">The light comes from behind whoever holds the camera, so that hand and phone, or head and shoulders, shade part of the card.</p>
+                        <Slider label="Softness" fx="softness" min={0} max={1} step={0.05} value={job.softness} defaultValue={0.5} format={(v) => `${Math.round(v * 100)} %`} ends={['Clear edge', 'Very soft']} onChange={(v) => usePhoto.setState({ softness: v })} onCommit={chooseSoftness} />
+                        <p className="pk-dlg-hint">As if somebody took it with a phone in one hand. It works with every camera you choose for the look.</p>
                       </>
                     )}
                   </Setting>

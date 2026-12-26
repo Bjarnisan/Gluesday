@@ -60,6 +60,21 @@ describe('wrinkles as folds', () => {
     expect(resolveLook(old, { ...layer, look: { paper: { folds: 1 as const, wrinkle: 0.4 } } }).paper.folds).toBe(1);
   });
 
+  it('are fewer on a new card where nobody has crumpled: a card saved before keeps its wrinkles, and a set slider is left as it is', async () => {
+    const p = createProject();
+    const layer = (skill: number, wrinkle?: number) => ({ id: 'l1', kind: 'shape' as const, look: { cut: { skill }, ...(wrinkle === undefined ? {} : { paper: { wrinkle } }) }, seed: 3 });
+    const bytes = await packProject(p, []);
+    expect(unpackProject(bytes).project.easedAs).toBe(1);
+    const files = unzipSync(bytes), json = JSON.parse(strFromU8(files[PROJECT_JSON])) as Record<string, unknown>;
+    delete json.easedAs;
+    const old = unpackProject(zipSync({ ...files, [PROJECT_JSON]: strToU8(JSON.stringify(json)) })).project;
+    expect(old.easedAs).toBeUndefined();
+    const w = (of: typeof p, skill: number, set?: number) => resolveLook(of, layer(skill, set)).paper.wrinkle;
+    expect([0, 0.25, 0.5, 0.75, 1].map((s) => w(old, s))).toEqual([0.34, 0.2, 0.06, 0.02, 0]);
+    expect([0, 0.25, 0.5, 0.75, 1].map((s) => w(p, s))).toEqual([0.14, 0.07, 0.02, 0, 0]);
+    expect(w(p, 0, 0.8)).toBe(0.8);
+  });
+
   it('leave the cut and the corners alone when gentle, and move them only a little when crumpled', () => {
     const sheet = (wrinkle: number, n: number) => sheetFolds('printer', { folds: 1, wrinkle }, [n * 31, n * 17], 148, 210, [74, -105], 0, FLAT)!;
     expect(ragMm(sheet(0.3, 1).slope)).toBe(0);

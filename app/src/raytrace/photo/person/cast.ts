@@ -1,10 +1,10 @@
 /**
- * Where the light has to come from for the person's shadow to lie on the card: who takes a photo with their shadow in it stands between the
- * window or lamp and the card. So the lamps are not made darker: they are turned round the card (as if the table had been turned in the room),
- * the main one hung higher or lower, and it is as far off as it looks small from a card that somebody photographs from a hand away, so that a
- * finger's shadow has an edge. A shadow is known by its outline (LESSONS 3.1): of all places a lamp can hang, the one is taken from which the
- * outline of the thing held, the fingers and a head falls in the picture, seen from their broad side, coming in from where the photographer
- * stands, with as much of the card shaded as is asked for. Pure.
+ * Where the light has to come from for the shadow of hand and phone to lie on the card: who takes a photo with their shadow in it is between the
+ * window or lamp and the card. So the lamps are not made darker: they are turned round the card (as if the table had been turned in the room)
+ * and the main one hung higher or lower. A shadow is known by its outline (LESSONS 3.1): of all places a lamp can hang, the one is taken from
+ * which the outline of the phone and the fingers falls in the picture, seen from their broad side, coming in from where the photographer stands,
+ * with as much of the card shaded as is asked for. And it is soft (the owner, 26 Dec: nobody spends a long time on a card and then ruins its
+ * photo with a harsh shadow): the lamp is as large as still leaves a phone and a hand to be told. Pure.
  */
 import { luminance, type RtCamera, type RtLight, type V3 } from '../../scene';
 import { seenAt } from '../framing';
@@ -15,15 +15,22 @@ import { add, dot, mul } from '../places/shapes';
 import { unit } from '../things/mesh';
 import { meshOf, type Person } from './pose';
 
-/** What one knows a photographer's shadow by: the thing held and the fingers round it, and a head on its shoulders. An arm alone is a dark bar. */
-const HELD = /phone|camera|finder|screen|lens|finger|palm|ball|web/, HEAD = /head|hair|nape|neck|ear|chest/, ARMS = /forearm|sleeve|arm/;
+/** What one knows it by: the phone and the fingers round it. An arm alone is a dark bar. */
+const HELD = /phone|screen|finger|palm|ball|web/, ARMS = /arm|sleeve/;
 
 /** With the control all the way right, so much of the main light is taken from the card, averaged over all of it. */
 export const MOST_COVERED = 0.5;
 /** Never more, or the card is not to be seen. */
 const TOO_MUCH = 0.62;
-/** How large the main lamp is at most, as half of the angle it is seen under, degrees: the shadow of a hand a few hands off then has a shape. */
-const SMALL: Partial<Record<string, number>> = { window: 0.9, softbox: 1.8, lamp: 0.9, fire: 2.4, fairy: 2.4, candle: 0.9 };
+/**
+ * How soft it is, 0 (an edge) to 1 (a breath of grey): how large the main lamp is, as half of the angle it is seen under, degrees; and how much of its
+ * light comes from there. The rest comes from the same side but from all round hand and phone, as from a wide window: so the shadow is never deep.
+ */
+export const softOf = (softness: number): { half: number; firm: number } => { const s = Math.min(1, Math.max(0, softness)); return { half: 0.35 * 7 ** s, firm: 0.7 - 0.3 * s }; };
+/** Half of the angle the rest of the light is seen under. */
+const WIDE = 14;
+/** The lamp is at least so far off, mm: from nearer the shadow of a phone is twice a phone, and only a piece of it finds room on the card. */
+const FAR = 2500;
 /** How high the main lamp may hang, degrees. A window is never overhead; a lamp on a table seldom. */
 const HEIGHTS: Partial<Record<string, readonly number[]>> = { window: [22, 30, 38, 46, 54, 64, 70, 75], softbox: [30, 42, 54, 66, 76], lamp: [28, 38, 50, 62, 74], sun: [25, 35, 45, 55, 65, 72], candle: [18, 26, 34, 44], fire: [18, 26, 34, 44], fairy: [30, 45, 60] };
 /** Where less than this of the outline can be had (a card that stands), no shape is tried for: the shadow is made weaker and left soft. */
@@ -48,16 +55,12 @@ export function covered(face: Face, centre: V3, u: V3, v: V3, by: readonly Block
   return hidden / (spots.length * on.length);
 }
 
-/** The points that draw the outline: round the edge of what is held and the finger joints; of a head, the sides of its rings (the shoulders are wider than any picture of a card). */
-export function outlineOf(p: Person): { held: V3[]; head: V3[] } {
-  const held: V3[] = [], head: V3[] = [];
-  const slab = p.slabs[0];
+/** The points that draw the outline: round the edge of the phone, and the finger joints. */
+export function outlineOf(p: Person): V3[] {
+  const held: V3[] = [], slab = p.slabs[0];
   for (const [i, j] of [[-1, -1], [-1, -0.5], [-1, 0], [-1, 0.5], [-1, 1], [-0.5, 1], [0, 1], [0.5, 1], [1, 1], [1, 0.5], [1, 0], [1, -0.5], [1, -1], [0.5, -1], [0, -1], [-0.5, -1]]) held.push(add(add(slab.c, slab.x, i), slab.y, j));
-  for (const l of p.lofts) {
-    if (/finger/.test(l.name)) for (const k of [0.45, 0.7, 0.9]) held.push(l.rings[Math.floor(k * (l.rings.length - 1))].c);
-    else if (l.name === 'head' || l.name === 'hair') for (let k = 2; k < l.rings.length - 2; k++) head.push(add(l.rings[k].c, l.rings[k].a, 1), add(l.rings[k].c, l.rings[k].a, -1));
-  }
-  return { held, head };
+  for (const l of p.lofts) if (/finger/.test(l.name)) for (const k of [0.45, 0.7, 0.9]) held.push(l.rings[Math.floor(k * (l.rings.length - 1))].c);
+  return held;
 }
 
 /** A lamp at `dir` (unit, from `mid`), `far` off, half as wide and half as high as given; `upright`: a window or a fire, in its wall. */
@@ -81,20 +84,21 @@ export interface Cast {
 
 /**
  * Moves the lamps of `p` (in place) so that `amount` (0..1) of the person's shadow lies on `face`. `back`: the way to a wall or a sweep behind
- * the card; no lamp goes there. `seen`: the camera: of a card that is not wholly in the picture it is what is seen that counts.
+ * the card; no lamp goes there. `softness`: softOf. `seen`: the camera: of a card that is not wholly in the picture it is what is seen that counts.
  */
-export function cast(p: Placed, face: Face, amount: number, person: Person, back?: V3 | null, seen?: RtCamera): Cast {
+export function cast(p: Placed, face: Face, amount: number, person: Person, back?: V3 | null, seen?: RtCamera, softness = 0.5): Cast {
+  const soft = softOf(softness), { half } = soft;
   const i = p.lamps.findIndex((l) => !l.flash), lamp = i < 0 ? null : p.lamps[i], sun = lamp ? null : p.suns[0];
   if (!lamp && !sun) return { turn: 0, covered: 0, outline: 0 };
   const kind = sun ? 'sun' : p.key?.kind ?? 'window', { mid, n } = face, by = inTheWay(person);
   const inView = (s: V3): boolean => { const q = seen && seenAt(seen, s); return !seen || (!!q && Math.abs(q[0]) < 0.94 && Math.abs(q[1]) < 0.94); };
   const all = spotsOf(face), shown = all.filter(inView), spots = shown.length >= 8 ? shown : all;
-  const way = lamp ? add(lamp.center, mid, -1) : sun!.direction, far = lamp ? Math.hypot(...way) : 1, to = unit(way);
+  const way = lamp ? add(lamp.center, mid, -1) : sun!.direction, near = lamp ? Math.hypot(...way) : 1, far = lamp && amount > 0 ? Math.max(near, FAR) : near, to = unit(way);
   const az0 = Math.atan2(to[1], to[0]), el0 = Math.asin(Math.min(1, Math.max(0.05, to[2])));
   const wide = lamp ? Math.hypot(...lamp.u) : 0, tall = lamp ? Math.hypot(...lamp.v) : 0, upright = !!lamp && Math.abs(lamp.dir[2]) < 0.01 && el0 > 0.05;
-  const held = inTheWay(person, HELD), headOf = person.head ? inTheWay(person, HEAD) : null, arms = inTheWay(person, ARMS), outline = outlineOf(person);
+  const held = inTheWay(person, HELD), arms = inTheWay(person, ARMS), outline = outlineOf(person);
   // (where they stand, seen from the card, along the table)
-  const stands = add(add(person.shoulders[0], person.shoulders[1], 1), mid, -2), mine = unit([stands[0], stands[1], 0]);
+  const stands = add(person.stands, mid, -1), mine = unit([stands[0], stands[1], 0]);
   const xx = dot(face.x, face.x), yy = dot(face.y, face.y), slab = person.slabs[0], broad = unit(slab.z);
   /** How much of these points throws its shadow where the picture has something to show it on: the card, or less clearly the table round it. */
   const drawn = (points: readonly V3[], from: V3): number => {
@@ -113,27 +117,23 @@ export function cast(p: Placed, face: Face, amount: number, person: Person, back
     return sum / points.length;
   };
   const search = (target: number, small: boolean): { score: number; az: number; el: number; covered: number; outline: number; k: number } => {
-    // (as large as it was, but no larger than leaves a shape to a shadow)
-    const most = Math.tan(((SMALL[kind] ?? 5) * Math.PI) / 180) * far, k = lamp && small ? Math.min(1, most / Math.max(wide, 1)) : 1;
+    const k = lamp && small ? (Math.tan((half * Math.PI) / 180) * far) / Math.max(wide, 1) : 1;
     let best = { score: Infinity, az: az0, el: el0, covered: 0, outline: 0, k };
-    // (a head is large and close behind the lens: where only its edge reaches the card is a narrow band of heights)
-    for (const deg of [(el0 * 180) / Math.PI, ...(HEIGHTS[kind] ?? HEIGHTS.window!), ...(person.head && kind !== 'candle' && kind !== 'fire' ? [50, 51, 52, 53, 54, 55, 56, 57, 58, 60] : [])]) {
+    for (const deg of [(el0 * 180) / Math.PI, ...(HEIGHTS[kind] ?? HEIGHTS.window!)]) {
       const el = (Math.max(15, Math.min(78, deg)) * Math.PI) / 180;
       for (let step = 0; step < 36; step++) {
         const turn = ((step <= 18 ? step : step - 36) * Math.PI) / 18, az = az0 + turn, dir: V3 = [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)];
         if (back && dot(dir, back) > 0.05) continue;
         if (dot(dir, n) < 0.25) continue; // (the card would be in its own shade)
-        // (a head and shoulders come from straight behind where they stand: from the side they are only a wall of dark)
-        const aside = person.head ? 1.5 * Math.acos(Math.min(1, Math.max(-1, Math.cos(az) * mine[0] + Math.sin(az) * mine[1]))) : 0;
         // (never from the far side: a shadow of whoever takes it comes from where they are)
         if (target > 0 && Math.cos(az) * mine[0] + Math.sin(az) * mine[1] < 0.15) continue;
         // (else as little changed as may be; a high lamp throws a short, crisp shadow. With no shape to be had, the lamp keeps its height: the table
         // round a card that stands stays as light as it was)
-        let score = (target > 0 ? aside : 0) + 0.03 * (Math.abs(turn) / Math.PI) + (small ? 0.02 : 0.4) * Math.abs(el - el0) + 0.08 * Math.max(0, 1 - el);
+        let score = 0.03 * (Math.abs(turn) / Math.PI) + (small ? 0.02 : 0.4) * Math.abs(el - el0) + 0.08 * Math.max(0, 1 - el);
         const from = add(mid, dir, lamp ? far : 1e5);
         let shape = 0;
         if (target > 0) {
-          shape = shapeFrom(from);
+          shape = drawn(outline, from);
           score += 1.1 * (1 - shape) + 0.3 * Math.max(0, 0.75 - Math.abs(dot(unit(add(from, slab.c, -1)), broad)));
         }
         if (score >= best.score) continue;
@@ -143,33 +143,47 @@ export function cast(p: Placed, face: Face, amount: number, person: Person, back
         score += 1.5 * Math.abs(c - target) + 1.5 * Math.max(0, 0.6 * target - c);
         if (score >= best.score) continue;
         // (of that, a good part is to be what one knows it by, and little of it bare arm)
-        if (target > 0) score += (headOf ? 0.8 * Math.max(0, 0.8 * target - covered(face, at.center, at.u, at.v, headOf, spots)) : 1.6 * Math.max(0, 0.75 * target - covered(face, at.center, at.u, at.v, held, spots))) + 0.7 * Math.max(0, covered(face, at.center, at.u, at.v, arms, spots) - 0.3 * target);
+        if (target > 0) score += 1.6 * Math.max(0, 0.75 * target - covered(face, at.center, at.u, at.v, held, spots)) + 0.7 * Math.max(0, covered(face, at.center, at.u, at.v, arms, spots) - 0.3 * target);
         if (score < best.score) best = { score, az, el, covered: c, outline: shape, k };
       }
     }
     return best;
   };
-  const shapeFrom = (from: V3): number => (person.head ? 0.3 * drawn(outline.held, from) + 0.7 * drawn(outline.head, from) : drawn(outline.held, from));
-  // (head and shoulders are wider than a picture of a card: they take more of it than two hands do)
-  const target = Math.min(MOST_COVERED, (person.head ? 1.5 : 1) * MOST_COVERED * Math.min(1, Math.max(0, amount)));
+  const target = MOST_COVERED * Math.min(1, Math.max(0, amount));
   // (and never so much over what was asked for that the card is not to be seen)
-  const ceiling = Math.min(TOO_MUCH, MOST_COVERED * Math.min(1, Math.max(0, amount)) + 0.18);
+  const ceiling = Math.min(TOO_MUCH, target + 0.18);
   let best = search(target, true);
   // no shape to be had: less of it, and soft, not a band across the picture
   if (target > 0 && best.outline < KNOWN && Math.abs(n[2]) < 0.7) best = search(0.45 * target, false);
   if (best.score === Infinity) return { turn: 0, covered: 0, outline: 0 };
   const turn = best.az - az0, dir: V3 = [Math.cos(best.el) * Math.cos(best.az), Math.cos(best.el) * Math.sin(best.az), Math.sin(best.el)];
-  // the light on the card stays what it was: the smaller lamp shines the harder
+  // the light on the card stays what it was: a smaller lamp shines the harder
   const before = lamp ? seenOf(lamp, mid, [], n, 24) : 0;
   turned(p, mid, turn);
+  const firm = target > 0 ? soft.firm : 1, open = Math.tan((WIDE * Math.PI) / 180);
+  /** The rest of the light: `flat` of it on the card, of the colour `of`. */
+  const round = (away: number, width: number, height: number, standing: boolean, of: V3, flat: number, like: Partial<RtLight> = {}): void => {
+    const l = { ...like, ...lampAt(mid, dir, away, width, height, standing), radiance: of } as RtLight, all = seenOf(l, mid, [], n, 24);
+    if (all > 1e-12) p.lamps.push({ ...l, radiance: mul(of, flat / all) });
+  };
   if (lamp) {
     Object.assign(lamp, lampAt(mid, dir, far, wide * best.k, tall * best.k, upright));
     const after = seenOf(lamp, mid, [], n, 24);
     if (after > 1e-12 && before > 1e-12) lamp.radiance = mul(lamp.radiance, before / after);
+    if (firm < 1) {
+      const w = Math.max(wide, open * near);
+      round(near, w, w * Math.min(1.5, tall / Math.max(wide, 1e-6)), upright, lamp.radiance, (1 - firm) * after, lamp);
+      lamp.radiance = mul(lamp.radiance, firm);
+    }
   } else if (sun) {
     const y = luminance(sun.color), strength = (sun.color.map((x) => x) as V3);
     sun.color = y > 0 ? mul(strength, Math.max(0.2, dot(to, n)) / Math.max(0.2, dot(dir, n))) : strength;
     sun.direction = dir;
+    if (firm < 1) {
+      round(1500, open * 1500, open * 1500, false, sun.color, 1 - firm);
+      sun.color = mul(sun.color, firm);
+    }
+    if (target > 0) sun.radius = Math.max(sun.radius, Math.sin((half * Math.PI) / 180));
   }
   return { turn, covered: best.covered, outline: best.outline };
 }

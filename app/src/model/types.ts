@@ -387,7 +387,7 @@ export interface TextLayer extends LayerBase {
   /** Optional backing behind each letter. 'font' = whatever the font prefers. */
   backing: 'font' | 'none' | 'chip' | 'outline';
   /** Written by hand instead of cut from paper (fonts/handwriting). Absent = cut-out letters. v: version seam. */
-  written?: { v: 1; tool: import('../build/marks/types').MarkTool; strokes?: import('../build/drawing').StoredStroke[] };
+  written?: { v: 1; tool: import('../build/marks/types').MarkTool; strokes?: import('../build/drawing').StoredStroke[]; e?: 2 };
   /** Colour of backing chips/outlines (null = font decides / per-letter random). */
   backingColor: RGB | null;
 }
@@ -1181,6 +1181,10 @@ export interface Project {
   edgeSeen?: 1;
   /** A card made since wrinkles are folds (sheet/folds.ts): every paper on it has them. Absent = only a paper that says so itself. */
   foldedAs?: 1;
+  /** A card made since a piece nobody has crumpled is wrinkled less at the low skills (model/materials.ts wrinkleEased). Absent = as before. */
+  easedAs?: 1;
+  /** A card made since the fold of an opened card is a soft valley with only a faint worn trace (raytrace/shape/foldMark.ts). Absent = its fold looks as it did. */
+  softFold?: 1;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */

@@ -50,12 +50,51 @@ def _snapshot(spec: ModelSpec, local_only: bool) -> Path:
 _local: dict[str, Path] = {}
 
 
+def _unzipped(spec: ModelSpec) -> Path:
+    return MODELS_DIR / "zip" / spec.key
+
+
+def _fetch_zip(spec: ModelSpec) -> Path:
+    """Downloads a zip model, checks its SHA-256 and unpacks only the files in `allow` (nothing else, no other paths)."""
+    import hashlib
+    import shutil
+    import urllib.request
+    import zipfile
+
+    out = _unzipped(spec)
+    out.mkdir(parents=True, exist_ok=True)
+    tmp = out / "download.part"
+    h = hashlib.sha256()
+    with urllib.request.urlopen(spec.url, timeout=60) as r, open(tmp, "wb") as f:
+        while chunk := r.read(1 << 20):
+            h.update(chunk)
+            f.write(chunk)
+    try:
+        if h.hexdigest() != spec.sha256:
+            raise RuntimeError(f"{spec.url} is not the file that was checked (SHA-256 {h.hexdigest()})")
+        with zipfile.ZipFile(tmp) as z:
+            names = {n.split("/", 1)[1]: n for n in z.namelist() if "/" in n}  # (the files sit in one top folder)
+            for rel in spec.allow:
+                (out / rel).parent.mkdir(parents=True, exist_ok=True)
+                with z.open(names[rel]) as src, open(out / rel, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return out
+
+
 def local_path(key: str) -> Path | None:
     if key in _local:
         return _local[key]
     spec = MODELS[key]
     if not _marker(spec).exists():
         return None
+    if spec.url:
+        p = _unzipped(spec)
+        if not all((p / rel).is_file() for rel in spec.allow):
+            return None
+        _local[key] = p
+        return p
     try:
         p = _snapshot(spec, local_only=True)
     except Exception:
@@ -70,6 +109,8 @@ def is_downloaded(key: str) -> bool:
 
 # Without a CUDA graphics card the small models answer about 6x (SAM) and 3x (BiRefNet) sooner, nearly as well.
 SMALL = {"sam2": "sam2_tiny", "birefnet": "birefnet_lite"}
+# ... and these come with them there
+SMALL_EXTRA = {"sam2": ("sam2_q8",)}
 
 
 @functools.lru_cache(maxsize=1)
@@ -84,8 +125,13 @@ def small_models() -> bool:
 
 
 def wanted(key: str) -> str:
-    """The model this computer should have for a registry key (what download_models fetches)."""
+    """The model this computer should load for a registry key."""
     return SMALL.get(key, key) if small_models() else key
+
+
+def wanted_all(key: str) -> list[str]:
+    """What download_models fetches for a registry key on this computer: the model, and its helpers without CUDA."""
+    return [wanted(key), *(SMALL_EXTRA.get(key, ()) if small_models() else ())]
 
 
 def pick(key: str) -> str:
@@ -101,7 +147,7 @@ def download(key: str) -> Path:
     """Downloads (or completes) a model snapshot and writes the completion marker."""
     spec = MODELS[key]
     try:
-        path = _snapshot(spec, local_only=False)
+        path = _fetch_zip(spec) if spec.url else _snapshot(spec, local_only=False)
     except Exception as e:  # GatedRepoError etc.
         name = type(e).__name__
         if "Gated" in name or "401" in str(e) or "403" in str(e):

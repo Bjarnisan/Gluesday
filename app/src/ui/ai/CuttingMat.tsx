@@ -18,7 +18,7 @@ import { SHELF_PAPERS, getPaperType } from '../../model/papers';
 import { resolveLook } from '../../model/look';
 import { pxPerMm } from '../../model/units';
 import { randomSeed } from '../../util/random';
-import { getAssetMeta } from '../../assets/assetStore';
+import { getAssetMeta, type MaskData } from '../../assets/assetStore';
 import {
   AI_OFFLINE_MESSAGE,
   AiError as AiErrorClass,
@@ -28,10 +28,13 @@ import {
   matting,
   modelAvailable,
   modelWarming,
+  segment,
   segmentImage,
   segmentPrepare,
+  segmentRefined,
   segmentSupportsText,
   type AiError,
+  type PreparedImage,
 } from '../../ai/client';
 import { getAiStatus, refreshAiStatus } from '../../ai/status';
 import { magicWandAsync, primeWand, releaseWand } from '../../ai/wand';
@@ -50,7 +53,7 @@ import {
   type CombineMode,
   type Pt,
 } from '../../ai/maskOps';
-import { MatDoc } from './mat/MatDoc';
+import { MatDoc, type AiSession } from './mat/MatDoc';
 import { MatCanvas, type MatCanvasHandle, type MatTool, type Mods, type TintId } from './mat/MatCanvas';
 import { MatBackdrop } from './mat/MatBackdrop';
 import { computeCutPreview, type CutPreview } from './mat/cutPreview';
@@ -307,6 +310,9 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
 
   // warm up the AI on this picture (encodes embeddings so the first click is quick)
   useEffect(() => {
+    prepRef.current = null;
+    setRefinedReady(false);
+    setHoverMask(null);
     if (!doc || !segOk) return;
     let live = true;
     setPrepState('preparing');
@@ -314,9 +320,21 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
       .workingBlob()
       .then((b) => segmentPrepare(b, { cacheKey: doc.aiCacheKey }))
       .then(
-        () => {
+        (prep) => {
           if (!live) return;
           setPrepState('ready');
+          prepRef.current = prep;
+          setRefinedReady(!prep.refining);
+          // a quick first look (8-bit SAM): when the real one has followed, what is selected by then is asked again
+          if (prep.refining)
+            void segmentRefined(prep.image_id).then(
+              (ok) => {
+                if (!live) return;
+                setRefinedReady(true);
+                if (ok) refineRef.current();
+              },
+              () => live && setRefinedReady(true),
+            );
           // the subject hint for the first click, fetched now (it takes ~10 s on a processor): a small SAM often ranks
           // the whole thing below one of its parts, and the hint is what picks the whole
           if (mattingOk) doc.subjectPrior(() => fetchSubjectMatte(doc)).catch(() => null);
@@ -392,7 +410,19 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
   const aiUnavailableMsg = () =>
     ai.state === 'online' ? `AI selection isn't available: ${ai.health?.models?.segment?.note ?? 'the segmentation model is not installed.'}` : AI_OFFLINE_MESSAGE;
 
-  const runSegment = useCallback(async () => {
+  /** The outline the AI chose by itself for a session (a better look may replace it; one the user chose stays). */
+  const autoPick = useRef<{ s: AiSession; chosen: number } | null>(null);
+  /** The photo as the AI studied it, and whether its better look is there (the hover preview waits for it). */
+  const prepRef = useRef<PreparedImage | null>(null);
+  const [refinedReady, setRefinedReady] = useState(false);
+  const [hoverMask, setHoverMask] = useState<MaskData | null>(null);
+  const hov = useRef({ timer: 0, busy: false, next: null as { x: number; y: number } | null, took: [] as number[], off: false, seq: 0 });
+  const hoverEnv = useRef({ doc, tool, aiBusy, refinedReady });
+  hoverEnv.current = { doc, tool, aiBusy, refinedReady };
+  /** The subject hint is still on its way for the selection showing (it may then pick the whole thing): the chip says so. */
+  const [hintWait, setHintWait] = useState(false);
+  /** quiet: asking again after the photo's quick first look, with no busy note, error or undo of the user's click. */
+  const runSegment = useCallback(async (quiet = false) => {
     if (!doc) return;
     const s = doc.session;
     if (!s) return;
@@ -400,12 +430,12 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     const cold = modelWarming(getAiStatus().health, 'segment');
-    setAiBusy(cold ? WARMING_MSG : s.text ? `Looking for “${s.text}”…` : prepState === 'ready' ? 'Selecting…' : 'The AI is looking at your photo…');
+    if (!quiet) setAiBusy(cold ? WARMING_MSG : s.text ? `Looking for “${s.text}”…` : prepState === 'ready' ? 'Selecting…' : 'The AI is looking at your photo…');
     // a click normally answers in ~0.1-0.3 s: if it doesn't, say why instead of looking stuck
     const slow = setTimeout(() => {
-      if (abortRef.current === ctrl) setAiBusy(slowMsg(cold || modelWarming(getAiStatus().health, 'segment')));
+      if (abortRef.current === ctrl && !quiet) setAiBusy(slowMsg(cold || modelWarming(getAiStatus().health, 'segment')));
     }, 2500);
-    setAiError(null);
+    if (!quiet) setAiError(null);
     try {
       const single = s.points.length === 1 && !s.box && !s.text;
       // For a lone "this one" click, also fetch the salient-subject matte (once per photo) so the
@@ -438,24 +468,31 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
       const cands = masks.map((m) => m.data);
       const scores = r.scores.slice(0, limit);
       let chosen = 0;
+      let prior: Awaited<typeof priorP> = null;
       if (single && cands.length > 1 && !isUnion) {
         // don't hold the selection up for long if the matte is slow (first load)
-        const prior = wantPrior ? await Promise.race([priorP, new Promise<null>((res) => setTimeout(() => res(null), 4000))]) : null;
+        prior = wantPrior ? await Promise.race([priorP, new Promise<null>((res) => setTimeout(() => res(null), 4000))]) : null;
         if (ctrl.signal.aborted || doc.session !== s) return;
         chosen = pickBesideKept(cands, scores, prior, doc.items, doc.W, doc.H, s.points[0].x, s.points[0].y);
-        if (wantPrior && !prior) {
-          // the hint came too late: when it is there, pick again, unless the user chose an outline or clicked on since
-          const auto = chosen;
-          void priorP.then((late) => {
-            if (!late || doc.session !== s || s.chosen !== auto || s.points.length !== 1) return;
-            const again = pickBesideKept(cands, scores, late, doc.items, doc.W, doc.H, s.points[0].x, s.points[0].y);
-            if (again !== auto) doc.choose(again);
-          });
-        }
       }
       doc.setCandidates(cands, scores, chosen, { union: isUnion, labels: r.labels });
+      const mine = { s, chosen };
+      autoPick.current = mine;
+      setHintWait(false);
+      if (single && cands.length > 1 && !isUnion && wantPrior && !prior) {
+        // the hint came too late: when it is there, pick again among THESE outlines, unless the user chose an outline,
+        // clicked on, or a better look asked again since (autoPick is then another answer's)
+        setHintWait(true);
+        void priorP.then((late) => {
+          if (autoPick.current === mine) setHintWait(false);
+          if (!late || autoPick.current !== mine || doc.session !== s || s.chosen !== mine.chosen || s.points.length !== 1) return;
+          const again = pickBesideKept(cands, scores, late, doc.items, doc.W, doc.H, s.points[0].x, s.points[0].y);
+          if (again !== mine.chosen) doc.choose(again);
+          autoPick.current = { s, chosen: again };
+        });
+      }
     } catch (e) {
-      if (isAbort(e)) return;
+      if (isAbort(e) || quiet) return;
       setAiError(errorMessage(e));
       if (doc.session === s) doc.revertCheckpoint();
       if ((e as AiError).kind === 'offline') void refreshAiStatus();
@@ -463,11 +500,20 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
       clearTimeout(slow);
       if (abortRef.current === ctrl) {
         abortRef.current = null;
-        setAiBusy(null);
+        if (!quiet) setAiBusy(null);
       }
       if (cold) void refreshAiStatus(); // the chip leaves its "warming up" state
     }
   }, [doc, prepState, mattingOk]);
+  /** After the quick first look: the AI's own pick is asked again with the better look (not while a request runs, not
+   * when the user picked another outline or the selection was finished meanwhile). */
+  const refineRef = useRef(() => {});
+  refineRef.current = () => {
+    const s = doc?.session;
+    const a = autoPick.current;
+    if (!s || !a || a.s !== s || s.chosen !== a.chosen || abortRef.current || !s.candidates.length || s.picked?.length) return;
+    void runSegment(true);
+  };
 
   /**
    * A click on a part of the selection: ask the AI about that one click alone (the selection going on is left out of it, so
@@ -524,9 +570,68 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
     }
   };
 
+  // --- hover preview: what a click would select, as a light outline while the mouse rests --------------------------------
+  const onHover = (p: { x: number; y: number } | null) => {
+    const h = hov.current;
+    clearTimeout(h.timer);
+    h.next = p;
+    if (!p || h.off) {
+      h.seq++;
+      setHoverMask(null);
+      return;
+    }
+    h.timer = window.setTimeout(() => void askHover(), HOVER_REST_MS);
+  };
+  const askHover = async () => {
+    const h = hov.current, env = hoverEnv.current, p = h.next, prep = prepRef.current, d = env.doc;
+    if (!p || !d || !prep || h.busy || h.off || !env.refinedReady || env.tool !== 'ai' || env.aiBusy || abortRef.current) return;
+    // over the selection a click takes a part away (not a new selection): no outline there
+    if (d.mask.data[Math.floor(p.y) * d.W + Math.floor(p.x)] >= 128) {
+      setHoverMask(null);
+      return;
+    }
+    h.busy = true;
+    h.next = null;
+    const seq = ++h.seq;
+    const t0 = performance.now();
+    try {
+      const fx = prep.width / d.W, fy = prep.height / d.H;
+      const r = await segment({ image_id: prep.image_id, points: [[p.x * fx, p.y * fy]], labels: [1], multimask: true, preview: true }, { timeoutMs: 5000 });
+      const ms = performance.now() - t0;
+      h.took = [...h.took.slice(-2), ms];
+      // the outline must follow the mouse: if the AI is slower than that here, it switches itself off (for this mat)
+      if (h.took.length === 3 && [...h.took].sort((a, b) => a - b)[1] > HOVER_MAX_MS) {
+        h.off = true;
+        setHoverMask(null);
+        return;
+      }
+      if (seq !== h.seq || hoverEnv.current.doc !== d || !r.masks.length) return;
+      const masks = await Promise.all(r.masks.slice(0, 3).map((b) => b64PngToMask(b)));
+      if (seq !== h.seq) return;
+      const { width: w, height: hh } = masks[0];
+      // the same pick as a click (the subject hint and the kept pieces, sampled down to the preview's size)
+      const down = (m: Uint8Array) => {
+        const o = new Uint8Array(w * hh);
+        for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) o[y * w + x] = m[Math.min(d.H - 1, Math.floor(((y + 0.5) * d.H) / hh)) * d.W + Math.min(d.W - 1, Math.floor(((x + 0.5) * d.W) / w))];
+        return o;
+      };
+      const k = w / d.W;
+      const i = pickBesideKept(masks.map((m) => m.data), r.scores.slice(0, 3), d.priorNow ? down(d.priorNow) : null, d.items.map(down), w, hh, p.x * k, p.y * k);
+      setHoverMask(masks[i] ?? masks[0]);
+    } catch {
+      // only a preview: a failed one shows nothing
+    } finally {
+      h.busy = false;
+      if (h.next && !h.off) void askHover();
+    }
+  };
+
   const onAiPoint = useCallback(
     (p: { x: number; y: number; label: 0 | 1 }, mods: Mods) => {
       if (!doc) return;
+      hov.current.seq++;
+      hov.current.next = null;
+      setHoverMask(null);
       if (!segOk) {
         setAiError(aiUnavailableMsg());
         return;
@@ -713,6 +818,8 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
   const keep = () => {
     if (!doc || editLayer) return;
     cancelAi();
+    autoPick.current = null;
+    setHintWait(false);
     if (doc.keepItem()) setNote(`Kept as piece ${doc.items.length}. Now select the next thing, or cut them all out.`);
   };
 
@@ -913,6 +1020,8 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
             onLasso={onLasso}
             onStroke={() => undefined}
             onZoom={setZoomPct}
+            onHover={onHover}
+            hoverMask={tool === 'ai' && !aiBusy ? hoverMask : null}
           />
         ) : (
           <MatBackdrop />
@@ -968,7 +1077,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
 
             {/* floating status chips on the mat */}
             <div className="cm-float cm-float-top" data-level-chrome="note">
-              <AiChip state={ai.state} message={ai.message} prep={prepState} segOk={segOk} warming={modelWarming(ai.health, 'segment')} />
+              <AiChip state={ai.state} message={ai.message} prep={prepState} segOk={segOk} warming={modelWarming(ai.health, 'segment')} looking={hintWait && doc?.session === autoPick.current?.s} />
               {aiBusy && (
                 <span className="cm-chip cm-chip-busy">
                   <Spinner label={aiBusy} />
@@ -1427,7 +1536,12 @@ function isStyleDefault(m: MatLook, s: ReturnType<typeof styleImageLook>): boole
   return m.tool === s.cut.tool && Math.abs(m.skill - s.cut.skill) < 1e-6 && Math.abs(m.marginMm - s.cut.marginMm) < 1e-6 && m.paper === s.paper.type;
 }
 
-function AiChip(props: { state: string; message: string; prep: string; segOk: boolean; warming?: boolean }) {
+/** The mouse rests this long before the hover preview asks the AI. */
+const HOVER_REST_MS = 80;
+/** A hover preview slower than this (median of 3) switches itself off: an outline that lags the mouse misleads. */
+const HOVER_MAX_MS = 150;
+
+function AiChip(props: { state: string; message: string; prep: string; segOk: boolean; warming?: boolean; looking?: boolean }) {
   const { state, prep, segOk } = props;
   let cls = 'is-off', text = 'AI helper offline';
   if (state === 'unknown' || state === 'checking') {
@@ -1441,14 +1555,16 @@ function AiChip(props: { state: string; message: string; prep: string; segOk: bo
     cls = 'is-warn';
     text = 'AI selection unavailable: select by hand';
   } else if (state === 'online') {
-    cls = prep === 'ready' ? 'is-on' : 'is-wait';
+    cls = prep === 'ready' && !props.looking ? 'is-on' : 'is-wait';
     text =
       prep === 'preparing'
         ? props.warming
           ? 'Warming up the AI (first time after start)…'
           : 'AI is studying the photo…'
         : prep === 'ready'
-          ? 'AI ready — click the subject'
+          ? props.looking
+            ? 'AI is looking for the whole thing…'
+            : 'AI ready — click the subject'
           : props.warming
             ? 'AI is warming up…'
             : 'AI helper running';

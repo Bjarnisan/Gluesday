@@ -62,6 +62,8 @@ export function createProject(opts: { name?: string; styleId?: string; presetId?
     burnedAs: 3,
     edgeSeen: 1,
     foldedAs: 1,
+    easedAs: 1,
+    softFold: 1,
     id: newId('p_'),
     name: opts.name ?? DEFAULT_PROJECT_NAME,
     createdAt: now,

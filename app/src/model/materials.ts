@@ -48,6 +48,8 @@ const TABLE = {
   thicknessFactor: [0.82, 0.91, 1, 1, 1],
   evenness: [0.4, 0.7, 1, 1, 1],
   wrinkle: [0.28, 0.14, 0, -0.04, -0.06],
+  // (on a card with the mark easedAs: with real folds (sheet/folds.ts) 0.34 on a piece nobody has crumpled was a piece crumpled all over)
+  wrinkleEased: [0.12, 0.05, 0, -0.04, -0.06],
   aging: [0.1, 0.05, 0, 0, 0],
   showThrough: [0.1, 0.05, 0, 0, 0],
   printFaults: [1, 0.5, 0, 0, 0],
@@ -96,7 +98,7 @@ const LEAST_AMOUNT = 0.5;
  * thickness and show-through. A `readyMade` piece (a sticker) is printed vinyl with its own even film of glue at every level: only
  * how well its edges were rubbed down is the hand's (and a tidier hand leaves less of the style's mess round it). Returns `look` itself when nothing changes, always at `styleSkill`.
  */
-export function applyMaterials(look: PieceLook, skill: number, styleSkill: number, own: LookOverrides = {}, readyMade = false): PieceLook {
+export function applyMaterials(look: PieceLook, skill: number, styleSkill: number, own: LookOverrides = {}, readyMade = false, eased = false): PieceLook {
   if (skill === styleSkill) return look;
   const a = materialsOf(styleSkill);
   const b = materialsOf(skill);
@@ -109,7 +111,7 @@ export function applyMaterials(look: PieceLook, skill: number, styleSkill: numbe
   const messy = og.mess === undefined && glue.type !== 'none';
   if (messy && skill > styleSkill) glue.mess = tidier(glue.mess, skill, styleSkill);
   if (readyMade) return { cut: look.cut, paper, glue };
-  if (op.wrinkle === undefined) paper.wrinkle = step(paper.wrinkle, a.paper.wrinkle, b.paper.wrinkle);
+  if (op.wrinkle === undefined) paper.wrinkle = eased ? step(paper.wrinkle, at(TABLE.wrinkleEased, styleSkill), at(TABLE.wrinkleEased, skill)) : step(paper.wrinkle, a.paper.wrinkle, b.paper.wrinkle);
   if (op.aging === undefined) paper.aging = step(paper.aging, a.paper.aging, b.paper.aging);
   // no stock is better than the type it is sold as: these three only ever go down from the style's own
   if (op.type === undefined) {

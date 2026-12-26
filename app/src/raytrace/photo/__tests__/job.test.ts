@@ -24,7 +24,7 @@ import { createProject } from '../../../model/factory';
 import type { Project } from '../../../model/types';
 import { anglesOf } from '../camera';
 import { UNFRAMED } from '../framing';
-import { another, chooseFraming, choosePerson, chooseShadow, chooseShape, choosePose, giveUp, leavePhoto, openPhoto, putAway, takePhoto, usePhoto } from '../job';
+import { another, chooseFraming, choosePerson, chooseShadow, chooseShape, chooseSoftness, choosePose, giveUp, leavePhoto, openPhoto, putAway, takePhoto, usePhoto } from '../job';
 import { RESTARTED } from '../take';
 
 const shots = h.shots as Shot[], get = usePhoto.getState, last = (): Shot => shots[shots.length - 1];
@@ -135,13 +135,19 @@ describe('what the photo window remembers', () => {
     const store = await opened(null);
     chooseFraming({ ...UNFRAMED, turn: 20 });
     chooseShape('square');
-    choosePerson('whole');
+    choosePerson('phone');
     chooseShadow(0.8);
+    chooseSoftness(0.9);
     const kept = store['gluesday:photo'];
-    usePhoto.setState({ framing: UNFRAMED, shape: 'auto', person: 'none', shadow: 0.5 });
+    usePhoto.setState({ framing: UNFRAMED, shape: 'auto', person: 'none', shadow: 0.5, softness: 0.5 });
     await opened(kept);
-    expect(get()).toMatchObject({ framing: { ...UNFRAMED, turn: 20 }, shape: 'square', person: 'whole', shadow: 0.8 });
-    await opened(JSON.stringify({ framing: 7, shape: 'round', person: 'a dog', shadow: 'x' }));
-    expect(get()).toMatchObject({ framing: UNFRAMED, shape: 'auto', person: 'none', shadow: 0.5 });
+    expect(get()).toMatchObject({ framing: { ...UNFRAMED, turn: 20 }, shape: 'square', person: 'phone', shadow: 0.8, softness: 0.9 });
+    // (chosen while there were two hands and a whole person: the one hand there is now)
+    for (const person of ['hands', 'whole']) {
+      await opened(JSON.stringify({ person }));
+      expect(get().person).toBe('phone');
+    }
+    await opened(JSON.stringify({ framing: 7, shape: 'round', person: 'a dog', shadow: 'x', softness: null }));
+    expect(get()).toMatchObject({ framing: UNFRAMED, shape: 'auto', person: 'none', shadow: 0.5, softness: 0.5 });
   });
 });

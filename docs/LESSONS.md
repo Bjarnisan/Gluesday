@@ -182,6 +182,15 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - Paper does not drape like cloth. It stays stiff, bends one way at a time, and gathers the rest in a narrow line.
 - Corners are a little worn, and not all exactly 90 degrees.
 - A small piece crumpled and flattened again: short ridges that meet in knots and fade out, between faces of very uneven size. Ours had long ruled lines, which read as drawn (3 real photos, by eye).
+- **A shadow of the photographer** (owner, 26 Dec: "can you make the shadow softer?"): soft means light as well as blurred. One larger lamp gave a dark cloud without a shape. What worked: about half of the light from a small lamp far off (it draws the phone and the fingers), the rest from all round. From a lamp near by, the shadow is twice the size of the thing and does not fit on the card.
+- Realistic is not the same as believable: nobody spends a long time on a card and then ruins its photo. Ask what the person who made the card would have put up with (owner, 26 Dec).
+- **Coloured construction paper**: short pale and dark streaks, 1 to 2 mm long and 0.2 to 0.3 mm wide, mostly one way, hardly any clouds (about 6 real photos, fairly sure). Ours had round blotches. The first try overdid the dark ones: they read as scratches. A fibre is soft and only a little darker than its sheet.
+- **The fold of an opened card** is a soft shaded bend without a bright line (1 real card, fairly sure). Ours had a thin bright dotted one: too tight a round, and worn fibres along nearly all of it.
+- **Felt pen**: the edge is nearly smooth, ends and turns are darker, crossings too (1 real card close up, fairly sure). Ours had an edge like a saw. A filling of even parallel stripes reads as printed; real ones overlap and turn (2 real cards).
+- **Pipe cleaners that cross**: the upper one sinks in among the hairs of the lower. Held on the tips of the hairs it threw loose dashes of shadow (1 real card, fairly sure).
+- **White paper by warm light** stays warm in a real photo (247, 242, 228). Ours went bluish when the main light was called a window but had the colour of a lamp: the camera went by the name of the light, not by its colour (1 real card).
+- A piece nobody has crumpled has hardly any folds. On white card a wrinkle above about 0.03 already reads as crumpled in a photo (our own renders, fairly sure).
+- Look at the spot before you chase its number: an "unevenness of white card" of 2.25 was a patch with the edge of a punched hole in it. Clean spots gave 0.3, the same as ours (one real photo).
 - A whole crumpled sheet: a few long straight folds, broad waves, small damage, and never the same pattern twice. Both players of the guessing game picked out our hard crumpled card.
 - A sheet that is being crumpled bends in a few large smooth folds first; the small crinkles come after. Ours did so too, except at the corners: the hands were given too little room there, so the corners were shoved in at once and crinkled while the sheet lay flat (mended on `team/next-big-folds`, 26 Dec). The first comparison with another method used a simplified hand, not the program's own, and made ours look worse than it is: compare with what the program really does.
 - **Crumpled and smoothed out again** (26 Dec; two or three real sheets, by eye): folds all over, in facets of about 2 to 3 cm, with thin bright ridges. The cut edge stays whole and only runs in soft waves; small chips make it look torn. The slow bends of a simulated sheet look like dark patches and have to be taken out. A dense net of fine cracks on coloured print looks like old glaze: only the sharpest ridges crack.
@@ -303,6 +312,7 @@ the relatives in the same round.
 - **The maker cannot judge alone.** After an hour with one picture everybody thinks it looks real. Fresh eyes, or the real thing beside it, every time.
 - **An honest weak point under the picture works.** It gets a useful answer. A hidden one gets a "no".
 - **Praise goes to things that surprise by being true**, not to more effects: a bubble in the glue, a tear that changes side, the cat's legs.
+- Test with the barest card as well as the full one. Drawing on an empty card was wrong with every pen, and nobody saw it because every test card had a cut piece on it, which happened to leave things right (26 Dec).
 
 ### 5.3 From a note to a fix
 
