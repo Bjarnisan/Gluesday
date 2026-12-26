@@ -217,11 +217,28 @@ function upright(at: V3, up: V3, side: V3, front: V3, rows: readonly (readonly [
 
 const flat = (v: V3): V3 => [v[0], v[1], 0];
 
-export function pose({ camera: c, held, upright: tall, whole, card, id }: PoseOf): Person {
+/** Some of them would be in the picture, or before the lens. */
+function shows(p: Person, c: RtCamera): boolean {
+  const hx = Math.hypot(...c.right), hy = Math.hypot(...c.down), radius = (c.lens?.radius ?? 0) + 3;
+  const seen = (q: V3): boolean => {
+    const d = sub(q, c.eye), f = dot(d, c.forward);
+    return f > 0 && Math.abs(dot(d, c.right)) < 1.1 * f * hx * hx + radius * hx && Math.abs(dot(d, c.down)) < 1.1 * f * hy * hy + radius * hy;
+  };
+  return p.lofts.some((l) => l.rings.some((r) => Array.from({ length: 12 }, (_, i) => i * (Math.PI / 6)).some((t) => seen(add(add(r.c, r.a, Math.cos(t) * 1.08), r.b, Math.sin(t) * 1.08)))));
+}
+
+/** Whoever takes it, no nearer to the picture than lets them stay out of it: looking straight down, they stand further back. */
+export function pose(of: PoseOf): Person {
+  let p = build(of, 0);
+  for (let back = 25; back <= 400 && shows(p, of.camera); back += 25) p = build(of, back);
+  return p;
+}
+
+function build({ camera: c, held, upright: tall, whole, card, id }: PoseOf, stepBack: number): Person {
   const R = unit(c.right), D = unit(c.down), B = mul(unit(c.forward), -1), look = looksOf(id);
   const rig = held === 'phone' ? phone(tall) : held === 'compact' ? compact() : dslr();
   // near the table a phone is turned about, its lens at the lower end, as one does to get close
-  const low = Math.min(...[rig.right, rig.left].map((g) => c.eye[2] + D[2] * g.wrist[1] + B[2] * g.wrist[2])), turned = held !== 'dslr' && low < 45;
+  const low = Math.min(...[rig.right, rig.left].map((g) => c.eye[2] + D[2] * g.wrist[1] + B[2] * g.wrist[2])), turned = held !== 'dslr' && low < 15;
   const at = ([x, y, z]: P): V3 => add(add(add(c.eye, R, turned ? -x : x), D, turned ? -y : y), B, z);
   // (turned about, the hand that was the right one is on the left)
   const right = turned ? rig.left : rig.right, left = turned ? rig.right : rig.left, grips = [right, left] as const;
@@ -245,6 +262,7 @@ export function pose({ camera: c, held, upright: tall, whole, card, id }: PoseOf
   // and all of it stays behind the lens
   const beyond = 170 + dot(sub(head, c.eye), mul(B, -1));
   if (beyond > 0) head = add(head, B, beyond);
+  head = add(head, facing, -stepBack);
   let neck = add(add(head, UP, -150), facing, -38);
   const shoulderAt = (k: number): V3 => add(add(neck, UP, -78), side, k * 182);
   // lean after the camera, as far as the arms need

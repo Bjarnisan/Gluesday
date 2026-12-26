@@ -575,7 +575,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const faceOf = () => (sides ? standing(angle.lit ? sides.slice(2) : sides.slice(0, 2), body!.wide, input.project.canvas.heightPx * (25.4 / input.project.canvas.dpi), lamps) : { ...lying(w, h, sheet.mid), top: Math.max(0, ...(besides ?? []).map((q) => q[2])) });
     if (who) {
       someone = pose({ camera: own.camera, held: heldOf(folded?.project ?? input.project), upright: height > width, whole: who === 'whole', card: { mid: sheet.mid, reach: Math.hypot(w, h) / 2 }, id });
-      turn += cast(lamps, faceOf(), size.shadow ?? 0.5, someone, back).turn;
+      turn += cast(lamps, faceOf(), size.shadow ?? 0.5, someone, back, own.camera).turn;
     }
     const taken = gain(own.camera.eye), warm = keptWarmth(rig);
     for (const l of lamps.lamps) l.radiance = l.radiance.map((x, c) => x * warm[c]) as V3;
@@ -671,8 +671,9 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const round = body?.points ?? [[flatCard[0], flatCard[1]], [flatCard[2], flatCard[1]], [flatCard[0], flatCard[3]], [flatCard[2], flatCard[3]]].map(([x, y]): V3 => [x, y, top]);
     const wallAt = free && back ? { back, from: free.from + free.round, high: Math.max(1000, own.camera.eye[2] + 150), half: behind === 'wall' ? 1500 : 680 } : null;
     this.aimer = (a, shot) => {
-      const to = framed(through(ready.find((x) => x.id === a.id) ?? a, shot.width / shot.height, shot.take, folded ? [] : shot.take?.words), shot.framing ?? UNFRAMED);
-      return { camera: aim(to, w, h, top, shot.width / shot.height, lamps.key?.dir[0], body, folded ? undefined : reachOf(input.project), besides), ground: { card: round, mid: sheet.mid, wall: wallAt } };
+      const aspect = shot.width / shot.height, plain = through(ready.find((x) => x.id === a.id) ?? a, aspect, shot.take, folded ? [] : shot.take?.words);
+      const at = (to: PhotoAngle): RtCamera => aim(to, w, h, top, aspect, lamps.key?.dir[0], body, folded ? undefined : reachOf(input.project), besides);
+      return { camera: at(framed(plain, shot.framing ?? UNFRAMED)), ground: { card: round, mid: sheet.mid, wall: wallAt, ready: at(plain) } };
     };
     on?.mask?.(masksOf(this.staged!.sheetsSeen, input.project, own.camera, width, height));
     const t = await tracer();

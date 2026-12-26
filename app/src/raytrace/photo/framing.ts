@@ -52,12 +52,14 @@ export interface Ground {
   mid: V3;
   /** A wall or a sweep of paper behind it: the way to it from the middle (along the table), how far, how high, half as wide. */
   wall?: { back: V3; from: number; high: number; half: number } | null;
+  /** The camera of the ready-made view: where one starts from is always allowed, however near or low it is. */
+  ready?: RtCamera;
 }
 
 /** How far from the card's middle a picture may see the table, mm: further out it ends, or is nothing but blur of nowhere. */
-export const TABLE_SEEN = 1000;
+export const TABLE_SEEN = 1300;
 /** The lens is at least this high over the table, and this far from any point of the card. */
-export const LOWEST = 70, NEAREST = 100;
+export const LOWEST = 60, NEAREST = 70;
 
 const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -68,15 +70,12 @@ export function seenAt(c: RtCamera, p: V3): [number, number] | null {
   return f > 1 ? [dot(d, c.right) / f / dot(c.right, c.right), dot(d, c.down) / f / dot(c.down, c.down)] : null;
 }
 
-/** Why a camera may not be there; '' = it may. */
-export function wrongWith(c: RtCamera, g: Ground): '' | 'low' | 'near' | 'lost' | 'edge' {
-  if (c.eye[2] < LOWEST) return 'low';
-  for (const p of g.card) if (Math.hypot(...sub(p, c.eye)) < NEAREST) return 'near';
-  // the card stays in the frame: its middle well inside it
-  const m = seenAt(c, g.mid);
-  if (!m || Math.abs(m[0]) > 0.82 || Math.abs(m[1]) > 0.82) return 'lost';
-  const w = g.wall, off = w && sub(c.eye, g.mid), eyeBack = w ? off![0] * w.back[0] + off![1] * w.back[1] : 0;
-  if (w && eyeBack > w.from - 80) return 'edge';
+const nearest = (c: RtCamera, g: Ground): number => Math.min(...g.card.map((p) => Math.hypot(...sub(p, c.eye))));
+
+/** How far from the card's middle the picture sees, along the table: by its corners and the middles of its sides. Infinity: it looks past the end of it all. */
+export function farSeen(c: RtCamera, g: Ground): number {
+  const w = g.wall, off = sub(c.eye, g.mid), eyeBack = w ? off[0] * w.back[0] + off[1] * w.back[1] : 0;
+  let far = 0;
   for (const sx of [-1, 0, 1]) for (const sy of [-1, 0, 1]) {
     if (!sx && !sy) continue;
     const d: V3 = [0, 1, 2].map((k) => c.forward[k] + sx * c.right[k] + sy * c.down[k]) as V3;
@@ -86,15 +85,30 @@ export function wrongWith(c: RtCamera, g: Ground): '' | 'low' | 'near' | 'lost' 
       if (toward > 1e-4) {
         const t = (w.from - eyeBack) / toward;
         if (t < toTable) {
-          const z = c.eye[2] + t * d[2], x = c.eye[0] + t * d[0] - g.mid[0], y = c.eye[1] + t * d[1] - g.mid[1];
-          if (z > w.high || Math.abs(x * -w.back[1] + y * w.back[0]) > w.half) return 'edge';
+          // (the wall is what one sees: its end, or over its top, is the end)
+          if (c.eye[2] + t * d[2] > w.high || Math.abs((off[0] + t * d[0]) * -w.back[1] + (off[1] + t * d[1]) * w.back[0]) > w.half) return Infinity;
           continue;
         }
       }
     }
-    if (toTable === Infinity || Math.hypot(c.eye[0] + d[0] * toTable - g.mid[0], c.eye[1] + d[1] * toTable - g.mid[1]) > TABLE_SEEN) return 'edge';
+    if (toTable === Infinity) return Infinity;
+    far = Math.max(far, Math.hypot(off[0] + d[0] * toTable, off[1] + d[1] * toTable));
   }
-  return '';
+  return far;
+}
+
+/** Why a camera may not be there; '' = it may. */
+export function wrongWith(c: RtCamera, g: Ground): '' | 'low' | 'near' | 'lost' | 'edge' {
+  const r = g.ready;
+  if (c.eye[2] < Math.min(LOWEST, r?.eye[2] ?? LOWEST) - 0.01) return 'low';
+  if (nearest(c, g) < Math.min(NEAREST, r ? nearest(r, g) : NEAREST) - 0.01) return 'near';
+  // the card stays in the frame: its middle well inside it
+  const m = seenAt(c, g.mid);
+  if (!m || Math.abs(m[0]) > 0.82 || Math.abs(m[1]) > 0.82) return 'lost';
+  const off = sub(c.eye, g.mid);
+  if (g.wall && off[0] * g.wall.back[0] + off[1] * g.wall.back[1] > g.wall.from - 80) return 'edge';
+  // (a ready view that looks to the horizon, as into a card that stands, is allowed what it sees)
+  return farSeen(c, g) <= Math.max(TABLE_SEEN, r ? 1.1 * farSeen(r, g) : 0) ? '' : 'edge';
 }
 
 /**
