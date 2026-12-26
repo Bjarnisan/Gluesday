@@ -16,6 +16,8 @@ import { distanceTo } from '../../../geometry/cutAway';
 import { charredSide } from '../../../three/material/charSide';
 import { burntLeft, exactlyOn, fireDistance } from '../../../three/scene3d/burntRim';
 import type { Ring } from '../../../geometry/polygon';
+import { FINE_MM } from '../../../three/scene3d/pinched';
+import type { PageDent } from './dents';
 import { leafMesh, type LeafMesh, type Steps } from './leafMesh';
 
 export interface Pose {
@@ -56,6 +58,8 @@ export interface Book {
   poked?: Partial<Record<PageId, (x: number, y: number) => number>>;
   /** A card that was crumpled (or has dried in waves), or the gentle bend that any card has (bentOf). */
   crumple?: Crumple;
+  /** Creases and puckers put on the card (dents.ts). */
+  dents?: Partial<Record<PageId, PageDent>>;
   /** For a final picture (raytrace/shape/standing.ts): the round of the fold in small steps, and both panels meet in it at every angle. */
   fine?: boolean;
   /** ... and what the fold left in the board for good (raytrace/shape/foldMark.ts). */
@@ -354,26 +358,38 @@ export function placedPages(b: Book, pose: Pose): (page: PageId) => Map3 {
 }
 
 /** What of a page's mesh never changes with the pose, worked out once: its height over the page and its flat coordinates. */
-interface Flat { h: Float32Array; at: Float32Array | null; lean: Float32Array | null; inkXY: Float32Array; onLeaf: Float32Array }
+interface Flat { dent: Lift['dent']; h: Float32Array; at: Float32Array | null; lean: Float32Array | null; dented: Float32Array | null; inkXY: Float32Array; onLeaf: Float32Array }
 /** The height over the page. `now`: a crumpled card, where the place itself has gone to. */
-export interface Lift { (x: number, y: number, z: number): number; now?: (x: number, y: number) => V3; gentle?: boolean }
+export interface Lift { (x: number, y: number, z: number): number; now?: (x: number, y: number) => V3; gentle?: boolean; /** The page's creases, mm (already in the height). */ dent?: (x: number, y: number) => number }
 /** Heights of what lies on a page of the flat scene, over the page's face. */
 export function liftOf(b: Book, page: PageId): Lift {
   const { t } = b, own = b.crumple?.ground[page], now = b.crumple?.at[page];
   const lift: Lift = own && now ? (x, y, z) => z - t - own(x, y) + now(x, y)[0] : (_x, _y, z) => z - t;
   if (now) lift.now = now;
   lift.gentle = b.crumple?.gentle;
-  return lift;
+  return dentedLift(b, page, lift);
 }
+/** A lift with the page's creases and puckers on top. The panel itself has nothing else: `(_x, _y, z) => z`. */
+function dentedLift(b: Book, page: PageId, lift: Lift): Lift {
+  const own = b.dents?.[page];
+  if (!own) return lift;
+  const dented: Lift = (x, y, z) => lift(x, y, z) + own.z(x, y);
+  dented.now = lift.now;
+  dented.gentle = lift.gentle;
+  dented.dent = own.z;
+  return dented;
+}
+/** How a face leans at a spot of a page that has a crease there: read close, the ridge is narrow. */
+export const dentSlope = (dent: (x: number, y: number) => number, x: number, y: number): [number, number] => [(dent(x + 0.2, y) - dent(x - 0.2, y)) / 0.4, (dent(x, y + 0.2) - dent(x, y - 0.2)) / 0.4];
 /** Half the way over which a slope is read, mm. */
 const E = 0.6;
 export const slopeAt = (now: (x: number, y: number) => V3, x: number, y: number): [number, number] => [(now(x + E, y)[0] - now(x - E, y)[0]) / (2 * E), (now(x, y + E)[0] - now(x, y - E)[0]) / (2 * E)];
 const flatOf = new WeakMap<Float32Array, Flat>();
 function flat(src: Float32Array, lift: Lift, page: PageId): Flat {
   let made = flatOf.get(src);
-  if (made) return made;
+  if (made && made.dent === lift.dent) return made;
   // where each point lay on its own page: what ink is placed by (Mesh3D.inkXY), and what light through paper is worked out in (onLeaf)
-  made = { h: new Float32Array(src.length / 3), at: lift.now && !lift.gentle ? new Float32Array((src.length / 3) * 2) : null, lean: lift.now && lift.gentle ? new Float32Array((src.length / 3) * 2) : null, inkXY: new Float32Array((src.length / 3) * 2), onLeaf: new Float32Array((src.length / 3) * 4) };
+  made = { dent: lift.dent, dented: lift.dent ? new Float32Array((src.length / 3) * 2) : null, h: new Float32Array(src.length / 3), at: lift.now && !lift.gentle ? new Float32Array((src.length / 3) * 2) : null, lean: lift.now && lift.gentle ? new Float32Array((src.length / 3) * 2) : null, inkXY: new Float32Array((src.length / 3) * 2), onLeaf: new Float32Array((src.length / 3) * 4) };
   const leaf = LEAF_ORDER.indexOf(page) + 1;
   for (let i = 0, k = 0; i < src.length; i += 3, k++) {
     made.h[k] = lift(src[i], src[i + 1], src[i + 2]);
@@ -383,6 +399,7 @@ function flat(src: Float32Array, lift: Lift, page: PageId): Flat {
       made.at[2 * k + 1] = src[i + 1] + dy;
     }
     if (made.lean) made.lean.set(slopeAt(lift.now!, src[i], src[i + 1]), 2 * k);
+    if (made.dented) made.dented.set(dentSlope(lift.dent!, src[i], src[i + 1]), 2 * k);
     made.inkXY[2 * k] = src[i];
     made.inkXY[2 * k + 1] = src[i + 1];
     made.onLeaf[4 * k] = src[i];
@@ -398,10 +415,12 @@ function mapped<M extends { position: Float32Array; normal: Float32Array }>(mesh
   const position = new Float32Array(mesh.position.length), normal = new Float32Array(mesh.normal.length);
   const p: V3 = [0, 0, 0], n: V3 = [0, 0, 0];
   const src = mesh.position, sn = mesh.normal;
-  const { h, at, lean, inkXY, onLeaf } = flat(src, lift, page);
+  const { h, at, lean, dented, inkXY, onLeaf } = flat(src, lift, page);
   for (let i = 0, k = 0; i < src.length; i += 3, k++) {
-    f(at ? at[2 * k] : src[i], at ? at[2 * k + 1] : src[i + 1], h[k], lean ? sn[i] - lean[2 * k] * sn[i + 2] : sn[i], lean ? sn[i + 1] - lean[2 * k + 1] * sn[i + 2] : sn[i + 1], sn[i + 2], p, n);
-    if (lean) {
+    let nx = lean ? sn[i] - lean[2 * k] * sn[i + 2] : sn[i], ny = lean ? sn[i + 1] - lean[2 * k + 1] * sn[i + 2] : sn[i + 1];
+    if (dented) (nx -= dented[2 * k] * sn[i + 2]), (ny -= dented[2 * k + 1] * sn[i + 2]);
+    f(at ? at[2 * k] : src[i], at ? at[2 * k + 1] : src[i + 1], h[k], nx, ny, sn[i + 2], p, n);
+    if (lean || dented) {
       const l = 1 / Math.hypot(n[0], n[1], n[2]);
       n[0] *= l; n[1] *= l; n[2] *= l;
     }
@@ -451,7 +470,7 @@ const DRAWN_MM = 20;
 const OUTWARD: Record<FoldKind, Record<PageId, [number, number]>> = { side: { front: [1, 0], 'inside-right': [1, 0], 'inside-left': [-1, 0], back: [-1, 0] }, top: { front: [0, -1], 'inside-right': [0, -1], back: [0, -1], 'inside-left': [0, 1] } };
 /** A panel with an outline of its own: ends at the crease, `past` mm beyond it. `fine`: leafMesh.ts, by the page as it was drawn. */
 export function leafPanel(b: Book, page: PageId, steps: Steps, past = 0, fine?: Parameters<typeof leafMesh>[6]): LeafMesh | null {
-  const m = leafMesh(page, b.fold, b.W, b.H, b.burnt?.[page] ?? b.rims![page].rings, steps, fine);
+  const m = leafMesh(page, b.fold, b.W, b.H, b.burnt?.[page] ?? b.rims?.[page].rings ?? [[[0, 0], [0, -b.H], [b.W, -b.H], [b.W, 0]]], steps, fine);
   if (!m) return null;
   for (let i = 0; i < m.xy.length; i += 2) [m.xy[i], m.xy[i + 1]] = drawnAlong(b, page, m.xy[i], m.xy[i + 1], past);
   return m;
@@ -592,11 +611,13 @@ function outerEdge(b: Book): [number, number][] {
 
 /** How close the points of such a panel lie on screen: smooth, and creased. */
 const SMOOTH: Steps = { first: 0.07, round: 0, grow: 0.14, most: 5 }, FOLDED: Steps = { first: 0.9, round: 0, grow: 0.1, most: 2.6 };
+/** The points along a crease lie so close, mm (as on a flat card, three/scene3d/pinched.ts). */
+export const DENT_MM = FINE_MM;
 /** How far a point of a page is inside its paper, mm: its outline's, and the edge of what fire took. */
 const edges = new WeakMap<Ring[] | Rim, { inside(x: number, y: number): number }>();
 function edgeOf(b: Book, page: PageId): { inside(x: number, y: number): number } {
   const burnt = b.burnt?.[page];
-  if (!burnt) return b.rims![page];
+  if (!burnt) return b.rims?.[page] ?? { inside: (x, y) => Math.min(x, b.W - x, -y, b.H + y) };
   let e = edges.get(burnt);
   if (!e) {
     const away = distanceTo(burnt, 20);
@@ -612,7 +633,8 @@ function ownOutline(b: Book, page: PageId): (x: number, y: number) => number {
 }
 /** The same as slab(), for a panel with an outline. */
 function cutSlab(b: Book, page: PageId, h0: number, h1: number): Mesh3D | null {
-  const { W, H, fold } = b, { Wc, Hc } = bookSize(b), m = leafPanel(b, page, b.crumple && !b.crumple.gentle ? FOLDED : SMOOTH), rim = edgeOf(b, page);
+  const { W, H, fold } = b, { Wc, Hc } = bookSize(b), dent = b.dents?.[page], rim = edgeOf(b, page);
+  const m = leafPanel(b, page, (b.crumple && !b.crumple.gentle) || dent ? FOLDED : SMOOTH, 0, dent && { mm: DENT_MM, at: dent.near });
   if (!m) return null;
   // burnt: thin where fire took it (each page from its own face: the two together come in from both faces alike), and its sides
   // told whether fire made them (sidesFrom), by where they were before the paper was drawn along
@@ -767,6 +789,11 @@ function heights(b: Book, page: PageId): Float32Array {
       if (h > out[a]) out[a] = h;
     }
   }
+  const dent = b.dents?.[page], { Hc } = bookSize(b);
+  if (dent) for (let a = 0; a < Math.min(out.length, Wc); a += 1) for (let along = 0; along <= Hc; along += 2) {
+    const [x, y] = b.fold === 'side' ? [page === 'inside-left' ? b.W - a : a, -along] : [along, page === 'inside-left' ? a - b.H : -a];
+    out[a] = Math.max(out[a], dent.z(x, y));
+  }
   return out;
 }
 
@@ -786,7 +813,7 @@ export function restAngle(b: Book, springRad: number): number {
 const LEAF_ORDER: PageId[] = ['inside-right', 'back', 'inside-left', 'front'];
 const LEAF_OF: Record<PageId, string> = { 'inside-right': 'card', back: 'card-back', 'inside-left': 'card-inside-left', front: 'card-front' };
 
-const restOf = new WeakMap<Float32Array, { rest: string; mesh: unknown; version: string }>();
+const restOf = new WeakMap<Float32Array, { rest: string; dent: Lift['dent']; mesh: unknown; version: string }>();
 
 const slabs = new WeakMap<Book, { id: string; page: PageId; mesh: Mesh3D }[]>();
 function panels(b: Book): { id: string; page: PageId; mesh: Mesh3D }[] {
@@ -795,7 +822,7 @@ function panels(b: Book): { id: string; page: PageId; mesh: Mesh3D }[] {
   // (each page's own height runs outwards: from half the board out to its face)
   made = (['inside-right', 'back', 'inside-left', 'front'] as const).map((page) => {
     const { edgeX, outerX } = panelSpan(b, page);
-    return { id: LEAF_OF[page], page, mesh: ((b.rims || b.burnt?.[page]) && cutSlab(b, page, -b.t / 2, 0)) || slab(b, page, -b.t / 2, 0, edgeX, outerX) };
+    return { id: LEAF_OF[page], page, mesh: ((b.rims || b.burnt?.[page] || b.dents?.[page]) && cutSlab(b, page, -b.t / 2, 0)) || slab(b, page, -b.t / 2, 0, edgeX, outerX) };
   });
   slabs.set(b, made);
   return made;
@@ -829,7 +856,7 @@ function grid(b: Book): { NX: number; NY: number } {
 const midOf = ({ NX, NY }: { NX: number; NY: number }): number => (NY / 2) * (NX + 1) + NX / 2;
 /** The vertex in the middle of a face (its front is made first). */
 export function faceMid(b: Book): number {
-  if (!b.rims && !b.burnt?.front) return midOf(grid(b));
+  if (!b.rims && !b.burnt?.front && !b.dents?.front) return midOf(grid(b));
   const { position: p, groups } = panels(b).find((s) => s.page === 'front')!.mesh, [x, y] = middleOf(b, 'front'), n = groups[0].count ? p.length / 3 : 0;
   let best = 0, near = Infinity;
   for (let i = 0; i < n; i++) {
@@ -966,12 +993,12 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
   const keep = <M extends { position: Float32Array; normal: Float32Array }>(page: PageId, src: M, lift: Lift): { mesh: M; meshVersion: string } => {
     if (page !== 'inside-right' && page !== 'back') return { mesh: mapped(src, lift, posed(page), page), meshVersion: key };
     let had = restOf.get(src.position);
-    if (!had || had.rest !== rest) restOf.set(src.position, (had = { rest, mesh: mapped(src, lift, posed(page), page), version: key }));
+    if (!had || had.rest !== rest || had.dent !== lift.dent) restOf.set(src.position, (had = { rest, dent: lift.dent, mesh: mapped(src, lift, posed(page), page), version: key }));
     return { mesh: had.mesh as M, meshVersion: had.version };
   };
   for (const s of panels(b)) {
     const src = b.pages[s.page].sheets[0];
-    sheets.push({ ...src, id: s.id, ...keep(s.page, s.mesh, (_x, _y, z) => z), materialVersion: `${src.materialVersion}|${s.id}`, material: { ...src.material, thicknessMm: t } });
+    sheets.push({ ...src, id: s.id, ...keep(s.page, s.mesh, dentedLift(b, s.page, (_x, _y, z) => z)), materialVersion: `${src.materialVersion}|${s.id}`, material: { ...src.material, thicknessMm: t } });
   }
   // Page by page. "Draw it after this many sheets" (foam pads, ink) counts the sheets of the page it came from: each
   // page's count is moved to where its sheets stand in the one list.
@@ -985,7 +1012,7 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
     for (const sheet of s.sheets.slice(1)) {
       // (burnt: the marks lie on the panel's own face, so they reach every bit of it, round the fold and up to the holes)
       const onFace = sheet.id === PEELS_ID ? marksOnPanel(b, page, sheet.mesh) : null;
-      sheets.push({ ...sheet, ...(sheet.id === PEELS_ID ? { id: marksId(page) } : {}), ...(onFace ? keep(page, onFace, (_x, _y, z) => z) : keep(page, sheet.id === PEELS_ID ? filmAlong(b, page, sheet.mesh) : sheet.mesh, lift)) });
+      sheets.push({ ...sheet, ...(sheet.id === PEELS_ID ? { id: marksId(page) } : {}), ...(onFace ? keep(page, onFace, dentedLift(b, page, (_x, _y, z) => z)) : keep(page, sheet.id === PEELS_ID ? filmAlong(b, page, sheet.mesh) : sheet.mesh, lift)) });
     }
     for (const solid of s.solids) solids.push({ ...solid, ...keep(page, solid.mesh, lift), above: solid.above === undefined ? undefined : after(solid.above) });
     // drawing and handwriting: on this page's own leaf
@@ -1010,7 +1037,8 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
     const p = sheets[i].mesh.position;
     for (let k = 2; k < p.length; k += 3) low = Math.min(low, p[k]);
   }
-  const raise = pose.stand > 0 || pose.flip > 0 ? -low : 0;
+  // (lying, a creased board rests on its ridges: nothing of it goes down into the table)
+  const raise = pose.stand > 0 || pose.flip > 0 ? -low : b.dents ? Math.max(0, -low) : 0;
   const angle = turn ? turn.angle * pose.stand : 0;
   const shift: Map3 = (x, y, z, nx, ny, nz, p, n) => {
     p[0] = x; p[1] = y; p[2] = z + raise;

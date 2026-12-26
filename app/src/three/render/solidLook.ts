@@ -233,6 +233,13 @@ const DENSE: Record<GlueMesh['look'], string> = {
 };
 
 /**
+ * New hot glue (GlueMesh.shade, GLU-172) throws a soft shadow beside it: so much of the lamp is taken where the flank that faces away from
+ * the lamp is thick. Only that flank casts it (the caster draws what faces away from the light, and the underside keeps its own light share), so
+ * the paper under the clear bead, whose way to the lamp goes out through the side that faces it, stays as bright as it was.
+ */
+export const GLUE_SHADE = { share: 0.8, fromMm: 0.05, toMm: 0.5 } as const;
+
+/**
  * Shadow of glue: as many texels are open as light gets through there, others in each pass (golden-ratio steps, look.ts). Clear glue
  * takes a little everywhere and bends most of the light away where it is steep: a thin dark line round a bright middle.
  */
@@ -241,12 +248,14 @@ function glueCaster(pass: { value: number }, m: GlueMesh): THREE.ShaderMaterial 
     side: THREE.BackSide,
     colorWrite: false,
     uniforms: { gdPass: pass, gsBody: bodyOf(m) },
-    vertexShader: 'attribute vec4 aGlue; varying vec4 vGlue; void main() { vGlue = aGlue; gl_Position = projectionMatrix * vec4(position, 1.0); }',
-    fragmentShader: `varying vec4 vGlue; uniform vec4 gsBody; uniform float gdPass;
+    vertexShader: 'attribute vec4 aGlue; varying vec4 vGlue; varying float vDown; void main() { vGlue = aGlue; vDown = -normal.z; gl_Position = projectionMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec4 vGlue; varying float vDown; uniform vec4 gsBody; uniform float gdPass;
 ${TOOLS}
 void main() {
   float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))) + 0.61803399 * gdPass);
-  if (n >= (${DENSE[m.look]}) * gsBody.z) discard;
+  float dense = ${DENSE[m.look]};${m.shade ? `
+  if (vDown < 0.5) dense = max(dense, ${GLUE_SHADE.share} * gsRamp(${GLUE_SHADE.fromMm}, ${GLUE_SHADE.toMm.toFixed(2)}, vGlue.x));` : ''}
+  if (n >= dense * gsBody.z) discard;
   gl_FragColor = vec4(1.0);
 }`,
   });
