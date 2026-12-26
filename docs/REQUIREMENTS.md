@@ -6401,6 +6401,21 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - 25 Dec (status In progress to Met, checked in code and git, tests not run): merged; `app/src/build/drawing.ts`, `build/__tests__/drawing.test.ts`.
 - 26 Dec, a fault found and mended (c8adcfcd): on a card with nothing but drawings the everyday view drew ink with blending off, so each felt-tip stroke brought a pale box that hid the strokes under it, and crayon, pencil and the edges of paint came out black. `Renderer` now sets blending in the reset before every draw. Check: `node tests/ui/drawpens.mjs --base <address>` (the version before fails it).
 
+**PAP-NEW-1 · Crayon looks like wax on the paper's grain** — *Partly met* (owner: team/next-drawings) · user
+
+- New crayon strokes and handwriting: the wax sits on the bumps of the paper and leaves white specks in the hollows, more of them the lighter the hand presses; a thin film without a raised, wavy paste; crayon over crayon gets deeper and shinier. Saved drawings keep their look (`StoredStroke.e` / `written.e` 3 marks the new ones).
+- Source: 26 Dec, "drawings that look drawn by hand on real paper" (owner; relayed by the lead).
+- Check: build/marks/__tests__/waxAndPaint.test.ts.
+- Evidence: 26 Dec, measured on a 4 mm line on card: bare paper 68 % at pressure 0.3, 34 % at 0.6, 3 % at 0.95; relief step a third of before; two layers 34 % darker than one. Seen in Standard and photo, not yet on main. Missing: **no real photo of crayon on paper was in the references**, so the look follows the request and physics, not a comparison; partial cover on coloured paper comes from the specks only (the wax itself is nearly opaque).
+
+**PAP-NEW-2 · Brush paint lies flat, with the hairs' streaks** — *Partly met* (owner: team/next-drawings) · user
+
+- New paint strokes and handwriting: a flat coat with straight streaks along the stroke (no wavy ripples, no raised tubes), thinner here and there so the paper tints through, a slightly darker dried rim, and a dry brush towards the end of a long stroke (not at God-like). Saved drawings keep their look (as PAP-NEW-1).
+- Source: as PAP-NEW-1.
+- Check: build/marks/__tests__/waxAndPaint.test.ts.
+- Evidence: 26 Dec, compared with two real photos of painted paper (references 11 kid letter K, 01 Matisse cut gouache notes); relief step near nought (0.001 against 0.02), edge wander half of before. Seen in Standard and photo, not yet on main. Missing: the paper does not wave under wet paint; no real close-up of poster paint.
+- Coloured pencil was looked at and left as it was (fine grain, pale, single strokes); no real photo of it was in the references either.
+
 ### Superseded in TXT
 
 - **TXT-14 · Text Wonkiness neat on the right** (user) — superseded by UI-96. Was: The text Wonkiness slider is flipped so that neat is on the right. Source: U042, 18 Dec. Note: Withdrawn by U064 (18 Dec): the owner was wrong about the direction; a slider must match what its title says (right = more of it). See UI-96.

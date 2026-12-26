@@ -54,8 +54,20 @@ export function soaked(ink: InkResult, below: InkResult, share: number): void {
   });
 }
 
-/** Crayon over dry paint: the hard stick touches only the ridges the brush left, and skips the hollows. */
-export function onRidges(ink: InkResult, paint: InkResult, pxPerMm: number): void {
+/** Wax over wax (strokes drawn from now on): where it goes over crayon already there it gets deeper, takes a little of that colour and shines more. */
+export function onWax(ink: InkResult, wax: InkResult): void {
+  both(ink, wax, (i, j) => {
+    const a = ink.rgba[i * 4 + 3] / 255, under = wax.rgba[j * 4 + 3], on = smooth(0.2, 0.75, under / 255);
+    if (!a || !on) return;
+    // (premultiplied both: what the wax below lets through of each channel)
+    for (let q = 0; q < 3; q++) ink.rgba[i * 4 + q] *= 1 - on * (0.08 + 0.2 * (1 - Math.min(1, wax.rgba[j * 4 + q] / Math.max(1, under))));
+    ink.map[i * 4] = Math.min(255, ink.map[i * 4] + wax.map[j * 4] * 0.5);
+    ink.map[i * 4 + 1] = Math.min(255, ink.map[i * 4 + 1] + on * a * 45);
+  });
+}
+
+/** Crayon over dry paint: the hard stick touches only the ridges the brush left, and skips the hollows. least: what it leaves on flat paint. */
+export function onRidges(ink: InkResult, paint: InkResult, pxPerMm: number, least = 0.12): void {
   const r = Math.max(2, Math.round(pxPerMm * 0.45));
   const w = paint.width, h = paint.height;
   const at = (x: number, y: number) => paint.map[(Math.max(0, Math.min(h - 1, y)) * w + Math.max(0, Math.min(w - 1, x))) * 4];
@@ -64,7 +76,7 @@ export function onRidges(ink: InkResult, paint: InkResult, pxPerMm: number): voi
     if (cover < 0.2 || ink.rgba[i * 4 + 3] === 0) return;
     const x = j % w, y = Math.floor(j / w);
     const around = (at(x - r, y) + at(x + r, y) + at(x, y - r) + at(x, y + r)) / 4;
-    const keep = 1 - cover * (1 - (0.12 + 0.88 * smooth(-4, 14, at(x, y) - around)));
+    const keep = 1 - cover * (1 - (least + (1 - least) * smooth(-4, 14, at(x, y) - around)));
     for (let q = 0; q < 4; q++) ink.rgba[i * 4 + q] *= keep; // (premultiplied)
     ink.map[i * 4 + 1] *= keep;
   });

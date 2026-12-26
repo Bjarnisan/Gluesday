@@ -46,7 +46,7 @@ export function TextModeChips({ layer }: { layer: TextLayer }) {
               delete l.written;
               return;
             }
-            l.written = { v: 1, tool: 'felt', e: 2 };
+            l.written = { v: 1, tool: 'felt', e: 3 };
             l.colorMode = 'single';
             l.sizeMm = Math.min(l.sizeMm, MESSAGE_CAP_MM);
           },
