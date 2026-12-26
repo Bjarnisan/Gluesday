@@ -51,7 +51,8 @@ export const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(sort
 /** Does the card differ from what its style gives? ("Reset to style" is enabled only then.) */
 export function cardDiffersFromStyle(project: Project): boolean {
   const bg = project.background;
-  return !sameJson({ ...styleBackground(bg, project.styleId), surface: bg.surface }, bg);
+  const { folds: _, ...paper } = bg.paper; // (which way its wrinkles are drawn is not a choice)
+  return !sameJson({ ...styleBackground(bg, project.styleId), surface: bg.surface }, { ...bg, paper });
 }
 
 function edit(recipe: (d: Draft<Project>) => void, label: string, coalesce?: string) {
@@ -218,7 +219,7 @@ function BackgroundSection(props: { project: Project }) {
       </Setting>
       {/* right = more crumpled, like the title says (UI-96) */}
       <Setting level="more" changed={bg.paper.wrinkle !== own.paper.wrinkle}>
-      <Slider label="Wrinkles" fx="wrinkles" value={bg.paper.wrinkle} min={0} max={1} step={0.01} ends={['Flat', 'Crumpled']} format={pct} valueText={pctText} hint="Crumples and handling creases" onChange={(v) => set((b) => void (b.paper.wrinkle = v), 'Card wrinkles', 'wrinkle')} />
+      <Slider label="Wrinkles" fx="wrinkles" value={bg.paper.wrinkle} min={0} max={1} step={0.01} ends={['Flat', 'Crumpled']} format={pct} valueText={pctText} hint="Crumples and handling creases" onChange={(v) => set((b) => void ((b.paper.wrinkle = v), (b.paper.folds = 1)), 'Card wrinkles', 'wrinkle')} />
       </Setting>
       <Setting level="more" changed={bg.edge !== own.edge}>
       <Select<CutToolId | 'clean'>

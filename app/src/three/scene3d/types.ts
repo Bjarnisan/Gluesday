@@ -114,6 +114,8 @@ export interface SheetMaterial {
   burntEdge?: (x: number, y: number) => number;
   /** That edge was burnt since fire leaves ash, cracks and a brown shade of the paper's own colour (Project.burnedAs). */
   freshEdge?: boolean;
+  /** Its wrinkles are folds (sheet/folds.ts). */
+  folds?: import('../../sheet/folds').SheetFolds;
   /** How the rim of what fire took of it bends (burntSheet.ts), where that is known already: a folded card, one board with a page on either side. Null: not at all. */
   curl?: import('./burntSheet').Curl | null;
   /** A film whose sheet was drawn along after it was painted (a folded card, near its fold): where a spot of the sheet was then, mm, y up. */

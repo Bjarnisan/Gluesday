@@ -17,13 +17,14 @@
 import { Color, FrontSide, MeshDepthMaterial, MeshPhysicalMaterial, NoBlending, NoColorSpace, SRGBColorSpace, Vector2, Vector3, Vector4 } from 'three';
 import type { ColorRepresentation, IUniform, Texture } from 'three';
 import type { PaperType, PrintModeId } from '../../model/types';
+import type { SheetFolds } from '../../sheet/folds';
 import { behindUniforms, copyBehind, disposeBehind } from './behind';
 import { CHAR_SIDE } from './charSide';
 import { patchShader, tiles } from './glsl';
 export { CHAR_FACE_MM, CHAR_SIDE, charredSide } from './charSide';
 import { mulberry32 } from './noise';
 import { paperPbr, undyedPulp, type PaperPbr, type PaperPrint, type PaperSide } from './params';
-import { disposePaperTextures as disposeTextures, facetTexture, ownTextures, paperTextures } from './textures';
+import { disposePaperTextures as disposeTextures, facetTexture, foldsTexture, ownTextures, paperTextures } from './textures';
 import { drawnOnce, feltTone, paler3d, tileTone, warmSpecks } from './paperTiles';
 import { FLOC_SUM, flocAmounts, flocTileMm } from '../../sheet/flocs';
 import type { SheetNature } from '../../sheet/nature';
@@ -61,6 +62,8 @@ export interface PaperMaterialOptions {
   lpi?: number;
   /** 0..1: crumpled and flattened again; yellowed and faded (PaperParams). */
   wrinkle?: number;
+  /** Wrinkles that are folds (sheet/folds.ts); `wrinkle` is then 0. */
+  folds?: SheetFolds;
   aging?: number;
   thicknessMm?: number;
   /** Darkness of creases and slits, 0..1 in the red channel (BuiltPiece.fields B). With `rawMm`: BuiltPiece.fields as they are. */
@@ -178,6 +181,15 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
     uniforms.pCrumpleTex = { value: p.facets ? facetTexture(p.metalness > 0) : t.crumple };
     if (p.facets && p.metalness > 0) defines.P_FOIL = '';
     uniforms.pCrumple = { value: new Vector2(p.facets ? tiles.facets(p.crumpleMm) : tiles.crumple(p.crumpleMm), p.crumpleSlope) };
+  }
+  if (o.folds && side !== 'wall') {
+    const f = o.folds;
+    defines.P_FOLDS = '';
+    uniforms.pFoldTex = { value: foldsTexture() };
+    uniforms.pFoldAt = { value: new Vector4(...f.at) };
+    uniforms.pFoldAmt = { value: new Vector3(f.slope, f.fine, f.torn) };
+    uniforms.pFoldFrame = { value: new Vector4(f.centre[0], f.centre[1], Math.cos(f.grain), Math.sin(f.grain)) };
+    uniforms.pFoldCore = { value: new Color(o.coreColor ?? o.paper.coreColor) };
   }
   if (p.waveSlope > 0) {
     defines.P_WAVE = '';

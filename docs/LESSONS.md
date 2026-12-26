@@ -181,6 +181,8 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - A small piece crumpled and flattened again: short ridges that meet in knots and fade out, between faces of very uneven size. Ours had long ruled lines, which read as drawn (3 real photos, by eye).
 - A whole crumpled sheet: a few long straight folds, broad waves, small damage, and never the same pattern twice. Both players of the guessing game picked out our hard crumpled card.
 - A sheet that is being crumpled bends in a few large smooth folds first; the small crinkles come after. Ours did so too, except at the corners: the hands were given too little room there, so the corners were shoved in at once and crinkled while the sheet lay flat (mended on `team/next-big-folds`, 26 Dec). The first comparison with another method used a simplified hand, not the program's own, and made ours look worse than it is: compare with what the program really does.
+- **Crumpled and smoothed out again** (26 Dec; two or three real sheets, by eye): folds all over, in facets of about 2 to 3 cm, with thin bright ridges. The cut edge stays whole and only runs in soft waves; small chips make it look torn. The slow bends of a simulated sheet look like dark patches and have to be taken out. A dense net of fine cracks on coloured print looks like old glaze: only the sharpest ridges crack.
+- The same slopes look right in Standard and far too harsh in a photo by a low lamp: judge every view by itself.
 
 ### 3.4 Edges
 

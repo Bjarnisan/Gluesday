@@ -12,6 +12,7 @@
  * HEIGHT_FS (see there why).
  */
 import { CARD_TEAR } from './cardTear';
+import { FOLDS_GLSL } from './folds';
 import { SHEET_CORNER } from './sheet';
 import { COLOR, HEADER, NOISE } from './common';
 import { EDGES, LEGACY_TORN_FIBRES, LIGHT_UNIFORMS, PAPER_SURFACE, PAPER_UNIFORMS, PRINT, SHEET_OPTICS } from './paper';
@@ -149,6 +150,7 @@ ${BITS_GLSL}
 ${PAPER_UNIFORMS}
 ${LIGHT_UNIFORMS}
 ${PAPER_SURFACE}
+${FOLDS_GLSL}
 ${PRINT}
 ${EDGES}
 ${legacyTorn ? LEGACY_TORN_FIBRES : ''}
@@ -214,6 +216,9 @@ void main() {
   // from the desk: build/keptPiece.ts)
   torn = torn || (!card && F.g < -0.5);
   float e = F.r * mmPerTex;
+  // (wrinkled paper: the card's edge goes in and out with the folds, where it is seen. A piece's stays here: its shadow is drawn by another program
+  // from the unmoved outline, and would peek out as a dark rim. 3D paper and Ray traced move the mesh itself, pieces too)
+  if (u_foldAmt.x > 0.0 && card && edgeOn && e < 2.0) e -= foldRag((v_tex - u_texSize * 0.5) * mmPerTex, u_texSize * mmPerTex);
   // B < 0: the edge of a tear where the BACK skin is the missing one (build/rasterize.ts stampThin)
   float tornBack = clamp(-F.b, 0.0, 1.0);
   F.b = max(F.b, 0.0);
@@ -266,6 +271,7 @@ void main() {
   // ---------------- paper surface (fibres, tooth, flecks) ----------------
   PSurf ps = paperSurf(pmm, pixMm);
   vec2 grad = ps.g;
+  vec2 foldG = vec2(0.0);
   float hgt = ps.h;
   if (u_pattern.x > 0.5) {                       // laid / ribbed / linen / wire, analytic, grain space
     vec3 pt = paperPattern(ps.q, pixMm) * u_pattern.z;
@@ -506,6 +512,13 @@ void main() {
     // ink cracks on sharp ridges of printed paper show the white core a little
     if (!dyedLook) col = mix(col, coreC, max(cl, 0.0) * 0.12 * u_wrinkle * u_wrinkle);
     col *= 1.0 - max(-cl, 0.0) * 0.06 * u_wrinkle;
+  }
+  if (u_foldAmt.x > 0.0) {
+    // a sheet that was crumpled and smoothed out: its folds (folds.ts), and along some of them the print is cracked or the dye loosened
+    vec3 fd = folds((v_tex - u_texSize * 0.5) * mmPerTex, u_texSize * mmPerTex, pixMm);
+    grad += fd.xy;
+    foldG = fd.xy;
+    col = mix(col, dyedLook ? min(col * 1.3 + 0.02, vec3(1.0)) : coreC, 0.55 * fd.z);
   }
 
   // ---------------- glue under the paper: streak bumps + cockle ----------------
@@ -880,6 +893,11 @@ void main() {
   vec3 clearHi = vec3(0.0);
   if (u_clear > 0.0) clearHi = max(lit - (col * rg.diff + Tsh * rg.back * backW) * (1.0 - u_metal * (1.0 - flap) * 0.88) * (1.0 - 0.04 * gloss), vec3(0.0)) + impSpec;
   lit += impSpec;
+  // (crumpled white paper stays as white as flat: what faces the lamp is a little brighter, and the whole makes up for what its slopes lose)
+  if (u_foldAmt.x > 0.0) {
+    float toward = dot(-(u_pieceRot * foldG), u_L.xy / max(length(u_L.xy), 1e-4));
+    lit *= 1.0 + 0.12 * u_foldAmt.x + 0.12 * clamp(toward, 0.0, 1.0);
+  }
   // the cut wall (R-08): the sheet's core seen edge-on, LIT: bright toward a lamp (at most 1.25 x an open sheet: a photo of
   // white cards measures that), a little sky light elsewhere and never brighter there than the face beside it. Dyed paper
   // shows its own fibres edge-on: a shade paler and greyer (Neuman 2011), so a coloured sheet has no white outline.
