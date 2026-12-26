@@ -576,7 +576,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const faceOf = () => (sides ? standing(angle.lit ? sides.slice(2) : sides.slice(0, 2), body!.wide, input.project.canvas.heightPx * (25.4 / input.project.canvas.dpi), lamps) : { ...lying(w, h, sheet.mid), top: Math.max(0, ...(besides ?? []).map((q) => q[2])) });
     if (who) {
       someone = pose({ camera: own.camera, upright: height > width, card: { mid: sheet.mid, reach: Math.hypot(w, h) / 2 }, id });
-      turn += cast(lamps, faceOf(), size.shadow ?? 0.5, someone, back, own.camera, size.softness).turn;
+      turn += cast(lamps, faceOf(), size.shadow ?? 0.5, someone, back, own.camera, size.softness, size.strength).turn;
     }
     const taken = gain(own.camera.eye), warm = keptWarmth(rig);
     for (const l of lamps.lamps) l.radiance = l.radiance.map((x, c) => x * warm[c]) as V3;
@@ -621,7 +621,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       return t;
     };
     // (the person: the same scene with them in it, sent anew when the camera or the lamps have moved)
-    const inIt = someone ? JSON.stringify([own.camera.eye, own.camera.forward, own.camera.right, turn, size.shadow ?? 0.5, size.softness, who, height > width]) : '';
+    const inIt = someone ? JSON.stringify([own.camera.eye, own.camera.forward, own.camera.right, turn, size.shadow ?? 0.5, size.softness, size.strength, who, height > width]) : '';
     const upload = async (rt: RtScene): Promise<void> => {
       await rest();
       const room = bare ?? roomOf(), sky = makeSky(room.data, room.size, lamps.white);

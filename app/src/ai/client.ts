@@ -368,6 +368,22 @@ export async function segmentImage(
   }
 }
 
+/** Everything the AI finds in a photo that could be cut out (parts/find.ts). */
+export interface PhotoParts {
+  width: number;
+  height: number;
+  /** `mask`: base64 PNG, width x height; `iou`: how sure of the outline; `name` ('' = no word for it) and how sure of that. */
+  parts: { mask: string; iou: number; name: string; named: number }[];
+  /** How near everything is (base64 PNG, 255 = nearest); absent when this computer has no model for it. */
+  depth?: string;
+}
+
+export async function photoParts(imageId: string, opts: CallOptions = {}): Promise<PhotoParts> {
+  const r = await call<PhotoParts>('Finding things to cut out', '/segment/parts', jsonInit({ image_id: imageId }), { timeoutMs: opts.timeoutMs ?? 300_000, signal: opts.signal });
+  if (!r || !Array.isArray(r.parts) || !(r.width > 0) || !(r.height > 0)) throw new AiError('bad-response', 'Finding things to cut out: the AI helper sent an unexpected answer.');
+  return r;
+}
+
 // ---------------------------------------------------------------------------
 // Matting ("auto subject")
 // ---------------------------------------------------------------------------

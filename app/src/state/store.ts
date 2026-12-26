@@ -50,7 +50,8 @@ export type DialogId =
   | 'open-project'
   | 'about'
   | 'references'
-  | 'drawing'; // a photo of a drawing into paper pieces (src/drawing)
+  | 'drawing' // a photo of a drawing into paper pieces (src/drawing)
+  | 'photo-parts'; // a card made from one photo: its parts cut out and glued back on (src/parts)
 
 export interface UiState {
   theme: string; // UI theme id (see ui/theme)

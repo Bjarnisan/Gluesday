@@ -36,6 +36,7 @@ export interface ShotSize {
   person?: PersonKind;
   shadow?: number;
   softness?: number;
+  strength?: number;
 }
 
 export interface PhotoStudio {

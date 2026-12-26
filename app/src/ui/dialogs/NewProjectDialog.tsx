@@ -13,6 +13,7 @@ import { drawCardShape, putShape, shapeOf, type ShapeChoice } from '../cardShape
 import { ShapePictures, shapeName } from '../cardShape/ShapePictures';
 import { PhotoCropper } from './PhotoCropper';
 import { takePendingPhoto } from './photoStart';
+import { startPhotoParts } from '../../parts/start';
 import { getUiTheme } from '../theme/themes';
 import { confirmDiscardChanges } from '../../project/io';
 import { readablePhoto } from '../../project/photos';
@@ -354,6 +355,9 @@ export function NewProjectDialog() {
                 <div className="pk-photo-row">
                   <Button icon="image" onClick={() => void choosePhoto()} title="Use one of your own photos as the card, with the card taking the photo's shape. You can crop it.">
                     Start from my own photo…
+                  </Button>
+                  <Button icon="scissors" onClick={() => void startPhotoParts()} title="The best parts of your photo are found for you, cut out and glued back on it. You choose how many.">
+                    Make a card from a photo…
                   </Button>
                 </div>
               </Setting>

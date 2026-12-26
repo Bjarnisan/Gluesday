@@ -75,6 +75,8 @@ export interface PhotoJob {
   person: PersonKind;
   shadow: number;
   softness: number;
+  /** How dark that shadow is, 0..1. */
+  strength: number;
   /** The small picture of the chosen angle as it is framed now, or was a moment ago, and where its camera was. null: see `previews`. */
   view: { angle: string; px: PixelImage; camera: RtCamera | null } | null;
   /** Where the camera of each small picture was: with it the window can show a framing before it is traced. */
@@ -98,7 +100,7 @@ export interface PhotoJob {
 
 const NO_MASKS = { keep: null, card: null, edges: null, print: null };
 
-export const usePhoto = create<PhotoJob>(() => ({ phase: 'closed', angle: ANGLES[0].id, shot: null, calendar: false, quality: 'good', things: false, wall: false, framing: UNFRAMED, shape: 'auto', person: 'none', shadow: 0.5, softness: 0.5, view: null, cameras: {}, take: 0, previews: {}, sketches: {}, picture: null, progress: { share: 0, leftMs: null }, note: null, scene: { ...NO_MASKS, words: '' }, speed: null }));
+export const usePhoto = create<PhotoJob>(() => ({ phase: 'closed', angle: ANGLES[0].id, shot: null, calendar: false, quality: 'good', things: false, wall: false, framing: UNFRAMED, shape: 'auto', person: 'none', shadow: 0.5, softness: 0.5, strength: 0.5, view: null, cameras: {}, take: 0, previews: {}, sketches: {}, picture: null, progress: { share: 0, leftMs: null }, note: null, scene: { ...NO_MASKS, words: '' }, speed: null }));
 const set = usePhoto.setState, get = usePhoto.getState;
 
 let card: Project | null = null;
@@ -122,7 +124,7 @@ const message = (e: unknown): string => {
 const deskOf = (p: Project): WorkSurface => workSurfaceForCanvas(p.canvas, p.desk?.left ? 'left' : 'right', useStore.getState().ui.theme);
 const sizeOf = (p: Project, a: PhotoAngle, long: number): { width: number; height: number } => pictureSize(a, ...shotSize(get().calendar ? asRectangle(p) : p, get().shot), long, get().shape);
 /** All that says which picture is asked for, but for the framing. */
-const asked = () => { const { things, wall, take, person, shadow, softness, shape } = get(); return { things, wall, take, person, shadow, softness, shape }; };
+const asked = () => { const { things, wall, take, person, shadow, softness, strength, shape } = get(); return { things, wall, take, person, shadow, softness, strength, shape }; };
 const stale = (was: ReturnType<typeof asked>): boolean => Object.entries(asked()).some(([k, v]) => was[k as keyof typeof was] !== v);
 /** Where the words on the card are, mm. */
 export const wordsOn = (p: Project): number[][] => p.layers.filter((l) => l.kind === 'text' && groupIndex(p).visible(l)).flatMap((l) => {
@@ -196,9 +198,9 @@ export async function openPhoto(project: Project): Promise<void> {
   watched = true;
   if (get().phase === 'taking' || get().phase === 'done' || get().phase === 'opening') return;
   try {
-    const kept = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { angle?: string; quality?: string; things?: boolean; wall?: boolean; framing?: unknown; shape?: string; person?: string; shadow?: unknown; softness?: unknown } | null;
+    const kept = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { angle?: string; quality?: string; things?: boolean; wall?: boolean; framing?: unknown; shape?: string; person?: string; shadow?: unknown; softness?: unknown; strength?: unknown } | null;
     // (what was remembered before there was framing or anybody to take it: as it was then. For a day there were two hands and a whole person)
-    if (kept) set({ angle: ANGLES.find((a) => a.id === kept.angle)?.id ?? (kept.angle === 'inside' ? 'inside' : ANGLES[0].id), quality: QUALITIES.find((q) => q.id === kept.quality)?.id ?? 'good', things: kept.things === true, wall: kept.wall === true, framing: cleanFraming(kept.framing), shape: SHAPES.find((s) => s === kept.shape) ?? 'auto', person: ['phone', 'hands', 'whole'].includes(kept.person ?? '') ? 'phone' : 'none', shadow: share(kept.shadow), softness: share(kept.softness) });
+    if (kept) set({ angle: ANGLES.find((a) => a.id === kept.angle)?.id ?? (kept.angle === 'inside' ? 'inside' : ANGLES[0].id), quality: QUALITIES.find((q) => q.id === kept.quality)?.id ?? 'good', things: kept.things === true, wall: kept.wall === true, framing: cleanFraming(kept.framing), shape: SHAPES.find((s) => s === kept.shape) ?? 'auto', person: ['phone', 'hands', 'whole'].includes(kept.person ?? '') ? 'phone' : 'none', shadow: share(kept.shadow), softness: share(kept.softness), strength: share(kept.strength) });
   } catch {
     /* storage blocked: the first ones */
   }
@@ -292,7 +294,7 @@ async function lookAround(): Promise<void> {
       const s = await live(signal);
       const look = async (a: PhotoAngle, framing: Framing | undefined): Promise<{ px: PixelImage; camera: RtCamera | null } | null> => {
         const size = sizeOf(p, a, PREVIEW.long), was = asked();
-        const { things, wall, take, person, shadow, softness } = was, of = { ...size, samples: PREVIEW.samples, things, wall, take: { n: take, words: wordsOn(p) }, person, shadow, softness, framing };
+        const { things, wall, take, person, shadow, softness, strength } = was, of = { ...size, samples: PREVIEW.samples, things, wall, take: { n: take, words: wordsOn(p) }, person, shadow, softness, strength, framing };
         const px = await s.take(a, of, { signal, progress: measure });
         // (finished in the same moment as it was given up: it is of the card as it stood before)
         return signal.aborted || stale(was) ? null : { px, camera: s.aim?.(a, of)?.camera ?? null };
@@ -364,7 +366,7 @@ export const unframe = (): void => chooseFraming(UNFRAMED);
 
 const remember = (): void => {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ angle: get().angle, quality: get().quality, things: get().things, wall: get().wall, framing: get().framing, shape: get().shape, person: get().person, shadow: get().shadow, softness: get().softness }));
+    localStorage.setItem(KEY, JSON.stringify({ angle: get().angle, quality: get().quality, things: get().things, wall: get().wall, framing: get().framing, shape: get().shape, person: get().person, shadow: get().shadow, softness: get().softness, strength: get().strength }));
   } catch {
     /* storage blocked */
   }
@@ -425,6 +427,7 @@ export const chooseThings = (things: boolean): void => anew({ things });
 export const choosePerson = (person: PersonKind): void => anew({ person });
 export const chooseShadow = (shadow: number): void => anew({ shadow });
 export const chooseSoftness = (softness: number): void => anew({ softness });
+export const chooseStrength = (strength: number): void => anew({ strength });
 export const chooseShape = (shape: Shape): void => {
   set({ sketches: {} });
   anew({ shape });
@@ -446,8 +449,8 @@ export async function takePhoto(): Promise<void> {
   let partly: unknown;
   try {
     await only(async (signal) => {
-      const { things, wall, take, person, shadow, softness, framing } = get();
-      const picture = await again(async () => (await live(signal)).take(angle, { ...size, samples: q.samples, things, wall, take: { n: take, words: wordsOn(p) }, person, shadow, softness, framing }, {
+      const { things, wall, take, person, shadow, softness, strength, framing } = get();
+      const picture = await again(async () => (await live(signal)).take(angle, { ...size, samples: q.samples, things, wall, take: { n: take, words: wordsOn(p) }, person, shadow, softness, strength, framing }, {
         signal,
         enough: () => enough,
         progress: (o) => {

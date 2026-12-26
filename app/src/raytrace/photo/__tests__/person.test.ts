@@ -157,11 +157,17 @@ describe('the shadow of whoever takes it', () => {
       expect((Math.atan(Math.hypot(...l.u) / dist(l.center, mid)) * 180) / Math.PI, `${id} ${a.id}`).toBeCloseTo(half, 1);
       expect(lamps.lamps.length).toBe(n + 1);
       expect(light() / before, `${id} ${a.id} light`).toBeCloseTo(1, 1);
-      // what is left of the main light in the middle of the shadow
-      expect(firm).toBeLessThanOrEqual(0.7);
+      // (the owner likes it weak: "visible, but not distracting")
+      expect(firm).toBeLessThanOrEqual(0.3);
     }
     expect(softOf(1).half).toBeGreaterThan(softOf(0.5).half);
-    expect(softOf(1).firm).toBeLessThan(softOf(0.5).firm);
+    // how strong it is, is asked for by itself
+    expect(softOf(1).firm).toBe(softOf(0.5).firm);
+    for (const [weak, strong] of [[0, 0.25], [0.25, 0.5], [0.5, 0.75], [0.75, 1]]) {
+      expect(softOf(0.5, strong).firm).toBeGreaterThan(softOf(0.5, weak).firm);
+      expect(softOf(0.5, strong).wide).toBeLessThan(softOf(0.5, weak).wide);
+      expect(softOf(0.5, strong).half).toBe(softOf(0.5, weak).half);
+    }
   });
 
   // (gaps between fingers and phone let light through: the shadow of two hands had two eyes)

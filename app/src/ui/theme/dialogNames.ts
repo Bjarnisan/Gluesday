@@ -16,6 +16,7 @@ const DIALOG_NAMES: Record<Exclude<DialogId, null>, true> = {
   about: true,
   references: true,
   drawing: true,
+  'photo-parts': true,
 };
 
 /** A name from the address bar opens a dialog only when there is one of that name. */

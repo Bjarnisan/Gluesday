@@ -335,6 +335,31 @@ def segment_run(req: SegmentReq):
         _fail(ex)
 
 
+class PartsReq(BaseModel):
+    image_id: str
+
+
+@app.post("/api/segment/parts", dependencies=[Depends(_need_ai)])
+def segment_parts(req: PartsReq):
+    """Everything in a photo that could be cut out ("Make a card from a photo"). What is worth cutting the app decides."""
+    from ai import parts
+
+    try:
+        # (after a quick first look SAM 2.1's own features are waited for: the masks are made from those)
+        if segment.wait_refined(req.image_id, 60.0) is None or (e := segment.cache.get(req.image_id)) is None:
+            raise HTTPException(404, "unknown image_id (evicted from cache?) - POST /api/segment/prepare again")
+        try:
+            with vram.interactive():
+                res = parts.find(e)
+        except KeyError:
+            raise HTTPException(404, "unknown image_id (evicted from cache?) - POST /api/segment/prepare again")
+        for p in res["parts"]:
+            p["mask"] = imageutil.png_b64(p["mask"])
+        return res
+    except Exception as ex:  # noqa: BLE001
+        _fail(ex)
+
+
 # ------------------------------------------------------------------------------------------------
 # HEIC photos (the browser cannot read them): as JPEG, by Windows' own decoder (heic.py). Also without the AI part.
 # ------------------------------------------------------------------------------------------------

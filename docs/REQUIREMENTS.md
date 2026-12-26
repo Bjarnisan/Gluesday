@@ -6190,10 +6190,10 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 
 **RND-203 · The shadow of one hand with a phone** — *Partly met* (owner: team/next-photographer) · user
 
-- One switch, off at first: "Shadow of a hand with a phone", with "Shadow on the card" (right = more) and "Softness" (right = softer). One hand holding a phone is the only choice, with every camera look, so that an old-camera picture reads as a filter on a phone photo. The shadow is soft and never deep, yet can be told for a phone and fingers. It is a body in the traced scene, never in the picture; the lamps are moved, nothing is painted. Where no shape can be had (a card that stands) there is only a little soft shade.
-- Source: owner, 26 Dec, the same words; and on the review page 26 Dec 10:39: "can you make the shadow softer? [...] the only shadow I want as an option is 1 hand holding a phone [...] I still want to be able to use the phone shadow for all camera types."
+- One switch, off at first: "Shadow of a hand with a phone", with a fold-out "Adjust the shadow": "Shadow on the card" (right = more), "Shadow strength" (right = darker) and "Softness" (right = softer). One hand holding a phone is the only choice, with every camera look, so that an old-camera picture reads as a filter on a phone photo. The shadow is soft and never deep, yet can be told for a phone and fingers. It is a body in the traced scene, never in the picture; the lamps are moved, nothing is painted. Where no shape can be had (a card that stands) there is only a little soft shade.
+- Source: owner, 26 Dec, the same words; and on the review page 26 Dec 10:39: "can you make the shadow softer? [...] the only shadow I want as an option is 1 hand holding a phone [...] I still want to be able to use the phone shadow for all camera types." 26 Dec, with three photos of real ones: "I want it a bit weaker than this so it's visible, but not distracting"; "I like the weaker shadows"; "Just add a slider for shadow strength"; "Yeah, expandable settings for adjusting".
 - Check: `raytrace/photo/__tests__/person.test.ts` (nothing in the picture or before the lens, the arms reach, the shadow lies on the card as asked, the card keeps its light).
-- Evidence: Third round, in main since 26 Dec (c8adcfcd): looked at on a lying card from three views, by window, evening and candle light, with the 2000s digicam, close up and zoomed. The two hands, the pocket camera and the whole person are gone; a choice of them that was remembered becomes the one hand. Partly met until the owner has judged it.
+- Evidence: Third round, in main since 26 Dec (c8adcfcd): looked at on a lying card from three views, by window, evening and candle light, with the 2000s digicam, close up and zoomed. The two hands, the pocket camera and the whole person are gone; a choice of them that was remembered becomes the one hand. Fourth round (26 Dec): in the middle of the slider the shadow keeps 56 to 64 % of the light and is a little cooler, against 20 to 57 % in the owner's real ones; liked by the owner. Looked at at three strengths in four lights and three views. Partly met until it is in main.
 
 ## Lettering (TXT)
 
@@ -11943,6 +11943,14 @@ Carried by: UI-124.
 - Drawn and written from now on (mark `e: 2`): fine feathers instead of a saw edge, darker where it begins, ends and turns, a little transparent. Drawings saved before are unchanged.
 - Weak: filling laid as perfectly parallel strokes still reads as even stripes. In the everyday view a drawing made straight on the card can show pale boxes that hide earlier strokes (seen with old drawings too).
 - Test: `build/marks/__tests__/feltEdge.test.ts`.
+
+**UI-128 · A card made from one photo** - *Partly met* · user
+
+- File > "Make a card from a photo…": the photo is printed on a new card, and parts of it are cut from a second print and glued back where they were. Two sliders: "Cut-outs" (right = more; it only ever adds) and "Skill" (the ladder). Parts can be clicked on and off. People and animals first; never a face by itself, a wall or a blur (docs/AUTO_CARD.md).
+- The pieces are glued from the farthest to the nearest.
+- Source: owner, 26 Dec: "I give you a photo, then you use segmentation to select differnent parts of the card that are cut out and placed back on the photo."; "it would be one slider for number of cutouts and another for quality/skill"; "make sure that pieses are added in the correct order".
+- Test: `parts/__tests__/parts.test.ts`, `backend/tests/parts_test.py`, `tests/ui/autocard.mjs` (real AI, real clicks).
+- Weak: which piece is nearer is worked out from the outlines; no depth model yet. Partly met until the owner has judged it.
 
 **RND-207 · Pipe cleaners laid over each other throw no loose shadows** - *Partly met* · stated
 

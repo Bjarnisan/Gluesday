@@ -23,12 +23,22 @@ export const MOST_COVERED = 0.5;
 /** Never more, or the card is not to be seen. */
 const TOO_MUCH = 0.62;
 /**
- * How soft it is, 0 (an edge) to 1 (a breath of grey): how large the main lamp is, as half of the angle it is seen under, degrees; and how much of its
- * light comes from there. The rest comes from the same side but from all round hand and phone, as from a wide window: so the shadow is never deep.
+ * How soft it is, 0 (an edge) to 1 (no edge at all): how large the main lamp is, as half of the angle it is seen under, degrees.
+ * How strong, 0 (hardly there) to 1 (as in a real photo): how much of its light comes from there, and half of the angle the rest is
+ * seen under, degrees. The rest comes from the same side but from all round hand and phone, as the light of a whole room does. In
+ * the owner's own photos the shadow of the phone keeps 20 to 57 % of the light, and it is to be "a bit weaker than this so it's
+ * visible, but not distracting" (26 Dec): 60 to 70 % at its darkest in the middle of the slider.
  */
-export const softOf = (softness: number): { half: number; firm: number } => { const s = Math.min(1, Math.max(0, softness)); return { half: 0.35 * 7 ** s, firm: 0.7 - 0.3 * s }; };
-/** Half of the angle the rest of the light is seen under. */
-const WIDE = 14;
+export const softOf = (softness: number, strength = 0.5): { half: number; firm: number; wide: number } => {
+  const s = Math.min(1, Math.max(0, softness)), t = Math.min(1, Math.max(0, strength)), over = Math.max(0, 2 * t - 1);
+  return { half: 0.35 * 7 ** s, firm: 0.08 + 0.4 * Math.min(t, 0.5) + 0.64 * over, wide: t < 0.5 ? 50 - 10 * t : 45 - 31 * over };
+};
+/**
+ * The rest of the light is cooler than the lamp: behind a hand the lamp is gone and the light of the room stays. In the owner's own photos the
+ * shadow of the phone is 1.2 to 2.7 times bluer against red than the lit part beside it (26 Dec). What is lit keeps its colour. Less so
+ * for a faint shadow: the little that comes from the lamp would have to be red to make up for it, and tints the paper where it falls.
+ */
+const COOLER = 1.16;
 /** The lamp is at least so far off, mm: from nearer the shadow of a phone is twice a phone, and only a piece of it finds room on the card. */
 const FAR = 2500;
 /** How high the main lamp may hang, degrees. A window is never overhead; a lamp on a table seldom. */
@@ -84,10 +94,10 @@ export interface Cast {
 
 /**
  * Moves the lamps of `p` (in place) so that `amount` (0..1) of the person's shadow lies on `face`. `back`: the way to a wall or a sweep behind
- * the card; no lamp goes there. `softness`: softOf. `seen`: the camera: of a card that is not wholly in the picture it is what is seen that counts.
+ * the card; no lamp goes there. `softness`, `strength`: softOf. `seen`: the camera: of a card that is not wholly in the picture it is what is seen that counts.
  */
-export function cast(p: Placed, face: Face, amount: number, person: Person, back?: V3 | null, seen?: RtCamera, softness = 0.5): Cast {
-  const soft = softOf(softness), { half } = soft;
+export function cast(p: Placed, face: Face, amount: number, person: Person, back?: V3 | null, seen?: RtCamera, softness = 0.5, strength = 0.5): Cast {
+  const soft = softOf(softness, strength), { half } = soft;
   const i = p.lamps.findIndex((l) => !l.flash), lamp = i < 0 ? null : p.lamps[i], sun = lamp ? null : p.suns[0];
   if (!lamp && !sun) return { turn: 0, covered: 0, outline: 0 };
   const kind = sun ? 'sun' : p.key?.kind ?? 'window', { mid, n } = face, by = inTheWay(person);
@@ -160,11 +170,18 @@ export function cast(p: Placed, face: Face, amount: number, person: Person, back
   // the light on the card stays what it was: a smaller lamp shines the harder
   const before = lamp ? seenOf(lamp, mid, [], n, 24) : 0;
   turned(p, mid, turn);
-  const firm = target > 0 ? soft.firm : 1, open = Math.tan((WIDE * Math.PI) / 180);
+  const firm = target > 0 ? soft.firm : 1, open = Math.tan((soft.wide * Math.PI) / 180);
   /** The rest of the light: `flat` of it on the card, of the colour `of`. */
   const round = (away: number, width: number, height: number, standing: boolean, of: V3, flat: number, like: Partial<RtLight> = {}): void => {
     const l = { ...like, ...lampAt(mid, dir, away, width, height, standing), radiance: of } as RtLight, all = seenOf(l, mid, [], n, 24);
     if (all > 1e-12) p.lamps.push({ ...l, radiance: mul(of, flat / all) });
+  };
+  /** The two parts of the light `all`: what comes from the lamp, and what comes round the hand, which is cooler. Together they are `all`. */
+  const parted = (all: V3): { key: V3; rest: V3 } => {
+    const cool = 1 + (COOLER - 1) * Math.min(1, firm / softOf(0).firm), y = luminance(all), raw: V3 = [all[0] / cool, all[1], all[2] * cool], k = y / Math.max(1e-12, luminance(raw));
+    // (never so cool that the lamp's own part would have less than nothing of a colour)
+    const rest = raw.map((v, c) => Math.min(v * k, (0.95 * all[c]) / Math.max(1e-6, 1 - firm))) as V3;
+    return { rest, key: all.map((v, c) => (v - (1 - firm) * rest[c]) / firm) as V3 };
   };
   if (lamp) {
     Object.assign(lamp, lampAt(mid, dir, far, wide * best.k, tall * best.k, upright));
@@ -172,16 +189,18 @@ export function cast(p: Placed, face: Face, amount: number, person: Person, back
     if (after > 1e-12 && before > 1e-12) lamp.radiance = mul(lamp.radiance, before / after);
     if (firm < 1) {
       const w = Math.max(wide, open * near);
-      round(near, w, w * Math.min(1.5, tall / Math.max(wide, 1e-6)), upright, lamp.radiance, (1 - firm) * after, lamp);
-      lamp.radiance = mul(lamp.radiance, firm);
+      const { key, rest } = parted(lamp.radiance);
+      round(near, w, w * Math.min(1.5, tall / Math.max(wide, 1e-6)), upright, rest, (1 - firm) * after, lamp);
+      lamp.radiance = mul(key, firm);
     }
   } else if (sun) {
     const y = luminance(sun.color), strength = (sun.color.map((x) => x) as V3);
     sun.color = y > 0 ? mul(strength, Math.max(0.2, dot(to, n)) / Math.max(0.2, dot(dir, n))) : strength;
     sun.direction = dir;
     if (firm < 1) {
-      round(1500, open * 1500, open * 1500, false, sun.color, 1 - firm);
-      sun.color = mul(sun.color, firm);
+      const { key, rest } = parted(sun.color);
+      round(1500, open * 1500, open * 1500, false, rest, 1 - firm);
+      sun.color = mul(key, firm);
     }
     if (target > 0) sun.radius = Math.max(sun.radius, Math.sin((half * Math.PI) / 180));
   }

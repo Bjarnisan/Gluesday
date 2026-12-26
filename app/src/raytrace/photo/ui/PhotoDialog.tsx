@@ -13,7 +13,7 @@ import { Setting } from '../../../ui/level/Setting';
 import type { CardPose } from '../../../ui/pages/card3d/cardView';
 import { anglesOf } from '../camera';
 import { deviceOf } from '../device';
-import { aboutTime, another, anotherShot, chooseAngle, chooseCalendar, chooseFraming, choosePerson, choosePose, chooseQuality, chooseShadow, chooseShape, chooseSoftness, chooseThings, chooseWall, giveUp, guessMs, leavePhoto, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, tryAgain, unframe, usePhoto, type QualityId, type Shape } from '../job';
+import { aboutTime, another, anotherShot, chooseAngle, chooseCalendar, chooseFraming, choosePerson, choosePose, chooseQuality, chooseShadow, chooseShape, chooseSoftness, chooseStrength, chooseThings, chooseWall, giveUp, guessMs, leavePhoto, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, tryAgain, unframe, usePhoto, type QualityId, type Shape } from '../job';
 import { Frame, Picture } from './Frame';
 import { RealPanel } from '../redraw/RealPanel';
 import { shownPicture, useReal } from '../redraw/real';
@@ -257,9 +257,13 @@ export default function PhotoDialog() {
                     <Toggle label="Shadow of a hand with a phone" checked={job.person !== 'none'} onChange={(on) => choosePerson(on ? 'phone' : 'none')} />
                     {job.person !== 'none' && (
                       <>
-                        <Slider label="Shadow on the card" fx="strength" min={0} max={1} step={0.05} value={job.shadow} defaultValue={0.5} format={(v) => (v < 0.01 ? 'none' : `${Math.round(v * 100)} %`)} ends={['None', 'Much']} onChange={(v) => usePhoto.setState({ shadow: v })} onCommit={chooseShadow} />
-                        <Slider label="Softness" fx="softness" min={0} max={1} step={0.05} value={job.softness} defaultValue={0.5} format={(v) => `${Math.round(v * 100)} %`} ends={['Clear edge', 'Very soft']} onChange={(v) => usePhoto.setState({ softness: v })} onCommit={chooseSoftness} />
                         <p className="pk-dlg-hint">As if somebody took it with a phone in one hand. It works with every camera you choose for the look.</p>
+                        <details className="photo-fine">
+                          <summary>Adjust the shadow</summary>
+                          <Slider label="Shadow on the card" fx="size" min={0} max={1} step={0.05} value={job.shadow} defaultValue={0.5} format={(v) => (v < 0.01 ? 'none' : `${Math.round(v * 100)} %`)} ends={['None', 'Much']} onChange={(v) => usePhoto.setState({ shadow: v })} onCommit={chooseShadow} />
+                          <Slider label="Shadow strength" fx="strength" min={0} max={1} step={0.05} value={job.strength} defaultValue={0.5} format={(v) => `${Math.round(v * 100)} %`} ends={['Faint', 'Dark']} onChange={(v) => usePhoto.setState({ strength: v })} onCommit={chooseStrength} />
+                          <Slider label="Softness" fx="softness" min={0} max={1} step={0.05} value={job.softness} defaultValue={0.5} format={(v) => `${Math.round(v * 100)} %`} ends={['Clear edge', 'Very soft']} onChange={(v) => usePhoto.setState({ softness: v })} onCommit={chooseSoftness} />
+                        </details>
                       </>
                     )}
                   </Setting>
