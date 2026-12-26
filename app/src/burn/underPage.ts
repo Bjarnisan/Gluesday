@@ -42,7 +42,16 @@ export function underImage(p: Project, ready: () => void): ImageBitmap | null {
 
 export const underReady = (): Promise<void> => pending ?? Promise.resolve();
 
-async function make(p: Project, page: PageId): Promise<ImageBitmap> {
+/**
+ * The same picture for a file of the front or the back on its own (export/through.ts): made to order, `widthPx` wide at most, and
+ * beside the one the view keeps. Null: no page lies behind `of`.
+ */
+export async function pictureBehind(p: Project, of: PageId, widthPx: number): Promise<ImageBitmap | null> {
+  const page = of === 'front' ? 'inside-right' : of === 'back' ? 'inside-left' : null;
+  return p.opening && page ? make(p, page, widthPx) : null;
+}
+
+async function make(p: Project, page: PageId, widthPx = 1400): Promise<ImageBitmap> {
   const { createOffscreenEngine } = await import('../engine/offscreen');
   const one = asStraight(pageProject(p, page));
   const face = pageContent(p, page).face;
@@ -56,7 +65,7 @@ async function make(p: Project, page: PageId): Promise<ImageBitmap> {
   try {
     await off.follow();
     off.engine.setProject(copy);
-    const png = await off.engine.exportPng(Math.min(1, 1400 / copy.canvas.widthPx));
+    const png = await off.engine.exportPng(Math.min(1, widthPx / copy.canvas.widthPx));
     return await createImageBitmap(png);
   } finally {
     off.dispose();
