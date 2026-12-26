@@ -1,8 +1,9 @@
 /**
- * A pipe cleaner in a final picture: a packed core, short stiff fibres standing out all round it, and the bare wire at its
- * ends. In the other views it is a picture on a relief (craftbox/pipe.ts); from there come its line, kinks and all.
+ * A pipe cleaner in a final picture: two twisted wires and the fine hairs caught between them, standing out square to them and
+ * trimmed to one length, in bundles (craftbox/pipe.ts tufted). No core. `body`: the hairs' deep-coloured lower parts; `hairs`:
+ * their pale outer parts. In the other views it is a picture on a relief (craftbox/pipe.ts); from there come its line, kinks and all.
  */
-import { squashed, wireStub } from '../../craftbox/pipe';
+import { PITCH, squashed, tufted, wireStub } from '../../craftbox/pipe';
 import type { YarnLine } from '../../craftbox/sprites';
 import { mulberry32 } from '../../util/random';
 import type { V3 } from '../../ui/pages/card3d/book';
@@ -13,6 +14,17 @@ const unit = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; retur
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 interface Buf { p: number[]; n: number[]; i: number[] }
+
+/**
+ * A piece of a hair as a flat strip of two triangles, `w` wide at `a`, turned any way about itself (`twist`): a hair is so thin that
+ * nobody sees it is not round, and a tube of so many is slow to trace.
+ */
+function strip(b: Buf, a: V3, z: V3, w: number, w1: number, twist: number): void {
+  const way = unit(add(z, a, -1)), u = unit(cross(way, Math.abs(way[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), v = cross(u, way), c = Math.cos(twist), s = Math.sin(twist);
+  const across: V3 = [u[0] * c + v[0] * s, u[1] * c + v[1] * s, u[2] * c + v[2] * s], n = cross(across, way), up = n[2] < 0 ? -1 : 1, first = b.p.length / 3;
+  for (const [at, wide] of [[a, w], [z, w1]] as const) for (const side of [-0.5, 0.5]) { b.p.push(...add(at, across, side * wide)); b.n.push(n[0] * up, n[1] * up, n[2] * up); }
+  b.i.push(first, first + 1, first + 3, first, first + 3, first + 2);
+}
 const buf = (): Buf => ({ p: [], n: [], i: [] });
 
 /** A round thing along a line of points; `r` at each of them. */
@@ -42,17 +54,38 @@ export function pipeMeshes(lines: readonly YarnLine[], look: { sizeMm: number; s
     const s = [0];
     for (let i = 1; i < at.length; i++) s.push(s[i - 1] + Math.hypot(at[i][0] - at[i - 1][0], at[i][1] - at[i - 1][1]));
     const total = s[s.length - 1];
-    tube(body, at, (k) => R * 0.55 * (1 - 0.4 * squashed(s[k], look.seed, slop)), 10);
-    let i = 1;
+    /** The way the wire runs at each point, so that the hairs turn smoothly round a bend. */
+    const ways = at.map((_, k) => unit(add(at[Math.min(at.length - 1, k + 1)], at[Math.max(0, k - 1)], -1)));
+    const place = (d: number): { from: V3; along: V3; side: V3; up: V3 } => {
+      let lo = 1, hi = at.length - 1;
+      while (lo < hi) { const m = (lo + hi) >> 1; if (s[m] < d) lo = m + 1; else hi = m; }
+      const t = Math.min(1, Math.max(0, (d - s[lo - 1]) / (s[lo] - s[lo - 1] || 1))), along = unit(add(ways[lo - 1], add(ways[lo], ways[lo - 1], -1), t)), side = unit(cross([0, 0, 1], along));
+      return { from: add(at[lo - 1], add(at[lo], at[lo - 1], -1), t), along, side, up: cross(along, side) };
+    };
+    const pitch = PITCH * look.sizeMm;
     for (let n = 0, all = Math.round(total * 340); n < all; n++) {
-      const d = (total * (n + rnd())) / all;
-      while (i < at.length - 1 && s[i] < d) i++;
-      const span = s[i] - s[i - 1] || 1, t = Math.min(1, Math.max(0, (d - s[i - 1]) / span));
-      const from: V3 = add(at[i - 1], add(at[i], at[i - 1], -1), t), along = unit(add(at[i], at[i - 1], -1)), side = unit(cross([0, 0, 1], along)), up = cross(along, side);
-      const turn = rnd() * 2 * Math.PI, flat = 1 - squashed(d, look.seed, slop), out = add([side[0] * Math.cos(turn), side[1] * Math.cos(turn), side[2] * Math.cos(turn)], up, Math.sin(turn) * flat);
-      const way = unit(add(out, along, (rnd() - 0.5) * (0.5 + 1.2 * slop))), long = R * (0.72 + 0.34 * rnd()), curl: V3 = [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5];
-      const line = [0.15, 0.55, 1].map((u): V3 => { const p = add(add(from, way, long * u), curl, u * u * R * 0.3); p[2] = Math.max(p[2], ground(p[0], p[1]) + 0.03); return p; });
-      tube(fur, line, (k) => [0.024, 0.018, 0.007][k], 3);
+      const twist = rnd() * Math.PI, turn0 = rnd() * 2 * Math.PI, q = tufted(total * rnd(), turn0, pitch, look.seed), d = Math.min(total, Math.max(0, q.d)), turn = q.turn;
+      const stray = rnd() < 0.012, long = R * (stray ? 1.08 + 0.14 * rnd() : 0.95 + 0.08 * rnd()), lean = (rnd() - 0.5) * (0.3 + 0.3 * slop), ruffle: V3 = [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5];
+      const { from, along, side, up } = place(d), flat = 1 - squashed(d, look.seed, slop), out = add([side[0] * Math.cos(turn), side[1] * Math.cos(turn), side[2] * Math.cos(turn)], up, Math.sin(turn) * flat);
+      // (at the very ends they fan out over the end)
+      const end = Math.max(0, 1 - Math.min(d, total - d) / 0.9);
+      const way = add(add(out, along, lean + (d < total / 2 ? -0.7 : 0.7) * end * end), ruffle, 0.36);
+      const line = [0.08, 0.45, 1].map((u): V3 => { const p = add(from, way, long * u); p[2] = Math.max(p[2], ground(p[0], p[1]) + 0.055); return p; });
+      strip(body, line[0], line[1], 0.042, 0.038, twist);
+      strip(fur, line[1], line[2], 0.038, 0.03, twist);
+    }
+    // short fuzz all round the wire, every way: seen from above the hairs that point up or down are end on, and without it the paper
+    // showed through the middle as a pale stripe
+    for (let n = 0, all = Math.round(total * 110); n < all; n++) {
+      const { from, along, side, up } = place(total * rnd()), turn = rnd() * 2 * Math.PI, lean = (rnd() - 0.5) * 2.2, long = R * (0.2 + 0.2 * rnd()), twist = rnd() * Math.PI;
+      const way = unit(add(add([side[0] * Math.cos(turn), side[1] * Math.cos(turn), side[2] * Math.cos(turn)], up, Math.sin(turn)), along, lean));
+      strip(body, add(from, way, 0.05), add(from, way, long), 0.07, 0.05, twist);
+    }
+    // down in the parting, what shows of the twisted wires: a short glint for each half turn (the rest is buried, and left out)
+    for (let d = pitch * 0.6, k = 0; d < total - 0.6; d += pitch, k++) {
+      const one = mulberry32(look.seed + 977 * k), long = 0.2 + 0.3 * one(), off = (one() - 0.5) * 0.3, high = R * (0.18 + 0.2 * one()), tilt = 0.12 + 0.2 * one();
+      if (one() < 0.2) continue;
+      tube(wire, [-0.5, 0, 0.5].map((u): V3 => { const { from, side, up } = place(d + u * long); return add(add(from, side, off + tilt * u), up, high); }), (j) => (j === 1 ? 0.1 : 0.06), 5);
     }
     for (const [end, before, k] of [[0, Math.min(at.length - 1, 8), 0], [at.length - 1, Math.max(0, at.length - 9), 1]] as const) {
       const stub = wireStub([at[end][0], at[end][1]], [at[before][0], at[before][1]], look.seed + k, slop);
