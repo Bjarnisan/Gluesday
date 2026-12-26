@@ -66,6 +66,42 @@ export function onWax(ink: InkResult, wax: InkResult): void {
   });
 }
 
+/**
+ * Paint over paint that is still wet (strokes drawn from now on): along the edge of the new stroke the two run a little into each other, unevenly.
+ * (all premultiplied; in the middle of the stroke the new paint covers what was there. wets: the strokes under it, the oldest first)
+ */
+export function intoWet(ink: InkResult, wets: InkResult[], pxPerMm: number): void {
+  if (!wets.length) return;
+  const w = ink.width, h = ink.height, r = Math.max(1, Math.round(pxPerMm * 0.8));
+  // how deep inside the new stroke a dot lies: its cover, averaged round about (rows, then columns)
+  const row = new Float32Array(w * h), deep = new Float32Array(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0, sum = 0; x < w + r; x++) {
+      if (x < w) sum += ink.rgba[(y * w + x) * 4 + 3];
+      if (x > 2 * r) sum -= ink.rgba[(y * w + x - 2 * r - 1) * 4 + 3];
+      if (x >= r) row[y * w + x - r] = sum / (2 * r + 1);
+    }
+  for (let x = 0; x < w; x++)
+    for (let y = 0, sum = 0; y < h + r; y++) {
+      if (y < h) sum += row[y * w + x];
+      if (y > 2 * r) sum -= row[(y - 2 * r - 1) * w + x];
+      if (y >= r) deep[(y - r) * w + x] = sum / (2 * r + 1) / 255;
+    }
+  const ragged = Math.max(2, Math.round(pxPerMm * 0.6));
+  for (const wet of wets) both(ink, wet, (i, j) => {
+    const a = ink.rgba[i * 4 + 3], b = wet.rgba[j * 4 + 3];
+    if (!a || b < 60) return;
+    const x = ink.x + (i % w), y = ink.y + Math.floor(i / w);
+    // (tongues of one paint into the other: a soft blotchy noise, fixed to the drawing)
+    const gx = x / ragged, gy = y / ragged, x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0;
+    const at = (u: number, v: number) => hash01(u, v, 'wet');
+    const n = (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
+    const k = Math.min(0.75, (0.14 + 0.9 * (1 - smooth(0.35, 0.92, deep[i]))) * smooth(0.25, 0.75, n)) * (b / 255);
+    if (k <= 0.01) return;
+    for (let q = 0; q < 3; q++) ink.rgba[i * 4 + q] += ((wet.rgba[j * 4 + q] / b) * a - ink.rgba[i * 4 + q]) * k;
+  });
+}
+
 /** Crayon over dry paint: the hard stick touches only the ridges the brush left, and skips the hollows. least: what it leaves on flat paint. */
 export function onRidges(ink: InkResult, paint: InkResult, pxPerMm: number, least = 0.12): void {
   const r = Math.max(2, Math.round(pxPerMm * 0.45));
