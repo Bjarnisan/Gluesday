@@ -122,7 +122,7 @@ export function cornerPieces(pieces: BuiltPiece[], o: WornOpts): BuiltPiece[] {
 function wornPiece(p: BuiltPiece, o: WornOpts): BuiltPiece {
   const { look } = p, k = o.pxPerMm, w = p.width, h = p.height;
   // a torn edge has no such corner, a sticker is not handled paper, a pad holds the piece as a whole
-  if (p.ink || look.cut.tool === 'torn' || look.glue.type === 'foam-pads' || look.paper.clearFilm) return p;
+  if (p.ink || look.cut.tool === 'torn' || look.glue.type === 'foam-pads' || look.paper.clearFilm || look.paper.vinyl !== undefined) return p;
   const rings = p.rings.filter((r) => r.length > 2).map((r) => r.map(([x, y]) => [(x - p.x) / k, (y - p.y) / k] as P) as Ring);
   const wear = wornCorners(rings, hashSeed(p.seed, p.key), o.chance, (Math.min(w, h) - 2 * p.pad) / k);
   if (!wear) return p;
