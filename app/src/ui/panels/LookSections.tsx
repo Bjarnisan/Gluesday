@@ -234,9 +234,10 @@ export function CutSection(props: Props) {
           <div className="pp-sub">{L('Margin shows', 'marginFill')}</div>
           <ChoiceChips<CutParams['marginFill']>
             value={mixed('marginFill') ? ('' as CutParams['marginFill']) : look.marginFill}
-            columns={3}
+            columns={2}
             options={[
               { value: 'source', label: 'Photo', hint: 'The photo background around the subject stays visible' },
+              { value: 'subject', label: 'Own colours', hint: 'The colours of the subject go on past its edge, so no background shows' },
               { value: 'white', label: 'White', hint: 'A white border (the subject was printed with a white outline)' },
               { value: 'paper', label: 'Paper', hint: 'The plain paper colour' },
             ]}

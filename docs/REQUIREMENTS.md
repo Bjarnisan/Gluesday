@@ -11952,6 +11952,7 @@ Carried by: UI-124.
 - Source: owner, 26 Dec: "I give you a photo, then you use segmentation to select differnent parts of the card that are cut out and placed back on the photo."; "it would be one slider for number of cutouts and another for quality/skill"; "make sure that pieses are added in the correct order".
 - Test: `parts/__tests__/parts.test.ts`, `backend/tests/parts_test.py`, `tests/ui/autocard.mjs` (real AI, real clicks).
 - Weak: which piece is nearer is worked out from the outlines; no depth model yet. Partly met until the owner has judged it.
+- Second round (26 Dec): the pieces are cut close to the subject at every skill, and no strip of the photo's background is left around them. Owner: "For the cut outs you need to replace the boarder and cut closer to the subjects". Check: `build/__tests__/marginBleed.test.ts`, `parts.test.ts` ("cuts close"), `backend/tests/parts_test.py` (the outline is moved to the edge in the photo).
 
 **RND-207 · Pipe cleaners laid over each other throw no loose shadows** - *Partly met* · stated
 

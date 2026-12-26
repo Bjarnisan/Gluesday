@@ -12,7 +12,6 @@ import type { AssetMeta, ImageLayer, Project } from '../model/types';
 import { photoName } from '../project/photos';
 import { placeByHand } from '../state/placeByHand';
 import { useStore } from '../state/store';
-import { styleImageLook } from '../ui/ai/mat/place';
 import { planPlacement } from '../ui/ai/mat/placement';
 import type { MatDoc } from '../ui/ai/mat/MatDoc';
 import { startNewCard } from '../ui/dialogs/NewProjectDialog';
@@ -25,6 +24,12 @@ import { backToFront } from './order';
  */
 const PRINT_PAPER = 'matte-photo';
 
+/**
+ * Cut just inside the outline, so no strip of the background comes along (owner: "cut closer to the subjects"); where the scissors stray
+ * outside all the same, the subject's own colours are printed instead of what was behind it ("replace the boarder").
+ */
+const CLOSE_CUT = { marginMm: -0.2, marginFill: 'subject' } as const;
+
 /** The parts from the first glued on to the one on top. */
 export function gluedInOrder(found: Found, parts: readonly FoundPart[]): FoundPart[] {
   return backToFront({ ...found.small, masks: parts.map((p) => p.small) }).map((i) => parts[i]);
@@ -36,10 +41,9 @@ export function placedAsInPhoto(project: Project, photo: AssetMeta, maskId: stri
   const r = pictureRect(photo.width, photo.height, W, H, framingOf(project.background));
   const sourceScale = r.w / photo.width;
   const doc = { k: 1, srcW: photo.width, srcH: photo.height } as MatDoc;
-  const margin = styleImageLook(project, 1).cut.marginMm;
-  const { crop } = planPlacement(project, doc, box, margin, { sourceScale, transform: { scale: 1 } } as ImageLayer);
+  const { crop } = planPlacement(project, doc, box, 0, { sourceScale, transform: { scale: 1 } } as ImageLayer);
   const layer = createImageLayer(project, { sourceAssetId: photo.id, maskAssetId: maskId, crop, name });
-  layer.look = { ...layer.look, paper: { ...layer.look.paper, type: PRINT_PAPER, printMode: 'photo', printFaults: 0 } };
+  layer.look = { ...layer.look, cut: { ...layer.look.cut, ...CLOSE_CUT }, paper: { ...layer.look.paper, type: PRINT_PAPER, printMode: 'photo', printFaults: 0 } };
   layer.sourceScale = sourceScale;
   // (straight: how crooked it is glued is the skill's, placeByHand)
   layer.transform = { ...layer.transform, rotation: 0, x: r.x + (crop.x + crop.w / 2) * sourceScale, y: r.y + (crop.y + crop.h / 2) * sourceScale };

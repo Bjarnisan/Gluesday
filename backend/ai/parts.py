@@ -12,8 +12,10 @@ import time
 
 import numpy as np
 import torch
+from PIL import Image
 
 from . import hub, maskops, segment
+from .refine import snap_to_picture
 from .vram import manager
 
 log = logging.getLogger("ccc.parts")
@@ -83,6 +85,28 @@ def _iou(a: torch.Tensor, areas: torch.Tensor, i: int) -> torch.Tensor:
     return inter / (areas + areas[i] - inter).clamp(min=1)
 
 
+def _outline(logits: torch.Tensor, rgb: torch.Tensor, h: int, w: int) -> np.ndarray:
+    """One part's 256 px answer -> its outline (h, w), drawn along the edges of the photo itself: SAM's own runs a few px outside."""
+    full = segment._to_full(logits[None], h, w)[0]
+    on = full > -8
+    if not bool(on.any()):
+        return np.zeros((h, w), np.uint8)
+    r = max(2, round(max(h, w) / 256 * 1.5))
+    ys, xs = torch.nonzero(on.any(1)).flatten(), torch.nonzero(on.any(0)).flatten()
+    y0, y1 = max(0, int(ys[0]) - 3 * r), min(h, int(ys[-1]) + 1 + 3 * r)
+    x0, x1 = max(0, int(xs[0]) - 3 * r), min(w, int(xs[-1]) + 1 + 3 * r)
+    if min(y1 - y0, x1 - x0) > 2 * r:
+        p = snap_to_picture(rgb[:, y0:y1, x0:x1], torch.sigmoid(full[y0:y1, x0:x1]), r)
+        # (never further from SAM's own line than the filter reaches: inside it stays inside, far outside stays outside)
+        near = full[y0:y1, x0:x1]
+        p = torch.where(near > 8, torch.ones_like(p), torch.where(near < -8, torch.zeros_like(p), p))
+        a = torch.zeros_like(full)
+        a[y0:y1, x0:x1] = maskops.soft_threshold(p, 0.5, 0.3)
+    else:
+        a = maskops.soft_threshold(full, 0.0, 3.0)
+    return maskops.to_u8(maskops.clean_alpha(a, None))
+
+
 def find(e: segment.Entry) -> dict:
     """-> {"width", "height", "parts": [{"mask": u8 (h, w), "iou", "stability", "name", "named", "area"}], "ms"}"""
     t0 = time.time()
@@ -122,10 +146,14 @@ def find(e: segment.Entry) -> dict:
                 break
     k = min(1.0, MASK_PX / long)
     w, h = max(1, round(e.width * k)), max(1, round(e.height * k))
+    pic = np.asarray(e.small.convert("RGB").resize((w, h), Image.LANCZOS), np.float32) / 255.0
+    rgb = torch.from_numpy(pic).permute(2, 0, 1)
     parts = []
-    for i in keep:
-        a = maskops.soft_threshold(segment._to_full(logits[i:i + 1], h, w)[0], 0.0, 3.0)
-        a = maskops.to_u8(maskops.clean_alpha(a, None))
+    with manager.use(segment.sam2, work_gb=0.3) as on_gpu:
+        dev = segment.device() if on_gpu else torch.device("cpu")
+        rgb = rgb.to(dev)
+        masks = [_outline(logits[i].to(dev), rgb, h, w) for i in keep]
+    for i, a in zip(keep, masks):
         share = float((a > 127).mean())
         if share < LEAST:
             continue

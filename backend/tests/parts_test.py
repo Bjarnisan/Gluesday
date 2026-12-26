@@ -70,5 +70,22 @@ try:
 finally:
     parts.find, segment.wait_refined, segment.cache.get = was
 
+# the outline: SAM's is some px too wide, the photo says where the edge is
+import torch  # noqa: E402
+
+H, W = 512, 640
+yy, xx = np.mgrid[0:H, 0:W]
+far = np.hypot(xx - 320, yy - 256)
+rgb = np.where((far < 120)[..., None], np.array([0.75, 0.3, 0.2]), np.array([0.35, 0.5, 0.35])).astype(np.float32)
+ly, lx = np.mgrid[0:256, 0:256]
+wide = 124 - np.hypot((lx + 0.5) * W / 256 - 320, (ly + 0.5) * H / 256 - 256)  # 4 px outside
+a = parts._outline(torch.from_numpy(wide.astype(np.float32)), torch.from_numpy(rgb).permute(2, 0, 1), H, W)
+on = a > 127
+slack = float(np.sqrt(on.sum() / np.pi)) - 120
+check("the outline is moved to the edge in the photo", abs(slack) < 1.2, f"{slack:.2f} px outside, SAM's own was 4")
+check("and nothing else changes", bool(on[far < 116].all()) and not bool(on[far > 128].any()))
+flat = parts._outline(torch.from_numpy(wide.astype(np.float32)), torch.full((3, H, W), 0.5), H, W) > 127
+check("where the photo shows no edge SAM's line stays", abs(float(np.sqrt(flat.sum() / np.pi)) - 124) < 1.5)
+
 print(f"{bad} wrong" if bad else "all right")
 sys.exit(1 if bad else 0)

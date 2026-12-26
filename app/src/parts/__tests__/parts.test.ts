@@ -104,6 +104,12 @@ describe('the order they are glued in', () => {
 });
 
 describe('where a piece lies', () => {
+  it('cuts close: inside the outline, and no background where the scissors stray', () => {
+    const project = createProject(), photo = { id: 'p', width: 1000, height: 1400 } as AssetMeta;
+    const cut = placedAsInPhoto(project, photo, 'mask', { x0: 400, y0: 300, x1: 700, y1: 800 }, 'Dog').look.cut!;
+    expect(cut.marginMm).toBeLessThan(0);
+    expect(cut.marginFill).toBe('subject');
+  });
   it('covers the very place in the photo it was cut from', () => {
     const project = createProject();
     project.background.imageAssetId = 'photo';

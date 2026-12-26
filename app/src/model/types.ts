@@ -96,8 +96,8 @@ export interface CutParams {
   skill: number;
   /** Average margin (mm) left around the subject when cutting it out. */
   marginMm: number;
-  /** What shows in the margin between subject and cut line. */
-  marginFill: 'source' | 'white' | 'paper';
+  /** What shows in the margin between subject and cut line. 'subject': its own colours carried on past its edge (build/marginBleed.ts). */
+  marginFill: 'source' | 'subject' | 'white' | 'paper';
   /** Fill interior holes? 'auto' decides from tool + hole size (scissors rarely cut holes). */
   fillHoles: boolean | 'auto';
   /** 0..1 extra tool-specific roughness on top of what skill implies. */

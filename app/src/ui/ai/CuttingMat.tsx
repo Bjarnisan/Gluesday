@@ -1472,7 +1472,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
  */
 function marginColorFor(look: PieceLook): string | null {
   const mode = look.cut.marginFill;
-  if (mode === 'source' || look.cut.marginMm <= 0) return null;
+  if (mode === 'source' || mode === 'subject' || look.cut.marginMm <= 0) return null;
   const paper = getPaperType(look.paper.type);
   if (mode === 'paper') return look.paper.tint ?? paper.baseColor;
   const white = paper.dyedThrough ? '#f7f5ef' : paper.coreColor;

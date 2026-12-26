@@ -1,6 +1,6 @@
 /** Small helpers shared by the render passes. OWNER: renderer agent. */
 import type { Mat3 } from './glkit';
-import type { CutToolId, GlueTypeId, PrintModeId } from '../model/types';
+import type { CutParams, CutToolId, GlueTypeId, PrintModeId } from '../model/types';
 import type { PaperPatternKind } from '../model/papers';
 
 export function hexToRgb(hex: string): [number, number, number] {
@@ -87,7 +87,7 @@ export const PATTERN_SHAPE: Record<PaperPatternKind, { shape: [number, number, n
  * posterize print un-mix the margin out of its blurred picture samples.
  */
 export function marginFillRgb(
-  marginFill: 'source' | 'white' | 'paper' | undefined,
+  marginFill: CutParams['marginFill'] | undefined,
   paperColor: string,
   paper: { coreColor: string; dyedThrough?: boolean },
 ): [number, number, number] | null {
