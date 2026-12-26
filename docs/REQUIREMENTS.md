@@ -3222,6 +3222,20 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: build/watercolour.ts `applyWatercolourPrint`; deterministic (sheet seed + piece frame); only the watercolor paper's printed pictures; identity 175/175; amount 0 returns before touching any pixel.
 - Evidence: Built 21 Dec round 2; tsc, vitest (3794 pass), identity 175/175 and compilebench ok. Seen: yes at 150 % and 400 % (looks13 r8_*). The baubles show a defined darker rim with a feathered outside. Round 3 (22 Dec, "specks read as dust/snow at 400 %"): the paper-white skips are now the highest spots of the same tooth noise the granulation uses (aligned with the grain), about 0.4 % of a saturated area (measured in a unit test, was about 3 %), soft-edged by a 3x3 box pass, soft (22 % toward paper) everywhere and harder (up to 50 %) only in very saturated colour. Seen: yes, looks14 s1_A150 / s1_A400 (the dust is gone, one tiny soft dot remains in the tree) against looks13 r8_A400; also s1_B150 / s1_B400shape (Painted Paper Cut-outs: the picture layers are watercolour-printed, a flat star shape layer is untouched). Compared with references/29-watercolour wc16, wc20 (REAL). Missing: not seen at 800 %; the hard cauliflower blooms are subtle in the demo picture (little flat colour); the skip density was tuned by eye against wc16 / wc18, not measured.
 
+**RND-NEW-1 · By lamp white paper is not evenly warm from end to end** — *Partly met* (owner: realism) · deduced
+
+- In a photo by lamp, candle or fire of a card that lies, one end of white paper is a little yellower than the other: the end the lights already make warmer. The middle keeps its white, the brightness is as it was. By day, and for a card that stands, nothing changes.
+- Source: docs/BACKLOG.md "Evening photos: lens tint and colour noise"; three real photos of white paper by lamp (references 16), red against blue 9 to 20 % from end to end; ours 2 to 9 %.
+- Check: raytrace/photo/__tests__/lampWhite.test.ts; the same card and shot before and after, under the three evening lights.
+- Evidence: casual.ts `warmLean`, wgsl.ts `lean`. 26 Dec, one card, six shots each of three lights: median 2.8 % before, about 6.5 % after. Missing: still below those three real photos; three is few; not seen on a card that stands.
+
+**RND-NEW-2 · The very best photo has the same noise as a whole picture, part by part** — *Built* (owner: realism) · deduced
+
+- The soft spots of colour and light, and the grain, go by the place in the whole picture; they do not begin again in each part.
+- Source: found in raytrace/photo/wgsl.ts while comparing noise, 26 Dec.
+- Check: raytrace/photo/__tests__/fine.test.ts; a very best photo of a dark card against the one before.
+- Evidence: wgsl.ts `place`. 26 Dec: a picture by day in one piece is byte for byte as before; of one in parts only the first part is, all others have their own spots now. The old repeat was about 3 steps of 255 and hard to see.
+
 **RND-188 · In a photo watercolour paper has a small dense tooth, not the look of stone** — *Partly met* (owner: 25 Dec, realism) · deduced
 
 - Cold press, hot press and rough watercolour paper show a tooth of small bumps (about 0.3 to 1.3 mm in cold press), with little that is broad. Rough is the strongest, hot press nearly smooth, all of them rougher than card. Handmade paper and parchment are not part of this.
