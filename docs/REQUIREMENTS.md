@@ -11976,3 +11976,9 @@ Carried by: UI-124.
 - A main light of the colour of a lamp (a window set to 3500 K or warmer) is balanced as a lamp is: white paper is a little warm and inside the owner's limits by lamp. Before, it went by the kind of lamp and came out bluish (found by copying a real card).
 - Daylight windows (4000 K and up) are as they were.
 - Test: `raytrace/photo/__tests__/lampWhite.test.ts`.
+
+**RND-NEW-2 Â· Yellow and orange paper are as bright in a photo as on real photos** - *Partly met* Â· stated
+
+- The photo's camera gives strong yellow, marigold and orange a little more light (`WARM` in `raytrace/photo/wgsl.ts`). Yellow gains about 4 levels of value out of 100, orange about 1. White, grey, red, green and blue are the same to the level.
+- Weak: orange was already near the top of what a picture holds (its red is 249 of 255), so it hardly changes.
+- Test: none of its own; measured by hand on plain sheets before and after.

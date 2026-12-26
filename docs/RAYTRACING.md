@@ -446,6 +446,8 @@ with the processor almost fully taken by other programs; they have not been repe
   filter follows a page that is bent and seen from the side (`SLOPE_WGSL`): a neighbour had to be as high to 0.05 mm, which there not even the next dot is, so the back of a card that stands kept all its specks.
 - **Shine.** Light above white paper was cut off at 1.7 times paper, and in strong colours at once. It now goes on (`roll`, `PAST`), and the last few steps up to white are laid out stop by stop
   (`high`): silver foil went from 8.3 to 4.0 % flat white, the red in gold from 14 to 10 % by a window. White paper is below `HIGH` and is the same to the dot. Glints of glitter still go white, as they do in photos.
+- **Yellow and orange** (`WARM`). Real photos show them brighter than ours did, so the photo's camera lifts strong warm colours a little more. It goes by the colour (much red, hardly any blue), so white, grey, red,
+  green and blue do not move.
 - **Camera** (`camera.ts`). Four ready angles. The distance follows from the card, and the camera stands on the side the light comes
   from, so that it falls across the card (against a low window the table glares and colours go pale). `bright` is the exposure: the
   brightest part of a white card is about 245 of 255 and nothing is clipped, as a phone does it with a white subject. The shoulder of the
