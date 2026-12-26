@@ -41,7 +41,7 @@ import { hash01 } from '../../render/util';
 import { thicknessFor } from '../../render/thickness';
 import { cardPinches, cardSheet, type CardSheet } from '../../sheet/card';
 import { pinchShape, type PinchShape } from '../../sheet/pinch';
-import { cardPicture, printedPicture, withMarks } from './pinched';
+import { cardPicture, FINE_MM, printedPicture, withMarks } from './pinched';
 import { hashSeed } from '../../util/random';
 import { finish } from '../../util/steps';
 import type { SheetFolds } from '../../sheet/folds';
@@ -411,6 +411,8 @@ export interface SceneOptions {
   photo?: PhotoShape;
   /** The card itself dead flat: for whoever bends it afterwards (the folded card, the pop-up). */
   flat?: boolean;
+  /** ... that is a page with a crease or pucker on either side of its board (ui/pages/card3d/dents.ts): `near` in page mm, y up. */
+  dented?: { key: string; near(x: number, y: number): boolean };
 }
 
 /** All that is glued behind a card, seen in a window (photo), is no thicker than this share of the card. */
@@ -513,6 +515,9 @@ export class SceneBuilder {
     // (the creases are not in it: the meshes make them finer than it could)
     const sheet = lies || opts.flat ? null : cardSheet(project, false, false);
     const dents = (this.marks = opts.flat ? null : cardPinches(project));
+    // (a page of a folding card: the book bends it, so here only its picture gets the broken fibres and its sheets fine triangles)
+    this.dented = opts.flat ? opts.dented : undefined;
+    this.painted = this.dented ? cardPinches(project) : this.marks;
     this.lies = sheet?.key ?? '';
     const flat = lies?.z ?? (sheet ? this.bendOf(sheet) : () => 0), lain = kept ? (x: number, y: number) => flat(x, y) + kept.slow!(x, y) : flat;
     // (a wrinkled card's corners stand up a little; everything on it goes with them)
@@ -644,7 +649,7 @@ export class SceneBuilder {
           const under = placed.filter((p) => p.x0 < box.x1 && box.x0 < p.x1 && p.y0 < box.y1 && box.y0 < p.y1).map((p) => p.version);
           const raise = spec.kind === 'paper' ? rl.elevationMm + (piece?.elevationMm ?? 0) : 0;
           const hairs = piece && (piece.look.cut.tool === 'torn' || spec.ripped) && spec.kind === 'paper' && !photo && fringeOf(piece.paper.id) ? edgeFibresStrength(project.finish) : 0;
-          const key = [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, project.id, cardPaper.stiffness, W, H, this.lies, ...under, ...(hairs ? [`hairs ${hairs}`] : []), ...(crease ? [crease.key, crease.creased(rl.layer)] : []), ...(photo ? [photo.key, ...(piece ? this.strips.map((s) => s.key) : [])] : []), ...special, ...(spec.out ? ['out'] : [])].join('|');
+          const key = [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, project.id, cardPaper.stiffness, W, H, this.lies, ...under, ...(hairs ? [`hairs ${hairs}`] : []), ...(crease ? [crease.key, crease.creased(rl.layer)] : []), ...(photo ? [photo.key, ...(piece ? this.strips.map((s) => s.key) : [])] : []), ...special, ...(spec.out ? ['out'] : []), ...(this.dented ? [this.dented.key] : [])].join('|');
           used.add(spec.id);
           let hit = this.meshes.get(spec.id);
           if (!hit || hit.key !== key) {
@@ -937,6 +942,9 @@ export class SceneBuilder {
 
   /** The card's own creases and puckers, card mm with y down. */
   private marks: PinchShape | null = null;
+  /** ... those painted into its picture, and where a folding card's page will be bent (SceneOptions.dented). */
+  private painted: PinchShape | null = null;
+  private dented: SceneOptions['dented'];
 
   /** What bends the sheet by itself: a photo's dents, and its creases. The card's dents are not in `spec`. */
   private keptOf(spec: SheetSpec, own: boolean) {
@@ -947,12 +955,14 @@ export class SceneBuilder {
   private *triFor(spec: SheetSpec): Generator<void, Tri2D | null> {
     // (a final picture has finer ones of the same outline)
     const { folds, photo } = this, F = spec.frame;
-    const hit = this.tris.get(spec.id), key = `${spec.outlineKey}${photo ? `|${photo.key}` : ''}${folds ? `|${[this.crease!.key, F.a, F.b, F.c, F.d, F.e, F.f]}` : ''}`;
+    const hit = this.tris.get(spec.id), key = `${spec.outlineKey}${this.dented ? `|${this.dented.key}` : ''}${photo ? `|${photo.key}` : ''}${folds ? `|${[this.crease!.key, F.a, F.b, F.c, F.d, F.e, F.f]}` : ''}`;
     if (hit && hit.key === key) return hit.value;
     this.stats.triangulated++;
     const { tear } = spec, kept = this.keptOf(spec, spec.kind === 'card' || !this.crease), fold = folds ? (u: number, v: number) => folds.sharp(F.a * u + F.c * v + F.e, F.b * u + F.d * v + F.f) : kept?.near;
     const fine = tear ? { mm: tear.fineMm, at: fold ? (u: number, v: number) => tear.fine(u, v) || fold(u, v) : tear.fine } : fold ? { mm: folds ? photo!.foldMm : kept!.mm, at: fold } : undefined;
-    const value = yield* this.inParts(triangulateSteps(cleanRings(spec.rings, OUTLINE_EPS_MM), spec.spacing, spec.edge, this.photo && (spec.kind === 'paper' || spec.kind === 'flap') ? this.photo.rimMm : 0, fine));
+    const { dented } = this, bent = dented && spec.kind !== 'card' && !folds ? (u: number, v: number) => dented.near(F.a * u + F.c * v + F.e, F.b * u + F.d * v + F.f) : null;
+    const close = bent ? { mm: Math.min(fine?.mm ?? FINE_MM, FINE_MM), at: fine ? (u: number, v: number) => fine.at(u, v) || bent(u, v) : bent } : fine;
+    const value = yield* this.inParts(triangulateSteps(cleanRings(spec.rings, OUTLINE_EPS_MM), spec.spacing, spec.edge, this.photo && (spec.kind === 'paper' || spec.kind === 'flap') ? this.photo.rimMm : 0, close));
     this.tris.set(spec.id, { key, value });
     return value;
   }
@@ -1201,7 +1211,7 @@ export class SceneBuilder {
     };
     // (3D paper has no shader that draws a burnt edge, as Standard does: it is painted into the card's picture)
     if (!this.photo && !img && project.burnedAs && material.burntEdge && cardEdgeTool(project) === 'burned') material.albedo = singedCard(W, H, material.burntEdge, !!project.background.shape, bg.color);
-    const { marks } = this;
+    const { painted: marks } = this;
     if (marks && picture) {
       const painted = printedPicture(img!, picture.offset, picture.scale, W, H, marks);
       if (painted) picture.image = painted;

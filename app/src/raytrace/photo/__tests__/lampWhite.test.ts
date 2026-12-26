@@ -6,7 +6,7 @@ import { presetLighting } from '../../../model/scene';
 import { computeLight } from '../../../render/light';
 import type { V3 } from '../../scene';
 import { ANGLES } from '../camera';
-import { casual, lightOf, warmLit, whiteOf } from '../casual';
+import { casual, lightOf, warmLean, warmLit, whiteOf } from '../casual';
 import { keptWarmth, placeLamps, whiteAt, type Placed } from '../light';
 import { addSecond } from '../places/second';
 import { aimByLamp, evened, PAPER, WHITE_LAMP, whiteOnPages } from '../standingWhite';
@@ -92,4 +92,22 @@ describe('white card by lamp', () => {
     const mean = (light: string): number => [0, 1, 2, 3, 4, 5, 6, 7].reduce((a, k) => a + shot(light, 'a', k).flame / 8, 0);
     expect(mean('candlelight')).toBeLessThan(mean('warm-evening') - 0.03);
   }, 60000);
+});
+
+describe('the warmer end of a sheet by lamp', () => {
+  const card = { w: 100, h: 150 }, right: V3 = [1, 0, 0], down: V3 = [0, 1, 0], warmerRight = (x: number): number => 1.1 + 0.001 * x;
+  it('is where the lights already make it warmer, by 2 to 12 %, the same every time', () => {
+    for (let take = 0; take < 40; take++) {
+      const [x, y] = warmLean('a card', take, card, warmerRight, [-1, 0, 0], right, down);
+      expect(y).toBeCloseTo(0, 9);
+      expect(x).toBeGreaterThanOrEqual(0.02);
+      expect(x).toBeLessThanOrEqual(0.12);
+      expect(warmLean('a card', take, card, warmerRight, [-1, 0, 0], right, down)[0]).toBe(x);
+    }
+  });
+  it('goes away from the lamp when the lights are all of one colour', () => {
+    const [x, y] = warmLean('a card', 0, card, () => 1.1, [0, -1, 0], right, down);
+    expect(x).toBeCloseTo(0, 9);
+    expect(y).toBeLessThan(0);
+  });
 });

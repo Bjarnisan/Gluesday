@@ -22,8 +22,9 @@ import { SceneBuilder, type Mesh3D, type Scene3D, type Sheet3D, type SheetTear }
 import { PEELS_ID } from '../../three/scene3d/build';
 import { GAP_MM } from '../../three/scene3d/heightfield';
 import type { Folds } from '../../three/scene3d/photo';
-import { alongFold, asDrawn, behind, bookSize, ease, heldAt, leafPanel, middleOf, runOut, liftOf, onPage, panelSpan, placedPages, putDown, slopeAt, type Book, type Move, type Map3, type V3 } from '../../ui/pages/card3d/book';
-import { bookFrom, nominalTarget, opened, reachOf } from '../../ui/pages/card3d/folded';
+import { alongFold, asDrawn, behind, bookSize, DENT_MM, dentSlope, ease, heldAt, leafPanel, middleOf, runOut, liftOf, onPage, panelSpan, placedPages, putDown, slopeAt, type Book, type Move, type Map3, type V3 } from '../../ui/pages/card3d/book';
+import { bookFrom, nominalTarget, opened, pageSize, reachOf } from '../../ui/pages/card3d/folded';
+import { pageDents } from '../../ui/pages/card3d/dents';
 import { foldShape } from '../../ui/pages/foldLine';
 import { hashSeed } from '../../util/random';
 import type { RtMaterial, RtMesh, RtScene, RtTexture } from '../scene';
@@ -64,7 +65,7 @@ function columns(width: number, most: number): number[] {
  * edge down to the page on the other side. It ends at the crease, where the other panel goes on.
  */
 export function panel(b: Book, page: PageId, seed = 0): Mesh3D {
-  const cut = (b.rims || b.burnt?.[page]) && cutPanel(b, page, seed);
+  const cut = (b.rims || b.burnt?.[page] || b.dents?.[page]) && cutPanel(b, page, seed);
   if (cut) return cut;
   const { Hc, Wc } = bookSize(b), { t, W, H } = b, { edgeX, outerX } = panelSpan(b, page), local = onPage(b, page), lift = liftOf(b, page);
   const creased = !!b.crumple && !b.crumple.gentle, ground = b.crumple?.ground[page] ?? (() => 0);
@@ -152,8 +153,9 @@ function shareOf(b: Book, page: PageId, seed: number): ((x: number, y: number) =
 /** The same for a card with a shape, or a page that fire went through: its page's outline, all round but for the fold, and its holes. */
 function cutPanel(b: Book, page: PageId, seed: number): Mesh3D | null {
   const { t, W, H } = b, lift = liftOf(b, page), creased = !!b.crumple && !b.crumple.gentle, ground = b.crumple?.ground[page] ?? (() => 0);
-  const drawn = b.rims?.[page].tear, torn = drawn && tearOf(drawn.field, drawn.mm, seed);
-  const m = leafPanel(b, page, { first: ROUND_STEP, round: ROUND_TO, grow: 0.25, most: b.mark && page.startsWith('inside') ? 0.5 * CREASED : creased ? CREASED : OUT_STEP }, PAST, torn && { mm: torn.fineMm, at: torn.fine });
+  const drawn = b.rims?.[page].tear, torn = drawn && tearOf(drawn.field, drawn.mm, seed), dent = b.dents?.[page];
+  const fine = torn && dent ? { mm: Math.min(torn.fineMm, DENT_MM), at: (x: number, y: number) => torn.fine(x, y) || dent.near(x, y) } : torn ? { mm: torn.fineMm, at: torn.fine } : dent && { mm: DENT_MM, at: dent.near };
+  const m = leafPanel(b, page, { first: ROUND_STEP, round: ROUND_TO, grow: 0.25, most: b.mark && page.startsWith('inside') ? 0.5 * CREASED : creased ? CREASED : OUT_STEP }, PAST, fine);
   if (!m) return null;
   const share = torn ? shareOf(b, page, seed) : null, under = share && shareOf(b, OVER[page], seed), E = 0.05;
   const walls = page === 'front' || page === 'inside-right' ? m.walls : new Uint32Array(0), n = m.xy.length / 2, count = n + 2 * walls.length;
@@ -230,10 +232,11 @@ function* panelOf(p: Project): Generator<void, SheetAtRest | null> {
 export function* foldedCard(project: Project, given: Pages<RenderInput>, light: LightInfo): Generator<void, FoldedCard> {
   const inputs = pagesOf((page) => ({ ...given[page], project: straightEdge(given[page].project) })), scenes = {} as Pages<Scene3D>;
   const heights = new Map<Project, Folds | null>();
+  const size = pageSize(inputs.front.project), dents = pageDents(pagesOf((page) => inputs[page].project), project.opening!.fold, size.W, size.H);
   for (const page of PAGE_IDS) {
     const { project: p } = inputs[page];
     heights.set(p, yield* LIFE.folds(p));
-    scenes[page] = yield* new SceneBuilder().buildSteps(inputs[page], { light, photo: LIFE, flat: true });
+    scenes[page] = yield* new SceneBuilder().buildSteps(inputs[page], { light, photo: LIFE, flat: true, dented: dents?.[page] });
   }
   const book: Book = { ...bookFrom(pagesOf((page) => inputs[page].project), project.opening!.fold, scenes, yield* panelOf(inputs.front.project), (p) => heights.get(p) ?? null, RUN_MM), fine: true }, shape = foldShape(inputs.front.project);
   book.mark = foldMark(shape, book.fold, bookSize(book).Hc, book.t, !!project.softFold);
@@ -340,8 +343,15 @@ export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz
   const push = pushed(b, theta, placed), NONE: V3 = [0, 0, 0], OFF: V3 = [0, 0, 0], DIR: V3 = [0, 0, 0];
   const raw = pagesOf((page): Map3 => {
     const f = placed(page), lift = liftOf(b, page), { now, gentle } = lift;
+    const { dent } = lift;
     return (x, y, z, nx, ny, nz, p, n) => {
       const h = lift(x, y, z);
+      if (dent) {
+        const [sx, sy] = dentSlope(dent, x, y), l = Math.hypot(nx, ny, nz) || 1;
+        nx -= sx * nz; ny -= sy * nz;
+        const k = l / (Math.hypot(nx, ny, nz) || 1);
+        nx *= k; ny *= k; nz *= k;
+      }
       if (now && gentle) {
         const [sx, sy] = slopeAt(now, x, y);
         f(x, y, h, nx - sx * nz, ny - sy * nz, nz, p, n);

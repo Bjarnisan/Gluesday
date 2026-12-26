@@ -166,6 +166,8 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **Look for faces in a shadow.** Two small light gaps between fingers and phone became eyes, and the shadow a robot (26 Dec, our own renders). In a real grip the flesh of the hand fills them. Measure the holes in the outline from many light directions; no single picture shows them all.
 - **A head and shoulders are wider than a picture of one card.** Close by they are only a round dark shape; with the camera further back one sees who it is (26 Dec, our own renders).
 - **Fixing one photo can break another.** Light and shadows were made softer to match real photos of plain paper, and then a real card with lifted pieces in low, hard light could no longer be copied (26 Dec, six real cards made twice). Keep the same six cards as a test, photograph the same saved card with the old and the new program, and look at the spread over many photos, not at one.
+- **By lamp, white paper is not one white.** Red against blue changes 9 to 20 % from one end of a real sheet to the other; ours changed 3 %, now about 6. Three photos, so not sure of the size. The middle keeps its white.
+- **What a camera adds goes by the place in the whole picture.** A photo taken in parts began its colour clouds again in every part. Nobody saw it; a difference picture did.
 
 ### 3.2 Colour
 
@@ -201,6 +203,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **A fold does not stop in the middle of a sheet.** "It looks weird with the crease that doesn't do all the way to the edge" (26 Dec): it runs on to both edges and bends the outline there, which is half of what makes it look folded. I had shown short creases on two pictures and not seen it. Ask of every mark: could it end there on real paper?
 - **Look up what the owner has already answered before choosing.** "Yes, as it lies there" was said about putting pieces back on 22 December; on 26 December new work turned every piece upright anyway. A search in REQUIREMENTS and the archive for the thing one is about to decide takes a minute.
 - **Glitter glue is clear, not paint.** On black, a third to a half of a real line is dark, because the paper shows between the flakes, also while it is wet. Ours was 4 % dark, now 35 %. (Numbers from one video with two colours, two more agree.)
+- **...and most of it is glue.** The first clear one matched a video in how dark a line is, but had flakes side by side. The owner (26 Dec): "I think that's too much glitter". A measured share is a start; the bead itself, its shine and its soft edge, must be seen between the sparks.
 - **Hold the hand still when comparing clumsy work.** Two pictures of a clumsy cut are two different cuts unless the piece and its seed are the same.
 - **A film finds faults that pictures hide.** Filming a finished feature from start to end showed a card cut off at the top, a hand beside the edge it should hold, and a stray shadow. Film moving things before calling them done, and look at sixteen stills of the film.
 - **A bent corner is rare and clear.** On a real child's card about 2 corners in 30, 9 to 15 mm from tip to fold, the turned part about 0.8 as bright, a dark wedge under the edge. (Few examples.) Ours was there but smoothed away in photos; a small raised shape has to go in after the soft lift.

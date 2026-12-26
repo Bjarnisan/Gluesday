@@ -18,7 +18,8 @@ import type { OrbitView, ScenePose } from '../../../engine/renderModes';
 import type { Eye as SeenFrom } from './project';
 import { showPage } from '../pageOps';
 import { edgeIn, faceMid, poseBook, type Book, type Pose, type Turn, type V3 } from './book';
-import { bookFrom, nominalTarget, opened, reachOf, STANDS, type CardPose } from './folded';
+import { pageDents, type PageDent } from './dents';
+import { bookFrom, nominalTarget, pageSize, opened, reachOf, STANDS, type CardPose } from './folded';
 import { swingStep, trail, type Swing } from './motion';
 
 export type { CardPose };
@@ -70,9 +71,9 @@ interface Live {
 }
 
 /** The page that is open as a flat card has it (the book bends it): made again when it has changed. */
-interface Flat { builder: SceneBuilder; of: string; scene: Scene3D | null }
+interface Flat { builder: SceneBuilder; of: string; scene: Scene3D | null; dented?: PageDent }
 function flattened(f: Flat, open: Scene3D, input: RenderInput, light: LightInfo): Scene3D {
-  if (!f.scene || f.of !== open.version) Object.assign(f, { of: open.version, scene: f.builder.build(input, { light, flat: true }) });
+  if (!f.scene || f.of !== open.version) Object.assign(f, { of: open.version, scene: f.builder.build(input, { light, flat: true, dented: f.dented }) });
   return f.scene!;
 }
 
@@ -105,9 +106,11 @@ function make(v: Live, open: Scene3D, input: RenderInput, light: LightInfo): Non
   const shownPage = openPage(v.project);
   const builder = new SceneBuilder();
   const pages = {} as Record<PageId, Scene3D>;
-  const sheet = panelSheet(front), flat: Flat = { builder: new SceneBuilder(), of: '', scene: null };
-  for (const page of PAGE_IDS) pages[page] = page === shownPage ? (sheet ? flattened(flat, open, input, light) : open) : builder.build({ ...v.inputs[page], project: straightEdge(v.inputs[page].project) }, { light, flat: true });
   const of = Object.fromEntries(PAGE_IDS.map((page) => [page, v.inputs[page].project])) as Record<PageId, Project>;
+  // (a card with a crease put on it: the book bends the pages, so their scenes are made on a flat card)
+  const size = pageSize(front), dents = pageDents(of, fold, size.W, size.H);
+  const sheet = panelSheet(front), flat: Flat = { builder: new SceneBuilder(), of: '', scene: null, dented: dents?.[shownPage] };
+  for (const page of PAGE_IDS) pages[page] = page === shownPage ? (sheet || dents ? flattened(flat, open, input, light) : open) : builder.build({ ...v.inputs[page], project: straightEdge(v.inputs[page].project) }, { light, flat: true, dented: dents?.[page] });
   const book = bookFrom(of, fold, pages, sheet), { shut, wide } = reachOf(v.project, book);
 
   // standing, the front is turned towards the lamp (a little aside, so that it has a shaded side)
@@ -145,7 +148,7 @@ const provider = (v: Live): ScenePose => ({
   },
   apply(scene, input, light) {
     if (!v.made || v.made.lightKey !== lightKeyOf(light) || (v.project.crease && !v.made.book.crumple)) v.made = make(v, scene, input, light);
-    else v.made.book.pages[openPage(v.project)] = v.made.book.crumple?.gentle ? flattened(v.made.flat, scene, input, light) : scene;
+    else v.made.book.pages[openPage(v.project)] = v.made.book.crumple?.gentle || v.made.book.dents ? flattened(v.made.flat, scene, input, light) : scene;
     const posed = poseBook(v.made.book, poseOf(v), this.key, v.made.turn);
     const [x, y, z] = posed.scene.camera.target;
     const up = smooth(v.stand), by = ABOVE_STRIP * posed.scene.heightMm;
