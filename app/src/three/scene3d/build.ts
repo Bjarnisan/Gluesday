@@ -707,6 +707,8 @@ export class SceneBuilder {
       s.mesh = thinned(s.mesh, edge, s.material.thicknessMm, lift, BENT_MM);
       if (card) for (const f of sheets) if (f.kind === 'film' && f.mesh.index.length) f.mesh = thinned(f.mesh, edge, 0, lift, BENT_MM);
       s.meshVersion += `~${hashSeed(lift.key)}`;
+      // (the shadow maps end at topMm: what stands above it casts nothing)
+      for (let k = 2; k < s.mesh.position.length; k += 3) if (s.mesh.position[k] > topMm) topMm = s.mesh.position[k];
     }
 
     const light = opts.light ?? computeLight(project, { cardThickMm: cardThick });
