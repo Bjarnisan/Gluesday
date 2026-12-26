@@ -704,7 +704,7 @@ export const MatCanvas = forwardRef<MatCanvasHandle, Props>(function MatCanvas(p
     needs.current = true;
     const dr = drag.current;
     if (!dr) {
-      if (p.tool === 'ai' && e.buttons === 0) p.onHover?.({ x: wx, y: wy });
+      if (p.tool === 'ai' && e.buttons === 0) p.onHover?.(inside(p.doc, wx, wy) ? { x: wx, y: wy } : null);
       return;
     }
     if (dr.kind === 'pan') {

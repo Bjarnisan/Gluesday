@@ -11872,6 +11872,8 @@ Carried by: UI-124.
 **NFR-159 · Selecting in a photo is quick without an NVIDIA card** — *Met* · user
 
 - Such a computer uses small selection models (SAM 2.1 tiny, BiRefNet lite); one with an NVIDIA card keeps the large ones and the same shapes. The start asks before it fetches the small ones and names the size of what is missing.
+- There a photo opens with a quick first look (Qualcomm's 8-bit SAM 2.1 tiny picture part, Apache-2.0 on its page, a zip pinned by SHA-256 of which only three listed files are unpacked); the real picture part follows by itself and the AI's own pick is asked again, never one the user made. First answer 10.0 to 5.6 s, next photos 2.3 to 0.8 s (measured on the ARM computer, 26 Dec).
+- While the mouse rests on a photo a light outline shows what a click would select, on every computer; slower than 150 ms and it switches itself off. Check: `app/tests/ui/matrefine.mjs`, `backend/tests/sizes_test.py`.
 - Source: owner, 25 Dec: "it should also try out a different model for selecting in a photo for cut-out since the current one is too slow for any decent user experience", "it's super slow on the arm pc".
 - Check: on a computer without CUDA, open a photo and click: an answer within about 4 s for the first photo.
 - Evidence: 25 Dec, on the owner's ARM computer: first photo 15.7 to 3.4 s, next photos 18 to 2.3 s, automatic subject 30 to 11 s; `backend/tests/sizes_test.py`; with CUDA here the same masks on the five sample photos. Next: the NPU.

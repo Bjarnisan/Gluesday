@@ -56,7 +56,7 @@ On the burnt holes (owner, 25 Dec): "It depends look quite accurate. Can you try
 
 **On the ARM computer** (the owner's; it owns app/src/ui/ai, app/src/ai and backend meanwhile). Owner: "Start performance optimizing", "It was slow on my arm pc", "let the other machine keep working on improving performance". In this order:
 
-- NPU for photo selection. "it has an NPU that would be preferable is it can be used": NPU first, then the graphics chip, then the processor. "if there isn't an NPU compatible model available it would be great if it can make adjustments to it to support the NPU": a ready one first, then our own conversion; no training without asking. The processor version (`cloud/fast-select`) is in main.
+- NPU for photo selection. "it has an NPU that would be preferable is it can be used": NPU first, then the graphics chip, then the processor. "if there isn't an NPU compatible model available it would be great if it can make adjustments to it to support the NPU": a ready one first, then our own conversion; no training without asking. The processor version (`cloud/fast-select`) is in main. The next step (`cloud/fast-select-b`) is in `team/round-6`: a quick first look at a photo, then the better one; the NPU is used only where its package happens to be installed, and Gluesday does not install it.
 - Then zooming and start. "zooming in and out is also slow on the ARM machine. I gave it an example file that is slow" (that card stays on that computer). Branch `cloud/faster-start`.
 - Also there: does it get slower over time; the "Very best" photo that looked stuck (slow or a fault, is the time true, does Cancel answer); what a card with very many pieces costs.
 
