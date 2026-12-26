@@ -33,8 +33,11 @@ export type QualityId = 'quick' | 'good' | 'best';
 export const QUALITIES: readonly { id: QualityId; name: string; long: number; samples: number; fine?: boolean }[] = [
   { id: 'quick', name: 'Quick', long: 2000, samples: 200 },
   { id: 'good', name: 'Good', long: 3000, samples: 600 },
-  { id: 'best', name: 'Very best', long: 8000, samples: 200, fine: true },
+  { id: 'best', name: 'Very best', long: 8000, samples: 150, fine: true },
 ];
+/** Only the card fills the picture: with this many dots along its long side a dot is as large on the card as when it lies on its table, and the photo takes as long. */
+const CARD_ONLY = 6000;
+const longOf = (q: { long: number; fine?: boolean }, clean?: boolean): number => (q.fine && clean ? CARD_ONLY : q.long);
 /** The light samples of the very best through an old digicam: there is no finer picture to be had from that, only one with less grain. */
 const BEST_OF_FEW = 1200;
 
@@ -165,8 +168,8 @@ const SMALL = 1.7;
 /** A dot of the very best takes this much longer: the parts with the card in them are most of it, and each dot of them shows its fibres. */
 const FINE_COST = 1.5;
 /** How long a photo takes here, ms. */
-export function guessMs(q: QualityId, speed: number | null, most = Infinity): number | null {
-  const s = QUALITIES.find((x) => x.id === q)!, long = Math.min(s.long, most), samples = s.fine ? (long < s.long ? BEST_OF_FEW : s.samples * FINE_COST) : s.samples;
+export function guessMs(q: QualityId, speed: number | null, most = Infinity, clean = false): number | null {
+  const s = QUALITIES.find((x) => x.id === q)!, long = Math.min(longOf(s, clean), most), samples = s.fine ? (most < s.long ? BEST_OF_FEW : s.samples * FINE_COST) : s.samples;
   return speed ? READY_MS + (long * long * 0.75 * samples) / speed : null;
 }
 
@@ -461,10 +464,10 @@ export async function takePhoto(): Promise<void> {
   const p = card;
   if (!studio || !p || get().phase !== 'ready') return;
   const angle = angles()[0], q = QUALITIES.find((x) => x.id === get().quality)!;
-  const most = angle.clean ? Infinity : deviceOf(p).long, size = sizeOf(p, angle, Math.min(q.long, most)), fine = q.fine && q.long <= most;
+  const most = angle.clean ? Infinity : deviceOf(p).long, size = sizeOf(p, angle, Math.min(longOf(q, angle.clean), most)), fine = q.fine && q.long <= most;
   enough = false;
   clearTimeout(soon);
-  const guess = guessMs(q.id, get().speed, most);
+  const guess = guessMs(q.id, get().speed, most, angle.clean);
   set({ phase: 'taking', picture: null, full: null, note: null, scene: { ...NO_MASKS, words: wordsFor(p, angle.clean) }, progress: { share: 0, leftMs: guess } });
   // (the computer should not fall asleep over it; a browser that does not know this just goes on)
   const awake = await (navigator as { wakeLock?: { request(k: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen').catch(() => null);

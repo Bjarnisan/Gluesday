@@ -18,6 +18,8 @@ export const MOST = 2160;
 export const AROUND = 72;
 /** Of the samples, for a part with nothing of the card in it: bare table is looked at less, and has less in it to see. */
 export const TABLE_SHARE = 0.45, TABLE_COST = 0.25;
+/** When more of the parts than this have the card in them (somebody zoomed in), each gets fewer samples: the photo takes no longer than one of a card on its table. */
+export const CARD_SHARE = 0.75;
 /** Of the opening of the lens: the card is sharp from its near end to its far one, as from any phone. */
 export const OPENING = 0.3;
 /** How soft this lens is, dots of the picture. */
@@ -52,6 +54,8 @@ export function partsOf(width: number, height: number, samples: number, card: re
       far: Math.hypot((x0 + x1) / 2 - mid[0], (y0 + y1) / 2 - mid[1]) + (on ? 0 : width + height),
     });
   }
+  const less = Math.min(1, (CARD_SHARE * out.length) / Math.max(1, out.filter((p) => p.far < width + height).length));
+  for (const p of out) p.samples = Math.max(1, Math.round(p.samples * less));
   return out.sort((a, b) => a.far - b.far).map(({ far: _, ...p }) => p);
 }
 

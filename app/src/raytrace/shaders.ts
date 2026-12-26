@@ -268,11 +268,11 @@ fn tent(x: f32) -> f32 { return select(1.0 - sqrt(2.0 - 2.0 * x), sqrt(2.0 * x) 
 fn main(@builtin(global_invocation_id) gid: vec3u) {
   let px = vec2u(gid.x${photo(' + u32(P.lens.w)')}, gid.y + P.rowStart);
   if (px.x >= P.size.x || px.y >= P.size.y || gid.y >= P.rowCount) { return; }
-  ${quality === 'photo' ? 'var' : 'let'} id = px.y * P.size.x + px.x;
+  let id = px.y * P.size.x + px.x;
+  pixSeed = hash(id ^ hash(P.seed));
 ${photo(`  // (where two parts of a picture overlap both of them see the very same rays: no seam)
-  if ((P.flags & F_FINE) != 0u) { id = (px.y + u32(P.c1)) * u32(P.c2) + px.x + u32(P.c0); }
-`)}  pixSeed = hash(id ^ hash(P.seed));
-  var sum = vec4f(0.0); var sA = vec4f(0.0); var sN = vec4f(0.0);
+  if ((P.flags & F_FINE) != 0u) { pixSeed = hash(((px.y + u32(P.c1)) * u32(P.c2) + px.x + u32(P.c0)) ^ hash(P.seed)); }
+`)}  var sum = vec4f(0.0); var sA = vec4f(0.0); var sN = vec4f(0.0);
   for (var k = 0u; k < P.spp; k++) {
     sampleIx = P.sampleStart + k; dim = 0u;
     let j = rand2();

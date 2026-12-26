@@ -32,6 +32,12 @@ describe('the very best photo, cut into parts', () => {
     for (const p of partsOf(6000, 8000, 300, [0, 0, 6000, 8000])) expect(p.width * p.height).toBeLessThan(3000 * 2250);
     expect(MOST * MOST * 80).toBeLessThan(512 * 2 ** 20);
   });
+  it('takes no more light when the card fills the picture', () => {
+    const all = partsOf(6000, 8000, 160, [0, 0, 6000, 8000]), some = partsOf(6000, 8000, 160, [500, 2500, 5500, 7500]);
+    expect(all.every((p) => p.samples === 120)).toBe(true);
+    expect(some.some((p) => p.samples === 160)).toBe(true);
+    expect(workOf({ width: 0, height: 0 }, all)).toBeLessThan(1.1 * workOf({ width: 0, height: 0 }, some));
+  });
   it('begins in the middle of the card and looks less at bare table', () => {
     const parts = partsOf(6000, 8000, 300, [2500, 3000, 3500, 5000]);
     expect(parts[0].use.x).toBeLessThanOrEqual(3000);
@@ -78,9 +84,8 @@ class Fake {
   deep = true;
   speed = 1000;
   lost = false;
-  seen: { whole: readonly number[] | null; samples: number; soft: number; halo: number; turn: number; fine: boolean }[] = [];
+  seen: { whole: readonly number[] | null; samples: number; soft: number; halo: number; fine: boolean }[] = [];
   soft = 1;
-  turn = 0;
   fine = false;
   constructor(public width: number, public height: number) {}
   setView(_: unknown, w: number, h: number): void {
@@ -90,7 +95,7 @@ class Fake {
     this.samples = Math.min(most, this.samples + 64);
   }
   async readPixels(): Promise<Uint8Array> {
-    this.seen.push({ whole: this.whole, samples: this.samples, soft: this.soft, halo: this.finish[1], turn: this.turn, fine: this.fine });
+    this.seen.push({ whole: this.whole, samples: this.samples, soft: this.soft, halo: this.finish[1], fine: this.fine });
     const [x0, y0] = this.whole ? [this.whole[2], this.whole[3]] : [0, 0], k = this.whole ? 1 : FINER;
     return image(this.width, this.height, (x, y) => ((x0 + x * k) >> 3) + ((y0 + y * k) >> 3)).data;
   }
@@ -112,7 +117,7 @@ describe('taking it', () => {
     expect(shares.at(-1)).toBeCloseTo(1, 9);
     expect(workOf(first, [])).toBe(first.width * first.height * FIRST_SAMPLES);
     const fine = t.seen.filter((s) => s.whole);
-    expect(fine.map((s) => s.turn)).toEqual(parts.map((_, k) => k + 1));
+    expect(fine.map((s) => s.whole!.slice(2))).toEqual(parts.map((p) => [p.x, p.y]));
     // (its sharpening is taken down once, not once for every part)
     for (const s of fine) expect([s.fine, s.soft, s.halo]).toEqual([true, SOFT, HALO]);
     expect(t.seen.filter((s) => !s.whole).every((s) => !s.fine)).toBe(true);

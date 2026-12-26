@@ -107,7 +107,7 @@ export default function PhotoDialog() {
   // (it can be moved from the moment the card lies there, not only when its first picture is done: "I really just want to be able to move the camera and zoom in the view window")
   const live = phase === 'ready' && !angle.clean && !!shown, from = small ? camera : (before?.camera ?? null);
   const project = useStore((s) => s.project), device = deviceOf(project), most = angle.clean ? Infinity : device.long;
-  const time = guessMs(job.quality, job.speed, most);
+  const time = guessMs(job.quality, job.speed, most, angle.clean);
 
   const name = () => `${safeName(useStore.getState().project.name)} photo${kept_ !== picture ? ', more real' : ''}`;
   const save = async () => {
