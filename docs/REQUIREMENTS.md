@@ -2234,7 +2234,8 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: under Wrinkles (a piece: Paper; the card: Style tab, The card): "Add one crease", "Add one pucker". Saved in a new optional field; older cards open unchanged.
 - Evidence: `app/src/sheet/pinch.ts`, `app/src/model/pinches.ts`, `app/src/ui/viewport/pinchTool.ts`, `app/src/ui/panels/PinchRow.tsx`; `app/src/sheet/__tests__/pinch.test.ts`.
 - A crease runs from edge to edge, whatever length was drawn (owner, 26 Dec: "It looks weird with the crease that doesn't do all the way to the edge"): the drawn line is made longer when it is placed (`edgeToEdge`), and dashes show where it will run while it is drawn. Creases placed before that stay as they were.
-- Open: the panels of a standing (folded) card shown in 3D do not show it; a crumpled card shows none; the other face of an opened card does not show the back of it. How far apart the two faces of a crease are lit depends on how it lies to the light: across it about 3-8 % (up to 11 % on a green card in a photo), along it less.
+- A folded card that stands or lies open (3D paper and photos) shows each page's creases and puckers (team/next-stand-crease): a ridge on one page is a valley on the page behind it, the print and the pieces glued over it go with it, and it has run out at the card's own fold (within 6 mm). `ui/pages/card3d/dents.ts`; `ui/pages/card3d/__tests__/dents.test.ts`.
+- Open: a crumpled card shows none. How far apart the two faces of a crease are lit depends on how it lies to the light: across it about 3-8 % (up to 11 % on a green card in a photo), along it less.
 
 ### Superseded in CUT
 
@@ -4535,7 +4536,8 @@ A bead of dried hot glue stands 1 to 4 mm high: on the paper beside it, away fro
 - Source: owner, 23 Dec: "The transition from glue to green paper and glue to cutout looks wrong" (GLU-165).
 - 26 Dec, new glue only (`laid.shade`, with `laid.foot`): in the Standard view the height of the bead is marched toward the lamp (`hotGlueShader.ts` hgCast, never lower than a lamp about 29 degrees up), with a lighter line just beside the glue; glue over pieces falls across piece and card. In photos the thick part of a bead takes more of the lamp's light (`raytrace/matter/clear.ts` HOT_SHADE, `glue-hot-shade`). Measured on green, white card and kraft below a dab, brightness against the same paper without it: Standard 0.74 at the darkest tenth, photos by day and lamp 0.77 to 0.83. Real clear glue on a cardboard tube (one video, numbers only): 0.6 to 0.65, 1.5 to 2 mm wide with a tail to 3 to 5 mm. Saved glue without the mark keeps its look.
 - Check: `project/__tests__/glueLaidFile.test.ts`, `glue/hotSim/__tests__/foot.test.ts`; harness `scene=hot-glue-cross` against `&shade=0`, `&bg=cardstock`, `&bg=kraft`, `&as=photo`, `&rig=warm-evening`.
-- Not there: the 3D paper view has no such shadow (a denser shadow caster greyed the paper under the clear glue and was taken back); ours is fainter and narrower than the real one, most in photos, where the beads as solved are about 1 mm high.
+- 3D paper has it too (team/next-stand-crease): only the flank that faces away from the lamp casts it (`three/render/solidLook.ts` GLUE_SHADE; `three/render/__tests__/glueShade.test.ts`). Before, one share of the light (at most about 0.4) served both the paper under the clear bead and the paper beside it, so it was kept low.
+- Not there: ours is fainter and narrower than the real one, most in photos, where the beads as solved are about 1 mm high.
 
 **GLU-169 · One line of hot glue over several pieces reads as one line, also in a photo from low** — *Partly met* — user
 - Source: owner, 25 Dec: "The glue isn't crossing from one piece to another. I want one glue line that crosses from one to another".

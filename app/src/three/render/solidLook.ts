@@ -234,10 +234,10 @@ const DENSE: Record<GlueMesh['look'], string> = {
 
 /**
  * New hot glue (GlueMesh.shade, GLU-172) throws a soft shadow beside it: so much of the lamp is taken where the flank that faces away from
- * the lamp is thick. Only that flank casts it (the caster draws what faces away from the light, and the underside keeps its own light share), so
- * the paper under the clear bead, whose way to the lamp goes out through the side that faces it, stays as bright as it was.
+ * the lamp is thick. Only that flank casts it (the underside keeps its own light share), so the paper under the clear bead, whose way to the
+ * lamp goes out through the side that faces it, stays as bright as it was.
  */
-export const GLUE_SHADE = { share: 0.8, fromMm: 0.05, toMm: 0.5 } as const;
+export const GLUE_SHADE = { share: 0.8, fromMm: 0.05, toMm: 0.5, awayFrom: 0.05, awayTo: 0.45 } as const;
 
 /**
  * Shadow of glue: as many texels are open as light gets through there, others in each pass (golden-ratio steps, look.ts). Clear glue
@@ -245,16 +245,26 @@ export const GLUE_SHADE = { share: 0.8, fromMm: 0.05, toMm: 0.5 } as const;
  */
 function glueCaster(pass: { value: number }, m: GlueMesh): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    side: THREE.BackSide,
+    side: m.shade ? THREE.DoubleSide : THREE.BackSide,
     colorWrite: false,
     uniforms: { gdPass: pass, gsBody: bodyOf(m) },
-    vertexShader: 'attribute vec4 aGlue; varying vec4 vGlue; varying float vDown; void main() { vGlue = aGlue; vDown = -normal.z; gl_Position = projectionMatrix * vec4(position, 1.0); }',
-    fragmentShader: `varying vec4 vGlue; varying float vDown; uniform vec4 gsBody; uniform float gdPass;
+    // (vAway: how far this spot of the surface faces away from this lamp over the card; a point higher up is projected away from the lamp)
+    vertexShader: `attribute vec4 aGlue; varying vec4 vGlue;${m.shade ? ' varying float vAway; varying float vDown;' : ''}
+void main() {
+  vGlue = aGlue;
+  gl_Position = projectionMatrix * vec4(position, 1.0);${m.shade ? `
+  vec4 up = projectionMatrix * vec4(position + vec3(0.0, 0.0, 1.0), 1.0);
+  vec2 fromLamp = (up.xy / up.w - gl_Position.xy / gl_Position.w) / vec2(projectionMatrix[0][0], projectionMatrix[1][1]);
+  vAway = dot(normal.xy, fromLamp / max(length(fromLamp), 1e-5));
+  vDown = -normal.z;` : ''}
+}`,
+    fragmentShader: `varying vec4 vGlue; uniform vec4 gsBody; uniform float gdPass;${m.shade ? ' varying float vAway; varying float vDown;' : ''}
 ${TOOLS}
 void main() {
   float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))) + 0.61803399 * gdPass);
   float dense = ${DENSE[m.look]};${m.shade ? `
-  if (vDown < 0.5) dense = max(dense, ${GLUE_SHADE.share} * gsRamp(${GLUE_SHADE.fromMm}, ${GLUE_SHADE.toMm.toFixed(2)}, vGlue.x));` : ''}
+  if (gl_FrontFacing && vDown < 0.5) dense = 0.0;
+  if (vDown < 0.5) dense = max(dense, ${GLUE_SHADE.share} * gsRamp(${GLUE_SHADE.fromMm}, ${GLUE_SHADE.toMm.toFixed(2)}, vGlue.x) * gsRamp(${GLUE_SHADE.awayFrom}, ${GLUE_SHADE.awayTo}, vAway));` : ''}
   if (n >= dense * gsBody.z) discard;
   gl_FragColor = vec4(1.0);
 }`,
