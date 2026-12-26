@@ -125,7 +125,7 @@ export function hotCluster(project: Project, id: string, pxPerMm: number, skillO
     l.strokes
       .filter((s) => s.points.length)
       .forEach((s, index) => {
-        strokes.push({ points: rel ? s.points.map(([x, y]) => mat3Apply(rel, x, y)) : s.points, widthMm: s.widthMm * k, layerSeed: l.seed, index, skill, over: l.laid?.over === 1, meet: l.laid?.meet === 1, foot: l.laid?.foot === 1, shade: l.laid?.shade === 1 });
+        strokes.push({ points: rel ? s.points.map(([x, y]) => mat3Apply(rel, x, y)) : s.points, widthMm: s.widthMm * k, layerSeed: l.seed, index, skill, over: l.laid?.over === 1, meet: l.laid?.meet === 1, foot: l.laid?.foot === 1, shade: l.laid?.shade === 1, bridge: l.laid?.bridge === 1 });
       });
   }
   return { strokes, ids: members.map((l) => l.id) };

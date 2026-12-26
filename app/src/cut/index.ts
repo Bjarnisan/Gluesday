@@ -36,6 +36,7 @@ import { knifeCutPiece, slipCalm } from './knife';
 import { snipSmallHoles } from './snipHoles';
 import { offSquareRing } from './offSquare';
 import { straightSnips } from './handSnips';
+import { layLips } from './lips';
 import { lumpMm, roughLine } from './roughLine';
 import { tornCut } from './torn';
 import { burnedCut } from './burned';
@@ -240,6 +241,8 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
   }
   if (tool === 'scissors' || tool === 'pinking' || tool === 'deckle') handlingCreases(res, ctx);
   if (tool === 'scissors' && cut.v === 2 && !src.lettering) snipSmallHoles(res, lineRings, src.outline, pxPerMm, seed, ladder);
+  // the folded-over slivers go where the edge ended up (pieces made from now on, drawV 5)
+  if (tool === 'scissors' && cut.lips && res.flaps.length) res.flaps = layLips(res.flaps, res.rings, pxPerMm, seed);
   res.meta = { skill: ladder, ladder, r: skill, seed: seed % 100000, ...(res.meta ?? {}) };
   lastCutTimings.tool = now() - t1;
   return res;

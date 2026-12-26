@@ -1,7 +1,7 @@
 /**
  * Hot glue across cut-outs at different heights (GLU-162). RENDERED pictures only.
  *   hot-glue-cross   a line over two overlapping pieces and one on foam pads, a line over a heart's round edge, a dab.
- *     &skill=0..1, &over=0 (as a card saved before this: today's glue), &foot=0 (as a card saved before the foot went by its paper), &shade=0 (before it threw a shadow), &pp=construction (the pieces' paper), &w=4 (bead width), &seed,
+ *     &skill=0..1, &over=0 (as a card saved before this: today's glue), &lay=edge,two,... (pieces laid on the glue), &bridge=0 (as saved before those were pressed over edges), &foot=0 (as a card saved before the foot went by its paper), &shade=0 (before it threw a shadow), &pp=construction (the pieces' paper), &w=4 (bead width), &seed,
  *     &flat=1: a line and a dab wholly on a flat piece, on a piece on foam pads and on the bare card; &on=1: a piece laid on them too,
  *     &cols=f1e6c8,c8372d,e8b23a,3b63b0 (the pieces' colours in turn), &rig=warm-evening (a ready light), &light=own (the light a card starts with),
  *     &as=standard|three|photo|low|table (low: a photo from low and close; table: as the program's own window takes it, shot &shot), &tilt, &yaw, &ax, &ay, &span, &px, &samples
@@ -18,6 +18,18 @@ const mm = (v: number) => Math.round((v * DPI) / 25.4);
 const num = (q: URLSearchParams, k: string, d: number): number => {
   const v = q.get(k);
   return v === null ? d : parseFloat(v);
+};
+
+/** Pieces laid on the glue (&lay): width, height, x, y of the middle, rotation, on foam pads. */
+const LAID: Record<string, [number, number, number, number, number, boolean?][]> = {
+  edge: [[10, 10, 13, 13, 0.12]], // half on the cream piece, half on the card
+  two: [[10, 10, 31, 14, -0.1]], // over the cream and the red piece
+  foam: [[10, 10, 54, 14.5, 0.08]], // over the edge of the piece on foam pads
+  bridge: [[18, 9, 49, 14.5, 0.03]], // from the red piece over bare card onto the one on foam pads
+  heart: [[9, 9, 25, 33, 0.2]], // over the edge of the heart
+  pads: [[9, 9, 14, 13.5, 0.1, true]], // on foam pads across an edge
+  twice: [[8, 9, 13.5, 13, 0.12], [8, 9, 43.5, 14.5, -0.15]], // two on one bead
+  brim: [[14, 9, 76, 15, 0.05]], // half over the card's own edge
 };
 
 export function crossCard(q: URLSearchParams): Project {
@@ -60,7 +72,7 @@ export function crossCard(q: URLSearchParams): Project {
   l.id = 'cross-glue';
   l.glue = 'hot-glue';
   l.seed = num(q, 'seed', 46);
-  l.laid = { v: 1, skill, ...(q.get('over') === '0' ? {} : { over: 1 }), ...(q.get('meet') === '0' ? {} : { meet: 1 }), ...(q.get('foot') === '0' ? {} : { foot: 1 }), ...(q.get('shade') === '0' || q.get('foot') === '0' ? {} : { shade: 1 }) } as typeof l.laid;
+  l.laid = { v: 1, skill, ...(q.get('over') === '0' ? {} : { over: 1 }), ...(q.get('bridge') === '0' || q.get('over') === '0' ? {} : { bridge: 1 }), ...(q.get('meet') === '0' ? {} : { meet: 1 }), ...(q.get('foot') === '0' ? {} : { foot: 1 }), ...(q.get('shade') === '0' || q.get('foot') === '0' ? {} : { shade: 1 }) } as typeof l.laid;
   const w = num(q, 'w', 4);
   l.strokes = [
     { points: [pt(7, 13), pt(73, 15)], widthMm: w },
@@ -74,6 +86,12 @@ export function crossCard(q: URLSearchParams): Project {
   if (q.get('one') === '1') { l.strokes = l.strokes.slice(0, 1); p.layers = p.layers.filter((x) => x.id !== 'cross-d'); }
   if (q.get('strokes') !== '0') p.layers.push(l);
   if (flat && on) { piece('on-a', 'rect', '#3b63b0', 9, 9, 22, 11, 0.1, 21); piece('on-b', 'rect', '#c8372d', 9, 9, 62, 11, 0.1, 22); }
+  // (&lay=name,...: pieces laid ON the glue of the card with steps, GLU-168; &oc=rrggbb their colour, &off=x,y moves them (mm))
+  const [ox, oy] = (q.get('off') ?? '0,0').split(',').map(Number), oc = `#${q.get('oc') ?? '7a4fa3'}`;
+  for (const name of q.get('lay')?.split(',') ?? []) {
+    const at = LAID[name];
+    if (at) at.forEach(([w, h, x, y, rot, foam], i) => piece(`on-${name}${i}`, 'rect', oc, w, h, x + ox, y + oy, rot, 31 + i, foam ? 'foam-pads' : 'glue-stick'));
+  }
   return p;
 }
 

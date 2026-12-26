@@ -4498,16 +4498,19 @@ A piece of card laid on hot glue presses it thin and wide; glue comes out at the
 - Not there: photo only (the views show today's pressed glue); glue on top of the piece is counted, not drawn; (since 23 Dec evening the piece rests at the plate's own height and tilt); no quick version; not yet joined with glue across cut-outs.
 - 25 Dec (status In progress to Partly met, checked in code and git, tests not run): `app/src/glue/hotSim/press.ts`, `__tests__/press.test.ts`; in every view since GLU-167. Missing: near an edge or across pieces at different heights the press keeps the older bead (GLU-168).
 
-**GLU-168 · Hot glue drawn over cut-outs of different height is one bead** — *Partly met* (owner: team/next-glue-heights) · user
+**GLU-168 · Hot glue drawn over cut-outs of different height is one bead** — *Met*, for the owner to judge (owner: team/next-glue-edge) · user
 
 A bead that runs over the edge of a cut-out, up onto it, across pieces of different height and down again is one body with one smooth surface: thinner on the edge, thicker in the corner under it, on the paper all along. At a step about as high as the bead (a piece on foam pads) it leaves the edge, hangs with air under it, and lands further out, thicker there. The less skill, the bigger the lump before an edge and at the landing; God-like has neither. Standard, saved picture, 3D paper and photos show the same glue. Moving or removing a piece gives the new shape. Glue that stays on one level, wholly on one piece (flat or on foam) or beside it, is the bead of a bare card, and a piece laid on it presses it as on a bare card.
 - Source: owner, 23 Dec: "Can you add to the hot glue simulations crossing over cut outs at different heights?"; 25 Dec: "And the tasks on hold can be worked on now". (The backlog calls this GLU-162, a number the row above also has.)
 - How: `glue/hotSim/over.ts` lays the strokes' own shapes (GLU-157 to 160, their look is approved) over the steps under them; the quick ones at once in the live worker, the slow ones as one more job after the strokes' own (GLU-166). While a piece is dragged the last shape stays until the new one comes. The Standard view draws such glue with a program of its own (`HG_OVER`), all other glue with the one it had.
 - Old cards: only glue laid from now on (`GlueLayer.laid.over`); a saved card's glue keeps the drawing it had, also when a stroke is added to that smear.
 - Check: `hotSim/__tests__/settle.test.ts` (quick, then slow; a dragged piece keeps the settled bead), `hotSim/__tests__/over.test.ts` (volume kept to 0.01 %; surface bend at a 0.3 mm edge under 0.05 mm per cell where the step itself is 0.3; air under it at a raised edge and none 6 mm out; lump by skill; wholly on one piece: the same bytes as on a bare card; no mark: the older drawing), `raytrace/__tests__/glueThreads.test.ts` (the long threads in a photo: marked and unmarked, on a piece and on the bare card, over an edge), `project/__tests__/glueLaidFile.test.ts`; harness `harness.html?scene=hot-glue-cross` (also `&flat=1`, `&on=1`) against `&over=0`.
-- Not there: while the mouse still draws, the older bead is shown (as on bare card); the new one comes within a second of letting go. Glue with a piece on top of it that crosses an edge, or lies so near one that squeezed-out glue could run over it (1.25 times the bead's width), keeps the older bead: the press (`hotSim/press.ts`) knows level paper only.
+- Not there: while the mouse still draws, the older bead is shown (as on bare card); the new one comes within a second of letting go.
 - Long threads in photos (new glue only, on bare card too): each grows out of the glue thick and clear, is drawn out to a fine, paler end, has the light line of a glass rod, and hangs down from the edge of a piece (`three/scene3d/glueMesh.ts hairLines`, `raytrace/matter/clear.ts`). By eye, beside frames of real threads on cardboard (`references/06b-hot-glue`). Glue saved without the mark keeps its threads.
 - 25 Dec (status In progress to Partly met, checked in code and git, tests not run): merged; `app/src/glue/hotSim/over.ts`, `__tests__/over.test.ts`. Missing: glue with a piece on top of it that crosses an edge or lies near one (`hotSim/press.ts` knows level paper only).
+- 26 Dec, a piece laid ON such glue (only new glue, `laid.bridge`; glue saved before keeps the older bead there): `glue/hotSim/pressOver.ts`. The piece lies on the highest places under it and comes down over lower ones as far as a piece does in this program anyway (`over.ts groundOf`); how close it comes is the squeeze film of `press.ts` on the glue that stands higher than that (a fixed gap while the quick shape is shown); what is higher than the piece goes the shortest way out and lies as a roll with a skin of its own on the bead, which beside the piece stays as it was (nothing changes more than 4 mm from the piece). A better hand lays less there: God-like shows next to nothing. Glue under no piece is kept to 0.01 % (counted: under the pieces, beside them, in the rolls, not laid). Moving or removing the piece gives the old bead back byte for byte. Standard, 3D paper, Ray traced and photos show the same.
+- Check: `hotSim/__tests__/pressOver.test.ts`, `project/__tests__/glueLaidFile.test.ts`; harness `scene=hot-glue-cross&lay=edge,two,foam,bridge,heart,pads,twice,brim` against `&bridge=0`.
+- Not there: the plate does not tip about the edge it rests on beyond what the level press gives; the air under a bridging piece is not drawn as anything but its shadow; a roll comes out at the sides of a wide piece as a rounded lobe with a fairly even outline; how far a foam-pad piece laid on glue is squeezed counts its pads as holding it up, while a foam-pad piece on glue on a level card still presses as if glued flat (as before); a piece held up only by a thick piece far from the glue is pressed as on level card; not compared with real photos of this case.
 
 **GLU-167 · Glue squeezed out from under a piece shows in every view** — *Met* (owner: team/hot-glue) · deduced
 
@@ -12132,3 +12135,19 @@ Carried by: UI-124.
 - In photos; wet glue also in Standard and 3D paper. Only smears squeezed from now on (`laid.gel`); saved cards keep their look, and so does glitter glue round a piece.
 - Weak: the brightest flakes are dimmer than the real ones; wet and dry look much alike; measured on frames of videos, not on sharp photos.
 - Test: `project/__tests__/glueLaidFile.test.ts`, `raytrace/__tests__/fromScene3d.test.ts`.
+
+**CUT-229 · Folded-over slivers lie on the edge the piece ends with** - *Met* · deduced
+
+- A very clumsy hand's scissors still fold slivers over (Daycare only), but each lies along a straight stretch of the final edge, as two or three straight snips at most 1.2 mm in, nearly flat. None stands out past the paper as a loose curl or lies across a notch as half a ring. Pieces made from now on (drawV 5); older pieces keep theirs.
+- Test: `cut/__tests__/clumsyMarks.test.ts`.
+
+**CUT-230 · A snip that went too far is a slit, not a slit with a blister** - *Met* · deduced
+
+- The glue's gap no longer runs round the end of a slit and stands it up as a round blister: the slit is put in after the lift (drawV 5).
+- Test: `cut/__tests__/clumsyMarks.test.ts`.
+
+**CUT-231 · The pencil line is where the template was** - *Met* · deduced
+
+- The line a small child drew round the shape is along the outline the hand was following, a little uneven, drawn on the paper before cutting: where the scissors cut inside it, it went with the offcut. Standard, 3D paper and photos show the same line (photos showed none before). Pieces made from now on (drawV 5); older pieces keep the line that follows their cut edge.
+- Weak: on new pieces the Handling slider no longer takes the line away; it is part of the paper.
+- Test: `cut/__tests__/clumsyMarks.test.ts`.

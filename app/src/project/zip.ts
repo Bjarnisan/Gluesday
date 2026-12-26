@@ -433,7 +433,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     else delete glue.pressing;
   }
   if (l.handV !== undefined && l.handV !== 1 && l.handV !== 2) delete l.handV;
-  if (l.drawV !== undefined && l.drawV !== 2 && l.drawV !== 3 && l.drawV !== 4) delete l.drawV;
+  if (l.drawV !== undefined && l.drawV !== 2 && l.drawV !== 3 && l.drawV !== 4 && l.drawV !== 5) delete l.drawV;
   if (glue && glue.pressingV !== undefined && glue.pressingV !== 2) delete glue.pressingV;
   if (glue && glue.sewV !== undefined && glue.sewV !== 2) delete glue.sewV;
   if (glue && glue.holeV !== undefined && glue.holeV !== 2) delete glue.holeV;
@@ -450,7 +450,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     const v = l.laid;
     // a smear has one version of the record; tape has had TAPE_LAID_VERSION of them (glue/tapeSkill.ts)
     const known = isObj(v) && (layer.kind === 'glue' ? v.v === 1 : layer.kind === 'tape' && (v.v === 1 || v.v === 2 || v.v === TAPE_LAID_VERSION));
-    if (known && isObj(v) && typeof v.skill === 'number' && Number.isFinite(v.skill)) l.laid = { v: v.v as 1 | 2, skill: Math.min(1, Math.max(0, v.skill)), ...(layer.kind === 'glue' && v.over === 1 ? { over: 1 } : {}), ...(layer.kind === 'glue' && v.meet === 1 ? { meet: 1 } : {}), ...(layer.kind === 'glue' && v.foot === 1 ? { foot: 1 } : {}), ...(layer.kind === 'glue' && v.shade === 1 ? { shade: 1 } : {}), ...(layer.kind === 'glue' && v.gel === 1 ? { gel: 1 } : {}) };
+    if (known && isObj(v) && typeof v.skill === 'number' && Number.isFinite(v.skill)) l.laid = { v: v.v as 1 | 2, skill: Math.min(1, Math.max(0, v.skill)), ...(layer.kind === 'glue' && v.over === 1 ? { over: 1 } : {}), ...(layer.kind === 'glue' && v.meet === 1 ? { meet: 1 } : {}), ...(layer.kind === 'glue' && v.foot === 1 ? { foot: 1 } : {}), ...(layer.kind === 'glue' && v.shade === 1 ? { shade: 1 } : {}), ...(layer.kind === 'glue' && v.gel === 1 ? { gel: 1 } : {}), ...(layer.kind === 'glue' && v.bridge === 1 ? { bridge: 1 } : {}) };
     else delete l.laid;
   }
   sanitizeCandleFields(layer);

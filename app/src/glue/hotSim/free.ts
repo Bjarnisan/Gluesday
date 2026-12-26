@@ -68,17 +68,20 @@ export const FRONT_RUNS = 1.08, FRONT_BACK = 0.9;
  * place. `wall`: per cell the height (mm) of the upper edge of a piece of paper standing there, 0 where there is none;
  * glue never goes onto a wall cell. Cells that are neither wet nor wall keep what they have (dry card, or older glue the
  * roll leans on). `paper`: what it lies on; `side`: the piece whose cut side it leans on. Returns the cells that are wet at the end.
+ * `ground`: what lies under the glue is not level (mm per cell); the skin is then one surface over it, and `wall` is the
+ * paper's upper edge over the same zero.
  */
-export function settleFree(w: number, h: number, cell: number, v: Float32Array, wet: Uint8Array, wall: Float32Array, seed: number, paper: GluedPaper = CARD, side: GluedPaper = paper): Uint8Array {
+export function settleFree(w: number, h: number, cell: number, v: Float32Array, wet: Uint8Array, wall: Float32Array, seed: number, paper: GluedPaper = CARD, side: GluedPaper = paper, ground?: Float32Array, rounds = 90): Uint8Array {
   const n = w * h, W = Uint8Array.from(wet), S = new Float32Array(n), h1 = new Float32Array(n), hb = new Float32Array(n), kept = new Uint8Array(n);
+  const G = (k: number): number => (ground ? ground[k] : 0);
   let volume = 0;
-  for (let k = 0; k < n; k++) { if (wall[k] > 0) W[k] = 0; if (W[k]) { volume += v[k]; S[k] = v[k]; hb[k] = v[k]; } }
+  for (let k = 0; k < n; k++) { if (wall[k] > 0) W[k] = 0; if (W[k]) { volume += v[k]; S[k] = v[k] + G(k); hb[k] = v[k] + G(k); } }
   if (!(volume > 0)) return W;
   const tan = new Float32Array(n);
   for (let k = 0; k < n; k++) tan[k] = contactTan(((k % w) + 0.5) * cell, (Math.floor(k / w) + 0.5) * cell, seed, paper);
   const nb = [0, 0, 0, 0];
   const around = (k: number): void => { const i = k % w; nb[0] = i > 0 ? k - 1 : -1; nb[1] = i < w - 1 ? k + 1 : -1; nb[2] = k >= w ? k - w : -1; nb[3] = k < n - w ? k + w : -1; };
-  for (let round = 0; round < 90; round++) {
+  for (let round = 0; round < rounds; round++) {
     // S = hb + c h1: hb takes the edges (dry card 0, older glue its height, the paper's upper edge where the glue reaches it), h1 a unit of curvature
     const list: number[] = [];
     for (let k = 0; k < n; k++) if (W[k]) list.push(k);
@@ -97,14 +100,14 @@ export function settleFree(w: number, h: number, cell: number, v: Float32Array, 
             continue;
           }
           // (the edge lies half a cell away)
-          d += 2; sb += 2 * (m >= 0 ? v[m] : 0);
+          d += 2; sb += 2 * (m >= 0 ? v[m] + G(m) : G(k));
         }
         if (!(d > 0)) continue;
         hb[k] += 1.6 * (sb / d - hb[k]);
         h1[k] += 1.6 * ((s1 + cell * cell) / d - h1[k]);
       }
     let vb = 0, v1 = 0;
-    for (let k = 0; k < n; k++) if (W[k]) { vb += hb[k]; v1 += h1[k]; }
+    for (let k = 0; k < n; k++) if (W[k]) { vb += hb[k] - G(k); v1 += h1[k]; }
     const c = v1 > 0 ? Math.max(0, (volume - vb) / v1) : 0;
     for (let k = 0; k < n; k++) if (W[k]) S[k] = hb[k] + c * h1[k];
     // the front: on where it stands too steep, back where it lies too flat
@@ -118,21 +121,23 @@ export function settleFree(w: number, h: number, cell: number, v: Float32Array, 
         const m = nb[q];
         if (m < 0 || W[m] || wall[m] > 0 || v[m] > 0) continue;
         front = true;
-        if (S[k] / (0.5 * cell) > FRONT_RUNS * tan[k]) add.push(m);
+        if ((S[k] - G(k)) / (0.5 * cell) > FRONT_RUNS * tan[k]) add.push(m);
       }
-      if (front && !kept[k] && round < 70 && S[k] / (0.5 * cell) < FRONT_BACK * tan[k]) drop.push(k);
+      if (front && !kept[k] && round < 70 && (S[k] - G(k)) / (0.5 * cell) < FRONT_BACK * tan[k]) drop.push(k);
     }
     kept.fill(0);
-    for (const m of add) if (!W[m]) { W[m] = 1; hb[m] = 0; h1[m] = 0; S[m] = 0; kept[m] = 1; changed++; }
+    for (const m of add) if (!W[m]) { W[m] = 1; hb[m] = G(m); h1[m] = 0; S[m] = G(m); kept[m] = 1; changed++; }
     for (const k of drop) if (W[k] && !kept[k]) { W[k] = 0; v[k] = 0; changed++; }
     if (!changed) break;
   }
   // write it down, to the volume that came in
   let sum = 0;
-  for (let k = 0; k < n; k++) if (W[k]) sum += Math.max(0, S[k]);
+  for (let k = 0; k < n; k++) if (W[k]) sum += Math.max(0, S[k] - G(k));
   const f = sum > 0 ? volume / sum : 0;
+  // (on uneven ground the skin may end below every cell: the glue then stays as it came)
+  if (ground && !(sum > 0)) return W;
   for (let k = 0; k < n; k++) {
-    if (W[k]) v[k] = Math.max(0, S[k]) * f;
+    if (W[k]) v[k] = Math.max(0, S[k] - G(k)) * f;
     else if (wet[k] && !(wall[k] > 0)) v[k] = 0;
   }
   return W;
