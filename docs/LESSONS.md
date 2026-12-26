@@ -222,6 +222,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - Look in every view. The wool was right in photos while the everyday view, where the owner works, still had bristles and no plies (26 Dec).
 - A pipe cleaner has no solid middle (owner, 26 Dec: "All the pipe cleaners look too dense"). Every fine hair starts at the thin twisted wire and ends at one trimmed distance, in tufts wound like a screw. It is full by the wire and airy outside, light comes through the tips, and glints of wire show along the middle. Ours was a solid tube with short hair on it. In a bend the tufts fan out on the outside and press together on the inside.
 - Look at real ones before making a new material, also a small one. The pipe cleaners were made from memory and had to be made again the same night, after the owner asked for the comparison (26 Dec).
+- **Pipe cleaners** (26 Dec; about 20 real photos looked at, one measured): "too dense" meant a solid tube. A real one has none: each hair starts at the thin twisted wire. The hairs are so fine that none is seen by itself at card distance. The colour stays deep out to the rim, which is about a quarter lighter than the middle. White shine on every hair turned red into salmon; taking it away gave the chosen colour back. The wire is a furrow and hardly ever glints. Coarse straight hairs look like a bottle brush.
 
 ### 3.7 Kintsugi and holes
 

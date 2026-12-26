@@ -11,6 +11,7 @@ import { STITCH_MM } from './stitches';
 import { threadSprite } from './thread';
 import { pinSprite } from './pinSprite';
 import { kinked, paintPipe } from './pipe';
+import { seepReach, seepSpots, type Seep } from './seep';
 
 export interface Sprite {
   /** Build px of the sprite's top left corner, around the layer's origin. */
@@ -308,6 +309,54 @@ function glueSquish(cv: Canvas, cx: number, cy: number, R: number, slop: number,
   }
 }
 
+/** The line of glue under a pipe cleaner is this much of its half width: under the middle of its fur. */
+export const PIPE_GLUE = 0.65;
+
+/**
+ * White glue that came out beside a line of yarn and dried: clear, so the paper shows, a little darker and smoother, with a soft shine and
+ * a faint ridge where it ends. `pts`: the line in the canvas's px, a sample every half mm; `R`: half the yarn's width, px.
+ */
+function paintSeeps(cv: Canvas, pts: number[][], seeps: readonly Seep[], R: number, ppm: number, seed: number): void {
+  if (!seeps.length) return;
+  const relief = new Float32Array(cv.n), cover = new Float32Array(cv.n), rim = new Float32Array(cv.n);
+  const step = 0.5 * ppm;
+  for (const q of seeps) {
+    const half = (q.long! * R) / 2, from = Math.max(0, Math.floor(q.at - half / step)), to = Math.min(pts.length - 1, Math.ceil(q.at + half / step));
+    const reachPx = (s: number): number => R * seepReach(q as Seep, (s - (q.at * step - half)) / (2 * half)) * (1 + 0.16 * noise(s / (0.9 * ppm), 0.5, seed + 61));
+    const near = pts.slice(from, to + 1), pad = R * (1.2 + q.much) + 2;
+    const x0 = Math.max(0, Math.floor(Math.min(...near.map((p) => p[0])) - pad)), x1 = Math.min(cv.w - 1, Math.ceil(Math.max(...near.map((p) => p[0])) + pad));
+    const y0 = Math.max(0, Math.floor(Math.min(...near.map((p) => p[1])) - pad)), y1 = Math.min(cv.h - 1, Math.ceil(Math.max(...near.map((p) => p[1])) + pad));
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++) {
+        let best = Infinity, s = 0, side = 1;
+        for (let m = from; m < to; m++) {
+          const [ax, ay] = pts[m], dx = pts[m + 1][0] - ax, dy = pts[m + 1][1] - ay, l2 = dx * dx + dy * dy;
+          if (!l2) continue;
+          const ex = x + 0.5 - ax, ey = y + 0.5 - ay, t = clamp((ex * dx + ey * dy) / l2), d = Math.hypot(ex - dx * t, ey - dy * t);
+          if (d < best) (best = d), (s = (m + t) * step), (side = -dy * ex + dx * ey >= 0 ? 1 : -1);
+        }
+        const whole = reachPx(s), reach = side === q.way ? whole : Math.min(whole, R * 0.72);
+        const inside = reach - best;
+        if (reach <= 0 || inside <= -0.5) continue;
+        const i = y * cv.w + x, c = clamp(inside + 0.5);
+        if (c <= cover[i]) continue;
+        cover[i] = c;
+        rim[i] = 1 - smooth(0, 0.35 * ppm, inside);
+        relief[i] = 0.16 * smooth(0, 0.7 * ppm, inside) + 0.07 * Math.exp(-(((inside - 0.3 * ppm) / (0.2 * ppm)) ** 2));
+      }
+  }
+  cv.normals(Math.max(1, Math.round(0.1 * ppm)), 0.7, relief);
+  for (let i = 0; i < cv.n; i++) {
+    if (cover[i] <= 0) continue;
+    cv.col.set([0.45, 0.4, 0.3], 3 * i);
+    cv.a[i] = cover[i] * (0.055 + 0.025 * rim[i]);
+    cv.top[i] = relief[i];
+    cv.gloss[i] = 0.7;
+    cv.rough[i] = 0.16;
+    cv.op[i] = cover[i] * 0.12;
+  }
+}
+
 /** Carries the edge height outwards a few px, so normals taken at a thing's edge are not those of a cliff. */
 function skirt(h: Float32Array, w: number, rows: number, passes = 3): Float32Array {
   let cur = h.slice();
@@ -542,7 +591,7 @@ function resample(pathPx: [number, number][], ppm: number, step: number): [numbe
 
 /** Where yarn lies: the line of its middle, mm around its own origin, how high it stands off the card there, how thick it is (1: as thick as it says), and where
  *  glue came out beside it: at which point, in which direction, how much (0..1). */
-export interface YarnLine { pts: [number, number][]; lift: number[]; thin: number; glue?: { at: number; way: number; much: number }[]; /** A thread: its last point is a cut end. */ fray?: boolean }
+export interface YarnLine { pts: [number, number][]; lift: number[]; thin: number; glue?: { at: number; way: number; much: number; long?: number; lean?: number }[]; /** New white glue under it, dried clear (seep.ts); else the puddles of before. */ dried?: true; /** A thread: its last point is a cut end. */ fray?: boolean }
 
 /** The lines of a yarn (its bows are lines of their own), for who makes it another way (raytrace/shape/yarn.ts). `ppm`: px per mm of its path. */
 export function yarnLines(it: CraftSpec, ppm: number): YarnLine[] {
@@ -579,9 +628,13 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
   const liftAt = (s: number) => slop * slop * it.sizeMm * 1.1 * Math.max(0, noise(s / 14, 2.2, it.seed + 4) * 1.6 - 0.45) + slop * it.sizeMm * 1.2 * smooth(total - 14, total, s) ** 2;
   // glue first: a few dabs that squeezed out from under the strand
   const dabs = Math.round(slop * total * 0.045), squeezed: NonNullable<YarnLine['glue']> = [];
+  // (new pieces: a thin line of glue under it that dried clear, seep.ts)
+  const dried = it.v === 2 || pipe, seeps = dried ? seepSpots(laid.length, total, slop, it.seed).filter((q) => liftAt(q.at * 0.5) <= 0.1) : [];
+  if (dried) squeezed.push(...seeps);
+  if (dried && !lines) paintSeeps(cv, laid.map(([x, y]) => [x - x0, y - y0]), seeps, pipe ? r * PIPE_GLUE : r, ppm, it.seed);
   for (let k = 0; k < dabs; k++) {
     const i = Math.floor(rand() * (laid.length - 1));
-    if (liftAt(i * 0.5) > 0.1) continue;
+    if (dried || liftAt(i * 0.5) > 0.1) continue;
     if (lines) {
       // (when and on which side: as glueSquish has it)
       if (slop >= 0.36) squeezed.push({ at: i, way: rng(it.seed + 40 + k)() * 6.283, much: (slop - 0.36) / 0.64 });
@@ -592,7 +645,7 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
   // (a pipe cleaner is laid the same way, and is its own thing from here: craftbox/pipe.ts)
   if (pipe) {
     const bent = kinked(laid, it.seed, slop, ppm);
-    if (lines) lines.push({ pts: bent.map(([x, y]) => [x / ppm, y / ppm]), lift: bent.map((_, i) => liftAt(i * 0.5)), thin: 1, glue: squeezed });
+    if (lines) lines.push({ pts: bent.map(([x, y]) => [x / ppm, y / ppm]), lift: bent.map((_, i) => liftAt(i * 0.5)), thin: PIPE_GLUE, glue: squeezed, dried: true });
     else paintPipe(cv, bent, { sizeMm: it.sizeMm, colour, seed: it.seed, slop, lift: liftAt });
     return cv.sprite(true);
   }
@@ -601,7 +654,7 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
   const slant = it.sizeMm * (soft ? 1.0 : 0.62);
   const strand = (pts: [number, number][], ox: number, oy: number, total: number, liftOf: (s: number) => number, thin: number) => {
   // (the bows are drawn in the picture, the line around the origin)
-  if (lines) return void lines.push({ pts: pts.map(([x, y]) => [(x - ox + x0) / ppm, (y - oy + y0) / ppm]), lift: pts.map((_, i) => liftOf(i * 0.5)), thin, ...(lines.length ? {} : { glue: squeezed }) });
+  if (lines) return void lines.push({ pts: pts.map(([x, y]) => [(x - ox + x0) / ppm, (y - oy + y0) / ppm]), lift: pts.map((_, i) => liftOf(i * 0.5)), thin, ...(lines.length ? {} : { glue: squeezed, ...(dried ? { dried: true as const } : {}) }) });
   for (let s = 0; s < pts.length - 1; s++) {
     const ax = pts[s][0] - ox, ay = pts[s][1] - oy, bx = pts[s + 1][0] - ox, by = pts[s + 1][1] - oy;
     const dx = bx - ax, dy = by - ay;
