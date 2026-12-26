@@ -50,7 +50,7 @@ export function cardOutlineKey(p: Card): string | null {
     return key && turn ? `${key}|${turn}` : key;
   }
   const torn = cardTearSpec(p);
-  return ['shape', s.kind, s.kind === 'own' ? ownKey(s) : '', W, H, dpi, p.id, makerSkill(p), cardEdgeTool(p), p.burnedAs ?? '', torn ? `${torn.paper.type}|${torn.paper.printMode}` : p.background.paper.type, turned(p) ?? '', leafOf(p)?.fold ?? ''].join('|');
+  return ['shape', s.kind, s.kind === 'own' ? ownKey(s) : (s.hole ?? ''), W, H, dpi, p.id, makerSkill(p), cardEdgeTool(p), p.burnedAs ?? '', torn ? `${torn.paper.type}|${torn.paper.printMode}` : p.background.paper.type, turned(p) ?? '', leafOf(p)?.fold ?? ''].join('|');
 }
 const ownKeys = new WeakMap<CardShape, number>();
 let owns = 0;
@@ -107,7 +107,7 @@ function shaped(p: Card, s: CardShape, key: string): CardOutline {
   const { widthPx: W, heightPx: H, dpi } = p.canvas, mm = dpi / 25.4, skill = makerSkill(p), seed = hashSeed(p.id, 'card-shape', s.kind);
   const tool = cardEdgeTool(p), fold = leafOf(p)?.fold, plain = drawnShape(s, W, H, mm), drawn = fold ? overHinge(s, plain, fold, W, H, mm) : plain;
   let rings: Ring[] = drawn.rings, front: Ring[] = [], thin: number[] = [];
-  if (s.kind === 'stamp') rings = [stampEdge(W, H, mm, skill, new Rng(seed), fold)];
+  if (s.kind === 'stamp') rings = [stampEdge(W, H, mm, skill, new Rng(seed), fold, s.hole)];
   else if (tool !== 'clean') ({ rings, front, thin } = cutOut(p, drawn.rings, tool, mm, skill, seed, fold));
   if (fold && s.kind !== 'stamp') ({ rings, front, thin } = atHinge({ rings, front, thin }, fold));
   // the hole for the string: a punch makes it round for everybody, but not everybody hits the middle
@@ -160,12 +160,22 @@ const stampPitchMm = (shortMm: number): number => Math.min(8, Math.max(3.2, shor
 const STAMP_HOLE = 0.31;
 
 /**
+ * With a chosen hole size: a perforation as a stamp has it, about 14 teeth in 2 cm with round holes of 1 mm, so a hole is 0.72 of the
+ * distance and the tooth between two holes narrower than a hole. All of it grown with the card: at the usual size 16 distances on
+ * the short side, as on a small stamp. The slider grows holes and distances together.
+ */
+export const stampHoles = (shortMm: number, size?: number): { pitchMm: number; radius: number } =>
+  size === undefined
+    ? { pitchMm: stampPitchMm(shortMm), radius: STAMP_HOLE }
+    : { pitchMm: Math.max(2.4, (shortMm / 16) * (0.55 + 0.9 * Math.min(1, Math.max(0, size)))), radius: 0.36 };
+
+/**
  * The edge of a stamp: a row of half circles, one bite of the punch each. A God-like hand has them all alike, with a whole tooth at every
  * corner; a child starts somewhere and goes on by eye, so the distances drift, and some bites go deep and some hardly touch the paper.
  * `fold`: the side the card is folded at is not punched.
  */
-export function stampEdge(W: number, H: number, mm: number, skill: number, rng: Rng, fold?: Fold): Ring {
-  const pitch = stampPitchMm(Math.min(W, H) / mm) * mm, r = pitch * STAMP_HOLE, bad = Math.max(0, 1 - skill) ** 1.4;
+export function stampEdge(W: number, H: number, mm: number, skill: number, rng: Rng, fold?: Fold, size?: number): Ring {
+  const holes = stampHoles(Math.min(W, H) / mm, size), pitch = holes.pitchMm * mm, r = pitch * holes.radius, bad = Math.max(0, 1 - skill) ** 1.4;
   const side = (length: number): Vec2s => {
     const n = Math.max(2, Math.round(length / pitch)), step = length / n, at: { s: number; c: number }[] = [];
     let walk = step * (0.5 + 0.25 * bad * rng.range(-1, 1));

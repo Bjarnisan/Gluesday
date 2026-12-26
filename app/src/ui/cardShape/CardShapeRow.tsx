@@ -1,14 +1,18 @@
 /** Style tab, "The card": its shape, and what happens to pieces that reach over its edge. */
 import { useState } from 'react';
+import { STAMP_HOLE_USUAL } from '../../model/cardShapes';
 import type { Project } from '../../model/types';
 
 import { useStore } from '../../state/store';
-import { Button, Select } from '../kit';
+import { Button, Select, Slider } from '../kit';
 import { Setting } from '../level/Setting';
-import { anyCrosses, drawCardShape, outlineOf, setCardShape, setOverEdge, shapeFromPiece, type ShapeChoice } from './ops';
+import { anyCrosses, drawCardShape, outlineOf, setCardShape, setOverEdge, setStampHole, shapeFromPiece, type ShapeChoice } from './ops';
 import { EdgeLine } from './EdgeLine';
 import { ShapePictures, shapeName } from './ShapePictures';
 import { notShown, OVER_EDGE } from './words';
+
+/** Where the slider stands on a card from before the choice (its holes: about this size). */
+const OLD_HOLE = 0.28;
 
 export function CardShapeRow(props: { project: Project }) {
   const { project } = props;
@@ -46,6 +50,9 @@ export function CardShapeRow(props: { project: Project }) {
               {usable ? `Same as “${usable.name.length > 16 ? `${usable.name.slice(0, 15)}…` : usable.name}”` : 'Same as a piece: click one'}
             </Button>
           </div>
+        )}
+        {shape?.kind === 'stamp' && (
+          <Slider label="Hole size" fx="size" min={0} max={1} step={0.02} value={shape.hole ?? OLD_HOLE} defaultValue={STAMP_HOLE_USUAL} ends={['Fine', 'Coarse']} onChange={setStampHole} />
         )}
         {note && <p className="pp-desc">{note}</p>}
         <EdgeLine project={project} />

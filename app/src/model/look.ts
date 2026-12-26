@@ -49,8 +49,8 @@ export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind'
   // Seed: style seed is a placeholder; a layer without explicit cut seed uses its own seed.
   if (layer.look.cut?.seed === undefined) look = { ...look, cut: { ...look.cut, seed: layer.seed } };
   if (project.burnedAs && look.cut.tool === 'burned') look = { ...look, cut: { ...look.cut, eaten: true, ...(project.burnedAs >= 3 ? { held: true as const } : {}) } };
-  // (3 is 2 with what hangs by a hair coming off a scissors cut)
-  if (layer.drawV === 2 || layer.drawV === 3) look = { ...look, cut: { ...look.cut, v: 2, ...(layer.drawV === 3 ? { tagsFall: true as const } : {}) }, glue: { ...look.glue, v: 2 } };
+  // (3 is 2 with what hangs by a hair coming off a scissors cut, 4 is 3 cut as a real hand cuts)
+  if (layer.drawV === 2 || layer.drawV === 3 || layer.drawV === 4) look = { ...look, cut: { ...look.cut, v: 2, ...(layer.drawV >= 3 ? { tagsFall: true as const } : {}), ...(layer.drawV === 4 ? { handCut: true as const } : {}) }, glue: { ...look.glue, v: 2 } };
   if (project.foldedAs) look = { ...look, paper: { ...look.paper, folds: 1 } };
   if (look.paper.type === 'handmade' && look.paper.sheetId) {
     const sheet = project.sheets?.list.find((h) => h.id === look.paper.sheetId);

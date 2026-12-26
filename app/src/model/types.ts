@@ -114,6 +114,8 @@ export interface CutParams {
   v?: 2;
   /** Never stored: from drawV 3. A tag or sliver that hangs by a hair of paper comes off a scissors cut (cut/snips.ts dropHanging). */
   tagsFall?: true;
+  /** Never stored: from drawV 4. Cut as a real hand cuts: square corners off square (cut/offSquare.ts), straight snips and roughing cuts, rougher burnt and torn outlines. */
+  handCut?: true;
 }
 
 export interface PaperParams {
@@ -231,7 +233,7 @@ export interface LayerBase {
   /** Version mark of how a piece is made and drawn: set on pieces made from now on; absent = as in 1.0.0 (look.cut.v, look.glue.v). */
   /** Version mark of how a piece was handled (photo and 3D paper): a knocked corner now and then, and in 3D paper the bends a photo gives. Absent = neither (three/scene3d/corners.ts). */
   handV?: 1;
-  drawV?: 2 | 3;
+  drawV?: 2 | 3 | 4;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;
   kind: LayerKind;
