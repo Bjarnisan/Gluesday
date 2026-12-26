@@ -1206,6 +1206,9 @@ export function createGluePass(kit: GLKit): GluePass {
 /** Was all of this hot glue laid since it goes over pieces (GlueLayer.laid.over)? What was saved before keeps its look. */
 export const laidOver = (layer: GlueLayer, beads: readonly HotStroke[]): boolean => (beads.length ? beads.every((s) => s.over ?? layer.laid?.over === 1) : layer.laid?.over === 1);
 
+/** And since a piece laid on it is pressed onto it over the edges too (GlueLayer.laid.bridge)? */
+export const bridges = (layer: GlueLayer, beads: readonly HotStroke[]): boolean => (beads.length ? beads.every((s) => s.bridge ?? layer.laid?.bridge === 1) : layer.laid?.bridge === 1);
+
 /** And since its foot goes by the paper everywhere (GlueLayer.laid.foot)? */
 export const footPaper = (layer: GlueLayer, beads: readonly HotStroke[]): boolean => (beads.length ? beads.every((s) => s.foot ?? layer.laid?.foot === 1) : layer.laid?.foot === 1);
 
@@ -1265,6 +1268,7 @@ export function hotPress(ctx: Pick<PassContext, 'layers' | 'pxPerMm'> & { projec
   if (input.below.length && laidOver(layer, beads)) {
     input.over = true;
     key += 'o';
+    if (bridges(layer, beads)) { input.bridge = true; key += 'b'; }
   }
   if (meet) key += `m${meetKey(meet)}`;
   return { input, key };

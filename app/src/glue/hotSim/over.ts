@@ -21,6 +21,7 @@ import type { PressPiece } from '../hotPress';
 import { shapeAt, type PlacedShape } from './apply';
 import { meetAt, TAN_CARD, type MeetOn } from './meet';
 import type { PressedGroup } from './pressed';
+import { pressOver, type PiecesOn } from './pressOver';
 import { HOT_SIM_CELL, type StrokeJob, type StrokeShape } from './stroke';
 
 /** Bump when a change here changes a shape. */
@@ -44,6 +45,8 @@ export interface OverJob {
   hMm: number;
   /** What the glue lies on, for glue whose foot goes by it (meet.ts MeetOn.foot). */
   paper?: MeetOn;
+  /** Pieces that lie ON this glue (GlueLayer.laid.bridge): pressed onto it where it lies over the edges (pressOver.ts). */
+  above?: PiecesOn;
 }
 
 /** The same before the strokes' shapes are there: their jobs, and where each path's own corner lies in the field (mm). */
@@ -383,13 +386,18 @@ export function overGroup(job: OverJob): PressedGroup {
   let volumeIn = 0, volumeOut = 0;
   for (let k = 0; k < n; k++) volumeIn += into.thick[k];
   const height = settle(into.thick, into.carry, G, into.hang, w, h, cell, job.paper && footOf(job.paper, G, job.ox, job.oy, w, h, cell)), base = into.carry, top = new Float32Array(n);
-  for (let k = 0; k < n; k++) { volumeOut += height[k]; if (!(height[k] > 0)) base[k] = G[k]; top[k] = base[k] + height[k]; }
+  for (let k = 0; k < n; k++) if (!(height[k] > 0)) base[k] = G[k];
   const { parts } = job;
+  // (pieces laid on it: the squeeze film when the glue was laid slowly, a quick stand-in before)
+  const pressed = job.above && pressOver(w, h, cell, job.ox, job.oy, height, base, G, job.above, parts.every((p) => p.shape.by === 'slow'), job.paper);
+  for (let k = 0; k < n; k++) { volumeOut += height[k]; top[k] = base[k] + height[k]; }
+  /** A bubble or a thread under a piece is under paper. */
+  const open = (x: number, y: number): boolean => { const i = Math.floor(x / cell), j = Math.floor(y / cell); return !pressed || i < 0 || j < 0 || i >= w || j >= h || !pressed.under.mask[j * w + i]; };
   const shape: StrokeShape = {
     w, h, cell, x0: 0, y0: 0, height,
-    strands: parts.flatMap((p) => p.shape.strands.map((s) => ({ pts: s.pts.map(([x, y, z, r]) => [x + p.x, y + p.y, z, r] as [number, number, number, number]) }))),
-    bubbles: parts.flatMap((p) => p.shape.bubbles.map(([x, y, z, r]) => [x + p.x, y + p.y, z, r])),
+    strands: parts.flatMap((p) => p.shape.strands.map((s) => ({ pts: s.pts.map(([x, y, z, r]) => [x + p.x, y + p.y, z, r] as [number, number, number, number]) }))).filter((s) => s.pts.every(([x, y]) => open(x, y))),
+    bubbles: parts.flatMap((p) => p.shape.bubbles.map(([x, y, z, r]) => [x + p.x, y + p.y, z, r])).filter(([x, y]) => open(x, y)),
     by: parts.every((p) => p.shape.by === 'slow') ? 'slow' : 'quick',
   };
-  return { part: { shape, x: 0, y: 0 }, over: { w, h, cell, top, base, ground: G }, under: { w, h, cell, mask: new Uint8Array(0), gap: new Float32Array(0) }, rests: [], volumeIn: volumeIn * a, volumeOut: volumeOut * a, onTop: 0, spared: 0, joined: 0 };
+  return { part: { shape, x: 0, y: 0 }, over: { w, h, cell, top, base, ground: G }, under: pressed?.under ?? { w, h, cell, mask: new Uint8Array(0), gap: new Float32Array(0) }, rests: pressed?.rests ?? [], volumeIn: volumeIn * a, volumeOut: volumeOut * a, onTop: 0, spared: pressed?.spared ?? 0, joined: 0 };
 }
