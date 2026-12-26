@@ -6167,6 +6167,20 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: Owner request of 20 Dec: the layers all need a slight drop shadow, or ambient occlusion in all directions, not just light dependent; corners get a bit darker toward the edge even though the light points at the corner.
 - Check: Unit: the light-facing side has a ring at default settings and a longer tail than before; with an overhead light lit and shadow side agree; K 0 gives 0; AO_CAP holds; the GLSL twin matches. Headless render of a default card, not yet looked at.
 - Evidence: 20 Dec: `render/edgeOcclusion.ts` (EO_FLOOR, edgeOcclusionAoWithFloor, eoAoFloor in GLSL), `render/shaders/shadow.ts` (a second disc-filtered coverage tap centred on the pixel), `render/__tests__/edgeOcclusionFloor.test.ts`, `docs/EDGE_OCCLUSION.md` section 13. Not seen in a browser: the shader was not compiled on a GPU here and the look was not judged; the 0.5 fraction is a pure-function estimate. The lit side already had a ring AT the edge (about 4 to 26 percent of the ambient at default strength 1.0), so the floor mainly lengthens its tail.
+
+**RND-NEW-1 · A photo on the desk is framed by hand** — *Partly met* (owner: team/next-photographer) · user
+
+- From a ready view the person goes round the card, higher or lower, tips the camera, comes nearer or further and moves the card in the frame: on the picture itself (drag, Shift and drag, wheel or pinch), by keys and by sliders, with "Back to the ready-made view" and a choice of the picture's shape. The camera never goes under the table or into the card, and never sees past the table or the wall. "Only the card" is not framed. The choice is remembered.
+- Source: owner, 26 Dec (the backlog row "Photo with the desk: framing, angle, and whoever takes it").
+- Check: `raytrace/photo/__tests__/framing.test.ts` (limits on lying, wide, open, standing and pop-up cards; preview against photo corners).
+- Evidence: Built on team/next-photographer, not yet on main. Partly met until the owner has used it.
+
+**RND-NEW-2 · Whoever takes the photo, and their shadow** — *Partly met* (owner: team/next-photographer) · user
+
+- One choice: nobody (the default: the picture is as before), camera and hands, a whole person. A body of our own shapes in real sizes holds the camera where the lens is; it is in the traced scene, so shadow and dim reflections are the tracer's. It is never in the picture. "Shadow on the card" (right = more) is met by turning and raising the lamps and making the main one small, never by darkening. With somebody there the unknown shading body of places/shadow.ts is off.
+- Source: owner, 26 Dec, the same words.
+- Check: `raytrace/photo/__tests__/person.test.ts` (nothing in the picture or before the lens, the arms reach, the shadow lies on the card as asked, the card keeps its light).
+- Evidence: Built on team/next-photographer and looked at in own renders, not yet on main. The hands are simple shapes and their shadow is often told by its outline more than by fingers. Partly met until the owner has judged it.
 ## Lettering (TXT)
 
 Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkiness. 19 requirements (10 met, 4 partly met, 4 in progress, 1 superseded).

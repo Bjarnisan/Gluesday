@@ -90,7 +90,10 @@ export default function PhotoDialog() {
   // (the chosen angle as it is framed, where that has been traced; else the ready-made one, leant to where the camera is)
   const framedNow = !angle.clean && isFramed(job.framing), framedPx = framedNow && view?.angle === job.angle ? view : null;
   const small = framedPx ? framedPx.px : previews[job.angle], camera = framedPx ? framedPx.camera : (job.cameras[job.angle] ?? null);
-  const real = kept_ ?? small ?? null, shown = real ?? sketches[job.angle] ?? null, live = phase === 'ready' && !angle.clean && !!small;
+  // (after a choice that needs a new picture, the last one of this view stays until it is there)
+  const last = useRef<{ of: string; px: PixelImage } | null>(null), of = JSON.stringify([job.angle, job.shot, job.calendar, job.shape]);
+  if (small) last.current = { of, px: small };
+  const real = kept_ ?? small ?? null, shown = real ?? (phase === 'ready' && last.current?.of === of ? last.current.px : null) ?? sketches[job.angle] ?? null, live = phase === 'ready' && !angle.clean && !!small;
   const project = useStore((s) => s.project), device = deviceOf(project), most = angle.clean ? Infinity : device.long;
   const time = guessMs(job.quality, job.speed, most);
 

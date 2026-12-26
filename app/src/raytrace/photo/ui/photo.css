@@ -9,6 +9,9 @@
   display: grid;
   place-items: center;
   min-height: min(56vh, 520px);
+  /* it stays in sight while the choices beside it are scrolled */
+  position: sticky;
+  top: 0;
 }
 .photo-view canvas {
   display: block;
@@ -125,5 +128,6 @@
   }
   .photo-view {
     min-height: 40vh;
+    position: static;
   }
 }

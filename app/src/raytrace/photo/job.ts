@@ -344,7 +344,10 @@ let soon: ReturnType<typeof setTimeout> | undefined;
 export const SETTLE_MS = 220;
 /** The person frames it: as far as the limits let the camera go. */
 export function chooseFraming(to: Framing): void {
-  const framing = limited(get().framing, cleanFraming(to), allows);
+  const wanted = cleanFraming(to);
+  let framing = limited(get().framing, wanted, allows);
+  // (one thing at its end does not hold up the others: each goes on by itself as far as it can)
+  for (const k of Object.keys(wanted) as (keyof Framing)[]) if (framing[k] !== wanted[k]) framing = limited(framing, { ...framing, [k]: wanted[k] }, allows);
   set({ framing });
   remember();
   clearTimeout(soon);
