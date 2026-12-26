@@ -45,7 +45,7 @@ function thrown(kind: Kind, from = 0): { before: Project; after: Project; piece:
 
 /** Everything of the thrown piece put back by a hand of this skill. */
 function back(after: Project, skill: number, mode: Project['editMode'] = 'keeps', how?: 'ball'): Project {
-  const d = clone(after);
+  let d = clone(after);
   d.editMode = mode;
   for (const e of d.desk!.events)
     if (e.k === 'discard') {
@@ -55,6 +55,7 @@ function back(after: Project, skill: number, mode: Project['editMode'] = 'keeps'
     }
   const total = deskScene(d).scraps.filter((s) => s.kind === 'half').length || 1;
   for (;;) {
+    d = clone(d); // (a new object each time, as immer makes: the desk scene is kept by the object)
     const s = deskScene(d).scraps.find((x) => x.kind === 'half' || x.kind === 'piece' || x.kind === 'ball');
     if (!s) return d;
     putBackScrap(d, { scrap: s, total, now: 1000 });
@@ -103,6 +104,7 @@ describe('For keeps: a piece put back', () => {
       const d = back(after, skill);
       expect(d.layers).toHaveLength(2);
       const [a, b] = d.layers;
+      expect(b.fromDesk!.keep).not.toEqual(a.fromDesk!.keep);
       expect(a.fromDesk!.torn!.length).toBeGreaterThan(0);
       expect(b.fromDesk!.torn!.length).toBeGreaterThan(0);
       // the halves of one piece: both near its old place
@@ -119,9 +121,11 @@ describe('For keeps: a piece put back', () => {
     const d = clone(after);
     const [a] = deskScene(d).scraps;
     putBackScrap(d, { scrap: a, total: 2, at: [20, 25], now: 1 });
-    const [b] = deskScene(d).scraps;
-    putBackScrap(d, { scrap: b, total: 2, now: 2 });
-    const [x, y] = d.layers;
+    const e = clone(d);
+    const [b] = deskScene(e).scraps;
+    expect(b.key).not.toBe(a.key);
+    putBackScrap(e, { scrap: b, total: 2, now: 2 });
+    const [x, y] = e.layers;
     expect(Math.hypot(x.transform.x - y.transform.x, x.transform.y - y.transform.y) * mm(d)).toBeLessThan(3);
     expect(y.fromDesk!.mend).toEqual(x.fromDesk!.mend);
   });

@@ -258,7 +258,7 @@ function softCrease(p: BuiltPiece, o: KeptOpts, c: number[], albedo: Uint8Clampe
   if (l < k) return [];
   const seed = hashSeed('crease', Math.round(c[0]), Math.round(c[1]));
   const nx = -dy / l, ny = dx / l, mm = l / k;
-  const bend = (t: number): number => (2.2 * fbm2D(t * mm, 0.5, seed, 16, 2) + 0.5 * fbm2D(t * mm, 7.5, seed, 3.5, 2)) * k * Math.min(1, 5 * Math.min(t, 1 - t) + 0.3);
+  const bend = (t: number): number => (1.3 * fbm2D(t * mm, 0.5, seed, 22, 2) + 0.3 * fbm2D(t * mm, 7.5, seed, 3.5, 2)) * k * Math.min(1, 5 * Math.min(t, 1 - t) + 0.3);
   const power = (t: number): number => c[4] * Math.max(0, Math.min(1.25, 0.55 + 0.6 * Math.sin(Math.PI * t) + 0.9 * fbm2D(t * mm, 3.5, seed, 9, 2)));
   const facing = (nx + ny) * -Math.SQRT1_2 < 0 ? -1 : 1; // (which flank the lamp, upper left, finds)
   for (let y = 0; y < h; y++)

@@ -392,7 +392,7 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **DOC-159** · Mood never punishes (owner: build order: L1-L3, UI design): "same frame" is not measured.
 - **DOC-166** · Closed-form paper animations (owner: build order: L1-L3, UI design): drawn on a 2D canvas, not WebGL2; 60 fps is not measured.
 - **DOC-169** · Crumple damage defined once (owner: build order: L1-L3, UI design): put-back damage figures exist (fx/damage.ts) but nothing shows them.
-- **DOC-177** · For keeps put-back shows damage (owner: build order: L1-L3, UI design): put-back damage figures exist but nothing calls or shows them.
+- **DOC-177** · For keeps put-back shows damage (owner: build order: L1-L3, UI design): the card shows bare fibres where paper stayed, not bits of the piece's colour; no hinge tied to the bend that was animated; no jerky un-crumpling animation; Undo of a delete is still an exact undo (DOC-106).
 - **DOC-178** · Deleted pieces land on the desk (owner: build order: L1-L3, UI design): fx/events.ts raises the event but nothing listens: the desk decides and places its own record.
 - **DOC-179** · Deleting several pieces (owner: build order: L1-L3, UI design): no test runs the delete stage, so the 4 is not tested; the test 'DOC-179: top piece first, 25-45 ms apart, last start within 300 ms; stagger() marks the 10 largest full'...
 - **DOC-183** · A deleted piece rests off the card (owner: build order: L1-L3, UI design): events only: nothing listens to them.
@@ -400,7 +400,7 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **DOC-194** · Desk mess follows faders live (owner: build order: workspace roles, workspace design): uses the single skill value, not the Tidiness and Cutting faders.
 - **DOC-197** · Laser and die waste on the desk (owner: build order: workspace roles, workspace design): only the laser (and knife) leave a waste sheet; no separate die-cut sheet waste.
 - **DOC-198** · Sticker backings on the desk (owner: build order: workspace roles, workspace design): the kiss-cut backing with a sticker-shaped gap exists in desk/shapes.ts but nothing in the app sets it.
-- **DOC-200** · The desk is part of undo (owner: build order: workspace roles, workspace design): put-back under For keeps has not been tried.
+- **DOC-200** · The desk is part of undo (owner: build order: workspace roles, workspace design): no scripted run of all the undo scenarios.
 - **DOC-285** · Fetch a thrown-away piece back (owner: team/desk-scraps): not by dragging in 3D paper and Ray traced; offcuts, tape wads and backings cannot be taken; a half or a letter comes back without the pen lines drawn on the piece; creases are drawn on the piece,...
 - **DOC-270** · The pet in the picture sings, with real recorded barks: See the row for what is still missing.
 - **DOC-209** · Stretched pieces stay sharp; old cards unchanged (owner: stretch polish (later): no byte-for-byte pixel diff of an unstretched card against the build before the change (the indirect evidence is the pinned goldens, bit-exact matrix tests and the render gates passing); cut features (margin, rim, wobble) across the squeezed axis shrink at lar...
@@ -7847,16 +7847,16 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - In For keeps, undoing a delete is a new step ('Put back: &lt;name>') that picks the piece up from the desk, un-crumples it in a few jerky snaps, pastes it down and shows its damage: a hinge crease after a kinked bend, missing scrap regions after a rip (the scrap stays on the card under it), a re-flattened crease network after a crumple, a butted seam after a tear-up.
 - Source: Deduced from U016 (18 Dec); U019 (18 Dec); UI motion design §1.10: Hardcore mode: the piece comes back damaged and the animation agrees with the damage.
 - Check: For keeps put-back recording; damage table per outcome.
-- Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `app/src/fx/` and `fx/overlay/`, DeleteFx mounted in `Viewport.tsx`, View > Paper motion; tests `fx/__tests__/`.  Missing: put-back damage figures exist but nothing calls or shows them.
-- Note: Undo and For keeps parts must agree with the mark design.
+- Evidence: 26 Dec (`team/next-put-back`): "Put back on the card" on a For keeps card (`app/src/desk/mend.ts`): after a rip, strips and spots are missing and the card keeps the paper under them; halves are laid together with a seam; a careful pull leaves one soft crease (none from Master up); a crumpled piece has its folds; it goes down as straight as the hand can, God-like exactly. Tests `desk/__tests__/putBackKeeps.test.ts`; harness scene `put-back`. Missing: the card shows bare fibres, not bits of the piece's colour; undoing a delete is still an exact undo (DOC-106).
+- Note: For keeps turns the piece the right way up; Dry fit and Stuck down keep it as it lay on the desk (DOC-285).
 
 **DOC-178 · Deleted pieces land on the desk** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
 
 - Pieces deleted with a rip or crumple land on the desk around the card; in For keeps, undoing a delete pulls the piece back from the desk with its damage.
 - Source: Deduced from U019 (18 Dec); U033 (18 Dec); build order: build_plan D3; build-order decision 3; work log 7 §3 (uidesign context: workspace): Joins the delete animations, the workspace scraps and hardcore undo into one story.
 - Check: Delete a piece: a scrap appears on the desk. In For keeps press Undo: the piece returns to the card damaged and the desk scrap disappears.
-- Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `app/src/fx/` and `fx/overlay/`, DeleteFx mounted in `Viewport.tsx`, View > Paper motion; tests `fx/__tests__/`.  Missing: fx/events.ts raises the event but nothing listens: the desk decides and places its own record.
-- Note: Until the workspace wave lands, put-back restores in place with its damage and nothing is drawn on the desk. Landing on the desk also involves the workspace design job (L6).
+- Evidence: 26 Dec: deleted pieces land on the desk (`app/src/desk/record.ts`, its own record; the fx event is still not listened to) and come back from it, under For keeps with their damage (DOC-177). Missing: Undo of a delete is not a new put-back step (DOC-106).
+- Note: Put back from the desk, not by Undo.
 
 **DOC-179 · Deleting several pieces** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
 
@@ -8068,7 +8068,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 **DOC-285 · Fetch a thrown-away piece back** — *Partly met* (owner: team/desk-scraps) · user
 
 - "Should you be able to pick up pieces from the desk and use them again?" "Yes, as it lies there" ("Like a real desk. Torn stays torn").
-- A deleted piece is dragged from the desk back onto the card and glued down as it lay: turned as it lay, only the torn half or letter that was taken, a crumpled ball flattened with its creases. One undo step. Also from the broom and the desk's right-click menu ("Put back on the card: …"). Escape or letting go off the card leaves it.
+- A deleted piece is dragged from the desk back onto the card and glued down as it lay: turned as it lay, only the torn half or letter that was taken, a crumpled ball flattened with its creases. (On a For keeps card it is mended instead, the right way up and near its old place: DOC-177.) One undo step. Also from the broom and the desk's right-click menu ("Put back on the card: …"). Escape or letting go off the card leaves it.
 - The torn edge is the same on the desk, in the delete animation and on the card, and as wide as the program's own tear cut by the same rule (`cut/tornLine.ts` `tornBandRule`, `tornRun`): a pale core on a printed piece, a faint rim on one that shows only its own colour. A fetched half shows it in Standard, 3D paper, Ray traced and the photo (seen 23 Dec at Daycare).
 - Check: `desk/__tests__/putBack.test.ts`; headless browser at 1440 (Daycare) and 1024 (Master), desk and card side by side.
 - Missing: not by dragging in 3D paper and Ray traced; offcuts, tape wads and backings cannot be taken; a half or a letter comes back without the pen lines drawn on the piece; creases are drawn on the piece, not simulated like the card's; pieces thrown away before this cannot be taken; the dents of pieces that lay on top are not kept. The ripped run of a fetched half has the hairs of a torn edge, by the same rule, and is thinned like one (23 Dec: seen on the card at Daycare with Edge fibres on and off, and in a photo; hairs in the tilted views are the photo's, as for any piece). Photo, every torn edge (23 Dec): the pale core is flat and lies below the print, a wide band runs out thin, the skin ends in a ragged lifted lip, few lying hairs; compared with references/03 by eye at Daycare and Master (printed, dyed, fetched half; not seen by the owner). 3D paper: the print cracking on creases is as faint as in Standard; it drew white lines across prints. The lip in the photo comes and goes, so that over a white margin it is a faint shadow, not a line. A fetched half of washi has the long fringe in 3D paper along its ripped run (23 Dec, seen at Daycare).

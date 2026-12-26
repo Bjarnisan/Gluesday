@@ -25,11 +25,11 @@ const at = (v: readonly [number, number, number, number, number], s: number): nu
   return v[i] + (v[i + 1] - v[i]) * (u - i);
 };
 /** How crooked (degrees), how far off (mm), and how a torn part misses its other half: apart or over, and along the tear (mm). */
-const TURN = [8, 4.5, 1.8, 0.4, 0] as const;
-const OFF = [5, 3, 1.3, 0.3, 0] as const;
-const GAP_LOW = [-1.6, -0.6, 0.15, 0.04, 0] as const;
-const GAP_HIGH = [2.6, 1.4, 0.6, 0.15, 0] as const;
-const SLIDE = [3.2, 2, 0.8, 0.2, 0] as const;
+const TURN = [12, 5.5, 1.8, 0.4, 0] as const;
+const OFF = [6.5, 3.5, 1.3, 0.3, 0] as const;
+const GAP_LOW = [-3, -1, 0.15, 0.04, 0] as const;
+const GAP_HIGH = [4.5, 2, 0.6, 0.15, 0] as const;
+const SLIDE = [5.5, 2.8, 0.8, 0.2, 0] as const;
 /** What stayed behind: strips along the edge, their length and depth (mm), and spots. */
 const STRIPS = [6, 4.5, 3, 1.2, 0] as const;
 const LENGTH = [22, 17, 12, 6, 0] as const;
@@ -173,7 +173,7 @@ export function mend(project: Project, e: DiscardEvent, s: PlacedScrap, out: Lay
   const o = turned(mid, frame.rot);
   if (where && Math.hypot(where[0] - frame.x - o[0], where[1] - frame.y - o[1]) > SNAP_MM) (frame.x = where[0] - o[0]), (frame.y = where[1] - o[1]);
   let cx = frame.x + o[0], cy = frame.y + o[1];
-  const rot = frame.rot + ((at(TURN, skill) * Math.PI) / 180) * (rnd() < 0.5 ? -1 : 1) * (0.35 + 0.65 * rnd());
+  const rot = frame.rot + ((at(TURN, skill) * Math.PI) / 180) * (rnd() < 0.5 ? -1 : 1) * (0.55 + 0.45 * rnd());
   if (half) {
     // away from the other half (or over it), and a little along the tear
     const l = Math.hypot(o[0], o[1]) || 1, n: Vec2 = [o[0] / l, o[1] / l];

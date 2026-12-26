@@ -121,7 +121,7 @@ In order: what makes the finished card look more real, then faults, then ease of
 | **Done** (`team/next-small`): the Duplicate button, the Edit menu and the right-click menu say in their tooltip that the copy is cut again by hand, so it is not an exact twin, and the status line after a copy says the same (CUT-110). | ui/panels/layerOps.ts | small | Duplicate explains itself |
 | Several pieces from one photo: no dragging them into another order, a word search is not split into pieces. ARM computer's files. | ui/ai | middle | "multiple selections from the same photo as separate items", finished |
 | Cutting mat buttons (close crosses, swatches, links) are not paper controls. ARM computer's files. | ui/ai | small | One look everywhere |
-| For keeps: a piece put back does not show its damage (DOC-177); the damage is worked out but nothing shows it. | desk/putBack.ts, fx | middle | A torn piece stays torn |
+| **Done** (`team/next-put-back`): For keeps, a piece put back from the desk shows what happened to it: paper left behind after a rip, a seam between torn halves, one soft crease after a careful pull, its folds after a crumple, and as crooked as the hand is (DOC-177). Undo of a delete is still an exact undo (DOC-106). | desk/mend.ts, build/keptPiece.ts | middle | A torn piece stays torn |
 | Moving a stuck piece: no hover preview, no count of marks, no marks panel, no hardcore undo (DOC-079 to 139). | state, ui | large | Knowing what a move will cost |
 | The card maker: one master skill and a mixer with a Materials channel (SKL-01 to 27, UI-34 to 40). First part merged. | model, ui | large | Skill set per task |
 

@@ -7,6 +7,7 @@
 import type { SceneFn } from '../main';
 import type { Project } from '../../model/types';
 import { createProject, createShapeLayer } from '../../model/factory';
+import { engine } from '../../engine/Engine';
 import { putBackScrap } from '../../desk/putBack';
 import { recordDesk } from '../../desk/record';
 import { deskScene } from '../../desk/scene';
@@ -17,7 +18,7 @@ import { applySceneParams } from './render';
 export type Case = 'rip' | 'half' | 'ball' | 'peel';
 
 /** Puts one piece on the card `p`, throws it away and fetches every bit of it back. `old`: as For keeps did it before. */
-export function putBackCase(p: Project, kind: Case, skill: number, old = false): Project {
+export async function putBackCase(p: Project, kind: Case, skill: number, old = false): Promise<Project> {
   const ppm = p.canvas.dpi / 25.4;
   const l = createShapeLayer(p, kind === 'peel' ? 'rect' : kind === 'ball' ? 'rect' : 'heart', kind === 'half' ? '#2f7d4a' : kind === 'peel' ? '#e8b52c' : '#b3262b');
   l.width = Math.round(64 * ppm);
@@ -35,39 +36,46 @@ export function putBackCase(p: Project, kind: Case, skill: number, old = false):
     if (kind === 'rip' ? t?.kind === 'small' : kind === 'half' ? t?.kind === 'half' : !t) break;
     if (i > 2000) throw new Error(`no ${kind}`);
   }
-  const d = JSON.parse(JSON.stringify(recordDesk(p, withPeels(p, { ...p, layers: [] })).project)) as Project;
+  // (built first, as on the screen: the desk and the card's marks take the outline the scissors cut)
+  const built = (await engine.builder.ensure(p, l))!;
+  let d = JSON.parse(JSON.stringify(recordDesk(p, withPeels(p, { ...p, layers: [] }), { outlineOf: () => built }).project)) as Project;
   for (const e of d.desk!.events)
     if (e.k === 'discard') {
       e.src!.look.cut = { ...e.src!.look.cut, skill };
       e.how = kind === 'ball' ? 'ball' : e.how === 'ball' ? 'aside' : e.how;
     }
   d.editMode = old ? 'stuck' : 'keeps';
-  for (let n = 0; n < 4; n++) {
+  // (a tear through a notch can make three bits: all of them come back)
+  const total = deskScene(d).scraps.filter((s) => s.kind === 'half').length || 1;
+  for (let n = 0; n < 6; n++) {
+    d = JSON.parse(JSON.stringify(d)) as Project; // (the desk scene is kept by the object, as immer would change it)
     const all = deskScene(d).scraps.filter((s) => s.kind === 'piece' || s.kind === 'half' || s.kind === 'ball');
     if (!all.length) break;
-    putBackScrap(d, { scrap: all[0], total: kind === 'half' ? 2 : 1, now: 0 });
+    putBackScrap(d, { scrap: all[0], total, now: 0 });
   }
   d.editMode = 'keeps';
   delete d.desk;
   return d;
 }
 
-function card(params: URLSearchParams, kind: Case, skill: number, old: boolean): Project {
+async function card(params: URLSearchParams, kind: Case, skill: number, old: boolean): Promise<Project> {
   const p = createProject({ styleId: params.get('style') ?? 'cutglue' });
   p.id = `put_back_${kind}`;
   const ppm = p.canvas.dpi / 25.4;
   p.canvas = { ...p.canvas, widthPx: Math.round(92 * ppm), heightPx: Math.round(82 * ppm) };
-  const d = putBackCase(p, kind, skill, old);
+  const d = await putBackCase(p, kind, skill, old);
   applySceneParams(d, params);
   return d;
 }
 
 export const scenes: Record<string, SceneFn> = {
-  'put-back'(params) {
+  async 'put-back'(params) {
     const kind = (params.get('kind') ?? 'rip') as Case;
     const one = params.get('one');
     if (one !== null) return card(params, kind, Number(one), params.get('old') === '1');
     const levels = [['Daycare', 0], ['Weekend crafter', 0.5], ['Master', 0.75]] as const;
-    return [true, false].flatMap((old) => levels.map(([name, s]) => ({ label: `${old ? 'before' : 'now'}: ${name}`, project: card(params, kind, s, old) })));
+    const out = [];
+    for (const old of [true, false]) for (const [name, s] of levels) out.push({ label: `${old ? 'before' : 'now'}: ${name}`, project: await card(params, kind, s, old) });
+    return out;
   },
 };
