@@ -22,9 +22,20 @@ export function blankCard(project: Project): Project {
   delete blank.crease; // (the creases of a white card are what is to be printed)
   delete blank.opening;
   delete blank.pokes; // (a hole is printed as the picture shows it)
+  delete blank.burn; // (the brown round a burnt hole is printed: divided by a card that has it too it would come out white)
   delete blank.pinches;
   delete blank.spill; // (a stain on a white card is printed too)
   return blank;
+}
+
+/**
+ * Where one sees through the card, 0..255 in the alpha channel: the pixels that differ between a picture with white behind the
+ * holes and one with black behind them (green channel, both RGBA). The rest of the channels stay 0.
+ */
+export function seeThrough(white: Uint8ClampedArray, black: Uint8ClampedArray): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(white.length);
+  for (let i = 0; i < out.length; i += 4) out[i + 3] = ((white[i + 1] - black[i + 1] - 24) * 255) / 160;
+  return out;
 }
 
 /** How far a pixel is from the blank card before it is taken for something lying on it (a part of the blank's value). */

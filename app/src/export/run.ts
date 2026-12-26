@@ -27,7 +27,7 @@ export function fmtBytes(n: number): string {
 }
 
 /** Printed on the person's own paper, or by a print shop: photo prints and files to look at keep the light. */
-const toPrinter = (plan: ExportPlan) => plan.choice === 'home' || plan.choice === 'shop';
+const toPrinter = (plan: ExportPlan): boolean | 'line' => (plan.choice === 'home' || (plan.choice === 'shop' && plan.options.marks) ? 'line' : plan.choice === 'shop');
 
 /** The plan's picture on a canvas, or the engine's own PNG when nothing has to be added. `shrink` < 1 = a preview. */
 async function picture(plan: ExportPlan, flatten: boolean, shrink: number): Promise<OffscreenCanvas | Blob> {
