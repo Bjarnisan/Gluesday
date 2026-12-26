@@ -208,7 +208,9 @@ def _health_models() -> dict:
             "warming": sam_av and (not WARMUP["segment"] or segment.sam2.loading
                                    or segment.sam2.state == "moving"),
             "ready": sam_av and segment.sam2.on_gpu,
-            "name": ("SAM 2.1 tiny" if sam_key == "sam2_tiny" else "SAM 2.1 Hiera-L") + (" + SAM 3" if sam3_present else " + Grounding DINO (text)"),
+            "name": ("SAM 2.1 tiny" if sam_key == "sam2_tiny" else "SAM 2.1 Hiera-L")
+            + (f" (quick first look on the {segment.sam2.quick.device})" if segment.sam2.quick else "")
+            + (" + SAM 3" if sam3_present else " + Grounding DINO (text)"),
             "note": " ".join(seg_note_parts),
             "text": text_backend != "none",
             "text_backend": text_backend,
@@ -285,10 +287,20 @@ def segment_prepare(image: UploadFile = File(...)):
             with vram.interactive():
                 e = segment.prepare(im, image_id)
             segment.remember_image(image_id, im)
+        # refining: a quick first look; better answers follow (GET /api/segment/refined says when)
         return {"image_id": image_id, "width": e.width, "height": e.height, "cached": cached,
-                "ms": round((time.time() - t0) * 1000)}
+                "refining": not e.refined.is_set(), "ms": round((time.time() - t0) * 1000)}
     except Exception as ex:  # noqa: BLE001
         _fail(ex)
+
+
+@app.get("/api/segment/refined", dependencies=[Depends(_need_ai)])
+def segment_refined(image_id: str, wait: float = 30.0):
+    """Answers once the photo's features are SAM 2.1's own (after a quick first look), or after `wait` seconds."""
+    done = segment.wait_refined(image_id, max(0.0, min(wait, 60.0)))
+    if done is None:
+        raise HTTPException(404, "unknown image_id (evicted from cache?) - POST /api/segment/prepare again")
+    return {"image_id": image_id, "refined": done}
 
 
 class SegmentReq(BaseModel):
@@ -299,6 +311,7 @@ class SegmentReq(BaseModel):
     text: str | None = None
     multimask: bool | None = None
     clean: bool = True
+    preview: bool = False  # a hover preview: small masks, not cleaned
 
 
 @app.post("/api/segment", dependencies=[Depends(_need_ai)])
@@ -313,7 +326,7 @@ def segment_run(req: SegmentReq):
         try:
             with vram.interactive():
                 res = segment.segment(req.image_id, req.points, req.labels or None, box, req.text, req.multimask,
-                                      req.clean)
+                                      req.clean, preview=req.preview and not req.text)
         except KeyError:
             raise HTTPException(404, "unknown image_id (evicted from cache?) - POST /api/segment/prepare again")
         res["masks"] = [imageutil.png_b64(m) for m in res["masks"]]

@@ -247,6 +247,8 @@ export interface PreparedImage {
   image_id: string;
   width: number;
   height: number;
+  /** A quick first look (8-bit SAM on a processor or NPU): better answers follow, segmentRefined says when. */
+  refining?: boolean;
 }
 
 const prepared = new Map<string, Promise<PreparedImage>>();
@@ -277,6 +279,16 @@ export function segmentPrepare(blob: Blob, opts: CallOptions & { cacheKey?: stri
   return p;
 }
 
+/** Resolves true once the photo's quick first look has been followed by the real one (false: not within `wait` s). */
+export async function segmentRefined(imageId: string, opts: CallOptions & { wait?: number } = {}): Promise<boolean> {
+  const wait = opts.wait ?? 30;
+  const r = await call<{ refined: boolean }>('Looking closer at the photo', `/segment/refined?image_id=${encodeURIComponent(imageId)}&wait=${wait}`, { method: 'GET', cache: 'no-store' }, {
+    timeoutMs: (wait + 15) * 1000,
+    signal: opts.signal,
+  });
+  return !!r?.refined;
+}
+
 export function forgetPrepared(cacheKey?: string): void {
   if (cacheKey) prepared.delete(cacheKey);
   else prepared.clear();
@@ -293,6 +305,8 @@ export interface SegmentRequest {
   box?: [number, number, number, number];
   text?: string;
   multimask?: boolean;
+  /** A hover preview: small masks (at most 256 px), not cleaned, answered as quickly as the AI can. */
+  preview?: boolean;
 }
 
 export interface SegmentResult {
@@ -307,6 +321,8 @@ export interface SegmentResult {
   /** Labels / boxes of the instances (text prompts via Grounding DINO), in instance order. */
   labels?: string[];
   boxes?: [number, number, number, number][];
+  /** The helper's own time for this answer (ms). */
+  ms?: number;
 }
 
 export async function segment(req: SegmentRequest, opts: CallOptions = {}): Promise<SegmentResult> {
@@ -322,6 +338,7 @@ export async function segment(req: SegmentRequest, opts: CallOptions = {}): Prom
     union,
     labels: Array.isArray(r.labels) ? r.labels.map(String) : undefined,
     boxes: Array.isArray(r.boxes) ? (r.boxes as [number, number, number, number][]) : undefined,
+    ms: typeof r.ms === 'number' ? r.ms : undefined,
   };
 }
 

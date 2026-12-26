@@ -83,7 +83,10 @@ keys = fake_main([], cuda=False)
 check("no CUDA: download_models lists the small ones and never the large SAM / BiRefNet",
       "sam2_tiny" in keys and "birefnet_lite" in keys and "sam2" not in keys and "birefnet" not in keys, str(keys))
 keys = fake_main(["sam2", "gdino", "birefnet"], cuda=False)
-check("... also for the names start.ps1 passes", keys == ["sam2_tiny", "gdino", "birefnet_lite"], str(keys))
+check("... also for the names start.ps1 passes, with the quick picture part beside SAM 2.1 tiny",
+      keys == ["sam2_tiny", "sam2_q8", "gdino", "birefnet_lite"], str(keys))
+keys = fake_main(["sam2", "gdino", "birefnet"], cuda=True)
+check("CUDA: no quick picture part (the large SAM on the graphics card is fast)", keys == ["sam2", "gdino", "birefnet"], str(keys))
 keys = fake_main([], cuda=True)
 check("CUDA: the large ones, as before", "sam2" in keys and "birefnet" in keys and "sam2_tiny" not in keys, str(keys))
 
@@ -96,6 +99,48 @@ segment.cache.put(e)
 check("an entry made by the loaded size is served", segment.cache.get("x") is e)
 segment.sam2.key = "sam2_tiny"
 check("after loading the other size it is not (the app studies the photo again)", segment.cache.get("x") is None)
+
+# a model that comes as a zip (Qualcomm's quick picture part): checked by SHA-256, only the listed files unpacked
+import dataclasses  # noqa: E402
+from ai import config  # noqa: E402
+import hashlib  # noqa: E402
+import io  # noqa: E402
+import tempfile  # noqa: E402
+import zipfile  # noqa: E402
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = Path(tmp)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("top/metadata.json", "{}")
+        z.writestr("top/encoder_onnx/encoder.onnx", "graph")
+        z.writestr("top/decoder_onnx/decoder.onnx", "not wanted")
+        z.writestr("top/../../escape.txt", "never")
+    (tmp / "m.zip").write_bytes(buf.getvalue())
+    good = dataclasses.replace(config.MODELS["sam2_q8"], key="zip_test", url=(tmp / "m.zip").as_uri(),
+                               sha256=hashlib.sha256(buf.getvalue()).hexdigest(), allow=("metadata.json", "encoder_onnx/encoder.onnx"))
+    bad = dataclasses.replace(good, key="zip_bad", sha256="0" * 64)
+    real_dir, real_markers = hub.MODELS_DIR, hub.MARKERS
+    hub.MODELS_DIR, hub.MARKERS = tmp / "models", tmp / "models" / ".complete"
+    config.MODELS["zip_test"], config.MODELS["zip_bad"] = good, bad
+    try:
+        check("a zip model is not there before it is fetched", hub.local_path("zip_test") is None)
+        p = hub.download("zip_test")
+        got = sorted(str(f.relative_to(p)).replace("\\", "/") for f in p.rglob("*") if f.is_file())
+        check("only the listed files are unpacked (no other file, no path out of the folder)",
+              got == ["encoder_onnx/encoder.onnx", "metadata.json"] and not list(tmp.rglob("escape.txt")), str(got))
+        check("... and then it counts as downloaded", hub.local_path("zip_test") == p)
+        try:
+            hub.download("zip_bad")
+            refused = False
+        except RuntimeError:
+            refused = True
+        check("a zip with another SHA-256 is refused, and nothing of it is kept",
+              refused and hub.local_path("zip_bad") is None and not list((tmp / "models" / "zip" / "zip_bad").rglob("*.*")))
+    finally:
+        hub.MODELS_DIR, hub.MARKERS = real_dir, real_markers
+        del config.MODELS["zip_test"], config.MODELS["zip_bad"]
+        hub._local.pop("zip_test", None)
 
 failed = [r for r in results if not r[1]]
 print(f"{len(results) - len(failed)}/{len(results)} checks passed")

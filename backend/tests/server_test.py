@@ -259,7 +259,10 @@ from huggingface_hub import constants  # noqa: E402
 
 check("the server works offline", constants.HF_HUB_OFFLINE is True or constants.is_offline_mode())
 for key, spec in config.MODELS.items():
-    check(f"{key}: pinned to a commit", len(spec.revision) == 40 and all(x in "0123456789abcdef" for x in spec.revision), spec.revision)
+    hexes = lambda v, n: len(v) == n and all(x in "0123456789abcdef" for x in v)  # noqa: E731
+    # a Hugging Face repo by its commit; a zip (not on Hugging Face) by the SHA-256 of the file that was checked
+    check(f"{key}: pinned to a commit", hexes(spec.revision, 40) and not spec.url or spec.url.startswith("https://") and hexes(spec.sha256, 64),
+          spec.revision)
     loose = [a for a in spec.allow if a.endswith("*") or a.endswith((".bin", ".pt", ".pth", ".ckpt", ".pkl", ".h5", ".msgpack"))]
     check(f"{key}: no weights but .safetensors", [a for a in loose if a not in ("scheduler/*", "tokenizer/*", "tokenizer_2/*")] == [], str(loose))
 src = "".join((config.BACKEND_DIR / "ai" / f).read_text(encoding="utf-8") for f in ("generate.py", "matting.py", "segment.py"))

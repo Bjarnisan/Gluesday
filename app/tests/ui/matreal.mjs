@@ -20,6 +20,8 @@ const flag = (k, d = null) => {
 };
 const BASE = String(flag('base') || 'http://127.0.0.1:8765').replace(/\/$/, '');
 const NO_MATTING = !!flag('no-matting');
+/** --late-wait <ms>: also wait this long after the first click (the subject hint and the better look can come later). */
+const LATE_MS = Number(flag('late-wait') || 0);
 const BROWSER = flag('browser') && flag('browser') !== true ? String(flag('browser')) : 'msedge';
 const ONLY = flag('only') && flag('only') !== true ? String(flag('only')).split(',') : null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -176,6 +178,13 @@ try {
     await sleep(300);
     await busy(page);
     await sleep(300);
+    if (LATE_MS) {
+      const early = await page.evaluate(places);
+      const chip = () => page.evaluate(() => document.querySelector('.cm-chip.cm-ai')?.textContent ?? '');
+      const chip0 = await chip();
+      await sleep(LATE_MS);
+      console.log(`  ${name}: ${(early.share * 100).toFixed(1)} % right after the click ("${chip0}"), ${((await page.evaluate(places)).share * 100).toFixed(1)} % ${LATE_MS} ms later ("${await chip()}")`);
+    }
     const first = await page.evaluate(places);
     check(`${name}: the first click selects something`, first.share > 0.01, `${(first.share * 100).toFixed(1)} %`);
     for (const [where, pt] of first.pts) {

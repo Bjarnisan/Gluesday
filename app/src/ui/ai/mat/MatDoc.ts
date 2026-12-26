@@ -418,6 +418,8 @@ export class MatDoc {
   // -------------------------------------------------------------------------
 
   private priorP: Promise<Uint8Array> | null = null;
+  /** The subject matte once it is there (the hover preview picks with it, without waiting). */
+  priorNow: Uint8Array | null = null;
 
   /**
    * The automatic "main subject" matte at working resolution (from the AI helper), cached per doc.
@@ -425,8 +427,8 @@ export class MatDoc {
    */
   subjectPrior(fetch: () => Promise<Uint8Array>): Promise<Uint8Array> {
     if (!this.priorP) {
-      this.priorP = fetch();
-      this.priorP.catch(() => (this.priorP = null));
+      const p = (this.priorP = fetch());
+      p.then((v) => this.priorP === p && (this.priorNow = v), () => this.priorP === p && (this.priorP = null));
     }
     return this.priorP;
   }
