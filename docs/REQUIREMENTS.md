@@ -3237,6 +3237,14 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: raytrace/photo/__tests__/fine.test.ts; a very best photo of a dark card against the one before.
 - Evidence: wgsl.ts `place`. 26 Dec: a picture by day in one piece is byte for byte as before; of one in parts only the first part is, all others have their own spots now. The old repeat was about 3 steps of 255 and hard to see.
 
+**RND-217 · The cut side of thick card is pressed above and broken below** — *Partly met* (owner: team/next-thick-edge) · deduced
+
+- In photos and Ray traced, sheets thicker than about a quarter millimetre that were cut with scissors or a knife have a rounded, pressed upper rim, a broken lower part with thin ledges, and short fibres. Dense card stays nearly even; grey board and cardboard are fuzzier. Scissors break more than a knife, a clumsy hand more than a good one, God-like not at all. Where fire made the side nothing changes. No piece changes its outline or colour.
+- White watercolour paper has a more crooked and uneven tooth.
+- Source: docs/BACKLOG.md, "Thick card edges" (26 Dec).
+- Evidence: 4bcbc0ca, 1094c533; app/src/raytrace/shape/edges.ts, look.ts; white by lamp unchanged (red/green 1.02 to 1.04, blue/green 0.87 to 0.91).
+- Missing: the sizes are by eye, no real photo shows the side of a cut card from close by; the upper rim is still a sharp straight line for a good hand; watercolour paper gained little; time per photo not measured again.
+
 **RND-188 · In a photo watercolour paper has a small dense tooth, not the look of stone** — *Partly met* (owner: 25 Dec, realism) · deduced
 
 - Cold press, hot press and rough watercolour paper show a tooth of small bumps (about 0.3 to 1.3 mm in cold press), with little that is broad. Rough is the strongest, hot press nearly smooth, all of them rougher than card. Handmade paper and parchment are not part of this.
