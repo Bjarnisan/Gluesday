@@ -1,6 +1,6 @@
 /**
  * The person's own framing of a photo. A ready angle (camera.ts) is where one starts; from there one goes round the card, higher or lower,
- * nearer or further, tilts the camera and moves the card in the picture. And the limits of it: never under the table, never into the card,
+ * nearer or further, zooms, tilts the camera and moves the card in the picture. And the limits of it: never under the table, never into the card,
  * and no look past the end of the scene. Pure.
  */
 import type { RtCamera, V3 } from '../scene';
@@ -13,16 +13,18 @@ export interface Framing {
   high: number;
   /** Nearer: 1 = as the angle has it, 2 = half as far. */
   near: number;
+  /** The lens, as on a phone: 2 = all twice as large, from the same place. */
+  zoom: number;
   /** The camera held askew, degrees. */
   roll: number;
-  /** The card moved in the picture, share of the picture: plus = right, up. */
+  /** The card moved in the picture, share of the picture as it is without zoom: plus = right, up. */
   x: number;
   y: number;
 }
 
-export const UNFRAMED: Framing = { turn: 0, high: 0, near: 1, roll: 0, x: 0, y: 0 };
+export const UNFRAMED: Framing = { turn: 0, high: 0, near: 1, zoom: 1, roll: 0, x: 0, y: 0 };
 
-export const LIMITS: Record<keyof Framing, readonly [number, number]> = { turn: [-180, 180], high: [-45, 70], near: [0.55, 2.4], roll: [-20, 20], x: [-0.35, 0.35], y: [-0.35, 0.35] };
+export const LIMITS: Record<keyof Framing, readonly [number, number]> = { turn: [-180, 180], high: [-45, 70], near: [0.55, 2.4], zoom: [0.5, 5], roll: [-20, 20], x: [-0.35, 0.35], y: [-0.35, 0.35] };
 
 const clamp = (v: number, [a, b]: readonly [number, number]): number => Math.min(b, Math.max(a, v));
 const num = (v: unknown, k: keyof Framing): number => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, LIMITS[k]) : UNFRAMED[k]);
@@ -30,7 +32,13 @@ const num = (v: unknown, k: keyof Framing): number => (typeof v === 'number' && 
 /** A framing as remembered, or given: every number within its limits, anything else as the ready angle has it. */
 export function cleanFraming(f: unknown): Framing {
   const o = (f && typeof f === 'object' ? f : {}) as Partial<Record<keyof Framing, unknown>>;
-  return { turn: num(o.turn, 'turn'), high: num(o.high, 'high'), near: num(o.near, 'near'), roll: num(o.roll, 'roll'), x: num(o.x, 'x'), y: num(o.y, 'y') };
+  return { turn: num(o.turn, 'turn'), high: num(o.high, 'high'), near: num(o.near, 'near'), zoom: num(o.zoom, 'zoom'), roll: num(o.roll, 'roll'), x: num(o.x, 'x'), y: num(o.y, 'y') };
+}
+
+/** Zoomed to `zoom`, with the spot at `at` (share of the picture from its middle, right and down) staying where it is. */
+export function zoomed(f: Framing, zoom: number, at: readonly [number, number] = [0, 0]): Framing {
+  const to = clamp(zoom, LIMITS.zoom), by = 1 / Math.max(1, to) - 1 / Math.max(1, f.zoom);
+  return { ...f, zoom: to, x: f.x + at[0] * by, y: f.y - at[1] * by };
 }
 
 export const isFramed = (f: Framing): boolean => (Object.keys(UNFRAMED) as (keyof Framing)[]).some((k) => Math.abs(f[k] - UNFRAMED[k]) > 1e-6);
@@ -41,7 +49,7 @@ export const TILT_MOST = 74;
 /** `a` as the person has framed it. Untouched, or of the card alone for printing: `a` itself. */
 export function framed(a: PhotoAngle, f: Framing): PhotoAngle {
   if (a.clean || !isFramed(f)) return a;
-  return { ...a, tilt: clamp(a.tilt - f.high, [0, Math.max(TILT_MOST, a.tilt)]), turn: f.turn, twist: f.roll, near: f.near, shift: [f.x, f.y] };
+  return { ...a, tilt: clamp(a.tilt - f.high, [0, Math.max(TILT_MOST, a.tilt)]), turn: f.turn, twist: f.roll, near: f.near, zoom: f.zoom, shift: [f.x, f.y] };
 }
 
 /** What a picture may see: the table round the card, and what stands behind it. */
@@ -54,6 +62,8 @@ export interface Ground {
   wall?: { back: V3; from: number; high: number; half: number } | null;
   /** The camera of the ready-made view: where one starts from is always allowed, however near or low it is. */
   ready?: RtCamera;
+  /** The zoom of the framing: close up, the middle of the card may well be outside the picture. */
+  zoom?: number;
 }
 
 /** How far from the card's middle a picture may see the table, mm: further out it ends, or is nothing but blur of nowhere. */
@@ -102,9 +112,9 @@ export function wrongWith(c: RtCamera, g: Ground): '' | 'low' | 'near' | 'lost' 
   const r = g.ready;
   if (c.eye[2] < Math.min(LOWEST, r?.eye[2] ?? LOWEST) - 0.01) return 'low';
   if (nearest(c, g) < Math.min(NEAREST, r ? nearest(r, g) : NEAREST) - 0.01) return 'near';
-  // the card stays in the frame: its middle well inside it
-  const m = seenAt(c, g.mid);
-  if (!m || Math.abs(m[0]) > 0.82 || Math.abs(m[1]) > 0.82) return 'lost';
+  // the card stays in the frame: its middle well inside it (inside what the picture would show without zoom)
+  const m = seenAt(c, g.mid), wide = 0.82 * Math.max(1, g.zoom ?? 1);
+  if (!m || Math.abs(m[0]) > wide || Math.abs(m[1]) > wide) return 'lost';
   const off = sub(c.eye, g.mid);
   if (g.wall && off[0] * g.wall.back[0] + off[1] * g.wall.back[1] > g.wall.from - 80) return 'edge';
   // (a ready view that looks to the horizon, as into a card that stands, is allowed what it sees)

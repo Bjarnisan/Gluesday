@@ -182,6 +182,8 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - Paper does not drape like cloth. It stays stiff, bends one way at a time, and gathers the rest in a narrow line.
 - Corners are a little worn, and not all exactly 90 degrees.
 - A small piece crumpled and flattened again: short ridges that meet in knots and fade out, between faces of very uneven size. Ours had long ruled lines, which read as drawn (3 real photos, by eye).
+- **A shadow of the photographer** (owner, 26 Dec: "can you make the shadow softer?"): soft means light as well as blurred. One larger lamp gave a dark cloud without a shape. What worked: about half of the light from a small lamp far off (it draws the phone and the fingers), the rest from all round. From a lamp near by, the shadow is twice the size of the thing and does not fit on the card.
+- Realistic is not the same as believable: nobody spends a long time on a card and then ruins its photo. Ask what the person who made the card would have put up with (owner, 26 Dec).
 - **Coloured construction paper**: short pale and dark streaks, 1 to 2 mm long and 0.2 to 0.3 mm wide, mostly one way, hardly any clouds (about 6 real photos, fairly sure). Ours had round blotches. The first try overdid the dark ones: they read as scratches. A fibre is soft and only a little darker than its sheet.
 - A piece nobody has crumpled has hardly any folds. On white card a wrinkle above about 0.03 already reads as crumpled in a photo (our own renders, fairly sure).
 - Look at the spot before you chase its number: an "unevenness of white card" of 2.25 was a patch with the edge of a punched hole in it. Clean spots gave 0.3, the same as ours (one real photo).

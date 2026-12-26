@@ -1,7 +1,7 @@
 /** Framing a photo by hand: how far the camera may go, and that what the window shows while one drags is what the finished photo shows. */
 import { describe, expect, it } from 'vitest';
 import { aim, ANGLES, STANDING } from '../camera';
-import { cleanFraming, farSeen, framed, isFramed, LIMITS, limited, LOWEST, NEAREST, seenAt, TABLE_SEEN, UNFRAMED, wrongWith, type Framing, type Ground } from '../framing';
+import { cleanFraming, farSeen, framed, isFramed, LIMITS, limited, LOWEST, NEAREST, seenAt, TABLE_SEEN, UNFRAMED, wrongWith, zoomed, type Framing, type Ground } from '../framing';
 import { pictureSize, SHAPES } from '../job';
 import { leant } from '../ui/warp';
 import { cardsFor, shotOf } from './shots';
@@ -32,8 +32,8 @@ describe('the person’s own framing', () => {
   /** A walk to the ends of every control, and to far corners of all of them at once. */
   const tries: Framing[] = (Object.keys(LIMITS) as (keyof Framing)[]).flatMap((k) => LIMITS[k].map((v) => ({ ...UNFRAMED, [k]: v })));
   for (let i = 0; i < 40; i++) {
-    const r = (k: keyof Framing, j: number): number => LIMITS[k][0] + (((i + 1) * [0.618, 0.755, 0.57, 0.819, 0.671, 0.437][j]) % 1) * (LIMITS[k][1] - LIMITS[k][0]);
-    tries.push({ turn: r('turn', 0), high: r('high', 1), near: r('near', 2), roll: r('roll', 3), x: r('x', 4), y: r('y', 5) });
+    const r = (k: keyof Framing, j: number): number => LIMITS[k][0] + (((i + 1) * [0.618, 0.755, 0.57, 0.819, 0.671, 0.437, 0.707][j]) % 1) * (LIMITS[k][1] - LIMITS[k][0]);
+    tries.push({ turn: r('turn', 0), high: r('high', 1), near: r('near', 2), roll: r('roll', 3), x: r('x', 4), y: r('y', 5), zoom: r('zoom', 6) });
   }
 
   it('is cut back at the limits: never under the table, never into the card, never past the end of the table or the wall', () => {
@@ -58,6 +58,26 @@ describe('the person’s own framing', () => {
     }
   });
 
+  it('zooms as a phone does: from the same place, up to five times, to any corner of the card, and what is under the pointer stays there', () => {
+    const k = cardsFor()[0], a = k.angles[0], ok = (f: Framing): boolean => !wrongWith(shotOf(k, a, 0, f).camera, shotOf(k, a, 0, f).ground);
+    expect(limited(UNFRAMED, { ...UNFRAMED, zoom: 5 }, ok).zoom).toBe(5);
+    expect(limited(UNFRAMED, { ...UNFRAMED, zoom: 0.5 }, ok).zoom).toBeLessThan(0.8);
+    const plain = shotOf(k, a, 0), near = shotOf(k, a, 0, { ...UNFRAMED, zoom: 3 });
+    expect(near.camera.eye).toEqual(plain.camera.eye);
+    for (const p of plain.ground.card) {
+      const [x, y] = seenAt(plain.camera, p)!, [u, v] = seenAt(near.camera, p)!;
+      expect(u).toBeCloseTo(3 * x, 6);
+      expect(v).toBeCloseTo(3 * y, 6);
+    }
+    for (const p of plain.ground.card) {
+      const [x, y] = seenAt(plain.camera, p)!, to = zoomed(UNFRAMED, 4, [x / 2, y / 2]), c = shotOf(k, a, 0, to);
+      expect(ok(to), 'a corner of the card may be looked at').toBe(true);
+      const [u, v] = seenAt(c.camera, p)!;
+      expect(Math.max(Math.abs(u - x), Math.abs(v - y)) / 2, 'share of the picture it moved (it is seen aslant, so not nothing; without this it would be more than one)').toBeLessThan(0.5);
+    }
+    expect(zoomed(zoomed(UNFRAMED, 4, [0.3, 0.2]), 1, [0.3, 0.2])).toEqual({ ...UNFRAMED, x: expect.closeTo(0, 9), y: expect.closeTo(0, 9) });
+  });
+
   it('can be taken far: all the way round a lying card, from nearly straight above to low, twice as near', () => {
     const k = cardsFor()[0], a = k.angles[0], ok = (f: Framing): boolean => !wrongWith(shotOf(k, a, 0, f).camera, shotOf(k, a, 0, f).ground);
     for (const turn of [-180, -90, 90, 180]) expect(limited(UNFRAMED, { ...UNFRAMED, turn }, ok).turn).toBe(turn);
@@ -72,7 +92,7 @@ const apart = (g: Ground, a: ReturnType<typeof aim>, b: ReturnType<typeof aim>):
   Math.max(...corners(g, a).map(([x, y], i) => { const [u, v] = corners(g, b)[i]; return Math.max(Math.abs(x - u), Math.abs(y - v)) / 2; }));
 
 describe('the preview shows what the photo will show', () => {
-  const some: Framing = { turn: 37, high: 14, near: 1.3, roll: 4, x: 0.08, y: -0.06 };
+  const some: Framing = { turn: 37, high: 14, near: 1.3, zoom: 1, roll: 4, x: 0.08, y: -0.06 };
 
   it('the small picture and the finished one have the corners of the card at the same places (within 1 % of the picture)', () => {
     let worst = 0;

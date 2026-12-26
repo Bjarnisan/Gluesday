@@ -515,23 +515,27 @@ with the processor almost fully taken by other programs; they have not been repe
 
 Not done yet: adaptive sampling, a hidden-tab measurement, remembering the angle in the card.
 
-### Framing it yourself, and who takes it (`photo/framing.ts`, `photo/person/`)
+### Framing it yourself, and the hand that takes it (`photo/framing.ts`, `photo/person/`)
 
-- **Framing** starts from a ready view: round the card, higher or lower, tipped, nearer or further, the card moved in the frame. One
+- **Framing** starts from a ready view: round the card, higher or lower, tipped, zoomed, nearer or further, the card moved in the frame. One
   drags the picture (or scrolls, pinches, uses keys or the sliders). `wrongWith` stops the camera before the lens is under the table or in the
   card, before the card leaves the frame and before the picture sees past the end of the table or the wall. While a new picture is traced the last
   one is leant over (`ui/warp.ts`), exact for what is flat at the card's height.
-- **Who takes it** (nobody, camera and hands, a whole person) is a body of our own lofts and slabs in mm (`person/pose.ts`): the phone or camera
-  at the place of the lens, fingers, arms that bend to reach, and for a whole person chest, neck, head and hair. It is in the traced scene, so
-  its shadow and its dim reflection are the tracer's own. It is moved back until none of it is in the picture.
+- **Zoom** is the lens alone (0.5 to 5 times, from the same place), as on a phone: buttons on the picture, a slider, wheel, pinch, plus and minus.
+  The wheel keeps what is under the pointer where it is. "Camera nearer" is the other thing: the camera itself goes closer. A zoomed picture is
+  prepared as sharp as it is shown.
+- **The hand with a phone** is a body of our own lofts and slabs in mm (`person/pose.ts`): the phone at the place of the lens, one hand round it,
+  an arm that bends to reach. It is in the traced scene, so its shadow and its dim reflection are the tracer's own. It is moved back until none
+  of it is in the picture. It is the only choice, with every camera look (the owner, 26 Dec; for a day there were two hands, a pocket camera and
+  a whole person).
 - **The shadow** is never painted. The lamps are turned round the card and the main one raised or lowered (`person/cast.ts`), always from the
-  side the photographer stands on. A shadow is known by its outline, so of all such places the one is taken from which the edge of the phone, the
-  finger joints and a head fall in the picture, seen from their broad side, with about the asked share of the card shaded and little of it bare
-  arm. That lamp is made small (about 1 to 2 degrees) so that the shadow has an edge; its light on the card stays the same. So this option changes
-  the light of the shot, not only adds a shadow. Where less than 0.4 of the outline can be had (a card that stands) the lamp stays large and at its
-  height.
-- **What is held** is a phone, or a pocket camera for a card set to the 2000s digicam (`heldOf`): "Modern camera", the style's own choice, is
-  taken to mean a phone.
+  side the photographer stands on. A shadow is known by its outline, so of all such places the one is taken from which the edge of the phone and
+  the finger joints fall in the picture, seen from their broad side, with about the asked share of the card shaded and little of it bare arm.
+  The lamp is at least 2.5 m off: from nearer, the shadow of a phone is twice a phone, and only a piece of it finds room on the card.
+- **Soft, and never deep** (`softOf`): the main light is parted in two. 70 to 40 % of it comes from a lamp of 0.35 to 2.45 degrees (half), which
+  gives the shape; the rest comes from the same side but from all round hand and phone (14 degrees). In the middle of "Softness": 0.93 degrees and
+  55 %. Making the one lamp larger instead (3 degrees) gave a dark cloud nobody would take for a hand.
+- Where less than 0.4 of the outline can be had (a card that stands) no shape is tried for: a little soft shade is all.
 - With nobody and nothing framed the picture is made by the same steps as before.
 
 ### A card that folds (`raytrace/shape/standing.ts`)

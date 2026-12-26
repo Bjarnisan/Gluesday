@@ -8,8 +8,8 @@ import { wrongWith, LIMITS, limited, UNFRAMED, type Framing } from '../framing';
 import { placeLamps } from '../light';
 import { seenOf } from '../places/shade';
 import { lying } from '../places/shadow';
-import { cast, covered, inTheWay, MOST_COVERED } from '../person/cast';
-import { bend, meshOf, pose, REACH, type Held, type Person } from '../person/pose';
+import { cast, covered, inTheWay, MOST_COVERED, softOf } from '../person/cast';
+import { bend, meshOf, pose, REACH, type Person } from '../person/pose';
 import { SHAPES } from '../job';
 import { cardsFor, shotOf, type Case } from './shots';
 
@@ -48,15 +48,14 @@ function inPicture(p: Person, c: RtCamera): { seen: number; lens: number } {
   return { seen, lens };
 }
 
-const HELD: Held[] = ['phone', 'compact'];
-const personOf = (k: Case, camera: RtCamera, held: Held, upright: boolean, whole: boolean, id = 'p_test'): Person =>
-  pose({ camera, held, upright, whole, card: { mid: [k.w / 2, k.h / 2, k.top], reach: Math.hypot(k.w, k.h) / 2 }, id });
+const personOf = (k: Case, camera: RtCamera, upright: boolean, id = 'p_test'): Person =>
+  pose({ camera, upright, card: { mid: [k.w / 2, k.h / 2, k.top], reach: Math.hypot(k.w, k.h) / 2 }, id });
 
 /** The ends of what one can ask for, and far corners of all of it, as far as the limits let it. */
 function framings(k: Case, a: Case['angles'][number]): Framing[] {
   const ok = (f: Framing): boolean => { const s = shotOf(k, a, 0, f); return !wrongWith(s.camera, s.ground); };
-  const tries: Framing[] = (['turn', 'high', 'near', 'x', 'y', 'roll'] as const).flatMap((n) => LIMITS[n].map((v) => ({ ...UNFRAMED, [n]: v })));
-  for (let i = 0; i < 8; i++) tries.push({ turn: LIMITS.turn[i & 1], high: LIMITS.high[(i >> 1) & 1], near: LIMITS.near[(i >> 2) & 1], roll: 0, x: 0.3, y: -0.3 });
+  const tries: Framing[] = (['turn', 'high', 'near', 'zoom', 'x', 'y', 'roll'] as const).flatMap((n) => LIMITS[n].map((v) => ({ ...UNFRAMED, [n]: v })));
+  for (let i = 0; i < 8; i++) tries.push({ turn: LIMITS.turn[i & 1], high: LIMITS.high[(i >> 1) & 1], near: LIMITS.near[(i >> 2) & 1], zoom: 1, roll: 0, x: 0.3, y: -0.3 });
   return [UNFRAMED, ...tries.map((t) => limited(UNFRAMED, t, ok))];
 }
 
@@ -65,38 +64,36 @@ describe('whoever takes the photo', () => {
     let checked = 0;
     for (const k of cardsFor()) for (const a of k.angles) for (const [n, f] of framings(k, a).entries()) {
       const shape = SHAPES[n % SHAPES.length], s = shotOf(k, a, n % 3, f, 520, shape);
-      for (const held of n % 4 ? [HELD[0]] : HELD) {
-        const got = inPicture(personOf(k, s.camera, held, s.size.height > s.size.width, true), s.camera);
-        expect(got, `${k.name} ${a.id} ${held} ${shape} ${JSON.stringify(f)}`).toEqual({ seen: 0, lens: 0 });
-        checked++;
-      }
+      const got = inPicture(personOf(k, s.camera, s.size.height > s.size.width), s.camera);
+      expect(got, `${k.name} ${a.id} ${shape} ${JSON.stringify(f)}`).toEqual({ seen: 0, lens: 0 });
+      checked++;
     }
     expect(checked).toBeGreaterThan(300);
   });
 
-  it('holds the camera wherever it is: the arms reach, the elbows bend and stay over the table, the head is behind the camera', () => {
+  it('holds the phone wherever it is: the arm reaches, the elbow bends and stays over the table, whoever it is stands behind the phone', () => {
     let longest = 0;
     for (const k of cardsFor()) for (const a of k.angles) for (const [n, f] of framings(k, a).entries()) {
-      const s = shotOf(k, a, 0, f), held = HELD[n % HELD.length], p = personOf(k, s.camera, held, s.size.height > s.size.width, true);
-      for (const i of [0, 1] as const) {
-        const far = dist(p.shoulders[i], p.wrists[i]);
+      const s = shotOf(k, a, n % 2, f), p = personOf(k, s.camera, s.size.height > s.size.width);
+      {
+        const far = dist(p.shoulder, p.wrist);
         longest = Math.max(longest, far);
-        expect(far, `${k.name} ${a.id} ${held} ${JSON.stringify(f)}`).toBeLessThanOrEqual(REACH + 1);
-        expect(dist(p.shoulders[i], p.elbows[i])).toBeCloseTo(310, 0);
-        expect(dist(p.elbows[i], p.wrists[i])).toBeLessThan(330);
+        expect(far, `${k.name} ${a.id} ${JSON.stringify(f)}`).toBeLessThanOrEqual(REACH + 1);
+        expect(dist(p.shoulder, p.elbow)).toBeCloseTo(310, 0);
+        expect(dist(p.elbow, p.wrist)).toBeLessThan(330);
         // (a hand a little below the edge of the table is under it; an elbow is not put through the card)
-        expect(Math.hypot(p.elbows[i][0] - k.w / 2, p.elbows[i][1] - k.h / 2) > Math.min(k.w, k.h) / 2 || p.elbows[i][2] > k.top + 20).toBe(true);
+        expect(Math.hypot(p.elbow[0] - k.w / 2, p.elbow[1] - k.h / 2) > Math.min(k.w, k.h) / 2 || p.elbow[2] > k.top + 20).toBe(true);
       }
-      // the wrists are near the camera
-      for (const w of p.wrists) expect(dist(w, s.camera.eye)).toBeLessThan(320);
-      expect(dot(p.head!.map((v, i) => v - s.camera.eye[i]), s.camera.forward)).toBeLessThan(-60);
+      // the wrist is near the camera
+      expect(dist(p.wrist, s.camera.eye)).toBeLessThan(320);
+      expect(dot(p.stands.map((v, i) => v - s.camera.eye[i]), s.camera.forward)).toBeLessThan(0);
     }
-    console.log(`arms: at most ${longest.toFixed(0)} mm from shoulder to wrist of ${REACH.toFixed(0)}`);
+    console.log(`arm: at most ${longest.toFixed(0)} mm from shoulder to wrist of ${REACH.toFixed(0)}`);
   });
 
   it('nothing of them goes into the card', () => {
     for (const k of cardsFor()) for (const a of k.angles) for (const f of framings(k, a)) {
-      const s = shotOf(k, a, 0, f), p = personOf(k, s.camera, 'phone', s.size.height > s.size.width, true);
+      const s = shotOf(k, a, 0, f), p = personOf(k, s.camera, s.size.height > s.size.width);
       for (const m of meshOf(p, 12).put([], 0, 0, 0, 0)) for (let i = 0; i < m.positions.length; i += 3) {
         const [x, y, z] = [m.positions[i], m.positions[i + 1], m.positions[i + 2]];
         if (!k.body) expect(x > 0 && x < k.w && y > 0 && y < k.h && z < k.top + 12 && z > -4, `${k.name} ${a.id} ${JSON.stringify(f)}`).toBe(false);
@@ -104,12 +101,11 @@ describe('whoever takes the photo', () => {
     }
   });
 
-  it('camera and hands is only that; a whole person has a head, and each has their own skin and sleeves', () => {
-    const k = cardsFor()[0], s = shotOf(k, k.angles[0], 0), hands = personOf(k, s.camera, 'phone', true, false), whole = personOf(k, s.camera, 'phone', true, true);
-    expect(hands.lofts.some((l) => l.name === 'head')).toBe(false);
-    expect(hands.head).toBeNull();
-    for (const n of ['head', 'neck', 'chest', 'hair', 'left finger 4', 'right finger 0']) expect(whole.lofts.some((l) => l.name === n), n).toBe(true);
-    const skins = new Set(Array.from({ length: 30 }, (_, i) => personOf(k, s.camera, 'phone', true, false, `card ${i}`).lofts[0].look.color.join()));
+  it('is one hand with a phone and its arm, nobody else, each with their own skin', () => {
+    const k = cardsFor()[0], s = shotOf(k, k.angles[0], 0), names = personOf(k, s.camera, true).lofts.map((l) => l.name);
+    expect(names.filter((n) => /^finger \d$/.test(n))).toEqual(['finger 0', 'finger 1', 'finger 2', 'finger 3', 'finger 4']);
+    expect(names.filter((n) => /head|neck|chest|hair/.test(n))).toEqual([]);
+    const skins = new Set(Array.from({ length: 30 }, (_, i) => personOf(k, s.camera, true, `card ${i}`).lofts[0].look.color.join()));
     expect(skins.size).toBeGreaterThan(3);
   });
 
@@ -130,18 +126,20 @@ describe('the shadow of whoever takes it', () => {
   };
 
   it('lies on the card as much as is asked for, and the card keeps its light where nobody is in the way', () => {
-    for (const id of ['daylight-window', 'christmas-evening', 'studio', 'candlelight']) for (const [i, whole] of [false, true].entries()) for (const a of k.angles) {
-      const s = shotOf(k, a, i), who = personOf(k, s.camera, 'phone', true, whole), got: number[] = [];
+    for (const id of ['daylight-window', 'christmas-evening', 'studio', 'candlelight']) for (const upright of [true, false]) for (const a of k.angles) {
+      const s = shotOf(k, a, upright ? 0 : 1, UNFRAMED, 520, upright ? 'upright' : 'lying'), who = personOf(k, s.camera, upright), got: number[] = [];
       for (const amount of [0, 0.25, 0.5, 1]) {
         const lamps = lampsFor(id), before = seenOf(lamps.lamps[0], mid, [], face.n, 24) * lamps.lamps[0].radiance[0], was = lamps.lamps.length;
         const c = cast(lamps, face, amount, who);
         const lamp = lamps.lamps[0];
         got.push(covered(face, lamp.center, lamp.u, lamp.v, inTheWay(who)));
         expect(c.covered).toBeCloseTo(got[got.length - 1], 6);
-        expect(lamps.lamps.length).toBe(was);
-        expect((seenOf(lamp, mid, [], face.n, 24) * lamp.radiance[0]) / before, `${id} light`).toBeCloseTo(1, 1);
+        // (the rest of its light, round hand and phone, is a lamp of its own)
+        const round = lamps.lamps[was];
+        expect(!!round).toBe(amount > 0);
+        expect((seenOf(lamp, mid, [], face.n, 24) * lamp.radiance[0] + (round ? seenOf(round, mid, [], face.n, 24) * round.radiance[0] : 0)) / before, `${id} light`).toBeCloseTo(1, 1);
       }
-      const why = `${id} ${a.id} ${whole ? 'whole' : 'hands'} ${got.map((x) => x.toFixed(2)).join(' ')}`;
+      const why = `${id} ${a.id} ${upright ? 'upright' : 'lying'} ${got.map((x) => x.toFixed(2)).join(' ')}`;
       expect(got[0], why).toBeLessThan(0.04);
       expect(got[2], why).toBeGreaterThan(0.1);
       expect(got[2], why).toBeLessThan(0.45);
@@ -150,12 +148,28 @@ describe('the shadow of whoever takes it', () => {
     }
   });
 
-  // (the two gaps between fingers and phone let light through: the shadow had two eyes)
-  it('lets no light through between the hands and what they hold', () => {
+  // (the owner, 26 Dec: "can you make the shadow softer?")
+  it('is as soft as asked for with every light, never deep, and the card keeps its light', () => {
+    for (const id of ['daylight-window', 'christmas-evening', 'studio', 'candlelight']) for (const a of k.angles) for (const softness of [0, 0.5, 1]) {
+      const lamps = lampsFor(id), l = lamps.lamps[0], light = (): number => lamps.lamps.reduce((s, x) => s + seenOf(x, mid, [], face.n, 24) * x.radiance[0], 0), before = light(), n = lamps.lamps.length;
+      cast(lamps, face, 0.5, personOf(k, shotOf(k, a, 0).camera, true), null, undefined, softness);
+      const { half, firm } = softOf(softness);
+      expect((Math.atan(Math.hypot(...l.u) / dist(l.center, mid)) * 180) / Math.PI, `${id} ${a.id}`).toBeCloseTo(half, 1);
+      expect(lamps.lamps.length).toBe(n + 1);
+      expect(light() / before, `${id} ${a.id} light`).toBeCloseTo(1, 1);
+      // what is left of the main light in the middle of the shadow
+      expect(firm).toBeLessThanOrEqual(0.7);
+    }
+    expect(softOf(1).half).toBeGreaterThan(softOf(0.5).half);
+    expect(softOf(1).firm).toBeLessThan(softOf(0.5).firm);
+  });
+
+  // (gaps between fingers and phone let light through: the shadow of two hands had two eyes)
+  it('lets no light through between the hand and the phone', () => {
     const tilt = Math.PI / 3, eye: V3 = [0, 330 * Math.cos(tilt), 330 * Math.sin(tilt)], N = 160, MM = 3;
-    for (const [held, upright] of [['phone', true], ['phone', false], ['compact', false]] as const) for (const high of [45, 60, 74]) {
+    for (const upright of [true, false]) for (const high of [45, 60, 74]) {
       const camera: RtCamera = { eye, forward: [0, -Math.cos(tilt), -Math.sin(tilt)], right: [0.36, 0, 0], down: [0, 0.36 * Math.sin(tilt), -0.36 * Math.cos(tilt)] };
-      const p = pose({ camera, held, upright, whole: false, card: { mid: [0, 0, 0], reach: 90 }, id: 'p_test' }), h = (high * Math.PI) / 180;
+      const p = pose({ camera, upright, card: { mid: [0, 0, 0], reach: 90 }, id: 'p_test' }), h = (high * Math.PI) / 180;
       // the shadow on the table, on a net of 3 mm round the middle of what is held
       const flat = (q: ArrayLike<number>, i = 0): [number, number] => [q[i], q[i + 1] - (q[i + 2] * Math.cos(h)) / Math.sin(h)], mid = flat(p.slabs[0].c), dark = new Uint8Array(N * N);
       for (const { positions: q, indices } of meshOf(p, 24).put([], 0, 0, 0, 0)) for (let k = 0; k < indices.length; k += 3) {
@@ -178,7 +192,7 @@ describe('the shadow of whoever takes it', () => {
         if (i >= N) todo.push(i - N);
         if (i < N * (N - 1)) todo.push(i + N);
       }
-      expect(dark.filter((v) => !v).length * MM * MM, `${held} ${upright ? 'upright' : 'on its side'}, light from ${high} degrees: holes, mm2`).toBeLessThan(90);
+      expect(dark.filter((v) => !v).length * MM * MM, `${upright ? 'upright' : 'on its side'}, light from ${high} degrees: holes, mm2`).toBeLessThan(90);
     }
   });
 });

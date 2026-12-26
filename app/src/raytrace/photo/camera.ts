@@ -35,11 +35,12 @@ export interface PhotoAngle {
   lit?: number;
   /** No traces of a camera at all: neither grain nor its sharpening. */
   clean?: boolean;
-  /** The person's own framing (framing.ts): further round and more askew, degrees, whichever side the light is on; so much nearer; and the card
-   *  moved in the picture, shares of it, plus = right and up. */
+  /** The person's own framing (framing.ts): further round and more askew, degrees, whichever side the light is on; so much nearer; so much
+   *  larger by the lens alone; and the card moved in the picture, shares of it without zoom, plus = right and up. */
   turn?: number;
   twist?: number;
   near?: number;
+  zoom?: number;
   shift?: [number, number];
 }
 
@@ -141,5 +142,7 @@ export function aim(a: PhotoAngle, w: number, h: number, z: number, aspect: numb
   let deep = 0;
   for (const c of corners) { const f = dot(add(c, eye, -1), forward); deep = Math.max(deep, Math.abs(f - dist) / f); }
   const across = 2 * long * dist;
-  return { eye, forward, right: mul(right, hx), down: mul(down, hy), lens: { radius: deep > 1e-3 ? Math.min((a.blur * across) / deep / 2, dist * 0.02) : 0, at, normal: out } };
+  // (a lens that zooms: from the same place it takes in less)
+  const zoom = a.zoom ?? 1;
+  return { eye, forward, right: mul(right, hx / zoom), down: mul(down, hy / zoom), lens: { radius: deep > 1e-3 ? Math.min((a.blur * across) / deep / 2, dist * 0.02) : 0, at, normal: out } };
 }

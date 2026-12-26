@@ -45,7 +45,7 @@ import { FilmReader, type RtFilm } from './films';
 import { fromScene3D, fromScene3DSteps, type AdapterOptions } from './fromScene3d';
 import { aim, ANGLES, anglesOf, type Body, type PhotoAngle } from './photo/camera';
 import { casual, lensTint, lightOf, nightOf, whiteOf, type Take } from './photo/casual';
-import { deviceOf, flashAt, heldOf } from './photo/device';
+import { deviceOf, flashAt } from './photo/device';
 import { framed, isFramed, UNFRAMED, type Ground } from './photo/framing';
 import { cast } from './photo/person/cast';
 import { meshOf, pose, type Person } from './photo/person/pose';
@@ -575,8 +575,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     let someone: Person | null = null;
     const faceOf = () => (sides ? standing(angle.lit ? sides.slice(2) : sides.slice(0, 2), body!.wide, input.project.canvas.heightPx * (25.4 / input.project.canvas.dpi), lamps) : { ...lying(w, h, sheet.mid), top: Math.max(0, ...(besides ?? []).map((q) => q[2])) });
     if (who) {
-      someone = pose({ camera: own.camera, held: heldOf(folded?.project ?? input.project), upright: height > width, whole: who === 'whole', card: { mid: sheet.mid, reach: Math.hypot(w, h) / 2 }, id });
-      turn += cast(lamps, faceOf(), size.shadow ?? 0.5, someone, back, own.camera).turn;
+      someone = pose({ camera: own.camera, upright: height > width, card: { mid: sheet.mid, reach: Math.hypot(w, h) / 2 }, id });
+      turn += cast(lamps, faceOf(), size.shadow ?? 0.5, someone, back, own.camera, size.softness).turn;
     }
     const taken = gain(own.camera.eye), warm = keptWarmth(rig);
     for (const l of lamps.lamps) l.radiance = l.radiance.map((x, c) => x * warm[c]) as V3;
@@ -621,7 +621,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       return t;
     };
     // (the person: the same scene with them in it, sent anew when the camera or the lamps have moved)
-    const inIt = someone ? JSON.stringify([own.camera.eye, own.camera.forward, own.camera.right, turn, size.shadow ?? 0.5, who, height > width]) : '';
+    const inIt = someone ? JSON.stringify([own.camera.eye, own.camera.forward, own.camera.right, turn, size.shadow ?? 0.5, size.softness, who, height > width]) : '';
     const upload = async (rt: RtScene): Promise<void> => {
       await rest();
       const room = bare ?? roomOf(), sky = makeSky(room.data, room.size, lamps.white);
@@ -674,7 +674,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     this.aimer = (a, shot) => {
       const aspect = shot.width / shot.height, plain = through(ready.find((x) => x.id === a.id) ?? a, aspect, shot.take, folded ? [] : shot.take?.words);
       const at = (to: PhotoAngle): RtCamera => aim(to, w, h, top, aspect, lamps.key?.dir[0], body, folded ? undefined : reachOf(input.project), besides);
-      return { camera: at(framed(plain, shot.framing ?? UNFRAMED)), ground: { card: round, mid: sheet.mid, wall: wallAt, ready: at(plain) } };
+      return { camera: at(framed(plain, shot.framing ?? UNFRAMED)), ground: { card: round, mid: sheet.mid, wall: wallAt, ready: at(plain), zoom: shot.framing?.zoom } };
     };
     on?.mask?.(masksOf(this.staged!.sheetsSeen, input.project, own.camera, width, height));
     const t = await tracer();

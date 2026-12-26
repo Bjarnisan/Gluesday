@@ -41,5 +41,5 @@ export function shotOf(k: Case, a: PhotoAngle, take: number, framing: Framing = 
   const plain = casual(a, 'p_test', take, { w: k.w, h: k.h, aspect, words: [], lightX: -1, standing: !!k.body });
   const camera = aim(framed(plain, framing), k.w, k.h, k.top, aspect, -1, k.body);
   const card: V3[] = k.body ? [...k.body.points] : [[0, 0, k.top], [k.w, 0, k.top], [0, k.h, k.top], [k.w, k.h, k.top]];
-  return { camera, size, ground: { card, mid: k.body?.face ?? [k.w / 2, k.h / 2, k.top], wall: k.wall, ready: aim(plain, k.w, k.h, k.top, aspect, -1, k.body) } };
+  return { camera, size, ground: { card, mid: k.body?.face ?? [k.w / 2, k.h / 2, k.top], wall: k.wall, ready: aim(plain, k.w, k.h, k.top, aspect, -1, k.body), zoom: framing.zoom } };
 }
