@@ -4,6 +4,7 @@ import type { RtCamera, RtScene } from '../../scene';
 import type { RayTracer } from '../../tracer';
 import { partOf } from '../camera';
 import { AROUND, boxOf, FINER, FIRST_SAMPLES, HALO, handy, MOST, partsOf, putInto, shrinkInto, SOFT, TABLE_SHARE, takeInParts, workOf } from '../fine';
+import { PHOTO_PRESENT_WGSL } from '../wgsl';
 
 const image = (width: number, height: number, of: (x: number, y: number) => number): PixelImage => {
   const data = new Uint8Array(width * height * 4);
@@ -55,6 +56,14 @@ describe('the very best photo, cut into parts', () => {
     const way = (cam: RtCamera, u: number, v: number): number[] => cam.forward.map((f, k) => f + cam.right[k] * u + cam.down[k] * v);
     way(c, -1, -1).forEach((v, k) => expect(v).toBeCloseTo(way(CAMERA, 0.2, -0.8)[k], 9));
     way(c, 1, 1).forEach((v, k) => expect(v).toBeCloseTo(way(CAMERA, 0.4, -0.5)[k], 9));
+  });
+});
+
+describe('the noise of a part', () => {
+  it('goes by the place in the whole picture, or its clouds would begin again in every part', () => {
+    expect(PHOTO_PRESENT_WGSL).toContain('place = p.xy + V0.whole.zw');
+    for (const call of PHOTO_PRESENT_WGSL.match(/= .*spots\([^;]*;/g)!) expect(call).not.toContain('p.xy');
+    expect(PHOTO_PRESENT_WGSL).not.toMatch(/grain\(at |grain\(at\)|dither\(q\) \/ 255/);
   });
 });
 
