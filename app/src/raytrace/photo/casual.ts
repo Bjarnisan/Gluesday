@@ -134,7 +134,7 @@ const ASIDE = [0.105, 0.35] as const;
 /** across: the card from corner to corner, mm. */
 export function lightOf(id: string, take: number, across = 0, stands = false): ShotLight {
   const u = dice(hash32(hashed(id), 77), take), hard = take ? (u(5) < 0.5 ? mix([0, 0.35], 2 * u(5)) : mix([0.6, 1], 2 * u(5) - 1)) : mix(FIRST, u(5));
-  const bare = take ? hard : mix([0.75, 1], u(5)), little = mix([0.07, 0.32], u(3) ** 1.5) * (1 - 0.8 * bare), lying = take ? roomOf(between(u(3), u(5))) : mix(ROOM_FIRST, u(3));
+  const bare = take ? hard : mix([0.75, 1], u(5)), little = mix([0.18, 0.32], u(3) ** 1.5) * (1 - 0.8 * bare), lying = take ? roomOf(between(u(3), u(5))) : mix(ROOM_FIRST, u(3));
   // (by lamp or candle it is as it was, and the first shot bare: the room and the other lamps are too white there, and more of them made the evening cooler)
   // (a lamp on the table is near: more is lost from side to side than by a window)
   const lost = (take ? uneven(u(1)) : mix([0.42, 0.7], u(1))), size = Math.min(1, LARGE / Math.max(1, across));

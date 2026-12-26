@@ -11968,7 +11968,7 @@ Carried by: UI-124.
 - Shadows beside pieces, where one is seen: 1.6 mm wide in the middle by day (1.3 before; 2.1 in 11 real photos), and about as dark as real ones. Unglued rims stand higher, and the points of a strip of grass mostly stand up, each by its own amount; less from a Master, not at all at God-like.
 - Looking into a standing card one page lies in more shade than the other, darkest beside the fold, in the first photo and most others.
 - Cards saved before get the new light as well when a photo is taken anew; the camera stands where it did.
-- Weak: on a small card our lamps seldom come past 45 % by themselves (real: one in ten past 64 %, larger sheets). By lamp shadows beside pieces are still narrow (0.9 mm).
+- Weak: on a small card our lamps seldom come past 45 % by themselves (real: one in ten past 64 %, larger sheets). By lamp shadows beside pieces are still narrow (a tenth to a fifth wider than the 0.9 mm before 26 Dec; real 2.1): a lower lamp would help, but a test holds it above 22 degrees.
 - Test: `raytrace/photo/__tests__/limit.test.ts`, `raytrace/photo/__tests__/photo.test.ts`, `raytrace/__tests__/looseTips.test.ts`.
 
 **RND-NEW-1 · White paper by a warm light is warm in a photo, whatever the lamp is called** - *Met* · deduced

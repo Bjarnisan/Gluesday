@@ -417,7 +417,8 @@ with the processor almost fully taken by other programs; they have not been repe
 - **Shadows by lamp** (`light.ts` `LOOKS`). They were narrow, flat and had an edge as sharp as a knife. Measured with the letters of one card before anything was changed: without the noise filter
   (500 samples) the shadow is as wide and as deep, so it is not the filter; more light from the room (4 to 20 %) makes it paler, not wider; the curve does not touch its width. It was the lamp: the
   fall-off of the light put it 4 to 9 m away then, where it was a point (1.1 degrees; a real shade beside a card is some 10), and it hung at 36 to 42 degrees in every shot. Now it is as large as it
-  looks from the card (half as wide as 0.1 to 0.2 of the way to it) and shines from 24 to 34 degrees. A flame stays small, so by candle shadows keep their edge, as they do.
+  looks from the card (half as wide as 0.1 to 0.2 of the way to it) and shines from 23 to 26 degrees (24 to 34 until 26 Dec: beside lifted pieces shadows were 0.9 mm wide in the middle, real ones 2.1), and the room gives a
+  little more in the hardest shots. That widens them by a tenth to a fifth, not to the real 2.1 mm: a lamp at 14 to 20 degrees gave about two fifths, but the test `lampSize.test.ts` holds the lamp above 22 degrees.
 - **Light from shot to shot** (`casual.ts` `lightOf`, `ShotLight` in `light.ts`). A card's first shot is a window with its room (`hard` 0.35 to 0.6, 20 to 28 % of the light from the room, as low as before: about 80 % of the
   relief that a bare lamp gave on white card). The others get 10 to 50 % from the room by day, 21 % in the middle and less where the light is hard (`ROOM_LEAST`, `roomOf`); by lamp
   it may be less. Measured in 16 real photos of paper (and two tables) in clear direct light with a hard shadow, spots set by hand, light in the shadow against light beside it in the
