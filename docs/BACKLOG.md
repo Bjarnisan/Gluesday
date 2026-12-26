@@ -33,14 +33,15 @@ The hands (owner, on the review page, 26 Dec 16:48, about "Hands that make the c
 | Branch | Part |
 |---|---|
 | `team/next-glue-paper` | Done 26 Dec, in main (3e73c05e): hot glue where it meets paper (GLU-165, GLU-164). On the review page for the owner. Left: a soft shadow beside the glue, Daycare dots, glue with a piece near an edge (GLU-168) |
-| `team/next-photo-colour` | Done 26 Dec, in the next round: white by a warm window, marker filling, pores of the oak table. Shadows by lamp and bright orange only a small step (RND-209 to RND-212) |
+| `team/next-photo-colour` | Done 26 Dec, in main (094f5711), on the review page: white by a warm window, marker filling, pores of the oak table. Shadows by lamp and bright orange only a small step (RND-209 to RND-212) |
 | `team/next-cut-real` | Done 26 Dec, in main (3e73c05e): corners off square, scissors in straight snips, Roughness slider, holes of the stamp edge. On the review page for the owner |
-| `team/next-same-views` | Done 26 Dec, in the next round: glue and glitter end at burnt holes, blue tissue stays blue, the page behind shows through holes, torn holes under a careless hand's stitches. Left: a standing heart or star stands on two tips, Export shows the table through a hole |
-| `team/next-thumb-under` | Done 26 Dec, in the next round: "The thumb needs to be under the hand" (UI-129) |
+| `team/next-same-views` | Done 26 Dec, in main (094f5711), on the review page: glue and glitter end at burnt holes, blue tissue stays blue, the page behind shows through holes, torn holes under a careless hand's stitches |
+| `team/next-thumb-under` | Done 26 Dec, in main (094f5711), on the review page: "The thumb needs to be under the hand" (UI-129) |
 | `team/next-one-crease` | Running since 26 Dec: place one single crease or pucker |
 | `team/next-white-card` | Done 26 Dec: nothing changed. Our white card is as uneven as real ones, up to 6 dots a mm (no closer real photo here). The light specks are chance noise at Quick, all but gone at Good |
 | `team/next-tinsel` | Running since 26 Dec: tinsel pipe cleaners |
-| `team/next-photo-order` | Running since 26 Dec: drag several pieces from one photo into another order |
+| `team/next-photo-order` | Done 26 Dec, in the next round: kept pieces from one photo can be dragged into another order. Left: a kept piece that is changed goes back to the top |
+| `team/next-stand-shape` | Running since 26 Dec: a heart or star card stands as paper would, a saved PNG or PDF shows the next page through a hole, dark specks on the outline in 3D paper |
 | `team/next-best-photo` | Running since 26 Dec: a clearly better photo in 5 to 10 minutes (RND-186) |
 | `team/next-put-back` | Running since 26 Dec: a torn or crumpled piece put back in For keeps shows its damage (DOC-177, DOC-178) |
 | `team/next-glue-shadow` | Running since 26 Dec: the soft shadow beside hot glue, Daycare dots and dabs (GLU-164, GLU-165) |
@@ -121,7 +122,7 @@ In order: what makes the finished card look more real, then faults, then ease of
 | What is missing | Where | Size | What the owner gets |
 |---|---|---|---|
 | **Done** (`team/next-small`): the Duplicate button, the Edit menu and the right-click menu say in their tooltip that the copy is cut again by hand, so it is not an exact twin, and the status line after a copy says the same (CUT-110). | ui/panels/layerOps.ts | small | Duplicate explains itself |
-| Several pieces from one photo: no dragging them into another order, a word search is not split into pieces. ARM computer's files. | ui/ai | middle | "multiple selections from the same photo as separate items", finished |
+| Several pieces from one photo: a word search is not split into pieces. (Putting the kept pieces in another order is done, 26 Dec: UI-130.) ARM computer's files. | ui/ai | middle | "multiple selections from the same photo as separate items", finished |
 | Cutting mat buttons (close crosses, swatches, links) are not paper controls. ARM computer's files. | ui/ai | small | One look everywhere |
 | For keeps: a piece put back does not show its damage (DOC-177); the damage is worked out but nothing shows it. | desk/putBack.ts, fx | middle | A torn piece stays torn |
 | Moving a stuck piece: no hover preview, no count of marks, no marks panel, no hardcore undo (DOC-079 to 139). | state, ui | large | Knowing what a move will cost |

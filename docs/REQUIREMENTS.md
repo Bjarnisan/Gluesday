@@ -11900,6 +11900,13 @@ Carried by: UI-124.
 - Check: keep a tree and some presents from one photo, then a bauble on the tree; cut out; one Ctrl+Z takes all of them off the card.
 - Evidence: 25 Dec, `tests/ui/matitems.mjs` (pretend AI) at 1280 x 720 and 1024 x 700; by hand with the real AI on the sample photo of a tree with presents, five pieces; `MatDoc.test.ts`, `maskOps.test.ts`. Not split up: what a word search finds.
 
+**UI-130 · The kept pieces can be put in another order before they go on the card** — *Met* · deduced
+
+- With two or more kept, the list beside the photo runs from on top to underneath, as the Layers list does, and says which end is on top. A piece is dragged to another place with mouse, finger or pen, or moved with Alt+Up / Alt+Down or ] and [; the move is said to screen readers and is one undo step on the mat. A selection not yet kept lies above them all, and the list says so. Untouched, the order is the order they were kept in. On a narrow window the list is a row over the mat, on top at the left.
+- Source: deduced from the owner's 25 Dec wish for several pieces from one photo (UI-127): which piece lies on top could not be chosen.
+- Check: keep three things that overlap, drag the lowest to the top, cut out: the card has them as listed; one Ctrl+Z takes all of them off.
+- Evidence: 26 Dec, `tests/ui/matorder.mjs` (mouse, touch events, keys) at 1400 x 850, 1024 x 700 and 390 x 844, and `tests/ui/matitems.mjs` at 1024 x 700, 1280 x 720 and 1400 x 850, all passed in headless Edge; `MatDoc.test.ts`. Not tried: a real touch screen or screen reader. The rest of the cutting mat is not laid out for a window as narrow as 390.
+
 **NFR-159 · Selecting in a photo is quick without an NVIDIA card** — *Met* · user
 
 - Such a computer uses small selection models (SAM 2.1 tiny, BiRefNet lite); one with an NVIDIA card keeps the large ones and the same shapes. The start asks before it fetches the small ones and names the size of what is missing.

@@ -1050,7 +1050,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-height: calc(100% - var(--cm-bar-h, 112px) - 120px);
+  max-height: calc(100% - var(--cm-bar-h, 112px) - 90px);
   overflow-y: auto;
   padding: 12px 14px 6px 12px;
 }
@@ -1121,6 +1121,105 @@
   font: bold 14px/20px var(--ui-font);
   padding: 0;
   cursor: pointer;
+}
+/* two or more: the list runs from on top to underneath and can be put in another order */
+.cm-items.can-order .cm-item-pick {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.cm-items.is-dragging .cm-item-pick {
+  cursor: grabbing;
+}
+.cm-item.is-held {
+  z-index: 2;
+  opacity: 0.85;
+}
+/* where it lands: the red drop line with a bead, as in the Layers list; over it in one column, beside it in two */
+.cm-item.drop-before::before,
+.cm-item.drop-after::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--ui-accent, #b3202a);
+  box-shadow: 0 0 0 1px #fff;
+}
+.cm-item.drop-before::before {
+  top: -8px;
+}
+.cm-item.drop-after::before {
+  bottom: -8px;
+}
+.cm-items-wide .cm-item.drop-before::before,
+.cm-items-wide .cm-item.drop-after::before {
+  top: 0;
+  bottom: 0;
+  height: auto;
+  width: 3px;
+  right: auto;
+}
+.cm-items-wide .cm-item.drop-before::before {
+  left: -10px;
+}
+.cm-items-wide .cm-item.drop-after::before {
+  left: auto;
+  right: -10px;
+}
+/* a narrow window: the column of notes covers the mat, so the kept pieces lie in a row over it, from on top (left) to
+   underneath (right), and the notes start below them */
+@media (max-width: 600px) {
+  .cm-items,
+  .cm-items.cm-items-wide {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 10px 14px;
+    left: 4px;
+    right: 4px;
+    top: 4px;
+    z-index: 5;
+    max-height: 132px;
+    padding: 8px 12px;
+    background: rgba(20, 60, 42, 0.96);
+  }
+  .cm-items .cm-items-head {
+    width: 100%;
+  }
+  .cm-items-arrow {
+    display: inline-block;
+    transform: rotate(-90deg);
+  }
+  .cm-items .cm-item {
+    align-self: center;
+  }
+  .cm-items .cm-item-thumb {
+    max-width: 40px;
+    max-height: 40px;
+  }
+  .cm-items .cm-item.drop-before::before,
+  .cm-items .cm-item.drop-after::before {
+    top: 0;
+    bottom: 0;
+    height: auto;
+    width: 3px;
+    right: auto;
+  }
+  .cm-items .cm-item.drop-before::before {
+    left: -9px;
+  }
+  .cm-items .cm-item.drop-after::before {
+    left: auto;
+    right: -9px;
+  }
+  .cm-root:has(.cm-items) .cm-side {
+    top: 140px;
+  }
+  .cm-root:has(.cm-items) .cm-note:not(.cm-note-inline) {
+    top: 144px;
+  }
 }
 .cm-go-row {
   display: flex;
