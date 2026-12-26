@@ -217,7 +217,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - Sewing floss is the opposite: fibres along the stitch, pressed flat, bright streaks, almost no fur, and it fills its hole.
 - A small child's knot is loose loops with air in them. A tight ball of loops looks crocheted.
 - Look in every view. The wool was right in photos while the everyday view, where the owner works, still had bristles and no plies (26 Dec).
-- A pipe cleaner is trimmed velvet, not grass: all fibres end at one distance, blunt, in tufts wound round the wire (a ridge about every 0.3 of the thickness on the one measured). In a bend the tufts fan out on the outside and press together on the inside. The rim is lighter than the middle, about 1.26 times on a green one. Fibres of uneven length with thin points look like a bottle brush.
+- A pipe cleaner has no solid middle (owner, 26 Dec: "All the pipe cleaners look too dense"). Every fine hair starts at the thin twisted wire and ends at one trimmed distance, in tufts wound like a screw. It is full by the wire and airy outside, light comes through the tips, and glints of wire show along the middle. Ours was a solid tube with short hair on it. In a bend the tufts fan out on the outside and press together on the inside.
 - Look at real ones before making a new material, also a small one. The pipe cleaners were made from memory and had to be made again the same night, after the owner asked for the comparison (26 Dec).
 
 ### 3.7 Kintsugi and holes
