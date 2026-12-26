@@ -17,10 +17,10 @@ describe('wrinkles as folds', () => {
       for (const k of ['slope', 'fine', 'torn'] as const) expect(a[k], `${k} at ${i} %`).toBeGreaterThanOrEqual(last[k]);
       // (no jump: one pattern that grows)
       expect(a.slope - last.slope).toBeLessThan(0.02);
-      expect(a.fine - last.fine).toBeLessThan(0.03);
+      expect(a.fine - last.fine).toBeLessThan(0.05);
       last = a;
     }
-    expect(last).toEqual({ slope: FOLD_SLOPE, fine: 1, torn: 1 });
+    expect(last).toEqual({ slope: FOLD_SLOPE, fine: 2, torn: 1 });
     expect(foldAmount(0.3).torn).toBe(0);
   });
 

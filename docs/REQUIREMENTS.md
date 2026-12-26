@@ -2162,6 +2162,13 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: by eye, 3D paper beside the photo.
 - Evidence: `three/render/sheets.ts` paperLook; seen 26 Dec. Missing: the facets are flat, repeat, and look less like paper than the photo's.
 
+**CUT-NEW-1 · Wrinkled paper looks crumpled and smoothed, not stained** — *Partly met* (owner: team/next-wrinkle) · user
+
+- The Wrinkles setting draws real folds: one connected net of many sizes, a lit and a shadow side, nothing repeating, every piece its own. More on the slider is the same sheet more crumpled: broad bends first, sharp folds next, crushed again the other way near the top, cracked print only on the sharpest ridges. The outline goes in and out a little; a card's corners lift a little on a table. Standard, 3D paper and Ray traced show the same folds in the same places. Foil keeps its own.
+- Cards saved before look as they did until their Wrinkles slider is moved.
+- Check: `sheet/__tests__/folds.test.ts`; by eye beside real crumpled paper.
+- Evidence: the large sheet the Crumple calculation made (`raytrace/smoothed.png`, no new data), `sheet/folds.ts`; new cards carry `foldedAs: 1`. Seen 26 Dec. Missing: ridges are less bright and facets in places larger than on real paper; the outline and corners change very little; the slope is shading only, so no fold throws a shadow of its own.
+
 **CUT-213 · A hole through paper glued on paper is one charred hole** — *Partly met* (owner: team/next-burnt) · user
 
 - Burnt through a glued piece and the card, the two edges nearly coincide: 0 to 1.2 mm of the card shows between them, black to dark brown, here and there nothing, now and then a spot of 2 to 3 mm; God-like leaves both edges the same. The piece has a thin black line, then brown that fades into its own colour (on green: olive, never grey or purple), wide on one side and next to nothing on the other. The hole through is as large as the card's, and while the flame is on it already is: no part of a piece comes back afterwards.

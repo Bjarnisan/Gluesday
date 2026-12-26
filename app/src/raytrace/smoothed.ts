@@ -90,7 +90,7 @@ fn smoothedAt(m: Mat, p: vec2f, px: f32) -> vec4f {
   // (a sheet larger than that one goes on as its mirror image)
   q += m.bent.xy; let odd = (vec2i(floor(q)) & vec2i(1)) == vec2i(1); q = fract(q); q = select(q, 1.0 - q, odd);
   let t = textureSampleLevel(paperTex, paperSamp, clamp(q, vec2f(0.001), vec2f(0.999)), ${layer}, max(0.0, log2(px * ${PX}.0 * m.bent.w)));
-  var s0 = pSlope(t); var k = 1.0;
+  var s0 = pSlope(t); var k = 1.0; var crack = t.a;
   if (folds) {
     // (its broad bends first; what is finer comes up as the sheet is crumpled more: sheet/folds.ts foldAmount, from the slope)
     let w = pow(clamp(m.old.z / ${FOLD_SLOPE.toFixed(3)}, 0.0, 1.0), ${(1 / 0.65).toFixed(4)});
@@ -98,10 +98,15 @@ fn smoothedAt(m: Mat, p: vec2f, px: f32) -> vec4f {
     let broad = max(0.0, log2(${BROAD_MM.toFixed(1)} * ${PX}.0 * m.bent.w)); let o = ${(BROAD_MM / 2.6).toFixed(2)} * m.bent.w;
     let soft = 0.25 * (foldSlope(q + vec2f(o, 0.4 * o), broad) + foldSlope(q - vec2f(o, 0.4 * o), broad) + foldSlope(q + vec2f(-0.4 * o, o), broad) + foldSlope(q - vec2f(-0.4 * o, o), broad));
     s0 = ${BROAD_GAIN.toFixed(2)} * soft + k * (s0 - soft);
+    let again = smoothstep(0.5, 1.0, w);
+    if (again > 0.0) {
+      let t2 = textureSampleLevel(paperTex, paperSamp, clamp(vec2f(1.0 - q.y, q.x), vec2f(0.001), vec2f(0.999)), ${layer}, max(0.0, log2(px * ${PX}.0 * m.bent.w)));
+      let g2 = pSlope(t2); s0 += again * vec2f(g2.y, -g2.x); crack = max(crack, again * t2.a);
+    }
   }
   var s = select(s0, -s0, odd);
   if ((turn & 2) != 0) { s.x = -s.x; } if ((turn & 4) != 0) { s.y = -s.y; } if ((turn & 1) != 0) { s = s.yx; }
   if (folds) { let g = vec2f(s.x, -s.y * mir); s = vec2f(c * g.x - s0n * g.y, -(s0n * g.x + c * g.y)); }
-  return vec4f(s * m.old.z, pRest(t, pSlope(t)) * k * k * m.old.z * m.old.z, t.a * m.old.w);
+  return vec4f(s * m.old.z, pRest(t, pSlope(t)) * k * k * m.old.z * m.old.z, select(crack, smoothstep(0.55, 1.0, crack), folds) * m.old.w);
 }
 `;

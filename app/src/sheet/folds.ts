@@ -5,6 +5,7 @@
  * same place of it. Pure.
  *
  * The slider grows one pattern: its broad bends come first and grow all the way, the sharp folds between them come up later, the cracked print last.
+ * Past the middle the same sheet's folds come up a second time, a quarter turned: it was crushed again the other way, so no part stays smooth.
  */
 import { SLOPE_RANGE } from '../three/material/noise';
 
@@ -38,19 +39,27 @@ vec3 foldsUnder(sampler2D tex, vec2 local, vec4 at, float pixMm, float fine) {
   float lod = max(0.0, log2(pixMm * 1024.0 * at.w)), broad = max(lod, log2(${BROAD_MM.toFixed(1)} * 1024.0 * at.w));
   float o = ${(BROAD_MM / 2.6).toFixed(2)} * at.w;
   vec2 soft = 0.25 * (foldSlope(tex, q + vec2(o, 0.4 * o), broad) + foldSlope(tex, q - vec2(o, 0.4 * o), broad) + foldSlope(tex, q + vec2(-0.4 * o, o), broad) + foldSlope(tex, q - vec2(-0.4 * o, o), broad));
-  vec2 s = ${BROAD_GAIN.toFixed(2)} * soft + fine * (foldSlope(tex, q, lod) - soft);
+  vec2 s = ${BROAD_GAIN.toFixed(2)} * soft + min(fine, 1.0) * (foldSlope(tex, q, lod) - soft);
+  float again = max(0.0, fine - 1.0), crack = textureLod(tex, q, lod).a;
+  if (again > 0.0) {
+    vec2 r = vec2(1.0 - q.y, q.x);
+    vec2 g = foldSlope(tex, r, lod);
+    s += again * vec2(g.y, -g.x);
+    crack = max(crack, again * textureLod(tex, r, lod).a);
+  }
   s = mix(s, -s, vec2(odd));
   if ((turn & 2) != 0) s.x = -s.x;
   if ((turn & 4) != 0) s.y = -s.y;
   if ((turn & 1) != 0) s = s.yx;
-  return vec3(s, textureLod(tex, q, lod).a);
+  // (only the sharpest ridges crack the print: the fine net of the large sheet would read as crazed glaze)
+  return vec3(s, smoothstep(0.55, 1.0, crack));
 }
 `;
 
 export interface FoldAmount {
   /** Mean slope of the broad bends, mm per mm. */
   slope: number;
-  /** How much of what is finer than the broad bends has come up, 0..1. */
+  /** How much of what is finer than the broad bends has come up, 0..1; above 1: how much of the second crush (fine - 1). */
   fine: number;
   /** How much of the cracks shows, 0..1. */
   torn: number;
@@ -63,7 +72,7 @@ const step = (a: number, b: number, x: number): number => {
 
 export function foldAmount(wrinkle: number): FoldAmount {
   const w = Math.min(1, Math.max(0, wrinkle));
-  return { slope: FOLD_SLOPE * w ** 0.65, fine: 0.2 + 0.8 * step(0, 0.75, w), torn: step(0.35, 0.95, w) };
+  return { slope: FOLD_SLOPE * w ** 0.65, fine: 0.2 + 0.8 * step(0, 0.75, w) + step(0.5, 1, w), torn: step(0.35, 0.95, w) };
 }
 
 const fract = (v: number): number => v - Math.floor(v);
