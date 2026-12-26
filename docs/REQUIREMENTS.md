@@ -3279,6 +3279,12 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: `cardSides` and `sidesOf` give a one-coloured magazine sheet the inside and the back of its paper type; cracks take the colour of that inside.
 - Evidence: `app/src/model/paperSides.ts` (`SKIN`), test `app/src/build/__tests__/paperSides.test.ts`; the cracks: `app/src/crumple/cracks.ts`, `brokenColour` in `app/src/raytrace/shape/creases.ts`, `u_core` in `app/src/render/shaders/crease.ts`.
 
+**PAP-067 · White card seen close up in a photo is as uneven as a real one** — *Met* (measured, up to 6 dots a mm) · user
+
+- A plain white card in a photo has the fine grain and the slow unevenness of real white card and white paper, neither smoother nor rougher.
+- Source: "I think the paper is also unnaturally flat and uniform"; "Work on making a plain piece of paper as realistic as possible" (owner).
+- Evidence: measured 26 Dec, nothing changed. At 4 dots a mm, share of the brightness, by size of detail (under 0.5, 0.5 to 1, 1 to 2, 2 to 4, 4 to 8 mm): ours by day 0.19, 0.26, 0.16, 0.14, 0.11 %; six plain places in three real photos, middle value 0.11, 0.22, 0.16, 0.12, 0.08 % (from 0.06 to 0.53). No real photo of white card closer than about 6 dots a mm is in the references, so nothing closer was compared.
+
 ## Glue, layer contact, glitter and stickers (GLU)
 
 Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 157 requirements (26 met, 48 partly met, 11 in progress, 67 designed, 5 planned).
@@ -5855,6 +5861,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: "grain in dark corners and the speckled back page" (work order of 25 Dec).
 - Check: `lampSize.test.ts` (noise); what is left of light in blocks of 14 dots at 1200 long, beside 60 real photos.
 - 25 Dec (team/next-light is merged, 577ffb58): missing: a few light specks on the back page of a standing card. Lens tint and colour noise were never compared with real photos.
+- 26 Dec, looked at again, nothing changed: the light specks are chance noise, not light leaking through. They are on the pages in shade and along the fold at 200 samples (Quick) and all but gone at 600 (Good, the usual quality) and 800. The outer back page had none at 200. Lone dots above 10 of 255 on one page in shade: 18 at 200 samples, none at 600.
 
 **RND-195 · Bright light on foil keeps its folds in a photo** — *Partly met* (owner: team/next-light) · deduced
 
