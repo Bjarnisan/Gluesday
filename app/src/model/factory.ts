@@ -59,7 +59,7 @@ export function createProject(opts: { name?: string; styleId?: string; presetId?
   return {
     format: PROJECT_FORMAT,
     version: 1,
-    burnedAs: 2,
+    burnedAs: 3,
     edgeSeen: 1,
     id: newId('p_'),
     name: opts.name ?? DEFAULT_PROJECT_NAME,

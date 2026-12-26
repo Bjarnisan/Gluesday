@@ -172,6 +172,7 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
     paper: getPaperType(src.look.paper.type),
     look: src.look,
     ...(cut.eaten ? { eaten: true } : {}),
+    ...(cut.held ? { held: true } : {}),
     featureMm,
     grainAngle,
     ...(pullMm > 0 ? { grainPullMm: pullMm } : {}),

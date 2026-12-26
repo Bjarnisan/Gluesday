@@ -66,7 +66,9 @@ function filmLook(s: Sheet3D, film: Decal3D, pass: { value: number }): Look {
 }
 
 function paperLook(s: Sheet3D, pass: { value: number }, card: Project | null): Look {
-  const p = paperMaterialsForSheet(s, { envDiffuse: false, texture: card?.finish.paperTexture, natureOf: card ? (paper, colour) => sheetNature(card, paper, colour) : undefined });
+  // (a card made since Project.burnedAs shows in 3D paper that it was crumpled or is old, as in the other views)
+  const own = s.kind === 'card' && card?.burnedAs ? { wrinkle: 0.65 * card.background.paper.wrinkle, aging: card.background.paper.aging } : {};
+  const p = paperMaterialsForSheet(s, { envDiffuse: false, ...own, texture: card?.finish.paperTexture,natureOf: card ? (paper, colour) => sheetNature(card, paper, colour) : undefined });
   for (const m of [p.front, p.back]) m.defines = { ...m.defines, GD_GAIN: '1.05' };
   return { materials: [p.front, p.back, p.wall], caster: casterFor(pass, null, p.front.userData.paperUniforms as FaceColour), through: throughOf(p.front), dispose: () => p.dispose() };
 }

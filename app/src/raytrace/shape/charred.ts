@@ -3,7 +3,7 @@
  * The marks (their picture is painted elsewhere) and the hole are cut from one map, but on lattices of their own, and near a fold the paper is drawn
  * along: a hair of difference was a white line round the hole. So here one thing is asked of every spot, how far the fire was from it, and that decides.
  */
-import { CHAR_RGB, blackMm, rimScorch, scorchTint } from '../../burn/look';
+import { CHAR_RGB, blackMm, rimScorch, scorchTint, EDGE_BLACK as BLACK, EDGE_BROWN as BROWN, EDGE_BROWNED as BROWNED, EDGE_BROWN_RGB as BROWN_RGB, EDGE_RAGGED as RAGGED } from '../../burn/look';
 import { applyCrust, browned, chromaOf, crustAt, type Crust } from '../../burn/crust';
 import { ragAt } from '../../burn/rag';
 import { fbm2D } from '../../geometry/noise';
@@ -17,9 +17,7 @@ import { toSrgb } from '../../three/render/mixing';
 export { leftAt, RIM_SHARE, thinned, THINS_MM, type Fire };
 
 /** All char as far as this from the hole, mm, none after that; the same for the brown; how ragged both are; and how far a loose fibre is singed off. */
-const BLACK = [0.45, 0.65] as const, BROWN = [0.45, 1.3] as const, RAGGED = 0.35, SINGED = 1.2;
-/** The brown, sRGB 0..1, and how much of the paper it covers. */
-const BROWN_RGB = [0.27, 0.16, 0.09] as const, BROWNED = 0.8;
+const SINGED = 1.2;
 /** The cut side this near to what the fire took was made by it, mm: the outline follows the map only so closely. */
 export const WALL_MM = 0.3;
 /** The paper itself is char this near to it, mm, under its marks (which are all black there: BLACK): no more, or a thread of black would be a band. */

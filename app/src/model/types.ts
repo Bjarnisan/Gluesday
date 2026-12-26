@@ -108,6 +108,8 @@ export interface CutParams {
   punched?: boolean;
   /** Build-time only (never saved): the Burned edge eats in unevenly (cut/eaten.ts), as on cards made since Project.burnedAs. */
   eaten?: boolean;
+  /** Build-time only (never saved): a child's Burned edge has big scoops as well (cut/eaten.ts heldMm), Project.burnedAs 3. */
+  held?: boolean;
   /** Never stored: how the hand's cut is drawn, from the layer's drawV (model/look.ts). Absent = as in 1.0.0; 2 = slipping knife, snipped small holes. */
   v?: 2;
   /** Never stored: from drawV 3. A tag or sliver that hangs by a hair of paper comes off a scissors cut (cut/snips.ts dropHanging). */
@@ -1171,8 +1173,8 @@ export interface Project {
   desk?: Desk;
   /** What the quick card was made from (quick/composeCard.ts QuickMeta). Absent = not a quick card. The full app keeps it and never reads it. */
   quick?: { v: number };
-  /** How Burned edges are drawn: 2 = the fire ate unevenly. Absent = a card made before that, which keeps its edges. */
-  burnedAs?: 2;
+  /** How Burned edges are drawn: 2 = the fire ate unevenly. 3 = and at Daycare and Kindergarten in big scoops. Absent = a card made before that, which keeps its edges. */
+  burnedAs?: 2 | 3;
   /** A card edge that is not plain trimmed is seen without a table too. Absent = a card made before that: drawn as its plain rectangle there, until the edge is picked anew. */
   edgeSeen?: 1;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */

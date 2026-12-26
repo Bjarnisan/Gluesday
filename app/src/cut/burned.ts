@@ -132,8 +132,8 @@ export function burnedCut(rings: Ring[], ctx: ToolContext): CutResult {
   const seedN = hashSeed(ctx.seed, 'burnfield');
   const seedU = hashSeed(ctx.seed, 'burnwander');
   // (lit on purpose, and made since fire eats unevenly: cut/eaten.ts)
-  const eat = ctx.eaten ? eatenField(ctx.ladder ?? ctx.skill, ctx.seed) : null;
-  const eatMost = eat ? eatenMostMm(ctx.ladder ?? ctx.skill) * mm : 0;
+  const eat = ctx.eaten ? eatenField(ctx.ladder ?? ctx.skill, ctx.seed, ctx.held) : null;
+  const eatMost = eat ? eatenMostMm(ctx.ladder ?? ctx.skill, ctx.held) * mm : 0;
   const maxDepth = baseMm * mm + noiseAmp * 1.6 + 0.5 * convexK + eatMost; // px
   const size = ctx.sizeMm ?? 100;
 

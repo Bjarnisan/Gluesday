@@ -454,6 +454,89 @@ vec2 charPlates(vec2 p, float size, uint seed) {
   return vec2((d2 - d1) * 0.5, own);
 }
 
+// The char and brown along an edge burnt since Project.burnedAs: the twin of what a photo paints (raytrace/shape/charred.ts edgeMarks and
+// charredFilm, geometry/noise.ts, burn/rag.ts, burn/look.ts), with the same noise at the same places on the canvas
+vec2 g_fireAt = vec2(0.0);   // mm on the canvas
+float nHash(ivec2 c, uint s) {
+  uint h = uint(c.x) * 0x27d4eb2du ^ uint(c.y) * 0x165667b1u ^ s * 0x9e3779b1u;
+  h = (h ^ (h >> 15)) * 0x85ebca6bu;
+  h = (h ^ (h >> 13)) * 0xc2b2ae35u;
+  return float(h ^ (h >> 16)) / 4294967296.0;
+}
+float nValue(vec2 p, uint s) {
+  vec2 f = fract(p), u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  ivec2 i = ivec2(floor(p));
+  return mix(mix(nHash(i, s), nHash(i + ivec2(1, 0), s), u.x), mix(nHash(i + ivec2(0, 1), s), nHash(i + ivec2(1, 1), s), u.x), u.y) * 2.0 - 1.0;
+}
+// (two and three octaves, written out: no loop whose length the compiler does not know)
+float nFbm2(vec2 p, uint seed, float mm) {
+  return (nValue(p / mm, seed) + 0.5 * nValue(p * (2.07 / mm) + vec2(17.3, -9.1), seed + 1013u)) / 1.5;
+}
+float nFbm3(vec2 p, uint seed, float mm) {
+  return (nValue(p / mm, seed) + 0.5 * nValue(p * (2.07 / mm) + vec2(17.3, -9.1), seed + 1013u) + 0.25 * nValue(p * (4.2849 / mm) + vec2(34.6, -18.2), seed + 2026u)) / 1.75;
+}
+float fireNoise(vec2 p, uint seed, float mm) { return clamp(0.5 + 0.65 * nFbm2(p, seed, mm), 0.0, 1.0); }
+float ragHash(ivec2 c, uint s) {
+  uint h = uint(c.x) * 374761393u + uint(c.y) * 668265263u + s * 982451653u;
+  h = (h ^ (h >> 13)) * 1274126177u;
+  return float(h ^ (h >> 16)) / 4294967296.0;
+}
+float ragWave(vec2 p, float n, uint seed) {
+  vec2 q = fract(p / 128.0) * n, f = fract(q);
+  ivec2 i = ivec2(floor(q)), j = (i + 1) % int(n);
+  f = f * f * (3.0 - 2.0 * f);
+  return 2.0 * mix(mix(ragHash(i, seed), ragHash(ivec2(j.x, i.y), seed), f.x), mix(ragHash(ivec2(i.x, j.y), seed), ragHash(j, seed), f.x), f.y) - 1.0;
+}
+// how wide the char is here, 0..1 (rag[2])
+float ragWide(vec2 p) { return smoothstep(-0.35, 1.0, ragWave(p, 9.0, 21u) + 0.4 * ragWave(p, 21.0, 22u)); }
+// (burn/look.ts RAMP)
+vec3 rampTint(float s) {
+  vec3 c = mix(vec3(1.0), vec3(0.96, 0.86, 0.63), clamp((s - 0.06) / 0.2, 0.0, 1.0));
+  c = mix(c, vec3(0.8, 0.55, 0.29), clamp((s - 0.26) / 0.2, 0.0, 1.0));
+  c = mix(c, vec3(0.47, 0.25, 0.11), clamp((s - 0.46) / 0.2, 0.0, 1.0));
+  c = mix(c, vec3(0.26, 0.165, 0.115), clamp((s - 0.66) / 0.17, 0.0, 1.0));
+  return mix(c, vec3(0.19, 0.155, 0.138), clamp((s - 0.83) / 0.12, 0.0, 1.0));
+}
+vec3 asLinear(vec3 v) { return mix(v / 12.92, pow((v + 0.055) / 1.055, vec3(2.4)), step(0.04045, v)); }
+// What paper of the colour own (linear) shows e mm in from the edge; blackW: rimScorch's black there; charM: how much of it is char
+vec3 freshFire(vec3 own, float e, out float blackW, out float charM) {
+  vec2 p = g_fireAt;
+  float d = max(e, 0.0), rag = ragWide(p), fine = fireNoise(p, 7u, 1.6);
+  blackW = 0.05 + 0.25 * fine + 2.2 * rag * rag;
+  charM = 0.0;
+  if (d > 7.0) return own;
+  float wide = 2.0 + 5.0 * (0.7 * fireNoise(p, 17u, 6.5) + 0.3 * fireNoise(p, 19u, 1.4));
+  float sc = 0.8 * max(0.0, 1.0 - d / wide) * (0.8 + 0.3 * rag), reach = blackW + 1.5 + 3.2 * rag;
+  if (d < reach) sc = max(sc, 0.97 * pow(1.0 - max(0.0, (d - blackW) / (reach - blackW)), 2.2));
+  vec3 ownS = pow(max(own, 0.0), vec3(1.0 / 2.2)), burnt = ownS * rampTint(sc);
+  float chroma = smoothstep(0.12, 0.45, max(ownS.r, max(ownS.g, ownS.b)) - min(ownS.r, min(ownS.g, ownS.b)));
+  // (coloured paper never stands beside its char as it is: burn/crust.ts)
+  vec3 dye = vec3(0.259, 0.149, 0.067) * 0.65 + ownS * vec3(0.8, 0.55, 0.29) * 0.35;
+  burnt = mix(burnt, dye, smoothstep(0.16, 0.68, sc) * (1.0 - smoothstep(0.82, 0.96, sc)) * chroma);
+  vec3 col = min(asLinear(burnt), own);
+  charM = smoothstep(0.86, 0.95, sc);
+  if (d > 1.825) return col;
+  float ed = d - 0.35 * max(0.0, nFbm3(p, 23u, 0.45) + 0.5 * nFbm2(p, 29u, 2.2));
+  float black = 1.0 - smoothstep(0.45, 0.65, ed), brown = 0.8 * (1.0 - smoothstep(0.45, 1.3, ed));
+  if (brown <= 0.0) return col;
+  vec3 ratio = col / max(own, 1e-4), C = asLinear(vec3(0.19, 0.155, 0.138));
+  float a0 = clamp(1.0 - min(ratio.r, min(ratio.g, ratio.b)), 0.0, 1.0), a1 = black + (1.0 - black) * (brown + (1.0 - brown) * a0);
+  vec3 had = col - (1.0 - a0) * own;
+  vec3 laid = C * black + (1.0 - black) * (asLinear(vec3(0.27, 0.16, 0.09)) * brown + (1.0 - brown) * had);
+  vec3 m = min(laid, max(vec3(0.0), had + a1 - a0));
+  m.g -= brown * max(0.0, m.g - 0.75 * m.r);
+  m.b -= brown * max(0.0, m.b - 0.75 * m.g);
+  if (a1 >= 0.9) m = max(m, C * a1);
+  charM = max(charM, black);
+  vec3 done = min(m + (1.0 - a1) * own, vec3(1.0));
+  // (char is not one flat tone: three/scene3d/singed.ts has the same)
+  vec3 s = pow(max(done, 0.0), vec3(1.0 / 2.2));
+  float dark = 1.0 - smoothstep(0.176, 0.333, dot(s, vec3(0.3, 0.6, 0.1)));
+  float shade = 0.82 * (1.0 + 0.6 * (fireNoise(p, 101u, 0.35) - 0.5) + 0.45 * (fireNoise(p, 102u, 1.6) - 0.5));
+  s = mix(s, s * shade * vec3(1.03, 1.0, 0.95) + 0.055 * smoothstep(0.6, 0.85, fireNoise(p, 103u, 1.1)), dark);
+  return pow(max(s, 0.0), vec3(2.2));
+}
+
 /**
  * e: signed distance to the cut (mm, + inside). nOut: outward edge normal (paper space).
  * bandMax: widest torn core band / burned char allowed here (mm; ~0.25 x the local half-width of the
@@ -539,21 +622,19 @@ void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, v
     // the scorch is mottled (uneven heating of fibres)
     scorch = mix(scorch, scorch * scorch, (n05.r - 0.4) * 0.5 * smoothstep(0.1, 0.6, s));
     vec3 ownS = pow(max(col, 0.0), vec3(1.0 / 2.2));
-    col *= scorch;
+    float charM;
     if (u_fresh > 0.5) {
-      // coloured paper never stands beside its char as it is: a dark brown, then a brown shade of its own colour (burn/crust.ts)
-      float chroma = smoothstep(0.12, 0.45, max(ownS.r, max(ownS.g, ownS.b)) - min(ownS.r, min(ownS.g, ownS.b)));
-      vec3 brown = pow(vec3(0.259, 0.149, 0.067) * 0.65 + ownS * vec3(0.8, 0.55, 0.29) * 0.35, vec3(2.2));
-      col = mix(col, brown, smoothstep(0.08, 0.45, s) * (1.0 - smoothstep(0.7, 0.98, s)) * chroma);
-      col = mix(col, vec3(0.012, 0.006, 0.003), smoothstep(0.85, 1.0, s) * chroma);
+      col = freshFire(col, e, charW, charM);
+    } else {
+      col *= scorch;
+      charM = 1.0 - smoothstep(charW - 0.12 - aaW, charW + 0.05 + aaW, eW);
     }
-    float charM = 1.0 - smoothstep(charW - 0.12 - aaW, charW + 0.05 + aaW, eW);
     // char: dark grey-brown, grainy, with lighter ash flecks (not pure black)
     float grain = mix(0.5, nPx.r, detail) * 0.6 + n05.b * 0.4;
     vec3 charC = mix(vec3(0.030, 0.022, 0.017), vec3(0.075, 0.060, 0.050), grain);
     float fleck = smoothstep(0.82, 0.95, nPx.g) * detail;
     charC = mix(charC, vec3(0.22, 0.21, 0.2), fleck * 0.6);
-    col = mix(col, charC, charM);
+    if (u_fresh < 0.5) col = mix(col, charC, charM);
     // silvery ash rim right at the edge, patchy
     float ashM = 1.0 - smoothstep(ashW - 0.03 - aaW, ashW + 0.03 + aaW, eW);
     vec3 ashC = vec3(0.30, 0.29, 0.28) * (0.6 + 0.8 * mix(nPx.b, 0.5, smoothstep(0.1, 0.3, pixMm)));
@@ -561,14 +642,16 @@ void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, v
     sheen = charM * 0.5;
     if (u_fresh > 0.5 && e < charW * 1.1 + 0.4) {
       // ash along the edge in some stretches, cracks across the wide black and flakes about to come off, more where the flame stayed
-      float stayed = smoothstep(0.25, 0.9, charW);
-      float stretch = vnoise(pmm / 5.0 + 71.0), thr = 0.63 - 0.1 * stayed;
-      float wide = 0.22 + 0.4 * stayed * vnoise(pmm / 1.3 + 72.0);
-      float at = e + 0.22 * (vnoise(pmm / 0.35 + 74.0) - 0.5);
-      float ash = smoothstep(thr, thr + 0.07, stretch) * (1.0 - smoothstep(wide * 0.6 - aaW, wide + aaW, at)) * (0.3 + 0.7 * smoothstep(0.36, 0.62, vnoise(pmm / max(0.3, pixMm) + 73.0)));
-      vec2 u = pmm + 0.5 * (vec2(vnoise(pmm / 0.9 + 76.0), vnoise(pmm / 0.9 + 77.0)) - 0.5);
+      // (at the same places as burn/crust.ts puts them)
+      vec2 q = g_fireAt;
+      float stayed = smoothstep(0.35, 1.3, charW);
+      float stretch = fireNoise(q, 71u, 5.0), thr = 0.63 - 0.1 * stayed;
+      float wide = 0.14 + 0.36 * stayed * fireNoise(q, 72u, 1.3);
+      float at = e + 0.22 * (fireNoise(q, 74u, 0.35) - 0.5);
+      float ash = smoothstep(thr, thr + 0.07, stretch) * (1.0 - smoothstep(wide * 0.6 - aaW, wide + aaW, at)) * (0.3 + 0.7 * smoothstep(0.36, 0.62, fireNoise(q, 73u, max(0.3, pixMm))));
+      vec2 u = q + 0.5 * (vec2(fireNoise(q, 76u, 0.9), fireNoise(q, 77u, 0.9)) - 0.5);
       vec2 big = charPlates(u, 2.4, 911u), small = charPlates(u, 1.25, 517u);
-      float here = smoothstep(0.46, 0.6, vnoise(pmm / 4.5 + 75.0)) * stayed;
+      float here = smoothstep(0.46, 0.6, fireNoise(q, 75u, 4.5)) * stayed;
       float fine = min(1.0, 0.12 / max(0.12, pixMm));
       float crack = here * fine * (1.0 - smoothstep(0.015 - aaW, 0.075 + aaW, big.x)) * (1.0 - smoothstep(charW * 0.75, charW * 1.05, e));
       float flake = 0.0;

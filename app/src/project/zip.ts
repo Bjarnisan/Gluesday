@@ -540,7 +540,7 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   // (the marks of new cards: `def` is a new card, a file has them only if it says so)
   delete p.burnedAs;
   delete p.edgeSeen;
-  if (json.burnedAs === 2) p.burnedAs = 2;
+  if (json.burnedAs === 2 || json.burnedAs === 3) p.burnedAs = json.burnedAs;
   if (json.edgeSeen === 1) p.edgeSeen = 1;
 
   if (isObj(json.assets)) {

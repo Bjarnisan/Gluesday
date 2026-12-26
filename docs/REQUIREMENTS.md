@@ -2154,7 +2154,13 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 
 - The Burned edge (the card's own, a heart, any piece) does not follow the straight cut line: fire eats in unevenly, as at a burnt hole, more for a child's hand than a master's, not at all for God-like. Cards saved before keep their edges.
 - Check: `cut/__tests__/eaten.test.ts`.
-- Evidence: Cards made since carry `burnedAs: 2` (`cut/eaten.ts`); seen 25 Dec in Standard, 3D paper and photos. 3D paper now has the brown too (`three/scene3d/singed.ts`). Missing: char in photos is still a heavy dark band beside real photos.
+- Evidence: Cards made since carry `burnedAs: 2` (`cut/eaten.ts`); seen 25 Dec in Standard, 3D paper and photos. 3D paper now has the brown too (`three/scene3d/singed.ts`). Third round (26 Dec): Standard and 3D paper now take the char and brown of the photo, at the same places (`burn/look.ts`, `render/shaders/paper.ts`, `three/scene3d/singed.ts`). Cards made since carry `burnedAs: 3`: a child's flame is held too long in places, big scoops at Daycare, shallow ones at Kindergarten, nothing new from Weekend crafter up. Missing: the black is about 0.5 to 2.5 mm, wider than on most real singed sheets (0.2 to 0.7); the owner approved this look, so it stays.
+
+**CUT-219 · A crumpled or old card shows it in 3D paper too** — *Partly met* (owner: team/next-burnt) · deduced
+
+- A card set to be crumpled or aged was flat and white in 3D paper while Standard and the photo showed it. Cards saved before keep their look.
+- Check: by eye, 3D paper beside the photo.
+- Evidence: `three/render/sheets.ts` paperLook; seen 26 Dec. Missing: the facets are flat, repeat, and look less like paper than the photo's.
 
 **CUT-213 · A hole through paper glued on paper is one charred hole** — *Partly met* (owner: team/next-burnt) · user
 
