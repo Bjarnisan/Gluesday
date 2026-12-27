@@ -209,6 +209,18 @@ light over an eye is left out.
   Ink gets it from its mark map, tape and flat glue from the app's own glue pass (`u_mirror` in `glue/shaders.ts`), craft box things from
   their pictures. The numbers for ink and glue are shared with 3D paper (`three/render/markLook.ts`).
 - Films can lie at the same height. A ray passes them in the order of their numbers, so none is skipped.
+- The search tree (`wide.ts`, `search.ts`) has four children a node, 64 bytes with boxes in steps of 1/255. Paper is one-sided to a ray, so tops,
+  undersides and cut sides are three trees under one root, and each child says how steep its faces are at most: a ray on its way up passes
+  by all tops at once. The older tree (`bvh.ts`) is still made for its order, which settles which of two faces at the same height counts.
+  The old way stays behind a switch (`Way`) for the speed test (`raytest/`, Help).
+- A search must always end: Windows restarts the graphics driver after two seconds. An empty place in a node has a box turned inside out and a
+  leaf behind it, never the root.
+- Where a photo's time goes (development PC, white card): about a third is light walking inside the paper, a quarter is shadow rays, 1 to 3 % is the
+  shade between fibres. `walks.ts` makes the walks ahead and saves nearly all of that third; it is off, because the grains of noise change and its average colour
+  is not proven the same yet (NFR-NEW-5).
+- Tried and dropped: paths that restart at once in one flat loop (up to 33 % slower), boxes of a node tested one by one (photos 22 % slower),
+  exact boxes instead of steps (3 % less memory a ray), lamps
+  read in place instead of copied (at most 1.4 %, within chance).
 - The cut edge and the back of a sheet have one rule for all views (`model/paperSides.ts`): paper of one colour has it all through, tinted card too;
   a printed sheet shows the core and back of its kind of paper; foil, glitter, glossy photo and wrapping paper are pale inside and behind.
 - `tracer.ts` and `shaders.ts` trace in short slices (about 28 ms), so the page stays usable. The random numbers are seeded: the

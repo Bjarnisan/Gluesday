@@ -12208,3 +12208,36 @@ Carried by: UI-124.
 
 - The hard grey shapes beside a swinging card came from the two points of sky that its one pass had. While a standing card moves those points are now taken high up; a still picture takes the whole sky as before.
 - A faint narrow shadow can still be seen on the far side: the real shadow of the second (fill) lamp, drawn with a hard edge while the card moves. Left in.
+
+## Rows from team/next-ray-speed, 27 Dec (numbers to be given)
+
+**NFR-NEW-1 · The Ray traced view is quicker with the very same picture** — *Met* on the development PC, not measured on the ARM computer · user
+
+- A search tree with four children a node, stored in half the memory a ray used to fetch, that passes by all paper looking away from the ray at once; and chance numbers in five steps instead of up to 32. Nothing is left out: same samples, same bounces, same size.
+- Source: "Can you also work on ray tracing speed for the ARM version?"; nothing is given up in the picture for speed.
+- Check: old and new in turns on kept scenes, the graphics card to itself, median of 7: 20 to 33 % less time for a white card, the example and a card full of glue and glitter, flat and tilted. Photos: 1 to 4 % less.
+- Evidence: every number of the picture is the same but for a few dots of a card with yarn and wool in a million (about 4 rays in 21 million samples). `raytrace/__tests__/wide.test.ts` holds the tree against testing every face.
+
+**NFR-NEW-2 · A ray's search always ends** — *Met* · deduced
+
+- A place in the tree with no child cannot be entered, and never leads back up. Otherwise one ray through one exact point could keep the graphics card busy for ever, and Windows would restart its driver.
+- Source: found in our own first version of NFR-NEW-1 while testing.
+- Check and evidence: `raytrace/__tests__/wide.test.ts`, "never leads back up".
+
+**NFR-NEW-3 · A speed test the owner can run on any computer** — *Met* (not yet run on the ARM computer) · user
+
+- Help, "Ray tracing speed test" (or `?raytest=1`): three cards in the live view and two as photos, the old way and the new in turns, one line a card in plain words and one short text to copy: graphics chip, what it offers, browser, speeds. Nothing is sent, and nothing about the person or their cards is in it. About three minutes.
+- Source: the ARM computer cannot be reached from the development PC.
+- Check: run headless in the built app. Evidence: `raytest/__tests__/words.test.ts`.
+
+**NFR-NEW-4 · A photo taken twice is the same photo** — *Met* · deduced
+
+- What each dot adds up does not depend on how fast the computer happens to be.
+- Evidence: `raytrace/photo/__tests__/repeatable.test.ts` (a fast, a slow and a busy computer).
+
+**NFR-NEW-5 · Photos with the walks inside the paper made ahead** — *Built, switched off* (needs a yes: other grains of noise) · deduced
+
+- Light's way inside the paper is drawn from walks made beforehand by a small program (`raytrace/walks.ts`) instead of walked by each dot. The picture aimed at should be the same (see the check) and the amount of noise is, but the grains are others, so a photo is no longer the same bytes as one taken before.
+- Check: 28 to 32 % less time a photo. Error against a picture of many samples at 16, 64 and 256 samples: the same within 0.2 %. Average colour: not settled. White card over 12 seeds: within 0.02 %, which is chance. Single long runs: 0.09 % (white card) and 0.11 % (example) less blue, more than chance as we reckon it, and a pattern in the glue.
+- To switch on: `way` in `RayTracer.create` (`'ahead'` for photos).
+- Evidence: `raytrace/__tests__/walks.test.ts`.
