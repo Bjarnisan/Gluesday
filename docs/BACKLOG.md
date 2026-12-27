@@ -167,7 +167,7 @@ In order: what makes the finished card look more real, then faults, then ease of
 | What is missing | Where | Size | What the owner gets |
 |---|---|---|---|
 | The whole install on a new ARM computer is not tried. ARM computer. | start.ps1 | small | A first start that works |
-| "What about writing a native app in rust or something like that": answered, no full rewrite for now. Still to do: measure how much time cutting, tearing and glue flow take, then decide on Rust for those and an app window with its own icon. | cut, glue/hotSim | middle | An answer with numbers |
+| "What about writing a native app in rust or something like that": answered and measured (docs/SPEED_CPU.md): no full rewrite, no Rust for cutting or tearing; the hot glue flow is the one part worth a WebAssembly try, one function first. Still to do: that try, and an app window with its own icon. | glue/hotSim | middle | One function timed both ways |
 | More sticker faces (foil, puffy, glitter) and accent pieces (GLU-103, CUT-036). Outlines from a picture and air bubbles are done (`team/next-stickers`). | sticker, render | middle | More stickers |
 | The main program chunk is about 1.2 MB against a ceiling of 350 KB; `cloud/size-gate` is not merged. "cold start isn't a priority". | app/vite.config.ts | middle | A faster start |
 
