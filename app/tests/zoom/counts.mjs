@@ -74,7 +74,7 @@ async function gesture({ kind, zoom, cx, cy, timed, id }) {
   const mem = window.__zk.mem;
   over(gl, 'texImage2D', (f) => function () { const before = mem.live; const out = f.apply(gl, arguments); if (!resting && mem.live - before >= 1 << 20) n.made += mem.live - before; return out; });
   over(e, 'frame', (f) => function () {
-    if (resting) return void f.apply(this, arguments);
+    if (resting) return void (f.apply(this, arguments), (resting = false));
     const t0 = performance.now();
     f.apply(this, arguments);
     if (timed) { window.__zk.sync(); n.ms += performance.now() - t0; } else until(t0);
