@@ -105,6 +105,7 @@ import { FLOC_CELL, FLOC_SUM, flocAmounts } from '../sheet/flocs';
 import { cardColour, sheetColour, sheetNature, type SheetNature } from '../sheet/nature';
 import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from './sheetDraw';
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
+import { TentShelf } from '../glue/tentShelf';
 import { changedBoxes, grow, join, layerBoxes, layerSlants, meets, moveOrder, patchRects, shifted, solidBoxes, unsteadyBoxes, type Box, type Held, type Setting, type Slant } from './influence';
 import { AT_REST_MAX_BYTES, cutBelow, keepsUnder, sameBelow, UNDER_LINGER_MS, UNDER_MAX_BYTES, UNDER_SMALL_BYTES, type Drawn, type Under } from './under';
 import { CORNER_KEEP_FS, CornerKeep, type Box4, type OwnLineTex } from './cornerKeep';
@@ -266,6 +267,8 @@ export interface Frame {
   /** The parts of the scene that were drawn last (null: all of it), and what `out` was made with beside the scene. */
   fresh?: Box[] | null;
   capFor?: string;
+  /** How the strips of tape in `held` drape. */
+  tents?: TentShelf;
 }
 
 /** Draw counters (harness / gates: a capture-only edit must not re-render the scene). */
@@ -981,6 +984,7 @@ export class Renderer {
     f.cread = undefined;
     f.cover?.dispose();
     f.cover = undefined;
+    f.tents?.clear();
     this.dropUnder(f);
     f.drawn = null;
   }
@@ -1004,7 +1008,14 @@ export class Renderer {
   private sceneOnScreen(input: RenderInput, reg: Region, f: Frame): SceneInfo {
     const now = this.patches(input) ? this.heldNow(input, reg) : null, was = f.held, lacked = this.lackCount;
     f.held = null;
-    let info = now && was ? this.patchScene(input, reg, f, was, now) : null;
+    // (the same place at the same size: what drapes over the card is kept where nothing under it changed)
+    const same = now && was && was.at.w === reg.w && was.at.h === reg.h && sameKey(was.base, now.base), anew = new Set<number>();
+    const boxes = same ? changedBoxes(was, now, input.project.canvas.dpi / 25.4, anew) : null;
+    if (now) f.tents ??= new TentShelf(this.kit);
+    if (now && boxes && was!.at.tileX === reg.tileX && was!.at.tileY === reg.tileY) f.tents!.keep(new Set(now.layers.filter((_, i) => !anew.has(i)).map((rl) => rl.layer.id)));
+    else f.tents?.clear();
+    this.tents = (now && f.tents) || null;
+    let info = boxes ? this.patchScene(input, reg, f, was!, now!, boxes) : null;
     if (!info) {
       f.fresh = null;
       this.keepIn = this.keepsParts() && !Renderer.debugFlags.drawAll ? f : null;
@@ -1013,9 +1024,10 @@ export class Renderer {
       try {
         info = this.sceneAndCandle(input, reg, f);
       } finally {
-        this.keepIn = this.reaches = null;
+        this.keepIn = this.reaches = this.tents = null;
       }
     }
+    this.tents = null;
     // (something was still on its way: the next picture is drawn whole)
     if (now && this.lackCount === lacked) f.held = now;
     return info;
@@ -1024,6 +1036,8 @@ export class Renderer {
   // ---- only what changed (render/influence.ts)
   /** The small frames that parts are drawn in. */
   private partFrames: Frame[] = [];
+  /** While a scene on screen is drawn: where the drape of its tape is kept. */
+  private tents: TentShelf | null = null;
   /** While a part of the card is drawn: does this layer reach it? */
   private reaches: ((i: number) => boolean) | null = null;
 
@@ -1056,11 +1070,8 @@ export class Renderer {
   }
 
   /** f holds the scene `was`: what is different now is drawn in small frames and put into it. Null: that would be no less work. */
-  private patchScene(input: RenderInput, reg: Region, f: Frame, was: Held & { at: Region }, now: Held): SceneInfo | null {
-    const at = was.at, k = input.project.canvas.dpi / 25.4;
-    if (at.w !== reg.w || at.h !== reg.h || !sameKey(was.base, now.base)) return null;
-    const boxes = changedBoxes(was, now, k);
-    if (!boxes) return null;
+  private patchScene(input: RenderInput, reg: Region, f: Frame, was: Held & { at: Region }, now: Held, boxes: readonly Box[]): SceneInfo | null {
+    const at = was.at, tents = f.tents!;
     const reach = this.looksRound(input, reg.scale), kx = reg.w / (reg.cx1 - reg.cx0), ky = reg.h / (reg.cy1 - reg.cy0);
     // the same card seen a little further on: what both pictures have is moved, the strip that came into view is drawn
     const dx = at.tileX - reg.tileX, dy = at.tileY - reg.tileY;
@@ -1070,7 +1081,7 @@ export class Renderer {
       move = shifted(reg, dx, dy, [at.tileX > 0 ? e : 0, at.tileY > 0 ? e : 0, at.tileX + at.w < at.fullW ? e : 0, at.tileY + at.h < at.fullH ? e : 0]);
       if (!move) return null;
     }
-    const todo = patchRects(boxes, { scale: kx, dx: -reg.cx0 * kx, dy: -reg.cy0 * kx }, reg, reach.scene, PATCH_MOST, move?.strips, ...this.tapeOf(now));
+    const todo = patchRects(boxes, { scale: kx, dx: -reg.cx0 * kx, dy: -reg.cy0 * kx }, reg, reach.scene, PATCH_MOST, move?.strips, ...this.tapeOf(now, tents));
     if (!todo || (move && !todo.length)) return null;
     const unsteady = unsteadyBoxes(now).map((b): Box => [(b[0] - reg.cx0) * kx, (b[1] - reg.cy0) * kx, (b[2] - reg.cx0) * kx, (b[3] - reg.cy0) * kx]);
     if (unsteady.length && todo.some((t) => t.puts.some((put) => unsteady.some((b) => meets(b, put))))) return null;
@@ -1083,10 +1094,18 @@ export class Renderer {
       const w = x1 - x0, h = y1 - y0, part = this.partFrame(w, h);
       const sub: Region = { ...reg, cx0: reg.cx0 + x0 / kx, cy0: reg.cy0 + y0 / ky, cx1: reg.cx0 + x1 / kx, cy1: reg.cy0 + y1 / ky, w, h, tileX: reg.tileX + x0, tileY: reg.tileY + y0, part: true };
       this.reaches = this.reachesInto(now.boxes, sub);
+      tents.reading = true;
+      tents.whole = (id) => now.layers.every((rl, i) => {
+        const b = now.boxes[i];
+        if (rl.layer.id !== id) return true;
+        return Math.max(0, (b[0] - reg.cx0) * kx - 4) >= x0 && Math.max(0, (b[1] - reg.cy0) * ky - 4) >= y0 && Math.min(reg.w, (b[2] - reg.cx0) * kx + 4) <= x1 && Math.min(reg.h, (b[3] - reg.cy0) * ky + 4) <= y1;
+      });
       try {
         info = this.drawScene(input, sub, part);
       } finally {
         this.reaches = null;
+        tents.reading = false;
+        tents.whole = () => true;
       }
       for (const put of puts) this.putIn(part, f, [put[0] - x0, put[1] - y0, put[2] - x0, put[3] - y0], put, false);
     }
@@ -1096,8 +1115,9 @@ export class Renderer {
     return info ?? this.infoOf(input);
   }
 
-  private tapeOf(now: Held): [Box[], (Slant[] | undefined)[]] {
-    const on = now.boxes.map((_, i) => i).filter((i) => now.layers[i].layer.kind === 'tape');
+  /** The strips of tape that have to be drawn from end to end: how they drape is not known. */
+  private tapeOf(now: Held, tents: TentShelf): [Box[], (Slant[] | undefined)[]] {
+    const on = now.boxes.map((_, i) => i).filter((i) => now.layers[i].layer.kind === 'tape' && !tents.has(now.layers[i].layer.id));
     return [on.map((i) => now.boxes[i]), on.map((i) => now.slants?.[i])];
   }
 
@@ -2925,6 +2945,7 @@ export class Renderer {
       noiseTex: this.noise,
       layers: input.layers,
       camera: cam,
+      tents: this.tents ?? undefined,
       // [U069] the tape's edge shadow: the Edge shadow strength and the card rectangle (the ring stops at the card edge with the table shown)
       edgeK: this.edgeStrength(project),
       fibreK: this.fibreStrength(project),

@@ -33,6 +33,10 @@ describe('changedBoxes', () => {
     expect(changedBoxes(held([t, g], [long, next]), held([rl('t', { kind: 'tape' }), g], [long, next]), 4)).toEqual([long, long]);
     const far: Box = [5000, 0, 5100, 20];
     expect(changedBoxes(held([a, t], [at(0), far]), held([rl('a'), t], [at(0), far]), 4)).not.toContainEqual(far);
+    // (and says which of them lie on something else now: the piece and the strip over it, not the strip beside it)
+    const anew = new Set<number>(), u = rl('u', { kind: 'tape' });
+    changedBoxes(held([a, t, u], [at(0), long, far]), held([rl('a'), t, u], [at(0), long, far]), 4, anew);
+    expect([...anew].sort()).toEqual([0, 1]);
   });
   it('does not take the note of what a strip holds for a change of the strip', () => {
     const t = rl('t', { kind: 'tape' }), noted = { ...t, layer: { ...t.layer, holds: { v: 1, ids: ['a'], card: true } } } as unknown as RenderLayer;
@@ -109,6 +113,18 @@ describe('touches', () => {
 });
 
 describe('unsteadyBoxes', () => {
+  it('is where clear tape and another strip cross', () => {
+    const l = (tape: string) => ({ layer: { id: tape, kind: 'tape', tape } }) as unknown as RenderLayer;
+    const strip: Slant = [[0, 380], [380, 0], [400, 20], [20, 400]], over: Slant = [[0, 100], [400, 100], [400, 120], [0, 120]];
+    const held = (a: string, b: string, q = over): Held => ({ base: [], peels: undefined, layers: [l(a), l(b)], boxes: [[0, 0, 400, 400], [q[0][0], q[0][1], q[2][0], q[2][1]]], solids: [], slants: [[strip], [q]] });
+    const got = unsteadyBoxes(held('masking', 'clear'));
+    expect(got.length).toBeGreaterThan(0);
+    // (they cross at about 290, 110)
+    expect(got.some((b) => b[0] <= 290 && b[2] >= 290 && b[1] <= 110 && b[3] >= 110)).toBe(true);
+    expect(unsteadyBoxes(held('clear', 'washi')).length).toBeGreaterThan(0);
+    expect(unsteadyBoxes(held('masking', 'washi'))).toEqual([]);
+    expect(unsteadyBoxes(held('clear', 'clear', [[0, 100], [100, 100], [100, 120], [0, 120]]))).toEqual([]);
+  });
   it('is where tape touches hot glue, and nowhere else', () => {
     const l = (kind: string, glue?: string) => ({ layer: { id: kind + glue, kind, glue } }) as unknown as RenderLayer;
     const strip: Slant = [[0, 380], [380, 0], [400, 20], [20, 400]];

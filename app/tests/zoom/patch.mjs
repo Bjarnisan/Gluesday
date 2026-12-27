@@ -4,7 +4,7 @@
  * does (move, turn, fade, colour, add, delete, lay on top, undo, pan), each picture against the same card drawn whole. Compared are the
  * scene (colour and height, as the floats they are) and the finished picture, in the part of the card that is in the window.
  *
- *   node tests/zoom/patch.mjs [--base <url>] [--card] [--steps 14] [--only demo,crowded,tape,hot,sheer,torn,table,clean] [--zooms 0.45,1.4,3]
+ *   node tests/zoom/patch.mjs [--base <url>] [--card] [--steps 14] [--only demo,crowded,tape,strips,hot,sheer,torn,table,clean] [--zooms 0.45,1.4,3]
  *
  * A small frame has its own corner, so the last bit of a place in the paper's grain can round another way (as from export tile to export
  * tile, gate G2). Allowed is what one rounding makes: 1 step of 255 in the finished picture, in no more than a few pixels of a million.
@@ -20,7 +20,7 @@ const { dressCard } = await import('./cards.mjs');
 
 const rep = reporter('patch');
 const list = (name, all) => (flag(name) && flag(name) !== true ? String(flag(name)).split(',') : all);
-const CARDS = list('only', ['demo', 'crowded', 'tape', 'hot', 'sheer', 'torn', 'table', 'clean']);
+const CARDS = list('only', ['demo', 'crowded', 'tape', 'hot', 'sheer', 'torn', 'table', 'clean', 'strips']);
 const ZOOMS = list('zooms', ['0.45', '1.4', '3']).map(Number);
 const STEPS = num('steps', 14);
 
@@ -171,19 +171,21 @@ async function compare({ steps, seed, zoom, noise }) {
 const proven = {};
 for (const name of CARDS)
   for (const zoom of ZOOMS) {
-    // (a strip of tape goes into a part as a whole: in a small window close up it never fits in, so those two get the large one)
-    const large = CARD || (zoom > 1 && ['tape', 'crowded'].includes(name));
-    await withDemo({ width: large ? 1100 : 520, height: large ? 800 : 400, dpr: 1, settle: CARD }, async ({ page }) => {
+    // (a strip of tape whose drape changes goes into a part as a whole: close up these get the window of a real screen)
+    const big = zoom > 1 && ['tape', 'crowded', 'strips'].includes(name), size = big ? [1600, 1000] : CARD ? [1100, 800] : [520, 400];
+    await withDemo({ width: size[0], height: size[1], dpr: 1, settle: CARD }, async ({ page }) => {
       await dressCard(page, name);
       const r = await page.evaluate(compare, { steps: STEPS, seed: 11 + 7 * CARDS.indexOf(name) + Math.round(zoom * 100), zoom, noise: CARD });
       const where = `${name}, zoom ${zoom} (${r.mode === 'view' ? 'close up' : 'whole card'}, ${r.size})`, w = r.worst;
       rep.check('G24', `${where}: ${STEPS} changes, every picture as if drawn whole`, w.lsb <= 1 && (CARD || w.px <= 50), { lsb: w.lsb, pxPerMillion: +w.px.toFixed(1), over1: w.over, ...(CARD ? { driverItself: `${w.driver?.toFixed(0)} px per million by ${w.driverLsb}` } : {}), colour: w.colour?.toPrecision(2), height: w.height?.toPrecision(2), stayed: r.stayed, worst: r.rows.sort((a, b) => b[0] - a[0]).slice(0, 3).map((q) => q[1]) });
       // (tape has to be in a part as a whole strip, and frosted sheets look far round: those cards are often drawn whole on purpose)
-      const often = !['tape', 'crowded', 'sheer', 'hot'].includes(name);
+      const often = !['tape', 'crowded', 'strips', 'sheer', 'hot'].includes(name);
       rep[often ? 'check' : 'info']('G24', `${where}: ${often ? 'parts were drawn' : 'how often parts were drawn'}`, ...(often ? [r.did.part > 0] : []), { ...r.did });
       if (r.did.inSight > 0) (proven[name] ||= []).push(zoom), rep.check('G24', `${where}: control, a part put one pixel aside is seen`, r.control);
       else rep.info('G24', `${where}: ALWAYS DRAWN WHOLE where one sees it; this row says nothing about parts`, {});
     });
   }
-for (const name of CARDS) rep.check('G24', `${name}: parts were compared where one sees them, at one zoom at least`, !!proven[name], { zooms: proven[name] ?? [] });
+// (tape: a clear strip lies across others in the middle of it, and that is always drawn with the whole card: influence.ts unsteadyBoxes)
+for (const name of CARDS) if (name === 'tape' && !proven.tape) rep.info('G24', 'tape: always drawn whole, by rule; strips and crowded are the cards that show parts with tape', {});
+else rep.check('G24', `${name}: parts were compared where one sees them, at one zoom at least`, !!proven[name], { zooms: proven[name] ?? [] });
 rep.done();

@@ -743,7 +743,7 @@ uniform sampler2D u_tent;    // tent field (see TENT_*): r = surface mm, g = tap
 uniform float u_tentOn;      // 1 = use the tent field, 0 = small local ring (flat pieces)
 uniform vec3 u_tentGrid;     // x0, y0 (mm), cell (mm)
 uniform vec2 u_tentN;        // grid size (cells)
-uniform float u_tentTex;     // tent texture size (texels)
+uniform vec2 u_tentTex;      // tent texture size (texels; powers of two)
 uniform float u_eoK;         // Edge shadow strength (finish.edgeOcclusion x capture trim); 0 = no ring (docs/EDGE_FIBRES.md section 9)
 uniform float u_eoSoft;      // the key's softness 0..1 (the shadow pass's eoSoft(par.x))
 uniform vec3 u_eoAmb;        // the ambient share of the light per channel, 1 - sTint of the shadow slot

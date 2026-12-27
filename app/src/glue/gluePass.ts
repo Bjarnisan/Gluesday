@@ -38,6 +38,7 @@ import { MAX_WRINKLES, tapeHand, tapeLoose } from './tapeSkill';
 import { tapeParts, tapePose } from './tapePose';
 import { TapeLight } from '../holes/tapeLight';
 import { seamInTopFrame, tapeOverlap, type StripFrame } from './tapeSeam';
+import type { Tent } from './tentShelf';
 import { COPY_FS, COPY_VS, GLUE_VS, SEAM_FS, TAPE_VS, TENT_FINAL_FS, TENT_INIT_FS, TENT_JFA_FS, TENT_STIFF_FS, glueFS, tapeFS } from './shaders';
 
 /** Size of the (reused) tent field textures. */
@@ -321,8 +322,11 @@ export function createGluePass(kit: GLKit): GluePass {
     reach: number,
     tpmm: number,
     top: number,
-  ): { tex: WebGLTexture; grid: [number, number, number]; n: [number, number] } | null {
+    id: string,
+  ): Tent | null {
     if (!kit.colorBufferFloat) return null;
+    const key = m.join(), kept = ctx.tents?.get(id, key);
+    if (kept) return kept;
     const [x0, y0, x1, y1] = q;
     const qw = x1 - x0, qh = y1 - y0;
     const cell = Math.max(0.2, 0.7 / Math.max(tpmm, 1e-3), Math.max(qw, qh) / (TENT_TEX - 4));
@@ -393,9 +397,11 @@ export function createGluePass(kit: GLKit): GluePass {
       kit.drawQuad();
       cur = dst;
     }
+    const tent: Tent = { tex: tt[cur].tex, grid: [x0, y0, cell], n: [nx, ny], size: [TENT_TEX, TENT_TEX] };
+    ctx.tents?.put(id, key, tent, tt[cur].fbo);
     restore(ctx);
     withScissor();
-    return { tex: tt[cur].tex, grid: [x0, y0, cell], n: [nx, ny] };
+    return tent;
   }
 
   /** Bounding box (target px) of a quad given by 4 canvas points, padded. */
@@ -568,7 +574,7 @@ export function createGluePass(kit: GLKit): GluePass {
    * `reach` (mm) > 0 drapes the tape over big height steps with the tent field (costs ~8 tiny
    * passes); 0 uses a cheap local ring (fine for tape over flat-glued paper).
    */
-  function drawTape(ctx: PassContext, spec: TapeSpec, m: Mat3, opacity = 1, reach = 0, part: [number, number, number] = [0, 0, 0], pressedTop = Infinity) {
+  function drawTape(ctx: PassContext, spec: TapeSpec, m: Mat3, opacity = 1, reach = 0, part: [number, number, number] = [0, 0, 0], pressedTop = Infinity, id = '') {
     const ring = tapeRing(ctx);
     // room for the shadow of tape spanning a step (offset ~ step height / tan(light elevation)), and for the edge-shadow ring
     // (reach EDGE_AO_REACH_MM at most: the same margin as a piece's shadow quad)
@@ -593,7 +599,7 @@ export function createGluePass(kit: GLKit): GluePass {
     const hp = Math.ceil(1.6 * tpmm) + 2;
     const [W, H] = ctx.targetSize;
     const ht = heightFor(ctx, [Math.max(0, box[0] - hp), Math.max(0, box[1] - hp), Math.min(W, box[2] + hp), Math.min(H, box[3] + hp)]);
-    const tent = ht.has && reach > 0 ? buildTent(ctx, ht.tex, m, [x0, y0, x1, y1], spec, reach, tpmm, Math.min(pressedTop, 1e4)) : null;
+    const tent = ht.has && reach > 0 ? buildTent(ctx, ht.tex, m, [x0, y0, x1, y1], spec, reach, tpmm, Math.min(pressedTop, 1e4), id) : null;
     grab(ctx, box);
     const col = hexToRgb(spec.color);
     const col2 = hexToRgb(spec.color2);
@@ -642,7 +648,7 @@ export function createGluePass(kit: GLKit): GluePass {
       .f('u_tentOn', tent ? 1 : 0)
       .f('u_tentGrid', ...(tent ? tent.grid : [0, 0, 1]))
       .f('u_tentN', ...(tent ? tent.n : [1, 1]))
-      .f('u_tentTex', TENT_TEX)
+      .f('u_tentTex', ...(tent ? tent.size : [TENT_TEX, TENT_TEX] as [number, number]))
       .f('u_eoK', ring.k)
       .f('u_efK', Math.max(0, ctx.fibreK ?? 0))
       .f('u_eoSoft', ring.soft)
@@ -1031,7 +1037,7 @@ export function createGluePass(kit: GLKit): GluePass {
         const pose = tapePose(layer);
         for (const q of tapeParts(pose, spec.widthMm)) {
           const side = pose?.pinch?.side ?? 0;
-          drawTape(ctx, spec, mat3Mul(flat, q.m), layer.opacity, TENT_REACH_LAYER, [q.x, q.keep, side], pressedTop);
+          drawTape(ctx, spec, mat3Mul(flat, q.m), layer.opacity, TENT_REACH_LAYER, [q.x, q.keep, side], pressedTop, layer.id);
         }
         // (holes poked through it: it goes down with the paper round them)
         if (layer.pokes) { ctx.target.bindDrawBuffers([true, false]); withScissor(); (tapeLight ??= new TapeLight(kit)).draw(ctx, layer, rl, hexToRgb(spec.color)); }

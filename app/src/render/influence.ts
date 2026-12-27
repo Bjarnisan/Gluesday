@@ -261,12 +261,14 @@ function unlike(a: readonly RenderLayer[], b: readonly RenderLayer[]): { gone: n
 }
 
 /**
- * The places where the two cards can look different; null: everywhere. (The caller has compared `base`.)
+ * The places where the two cards can look different; null: everywhere. (The caller has compared `base`.) `anew`: gets the layers of `b` that
+ * lie another way than before, or on something else.
  */
-export function changedBoxes(a: Held, b: Held, pxPerMm: number): Box[] | null {
+export function changedBoxes(a: Held, b: Held, pxPerMm: number, anew = new Set<number>()): Box[] | null {
   const marks = changedMarks(a.peels ?? [], b.peels ?? [], pxPerMm);
   if (!marks) return null;
   const { gone, come } = unlike(a.layers, b.layers);
+  come.forEach((i) => anew.add(i));
   const place = (h: Held, i: number): Box[] => h.slants?.[i]?.flatMap(rowAlong) ?? [h.boxes[i]];
   const out = [...marks, ...gone.flatMap((i) => place(a, i)), ...come.flatMap((i) => place(b, i))].filter((q) => q[2] >= q[0]);
   if (!out.length) return out;
@@ -287,6 +289,7 @@ export function changedBoxes(a: Held, b: Held, pxPerMm: number): Box[] | null {
       // (tape is not pressed flat over a card with something solid on it: glue/tapePress.ts; a piece on hot glue has no glue of its own)
       if (!((whole[i] && ((craft && rl.layer.kind === 'tape') || near(solids) || (isHot(rl) && near(hots)))) || (rl.built && near(hots)))) return;
       taken.add(i);
+      anew.add(i);
       // (it may rest higher or lower now, and what drapes over it with it)
       if (rl.layer.kind === 'craft') solids.push(b.solids[i]), (more = true);
       if (!out.some((q) => holds(q, b.boxes[i]))) out.push(...place(b, i));
@@ -302,16 +305,22 @@ export interface Patch {
 }
 
 /**
- * Where tape lies on hot glue (canvas px). The round, shiny glue under it turns the last digit of a place on the strip into several steps
- * of a highlight, and that digit hangs on where the corner of the frame is: two whole drawings with their corners 64 px apart differ there
- * too. A part is another corner, so this is drawn with the whole card.
+ * Where tape lies on hot glue, and where clear tape and another strip cross (canvas px). Gloss on what is not flat turns the last digit of
+ * a place on the strip into several steps of a highlight, and that digit hangs on where the corner of the frame is: two whole drawings with
+ * their corners 64 px apart differ there too. A part is another corner, so this is drawn with the whole card.
  */
 export function unsteadyBoxes(h: Held): Box[] {
   const hot = h.layers.flatMap((rl, i) => (rl.layer.kind === 'glue' && rl.layer.glue === 'hot-glue' && h.boxes[i][2] >= h.boxes[i][0] ? [h.boxes[i]] : []));
+  const both = (q: Box, b: Box): Box => [Math.max(q[0], b[0]), Math.max(q[1], b[1]), Math.min(q[2], b[2]), Math.min(q[3], b[3])];
+  const under = (q: Box, i: number) => meets(q, h.boxes[i]) && (!h.slants?.[i] || touches(q, h.slants[i]!));
+  const clear = (rl: RenderLayer) => rl.layer.kind === 'tape' && rl.layer.tape === 'clear';
   return h.layers.flatMap((rl, i) => {
     if (rl.layer.kind !== 'tape') return [];
-    const b = h.boxes[i], lie = h.slants?.[i];
-    return hot.filter((q) => meets(q, b) && (!lie || touches(q, lie))).map((q): Box => [Math.max(q[0], b[0]), Math.max(q[1], b[1]), Math.min(q[2], b[2]), Math.min(q[3], b[3])]);
+    const b = h.boxes[i], row = h.slants?.[i]?.flatMap(rowAlong) ?? [b];
+    return [
+      ...hot.filter((q) => under(q, i)).map((q) => both(q, b)),
+      ...h.layers.slice(0, i).flatMap((o, j) => (o.layer.kind === 'tape' && (clear(rl) || clear(o)) ? row.filter((q) => under(q, j)).map((q) => both(q, h.boxes[j])) : [])),
+    ];
   });
 }
 
