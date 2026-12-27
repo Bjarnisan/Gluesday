@@ -65,7 +65,7 @@ export const CLEAR: Record<ClearId, ClearMatter> = {
   'glue-smear': { kind: 'clear', ior: 1.47, eat: [0.01, 0.014, 0.025], milk: 0.012, rough: 0.1, touch: 0.25, relief: 0.05, spread: 0, thick: 0, crepe: 0 },
   /** White glue laid since it dries to a thin film (GlueLayer.laid.film; thick: 1 says which it is): no milk at all, glossy all over, its skin
    *  lying on the waves the water left in the card (relief), so the shine breaks into patches and the rim catches it. */
-  'glue-film': { kind: 'clear', ior: 1.47, eat: [0.016, 0.022, 0.038], milk: 0, rough: 0.03, touch: 0.25, relief: 0.035, spread: 0, thick: 1, crepe: 0 },
+  'glue-film': { kind: 'clear', ior: 1.47, eat: [0.005, 0.007, 0.012], milk: 0, rough: 0.03, touch: 0.2, relief: 0.035, spread: 0, thick: 1, crepe: 0 },
   'glue-wet': { kind: 'clear', ior: 1.4, eat: [0.005, 0.006, 0.01], milk: 14, rough: 0.03, touch: 1, relief: 0, spread: 0, thick: 0, crepe: 0 },
   /** Hot glue: hazy, not white. A photo of a real blob some 4 mm high shows two fifths of the contrast of what lies below it and hardly 0.06 more light, and on wood it is
    *  darker than the wood: its haze sends most of the light on, a little aside (HOT_HAZE in clear.ts), and only little back (milk).

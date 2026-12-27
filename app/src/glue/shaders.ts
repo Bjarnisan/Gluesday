@@ -437,14 +437,15 @@ void main() {
   col = satur(C, 1.0 + 0.3 * wet) * (1.0 - 0.2 * wet);
   col *= mix(vec3(1.0), vec3(1.0, 0.99, 0.95), film * 0.6);
   // (the dried smear is matt and greyish: against coloured card that is all one sees of it)
-  if (u_wet < -0.5) col = mix(col, toLin(vec3(0.8, 0.8, 0.78)) * diffuseL(N), 0.028 * film * (1.0 - ss(0.3, 0.7, dot(C, vec3(0.33)))));
+  if (u_wet < -0.5) col = mix(col, toLin(vec3(0.8, 0.8, 0.78)) * diffuseL(N), 0.036 * film * (1.0 - ss(0.3, 0.7, dot(C, vec3(0.33)))));
   vec2 mn = (vec2(vn(pmm * 2.2), vn(pmm * 2.2 + 17.3)) - 0.5) * 0.5 * mv;
   vec3 Nm = normalize(N + vec3(u_rot * mn, 0.0));
   float gloss = film * (1.0 - 0.6 * u_porosity);
   col += fres(dot(Nm, V), 0.04) * envL(reflect(-V, Nm), 0.45, 0.8) * gloss * (u_wet < -0.5 ? 0.55 : 0.7);
   // waxy crumbs and lumps
   float lump = ss(0.08, 0.5, bead);
-  col = mix(col, toLin(vec3(0.9, 0.89, 0.86)) * diffuseL(N), 0.55 * lump);
+  // (a crumb of the new swipe is glue, not chalk: what it lies on shows through)
+  col = mix(col, toLin(vec3(0.9, 0.89, 0.86)) * diffuseL(N), (u_wet < -0.5 ? 0.3 : 0.55) * lump);
   col += fres(nv, 0.04) * envL(R, 0.2, 1.5) * lump;
   Ng = Nm; gMuch = max(0.35 * gloss, lump); gA = 0.25;
 #elif GT == 2 || GT == 5

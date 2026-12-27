@@ -205,7 +205,8 @@ function paintPvaStroke(f: GlueField, rng: Rng, P: StrokeParam): void {
   const area = total * halfW * 2;
   // (no trapped air under a flawless hand)
   // (dried to a film, hardly any bubble is left standing in it)
-  const nB = hand.perfect ? 0 : Math.min(80, Math.round(area / (lerp(22, 60, beadness) * (P.film ? (P.wet ? 2.5 : 5) : 1))));
+  if (P.film && P.wet) { openBubbles(f, rng, P, area, beadness); return; }
+  const nB = hand.perfect ? 0 : Math.min(80, Math.round(area / (lerp(22, 60, beadness) * (P.film ? 5 : 1))));
   for (let i = 0, placed = 0; i < nB * 6 && placed < nB; i++) {
     const k0 = Math.floor(rng.float() * n);
     if (best[k0] > halfW * 0.8 || f.surf[k0] < 0.3) continue;
@@ -224,6 +225,32 @@ function paintPvaStroke(f: GlueField, rng: Rng, P: StrokeParam): void {
         f.height[k] += bh * Math.sqrt(1 - d * d);
       });
     }
+  }
+}
+
+/**
+ * Air in brushed glue that is still wet (GlueLayer.laid.film): here and there a small open bubble, a shallow hollow with a
+ * low lip, not a pimple. A small child's brush whips in many, and some still stand closed; a flawless hand none.
+ */
+function openBubbles(f: GlueField, rng: Rng, P: StrokeParam, area: number, beadness: number): void {
+  const { best, n, halfW } = P;
+  const hand = P.hand ?? beadHand(0.5);
+  if (hand.perfect) return;
+  const many = smoothstep(0.35, 0, hand.skill);
+  const count = Math.min(70, Math.round(area / (lerp(230, 45, many) * lerp(1, 2.5, beadness))));
+  for (let i = 0, placed = 0; i < count * 6 && placed < count; i++) {
+    const k0 = Math.floor(rng.float() * n);
+    if (best[k0] > halfW * 0.8 || f.surf[k0] < 0.3) continue;
+    placed++;
+    const bx = f.X(k0 % f.w), by = f.Y(Math.floor(k0 / f.w));
+    const r = rng.range(0.28, 0.48) * (1 + 0.4 * many * rng.float()), shut = rng.float() < 0.45 * many;
+    const deep = (r / 0.7) * rng.range(0.16, 0.28);
+    f.box(bx - 1.5 * r, by - 1.5 * r, bx + 1.5 * r, by + 1.5 * r, (k, x, y) => {
+      const d = Math.hypot(x - bx, y - by) / r;
+      if (d >= 1.5 || f.surf[k] < 0.2) return;
+      if (shut) { if (d < 1) f.height[k] += 1.6 * deep * Math.sqrt(1 - d * d); return; }
+      f.height[k] += deep * (0.45 * Math.exp(-(((d - 1) / 0.25) ** 2)) - (d < 1 ? 1 - d * d : 0));
+    });
   }
 }
 
@@ -257,9 +284,12 @@ function stickSwipe(f: GlueField, rng: Rng, P: StrokeParam, mess: number): void 
     // the side of the stick: it wanders, frays in small teeth, and its ends are cut off squarer than a brush's
     const half = halfW * (1 + 0.6 * (press - 1)) * (1 + rough * (0.08 * (noise1(along * 0.22, sd) - 0.5) + 0.1 * (noise2(x * 1.6, y * 1.6, sd + 2) - 0.5)));
     const side = Math.abs(across), end = past - halfW * (0.35 + 0.3 * noise1(across * 0.6, sd + 3));
+    // the wrist turns as it goes, so the streaks lean and cross instead of running side by side
+    const turn = rough * (0.55 * (noise1(along * 0.07, sd + 31) - 0.5) * 2 + 0.25 * (noise1(along * 0.19, sd + 32) - 0.5) * 2);
+    const lie = across * (1 + 0.35 * turn) + 2.6 * turn + rough * 1.4 * (noise2(across * 0.3, along * 0.1, sd + 33) - 0.5);
     let d = smoothstep(half + 0.1, half - 0.35, side) * smoothstep(0.3, -0.3, end);
     if (d <= 0) continue;
-    const st = 0.55 * noise2(across * 1.3 + 11, along * 0.03, sd) + 0.3 * noise2(across * 3.6 - 7, along * 0.07, sd + 1) + 0.15 * noise2(across * 8, along * 0.3, sd + 4);
+    const st = 0.55 * noise2(lie * 1.3 + 11, along * 0.06, sd) + 0.3 * noise2((lie + 0.17 * along * rough) * 3.3 - 7, along * 0.12, sd + 1) + 0.15 * noise2(across * 8, along * 0.3, sd + 4);
     d *= 0.25 + 0.75 * smoothstep(0.3, 0.62, st);
     // skips: the tops of the paper's tooth take the glue, the hollows are passed over, most near the sides and as the stick runs dry
     const q = total < halfW ? 0 : clamp01((along - (total - tail)) / tail);
@@ -267,16 +297,18 @@ function stickSwipe(f: GlueField, rng: Rng, P: StrokeParam, mess: number): void 
     d *= 1 - rough * 0.85 * smoothstep(dry, dry - 0.16, noise2(x * 2.4, y * 2.4, sd + 5));
     d *= 1 + 0.4 * hand.start * Math.exp(-along / 1.6);
     if (press < 1) d *= press;
+    // (and it is pressed harder here than there)
+    d *= 1 + rough * 1.1 * (noise2(along * 0.13, across * 0.22, sd + 34) - 0.4);
     f.surf[k] = clamp01(0.85 * d);
   }
-  const nL = hand.perfect ? 0 : Math.floor(mess * (2 + total / 14) + rng.float());
+  const nL = hand.perfect ? 0 : Math.floor(mess * (1 + total / 30) + rng.float());
   for (let i = 0, placed = 0; i < nL * 40 && placed < nL; i++) {
     const k = Math.floor(rng.float() * n);
     const atEnd = S[k] > total - 2.5;
     if (best[k] > halfW + 0.3 || (!atEnd && best[k] < halfW - 1) || f.surf[k] < 0.05) continue;
     placed++;
-    const r = rng.range(0.14, 0.34);
-    f.stamps.push({ kind: 'blob', cx: f.X(k % f.w), cy: f.Y(Math.floor(k / f.w)), rx: r * rng.range(1.2, 2.6), ry: r, angle: rng.range(0, Math.PI), h: rng.range(0.4, 0.9), surf: 1, glit: 0, irr: 0.7, seed: rng.int(0, 1 << 30) });
+    const r = rng.range(0.13, 0.25);
+    f.stamps.push({ kind: 'blob', cx: f.X(k % f.w), cy: f.Y(Math.floor(k / f.w)), rx: r * rng.range(1.2, 2.2), ry: r, angle: rng.range(0, Math.PI), h: rng.range(0.25, 0.55), surf: 1, glit: 0, irr: 0.7, seed: rng.int(0, 1 << 30) });
   }
 }
 

@@ -12158,20 +12158,20 @@ Carried by: UI-124.
 
 - Dried white glue is glassy and flat: no milk in it, the card under it a little deeper in tone, a slightly raised rim that catches the light in a broken thread, a shine that goes with the waves of the card. It is not a pale sticker with a double outline, and not a cloudy white body. God-like leaves an even film with no bubble; lower skill leaves uneven edges and a few bubbles.
 - In Standard, 3D paper and photos. Only smears brushed or squeezed from now on (`laid.film`); saved cards are drawn as before (compared pixel for pixel on the same card: Standard, 3D paper and photo).
-- Weak: seen straight from above, a photo shows the rim glinting on a squeezed line only here and there, and a brushed film on white reads a little grey-cream; on coloured card in 3D paper it is paler than a real film would be. Measured against no photo of dried glue on card: judged by eye from a few real pictures, none of them on flat card under a known lamp. The glue squeezed out round a glued piece is as before.
+- Weak: in a photo from above on white the brushed film is still found by its outline, which is harder than a real one's, and in the Very best photo the tooth of the card vanishes under the film; on coloured card in 3D paper it is paler than a real film would be. Measured against no photo of dried glue on card: judged by eye from a few real pictures, none of them on flat card under a known lamp. The glue squeezed out round a glued piece is as before.
 - Test: `project/__tests__/glueLaidFile.test.ts`.
 
 **GLU-NEW-2 · Brushed white glue lies flat while wet** - *Partly met* (not yet judged) · deduced
 
-- A wide brushed stroke that is still wet is a low flat layer with brush marks, not a fat roll, and leaves no thread like a comet's tail where the brush lifted. A squeezed line stays domed. Fewer bubbles.
+- A wide brushed stroke that is still wet is a low flat layer with brush marks, not a fat roll, and leaves no thread like a comet's tail where the brush lifted. A squeezed line stays domed. A few small open bubbles in place of the pimples, many only at Daycare, none at God-like. Where wet glue crosses the edge of a piece it flows over it in a soft rise, a little thinner on top, with no bright bar.
 - Only smears from now on (`laid.film`).
-- Weak: the few bubbles left still read as pimples; where the brush crosses the edge of a piece a ridge shows (as before).
+- Weak: the few bubbles left are so small that they are hardly seen; in a photo a faint soft band still shows where a stroke bends.
 
 **GLU-NEW-3 · A dried swipe of the glue stick is hardly seen** - *Partly met* (not yet judged) · deduced
 
 - A thin matt smear: streaks along the way the stick was drawn, ragged sides with skips, a few small crumbs, almost invisible on white card and a faint greyish veil on coloured card. God-like leaves an even band and no crumb.
 - Only swipes from now on (`laid.film`).
-- Weak: there is no "still wet" for the stick; the streaks are more parallel than a real stick's; crumbs on dark card read as white specks.
+- Weak: there is no "still wet" for the stick; at skilled levels the streaks are still more even than a real stick's.
 
 **CUT-229 · Folded-over slivers lie on the edge the piece ends with** - *Met* · deduced
 

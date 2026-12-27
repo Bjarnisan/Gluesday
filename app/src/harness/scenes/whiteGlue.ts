@@ -1,8 +1,8 @@
 /**
  * White glue and glue stick on white card and on coloured paper (GLU-155). RENDERED pictures only.
  *   white-glue   a squeezed line, a dab and a brushed smear across the card and a blue piece (&g=stick: two swipes of the stick).
- *     &wet=1: still wet, &old=1: as a card saved before these looks, &skill=0..1, &seed,
- *     &as=standard|three|photo|low (low: a photo from low and close), &tilt, &yaw, &ax, &ay, &span, &px, &samples
+ *     &wet=1: still wet, &old=1: as a card saved before these looks, &skill=0..1, &seed, &candle=1: by candlelight,
+ *     &as=standard|three|photo|low (low: a photo from low and close), &tilt, &yaw, &ax, &ay, &span, &px, &samples; &fine=1&x0&y0: a 1500 x 1000 part of the Very best photo
  */
 import type { SceneFn } from '../main';
 import { captureFinish, captureFor } from '../../model/capture';
@@ -59,6 +59,7 @@ export function whiteGlueCard(q: URLSearchParams): Project {
         line([[10, 47], [40, 50], [80, 45]], 11),
       ];
   p.layers.push(l);
+  if (q.get('candle') === '1') p.candle = { v: 1, on: true, light: 0.5 };
   return p;
 }
 
@@ -66,14 +67,14 @@ const NEW_MARKS = { film: 1 as const };
 
 export const scenes: Record<string, SceneFn> = {
   async 'white-glue'(q) {
-    const as = q.get('as') ?? 'standard', p = whiteGlueCard(q);
+    const as = q.get('as') ?? 'standard', p = whiteGlueCard(q), fine = q.get('fine') === '1';
     if (as !== 'photo' && as !== 'low') return [{ label: `RENDERED ${as}`, project: p }];
     const stage = document.getElementById('stage')!;
     const { openStudio } = await import('../../raytrace/photo/session');
     const { ANGLES } = await import('../../raytrace/photo/camera');
-    const studio = await openStudio(p), width = Math.round(num(q, 'px', 1350)), height = Math.round(width * (as === 'photo' ? 60 / 90 : 0.56));
+    const studio = await openStudio(p), width = Math.round(num(q, 'px', fine ? 8000 : 1350)), height = Math.round(width * (as === 'photo' ? 60 / 90 : 0.56));
     const close = { ...ANGLES.find((a) => a.id === 'close')!, yaw: num(q, 'yaw', -14), tilt: num(q, 'tilt', 55), at: [num(q, 'ax', 0.4), num(q, 'ay', 0.4)] as [number, number], span: num(q, 'span', 0.55), blur: 0.0008 };
-    const px = await studio.take(as === 'photo' ? ANGLES.find((a) => a.id === 'card')! : close, { width, height, samples: Math.round(num(q, 'samples', 48)) }, {});
+    const px = await studio.take(as === 'photo' ? ANGLES.find((a) => a.id === 'card')! : close, { width, height, samples: Math.round(num(q, 'samples', 48)), ...(fine ? { fine, part: { x: Math.round(num(q, 'x0', 0.05) * width), y: Math.round(num(q, 'y0', 0.55) * height), width: 1500, height: 1000 } } : {}) }, {});
     studio.close();
     const c = document.createElement('canvas');
     c.width = px.width;
