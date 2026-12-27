@@ -691,7 +691,7 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
  * the slow shapes of these strokes are worked out in the background and settled into (hotSim/cache.ts settleLayer); `end`
  * says which side of a settling the map is (cache.ts liveShape; settledHotMap blends the two).
  */
-export interface HotLook { sim: 'live' | 'wait' | 'photo'; owner?: string; end?: 'from' | 'to'; /** The pieces pressed onto the slow shapes, made in the background (cache.ts pressedLive): the map is made with it. */ pressed?: PressedGroup }
+export interface HotLook { sim: 'live' | 'wait' | 'photo'; owner?: string; end?: 'from' | 'to'; /** The pieces pressed onto the slow shapes, made in the background (cache.ts pressedLive): the map is made with it. */ pressed?: PressedGroup; /** Given: a map whose shapes are not all here yet is not painted; this is told instead, and null comes back. */ wait?: () => void }
 
 export type HotMap = StrokeMap & {
   dome?: Uint8ClampedArray;
@@ -1052,6 +1052,7 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     // (a photo's pressed map is not kept: the pieces on it are not in this key; one from the background is told apart
     // by the pressed shape it was made with)
     madeKey = pending || (pressNew && !look.pressed) ? '' : `${todayKey}|${meets ? meetKey(meets) : ''}|${foot ? meetKey(foot) : ''}|${look.sim}|${late ? 'late' : ''}|${look.pressed ? `on${shapeId(look.pressed.part.shape)}` : parts.map((p) => shapeId(p.shape)).join(',')}`;
+    if (look.wait && (pending || late)) { look.wait(); return null; }
     const hit = madeKey ? made.get(madeKey) : undefined;
     if (hit) return hit;
     // (a shape that has not come yet: today's simple glue is shown for the whole map until it has)

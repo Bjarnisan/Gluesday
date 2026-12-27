@@ -168,6 +168,7 @@ function overNow(key: string, ask: OverAsk | OverJob, wait: boolean, owner: stri
 
 /** While on (a file is being written), a shape that is not there is worked out on the spot instead of asked for. */
 let syncDepth = 0;
+export const hotSimSyncing = (): boolean => syncDepth > 0;
 export function hotSimSync(on: boolean): void {
   syncDepth = Math.max(0, syncDepth + (on ? 1 : -1));
 }
