@@ -98,9 +98,57 @@ await p.keyboard.press('v');
 await p.waitForTimeout(12000);
 check('a start somebody worked in is not kept', !(await kept(p)));
 
+// nothing of the owner's is in it: cards they saved, opened and have in the list of recent ones
+const NAME = 'Zebrakort7';
+await p.evaluate(([k, name]) => {
+  localStorage.removeItem(k);
+  localStorage.setItem('gluesday.recentTest', JSON.stringify([{ name, path: `${name}.gluesday` }]));
+}, [KEY, NAME]);
+// (an unsaved card of that name: the next start says "Unsaved work found!" with its name)
+await p.goto(BASE + '/?demo');
+await real(p);
+await p.waitForTimeout(3000);
+const field = p.locator('.menubar').getByText(/christmas|card/i).first();
+await field.click().catch(() => {});
+await p.keyboard.press('Control+A');
+await p.keyboard.type(NAME);
+await p.keyboard.press('Enter');
+await p.waitForTimeout(6000);
+check('(the card has that name now)', await p.evaluate((n) => document.querySelector('.menubar').outerHTML.includes(n), NAME));
+await p.goto(BASE);
+await real(p);
+await p.waitForFunction((k) => localStorage.getItem(k), KEY, { timeout: 30000 }).catch(() => {});
+const mine = await kept(p);
+check('no name of a card or file in it', !!mine && !mine.includes(NAME) && !/\.gluesday"|\.xmascard/i.test(mine) && !/Christmas (example|card)</.test(JSON.parse(mine).html));
+if (mine) console.log(`     what can be read in it: ${await p.evaluate((k) => {
+  const d = new DOMParser().parseFromString(JSON.parse(localStorage.getItem(k)).html, 'text/html');
+  const words = new Set();
+  const w = d.createTreeWalker(d.body, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) if (w.currentNode.data.trim()) words.add(w.currentNode.data.trim());
+  for (const e of d.querySelectorAll('input, textarea')) if (e.getAttribute('value')) words.add(`[field: ${e.getAttribute('value')}]`);
+  return [...words].filter((x) => x.length > 1).join(' | ');
+}, KEY)}`);
+
+// the second lock: thrown away, never shown, when something in it could run or load from elsewhere
+for (const [what, x] of [['a script', '<script>window.__ran=1</script>'], ['an on... attribute', '<img src="/x" onerror="window.__ran=1">'], ['a picture from elsewhere', '<img src="https://example.invalid/a.png">'], ['a style from elsewhere', '<i style="background:url(https://example.invalid/a.png)"></i>'], ['an address that runs', '<svg><a href="javascript:window.__ran=1">x</a></svg>']]) {
+  const asked = [];
+  const listen = (r) => { if (r.url().includes('example.invalid')) asked.push(r.url()); };
+  p.on('request', listen);
+  await p.evaluate(([k, v, x]) => { const f = JSON.parse(v); f.html = f.html.replace(/<\/div>$/, `${x}</div>`); localStorage.setItem(k, JSON.stringify(f)); }, [KEY, mine, x]);
+  await p.goto(BASE);
+  await real(p);
+  const after = await kept(p);
+  check(`${what} in it: not shown and thrown away`, !(await p.evaluate(() => window.__seen || window.__ran)) && !asked.length && (!after || !after.includes('__ran') && !after.includes('example.invalid')));
+  p.off('request', listen);
+}
+await p.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, mine]);
+await p.goto(BASE);
+await real(p);
+check('the untouched one is still shown after that', await p.evaluate(() => window.__seen));
+
 // no room left: the cards come first
-await p.evaluate(([k, v]) => {
-  localStorage.setItem(k, v.replace('"build":"', '"build":"old'));
+await p.evaluate(([k]) => {
+  localStorage.setItem(k, '{"build":"old"}'); // (one that has to grow)
   let n = 2 ** 20;
   while (n > 8) { try { localStorage.setItem(`fill${n}${Math.random()}`, 'x'.repeat(n)); } catch { n >>= 1; } }
 }, [KEY, first]);

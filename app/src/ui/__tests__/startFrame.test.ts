@@ -18,23 +18,39 @@ const CHOSEN = { 'gluesday.startView': 'full', 'gluesday.theme': 'craft' };
 const frame = (over: Record<string, unknown> = {}) =>
   JSON.stringify({ build: '/assets/index-abc.js', w: 1440, h: 900, dpr: 1, choices: choices(store(CHOSEN)), theme: 'craft', style: '--a:1', html: '<div class="app"></div>', fonts: [], ...over });
 
+interface El { localName: string; attributes: { name: string; value: string }[]; inert?: boolean; html: string }
+/** One element as the stand-in page reads it: enough for the checks of frame.js, which a real browser goes through in tests/frame.mjs. */
+const parse = (html: string): El => ({ localName: /^<(\w+)/.exec(html)?.[1] ?? '', attributes: [...html.matchAll(/ ([\w:-]+)='([^']*)'/g)].map((m) => ({ name: m[1], value: m[2] })), html });
+
 /** Runs frame.js on a stand-in page; what it put into #root, or '' for nothing. */
 function start(kept: string | null, page: { items?: Record<string, string>; search?: string; hash?: string; w?: number; noStorage?: boolean; full?: boolean } = {}) {
-  const child = { inert: false, marked: false, setAttribute(n: string) { if (n === 'data-shell') this.marked = true; } };
-  const root = { innerHTML: '', firstChild: page.full ? {} : null, firstElementChild: child };
+  const child = { inert: false, marked: false, gone: false };
+  const root = { innerHTML: '', firstChild: page.full ? {} : null, appendChild(el: El) { this.innerHTML = el.html; child.inert = !!el.inert; } };
   const items = { ...(page.items ?? CHOSEN), ...(kept === null ? {} : { [FRAME_KEY]: kept }) };
   const world: Record<string, unknown> = {
-    location: { search: page.search ?? '', hash: page.hash ?? '' },
+    location: { search: page.search ?? '', hash: page.hash ?? '', href: 'http://127.0.0.1:8765/', origin: 'http://127.0.0.1:8765' },
     innerWidth: page.w ?? 1440, innerHeight: 900, devicePixelRatio: 1,
     document: {
       querySelector: () => ({ getAttribute: () => '/assets/index-abc.js' }),
       getElementById: () => root,
       documentElement: { setAttribute: () => {} },
       fonts: { add: () => {} },
+      importNode: (el: El) => el,
+    },
+    URL,
+    DOMParser: class {
+      parseFromString(html: string) {
+        const all = html.split(/(?=<\w)/).map(parse);
+        const app = Object.assign(all[0], { querySelectorAll: () => all.slice(1), setAttribute: (n: string) => { if (n === 'data-shell') child.marked = true; } });
+        return { body: { firstElementChild: app, childNodes: [app] } };
+      }
     },
   };
   if (page.noStorage) Object.defineProperty(world, 'localStorage', { get() { throw new Error('denied'); } });
-  else world.localStorage = store(items);
+  else {
+    const kind = Object.assign(Object.getPrototypeOf(store({})), { removeItem() { child.gone = true; } });
+    world.localStorage = Object.assign(Object.create(kind), items);
+  }
   vm.runInNewContext(SCRIPT, world);
   return { html: root.innerHTML, child };
 }
@@ -66,6 +82,22 @@ describe('the frame of the last start', () => {
     expect(start('{"build":').html).toBe('');
     expect(start(frame(), { noStorage: true }).html).toBe('');
     expect(start(frame(), { full: true }).html).toBe('');
+  });
+
+  it('is thrown away when something in it could run, load from elsewhere or send', () => {
+    const inside = (x: string) => start(frame({ html: `<div class='app'>${x}</div>` }));
+    for (const x of ["<script src='/a.js'>", "<b onclick='x()'>", "<img src='https://example.com/a.png'>", "<img src='//example.com/a.png'>", "<a href='javascript:x()'>", "<iframe src='/'>",
+      "<i style='background:url(https://example.com/a.png)'>", "<i style='background:image-set(\"https://example.com/a.png\" 1x)'>", "<i style='background:\\75 rl(x)'>", "<path fill='url(//example.com/a.svg#b)'>", "<form action='/api/x'>", "<img srcset='/a.png 1x'>"]) {
+      const r = inside(x);
+      expect(r.html, x).toBe('');
+      expect(r.child.gone, x).toBe(true);
+    }
+    expect(start(frame({ style: '--a:url(https://example.com/a)' })).html).toBe('');
+    for (const x of ["<img src='/assets/a.png'>", "<img src='data:image/png;base64,AA//'>", "<use href='#a'>", "<path fill='url(#b)'>", "<i style='background:url(\"data:image/svg+xml,http://www.w3.org\")'>"]) expect(inside(x).html, x).not.toBe('');
+  });
+
+  it('keeps no copy of what is remembered', () => {
+    expect(choices(store({ ...CHOSEN, 'gluesday.recent': 'Card for Ada' }))).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
   it('does not mind what changes at every start', () => {

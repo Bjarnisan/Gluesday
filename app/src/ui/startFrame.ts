@@ -20,9 +20,15 @@ const MOST_FONT_CHARS = 400_000;
 const EVERY_MS = 500;
 const TIMES = 40;
 
-/** Every remembered choice, in one text. */
+/** Every remembered choice, as a sum: enough to tell whether one changed, and it says nothing about what they are. */
 export function choices(store: Storage): string {
-  return Object.keys(store).filter((k) => !SKIP.test(k)).sort().map((k) => `${k}=${store.getItem(k)}`).join('\n');
+  const now = Object.keys(store).filter((k) => !SKIP.test(k)).sort().map((k) => `${k}=${store.getItem(k)}`).join('\n');
+  let a = 0x811c9dc5, b = 0x9e3779b9;
+  for (let i = 0; i < now.length; i++) {
+    a = Math.imul(a ^ now.charCodeAt(i), 0x01000193);
+    b = (Math.imul(b ^ now.charCodeAt(i), 0x5bd1e995) + (b >>> 13)) | 0;
+  }
+  return `${now.length}.${a >>> 0}.${b >>> 0}`;
 }
 
 /** Leaves out of the copy what is not displayed (closed panels: four parts in five). */
@@ -39,6 +45,8 @@ export function frameOf(app: Element | null): string | null {
   if (!app || app.hasAttribute('data-shell')) return null;
   const copy = app.cloneNode(true) as Element;
   dropUnseen(app, copy);
+  // the plain parts and nothing else: a note, a dialog or a message may name somebody's card
+  if ([...copy.children].some((e) => !e.matches('.menubar, .app-main, .statusbar')) || copy.querySelector('.pk-status-text')?.textContent !== 'Ready') return null;
   // the card view is drawn, not written: its place stays, its contents do not
   copy.querySelector('.viewport')?.replaceChildren();
   // (a picture made by the page has an address that is gone at the next start)
@@ -95,7 +103,7 @@ async function keep(first: unknown): Promise<void> {
   try {
     const main = document.querySelector('script[type="module"][src]')?.getAttribute('src');
     const s = useStore.getState();
-    if (!main || location.search || location.hash || useQuickEntry.getState().view !== 'full' || s.ui.dialog || s.project !== first || s.project.layers.length || s.dirty) return;
+    if (!main || location.search || location.hash || useQuickEntry.getState().view !== 'full' || s.ui.dialog || s.ui.busy || s.ui.rightTab !== 'layers' || s.ui.tool !== 'select' || s.project !== first || s.project.layers.length || s.dirty) return;
     const html = frameOf(document.querySelector('#root > .app'));
     if (!html || html.length > MOST_CHARS) return;
     const root = document.documentElement;
