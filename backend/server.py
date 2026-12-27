@@ -237,7 +237,9 @@ def _models_on_disk() -> dict:
 
     soon = {"loaded": False, "warming": True, "ready": False, "note": "The AI part is getting ready.", "error": None}
     text = there("gdino", "sam3")
-    fast, quality = there("sdxl_lightning") and there("sdxl_base"), there("flux2_klein")
+    # (making pictures needs CUDA, as in generate.available)
+    makes = hub.cuda_likely()
+    fast, quality = makes and there("sdxl_lightning") and there("sdxl_base"), makes and there("flux2_klein")
     return {
         "segment": {**soon, "available": there("sam2", "sam2_tiny"), "name": "SAM 2.1", "text": text,
                     "text_backend": "sam3" if there("sam3") else "gdino" if text else "none"},
@@ -756,6 +758,7 @@ WARMUP = {"segment": False, "matting": False, "done": False, "seconds": None}
 AI_AT_LAST_S = 45.0
 AI_AFTER_START_S = 8.0
 AI_LETS_PASS_S = 30.0  # the longest that a step of the warm-up waits for AI requests to be done
+AI_STEPS_BACK_S = 15.0  # it lets other programs go first for this long: on a computer that is busy all day it would never be done
 _page_out = threading.Event()
 _serving = False
 
@@ -783,19 +786,32 @@ def _next_step() -> None:
     while _ai_requests and time.monotonic() < until:
         time.sleep(0.05)
     with _use_lock:
-        if not _ai_requests:
+        if not _ai_requests and time.monotonic() < _steps_back_until:
             _step_back(True)
+
+
+_steps_back_until = 0.0
+
+
+def _own_place() -> None:
+    with _use_lock:
+        _step_back(False)
 
 
 def _warmup() -> None:
     """Loads the AI part, then SAM 2.1, in the background so the first click on the cutting mat is instant."""
+    global _steps_back_until
     if not AI_OFF:
         _wait_for_the_card()
+    _steps_back_until = time.monotonic() + AI_STEPS_BACK_S
+    enough = threading.Timer(AI_STEPS_BACK_S, _own_place)
+    enough.daemon = True
+    enough.start()
     try:
         _warm_all()
     finally:
-        with _use_lock:
-            _step_back(False)
+        enough.cancel()
+        _own_place()
 
 
 def _warm_all() -> None:
