@@ -466,16 +466,22 @@ export class Renderer {
     const t0 = performance.now();
     const kit = this.kit;
     const times: Record<string, number> = (this.warmTimes = {});
+    // (the textures are baked when every program is compiled: asking a ready program for its uniforms still waits for the
+    // driver while others compile, and the page stood still for 0.7 s on the first card)
+    const bakes: (() => unknown)[] = [];
+    const baked: Record<string, () => unknown> = {
+      'render-paper-bake': () => this.paper(),
+      'render-paper2-bake': () => this.paper2(),
+      'render-wear-bake': () => this.wear(),
+      'render-grain-bake': () => this.optical().grainTexture(),
+      'render-crumple-bake': () => this.crumple(),
+    };
     const jobs = RENDER_PROGRAMS.map(([n, vs, fs]) =>
       kit.programAsync(n, vs, fs).then(
         () => {
           times[n] = Math.round(performance.now() - t0);
           if (CAPTURE_PROGRAMS_SRC.every(([cn, cvs, cfs]) => kit.isReady(cn, cvs, cfs))) setCaptureProgramsReady(true);
-          if (n === 'render-paper-bake') this.paper();
-          if (n === 'render-paper2-bake') this.paper2();
-          if (n === 'render-wear-bake') this.wear();
-          if (n === 'render-grain-bake') this.optical().grainTexture();
-          if (n === 'render-crumple-bake') this.crumple();
+          if (baked[n]) bakes.push(baked[n]);
         },
         (e: unknown) => console.error(`[renderer] ${e instanceof Error ? e.message.split('\n')[0] : e}`, e),
       ),
@@ -491,6 +497,7 @@ export class Renderer {
     this.warming = Promise.all(jobs)
       .then(() => {
         times.compiled = Math.round(performance.now() - t0);
+        for (const bake of bakes) bake();
         this.prime();
         // let the driver finish whatever it defers to a program's first draw, off the main thread
         return kit.gpuIdle();
