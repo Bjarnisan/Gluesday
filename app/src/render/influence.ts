@@ -305,7 +305,7 @@ export interface Patch {
 }
 
 /**
- * Where tape lies on hot glue, and where clear tape crosses another strip or bends over the edge of a piece (canvas px). Gloss on what is not flat turns the last digit of
+ * Where tape lies on hot glue, and where clear tape and another strip cross (canvas px). Gloss on what is not flat turns the last digit of
  * a place on the strip into several steps of a highlight, and that digit hangs on where the corner of the frame is: two whole drawings with
  * their corners 64 px apart differ there too. A part is another corner, so this is drawn with the whole card.
  */
@@ -319,7 +319,6 @@ export function unsteadyBoxes(h: Held): Box[] {
     const b = h.boxes[i], row = h.slants?.[i]?.flatMap(rowAlong) ?? [b];
     return [
       ...hot.filter((q) => under(q, i)).map((q) => both(q, b)),
-      ...(clear(rl) ? h.solids.slice(0, i).flatMap((q) => row.filter((s) => meets(s, q)).map((s) => both(s, q))) : []),
       ...h.layers.slice(0, i).flatMap((o, j) => (o.layer.kind === 'tape' && (clear(rl) || clear(o)) ? row.filter((q) => under(q, j)).map((q) => both(q, h.boxes[j])) : [])),
     ];
   });

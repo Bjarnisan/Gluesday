@@ -271,6 +271,8 @@ export interface Frame {
   tents?: TentShelf;
   /** A small frame: the part of the card that was drawn in it last. */
   partAt?: string;
+  /** Parts with tape or glue in them were put in: those can be a last digit off (their shaders take their place from the frame's corner). */
+  loose?: boolean;
 }
 
 /** Draw counters (harness / gates: a capture-only edit must not re-render the scene). */
@@ -364,7 +366,7 @@ export class Renderer {
    * `capmask=1`); presentParts = which half of present() draws ('desk' = world pass only, 'card' / 'cardWhite' = card composite only
    * over a black / white clear, from which the coverage is recovered on a canvas without alpha; tests/zoom/identity.mjs checks the frame-edge composite law with them). (The gate P reference, today's FINISH_FS, retired after gate P: see the A2 hand-off.)
    */
-  static debugFlags: { noSss: boolean; maxTile: number; captureMask: boolean; presentParts: 'both' | 'desk' | 'card' | 'cardWhite'; viewReach0: boolean; viewMarginMax: number | null; viewSnapOffset: number; viewPanDraftOff: boolean; viewReachShort: number; viewRingFull: boolean; drawAll: boolean; noPatch: boolean } = { noSss: false, maxTile: 0, captureMask: false, presentParts: 'both', viewReach0: false, viewMarginMax: null, viewSnapOffset: 0, viewPanDraftOff: false, viewReachShort: 1, viewRingFull: false, drawAll: false, noPatch: false };
+  static debugFlags: { noSss: boolean; maxTile: number; captureMask: boolean; presentParts: 'both' | 'desk' | 'card' | 'cardWhite'; viewReach0: boolean; viewMarginMax: number | null; viewSnapOffset: number; viewPanDraftOff: boolean; viewReachShort: number; viewRingFull: boolean; drawAll: boolean; noPatch: boolean; noRest: boolean } = { noSss: false, maxTile: 0, captureMask: false, presentParts: 'both', viewReach0: false, viewMarginMax: null, viewSnapOffset: 0, viewPanDraftOff: false, viewReachShort: 1, viewRingFull: false, drawAll: false, noPatch: false, noRest: false };
   /** Tiles of the last renderToPixels (frame px) and its apron (harness `tiles` scene, seam checks). */
   lastExport: { tiles: Tile[]; apronPx: number; alignPx: number; width: number; height: number } | null = null;
   /** present() shows the bare desk: the card is in the air (crumple/show). Never touches an export. */
@@ -1020,6 +1022,7 @@ export class Renderer {
     let info = boxes ? this.patchScene(input, reg, f, was!, now!, boxes) : null;
     if (!info) {
       f.fresh = null;
+      f.loose = false;
       this.keepIn = this.keepsParts() && !Renderer.debugFlags.drawAll ? f : null;
       // (close up most of a crowded card lies outside: nothing is set up for it)
       if (now) this.reaches = this.reachesInto(now.boxes, reg);
@@ -1115,10 +1118,23 @@ export class Renderer {
       }
       for (const put of puts) this.putIn(part, f, [put[0] - x0, put[1] - y0, put[2] - x0, put[3] - y0], put, false);
     }
+    f.loose ||= now.layers.some((rl, i) => {
+      const b = now.boxes[i], q: Box = [(b[0] - reg.cx0) * kx, (b[1] - reg.cy0) * ky, (b[2] - reg.cx0) * kx, (b[3] - reg.cy0) * ky];
+      return ['tape', 'glue', 'glitter'].includes(rl.layer.kind) && todo.some((t) => t.puts.some((put) => meets(q, put)));
+    });
     // (what the capture makes again: a row of boxes that touch is one piece of work there)
     f.fresh = todo.map((t) => t.puts.reduce(join));
     if (todo.length || move) this.restUnder();
     return info ?? this.infoOf(input);
+  }
+
+  /** Is there a picture that was mended near tape or glue? Then it is drawn whole once the hand rests (Engine.scheduleSettle). */
+  loose(): boolean {
+    return !Renderer.debugFlags.noRest && [...this.frames, ...(this.viewFrame ? [this.viewFrame] : [])].some((f) => f.loose);
+  }
+  /** The next frame draws such a picture whole. */
+  exactAgain(): void {
+    for (const f of [...this.frames, ...(this.viewFrame ? [this.viewFrame] : [])]) if (f.loose) f.sceneKey = f.held = null;
   }
 
   /** The strips of tape that have to be drawn from end to end: how they drape is not known. */

@@ -12,6 +12,9 @@
  * now one way and now another: there the number of such pixels is listed beside what two whole drawings differ by, and only the step counts, from what either of the two whole
  * drawings has there (on gloss they can be several steps apart: `driverItself`).
  *
+ * At rest a picture that was mended near tape or glue is drawn whole once more (Renderer.loose). The row of changes is looked at without that;
+ * a check of its own waits for it, and then nothing at all may be different.
+ *
  * With a control: one part is put back a pixel aside on purpose, and the comparison has to see it.
  */
 const CARD = process.argv.includes('--card');
@@ -36,6 +39,7 @@ async function compare({ steps, seed, zoom, noise }) {
   const P0 = st().project, W = P0.canvas.widthPx, H = P0.canvas.heightPx;
   look(W * 0.45, H * 0.4);
   await settled();
+  flags.noRest = true;
   const fbo = gl.createFramebuffer();
   const frame = () => [...r.liveFrames].find((x) => x.out.textures[0] === e.lastResult.texture);
   /** The window's part of the frame, target px. */
@@ -178,6 +182,20 @@ async function compare({ steps, seed, zoom, noise }) {
     if (drawn.inSight > had) check(`more ${i} move`);
   }
   const did = { ...drawn };
+  // at rest: the last picture mended, left alone
+  let rest = null;
+  flags.noRest = false;
+  for (let i = 0; i < 24 && !rest; i++) {
+    const had = drawn.part;
+    await moveInSight();
+    if (drawn.part === had) continue;
+    e.frame();
+    await wait(1600);
+    await e.whenIdle();
+    const mine = shot(), full = whole(), again = noise ? whole() : full;
+    rest = [0, 1, 2].map((j) => apart(mine[j], full[j], again[j]).slice(0, 2));
+  }
+  flags.noRest = true;
   // the control: what is put in lies one pixel aside
   aside = 1;
   let seenBad = false;
@@ -188,7 +206,8 @@ async function compare({ steps, seed, zoom, noise }) {
   delete r.drawScene;
   r.invalidate();
   gl.deleteFramebuffer(fbo);
-  return { mode: e.lastResult.mode ?? 'whole', size: `${e.lastResult.width}x${e.lastResult.height}`, worst, rows, did, stayed, control: seenBad };
+  flags.noRest = false;
+  return { rest, mode: e.lastResult.mode ?? 'whole', size: `${e.lastResult.width}x${e.lastResult.height}`, worst, rows, did, stayed, control: seenBad };
 }
 
 const proven = {};
@@ -204,6 +223,8 @@ for (const name of CARDS)
       // (tape has to be in a part as a whole strip, and frosted sheets look far round: those cards are often drawn whole on purpose)
       const often = !['tape', 'crowded', 'strips', 'sheer', 'hot'].includes(name);
       rep[often ? 'check' : 'info']('G24', `${where}: ${often ? 'parts were drawn' : 'how often parts were drawn'}`, ...(often ? [r.did.part > 0] : []), { ...r.did });
+      if (r.rest) rep.check('G24', `${where}: at rest nothing is different`, CARD ? r.rest[2][1] <= 1 : r.rest.every((q) => q[0] === 0), { colour: r.rest[0].join(' px by '), height: r.rest[1].join(' px by '), picture: r.rest[2].join(' px by ') });
+      else rep.info('G24', `${where}: no part was drawn to look at at rest`, {});
       if (r.did.inSight > 0) (proven[name] ||= []).push(zoom), rep.check('G24', `${where}: control, a part put one pixel aside is seen`, r.control);
       else rep.info('G24', `${where}: ALWAYS DRAWN WHOLE where one sees it; this row says nothing about parts`, {});
     });

@@ -123,12 +123,6 @@ describe('unsteadyBoxes', () => {
     expect(got.some((b) => b[0] <= 290 && b[2] >= 290 && b[1] <= 110 && b[3] >= 110)).toBe(true);
     expect(unsteadyBoxes(held('clear', 'washi')).length).toBeGreaterThan(0);
     expect(unsteadyBoxes(held('masking', 'washi'))).toEqual([]);
-    // over the edge of a piece: clear tape only, and only where the piece is
-    const on = (tape: string, at: Box): Box[] => unsteadyBoxes({ ...held('masking', tape), slants: [[[[0, 0], [1, 0], [1, 1], [0, 1]]], [strip]], solids: [at, [Infinity, Infinity, -Infinity, -Infinity]], boxes: [[0, 0, 1, 1], [0, 0, 400, 400]] });
-    expect(on('masking', [150, 150, 250, 250])).toEqual([]);
-    expect(on('clear', [150, 150, 250, 250]).length).toBeGreaterThan(0);
-    for (const q of on('clear', [150, 150, 250, 250])) expect(q[0] >= 150 && q[1] >= 150 && q[2] <= 250 && q[3] <= 250).toBe(true);
-    expect(on('clear', [0, 0, 60, 60])).toEqual([]);
     expect(unsteadyBoxes(held('clear', 'clear', [[0, 100], [100, 100], [100, 120], [0, 120]]))).toEqual([]);
   });
   it('is where tape touches hot glue, and nowhere else', () => {
