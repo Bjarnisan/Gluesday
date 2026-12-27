@@ -142,22 +142,20 @@ fn foldMarked(col: vec3f, m: Mat, p: vec2f, px: f32, to: vec3f) -> vec3f {
   if ((turn & 1) != 0) { q = q.yx; d = d.yx; } if ((turn & 2) != 0) { q.x = -q.x; d.x = -d.x; } if ((turn & 4) != 0) { q.y = -q.y; d.y = -d.y; }
   q += m.bent.xy; let odd = (vec2i(floor(q)) & vec2i(1)) == vec2i(1); q = fract(q); q = select(q, 1.0 - q, odd); d = select(d, -d, odd);
   let lod = max(0.0, log2(px * ${PX}.0 * m.bent.w));
-  let slow = foldSlow(q, m.bent.w);
   let rise = abs(to.z) / across;
-  var t = 0.0; var h = 0.0; var over = 0.0; var step = 0.4;
+  let reach = clamp(0.45 / max(rise, 0.01), 0.3, 1.6); var over = 0.0;
   for (var i = 0; i < 5; i++) {
-    let s = foldSlope(q + d * (t + 0.5 * step) * m.bent.w, max(lod, log2(0.5 * step * ${PX}.0 * m.bent.w))) - slow;
-    h += dot(s, d) * amt * 2.0 * step;
-    t += step;
-    over = max(over, h - rise * t);
-    step *= 1.32;
+    let t = reach * (f32(i) + 0.8) / 5.0;
+    over = max(over, smoothstep(1.3, 3.4, foldConvex(q + d * t * m.bent.w, m.bent.w, max(lod, 0.3))) * (1.0 - 0.13 * f32(i)));
   }
+  over *= 1.0 - smoothstep(0.6, 1.4, rise);
   let fine = 1.0 - smoothstep(0.5, 1.1, px);
   let line = smoothstep(1.9, 3.8, foldConvex(q, m.bent.w, max(lod, 0.3)));
   let lee = smoothstep(1.9, 3.8, foldConvex(q + d * 0.55 * m.bent.w, m.bent.w, max(lod, 0.3)));
   let uneven = smoothstep(0.2, 0.8, foldNoise(local * 0.55)) * (0.6 + 0.8 * foldNoise(local * 2.1 + vec2f(17.0)));
-  let k = grow * vec3f(smoothstep(0.02, 0.18, over), fine * line * uneven, fine * lee * (1.0 - line) * (0.3 + 0.7 * uneven));
-  let pale = col + (vec3f(1.0) - col) * 0.015 * k.y;
-  return pale * (1.0 + 0.14 * k.y) * (1.0 - 0.3 * k.x) * (1.0 - 0.22 * k.z);
+  let k = grow * vec3f(over * (1.0 - line), fine * line * uneven, fine * lee * (1.0 - line) * (0.3 + 0.7 * uneven));
+  let dye = 0.45 + 0.55 * min(col.r, min(col.g, col.b));
+  let pale = col + (vec3f(1.0) - col) * 0.015 * k.y * dye;
+  return pale * (1.0 + 0.14 * k.y * dye) * (1.0 - 0.3 * k.x) * (1.0 - 0.22 * k.z * dye);
 }
 `;

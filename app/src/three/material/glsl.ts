@@ -302,11 +302,12 @@ const FRAG_SURFACE = /* glsl */ `
       sDiff += sFold;
       pCrack = f.z * pFoldAmt.z;
     }
-    #if defined( P_FOLD_MARKS ) && NUM_DIR_LIGHTS > 0
-      vec3 pFoldMark;
+    #if defined( P_FOLD_MARKS ) && defined( GD_LIT )
+      vec3 pFoldMark = vec3( 0.0 );
+      if ( gdLamps > 0 )
       {
         // the lamp as the sheet sees it: along its mm axes, then turned as the folds are read
-        vec3 L = directionalLights[ 0 ].direction;
+        vec3 L = normalize( ( viewMatrix * vec4( gdPos[ 0 ].xyz - gdW * gdPos[ 0 ].w, 0.0 ) ).xyz );
         vec2 onSheet = mat2( pFoldFrame.z, pFoldFrame.w, - pFoldFrame.w, pFoldFrame.z ) * vec2( dot( L, gX ) / max( length( gX ), 1e-6 ), dot( L, gY ) / max( length( gY ), 1e-6 ) );
         vec2 toL = vec2( onSheet.x, - onSheet.y );
         float across = max( length( toL ), 1e-4 );
@@ -473,7 +474,7 @@ const FRAG_SURFACE = /* glsl */ `
     #else
       col = mix( col, min( col * 1.3 + 0.02, vec3( 1.0 ) ), 0.55 * pCrack );
     #endif
-    #if defined( P_FOLD_MARKS ) && NUM_DIR_LIGHTS > 0
+    #if defined( P_FOLD_MARKS ) && defined( GD_LIT )
       col = foldMarked( col, pFoldMark );
     #endif
   #endif
