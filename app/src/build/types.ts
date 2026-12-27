@@ -77,6 +77,8 @@ export interface PieceSource {
    * (image layers: the same per-layer grain the renderer shades with). Otherwise the cut derives
    * one from paperSeed / seed.
    */
+  /** The cut's hand where it is steadier than the look's (ladder value): a stiff print with a white border (imageSources.ts). */
+  handSkill?: number;
   grainAngle?: number;
   /**
    * A sheet that was folded and opened out again (snowflake/): creases every 30 degrees from (x, y) in mask px, out to

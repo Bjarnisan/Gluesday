@@ -22,25 +22,19 @@ const GLEAM_STREAK = 7.0;     // times what the flame gives a white card
 const GLEAM_HEARTH = 4.0;
 const GLEAM_ROOF = 1700.0;    // mm from the table to the ceiling
 /**
- * The one window a glossy print shows: on the far side of the table, so a camera at the chair finds it and one straight above does not.
- * Its edges are soft and it has two panes: a mirrored window is known by its shape, and one with hard edges lay on the picture like
- * plastic film. Round it a faint glow of the whole far wall, so that black on a print is never pure black. (A print's coat in a
- * photo mirrors 1 to 2 % at these angles: 2.2 here lifts black to a dark grey, and hardly shows on light parts.)
+ * What a glossy print shows: by day the one window on the far side of the table, by night the lamp's shade, so a camera at the chair
+ * finds it and one straight above does not. The print's own curl (surface.ts printBend) puts it on one part of the picture, and its
+ * edges are soft: a mirrored thing with hard edges lay on the picture like plastic film. Outside it nothing, so black stays deep.
+ * (A print's coat mirrors some 4 to 5 %: 6.5 here lifts black to a middle grey where the window is.)
  */
 fn printGleam(d: vec3f) -> vec3f {
   let Lt = scn.lights[0];
-  var tint = vec3f(0.96, 1.0, 1.05); var much = 1.0;
-  if (Lt.p1 != 1.0) {   // (by night: the lamp's own colour on the wall, weaker)
-    let c = scn.lights[0].rad; tint = c / max(max(c.x, max(c.y, c.z)), 1e-3); much = 0.6;
-  }
-  let W = vec3f(-0.10, -0.60, 0.79); let ex = normalize(cross(vec3f(0.0, 0.0, 1.0), W)); let ey = cross(W, ex);
+  let W = vec3f(0.0, -0.60, 0.80); let ex = vec3f(1.0, 0.0, 0.0); let ey = vec3f(0.0, 0.80, 0.60);
   let ahead = dot(d, W); if (ahead <= 0.5) { return vec3f(0.0); }
   let q = vec2f(dot(d, ex), dot(d, ey)) / ahead;
-  // (half as wide as high, the upper part a little brighter)
-  let box = (1.0 - smoothstep(0.09, 0.19, abs(q.x))) * (1.0 - smoothstep(0.16, 0.30, abs(q.y)));
-  let bar = 1.0 - 0.45 * (1.0 - smoothstep(0.004, 0.026, abs(q.x + 0.012)));
-  let wall = 0.1 * smoothstep(0.55, 0.95, ahead);
-  return tint * much * (2.2 * box * bar * (1.0 + 1.2 * q.y) + wall);
+  if (Lt.p1 == 1.0) { return vec3f(0.96, 1.0, 1.05) * 6.5 * (1.0 - smoothstep(0.03, 0.11, abs(q.x))) * (1.0 - smoothstep(0.06, 0.2, abs(q.y))); }
+  let own = scn.lights[0].rad; let warm = own / max(max(own.x, max(own.y, own.z)), 1e-3);
+  return warm * 26.0 * (1.0 - smoothstep(0.02, 0.13, length((q + vec2f(0.08, 0.0)) * vec2f(1.0, 0.75))));
 }
 fn gleamL(o: vec3f, d: vec3f) -> vec3f {
   if (gleam.x + gleam.y + gleam.z <= 0.0 || P.lightCount == 0u || d.z <= 0.0) { return vec3f(0.0); }

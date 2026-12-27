@@ -95,7 +95,7 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
   // look.cut.skill is a LADDER value (model/skill.ts: Daycare 0 .. Master paper artist .75 .. God-like 1), converted
   // once here: r = research index (what the research-calibrated tables take, = ctx.skill), human / physics = the
   // God-like ramps (no mistakes, slightly beyond the tool's physical limits)
-  const sk = skillScales(Number.isFinite(cut.skill) ? cut.skill : 0.5);
+  const sk = skillScales(src.handSkill ?? (Number.isFinite(cut.skill) ? cut.skill : 0.5));
   const ladder = sk.ladder;
   const skill = sk.r;
   const rough = clamp01(Number.isFinite(cut.roughness) ? cut.roughness : 0);

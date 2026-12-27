@@ -187,11 +187,10 @@ export interface SheetLook {
 /** What is left on a stiff print of the slopes of crumpled paper: enough that what it mirrors is not ruled. */
 const STIFF_CRUMPLE = 0.15;
 /**
- * A print's coat in a photo. The lamps and windows of a photo are hundreds of times as bright as the card, so a coat that mirrored them
- * fully showed a hard white patch like plastic film. This one mirrors a fifth of its share straight on and more the flatter one looks
- * along it (the height that sets that, not a real one), and its mirrored shapes have soft edges.
+ * A print's coat in a photo. The coat takes all of the mirrored share (a height near zero): what was left to the broad lobe of the
+ * sheet under it lay over the whole print as an even grey film. What it mirrors, and so where it shines, is one patch (matter/gleam.ts).
  */
-const PRINT_SIGMA_UM = 0.06, PRINT_ALPHA = 0.06;
+const PRINT_SIGMA_UM = 0.001, PRINT_ALPHA = 0.06;
 
 /**
  * The coat of a glossy print by who made it: a clumsy hand's print lies less flat on its glue (what it mirrors wavers more), and has been
@@ -256,7 +255,7 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
       netColor: !(coated && p.coatSigmaUm < 0.3),
       roughness: p.roughness ** 2,
       f0: 0.04 * p.specular,
-      coat: coated ? { sigmaUm: p.coatSigmaUm, alpha: p.coatRoughness ** 2, peelSlope: p.peelSlope, peelTileMm: TOOTH_CELLS * p.peelMm, waveSlope: p.waveSlope, ...(glossy && side === 'front' ? { ...printCoat(p.waveSlope, s.piece!.look.cut.skill, m.seed), ...(o.quality === 'photo' ? { sigmaUm: PRINT_SIGMA_UM, alpha: PRINT_ALPHA, peelSlope: p.peelSlope * 0.2 } : {}) } : {}) } : undefined,
+      coat: coated ? { sigmaUm: p.coatSigmaUm, alpha: p.coatRoughness ** 2, peelSlope: p.peelSlope, peelTileMm: TOOTH_CELLS * p.peelMm, waveSlope: p.waveSlope, ...(glossy && side === 'front' && o.quality === 'photo' ? { ...printCoat(p.waveSlope, s.piece!.look.cut.skill, m.seed), sigmaUm: PRINT_SIGMA_UM, alpha: PRINT_ALPHA, peelSlope: p.peelSlope * 0.2 } : {}) } : undefined,
       flakeMm: p.flakeMm,
       ...(p.flakeMm > 0 ? { metal: GLITTER_METAL } : {}),
       transmit: side === 'wall' || dense ? 0 : o.quality === 'photo' && m.paper.id === 'printer' ? Math.max(p.transmittance, COPY_T) : p.transmittance,

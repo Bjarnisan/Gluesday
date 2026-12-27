@@ -268,6 +268,17 @@ fn gelAt(m: Mat, p: vec3f, uv: vec2f, n: vec3f) -> Gel {
 ${AGE_WGSL}
 /** What the eye or a bounced ray meets at a point: the light laws of the sheet there, and its colour (for the noise filter). */
 struct Look { s: Surf, col: vec3f };
+// The way a print's coat faces, for the one soft shape it mirrors (drawn in matter/). A print is one stiff sheet with a curl of
+// its own, turned a little for each: across the sheet the mirrored direction sweeps, so the shine is one patch on one part of the
+// picture, bent with the sheet and fading out. It goes by the camera and the flat sheet (from straight above: gone), to the sides
+// only a quarter of that, so each print on a card catches it, and it still slides as the camera moves.
+fn printBend(uv: vec2f, seed: f32, waver: f32, nOut: vec3f, wo: vec3f) -> vec3f {
+  let a = 0.9 * (fract(seed * 13.3) - 0.5); let along = vec2f(cos(a), sin(a)); let over = vec2f(-along.y, along.x);
+  let t = dot(uv - 0.5, along) - 0.12 - 0.1 * fract(seed * 29.1) + 0.6 * waver * sin(7.0 * dot(uv, over));
+  let to = normalize(vec3f(-0.25 * wo.x + PRINT_SWEEP * t, -wo.y + PRINT_SWEEP * (dot(uv - 0.5, over) + 0.5 * (fract(seed * 7.7) - 0.5)), wo.z) + vec3f(0.2 * nOut.xy, 0.0));
+  return normalize(wo + to);
+}
+const PRINT_SWEEP = 0.55;
 fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b: u32, dist: f32) -> Look {
   var m = m0;
   var ns = nOut; var side = ng;
@@ -307,8 +318,10 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
       let tP = pTap(p.xy + fract(m.fleck.w * vec2f(3.71, 9.17)) * 53.0, m.coat.w, 1, px); let sP = pSlope(tP);
       // (the slight curl of a photo print, as wide as in the 3D paper mode)
       let wave = pSlope(pTap(p.xy + 31.0, ${TOOTH_CELLS * 18}.0, 1, px)) * m.extra.w * 0.3;
-      // (a glossy print is stiffer than the mesh it is made of: what it mirrors follows its curl, not every small bend)
-      nc = normalize(select(nOut, mix(nOut, vec3f(0.0, 0.0, 1.0), 0.7 * step(0.8, nOut.z)), m.extra.w > 0.0) - vec3f(sP * m.coat.z + q.crumple + wave, 0.0));
+      nc = normalize(nOut - vec3f(sP * m.coat.z + q.crumple + wave, 0.0));
+      // (a glossy print in a photo, told by its all-coat mirror: one stiff sheet, so what it mirrors follows the bend of the whole of it,
+      // not the mesh or the paper's grain)
+      if (m.extra.w > 0.0 && m.coat.x < 0.01 && nOut.z > 0.8) { nc = printBend(uv, m.fleck.w, m.extra.w, nOut, wo); }
       s.ac = sqrt(m.coat.y * m.coat.y + m.coat.z * m.coat.z * pRest(tP, sP));
     }/*!*/
 /*?chips*/    if (m.extra.x > 0.0) {

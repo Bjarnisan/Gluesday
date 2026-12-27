@@ -83,7 +83,8 @@ type LookProps = { project: Pick<Project, 'styleId' | 'pieceDefaults'>; layers: 
  */
 export const lookEqual = (a: LookProps, b: LookProps) => a.project.styleId === b.project.styleId && a.project.pieceDefaults === b.project.pieceDefaults && sameLooks(a.layers, b.layers);
 const CutSectionM = memo(CutSection, lookEqual);
-const PaperSectionM = memo(PaperSection, lookEqual);
+// (the White border slider stands in this section and reads the layer itself, not its look)
+const PaperSectionM = memo(PaperSection, (a, b) => lookEqual(a, b) && a.layers.every((l, i) => (l as { printBorderMm?: number }).printBorderMm === (b.layers[i] as { printBorderMm?: number }).printBorderMm));
 const GlueSectionM = memo(GlueSection, lookEqual);
 
 type KindP<L extends Layer> = { project: Project; layer: L };

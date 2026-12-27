@@ -71,15 +71,20 @@ export async function imageSources(layer: ImageLayer, ctx: SourceContext): Promi
   const ps = !layer.maskAssetId && layer.paintSubject?.of === layer.sourceAssetId && getInkBleed(ctx.look.paper.type) ? layer.paintSubject : null;
   const found = ps ? await getMaskData(ps.mask).catch(() => null) : null;
 
+  // a border shows every waver of the blade: from Weekend crafter up a print with one is cut as a Master paper artist cuts
+  // (a stiff coated sheet does not tear or fray under the scissors)
+  const frame = printFrame(layer, ctx, w, h), skill = ctx.look.cut.skill;
+
   return [
     {
       key: 'main',
+      ...('frame' in frame && skill >= 0.5 && skill < 0.75 ? { handSkill: 0.75 } : {}),
       mask,
       subject: found ? new DeferredMask(w, h, { mask: found, crop }) : undefined,
       originX: -w / 2,
       originY: -h / 2,
       // Draw the WHOLE source image so the margin outside the crop shows real photo content.
-      fill: { kind: 'image', image: bmp, sx: 0, sy: 0, sw: bmp.width, sh: bmp.height, dx: -crop.x * k, dy: -crop.y * k, dw: bmp.width * k, dh: bmp.height * k, ...printFrame(layer, ctx, w, h) },
+      fill: { kind: 'image', image: bmp, sx: 0, sy: 0, sw: bmp.width, sh: bmp.height, dx: -crop.x * k, dy: -crop.y * k, dw: bmp.width * k, dh: bmp.height * k, ...frame },
       look: ctx.look,
       elevationMm: 0,
       // the cut path (and glue / lift) follow the cut seed: "re-cut" gives a new outline

@@ -107,6 +107,7 @@ export interface WireSource {
   seed: number;
   paperSeed?: number;
   layerId?: string;
+  handSkill?: number;
   grainAngle?: number;
   folds?: PieceSource['folds'];
 }
