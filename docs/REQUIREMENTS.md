@@ -4423,6 +4423,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: each approach beside real photos of glue and beside today's glue, at the same size.
 - Evidence so far: none.
 - 25 Dec (status In progress to Partly met, checked in code and git, tests not run): the hot glue gun and flow are in the program (`app/src/glue/hotSim/`, `hotSim/__tests__/hotSim.test.ts`). Missing: the glue stick and white glue studies (`exp/glue-stick`, `exp/glue-wet`) are not merged.
+- 26 Dec: how dried white glue and a stick's swipe look is mended without the studies' code (GLU-176 to 3). The studies' flow itself is still not in the program: the wet study is too slow to run while one draws.
 
 **GLU-156 · Blown glitter moves like glitter in a real breath** — *Partly met* (owner: exp/glitter-blow) · user
 
@@ -12181,6 +12182,25 @@ Carried by: UI-124.
 - In photos; wet glue also in Standard and 3D paper. Only smears squeezed from now on (`laid.gel`); saved cards keep their look, and so does glitter glue round a piece.
 - Weak: the brightest flakes are dimmer than the real ones; wet and dry look much alike; measured on frames of videos, not on sharp photos.
 - Test: `project/__tests__/glueLaidFile.test.ts`, `raytrace/__tests__/fromScene3d.test.ts`.
+
+**GLU-176 · White glue dries to a thin clear film** - *Partly met* (not yet judged) · deduced
+
+- Dried white glue is glassy and flat: no milk in it, the card under it a little deeper in tone, a slightly raised rim that catches the light in a broken thread, a shine that goes with the waves of the card. It is not a pale sticker with a double outline, and not a cloudy white body. God-like leaves an even film with no bubble; lower skill leaves uneven edges and a few bubbles.
+- In Standard, 3D paper and photos. Only smears brushed or squeezed from now on (`laid.film`); saved cards are drawn as before (compared pixel for pixel on the same card: Standard, 3D paper and photo).
+- Weak: in a photo from above on white the brushed film is still found by its outline, which is harder than a real one's, and in the Very best photo the tooth of the card vanishes under the film; on coloured card in 3D paper it is paler than a real film would be. Measured against no photo of dried glue on card: judged by eye from a few real pictures, none of them on flat card under a known lamp. The glue squeezed out round a glued piece is as before.
+- Test: `project/__tests__/glueLaidFile.test.ts`.
+
+**GLU-177 · Brushed white glue lies flat while wet** - *Partly met* (not yet judged) · deduced
+
+- A wide brushed stroke that is still wet is a low flat layer with brush marks, not a fat roll, and leaves no thread like a comet's tail where the brush lifted. A squeezed line stays domed. A few small open bubbles in place of the pimples, many only at Daycare, none at God-like. Where wet glue crosses the edge of a piece it flows over it in a soft rise, a little thinner on top, with no bright bar.
+- Only smears from now on (`laid.film`).
+- Weak: the few bubbles left are so small that they are hardly seen; in a photo a faint soft band still shows where a stroke bends.
+
+**GLU-178 · A dried swipe of the glue stick is hardly seen** - *Partly met* (not yet judged) · deduced
+
+- A thin matt smear: streaks along the way the stick was drawn, ragged sides with skips, a few small crumbs, almost invisible on white card and a faint greyish veil on coloured card. God-like leaves an even band and no crumb.
+- Only swipes from now on (`laid.film`).
+- Weak: there is no "still wet" for the stick; at skilled levels the streaks are still more even than a real stick's.
 
 **CUT-229 · Folded-over slivers lie on the edge the piece ends with** - *Met* · deduced
 

@@ -20,7 +20,7 @@ import { hardSkin, isSoft, softSkin } from './craft';
 import { WOOL_FIBRE, woolHairs, woolMap, woolThickness } from './matter/wool';
 import { cutFilm, flakeSkin, inkFilm, paintedTriangles, type RtFilm } from './films';
 import { paleFibres, sheetMaterials } from './materials';
-import { DRIED, HOT, WET, brushedOut, domed } from './matter/bead';
+import { BRUSHED_WET, DRIED, HOT, WET, brushedOut, domed } from './matter/bead';
 import { creaseTexture } from './matter/crease';
 import { bubbleMesh, threadMesh } from './matter/field';
 import { driedStick } from './matter/stick';
@@ -284,15 +284,17 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
   /** The beads of glue as they dry, and how far they rise over the flat top that things were laid on. */
   const beads = new Map<Solid3D, RtMesh>(), rises: { above: number; rise: Rise }[] = [];
   if (photo) for (const [n, s] of sc.solids.entries()) {
-    const glue = !s.skin && isGlueMesh(s.mesh) ? s.mesh : null, is = glue ? glueMatter(glue.look, s.roughness > DULL_GLUE) : undefined;
-    if (!glue || (is !== 'glue-dry' && is !== 'glue-wet' && is !== 'glue-hot' && is !== 'glue-glitter')) continue;
+    const glue = !s.skin && isGlueMesh(s.mesh) ? s.mesh : null, is = glue ? (glue.film && glue.look === 'pva' ? 'glue-film' as const : glueMatter(glue.look, s.roughness > DULL_GLUE)) : undefined;
+    if (!glue || (is !== 'glue-dry' && is !== 'glue-film' && is !== 'glue-wet' && is !== 'glue-hot' && is !== 'glue-glitter')) continue;
     yield;
     const flat: RtMesh = { positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glueUvs(glue), indices: s.mesh.index, material: 0 };
     const above = s.above ?? 0, over = [...sc.sheets.slice(above).filter((q) => q.kind !== 'film').map((q) => sheetMeshes(q)[1]), ...sc.solids.slice(n + 1).filter((q) => q.kind === 'craft' && q.skin?.part === 'body').map((q): RtMesh => yarns.get(q)?.body ?? { positions: down(q.mesh.position), normals: flat.normals, indices: q.mesh.index, material: 0 })];
     // (poured glitter was laid on it while it was wet and high)
     const strewn = sc.sheets.slice(above).some((q) => q.kind === 'film' && !!q.layerId && !!o.glitter?.has(q.layerId));
     // (hot glue in the glue gun study's shapes has its height already: it is not rounded again, glue/hotSim)
-    const made = pressed(flat, glue.sim ? { ...flat, positions: flat.positions.slice(), normals: flat.normals.slice() } : domed(flat, glue.topCount, is === 'glue-dry' && beside.has(s) ? SEEPED : is === 'glue-dry' ? (strewn ? { ...DRIED, thin: 1 } : DRIED) : is === 'glue-hot' ? HOT : beside.has(s) ? SQUEEZED : WET), glue.topCount, over, !!glue.sim);
+    // (dried white glue's film has its height and its rim already: no dome is made of it)
+    const own = !!glue.sim || is === 'glue-film';
+    const made = pressed(flat, own ? { ...flat, positions: flat.positions.slice(), normals: flat.normals.slice() } : domed(flat, glue.topCount, is === 'glue-dry' && beside.has(s) ? SEEPED : is === 'glue-dry' ? (strewn ? { ...DRIED, thin: 1 } : DRIED) : is === 'glue-hot' ? HOT : beside.has(s) ? SQUEEZED : glue.brushed ? BRUSHED_WET : WET), glue.topCount, over, own);
     beads.set(s, beside.has(s) ? seated(made.bead) : made.bead);
     rises.push({ above, rise: made.rise });
   }
@@ -492,7 +494,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     }
     const glue = isGlueMesh(s.mesh) ? s.mesh : null;
     const base = { transmit: 0, thicknessMm: 0.3, tooth: 0, roughness: glue ? s.roughness ** 2 : Math.max(0.05, s.roughness), f0: ((s.ior - 1) / (s.ior + 1)) ** 2 };
-    materials.push({ ...base, color: v3(s.color), opacity: s.opacity, ...(glue && { ...glueMaterial(glue, v3(s.color), s.opacity, s.roughness), matter: glue.set && glue.look === 'hot' ? (glue.foot === undefined ? 'glue-hot-set' as const : glue.shade ? 'glue-hot-shade' as const : 'glue-hot-foot' as const) : glue.look === 'pva' && beside.has(s) ? 'glue-seep' as const : glueMatter(glue.look, s.roughness > DULL_GLUE) }) });
+    materials.push({ ...base, color: v3(s.color), opacity: s.opacity, ...(glue && { ...glueMaterial(glue, v3(s.color), s.opacity, s.roughness), matter: glue.set && glue.look === 'hot' ? (glue.foot === undefined ? 'glue-hot-set' as const : glue.shade ? 'glue-hot-shade' as const : 'glue-hot-foot' as const) : glue.look === 'pva' && beside.has(s) ? 'glue-seep' as const : glue.film && glue.look === 'pva' ? 'glue-film' as const : glueMatter(glue.look, s.roughness > DULL_GLUE) }) });
     // (what a point of glue needs to know: glueUvs)
     const body: RtMesh = { positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glue ? glueUvs(glue) : undefined, indices: s.mesh.index, material: materials.length - 1 };
     const is = photo && glue ? materials[body.material].matter : undefined, dried = beads.get(s);

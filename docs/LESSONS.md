@@ -266,6 +266,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - A dried glue stick is nearly clear, and mostly seen as shine in low light. (No real picture of it yet.)
 - **Stickers** (27 Dec; one real vinyl figure measured, not sure): the white rim has the same width all round and rounded inner corners, about 1.2 % of the height. A plain offset leaves whiskers standing out as fingers; grow, then shrink, then smooth. No real photo of air under a sticker here.
 - A small bump that is both painted light and lifted counts twice in Standard and reads as a drop of glue: give that view only part of its height.
+- **White glue** (27 Dec; a few real photos, none on flat card under a known lamp): wet glue runs over a paper edge as one soft rise (fairly sure); a bright bar there means the height was added on top of the step. Dried on white card it is nearly unseen but for the rim and the shine (how faint is unsure). A glue stick leaves streaks that turn and vary with the pressure, never ruled lines.
 
 ### 3.6 Thread and wool
 

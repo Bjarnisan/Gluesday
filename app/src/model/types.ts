@@ -495,7 +495,7 @@ export interface GlueLayer extends LayerBase {
    * gel: glitter glue is a clear gel with its flakes in it, wet or dry; absent, wet glitter glue is milky.
    * bridge: a piece laid on glue that runs over edges is pressed onto it there (GLU-168, glue/hotSim/pressOver.ts; only with over).
    */
-  laid?: { v: 1; skill: number; over?: 1; meet?: 1; foot?: 1; shade?: 1; gel?: 1; bridge?: 1 };
+  laid?: { v: 1; skill: number; over?: 1; meet?: 1; foot?: 1; shade?: 1; gel?: 1; bridge?: 1; film?: 1 };
 }
 
 /** One pour (or the blow) of a glitter layer: the recipe, kept for a later replay (not replayed yet). */

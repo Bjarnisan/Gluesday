@@ -83,11 +83,13 @@ function shrink(m: RawMap, ch: number, f: number, w: number, h: number): Float32
 const WET_HEIGHT = 1.7;
 
 /** `mm`: millimetres per layer unit. null when there is no glue with a height in the map. */
-export function heightField(m: RawMap, type: GlueTypeId, mm: number, wet = false): HeightField | null {
+/** `film`: white glue's dried film (GlueLayer.laid.film), whose narrow rim the slumping of a thick body would round away. */
+export function heightField(m: RawMap, type: GlueTypeId, mm: number, wet = false, film = false): HeightField | null {
   const f = Math.max(1, Math.round(NODE_MM / (m.cell * mm)));
   const w = Math.ceil(m.w / f), h = Math.ceil(m.h / f);
   const step = m.cell * f, stepMm = step * mm;
-  const top = glueHeightMm(type) * (wet ? WET_HEIGHT : 1);
+  // (a dried film's thickness is a tenth of a millimetre and its rim is what is seen of it: given its true slope, which the mesh would halve)
+  const top = glueHeightMm(type) * (wet ? WET_HEIGHT : film ? 1.5 : 1);
   const g = shrink(m, 1, f, w, h), z = shrink(m, 2, f, w, h);
   const extra = type === 'hot-glue' ? new Float32Array(w * h) : shrink(m, 3, f, w, h);
   const d = new Float32Array(w * h);
@@ -101,7 +103,7 @@ export function heightField(m: RawMap, type: GlueTypeId, mm: number, wet = false
     // whatever the cells of the map were
     // (wet glue is opaque from the first film on: it ends where the painted one does, at half cover)
     for (let k = 0; k < d.length; k++) d[k] = Math.min(1, Math.max(0, wet ? (g[k] - 0.5) / 0.6 + 0.5 : (z[k] * top + FILM_MM * g[k] - 0.035) / 0.03));
-    const n = Math.max(1, Math.round(2 * (0.2 / stepMm) ** 2));
+    const n = Math.max(1, Math.round(2 * ((film && !wet ? 0.1 : 0.2) / stepMm) ** 2));
     smooth(d, w, h, n);
     // a step blurred by sigma has the slope 1 / (sigma sqrt(2 pi)); n passes: sigma = sqrt(n / 2) nodes
     const k0 = stepMm * Math.sqrt(n / 2) * 2.5;
@@ -120,7 +122,7 @@ export function heightField(m: RawMap, type: GlueTypeId, mm: number, wet = false
   smooth(here, w, h, 6);
   for (let k = 0; k < z.length; k++) if (d[k] <= 0) z[k] += EDGE_SLOPE * d[k] * Math.min(1, high[k] / (here[k] + 1e-3) / 0.25);
   if (!any) return null;
-  smooth(z, w, h, 2);
+  smooth(z, w, h, film && !wet ? 1 : 2);
   return { w, h, x0: m.x0 + 0.5 * step, y0: m.y0 + 0.5 * step, step, d, z, extra };
 }
 
@@ -256,11 +258,11 @@ function trueHeights(f: HeightField, sim: NonNullable<HotMap['sim']>, pxPerMm: n
 export function layerFields(layer: GlueLayer, pxPerMm: number, h: GlueHand): HeightField[] {
   const wet = !!layer.wet;
   return layer.strokes.flatMap((s, i) => {
-    const seed = hashSeed(layer.seed, i), key = [layer.glue, pxPerMm, seed, h.mess, h.skill, wet].join('|');
+    const seed = hashSeed(layer.seed, i), key = [layer.glue, pxPerMm, seed, h.mess, h.skill, wet, layer.laid?.film ?? 0].join('|');
     let hit = strokeFields.get(s);
     if (hit?.key !== key) {
-      const m = buildStrokeMap(layer.glue, s, pxPerMm, seed, h.mess, h.skill, wet);
-      hit = { key, field: m && heightField(m, layer.glue, 1 / pxPerMm, wet) };
+      const m = buildStrokeMap(layer.glue, s, pxPerMm, seed, h.mess, h.skill, wet, !!layer.laid?.film);
+      hit = { key, field: m && heightField(m, layer.glue, 1 / pxPerMm, wet, !!layer.laid?.film && layer.glue === 'pva') };
       strokeFields.set(s, hit);
     }
     return hit.field ? [hit.field] : [];
