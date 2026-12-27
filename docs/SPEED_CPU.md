@@ -120,3 +120,39 @@ Same card, five drags, other work running on the computer: new glue 0.1 to 2.4 s
 settled after 0.1 to 4.4 s (before: 0.5 to 8 s); between pictures 18 ms median, 25 to 34 ms at the 95th percentile, 93 to
 149 ms at most. Longest page stretch from pick-up to settled: 99 to 153 ms per drag, most 50 to 66 ms, so the aim of
 50 ms is not met. The single 818 ms gap of the round before did not come back in 15 drags; its cause is not known.
+
+## Opening a crowded card: working sooner (27 Dec 2026)
+
+The busy card above with crumpled paper, opened from its file with nothing kept, in a window 1440 x 900. Old and new build
+timed one after the other with no other queued job running (one timeline and two click-and-drag runs of each).
+
+What held the page in the old build, after the first picture:
+
+| When | Stretch | What |
+|---|---|---|
+| 1.0 s | 0.17 s | new pieces all uploaded in one frame (most of it their shadow maps) |
+| 1.9 s | 0.48 s | two crumple programs compiled at their first draw, and the wavy outline worked out; the card jumps from flat to crumpled |
+| 3.9 s | 2.6 s | the program for hot glue over paper compiled at its first draw |
+
+| | Old | New |
+|---|---|---|
+| First picture complete | 0.64 s, flat with a straight edge | 0.85 s, with its crumpled outline |
+| Longest page stretch after it | 2.6 to 3.0 s | 0.16 s |
+| Stretches over 0.1 s after it | 4 or 5 | 1 to 3 |
+| A click selects a piece | 1.5 to 1.7 s | 1.8 to 1.9 s |
+| A dragged piece is seen to move | 3.2 to 3.3 s | 3.1 to 3.2 s |
+| All pieces cut | 2.9 s | 2.6 s |
+| Everything final | 12.3 s | 12.0 s |
+
+Done: the engine starts the compiles beside the page as soon as the card is set (until the glue-over program is there
+the screen draws the same beads without its shading; a file waits for it); pieces new to the screen are uploaded a few
+a frame; the outline of a crumpled card is taken from the sheets' rims, which take milliseconds, while the maps that
+give the paper its light are still being baked. The finished picture is the same, byte for byte, as the old build's.
+
+Still so: a click answers about a quarter of a second later than before, because the outline is now worked out before the
+first picture. One frame of new pieces can take 0.16 s. A piece cannot be clicked before it is cut. Hot glue is still
+painted on the page in the first picture (about 0.4 s of it). The paper's light comes at about 2 to 3 s.
+
+**The stretch at pick-up** is the card's own redraw, not the glue: on the first move of a drag 0.1 to 0.13 s goes mostly
+to stamping the mark where the piece was peeled off (`drawCard`, `drawPeels`, `bakePeelMarks`), and later long frames of a
+drag wait inside graphics calls in `drawPiece`.

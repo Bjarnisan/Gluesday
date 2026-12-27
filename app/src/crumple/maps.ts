@@ -26,14 +26,40 @@ export function creaseMap(id: string): CreaseMap | null | undefined {
   return m;
 }
 
+/**
+ * A sheet's rim alone (where the card's outline goes): a few milliseconds' work where the whole map is seconds', so that a card
+ * being opened has its own outline from the first picture and only the paper's light comes later. The same numbers as the map's.
+ */
+const rims = new Map<string, CreaseMap['rim'] | null>(), rimming = new Set<Promise<void>>();
+/** As creaseMap, the rim only: undefined = not there yet, null = this sheet has none (or cannot be read). */
+export function creaseRim(id: string): CreaseMap['rim'] | null | undefined {
+  const m = creaseMap(id);
+  return m === undefined ? rims.get(id) : m?.rim ?? null;
+}
+export async function whenRimsReady(): Promise<void> {
+  await Promise.all(rimming);
+}
+async function rim(id: string, blob: Blob): Promise<void> {
+  const [{ bakeRim }, { decodeSheet }] = await Promise.all([import('./bake'), import('./format')]);
+  const s = decodeSheet(new Uint8Array(await blob.arrayBuffer()));
+  if (ready.has(id)) return;
+  rims.set(id, s.off ? bakeRim(s, s.off) : null);
+  epoch++;
+  listeners.forEach((f) => f());
+}
+
 export function startBake(id: string, blob: Blob): Promise<void> {
   if (ready.has(id)) return Promise.resolve();
   const old = running.get(id);
   if (old) return old;
+  // (a sheet that cannot be read says so below)
+  const early = rim(id, blob).catch(() => {}).finally(() => rimming.delete(early));
+  rimming.add(early);
   const p = bake(blob)
     .catch((e) => (console.warn('creases could not be read', e), null))
     .then((map) => {
       running.delete(id);
+      rims.delete(id);
       ready.set(id, map);
       for (const k of ready.keys()) {
         if (ready.size <= KEEP) break;

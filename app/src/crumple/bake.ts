@@ -145,7 +145,7 @@ export function bakeLines(s: CreaseSheet, pxPerMm: number): { width: number; hei
   return { width: W, height: H, data };
 }
 
-function bakeRim(s: CreaseSheet, off: Float32Array): CreaseRim {
+export function bakeRim(s: CreaseSheet, off: Float32Array): CreaseRim {
   const W = Math.max(2, Math.round(s.w * RIM_PX_PER_MM) + 1), H = Math.max(2, Math.round(s.h * RIM_PX_PER_MM) + 1);
   const X = (i: number) => (s.mat[i * 2] / s.w + 0.5) * (W - 1), Y = (i: number) => (0.5 - s.mat[i * 2 + 1] / s.h) * (H - 1);
   const data = new Float32Array(W * H * 3);

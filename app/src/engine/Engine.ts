@@ -128,6 +128,8 @@ const KEY_INPUT_MS = 500;
 const PAST_BUILD_BYTES = 256e6;
 /** [RV5] Quiet time (ms) after the last frame before the renderer's settled-frame stage runs (Renderer.settle). */
 const SETTLE_MS = 150;
+/** Texels of pieces new to the screen that one frame takes (Engine.bringIn); about 30 ms of work. */
+const BRING_IN_TEXELS = 300_000;
 /** A zoom step so long (ms) after the last one stands alone. */
 const ZOOM_ALONE_MS = 250;
 /** Look animation: re-presents per second = 1000 / this (20 fps). */
@@ -163,6 +165,12 @@ export class Engine {
   private pendingMode: RenderModeId | null = null;
   private modeError: string | null = null;
   private modeToken = 0;
+  /** The mode that draws shares programs with the standard renderer (RenderModeModule.beside): they stay on the way back. */
+  private besideKit = false;
+  /** Modes already made on this context: what they ask the driver for at their first start is answered at once from then on. */
+  private readonly madeOnce = new Set<RenderModeId>();
+  /** A renderer warming up beside the one that draws. */
+  private preparing: { r: EngineRenderer; stop: () => void } | null = null;
   /** While the WebGL context is lost: the mode that drew (or was being loaded) when it went. */
   private lostIn: RenderModeId | null = null;
   private lostAt = -Infinity;
@@ -298,7 +306,7 @@ export class Engine {
       return;
     }
     this.mode = DEFAULT_RENDER_MODE;
-    this.renderer = new Renderer(this.kit, createGluePass(this.kit, () => this.interacting));
+    this.renderer = new Renderer(this.kit, (this.gluePass = createGluePass(this.kit, () => this.interacting)));
     // piece workers load their modules while the shaders compile
     this.builder.warm();
     this.listenPointers();
@@ -321,6 +329,7 @@ export class Engine {
     this.lostAgain = now - this.lostAt < LOST_AGAIN_MS;
     this.lostAt = now;
     this.lostIn = this.pendingMode ?? this.mode;
+    this.madeOnce.clear(); // (a restored context has forgotten what it was asked for)
     this.modeToken++; // (a mode still being loaded would start on a dead context)
     this.pendingMode = null;
     this.fence = null;
@@ -388,9 +397,10 @@ export class Engine {
     for (let t = 0; (this.lostIn || this.gl?.isContextLost?.()) && t < waitMs; t += 100) await new Promise((r) => setTimeout(r, 100));
   }
 
-  private startRenderer(r: EngineRenderer): void {
+  private startRenderer(r: EngineRenderer, warmed = false): void {
     r.deferFullPiece = true;
-    this.startWarmUp(r as WarmableRenderer);
+    if (this.project) this.compileAhead(this.project);
+    if (!warmed) this.startWarmUp(r as WarmableRenderer);
     if (this.capturePrefetch) r.prefetchCapturePrograms();
     if (this.glitterWanted) this.primeGlitter();
     this.requestRender();
@@ -398,8 +408,34 @@ export class Engine {
 
   // ---- render modes ----------------------------------------------------------------------------
 
-  /** Stops and frees the renderer that draws now, with its shader programs; the canvas and its context stay. */
-  private dropRenderer(): void {
+  /** Warms a renderer up while another one draws. Resolves when it can take over, or when it was given up (endPreparing). */
+  private async prepare(r: EngineRenderer, token: number): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | 0 = 0;
+    const stopped = new Promise<void>((stop) => {
+      this.preparing = { r, stop };
+      timer = setTimeout(stop, WARM_TIMEOUT_MS);
+    });
+    r.deferFullPiece = true;
+    const ready = (async () => {
+      await r.warmUp?.();
+      const p = this.project;
+      if (token === this.modeToken && p && r.precompile) await r.precompile(this.renderInput(this.renderOn ? p : workingView(p), this.behindView, this.byLamp, true));
+    })().catch((e) => console.warn('renderer warm-up failed', e));
+    await Promise.race([ready, stopped]);
+    clearTimeout(timer);
+  }
+
+  /** Frees a renderer that was being prepared and will not take over. */
+  private endPreparing(): void {
+    const p = this.preparing;
+    this.preparing = null;
+    p?.stop();
+    p?.r.dispose();
+  }
+
+  /** Stops and frees the renderer that draws now, with its shader programs unless the kit stays; the canvas and its context stay. */
+  private dropRenderer(keepKit = false): void {
+    this.endPreparing();
     if (this.settleTimer) clearTimeout(this.settleTimer);
     this.settleTimer = 0;
     if (this.lookTimer) clearTimeout(this.lookTimer);
@@ -415,15 +451,21 @@ export class Engine {
     this.warming = false;
     this.renderer?.dispose();
     this.renderer = null;
+    this.gluePass = null;
+    this.shown.clear();
+    if (keepKit) return;
     this.kit?.dispose();
     this.kit = null;
   }
 
   private startStandard(): void {
     if (!this.gl) return;
-    this.dropRenderer();
-    this.kit = new GLKit(this.gl);
-    this.renderer = new Renderer(this.kit, createGluePass(this.kit, () => this.interacting));
+    // (not while it warms up: what it waits for would then be made for a renderer that is gone)
+    const keep = this.besideKit && !!this.kit && !this.warming;
+    this.dropRenderer(keep);
+    if (!keep) this.kit = new GLKit(this.gl);
+    this.besideKit = false;
+    this.renderer = new Renderer(this.kit!, (this.gluePass = createGluePass(this.kit!, () => this.interacting)));
     this.mode = DEFAULT_RENDER_MODE;
     this.startRenderer(this.renderer);
     this.emitStatus();
@@ -441,6 +483,7 @@ export class Engine {
    */
   async setRenderMode(id: RenderModeId): Promise<Availability> {
     const token = ++this.modeToken;
+    this.endPreparing();
     this.modeError = null;
     if (!this.canvas || !this.gl) {
       this.pendingMode = id;
@@ -486,21 +529,42 @@ export class Engine {
       console.error(`render mode ${id} failed to load`, e);
       return fail('This renderer could not be loaded.');
     }
+    // A mode that starts while shaders still compile can stop the whole page until they are done (3D paper: three.js asks
+    // the graphics driver for more then, about 2 s here, NFR-096). The renderer that draws now goes on until they are.
+    while (can.ok && !this.madeOnce.has(id) && token === this.modeToken && this.renderer && (this.warming || this.kit?.pendingCount)) {
+      await this.warmPromise;
+      await this.kit?.whenCompiled?.();
+    }
     if (token !== this.modeToken || this.canvas !== canvas) return { ok: false, reason: 'Another renderer was chosen meanwhile.' };
     if (!can.ok) return fail(can.reason);
-    this.dropRenderer();
-    this.kit = new GLKit(gl);
+    // beside: the old renderer draws on while the new one warms up in the same kit, and goes only then
+    const beside = !!mod.beside && !!this.renderer && !!this.kit;
+    if (!beside) {
+      this.dropRenderer();
+      this.kit = new GLKit(gl);
+    }
+    let next: EngineRenderer;
     try {
-      this.renderer = mod.create({ canvas, gl, kit: this.kit, requestRender: () => this.requestRender(), progressChanged: () => this.emitMode(), photo: this.opts.photo });
+      next = mod.create({ canvas, gl, kit: this.kit!, requestRender: () => this.requestRender(), progressChanged: () => this.emitMode(), photo: this.opts.photo });
     } catch (e) {
       console.error(`render mode ${id} failed to start`, e);
-      this.renderer = null;
+      if (!beside) this.renderer = null;
       return fail('This renderer could not start here.');
     }
+    if (beside) {
+      await this.prepare(next, token);
+      // (given up meanwhile: endPreparing has freed it)
+      if (token !== this.modeToken || this.canvas !== canvas) return { ok: false, reason: 'Another renderer was chosen meanwhile.' };
+      this.preparing = null;
+      this.dropRenderer(true);
+    }
+    this.madeOnce.add(id);
+    this.renderer = next;
+    this.besideKit = !!mod.beside;
     this.mode = id;
     this.pendingMode = null;
     if (this.scenePose) this.setScenePose(this.scenePose);
-    this.startRenderer(this.renderer);
+    this.startRenderer(next, beside);
     this.emitStatus();
     this.emitMode();
     return { ok: true };
@@ -609,9 +673,11 @@ export class Engine {
     if (this.gl && this.fence) this.gl.deleteSync(this.fence);
     this.fence = null;
     this.lastFrameZoom = null;
+    this.endPreparing();
     this.renderer?.dispose();
     this.renderer = null;
     this.kit?.dispose();
+    this.madeOnce.clear();
     this.modeToken++;
     this.canvas?.removeEventListener?.('webglcontextlost', this.onContextLost);
     this.canvas?.removeEventListener?.('webglcontextrestored', this.onContextRestored);
@@ -633,7 +699,7 @@ export class Engine {
 
   getStatus(): EngineStatus {
     const b = this.builder.getStatus();
-    return { warming: this.warming, building: b.building + this.ownPending.size, lastBuildMs: b.lastBuildMs, ...(this.renderer?.pieceStandIn?.() ? { finishing: true } : {}) };
+    return { warming: this.warming, building: b.building + this.ownPending.size, lastBuildMs: b.lastBuildMs, ...(this.renderer?.pieceStandIn?.() || this.heldBack || this.gluePass?.compiling?.() ? { finishing: true } : {}) };
   }
 
   onStatus(cb: (s: EngineStatus) => void): () => void {
@@ -680,6 +746,12 @@ export class Engine {
     let warm: Promise<void>;
     try {
       warm = Promise.resolve(r.warmUp());
+      // (what only this card asks for: the renderer is shown the card while nothing is drawn yet)
+      if (r.precompile)
+        warm = warm.then(() => {
+          const p = this.project;
+          return token === this.warmToken && p ? r.precompile!(this.renderInput(this.renderOn ? p : workingView(p), this.behindView, this.byLamp, true)) : undefined;
+        });
     } catch (e) {
       warm = Promise.reject(e);
     }
@@ -761,7 +833,9 @@ export class Engine {
 
   setProject(p: Project): void {
     if (p === this.project) return;
+    if (p.id !== this.project?.id) this.shown.clear();
     this.project = p;
+    this.compileAhead(p);
     const behind = extraLayers(p);
     const ids = new Set([...p.layers, ...behind].map((l) => l.id));
     this.builder.prune(ids);
@@ -782,6 +856,41 @@ export class Engine {
       }, () => {});
     }
     this.requestRender();
+  }
+
+  /**
+   * The shader programs a card will need once its crease maps and its settled hot glue have come: compiled beside the page as
+   * soon as the card is set, or the first frame that needs one holds the page until it is there (0.1 to 3 s).
+   */
+  private compileAhead(p: Project): void {
+    if (p.crease) void this.renderer?.creasesSoon?.()?.catch(() => {});
+    if (p.layers.some((l) => l.kind === 'glue' && l.glue === 'hot-glue' && l.laid?.over)) this.gluePass?.prepareOver?.('hot-glue');
+  }
+
+  /** The standard renderer's glue pass (compileAhead asks it). */
+  private gluePass: ReturnType<typeof createGluePass> | null = null;
+  /** Layers whose pieces have been on screen, and whether some still wait for their turn (bringIn). */
+  private readonly shown = new Set<string>();
+  private heldBack = false;
+
+  /**
+   * Layers that come on screen for the first time go to the graphics card a few in each frame, the lowest first: a card whose
+   * pieces are all cut at once held the page for a sixth of a second in one frame. Screen only; a file always has them all.
+   */
+  private bringIn(input: RenderInput): void {
+    let room = BRING_IN_TEXELS;
+    this.heldBack = false;
+    input.layers = input.layers.map((rl) => {
+      const pieces = rl.built?.pieces;
+      if (!pieces?.length || this.shown.has(rl.layer.id)) return rl;
+      if (room <= 0) {
+        this.heldBack = true;
+        return { ...rl, built: null };
+      }
+      for (const q of pieces) room -= q.width * q.height;
+      this.shown.add(rl.layer.id);
+      return rl;
+    });
   }
 
   getProject(): Project | null {
@@ -1158,6 +1267,8 @@ export class Engine {
     this.view.dpr = dpr;
     // render view off: the working view (same layers and builds, plain work light, Clean capture, no table)
     const input = this.renderInput(this.renderOn ? this.project : workingView(this.project), this.behindView, this.byLamp, true);
+    this.bringIn(input);
+    if (this.heldBack) this.requestRender();
     // [W2] did the GPU finish the last frame before this one started? (a fence, never waited for)
     const gl = this.gl;
     if (gl && this.fence) {
@@ -1267,7 +1378,7 @@ export class Engine {
       this.lookTimer = 0;
       const r = this.renderer;
       const project = this.project;
-      if (!r || !project || !this.lastResult || this.raf || this.interacting || this.warming) return;
+      if (!r || !project || !this.lastResult || this.raf || this.interacting || this.warming || this.heldBack) return;
       const next = this.renderInput(this.renderOn ? project : workingView(project), this.behindView, this.byLamp, true);
       try {
         r.present(this.lastResult, this.view, next);

@@ -127,6 +127,11 @@ export class GLKit {
     return promise;
   }
 
+  /** Resolves once nothing compiles any more (or the kit is disposed), without blocking. */
+  async whenCompiled(): Promise<void> {
+    while (this.pending.size && !this.disposed) await new Promise((r) => setTimeout(r, 16));
+  }
+
   private schedulePoll(): void {
     if (this.pollTimer || this.pending.size === 0) return;
     this.pollTimer = setTimeout(() => {
