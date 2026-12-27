@@ -1051,7 +1051,7 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     // (the same shapes on the same glue: the same map, made before)
     // (a photo's pressed map is not kept: the pieces on it are not in this key; one from the background is told apart
     // by the pressed shape it was made with)
-    madeKey = pending || late || (pressNew && !look.pressed) ? '' : `${todayKey}|${meets ? meetKey(meets) : ''}|${look.sim}|${look.pressed ? `on${shapeId(look.pressed.part.shape)}|${foot ? meetKey(foot) : ''}` : parts.map((p) => shapeId(p.shape)).join(',')}`;
+    madeKey = pending || (pressNew && !look.pressed) ? '' : `${todayKey}|${meets ? meetKey(meets) : ''}|${foot ? meetKey(foot) : ''}|${look.sim}|${late ? 'late' : ''}|${look.pressed ? `on${shapeId(look.pressed.part.shape)}` : parts.map((p) => shapeId(p.shape)).join(',')}`;
     const hit = madeKey ? made.get(madeKey) : undefined;
     if (hit) return hit;
     // (a shape that has not come yet: today's simple glue is shown for the whole map until it has)
