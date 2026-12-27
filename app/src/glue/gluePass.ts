@@ -192,6 +192,9 @@ export type GluePass = GluePassApi & {
   warmUp(): Promise<void>;
   /** Compiles and primes the glitter program once (glitter-startup-cost); the same promise on every later call. */
   primeGlitter(): Promise<void>;
+  /** Compiles beside the page what hot glue over other things needs; compiling() is true until it is there. */
+  prepareOver(type: GlueTypeId): void;
+  compiling(): boolean;
   drawGlitterLayer?(ctx: PassContext, layer: GlitterLayer, rl: RenderLayer): void;
 };
 
@@ -563,8 +566,10 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     const glit = glitterColorFor(o.glitSeed ?? o.seed);
     const gc = hexToRgb(glit.c);
     const surface = glueSurface(type, o.wet);
-    const p = o.steps
-      ? timed(`program glue-surface-${tid}-over`, () => kit.program(`glue-surface-${tid}-over`, GLUE_VS, glueFS(tid).replace('\n', '\n#define HG_OVER\n')))
+    // (while that program is on its way the screen draws the same glue without the shading of one bead over another; a file waits)
+    const over = !!o.steps && (!overComing.has(tid) || hotSimSyncing());
+    const p = over
+      ? timed(`program glue-surface-${tid}-over`, () => kit.program(...(overProgram(tid).slice(0, 3) as [string, string, string])))
       : timed(`program glue-surface-${tid}`, () => kit.program(`glue-surface-${tid}`, GLUE_VS, glueFS(tid)));
     p.use()
       .mat3('u_view', ctx.view)
@@ -893,6 +898,10 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
    * pixel shader for a render-target layout lazily at the first draw, which otherwise stalls the
    * first real frame that shows glue or tape.
    */
+  /** Glue types whose program for glue over other things is being compiled beside the page (prepareOver). */
+  const overComing = new Set<number>();
+  const overProgram = (tid: number): [string, string, string, 2] => [`glue-surface-${tid}-over`, GLUE_VS, glueFS(tid).replace('\n', '\n#define HG_OVER\n'), 2];
+
   async function prime(list: [string, string, string, 1 | 2][]): Promise<void> {
     if (gl.isContextLost()) return;
     const cf = kit.colorBufferFloat
@@ -941,6 +950,28 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
   let tapeLight: TapeLight | null = null;
 
   return {
+    /**
+     * A card with hot glue is being shown: the program for glue over other things is compiled beside the page now, not at the
+     * first draw that needs it (it held the page for 2 to 3 s there). Draws do without it until it is there.
+     */
+    prepareOver(type: GlueTypeId): void {
+      const tid = GLUE_TYPE_ID[type];
+      const k = kit as GLKit & { programAsync?: GLKit['programAsync'] };
+      if (!tid || typeof k.programAsync !== 'function') return;
+      const entry = overProgram(tid);
+      if (overComing.has(tid) || kit.isReady(entry[0], entry[1], entry[2])) return;
+      overComing.add(tid);
+      void k
+        .programAsync(entry[0], entry[1], entry[2])
+        .then(() => prime([entry]))
+        .catch((e: unknown) => console.error(`[glue] ${e instanceof Error ? e.message.split('\n')[0] : e}`))
+        .finally(() => {
+          overComing.delete(tid);
+          hotArrived();
+        });
+    },
+    compiling: (): boolean => overComing.size > 0,
+
     primeGlitter(): Promise<void> {
       if (glitterPrimed) return glitterPrimed;
       const entry = glitterProgramEntry();

@@ -128,6 +128,8 @@ const KEY_INPUT_MS = 500;
 const PAST_BUILD_BYTES = 256e6;
 /** [RV5] Quiet time (ms) after the last frame before the renderer's settled-frame stage runs (Renderer.settle). */
 const SETTLE_MS = 150;
+/** Texels of pieces new to the screen that one frame takes (Engine.bringIn); about 30 ms of work. */
+const BRING_IN_TEXELS = 500_000;
 /** A zoom step so long (ms) after the last one stands alone. */
 const ZOOM_ALONE_MS = 250;
 /** Look animation: re-presents per second = 1000 / this (20 fps). */
@@ -298,7 +300,7 @@ export class Engine {
       return;
     }
     this.mode = DEFAULT_RENDER_MODE;
-    this.renderer = new Renderer(this.kit, createGluePass(this.kit, () => this.interacting));
+    this.renderer = new Renderer(this.kit, (this.gluePass = createGluePass(this.kit, () => this.interacting)));
     // piece workers load their modules while the shaders compile
     this.builder.warm();
     this.listenPointers();
@@ -390,6 +392,7 @@ export class Engine {
 
   private startRenderer(r: EngineRenderer): void {
     r.deferFullPiece = true;
+    if (this.project) this.compileAhead(this.project);
     this.startWarmUp(r as WarmableRenderer);
     if (this.capturePrefetch) r.prefetchCapturePrograms();
     if (this.glitterWanted) this.primeGlitter();
@@ -415,6 +418,8 @@ export class Engine {
     this.warming = false;
     this.renderer?.dispose();
     this.renderer = null;
+    this.gluePass = null;
+    this.shown.clear();
     this.kit?.dispose();
     this.kit = null;
   }
@@ -423,7 +428,7 @@ export class Engine {
     if (!this.gl) return;
     this.dropRenderer();
     this.kit = new GLKit(this.gl);
-    this.renderer = new Renderer(this.kit, createGluePass(this.kit, () => this.interacting));
+    this.renderer = new Renderer(this.kit, (this.gluePass = createGluePass(this.kit, () => this.interacting)));
     this.mode = DEFAULT_RENDER_MODE;
     this.startRenderer(this.renderer);
     this.emitStatus();
@@ -633,7 +638,7 @@ export class Engine {
 
   getStatus(): EngineStatus {
     const b = this.builder.getStatus();
-    return { warming: this.warming, building: b.building + this.ownPending.size, lastBuildMs: b.lastBuildMs, ...(this.renderer?.pieceStandIn?.() ? { finishing: true } : {}) };
+    return { warming: this.warming, building: b.building + this.ownPending.size, lastBuildMs: b.lastBuildMs, ...(this.renderer?.pieceStandIn?.() || this.heldBack || this.gluePass?.compiling() ? { finishing: true } : {}) };
   }
 
   onStatus(cb: (s: EngineStatus) => void): () => void {
@@ -761,7 +766,9 @@ export class Engine {
 
   setProject(p: Project): void {
     if (p === this.project) return;
+    if (p.id !== this.project?.id) this.shown.clear();
     this.project = p;
+    this.compileAhead(p);
     const behind = extraLayers(p);
     const ids = new Set([...p.layers, ...behind].map((l) => l.id));
     this.builder.prune(ids);
@@ -782,6 +789,41 @@ export class Engine {
       }, () => {});
     }
     this.requestRender();
+  }
+
+  /**
+   * The shader programs a card will need once its crease maps and its settled hot glue have come: compiled beside the page as
+   * soon as the card is set, or the first frame that needs one holds the page until it is there (0.1 to 3 s).
+   */
+  private compileAhead(p: Project): void {
+    if (p.crease) void this.renderer?.creasesSoon?.()?.catch(() => {});
+    if (p.layers.some((l) => l.kind === 'glue' && l.glue === 'hot-glue' && l.laid?.over)) this.gluePass?.prepareOver('hot-glue');
+  }
+
+  /** The standard renderer's glue pass (compileAhead asks it). */
+  private gluePass: ReturnType<typeof createGluePass> | null = null;
+  /** Layers whose pieces have been on screen, and whether some still wait for their turn (bringIn). */
+  private readonly shown = new Set<string>();
+  private heldBack = false;
+
+  /**
+   * Layers that come on screen for the first time go to the graphics card a few in each frame, the lowest first: a card whose
+   * pieces are all cut at once held the page for a sixth of a second in one frame. Screen only; a file always has them all.
+   */
+  private bringIn(input: RenderInput): void {
+    let room = BRING_IN_TEXELS;
+    this.heldBack = false;
+    input.layers = input.layers.map((rl) => {
+      const pieces = rl.built?.pieces;
+      if (!pieces?.length || this.shown.has(rl.layer.id)) return rl;
+      if (room <= 0) {
+        this.heldBack = true;
+        return { ...rl, built: null };
+      }
+      for (const q of pieces) room -= q.width * q.height;
+      this.shown.add(rl.layer.id);
+      return rl;
+    });
   }
 
   getProject(): Project | null {
@@ -1158,6 +1200,8 @@ export class Engine {
     this.view.dpr = dpr;
     // render view off: the working view (same layers and builds, plain work light, Clean capture, no table)
     const input = this.renderInput(this.renderOn ? this.project : workingView(this.project), this.behindView, this.byLamp, true);
+    this.bringIn(input);
+    if (this.heldBack) this.requestRender();
     // [W2] did the GPU finish the last frame before this one started? (a fence, never waited for)
     const gl = this.gl;
     if (gl && this.fence) {
@@ -1267,7 +1311,7 @@ export class Engine {
       this.lookTimer = 0;
       const r = this.renderer;
       const project = this.project;
-      if (!r || !project || !this.lastResult || this.raf || this.interacting || this.warming) return;
+      if (!r || !project || !this.lastResult || this.raf || this.interacting || this.warming || this.heldBack) return;
       const next = this.renderInput(this.renderOn ? project : workingView(project), this.behindView, this.byLamp, true);
       try {
         r.present(this.lastResult, this.view, next);
