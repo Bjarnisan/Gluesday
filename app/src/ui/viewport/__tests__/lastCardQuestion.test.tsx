@@ -44,7 +44,7 @@ it('asks the helper for nothing until it has been on the screen, then for the li
   await askAboutLastCard();
   expect(h.calls).toEqual([]);
   await dom.mount(<LastCardQuestion />);
-  expect(text()).toBe('Open your last card? | Trees | Open it | Start something new');
+  expect(text()).toBe('Open your last card? | Trees | Open it | Start something new | My cards');
   expect(h.calls).toEqual([]);
   await frame(); // (the frame it is drawn in)
   expect(h.calls).toEqual([]);

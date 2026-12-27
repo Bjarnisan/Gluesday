@@ -145,6 +145,18 @@ describe('when it is asked', () => {
     expect(s.ask()).toBeNull();
   });
 
+  it('looking through all the cards leaves the question; beginning something else ends it', async () => {
+    remember(SAVED);
+    const s = await start();
+    await s.askAboutLastCard();
+    s.useStore.getState().openDialog('open-project');
+    expect(s.ask()).not.toBeNull();
+    s.useStore.getState().closeDialog();
+    expect(s.ask()).not.toBeNull();
+    s.useStore.getState().openDialog('export');
+    expect(s.ask()).toBeNull();
+  });
+
   it('never after the crash note or unsaved work, and not when nobody can tell in time', async () => {
     remember(SAVED);
     const s = await start();

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { checkLastCard, openLastCard, startNew, useLastCard } from '../../project/lastCardQuestion';
 import type { LastCard } from '../../project/lastCard';
+import { useStore } from '../../state/store';
 import { Button, CutoutTitle, Panel } from '../kit';
 import { timeAgo } from '../project/overlays';
 
@@ -56,6 +57,7 @@ export function LastCardQuestion() {
               {file ? 'Choose the file…' : opening ? 'Opening…' : 'Open it'}
             </Button>
             <Button onClick={startNew}>Start something new</Button>
+            <Button onClick={() => useStore.getState().openDialog('open-project')}>My cards</Button>
           </div>
           <p className="vp-last-helper">
             {ask.helper && <>The AI helper stopped unexpectedly last time. <button type="button" onClick={ask.helper.view}>View its log</button></>}

@@ -99,6 +99,7 @@ function AskStart() {
           {choice('quick', T.askQuick, T.askQuickAbout, <>{img('birthday', 'weekend')}</>)}
           {choice('full', T.askFull, T.askFullAbout, <>{img('wedding', 'god')}{img('christmas', 'master')}{img('new-baby', 'daycare')}</>)}
         </div>
+        {last && <p className="q-under"><Link onClick={() => useStore.getState().openDialog('open-project')}>{T.askCards}</Link></p>}
         <p className="q-under">{T.askLater}</p>
       </main>
     </div>

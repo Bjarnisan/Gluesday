@@ -107,7 +107,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'newphoto', label: 'New card from my own photo…', icon: 'image', action: () => void startCardFromPhoto(), hint: 'A new card the shape of your photo, with the photo printed on it. You can crop it.' },
         { id: 'photoparts', label: 'Make a card from a photo…', icon: 'scissors', action: () => void startPhotoParts(), hint: 'The best parts of your photo are found for you, cut out and glued back on it. You choose how many' },
         { id: 'drawing', label: 'Turn a drawing into paper…', icon: 'scissors', action: () => void startDrawing(), hint: 'A photo or scan of a drawing becomes paper pieces on this card' },
-        { id: 'open', label: 'Open…', icon: 'open', accel: 'Ctrl+O', action: A.openProjectDialog, hint: 'Open a card saved in the projects folder' },
+        { id: 'open', label: 'My cards…', icon: 'open', accel: 'Ctrl+O', action: A.openProjectDialog, hint: 'All the cards you have saved, with pictures. Pick one to open it' },
         { id: 'sep1', label: '', separator: true },
         { id: 'save', label: 'Save', icon: 'save', accel: 'Ctrl+S', action: () => void A.save(), hint: 'Your own card, with everything: all photos, the mood board and the undo history' },
         { id: 'saveas', label: 'Save as…', icon: 'duplicate', accel: 'Ctrl+Shift+S', action: A.saveAs },

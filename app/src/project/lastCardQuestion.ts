@@ -52,7 +52,8 @@ export const useLastCard = create<LastCardState>(() => ({
 }));
 
 const first = useStore.getState();
-const begun = (s: AppState): boolean => s.project !== first.project || s.loaded.seq !== first.loaded.seq || !!s.ui.dialog || (s.ui.tool !== 'select' && s.ui.tool !== 'pan');
+/** (looking through all the cards is not yet beginning something: closed again, the question is still there) */
+const begun = (s: AppState): boolean => s.project !== first.project || s.loaded.seq !== first.loaded.seq || (!!s.ui.dialog && !(s.ui.dialog === 'open-project' && useLastCard.getState().ask)) || (s.ui.tool !== 'select' && s.ui.tool !== 'pan');
 
 function end(seen: boolean, answered = false): void {
   const { ask, waiting } = useLastCard.getState();

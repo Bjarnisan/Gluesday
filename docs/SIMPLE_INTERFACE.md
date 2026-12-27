@@ -181,7 +181,7 @@ Counting rule: panels count `Setting`s with `data-level="simple"` (the chips, se
 - **Dialogs (every interactive element at once, including X and chips).**
   - New card 7: name, size, style, Save it first when unsaved, Cancel, Start cutting, X. `all`: "Also switch the app look".
   - About 3: X, Let's cut, one chip (the six less-used keyboard rows). `all`: Reference library button (Help menu and the Refs tab still open it).
-  - Open a card 6: X, Open file, saved cards, Find a card (over 6 cards), Restore, Discard. `all`: Save current card, Refresh, per-card Delete.
+  - My cards 6: X, Open file, saved cards, Find a card (over 6 cards), Restore, Discard. `all`: Save current card, Refresh, per-card Delete.
   - AI server 4: X, Check again, Done, the closed "Details for helpers" fold (already a fold, so no chip in front of it).
   - Export 7: X, file name, Format, JPEG quality (when JPEG), Export, Cancel or Done, one chip (Size 1x or 2x). Recap line: "Made on 2x, JPEG 85%".
   - Make a picture with AI 9: X, What should it make, Ideas, Style, Make, one chip (Ready to cut out, Shape, Fast or Best, How many, Things to avoid), results Cut out, Card background, keep for later. `all`: Seed, Roll, New seed every time, full prompt readout, the seed link and the preview flip. Recap line: "Cut-out ready, Square, Fast, 1 picture".
