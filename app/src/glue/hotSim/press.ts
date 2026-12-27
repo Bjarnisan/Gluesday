@@ -132,15 +132,27 @@ export function pressPiece(w: number, h: number, cell: number, thick: Float32Arr
   const P = [new Float32Array(n), new Float32Array(n), new Float32Array(n), new Float32Array(n)];
   const src = new Float32Array(n), diag = new Float32Array(n), cE = new Float32Array(n), cS = new Float32Array(n);
   const r = new Float32Array(n), zv = new Float32Array(n), d = new Float32Array(n), q = new Float32Array(n);
-  const A = (p: Float32Array, out: Float32Array): void => {
+  // the cells the plate touches, in order, and which of their four neighbours it touches too (bits: left, right, up, down):
+  // the solver goes through these alone, many times over
+  const touching = new Int32Array(n), near4 = new Uint8Array(n);
+  let touched = 0;
+  const gather = (): void => {
+    touched = 0;
     for (let k = 0; k < n; k++) {
       if (!full[k]) continue;
       const i = k % w;
+      near4[k] = (i > 0 && full[k - 1] ? 1 : 0) | (i < w - 1 && full[k + 1] ? 2 : 0) | (k >= w && full[k - w] ? 4 : 0) | (k < n - w && full[k + w] ? 8 : 0);
+      touching[touched++] = k;
+    }
+  };
+  const A = (p: Float32Array, out: Float32Array): void => {
+    for (let t = 0; t < touched; t++) {
+      const k = touching[t], near = near4[k];
       let s = diag[k] * p[k];
-      if (i > 0 && full[k - 1]) s -= cE[k - 1] * p[k - 1];
-      if (i < w - 1 && full[k + 1]) s -= cE[k] * p[k + 1];
-      if (k >= w && full[k - w]) s -= cS[k - w] * p[k - w];
-      if (k < n - w && full[k + w]) s -= cS[k] * p[k + w];
+      if (near & 1) s -= cE[k - 1] * p[k - 1];
+      if (near & 2) s -= cE[k] * p[k + 1];
+      if (near & 4) s -= cS[k - w] * p[k - w];
+      if (near & 8) s -= cS[k] * p[k + w];
       out[k] = s;
     }
   };
@@ -156,17 +168,17 @@ export function pressPiece(w: number, h: number, cell: number, thick: Float32Arr
     for (let it = 0; it < its && rz > 1e-12 * b2; it++) {
       A(d, q);
       let dq = 0;
-      for (let k = 0; k < n; k++) if (full[k]) dq += d[k] * q[k];
+      for (let t = 0; t < touched; t++) { const k = touching[t]; dq += d[k] * q[k]; }
       if (!(dq > 0)) break;
       const a = rz / dq;
       let rz2 = 0;
-      for (let k = 0; k < n; k++) {
-        if (!full[k]) continue;
+      for (let t = 0; t < touched; t++) {
+        const k = touching[t];
         p[k] += a * d[k]; r[k] -= a * q[k]; zv[k] = r[k] / diag[k]; rz2 += r[k] * zv[k];
       }
       const b = rz2 / rz;
       rz = rz2;
-      for (let k = 0; k < n; k++) if (full[k]) d[k] = zv[k] + b * d[k];
+      for (let t = 0; t < touched; t++) { const k = touching[t]; d[k] = zv[k] + b * d[k]; }
     }
   };
   /** Squeezed-out glue stands no steeper than SLOPE, and comes over the edge where its roll is higher than the piece. */
@@ -243,6 +255,7 @@ export function pressPiece(w: number, h: number, cell: number, thick: Float32Arr
     }
     const dtGuess = 0.01;
     if (any) {
+      gather();
       for (let s = 0; s < 4; s++) {
         if (s === 0 && !(excess > 0)) { P[0].fill(0); continue; }
         for (let k = 0; k < n; k++) src[k] = !full[k] ? 0 : s === 0 ? (Math.max(0, v[k] - gap[k]) / dtGuess) * a2 : s === 1 ? a2 : s === 2 ? X[k] * a2 : Y[k] * a2;

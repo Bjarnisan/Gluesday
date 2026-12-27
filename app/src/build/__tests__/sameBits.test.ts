@@ -7,6 +7,7 @@ import { cutPiece } from '../../cut';
 import { circleRing, lookFor, maskFromRings, source, starRing, TOOLS, treeRing, MM } from '../../cut/__tests__/fixtures';
 import { meetAt, type Meet, type MeetOn } from '../../glue/hotSim/meet';
 import { groundOf } from '../../glue/hotSim/over';
+import { pressPiece } from '../../glue/hotSim/press';
 import type { GlueTypeId } from '../../model/types';
 import { mulberry32 } from '../../util/random';
 import { rasterizePiece } from '../rasterize';
@@ -116,6 +117,27 @@ describe('the ground the pieces make under glue', () => {
     }
     expect(await h.digest()).toMatchInlineSnapshot(`"a2381b826ba5915f7240"`);
   });
+});
+
+describe('a piece pressed onto hot glue', () => {
+  it('leaves the glue bit for bit as it did', async () => {
+    const rnd = mulberry32(3);
+    const h = hasher();
+    for (let round = 0; round < 6; round++) {
+      const w = 40 + Math.floor(rnd() * 50), ht = 30 + Math.floor(rnd() * 40), n = w * ht;
+      const thick = new Float32Array(n), under = new Uint8Array(n);
+      for (let j = Math.floor(ht * 0.15); j < ht * 0.85; j++) for (let i = Math.floor(w * 0.15); i < w * 0.85; i++) under[j * w + i] = 1;
+      for (let b = 0; b < 6; b++) {
+        const cx = rnd() * w, cy = rnd() * ht, R = 3 + rnd() * 10, tall = 0.3 + rnd() * 2;
+        for (let j = 0; j < ht; j++) for (let i = 0; i < w; i++) { const r = Math.hypot(i - cx, j - cy) / R; if (r < 1) thick[j * w + i] += tall * (1 - r * r); }
+      }
+      const out = pressPiece(w, ht, 0.5, thick, under, { pressing: rnd(), skill: rnd(), seed: round, paperMm: 0.3 });
+      h.update(new Uint8Array(out.thick.buffer));
+      h.update(new Uint8Array(out.over.buffer));
+      h.update(JSON.stringify([out.plate, out.gapLow, out.gapHigh, out.volumeOut, out.squeezed, out.onTop, out.force, out.steps]));
+    }
+    expect(await h.digest()).toMatchInlineSnapshot(`"fc762121f6a0dbc80874"`);
+  }, 300_000);
 });
 
 describe('cut and glue stay bit for bit', () => {
