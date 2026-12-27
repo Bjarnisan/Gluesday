@@ -479,7 +479,7 @@ export const BODY_STEP = /* wgsl */ `
       }
 `;
 /** In main(), before the next ray starts: light stopped between the fibres is scattered once more there. */
-export const BODY_BOUNCE = /* wgsl */ `      gleam = min(vec3f(1.0), gMirror / max(f, vec3f(1e-9))); gleamRoof = select(1.0, 0.1, skinHit == 2u); gleamWave = skinHit == 0u && s.m < 0.5;
+export const BODY_BOUNCE = /* wgsl */ `      gleam = min(vec3f(1.0), gMirror / max(f, vec3f(1e-9))); gleamRoof = select(1.0, 0.1, skinHit == 2u); gleamWave = skinHit == 0u && s.m < 0.5; gleamPrint = skinHit == 0u && m.paper > 0.5 && m.extra.w > 0.0;
       if (!fibresLet(p, wi, ng)) {
         thr *= max(col, vec3f(0.02)); wi = cosineDir(rand2(), ng); mirrored = vec3f(0.0); gleam = vec3f(0.0);
       } else { thr *= lensed; }

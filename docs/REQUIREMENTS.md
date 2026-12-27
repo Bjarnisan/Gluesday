@@ -3146,6 +3146,17 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: Same paper type at Daycare vs Master: visible formation, flatness and colour differences.
 - Evidence: Wired 22 Dec through `applyMaterials` (SKL-46): thickness, wrinkle and curl, ageing, show-through and evenness follow skill inside the chosen paper type. Missing: coating and gloss evenness, specks, squareness of stock edges.
 
+**PAP-074 · A print on glossy photo paper reads as one in a photo** — *Partly met* (not yet judged) · user (task, 26 Dec)
+
+- In a photo the clear coat shows one soft-edged patch of window or lamp on part of the print, which follows the sheet's curl and moves with the camera, gone from straight above; outside it the print's blacks stay deep. The sheet takes no creases or dents of its own (unless Wrinkles is turned up). At Daycare and Kindergarten a finger mark now and then, seen in the shine only.
+- Check: the card with the cat on glossy, matte and printer paper side by side, photographed From above, On the table and Close up, by day and by lamp.
+- Evidence: `raytrace/matter/gleam.ts` printGleam, `raytrace/surface.ts` printBend, `raytrace/materials.ts` printCoat; test `build/__tests__/printBorder.test.ts`. Photos only: saved pictures, Ray traced, Standard and 3D paper show no new shine. Weak at normal picture size on the table, more so by lamp; clear in a near picture. The finger mark not seen in a picture yet. Real prints looked at: three photos, by eye.
+
+**PAP-075 · White border on a print** — *Met* (not yet judged) · user (task, 26 Dec)
+
+- A picture piece on photo paper has a White border slider (0 to 6 mm, off at first): smooth white of the same sheet and shine, cut clean from Weekend crafter up. The border belongs to the rectangle of the print, so a piece cut to another shape keeps only what the cut leaves of it.
+- Evidence: `build/printBorder.ts`; tests `build/__tests__/printBorder.test.ts`, `project/__tests__/zip.test.ts`; slider, undo and redo clicked in the running program. A card saved before has no border.
+
 **PAP-45 · Print quality depends on skill** — *Partly met* · user
 
 - Print quality depends on skill.
@@ -12483,7 +12494,7 @@ crumpled outline, a click selects at 1.8 to 1.9 s, a drag is seen at 3.1 to 3.2 
 0.16 s (was 2.6 to 3.0 s), finished picture byte-equal to before. Not met: 0.1 s as the longest stretch, and 3 s for the drag.
 Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
-**NFR-NEW-1 - The program is there quickly after a double click** - *Partly met* (owner: "I want huge improvements to startup time. Well under a second is the goal.") - stated
+**NFR-176 - The program is there quickly after a double click** - *Partly met* (owner: "I want huge improvements to startup time. Well under a second is the goal.") - stated
 
 - With the helper not running, the window opens as soon as the helper has its port; Python's heavy parts, the AI models and the check of the models come after the window. The AI part gets ready only after the first picture of the card, below the usual priority; an AI request goes before it.
 - Measured 27 Dec on the PC with the RTX 3080 (own copies, old and new in turn, a busy computer), helper not running. Window: 10.6 to 13.0 s before, 0.7 to 0.9 s now. Card seen: 23.3 to 27.5 s before (4 starts), 12.0 to 13.7 s now (4 starts). AI ready: 23.3 to 27.6 s before, 27.1 to 29.0 s now, so a little later. An AI request made as soon as the helper answers has its answer 13.4 s after the double click (16.0 and 21.8 s before), but waits longer for it (11.7 s, before 6 s), because it is made 9 s earlier.
@@ -12491,7 +12502,7 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Not met: the card itself waits for its shaders (about 10 s on that PC at every start). Not measured: the ARM computer with these changes.
 - Test: `backend/tests/start_test.py`, `src/ai/drawn.test.ts`, `src/ui/__tests__/startFrame.test.ts`, `app/tests/frame.mjs`; times: `app/tests/perf/start.mjs`.
 
-**NFR-NEW-2 - The helper never runs on without answering** - *Met* - deduced
+**NFR-177 - The helper never runs on without answering** - *Met* - deduced
 
 - On Windows, Python's event loop closed the helper's port for good when a caller hung up before it was accepted. The page would have said that the program does not answer although it runs; only stopping and starting it helped. The fault was in every earlier version too; no trace of it was found in the logs of the PC it was looked for on.
 - Now such a call costs only itself: 3300 dropped calls, and 1200 connections open at once, and it answers.
