@@ -48,7 +48,7 @@ import { importPhotos } from '../../project/io';
 import { openCuttingMat } from '../ai/actions';
 import { Overlay, selectionFrame, type Preview } from './Overlay';
 import { hitGlue, hitTestAll, layerFrame, layerWorldBox, pointInPoly, polygonArea, simplifyClosed, wrapAngle, cornersBox, boxesOverlap, deg, rad, type Box } from './geometry';
-import { cancelSmoothZoom, clampPan, fitKey, registerViewportElement, zoomSmoothBy, zoomToFit } from './viewActions';
+import { cancelSmoothZoom, clampPan, fitKey, glideLanding, registerViewportElement, zoomSmoothBy, zoomToFit } from './viewActions';
 import { useWorkSurfaceSync } from './workSurfaceView';
 import { primeRenderMode, useRenderModeSync } from './renderModeSync';
 import { shapeFromLoop, tellAtEdge } from '../cardShape/ops';
@@ -289,6 +289,10 @@ export function Viewport() {
 
   useEffect(() => engine.setProject(project), [project]);
   useEffect(() => engine.setView({ zoom, panX, panY }), [zoom, panX, panY]);
+  useEffect(() => {
+    engine.landing = glideLanding;
+    return () => void (engine.landing = null);
+  }, []);
   // Render view on / off (session UI state): only what the viewport draws changes. Fit (fitKey / zoomToFit below)
   // stays on the full project, so toggling never refits: zoom and pan are kept and the card does not move.
   const renderOn = useStore((s) => s.ui.renderOn);

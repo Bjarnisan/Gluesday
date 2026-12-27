@@ -55,7 +55,7 @@ import { layerFootprints, layersOverlap, type Footprint } from './stacking';
 import { isWorkingView, workingView } from './workingView';
 import { DEFAULT_RENDER_MODE, renderModeDef, type Availability, type EngineRenderer, type ExportQuality, type OrbitShot, type RenderModeId, type RenderModeModule, type RenderModeStatus, type RenderProgress, type ScenePose } from './renderModes';
 import { onGpuDeviceLost, gpuAlive, redoIfLost, watchGpu } from '../gpu/loss';
-import { gpuSlow, isViewScale, nextGpuBusy, targetViewScale, viewScale, type ViewMode } from '../render/viewRegion';
+import { gpuSlow, isViewScale, nextGpuBusy, targetViewScale, viewScale, wholeScale, type Landing, type ViewMode } from '../render/viewRegion';
 
 /**
  * Layer-local (build px when `built`, else canvas px at scale 1) -> canvas px. The horizontal factor is
@@ -126,6 +126,8 @@ export const WARM_TIMEOUT_MS = 90_000;
 const KEY_INPUT_MS = 500;
 /** [RV5] Quiet time (ms) after the last frame before the renderer's settled-frame stage runs (Renderer.settle). */
 const SETTLE_MS = 150;
+/** A zoom step so long (ms) after the last one stands alone. */
+const ZOOM_ALONE_MS = 250;
 /** Look animation: re-presents per second = 1000 / this (20 fps). */
 const LOOK_TICK_MS = 50;
 
@@ -827,6 +829,12 @@ export class Engine {
     await Promise.race([this.renderer?.creasesSoon?.().catch(() => {}), new Promise((r) => setTimeout(r, 8000))]);
   }
 
+  /** Where the zoom that glides now will end, or null (the viewport sets this: ui/viewport/viewActions.ts glideLanding). */
+  landing: (() => Landing | null) | null = null;
+  /** The last frame was one of such a glide. */
+  private gliding = false;
+  private zoomMovedAt = -Infinity;
+
   requestRender(): void {
     if (this.raf || this.opts.viewport === false) return;
     this.raf = requestAnimationFrame(() => {
@@ -1157,6 +1165,13 @@ export class Engine {
     }
     const slow = gpuSlow(this.gpuBusy);
     const zoomMoved = this.lastFrameZoom !== null && this.view.zoom !== this.lastFrameZoom;
+    // a wheel glide says where it ends: drawn once for there (Renderer.renderGlide), and sharp the moment it lands. A single jump (the
+    // zoom buttons, Fit) is drawn as it will stay at once; only zoom steps that keep coming get drafts
+    const to = this.view.orbit || this.interacting ? null : this.landing?.() ?? null;
+    const land = to && to.zoom !== this.view.zoom ? to : null;
+    const now = performance.now(), zoomAtOnce = !land && (this.gliding || now - this.zoomMovedAt > ZOOM_ALONE_MS);
+    this.gliding = !!land;
+    if (zoomMoved) this.zoomMovedAt = now;
     this.lastFrameZoom = this.view.zoom;
     const panMoved = !zoomMoved && this.lastFramePan !== null && (this.view.panX !== this.lastFramePan[0] || this.view.panY !== this.lastFramePan[1]);
     this.lastFramePan = [this.view.panX, this.view.panY];
@@ -1182,19 +1197,20 @@ export class Engine {
         this.listeners.forEach((f) => f());
         return;
       }
-      if (isViewScale(S) && this.renderer.ready) {
+      const glide = land && this.renderer.renderGlide?.(input, this.view, land);
+      if (glide) this.lastResult = glide;
+      else if (isViewScale(S) && this.renderer.ready) {
         // [W2] S = zoom x dpr above 1: the view frame, the visible region at S (design 3.2). Pan and wheel never set
         // `interacting` (Z10); a drag renders at S unless the GPU falls behind; a zoom step renders a 1/8-octave draft and
         // the settle signal (SETTLE_MS after the last frame) re-renders at S exactly.
-        const mode: ViewMode = this.interacting ? (slow ? 'interact-slow' : 'interact') : zoomMoved ? 'glide' : panMoved ? 'pan' : 'exact';
+        const mode: ViewMode = this.interacting ? (slow ? 'interact-slow' : 'interact') : zoomMoved && !zoomAtOnce ? 'glide' : panMoved ? 'pan' : 'exact';
         // ('pan' draws exact unless the exact plan cannot hold a pan: the Renderer then plans a draft, panDraftWanted)
         this.lastResult = this.renderer.renderView(input, this.view, { scale: targetViewScale(S, mode), draft: mode !== 'exact' && mode !== 'pan', panning: mode === 'pan' });
       } else {
         // Render the composite at the resolution the viewport needs (never above full res). A drag halves it only while
         // the GPU falls behind (it was always halved: the frame popped sharp on release, gate G5).
-        let scale = Math.min(1, this.view.zoom * dpr * 1.25);
+        let scale = wholeScale(this.view.zoom * dpr);
         if (this.interacting && slow) scale = Math.min(scale, 0.5);
-        scale = Math.max(0.05, scale);
         this.lastResult = this.renderer.render(input, scale);
       }
       this.renderer.cardAway = this.lifted;

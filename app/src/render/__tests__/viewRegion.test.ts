@@ -9,6 +9,7 @@ import {
   PAN_DRAFT_FALLBACKS, PAN_DRAFT_SCALE, VIEW_PAN_MIN_SLACK, glideScale, gpuSlow, isViewScale, nextGpuBusy, panDraftScale, panDraftScaleFor, panDraftWanted, reachPx, regionCovers, regionFor, snapOrigin, snappedPan, targetViewScale, viewPlan,
   viewScale, visibleFrameRect, visibleInFrame, type Rect4,
 } from '../viewRegion';
+import { GLIDE_STEP, glideShows, landingScale, wholeScale, widestView } from '../viewRegion';
 import { bucketDims } from '../frameLru';
 import { COARSEST_LEVEL, TAPE_TENT_REACH_MM, alignFor, apronFor, gatherLevel, viewApron } from '../capture/plan';
 import { EDGE_AO_REACH_MM, edgeOcclusionSceneReach } from '../edgeOcclusion';
@@ -463,5 +464,47 @@ describe('W2c D3: the pan draft falls back to a smaller scale when 0.5 S leaves 
     const p = planAt(sc);
     expect(p.scale).toBeCloseTo(sc, 9);
     expect(p.margin - p.reach).toBeGreaterThanOrEqual(VIEW_PAN_MIN_SLACK);
+  });
+});
+describe('a zoom that says where it lands', () => {
+  it('is drawn once for one notch, for where it lands, and never shown further from its size than a glide step', () => {
+    const r = rng(20261227);
+    for (let n = 0; n < 400; n++) {
+      const from = 1.05 + r() * 7, notches = 1 + Math.floor(r() * 5), up = r() < 0.5;
+      const to = from * Math.exp((up ? 0.1 : -0.1) * notches);
+      let have = from, draws = 0;
+      for (let t = 0; t <= 1.0001; t += 1 / 24) {
+        const S = from * (to / from) ** Math.min(1, t);
+        if (!glideShows(have, S)) (have = landingScale(S, to)), draws++;
+        expect(have / S).toBeLessThanOrEqual(GLIDE_STEP * (1 + 1e-9));
+        expect(S / have).toBeLessThanOrEqual(GLIDE_STEP * (1 + 1e-9));
+      }
+      if (notches === 1) {
+        expect(draws).toBe(1);
+        expect(have).toBeCloseTo(to, 9);
+      }
+      // (two steps of size a draw, one before the first; the end itself may be one more)
+      expect(draws).toBeLessThanOrEqual(Math.ceil(notches * 0.1 / Math.log(GLIDE_STEP) / 2) + 1);
+    }
+  });
+  it('a budget that holds less than the scale shows the smaller picture larger, as before', () => {
+    expect(glideShows(2, 4)).toBe(false);
+    expect(glideShows(2, 4, 0.5)).toBe(true);
+    expect(glideShows(1.99, 4, 0.5)).toBe(false);
+  });
+  it('zooming out it is placed for the last view that can still show it', () => {
+    const from = { zoom: 4, panX: -1000, panY: -600 }, to = { zoom: 2, panX: -300, panY: -100 };
+    expect(widestView(to, from, 2, 1)).toBe(to);
+    const w = widestView(from, to, 4, 1);
+    expect(w.zoom).toBeCloseTo(4 / GLIDE_STEP, 12);
+    // the same point stays put: the pan runs with the zoom
+    const fixed = (v: typeof w) => (v.panX - from.panX) / (v.zoom - from.zoom);
+    expect(fixed(w)).toBeCloseTo(fixed(to), 9);
+    expect(widestView(from, to, 1, 1).zoom).toBe(2);
+  });
+  it('below 100 % the whole card is drawn a quarter larger than shown, never above its own size', () => {
+    expect(wholeScale(0.4)).toBeCloseTo(0.5, 12);
+    expect(wholeScale(0.9)).toBe(1);
+    expect(wholeScale(0.01)).toBe(0.05);
   });
 });

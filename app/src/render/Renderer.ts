@@ -81,7 +81,8 @@ import type { Tile } from './contracts';
 import { VIEW_FRAME_LINGER_MS, touchLru, viewFrameDims, viewFrameExpired } from './frameLru';
 import {
   GLIDE_STEP, VIEW_ALIGN, VIEW_FRAME_MAX_PX, VIEW_PAN_MARGIN_MAX, acceptsScale, draftMargin, reachPx, regionCovers, regionFor, snapOrigin,
-  VIEW_PAN_MIN_SLACK, panDraftScaleFor, panDraftWanted, viewPlan, viewScale, type ViewRegion,
+  VIEW_PAN_MIN_SLACK, glideShows, isViewScale, landingScale, panDraftScaleFor, panDraftWanted, viewPlan, viewScale, wholeScale, widestView,
+  type Landing, type ViewRegion,
 } from './viewRegion';
 import { beyondHumanScale, ladderToResearch } from '../model/skill';
 import { styleDefaultOf } from '../model/pieceDefaults';
@@ -103,7 +104,7 @@ import { FLOC_CELL, FLOC_SUM, flocAmounts } from '../sheet/flocs';
 import { cardColour, sheetColour, sheetNature, type SheetNature } from '../sheet/nature';
 import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from './sheetDraw';
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
-import { cutBelow, keepsUnder, sameBelow, UNDER_LINGER_MS, UNDER_MAX_BYTES, UNDER_SMALL_BYTES, type Drawn, type Under } from './under';
+import { AT_REST_MAX_BYTES, cutBelow, keepsUnder, sameBelow, UNDER_LINGER_MS, UNDER_MAX_BYTES, UNDER_SMALL_BYTES, type Drawn, type Under } from './under';
 import { CORNER_KEEP_FS, CornerKeep, type Box4, type OwnLineTex } from './cornerKeep';
 import type { OwnEdge } from '../build/ownTear';
 import { cardEdgeTool, type CardOutline } from '../cut/cardOutline';
@@ -393,9 +394,16 @@ export class Renderer {
   protected viewTimer: ReturnType<typeof setTimeout> | 0 = 0;
   protected viewOversize: number | null = null;
   protected inView = false;
-  /** [W2] The view frame's cached whole-frame glare prepass (independent of S and pan; valid while the glow epoch holds). */
-  protected viewGlowCache: { key: unknown[]; epoch: number; tex: WebGLTexture; pFullW: number; pFullH: number; pw: number; ph: number; gen: number } | null = null;
+  /** The scale of the last whole frame, and the timer that gives the whole frames back a while after view mode began. */
+  private wholeSq = 0;
+  private wholeTimer: ReturnType<typeof setTimeout> | 0 = 0;
+  /** The whole frame used last, and the timer that gives the other one back. */
+  private wholeNow: Frame | null = null;
+  private spareTimer: ReturnType<typeof setTimeout> | 0 = 0;
+  /** [W2] The view frame's cached whole-frame glare prepass (independent of S and pan), in a small picture of its own (glowKept). */
+  protected viewGlowCache: { key: unknown[]; tex: WebGLTexture; pFullW: number; pFullH: number; pw: number; ph: number; gen: number } | null = null;
   protected viewGlowGen = 0;
+  private glowKept: RenderTarget | null = null;
   /** [W2] Every frame made by makeFrame and not yet disposed (accounting), and the counters of gpuAccounting(). */
   protected liveFrames = new Set<Frame>();
   protected acct = { peak: 0, maxSingle: 0, makeFrameCalls: 0 };
@@ -796,7 +804,7 @@ export class Renderer {
     }
     const ob = this.opticalStage?.bytes();
     by.lin = ob?.lin ?? 0;
-    by.glow = ob?.glow ?? 0;
+    by.glow = (ob?.glow ?? 0) + (this.glowKept ? this.glowKept.width * this.glowKept.height * c : 0);
     by.native += this.nativeStage?.bytes() ?? 0;
     const steady = by.whole + by.view + by.other + by.cread + by.under + by.lin + by.glow + by.native;
     return { steadyBytes: steady, peakBytes: Math.max(this.acct.peak, steady), maxSingleBytes: Math.max(this.acct.maxSingle, ob?.maxSingle ?? 0), makeFrameCalls: this.acct.makeFrameCalls, byKind: by };
@@ -811,19 +819,43 @@ export class Renderer {
   protected frameFor(w: number, h: number): Frame {
     let f = this.frames.find((x) => x.w === w && x.h === h);
     if (!f) {
-      // W2b D4: a whole frame is about to be allocated after view mode: the view frame (up to 126 MB) goes FIRST, not after its
-      // linger, so the two never coexist (peak = the whole frames alone, not whole + view: 222 MB at dpr 2 before)
-      if (this.viewFrame) {
-        if (this.viewTimer) clearTimeout(this.viewTimer);
-        this.viewTimer = 0;
-        this.disposeViewFrame();
-      }
-      this.freeKept();
+      this.makeRoom(w * h);
       f = this.makeFrame(w, h);
     }
     // marked most recently used BEFORE evicting: a new frame must never be the one disposed
     for (const old of touchLru(this.frames, f, ++this.frameCounter, 2)) this.disposeFrame(old);
+    if (f !== this.wholeNow) this.spareLater(f);
     return f;
+  }
+
+  /** The whole frame of the zoom before stays for a zoom back; a while later it goes, where all together hold more than they may at rest. */
+  private spareLater(now: Frame): void {
+    this.wholeNow = now;
+    if (this.spareTimer) clearTimeout(this.spareTimer);
+    this.spareTimer = this.frames.length < 2 ? 0 : setTimeout(() => {
+      this.spareTimer = 0;
+      if (this.kit.gl.isContextLost() || this.gpuAccounting().steadyBytes <= AT_REST_MAX_BYTES) return;
+      for (const f of this.frames) if (f !== this.wholeNow) this.disposeFrame(f);
+      this.frames = this.frames.filter((f) => f === this.wholeNow);
+    }, VIEW_FRAME_LINGER_MS + 100);
+  }
+
+  /**
+   * A frame of so many pixels is about to be made. What is only kept for a while goes FIRST where the two together would be too much
+   * (under.ts underRoom): the picture under a moved piece, then the frame of the other way of drawing (whole card / part of it). Where
+   * there is room they stay, and a zoom to and fro across 100 % makes nothing anew.
+   */
+  private makeRoom(px: number): void {
+    const bytes = px * (this.floatTargets ? 28 : 16), room = () => this.gpuAccounting().steadyBytes + bytes <= UNDER_MAX_BYTES;
+    if (room()) return;
+    this.freeKept();
+    if (room()) return;
+    if (this.inView) this.dropWhole();
+    else {
+      if (this.viewTimer) clearTimeout(this.viewTimer);
+      this.viewTimer = 0;
+      this.disposeViewFrame();
+    }
   }
 
   /** The candle flame at this moment; pictures and prints use the steady one. */
@@ -1058,7 +1090,7 @@ export class Renderer {
     const t0 = performance.now();
     this.leaveView();
     // quantise the viewport scale (1/4 octave) so zooming doesn't reallocate every frame
-    const sq = Math.min(1, Math.pow(2, Math.ceil(Math.log2(Math.max(0.02, scale)) * 4 - 1e-6) / 4));
+    const sq = (this.wholeSq = Math.min(1, Math.pow(2, Math.ceil(Math.log2(Math.max(0.02, scale)) * 4 - 1e-6) / 4)));
     const layout = layoutOf(input.project);
     // [A5] the rendered region is the delivered frame: the scene rect plus a bordered layout's border (instant print)
     const rect = [...layout.frameRect] as [number, number, number, number];
@@ -1156,6 +1188,8 @@ export class Renderer {
       this.inView = false;
       this.lastViewAt = performance.now();
     }
+    if (this.wholeTimer) clearTimeout(this.wholeTimer);
+    this.wholeTimer = 0;
     this.scheduleViewExpiry();
   }
 
@@ -1177,16 +1211,23 @@ export class Renderer {
     this.viewOversize = null;
   }
 
-  /** [W2] View mode starts (again): the whole frames go at once (amendment Z5: rebuilt on demand at S <= 1). */
+  /** [W2] View mode starts (again): the whole frames go a while later (or at once where there is no room: makeRoom). */
   protected enterView(): void {
     this.inView = true;
     this.lastViewAt = performance.now();
     if (this.viewTimer) clearTimeout(this.viewTimer);
     this.viewTimer = 0;
-    if (this.frames.length) {
-      for (const f of this.frames) this.disposeFrame(f);
-      this.frames = [];
-    }
+    if (this.frames.length)
+      this.wholeTimer ||= setTimeout(() => {
+        this.wholeTimer = 0;
+        if (this.inView && !this.kit.gl.isContextLost()) this.dropWhole();
+      }, VIEW_FRAME_LINGER_MS);
+  }
+
+  private dropWhole(): void {
+    for (const f of this.frames) this.disposeFrame(f);
+    this.frames = [];
+    this.wholeNow = null;
   }
 
   /** [W2c] True when the scene has a tape or glue layer (the tape drapes over raised pieces with its tent field: TAPE_TENT_REACH_MM). */
@@ -1282,7 +1323,31 @@ export class Renderer {
    * capture re-run only when their keys change (the region and its scale are part of both). Export arithmetic throughout
    * (regionFor, renderRegion): the region equals the crop of renderToPixels at the same scale (gate G2).
    */
-  renderView(input: RenderInput, view: ViewState, want0: { scale: number; draft: boolean; panning?: boolean }): RenderResult {
+  renderView(input: RenderInput, view: ViewState, want: { scale: number; draft: boolean; panning?: boolean }): RenderResult {
+    return this.drawView(input, view, want)!;
+  }
+
+  /**
+   * A step of a zoom that glides to `to` (the wheel). The picture there is is shown, a little larger or smaller, for as long as it may
+   * be (gate G14); then one is drawn for where the zoom will land, or as near to that as may be shown now. Null: not this way (the
+   * programs are still compiling, one of the 3D modes, or a capture with a raster of its own, which does not depend on the zoom).
+   */
+  renderGlide(input: RenderInput, view: ViewState, to: Landing): RenderResult | null {
+    if (this.constructor !== Renderer || !this.ready || captureRaster(layoutOf(input.project), renderedCapture(input.project))) return null;
+    const S = viewScale(view.zoom, view.dpr), St = viewScale(to.zoom, view.dpr), last = this.lastResult;
+    if (last?.mode === 'view') {
+      const kept = this.drawView(input, view, { scale: S, draft: true, land: to, keptOnly: true });
+      if (kept) return kept;
+    }
+    const have = last && last.mode !== 'view' ? this.wholeSq : 0;
+    if (glideShows(Math.min(have, S), S)) return this.render(input, have);
+    // (the whole card where that is what will lie there; from just above S = 1 on, on the way down)
+    if (!isViewScale(St) && glideShows(Math.min(1, S), S)) return this.render(input, glideShows(Math.min(S, wholeScale(St)), S) ? wholeScale(St) : wholeScale(S));
+    return this.drawView(input, view, { scale: S, draft: true, land: to });
+  }
+
+  /** (`keptOnly`: null unless the picture there is can be shown again.) */
+  private drawView(input: RenderInput, view: ViewState, want0: { scale: number; draft: boolean; panning?: boolean; land?: Landing; keptOnly?: boolean }): RenderResult | null {
     const t0 = performance.now();
     const gl = this.kit.gl;
     const project = input.project;
@@ -1346,26 +1411,48 @@ export class Renderer {
       }
     }
     const cover = { frameRect: fr, panX: view.panX, panY: view.panY, zoom: view.zoom, dpr: view.dpr, vpW, vpH };
+    // a glide of the zoom that says where it lands: drawn for there, placed so that it can stay as long as possible
+    const land = want0.land ?? null;
+    let place: Landing = view, settled = exactPlan, short = 1;
+    if (land) {
+      const St = viewScale(land.zoom, view.dpr);
+      const planAt = (v: Landing, scale: number, more: number) => {
+        const a = { ...planArgs, S: viewScale(v.zoom, view.dpr), want: scale, marginMax: apron(scale) + more, reachAt: apron, scaleStep: 1 / GLIDE_STEP };
+        const p = viewPlan(a), cur = this.viewFrame;
+        if (!cur || (p.need.w <= cur.w && p.need.h <= cur.h)) return p;
+        // (less room to pan rather than another frame)
+        const q = viewPlan({ ...a, maxDims: { w: cur.w, h: cur.h } });
+        return q.scale === p.scale ? q : p;
+      };
+      if (isViewScale(St)) settled = viewPlan({ ...planArgs, S: St, want: St, marginMax: apron(St) + panMax, reachAt: apron });
+      short = Math.min(1, settled.scale / (settled === exactPlan ? S : St), exactPlan.scale / S);
+      const scale = landingScale(S, isViewScale(St) ? settled.scale : St);
+      place = widestView(view, land, scale, view.dpr);
+      plan = planAt(place, scale, panMax);
+      if (plan.scale !== scale && place !== view) plan = planAt((place = view), scale, panMax);
+    }
     // keep the current region? Same scene (at its own scale), an acceptable scale, still covering the view with its apron
     let vf = this.viewFrame;
     let reg = this.viewRegion;
     const keep =
       !!vf && !!reg && !!vf.info && !!vf.sceneKey &&
-      acceptsScale(reg.scale, S, plan.scale, want.draft) &&
+      (land ? glideShows(reg.scale, S, short) : acceptsScale(reg.scale, S, plan.scale, want.draft)) &&
       regionCovers(reg, { ...cover, reach: noReach ? Math.min(apron(reg.scale), plan.margin) : apron(reg.scale) }) &&
       sameKey(this.viewSceneKey(input, reg), vf.sceneKey);
+    if (!keep && want0.keptOnly) return null;
     if (!keep || !vf || !reg) {
       // the frame is sized for the settled plan whenever the draft fits in it (a glide then a settle never reallocate)
-      const e = exactPlan.need;
+      const e = settled.need;
       const need = plan.need.w <= e.w && plan.need.h <= e.h ? e : plan.need;
       const dec = viewFrameDims(vf ? { w: vf.w, h: vf.h } : null, need, VIEW_FRAME_MAX_PX, t0, this.viewOversize);
       this.viewOversize = dec.oversizeSince;
       if (dec.realloc || !vf) {
         if (vf) this.disposeFrame(vf);
-        this.freeKept();
+        this.viewFrame = null;
+        this.makeRoom(dec.dims.w * dec.dims.h);
         vf = this.viewFrame = this.makeFrame(dec.dims.w, dec.dims.h);
       }
-      reg = this.viewRegion = regionFor({ ...cover, scale: plan.scale, margin: plan.margin, size: { w: vf.w, h: vf.h } });
+      reg = this.viewRegion = regionFor({ ...cover, panX: place.panX, panY: place.panY, zoom: place.zoom, scale: plan.scale, margin: plan.margin, size: { w: vf.w, h: vf.h } });
     }
     const f = vf;
     const r = reg;
@@ -1410,7 +1497,7 @@ export class Renderer {
       if (marks.data.length > 0 && !marksOn) this.settlePending = true;
       const baseCk = `${captureUniformsKey(u)}|${captureSeed(project, rc)}|${Renderer.debugFlags.captureMask}|${marksOn ? marks.key : '-'}`;
       // the glare of a view frame: the export's whole-frame prepass (never a region's own pyramid), cached per scene + capture
-      const glow = u.glowAmt > 0 && !Renderer.debugFlags.captureMask ? this.viewGlow(input, fr, r, baseCk) : null;
+      const glow = u.glowAmt > 0 && !Renderer.debugFlags.captureMask ? this.viewGlow(input, fr, r, f.info) : null;
       const ck = `${baseCk}|${r.tileX},${r.tileY},${r.w}x${r.h}|${r.scale}|glow${glow ? this.viewGlowCache!.gen : '-'}`;
       if (f.capKey !== ck) {
         const tc = performance.now();
@@ -1458,24 +1545,27 @@ export class Renderer {
 
   /**
    * [W2] The view frame's glare: the export's whole-frame prepass (glowPrepass at the plan's global scale, independent of S
-   * and of the pan), built once per scene + capture and kept while the capture stage's glow pyramid is untouched
-   * (OpticalCapture.glowEpoch: a whole-frame render or an export rebuilds the pyramid). Its uv map is the export's own
-   * formula for this region's frame size, so the region reads exactly the glare an export of scale S reads.
+   * and of the pan), built once per scene + capture. Its uv map is the export's own formula for this region's frame size, so
+   * the region reads exactly the glare an export of scale S reads. The key is what the prepass itself is drawn from: the
+   * capture at ITS scale. (It was that of the region: another at every zoom step, and the whole card was drawn again each time.)
    */
-  protected viewGlow(input: RenderInput, fr: readonly number[], r: ViewRegion, capKey: string): GlowSource {
+  protected viewGlow(input: RenderInput, fr: readonly number[], r: ViewRegion, info: SceneInfo): GlowSource {
     const project = input.project;
     const plan = planCapture(project, renderedCapture(project), r.scale, r.scale, { export: true, tiled: true });
     if (!plan.globalGlow) return null;
     const gScale = plan.globalGlow.scale;
-    const key = [...this.sceneKey(input, -gScale), capKey];
-    const optical = this.optical();
+    const d = glowPrepassDims(fr, gScale);
+    const key = [...this.sceneKey(input, -gScale), captureUniformsKey(this.uniformsFor(input, glowRegion(fr, d), info)), captureSeed(project, renderedCapture(project))];
     let c = this.viewGlowCache;
-    if (!c || c.epoch !== optical.glowEpoch || !sameKey(c.key, key)) {
-      const d = glowPrepassDims(fr, gScale);
+    if (!c || !sameKey(c.key, key)) {
       // (its frame stays while the card is being changed: made and thrown away for every step of a drag it cost more than the drawing)
       const g = this.glowPrepass(input, fr, gScale, r.fullW, r.fullH, (w, h) => {
         if (this.glowFrame && (this.glowFrame.w !== w || this.glowFrame.h !== h)) this.glowFrame = (this.disposeFrame(this.glowFrame), null);
         return (this.glowFrame ??= this.makeFrame(w, h));
+      }, (w, h) => {
+        if (this.glowKept && (this.glowKept.width !== w || this.glowKept.height !== h)) this.glowKept = (this.glowKept.dispose(), null);
+        const gl = this.kit.gl;
+        return (this.glowKept ??= this.kit.target(w, h, [this.floatTargets ? { internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT } : { internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE }]));
       });
       this.noteMemory();
       // (kept from the second change in the same view on, and only while there is room: not while zooming)
@@ -1484,7 +1574,7 @@ export class Renderer {
       if (again) this.restUnder();
       else if (this.glowFrame) this.glowFrame = (this.disposeFrame(this.glowFrame), null);
       if (!g || g === 'own') return null;
-      c = this.viewGlowCache = { key, epoch: optical.glowEpoch, tex: g.tex, pFullW: d.fullW, pFullH: d.fullH, pw: d.padW, ph: d.padH, gen: ++this.viewGlowGen };
+      c = this.viewGlowCache = { key, tex: g.tex, pFullW: d.fullW, pFullH: d.fullH, pw: d.padW, ph: d.padH, gen: ++this.viewGlowGen };
     }
     // buildGlow's map, for this frame size: export frame px -> prepass frame px -> U1 uv
     return { tex: c.tex, map: [c.pFullW / r.fullW / c.pw, c.pFullH / r.fullH / c.ph, 0, 0] };
@@ -1858,14 +1948,14 @@ export class Renderer {
    * [RV10] The whole-frame glare prepass of an export: the scene at `gScale` (long side <= 1024 px), its 'lin' and
    * pyramid; returns the up-chain U1 + its uv map in export frame px. Rendered once per export.
    */
-  protected glowPrepass(input: RenderInput, rect: readonly number[], gScale: number, exportW: number, exportH: number, frameOf: (w: number, h: number) => Frame): GlowSource {
-    const { fullW, fullH, sx, sy, padW, padH } = glowPrepassDims(rect, gScale);
+  protected glowPrepass(input: RenderInput, rect: readonly number[], gScale: number, exportW: number, exportH: number, frameOf: (w: number, h: number) => Frame, keep?: (w: number, h: number) => RenderTarget): GlowSource {
+    const d = glowPrepassDims(rect, gScale), { fullW, fullH, padW, padH } = d;
     const f = frameOf(padW, padH);
-    const reg: Region = { cx0: rect[0], cy0: rect[1], cx1: rect[0] + padW / sx, cy1: rect[1] + padH / sy, w: padW, h: padH, scale: sx, tileX: 0, tileY: 0, fullW, fullH };
+    const reg = glowRegion(rect, d);
     const info = f === this.glowFrame ? this.sceneOnScreen(input, reg, f) : this.sceneAndCandle(input, reg, f);
     const u = this.uniformsFor(input, reg, info);
     const seed = captureSeed(input.project, renderedCapture(input.project));
-    return this.optical().buildGlow({ acc: f.acc, w: padW, h: padH, tileX: 0, tileY: 0, fullW, fullH, seed }, u, exportW, exportH);
+    return this.optical().buildGlow({ acc: f.acc, w: padW, h: padH, tileX: 0, tileY: 0, fullW, fullH, seed }, u, exportW, exportH, keep);
   }
 
   /** [A10] The next render() re-runs only the capture passes (harness `perf` CAPTURE timing; the scene is kept). */
@@ -1913,11 +2003,17 @@ export class Renderer {
     this.frames = [];
     if (this.viewTimer) clearTimeout(this.viewTimer);
     this.viewTimer = 0;
+    if (this.wholeTimer) clearTimeout(this.wholeTimer);
+    this.wholeTimer = 0;
+    if (this.spareTimer) clearTimeout(this.spareTimer);
+    this.spareTimer = 0;
     this.disposeViewFrame();
     if (this.underTimer) clearTimeout(this.underTimer);
     this.underTimer = 0;
     if (this.glowFrame) this.disposeFrame(this.glowFrame);
     this.glowFrame = null;
+    this.glowKept?.dispose();
+    this.glowKept = null;
     this.viewGlowCache = null;
     if (this.bg) gl.deleteTexture(this.bg.tex);
     this.bg = null;
@@ -2764,7 +2860,14 @@ export class Renderer {
           console.error('glue pass failed', e);
         }
         restore();
-        this.copyHeight(f, null);
+        // (the readable copy of the heights follows what changed in them. Glue and glitter change none; a strip of tape says that it is
+        // lit, and where it tore along a line of its own it gives back what was there. Folds change them anywhere)
+        if (creases) this.copyHeight(f, null);
+        else if (layer.kind === 'tape') {
+          const l = layer.lengthMm * pxPerMm, w = layer.widthMm * pxPerMm, o = rl.ownEdge;
+          this.copyHeight(f, pxIn(reg, boxOf(mat3Mul(rl.layerMatrix, mat3Translate(-l / 2, -w / 2)), l, w, 0)));
+          if (o) this.copyHeight(f, pxIn(reg, [o.x0, o.y0, o.x0 + o.cell * o.w, o.y0 + o.cell * o.h]));
+        }
         continue;
       }
       // craft box (no paper): a sprite with its own shadow and height (craftbox/craftPass.ts)
@@ -2772,7 +2875,7 @@ export class Renderer {
         restore();
         const free = sticksOut(project, layer), back = free ? null : this.holdCorner(null);
         if (!free) this.cardScissor();
-        this.copyHeight(f, null);
+        if (creases) this.copyHeight(f, null);
         (this.craftPass ??= new CraftPass(kit)).draw(rl, {
           view,
           pxPerMm,
@@ -2793,7 +2896,8 @@ export class Renderer {
         });
         restore();
         back?.();
-        this.copyHeight(f, null);
+        const s = rl.built?.craft;
+        this.copyHeight(f, creases || !s ? null : pxIn(reg, boxOf(mat3Mul(rl.layerMatrix, mat3Translate(s.x0, s.y0)), s.w, s.h, 0)));
         continue;
       }
       if (!rl.built) continue;
@@ -3513,6 +3617,14 @@ const cardBoxIn = (reg: Region, W: number, H: number): [number, number, number, 
   clamp(Math.ceil((H - reg.cy0) * reg.scale), 0, reg.h),
 ];
 
+/** A canvas px box in target px: a pixel or two more, inside the picture. */
+const pxIn = (reg: Region, b: Box4): [number, number, number, number] => [
+  clamp(Math.floor((b[0] - reg.cx0) * reg.scale) - 2, 0, reg.w),
+  clamp(Math.floor((b[1] - reg.cy0) * reg.scale) - 2, 0, reg.h),
+  clamp(Math.ceil((b[2] - reg.cx0) * reg.scale) + 2, 0, reg.w),
+  clamp(Math.ceil((b[3] - reg.cy0) * reg.scale) + 2, 0, reg.h),
+];
+
 /** Canvas px box around w x h texels and `more` px beyond. */
 function boxOf(m: Mat3, w: number, h: number, more: number): Box4 {
   const x = [0, m[0] * w, m[3] * h, m[0] * w + m[3] * h], y = [0, m[1] * w, m[4] * h, m[1] * w + m[4] * h];
@@ -3555,6 +3667,11 @@ function glowPrepassDims(rect: readonly number[], gScale: number) {
   const fullH = Math.max(1, Math.round(rh * gScale));
   const align = alignFor(COARSEST_LEVEL);
   return { fullW, fullH, sx: fullW / rw, sy: fullH / rh, padW: Math.ceil(fullW / align) * align, padH: Math.ceil(fullH / align) * align };
+}
+
+/** The whole frame as the glare prepass draws it. */
+function glowRegion(rect: readonly number[], { fullW, fullH, sx, sy, padW, padH }: ReturnType<typeof glowPrepassDims>): Region {
+  return { cx0: rect[0], cy0: rect[1], cx1: rect[0] + padW / sx, cy1: rect[1] + padH / sy, w: padW, h: padH, scale: sx, tileX: 0, tileY: 0, fullW, fullH };
 }
 
 /** [A7] Canvas px -> target px of a rendered region (the marks pass's u_map). */

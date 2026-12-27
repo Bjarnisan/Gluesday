@@ -12,6 +12,13 @@ export const WHEEL_ZOOM_CTRL = 2;
 export const WHEEL_MAX_PX = 300;
 /** Time constant (ms) of the glide: the zoom closes 63% of the way to its target in this time. */
 export const ZOOM_GLIDE_MS = 70;
+/**
+ * The end of the glide: an exponential creeps for ever, and a tenth of a second of a notch went by with nothing to see (less than a
+ * screen pixel from picture to picture). It heads for a point this far (natural log) past the target instead and stops at the target:
+ * one notch lands after about 210 ms, not 340. Only near the end; the larger part of a long glide runs as it did.
+ */
+export const ZOOM_GLIDE_PAST = 0.005;
+const PAST_BELOW = [0.12, 0.3] as const;
 
 type WheelLike = { deltaX: number; deltaY: number; deltaMode: number; shiftKey?: boolean };
 
@@ -45,6 +52,8 @@ export function isSidewaysWheel(dx: number, dy: number): boolean {
 export function stepZoom(current: number, target: number, dtMs: number, tauMs = ZOOM_GLIDE_MS): number {
   const gap = Math.log(target) - Math.log(current);
   if (!(Math.abs(gap) > 0.0008)) return target;
-  const k = 1 - Math.exp(-Math.max(0, dtMs) / tauMs);
-  return Math.exp(Math.log(current) + gap * k);
+  const k = 1 - Math.exp(-Math.max(0, dtMs) / tauMs), far = Math.abs(gap);
+  const past = ZOOM_GLIDE_PAST * Math.min(1, Math.max(0, (PAST_BELOW[1] - far) / (PAST_BELOW[1] - PAST_BELOW[0])));
+  const step = (far + past) * k;
+  return step >= far ? target : Math.exp(Math.log(current) + Math.sign(gap) * step);
 }
