@@ -55,9 +55,31 @@ function inside(rings: readonly (readonly [number, number])[][], x: number, y: n
   return odd;
 }
 
-/** The paper at a point of the layer (local mm). */
+/** Each piece's box (x0, y0, x1, y1), four numbers a piece; made again when pieces were added. */
+const boxes = new WeakMap<MeetOn, Float64Array>();
+function boxesOf(on: MeetOn): Float64Array {
+  let b = boxes.get(on);
+  if (b?.length === 4 * on.pieces.length) return b;
+  boxes.set(on, (b = new Float64Array(4 * on.pieces.length)));
+  on.pieces.forEach((p, i) => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const r of p.rings) for (const [x, y] of r) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    // (to the sides a hair wider: where an edge crosses is a rounded number)
+    b!.set([x0 - 1e-6, y0, x1 + 1e-6, y1], 4 * i);
+  });
+  return b;
+}
+
+/**
+ * The paper at a point of the layer (local mm). Asked for hundreds of thousands of points: a piece whose box the point is
+ * outside of is not walked round (the answer is the same, a crowded card under hot glue takes seconds less).
+ */
 export function meetAt(on: MeetOn, x: number, y: number): Meet {
-  for (let i = on.pieces.length - 1; i >= 0; i--) if (inside(on.pieces[i].rings, x, y)) return on.pieces[i].meet;
+  const b = boxesOf(on);
+  for (let i = on.pieces.length - 1, k = 4 * i; i >= 0; i--, k -= 4) {
+    if (x < b[k] || y < b[k + 1] || x > b[k + 2] || y >= b[k + 3]) continue;
+    if (inside(on.pieces[i].rings, x, y)) return on.pieces[i].meet;
+  }
   return on.base;
 }
 

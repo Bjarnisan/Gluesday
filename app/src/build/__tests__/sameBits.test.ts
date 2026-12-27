@@ -1,0 +1,124 @@
+/**
+ * Speed work may never change what a saved card looks like: the cut, the tear, the burn's piece fields and the glue maps,
+ * over many seeds, hands (skill) and glues, hashed bit for bit. The values were taken before the speed work of 27 Dec 2026.
+ */
+import { createHash } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { cutPiece } from '../../cut';
+import { circleRing, lookFor, maskFromRings, source, starRing, TOOLS, treeRing, MM } from '../../cut/__tests__/fixtures';
+import { meetAt, type Meet, type MeetOn } from '../../glue/hotSim/meet';
+import { groundOf } from '../../glue/hotSim/over';
+import type { GlueTypeId } from '../../model/types';
+import { mulberry32 } from '../../util/random';
+import { rasterizePiece } from '../rasterize';
+
+const SKILLS = [0, 0.25, 0.5, 0.75, 1];
+const GLUES: GlueTypeId[] = ['none', 'glue-stick', 'pva', 'hot-glue', 'foam-pads', 'double-tape', 'glitter-glue'];
+const S = 150;
+const MASKS = [
+  maskFromRings([treeRing(S, 20, 20)], S + 40, S + 40),
+  maskFromRings([circleRing(95, 95, 70)], 190, 190),
+  maskFromRings([starRing(95, 95, 80, 34), circleRing(95, 95, 14).reverse()], 190, 190),
+];
+const pxPerMm = MM / 2.5;
+
+function hashOf(tool: (typeof TOOLS)[number]): string {
+  const h = createHash('sha256');
+  SKILLS.forEach((skill, a) => {
+    GLUES.forEach((glue, b) => {
+      const look = lookFor(tool, skill, { seed: 7 + a * 31 + b });
+      look.glue = { ...look.glue, type: glue };
+      const seed = 1234 + a * 977 + b * 131;
+      const src = source(MASKS[(a + b) % MASKS.length], look, { seed });
+      const cut = cutPiece(src, pxPerMm);
+      h.update(JSON.stringify(cut));
+      if (!cut.rings.length) return;
+      const p = rasterizePiece(src, cut, pxPerMm);
+      for (const d of [p.albedo.data, p.fields, p.glue]) if (d) h.update(new Uint8Array(d.buffer, d.byteOffset, d.byteLength));
+      h.update(JSON.stringify([p.x, p.y, p.width, p.height, p.pad, p.rings, p.version, p.creases ?? null]));
+    });
+  });
+  return h.digest('hex').slice(0, 20);
+}
+
+/** The walk round every ring, as meetAt did it for every piece before the box check. */
+function walked(on: MeetOn, x: number, y: number): Meet {
+  for (let i = on.pieces.length - 1; i >= 0; i--) {
+    let odd = false;
+    for (const r of on.pieces[i].rings)
+      for (let a = 0, b = r.length - 1; a < r.length; b = a++) {
+        const [ax, ay] = r[a], [bx, by] = r[b];
+        if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) odd = !odd;
+      }
+    if (odd) return on.pieces[i].meet;
+  }
+  return on.base;
+}
+
+describe('the paper under the glue', () => {
+  it('is the same with the box check, also on corners and box edges, and after a piece is added', () => {
+    const rnd = mulberry32(5);
+    const on: MeetOn = { base: { wander: 0, tan: 1, soak: 0 }, pieces: [] };
+    const piece = (n: number): void => {
+      const cx = rnd() * 80 - 10, cy = rnd() * 60 - 10, R = 2 + rnd() * 20;
+      const ring = (k: number, rr: number): [number, number][] => Array.from({ length: k }, (_, i) => [cx + rr * (0.4 + 0.6 * rnd()) * Math.cos((i / k) * 2 * Math.PI), cy + rr * (0.4 + 0.6 * rnd()) * Math.sin((i / k) * 2 * Math.PI)]);
+      // (some with a hole, some with square sides, so that points can lie exactly along an edge)
+      const rings: [number, number][][] = n % 3 === 0 ? [[[cx, cy], [cx + R, cy], [cx + R, cy + R], [cx, cy + R]]] : [ring(3 + Math.floor(rnd() * 40), R), ...(n % 3 === 1 ? [ring(8, R * 0.3)] : [])];
+      on.pieces.push({ rings, meet: { wander: n + 1, tan: 1, soak: 0 } });
+    };
+    let asked = 0, hit = 0;
+    for (let round = 0; round < 3; round++) {
+      for (let n = 0; n < 25; n++) piece(n);
+      const points: [number, number][] = Array.from({ length: 4000 }, () => [rnd() * 110 - 25, rnd() * 90 - 25]);
+      for (const p of on.pieces)
+        for (const r of p.rings) {
+          const xs = r.map((q) => q[0]), ys = r.map((q) => q[1]);
+          for (const x of [Math.min(...xs), Math.max(...xs), r[0][0], r[1][0]])
+            for (const y of [Math.min(...ys), Math.max(...ys), r[0][1], r[1][1]]) points.push([x, y], [x - 1e-7, y], [x + 1e-7, y]);
+        }
+      for (const [x, y] of points) {
+        const want = walked(on, x, y);
+        asked++;
+        if (want !== on.base) hit++;
+        if (meetAt(on, x, y) !== want) throw new Error(`differs at ${x}, ${y}`);
+      }
+    }
+    expect(asked).toBeGreaterThan(20_000);
+    expect(hit).toBeGreaterThan(3000);
+  }, 60_000);
+});
+
+describe('the ground the pieces make under glue', () => {
+  it('is bit for bit what it was, pieces in, across and outside the field', () => {
+    const rnd = mulberry32(11);
+    const h = createHash('sha256');
+    for (let round = 0; round < 40; round++) {
+      const pieces = Array.from({ length: 12 }, () => {
+        const cx = rnd() * 140 - 40, cy = rnd() * 120 - 40, R = 1 + rnd() * 25, k = 3 + Math.floor(rnd() * 30);
+        const rings: [number, number][][] = [Array.from({ length: k }, (_, i) => [cx + R * (0.5 + rnd() / 2) * Math.cos((i / k) * 2 * Math.PI), cy + R * (0.5 + rnd() / 2) * Math.sin((i / k) * 2 * Math.PI)])];
+        return { rings, mm: 0.1 + rnd(), raise: rnd() < 0.3 ? rnd() * 3 : 0 };
+      });
+      const g = groundOf(pieces, rnd() * 10, rnd() * 10, 40 + Math.floor(rnd() * 120), 30 + Math.floor(rnd() * 90), 0.5);
+      h.update(new Uint8Array(g.top.buffer));
+      h.update(g.air);
+    }
+    expect(h.digest('hex').slice(0, 20)).toMatchInlineSnapshot(`"a2381b826ba5915f7240"`);
+  });
+});
+
+describe('cut and glue stay bit for bit', () => {
+  it('over every tool, five hands and seven glues', () => {
+    expect(Object.fromEntries(TOOLS.map((t) => [t, hashOf(t)]))).toMatchInlineSnapshot(`
+      {
+        "burned": "4252a23a929b5c951e50",
+        "deckle": "1c285d3dbb8f5c16dc3f",
+        "folded": "149b855276761f338c7c",
+        "knife": "af707d1809948bee14ed",
+        "laser": "0df1268d9bfabea6d416",
+        "pinking": "c615ff1183172f5c1a37",
+        "scissors": "ac0016b73bab373ad663",
+        "torn": "60ead9444fce5b64a1a7",
+      }
+    `);
+  }, 120_000);
+});
