@@ -74,8 +74,7 @@ export default function RayTest() {
             setShown((l) => [...l, { ...line, picture }]);
           }
         } finally {
-          by.old.dispose();
-          by.new.dispose();
+          Object.values(by).forEach((t) => t.dispose());
         }
       }
     } catch (e) {
@@ -90,7 +89,7 @@ export default function RayTest() {
     <ThemeProvider>
       <main className="rt-page">
         <h1>Ray tracing speed test</h1>
-        <p>Draws three cards and measures how fast your graphics chip is. It takes about two minutes. Close other programs and keep this page in front.</p>
+        <p>Draws three cards and measures how fast your graphics chip is. It takes about three minutes. Close other programs and keep this page in front.</p>
         <div className="rt-row">
           {doing === null ? <Button variant="primary" onClick={() => void run()}>{text === null ? 'Start' : 'Test again'}</Button> : <Button onClick={() => void (stop.current = true)}>Stop</Button>}
           <span role="status">{doing}</span>

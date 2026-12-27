@@ -1,14 +1,16 @@
 /** The text of the speed test: what the chip is and how fast it was. Nothing of the person, their cards or their folders is in it. */
 import type { Quality } from '../raytrace/quality';
-import type { Way as Ways } from '../raytrace/search';
+import type { Way } from '../raytrace/search';
 
-/** What is compared. */
-export type Way = Exclude<Ways, 'ahead'>;
+/** What is compared: before and now, and for photos a third way that is not in use yet (raytrace/walks.ts). */
+export const WAYS: Record<Quality, readonly Way[]> = { live: ['old', 'new'], photo: ['old', 'new', 'ahead'] };
+export type Speeds = Record<'old' | 'new', number> & { ahead?: number };
 
 export interface Line {
   card: string;
   view: Quality;
-  speed: Record<Way, number>;
+  speed: Speeds;
+  /** The largest difference between the pictures of the old and the new way; white paper is about 1. */
   apart: number;
 }
 export interface Chip {
@@ -33,7 +35,7 @@ export const LIMITS = { maxComputeWorkgroupStorageSize: 'workgroup memory', maxC
 const number = (x: number): string => (x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2));
 
 /** "Example card, live view: 42.0 million dots a second, 1.35 times as fast as before (31.1)" */
-export const lineText = (l: Line): string => `${l.card}, ${VIEW[l.view]}: ${number(l.speed.new)} million dots a second, ${(l.speed.new / l.speed.old).toFixed(2)} times as fast as before (${number(l.speed.old)})`;
+export const lineText = (l: Line): string => `${l.card}, ${VIEW[l.view]}: ${number(l.speed.new)} million dots a second, ${(l.speed.new / l.speed.old).toFixed(2)} times as fast as before (${number(l.speed.old)})${l.speed.ahead ? `; ${(l.speed.ahead / l.speed.old).toFixed(2)} times with the trial version (${number(l.speed.ahead)})` : ''}`;
 
 export function reportOf(t: Told): string {
   const worst = Math.max(0, ...t.lines.map((l) => l.apart));

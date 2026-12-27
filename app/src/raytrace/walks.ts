@@ -2,7 +2,7 @@
  * Walks of light inside a sheet of paper, made ahead (photos, way 'ahead' of search.ts).
  *
  * In a photo light goes into the paper, is turned at every fibre and comes out somewhere else (matter/body.ts bodyWalk). Some walks are three steps
- * long and some three hundred, and a graphics chip works in groups that wait for their slowest: two thirds of the time of a photo went there. So the
+ * long and some three hundred, and a graphics chip works in groups that wait for their slowest: a third of the time of a photo went there. So the
  * very same walks are made here by a small program in which nobody waits (who is done starts the next one), a new lot for every batch of samples, and
  * the photo draws one of them at random where it used to walk.
  *
