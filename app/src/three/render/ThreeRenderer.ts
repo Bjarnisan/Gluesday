@@ -326,6 +326,22 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     return true;
   }
 
+  /** A small picture for the camera's glare is being made (DecalSource.small). */
+  private small = false;
+
+  /**
+   * The glare is worked out from a small picture of the whole card, between the pictures on screen. Painted to suit it, every
+   * film in the window would go coarse here and be painted sharp again for the window (seconds on a crowded card). Files as before.
+   */
+  protected override glowPrepass(...args: Parameters<Renderer['glowPrepass']>): ReturnType<Renderer['glowPrepass']> {
+    this.small = this.want.spread && !this.filing;
+    try {
+      return super.glowPrepass(...args);
+    } finally {
+      this.small = false;
+    }
+  }
+
   // ------------------------------------------------------------------ the scene, straight down
   protected override drawScene(input: RenderInput, reg: Region, f: Frame): SceneInfo {
     const { project } = input;
@@ -437,7 +453,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const films = this.decals.sync(
       scene,
       {
-        input: drawn, light, camera, noise: this.noise, fibreK: this.fibreStrength(input.project), env, seen,
+        input: drawn, light, camera, noise: this.noise, fibreK: this.fibreStrength(input.project), env, seen, small: this.small,
         gpu: (rl, piece) => {
           const t = this.cache.get(piece, Math.min(320, Math.ceil((12 * input.project.canvas.dpi) / 25.4)));
           return { albedo: t.albedo, fields: t.fields, glue: t.glue, matrix: mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)), width: piece.width, height: piece.height };
@@ -445,7 +461,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       },
       pxPerMm,
     );
-    this.flats.sync(scene, drawn, pxPerMm, films, pose?.pages && { ...pose.pages, [openPage(input.project)]: input });
+    this.flats.sync(scene, drawn, pxPerMm, films, pose?.pages && { ...pose.pages, [openPage(input.project)]: input }, this.small);
     // (the glue pass's backdrop is only wanted while films are painted, and is as large as the largest of them: up to 125 MB)
     if (this.decals.painted + this.flats.painted !== painted) this.glue.trim?.();
     this.three.resetState();

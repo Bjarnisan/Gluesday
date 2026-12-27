@@ -66,6 +66,8 @@ export interface DecalSource {
   gpu(rl: RenderLayer, piece: BuiltPiece): PieceGpu;
   /** The part of the card (mm: x0, y0, x1, y1) that the picture on screen shows; absent: all of it. */
   seen?: readonly number[];
+  /** The picture is a small one made on the way (the camera's glare): a film that is sharper than it needs stays as it is. */
+  small?: boolean;
 }
 
 /** Films whose mirror image can be taken out: tape and glue without flakes (a flake is nothing but its glint). */
@@ -115,7 +117,7 @@ export class DecalPainter {
       let e = this.made.get(s.id);
       let ppm = Math.min(unseen ? Math.min(want, UNSEEN_PPM) : want, MAX_SIDE / Math.max(x1 - x0, y1 - y0));
       // (what it has will do while it is not looked at, sharp or not: a zoom step paints only what it shows)
-      if (unseen && e) ppm = e.ppm;
+      if (e && (unseen || (src.small && e.ppm > ppm))) ppm = e.ppm;
       const key = [this.id(rl.layer), piece?.version ?? '', this.id(rl.built), Array.from(rl.layerMatrix).join(), d.rect.join(), ppm, card.join(), lightKey, src.fibreK, this.id(src.env?.tex), rl.layer.kind === 'glitter' ? glitterEpoch() : 0, src.skin ? 1 : 0].join('|');
       if (e && e.key === key) out.set(s.id, e);
       else {
