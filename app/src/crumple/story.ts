@@ -226,6 +226,9 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
   };
   const flat: Room = [w * 0.58, h * 0.62, 13 * big];
   const START_UP = 6 * big;
+  // The big folds come first, the small crinkles after. So the hands start wide enough that even the corners have room (they were shoved in at
+  // once and crinkled while the sheet still lay flat), and a push reaches right through the sheet before it folds: more rounds at first.
+  const WIDER = 1.2, REACH = 18, BIG_FOLDS = 0.3;
   {
     const l = moving(0, holding(0, flat)), r = moving(1, holding(1, flat));
     for (let f = 1; f <= 14; f++) {
@@ -283,7 +286,9 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
   /** How it is turned by now, against how it lay on the desk. */
   let turned: Quat = [0, 0, 0, 1];
   const marks: Marks = { presses: [], release: 0, hits: [], still: 0, taken: 0, open: 0, smooth: 0 };
-  let room: Room = [...flat], up = START_UP;
+  let room: Room = [flat[0] * WIDER, flat[1] * WIDER, flat[2]], up = START_UP;
+  /** The room as the hands that are drawn show it: they lie on the sheet's sides from the start. */
+  let shown: Room = [...flat];
   const squeezed = (limit: Room, at: V3, plates: Plate[], tight: number, pull: number) => (x: Float64Array): void => {
     const [A, B, C] = limit;
     const most = (0.75 / Math.max(A, B, C)) * big;
@@ -304,7 +309,7 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
     for (let i = 2; i < m; i += 3) x[i] = Math.max(0, x[i] - pull);
   };
   for (const [index, part] of PARTS.entries()) {
-    const from = room, low = up;
+    const from = room, seenFrom = shown, low = up;
     const each = Math.max(5, Math.round(part.steps / Math.max(1, part.seconds * 50)));
     const closing = !part.turn && part.to[0] < from[0];
     let before = 0;
@@ -322,6 +327,7 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
       // (a press starts hard and dies away against the paper; opening and turning start and end softly)
       const q = closing ? 1 - (1 - u) ** 1.7 : ease(u);
       room = [0, 1, 2].map((k) => mix(from[k], part.to[k], q)) as Room;
+      shown = [0, 1, 2].map((k) => mix(seenFrom[k], part.to[k], q)) as Room;
       up = mix(low, part.to[2] ? part.up : low, ease(u));
       if (turn) {
         const a = turn[1] * ease(u);
@@ -348,14 +354,14 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
             }
           }
         },
-        { plastic: way.gives, contact: 0.8, keep: 0.8, iters: 6, max: 1.25 * big },
+        { plastic: way.gives, contact: 0.8, keep: 0.8, iters: index ? 6 : Math.round(6 + REACH * (1 - ease(u / BIG_FOLDS))), max: 1.25 * big },
       );
       if (s % each === 0 || s === part.steps) {
         time += (part.seconds * (s % each || each)) / part.steps;
         // turning: the hands go along with the paper, and back for the next grip
         const about = turn ? Math.sin(Math.PI * u) : 0;
         const flatTurn = turn && Math.abs(turn[0][2]) > 0.9;
-        for (const k of [0, 1] as const) hands[k] = holding(k, room, flatTurn ? 0.55 * about : 0.12 * about, flatTurn ? 0 : 20 * big * about, about);
+        for (const k of [0, 1] as const) hands[k] = holding(k, shown, flatTurn ? 0.55 * about : 0.12 * about, flatTurn ? 0 : 20 * big * about, about);
         snap('squeeze');
       }
     }
