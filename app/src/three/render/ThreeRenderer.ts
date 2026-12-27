@@ -105,6 +105,8 @@ type GlObject = 'Texture' | 'Framebuffer' | 'Buffer' | 'VertexArray' | 'Renderbu
 /** The size of the picture that only asks for the programs (precompile). */
 const PRECOMPILE_SCALE = 0.1;
 
+const NOT_ASKED = new Set(['WEBGL_clip_cull_distance', 'WEBGL_multisampled_render_to_texture', 'WEBGL_render_shared_exponent']);
+
 export function threeOn(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext): { three: THREE.WebGLRenderer; free: () => void } {
   const undo: (() => void)[] = [];
   const spied: (() => void)[] = [];
@@ -121,6 +123,11 @@ export function threeOn(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext): 
     };
     spied.push(() => (had ? (own[name] = real) : delete own[name]));
   }
+  // three.js asks for these and the app uses none of them; the first one asked for waits for every shader that is compiling
+  // (NFR-096), so it is told the computer has none
+  const hadAsk = Object.prototype.hasOwnProperty.call(own, 'getExtension'), ask = own.getExtension as ((name: string) => unknown) | undefined;
+  if (ask) own.getExtension = (name: string) => (NOT_ASKED.has(name) ? null : ask.call(gl, name));
+  if (ask) spied.push(() => (hadAsk ? (own.getExtension = ask) : delete own.getExtension));
   try {
     const three = new THREE.WebGLRenderer({ canvas, context: gl, antialias: false, alpha: false, preserveDrawingBuffer: true });
     return { three, free: () => undo.splice(0).forEach((f) => f()) };
@@ -265,6 +272,20 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     t3.resetState();
     const made = t3.info.programs as unknown as { isReady(): boolean }[];
     while (!this.gone && !this.kit.gl.isContextLost() && made.some((p) => !p.isReady())) await new Promise((r) => setTimeout(r, 16));
+    // (what the first picture would otherwise ask or work out in one go: each program's uniforms, each mesh's bounds)
+    const jobs: (() => unknown)[] = t3.info.programs!.map((q) => () => q.getUniforms());
+    this.world.traverse((o) => {
+      const g = (o as THREE.Mesh).geometry;
+      if (g && !g.boundingSphere) jobs.push(() => g.computeBoundingSphere());
+    });
+    from = performance.now();
+    for (const job of jobs) {
+      if (this.gone || this.kit.gl.isContextLost()) return;
+      job();
+      if (performance.now() - from < SLICE_MS) continue;
+      await yieldToMain();
+      from = performance.now();
+    }
   }
 
   /**
