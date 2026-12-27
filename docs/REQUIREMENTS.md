@@ -12215,8 +12215,8 @@ Carried by: UI-124.
 
 - A search tree with four children a node, stored in half the memory a ray used to fetch, that passes by all paper looking away from the ray at once; and chance numbers in five steps instead of up to 32. Nothing is left out: same samples, same bounces, same size.
 - Source: "Can you also work on ray tracing speed for the ARM version?"; nothing is given up in the picture for speed.
-- Check: old and new in turns on kept scenes, the graphics card to itself, median of 7: 20 to 33 % less time for a white card, the example and a card full of glue and glitter, flat and tilted. Photos: 1 to 4 % less.
-- Evidence: every number of the picture is the same but for a few dots of a card with yarn and wool in a million (about 4 rays in 21 million samples). `raytrace/__tests__/wide.test.ts` holds the tree against testing every face.
+- Check: old and new in turns on kept scenes, the graphics card to itself, medians of 5: 24 to 33 % less time for a white card, the example and a card full of glue and glitter, flat and tilted. Photos: no change on the development PC (white card and example within 1.3 %, median of 5).
+- Evidence: every number of the picture is the same for the white card and the example, live and as photos. On the card with glue and glitter 18 numbers of 2 million differ (live, flat): the old search now and then missed a face, because its boxes had no room for rounding. With its boxes 0.001 mm wider both ways meet the same faces. `raytrace/__tests__/wide.test.ts` holds the tree against testing every face.
 
 **NFR-NEW-2 · A ray's search always ends** — *Met* · deduced
 
@@ -12237,7 +12237,7 @@ Carried by: UI-124.
 
 **NFR-NEW-5 · Photos with the walks inside the paper made ahead** — *Built, switched off* (needs a yes: other grains of noise) · deduced
 
-- Light's way inside the paper is drawn from walks made beforehand by a small program (`raytrace/walks.ts`) instead of walked by each dot. The picture aimed at should be the same (see the check) and the amount of noise is, but the grains are others, so a photo is no longer the same bytes as one taken before.
-- Check: 28 to 32 % less time a photo. Error against a picture of many samples at 16, 64 and 256 samples: the same within 0.2 %. Average colour: not settled. White card over 12 seeds: within 0.02 %, which is chance. Single long runs: 0.09 % (white card) and 0.11 % (example) less blue, more than chance as we reckon it, and a pattern in the glue.
+- Light's way inside the paper is drawn from walks made beforehand by a small program (`raytrace/walks.ts`) instead of walked by each dot. The picture aimed at is the same and so is the amount of noise, but the grains are others, so a photo is no longer the same bytes as one taken before.
+- Check: 28 to 32 % less time a photo (white card, example; medians of 5). Error against a picture of many samples at 16, 64 and 256 samples: the same within 0.2 %. Average colour, example card, 4096 samples: today's way with two seeds differs from itself by 0.106 % in blue, and by just as much (to 0.002 %) when the second is made ahead. So that is the seed, not the walks. White card over 12 seeds: within 0.02 %, which is chance.
 - To switch on: `way` in `RayTracer.create` (`'ahead'` for photos).
 - Evidence: `raytrace/__tests__/walks.test.ts`.

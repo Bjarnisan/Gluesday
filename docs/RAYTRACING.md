@@ -216,8 +216,7 @@ light over an eye is left out.
 - A search must always end: Windows restarts the graphics driver after two seconds. An empty place in a node has a box turned inside out and a
   leaf behind it, never the root.
 - Where a photo's time goes (development PC, white card): about a third is light walking inside the paper, a quarter is shadow rays, 1 to 3 % is the
-  shade between fibres. `walks.ts` makes the walks ahead and saves nearly all of that third; it is off, because the grains of noise change and its average colour
-  is not proven the same yet (NFR-NEW-5).
+  shade between fibres. `walks.ts` makes the walks ahead and saves nearly all of that third; it is off, because the grains of noise change (NFR-NEW-5).
 - Tried and dropped: paths that restart at once in one flat loop (up to 33 % slower), boxes of a node tested one by one (photos 22 % slower),
   exact boxes instead of steps (3 % less memory a ray), lamps
   read in place instead of copied (at most 1.4 %, within chance).
