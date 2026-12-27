@@ -2174,7 +2174,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - On a card made from now on with Wrinkles, and on a card crumpled from now on, a ridge darkens the facet behind it, seen from the main lamp: more under a low lamp, little or nothing under a high one.
 - Cards saved before keep their look.
 - Check: `sheet/__tests__/folds.test.ts`, `crumple/__tests__/card.test.ts` (the marks); by eye.
-- Evidence: `foldedAs: 2` and `CardCrease.lit`; Wrinkles: the same sum in Standard, 3D paper and Ray traced (`sheet/folds.ts`, `raytrace/smoothed.ts`). Crumpled card: Standard (`render/shaders/crease.ts`) and photos (real shape). Missing: a crumpled card in 3D paper; pieces crumpled on the desk. In Ray traced and photos the difference on a Wrinkles sheet is slight, and so it is on a crumpled card in Standard.
+- Evidence: `foldedAs: 2` and `CardCrease.lit`; Wrinkles: the same sum in Standard, 3D paper and Ray traced (`sheet/folds.ts`, `raytrace/smoothed.ts`). Crumpled card: Standard (`render/shaders/crease.ts`) and photos (real shape). The Standard marks take five readings of the fold picture: a redraw of a full wrinkled card is 3 to 8 % slower (measured, scale 1). Seen 27 Dec under lamps of 75 and 50 degrees: under the high one no line or shadow to be seen, by day next to nothing; under 16 degrees no hatching at 300 %. Missing: a crumpled card in 3D paper (needs the crumple map in that material); pieces crumpled on the desk. In Ray traced and photos the difference on a Wrinkles sheet is slight, and so it is on a crumpled card in Standard.
 
 **CUT-NEW-2 · A ridge has a thin broken line, with a dark one beside it** — *Partly met* (owner: team/next-fold-shadow) · user
 
