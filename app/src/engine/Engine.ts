@@ -638,7 +638,7 @@ export class Engine {
 
   getStatus(): EngineStatus {
     const b = this.builder.getStatus();
-    return { warming: this.warming, building: b.building + this.ownPending.size, lastBuildMs: b.lastBuildMs, ...(this.renderer?.pieceStandIn?.() || this.heldBack || this.gluePass?.compiling() ? { finishing: true } : {}) };
+    return { warming: this.warming, building: b.building + this.ownPending.size, lastBuildMs: b.lastBuildMs, ...(this.renderer?.pieceStandIn?.() || this.heldBack || this.gluePass?.compiling?.() ? { finishing: true } : {}) };
   }
 
   onStatus(cb: (s: EngineStatus) => void): () => void {
@@ -797,7 +797,7 @@ export class Engine {
    */
   private compileAhead(p: Project): void {
     if (p.crease) void this.renderer?.creasesSoon?.()?.catch(() => {});
-    if (p.layers.some((l) => l.kind === 'glue' && l.glue === 'hot-glue' && l.laid?.over)) this.gluePass?.prepareOver('hot-glue');
+    if (p.layers.some((l) => l.kind === 'glue' && l.glue === 'hot-glue' && l.laid?.over)) this.gluePass?.prepareOver?.('hot-glue');
   }
 
   /** The standard renderer's glue pass (compileAhead asks it). */
