@@ -146,6 +146,16 @@ async function openCard(ctx, opts = {}) {
       if (later) await later.click().catch(() => {});
       if (list) await page.evaluate((h) => document.documentElement.style.setProperty('--lp-list-h', `${h}px`), list);
       await page.waitForFunction(() => window.__store.getState().ui.status !== undefined);
+      // The demo card's tape has since come to hold what it lies across, and its pieces to be stuck down: a held piece does not
+      // slide, and a stuck one asks twice and says what moving it cost. These checks are about groups: the strip stays where it
+      // lies and holds nothing, and the card is one that is only laid out (dry fit). Not through the history: no undo step.
+      await page.evaluate(() => {
+        const s = window.__store.getState();
+        const layers = s.project.layers.map((l) => (l.kind === 'tape' ? { ...l, holds: { v: 1, ids: [], card: false } } : l));
+        // (to unsaved and back, so that the store takes this card as the saved one)
+        window.__store.setState({ project: { ...s.project, editMode: 'dry-fit', layers }, dirty: true });
+        window.__store.setState({ dirty: false });
+      });
       await nextFrames(page, 4);
       if (idle) await renderIdle(page);
       return page;
@@ -1170,6 +1180,7 @@ await scenario(browser, 'C8', 'the Edit menu and the right-click menu: Group, Un
   await nextFrames(page, 3);
   s = await snap(page);
   check('C8', '"Pick just this piece" picks the tree alone', same(s.sel, ['l3']), s.sel);
+  await page.waitForSelector('[data-testid=vp-context-menu]', { state: 'detached' }); // (a closing menu stays for a moment)
   await page.mouse.click(tree[0], tree[1], { button: 'right' });
   await page.waitForSelector('[data-testid=vp-context-menu] [role=menuitem]');
   rows = await menuRows(page);
@@ -1179,6 +1190,7 @@ await scenario(browser, 'C8', 'the Edit menu and the right-click menu: Group, Un
   await nextFrames(page, 3);
   s = await snap(page);
   check('C8', '"Pick the whole group" picks both again', sameSet(s.sel, ['l3', 'l4']), s.sel);
+  await page.waitForSelector('[data-testid=vp-context-menu]', { state: 'detached' }); // (a closing menu stays for a moment)
   await setSel(page, ['l3']);
   await page.mouse.click(tree[0], tree[1], { button: 'right' });
   await page.waitForSelector('[data-testid=vp-context-menu] [role=menuitem]');
