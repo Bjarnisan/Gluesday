@@ -42,7 +42,7 @@ export const surfaces: SurfaceFixture[] = [
     },
   },
   { id: 'dialog:about', title: 'About', render: () => <AboutDialog /> },
-  { id: 'dialog:open', title: 'Open a card', render: () => <OpenProjectDialog initialListing={cards(9)} /> },
+  { id: 'dialog:open', title: 'My cards', render: () => <OpenProjectDialog initialListing={cards(9)} /> },
   { id: 'dialog:ai-status', title: 'AI server', render: () => <AiStatusDialog /> },
   {
     id: 'dialog:export',

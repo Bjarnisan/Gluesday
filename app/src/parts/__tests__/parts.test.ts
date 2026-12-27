@@ -6,7 +6,7 @@ import { CUT_TOOLS } from '../../model/cutTools';
 import type { AssetMeta } from '../../model/types';
 import { plainName } from '../find';
 import { LOOKING } from '../find';
-import { asideOf, placedAsInPhoto, START_LOOSE } from '../makeCard';
+import { asideOf, lastMade, placedAsInPhoto, rememberMade, START_LOOSE, START_TOOL } from '../makeCard';
 import { backToFront } from '../order';
 import { APART, apartStep, stepClock, TOGETHER, within } from '../progress';
 import { rankParts, startCount, type PhotoPart, type Pick } from '../score';
@@ -173,6 +173,29 @@ describe('the progress bar', () => {
     expect(apartStep({ share: 0.5, what: 'layer', layer: 2, of: 4 })).toEqual({ share: APART / 2, text: 'Drawing what is behind the pieces: layer 2 of 4' });
     expect(apartStep({ share: 0.1, what: 'loading', layer: 0, of: 4 }).text).toBe('Starting the picture generator');
     expect(apartStep({ share: 1, what: 'layer', layer: 4, of: 4 }).share).toBe(TOGETHER.from);
+  });
+});
+
+describe('the next card starts as the last one was made', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const store = (kept: string | null) => {
+    let v = kept;
+    vi.stubGlobal('localStorage', { getItem: () => v, setItem: (_: string, x: string) => void (v = x) });
+  };
+  it('border, place and way of cutting', () => {
+    store(null);
+    expect(lastMade()).toEqual({ tool: START_TOOL, loose: START_LOOSE });
+    rememberMade('scissors', { marginMm: 0, asideMm: 2.4 });
+    expect(lastMade()).toEqual({ tool: 'scissors', loose: { marginMm: 0, asideMm: 2.4 } });
+  });
+  it('nonsense, or a storage that is blocked, gives the usual start', () => {
+    for (const bad of ['{', 'null', '7', '{"tool":"spoon","marginMm":-1,"asideMm":"2"}', '{"marginMm":99}']) {
+      store(bad);
+      expect(lastMade(), bad).toEqual({ tool: START_TOOL, loose: START_LOOSE });
+    }
+    vi.stubGlobal('localStorage', { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } });
+    rememberMade('scissors', START_LOOSE);
+    expect(lastMade()).toEqual({ tool: START_TOOL, loose: START_LOOSE });
   });
 });
 

@@ -12535,3 +12535,9 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - It is there at once from what the browser remembers (name and date, nothing else; nothing leaves the computer). The picture is the saved card's own and comes from the helper a moment later into a place kept free for it. "Open it" pressed before that is remembered, and Escape still takes it back.
 - The AI helper's "stopped unexpectedly last time" is one line in the question instead of a note beside it.
 - Test: `src/project/__tests__/lastCard.test.ts`. By hand (a script, 27 Dec, headless, software graphics): each case above in both views, by mouse and by keyboard, 1440, 900 and 480 wide.
+**DOC-299 · My cards: all saved cards with their pictures, easy to find** - *Met* (not yet judged) · owner
+- "Can you also add a "view cards" or something like that for picking between all cards made" (owner, 27 Dec 2026, on the question about the last card).
+- File > My cards (Ctrl+O; was "Open"), a button in "Open your last card?", a link on the page where one chooses how to start, and one in the quick card. Newest first, with picture, name and when it changed; more than six can be searched. Closed without a choice, the question is still there.
+- Only cards saved in the program are in it; a card kept as a file is opened with Open file.
+- Evidence: `project/__tests__/lastCard.test.ts`, `ui/project/OpenProjectDialog.tsx`.
+
