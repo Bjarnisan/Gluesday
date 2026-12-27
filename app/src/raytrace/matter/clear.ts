@@ -6,6 +6,8 @@
  * than half of it is thrown back down: that is why paper under glue looks darker and deeper (body.ts BODY_STEP goes round until it is out).
  * Where a tape does not touch, there is air in between and the paper stays pale.
  */
+import { GLITTER_GLUE as GG } from '../../three/render/markLook';
+
 export const CLEAR_WGSL = /* wgsl */ `
 /** The clear matter over the paper this ray is in. on: 0 none, 1 touching, 2 with air between. film: it is a strip of tape. */
 struct Over { on: u32, p: vec3f, n: vec3f, ng: vec3f, deep: f32, ior: f32, eat: vec3f, film: bool, milk: f32, own: vec3f };
@@ -186,12 +188,14 @@ const THREAD_LINE = 0.45;
 const THREAD_ROUGH = 0.06;
 const THREAD_PASS = 0.95;   // what a round rod lets through to the eye, the rest goes aside
 const LOOSE_GLOW = 0.5;   // share of the light on strewn flakes that goes on from flake to flake
-const CLEAR_VEIL = 0.2;
+const CLEAR_VEIL = 0.09;
 // Glitter glue as a clear gel (GlueLayer.laid.gel; seen on black paper in a video of two lines squeezed there): half of a line is under half
 // as bright as its brighter parts, because the paper shows between the flakes. So the gel hardly scatters (mm^-1) and its flakes lie thinner.
 const GEL_HAZE = 0.12;
 const GEL_FEW = 0.06;
-const CLEAR_WAVES = 0.022;   // their slope
+const CLEAR_WAVES = 0.04;   // their slope: a tape never lies even, so it shines in patches and is elsewhere hardly there
+const TAPE_BUCKLE = 0.03;   // the slow soft buckles of a strip of creped paper: slope
+const CREPE_PALE = 0.3;    // share of its hue creped paper loses in a photo: it came out deeper yellow than the colour chosen for it (real tape on newsprint is barely warmer than the paper)
 var<private> cockled: f32;   // how much, under the clear body just passed
 /** thr is multiplied by what is left. o, d: the ray, changed when it goes in. */
 fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, thr: ptr<function, vec3f>) -> u32 {
@@ -223,8 +227,11 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     // (it ends where it ends: a rim that is there by chance puts noise in the colour the filter gives back, a dotted line round it)
     deep = max(uv.x, 0.0); there = select(0.0, (*m).relief.y, drawn(uv.x, uv.y, M.wall));
     // (the mesh of glitter glue says how far the outline is and how close the flakes lie)
-    if (gel) { there = (*m).relief.y * ramp(0.0, 0.1, uv.x); deep = min(0.5 * uv.x, 0.4); eat -= 1.1 * log(max(own, vec3f(0.03))); }
-    milk = 1.0 - exp(-select(select(M.free, 6.0, wet), GEL_HAZE, pure) * deep);
+    if (gel) { there = (*m).relief.y * ramp(0.0, 0.1, uv.x); deep = min(0.5 * uv.x, 0.4);
+      // (gel 2: almost colourless. Only the hue of the colour dyes it, not its greyness: silver drew a flat grey tube, red was black on blue)
+      if ((*m).relief.x > 2.5) { eat = -${GG.gelHue} * log(max(own / max(max(own.x, max(own.y, own.z)), 1e-3), vec3f(0.03))); touch_ *= 0.25; }
+      else { eat -= 1.1 * log(max(own, vec3f(0.03))); } }
+    milk = 1.0 - exp(-select(select(M.free, 6.0, wet), select(GEL_HAZE, 0.03, gel && (*m).relief.x > 2.5), pure) * deep);
     // (hot glue: clear where it runs out thin, milky and a little yellow where it is thick. Its milk is lit from all sides, also from the paper below)
     if (!gel && M.wall > 0.0) { milk = 1.0 - exp(-M.free * max(0.0, deep - select(HOT_CLEAR, HOT_SET_CLEAR, M.sd > 0.5))); own = mix(own, select(vec3f(0.97, 0.95, 0.88), vec3f(0.98, 0.94, 0.82), M.sd > 0.5), 0.85); if (uv.y > 50.0) {
       // (a light line along the side of the lamp, wide enough to be seen of a thread as thin as a hair: the lamp in a polished rod is far narrower)
@@ -289,9 +296,9 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     // (its own wrinkles, in the strip's direction)
     let g = (*m).extra.y; let cs = vec2f(cos(g), sin(g)); let at = (*o + *d * h.t).xy; let p = vec2f(dot(at, cs), dot(at, vec2f(-cs.y, cs.x)));
     let e = 0.02; let zs = crepe(p, e); let z = zs.x; let s = (zs.yz - z) / e * M.pad1;
-    n = normalize(n - vec3f(cs * s.x + vec2f(-cs.y, cs.x) * s.y, 0.0)); if (dot(n, -*d) < 0.05) { n = nOut; }
+    n = normalize(n - vec3f(cs * s.x + vec2f(-cs.y, cs.x) * s.y + select(0.0, TAPE_BUCKLE, M.pad1 > 0.2) * cockle(at * vec2f(0.7, 0.7)), 0.0)); if (dot(n, -*d) < 0.05) { n = nOut; }
     // thicker in the folds, thin in between
-    let fold = 1.0 + 2.2 * (z - 0.5 * CREPE_HIGH); milk = 1.0 - pow(max(1e-3, 1.0 - milk), max(0.6, fold)); own = pow(max(own, vec3f(1e-3)), vec3f(clamp(0.9 - 1.5 * (z - 0.5 * CREPE_HIGH), 0.78, 0.98))) * (1.0 - 0.24 * clamp(-s.x, 0.0, 1.0));   // (little light gets down behind the steep side of a fold. Only darker: a pale tape is at the ceiling in red, and made lighter it turned green)
+    let fold = 1.0 + 2.2 * (z - 0.5 * CREPE_HIGH); milk = 1.0 - pow(max(1e-3, 1.0 - milk), max(0.6, fold)); own = pow(max(own, vec3f(1e-3)), vec3f(clamp(0.9 - 1.5 * (z - 0.5 * CREPE_HIGH), 0.78, 0.98))) * (1.0 - 0.24 * clamp(-s.x, 0.0, 1.0)); own = mix(own, vec3f(dot(own, vec3f(0.2126, 0.7152, 0.0722))), select(0.0, CREPE_PALE, M.pad1 > 0.2));   // (little light gets down behind the steep side of a fold. Only darker: a pale tape is at the ceiling in red, and made lighter it turned green)
   }/*!*/
   own = min(own, vec3f(0.97));
   if (film && M.free > 0.0) {
@@ -302,7 +309,10 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
 /*?chips*/  var k: Chip;
   if (gel) {
     // chips strewn in it at every depth, leaning up to 40 degrees. The glue dried down over them, so its skin rises and falls with the top ones
-    k = chipAt((*o + *d * h.t).xy - 0.12 * n.xy, (*m).extra.x * 1.3, (*m).fibre.z + 1.3, 3, select(0.4, GEL_FEW, pure) + 0.4 * uv.y, 0.55, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
+    var fill = select(0.4, GEL_FEW, pure) + 0.4 * uv.y;
+    // (gel 2: fewer, in patches of clusters and bare stretches, markLook.ts GLITTER_GLUE.few)
+    if ((*m).relief.x > 2.5) { fill *= ${GG.few * GG.photoFew} * clamp(3.0 * vnoise((*o + *d * h.t).xy * ${(1 / GG.clumpMm).toFixed(4)} + 5.3) - 0.5, 0.0, 2.0) * (0.9 + 0.4 * ramp(0.1, 0.5, length(nOut.xy))); }
+    k = chipAt((*o + *d * h.t).xy - 0.12 * n.xy, (*m).extra.x * 1.3, (*m).fibre.z + 1.3, 3, fill, 0.55, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
     if (k.on && !wet) { n = normalize(n - vec3f(k.lean * 0.45 * pow(0.5, k.deep), 0.0)); }
   }/*!*/
   // (at the skyline a smooth normal may look away from the eye: turn it back until it just does not)
@@ -329,7 +339,9 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
       let e1 = 1.0 / ior; let inside = normalize(e1 * *d + (e1 * c - sqrt(1.0 - e1 * e1 * (1.0 - c * c))) * n);
       let back = reflect(inside, normalize(vec3f(-k.lean, 1.0))); let cb = dot(back, n); let s2 = ior * ior * (1.0 - cb * cb);
       let gone = exp(-eat * (0.12 + 0.15 * k.deep));
-      if (cb < 0.05 || s2 > 0.97 || walkRand() < select(CHIP_GLOW, GEL_GLOW, pure)) { *thr *= 0.9 * min(own, vec3f(0.92)) * gone * select(1.0, gelShare(k), pure); skinN = normalize(mix(n, vec3f(0.0, 0.0, 1.0), 0.45)); return 3u; }
+      // (gel 2: about half the chips lie open and give a broad soft light, so on white they are not dark dirt)
+      let flat2 = (*m).relief.x > 2.5 && hash4(floor(k.mid * 40.0) + 23.0).x < 0.5;
+      if (cb < 0.05 || s2 > 0.97 || walkRand() < select(select(CHIP_GLOW, GEL_GLOW, pure), 0.75, flat2)) { *thr *= 0.9 * min(select(own, mix(own, vec3f(1.0), 0.12), flat2), vec3f(0.92)) * gone * select(select(1.0, gelShare(k), pure), 1.1, flat2); skinN = normalize(mix(n, vec3f(0.0, 0.0, 1.0), 0.45)); return 3u; }
       let outside = normalize(ior * back + (sqrt(1.0 - s2) - ior * cb) * n); let bent = normalize(outside + wo);
       // (in glue the bare plastic of a chip mirrors nothing: they bend light alike. Its glint is coloured by the dye and by the gel over it)
       *thr *= min(own, vec3f(0.92)) * pow(0.62, k.deep) * gone; skinN = bent; skinA = CHIP_ROUGH; return 2u;

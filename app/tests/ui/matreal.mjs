@@ -6,7 +6,7 @@
  *   node tests/ui/matreal.mjs [--base http://127.0.0.1:8765] [--no-matting] [--only dog-corgi,cat-tabby] [--browser msedge] [--headed]
  *
  * Run it from app/ after `npm run build`. --no-matting hides the subject finder (as on a computer without it). For each inside
- * click it checks: more than half of the selection is left, nothing was added, and something under the click went (or the
+ * click it checks: at least a fifth of the selection is left, nothing was added, and something under the click went (or the
  * mat said that nothing or almost nothing did). It prints how far from the click the farthest removed pixel lies, as a share of the
  * selection's diagonal. Each inside click is undone (and that is checked) before the next. Exit code 1 on any FAIL.
  */
@@ -197,7 +197,7 @@ try {
       const c = await page.evaluate(compare, pt);
       const nothing = /[Nn]othing (came|was)/.test(c.note);
       const tag = `${name} ${where}`;
-      check(`${tag}: more than half is left`, c.left > 0.5, `${(c.left * 100).toFixed(1)} %`);
+      check(`${tag}: at least a fifth is left`, c.left >= 0.2, `${(c.left * 100).toFixed(1)} %`);
       check(`${tag}: nothing added`, c.added === 0, `${c.added} px`);
       check(`${tag}: something under the click went, or the mat said almost nothing did`, (c.removed > 0 && c.underClick) || (nothing && c.removed === 0), JSON.stringify(c));
       rows.push([name, `(${(click[0] * k) | 0}, ${(click[1] * k) | 0}) ${(first.share * 100).toFixed(1)} %`, `${where} (${pt[0]}, ${pt[1]})`, `${(c.left * 100).toFixed(1)} %`, `${c.removed}`, c.underClick ? 'yes' : 'no', `${(c.far * 100).toFixed(0)} %`, c.note]);

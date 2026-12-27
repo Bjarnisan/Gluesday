@@ -51,36 +51,53 @@ export interface PressField {
   under: Float32Array;
 }
 
-/** Signed distance (mm, + inside) to a ring set on the field's cells. */
-function signedDistance(f: GlueField, rings: [number, number][][]): Float32Array {
-  const n = f.w * f.h;
-  const inside = new Uint8Array(n);
-  const xs: number[] = [];
-  for (let j = 0; j < f.h; j++) {
-    const y = f.Y(j);
-    xs.length = 0;
-    for (const r of rings)
-      for (let i = 0, p = r.length - 1; i < r.length; p = i++) {
-        const [xa, ya] = r[p], [xb, yb] = r[i];
-        if (ya > y !== yb > y) xs.push(xa + ((y - ya) * (xb - xa)) / (yb - ya));
+/** How far (mm) outside a piece the glue still feels it. */
+const FEELS_MM = 5;
+
+/** The part of the field around a piece, in cells (i0..i1, j0..j1, both counted in), and the signed distance (mm, + inside) in it. */
+interface Near { i0: number; j0: number; i1: number; j1: number; sd: Float32Array }
+
+/**
+ * Signed distance to a ring set, only where the piece is felt: its cells and FEELS_MM around them. The nearest cell on the other
+ * side of the outline always lies in there too, so the numbers are the same as over the whole field (__tests__/hotPress.test.ts);
+ * over the whole field, a card full of pieces on long beads took minutes. null when no cell is inside.
+ */
+function signedDistance(f: GlueField, rings: [number, number][][]): Near | null {
+  const rows = new Map<number, number[]>(), top = f.Y(0);
+  for (const r of rings)
+    for (let i = 0, p = r.length - 1; i < r.length; p = i++) {
+      const [xa, ya] = r[p], [xb, yb] = r[i];
+      const j0 = Math.max(0, Math.floor((Math.min(ya, yb) - top) / f.mm) - 1), j1 = Math.min(f.h - 1, Math.ceil((Math.max(ya, yb) - top) / f.mm) + 1);
+      for (let j = j0; j <= j1; j++) {
+        const y = f.Y(j);
+        if (ya > y === yb > y) continue;
+        const x = xa + ((y - ya) * (xb - xa)) / (yb - ya), row = rows.get(j);
+        if (row) row.push(x); else rows.set(j, [x]);
       }
+    }
+  const runs: number[] = [];
+  let i0 = f.w, i1 = -1, j0 = f.h, j1 = -1;
+  for (const [j, xs] of rows) {
     xs.sort((a, b) => a - b);
     for (let s = 0; s + 1 < xs.length; s += 2) {
-      const i0 = Math.max(0, Math.ceil((xs[s] - f.X(0)) / f.mm)), i1 = Math.min(f.w - 1, Math.floor((xs[s + 1] - f.X(0)) / f.mm));
-      for (let i = i0; i <= i1; i++) inside[j * f.w + i] = 1;
+      const from = Math.max(0, Math.ceil((xs[s] - f.X(0)) / f.mm)), to = Math.min(f.w - 1, Math.floor((xs[s + 1] - f.X(0)) / f.mm));
+      if (from > to) continue;
+      runs.push(j, from, to);
+      i0 = Math.min(i0, from); i1 = Math.max(i1, to); j0 = Math.min(j0, j); j1 = Math.max(j1, j);
     }
   }
-  const out = new Uint8Array(n);
-  let any = false;
-  for (let k = 0; k < n; k++) {
-    out[k] = inside[k] ? 0 : 1;
-    if (inside[k]) any = true;
+  if (i1 < 0) return null;
+  const more = Math.ceil(FEELS_MM / f.mm) + 2;
+  i0 = Math.max(0, i0 - more); j0 = Math.max(0, j0 - more); i1 = Math.min(f.w - 1, i1 + more); j1 = Math.min(f.h - 1, j1 + more);
+  const w = i1 - i0 + 1, h = j1 - j0 + 1, inside = new Uint8Array(w * h), out = new Uint8Array(w * h).fill(1), sd = new Float32Array(w * h);
+  for (let k = 0; k < runs.length; k += 3) {
+    const row = (runs[k] - j0) * w - i0;
+    inside.fill(1, row + runs[k + 1], row + runs[k + 2] + 1);
+    out.fill(0, row + runs[k + 1], row + runs[k + 2] + 1);
   }
-  const sd = new Float32Array(n).fill(-1e3);
-  if (!any) return sd;
-  const toIn = edt(inside, f.w, f.h).dist2, toOut = edt(out, f.w, f.h).dist2;
-  for (let k = 0; k < n; k++) sd[k] = (inside[k] ? Math.sqrt(toOut[k]) - 0.5 : 0.5 - Math.sqrt(toIn[k])) * f.mm;
-  return sd;
+  const toIn = edt(inside, w, h).dist2, toOut = edt(out, w, h).dist2;
+  for (let k = 0; k < sd.length; k++) sd[k] = (inside[k] ? Math.sqrt(toOut[k]) - 0.5 : 0.5 - Math.sqrt(toIn[k])) * f.mm;
+  return { i0, j0, i1, j1, sd };
 }
 
 /** null when no piece is involved (the bead paints as before). `ox, oy` = the field's origin in the rings' millimetres. */
@@ -90,14 +107,15 @@ export function pressField(f: GlueField, input: PressInput | undefined, ox: numb
   const P: PressField = { widen: new Float32Array(n).fill(1), round: new Float32Array(n).fill(1), under: new Float32Array(n) };
   const shift = (rings: [number, number][][]) => rings.map((r) => r.map(([x, y]) => [x - ox, y - oy] as [number, number]));
   for (const piece of input.above) {
-    const sd = signedDistance(f, shift(piece.rings));
+    const near = signedDistance(f, shift(piece.rings));
+    if (!near) continue;
     const hard = Math.max(0, Math.min(1, piece.pressing));
     // under the piece the bead is pressed to a thinner, wider film (about the same section); 0.5 = a normal press by hand
     const spread = 0.35 + 0.7 * hard;
-    for (let k = 0; k < n; k++) {
-      const d = sd[k];
-      if (d < -5) continue;
-      const x = f.X(k % f.w), y = f.Y(Math.floor(k / f.w));
+    for (let j = near.j0, at = 0; j <= near.j1; j++) for (let i = near.i0; i <= near.i1; i++, at++) {
+      const d = near.sd[at];
+      if (d < -FEELS_MM) continue;
+      const x = f.X(i), y = f.Y(j), k = j * f.w + i;
       // a small bulge right where a bead runs out from under the edge, fading back into the round bead within a few mm
       const bulge = spread * (0.5 + 0.35 * noise2(x * 0.25, y * 0.25, seed));
       const t = smoothstep(0, 1.6, d);

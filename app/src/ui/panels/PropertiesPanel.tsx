@@ -28,6 +28,7 @@ import { PostRow } from '../../post/PostRow';
 import { editLayers, KIND_LABEL, sameLayerExceptTransform } from './layerOps';
 import { GroupCard, GroupPosition } from './GroupCard';
 import { HoldNote } from './HoldNote';
+import { CostZone } from './CostZone';
 import { COST_WORDS, moveCost } from '../../state/moveCost';
 import { BehindSection } from '../candle/CandleControls';
 import { isBehind, isWindow } from '../../model/candle';
@@ -198,11 +199,12 @@ function TransformSection(props: { project: Project; layer: Layer }) {
       {/* (DOC-100: the settings here that lift a stuck piece say so first) */}
       {peels && (
         <p className="pp-peels" data-testid="peels-sign" data-level-chrome="status" title={`Moving, turning or flipping it: ${COST_WORDS[peels].toLowerCase()}. Undo puts it back.`}>
-          Moving or turning it peels it off
+          Moving, turning or a big resize peels it off
         </p>
       )}
       {!glue && !tape && layer.kind !== 'craft' && (
         <Setting level="simple">
+        <CostZone layer={layer} resize>
         <Slider
           label="Size"
           fx="size"
@@ -214,6 +216,7 @@ function TransformSection(props: { project: Project; layer: Layer }) {
           hint="Uniform scale of the piece (cutting detail is kept at real-world size)"
           onChange={(v) => set((l) => void setScaleEdit(l, Math.max(0.02, v / 100)), 'Scale', 'scale')}
         />
+        </CostZone>
         </Setting>
       )}
       {isPieceLayer(layer) && <SizeFields project={project} layer={layer} />}
@@ -239,6 +242,7 @@ function TransformSection(props: { project: Project; layer: Layer }) {
       </Setting>
       {!glue && (
         <Setting level="simple">
+        <CostZone layer={layer}>
         <Slider
           label="Rotation"
           fx="rotation"
@@ -250,6 +254,7 @@ function TransformSection(props: { project: Project; layer: Layer }) {
           hint="Turn the piece (or drag the round handle on the card)"
           onChange={(v) => set((l) => void (l.transform.rotation = d2r(v)), 'Rotate', 'rot')}
         />
+        </CostZone>
         </Setting>
       )}
       {!glue && (

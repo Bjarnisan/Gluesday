@@ -1,6 +1,6 @@
 // FIRST: session marker (crash detection) + the log, before any other app module is evaluated
 import './diag/boot';
-import { StrictMode } from 'react';
+import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import './fonts/loadFonts';
 import { App } from './ui/App';
@@ -9,6 +9,9 @@ import { handleFatalError } from './diag/fatal';
 import { getLogger, stackOf } from './diag/log';
 import { AppErrorBoundary, isSelfLoggingBoundary } from './ui/diag/ErrorBoundary';
 import { showBareCrashPage } from './ui/diag/CrashScreen';
+
+// the speed test for ray tracing is a page of its own (raytest/): no card is open beside it
+const RayTest = new URLSearchParams(location.search).has('raytest') ? lazy(() => import('./raytest/RayTest')) : null;
 
 installDiagnostics(); // idempotent: ./diag/boot already ran it
 
@@ -39,7 +42,7 @@ createRoot(document.getElementById('root')!, {
 }).render(
   <StrictMode>
     <AppErrorBoundary>
-      <App />
+      {RayTest ? <Suspense><RayTest /></Suspense> : <App />}
     </AppErrorBoundary>
   </StrictMode>,
 );

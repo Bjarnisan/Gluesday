@@ -589,8 +589,9 @@ export function looseBitAt(m: Mask, x: number, y: number, comps = labelComponent
 
 /**
  * What a click on a part of the selection takes away: of the AI's outlines for that one click (cands, scores), the smallest
- * one it is fairly sure of that contains the click and covers at most half of what is selected, cut to the selection (0/255
+ * one it is fairly sure of that contains the click and covers at most 80 % of what is selected, cut to the selection (0/255
  * mask; nothing outside the selection is ever in it). null when every outline is bigger: the AI sees one thing there.
+ * (80 %, not half: a shirt is two thirds of a person, and the AI's outline of the whole person is 99 % of it.)
  */
 export function partToRemove(sel: Mask, cands: Uint8Array[], scores: number[], x: number, y: number): Uint8Array | null {
   const { width: W, data: s } = sel;
@@ -603,7 +604,7 @@ export function partToRemove(sel: Mask, cands: Uint8Array[], scores: number[], x
     if ((scores[k] ?? 0) < top * 0.6 || c[at] < 128) return;
     let a = 0;
     for (let i = 0; i < c.length; i++) if (c[i] >= 128 && s[i] >= 128) a++;
-    if (a > 0 && a <= selArea * 0.5 && a < bestArea) {
+    if (a > 0 && a <= selArea * 0.8 && a < bestArea) {
       best = k;
       bestArea = a;
     }

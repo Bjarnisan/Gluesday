@@ -499,7 +499,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
 
   /**
    * A click on a part of the selection: ask the AI about that one click alone (the selection going on is left out of it, so
-   * nothing else can come or go), and cut the part it finds out of what is selected now (partToRemove: at most half).
+   * nothing else can come or go), and cut the part it finds out of what is selected now (partToRemove: at most 80 %).
    */
   const removePartAt = async (p: { x: number; y: number }) => {
     if (!doc) return;

@@ -30,6 +30,7 @@ import { QuickNote } from '../quick/QuickLink';
 import { installCat } from '../cat/install';
 import { installAlive } from '../alive/install';
 import { installSibling } from '../sibling/install';
+import { PanelTab, usePanelFold } from './panels/PanelFold';
 import './app.css';
 
 // DEV crash tests (__gluesdayDiag.crash('render' | 'region')): the probe is loaded lazily from
@@ -150,6 +151,7 @@ function Dialogs() {
 
 export function App() {
   const full = useQuickEntry((s) => s.view === 'full');
+  const fold = usePanelFold();
   return (
     <ThemeProvider>
       <ProjectLifecycle />
@@ -162,13 +164,14 @@ export function App() {
       {full ? (
       <div className="app">
         <MenuBar />
-        <div className="app-main">
+        <div className={`app-main${fold.folds ? ' folds' : ''}${fold.open ? ' panel-open' : ''}`}>
           <RegionBoundary region="toolbar" kind="toolbar">
             <Toolbar />
           </RegionBoundary>
           <RegionBoundary region="card view" kind="viewport">
             <Viewport />
           </RegionBoundary>
+          <PanelTab fold={fold} />
           <RegionBoundary region="right panel" kind="panel">
             <RightPanel />
             {/* DEV crash test 'region': throws inside the right panel's boundary */}

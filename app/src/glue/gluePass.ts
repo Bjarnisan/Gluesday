@@ -16,6 +16,7 @@ import { GLITTER_PROGRAM, createGlitterPass } from '../glitter/render/glitterPas
 import { charTexture } from '../burn/charTex';
 import { GLITTER_SLOTS_FS, GLITTER_SLOTS_VS } from '../glitter/render/shaders';
 import { getPaperType } from '../model/papers';
+import { GLITTER_GLUE as GG } from '../three/render/markLook';
 import { meetAt, meetKey, meetOf, type MeetOn } from './hotSim/meet';
 import { resolveLook } from '../model/look';
 import { ambientColor, effectiveLighting, lightNorm } from '../render/light';
@@ -518,7 +519,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     h: number,
     m: Mat3,
     type: GlueTypeId,
-    o: { seed: number; aging: number; opacity?: number; glitSeed?: number; wet?: boolean; clear?: boolean; /** White glue or a stick's swipe laid since it dries to a thin film (GlueLayer.laid.film). */ film?: boolean; steps?: WebGLTexture | null; meet?: number | null; foot?: boolean; shade?: boolean },
+    o: { seed: number; aging: number; opacity?: number; glitSeed?: number; wet?: boolean; clear?: boolean; sparse?: boolean; /** White glue or a stick's swipe laid since it dries to a thin film (GlueLayer.laid.film). */ film?: boolean; steps?: WebGLTexture | null; meet?: number | null; foot?: boolean; shade?: boolean },
   ) {
     const tid = GLUE_TYPE_ID[type];
     if (!tid) return;
@@ -553,6 +554,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
       .f('u_aging', o.aging)
       .f('u_glitter', gc[0], gc[1], gc[2])
       .f('u_holo', glit.holo)
+      .f('u_few', o.sparse && type === 'glitter-glue' ? GG.few : 0)
       .f('u_opacity', o.opacity ?? 1);
     if (o.steps) p.tex('u_steps', o.steps);
     // (hot glue on its paper, hotSim/meet.ts: whether it takes it up, and how much the paper drinks)
@@ -1096,7 +1098,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
             e.used = ++serial;
             let m = mat3Mul(rl.layerMatrix, mat3Translate(e.x0, e.y0));
             m = mat3Mul(m, mat3Scale(e.cell, e.cell));
-            drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, seed: layer.seed, aging: 0, opacity: layer.opacity, glitSeed: layer.seed, clear: !!layer.laid?.gel, steps: e.steps, meet: e.soak, foot: e.foot, shade: e.shade });
+            drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, seed: layer.seed, aging: 0, opacity: layer.opacity, glitSeed: layer.seed, clear: !!layer.laid?.gel, sparse: layer.laid?.gel === 2, steps: e.steps, meet: e.soak, foot: e.foot, shade: e.shade });
             // (the soft rise over a piece stands where that piece was: not drawn while it is somewhere else in the hand)
             if (e.dome && (e !== kept || hotPress(ctx, layer, beads, rl).key === e.press)) {
               const list = domes.get(ctx) ?? [];
@@ -1130,7 +1132,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
           e.used = ++serial;
           let m = mat3Mul(rl.layerMatrix, mat3Translate(e.x0, e.y0));
           m = mat3Mul(m, mat3Scale(e.cell, e.cell));
-          drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, film: !!layer.laid?.film, clear: !!layer.laid?.gel, seed: hashSeed(layer.seed, i), aging: 0, opacity: layer.opacity, glitSeed: layer.seed });
+          drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, film: !!layer.laid?.film, clear: !!layer.laid?.gel, sparse: layer.laid?.gel === 2, seed: hashSeed(layer.seed, i), aging: 0, opacity: layer.opacity, glitSeed: layer.seed });
         });
         evict(strokes, 256);
       } finally {
