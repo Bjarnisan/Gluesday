@@ -28,6 +28,7 @@ import { PostRow } from '../../post/PostRow';
 import { editLayers, KIND_LABEL, sameLayerExceptTransform } from './layerOps';
 import { GroupCard, GroupPosition } from './GroupCard';
 import { HoldNote } from './HoldNote';
+import { COST_WORDS, moveCost } from '../../state/moveCost';
 import { BehindSection } from '../candle/CandleControls';
 import { isBehind, isWindow } from '../../model/candle';
 import { hasMechanism } from '../../mech/tag';
@@ -186,6 +187,7 @@ function TransformSection(props: { project: Project; layer: Layer }) {
   const ids = [layer.id];
   const set = (recipe: (l: Layer) => void, label: string, key: string) => editLayers(ids, (l) => recipe(l as Layer), label, `xf-${key}`);
   const glue = layer.kind === 'glue';
+  const peels = moveCost(project, ids)?.cost;
   const tape = layer.kind === 'tape';
   const deg = Math.round(r2d(t.rotation) * 10) / 10;
   // glue layers: the transform is just an offset of the painted strokes; show their middle instead
@@ -193,6 +195,12 @@ function TransformSection(props: { project: Project; layer: Layer }) {
   // order: Size (the biggest single change), X / Y, Rotation, Flip + Straighten (plan 1.5)
   return (
     <Section title="Position" id="transform" level={glue ? 'all' : 'simple'} collapsible className="pp-transform">
+      {/* (DOC-100: the settings here that lift a stuck piece say so first) */}
+      {peels && (
+        <p className="pp-peels" data-testid="peels-sign" data-level-chrome="status" title={`Moving, turning or flipping it: ${COST_WORDS[peels].toLowerCase()}. Undo puts it back.`}>
+          Moving or turning it peels it off
+        </p>
+      )}
       {!glue && !tape && layer.kind !== 'craft' && (
         <Setting level="simple">
         <Slider
