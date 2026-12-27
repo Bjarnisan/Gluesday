@@ -419,7 +419,7 @@ export class Cloth {
     if (o.contact > 0 && this.tick++ % 2 === 0) this.buildPairs();
     this.solveBend(o.plastic);
     for (let it = 0; it < o.iters; it++) {
-      if (it === 3) this.solveBend(0);
+      if (it % 6 === 3) this.solveBend(0); // (many rounds over the edges alone would leave small sharp crumbs)
       this.solveEdges();
       if (o.contact > 0 && it % 3 === 1) this.solveContacts(o.contact);
     }
