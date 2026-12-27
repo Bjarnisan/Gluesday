@@ -63,3 +63,30 @@ case below takes 2 times for the part named and nothing for the rest.
 
 **No full rewrite, and no Rust for cutting or tearing.** The largest waits were our own wasteful loops, not the
 language. If the hot glue is still too slow on the laptop after this, try WebAssembly there first, on one function.
+
+## Round after: a piece in the hand, and opening (27 Dec 2026)
+
+Changed: while a hand holds something, hot glue stays as it was (no new map and no press job; one already running goes
+on) and is made anew at release. It does not travel with the piece. Slow shapes are worked out in up to four workers (two
+cores left free) and kept on the computer between openings (`hotSim/kept.ts`). Nothing is painted that is then thrown
+away, and more maps are kept.
+
+A card covered in glue (the demo, 60 more pieces, six long beads), one piece stuck in a bead dragged. Old = round-7.
+
+| | Old | New |
+|---|---|---|
+| Press jobs while held (60 moves) | 58 | 0 |
+| Press jobs after letting go | 0 (all done while held) | 1, and one quick one |
+| Time between pictures, median / 95 % | 18 / 869 ms | 18 / 24 ms |
+| Page thread busy while held | 59 s | 1 s |
+| Right after letting go | 6.4 s | 0.4 to 6 s (five drags), 8.7 s in one other run |
+
+Old figures from one run that shared the graphics card; new pictures-times from five drags with the card to itself.
+
+Opening the busy card from its file: 17.5 s with nothing kept, 6.5 s from what was kept, 18.6 s (worked out again, same
+pixels) with every kept entry damaged. That card keeps 5.5 MB. An entry is found by the build and a SHA-256 of the whole
+job given to the worker, carries a SHA-256 of what it holds, and another build's entries are deleted. At most 192 MB of
+array data, longest unused first.
+
+Not right yet: while the piece is held, and until the new press has come, the bead still shows the dent where the piece
+was. Not measured: the time until one can work, freezes after a click.

@@ -46,7 +46,7 @@ import { pxPerMm } from '../model/units';
 import { setPieceOutlineSource } from '../model/peelMarks';
 import type { LetterPose } from '../crumple/record';
 import { creaseMap, onCreasesReady, startBake, whenCreasesReady } from '../crumple/maps';
-import { hotSimSync, keepSettleLayers, onHotGlueReady } from '../glue/hotSim/cache';
+import { hotLetGo, hotSimSync, keepSettleLayers, onHotGlueReady } from '../glue/hotSim/cache';
 import { drawWhole } from '../render/onItsWay';
 import { depositCache, isBadDeposit, onGlitterDecoded, startDecode, whenGlitterReady } from '../glitter/deposit/cache';
 import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, type LocalBox } from './layerGeometry';
@@ -124,6 +124,8 @@ const GLUE_HIT_TOL_MM = 1;
 export const WARM_TIMEOUT_MS = 90_000;
 /** A key press counts as active editing (builder burst previews) for this long (ms; > key repeat interval). */
 const KEY_INPUT_MS = 500;
+/** Memory for earlier builds of the pieces on screen (undo and redo without cutting again). */
+const PAST_BUILD_BYTES = 256e6;
 /** [RV5] Quiet time (ms) after the last frame before the renderer's settled-frame stage runs (Renderer.settle). */
 const SETTLE_MS = 150;
 /** Look animation: re-presents per second = 1000 / this (20 fps). */
@@ -238,6 +240,8 @@ export class Engine {
   constructor(private readonly opts: { viewport?: boolean; aside?: boolean; photo?: boolean } = {}) {
     // peel marks take the shape of the piece that was lifted: its cut outline, in the piece's own axes (model/peelMarks.ts)
     // (`aside`: a second view of a copy of the card, e.g. the pop-up's picture; the card on screen keeps its own hooks)
+    // (the card on screen keeps its last builds for undo and redo, build/pastBuilds.ts)
+    if (opts.viewport !== false && !opts.aside) this.builder.keepPast(PAST_BUILD_BYTES);
     if (opts.viewport !== false && !opts.aside)
       setPieceOutlineSource((layer, dpi) => {
         const built = this.builder.latest(layer.id);
@@ -292,7 +296,7 @@ export class Engine {
       return;
     }
     this.mode = DEFAULT_RENDER_MODE;
-    this.renderer = new Renderer(this.kit, createGluePass(this.kit));
+    this.renderer = new Renderer(this.kit, createGluePass(this.kit, () => this.interacting));
     // piece workers load their modules while the shaders compile
     this.builder.warm();
     this.listenPointers();
@@ -417,7 +421,7 @@ export class Engine {
     if (!this.gl) return;
     this.dropRenderer();
     this.kit = new GLKit(this.gl);
-    this.renderer = new Renderer(this.kit, createGluePass(this.kit));
+    this.renderer = new Renderer(this.kit, createGluePass(this.kit, () => this.interacting));
     this.mode = DEFAULT_RENDER_MODE;
     this.startRenderer(this.renderer);
     this.emitStatus();
@@ -747,6 +751,8 @@ export class Engine {
   }
 
   setInteracting(on: boolean): void {
+    // (hot glue was held as it was while the hand held something: drawn anew, or nothing would tell the renderer to)
+    if (this.interacting && !on && this.project?.layers.some((l) => l.kind === 'glue' && l.glue === 'hot-glue')) hotLetGo();
     this.interacting = on;
     if (!on) this.requestRender();
   }

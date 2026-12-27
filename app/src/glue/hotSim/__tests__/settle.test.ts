@@ -42,6 +42,7 @@ beforeEach(async () => {
   vi.resetModules();
   StandIn.all = [];
   vi.stubGlobal('Worker', StandIn);
+  vi.stubGlobal('navigator', { hardwareConcurrency: 3 }); // (one job at a time: the order can be seen)
   cache = await import('../cache');
 });
 afterEach(() => {
@@ -79,6 +80,18 @@ describe('the slow shape in the background (GLU-166)', () => {
     expect(cache.slowShapePending(['L', 'M'])).toBe(true); // (come, and still settling in: a file waits for that too)
     vi.advanceTimersByTime(600);
     expect(cache.slowShapePending(['L', 'M'])).toBe(false);
+  });
+
+  it('works several at once on a computer with cores to spare, still the newest first', () => {
+    vi.stubGlobal('navigator', { hardwareConcurrency: 6 });
+    cache.settleLayer('L', [A]);
+    cache.settleLayer('M', [B]);
+    cache.settleLayer('L', [A, C]);
+    vi.advanceTimersByTime(600);
+    expect(given()).toEqual([C, B, A]);
+    expect(working()).toHaveLength(3);
+    cache.settleLayer('M', []); // (B's layer changed: only its job stops)
+    expect(working()).toHaveLength(2);
   });
 
   it('stops the job of a layer that gets a new stroke, and not for a stroke on another layer', () => {
