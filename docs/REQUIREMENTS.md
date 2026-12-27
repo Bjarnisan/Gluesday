@@ -12411,3 +12411,10 @@ Carried by: UI-124.
 - Measured on the ARM computer, 27 Dec (69 layers, six lines of hot glue over the whole card): dragging one piece kept the page busy for four minutes, about three quarters of it on how far each spot of the glue is from each piece, over the whole card, while only 5 mm around the piece counts.
 - Now only that part is looked at. 66 pieces on a card full of glue: 2045 ms before, 167 ms now, the same bits (`glue/__tests__/hotPress.test.ts`, against the old way).
 - Left: the time for the whole drag on that card, once it is measured there again; the glue is not worked out during a drag at all in `team/next-busy-card`.
+
+**NFR-169 - While a piece is in the hand nothing under hot glue is pressed anew** - *Partly met* (owner: "It needs to be smooth and quick to work on the card") - stated
+
+- The hot glue stays as it was until the piece is let go. A saved card opens with its slow shapes worked out side by side, and much faster the next time.
+- On a card covered in glue a drag now starts no press job (58 before) and pictures come 24 ms apart at the 95th percentile (869 ms before).
+- Weak: the dent where the piece was stays in the bead until the new press has come; right up to 9 s after letting go, not within 3.
+- Test: `glue/hotSim/__tests__/kept.test.ts`, `settle.test.ts`.

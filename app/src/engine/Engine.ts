@@ -46,7 +46,7 @@ import { pxPerMm } from '../model/units';
 import { setPieceOutlineSource } from '../model/peelMarks';
 import type { LetterPose } from '../crumple/record';
 import { creaseMap, onCreasesReady, startBake, whenCreasesReady } from '../crumple/maps';
-import { hotSimSync, keepSettleLayers, onHotGlueReady } from '../glue/hotSim/cache';
+import { hotLetGo, hotSimSync, keepSettleLayers, onHotGlueReady } from '../glue/hotSim/cache';
 import { drawWhole } from '../render/onItsWay';
 import { depositCache, isBadDeposit, onGlitterDecoded, startDecode, whenGlitterReady } from '../glitter/deposit/cache';
 import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, type LocalBox } from './layerGeometry';
@@ -292,7 +292,7 @@ export class Engine {
       return;
     }
     this.mode = DEFAULT_RENDER_MODE;
-    this.renderer = new Renderer(this.kit, createGluePass(this.kit));
+    this.renderer = new Renderer(this.kit, createGluePass(this.kit, () => this.interacting));
     // piece workers load their modules while the shaders compile
     this.builder.warm();
     this.listenPointers();
@@ -417,7 +417,7 @@ export class Engine {
     if (!this.gl) return;
     this.dropRenderer();
     this.kit = new GLKit(this.gl);
-    this.renderer = new Renderer(this.kit, createGluePass(this.kit));
+    this.renderer = new Renderer(this.kit, createGluePass(this.kit, () => this.interacting));
     this.mode = DEFAULT_RENDER_MODE;
     this.startRenderer(this.renderer);
     this.emitStatus();
@@ -747,6 +747,8 @@ export class Engine {
   }
 
   setInteracting(on: boolean): void {
+    // (hot glue was held as it was while the hand held something: drawn anew, or nothing would tell the renderer to)
+    if (this.interacting && !on && this.project?.layers.some((l) => l.kind === 'glue' && l.glue === 'hot-glue')) hotLetGo();
     this.interacting = on;
     if (!on) this.requestRender();
   }

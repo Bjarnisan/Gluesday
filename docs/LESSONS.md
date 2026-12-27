@@ -332,6 +332,7 @@ scratches and fingerprints, still finer fibres. More dirt looks like a filter; c
 7. **A number that passes does not mean it looks right.** Some checks measured the wrong thing: bits of shadow counted as hairs, and a picture check was out of date for days.
 8. **Copy a real card**, compare, fix the worst fault, copy it again. This finds what single tests miss.
 9. **Good first, quick later.** Make the slow, right version, then teach the quick one from it.
+- **Work skipped while something is held needs a signal at release.** Without one the old picture stayed. Counting the work after letting go showed it; comparing the picture at release with the later one did not. Compare two builds through one saved card, and first the old one with itself. Look at the held picture zoomed in: a dent in the glue could not be seen at full-card size.
 
 ## 5. The assistant's own reading
 
