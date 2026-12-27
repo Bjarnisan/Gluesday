@@ -10854,7 +10854,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Source: the coordinator's job of 27 Dec (the ARM computer shares its memory with everything else).
 - Check: in the built app, count the bytes of every texture and renderbuffer at fit, 100 %, 300 % and 800 %, still, while zooming, after a pan and tilted, on the demo card and a crowded card; compare the pictures with the build before.
 - Evidence: 27 Dec, headless Edge, ANGLE D3D11, 1440 x 900, before and after. Demo card: fit 350 to 343 MB, 100 % 610 to 553 at rest, 300 % 1511 to 1104 at the peak and 1114 to 762 at rest, while zooming 1763 to 1214, tilted 745 to 556. Crowded card (35 layers): 300 % 3156 to 2019 at the peak and 2632 to 1691 at rest, while zooming 3269 to 2322. The pictures differ by at most 1 level on a few pixels.
-- Missing: neither limit is reached except at fit on the demo card's limit of 512. Left are mostly the films of tape and glue at up to 4096 x 3803 (painted whole, also where only a corner shows), the pieces' own textures (83 MB, freeing them made a zoom step 0.2 to 0.6 s slower), the sums, the frames and the 4608 x 3072 shadow map. Not measured on the ARM computer.
+- Missing: the peak is under 512 MB only at fit on the demo card (crowded card: 626), and at rest it is not under 300 MB anywhere (343 at fit). Left are mostly the films of tape and glue at up to 4096 x 3803 (painted whole, also where only a corner shows), the pieces' own textures (83 MB, freeing them made a zoom step 0.2 to 0.6 s slower), the sums, the frames and the 4608 x 3072 shadow map. Not measured on the ARM computer.
 
 **NFR-097 · Capture shaders use explicit LOD** — *Met* · deduced
 
