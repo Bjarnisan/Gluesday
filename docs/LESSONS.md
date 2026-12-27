@@ -140,6 +140,7 @@ bubble, are noticed.
 On 26 Dec gold, hot glue, wool and burnt paper all got a "good" the same night, three of them after a "not right" or a wrong first try of ours. What changed in
 between was the same each time: measuring several real ones, close up, before touching a number; and drawing what causes the look (fine fibres, grains of
 metal, an edge that lifts), not only its colour.
+- **New ideas: what got a yes and what got a no.** Yes: gold mending, a card that has been through the post, burning, stains, holes, a photo taken by a person. They are things that happen to a real card and make it look more real. No: a shaker card with a glitter window and melted wax crayons (27 Dec), blowing on the card, scratching a hidden message, walking inside it, a card that folds itself, a card to plant. They are toys or other crafts beside the card. (Our own reading of the answers.) Offer the first sort while realism comes first.
 
 ## 3. What the comparisons with real things showed
 
@@ -231,6 +232,8 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **Crayon** (26 Dec; two real photos, fairly sure): the light specks are not holes down to bare paper. They keep a fifth to two fifths of the colour, are 0.2 to 0.35 mm wide and about twice as long. In a filled area the hand shows as lanes about 1 mm wide, dense beside pale (one photo). Ours was one flat colour with clean holes.
 - **Coloured pencil** (one scanned chart, not sure): even the darkest end keeps small light cells, 3 to 6 % of the area. **Gouache** (one painting measured, two looked at, not sure): matt, and the tone within one wet stroke varies little, about 0.1 to 0.2; soft patches read as blur.
 - Look at a filled area close up, not only at single lines: in ours a later pass cut a pale seam through the earlier one of the same stroke.
+- **Threads in dark paper** (27 Dec; one scan and two photos, sizes guessed, not sure): short, about 0.35 mm, mostly the dye of the sheet itself and about 1.5 times as light, about 100 per cm² on the one black scan. A whole dark sheet looks nearly flat with a soft mottle. Never lighten a thread in dark paper towards the square root of its colour: it becomes a white hair (sure, seen on five of our cards).
+- **Paper that waves under wet paint** (27 Dec; our own eye, no real photo here): waves as real height, added to the sheet's own lift, read as paper, best seen aslant. The same waves as shading only, in the flat view, read as grey smudges: leave them out there.
 
 ### 3.4 Edges
 
@@ -265,6 +268,9 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - A dried glue stick is nearly clear, and mostly seen as shine in low light. (No real picture of it yet.)
 - **Stickers** (27 Dec; one real vinyl figure measured, not sure): the white rim has the same width all round and rounded inner corners, about 1.2 % of the height. A plain offset leaves whiskers standing out as fingers; grow, then shrink, then smooth. No real photo of air under a sticker here.
 - A small bump that is both painted light and lifted counts twice in Standard and reads as a drop of glue: give that view only part of its height.
+- **White glue** (27 Dec; a few real photos, none on flat card under a known lamp): wet glue runs over a paper edge as one soft rise (fairly sure); a bright bar there means the height was added on top of the step. Dried on white card it is nearly unseen but for the rim and the shine (how faint is unsure). A glue stick leaves streaks that turn and vary with the pressure, never ruled lines.
+- **Strewn gold glitter** (27 Dec; one photo of gold on white paper, two of glittered things, not very sure): it reads as gold when most flakes are lighter than middle and a few nearly white. On white paper real gold is darker than the paper on average; only its sparks reach the paper or pass it. Too many dark flakes make a brown stain.
+- Compare a small drawing with the close picture made small, colour by colour on white: paper shining through between dots shows only there (sure).
 
 ### 3.6 Thread and wool
 

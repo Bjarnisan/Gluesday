@@ -116,6 +116,9 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // (and how often a corner is knocked: a table over the ladder levels, three/scene3d/corners.ts)
   // the grade of paper and glue: the materials table has one entry per ladder level (model/materials.ts)
   'model/look.ts': /const styleSkill = look\.cut\.skill;|applyMaterials\(look, look\.cut\.skill, styleSkill,/,
+  // the task levels of the card maker are ladder values like the skill they stand in for: every reader of them
+  // (handSkill, placingSkill, the overall level a task follows) passes the ladder on
+  'model/tasks.ts': /look\.hands\?\.\[task\] \?\? look\.cut\.skill;|own \?\? levels\?\.placing \?\? look\.cut\.skill;|const overall = look\.cut\.skill;/,
   // the piece defaults only show, compare and store ladder values (the style's own skill for display; skip a no-op)
   'model/pieceDefaults.ts': /(\?\? s\.look\.cut\.skill;|d\.skill !== look\.cut\.skill)/,  // how far a piece's own tear strays from the card's: a table over the ladder levels (build/ownTear.ts STRAY)
   'build/ownTear.ts': /A = strayMm\(skill\)/,

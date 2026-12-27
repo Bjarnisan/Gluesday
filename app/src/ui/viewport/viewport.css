@@ -93,6 +93,15 @@
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.15), 0 3px 8px rgba(0, 0, 0, 0.35); transform: rotate(-2deg); white-space: nowrap;
 }
 
+/* what moving a stuck piece will cost (MoveSign.tsx): a paper tag beside it, red edge for a tear */
+.vp-cost {
+  position: absolute; pointer-events: none; z-index: 4; padding: 3px 9px; transform: translateX(-50%) rotate(-1deg);
+  font-size: 14px; font-weight: 700; white-space: nowrap; color: #2b2119; background: #fdf8ea;
+  border-left: 5px solid #6d8f5f; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.15), 0 3px 8px rgba(0, 0, 0, 0.35);
+}
+.vp-cost-mark { border-left-color: #c8922a; }
+.vp-cost-tear { border-left-color: #b3262c; }
+
 .vp-viewctl {
   position: absolute; right: 14px; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 4px;
   padding: 4px 6px; background: var(--ui-panel, #e9dcc3); box-shadow: var(--ui-shadow); border-radius: var(--ui-radius, 2px);

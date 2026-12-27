@@ -1,4 +1,5 @@
 /** The snowflake on the card: opening the snipping table, putting the unfolded pieces down, taking them up again. */
+import { taskLevel } from '../model/pieceDefaults';
 import { createShapeLayer } from '../model/factory';
 import { groupIndex } from '../model/groups';
 import type { ID, Layer, PaperTypeId, Project, ShapeLayer } from '../model/types';
@@ -29,7 +30,7 @@ export function openSnowflake(layerId?: ID): void {
 export function newRecipe(project: Project): SnowRecipe {
   const mm = 25.4 / project.canvas.dpi;
   const short = Math.min(project.canvas.widthPx, project.canvas.heightPx) * mm;
-  return { v: SNOW_VERSION, id: newId('snow_'), seed: randomSeed(), sizeMm: Math.round(Math.min(180, Math.max(60, short * 0.68))), skill: effectiveDefault(project, 'skill'), snips: [] };
+  return { v: SNOW_VERSION, id: newId('snow_'), seed: randomSeed(), sizeMm: Math.round(Math.min(180, Math.max(60, short * 0.68))), skill: taskLevel(project, 'cutting'), snips: [] };
 }
 
 export interface FlakePaper {

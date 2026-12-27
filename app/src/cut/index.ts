@@ -24,7 +24,7 @@ import { bounds, pointInRings, signedArea, type Ring } from '../geometry/polygon
 import type { Vec2 } from '../model/types';
 import { clamp01, idealRegion, regionParams, subjectBounds, subjectFeatureMm, type IdealRegion } from './region';
 import { largestFeretMm, planScissors } from './plan';
-import { grainPullMm } from '../model/grain';
+import { grainPullMm, seedGrainAngle } from '../model/grain';
 import { anisotropyOf,bladeSharpnessFor, skillScales } from './scale';
 import type { ScissorsPlan } from './planTypes';
 import { bladeScale } from './decorative';
@@ -121,8 +121,7 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
   // grain: along one side of the sheet (portrait or landscape print), a few degrees off;
   // a property of the sheet, so it stays when the piece is re-cut (paperSeed: image layers,
   // whose `seed` is the cut seed)
-  const grng = new Rng(hashSeed((src.paperSeed ?? src.seed) >>> 0, 'grain'));
-  const grainAngle = Number.isFinite(src.grainAngle) ? (src.grainAngle as number) : (grng.chance(0.5) ? 0 : Math.PI / 2) + grng.range(-0.06, 0.06);
+  const grainAngle = Number.isFinite(src.grainAngle) ? (src.grainAngle as number) : seedGrainAngle(src.paperSeed ?? src.seed);
   const anisotropy = anisotropyOf(src.look.paper.type);
   // grain in the edge geometry: torn edges only (a blade cuts through the fibres; 0 at God-like and for a grainless paper)
   const pullMm = tool === 'torn' ? grainPullMm(src.look.paper.type, sk.human) : 0;

@@ -27,12 +27,10 @@ export function setSticker(layerId: string, next: StickerAttr | undefined, label
 export function StickerSection(props: { layer: ImageLayer | ShapeLayer | TextLayer }) {
   const { layer } = props;
   const s = layer.sticker;
-  // (a picture is what one makes a sticker of: the simple interface offers it there)
-  const picture = layer.kind === 'image';
   const change = (patch: Partial<StickerAttr>, label: string, coalesce?: string) => setSticker(layer.id, { ...(s ?? DEFAULT_STICKER), ...patch }, label, coalesce);
   return (
-    <Section title="Sticker" id="sticker" level={picture ? 'simple' : 'all'} sectionChanged={!!s} className="pp-sticker">
-      <Setting level={picture ? 'simple' : 'more'} changed={!!s}>
+    <Section title="Sticker" id="sticker" level="all" sectionChanged={!!s} className="pp-sticker">
+      <Setting level="more" changed={!!s}>
         <Toggle
           label="Die-cut sticker"
           checked={!!s}

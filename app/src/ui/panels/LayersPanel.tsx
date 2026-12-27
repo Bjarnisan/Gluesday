@@ -5,6 +5,7 @@
  * out of a group, and the keys of treeKeys.ts do the same from the keyboard. The Card row stays below the tree.
  * OWNER: panels/viewport agent.
  */
+import { handSkill } from '../../model/tasks';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ContextMenu, type ContextMenuState } from '../viewport/ContextMenu';
@@ -133,7 +134,7 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
   const tug = useStore((s) => {
     if (s.project.editMode !== 'keeps' || (l.kind !== 'image' && l.kind !== 'text' && l.kind !== 'shape')) return 0;
     const look = resolveLook(s.project, l);
-    const { skill } = look.cut; // (the ladder value, as state/peel.ts reads it)
+    const skill = handSkill(look, 'tidiness'); // (a ladder value; the tidiness level where the card gives one)
     return tugRisk(getPaperType(look.paper.type), look.glue.type, skill);
   });
   // (to 0.05 mm, the Height slider's step: 0.15 + 0.5 = 0.65, not 0.7)

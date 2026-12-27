@@ -4,6 +4,7 @@
  * that is broken or mid-edit can never take the menu bar down; every call is wrapped in try/catch
  * and reports to the status bar.
  */
+import { placingSkill } from '../../model/tasks';
 import { useStore } from '../../state/store';
 import { openExportOn, openSendOn } from '../../export/opening';
 import { groupIndex } from '../../model/groups';
@@ -170,7 +171,7 @@ export function addSticker(at?: [number, number]): string {
   l.transform = { ...l.transform, x: at ? at[0] : s.project.canvas.widthPx / 2, y: at ? at[1] : s.project.canvas.heightPx / 2, rotation: 0 };
   l.sticker = { ...DEFAULT_STICKER };
   const look = resolveLook(s.project, l);
-  if (look.glue.type !== 'none') l.transform = laidTransform(l.transform, l.id, look.cut.skill, s.project.canvas.dpi);
+  if (look.glue.type !== 'none') l.transform = laidTransform(l.transform, l.id, placingSkill(look, s.project.pieceDefaults?.tasks, l.look.cut?.skill), s.project.canvas.dpi);
   s.addLayer(l);
   setStatus('Sticker added: change its look in the panel on the right');
   return l.id;

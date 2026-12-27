@@ -6,6 +6,7 @@
  * Never for a loose piece, removable or fresh glue, or a God-like hand. The starting figures are for a glued ordinary piece
  * at the middle skill: 1 in 4 small, 1 in 8 in half; strong glue, thin paper and a clumsier hand tear more.
  */
+import { handSkill } from '../model/tasks';
 import { cureFraction } from '../model/glueCure';
 import { resolveLook } from '../model/look';
 import type { GlueTypeId, Layer, PaperTypeId, Project } from '../model/types';
@@ -128,7 +129,7 @@ export function tearOf(prev: Project, layer: Layer, atMs: number): Tear | null {
       glue: look.glue.type,
       ageSeconds: typeof layer.gluedAt === 'number' ? Math.max(0, (atMs - layer.gluedAt) / 1000) : undefined,
       paper: look.paper.type,
-      skill: look.cut.skill, // (the ladder value: tearOdds takes the ladder)
+      skill: handSkill(look, 'tidiness'), // (the ladder value: tearOdds takes the ladder)
     };
   }
   const { small, half } = tearOdds(input);

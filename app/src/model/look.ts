@@ -2,6 +2,7 @@ import type { Layer, LookOverrides, PieceLook, Project, ProjectStyle } from './t
 import { applyMaterials } from './materials';
 import { getStyle } from './styles';
 import { applyPieceDefaults, followsPieceDefaults } from './pieceDefaults';
+import { applyTaskLevels, handSkill } from './tasks';
 
 function mergeLook(base: PieceLook, o: LookOverrides | undefined): PieceLook {
   if (!o) return base;
@@ -31,8 +32,10 @@ export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'shee
  *   2. the style's per-kind look (lookByKind)
  *   3. the project's piece defaults (skill, glue type; Loose until fixed on a dry-start card), for kinds image, text and shape only
  *   4. the layer's own overrides (layer.look)
- *   5. the grade of paper and glue a hand of this skill works with (model/materials.ts), for the kinds of step 3 only and
- *      never over a field step 4 set; nothing at the skill the style was designed for
+ *   5. the levels single tasks have of their own (model/tasks.ts), not over a skill set on the piece
+ *   6. the grade of paper (the materials level) and glue (the gluing level) a hand of this skill works with
+ *      (model/materials.ts), for the kinds of step 3 only and never over a field step 4 set; nothing at the skill the
+ *      style was designed for
  * then the seed rule. Lettering takes a font suggestion between 3 and 4 in the builder and in the panel
  * (fonts/common.ts withDefaults, ui/panels/layerOps.ts effectiveLook), never over a field step 3 set.
  */
@@ -45,14 +48,17 @@ export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind'
   if (project.easedAs && follows && look.paper.wrinkle <= 0.06) look = { ...look, paper: { ...look.paper, wrinkle: Math.round((look.paper.wrinkle / 3) * 1000) / 1000 } };
   if (follows) look = applyPieceDefaults(look, project.pieceDefaults, layer.gluedAt !== undefined); // 3
   look = mergeLook(look, layer.look); // 4
-  if (follows) look = applyMaterials(look, look.cut.skill, styleSkill, layer.look, !!layer.sticker, !!project.easedAs); // 5
+  if (follows) look = applyTaskLevels(look, project.pieceDefaults?.tasks, layer.kind, layer.look.cut?.skill !== undefined); // 5
+  if (follows) look = applyMaterials(look, handSkill(look, 'materials'), styleSkill, layer.look, !!layer.sticker, !!project.easedAs, handSkill(look, 'gluing')); // 6
   // Seed: style seed is a placeholder; a layer without explicit cut seed uses its own seed.
   if (layer.look.cut?.seed === undefined) look = { ...look, cut: { ...look.cut, seed: layer.seed } };
   if (project.burnedAs && look.cut.tool === 'burned') look = { ...look, cut: { ...look.cut, eaten: true, ...(project.burnedAs >= 3 ? { held: true as const } : {}) } };
   // (3 is 2 with what hangs by a hair coming off a scissors cut, 4 is 3 cut as a real hand cuts)
-  if (layer.drawV === 2 || layer.drawV === 3 || layer.drawV === 4 || layer.drawV === 5) look = { ...look, cut: { ...look.cut, v: 2, ...(layer.drawV >= 3 ? { tagsFall: true as const } : {}), ...(layer.drawV >= 4 ? { handCut: true as const } : {}), ...(layer.drawV === 5 ? { lips: true as const } : {}) }, glue: { ...look.glue, v: 2 } };
+  if (layer.drawV === 2 || layer.drawV === 3 || layer.drawV === 4 || layer.drawV === 5 || layer.drawV === 6) look = { ...look, cut: { ...look.cut, v: 2, ...(layer.drawV >= 3 ? { tagsFall: true as const } : {}), ...(layer.drawV >= 4 ? { handCut: true as const } : {}), ...(layer.drawV >= 5 ? { lips: true as const } : {}) }, glue: { ...look.glue, v: 2 } };
   // (5: what a clumsy hand's cut shows lies where paper would have it: cut/lips.ts, cut/templateLine.ts)
-  if (layer.drawV === 5) look = { ...look, paper: { ...look.paper, template: true } };
+  if (layer.drawV === 5 || layer.drawV === 6) look = { ...look, paper: { ...look.paper, template: true } };
+  // (6 is 5 shaded with the grain it is cut with: build/oneGrain.ts)
+  if (layer.drawV === 6) look = { ...look, paper: { ...look.paper, oneGrain: true } };
   if (project.foldedAs) look = { ...look, paper: { ...look.paper, folds: project.foldedAs } };
   if (project.printedAs) look = { ...look, paper: { ...look.paper, homeInk: true } };
   if (look.paper.type === 'handmade' && look.paper.sheetId) {

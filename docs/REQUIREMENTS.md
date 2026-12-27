@@ -166,7 +166,7 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **SKL-17** · Style masters placed by who makes them (owner: build order: W1 model-mixer S0a): there is no STYLE_MAKER and no Cutting channel yet, so the self-test 'Cutting channel = converted style cut.skill' cannot exist; model-mixer S0a adds STYLE_MAKER[id].master = STYLE_SKILL[id] by...
 - **SKL-35** · Only the renamed level names (owner: build order: W1 model-mixer (types.ts:76), W2 csg (cut/ comments and test names), W3 ui-mixer (skillNames deny-list test)): the old word 'pro' survives in test names:  Test names still say 'pro scissors keep the requested average margin' (cut.test.ts:62), 'kids leave a wider, uneven margin; pros an even one'...
 - **SKL-36** · Skill names live in one table (owner: build order): `app/src/ui/kit/KitGallery.tsx:67` and `app/src/ui/kit/galleryMain.tsx:91` hardcode ['Daycare','God-like'].
-- **SKL-37** · One shared ladder, no second ladder (owner: build order): Master slider, mixer channels and UI craft do not exist yet.
+- **SKL-37** · One shared ladder, no second ladder (owner: build order): UI craft does not exist yet (27 Dec: the Skill slider and the task faders do).
 - **SKL-42** · God-like scales in the skill model (owner: build order: W1 model-mixer (God-like and Materials rows), W3 M2 (peel care), W4 glue-build, W5 glue-wet): nothing outside cut/ calls either scale (only ladderToResearch is used in build/shapes.ts, fonts/paperFonts.ts, render/Renderer.ts and render/imperfections.ts), so glue, pressing, placing, paper...
 - **SKL-44** · No skill gating of anything: still a static code pin, not a run of every tool at every level in every mode; cut/, render/ and glue/ are not scanned for gating (look thresholds inside generators are allowed).
 - **SKL-45** · Standing no-gating test (owner: build order): See the row for what is still missing.
@@ -200,7 +200,6 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **PAP-25** · Paper colour as seen on white card (owner: build order): No check that a sheet on white card renders at its picked colour +-1 level.
 - **PAP-33** · Old projects get the new paper texture: See the row for what is still missing.
 - **PAP-34** · Grain gives direction-dependent properties (owner: build order): No per-paper anisotropy table (only newspaper vs the rest for tears).
-- **PAP-35** · One grain angle per piece (owner: build order): Shapes and lettering take their cut grain from the cut seed (`cut/index.ts:80`) while the shader uses the layer id (`Renderer.ts:1618`), so they differ.
 - **PAP-37** · Anisotropy strength per paper (owner: build order): `model/contact.ts` does not exist; the table is not inside `papers.ts` and `grainAlong` (1 - 0.6 x strength) is still read from the cut table.
 - **PAP-38** · Grain data per paper type (owner: build order): measured roughnessExp values; consumers in cut/torn.ts and motion code.
 - **PAP-39** · Texture follows the grain direction (owner: build order: paper-texture gates with render-realism-a): Formation elongation is 1.75:1, below the 2-3:1 target.
@@ -374,7 +373,6 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **DOC-082** · Persistent mode leaves marks (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)): no Dry fit / Stuck down mode (a piece counts as stuck when its own glue is not none), nothing is drawn, no look in the running app.
 - **DOC-089** · Count the dry-fit moves option (owner: build order: mark design waves M1 (W1): See the row for what is still missing.
 - **DOC-092** · Editing-mode switch controls (owner: build order: mark design waves M1 (W1): the 'Yes, as if glued all along · N marks' answer with hover preview (the recorder and the answer are now built, see DOC-087; a lifted glued piece also marks the piece beneath where they overlap: model/peelMarks.ts beneathMarks, state/peel.ts, state/__tests__/...
-- **DOC-098** · Tug badge before risky moves (owner: build order: mark design waves M1 (W1): See the row for what is still missing.
 - **DOC-112** · Peel marks spatial structure (owner: build order: mark design waves M1 (W1): See the row for what is still missing.
 - **DOC-114** · Torn paper colours are physical (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)): no per-paper tint, no print-depth rule, no whiskers.
 - **DOC-115** · Glue residue tints (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)): no per-glue tints, aged ghosts, dark-base haze or gloss halving.
@@ -2277,19 +2275,21 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Looked at 25 Dec (Standard, 3D paper, photo; Daycare to God-like): the pieces' lines differ from the card's in all three, foil and tissue included. One fault found and fixed: in Standard with no table shown a rectangular card is drawn straight, and pieces across it were torn all the same; now they are torn only where the card is (test `ownTear.test.ts`, a sixth check). That also straightens such pieces on cards saved since 23 Dec, in that view and its pictures.
 - Missing: the program has no felt or cloth sheets (duct tape is the only cloth), so there is nothing of those to tear; clear tape over the table hardly shows in 3D paper (as clear film does). A letter the line goes through loses at most 1.3 mm more than the card's own trim took (Daycare, three seeds in the test; 1.5 allowed).
 
-**SKL-01 · Overall card-maker skill** — *Designed* (owner: build order) · user
+**SKL-01 · Overall card-maker skill** — *Met* (owner: build order) · user
 
 - The user can set an overall skill level for the card maker.
 - Source: U014, 18 Dec.
 - Check: One master skill control changes the craft quality of the whole card.
 - Evidence: contact design §6.1-§6.2 master fader (design notes, not in repo); build order model-mixer W1, ui-mixer W3 (design notes, not in repo); today: per-piece skill only (`app/src/ui/panels/PropertiesPanel.tsx:206` CutSection). Missing: No card-level skill in the model or UI.
+- 27 Dec 2026: The overall Skill slider of Style > Every piece (UI-99) is the card's master: one undo step a drag, in both interfaces. Tried in Edge at 1280 and 390.
 
-**SKL-02 · Per-category skill faders like a mixer** — *Designed* (owner: build order) · user
+**SKL-02 · Per-category skill faders like a mixer** — *Met* (owner: build order) · user
 
 - The user can also set skill per category with individual faders, like a volume mixer, alongside the overall skill.
 - Source: U014, 18 Dec. 'a bit like a volume control where you can set a slider for overall skill level as well as individual category'.
 - Check: A skill mixer shows a master fader plus per-category faders (e.g. cutting, gluing); moving one category changes only that aspect.
 - Evidence: contact design §6.2 channel faders (design notes, not in repo); build order ui-mixer W3 (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: All settings: "Each task on its own" under Skill has seven faders (app/src/model/tasks.ts, ui/panels/TaskFaders.tsx); a fader not moved follows Skill, a moved one shows a notch where Skill is. Tests: state/__tests__/taskLevels.test.ts.
 
 **SKL-03 · Master plus additive channel trims** — *Designed* (owner: build order) · deduced
 
@@ -2297,37 +2297,42 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Source: Deduced from contact design §6.2 (D13); contact design open questions O4: Direct design of U014 ('overall skill ... as well as individual category, a bit like a volume control').
 - Check: `maker.test.ts`: additive combine, reversible master moves, channels reach 0 and 1.
 - Evidence: contact design §6.2 (D13), O4 additive trims (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: Not built as written: a moved fader holds its own level (Project.pieceDefaults.tasks) and is not a trim added to the master (the card-maker task of 27 Dec: each follows the master until it is moved).
 
-**SKL-05 · Seven natural channels incl. Materials** — *Planned* (owner: build order) · deduced
+**SKL-05 · Seven natural channels incl. Materials** — *Partly met* (owner: build order) · deduced
 
 - The skill mixer channels have natural names (Cutting, Gluing, Spreading, Pressing, Placing, Tidiness, and Materials) and every channel drives at least one model parameter.
 - Source: Deduced from U014 (18 Dec); U049 (18 Dec); build order: wave-1 model-mixer brief amendments 4, 6; build-order decision 18: Per-category skill must actually change something; names follow the craft steps.
 - Check: CHANNEL_PARAMS has at least one row per channel; UI shows these names.
 - Evidence: contact design §6.2 six channels (Cutting, Gluing, Spreading, Pressing, Placing, Tidiness) (design notes, not in repo); build-order decisions 18, 20: add a Materials channel (design notes, not in repo). Missing: Materials is not in the wave-1 model-mixer brief yet (the build-order decision 20 patch is not applied).
+- 27 Dec 2026: Seven faders: Cutting, Gluing, Lettering, Materials, Tidiness, Taping, Placing (Taping and Lettering by the card-maker task; pressing and spreading go with Gluing).
 - Note: Materials channel added by U049. Replaces: SKL-04 (Five or six mixer channels).
 
-**SKL-06 · Materials channel follows the master** — *Planned* (owner: build order) · deduced
+**SKL-06 · Materials channel follows the master** — *Partly met* (owner: build order) · deduced
 
 - The mixer has a Materials channel that follows the master and sets the grade of the chosen paper, print, glue and tool (thickness uniformity, flatness, coating, print quality, glue grade, blade sharpness) without ever swapping the chosen type.
 - Source: Deduced from U034 (18 Dec); U049 (18 Dec); contact design context ADDED REQUIREMENT (quality of the materials); build order: integration context ADDED REQUIREMENT materials; build-order decision 18: The developer's placement of U049 ('skill level should also affect the quality of the materials used') in the mixer, so a pro cutter can use cheap paper.
 - Check: Materials trim moves only material-quality parameters (isolation test as M3); the paper/glue/tool selection is unchanged at every value.
 - Evidence: build-order decisions 18, 20 (design notes, not in repo); render-defaults design C.6 leaves material quality to the mixer Materials channel (design notes, not in repo). Missing: No design; the wave-1 model-mixer brief is not patched.
+- 27 Dec 2026: The Materials fader sets paper grade: thickness, evenness, curl, yellowing, show-through, home-print faults. Glue grade goes with Gluing; blade sharpness still goes with Cutting.
 - Note: Material-quality values should feed existing paper, print and glue models through parameters, not new shaders (render-piece is at its compile cap). Replaces: The six-channel mixer of the contact design (§6.2).
 
-**SKL-07 · No Peeling fader; Tidiness sets care** — *Planned* (owner: build order) · deduced
+**SKL-07 · No Peeling fader; Tidiness sets care** — *Met* (owner: build order) · deduced
 
 - The skill mixer has no separate Peeling fader; how carefully a piece is peeled comes from the Tidiness channel.
 - Source: Deduced from U014 (18 Dec); build order: build_plan D8 A1; build-order decision 9 A1: The user wants a volume-control mixer; fewer faders are easier to use.
 - Check: Mixer shows Cutting, Gluing, Spreading, Pressing, Placing, Tidiness (+ Materials); peel care follows Tidiness.
 - Evidence: build order D8 A1; model-mixer amendment 4 (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: No Peeling fader; tears and peel marks take the Tidiness level (state/peel.ts, state/moveRecorder.ts, fx/tear.ts).
 - Note: Replaces: SKL-08 (Peeling care from a Peeling channel); mark design assumption A1 (a Peeling channel).
 
-**SKL-09 · Fader re-follows master when dropped near** — *Designed* (owner: build order) · deduced
+**SKL-09 · Fader re-follows master when dropped near** — *Met* (owner: build order) · deduced
 
 - Dragging a channel fader and dropping it within 0.04 of the master returns it to following the master, with a click and a follow pip.
 - Source: Deduced from contact design §6.2; contact design brief ui-mixer: Serves U014's mixer usability.
 - Check: CardMakerSection test: follow snap at 0.04.
 - Evidence: contact design §6.2 0.04 follow snap; ui-mixer brief (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: A fader let go within 0.04 of Skill follows it again (TaskFaders.tsx letGo), tried with the mouse. The notch goes; there is no click sound.
 
 **SKL-10 · Ghost tick for pinned channels** — *Designed* (owner: build order) · deduced
 
@@ -2335,6 +2340,7 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Source: Deduced from contact design §6.2 (CR-18): Serves U014's mixer behaviour.
 - Check: `maker.test.ts` 'pinned ghost value'; UI shows the ghost tick with no 'held' text.
 - Evidence: contact design §6.2 ghost tick (CR-18) (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: Does not arise while a fader holds a level and not a trim (SKL-03).
 
 **SKL-11 · Made-by presets move only the master** — *Designed* (owner: build order) · deduced
 
@@ -2342,42 +2348,48 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Source: Deduced from contact design §6.2 (CR-15); contact design §6.6: Serves U014; presets must not silently wipe per-category choices.
 - Check: CardMakerSection test: chips move the master only; Reset channels clears trims.
 - Evidence: contact design §6.2 (CR-15), §6.6 (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: Not built (no made-by chips).
 
-**SKL-12 · Mixed marker on the master** — *Designed* (owner: build order) · deduced
+**SKL-12 · Mixed marker on the master** — *Partly met* (owner: build order) · deduced
 
 - When the mean of the channels differs from the master by more than 0.2, the master shows a mixed marker and offers 'Move overall to match'.
 - Source: Deduced from contact design §6.2 (CR-19): Serves U014: the overall level stays truthful when channels are trimmed.
 - Check: `maker.test.ts` mixed marker; UI test.
 - Evidence: contact design §6.2 mixed marker (CR-19) (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: A line under Skill names the tasks that differ and their levels, in both interfaces; there is no "Move overall to match".
 
-**SKL-13 · Continuous master, soft-snap on release** — *Designed* (owner: build order) · deduced
+**SKL-13 · Continuous master, soft-snap on release** — *Partly met* (owner: build order) · deduced
 
 - The master skill slider is continuous with the named levels as ticks, its label shows the nearest name with '+' or '−' between stops, it soft-snaps to a stop within 0.02 only on release, and PgUp/PgDn, arrows and typed values work.
 - Source: Deduced from contact design §6.1 Slider; contact design open questions O20; build order: wave-1 model-mixer brief gate M11: Serves U034 (named skill levels) and U014.
 - Check: Fader tests: soft snap on release only; PgUp/PgDn jump stops; skillLabel '+'/'−'.
 - Evidence: contact design §6.1 slider, O20 soft snap (design notes, not in repo); helpers exist: `app/src/model/skill.ts` skillLabel / nearestStop / formatSkill. Missing: Master slider, soft snap on release, PgUp/PgDn.
+- 27 Dec 2026: Continuous, "+" and "−" between the levels, five level buttons, arrow keys; no soft snap on release.
 - Note: The design had ten stops; there are now five (U050).
 
-**SKL-14 · Per-piece fields override channels** — *Designed* (owner: build order) · deduced
+**SKL-14 · Per-piece fields override channels** — *Partly met* (owner: build order) · deduced
 
 - A per-piece skill field (cut skill, glue pressure, glue evenness) replaces that channel for the piece, and a per-piece physical field (amount, mess, lift, wrinkle) replaces the parameter with the note 'Set here: Card maker ignored for this piece'.
 - Source: Deduced from contact design §6.4 per-layer rule (D16): Serves U014 alongside existing per-piece controls.
 - Check: `maker.test.ts` per-layer fields; LookSections shows the override note.
 - Evidence: contact design §6.4 per-layer rule (D16) (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: A skill set on a piece is its skill for every task, and a value stored on a piece wins over the faders. No "Set here: ignored" note.
 
-**SKL-15 · Style looks like itself at its profile** — *Designed* (owner: build order) · deduced
+**SKL-15 · Style looks like itself at its profile** — *Partly met* (owner: build order) · deduced
 
 - Each style looks exactly like itself at its own maker profile: a card with no maker settings builds identically to one whose maker equals the style profile.
 - Source: Deduced from contact design §6.4 pivot (F19, D14); contact design §11.4 M1: Serves U001 (styles) and U039 (defaults usable untouched).
 - Check: Gate M1: all 10 styles × 3 kinds give the same build keys; applyMaker at the profile is Object.is-identical.
 - Evidence: contact design §6.4 pivot, gate M1 (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: A card with no task levels and no overall level of its own is the style itself; there is no per-style maker profile.
 
-**SKL-16 · No maker settings means no change** — *Planned* (owner: build order) · deduced
+**SKL-16 · No maker settings means no change** — *Met* (owner: build order) · deduced
 
 - With no maker settings on a card, the resolved look of every style, layer kind and layer override is exactly what it was before the skill mixer existed.
 - Source: Deduced from build order: build_plan D10, D18; build order: wave-1 model-mixer brief gates (lookParity): The mixer must not change existing cards until the user moves a fader.
 - Check: `lookParity.test.ts` deep-equals a fixture; pivots return Object.is-identical values at the profile.
 - Evidence: build order D10 lookParity gate (model-mixer W1), D18 (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: With no task levels every look resolves as before, in every style (taskLevels.test.ts); samples.test.ts passes.
 
 **SKL-17 · Style masters placed by who makes them** — *Partly met* (owner: build order: W1 model-mixer S0a) · deduced
 
@@ -2393,21 +2405,24 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Source: Deduced from contact design §6.5 drag rule (F1, F2, D26); contact design §11.4 M4: Serves U014 (a live 'volume control').
 - Check: Gate M4 per row type.
 - Evidence: contact design §6.5 drag rule, gate M4 (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: Not built: a fader drag cuts the pieces anew as it moves, as the Skill slider does.
 
-**SKL-19 · One mixer drag is one undo step** — *Designed* (owner: build order) · deduced
+**SKL-19 · One mixer drag is one undo step** — *Partly met* (owner: build order) · deduced
 
 - A mixer fader drag previews live and commits once on release as one undo step; Escape cancels the drag.
 - Source: Deduced from U014 (18 Dec); build order: wave-1 model-mixer brief task 3-4; contact design §11.4 M7: Volume-control style faders need live feedback without flooding history.
 - Check: `tests/ui/mixer.mjs`: drag commits once, keys work, soft snap on release only.
 - Evidence: contact design §11.4 M7 (design notes, not in repo); build order wave-1 model-mixer brief tasks 3-4 (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: One drag is one undo step, Skill and faders (tested and tried). Escape does not cancel a drag.
 - Note: makerSignal drag events at most 1 per 50 ms.
 
-**SKL-20 · Master moves every channel** — *Designed* (owner: build order) · deduced
+**SKL-20 · Master moves every channel** — *Met* (owner: build order) · deduced
 
 - Moving only the master from 0 to 1 moves every channel; none is stuck.
 - Source: Deduced from contact design §11.4 M9: Serves U014 (overall skill).
 - Check: Gate M9 on every style.
 - Evidence: contact design §11.4 M9 (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: Every fader that was not moved follows Skill (taskLevels.test.ts).
 
 **SKL-21 · Raising the master never adds mess** — *Designed* (owner: build order) · deduced
 
@@ -2415,13 +2430,15 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Source: Deduced from contact design §11.4 M2: Serves U014: higher skill must look more skilled.
 - Check: Gate M2 master sweep on the kindergarten and cartoon demos.
 - Evidence: contact design §11.4 M2 (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: Not checked.
 
-**SKL-22 · Each channel changes only its own rows** — *Designed* (owner: build order) · deduced
+**SKL-22 · Each channel changes only its own rows** — *Met* (owner: build order) · deduced
 
 - Each channel, moved alone, changes only its own parameter rows.
 - Source: Deduced from contact design §11.4 M3; contact design §6.5 CHANNEL_PARAMS: Serves U014 (independent categories).
 - Check: Gate M3 unit test.
 - Evidence: contact design §11.4 M3, §6.5 CHANNEL_PARAMS (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: Each task moved alone to 0 and to 1 changes only its own fields, in every style (taskLevels.test.ts).
 
 **SKL-23 · Skill effect clearly visible** — *Designed* (owner: build order) · deduced
 
@@ -2429,6 +2446,7 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Source: Deduced from contact design §11.4 M5: Serves U014 and U045 (low skill genuinely clumsy).
 - Check: Gate M5 with the rig light; kid end vs 06 child-squeezing and 01 preschool cutting photos; expert end vs 02 die-cut santa hat.
 - Evidence: contact design §11.4 M5 (design notes, not in repo). Missing: Not built or measured.
+- 27 Dec 2026: Seen by eye on the demo card (cutting God-like with gluing Daycare is plain to see); not measured.
 
 **SKL-24 · New card 'Made by' slider** — *Designed* (owner: build order) · deduced
 
@@ -2436,6 +2454,7 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Source: Deduced from contact design §6.6; contact design §8 new projects: Serves U014 and U022 (new fields absent by default).
 - Check: New card created without touching the slider has no maker field.
 - Evidence: contact design §6.6, §8 new projects (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: Not built.
 
 **SKL-25 · Character maker presets** — *Designed* (owner: build order) · deduced
 
@@ -2443,21 +2462,31 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Source: Deduced from contact design §6.6 presets; contact design open questions O13; build order: build_plan D13 (contact O13): Serves U014 (per-category skill made approachable).
 - Check: Presets set master + trims; UI test.
 - Evidence: contact design §6.6 presets, O13 (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: Not built.
 - Note: Build order D13 defers O13, so these presets have no wave yet.
 
-**SKL-26 · Placing affects only new layers** — *Designed* (owner: build order) · deduced
+**SKL-26 · Placing affects only new layers** — *Met* (owner: build order) · deduced
 
 - The Placing channel affects only newly added layers; existing pieces never move when it changes.
 - Source: Deduced from contact design open questions O5: Serves U014 without moving the user's layout.
 - Check: Changing Placing leaves existing layer transforms unchanged.
 - Evidence: contact design open question O5 (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: The Placing level is read only when a piece is put or fixed down; nothing on the card moves.
 
-**SKL-27 · Untouched maker follows a style switch** — *Designed* (owner: build order) · deduced
+**SKL-27 · Untouched maker follows a style switch** — *Met* (owner: build order) · deduced
 
 - On a style switch, maker parts the user left untouched (skill, drying) follow the new style, and touched parts stay.
 - Source: Deduced from contact design §8 style switch: Serves U001 (swap style after starting) with U014.
 - Check: styleSwitchMaker unit tests.
 - Evidence: contact design §8 style switch (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: An overall level or task level the owner set stays through a style switch; without one the new style's skill holds (skill only; drying is not part of this).
+
+**SKL-076 · The way to the skill from the top of the Style tab** — *Met* · deduced
+
+- In All settings a button over the style cards says the card's overall level and how many tasks differ, and goes to the Skill slider, which is below the styles, more than a window down. Simple has no such button (its count of controls has a ceiling).
+- Source: Deduced from the owner's rule that the highest-impact setting is within reach; the card-maker task of 27 Dec.
+- Check: Style tab, All settings: one click to the Skill slider.
+- Evidence: ui/panels/StylePanel.tsx SkillJump; tried in Edge at 1280 and 390, 27 Dec.
 
 **SKL-29 · Lowest level is Daycare** — *Met* · user
 
@@ -2511,6 +2540,7 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Source: Deduced from U050 (18 Dec); standing-rules note skill-ladder-no-gating; build-order decisions items 16, 20 (design notes, not in repo); build-order decision 20: Several ad-hoc ladders (SKILL_STOPS, skillName copies) drifted out of date.
 - Check: Code search: all skill names and stops import from `model/skill.ts`.
 - Evidence: `app/src/model/skill.ts` imported by `app/src/ui/ai/CuttingMat.tsx:13` and `app/src/ui/panels/LookSections.tsx:12`. Pinned 20 Dec: `model/__tests__/skillNames.test.ts` asserts the five names in one module. Missing: Master slider, mixer channels and UI craft do not exist yet; the wave-1 model-mixer brief still ports a 10-stop ladder (build-order decision 20 patch not applied), a risk of a second ladder.
+- 27 Dec 2026: The Skill slider and the task faders exist and use the one ladder; the app's own paper still does not.
 - Note: Replaces: build_plan/model-mixer brief: port a ladder from the contact contract with 10 stops.
 
 **SKL-38 · Ladder to research-index mapping** — *Met* · deduced
@@ -3034,13 +3064,20 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Evidence: `app/src/cut/context.ts:17-22, 31-39` (grainFactor); `app/src/cut/torn.ts:49-50, 163-165` (tears straighter along the grain; newsprint 0.4, others 0.55); `app/src/cut/folded.ts:278-281, 491-501`; `app/src/cut/index.ts:77-81` (grain per sheet); `app/src/render/shaders/paper.ts:63-65` (texture in grain space). Update 21 Dec (seen: no): per-paper grain table `PAPER_GRAIN` (strength + longFibre) in `app/src/model/grain.ts`; sideways pull toward the grain in scissors (`cut/snips.ts`), knife (`cut/strokes.ts` hand, set in `cut/knife.ts`) and torn (`cut/torn.ts`, long-fibre papers x1.5), scaled by strength x human (God-like 0); `glueCockleRidgeAngle` (`glue/glueMap.ts`) gives the cockle ridge direction. 25 Dec, as in the code: the pull is ON (`GRAIN_PULL_ENABLED = true`) and `cut/index.ts` applies it to TORN edges only, on purpose (a blade cuts straight through the fibres); tests `model/__tests__/grain.test.ts`, `cut/__tests__/grainPull.test.ts`. Missing: scissors and knife get no pull (turning it on would change saved cards); curl and motion do not use the grain data; the cockle shader has no ridge-angle uniform. Designed in contact design §5.2 (PAPER_CONTACT W1, csg W2-W3).
 - Note: User requirement U020.
 
-**PAP-35 · One grain angle per piece** — *Partly met* (owner: build order) · deduced
+**PAP-35 · One grain angle per piece** — *Met* for pieces made from now on · deduced
 
 - Each piece has one paper grain angle taken from the sheet it was printed on (along one sheet side ±0.06 rad), stored on the layer with an override field, and the shader grain equals the cut grain.
 - Source: Deduced from U020 (18 Dec); U029 (18 Dec); contact design §5.2 (D24, F21); contact design §11.3 G29; contact design open questions O29; work log 4 §7 (design decisions); work log 5 §7; build order: build_plan D8 A3, D15 C6; `PAPER_MECHANICS.md` §12 change 17; insights_contact C6 (research notes, not in repo); insights_motion U9 (research notes, not in repo); build order D15: C6 (design notes, not in repo): Serves U020 ('properties dependent on orientation').
 - Check: Gate G29 unit test: u_grain == BuiltPiece.grainAngle for every piece kind; the derived angle is stable per sheet seed.
-- Evidence: `app/src/build/imageSources.ts:54-61` and `app/src/render/Renderer.ts:1615-1618` (image layers: cut and shader share one per-layer grain); `app/src/cut/index.ts:80-81`; test `build/__tests__/imageSources.test.ts:51` 'keeps paperSeed and grain when the cut seed changes'. Update 21 Dec (seen: no): when a layer sets grainAngle, cut and shader now share it (`BuiltPiece.grainAngle`). Missing: without grainAngle shapes and lettering still differ (seed vs layer id); Shapes and lettering take their cut grain from the cut seed (`cut/index.ts:80`) while the shader uses the layer id (`Renderer.ts:1618`), so they differ. 25 Dec: the override field `Layer.grainAngle`, `BuiltPiece.grainAngle` and a control (Grain section, `ui/panels/GrainSection.tsx`) exist; without an override the two still differ (`cut/index.ts` draws the angle from the paper seed, `Renderer.ts` from the layer id); no gate G29.
+- Evidence: `app/src/build/imageSources.ts:54-61` and `app/src/render/Renderer.ts:1615-1618` (image layers: cut and shader share one per-layer grain); `app/src/cut/index.ts:80-81`; test `build/__tests__/imageSources.test.ts:51` 'keeps paperSeed and grain when the cut seed changes'. Update 21 Dec (seen: no): when a layer sets grainAngle, cut and shader now share it (`BuiltPiece.grainAngle`). Missing: without grainAngle shapes and lettering still differ (seed vs layer id); Shapes and lettering take their cut grain from the cut seed (`cut/index.ts:80`) while the shader uses the layer id (`Renderer.ts:1618`), so they differ. 26 Dec 2026: new pieces (version mark drawV 6, cut as 5 is; pieces saved with 5 keep their shading) are shaded with the angle they are cut with: `build/oneGrain.ts` gives every piece source the angle of its sheet (`model/grain.ts` seedGrainAngle), `cut/index.ts` and all views read it from `BuiltPiece.grainAngle`; gate G29 is `build/__tests__/oneGrain.test.ts` (torn shape, tree, lettering, sticker: shaded = cut, stable per seed). Saved pieces keep their old look and cut. Not covered: tape strips; animation and desk tears read only the layer override; card-size look shows almost no difference (the grain of the body changes, the torn outline does not).
 - Note: A per-layer override exists, with a control at level 'all' (CUT-107). Image layers already share the angle via `build/imageSources.ts` layerGrainAngle. Also recorded as: "Every piece stores one grain angle that the cut, the render and all animations use; copies cut from the same sheet keep the sheet's grain and dye lot." Replaces: Paper design review checklist: all pieces of a layer share a random 0 or 90° grain.
+
+**PAP-072 · Thin paper waves under wet brush paint** — *Partly met* · deduced
+
+- Thin paper with brush paint on it cockles in broad, low waves from the painted part: more on thin paper, hardly any on card, next to none at God-like; felt pen and crayon do not wave it. Never blur or dark smears.
+- Source: Deduced from the realism goal (26 Dec 2026).
+- Check: `spill/__tests__/paintWaves.test.ts`; look at a painted copy-paper card and piece in 3D paper tilted and in photos from above and aslant.
+- Evidence: `spill/paintWet.ts` (brush strokes of the drawing that carry the mark `wave: 1`, so saved paint stays flat; amount by the paper's cockle and thickness and by the hand) and `spill/paintRelief.ts` (waves along the sheet's grain, added to each real sheet in `three/scene3d/build.ts`, so lifted corners stay and a thick card under a painted piece stays flat). In the 3D paper view they are worked out when the brush has rested 0.6 s; files take them at once. Seen 27 Dec 2026 in 3D paper and photos. Height (about half a millimetre) and spacing (about 40 mm) chosen by eye: no real photo of copy paper cockled by brush paint is at hand. Missing: none in the normal (flat) view, where the shading alone read as grey smudges; faint in a photo straight down and on a small piece; folded and standing cards in photos get none.
 
 **PAP-36 · Grain stable across re-cuts** — *Met* · deduced
 
@@ -3283,6 +3320,13 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Source: docs/BACKLOG.md "dyed card roughness"; references 03 rainbow tears, 08 collage and stacked sheets, 18 sheets on carpet, 24 shapes on a board (all real; their scales are estimates).
 - Check: raytrace/matter/__tests__/dyed.test.ts; photos of green and yellow pieces measured in octaves against the same sheets.
 - Evidence: nature.ts `dyedUneven`. Measured 25 Dec on three of our sheets a colour: green 0.7 to 1.4 mm from 2.3 to about 1.45 % (real 1.0 to 1.6), yellow from 0.45 to 0.55 % (real 0.56 to 0.63). Missing: only four sheets a colour, red, blue and brown have too few real sheets to say.
+
+**RND-218 · In a photo the fibres of dark paper are short threads of the sheet's own dye, not white hairs** — *Partly met* (owner: 26 Dec, realism) · deduced
+
+- Black, navy, dark green and deep red card and paper show many short curled threads, a little paler or deeper than the sheet, that fade in and out along their length; only a few are undyed. The sheet is not flat: a fine grain lies under them. Light and mid coloured paper, white paper, printed pictures, burnt places and cut sides are as before. The Standard and 3D paper views are as before.
+- Source: docs/BACKLOG.md "on dark card the pale paper fibres look like drawn white hairs"; references 03 black paper torn (scan) and black paper bands (scan), 18 textured card fan (photo), 17 lint on black card (photo); all real, their scales are estimates.
+- Check: a black, a navy, a green and a red card at Very best (a part) and Good, by day and by lamp, beside the real black sheet at 8 dots a mm.
+- Evidence: raytrace/matter/darkFibres.ts, spliced in body.ts. Measured 26 Dec on ours at 8 dots a mm: fine unevenness 7 to 15 % before, 13 to 19 % after (black scan 18 to 20 %); white and mid blue paper the same within 1 to 4 steps of 255. Missing: fewer bright threads than the black scan (17 to 80 in a square cm, scan about 100), no real photo of navy or dark green close enough, thresholds of "dark" are a choice, crumpled dark paper seen on one card only.
 
 **RND-191 · In a photo sewn thread is twisted thread that goes down into its holes** — *Partly met* (owner: 25 Dec, "the tasks on hold can be worked on now") · deduced
 
@@ -4434,6 +4478,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: each approach beside real photos of glue and beside today's glue, at the same size.
 - Evidence so far: none.
 - 25 Dec (status In progress to Partly met, checked in code and git, tests not run): the hot glue gun and flow are in the program (`app/src/glue/hotSim/`, `hotSim/__tests__/hotSim.test.ts`). Missing: the glue stick and white glue studies (`exp/glue-stick`, `exp/glue-wet`) are not merged.
+- 26 Dec: how dried white glue and a stick's swipe look is mended without the studies' code (GLU-176 to 3). The studies' flow itself is still not in the program: the wet study is too slow to run while one draws.
 
 **GLU-156 · Blown glitter moves like glitter in a real breath** — *Partly met* (owner: exp/glitter-blow) · user
 
@@ -7306,78 +7351,78 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Evidence: mark design (design notes, not in repo). Earlier note 'No peel/ code in the app yet' is obsolete: peel code exists (see the Note).
 - Note: Started (seen: yes (21 Dec, running app on :8765: Edit menu lists Dry fit / Stuck down / For keeps under 'Editing - switch any time' with the current mode dotted; the status-bar switch lights the mode; Dry fit move of a PVA piece left 0 peel marks, Stuck down left 2 (tear patches at the old spot, faint grey mottle, plausible but pale), For keeps refused the move and the status line said 'that piece is stuck down for good'; the loose-pieces question did not appear because the demo pieces were already glued)): optional `Project.editMode` ('dry-fit' | 'stuck' | 'keeps'; absent = derived from the glue as before) in state/mode.ts; three-part switch in the status bar (ui/menus/ModeSwitch.tsx, a Setting at level simple); each switch is one labelled undo step (DOC-091); the status chip (cardMode) shows the chosen mode. Dry fit: state/peel.ts leaves no marks (DOC-079, DOC-084 partly: marks are not made rather than hidden). Stuck down: marks as before. For keeps: a move of a stuck-down piece is put back and the status line shows the tug warning (state/mode.ts onTug). Tests: state/__tests__/mode.test.ts. Also built (seen: no): Edit menu radio group 'Editing — switch any time' (ui/menus/MenuBar.tsx, same `requestEditMode` as the chip); leaving Dry fit with loose pieces asks 'No, start from here' / 'Keep dry fitting' (confirmBox) and glues the pieces down (fixInPlace; DOC-087/088 partly); 'New cards start in' preference (state/mode.ts getNewCardMode, localStorage `gluesday.newCardsStartIn`, default Dry fit) as a Select at All level in the New card dialog, and startNewCard stores it on the card (DOC-090); zip.ts loads editMode; a refused For keeps move is no longer an undo step (store.ts skips when a tug changed nothing). Missing: the 'Yes, as if glued all along · N marks' answer with hover preview (the recorder and the answer are now built, see DOC-087; a lifted glued piece also marks the piece beneath where they overlap: model/peelMarks.ts beneathMarks, state/peel.ts, state/__tests__/peelBeneath.test.ts; peels and mode round trip through pack/unpack: project/__tests__/peelsFile.test.ts; seen: no), the glue-setting clock line (DOC-088), 'Count the dry-fit moves too' checkbox (DOC-089), tug badge on the piece, nothing drawn for marks, no look in the running app.
 
-**DOC-093 · A piece in your hand is free** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-093 · A piece in your hand is free** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - A newly added or just-peeled piece is 'in your hand' until it is put down (click away, Enter or 'Stick down'); while in the hand every edit is free and leaves no marks.
 - Source: Deduced from mark design §1.7: Serves U016: placing a new piece must not count as peeling it.
 - Check: U14: move → peel → hand → Stick down; edits in hand create no events.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 27 Dec: new pieces start Loose, so placing and nudging them is free until "Fix in place" (UI-114). Missing: the "in your hand" state itself: a piece that was lifted stays glued and peels again at the next move; no "Stick down".
 
 **DOC-094 · Which edits peel, replace or are free** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Moving, nudging, rotating, restacking over an overlap, changing the glue and removing a stuck piece peel it; scaling, flipping, re-cutting and changing paper, shape or lettering replace it (peel the old piece, stick a new one); name, lock, visibility, opacity, height, glue pressure, style and maker changes are free.
 - Source: Deduced from mark design §2.1 classification: Serves U016 ('taking off and moving something leaves marks') and the contact design's note that resizing a glued piece is a new print and cut.
 - Check: U3 classification tests (flip → replace, pressure free, evenness → reglue, maker free).
-- Evidence: 25 Dec: moving, turning, flipping, resizing beyond the free band and removing a glued piece leave marks; small resizes and free edits do not (`app/src/model/peelMarks.ts` liftedBy). Missing: the split between peeling and replacing.
+- Evidence: 27 Dec: moving, turning, flipping and removing a glued piece leave marks (`app/src/state/peel.ts`). Missing: the split between peeling and replacing; a change of glue, paper, cut or shape leaves nothing (only leaving "Stitched on" leaves holes); and a resize DRAGGED past the free band (corner handle or Size slider) leaves nothing either, because the marks are only looked for on the first tick of a drag (checked in a throwaway test: ten steps to 150 %, no mark).
 - Note: Resizing inside the 13 % band is free, not a replace (CUT-082).
 
-**DOC-095 · Stuck pieces need a firmer drag** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-095 · Stuck pieces need a firmer drag** — *Met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - A stuck piece starts moving only after the drag passes a glue-dependent threshold (rubber cement 4 px; glue stick, spray, tape 6; foam, glitter glue 8; PVA, hot glue 10; 3 px while wet; 0 in hand, for loose pieces and in Dry fit), and an arrow nudge needs a second press within 1.5 s.
 - Source: Deduced from mark design §2.10 (U1); mark design open questions Q7: Serves U016: a stray click must not leave marks.
 - Check: E10: one arrow press or a drag just under the threshold leaves the peel data unchanged.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 27 Dec: in "leaves a mark" a drag on a stuck piece moves nothing until the pointer has gone the glue's distance (rubber cement 4 px; glue stick, spray, tape 6; foam, glitter glue 8; PVA, hot glue, stitched 10; 3 while the glue is under half set), and the first arrow press only shows the sign, a second within 1.5 s moves (a held key does not count) (`app/src/state/moveCost.ts`, `ui/viewport/moveWords.ts`; tests `moveCost.test.ts`, `moveWords.test.ts`; headless with a mouse at 1280).
 
-**DOC-096 · Glued moves never refused; they tear** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-096 · Glued moves never refused; they tear** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Moving, rotating or flipping a glued piece is never refused in Stuck down or For keeps; when the predicted tear-through is above 60 % the piece tears (holes in the piece plus deposits on the target), recorded like any other peel outcome.
 - Source: Deduced from U016 (18 Dec); U019 (18 Dec); U021 (18 Dec); U034 (18 Dec); build order: build_plan D1; build-order decision 1; work log 7 §3 (integration build-order decisions, markdesign Q8); build order D1 (design notes, not in repo); build-order decision 1 (design notes, not in repo): The user wants every tool always available and frustration to make things rip; refusing an action contradicts that. Replaces the mark design's refusal rule (Q8).
 - Check: In Stuck down, drag a long-glued piece whose prediction is > 60 %: the move completes and at least one hole is recorded (M5 test U14 per D1).
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 27 Dec: in "leaves a mark" a move is never refused and tears the card where the piece lay. Not as written: the piece itself gets no holes (DOC-123), and For keeps refuses the move, which is what its words on screen say ("not allowed").
 - Note: Owners M1, M2, M4, M5 in the build order. Also recorded as: "Moving, rotating or flipping a glued piece is never refused: when tear-through is likely (over 60 % predicted) a 'Peels off / may tear' badge shows beforehand, then the action happens and the piece tears." Replaces: DOC-097 (Refuse moves likely to tear); mark design Q8: refuse move/rotate/flip when predicted tear-through > 60 %; markdesign Q8 default of refusing the peel.; insights_marks M3 / markdesign Q8 'refuse move/rotate/flip above 60 % predicted tear-through'.
 
-**DOC-098 · Tug badge before risky moves** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-098 · Tug badge before risky moves** — *Met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Before a risky move of a glued piece, a tug badge reads 'Peels off · may tear' from 30 % predicted tear-through.
 - Source: Deduced from build order: build_plan D1; build order: wave-1 M1 brief amendment 1: Since the action is never refused, the user needs a warning before it tears.
 - Check: Hover/drag a glued piece with predicted tear-through 30-60 %: badge text shown; below 30 %: no badge.
-- Evidence: only the For keeps 'tug' status line exists (state/mode.ts). Built: tugRisk(paper, glue, skill) 0..1 in model/glueCure.ts; a 'may tear' badge in the Layers row in For keeps when risk > 0.5 (threshold 0.5, not the 30% of the row; text not 'Peels off . may tear'; not on hover/drag) (seen: no).
+- Evidence: 27 Dec: a small sign by the piece on hover (a picked piece), at the press, while dragging or turning, and at the first arrow press: "Lifts off clean", "Leaves a mark" or "Will tear the paper" (these words instead of "Peels off · may tear"). It is read from the very code that makes the marks, so it cannot disagree with what then happens (`app/src/state/moveCost.ts`, `ui/viewport/MoveSign.tsx`; `moveCost.test.ts` checks seven glues by four hands). Not in Dry fit, not for loose or taped pieces. The Layers list's older "may tear" badge is unchanged.
 - Note: LIMITS.badgeTearThrough is UI-only.
 
-**DOC-099 · One-time first-tear note** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-099 · One-time first-tear note** — *Met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - The first tear-through of a session shows a one-time, dismissable note ('Glued too long ago to come off clean'), remembered in preferences so it does not show again.
 - Source: Deduced from build order: build_plan D1: Explains an unexpected tear once without nagging.
 - Check: Cause two tear-throughs: the note shows only for the first; after dismissal and reload it does not show again.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 27 Dec: the first time a move tears, one note after the drag with an Undo button, naming where to switch marks off; remembered in this browser (`gluesday.tearNoteSeen`), gone at the next change of the card (`ui/viewport/moveWords.ts`; `moveWords.test.ts`). Its words are not "Glued too long ago", which is not true of fresh glue.
 
-**DOC-100 · 'Peels off' badges on panel sections** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-100 · 'Peels off' badges on panel sections** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - While a stuck piece is selected, panel sections whose edits would peel it (glue, cut, paper, size) show a 'Peels off' badge with an explanatory tooltip.
 - Source: Deduced from mark design §2.10; mark design §5.2: Serves U016 transparency.
 - Check: Screenshot in each UI theme.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 27 Dec: the Position section of a stuck piece says "Moving or turning it peels it off" (`ui/panels/PropertiesPanel.tsx`; headless at 1280 and 390, Simple and All). No sign on glue, cut, paper or size: in the program those changes do not peel (see DOC-094).
 
 **DOC-101 · Peel marks panel section** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - The Peel marks section (next to Handling marks) offers the mode, a strength slider 0.2-1.5 with Faint, Real (1.0) and Bold ticks, a mark count, four mark groups, 'Count the dry-fit moves too', Tidy all / Bring back all and 'New cards start in'; in Dry fit it dims with an explanation.
 - Source: Deduced from mark design §5.5; mark design open questions Q9: Serves U017 ('finer control ... keep the default UI simple').
 - Check: Screenshots in all UI themes.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 27 Dec: not built: there is no Peel marks section (mode switch in the status bar and Edit menu only).
 
 **DOC-102 · Marks context menu** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - The context menu offers tidying or bringing back marks on a piece or on the card, hiding or showing the marks a piece left, and 'Lift cleanly (no marks)' in Stuck down, shown disabled in For keeps.
 - Source: Deduced from mark design §5.6: Serves U017 (per-piece control) and U019.
 - Check: U15 tests; UI check.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 27 Dec: not built: the right-click menu has nothing about marks.
 
-**DOC-103 · Truthful peel status and first notes** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-103 · Truthful peel status and first notes** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - The status line after a peel is truthful and outcome-aware (what happened, the glue state, and what undo does in this mode), and a first-time note, an 'In your hand' chip with 'Stick down', a wet-glue droplet badge and a 'Peeled from here' callout for the first 3 peels explain the mode.
 - Source: Deduced from mark design §5.1-§5.3: Serves U016 for non-technical users.
 - Check: UI screenshots; status text matches predictOutcomes.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 27 Dec: after a move the status line says what happened ("The card tore where it lay. Undo puts it back.", "It left a mark ...", "It lifted off clean."). Missing: the glue state in that line, the "In your hand" chip, the wet-glue badge, the "Peeled from here" callout. A window 390 px wide shows no status line text.
 
 **DOC-104 · Hardcore history mode** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · user
 
@@ -7641,6 +7686,13 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: Deduced from work log 7 §5 (markdesign): render-piece is at its compile cap; baking off-thread keeps editing smooth.
 - Check: A render-peel program exists; peel bake runs in the worker pool.
 - Evidence: mark design (design notes, not in repo). Started (seen in a headless look): render/peelBake.ts bakes all project.peels into a small card-sized RGBA texture on the CPU (4 texels/mm, long side at most 1024), keyed by a hash of the marks + card size and drawn as a multiply over the card by its own tiny program (render/shaders/peel.ts, no sample added to the piece shader); no peels draws nothing (frame unchanged). Tests: render/__tests__/peelBake.test.ts. Missing: it bakes on the main thread, not in a worker; no pixel-identical render check; Dry fit parity not rendered.
+
+**DOC-295 · A move is true to its sign even when it snaps** — *Met* (owner: this session) · deduced
+
+- A drag that snapping holds at the piece's own place does not count as its first step, so the marks are made when the piece really leaves.
+- Source: 27 Dec, building DOC-098: marks are made on the first step of a drag only, and a first step snapped back to nothing used it up.
+- Check: Drag a stuck piece that sits on a guide line.
+- Evidence: `applyMove` in `ui/viewport/Viewport.tsx` leaves the card alone until the pieces have left. No test of its own.
 
 **DOC-140 · Rips can leave a glued scrap** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
 
@@ -9033,6 +9085,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: U019, 18 Dec.
 - Check: Changing skill animates the UI change smoothly, with no flicker or jumps.
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `ui/craft/{craft,craftRuntime,makerSignal,wave}.ts` compute and publish the values (installed in `ThemeProvider.tsx`, View > App look); tests in `ui/craft/__tests__/`, `tests/ui/craft.mjs`.  Missing: no stylesheet reads any --craft-* look variable, so the app's paper does not change with skill; only the pointers and the wave do.
+- 27 Dec 2026: Still so: only the pointers read --craft-* (ui/viewport/viewport.css). The task faders do not change the app's look; only Skill does. Not tried in a browser today.
 
 **UI-35 · Skill change as a paper wave** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
 
@@ -9040,6 +9093,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: Deduced from U019 (18 Dec); UI design §6.1: 'Work on the animation for changing between those to look good.'
 - Check: Craft wave screen recording and V-snapshots.
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `ui/craft/{craft,craftRuntime,makerSignal,wave}.ts` compute and publish the values (installed in `ThemeProvider.tsx`, View > App look); tests in `ui/craft/__tests__/`, `tests/ui/craft.mjs`.  Missing: no stylesheet reads any --craft-* look variable, so the app's paper does not change with skill; only the pointers and the wave do.
+- 27 Dec 2026: Still so (see UI-34).
 
 **UI-36 · Skill wave duration** — *Met* (owner: build order: L1-L3, UI design) · deduced
 
@@ -9062,6 +9116,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: Deduced from UI design §6.4: Live feedback without constant re-cutting.
 - Check: Drag the master fader: no geometry change until release.
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `ui/craft/{craft,craftRuntime,makerSignal,wave}.ts` compute and publish the values (installed in `ThemeProvider.tsx`, View > App look); tests in `ui/craft/__tests__/`, `tests/ui/craft.mjs`.  Missing: no stylesheet reads any --craft-* look variable, so the app's paper does not change with skill; only the pointers and the wave do.
+- 27 Dec 2026: Still so (see UI-34).
 
 **UI-39 · Waves never stack** — *Met* (owner: build order: L1-L3, UI design) · deduced
 
@@ -12193,6 +12248,34 @@ Carried by: UI-124.
 - Weak: the brightest flakes are dimmer than the real ones; wet and dry look much alike; measured on frames of videos, not on sharp photos.
 - Test: `project/__tests__/glueLaidFile.test.ts`, `raytrace/__tests__/fromScene3d.test.ts`.
 
+
+**GLU-176 · White glue dries to a thin clear film** - *Partly met* (not yet judged) · deduced
+
+- Dried white glue is glassy and flat: no milk in it, the card under it a little deeper in tone, a slightly raised rim that catches the light in a broken thread, a shine that goes with the waves of the card. It is not a pale sticker with a double outline, and not a cloudy white body. God-like leaves an even film with no bubble; lower skill leaves uneven edges and a few bubbles.
+- In Standard, 3D paper and photos. Only smears brushed or squeezed from now on (`laid.film`); saved cards are drawn as before (compared pixel for pixel on the same card: Standard, 3D paper and photo).
+- Weak: in a photo from above on white the brushed film is still found by its outline, which is harder than a real one's, and in the Very best photo the tooth of the card vanishes under the film; on coloured card in 3D paper it is paler than a real film would be. Measured against no photo of dried glue on card: judged by eye from a few real pictures, none of them on flat card under a known lamp. The glue squeezed out round a glued piece is as before.
+- Test: `project/__tests__/glueLaidFile.test.ts`.
+
+**GLU-177 · Brushed white glue lies flat while wet** - *Partly met* (not yet judged) · deduced
+
+- A wide brushed stroke that is still wet is a low flat layer with brush marks, not a fat roll, and leaves no thread like a comet's tail where the brush lifted. A squeezed line stays domed. A few small open bubbles in place of the pimples, many only at Daycare, none at God-like. Where wet glue crosses the edge of a piece it flows over it in a soft rise, a little thinner on top, with no bright bar.
+- Only smears from now on (`laid.film`).
+- Weak: the few bubbles left are so small that they are hardly seen; in a photo a faint soft band still shows where a stroke bends.
+
+**GLU-178 · A dried swipe of the glue stick is hardly seen** - *Partly met* (not yet judged) · deduced
+
+- A thin matt smear: streaks along the way the stick was drawn, ragged sides with skips, a few small crumbs, almost invisible on white card and a faint greyish veil on coloured card. God-like leaves an even band and no crumb.
+- Only swipes from now on (`laid.film`).
+- Weak: there is no "still wet" for the stick; at skilled levels the streaks are still more even than a real stick's.
+
+**GLU-179 · Strewn glitter looks like metal from a normal distance, not like a brown stain** - *Partly met* (not yet judged) · deduced
+
+- Small on the screen a full bed hides its paper as it does close up and keeps its bright glints (all cards, saved ones too). Before, glitter on white paper at half size was up to 28 of 255 paler in a colour than the close view (paper showing between the dots).
+- Glitter poured on a new layer is made of a lighter metal, gold yellower (`GlitterLayer.metal` 2); saved layers keep their colours, also when more is poured on them. Where the flakes lie and how many there are is unchanged.
+- Gold on yellow paper, mean colour at 400 % and at half size (sRGB, 0 to 255): before 152 112 46 and 162 116 46; after 182 139 59 and 183 135 57. One flake in two hundred is above 240 in brightness at 400 %.
+- Weak: fewer glints at half size and smaller than in the area average of the close view (210 against 224 at the 99.5th percentile); 3D paper is flatter and tanner than Standard and Ray traced; no real photo of loose gold on yellow or on dark paper to compare with; photos (Take a photo) not checked; flakes in the air during a blow keep the old colours.
+- Test: `glitter/__tests__/model.test.ts`, `glitter/__tests__/actions.test.ts`.
+
 **CUT-229 · Folded-over slivers lie on the edge the piece ends with** - *Met* · deduced
 
 - A very clumsy hand's scissors still fold slivers over (Daycare only), but each lies along a straight stretch of the final edge, as two or three straight snips at most 1.2 mm in, nearly flat. None stands out past the paper as a loose curl or lies across a notch as half a ring. Pieces made from now on (drawV 5); older pieces keep theirs.
@@ -12230,7 +12313,7 @@ Carried by: UI-124.
 
 **GLU-174 · A picture becomes a sticker** - *Met* · deduced
 
-- Right-click a picture, "Make it a sticker", or tick "Die-cut sticker" (also in Simple). The white rim is one smooth kiss-cut line (2.5 mm by default, was 1.5): thin parts such as whiskers share one rim and near islands are joined. Thin glossy body; the rim lifts a hair. Wet glues do not apply to it.
+- Right-click a picture, "Make it a sticker", in both interfaces, or tick "Die-cut sticker" in the full one (the Simple panel of a photo is full: 12 settings). The white rim is one smooth kiss-cut line (2.5 mm by default, was 1.5): thin parts such as whiskers share one rim and near islands are joined. Thin glossy body; the rim lifts a hair. Wet glues do not apply to it.
 - Stickers from before (no `sticker.v`) keep their outline, border and look.
 - Weak: the 3D paper view draws the gloss as pale patches.
 - Test: `build/__tests__/stickerPiece.test.ts`, `project/__tests__/zip.test.ts`.

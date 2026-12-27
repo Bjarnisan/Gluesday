@@ -2,6 +2,7 @@
  * How likely a corner of a glued piece is worn (CUT-211), for pieces with layer.handV 2; the shapes are in build/cornerPiece.ts.
  * A child's cut-paper card: about two bent tips in some thirty corners, so a corner is worn now and then, never every piece.
  */
+import { handSkill } from './tasks';
 import type { Layer, PieceLook, Project } from './types';
 
 /** How often one corner is worn, per skill level (Daycare to God-like), on a card handled as usual. */
@@ -21,5 +22,5 @@ export function layerWornChance(project: Project, layer: Layer, look: PieceLook)
   // (of the card's Handling only whether it was handled at all: how much must not cut every piece anew while its slider is dragged)
   if (!((project.finish.handling ?? 0) > 0.01)) return 0;
   const wear = 1 + 2 * Math.min(1, Math.max(0, look.paper.wrinkle ?? 0));
-  return Math.round(wornChance(look.cut.skill, wear) * 200) / 200;
+  return Math.round(wornChance(handSkill(look, 'tidiness'), wear) * 200) / 200;
 }

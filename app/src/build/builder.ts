@@ -18,6 +18,7 @@
  *    the full build (first look sooner). The last build stays on screen until the next is ready.
  *  - ensure() / Engine.whenIdle() resolve on FULL builds only (export and the harness never see a preview).
  */
+import { handSkill } from '../model/tasks';
 import type { BuiltLayer, FillSpec, PieceSource, SourceContext } from './types';
 import type { Layer, Project } from '../model/types';
 import { resolveLook } from '../model/look';
@@ -27,6 +28,7 @@ import { getStyle } from '../model/styles';
 import { pxPerMm } from '../model/units';
 import { layerWornChance } from '../model/wornCorners';
 import { imageBuildScaleCap, imageSources, layerCutGrain } from './imageSources';
+import { joinGrain } from './oneGrain';
 import { buildDrawn } from './drawn';
 import { buildWritten, writtenKey } from './written';
 import { letteringSources } from '../fonts/lettering';
@@ -78,7 +80,7 @@ export function lightKey(project: Project): number {
 }
 
 function onItsSheet(project: Project, { fill, look }: PieceSource): FillSpec {
-  const of = (colour: string): string => sheetColour(project.id, look.paper.type, colour, look.cut.skill);
+  const of = (colour: string): string => sheetColour(project.id, look.paper.type, colour, handSkill(look, 'materials'));
   if (fill.kind === 'color') return { ...fill, color: of(fill.color) };
   return fill.kind === 'printed' ? { ...fill, paperColor: of(fill.paperColor) } : fill;
 }
@@ -582,6 +584,7 @@ export class LayerBuilder {
     for (const s of sources) s.layerId = layer.id;
     const setGrain = layerCutGrain(layer);
     if (setGrain !== undefined) for (const s of sources) s.grainAngle = setGrain;
+    const oneGrain = !!look.paper.oneGrain;
     // die-cut sticker (image / shape layers): the main piece gets the machine-clean sticker outline and its printed border
     if ((layer.kind === 'image' || layer.kind === 'shape') && layer.sticker && sources.length) {
       const k = Math.max(0, sources.findIndex((s) => s.key === 'main'));
@@ -592,6 +595,8 @@ export class LayerBuilder {
       const st = layer.sticker;
       sources = sources.map((s) => (/^g\d/.test(s.key) ? applySticker(s, st, pxmm) : s));
     }
+    // (after the sticker step: the sources are as the cut will get them)
+    const grains = oneGrain ? joinGrain(sources) : null;
     if (signal.aborted) throw new BuildCancelledError();
     const pool = this.useWorkers ? getPiecePool() : null;
     if (pool) await registerLayerImages(layer);
@@ -611,6 +616,7 @@ export class LayerBuilder {
       stats,
     );
     if (setGrain !== undefined) for (const p of pieces) p.grainAngle = setGrain;
+    else if (grains) for (const p of pieces) p.grainAngle = grains.get(p.key);
     // a sticker pressed on: its rim, and air under it where the hand was clumsy (build/stickerPiece.ts)
     if (pieces.some((p) => p.look.paper.vinyl !== undefined)) {
       const { pressedStickers } = await import('./stickerPiece');

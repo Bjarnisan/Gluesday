@@ -3,6 +3,7 @@
  * the drawer's. How a piece is cut and glued comes from the card (style and skill), like any other piece; the skill
  * also decides how truly the pieces land where they were drawn (the same hand as for any other piece, `place.piece`).
  */
+import { taskLevel } from '../model/pieceDefaults';
 import { createShapeLayer } from '../model/factory';
 import { effectiveDefault } from '../state/pieceDefaults';
 import { taskSkill } from '../model/skillTasks';
@@ -121,7 +122,7 @@ export function toPieces(project: Project, d: Drawing, choices: Choices): ShapeL
   const ppm = pxPerMm(dpi);
   const s = Math.min((W * 0.94) / d.w, (H * 0.94) / d.h);
   const ox = (W - d.w * s) / 2, oy = (H - d.h * s) / 2;
-  const { posSdMm, rotSdDeg } = taskSkill(effectiveDefault(project, 'skill'), 'place.piece').measures;
+  const { posSdMm, rotSdDeg } = taskSkill(taskLevel(project, 'placing'), 'place.piece').measures;
   // a picture put together from many pieces: the hand's slip, but never so far that it falls apart
   const slip = (Math.min(2.5, Math.max(0, posSdMm.value)) * ppm) / 2;
   const turn = (Math.min(4, Math.max(0, rotSdDeg.chance)) * Math.PI) / 180 / 2;

@@ -5,8 +5,9 @@
  */
 import { SKILL_LADDER } from '../model/skill';
 import { styleDefaultOf } from '../model/pieceDefaults';
+import { cutTaskOf } from '../model/tasks';
 import type { LevelId } from '../model/compositionRecipes';
-import type { ID, Layer, Project } from '../model/types';
+import type { ID, Layer, Project, TaskChannel } from '../model/types';
 
 /**
  * How the paper is worked at each level (spec 5.1: the kindergarten, cutglue and diorama styles' own values).
@@ -52,7 +53,9 @@ function write(l: Layer, key: HandKey, v: number): void {
 const made = (l: Layer, key: HandKey, skill: number): number => (key === 'wrinkle' && l.kind === 'image' ? Math.round(handAt(key, skill) * 500) / 1000 : handAt(key, skill));
 
 type Skilled = Pick<Project, 'styleId' | 'pieceDefaults'>;
-const skillOf = (p: Skilled, l: Layer): number => l.look.cut?.skill ?? p.pieceDefaults?.skill ?? styleDefaultOf(p.styleId, 'skill', l.kind);
+/** The task whose level a value goes with (model/tasks.ts). */
+const taskOf = (l: Layer, key: HandKey): TaskChannel => (key === 'wrinkle' ? 'materials' : key === 'jitter' ? 'lettering' : key === 'margin' || key === 'rough' ? cutTaskOf(l.kind) : 'gluing');
+const skillOf = (p: Skilled, l: Layer, key: HandKey): number => l.look.cut?.skill ?? p.pieceDefaults?.tasks?.[taskOf(l, key)] ?? p.pieceDefaults?.skill ?? styleDefaultOf(p.styleId, 'skill', l.kind);
 
 /**
  * Call it last in the recipe of every change of skill (`before` = the project as it was): the values the quick card chose go
@@ -69,13 +72,13 @@ export function quickHandFollows(before: Skilled & Pick<Project, 'layers'>, draf
   for (const l of draft.layers) {
     const old = was.get(l.id);
     if (!old || (l.kind !== 'image' && l.kind !== 'text' && l.kind !== 'shape')) continue;
-    const from = skillOf(before, old), to = skillOf(draft, l);
+    const from = (k: HandKey): number => skillOf(before, old, k), to = (k: HandKey): number => skillOf(draft, l, k);
     const listed = Object.hasOwn(known, l.id) && Array.isArray(known[l.id]) ? known[l.id] : null;
-    const mine = KEYS.filter((k) => (!listed || listed.includes(k)) && read(l, k) !== undefined && Math.abs(read(l, k)! - made(old, k, from)) < 1e-6);
+    const mine = KEYS.filter((k) => (!listed || listed.includes(k)) && read(l, k) !== undefined && Math.abs(read(l, k)! - made(old, k, from(k))) < 1e-6);
     follows[l.id] = [...mine];
-    if (from === to) continue;
+    if (KEYS.every((k) => from(k) === to(k))) continue;
     moved = true;
-    for (const k of mine) write(l, k, made(l, k, to));
+    for (const k of mine) if (from(k) !== to(k)) write(l, k, made(l, k, to(k)));
   }
   if (moved) quick.follows = follows;
 }

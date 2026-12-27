@@ -7,6 +7,7 @@
  * tinted film...) and writes the final colour with alpha 1 (or discards). Blend contract on exit:
  * BLEND enabled, blendFunc(ONE, ONE_MINUS_SRC_ALPHA), target bound with drawBuffers [true,false].
  */
+import { handSkill } from '../model/tasks';
 import type { GluePassApi, PassContext, PieceGpu, RenderLayer } from '../render/contracts';
 import { type GLKit, type Mat3, type Program, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate } from '../render/glkit';
 import type { BuiltPiece } from '../build/types';
@@ -515,7 +516,7 @@ export function createGluePass(kit: GLKit): GluePass {
     h: number,
     m: Mat3,
     type: GlueTypeId,
-    o: { seed: number; aging: number; opacity?: number; glitSeed?: number; wet?: boolean; clear?: boolean; steps?: WebGLTexture | null; meet?: number | null; foot?: boolean; shade?: boolean },
+    o: { seed: number; aging: number; opacity?: number; glitSeed?: number; wet?: boolean; clear?: boolean; /** White glue or a stick's swipe laid since it dries to a thin film (GlueLayer.laid.film). */ film?: boolean; steps?: WebGLTexture | null; meet?: number | null; foot?: boolean; shade?: boolean },
   ) {
     const tid = GLUE_TYPE_ID[type];
     if (!tid) return;
@@ -543,7 +544,7 @@ export function createGluePass(kit: GLKit): GluePass {
       .f('u_tpx', Math.sqrt(Math.abs(det2(t2t))))
       .f('u_pxPerMm', ctx.pxPerMm)
       .f('u_hmm', surface.heightMm)
-      .f('u_wet', surface.wet * (o.clear && type === 'glitter-glue' ? 2 : 1))
+      .f('u_wet', o.film ? (o.wet ? 1 : -1) : surface.wet * (o.clear && type === 'glitter-glue' ? 2 : 1))
       .f('u_film', GLUE_FILM_MM[type] ?? 0)
       .f('u_porosity', surfacePorosity(ctx))
       .f('u_seed', (o.seed % 1000) + 0.37)
@@ -761,7 +762,7 @@ export function createGluePass(kit: GLKit): GluePass {
 
   function overlayFor(piece: BuiltPiece, pxPerMm: number): TexEntry | null {
     const g = piece.look.glue;
-    const key = `${piece.version}|${g.type}|${g.amount}|${g.mess}|${piece.look.cut.skill}|${pxPerMm}`;
+    const key = `${piece.version}|${g.type}|${g.amount}|${g.mess}|${handSkill(piece.look, 'gluing')}|${pxPerMm}`;
     if (overlays.has(key)) {
       const e = overlays.get(key)!;
       if (e) e.used = ++serial;
@@ -1096,7 +1097,7 @@ export function createGluePass(kit: GLKit): GluePass {
           return;
         }
         layer.strokes.forEach((st, i) => {
-          const key = `${layer.glue}|${layer.seed}|${i}|${st.widthMm}|${ctx.pxPerMm}|${mess}|${skill}|${layer.wet ? 1 : 0}|${hashPoints(st.points)}`;
+          const key = `${layer.glue}|${layer.seed}|${i}|${st.widthMm}|${ctx.pxPerMm}|${mess}|${skill}|${layer.wet ? 1 : 0}|${layer.laid?.film ?? 0}|${hashPoints(st.points)}`;
           let e = strokes.get(key);
           if (e === undefined) {
             // the stroke changed (mess slider, edit): free its previous map now instead of keeping up
@@ -1110,7 +1111,7 @@ export function createGluePass(kit: GLKit): GluePass {
             }
             strokeSlots.set(slot, key);
             if (strokeSlots.size > 1024) strokeSlots.delete(strokeSlots.keys().next().value as string);
-            const sm = timed('stroke map', () => buildStrokeMap(layer.glue, st, ctx.pxPerMm, hashSeed(layer.seed, i), mess, skill, layer.wet));
+            const sm = timed('stroke map', () => buildStrokeMap(layer.glue, st, ctx.pxPerMm, hashSeed(layer.seed, i), mess, skill, layer.wet, !!layer.laid?.film));
             e = sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: 0 } : null;
             strokes.set(key, e);
           }
@@ -1118,7 +1119,7 @@ export function createGluePass(kit: GLKit): GluePass {
           e.used = ++serial;
           let m = mat3Mul(rl.layerMatrix, mat3Translate(e.x0, e.y0));
           m = mat3Mul(m, mat3Scale(e.cell, e.cell));
-          drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, clear: !!layer.laid?.gel, seed: hashSeed(layer.seed, i), aging: 0, opacity: layer.opacity, glitSeed: layer.seed });
+          drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, film: !!layer.laid?.film, clear: !!layer.laid?.gel, seed: hashSeed(layer.seed, i), aging: 0, opacity: layer.opacity, glitSeed: layer.seed });
         });
         evict(strokes, 256);
       } finally {

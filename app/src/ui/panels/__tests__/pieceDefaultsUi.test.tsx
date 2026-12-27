@@ -135,7 +135,8 @@ describe('Style tab: Every piece', () => {
       const s = sectionOf(h, 'sp-every');
       expect(s, level).not.toBe('');
       const settings = [...s.matchAll(/<div class="lv-setting" data-level="(\w+)"[^>]*data-level-scope="([^"]+)"/g)];
-      expect(settings.map((m) => m[1]), level).toEqual(['simple', 'simple']);
+      // (All settings has one more between them: the faders of the single tasks, SKL-02; Simple is as it was)
+      expect(settings.map((m) => m[1]), level).toEqual(level === 'all' ? ['simple', 'all', 'simple'] : ['simple', 'simple']);
       expect(settings.every((m) => m[2] === 'style-defaults')).toBe(true);
     }
   });

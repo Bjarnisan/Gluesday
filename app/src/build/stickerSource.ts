@@ -5,6 +5,7 @@
  * a faint cool white that is see-through where there is no ink: look.paper.clearFilm, read by the piece shader's u_clear). Layers without a sticker never get
  * here, so their outputs are unchanged.
  */
+import { handSkill } from '../model/tasks';
 import type { PieceSource, Raster, Ring } from './types';
 import type { StickerAttr } from '../model/sticker';
 import { offsetOuter, stickerOutline, stickerRim, stickerBacking, STICKER_LINER_MARGIN_MM } from '../model/sticker';
@@ -155,7 +156,7 @@ export function applySticker(src: PieceSource, sticker: StickerAttr, pxPerMm: nu
       // clear film: the albedo alpha keeps the ink coverage (see drawFillBase / buildAlbedo) and the shader makes the rest see-through
       ...(sticker.backing === 'clear' ? { clearFilm: true, filmSkill: src.look.cut.skill } : {}),
       // (clear film has its own trapped air, sticker/filmContact.ts; one still on its backing sheet has none yet)
-      ...(newer ? { vinyl: sticker.backing === 'white' && !useLiner ? rubbedDown(src.look.cut.skill, src.look.glue) : 1, thicknessMm: VINYL_MM } : {}),
+      ...(newer ? { vinyl: sticker.backing === 'white' && !useLiner ? rubbedDown(handSkill(src.look, 'gluing'), src.look.glue) : 1, thicknessMm: VINYL_MM } : {}),
     },
   };
   return {

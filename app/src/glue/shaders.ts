@@ -432,16 +432,20 @@ void main() {
 #if GT == 1
   // ---------------- glue stick: damp, darker, blotchy smear with a faint satin sheen
   float blot = 0.55 + 0.9 * fbm3(pmm * 0.7);
-  float wet = film * (0.35 + 0.65 * u_porosity) * blot;
+  // (u_wet -1: a swipe laid since GlueLayer.laid.film, dried: hardly seen but for a faint shine along its streaks and its crumbs)
+  float wet = film * (0.35 + 0.65 * u_porosity) * blot * (u_wet < -0.5 ? mix(0.12, 0.45, ss(0.15, 0.55, dot(C, vec3(0.33)))) : 1.0);
   col = satur(C, 1.0 + 0.3 * wet) * (1.0 - 0.2 * wet);
   col *= mix(vec3(1.0), vec3(1.0, 0.99, 0.95), film * 0.6);
+  // (the dried smear is matt and greyish: against coloured card that is all one sees of it)
+  if (u_wet < -0.5) col = mix(col, toLin(vec3(0.8, 0.8, 0.78)) * diffuseL(N), 0.036 * film * (1.0 - ss(0.3, 0.7, dot(C, vec3(0.33)))));
   vec2 mn = (vec2(vn(pmm * 2.2), vn(pmm * 2.2 + 17.3)) - 0.5) * 0.5 * mv;
   vec3 Nm = normalize(N + vec3(u_rot * mn, 0.0));
   float gloss = film * (1.0 - 0.6 * u_porosity);
-  col += fres(dot(Nm, V), 0.04) * envL(reflect(-V, Nm), 0.45, 0.8) * gloss * 0.7;
+  col += fres(dot(Nm, V), 0.04) * envL(reflect(-V, Nm), 0.45, 0.8) * gloss * (u_wet < -0.5 ? 0.55 : 0.7);
   // waxy crumbs and lumps
   float lump = ss(0.08, 0.5, bead);
-  col = mix(col, toLin(vec3(0.9, 0.89, 0.86)) * diffuseL(N), 0.55 * lump);
+  // (a crumb of the new swipe is glue, not chalk: what it lies on shows through)
+  col = mix(col, toLin(vec3(0.9, 0.89, 0.86)) * diffuseL(N), (u_wet < -0.5 ? 0.3 : 0.55) * lump);
   col += fres(nv, 0.04) * envL(R, 0.2, 1.5) * lump;
   Ng = Nm; gMuch = max(0.35 * gloss, lump); gA = 0.25;
 #elif GT == 2 || GT == 5
@@ -493,7 +497,27 @@ void main() {
   col = col * (1.0 - F * max(bc, gF)) + F * (envB * bc + envF * gF);
   gMuch = max(bc, gF); gA = mix(0.15, 0.06, thick);
   float cover = max(bc, ss(0.03, 0.22, film));
-  if (u_wet > 0.5) {
+  if (u_wet < -0.5) {
+    // ---- white glue dried to a thin film (GlueLayer.laid.film): the card seen through it deeper, a shine on it, a low rim.
+    // The card drank the water and went wavy: the film's shine and its shade go with those waves
+    float on = ss(0.0, 0.5, film);
+    vec2 q = pmm * 0.22;
+    vec2 wave = vec2(vn(q + 3.1) - vn(q + 3.1 - vec2(0.12, 0.0)), vn(q + 3.1) - vn(q + 3.1 - vec2(0.0, 0.12))) / 0.12 + 0.5 * (vec2(vn(q * 2.7), vn(q * 2.7 + 9.4)) - 0.5);
+    vec2 toLamp = normalize(Lt.xy + vec2(1e-5));
+    float lean = dot(nt.xy, toLamp), waved = dot(wave, toLamp);
+    vec3 Nf = normalize(vec3(u_rot * (nt.xy * 1.4 + wave * 0.06), nt.z));
+    vec3 Rf = reflect(-V, Nf);
+    float Ff = fres(clamp(dot(Nf, V), 0.0, 1.0), 0.045);
+    vec3 deep = Cr * (1.0 - 0.13 * on) / (1.0 - 0.13 * on * Cr) * (1.0 - 0.015 * on);
+    col = deep * (1.0 + 0.05 * on * waved);
+    col += Ff * on * (specL(Rf, 0.06, 9.0) * 0.6 + specL(Rf, 0.3, 1.2) * 1.6 * ss(0.0, 0.6, waved) + roomL(Rf) * (0.14 + 0.2 * ss(-0.2, 0.8, waved)));
+    // the rim: bright where it faces the lamp, a little dark behind; only there, never a line all round
+    float steepF = ss(0.02, 0.22, lean);
+    // (a thread of light that comes and goes along the edge)
+    col += (vec3(1.0) - col) * on * steepF * 0.3 * ss(0.25, 0.75, vn(pmm * 0.55 + 17.0));
+    col *= 1.0 - 0.14 * on * ss(0.02, 0.24, -lean);
+    Ng = Nf; gMuch = on; gA = 0.06;
+  } else if (u_wet > 0.5) {
     // still wet: opaque white with a smooth outline (from the coverage, not the height, whose edge shows the map's cells),
     // its slopes taken over half a millimetre; a soft contact shadow on the side away from the lamp and no line elsewhere
     float fw = clamp(fwidth(film), 0.04, 0.3);

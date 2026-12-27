@@ -158,6 +158,8 @@ export interface PaperParams {
   clearFilm?: boolean;
   /** Never stored: from drawV 5. The pencil line round the template is drawn where the shape was, into the print (cut/templateLine.ts). */
   template?: true;
+  /** Never stored: from drawV 6. The piece is shaded with the grain it is cut with (build/oneGrain.ts). */
+  oneGrain?: true;
   /** Build-time only (never saved), with clearFilm: the skill of whoever rubbed the sticker down (its die cut is always top skill). */
   filmSkill?: number;
   /**
@@ -202,6 +204,8 @@ export interface PieceLook {
   cut: CutParams;
   paper: PaperParams;
   glue: GlueParams;
+  /** Derived, never stored: a task's own level where the card gives it one and it differs from cut.skill (model/tasks.ts). */
+  hands?: { gluing?: number; tidiness?: number; materials?: number };
 }
 
 export interface LookOverrides {
@@ -246,7 +250,7 @@ export interface LayerBase {
   /** Version mark of how a piece is made and drawn: set on pieces made from now on; absent = as in 1.0.0 (look.cut.v, look.glue.v). */
   /** Version mark of how a piece was handled (photo and 3D paper): a knocked corner now and then, and in 3D paper the bends a photo gives. Absent = neither. 1: corners drawn by the 3D views only (three/scene3d/corners.ts). 2: worn corners in every view (build/cornerPiece.ts). */
   handV?: 1 | 2;
-  drawV?: 2 | 3 | 4 | 5;
+  drawV?: 2 | 3 | 4 | 5 | 6;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;
   kind: LayerKind;
@@ -495,7 +499,7 @@ export interface GlueLayer extends LayerBase {
    * gel: glitter glue is a clear gel with its flakes in it, wet or dry; absent, wet glitter glue is milky.
    * bridge: a piece laid on glue that runs over edges is pressed onto it there (GLU-168, glue/hotSim/pressOver.ts; only with over).
    */
-  laid?: { v: 1; skill: number; over?: 1; meet?: 1; foot?: 1; shade?: 1; gel?: 1; bridge?: 1 };
+  laid?: { v: 1; skill: number; over?: 1; meet?: 1; foot?: 1; shade?: 1; gel?: 1; bridge?: 1; film?: 1 };
 }
 
 /** One pour (or the blow) of a glitter layer: the recipe, kept for a later replay (not replayed yet). */
@@ -530,6 +534,8 @@ export interface GlitterLayer extends LayerBase {
    * drawn now; the deposit itself stays in card mm until a pour or blow bakes it. Absent = glitter that follows nothing.
    */
   follow?: { glue: ID[]; m: [number, number, number, number, number, number] };
+  /** 2: the brighter metal of glitter poured since 26 Dec 2026 (glitter/render/look.ts). Absent = drawn as it was saved. */
+  metal?: 2;
   /** 'gd' + 16 hex of the deposit's content hash (asset 'assets/<id>.glitter'); null = nothing poured yet. */
   depositId: ID | null;
   /** The recipe, at most 200 actions. */
@@ -1088,7 +1094,13 @@ export interface PieceDefaults {
   glueType?: GlueTypeId;
   /** The card started as a dry fit: a piece is Loose until fixed in place (not a choice of the owner's). */
   dryStart?: true;
+  /** Levels of their own for single tasks (model/tasks.ts); a task without one follows `skill`. Absent: every task does. */
+  tasks?: TaskLevels;
 }
+
+/** The tasks of the card maker that can have a level of their own (model/tasks.ts says what each changes). */
+export type TaskChannel = 'cutting' | 'gluing' | 'taping' | 'lettering' | 'placing' | 'tidiness' | 'materials';
+export type TaskLevels = Partial<Record<TaskChannel, number>>;
 
 /** What a lifted piece left on the card: torn paper fibres, dried glue, or a pale scar where tape / foam sat. */
 export type PeelKind = 'fibre-tear' | 'residue' | 'scar' | 'holes';
