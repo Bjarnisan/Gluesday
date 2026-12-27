@@ -236,7 +236,7 @@ export function glueSolids(site: GlueSite): Solid3D[] {
     let threadsOut = false;
     const pale = !!site.photo && !!maker?.hand.over;
     m.solids = m.plans.flatMap((p, i) => {
-      const mesh = p && meshGlue(p, grounds[i], { look, wet, opacity, seed, origin: [e, f], ...(m!.set ? { set: true } : {}), ...(m!.foot !== undefined ? { foot: m!.foot } : {}), ...(m!.shade ? { shade: true } : {}), ...(look === 'glitter' && !piece && l.kind === 'glue' && l.laid?.gel ? { clear: true } : {}), ...(film ? { film: true, ...(wet && l.kind === 'glue' && l.strokes[i] && brushedStroke(l.strokes[i].points, l.strokes[i].widthMm * ppm) ? { brushed: true } : {}) } : {}) });
+      const mesh = p && meshGlue(p, grounds[i], { look, wet, opacity, seed, origin: [e, f], ...(m!.set ? { set: true } : {}), ...(m!.foot !== undefined ? { foot: m!.foot } : {}), ...(m!.shade ? { shade: true } : {}), ...(look === 'glitter' && !piece && l.kind === 'glue' && l.laid?.gel ? { clear: true, ...(l.laid.gel === 2 ? { sparse: true } : {}) } : {}), ...(film ? { film: true, ...(wet && l.kind === 'glue' && l.strokes[i] && brushedStroke(l.strokes[i].points, l.strokes[i].widthMm * ppm) ? { brushed: true } : {}) } : {}) });
       if (mesh && m!.sim) mesh.sim = true;
       if (mesh && m!.parts) {
         // the study's own threads, fallen tips and bubbles, in the scene's mm: for the photo's glue material to draw

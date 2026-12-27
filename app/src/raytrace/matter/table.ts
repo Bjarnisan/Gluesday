@@ -81,9 +81,9 @@ export const CLEAR: Record<ClearId, ClearMatter> = {
   'glue-hot-shade': { kind: 'clear', ior: 1.49, eat: [0.006, 0.016, 0.045], milk: 0.05, rough: 0.028, touch: 0.25, relief: 0, spread: 0.06, thick: 3, crepe: 0 },
   /** A bubble in it. (Seen from the glue: air bends light the other way, and its rim mirrors all of it. rough: seen through haze; smooth, each was a grain of hard points) */
   'glue-air': { kind: 'clear', ior: 1 / 1.49, eat: [0, 0, 0], milk: 0, rough: 0.3, touch: 0, relief: 0, spread: 0, thick: 0, crepe: 0 },
-  'tape-clear': { kind: 'film', ior: 1.49, eat: [0.1, 0.15, 0.5], milk: 0, rough: 0.035, touch: 0.25, relief: 1, spread: 0, thick: 0.05, crepe: 0 },
+  'tape-clear': { kind: 'film', ior: 1.49, eat: [0.03, 0.05, 0.14], milk: 0, rough: 0.035, touch: 0.12, relief: 0.4, spread: 0, thick: 0.05, crepe: 0 },
   /** Creped paper soaked in gum: it scatters, so nothing below is sharp, and no skin throws light back. */
-  'tape-masking': { kind: 'film', ior: 1.45, eat: [0, 0, 0], milk: 0, rough: 0.36, touch: 0, relief: 0, spread: 0.9, thick: 0.1, crepe: 0.8 },
+  'tape-masking': { kind: 'film', ior: 1.45, eat: [0, 0, 0], milk: 0.22, rough: 0.36, touch: 0, relief: 0, spread: 0.9, thick: 0.1, crepe: 0.45 },
   'tape-washi': { kind: 'film', ior: 1.45, eat: [0, 0, 0], milk: 0.6, rough: 0.34, touch: 0, relief: 1, spread: 0.35, thick: 0.08, crepe: 0.05 },
   /** Drawn on the paper. Felt tip soaks in. Crayon, pencil and paint lie on top (their picture and skin say how thick and how shiny). */
   'ink-felt': { kind: 'dye', ior: 1, eat: [0, 0, 0], milk: 0, rough: 1, touch: 0, relief: 0, spread: 0, thick: 0.01, crepe: 0 },

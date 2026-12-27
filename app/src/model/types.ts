@@ -134,7 +134,7 @@ export interface PaperParams {
   /** 0..1 crumple / handling creases. */
   wrinkle: number;
   /** The wrinkles are folds of a sheet that was really crumpled (sheet/folds.ts). Absent = as they were drawn before there were folds. */
-  folds?: 1;
+  folds?: 1 | 2;
   /** 0..1 yellowing, fading and wear. */
   aging: number;
   /** Overrides of the paper type's physical constants (undefined = use paper type). */
@@ -497,9 +497,10 @@ export interface GlueLayer extends LayerBase {
    * meet: it takes up the paper it lies on (glue/hotSim/meet.ts). foot: and its foot and rim go by that paper everywhere (MeetOn.foot).
    * shade: a thick bead throws a soft shadow on the side away from the lamp (GLU-172, MeetOn.shade; only with foot).
    * gel: glitter glue is a clear gel with its flakes in it, wet or dry; absent, wet glitter glue is milky.
+   * 1: as many flakes as ever. 2 (all new glue): about a third of them, in small clusters and bare stretches (GLITTER_GLUE.few).
    * bridge: a piece laid on glue that runs over edges is pressed onto it there (GLU-168, glue/hotSim/pressOver.ts; only with over).
    */
-  laid?: { v: 1; skill: number; over?: 1; meet?: 1; foot?: 1; shade?: 1; gel?: 1; bridge?: 1; film?: 1 };
+  laid?: { v: 1; skill: number; over?: 1; meet?: 1; foot?: 1; shade?: 1; gel?: 1 | 2; bridge?: 1; film?: 1 };
 }
 
 /** One pour (or the blow) of a glitter layer: the recipe, kept for a later replay (not replayed yet). */
@@ -1217,7 +1218,7 @@ export interface Project {
   /** A card edge that is not plain trimmed is seen without a table too. Absent = a card made before that: drawn as its plain rectangle there, until the edge is picked anew. */
   edgeSeen?: 1;
   /** A card made since wrinkles are folds (sheet/folds.ts): every paper on it has them. Absent = only a paper that says so itself. */
-  foldedAs?: 1;
+  foldedAs?: 1 | 2;
   /** A card made since a piece nobody has crumpled is wrinkled less at the low skills (model/materials.ts wrinkleEased). Absent = as before. */
   easedAs?: 1;
   /** Cards made since pictures on uncoated paper have only a home printer's colours (build/homeInk.ts). */

@@ -16,6 +16,7 @@ import { GLITTER_PROGRAM, createGlitterPass } from '../glitter/render/glitterPas
 import { charTexture } from '../burn/charTex';
 import { GLITTER_SLOTS_FS, GLITTER_SLOTS_VS } from '../glitter/render/shaders';
 import { getPaperType } from '../model/papers';
+import { GLITTER_GLUE as GG } from '../three/render/markLook';
 import { meetAt, meetKey, meetOf, type MeetOn } from './hotSim/meet';
 import { resolveLook } from '../model/look';
 import { ambientColor, effectiveLighting, lightNorm } from '../render/light';
@@ -30,8 +31,9 @@ import { GLUE_HEIGHT_MM } from './glueMap';
 import { buildOverlayMap } from './overlay';
 import { buildStringMap } from './hotStringMap';
 import { hotCluster } from './hotMerge';
-import { buildHotLayerMap, buildStrokeMap, settledHotMap, type HotStroke } from './strokes';
-import { hotMapStale, hotSettle, hotSettleKey, hotSimGeneration, hotSimReady, hotSlowReady, slowShapePending } from './hotSim/cache';
+import { buildStrokeMap, paintHere, planHotLayerMap, settledHotWork, type HandedMap, type HotPlan, type HotStroke, type MapWork } from './strokes';
+import { askHotMap, dropHotMap, hotMapAsked, hotMapFailed, hotMapsDone, hotMapWorker, takeHotMap, warmHotMap } from './hotMapClient';
+import { hotMapStale, hotSettle, hotSettleKey, hotArrived, hotSimGeneration, hotSimReady, hotSimSyncing, hotSlowReady, slowShapePending } from './hotSim/cache';
 import { assemblySeed, planTapeStrips, type TapeStrip } from './tapePlan';
 import { DUCT_FIB_MAX, DUCT_LONG_FIB_MAX, DUCT_WEFT_MM, TAPE_KIND_ID, cornerTapeFor, profileMips, tapeLongEdges, tapeProfile, tapeSpec, type TapeLongEdges, type TapeSpec } from './tapeLook';
 import { MAX_WRINKLES, tapeHand, tapeLoose } from './tapeSkill';
@@ -191,10 +193,43 @@ export type GluePass = GluePassApi & {
   warmUp(): Promise<void>;
   /** Compiles and primes the glitter program once (glitter-startup-cost); the same promise on every later call. */
   primeGlitter(): Promise<void>;
+  /** Compiles beside the page what hot glue over other things needs; compiling() is true until it is there. */
+  prepareOver(type: GlueTypeId): void;
+  compiling(): boolean;
   drawGlitterLayer?(ctx: PassContext, layer: GlitterLayer, rl: RenderLayer): void;
 };
 
-export function createGluePass(kit: GLKit): GluePass {
+/** Steps of the blend when a piece is lifted off hot glue. */
+const LIFT_STEPS = 4;
+/** A piece that has moved this far (mm) has left its place. */
+const LEFT_MM = 3;
+/** Where the glue's own layer and every layer with pieces stood. */
+type Stood = Map<string, Mat3>;
+const standing = (ctx: PassContext, rl: RenderLayer, before?: Stood, gone?: Set<string>): Stood => new Map((ctx.layers ?? []).filter((o) => o.built || o === rl)
+  .map((o) => [o.layer.id, (gone?.has(o.layer.id) && before?.get(o.layer.id)) || (Array.from(o.layerMatrix) as unknown as Mat3)]));
+/** The layers that have left their place since (null: none, or the glue itself has moved). */
+function leftPlace(stood: Stood | undefined, ctx: PassContext, rl: RenderLayer): Set<string> | null {
+  if (!stood || !ctx.layers) return null;
+  const far = (a: Mat3, b: Mat3): boolean => ([[0, 0], [400, 0], [0, 400]] as const).some(([x, y]) => {
+    const [ax, ay] = mat3Apply(a, x, y), [bx, by] = mat3Apply(b, x, y);
+    return Math.hypot(ax - bx, ay - by) > LEFT_MM * ctx.pxPerMm;
+  });
+  const own = stood.get(rl.layer.id);
+  if (!own || far(own, rl.layerMatrix)) return null;
+  const gone = new Set<string>();
+  for (const o of ctx.layers) {
+    const was = o !== rl && o.built ? stood.get(o.layer.id) : undefined;
+    if (was && far(was, o.layerMatrix)) gone.add(o.layer.id);
+  }
+  return gone.size ? gone : null;
+}
+
+/** Which pass asks the worker for a map (two renderers do not take each other's). */
+let passes = 0;
+
+/** `held`: is a hand holding something on the card just now (Engine.setInteracting)? Hot glue is then not made anew for every
+ *  place a piece passes: see drawGlueLayer. */
+export function createGluePass(kit: GLKit, held: () => boolean = () => false): GluePass {
   const gl = kit.gl;
   let scratch: { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number } | null = null;
   let scratchH: { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number } | null = null;
@@ -212,6 +247,7 @@ export function createGluePass(kit: GLKit): GluePass {
   const profiles = new Map<string, TexEntry & { halfH: number }>();
   let tentTex: { tex: WebGLTexture; fbo: WebGLFramebuffer }[] | null = null;
   let serial = 0;
+  const passNo = ++passes;
   /**
    * The renderer may enable a scissor (to the card rect) for glue passes. Copies into our own
    * scratch textures must not be clipped by it, the final draw must be.
@@ -522,7 +558,7 @@ export function createGluePass(kit: GLKit): GluePass {
     h: number,
     m: Mat3,
     type: GlueTypeId,
-    o: { seed: number; aging: number; opacity?: number; glitSeed?: number; wet?: boolean; clear?: boolean; /** White glue or a stick's swipe laid since it dries to a thin film (GlueLayer.laid.film). */ film?: boolean; steps?: WebGLTexture | null; meet?: number | null; foot?: boolean; shade?: boolean },
+    o: { seed: number; aging: number; opacity?: number; glitSeed?: number; wet?: boolean; clear?: boolean; sparse?: boolean; /** White glue or a stick's swipe laid since it dries to a thin film (GlueLayer.laid.film). */ film?: boolean; steps?: WebGLTexture | null; meet?: number | null; foot?: boolean; shade?: boolean },
   ) {
     const tid = GLUE_TYPE_ID[type];
     if (!tid) return;
@@ -536,8 +572,10 @@ export function createGluePass(kit: GLKit): GluePass {
     const glit = glitterColorFor(o.glitSeed ?? o.seed);
     const gc = hexToRgb(glit.c);
     const surface = glueSurface(type, o.wet);
-    const p = o.steps
-      ? timed(`program glue-surface-${tid}-over`, () => kit.program(`glue-surface-${tid}-over`, GLUE_VS, glueFS(tid).replace('\n', '\n#define HG_OVER\n')))
+    // (while that program is on its way the screen draws the same glue without the shading of one bead over another; a file waits)
+    const over = !!o.steps && (!overComing.has(tid) || hotSimSyncing());
+    const p = over
+      ? timed(`program glue-surface-${tid}-over`, () => kit.program(...(overProgram(tid).slice(0, 3) as [string, string, string])))
       : timed(`program glue-surface-${tid}`, () => kit.program(`glue-surface-${tid}`, GLUE_VS, glueFS(tid)));
     p.use()
       .mat3('u_view', ctx.view)
@@ -557,6 +595,7 @@ export function createGluePass(kit: GLKit): GluePass {
       .f('u_aging', o.aging)
       .f('u_glitter', gc[0], gc[1], gc[2])
       .f('u_holo', glit.holo)
+      .f('u_few', o.sparse && type === 'glitter-glue' ? GG.few : 0)
       .f('u_opacity', o.opacity ?? 1);
     if (o.steps) p.tex('u_steps', o.steps);
     // (hot glue on its paper, hotSim/meet.ts: whether it takes it up, and how much the paper drinks)
@@ -746,7 +785,15 @@ export function createGluePass(kit: GLKit): GluePass {
   }
 
   /** A hot layer's map; `gen` is set while shapes of it are still being worked out (hotSim/cache.ts). */
-  type HotEntry = StrokeEntry & { gen?: number };
+  type HotEntry = StrokeEntry & { gen?: number; own: string; press: string; soak: number | null; foot: boolean; shade: boolean;
+    /** Where everything stood when it was made, and what it was made from. */
+    stood?: Stood; plan?: HotPlan;
+    /** A step of the blend to the map without a lifted piece: from what, to which, how far. */
+    from?: HotPlan; to?: string; step?: number };
+  /** What presses without the lifted pieces (worked out once a drag). */
+  let lifted: { sig: string; press: ReturnType<typeof hotPress> } | null = null;
+  /** The map last planned for and not to be had yet: not planned again until something has come. */
+  let notYet: { key: string; gen: number; why: Promise<void> } | null = null;
   /** The heights of glue over the edges of pieces (strokes.ts HotMap.steps), two numbers per cell. */
   function uploadSteps(data: Float32Array, w: number, h: number): WebGLTexture {
     return kit.texture({ width: w, height: h, internalFormat: gl.RG16F, format: gl.RG, type: gl.FLOAT, data, filter: gl.LINEAR });
@@ -857,6 +904,10 @@ export function createGluePass(kit: GLKit): GluePass {
    * pixel shader for a render-target layout lazily at the first draw, which otherwise stalls the
    * first real frame that shows glue or tape.
    */
+  /** Glue types whose program for glue over other things is being compiled beside the page (prepareOver). */
+  const overComing = new Set<number>();
+  const overProgram = (tid: number): [string, string, string, 2] => [`glue-surface-${tid}-over`, GLUE_VS, glueFS(tid).replace('\n', '\n#define HG_OVER\n'), 2];
+
   async function prime(list: [string, string, string, 1 | 2][]): Promise<void> {
     if (gl.isContextLost()) return;
     const cf = kit.colorBufferFloat
@@ -905,6 +956,28 @@ export function createGluePass(kit: GLKit): GluePass {
   let tapeLight: TapeLight | null = null;
 
   return {
+    /**
+     * A card with hot glue is being shown: the program for glue over other things is compiled beside the page now, not at the
+     * first draw that needs it (it held the page for 2 to 3 s there). Draws do without it until it is there.
+     */
+    prepareOver(type: GlueTypeId): void {
+      const tid = GLUE_TYPE_ID[type];
+      const k = kit as GLKit & { programAsync?: GLKit['programAsync'] };
+      if (!tid || typeof k.programAsync !== 'function') return;
+      const entry = overProgram(tid);
+      if (overComing.has(tid) || kit.isReady(entry[0], entry[1], entry[2])) return;
+      overComing.add(tid);
+      void k
+        .programAsync(entry[0], entry[1], entry[2])
+        .then(() => prime([entry]))
+        .catch((e: unknown) => console.error(`[glue] ${e instanceof Error ? e.message.split('\n')[0] : e}`))
+        .finally(() => {
+          overComing.delete(tid);
+          hotArrived();
+        });
+    },
+    compiling: (): boolean => overComing.size > 0,
+
     primeGlitter(): Promise<void> {
       if (glitterPrimed) return glitterPrimed;
       const entry = glitterProgramEntry();
@@ -1068,23 +1141,87 @@ export function createGluePass(kit: GLKit): GluePass {
           const cluster = hotCluster(ctx.project, layer.id, ctx.pxPerMm, (l) => (l.laid ? l.laid.skill : effectiveDefault(ctx.project, 'skill')));
           if (!cluster) return;
           const beads = cluster.strokes.length ? cluster.strokes : layer.strokes;
-          const press = hotPress(ctx, layer, beads, rl);
-          const key = `hotlayer|${press.key}|${layer.seed}|${skill}|${ctx.pxPerMm}|${beads.map((st: HotStroke) => `${st.layerSeed}.${st.index}.${st.skill}.${st.widthMm}:${hashPoints(st.points)}`).join(',')}|${hotSettleKey(layer.id)}`;
-          let e = strokes.get(key) as HotEntry | null | undefined;
-          // (made while a stroke's shape was still being worked out: made again now that one has come, and always for a file)
-          if (e && hotMapStale(e.gen)) { freeStroke(e); strokes.delete(key); e = undefined; }
-          if (e === undefined) {
-            const slot = `${layer.id}|hot`;
-            const prev = strokeSlots.get(slot);
-            if (prev !== undefined && prev !== key) {
-              const old = strokes.get(prev);
-              if (old) freeStroke(old);
-              strokes.delete(prev);
+          const slot = `${layer.id}|hot`;
+          const own = `${layer.seed}|${skill}|${ctx.pxPerMm}|${beads.map((st: HotStroke) => `${st.layerSeed}.${st.index}.${st.skill}.${st.widthMm}:${hashPoints(st.points)}`).join(',')}`;
+          // (the worker is started with the first hot glue seen: warm when it is needed)
+          const worker = !hotSimSyncing() && hotMapWorker();
+          // While a hand holds a piece, the glue stays as it was (the same beads, the same picture): what is pressed or
+          // laid over is worked out when it is let go, not at every place the piece passes. A piece that has left its
+          // place is no longer on the glue, though: the map without it is asked for (off the page) and blended in.
+          const at = held() ? (strokes.get(strokeSlots.get(slot) ?? '') as HotEntry | null | undefined) : undefined;
+          const kept = at && at.own === own ? at : undefined;
+          const gone = kept && worker ? leftPlace(kept.stood, ctx, rl) : null;
+          const around = gone ? { ...ctx, layers: ctx.layers!.filter((o) => !gone.has(o.layer.id)) } : ctx;
+          let e: HotEntry | null | undefined = kept, old = false;
+          if (!kept || gone) {
+            const sig = gone ? `${slot}|${own}|${[...gone].join()}` : '';
+            const press = gone && lifted?.sig === sig ? lifted.press : hotPress(around, layer, beads, rl);
+            if (gone) lifted = { sig, press };
+            const target = `hotlayer|${press.key}|${own}|${gone ? 'lift' : hotSettleKey(layer.id)}`;
+            // (how far the blend to the map without the lifted piece has come)
+            const done = gone && kept!.to === target ? kept!.step! : 0;
+            if (!gone || (done < LIFT_STEPS && (done > 0 || press.key !== kept!.press))) {
+              const step = gone ? done + 1 : 0, key = gone ? `${target}|${step}` : target;
+              const mine = `${passNo}|${slot}`;
+              e = strokes.get(key) as HotEntry | null | undefined;
+              // (made while a stroke's shape was still being worked out: made again now that one has come, and always for a file)
+              const stale = !!e && hotMapStale(e.gen);
+              if (e === undefined || stale) {
+                const prev = strokeSlots.get(slot);
+                // (the same beads already on the screen: they stay until the new map is whole, rather than one painted
+                // from shapes that are not all here yet, and that one is painted off the page; a file never waits)
+                const before = prev !== undefined && !hotSimSyncing() ? (strokes.get(prev) as HotEntry | null | undefined) : undefined;
+                const same = !!before && before.own === own;
+                const from = gone ? (done ? kept!.from : kept!.plan) : undefined;
+                let waiting: Promise<void> | null = null, sm: HandedMap | null = null, plan: HotPlan | undefined, made = key;
+                const wait = same ? (): void => { waiting = hotSimReady(); } : undefined;
+                const planFor = (end: 'from' | 'to') => planHotLayerMap(beads, ctx.pxPerMm, layer.seed, skill, press.input, { sim: 'live', owner: layer.id, end, wait, warm: warmHotMap });
+                const workOf = (): MapWork | null => {
+                  if (!gone) return settledHotWork(planFor, hotSettle(layer.id));
+                  const to = planFor('to');
+                  if (!to) return null;
+                  // (not the simple glue in place of the study's while the piece is in the hand)
+                  if (kept!.plan?.paint.sim && !to.paint.sim) { waiting = hotSlowReady(); return null; }
+                  return from && step < LIFT_STEPS ? { plans: [from, to], blend: step / LIFT_STEPS } : { plans: [to] };
+                };
+                if (same && worker && !hotMapFailed(key)) {
+                  // (steps of one settling are one change: the step being painted is shown, then the one wanted now)
+                  const change = gone ? key : `${press.key}|${own}`;
+                  const got = takeHotMap(mine, change);
+                  if (got) { sm = got.map; plan = got.work.plans[got.work.plans.length - 1]; made = got.key; }
+                  else {
+                    if (notYet?.key === key && notYet.gen === hotSimGeneration()) waiting = notYet.why;
+                    else if (!hotMapAsked(mine, change)) {
+                      const work = timed('stroke map plan', workOf);
+                      notYet = !work && waiting ? { key, gen: hotSimGeneration(), why: waiting } : null;
+                      if (work) askHotMap(mine, key, change, work);
+                    }
+                    if (hotMapAsked(mine, change)) waiting = hotMapsDone();
+                  }
+                }
+                if (!sm && !waiting) {
+                  dropHotMap(mine);
+                  sm = timed('stroke map', () => { const work = workOf(); plan = work?.plans[work.plans.length - 1]; return work && paintHere(work); });
+                }
+                if (!sm && waiting) { e = before; old = true; ctx.lack?.('the shape of the hot glue', waiting); }
+                else {
+                  if (prev !== undefined && prev !== made) {
+                    const was = strokes.get(prev);
+                    if (was) freeStroke(was);
+                    strokes.delete(prev);
+                  }
+                  { const was = strokes.get(made); if (was) freeStroke(was); }
+                  strokeSlots.set(slot, made);
+                  e = sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: 0, dome: sm.dome ? uploadRGBA(sm.dome, sm.w, sm.h) : null, steps: sm.steps ? uploadSteps(sm.steps, sm.w, sm.h) : null, gen: sm.pending ? hotSimGeneration() : undefined,
+                    own, press: press.key, soak: press.input.above.length && !press.input.meet?.foot ? null : soakUnder(press.input.meet, beads, ctx.pxPerMm), foot: !!press.input.meet?.foot, shade: !!press.input.meet?.shade,
+                    // (a lifted piece stays noted where it was, so the draws to come still see it as lifted)
+                    stood: gone ? standing(ctx, rl, kept!.stood, gone) : standing(ctx, rl), plan, ...(gone ? { from, to: target, step } : {}) } : null;
+                  strokes.set(made, e);
+                  // (the next step of the blend, or the one wanted by now: draw again)
+                  if ((gone && step < LIFT_STEPS) || made !== key) setTimeout(hotArrived, 30);
+                }
+              } else strokeSlots.set(slot, key);
             }
-            strokeSlots.set(slot, key);
-            const sm = timed('stroke map', () => settledHotMap((end) => buildHotLayerMap(beads, ctx.pxPerMm, layer.seed, skill, press.input, { sim: 'live', owner: layer.id, end }), hotSettle(layer.id)));
-            e = sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: 0, dome: sm.dome ? uploadRGBA(sm.dome, sm.w, sm.h) : null, steps: sm.steps ? uploadSteps(sm.steps, sm.w, sm.h) : null, gen: sm.pending ? hotSimGeneration() : undefined } : null;
-            strokes.set(key, e);
           }
           if (e) {
             if (e.gen !== undefined) ctx.lack?.('the shape of the hot glue', hotSimReady());
@@ -1092,8 +1229,9 @@ export function createGluePass(kit: GLKit): GluePass {
             e.used = ++serial;
             let m = mat3Mul(rl.layerMatrix, mat3Translate(e.x0, e.y0));
             m = mat3Mul(m, mat3Scale(e.cell, e.cell));
-            drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, seed: layer.seed, aging: 0, opacity: layer.opacity, glitSeed: layer.seed, clear: !!layer.laid?.gel, steps: e.steps, meet: press.input.above.length && !press.input.meet?.foot ? null : soakUnder(press.input.meet, beads, ctx.pxPerMm), foot: !!press.input.meet?.foot, shade: !!press.input.meet?.shade });
-            if (e.dome) {
+            drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, seed: layer.seed, aging: 0, opacity: layer.opacity, glitSeed: layer.seed, clear: !!layer.laid?.gel, sparse: layer.laid?.gel === 2, steps: e.steps, meet: e.soak, foot: e.foot, shade: e.shade });
+            // (the soft rise over a piece stands where that piece was: not drawn while it is somewhere else in the hand)
+            if (e.dome && !old && (e !== kept || hotPress(around, layer, beads, rl).key === e.press)) {
               const list = domes.get(ctx) ?? [];
               list.push({ tex: e.dome, w: e.w, h: e.h, m, mmPerTexel: (e.cell / ctx.pxPerMm) * Math.sqrt(Math.abs(det2(lin(rl.layerMatrix)))), opacity: layer.opacity });
               domes.set(ctx, list);
@@ -1125,7 +1263,7 @@ export function createGluePass(kit: GLKit): GluePass {
           e.used = ++serial;
           let m = mat3Mul(rl.layerMatrix, mat3Translate(e.x0, e.y0));
           m = mat3Mul(m, mat3Scale(e.cell, e.cell));
-          drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, film: !!layer.laid?.film, clear: !!layer.laid?.gel, seed: hashSeed(layer.seed, i), aging: 0, opacity: layer.opacity, glitSeed: layer.seed });
+          drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, film: !!layer.laid?.film, clear: !!layer.laid?.gel, sparse: layer.laid?.gel === 2, seed: hashSeed(layer.seed, i), aging: 0, opacity: layer.opacity, glitSeed: layer.seed });
         });
         evict(strokes, 256);
       } finally {

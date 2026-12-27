@@ -161,6 +161,8 @@ const INK_SHEEN = vec2f(0.24, 0.027);   // roughness and mirroring of paper full
 fn soaked(c: vec3f) -> vec3f { return pow(max(c, vec3f(1e-3)) / max(1e-3, max(c.x, max(c.y, c.z))), vec3f(SOAKED)); }
 const SOAKED = 0.2;
 const WET_RELIEF = 0.6;   // how much of the light and shade of its fibres paper keeps under clear glue, which fills the gaps between them
+const DRIED_RELIEF = 0.65;   // and of its tooth under white glue that dried: a film a few hundredths of a mm thick lies down into it and softens it
+const PAINT_PITS = 0.3;   // how much more of a printed or painted colour lies in the pits of watercolour paper than on its tops
 /** Ink creeps along the fibres before it dries: the picture is looked up a little beside the point, so edges in it fray. mm */
 const CREEP = 0.05;
 const MISSED = 0.055;   // mm
@@ -239,6 +241,8 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   ink = max(0.7 * ink, mix(ink, vec3f(1.0), 0.16 * smoothstep(1.9, 3.0, high) - TIPS));
   // (an ink-jet lays each ink in drops of its own, in the mm of the piece, so they turn with it)
   if (m.sheet.w < 1.5) { ink = dropped(ink, select(mm, uv * M.print.xy, M.print.x > 0.0) + M.print.zw); }
+  // (on watercolour paper what is wet runs into the pits and stays thin on the tops)
+  if (M.felt.z < -0.5) { let paint = smoothstep(0.3, 0.7, 1.0 - min(ink.x, min(ink.y, ink.z))); if (paint > 0.0) { ink = pow(ink, vec3f(clamp(1.0 - PAINT_PITS * paint * pebbleAt(M, mm).z, 0.75, 1.35))); } }
   let z = brokenAt(m, M, uv, mm, px); if (z.x > 0.0) { ink = mix(ink, vec3f(1.0), tornInk(z, m.coat.x > 0.0 || (m.sheet.w > 1.5 && m.sheet.w < 2.5))); }
   return Dye(min(bare, vec3f(0.97)) * old, mix(ink, vec3f(1.0), 0.3 * smoothstep(2.5, 3.4, -high - 0.2 * blotch)));
 }
@@ -291,7 +295,8 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
   var q = vec3f(0.0); var way = 0.0; var side = 0;   // 0 lost, 1 front, 2 back
   let c0 = sqrt(walkRand()); let t0 = 2.0 * PI * walkRand();
   var d = vec3f(sqrt(1.0 - c0 * c0) * vec2f(cos(t0), sin(t0)), c0);
-  for (var i = 0; i < 600; i++) {
+  var done = 0; /*walks*/
+  for (var i = done; i < 600; i++) {
     let s = -log(1.0 - walkRand()); let to = q + d * s;
     if (to.z < 0.0) { let k = -q.z / d.z; way += k; q += d * k; side = 1; break; }
     if (to.z > deep) { let k = (deep - q.z) / d.z; way += k; q += d * k; side = 2; break; }
@@ -437,6 +442,9 @@ export const BODY_STEP = /* wgsl */ `
           // (and it is told how unevenly the fibres took dye or ink: it took that for noise, and a third of the finest grain in print was gone. White has none)
           if (b == 0u && over.on == 0u && (M.white.w <= 0.5 || m.sheet.w > 0.5)) { sA += vec4f(thr / fair * (dyeSeen(m, M, uv, p.xy, pxMm, f, col) - col), 0.0); }
           if (b == 0u && lens.on) { sN += vec4f(WET_RELIEF * (s.n - ns), 0.0); }
+          // (the same under dried white glue: else the filter smooths the tooth away again)
+          let dried = over.on != 0u && over.ior > 1.0 && !over.film && !lens.on;
+          if (b == 0u && dried) { sN += vec4f(DRIED_RELIEF * (s.n - ns), 0.0); if (M.white.w <= 0.5 || m.sheet.w > 0.5) { sA += vec4f(thr / fair * (dyeSeen(m, M, uv, p.xy, pxMm, f, col) - col), 0.0); } }
           if (b == 0u && (over.on == 0u || over.ior == 1.0)) { sA += vec4f(thr / fair * M.f0, 0.0); sN += vec4f(s.n - ns, 0.0); }
         }
         if (over.on == 1u) { s.m = 0.0; s.k = 0.0; }   // (wetted: no skin of its own)
@@ -464,7 +472,8 @@ export const BODY_STEP = /* wgsl */ `
             let beside = vec3f((e.p - over.p).xy, 0.0); up = over.p + select(vec3f(0.0), beside, length(beside) < 3.0);
             // (clear glue does not shade its bed: that lies flat below and gets its light through it. Tape scatters, and does)
             if (!over.film) { bed = vec4f(e.p, over.deep); if (lens.on && m.coat.x <= 0.0) { thr *= soaked(col); } if (footAt < 1e2) { let rim = footTone(e.p.xy, select(clamp(0.5 + 1.2 * M.relief, 0.0, 1.0), 0.0, m.coat.x > 0.0)); thr *= rim; if (b == 0u) { sA += vec4f(thr / fair * (1.0 - 1.0 / rim), 0.0); } } }
-            fibreH = 1.0; s.n = select(e.ng, over.n, over.film); if (lens.on) { s.n = normalize(e.ng + WET_RELIEF * (e.n - e.ng)); } if (cockled > 0.0 && !over.film) { s.n = normalize(s.n - vec3f(cockled * cockle(e.p.xy), 0.0)); } s.nd = s.n;
+            // (under dried white glue the paper stays paper: with a level bed its tooth was gone, and the glued place looked like an opaque patch)
+            fibreH = 1.0; s.n = select(normalize(e.ng + DRIED_RELIEF * (e.n - e.ng)), over.n, over.film); if (lens.on) { s.n = normalize(e.ng + WET_RELIEF * (e.n - e.ng)); } if (cockled > 0.0 && !over.film) { s.n = normalize(s.n - vec3f(cockled * cockle(e.p.xy), 0.0)); } s.nd = s.n;
           }
         }
       }

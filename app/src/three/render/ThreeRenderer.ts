@@ -7,6 +7,8 @@
  */
 import * as THREE from 'three';
 import { createGluePass } from '../../glue/gluePass';
+import { tapePrograms } from '../../raytrace/photo/programs';
+import { warmPaperTextures } from '../material/textures';
 import type { EngineRenderer, ExportQuality, OrbitShot, OrbitView, PixelImage, RenderModeHost, RenderProgress, ScenePose } from '../../engine/renderModes';
 import { openPage } from '../../model/pages';
 import type { LightInfo, RenderInput, RenderLayer } from '../../render/contracts';
@@ -157,6 +159,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   private tilted: Frame | null = null;
   private sums: Sum[] = [];
   private clock = 0;
+  private gone = false;
   private scene: { key: unknown[]; built: Scene3D; pose?: string; scene: Scene3D; epoch: number } | null = null;
   /**
    * Moves the finished sheets (a card that stands open). `apply` leaves `scene` alone and returns a NEW one, whose version holds `key` and
@@ -202,6 +205,35 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.blend = { mat, quad, scene, cam: new THREE.OrthographicCamera() };
     host.gl.getExtension('EXT_float_blend');
     this.three.resetState();
+  }
+
+  /**
+   * Makes the programs this card needs before its first picture, without stopping the page. three.js links a program where it
+   * first draws with it and waits for it there (about half a second each on this computer, ten of them: NFR-096). So a small
+   * picture of the card is made first with three only compiling: every program goes to the driver at once, and is waited for here.
+   * The Engine calls this at the end of the warm-up, when nothing is drawn yet.
+   */
+  async precompile(input: RenderInput): Promise<void> {
+    await Promise.all([warmPaperTextures(), this.kit.programAsync('three-resolve', RESOLVE_VS, RESOLVE_FS), ...tapePrograms(input.project).map((p) => this.kit.programAsync(...p))]);
+    if (this.gone) return;
+    const t3 = this.three, draw = t3.render;
+    const stand = new THREE.Scene(), mesh = new THREE.Mesh(this.blend.quad.geometry);
+    mesh.frustumCulled = false;
+    stand.add(mesh);
+    t3.render = (scene, camera) => {
+      const over = (scene as THREE.Scene).overrideMaterial;
+      if (over) mesh.material = over;
+      t3.compile(over ? stand : scene, camera);
+    };
+    try {
+      this.renderToPixels(input, 0.1, 'preview');
+    } finally {
+      t3.render = draw;
+      // (another renderer may draw on this context before this one does)
+      t3.resetState();
+    }
+    const made = t3.info.programs as unknown as { isReady(): boolean }[];
+    while (!this.gone && !this.kit.gl.isContextLost() && made.some((p) => !p.isReady())) await new Promise((r) => setTimeout(r, 16));
   }
 
   /** The sheets themselves have the wavy edge of a crumpled card (scene3d/build.ts). */
@@ -668,6 +700,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   }
 
   override dispose(): void {
+    this.gone = true;
     this.three.resetState();
     this.three.setRenderTarget(null);
     this.sheets.dispose();

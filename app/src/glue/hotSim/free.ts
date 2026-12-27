@@ -1,3 +1,4 @@
+import { markNumbers, recall } from './memo';
 /**
  * The shape free hot glue takes before it sets: a liquid with surface tension, at constant volume.
  *
@@ -72,6 +73,15 @@ export const FRONT_RUNS = 1.08, FRONT_BACK = 0.9;
  * paper's upper edge over the same zero.
  */
 export function settleFree(w: number, h: number, cell: number, v: Float32Array, wet: Uint8Array, wall: Float32Array, seed: number, paper: GluedPaper = CARD, side: GluedPaper = paper, ground?: Float32Array, rounds = 90): Uint8Array {
+  // (remembered by all that goes in, memo.ts: the same roll beside a piece that has not moved)
+  const made = recall(() => `free|${markNumbers(w, h, cell, v, wet, wall, seed, JSON.stringify(paper), JSON.stringify(side), ground, rounds)}`, () => {
+    const out = Float32Array.from(v);
+    return { v: out, wet: settleFreeAnew(w, h, cell, out, wet, wall, seed, paper, side, ground, rounds) };
+  });
+  v.set(made.v);
+  return Uint8Array.from(made.wet);
+}
+function settleFreeAnew(w: number, h: number, cell: number, v: Float32Array, wet: Uint8Array, wall: Float32Array, seed: number, paper: GluedPaper, side: GluedPaper, ground: Float32Array | undefined, rounds: number): Uint8Array {
   const n = w * h, W = Uint8Array.from(wet), S = new Float32Array(n), h1 = new Float32Array(n), hb = new Float32Array(n), kept = new Uint8Array(n);
   const G = (k: number): number => (ground ? ground[k] : 0);
   let volume = 0;

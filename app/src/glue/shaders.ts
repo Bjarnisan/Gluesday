@@ -13,6 +13,8 @@
  * the code it needs: ANGLE/D3D compiles of the all-in-one shaders took seconds.
  */
 
+import { STREW, STREW_GLSL } from '../three/render/glitterStrew';
+import { GLITTER_GLUE as GG } from '../three/render/markLook';
 import { HOT_GLUE_MAIN } from './hotGlueShader';
 import { DUCT_FIB_MAX, DUCT_THREAD_MM, DUCT_WARP_MM, DUCT_WEFT_MM } from './tapeLook';
 import { TAPE_RING_KINDS, edgeOcclusionGlsl, edgeOcclusionRampGlsl, edgeOcclusionTintGlsl, tapeRingStepMm } from '../render/edgeOcclusion';
@@ -250,6 +252,7 @@ uniform vec3 u_glitter;        // sRGB
 uniform float u_holo;
 uniform float u_opacity;
 uniform float u_wet;           // white and glitter glue still wet (opaque, glossy) instead of dried
+uniform float u_few;           // glitter glue with fewer flakes (GlueLayer.laid.gel 2): their share; 0 = all of them
 out vec4 o;
 ${G_COMMON}
 ${G_LIGHT}
@@ -300,6 +303,50 @@ vec3 flakeColor(vec3 base, vec3 nf, vec3 V, float hz, out float glint) {
   vec3 body = b * (diffuseL(nf) * 0.24 + roomL(Rf) * 0.75 + specL(Rf, 0.35, 0.5));
   vec3 g = mix(b, vec3(1.0), 0.45) * u_Lcol * u_int * 7.0 * glint;
   return body + g;
+}
+// Gel 2: flakes suspended at three depths (three/render/glitterStrew.ts), returned premultiplied. thick: of the glue here, mm.
+${STREW_GLSL}
+vec4 suspended(vec2 pmm, float thick, float tpmm, vec3 V, vec3 N) {
+  float cs = ${GG.flakeMm.toFixed(3)};
+  vec3 base = toLin(u_glitter);
+  if (u_holo > 0.5) base = vec3(0.78, 0.79, 0.82);
+  vec3 hue = base / max(max(base.r, max(base.g, base.b)), 1e-3);
+  vec3 T1 = normalize(cross(abs(N.z) < 0.99 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), N));
+  vec3 T2 = cross(N, T1);
+  // where the eye, and the lamp, look into the glue: a deeper flake is seen (and shaded) further along
+  vec2 into = -(transpose(u_rot) * V.xy) / max(V.z, 0.35) / 1.47;
+  vec2 lamp = (transpose(u_rot) * u_L.xy) / max(u_L.z, 0.45) / 1.47;
+  float px = 1.0 / (tpmm * cs);
+  vec4 acc = vec4(0.0);
+  if (thick < 0.005) return acc;
+  for (int l = 0; l < 3; l++) {
+    float fl = float(l);
+    float there = strewThere(l, thick);
+    if (there <= 0.0) break;
+    float depth = thick * (l == 0 ? ${STREW.depth[0].toFixed(2)} : l == 1 ? ${STREW.depth[1].toFixed(2)} : ${STREW.depth[2].toFixed(2)});
+    vec2 at = pmm + into * depth;
+    // (deeper ones are a little softened)
+    vec4 h = strewFlake(at / cs + 2048.0, l, u_few, px * (1.0 + 0.8 * fl));
+    float a = h.w * there;
+    if (a <= 0.0) continue;
+    vec2 tilt = (h.xy - 0.5) * 0.9;
+    vec3 nf = normalize(N + T1 * tilt.x + T2 * tilt.y);
+    float gl;
+    vec3 c = flakeColor(base, nf, V, fract(h.x * 13.1), gl);
+    // about half lie flat enough to give a broad soft light: bright, not dirt
+    float flat_ = fract(h.x * 13.7 + h.y * 5.3);
+    if (flat_ < 0.5) c += mix(base, vec3(1.0), 0.35) * diffuseL(N) * (0.15 + 0.9 * flat_);
+    float dim = l == 0 ? ${STREW.dim[0].toFixed(2)} : l == 1 ? ${STREW.dim[1].toFixed(2)} : ${STREW.dim[2].toFixed(2)};
+    c = mix(c, c * hue * 0.8, l == 0 ? ${STREW.tint[0].toFixed(2)} : l == 1 ? ${STREW.tint[1].toFixed(2)} : ${STREW.tint[2].toFixed(2)}) * dim;
+    a *= l == 0 ? ${STREW.solid[0].toFixed(2)} : l == 1 ? ${STREW.solid[1].toFixed(2)} : ${STREW.solid[2].toFixed(2)};
+    // the flakes on top throw their faint shadow on the deeper ones
+    if (l > 0) c *= 1.0 - 0.3 * strewFlake((at + lamp * depth * 0.6) / cs + 2048.0, 0, u_few, px).w;
+    acc += (1.0 - acc.a) * vec4(c * a, a);
+  }
+  // and on the paper, where the glue is thick enough to hold them over it
+  float shade = strewFlake((pmm + lamp * thick * 0.9) / cs + 2048.0, 0, u_few, px * 2.0).w * strewThere(1, thick);
+  acc.a += (1.0 - acc.a) * 0.22 * shade;
+  return acc;
 }
 vec4 glitterFlakes(vec2 pmm, float dens, float tpmm, vec3 V, vec3 N) {
   if (dens < 0.004) return vec4(0.0);
@@ -469,15 +516,28 @@ void main() {
   col = mix(col, toLin(vec3(0.86, 0.86, 0.83)) * diffuseL(N), haze);
 #endif
 #if GT == 5
-  col *= mix(vec3(1.0), mix(vec3(1.0), toLin(u_glitter), 0.5), bc * 0.7);
+  if (u_few > 0.0) {
+    // gel 2: almost colourless (only the colour's hue, not its greyness), and what it lies on is hardly deepened
+    vec3 hue = toLin(u_glitter); hue /= max(max(hue.r, max(hue.g, hue.b)), 1e-3);
+    // (one bead: the paper a little deeper under it, a faint body of its own on dark paper)
+    col = mix(C, Cr, 0.8);
+    col = satur(col, 1.0 + 0.12 * bc) * (1.0 - 0.07 * bc) * mix(vec3(1.0), hue, bc * ${GG.gelHue});
+    col += hue * diffuseL(N) * 0.014 * bc;
+  } else col *= mix(vec3(1.0), mix(vec3(1.0), toLin(u_glitter), 0.5), bc * 0.7);
 #endif
   // steep bead flanks: darker refraction rim; a bright caustic on the side away from the lamp
   float steep = ss(0.08, 0.55, 1.0 - nt.z);
-  col *= mix(1.0, 0.55, steep * bc);
+  col *= mix(1.0, u_few > 0.0 ? 0.72 : 0.55, steep * bc);
   float caus = bc * ss(0.05, 0.6, dot(-nt.xy / max(length(nt.xy), 1e-4), ldir)) * ss(0.02, 0.3, 1.0 - nt.z);
   col += Cr * caus * 0.5 * u_int;
 #if GT == 5
-  vec4 gf = glitterFlakes(pmm, m.a, tpmm, V, N);
+  vec4 gf;
+  if (u_few > 0.0) {
+    // gel 2: below about a pixel and a half a flake, the flakes of one place stand for all that a pixel holds
+    float fine = 1.5 / ${GG.flakeMm.toFixed(3)};
+    bool small = tpmm < fine;
+    gf = suspended(small ? floor(pmm * fine) / fine + 0.5 / fine : pmm, h0, max(tpmm, fine), V, N) * ss(0.02, 0.14, bead);
+  } else gf = glitterFlakes(pmm, m.a, tpmm, V, N);
   col = col * (1.0 - gf.a) + gf.rgb;
 #endif
   float F = fres(nv, 0.045);
@@ -495,6 +555,14 @@ void main() {
   vec3 envF = envL(R, 0.25, 1.0) - roomL(R) * mix(0.6, 0.2, tilt);
   float gF = film * (1.0 - 0.5 * u_porosity) * (1.0 - bc);
   col = col * (1.0 - F * max(bc, gF)) + F * (envB * bc + envF * gF);
+#if GT == 5
+  if (u_few > 0.0) {
+    // the glue's smooth top passes over the flakes: an unbroken line of light lies above them, and a soft rim where it turns down
+    float nh = max(dot(N, normalize(u_L + V)), 0.0);
+    col += u_Lcol * u_int * bc * (0.55 * pow(nh, 90.0) + 0.07 * pow(nh, 12.0)) * (1.0 - sh);
+    col += vec3(0.05) * bc * ss(0.25, 0.8, 1.0 - nt.z);
+  }
+#endif
   gMuch = max(bc, gF); gA = mix(0.15, 0.06, thick);
   float cover = max(bc, ss(0.03, 0.22, film));
   if (u_wet < -0.5) {

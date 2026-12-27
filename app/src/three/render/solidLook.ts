@@ -12,6 +12,7 @@ import { isGlueMesh, type GlueMesh } from '../scene3d/glueMesh';
 import { craftLook } from './craftLook';
 import { casterFor, type Look } from './look';
 import { CLEAR_GLUE, FILM_GLUE, SET_GLUE, GLITTER_GLUE as GG, MILK_GLUE, type ClearGlue } from './markLook';
+import { STREW, STREW_GLSL } from './glitterStrew';
 
 /** vGlue: thickness mm, distance to the outline mm, haze or flakes, slope. gsBody: origin x, y, opacity, seed. */
 const VARY = 'varying vec4 vGlue; varying vec3 vUp; varying vec3 vAt; uniform vec4 gsBody;';
@@ -157,6 +158,7 @@ function milkLook(s: Solid3D, m: GlueMesh, pass: { value: number }): Look {
  * dim room, a few the lamp: those are nearly white. (Numbers of the painted glue, glue/shaders.ts glitterFlakes.)
  */
 function glitterLook(s: Solid3D, m: GlueMesh, pass: { value: number }): Look {
+  if (m.sparse) return suspendedLook(s, m, pass);
   const mat = new THREE.MeshPhysicalMaterial({
     ...NEARER, color: linear(s.color), roughness: s.roughness, metalness: GG.metal, clearcoat: 1, clearcoatRoughness: 0.18, ior: s.ior, transparent: true, opacity: m.opacity,
   });
@@ -212,6 +214,88 @@ normal = normalize(normal + gsMirror * (viewMatrix * vec4((gsF.xy - 0.5) * ${GG.
       .replace('#include <opaque_fragment>', 'outgoingLight += gsGlint;\n#include <opaque_fragment>');
   };
   mat.customProgramCacheKey = () => `gluesday-glue-glitter-2-${!!m.wet && !m.clear}`;
+  return { materials: [mat], caster: glueCaster(pass, m), dispose: () => park(mat) };
+}
+
+/**
+ * New glitter glue (laid.gel 2): one bead of clear gel with flakes suspended in it at three depths (glitterStrew.ts). The upper ones are
+ * bright and sharp, the deeper ones dimmer, tinted and a little soft; they move against each other as the view turns. The smooth top
+ * of the glue passes over them all, so its line of light lies above the flakes.
+ */
+function suspendedLook(s: Solid3D, m: GlueMesh, pass: { value: number }): Look {
+  const mat = new THREE.MeshPhysicalMaterial({
+    ...NEARER, color: linear(s.color), roughness: s.roughness, metalness: GG.metal, clearcoat: 1, clearcoatRoughness: 0.1, ior: s.ior, transparent: true, opacity: m.opacity,
+  });
+  const num = (x: number) => x.toFixed(4);
+  const layer = (l: number) => `{
+  float depth = vGlue.x * ${num(STREW.depth[l])};
+  vec2 at = gsOn + gsInto * depth;
+  vec4 h = strewFlake(at / ${num(GG.flakeMm)} + 2048.0 + gsBody.w, ${l}, ${num(GG.few)}, gsPx * ${num(1 + 0.8 * l)});
+  float w = (1.0 - gsHit) * h.w * strewThere(${l}, vGlue.x) * ${num(STREW.solid[l])};
+  if (w > 0.0) {
+    // (the flakes on top throw their faint shadow on the deeper ones)
+    float shaded = ${l === 0 ? '0.0' : `strewFlake((at + gsLamp * depth * 0.6) / ${num(GG.flakeMm)} + 2048.0 + gsBody.w, 0, ${num(GG.few)}, gsPx).w`};
+    float flat_ = step(fract(h.x * 13.7 + h.y * 5.3), 0.5);
+    gsHit += w; gsDim += w * ${num(STREW.dim[l])} * (1.0 - 0.3 * shaded); gsTint += w * ${num(STREW.tint[l])}; gsFlat += w * flat_; gsTilt += w * (h.xy - 0.5);
+  }
+}`;
+  mat.onBeforeCompile = (sh) => {
+    vertex(sh, m);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', /* glsl */ `#include <common>
+${VARY}
+${TOOLS}
+${STREW_GLSL}
+float gsShine = 0.0, metalnessFactor0 = 0.0;
+vec3 gsPale = vec3(1.0);`)
+      .replace('#include <color_fragment>', /* glsl */ `
+// where the eye looks into the glue: a deeper flake is seen further along
+vec3 gsSee = normalize((vec4(vViewPosition, 0.0) * viewMatrix).xyz);
+vec2 gsInto = -gsSee.xy / max(gsSee.z, 0.35) / 1.47;
+vec2 gsLamp = normalize(gdKey.xy + vec2(1e-5)) * 0.7;
+vec2 gsOn = vAt.xy - gsBody.xy;
+float gsPx = min(0.7, max(length(dFdx(gsOn)), length(dFdy(gsOn))) / ${num(GG.flakeMm)});
+vec3 gsHue = diffuseColor.rgb / max(max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), 1e-3);
+float gsHit = 0.0, gsDim = 0.0, gsTint = 0.0, gsFlat = 0.0; vec2 gsTilt = vec2(0.0);
+${[0, 1, 2].map(layer).join('\n')}
+if (gsHit > 0.0) { gsDim /= gsHit; gsTint /= gsHit; gsFlat /= gsHit; gsTilt /= gsHit; }
+// no flake at the very foot or on an upright side: none sticks out of the glue
+gsHit *= gsRamp(0.03, 0.2, vGlue.y) * (1.0 - gsRamp(0.7, 0.93, length(normalize(vUp).xy)));
+float gsDense = 0.45 + 0.55 * vGlue.z;
+gsShine = gsHit * gsDim * gsDense;
+gsPale = mix(diffuseColor.rgb, vec3(1.0), 0.45);
+vec3 gsChip = diffuseColor.rgb * gsDim * mix(vec3(1.0), gsHue * 0.8, gsTint);
+// about half lie flat enough to give a broad soft light: bright, not dirt
+gsChip = mix(gsChip, vec3(0.9) * gsDim, 0.25 * gsFlat);
+// flakes on the flank away from the lamp mirror the dark part of the room
+gsChip *= mix(0.6, 0.9, gsRamp(-0.55, 0.15, dot(normalize(vUp).xy, normalize(gdKey.xy + vec2(1e-5)))));
+// the glue itself: a faint body in the glitter's hue, deeper round its outline and where it turns down, so it reads as one bead
+float gsRim = max(1.0 - gsRamp(0.04, 0.4, vGlue.y), gsRamp(0.5, 0.95, length(vUp.xy)));
+float gsBodyA = ${num(GG.gelCover)} + 0.08 * (1.0 - min(gsHue.r, min(gsHue.g, gsHue.b))) + 0.08 * gsRim;
+vec3 gsBodyC = gsHue * mix(0.24, 0.12, gsRim);
+// and the faint shadow of the flakes on the paper, where the glue is thick enough to hold them over it
+float gsUnder = strewFlake((gsOn + gsLamp * vGlue.x * 0.9) / ${num(GG.flakeMm)} + 2048.0 + gsBody.w, 0, ${num(GG.few)}, gsPx * 2.0).w * strewThere(1, vGlue.x);
+gsBodyC *= 1.0 - 0.8 * gsUnder;
+gsBodyA += 0.2 * gsUnder;
+diffuseColor.rgb = mix(gsBodyC, gsChip, gsHit);
+diffuseColor.a *= gsRamp(0.0, 0.06, vGlue.y) * mix(gsBodyA, ${num(GG.cover[0])}, gsHit);
+metalnessFactor0 = ${num(GG.metal)} * gsHit * (1.0 - 0.65 * gsFlat);`)
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = metalnessFactor0;')
+      .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+normal = normalize(normal + gsHit * (viewMatrix * vec4(gsTilt * ${num(GG.tilt)}, 0.0, 0.0)).xyz);`)
+      .replace('#include <lights_physical_pars_fragment>', direct(false, 0, `
+    PhysicalMaterial gel = m;
+    gel.roughness = ${num(GG.gelRough)};
+    gel.specularColor = gel.specularColorBlended = vec3(0.04);
+    gel.specularF90 = 1.0;
+    gsGlint += 2.2 * dl.color * saturate(dot(cn, dl.direction)) * BRDF_GGX(dl.direction, gv, cn, gel);
+    // the flake that mirrors this lamp flashes
+    float flash = smoothstep(cos(0.2), cos(0.17), dot(reflect(-gv, gn), dl.direction));
+    gsGlint += 7.0 * flash * gsShine * gsPale * dl.color * RECIPROCAL_PI;`))
+      // (clear glue hides little, but its shine is not dimmed with it)
+      .replace('#include <opaque_fragment>', 'outgoingLight += gsGlint;\ndiffuseColor.a = max(diffuseColor.a, saturate(dot(gsGlint, vec3(0.6))) * step(0.001, diffuseColor.a));\n#include <opaque_fragment>');
+  };
+  mat.customProgramCacheKey = () => 'gluesday-glue-glitter-suspended';
   return { materials: [mat], caster: glueCaster(pass, m), dispose: () => park(mat) };
 }
 
@@ -275,7 +359,7 @@ void main() {
 ${TOOLS}
 void main() {
   float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))) + 0.61803399 * gdPass);
-  float dense = ${DENSE[m.look]};${m.shade ? `
+  float dense = ${m.sparse ? '0.25 * gsRamp(0.0, 0.1, vGlue.x)' : DENSE[m.look]};${m.shade ? `
   if (gl_FrontFacing && vDown < 0.5) dense = 0.0;
   if (vDown < 0.5) dense = max(dense, ${GLUE_SHADE.share} * gsRamp(${GLUE_SHADE.fromMm}, ${GLUE_SHADE.toMm.toFixed(2)}, vGlue.x) * gsRamp(${GLUE_SHADE.awayFrom}, ${GLUE_SHADE.awayTo}, vAway));` : ''}
   if (n >= dense * gsBody.z) discard;

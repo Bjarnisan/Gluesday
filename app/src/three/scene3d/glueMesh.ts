@@ -20,6 +20,8 @@ export interface GlueMesh {
   wet?: boolean;
   /** Glitter glue squeezed since it is a clear gel (GlueLayer.laid.gel): dark shows between its flakes, wet or dry. */
   clear?: boolean;
+  /** ... and since there are fewer of them, in clusters (laid.gel 2, render/markLook.ts GLITTER_GLUE.few). */
+  sparse?: boolean;
   /** White glue laid since it dries to a thin clear film (GlueLayer.laid.film): its heights are the film's own. */
   film?: boolean;
   /** Such glue brushed out and still wet: it lies flat, not in a dome. */
@@ -244,7 +246,7 @@ function flowed(p: Plan, g: Float32Array): Float32Array {
   return a;
 }
 
-export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' | 'opacity' | 'seed' | 'origin' | 'wet' | 'set' | 'foot' | 'shade' | 'clear' | 'film' | 'brushed'>): GlueMesh | null {
+export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' | 'opacity' | 'seed' | 'origin' | 'wet' | 'set' | 'foot' | 'shade' | 'clear' | 'sparse' | 'film' | 'brushed'>): GlueMesh | null {
   const { nx, ny, d } = p;
   const flows = !!info.film && !p.over, soft = flows ? flowed(p, g) : filled(p, g);
   // top: where the glue ends above; face: the surface it is shaded as

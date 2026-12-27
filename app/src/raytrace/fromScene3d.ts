@@ -25,6 +25,7 @@ import { creaseTexture } from './matter/crease';
 import { bubbleMesh, threadMesh } from './matter/field';
 import { driedStick } from './matter/stick';
 import { glueMatter, tapeMatter } from './matter/table';
+import { realTape } from './shape/tapeReal';
 import type { Quality } from './quality';
 import { hashSeed } from '../util/random';
 import { finish } from '../util/steps';
@@ -184,7 +185,7 @@ function glueMaterial(g: GlueMesh, color: V3, opacity: number, roughness: number
   return {
     // (a clear gel has no milk of its own, wet or not: the flakes keep their colour)
     color: wet && !pure ? (color.map((c, i) => c + (G.milk[i] - c) * G.milkShare) as V3) : color, metal: wet && !pure ? G.wetMetal : G.metal, flakeMm: G.flakeMm,
-    opacity: g.opacity, gel: { origin: [g.origin[0], -g.origin[1]], seed: g.seed % 97, wet, ...(pure ? { clear: true } : {}) },
+    opacity: g.opacity, gel: { origin: [g.origin[0], -g.origin[1]], seed: g.seed % 97, wet, ...(pure ? { clear: true } : {}), ...(g.sparse ? { sparse: true } : {}) },
   };
 }
 /** Clear glue: thickness, distance to the outline; glitter glue: distance to the outline, density of the flakes. */
@@ -299,9 +300,13 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     rises.push({ above, rise: made.rise });
   }
   const peels = photo ? sc.sheets.find((q) => q.id === PEELS_ID) : undefined, painted0 = peels && o.films?.get(PEELS_ID), marked = peels && painted0 ? { film: marks(peels, painted0), at: inMarks(peels) } : null;
+  const tapeFilm = (s: Sheet3D, painted: RtFilm): RtFilm => {
+    const wideMm = painted.crop[2] * (s.material.decal!.rect[2] - s.material.decal!.rect[0]);
+    return realTape(withoutPaintedHairs(painted, wideMm), o.tape?.get(s.layerId ?? ''), wideMm, s.material.seed);
+  };
   /** A painted face, and under one that casts a shadow a second face that dims what comes up through it. */
   const addFilm = (s: Sheet3D, painted: RtFilm, ink?: Ink3D): void => {
-    const film = photo && s.kind === 'tape' && !ink ? withoutPaintedHairs(painted, painted.crop[2] * (s.material.decal!.rect[2] - s.material.decal!.rect[0])) : photo && !ink && s.kind === 'film' && o.stick?.has(s.layerId ?? '') ? driedStick(painted) : marked && !ink && s === peels ? marked.film : painted;
+    const film = photo && s.kind === 'tape' && !ink ? tapeFilm(s, painted) : photo && !ink && s.kind === 'film' && o.stick?.has(s.layerId ?? '') ? driedStick(painted) : marked && !ink && s === peels ? marked.film : painted;
     const [cx, cy, cw, ch] = film.crop, flat = sheetMeshes(s)[0], front = rises.length && !ink && s.kind === 'film' ? lifted(flat, rises.flatMap((q) => (q.above <= sc.sheets.indexOf(s) ? [q.rise] : []))) : flat, uvs = ink ? inkUvs(s, ink) : front.uvs!;
     const g = s.mesh.groups[0], indices = paintedTriangles(film, uvs, s.mesh.index, g.start, g.count);
     if (!indices.length) return;

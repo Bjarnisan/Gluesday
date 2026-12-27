@@ -16,6 +16,7 @@
  */
 
 import { CARD, settleFree, type GluedPaper } from './free';
+import { markNumbers, recall } from './memo';
 
 export interface PressOptions {
   /** Thickness of the piece (mm). */
@@ -87,6 +88,11 @@ function solve3(m: number[], b: number[]): [number, number, number] {
  * Presses the piece that covers the cells where `under` is 1 onto the glue `thick` (w x h cells of `cell` mm, level paper).
  */
 export function pressPiece(w: number, h: number, cell: number, thick: Float32Array, under: Uint8Array, o: PressOptions): Pressed {
+  // (remembered by all that goes in, memo.ts: a press on glue that is as it was)
+  const made = recall(() => `press|${markNumbers(w, h, cell, thick, under, JSON.stringify(o))}`, () => pressPieceAnew(w, h, cell, thick, under, o));
+  return { ...made, thick: Float32Array.from(made.thick), over: Float32Array.from(made.over), plate: { ...made.plate } };
+}
+function pressPieceAnew(w: number, h: number, cell: number, thick: Float32Array, under: Uint8Array, o: PressOptions): Pressed {
   const n = w * h, v = Float32Array.from(thick), over = new Float32Array(n);
   let volumeIn = 0, cx = 0, cy = 0, cells = 0, top = 0;
   for (let k = 0; k < n; k++) {

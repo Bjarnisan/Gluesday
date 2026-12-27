@@ -292,7 +292,7 @@ describe('maskOps', () => {
     expect(looseBitAt(m, -1, 200)).toBeNull();
   });
 
-  it('partToRemove: the smallest sure outline under the click, cut to the selection, never more than half; else nothing', () => {
+  it('partToRemove: the smallest sure outline under the click, cut to the selection, never more than 80 %; else nothing', () => {
     const sel = disc(100, 100, 50, 50, 30); // area ~2830
     const whole = disc(100, 100, 50, 50, 32).data; // the AI's "whole thing"
     const arm = disc(100, 100, 75, 50, 10).data; // a part reaching out past the selection
@@ -303,5 +303,11 @@ describe('maskOps', () => {
     // an unsure small outline is passed over, and so is one that does not contain the click; only the whole thing is left
     expect(partToRemove(sel, [whole, arm], [0.9, 0.3], 75, 50)).toBeNull();
     expect(partToRemove(sel, [whole, arm], [0.9, 0.8], 30, 50)).toBeNull();
+    // a big part (a shirt is two thirds of a person) is still a part; the whole thing never is
+    const shirt = new Uint8Array(sel.data.length);
+    for (let i = 0; i < shirt.length; i++) if (i % 100 >= 40) shirt[i] = 255; // ~70 % of the disc
+    const big = partToRemove(sel, [whole, shirt], [0.7, 0.9], 75, 50);
+    expect(big?.[50 * 100 + 75]).toBe(255);
+    expect(big?.[50 * 100 + 30]).toBe(0);
   });
 });

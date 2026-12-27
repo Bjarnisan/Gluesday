@@ -242,6 +242,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'sep', label: '', separator: true },
         { id: 'report', label: 'Send error report…', action: () => void A.sendReport(), description: 'Tell what went wrong, so it can be fixed' },
         { id: 'crashlog', label: 'Crash log…', icon: 'file', action: () => void A.crashLog(), description: 'What happened, so a crash can be fixed' },
+        { id: 'raytest', label: 'Ray tracing speed test', action: A.rayTest, description: 'How fast this computer draws cards with real light' },
         { id: 'logfolder', label: 'Open log folder', icon: 'open', action: () => void A.openLogFolder(), hint: 'Shows the log files on this computer' },
       ];
   }

@@ -9,11 +9,11 @@
  * stopped at once; a stroke that failed or was stopped keeps its quick shape. Finished strokes stay for the next photo.
  *
  * SETTLING (GLU-166): every view tells which strokes a layer shows (settleLayer). After QUIET_MS without a change their slow
- * shapes are worked out in one worker, one at a time, the newest stroke first; a change on the layer (a new stroke, undo)
+ * shapes are worked out in workers (up to four, two cores left free), the newest stroke first; a change on the layer (a new stroke, undo)
  * or its deletion (keepSettleLayers) stops the job at once. When a slow shape comes, what the views will need of it is
  * made first, each piece in a task of its own (onSettleWarm); then each view blends its picture of the layer from the one
  * before (end 'from') to the one with the slow shape (end 'to') over SETTLE_MS (hotSettle). A file takes the slow shape at
- * once. Nothing of this is saved: it is worked out again when a card is opened.
+ * once. Nothing of this is saved in the card; this computer keeps what was made (kept.ts) for the next opening.
  *
  * PRESSED: a layer with pieces lying on its glue tells, with its strokes, one more job (settleLayer press): the pieces
  * pressed onto the strokes' slow shapes (pressed.ts pressGroup). It runs in the same worker when all those slow shapes are
@@ -26,7 +26,9 @@
 import type { PlacedShape } from './apply';
 import type { PressPiece } from '../hotPress';
 import type { MeetOn } from './meet';
+import { keeps, keptGet, keptPut, markOf } from './kept';
 import { overGroup, overJob, type OverAsk, type OverJob } from './over';
+import { memoAll, memoOn, memoTake, type Memo } from './memo';
 import type { PressedGroup } from './pressed';
 import { jobKey, solveStrokeQuick, solveStrokeSlow, type StrokeJob, type StrokeShape } from './stroke';
 
@@ -73,6 +75,10 @@ export function hotSimReady(): Promise<void> {
 }
 /** Counts up with every shape that comes: a map made with shapes missing is made again when this has changed. */
 export const hotSimGeneration = (): number => gen;
+/** A hand let go of something on a card with hot glue: what was drawn while it held is not to be taken again. */
+export const hotLetGo = (): void => { gen++; };
+/** A map painted off the page has come (hotMapClient.ts): draw again. */
+export const hotArrived = (): void => { gen++; for (const fn of listeners) fn(); };
 
 function keep(map: Map<string, StrokeShape>, key: string, s: StrokeShape, isSlow: boolean): void {
   map.set(key, s);
@@ -165,6 +171,7 @@ function overNow(key: string, ask: OverAsk | OverJob, wait: boolean, owner: stri
 
 /** While on (a file is being written), a shape that is not there is worked out on the spot instead of asked for. */
 let syncDepth = 0;
+export const hotSimSyncing = (): boolean => syncDepth > 0;
 export function hotSimSync(on: boolean): void {
   syncDepth = Math.max(0, syncDepth + (on ? 1 : -1));
 }
@@ -262,8 +269,9 @@ export function laySlow(jobs: readonly StrokeJob[], o: { progress?: (p: LayProgr
 
 /** For tests: forget everything. */
 export function clearHotSim(): void {
+  memoOn(false);
   quick.clear(); slow.clear(); overs.clear(); lastOver.clear(); asked.clear(); wanted.clear(); queue.length = 0; bytesQuick = bytesSlow = 0; gen++;
-  stopSettle(); shown.clear(); jobs.clear(); failed.clear(); came.clear();
+  stopSettle(() => true); shown.clear(); jobs.clear(); failed.clear(); came.clear();
 }
 
 // ------------------------------------------------------------------------------------------------ settling (GLU-166)
@@ -276,7 +284,10 @@ const shown = new Map<string, string[]>(), jobs = new Map<string, { job: StrokeJ
 /** Slow shapes that failed (they keep the quick one), and when each slow shape began to settle (Infinity: not yet). */
 const failed = new Set<string>(), came = new Map<string, number>();
 let seq = 0, quietTimer: ReturnType<typeof setTimeout> | null = null, tickTimer: ReturnType<typeof setTimeout> | null = null;
-let run: { key: string; owner: string; w: Worker; id: number } | null = null;
+/** The slow jobs under way, by their keys: strokes and presses are pure, so several run at once (settleWorkers). */
+const runs = new Map<string, { owner: string; w: Worker | null; id: number }>();
+/** As many as for a photo: two cores are left to the program, and never more than four. */
+const settleWorkers = (): number => layWorkers((globalThis as { navigator?: { hardwareConcurrency?: number } }).navigator?.hardwareConcurrency ?? 4);
 
 /** What pressGroup is given (pressed.ts), as it goes to the worker. */
 export interface PressJob { parts: PlacedShape[]; pieces: PressPiece[]; ox: number; oy: number; wMm: number; hMm: number; skill: number; seed: number; join: boolean; paper?: MeetOn }
@@ -341,8 +352,8 @@ export function hotSettleKey(owner: string): string {
 }
 
 /** What a view needs of a slow shape that has come, made before the shape settles: (key of the slow shape). */
-const warmers = new Set<(key: string) => void>();
-export function onSettleWarm(fn: (key: string) => void): () => void {
+const warmers = new Set<(key: string) => void | Promise<void>>();
+export function onSettleWarm(fn: (key: string) => void | Promise<void>): () => void {
   warmers.add(fn);
   return () => void warmers.delete(fn);
 }
@@ -354,8 +365,11 @@ function warm(key: string): void {
     if (!slow.has(key)) return void came.delete(key);
     const fn = todo.shift();
     if (fn) {
-      try { fn(key); } catch (e) { console.error('[hot glue] getting ready to settle', e); }
-      setTimeout(next, 0);
+      let off: void | Promise<void> = undefined;
+      try { off = fn(key); } catch (e) { console.error('[hot glue] getting ready to settle', e); }
+      // (one that works off the page is waited for: the blend starts when both its pictures are there)
+      if (off) void off.then(() => setTimeout(next, 0));
+      else setTimeout(next, 0);
       return;
     }
     came.set(key, performance.now());
@@ -383,7 +397,7 @@ export function settleLayer(owner: string, list: readonly StrokeJob[], press?: P
   }
   // (a stroke being drawn is a new job in every frame: the ones no layer shows any more are let go)
   if (jobs.size > 256) { const live = new Set([...shown.values()].flat()); for (const k of jobs.keys()) if (!live.has(k)) jobs.delete(k); }
-  if (run?.owner === owner) stopSettle();
+  stopSettle((o) => o === owner);
   if (quietTimer) clearTimeout(quietTimer);
   quietTimer = setTimeout(() => { quietTimer = null; nextSettle(); }, QUIET_MS);
 }
@@ -392,7 +406,7 @@ export function settleLayer(owner: string, list: readonly StrokeJob[], press?: P
 export function keepSettleLayers(ids: ReadonlySet<string>): void {
   let gone = false;
   for (const owner of shown.keys()) if (!ids.has(owner)) { shown.delete(owner); gone = true; }
-  if (run && !shown.has(run.owner)) { stopSettle(); if (!quietTimer) nextSettle(); }
+  if (stopSettle((o) => !shown.has(o)) && !quietTimer) nextSettle();
   // (a file waiting for the slow shape of a layer that is gone waits no more: hotSlowReady)
   if (gone) for (const fn of listeners) fn();
 }
@@ -419,54 +433,74 @@ export function slowShapePending(owners: Iterable<string>): boolean {
   return false;
 }
 
-function stopSettle(): void {
-  if (!run) return;
-  run.w.terminate();
-  run = null;
+/** Stops the jobs of the layers meant; true if any was running. */
+function stopSettle(of: (owner: string) => boolean): boolean {
+  let any = false;
+  for (const [key, r] of runs) if (of(r.owner)) { r.w?.terminate(); runs.delete(key); any = true; }
+  return any;
 }
 
-/** The newest stroke a layer shows that has no slow shape yet goes to the worker. */
+/** Jobs go to workers until enough run or nothing waits. */
 function nextSettle(): void {
-  if (run || quietTimer) return;
+  while (!quietTimer && !liveBroken && runs.size < settleWorkers() && startSettle());
+}
+
+/** The newest stroke a layer shows that has no slow shape yet goes to a worker; false when there is nothing to give one. */
+function startSettle(): boolean {
   let best: { key: string; owner: string; job: StrokeJob; seq: number } | null = null;
   for (const [owner, keys] of shown)
     for (const key of keys) {
       const j = jobs.get(key);
-      if (j && !slow.has(key) && !failed.has(key) && (!best || j.seq > best.seq)) best = { key, owner, job: j.job, seq: j.seq };
+      if (j && !slow.has(key) && !failed.has(key) && !runs.has(key) && (!best || j.seq > best.seq)) best = { key, owner, job: j.job, seq: j.seq };
     }
   // (no stroke waits: a press whose strokes all have their slow shape; one whose stroke failed keeps today's glue)
   let press: { key: string; owner: string; job: PressJob | OverJob } | null = null;
   if (!best)
     for (const [owner, keys] of shown) {
       const key = keys[keys.length - 1], ask = key === undefined ? undefined : pressAsks.get(key);
-      if (press || !ask || slow.has(key) || failed.has(key)) continue;
+      if (press || !ask || slow.has(key) || failed.has(key) || runs.has(key)) continue;
       if (ask.strokes.some((k) => failed.has(k))) { failed.add(key); for (const fn of listeners) fn(); continue; }
       if (!ask.strokes.every((k) => slow.has(k))) continue;
       const job = ask.make();
       if (job) press = { key, owner, job }; else { failed.add(key); for (const fn of listeners) fn(); }
     }
-  if (!best && !press) return;
+  if (!best && !press) return false;
   const what = best ?? press!;
-  let w: Worker;
-  try { w = newWorker('hot-glue-settle'); } catch { liveBroken = true; for (const fn of listeners) fn(); return; }
-  const me = { key: what.key, owner: what.owner, w, id: nextId++ };
-  run = me;
+  const me = { owner: what.owner, w: null as Worker | null, id: nextId++ };
+  runs.set(what.key, me);
+  const mine = (): boolean => runs.get(what.key) === me;
   const done = (shape?: StrokeShape, pressed?: PressedGroup): void => {
-    if (run !== me) return;
-    w.terminate();
-    run = null;
+    if (!mine()) return;
+    me.w?.terminate();
+    runs.delete(what.key);
     if (pressed) {
-      pressedGroups.set(me.key, pressed);
+      pressedGroups.set(what.key, pressed);
       if (pressedGroups.size > PRESSED_KEPT) pressedGroups.delete(pressedGroups.keys().next().value!);
       shape = pressed.part.shape;
     }
-    if (shape) { keep(slow, me.key, shape, true); warm(me.key); } else failed.add(me.key);
+    if (shape) { keep(slow, what.key, shape, true); warm(what.key); } else failed.add(what.key);
     for (const fn of listeners) fn();
     nextSettle();
   };
-  w.onmessage = (e: MessageEvent<{ id: number; shape?: StrokeShape; pressed?: PressedGroup; error?: string; t?: number }>) => {
-    if (e.data.id === me.id && e.data.t === undefined) done(e.data.shape, e.data.pressed);
+  let mark = '';
+  const work = (): void => {
+    let w: Worker;
+    try { w = newWorker('hot-glue-settle'); } catch { runs.delete(what.key); liveBroken = true; for (const fn of listeners) fn(); return; }
+    me.w = w;
+    w.onmessage = (e: MessageEvent<{ id: number; shape?: StrokeShape; pressed?: PressedGroup; error?: string; t?: number; part?: Memo }>) => {
+      if (e.data.part) return void memoTake([e.data.part]);
+      if (e.data.id !== me.id || e.data.t !== undefined) return;
+      if (mine() && mark && (e.data.shape || e.data.pressed)) keptPut(mark,e.data.pressed ? { pressed: e.data.pressed } : { shape: e.data.shape });
+      done(e.data.shape, e.data.pressed);
+    };
+    w.onerror = () => done();
+    w.postMessage(best ? { id: me.id, job: best.job, slow: true } : { id: me.id, press: press!.job, memo: memoAll() });
   };
-  w.onerror = () => done();
-  w.postMessage(best ? { id: me.id, job: best.job, slow: true } : { id: me.id, press: press!.job });
+  // (made before on this computer: taken as it was, kept.ts; found by all the worker would be given)
+  if (!keeps()) work();
+  else void markOf(best ? best.job : press!.job).then((m) => keptGet((mark = m))).catch(() => undefined).then((hit) => {
+    if (!mine()) return;
+    if (hit) done(hit.shape, hit.pressed); else work();
+  });
+  return true;
 }

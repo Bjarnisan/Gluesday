@@ -2169,6 +2169,24 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: `sheet/__tests__/folds.test.ts`; by eye beside real crumpled paper.
 - Evidence: the large sheet the Crumple calculation made (`raytrace/smoothed.png`, no new data), `sheet/folds.ts`; new cards carry `foldedAs: 1`. Seen 26 Dec, photos included. Missing: ridges are less bright than on real paper, the folds in places run from one point like rays, a photo has smaller and more even facets than the old look with fewer long ridges; a piece's outline stays in Standard; the slope is shading only, so no fold throws a shadow of its own.
 
+**CUT-232 · A fold throws a short shadow of its own** — *Partly met* (owner: team/next-fold-shadow) · user
+
+- On a card made from now on with Wrinkles, and on a card crumpled from now on, a ridge darkens the facet behind it, seen from the main lamp: more under a low lamp, little or nothing under a high one.
+- Cards saved before keep their look.
+- Check: `sheet/__tests__/folds.test.ts`, `crumple/__tests__/card.test.ts` (the marks); by eye.
+- Evidence: `foldedAs: 2` and `CardCrease.lit`; Wrinkles: the same sum in Standard, 3D paper and Ray traced (`sheet/folds.ts`, `raytrace/smoothed.ts`). Crumpled card: Standard (`render/shaders/crease.ts`) and photos (real shape). The Standard marks take five readings of the fold picture: a redraw of a full wrinkled card is 3 to 8 % slower (measured, scale 1). Seen 27 Dec under lamps of 75 and 50 degrees: under the high one no line or shadow to be seen, by day next to nothing; under 16 degrees no hatching at 300 %. Missing: a crumpled card in 3D paper (needs the crumple map in that material); pieces crumpled on the desk. In Ray traced and photos the difference on a Wrinkles sheet is slight, and so it is on a crumpled card in Standard.
+
+**CUT-233 · A ridge has a thin broken line, with a dark one beside it** — *Partly met* (owner: team/next-fold-shadow) · user
+
+- On the same new cards, the line of a sharp ridge is a little paler, uneven along its length, with a thin darker line on the side away from the lamp.
+- Check: by eye beside real crumpled paper.
+- Evidence: as CUT-232.
+
+**CUT-234 · A wrinkled piece's cut edge runs in soft waves in Standard** — *Partly met* (owner: team/next-fold-shadow) · user
+
+- On a card made from now on, a wrinkled piece's edge goes in and out by less than 1 mm in Standard too.
+- Evidence: `render/shaders/piece.ts` (`ragMost`). Missing: its cast shadow still follows the straight outline.
+
 **CUT-213 · A hole through paper glued on paper is one charred hole** — *Partly met* (owner: team/next-burnt) · user
 
 - Burnt through a glued piece and the card, the two edges nearly coincide: 0 to 1.2 mm of the card shows between them, black to dark brown, here and there nothing, now and then a spot of 2 to 3 mm; God-like leaves both edges the same. The piece has a thin black line, then brown that fades into its own colour (on green: olive, never grey or purple), wide on one side and next to nothing on the other. The hole through is as large as the card's, and while the flame is on it already is: no part of a piece comes back afterwards.
@@ -3213,6 +3231,13 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: `papers.ts` colours unchanged by the adjust work.
 - Evidence: print-adjust design §3, O15 (design notes, not in repo); `app/src/model/papers.ts` colours unchanged so far. Missing: A constraint on the adjust build (later wave L4); nothing to build yet.
 - Note: Tension with PAP-49.
+
+**PAP-073 · Watercolour paper in a photo is pressed felt, not plaster** — *Partly met* · deduced
+
+- Cold-pressed and rough watercolour paper show small flat tops, many irregular little pits and short ridges that mostly run one way; rough has larger hollows; printed or painted colour lies a little more in the pits.
+- Source: compared with real sheets, 27 Dec, team/next-watercolour.
+- Check: photo of a plain card, whole and close, beside the frozen state before; tooth by band of mm beside real sheets.
+- Evidence: `raytrace/matter/felt.ts` pebbleAt, `raytrace/matter/body.ts` PAINT_PITS; compared with real photos and scans (numbers only). Missing: the owner has not looked; no blind test.
 
 ### Superseded in PAP
 
@@ -5999,6 +6024,13 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: RND-186.
 - Check: used by mouse and keyboard at 1440 px (click, drag, arrow keys, Escape does not close the window, the frame keeps its size).
 
+**RND-219 · Paper keeps its tooth under dried white glue in a photo** — *Partly met* · deduced
+
+- Under a dried film of white glue the paper's relief still shows, softened.
+- Source: 27 Dec, team/next-watercolour (left over from the white-glue and best-photo work).
+- Check: close photo of dried glue on white and coloured paper beside the state before.
+- Evidence: `raytrace/matter/body.ts` DRIED_RELIEF. Missing: the owner has not looked.
+
 ### Superseded in RND
 
 - **RND-009 · New cards default to diorama** (deduced) — superseded by RND-008. Was: New cards default to the diorama (2.5D) style. Source: work log 8 §3, §5. Note: Superseded by U040: the default is the basic Cut & Glue style. HEAD still behaves this way until the render-defaults job lands.
@@ -7345,7 +7377,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Moving, nudging, rotating, restacking over an overlap, changing the glue and removing a stuck piece peel it; scaling, flipping, re-cutting and changing paper, shape or lettering replace it (peel the old piece, stick a new one); name, lock, visibility, opacity, height, glue pressure, style and maker changes are free.
 - Source: Deduced from mark design §2.1 classification: Serves U016 ('taking off and moving something leaves marks') and the contact design's note that resizing a glued piece is a new print and cut.
 - Check: U3 classification tests (flip → replace, pressure free, evenness → reglue, maker free).
-- Evidence: 27 Dec: moving, turning, flipping and removing a glued piece leave marks (`app/src/state/peel.ts`). Missing: the split between peeling and replacing; a change of glue, paper, cut or shape leaves nothing (only leaving "Stitched on" leaves holes); and a resize DRAGGED past the free band (corner handle or Size slider) leaves nothing either, because the marks are only looked for on the first tick of a drag (checked in a throwaway test: ten steps to 150 %, no mark).
+- Evidence: 27 Dec: moving, turning, flipping and removing a glued piece leave marks (`app/src/state/peel.ts`). Missing: the split between peeling and replacing; a change of glue, paper, cut or shape leaves nothing (only leaving "Stitched on" leaves holes). A resize dragged past the free band (corner handle, side handle or Size slider) now leaves its mark like a move: one for the whole drag, where the piece lay when it was taken up, in the same undo step; dragged back inside the band it leaves none (`state/peel.ts`; `state/__tests__/peelResize.test.ts`). Before, the marks were only looked for on the first tick of a drag, so such a resize left nothing. Cards saved earlier keep their look: only new edits make marks.
 - Note: Resizing inside the 13 % band is free, not a replace (CUT-082).
 
 **DOC-095 · Stuck pieces need a firmer drag** — *Met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
@@ -7368,7 +7400,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Before a risky move of a glued piece, a tug badge reads 'Peels off · may tear' from 30 % predicted tear-through.
 - Source: Deduced from build order: build_plan D1; build order: wave-1 M1 brief amendment 1: Since the action is never refused, the user needs a warning before it tears.
 - Check: Hover/drag a glued piece with predicted tear-through 30-60 %: badge text shown; below 30 %: no badge.
-- Evidence: 27 Dec: a small sign by the piece on hover (a picked piece), at the press, while dragging or turning, and at the first arrow press: "Lifts off clean", "Leaves a mark" or "Will tear the paper" (these words instead of "Peels off · may tear"). It is read from the very code that makes the marks, so it cannot disagree with what then happens (`app/src/state/moveCost.ts`, `ui/viewport/MoveSign.tsx`; `moveCost.test.ts` checks seven glues by four hands). Not in Dry fit, not for loose or taped pieces. The Layers list's older "may tear" badge is unchanged.
+- Evidence: 27 Dec: a small sign by the piece on hover (a picked piece), at the press, while dragging or turning, and at the first arrow press: "Lifts off clean", "Leaves a mark" or "Will tear the paper" (these words instead of "Peels off · may tear"). It is read from the very code that makes the marks, so it cannot disagree with what then happens (`app/src/state/moveCost.ts`, `ui/viewport/MoveSign.tsx`; `moveCost.test.ts` checks seven glues by four hands). Over a resize handle and the Size slider it first says what a big resize would do ("A big resize leaves a mark"), and past the free band the plain words (`ui/panels/CostZone.tsx`). Not in Dry fit, not for loose or taped pieces. The Layers list's older "may tear" badge is unchanged.
 - Note: LIMITS.badgeTearThrough is UI-only.
 
 **DOC-099 · One-time first-tear note** — *Met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
@@ -7383,7 +7415,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - While a stuck piece is selected, panel sections whose edits would peel it (glue, cut, paper, size) show a 'Peels off' badge with an explanatory tooltip.
 - Source: Deduced from mark design §2.10; mark design §5.2: Serves U016 transparency.
 - Check: Screenshot in each UI theme.
-- Evidence: 27 Dec: the Position section of a stuck piece says "Moving or turning it peels it off" (`ui/panels/PropertiesPanel.tsx`; headless at 1280 and 390, Simple and All). No sign on glue, cut, paper or size: in the program those changes do not peel (see DOC-094).
+- Evidence: 27 Dec: the Position section of a stuck piece says "Moving, turning or a big resize peels it off" (`ui/panels/PropertiesPanel.tsx`; headless at 1280 and 390, Simple and All). No sign on glue, cut or paper: in the program those changes do not peel (see DOC-094).
 
 **DOC-101 · Peel marks panel section** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
@@ -7404,7 +7436,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - The status line after a peel is truthful and outcome-aware (what happened, the glue state, and what undo does in this mode), and a first-time note, an 'In your hand' chip with 'Stick down', a wet-glue droplet badge and a 'Peeled from here' callout for the first 3 peels explain the mode.
 - Source: Deduced from mark design §5.1-§5.3: Serves U016 for non-technical users.
 - Check: UI screenshots; status text matches predictOutcomes.
-- Evidence: 27 Dec: after a move the status line says what happened ("The card tore where it lay. Undo puts it back.", "It left a mark ...", "It lifted off clean."). Missing: the glue state in that line, the "In your hand" chip, the wet-glue badge, the "Peeled from here" callout. A window 390 px wide shows no status line text.
+- Evidence: 27 Dec: after a move the status line says what happened ("The card tore where it lay. Undo puts it back.", "It left a mark ...", "It lifted off clean."), after a resize past the free band too. In a window under 820 px the status message has a line of its own (before, at 390 px, no status text showed). Missing: the glue state in that line, the "In your hand" chip, the wet-glue badge, the "Peeled from here" callout.
 
 **DOC-104 · Hardcore history mode** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · user
 
@@ -9394,6 +9426,13 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: pictures of every hold with the switch on, right and left hand, Weekend crafter and Daycare; `src/hands/__tests__/hands.test.ts` says for each pose which part lies over and which under.
 - Evidence: `hands/shape.ts`, `fold.ts` (the crumple film), `tools.ts` (what lies over a tool). Nothing about hands is saved in a card.
 
+**UI-133 · A narrow window still shows the card** — *Met* (owner: team/next-narrow) · deduced
+
+- Where the card would get less than about half the window (under 820 px wide) the side panel folds away; a paper tab over the card opens it and closes it again. Open, it lies under the card in an upright window and beside it in a wider-than-high one, and the card is fitted into what is left, so what a slider does is seen. Tool strip, top line and status line do not run over each other. Windows 1000 px and wider look as before.
+- Source: Deduced: the card area measured 0 px wide at 390 px and 358 px at 768 px (27 Dec).
+- Check: pictures at 390 x 844, 640 x 800, 768 x 1024, 960 x 700 with mouse, touch and keyboard; 1280 x 800 compared pixel by pixel.
+- Evidence: 27 Dec: `ui/panels/PanelFold.tsx`, the last block of `ui/app.css`; headless with the pictures looked at. Esc inside the panel closes it; another panel tab asked for by the program opens it; closing puts the view back. While it is open in an upright window, New paper, the zoom buttons, the page strip and the status chips wait. Not tried on a real phone. In a window about 480 px high the tool strip runs off the bottom, as a wide window that low already does.
+
 ### Superseded in UI
 
 - **UI-50 · Flipped sliders renamed to neatness** (deduced) — superseded by UI-49. Was: Flipped messy-to-neat sliders get new names describing neatness. Source: work log 8 §3. Note: Superseded by U043 ('I prefered the name wonkeyness'): names kept, only direction flipped.
@@ -10792,7 +10831,22 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Source: Deduced from work log 3 §2: Calling getExtension mid-compile caused problems with parallel compile on ANGLE.
 - Check: Grep: all getExtension calls happen in renderer init before warmUp.
 - Evidence: `app/src/render/glkit.ts:40-44` (the main kit asks for its extensions in its constructor).
-- Missing: 25 Dec: the app's own ask (EXT_float_blend) is made in the main kit's constructor now (`render/__tests__/glkit.test.ts`); it cost 0 ms either way. three.js still asks for WEBGL_clip_cull_distance, WEBGL_multisampled_render_to_texture and WEBGL_render_shared_exponent when its renderer is made: the first waits for the compiles in flight (2.5 s right after start, 3D paper then stops the page about 1.9 s). Asking for it at the start instead, or never, made that stop 6.3 to 7.5 s (headless Edge, ANGLE D3D11, shader cache off, several runs), so it is left alone.
+- Missing: 25 Dec: the app's own ask (EXT_float_blend) is made in the main kit's constructor now (`render/__tests__/glkit.test.ts`); it cost 0 ms either way. three.js still asks for WEBGL_clip_cull_distance, WEBGL_multisampled_render_to_texture and WEBGL_render_shared_exponent when its renderer is made: the first waits for the compiles in flight (2.5 s right after start, 3D paper then stops the page about 1.9 s). Asking for it at the start instead, or never, made that stop 6.3 to 7.5 s (headless Edge, ANGLE D3D11, shader cache off, several runs), so it is left alone. 27 Dec (`team/next-stall`): the ask itself is unchanged, but the first switch to 3D paper on a canvas now waits until nothing compiles before the 3D renderer is made (`GLKit.whenCompiled`), so it has nothing to wait for. The rule as written (no call at all after compiles start) is still not kept by three.js.
+
+**NFR-173 · Asking for 3D paper right after the start does not freeze the page** — *Partly met* · deduced
+
+- The page never stands still for more than about 0.2 s. 3D paper may take as long to appear; meanwhile the normal view keeps answering.
+- Source: backlog of 25 Dec (speed, ARM laptop); NFR-096.
+- Check: `engine/__tests__/renderModes.test.ts`, `render/__tests__/glkit.test.ts`; in a built app, ask for 3D paper as soon as the card is there, measure the longest gap between frames and the time until 3D paper shows, with the shader cache off and on a second start.
+- Evidence: 27 Dec, headless Edge, ANGLE D3D11, 3D paper is made ready beside the standard view and takes over when it can draw. Medians of 3, before and after taken in turns, the graphics card to itself. Shader cache off: longest stop 8.5 s before, 0.9 s after; 3D paper shows after 29.3 s before, 16.4 s after. Second start: longest stop 2.9 s, 0.9 s; shows after 17.7 s, 18.3 s. While it was on its way, zoom and pan answered every time (13 of 13, at most 0.1 s). A later switch back to the standard view takes 0.3 s instead of about 20 s.
+- Missing: one stop of about 0.9 s is left, while the card is built and painted for 3D. A second start is about 0.7 s later than before. While both views are held, texture memory peaks at 474 MB where it was 350 MB; afterwards it is the same as before. Stops that are not 3D's remain at start. Not measured on the ARM laptop.
+
+**NFR-174 · A view that is on its way says so** — *Met* · deduced
+
+- While another view is being prepared, the card on screen stays and a small tag in the corner names the view that is coming. No full-window notice comes over a card that was already shown.
+- Source: backlog of 25 Dec; feedback on start and warm-up.
+- Check: in the built app, ask for 3D paper right after the start and look at the canvas.
+- Evidence: 27 Dec, headless Edge: the tag "3D paper is coming…" over the finished card, no notice (`ui/viewport/EngineStatus.tsx`).
 
 **NFR-097 · Capture shaders use explicit LOD** — *Met* · deduced
 
@@ -12239,10 +12293,12 @@ Carried by: UI-124.
 **GLU-173 · Glitter glue is a clear gel with flakes in it, wet or dry** - *Partly met* (not yet judged) · deduced
 
 - A squeezed line of glitter glue shows what it lies on between its flakes: on black card about a third of the line is dark. Wet glue is not milky.
-- Measured inside a line on black (brightness 0 to 255): videos of two real lines, tenth / half / nine tenths 44-66 / 106-135 / 214-227, share darker than half its nine tenths 0.38-0.50. Our photo before: dry 128 / 159 / 200, 0.04; wet 150 / 170 / 207, 0.04. After: dry 53 / 104 / 176, 0.36; wet 55 / 108 / 177, 0.34.
+- **Flakes suspended in the glue, fewer of them** (owner, 27 Dec 2026: "You made the glitter in the glitter glue patchy. I just wanted the glitter to glue ratio reduced. It's supposed to be glitter suspended in the glue and that should also be reflected in how is rendered"): new glue (`laid.gel: 2`) is one bead of clear glue with a smooth lit top, and in it flakes at three depths, strewn evenly at random: the deeper ones dimmer, tinted and softer, shifting against the upper ones as the view turns, shading each other and the paper. About a third of the line has a flake in sight (one number, `GLITTER_GLUE.few`). One law for all four views (three/render/glitterStrew.ts). Old glue (`gel: 1`, no mark) is drawn as before gel 2, also in Standard, where gel 2 had altered it.
+- Evenness: in windows 2.6 mm square along 130 mm the covered share has the spread of pure chance, and no window is below 0.7 or above 1.3 of the mean.
+- Measured (before fewer flakes) inside a line on black (brightness 0 to 255): videos of two real lines, tenth / half / nine tenths 44-66 / 106-135 / 214-227, share darker than half its nine tenths 0.38-0.50. Our photo before: dry 128 / 159 / 200, 0.04; wet 150 / 170 / 207, 0.04. After: dry 53 / 104 / 176, 0.36; wet 55 / 108 / 177, 0.34.
 - In photos; wet glue also in Standard and 3D paper. Only smears squeezed from now on (`laid.gel`); saved cards keep their look, and so does glitter glue round a piece.
-- Weak: the brightest flakes are dimmer than the real ones; wet and dry look much alike; measured on frames of videos, not on sharp photos.
-- Test: `project/__tests__/glueLaidFile.test.ts`, `raytrace/__tests__/fromScene3d.test.ts`.
+- Weak: on white card a silver line is pale at whole-card size; 3D paper shows the flakes denser and brighter than photos do, and small hatched marks at a few places of the lower outline in a tilted view; Standard has a slightly grainy outline; no light gathered on the far side of the bead. Measured against video frames, not against sharp photos.
+- Test: `three/render/__tests__/glitterStrew.test.ts`, `project/__tests__/glueLaidFile.test.ts`, `raytrace/__tests__/fromScene3d.test.ts`.
 
 
 **GLU-176 · White glue dries to a thin clear film** - *Partly met* (not yet judged) · deduced
@@ -12327,7 +12383,7 @@ Carried by: UI-124.
 - `docs/SPEED_CPU.md`: each main action timed in the real program, what a person waits for, and a yes or no on Rust (WebAssembly) per part. No full rewrite; no Rust for cutting or tearing; the hot glue flow is the one part worth trying.
 - Weak: one busy desktop, 1 to 3 runs each; the ARM computer not measured; the gain from WebAssembly is an estimate, nothing was built in it.
 
-**NFR-NEW-1 - Looking at the card does not draw it again and again** - *Partly met* (owner: "I want you to really think creatively on how we can massively improve performance. What tricks can we use. It needs to be smooth and quick to work on the card") - stated
+**NFR-172 - Looking at the card does not draw it again and again** - *Partly met* (owner: "I want you to really think creatively on how we can massively improve performance. What tricks can we use. It needs to be smooth and quick to work on the card") - stated
 
 - One notch of the wheel draws the card once (was 4 to 6 times), five notches 3 times (was 12). The finished picture is there about 0.22 s after the notch (was about 0.55 s). The picture at rest is the same.
 - Three faults: the lens glow was worked out from the whole card again at every zoom step with the same result; the steps were smaller than one notch; the zoom crept on for a tenth of a second with nothing to see.
@@ -12339,3 +12395,87 @@ Carried by: UI-124.
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.
 - Weak: opening still takes about 20 s, and dragging a piece shows about 3 frames a second.
 - Test: `build/__tests__/sameBits.test.ts`.
+
+**TAP-001 · In a photo, clear tape is found by its edge, not by a veil** - *Partly* · deduced
+
+- Photos only, so saved cards get it too (same shape, place and colour). The tape takes less blue and darkens the paper less, its milk is under half of what it was, its painted wrinkles lean less, it is less even (so it shines in patches) and it has a thin uneven edge line, also over a picture.
+- Weak: the painted wrinkles still read as straight raised rods and the bubbles as round bumps (they are painted in `glue/shaders.ts`); no sharp hard-edged patch of shine as on real tape.
+- Test: `raytrace/shape/__tests__/tapeReal.test.ts`; photos of one card before and after, day and lamp.
+
+**TAP-002 · In a photo, masking tape is paler, lets the print under it show and has soft buckles** - *Partly* · deduced
+
+- Weaker crepe, about a fifth of the light goes on to what is under it, its hue is pulled a little towards grey, slow soft buckles. Real tape on newsprint: about as light as the paper, barely warmer, about 30 % of the print's contrast shows (one photo, fairly unsure).
+- Weak: the crepe is still the same all over; no raised tent beside the step is added.
+- Test: photos of one card before and after.
+
+**TAP-003 · In a photo, duct tape is satin, not flat grey with ruled lines** - *Partly* · deduced
+
+- Its threads wander about 0.3 mm and its shine and tone come and go in broad soft patches; the outline does not move.
+- Weak: under the lamp it is still dull and regular compared with a real roll; only one or two real photos to go by.
+- Test: `raytrace/shape/__tests__/tapeReal.test.ts`.
+## Rows from team/next-ray-speed, 27 Dec (numbers to be given)
+
+**NFR-163 · The Ray traced view is quicker with the very same picture** — *Met* on the development PC, not measured on the ARM computer · user
+
+- A search tree with four children a node, stored in half the memory a ray used to fetch, that passes by all paper looking away from the ray at once; and chance numbers in five steps instead of up to 32. Nothing is left out: same samples, same bounces, same size.
+- Source: "Can you also work on ray tracing speed for the ARM version?"; nothing is given up in the picture for speed.
+- Check: old and new in turns on kept scenes, the graphics card to itself, medians of 5: 24 to 33 % less time for a white card, the example and a card full of glue and glitter, flat and tilted. Photos: no change on the development PC (white card and example within 1.3 %, median of 5).
+- Evidence: every number of the picture is the same for the white card and the example, live and as photos. On the card with glue and glitter 18 numbers of 2 million differ (live, flat): the old search now and then missed a face, because its boxes had no room for rounding. With its boxes 0.001 mm wider the two agree to 5e-7 (white paper is about 1), and that card's photos by day and by lamp to 3e-8. `raytrace/__tests__/wide.test.ts` holds the tree against testing every face.
+
+**NFR-164 · A ray's search always ends** — *Met* · deduced
+
+- A place in the tree with no child cannot be entered, and never leads back up. Otherwise one ray through one exact point could keep the graphics card busy for ever, and Windows would restart its driver.
+- Source: found in our own first version of NFR-163 while testing.
+- Check and evidence: `raytrace/__tests__/wide.test.ts`, "never leads back up".
+
+**NFR-165 · A speed test the owner can run on any computer** — *Met* (not yet run on the ARM computer) · user
+
+- Help, "Ray tracing speed test" (or `?raytest=1`): three cards in the live view and two as photos, the old way and the new in turns, one line a card in plain words and one short text to copy: graphics chip, what it offers, browser, speeds. Nothing is sent, and nothing about the person or their cards is in it. About three minutes.
+- Source: the ARM computer cannot be reached from the development PC.
+- Check: run headless in the built app. Evidence: `raytest/__tests__/words.test.ts`.
+
+**NFR-166 · A photo taken twice is the same photo** — *Met* · deduced
+
+- What each dot adds up does not depend on how fast the computer happens to be.
+- Evidence: `raytrace/photo/__tests__/repeatable.test.ts` (a fast, a slow and a busy computer).
+
+**NFR-167 · Photos with the walks inside the paper made ahead** — *Built, switched off* (needs a yes: other grains of noise) · deduced
+
+- Light's way inside the paper is drawn from walks made beforehand by a small program (`raytrace/walks.ts`) instead of walked by each dot. The picture aimed at is the same and so is the amount of noise, but the grains are others, so a photo is no longer the same bytes as one taken before.
+- Check: 28 to 32 % less time a photo (white card, example; medians of 5). Error against a picture of many samples at 16, 64 and 256 samples: the same within 0.2 %. Average colour, example card, 4096 samples: today's way with two seeds differs from itself by 0.106 % in blue, and by just as much (to 0.002 %) when the second is made ahead. So that is the seed, not the walks. White card over 12 seeds: within 0.02 %, which is chance.
+- To switch on: `way` in `RayTracer.create` (`'ahead'` for photos).
+- Evidence: `raytrace/__tests__/walks.test.ts`.
+
+**NFR-168 · Many pieces on long lines of hot glue do not freeze the card** - *Partly* · stated ("It needs to be smooth and quick to work on the card")
+
+- Measured on the ARM computer, 27 Dec (69 layers, six lines of hot glue over the whole card): dragging one piece kept the page busy for four minutes, about three quarters of it on how far each spot of the glue is from each piece, over the whole card, while only 5 mm around the piece counts.
+- Now only that part is looked at. 66 pieces on a card full of glue: 2045 ms before, 167 ms now, the same bits (`glue/__tests__/hotPress.test.ts`, against the old way).
+- Left: the time for the whole drag on that card, once it is measured there again; the glue is not worked out during a drag at all in `team/next-busy-card`.
+
+**NFR-169 - While a piece is in the hand nothing under hot glue is pressed anew** - *Partly met* (owner: "It needs to be smooth and quick to work on the card") - stated
+
+- The hot glue stays as it was until the piece is let go. A saved card opens with its slow shapes worked out side by side, and much faster the next time.
+- On a card covered in glue a drag now starts no press job (58 before) and pictures come 24 ms apart at the 95th percentile (869 ms before).
+- A piece that has left its place is taken off the glue while still in the hand (blended in; 2.5 s the first time). Hot maps are painted off the page, and the slow press works out again only what a moved piece touches: on that card new glue 0.1 to 3.5 s after letting go, all settled within 4.4 s (five drags).
+- Weak: page stretches of up to 153 ms remain (aim 50); the first dent of a session stays about 2 s after pick-up; a new bead and the first painting of a card are still painted on the page.
+- Test: `glue/hotSim/__tests__/kept.test.ts`, `settle.test.ts`, `memo.test.ts`, `glue/__tests__/hotMapWorker.test.ts`.
+## Rows from team/next-feels-instant, 27 Dec (numbers to be given)
+
+**NFR-170 - Undo and redo show a state that was just there without making its pieces again** - *Met* (owner: "It needs to be smooth and quick to work on the card") - deduced
+
+- The last few builds of each piece are kept (at most 6 a piece, 256 MB together). A change to only what lies on a piece after the cut (burn, spill, holes, creases) can reuse the kept cut (at most 2 a piece, 128 MB together). Same bits.
+- Measured on a shared desktop, one run each: ten undos on the demo card 2.7 s before and 0.8 s after, one undo 131 to 66 ms; undo and redo start no build at all. A slowed processor (4 times): 3.8 to 2.4 s, 1.6 to 0.3 s.
+- Weak: the reused cut gave no measurable gain in the whole time of a poke. Memory use in the real program not measured. No ARM computer.
+- Test: `build/__tests__/pastBuilds.test.ts`, `build/__tests__/keptCut.test.ts`.
+
+**NFR-171 - How long the hand waits is known for each ordinary action** - *Met* - stated (plan)
+
+- `app/tests/perf/actions.mjs`: about twenty actions on an ordinary and a crowded card, time to first change, time until right, longest stop of the page.
+- Weak: one run on a busy computer swings by up to 2 times; use `--reps`.
+
+**NFR-175 - A crowded card is workable within about 3 s of opening, and nothing jumps** - *Partly met* (owner: "It needs to be smooth and quick to work on the card") - stated
+The card shows whole with quick looks first, answers to clicks and drags, and the final finish comes afterwards with the same outline.
+Measured on the busy card with nothing kept (docs/SPEED_CPU.md, "Opening a crowded card"): first picture 0.85 s with the true
+crumpled outline, a click selects at 1.8 to 1.9 s, a drag is seen at 3.1 to 3.2 s, longest page stretch after the first picture
+0.16 s (was 2.6 to 3.0 s), finished picture byte-equal to before. Not met: 0.1 s as the longest stretch, and 3 s for the drag.
+Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.

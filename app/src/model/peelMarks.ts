@@ -349,15 +349,25 @@ export function beneathMarks(marks: readonly PeelMark[], beneathId: ID, beneath:
   return out;
 }
 
-/** Did this edit lift the piece (a move, turn, flip, or a resize beyond the free band)? */
+/**
+ * Did this edit lift the piece (a move, turn, flip, or a resize beyond the free band)? The band is measured from the scale the
+ * edges were cut at (CUT-082), so many small resizes add up. A resize from one side also shifts the middle, by half of what the
+ * piece grew: that much is the resize itself, not a move.
+ */
 export function liftedBy(prev: Layer, next: Layer | undefined): boolean {
   if (!next) return true; // removed
   const a = prev.transform, b = next.transform;
   if (a === b) return false;
-  if (Math.abs(a.x - b.x) > 0.5 || Math.abs(a.y - b.y) > 0.5) return true;
   if (Math.abs(a.rotation - b.rotation) > 1e-3 || a.flipX !== b.flipX) return true;
   const ratio = (p: number, q: number): number => Math.abs(q / (p || 1) - 1);
-  return ratio(a.scale, b.scale) > PEEL_SCALE_BAND || ratio(a.aspect ?? 1, b.aspect ?? 1) > PEEL_SCALE_BAND;
+  const resized = a.scale !== b.scale || (a.aspect ?? 1) !== (b.aspect ?? 1);
+  const cut = prev.cutScale !== undefined && prev.cutScale > 0 ? prev.cutScale : a.scale;
+  if (resized && (ratio(cut, b.scale) > PEEL_SCALE_BAND + 1e-9 || ratio(a.aspect ?? 1, b.aspect ?? 1) > PEEL_SCALE_BAND)) return true;
+  if (Math.abs(a.x - b.x) <= 0.5 && Math.abs(a.y - b.y) <= 0.5) return false;
+  if (!resized) return true;
+  // (at 25.4 dots per inch a footprint's millimetres are canvas px)
+  const was = pieceFootprint(prev, MM_PER_IN), is = pieceFootprint(next, MM_PER_IN);
+  return !was || !is || Math.hypot(a.x - b.x, a.y - b.y) > Math.hypot(is.w - was.w, is.h - was.h) / 2 + 0.5;
 }
 
 /** Keeps the strongest PEEL_MAX marks (DOC-132), in their original order. */

@@ -136,6 +136,74 @@ describe('render modes', () => {
     expect((after as unknown as { dirty?: boolean }).dirty).toBe(dirty);
   });
 
+  it('waits for the compiles in flight before it leaves the old renderer, then lets the new one compile for the card (NFR-096)', async () => {
+    const three = fake('three');
+    const e = new E.Engine();
+    e.attach(canvas());
+    e.setProject(useStore.getState().project);
+    let compiled!: () => void;
+    const kit = made.kits[0] as unknown as { pendingCount: number; whenCompiled: () => Promise<void> };
+    kit.pendingCount = 1;
+    kit.whenCompiled = () => new Promise<void>((done) => (compiled = () => ((kit.pendingCount = 0), done())));
+    const switched = e.setRenderMode('three');
+    await vi.waitFor(() => expect(compiled).toBeDefined());
+    expect(e.getModeStatus()).toMatchObject({ mode: 'standard', pending: 'three' });
+    expect(made.standard[0].disposed).toBe(0);
+    compiled();
+    expect(await switched).toEqual({ ok: true });
+    expect(made.standard[0].disposed).toBe(1);
+    expect(three.made).toHaveLength(1);
+    // made once on this context: the next time nothing is waited for
+    await e.setRenderMode('standard');
+    Object.assign(made.kits.at(-1)!, { pendingCount: 1 });
+    expect(await e.setRenderMode('three')).toEqual({ ok: true });
+  });
+
+  it('a mode that can warm up beside: the old renderer draws on until the new one is ready, in one kit', async () => {
+    let ready!: () => void;
+    const warm = new Promise<void>((r) => (ready = r));
+    const host: { made: ReturnType<typeof surface>[] } = { made: [] };
+    registerRenderMode({
+      id: 'three',
+      label: 'three',
+      hint: '',
+      load: async () => ({
+        beside: true,
+        availability: () => ({ ok: true as const }),
+        create: () => {
+          const s = { ...surface(), warmUp: () => warm };
+          host.made.push(s);
+          return s as unknown as EngineRenderer;
+        },
+      }),
+    });
+    const e = new E.Engine();
+    e.attach(canvas());
+    e.setProject(structuredClone(useStore.getState().project));
+    const first = e.setRenderMode('three');
+    await vi.waitFor(() => expect(host.made).toHaveLength(1));
+    expect(e.getModeStatus()).toMatchObject({ mode: 'standard', pending: 'three' });
+    expect(made.standard[0].disposed).toBe(0);
+    // chosen back meanwhile: the one being prepared is freed, the standard renderer and its programs stay
+    expect(await e.setRenderMode('standard')).toEqual({ ok: true });
+    expect((await first).ok).toBe(false);
+    expect(host.made[0].disposed).toBe(1);
+    expect(made.standard[0].disposed).toBe(0);
+
+    const second = e.setRenderMode('three');
+    await vi.waitFor(() => expect(host.made).toHaveLength(2));
+    ready();
+    expect(await second).toEqual({ ok: true });
+    expect(e.getModeStatus()).toMatchObject({ mode: 'three', pending: null });
+    expect(made.standard[0].disposed).toBe(1);
+    expect(made.kits.map((q) => q.disposed)).toEqual([0]);
+    expect(e.getStatus().warming).toBe(false);
+    // and the way back keeps the programs both use
+    expect(await e.setRenderMode('standard')).toEqual({ ok: true });
+    expect(made.standard).toHaveLength(2);
+    expect(made.kits.map((q) => q.disposed)).toEqual([0]);
+  });
+
   it('a mode that cannot run says why, and the old one keeps drawing', async () => {
     fake('raytrace', { reason: 'No backend' });
     const e = new E.Engine();

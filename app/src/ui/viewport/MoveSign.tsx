@@ -11,7 +11,7 @@ const HALF = 130;
 /** Above a piece: clear of the turning pin. */
 const ABOVE = 72;
 
-export function MoveSign({ width, height }: { width: () => number; height: () => number }) {
+export function MoveSign({ width, height, near }: { width: () => number; height: () => number; near?: { x: number; y: number } | null }) {
   const sign = useMoveSign((s) => s.sign);
   const project = useStore((s) => s.project);
   const selection = useStore((s) => s.selection);
@@ -25,7 +25,9 @@ export function MoveSign({ width, height }: { width: () => number; height: () =>
   const w = width(), h = height();
   const x = w > 2 * HALF ? Math.min(Math.max(mid, HALF), w - HALF) : w / 2;
   const above = top - ABOVE, below = bottom + 16;
-  const y = sign.touch ? (above >= 4 ? above : below) : below + 28 <= h ? below : above;
+  let y = sign.touch ? (above >= 4 ? above : below) : below + 28 <= h ? below : above;
+  // (the figure at the pointer, "99%", is read too: the sign goes under it, not beneath it)
+  if (near && y < near.y + 46 && y + 28 > near.y + 14 && Math.abs(near.x + 40 - x) < HALF) y = near.y + 50 <= h - 28 ? near.y + 50 : above;
   return (
     <div className={`vp-cost vp-cost-${sign.cost}`} style={{ left: x, top: y }} role="status" data-testid="move-sign">
       {signText(sign)}

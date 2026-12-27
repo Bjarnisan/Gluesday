@@ -18,8 +18,8 @@ const MAX_LEAF = 8;
 /** The WGSL traversal stack holds 48 entries; past this depth ranges are simply halved, which bounds the rest. */
 const SAH_DEPTH = 26;
 
-/** `verts`: 9 floats per triangle. */
-export function buildBvh(verts: Float32Array, count: number): Bvh {
+/** `verts`: 9 floats per triangle. `bare`: only the order is wanted (pack.ts: which of two faces at the very same height counts), the nodes stay empty. */
+export function buildBvh(verts: Float32Array, count: number, bare = false): Bvh {
   const order = new Uint32Array(count);
   const lo = new Float32Array(count * 3);
   const hi = new Float32Array(count * 3);
@@ -27,11 +27,11 @@ export function buildBvh(verts: Float32Array, count: number): Bvh {
     order[i] = i;
     for (let c = 0; c < 3; c++) {
       const a = verts[i * 9 + c], b = verts[i * 9 + 3 + c], d = verts[i * 9 + 6 + c];
-      lo[i * 3 + c] = Math.min(a, b, d);
-      hi[i * 3 + c] = Math.max(a, b, d);
+      lo[i * 3 + c] = a < b ? (a < d ? a : d) : b < d ? b : d;
+      hi[i * 3 + c] = a > b ? (a > d ? a : d) : b > d ? b : d;
     }
   }
-  const nodes = new ArrayBuffer(Math.max(1, count) * 64);
+  const nodes = new ArrayBuffer((bare ? 1 : Math.max(1, count)) * 64);
   const f = new Float32Array(nodes);
   const u = new Uint32Array(nodes);
   let nodeCount = 1;
@@ -74,38 +74,48 @@ export function buildBvh(verts: Float32Array, count: number): Bvh {
     const n = e - s;
     if (n <= LEAF) return -1;
     if (depth >= SAH_DEPTH) return n <= MAX_LEAF ? -1 : (s + e) >> 1;
-    cmin.fill(Infinity);
-    cmax.fill(-Infinity);
-    for (let i = s; i < e; i++) for (let c = 0; c < 3; c++) {
-      const x = cen(order[i], c);
-      if (x < cmin[c]) cmin[c] = x;
-      if (x > cmax[c]) cmax[c] = x;
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (let i = s; i < e; i++) {
+      const t = order[i], x = cen(t, 0), y = cen(t, 1), z = cen(t, 2);
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      if (z < z0) z0 = z;
+      if (z > z1) z1 = z;
     }
+    (cmin[0] = x0), (cmin[1] = y0), (cmin[2] = z0), (cmax[0] = x1), (cmax[1] = y1), (cmax[2] = z1);
     let best = Infinity, bestAxis = -1, bestBin = 0;
     for (let ax = 0; ax < 3; ax++) {
       const ext = cmax[ax] - cmin[ax];
       if (!(ext > 0)) continue;
       const k = (BINS * 0.99999) / ext;
       binN.fill(0);
-      for (let b = 0; b < BINS; b++) for (let c = 0; c < 3; c++) { binB[b * 6 + c] = Infinity; binB[b * 6 + 3 + c] = -Infinity; }
+      const from = cmin[ax];
       for (let i = s; i < e; i++) {
-        const t = order[i];
-        const b = Math.floor((cen(t, ax) - cmin[ax]) * k);
-        binN[b]++;
-        for (let c = 0; c < 3; c++) {
-          if (lo[t * 3 + c] < binB[b * 6 + c]) binB[b * 6 + c] = lo[t * 3 + c];
-          if (hi[t * 3 + c] > binB[b * 6 + 3 + c]) binB[b * 6 + 3 + c] = hi[t * 3 + c];
+        const q = order[i] * 3, b = Math.floor(((lo[q + ax] + hi[q + ax]) / 2 - from) * k), r = b * 6;
+        if (binN[b]++ === 0) {
+          (binB[r] = lo[q]), (binB[r + 1] = lo[q + 1]), (binB[r + 2] = lo[q + 2]), (binB[r + 3] = hi[q]), (binB[r + 4] = hi[q + 1]), (binB[r + 5] = hi[q + 2]);
+          continue;
         }
+        if (lo[q] < binB[r]) binB[r] = lo[q];
+        if (lo[q + 1] < binB[r + 1]) binB[r + 1] = lo[q + 1];
+        if (lo[q + 2] < binB[r + 2]) binB[r + 2] = lo[q + 2];
+        if (hi[q] > binB[r + 3]) binB[r + 3] = hi[q];
+        if (hi[q + 1] > binB[r + 4]) binB[r + 4] = hi[q + 1];
+        if (hi[q + 2] > binB[r + 5]) binB[r + 5] = hi[q + 2];
       }
       resetAcc();
-      let nr = 0;
-      for (let b = BINS - 1; b > 0; b--) { grow(b); nr += binN[b]; rightA[b] = nr ? area(acc) * nr : Infinity; }
+      let nr = 0, last = Infinity;
+      // (a bin with nothing in it changes nothing)
+      for (let b = BINS - 1; b > 0; b--) { if (binN[b]) { grow(b); nr += binN[b]; last = area(acc) * nr; } rightA[b] = last; }
       resetAcc();
       let nl = 0;
       for (let b = 0; b < BINS - 1; b++) {
+        if (!binN[b]) continue;
         grow(b);
         nl += binN[b];
-        if (!nl || nl === n) continue;
+        if (nl === n) continue;
         const cost = area(acc) * nl + rightA[b + 1];
         if (cost < best) { best = cost; bestAxis = ax; bestBin = b; }
       }
@@ -125,6 +135,7 @@ export function buildBvh(verts: Float32Array, count: number): Bvh {
   };
 
   const writeChild = (node: number, side: number, s: number, e: number, ref: number, leaf: boolean): void => {
+    if (bare) return;
     bounds(s, e, box);
     const o = node * 16 + side * 8;
     // an empty child is a point far away: no ray enters it
