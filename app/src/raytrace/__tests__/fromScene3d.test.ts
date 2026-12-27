@@ -102,9 +102,9 @@ describe('fromScene3D', () => {
 
   it('draws glitter glue squeezed since as a clear gel, wet or dry, and saved glue as before', async () => {
     const { engine } = await import('../../engine/Engine');
-    const gel = async (wet: boolean, gel1: boolean) => {
+    const gel = async (wet: boolean, gel1: boolean, v: 1 | 2 = 1) => {
       const p = createProject({ dpi: 100 });
-      p.layers = [{ ...createGlueLayer(p), id: 'g', seed: 5, glue: 'glitter-glue' as GlueTypeId, wet, strokes: [{ points: [[60, 100], [200, 100]] as Vec2[], widthMm: 4 }], ...(gel1 ? { laid: { v: 1 as const, skill: 0.5, gel: 1 as const } } : {}) }];
+      p.layers = [{ ...createGlueLayer(p), id: 'g', seed: 5, glue: 'glitter-glue' as GlueTypeId, wet, strokes: [{ points: [[60, 100], [200, 100]] as Vec2[], widthMm: 4 }], ...(gel1 ? { laid: { v: 1 as const, skill: 0.5, gel: v } } : {}) }];
       const scene = new SceneBuilder().build(engine.renderInput(p));
       const t = fromScene3D(scene, { ground: { color: [0.3, 0.3, 0.3] }, view: { x: 0, y: 0, width: 10, height: 10 }, seed: 1 });
       return t.materials.find((m) => m.gel)!;
@@ -112,6 +112,8 @@ describe('fromScene3D', () => {
     const [wetOld, wetNew, dryOld, dryNew] = [await gel(true, false), await gel(true, true), await gel(false, false), await gel(false, true)];
     expect([wetOld.gel!.clear, dryOld.gel!.clear]).toEqual([undefined, undefined]);
     expect([wetNew.gel!.clear, dryNew.gel!.clear]).toEqual([true, true]);
+    // (gel 2 has fewer flakes; gel 1 keeps all of them)
+    expect([dryNew.gel!.sparse, (await gel(false, true, 2)).gel!.sparse]).toEqual([undefined, true]);
     // (saved wet glue was milk: its colour is paler than dried; a clear gel keeps the flakes' colour)
     expect(wetOld.color).not.toEqual(dryOld.color);
     expect(wetNew.color).toEqual(dryNew.color);

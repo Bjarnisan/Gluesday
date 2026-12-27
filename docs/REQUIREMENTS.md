@@ -12239,9 +12239,11 @@ Carried by: UI-124.
 **GLU-173 · Glitter glue is a clear gel with flakes in it, wet or dry** - *Partly met* (not yet judged) · deduced
 
 - A squeezed line of glitter glue shows what it lies on between its flakes: on black card about a third of the line is dark. Wet glue is not milky.
-- Measured inside a line on black (brightness 0 to 255): videos of two real lines, tenth / half / nine tenths 44-66 / 106-135 / 214-227, share darker than half its nine tenths 0.38-0.50. Our photo before: dry 128 / 159 / 200, 0.04; wet 150 / 170 / 207, 0.04. After: dry 53 / 104 / 176, 0.36; wet 55 / 108 / 177, 0.34.
+- **Fewer flakes** (owner, 26 Dec 2026: "I think that's too much glitter"): new glue (`laid.gel: 2`) has flakes on about 40 % of the line, strewn softly unevenly (thin stretches of 1 to 3 mm, soft clusters, a little more on the flanks), about half of them lying flat and bright, in an almost colourless gel: the colour of the glitter gives it its hue, not its greyness. Standard, 3D paper, Ray traced and photos; wet and dry; Ray traced no longer draws new wet glue as solid paint. One number for how many (`GLITTER_GLUE.few`, three/render/markLook.ts) with one correction each for 3D paper and Ray traced and for photos. Glue with `gel: 1` and glue without the mark keep their look.
+- Share of the line that is flake (silver, gold and red on blue and black card; pixels unlike the same bead with no flakes in it): Standard 41 to 47 %, 3D paper 40 to 42 %, Ray traced 39 to 44 %, photo 47 to 51 %; wet within 3 points of dry. On white card the same measure reads lower (25 to 30 %), because a bright flake on white hardly differs. Gel where no flake is, against the bare card: on white 1 to 8 % darker for silver and gold, 7 to 15 % for red; on blue not darker, except red in photos (13 %); on black lighter, never darker.
+- Measured (before fewer flakes) inside a line on black (brightness 0 to 255): videos of two real lines, tenth / half / nine tenths 44-66 / 106-135 / 214-227, share darker than half its nine tenths 0.38-0.50. Our photo before: dry 128 / 159 / 200, 0.04; wet 150 / 170 / 207, 0.04. After: dry 53 / 104 / 176, 0.36; wet 55 / 108 / 177, 0.34.
 - In photos; wet glue also in Standard and 3D paper. Only smears squeezed from now on (`laid.gel`); saved cards keep their look, and so does glitter glue round a piece.
-- Weak: the brightest flakes are dimmer than the real ones; wet and dry look much alike; measured on frames of videos, not on sharp photos.
+- Weak: on white card in photos a silver line is light and thin-looking at whole-card size; the gel on blue card looks a little pale and on black a little grey in 3D paper and Ray traced; a red bead on white is darker than clear glue should be; no light gathered on the far side was added; glue does not gather more at the start and turns than elsewhere. The brightest flakes are dimmer than the real ones; wet and dry look much alike; measured on frames of videos, not on sharp photos.
 - Test: `project/__tests__/glueLaidFile.test.ts`, `raytrace/__tests__/fromScene3d.test.ts`.
 
 
@@ -12332,3 +12334,20 @@ Carried by: UI-124.
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.
 - Weak: opening still takes about 20 s, and dragging a piece shows about 3 frames a second.
 - Test: `build/__tests__/sameBits.test.ts`.
+**TAP-001 · In a photo, clear tape is found by its edge, not by a veil** - *Partly* · deduced
+
+- Photos only, so saved cards get it too (same shape, place and colour). The tape takes less blue and darkens the paper less, its milk is under half of what it was, its painted wrinkles lean less, it is less even (so it shines in patches) and it has a thin uneven edge line, also over a picture.
+- Weak: the painted wrinkles still read as straight raised rods and the bubbles as round bumps (they are painted in `glue/shaders.ts`); no sharp hard-edged patch of shine as on real tape.
+- Test: `raytrace/shape/__tests__/tapeReal.test.ts`; photos of one card before and after, day and lamp.
+
+**TAP-002 · In a photo, masking tape is paler, lets the print under it show and has soft buckles** - *Partly* · deduced
+
+- Weaker crepe, about a fifth of the light goes on to what is under it, its hue is pulled a little towards grey, slow soft buckles. Real tape on newsprint: about as light as the paper, barely warmer, about 30 % of the print's contrast shows (one photo, fairly unsure).
+- Weak: the crepe is still the same all over; no raised tent beside the step is added.
+- Test: photos of one card before and after.
+
+**TAP-003 · In a photo, duct tape is satin, not flat grey with ruled lines** - *Partly* · deduced
+
+- Its threads wander about 0.3 mm and its shine and tone come and go in broad soft patches; the outline does not move.
+- Weak: under the lamp it is still dull and regular compared with a real roll; only one or two real photos to go by.
+- Test: `raytrace/shape/__tests__/tapeReal.test.ts`.

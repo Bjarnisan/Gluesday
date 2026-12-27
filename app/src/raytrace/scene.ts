@@ -110,6 +110,8 @@ export interface RtMaterial {
     wet: boolean;
     /** A clear gel (GlueLayer.laid.gel): dark shows between the flakes. */
     clear?: boolean;
+    /** Gel 2: fewer flakes, in clusters. */
+    sparse?: boolean;
   };
   /** A dome is shaded with this many times its slope. */
   dome?: number;
