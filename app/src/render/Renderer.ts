@@ -269,6 +269,8 @@ export interface Frame {
   capFor?: string;
   /** How the strips of tape in `held` drape. */
   tents?: TentShelf;
+  /** A small frame: the part of the card that was drawn in it last. */
+  partAt?: string;
 }
 
 /** Draw counters (harness / gates: a capture-only edit must not re-render the scene). */
@@ -1085,13 +1087,15 @@ export class Renderer {
     if (!todo || (move && !todo.length)) return null;
     const unsteady = unsteadyBoxes(now).map((b): Box => [(b[0] - reg.cx0) * kx, (b[1] - reg.cy0) * kx, (b[2] - reg.cx0) * kx, (b[3] - reg.cy0) * kx]);
     if (unsteady.length && todo.some((t) => t.puts.some((put) => unsteady.some((b) => meets(b, put))))) return null;
-    this.dropUnder(f);
-    f.drawn = null;
+    // (what lies under the piece stays kept for the next picture that has to be drawn whole)
+    if (f.under && f.drawn && f.under.at <= sameBelow(f.drawn.layers, input.layers)) f.drawn = { ...f.drawn, layers: input.layers };
+    else (this.dropUnder(f), (f.drawn = null));
     // (by way of the frame the first strip is drawn in next: none is made for the move alone)
     if (move) this.moveIn(f, move.have, dx, dy, this.partFrame(todo[0].draw[2] - todo[0].draw[0], todo[0].draw[3] - todo[0].draw[1]));
     let info: SceneInfo | null = null;
     for (const { puts, draw: [x0, y0, x1, y1] } of todo) {
-      const w = x1 - x0, h = y1 - y0, part = this.partFrame(w, h);
+      const w = x1 - x0, h = y1 - y0, alike = todo.filter((t) => t.draw[2] - t.draw[0] === w && t.draw[3] - t.draw[1] === h).length;
+      const part = this.partFrame(w, h, `${reg.scale}|${reg.tileX + x0},${reg.tileY + y0}`, alike);
       const sub: Region = { ...reg, cx0: reg.cx0 + x0 / kx, cy0: reg.cy0 + y0 / ky, cx1: reg.cx0 + x1 / kx, cy1: reg.cy0 + y1 / ky, w, h, tileX: reg.tileX + x0, tileY: reg.tileY + y0, part: true };
       this.reaches = this.reachesInto(now.boxes, sub);
       tents.reading = true;
@@ -1100,10 +1104,12 @@ export class Renderer {
         if (rl.layer.id !== id) return true;
         return Math.max(0, (b[0] - reg.cx0) * kx - 4) >= x0 && Math.max(0, (b[1] - reg.cy0) * ky - 4) >= y0 && Math.min(reg.w, (b[2] - reg.cx0) * kx + 4) <= x1 && Math.min(reg.h, (b[3] - reg.cy0) * ky + 4) <= y1;
       });
+      // (in a drag the same part comes again and again: only the moved piece and what lies over it is drawn then)
+      this.keepIn = this.keepsParts() ? part : null;
       try {
         info = this.drawScene(input, sub, part);
       } finally {
-        this.reaches = null;
+        this.keepIn = this.reaches = null;
         tents.reading = false;
         tents.whole = () => true;
       }
@@ -1126,9 +1132,12 @@ export class Renderer {
     return (i) => meets(boxes[i], seen);
   }
 
-  private partFrame(w: number, h: number): Frame {
-    let f = this.partFrames.find((x) => x.w === w && x.h === h);
+  /** A small frame of this size: the one that had this part of the card last, if there is one. `alike`: so many of this size are drawn in turn. */
+  private partFrame(w: number, h: number, at = '', alike = 1): Frame {
+    const size = this.partFrames.filter((x) => x.w === w && x.h === h).sort((a, b) => a.used - b.used);
+    let f = size.find((x) => x.partAt === at) ?? (size.length < alike ? undefined : size[0]);
     if (!f) f = this.makeFrame(w, h);
+    if (at) f.partAt = at;
     for (const old of touchLru(this.partFrames, f, ++this.frameCounter, PARTS_KEPT)) this.disposeFrame(old);
     return f;
   }
@@ -2160,6 +2169,7 @@ export class Renderer {
       f.capKey = null;
       f.drawn = f.held = null;
     }
+    for (const f of this.partFrames) f.drawn = null;
     this.viewGlowCache = null;
     if (this.glowFrame) this.glowFrame.drawn = this.glowFrame.held = null;
     if (this.nativeStage) {

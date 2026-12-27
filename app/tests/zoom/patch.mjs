@@ -75,7 +75,7 @@ async function compare({ steps, seed, zoom, noise }) {
   /** Pictures that a pan left as they were: another drawing would be of another part of the card, and that is no matter of this gate. */
   let stayed = 0;
   const place = () => { const g = e.lastResult.region; return g ? `${g.tileX},${g.tileY},${g.w}x${g.h}@${g.scale}` : ''; };
-  const drawn = { whole: 0, part: 0, partPx: 0, wholePx: 0, inSight: 0 };
+  const drawn = { whole: 0, part: 0, partPx: 0, wholePx: 0, inSight: 0, over: 0 };
   /** Every part put into the picture that is shown, where one sees it. `aside`: that many pixels too far to the right (the control). */
   let aside = 0;
   const put = r.putIn;
@@ -85,6 +85,9 @@ async function compare({ steps, seed, zoom, noise }) {
   };
   const draw = r.drawScene;
   r.drawScene = function (input, reg, f) { drawn[reg.part ? 'part' : 'whole']++; drawn[reg.part ? 'partPx' : 'wholePx'] += reg.w * reg.h; return draw.apply(this, arguments); };
+  /** Parts for which only the moved piece and what lies over it was drawn. */
+  const back = r.restoreUnder;
+  r.restoreUnder = function (f) { if (r.partFrames.includes(f)) drawn.over++; return back.apply(this, arguments); };
   /** The same card drawn whole (then everything as it was, so that the row goes on with the mended picture). */
   const whole = () => {
     const f = frame(), keys = ['sceneKey', 'capKey', 'capFor', 'held', 'fresh', 'info', 'drawn', 'under'], had = Object.fromEntries(keys.map((k) => [k, f[k]]));
@@ -139,15 +142,17 @@ async function compare({ steps, seed, zoom, noise }) {
       e.frame();
       only = L.find((l) => l.transform.x === x && l.transform.y === y).id;
     }
-    await edit('move');
+    await edit(more++ % 2 ? 'drag' : 'move');
     only = null;
   };
-  let only = null;
+  let only = null, more = 0;
   const edit = async (what) => {
     const u = st().ui, inView = (l) => { const x = l.transform.x * zoom + u.panX, y = l.transform.y * zoom + u.panY; return x > 0 && y > 0 && x < e.canvas.clientWidth && y < e.canvas.clientHeight; };
     const all = st().project.layers.filter((l) => l.transform && !['glue', 'glitter'].includes(l.kind)), L = all.some(inView) ? all.filter(inView) : all, l = all.find((x) => x.id === only) ?? L[Math.floor(rnd() * L.length)];
     const shift = (d) => { d.transform = { ...d.transform, x: d.transform.x + 90 * (rnd() - 0.5), y: d.transform.y + 90 * (rnd() - 0.5), rotation: d.transform.rotation + 0.3 * (rnd() - 0.5) }; };
     if (what === 'move') st().updateLayer(l.id, shift);
+    // (one piece, step by step, as a hand drags it: from the third step on what lies under it is not drawn again)
+    else if (what === 'drag') for (let i = 0; i < 5; i++) { st().updateLayer(l.id, (d) => { d.transform = { ...d.transform, x: d.transform.x + 5, y: d.transform.y + 3 }; }); e.frame(); }
     else if (what === 'fade') st().updateLayer(l.id, (d) => { d.opacity = 0.4 + 0.6 * rnd(); });
     else if (what === 'colour') { const q = L.find((x) => x.kind === 'shape') ?? l; st().updateLayer(q.id, (d) => { if (d.kind === 'shape') d.fill = { kind: 'color', color: ['#2a4d8f', '#c9a227', '#7a3b8f'][Math.floor(rnd() * 3)] }; }); }
     else if (what === 'add') st().addLayer({ ...F.createShapeLayer(st().project, 'star', '#b3202a'), id: `n${seed}_${rows.length}_${Math.floor(rnd() * 1e6)}`, seed: 77, transform: { x: W * (0.25 + 0.4 * rnd()), y: H * (0.25 + 0.3 * rnd()), rotation: rnd(), scale: 0.6, flipX: false } });
@@ -158,7 +163,7 @@ async function compare({ steps, seed, zoom, noise }) {
     else if (what === 'pan') { const u = st().ui; st().setUi({ panX: u.panX + 260 * (rnd() - 0.5), panY: u.panY + 260 * (rnd() - 0.5) }); }
     await settled();
   };
-  const row = ['move', 'move', 'undo', 'fade', 'add', 'pan', 'move', 'colour', 'undo', 'delete', 'undo', 'redo', 'pan', 'order', 'move', 'undo', 'undo', 'pan'];
+  const row = ['move', 'drag', 'undo', 'fade', 'add', 'pan', 'move', 'colour', 'undo', 'delete', 'undo', 'redo', 'pan', 'order', 'move', 'undo', 'undo', 'pan'];
   for (let i = 0; i < steps; i++) {
     await edit(row[i % row.length]);
     check(`${i} ${row[i % row.length]}`);
@@ -177,6 +182,7 @@ async function compare({ steps, seed, zoom, noise }) {
   // (only a move that puts a part where one sees it can show anything)
   for (let i = 0, tries = 0; i < 24 && tries < 6 && !seenBad; i++) { const had = drawn.inSight; await moveInSight(); e.frame(); if (drawn.inSight === had) continue; tries++; const at0 = place(), mine = shot(), full = whole(); seenBad = whole.place === at0 && apart(mine[2], full[2])[1] > 1; }
   delete r.putIn;
+  delete r.restoreUnder;
   delete r.drawScene;
   r.invalidate();
   gl.deleteFramebuffer(fbo);
