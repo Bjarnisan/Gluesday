@@ -12332,3 +12332,9 @@ Carried by: UI-124.
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.
 - Weak: opening still takes about 20 s, and dragging a piece shows about 3 frames a second.
 - Test: `build/__tests__/sameBits.test.ts`.
+
+**NFR-NEW-1 - While a piece is in the hand nothing under hot glue is pressed anew** - *Partly met* (owner: "It needs to be smooth and quick to work on the card") - stated
+
+- The hot glue stays as it was until the piece is let go. A saved card opens with its slow shapes worked out side by side, and much faster the next time.
+- Weak: not yet counted or timed on a card covered in glue.
+- Test: `glue/hotSim/__tests__/kept.test.ts`, `settle.test.ts`.

@@ -63,3 +63,19 @@ case below takes 2 times for the part named and nothing for the rest.
 
 **No full rewrite, and no Rust for cutting or tearing.** The largest waits were our own wasteful loops, not the
 language. If the hot glue is still too slow on the laptop after this, try WebAssembly there first, on one function.
+
+## Round after: a piece in the hand, and opening (27 Dec 2026)
+
+Changed: while a hand holds something, hot glue stays as it was (no new map and no press job; one already running goes
+on) and is made anew at release. It does not travel with the piece, also not where it ran over the edge. Slow shapes are
+worked out in up to four workers (two cores left free) and kept on the computer between openings (192 MB at most,
+`hotSim/kept.ts`). Nothing is painted that is then thrown away, and more maps are kept.
+
+| Busy card | Before | After |
+|---|---|---|
+| Open a saved card until all is right, first time | 18.7 s | 14.5 s |
+| The same card opened again | 18.7 s | 4.7 s |
+| Drag a piece: time between pictures, time until right after release | 0.33 s, 14 s on the page thread | not measured yet |
+
+One run of each, on a busy desktop, before the last two changes to the kept maps. The opened pictures are the same
+pixel for pixel. Not measured: the time until one can work, and freezes after a click.
