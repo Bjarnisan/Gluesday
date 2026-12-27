@@ -23,6 +23,8 @@ import type { RasterSpec } from '../../model/captureLayout';
 import { screenLookFor } from '../../render/capture/screenLook';
 import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../../render/Renderer';
 import { SceneBuilder, hexLinear, type Scene3D } from '../scene3d';
+import { CalmSwell, paintSwell, type PaintSwell } from '../../spill/paintRelief';
+import type { Project } from '../../model/types';
 import { SampledLights, sample2, type Bounds2, MOVING_SKY } from './lighting';
 import { EdgeRing, facesOf, type RingLight } from './ring';
 import { SheetSet } from './sheets';
@@ -125,6 +127,9 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   private three: THREE.WebGLRenderer;
   private freeThree: () => void;
   private builder = new SceneBuilder();
+  /** The waves of wet paint: the view waits for the brush to rest, a file takes the newest (spill/paintRelief.ts). */
+  private calm = new CalmSwell();
+  private filing = false;
   private lights = new SampledLights();
   private sheets = new SheetSet(this.lights.u);
   private holeShade = new HoleShade();
@@ -182,7 +187,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.world.add(this.work.group);
     this.world.add(this.desk.group);
     this.decals = new DecalPainter(this.kit, this.glue);
-    this.flats = new FlatPainter(this.kit, (input, reg) => this.standardScene(input, reg), (f) => this.disposeFrame(f), () => !!this.pieceWait());
+    this.flats = new FlatPainter(this.kit, (input, reg) => this.standardScene(input, reg), (f) => this.disposeFrame(f), () => !!super.pieceWait());
     const mat = new THREE.ShaderMaterial({
       uniforms: { t: { value: null }, a: { value: 1 } },
       vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
@@ -282,7 +287,16 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     return false;
   }
   protected override sceneKey(input: RenderInput, scale: number): unknown[] {
-    return [...super.sceneKey(input, scale), this.pose?.key];
+    return [...super.sceneKey(input, scale), this.pose?.key, this.swellOf(input.project)?.key];
+  }
+
+  private swellOf(project: Project): PaintSwell | null {
+    return this.filing ? paintSwell(project) : this.calm.of(project);
+  }
+
+  /** (the engine draws again when this resolves) */
+  override pieceWait(): Promise<void> | null {
+    return super.pieceWait() ?? this.calm.wait;
   }
 
   /** The scene, its painted films as sharp as `pxPerMm` asks for, and the light on it. */
@@ -293,11 +307,13 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const old = this.scene;
     const { pose } = this;
     const key = super.sceneKey(input, 0);
+    const swell = this.swellOf(input.project);
+    key.push(swell?.key);
     // (a crumpled card that stands open: its leaves meet at a straight fold)
     if (pose && input.project.crease) input = { ...input, project: straightEdge(input.project) };
     if (input.project.crease) key.push(!!pose);
     const same = !!old && old.key.length === key.length && key.every((v, i) => v === old.key[i]);
-    const built = same ? old.built : this.builder.build(input, { light });
+    const built = same ? old.built : this.builder.build(input, { light, swell });
     const scene = same && old.pose === pose?.key ? old.scene : pose ? pose.apply(built, input, light) : built;
     const drawn = pose?.layers?.length ? { ...input, layers: [...input.layers, ...pose.layers] } : input;
     const env = light.rig!.envOn > 0.5 && this.envFrame ? { tex: this.envFrame.tex, floor: this.envFrame.floor, m: light.rig!.envM } : undefined;
@@ -515,9 +531,11 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const keep = this.want;
     const pending = this.pending;
     this.want = { passes: PASSES[quality], spread: false };
+    this.filing = true;
     try {
       return super.renderToPixels(input, scale);
     } finally {
+      this.filing = false;
       this.want = keep;
       this.pending = pending;
       // (export tiles are big: free their targets at once)
@@ -559,6 +577,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const pending = this.pending;
     this.want = { passes: PASSES[quality], spread: false };
     this.freeTilted();
+    this.filing = true;
     try {
       const mm = (25.4 * Math.min(input.project.canvas.widthPx, input.project.canvas.heightPx)) / input.project.canvas.dpi;
       const { frame } = this.photograph(input, this.drawTilted(input, shot, pw, ph, shot.aspect, Math.min(24, Math.max(12, Math.min(pw, ph) / mm))));
@@ -570,6 +589,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       if (look.kind > 0 && resolveCapture(input.project.finish).mode === 'vhs') this.lookPixels(data, pw, ph, look, most);
       return { width: pw, height: ph, data };
     } finally {
+      this.filing = false;
       this.want = keep;
       this.pending = pending;
       this.freeTilted();

@@ -135,11 +135,66 @@ function smooth(src: Float32Array, w: number, i0: number, i1: number, j0: number
 let last: { key: unknown[]; swell: PaintSwell | null } | null = null;
 let made = 0;
 
+const same = (a: unknown[], b: unknown[]): boolean => a.length === b.length && a.every((v, i) => v === b[i]);
+const keyOf = (p: Project): unknown[] => [p.id, p.canvas, ...paintKey(p)];
+
+/** How long the paint is left alone before the view works the waves out anew, ms. */
+export const CALM_MS = 600;
+
+/**
+ * The waves as a view that somebody paints in shows them: working them out and bending the sheets anew would hold back every
+ * stroke, so the view keeps the waves it has until the paint has been left alone for a moment. A file never takes these: it asks
+ * paintSwell, which is always up to date.
+ */
+export class CalmSwell {
+  private card: string | null = null;
+  private shown: PaintSwell | null = null;
+  private seen: unknown[] = [];
+  private due = false;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  /** Resolves when newer waves than the ones shown are to be had; null while there is nothing to wait for. */
+  wait: Promise<void> | null = null;
+
+  of(p: Project): PaintSwell | null {
+    if (!hasWetPaint(p)) {
+      this.take(p, null, []);
+      return null;
+    }
+    const key = keyOf(p);
+    // (a card just opened, or the paint has been still long enough)
+    if (this.card !== p.id || (same(key, this.seen) && this.due)) this.take(p, paintSwell(p), key);
+    else if (!same(key, this.seen)) {
+      // (one promise for one wait, however many strokes come in it)
+      if (!this.wait || this.due) this.wait = new Promise<void>((res) => (this.wake = res));
+      this.seen = key;
+      this.due = false;
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => {
+        this.due = true;
+        this.wake();
+      }, CALM_MS);
+    }
+    return this.shown;
+  }
+
+  private wake: () => void = () => {};
+
+  private take(p: Project, swell: PaintSwell | null, key: unknown[]): void {
+    clearTimeout(this.timer);
+    this.card = p.id;
+    this.shown = swell;
+    this.seen = key;
+    this.due = true;
+    this.wake();
+    this.wait = null;
+  }
+}
+
 /** The waves of the wet paint on the card, or null: nothing waves. Cached: the same card gives the same object. */
 export function paintSwell(p: Project): PaintSwell | null {
   if (!hasWetPaint(p)) return null;
-  const key: unknown[] = [p.id, p.canvas, ...paintKey(p)];
-  if (last && last.key.length === key.length && last.key.every((v, i) => v === key[i])) return last.swell;
+  const key = keyOf(p);
+  if (last && same(last.key, key)) return last.swell;
   const k = pxPerMm(p.canvas.dpi);
   const w = Math.max(8, Math.round((p.canvas.widthPx / k) * PAINT_PX_PER_MM)), h = Math.max(8, Math.round((p.canvas.heightPx / k) * PAINT_PX_PER_MM));
   const lines = wettings(p);

@@ -412,6 +412,8 @@ export interface SceneOptions {
   photo?: PhotoShape;
   /** The card itself dead flat: for whoever bends it afterwards (the folded card, the pop-up). */
   flat?: boolean;
+  /** The waves of the wet paint to show, when they are not the card's newest (spill/paintRelief.ts CalmSwell). */
+  swell?: PaintSwell | null;
   /** ... that is a page with a crease or pucker on either side of its board (ui/pages/card3d/dents.ts): `near` in page mm, y up. */
   dented?: { key: string; near(x: number, y: number): boolean };
 }
@@ -524,7 +526,7 @@ export class SceneBuilder {
     this.lies = sheet?.key ?? '';
     const bent0 = lies?.z ?? (sheet ? this.bendOf(sheet) : () => 0);
     // (thin paper under wet brush paint waves: the card's own waves are part of its shape, a piece's come on top in layDown)
-    const swell = (this.swell = opts.flat ? null : paintSwell(project)), own0 = swell?.card;
+    const swell = (this.swell = opts.flat ? null : opts.swell !== undefined ? opts.swell : paintSwell(project)), own0 = swell?.card;
     const flat = own0 ? (x: number, y: number) => bent0(x, y) + own0(x, -y) : bent0, lain = kept ? (x: number, y: number) => flat(x, y) + kept.slow!(x, y) : flat;
     // (a wrinkled card's corners stand up a little; everything on it goes with them)
     const wrinkled = !crease && !opts.flat ? this.cardFolds(project, W, H, 0) : undefined, lift = wrinkled && cornerLift(wrinkled, W, H);

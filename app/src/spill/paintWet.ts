@@ -1,8 +1,8 @@
 /**
  * Where wet brush paint lies, for the waves it leaves in thin paper (PAP-NEW-1: spill/paintRelief.ts makes them).
- * Only paint drawn from now on (poster strokes with edge 3, build/marks/media.ts paintFlat): felt pen and crayon do not wet
- * a sheet enough, and older strokes keep their look. How much the sheet waves goes by the paper under the paint (thin paper that
- * cockles, hardly card) and by the hand that painted (next to nothing at God-like).
+ * Only strokes of the drawing that carry the mark `wave` (build/drawing.ts: paint painted from now on): felt pen and crayon do
+ * not wet a sheet enough, and saved paint keeps its look, flat. How much the sheet waves goes by the paper under the paint (thin
+ * paper that cockles, hardly card) and by the hand that painted (next to nothing at God-like).
  */
 import { resolveLook } from '../model/look';
 import { getPaperType } from '../model/papers';
@@ -17,11 +17,11 @@ import type { ID, Layer, Project } from '../model/types';
 export interface Wetting {
   pts: [number, number, number][];
   half: number;
-  /** The layer the paint lies on; absent = the card itself. */
+  /** The piece the paint lies on; absent = the card itself. */
   on?: ID;
   /** The way that sheet's fibres run on the card, radians from the card's x axis. */
   grain: number;
-  /** That sheet's outline on the card (canvas px, flat x, y); absent = the card. */
+  /** That piece's outline on the card (canvas px, flat x, y); absent = the card. */
   rings?: number[][];
 }
 
@@ -64,8 +64,7 @@ const inside = (rings: number[][], x: number, y: number): boolean => {
   return in_;
 };
 
-const paints = (l: Layer): boolean =>
-  (l.kind === 'text' && !!l.written?.strokes?.some((s) => s.t === 'poster' && s.e === 3)) || !!l.look.paper?.marks?.strokes.some((s) => s.tool === 'poster' && s.edge === 3);
+const paints = (l: Layer): boolean => l.kind === 'text' && !!l.written?.strokes?.some((s) => s.t === 'poster' && s.wave === 1);
 
 /** Whether anything on the card was painted so that its sheet may wave (cheap: asked before anything is worked out). */
 export const hasWetPaint = (p: Project): boolean => p.layers.some(paints);
@@ -94,19 +93,14 @@ export function wettings(p: Project): Wetting[] {
     return v;
   };
   const out: Wetting[] = [];
-  /** points: [x, y] in mm of the layer's own frame */
-  const line = (points: number[][], widthMm: number, skill: number, layer: Layer, hosts: { layer: Layer; m: number[]; rings: number[][] }[], own: boolean): void => {
+  /** points: [x, y] in mm of the drawing's own frame */
+  const line = (points: number[][], widthMm: number, skill: number, layer: Layer, hosts: { layer: Layer; m: number[]; rings: number[][] }[]): void => {
     const flood = handFloods(skill), here = ontoCard(layer), ons = hosts.map((h) => ontoCard(h.layer));
     const half = (widthMm / 2) * k * layerScaleXY(layer.transform)[0];
     // (a long straight step of a mouse line is walked: the paint lies all along it)
     const step = Math.max(1, widthMm / 2);
     let run: Wetting | undefined;
     const outline = (i: number): number[][] => hosts[i].rings.map((r) => Array.from({ length: r.length / 2 }, (_, j) => here(r[2 * j] * k, r[2 * j + 1] * k)).flat());
-    const ownOutline = (): number[][] => {
-      const size = layer as { width?: number; height?: number };
-      const w = (size.width ?? p.canvas.widthPx) / 2, h = (size.height ?? p.canvas.heightPx) / 2;
-      return [[here(-w, -h), here(w, -h), here(w, h), here(-w, h)].flat()];
-    };
     const put = (mx: number, my: number): void => {
       const i = hosts.findIndex((h) => inside(h.rings, mx, my));
       const lx = mx * k, ly = my * k;
@@ -118,13 +112,12 @@ export function wettings(p: Project): Wetting[] {
         on = hosts[i].layer.id;
       } else {
         at = here(lx, ly);
-        amount = own ? takesOn(layer) : card;
-        on = own ? layer.id : undefined;
+        amount = card;
       }
       amount *= flood;
       if (amount < NONE) return void (run = undefined);
       if (!run || run.on !== on)
-        out.push((run = { pts: [], half, on, grain: grainOn(p, on === undefined ? undefined : byId.get(on)), rings: i >= 0 ? outline(i) : own ? ownOutline() : undefined }));
+        out.push((run = { pts: [], half, on, grain: grainOn(p, on === undefined ? undefined : byId.get(on)), rings: i >= 0 ? outline(i) : undefined }));
       run.pts.push([at[0], at[1], amount]);
     };
     points.forEach(([x, y], n) => {
@@ -134,18 +127,16 @@ export function wettings(p: Project): Wetting[] {
     });
   };
   for (const l of p.layers) {
-    if (!paints(l) || !groups.visible(l)) continue;
-    if (l.kind === 'text' && l.written?.strokes)
-      for (const s of l.written.strokes) {
-        if (s.t !== 'poster' || s.e !== 3) continue;
-        const u = unpackStroke(s);
-        const hosts = (s.on ?? []).flatMap((h) => {
-          const host = byId.get(h.id);
-          return host && groups.visible(host) ? [{ layer: host, m: h.m, rings: h.r.map((r) => r.map((v) => v / 10)) }] : [];
-        });
-        line(u.points, u.widthMm, s.k / 100, l, hosts, false);
-      }
-    for (const m of l.look.paper?.marks?.strokes ?? []) if (m.tool === 'poster' && m.edge === 3) line(m.points, m.widthMm, m.skill ?? 0.5, l, [], true);
+    if (l.kind !== 'text' || !paints(l) || !groups.visible(l)) continue;
+    for (const s of l.written!.strokes!) {
+      if (s.t !== 'poster' || s.wave !== 1) continue;
+      const u = unpackStroke(s);
+      const hosts = (s.on ?? []).flatMap((h) => {
+        const host = byId.get(h.id);
+        return host && groups.visible(host) ? [{ layer: host, m: h.m, rings: h.r.map((r) => r.map((v) => v / 10)) }] : [];
+      });
+      line(u.points, u.widthMm, s.k / 100, l, hosts);
+    }
   }
   return out;
 }
