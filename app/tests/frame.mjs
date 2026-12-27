@@ -88,10 +88,13 @@ check('another remembered choice: not shown', !(await p.evaluate(() => window.__
 
 // a card that is somebody's own is never kept
 await p.evaluate((k) => localStorage.removeItem(k), KEY);
-await p.goto(BASE + '/?demo');
+await p.goto(BASE);
 await real(p);
+await p.evaluate(() => document.querySelector('.vp-empty-actions button:last-of-type').click()); // (as a program would: no press that counts as a hand)
+await p.waitForFunction(() => /layers \([1-9]/i.test(document.querySelector('.rightpanel').textContent), null, { timeout: 60000 });
+const early = await kept(p);
 await p.waitForTimeout(12000);
-check('an example card is not kept', !(await kept(p)));
+check('an example card is not kept', !early && !(await kept(p)));
 await p.goto(BASE);
 await real(p);
 await p.keyboard.press('v');
@@ -105,8 +108,10 @@ await p.evaluate(([k, name]) => {
   localStorage.setItem('gluesday.recentTest', JSON.stringify([{ name, path: `${name}.gluesday` }]));
 }, [KEY, NAME]);
 // (an unsaved card of that name: the next start says "Unsaved work found!" with its name)
-await p.goto(BASE + '/?demo');
+await p.goto(BASE);
 await real(p);
+await p.getByRole('button', { name: 'Christmas example' }).click();
+await p.waitForFunction(() => /layers \([1-9]/i.test(document.querySelector('.rightpanel').textContent), null, { timeout: 60000 });
 await p.waitForTimeout(3000);
 const field = p.locator('.menubar').getByText(/christmas|card/i).first();
 await field.click().catch(() => {});
@@ -119,6 +124,7 @@ await p.goto(BASE);
 await real(p);
 await p.waitForFunction((k) => localStorage.getItem(k), KEY, { timeout: 30000 }).catch(() => {});
 const mine = await kept(p);
+check('(the next start speaks of that unsaved card)', await p.evaluate((n) => document.body.textContent.includes(n), NAME));
 check('no name of a card or file in it', !!mine && !mine.includes(NAME) && !/\.gluesday"|\.xmascard/i.test(mine) && !/Christmas (example|card)</.test(JSON.parse(mine).html));
 if (mine) console.log(`     what can be read in it: ${await p.evaluate((k) => {
   const d = new DOMParser().parseFromString(JSON.parse(localStorage.getItem(k)).html, 'text/html');
@@ -146,6 +152,33 @@ await p.goto(BASE);
 await real(p);
 check('the untouched one is still shown after that', await p.evaluate(() => window.__seen));
 
+// a tab pressed before the card has been drawn opens at once; the closed ones are made only after the picture
+// (a browser of its own: this one has the shaders in memory by now, and the picture would be first)
+{
+  const b2 = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=d3d11-warp', '--ignore-gpu-blocklist'] });
+  const q = await b2.newPage({ viewport: { width: 1440, height: 900 } });
+  await q.goto(BASE + '/api/projects');
+  await q.evaluate(() => localStorage.setItem('gluesday.startView', 'full'));
+  await q.goto(BASE);
+  await real(q);
+  await q.waitForTimeout(2500);
+  const look = () => q.evaluate(() => ({ parts: document.querySelector('.rp-body').children.length, drawn: !document.querySelector('.viewport-canvas').hasAttribute('data-blank') }));
+  const early = await look();
+  const took = await q.evaluate(async () => {
+    const tab = [...document.querySelectorAll('.rightpanel [role="tab"]')].find((e) => /style/i.test(e.textContent)), t = performance.now();
+    tab.click();
+    while (!(document.querySelector('.rp-body').dataset.tab === 'style' && document.querySelector('.rp-body').innerText.length > 80)) { if (performance.now() - t > 5000) return -1; await new Promise((r) => requestAnimationFrame(r)); }
+    return Math.round(performance.now() - t);
+  });
+  const then = await look();
+  check('2.5 s after the start the closed tabs are not made yet', !early.drawn && early.parts <= 3, `${early.parts} parts, card drawn: ${early.drawn}`);
+  check('a tab pressed before the first picture opens at once', took >= 0 && took < 1500 && !then.drawn, `${took} ms`);
+  await q.waitForFunction(() => !document.querySelector('.viewport-canvas').hasAttribute('data-blank'), null, { timeout: 90000 }).catch(() => {});
+  await q.waitForTimeout(6000);
+  const last = await look();
+  check('the other tabs are made after the picture', last.drawn && last.parts >= early.parts + 5, `${last.parts} parts`);
+  await b2.close();
+}
 // no room left: the cards come first
 await p.evaluate(([k]) => {
   localStorage.setItem(k, '{"build":"old"}'); // (one that has to grow)

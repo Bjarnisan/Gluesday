@@ -6,6 +6,7 @@
 import { Activity, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { nextToWarm, registerSwap, swapDirection, type SwapClock } from '../kit/tabSwap';
+import { engine } from '../../engine/Engine';
 import { useStore } from '../../state/store';
 import { PaperSheet, Tabs } from '../kit';
 import { useUiTheme } from '../theme/useUiTheme';
@@ -102,8 +103,8 @@ function Splitter(props: { listH: number | null; onChange: (h: number | null) =>
   );
 }
 
-/** The closed panes are made this long after the start. */
-const WARM_AFTER_MS = 3000;
+/** The closed panes are made in idle time once the card has been drawn; without a picture (no graphics) after this long. */
+const WARM_AT_LAST_MS = 30_000;
 
 export function RightPanel() {
   const theme = useUiTheme();
@@ -158,8 +159,19 @@ export function RightPanel() {
       schedule();
     };
     // not during the start itself: five panes with a layout each took 0.3 s of its first second (a pane opened before that is made at the click)
-    const first = window.setTimeout(schedule, WARM_AFTER_MS);
+    let begun = false;
+    const begin = () => {
+      if (begun) return;
+      begun = true;
+      stopListening();
+      window.clearTimeout(first);
+      schedule();
+    };
+    const stopListening = engine.onFrame(() => void (!engine.getStatus().warming && begin()));
+    const first = window.setTimeout(begin, WARM_AT_LAST_MS);
     return () => {
+      begun = true;
+      stopListening();
       window.clearTimeout(first);
       if (w.cancelIdleCallback && w.requestIdleCallback) w.cancelIdleCallback(h);
       else window.clearTimeout(h);
