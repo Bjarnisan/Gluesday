@@ -128,7 +128,7 @@ const KEY_INPUT_MS = 500;
 const PAST_BUILD_BYTES = 256e6;
 /** [RV5] Quiet time (ms) after the last frame before the renderer's settled-frame stage runs (Renderer.settle). */
 const SETTLE_MS = 150;
-/** And so long after that a picture that was mended near tape or glue is drawn whole (Renderer.loose): not between two moves of a hand. */
+/** A picture that was mended near tape or glue is drawn whole (Renderer.loose) once the hand has done nothing for so long. */
 const REST_MS = 600;
 /** Texels of pieces new to the screen that one frame takes (Engine.bringIn); about 30 ms of work. */
 const BRING_IN_TEXELS = 300_000;
@@ -612,6 +612,7 @@ export class Engine {
       sync();
     };
     const up = (e: PointerEvent) => {
+      this.lastInputAt = performance.now();
       this.pointersDown.delete(e.pointerId);
       sync();
     };
@@ -635,7 +636,9 @@ export class Engine {
       lastKey = -Infinity;
       sync();
     };
+    const wheel = () => void (this.lastInputAt = performance.now());
     const opts = { capture: true, passive: true } as const;
+    window.addEventListener('wheel', wheel, opts);
     window.addEventListener('pointerdown', down, opts);
     window.addEventListener('pointerup', up, opts);
     window.addEventListener('pointercancel', up, opts);
@@ -647,6 +650,7 @@ export class Engine {
     doc?.addEventListener?.('visibilitychange', seen);
     this.unlistenPointers = () => {
       doc?.removeEventListener?.('visibilitychange', seen);
+      window.removeEventListener('wheel', wheel, opts);
       window.removeEventListener('pointerdown', down, opts);
       window.removeEventListener('pointerup', up, opts);
       window.removeEventListener('pointercancel', up, opts);
@@ -1405,14 +1409,20 @@ export class Engine {
       // [W2] a draft view frame (a zoom glide step) is re-rendered at S exactly once the zoom has rested
       const draftView = this.lastResult?.mode === 'view' && !!this.lastResult.draft;
       if (this.renderer.settle() || draftView) this.requestRender();
-      else if (this.renderer.loose?.())
-        this.settleTimer = setTimeout(() => {
-          this.settleTimer = 0;
-          if (this.interacting || !this.renderer) return;
-          this.renderer.exactAgain?.();
-          this.requestRender();
-        }, REST_MS);
+      else if (this.renderer.loose?.()) this.scheduleRest(REST_MS);
     }, SETTLE_MS);
+  }
+
+  /** One whole drawing for all that was moved before it. A hand that is at it goes first: then it waits again (every new frame starts the wait anew). */
+  private scheduleRest(ms: number): void {
+    this.settleTimer = setTimeout(() => {
+      this.settleTimer = 0;
+      if (!this.renderer?.loose?.()) return;
+      const left = this.pointersDown.size || this.interacting || this.raf ? REST_MS : this.lastInputAt + REST_MS - performance.now();
+      if (left > 0) return this.scheduleRest(left);
+      this.renderer.exactAgain?.();
+      this.requestRender();
+    }, ms);
   }
 
   /**

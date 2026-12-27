@@ -1039,6 +1039,8 @@ export class Renderer {
   }
 
   // ---- only what changed (render/influence.ts)
+  /** The small picture that the lens glow close up is made of was mended near tape or glue (Frame.loose; its frame may be gone by then). */
+  private glowLoose = false;
   /** The small frames that parts are drawn in. */
   private partFrames: Frame[] = [];
   /** While a scene on screen is drawn: where the drape of its tape is kept. */
@@ -1130,11 +1132,15 @@ export class Renderer {
 
   /** Is there a picture that was mended near tape or glue? Then it is drawn whole once the hand rests (Engine.scheduleSettle). */
   loose(): boolean {
-    return !Renderer.debugFlags.noRest && [...this.frames, ...(this.viewFrame ? [this.viewFrame] : [])].some((f) => f.loose);
+    return !Renderer.debugFlags.noRest && (this.glowLoose || [...this.frames, ...(this.viewFrame ? [this.viewFrame] : [])].some((f) => f.loose));
   }
   /** The next frame draws such a picture whole. */
   exactAgain(): void {
-    for (const f of [...this.frames, ...(this.viewFrame ? [this.viewFrame] : [])]) if (f.loose) f.sceneKey = f.held = null;
+    for (const f of [...this.frames, ...(this.viewFrame ? [this.viewFrame] : [])]) if (f.loose) (f.sceneKey = f.held = null), (f.loose = false);
+    if (!this.glowLoose) return;
+    this.glowLoose = false;
+    this.viewGlowCache = null;
+    if (this.glowFrame) this.glowFrame.held = null;
   }
 
   /** The strips of tape that have to be drawn from end to end: how they drape is not known. */
@@ -1778,6 +1784,7 @@ export class Renderer {
         return (this.glowKept ??= this.kit.target(w, h, [this.floatTargets ? { internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT } : { internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE }]));
       });
       this.noteMemory();
+      this.glowLoose = !!this.glowFrame?.loose;
       // (kept for the next change, while there is room)
       if (this.gpuAccounting().steadyBytes <= UNDER_MAX_BYTES) this.restUnder();
       else if (this.glowFrame) this.glowFrame = (this.disposeFrame(this.glowFrame), null);
