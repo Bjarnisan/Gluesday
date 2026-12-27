@@ -1,0 +1,44 @@
+.rt-page {
+  box-sizing: border-box;
+  max-width: 760px;
+  height: 100vh;
+  margin: 0 auto;
+  padding: 28px 24px;
+  overflow: auto;
+  color: var(--ui-ink);
+  background: var(--ui-panel);
+  font-family: var(--ui-font);
+  font-size: 17px;
+  line-height: 1.4;
+}
+.rt-page h1 {
+  margin: 0 0 8px;
+  font-family: var(--ui-font-title);
+  font-size: 30px;
+}
+.rt-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 14px 0;
+}
+.rt-error {
+  color: var(--ic-red, #9b1c1c);
+}
+.rt-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rt-lines li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 8px 0;
+}
+.rt-lines canvas {
+  flex: none;
+  width: 84px;
+  height: 84px;
+  object-fit: contain;
+}
