@@ -33,6 +33,7 @@ import { NEEDS, only, type Need } from './photo/needs';
 import { PHOTO_CAMERA, PHOTO_LAMP, PHOTO_SHADES, PHOTO_SKY, PHOTO_WGSL, SLOPE_WGSL, WIDE_FIT } from './photo/wgsl';
 import type { Quality } from './quality';
 import { searchWgsl, type Way } from './search';
+import { WALKS_BINDING, WALKS_TAKE } from './walks';
 import { SURFACE_WGSL } from './surface';
 
 export const MATERIAL_FLOATS = 72;
@@ -64,6 +65,23 @@ const FADES = `if (b == 0u && P.tilted > 0.5 && p.z < 1.0) {
         let f = smoothstep(${FADE_MM[0].toFixed(1)}, ${FADE_MM[1].toFixed(1)}, length(p.xy - P.eye.xy + P.camFwd.xy * (P.eye.z / P.camFwd.z))) * (1.0 - smoothstep(0.93, 0.999, -normalize(P.camFwd.xyz).z));
         L += thr * f * ${ROUND_IT} / P.exposure; thr *= 1.0 - f;
       }`;
+
+/**
+ * The two numbers of a Sobol pair. New: the second comes with its bits the other way round, which is how lk() wants it. Bit k is then the parity of
+ * those bits of i whose number holds all the ones of k (Pascal's triangle, odd and even): five steps for all 32, where the old way took up to 32 turns.
+ */
+const SOBOL: Record<'new' | 'old', { second: string; pair: string }> = {
+  new: {
+    second: 'fn sobol1(i: u32) -> u32 { var v = i; v ^= v >> 16u; v ^= (v >> 8u) & 0x00ff00ffu; v ^= (v >> 4u) & 0x0f0f0f0fu; v ^= (v >> 2u) & 0x33333333u; v ^= (v >> 1u) & 0x55555555u; return v; }',
+    pair: `  let x = reverseBits(lk(i, hash(h ^ 0xa511e9b3u)));   // (= owen(reverseBits(i), ...): turned twice is not turned)
+  let y = reverseBits(lk(sobol1(i), hash(h ^ 0x63d83595u)));`,
+  },
+  old: {
+    second: 'fn sobol1(i0: u32) -> u32 { var i = i0; var c = 0x80000000u; var r = 0u; loop { if (i == 0u) { break; } if ((i & 1u) != 0u) { r ^= c; } i >>= 1u; c ^= c >> 1u; } return r; }',
+    pair: `  let x = owen(reverseBits(i), hash(h ^ 0xa511e9b3u));
+  let y = owen(sobol1(i), hash(h ^ 0x63d83595u));`,
+  },
+};
 
 export function traceWgsl(quality: Quality, needs: ReadonlySet<Need> = new Set(NEEDS), way: Way = 'new'): string {
   const photo = (wgsl: string): string => (quality === 'photo' ? wgsl : '');
@@ -97,7 +115,7 @@ struct Scene { lights: array<Light, ${MAX_LIGHTS}>, sh: array<vec4f, 9>, mats: a
 @group(0) @binding(9) var paperTex: texture_2d_array<f32>;   // fibre, tooth, formation, crumple (three/material/textures.ts)
 @group(0) @binding(10) var paperSamp: sampler;
 @group(0) @binding(11) var roomTex: texture_2d<f32>;   // what mirrors see (room.ts)
-${photo(BODY_BINDINGS)}
+${photo(BODY_BINDINGS)}${photo(way === 'ahead' ? WALKS_BINDING : '')}
 const PI = 3.14159265358979;
 const F_SH = 1u;       // the room is 9 spherical harmonics (scn.sh) instead of the simple gradient
 const F_WHITE = 2u;    // debug: every material white and opaque
@@ -114,7 +132,7 @@ const MAT_IX = 0x3fffffffu;
 fn hash(x0: u32) -> u32 { var x = x0; x ^= x >> 16u; x *= 0x7feb352du; x ^= x >> 15u; x *= 0x846ca68bu; x ^= x >> 16u; return x; }
 fn lk(x0: u32, s: u32) -> u32 { var x = x0 + s; x ^= (x * 0x6c50b47cu); x ^= (x * 0xb82f1e52u); x ^= (x * 0xc7afe638u); x ^= (x * 0x8d22f6e6u); return x; }
 fn owen(x: u32, s: u32) -> u32 { return reverseBits(lk(reverseBits(x), s)); }
-fn sobol1(i0: u32) -> u32 { var i = i0; var c = 0x80000000u; var r = 0u; loop { if (i == 0u) { break; } if ((i & 1u) != 0u) { r ^= c; } i >>= 1u; c ^= c >> 1u; } return r; }
+${SOBOL[way === 'old' ? 'old' : 'new'].second}
 var<private> pixSeed: u32;
 var<private> sampleIx: u32;
 var<private> dim: u32;
@@ -122,8 +140,7 @@ fn rand2() -> vec2f {
   dim++;
   let h = hash(pixSeed ^ (dim * 0x9e3779b9u));
   let i = owen(sampleIx, h);
-  let x = owen(reverseBits(i), hash(h ^ 0xa511e9b3u));
-  let y = owen(sobol1(i), hash(h ^ 0x63d83595u));
+${SOBOL[way === 'old' ? 'old' : 'new'].pair}
   return min(vec2f(f32(x), f32(y)) * 2.3283064365386963e-10, vec2f(0.99999994));
 }
 
@@ -192,7 +209,7 @@ fn lampHit(o: vec3f, d: vec3f, tmax: f32${photo(', much: f32')}) -> vec4f {
   return r;
 }
 ${photo(PHOTO_WGSL)}
-${quality === 'photo' ? SURFACE_WGSL.replace('/*PRINTS*/', ' && m.sheet.w < 1.5').replace(/\/\*AGED\*\/.*?\/\*DEGA\*\//, '') : SURFACE_WGSL}${photo(BODY_WGSL)}
+${quality === 'photo' ? SURFACE_WGSL.replace('/*PRINTS*/', ' && m.sheet.w < 1.5').replace(/\/\*AGED\*\/.*?\/\*DEGA\*\//, '') : SURFACE_WGSL}${photo(way === 'ahead' ? BODY_WGSL.replace('/*walks*/', WALKS_TAKE) : BODY_WGSL)}
 fn tent(x: f32) -> f32 { return select(1.0 - sqrt(2.0 - 2.0 * x), sqrt(2.0 * x) - 1.0, x < 0.5); }
 
 @compute @workgroup_size(8, 8)

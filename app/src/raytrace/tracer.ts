@@ -24,6 +24,7 @@ import { missing, NEEDS, type Need } from './photo/needs';
 import { Pieces } from './photo/pieces';
 import type { Quality } from './quality';
 import type { Way } from './search';
+import { Walks } from './walks';
 import { denoiseWgsl, LIGHT_FLOATS, MATERIAL_FLOATS, MAX_LIGHTS, PARAMS_BYTES, PRESENT_WGSL, traceWgsl } from './shaders';
 
 export interface TraceOptions {
@@ -157,6 +158,8 @@ export class RayTracer {
     /** Photo: what its shader knows. */
     private readonly needs: ReadonlySet<Need>,
     private readonly way: Way,
+    /** Way 'ahead'. */
+    private readonly walks: Walks | null,
   ) {
     if (quality === 'photo') {
       this.matter = new PhotoMatter(device);
@@ -198,7 +201,7 @@ export class RayTracer {
     ]);
     await Promise.all([textures, smoothedReady()]);
     const i = adapter.info;
-    return new RayTracer(device, [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' '), tp, dp, pp, device.createSampler({ magFilter: 'linear', minFilter: 'linear' }), quality, needs, way);
+    return new RayTracer(device, [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' '), tp, dp, pp, device.createSampler({ magFilter: 'linear', minFilter: 'linear' }), quality, needs, way, quality === 'photo' && way === 'ahead' ? await Walks.create(device) : null);
   }
 
   /** Uploads the scene and restarts. `ready`: what of it was made beforehand, off the main thread or bit by bit. */
@@ -365,6 +368,7 @@ export class RayTracer {
     this.lightsInto(scn, scene);
     this.bringOwn(scene.materials);
     this.matter?.setMaterials(scene.materials, (i) => [slots[i].x / PAGE, slots[i].y / PAGE, scene.textures[i].width / PAGE, scene.textures[i].height / PAGE, slots[i].page]);
+    this.walks?.setMaterials(scene.materials);
     scene.materials.forEach((asIs, k) => {
       const m = this.matter ? photoMaterial(asIs) : asIs;
       const o = MATS_AT + k * MATERIAL_FLOATS;
@@ -464,7 +468,7 @@ export class RayTracer {
     const b = this.bufs, r = (buffer: GPUBuffer): GPUBufferBinding => ({ buffer });
     this.bind = this.device.createBindGroup({
       layout: this.tracePipe.getBindGroupLayout(0),
-      entries: [r(this.params), r(b.nodes), r(b.tris), r(b.attrs), r(b.scn), r(this.img.acc), r(this.img.aux), b.atlas.createView({ dimension: '2d-array' }), this.sampler, this.paper.createView({ dimension: '2d-array' }), this.paperSampler, b.room.createView(), ...(b.sky ? [r(b.sky)] : [])].map((resource, binding) => ({ binding, resource })).concat(this.matter?.bindings() ?? []),
+      entries: [r(this.params), r(b.nodes), r(b.tris), r(b.attrs), r(b.scn), r(this.img.acc), r(this.img.aux), b.atlas.createView({ dimension: '2d-array' }), this.sampler, this.paper.createView({ dimension: '2d-array' }), this.paperSampler, b.room.createView(), ...(b.sky ? [r(b.sky)] : [])].map((resource, binding) => ({ binding, resource })).concat(this.matter?.bindings() ?? [], this.walks ? [{ binding: 16, resource: this.walks.texture.createView() }] : []),
     });
     this.restart();
   }
@@ -515,6 +519,10 @@ export class RayTracer {
     const room = Math.max(1, Math.min(maxSamples - this.samples, 64));
     // (a photo is summed in batches that do not depend on the clock, so that the same card gives the very same bytes)
     if (this.row === 0) this.spp = Math.max(1, Math.min(room, Math.floor((this.quality === 'photo' ? 3e6 : this.rate * budgetMs) / (W * H)), this.samples || 1));
+    if (this.walks && !this.row && !this.col) {
+      await this.walks.make(s.seed, this.samples);
+      if (epoch !== this.epoch || this.lost) return;
+    }
     const piece = this.cut?.light.next(this.col, this.row, this.spp, budgetMs);
     const rows = piece?.h ?? Math.min(H - this.row, Math.max(8, Math.ceil((this.rate * budgetMs) / (W * this.spp) / 8) * 8));
     const buf = new ArrayBuffer(PARAMS_BYTES);
@@ -773,6 +781,7 @@ export class RayTracer {
     this.imageRes.forEach((b) => b.destroy());
     this.params.destroy();
     this.matter?.destroy();
+    this.walks?.destroy();
     this.device.destroy();
     this.bufs = null;
     this.bind = null;

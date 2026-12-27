@@ -4,8 +4,9 @@
  */
 import { LEAN, STACK } from './wide';
 
-/** 'old': as it was until December 2026, for the speed test (raytest/) to compare with. The pictures are the same. */
-export type Way = 'new' | 'old';
+/** 'old': as it was until December 2026, for the speed test (raytest/) to compare with. The pictures are the same.
+ *  'ahead', photos only: the new way, and light's walks inside the paper are made ahead (walks.ts): the same picture with other grains of noise. */
+export type Way = 'new' | 'old' | 'ahead';
 
 const HEAD = /* wgsl */ `
 /** Share of the light the films on the way let through; set by traceRay(any). */
@@ -13,7 +14,7 @@ var<private> open: f32;
 struct Hit { t: f32, tri: u32, u: f32, v: f32 };
 `;
 const NEW_WGSL = /* wgsl */ `fn four(w: u32) -> vec4f { return vec4f(unpack4xU8(w)); }
-fn childOf(r: vec4u, k: u32) -> u32 { return select(select(r.x, r.y, (k & 1u) != 0u), select(r.z, r.w, (k & 1u) != 0u), (k & 2u) != 0u); }
+fn childOf(n: u32, k: u32) -> u32 { let r = nodes[n * 4u + 3u]; return select(select(r.x, r.y, (k & 1u) != 0u), select(r.z, r.w, (k & 1u) != 0u), (k & 2u) != 0u); }
 /**
  * The nearest face between tmin and tmax, neither included; with any = true the first one found, and films only dim (see open). Films may
  * lie at the very same height: past the face (after), met at tmin, those come in the order of their numbers (Tri.rank, not where they are stored).
@@ -24,26 +25,25 @@ fn traceRay(o: vec3f, d: vec3f, tmin: f32, tmax: f32, any: bool, after: u32) -> 
   let inv = 1.0 / select(vec3f(1e-12), d, abs(d) > vec3f(1e-12));
   let back = inv < vec3f(0.0);
   let steep = d.z / max(length(d.xy), 1e-9) * ${(127 / LEAN).toFixed(4)};   // (against lean: a face that looks up is met from below only by a ray flatter than it is steep)
-  var stack: array<u32, ${STACK}>;
+  var stack: array<u32, ${STACK}>;   // one a level: the node, which children are still to do (2 bits each, the next one lowest), and how many
   var sp = 0u;
   var cur = 0u;
   loop {
     if ((cur & 0x80000000u) == 0u) {
-      let A = nodes[cur * 4u]; let B = nodes[cur * 4u + 1u]; let C = nodes[cur * 4u + 2u]; let D = nodes[cur * 4u + 3u];
-      let low = B.xyz; let high = vec3u(B.w, C.xy);
+      let A = nodes[cur * 4u]; let B = nodes[cur * 4u + 1u]; let C = nodes[cur * 4u + 2u];
+      let low = B.xyz; let high = C.xyz;
       let at = select(low, high, back); let to = select(high, low, back);
       let S = bitcast<vec3f>((vec3u(A.w, A.w >> 8u, A.w >> 16u) & vec3u(255u)) << vec3u(23u)) * inv; let O = (bitcast<vec3f>(A.xyz) - o) * inv;
       let t0 = max(max(four(at.x) * S.x + O.x, four(at.y) * S.y + O.y), max(four(at.z) * S.z + O.z, vec4f(0.0)));
       let t1 = min(min(four(to.x) * S.x + O.x, four(to.y) * S.y + O.y), min(four(to.z) * S.z + O.z, vec4f(h.t)));
-      let lean = vec4f(unpack4xI8(D.z));
+      let lean = vec4f(unpack4xI8(B.w));
       // (sorted by where the ray enters, with the number of the child in the two lowest bits)
       let k = select(vec4u(NONE), (bitcast<vec4u>(t0) & vec4u(0x7ffffffcu)) | vec4u(0u, 1u, 2u, 3u), (t0 <= t1) & (lean * steep <= lean * lean));
       let a = vec4u(min(k.xz, k.yw), max(k.xz, k.yw)); let b = vec4u(min(a.xz, a.yw), max(a.xz, a.yw));
-      let refs = vec4u(C.zw, D.xy); let c2 = min(b.y, b.z); let c3 = max(b.y, b.z);
-      if (b.w != NONE) { stack[sp] = childOf(refs, b.w); sp++; }
-      if (c3 != NONE) { stack[sp] = childOf(refs, c3); sp++; }
-      if (c2 != NONE) { stack[sp] = childOf(refs, c2); sp++; }
-      if (b.x != NONE) { cur = childOf(refs, b.x); continue; }
+      let c2 = min(b.y, b.z); let c3 = max(b.y, b.z);
+      let more = u32(c2 != NONE) + u32(c3 != NONE) + u32(b.w != NONE);
+      if (more > 0u) { stack[sp] = (cur << 8u) | (more << 6u) | ((b.w & 3u) << 4u) | ((c3 & 3u) << 2u) | (c2 & 3u); sp++; }
+      if (b.x != NONE) { cur = childOf(cur, b.x); continue; }
     } else {
       let first = cur & 0x0fffffffu; let end = first + ((cur >> 28u) & 7u);
       for (var i = first; i <= end; i++) {
@@ -73,7 +73,9 @@ fn traceRay(o: vec3f, d: vec3f, tmin: f32, tmax: f32, any: bool, after: u32) -> 
       }
     }
     if (sp == 0u) { break; }
-    sp--; cur = stack[sp];
+    let e = stack[sp - 1u]; let left = (e >> 6u) & 3u;
+    if (left == 1u) { sp--; } else { stack[sp - 1u] = (e & 0xffffff00u) | ((left - 1u) << 6u) | ((e & 63u) >> 2u); }
+    cur = childOf(e >> 8u, e);
   }
   return h;
 }

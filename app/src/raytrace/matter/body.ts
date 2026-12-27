@@ -286,7 +286,8 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
   var q = vec3f(0.0); var way = 0.0; var side = 0;   // 0 lost, 1 front, 2 back
   let c0 = sqrt(walkRand()); let t0 = 2.0 * PI * walkRand();
   var d = vec3f(sqrt(1.0 - c0 * c0) * vec2f(cos(t0), sin(t0)), c0);
-  for (var i = 0; i < 600; i++) {
+  var done = 0; /*walks*/
+  for (var i = done; i < 600; i++) {
     let s = -log(1.0 - walkRand()); let to = q + d * s;
     if (to.z < 0.0) { let k = -q.z / d.z; way += k; q += d * k; side = 1; break; }
     if (to.z > deep) { let k = (deep - q.z) / d.z; way += k; q += d * k; side = 2; break; }

@@ -42,10 +42,10 @@ export function packSheets(meshes: RtMesh[], flags: ArrayLike<number>, way: Way 
   const flat = flatten({ meshes } as RtScene); // (it reads nothing else)
   const t1 = performance.now();
   // (which of two faces at the very same height counts goes by the order of the older tree, so that every card looks as it did)
-  const two = buildBvh(flat.verts, flat.count, way === 'new'), rank = new Uint32Array(flat.count);
+  const two = buildBvh(flat.verts, flat.count, way !== 'old'), rank = new Uint32Array(flat.count);
   for (let i = 0; i < flat.count; i++) rank[two.order[i]] = i;
   turnOutward(flat);
-  const bvh = way === 'new' ? buildWide(flat.verts, flat.count) : two;
+  const bvh = way !== 'old' ? buildWide(flat.verts, flat.count) : two;
   const t2 = performance.now();
 
   const tris = new Float32Array(Math.max(1, flat.count) * 12);

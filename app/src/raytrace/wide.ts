@@ -10,9 +10,11 @@
  * THE SAME PICTURE. The nearest face is the nearest one in any tree. Where two lie at the very same height the lower number counts, and which
  * of two films is met first hangs on it, so each triangle keeps the number it has in the tree of bvh.ts (`rank`), wherever it is stored here.
  *
- * NODE = 16 x 32 bit: lowest corner (3 floats), the steps of the boxes as powers of two (3 x 8 bit exponents), lowest x, y, z and highest x, y, z
- * of the four children in such steps (6 x 4 x 8 bit), 4 references, 4 x 8 bit `lean`, one spare.
- * A reference: 0 = no child; highest bit set: a leaf, 3 bits for how many triangles less one, 28 for the first; else the number of a node.
+ * NODE = 16 x 32 bit: lowest corner (3 floats), the steps of the boxes as powers of two (3 x 8 bit exponents); lowest x, y, z of the four children
+ * in such steps (3 x 4 x 8 bit), 4 x 8 bit `lean`; highest x, y, z, one spare; 4 references.
+ * A reference: highest bit set: a leaf, 3 bits for how many triangles less one, 28 for the first; else the number of a node. A place with no
+ * child has a box turned inside out, which no ray is ever in, and a leaf behind it: never the root, or a search could go round for ever, and
+ * Windows would restart the graphics driver.
  */
 
 export interface Wide {
@@ -21,17 +23,17 @@ export interface Wide {
   /** Triangle order: new position -> input triangle. */
   order: Uint32Array;
   depth: number;
-  /** So many entries the walk may have to remember. */
-  stack: number;
 }
 
-/** Entries the walk in shaders.ts has room for. */
-export const STACK = 48;
+/** So many levels the walk in search.ts has room for: it remembers one number a level. (A tree of a card is 8 to 17 deep.) */
+export const STACK = 24;
 const BINS = 16, LEAF = 2, MAX_LEAF = 8;
 /** What a step down the tree costs against testing one triangle. */
 const STEP = 1;
 /** Boxes are this much larger than what is in them, mm: more than a sum of 32-bit floats is ever wrong by, on a table 2 m wide. */
 const PAD = 1e-3;
+/** Reference of a place with no child. */
+export const EMPTY = 0x80000000;
 /** Slope that `lean` = 127 stands for. */
 export const LEAN = 2;
 /** Faces steeper than this go with the cut sides. (Measured on five cards, triangles and nodes a ray fetches: at 1.5 a tenth to a third more, at 0.02 a tenth.) */
@@ -41,7 +43,7 @@ const SIDE = 0.1;
 export function buildWide(verts: Float32Array, count: number): Wide {
   for (let depth = 40; ; depth--) {
     const w = attempt(verts, count, depth);
-    if (w.stack <= STACK || depth < 4) return w;
+    if (w.depth <= STACK || depth < 4) return w;
   }
 }
 
@@ -169,7 +171,6 @@ function attempt(verts: Float32Array, count: number, sahDepth: number): Wide {
   // ---- four children a node: the largest is opened until there are four
   let nodes = new Uint32Array(Math.max(16, 16 * count)), nodeCount = 1, deepest = 1;
   let f = new Float32Array(nodes.buffer);
-  const parent: number[] = [-1], kids: number[] = [0];
   const level: { node: number; of: number[]; depth: number }[] = [{ node: 0, of: roots, depth: 1 }];
   while (level.length) {
     const { node, of, depth } = level.pop()!;
@@ -181,7 +182,6 @@ function attempt(verts: Float32Array, count: number, sahDepth: number): Wide {
       const n = of[k];
       of.splice(k, 1, left[n], right[n]);
     }
-    kids[node] = of.length;
     if (16 * (node + 1) > nodes.length) {
       const more = new Uint32Array(nodes.length * 2);
       more.set(nodes);
@@ -198,34 +198,29 @@ function attempt(verts: Float32Array, count: number, sahDepth: number): Wide {
       const start = f[o + c], step = Math.max(-20, Math.ceil(Math.log2((to + 2 * PAD - start) / 255))), size = 2 ** step;
       steps |= (step + 127) << (8 * c);
       let low = 0, high = 0;
+      for (let k = of.length; k < 4; k++) low |= 255 << (8 * k);
       of.forEach((n, k) => {
         low |= Math.max(0, Math.floor((box[n * 6 + c] - PAD - start) / size)) << (8 * k);
         high |= Math.min(255, Math.ceil((box[n * 6 + 3 + c] + PAD - start) / size)) << (8 * k);
       });
       nodes[o + 4 + c] = low;
-      nodes[o + 7 + c] = high;
+      nodes[o + 8 + c] = high;
     }
     nodes[o + 3] = steps;
+    nodes.fill(EMPTY, o + 12 + of.length, o + 16);
     let lean = 0;
     of.forEach((n, k) => {
-      if (left[n] < 0) nodes[o + 10 + k] = (0x80000000 | ((many[n] - 1) << 28) | first[n]) >>> 0;
+      if (left[n] < 0) nodes[o + 12 + k] = (0x80000000 | ((many[n] - 1) << 28) | first[n]) >>> 0;
       else {
         const child = nodeCount++;
-        nodes[o + 10 + k] = child;
-        parent[child] = node;
+        nodes[o + 12 + k] = child;
         level.push({ node: child, of: [left[n], right[n]], depth: depth + 1 });
       }
       // (up to this slope all of them look up, or down; 0: some do and some do not)
       const s = Math.min(up[n], down[n]), q = Math.ceil((s * 127) / LEAN + 0.5);
       if (q <= 127) lean |= ((up[n] <= down[n] ? q : -q) & 255) << (8 * k);
     });
-    nodes[o + 14] = lean;
+    nodes[o + 7] = lean;
   }
-  // (children come after their parents: from the back, what is remembered at most below each)
-  const below = new Uint32Array(nodeCount);
-  for (let n = nodeCount - 1; n >= 0; n--) {
-    below[n] += Math.max(0, kids[n] - 1);
-    if (n) below[parent[n]] = Math.max(below[parent[n]], below[n]);
-  }
-  return { nodes: nodes.slice(0, nodeCount * 16), nodeCount, order, depth: deepest, stack: below[0] };
+  return { nodes: nodes.slice(0, nodeCount * 16), nodeCount, order, depth: deepest };
 }
