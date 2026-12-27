@@ -16,7 +16,7 @@ export interface StoredStroke {
   /** Skill of the hand that drew it (0..100) and the seed of its accidents. */
   k: number;
   s: number;
-  /** How a felt tip's line is made (MarkStroke.edge). Absent = as it was. */
+  /** How the line is made (MarkStroke.edge). Absent = as it was. */
   e?: 2 | 3;
   /**
    * The pieces the stroke crossed, topmost first: their layer, the matrix from the drawing's local px to theirs when it
@@ -38,7 +38,7 @@ export function packStroke(tool: MarkTool, color: string, widthMm: number, point
     lx = ix;
     ly = iy;
   });
-  return { t: tool, c: color, w: Math.round(widthMm * 10), p, ...(f.length ? { f } : {}), k: Math.round(skill * 100), s: seed, ...(tool === 'felt' ? { e: 3 as const } : {}) };
+  return { t: tool, c: color, w: Math.round(widthMm * 10), p, ...(f.length ? { f } : {}), k: Math.round(skill * 100), s: seed, e: 3 };
 }
 
 export function unpackStroke(s: StoredStroke): MarkStroke {

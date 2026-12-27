@@ -15,6 +15,7 @@ import { MAT_HEIGHT, MAT_MM, MAT_SLOPE } from './fibres';
 import { GLEAM_WGSL } from './gleam';
 import { GLITTER_WGSL } from './glitter';
 import { CREASE_WGSL } from './crease';
+import { DARK_FIBRES_WGSL } from './darkFibres';
 import { DROPS_WGSL } from './drops';
 import { FELT_WGSL } from './felt';
 import { MOST_MARKS, NATURE_WGSL } from './nature';
@@ -170,6 +171,7 @@ const OWN_INK = 0.1;   // how much more or less of one ink there is in a place, 
 const TIPS = 0.0095;   // how much the pale tips add on average: taken off everywhere, so that a print keeps its colour
 ${PRINT_WGSL(DEPTHS)}${DROPS_WGSL(DEPTHS + NOISE_SIDE)}${FELT_WGSL}
 ${NATURE_WGSL}
+${DARK_FIBRES_WGSL}
 ${CREASE_WGSL}
 /** Where the sheet broke: along its creases, and where it was crumpled and smoothed out again (smoothed.ts). */
 fn brokenAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32) -> vec2f {
@@ -207,12 +209,15 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
     if (M.pulp.x > 0.0) { cl += M.pulp.x * flocs(M, mm, M.pulp.y); if (M.felt.w > 0.5) { cl += M.pulp.x * slowCloud(M, mm); } }
     let uneven = select(1.0, dyedUneven(col, own), M.felt.w > 0.5);
     var c = col * exp(cl * min(-log(own), 1.0) * (0.25 + 0.75 * dyeShare(col)) * uneven);
+    // (on a dark sheet the paler colour of the pale fibres below is many times as bright as the sheet: its threads are drawn by darkFibres.ts instead)
+    let dark = darkOf(M, m.color, col);
     if (M.felt.w > 0.5) {
       // (no two sheets show them as much. What takes more dye loses most where the sheet already takes most, as dye does: so red and pink vary in lightness, hardly in colour)
       let k = streaks(M, mm, px); let much = 0.75 + 0.5 * fract(M.seed * 11.7);
-      c *= exp(select(STREAK, FINE_STREAK, fineDots()) * much * k.x * (0.45 + 0.4 * clamp(-log(max(c, vec3f(1e-3))), vec3f(0.0), vec3f(2.5)))); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(PALE_FIBRE * much * k.y * min(-log(own), 1.0), 0.0, 0.5));
+      c *= exp(select(STREAK, FINE_STREAK, fineDots()) * much * k.x * (0.45 + 0.4 * clamp(-log(max(c, vec3f(1e-3))), vec3f(0.0), vec3f(2.5)))); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(PALE_FIBRE * much * k.y * min(-log(own), 1.0), 0.0, 0.5) * (1.0 - dark));
     }
-    if (M.nature.w > 0.0) { let k = HAIRS * M.nature.w * hairs(M, mm, px) * min(-log(own), 1.0) * uneven; c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(k, 0.0, 0.6)) * exp(min(k, 0.0)); }
+    if (M.nature.w > 0.0) { let k = HAIRS * M.nature.w * hairs(M, mm, px) * min(-log(own), 1.0) * uneven * (1.0 - dark); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(k, 0.0, 0.6)) * exp(min(k, 0.0)); }
+    if (dark > 0.0) { c = threaded(M, c, dark, mm, px); }
     let t = markTone(M, mm); c = mix(c, sqrt(max(c, vec3f(1e-4))) * 0.94, clamp(t.y * min(-log(own), 1.0), 0.0, 0.5)) * (1.0 - t.x * vec3f(0.9, 1.0, 1.15)) * old;
     let z = brokenAt(m, M, uv, mm, px); if (z.x > 0.0) { c = tornDye(M, c, z); }
     // undyed specks, 0.1 to 0.2 mm, at random (as Standard's: render/shaders/piece.ts)
@@ -251,7 +256,7 @@ fn dyeAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
 fn dyeSeen(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre, even_: vec3f) -> vec3f {
   let d = dyeAt(m, M, uv, mm, px, f);
   let lc = log(clamp(dot(d.base, vec3f(0.2126, 0.7152, 0.0722)), 0.02, 1.0)) * (0.1 + 0.9 * dyeShare(d.base)); let ds = fibreDye(M) * TONE_SD * lc;
-  let c = d.base * exp(dyeSpread(fibreDye(M) * f.tone) * lc - 0.5 * ds * ds);
+  let c = d.base * exp(dyeSpread(fibreDye(M) * darkTone(M, m.color, d.base, f.tone)) * lc - 0.5 * ds * ds);
   if (m.sheet.w < 0.5) { return c; }
   // (half of the light came in through other ink than it goes out through: that half is even)
   return c * sqrt(d.ink * clamp(even_ / max(d.base, vec3f(1e-3)), vec3f(0.0), vec3f(1.0)));
@@ -281,7 +286,7 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
     let ds = fibreDye(M) * TONE_SD * lc;
   // (where strands lie the sheet is denser: less gets through)
   var deep = M.depth; if (M.pad1 > 0.0) { let t = strandsAt(m, weaveOf(m), ownPlace(m, p.xy), px); deep *= 1.0 + M.pad1 * max(t.x, t.y); }
-  let a = absorption(deep, clamp(d0.base * exp(dyeSpread(fibreDye(M) * f0.tone) * lc - 0.5 * ds * ds), vec3f(0.0), vec3f(1.0)));
+  let a = absorption(deep, clamp(d0.base * exp(dyeSpread(fibreDye(M) * darkTone(M, m.color, d0.base, f0.tone)) * lc - 0.5 * ds * ds), vec3f(0.0), vec3f(1.0)));
   let least = min(a.x, min(a.y, a.z));
   var q = vec3f(0.0); var way = 0.0; var side = 0;   // 0 lost, 1 front, 2 back
   let c0 = sqrt(walkRand()); let t0 = 2.0 * PI * walkRand();
@@ -331,7 +336,7 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
   let d1 = dyeAt(m, M, uv1, e.p.xy, px, f1); e.w *= sqrt(d1.ink);
   e.uv = uv1; cutFibres(&e);
   if (m.old.z > 0.0 && abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f(smoothedAt(m, e.p.xy, px).xy * sign(e.ng.z), 0.0)); }
-  if (abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f((f1.slope + feltSlope(M, e.p.xy) + ownSlope(m, e.p.xy, px)) * sign(e.ng.z), 0.0)); }
+  if (abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f((f1.slope + bodyTooth(M) * feltSlope(M, e.p.xy) + ownSlope(m, e.p.xy, px)) * sign(e.ng.z), 0.0)); }
   return e;
 }
 ${GLEAM_WGSL}${GLITTER_WGSL}${WOOL_WGSL}${CLEAR_WGSL}${CLEAR_OUT}`;
@@ -442,7 +447,7 @@ export const BODY_STEP = /* wgsl */ `
           var e: Exit; var last = Exit(p, nOut, ng, vec3f(1.0), 0.0, false, ix, uv);
           thr *= (1.0 - shineF) / (1.0 - go);
           // (white paper loses next to nothing on its way through the sheet, so its own white cannot be a matter of dye: it was cut off there, and every white came out the same)
-          if (M.white.w > 0.5) { let own = whiteAt(M, p.xy); if (b == 0u) { sA += vec4f(thr / fair * col * (own - 1.0), 0.0); } thr *= own; }
+          if (M.white.w > 0.5) { let own = whiteAt(M, p.xy, pxMm); if (b == 0u) { sA += vec4f(thr / fair * col * (own - 1.0), 0.0); } thr *= own; }
           for (var r = 0u; r < 24u; r++) {
             e = bodyWalk(m, ix, last.p, last.uv, nOut, ng, pxMm); thr *= e.w;
             if (over.on == 0u || e.back || e.mat != ix || max(thr.x, max(thr.y, thr.z)) < 1e-4) { break; }

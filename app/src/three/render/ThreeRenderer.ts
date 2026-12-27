@@ -23,7 +23,7 @@ import type { RasterSpec } from '../../model/captureLayout';
 import { screenLookFor } from '../../render/capture/screenLook';
 import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../../render/Renderer';
 import { SceneBuilder, hexLinear, type Scene3D } from '../scene3d';
-import { SampledLights, sample2, type Bounds2 } from './lighting';
+import { SampledLights, sample2, type Bounds2, MOVING_SKY } from './lighting';
 import { EdgeRing, facesOf, type RingLight } from './ring';
 import { SheetSet } from './sheets';
 import { DecalPainter } from './decals';
@@ -87,6 +87,8 @@ interface Sum {
   z: THREE.WebGLRenderTarget;
   n: number;
   used: number;
+  /** It holds the one pass of a moving card (MOVING_SKY): a still picture starts afresh. */
+  moving?: boolean;
 }
 
 type GlObject = 'Texture' | 'Framebuffer' | 'Buffer' | 'VertexArray' | 'Renderbuffer';
@@ -363,6 +365,10 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       s.n = 0;
     }
     s.used = ++this.clock;
+    // (a card that stands up off the table and is on the move: see MOVING_SKY)
+    const moving = this.want.first === 1 && scene.topMm > 20;
+    if (s.moving && !moving) s.n = 0;
+    s.moving = moving;
     const goal = this.want.passes;
     const run = this.want.spread ? Math.min(goal - s.n, s.n === 0 ? this.want.first ?? FIRST : STEP) : goal - s.n;
     if (run > 0) {
@@ -390,7 +396,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       for (let i = 0; i < run; i++) {
         const n = s.n;
         this.sheets.startPass(n);
-        this.lights.pass(t3, this.sheets.casters, scene, n, lit, this.sheets.glowing);
+        this.lights.pass(t3, this.sheets.casters, scene, n, lit, this.sheets.glowing, moving ? MOVING_SKY : 1);
         // a soft pixel: offsets with a tent profile of one pixel each way
         const [a, b] = sample2(n, 0);
         const tent = (q: number) => (q < 0.5 ? Math.sqrt(2 * q) - 1 : 1 - Math.sqrt(2 - 2 * q));

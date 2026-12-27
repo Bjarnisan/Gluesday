@@ -62,6 +62,12 @@ describe('glue smear skill in the file', () => {
     for (const gel of [3, true, 'x', null]) expect(loaded({ v: 1, skill: 0.5, gel })).toEqual({ v: 1, skill: 0.5 });
   });
 
+  it('keeps the mark of white glue and stick smears that dry to a thin film, and gives it to no smear saved without it', () => {
+    expect(loaded({ v: 1, skill: 0.5, film: 1 })).toEqual({ v: 1, skill: 0.5, film: 1 });
+    expect(loaded({ v: 1, skill: 0.5 })).toEqual({ v: 1, skill: 0.5 });
+    for (const film of [2, true, 'x', null]) expect(loaded({ v: 1, skill: 0.5, film })).toEqual({ v: 1, skill: 0.5 });
+  });
+
   it('keeps the mark of glue a piece is pressed onto over edges, and gives it to no smear saved without it', () => {
     expect(loaded({ v: 1, skill: 0.5, over: 1, meet: 1, foot: 1, shade: 1, bridge: 1 })).toEqual({ v: 1, skill: 0.5, over: 1, meet: 1, foot: 1, shade: 1, bridge: 1 });
     expect(loaded({ v: 1, skill: 0.5, over: 1, meet: 1, foot: 1, shade: 1 })).toEqual({ v: 1, skill: 0.5, over: 1, meet: 1, foot: 1, shade: 1 });

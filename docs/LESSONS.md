@@ -103,6 +103,8 @@ A low level is a clumsy hand, never a poor drawing.
 - Weight: "The physics look very off. It doesn't need to be fully realistic, but it needs to be a bit better than this" (crumpling and throwing).
 - Living light: "Candle light should move slightly in position as the flame flickers".
 - One by one, fast: "Can you place the letters quickly one by one?"
+- **Films: keep the whole card in view, and move only when the hand would leave.** The making-of film followed the action and cut the word off the card (seen by us, 26 Dec).
+- **A stray shape beside something that moves is some lamp's shadow.** Switch the lights off one at a time to find which. Drawn once per picture, even the faintest light casts a hard edge.
 
 ### 2.7 The program itself
 
@@ -166,6 +168,8 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **Look for faces in a shadow.** Two small light gaps between fingers and phone became eyes, and the shadow a robot (26 Dec, our own renders). In a real grip the flesh of the hand fills them. Measure the holes in the outline from many light directions; no single picture shows them all.
 - **A head and shoulders are wider than a picture of one card.** Close by they are only a round dark shape; with the camera further back one sees who it is (26 Dec, our own renders).
 - **Fixing one photo can break another.** Light and shadows were made softer to match real photos of plain paper, and then a real card with lifted pieces in low, hard light could no longer be copied (26 Dec, six real cards made twice). Keep the same six cards as a test, photograph the same saved card with the old and the new program, and look at the spread over many photos, not at one.
+- **By lamp, white paper is not one white.** Red against blue changes 9 to 20 % from one end of a real sheet to the other; ours changed 3 %, now about 6. Three photos, so not sure of the size. The middle keeps its white.
+- **What a camera adds goes by the place in the whole picture.** A photo taken in parts began its colour clouds again in every part. Nobody saw it; a difference picture did.
 
 ### 3.2 Colour
 
@@ -201,6 +205,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **A fold does not stop in the middle of a sheet.** "It looks weird with the crease that doesn't do all the way to the edge" (26 Dec): it runs on to both edges and bends the outline there, which is half of what makes it look folded. I had shown short creases on two pictures and not seen it. Ask of every mark: could it end there on real paper?
 - **Look up what the owner has already answered before choosing.** "Yes, as it lies there" was said about putting pieces back on 22 December; on 26 December new work turned every piece upright anyway. A search in REQUIREMENTS and the archive for the thing one is about to decide takes a minute.
 - **Glitter glue is clear, not paint.** On black, a third to a half of a real line is dark, because the paper shows between the flakes, also while it is wet. Ours was 4 % dark, now 35 %. (Numbers from one video with two colours, two more agree.)
+- **...and most of it is glue.** The first clear one matched a video in how dark a line is, but had flakes side by side. The owner (26 Dec): "I think that's too much glitter". A measured share is a start; the bead itself, its shine and its soft edge, must be seen between the sparks.
 - **Hold the hand still when comparing clumsy work.** Two pictures of a clumsy cut are two different cuts unless the piece and its seed are the same.
 - **A film finds faults that pictures hide.** Filming a finished feature from start to end showed a card cut off at the top, a hand beside the edge it should hold, and a stray shadow. Film moving things before calling them done, and look at sixteen stills of the film.
 - **A bent corner is rare and clear.** On a real child's card about 2 corners in 30, 9 to 15 mm from tip to fold, the turned part about 0.8 as bright, a dark wedge under the edge. (Few examples.) Ours was there but smoothed away in photos; a small raised shape has to go in after the soft lift.
@@ -210,6 +215,8 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **A sharp picture needs a way to be seen sharp.** 8000 dots in a window of 1000 look like any other picture; a click that shows it dot for dot belongs to the feature.
 - **A piece rests on glue only where glue reaches it.** Paper laid on every bump of the height under it shows soft blotches in photos, because in the gaps there is only air to rest on.
 - **Clumsy is a shape, not marks on top.** Stray lines inside Daycare cuts came from details placed on an earlier outline than the one the piece ends with. Whatever belongs to an edge is laid on the final edge; a pencil line belongs to the shape that was traced, never to the cut.
+- **Roughen the outline, not what runs along it.** Bending a stroke to give it a rough edge bent the streaks inside too, and paint turned into wood grain. The edge is roughened alone; streaks follow the hand.
+- **Crayon is specks, paint is flat.** Wax catches on the tops of the grain and leaves the hollows bare; a child's brush paint has next to no thickness. (From how wax and paint behave and one real painted letter; no real crayon photo yet.)
 - **A pucker from glue** reads as one short ridge across the light on a low swelling. A round bump with thin rays was a smudge (our own pictures, fairly sure).
 - **Try new things on coloured paper too, not only on white.** A crease made a coloured card dark because its colour was counted twice; on white nobody could see it (26 Dec).
 - **Felt pen**: the edge is nearly smooth, ends and turns are darker, crossings too (1 real card close up, fairly sure). Ours had an edge like a saw. A filling of even parallel stripes reads as printed; real ones overlap and turn (2 real cards).
@@ -221,11 +228,16 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - A sheet that is being crumpled bends in a few large smooth folds first; the small crinkles come after. Ours did so too, except at the corners: the hands were given too little room there, so the corners were shoved in at once and crinkled while the sheet lay flat (mended on `team/next-big-folds`, 26 Dec). The first comparison with another method used a simplified hand, not the program's own, and made ours look worse than it is: compare with what the program really does.
 - **Crumpled and smoothed out again** (26 Dec; two or three real sheets, by eye): folds all over, in facets of about 2 to 3 cm, with thin bright ridges. The cut edge stays whole and only runs in soft waves; small chips make it look torn. The slow bends of a simulated sheet look like dark patches and have to be taken out. A dense net of fine cracks on coloured print looks like old glaze: only the sharpest ridges crack.
 - The same slopes look right in Standard and far too harsh in a photo by a low lamp: judge every view by itself.
+- **Crayon** (26 Dec; two real photos, fairly sure): the light specks are not holes down to bare paper. They keep a fifth to two fifths of the colour, are 0.2 to 0.35 mm wide and about twice as long. In a filled area the hand shows as lanes about 1 mm wide, dense beside pale (one photo). Ours was one flat colour with clean holes.
+- **Coloured pencil** (one scanned chart, not sure): even the darkest end keeps small light cells, 3 to 6 % of the area. **Gouache** (one painting measured, two looked at, not sure): matt, and the tone within one wet stroke varies little, about 0.1 to 0.2; soft patches read as blur.
+- Look at a filled area close up, not only at single lines: in ours a later pass cut a pale seam through the earlier one of the same stroke.
+- **Threads in dark paper** (27 Dec; one scan and two photos, sizes guessed, not sure): short, about 0.35 mm, mostly the dye of the sheet itself and about 1.5 times as light, about 100 per cm² on the one black scan. A whole dark sheet looks nearly flat with a soft mottle. Never lighten a thread in dark paper towards the square root of its colour: it becomes a white hair (sure, seen on five of our cards).
 
 ### 3.4 Edges
 
 - **Scissors:** a cut is a row of clean strokes with small turns between. A child's circle has 16 to 22 corners. Ours had 27 to 40 small wobbles, now 16 to 22. There is no dark line on the lit side.
 - **Scissors, more** (26 Dec): rectangles cut by hand are several degrees off square (one real photo). A bit left standing must taper to nothing at one end; the same step at both ends reads as a fault of the program (our own pictures). Holes of a stamp's edge are as wide as the teeth between them or wider (two real photos).
+- **The side of thick card** (26 Dec; no real close-up at hand, by eye): a dense card's side must stay nearly even. Shreds that stand out as far as the sheet is thick made a cut edge look torn. Grey board may be fuzzy.
 - **Torn:** the white strip goes from nothing to about 3 mm within a few centimetres. Fibres stand out past the edge, bare in one stretch and furry in the next. The shadow opens and closes. Blind viewers named two signs of ours: a white rim that is too even, and a shadow that follows the edge too evenly.
 - **Border round a cut-out:** from nothing to wide on one piece, straight across narrow notches. An even border looks like a printed sticker.
 - **Burnt:** a black line of 0.2 to 0.7 mm that comes and goes, then 0.3 to 1 mm of brown. Edge raggedness 0.2 to 0.3 mm. Char is 1.7 to 5.5 % as bright as the paper, not pure black. Where glued paper burns, both edges nearly meet. On coloured paper it goes black, brown, then the paper's colour, never grey. A grey rim of ours came from the
@@ -252,6 +264,9 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **The rim, measured again** (26 Dec, a few video frames and photos on kraft, chipboard and cardboard, fairly sure): a broken line of about 0.2 mm, 0.55 to 0.7 as bright as the paper; ours was 0.5 mm wide and nearly black. Away from the lamp a thin bright line just inside it (one video, less sure). That line must come and go: even all along it looks drawn on. Through clear glue kraft is 1.15 to 1.3 times brighter in red and a little darker in blue. A soft shadow of 2 to 3 mm beside it is still missing in ours.
 - When the quick shape and the slow one differ, look first at where the glue lands. Most of the difference at Daycare was place, not shape (26 Dec, ours).
 - A dried glue stick is nearly clear, and mostly seen as shine in low light. (No real picture of it yet.)
+- **Stickers** (27 Dec; one real vinyl figure measured, not sure): the white rim has the same width all round and rounded inner corners, about 1.2 % of the height. A plain offset leaves whiskers standing out as fingers; grow, then shrink, then smooth. No real photo of air under a sticker here.
+- A small bump that is both painted light and lifted counts twice in Standard and reads as a drop of glue: give that view only part of its height.
+- **White glue** (27 Dec; a few real photos, none on flat card under a known lamp): wet glue runs over a paper edge as one soft rise (fairly sure); a bright bar there means the height was added on top of the step. Dried on white card it is nearly unseen but for the rim and the shine (how faint is unsure). A glue stick leaves streaks that turn and vary with the pressure, never ruled lines.
 
 ### 3.6 Thread and wool
 

@@ -41,7 +41,7 @@ import { hash01 } from '../../render/util';
 import { thicknessFor } from '../../render/thickness';
 import { cardPinches, cardSheet, type CardSheet } from '../../sheet/card';
 import { pinchShape, type PinchShape } from '../../sheet/pinch';
-import { cardPicture, printedPicture, withMarks } from './pinched';
+import { cardPicture, FINE_MM, printedPicture, withMarks } from './pinched';
 import { hashSeed } from '../../util/random';
 import { finish } from '../../util/steps';
 import type { SheetFolds } from '../../sheet/folds';
@@ -411,6 +411,8 @@ export interface SceneOptions {
   photo?: PhotoShape;
   /** The card itself dead flat: for whoever bends it afterwards (the folded card, the pop-up). */
   flat?: boolean;
+  /** ... that is a page with a crease or pucker on either side of its board (ui/pages/card3d/dents.ts): `near` in page mm, y up. */
+  dented?: { key: string; near(x: number, y: number): boolean };
 }
 
 /** All that is glued behind a card, seen in a window (photo), is no thicker than this share of the card. */
@@ -513,6 +515,9 @@ export class SceneBuilder {
     // (the creases are not in it: the meshes make them finer than it could)
     const sheet = lies || opts.flat ? null : cardSheet(project, false, false);
     const dents = (this.marks = opts.flat ? null : cardPinches(project));
+    // (a page of a folding card: the book bends it, so here only its picture gets the broken fibres and its sheets fine triangles)
+    this.dented = opts.flat ? opts.dented : undefined;
+    this.painted = this.dented ? cardPinches(project) : this.marks;
     this.lies = sheet?.key ?? '';
     const flat = lies?.z ?? (sheet ? this.bendOf(sheet) : () => 0), lain = kept ? (x: number, y: number) => flat(x, y) + kept.slow!(x, y) : flat;
     // (a wrinkled card's corners stand up a little; everything on it goes with them)
@@ -644,7 +649,7 @@ export class SceneBuilder {
           const under = placed.filter((p) => p.x0 < box.x1 && box.x0 < p.x1 && p.y0 < box.y1 && box.y0 < p.y1).map((p) => p.version);
           const raise = spec.kind === 'paper' ? rl.elevationMm + (piece?.elevationMm ?? 0) : 0;
           const hairs = piece && (piece.look.cut.tool === 'torn' || spec.ripped) && spec.kind === 'paper' && !photo && fringeOf(piece.paper.id) ? edgeFibresStrength(project.finish) : 0;
-          const key = [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, project.id, cardPaper.stiffness, W, H, this.lies, ...under, ...(hairs ? [`hairs ${hairs}`] : []), ...(crease ? [crease.key, crease.creased(rl.layer)] : []), ...(photo ? [photo.key, ...(piece ? this.strips.map((s) => s.key) : [])] : []), ...special, ...(spec.out ? ['out'] : [])].join('|');
+          const key = [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, project.id, cardPaper.stiffness, W, H, this.lies, ...under, ...(hairs ? [`hairs ${hairs}`] : []), ...(crease ? [crease.key, crease.creased(rl.layer)] : []), ...(photo ? [photo.key, ...(piece ? this.strips.map((s) => s.key) : [])] : []), ...special, ...(spec.out ? ['out'] : []), ...(this.dented ? [this.dented.key] : [])].join('|');
           used.add(spec.id);
           let hit = this.meshes.get(spec.id);
           if (!hit || hit.key !== key) {
@@ -937,6 +942,9 @@ export class SceneBuilder {
 
   /** The card's own creases and puckers, card mm with y down. */
   private marks: PinchShape | null = null;
+  /** ... those painted into its picture, and where a folding card's page will be bent (SceneOptions.dented). */
+  private painted: PinchShape | null = null;
+  private dented: SceneOptions['dented'];
 
   /** What bends the sheet by itself: a photo's dents, and its creases. The card's dents are not in `spec`. */
   private keptOf(spec: SheetSpec, own: boolean) {
@@ -947,12 +955,14 @@ export class SceneBuilder {
   private *triFor(spec: SheetSpec): Generator<void, Tri2D | null> {
     // (a final picture has finer ones of the same outline)
     const { folds, photo } = this, F = spec.frame;
-    const hit = this.tris.get(spec.id), key = `${spec.outlineKey}${photo ? `|${photo.key}` : ''}${folds ? `|${[this.crease!.key, F.a, F.b, F.c, F.d, F.e, F.f]}` : ''}`;
+    const hit = this.tris.get(spec.id), key = `${spec.outlineKey}${this.dented ? `|${this.dented.key}` : ''}${photo ? `|${photo.key}` : ''}${folds ? `|${[this.crease!.key, F.a, F.b, F.c, F.d, F.e, F.f]}` : ''}`;
     if (hit && hit.key === key) return hit.value;
     this.stats.triangulated++;
     const { tear } = spec, kept = this.keptOf(spec, spec.kind === 'card' || !this.crease), fold = folds ? (u: number, v: number) => folds.sharp(F.a * u + F.c * v + F.e, F.b * u + F.d * v + F.f) : kept?.near;
     const fine = tear ? { mm: tear.fineMm, at: fold ? (u: number, v: number) => tear.fine(u, v) || fold(u, v) : tear.fine } : fold ? { mm: folds ? photo!.foldMm : kept!.mm, at: fold } : undefined;
-    const value = yield* this.inParts(triangulateSteps(cleanRings(spec.rings, OUTLINE_EPS_MM), spec.spacing, spec.edge, this.photo && (spec.kind === 'paper' || spec.kind === 'flap') ? this.photo.rimMm : 0, fine));
+    const { dented } = this, bent = dented && spec.kind !== 'card' && !folds ? (u: number, v: number) => dented.near(F.a * u + F.c * v + F.e, F.b * u + F.d * v + F.f) : null;
+    const close = bent ? { mm: Math.min(fine?.mm ?? FINE_MM, FINE_MM), at: fine ? (u: number, v: number) => fine.at(u, v) || bent(u, v) : bent } : fine;
+    const value = yield* this.inParts(triangulateSteps(cleanRings(spec.rings, OUTLINE_EPS_MM), spec.spacing, spec.edge, this.photo && (spec.kind === 'paper' || spec.kind === 'flap') ? this.photo.rimMm : 0, close));
     this.tris.set(spec.id, { key, value });
     return value;
   }
@@ -1201,7 +1211,7 @@ export class SceneBuilder {
     };
     // (3D paper has no shader that draws a burnt edge, as Standard does: it is painted into the card's picture)
     if (!this.photo && !img && project.burnedAs && material.burntEdge && cardEdgeTool(project) === 'burned') material.albedo = singedCard(W, H, material.burntEdge, !!project.background.shape, bg.color);
-    const { marks } = this;
+    const { painted: marks } = this;
     if (marks && picture) {
       const painted = printedPicture(img!, picture.offset, picture.scale, W, H, marks);
       if (painted) picture.image = painted;
@@ -1284,7 +1294,9 @@ export class SceneBuilder {
     const toMm = (r: readonly (readonly number[])[], ox: number, oy: number): Ring => r.map(([x, y]) => [(x - ox) * F.sx, -(y - oy) * F.sy]);
     const id = `${rl.layer.id}/${piece.key}`;
     const size = Math.max(piece.width * F.sx, piece.height * F.sy);
-    const spacing = Math.min(1.6, Math.max(0.7, size / 45)) * (this.photo ? 0.6 : 1);
+    // (a vinyl sticker lies flat, stuck all over; with air under it its mesh must be fine enough for a bubble of 2 mm)
+    const vinyl = look.paper.vinyl !== undefined;
+    const spacing = vinyl && piece.worn ? (this.photo ? 0.4 : 0.6) : Math.min(1.6, Math.max(0.7, size / 45)) * (this.photo ? 0.6 : 1);
     // (the standard renderer's angle, in this y-up frame)
     const lid = rl.layer.id;
     const grain = -paperGrainAngle(piece, (hash01(lid, 'grain') < 0.5 ? 0 : Math.PI / 2) + (hash01(lid, piece.key, 'gw') - 0.5) * 0.07);
@@ -1356,11 +1368,11 @@ export class SceneBuilder {
     const corner = piece.worn && !this.crease && rl.elevationMm < RAISED_MM ? { ...piece, fields: piece.worn } : null;
     const loosely = (u: number, v: number) => (corner ? fieldAt(corner, 0, u / F.sx, -v / F.sy) : field(3, u, v));
     const lift = (u: number, v: number) => (liftMm + stands) * Math.max(0, loosely(u, v)) * (flaps ? 1 - smooth(0.05, 0.6, field(1, u, v)) : 1) * onHot(u, v);
-    const loose = this.photo?.piece(piece, { mm, skill: look.cut.skill, grain, spacing });
+    const loose = vinyl ? undefined : this.photo?.piece(piece, { mm, skill: look.cut.skill, grain, spacing });
     // (paper lace has no broad parts that could swell)
     const life: Lies | undefined = loose && snow ? Object.assign((u: number, v: number, e: number) => snow.lift * loose(u, v, e), { held: loose.held }) : loose;
     // (3D paper: the bends a photo gives, for pieces made from now on)
-    const bend = marked && !this.photo ? remembered(BEND, piece, `${mm}|${look.cut.skill}|${grain}`, () => LIFE.piece(piece, { mm, skill: look.cut.skill, grain, spacing }).bend) : undefined;
+    const bend = marked && !this.photo && !vinyl ? remembered(BEND, piece, `${mm}|${look.cut.skill}|${grain}`, () => LIFE.piece(piece, { mm, skill: look.cut.skill, grain, spacing }).bend) : undefined;
     const handled = hurt || bend || corner ? (u: number, v: number) => (hurt?.up(u, v) ?? 0) + (bend?.(u, v) ?? 0) + (corner ? fieldAt(corner, 1, u / F.sx, -v / F.sy) : 0) : undefined;
     let pads: Ring[] | undefined;
     if (foam) {
@@ -1369,7 +1381,7 @@ export class SceneBuilder {
       for (let i = 0; i < g.length; i++) g[i] = Math.max(piece.glue![4 * i], piece.glue![4 * i + 1]) / 255;
       pads = this.trim(marchingSquares(g, piece.width, piece.height, 0.5, { minVertices: 4 }).map((r) => toMm(r, 0, 0)), F, W, H).clipped;
     }
-    out.push({ ...base, id, kind: 'paper', rings, outlineKey: shape, edge, lift, life, ...(handled && !foam ? { handled } : {}), ...(this.hotRest.length ? { free: onHot } : {}), pads, thicker: Math.min(4, Math.max(0.25, (full / paper.thicknessMm) ** 2)) });
+    out.push({ ...base, id, kind: 'paper', rings, outlineKey: shape, edge, lift, life, ...(vinyl ? { wave: 0.015, stiffness: 0.1 } : {}),...(handled && !foam ? { handled } : {}), ...(this.hotRest.length ? { free: onHot } : {}), pads, thicker: Math.min(4, Math.max(0.25, (full / paper.thicknessMm) ** 2)) });
     if (flaps) {
       const g = new Float32Array(piece.width * piece.height);
       for (let i = 0; i < g.length; i++) g[i] = piece.fields[4 * i + 1];

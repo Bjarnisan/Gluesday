@@ -46,7 +46,7 @@ import { FilmReader, type RtFilm } from './films';
 import { fromScene3D, fromScene3DSteps, type AdapterOptions } from './fromScene3d';
 import { aim, ANGLES, anglesOf, partOf, type Body, type PhotoAngle } from './photo/camera';
 import { boxOf, FINER, HALO, handyBy, OPENING, partsOf, SOFT, takeInParts } from './photo/fine';
-import { casual, lensTint, lightOf, nightOf, warmLit, whiteOf, type Take } from './photo/casual';
+import { casual, lensTint, lightOf, nightOf, warmLean, warmLit, whiteOf, type Take } from './photo/casual';
 import { deviceOf, flashAt } from './photo/device';
 import { framed, isFramed, UNFRAMED, type Ground } from './photo/framing';
 import { cast } from './photo/person/cast';
@@ -488,7 +488,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
         const spec = thread ?? craftSpec(input.project, l as CraftLayer, by);
         return [[l.id, { lines: () => (thread ? threadRuns(thread, px * by) : yarnLines(spec, px * by)).map((q) => ({ ...q, lift: q.lift.map((v) => v * big) })), look: { sizeMm: spec.sizeMm * big, soft: !thread && spec.yarn !== 'cord', seed: spec.seed, ...(thread && { thread: hexLinear(spec.color) }), ...(!thread && (l as CraftLayer).sewV === 2 && { v: 2 as const }), ...(!thread && (spec.yarn === 'pipe' || spec.yarn === 'tinsel') && { pipe: 1 - spec.skill }), ...(!thread && spec.yarn === 'tinsel' && { tinsel: true as const }), ...((thread || (l as CraftLayer).sewV === 2) && { poor: Math.max(0, 1 - 2 * spec.skill) }) }, ...(thread && { holes: () => holesOf(thread, px * by) }), to: (x: number, y: number): [number, number] => [(m[0] * x + m[3] * y) * by + m[6] / px, (m[1] * x + m[4] * y) * by + m[7] / px] }] as const];
       })),
-      stick: new Set(input.layers.flatMap(({ layer: l, built }) => ((l.kind === 'glue' ? l.glue === 'glue-stick' : built?.pieces.some((q) => q.look.glue.type === 'glue-stick')) ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ...cardInkOf(input) };
+      stick: new Set(input.layers.flatMap(({ layer: l, built }) => ((l.kind === 'glue' ? l.glue === 'glue-stick' && !l.laid?.film : built?.pieces.some((q) => q.look.glue.type === 'glue-stick')) ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ...cardInkOf(input) };
   }
 
   // ------------------------------------------------------------------ a photo (photo/)
@@ -708,6 +708,9 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     t.noise = device.noise;
     t.deep = !!take && !angle.clean;
     t.drift = take && !angle.clean ? lensTint(id, take.n) : [0, 0, 0];
+    // (a card that stands keeps its pages alike: their white has limits of its own)
+    const warmth = (x: number, y: number): number => { const [r, , b] = whiteAt(lamps, [x, y, top], above); return r / Math.max(1e-9, b); };
+    t.lean = evening && !sides ? warmLean(id, take!.n, { w, h }, warmth, mainWay(lamps), own.camera.right, own.camera.down) : [0, 0, 0, 0];
     t.finish = [device.edge, device.halo * (t.fine ? HALO : 1), device.colour, angle.clean ? 0 : device.full];
     t.soft = small || angle.clean ? 0 : t.fine ? SOFT : (device.soft * (part ? long : Math.max(first.width, first.height))) / 1200;
     t.balance = (missed ?? whiteOf(angle, t.night)).map((x, c) => (x * mixed[c]) / level) as V3;

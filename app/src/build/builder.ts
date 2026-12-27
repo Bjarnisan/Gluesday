@@ -611,6 +611,11 @@ export class LayerBuilder {
       stats,
     );
     if (setGrain !== undefined) for (const p of pieces) p.grainAngle = setGrain;
+    // a sticker pressed on: its rim, and air under it where the hand was clumsy (build/stickerPiece.ts)
+    if (pieces.some((p) => p.look.paper.vinyl !== undefined)) {
+      const { pressedStickers } = await import('./stickerPiece');
+      pieces.splice(0, pieces.length, ...pressedStickers(pieces, preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm));
+    }
     // handwriting is ink, not cut pieces (build/written.ts)
     if (layer.kind === 'text' && layer.written) {
       const inkPx = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;

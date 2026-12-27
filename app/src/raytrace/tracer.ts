@@ -427,6 +427,8 @@ export class RayTracer {
   balance: readonly [number, number, number] = [1.015, 1, 0.968];
   /** Photo: how the lens shifts colours away from the middle: red against blue towards one side, x and y, and towards all corners (photo/casual.ts lensTint). */
   drift: readonly [number, number, number] = [0, 0, 0];
+  /** Photo: by lamp, the end of the picture that is a little warmer: x and y (photo/casual.ts warmLean). */
+  lean: readonly [number, number, number, number] = [0, 0, 0, 0];
   /** Photo: the colour white paper has in this light, its strongest channel 1. */
   lamp: readonly [number, number, number] = [1, 1, 1];
   /** Photo: this is only a part of a picture: the size of all of it, and where the part begins (photo/session.ts part). */
@@ -643,10 +645,10 @@ export class RayTracer {
   /** `band`: only these rows (top, how many), of a picture that is filtered already. */
   private draw(enc: GPUCommandEncoder, view: GPUTextureView, denoised: boolean, band?: { src: GPUBuffer; top: number; rows: number }): void {
     const src = band?.src ?? (denoised ? this.denoise(enc, this.samples) : this.img!.acc);
-    const photo = this.quality === 'photo', ub = this.device.createBuffer({ size: photo ? 112 : 32, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
+    const photo = this.quality === 'photo', ub = this.device.createBuffer({ size: photo ? 128 : 32, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
     const m = ub.getMappedRange();
     new Uint32Array(m).set([this.width, this.height]);
-    if (photo) new Float32Array(m).set([this.corner, denoised ? 1 : 0, this.sensor, ((this.scene!.seed ?? 0) >>> 0) % 65521, this.night, this.noise, ...this.balance, this.black, ...this.lamp, this.soft, ...this.finish, ...this.drift, this.deep ? 1 : 0, ...(this.whole ?? [this.width, this.height, 0, 0])], 2);
+    if (photo) new Float32Array(m).set([this.corner, denoised ? 1 : 0, this.sensor, ((this.scene!.seed ?? 0) >>> 0) % 65521, this.night, this.noise, ...this.balance, this.black, ...this.lamp, this.soft, ...this.finish, ...this.drift, this.deep ? 1 : 0, ...(this.whole ?? [this.width, this.height, 0, 0]), ...this.lean], 2);
     else new Float32Array(m)[2] = denoised ? 1 : 1 / this.samples;
     ub.unmap();
     const pass = enc.beginRenderPass({ colorAttachments: [{ view, loadOp: band?.top ? 'load' : 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
@@ -752,8 +754,8 @@ export class RayTracer {
     let r = todo.next();
     for (; !r.done; r = todo.next()) await breathe();
     t.setScene(scene, width, height, opts, { sheets, pictures: r.value });
-    const { bright, corner, sensor, night, noise, soft, finish, deep, black, balance, drift, lamp, whole, fine } = this;
-    Object.assign(t, { bright, corner, sensor, night, noise, soft, finish, deep, black, balance, drift, lamp, whole, fine });
+    const { bright, corner, sensor, night, noise, soft, finish, deep, black, balance, drift, lean, lamp, whole, fine } = this;
+    Object.assign(t, { bright, corner, sensor, night, noise, soft, finish, deep, black, balance, drift, lean, lamp, whole, fine });
     this.dispose();
     return t;
   }

@@ -160,6 +160,11 @@ export interface PaperParams {
   template?: true;
   /** Build-time only (never saved), with clearFilm: the skill of whoever rubbed the sticker down (its die cut is always top skill). */
   filmSkill?: number;
+  /**
+   * Build-time only (never saved): a sticker of the newer look (StickerAttr.v 2), stuck with its own adhesive: how well it
+   * was rubbed down, 0..1 (1: no air under it). It does not curl or wear like paper.
+   */
+  vinyl?: number;
 }
 
 export interface GlueParams {
@@ -399,7 +404,7 @@ export interface TextLayer extends LayerBase {
   /** Optional backing behind each letter. 'font' = whatever the font prefers. */
   backing: 'font' | 'none' | 'chip' | 'outline';
   /** Written by hand instead of cut from paper (fonts/handwriting). Absent = cut-out letters. v: version seam. */
-  written?: { v: 1; tool: import('../build/marks/types').MarkTool; strokes?: import('../build/drawing').StoredStroke[]; e?: 2 };
+  written?: { v: 1; tool: import('../build/marks/types').MarkTool; strokes?: import('../build/drawing').StoredStroke[]; e?: 2 | 3 };
   /** Colour of backing chips/outlines (null = font decides / per-letter random). */
   backingColor: RGB | null;
 }
@@ -491,7 +496,7 @@ export interface GlueLayer extends LayerBase {
    * 1: as many flakes as ever. 2 (all new glue): about a third of them, in small clusters and bare stretches (GLITTER_GLUE.few).
    * bridge: a piece laid on glue that runs over edges is pressed onto it there (GLU-168, glue/hotSim/pressOver.ts; only with over).
    */
-  laid?: { v: 1; skill: number; over?: 1; meet?: 1; foot?: 1; shade?: 1; gel?: 1 | 2; bridge?: 1 };
+  laid?: { v: 1; skill: number; over?: 1; meet?: 1; foot?: 1; shade?: 1; gel?: 1 | 2; bridge?: 1; film?: 1 };
 }
 
 /** One pour (or the blow) of a glitter layer: the recipe, kept for a later replay (not replayed yet). */
