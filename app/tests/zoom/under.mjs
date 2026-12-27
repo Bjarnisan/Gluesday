@@ -7,6 +7,9 @@
  *   node tests/zoom/under.mjs [--base <url>] [--card] [--steps 24] [--only demo,tape,edges,sheer]
  *
  * With a control: one kept picture is put back wrong on purpose, and the comparison has to see it.
+ *
+ * Since 27 Dec 2026 a small change draws only its own part of the picture (tests/zoom/patch.mjs); this is what is left for the changes
+ * and cards where that cannot be. So that way is switched off here (debugFlags.noPatch); the limits are the same as before.
  */
 // Drawn in software: a graphics driver now and then rounds the last bit another way (settleGpu in lib.mjs), software gives one answer.
 // --card draws on the graphics card instead; differences there are listed beside what the driver does by itself.
@@ -50,6 +53,7 @@ function dress(name) {
 /** In the page: the row of edits, drawn as the program draws them, then each of the same cards from nothing. */
 async function compare({ steps, seed, zoom }) {
   const st = () => window.__store.getState(), e = window.__engine, r = e.renderer, gl = r.kit.gl, flags = r.constructor.debugFlags;
+  flags.noPatch = true;
   let s = seed;
   const rnd = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
   if (zoom) st().setUi({ zoom, panX: e.canvas.clientWidth / 2 - 640 * zoom, panY: e.canvas.clientHeight / 2 - 800 * zoom });

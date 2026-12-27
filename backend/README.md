@@ -102,8 +102,8 @@ The contract is in `docs/ARCHITECTURE.md`. Notes and extra fields:
 
 - `GET /api/health` returns `{ok, device, gpu, warmup, models:{segment|matting|generate:{available, loaded, name, note, ...}}, vram, uptime_s}`.
   It never waits for the GPU (answers in < 50 ms even during a generation).
-  - `warmup` is `{segment, matting, done, seconds}`: SAM 2.1 and BiRefNet are loaded and run once at start
-    (~6 s). `segment.warming` / `matting.warming` are true while the first request would still wait for a
+  - `warmup` is `{segment, matting, done, seconds}`: SAM 2.1 and BiRefNet are loaded and run once after the start
+    (~6 s), when the page has said `POST /api/drawn` (docs/ARCHITECTURE.md, "The order of a start"). `segment.warming` / `matting.warming` are true while the first request would still wait for a
     load (warm-up running, model dropped or being moved); `ready` means on the GPU. The app says "warming up"
     instead of looking stuck.
   - `segment.text` and `segment.text_backend` (`sam3` | `gdino` | `none`) say whether text prompts work.

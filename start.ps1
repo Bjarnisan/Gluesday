@@ -12,11 +12,15 @@
 # (backend\requirements-light.lock.txt): everything works then but the AI buttons.
 #
 # 1. builds app\dist with the portable Node in tools\node if it is missing or older than the code
-# 2. checks the AI models (backend\download_models.py --check) and offers to download missing ones
-# 3. starts the backend (FastAPI/uvicorn, 127.0.0.1:8765) in the background, logs in backend\logs
+# 2. sets up Python the first time
+# 3. starts the backend (FastAPI/uvicorn, 127.0.0.1:8765) in the background unless it runs already, logs in backend\logs
 #    (server.log, console.*.log, crash.log, and app.log from the app; -Restart and -Stop first remove
 #    backend.running, the marker a crashed backend leaves behind, so a deliberate stop is not reported as a crash)
-# 4. waits for /api/health and opens Edge in app mode: msedge --app=http://127.0.0.1:8765/
+# 4. opens Edge in app mode as soon as the backend takes calls: msedge --app=http://127.0.0.1:8765/ (it answers a moment later)
+# 5. checks the AI models (backend\download_models.py --check) and offers to download missing ones
+#
+# Every step before the window is timed by app\tests\perf\start.mjs --helper. Nothing slow belongs there: no process list, no
+# Python that only looks, no question to a port that is closed (Windows takes 2 s to say so).
 param([switch]$Rebuild, [switch]$NoBrowser, [switch]$Restart, [switch]$Stop, [switch]$Ai)
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
@@ -27,11 +31,14 @@ $url = "http://127.0.0.1:$port/"
 
 function Write-Step([string]$msg) { Write-Host "==> $msg" -ForegroundColor Cyan }
 
-function Test-Health {
-    try {
-        $r = Invoke-WebRequest -UseBasicParsing -Uri "$($url)api/health" -TimeoutSec 3
-        return $r.StatusCode -eq 200
-    } catch { return $false }
+function Test-Port {
+    # does anything take calls there (asked of Windows, not of the port)
+    [bool]([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | Where-Object { $_.Port -eq [int]$port } | Select-Object -First 1)
+}
+
+function Get-Health {
+    try { $h = Invoke-RestMethod -UseBasicParsing -Uri "$($url)api/health" -TimeoutSec 3; if ($h.ok) { return $h } } catch { }
+    return $null
 }
 
 function Get-Backend {
@@ -120,10 +127,12 @@ $built = Test-Path $dist
 $stale = $false
 if ($built) {
     # is anything the build reads newer than the build? (after a git pull it is)
-    $since = (Get-Item $dist).LastWriteTime
-    $stale = [bool](@(Get-ChildItem (Join-Path $app "src"), (Join-Path $app "public") -Recurse -File -ErrorAction SilentlyContinue) +
-        @(Get-ChildItem $app -File | Where-Object { $_.Name -match '\.(html|ts)$|^package' }) |
-        Where-Object { $_.LastWriteTime -gt $since } | Select-Object -First 1)
+    $since = [IO.File]::GetLastWriteTimeUtc($dist)
+    foreach ($dir in "src", "public") {
+        $d = New-Object IO.DirectoryInfo (Join-Path $app $dir)
+        if ($d.Exists) { foreach ($f in $d.EnumerateFiles("*", "AllDirectories")) { if ($f.LastWriteTimeUtc -gt $since) { $stale = $true; break } } }
+    }
+    foreach ($f in (New-Object IO.DirectoryInfo $app).EnumerateFiles()) { if ($f.LastWriteTimeUtc -gt $since -and $f.Name -match '\.(html|ts)$|^package') { $stale = $true } }
 }
 if ($Rebuild -or $stale -or -not $built) {
     Write-Step "Building the app (app\dist) ..."
@@ -191,11 +200,18 @@ try {
 }
 $hasAi = Test-Path (Join-Path $venv "Lib\site-packages\torch")
 
-$running = Get-Backend
-if ($running -and -not $Restart) {
-    # after an update the backend that is still running is the old one
-    $began = ($running | Sort-Object CreationDate | Select-Object -First 1).CreationDate
-    $Restart = [bool](Get-ChildItem $backend, (Join-Path $backend "ai") -Filter *.py -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $began } | Select-Object -First 1)
+$alive = $false     # it runs, answers, and is this version: nothing to do but open the window
+$running = $null
+if ($Restart) { $running = Get-Backend }
+elseif (Test-Port) {
+    $h = Get-Health
+    if ($h) {
+        # after an update the backend that is still running is the old one
+        $began = (Get-Date).AddSeconds(-1 - [double]$h.uptime_s)
+        $Restart = [bool](Get-ChildItem $backend, (Join-Path $backend "ai") -Filter *.py -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $began } | Select-Object -First 1)
+        $alive = -not $Restart
+    }
+    if (-not $alive) { $running = Get-Backend }
 }
 if ($running -and $Restart) {
     Write-Step "Stopping the running backend ..."
@@ -207,27 +223,8 @@ if ($running -and $Restart) {
     $running = $null
 }
 
-if (-not $running) {
-    # without an NVIDIA card only the selection models: the picture makers need CUDA, and download_models.py takes the
-    # small SAM 2.1 tiny and BiRefNet lite there (it lists each one with its size)
-    $models = if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) { @() } else { @("sam2", "gdino", "birefnet") }
-    $size = if ($models) { "about 1.3 GB" } else { "about 25 GB" }
-    if ($hasAi) {
-        $check = & $py (Join-Path $backend "download_models.py") @models --check
-        $check | Out-Host
-        # name what is really missing (two small models are 0.34 GB, not the whole set)
-        $line = $check | Where-Object { $_ -match '^Missing .*, about ([\d.]+) GB$' } | Select-Object -Last 1
-        if ($line -match 'about ([\d.]+) GB$') { $size = "about $($Matches[1]) GB" }
-    }
-    if ($hasAi -and $LASTEXITCODE -ne 0) {
-        Write-Host "Some AI models are missing (the app works without them; AI buttons stay disabled)." -ForegroundColor Yellow
-        $answer = ""
-        try { $answer = Read-Host "Download them now ($size, official Hugging Face repos)? [y/N]" } catch { }
-        if ($answer -match '^(y|yes|j|ja)$') {
-            & $py (Join-Path $backend "download_models.py") @models
-        }
-    }
-
+$started = -not $alive -and -not $running
+if ($started) {
     # --- 3. backend --------------------------------------------------------------------------------
     Write-Step "Starting the backend on $url ..."
     New-Item -ItemType Directory -Force $logs | Out-Null
@@ -236,7 +233,9 @@ if (-not $running) {
     $server = Join-Path $backend "server.py"
     # CCC_LAUNCHED_BY tells the backend's crash detection that start.ps1 started it (its -Restart removes the
     # marker); a backend started by hand that is replaced right away counts as a restart, not a crash (applog.py)
-    $cmdLine = "cmd.exe /d /c `"set CCC_LAUNCHED_BY=start.ps1&& `"$py`" -u `"$server`" 1>>`"$logs\console.out.log`" 2>>`"$logs\console.err.log`"`""
+    # (a process made this way does not get this window's settings: the port, if it is another one, is passed on)
+    $own = if ($env:CCC_PORT -match '^\d{1,5}$') { "set CCC_PORT=$($env:CCC_PORT)&& " } else { "" }
+    $cmdLine = "cmd.exe /d /c `"set CCC_LAUNCHED_BY=start.ps1&& $own`"$py`" -u `"$server`" 1>>`"$logs\console.out.log`" 2>>`"$logs\console.err.log`"`""
     $startup = New-CimInstance -CimClass (Get-CimClass Win32_ProcessStartup) -Property @{ ShowWindow = [uint16]0 } -ClientOnly
     $res = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
         CommandLine = $cmdLine; CurrentDirectory = $root; ProcessStartupInformation = $startup }
@@ -245,22 +244,16 @@ if (-not $running) {
         exit 1
     }
 } else {
-    Write-Step "Backend already running (pid $($running.ProcessId -join ', '))."
+    Write-Step "Backend already running."
 }
 
-# --- 4. wait + open --------------------------------------------------------------------------------
-$ok = $false
-for ($i = 0; $i -lt 90; $i++) {
-    if (Test-Health) { $ok = $true; break }
-    Start-Sleep -Seconds 1
-}
-if (-not $ok) {
-    Write-Host "Backend did not answer on $url within 90 s. See $logs\server.log, console.err.log and crash.log." -ForegroundColor Red
-    exit 1
-}
-Write-Step "Backend ready."
-
-if (-not $NoBrowser) {
+# --- 4. open + wait --------------------------------------------------------------------------------
+# The backend takes its port first and loads the rest after: a window opened now gets its page as soon as there is one.
+# (a backend that fell over while loading is told at once: its process is gone)
+function Test-Gone { $started -and -not (Get-Process -Id $res.ProcessId -ErrorAction SilentlyContinue) }
+$until = (Get-Date).AddSeconds(90)
+while (-not (Test-Port) -and -not (Test-Gone) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 40 }
+if (-not $NoBrowser -and (Test-Port)) {
     $edge = @(
         "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
         "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe"
@@ -271,4 +264,40 @@ if (-not $NoBrowser) {
         Start-Process $url
     }
 }
+$ok = $alive
+while (-not $ok -and (Test-Port) -and -not (Test-Gone) -and (Get-Date) -lt $until) {
+    if (Get-Health) { $ok = $true } else { Start-Sleep -Milliseconds 200 }
+}
+if (-not $ok) {
+    Write-Host "Backend did not answer on $url. See $logs\server.log, console.err.log and crash.log." -ForegroundColor Red
+    exit 1
+}
 Write-Host "Gluesday is running at $url  (to stop it: start.ps1 -Stop; to restart it: start.ps1 -Restart)"
+
+# --- 5. AI models ----------------------------------------------------------------------------------
+if (-not $started -or -not $hasAi) { exit 0 }
+# without an NVIDIA card only the selection models: the picture makers need CUDA, and download_models.py takes the
+# small SAM 2.1 tiny and BiRefNet lite there (it lists each one with its size)
+# (whether there is such a card is known here; without being told, the check would load PyTorch to find out)
+$models = if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) { @() } else { @("sam2", "gdino", "birefnet") }
+$size = if ($models) { "about 1.3 GB" } else { "about 25 GB" }
+if ($hasAi) {
+    $size0 = $env:CCC_AI_SIZE
+    if (-not $size0) { $env:CCC_AI_SIZE = if ($models) { "small" } else { "large" } }
+    $check = & $py (Join-Path $backend "download_models.py") @models --check
+    $missing = $LASTEXITCODE -ne 0
+    $env:CCC_AI_SIZE = $size0
+    $check | Out-Host
+    # name what is really missing (two small models are 0.34 GB, not the whole set)
+    $line = $check | Where-Object { $_ -match '^Missing .*, about ([\d.]+) GB$' } | Select-Object -Last 1
+    if ($line -match 'about ([\d.]+) GB$') { $size = "about $($Matches[1]) GB" }
+}
+if ($hasAi -and $missing) {
+    Write-Host "Some AI models are missing (the app works without them; AI buttons stay disabled)." -ForegroundColor Yellow
+    $answer = ""
+    try { $answer = Read-Host "Download them now ($size, official Hugging Face repos)? [y/N]" } catch { }
+    if ($answer -match '^(y|yes|j|ja)$') {
+        & $py (Join-Path $backend "download_models.py") @models
+    }
+}
+exit 0

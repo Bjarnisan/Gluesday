@@ -7,6 +7,7 @@ complete ones.
 from __future__ import annotations
 
 import functools
+import importlib.metadata
 import logging
 import os
 from pathlib import Path
@@ -103,6 +104,22 @@ def local_path(key: str) -> Path | None:
     return p
 
 
+def on_disk(key: str) -> bool:
+    """Whether the model was downloaded, by its marker alone: for an answer before any library is loaded."""
+    return _marker(MODELS[key]).exists()
+
+
+def cuda_likely() -> bool:
+    """Whether there is an NVIDIA card with a PyTorch made for it, without loading PyTorch: the driver's own library tells."""
+    if os.name != "nt":
+        return True
+    try:
+        made_for = importlib.metadata.version("torch")
+    except importlib.metadata.PackageNotFoundError:
+        return False
+    return "+cu" in made_for and (Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "nvcuda.dll").exists()
+
+
 def is_downloaded(key: str) -> bool:
     return local_path(key) is not None
 
@@ -110,7 +127,7 @@ def is_downloaded(key: str) -> bool:
 # Without a CUDA graphics card the small models answer about 6x (SAM) and 3x (BiRefNet) sooner, nearly as well.
 SMALL = {"sam2": "sam2_tiny", "birefnet": "birefnet_lite"}
 # ... and these come with them there
-SMALL_EXTRA = {"sam2": ("sam2_q8",)}
+SMALL_EXTRA = {"sam2": ("sam2_q8",), "birefnet": ("lama", "depth")}
 
 
 @functools.lru_cache(maxsize=1)
@@ -143,11 +160,24 @@ def pick(key: str) -> str:
     return key if is_downloaded(key) else w
 
 
+def _check(file: Path, sha256: str) -> None:
+    import hashlib
+
+    h = hashlib.sha256()
+    with open(file, "rb") as f:
+        while chunk := f.read(1 << 20):
+            h.update(chunk)
+    if h.hexdigest() != sha256:
+        raise RuntimeError(f"{file.name} is not the file that was checked (SHA-256 {h.hexdigest()})")
+
+
 def download(key: str) -> Path:
     """Downloads (or completes) a model snapshot and writes the completion marker."""
     spec = MODELS[key]
     try:
         path = _fetch_zip(spec) if spec.url else _snapshot(spec, local_only=False)
+        if spec.sha256 and not spec.url:  # (one file from Hugging Face, checked as the zips are)
+            _check(path / spec.allow[0], spec.sha256)
     except Exception as e:  # GatedRepoError etc.
         name = type(e).__name__
         if "Gated" in name or "401" in str(e) or "403" in str(e):

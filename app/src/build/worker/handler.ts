@@ -32,7 +32,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
       const p = images.get(f.imageId);
       if (!p) throw new Error(`piece worker: image ${f.imageId} was not sent`);
       const image = await p;
-      fill = { kind: 'image', image, sx: f.sx, sy: f.sy, sw: f.sw, sh: f.sh, dx: f.dx, dy: f.dy, dw: f.dw, dh: f.dh };
+      fill = { kind: 'image', image, sx: f.sx, sy: f.sy, sw: f.sw, sh: f.sh, dx: f.dx, dy: f.dy, dw: f.dw, dh: f.dh, ...(f.frame ? { frame: f.frame } : {}) };
     } else if (f.kind === 'base') {
       // drawn by the main thread; this placeholder is never drawn (rasterizePiece gets albedoBase)
       fill = { kind: 'color', color: f.paperColor };
@@ -65,6 +65,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
       paperSeed: w.paperSeed,
       layerId: w.layerId,
       grainAngle: w.grainAngle,
+      handSkill: w.handSkill,
       folds: w.folds,
     };
   }

@@ -83,16 +83,26 @@ $env:PATH = "C:\Source\ChristmasCardCreator\tools\node;C:\Source\ChristmasCardCr
 `start.bat` runs `start.ps1`, which:
 
 1. builds `app\dist` with the portable Node if it is missing (`npm ci` the first time, exactly what `package-lock.json` lists; then `npm run build`);
-2. runs `backend\download_models.py --check` and, when models are missing, asks whether to download them now (about
-   25 GB from the official repositories; without them the app works and the AI buttons stay disabled);
+2. sets up Python the first time;
 3. starts the backend detached (through WMI, no window, `CCC_LAUNCHED_BY=start.ps1`), appending its stdout / stderr to
    `console.out.log` / `console.err.log` in the log folder. A backend that already runs from this repository is reused;
-4. waits up to 90 s for `GET /api/health`, then opens Edge in app mode (`msedge --app=http://127.0.0.1:<port>/`), or
-   the default browser.
+4. opens Edge in app mode (`msedge --app=http://127.0.0.1:<port>/`), or the default browser, as soon as the backend's port is
+   open, and then waits up to 90 s for `GET /api/health`. A backend that falls over while loading is told at once;
+5. when it has started the backend itself: runs `backend\download_models.py --check` and, when models are missing, asks whether
+   to download them now (about 25 GB from the official repositories; without them the app works and the AI buttons stay disabled).
+
+**The order of a start.** Nothing slow stands before the window. `server.py` takes its port before it loads anything heavy
+(`_take_port`), so a window opened early waits for its page instead of being refused. PyTorch and the models come last: the page
+says `POST /api/drawn` when the first picture of the card is on screen, or when it has no card to draw yet and is still (`app/src/ai/drawn.ts`), and only then does the warm-up
+begin, for its first 15 s below the usual priority, because both need the whole processor. Without that word it begins 45 s after the page was
+handed out, or 8 s after the start if nobody asks for the page. An AI request does not wait for any of this: it loads what it
+needs itself, at the usual priority, and the warm-up waits for it before each of its steps. `steady_loop.py` is Python's event
+loop with one fault mended: on Windows a caller that hung up before it was accepted closed the backend's port for good, and it
+ran on without answering anybody. `backend/tests/start_test.py` holds all of this.
 
 | Flag | What it does |
 |---|---|
-| (none) | Steps 1 to 4 |
+| (none) | Steps 1 to 5 |
 | `-Rebuild` | Rebuilds `app\dist` even if it exists |
 | `-Restart` | Stops the running backend first. It removes the `backend.running` marker before stopping it, so a deliberate restart is not reported as a crash |
 | `-Stop` | Stops the running backend and removes its marker (a deliberate stop, not a crash), then exits |
@@ -240,6 +250,7 @@ brief lists; many files name their owning role in an `OWNER:` note.
 | Desk and hand motion | `app/src/desk/**` (scraps beside the card), `app/src/motion/handMotion.ts` |
 | How a plain sheet lies | `app/src/sheet/**`, `app/src/render/sheetDraw.ts` (section 7.1) |
 | Crumpling the card | `app/src/crumple/**`, `app/src/render/creaseDraw.ts` (section 4) |
+| The question about the last card at the start | `app/src/project/lastCard.ts` (what is remembered), `lastCardQuestion.ts` (when it is asked; `diag/startup.ts` calls it), `app/src/ui/viewport/LastCardQuestion.tsx` |
 | Rendering | `app/src/render/`: `Renderer.ts`, `light.ts`, `environment.ts`, `environmentDefs.ts`, `imperfections.ts`, `resources.ts`, `frameLru.ts`, `glkit.ts`, `contracts.ts`, `util.ts`, `shaders/*`, `capture/*` |
 | Projects | `app/src/project/`: `io.ts`, `zip.ts`, `autosave.ts`, `idb.ts`, `lifecycle.ts`, `styleSwitch.ts`, `styleFollow.ts`, `moodboard.ts`, `photos.ts`, `history/*` |
 | Diagnostics | `app/src/diag/*` (logic), `app/src/ui/diag/*` (crash screen, notes, log viewer, error boundaries) |
@@ -1173,6 +1184,7 @@ There is no `/docs` or `/openapi.json` (those pages load scripts from the intern
 | Method and path | What |
 |---|---|
 | `GET /api/health` | `{ok, device, gpu, models: {segment, matting, generate}, vram, warmup, uptime_s, version, previous_crash}`; never waits for the GPU. The app polls it (`app/src/ai/status.ts`) |
+| `POST /api/drawn` | The page says, once, that its first picture is on screen: the AI part may get ready; returns `{ok}` |
 | `POST /api/models/unload` | Drops every model from VRAM and RAM (they load again on next use); returns `{ok, vram}` |
 | `POST /api/segment/prepare` | Multipart `image`: `{image_id, width, height, cached, ms}`; caches the image embedding (`image_id` is the content hash) |
 | `POST /api/segment` | JSON `{image_id, points, labels, box?, text?, multimask?}`: `{masks (base64 PNG, best first), scores, ...}`. 404 means the image is no longer cached: prepare again |

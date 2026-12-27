@@ -93,6 +93,19 @@ describe('StatusBar (R37-R39)', () => {
     expect(tip).toContain('Picture maker: not installed');
     expect(tip).not.toMatch(/XYZ-model|GEN-model|segment:|Device:/);
   });
+
+  it('a helper that is getting ready: no word yet about where it runs', () => {
+    ai.status = {
+      state: 'online',
+      checkedAt: 1,
+      message: '',
+      health: { ok: true, device: 'cpu', gpu: null, warmup: { done: false }, models: { segment: { available: true, loaded: false, warming: true, name: '' } } },
+    };
+    const html = renderToStaticMarkup(<StatusBar />), tip = aiTip(html);
+    expect(html).toContain('AI warming up…');
+    expect(tip).toContain('getting ready');
+    expect(tip).not.toMatch(/Running on|: ready/);
+  });
 });
 
 describe('NotepadMenu focus (R40-R41)', () => {

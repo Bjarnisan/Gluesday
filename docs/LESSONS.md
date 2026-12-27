@@ -128,6 +128,7 @@ A low level is a clumsy hand, never a poor drawing.
 | "Remember to add stuff to review desk for review and feedback" | Every finished visible thing gets its own item with pictures at once |
 | "You can remove a lot of the answered stuff from the page" | Keep the page short |
 | "don't wait for me to respond" and "just skip over them" | Go on with the next thing. Never ask the same question twice |
+| "This should have been a question on the review desk site" (27 Dec), about a question asked only in the chat | Every question about how the program should be goes on the review page as a question of its own, with choices, the same moment. The chat may point to it. Two others had been asked only in the chat, and one card spoke of a "question in the text" that was not there |
 
 ### 2.9 What gets a "good"
 
@@ -213,6 +214,8 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **Speed: try a crowded card on another computer.** The card made faster on one computer hid the next slow place; a crowded one made elsewhere showed it at once. Then ask of each slow part: does it look at more than it uses?
 - **Speed of the ray tracer.** Before blaming a change for a small shift of colour, run the old way against itself with the same two seeds. A few dots that differ can mean the old way was wrong. What speeds up the small live program can do nothing for the large photo program: measure both.
 - **Tape.** Clear tape, once stuck, is seen by a thin edge line and one sharp irregular patch of shine, with hardly any tint (4 real photos, fairly sure); ours was an even cream veil. The grain of masking tape is hardly seen at the distance of a card, soft buckles show more (about 4, fairly sure); print shows through it, about 30 % of its contrast (1 photo, unsure). Duct tape is satin with broad soft light and dark, and its threads are not ruler straight (1 photo and notes, unsure).
+- **Glossy prints** (27 Dec; three real photos, looked at by eye, not very sure): one soft reflection on part of the print, deep blacks everywhere else, a bright white cut edge. A shine that lies over the whole
+  print reads as a grey film. A shine over a pale part of the picture is not seen, however good its shape: judge it at normal size, over dark parts.
 - **Watercolour paper.** Small dark pits with flat area between them, and one common direction (1.5 to 1.9 times stronger one way), tooth 1.7 to 2.0 % of brightness (2 real cards, 3 patches, scale approximate: fairly unsure). Round bumps of one size lying every way look like plaster. In our photos, tilting the normals at the corners of a paper face does nothing: change the shape or the slope functions.
 - **Hold the hand still when comparing clumsy work.** Two pictures of a clumsy cut are two different cuts unless the piece and its seed are the same.
 - **A film finds faults that pictures hide.** Filming a finished feature from start to end showed a card cut off at the top, a hand beside the edge it should hold, and a stray shadow. Film moving things before calling them done, and look at sixteen stills of the film.

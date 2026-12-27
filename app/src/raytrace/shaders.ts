@@ -293,7 +293,7 @@ ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c
       if (h.tri == NONE) {
         var sky = envL(d);
         if (mirrored.x + mirrored.y + mirrored.z > 0.0) { var r = roomL(normalize(d + away)); if (soft) { r *= /*SOFT_A*/ 1.22 / (1.0 + r / /*SOFT_B*/ 30.0); } sky = mix(sky, r, mirrored); }
-        ${photo('sky = skyL(d/*?leaf*/W/*!*/); if (b > 0u) { let ps = skyPdf(d/*?leaf*/W/*!*/); sky *= pdfPrev * pdfPrev / (pdfPrev * pdfPrev + ps * ps); sky += gleam * gleamL(o/*?leaf*/W/*!*/, d/*?leaf*/W/*!*/); }')}
+        ${photo('sky = skyL(d/*?leaf*/W/*!*/); if (b > 0u) { let ps = skyPdf(d/*?leaf*/W/*!*/); sky *= pdfPrev * pdfPrev / (pdfPrev * pdfPrev + ps * ps); if (gleamPrint) { sky *= 1.0 - gleam; } sky += gleam * gleamL(o/*?leaf*/W/*!*/, d/*?leaf*/W/*!*/); }')}
         ${plain(`if (b == 0u && P.tilted > 0.5) { sky = ${ROUND_IT} / P.exposure; }`)}
         L += min(thr * sky, vec3f(P.clampL)); if (b == 0u) { sA += vec4f(1.0, 1.0, 1.0, -1000.0); } break; }
       let T = tris[h.tri]; let A = attrs[h.tri]; var m = scn.mats[T.mat & MAT_IX];
@@ -332,8 +332,9 @@ ${photo(PHOTO_SHADES)}      if (P.lightCount > 0u) {
         let dv = target_ - org; let r2 = dot(dv, dv); let r = sqrt(r2); let wi = dv / r;
         var pb = 0.0;
         var f = evalSurf(s, wo, wi, &pb);
-        // (the room picture has the lamps in it: a sharp reflection finds them by itself)
-        if ((P.flags & F_ROOM) != 0u && !area) { f = max(vec3f(0.0), f - gMirror); }
+        // (the room picture has the lamps in it: a sharp reflection finds them by itself. A glossy print in a photo, told by its all-coat mirror,
+        // shows only the one soft shape drawn for it in matter/: the lamp itself in it, hundreds of times as bright as the card, was a hard patch)
+        if (((P.flags & F_ROOM) != 0u && !area) || (m.extra.w > 0.0 && m.coat.x < 0.01)) { f = max(vec3f(0.0), f - gMirror); }
         if (area) {
           let cl = -dot(wi, Lt.dir);
           if (cl > 0.0) { let pl = pick.y * r2 / (Lt.area * cl); gain = Lt.rad * (pl / (pl * pl + pb * pb))${photo(' * max(vec3f(0.0), glow(Lt.p1, 2.0 * u.x - 1.0, 2.0 * u.y - 1.0))')}; }

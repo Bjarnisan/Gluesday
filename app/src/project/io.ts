@@ -47,6 +47,7 @@ import { DEFAULT_PROJECT_NAME } from '../model/factory';
 import { allLayers } from '../model/pages';
 import { isHeic, isImageFile, isProjectFile, photoName, preparePhoto } from './photos';
 import { checkpoint, markAutosaveClean } from './autosave';
+import { forgetCard, rememberCard } from './lastCard';
 import { askText, confirmBox, toast } from '../ui/project/overlays';
 import { log } from '../diag/log';
 
@@ -139,6 +140,7 @@ export async function deleteBackendProject(name: string): Promise<void> {
   await backendFetch(projectUrl(name), { method: 'DELETE' });
   const st = useStore.getState();
   if (st.savedName === name) forgetSaved();
+  forgetCard(name);
 }
 
 // ---------------------------------------------------------------------------
@@ -379,6 +381,7 @@ async function saveUnder(name: string): Promise<void> {
     try {
       await backendFetch(projectUrl(clean), { method: 'PUT', headers: { 'Content-Type': 'application/zip' }, body: bytes as Uint8Array<ArrayBuffer> });
       finishSaved(saved, clean, still);
+      if (still()) rememberCard('saved', clean, Date.now());
       log.info('io', `saved “${clean}” (${formatBytes(bytes.length)}${missing.length ? `, ${missing.length} missing picture(s) skipped` : ''})`);
       status(`Saved “${clean}” (${formatBytes(bytes.length)})`);
       toast(missing.length ? `Saved “${clean}” — ${missing.length} missing picture(s) skipped` : `Saved “${clean}”`, missing.length ? 'warn' : 'ok');
@@ -458,6 +461,8 @@ export async function downloadProjectFile(): Promise<void> {
     }
     triggerDownload(bytes, `${name}${PROJECT_EXT}`);
     finishSaved(saved, st.savedName, still);
+    // (a copy of a card that is saved as it is, to give away: the saved one is still the card to go on with)
+    if (still() && (st.dirty || !st.savedName)) rememberCard('file', `${name}${PROJECT_EXT}`, Date.now());
     log.info('io', `downloaded “${name}${PROJECT_EXT}” (${formatBytes(bytes.length)}${missing.length ? `, ${missing.length} missing picture(s) skipped` : ''})`);
     status(`Downloaded ${name}${PROJECT_EXT} (${formatBytes(bytes.length)})`);
     if (missing.length) toast(`${missing.length} missing picture(s) were skipped`, 'warn');
@@ -613,6 +618,7 @@ export async function openProjectFile(file: File, opts: { skipConfirm?: boolean 
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     await openProjectBytes(bytes, { savedName: null, fileName: file.name });
+    rememberCard('file', file.name, file.lastModified);
   } catch (e) {
     const msg = e instanceof ProjectFileError ? e.message : `Could not open ${file.name}: ${(e as Error).message}`;
     log.error('io', `opening “${file.name}” failed: ${msg}`, e);
@@ -648,6 +654,7 @@ export async function loadProjectFromBackend(name: string, opts: { skipConfirm?:
     const bytes = opts.bytes ?? new Uint8Array(await (await backendFetch(projectUrl(name))).arrayBuffer());
     // fileName: a never-named card (e.g. an old "Christmas card" .xmascard copied into projects\) takes its file's name
     await openProjectBytes(bytes, { savedName: name, fileName: `${name}${PROJECT_EXT}`, offset: opts.offset });
+    rememberCard('saved', name);
   } catch (e) {
     const msg = e instanceof BackendUnavailableError ? 'The part of Gluesday that keeps saved cards isn’t running. Restart Gluesday, or use File ▸ Open project file… for a downloaded card.' : `Could not open “${name}”: ${(e as Error).message}`;
     log.error('io', `opening the saved card “${name}” failed: ${msg}`, e);

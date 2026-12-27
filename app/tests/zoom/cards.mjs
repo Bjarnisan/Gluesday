@@ -3,7 +3,8 @@
  * the demo card with more on it. `dressCard(page, name)` after withDemo's setup.
  *   demo      as it opens
  *   crowded   thirty more pieces of paper, tape across them, white glue
- *   tape      strips across each other and over raised pieces, wet glue
+ *   tape      strips across each other (clear ones too) and over raised pieces, wet glue
+ *   strips    a strip of each kind over the pieces, none across another
  *   hot       hot glue strokes with a piece on them, and glitter poured over all
  *   sheer     tissue and vellum over other pieces, a clear strip
  *   torn      a torn card edge with the table around it, torn and burnt pieces
@@ -40,6 +41,12 @@ async function dress(name) {
     strip(0.4, 0.32, -0.7, 'washi', 'u2', 4102);
     add({ ...F.createGlueLayer(p), glue: 'pva', strokes: [{ widthMm: 8, points: [[W * 0.2, H * 0.4], [W * 0.2 + 10 * k, H * 0.4 + 5 * k], [W * 0.2 + 20 * k, H * 0.4]] }] }, 'u3', 4103);
     strip(0.45, 0.35, 1.1, 'clear', 'u6', 4106);
+  } else if (name === 'strips') {
+    // (the demo card has one of its own, right of the middle)
+    strip(0.3, 0.2, 0.4, 'masking', 'u1', 4101);
+    strip(0.25, 0.5, -0.2, 'clear', 'u2', 4102);
+    strip(0.72, 0.82, 0.3, 'washi', 'u6', 4106);
+    strip(0.25, 0.8, 1.1, 'duct', 'u7', 4107);
   } else if (name === 'hot') {
     add({ ...F.createGlueLayer(p), glue: 'hot-glue', strokes: [{ widthMm: 6, points: [[W * 0.5, H * 0.7], [W * 0.5 + 25 * k, H * 0.7 - 6 * k]] }] }, 'u4', 4104);
     shape('heart', '#2f7d4f', 0.55, 0.7, 1, 'u5', 4105);
