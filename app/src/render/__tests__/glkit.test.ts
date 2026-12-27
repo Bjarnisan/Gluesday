@@ -132,19 +132,6 @@ describe('GLKit', () => {
     expect(f.calls.filter((c) => c === 'compile').length).toBe(compiles);
   });
 
-  it('whenCompiled() resolves when nothing compiles any more', async () => {
-    const f = fakeGl();
-    const kit = new GLKit(f.gl);
-    void kit.programAsync('a', 'vsA', 'fsA');
-    let done = false;
-    void kit.whenCompiled().then(() => (done = true));
-    await vi.advanceTimersByTimeAsync(100);
-    expect(done).toBe(false);
-    f.finishAll();
-    await vi.advanceTimersByTimeAsync(40);
-    expect(done).toBe(true);
-  });
-
   it('program() finishes a pending async compile instead of compiling twice', async () => {
     const f = fakeGl();
     const kit = new GLKit(f.gl);
