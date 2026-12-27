@@ -268,6 +268,8 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **Stickers** (27 Dec; one real vinyl figure measured, not sure): the white rim has the same width all round and rounded inner corners, about 1.2 % of the height. A plain offset leaves whiskers standing out as fingers; grow, then shrink, then smooth. No real photo of air under a sticker here.
 - A small bump that is both painted light and lifted counts twice in Standard and reads as a drop of glue: give that view only part of its height.
 - **White glue** (27 Dec; a few real photos, none on flat card under a known lamp): wet glue runs over a paper edge as one soft rise (fairly sure); a bright bar there means the height was added on top of the step. Dried on white card it is nearly unseen but for the rim and the shine (how faint is unsure). A glue stick leaves streaks that turn and vary with the pressure, never ruled lines.
+- **Strewn gold glitter** (27 Dec; one photo of gold on white paper, two of glittered things, not very sure): it reads as gold when most flakes are lighter than middle and a few nearly white. On white paper real gold is darker than the paper on average; only its sparks reach the paper or pass it. Too many dark flakes make a brown stain.
+- Compare a small drawing with the close picture made small, colour by colour on white: paper shining through between dots shows only there (sure).
 
 ### 3.6 Thread and wool
 

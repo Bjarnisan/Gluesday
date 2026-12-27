@@ -194,7 +194,8 @@ export async function pourGlitter(req: PourRequest): Promise<GlitterResult> {
     const mix = normalizeMix({ ink: p.glitterMixInk, share: p.glitterMixShare }, p.glitterInk);
     if (mix) action.mix = mix;
     // a new layer gets its seed now so the recipe is the same whenever it is replayed
-    const fresh = target ? null : createGlitterLayer(start);
+    // (a new layer is made of the brighter metal; a saved one keeps its own, also when more is poured on it)
+    const fresh = target ? null : { ...createGlitterLayer(start), metal: 2 as const };
     action.seed = actionSeed(target ? layerSeed : fresh!.seed, seq);
     const outcome = await runPour({ scene, deposit: bytes, inks: target?.inks ?? [], action });
     const now = st().project;

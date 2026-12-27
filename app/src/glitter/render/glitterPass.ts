@@ -147,7 +147,7 @@ export function createGlitterPass(kit: GLKit, deps: GlitterPassDeps): GlitterPas
       for (const lat of dep.lattices) {
         const e = blown ? liveTexFor(layer.id, lat, blown.version) : texFor(id, lat);
         if (!e || !e.box) continue;
-        const sh = sheenOf(lat.ink);
+        const sh = sheenOf(lat.ink, layer.metal);
         const glint = hexRgb(sh.glint).map(toLinear);
         const body = hexRgb(sh.body).map(toLinear);
         const [x0, y0, x1, y1] = e.box;
@@ -166,6 +166,7 @@ export function createGlitterPass(kit: GLKit, deps: GlitterPassDeps): GlitterPas
           .f('u_chunk', sizeClass(lat.pitchMm))
           .f('u_flat', flat)
           .f('u_holo', lat.ink === 'holo' ? 1 : 0)
+          .f('u_new', layer.metal === 2 ? 1 : 0)
           .f('u_opacity', opacity);
         const char = charTexture(gl, ctx.project.burn);
         p.tex('u_char', char.tex).f('u_charRect', ...char.rect);

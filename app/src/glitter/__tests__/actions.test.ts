@@ -75,6 +75,7 @@ describe('pour', () => {
     expect(l.actions[0]).toMatchObject({ k: 'pour', ink: 'gold', size: 'fine', amount: 2, streamMm: 10 });
     expect(l.seq).toBe(1);
     expect(l.inks).toEqual(['gold']);
+    expect(l.metal).toBe(2); // the brighter metal is what a new pour is made of
     expect(st().project.assets[l.depositId!]).toMatchObject({ kind: 'glitter', mime: GLITTER_MIME });
     expect(st().selection).toEqual([l.id]);
     expect(st().ui.status).toBe(GLITTER_TEXT.poured);

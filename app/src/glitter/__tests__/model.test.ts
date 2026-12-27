@@ -68,6 +68,14 @@ describe('createGlitterLayer', () => {
 });
 
 describe('normalizeGlitterLayer', () => {
+  it('keeps the mark of the brighter metal, and never gives it to a saved layer (nor does createGlitterLayer: zip.ts lays it under every file)', () => {
+    const l = createGlitterLayer({ canvas: {} as never });
+    expect(l.metal).toBeUndefined();
+    expect(normalizeGlitterLayer(l, {}).metal).toBeUndefined();
+    expect(normalizeGlitterLayer({ ...l, metal: 2 }, {}).metal).toBe(2);
+    expect(normalizeGlitterLayer({ ...l, metal: 7 }, {}).metal).toBeUndefined();
+  });
+
   const p = createProject();
 
   it('keeps a good layer as it is', () => {

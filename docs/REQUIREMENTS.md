@@ -12189,6 +12189,7 @@ Carried by: UI-124.
 - Weak: the brightest flakes are dimmer than the real ones; wet and dry look much alike; measured on frames of videos, not on sharp photos.
 - Test: `project/__tests__/glueLaidFile.test.ts`, `raytrace/__tests__/fromScene3d.test.ts`.
 
+
 **GLU-176 · White glue dries to a thin clear film** - *Partly met* (not yet judged) · deduced
 
 - Dried white glue is glassy and flat: no milk in it, the card under it a little deeper in tone, a slightly raised rim that catches the light in a broken thread, a shine that goes with the waves of the card. It is not a pale sticker with a double outline, and not a cloudy white body. God-like leaves an even film with no bubble; lower skill leaves uneven edges and a few bubbles.
@@ -12207,6 +12208,14 @@ Carried by: UI-124.
 - A thin matt smear: streaks along the way the stick was drawn, ragged sides with skips, a few small crumbs, almost invisible on white card and a faint greyish veil on coloured card. God-like leaves an even band and no crumb.
 - Only swipes from now on (`laid.film`).
 - Weak: there is no "still wet" for the stick; at skilled levels the streaks are still more even than a real stick's.
+
+**GLU-179 · Strewn glitter looks like metal from a normal distance, not like a brown stain** - *Partly met* (not yet judged) · deduced
+
+- Small on the screen a full bed hides its paper as it does close up and keeps its bright glints (all cards, saved ones too). Before, glitter on white paper at half size was up to 28 of 255 paler in a colour than the close view (paper showing between the dots).
+- Glitter poured on a new layer is made of a lighter metal, gold yellower (`GlitterLayer.metal` 2); saved layers keep their colours, also when more is poured on them. Where the flakes lie and how many there are is unchanged.
+- Gold on yellow paper, mean colour at 400 % and at half size (sRGB, 0 to 255): before 152 112 46 and 162 116 46; after 182 139 59 and 183 135 57. One flake in two hundred is above 240 in brightness at 400 %.
+- Weak: fewer glints at half size and smaller than in the area average of the close view (210 against 224 at the 99.5th percentile); 3D paper is flatter and tanner than Standard and Ray traced; no real photo of loose gold on yellow or on dark paper to compare with; photos (Take a photo) not checked; flakes in the air during a blow keep the old colours.
+- Test: `glitter/__tests__/model.test.ts`, `glitter/__tests__/actions.test.ts`.
 
 **CUT-229 · Folded-over slivers lie on the edge the piece ends with** - *Met* · deduced
 
