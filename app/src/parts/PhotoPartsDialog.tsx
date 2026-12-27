@@ -282,7 +282,7 @@ export default function PhotoPartsDialog() {
                 </div>
               </Setting>
               <Setting level="simple">
-                <Slider label="Border" fx="margin" value={loose.marginMm} min={0} max={MOST_MARGIN_MM} step={0.1} defaultValue={START_LOOSE.marginMm} format={(v) => `${v.toFixed(1)} mm`} ends={['None', 'Wide']} hint="White paper left round each piece" onChange={(marginMm) => setLoose((l) => ({ ...l, marginMm }))} />
+                <Slider label="Border" fx="margin" value={loose.marginMm} min={0} max={MOST_MARGIN_MM} step={0.05} defaultValue={START_LOOSE.marginMm} format={(v) => `${+v.toFixed(2)} mm`} ends={['None', 'Wide']} hint="White paper left round each piece" onChange={(marginMm) => setLoose((l) => ({ ...l, marginMm }))} />
               </Setting>
               <Setting level="simple">
                 <Slider label="Out of place" fx="wonkiness" value={loose.asideMm} min={0} max={MOST_ASIDE_MM} step={0.1} defaultValue={START_LOOSE.asideMm} format={(v) => `${v.toFixed(1)} mm`} ends={['As in the photo', 'Moved']} hint="How far each piece is glued from where it was in the photo" onChange={(asideMm) => setLoose((l) => ({ ...l, asideMm }))} />

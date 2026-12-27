@@ -108,9 +108,10 @@ The card and the pieces are the same matte photo paper, printed equally well: ot
 How crooked each is cut and glued is up to the skill.
 
 **A border, and a little out of place** (owner, 27 Dec 2026: "Can you give the cut outs some margin/boarder? And offset them randomly a tiny bit from original position").
-Each piece keeps 1.5 mm of white paper round it (0 to 6) and is glued 0.9 to 1.5 mm from where it was, every one another way (0 to 5; `asideOf` in `makeCard.ts`, the window
+Each piece keeps 0.75 mm of white paper round it (0 to 4) and is glued 0.9 to 1.5 mm from where it was, every one another way (0 to 5; `asideOf` in `makeCard.ts`, the window
 shows the same places). Compared on three photos, ripped and with scissors: a border of the photo's own background is hardly seen, only a thin line round the piece shows,
-and the owner had said of it: "When the boarder is the background it doesn't like like something cut out from a different photo". White looks cut out and glued on. With the
+and the owner had said of it: "When the boarder is the background it doesn't like like something cut out from a different photo". White looks cut out and glued on. It began at 1.5 mm; the owner the same evening: "The White boarder is great, but it needs to be about half as thick". At 0.75 the
+pictures show 43 to 60 % of the white they had (three photos, ripped and with scissors, on average half). With the
 border at 0 the pieces are as before: cut close, see below.
 
 **Cut close** (owner, 26 Dec 2026: "For the cut outs you need to replace the boarder and cut closer to the subjects"). SAM draws its outline on 256
