@@ -2169,6 +2169,24 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: `sheet/__tests__/folds.test.ts`; by eye beside real crumpled paper.
 - Evidence: the large sheet the Crumple calculation made (`raytrace/smoothed.png`, no new data), `sheet/folds.ts`; new cards carry `foldedAs: 1`. Seen 26 Dec, photos included. Missing: ridges are less bright than on real paper, the folds in places run from one point like rays, a photo has smaller and more even facets than the old look with fewer long ridges; a piece's outline stays in Standard; the slope is shading only, so no fold throws a shadow of its own.
 
+**CUT-232 · A fold throws a short shadow of its own** — *Partly met* (owner: team/next-fold-shadow) · user
+
+- On a card made from now on with Wrinkles, and on a card crumpled from now on, a ridge darkens the facet behind it, seen from the main lamp: more under a low lamp, little or nothing under a high one.
+- Cards saved before keep their look.
+- Check: `sheet/__tests__/folds.test.ts`, `crumple/__tests__/card.test.ts` (the marks); by eye.
+- Evidence: `foldedAs: 2` and `CardCrease.lit`; Wrinkles: the same sum in Standard, 3D paper and Ray traced (`sheet/folds.ts`, `raytrace/smoothed.ts`). Crumpled card: Standard (`render/shaders/crease.ts`) and photos (real shape). The Standard marks take five readings of the fold picture: a redraw of a full wrinkled card is 3 to 8 % slower (measured, scale 1). Seen 27 Dec under lamps of 75 and 50 degrees: under the high one no line or shadow to be seen, by day next to nothing; under 16 degrees no hatching at 300 %. Missing: a crumpled card in 3D paper (needs the crumple map in that material); pieces crumpled on the desk. In Ray traced and photos the difference on a Wrinkles sheet is slight, and so it is on a crumpled card in Standard.
+
+**CUT-233 · A ridge has a thin broken line, with a dark one beside it** — *Partly met* (owner: team/next-fold-shadow) · user
+
+- On the same new cards, the line of a sharp ridge is a little paler, uneven along its length, with a thin darker line on the side away from the lamp.
+- Check: by eye beside real crumpled paper.
+- Evidence: as CUT-232.
+
+**CUT-234 · A wrinkled piece's cut edge runs in soft waves in Standard** — *Partly met* (owner: team/next-fold-shadow) · user
+
+- On a card made from now on, a wrinkled piece's edge goes in and out by less than 1 mm in Standard too.
+- Evidence: `render/shaders/piece.ts` (`ragMost`). Missing: its cast shadow still follows the straight outline.
+
 **CUT-213 · A hole through paper glued on paper is one charred hole** — *Partly met* (owner: team/next-burnt) · user
 
 - Burnt through a glued piece and the card, the two edges nearly coincide: 0 to 1.2 mm of the card shows between them, black to dark brown, here and there nothing, now and then a spot of 2 to 3 mm; God-like leaves both edges the same. The piece has a thin black line, then brown that fades into its own colour (on green: olive, never grey or purple), wide on one side and next to nothing on the other. The hole through is as large as the card's, and while the flame is on it already is: no part of a piece comes back afterwards.

@@ -47,6 +47,10 @@ describe('crumpling a card', () => {
     crumple([[star, falls], [heart, { is: 'hangs', lost: 0.8, px: 10, py: 10, turn: 0.2, dx: 0.5, dy: 0.5 }], [`${words}#0`, stays], [`${words}#1`, falls]]);
     expect(st().past.length).toBe(steps + 1);
     const c = st().project.crease!;
+    // (the mark of creases that throw shadows; a card saved before has none and keeps its look)
+    expect(c.lit).toBe(1);
+    expect(normalizeCrease({ v: 1, sheets: ['cr_1'] }, () => true, () => null)!.lit).toBeUndefined();
+    expect(normalizeCrease(JSON.parse(JSON.stringify(c)), () => true, () => null)!.lit).toBe(1);
     expect(st().project.layers.map((l) => l.id)).toEqual([heart, words]);
     expect(st().project.layers[0].transform.rotation).toBeCloseTo(before.layers[1].transform.rotation + 0.2);
     expect(c.at[heart]).toEqual(before.layers[1].transform); // (its creases go with it)
