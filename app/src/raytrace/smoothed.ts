@@ -117,11 +117,6 @@ fn smoothedAt(m: Mat, p: vec2f, px: f32) -> vec4f {
   let z = m.old.z * select(1.0, 0.7, folds);
   return vec4f(s * z, pRest(t, pSlope(t)) * z * z, select(crack, smoothstep(0.55, 1.0, crack), folds) * m.old.w);
 }
-// (sheet/folds.ts FOLD_MARKS_GLSL, the same sums; to: toward the lamp, world)
-fn foldConvex(q: vec2f, w: f32, lod: f32) -> f32 {
-  let e = 0.3 * w;
-  return -(foldSlope(q + vec2f(e, 0.0), lod).x - foldSlope(q - vec2f(e, 0.0), lod).x + foldSlope(q + vec2f(0.0, e), lod).y - foldSlope(q - vec2f(0.0, e), lod).y) / 0.6;
-}
 fn foldHash(p: vec2f) -> f32 { var q = fract(vec3f(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 fn foldNoise(p: vec2f) -> f32 {
   let i = floor(p); var f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -143,19 +138,16 @@ fn foldMarked(col: vec3f, m: Mat, p: vec2f, px: f32, to: vec3f) -> vec3f {
   q += m.bent.xy; let odd = (vec2i(floor(q)) & vec2i(1)) == vec2i(1); q = fract(q); q = select(q, 1.0 - q, odd); d = select(d, -d, odd);
   let lod = max(0.0, log2(px * ${PX}.0 * m.bent.w));
   let rise = abs(to.z) / across;
-  let reach = clamp(0.45 / max(rise, 0.01), 0.3, 1.6); var over = 0.0;
-  for (var i = 0; i < 5; i++) {
-    let t = reach * (f32(i) + 0.8) / 5.0;
-    over = max(over, smoothstep(1.3, 3.4, foldConvex(q + d * t * m.bent.w, m.bent.w, max(lod, 0.3))) * (1.0 - 0.13 * f32(i)));
-  }
-  over *= 1.0 - smoothstep(0.6, 1.4, rise);
+  let reach = clamp(0.6 / max(rise, 0.01), 0.8, 1.8); let low = 1.0 - smoothstep(0.45, 1.0, rise);
+  let near = max(lod, log2(0.3 * ${PX}.0 * m.bent.w));
+  let a2 = dot(foldSlope(q - d * 0.25 * m.bent.w, near), d); let b2 = dot(foldSlope(q + d * 0.25 * m.bent.w, near), d);
+  let c2 = dot(foldSlope(q + d * reach * m.bent.w, max(lod, log2(0.6 * reach * ${PX}.0 * m.bent.w))), d);
+  let line = smoothstep(1.0, 2.4, a2 - b2); let shade = smoothstep(0.7, 2.8, b2 - c2) * (1.0 - line);
   let fine = 1.0 - smoothstep(0.5, 1.1, px);
-  let line = smoothstep(1.9, 3.8, foldConvex(q, m.bent.w, max(lod, 0.3)));
-  let lee = smoothstep(1.9, 3.8, foldConvex(q + d * 0.55 * m.bent.w, m.bent.w, max(lod, 0.3)));
   let uneven = smoothstep(0.2, 0.8, foldNoise(local * 0.55)) * (0.6 + 0.8 * foldNoise(local * 2.1 + vec2f(17.0)));
-  let k = grow * vec3f(over * (1.0 - line), fine * line * uneven, fine * lee * (1.0 - line) * (0.3 + 0.7 * uneven));
+  let k = grow * vec2f(shade * low, fine * line * uneven * (0.35 + 0.65 * low));
   let dye = 0.45 + 0.55 * min(col.r, min(col.g, col.b));
   let pale = col + (vec3f(1.0) - col) * 0.015 * k.y * dye;
-  return pale * (1.0 + 0.14 * k.y * dye) * (1.0 - 0.3 * k.x) * (1.0 - 0.22 * k.z * dye);
+  return pale * (1.0 + 0.14 * k.y * dye) * (1.0 - 0.3 * k.x);
 }
 `;

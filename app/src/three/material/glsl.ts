@@ -303,7 +303,7 @@ const FRAG_SURFACE = /* glsl */ `
       pCrack = f.z * pFoldAmt.z;
     }
     #if defined( P_FOLD_MARKS ) && defined( GD_LIT )
-      vec3 pFoldMark = vec3( 0.0 );
+      vec2 pFoldMark = vec2( 0.0 );
       if ( gdLamps > 0 )
       {
         // the lamp as the sheet sees it: along its mm axes, then turned as the folds are read

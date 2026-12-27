@@ -71,9 +71,9 @@ vec3 foldsUnder(sampler2D tex, vec2 local, vec4 at, float pixMm, float fine) {
 
 
 /**
- * Since the mark 2: the shadow a ridge throws, and its thin line of broken fibres with a dark line beside it on the side away from the lamp. Needs
+ * Since the mark 2: a ridge's thin line of broken fibres, and beside it, on the side away from the lamp, the shade it throws (none under a high lamp). Needs
  * FOLDS_AT_GLSL before it. local, at, pixMm as foldsUnder. toL: toward the lamp in the sheet's own frame (x right, y down), unit; rise: the tangent of
- * the lamp's height over the sheet; amt: FoldAmount.slope. Returns (shadow, bright line, dark line), each 0..1. (WGSL: raytrace/smoothed.ts foldMarked)
+ * the lamp's height over the sheet; amt: FoldAmount.slope. Returns (shade, bright line), each 0..1. (WGSL: raytrace/smoothed.ts foldMarked)
  */
 export const FOLD_MARKS_GLSL = /* glsl */ `
 float foldHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -82,14 +82,10 @@ float foldNoise(vec2 p) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(foldHash(i), foldHash(i + vec2(1, 0)), f.x), mix(foldHash(i + vec2(0, 1)), foldHash(i + vec2(1, 1)), f.x), f.y);
 }
-// (+ on a ridge, per mm)
-float foldConvex(sampler2D tex, vec2 q, float w, float lod) {
-  float e = 0.3 * w;
-  return -(foldSlope(tex, q + vec2(e, 0.0), lod).x - foldSlope(tex, q - vec2(e, 0.0), lod).x + foldSlope(tex, q + vec2(0.0, e), lod).y - foldSlope(tex, q - vec2(0.0, e), lod).y) / 0.6;
-}
-vec3 foldMarks(sampler2D tex, vec2 local, vec4 at, float pixMm, vec2 toL, float rise, float amt) {
+// (how the slope turns along d between a ridge's two sides: + on a ridge. No copies along d: each showed as a line of its own)
+vec2 foldMarks(sampler2D tex, vec2 local, vec4 at, float pixMm, vec2 toL, float rise, float amt) {
   float grow = smoothstep(0.08, 0.28, amt);
-  if (grow <= 0.0) return vec3(0.0);
+  if (grow <= 0.0) return vec2(0.0);
   int turn = int(at.z);
   vec2 q = local, d = toL;
   if ((turn & 1) != 0) { q = q.yx; d = d.yx; }
@@ -101,26 +97,24 @@ vec3 foldMarks(sampler2D tex, vec2 local, vec4 at, float pixMm, vec2 toL, float 
   q = mix(q, 1.0 - q, vec2(odd));
   d = mix(d, -d, vec2(odd));
   float lod = max(0.0, log2(pixMm * 1024.0 * at.w));
-  // the shadow: the sharp ridges between here and the lamp, the farther the lamp is down the farther
-  float reach = clamp(0.45 / max(rise, 0.01), 0.3, 1.6), over = 0.0;
-  for (int i = 0; i < 5; i++) {
-    float t = reach * (float(i) + 0.8) / 5.0;
-    over = max(over, smoothstep(1.3, 3.4, foldConvex(tex, q + d * t * at.w, at.w, max(lod, 0.3))) * (1.0 - 0.13 * float(i)));
-  }
-  over *= 1.0 - smoothstep(0.6, 1.4, rise);
+  // the lower the lamp, the farther the shade reaches; under a high one there is none
+  float reach = clamp(0.6 / max(rise, 0.01), 0.8, 1.8), low = 1.0 - smoothstep(0.45, 1.0, rise);
+  float near = max(lod, log2(0.3 * 1024.0 * at.w));
+  float a = dot(foldSlope(tex, q - d * 0.25 * at.w, near), d), b = dot(foldSlope(tex, q + d * 0.25 * at.w, near), d);
+  float c = dot(foldSlope(tex, q + d * reach * at.w, max(lod, log2(0.6 * reach * 1024.0 * at.w))), d);
+  float line = smoothstep(1.0, 2.4, a - b), shade = smoothstep(0.7, 2.8, b - c) * (1.0 - line);
   float fine = 1.0 - smoothstep(0.5, 1.1, pixMm);
-  float line = smoothstep(1.9, 3.8, foldConvex(tex, q, at.w, max(lod, 0.3)));
-  float lee = smoothstep(1.9, 3.8, foldConvex(tex, q + d * 0.55 * at.w, at.w, max(lod, 0.3)));
-  // (broken unevenly along its length)
+  // (the line is broken unevenly along its length)
   float uneven = smoothstep(0.2, 0.8, foldNoise(local * 0.55)) * (0.6 + 0.8 * foldNoise(local * 2.1 + 17.0));
-  return grow * vec3(over * (1.0 - line), fine * line * uneven, fine * lee * (1.0 - line) * (0.3 + 0.7 * uneven));
+  return grow * vec2(shade * low, fine * line * uneven * (0.35 + 0.65 * low));
 }
+
 // (col: the paper's colour; marks: what foldMarks returned)
-vec3 foldMarked(vec3 col, vec3 marks) {
-  // (on dyed paper the two lines at full strength read as scratches)
-  marks.yz *= 0.45 + 0.55 * min(col.r, min(col.g, col.b));
+vec3 foldMarked(vec3 col, vec2 marks) {
+  // (on dyed paper the line at full strength reads as a scratch)
+  marks.y *= 0.45 + 0.55 * min(col.r, min(col.g, col.b));
   vec3 pale = col + (vec3(1.0) - col) * 0.04 * marks.y;
-  return pale * (1.0 + 0.08 * marks.y) * (1.0 - 0.17 * marks.x) * (1.0 - 0.13 * marks.z);
+  return pale * (1.0 + 0.08 * marks.y) * (1.0 - 0.17 * marks.x);
 }
 `;
 
