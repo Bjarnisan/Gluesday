@@ -43,7 +43,7 @@ export const AT_REST_MAX_BYTES = 150 * 1024 * 1024;
 /** ... but a picture as small as this is always kept: a torn card's own textures alone can be near the limit. */
 export const UNDER_SMALL_BYTES = 16 * 1024 * 1024;
 
-const sameLayer = (a: RenderLayer, b: RenderLayer): boolean => {
+export const sameLayer = (a: RenderLayer, b: RenderLayer): boolean => {
   if (a.layer !== b.layer || a.built !== b.built || a.baseHeightMm !== b.baseHeightMm || a.elevationMm !== b.elevationMm || a.ownEdge !== b.ownEdge) return false;
   for (let i = 0; i < 9; i++) if (a.layerMatrix[i] !== b.layerMatrix[i]) return false;
   return true;
