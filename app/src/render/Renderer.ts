@@ -1134,13 +1134,13 @@ export class Renderer {
   loose(): boolean {
     return !Renderer.debugFlags.noRest && (this.glowLoose || [...this.frames, ...(this.viewFrame ? [this.viewFrame] : [])].some((f) => f.loose));
   }
-  /** The next frame draws such a picture whole, from the card up (not from what is kept of the layers below: Frame.under). */
+  /** The next frame draws such a picture whole (what is kept of the layers below serves for it: Frame.under). */
   exactAgain(): void {
-    for (const f of [...this.frames, ...(this.viewFrame ? [this.viewFrame] : [])]) if (f.loose) (f.sceneKey = f.held = f.drawn = null), (f.loose = false);
+    for (const f of [...this.frames, ...(this.viewFrame ? [this.viewFrame] : [])]) if (f.loose) (f.sceneKey = f.held = null), (f.loose = false);
     if (!this.glowLoose) return;
     this.glowLoose = false;
     this.viewGlowCache = null;
-    if (this.glowFrame) this.glowFrame.held = this.glowFrame.drawn = null;
+    if (this.glowFrame) this.glowFrame.held = null;
   }
 
   /** The strips of tape that have to be drawn from end to end: how they drape is not known. */

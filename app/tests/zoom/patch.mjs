@@ -183,14 +183,19 @@ async function compare({ steps, seed, zoom, noise }) {
   }
   const did = { ...drawn };
   // at rest: the last picture mended, left alone
-  let rest = null;
+  let rest = null, due = false, came = true;
   flags.noRest = false;
   for (let i = 0; i < 24 && !rest; i++) {
     const had = drawn.part;
     await moveInSight();
     if (drawn.part === had) continue;
     e.frame();
+    // (it is asked for 0.75 s after the last change; drawing in software, the browser gives the page its next frame only seconds later)
+    const n = drawn.whole;
+    due = r.loose();
     await wait(1600);
+    for (let k = 0; k < 120 && due && drawn.whole === n; k++) await wait(250);
+    came = !due || drawn.whole > n;
     await e.whenIdle();
     const mine = shot(), full = whole(), again = noise ? whole() : full;
     rest = [0, 1, 2].map((j) => apart(mine[j], full[j], again[j]).slice(0, 2));
@@ -207,7 +212,7 @@ async function compare({ steps, seed, zoom, noise }) {
   r.invalidate();
   gl.deleteFramebuffer(fbo);
   flags.noRest = false;
-  return { rest, mode: e.lastResult.mode ?? 'whole', size: `${e.lastResult.width}x${e.lastResult.height}`, worst, rows, did, stayed, control: seenBad };
+  return { rest, due, came, mode: e.lastResult.mode ?? 'whole', size: `${e.lastResult.width}x${e.lastResult.height}`, worst, rows, did, stayed, control: seenBad };
 }
 
 const proven = {};
@@ -223,7 +228,7 @@ for (const name of CARDS)
       // (tape has to be in a part as a whole strip, and frosted sheets look far round: those cards are often drawn whole on purpose)
       const often = !['tape', 'crowded', 'strips', 'sheer', 'hot'].includes(name);
       rep[often ? 'check' : 'info']('G24', `${where}: ${often ? 'parts were drawn' : 'how often parts were drawn'}`, ...(often ? [r.did.part > 0] : []), { ...r.did });
-      if (r.rest) rep.check('G24', `${where}: at rest nothing is different`, CARD ? r.rest[2][1] <= 1 : r.rest.every((q) => q[0] === 0), { colour: r.rest[0].join(' px by '), height: r.rest[1].join(' px by '), picture: r.rest[2].join(' px by ') });
+      if (r.rest) rep.check('G24', `${where}: at rest nothing is different`, r.came && (CARD ? r.rest[2][1] <= 1 : r.rest.every((q) => q[0] === 0)), { drawnWholeAgain: r.due ? r.came : 'not needed', colour: r.rest[0].join(' px by '), height: r.rest[1].join(' px by '), picture: r.rest[2].join(' px by ') });
       else rep.info('G24', `${where}: no part was drawn to look at at rest`, {});
       if (r.did.inSight > 0) (proven[name] ||= []).push(zoom), rep.check('G24', `${where}: control, a part put one pixel aside is seen`, r.control);
       else rep.info('G24', `${where}: ALWAYS DRAWN WHOLE where one sees it; this row says nothing about parts`, {});
