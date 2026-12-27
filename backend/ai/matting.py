@@ -6,7 +6,11 @@ the official ZhengPeng7/BiRefNet repo (reviewed: pure torch/timm/kornia/einops m
 from __future__ import annotations
 
 import logging
+import os
+import threading
 import time
+import types
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import torch
@@ -31,14 +35,14 @@ def _pair(v) -> tuple[int, int]:
 
 
 def deform_conv2d_torch(input, offset, weight, bias=None, stride=(1, 1), padding=(0, 0), dilation=(1, 1),
-                        mask=None):
+                        mask=None, row0: int = 0):
     """Modulated deformable convolution (DCNv2) in plain PyTorch: bilinear grid_sample at the offset kernel
     taps, times the modulation mask, then one einsum with the weights. Same maths as
     torchvision.ops.deform_conv2d (zero outside the image, per-neighbour), for groups = offset groups = 1.
 
     Why: torchvision's CUDA kernel launches on the legacy default stream instead of the current one. Run on
     our high-priority interactive stream (vram.interactive) its result is read before it is written -> NaN
-    masks. This version runs on whatever stream is current."""
+    masks. This version runs on whatever stream is current. `offset` (and `mask`) may be a band of output rows starting at row0."""
     N, C, H, W = input.shape
     oc, ic, kh, kw = weight.shape
     if ic != C or offset.shape[1] != 2 * kh * kw:
@@ -49,7 +53,7 @@ def deform_conv2d_torch(input, offset, weight, bias=None, stride=(1, 1), padding
     Ho, Wo = offset.shape[2], offset.shape[3]
     K = kh * kw
     dev, dt = input.device, torch.float32
-    ys = (torch.arange(Ho, device=dev, dtype=dt) * sh - ph).view(1, 1, Ho, 1)
+    ys = ((torch.arange(Ho, device=dev, dtype=dt) + row0) * sh - ph).view(1, 1, Ho, 1)  # (row0: these are output rows row0..)
     xs = (torch.arange(Wo, device=dev, dtype=dt) * sw - pw).view(1, 1, 1, Wo)
     ky = (torch.arange(kh, device=dev, dtype=dt) * dh).repeat_interleave(kw).view(1, K, 1, 1)
     kx = (torch.arange(kw, device=dev, dtype=dt) * dw).repeat(kh).view(1, K, 1, 1)
@@ -79,6 +83,116 @@ def _stream_safe(tv_deform):
     return deform_conv2d
 
 
+# ------------------------------------------------------------------------------------------------ on the processor: all its cores
+# PyTorch for Windows on ARM has no oneDNN, and its matrix products ran as fast with 1 thread as with 18 (Snapdragon X2 Elite): BiRefNet
+# took 8 to 12 s on one core. Its layers are cut into pieces computed side by side on threads (PyTorch lets go of Python's lock while
+# it computes): a convolution in bands of output rows, a linear layer in rows, a window attention in windows, a deformable convolution
+# in bands. Every output number is computed as before, only elsewhere: the mask is the same. Only BiRefNet's own layers, only on the
+# processor, and only where PyTorch has no oneDNN (with it, PyTorch already uses every core). On a graphics card nothing changes.
+
+_pool: ThreadPoolExecutor | None = None
+_pool_lock = threading.Lock()
+#: Pieces at most, and the least work (multiply-adds) worth a piece of its own.
+PIECES = max(1, min(12, (os.cpu_count() or 1) - 2))
+_MIN_WORK = 5e7
+
+
+_inside = threading.local()
+
+
+def _side_by_side(jobs: list) -> list:
+    global _pool
+    if len(jobs) == 1 or getattr(_inside, "yes", False):  # (a piece within a piece is done where it is: no waiting on oneself)
+        return [j() for j in jobs]
+    with _pool_lock:
+        if _pool is None:
+            _pool = ThreadPoolExecutor(PIECES, thread_name_prefix="matting")
+    grad, inference = torch.is_grad_enabled(), torch.is_inference_mode_enabled()  # (per thread in PyTorch: the pieces take the caller's)
+
+    def piece(j):
+        _inside.yes = True
+        try:
+            with torch.inference_mode(inference), torch.set_grad_enabled(grad):
+                return j()
+        finally:
+            _inside.yes = False
+
+    return list(_pool.map(piece, jobs))
+
+
+def _cuts(n: int, work: float) -> list[tuple[int, int]]:
+    k = int(max(1, min(PIECES, n, work // _MIN_WORK)))
+    edges = [round(i * n / k) for i in range(k + 1)]
+    return [(a, b) for a, b in zip(edges, edges[1:]) if b > a]
+
+
+def _conv_in_bands(conv: torch.nn.Conv2d, x: torch.Tensor) -> torch.Tensor:
+    if x.device.type != "cpu" or conv.groups != 1 or conv.padding_mode != "zeros" or isinstance(conv.padding, str) or x.shape[0] != 1:
+        return conv._ccc_forward(x)
+    (kh, kw), (sh, sw), (ph, pw), (dh, dw) = conv.kernel_size, conv.stride, conv.padding, conv.dilation
+    if ph or pw:
+        x = F.pad(x, (pw, pw, ph, ph))
+    Ho = (x.shape[2] - dh * (kh - 1) - 1) // sh + 1
+    Wo = (x.shape[3] - dw * (kw - 1) - 1) // sw + 1
+    cuts = _cuts(Ho, Ho * Wo * conv.out_channels * conv.in_channels * kh * kw)
+    if len(cuts) == 1:
+        return F.conv2d(x, conv.weight, conv.bias, conv.stride, 0, conv.dilation)
+    return torch.cat(_side_by_side([lambda a=a, b=b: F.conv2d(x[:, :, a * sh:(b - 1) * sh + dh * (kh - 1) + 1], conv.weight, conv.bias,
+                                                               conv.stride, 0, conv.dilation) for a, b in cuts]), dim=2)
+
+
+def _linear_in_rows(lin: torch.nn.Linear, x: torch.Tensor) -> torch.Tensor:
+    if x.device.type != "cpu" or x.dim() < 2:
+        return lin._ccc_forward(x)
+    rows = x.reshape(-1, x.shape[-1])
+    cuts = _cuts(rows.shape[0], rows.shape[0] * lin.in_features * lin.out_features)
+    if len(cuts) == 1:
+        return lin._ccc_forward(x)
+    out = torch.cat(_side_by_side([lambda a=a, b=b: F.linear(rows[a:b], lin.weight, lin.bias) for a, b in cuts]))
+    return out.view(*x.shape[:-1], lin.out_features)
+
+
+def _attention_in_windows(att: torch.nn.Module, x: torch.Tensor, mask: torch.Tensor | None = None) -> torch.Tensor:
+    B_, N, C = x.shape
+    if x.device.type != "cpu" or (mask is not None and mask.shape[0] != B_):
+        return att._ccc_forward(x, mask)
+    cuts = _cuts(B_, B_ * N * N * C * 2)
+    if len(cuts) == 1:
+        return att._ccc_forward(x, mask)
+    return torch.cat(_side_by_side([lambda a=a, b=b: att._ccc_forward(x[a:b], None if mask is None else mask[a:b]) for a, b in cuts]))
+
+
+def _deform_in_bands(tv_deform):
+    def deform_conv2d(input, offset, weight, bias=None, stride=(1, 1), padding=(0, 0), dilation=(1, 1), mask=None):
+        if input.device.type != "cpu" or input.shape[0] != 1 or weight.shape[1] != input.shape[1] or offset.shape[1] != 2 * weight.shape[2] * weight.shape[3]:
+            return tv_deform(input, offset, weight, bias=bias, stride=stride, padding=padding, dilation=dilation, mask=mask)
+        Ho, Wo = offset.shape[2], offset.shape[3]
+        cuts = _cuts(Ho, Ho * Wo * weight.numel())
+        return torch.cat(_side_by_side([lambda a=a, b=b: deform_conv2d_torch(
+            input, offset[:, :, a:b], weight, bias, stride, padding, dilation, None if mask is None else mask[:, :, a:b], row0=a)
+            for a, b in cuts]), dim=2)
+
+    return deform_conv2d
+
+
+def _one_core() -> bool:
+    """PyTorch would compute BiRefNet on one core (no oneDNN), and CCC_MATTING_CORES=one does not ask for the old way."""
+    return not torch.backends.mkldnn.is_available() and PIECES > 1 and os.environ.get("CCC_MATTING_CORES", "all") != "one"
+
+
+def _all_cores(model: torch.nn.Module) -> None:
+    """BiRefNet's layers, cut into pieces on the processor (above)."""
+    for m in model.modules():
+        if getattr(m, "_ccc_forward", None) is not None:
+            continue
+        kind = type(m).__name__
+        way = _conv_in_bands if isinstance(m, torch.nn.Conv2d) else _linear_in_rows if isinstance(m, torch.nn.Linear) else \
+            _attention_in_windows if kind == "WindowAttention" else None
+        if way is not None:
+            m._ccc_forward = m.forward
+            m.forward = types.MethodType(way, m)
+
+
 class BiRefNet(Managed):
     name = "birefnet"
     title = "BiRefNet general (ZhengPeng7, MIT)"
@@ -106,9 +220,11 @@ class BiRefNet(Managed):
         mod = sys.modules.get(type(self.model).__module__)
         tv = getattr(mod, "deform_conv2d", None)
         if tv is not None and not getattr(tv, "_ccc_stream_safe", False):
-            safe = _stream_safe(tv)
+            safe = _stream_safe(_deform_in_bands(tv) if _one_core() else tv)
             safe._ccc_stream_safe = True
             mod.deform_conv2d = safe
+        if _one_core():
+            _all_cores(self.model)
 
     def _to(self, dev: torch.device) -> None:
         self.model.to(dev)
