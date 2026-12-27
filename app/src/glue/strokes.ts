@@ -887,6 +887,41 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
   /** Where the nozzle went, per stroke (field mm): the study lays its glue along the same wandering path as today's glue. */
   const went: [number, number][][] = [];
   const crossings: { x: number; y: number; halfW: number }[] = [];
+  // where the nozzle really went (handPath.ts); the drawn points stay what the handles edit
+  const nozzle = (stroke: HotStroke, si: number) => {
+    const hs = stroke.skill ?? skill;
+    const drawn = mm[si].map(([x, y]) => [x - minX, y - minY] as [number, number]);
+    const walk = handPath(drawn, hs, hashSeed(stroke.layerSeed ?? layerSeed, stroke.index ?? si, 'hand'));
+    const pts = resample(walk ? walk.pts : drawn, walk ? 0.6 : 0.8);
+    return { hs, walk, pts, path: stroke.points.length < 2 ? [drawn[0]] : walk ? fewer(pts, 0.05) : drawn };
+  };
+  // (a piece pressed into it or lying under it: today's glue, so nothing of the layer settles; a job running for it stops)
+  if (!sim && look?.owner && look.sim !== 'photo') {
+    if (pressable) {
+      // The pieces on it are pressed onto the strokes' slow shapes in the background, as one more job after the strokes'
+      // own; when it has come, this map is made with it (and the views blend from today's glue to it).
+      // (asked before anything is painted: when the pressed shapes are there, this map is not the one that is shown)
+      const laidJobs = items.map((stroke, si) => strokeJob(nozzle(stroke, si).path, stroke.widthMm, stroke.skill ?? skill, hashSeed(stroke.layerSeed ?? layerSeed, stroke.index ?? si, 'sim')));
+      const gx = Math.floor(minX / HOT_SIM_CELL) * HOT_SIM_CELL, gy = Math.floor(minY / HOT_SIM_CELL) * HOT_SIM_CELL, sx = minX - gx, sy = minY - gy;
+      let h = 2166136261;
+      const mix = (v: number): void => { h = Math.imul(h ^ Math.round(v * 100), 16777619); };
+      for (const q of press!.above) { mix(q.pressing); mix(q.mm ?? 0.3); for (const ring of q.rings) { mix(ring.length); for (const [x, y] of ring) { mix(x); mix(y); } } }
+      for (const j of laidJobs) { mix(j.ox); mix(j.oy); }
+      mix(minX); mix(minY);
+      const key = `press|${laidJobs.map((j) => jobKey(j.job, 'slow')).join('+')}|${h >>> 0}|${press!.above.length}|${skill}|${layerSeed}${foot ? `|f${meetKey(foot)}|${press!.above.map((q) => (q.meet ? meetKey({ base: q.meet, pieces: [] }) : '')).join()}` : ''}`;
+      const above = press!.above, wMm = maxX - minX + sx, hMm = maxY - minY + sy;
+      const make = (): PressJob | null => {
+        const placed: PlacedShape[] = [];
+        for (const j of laidJobs) { const s = slowShape(j.job); if (!s) return null; placed.push({ shape: s, x: j.ox + s.x0 + sx, y: j.oy + s.y0 + sy }); }
+        return { parts: placed, pieces: above, ox: gx, oy: gy, wMm, hMm, skill, seed: layerSeed, join: JOIN_FRONTS, ...(foot ? { paper: foot } : {}) };
+      };
+      settleLayer(look.owner, laidJobs.map((j) => j.job), { key, make });
+      calls.set(`${look.owner}|${look.sim}|${pxPerMm}`, { keys: [key], again: () => buildHotLayerMap(list, pxPerMm, layerSeed, skill, press, { ...look, end: 'to' }) });
+      if (calls.size > CALLS_KEPT) calls.delete(calls.keys().next().value!);
+      const g = pressedLive(key, look.end, look.owner);
+      if (g) return buildHotLayerMap(list, pxPerMm, layerSeed, skill, press, { sim: look.sim, end: look.end, pressed: g });
+    } else settleLayer(look.owner, []);
+  }
   // (today's glue under the study's shapes is the slow part of a map, and the same while only the shapes change: kept)
   const todayKey = sim ? `${pxPerMm}|${layerSeed}|${skill}|${f.w}x${f.h}|${items.map((s) => `${s.layerSeed}.${s.index}.${s.skill}.${s.widthMm}.${s.points.length}:${s.points.flat().join(',')}`).join('|')}` : '';
   const kept = sim ? today.get(todayKey) : undefined;
@@ -899,12 +934,8 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     const hand = beadHand(stroke.skill ?? skill);
     const rng = new Rng(hashSeed(hashSeed(stroke.layerSeed ?? layerSeed, stroke.index ?? si), 'glue-stroke', 'hot-glue'));
     const halfW = Math.max(0.3, stroke.widthMm / 2);
-    // where the nozzle really went (handPath.ts); the drawn points stay what the handles edit
-    const hs = stroke.skill ?? skill;
-    const drawn = mm[si].map(([x, y]) => [x - minX, y - minY] as [number, number]);
-    const walk = handPath(drawn, hs, hashSeed(stroke.layerSeed ?? layerSeed, stroke.index ?? si, 'hand'));
-    const pts = resample(walk ? walk.pts : drawn, walk ? 0.6 : 0.8);
-    went.push(stroke.points.length < 2 ? [drawn[0]] : walk ? fewer(pts, 0.05) : drawn);
+    const { hs, walk, pts, path } = nozzle(stroke, si);
+    went.push(path);
     const best = new Float32Array(n).fill(1e9);
     const S = new Float32Array(n);
     const T = new Float32Array(n);
@@ -993,32 +1024,6 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     }
     return g?.over ? { part: g.part, over: g.over, x: -sx, y: -sy, ...(g.under.mask.length ? { under: g.under } : {}) } : null;
   };
-  // (a piece pressed into it or lying under it: today's glue, so nothing of the layer settles; a job running for it stops)
-  if (!sim && look?.owner && look.sim !== 'photo') {
-    if (pressable) {
-      // The pieces on it are pressed onto the strokes' slow shapes in the background, as one more job after the strokes'
-      // own; when it has come, this map is made with it (and the views blend from today's glue to it).
-      const laidJobs = items.map((stroke, si) => strokeJob(went[si], stroke.widthMm, stroke.skill ?? skill, hashSeed(stroke.layerSeed ?? layerSeed, stroke.index ?? si, 'sim')));
-      const gx = Math.floor(minX / HOT_SIM_CELL) * HOT_SIM_CELL, gy = Math.floor(minY / HOT_SIM_CELL) * HOT_SIM_CELL, sx = minX - gx, sy = minY - gy;
-      let h = 2166136261;
-      const mix = (v: number): void => { h = Math.imul(h ^ Math.round(v * 100), 16777619); };
-      for (const q of press!.above) { mix(q.pressing); mix(q.mm ?? 0.3); for (const ring of q.rings) { mix(ring.length); for (const [x, y] of ring) { mix(x); mix(y); } } }
-      for (const j of laidJobs) { mix(j.ox); mix(j.oy); }
-      mix(minX); mix(minY);
-      const key = `press|${laidJobs.map((j) => jobKey(j.job, 'slow')).join('+')}|${h >>> 0}|${press!.above.length}|${skill}|${layerSeed}${foot ? `|f${meetKey(foot)}|${press!.above.map((q) => (q.meet ? meetKey({ base: q.meet, pieces: [] }) : '')).join()}` : ''}`;
-      const above = press!.above, wMm = maxX - minX + sx, hMm = maxY - minY + sy;
-      const make = (): PressJob | null => {
-        const placed: PlacedShape[] = [];
-        for (const j of laidJobs) { const s = slowShape(j.job); if (!s) return null; placed.push({ shape: s, x: j.ox + s.x0 + sx, y: j.oy + s.y0 + sy }); }
-        return { parts: placed, pieces: above, ox: gx, oy: gy, wMm, hMm, skill, seed: layerSeed, join: JOIN_FRONTS, ...(foot ? { paper: foot } : {}) };
-      };
-      settleLayer(look.owner, laidJobs.map((j) => j.job), { key, make });
-      calls.set(`${look.owner}|${look.sim}|${pxPerMm}`, { keys: [key], again: () => buildHotLayerMap(list, pxPerMm, layerSeed, skill, press, { ...look, end: 'to' }) });
-      if (calls.size > CALLS_KEPT) calls.delete(calls.keys().next().value!);
-      const g = pressedLive(key, look.end, look.owner);
-      if (g) return buildHotLayerMap(list, pxPerMm, layerSeed, skill, press, { sim: look.sim, end: look.end, pressed: g });
-    } else settleLayer(look.owner, []);
-  }
   if (sim && look) {
     parts = [];
     const jobs: StrokeJob[] = [];
@@ -1044,8 +1049,9 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
       if (calls.size > CALLS_KEPT) calls.delete(calls.keys().next().value!);
     }
     // (the same shapes on the same glue: the same map, made before)
-    // (not a pressed map: the pieces on it are not in this key)
-    madeKey = pending || late || pressNew ? '' : `${todayKey}|${meets ? meetKey(meets) : ''}|${look.sim}|${parts.map((p) => shapeId(p.shape)).join(',')}`;
+    // (a photo's pressed map is not kept: the pieces on it are not in this key; one from the background is told apart
+    // by the pressed shape it was made with)
+    madeKey = pending || (pressNew && !look.pressed) ? '' : `${todayKey}|${meets ? meetKey(meets) : ''}|${foot ? meetKey(foot) : ''}|${look.sim}|${late ? 'late' : ''}|${look.pressed ? `on${shapeId(look.pressed.part.shape)}` : parts.map((p) => shapeId(p.shape)).join(',')}`;
     const hit = madeKey ? made.get(madeKey) : undefined;
     if (hit) return hit;
     // (a shape that has not come yet: today's simple glue is shown for the whole map until it has)

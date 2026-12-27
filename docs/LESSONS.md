@@ -213,6 +213,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **Speed: try a crowded card on another computer.** The card made faster on one computer hid the next slow place; a crowded one made elsewhere showed it at once. Then ask of each slow part: does it look at more than it uses?
 - **Speed of the ray tracer.** Before blaming a change for a small shift of colour, run the old way against itself with the same two seeds. A few dots that differ can mean the old way was wrong. What speeds up the small live program can do nothing for the large photo program: measure both.
 - **Tape.** Clear tape, once stuck, is seen by a thin edge line and one sharp irregular patch of shine, with hardly any tint (4 real photos, fairly sure); ours was an even cream veil. The grain of masking tape is hardly seen at the distance of a card, soft buckles show more (about 4, fairly sure); print shows through it, about 30 % of its contrast (1 photo, unsure). Duct tape is satin with broad soft light and dark, and its threads are not ruler straight (1 photo and notes, unsure).
+- **Watercolour paper.** Small dark pits with flat area between them, and one common direction (1.5 to 1.9 times stronger one way), tooth 1.7 to 2.0 % of brightness (2 real cards, 3 patches, scale approximate: fairly unsure). Round bumps of one size lying every way look like plaster. In our photos, tilting the normals at the corners of a paper face does nothing: change the shape or the slope functions.
 - **Hold the hand still when comparing clumsy work.** Two pictures of a clumsy cut are two different cuts unless the piece and its seed are the same.
 - **A film finds faults that pictures hide.** Filming a finished feature from start to end showed a card cut off at the top, a hand beside the edge it should hold, and a stray shadow. Film moving things before calling them done, and look at sixteen stills of the film.
 - **A bent corner is rare and clear.** On a real child's card about 2 corners in 30, 9 to 15 mm from tip to fold, the turned part about 0.8 as bright, a dark wedge under the edge. (Few examples.) Ours was there but smoothed away in photos; a small raised shape has to go in after the soft lift.
@@ -331,6 +332,7 @@ scratches and fingerprints, still finer fibres. More dirt looks like a filter; c
 7. **A number that passes does not mean it looks right.** Some checks measured the wrong thing: bits of shadow counted as hairs, and a picture check was out of date for days.
 8. **Copy a real card**, compare, fix the worst fault, copy it again. This finds what single tests miss.
 9. **Good first, quick later.** Make the slow, right version, then teach the quick one from it.
+- **Work skipped while something is held needs a signal at release.** Without one the old picture stayed. Counting the work after letting go showed it; comparing the picture at release with the later one did not. Compare two builds through one saved card, and first the old one with itself. Look at the held picture zoomed in: a dent in the glue could not be seen at full-card size.
 
 ## 5. The assistant's own reading
 
