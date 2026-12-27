@@ -13,6 +13,8 @@
  * The accumulation colour is sRGB-ENCODED, premultiplied (RGBA16F when available, values may exceed 1
  * at specular highlights); attachment 1 is the height (mm above the table) premultiplied by coverage.
  */
+import { taskLevel } from '../model/pieceDefaults';
+import { handSkill } from '../model/tasks';
 import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, RenderLayer, RigGpu } from './contracts';
 import type { Lacks } from './onItsWay';
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
@@ -1989,7 +1991,7 @@ export class Renderer {
     const k: unknown[] = [
       p.id, p.styleId, p.canvas, p.background, p.lighting,
       finishSceneKey(p.finish), captureSceneKey(p.canvas, p.finish, rc), lightRoleKey(lightRoleOf(p)), rc.mode === 'scanner', [...layoutOf(p).frameRect, layoutOf(p).surround].join(','),
-      input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), hotSimGeneration(), p.peels, p.burn, p.spill, p.pinches, input.underImage, p.pieceDefaults?.skill,
+      input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), hotSimGeneration(), p.peels, p.burn, p.spill, p.pinches, input.underImage, p.pieceDefaults?.skill, p.pieceDefaults?.tasks,
       matInPicture(p) || input.candle?.windows.length ? input.workSurface : null,
     ];
     if (p.crease) k.push(p.crease, creaseEpoch(), p.opening?.open);
@@ -2559,7 +2561,7 @@ export class Renderer {
         paper: cardPaper,
         paperParams: bgp.paper,
         skill: CARD_EDGE_SKILL,
-        maker: project.pieceDefaults?.skill ?? styleDefaultOf(project.styleId, 'skill'),
+        maker: taskLevel(project, 'tidiness'),
         glueAmount: 1,
         print,
         kind: 'card',
@@ -3027,6 +3029,7 @@ export class Renderer {
       paper: piece.paper,
       paperParams: look.paper,
       skill: look.cut.skill,
+      maker: handSkill(look, 'tidiness'),
       glueAmount: g.type === 'none' || g.type === 'foam-pads' || g.type === 'tape-corners' ? 0 : g.amount,
       print,
       kind: rl.layer.kind,

@@ -140,6 +140,7 @@ bubble, are noticed.
 On 26 Dec gold, hot glue, wool and burnt paper all got a "good" the same night, three of them after a "not right" or a wrong first try of ours. What changed in
 between was the same each time: measuring several real ones, close up, before touching a number; and drawing what causes the look (fine fibres, grains of
 metal, an edge that lifts), not only its colour.
+- **New ideas: what got a yes and what got a no.** Yes: gold mending, a card that has been through the post, burning, stains, holes, a photo taken by a person. They are things that happen to a real card and make it look more real. No: a shaker card with a glitter window and melted wax crayons (27 Dec), blowing on the card, scratching a hidden message, walking inside it, a card that folds itself, a card to plant. They are toys or other crafts beside the card. (Our own reading of the answers.) Offer the first sort while realism comes first.
 
 ## 3. What the comparisons with real things showed
 

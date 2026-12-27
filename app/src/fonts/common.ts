@@ -81,7 +81,7 @@ export function withDefaults(base: PieceLook, defaults: LookOverrides | undefine
   if (!defaults) return base;
   const type = layerLook.paper?.type === undefined ? defaults.paper?.type : undefined;
   const paper = type && type !== base.paper.type ? retypePaper(base.paper, type, layerLook.paper) : { ...base.paper };
-  const out: PieceLook = { cut: { ...base.cut }, paper, glue: { ...base.glue } };
+  const out: PieceLook = { ...base, cut: { ...base.cut }, paper, glue: { ...base.glue } };
   for (const sec of ['cut', 'paper', 'glue'] as const) {
     const d = defaults[sec] as Record<string, unknown> | undefined;
     if (!d) continue;

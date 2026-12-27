@@ -118,7 +118,7 @@ export function buildOverlayMap(piece: BuiltPiece, pxPerMm: number): OverlayMap 
     // hot glue that climbed over the edge: only its part on the paper (and a hair beyond the cut); the rest is one
     // mass with the squeeze-out beside the piece, painted there from the same blobs (hotGlue.climbLobes)
     const ringsMm = rings.map((r) => r.map(([x, y]) => [x / pxPerMm, y / pxPerMm] as [number, number]));
-    const climbed = climbLobes(ringsMm, { seed: hashSeed(piece.seed, 'glue', type), mess: M, amount: A, over: hotOverdose(piece.look.cut?.skill ?? 0.5) });
+    const climbed = climbLobes(ringsMm, { seed: hashSeed(piece.seed, 'glue', type), mess: M, amount: A, over: hotOverdose(piece.look.hands?.gluing ?? piece.look.cut?.skill ?? 0.5) });
     if (climbed.lobes.length) {
       f.setShape(piece.rings, piece.x, piece.y);
       renderHot(f, { lobes: climbed.lobes, tails: climbed.tails, seed: rng.int(0, 1 << 30), wobble: 0.35, tuck: false });

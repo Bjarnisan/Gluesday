@@ -7,6 +7,7 @@
  * tinted film...) and writes the final colour with alpha 1 (or discards). Blend contract on exit:
  * BLEND enabled, blendFunc(ONE, ONE_MINUS_SRC_ALPHA), target bound with drawBuffers [true,false].
  */
+import { handSkill } from '../model/tasks';
 import type { GluePassApi, PassContext, PieceGpu, RenderLayer } from '../render/contracts';
 import { type GLKit, type Mat3, type Program, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate } from '../render/glkit';
 import type { BuiltPiece } from '../build/types';
@@ -761,7 +762,7 @@ export function createGluePass(kit: GLKit): GluePass {
 
   function overlayFor(piece: BuiltPiece, pxPerMm: number): TexEntry | null {
     const g = piece.look.glue;
-    const key = `${piece.version}|${g.type}|${g.amount}|${g.mess}|${piece.look.cut.skill}|${pxPerMm}`;
+    const key = `${piece.version}|${g.type}|${g.amount}|${g.mess}|${handSkill(piece.look, 'gluing')}|${pxPerMm}`;
     if (overlays.has(key)) {
       const e = overlays.get(key)!;
       if (e) e.used = ++serial;

@@ -3,6 +3,7 @@
  * No DOM, no shader, no state. The pressing values are used by glueMap, gluePass, the renderer and the Look panel; the
  * contact fractions and contactLiftMm are not used yet. Skill is the 0..1 ladder (model/skill.ts).
  */
+import { handSkill } from '../model/tasks';
 import type { GlueTypeId, PaperType, PieceLook } from '../model/types';
 import { beyondHumanScale } from '../model/skill';
 import { GLUE_WETNESS } from './glueMap';
@@ -98,7 +99,7 @@ export function pressedLift(look: PieceLook): number {
   const { pressing, pressingV, lift, type } = look.glue;
   const own = clamp01(lift);
   if (pressingV !== 2 || typeof pressing !== 'number' || !Number.isFinite(pressing) || type === 'none') return own;
-  const dp = defaultPressing(look.cut.skill), p = clamp01(pressing);
+  const dp = defaultPressing(handSkill(look, 'gluing')), p = clamp01(pressing);
   if (p < dp) return own + (1 - own) * 0.85 * ((dp - p) / dp);
   return p > dp ? own * (1 - (p - dp) / (1 - dp)) : own;
 }

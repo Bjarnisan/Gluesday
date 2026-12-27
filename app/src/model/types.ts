@@ -204,6 +204,8 @@ export interface PieceLook {
   cut: CutParams;
   paper: PaperParams;
   glue: GlueParams;
+  /** Derived, never stored: a task's own level where the card gives it one and it differs from cut.skill (model/tasks.ts). */
+  hands?: { gluing?: number; tidiness?: number; materials?: number };
 }
 
 export interface LookOverrides {
@@ -1092,7 +1094,13 @@ export interface PieceDefaults {
   glueType?: GlueTypeId;
   /** The card started as a dry fit: a piece is Loose until fixed in place (not a choice of the owner's). */
   dryStart?: true;
+  /** Levels of their own for single tasks (model/tasks.ts); a task without one follows `skill`. Absent: every task does. */
+  tasks?: TaskLevels;
 }
+
+/** The tasks of the card maker that can have a level of their own (model/tasks.ts says what each changes). */
+export type TaskChannel = 'cutting' | 'gluing' | 'taping' | 'lettering' | 'placing' | 'tidiness' | 'materials';
+export type TaskLevels = Partial<Record<TaskChannel, number>>;
 
 /** What a lifted piece left on the card: torn paper fibres, dried glue, or a pale scar where tape / foam sat. */
 export type PeelKind = 'fibre-tear' | 'residue' | 'scar' | 'holes';

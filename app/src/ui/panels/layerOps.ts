@@ -178,13 +178,16 @@ export function addLettering(at?: [number, number], text?: string): ID {
   return l.id;
 }
 
+import { moveCost } from '../../state/moveCost';
+import { AGAIN_MS, arrowMoved, arrowPress, tellMoveCost } from '../viewport/moveWords';
+
 let nudgeSeq = 0;
 let lastNudgeT = 0;
 /**
  * Moves the selected (unlocked) layers by dx/dy canvas px. Rapid nudges merge into one undo step. A piece in a locked group
  * counts as locked; on a card with groups the locked ones that stayed are reported ("2 locked pieces stayed").
  */
-export function nudgeSelection(dx: number, dy: number): void {
+export function nudgeSelection(dx: number, dy: number, repeat = false): void {
   const { project, selection } = st();
   const gi = groupIndex(project);
   const stayed = selection.filter((id) => {
@@ -199,8 +202,12 @@ export function nudgeSelection(dx: number, dy: number): void {
     st().setUi({ status: plan.refusal ?? plan.message ?? lockedStayedMessage(stayed.length) });
   }
   if (!ids.length) return;
+  // a stuck piece: the first press only says what it will cost, a second one moves it (DOC-095, -098)
+  const stuck = moveCost(project, ids);
+  const way = arrowPress(project, ids, repeat);
+  if (!way) return;
   const now = performance.now();
-  if (now - lastNudgeT > 1000) nudgeSeq++;
+  if (now - lastNudgeT > (way === 'run' ? AGAIN_MS : 1000)) nudgeSeq++;
   lastNudgeT = now;
   st().updateProject(
     (d) => {
@@ -212,6 +219,10 @@ export function nudgeSelection(dx: number, dy: number): void {
     },
     { label: 'Nudge', coalesce: `nudge:${nudgeSeq}:${ids.join(',')}` },
   );
+  if (way === 'run') {
+    arrowMoved();
+    tellMoveCost(project.peels, stuck?.cost ?? null);
+  }
 }
 
 /**

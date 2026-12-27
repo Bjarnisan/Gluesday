@@ -32,6 +32,9 @@ import { CardPictureRow } from './CardPictureRow';
 import { CardShapeRow } from '../cardShape/CardShapeRow';
 import { EveryPieceSection } from './EveryPiece';
 import { pct, pctText } from './format';
+import { skillName } from '../../model/skill';
+import { effectiveDefault } from '../../state/pieceDefaults';
+import { useInterfaceLevel } from '../level/useInterfaceLevel';
 
 const st = () => useStore.getState();
 
@@ -259,11 +262,44 @@ function RenderTabLink() {
   );
 }
 
+/**
+ * The overall skill is under the style cards, more than a window down. In All settings its level stands here with the way
+ * to it; it holds no setting.
+ */
+function SkillJump(props: { project: Project }) {
+  const { level } = useInterfaceLevel();
+  if (level !== 'all') return null;
+  const skill = effectiveDefault(props.project, 'skill');
+  const own = Object.keys(props.project.pieceDefaults?.tasks ?? {}).length;
+  return (
+    <div className="sp-jump" data-level-chrome="link">
+      <Button
+        size="sm"
+        title="Go to the Skill slider of the whole card"
+        onClick={(e) => {
+          const section = e.currentTarget.closest('.sp')?.querySelector<HTMLElement>('.sp-every');
+          if (!section) return;
+          // (the first is the section's own; the fold of the task faders has one too)
+          const head = section.querySelector<HTMLElement>('.pp-sec-toggle:not(.sp-tasks-toggle)');
+          if (head?.getAttribute('aria-expanded') === 'false') head.click();
+          requestAnimationFrame(() => {
+            section.scrollIntoView({ block: 'start' });
+            section.querySelector<HTMLInputElement>('input[type="range"]')?.focus({ preventScroll: true });
+          });
+        }}
+      >
+        {`Skill of the whole card: ${skillName(skill)}${own ? `, ${own} ${own === 1 ? 'task' : 'tasks'} on ${own === 1 ? 'its' : 'their'} own` : ''} ▾`}
+      </Button>
+    </div>
+  );
+}
+
 export function StylePanel() {
   const project = useStore((s) => s.project);
   return (
     <div className="sp">
       <LevelRoot id="style" sectionOrder={['style-cards', 'style-defaults', 'style-bg']}>
+      <SkillJump project={project} />
       <StyleCards project={project} />
       {/* what every piece follows (skill, stuck down with): above the card, which changes less than it does */}
       <EveryPieceSection project={project} />
