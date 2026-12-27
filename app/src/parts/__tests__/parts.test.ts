@@ -6,7 +6,7 @@ import { CUT_TOOLS } from '../../model/cutTools';
 import type { AssetMeta } from '../../model/types';
 import { plainName } from '../find';
 import { LOOKING } from '../find';
-import { placedAsInPhoto } from '../makeCard';
+import { asideOf, placedAsInPhoto, START_LOOSE } from '../makeCard';
 import { backToFront } from '../order';
 import { APART, apartStep, TOGETHER, within } from '../progress';
 import { rankParts, startCount, type PhotoPart, type Pick } from '../score';
@@ -162,6 +162,28 @@ describe('where a piece lies', () => {
       expect(cut.marginMm).toBeLessThan(t.id === 'burned' ? 5 : 1.5);
       if (['scissors', 'knife', 'laser'].includes(t.id)) expect(cut.marginMm).toBeLessThan(0);
     }
+  });
+  it('a border is white paper round the outline, whatever it is cut with, and the print holds all of it', () => {
+    const project = createProject(), photo = { id: 'p', width: 1000, height: 1400 } as AssetMeta, box = { x0: 400, y0: 300, x1: 700, y1: 800 };
+    for (const t of CUT_TOOLS) {
+      const none = placedAsInPhoto(project, photo, 'mask', box, 'Dog', t.id), wide = placedAsInPhoto(project, photo, 'mask', box, 'Dog', t.id, 4);
+      expect(wide.look.cut).toMatchObject({ tool: t.id, marginFill: 'white' });
+      expect(wide.look.cut!.marginMm).toBeCloseTo(none.look.cut!.marginMm! + 4, 9);
+      const room = ((box.x0 - wide.crop!.x) * wide.sourceScale) / (project.canvas.dpi / 25.4);
+      expect(room).toBeGreaterThan(4);
+      // (still over the place it was cut from)
+      expect(wide.transform.x - none.transform.x).toBeCloseTo((wide.crop!.x + wide.crop!.w / 2 - none.crop!.x - none.crop!.w / 2) * none.sourceScale, 4);
+    }
+  });
+  it('each lands a little aside, every one another way, and never further than asked', () => {
+    expect(START_LOOSE.marginMm).toBeGreaterThan(0);
+    const all = Array.from({ length: 40 }, (_, i) => asideOf(i, 1.5)), far = all.map((a) => Math.hypot(a.x, a.y));
+    expect(Math.min(...far)).toBeGreaterThan(0.8);
+    expect(Math.max(...far)).toBeLessThanOrEqual(1.5);
+    // all round, not all to one side
+    for (const q of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) expect(all.some((a) => a.x * q[0] > 0 && a.y * q[1] > 0)).toBe(true);
+    expect(asideOf(3, 1.5)).toEqual(asideOf(3, 1.5));
+    expect(Math.hypot(asideOf(3, 0).x, asideOf(3, 0).y)).toBe(0);
   });
   it('covers the very place in the photo it was cut from', () => {
     const project = createProject();

@@ -10859,6 +10859,15 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: in the built app, ask for 3D paper right after the start and look at the canvas.
 - Evidence: 27 Dec, headless Edge: the tag "3D paper is coming…" over the finished card, no notice (`ui/viewport/EngineStatus.tsx`).
 
+**NFR-179 · 3D paper does not take more texture memory than a shared-memory computer has to spare** - *Partly met* - deduced
+
+- At most 512 MB of textures and render targets at any moment and under 300 MB at rest, with the same picture and zoom steps no slower.
+- Source: the coordinator's job of 27 Dec (the ARM computer shares its memory with everything else).
+- Check: in the built app, count the bytes of every texture and renderbuffer at fit, 100 %, 300 % and 800 %, still, while zooming, after a pan and tilted, on the demo card and a crowded card; compare the pictures with the build before.
+- Evidence: 27 Dec, headless Edge, ANGLE D3D11, 1440 x 900, before and after. Demo card: fit 350 to 343 MB, 100 % 610 to 553 at rest, 300 % 1511 to 1104 at the peak and 1114 to 762 at rest, while zooming 1763 to 1214, tilted 745 to 556. Crowded card (35 layers): 300 % 3156 to 2019 at the peak and 2632 to 1691 at rest, while zooming 3269 to 2322. The pictures differ by at most 1 level on a few pixels.
+- Zoom steps, three alternating pairs on the crowded card, before to after: to 300 % 31 to 38 s, now 2.7 to 6.2 s (the camera's glare is worked out from a small picture of the whole card, which painted every film coarse and then sharp again, before and after this change; films sharper than it needs now stay). The step to 800 % right after it takes 3.6 to 6.2 s (before 0.6 to 0.7 s): the pieces still being made after the zoom now arrive in it; the two steps together take a third of the time. With 45 s of rest before it: 2.7 s before, 0.7 s after (one pair).
+- Missing: the peak is under 512 MB only at fit on the demo card (crowded card: 626), and at rest it is not under 300 MB anywhere (343 at fit). Left are mostly the films of tape and glue at up to 4096 x 3803 (painted whole, also where only a corner shows), the pieces' own textures (83 MB, freeing them made a zoom step 0.2 to 0.6 s slower), the sums, the frames and the 4608 x 3072 shadow map. Not measured on the ARM computer.
+
 **NFR-097 · Capture shaders use explicit LOD** — *Met* · deduced
 
 - Capture-stage shaders sample textures only with textureLod or texelFetch.
@@ -12211,6 +12220,7 @@ Carried by: UI-124.
 - Source: owner, 26 Dec: "I give you a photo, then you use segmentation to select differnent parts of the card that are cut out and placed back on the photo."; "it would be one slider for number of cutouts and another for quality/skill"; "make sure that pieses are added in the correct order".
 - Test: `parts/__tests__/parts.test.ts`, `backend/tests/parts_test.py`, `tests/ui/autocard.mjs` (real AI, real clicks).
 - Since 27 Dec a small depth model says which piece is nearer (docs/AUTO_CARD.md, "Which piece lies on top"); without it the outlines do. The owner said yes to its download, "here and on my other computers".
+- Each cut-out has a white paper border (0.75 mm to start with, 0 to 4) and lies a little beside its place in the photo (up to 1.5 mm, 0 to 5), as the owner asked on 27 Dec: "Can you give the cut outs some margin/boarder? And offset them randomly a tiny bit from original position". The owner on the first pictures, with 1.5 mm: "The White boarder is great, but it needs to be about half as thick"; halved the same evening.
 - Second round (26 Dec): the pieces are cut close to the subject at every skill, and no strip of the photo's background is left around them. Owner: "For the cut outs you need to replace the boarder and cut closer to the subjects". Check: `build/__tests__/marginBleed.test.ts`, `parts.test.ts` ("cuts close"), `backend/tests/parts_test.py` (the outline is moved to the edge in the photo).
 - Third round (26 Dec): the photo is taken apart from the front to the back and what was behind each piece is painted, so a tree behind a person is whole and the person bends over it; the pieces are ripped; things that overlap are chosen first. Owner: "I think we need to use image gen to fill in the photo where we cut stuff out. And I think it's better to rip than cut out since rip boarder makes it clearer that it's a cutout"; "we can remove the front most item, [...] then we use image gen to fill in [...]. Then we cut out the entire tree and glue it on again"; "How quick is the image gen? Can we use s really quick one?" (2.4 s a layer); "Let's make cut out method selectable" (all eight, ripped to start with); "Overlapp is super important when determining priority of cutting something out". Check: `backend/tests/peel_test.py`, `parts.test.ts`. "I think under a minute is preferable and add a progress bar if possible": the first card after a start 31 to 40 s (56 s the very first time), was a bit over a minute; a bar says what is being done (`progress.tsx`).
 
@@ -12401,6 +12411,15 @@ Carried by: UI-124.
 - Weak: a fast graphics card only; the owner's ARM computer was not measured with it. A pinch does not say where it will end and still draws in steps.
 - Test: `tests/zoom/counts.mjs` (gate G23), `ui/viewport/__tests__/glideLanding.test.ts`, `wheelZoom.test.ts`, `render/__tests__/viewRegion.test.ts`.
 
+**NFR-178 - A change draws only the part of the card that changed** - *Partly met* (owner: "It needs to be smooth and quick to work on the card") - stated
+
+- Per gesture, whole drawings and million pixels, before and after: one notch of the wheel at 200 %: 6 and 13.4, now 1 and 3.67; five notches: 12 and 26.7, now 3 and 11.0; a small move or its undo at 45 %: 1 and 1.15, now none and 0.26 (plain card) or 0.59 (crowded); at 200 % on the plain card 2 and 4.46, now 1 and 3.15.
+- With a real mouse on a fast graphics card, medians of two runs each: the first picture of a drag on the crowded card 135 to 136 ms, now 52 to 53 (45 %), 179 to 188, now 93 to 101 (140 %); on the plain card 73 to 84, now 30 to 31, and 99 to 101, now 57. A whole drag of 21 moves on the crowded card 417 to 426, now 332 to 337 (45 %), 425 to 470, now 334 to 404 (140 %); on the plain card 387 to 419, now 226 to 228, and 647, now 369 to 372.
+- The mark a piece leaves behind is stamped once and kept, and undo takes it back; it is worked out while the piece is under the pointer or picked (render/peelBake.ts foreseeMarks).
+- A picture mended near tape or glue is drawn whole once when the hand has rested for 0.75 s, so that the picture at rest is as before.
+- Weak: a small move on the crowded card close up is still drawn whole; the first move of a piece whose mark is not ready yet takes about 0.3 s; the middle of a drag on the crowded card is not clearly quicker than before (on the plain card it takes half as long). The owner's ARM computer was not measured with it. Red with its limit as it is (gate G24): the torn card, 1 pixel by 2 steps; the crowded card at 45 %, 2 pixels by 18 and 10 steps until the hand rests.
+- Test: `tests/zoom/patch.mjs` (gate G24), `tests/zoom/counts.mjs` (G23), `engine/__tests__/restDrawing.test.ts`, `render/__tests__/influence.test.ts`, `peelBook.test.ts`, `glue/__tests__/tentShelf.test.ts`. `tests/zoom/under.mjs` now tests the older way, for the cards and changes that still need it.
+
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.
@@ -12507,3 +12526,12 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - On Windows, Python's event loop closed the helper's port for good when a caller hung up before it was accepted. The page would have said that the program does not answer although it runs; only stopping and starting it helped. The fault was in every earlier version too; no trace of it was found in the logs of the PC it was looked for on.
 - Now such a call costs only itself: 3300 dropped calls, and 1200 connections open at once, and it answers.
 - Test: `backend/tests/start_test.py` (1500 dropped calls; it fails without the change).
+
+**DOC-298 - At the start Gluesday asks whether to open the last card** - *Met* (owner, 27 Dec: "No, ask if I want to open my last card at start up") - stated
+
+- In the place of "Empty card!" or of the quick card's first page: the card's picture, its name and when it last changed, with "Open it" (Enter) and "Start something new" (Escape). On "How do you want to start?" it is the first choice.
+- The last card is the one opened or saved last, whichever was later. If that was a file, the main button is "Choose the file": the browser does not let the program open it by itself. An older saved card is never offered in its place. A file that was changed and not saved comes back through "Unsaved work found!", as before.
+- Not asked: together with or after the crash note or "Unsaved work found!"; for a card that is open in another window or is deleted; when a link opens something else; once anything was begun (a tool, a drop, a paste, Ctrl+O).
+- It is there at once from what the browser remembers (name and date, nothing else; nothing leaves the computer). The picture is the saved card's own and comes from the helper a moment later into a place kept free for it. "Open it" pressed before that is remembered, and Escape still takes it back.
+- The AI helper's "stopped unexpectedly last time" is one line in the question instead of a note beside it.
+- Test: `src/project/__tests__/lastCard.test.ts`. By hand (a script, 27 Dec, headless, software graphics): each case above in both views, by mouse and by keyboard, 1440, 900 and 480 wide.

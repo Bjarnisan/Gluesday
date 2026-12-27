@@ -326,6 +326,22 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     return true;
   }
 
+  /** A small picture for the camera's glare is being made (DecalSource.small). */
+  private small = false;
+
+  /**
+   * The glare is worked out from a small picture of the whole card, between the pictures on screen. Painted to suit it, every
+   * film in the window would go coarse here and be painted sharp again for the window (seconds on a crowded card). Files as before.
+   */
+  protected override glowPrepass(...args: Parameters<Renderer['glowPrepass']>): ReturnType<Renderer['glowPrepass']> {
+    this.small = this.want.spread && !this.filing;
+    try {
+      return super.glowPrepass(...args);
+    } finally {
+      this.small = false;
+    }
+  }
+
   // ------------------------------------------------------------------ the scene, straight down
   protected override drawScene(input: RenderInput, reg: Region, f: Frame): SceneInfo {
     const { project } = input;
@@ -336,7 +352,10 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     // (through a hole burnt in the card one sees the table it lies on)
     const { surround } = layoutOf(project), open = surround === 'cut';
     const onTable = surround === 'table' || (hasHoles(project.burn) && !open);
-    const scene = this.sceneFor(input, light, cam, reg.w / ((reg.cx1 - reg.cx0) * (25.4 / project.canvas.dpi)));
+    const mm = 25.4 / project.canvas.dpi;
+    // (on screen only, and on a card that lies flat: what is outside the window need not be painted as sharp; decals.ts)
+    const shown = this.want.spread && !this.filing && !this.pose ? [reg.cx0 * mm, reg.cy0 * mm, reg.cx1 * mm, reg.cy1 * mm] : undefined;
+    const scene = this.sceneFor(input, light, cam, reg.w / ((reg.cx1 - reg.cx0) * mm), shown);
     // (only a hole burnt through: the cutting mat lies there, as in the flat view)
     const under = matInPicture(project) ? paintMatUnder(this.kit, input, light, [reg.cx0, reg.cy0], reg.w, reg.h, reg.scale) : null;
     const mat = under && new THREE.ExternalTexture(under.textures[0]);
@@ -417,7 +436,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   }
 
   /** The scene, its painted films as sharp as `pxPerMm` asks for, and the light on it. */
-  private sceneFor(input: RenderInput, light: LightInfo, camera: [number, number, number], pxPerMm: number): Scene3D {
+  private sceneFor(input: RenderInput, light: LightInfo, camera: [number, number, number], pxPerMm: number, seen?: readonly number[]): Scene3D {
     const t0 = performance.now();
     // (hot glue whose slow shape is still being worked out: a file waits for it, render/onItsWay.ts)
     if (slowShapePending(input.layers.map((rl) => rl.layer.id))) this.lack('the slow shape of the hot glue', hotSlowReady());
@@ -430,10 +449,11 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const scene = same && old.pose === pose?.key ? old.scene : pose ? pose.apply(built, input, light) : built;
     const drawn = pose?.layers?.length ? { ...input, layers: [...input.layers, ...pose.layers] } : input;
     const env = light.rig!.envOn > 0.5 && this.envFrame ? { tex: this.envFrame.tex, floor: this.envFrame.floor, m: light.rig!.envM } : undefined;
+    const painted = this.decals.painted + this.flats.painted;
     const films = this.decals.sync(
       scene,
       {
-        input: drawn, light, camera, noise: this.noise, fibreK: this.fibreStrength(input.project), env,
+        input: drawn, light, camera, noise: this.noise, fibreK: this.fibreStrength(input.project), env, seen, small: this.small,
         gpu: (rl, piece) => {
           const t = this.cache.get(piece, Math.min(320, Math.ceil((12 * input.project.canvas.dpi) / 25.4)));
           return { albedo: t.albedo, fields: t.fields, glue: t.glue, matrix: mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)), width: piece.width, height: piece.height };
@@ -441,7 +461,9 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       },
       pxPerMm,
     );
-    this.flats.sync(scene, drawn, pxPerMm, films, pose?.pages && { ...pose.pages, [openPage(input.project)]: input });
+    this.flats.sync(scene, drawn, pxPerMm, films, pose?.pages && { ...pose.pages, [openPage(input.project)]: input }, this.small);
+    // (the glue pass's backdrop is only wanted while films are painted, and is as large as the largest of them: up to 125 MB)
+    if (this.decals.painted + this.flats.painted !== painted) this.glue.trim?.();
     this.three.resetState();
     // (only on a card that lies flat on the table)
     const shade = this.holeShade.sync(pose || input.project.crease ? null : input.project), changed = this.sheets.sync(scene, films, input.project) || shade;
@@ -546,6 +568,11 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       this.info3.triangles = t3.info.render.triangles;
       t3.resetState();
     }
+    // (the target of one sample is as large as the view and only wanted while passes are being added)
+    if (this.one && s.n >= goal) {
+      this.one.dispose();
+      this.one = null;
+    }
     this.info3.bytes = this.bytes3();
     this.pending = this.want.spread && s.n < goal ? { n: s.n, of: goal } : this.pending;
     return s;
@@ -605,23 +632,43 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
 
   // ------------------------------------------------------------------ frames: refine while nothing moves
   override render(input: RenderInput, scale: number): RenderResult {
-    this.beginView();
+    this.beginView('whole');
     const r = super.render(input, scale);
+    this.dropOtherSizes();
     this.keepRefining();
     return r;
   }
 
   override renderView(input: RenderInput, view: ViewState, want: { scale: number; draft: boolean; panning?: boolean }): RenderResult {
-    this.beginView();
+    this.beginView('view');
     const r = super.renderView(input, view, want);
     this.keepRefining();
     return r;
   }
 
-  private beginView(): void {
+  /** How the last frame on screen was drawn: the whole card, the part in the window, or from the side. */
+  private way: 'whole' | 'view' | null = null;
+
+  private beginView(way: 'whole' | 'view'): void {
     this.freeTilted();
+    // The standard renderer keeps the frames of the other way for a zoom back; here each way's frames are 100 to 150 MB, and
+    // they are filled again from the sums, which stay
+    if (this.way && this.way !== way) {
+      const kept = this as unknown as { dropWhole?(): void; disposeViewFrame(): void };
+      if (way === 'view') kept.dropWhole?.();
+      else kept.disposeViewFrame();
+    }
+    this.way = way;
     this.want = { passes: PASSES.view, spread: true };
     this.pending = null;
+  }
+
+  /** Of the whole card only the frame just drawn is kept: another size is filled again from its sum. */
+  private dropOtherSizes(): void {
+    const kept = this as unknown as { frames: Frame[]; wholeNow: Frame | null; disposeFrame(f: Frame): void };
+    if (!kept.wholeNow || kept.frames.length < 2) return;
+    for (const f of kept.frames) if (f !== kept.wholeNow) kept.disposeFrame(f);
+    kept.frames = kept.frames.filter((f) => f === kept.wholeNow);
   }
 
   /** An unfinished picture must not count as drawn: the next frame adds passes to it. */
@@ -668,6 +715,11 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   // ------------------------------------------------------------------ tilted view
   renderOrbit(input: RenderInput, view: ViewState, opts: { interacting: boolean }): void {
     if (!this.ready || !view.orbit) return;
+    if (this.way === 'view') {
+      // (the zoomed frame goes, as in beginView; the whole card's are small and give the way back at once)
+      (this as unknown as { disposeViewFrame(): void }).disposeViewFrame();
+      this.way = null;
+    }
     const w = Math.max(1, Math.round(view.viewportW * view.dpr));
     const h = Math.max(1, Math.round(view.viewportH * view.dpr));
     this.want = { passes: PASSES.view, spread: true };

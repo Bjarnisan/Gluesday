@@ -352,8 +352,21 @@ export class OpticalCapture {
     return { tex, map: [s.fullW / exportFullW / s.w, s.fullH / exportFullH / s.h, 0, 0] };
   }
 
-  /** The optical capture of one frame / tile into `out` (RGBA8, same size as the scene). */
-  run(s: CaptureInput, out: RenderTarget, u: CaptureUniforms, glow: GlowSource): void {
+  /** Draws only inside these boxes (target px), or everywhere. */
+  private inBoxes(boxes: readonly (readonly number[])[] | null, draw: () => void): void {
+    const gl = this.kit.gl;
+    if (!boxes) return draw();
+    gl.enable(gl.SCISSOR_TEST);
+    for (const [x0, y0, x1, y1] of boxes) {
+      gl.scissor(x0, y0, x1 - x0, y1 - y0);
+      draw();
+    }
+    gl.disable(gl.SCISSOR_TEST);
+  }
+
+  /** The optical capture of one frame / tile into `out` (RGBA8, same size as the scene). `boxes`: only these parts of it changed. */
+  run(s: CaptureInput, out: RenderTarget, u: CaptureUniforms, glow: GlowSource, boxes: readonly (readonly number[])[] | null = null): void {
+    if (boxes && !boxes.length) return;
     const kit = this.kit;
     const gl = kit.gl;
     this.lastDraws = 0;
@@ -423,7 +436,7 @@ export class OpticalCapture {
       .f('u_copy', u.copy[0], u.copy[1], u.copy[2], lin ? u.copy[3] : 0)
       .f('u_copyB', ...u.copyB);
     this.setCoc(p, u, s);
-    kit.drawQuad();
+    this.inBoxes(boxes, () => kit.drawQuad());
     this.lastDraws++;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
@@ -432,9 +445,9 @@ export class OpticalCapture {
    * [A7] The marks pass (render-capture-marks): `data` (capture/marks.ts, keyed by `key`) blended over `out`, canvas px
    * mapped to this target's px by map (target px = canvas px * xy + zw). The caller makes sure the program is ready.
    */
-  marks(out: RenderTarget, data: Float32Array, key: string, map: [number, number, number, number]): void {
+  marks(out: RenderTarget, data: Float32Array, key: string, map: [number, number, number, number], boxes: readonly (readonly number[])[] | null = null): void {
     const n = data.length / MARK_FLOATS;
-    if (n <= 0) return;
+    if (n <= 0 || (boxes && !boxes.length)) return;
     const kit = this.kit;
     const gl = kit.gl;
     if (!this.marksTex || this.marksTex.key !== key) {
@@ -451,7 +464,7 @@ export class OpticalCapture {
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
     this.prog('render-capture-marks').use().tex('u_marks', this.marksTex.tex).f('u_map', ...map).f('u_targetSize', out.width, out.height);
     gl.bindVertexArray(kit.quadVao);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
+    this.inBoxes(boxes, () => gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n));
     gl.bindVertexArray(null);
     gl.disable(gl.BLEND);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);

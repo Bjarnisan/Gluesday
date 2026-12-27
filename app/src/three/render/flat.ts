@@ -79,9 +79,10 @@ function unholed(m: BurnMap): BurnMap {
 }
 
 export class FlatPainter {
-  private made = new Map<string, Decal3D & { fbo: WebGLFramebuffer; early?: boolean; base: string }>();
+  private made = new Map<string, Decal3D & { fbo: WebGLFramebuffer; early?: boolean; base: string; ppm: number }>();
   private ids = new WeakMap<object, number>();
   private n = 0;
+  painted = 0;
 
   /**
    * `draw`: the standard renderer's scene passes into a new frame; `free` gives the frame back; `waiting`: a part of that renderer is
@@ -98,9 +99,10 @@ export class FlatPainter {
 
   /**
    * Paints what changed and adds the films to `out`, by sheet id. `pages`: a folded card, each page as it is drawn on its own: the marks
-   * film of a page (build.ts marksId) is painted from it. Without them every marks film is painted from `input`.
+   * film of a page (build.ts marksId) is painted from it. Without them every marks film is painted from `input`. `small`: as
+   * DecalSource.small (decals.ts).
    */
-  sync(scene: Scene3D, input: RenderInput, pxPerMm: number, out: Map<string, Decal3D>, pages?: Partial<Record<PageId, RenderInput>>): void {
+  sync(scene: Scene3D, input: RenderInput, pxPerMm: number, out: Map<string, Decal3D>, pages?: Partial<Record<PageId, RenderInput>>, small = false): void {
     const seen = new Set<string>();
     for (const s of scene.sheets) {
       const d = s.material.decal;
@@ -110,15 +112,17 @@ export class FlatPainter {
       if (!from) continue;
       const { project } = from;
       const side = Math.max(d.rect[2] - d.rect[0], d.rect[3] - d.rect[1]);
-      const ppm = Math.min(LEVELS.find((l) => l >= pxPerMm * 0.9) ?? LEVELS[LEVELS.length - 1], MAX_SIDE / side);
+      let e = this.made.get(s.id);
+      let ppm = Math.min(LEVELS.find((l) => l >= pxPerMm * 0.9) ?? LEVELS[LEVELS.length - 1], MAX_SIDE / side);
+      if (small && e && e.ppm > ppm) ppm = e.ppm;
       const what = rl ? [this.id(rl.layer), this.id(rl.built), Array.from(rl.layerMatrix).join()] : [this.id(project.peels), this.id(project.burn), this.id(project.spill), this.id(project.background)];
       const key = ['flat', ...what, d.rect.join(), ppm, s.castsShadow, project.background.color, this.id(from.backgroundImage), this.id(project.lighting), this.id(from.style), project.background.paper.type].join('|');
-      let e = this.made.get(s.id);
       if (!e || e.base !== key || (e.early && !this.waiting())) {
         const again = e?.base === key;
         if (e) this.drop(e);
         const made = rl ? this.paint(s, rl, input, ppm) : this.paintPeels(s, from, ppm);
-        e = { ...made, base: key, key: again ? `${key}|again` : key, early: this.waiting() };
+        this.painted++;
+        e = { ...made, ppm, base: key, key: again ? `${key}|again` : key, early: this.waiting() };
         this.made.set(s.id, e);
       }
       seen.add(s.id);

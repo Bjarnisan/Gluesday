@@ -42,8 +42,8 @@ export interface Stuck {
 
 export const costOfMarks = (marks: readonly PeelMark[]): MoveCost => (!marks.length ? 'clean' : marks.some((m) => m.kind === 'fibre-tear') ? 'tear' : 'mark');
 
-/** Moving `ids` now: what it costs, or null when none of them is stuck down (or this card's moves cost nothing). */
-export function moveCost(project: Project, ids: readonly ID[], now: number = Date.now()): Stuck | null {
+/** Moving `ids` now: what it costs, or null when none of them is stuck down (or this card's moves cost nothing). `marks`: gets the marks it would leave. */
+export function moveCost(project: Project, ids: readonly ID[], now: number = Date.now(), marks: PeelMark[] = []): Stuck | null {
   const mode = storedMode(project);
   if (mode === 'dry-fit' || mode === 'keeps' || !ids.length) return null;
   // tape to the card holds: those pieces do not slide, so there is nothing to warn about
@@ -59,7 +59,8 @@ export function moveCost(project: Project, ids: readonly ID[], now: number = Dat
   }
   if (!stuck.size) return null;
   const next: Project = { ...project, layers: project.layers.map((l) => (stuck.has(l.id) ? ({ ...l, transform: { ...l.transform, x: l.transform.x + 100 } } as Layer) : l)) };
-  return { cost: costOfMarks([...peelsOfEdit(project, next, false, now), ...tapeMarksOfEdit(project, next, false)]), pullPx };
+  marks.push(...peelsOfEdit(project, next, false, now), ...tapeMarksOfEdit(project, next, false));
+  return { cost: costOfMarks(marks), pullPx };
 }
 
 /** The pull one layer asks for, or null when it is not stuck down. */

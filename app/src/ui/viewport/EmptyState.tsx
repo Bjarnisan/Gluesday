@@ -6,9 +6,14 @@ import { addLettering } from '../panels/layerOps';
 import { setTool } from './shortcuts';
 import { startCardFromPhoto } from '../dialogs/photoStart';
 import { startDrawing } from '../../drawing/start';
+import { useLastCard } from '../../project/lastCardQuestion';
+import { LastCardQuestion } from './LastCardQuestion';
 
 export const EmptyState = memo(function EmptyState() {
   const addText = () => void addLettering();
+  const { waiting, ask, answered } = useLastCard();
+  if (ask) return <LastCardQuestion />;
+  if (waiting) return null;
   return (
     <div className="vp-empty vp-ui" onPointerDown={(e) => e.stopPropagation()}>
       <Panel tone="note" className="vp-empty-card">
@@ -19,7 +24,7 @@ export const EmptyState = memo(function EmptyState() {
           Put something on it to begin. <b>Cut out a photo</b> takes a person or thing out of a picture and puts it on this card. <b>Start from my own photo</b> turns the whole photo into the card.
         </p>
         <div className="vp-empty-actions">
-          <Button icon="scissors" variant="primary" onClick={() => openCuttingMat({})} title="Pick a picture, then choose the part to keep: a person, a pet, a thing.">
+          <Button icon="scissors" variant="primary" autoFocus={answered} onClick={() => openCuttingMat({})} title="Pick a picture, then choose the part to keep: a person, a pet, a thing.">
             Cut out a photo…
           </Button>
           <Button icon="image" onClick={() => void startCardFromPhoto()} title="A new card the shape of your photo, with the photo printed on it. You can crop it.">
