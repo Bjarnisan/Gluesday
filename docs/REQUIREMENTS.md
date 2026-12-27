@@ -12255,3 +12255,16 @@ Carried by: UI-124.
 - By skill and pressing: none at God-like, rarely one at Master paper artist, one or two low ones of about 1 to 6 mm at the default level, several and sometimes a short crease at Daycare. Seeded, the same in every view. No real photo of such bubbles exists among the references: the look is from general knowledge.
 - Weak: up close in Standard a bubble can read as a drop on top.
 - Test: `build/__tests__/stickerPiece.test.ts`.
+
+## Rows from team/next-cpu-time, 27 Dec (numbers to be given)
+
+**NFR-NEW-1 - It is known where the processor time goes, and whether Rust would help** - *Met* (owner: "What about writing a native app in rust or something like that") - stated
+
+- `docs/SPEED_CPU.md`: each main action timed in the real program, what a person waits for, and a yes or no on Rust (WebAssembly) per part. No full rewrite; no Rust for cutting or tearing; the hot glue flow is the one part worth trying.
+- Weak: one busy desktop, 1 to 3 runs each; the ARM computer not measured; the gain from WebAssembly is an estimate, nothing was built in it.
+
+**NFR-NEW-2 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
+
+- On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.
+- Weak: opening still takes about 20 s, and dragging a piece shows about 3 frames a second.
+- Test: `build/__tests__/sameBits.test.ts`.
