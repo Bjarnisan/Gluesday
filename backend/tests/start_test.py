@@ -5,6 +5,7 @@ Run:  backend/.venv/Scripts/python.exe -I backend/tests/start_test.py
 import json
 import os
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,18 @@ def check(name: str, ok: bool, more: str = "") -> None:
     global bad
     bad += not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({more})" if more else ""))
+
+
+def give_up(port: int) -> bool:
+    """A caller that goes away before it was answered, as a browser does. True when somebody was there to call."""
+    with socket.socket() as s:
+        s.settimeout(1)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("hh", 1, 0))
+        try:
+            s.connect(("127.0.0.1", port))
+            return True
+        except OSError:
+            return False
 
 
 # in a process of its own: what the import alone brings in, and what the answer is before the AI part is there
@@ -68,6 +81,16 @@ with tempfile.TemporaryDirectory(prefix="gluesday-start-test-", ignore_cleanup_e
             check("a call made the moment the port is open gets the page", page.status == 200 and b"page" in page.read())
         with urllib.request.urlopen(base + "/api/health", timeout=30) as h:
             check("and health right after", json.load(h)["ok"] is True)
+        # callers that give up, while it loads the AI part and after: the port stays open (Python's usual loop on Windows closes it)
+        n = 0
+        while n < 1500 and give_up(port):
+            n += 1
+        try:
+            with urllib.request.urlopen(base + "/api/health", timeout=30) as h:
+                heard = json.load(h)["ok"] is True
+        except OSError:
+            heard = False
+        check("1500 callers that give up do not make it deaf", n == 1500 and heard, f"{n} called")
         two = subprocess.run(cmd, env=env, capture_output=True, text=True, encoding="utf-8", timeout=60)
         check("a second helper on the same port stops and says why", two.returncode == 1 and "is taken" in two.stderr, f"exit {two.returncode}")
         with urllib.request.urlopen(base + "/api/health", timeout=30) as h:

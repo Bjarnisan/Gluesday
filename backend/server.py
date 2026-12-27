@@ -799,4 +799,6 @@ if __name__ == "__main__":
 
     if config.HOST_WARNING:
         print("\n*** " + config.HOST_WARNING + "\n", file=sys.stderr, flush=True)
-    uvicorn.Server(uvicorn.Config(app, host=HOST, port=PORT, log_level="warning", access_log=False)).run(sockets=[_PORT_TAKEN])
+    # (steady_loop: a caller that hangs up too early must not close the port)
+    uvicorn.Server(uvicorn.Config(app, host=HOST, port=PORT, log_level="warning", access_log=False,
+                                  loop="steady_loop:new_loop")).run(sockets=[_PORT_TAKEN])
