@@ -129,6 +129,7 @@ A low level is a clumsy hand, never a poor drawing.
 | "You can remove a lot of the answered stuff from the page" | Keep the page short |
 | "don't wait for me to respond" and "just skip over them" | Go on with the next thing. Never ask the same question twice |
 | "This should have been a question on the review desk site" (27 Dec), about a question asked only in the chat | Every question about how the program should be goes on the review page as a question of its own, with choices, the same moment. The chat may point to it. Two others had been asked only in the chat, and one card spoke of a "question in the text" that was not there |
+| "The White boarder is great, but it needs to be about half as thick" (27 Dec, a border of 1.5 mm round cut-outs) | "Half as thick" is what is seen, not the number on the slider: measure the white in the picture and choose by that. And begin thinner than feels right on the screen |
 
 ### 2.9 What gets a "good"
 
@@ -328,6 +329,8 @@ scratches and fingerprints, still finer fibres. More dirt looks like a filter; c
 - **To see whether a faster way changes the picture, compare it with today's way run twice** with other chance numbers and everything else the same (27 Dec). Another seed for the whole card also makes other paper, and beside a difference that large anything passes. And when old and new come out byte for byte the same though they should not, the switch did not work: let the script check it.
 - **Start the test server afresh after every merge, before comparing pictures** (27 Dec). One that had run since before a merge had reloaded files under itself; a crumpled card then had other colours at every zoom, the same each time, and it looked like a fault in the program. After a fresh start it was equal bit for bit. A difference that repeats is no proof that the code did it.
 - **Things drawn by lot (names, seeds) must be fixed before two runs are compared** (27 Dec). Two cards with hot glue and glitter differed only because of that; with the lot fixed, every run was equal.
+- **Before and after must differ in one thing** (27 Dec). The first pair of cards "without and with the depth model" used a picture from the day before; other changes lay in between. Made again the same evening with only the model switched off.
+- **A step timed right after another one carries the first one's unfinished work** (27 Dec, 3D paper: 300 %, then 800 %). Time it rested too, and count how often things are painted before memory gets the blame: the glare, worked out from a small picture of the card, had made every film coarse and then sharp again, and that was most of the wait.
 - Compare times only with the graphics card free: the same view took 21 s and 171 s.
 - After every merge that touches drawing: how long after a zoom the sharp picture comes, released and new in turn, at least six runs each (`tests/zoom/glide.mjs`). One question to the graphics card for each piece (`isTexture`) cost 15 to 20 ms a picture on a fast computer, and no other test noticed (26 Dec).
 - **Give each way its own fresh browser profile, and take turns with the order** (27 Dec). Starts that shared one profile made a cure look like 0.04 s instead of 9 s: the shaders were already kept from the start before it. With fresh profiles the cure did nothing.
@@ -386,6 +389,8 @@ the relatives in the same round.
 - **An image generator does what the picture shows, not what the words say.** "Remove every person" took too many, and a blurred hole gave fog; painting what must go in one loud colour worked at once. A gap in the shape of a person is filled with a person when another one sits beside it, so take them all out together (26 Dec).
 - **Before making something faster, look at what it loads and why.** Half of a minute's wait was a part whose answer is always the same. And whatever starts earlier now runs beside something else: try it from a fresh start several times, not once (26 Dec: the first run was fine, the second broke).
 - **A page that stands still for seconds is most often preparing a shader at the moment it is first needed.** Two stops of 3 to 8 seconds had that cause (3D paper opening, glue on a crowded card). Prepare it beside the page as soon as the card shows that it will be needed. And look at a strip of pictures of the opening as well as the timings: a crumpled card that came up flat and changed shape after two seconds showed in no number (27 Dec).
+- **When everything is slow by the same factor, look at how the program is run, not at the program** (27 Dec, reported from the ARM computer). Each job in the helper took about five times as long as alone: Windows saves power on programs without a window. No model was at fault.
+- **A thing tried and left can be right later** (27 Dec). An even white border round a cut-out looked like a sticker the day before; with a hand's uneven cut and each piece a little out of place it is what says "cut out and glued on". Write down why something was left, not only that it was.
 
 ### 5.3 From a note to a fix
 

@@ -25,6 +25,7 @@ import type { CaptureLayout, RasterSpec } from '../model/captureLayout';
 import type { BuiltLayer, BuiltPiece } from '../build/types';
 import type { GLKit, Mat3, RenderTarget } from './glkit';
 import type { WorkSurface } from './workSurface';
+import type { TentShelf } from '../glue/tentShelf';
 
 export interface RenderLayer {
   layer: Layer;
@@ -209,6 +210,8 @@ export interface PassContext {
   fibreK?: number;
   /** The card rectangle (canvas px w, h) and 1 when the table shows (a piece's ring stops at the card edge; the tape's ring too). */
   edgeClip?: [number, number, number];
+  /** Where the drape of each strip of tape is kept for the next picture (the card on screen only). */
+  tents?: TentShelf;
   /** True: the tape draws no shadow of its own (the 3D renderer: the strip in the scene casts the real one). */
   noTapeShadow?: boolean;
   /**
@@ -237,6 +240,8 @@ export interface PieceGpu {
 
 /** Implemented by glue/gluePass.ts. */
 export interface GluePassApi {
+  /** Frees what is only kept between draws and is as large as a target (the backdrop copy); made again when needed. */
+  trim?(): void;
   /** Before the piece's shadow and paper: glue on the surface below (smears, beads, overspray). */
   drawGlueUnderlay(ctx: PassContext, piece: BuiltPiece, gpu: PieceGpu, layer: RenderLayer): void;
   /**
