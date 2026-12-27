@@ -12,7 +12,7 @@ import { getInkBleed } from '../model/papers';
 import type { AssetMeta, ID, ImageLayer, Project } from '../model/types';
 import { useStore } from '../state/store';
 import { b64ToBlob, matting, modelAvailable } from './client';
-import { getAiStatus, refreshAiStatus, subscribeAiStatus } from './status';
+import { getAiStatus, isWarming, refreshAiStatus, subscribeAiStatus } from './status';
 
 /** Whole pictures on a paper that is painted on, without an answer for the picture they show. */
 export function subjectsWanted(p: Project): ImageLayer[] {
@@ -61,6 +61,8 @@ export function startPaintSubjects(): () => void {
       return;
     }
     if (!modelAvailable(ai.health, 'matting')) return;
+    // nobody asked for this: it waits its turn after a start, or it would fight with the card for the processor
+    if (isWarming(ai.health)) return;
     const id = next.sourceAssetId;
     busy = true;
     try {

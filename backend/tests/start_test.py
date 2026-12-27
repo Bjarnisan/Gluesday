@@ -42,8 +42,11 @@ import json, server
 from types import SimpleNamespace as N
 server.applog.previous_crash_for = lambda request: None
 h = server.health(N())
+server.hub.on_disk = lambda key: True
+server.hub.cuda_likely = lambda: False
+no_card = server._models_on_disk()
 heavy = [m for m in ('torch', 'transformers', 'diffusers') if m in sys.modules]
-print(json.dumps({'heavy': heavy, 'h': h, 'off': bool(server.AI_OFF), 'loaded': server.AI_LOADED}))
+print(json.dumps({'heavy': heavy, 'h': h, 'off': bool(server.AI_OFF), 'loaded': server.AI_LOADED, 'no_card': no_card}))
 """ % BACKEND
 
 # when the AI part begins to get ready, with stand-ins for the loading and short waits; and the priority it runs at
@@ -51,7 +54,7 @@ turns = """
 import sys; sys.path.insert(0, r'%s')
 import ctypes, json, threading, time, server
 server.AI_OFF = None
-server.AI_AFTER_START_S, server.AI_AT_LAST_S, server.AI_LETS_PASS_S = 1.0, 3.0, 5.0
+server.AI_AFTER_START_S, server.AI_AT_LAST_S, server.AI_LETS_PASS_S, server.AI_STEPS_BACK_S = 1.0, 3.0, 5.0, 1.0
 k = ctypes.windll.kernel32 if sys.platform == 'win32' else None
 def level():
     return k.GetPriorityClass(ctypes.c_void_p(-1)) if k else 0
@@ -72,6 +75,9 @@ run('drawn', server._page_out.set, server.drawn)
 def ask():
     g = server._need_ai(); next(g); out['asked at'] = level(); time.sleep(1); g.close()
 run('asked', server._page_out.set, ask)
+server._page_out.clear(); server._begin_ai.set()
+server._warm_all = lambda: (server._next_step(), time.sleep(1.5), out.update(long=[level()]), server._next_step(), out['long'].append(level()))
+server._warmup()
 print(json.dumps({'usual': usual, 'low': 0x4000 if k else 0, **out}))
 """ % BACKEND
 
@@ -89,6 +95,8 @@ with tempfile.TemporaryDirectory(prefix="gluesday-start-test-", ignore_cleanup_e
     check("the server can be imported", got is not None, r.stderr[-300:])
     if got:
         check("PyTorch is not loaded for that", not got["heavy"], ", ".join(got["heavy"]))
+        n = got["no_card"]
+        check("without an NVIDIA card it does not promise to make pictures, only to cut out", n["segment"]["available"] and not n["generate"]["available"] and not n["redraw"]["available"])
         if not got["off"]:
             h = got["h"]
             check("health says so: warming up, not done, no graphics card named",
@@ -103,6 +111,7 @@ with tempfile.TemporaryDirectory(prefix="gluesday-start-test-", ignore_cleanup_e
         check("a page that never says it has drawn: it begins at last", 3 < got["page only"][0] < 5, str(got["page only"]))
         check("a page that has drawn: at once", 0.5 < got["drawn"][0] < 1, str(got["drawn"]))
         check("it lets other programs go first, and takes its place again after", all(got[n][1] == low and got[n][2] == usual for n in ("nobody", "page only", "drawn")))
+        check("a long one goes on at the usual priority", got["long"] == [usual, usual], str(got["long"]))
         check("an AI request before that is answered first, at full speed", got["asked at"] == usual and 1.5 < got["asked"][0] < 2.5, str(got["asked"]))
 
     base = f"http://127.0.0.1:{port}"

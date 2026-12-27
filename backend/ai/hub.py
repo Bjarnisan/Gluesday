@@ -7,6 +7,7 @@ complete ones.
 from __future__ import annotations
 
 import functools
+import importlib.metadata
 import logging
 import os
 from pathlib import Path
@@ -106,6 +107,17 @@ def local_path(key: str) -> Path | None:
 def on_disk(key: str) -> bool:
     """Whether the model was downloaded, by its marker alone: for an answer before any library is loaded."""
     return _marker(MODELS[key]).exists()
+
+
+def cuda_likely() -> bool:
+    """Whether there is an NVIDIA card with a PyTorch made for it, without loading PyTorch: the driver's own library tells."""
+    if os.name != "nt":
+        return True
+    try:
+        made_for = importlib.metadata.version("torch")
+    except importlib.metadata.PackageNotFoundError:
+        return False
+    return "+cu" in made_for and (Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "nvcuda.dll").exists()
 
 
 def is_downloaded(key: str) -> bool:
