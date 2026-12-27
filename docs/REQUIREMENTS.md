@@ -12401,5 +12401,6 @@ Carried by: UI-124.
 **NFR-NEW-1 - While a piece is in the hand nothing under hot glue is pressed anew** - *Partly met* (owner: "It needs to be smooth and quick to work on the card") - stated
 
 - The hot glue stays as it was until the piece is let go. A saved card opens with its slow shapes worked out side by side, and much faster the next time.
-- Weak: not yet counted or timed on a card covered in glue.
+- On a card covered in glue a drag now starts no press job (58 before) and pictures come 24 ms apart at the 95th percentile (869 ms before).
+- Weak: the dent where the piece was stays in the bead until the new press has come; right up to 9 s after letting go, not within 3.
 - Test: `glue/hotSim/__tests__/kept.test.ts`, `settle.test.ts`.
