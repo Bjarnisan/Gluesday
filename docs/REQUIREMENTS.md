@@ -12401,6 +12401,15 @@ Carried by: UI-124.
 - Weak: a fast graphics card only; the owner's ARM computer was not measured with it. A pinch does not say where it will end and still draws in steps.
 - Test: `tests/zoom/counts.mjs` (gate G23), `ui/viewport/__tests__/glideLanding.test.ts`, `wheelZoom.test.ts`, `render/__tests__/viewRegion.test.ts`.
 
+**NFR-NEW-2 - A change draws only the part of the card that changed** - *Partly met* (owner: "It needs to be smooth and quick to work on the card") - stated
+
+- Per gesture, whole drawings and million pixels, before and after: one notch of the wheel at 200 %: 6 and 13.4, now 1 and 3.67; five notches: 12 and 26.7, now 3 and 11.0; a small move or its undo at 45 %: 1 and 1.15, now none and 0.26 (plain card) or 0.59 (crowded); at 200 % on the plain card 2 and 4.46, now 1 and 3.15.
+- With a real mouse on a fast graphics card, medians of two runs each: the first picture of a drag on the crowded card 135 to 136 ms, now 52 to 53 (45 %), 179 to 188, now 93 to 101 (140 %); on the plain card 73 to 84, now 30 to 31, and 99 to 101, now 57. A whole drag of 21 moves on the crowded card 417 to 426, now 332 to 337 (45 %), 425 to 470, now 334 to 404 (140 %); on the plain card 387 to 419, now 226 to 228, and 647, now 369 to 372.
+- The mark a piece leaves behind is stamped once and kept, and undo takes it back; it is worked out while the piece is under the pointer or picked (render/peelBake.ts foreseeMarks).
+- A picture mended near tape or glue is drawn whole once when the hand has rested for 0.75 s, so that the picture at rest is as before.
+- Weak: a small move on the crowded card close up is still drawn whole; the first move of a piece whose mark is not ready yet takes about 0.3 s; the middle of a drag on the crowded card is not clearly quicker than before (on the plain card it takes half as long). The owner's ARM computer was not measured with it. Red with its limit as it is (gate G24): the torn card, 1 pixel by 2 steps; the crowded card at 45 %, 2 pixels by 18 and 10 steps until the hand rests.
+- Test: `tests/zoom/patch.mjs` (gate G24), `tests/zoom/counts.mjs` (G23), `engine/__tests__/restDrawing.test.ts`, `render/__tests__/influence.test.ts`, `peelBook.test.ts`, `glue/__tests__/tentShelf.test.ts`. `tests/zoom/under.mjs` now tests the older way, for the cards and changes that still need it.
+
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.
