@@ -224,6 +224,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       this.renderToPixels(input, 0.1, 'preview');
     } finally {
       t3.render = draw;
+      // (another renderer may draw on this context before this one does)
+      t3.resetState();
     }
     const made = t3.info.programs as unknown as { isReady(): boolean }[];
     while (!this.gone && !this.kit.gl.isContextLost() && made.some((p) => !p.isReady())) await new Promise((r) => setTimeout(r, 16));

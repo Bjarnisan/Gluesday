@@ -7,6 +7,9 @@ export function availability(gl: WebGL2RenderingContext): Availability {
   return { ok: true };
 }
 
+/** (engine/renderModes.ts: the card stays in the view it is in until 3D paper can draw, NFR-096) */
+export const beside = true;
+
 export function create(host: RenderModeHost): EngineRenderer {
   return new ThreeRenderer(host);
 }

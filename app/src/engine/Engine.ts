@@ -155,6 +155,12 @@ export class Engine {
   private pendingMode: RenderModeId | null = null;
   private modeError: string | null = null;
   private modeToken = 0;
+  /** The mode that draws shares programs with the standard renderer (RenderModeModule.beside): they stay on the way back. */
+  private besideKit = false;
+  /** Modes already made on this context: what they ask the driver for at their first start is answered at once from then on. */
+  private readonly madeOnce = new Set<RenderModeId>();
+  /** A renderer warming up beside the one that draws. */
+  private preparing: { r: EngineRenderer; stop: () => void } | null = null;
   /** While the WebGL context is lost: the mode that drew (or was being loaded) when it went. */
   private lostIn: RenderModeId | null = null;
   private lostAt = -Infinity;
@@ -311,6 +317,7 @@ export class Engine {
     this.lostAgain = now - this.lostAt < LOST_AGAIN_MS;
     this.lostAt = now;
     this.lostIn = this.pendingMode ?? this.mode;
+    this.madeOnce.clear(); // (a restored context has forgotten what it was asked for)
     this.modeToken++; // (a mode still being loaded would start on a dead context)
     this.pendingMode = null;
     this.fence = null;
@@ -378,9 +385,9 @@ export class Engine {
     for (let t = 0; (this.lostIn || this.gl?.isContextLost?.()) && t < waitMs; t += 100) await new Promise((r) => setTimeout(r, 100));
   }
 
-  private startRenderer(r: EngineRenderer): void {
+  private startRenderer(r: EngineRenderer, warmed = false): void {
     r.deferFullPiece = true;
-    this.startWarmUp(r as WarmableRenderer);
+    if (!warmed) this.startWarmUp(r as WarmableRenderer);
     if (this.capturePrefetch) r.prefetchCapturePrograms();
     if (this.glitterWanted) this.primeGlitter();
     this.requestRender();
@@ -388,8 +395,34 @@ export class Engine {
 
   // ---- render modes ----------------------------------------------------------------------------
 
-  /** Stops and frees the renderer that draws now, with its shader programs; the canvas and its context stay. */
-  private dropRenderer(): void {
+  /** Warms a renderer up while another one draws. Resolves when it can take over, or when it was given up (endPreparing). */
+  private async prepare(r: EngineRenderer, token: number): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | 0 = 0;
+    const stopped = new Promise<void>((stop) => {
+      this.preparing = { r, stop };
+      timer = setTimeout(stop, WARM_TIMEOUT_MS);
+    });
+    r.deferFullPiece = true;
+    const ready = (async () => {
+      await r.warmUp?.();
+      const p = this.project;
+      if (token === this.modeToken && p && r.precompile) await r.precompile(this.renderInput(this.renderOn ? p : workingView(p), this.behindView, this.byLamp, true));
+    })().catch((e) => console.warn('renderer warm-up failed', e));
+    await Promise.race([ready, stopped]);
+    clearTimeout(timer);
+  }
+
+  /** Frees a renderer that was being prepared and will not take over. */
+  private endPreparing(): void {
+    const p = this.preparing;
+    this.preparing = null;
+    p?.stop();
+    p?.r.dispose();
+  }
+
+  /** Stops and frees the renderer that draws now, with its shader programs unless the kit stays; the canvas and its context stay. */
+  private dropRenderer(keepKit = false): void {
+    this.endPreparing();
     if (this.settleTimer) clearTimeout(this.settleTimer);
     this.settleTimer = 0;
     if (this.lookTimer) clearTimeout(this.lookTimer);
@@ -405,15 +438,19 @@ export class Engine {
     this.warming = false;
     this.renderer?.dispose();
     this.renderer = null;
+    if (keepKit) return;
     this.kit?.dispose();
     this.kit = null;
   }
 
   private startStandard(): void {
     if (!this.gl) return;
-    this.dropRenderer();
-    this.kit = new GLKit(this.gl);
-    this.renderer = new Renderer(this.kit, createGluePass(this.kit));
+    // (not while it warms up: what it waits for would then be made for a renderer that is gone)
+    const keep = this.besideKit && !!this.kit && !this.warming;
+    this.dropRenderer(keep);
+    if (!keep) this.kit = new GLKit(this.gl);
+    this.besideKit = false;
+    this.renderer = new Renderer(this.kit!, createGluePass(this.kit!));
     this.mode = DEFAULT_RENDER_MODE;
     this.startRenderer(this.renderer);
     this.emitStatus();
@@ -431,6 +468,7 @@ export class Engine {
    */
   async setRenderMode(id: RenderModeId): Promise<Availability> {
     const token = ++this.modeToken;
+    this.endPreparing();
     this.modeError = null;
     if (!this.canvas || !this.gl) {
       this.pendingMode = id;
@@ -478,25 +516,40 @@ export class Engine {
     }
     // A mode that starts while shaders still compile can stop the whole page until they are done (3D paper: three.js asks
     // the graphics driver for more then, about 2 s here, NFR-096). The renderer that draws now goes on until they are.
-    while (can.ok && token === this.modeToken && this.renderer && (this.warming || this.kit?.pendingCount)) {
+    while (can.ok && !this.madeOnce.has(id) && token === this.modeToken && this.renderer && (this.warming || this.kit?.pendingCount)) {
       await this.warmPromise;
       await this.kit?.whenCompiled?.();
     }
     if (token !== this.modeToken || this.canvas !== canvas) return { ok: false, reason: 'Another renderer was chosen meanwhile.' };
     if (!can.ok) return fail(can.reason);
-    this.dropRenderer();
-    this.kit = new GLKit(gl);
+    // beside: the old renderer draws on while the new one warms up in the same kit, and goes only then
+    const beside = !!mod.beside && !!this.renderer && !!this.kit;
+    if (!beside) {
+      this.dropRenderer();
+      this.kit = new GLKit(gl);
+    }
+    let next: EngineRenderer;
     try {
-      this.renderer = mod.create({ canvas, gl, kit: this.kit, requestRender: () => this.requestRender(), progressChanged: () => this.emitMode(), photo: this.opts.photo });
+      next = mod.create({ canvas, gl, kit: this.kit!, requestRender: () => this.requestRender(), progressChanged: () => this.emitMode(), photo: this.opts.photo });
     } catch (e) {
       console.error(`render mode ${id} failed to start`, e);
-      this.renderer = null;
+      if (!beside) this.renderer = null;
       return fail('This renderer could not start here.');
     }
+    if (beside) {
+      await this.prepare(next, token);
+      // (given up meanwhile: endPreparing has freed it)
+      if (token !== this.modeToken || this.canvas !== canvas) return { ok: false, reason: 'Another renderer was chosen meanwhile.' };
+      this.preparing = null;
+      this.dropRenderer(true);
+    }
+    this.madeOnce.add(id);
+    this.renderer = next;
+    this.besideKit = !!mod.beside;
     this.mode = id;
     this.pendingMode = null;
     if (this.scenePose) this.setScenePose(this.scenePose);
-    this.startRenderer(this.renderer);
+    this.startRenderer(next, beside);
     this.emitStatus();
     this.emitMode();
     return { ok: true };
@@ -605,9 +658,11 @@ export class Engine {
     if (this.gl && this.fence) this.gl.deleteSync(this.fence);
     this.fence = null;
     this.lastFrameZoom = null;
+    this.endPreparing();
     this.renderer?.dispose();
     this.renderer = null;
     this.kit?.dispose();
+    this.madeOnce.clear();
     this.modeToken++;
     this.canvas?.removeEventListener?.('webglcontextlost', this.onContextLost);
     this.canvas?.removeEventListener?.('webglcontextrestored', this.onContextRestored);

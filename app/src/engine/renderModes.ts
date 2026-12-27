@@ -144,6 +144,11 @@ export interface RenderModeModule {
   /** Can it run here and now? `reason` is shown to the user: plain words. Asked on every switch. */
   availability(gl: WebGL2RenderingContext): Availability | Promise<Availability>;
   create(host: RenderModeHost): EngineRenderer;
+  /**
+   * The mode's renderer can be made and warmed up while another one still draws, on the same context and kit: it takes over
+   * when it is ready. Its programs that both have are then compiled once, and the card stays usable meanwhile.
+   */
+  beside?: boolean;
 }
 
 export interface RenderModeDef {
