@@ -101,6 +101,8 @@ export interface EngineRenderer {
   settle(): boolean;
   /** Was the picture mended in parts that can be a last digit off, and: draw it whole with the next frame. */
   loose?(): boolean;
+  /** Was the last scene on screen drawn from end to end? */
+  drewWhole?: boolean;
   exactAgain?(): void;
   gc(keep: Set<string>): void;
   prefetchCapturePrograms(): void;

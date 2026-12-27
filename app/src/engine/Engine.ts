@@ -207,6 +207,8 @@ export class Engine {
   private lastFramePan: [number, number] | null = null;
   private fence: WebGLSync | null = null;
   private gpuBusy = 0;
+  /** The scale of the drag that is going on: null, none is. */
+  private dragSlow: boolean | null = null;
   /** Pending settle signal (SETTLE_MS after the last frame). */
   private settleTimer: ReturnType<typeof setTimeout> | 0 = 0;
   /** Pending look animation tick (VHS 'Animate': the card composite is presented again, nothing else is re-rendered). */
@@ -1291,7 +1293,11 @@ export class Engine {
       }
       this.fence = null;
     }
-    const slow = gpuSlow(this.gpuBusy);
+    // (one scale for a drag: another one is another picture, drawn whole. It may drop once, where the picture is being drawn whole anyway)
+    const behind = gpuSlow(this.gpuBusy);
+    if (!this.interacting) this.dragSlow = null;
+    else if (this.dragSlow === null || (behind && this.renderer.drewWhole !== false)) this.dragSlow = behind;
+    const slow = this.dragSlow ?? behind;
     const zoomMoved = this.lastFrameZoom !== null && this.view.zoom !== this.lastFrameZoom;
     // a wheel glide says where it ends: drawn once for there (Renderer.renderGlide), and sharp the moment it lands. A single jump (the
     // zoom buttons, Fit) is drawn as it will stay at once; only zoom steps that keep coming get drafts
