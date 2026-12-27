@@ -8,6 +8,8 @@
  */
 import { memo, useEffect, useRef, useState } from 'react';
 import { engine } from '../../engine/Engine';
+import { renderModeDef } from '../../engine/renderModes';
+import { useRenderMode } from '../../state/renderMode';
 import { CutoutTitle, Icon, Panel, Spinner } from '../kit';
 
 export interface EngineStatusInfo {
@@ -83,9 +85,18 @@ function useDebounced(on: boolean, delayMs: number, holdMs: number): boolean {
 
 export const EngineStatusOverlay = memo(function EngineStatusOverlay() {
   const s = useEngineStatus();
+  const pending = useRenderMode((r) => r.status.pending);
+  const mode = useRenderMode((r) => r.status.mode);
+  // a switch to another view while the card was already on screen: its last picture stays, under a tag in the corner
+  const seen = useRef(!s.warming);
+  if (!s.warming) seen.current = true;
+  const switching = s.warming && seen.current && mode !== 'standard';
   // (at once: nothing is drawn while warming, the note covers an otherwise black canvas)
-  const warming = useDebounced(s.warming, 0, 0);
+  const warming = useDebounced(s.warming && !switching, 0, 0);
   const cutting = useDebounced(s.building > 0 && !s.warming, 260, 350);
+  // another view is on its way (3D paper asked for right after the start waits for the shaders, then makes its own)
+  const next = pending ?? (switching ? mode : null);
+  const coming = useDebounced(!!next && (!s.warming || switching), 260, 0);
   // fade the warm-up note out instead of popping it away
   const [leaving, setLeaving] = useState(false);
   const wasWarming = useRef(false);
@@ -115,7 +126,13 @@ export const EngineStatusOverlay = memo(function EngineStatusOverlay() {
           </Panel>
         </div>
       )}
-      {cutting && (
+      {coming && next && (
+        <div className="vp-cutting" role="status" aria-live="polite">
+          <Icon name="scissors" className="vp-cutting-icon" />
+          <span>{renderModeDef(next)?.label ?? next} is coming…</span>
+        </div>
+      )}
+      {cutting && !coming && (
         <div className="vp-cutting" role="status" aria-live="polite" title={`Cutting ${s.building} piece${s.building === 1 ? '' : 's'}…`}>
           <Icon name="scissors" className="vp-cutting-icon" />
           <span>cutting{s.building > 1 ? ` ${s.building}` : ''}…</span>

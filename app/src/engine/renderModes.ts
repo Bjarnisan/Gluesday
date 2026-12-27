@@ -82,6 +82,8 @@ export interface EngineRenderer {
   readonly ready: boolean;
   /** Prepare without blocking; no frame is asked for before it settles. */
   warmUp?(): Promise<void>;
+  /** After warmUp, for the card about to be drawn: whatever else would be compiled at its first picture. Without blocking. */
+  precompile?(input: RenderInput): Promise<void>;
   /** The whole frame at `scale` (at most 1). */
   render(input: RenderInput, scale: number): RenderResult;
   /** The visible region at zoom x dpr above 1. */
@@ -145,6 +147,11 @@ export interface RenderModeModule {
   /** Can it run here and now? `reason` is shown to the user: plain words. Asked on every switch. */
   availability(gl: WebGL2RenderingContext): Availability | Promise<Availability>;
   create(host: RenderModeHost): EngineRenderer;
+  /**
+   * The mode's renderer can be made and warmed up while another one still draws, on the same context and kit: it takes over
+   * when it is ready. Its programs that both have are then compiled once, and the card stays usable meanwhile.
+   */
+  beside?: boolean;
 }
 
 export interface RenderModeDef {

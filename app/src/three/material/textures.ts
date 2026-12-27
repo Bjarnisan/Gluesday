@@ -136,15 +136,36 @@ export function facetTexture(foil = false): Texture {
   return foil ? (foilFacets ??= tex(facetData(), 1024, 'paper-foil')) : (facets ??= tex(facetData(1024, false), 1024, 'paper-facets'));
 }
 
+/** The pixels of the shared set (also worked out off the page, texturesWorker.ts). */
+export function paperData() {
+  return { fibre: fibreData(), tooth: toothData(), form: withClouds(formData(), 1024), crumple: crumpleData() };
+}
+
 /** The shared set (made on first use). Never disposed with a piece: call disposePaperTextures when the renderer goes away. */
-export function paperTextures(): PaperTextures {
-  shared ??= {
-    fibre: tex(fibreData(), 1024, 'paper-fibre'),
-    tooth: tex(toothData(), 512, 'paper-tooth'),
-    form: tex(withClouds(formData(), 1024), 1024, 'paper-formation'),
-    crumple: tex(crumpleData(), 512, 'paper-crumple'),
-  };
+export function paperTextures(data?: ReturnType<typeof paperData>): PaperTextures {
+  if (!shared) {
+    const d = data ?? paperData();
+    shared = { fibre: tex(d.fibre, 1024, 'paper-fibre'), tooth: tex(d.tooth, 512, 'paper-tooth'), form: tex(d.form, 1024, 'paper-formation'), crumple: tex(d.crumple, 512, 'paper-crumple') };
+  }
   return shared;
+}
+
+/** Makes the shared set in a worker, so that the page does not stand still for it (about 0.3 s of CPU, more on a slow one). */
+export async function warmPaperTextures(): Promise<void> {
+  if (shared || typeof Worker === 'undefined') return;
+  const worker = new Worker(new URL('./texturesWorker.ts', import.meta.url), { type: 'module' });
+  try {
+    paperTextures(
+      await new Promise<ReturnType<typeof paperData>>((done, fail) => {
+        worker.onmessage = (e) => done(e.data);
+        worker.onerror = fail;
+      }),
+    );
+  } catch (e) {
+    console.warn('paper textures: made on the page instead', e);
+  } finally {
+    worker.terminate();
+  }
 }
 
 export function disposePaperTextures(): void {

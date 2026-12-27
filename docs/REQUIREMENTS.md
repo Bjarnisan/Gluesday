@@ -10813,7 +10813,22 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Source: Deduced from work log 3 §2: Calling getExtension mid-compile caused problems with parallel compile on ANGLE.
 - Check: Grep: all getExtension calls happen in renderer init before warmUp.
 - Evidence: `app/src/render/glkit.ts:40-44` (the main kit asks for its extensions in its constructor).
-- Missing: 25 Dec: the app's own ask (EXT_float_blend) is made in the main kit's constructor now (`render/__tests__/glkit.test.ts`); it cost 0 ms either way. three.js still asks for WEBGL_clip_cull_distance, WEBGL_multisampled_render_to_texture and WEBGL_render_shared_exponent when its renderer is made: the first waits for the compiles in flight (2.5 s right after start, 3D paper then stops the page about 1.9 s). Asking for it at the start instead, or never, made that stop 6.3 to 7.5 s (headless Edge, ANGLE D3D11, shader cache off, several runs), so it is left alone.
+- Missing: 25 Dec: the app's own ask (EXT_float_blend) is made in the main kit's constructor now (`render/__tests__/glkit.test.ts`); it cost 0 ms either way. three.js still asks for WEBGL_clip_cull_distance, WEBGL_multisampled_render_to_texture and WEBGL_render_shared_exponent when its renderer is made: the first waits for the compiles in flight (2.5 s right after start, 3D paper then stops the page about 1.9 s). Asking for it at the start instead, or never, made that stop 6.3 to 7.5 s (headless Edge, ANGLE D3D11, shader cache off, several runs), so it is left alone. 27 Dec (`team/next-stall`): the ask itself is unchanged, but the first switch to 3D paper on a canvas now waits until nothing compiles before the 3D renderer is made (`GLKit.whenCompiled`), so it has nothing to wait for. The rule as written (no call at all after compiles start) is still not kept by three.js.
+
+**NFR-173 · Asking for 3D paper right after the start does not freeze the page** — *Partly met* · deduced
+
+- The page never stands still for more than about 0.2 s. 3D paper may take as long to appear; meanwhile the normal view keeps answering.
+- Source: backlog of 25 Dec (speed, ARM laptop); NFR-096.
+- Check: `engine/__tests__/renderModes.test.ts`, `render/__tests__/glkit.test.ts`; in a built app, ask for 3D paper as soon as the card is there, measure the longest gap between frames and the time until 3D paper shows, with the shader cache off and on a second start.
+- Evidence: 27 Dec, headless Edge, ANGLE D3D11, 3D paper is made ready beside the standard view and takes over when it can draw. Medians of 3, before and after taken in turns, the graphics card to itself. Shader cache off: longest stop 8.5 s before, 0.9 s after; 3D paper shows after 29.3 s before, 16.4 s after. Second start: longest stop 2.9 s, 0.9 s; shows after 17.7 s, 18.3 s. While it was on its way, zoom and pan answered every time (13 of 13, at most 0.1 s). A later switch back to the standard view takes 0.3 s instead of about 20 s.
+- Missing: one stop of about 0.9 s is left, while the card is built and painted for 3D. A second start is about 0.7 s later than before. While both views are held, texture memory peaks at 474 MB where it was 350 MB; afterwards it is the same as before. Stops that are not 3D's remain at start. Not measured on the ARM laptop.
+
+**NFR-174 · A view that is on its way says so** — *Met* · deduced
+
+- While another view is being prepared, the card on screen stays and a small tag in the corner names the view that is coming. No full-window notice comes over a card that was already shown.
+- Source: backlog of 25 Dec; feedback on start and warm-up.
+- Check: in the built app, ask for 3D paper right after the start and look at the canvas.
+- Evidence: 27 Dec, headless Edge: the tag "3D paper is coming…" over the finished card, no notice (`ui/viewport/EngineStatus.tsx`).
 
 **NFR-097 · Capture shaders use explicit LOD** — *Met* · deduced
 
