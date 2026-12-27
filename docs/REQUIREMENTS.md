@@ -3146,6 +3146,17 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: Same paper type at Daycare vs Master: visible formation, flatness and colour differences.
 - Evidence: Wired 22 Dec through `applyMaterials` (SKL-46): thickness, wrinkle and curl, ageing, show-through and evenness follow skill inside the chosen paper type. Missing: coating and gloss evenness, specks, squareness of stock edges.
 
+**PAP-074 · A print on glossy photo paper reads as one in a photo** — *Partly met* (not yet judged) · user (task, 26 Dec)
+
+- In a photo the clear coat shows one soft-edged patch of window or lamp on part of the print, which follows the sheet's curl and moves with the camera, gone from straight above; outside it the print's blacks stay deep. The sheet takes no creases or dents of its own (unless Wrinkles is turned up). At Daycare and Kindergarten a finger mark now and then, seen in the shine only.
+- Check: the card with the cat on glossy, matte and printer paper side by side, photographed From above, On the table and Close up, by day and by lamp.
+- Evidence: `raytrace/matter/gleam.ts` printGleam, `raytrace/surface.ts` printBend, `raytrace/materials.ts` printCoat; test `build/__tests__/printBorder.test.ts`. Photos only: saved pictures, Ray traced, Standard and 3D paper show no new shine. Weak at normal picture size on the table, more so by lamp; clear in a near picture. The finger mark not seen in a picture yet. Real prints looked at: three photos, by eye.
+
+**PAP-075 · White border on a print** — *Met* (not yet judged) · user (task, 26 Dec)
+
+- A picture piece on photo paper has a White border slider (0 to 6 mm, off at first): smooth white of the same sheet and shine, cut clean from Weekend crafter up. The border belongs to the rectangle of the print, so a piece cut to another shape keeps only what the cut leaves of it.
+- Evidence: `build/printBorder.ts`; tests `build/__tests__/printBorder.test.ts`, `project/__tests__/zip.test.ts`; slider, undo and redo clicked in the running program. A card saved before has no border.
+
 **PAP-45 · Print quality depends on skill** — *Partly met* · user
 
 - Print quality depends on skill.

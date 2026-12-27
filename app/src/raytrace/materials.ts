@@ -1,5 +1,6 @@
 /** What a sheet of the 3D scene is made of, for the tracer: its three materials and the picture printed on its face. */
 import { TORN_LINE_BIAS } from '../build/rasterize';
+import { hash01 } from '../render/util';
 import { fbm2D } from '../geometry/noise';
 import { meanColor } from '../build/pieceColour';
 import { gainOf, getPaperSurface, isOpaqueSheet, paleness, whiteness } from '../model/papers';
@@ -183,6 +184,23 @@ export interface SheetLook {
   face: RtTexture | null;
 }
 
+/** What is left on a stiff print of the slopes of crumpled paper: enough that what it mirrors is not ruled. */
+const STIFF_CRUMPLE = 0.15;
+/**
+ * A print's coat in a photo. The coat takes all of the mirrored share (a height near zero): what was left to the broad lobe of the
+ * sheet under it lay over the whole print as an even grey film. What it mirrors, and so where it shines, is one patch (matter/gleam.ts).
+ */
+const PRINT_SIGMA_UM = 0.001, PRINT_ALPHA = 0.06;
+
+/**
+ * The coat of a glossy print by who made it: a clumsy hand's print lies less flat on its glue (what it mirrors wavers more), and has been
+ * held by the face now and then (Daycare: most prints; Kindergarten: fewer than half; from Weekend crafter on: none).
+ */
+export function printCoat(wave: number, skill: number, seed: number): { waveSlope: number; smudge?: number } {
+  const clumsy = Math.max(0, 1 - skill), held = hash01(seed, 'finger') < 1.6 * (0.5 - skill);
+  return { waveSlope: wave * (0.2 + 0.6 * clumsy), ...(held ? { smudge: 0.6 + 0.4 * clumsy } : {}) };
+}
+
 const onSheets = new WeakMap<RtTexture, { key: string; tex: RtTexture }>();
 
 /** The card's own picture as ink on its sheet, as a piece's picture is (faceTexture): through the paper's colour, and black never quite black. */
@@ -216,17 +234,20 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
   // what this sheet is like, and what happened to it (a card seen from above is one sheet: its front and what is glued to it do not share marks)
   const sheet = own ?? (s.kind === 'card' ? v3(m.faceColor) : v3(m.backUp ? m.backColor : m.coreColor));
   const nature = o.quality === 'photo' && o.card !== undefined && !o.perfect ? natureOf(o.card, m.paper.id, sheet) : undefined;
-  const marks = nature && marksOf(m.seed, boxOf(s), o.wear ?? 0, s.kind === 'card', own || s.kind === 'card' ? 1 - whiteness(paleness(...sheet)) : 0, o.bent).map(yDown);
+  // a glossy print is stiff and sealed: it takes no creases, dents or wear of its own (it curls as one sheet). Crumpled by the Wrinkles slider it does.
+  const glossy = !!s.piece?.look.cut && m.paper.id === 'glossy-photo' && !m.backUp, stiff = glossy && (s.piece?.look.paper.wrinkle ?? 0) < 0.15;
+  const marks = stiff ? undefined : nature && marksOf(m.seed, boxOf(s), o.wear ?? 0, s.kind === 'card', own || s.kind === 'card' ? 1 - whiteness(paleness(...sheet)) : 0, o.bent).map(yDown);
   const white = nature && whiteOf(m.paper.id, sheet, m.seed), dabs = white ? dabsOf(s.piece?.look.glue.type, m.thicknessMm, m.seed) : 0;
   const much = s.kind === 'card' ? o.aged : s.piece?.look.paper.aging;
   // (stains run the way the sheet ran through the machine: the same in both, though only a photo shows the pulp itself)
   const age = much ? ageOf(much, boxOf(s), o.card !== undefined && !o.perfect ? (nature ?? natureOf(o.card, m.paper.id, sheet))?.turn : 0) : undefined;
-  const old = s.kind === 'card' ? o.wrinkled : s.piece?.look.paper.wrinkle, smoothed = m.folds ? smoothedFolds(m.folds) : old ? smoothedOf(old, boxOf(s), m.seed) : undefined;
+  const old = s.kind === 'card' ? o.wrinkled : s.piece?.look.paper.wrinkle, smoothed = m.folds ? smoothedFolds(m.folds) : old && !stiff ? smoothedOf(old, boxOf(s), m.seed) : undefined;
   const surface = (side: 'front' | 'back' | 'wall'): Omit<RtMaterial, 'color'> => {
     const p = paperPbr(m.gloss === m.paper.gloss ? m.paper : { ...m.paper, gloss: m.gloss }, side, { thicknessMm: m.thicknessMm, print, lpi, ...(side === 'front' ? { pale, lum } : {}) });
     const coated = p.coatSigmaUm > 0;
     const paper = side === 'wall' ? undefined : withOwn(paperDetailOf(p, m.seed), m.paper.id, p, side === 'back' ? v3(m.backColor) : own ?? v3(m.faceColor), () => grainOf(s.mesh));
     if (paper && p.metalness > 0) paper.crumple.slope *= FOIL_CRUMPLE;
+    if (paper && stiff && side === 'front') paper.crumple.slope *= STIFF_CRUMPLE;
     if (paper && nature) (paper.nature = nature), (paper.white = white && { ...white, dabs: side === 'front' ? dabs : 0 }), side === 'front' && (paper.marks = marks);
     return {
       thicknessMm: m.thicknessMm, tooth: 0, metal: p.metalness * FOIL_METAL,
@@ -234,7 +255,7 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
       netColor: !(coated && p.coatSigmaUm < 0.3),
       roughness: p.roughness ** 2,
       f0: 0.04 * p.specular,
-      coat: coated ? { sigmaUm: p.coatSigmaUm, alpha: p.coatRoughness ** 2, peelSlope: p.peelSlope, peelTileMm: TOOTH_CELLS * p.peelMm, waveSlope: p.waveSlope } : undefined,
+      coat: coated ? { sigmaUm: p.coatSigmaUm, alpha: p.coatRoughness ** 2, peelSlope: p.peelSlope, peelTileMm: TOOTH_CELLS * p.peelMm, waveSlope: p.waveSlope, ...(glossy && side === 'front' && o.quality === 'photo' ? { ...printCoat(p.waveSlope, s.piece!.look.cut.skill, m.seed), sigmaUm: PRINT_SIGMA_UM, alpha: PRINT_ALPHA, peelSlope: p.peelSlope * 0.2 } : {}) } : undefined,
       flakeMm: p.flakeMm,
       ...(p.flakeMm > 0 ? { metal: GLITTER_METAL } : {}),
       transmit: side === 'wall' || dense ? 0 : o.quality === 'photo' && m.paper.id === 'printer' ? Math.max(p.transmittance, COPY_T) : p.transmittance,

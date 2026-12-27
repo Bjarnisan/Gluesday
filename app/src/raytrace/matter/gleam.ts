@@ -12,6 +12,8 @@ var<private> gleam: vec3f;
 var<private> gleamRoof: f32;
 /** Glossy paper and stickers: never quite even, so what they mirror is drawn wide, sideways most. */
 var<private> gleamWave: bool;
+/** A glossy photo print (its clear coat mirrors the room as one soft, weak shape). */
+var<private> gleamPrint: bool;
 // (radiance; a white card shows about 0.7)
 const GLEAM_WINDOW = 4.5;
 const GLEAM_CEILING = 0.42;
@@ -19,8 +21,24 @@ const GLEAM_LAMP = 6.0;
 const GLEAM_STREAK = 7.0;     // times what the flame gives a white card
 const GLEAM_HEARTH = 4.0;
 const GLEAM_ROOF = 1700.0;    // mm from the table to the ceiling
+/**
+ * What a glossy print shows: by day the one window on the far side of the table, by night the lamp's shade, so a camera at the chair
+ * finds it and one straight above does not. The print's own curl (surface.ts printBend) puts it on one part of the picture, and its
+ * edges are soft: a mirrored thing with hard edges lay on the picture like plastic film. Outside it nothing, so black stays deep.
+ * (A print's coat mirrors some 4 to 5 %: 6.5 here lifts black to a middle grey where the window is.)
+ */
+fn printGleam(d: vec3f) -> vec3f {
+  let Lt = scn.lights[0];
+  let W = vec3f(0.0, -0.60, 0.80); let ex = vec3f(1.0, 0.0, 0.0); let ey = vec3f(0.0, 0.80, 0.60);
+  let ahead = dot(d, W); if (ahead <= 0.5) { return vec3f(0.0); }
+  let q = vec2f(dot(d, ex), dot(d, ey)) / ahead;
+  if (Lt.p1 == 1.0) { return vec3f(0.96, 1.0, 1.05) * 6.5 * (1.0 - smoothstep(0.03, 0.11, abs(q.x))) * (1.0 - smoothstep(0.06, 0.2, abs(q.y))); }
+  let own = scn.lights[0].rad; let warm = own / max(max(own.x, max(own.y, own.z)), 1e-3);
+  return warm * 26.0 * (1.0 - smoothstep(0.02, 0.13, length((q + vec2f(0.08, 0.0)) * vec2f(1.0, 0.75))));
+}
 fn gleamL(o: vec3f, d: vec3f) -> vec3f {
   if (gleam.x + gleam.y + gleam.z <= 0.0 || P.lightCount == 0u || d.z <= 0.0) { return vec3f(0.0); }
+  if (gleamPrint) { return printGleam(d); }
   let Lt = scn.lights[0]; var L = vec3f(0.0);
   if (Lt.p1 == 1.0) {   // (by day: photo/light.ts SHAPE)
     let a = -normalize(Lt.dir.xy); let x = dot(d.xy, a); let y = dot(d.xy, vec2f(-a.y, a.x));   // x: towards the window

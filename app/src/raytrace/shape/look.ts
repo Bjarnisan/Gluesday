@@ -39,7 +39,8 @@ export function edgeLookOf(s: Sheet3D, cardMm?: readonly [number, number], unbro
   const calm = 1 - thick * (1 - Math.min(1, 0.35 + 0.65 * rough));
   const cut: EdgeLook = {
     bulge: 0.05 * t, rough: (0.006 + 0.09 * t) * some * clean * calm, burr: Math.min(0.045, 0.012 + 0.11 * t) * some * clean * calm,
-    hairs: 2.6 * fuzz * some * clean * calm, hairMm: 0.075, hairMax: 0.45, hairR: 0.006, band: 0, seed, broke,
+    // (a resin-coated print is cut through plastic: no fibre stands out of its side)
+    hairs: m.paper.id === 'glossy-photo' ? 0 : 2.6 * fuzz * some * clean * calm, hairMm: 0.075, hairMax: 0.45, hairR: 0.006, band: 0, seed, broke,
   };
   // a torn half fetched back from the desk: cut by this tool, torn along one run (build/keptPiece.ts)
   if (s.kind === 'paper' && s.piece && m.tornBandMm > 0) cut.part = { look: tornLook(s), share: rippedShare(s) };

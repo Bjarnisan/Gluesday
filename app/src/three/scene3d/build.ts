@@ -1318,9 +1318,11 @@ export class SceneBuilder {
     const field = (ch: number, u: number, v: number) => fieldAt(piece, ch, u / F.sx, -v / F.sy);
     // how far it leaves the flat goes with its size: a letter hardly, a big tree a little
     const own = 0.4 + 0.9 * smooth(14, 40, Math.max(piece.width - 2 * piece.pad, piece.height - 2 * piece.pad) * mm);
+    // (in a photo, a print on photo paper is one stiff sheet: it takes no dents from the hand and curls as a whole)
+    const stiffPrint = !!this.photo && (paper.id === 'glossy-photo' || paper.id === 'matte-photo') && (look.paper.wrinkle ?? 0) < 0.15;
     const bends = {
       // (a hand-glued piece is never flat: its tone drifts, ref 08 kids-cutout-collage-flowers)
-      stiffness: snow ? Math.min(snow.stiffness, paper.stiffness) : paper.stiffness, wave: (0.1 + 0.16 * paper.cockle) * own, waveLength: (22 + 26 * paper.stiffness) * 0.7, waveSeed: hashSeed(piece.seed, piece.key, 'warp'), raster: true, decal: null,
+      stiffness: snow ? Math.min(snow.stiffness, paper.stiffness) : paper.stiffness, wave: (0.1 + 0.16 * paper.cockle) * own * (stiffPrint ? 0.3 : 1), waveLength: (22 + 26 * paper.stiffness) * 0.7, waveSeed: hashSeed(piece.seed, piece.key, 'warp'), raster: true, decal: null,
       // a blade or a tear never leaves a square wall: scissors squeeze it, about a third of the thickness
       bevel: torn ? 0 : Math.min(0.1, 0.45 * thick),
     };
@@ -1328,7 +1330,7 @@ export class SceneBuilder {
     // the card's edge trims what hangs over it
     let rings = piece.rings.filter((r) => r.length > 2).map((r) => toMm(r, piece.x, piece.y));
     // (handled: how the card was, and how this piece was wrinkled; scissors' and knife's pieces only, a tear has no such corners)
-    const marked = !!rl.layer.handV && !torn && !ripped && !look.paper.clearFilm && !snow;
+    const marked = !!rl.layer.handV && !torn && !ripped && !look.paper.clearFilm && !snow && !stiffPrint;
     const wear = marked ? Math.min(1.5, Math.sqrt(this.handling / 0.25)) + 2 * Math.min(1, Math.max(0, look.paper.wrinkle ?? 0)) : 0;
     // (from mark 2 on the worn corners are in the piece itself, build/cornerPiece.ts; mark 1 keeps these)
     const often = marked && rl.layer.handV === 1 ? cornerChance(look.cut.skill, wear) : 0;

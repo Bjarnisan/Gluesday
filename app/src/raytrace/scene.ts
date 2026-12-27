@@ -147,6 +147,8 @@ export interface RtCoat {
   peelTileMm: number;
   /** RMS slope of the gentle waves of a photo print (0 = flat): they give what it mirrors a broad, soft shape. */
   waveSlope?: number;
+  /** A finger mark in the coat, seen only in what it mirrors: 0 or absent = none, 1 = plain. Only for a print (waveSlope > 0). */
+  smudge?: number;
 }
 
 export interface RtMesh {
