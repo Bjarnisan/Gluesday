@@ -6,7 +6,7 @@ import { Pieces } from '../pieces';
 const W = 320, H = 408, SAMPLES = 100;
 
 /** A photo of nothing on a graphics card that takes `cost(k)` ms for its k-th piece: for some dots, the batches of samples each was given. */
-async function batches(cost: (k: number) => number): Promise<string[]> {
+async function batches(cost: (k: number) => number, lots: string[] = []): Promise<string[]> {
   let now = 0, k = 0, params = new ArrayBuffer(0);
   vi.spyOn(performance, 'now').mockImplementation(() => now);
   const dots = [[0, 0], [319, 407], [160, 200], [7, 8], [8, 7]], got = dots.map(() => [] as string[]);
@@ -28,6 +28,7 @@ async function batches(cost: (k: number) => number): Promise<string[]> {
     opts: { sinkMm: 0, bounces: 16, white: false },
     scene: { view: { x: 0, y: 0, width: 100, height: 127 }, env: { zenith: [0, 0, 0], horizon: [0, 0, 0] }, cameraHeightMm: 500, seed: 1, lights: [], materials: [] },
     roundTrip: () => Promise.resolve(),
+    walks: { make: (seed: number, samples: number) => (lots.push(`${seed}:${samples}`), Promise.resolve()) },
   }) as unknown as RayTracer;
   for (let i = 0; t.samples < SAMPLES && i < 50000; i++) await t.step(100, SAMPLES);
   expect(t.samples).toBe(SAMPLES);
@@ -38,9 +39,14 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('a photo taken twice', () => {
   it('adds up the same batches of samples on a fast, a slow and a busy computer', async () => {
-    const fast = await batches(() => 1), slow = await batches(() => 90), busy = await batches((k) => (k % 11 === 5 ? 700 : 5 + ((k * 37) % 60)));
+    const lots: string[][] = [[], [], []];
+    const fast = await batches(() => 1, lots[0]), slow = await batches(() => 90, lots[1]), busy = await batches((k) => (k % 11 === 5 ? 700 : 5 + ((k * 37) % 60)), lots[2]);
     expect(slow).toEqual(fast);
     expect(busy).toEqual(fast);
+    // (the walks inside paper made ahead: one lot for every batch, the same one each time)
+    expect(lots[0]).toEqual(fast[0].split(' ').map((b) => `1:${b.split('+')[0]}`));
+    expect(lots[1]).toEqual(lots[0]);
+    expect(lots[2]).toEqual(lots[0]);
     expect(new Set(fast).size).toBe(1); // (and every dot as many as the next)
     expect(fast[0].split(' ').reduce((n, b) => n + Number(b.split('+')[1]), 0)).toBe(SAMPLES);
   });
