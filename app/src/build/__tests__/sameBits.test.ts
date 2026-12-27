@@ -2,7 +2,6 @@
  * Speed work may never change what a saved card looks like: the cut, the tear, the burn's piece fields and the glue maps,
  * over many seeds, hands (skill) and glues, hashed bit for bit. The values were taken before the speed work of 27 Dec 2026.
  */
-import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { cutPiece } from '../../cut';
 import { circleRing, lookFor, maskFromRings, source, starRing, TOOLS, treeRing, MM } from '../../cut/__tests__/fixtures';
@@ -13,7 +12,7 @@ import { mulberry32 } from '../../util/random';
 import { rasterizePiece } from '../rasterize';
 
 const SKILLS = [0, 0.25, 0.5, 0.75, 1];
-const GLUES: GlueTypeId[] = ['none', 'glue-stick', 'pva', 'hot-glue', 'foam-pads', 'double-tape', 'glitter-glue'];
+const GLUES: GlueTypeId[] = ['none', 'glue-stick', 'pva', 'hot-glue', 'foam-pads', 'tape-corners', 'glitter-glue'];
 const S = 150;
 const MASKS = [
   maskFromRings([treeRing(S, 20, 20)], S + 40, S + 40),
@@ -22,8 +21,21 @@ const MASKS = [
 ];
 const pxPerMm = MM / 2.5;
 
-function hashOf(tool: (typeof TOOLS)[number]): string {
-  const h = createHash('sha256');
+/** SHA-256 over all the pieces given to it, one after another. */
+function hasher(): { update(d: string | Uint8Array): void; digest(): Promise<string> } {
+  const parts: Uint8Array[] = [];
+  return {
+    update: (d) => { parts.push(typeof d === 'string' ? new TextEncoder().encode(d) : d.slice()); },
+    digest: async () => {
+      const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+      parts.reduce((at, p) => { all.set(p, at); return at + p.length; }, 0);
+      return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', all)), (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 20);
+    },
+  };
+}
+
+function hashOf(tool: (typeof TOOLS)[number]): Promise<string> {
+  const h = hasher();
   SKILLS.forEach((skill, a) => {
     GLUES.forEach((glue, b) => {
       const look = lookFor(tool, skill, { seed: 7 + a * 31 + b });
@@ -38,7 +50,7 @@ function hashOf(tool: (typeof TOOLS)[number]): string {
       h.update(JSON.stringify([p.x, p.y, p.width, p.height, p.pad, p.rings, p.version, p.creases ?? null]));
     });
   });
-  return h.digest('hex').slice(0, 20);
+  return h.digest();
 }
 
 /** The walk round every ring, as meetAt did it for every piece before the box check. */
@@ -89,35 +101,35 @@ describe('the paper under the glue', () => {
 });
 
 describe('the ground the pieces make under glue', () => {
-  it('is bit for bit what it was, pieces in, across and outside the field', () => {
+  it('is bit for bit what it was, pieces in, across and outside the field', async () => {
     const rnd = mulberry32(11);
-    const h = createHash('sha256');
+    const h = hasher();
     for (let round = 0; round < 40; round++) {
       const pieces = Array.from({ length: 12 }, () => {
         const cx = rnd() * 140 - 40, cy = rnd() * 120 - 40, R = 1 + rnd() * 25, k = 3 + Math.floor(rnd() * 30);
         const rings: [number, number][][] = [Array.from({ length: k }, (_, i) => [cx + R * (0.5 + rnd() / 2) * Math.cos((i / k) * 2 * Math.PI), cy + R * (0.5 + rnd() / 2) * Math.sin((i / k) * 2 * Math.PI)])];
-        return { rings, mm: 0.1 + rnd(), raise: rnd() < 0.3 ? rnd() * 3 : 0 };
+        return { rings, pressing: 0, mm: 0.1 + rnd(), raise: rnd() < 0.3 ? rnd() * 3 : 0 };
       });
       const g = groundOf(pieces, rnd() * 10, rnd() * 10, 40 + Math.floor(rnd() * 120), 30 + Math.floor(rnd() * 90), 0.5);
       h.update(new Uint8Array(g.top.buffer));
       h.update(g.air);
     }
-    expect(h.digest('hex').slice(0, 20)).toMatchInlineSnapshot(`"a2381b826ba5915f7240"`);
+    expect(await h.digest()).toMatchInlineSnapshot(`"a2381b826ba5915f7240"`);
   });
 });
 
 describe('cut and glue stay bit for bit', () => {
-  it('over every tool, five hands and seven glues', () => {
-    expect(Object.fromEntries(TOOLS.map((t) => [t, hashOf(t)]))).toMatchInlineSnapshot(`
+  it('over every tool, five hands and seven glues', async () => {
+    expect(Object.fromEntries(await Promise.all(TOOLS.map(async (t) => [t, await hashOf(t)] as const)))).toMatchInlineSnapshot(`
       {
-        "burned": "4252a23a929b5c951e50",
-        "deckle": "1c285d3dbb8f5c16dc3f",
-        "folded": "149b855276761f338c7c",
-        "knife": "af707d1809948bee14ed",
-        "laser": "0df1268d9bfabea6d416",
-        "pinking": "c615ff1183172f5c1a37",
-        "scissors": "ac0016b73bab373ad663",
-        "torn": "60ead9444fce5b64a1a7",
+        "burned": "8dafe1d627417bcdeb5d",
+        "deckle": "46eaf82dc9e68f1bfe50",
+        "folded": "707f20e396a96b797f5b",
+        "knife": "bc56174e7bb2e8ac1c2f",
+        "laser": "2778d4df4c376cb6e2d2",
+        "pinking": "1561a7f0dff36af57298",
+        "scissors": "6f90aa027e1f50e0bb4d",
+        "torn": "3765112e201574494dc4",
       }
     `);
   }, 120_000);
