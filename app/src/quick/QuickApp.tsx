@@ -9,9 +9,11 @@ import type { LevelId } from '../model/compositionRecipes';
 import { STOCK } from '../model/occasions';
 import type { Project } from '../model/types';
 import { isImageFile, isProjectFile } from '../project/photos';
+import { openLastCard, startNew, useLastCard } from '../project/lastCardQuestion';
 import { sameCard, useStore } from '../state/store';
 import { APP_LOGO_SEED, APP_NAME, Button, CutoutTitle, StickyNote } from '../ui/kit';
 import { confirmBox, toast } from '../ui/project/overlays';
+import { aboutLastCard, LastCardPicture, LastCardQuestion, useLastCardCheck } from '../ui/viewport/LastCardQuestion';
 import { anotherColour, anotherOne, anotherShape, change, changeOccasion, greetingLang, partOf, replaceCard, setAskFirst, startCard, takeOff, withoutPlaces, wordsFor } from './actions';
 import { MOST_PHOTOS, type QuickPhoto } from './composeCard';
 import { openInFull, setStartView, useQuickEntry } from './entry';
@@ -65,8 +67,15 @@ function Top(props: { children?: ReactNode }) {
 const Link = (props: { onClick: () => void; children: ReactNode; disabled?: boolean }) => <button type="button" className="q-link" disabled={props.disabled} onClick={props.onClick}>{props.children}</button>;
 
 function AskStart() {
+  const last = useLastCard((s) => s.ask);
+  useLastCardCheck(!!last);
+  // a card was opened here (the last one, or a file dropped on the page): shown in the view that can
+  const loaded = useStore((s) => s.loaded);
+  useEffect(() => {
+    if (loaded.kind !== 'new') useQuickEntry.setState({ view: quickOf(useStore.getState().project) ? 'quick' : 'full' });
+  }, [loaded]);
   const choice = (view: 'quick' | 'full', title: string, about: string, picture: ReactNode) => (
-    <button type="button" className="q-start" onClick={() => setStartView(view)}>
+    <button type="button" className="q-start" onClick={() => { startNew(); setStartView(view); }}>
       <span className="q-start-picture" aria-hidden>{picture}</span>
       <strong>{title}</strong>
       <span>{about}</span>
@@ -79,6 +88,14 @@ function AskStart() {
       <main>
         <h1 className="q-title">{T.askTitle}</h1>
         <div className="q-starts">
+          {last && (
+            <button type="button" className="q-start q-last" onClick={() => void openLastCard()}>
+              <span className="q-start-picture" aria-hidden><LastCardPicture src={last.picture} /></span>
+              <strong>{T.askLast}</strong>
+              <span>{last.card.name}</span>
+              <span>{last.opening ? T.askLastOpening : last.card.kind === 'file' ? T.askLastFile : aboutLastCard(last.card)}</span>
+            </button>
+          )}
           {choice('quick', T.askQuick, T.askQuickAbout, <>{img('birthday', 'weekend')}</>)}
           {choice('full', T.askFull, T.askFullAbout, <>{img('wedding', 'god')}{img('christmas', 'master')}{img('new-baby', 'daycare')}</>)}
         </div>
@@ -95,6 +112,8 @@ function Quick() {
   const q = useMemo(() => quickOf(project), [project]);
   const [canvas, setCanvas] = useState(viewCanvas);
   const [picking, setPicking] = useState(!q);
+  /** "Open your last card?" has the place of the first page, or may still get it. */
+  const lastFirst = useLastCard((s) => s.waiting || !!s.ask);
   /** The next occasion makes a new card, not another version of the open one. */
   const [fresh, setFresh] = useState(!q);
   const [lang, setLang] = useState(rememberedLang);
@@ -179,6 +198,7 @@ function Quick() {
   /** New photos join those that are there; when the card is full, or one is to be replaced, they take its place. */
   const usePhotos = async (files: readonly File[], at: number | null = null): Promise<void> => {
     if (!files.length) return;
+    startNew(); // (a photo dropped on the question about the last card is for a new one)
     setWorking(T.photoBusy);
     const still = sameCard();
     /** Where new photos go among `had`, and how many fit. */
@@ -289,7 +309,7 @@ function Quick() {
           <Link onClick={() => useStore.getState().openDialog('open-project')}>{T.made}</Link>
           <Link onClick={() => setStartView('full')}>{T.full}</Link>
         </Top>
-        <Pick lang={lang} now={q && !fresh ? q.theme : null} onPick={(t) => void pickOccasion(t)} />
+        {lastFirst && !q ? <main className="q-lastcard"><LastCardQuestion /></main> : <Pick lang={lang} now={q && !fresh ? q.theme : null} onPick={(t) => void pickOccasion(t)} />}
         <p className="q-under" role="status">{working ?? (took > 1 ? T.photosReady : took ? T.photoReady : '')}</p>
       </div>
     );
