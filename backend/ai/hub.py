@@ -103,6 +103,11 @@ def local_path(key: str) -> Path | None:
     return p
 
 
+def on_disk(key: str) -> bool:
+    """Whether the model was downloaded, by its marker alone: for an answer before any library is loaded."""
+    return _marker(MODELS[key]).exists()
+
+
 def is_downloaded(key: str) -> bool:
     return local_path(key) is not None
 
