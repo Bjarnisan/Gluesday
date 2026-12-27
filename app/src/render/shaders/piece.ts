@@ -218,7 +218,8 @@ void main() {
   float e = F.r * mmPerTex;
   // (wrinkled paper: the card's edge goes in and out with the folds, where it is seen. A piece's stays here: its shadow is drawn by another program
   // from the unmoved outline, and would peek out as a dark rim. 3D paper and Ray traced move the mesh itself, pieces too)
-  if (u_foldAmt.x > 0.0 && card && edgeOn && e < 2.0) e -= foldRag((v_tex - u_texSize * 0.5) * mmPerTex, u_texSize * mmPerTex);
+  // (since the mark 2 a piece's runs in waves too, mostly outwards: its shadow is drawn from the unmoved outline)
+  if (u_foldAmt.x > 0.0 && (card ? edgeOn : u_foldMarks > 0.5) && e < 2.0) e -= foldRag((v_tex - u_texSize * 0.5) * mmPerTex, u_texSize * mmPerTex) - (card ? 0.0 : 0.6 * ragMost());
   // B < 0: the edge of a tear where the BACK skin is the missing one (build/rasterize.ts stampThin)
   float tornBack = clamp(-F.b, 0.0, 1.0);
   F.b = max(F.b, 0.0);
@@ -519,6 +520,11 @@ void main() {
     grad += fd.xy;
     foldG = fd.xy;
     col = mix(col, dyedLook ? min(col * 1.3 + 0.02, vec3(1.0)) : coreC, 0.55 * fd.z);
+    if (u_foldMarks > 0.5) {
+      vec2 size = u_texSize * mmPerTex, toL = u_L.xy * u_pieceRot;
+      float across = max(length(toL), 1e-4);
+      col = foldMarked(col, foldMarks(u_folds, (v_tex - u_texSize * 0.5) * mmPerTex, foldPlace(size), pixMm, toL / across, u_L.z / across, u_foldAmt.x));
+    }
   }
 
   // ---------------- glue under the paper: streak bumps + cockle ----------------

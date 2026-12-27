@@ -209,6 +209,7 @@ export class CreasePass {
         .f('u_mapMm', W / f.pxPerMm, H / f.pxPerMm, W / f.pxPerMm / m.width)
         .f('u_crack', 0)
         .f('u_wave', 1.6)
+        .f('u_lit', 0)
         .f('u_burnRect', 0, 0, 0, 0)
         .f('u_pass', 0);
       gl.enable(gl.BLEND);
@@ -254,6 +255,7 @@ export class CreasePass {
         .f('u_pxPerMm', f.pxPerMm)
         .f('u_mapMm', W / f.pxPerMm, H / f.pxPerMm, W / f.pxPerMm / this.tex!.w)
         .f('u_crack', up < 0 ? 0.5 : 1)
+        .f('u_lit', c.lit ? 1 : 0)
         .f('u_wave', 0);
       if (f.project.burn) {
         const burnt = charTexture(gl, f.project.burn);

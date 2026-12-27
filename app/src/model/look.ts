@@ -59,7 +59,7 @@ export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind'
   if (layer.drawV === 5 || layer.drawV === 6) look = { ...look, paper: { ...look.paper, template: true } };
   // (6 is 5 shaded with the grain it is cut with: build/oneGrain.ts)
   if (layer.drawV === 6) look = { ...look, paper: { ...look.paper, oneGrain: true } };
-  if (project.foldedAs) look = { ...look, paper: { ...look.paper, folds: 1 } };
+  if (project.foldedAs) look = { ...look, paper: { ...look.paper, folds: project.foldedAs } };
   if (project.printedAs) look = { ...look, paper: { ...look.paper, homeInk: true } };
   if (look.paper.type === 'handmade' && look.paper.sheetId) {
     const sheet = project.sheets?.list.find((h) => h.id === look.paper.sheetId);
@@ -70,7 +70,7 @@ export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind'
 
 /** The paper of the card itself, with the card's mark for its wrinkles. */
 export const cardPaperOf = (p: Pick<Project, 'background' | 'foldedAs'>): Project['background']['paper'] =>
-  p.foldedAs && !p.background.paper.folds ? { ...p.background.paper, folds: 1 } : p.background.paper;
+  p.foldedAs && !p.background.paper.folds ? { ...p.background.paper, folds: p.foldedAs } : p.background.paper;
 
 /** Which look fields the layer overrides (for UI "reset to style" affordances). */
 export function isOverridden(layer: Layer, section: keyof LookOverrides, field: string): boolean {

@@ -2,11 +2,20 @@
  * WGSL of the search for what a ray meets, spliced into the tracer (shaders.ts). The tree is the one of wide.ts: four boxes are tested at
  * once from 64 bytes, whatever looks away from the ray is passed by as a whole, and the nearest comes first, a leaf like any other box.
  */
+import type { Quality } from './quality';
 import { LEAN, STACK } from './wide';
 
 /** 'old': as it was until December 2026, for the speed test (raytest/) to compare with. The pictures are the same.
  *  'ahead', photos only: the new way, and light's walks inside the paper are made ahead (walks.ts): the same picture with other grains of noise. */
 export type Way = 'new' | 'old' | 'ahead';
+/** The way the program works; the others are for the speed test. */
+export const wayOf = (quality: Quality): Way => (quality === 'photo' ? 'ahead' : 'new');
+
+/**
+ * No search takes more turns than this, and no ray goes through more films. A search ends by itself; if ever one did not (a fault in a tree, or in a driver),
+ * it would hold the graphics card until Windows restarts it, and every program on the screen loses its pictures. So it is counted, and what it has found by then counts.
+ */
+export const MOST_TURNS = 65536, MOST_FILMS = 4096;
 
 const HEAD = /* wgsl */ `
 /** Share of the light the films on the way let through; set by traceRay(any). */
@@ -28,7 +37,7 @@ fn traceRay(o: vec3f, d: vec3f, tmin: f32, tmax: f32, any: bool, after: u32) -> 
   var stack: array<u32, ${STACK}>;   // one a level: the node, which children are still to do (2 bits each, the next one lowest), and how many
   var sp = 0u;
   var cur = 0u;
-  loop {
+  for (var turn = 0u; turn < ${MOST_TURNS}u; turn++) {
     if ((cur & 0x80000000u) == 0u) {
       let A = nodes[cur * 4u]; let B = nodes[cur * 4u + 1u]; let C = nodes[cur * 4u + 2u];
       let low = B.xyz; let high = C.xyz;
@@ -102,7 +111,7 @@ fn traceRay(o: vec3f, d: vec3f, tmin: f32, tmax: f32, any: bool, after: u32) -> 
   var stack: array<u32, 48>;
   var sp = 0u;
   var cur = 0u;
-  loop {
+  for (var turn = 0u; turn < ${MOST_TURNS}u; turn++) {
     let n = Node(nodes[cur * 4u], nodes[cur * 4u + 1u], nodes[cur * 4u + 2u], nodes[cur * 4u + 3u]);
     var t0 = boxHit(bitcast<vec3f>(n.a.xyz), bitcast<vec3f>(n.b.xyz), o, inv, h.t);
     var t1 = boxHit(bitcast<vec3f>(n.c.xyz), bitcast<vec3f>(n.d.xyz), o, inv, h.t);

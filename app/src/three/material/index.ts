@@ -185,6 +185,7 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   if (o.folds && side !== 'wall') {
     const f = o.folds;
     defines.P_FOLDS = '';
+    if (f.marked) defines.P_FOLD_MARKS = '';
     uniforms.pFoldTex = { value: foldsTexture() };
     uniforms.pFoldAt = { value: new Vector4(...f.at) };
     uniforms.pFoldAmt = { value: new Vector3(f.slope, f.fine, f.torn) };

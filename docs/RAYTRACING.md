@@ -214,9 +214,16 @@ light over an eye is left out.
   by all tops at once. The older tree (`bvh.ts`) is still made for its order, which settles which of two faces at the same height counts.
   The old way stays behind a switch (`Way`) for the speed test (`raytest/`, Help).
 - A search must always end: Windows restarts the graphics driver after two seconds. An empty place in a node has a box turned inside out and a
-  leaf behind it, never the root.
+  leaf behind it, never the root. And should a tree or a driver ever be at fault: every loop on the graphics card ends by its count
+  (`MOST_TURNS` 65,536 for a search, `MOST_FILMS` 4,096 for the films a ray passes). The longest search measured on eleven scenes, live and in
+  photos, took 559 turns, and no ray passed more than 8 films, so the counts change no picture. `__tests__/loops.test.ts` reads the programs for
+  loops without a count. They cost nothing that can be measured where they are in use; a photo of the example whose light walks as it used to
+  (way 'new') is 6 to 7 % slower with them, for reasons of the driver's compiler.
 - Where a photo's time goes (development PC, white card): about a third is light walking inside the paper, a quarter is shadow rays, 1 to 3 % is the
-  shade between fibres. `walks.ts` makes the walks ahead and saves nearly all of that third; it is off, because the grains of noise change (NFR-167).
+  shade between fibres. `walks.ts` makes the walks ahead for every photo and saves nearly all of that third (NFR-167): 65,536 walks for each
+  depth of paper, new ones for every batch of samples, and each dot draws from them. The grains of noise are others than before, not more of them.
+- To compare two ways of making noise, change only the chance numbers. Another `seed` of the scene also makes other paper (its clouds, the lines
+  of the print, the threads of the tape), up to 16 of 255 steps over a mm, and hides what one looks for.
 - Tried and dropped: paths that restart at once in one flat loop (up to 33 % slower), boxes of a node tested one by one (photos 22 % slower),
   exact boxes instead of steps (3 % less memory a ray), lamps
   read in place instead of copied (at most 1.4 %, within chance).
@@ -387,8 +394,20 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   one is a hole, seen as broken white lines along the cut.
 - `scripts/raytrace-shape.mjs` shoots close-ups in either quality under a low lamp.
 
-Measured while a photo of 1400 x 1050 is taken, on a shared machine (memory: every buffer and texture together, highest at once; search
-tree: the worker's own time):
+Graphics memory while a photo is taken (every buffer and texture of the tracer together, highest at once), normal quality (2250 x 3000 dots),
+27 Dec 2026, RTX 3080:
+
+| Card | Triangles | Memory |
+|---|---|---|
+| Blank white card | 129,000 | 984 MB |
+| Demo card (7 layers) | 534,000 | 1034 MB |
+| One of every kind: glue, glitter, wool, marks | 732,000 | 1056 MB |
+
+A very best photo of the demo card (6000 x 8000 dots, in parts) takes 981 MB, of the white card 803 MB. The walks made ahead are 1 to 2 MB of it.
+There is no fixed limit for photos; the 512 MB in docs/REQUIREMENTS.md are for the ordinary view.
+
+Older numbers, photos of 1400 x 1050 on a shared machine (search tree: the worker's own time). They are lower because the picture is smaller, and
+the program has changed since:
 
 | Card | Triangles | Memory | Search tree |
 |---|---|---|---|

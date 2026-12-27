@@ -550,7 +550,7 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   delete p.burnedAs;
   delete p.edgeSeen;
   delete p.foldedAs;
-  if (json.foldedAs === 1) p.foldedAs = 1;
+  if (json.foldedAs === 1 || json.foldedAs === 2) p.foldedAs = json.foldedAs;
   delete p.easedAs;
   if (json.easedAs === 1) p.easedAs = 1;
   delete p.printedAs;

@@ -32,6 +32,6 @@ export function dropFolds(kit: GLKit): void {
 /** Sets what the piece program reads; returns the u_wrinkle left for the older crumple code (0 when the sheet has folds). */
 export function setFolds(p: Program, kit: GLKit, paper: string, pp: PaperParams): number {
   const on = hasFolds(paper, pp), a = foldAmount(on ? pp.wrinkle : 0);
-  p.tex('u_folds', texture(kit)).f('u_foldAmt', a.slope, a.fine, a.torn);
+  p.tex('u_folds', texture(kit)).f('u_foldAmt', a.slope, a.fine, a.torn).f('u_foldMarks', on && pp.folds === 2 ? 1 : 0);
   return on ? 0 : Math.min(1, Math.max(0, pp.wrinkle));
 }

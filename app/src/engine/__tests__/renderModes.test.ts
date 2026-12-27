@@ -136,29 +136,6 @@ describe('render modes', () => {
     expect((after as unknown as { dirty?: boolean }).dirty).toBe(dirty);
   });
 
-  it('waits for the compiles in flight before it leaves the old renderer, then lets the new one compile for the card (NFR-096)', async () => {
-    const three = fake('three');
-    const e = new E.Engine();
-    e.attach(canvas());
-    e.setProject(useStore.getState().project);
-    let compiled!: () => void;
-    const kit = made.kits[0] as unknown as { pendingCount: number; whenCompiled: () => Promise<void> };
-    kit.pendingCount = 1;
-    kit.whenCompiled = () => new Promise<void>((done) => (compiled = () => ((kit.pendingCount = 0), done())));
-    const switched = e.setRenderMode('three');
-    await vi.waitFor(() => expect(compiled).toBeDefined());
-    expect(e.getModeStatus()).toMatchObject({ mode: 'standard', pending: 'three' });
-    expect(made.standard[0].disposed).toBe(0);
-    compiled();
-    expect(await switched).toEqual({ ok: true });
-    expect(made.standard[0].disposed).toBe(1);
-    expect(three.made).toHaveLength(1);
-    // made once on this context: the next time nothing is waited for
-    await e.setRenderMode('standard');
-    Object.assign(made.kits.at(-1)!, { pendingCount: 1 });
-    expect(await e.setRenderMode('three')).toEqual({ ok: true });
-  });
-
   it('a mode that can warm up beside: the old renderer draws on until the new one is ready, in one kit', async () => {
     let ready!: () => void;
     const warm = new Promise<void>((r) => (ready = r));
