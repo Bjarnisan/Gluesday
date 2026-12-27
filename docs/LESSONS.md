@@ -129,6 +129,7 @@ A low level is a clumsy hand, never a poor drawing.
 | "You can remove a lot of the answered stuff from the page" | Keep the page short |
 | "don't wait for me to respond" and "just skip over them" | Go on with the next thing. Never ask the same question twice |
 | "This should have been a question on the review desk site" (27 Dec), about a question asked only in the chat | Every question about how the program should be goes on the review page as a question of its own, with choices, the same moment. The chat may point to it. Two others had been asked only in the chat, and one card spoke of a "question in the text" that was not there |
+| "The White boarder is great, but it needs to be about half as thick" (27 Dec, a border of 1.5 mm round cut-outs) | "Half as thick" is what is seen, not the number on the slider: measure the white in the picture and choose by that. And begin thinner than feels right on the screen |
 
 ### 2.9 What gets a "good"
 
