@@ -184,7 +184,7 @@ function glueMaterial(g: GlueMesh, color: V3, opacity: number, roughness: number
   return {
     // (a clear gel has no milk of its own, wet or not: the flakes keep their colour)
     color: wet && !pure ? (color.map((c, i) => c + (G.milk[i] - c) * G.milkShare) as V3) : color, metal: wet && !pure ? G.wetMetal : G.metal, flakeMm: G.flakeMm,
-    opacity: g.opacity, gel: { origin: [g.origin[0], -g.origin[1]], seed: g.seed % 97, wet, ...(pure ? { clear: true } : {}) },
+    opacity: g.opacity, gel: { origin: [g.origin[0], -g.origin[1]], seed: g.seed % 97, wet, ...(pure ? { clear: true } : {}), ...(g.sparse ? { sparse: true } : {}) },
   };
 }
 /** Clear glue: thickness, distance to the outline; glitter glue: distance to the outline, density of the flakes. */
