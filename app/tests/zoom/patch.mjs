@@ -158,7 +158,7 @@ async function compare({ steps, seed, zoom, noise }) {
     const shift = (d) => { d.transform = { ...d.transform, x: d.transform.x + 90 * (rnd() - 0.5), y: d.transform.y + 90 * (rnd() - 0.5), rotation: d.transform.rotation + 0.3 * (rnd() - 0.5) }; };
     if (what === 'move') st().updateLayer(l.id, shift);
     // (one piece, step by step, as a hand drags it: from the third step on what lies under it is not drawn again)
-    else if (what === 'drag') for (let i = 0; i < 5; i++) { st().updateLayer(l.id, (d) => { d.transform = { ...d.transform, x: d.transform.x + 5, y: d.transform.y + 3 }; }); await drawnAnew(); }
+    else if (what === 'drag') for (let i = 0; i < 5; i++) { st().updateLayer(l.id, (d) => { d.transform = { ...d.transform, x: d.transform.x + 5, y: d.transform.y + 3 }; }, { coalesce: 'drag' + rows.length + l.id }); await drawnAnew(); }
     else if (what === 'fade') st().updateLayer(l.id, (d) => { d.opacity = 0.4 + 0.6 * rnd(); });
     else if (what === 'colour') { const q = L.find((x) => x.kind === 'shape') ?? l; st().updateLayer(q.id, (d) => { if (d.kind === 'shape') d.fill = { kind: 'color', color: ['#2a4d8f', '#c9a227', '#7a3b8f'][Math.floor(rnd() * 3)] }; }); }
     else if (what === 'add') st().addLayer({ ...F.createShapeLayer(st().project, 'star', '#b3202a'), id: `n${seed}_${rows.length}_${Math.floor(rnd() * 1e6)}`, seed: 77, transform: { x: W * (0.25 + 0.4 * rnd()), y: H * (0.25 + 0.3 * rnd()), rotation: rnd(), scale: 0.6, flipX: false } });
