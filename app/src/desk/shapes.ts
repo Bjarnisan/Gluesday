@@ -80,10 +80,10 @@ export function dotScraps(ev: DotEvent): ScrapShape[] {
     const seed = hashSeed(ev.sd, 'dot', n), rnd = mulberry32(seed);
     const r = (d * DESK_UNIT_MM) / 2, squash = 0.012 + 0.022 * rnd(), a0 = rnd() * 7, p3 = rnd() * 7;
     const tag = rnd() < 0.45 ? rnd() * 2 * Math.PI : -9, tall = r * (0.07 + 0.08 * rnd());
-    const ring: Vec2[] = Array.from({ length: 64 }, (_, j) => {
-      const a = (j / 64) * 2 * Math.PI;
+    const ring: Vec2[] = Array.from({ length: 128 }, (_, j) => {
+      const a = (j / 128) * 2 * Math.PI;
       const off = Math.abs(Math.atan2(Math.sin(a - tag), Math.cos(a - tag)));
-      const q = r * (1 + squash * Math.cos(2 * (a - a0)) + 0.008 * Math.cos(3 * a + p3) + 0.014 * (rnd() - 0.5)) + (tag > -9 ? tall * Math.max(0, 1 - off / 0.22) : 0);
+      const q = r * (1 + squash * Math.cos(2 * (a - a0)) + 0.008 * Math.cos(3 * a + p3) + 0.004 * Math.cos(7 * a + 2 * p3) + 0.0025 * Math.cos(13 * a + 3 * a0) + 0.0015 * (rnd() - 0.5)) + (tag > -9 ? tall * Math.max(0, 1 - off / 0.22) : 0);
       return [q * Math.cos(a), q * Math.sin(a)];
     });
     out.push({

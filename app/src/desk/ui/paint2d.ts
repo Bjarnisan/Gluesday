@@ -477,27 +477,19 @@ export class DeskPaint2D implements DeskPainter {
     g.globalAlpha = alpha;
     g.fillStyle = fall;
     g.fill(p.body, 'evenodd');
-    // the rim the die pressed: caught by the light on one side, in shade across from it, never an even line
-    g.lineCap = 'butt';
-    const from = r() * 2 * Math.PI, way = 1.4 + 2 * r();
-    for (const [start, ink, most] of [[from, '30,22,14', 0.17], [from + Math.PI, '255,255,255', 0.34]] as const) {
-      for (let q = start; q < start + way; ) {
-        const step = 0.09 + 0.3 * r(), fade = Math.sin((Math.PI * (q - start)) / way);
-        g.lineWidth = Math.max(0.3, (0.35 + 0.9 * r()) / k);
-        g.strokeStyle = `rgba(${ink},${most * fade * (0.3 + 0.7 * r())})`;
-        g.beginPath();
-        g.arc(0, 0, p.r * (0.9 + 0.045 * r()), q, q + step);
-        g.stroke();
-        q += step;
-      }
-    }
+    // the side the die pressed round: a soft shade that gathers towards one edge (no stroked rim: it read as dashes)
+    const round = g.createRadialGradient(-c * 0.14, -n * 0.14, p.r * 0.72, -c * 0.14, -n * 0.14, p.r * 1.14);
+    round.addColorStop(0, 'rgba(30,22,14,0)');
+    round.addColorStop(1, `rgba(30,22,14,${0.26 * much})`);
+    g.fillStyle = round;
+    g.fill(p.body, 'evenodd');
     g.restore();
-    // a fibre or two that the die did not sever
+    // a faint burr on the other side: a fibre or two that the die did not sever
     g.globalAlpha = alpha * 0.75;
     g.strokeStyle = g.fillStyle = edge;
     g.lineCap = 'round';
     for (let i = Math.floor(3.5 * r()); i > 0; i--) {
-      const q = r() * 2 * Math.PI, long = 0.1 + 0.3 * r(), lean = (r() - 0.5) * 1.6, x = Math.cos(q) * p.r * 0.97, y = Math.sin(q) * p.r * 0.97;
+      const q = a + (r() - 0.5) * 1.8, long = 0.05 + 0.12 * r(), lean = (r() - 0.5) * 1.6, x = Math.cos(q) * p.r * 0.985, y = Math.sin(q) * p.r * 0.985;
       g.lineWidth = Math.max(0.35 / k, 0.035);
       g.beginPath();
       g.moveTo(x, y);

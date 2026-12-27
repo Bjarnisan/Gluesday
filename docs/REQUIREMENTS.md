@@ -8765,7 +8765,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - A hole made with the hole punch leaves a round dot beside the card: in its paper, with its print, slightly curved, some on their backs. A dot that still hangs in its hole does not fall. Pin, awl and pencil leave none. One undo step with the hole; tidied with the other scraps; cards saved earlier get none.
 - Source: docs/BACKLOG.md, "the punched dot does not fall on the desk".
 - Check: `app/src/desk/__tests__/dots.test.ts`; punch thirty holes, tidy, undo.
-- Evidence: 27 Dec, `app/src/desk/dots.ts`; seen in a headless browser at 28, 120 and 300 %. Missing: not compared with a photo of real punched dots; a dot cannot be picked up and glued on; undo was not clicked through in the browser.
+- Evidence: 27 Dec, `app/src/desk/dots.ts`; seen in a headless browser at 28, 120 and 300 %; five punches undone and redone, tidied and undone, saved and opened again; the dots lie there in 3D paper and Ray traced. Missing: not compared with a photo of real punched dots; a dot cannot be picked up and glued on.
 
 **DOC-283 · The things on the card put on a show in a toy theatre, to watch and to send as a film** — *Met* · user
 
