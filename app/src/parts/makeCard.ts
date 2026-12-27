@@ -46,8 +46,8 @@ export interface Loose {
   marginMm: number;
   asideMm: number;
 }
-export const START_LOOSE: Loose = { marginMm: 1.5, asideMm: 1.5 };
-export const MOST_MARGIN_MM = 6;
+export const START_LOOSE: Loose = { marginMm: 0.75, asideMm: 1.5 };
+export const MOST_MARGIN_MM = 4;
 export const MOST_ASIDE_MM = 5;
 
 /** Where the i-th piece lands beside its place (mm): any way, never so near that it could be taken for in place. The window shows the same. */
