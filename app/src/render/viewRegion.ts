@@ -40,6 +40,14 @@ export const VIEW_MARGIN_STEP = 32;
 export const GLIDE_STEPS_PER_OCTAVE = 8;
 /** One glide step: 2^(1/8) = 1.0905. */
 export const GLIDE_STEP = 2 ** (1 / GLIDE_STEPS_PER_OCTAVE);
+/**
+ * A glide on a GPU whose last region redraw took more than GLIDE_SLOW_MS (the Engine times it with a fence): every second step is
+ * left out, the region scale is quantised up to 1/4 octave (the stale region is minified <= 2^(1/4) = 1.19x), so half as many
+ * redraws while the wheel turns. The settled picture is the same: the settle renders at S exactly.
+ */
+export const GLIDE_SLOW_STEPS_PER_OCTAVE = 4;
+export const GLIDE_SLOW_STEP = 2 ** (1 / GLIDE_SLOW_STEPS_PER_OCTAVE);
+export const GLIDE_SLOW_MS = 33;
 /** When the budget is exceeded the scale shrinks by this factor per step until the region fits (S_eff). */
 export const VIEW_SCALE_SHRINK = 0.98;
 
@@ -276,8 +284,8 @@ export function regionCovers(r: Pick<ViewRegion, 'tileX' | 'tileY' | 'w' | 'h' |
 }
 
 /** Zoom glide (design 3.2): S quantised UP to 1/8 octave, so a stale region is only ever minified, by at most 2^(1/8) = 1.09x. */
-export function glideScale(S: number): number {
-  const n = GLIDE_STEPS_PER_OCTAVE;
+export function glideScale(S: number, slow = false): number {
+  const n = slow ? GLIDE_SLOW_STEPS_PER_OCTAVE : GLIDE_STEPS_PER_OCTAVE;
   return Math.pow(2, Math.ceil(Math.log2(S) * n - 1e-9) / n);
 }
 
@@ -285,12 +293,13 @@ export function glideScale(S: number): number {
  * What the Engine asks for:
  *   exact          settled view: S itself (the picture is 1:1 NEAREST)
  *   glide          the zoom changed since the last frame: glideScale(S)
+ *   glide-slow     the same while the last region redraw was slow (GLIDE_SLOW_MS): glideScale(S, true), 1/4 octave
  *   interact       a drag (Z10: piece, handle, slider drags set it; pan and wheel do not) on a GPU that keeps up: S
  *   interact-slow  a drag while the GPU falls behind: max(1, S / 2) (design 3.2, the adaptive policy)
  */
-export type ViewMode = 'exact' | 'glide' | 'interact' | 'interact-slow' | 'pan';
+export type ViewMode = 'exact' | 'glide' | 'glide-slow' | 'interact' | 'interact-slow' | 'pan';
 export function targetViewScale(S: number, mode: ViewMode): number {
-  if (mode === 'glide') return glideScale(S);
+  if (mode === 'glide' || mode === 'glide-slow') return glideScale(S, mode === 'glide-slow');
   if (mode === 'interact-slow') return Math.max(1, 0.5 * S);
   return S; // 'pan' asks for S too: the Renderer lowers it only when the exact plan cannot hold a pan (panDraftWanted)
 }

@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   GLIDE_STEPS_PER_OCTAVE, VIEW_ALIGN, VIEW_DRAFT_MARGIN, VIEW_FRAME_MAX_PX, VIEW_PAN_MARGIN_MAX, acceptsScale, alignUp, draftMargin, frameNeed,
-  PAN_DRAFT_FALLBACKS, PAN_DRAFT_SCALE, VIEW_PAN_MIN_SLACK, glideScale, gpuSlow, isViewScale, nextGpuBusy, panDraftScale, panDraftScaleFor, panDraftWanted, reachPx, regionCovers, regionFor, snapOrigin, snappedPan, targetViewScale, viewPlan,
+  GLIDE_SLOW_STEP, PAN_DRAFT_FALLBACKS, PAN_DRAFT_SCALE, VIEW_PAN_MIN_SLACK, glideScale, gpuSlow, isViewScale, nextGpuBusy, panDraftScale, panDraftScaleFor, panDraftWanted, reachPx, regionCovers, regionFor, snapOrigin, snappedPan, targetViewScale, viewPlan,
   viewScale, visibleFrameRect, visibleInFrame, type Rect4,
 } from '../viewRegion';
 import { bucketDims } from '../frameLru';
@@ -273,6 +273,23 @@ describe('zoom glide and the drag policy (design 3.2, Z10)', () => {
       expect(glideScale(q)).toBe(q);
     }
     for (const S of [2, 4, 8, 16]) expect(glideScale(S)).toBe(S);
+  });
+  it('a slow glide rounds S up to 1/4 octave: at most 1.19 x S (under 1.2), every second 1/8 step, half the redraws', () => {
+    expect(GLIDE_SLOW_STEP).toBeLessThan(1.2);
+    const r = rng(52);
+    for (let i = 0; i < 5000; i++) {
+      const S = 1 + r() * 31;
+      const q = glideScale(S, true);
+      expect(q).toBeGreaterThanOrEqual(S);
+      expect(q / S).toBeLessThanOrEqual(GLIDE_SLOW_STEP * (1 + 1e-12));
+      expect(glideScale(q, true)).toBe(q);
+      expect(glideScale(q)).toBe(q); // on the 1/8 grid too: a fast glide after a slow one may keep its region
+    }
+    // a wheel zooming in by 1/16 octave a frame from S 2 to 8: the distinct region scales are the redraws
+    const steps = (slow: boolean) => new Set(Array.from({ length: 33 }, (_, k) => glideScale(2 * 2 ** (k / 16), slow))).size;
+    expect(steps(false)).toBe(17);
+    expect(steps(true)).toBe(9);
+    expect(targetViewScale(5, 'glide-slow')).toBe(glideScale(5, true));
   });
   it('targetViewScale: exact and fast drags at S, a slow drag at max(1, S / 2), a glide at the 1/8 octave', () => {
     expect(targetViewScale(6, 'exact')).toBe(6);

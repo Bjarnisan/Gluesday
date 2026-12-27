@@ -55,7 +55,7 @@ import { layerFootprints, layersOverlap, type Footprint } from './stacking';
 import { isWorkingView, workingView } from './workingView';
 import { DEFAULT_RENDER_MODE, renderModeDef, type Availability, type EngineRenderer, type ExportQuality, type OrbitShot, type RenderModeId, type RenderModeModule, type RenderModeStatus, type RenderProgress, type ScenePose } from './renderModes';
 import { onGpuDeviceLost, gpuAlive, redoIfLost, watchGpu } from '../gpu/loss';
-import { gpuSlow, isViewScale, nextGpuBusy, targetViewScale, viewScale, type ViewMode } from '../render/viewRegion';
+import { GLIDE_SLOW_MS, gpuSlow, isViewScale, nextGpuBusy, targetViewScale, viewScale, type ViewMode } from '../render/viewRegion';
 
 /**
  * Layer-local (build px when `built`, else canvas px at scale 1) -> canvas px. The horizontal factor is
@@ -191,6 +191,10 @@ export class Engine {
   private lastFramePan: [number, number] | null = null;
   private fence: WebGLSync | null = null;
   private gpuBusy = 0;
+  /** The last timed region redraw was not done on the GPU GLIDE_SLOW_MS after it was sent: a zoom glide takes 1/4-octave steps. */
+  glideSlow = false;
+  private redrawFence: WebGLSync | null = null;
+  private redrawTimer = 0;
   /** Pending settle signal (SETTLE_MS after the last frame). */
   private settleTimer: ReturnType<typeof setTimeout> | 0 = 0;
   /** Pending look animation tick (VHS 'Animate': the card composite is presented again, nothing else is re-rendered). */
@@ -398,6 +402,8 @@ export class Engine {
     if (this.gl && this.fence) this.gl.deleteSync(this.fence);
     this.fence = null;
     this.gpuBusy = 0;
+    this.stopRedrawTimer();
+    this.glideSlow = false;
     this.lastFrameZoom = null;
     this.lastFramePan = null;
     this.lastResult = null;
@@ -598,6 +604,7 @@ export class Engine {
     }
     if (this.gl && this.fence) this.gl.deleteSync(this.fence);
     this.fence = null;
+    this.stopRedrawTimer();
     this.lastFrameZoom = null;
     this.renderer?.dispose();
     this.renderer = null;
@@ -1122,6 +1129,40 @@ export class Engine {
     this.flameTimer = setTimeout(next, 1000 / FLAME_FPS);
   }
 
+  /**
+   * Times a region redraw: a fence after it, looked at GLIDE_SLOW_MS later (a timer, never waited for). Still pending: the redraw
+   * was slow, and the next zoom glide takes 1/4-octave steps (viewRegion GLIDE_SLOW_STEPS_PER_OCTAVE). Each timed redraw decides
+   * afresh, so one slow redraw (a new texture, a compile, a GPU that was idle) changes only the steps until the next one; a GPU that
+   * finishes every redraw within GLIDE_SLOW_MS never glides coarser. One redraw is timed at a time.
+   */
+  private timeRedraw(gl: WebGL2RenderingContext): void {
+    if (this.redrawFence) return;
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!fence) return;
+    gl.flush();
+    this.redrawFence = fence;
+    this.redrawTimer = window.setTimeout(() => {
+      this.redrawTimer = 0;
+      this.redrawFence = null;
+      try {
+        if (!gl.isContextLost()) this.glideSlow = gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED;
+        gl.deleteSync(fence);
+      } catch {
+        /* context lost */
+      }
+    }, GLIDE_SLOW_MS);
+  }
+  private stopRedrawTimer(): void {
+    if (this.redrawTimer) clearTimeout(this.redrawTimer);
+    this.redrawTimer = 0;
+    try {
+      if (this.gl && this.redrawFence) this.gl.deleteSync(this.redrawFence);
+    } catch {
+      /* context lost */
+    }
+    this.redrawFence = null;
+  }
+
   /** `quiet`: only the flame moved. */
   private frame(quiet = false): void {
     if (!this.renderer || !this.project || !this.canvas) return;
@@ -1169,6 +1210,7 @@ export class Engine {
       this.listeners.forEach((f) => f());
       return;
     }
+    let redrew = false;
     try {
       const unseen = this.lifted && this.liftedAs === this.project && !!this.lastResult;
       if (unseen) {
@@ -1182,9 +1224,11 @@ export class Engine {
         // [W2] S = zoom x dpr above 1: the view frame, the visible region at S (design 3.2). Pan and wheel never set
         // `interacting` (Z10); a drag renders at S unless the GPU falls behind; a zoom step renders a 1/8-octave draft and
         // the settle signal (SETTLE_MS after the last frame) re-renders at S exactly.
-        const mode: ViewMode = this.interacting ? (slow ? 'interact-slow' : 'interact') : zoomMoved ? 'glide' : panMoved ? 'pan' : 'exact';
+        const mode: ViewMode = this.interacting ? (slow ? 'interact-slow' : 'interact') : zoomMoved ? (this.glideSlow ? 'glide-slow' : 'glide') : panMoved ? 'pan' : 'exact';
         // ('pan' draws exact unless the exact plan cannot hold a pan: the Renderer then plans a draft, panDraftWanted)
+        const before = this.lastResult?.region;
         this.lastResult = this.renderer.renderView(input, this.view, { scale: targetViewScale(S, mode), draft: mode !== 'exact' && mode !== 'pan', panning: mode === 'pan' });
+        redrew = !!this.lastResult.region && this.lastResult.region !== before;
       } else {
         // Render the composite at the resolution the viewport needs (never above full res). A drag halves it only while
         // the GPU falls behind (it was always halved: the frame popped sharp on release, gate G5).
@@ -1196,6 +1240,7 @@ export class Engine {
       this.renderer.cardAway = this.lifted;
       this.renderer.present(this.lastResult, this.view, input);
       if (gl) this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (gl && redrew) this.timeRedraw(gl);
       // GPU memory hygiene
       const keep = new Set<string>();
       for (const rl of input.layers) rl.built?.pieces.forEach((p) => keep.add(p.version));
