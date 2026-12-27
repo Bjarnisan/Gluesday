@@ -76,6 +76,8 @@ export function hotSimReady(): Promise<void> {
 export const hotSimGeneration = (): number => gen;
 /** A hand let go of something on a card with hot glue: what was drawn while it held is not to be taken again. */
 export const hotLetGo = (): void => { gen++; };
+/** A map painted off the page has come (hotMapClient.ts): draw again. */
+export const hotArrived = (): void => { gen++; for (const fn of listeners) fn(); };
 
 function keep(map: Map<string, StrokeShape>, key: string, s: StrokeShape, isSlow: boolean): void {
   map.set(key, s);
@@ -348,8 +350,8 @@ export function hotSettleKey(owner: string): string {
 }
 
 /** What a view needs of a slow shape that has come, made before the shape settles: (key of the slow shape). */
-const warmers = new Set<(key: string) => void>();
-export function onSettleWarm(fn: (key: string) => void): () => void {
+const warmers = new Set<(key: string) => void | Promise<void>>();
+export function onSettleWarm(fn: (key: string) => void | Promise<void>): () => void {
   warmers.add(fn);
   return () => void warmers.delete(fn);
 }
@@ -361,8 +363,11 @@ function warm(key: string): void {
     if (!slow.has(key)) return void came.delete(key);
     const fn = todo.shift();
     if (fn) {
-      try { fn(key); } catch (e) { console.error('[hot glue] getting ready to settle', e); }
-      setTimeout(next, 0);
+      let off: void | Promise<void> = undefined;
+      try { off = fn(key); } catch (e) { console.error('[hot glue] getting ready to settle', e); }
+      // (one that works off the page is waited for: the blend starts when both its pictures are there)
+      if (off) void off.then(() => setTimeout(next, 0));
+      else setTimeout(next, 0);
       return;
     }
     came.set(key, performance.now());

@@ -31,7 +31,8 @@ import { GLUE_HEIGHT_MM } from './glueMap';
 import { buildOverlayMap } from './overlay';
 import { buildStringMap } from './hotStringMap';
 import { hotCluster } from './hotMerge';
-import { buildHotLayerMap, buildStrokeMap, settledHotMap, type HotStroke } from './strokes';
+import { buildHotLayerMap, buildStrokeMap, planHotLayerMap, settledHotMap, settledHotWork, type HandedMap, type HotStroke } from './strokes';
+import { askHotMap, dropHotMap, hotMapAsked, hotMapFailed, hotMapsDone, hotMapWorker, takeHotMap, warmHotMap } from './hotMapClient';
 import { hotMapStale, hotSettle, hotSettleKey, hotSimGeneration, hotSimReady, hotSimSyncing, hotSlowReady, slowShapePending } from './hotSim/cache';
 import { assemblySeed, planTapeStrips, type TapeStrip } from './tapePlan';
 import { DUCT_FIB_MAX, DUCT_LONG_FIB_MAX, DUCT_WEFT_MM, TAPE_KIND_ID, cornerTapeFor, profileMips, tapeLongEdges, tapeProfile, tapeSpec, type TapeLongEdges, type TapeSpec } from './tapeLook';
@@ -194,6 +195,9 @@ export type GluePass = GluePassApi & {
   drawGlitterLayer?(ctx: PassContext, layer: GlitterLayer, rl: RenderLayer): void;
 };
 
+/** Which pass asks the worker for a map (two renderers do not take each other's). */
+let passes = 0;
+
 /** `held`: is a hand holding something on the card just now (Engine.setInteracting)? Hot glue is then not made anew for every
  *  place a piece passes: see drawGlueLayer. */
 export function createGluePass(kit: GLKit, held: () => boolean = () => false): GluePass {
@@ -214,6 +218,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
   const profiles = new Map<string, TexEntry & { halfH: number }>();
   let tentTex: { tex: WebGLTexture; fbo: WebGLFramebuffer }[] | null = null;
   let serial = 0;
+  const passNo = ++passes;
   /**
    * The renderer may enable a scissor (to the card rect) for glue passes. Copies into our own
    * scratch textures must not be clipped by it, the final draw must be.
@@ -1072,27 +1077,46 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
           // laid over is worked out once, when it is let go, not at every place the piece passes.
           const kept = held() ? (strokes.get(strokeSlots.get(slot) ?? '') as HotEntry | null | undefined) : undefined;
           let e: HotEntry | null | undefined = kept && kept.own === own ? kept : undefined, old = false;
+          // (the worker is started with the first hot glue seen: warm when it is needed)
+          const worker = !hotSimSyncing() && hotMapWorker();
           if (!e) {
             const press = hotPress(ctx, layer, beads, rl);
             const key = `hotlayer|${press.key}|${own}|${hotSettleKey(layer.id)}`;
+            const mine = `${passNo}|${slot}`;
             e = strokes.get(key) as HotEntry | null | undefined;
             // (made while a stroke's shape was still being worked out: made again now that one has come, and always for a file)
-            if (e && hotMapStale(e.gen)) { freeStroke(e); strokes.delete(key); e = undefined; }
-            if (e === undefined) {
+            const stale = !!e && hotMapStale(e.gen);
+            if (e === undefined || stale) {
               const prev = strokeSlots.get(slot);
               // (the same beads already on the screen: they stay until the new map is whole, rather than one painted
-              // from shapes that are not all here yet; a file never waits)
+              // from shapes that are not all here yet, and that one is painted off the page; a file never waits)
               const before = prev !== undefined && !hotSimSyncing() ? (strokes.get(prev) as HotEntry | null | undefined) : undefined;
-              let waiting = false;
-              const wait = before && before.own === own ? (): void => { waiting = true; } : undefined;
-              const sm = timed('stroke map', () => settledHotMap((end) => buildHotLayerMap(beads, ctx.pxPerMm, layer.seed, skill, press.input, { sim: 'live', owner: layer.id, end, wait }), hotSettle(layer.id)));
-              if (!sm && waiting) { e = before; old = true; ctx.lack?.('the shape of the hot glue', hotSimReady()); }
+              const same = !!before && before.own === own;
+              let waiting: Promise<void> | null = null, sm: HandedMap | null = null;
+              const wait = same ? (): void => { waiting = hotSimReady(); } : undefined;
+              if (same && worker && !hotMapFailed(key)) {
+                const got = takeHotMap(mine, key);
+                if (got) sm = got;
+                else {
+                  if (!hotMapAsked(mine, key)) {
+                    const work = timed('stroke map plan', () => settledHotWork((end) => planHotLayerMap(beads, ctx.pxPerMm, layer.seed, skill, press.input, { sim: 'live', owner: layer.id, end, wait, warm: warmHotMap }), hotSettle(layer.id)));
+                    if (work) askHotMap(mine, key, work);
+                  }
+                  if (hotMapAsked(mine, key)) waiting = hotMapsDone();
+                }
+              }
+              if (!sm && !waiting) {
+                dropHotMap(mine);
+                sm = timed('stroke map', () => settledHotMap((end) => buildHotLayerMap(beads, ctx.pxPerMm, layer.seed, skill, press.input, { sim: 'live', owner: layer.id, end, wait }), hotSettle(layer.id)));
+              }
+              if (!sm && waiting) { e = before; old = true; ctx.lack?.('the shape of the hot glue', waiting); }
               else {
                 if (prev !== undefined && prev !== key) {
                   const old = strokes.get(prev);
                   if (old) freeStroke(old);
                   strokes.delete(prev);
                 }
+                if (stale) { const was = strokes.get(key); if (was) freeStroke(was); }
                 strokeSlots.set(slot, key);
                 e = sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: 0, dome: sm.dome ? uploadRGBA(sm.dome, sm.w, sm.h) : null, steps: sm.steps ? uploadSteps(sm.steps, sm.w, sm.h) : null, gen: sm.pending ? hotSimGeneration() : undefined,
                   own, press: press.key, soak: press.input.above.length && !press.input.meet?.foot ? null : soakUnder(press.input.meet, beads, ctx.pxPerMm), foot: !!press.input.meet?.foot, shade: !!press.input.meet?.shade } : null;
