@@ -1154,7 +1154,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
                   if (got) { sm = got.map; plan = got.work.plans[got.work.plans.length - 1]; made = got.key; }
                   else {
                     if (notYet?.key === key && notYet.gen === hotSimGeneration()) waiting = notYet.why;
-                    else {
+                    else if (!hotMapAsked(mine, change)) {
                       const work = timed('stroke map plan', workOf);
                       notYet = !work && waiting ? { key, gen: hotSimGeneration(), why: waiting } : null;
                       if (work) askHotMap(mine, key, change, work);
