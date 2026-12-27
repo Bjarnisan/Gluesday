@@ -12,11 +12,13 @@ API:  see docs/ARCHITECTURE.md "Backend API" and backend/README.md.
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import logging
 import logging.handlers
 import mimetypes
 import os
 import re
+import socket
 import sys
 import threading
 import time
@@ -32,6 +34,22 @@ if os.environ.get("CCC_ALLOW_DOWNLOAD", "0") != "1":
 
 from ai import config  # noqa: E402  (must be first: sets HF_HOME)
 from ai.config import BACKEND_DIR, DIST_DIR, HOST, MODELS, PORT, REFERENCES_DIR  # noqa: E402
+
+
+def _take_port() -> socket.socket:
+    """The port, before anything heavy is loaded: whoever calls meanwhile waits for the answer instead of being refused, so
+    start.ps1 can open the window at once."""
+    s = socket.socket(socket.AF_INET6 if ":" in HOST else socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.bind((HOST, PORT))
+        s.listen(256)
+    except OSError as e:
+        print(f"Port {PORT} is taken: is the helper running already? ({e})", file=sys.stderr, flush=True)
+        sys.exit(1)
+    return s
+
+
+_PORT_TAKEN = _take_port() if __name__ == "__main__" else None
 
 LOG_DIR = Path(os.environ.get("CCC_LOG_DIR") or (BACKEND_DIR / "logs"))
 LOG_DIR.mkdir(parents=True, exist_ok=True)
@@ -62,36 +80,53 @@ import references  # noqa: E402
 
 # The AI part needs PyTorch and more (requirements.txt). A computer without a suitable graphics card has only
 # requirements-light.txt: then everything but the AI works, above all saving and opening cards.
-AI_OFF: str | None = None
-try:
-    import torch
-    from ai import hub, imageutil, segment, vram
-    from ai.vram import manager
-except Exception as _e:  # noqa: BLE001  (also a broken install: a card must still be saved)
-    AI_OFF = "The AI part is not installed on this computer. Everything else works."
-    if not (isinstance(_e, ModuleNotFoundError) and _e.name == "torch"):
-        log.exception("the AI part could not be loaded")
+# Loading it takes 5 to 25 s, so it never holds up the page: _load_ai() runs beside it once the page has been handed out, or
+# at the first request that needs it (which waits). Until then torch, segment and the others below are None.
+AI_MISSING = "The AI part is not installed on this computer. Everything else works."
+AI_OFF: str | None = None if importlib.util.find_spec("torch") else AI_MISSING
+AI_LOADED = False
+torch = imageutil = segment = vram = manager = None
+_ai_lock = threading.Lock()
+
+from ai import hub  # noqa: E402  (imports nothing heavy by itself)
+
+
+def _load_ai() -> None:
+    """Loads PyTorch and the AI modules, once; a second caller waits for the first."""
+    global AI_OFF, AI_LOADED, torch, imageutil, segment, vram, manager
+    if AI_OFF or AI_LOADED:
+        return
+    with _ai_lock:
+        if AI_OFF or AI_LOADED:
+            return
+        t0 = time.time()
+        try:
+            import torch as _torch
+            from ai import imageutil as _imageutil, segment as _segment, vram as _vram
+        except Exception as e:  # noqa: BLE001  (also a broken install: a card must still be saved)
+            if not (isinstance(e, ModuleNotFoundError) and e.name == "torch"):
+                log.exception("the AI part could not be loaded")
+            AI_OFF = AI_MISSING
+            return
+        for lib in ("transformers", "diffusers"):
+            try:
+                quiet = importlib.import_module(f"{lib}.utils").logging
+                quiet.set_verbosity_error()
+                quiet.disable_progress_bar()  # "Loading pipeline components" bars would flood console.err.log
+            except Exception:  # noqa: BLE001
+                pass
+        torch, imageutil, segment, vram, manager = _torch, _imageutil, _segment, _vram, _vram.manager
+        if _serving:
+            _ai_begins()
+        AI_LOADED = True
+        log.info("the AI part is loaded (%.1f s)", time.time() - t0)
 
 
 def _need_ai() -> None:
+    _load_ai()
     if AI_OFF:
         raise HTTPException(503, AI_OFF)
 
-
-try:
-    from transformers.utils import logging as hf_logging
-
-    hf_logging.set_verbosity_error()
-    hf_logging.disable_progress_bar()
-except Exception:  # noqa: BLE001
-    pass
-try:
-    from diffusers.utils import logging as df_logging
-
-    df_logging.set_verbosity_error()
-    df_logging.disable_progress_bar()  # "Loading pipeline components" bars would flood console.err.log
-except Exception:  # noqa: BLE001
-    pass
 
 # Windows takes MIME types from the registry, which often lacks (or gets wrong) the web ones: fonts and source
 # maps would be served as text/plain, and some machines map .js to text/plain (module scripts then refuse to
@@ -139,9 +174,9 @@ def _fail(e: Exception):
         raise e
     if isinstance(e, (ValueError, projects.BadName, projects.BadProject)):  # (imageutil.BadImage is a ValueError)
         raise HTTPException(400, str(e))
-    if not AI_OFF and isinstance(e, (hub.ModelMissing, hub.ModelGated, hub.Unavailable)):
+    if isinstance(e, (hub.ModelMissing, hub.ModelGated, hub.Unavailable)):
         raise HTTPException(503, str(e))
-    if not AI_OFF and isinstance(e, torch.cuda.OutOfMemoryError):
+    if AI_LOADED and isinstance(e, torch.cuda.OutOfMemoryError):
         log.error("CUDA OOM: %s", e)
         torch.cuda.empty_cache()
         raise HTTPException(503, "GPU out of memory - close other GPU-heavy apps or try a smaller size")
@@ -154,12 +189,31 @@ def _fail(e: Exception):
 # health
 # ------------------------------------------------------------------------------------------------
 def _gpu_name() -> str | None:
-    if AI_OFF:
+    if not AI_LOADED:
         return None
     try:
         return torch.cuda.get_device_name(0) if torch.cuda.is_available() else None
     except Exception:  # noqa: BLE001
         return None
+
+
+def _models_on_disk() -> dict:
+    """The answer while PyTorch is still on its way: what was downloaded, and that it is warming up."""
+    def there(*keys: str) -> bool:
+        return any(hub.on_disk(k) for k in keys)
+
+    soon = {"loaded": False, "warming": True, "ready": False, "note": "The AI part is getting ready.", "error": None}
+    text = there("gdino", "sam3")
+    fast, quality = there("sdxl_lightning") and there("sdxl_base"), there("flux2_klein")
+    return {
+        "segment": {**soon, "available": there("sam2", "sam2_tiny"), "name": "SAM 2.1", "text": text,
+                    "text_backend": "sam3" if there("sam3") else "gdino" if text else "none"},
+        "matting": {**soon, "available": there("birefnet", "birefnet_lite"), "name": "BiRefNet"},
+        "redraw": {"available": quality, "name": MODELS["flux2_klein"].repo, "note": soon["note"]},
+        "generate": {**soon, "available": fast or quality, "warming": False, "loading": False, "busy": False, "queued": 0, "name": "",
+                     "qualities": {q: {"available": av, "loaded": False, "loading": False, "name": q, "error": None}
+                                   for q, av in (("fast", fast), ("quality", quality))}},
+    }
 
 
 def _health_models() -> dict:
@@ -168,6 +222,8 @@ def _health_models() -> dict:
         return {"segment": {**off, "name": "", "text": False, "text_backend": "none"}, "matting": {**off, "name": ""},
                 "redraw": {"available": False, "name": "", "note": AI_OFF},
                 "generate": {**off, "loading": False, "busy": False, "queued": 0, "name": "", "qualities": {}}}
+    if not AI_LOADED:
+        return _models_on_disk()
     from ai import generate as gen
     from ai import matting
 
@@ -251,11 +307,11 @@ def _health_models() -> dict:
 def health(request: Request):
     return {
         "ok": True,
-        "device": "cuda" if not AI_OFF and torch.cuda.is_available() else "cpu",
+        "device": "cuda" if AI_LOADED and torch.cuda.is_available() else "cpu",
         "ai": AI_OFF is None,
         "gpu": _gpu_name(),
         "models": _health_models(),
-        "vram": None if AI_OFF else manager.stats(),
+        "vram": manager.stats() if manager else None,
         "warmup": dict(WARMUP),
         "uptime_s": round(time.time() - STARTED),
         "version": app.version,
@@ -644,6 +700,7 @@ def spa(full_path: str):
             return FileResponse(p, headers={"Cache-Control": cache})
         if "." in Path(full_path).name:  # missing static file -> real 404, not index.html
             raise HTTPException(404)
+    _page_out.set()
     return FileResponse(root / "index.html", headers={"Cache-Control": "no-cache"})
 
 
@@ -653,9 +710,30 @@ def spa(full_path: str):
 WARMUP = {"segment": False, "matting": False, "done": False, "seconds": None}
 
 
+# The AI part is loaded this long after the page was handed out (loading holds up every answer a little, and the page asks
+# for a lot in its first second), or this long after the start if nobody asks for the page.
+AI_AFTER_PAGE_S = 2.5
+AI_AFTER_START_S = 8.0
+_page_out = threading.Event()
+_serving = False
+
+
+def _ai_begins() -> None:
+    """What the AI part needs once per run of the server."""
+    # Leave room for the desktop + the app's own WebGL canvas (Edge: ~0.4-1.5 GB depending on the card size).
+    vram.cap_process_memory(float(os.environ.get("CCC_VRAM_RESERVE_GB", "1.5")))
+    manager.start_housekeeping()
+    cuda = torch.cuda.is_available()
+    log.info("AI: device=%s gpu=%s", "cuda" if cuda else "cpu", torch.cuda.get_device_name(0) if cuda else None)
+    log.info("models: %s", {k: hub.is_downloaded(k) for k in MODELS})
+
+
 def _warmup() -> None:
-    """Loads SAM 2.1 in the background so the first click on the cutting mat is instant."""
+    """Loads the AI part, then SAM 2.1, in the background so the first click on the cutting mat is instant."""
+    if not AI_OFF and _page_out.wait(AI_AFTER_START_S):
+        time.sleep(AI_AFTER_PAGE_S)
     t0 = time.time()
+    _load_ai()
     if AI_OFF:
         WARMUP.update(segment=True, matting=True, done=True, seconds=0)
         return
@@ -693,16 +771,10 @@ def _warmup() -> None:
 
 
 def _startup() -> None:
+    global _serving
+    _serving = True
     projects.ensure_dirs()
-    # Leave room for the desktop + the app's own WebGL canvas (Edge: ~0.4-1.5 GB depending on the card size).
-    if AI_OFF:
-        log.info("backend on http://%s:%d  without the AI part", HOST, PORT)
-    else:
-        vram.cap_process_memory(float(os.environ.get("CCC_VRAM_RESERVE_GB", "1.5")))
-        manager.start_housekeeping()
-        log.info("backend on http://%s:%d  device=%s gpu=%s", HOST, PORT,
-                 "cuda" if torch.cuda.is_available() else "cpu", _gpu_name())
-        log.info("models: %s", {k: hub.is_downloaded(k) for k in MODELS})
+    log.info("backend on http://%s:%d%s", HOST, PORT, "  without the AI part" if AI_OFF else "")
     if config.HOST_WARNING:
         log.warning(config.HOST_WARNING)
     if config.DIST_WARNING:
@@ -727,4 +799,4 @@ if __name__ == "__main__":
 
     if config.HOST_WARNING:
         print("\n*** " + config.HOST_WARNING + "\n", file=sys.stderr, flush=True)
-    uvicorn.run(app, host=HOST, port=PORT, log_level="warning", access_log=False)
+    uvicorn.Server(uvicorn.Config(app, host=HOST, port=PORT, log_level="warning", access_log=False)).run(sockets=[_PORT_TAKEN])
