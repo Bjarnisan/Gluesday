@@ -152,7 +152,9 @@ if ($Rebuild -or $stale -or -not $built) {
     } catch {
         # (an older build still works; only without one, or when a rebuild was asked for, is this the end)
         if ($Rebuild -or -not (Test-Path $dist)) { Write-Host "$_" -ForegroundColor Red; exit 1 }
-        Write-Host "$_. Starting the version that was built before." -ForegroundColor Yellow
+        # (said plainly: the page that opens is then older than the helper, and may not work with it)
+        $nodeExe = (Get-Command node -ErrorAction SilentlyContinue).Source
+        Write-Host "$_. The app could not be built (Node: $nodeExe). The window shows the page that was built before: it is older than the rest of Gluesday and may not work with it. Start Gluesday once more; if this comes again, delete the folder app\node_modules and start it again." -ForegroundColor Yellow
     }
 }
 # --- 2. python + models --------------------------------------------------------------------------
