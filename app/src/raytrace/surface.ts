@@ -307,7 +307,8 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
       let tP = pTap(p.xy + fract(m.fleck.w * vec2f(3.71, 9.17)) * 53.0, m.coat.w, 1, px); let sP = pSlope(tP);
       // (the slight curl of a photo print, as wide as in the 3D paper mode)
       let wave = pSlope(pTap(p.xy + 31.0, ${TOOTH_CELLS * 18}.0, 1, px)) * m.extra.w * 0.3;
-      nc = normalize(nOut - vec3f(sP * m.coat.z + q.crumple + wave, 0.0));
+      // (a glossy print is stiffer than the mesh it is made of: what it mirrors follows its curl, not every small bend)
+      nc = normalize(select(nOut, mix(nOut, vec3f(0.0, 0.0, 1.0), 0.7 * step(0.8, nOut.z)), m.extra.w > 0.0) - vec3f(sP * m.coat.z + q.crumple + wave, 0.0));
       s.ac = sqrt(m.coat.y * m.coat.y + m.coat.z * m.coat.z * pRest(tP, sP));
     }/*!*/
 /*?chips*/    if (m.extra.x > 0.0) {
@@ -385,7 +386,11 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
   s.w = sharp; s.wc = sharpness(s.ac);
   // (a photo print is not optically flat: its reflection of the window is broad and soft)
   if (m.extra.w > 0.0) { s.ac = max(s.ac, /*PRINT_HAZE*/ 0.02); }
-  s.n = ns; s.nd = nd; s.ng = side; s.nc = nc; s.a = max(0.02, alpha); s.ac = max(0.02, s.ac); s.k = coatK;
+  // a finger mark on a glossy print (materials.ts printCoat): only the shine shows it, weaker and wider along the ridges
+  if (b == 0u && m.extra.w > 0.0 && m.extra.x < 0.0) {
+    let q = (uv - 0.22 - 0.56 * fract(m.fleck.w * vec2f(5.3, 11.9))) / vec2f(0.13, 0.17); let d = length(q);
+    if (d < 1.0) { let mark = -m.extra.x * (1.0 - smoothstep(0.55, 1.0, d)) * (0.6 + 0.4 * sin(34.0 * length(q + vec2f(0.12, -0.2)))); coatK *= 1.0 - 0.6 * mark; s.ac = mix(s.ac, 0.2, mark); }
+  }  s.n = ns; s.nd = nd; s.ng = side; s.nc = nc; s.a = max(0.02, alpha); s.ac = max(0.02, s.ac); s.k = coatK;
   let lr = max(s.R.x, max(s.R.y, s.R.z)); let lt = max(s.T.x, max(s.T.y, s.T.z));
   let cosv = clamp(dot(wo, ns), 0.0, 1.0);
   let Fv = s.m * schlick(s.F0, cosv); let Fc = coatK * schlick(vec3f(s.fc), cosv).x;

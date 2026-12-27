@@ -3091,6 +3091,17 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: Same paper type at Daycare vs Master: visible formation, flatness and colour differences.
 - Evidence: Wired 22 Dec through `applyMaterials` (SKL-46): thickness, wrinkle and curl, ageing, show-through and evenness follow skill inside the chosen paper type. Missing: coating and gloss evenness, specks, squareness of stock edges.
 
+**PAP-NEW-1 · A print on glossy photo paper reads as one in a photo** — *Partly met* (not yet judged) · user (task, 26 Dec)
+
+- In a photo the clear coat mirrors softly: one weak, soft-edged window or lamp shape that moves with the camera, hardly any from straight above; black on the print lifts a little where light catches. The sheet takes no creases or dents of its own (unless Wrinkles is turned up). At Daycare and Kindergarten a finger mark now and then, seen in the shine only; a better maker's print lies flatter.
+- Check: the card with the cat on glossy and on printer paper, photographed From above, On the table and Close up, by day and by lamp.
+- Evidence: `raytrace/matter/gleam.ts` printGleam, `raytrace/materials.ts` printCoat; test `build/__tests__/printBorder.test.ts`. Photos and Ray traced only: saved pictures, Standard and 3D paper show no new shine. Not seen in a picture yet: the finger mark, and any shine by lamp. Real prints looked at: five photos, by eye.
+
+**PAP-NEW-2 · White border on a print** — *Met* (not yet judged) · user (task, 26 Dec)
+
+- A picture piece on photo paper has a White border slider (0 to 6 mm, off at first). The border belongs to the rectangle of the print, so a piece cut to another shape keeps only what the cut leaves of it.
+- Evidence: `build/printBorder.ts`; tests `build/__tests__/printBorder.test.ts`, `project/__tests__/zip.test.ts`. A card saved before has no border.
+
 **PAP-45 · Print quality depends on skill** — *Partly met* · user
 
 - Print quality depends on skill.

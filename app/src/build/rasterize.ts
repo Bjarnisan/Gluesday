@@ -17,6 +17,7 @@
  */
 import { CREASE_UP } from '../snowflake/geometry';
 import type { BuiltPiece, CutResult, PieceSource, Ring } from './types';
+import { framedPrint } from './printBorder';
 import type { GlueTypeId, PaperType, PieceLook, Vec2 } from '../model/types';
 import { getInkBleed, getPaperType } from '../model/papers';
 import { sheetAlbedo, sheetRelief } from '../papermill/maps';
@@ -881,7 +882,9 @@ export function drawFillBase(src: PieceSource, paper: PaperType, w: number, h: n
       ctx.fillRect(0, 0, w, h);
     } else if (f.kind === 'image') {
       ctx.imageSmoothingQuality = 'high';
+      if (f.frame) framedPrint(ctx, f.frame, ox, oy, w, h, whiteFor(paper));
       ctx.drawImage(f.image, f.sx, f.sy, f.sw, f.sh, f.dx - ox, f.dy - oy, f.dw, f.dh);
+      if (f.frame) ctx.restore();
     } else {
       ctx.save();
       ctx.translate(-ox, -oy);

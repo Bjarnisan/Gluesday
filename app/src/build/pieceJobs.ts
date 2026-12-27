@@ -159,7 +159,7 @@ function toWire(src: PieceSource, pool: PieceWorkerPool): { wire: WireSource; ne
   if (f.kind === 'image') {
     const r = imageResource(pool, f.image);
     needs.push(r);
-    fill = { kind: 'image', imageId: r.id, sx: f.sx, sy: f.sy, sw: f.sw, sh: f.sh, dx: f.dx, dy: f.dy, dw: f.dw, dh: f.dh };
+    fill = { kind: 'image', imageId: r.id, sx: f.sx, sy: f.sy, sw: f.sw, sh: f.sh, dx: f.dx, dy: f.dy, dw: f.dw, dh: f.dh, ...(f.frame ? { frame: f.frame } : {}) };
   } else if (f.kind === 'printed') fill = { kind: 'base', paperColor: f.paperColor };
   else fill = { kind: 'color', color: f.color };
   // image-layer masks are resampled in the worker unless the main thread already has the pixels

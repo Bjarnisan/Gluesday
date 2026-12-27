@@ -33,11 +33,14 @@ export type Ring = Vec2[];
 
 export type FillSpec =
   /** A picture printed on the paper; drawn with ctx.drawImage(image, sx,sy,sw,sh, dx,dy,dw,dh) in mask px. */
-  | { kind: 'image'; image: CanvasImageSource; sx: number; sy: number; sw: number; sh: number; dx: number; dy: number; dw: number; dh: number }
+  | { kind: 'image'; image: CanvasImageSource; sx: number; sy: number; sw: number; sh: number; dx: number; dy: number; dw: number; dh: number; frame?: PrintFrame }
   /** Unprinted coloured paper. */
   | { kind: 'color'; color: RGB }
   /** Paper with something printed on it, drawn procedurally (ransom-note letters, newspaper text...). */
   | { kind: 'printed'; paperColor: RGB; draw: (ctx: OffscreenCanvasRenderingContext2D, width: number, height: number) => void };
+
+/** A print with a white border (build/printBorder.ts): the print's rectangle is (0, 0) to (w, h) in mask px, the border bx wide at the sides and by above and below. */
+export interface PrintFrame { w: number; h: number; bx: number; by: number }
 
 /** Something to be cut out, before cutting. */
 export interface PieceSource {

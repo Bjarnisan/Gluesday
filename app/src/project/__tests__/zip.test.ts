@@ -88,6 +88,16 @@ describe('optional layer fields in files (cutScale, photoAdjust, grainAngle)', (
     expect(gs.grainAngle).toBeCloseTo(-1.2, 12);
   });
 
+  it('keeps the white border of a print, and a card saved before has none', () => {
+    const p = sampleProject();
+    const img = p.layers.find((l) => l.kind === 'image')!;
+    expect('printBorderMm' in pack(p).project.layers.find((l) => l.id === img.id)!).toBe(false);
+    Object.assign(img, { printBorderMm: 3.5 });
+    expect(pack(p).project.layers.find((l) => l.id === img.id)).toMatchObject({ printBorderMm: 3.5 });
+    Object.assign(img, { printBorderMm: -1 });
+    expect('printBorderMm' in pack(p).project.layers.find((l) => l.id === img.id)!).toBe(false);
+  });
+
   it('drops or clamps bad values and leaves absent fields absent', () => {
     const p = sampleProject();
     const img = p.layers.find((l) => l.kind === 'image')!;

@@ -21,6 +21,7 @@ import { PIECES } from '../craftbox/goldBreak';
 import { MOST_HOLES } from '../craftbox/pins';
 import { normalizeMoveTag } from '../mech/tag';
 import { normalizeAdjust } from '../color/adjust';
+import { printBorderMm } from '../build/printBorder';
 import { wrapGrainAngle } from '../model/grain';
 import { canBeSticker, normalizeSticker } from '../model/sticker';
 import { normalizeAdvent } from '../model/advent';
@@ -420,6 +421,11 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     const q = normalizePinches(l.pinches);
     if (q) l.pinches = q;
     else delete l.pinches;
+  }
+  if (l.printBorderMm !== undefined) {
+    const mm = layer.kind === 'image' ? printBorderMm(l.printBorderMm) : undefined;
+    if (mm !== undefined) l.printBorderMm = mm;
+    else delete l.printBorderMm;
   }
   if (l.photoAdjust !== undefined) {
     const n = layer.kind === 'image' && isObj(l.photoAdjust) ? normalizeAdjust(l.photoAdjust as PhotoAdjust) : undefined;

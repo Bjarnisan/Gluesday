@@ -9,6 +9,7 @@ import { getInkBleed } from '../model/papers';
 import { hashSeed } from '../util/random';
 import { hash01 } from '../render/util';
 import { grainAngleFor } from '../model/grain';
+import { printFrame } from './printBorder';
 
 /** Largest piece dimension we rasterise (build px). The builder lowers buildScale to respect it. */
 export const MAX_IMAGE_BUILD_DIM = 3200;
@@ -78,7 +79,7 @@ export async function imageSources(layer: ImageLayer, ctx: SourceContext): Promi
       originX: -w / 2,
       originY: -h / 2,
       // Draw the WHOLE source image so the margin outside the crop shows real photo content.
-      fill: { kind: 'image', image: bmp, sx: 0, sy: 0, sw: bmp.width, sh: bmp.height, dx: -crop.x * k, dy: -crop.y * k, dw: bmp.width * k, dh: bmp.height * k },
+      fill: { kind: 'image', image: bmp, sx: 0, sy: 0, sw: bmp.width, sh: bmp.height, dx: -crop.x * k, dy: -crop.y * k, dw: bmp.width * k, dh: bmp.height * k, ...printFrame(layer, ctx, w, h) },
       look: ctx.look,
       elevationMm: 0,
       // the cut path (and glue / lift) follow the cut seed: "re-cut" gives a new outline

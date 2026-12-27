@@ -12,6 +12,8 @@ var<private> gleam: vec3f;
 var<private> gleamRoof: f32;
 /** Glossy paper and stickers: never quite even, so what they mirror is drawn wide, sideways most. */
 var<private> gleamWave: bool;
+/** A glossy photo print (its clear coat mirrors the room as one soft, weak shape). */
+var<private> gleamPrint: bool;
 // (radiance; a white card shows about 0.7)
 const GLEAM_WINDOW = 4.5;
 const GLEAM_CEILING = 0.42;
@@ -19,8 +21,30 @@ const GLEAM_LAMP = 6.0;
 const GLEAM_STREAK = 7.0;     // times what the flame gives a white card
 const GLEAM_HEARTH = 4.0;
 const GLEAM_ROOF = 1700.0;    // mm from the table to the ceiling
+/**
+ * The one window a glossy print shows: on the far side of the table, so a camera at the chair finds it and one straight above does not.
+ * Its edges are soft and it has two panes: a mirrored window is known by its shape, and one with hard edges lay on the picture like
+ * plastic film. Round it a faint glow of the whole far wall, so that black on a print is never pure black. (A print's coat in a
+ * photo mirrors 1 to 2 % at these angles: 2.2 here lifts black to a dark grey, and hardly shows on light parts.)
+ */
+fn printGleam(d: vec3f) -> vec3f {
+  let Lt = scn.lights[0];
+  var tint = vec3f(0.96, 1.0, 1.05); var much = 1.0;
+  if (Lt.p1 != 1.0) {   // (by night: the lamp's own colour on the wall, weaker)
+    let c = scn.lights[0].rad; tint = c / max(max(c.x, max(c.y, c.z)), 1e-3); much = 0.6;
+  }
+  let W = vec3f(-0.10, -0.60, 0.79); let ex = normalize(cross(vec3f(0.0, 0.0, 1.0), W)); let ey = cross(W, ex);
+  let ahead = dot(d, W); if (ahead <= 0.5) { return vec3f(0.0); }
+  let q = vec2f(dot(d, ex), dot(d, ey)) / ahead;
+  // (half as wide as high, the upper part a little brighter)
+  let box = (1.0 - smoothstep(0.09, 0.19, abs(q.x))) * (1.0 - smoothstep(0.16, 0.30, abs(q.y)));
+  let bar = 1.0 - 0.45 * (1.0 - smoothstep(0.004, 0.026, abs(q.x + 0.012)));
+  let wall = 0.1 * smoothstep(0.55, 0.95, ahead);
+  return tint * much * (2.2 * box * bar * (1.0 + 1.2 * q.y) + wall);
+}
 fn gleamL(o: vec3f, d: vec3f) -> vec3f {
   if (gleam.x + gleam.y + gleam.z <= 0.0 || P.lightCount == 0u || d.z <= 0.0) { return vec3f(0.0); }
+  if (gleamPrint) { return printGleam(d); }
   let Lt = scn.lights[0]; var L = vec3f(0.0);
   if (Lt.p1 == 1.0) {   // (by day: photo/light.ts SHAPE)
     let a = -normalize(Lt.dir.xy); let x = dot(d.xy, a); let y = dot(d.xy, vec2f(-a.y, a.x));   // x: towards the window
