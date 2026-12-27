@@ -174,7 +174,20 @@ describe('after it is asked', () => {
     return s;
   };
 
-  it('goes away by itself when the card is deleted, or the helper does not answer (then it is asked next time)', async () => {
+  it('stays, without date and picture, while the helper is slow or has no list', async () => {
+    let s = await asked();
+    mocks.list.mockReturnValue(new Promise(() => {}));
+    void s.checkLastCard();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(s.ask()).toMatchObject({ card: SAVED, picture: null });
+    s = await asked();
+    mocks.list.mockResolvedValue({ available: true, projects: [], error: 'Backend error 500' });
+    await s.checkLastCard();
+    expect(s.ask()).toMatchObject({ card: SAVED, picture: null });
+    expect(kept.has('gluesday.lastCard')).toBe(true);
+  });
+
+  it('goes away by itself when the card is deleted, or the helper does not run (then it is asked next time)', async () => {
     let s = await asked();
     mocks.list.mockResolvedValue({ available: false, projects: [], error: 'off' });
     await s.checkLastCard();

@@ -104,7 +104,7 @@ export async function askAboutLastCard(): Promise<void> {
 export async function checkLastCard(): Promise<void> {
   const card = useLastCard.getState().ask?.card;
   if (card?.kind !== 'saved') return;
-  const { projects, error } = await listBackendProjectsDetailed();
+  const { available, projects, error } = await listBackendProjectsDetailed(); // (waits as long as a slow helper needs)
   const { ask } = useLastCard.getState();
   if (!ask || ask.card.kind !== 'saved') return;
   const found = projects.find((p) => sameName(p.name, card.name));
@@ -112,7 +112,8 @@ export async function checkLastCard(): Promise<void> {
     useLastCard.setState({ ask: { ...ask, card: { ...ask.card, at: found.updatedAt }, picture: projectThumbnailUrl(found.name, found.updatedAt) } });
     return;
   }
-  if (error === undefined) forgetCard(card.name);
+  if (available && error !== undefined) return; // the helper runs but has no list: nothing is known to be wrong with the card
+  if (available) forgetCard(card.name);
   // (pressed already: then opening it says what is wrong)
   if (!ask.opening) end(false);
 }
