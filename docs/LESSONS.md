@@ -330,6 +330,10 @@ scratches and fingerprints, still finer fibres. More dirt looks like a filter; c
 - **Things drawn by lot (names, seeds) must be fixed before two runs are compared** (27 Dec). Two cards with hot glue and glitter differed only because of that; with the lot fixed, every run was equal.
 - Compare times only with the graphics card free: the same view took 21 s and 171 s.
 - After every merge that touches drawing: how long after a zoom the sharp picture comes, released and new in turn, at least six runs each (`tests/zoom/glide.mjs`). One question to the graphics card for each piece (`isTexture`) cost 15 to 20 ms a picture on a fast computer, and no other test noticed (26 Dec).
+- **Right after a change the graphics card itself can give another picture** (27 Dec; certain that it does, cause unknown). A picture was moved at 140 % and the card drawn twice from start to end, with the same orders and the same numbers: 3473 values differed, by up to 5 steps. The next 40 drawings were all equal. The version without the change under test did the same. So compare with both of those drawings, and look at the old version before blaming the new one.
+- **A test that waits a fixed time may photograph the state before** (27 Dec, seen on two cards, certain). It waited 1.6 s for the exact picture, which had not been drawn yet, and so reported a fault of 6 dots that was not there. Wait for the thing itself, and fail when it never comes.
+- **A time over its limit on a busy computer says nothing** (27 Dec, certain). The same view took 317 ms with others at work and 185 to 192 ms alone. Run old and new in turn, with the graphics card free, before looking for a cause.
+- **Time the whole movement, not only its first step** (27 Dec, certain). One change made the first picture of a drag quicker and every later one slower, 12 ms to 29 ms. The number that was being watched had improved.
 1. **Real photos only.** Mark every picture as real or made by a computer. Redrawn pictures are not real either.
 2. **Same size, same angle, the card alone on black.** First at normal size, then close up.
 3. **Several real ones.** One real sheet is an example, not a rule. Say how many were used.
@@ -384,6 +388,7 @@ the relatives in the same round.
 - **An image generator does what the picture shows, not what the words say.** "Remove every person" took too many, and a blurred hole gave fog; painting what must go in one loud colour worked at once. A gap in the shape of a person is filled with a person when another one sits beside it, so take them all out together (26 Dec).
 - **Before making something faster, look at what it loads and why.** Half of a minute's wait was a part whose answer is always the same. And whatever starts earlier now runs beside something else: try it from a fresh start several times, not once (26 Dec: the first run was fine, the second broke).
 - **A page that stands still for seconds is most often preparing a shader at the moment it is first needed.** Two stops of 3 to 8 seconds had that cause (3D paper opening, glue on a crowded card). Prepare it beside the page as soon as the card shows that it will be needed. And look at a strip of pictures of the opening as well as the timings: a crumpled card that came up flat and changed shape after two seconds showed in no number (27 Dec).
+- **An explanation that fits is not yet the cause.** A difference of up to 6 dots was put down to layers that were kept instead of drawn again, and the drawing was changed for it. Counting the drawings then showed that the test had looked before the exact picture was made, and the change came out again. Count first, then explain (27 Dec, certain).
 
 ### 5.3 From a note to a fix
 
