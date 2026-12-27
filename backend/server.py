@@ -80,7 +80,7 @@ import references  # noqa: E402
 
 # The AI part needs PyTorch and more (requirements.txt). A computer without a suitable graphics card has only
 # requirements-light.txt: then everything but the AI works, above all saving and opening cards.
-# Loading it takes 5 to 25 s, so it never holds up the page: _load_ai() runs beside it once the page has been handed out, or
+# Loading it takes 5 to 25 s, so it never holds up the page: _load_ai() runs once the page has drawn its card (_warmup), or
 # at the first request that needs it (which waits). Until then torch, segment and the others below are None.
 AI_MISSING = "The AI part is not installed on this computer. Everything else works."
 AI_OFF: str | None = None if importlib.util.find_spec("torch") else AI_MISSING
@@ -122,10 +122,43 @@ def _load_ai() -> None:
         log.info("the AI part is loaded (%.1f s)", time.time() - t0)
 
 
-def _need_ai() -> None:
-    _load_ai()
-    if AI_OFF:
-        raise HTTPException(503, AI_OFF)
+def _need_ai():
+    """For every request that needs the AI part: it goes before the warm-up, at full speed."""
+    global _ai_requests
+    with _use_lock:
+        _ai_requests += 1
+        _step_back(False)
+    _begin_ai.set()
+    try:
+        _load_ai()
+        if AI_OFF:
+            raise HTTPException(503, AI_OFF)
+        yield
+    finally:
+        with _use_lock:
+            _ai_requests -= 1
+
+
+_begin_ai = threading.Event()  # the card is drawn, or somebody asked for the AI
+_use_lock = threading.Lock()
+_ai_requests = 0               # AI requests that are being answered
+_usual_class = 0
+
+
+def _step_back(yes: bool) -> None:
+    """Lets every other program go first (the browser that is preparing the picture), or takes the helper's own place again.
+    The whole process: PyTorch's threads do not take over the priority of the one that calls them."""
+    global _usual_class
+    if sys.platform != "win32":
+        return
+    import ctypes
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.GetCurrentProcess.restype = ctypes.c_void_p
+    k.GetPriorityClass.argtypes, k.SetPriorityClass.argtypes = [ctypes.c_void_p], [ctypes.c_void_p, ctypes.c_uint32]
+    me = k.GetCurrentProcess()
+    _usual_class = _usual_class or k.GetPriorityClass(me)
+    if _usual_class:
+        k.SetPriorityClass(me, 0x4000 if yes else _usual_class)  # BELOW_NORMAL_PRIORITY_CLASS
 
 
 # Windows takes MIME types from the registry, which often lacks (or gets wrong) the web ones: fonts and source
@@ -319,6 +352,13 @@ def health(request: Request):
         # pid, reason, crash_log_tail}, else null. The crash.log tail only for the app itself (not another site)
         "previous_crash": applog.previous_crash_for(request),
     }
+
+
+@app.post("/api/drawn")
+def drawn():
+    """The page says that its first picture of the card is on screen: the AI part may now get ready."""
+    _begin_ai.set()
+    return {"ok": True}
 
 
 @app.post("/api/models/unload", dependencies=[Depends(_need_ai)])
@@ -710,10 +750,12 @@ def spa(full_path: str):
 WARMUP = {"segment": False, "matting": False, "done": False, "seconds": None}
 
 
-# The AI part is loaded this long after the page was handed out (loading holds up every answer a little, and the page asks
-# for a lot in its first second), or this long after the start if nobody asks for the page.
-AI_AFTER_PAGE_S = 2.5
+# The AI part gets ready when the page has drawn its card (POST /api/drawn): before that the two would fight for the processor,
+# and the card would be seen seconds later. It begins without that word this long after the page was handed out, or this long
+# after the start if nobody asks for the page.
+AI_AT_LAST_S = 45.0
 AI_AFTER_START_S = 8.0
+AI_LETS_PASS_S = 30.0  # the longest that a step of the warm-up waits for AI requests to be done
 _page_out = threading.Event()
 _serving = False
 
@@ -728,21 +770,50 @@ def _ai_begins() -> None:
     log.info("models: %s", {k: hub.is_downloaded(k) for k in MODELS})
 
 
+def _wait_for_the_card() -> None:
+    until, page = time.monotonic() + AI_AFTER_START_S, False
+    while not _begin_ai.wait(0.1) and time.monotonic() < until:
+        if not page and _page_out.is_set():
+            until, page = time.monotonic() + AI_AT_LAST_S, True
+
+
+def _next_step() -> None:
+    """Before each step of the warm-up: whoever asked for the AI goes first."""
+    until = time.monotonic() + AI_LETS_PASS_S
+    while _ai_requests and time.monotonic() < until:
+        time.sleep(0.05)
+    with _use_lock:
+        if not _ai_requests:
+            _step_back(True)
+
+
 def _warmup() -> None:
     """Loads the AI part, then SAM 2.1, in the background so the first click on the cutting mat is instant."""
-    if not AI_OFF and _page_out.wait(AI_AFTER_START_S):
-        time.sleep(AI_AFTER_PAGE_S)
+    if not AI_OFF:
+        _wait_for_the_card()
+    try:
+        _warm_all()
+    finally:
+        with _use_lock:
+            _step_back(False)
+
+
+def _warm_all() -> None:
     t0 = time.time()
+    if not AI_OFF:
+        _next_step()
     _load_ai()
     if AI_OFF:
         WARMUP.update(segment=True, matting=True, done=True, seconds=0)
         return
     try:
+        _next_step()
         if hub.is_downloaded(hub.pick("sam2")):
             with vram.interactive():  # same stream as real requests -> its cuBLAS/cuDNN handles get created now
                 manager.ensure_gpu(segment.sam2, 0.2)
                 segment.warmup()
         WARMUP["segment"] = True
+        _next_step()
         pre = os.environ.get("CCC_PRELOAD", "matting")
         if ("matting" in pre or "all" in pre) and hub.is_downloaded(hub.pick("birefnet")):
             from PIL import Image
@@ -752,6 +823,7 @@ def _warmup() -> None:
             with vram.interactive():
                 matting.matte(Image.new("RGB", (640, 480), (200, 40, 40)))
         WARMUP["matting"] = True
+        _next_step()
         # optional: load generators into RAM ahead of time (first generation then skips the disk load)
         from ai import generate as gen
 

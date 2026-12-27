@@ -46,6 +46,35 @@ heavy = [m for m in ('torch', 'transformers', 'diffusers') if m in sys.modules]
 print(json.dumps({'heavy': heavy, 'h': h, 'off': bool(server.AI_OFF), 'loaded': server.AI_LOADED}))
 """ % BACKEND
 
+# when the AI part begins to get ready, with stand-ins for the loading and short waits; and the priority it runs at
+turns = """
+import sys; sys.path.insert(0, r'%s')
+import ctypes, json, threading, time, server
+server.AI_OFF = None
+server.AI_AFTER_START_S, server.AI_AT_LAST_S, server.AI_LETS_PASS_S = 1.0, 3.0, 5.0
+k = ctypes.windll.kernel32 if sys.platform == 'win32' else None
+def level():
+    return k.GetPriorityClass(ctypes.c_void_p(-1)) if k else 0
+usual, out = level(), {}
+def run(name, *acts):
+    server._page_out.clear(); server._begin_ai.clear()
+    t0, began = time.time(), []
+    server._load_ai = lambda: None
+    server._warm_all = lambda: (server._next_step(), began.append((round(time.time() - t0, 2), level())))
+    t = threading.Thread(target=server._warmup); t.start()
+    for act in acts:
+        time.sleep(0.3); act()
+    t.join(20)
+    out[name] = [*began[0], level()]
+run('nobody')
+run('page only', server._page_out.set)
+run('drawn', server._page_out.set, server.drawn)
+def ask():
+    g = server._need_ai(); next(g); out['asked at'] = level(); time.sleep(1); g.close()
+run('asked', server._page_out.set, ask)
+print(json.dumps({'usual': usual, 'low': 0x4000 if k else 0, **out}))
+""" % BACKEND
+
 with tempfile.TemporaryDirectory(prefix="gluesday-start-test-", ignore_cleanup_errors=True) as tmp:
     dist = Path(tmp) / "dist"
     (dist / "assets").mkdir(parents=True)  # (without it the helper does not take the folder for a built app)
@@ -64,6 +93,17 @@ with tempfile.TemporaryDirectory(prefix="gluesday-start-test-", ignore_cleanup_e
             h = got["h"]
             check("health says so: warming up, not done, no graphics card named",
                   h["ai"] and h["models"]["segment"]["warming"] and not h["warmup"]["done"] and h["gpu"] is None and h["vram"] is None)
+
+    r = subprocess.run([sys.executable, "-B", "-c", turns], env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
+    got = json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 else None
+    check("the warm-up runs with stand-ins", got is not None, r.stderr[-300:])
+    if got:
+        low, usual = got["low"], got["usual"]
+        check("no page: it begins by itself", 0.9 < got["nobody"][0] < 2, str(got["nobody"]))
+        check("a page that never says it has drawn: it begins at last", 3 < got["page only"][0] < 5, str(got["page only"]))
+        check("a page that has drawn: at once", 0.5 < got["drawn"][0] < 1, str(got["drawn"]))
+        check("it lets other programs go first, and takes its place again after", all(got[n][1] == low and got[n][2] == usual for n in ("nobody", "page only", "drawn")))
+        check("an AI request before that is answered first, at full speed", got["asked at"] == usual and 1.5 < got["asked"][0] < 2.5, str(got["asked"]))
 
     base = f"http://127.0.0.1:{port}"
     cmd = [sys.executable, "-B", str(BACKEND / "server.py")]
