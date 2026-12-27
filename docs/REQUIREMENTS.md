@@ -12216,7 +12216,7 @@ Carried by: UI-124.
 - A search tree with four children a node, stored in half the memory a ray used to fetch, that passes by all paper looking away from the ray at once; and chance numbers in five steps instead of up to 32. Nothing is left out: same samples, same bounces, same size.
 - Source: "Can you also work on ray tracing speed for the ARM version?"; nothing is given up in the picture for speed.
 - Check: old and new in turns on kept scenes, the graphics card to itself, medians of 5: 24 to 33 % less time for a white card, the example and a card full of glue and glitter, flat and tilted. Photos: no change on the development PC (white card and example within 1.3 %, median of 5).
-- Evidence: every number of the picture is the same for the white card and the example, live and as photos. On the card with glue and glitter 18 numbers of 2 million differ (live, flat): the old search now and then missed a face, because its boxes had no room for rounding. With its boxes 0.001 mm wider both ways meet the same faces. `raytrace/__tests__/wide.test.ts` holds the tree against testing every face.
+- Evidence: every number of the picture is the same for the white card and the example, live and as photos. On the card with glue and glitter 18 numbers of 2 million differ (live, flat): the old search now and then missed a face, because its boxes had no room for rounding. With its boxes 0.001 mm wider the two agree to 5e-7 (white paper is about 1), and that card's photos by day and by lamp to 3e-8. `raytrace/__tests__/wide.test.ts` holds the tree against testing every face.
 
 **NFR-NEW-2 · A ray's search always ends** — *Met* · deduced
 
