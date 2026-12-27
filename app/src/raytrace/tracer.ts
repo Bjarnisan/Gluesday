@@ -757,7 +757,7 @@ export class RayTracer {
     // (Windows and the browser need a moment before there is a graphics card again)
     for (let k = 0; !t; k++) {
       try {
-        t = await RayTracer.create(this.quality, this.needs);
+        t = await RayTracer.create(this.quality, this.needs, this.way);
       } catch (e) {
         if (k >= 5 || signal?.aborted) throw e;
         await new Promise((r) => setTimeout(r, 1000));
