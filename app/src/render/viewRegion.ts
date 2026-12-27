@@ -281,6 +281,43 @@ export function glideScale(S: number): number {
   return Math.pow(2, Math.ceil(Math.log2(S) * n - 1e-9) / n);
 }
 
+/** Where a glide of the zoom will end (ui/viewport/viewActions.ts glideLanding): known from the notch of the wheel on. */
+export interface Landing {
+  zoom: number;
+  panX: number;
+  panY: number;
+}
+
+/** While the zoom glides a picture may be shown up to one glide step too large or too small (gate G14); `q` below 1: the budget holds no more than that share of S. */
+export function glideShows(have: number, S: number, q = 1): boolean {
+  return have >= S * Math.min(q, 1 / GLIDE_STEP) * (1 - 1e-12) && have <= S * GLIDE_STEP * (1 + 1e-12);
+}
+
+/**
+ * The scale to draw at when the picture there is no longer serves: that of the landing, or as near to it as can be shown now. Drawn for
+ * the landing it is the finished picture: one notch of the wheel (10.5 %, a little more than a glide step) is drawn once.
+ */
+export function landingScale(S: number, landing: number): number {
+  return Math.min(S * GLIDE_STEP, Math.max(S / GLIDE_STEP, landing));
+}
+
+/**
+ * The view of the glide `from` -> `to` that sees the most of the card before a picture of scale `have` has to go: zooming in that is the
+ * view now, zooming out the last one that can still show it (a zoom about a point: the pan runs with the zoom).
+ */
+export function widestView(from: Landing, to: Landing, have: number, dpr: number): Landing {
+  if (to.zoom >= from.zoom) return from;
+  const zoom = Math.max(to.zoom, have / GLIDE_STEP / dpr);
+  if (zoom >= from.zoom) return from;
+  const t = (zoom - from.zoom) / (to.zoom - from.zoom);
+  return { zoom, panX: from.panX + (to.panX - from.panX) * t, panY: from.panY + (to.panY - from.panY) * t };
+}
+
+/** The scale the whole card is drawn at below S = 1 (Renderer.render rounds it up to a quarter octave). */
+export function wholeScale(S: number): number {
+  return Math.max(0.05, Math.min(1, S * 1.25));
+}
+
 /**
  * What the Engine asks for:
  *   exact          settled view: S itself (the picture is 1:1 NEAREST)

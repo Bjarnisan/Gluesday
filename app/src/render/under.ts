@@ -38,6 +38,8 @@ export const UNDER_LINGER_MS = 2500;
  */
 export const underRoom = (gb = (globalThis as { navigator?: { deviceMemory?: number } }).navigator?.deviceMemory): number => (gb !== undefined && gb <= 4 ? 196 : 480) * 1024 * 1024;
 export const UNDER_MAX_BYTES = underRoom();
+/** All targets together at rest (gate G10): what is only kept in case it is wanted again goes back where they hold more. */
+export const AT_REST_MAX_BYTES = 150 * 1024 * 1024;
 /** ... but a picture as small as this is always kept: a torn card's own textures alone can be near the limit. */
 export const UNDER_SMALL_BYTES = 16 * 1024 * 1024;
 

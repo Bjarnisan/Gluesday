@@ -12350,6 +12350,13 @@ Carried by: UI-124.
 - `docs/SPEED_CPU.md`: each main action timed in the real program, what a person waits for, and a yes or no on Rust (WebAssembly) per part. No full rewrite; no Rust for cutting or tearing; the hot glue flow is the one part worth trying.
 - Weak: one busy desktop, 1 to 3 runs each; the ARM computer not measured; the gain from WebAssembly is an estimate, nothing was built in it.
 
+**NFR-172 - Looking at the card does not draw it again and again** - *Partly met* (owner: "I want you to really think creatively on how we can massively improve performance. What tricks can we use. It needs to be smooth and quick to work on the card") - stated
+
+- One notch of the wheel draws the card once (was 4 to 6 times), five notches 3 times (was 12). The finished picture is there about 0.22 s after the notch (was about 0.55 s). The picture at rest is the same.
+- Three faults: the lens glow was worked out from the whole card again at every zoom step with the same result; the steps were smaller than one notch; the zoom crept on for a tenth of a second with nothing to see.
+- Weak: a fast graphics card only; the owner's ARM computer was not measured with it. A pinch does not say where it will end and still draws in steps.
+- Test: `tests/zoom/counts.mjs` (gate G23), `ui/viewport/__tests__/glideLanding.test.ts`, `wheelZoom.test.ts`, `render/__tests__/viewRegion.test.ts`.
+
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.
