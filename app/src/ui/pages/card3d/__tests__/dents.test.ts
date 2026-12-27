@@ -116,13 +116,15 @@ describe('a crease on a folded card', () => {
 
   it('new hot glue throws its 3D paper shadow on a card that lies, not on a page that stands', async () => {
     const p = card('side', false), { widthPx: w, heightPx: h } = p.canvas, g = createGlueLayer(p);
+    g.id = 'hot';
+    g.seed = 11 * 977; // (one that leaves a thread too)
     g.glue = 'hot-glue';
     g.laid = { v: 1, skill: 0.5, over: 1, meet: 1, foot: 1, shade: 1 };
     g.strokes = [{ points: [[w * 0.2, h * 0.8], [w * 0.8, h * 0.82]], widthMm: 4 }];
     p.layers.push(g);
     let { book } = await folded(p, 'side');
-    // (shut, the front lies uppermost; standing, it is upright)
-    const marked = (stand: number): boolean[] => poseBook(book, { theta: stand ? Math.PI / 2 : 0.02, lag: 0, stand, flip: 0 }, `glue${stand}`).scene.solids.filter((s) => isGlueMesh(s.mesh)).map((s) => isGlueMesh(s.mesh) && !!s.mesh.shade);
+    // (shut, the front lies uppermost; standing, it is upright; a thread of glue as thin as a hair throws none)
+    const marked = (stand: number): boolean[] => poseBook(book, { theta: stand ? Math.PI / 2 : 0.02, lag: 0, stand, flip: 0 }, `glue${stand}`).scene.solids.filter((s) => isGlueMesh(s.mesh) && !s.id.endsWith('-hair')).map((s) => isGlueMesh(s.mesh) && !!s.mesh.shade);
     // (the mark comes with the slow shape of the glue, which a busy computer has ready later: the card is made again until it is there)
     for (let i = 0; i < 40 && !marked(0).some((v) => v); i++) {
       await new Promise((r) => setTimeout(r, 500));

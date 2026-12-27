@@ -158,6 +158,8 @@ export interface PaperParams {
   clearFilm?: boolean;
   /** Never stored: from drawV 5. The pencil line round the template is drawn where the shape was, into the print (cut/templateLine.ts). */
   template?: true;
+  /** Never stored: from drawV 6. The piece is shaded with the grain it is cut with (build/oneGrain.ts). */
+  oneGrain?: true;
   /** Build-time only (never saved), with clearFilm: the skill of whoever rubbed the sticker down (its die cut is always top skill). */
   filmSkill?: number;
   /**
@@ -246,7 +248,7 @@ export interface LayerBase {
   /** Version mark of how a piece is made and drawn: set on pieces made from now on; absent = as in 1.0.0 (look.cut.v, look.glue.v). */
   /** Version mark of how a piece was handled (photo and 3D paper): a knocked corner now and then, and in 3D paper the bends a photo gives. Absent = neither. 1: corners drawn by the 3D views only (three/scene3d/corners.ts). 2: worn corners in every view (build/cornerPiece.ts). */
   handV?: 1 | 2;
-  drawV?: 2 | 3 | 4 | 5;
+  drawV?: 2 | 3 | 4 | 5 | 6;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;
   kind: LayerKind;
@@ -530,6 +532,8 @@ export interface GlitterLayer extends LayerBase {
    * drawn now; the deposit itself stays in card mm until a pour or blow bakes it. Absent = glitter that follows nothing.
    */
   follow?: { glue: ID[]; m: [number, number, number, number, number, number] };
+  /** 2: the brighter metal of glitter poured since 26 Dec 2026 (glitter/render/look.ts). Absent = drawn as it was saved. */
+  metal?: 2;
   /** 'gd' + 16 hex of the deposit's content hash (asset 'assets/<id>.glitter'); null = nothing poured yet. */
   depositId: ID | null;
   /** The recipe, at most 200 actions. */

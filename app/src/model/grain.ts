@@ -1,3 +1,4 @@
+import { hashSeed, Rng } from '../util/random';
 import type { PaperTypeId } from './types';
 
 /**
@@ -87,6 +88,16 @@ export function roughnessExponentAt(paper: PaperTypeId | string | undefined, ang
   if (!d || !Number.isFinite(angleToGrain)) return base;
   const s = Math.sin(angleToGrain);
   return base + d * s * s;
+}
+
+/**
+ * The grain of the sheet a piece is cut from, from the sheet's seed (PieceSource.paperSeed, else .seed): along one side of the
+ * sheet (a portrait or a landscape print), a few degrees off. The cut takes it (cut/index.ts), and from drawV 5 the piece is
+ * shaded with it too (build/oneGrain.ts).
+ */
+export function seedGrainAngle(seed: number): number {
+  const r = new Rng(hashSeed(seed >>> 0, 'grain'));
+  return (r.chance(0.5) ? 0 : Math.PI / 2) + r.range(-0.06, 0.06);
 }
 
 /** Wraps a grain angle (a line, no direction) to (-pi/2, pi/2]. */

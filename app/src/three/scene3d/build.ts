@@ -47,6 +47,7 @@ import { finish } from '../../util/steps';
 import type { SheetFolds } from '../../sheet/folds';
 import type { CreaseEdge } from '../../crumple/edge';
 import { creaseHeights, type CreaseHeights } from '../../crumple/heights';
+import { paintSwell, type PaintSwell } from '../../spill/paintRelief';
 import { bendRadiusMm, clearOf, drapeSteps, GAP_MM, makeGrid, runOut, sampleGrid, smoothed, soften, stamp, supportUnder, type Grid } from './heightfield';
 import { glueSolids, hotGlueNear, isSolidGlue, raiseGround, type GlueSite } from './glue';
 import { isGlueMesh, type GlueMesh } from './glueMesh';
@@ -411,6 +412,8 @@ export interface SceneOptions {
   photo?: PhotoShape;
   /** The card itself dead flat: for whoever bends it afterwards (the folded card, the pop-up). */
   flat?: boolean;
+  /** The waves of the wet paint to show, when they are not the card's newest (spill/paintRelief.ts CalmSwell). */
+  swell?: PaintSwell | null;
   /** ... that is a page with a crease or pucker on either side of its board (ui/pages/card3d/dents.ts): `near` in page mm, y up. */
   dented?: { key: string; near(x: number, y: number): boolean };
 }
@@ -433,6 +436,8 @@ export class SceneBuilder {
   /** The folds of a crumpled card in a final picture, and its height with them at world x, y. */
   private folds: { sharp(x: number, y: number): boolean; z(x: number, y: number): number } | null = null;
   private cardMm = 0;
+  /** The waves of wet brush paint (spill/paintRelief.ts). */
+  private swell: PaintSwell | null = null;
   /** Strips of tape still to come (photo): what they go over is held down. */
   private strips: Strip[] = [];
   /** The card's own bend as a part of every mesh key; '' = flat. */
@@ -519,7 +524,10 @@ export class SceneBuilder {
     this.dented = opts.flat ? opts.dented : undefined;
     this.painted = this.dented ? cardPinches(project) : this.marks;
     this.lies = sheet?.key ?? '';
-    const flat = lies?.z ?? (sheet ? this.bendOf(sheet) : () => 0), lain = kept ? (x: number, y: number) => flat(x, y) + kept.slow!(x, y) : flat;
+    const bent0 = lies?.z ?? (sheet ? this.bendOf(sheet) : () => 0);
+    // (thin paper under wet brush paint waves: the card's own waves are part of its shape, a piece's come on top in layDown)
+    const swell = (this.swell = opts.flat ? null : opts.swell !== undefined ? opts.swell : paintSwell(project)), own0 = swell?.card;
+    const flat = own0 ? (x: number, y: number) => bent0(x, y) + own0(x, -y) : bent0, lain = kept ? (x: number, y: number) => flat(x, y) + kept.slow!(x, y) : flat;
     // (a wrinkled card's corners stand up a little; everything on it goes with them)
     const wrinkled = !crease && !opts.flat ? this.cardFolds(project, W, H, 0) : undefined, lift = wrinkled && cornerLift(wrinkled, W, H);
     const lies0 = kept ? (x: number, y: number) => lain(x, y) + kept.z(x, y) : crease ? (x: number, y: number) => flat(x, y) + crease.at(x, -y) : flat;
@@ -527,6 +535,7 @@ export class SceneBuilder {
     const bow = dents ? (x: number, y: number) => slow(x, y) + dents.z(x, -y) : slow;
     this.lies += wrinkled ? `|lift ${wrinkled.slope.toFixed(4)} ${wrinkled.at.join()}` : '';
     this.lies += dents ? `|pinched ${hashSeed(JSON.stringify(project.pinches))}` : '';
+    this.lies += own0 ? `|${swell!.key}` : '';
     this.cardMm = cardThick;
     this.folds = folds && { sharp: (x, y) => folds.sharp(x, -y), z: bow };
     const rim = (this.rim = rimOf(project)), room = 2 + Math.ceil((beyondCard(project)?.px ?? 0) / ppm);
@@ -649,11 +658,11 @@ export class SceneBuilder {
           const under = placed.filter((p) => p.x0 < box.x1 && box.x0 < p.x1 && p.y0 < box.y1 && box.y0 < p.y1).map((p) => p.version);
           const raise = spec.kind === 'paper' ? rl.elevationMm + (piece?.elevationMm ?? 0) : 0;
           const hairs = piece && (piece.look.cut.tool === 'torn' || spec.ripped) && spec.kind === 'paper' && !photo && fringeOf(piece.paper.id) ? edgeFibresStrength(project.finish) : 0;
-          const key = [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, project.id, cardPaper.stiffness, W, H, this.lies, ...under, ...(hairs ? [`hairs ${hairs}`] : []), ...(crease ? [crease.key, crease.creased(rl.layer)] : []), ...(photo ? [photo.key, ...(piece ? this.strips.map((s) => s.key) : [])] : []), ...special, ...(spec.out ? ['out'] : []), ...(this.dented ? [this.dented.key] : [])].join('|');
+          const key = [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, project.id, cardPaper.stiffness, W, H, this.lies, ...under, ...(hairs ? [`hairs ${hairs}`] : []), ...(crease ? [crease.key, crease.creased(rl.layer)] : []), ...(photo ? [photo.key, ...(piece ? this.strips.map((s) => s.key) : [])] : []), ...special, ...(spec.out ? ['out'] : []), ...(this.dented ? [this.dented.key] : []), ...(swell?.on(rl.layer.id) ? [swell.key] : [])].join('|');
           used.add(spec.id);
           let hit = this.meshes.get(spec.id);
           if (!hit || hit.key !== key) {
-            const made = yield* this.layDown(spec, raise, ground, box, !!crease?.creased(rl.layer), hairs);
+            const made = yield* this.layDown(spec, raise, ground, box, !!crease?.creased(rl.layer), hairs, spec.decal ? null : swell?.on(rl.layer.id));
             // (cut out with a flame: every side of it is char, or the core would show as a pale line all round)
             // (and a hole's sides are char, not the colour of the sheet's core)
             const hole = made && piece?.byFire ? byHole(piece, F) : null, whole = !photo && !!piece?.look.cut.eaten;
@@ -988,7 +997,7 @@ export class SceneBuilder {
     return false;
   }
 
-  private *layDown(spec: SheetSpec, raise: number, ground: Grid, box: { x0: number; y0: number; x1: number; y1: number }, creased = false, hairs = 0): Generator<void, { mesh: Mesh3D; top: Grid; pads: Solid3D['mesh'] | null } | null> {
+  private *layDown(spec: SheetSpec, raise: number, ground: Grid, box: { x0: number; y0: number; x1: number; y1: number }, creased = false, hairs = 0, swelling: ((x: number, y: number) => number) | null = null): Generator<void, { mesh: Mesh3D; top: Grid; pads: Solid3D['mesh'] | null } | null> {
     const tri = yield* this.triFor(spec);
     if (!tri) return null;
     yield* this.pause();
@@ -1067,6 +1076,8 @@ export class SceneBuilder {
       yield* this.inParts(this.photo!.asPaper(rise, flat, paper));
       if (bent) for (let i = 0; i < bent.length; i++) b.z[i] = rise.z[i] + bent[i];
     }
+    // (wet paint on this sheet: its waves come on top of whatever else lifts it, a corner that stands up stays up)
+    if (swelling) for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) b.z[j * b.w + i] += swelling(b.x0 + i * b.cell, -(b.y0 + j * b.cell));
     if (spec.handled && !raised && !this.crease) for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) {
       const [u, v] = toSheet(F, b.x0 + i * b.cell, b.y0 + j * b.cell);
       b.z[j * b.w + i] += spec.handled(u, v) * (spec.piece ? looseUnder(this.strips, b.x0 + i * b.cell, b.y0 + j * b.cell) : 1);

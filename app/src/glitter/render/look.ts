@@ -29,9 +29,19 @@ export const GLITTER_SHEEN: Readonly<Record<string, Sheen>> = {
 };
 const FALLBACK = GLITTER_SHEEN.gold;
 
+/**
+ * The metals that differ for glitter made since GlitterLayer.metal 2. Gold is yellower (real gold mirrors red, green and blue
+ * about 1 : 0.76 : 0.33 in linear light); with the old colour its dimmer flakes read as brown.
+ */
+const NEW_SHEEN: Readonly<Record<string, Sheen>> = {
+  gold: { glint: '#ffc446', body: '#c68a24' },
+  silver: { glint: '#f4f6fa', body: '#a6aab2' },
+};
+
 /** The sheen of an ink id (an unknown id reads as gold, never as an error). */
-export function sheenOf(ink: string): Sheen {
-  return GLITTER_SHEEN[ink] ?? FALLBACK;
+export function sheenOf(ink: string, metal?: 2): Sheen {
+  const own = GLITTER_SHEEN[ink] ? ink : 'gold';
+  return (metal === 2 ? NEW_SHEEN[own] : undefined) ?? GLITTER_SHEEN[own] ?? FALLBACK;
 }
 
 /** [r, g, b] in 0..1 of a #rrggbb colour. */

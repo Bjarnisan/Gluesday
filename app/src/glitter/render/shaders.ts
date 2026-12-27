@@ -59,6 +59,7 @@ uniform float u_salt;      // per layer ink, an integer
 uniform float u_chunk;     // 0 fine .. 1 chunky
 uniform float u_flat;      // 1 = Render view off
 uniform float u_opacity;
+uniform float u_new;     // 1 = the brighter metal of glitter made since 26 Dec 2026 (model: GlitterLayer.metal)
 uniform float u_holo;      // 1 = holographic ink: the flake colour is a rainbow that follows the view angle
 uniform sampler2D u_char;  // the card's burn marks (burn/charTex.ts): R = how brown
 uniform vec4 u_charRect;   // x0, y0, width, height in canvas px; width 0 = none
@@ -138,18 +139,23 @@ vec3 flakeLit(vec3 nb, vec3 nf, vec3 V, vec4 k, vec2 lc) {
   vec3 spark = (gc * gc * gc * gl + vec3(0.18, 0.16, 0.14) * gl * gl * gl * gl) * u_Lcol * u_int;
   float spread = u_flat > 0.5 ? 0.6 + 0.5 * k.y : 0.24 + 0.85 * k.y * k.y + 1.8 * k.y * k.y * k.y * k.y * k.y * k.y;      // brightness of the flake against the room
   vec3 lit = u_flat > 0.5 ? diffuseL(vec3(0.0, 0.0, 1.0)) * 0.9 : diffuseL(nb) * 0.55 + roomL(reflect(-V, nb)) * 0.9;
+  if (u_new > 0.5 && u_holo < 0.5) {
+    // foil mirrors the whole bright room: most flakes are light, about one in eight turns to something dark
+    spread = u_flat > 0.5 ? 0.9 + 0.6 * k.y : 0.5 + 1.2 * k.y * k.y + 1.8 * k.y * k.y * k.y * k.y * k.y * k.y;
+    if (k.y < 0.12) spread = 0.22;
+  }
   if (u_holo > 0.5) spread = 0.2 + 0.95 * spread;
   vec3 c = body * spread * sh * lit;
   c /= max(1.0, max(c.r, max(c.g, c.b)));                               // a bright flake keeps its colour instead of clipping towards white
   c += spark * (u_flat > 0.5 ? 1.2 : 2.4) + fire;
   // the odd flake sits at just the angle that throws the lamp (or the window) straight at the eye: a white-hot spot, about
   // one in 28, brighter and whiter than anything its neighbours do, with a little warmth or cool of the ink left in it
-  float hot = step(0.93, fract(q.x * 47.3 + q.z * 29.1 + k.z * 7.7));
+  float hot = step(0.93 - 0.02 * u_new, fract(q.x * 47.3 + q.z * 29.1 + k.z * 7.7));
   float hotK = hot * (0.45 + 0.55 * am) * (0.6 + 0.4 * q.w);
   // about half of them burn in the ink's own colour; the others have the white on one side of the flake and the colour on
   // the other (a flat white hexagon reads as paper)
   float core = ss(-0.5, 0.7, dot(lc, q.zx * 2.0 - 1.0));
-  float pale = step(0.78, fract(q.y * 13.7 + k.x * 5.1));
+  float pale = step(0.78 - 0.28 * u_new, fract(q.y * 13.7 + k.x * 5.1));
   vec3 flash = mix(gc * (1.5 + 0.5 * q.y) + 0.02, vec3(1.0, 0.98, 0.94), pale * (0.1 + 0.75 * core));
   return mix(c, flash, clamp(hotK, 0.0, 1.0));
 }
@@ -231,12 +237,16 @@ void main() {
     if (best < 0.0 && shd < 0.004 && gap < 0.004 && ucov < 0.004 && star < 0.004) discard;
     k = fract(bh.wxyz * vec4(37.7, 91.1, 53.3, 29.9) + bh.yzwx * vec4(7.3, 13.1, 3.7, 17.3));
   } else {
-    // slots smaller than a pixel: the presence channel (G) is mip-mapped, so one lookup is the density under the pixel
+    // slots smaller than a pixel: the presence channel (G) is mip-mapped, so one lookup is the density under the pixel.
+    // An empty slot inside a bed is covered by its neighbours' flakes close up: from afar too (a lone flake stays itself)
+    if (spx > 0.5 && q.x > 0.0 && q.y > 0.0 && q.x < dm.x && q.y < dm.y) dens = max(dens, ss(0.4, 0.75, textureLod(u_lat, q / dm, 1.0).g));
     if (dens <= 0.004) discard;
     cov = dens * 0.6;
-    gap = 0.85 * ss(0.35, 0.7, dens);   // sub-pixel flakes: a density, nothing to see an edge on
+    gap = 0.985 * ss(0.35, 0.7, dens);  // sub-pixel flakes: a density, nothing to see an edge on; a full bed hides its paper as it does close up
     uint hh = g_uh(g_cu(floor(v_mm * u_tpmm) + u_salt));
     k = vec4(float(hh & 255u), float((hh >> 8) & 255u), float((hh >> 16) & 255u), float(hh >> 24)) * (1.0 / 255.0);
+    // the very bright glints that have arms close up are single bright pixels from afar
+    star = step(fract(k.x * 57.1 + k.w * 23.9), (0.006 + 0.009 * u_new) * dens) * (1.0 - u_flat);
   }
   vec3 nf = flakeNormal(sv, k);
   vec3 nb = stat ? vec3(0.0, 0.0, 1.0) : nf;     // the statistical path averages the body over many flat flakes
@@ -245,11 +255,11 @@ void main() {
   // on edge: the thin side of the foil, either catching the lamp along its whole length or nearly black
   if (edgeOn > 0.0) cF = edgeOn > 0.6 ? mix(u_glint * (0.6 + 0.8 * edgeOn), vec3(1.0), (0.05 + 0.35 * ss(0.7, 0.0, abs(lc.x))) * u_chunk) * u_Lcol : u_body * (0.1 + 0.6 * edgeOn);
   vec3 dl = diffuseL(vec3(0.0, 0.0, 1.0));
-  vec3 cG = u_body * dl * (stat ? 0.26 : 0.07);
+  vec3 cG = u_body * dl * (stat ? mix(0.26, 0.41, u_new) : mix(0.07, 0.11, u_new));
   if (ucov > 0.0) {
     vec3 uc = flakeTone(u_body, under.yxw, 1.0);
     if (u_holo > 0.5) uc = mix(uc, spectrum(under.w + dot(u_L + V, vec3(under.x - 0.5, under.y - 0.5, 0.0)) * 1.9) * 0.8, 0.45);
-    cG = mix(cG, satur(uc, 1.2) * dl * (0.075 + 0.75 * under.w * under.w * under.w), ucov);
+    cG = mix(cG, satur(uc, 1.2) * dl * (mix(0.075, 0.16, u_new) + mix(0.75, 1.0, u_new) * under.w * under.w * under.w), ucov);
   }
   float gA = max(gap, ucov) * (1.0 - cov);
   float sA = 0.5 * shd * (1.0 - cov) * (1.0 - gA);   // the shadow darkens what is below; it adds no colour
@@ -259,7 +269,7 @@ void main() {
   vec4 col = vec4(toSrgb((cF * cov + cG * gA) / max(cA, 1e-3)) * cA, A);
   // the glint over whatever is there: nearly white, the ink's colour left in it
   float sg = clamp(star * 1.1, 0.0, 1.0);
-  col = mix(col, vec4(mix(vec3(1.0, 0.98, 0.93), toSrgb(u_glint / max(max(u_glint.r, u_glint.g), max(u_glint.b, 1e-3))), 0.9 - 0.45 * u_chunk), 1.0), sg);
+  col = mix(col, vec4(mix(vec3(1.0, 0.98, 0.93), toSrgb(u_glint / max(max(u_glint.r, u_glint.g), max(u_glint.b, 1e-3))), 0.9 - 0.45 * u_chunk - (stat ? 0.55 * u_new : 0.0)), 1.0), sg);
   if (u_charRect.z > 0.0) {
     // glitter stays where it was stuck, blackened where the card burnt under it
     float burnt = ss(0.3, 0.9, textureLod(u_char, (v_mm * u_pxPerMm - u_charRect.xy) / u_charRect.zw, 0.0).r);

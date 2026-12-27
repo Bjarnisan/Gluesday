@@ -18,6 +18,8 @@ export interface StoredStroke {
   s: number;
   /** How the line is made (MarkStroke.edge). Absent = as it was. */
   e?: 2 | 3;
+  /** 1: brush paint that wets its sheet, so that thin paper waves (spill/paintRelief.ts). Absent = painted before that: it stays flat. */
+  wave?: 1;
   /**
    * The pieces the stroke crossed, topmost first: their layer, the matrix from the drawing's local px to theirs when it
    * was drawn, and their outline then (flat x, y in tenths of a mm, drawing local). Absent = only on the card.
@@ -38,7 +40,7 @@ export function packStroke(tool: MarkTool, color: string, widthMm: number, point
     lx = ix;
     ly = iy;
   });
-  return { t: tool, c: color, w: Math.round(widthMm * 10), p, ...(f.length ? { f } : {}), k: Math.round(skill * 100), s: seed, e: 3 };
+  return { t: tool, c: color, w: Math.round(widthMm * 10), p, ...(f.length ? { f } : {}), k: Math.round(skill * 100), s: seed, e: 3, ...(tool === 'poster' ? { wave: 1 as const } : {}) };
 }
 
 export function unpackStroke(s: StoredStroke): MarkStroke {
