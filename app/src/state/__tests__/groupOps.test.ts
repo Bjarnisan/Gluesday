@@ -818,11 +818,15 @@ describe('layerOps entry points', () => {
     // a locked group does not move at all: the same line as a drag, flip and turn (amendment G3)
     expect(status()).toBe('“G” is locked — unlock it to move it');
     st().select(['a', 'b']);
+    nudgeSelection(5, 0); // (stuck down: the first press only says what it will cost)
+    expect(st().project.layers[0].transform.x).toBe(x0);
+    expect(status()).toBe('1 locked piece stayed');
     nudgeSelection(5, 0);
     expect(st().project.layers[0].transform.x).toBe(x0 + 5);
     expect(st().project.layers[1].transform.x).toBe(x0);
-    expect(status()).toBe('1 locked piece stayed');
     open(['a', 'b'], { layers: { a: { locked: true } } });
+    st().updateProject((d) => void (d.editMode = 'dry-fit'), { noHistory: true });
+    st().setUi({ status: 'Ready' });
     st().select(['a', 'b']);
     nudgeSelection(5, 0);
     expect(status()).toBe('Ready');

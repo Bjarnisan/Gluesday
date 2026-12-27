@@ -279,6 +279,8 @@ describe('moving a taped piece', () => {
     st().setProject(p);
     const t = lay(strip(p, 80, 60));
     st().select([a[0].id, t.id]);
+    nudgeSelection(10 * px, 0); // (stuck down: the first press only says what it will cost)
+    expect([xMm(a[0].id), xMm(t.id)]).toEqual([60, 80]);
     nudgeSelection(10 * px, 0);
     expect([xMm(a[0].id), xMm(t.id)]).toEqual([70, 90]);
     expect((at(t.id) as TapeLayer).holds?.ids).toEqual([a[0].id]);
