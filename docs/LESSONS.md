@@ -330,6 +330,8 @@ scratches and fingerprints, still finer fibres. More dirt looks like a filter; c
 - **Things drawn by lot (names, seeds) must be fixed before two runs are compared** (27 Dec). Two cards with hot glue and glitter differed only because of that; with the lot fixed, every run was equal.
 - Compare times only with the graphics card free: the same view took 21 s and 171 s.
 - After every merge that touches drawing: how long after a zoom the sharp picture comes, released and new in turn, at least six runs each (`tests/zoom/glide.mjs`). One question to the graphics card for each piece (`isTexture`) cost 15 to 20 ms a picture on a fast computer, and no other test noticed (26 Dec).
+- **Give each way its own fresh browser profile, and take turns with the order** (27 Dec). Starts that shared one profile made a cure look like 0.04 s instead of 9 s: the shaders were already kept from the start before it. With fresh profiles the cure did nothing.
+- **Time a start through the same address and window a person uses** (27 Dec). `?view=full` in the address of a test switched the kept frame off, and it looked as if it never worked on that computer.
 1. **Real photos only.** Mark every picture as real or made by a computer. Redrawn pictures are not real either.
 2. **Same size, same angle, the card alone on black.** First at normal size, then close up.
 3. **Several real ones.** One real sheet is an example, not a rule. Say how many were used.
