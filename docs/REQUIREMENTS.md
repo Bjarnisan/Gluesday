@@ -12332,3 +12332,17 @@ Carried by: UI-124.
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.
 - Weak: opening still takes about 20 s, and dragging a piece shows about 3 frames a second.
 - Test: `build/__tests__/sameBits.test.ts`.
+
+## Rows from team/next-feels-instant, 27 Dec (numbers to be given)
+
+**NFR-NEW-1 - Undo and redo show a state that was just there without making its pieces again** - *Met* (owner: "It needs to be smooth and quick to work on the card") - deduced
+
+- The last few builds of each piece are kept (at most 6 a piece, 256 MB together). A change to only what lies on a piece after the cut (burn, spill, holes, creases) can reuse the kept cut (at most 2 a piece, 128 MB together). Same bits.
+- Measured on a shared desktop, one run each: ten undos on the demo card 2.7 s before and 0.8 s after, one undo 131 to 66 ms; undo and redo start no build at all. A slowed processor (4 times): 3.8 to 2.4 s, 1.6 to 0.3 s.
+- Weak: the reused cut gave no measurable gain in the whole time of a poke. Memory use in the real program not measured. No ARM computer.
+- Test: `build/__tests__/pastBuilds.test.ts`, `build/__tests__/keptCut.test.ts`.
+
+**NFR-NEW-2 - How long the hand waits is known for each ordinary action** - *Met* - stated (plan)
+
+- `app/tests/perf/actions.mjs`: about twenty actions on an ordinary and a crowded card, time to first change, time until right, longest stop of the page.
+- Weak: one run on a busy computer swings by up to 2 times; use `--reps`.
