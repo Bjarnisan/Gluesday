@@ -67,7 +67,8 @@ Standing order (owner, 26 Dec about 23:45, going to bed): "keep picking up backl
 | `team/next-narrow` | Running since 27 Dec: (1) making a stuck piece bigger or smaller by hand leaves its mark like a move does; (2) in a narrow window (half a screen, under about 900 px) the card is hardly seen, and at 390 px not at all: the panel must fold away |
 | `team/next-stall` | Running since 27 Dec: the 2 second stop when 3D paper opens right after the start (NFR-096) |
 | `team/next-photo-paper` | Running since 26 Dec: a photo printed on glossy photo paper that shines like a real print, and perhaps a white border |
-| `exp/wild-3` | Films done 27 Dec: a shaker card (window with glitter and sequins behind film) and melted wax crayons. Shown as two yes/no questions on the review page; not merged before a yes. If yes: compare with real ones first; shaker needs a window tool, a choice of filling and a faster heap; melt needs runs round any outline, crayons that slump |
+| `exp/wild-3` | Dropped. The owner said "No" to both on the review page, 27 Dec 03:53: a shaker card (window with glitter and sequins behind film) and melted wax crayons. Never merged |
+| `team/next-tape-real` | Running since 27 Dec: clear tape, masking tape, washi and duct tape in photos against real ones, then letters cut from magazines and newspapers |
 | `team/next-corners` | Done 26 Dec, in main (643ebd5f), on the review page: now and then a corner of a new piece is bent up or crushed, the same one in every view (CUT-211). Left: crushed corners are small and can read as a ragged bite; sizes from few real examples; raised pieces keep the old soft lift. Owner, 26 Dec evening: good. The same evening also good: very best photo, crease from edge to edge, piece put back, home prints, tinsel, glue shadow, films of the hands, photo colours round 3 |
 | `team/next-best-photo` | Done 26 Dec, in main (306d3ad2), on the review page: Very best is 8000 dots along the long side through a lens as sharp as its dots, taken in parts, about 7 minutes here; a click on the finished photo shows it dot for dot (RND-186). Clear close up, small seen whole. Left: the cut side of thick sheets is too clean; dried white glue looks milky; white watercolour paper a little like plaster |
 | `team/next-put-back` | Done 26 Dec, in main (50f27051), on the review page: in For keeps a piece put back shows its damage (DOC-177, DOC-178); dropped on its old place it is laid back to fit, anywhere else "as it lies there" (owner, 22 Dec). Left: undo of a delete is an exact undo (DOC-106); no sight of the mending itself |
@@ -181,10 +182,10 @@ In order: what makes the finished card look more real, then faults, then ease of
 
 - The 33 GB image model (Z-Image-Turbo): off. Owner said: do not do it now; never start that download.
 - Photos of the owner's own paper (plain paper with a ruler): "Not now". Do not ask again.
-- Never merged: `exp/anything` (answer "No"; its leaf scan is share-alike), `exp/wide-tear`, `team/recreate` (traced from real photos, never push either), `team/ray-photo-black` (a trial).
+- Never merged: `exp/wild-3` (both ideas answered "No"), `exp/anything` (answer "No"; its leaf scan is share-alike), `exp/wide-tear`, `team/recreate` (traced from real photos, never push either), `team/ray-photo-black` (a trial).
 - Pieces that lie over each other in a ring (a new tool). Asked on the review page, owner, 25 Dec 20:33: "Not now, make the cards look more real first". Do not ask again.
 - The creases in foil stay. The owner could choose "Yes, but smoother" and chose "Yes, use the new foil".
-- "No" from the owner: blow on the card, scratch a hidden message, shake the card, walk inside the card, the card folds itself, a card you can plant.
+- "No" from the owner: blow on the card, scratch a hidden message, shake the card, walk inside the card, the card folds itself, a card you can plant, a shaker card (window with glitter and sequins), melted wax crayons (both 27 Dec).
 - "As it is now" (bending) and "As they are today" (pins by day). Envelope as a link: "No, only the file".
 
 ## Finished lately (25 Dec)
