@@ -10,6 +10,7 @@ import {
   newSessionId,
   parseSessionMap,
   pruneSessions,
+  withGoodbyes,
   type SessionMap,
   type SessionRecord,
 } from '../session';
@@ -109,6 +110,22 @@ describe('assessPrevious with Web Locks (liveIds)', () => {
     const a = assessPrevious(map(s(ME), s('s-young', { startedAt: NOW - STARTUP_GRACE_MS + 500, lastBeat: NOW - 100 })), NOW, ME, { liveIds: new Set([ME]) });
     expect(a.crash).toBeNull();
     expect(a.alive).toEqual(['s-young']);
+  });
+});
+
+describe('windows that close at the same moment', () => {
+  it('one put the map back in which the other was still running: its own goodbye counts, so no crash is reported', () => {
+    const m = map(s(ME), s('s-a'), s('s-b', { state: 'closed' }));
+    expect(assessPrevious(m, NOW, ME, { liveIds: new Set([ME]) }).crash?.session.id).toBe('s-a');
+    const a = assessPrevious(withGoodbyes(m, new Map([['s-a', NOW - 500], ['s-gone', NOW]])), NOW, ME, { liveIds: new Set([ME]) });
+    expect(a.crash).toBeNull();
+    expect(a.sessions['s-a']).toMatchObject({ state: 'closed', lastBeat: NOW - 500 });
+    expect(a.sessions['s-gone']).toBeUndefined();
+  });
+
+  it('a window that showed its crash screen and was then closed is still a crash', () => {
+    const m = withGoodbyes(map(s(ME), s('s-c', { state: 'crashed', crashedAt: NOW - 5000 })), new Map([['s-c', NOW]]));
+    expect(assessPrevious(m, NOW, ME, { liveIds: new Set([ME]) }).crash?.session.id).toBe('s-c');
   });
 });
 

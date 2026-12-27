@@ -250,6 +250,7 @@ brief lists; many files name their owning role in an `OWNER:` note.
 | Desk and hand motion | `app/src/desk/**` (scraps beside the card), `app/src/motion/handMotion.ts` |
 | How a plain sheet lies | `app/src/sheet/**`, `app/src/render/sheetDraw.ts` (section 7.1) |
 | Crumpling the card | `app/src/crumple/**`, `app/src/render/creaseDraw.ts` (section 4) |
+| The question about the last card at the start | `app/src/project/lastCard.ts` (what is remembered), `lastCardQuestion.ts` (when it is asked; `diag/startup.ts` calls it), `app/src/ui/viewport/LastCardQuestion.tsx` |
 | Rendering | `app/src/render/`: `Renderer.ts`, `light.ts`, `environment.ts`, `environmentDefs.ts`, `imperfections.ts`, `resources.ts`, `frameLru.ts`, `glkit.ts`, `contracts.ts`, `util.ts`, `shaders/*`, `capture/*` |
 | Projects | `app/src/project/`: `io.ts`, `zip.ts`, `autosave.ts`, `idb.ts`, `lifecycle.ts`, `styleSwitch.ts`, `styleFollow.ts`, `moodboard.ts`, `photos.ts`, `history/*` |
 | Diagnostics | `app/src/diag/*` (logic), `app/src/ui/diag/*` (crash screen, notes, log viewer, error boundaries) |

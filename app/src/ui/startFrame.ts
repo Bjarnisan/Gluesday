@@ -11,7 +11,7 @@ import { aiSummary } from './menus/menuStore';
 
 export const FRAME_KEY = 'gluesday.frame';
 /** What changes from start to start without changing the frame. The same list as in public/frame.js. */
-const SKIP = /^gluesday\.(sessions$|log\.|frame$|aliveNext$|catLast$|backendCrashAck$)/;
+const SKIP = /^gluesday\.(sessions(\.|$)|log\.|frame$|aliveNext$|catLast$|lastCard$|backendCrashAck$)/;
 /** Much larger than any frame so far (0.12 million characters), and well within what a browser gives a page (5 million). */
 const MOST_CHARS = 900_000;
 /** The letters' files, as text: about 25,000 characters each. */
