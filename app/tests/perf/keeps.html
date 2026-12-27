@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Does this browser keep a compiled shader?</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; margin: 24px; max-width: 760px; }
+  table { border-collapse: collapse; } td, th { border: 1px solid #999; padding: 4px 12px; text-align: right; } td:first-child, th:first-child { text-align: left; }
+</style>
+<h1>Does this browser keep a compiled shader?</h1>
+<p>Open this page from any plain file server on this computer, wait until its title says "done" (about a minute), close <b>every</b> window of the
+browser, and open it again. Three starts are enough. A way that keeps shows a small number from the second start on.</p>
+<p id="gpu"></p>
+<table id="t"></table>
+<p id="s">working…</p>
+<button id="new">New shaders</button>
+<pre id="json"></pre>
+<script>
+// One file, nothing else needed. Seven shaders of the same weight, each always asked for in its own way, one after the other.
+// "par": the extension KHR_parallel_shader_compile is on. Every start adds a row, kept in this browser's own storage only.
+//   ?ways=1,5    only these    ?close    closes the window when done (works in an app window)
+const WAYS = [
+  { name: '1 no par, status read at once' },
+  { name: '2 no par, status read 6 s later', late: 6000 },
+  { name: '3 par, status read at once', par: true },
+  { name: '4 par, status read 6 s later', par: true, late: 6000 },
+  { name: '5 par, asked every 3 ms (Gluesday)', par: true, ask: true },
+  { name: '6 par, first asked after 6 s', par: true, ask: true, late: 6000 },
+  { name: '7 no par, at once, 12 small ones', many: 12 },
+];
+const KEY = 'keeps7', wait = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (id) => document.getElementById(id), query = new URLSearchParams(location.search);
+const only = query.get('ways')?.split(',').map(Number);
+let seen; try { seen = JSON.parse(localStorage.getItem(KEY)); } catch { /* none */ }
+seen ??= { seed: Math.floor(Math.random() * 9000), rows: [] };
+$('new').onclick = () => { localStorage.removeItem(KEY); location.reload(); };
+const VS = '#version 300 es\nin vec2 a;out vec2 v;void main(){v=a;gl_Position=vec4(a*2.-1.,0,1);}';
+const heavy = (n, parts) => `#version 300 es
+precision highp float;in vec2 v;out vec4 o;uniform sampler2D t;uniform float u[4];
+float h(vec2 p){p=fract(p*vec2(${(123.34 + n).toFixed(4)},456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+void main(){vec3 c=vec3(0);
+${Array.from({ length: parts }, (_, k) => `{float s=0.;for(int i=0;i<6;i++){s+=n(v*${(k + 1.5).toFixed(1)}*float(i+1)+u[${k % 4}])*texture(t,v*${(k * 0.1 + 0.5).toFixed(2)}+s).r;if(s>${(k % 5) + 1}.)s=sin(s+c.x);}c+=vec3(s,s*s,cos(s*${k + 1}.));}`).join('\n')}
+o=vec4(c,1);}`;
+/** ms until the programs are ready, the wait of a late way not counted in. */
+async function run(way, i) {
+  const gl = document.createElement('canvas').getContext('webgl2'), ext = way.par ? gl.getExtension('KHR_parallel_shader_compile') : null;
+  if (way.par && !ext) return 'no extension';
+  const from = (k) => heavy(seen.seed + i / 10 + k / 1000, way.many ? 6 : 60);
+  const t = performance.now(), all = Array.from({ length: way.many ?? 1 }, (_, k) => {
+    const g = gl.createProgram();
+    for (const [kind, s] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, from(k)]]) { const h = gl.createShader(kind); gl.shaderSource(h, s); gl.compileShader(h); gl.attachShader(g, h); }
+    gl.linkProgram(g);
+    return g;
+  });
+  const asked = performance.now() - t;
+  if (way.late) await wait(way.late);
+  const r = performance.now();
+  while (way.ask && !all.every((g) => gl.getProgramParameter(g, ext.COMPLETION_STATUS_KHR))) await wait(3);
+  if (!all.every((g) => gl.getProgramParameter(g, gl.LINK_STATUS))) return 'failed';
+  const ms = Math.round(asked + performance.now() - r);
+  for (const g of all) { gl.useProgram(g); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+  gl.finish();
+  return ms;
+}
+const show = () => {
+  $('t').innerHTML = `<tr><th>way (ms until it is ready)</th>${seen.rows.map((r, i) => `<th>start ${i + 1}<br>${r.at}</th>`).join('')}</tr>`
+    + WAYS.map((w, i) => `<tr><td>${w.name}</td>${seen.rows.map((r) => `<td>${r.ms[i] ?? ''}</td>`).join('')}</tr>`).join('');
+  $('json').textContent = JSON.stringify(seen.rows);
+};
+(async () => {
+  const gl = document.createElement('canvas').getContext('webgl2'), d = gl?.getExtension('WEBGL_debug_renderer_info');
+  $('gpu').textContent = gl ? `${d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : 'WebGL'} | ${navigator.userAgent.replace(/^.*(Edg|Chrome)/, '$1')}` : 'no WebGL here';
+  const row = { at: new Date().toLocaleTimeString(), ms: [], began: [] };
+  seen.rows.push(row);
+  await wait(500);
+  for (const [i, w] of WAYS.entries()) {
+    if (only && !only.includes(i + 1)) continue;
+    $('s').textContent = `working: ${w.name}`;
+    row.began[i] = Math.round(performance.now() / 100) / 10; // (s after the page began: shows where a start stood still)
+    localStorage.setItem(KEY, JSON.stringify(seen));
+    row.ms[i] = await run(w, i);
+    localStorage.setItem(KEY, JSON.stringify(seen));
+    show();
+    await wait(300);
+  }
+  await wait(5000); // (time for the browser to write it down)
+  $('s').textContent = 'done: close every window of the browser, then open this page again';
+  document.title = 'done';
+  if (query.has('close')) window.close();
+})();
+</script>
+</html>
