@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RtMaterial } from '../scene';
+import { wayOf } from '../search';
 import { traceWgsl } from '../shaders';
 import { depthsOf, ROWS, WALKS_WGSL } from '../walks';
 
@@ -22,7 +23,9 @@ describe('walks made ahead', () => {
     expect(WALKS_WGSL).toContain(rand);
   });
 
-  it('are used only where they are asked for', () => {
+  it('are used in photos, never in the live view', () => {
+    expect(wayOf('photo')).toBe('ahead');
+    expect(wayOf('live')).toBe('new');
     expect(traceWgsl('photo')).not.toContain('readyWalk');
     expect(traceWgsl('photo', undefined, 'ahead')).toContain('let ready = readyWalk(deep);');
     expect(traceWgsl('live', undefined, 'ahead')).toBe(traceWgsl('live'));

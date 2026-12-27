@@ -13,11 +13,13 @@
 import type { RtMaterial } from './scene';
 import { MATTER_FLOATS, matterRows } from './matter/table';
 
-/** A lot is SIDE x SIDE walks for one depth; so many depths there is room for (a card has one to five; any more walk as before). */
+/** A lot is SIDE x SIDE walks for one depth, and no more than so many depths have one (a card has one to five; any more walk as before). */
 const SIDE = 256;
 export const ROWS = 16;
 /** So many walks one after the other in every lane: the more, the less anyone waits at the end. */
 const EACH = 64;
+/** A walk is given up after so many steps (as in bodyWalk()). */
+const STEPS = 600;
 
 /** The depths of the even sheets among these, each once. */
 export function depthsOf(materials: readonly RtMaterial[]): number[] {
@@ -28,18 +30,18 @@ export function depthsOf(materials: readonly RtMaterial[]): number[] {
 
 /** Into the photo's shader, before matter/body.ts. */
 export const WALKS_BINDING = /* wgsl */ `
-@group(0) @binding(16) var walksTex: texture_2d<f32>;   // walks.ts: way, x, y, how it ended; the last row: which depth is where
+@group(0) @binding(16) var walksTex: texture_2d<f32>;   // walks.ts: the first row says which depth is where; then the walks: way, x, y, how it ended
 fn readyWalk(deep: f32) -> vec4f {
   for (var r = 0; r < ${ROWS}; r++) {
-    let d = textureLoad(walksTex, vec2i(r, ${SIDE * ROWS}), 0).x;
+    let d = textureLoad(walksTex, vec2i(r, 0), 0).x;
     if (d <= 0.0) { break; }
-    if (d == deep) { let n = min(i32(walkRand() * ${SIDE * SIDE}.0), ${SIDE * SIDE - 1}); return textureLoad(walksTex, vec2i(n % ${SIDE}, n / ${SIDE} + r * ${SIDE}), 0); }
+    if (d == deep) { let n = min(i32(walkRand() * ${SIDE * SIDE}.0), ${SIDE * SIDE - 1}); return textureLoad(walksTex, vec2i(n % ${SIDE}, 1 + n / ${SIDE} + r * ${SIDE}), 0); }
   }
   return vec4f(-1.0);
 }
 `;
 /** In bodyWalk(), at the mark before its loop. */
-export const WALKS_TAKE = 'let ready = readyWalk(deep); if (ready.w >= 0.0) { way = ready.x; q = vec3f(ready.yz, 0.0); side = i32(ready.w); done = 600; }';
+export const WALKS_TAKE = `let ready = readyWalk(deep); if (ready.w >= 0.0) { way = ready.x; q = vec3f(ready.yz, 0.0); side = i32(ready.w); done = ${STEPS}; }`;
 
 /** The same walk as in bodyWalk(), without its early end for light that is as good as gone: exp(-a * way) sees to that. */
 export const WALKS_WGSL = /* wgsl */ `
@@ -52,7 +54,7 @@ var<private> wr: u32;
 fn walkRand() -> f32 { wr = wr * 747796405u + 2891336453u; let w = ((wr >> ((wr >> 28u) + 4u)) ^ wr) * 277803737u; return f32((w >> 22u) ^ w) * 2.3283064e-10; }
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
   var n = 0u; var i = 0; var q = vec3f(0.0); var way = 0.0; var d = vec3f(0.0);
-  loop {
+  for (var turn = 0u; turn < ${EACH * (STEPS + 1)}u; turn++) {   // (as many as all its walks can take: it always ends)
     if (i == 0) {
       wr = hash(lot.seed ^ hash((id.x * ${EACH}u + n) ^ hash(lot.row + 1u)));
       let c0 = sqrt(walkRand()); let t0 = 2.0 * PI * walkRand();
@@ -65,11 +67,11 @@ fn walkRand() -> f32 { wr = wr * 747796405u + 2891336453u; let w = ((wr >> ((wr 
       q = to; way += s; i++;
       let c = 2.0 * walkRand() - 1.0; let t = 2.0 * PI * walkRand();
       d = vec3f(sqrt(max(0.0, 1.0 - c * c)) * vec2f(cos(t), sin(t)), c);
-      if (i == 600) { side = 0.0; }
+      if (i == ${STEPS}) { side = 0.0; }
     }
     if (side < 0.0) { continue; }
     let at = id.x * ${EACH}u + n;
-    textureStore(out, vec2u(at % ${SIDE}u, at / ${SIDE}u + lot.row * ${SIDE}u), vec4f(way, q.xy, side));
+    textureStore(out, vec2u(at % ${SIDE}u, 1u + at / ${SIDE}u + lot.row * ${SIDE}u), vec4f(way, q.xy, side));
     n++; i = 0;
     if (n == ${EACH}u) { break; }
   }
@@ -77,26 +79,35 @@ fn walkRand() -> f32 { wr = wr * 747796405u + 2891336453u; let w = ((wr >> ((wr 
 `;
 
 export class Walks {
-  readonly texture: GPUTexture;
+  /** As large as the depths of this card need. */
+  texture!: GPUTexture;
   private depths: number[] = [];
   private readonly lots: GPUBuffer;
-  private readonly binds: GPUBindGroup[];
+  private binds: GPUBindGroup[] = [];
 
   private constructor(private readonly device: GPUDevice, private readonly pipe: GPUComputePipeline) {
-    this.texture = device.createTexture({ size: [SIDE, SIDE * ROWS + 1], format: 'rgba32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_DST });
     this.lots = device.createBuffer({ size: ROWS * 256, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.binds = Array.from({ length: ROWS }, (_, r) => device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.lots, offset: r * 256, size: 16 } }, { binding: 1, resource: this.texture.createView() }] }));
+    this.room(1);
+  }
+
+  private room(rows: number): void {
+    if (this.binds.length === rows) return;
+    (this.texture as GPUTexture | undefined)?.destroy();
+    this.texture = this.device.createTexture({ size: [SIDE, SIDE * rows + 1], format: 'rgba32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_DST });
+    this.binds = Array.from({ length: rows }, (_, r) => this.device.createBindGroup({ layout: this.pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.lots, offset: r * 256, size: 16 } }, { binding: 1, resource: this.texture.createView() }] }));
   }
 
   static async create(device: GPUDevice): Promise<Walks> {
     return new Walks(device, await device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code: WALKS_WGSL, label: 'walks' }), entryPoint: 'main' } }));
   }
 
+  /** Before the tracer's own bind group is made: `texture` may be another one afterwards. */
   setMaterials(materials: readonly RtMaterial[]): void {
     this.depths = depthsOf(materials);
+    this.room(Math.max(1, this.depths.length));
     const head = new Float32Array(SIDE * 4);
     this.depths.forEach((d, r) => (head[r * 4] = d));
-    this.device.queue.writeTexture({ texture: this.texture, origin: [0, SIDE * ROWS] }, head, { bytesPerRow: SIDE * 16 }, [SIDE, 1]);
+    this.device.queue.writeTexture({ texture: this.texture, origin: [0, 0] }, head, { bytesPerRow: SIDE * 16 }, [SIDE, 1]);
   }
 
   /** A new lot for the samples from `samples` on. The same number gives the same lot, so a photo can be taken again. */
