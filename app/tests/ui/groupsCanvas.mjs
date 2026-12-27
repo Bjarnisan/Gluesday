@@ -505,10 +505,13 @@ await scenario(browser, 'C1', 'click picks the group, a second click narrows, Al
   await setSel(page, []);
   await clickAt(page, tree);
   const before = await snap(page);
+  check('C1', 'no click so far made an undo step or unsaved changes', before.past === 0 && !before.dirty, `${before.past} ${before.dirty}`);
   await dragFrom(page, tree, [tree[0] + 40, tree[1] + 6], { mods: ['Shift'] });
   s = await snap(page);
   check('C1', 'Shift+drag on a picked group moves it and keeps it picked', sameSet(s.sel, ['l3', 'l4']) && s.xf.l3.x !== before.xf.l3.x, { sel: s.sel, x: s.xf.l3.x });
   await page.evaluate(() => window.__store.getState().undo());
+  // (the redo step this leaves is kept in the card's file, so the card counts as unsaved from here: owner decision, redo is saved too)
+  const undone = await snap(page);
   // 10. Ctrl toggles at once; Ctrl+Shift toggles one piece
   await setSel(page, []);
   await clickAt(page, tree);
@@ -526,7 +529,7 @@ await scenario(browser, 'C1', 'click picks the group, a second click narrows, Al
   check('C1', 'Ctrl+Shift+click on the bauble adds just that piece', sameSet(s.sel, ['l3', 'l4']), s.sel);
   // 11. a click on the card never changed a thing in the file
   s = await snap(page);
-  check('C1', 'no click made an undo step or unsaved changes', s.past === 0 && !s.dirty && same(s.order, before.order), `${s.past} ${s.dirty}`);
+  check('C1', 'no click after that changed the card, its undo or its redo steps', s.past === 0 && s.future === undone.future && s.dirty === undone.dirty && same(s.order, before.order) && same(s.xf, before.xf), `${s.past} ${s.future} ${s.dirty}`);
 });
 
 await scenario(browser, 'C1B', 'double-click picks the piece of a group', async (ctx) => {
@@ -969,6 +972,8 @@ await scenario(browser, 'C6', 'glue and tape picked with a group move as one rig
   await page.mouse.click(pt[0], pt[1], { button: 'right' });
   await page.waitForSelector('[role=menu] [role=menuitem]');
   await page.getByRole('menuitem', { name: /^Flip group/ }).click();
+  // (the step itself is waited for: on a busy computer it comes later than a few frames)
+  await page.waitForFunction((n) => window.__store.getState().past.length > n, f0.past, { timeout: 10000 }).catch(() => {});
   await nextFrames(page, 4);
   s = await snap(page);
   check('C6', 'Flip group is one step with the group in its label', s.label === 'Flip group “Group 1”' && s.past === f0.past + 1, `${s.label}`);
