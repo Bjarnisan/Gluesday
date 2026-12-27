@@ -6,6 +6,7 @@
  * than half of it is thrown back down: that is why paper under glue looks darker and deeper (body.ts BODY_STEP goes round until it is out).
  * Where a tape does not touch, there is air in between and the paper stays pale.
  */
+import { STREW } from '../../three/render/glitterStrew';
 import { GLITTER_GLUE as GG } from '../../three/render/markLook';
 
 export const CLEAR_WGSL = /* wgsl */ `
@@ -229,7 +230,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     // (the mesh of glitter glue says how far the outline is and how close the flakes lie)
     if (gel) { there = (*m).relief.y * ramp(0.0, 0.1, uv.x); deep = min(0.5 * uv.x, 0.4);
       // (gel 2: almost colourless. Only the hue of the colour dyes it, not its greyness: silver drew a flat grey tube, red was black on blue)
-      if ((*m).relief.x > 2.5) { eat = -${GG.gelHue} * log(max(own / max(max(own.x, max(own.y, own.z)), 1e-3), vec3f(0.03))); touch_ *= 0.25; }
+      if ((*m).relief.x > 2.5) { eat = vec3f(0.05) - ${GG.gelHue} * log(max(own / max(max(own.x, max(own.y, own.z)), 1e-3), vec3f(0.03))); touch_ *= 0.8; }
       else { eat -= 1.1 * log(max(own, vec3f(0.03))); } }
     milk = 1.0 - exp(-select(select(M.free, 6.0, wet), select(GEL_HAZE, 0.03, gel && (*m).relief.x > 2.5), pure) * deep);
     // (hot glue: clear where it runs out thin, milky and a little yellow where it is thick. Its milk is lit from all sides, also from the paper below)
@@ -310,10 +311,29 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   if (gel) {
     // chips strewn in it at every depth, leaning up to 40 degrees. The glue dried down over them, so its skin rises and falls with the top ones
     var fill = select(0.4, GEL_FEW, pure) + 0.4 * uv.y;
-    // (gel 2: fewer, in patches of clusters and bare stretches, markLook.ts GLITTER_GLUE.few)
-    if ((*m).relief.x > 2.5) { fill *= ${GG.few * GG.photoFew} * clamp(3.0 * vnoise((*o + *d * h.t).xy * ${(1 / GG.clumpMm).toFixed(4)} + 5.3) - 0.5, 0.0, 2.0) * (0.9 + 0.4 * ramp(0.1, 0.5, length(nOut.xy))); }
-    k = chipAt((*o + *d * h.t).xy - 0.12 * n.xy, (*m).extra.x * 1.3, (*m).fibre.z + 1.3, 3, fill, 0.55, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
-    if (k.on && !wet) { n = normalize(n - vec3f(k.lean * 0.45 * pow(0.5, k.deep), 0.0)); }
+    if ((*m).relief.x > 2.5) {
+      // gel 2: flakes suspended at three depths (three/render/glitterStrew.ts), looked for along the ray as it goes into the glue, so
+      // they lie under its smooth skin and move against each other as the eye does
+      let e2 = 1.0 / ior; let cc = clamp(dot(-*d, n), 0.02, 1.0); let way = normalize(e2 * *d + (e2 * cc - sqrt(max(0.0, 1.0 - e2 * e2 * (1.0 - cc * cc)))) * n);
+      let along = way.xy / max(-way.z, 0.35); let thick = min(0.5 * uv.x, 0.6); let p = *o + *d * h.t; let cell = (*m).extra.x;
+      k = Chip(false, vec2f(0.0), vec2f(0.0), 3.0);
+      for (var l = 0; l < 3; l++) {
+        let depth = thick * select(select(${STREW.depth[2]}, ${STREW.depth[1]}, l == 1), ${STREW.depth[0]}, l == 0);
+        // (deeper ones are a little softened: the light does not go straight through the gel)
+        let soft = (vec2f(walkRand(), walkRand()) - 0.5) * 0.025 * f32(l);
+        let found = strewFlake((p.xy - (*m).fibre.xy + along * depth + soft) / cell + 2048.0 + (*m).fibre.z, l, ${GG.few}, 0.12);
+        if (walkRand() < found.w * strewThere(l, thick) * select(select(${STREW.solid[2]}, ${STREW.solid[1]}, l == 1), ${STREW.solid[0]}.0, l == 0)) { k = Chip(true, (found.xy - 0.5) * 0.9, found.xy * 97.0 + vec2f(f32(l)), f32(l)); break; }
+      }
+      // where none is in the way, the light comes down to the paper: what the top flakes keep off it is their faint shadow
+      if (!k.on) {
+        var lamp = vec3f(-0.4, -0.4, 0.8); if (P.lightCount > 0u && scn.lights[0].kind < 0.5) { lamp = normalize(scn.lights[0].center - p); }
+        let found = strewFlake((p.xy - (*m).fibre.xy + along * thick + lamp.xy / max(lamp.z, 0.45) * thick * 0.7) / cell + 2048.0 + (*m).fibre.z, 0, ${GG.few}, 0.6);
+        *thr *= 1.0 - 0.25 * found.w * strewThere(1, thick);
+      }
+    } else {
+      k = chipAt((*o + *d * h.t).xy - 0.12 * n.xy, (*m).extra.x * 1.3, (*m).fibre.z + 1.3, 3, fill, 0.55, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
+      if (k.on && !wet) { n = normalize(n - vec3f(k.lean * 0.45 * pow(0.5, k.deep), 0.0)); }
+    }
   }/*!*/
   // (at the skyline a smooth normal may look away from the eye: turn it back until it just does not)
   let wo = -*d; let side = dot(wo, n); let least = select(select(0.06, 0.2, laid), 0.3, M.kind == 2.0 && M.seed > 0.0); if (side < least) { n = normalize(n + wo * (least + 0.02 - side)); } // (a smear is too thin to have a skyline)
@@ -338,7 +358,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     if (k.on && !(wet && !pure && walkRand() < 0.35)) {
       let e1 = 1.0 / ior; let inside = normalize(e1 * *d + (e1 * c - sqrt(1.0 - e1 * e1 * (1.0 - c * c))) * n);
       let back = reflect(inside, normalize(vec3f(-k.lean, 1.0))); let cb = dot(back, n); let s2 = ior * ior * (1.0 - cb * cb);
-      let gone = exp(-eat * (0.12 + 0.15 * k.deep));
+      let gone = exp(-eat * (0.12 + 0.15 * k.deep)) * mix(vec3f(1.0), own / max(max(own.x, max(own.y, own.z)), 1e-3), select(0.0, 0.3 * k.deep, (*m).relief.x > 2.5));
       // (gel 2: about half the chips lie open and give a broad soft light, so on white they are not dark dirt)
       let flat2 = (*m).relief.x > 2.5 && hash4(floor(k.mid * 40.0) + 23.0).x < 0.5;
       if (cb < 0.05 || s2 > 0.97 || walkRand() < select(select(CHIP_GLOW, GEL_GLOW, pure), 0.75, flat2)) { *thr *= 0.9 * min(select(own, mix(own, vec3f(1.0), 0.12), flat2), vec3f(0.92)) * gone * select(select(1.0, gelShare(k), pure), 1.1, flat2); skinN = normalize(mix(n, vec3f(0.0, 0.0, 1.0), 0.45)); return 3u; }
