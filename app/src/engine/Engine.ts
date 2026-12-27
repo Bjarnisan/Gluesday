@@ -24,11 +24,11 @@ import { seamLayer } from '../craftbox/seamLayer';
 import { backLayers } from '../craftbox/backSide';
 import { isPins, punctureLayers } from '../craftbox/pins';
 import { underChar } from '../burn/layered';
-import { hasHoles } from '../model/burn';
+import { fireOf, hasHoles } from '../model/burn';
 import { GLKit, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type Mat3 } from '../render/glkit';
 import { Renderer, type RenderResult, type ViewState } from '../render/Renderer';
 import { asCut, asRectangle } from '../model/cardShapes';
-import { withHoles } from '../holes/drawn';
+import { withFire, withHoles } from '../holes/drawn';
 import { exportSize, layoutOf } from '../render/capture/caps';
 import { forFile } from '../render/edgeWarp';
 import { createGluePass } from '../glue/gluePass';
@@ -80,7 +80,11 @@ export function layerMatrix(layer: Layer, built: BuiltLayer | null | undefined):
 function charredUnder(p: Project): Project {
   if (!p.burn) return p;
   const gi = groupIndex(p), over = p.layers.filter((l) => l.burn?.met && gi.visible(l) && !isBehind(l) && hasHoles(l.burn));
-  const burn = underChar(p.burn, over.map((l) => ({ map: l.burn!, matrix: layerMatrix(l, null) })), pxPerMm(p.canvas.dpi));
+  // (holes poked through the card are not fire's: only the fire's own map is charred, else every punched hole would get a burnt ring)
+  const fire = fireOf(p.burn);
+  if (!fire) return p;
+  const charred = underChar(fire, over.map((l) => ({ map: l.burn!, matrix: layerMatrix(l, null) })), pxPerMm(p.canvas.dpi));
+  const burn = charred === fire ? p.burn : p.burn.pokes ? withFire(p.burn, charred) : charred;
   return burn === p.burn ? p : { ...p, burn };
 }
 

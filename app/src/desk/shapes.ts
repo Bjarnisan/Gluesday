@@ -10,7 +10,7 @@ import { offsetOuter, STICKER_LINER_MARGIN_MM } from '../model/sticker';
 import { hashSeed, mulberry32 } from '../util/random';
 import { ballRing, boxOf, boxRing, flakeRing, growBox, MIN_AREA_MM2, offsetRing, paperArea, ripPiece, splitWaste, uniteBox, unpackOutline, type Box } from './geometry';
 import { bitsPerCut, clamp01, dripsPerGluing, spoiltChance, tapeEndChance, wasteMm, type DeskSkills } from './skill';
-import { DESK_UNIT_MM, type CutSpan, type DeskEvent, type DeskOutline, type DeskPaper, type DiscardEvent, type FilmEvent, type ScrapEdge, type ScrapKind, type ScrapShape, type SpecksEvent, type TapeEvent } from './types';
+import { DESK_UNIT_MM, type CutSpan, type DeskEvent, type DeskOutline, type DeskPaper, type DiscardEvent, type DotEvent, type FilmEvent, type ScrapEdge, type ScrapKind, type ScrapShape, type SpecksEvent, type TapeEvent } from './types';
 
 /** Most bits one event may leave, however much lettering it was. */
 export const MAX_BITS_PER_EVENT = 48;
@@ -67,6 +67,31 @@ function finish(ev: Pick<DeskEvent, 'id' | 'sd'>, paper: DeskPaper, tool: CutToo
       ...more(r, i),
     };
   });
+}
+
+/**
+ * The dots of a hole punch: round, clean cut, but none quite like the next: the die squashes the paper a hair out of round and
+ * now and then leaves a little tag where it did not sever the last fibres.
+ */
+export function dotScraps(ev: DotEvent): ScrapShape[] {
+  const out: ScrapShape[] = [];
+  for (let i = 0; i + 3 < ev.dots.length; i += 4) {
+    const [n, d, x, y] = ev.dots.slice(i, i + 4);
+    const seed = hashSeed(ev.sd, 'dot', n), rnd = mulberry32(seed);
+    const r = (d * DESK_UNIT_MM) / 2, squash = 0.012 + 0.022 * rnd(), a0 = rnd() * 7, p3 = rnd() * 7;
+    const tag = rnd() < 0.45 ? rnd() * 2 * Math.PI : -9, tall = r * (0.07 + 0.08 * rnd());
+    const ring: Vec2[] = Array.from({ length: 64 }, (_, j) => {
+      const a = (j / 64) * 2 * Math.PI;
+      const off = Math.abs(Math.atan2(Math.sin(a - tag), Math.cos(a - tag)));
+      const q = r * (1 + squash * Math.cos(2 * (a - a0)) + 0.008 * Math.cos(3 * a + p3) + 0.014 * (rnd() - 0.5)) + (tag > -9 ? tall * Math.max(0, 1 - off / 0.22) : 0);
+      return [q * Math.cos(a), q * Math.sin(a)];
+    });
+    out.push({
+      key: `${ev.id}:dot${n}`, event: ev.id, kind: 'dot', rings: [ring], off: [x * DESK_UNIT_MM, y * DESK_UNIT_MM], area: Math.PI * r * r,
+      edge: NO_EDGE('scissors'), paper: ev.paper, part: 0, seed, ...(ev.flip ? { flip: true } : {}),
+    });
+  }
+  return out;
 }
 
 /** What cutting a piece out left behind. */

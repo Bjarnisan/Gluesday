@@ -28,7 +28,9 @@ const TRIES = 12;
 const STACKS: ReadonlySet<ScrapKind> = new Set(['sheet', 'piece', 'liner']);
 const THROWN: ReadonlySet<ScrapKind> = new Set(['ball', 'wad']);
 // (a deleted piece is watched on its way there and lands the side it left with: only offcuts may fall face down)
-const FLIPS: ReadonlySet<ScrapKind> = new Set(['sheet', 'liner', 'snip', 'strip', 'hole']);
+const FLIPS: ReadonlySet<ScrapKind> = new Set(['sheet', 'liner', 'snip', 'strip', 'hole', 'dot']);
+/** How loosely the dots of a punch lie, mm (one standard deviation, a sure hand). */
+const DOT_SPREAD_MM = 6;
 
 /** Half width and height of a scrap turned by `rot` either way: the same for a scrap and its mirror image. */
 export function halfExtent(rings: readonly (readonly Vec2[])[], rot: number): [number, number] {
@@ -89,12 +91,20 @@ export function placeScrap(s: ScrapShape, tidiness: number, card: CardBounds, ti
   // (always drawn in this order, so a fader moves scraps instead of dealing them again)
   const u = rnd(), v = rnd(), turn = gaussOf(rnd), face = rnd();
   const spread = tidied ? 0.8 : spreadOf(tidiness);
-  const faceDown = FLIPS.has(s.kind) && face < faceDownChance(tidiness);
+  // (a punched dot turns over as it drops, whoever punched it)
+  const faceDown = FLIPS.has(s.kind) && face < Math.max(s.kind === 'dot' ? 0.2 : 0, faceDownChance(tidiness));
   const z = card.clearMm;
   let rot: number, x: number, y: number;
   let ext: [number, number];
 
-  if (s.pile && !tidied) {
+  if (s.kind === 'dot' && s.pile && !tidied) {
+    // dropped from the punch: a loose little scatter, not a heap
+    rot = u * 2 * Math.PI;
+    ext = halfExtent(s.rings, rot);
+    const wide = DOT_SPREAD_MM * Math.min(1.8, Math.sqrt(spread));
+    x = s.pile.x + gaussOf(rnd) * wide;
+    y = s.pile.y + gaussOf(rnd) * wide;
+  } else if (s.pile && !tidied) {
     // loose on the pile of its source, overlapping at all sorts of angles; now and then one strays
     const thrown = THROWN.has(s.kind);
     if (thrown) rot = u * 7;

@@ -30,11 +30,12 @@ export function blankCard(project: Project): Project {
 
 /**
  * Where one sees through the card, 0..255 in the alpha channel: the pixels that differ between a picture with white behind the
- * holes and one with black behind them (green channel, both RGBA). The rest of the channels stay 0.
+ * holes and one with black behind them (green channel, both RGBA). The rest of the channels stay 0. The least difference
+ * counts: in the shade of the hole's own cut edge the two hardly differ, and that is hole all the same.
  */
 export function seeThrough(white: Uint8ClampedArray, black: Uint8ClampedArray): Uint8ClampedArray {
   const out = new Uint8ClampedArray(white.length);
-  for (let i = 0; i < out.length; i += 4) out[i + 3] = ((white[i + 1] - black[i + 1] - 24) * 255) / 160;
+  for (let i = 0; i < out.length; i += 4) out[i + 3] = ((white[i + 1] - black[i + 1] - 4) * 255) / 24;
   return out;
 }
 

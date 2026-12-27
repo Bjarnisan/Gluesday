@@ -146,7 +146,18 @@ export interface LinerEvent extends EventBase {
   was?: { clear?: true; out: DeskOutline };
 }
 
-export type DeskEvent = CutEvent | DiscardEvent | TapeEvent | FilmEvent | SpecksEvent | LinerEvent;
+/** The round dots a hole punch took out of one paper (desk/dots.ts). Per dot: the hole's seed, then its width and the place on the paper in DESK_UNIT_MM. */
+export interface DotEvent extends EventBase {
+  k: 'dot';
+  paper: DeskPaper;
+  dots: number[];
+  /** The piece they came out of was mirrored on the card. */
+  flip?: true;
+}
+/** Most dots of one event. */
+export const DOTS_MOST = 400;
+
+export type DeskEvent = CutEvent | DiscardEvent | TapeEvent | FilmEvent | SpecksEvent | LinerEvent | DotEvent;
 
 /** `Project.desk`. Absent = a clean desk with every setting at its default. */
 export interface Desk {
@@ -171,6 +182,7 @@ export type ScrapKind =
   | 'snip' // a trimming that carries part of the cut edge
   | 'strip' // the same, torn off
   | 'hole' // the middle of a hole, dropped out
+  | 'dot' // what the hole punch took out
   | 'sliver' // a hair-thin second cut
   | 'char' // burnt flake
   | 'ash'
