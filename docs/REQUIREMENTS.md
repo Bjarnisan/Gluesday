@@ -12425,8 +12425,9 @@ Carried by: UI-124.
 **NFR-164 · A ray's search always ends** — *Met* · deduced
 
 - A place in the tree with no child cannot be entered, and never leads back up. Otherwise one ray through one exact point could keep the graphics card busy for ever, and Windows would restart its driver.
+- And every loop on the graphics card ends by its count, whatever is wrong. The longest search measured took 559 turns of the 65,536 it may take. Every picture is the same to the last bit, and nothing in use is measurably slower.
 - Source: found in our own first version of NFR-163 while testing.
-- Check and evidence: `raytrace/__tests__/wide.test.ts`, "never leads back up".
+- Check and evidence: `raytrace/__tests__/wide.test.ts`, "never leads back up"; `raytrace/__tests__/loops.test.ts` reads every program for a loop without a count.
 
 **NFR-165 · A speed test the owner can run on any computer** — *Met* (not yet run on the ARM computer) · user
 
@@ -12439,12 +12440,14 @@ Carried by: UI-124.
 - What each dot adds up does not depend on how fast the computer happens to be.
 - Evidence: `raytrace/photo/__tests__/repeatable.test.ts` (a fast, a slow and a busy computer).
 
-**NFR-167 · Photos with the walks inside the paper made ahead** — *Built, switched off* (needs a yes: other grains of noise) · deduced
+**NFR-167 · Photos are made in a sixth to a third less time** — *Met* on the development PC, not measured on the ARM computer · deduced
 
-- Light's way inside the paper is drawn from walks made beforehand by a small program (`raytrace/walks.ts`) instead of walked by each dot. The picture aimed at is the same and so is the amount of noise, but the grains are others, so a photo is no longer the same bytes as one taken before.
-- Check: 28 to 32 % less time a photo (white card, example; medians of 5). Error against a picture of many samples at 16, 64 and 256 samples: the same within 0.2 %. Average colour, example card, 4096 samples: today's way with two seeds differs from itself by 0.106 % in blue, and by just as much (to 0.002 %) when the second is made ahead. So that is the seed, not the walks. White card over 12 seeds: within 0.02 %, which is chance.
-- To switch on: `way` in `RayTracer.create` (`'ahead'` for photos).
-- Evidence: `raytrace/__tests__/walks.test.ts`.
+- Light's way inside the paper is drawn from walks made beforehand by a small program (`raytrace/walks.ts`) instead of walked by each dot. The picture aimed at is the same and so is the amount of noise; only the grains are others, so a photo is not the same bytes as one taken with an older version. Taken twice it is the same bytes (NFR-166).
+- Speed, old and new in turns, the graphics card to itself, medians of 5, graphics time: white card 33 % less, example 30 % by day and by lamp, a card with one of every kind of glue, glitter and wool 18 % by day and 16 % by lamp. By the clock 30, 27 and 13 to 16 %.
+- Error against a picture of 4096 samples, same card and same paper, only the chance numbers changed (white, example and glue card by day, example and glue card by lamp): within 0.2 % of today's way at 256 samples, within 0.5 % at 16 and 64. (An earlier check of this used other seeds, which also make other paper, and could not have shown a small difference.)
+- Finished photos, filter and all, old beside new: normal quality of the white card, the example by day and by lamp, the glue card, folded coloured paper and dark paper; very best quality of the example and the white card. By eye at full size there is no blotch, grid, repeat or seam. Blurred over 2 mm they differ by 0.05 to 0.15 of 255 steps, as much as the old way does from itself with other chance numbers. The whole card can be lighter or darker by about 0.01 of a step, by chance.
+- Graphics memory: 1 to 2 MB more.
+- Evidence: `raytrace/__tests__/walks.test.ts`, `raytrace/photo/__tests__/repeatable.test.ts`.
 
 **NFR-168 · Many pieces on long lines of hot glue do not freeze the card** - *Partly* · stated ("It needs to be smooth and quick to work on the card")
 

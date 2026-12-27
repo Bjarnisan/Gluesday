@@ -322,6 +322,7 @@ scratches and fingerprints, still finer fibres. More dirt looks like a filter; c
 ## 4. How to compare
 
 - A picture that repeats over a sheet is seen at once, however good it is once (crumpled paper in 3D paper, 26 Dec). Look at the whole sheet, not only close up.
+- **To see whether a faster way changes the picture, compare it with today's way run twice** with other chance numbers and everything else the same (27 Dec). Another seed for the whole card also makes other paper, and beside a difference that large anything passes. And when old and new come out byte for byte the same though they should not, the switch did not work: let the script check it.
 - Compare times only with the graphics card free: the same view took 21 s and 171 s.
 - After every merge that touches drawing: how long after a zoom the sharp picture comes, released and new in turn, at least six runs each (`tests/zoom/glide.mjs`). One question to the graphics card for each piece (`isTexture`) cost 15 to 20 ms a picture on a fast computer, and no other test noticed (26 Dec).
 1. **Real photos only.** Mark every picture as real or made by a computer. Redrawn pictures are not real either.

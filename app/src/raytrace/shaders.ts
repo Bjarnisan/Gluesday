@@ -32,7 +32,7 @@ import { CLEAR_DIMS, CLEAR_MEET } from './matter/clear';
 import { NEEDS, only, type Need } from './photo/needs';
 import { PHOTO_CAMERA, PHOTO_LAMP, PHOTO_SHADES, PHOTO_SKY, PHOTO_WGSL, SLOPE_WGSL, WIDE_FIT } from './photo/wgsl';
 import type { Quality } from './quality';
-import { searchWgsl, type Way } from './search';
+import { MOST_FILMS, searchWgsl, type Way } from './search';
 import { WALKS_BINDING, WALKS_TAKE } from './walks';
 import { SURFACE_WGSL } from './surface';
 
@@ -77,7 +77,7 @@ const SOBOL: Record<'new' | 'old', { second: string; pair: string }> = {
   let y = reverseBits(lk(sobol1(i), hash(h ^ 0x63d83595u)));`,
   },
   old: {
-    second: 'fn sobol1(i0: u32) -> u32 { var i = i0; var c = 0x80000000u; var r = 0u; loop { if (i == 0u) { break; } if ((i & 1u) != 0u) { r ^= c; } i >>= 1u; c ^= c >> 1u; } return r; }',
+    second: 'fn sobol1(i0: u32) -> u32 { var i = i0; var c = 0x80000000u; var r = 0u; for (var k = 0u; k < 32u; k++) { if (i == 0u) { break; } if ((i & 1u) != 0u) { r ^= c; } i >>= 1u; c ^= c >> 1u; } return r; }',
     pair: `  let x = owen(reverseBits(i), hash(h ^ 0xa511e9b3u));
   let y = owen(sobol1(i), hash(h ^ 0x63d83595u));`,
   },
@@ -237,7 +237,7 @@ ${photo(`  // (where two parts of a picture overlap both of them see the very sa
     for (var b = 0u; b <= P.bounces; b++) {
       var h = Hit(0.0, NONE, 0.0, 0.0);
 ${photo(BODY_START)}      var paint = vec3f(-1.0);/*?leaf*/ var oW = outPos(o); var dW = outDir(d);   // (the search goes on in the world; what it finds is looked at as the page lies flat)/*!*/
-      for (var f = 0u; ; f++) {
+      for (var f = 0u; f < ${MOST_FILMS}u; f++) {
         // the same ray again, from here on: no new start, so nothing that touches the film can be missed
         // (one place that searches, not three: the driver copies the search into each, and compiling takes seconds)
         h = traceRay(o/*?leaf*/W/*!*/, d/*?leaf*/W/*!*/, h.t, 1e29, false, h.tri); if (h.tri == NONE) { break; }
