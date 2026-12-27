@@ -517,6 +517,8 @@ export async function openProjectBytes(bytes: Uint8Array, opts: { savedName: str
   const hist = readFileHistory(up.raw, up.project, { renamedFrom, isRegistered: (id) => hasAsset(id) });
   for (const x of hist.extraAssets) registerAsset(x.meta as unknown as AssetMeta, new Blob([cleanedOrSame(x.bytes, x.mime) as Uint8Array<ArrayBuffer>], { type: x.mime }));
   const shifted = shiftHistoryClamped<Project>(hist.past, hist.future, up.project, offset ?? 0);
+  // a crumpled card has its own outline from the first picture (crumple/maps.ts)
+  await (await import('../crumple/maps')).whenRimsReady();
   const st = useStore.getState();
   // opened "without the last change": not the file's state (that step is in Redo) until the user redoes it
   const saved = shifted.offset !== 0 ? { project: up.project, redo: hist.future } : undefined;

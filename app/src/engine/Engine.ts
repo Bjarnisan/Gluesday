@@ -129,7 +129,7 @@ const PAST_BUILD_BYTES = 256e6;
 /** [RV5] Quiet time (ms) after the last frame before the renderer's settled-frame stage runs (Renderer.settle). */
 const SETTLE_MS = 150;
 /** Texels of pieces new to the screen that one frame takes (Engine.bringIn); about 30 ms of work. */
-const BRING_IN_TEXELS = 500_000;
+const BRING_IN_TEXELS = 300_000;
 /** A zoom step so long (ms) after the last one stands alone. */
 const ZOOM_ALONE_MS = 250;
 /** Look animation: re-presents per second = 1000 / this (20 fps). */

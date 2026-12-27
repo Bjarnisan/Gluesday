@@ -9,7 +9,7 @@
 import type { Project } from '../model/types';
 import { finish } from '../util/steps';
 import type { CreaseRim } from './bake';
-import { creaseMap } from './maps';
+import { creaseRim } from './maps';
 import { creaseView } from './record';
 
 /** The film is seen from this high above the table (mm): what stands up looks a little larger. */
@@ -229,9 +229,10 @@ function keep(e: CreaseEdge): CreaseEdge {
 function wanted(p: Creased, cut?: CutOutline): { key: string; edge: CreaseEdge | Generator<void, CreaseEdge> } | null {
   const c = p.crease;
   if (!c || c.edge === 'straight') return null;
-  const maps = c.sheets.map((id) => creaseMap(id));
-  if (maps.some((m) => m === undefined)) return null;
-  const sheets = maps.flatMap((m, i) => (m?.rim ? [{ rim: m.rim, relief: c.relief * 0.65 ** (maps.length - 1 - i) }] : []));
+  // (the rim alone is enough, and comes long before the maps: crumple/maps.ts creaseRim)
+  const rims = c.sheets.map((id) => creaseRim(id));
+  if (rims.some((r) => r === undefined)) return null;
+  const sheets = rims.flatMap((rim, i) => (rim ? [{ rim, relief: c.relief * 0.65 ** (rims.length - 1 - i) }] : []));
   if (!sheets.length) return null;
   const { fx, fy, up } = creaseView(c, p.opening?.open, p.opening?.fold);
   const W = (p.canvas.widthPx * 25.4) / p.canvas.dpi, H = (p.canvas.heightPx * 25.4) / p.canvas.dpi;
