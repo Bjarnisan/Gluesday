@@ -28,6 +28,7 @@ import type { PressPiece } from '../hotPress';
 import type { MeetOn } from './meet';
 import { keeps, keptGet, keptPut, markOf } from './kept';
 import { overGroup, overJob, type OverAsk, type OverJob } from './over';
+import { memoAll, memoOn, memoTake, type Memo } from './memo';
 import type { PressedGroup } from './pressed';
 import { jobKey, solveStrokeQuick, solveStrokeSlow, type StrokeJob, type StrokeShape } from './stroke';
 
@@ -268,6 +269,7 @@ export function laySlow(jobs: readonly StrokeJob[], o: { progress?: (p: LayProgr
 
 /** For tests: forget everything. */
 export function clearHotSim(): void {
+  memoOn(false);
   quick.clear(); slow.clear(); overs.clear(); lastOver.clear(); asked.clear(); wanted.clear(); queue.length = 0; bytesQuick = bytesSlow = 0; gen++;
   stopSettle(() => true); shown.clear(); jobs.clear(); failed.clear(); came.clear();
 }
@@ -485,13 +487,14 @@ function startSettle(): boolean {
     let w: Worker;
     try { w = newWorker('hot-glue-settle'); } catch { runs.delete(what.key); liveBroken = true; for (const fn of listeners) fn(); return; }
     me.w = w;
-    w.onmessage = (e: MessageEvent<{ id: number; shape?: StrokeShape; pressed?: PressedGroup; error?: string; t?: number }>) => {
+    w.onmessage = (e: MessageEvent<{ id: number; shape?: StrokeShape; pressed?: PressedGroup; error?: string; t?: number; part?: Memo }>) => {
+      if (e.data.part) return void memoTake([e.data.part]);
       if (e.data.id !== me.id || e.data.t !== undefined) return;
       if (mine() && mark && (e.data.shape || e.data.pressed)) keptPut(mark,e.data.pressed ? { pressed: e.data.pressed } : { shape: e.data.shape });
       done(e.data.shape, e.data.pressed);
     };
     w.onerror = () => done();
-    w.postMessage(best ? { id: me.id, job: best.job, slow: true } : { id: me.id, press: press!.job });
+    w.postMessage(best ? { id: me.id, job: best.job, slow: true } : { id: me.id, press: press!.job, memo: memoAll() });
   };
   // (made before on this computer: taken as it was, kept.ts; found by all the worker would be given)
   if (!keeps()) work();
