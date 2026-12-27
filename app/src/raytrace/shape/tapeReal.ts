@@ -17,9 +17,12 @@ const WANDER_MM = 0.3, WANDER_AT = 7;
 const SATIN_TONE = 0.08, SATIN_LEAN = 0.08, SATIN_ROUGH = 0.2;
 
 const LIN = Float32Array.from({ length: 256 }, (_, i) => srgbToLinear(i / 255));
+/** And back, by table: a power per texel and colour took most of the time. */
+const STEPS = 4095, SRGB = Uint8Array.from({ length: STEPS + 1 }, (_, i) => Math.round(255 * toSrgb(i / STEPS)));
+const byte = (v: number): number => SRGB[v >= 1 ? STEPS : (v * STEPS + 0.5) | 0];
 /** A skin's tilt byte (skin.ts) as a number -1..1, and back. */
 const lean = (b: number): number => (LIN[b] / FLAT - 1) / 0.98;
-const leanByte = (v: number): number => Math.round(255 * toSrgb(FLAT * (1 + 0.98 * Math.min(1, Math.max(-1, v)))));
+const leanByte = (v: number): number => byte(FLAT * (1 + 0.98 * Math.min(1, Math.max(-1, v))));
 
 /** `widthMm`: how wide the film's picture is on the card. */
 export function realTape(film: RtFilm, kind: string | undefined, widthMm: number, seed: number): RtFilm {
@@ -44,7 +47,7 @@ function edged(film: RtFilm, widthMm: number, seed: number): RtFilm {
     const i = 4 * (y * w + x), l = Math.hypot(gx, gy), a = tex[i + 3];
     // (the colour is already times the opacity: both go up together)
     const up = Math.max(1, (EDGE_COVER * 255) / a);
-    for (let c = 0; c < 3; c++) tex[i + c] = Math.round(255 * toSrgb(Math.min(1, LIN[tex[i + c]] * up)));
+    for (let c = 0; c < 3; c++) tex[i + c] = byte(LIN[tex[i + c]] * up);
     tex[i + 3] = Math.min(255, Math.round(a * up));
     // (pressed down here, loose there: the line is nowhere the same for long)
     const much = EDGE_LEAN * Math.min(1.6, Math.max(0.3, 1 + 2.5 * fbm2D((x * widthMm) / w, (y * widthMm) / w, seed + 9, 4, 2)));
@@ -79,7 +82,7 @@ function satin(film: RtFilm, widthMm: number, seed: number): RtFilm {
     // (the outline stays where it is: only inside the strip do the threads move)
     const sx = Math.min(w - 1, Math.max(0, Math.round(x + v[0]))), sy = Math.min(h - 1, Math.max(0, Math.round(y + v[1]))), s = 4 * (sy * w + sx);
     const inside = from[i + 3] > 250 && from[s + 3] > 250, take = inside ? s : i, tone = 1 + SATIN_TONE * 2 * v[2];
-    for (let c = 0; c < 3; c++) tex[i + c] = Math.round(255 * toSrgb(Math.min(1, LIN[from[take + c]] * tone)));
+    for (let c = 0; c < 3; c++) tex[i + c] = byte(LIN[from[take + c]] * tone);
     if (tilt && skin) {
       const q = inside ? s : i;
       tilt[i] = leanByte(lean(skin.data[q]) + SATIN_LEAN * Math.max(-1, Math.min(1, v[3] * 8)));

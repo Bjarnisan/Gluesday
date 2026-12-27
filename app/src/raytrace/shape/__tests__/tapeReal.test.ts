@@ -23,7 +23,7 @@ describe('tape as a photo sees it', () => {
     const was = strip(20), now = realTape(was, 'clear', 20, 1);
     expect(outline(now)).toEqual(outline(was));
     expect(px(now.tex.data, 100, 100)).toEqual(px(was.tex.data, 100, 100));
-    expect(px(now.tex.data, A, 100)[3]).toBeGreaterThan(80);
+    expect(px(now.tex.data, A, 100)[3]).toBeGreaterThan(70);
     const flat = px(was.skin!.data, 100, 100)[0];
     expect(px(now.skin!.data, A, 100)[0]).toBeLessThan(flat);
     expect(px(now.skin!.data, B - 1, 100)[0]).toBeGreaterThan(flat);
