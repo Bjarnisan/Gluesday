@@ -74,6 +74,8 @@ export function hotSimReady(): Promise<void> {
 }
 /** Counts up with every shape that comes: a map made with shapes missing is made again when this has changed. */
 export const hotSimGeneration = (): number => gen;
+/** A hand let go of something on a card with hot glue: what was drawn while it held is not to be taken again. */
+export const hotLetGo = (): void => { gen++; };
 
 function keep(map: Map<string, StrokeShape>, key: string, s: StrokeShape, isSlow: boolean): void {
   map.set(key, s);
