@@ -70,11 +70,11 @@ export interface KeptFont {
   data: string;
 }
 
-/** The letters the frame is written in: without them it would come in other ones first, and jump. */
+/** The letters the frame is written in (those that can be seen): without them it would come in other ones first, and jump. */
 async function fontsOf(app: Element): Promise<KeptFont[]> {
   const used = new Set<string>();
   for (const el of [app, ...app.querySelectorAll('*')]) {
-    if (![...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim())) continue;
+    if (![...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim()) || !el.getClientRects().length) continue;
     const s = getComputedStyle(el);
     used.add(`${bare(s.fontFamily.split(',')[0])}|${s.fontWeight}|${s.fontStyle}`);
   }

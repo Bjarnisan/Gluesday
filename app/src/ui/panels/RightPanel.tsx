@@ -102,6 +102,9 @@ function Splitter(props: { listH: number | null; onChange: (h: number | null) =>
   );
 }
 
+/** The closed panes are made this long after the start. */
+const WARM_AFTER_MS = 3000;
+
 export function RightPanel() {
   const theme = useUiTheme();
   const tab = (useStore((s) => s.ui.rightTab) || 'layers') as TabId;
@@ -154,9 +157,10 @@ export function RightPanel() {
       }
       schedule();
     };
-    const first = window.requestAnimationFrame(schedule); // after first paint
+    // not during the start itself: five panes with a layout each took 0.3 s of its first second (a pane opened before that is made at the click)
+    const first = window.setTimeout(schedule, WARM_AFTER_MS);
     return () => {
-      window.cancelAnimationFrame(first);
+      window.clearTimeout(first);
       if (w.cancelIdleCallback && w.requestIdleCallback) w.cancelIdleCallback(h);
       else window.clearTimeout(h);
       window.removeEventListener('pointerdown', onDown, true);
