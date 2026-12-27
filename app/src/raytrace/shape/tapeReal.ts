@@ -1,0 +1,92 @@
+/**
+ * What real tape has and the painted strip does not (photos only; the shape, place and colour of a tape stay as they are). Measured on photos
+ * of tape on paper: clear tape is found by its edge, a thin line that catches the light, more than by any tint. Duct tape is satin: its shine
+ * lies in broad soft patches and its threads do not run ruler-straight. PURE.
+ */
+import { fbm2D } from '../../geometry/noise';
+import { srgbToLinear } from '../../three/scene3d';
+import { toSrgb } from '../../three/render/mixing';
+import type { RtFilm } from '../films';
+import { FLAT } from '../skin';
+
+/** Clear tape: how far in from its outline the edge line reaches, mm, how far its skin leans there, and how opaque it is at least. */
+const EDGE_MM = 0.16, EDGE_LEAN = 0.45, EDGE_COVER = 0.3;
+/** Duct tape: how far a thread wanders, mm, and over what length. */
+const WANDER_MM = 0.3, WANDER_AT = 7;
+/** Duct tape: lighter and darker (share), lean of its skin, and roughness more and less (share), over broad patches. */
+const SATIN_TONE = 0.08, SATIN_LEAN = 0.08, SATIN_ROUGH = 0.2;
+
+const LIN = Float32Array.from({ length: 256 }, (_, i) => srgbToLinear(i / 255));
+/** A skin's tilt byte (skin.ts) as a number -1..1, and back. */
+const lean = (b: number): number => (LIN[b] / FLAT - 1) / 0.98;
+const leanByte = (v: number): number => Math.round(255 * toSrgb(FLAT * (1 + 0.98 * Math.min(1, Math.max(-1, v)))));
+
+/** `widthMm`: how wide the film's picture is on the card. */
+export function realTape(film: RtFilm, kind: string | undefined, widthMm: number, seed: number): RtFilm {
+  if (kind === 'clear') return edged(film, widthMm, seed);
+  if (kind === 'duct') return satin(film, widthMm, seed);
+  return film;
+}
+
+/** The outline of a clear tape: there its thickness turns the light, a line that is bright on the side of the lamp and dark on the other. */
+function edged(film: RtFilm, widthMm: number, seed: number): RtFilm {
+  const { width: w, height: h, data: from } = film.tex, skin = film.skin;
+  if (!skin) return film;
+  const r = Math.max(1, Math.round((EDGE_MM * w) / widthMm));
+  let most = 0;
+  for (let i = 3; i < from.length; i += 4) if (from[i] > most) most = from[i];
+  const there = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < w && y < h && from[4 * (y * w + x) + 3] > 2;
+  const tex = new Uint8Array(from), tilt = new Uint8Array(skin.data);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (!there(x, y)) continue;
+    const gx = (there(x + r, y) ? 0 : 1) - (there(x - r, y) ? 0 : 1), gy = (there(x, y + r) ? 0 : 1) - (there(x, y - r) ? 0 : 1);
+    if (!gx && !gy) continue;
+    const i = 4 * (y * w + x), l = Math.hypot(gx, gy), a = tex[i + 3];
+    // (the colour is already times the opacity: both go up together)
+    const up = Math.max(1, (EDGE_COVER * 255) / a);
+    for (let c = 0; c < 3; c++) tex[i + c] = Math.round(255 * toSrgb(Math.min(1, LIN[tex[i + c]] * up)));
+    tex[i + 3] = Math.min(255, Math.round(a * up));
+    // (pressed down here, loose there: the line is nowhere the same for long)
+    const much = EDGE_LEAN * Math.min(1.6, Math.max(0.3, 1 + 2.5 * fbm2D((x * widthMm) / w, (y * widthMm) / w, seed + 9, 4, 2)));
+    tilt[i] = leanByte((much * gx) / l);
+    tilt[i + 1] = leanByte((much * gy) / l);
+  }
+  return { ...film, tex: { ...film.tex, data: tex }, skin: { ...skin, data: tilt } };
+}
+
+/** Duct tape: threads that wander a little, and a shine that comes and goes in soft patches. */
+function satin(film: RtFilm, widthMm: number, seed: number): RtFilm {
+  const { width: w, height: h, data: from } = film.tex, mm = widthMm / w, skin = film.skin;
+  const tex = new Uint8Array(from), tilt = skin && new Uint8Array(skin.data);
+  // (the slow fields are taken on a lattice of 0.5 mm: per texel they took a second)
+  const step = Math.max(1, Math.round(0.5 / mm)), cols = Math.floor((w - 1) / step) + 2, rows = Math.floor((h - 1) / step) + 2;
+  const field = (s: number, x: number, y: number, long: number): number => fbm2D(x, y, seed + s, long, 2);
+  const at = new Float32Array(cols * rows * 5);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const x = i * step * mm, y = j * step * mm, k = 5 * (j * cols + i), tone = field(3, x, y, 11);
+    at[k] = field(1, x, y, WANDER_AT) * (WANDER_MM / mm);
+    at[k + 1] = field(2, x, y, WANDER_AT) * (WANDER_MM / mm);
+    at[k + 2] = tone;
+    at[k + 3] = (field(3, x + 0.5, y, 11) - tone) * 2;
+    at[k + 4] = (field(3, x, y + 0.5, 11) - tone) * 2;
+  }
+  const v = [0, 0, 0, 0, 0];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = 4 * (y * w + x);
+    if (!from[i + 3]) continue;
+    const fx = x / step, fy = y / step, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy, k = 5 * (iy * cols + ix);
+    for (let c = 0; c < 5; c++) v[c] = (at[k + c] * (1 - tx) + at[k + 5 + c] * tx) * (1 - ty) + (at[k + 5 * cols + c] * (1 - tx) + at[k + 5 * cols + 5 + c] * tx) * ty;
+    // (the outline stays where it is: only inside the strip do the threads move)
+    const sx = Math.min(w - 1, Math.max(0, Math.round(x + v[0]))), sy = Math.min(h - 1, Math.max(0, Math.round(y + v[1]))), s = 4 * (sy * w + sx);
+    const inside = from[i + 3] > 250 && from[s + 3] > 250, take = inside ? s : i, tone = 1 + SATIN_TONE * 2 * v[2];
+    for (let c = 0; c < 3; c++) tex[i + c] = Math.round(255 * toSrgb(Math.min(1, LIN[from[take + c]] * tone)));
+    if (tilt && skin) {
+      const q = inside ? s : i;
+      tilt[i] = leanByte(lean(skin.data[q]) + SATIN_LEAN * Math.max(-1, Math.min(1, v[3] * 8)));
+      tilt[i + 1] = leanByte(lean(skin.data[q + 1]) + SATIN_LEAN * Math.max(-1, Math.min(1, v[4] * 8)));
+      tilt[i + 2] = skin.data[q + 2];
+      tilt[i + 3] = Math.round(Math.min(255, Math.max(1, skin.data[q + 3] * (1 + SATIN_ROUGH * 2 * v[2]))));
+    }
+  }
+  return { ...film, tex: { ...film.tex, data: tex }, ...(skin && tilt ? { skin: { ...skin, data: tilt } } : {}) };
+}

@@ -12305,3 +12305,21 @@ Carried by: UI-124.
 - By skill and pressing: none at God-like, rarely one at Master paper artist, one or two low ones of about 1 to 6 mm at the default level, several and sometimes a short crease at Daycare. Seeded, the same in every view. No real photo of such bubbles exists among the references: the look is from general knowledge.
 - Weak: up close in Standard a bubble can read as a drop on top.
 - Test: `build/__tests__/stickerPiece.test.ts`.
+
+**TAP-NEW-1 · In a photo, clear tape is found by its edge, not by a veil** - *Partly* · deduced
+
+- Photos only, so saved cards get it too (same shape, place and colour). The tape takes less blue and darkens the paper less, its milk is under half of what it was, its painted wrinkles lean less, it is less even (so it shines in patches) and it has a thin uneven edge line, also over a picture.
+- Weak: the painted wrinkles still read as straight raised rods and the bubbles as round bumps (they are painted in `glue/shaders.ts`); no sharp hard-edged patch of shine as on real tape.
+- Test: `raytrace/shape/__tests__/tapeReal.test.ts`; photos of one card before and after, day and lamp.
+
+**TAP-NEW-2 · In a photo, masking tape is paler, lets the print under it show and has soft buckles** - *Partly* · deduced
+
+- Weaker crepe, about a fifth of the light goes on to what is under it, its hue is pulled a little towards grey, slow soft buckles. Real tape on newsprint: about as light as the paper, barely warmer, about 30 % of the print's contrast shows (one photo, fairly unsure).
+- Weak: the crepe is still the same all over; no raised tent beside the step is added.
+- Test: photos of one card before and after.
+
+**TAP-NEW-3 · In a photo, duct tape is satin, not flat grey with ruled lines** - *Partly* · deduced
+
+- Its threads wander about 0.3 mm and its shine and tone come and go in broad soft patches; the outline does not move.
+- Weak: under the lamp it is still dull and regular compared with a real roll; only one or two real photos to go by.
+- Test: `raytrace/shape/__tests__/tapeReal.test.ts`.
