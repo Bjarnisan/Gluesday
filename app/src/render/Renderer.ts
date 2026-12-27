@@ -87,7 +87,7 @@ import {
 import { beyondHumanScale, ladderToResearch } from '../model/skill';
 import { styleDefaultOf } from '../model/pieceDefaults';
 import { printRegistrationScale, thicknessFor } from './thickness';
-import { drawPeels } from './peelDraw';
+import { drawPeels, type PeelTexture } from './peelDraw';
 import { BurnCardPass } from './burnCard';
 import { fireOf, hasHoles, type BurnMap } from '../model/burn';
 import { withFire } from '../holes/drawn';
@@ -365,7 +365,7 @@ export class Renderer {
   /** Baked tileable wear texture: dust / lint, micro-scratches, dents (same lifecycle as paperTexture). */
   protected wearTexture: WebGLTexture | null = null;
   /** Baked peel marks of the card (render/peelBake.ts), by key of project.peels + card size; null key = none. */
-  protected peelTex: { key: string; tex: WebGLTexture } | null = null;
+  protected peelTex: PeelTexture | null = null;
   private burnPass: BurnCardPass | null = null;
   /** The cocoa stain of the card (render/spillCard.ts); null until a card has one. */
   private spillPass: SpillCardPass | null = null;
@@ -2024,7 +2024,7 @@ export class Renderer {
     if (this.foilTexture) gl.deleteTexture(this.foilTexture);
     for (const t of this.ownTiles.values()) gl.deleteTexture(t);
     if (this.wearTexture) gl.deleteTexture(this.wearTexture);
-    if (this.peelTex) gl.deleteTexture(this.peelTex.tex);
+    if (this.peelTex?.tex) gl.deleteTexture(this.peelTex.tex);
     this.peelTex = null;
     this.spillPass?.dispose();
     this.spillPass = null;

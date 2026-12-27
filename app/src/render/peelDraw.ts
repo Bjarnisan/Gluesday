@@ -1,12 +1,16 @@
 /** Draws the baked peel marks (render/peelBake.ts) over the card, in the card's own paper colours. */
 import type { PeelMark } from '../model/types';
 import type { GLKit } from './glkit';
-import { bakePeelMarks, peelKey } from './peelBake';
+import { PeelBook, peelKey } from './peelBake';
 import { PEEL_FS, PEEL_VS } from './shaders/peel';
 
 export interface PeelTexture {
   key: string;
-  tex: WebGLTexture;
+  /** Null: the marks cannot be seen. */
+  tex: WebGLTexture | null;
+  book: PeelBook;
+  /** The marks it was made from. */
+  peels: readonly PeelMark[];
 }
 
 export interface PeelCard {
@@ -40,17 +44,30 @@ export function drawPeels(
 ): PeelTexture | null {
   const gl = kit.gl;
   if (!peels || peels.length === 0) {
-    if (cache) gl.deleteTexture(cache.tex);
+    if (cache?.tex) gl.deleteTexture(cache.tex);
     return null;
   }
   const wMm = card.width / card.pxPerMm, hMm = card.height / card.pxPerMm;
-  const key = peelKey(peels, wMm, hMm);
+  const key = cache?.peels === peels && cache.key.endsWith(`|${wMm}x${hMm}`) ? cache.key : `${peelKey(peels, wMm, hMm)}|${wMm}x${hMm}`;
   if (!cache || cache.key !== key) {
-    if (cache) gl.deleteTexture(cache.tex);
-    const bake = bakePeelMarks(peels, wMm, hMm);
-    cache = bake ? { key, tex: kit.texture({ width: bake.width, height: bake.height, data: bake.data, mipmap: true }) } : null;
+    const book = cache?.book ?? new PeelBook(), { bake, changed } = book.to(peels, wMm, hMm);
+    let tex = cache?.tex ?? null;
+    if (tex && (!bake || changed === 'all')) tex = (gl.deleteTexture(tex), null);
+    if (bake && !tex) tex = kit.texture({ width: bake.width, height: bake.height, data: bake.data, mipmap: true });
+    else if (tex && bake && changed && changed !== 'all' && changed[2] > changed[0] && changed[3] > changed[1]) {
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_ROW_LENGTH, bake.width);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, changed[0], changed[1], changed[2] - changed[0], changed[3] - changed[1], gl.RGBA, gl.UNSIGNED_BYTE, bake.data, (changed[1] * bake.width + changed[0]) * 4);
+      gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+    }
+    cache = { key, tex, book, peels };
   }
-  if (!cache) return null;
+  if (!cache.tex) return cache;
   try {
     const p = kit.program('render-peel', PEEL_VS, PEEL_FS);
     p.use()

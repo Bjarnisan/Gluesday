@@ -427,18 +427,24 @@ function holes(p: PeelMark): Shape {
   };
 }
 
+/** How far (mm) from its middle a mark can be seen. */
+export function peelReachMm(p: PeelMark): number {
+  let far = Math.hypot(p.w / 2, p.h / 2);
+  if (p.outline) for (const r of p.outline) for (const [x, y] of r) far = Math.max(far, Math.hypot(x, y));
+  if (p.kind === 'holes' || p.kind === 'fibre-tear') return far + 2;
+  return p.glue === 'hot-glue' ? far + 14 : p.glue === 'tape-corners' ? (far + 2) * 1.3 + 3 : far + 2;
+}
+
 function shapeOf(p: PeelMark, peels: readonly PeelMark[]): { shape: Shape; reach: number } {
   const hw = p.w / 2, hh = p.h / 2;
   const s = clamp01(p.strength);
-  let far = Math.hypot(hw, hh);
-  if (p.outline) for (const r of p.outline) for (const [x, y] of r) far = Math.max(far, Math.hypot(x, y));
-  const reach = far + 2;
+  const reach = peelReachMm(p);
   const edge = (): Edge => edgeOf(p, hw, hh);
   if (p.kind === 'holes') return { shape: holes(p), reach };
   if (p.kind === 'fibre-tear') return { shape: fibreTear(p, hw, hh, s, edge()), reach };
-  if (p.glue === 'hot-glue') return { shape: hotChunk(p, hw, hh, s), reach: reach + 12 };
+  if (p.glue === 'hot-glue') return { shape: hotChunk(p, hw, hh, s), reach };
   if (p.glue === 'foam-pads') return { shape: foamPads(p, hw, hh, s), reach };
-  if (p.glue === 'tape-corners') return { shape: tapeStrip(p, hw, hh, s, p.along ? [0, 1] : cornerDir(p, peels)), reach: reach * 1.3 + 3 };
+  if (p.glue === 'tape-corners') return { shape: tapeStrip(p, hw, hh, s, p.along ? [0, 1] : cornerDir(p, peels)), reach };
   if (p.kind === 'scar') return { shape: scuff(p, s, edge()), reach };
   return { shape: residue(p, s, edge()), reach };
 }
@@ -449,24 +455,105 @@ function shapeOf(p: PeelMark, peels: readonly PeelMark[]): { shape: Shape; reach
  */
 export function bakePeelMarks(peels: readonly PeelMark[] | undefined, widthMm: number, heightMm: number): PeelBake | null {
   if (!peels || peels.length === 0 || !(widthMm > 0) || !(heightMm > 0)) return null;
+  const { width, height, pxPerMm, data } = emptyBake(widthMm, heightMm);
+  let any = false;
+  for (const p of peels) if (shows(p) && stamp(data, width, height, pxPerMm, p, peels)) any = true;
+  return any ? { width, height, pxPerMm, data } : null;
+}
+
+function emptyBake(widthMm: number, heightMm: number): PeelBake {
   const pxPerMm = Math.min(PEEL_PX_PER_MM, PEEL_MAX_SIDE / Math.max(widthMm, heightMm));
   const width = Math.max(1, Math.ceil(widthMm * pxPerMm));
   const height = Math.max(1, Math.ceil(heightMm * pxPerMm));
   const data = new Uint8Array(width * height * 4);
   for (let o = 2; o < data.length; o += 4) data[o] = 128;
-  let any = false;
-  for (const p of peels) {
-    if (!(p.w > 0) || !(p.h > 0) || !(p.strength > 0)) continue;
-    if (stamp(data, width, height, pxPerMm, p, peels)) any = true;
+  return { width, height, pxPerMm, data };
+}
+
+const shows = (p: PeelMark): boolean => p.w > 0 && p.h > 0 && p.strength > 0;
+
+/** Texels: x0, y0, x1, y1 (the last two left out). */
+export type TexelBox = [number, number, number, number];
+/** The most bytes of what lay under the last marks, for undo. */
+const PEEL_UNDO_BYTES = 24 * 1024 * 1024;
+
+/**
+ * The same map, kept while the card is worked on. Every mark goes over the ones before it, so a new mark is one more stamp on the map
+ * there is, and undo puts back what lay under it (all marks were made again at every change: a tenth of a second and more after twenty
+ * moves). The bytes are those of bakePeelMarks.
+ */
+export class PeelBook {
+  private map: PeelBake | null = null;
+  private size = '';
+  private marks: readonly PeelMark[] = [];
+  /** What each of the last marks went over, and whether any mark was to be seen before it. */
+  private under: { box: TexelBox; was: Uint8Array; any: boolean }[] = [];
+  private any = false;
+
+  /** The map of these marks (null: nothing to see) and the part of it that is another than after the last call; 'all': a new map. */
+  to(peels: readonly PeelMark[], widthMm: number, heightMm: number): { bake: PeelBake | null; changed: TexelBox | 'all' | null } {
+    const size = `${widthMm}x${heightMm}`, had = this.marks;
+    let same = 0;
+    while (same < had.length && same < peels.length && had[same] === peels[same]) same++;
+    // (which way a strip lay across a corner is told from the marks of the other corners: those of the same piece are made again too)
+    const taped = new Set([...had.slice(same), ...peels.slice(same)].filter((p) => p.glue === 'tape-corners').map((p) => p.layerId));
+    if (taped.size) for (let i = 0; i < same; i++) if (peels[i].glue === 'tape-corners' && taped.has(peels[i].layerId)) same = i;
+    let changed: TexelBox | 'all' | null = null;
+    const also = (b: TexelBox) => {
+      if (changed !== 'all') changed = changed ? [Math.min(changed[0], b[0]), Math.min(changed[1], b[1]), Math.max(changed[2], b[2]), Math.max(changed[3], b[3])] : b;
+    };
+    if (!this.map || this.size !== size || had.length - same > this.under.length) {
+      this.map = emptyBake(widthMm, heightMm);
+      this.size = size;
+      this.under = [];
+      this.any = false;
+      same = 0;
+      changed = 'all';
+    } else
+      for (let n = had.length; n > same; n--) {
+        const u = this.under.pop()!;
+        put(this.map, u.box, u.was);
+        this.any = u.any;
+        also(u.box);
+      }
+    const m = this.map;
+    let bytes = this.under.reduce((n, u) => n + u.was.length, 0);
+    for (let i = same; i < peels.length; i++) {
+      const p = peels[i], box: TexelBox = shows(p) ? texelsOf(m.width, m.height, m.pxPerMm, p) : [0, 0, 0, 0];
+      const was = take(m, box);
+      this.under.push({ box, was, any: this.any });
+      for (bytes += was.length; bytes > PEEL_UNDO_BYTES; ) bytes -= this.under.shift()!.was.length;
+      if (!shows(p)) continue;
+      if (stamp(m.data, m.width, m.height, m.pxPerMm, p, peels)) this.any = true;
+      also(box);
+    }
+    this.marks = peels;
+    return { bake: this.any ? m : null, changed };
   }
-  return any ? { width, height, pxPerMm, data } : null;
+}
+
+function take(m: PeelBake, [x0, y0, x1, y1]: TexelBox): Uint8Array {
+  const w = Math.max(0, x1 - x0) * 4, out = new Uint8Array(w * Math.max(0, y1 - y0));
+  for (let y = y0; w && y < y1; y++) out.set(m.data.subarray((y * m.width + x0) * 4, (y * m.width + x0) * 4 + w), (y - y0) * w);
+  return out;
+}
+function put(m: PeelBake, [x0, y0, x1, y1]: TexelBox, was: Uint8Array): void {
+  const w = Math.max(0, x1 - x0) * 4;
+  for (let y = y0; w && y < y1; y++) m.data.set(was.subarray((y - y0) * w, (y - y0 + 1) * w), (y * m.width + x0) * 4);
+}
+
+/** The texels a mark can touch. */
+function texelsOf(W: number, H: number, ppm: number, p: PeelMark): TexelBox {
+  const reach = peelReachMm(p);
+  const x0 = Math.max(0, Math.floor((p.x - reach) * ppm)), x1 = Math.min(W - 1, Math.ceil((p.x + reach) * ppm));
+  const y0 = Math.max(0, Math.floor((p.y - reach) * ppm)), y1 = Math.min(H - 1, Math.ceil((p.y + reach) * ppm));
+  return [x0, y0, Math.max(x0, x1 + 1), Math.max(y0, y1 + 1)];
 }
 
 function stamp(data: Uint8Array, W: number, H: number, ppm: number, p: PeelMark, peels: readonly PeelMark[]): boolean {
-  const { shape, reach } = shapeOf(p, peels);
+  const { shape } = shapeOf(p, peels);
   const cos = Math.cos(p.rotation), sin = Math.sin(p.rotation);
-  const x0 = Math.max(0, Math.floor((p.x - reach) * ppm)), x1 = Math.min(W - 1, Math.ceil((p.x + reach) * ppm));
-  const y0 = Math.max(0, Math.floor((p.y - reach) * ppm)), y1 = Math.min(H - 1, Math.ceil((p.y + reach) * ppm));
+  const [x0, y0, xe, ye] = texelsOf(W, H, ppm, p), x1 = xe - 1, y1 = ye - 1;
   const o: Sample = { pulp: 0, stain: 0, height: 0, gloss: 0 };
   let drew = false;
   for (let py = y0; py <= y1; py++) {
