@@ -148,7 +148,7 @@ fn clearAt(i: u32, u: f32, v: f32) -> Clear {
 /** Colour (times opacity) and opacity of a film where a ray meets its triangle. */
 fn filmAt(i: u32, u: f32, v: f32) -> vec4f {
   let A = attrs[i]; let m = &scn.mats[tris[i].mat & MAT_IX];
-${photo(CLEAR_DIMS)}  if ((*m).relief.x > 1.5) { return vec4f(0.0, 0.0, 0.0, (*m).relief.y * 0.55 * ramp(0.0, 0.1, A.u0 * (1.0 - u - v) + A.u1 * u + A.u2 * v)); }
+${photo(CLEAR_DIMS)}  if ((*m).relief.x > 1.5) { return vec4f(0.0, 0.0, 0.0, (*m).relief.y * select(0.55, 0.25, (*m).relief.x > 2.5) *ramp(0.0, 0.1, A.u0 * (1.0 - u - v) + A.u1 * u + A.u2 * v)); }
 /*?solid*/  if ((*m).relief.y > 0.0) { let c = clearAt(i, u, v); return vec4f(c.own, (*m).relief.y * (1.0 - (1.0 - c.veil) * (1.0 - 0.5 * c.steep))); }/*!*/
   let q = (vec2f(A.u0, A.v0) * (1.0 - u - v) + vec2f(A.u1, A.v1) * u + vec2f(A.u2, A.v2) * v - (*m).fibre.xy) / (*m).fibre.zw;
   if (any(q < vec2f(0.0)) || any(q > vec2f(1.0))) { return vec4f(0.0); }
@@ -305,7 +305,8 @@ ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c
             let shine = schlick(vec3f(GEL_SHEEN), clamp(-dot(n, d), 0.0, 1.0)).x;
             let q = select(clamp(k.cover + shine, 0.2, 1.0), 1.0, f > 14u || k.cover > 0.99);
             if (rand2().x < q) { thr /= q; paint = (*body).color * k.cover * mix(${GG.between}, 1.0, k.mirror) * GEL_DEEP; break; }
-            thr *= (1.0 - k.cover) * (1.0 - shine) * mix(vec3f(1.0), (*body).color, GEL_TINT) / (1.0 - q);
+            // (gel 2, relief.x 3: clear where no flake is)
+            thr *= (1.0 - k.cover) * (1.0 - shine) * mix(vec3f(1.0), (*body).color, select(GEL_TINT, ${GG.gelTint}, (*body).relief.x > 2.5)) / (1.0 - q);
           }
         }
         else/*!*/ if ((*body).relief.x > 0.5) { thr *= mix(clear, 1.0, (*body).relief.z); }

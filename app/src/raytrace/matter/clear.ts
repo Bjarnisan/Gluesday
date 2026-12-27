@@ -6,6 +6,8 @@
  * than half of it is thrown back down: that is why paper under glue looks darker and deeper (body.ts BODY_STEP goes round until it is out).
  * Where a tape does not touch, there is air in between and the paper stays pale.
  */
+import { GLITTER_GLUE as GG } from '../../three/render/markLook';
+
 export const CLEAR_WGSL = /* wgsl */ `
 /** The clear matter over the paper this ray is in. on: 0 none, 1 touching, 2 with air between. film: it is a strip of tape. */
 struct Over { on: u32, p: vec3f, n: vec3f, ng: vec3f, deep: f32, ior: f32, eat: vec3f, film: bool, milk: f32, own: vec3f };
@@ -296,7 +298,10 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
 /*?chips*/  var k: Chip;
   if (gel) {
     // chips strewn in it at every depth, leaning up to 40 degrees. The glue dried down over them, so its skin rises and falls with the top ones
-    k = chipAt((*o + *d * h.t).xy - 0.12 * n.xy, (*m).extra.x * 1.3, (*m).fibre.z + 1.3, 3, select(0.4, GEL_FEW, pure) + 0.4 * uv.y, 0.55, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
+    var fill = select(0.4, GEL_FEW, pure) + 0.4 * uv.y;
+    // (gel 2: fewer, in patches of clusters and bare stretches, markLook.ts GLITTER_GLUE.few)
+    if ((*m).relief.x > 2.5) { fill *= ${GG.few * GG.photoFew} * clamp(4.0 * vnoise((*o + *d * h.t).xy * ${(1 / GG.clumpMm).toFixed(4)} + 5.3) - 1.0, 0.0, 2.5); }
+    k = chipAt((*o + *d * h.t).xy - 0.12 * n.xy, (*m).extra.x * 1.3, (*m).fibre.z + 1.3, 3, fill, 0.55, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
     if (k.on && !wet) { n = normalize(n - vec3f(k.lean * 0.45 * pow(0.5, k.deep), 0.0)); }
   }/*!*/
   // (at the skyline a smooth normal may look away from the eye: turn it back until it just does not)

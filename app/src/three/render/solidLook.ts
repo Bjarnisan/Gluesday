@@ -180,18 +180,28 @@ vec4 gsFlake(vec2 p) {
     if (q < best.w) best = vec4(gsHash(o + 71.7), q);
   }
   return best;
-}`)
+}${m.sparse ? `
+/** 1 where the flake with this number is in the glue, 0 where gel 2 has left it out (markLook.ts GLITTER_GLUE.few). */
+float gsKept(vec2 p, float own) {
+  vec2 q = p * ${(GG.flakeMm / GG.clumpMm).toFixed(4)}, c = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f);
+  float n = mix(mix(gsHash(c + 5.3).x, gsHash(c + vec2(1.0, 0.0) + 5.3).x, f.x), mix(gsHash(c + vec2(0.0, 1.0) + 5.3).x, gsHash(c + 1.0 + 5.3).x, f.x), f.y);
+  return step(fract(own * 17.31 + 0.5), ${GG.few} * clamp(4.0 * n - 1.0, 0.0, 2.5));
+}` : ''}`)
       .replace('#include <color_fragment>', /* glsl */ `
 // (seen from above a flank is short: the flakes run on down it)
-vec4 gsF = gsFlake((vAt.xy - gsBody.xy - 0.2 * vUp.xy * vAt.z) / ${GG.flakeMm} + 2048.0 + gsBody.w);
-float gsMirror = 1.0 - gsRamp(0.12, 0.27, gsF.w);
+vec2 gsAt = (vAt.xy - gsBody.xy - 0.2 * vUp.xy * vAt.z) / ${GG.flakeMm} + 2048.0 + gsBody.w;
+vec4 gsF = gsFlake(gsAt);
+float gsMirror = 1.0 - gsRamp(0.12, 0.27, gsF.w);${m.sparse ? `
+gsMirror *= gsKept(gsAt, gsF.z);` : ''}
 float gsDense = 0.45 + 0.55 * vGlue.z;
 gsShine = gsMirror * gsDense;
 gsPale = mix(diffuseColor.rgb, vec3(1.0), 0.45);
-diffuseColor.rgb *= mix(${GG.between}, 1.0, gsMirror);
+diffuseColor.rgb *= mix(${m.sparse ? '1.0' : GG.between}, 1.0, gsMirror);
 // flakes on the flank away from the lamp mirror the dark part of the room
-diffuseColor.rgb *= mix(0.3, 0.85, gsRamp(-0.55, 0.15, dot(normalize(vUp).xy, normalize(gdKey.xy + vec2(1e-5)))));
-diffuseColor.a *= gsRamp(0.0, 0.1, vGlue.y) * mix(${GG.cover[1]}, ${GG.cover[0]} * gsDense, gsMirror);${m.wet && !m.clear ? `
+${m.sparse ? '// (gel 2: the clear gel itself is not darkened: on white card that was a grey line)\ndiffuseColor.rgb *= mix(1.0, mix(0.3, 0.85, gsRamp(-0.55, 0.15, dot(normalize(vUp).xy, normalize(gdKey.xy + vec2(1e-5))))), gsMirror);' : 'diffuseColor.rgb *= mix(0.3, 0.85, gsRamp(-0.55, 0.15, dot(normalize(vUp).xy, normalize(gdKey.xy + vec2(1e-5)))));'}
+diffuseColor.a *= gsRamp(0.0, 0.1, vGlue.y) * mix(${m.sparse ? GG.gelCover : GG.cover[1]}, ${GG.cover[0]} * gsDense, gsMirror);${m.sparse ? `
+// gel 2: where no flake is, the gel is clear: no metal in it
+metalnessFactor0 = ${GG.metal} * gsMirror;` : ''}${m.wet && !m.clear ? `
 // still wet: seen through milk
 diffuseColor.rgb = mix(diffuseColor.rgb, ${vec(GG.milk)}, ${GG.milkShare});
 diffuseColor.a = gsRamp(0.0, 0.1, vGlue.y) * opacity;
@@ -202,16 +212,17 @@ normal = normalize(normal + gsMirror * (viewMatrix * vec4((gsF.xy - 0.5) * ${GG.
       .replace('#include <lights_physical_pars_fragment>', direct(false, 0, `
     // the gel over the flakes is a glossy dome: a broad pale sheen on the side of the lamp
     PhysicalMaterial gel = m;
-    gel.roughness = 0.5;
+    gel.roughness = ${m.sparse ? GG.gelRough : '0.5'};
     gel.specularColor = gel.specularColorBlended = vec3(0.04);
     gel.specularF90 = 1.0;
-    gsGlint += ${m.wet && !m.clear ? '1.0' : '5.0'} * dl.color * saturate(dot(cn, dl.direction)) * BRDF_GGX(dl.direction, gv, cn, gel);
+    gsGlint += ${m.wet && !m.clear ? '1.0' : m.sparse ? '1.5' : '5.0'} * dl.color * saturate(dot(cn, dl.direction)) * BRDF_GGX(dl.direction, gv, cn, gel);
     // the flake that mirrors this lamp flashes
     float flash = smoothstep(cos(0.2), cos(0.17), dot(reflect(-gv, gn), dl.direction));
     gsGlint += ${m.wet && !m.clear ? '0.6' : '1.0'} * 7.0 * flash * gsShine * gsPale * dl.color * RECIPROCAL_PI;`))
-      .replace('#include <opaque_fragment>', 'outgoingLight += gsGlint;\n#include <opaque_fragment>');
+      // (gel 2: clear gel hides little, but its shine is not dimmed with it)
+      .replace('#include <opaque_fragment>', `outgoingLight += gsGlint;${m.sparse ? '\ndiffuseColor.a = max(diffuseColor.a, saturate(dot(gsGlint, vec3(0.6))) * step(0.001, diffuseColor.a));' : ''}\n#include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => `gluesday-glue-glitter-2-${!!m.wet && !m.clear}`;
+  mat.customProgramCacheKey = () => `gluesday-glue-glitter-2-${!!m.wet && !m.clear}${m.sparse ? '-sparse' : ''}`;
   return { materials: [mat], caster: glueCaster(pass, m), dispose: () => park(mat) };
 }
 
@@ -246,7 +257,7 @@ function glueCaster(pass: { value: number }, m: GlueMesh): THREE.ShaderMaterial 
 ${TOOLS}
 void main() {
   float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))) + 0.61803399 * gdPass);
-  if (n >= (${DENSE[m.look]}) * gsBody.z) discard;
+  if (n >= (${m.sparse ? '0.25 * gsRamp(0.0, 0.1, vGlue.x)' : DENSE[m.look]}) * gsBody.z) discard;
   gl_FragColor = vec4(1.0);
 }`,
   });

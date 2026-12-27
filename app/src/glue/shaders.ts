@@ -13,6 +13,7 @@
  * the code it needs: ANGLE/D3D compiles of the all-in-one shaders took seconds.
  */
 
+import { GLITTER_GLUE as GG } from '../three/render/markLook';
 import { HOT_GLUE_MAIN } from './hotGlueShader';
 import { DUCT_FIB_MAX, DUCT_THREAD_MM, DUCT_WARP_MM, DUCT_WEFT_MM } from './tapeLook';
 import { TAPE_RING_KINDS, edgeOcclusionGlsl, edgeOcclusionRampGlsl, edgeOcclusionTintGlsl, tapeRingStepMm } from '../render/edgeOcclusion';
@@ -250,6 +251,7 @@ uniform vec3 u_glitter;        // sRGB
 uniform float u_holo;
 uniform float u_opacity;
 uniform float u_wet;           // white and glitter glue still wet (opaque, glossy) instead of dried
+uniform float u_few;           // glitter glue with fewer flakes (GlueLayer.laid.gel 2): their share; 0 = all of them
 out vec4 o;
 ${G_COMMON}
 ${G_LIGHT}
@@ -301,6 +303,11 @@ vec3 flakeColor(vec3 base, vec3 nf, vec3 V, float hz, out float glint) {
   vec3 g = mix(b, vec3(1.0), 0.45) * u_Lcol * u_int * 7.0 * glint;
   return body + g;
 }
+// Gel 2: how many of the flakes are at a place, against all of gel 1. Unevenly: bare stretches and small clusters
+// (three/render/markLook.ts GLITTER_GLUE.few).
+float flakesAt(vec2 pmm) {
+  return u_few > 0.0 ? u_few * clamp(4.0 * vn(pmm * ${(1 / GG.clumpMm).toFixed(4)} + 5.3) - 1.0, 0.0, 2.5) : 1.0;
+}
 vec4 glitterFlakes(vec2 pmm, float dens, float tpmm, vec3 V, vec3 N) {
   if (dens < 0.004) return vec4(0.0);
   float cs = 0.2;
@@ -324,6 +331,13 @@ vec4 glitterFlakes(vec2 pmm, float dens, float tpmm, vec3 V, vec3 N) {
     float area = clamp(cs * cs * tpmm * tpmm * 0.7, 0.15, 1.0);
     vec3 body = base * (diffuseL(N) * 0.24 + roomL(reflect(-V, N)) * 0.75 + specL(reflect(-V, N), 0.35, 0.5));
     c = body + (c - body) * area * step(h.w, dens);
+    if (u_few > 0.0) {
+      // gel 2: as much of the gel is covered as by the flakes of the near branch below (about half of dens), and by whole
+      // pixels where a flake is as large as one, so that they stay sparks in clear gel and do not turn into an even tint
+      float share = 0.45 * clamp(dens, 0.0, 1.0) * flakesAt(pmm);
+      float one = clamp(cs * cs * tpmm * tpmm * 0.5, share, 1.0);
+      cover = one * step(h.w * one, share);
+    }
     return vec4(c * cover, cover);
   }
   vec2 q = pmm / cs;
@@ -333,7 +347,7 @@ vec4 glitterFlakes(vec2 pmm, float dens, float tpmm, vec3 V, vec3 N) {
     for (int i = -1; i <= 1; i++) {
       vec2 cell = ci + vec2(float(i), float(j));
       vec4 h = h42(cell + 31.7);
-      if (h.x > dens * 0.9) continue;
+      if (h.x > dens * 0.9 * flakesAt((cell + 0.5) * cs)) continue;
       vec2 c = (cell + 0.2 + 0.6 * h.yz) * cs;
       vec2 d = pmm - c;
       float a = h.w * 6.2831;
