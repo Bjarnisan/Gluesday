@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { createProject } from '../../model/factory';
 import { foldCard } from '../../model/pages';
-import { blankCard, isWhiteCard, whiten } from '../bare';
+import { blankCard, isWhiteCard, seeThrough, whiten } from '../bare';
 import { defaultOptions, planExport } from '../choices';
 import { messageCapMm } from '../paperDraw';
 
@@ -30,6 +30,18 @@ it('the blank card has no holes: divided by one that has them, a hole would come
   p.pokes = { v: 1, list: [{ x: 50, y: 60, d: 6, t: 'punch', s: 1, n: 3 }] };
   expect(blankCard(p).pokes).toBeUndefined();
   expect(p.pokes.list).toHaveLength(1);
+});
+
+it('the blank card is not burnt either, or a burnt rim is divided away in print', () => {
+  const p = createProject({ dpi: 150 });
+  p.burn = { v: 1 } as unknown as NonNullable<typeof p.burn>;
+  expect(blankCard(p).burn).toBeUndefined();
+});
+
+it('a hole is where white and black behind the card give different pictures, in the shade of its own edge too', () => {
+  const white = new Uint8ClampedArray([200, 200, 200, 255, 255, 255, 255, 255, 40, 40, 40, 255]);
+  const black = new Uint8ClampedArray([200, 200, 200, 255, 0, 0, 0, 255, 0, 0, 0, 255]);
+  expect([...seeThrough(white, black)].filter((_, i) => i % 4 === 3)).toEqual([0, 255, 255]);
 });
 
 describe('which cards are white', () => {

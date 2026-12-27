@@ -8,7 +8,7 @@ import { GLUE_TYPES } from '../model/glues';
 import { PAPER_TYPES } from '../model/papers';
 import type { CutToolId, GlueTypeId, Layer, PaperTypeId, TapeKind } from '../model/types';
 import {
-  AUTO_TIDY_KEEP, DESK_MAX_EVENTS, DESK_MAX_INK, DESK_MAX_INK_POINTS, DESK_MAX_PIECES, DESK_MAX_RINGS, DESK_MAX_RING_POINTS, DESK_VERSION,
+  AUTO_TIDY_KEEP, DOTS_MOST, DESK_MAX_EVENTS, DESK_MAX_INK, DESK_MAX_INK_POINTS, DESK_MAX_PIECES, DESK_MAX_RINGS, DESK_MAX_RING_POINTS, DESK_VERSION,
   type Desk, type DeskEvent, type DeskInk, type DeskOutline, type DeskPaper, type DeskRing, type DiscardManner,
 } from './types';
 
@@ -149,6 +149,13 @@ function readEvent(e: unknown, readLayer?: ReadLayer): DeskEvent | null {
       const src = read && same(read, e.src) ? (JSON.parse(JSON.stringify(e.src)) as Layer) : read;
       const taken = Array.isArray(e.taken) ? e.taken.filter((k): k is string => typeof k === 'string' && k.length <= 60).slice(0, DESK_MAX_PIECES * 2) : [];
       return { ...base, k: 'discard', of, how: e.how as DiscardManner, tool: e.tool as CutToolId, paper, out, ...torn, ...(ink.length ? { ink } : {}), ...(e.flip === true ? { flip: true as const } : {}), ...(fin(e.far) && e.far > 0 ? { far: Math.min(1, e.far) } : {}), ...(src ? { src } : {}), ...(taken.length ? { taken } : {}) };
+    }
+    case 'dot': {
+      const paper = readPaper(e.paper), dots = e.dots;
+      if (!paper || !Array.isArray(dots) || !dots.length || dots.length % 4 || dots.length > 4 * DOTS_MOST) return null;
+      // (each: the hole's seed, its width, its place)
+      if (!dots.every((v, i) => (i % 4 === 0 ? Number.isInteger(v) && v >= 0 && v < 2 ** 32 : whole(v) && (i % 4 !== 1 || (v > 0 && v * 0.05 <= 12))))) return null;
+      return { ...base, k: 'dot', paper, dots: (dots as number[]).slice(), ...(e.flip === true ? { flip: true as const } : {}) };
     }
     case 'tape':
       if (!of || (e.what !== 'end' && e.what !== 'wad') || !TAPES.has(e.tape) || typeof e.c !== 'string' || !HEX.test(e.c) || !fin(e.w) || !fin(e.l)) return null;
