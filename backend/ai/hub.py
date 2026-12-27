@@ -127,7 +127,7 @@ def is_downloaded(key: str) -> bool:
 # Without a CUDA graphics card the small models answer about 6x (SAM) and 3x (BiRefNet) sooner, nearly as well.
 SMALL = {"sam2": "sam2_tiny", "birefnet": "birefnet_lite"}
 # ... and these come with them there
-SMALL_EXTRA = {"sam2": ("sam2_q8",), "birefnet": ("lama",)}
+SMALL_EXTRA = {"sam2": ("sam2_q8",), "birefnet": ("lama", "depth")}
 
 
 @functools.lru_cache(maxsize=1)

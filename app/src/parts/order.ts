@@ -3,7 +3,7 @@
  * matter, so the question is asked pair by pair, along the line where the two meet, and the order is made from the answers.
  *
  * The owner (26 Dec): "make sure that pieces are added in the correct order. Maybe add a small depth estimation model for
- * figuring out the order". With a depth picture the two sides of the shared line are compared in it. Without one (the model is
+ * figuring out the order". With a depth picture (backend/ai/depth.py) the two sides of the shared line are compared in it. Without one (the model is
  * not on this computer), and where it does not say, by what a person goes by as well: what cuts another in two is in front of it, so is what
  * fills a deep notch in it, and of two things on the same ground the one that stands lower in the picture is nearer (alone that
  * is right for 18 of 19 pairs in two photos; a shallow notch is not a sign: an arm held out makes one too). Pure.
