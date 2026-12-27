@@ -12542,4 +12542,8 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - File > My cards (Ctrl+O; was "Open"), a button in "Open your last card?", a link on the page where one chooses how to start, and one in the quick card. Newest first, with picture, name and when it changed; more than six can be searched. Closed without a choice, the question is still there.
 - Only cards saved in the program are in it; a card kept as a file is opened with Open file.
 - Evidence: `project/__tests__/lastCard.test.ts`, `ui/project/OpenProjectDialog.tsx`.
+**DOC-300 · Saving never waits long for the small picture of the card** - *Met* · deduced
+- Every saved card gets its picture in My cards. Before 28 Dec a save waited up to 25 s for it, and then left it out for good (seen with a card with a glitter paper star, first time in a new browser).
+- A save waits 4 s at most. A picture that comes later (within 2 minutes) is put into the saved card, only if the card on screen is still exactly the saved one and the file has not changed since. A new save waits until that is done.
+- Evidence: `project/__tests__/latePicture.io.test.ts`, `project/io.ts` (`addPicture`).
 
