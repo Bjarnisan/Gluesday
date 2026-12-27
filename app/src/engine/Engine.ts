@@ -292,7 +292,7 @@ export class Engine {
       return;
     }
     this.mode = DEFAULT_RENDER_MODE;
-    this.renderer = new Renderer(this.kit, createGluePass(this.kit));
+    this.renderer = new Renderer(this.kit, createGluePass(this.kit, () => this.interacting));
     // piece workers load their modules while the shaders compile
     this.builder.warm();
     this.listenPointers();
@@ -417,7 +417,7 @@ export class Engine {
     if (!this.gl) return;
     this.dropRenderer();
     this.kit = new GLKit(this.gl);
-    this.renderer = new Renderer(this.kit, createGluePass(this.kit));
+    this.renderer = new Renderer(this.kit, createGluePass(this.kit, () => this.interacting));
     this.mode = DEFAULT_RENDER_MODE;
     this.startRenderer(this.renderer);
     this.emitStatus();
