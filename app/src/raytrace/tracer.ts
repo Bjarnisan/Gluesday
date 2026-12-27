@@ -23,7 +23,7 @@ import { photoMaterial } from './matter/table';
 import { missing, NEEDS, type Need } from './photo/needs';
 import { Pieces } from './photo/pieces';
 import type { Quality } from './quality';
-import type { Way } from './search';
+import { wayOf, type Way } from './search';
 import { Walks } from './walks';
 import { denoiseWgsl, LIGHT_FLOATS, MATERIAL_FLOATS, MAX_LIGHTS, PARAMS_BYTES, PRESENT_WGSL, traceWgsl } from './shaders';
 
@@ -177,7 +177,7 @@ export class RayTracer {
   }
 
   /** `needs`: what the photo's shader must know (photo/needs.ts); a card that needs more is another tracer. `way`: search.ts. */
-  static async create(quality: Quality = 'live', needs: ReadonlySet<Need> = new Set(NEEDS), way: Way = 'new'): Promise<RayTracer> {
+  static async create(quality: Quality = 'live', needs: ReadonlySet<Need> = new Set(NEEDS), way: Way = wayOf(quality)): Promise<RayTracer> {
     const problem = await webgpuProblem();
     if (problem) throw new RayTraceUnavailable(problem);
     const adapter = (await navigator.gpu.requestAdapter())!;
@@ -394,7 +394,7 @@ export class RayTracer {
       const i = m.print, c = m.coat;
       if (i) scn.set([i.absorption, i.floor, i.cellMm, i.dotGain, ...i.sheet, { ink: 1, photocopy: 2, screen: i.riso ? 4 : 3 }[i.kind]], o + 36);
       if (c) scn.set([c.sigmaUm, c.alpha, c.peelSlope, c.peelTileMm], o + 44);
-      scn.set([m.flakeMm ?? 0, p?.cavity ?? m.grain ?? 0, m.dome ?? 0, c?.waveSlope ?? 0], o + 48);
+      scn.set([m.flakeMm || -(c?.smudge ?? 0), p?.cavity ?? m.grain ?? 0, m.dome ?? 0, c?.waveSlope ?? 0], o + 48);
       // (behind.w: -2 = the same as this side, -1 = a plain colour, else the page of its picture)
       const h = m.behind, ht = h?.texture;
       scn.set(h ? [...h.color, ht === undefined ? -1 : slots[ht].page] : [0, 0, 0, -2], o + 52);
@@ -757,7 +757,7 @@ export class RayTracer {
     // (Windows and the browser need a moment before there is a graphics card again)
     for (let k = 0; !t; k++) {
       try {
-        t = await RayTracer.create(this.quality, this.needs);
+        t = await RayTracer.create(this.quality, this.needs, this.way);
       } catch (e) {
         if (k >= 5 || signal?.aborted) throw e;
         await new Promise((r) => setTimeout(r, 1000));

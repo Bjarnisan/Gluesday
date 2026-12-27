@@ -13,7 +13,7 @@
  * Large arrays travel as transferables (zero copy); ring sets are packed into Float64Arrays
  * (lossless, so both paths see exactly the same coordinates).
  */
-import type { BuiltPiece, PieceSource, Raster, Ring } from '../types';
+import type { BuiltPiece, PieceSource, PrintFrame, Raster, Ring } from '../types';
 import type { PaperTypeId, PieceLook, RGB, Vec2 } from '../../model/types';
 import type { PieceRect } from '../rasterize';
 import type { MaskCrop } from '../maskResample';
@@ -84,7 +84,7 @@ export function translateRings(rings: readonly Ring[], dx: number, dy: number): 
 export type WireFill =
   | { kind: 'color'; color: RGB }
   /** Picture fill: the bitmap was sent before (message 'image') and is cached by id in the worker. */
-  | { kind: 'image'; imageId: number; sx: number; sy: number; sw: number; sh: number; dx: number; dy: number; dw: number; dh: number }
+  | { kind: 'image'; imageId: number; sx: number; sy: number; sw: number; sh: number; dx: number; dy: number; dw: number; dh: number; frame?: PrintFrame }
   /** 'printed' fill: drawn on the main thread after the cut and sent with 'raster' as albedoBase. */
   | { kind: 'base'; paperColor: RGB };
 
@@ -107,6 +107,7 @@ export interface WireSource {
   seed: number;
   paperSeed?: number;
   layerId?: string;
+  handSkill?: number;
   grainAngle?: number;
   folds?: PieceSource['folds'];
 }

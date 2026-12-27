@@ -365,6 +365,11 @@ export interface ImageLayer extends LayerBase {
   photoAdjustBypass?: true;
   /** Die-cut sticker (model/sticker.ts). Absent = not a sticker. */
   sticker?: StickerAttr;
+  /**
+   * White border of a print as a photo shop makes it, mm on the card (build/printBorder.ts). It belongs to the rectangle of the print (the
+   * crop), so a piece cut to another shape keeps only what the cut leaves of it. Only on photo paper. Absent = none.
+   */
+  printBorderMm?: number;
   /** Original image (kept in the project so the cut can be redone later). */
   sourceAssetId: ID;
   /** Greyscale mask asset (white = keep), same pixel size as the source. null = whole crop rectangle. */

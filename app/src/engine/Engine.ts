@@ -169,8 +169,6 @@ export class Engine {
   private modeToken = 0;
   /** The mode that draws shares programs with the standard renderer (RenderModeModule.beside): they stay on the way back. */
   private besideKit = false;
-  /** Modes already made on this context: what they ask the driver for at their first start is answered at once from then on. */
-  private readonly madeOnce = new Set<RenderModeId>();
   /** A renderer warming up beside the one that draws. */
   private preparing: { r: EngineRenderer; stop: () => void } | null = null;
   /** While the WebGL context is lost: the mode that drew (or was being loaded) when it went. */
@@ -291,6 +289,7 @@ export class Engine {
     this.detach();
     this.canvas = canvas;
     this.gl = gl;
+    if (canvas.dataset) canvas.dataset.blank = ''; // black until something is drawn on it: not shown before that (app.css)
     watchGpu(canvas);
     this.unwatchDevice = onGpuDeviceLost(this.onDeviceLost);
     canvas.addEventListener?.('webglcontextlost', this.onContextLost);
@@ -331,7 +330,6 @@ export class Engine {
     this.lostAgain = now - this.lostAt < LOST_AGAIN_MS;
     this.lostAt = now;
     this.lostIn = this.pendingMode ?? this.mode;
-    this.madeOnce.clear(); // (a restored context has forgotten what it was asked for)
     this.modeToken++; // (a mode still being loaded would start on a dead context)
     this.pendingMode = null;
     this.fence = null;
@@ -419,12 +417,26 @@ export class Engine {
     });
     r.deferFullPiece = true;
     const ready = (async () => {
+      this.freeSpares();
       await r.warmUp?.();
+      this.freeSpares();
       const p = this.project;
       if (token === this.modeToken && p && r.precompile) await r.precompile(this.renderInput(this.renderOn ? p : workingView(p), this.behindView, this.byLamp, true));
     })().catch((e) => console.warn('renderer warm-up failed', e));
     await Promise.race([ready, stopped]);
     clearTimeout(timer);
+  }
+
+  /**
+   * While two renderers are held, what the drawing one only keeps for later goes first, as texture memory is limited
+   * (512 MB): the picture under a moved piece, and the frames of the other way of drawing (whole card / part of it),
+   * before the next frame is made and not only after. `next` is the way the coming frame is drawn.
+   */
+  private freeSpares(next?: 'view' | 'whole'): void {
+    const r = this.renderer as unknown as { makeRoom?(px: number): void; dropWhole?(): void; disposeViewFrame?(): void } | null;
+    r?.makeRoom?.(Number.MAX_SAFE_INTEGER);
+    if (next === 'view') r?.dropWhole?.();
+    else if (next === 'whole') r?.disposeViewFrame?.();
   }
 
   /** Frees a renderer that was being prepared and will not take over. */
@@ -531,12 +543,6 @@ export class Engine {
       console.error(`render mode ${id} failed to load`, e);
       return fail('This renderer could not be loaded.');
     }
-    // A mode that starts while shaders still compile can stop the whole page until they are done (3D paper: three.js asks
-    // the graphics driver for more then, about 2 s here, NFR-096). The renderer that draws now goes on until they are.
-    while (can.ok && !this.madeOnce.has(id) && token === this.modeToken && this.renderer && (this.warming || this.kit?.pendingCount)) {
-      await this.warmPromise;
-      await this.kit?.whenCompiled?.();
-    }
     if (token !== this.modeToken || this.canvas !== canvas) return { ok: false, reason: 'Another renderer was chosen meanwhile.' };
     if (!can.ok) return fail(can.reason);
     // beside: the old renderer draws on while the new one warms up in the same kit, and goes only then
@@ -560,7 +566,6 @@ export class Engine {
       this.preparing = null;
       this.dropRenderer(true);
     }
-    this.madeOnce.add(id);
     this.renderer = next;
     this.besideKit = !!mod.beside;
     this.mode = id;
@@ -683,7 +688,6 @@ export class Engine {
     this.renderer?.dispose();
     this.renderer = null;
     this.kit?.dispose();
-    this.madeOnce.clear();
     this.modeToken++;
     this.canvas?.removeEventListener?.('webglcontextlost', this.onContextLost);
     this.canvas?.removeEventListener?.('webglcontextrestored', this.onContextRestored);
@@ -1261,6 +1265,7 @@ export class Engine {
     // rendering now would compile the remaining shader programs synchronously (frozen UI)
     if (this.warming) return;
     const c = this.canvas;
+    if (c.dataset?.blank !== undefined) delete c.dataset.blank;
     const dpr = window.devicePixelRatio || 1;
     const W = Math.round(c.clientWidth * dpr);
     const H = Math.round(c.clientHeight * dpr);
@@ -1320,6 +1325,7 @@ export class Engine {
         this.listeners.forEach((f) => f());
         return;
       }
+      if (this.preparing) this.freeSpares();
       const glide = land && this.renderer.renderGlide?.(input, this.view, land);
       if (glide) this.lastResult = glide;
       else if (isViewScale(S) && this.renderer.ready) {
@@ -1328,14 +1334,17 @@ export class Engine {
         // the settle signal (SETTLE_MS after the last frame) re-renders at S exactly.
         const mode: ViewMode = this.interacting ? (slow ? 'interact-slow' : 'interact') : zoomMoved && !zoomAtOnce ? 'glide' : panMoved ? 'pan' : 'exact';
         // ('pan' draws exact unless the exact plan cannot hold a pan: the Renderer then plans a draft, panDraftWanted)
+        if (this.preparing) this.freeSpares('view');
         this.lastResult = this.renderer.renderView(input, this.view, { scale: targetViewScale(S, mode), draft: mode !== 'exact' && mode !== 'pan', panning: mode === 'pan' });
       } else {
         // Render the composite at the resolution the viewport needs (never above full res). A drag halves it only while
         // the GPU falls behind (it was always halved: the frame popped sharp on release, gate G5).
         let scale = wholeScale(this.view.zoom * dpr);
         if (this.interacting && slow) scale = Math.min(scale, 0.5);
+        if (this.preparing) this.freeSpares('whole');
         this.lastResult = this.renderer.render(input, scale);
       }
+      if (this.preparing) this.freeSpares();
       this.renderer.cardAway = this.lifted;
       this.renderer.present(this.lastResult, this.view, input);
       if (gl) this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);

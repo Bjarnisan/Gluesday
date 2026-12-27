@@ -54,7 +54,7 @@ export function StatusBar() {
   // undefined = not known yet, null = offline (the shapes aiSummary / the tooltip expect)
   const health = aiStatus.state === 'online' ? aiStatus.health : aiStatus.state === 'offline' ? null : undefined;
   const warming = isWarming(health);
-  const ai = warming ? { level: 'partial' as const, text: 'AI warming up…' } : aiSummary(health);
+  const ai = aiSummary(health);
   const style = getStyle(styleId);
 
   const models = listModels(health);
@@ -68,8 +68,9 @@ export function StatusBar() {
           ? 'The AI part is not installed on this computer.\nEverything else works. Click for details.'
           : [
             ...(warming ? ['The AI helper is getting ready (cut-out and edge cleaner): a moment'] : []),
-            `Running on the ${health.gpu ? 'graphics card' : 'processor'}`,
-            ...models.map(([k, m]) => `${AI_PART_NAMES[k] ?? k}: ${m.available ? (m.loaded ? 'loaded' : 'ready') : 'not installed'}`),
+            // (which one it is, is known when it is ready)
+            ...(health.gpu || !warming ? [`Running on the ${health.gpu ? 'graphics card' : 'processor'}`] : []),
+            ...models.map(([k, m]) => `${AI_PART_NAMES[k] ?? k}: ${m.available ? (m.loaded ? 'loaded' : m.warming ? 'getting ready' : 'ready') : 'not installed'}`),
             'Click for details',
           ].join('\n');
 

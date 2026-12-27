@@ -4,7 +4,7 @@
  */
 
 /** The texture unit left active between bindings, for uploads. WebGL2 has at least 32, a fragment shader reads at most 16 here. */
-const SPARE_UNIT = 31;
+export const SPARE_UNIT = 31;
 
 interface PendingProgram {
   name: string;
@@ -125,11 +125,6 @@ export class GLKit {
     this.pending.set(name, { name, vs, fs, program: prog, shaders: [v, f], promise, resolve, reject });
     this.schedulePoll();
     return promise;
-  }
-
-  /** Resolves once nothing compiles any more (or the kit is disposed), without blocking. */
-  async whenCompiled(): Promise<void> {
-    while (this.pending.size && !this.disposed) await new Promise((r) => setTimeout(r, 16));
   }
 
   private schedulePoll(): void {
