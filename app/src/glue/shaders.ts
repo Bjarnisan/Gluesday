@@ -1029,8 +1029,8 @@ void main() {
       float ypres = lmin > 0.0 ? 1.0 : mix(l0, l1, jt) / max(lmax, 1e-4);
       // (since version 4: a thread stays nearly straight, only leaning a little)
       if (u_real > 0.5) {
-        float slant = (vn(vec2(floor(p.y * 0.9) * 7.3 + u_seed, left ? 3.0 : 9.0)) - 0.5) * 0.35;
-        fy = (p.y + slant * max(b, 0.0) + u_profH) / (2.0 * u_profH) * pn - 0.5;
+        float slant = (h12(vec2(floor(p.y * 0.55 + 0.5) + floor(u_seed * 7.0), left ? 3.0 : 9.0)) - 0.5) * 1.0;
+        fy = (p.y + slant * max(b, 0.0) + 0.08 * slant * max(b, 0.0) * max(b, 0.0) + u_profH) / (2.0 * u_profH) * pn - 0.5;
         j0 = int(floor(fy)); jt = fy - float(j0);
         a0 = texelFetch(u_prof, ivec2(clamp(j0, 0, jm), 0), 0); a1 = texelFetch(u_prof, ivec2(clamp(j0 + 1, 0, jm), 0), 0);
         l0 = left ? a0.b : a0.a; l1 = left ? a1.b : a1.a;
@@ -1322,7 +1322,7 @@ void main() {
     if (r > 1.7) continue;
     if (u_real > 0.5) {
       // air under a film is a flat pale patch with a crooked outline where the film does not touch, not a dome
-      float rr = r + (vn(p * 1.7 + u_seed * 3.0 + float(k) * 7.1) - 0.5) * 0.8 + (vn(p * 4.3 + u_seed) - 0.5) * 0.35;
+      float rr = r + (vn(p * 1.2 + u_seed * 3.0 + float(k) * 7.1) - 0.5) * 0.6 + (vn(p * 2.9 + u_seed) - 0.5) * 0.14;
       float soft = aa / min(b.z, b.w);
       bubble = max(bubble, ss(1.0 + soft, 1.0 - soft, rr));
       float edge = exp(-pow((rr - 1.0) * min(b.z, b.w) / max(0.09, aa), 2.0)) * ss(0.35, 0.7, vn(p * 2.3 + float(k) * 3.0 + u_seed));
@@ -1385,7 +1385,7 @@ void main() {
   float gapF = max(ss(0.03, 0.5, gapAll) * (0.55 + 0.45 * vn(p * 0.6 + u_seed)), bubble * 0.6 * (1.0 - u_real));
   vec3 silver = toLin(vec3(0.84, 0.86, 0.88)) * diffuseL(vec3(0.0, 0.0, 1.0));
   under = mix(under, silver, 0.12 * gapF);
-  under = mix(under, silver, max(0.24 * pale, 0.2 * bubble * u_real));
+  under = mix(under, silver, max(0.24 * pale, 0.085 * bubble * u_real * (0.7 + 0.6 * vn(p * 0.9 + u_seed))));
   under = under * (1.0 - 0.09 * bubSh) + 0.08 * bubHi;
   under = mix(under, toLin(vec3(0.9)) * diffuseL(vec3(0.0, 0.0, 1.0)), 0.14 * u_matte);
   // a hand that did not rub it down: a faint silvery veil where the film never met the paper, drawn out along the strip
@@ -1439,14 +1439,14 @@ void main() {
     if (sp.x < 0.55) {
       vec2 lv = Lt.xy / max(Lt.z, 0.35);
       vec2 at = vec2(clamp((sp.y - 0.5) * u_len * 0.45 + lv.x * 9.0, -0.36 * u_len, 0.36 * u_len), clamp((sp.z - 0.5) * u_wid * 0.3 + lv.y * 4.5, -0.26 * u_wid, 0.26 * u_wid));
-      vec2 q = p - at + (vec2(vn(p * 0.45 + u_seed), vn(p * 0.45 + u_seed + 9.0)) - 0.5) * vec2(3.5, 2.6) + (vec2(vn(p * 1.6), vn(p * 1.6 + 4.0)) - 0.5) * vec2(1.0, 0.7);
-      float rs = length(q / vec2(3.0 + 3.5 * sp.w, 1.1 + 1.4 * fract(sp.w * 7.0)));
-      float patch_ = ss(1.04, 0.88, rs) * (0.4 + 0.6 * ss(0.3, 0.65, vn(vec2(p.x * 0.22, p.y * 2.1) + u_seed * 5.0)))
-        * (1.0 - 0.75 * ss(0.6, 0.8, vn(p * 1.25 + u_seed * 2.0))) + 0.1 * ss(2.0, 0.6, rs);
-      col += max(vec3(0.0), 1.0 - col) * min(u_Lcol * u_int, vec3(1.4)) * 0.3 * patch_;
+      vec2 q = p - at + (vec2(vn(p * 0.35 + u_seed), vn(p * 0.35 + u_seed + 9.0)) - 0.5) * vec2(2.4, 2.0) + (vec2(vn(p * 1.3), vn(p * 1.3 + 4.0)) - 0.5) * vec2(0.6, 0.35);
+      float rs = length(q / vec2(3.2 + 3.5 * sp.w, 0.7 + 1.0 * fract(sp.w * 7.0)));
+      // (sharp along the side towards the lamp, running out softly on the other)
+      float patch_ = ss(1.04, dot(q, lv) > 0.0 ? 0.9 : 0.25, rs) * (0.65 + 0.35 * ss(0.25, 0.75, vn(vec2(p.x * 0.18, p.y * 1.5) + u_seed * 5.0))) + 0.08 * ss(2.2, 0.6, rs);
+      col += max(vec3(0.0), 1.0 - col) * min(u_Lcol * u_int, vec3(1.4)) * 0.2 * patch_;
     }
   }
-  col = col * (1.0 - 0.17 * crSh) + max(vec3(0.0), 1.0 - col) * 0.3 * crHi * diffuseL(vec3(0.0, 0.0, 1.0));
+  col = col * (1.0 - 0.2 * crSh) + max(vec3(0.0), 1.0 - col) * 0.24 * crHi * diffuseL(vec3(0.0, 0.0, 1.0));
 #elif TK == 1
   // ---------------- masking tape: cream crepe paper, matte, translucent
   // crepe (references 07 masking-tape__crepe-roll-texture): short, wavy, broken crinkles running
@@ -1494,8 +1494,8 @@ void main() {
   float ink = washiInk(p + mis, aa + 0.06 * vn(p * 4.0 + u_seed)) * (0.8 + 0.2 * fbm3(p * 1.7 + u_seed));
   if (u_real > 0.5) {
     // a screen print on soft paper: the outlines of its figures wobble and bleed, and the ink lies thicker here than there
-    vec2 off = (vec2(vn(p * 0.8 + u_seed * 3.0), vn(p * 0.8 + u_seed * 3.0 + 31.0)) - 0.5) * 0.5 + (vec2(vn(p * 3.6), vn(p * 3.6 + 17.0)) - 0.5) * 0.16;
-    ink = washiInk(p + mis + off, aa + 0.05 + 0.1 * vn(p * 2.2 + u_seed)) * (0.66 + 0.34 * ss(0.2, 0.75, vn(p * 0.55 + u_seed))) * (0.85 + 0.15 * vn(p * 5.0));
+    vec2 off = (vec2(vn(p * 0.45 + u_seed * 3.0), vn(p * 0.45 + u_seed * 3.0 + 31.0)) - 0.5) * 0.24 + (vec2(vn(p * 3.6), vn(p * 3.6 + 17.0)) - 0.5) * 0.1;
+    ink = washiInk(p + mis + off, aa + 0.05 + 0.1 * vn(p * 2.2 + u_seed)) * (0.76 + 0.24 * ss(0.2, 0.75, vn(p * 0.4 + u_seed))) * (0.9 + 0.1 * vn(p * 5.0));
   }
   // kozo fibres: long, wavy, low contrast (not a crosshatch)
   float fibA = 0.0;

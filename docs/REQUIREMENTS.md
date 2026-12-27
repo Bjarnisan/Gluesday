@@ -12479,3 +12479,33 @@ Measured on the busy card with nothing kept (docs/SPEED_CPU.md, "Opening a crowd
 crumpled outline, a click selects at 1.8 to 1.9 s, a drag is seen at 3.1 to 3.2 s, longest page stretch after the first picture
 0.16 s (was 2.6 to 3.0 s), finished picture byte-equal to before. Not met: 0.1 s as the longest stretch, and 3 s for the drag.
 Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
+
+## Rows from team/next-tape-2, 27 Dec (numbers to be given)
+
+**GLU-NEW-1 - A wrinkle in clear tape is a thin crease, not a rod** - *Partly met* (owner asks tape that looks real) - deduced
+
+- On tape laid from now on (mark 4): one thin line with a bright and a dark side that dies out at both ends; fewer and narrower folds. How many there are still follows skill.
+- Test: `glue/__tests__/tapeSkill.test.ts`. A photo's own tape shape (raytrace/shape/life.ts) is low and one-sided too.
+
+**GLU-NEW-2 - Air under tape is a flat pale patch with a crooked outline** - *Partly met* - deduced
+
+- No dome in Standard, 3D paper or the photo's tape shape; a photo's smallest bubbles lean only at their rim.
+
+**GLU-NEW-3 - Tape hangs free beside the edge of a piece under it, a narrow pale strip** - *Partly met* - deduced
+
+- Built from the height of the step under the strip; faint.
+
+**GLU-NEW-4 - Some strips of clear tape have one sharp patch of shine that moves with the lamp** - *Partly met* - deduced
+
+- About one strip in two.
+
+**GLU-NEW-5 - Loose threads at torn duct tape are thin, nearly straight, a few mm, 0 to 3** - *Met* - stated
+
+- Test: `glue/__tests__/tapeSkill.test.ts`.
+
+**GLU-NEW-6 - The print of washi tape is a little uneven** - *Met* - deduced
+
+**GLU-NEW-7 - A saved card with older tape looks as it did** - *Met* - stated
+
+- The new look is behind the mark on newly laid tape. Old code against new with mark 3: no pixel of the card differs by more than 1 of 255 (Standard view).
+- Test: `glue/__tests__/tapeSkill.test.ts`, `project/__tests__/tapeLaidFile.test.ts`.
