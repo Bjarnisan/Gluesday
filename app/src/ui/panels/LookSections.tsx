@@ -5,7 +5,7 @@
  */
 import { useRef } from 'react';
 import { PAPER } from '../../model/paperColours';
-import type { CutParams, CutToolId, GlueParams, GlueTypeId, ID, Layer, PaperParams, PaperTypeId, PrintModeId, Project, StitchKind } from '../../model/types';
+import type { CutParams, CutToolId, GlueParams, GlueTypeId, ID, ImageLayer, Layer, PaperParams, PaperTypeId, PrintModeId, Project, StitchKind } from '../../model/types';
 import { STITCH_KINDS } from '../../craftbox/model';
 import { SEAM_THREAD } from '../../craftbox/stitches';
 import { isOverridden } from '../../model/look';
@@ -25,7 +25,8 @@ import { customNowStatus, defaultValueName, followAgainStatus, isNoopPick, type 
 import { FollowRow } from './FollowRow';
 import { Setting } from '../level/Setting';
 import { PinchRow } from './PinchRow';
-import { effectiveLook, recutLayers, resetLook, setLook } from './layerOps';
+import { editLayers, effectiveLook, recutLayers, resetLook, setLook } from './layerOps';
+import { isPhotoPaper } from '../../build/printBorder';
 import { glueSwatch, paperSwatch, sheetSwatch } from './swatches';
 import { cutFrom, throwAway, UNDRESS } from '../../papermill/actions';
 import { sheetLabel, sheetsOf } from '../../papermill/sheets';
@@ -309,6 +310,8 @@ export function CutSection(props: Props) {
   );
 }
 
+const borderText = (v: number): string => (v > 0 ? `${v} mm` : 'None');
+
 export function PaperSection(props: Props) {
   const { project, layers } = props;
   const look = effectiveLook(project, layers[0]).paper;
@@ -400,6 +403,12 @@ export function PaperSection(props: Props) {
       {inkBleedSliderShown(hasPrint, look.type) && (
         <Setting level="more" changed={ovr('inkBleed')}>
         <Slider label={L('Water', 'inkBleed')} fx="colourBleed" value={look.inkBleed ?? 0.5} min={0} max={1} step={0.01} ends={['Dry', 'Wet']} {...fmt('inkBleed', pct, pctText)} hint="How much water the picture is painted with: to the right the colours run and mix more, all the way to the left it stays a crisp print" onChange={(v) => set({ inkBleed: v }, 'inkBleed')} />
+        </Setting>
+      )}
+      {/* (on the print itself, not the paper's look: build/printBorder.ts) */}
+      {!mixed('type') && isPhotoPaper(look.type) && layers.every((l) => l.kind === 'image') && (
+        <Setting level="more">
+        <Slider label="White border" fx="margin" value={(layers[0] as ImageLayer).printBorderMm ?? 0} min={0} max={6} step={0.5} ends={['None', 'Wide']} format={borderText} hint="The white edge a photo shop leaves round a print: cut the piece to another shape and the border is cut with it" onChange={(v) => editLayers(ids, (l) => void (v > 0 ? ((l as ImageLayer).printBorderMm = v) : delete (l as ImageLayer).printBorderMm), 'White border', 'print-border')} />
         </Setting>
       )}
       <Setting level="more" changed={ovr('aging')}>

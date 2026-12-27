@@ -112,7 +112,8 @@ export const PHOTO_LAMP = 'shades[0] = Shade(org, r * 0.99999, wi, thr * f * gai
 export const PHOTO_SKY = /* wgsl */ `
       {
         let u1 = rand2(); let u2 = rand2(); let wi = /*?leaf*/inDir(/*!*/skySample(u1, u2)/*?leaf*/)/*!*/; let ps = skyPdf(/*?leaf*/outDir(/*!*/wi/*?leaf*/)/*!*/);
-        var pb = 0.0; let f = evalSurf(s, wo, wi, &pb);
+        var pb = 0.0; var f = evalSurf(s, wo, wi, &pb);
+        if (m.extra.w > 0.0 && m.coat.x < 0.01) { f = max(vec3f(0.0), f - gMirror); }   // (a glossy print mirrors no room but the shape of printGleam)
         if (ps > 0.0 && max(f.x, max(f.y, f.z)) > 0.0) {
           let org = select(down, up, dot(wi, ng) > 0.0);
           // (a lamp hides the wall behind it)

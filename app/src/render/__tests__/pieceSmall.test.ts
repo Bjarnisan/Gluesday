@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { PIECE_FS, PIECE_FS_LEAN } from '../shaders/piece';
+import { fits, nameIn, smallFor, smallPieces, smallSource } from '../shaders/pieceSmall';
+import { TOOL_ID } from '../util';
+
+/** The values of an ordinary glued piece cut with scissors, as the demo card's (look at them with tests/perf/small.mjs). */
+const ORDINARY: Record<string, number | number[]> = {
+  u_card: 0, u_tool: 0, u_hasGlue: 1, u_wrinkle: 0.06, u_foldAmt: [0, 0.2, 0], u_clip: [1500, 2100, 0, 8], u_handling: 0.25,
+};
+const CARD: Record<string, number | number[]> = { ...ORDINARY, u_card: 1, u_tool: 8, u_hasGlue: 0, u_wrinkle: 0 };
+const pick = (v: Record<string, number | number[]>) => smallFor((n) => v[n] ?? 0)?.name ?? null;
+
+describe('the small stand-ins for the piece program', () => {
+  it('can be made for every cutting tool, and nothing they took for granted can be set any more', () => {
+    for (const tool of Object.values(TOOL_ID))
+      for (const s of smallPieces(tool)) {
+        const src = smallSource(PIECE_FS_LEAN, s);
+        for (const key of Object.keys(s.fixed)) {
+          const name = key.split('.')[0];
+          expect(src, `${s.name}: ${name}`).not.toMatch(new RegExp(`^[ \\t]*uniform[^;]*\\b${name}\\b[^_]`, 'm'));
+          expect(src).toMatch(new RegExp(nameIn(s, name) === name ? `const \\w+ ${name} = ` : `#define ${name} vec\\d\\(`));
+        }
+      }
+  });
+
+  it('leave every other uniform as it was', () => {
+    const names = (src: string) => [...src.matchAll(/^[ \t]*uniform[ \t]+(?:\w+[ \t]+)?\w+[ \t]+([^;]+);/gm)].flatMap((m) => m[1].split(',').map((x) => x.trim()));
+    const before = names(PIECE_FS_LEAN);
+    for (const s of smallPieces(0)) {
+      const fixed = new Set(Object.keys(s.fixed).map((k) => k.split('.')[0]));
+      expect(names(smallSource(PIECE_FS_LEAN, s)).sort()).toEqual(before.map((n) => (fixed.has(n) ? nameIn(s, n) : n)).filter((n) => !fixed.has(n)).sort());
+    }
+  });
+
+  it('are chosen by the values a sheet really has, the smallest that will do', () => {
+    expect(pick(CARD)).toBe('render-piece-card');
+    expect(pick({ ...CARD, u_clip: [1500, 2100, 1, 8] })).toBe('render-piece-card-8');
+    expect(pick(ORDINARY)).toBe('render-piece-plain-0');
+    expect(pick({ ...ORDINARY, u_tool: 2 })).toBe('render-piece-plain-2');
+    expect(pick({ ...ORDINARY, u_foil: 0.3 })).toBe('render-piece-extras-0');
+    expect(pick({ ...ORDINARY, u_foldAmt: [0.1, 0.2, 0] })).toBe('render-piece-extras-0');
+    expect(pick({ ...ORDINARY, u_hotShow: 0.01 })).toBe('render-piece-extras-0');
+  });
+
+  it('are not used where none is right: clear film, and a card that is crumpled', () => {
+    expect(pick({ ...ORDINARY, u_clear: 1 })).toBeNull();
+    expect(pick({ ...CARD, u_wrinkle: 0.2 })).toBeNull();
+  });
+
+  it('say so when the piece program no longer has a uniform they build on', () => {
+    expect(() => smallSource(PIECE_FS_LEAN.replace(/u_crinkle/g, 'u_crinkled'), smallPieces(0)[2])).toThrow(/u_crinkle/);
+    expect(() => smallSource(PIECE_FS, smallPieces(0)[0])).not.toThrow();
+  });
+
+  it('look at one component where only that one switches the rest', () => {
+    const [card] = smallPieces(0);
+    expect(fits(card, (n) => CARD[n] ?? 0)).toBe(true);
+    expect(fits(card, (n) => (n === 'u_foldAmt' ? [0, 0.9, 0.9] : (CARD[n] ?? 0)))).toBe(true);
+    expect(fits(card, (n) => (n === 'u_foldAmt' ? [0.01, 0, 0] : (CARD[n] ?? 0)))).toBe(false);
+  });
+});

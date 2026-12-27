@@ -25,7 +25,7 @@ import { beginDrag, endDrag } from '../../project/history/coalesce';
 import { engine, layerMatrix } from '../../engine/Engine';
 import { mat3Apply, mat3Invert } from '../../render/glkit';
 import type { ViewState } from '../../render/Renderer';
-import type { GlueLayer, GlueTypeId, ID, Layer, Project, ShapeKind, TapeKind, Vec2 } from '../../model/types';
+import type { GlueLayer, GlueTypeId, ID, Layer, PeelMark, Project, ShapeKind, TapeKind, Vec2 } from '../../model/types';
 import { getGlueType } from '../../model/glues';
 import { inView } from '../../model/candle';
 import { BehindNote } from '../candle/CandleControls';
@@ -61,6 +61,7 @@ import { tapeLaidNote } from '../panels/holdActions';
 import { tapedSets } from '../../model/tapeHold';
 import { onTug, tugs } from '../../state/mode';
 import { moveCost, type Stuck } from '../../state/moveCost';
+import { foreseeMarks } from '../../render/peelBake';
 import { liftedBy } from '../../model/peelMarks';
 import { MoveSign } from './MoveSign';
 import { hideSign, showSign, tellMoveCost } from './moveWords';
@@ -86,6 +87,9 @@ import { GLITTER_TEXT } from '../../glitter/text';
 import { hasMechanism } from '../../mech/tag';
 import { TEST_SWITCHES } from '../../testSwitches';
 import './viewport.css';
+
+/** The marks that moving what one has in hand will leave, made ready before the hand moves (render/peelBake.ts). */
+const foreseeOn = (p: Project, marks: PeelMark[]): void => foreseeMarks(marks, p.peels, p.canvas.widthPx / (p.canvas.dpi / 25.4), p.canvas.heightPx / (p.canvas.dpi / 25.4));
 
 /** The moving parts, only for a card that has some. */
 const MechLayer = lazy(() => import('../../mech/ui/MechLayer'));
@@ -531,7 +535,9 @@ export function Viewport() {
           if (up) s.select(up);
           return;
         }
-        const stuck = e.altKey ? null : moveCost(s.project, prep.ids);
+        const marks: PeelMark[] = [];
+        const stuck = e.altKey ? null : moveCost(s.project, prep.ids, Date.now(), marks);
+        foreseeOn(s.project, marks);
         if (stuck) showSign({ cost: stuck.cost, touch: e.pointerType === 'touch' });
         else hideSign();
         begin({
@@ -1222,7 +1228,9 @@ export function Viewport() {
     const s = st();
     if (!h || !s.selection.includes(h)) return hideSign();
     let asked = hoverAsked.current;
-    if (!asked || asked.project !== s.project || asked.selection !== s.selection) asked = hoverAsked.current = { project: s.project, selection: s.selection, found: moveCost(s.project, s.selection) };
+    const marks: PeelMark[] = [];
+    if (!asked || asked.project !== s.project || asked.selection !== s.selection) asked = hoverAsked.current = { project: s.project, selection: s.selection, found: moveCost(s.project, s.selection, Date.now(), marks) };
+    if (marks.length) foreseeOn(s.project, marks);
     if (asked.found) showSign({ cost: asked.found.cost, resize: handle && handle !== 'rotate' && s.selection.length === 1 ? 'inside' : undefined });
     else hideSign();
   };
@@ -1316,6 +1324,7 @@ export function Viewport() {
   ].join(' ');
   const brush = ringMm > 0 && pointer && !spaceDown ? { at: pointer, radiusPx: mmToPx(ringMm, project.canvas.dpi) / 2 } : null;
 
+  const emptyNote = project.layers.length === 0 && !project.pokes && !project.background.imageAssetId && (!project.opening || project.opening.open === 'front') && !active && !menu && (tool === 'select' || tool === 'pan');
   return (
     <div
       className={cls}
@@ -1375,7 +1384,7 @@ export function Viewport() {
         </div>
       )}
       {/* (not while a drawing tool is in hand: the note would lie over the spot to draw on and swallow the click) */}
-      {project.layers.length === 0 && !project.pokes && !project.background.imageAssetId && (!project.opening || project.opening.open === 'front') && !active && !menu && (tool === 'select' || tool === 'pan') && <EmptyState />}
+      {emptyNote && <EmptyState />}
       <OrbitLayer />
       {matchOut && (
         <Suspense fallback={null}>
@@ -1392,7 +1401,7 @@ export function Viewport() {
       <BehindNote />
       <DeskBroom />
       <DeskPaper />
-      <EngineStatusOverlay />
+      <EngineStatusOverlay quiet={emptyNote} />
       {menu && <ContextMenu key={`${menu.x},${menu.y}`} state={menu} onClose={closeMenu} />}
       {dropHint && (
         <div className="vp-drop">

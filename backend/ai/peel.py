@@ -37,7 +37,8 @@ TOUCH = fill.GROW + 0.004
 AGREE, MOST_NEW = 0.6, 2.0
 MAX_PIECES, MAX_DEPTH = 40, 5
 _asked_for = 0
-#: How long the steps take about (s), only to say how far it is: the generator's loading, one layer painted, one closed softly.
+#: How long the steps take about (s), only to say how far it is: the generator's loading, one layer painted, one closed softly
+#: (one painted by Big-LaMa where there is no generator: fill.LAMA_S).
 LOAD_S, TEXT_S, LAYER_S, SOFT_S = 14.0, 10.0, 3.2, 0.4
 _loading_since: float | None = None
 _step: dict | None = None
@@ -175,7 +176,8 @@ def peel(picture: Image.Image, masks: list[np.ndarray], seed: int | None = None)
     """_peel, and progress() says how far it is."""
     global _step
     try:
-        return _peel(picture, masks, seed)
+        with fill.keep_lama():  # (Big-LaMa, where it paints, is loaded once for all the layers and let go of after them)
+            return _peel(picture, masks, seed)
     finally:
         # (one that was overtaken by a newer one leaves that one's alone)
         if _step is not None and _step["by"] == threading.get_ident():
@@ -207,7 +209,7 @@ def _peel(picture: Image.Image, masks: list[np.ndarray], seed: int | None = None
     pictures: list[Image.Image] = []
     gone, taken = np.zeros((h, w), bool), np.zeros((h, w), np.uint8)
     last = max(level)
-    load, each = _to_load(), LAYER_S if fill.can() else SOFT_S
+    load, each = _to_load(), LAYER_S if fill.can() else fill.LAMA_S if fill.lama_ready() else SOFT_S
 
     def step(what: str, lv: int, done: float, worth: float) -> None:
         global _step

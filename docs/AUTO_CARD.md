@@ -46,13 +46,16 @@ starts with what is clearly worth it: 1 to 8 pieces. Parts can also be clicked o
 Two pieces that touch are compared, by the first of these that says anything:
 
 1. One lies inside the other: it is on top.
-2. With a depth map: the nearer side of the line they share is on top. (There is no depth model in the program yet; the code is ready for one.)
+2. With a depth map: the nearer side of the line they share is on top. It comes from a small model, Depth Anything V2 Small
+   (99 MB, Apache-2.0, `backend/ai/depth.py`), which looks at the photo itself. About 1 s on four cores of a processor. Where it is not downloaded, 3 and 4 decide.
 3. One lies across the other and leaves it in two pieces: it is in front (a child's arm across a snowman).
 4. The one that fills a deep bite in the other is in front, and so is the one that stands lower in the photo. A shallow bite says nothing: an arm
    held out makes one too.
 
 Checked on 24 pairs in seven photos where a person can tell: 21 right, none wrong, and three that say nothing because the two hardly touch (before the third
-rule: 20 right, one wrong). How the outline bends beside the line they share was tried as well, and is no better than a coin.
+rule: 20 right, one wrong). That was without the depth map; with it the same 21 are right, only surer. The difference shows in the harder pairs: of 316 pairs that meet in
+the same photos the two ways disagree on 78. Of the 24 largest of those a person can judge 21: the depth map is right in 19, the outlines in 2. Judged by the assistant alone,
+on generated photos, and many are pairs of a thing and the wall or ground behind it. How the outline bends beside the line they share was tried as well, and is no better than a coin.
 
 ## Taken apart, front to back
 
@@ -122,7 +125,7 @@ to the outline (`OUTSIDE_MM`): scissors and knives 0.2 mm inside, a rip on it, a
 ## Known weak spots
 
 - What was hidden is made up: somebody half hidden in the photo gets legs the program has never seen. Nearly all of it is covered again.
-- Which of two pieces is in front is still guessed from their outlines (no depth model yet). A wrong guess puts the wrong one underneath.
+- Which of two pieces is in front can still come out wrong, mostly when both are about as near (two snowmen side by side). Without the depth model it is guessed from the outlines.
 - Things seen through a window, or two chairs that overlap, are sometimes one part.
 - Without the AI helper the window says so and makes nothing.
 

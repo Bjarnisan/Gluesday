@@ -22,12 +22,21 @@ export function insideRings(rings: readonly (readonly (readonly [number, number]
 
 /** Does this line of points (a dot when it is one point) run under the rings? Looked at every `step` along it. */
 export function runsUnder(rings: readonly (readonly (readonly [number, number])[])[], pts: readonly (readonly [number, number])[], step: number): boolean {
+  // The rings' box, 1 unit wider: a point outside it is outside every ring, so it is not tested (same answer, far fewer
+  // tests while a piece is dragged over a card with long beads). The unit keeps float rounding at the box edge harmless.
+  let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+  for (const r of rings) for (const [x, y] of r) (bx0 = Math.min(bx0, x)), (by0 = Math.min(by0, y)), (bx1 = Math.max(bx1, x)), (by1 = Math.max(by1, y));
+  bx0 -= 1; by0 -= 1; bx1 += 1; by1 += 1;
+  const under = (x: number, y: number): boolean => x >= bx0 && x <= bx1 && y >= by0 && y <= by1 && insideRings(rings, x, y);
   for (let n = 0; n < pts.length; n++) {
     const [x0, y0] = pts[n];
-    if (insideRings(rings, x0, y0)) return true;
+    if (under(x0, y0)) return true;
     if (n + 1 >= pts.length) break;
-    const [x1, y1] = pts[n + 1], parts = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / step);
-    for (let q = 1; q < parts; q++) if (insideRings(rings, x0 + ((x1 - x0) * q) / parts, y0 + ((y1 - y0) * q) / parts)) return true;
+    const [x1, y1] = pts[n + 1];
+    // (every point looked at between the two lies in their box: none can be under when that box misses the rings')
+    if (Math.max(x0, x1) < bx0 || Math.min(x0, x1) > bx1 || Math.max(y0, y1) < by0 || Math.min(y0, y1) > by1) continue;
+    const parts = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / step);
+    for (let q = 1; q < parts; q++) if (under(x0 + ((x1 - x0) * q) / parts, y0 + ((y1 - y0) * q) / parts)) return true;
   }
   return false;
 }

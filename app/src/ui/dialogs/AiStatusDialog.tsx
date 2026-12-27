@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Button, Dialog, DialogCloseButton, Spinner, StickyNote } from '../kit';
-import { refreshAiStatus } from '../../ai/status';
+import { isWarming, refreshAiStatus } from '../../ai/status';
 import { useAiStatus } from '../ai/useAiStatus';
 import { aiSummary, listModels, useMenuUi } from '../menus/menuStore';
 import './dialogs.css';
@@ -51,7 +51,7 @@ export function AiStatusDialog() {
       <div className={`pk-ai-head pk-ai-${sum.level}`}>
         <span className="pk-ai-dot" aria-hidden />
         <strong>{sum.text}</strong>
-        {health && health.ai !== false && <span className="pk-dlg-hint"> — running on the {health.gpu ? 'graphics card' : 'processor'}</span>}
+        {health && health.ai !== false && (health.gpu || !isWarming(health)) && <span className="pk-dlg-hint"> — running on the {health.gpu ? 'graphics card' : 'processor'}</span>}
       </div>
       {health === null && (
         <StickyNote seed="ai-off">
@@ -72,7 +72,7 @@ export function AiStatusDialog() {
                   <div className="pk-ai-model">{AI_PART_NAMES[k] ?? k}</div>
                 </td>
                 <td className="pk-ai-state">
-                  <span className={`pk-ai-badge ${m.available ? (m.loaded ? 'is-loaded' : 'is-ready') : 'is-missing'}`}>{m.available ? (m.loaded ? 'loaded' : 'ready') : 'not installed'}</span>
+                  <span className={`pk-ai-badge ${m.available ? (m.loaded ? 'is-loaded' : 'is-ready') : 'is-missing'}`}>{m.available ? (m.loaded ? 'loaded' : m.warming ? 'getting ready' : 'ready') : 'not installed'}</span>
                 </td>
               </tr>
             ))}
@@ -90,7 +90,7 @@ export function AiStatusDialog() {
               </li>
             ))}
             <li>
-              <code>device</code>: {health.gpu ?? health.device}
+              <code>device</code>: {health.gpu ?? (isWarming(health) ? 'not known yet' : health.device)}
             </li>
           </ul>
         </details>

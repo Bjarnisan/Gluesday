@@ -130,7 +130,7 @@ describe('the film', () => {
     const end = high(frames.at(-1)!.pos), wave = wavesOf(temperOf(5, w, h), 5, mat), [e, v] = [mean(end), mean(wave)];
     const through = mean(end.map((z, i) => (z - e) * (wave[i] - v))) / mean(wave.map((q) => (q - v) ** 2));
     const flattest = Math.min(...frames.filter((f) => f.phase === 'open').map((f) => mean(high(f.pos))));
-    expect(e - through * v).toBeGreaterThan(0.4);
+    // (how high they hold it up is measured on twelve cards: creases.test.ts)
     expect(flattest).toBeGreaterThan((e - through * v) * 0.4);
     expect(flattest).toBeGreaterThan(0.6); // (mm, whatever it ends as)
   });

@@ -3146,6 +3146,17 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: Same paper type at Daycare vs Master: visible formation, flatness and colour differences.
 - Evidence: Wired 22 Dec through `applyMaterials` (SKL-46): thickness, wrinkle and curl, ageing, show-through and evenness follow skill inside the chosen paper type. Missing: coating and gloss evenness, specks, squareness of stock edges.
 
+**PAP-074 · A print on glossy photo paper reads as one in a photo** — *Partly met* (not yet judged) · user (task, 26 Dec)
+
+- In a photo the clear coat shows one soft-edged patch of window or lamp on part of the print, which follows the sheet's curl and moves with the camera, gone from straight above; outside it the print's blacks stay deep. The sheet takes no creases or dents of its own (unless Wrinkles is turned up). At Daycare and Kindergarten a finger mark now and then, seen in the shine only.
+- Check: the card with the cat on glossy, matte and printer paper side by side, photographed From above, On the table and Close up, by day and by lamp.
+- Evidence: `raytrace/matter/gleam.ts` printGleam, `raytrace/surface.ts` printBend, `raytrace/materials.ts` printCoat; test `build/__tests__/printBorder.test.ts`. Photos only: saved pictures, Ray traced, Standard and 3D paper show no new shine. Weak at normal picture size on the table, more so by lamp; clear in a near picture. The finger mark not seen in a picture yet. Real prints looked at: three photos, by eye.
+
+**PAP-075 · White border on a print** — *Met* (not yet judged) · user (task, 26 Dec)
+
+- A picture piece on photo paper has a White border slider (0 to 6 mm, off at first): smooth white of the same sheet and shine, cut clean from Weekend crafter up. The border belongs to the rectangle of the print, so a piece cut to another shape keeps only what the cut leaves of it.
+- Evidence: `build/printBorder.ts`; tests `build/__tests__/printBorder.test.ts`, `project/__tests__/zip.test.ts`; slider, undo and redo clicked in the running program. A card saved before has no border.
+
 **PAP-45 · Print quality depends on skill** — *Partly met* · user
 
 - Print quality depends on skill.
@@ -10831,15 +10842,15 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Source: Deduced from work log 3 §2: Calling getExtension mid-compile caused problems with parallel compile on ANGLE.
 - Check: Grep: all getExtension calls happen in renderer init before warmUp.
 - Evidence: `app/src/render/glkit.ts:40-44` (the main kit asks for its extensions in its constructor).
-- Missing: 25 Dec: the app's own ask (EXT_float_blend) is made in the main kit's constructor now (`render/__tests__/glkit.test.ts`); it cost 0 ms either way. three.js still asks for WEBGL_clip_cull_distance, WEBGL_multisampled_render_to_texture and WEBGL_render_shared_exponent when its renderer is made: the first waits for the compiles in flight (2.5 s right after start, 3D paper then stops the page about 1.9 s). Asking for it at the start instead, or never, made that stop 6.3 to 7.5 s (headless Edge, ANGLE D3D11, shader cache off, several runs), so it is left alone. 27 Dec (`team/next-stall`): the ask itself is unchanged, but the first switch to 3D paper on a canvas now waits until nothing compiles before the 3D renderer is made (`GLKit.whenCompiled`), so it has nothing to wait for. The rule as written (no call at all after compiles start) is still not kept by three.js.
+- Missing: 25 Dec: the app's own ask (EXT_float_blend) is made in the main kit's constructor now (`render/__tests__/glkit.test.ts`); it cost 0 ms either way. three.js still asks for WEBGL_clip_cull_distance, WEBGL_multisampled_render_to_texture and WEBGL_render_shared_exponent when its renderer is made: the first waits for the compiles in flight (2.5 s right after start, 3D paper then stops the page about 1.9 s). Asking for it at the start instead, or never, made that stop 6.3 to 7.5 s (headless Edge, ANGLE D3D11, shader cache off, several runs), so it is left alone. 27 Dec (`team/next-stall`): three.js is told the computer has none of the three (the app uses none; `three/render/ThreeRenderer.ts` `threeOn`), so its renderer waits for no compile; the same picture. Missing: no test or search shows that nothing else asks after compiles start.
 
 **NFR-173 · Asking for 3D paper right after the start does not freeze the page** — *Partly met* · deduced
 
 - The page never stands still for more than about 0.2 s. 3D paper may take as long to appear; meanwhile the normal view keeps answering.
 - Source: backlog of 25 Dec (speed, ARM laptop); NFR-096.
-- Check: `engine/__tests__/renderModes.test.ts`, `render/__tests__/glkit.test.ts`; in a built app, ask for 3D paper as soon as the card is there, measure the longest gap between frames and the time until 3D paper shows, with the shader cache off and on a second start.
-- Evidence: 27 Dec, headless Edge, ANGLE D3D11, 3D paper is made ready beside the standard view and takes over when it can draw. Medians of 3, before and after taken in turns, the graphics card to itself. Shader cache off: longest stop 8.5 s before, 0.9 s after; 3D paper shows after 29.3 s before, 16.4 s after. Second start: longest stop 2.9 s, 0.9 s; shows after 17.7 s, 18.3 s. While it was on its way, zoom and pan answered every time (13 of 13, at most 0.1 s). A later switch back to the standard view takes 0.3 s instead of about 20 s.
-- Missing: one stop of about 0.9 s is left, while the card is built and painted for 3D. A second start is about 0.7 s later than before. While both views are held, texture memory peaks at 474 MB where it was 350 MB; afterwards it is the same as before. Stops that are not 3D's remain at start. Not measured on the ARM laptop.
+- Check: `engine/__tests__/renderModes.test.ts`; in a built app, ask for 3D paper as soon as the card is there, measure the longest gap between frames and the time until 3D paper shows, with the shader cache off and on a second start.
+- Evidence: 27 Dec, headless Edge, ANGLE D3D11, 3D paper is made ready beside the standard view and takes over when it can draw; the card is built and its materials compiled over several turns of the page. Against the first state (28 to 30 s, longest stop 8.5 s at the very first start): that stop went to 0.9 s with the renderer made beside. Last round, medians of 3 taken in turns, the graphics card to itself: shader cache off, longest stop after asking 0.82 to 0.27 s, 3D paper shows 13.3 to 11.2 s after asking; second start 0.82 to 0.27 s, 13.9 to 11.7 s. While it was on its way, zoom and pan answered. A later switch back to the standard view takes under 0.3 s instead of about 20 s. Changing the card, picking another view and losing the graphics context while it was on its way: each ended well, no error (the loss was not timed to fall inside the building of the card).
+- Missing: two stops of about 0.27 and 0.22 to 0.25 s are left during the preparation, so the 0.2 s is not reached. Texture memory while both views are held: 427 MB; 528 MB where the view is zoomed in and out all the while (593 MB before this round; the limit is 512). Stops that are not 3D's remain at start. Not measured on the ARM laptop.
 
 **NFR-174 · A view that is on its way says so** — *Met* · deduced
 
@@ -12199,7 +12210,7 @@ Carried by: UI-124.
 - The pieces are glued from the farthest to the nearest.
 - Source: owner, 26 Dec: "I give you a photo, then you use segmentation to select differnent parts of the card that are cut out and placed back on the photo."; "it would be one slider for number of cutouts and another for quality/skill"; "make sure that pieses are added in the correct order".
 - Test: `parts/__tests__/parts.test.ts`, `backend/tests/parts_test.py`, `tests/ui/autocard.mjs` (real AI, real clicks).
-- Weak: which piece is nearer is worked out from the outlines; no depth model yet. Partly met until the owner has judged it.
+- Since 27 Dec a small depth model says which piece is nearer (docs/AUTO_CARD.md, "Which piece lies on top"); without it the outlines do. The owner said yes to its download, "here and on my other computers".
 - Second round (26 Dec): the pieces are cut close to the subject at every skill, and no strip of the photo's background is left around them. Owner: "For the cut outs you need to replace the boarder and cut closer to the subjects". Check: `build/__tests__/marginBleed.test.ts`, `parts.test.ts` ("cuts close"), `backend/tests/parts_test.py` (the outline is moved to the edge in the photo).
 - Third round (26 Dec): the photo is taken apart from the front to the back and what was behind each piece is painted, so a tree behind a person is whole and the person bends over it; the pieces are ripped; things that overlap are chosen first. Owner: "I think we need to use image gen to fill in the photo where we cut stuff out. And I think it's better to rip than cut out since rip boarder makes it clearer that it's a cutout"; "we can remove the front most item, [...] then we use image gen to fill in [...]. Then we cut out the entire tree and glue it on again"; "How quick is the image gen? Can we use s really quick one?" (2.4 s a layer); "Let's make cut out method selectable" (all eight, ripped to start with); "Overlapp is super important when determining priority of cutting something out". Check: `backend/tests/peel_test.py`, `parts.test.ts`. "I think under a minute is preferable and add a progress bar if possible": the first card after a start 31 to 40 s (56 s the very first time), was a bit over a minute; a bar says what is being done (`progress.tsx`).
 
@@ -12390,6 +12401,15 @@ Carried by: UI-124.
 - Weak: a fast graphics card only; the owner's ARM computer was not measured with it. A pinch does not say where it will end and still draws in steps.
 - Test: `tests/zoom/counts.mjs` (gate G23), `ui/viewport/__tests__/glideLanding.test.ts`, `wheelZoom.test.ts`, `render/__tests__/viewRegion.test.ts`.
 
+**NFR-178 - A change draws only the part of the card that changed** - *Partly met* (owner: "It needs to be smooth and quick to work on the card") - stated
+
+- Per gesture, whole drawings and million pixels, before and after: one notch of the wheel at 200 %: 6 and 13.4, now 1 and 3.67; five notches: 12 and 26.7, now 3 and 11.0; a small move or its undo at 45 %: 1 and 1.15, now none and 0.26 (plain card) or 0.59 (crowded); at 200 % on the plain card 2 and 4.46, now 1 and 3.15.
+- With a real mouse on a fast graphics card, medians of two runs each: the first picture of a drag on the crowded card 135 to 136 ms, now 52 to 53 (45 %), 179 to 188, now 93 to 101 (140 %); on the plain card 73 to 84, now 30 to 31, and 99 to 101, now 57. A whole drag of 21 moves on the crowded card 417 to 426, now 332 to 337 (45 %), 425 to 470, now 334 to 404 (140 %); on the plain card 387 to 419, now 226 to 228, and 647, now 369 to 372.
+- The mark a piece leaves behind is stamped once and kept, and undo takes it back; it is worked out while the piece is under the pointer or picked (render/peelBake.ts foreseeMarks).
+- A picture mended near tape or glue is drawn whole once when the hand has rested for 0.75 s, so that the picture at rest is as before.
+- Weak: a small move on the crowded card close up is still drawn whole; the first move of a piece whose mark is not ready yet takes about 0.3 s; the middle of a drag on the crowded card is not clearly quicker than before (on the plain card it takes half as long). The owner's ARM computer was not measured with it. Red with its limit as it is (gate G24): the torn card, 1 pixel by 2 steps; the crowded card at 45 %, 2 pixels by 18 and 10 steps until the hand rests.
+- Test: `tests/zoom/patch.mjs` (gate G24), `tests/zoom/counts.mjs` (G23), `engine/__tests__/restDrawing.test.ts`, `render/__tests__/influence.test.ts`, `peelBook.test.ts`, `glue/__tests__/tentShelf.test.ts`. `tests/zoom/under.mjs` now tests the older way, for the cards and changes that still need it.
+
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.
@@ -12425,8 +12445,9 @@ Carried by: UI-124.
 **NFR-164 · A ray's search always ends** — *Met* · deduced
 
 - A place in the tree with no child cannot be entered, and never leads back up. Otherwise one ray through one exact point could keep the graphics card busy for ever, and Windows would restart its driver.
+- And every loop on the graphics card ends by its count, whatever is wrong. The longest search measured took 559 turns of the 65,536 it may take. Every picture is the same to the last bit, and nothing in use is measurably slower.
 - Source: found in our own first version of NFR-163 while testing.
-- Check and evidence: `raytrace/__tests__/wide.test.ts`, "never leads back up".
+- Check and evidence: `raytrace/__tests__/wide.test.ts`, "never leads back up"; `raytrace/__tests__/loops.test.ts` reads every program for a loop without a count.
 
 **NFR-165 · A speed test the owner can run on any computer** — *Met* (not yet run on the ARM computer) · user
 
@@ -12439,12 +12460,14 @@ Carried by: UI-124.
 - What each dot adds up does not depend on how fast the computer happens to be.
 - Evidence: `raytrace/photo/__tests__/repeatable.test.ts` (a fast, a slow and a busy computer).
 
-**NFR-167 · Photos with the walks inside the paper made ahead** — *Built, switched off* (needs a yes: other grains of noise) · deduced
+**NFR-167 · Photos are made in a sixth to a third less time** — *Met* on the development PC, not measured on the ARM computer · deduced
 
-- Light's way inside the paper is drawn from walks made beforehand by a small program (`raytrace/walks.ts`) instead of walked by each dot. The picture aimed at is the same and so is the amount of noise, but the grains are others, so a photo is no longer the same bytes as one taken before.
-- Check: 28 to 32 % less time a photo (white card, example; medians of 5). Error against a picture of many samples at 16, 64 and 256 samples: the same within 0.2 %. Average colour, example card, 4096 samples: today's way with two seeds differs from itself by 0.106 % in blue, and by just as much (to 0.002 %) when the second is made ahead. So that is the seed, not the walks. White card over 12 seeds: within 0.02 %, which is chance.
-- To switch on: `way` in `RayTracer.create` (`'ahead'` for photos).
-- Evidence: `raytrace/__tests__/walks.test.ts`.
+- Light's way inside the paper is drawn from walks made beforehand by a small program (`raytrace/walks.ts`) instead of walked by each dot. The picture aimed at is the same and so is the amount of noise; only the grains are others, so a photo is not the same bytes as one taken with an older version. Taken twice it is the same bytes (NFR-166).
+- Speed, old and new in turns, the graphics card to itself, medians of 5, graphics time: white card 33 % less, example 30 % by day and by lamp, a card with one of every kind of glue, glitter and wool 18 % by day and 16 % by lamp. By the clock 30, 27 and 13 to 16 %.
+- Error against a picture of 4096 samples, same card and same paper, only the chance numbers changed (white, example and glue card by day, example and glue card by lamp): within 0.2 % of today's way at 256 samples, within 0.5 % at 16 and 64. (An earlier check of this used other seeds, which also make other paper, and could not have shown a small difference.)
+- Finished photos, filter and all, old beside new: normal quality of the white card, the example by day and by lamp, the glue card, folded coloured paper and dark paper; very best quality of the example and the white card. By eye at full size there is no blotch, grid, repeat or seam. Blurred over 2 mm they differ by 0.05 to 0.15 of 255 steps, as much as the old way does from itself with other chance numbers. The whole card can be lighter or darker by about 0.01 of a step, by chance.
+- Graphics memory: 1 to 2 MB more.
+- Evidence: `raytrace/__tests__/walks.test.ts`, `raytrace/photo/__tests__/repeatable.test.ts`.
 
 **NFR-168 · Many pieces on long lines of hot glue do not freeze the card** - *Partly* · stated ("It needs to be smooth and quick to work on the card")
 
@@ -12509,3 +12532,17 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
 - The new look is behind the mark on newly laid tape. Old code against new with mark 3: no pixel of the card differs by more than 1 of 255 (Standard view).
 - Test: `glue/__tests__/tapeSkill.test.ts`, `project/__tests__/tapeLaidFile.test.ts`.
+
+**NFR-176 - The program is there quickly after a double click** - *Partly met* (owner: "I want huge improvements to startup time. Well under a second is the goal.") - stated
+
+- With the helper not running, the window opens as soon as the helper has its port; Python's heavy parts, the AI models and the check of the models come after the window. The AI part gets ready only after the first picture of the card, below the usual priority; an AI request goes before it.
+- Measured 27 Dec on the PC with the RTX 3080 (own copies, old and new in turn, a busy computer), helper not running. Window: 10.6 to 13.0 s before, 0.7 to 0.9 s now. Card seen: 23.3 to 27.5 s before (4 starts), 12.0 to 13.7 s now (4 starts). AI ready: 23.3 to 27.6 s before, 27.1 to 29.0 s now, so a little later. An AI request made as soon as the helper answers has its answer 13.4 s after the double click (16.0 and 21.8 s before), but waits longer for it (11.7 s, before 6 s), because it is made 9 s earlier.
+- The frame of the last start (menus, tools, panels, an empty card) is shown at once until the program itself stands there; never for another build, window size or remembered choice, and nothing of anybody's cards is in it.
+- Not met: the card itself waits for its shaders (about 10 s on that PC at every start). Not measured: the ARM computer with these changes.
+- Test: `backend/tests/start_test.py`, `src/ai/drawn.test.ts`, `src/ui/__tests__/startFrame.test.ts`, `app/tests/frame.mjs`; times: `app/tests/perf/start.mjs`.
+
+**NFR-177 - The helper never runs on without answering** - *Met* - deduced
+
+- On Windows, Python's event loop closed the helper's port for good when a caller hung up before it was accepted. The page would have said that the program does not answer although it runs; only stopping and starting it helped. The fault was in every earlier version too; no trace of it was found in the logs of the PC it was looked for on.
+- Now such a call costs only itself: 3300 dropped calls, and 1200 connections open at once, and it answers.
+- Test: `backend/tests/start_test.py` (1500 dropped calls; it fails without the change).

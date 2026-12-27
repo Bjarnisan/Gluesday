@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ai import config  # noqa: E402  (sets HF_HOME)
 from ai import hub  # noqa: E402
 
-DEFAULT = ["sam2", "gdino", "birefnet", "sdxl_base", "sdxl_lightning", "flux2_klein"]
+DEFAULT = ["sam2", "gdino", "birefnet", "depth", "sdxl_base", "sdxl_lightning", "flux2_klein"]
 
 
 def main() -> int:

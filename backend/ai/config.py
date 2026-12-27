@@ -133,6 +133,29 @@ MODELS: dict[str, ModelSpec] = {
         size_gb=0.18,
         purpose="automatic subject matting on the processor (BiRefNet lite)",
     ),
+    # Where FLUX cannot run (no CUDA graphics card): what was behind the pieces of a photo, painted on the processor (fill.py).
+    # The ONNX export of the original big-lama weights (advimman/lama, Apache-2.0); fixed 512 x 512. Only with onnxruntime.
+    "lama": ModelSpec(
+        key="lama",
+        repo="Carve/LaMa-ONNX",
+        revision="c3c0c9e468934d62e79c329e35d82dd09ff8c444",
+        allow=("lama_fp32.onnx",),
+        licence="Apache-2.0",
+        size_gb=0.21,
+        purpose="filling in behind the pieces of a photo on the processor (Big-LaMa)",
+        sha256="1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6",
+    ),
+    # How near everything in a photo is: which piece of a card made from a photo is glued on top (depth.py). On every computer.
+    "depth": ModelSpec(
+        key="depth",
+        repo="depth-anything/Depth-Anything-V2-Small-hf",
+        revision="5426e4f0f36572d16453bbda7a8389317b1bef99",
+        allow=("model.safetensors", "config.json", "preprocessor_config.json"),
+        licence="Apache-2.0",
+        size_gb=0.1,
+        purpose="what is in front in a photo (Depth Anything V2 Small)",
+        sha256="3152477ce0d8d6978d76b995120de97cb5b928701fd0f817769f59e249a16b70",
+    ),
     "sdxl_base": ModelSpec(
         key="sdxl_base",
         repo="stabilityai/stable-diffusion-xl-base-1.0",

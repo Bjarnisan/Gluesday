@@ -99,6 +99,9 @@ export interface EngineRenderer {
   /** When present, exports use this instead: for slow renders and for pictures made by the local backend. */
   renderToPixelsAsync?(input: RenderInput, scale: number, quality: ExportQuality): Promise<PixelImage>;
   settle(): boolean;
+  /** Was the picture mended in parts that can be a last digit off, and: draw it whole with the next frame. */
+  loose?(): boolean;
+  exactAgain?(): void;
   gc(keep: Set<string>): void;
   prefetchCapturePrograms(): void;
   primeGlitter(): Promise<void>;
