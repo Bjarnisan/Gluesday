@@ -381,6 +381,8 @@ function pageScript(history: readonly Project[], o: ScriptOptions): Script {
     }
     const keep = (e: DeskEvent): boolean => {
       if (e.k === 'film' || e.k === 'specks') return false;
+      // (the card of the film has the holes it has at the end, so their dots lie there too)
+      if (e.k === 'dot') return true;
       if (e.k === 'discard') return binned.has(e.of);
       const mistake = !inFinal.has(e.of);
       if (mistake) return present.has(e.of) || binned.has(e.of);

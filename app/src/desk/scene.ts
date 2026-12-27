@@ -6,7 +6,7 @@ import type { ID, Layer, Project } from '../model/types';
 import { clearZoneMm } from '../render/workSurface';
 import { describePiece, isPaperPiece, type BuiltOutline, type PieceDesc } from './piece';
 import { halfTurn, placeBeside, placeScrap } from './place';
-import { cutScraps, discardScraps, filmScraps, linerScraps, sheetOf, specksScraps, tapeScraps, type CardBounds } from './shapes';
+import { cutScraps, discardScraps, dotScraps, filmScraps, linerScraps, sheetOf, specksScraps, tapeScraps, type CardBounds } from './shapes';
 import { deskSkills, type DeskSkills } from './skill';
 import { isTidied } from './log';
 import { DESK_UNIT_MM, type DeskEvent, type DeskScene, type PlacedScrap, type ScrapShape } from './types';
@@ -67,6 +67,8 @@ export function shapesOf(project: Project, e: DeskEvent, outlines: SceneOutlines
     }
     case 'discard':
       return once(e, [], () => discardScraps(e));
+    case 'dot':
+      return once(e, [], () => dotScraps(e));
     case 'tape':
       return once(e, [skills.tidiness], () => tapeScraps(e, skills));
     case 'film':

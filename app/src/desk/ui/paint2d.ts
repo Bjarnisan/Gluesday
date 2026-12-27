@@ -46,7 +46,7 @@ export const backColour = (p: DeskPaper, part: number): RGB => sides(p, part).ba
 /** Height above the desk that throws the shadow, mm. */
 function liftMm(s: ScrapShape, r: number): number {
   const t = getPaperType(s.paper.t).thicknessMm;
-  const FLAT: Partial<Record<ScrapKind, number>> = { sheet: 0.5, piece: 0.6, half: 0.9, liner: 0.4, letter: 0.4, snip: 0.7, strip: 0.9, hole: 0.3, sliver: 0.25, char: 0.25, ash: 0.15, 'tape-end': 0.3 };
+  const FLAT: Partial<Record<ScrapKind, number>> = { sheet: 0.5, piece: 0.6, half: 0.9, liner: 0.4, letter: 0.4, snip: 0.7, strip: 0.9, hole: 0.3, dot: 0.2 + ((s.seed >>> 7) % 100) / 220, sliver: 0.25, char: 0.25, ash: 0.15, 'tape-end': 0.3 };
   return s.kind === 'ball' || s.kind === 'wad' ? r * 0.75 : t + (FLAT[s.kind] ?? 0.3);
 }
 
@@ -454,8 +454,48 @@ export class DeskPaint2D implements DeskPainter {
       }
     }
     if (s.ink) this.ink(s, p, k, rgb, alpha * see * (s.faceDown ? through : 1));
+    if (s.kind === 'dot') this.cup(s, p, k, alpha * see, lit(colour, rgb, 1.02));
     if (big) this.sheen(s, p, k, x, y, v, s.tape ? 0.35 : s.kind === 'liner' ? 0.4 : s.faceDown ? 0.05 : t.gloss, alpha * see);
     g.globalAlpha = alpha;
+  }
+
+  /**
+   * A punched dot is not flat: the die dishes it, so one side of it turns to the light and the other away, each dot its own way
+   * and by its own amount; where the die came down the rim is rounded over on part of the way round.
+   */
+  private cup(s: PlacedScrap, p: Prepared, k: number, alpha: number, edge: string): void {
+    if (p.r * k < 2) return;
+    const { g } = this, r = mulberry32(hashSeed(s.seed, 'cup'));
+    const a = r() * 2 * Math.PI, much = 0.45 + 0.55 * r(), c = Math.cos(a) * p.r, n = Math.sin(a) * p.r;
+    g.save();
+    g.clip(p.body, 'evenodd');
+    const fall = g.createLinearGradient(-c, -n, c, n);
+    fall.addColorStop(0, `rgba(255,255,255,${0.2 * much})`);
+    fall.addColorStop(0.45, 'rgba(255,255,255,0)');
+    fall.addColorStop(0.62, 'rgba(30,22,14,0)');
+    fall.addColorStop(1, `rgba(30,22,14,${0.24 * much})`);
+    g.globalAlpha = alpha;
+    g.fillStyle = fall;
+    g.fill(p.body, 'evenodd');
+    // the side the die pressed round: a soft shade that gathers towards one edge (no stroked rim: it read as dashes)
+    const round = g.createRadialGradient(-c * 0.14, -n * 0.14, p.r * 0.72, -c * 0.14, -n * 0.14, p.r * 1.14);
+    round.addColorStop(0, 'rgba(30,22,14,0)');
+    round.addColorStop(1, `rgba(30,22,14,${0.26 * much})`);
+    g.fillStyle = round;
+    g.fill(p.body, 'evenodd');
+    g.restore();
+    // a faint burr on the other side: a fibre or two that the die did not sever
+    g.globalAlpha = alpha * 0.75;
+    g.strokeStyle = g.fillStyle = edge;
+    g.lineCap = 'round';
+    for (let i = Math.floor(3.5 * r()); i > 0; i--) {
+      const q = a + (r() - 0.5) * 1.8, long = 0.05 + 0.12 * r(), lean = (r() - 0.5) * 1.6, x = Math.cos(q) * p.r * 0.985, y = Math.sin(q) * p.r * 0.985;
+      g.lineWidth = Math.max(0.35 / k, 0.035);
+      g.beginPath();
+      g.moveTo(x, y);
+      g.quadraticCurveTo(x + Math.cos(q) * long * 0.6, y + Math.sin(q) * long * 0.6, x + Math.cos(q + lean) * long, y + Math.sin(q + lean) * long);
+      g.stroke();
+    }
   }
 
   /** What was drawn on the piece: felt-tip soaks in, the others lie on top. */

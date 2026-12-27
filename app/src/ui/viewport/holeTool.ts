@@ -8,6 +8,7 @@ import { mat3Apply, mat3Invert } from '../../render/glkit';
 import { randomSeed } from '../../util/random';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import { useStore } from '../../state/store';
+import { mended, punched } from '../../desk/dots';
 import { holeTool, makeHoles, mendHoles, pokeThrough, rowPoints, type Sheet } from '../../holes/make';
 import { useToolPrefs } from '../panels/toolPrefs';
 
@@ -50,7 +51,7 @@ export function pokeAt(points: readonly Vec2[], zoom: number): void {
       const m = layerMatrix(l, null);
       return { id: l.id, toCard: (x: number, y: number) => mat3Apply(m, x, y) };
     }));
-    if (gone) s.updateProject((d) => void take(d, project), { label: gone === 1 ? 'Take a hole away' : 'Take holes away' });
+    if (gone) s.updateProject((d) => void (take(d, project), mended(d, p, project)), { label: gone === 1 ? 'Take a hole away' : 'Take holes away' });
     s.setUi({ status: gone ? `Took ${gone === 1 ? 'one hole' : `${gone} holes`} away: the paper is whole there` : 'No hole there. Click on a hole to take it away.' });
     return;
   }
@@ -67,7 +68,7 @@ export function pokeAt(points: readonly Vec2[], zoom: number): void {
     s.setUi({ status: 'There is no paper there. Click on the card.' });
     return;
   }
-  s.updateProject((d) => void take(d, project), { label: made === 1 ? 'Poke a hole' : 'Poke holes' });
+  s.updateProject((d) => void (take(d, project), punched(d, p, project)), { label: made === 1 ? 'Poke a hole' : 'Poke holes' });
   s.setUi({ status: `${made === 1 ? 'One hole' : `${made} holes`} through the card${pieces ? ` and ${pieces === 1 ? 'a piece' : `${pieces} pieces`} on it` : ''}. Ctrl+Z takes ${made === 1 ? 'it' : 'them'} back.` });
 }
 

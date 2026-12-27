@@ -62,10 +62,18 @@ export interface OverHeights { w: number; h: number; cell: number; top: Float32A
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 const smooth = (a: number, b: number, v: number): number => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 
+/** The rows of a grid these rings can have a cell in (with one to spare): from, to; to < from when none. */
+function rowsOf(rings: PressPiece['rings'], x0: number, y0: number, w: number, h: number, cell: number): [number, number] {
+  let ax = Infinity, ay = Infinity, bx = -Infinity, by = -Infinity;
+  for (const r of rings) for (const [x, y] of r) { if (x < ax) ax = x; if (x > bx) bx = x; if (y < ay) ay = y; if (y > by) by = y; }
+  if (bx < x0 - cell || ax > x0 + (w + 1) * cell) return [0, -1];
+  return [Math.max(0, Math.floor((ay - y0) / cell) - 1), Math.min(h - 1, Math.ceil((by - y0) / cell) + 1)];
+}
+
 /** Cells inside the rings (even-odd), by rows. */
-function fill(rings: PressPiece['rings'], x0: number, y0: number, w: number, h: number, cell: number, put: (k: number) => void): void {
+function fill(rings: PressPiece['rings'], x0: number, y0: number, w: number, h: number, cell: number, put: (k: number) => void, rows = rowsOf(rings, x0, y0, w, h, cell)): void {
   const xs: number[] = [];
-  for (let j = 0; j < h; j++) {
+  for (let j = rows[0]; j <= rows[1]; j++) {
     const y = y0 + (j + 0.5) * cell;
     xs.length = 0;
     for (const r of rings)
@@ -87,23 +95,26 @@ function fill(rings: PressPiece['rings'], x0: number, y0: number, w: number, h: 
  */
 export function groundOf(pieces: readonly PressPiece[], x0: number, y0: number, w: number, h: number, cell: number): { top: Float32Array; air: Uint8Array } {
   const top = new Float32Array(w * h), air = new Uint8Array(w * h);
+  // (one mark and one height for all pieces, and only the piece's own rows are gone through: a crowded card has a hundred)
+  const on = new Uint8Array(w * h), lies = new Float32Array(w * h);
   for (const p of pieces) {
-    const on = new Uint8Array(w * h);
+    const rows = rowsOf(p.rings, x0, y0, w, h, cell);
+    if (rows[1] < rows[0]) continue;
     let any = false;
-    fill(p.rings, x0, y0, w, h, cell, (k) => { on[k] = 1; any = true; });
+    fill(p.rings, x0, y0, w, h, cell, (k) => { on[k] = 1; any = true; }, rows);
     if (!any) continue;
     const raise = p.raise ?? 0, thick = p.thick ?? p.mm ?? 0.3, fall = (raise > AIR ? 0.02 : 0.09) * cell;
-    const lies = new Float32Array(w * h);
-    for (let k = 0; k < on.length; k++) if (on[k]) lies[k] = top[k];
+    const from = rows[0] * w, to = (rows[1] + 1) * w;
+    for (let k = from; k < to; k++) if (on[k]) lies[k] = top[k];
     for (let pass = 0; pass < 2; pass++)
-      for (let n = 0; n < on.length; n++) {
-        const k = pass ? on.length - 1 - n : n;
+      for (let n = from; n < to; n++) {
+        const k = pass ? from + to - 1 - n : n;
         if (!on[k]) continue;
         const i = k % w, s = pass ? 1 : -1, row = k + s * w;
         if ((pass ? i < w - 1 : i > 0) && on[k + s]) lies[k] = Math.max(lies[k], lies[k + s] - fall);
         if (row >= 0 && row < on.length && on[row]) lies[k] = Math.max(lies[k], lies[row] - fall);
       }
-    for (let k = 0; k < on.length; k++) if (on[k]) { top[k] = lies[k] + raise + thick; air[k] = raise > AIR ? 1 : 0; }
+    for (let k = from; k < to; k++) if (on[k]) { top[k] = lies[k] + raise + thick; air[k] = raise > AIR ? 1 : 0; on[k] = 0; }
   }
   return { top, air };
 }

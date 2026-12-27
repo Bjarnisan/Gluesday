@@ -71,6 +71,9 @@ export function onPileUp(fn: () => void): () => void {
   return () => void watchers.delete(fn);
 }
 
+/** The app is running and scraps are let pile up: what a tool drops is written down. */
+export const recording = (): boolean => on && getPileUp();
+
 // ---- in the hand (DOC-199) ----------------------------------------------------------------------------------------------
 
 /** The selection changed: whatever is not picked any more has been put down. */

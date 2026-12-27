@@ -8791,6 +8791,20 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: the owner: "Yes, and I choose what is behind the doors".
 - Evidence: `app/src/advent/`, `model/advent.ts`, tests `advent/__tests__/layout.test.ts`; tried in headless Edge, the receiver's page also at phone size with touch. Not tried: a real phone, Safari, Firefox, a screen reader.
 
+**DOC-296 · Holes in the two print files** — *Met* · deduced
+
+- The home print and the print-shop file leave a hole in the card unprinted and draw a thin line round it to cut along, as for a cut card. A burnt hole keeps its brown, charred rim printed around it. Holes too small to cut (pin pricks) stay dark dots. Printing cannot burn paper.
+- Source: docs/BACKLOG.md, "a burnt hole is missing in the home and print-shop files".
+- Check: `app/src/export/__tests__/bare.test.ts`; burn and punch a card, save both print files, white card and coloured.
+- Evidence: 27 Dec, `app/src/export/shot.ts` and `bare.ts`; the files were rendered in a headless browser and looked at. Also fixed there: a punched hole on a card with something burnable over it got a charred ring (`engine/Engine.ts`). Missing: not printed on a real printer; on a card with holes the page behind a folded card prints white in the holes.
+
+**DOC-297 · The punched dot lies on the desk** — *Met* · deduced
+
+- A hole made with the hole punch leaves a round dot beside the card: in its paper, with its print, slightly curved, some on their backs. A dot that still hangs in its hole does not fall. Pin, awl and pencil leave none. One undo step with the hole; tidied with the other scraps; cards saved earlier get none.
+- Source: docs/BACKLOG.md, "the punched dot does not fall on the desk".
+- Check: `app/src/desk/__tests__/dots.test.ts`; punch thirty holes, tidy, undo.
+- Evidence: 27 Dec, `app/src/desk/dots.ts`; seen in a headless browser at 28, 120 and 300 %; five punches undone and redone, tidied and undone, saved and opened again; the dots lie there in 3D paper and Ray traced. Missing: not compared with a photo of real punched dots; a dot cannot be picked up and glued on.
+
 **DOC-283 · The things on the card put on a show in a toy theatre, to watch and to send as a film** — *Met* · user
 
 - File > Put on a show: a cast list with a picture of each piece (the hero, also acts, scenery, stays out), suggested by the program; one press starts. Save or send > Send to someone > A show: the film, MP4 (WebM where the browser cannot), with the craft sounds and one switch for them. The show is silent in the program.
@@ -12305,3 +12319,16 @@ Carried by: UI-124.
 - By skill and pressing: none at God-like, rarely one at Master paper artist, one or two low ones of about 1 to 6 mm at the default level, several and sometimes a short crease at Daycare. Seeded, the same in every view. No real photo of such bubbles exists among the references: the look is from general knowledge.
 - Weak: up close in Standard a bubble can read as a drop on top.
 - Test: `build/__tests__/stickerPiece.test.ts`.
+
+## Rows from team/next-cpu-time, 27 Dec (numbers to be given)
+
+**NFR-161 - It is known where the processor time goes, and whether Rust would help** - *Met* (owner: "What about writing a native app in rust or something like that") - stated
+
+- `docs/SPEED_CPU.md`: each main action timed in the real program, what a person waits for, and a yes or no on Rust (WebAssembly) per part. No full rewrite; no Rust for cutting or tearing; the hot glue flow is the one part worth trying.
+- Weak: one busy desktop, 1 to 3 runs each; the ARM computer not measured; the gain from WebAssembly is an estimate, nothing was built in it.
+
+**NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
+
+- On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.
+- Weak: opening still takes about 20 s, and dragging a piece shows about 3 frames a second.
+- Test: `build/__tests__/sameBits.test.ts`.
