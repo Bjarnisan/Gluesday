@@ -9,7 +9,8 @@
  * A small frame has its own corner, so the last bit of a place in the paper's grain can round another way (as from export tile to export
  * tile, gate G2). Allowed is what one rounding makes: 1 step of 255 in the finished picture, in no more than a few pixels of a million.
  * That is for drawing in software (the default), which gives one answer. --card draws on the graphics card, whose driver rounds a last bit
- * now one way and now another: there the number of such pixels is listed beside what two whole drawings differ by, and only the step counts.
+ * now one way and now another: there the number of such pixels is listed beside what two whole drawings differ by, and only the step counts, from what either of the two whole
+ * drawings has there (on gloss they can be several steps apart: `driverItself`).
  *
  * With a control: one part is put back a pixel aside on purpose, and the comparison has to see it.
  */
@@ -60,11 +61,11 @@ async function compare({ steps, seed, zoom, noise }) {
     return Object.assign(out, { w: x1 - x0 });
   };
   /** [pixels that differ, largest difference, where, pixels that differ by more than 1] */
-  const apart = (a, b) => {
+  const apart = (a, b, b2 = b) => {
     let n = 0, d = 0, at = -1, over = 0;
     for (let i = 0; i < a.length; i += 4) {
       let m = 0;
-      for (let k = 0; k < 4; k++) m = Math.max(m, Math.abs(a[i + k] - b[i + k]));
+      for (let k = 0; k < 4; k++) m = Math.max(m, Math.min(Math.abs(a[i + k] - b[i + k]), Math.abs(a[i + k] - b2[i + k])));
       if (m > 0) n++;
       if (m > 1) over++;
       if (m > d) (d = m), (at = i / 4);
@@ -120,17 +121,31 @@ async function compare({ steps, seed, zoom, noise }) {
     e.frame();
     const at0 = place(), mine = shot(), full = whole();
     if (whole.place !== at0) return void stayed++;
-    if (noise) { const again = whole(), q = apart(full[2], again[2]); worst.driver = Math.max(worst.driver ?? 0, (q[0] / (full[2].length / 4)) * 1e6); worst.driverLsb = Math.max(worst.driverLsb ?? 0, q[1]); }
-    const [c, h, o] = [0, 1, 2].map((j) => apart(mine[j], full[j]));
+    let again = full;
+    if (noise) { again = whole(); const q = apart(full[2], again[2]); worst.driver = Math.max(worst.driver ?? 0, (q[0] / (full[2].length / 4)) * 1e6); worst.driverLsb = Math.max(worst.driverLsb ?? 0, q[1]); }
+    const [c, h, o] = [0, 1, 2].map((j) => apart(mine[j], full[j], again[j]));
     const at = (q) => (q[2] < 0 ? '' : ` at ${q[2] % mine.w},${Math.floor(q[2] / mine.w)}`);
     worst.colour = Math.max(worst.colour ?? 0, c[1]); worst.height = Math.max(worst.height ?? 0, h[1]); worst.lsb = Math.max(worst.lsb ?? 0, o[1]); worst.px = Math.max(worst.px ?? 0, (o[0] / (mine[2].length / 4)) * 1e6);
     worst.over = (worst.over ?? 0) + o[3];
     if (c[0] || h[0] || o[0]) rows.push([o[1] * 1e6 + o[0], `${what}: colour ${c[0]} px by ${c[1].toPrecision(2)}${at(c)}, height ${h[0]} px by ${h[1].toPrecision(2)}${at(h)}, picture ${o[0]} px by ${o[1]}${at(o)}`]);
     return o;
   };
+  /** Close up: the piece in the middle of the window, then moved (as one works; a view full of wide strips says little). */
+  const moveInSight = async () => {
+    if (zoom > 1) {
+      const L = st().project.layers.filter((l) => l.transform && !['glue', 'glitter', 'tape'].includes(l.kind)), { x, y } = L[Math.floor(rnd() * L.length)].transform;
+      look(x, y);
+      await settled();
+      e.frame();
+      only = L.find((l) => l.transform.x === x && l.transform.y === y).id;
+    }
+    await edit('move');
+    only = null;
+  };
+  let only = null;
   const edit = async (what) => {
     const u = st().ui, inView = (l) => { const x = l.transform.x * zoom + u.panX, y = l.transform.y * zoom + u.panY; return x > 0 && y > 0 && x < e.canvas.clientWidth && y < e.canvas.clientHeight; };
-    const all = st().project.layers.filter((l) => l.transform && !['glue', 'glitter'].includes(l.kind)), L = all.some(inView) ? all.filter(inView) : all, l = L[Math.floor(rnd() * L.length)];
+    const all = st().project.layers.filter((l) => l.transform && !['glue', 'glitter'].includes(l.kind)), L = all.some(inView) ? all.filter(inView) : all, l = all.find((x) => x.id === only) ?? L[Math.floor(rnd() * L.length)];
     const shift = (d) => { d.transform = { ...d.transform, x: d.transform.x + 90 * (rnd() - 0.5), y: d.transform.y + 90 * (rnd() - 0.5), rotation: d.transform.rotation + 0.3 * (rnd() - 0.5) }; };
     if (what === 'move') st().updateLayer(l.id, shift);
     else if (what === 'fade') st().updateLayer(l.id, (d) => { d.opacity = 0.4 + 0.6 * rnd(); });
@@ -151,7 +166,7 @@ async function compare({ steps, seed, zoom, noise }) {
   // (a crowded card close up can go the whole row without one part where one sees it: on, until three have been compared)
   for (let i = 0; i < 24 && drawn.inSight < 3; i++) {
     const had = drawn.inSight;
-    await edit('move');
+    await moveInSight();
     e.frame();
     if (drawn.inSight > had) check(`more ${i} move`);
   }
@@ -160,7 +175,7 @@ async function compare({ steps, seed, zoom, noise }) {
   aside = 1;
   let seenBad = false;
   // (only a move that puts a part where one sees it can show anything)
-  for (let i = 0, tries = 0; i < 24 && tries < 6 && !seenBad; i++) { const had = drawn.inSight; await edit('move'); e.frame(); if (drawn.inSight === had) continue; tries++; const at0 = place(), mine = shot(), full = whole(); seenBad = whole.place === at0 && apart(mine[2], full[2])[1] > 1; }
+  for (let i = 0, tries = 0; i < 24 && tries < 6 && !seenBad; i++) { const had = drawn.inSight; await moveInSight(); e.frame(); if (drawn.inSight === had) continue; tries++; const at0 = place(), mine = shot(), full = whole(); seenBad = whole.place === at0 && apart(mine[2], full[2])[1] > 1; }
   delete r.putIn;
   delete r.drawScene;
   r.invalidate();

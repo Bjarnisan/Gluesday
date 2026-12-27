@@ -42,10 +42,11 @@ async function dress(name) {
     add({ ...F.createGlueLayer(p), glue: 'pva', strokes: [{ widthMm: 8, points: [[W * 0.2, H * 0.4], [W * 0.2 + 10 * k, H * 0.4 + 5 * k], [W * 0.2 + 20 * k, H * 0.4]] }] }, 'u3', 4103);
     strip(0.45, 0.35, 1.1, 'clear', 'u6', 4106);
   } else if (name === 'strips') {
-    strip(0.35, 0.3, 0.4, 'masking', 'u1', 4101);
-    strip(0.75, 0.32, -0.7, 'clear', 'u2', 4102);
-    strip(0.65, 0.65, 0.3, 'washi', 'u6', 4106);
-    strip(0.25, 0.75, 1.1, 'duct', 'u7', 4107);
+    // (the demo card has one of its own, right of the middle)
+    strip(0.3, 0.2, 0.4, 'masking', 'u1', 4101);
+    strip(0.25, 0.5, -0.2, 'clear', 'u2', 4102);
+    strip(0.72, 0.82, 0.3, 'washi', 'u6', 4106);
+    strip(0.25, 0.8, 1.1, 'duct', 'u7', 4107);
   } else if (name === 'hot') {
     add({ ...F.createGlueLayer(p), glue: 'hot-glue', strokes: [{ widthMm: 6, points: [[W * 0.5, H * 0.7], [W * 0.5 + 25 * k, H * 0.7 - 6 * k]] }] }, 'u4', 4104);
     shape('heart', '#2f7d4f', 0.55, 0.7, 1, 'u5', 4105);
