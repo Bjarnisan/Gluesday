@@ -476,6 +476,12 @@ export class Engine {
       console.error(`render mode ${id} failed to load`, e);
       return fail('This renderer could not be loaded.');
     }
+    // A mode that starts while shaders still compile can stop the whole page until they are done (3D paper: three.js asks
+    // the graphics driver for more then, about 2 s here, NFR-096). The renderer that draws now goes on until they are.
+    while (can.ok && token === this.modeToken && this.renderer && (this.warming || this.kit?.pendingCount)) {
+      await this.warmPromise;
+      await this.kit?.whenCompiled?.();
+    }
     if (token !== this.modeToken || this.canvas !== canvas) return { ok: false, reason: 'Another renderer was chosen meanwhile.' };
     if (!can.ok) return fail(can.reason);
     this.dropRenderer();
@@ -670,6 +676,12 @@ export class Engine {
     let warm: Promise<void>;
     try {
       warm = Promise.resolve(r.warmUp());
+      // (what only this card asks for: the renderer is shown the card while nothing is drawn yet)
+      if (r.precompile)
+        warm = warm.then(() => {
+          const p = this.project;
+          return token === this.warmToken && p ? r.precompile!(this.renderInput(this.renderOn ? p : workingView(p), this.behindView, this.byLamp, true)) : undefined;
+        });
     } catch (e) {
       warm = Promise.reject(e);
     }

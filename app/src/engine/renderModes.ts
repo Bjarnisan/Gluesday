@@ -81,6 +81,8 @@ export interface EngineRenderer {
   readonly ready: boolean;
   /** Prepare without blocking; no frame is asked for before it settles. */
   warmUp?(): Promise<void>;
+  /** After warmUp, for the card about to be drawn: whatever else would be compiled at its first picture. Without blocking. */
+  precompile?(input: RenderInput): Promise<void>;
   /** The whole frame at `scale` (at most 1). */
   render(input: RenderInput, scale: number): RenderResult;
   /** The visible region at zoom x dpr above 1. */

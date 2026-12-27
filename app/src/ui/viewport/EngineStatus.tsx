@@ -8,6 +8,8 @@
  */
 import { memo, useEffect, useRef, useState } from 'react';
 import { engine } from '../../engine/Engine';
+import { renderModeDef } from '../../engine/renderModes';
+import { useRenderMode } from '../../state/renderMode';
 import { CutoutTitle, Icon, Panel, Spinner } from '../kit';
 
 export interface EngineStatusInfo {
@@ -86,6 +88,9 @@ export const EngineStatusOverlay = memo(function EngineStatusOverlay() {
   // (at once: nothing is drawn while warming, the note covers an otherwise black canvas)
   const warming = useDebounced(s.warming, 0, 0);
   const cutting = useDebounced(s.building > 0 && !s.warming, 260, 350);
+  // another view is on its way (3D paper asked for right after the start waits for the shaders): a tag in the corner
+  const pending = useRenderMode((r) => r.status.pending);
+  const coming = useDebounced(!!pending && !s.warming, 260, 0);
   // fade the warm-up note out instead of popping it away
   const [leaving, setLeaving] = useState(false);
   const wasWarming = useRef(false);
@@ -115,7 +120,13 @@ export const EngineStatusOverlay = memo(function EngineStatusOverlay() {
           </Panel>
         </div>
       )}
-      {cutting && (
+      {coming && pending && (
+        <div className="vp-cutting" role="status" aria-live="polite">
+          <Icon name="scissors" className="vp-cutting-icon" />
+          <span>{renderModeDef(pending)?.label ?? pending} is coming…</span>
+        </div>
+      )}
+      {cutting && !coming && (
         <div className="vp-cutting" role="status" aria-live="polite" title={`Cutting ${s.building} piece${s.building === 1 ? '' : 's'}…`}>
           <Icon name="scissors" className="vp-cutting-icon" />
           <span>cutting{s.building > 1 ? ` ${s.building}` : ''}…</span>
