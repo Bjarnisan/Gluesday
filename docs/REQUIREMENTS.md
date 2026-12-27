@@ -12131,9 +12131,11 @@ Carried by: UI-124.
 **GLU-173 · Glitter glue is a clear gel with flakes in it, wet or dry** - *Partly met* (not yet judged) · deduced
 
 - A squeezed line of glitter glue shows what it lies on between its flakes: on black card about a third of the line is dark. Wet glue is not milky.
-- Measured inside a line on black (brightness 0 to 255): videos of two real lines, tenth / half / nine tenths 44-66 / 106-135 / 214-227, share darker than half its nine tenths 0.38-0.50. Our photo before: dry 128 / 159 / 200, 0.04; wet 150 / 170 / 207, 0.04. After: dry 53 / 104 / 176, 0.36; wet 55 / 108 / 177, 0.34.
+- **Fewer flakes** (owner, 26 Dec 2026: "I think that's too much glitter"): new glue (`laid.gel: 2`) has about a third of the flakes, in small clusters and bare stretches, in a clear glossy bead with a shine of its own. On white card a faint tint and a shine. Standard, 3D paper, Ray traced and photos; wet and dry; Ray traced no longer draws new wet glue as solid paint. One number for how many (`GLITTER_GLUE.few`, three/render/markLook.ts). Glue with `gel: 1` and glue without the mark keep their look.
+- Share of the line that is flake (silver, gold and red on white, blue and black card; pixels unlike the same bead with no flakes in it), new glue: Standard 20 %, 3D paper 24 %, Ray traced 23 %, photo 24 %; wet within one point of dry. Standard drawn zoomed out: 21 % at half size, 24 % at 0.3 (less on white there, 12 %). Glue with `gel: 1` on the same measure: 54, 77, 85, 74 % (in 3D paper and Ray traced the older gel's own colour counts too).
+- Measured (before fewer flakes) inside a line on black (brightness 0 to 255): videos of two real lines, tenth / half / nine tenths 44-66 / 106-135 / 214-227, share darker than half its nine tenths 0.38-0.50. Our photo before: dry 128 / 159 / 200, 0.04; wet 150 / 170 / 207, 0.04. After: dry 53 / 104 / 176, 0.36; wet 55 / 108 / 177, 0.34.
 - In photos; wet glue also in Standard and 3D paper. Only smears squeezed from now on (`laid.gel`); saved cards keep their look, and so does glitter glue round a piece.
-- Weak: the brightest flakes are dimmer than the real ones; wet and dry look much alike; measured on frames of videos, not on sharp photos.
+- Weak: with fewer flakes the line on white is mostly a flat grey tint in photos, and a gold or red bead on blue or black reads dark between its flakes; on black a photo's bare stretches are hard to see at all. The brightest flakes are dimmer than the real ones; wet and dry look much alike; measured on frames of videos, not on sharp photos.
 - Test: `project/__tests__/glueLaidFile.test.ts`, `raytrace/__tests__/fromScene3d.test.ts`.
 
 **CUT-229 · Folded-over slivers lie on the edge the piece ends with** - *Met* · deduced

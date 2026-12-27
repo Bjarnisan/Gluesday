@@ -335,7 +335,7 @@ vec4 glitterFlakes(vec2 pmm, float dens, float tpmm, vec3 V, vec3 N) {
       // gel 2: as much of the gel is covered as by the flakes of the near branch below (about half of dens), and by whole
       // pixels where a flake is as large as one, so that they stay sparks in clear gel and do not turn into an even tint
       float share = 0.45 * clamp(dens, 0.0, 1.0) * flakesAt(pmm);
-      float one = clamp(cs * cs * tpmm * tpmm * 0.5, share, 1.0);
+      float one = clamp(cs * cs * tpmm * tpmm * 0.5, max(share, 0.5), 1.0);
       cover = one * step(h.w * one, share);
     }
     return vec4(c * cover, cover);
