@@ -23,7 +23,7 @@ import { photoMaterial } from './matter/table';
 import { missing, NEEDS, type Need } from './photo/needs';
 import { Pieces } from './photo/pieces';
 import type { Quality } from './quality';
-import type { Way } from './search';
+import { wayOf, type Way } from './search';
 import { Walks } from './walks';
 import { denoiseWgsl, LIGHT_FLOATS, MATERIAL_FLOATS, MAX_LIGHTS, PARAMS_BYTES, PRESENT_WGSL, traceWgsl } from './shaders';
 
@@ -177,7 +177,7 @@ export class RayTracer {
   }
 
   /** `needs`: what the photo's shader must know (photo/needs.ts); a card that needs more is another tracer. `way`: search.ts. */
-  static async create(quality: Quality = 'live', needs: ReadonlySet<Need> = new Set(NEEDS), way: Way = 'new'): Promise<RayTracer> {
+  static async create(quality: Quality = 'live', needs: ReadonlySet<Need> = new Set(NEEDS), way: Way = wayOf(quality)): Promise<RayTracer> {
     const problem = await webgpuProblem();
     if (problem) throw new RayTraceUnavailable(problem);
     const adapter = (await navigator.gpu.requestAdapter())!;

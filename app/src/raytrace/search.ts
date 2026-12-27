@@ -2,11 +2,14 @@
  * WGSL of the search for what a ray meets, spliced into the tracer (shaders.ts). The tree is the one of wide.ts: four boxes are tested at
  * once from 64 bytes, whatever looks away from the ray is passed by as a whole, and the nearest comes first, a leaf like any other box.
  */
+import type { Quality } from './quality';
 import { LEAN, STACK } from './wide';
 
 /** 'old': as it was until December 2026, for the speed test (raytest/) to compare with. The pictures are the same.
  *  'ahead', photos only: the new way, and light's walks inside the paper are made ahead (walks.ts): the same picture with other grains of noise. */
 export type Way = 'new' | 'old' | 'ahead';
+/** The way the program works; the others are for the speed test. */
+export const wayOf = (quality: Quality): Way => (quality === 'photo' ? 'ahead' : 'new');
 
 /**
  * No search takes more turns than this, and no ray goes through more films. A search ends by itself; if ever one did not (a fault in a tree, or in a driver),

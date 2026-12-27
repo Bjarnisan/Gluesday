@@ -15,8 +15,8 @@ describe('the text of the speed test', () => {
 
   it('says what chip it is, what it offers, and that the pictures are the same', () => {
     const t = reportOf(TOLD);
-    for (const s of ['Graphics chip: qualcomm adreno-8xx', 'shader-f16 yes, subgroups yes, timestamp-query no', 'Browser: Edge 143', 'Getting ready, live view: 4.2 s', 'photo: 0.75 million dots a second, 1.50 times as fast as before (0.50); 2.00 times with the trial version (1.00)', 'exactly the same pictures']) expect(t).toContain(s);
-    expect(reportOf({ ...TOLD, lines: [{ ...LINE, apart: 0.0004 }] })).toContain('Largest difference between the two ways: 4.0e-4');
+    for (const s of ['Graphics chip: qualcomm adreno-8xx', 'shader-f16 yes, subgroups yes, timestamp-query no', 'Browser: Edge 143', 'Getting ready, live view: 4.2 s', 'photo: 1.00 million dots a second, 2.00 times as fast as before (0.50)', 'exactly the same pictures']) expect(t).toContain(s);
+    expect(reportOf({ ...TOLD, lines: [{ ...LINE, apart: 0.0004 }] })).toContain('Largest difference between the old and the new search: 4.0e-4');
   });
 
   it('has something to say when nothing could be measured', () => {
