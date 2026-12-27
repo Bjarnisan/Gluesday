@@ -82,7 +82,7 @@ float foldNoise(vec2 p) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(foldHash(i), foldHash(i + vec2(1, 0)), f.x), mix(foldHash(i + vec2(0, 1)), foldHash(i + vec2(1, 1)), f.x), f.y);
 }
-// (how the slope turns along d between a ridge's two sides: + on a ridge. No copies along d: each showed as a line of its own)
+// (line: how the slope turns around the spot, + on a ridge; shade: how it turns from here to farther toward the lamp. One reading there, not steps: each step showed as a line of its own)
 vec2 foldMarks(sampler2D tex, vec2 local, vec4 at, float pixMm, vec2 toL, float rise, float amt) {
   float grow = smoothstep(0.08, 0.28, amt);
   if (grow <= 0.0) return vec2(0.0);
@@ -99,10 +99,12 @@ vec2 foldMarks(sampler2D tex, vec2 local, vec4 at, float pixMm, vec2 toL, float 
   float lod = max(0.0, log2(pixMm * 1024.0 * at.w));
   // the lower the lamp, the farther the shade reaches; under a high one there is none
   float reach = clamp(0.6 / max(rise, 0.01), 0.8, 1.8), low = 1.0 - smoothstep(0.45, 1.0, rise);
-  float near = max(lod, log2(0.3 * 1024.0 * at.w));
-  float a = dot(foldSlope(tex, q - d * 0.25 * at.w, near), d), b = dot(foldSlope(tex, q + d * 0.25 * at.w, near), d);
-  float c = dot(foldSlope(tex, q + d * reach * at.w, max(lod, log2(0.6 * reach * 1024.0 * at.w))), d);
-  float line = smoothstep(1.0, 2.4, a - b), shade = smoothstep(0.7, 2.8, b - c) * (1.0 - line);
+  float near = max(lod, 0.3), e = 0.3 * at.w;
+  vec2 across = vec2(-d.y, d.x);
+  float b = dot(foldSlope(tex, q + d * e, near), d);
+  float convex = (dot(foldSlope(tex, q - d * e, near), d) - b + dot(foldSlope(tex, q - across * e, near) - foldSlope(tex, q + across * e, near), across)) / 0.6;
+  float c = dot(foldSlope(tex, q + d * reach * at.w, max(lod, log2(0.35 * reach * 1024.0 * at.w))), d);
+  float line = smoothstep(1.7, 3.6, convex), shade = smoothstep(0.5, 2.0, b - c) * (1.0 - line);
   float fine = 1.0 - smoothstep(0.5, 1.1, pixMm);
   // (the line is broken unevenly along its length)
   float uneven = smoothstep(0.2, 0.8, foldNoise(local * 0.55)) * (0.6 + 0.8 * foldNoise(local * 2.1 + 17.0));
@@ -114,7 +116,7 @@ vec3 foldMarked(vec3 col, vec2 marks) {
   // (on dyed paper the line at full strength reads as a scratch)
   marks.y *= 0.45 + 0.55 * min(col.r, min(col.g, col.b));
   vec3 pale = col + (vec3(1.0) - col) * 0.04 * marks.y;
-  return pale * (1.0 + 0.08 * marks.y) * (1.0 - 0.17 * marks.x);
+  return pale * (1.0 + 0.08 * marks.y) * (1.0 - 0.18 * marks.x);
 }
 `;
 

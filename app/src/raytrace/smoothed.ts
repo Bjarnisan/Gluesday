@@ -139,10 +139,11 @@ fn foldMarked(col: vec3f, m: Mat, p: vec2f, px: f32, to: vec3f) -> vec3f {
   let lod = max(0.0, log2(px * ${PX}.0 * m.bent.w));
   let rise = abs(to.z) / across;
   let reach = clamp(0.6 / max(rise, 0.01), 0.8, 1.8); let low = 1.0 - smoothstep(0.45, 1.0, rise);
-  let near = max(lod, log2(0.3 * ${PX}.0 * m.bent.w));
-  let a2 = dot(foldSlope(q - d * 0.25 * m.bent.w, near), d); let b2 = dot(foldSlope(q + d * 0.25 * m.bent.w, near), d);
-  let c2 = dot(foldSlope(q + d * reach * m.bent.w, max(lod, log2(0.6 * reach * ${PX}.0 * m.bent.w))), d);
-  let line = smoothstep(1.0, 2.4, a2 - b2); let shade = smoothstep(0.7, 2.8, b2 - c2) * (1.0 - line);
+  let near = max(lod, 0.3); let e = 0.3 * m.bent.w; let side = vec2f(-d.y, d.x);
+  let b2 = dot(foldSlope(q + d * e, near), d);
+  let convex = (dot(foldSlope(q - d * e, near), d) - b2 + dot(foldSlope(q - side * e, near) - foldSlope(q + side * e, near), side)) / 0.6;
+  let c2 = dot(foldSlope(q + d * reach * m.bent.w, max(lod, log2(0.35 * reach * ${PX}.0 * m.bent.w))), d);
+  let line = smoothstep(1.7, 3.6, convex); let shade = smoothstep(0.5, 2.0, b2 - c2) * (1.0 - line);
   let fine = 1.0 - smoothstep(0.5, 1.1, px);
   let uneven = smoothstep(0.2, 0.8, foldNoise(local * 0.55)) * (0.6 + 0.8 * foldNoise(local * 2.1 + vec2f(17.0)));
   let k = grow * vec2f(shade * low, fine * line * uneven * (0.35 + 0.65 * low));
