@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PeelMark } from '../../model/types';
 import type { RenderLayer } from '../contracts';
-import { changedBoxes, moveOrder, patchRects, shifted, PATCH_BUCKET, type Box, type Held } from '../influence';
+import { changedBoxes, moveOrder, patchRects, rowAlong, shifted, touches, unsteadyBoxes, PATCH_BUCKET, type Box, type Held, type Slant } from '../influence';
 
 const M = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const rl = (id: string, o: { kind?: string; glue?: string; own?: string } = {}): RenderLayer =>
@@ -57,7 +57,7 @@ describe('patchRects', () => {
     const rnd = (): number => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
     for (let i = 0; i < 400; i++) {
       const x = 2600 * rnd() - 100, y = 1700 * rnd() - 100, reach = Math.floor(150 * rnd()), r = patchRects([[x, y, x + 300 * rnd(), y + 300 * rnd()]], one, pic, reach, 1);
-      for (const { put, draw } of r!) {
+      for (const { puts: [put], draw } of r!) {
         expect(draw[0] % 64 === 0 && draw[1] % 64 === 0).toBe(true);
         expect(draw[0] >= 0 && draw[1] >= 0 && draw[2] <= pic.w && draw[3] <= pic.h).toBe(true);
         for (const [p, d, end] of [[put[0], draw[0], 0], [put[1], draw[1], 0], [-put[2], -draw[2], -pic.w], [-put[3], -draw[3], -pic.h]]) if (d !== end) expect(p - d).toBeGreaterThanOrEqual(reach);
@@ -79,8 +79,69 @@ describe('patchRects and tape', () => {
     const r = patchRects([[100, 100, 200, 200]], one, pic, 20, 1, [], [strip, other])!;
     expect(r).toHaveLength(1);
     expect(r[0].draw[2]).toBeGreaterThanOrEqual(900);
-    expect(r[0].put[2]).toBe(220);
+    expect(r[0].puts[0][2]).toBe(220);
     expect(r[0].draw[3]).toBeLessThan(900);
+  });
+});
+
+describe('touches', () => {
+  it('finds every place two rectangles have in common, and none for a strip that passes by a corner', () => {
+    let s = 5;
+    const rnd = (): number => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    let apart = 0;
+    for (let n = 0; n < 500; n++) {
+      const a = 6.3 * rnd(), c = Math.cos(a), d = Math.sin(a), hw = 10 + 60 * rnd(), hh = 5 + 20 * rnd(), cx = 100 * rnd(), cy = 100 * rnd();
+      const q: Slant = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => [cx + x * c - y * d, cy + x * d + y * c]);
+      const x = 100 * rnd(), y = 100 * rnd(), b: Box = [x, y, x + 5 + 40 * rnd(), y + 5 + 40 * rnd()];
+      let both = false;
+      for (let i = 0; i <= 40; i++) for (let j = 0; j <= 40; j++) {
+        const u = b[0] + ((b[2] - b[0]) * i) / 40 - cx, v = b[1] + ((b[3] - b[1]) * j) / 40 - cy;
+        if (Math.abs(u * c + v * d) <= hw && Math.abs(v * c - u * d) <= hh) both = true;
+      }
+      if (both) expect(touches(b, [q])).toBe(true);
+      else if (!touches(b, [q])) apart++;
+    }
+    expect(apart).toBeGreaterThan(50);
+    const slant: Slant = [[0, 90], [90, 0], [100, 10], [10, 100]];
+    expect(touches([0, 0, 30, 30], [slant])).toBe(false);
+    expect(touches([0, 0, 60, 60], [slant])).toBe(true);
+  });
+});
+
+describe('unsteadyBoxes', () => {
+  it('is where tape touches hot glue, and nowhere else', () => {
+    const l = (kind: string, glue?: string) => ({ layer: { id: kind + glue, kind, glue } }) as unknown as RenderLayer;
+    const strip: Slant = [[0, 380], [380, 0], [400, 20], [20, 400]];
+    const held = (glue: string, at: Box): Held => ({ base: [], peels: undefined, layers: [l('glue', glue), l('tape')], boxes: [at, [0, 0, 400, 400]], solids: [], slants: [undefined, [strip]] });
+    expect(unsteadyBoxes(held('hot-glue', [150, 150, 250, 250]))).toEqual([[150, 150, 250, 250]]);
+    expect(unsteadyBoxes(held('pva', [150, 150, 250, 250]))).toEqual([]);
+    expect(unsteadyBoxes(held('hot-glue', [0, 0, 100, 100]))).toEqual([]);
+  });
+});
+
+describe('rowAlong', () => {
+  it('covers the whole strip, and far less than the box round it', () => {
+    let s = 7;
+    const rnd = (): number => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    for (let n = 0; n < 200; n++) {
+      const a = 6.3 * rnd(), c = Math.cos(a), d = Math.sin(a), hw = 20 + 300 * rnd(), hh = 10 + 60 * rnd(), q: Slant = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => [x * c - y * d, x * d + y * c]);
+      const row = rowAlong(q);
+      for (let i = 0; i <= 30; i++) for (let j = 0; j <= 10; j++) {
+        const x = -hw + (2 * hw * i) / 30, y = -hh + (2 * hh * j) / 10, u = x * c - y * d, v = x * d + y * c;
+        expect(row.some((b) => u >= b[0] - 1e-6 && u <= b[2] + 1e-6 && v >= b[1] - 1e-6 && v <= b[3] + 1e-6)).toBe(true);
+      }
+    }
+    const strip: Slant = [[0, 380], [380, 0], [400, 20], [20, 400]], row = rowAlong(strip);
+    expect(row.length).toBeGreaterThan(4);
+    expect(row.reduce((n, b) => n + area(b), 0)).toBeLessThan(0.35 * 160000);
+  });
+  it('a strip that lies in the corner of the box round another one is not pulled in', () => {
+    const pic = { w: 2368, h: 1536 }, one = { scale: 1, dx: 0, dy: 0 }, strip: Slant = [[100, 1000], [1000, 100], [1040, 140], [140, 1040]], other: Slant = [[60, 60], [400, 60], [400, 100], [60, 100]];
+    const box = (q: Slant): Box => [Math.min(...q.map((p) => p[0])), Math.min(...q.map((p) => p[1])), Math.max(...q.map((p) => p[0])), Math.max(...q.map((p) => p[1]))];
+    const far: Slant = [[150, 150], [150, 190], [-900, 190], [-900, 150]];
+    const r = patchRects(rowAlong(strip), one, pic, 10, 1, [], [box(strip), box(other), box(far)], [[strip], [other], [far]])!;
+    expect(r).toHaveLength(1);
+    expect(r[0].draw[1]).toBe(64);
   });
 });
 

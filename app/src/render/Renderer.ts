@@ -105,7 +105,7 @@ import { FLOC_CELL, FLOC_SUM, flocAmounts } from '../sheet/flocs';
 import { cardColour, sheetColour, sheetNature, type SheetNature } from '../sheet/nature';
 import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from './sheetDraw';
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
-import { changedBoxes, grow, layerBoxes, meets, moveOrder, patchRects, shifted, solidBoxes, type Box, type Held } from './influence';
+import { changedBoxes, grow, join, layerBoxes, layerSlants, meets, moveOrder, patchRects, shifted, solidBoxes, unsteadyBoxes, type Box, type Held, type Setting, type Slant } from './influence';
 import { AT_REST_MAX_BYTES, cutBelow, keepsUnder, sameBelow, UNDER_LINGER_MS, UNDER_MAX_BYTES, UNDER_SMALL_BYTES, type Drawn, type Under } from './under';
 import { CORNER_KEEP_FS, CornerKeep, type Box4, type OwnLineTex } from './cornerKeep';
 import type { OwnEdge } from '../build/ownTear';
@@ -1038,8 +1038,9 @@ export class Renderer {
     const base = this.sceneKey({ ...input, layers: [] }, reg.scale).map((v) => (p.peels && v === p.peels ? undefined : v));
     // (what presses on a scanner's glass is as high as the highest paper)
     if (renderedCapture(p).mode === 'scanner') base.push(sceneMaxH(input, 0));
-    const boxes = layerBoxes(input.layers, { pxPerMm, cardThickMm, shadowSoftness: input.style.shadowSoftness, shadow: this.sceneLight(input, cardThickMm).light.rig!.shadow, liftMm: (q) => 1.01 * LIFT_MM * this.maxLiftOf(q), skill: effectiveDefault(p, 'skill') });
-    return { base, peels: p.peels, layers: input.layers, boxes, solids: solidBoxes(input.layers, boxes, pxPerMm), at: { ...reg } };
+    const set: Setting = { pxPerMm, cardThickMm, shadowSoftness: input.style.shadowSoftness, shadow: this.sceneLight(input, cardThickMm).light.rig!.shadow, liftMm: (q) => 1.01 * LIFT_MM * this.maxLiftOf(q), skill: effectiveDefault(p, 'skill') };
+    const boxes = layerBoxes(input.layers, set);
+    return { base, peels: p.peels, layers: input.layers, boxes, solids: solidBoxes(input.layers, boxes, pxPerMm), slants: layerSlants(input.layers, set), at: { ...reg } };
   }
 
   /** How far (target px) the scene looks round a pixel, and the capture after it (renderView's apron, in its two parts). */
@@ -1069,14 +1070,16 @@ export class Renderer {
       move = shifted(reg, dx, dy, [at.tileX > 0 ? e : 0, at.tileY > 0 ? e : 0, at.tileX + at.w < at.fullW ? e : 0, at.tileY + at.h < at.fullH ? e : 0]);
       if (!move) return null;
     }
-    const todo = patchRects(boxes, { scale: kx, dx: -reg.cx0 * kx, dy: -reg.cy0 * kx }, reg, reach.scene, PATCH_MOST, move?.strips, now.boxes.filter((_, i) => now.layers[i].layer.kind === 'tape'));
+    const todo = patchRects(boxes, { scale: kx, dx: -reg.cx0 * kx, dy: -reg.cy0 * kx }, reg, reach.scene, PATCH_MOST, move?.strips, ...this.tapeOf(now));
     if (!todo || (move && !todo.length)) return null;
+    const unsteady = unsteadyBoxes(now).map((b): Box => [(b[0] - reg.cx0) * kx, (b[1] - reg.cy0) * kx, (b[2] - reg.cx0) * kx, (b[3] - reg.cy0) * kx]);
+    if (unsteady.length && todo.some((t) => t.puts.some((put) => unsteady.some((b) => meets(b, put))))) return null;
     this.dropUnder(f);
     f.drawn = null;
     // (by way of the frame the first strip is drawn in next: none is made for the move alone)
     if (move) this.moveIn(f, move.have, dx, dy, this.partFrame(todo[0].draw[2] - todo[0].draw[0], todo[0].draw[3] - todo[0].draw[1]));
     let info: SceneInfo | null = null;
-    for (const { put, draw: [x0, y0, x1, y1] } of todo) {
+    for (const { puts, draw: [x0, y0, x1, y1] } of todo) {
       const w = x1 - x0, h = y1 - y0, part = this.partFrame(w, h);
       const sub: Region = { ...reg, cx0: reg.cx0 + x0 / kx, cy0: reg.cy0 + y0 / ky, cx1: reg.cx0 + x1 / kx, cy1: reg.cy0 + y1 / ky, w, h, tileX: reg.tileX + x0, tileY: reg.tileY + y0, part: true };
       this.reaches = this.reachesInto(now.boxes, sub);
@@ -1085,11 +1088,17 @@ export class Renderer {
       } finally {
         this.reaches = null;
       }
-      this.putIn(part, f, [put[0] - x0, put[1] - y0, put[2] - x0, put[3] - y0], put, false);
+      for (const put of puts) this.putIn(part, f, [put[0] - x0, put[1] - y0, put[2] - x0, put[3] - y0], put, false);
     }
-    f.fresh = todo.map((t) => t.put);
+    // (what the capture makes again: a row of boxes that touch is one piece of work there)
+    f.fresh = todo.map((t) => t.puts.reduce(join));
     if (todo.length || move) this.restUnder();
     return info ?? this.infoOf(input);
+  }
+
+  private tapeOf(now: Held): [Box[], (Slant[] | undefined)[]] {
+    const on = now.boxes.map((_, i) => i).filter((i) => now.layers[i].layer.kind === 'tape');
+    return [on.map((i) => now.boxes[i]), on.map((i) => now.slants?.[i])];
   }
 
   private reachesInto(boxes: readonly Box[], reg: Region): (i: number) => boolean {

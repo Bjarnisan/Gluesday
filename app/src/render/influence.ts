@@ -32,6 +32,32 @@ export const join = (a: Box, b: Box): Box => [Math.min(a[0], b[0]), Math.min(a[1
 export const meets = (a: Box, b: Box): boolean => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
 const holds = (a: Box, b: Box): boolean => a[0] <= b[0] && a[1] <= b[1] && a[2] >= b[2] && a[3] >= b[3];
 export const grow = (b: Box, by: number): Box => [b[0] - by, b[1] - by, b[2] + by, b[3] + by];
+/** The corners, in turn, of a rectangle that lies aslant (canvas px). */
+export type Slant = [number, number][];
+/** Whether an upright box and one of the slanted rectangles have a place in common (a line between them can only run along a side of one). */
+export function touches(b: Box, slants: readonly Slant[]): boolean {
+  return slants.some((q) => {
+    const xs = q.map((p) => p[0]), ys = q.map((p) => p[1]);
+    if (!meets(b, [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)])) return false;
+    return [0, 1].every((e) => {
+      const nx = q[e][1] - q[e + 1][1], ny = q[e + 1][0] - q[e][0], along = q.map((p) => p[0] * nx + p[1] * ny);
+      const at = [b[0], b[2]].flatMap((x) => [b[1], b[3]].map((y) => x * nx + y * ny));
+      return Math.min(...at) <= Math.max(...along) && Math.min(...along) <= Math.max(...at);
+    });
+  });
+}
+/** A slanted rectangle as a row of upright boxes along it: together little more than the rectangle, where one box is mostly something else. */
+export function rowAlong(q: Slant): Box[] {
+  const len = (a: number, b: number) => Math.hypot(q[b][0] - q[a][0], q[b][1] - q[a][1]);
+  const [a, b, c, d] = len(0, 1) >= len(1, 2) ? [q[0], q[1], q[2], q[3]] : [q[1], q[2], q[3], q[0]];
+  const long = Math.max(len(0, 1), len(1, 2)), short = Math.min(len(0, 1), len(1, 2));
+  const n = Math.max(1, Math.min(8, Math.ceil(long / Math.max(1, 1.5 * short))));
+  const at = (p: readonly number[], r: readonly number[], t: number): [number, number] => [p[0] + (r[0] - p[0]) * t, p[1] + (r[1] - p[1]) * t];
+  const size = (x: Box) => (x[2] - x[0]) * (x[3] - x[1]);
+  const box = (ps: [number, number][]) => ps.reduce((o: Box, [x, y]) => join(o, [x, y, x, y]), NOWHERE);
+  const one = box(q), row = Array.from({ length: n }, (_, i) => box([at(a, b, i / n), at(a, b, (i + 1) / n), at(d, c, i / n), at(d, c, (i + 1) / n)]));
+  return row.reduce((s, x) => s + size(x), 0) < 0.8 * size(one) ? row : [one];
+}
 const around = (m: Mat3, x0: number, y0: number, x1: number, y1: number): Box => {
   const p = [mat3Apply(m, x0, y0), mat3Apply(m, x1, y0), mat3Apply(m, x0, y1), mat3Apply(m, x1, y1)];
   return [Math.min(...p.map((q) => q[0])), Math.min(...p.map((q) => q[1])), Math.max(...p.map((q) => q[0])), Math.max(...p.map((q) => q[1]))];
@@ -62,13 +88,27 @@ export function strokeReachMm(glue: GlueTypeId, widthMm: number): number {
 }
 
 /** A strip of tape with all it draws beside itself: the quads of glue/gluePass.ts drawTape. */
-function tapeBox(l: TapeLayer, toCanvas: Mat3, s: Setting): Box {
+function tapeSlants(l: TapeLayer, toCanvas: Mat3, s: Setting): Slant[] {
   const w = Math.max(1, l.widthMm), len = Math.max(1, l.lengthMm);
   const spec = tapeSpec(l.tape, len, w, l.color, l.pattern, l.seed, l.look.glue?.lift ?? 0.3, tapeHand(l.laid ? l.laid.skill : s.skill));
   const hand = spec.tear !== undefined ? Math.max(0, 3 * spec.tear + (spec.waver ?? 0) + (spec.jag ?? 0) + 0.5 * w * Math.max(...spec.endAngles.map((a) => Math.abs(Math.tan(a)))) - 3) : 0;
   // (8.2: the shadow where it spans a step; 0.8 for the target pixels round it)
   const x = len / 2 + 9 + (l.tape === 'duct' ? DUCT_FIB_MAX + 2 * DUCT_WEFT_MM + 1 : 0) + hand, y = w / 2 + 9 + (l.tape === 'duct' ? DUCT_LONG_FIB_MAX : 0);
-  return tapeParts(tapePose(l), w).reduce((b: Box, q) => join(b, around(mat3Mul(toCanvas, q.m), -x, -y, x, y)), NOWHERE);
+  return tapeParts(tapePose(l), w).map((q) => {
+    const m = mat3Mul(toCanvas, q.m);
+    return [mat3Apply(m, -x, -y), mat3Apply(m, x, -y), mat3Apply(m, x, y), mat3Apply(m, -x, y)];
+  });
+}
+
+/** The strips of tape as they lie: the upright box round a slanted strip is mostly bare card. Undefined for every other layer. */
+export function layerSlants(layers: readonly RenderLayer[], s: Setting): (Slant[] | undefined)[] {
+  return layers.map((rl) => {
+    if (rl.layer.kind !== 'tape') return undefined;
+    const o = rl.ownEdge, strip = tapeSlants(rl.layer, mat3Mul(rl.layerMatrix, mat3Scale(s.pxPerMm, s.pxPerMm)), s);
+    if (!o) return strip;
+    const x = o.x0 + o.cell * o.w, y = o.y0 + o.cell * o.h;
+    return [...strip, [[o.x0, o.y0], [x, o.y0], [x, y], [o.x0, y]]];
+  });
 }
 
 /**
@@ -101,9 +141,7 @@ export function layerBox(rl: RenderLayer, s: Setting): Box {
   const l = rl.layer, k = s.pxPerMm;
   if (l.kind === 'glitter') return EVERYWHERE;
   if (l.kind === 'tape') {
-    const b = tapeBox(l, mat3Mul(rl.layerMatrix, mat3Scale(k, k)), s);
-    const o = rl.ownEdge;
-    return o ? join(b, [o.x0, o.y0, o.x0 + o.cell * o.w, o.y0 + o.cell * o.h]) : b;
+    return layerSlants([rl], s)[0]!.flat().reduce((b: Box, [x, y]) => join(b, [x, y, x, y]), NOWHERE);
   }
   if (l.kind === 'glue') {
     let b = NOWHERE;
@@ -175,6 +213,8 @@ export interface Held {
   boxes: Box[];
   /** Where each layer changes the height of the card (solidBoxes). */
   solids: Box[];
+  /** Strips of tape as they lie (layerSlants). Without it their boxes count. */
+  slants?: (Slant[] | undefined)[];
 }
 
 /** The marks that one of two cards has and the other has not, as boxes; null: they lie in another order. */
@@ -227,7 +267,8 @@ export function changedBoxes(a: Held, b: Held, pxPerMm: number): Box[] | null {
   const marks = changedMarks(a.peels ?? [], b.peels ?? [], pxPerMm);
   if (!marks) return null;
   const { gone, come } = unlike(a.layers, b.layers);
-  const out = [...marks, ...gone.map((i) => a.boxes[i]), ...come.map((i) => b.boxes[i])].filter((q) => q[2] >= q[0]);
+  const place = (h: Held, i: number): Box[] => h.slants?.[i]?.flatMap(rowAlong) ?? [h.boxes[i]];
+  const out = [...marks, ...gone.flatMap((i) => place(a, i)), ...come.flatMap((i) => place(b, i))].filter((q) => q[2] >= q[0]);
   if (!out.length) return out;
   const changed = [...gone.map((i) => a.layers[i]), ...come.map((i) => b.layers[i])];
   // what is one thing from end to end: tape draped over what lies under it, glue pressed flat by what lies on it, a button that rests on
@@ -241,22 +282,37 @@ export function changedBoxes(a: Held, b: Held, pxPerMm: number): Box[] | null {
     more = false;
     b.layers.forEach((rl, i) => {
       if (taken.has(i) || b.boxes[i][2] < b.boxes[i][0]) return;
-      const near = (list: readonly Box[]) => list.some((q) => meets(q, b.boxes[i]));
+      const strip = b.slants?.[i];
+      const near = (list: readonly Box[]) => list.some((q) => meets(q, b.boxes[i]) && (!strip || touches(q, strip)));
       // (tape is not pressed flat over a card with something solid on it: glue/tapePress.ts; a piece on hot glue has no glue of its own)
       if (!((whole[i] && ((craft && rl.layer.kind === 'tape') || near(solids) || (isHot(rl) && near(hots)))) || (rl.built && near(hots)))) return;
       taken.add(i);
       // (it may rest higher or lower now, and what drapes over it with it)
       if (rl.layer.kind === 'craft') solids.push(b.solids[i]), (more = true);
-      if (!out.some((q) => holds(q, b.boxes[i]))) out.push(b.boxes[i]);
+      if (!out.some((q) => holds(q, b.boxes[i]))) out.push(...place(b, i));
     });
   }
   return out;
 }
 
-/** A rectangle of the picture to draw (`draw`: the size of a small frame) and the part of it that is then right (`put`), target px. */
+/** A rectangle of the picture to draw (`draw`: the size of a small frame) and the parts of it that are then right (`puts`), target px. */
 export interface Patch {
-  put: Box;
+  puts: Box[];
   draw: Box;
+}
+
+/**
+ * Where tape lies on hot glue (canvas px). The round, shiny glue under it turns the last digit of a place on the strip into several steps
+ * of a highlight, and that digit hangs on where the corner of the frame is: two whole drawings with their corners 64 px apart differ there
+ * too. A part is another corner, so this is drawn with the whole card.
+ */
+export function unsteadyBoxes(h: Held): Box[] {
+  const hot = h.layers.flatMap((rl, i) => (rl.layer.kind === 'glue' && rl.layer.glue === 'hot-glue' && h.boxes[i][2] >= h.boxes[i][0] ? [h.boxes[i]] : []));
+  return h.layers.flatMap((rl, i) => {
+    if (rl.layer.kind !== 'tape') return [];
+    const b = h.boxes[i], lie = h.slants?.[i];
+    return hot.filter((q) => meets(q, b) && (!lie || touches(q, lie))).map((q): Box => [Math.max(q[0], b[0]), Math.max(q[1], b[1]), Math.min(q[2], b[2]), Math.min(q[3], b[3])]);
+  });
 }
 
 const size = (b: Box): number => Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]);
@@ -282,33 +338,42 @@ function along(a: number, b: number, full: number): [number, number] {
  * The rectangles to draw for `boxes` (canvas px; what reads the scene there is `reach` target px round it) and `strips` (target px, as they
  * are). `toPx`: canvas px -> target px (x * scale + dx, y * scale + dy). Null when all of them together are more than `most` of the picture.
  * `entire` (canvas px): things that have to be in the small frame as a whole when a part of them is put in (how tape drapes is worked out
- * from all that lies under the strip).
+ * from all that lies under the strip); `slants`: how each of them lies, when it is known.
  */
-export function patchRects(boxes: readonly Box[], toPx: { scale: number; dx: number; dy: number }, pic: { w: number; h: number }, reach: number, most: number, strips: readonly Box[] = [], entire: readonly Box[] = []): Patch[] | null {
+export function patchRects(boxes: readonly Box[], toPx: { scale: number; dx: number; dy: number }, pic: { w: number; h: number }, reach: number, most: number, strips: readonly Box[] = [], entire: readonly Box[] = [], slants: readonly (Slant[] | undefined)[] = []): Patch[] | null {
   const inside = (b: Box): Box => [Math.max(0, b[0]), Math.max(0, b[1]), Math.min(pic.w, b[2]), Math.min(pic.h, b[3])];
   const all = entire.map((b) => inside([Math.floor(b[0] * toPx.scale + toPx.dx) - 4, Math.floor(b[1] * toPx.scale + toPx.dy) - 4, Math.ceil(b[2] * toPx.scale + toPx.dx) + 4, Math.ceil(b[3] * toPx.scale + toPx.dy) + 4]));
-  const wide = (put: Box): Box => {
-    const d = all.reduce((q, b) => (meets(b, put) ? join(q, b) : q), grow(put, reach));
+  const lie = slants.map((s) => s?.map((q): Slant => q.map(([x, y]) => [x * toPx.scale + toPx.dx, y * toPx.scale + toPx.dy])));
+  const wide = (puts: readonly Box[]): Box => {
+    const d = all.reduce((q, b, i) => (puts.some((put) => meets(b, put) && (!lie[i] || touches(grow(put, 4), lie[i]!))) ? join(q, b) : q), puts.map((put) => grow(put, reach)).reduce(join));
     const x = along(d[0], d[2], pic.w), y = along(d[1], d[3], pic.h);
     return [x[0], y[0], x[1], y[1]];
   };
-  let puts = [
+  let todo = [
     ...boxes.map((b): Box => [Math.floor(b[0] * toPx.scale + toPx.dx) - reach, Math.floor(b[1] * toPx.scale + toPx.dy) - reach, Math.ceil(b[2] * toPx.scale + toPx.dx) + reach, Math.ceil(b[3] * toPx.scale + toPx.dy) + reach]),
     ...strips,
-  ].map(inside).filter((b) => b[2] > b[0] && b[3] > b[1]);
-  // two that are less work as one become one
+  ].map(inside).filter((b) => b[2] > b[0] && b[3] > b[1]).map((b): Patch => ({ puts: [b], draw: wide([b]) }));
+  // two that are less work in one small frame go into one
   for (let again = true; again; ) {
     again = false;
-    for (let i = 0; i < puts.length && !again; i++)
-      for (let j = i + 1; j < puts.length && !again; j++) {
-        const one = join(puts[i], puts[j]);
-        if (size(wide(one)) > size(wide(puts[i])) + size(wide(puts[j])) + PATCH_COSTS_PX) continue;
-        puts = [...puts.filter((_, n) => n !== i && n !== j), one];
+    for (let i = 0; i < todo.length && !again; i++)
+      for (let j = i + 1; j < todo.length && !again; j++) {
+        const both = oneBox([...todo[i].puts, ...todo[j].puts]), draw = wide(both);
+        if (size(draw) > size(todo[i].draw) + size(todo[j].draw) + PATCH_COSTS_PX) continue;
+        todo = [...todo.filter((_, n) => n !== i && n !== j), { puts: both, draw }];
         again = true;
       }
   }
-  const out = puts.map((put) => ({ put, draw: wide(put) }));
-  return out.reduce((n, p) => n + size(p.draw), 0) > most * pic.w * pic.h ? null : out;
+  return todo.reduce((n, p) => n + size(p.draw), 0) > most * pic.w * pic.h ? null : todo;
+}
+/** Boxes that lie on each other for the most part, as one. */
+function oneBox(puts: Box[]): Box[] {
+  for (let i = 0; i < puts.length; i++)
+    for (let j = i + 1; j < puts.length; j++) {
+      const one = join(puts[i], puts[j]);
+      if (size(one) <= Math.max(size(puts[i]), size(puts[j])) * 1.02) return oneBox([...puts.filter((_, n) => n !== i && n !== j), one]);
+    }
+  return puts;
 }
 
 /**
