@@ -11,11 +11,12 @@ export const T = {
   askLastOpening: 'Opening…',
   askFull: 'All the tools',
   askFullAbout: 'Cut, glue and place every piece yourself.',
+  askCards: 'View all my cards',
   askLater: 'You can change between them at any time. Gluesday opens with the one you used last.',
 
   pickTitle: 'What is the card for?',
   soon: 'Soon',
-  made: 'Cards I made',
+  made: 'My cards',
   full: 'Full Gluesday',
   backToCard: 'Back to the card',
 

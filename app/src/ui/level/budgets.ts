@@ -56,7 +56,7 @@ export const TARGETS: readonly BudgetTarget[] = [
   // dialogs: every interactive element at once, including the X and chips
   { surface: 'dialog:new-card', name: 'New card', simple: 8, unit: 'interactive' }, // 7 + the photo start (the owner: show it at Simple)
   { surface: 'dialog:about', name: 'About', simple: 3, unit: 'interactive' },
-  { surface: 'dialog:open', name: 'Open a card', simple: 6, unit: 'interactive' },
+  { surface: 'dialog:open', name: 'My cards', simple: 6, unit: 'interactive' },
   { surface: 'dialog:ai-status', name: 'AI server', simple: 4, unit: 'interactive' },
   { surface: 'dialog:export', name: 'Export', simple: 7, unit: 'interactive' },
   { surface: 'dialog:generate', name: 'Make a picture with AI', simple: 9, unit: 'interactive' },

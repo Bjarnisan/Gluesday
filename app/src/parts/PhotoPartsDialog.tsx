@@ -16,7 +16,7 @@ import { LevelScope } from '../ui/level/LevelScope';
 import { Setting } from '../ui/level/Setting';
 import { findParts, LOOKING, type Found, type FoundPart } from './find';
 import { takeApart, type Apart } from './apart';
-import { asideOf, makeCard, MOST_ASIDE_MM, MOST_MARGIN_MM, START_LOOSE, START_TOOL, type Loose } from './makeCard';
+import { asideOf, lastMade, makeCard, MOST_ASIDE_MM, MOST_MARGIN_MM, rememberMade, START_LOOSE, type Loose } from './makeCard';
 import { gluedInOrder } from './order';
 import { ApartBar, StepBar, type Step } from './progress';
 import { pendingPhotoParts, startPhotoParts } from './start';
@@ -165,8 +165,8 @@ export default function PhotoPartsDialog() {
   /** Put in or taken out by hand; the slider leaves these alone. */
   const [byHand, setByHand] = useState<ReadonlyMap<FoundPart, boolean>>(new Map());
   const [skill, setSkill] = useState<number>(START_SKILL);
-  const [tool, setTool] = useState<CutToolId>(START_TOOL);
-  const [loose, setLoose] = useState<Loose>(START_LOOSE);
+  const [tool, setTool] = useState<CutToolId>(() => lastMade().tool);
+  const [loose, setLoose] = useState<Loose>(() => lastMade().loose);
   const [making, setMaking] = useState(false);
   const [step, setStep] = useState<Step>(LOOKING.photo);
   /** The photo is being taken apart, or that is done and the card is being made; null: neither. */
@@ -223,6 +223,7 @@ export default function PhotoPartsDialog() {
     try {
       const taken = await apartFor(found, chosen);
       setBusy('together');
+      rememberMade(tool, loose);
       await makeCard(found, chosen, skill, DEFAULT_PHOTO_LONG_SIDE_MM, taken, tool, loose);
     } catch (e) {
       setProblem(errorMessage(e));

@@ -6,6 +6,7 @@
 import { resampleMask, maskBBox } from '../ai/maskOps';
 import { imageSize, maskToPngBlob, putAsset } from '../assets/assetStore';
 import { framingOf, pictureRect } from '../model/cardFraming';
+import { CUT_TOOLS } from '../model/cutTools';
 import { createImageLayer } from '../model/factory';
 import { WHOLE_PHOTO } from '../model/photoCard';
 import { DEFAULT_STYLE_ID } from '../model/styles';
@@ -49,6 +50,29 @@ export interface Loose {
 export const START_LOOSE: Loose = { marginMm: 0.75, asideMm: 1.5 };
 export const MOST_MARGIN_MM = 4;
 export const MOST_ASIDE_MM = 5;
+
+const KEPT = 'gluesday:photo-card';
+/** How the last card was made: the next one starts the same way. */
+export function rememberMade(tool: CutToolId, loose: Loose): void {
+  try {
+    localStorage.setItem(KEPT, JSON.stringify({ tool, ...loose }));
+  } catch {
+    /* storage blocked: the next one starts as usual */
+  }
+}
+export function lastMade(): { tool: CutToolId; loose: Loose } {
+  let k: Record<string, unknown> = {};
+  try {
+    k = (JSON.parse(localStorage.getItem(KEPT) ?? '{}') as typeof k | null) ?? {};
+  } catch {
+    /* blocked, or not ours */
+  }
+  const mm = (v: unknown, most: number, usual: number): number => (typeof v === 'number' && v >= 0 && v <= most ? v : usual);
+  return {
+    tool: CUT_TOOLS.find((t) => t.id === k.tool)?.id ?? START_TOOL,
+    loose: { marginMm: mm(k.marginMm, MOST_MARGIN_MM, START_LOOSE.marginMm), asideMm: mm(k.asideMm, MOST_ASIDE_MM, START_LOOSE.asideMm) },
+  };
+}
 
 /** Where the i-th piece lands beside its place (mm): any way, never so near that it could be taken for in place. The window shows the same. */
 export function asideOf(i: number, mm: number): { x: number; y: number } {

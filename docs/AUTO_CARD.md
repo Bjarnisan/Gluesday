@@ -97,7 +97,7 @@ parts are being found (`/api/peel/ready`, called when the window opens). Measure
 RTX 3080, six pieces, a newly started helper each time: 56 s the very first time, then 40, 33 and 31 s.
 
 **The bar** (`app/src/parts/progress.tsx`): while looking it goes through four steps by the clock; while the photo is taken apart the helper says which layer it is
-at (`/api/peel/progress`). It never goes back and never stands at the end before it is done.
+at (`/api/peel/progress`). It never goes back and never stands at the end before it is done. How long the steps take differs from computer to computer (looking for things: 7 s on an RTX 3080, 40 s on a Snapdragon X2 Elite, where the bar stood at 95 % for half of the time), so each computer keeps its own times (`stepClock`), and the first time ever the later steps are stretched by as much as finding the main one was slower than usual.
 
 **Two models must not be built at the same moment.** The libraries switch a setting of the whole program while they build one, and the other came out
 empty and stayed so until the helper was started again. `vram.build_lock` lets only one be built at a time; reading from disk may still overlap.
@@ -110,7 +110,8 @@ How crooked each is cut and glued is up to the skill.
 **A border, and a little out of place** (owner, 27 Dec 2026: "Can you give the cut outs some margin/boarder? And offset them randomly a tiny bit from original position").
 Each piece keeps 0.75 mm of white paper round it (0 to 4) and is glued 0.9 to 1.5 mm from where it was, every one another way (0 to 5; `asideOf` in `makeCard.ts`, the window
 shows the same places). Compared on three photos, ripped and with scissors: a border of the photo's own background is hardly seen, only a thin line round the piece shows,
-and the owner had said of it: "When the boarder is the background it doesn't like like something cut out from a different photo". White looks cut out and glued on. It began at 1.5 mm; the owner the same evening: "The White boarder is great, but it needs to be about half as thick". At 0.75 the
+and the owner had said of it: "When the boarder is the background it doesn't like like something cut out from a different photo". The window starts with the border, the place and the way of cutting of the last card made ("For the version after, make it configurable", the owner, same evening);
+a single piece is changed afterwards with Margin around the subject. White looks cut out and glued on. It began at 1.5 mm; the owner the same evening: "The White boarder is great, but it needs to be about half as thick". At 0.75 the
 pictures show 43 to 60 % of the white they had (three photos, ripped and with scissors, on average half). With the
 border at 0 the pieces are as before: cut close, see below.
 

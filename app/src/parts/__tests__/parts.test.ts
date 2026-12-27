@@ -1,14 +1,14 @@
 /** "Make a card from a photo" (docs/AUTO_CARD.md): which parts are cut out, in which order they are glued, and where they lie. */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createProject } from '../../model/factory';
 import { pictureRect, framingOf } from '../../model/cardFraming';
 import { CUT_TOOLS } from '../../model/cutTools';
 import type { AssetMeta } from '../../model/types';
 import { plainName } from '../find';
 import { LOOKING } from '../find';
-import { asideOf, placedAsInPhoto, START_LOOSE } from '../makeCard';
+import { asideOf, lastMade, placedAsInPhoto, rememberMade, START_LOOSE, START_TOOL } from '../makeCard';
 import { backToFront } from '../order';
-import { APART, apartStep, TOGETHER, within } from '../progress';
+import { APART, apartStep, stepClock, TOGETHER, within } from '../progress';
 import { rankParts, startCount, type PhotoPart, type Pick } from '../score';
 
 const W = 160, H = 120;
@@ -138,10 +138,64 @@ describe('the progress bar', () => {
     }
     expect(s[s.length - 1].to).toBeLessThan(1);
   });
+  describe('goes by the computer it is on', () => {
+    afterEach(() => vi.unstubAllGlobals());
+    /** One card from a photo where the steps take so long. -> how far the bar is just before each ends */
+    const run = (took: Record<keyof typeof LOOKING, number>) => {
+      let t = 0;
+      const clock = stepClock(LOOKING, 'subject', () => t);
+      const seen = (Object.keys(LOOKING) as (keyof typeof LOOKING)[]).map((k) => {
+        const s = clock.next(k);
+        t += took[k];
+        return (within(s, took[k]) - s.from) / (s.to - s.from);
+      });
+      clock.done();
+      return seen;
+    };
+    const slow = { photo: 0.4, subject: 12.5, close: 0.5, parts: 43 }; // (the owner's Snapdragon, 27 Dec)
+    it('a slow computer: the long step moves to its end, also the first time', () => {
+      let kept: string | null = null;
+      vi.stubGlobal('localStorage', { getItem: () => kept, setItem: (_: string, x: string) => void (kept = x) });
+      const first = run(slow)[3], next = run(slow);
+      expect(first).toBeGreaterThan(0.75);
+      expect(first).toBeLessThan(0.97);
+      for (const s of next) expect(s).toBeCloseTo(0.85, 1);
+    });
+    it('without a storage, or with nonsense in it, it goes by the usual times', () => {
+      for (const getItem of [() => { throw new Error('blocked'); }, () => 'null', () => '{"parts":"7","subject":-3}', () => '{']) {
+        vi.stubGlobal('localStorage', { getItem, setItem: () => { throw new Error('blocked'); } });
+        const usual = Object.fromEntries(Object.entries(LOOKING).map(([k, s]) => [k, s.seconds])) as typeof slow;
+        for (const s of run(usual)) expect(s).toBeCloseTo(0.85, 6);
+      }
+    });
+  });
   it('says which layer it is at, and leaves room for putting the card together', () => {
     expect(apartStep({ share: 0.5, what: 'layer', layer: 2, of: 4 })).toEqual({ share: APART / 2, text: 'Drawing what is behind the pieces: layer 2 of 4' });
     expect(apartStep({ share: 0.1, what: 'loading', layer: 0, of: 4 }).text).toBe('Starting the picture generator');
     expect(apartStep({ share: 1, what: 'layer', layer: 4, of: 4 }).share).toBe(TOGETHER.from);
+  });
+});
+
+describe('the next card starts as the last one was made', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const store = (kept: string | null) => {
+    let v = kept;
+    vi.stubGlobal('localStorage', { getItem: () => v, setItem: (_: string, x: string) => void (v = x) });
+  };
+  it('border, place and way of cutting', () => {
+    store(null);
+    expect(lastMade()).toEqual({ tool: START_TOOL, loose: START_LOOSE });
+    rememberMade('scissors', { marginMm: 0, asideMm: 2.4 });
+    expect(lastMade()).toEqual({ tool: 'scissors', loose: { marginMm: 0, asideMm: 2.4 } });
+  });
+  it('nonsense, or a storage that is blocked, gives the usual start', () => {
+    for (const bad of ['{', 'null', '7', '{"tool":"spoon","marginMm":-1,"asideMm":"2"}', '{"marginMm":99}']) {
+      store(bad);
+      expect(lastMade(), bad).toEqual({ tool: START_TOOL, loose: START_LOOSE });
+    }
+    vi.stubGlobal('localStorage', { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } });
+    rememberMade('scissors', START_LOOSE);
+    expect(lastMade()).toEqual({ tool: START_TOOL, loose: START_LOOSE });
   });
 });
 
