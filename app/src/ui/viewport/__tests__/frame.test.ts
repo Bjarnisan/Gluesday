@@ -1,4 +1,4 @@
-﻿/** Selection frames, snapping boxes and hit tests of stretched (Transform.aspect) layers, with a real build (node). */
+/** Selection frames, snapping boxes and hit tests of stretched (Transform.aspect) layers, with a real build (node). */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createProject, createShapeLayer } from '../../../model/factory';
 import type { ShapeLayer, Vec2 } from '../../../model/types';
@@ -18,6 +18,9 @@ describe('frames of stretched layers', () => {
     engine.builder.setWorkers(false);
     const p = createProject({ dpi: 60 });
     const shape: ShapeLayer = createShapeLayer(p, 'rect');
+    // (the wobble of the cut comes from these: the same piece every time)
+    shape.id = 'frame';
+    shape.seed = 7;
     shape.transform = { ...shape.transform, x: 400, y: 300, rotation: 0 };
     p.layers = [shape];
 
