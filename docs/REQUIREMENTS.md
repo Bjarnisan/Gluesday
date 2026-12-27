@@ -3215,6 +3215,12 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Evidence: print-adjust design §3, O15 (design notes, not in repo); `app/src/model/papers.ts` colours unchanged so far. Missing: A constraint on the adjust build (later wave L4); nothing to build yet.
 - Note: Tension with PAP-49.
 
+**PAP-NEW-1 · Watercolour paper in a photo is pressed felt, not plaster** — *Partly met* · user
+
+- Cold-pressed and rough watercolour paper show small flat tops, many irregular little pits and short ridges that mostly run one way; rough has larger hollows; printed or painted colour lies a little more in the pits.
+- Source: owner's remark that the paper looks like plaster; 27 Dec, team/next-watercolour.
+- Check: photo of a plain card, whole and close, beside the frozen state before; tooth by band of mm beside real sheets.
+- Evidence: `raytrace/matter/felt.ts` pebbleAt, `raytrace/matter/body.ts` PAINT_PITS; compared with real photos and scans (numbers only). Missing: the owner has not looked; no blind test.
 ### Superseded in PAP
 
 - **PAP-21 · Thin papers opaque by default** (deduced) — superseded by GLU-027. Was: Thin papers stay opaque by default (no show-through of what lies beneath). Source: work log 4 §7 (design decisions); work log 5 §7. Note: Check against U014 texture bleed-through via glue wetting, which may supersede this in part. GLU-027 (faint dry show-through) is designed, not built.
@@ -6000,6 +6006,12 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: RND-186.
 - Check: used by mouse and keyboard at 1440 px (click, drag, arrow keys, Escape does not close the window, the frame keeps its size).
 
+**RND-NEW-1 · Paper keeps its tooth under dried white glue in a photo** — *Partly met* · user
+
+- Under a dried film of white glue the paper's relief still shows, softened.
+- Source: 27 Dec, team/next-watercolour (left over from the white-glue and best-photo work).
+- Check: close photo of dried glue on white and coloured paper beside the state before.
+- Evidence: `raytrace/matter/body.ts` DRIED_RELIEF. Missing: the owner has not looked.
 ### Superseded in RND
 
 - **RND-009 · New cards default to diorama** (deduced) — superseded by RND-008. Was: New cards default to the diorama (2.5D) style. Source: work log 8 §3, §5. Note: Superseded by U040: the default is the basic Cut & Glue style. HEAD still behaves this way until the render-defaults job lands.
