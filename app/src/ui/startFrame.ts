@@ -143,7 +143,7 @@ export function keepFrameLater(): void {
   if (typeof window === 'undefined') return;
   const HANDS = ['pointerdown', 'keydown', 'wheel', 'drop', 'pointermove'] as const;
   const first = useStore.getState().project;
-  let handAt = 0, last = '', taken: Record<string, unknown> | null = null, waiting = 0;
+  let handAt = 0, last: Record<string, unknown> | null = null, taken: Record<string, unknown> | null = null, waiting = 0;
   const stop = () => {
     clearTimeout(waiting);
     for (const h of HANDS) removeEventListener(h, hand, true);
@@ -156,7 +156,8 @@ export function keepFrameLater(): void {
     // (a press on the frame itself: whatever it opened or folded would be in the picture)
     if (!taken && (!el || el === document.body || (el.closest('.menubar, .app-main, .statusbar') && !el.closest('.viewport')))) return stop();
     if (taken || !el?.closest('.viewport') || document.fonts?.status === 'loading') return;
-    const now = take(first);
+    // (the copy made in a quiet moment just before, so that the press does not wait for one)
+    const now = plainStart(first) && last?.w === innerWidth && last.h === innerHeight ? last : take(first);
     // (its papers may still be on their way: they are written down when they are there)
     if (now) { taken = now; clearTimeout(waiting); look(); }
   };
@@ -166,12 +167,12 @@ export function keepFrameLater(): void {
     if (taken) {
       if (looksReady()) { stop(); if (taken.theme === document.documentElement.dataset.theme) void put(taken); return; }
     } else if (useStore.getState().project !== first) return stop();
-    else if (looksReady() && document.fonts?.status !== 'loading' && performance.now() - handAt > STILL_MS) {
+    else if (document.fonts?.status !== 'loading' && performance.now() - handAt > STILL_MS) {
       const go = () => {
         if (taken || performance.now() - handAt < STILL_MS) return;
-        const now = take(first), text = now ? JSON.stringify(now) : '';
+        const now = take(first);
         // the same twice in a row: nothing in it moves
-        if (now && text === last) { stop(); void put(now); } else last = text;
+        if (now && looksReady() && JSON.stringify(now) === JSON.stringify(last)) { stop(); void put(now); } else last = now;
       };
       if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 5000 });
       else go();
