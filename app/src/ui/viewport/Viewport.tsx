@@ -61,6 +61,7 @@ import { tapeLaidNote } from '../panels/holdActions';
 import { tapedSets } from '../../model/tapeHold';
 import { onTug, tugs } from '../../state/mode';
 import { moveCost, type Stuck } from '../../state/moveCost';
+import { liftedBy } from '../../model/peelMarks';
 import { MoveSign } from './MoveSign';
 import { hideSign, showSign, tellMoveCost } from './moveWords';
 import { ViewControls } from './ViewControls';
@@ -125,7 +126,7 @@ type Gesture =
       /** Last pointer position (re-applied when a modifier key changes mid-drag). */
       last?: { p: Vec2; sx: number; sy: number; shift: boolean; alt: boolean; ctrl: boolean };
     }
-  | { kind: 'scale'; ids: ID[]; c: Vec2; start: Vec2; t0: Map<ID, Snapshot>; key: string; mark: HistoryMark; single: boolean; bounds: ScaleBounds; starts: Map<ID, ScaleStart>; changed?: boolean }
+  | { kind: 'scale'; ids: ID[]; c: Vec2; start: Vec2; t0: Map<ID, Snapshot>; key: string; mark: HistoryMark; single: boolean; bounds: ScaleBounds; starts: Map<ID, ScaleStart>; changed?: boolean; stuck: Stuck | null; peels0: Project['peels']; layers0: Project['layers'] }
   | {
       /** An edge chip: width or height only (see stretch.ts). */
       kind: 'stretch';
@@ -140,6 +141,9 @@ type Gesture =
       /** The scale and cut scale of each piece at pointerdown (the re-cut at release, recutEdit.ts). */
       starts: Map<ID, ScaleStart>;
       changed?: boolean;
+      stuck: Stuck | null;
+      peels0: Project['peels'];
+      layers0: Project['layers'];
       /** Last pointer position (re-applied when Shift / Alt change mid-drag). */
       last?: { p: Vec2; sx: number; sy: number; shift: boolean; alt: boolean };
     }
@@ -428,7 +432,9 @@ export function Viewport() {
         return { id: l.id, kind: l.kind === 'tape' ? 'tape' : l.kind === 'glue' ? 'glue' : 'piece', base, lengthMm: t.lengthMm, widthMm: t.widthMm };
       });
       engine.setInteracting(true);
-      begin({ kind: 'stretch', layers: sl, geom, start: p, key, mark: markHistory(), single, starts: new Map(layers.map((l) => [l.id, scaleStartOf(l)])) });
+      const stuck = moveCost(s.project, layers.map((l) => l.id));
+      if (stuck) showSign({ cost: stuck.cost, resize: single ? 'inside' : undefined });
+      begin({ kind: 'stretch', layers: sl, geom, start: p, key, mark: markHistory(), single, starts: new Map(layers.map((l) => [l.id, scaleStartOf(l)])), stuck, peels0: s.project.peels, layers0: s.project.layers });
       return;
     }
     const mark = markHistory();
@@ -438,7 +444,11 @@ export function Viewport() {
       if (stuck) showSign({ cost: stuck.cost });
       begin({ kind: 'rotate', ids: layers.map((l) => l.id), c, a0: Math.atan2(p[1] - c[1], p[0] - c[0]), t0, key, mark, single, stuck, peels0: s.project.peels, layers0: s.project.layers });
     }
-    else begin({ kind: 'scale', ids: layers.map((l) => l.id), c, start: p, t0, key, mark, single, bounds: scaleBoundsFor(layers, t0), starts: new Map(layers.map((l) => [l.id, scaleStartOf(l)])) });
+    else {
+      const stuck = moveCost(s.project, layers.map((l) => l.id));
+      if (stuck) showSign({ cost: stuck.cost, resize: single ? 'inside' : undefined });
+      begin({ kind: 'scale', ids: layers.map((l) => l.id), c, start: p, t0, key, mark, single, bounds: scaleBoundsFor(layers, t0), starts: new Map(layers.map((l) => [l.id, scaleStartOf(l)])), stuck, peels0: s.project.peels, layers0: s.project.layers });
+    }
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -860,7 +870,9 @@ export function Viewport() {
       if (s.ui.tool === 'select' && !spaceRef.current && !overUi && !menu) {
         const h = hitTestAll(s.project, p[0], p[1], { tolPx: 3 / s.ui.zoom });
         setHoverId((prev) => (prev === h ? prev : h));
-        hoverSign(h);
+        const handle = handleOf(e.target);
+        if (handle) hoverSign(s.selection[0] ?? null, handle);
+        else hoverSign(h);
       } else hideSign();
       return;
     }
@@ -913,10 +925,12 @@ export function Viewport() {
           { label: 'Scale', coalesce: g.key },
         );
         setHud({ x: sx, y: sy, text: `${Math.round(shown * 100)}%` });
+        resizeSign(g);
         return;
       }
       case 'stretch':
         applyStretch(g, { p, sx, sy, shift: e.shiftKey, alt: e.altKey });
+        resizeSign(g);
         return;
       case 'rotate': {
         const a = wrapAngle(Math.atan2(p[1] - g.c[1], p[0] - g.c[0]) - g.a0);
@@ -1052,6 +1066,7 @@ export function Viewport() {
         engine.setInteracting(false);
         // the re-cut: a resize that crossed the +-13 % band is cut again once, in the drag's own undo step (CUT-083, CUT-084)
         if (g.changed) commitRecuts(g.starts, g.key, g.kind === 'scale' ? 'Scale' : 'Stretch');
+        hideSign();
         return;
       case 'rotate':
         hideSign();
@@ -1183,16 +1198,28 @@ export function Viewport() {
     // what it cost, said once it is over (DOC-099, -103)
     if (g?.kind === 'move' && g.applied) tellMoveCost(g.peels0, g.stuck?.cost ?? null);
     else if (g?.kind === 'rotate' && st().project.layers !== g.layers0) tellMoveCost(g.peels0, g.stuck?.cost ?? null);
+    else if ((g?.kind === 'scale' || g?.kind === 'stretch') && liftedSince(g.layers0)) tellMoveCost(g.peels0, g.stuck?.cost ?? null);
+  };
+
+  /** Whether any picked piece has left its place since `before` (a resize inside the free band has not). */
+  const liftedSince = (before: Project['layers']): boolean => {
+    const now = new Map(st().project.layers.map((l) => [l.id, l] as const));
+    return before.some((l) => now.get(l.id) !== l && liftedBy(l, now.get(l.id)));
+  };
+  /** While a resize handle is pulled: the cost once the free band is left, and until then that a big resize would come to it. */
+  const resizeSign = (g: { stuck: Stuck | null; layers0: Project['layers'] }) => {
+    if (g.stuck) showSign({ cost: g.stuck.cost, resize: liftedSince(g.layers0) ? undefined : 'inside' });
   };
 
   /** Over a picked piece that is stuck down, before anything is pulled: what moving it would cost (DOC-098). */
   const hoverAsked = useRef<{ project: Project; selection: ID[]; found: Stuck | null } | null>(null);
-  const hoverSign = (h: ID | null) => {
+  const handleOf = (t: EventTarget): string | null => (t as Element).closest?.('[data-handle]')?.getAttribute('data-handle') ?? null;
+  const hoverSign = (h: ID | null, handle?: string) => {
     const s = st();
     if (!h || !s.selection.includes(h)) return hideSign();
     let asked = hoverAsked.current;
     if (!asked || asked.project !== s.project || asked.selection !== s.selection) asked = hoverAsked.current = { project: s.project, selection: s.selection, found: moveCost(s.project, s.selection) };
-    if (asked.found) showSign({ cost: asked.found.cost });
+    if (asked.found) showSign({ cost: asked.found.cost, resize: handle && handle !== 'rotate' && s.selection.length === 1 ? 'inside' : undefined });
     else hideSign();
   };
 
@@ -1337,7 +1364,7 @@ export function Viewport() {
       <DrawSurface />
       <PinchSurface />
       <HandsAtWork />
-      <MoveSign width={() => wrap.current?.clientWidth ?? 0} height={() => wrap.current?.clientHeight ?? 0} />
+      <MoveSign width={() => wrap.current?.clientWidth ?? 0} height={() => wrap.current?.clientHeight ?? 0} near={hud} />
       {hud && (
         <div className="vp-hud" style={{ left: hud.x + 16, top: hud.y + 18 }}>
           {hud.text}

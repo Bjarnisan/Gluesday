@@ -12,6 +12,8 @@ import { toast } from '../project/overlays';
 export interface Sign {
   cost: MoveCost;
   again?: boolean;
+  /** A resize still inside the free band: the cost is what a big one would come to. */
+  resize?: 'inside';
   /** A finger covers what is under it: the sign stands above the piece. */
   touch?: boolean;
 }
@@ -21,7 +23,8 @@ export const showSign = (sign: Sign): void => useMoveSign.setState({ sign });
 export const hideSign = (): void => {
   if (useMoveSign.getState().sign) useMoveSign.setState({ sign: null });
 };
-export const signText = (s: Sign): string => `${COST_WORDS[s.cost]}${s.again ? ' · press again to move' : ''}`;
+const BIG_RESIZE: Record<MoveCost, string> = { clean: 'A big resize lifts it off clean', mark: 'A big resize leaves a mark', tear: 'A big resize will tear the paper' };
+export const signText = (s: Sign): string => (s.resize ? BIG_RESIZE[s.cost] : `${COST_WORDS[s.cost]}${s.again ? ' · press again to move' : ''}`);
 
 // ---- the arrow keys (DOC-095): the first press only says what it costs, a second one within 1.5 s moves ------------------
 
