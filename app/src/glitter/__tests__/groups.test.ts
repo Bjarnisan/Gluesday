@@ -145,6 +145,8 @@ describe('a glitter layer in a group: the store actions', () => {
   it('nudge: the arrow keys move the pieces and not the glitter', () => {
     const before = layer('glit');
     st().select(['a', 'glit']);
+    nudgeSelection(5, 7); // (stuck down: the first press only says what it will cost)
+    expect(layer('a').transform.x).toBe(100);
     nudgeSelection(5, 7);
     expect(layer('a').transform.x).toBe(105);
     expect(layer('glit')).toBe(before);
