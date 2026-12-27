@@ -16,7 +16,7 @@ import { LevelScope } from '../ui/level/LevelScope';
 import { Setting } from '../ui/level/Setting';
 import { findParts, LOOKING, type Found, type FoundPart } from './find';
 import { takeApart, type Apart } from './apart';
-import { makeCard, START_TOOL } from './makeCard';
+import { asideOf, makeCard, MOST_ASIDE_MM, MOST_MARGIN_MM, START_LOOSE, START_TOOL, type Loose } from './makeCard';
 import { gluedInOrder } from './order';
 import { ApartBar, StepBar, type Step } from './progress';
 import { pendingPhotoParts, startPhotoParts } from './start';
@@ -43,8 +43,8 @@ function shapeOf(part: Uint8Array, w: number, h: number, W: number, H: number, c
   return c;
 }
 
-function Preview(props: { found: Found; chosen: FoundPart[]; onToggle: (p: FoundPart) => void }) {
-  const { found, chosen, onToggle } = props;
+function Preview(props: { found: Found; chosen: FoundPart[]; loose: Loose; onToggle: (p: FoundPart) => void }) {
+  const { found, chosen, loose, onToggle } = props;
   const { width: w, height: h } = found.small;
   const ref = useRef<HTMLCanvasElement>(null);
   const [photo, setPhoto] = useState<ImageBitmap | null>(null);
@@ -71,12 +71,14 @@ function Preview(props: { found: Found; chosen: FoundPart[]; onToggle: (p: Found
     // what stays in the photo steps back a little, so what is cut out can be told
     g.fillStyle = 'rgba(248, 244, 236, 0.42)';
     g.fillRect(0, 0, W, H);
-    const lift = Math.max(2, W / 260);
-    for (const p of order) {
+    const lift = Math.max(2, W / 260), mm = Math.max(W, H) / DEFAULT_PHOTO_LONG_SIDE_MM, border = Math.max(lift * 0.8, loose.marginMm * mm);
+    for (const [i, p] of order.entries()) {
       const paper = shapeOf(p.small, w, h, W, H, '#fffdf8'), print = shapeOf(p.small, w, h, W, H, '#000');
       const pg = print.getContext('2d')!;
       pg.globalCompositeOperation = 'source-in';
       pg.drawImage(photo, 0, 0, W, H);
+      const aside = asideOf(i, loose.asideMm * mm);
+      g.setTransform(1, 0, 0, 1, aside.x, aside.y);
       g.save();
       g.shadowColor = 'rgba(30, 20, 10, 0.55)';
       g.shadowBlur = lift * 2;
@@ -84,14 +86,15 @@ function Preview(props: { found: Found; chosen: FoundPart[]; onToggle: (p: Found
       g.shadowOffsetY = lift;
       g.drawImage(paper, 0, 0);
       g.restore();
-      for (let a = 0; a < 8; a++) g.drawImage(paper, Math.cos((a * Math.PI) / 4) * lift * 0.8, Math.sin((a * Math.PI) / 4) * lift * 0.8);
+      for (let a = 0; a < 20; a++) g.drawImage(paper, Math.cos((a * Math.PI) / 10) * border, Math.sin((a * Math.PI) / 10) * border);
       g.drawImage(print, 0, 0);
+      g.resetTransform();
     }
     if (over) {
       g.globalAlpha = 0.38;
       g.drawImage(shapeOf(over.small, w, h, W, H, chosen.includes(over) ? '#b3261e' : '#2f7d4f'), 0, 0);
     }
-  }, [photo, order, over, chosen, W, H, w, h]);
+  }, [photo, order, over, chosen, loose, W, H, w, h]);
   /** The part under the pointer: what is cut out first (the topmost), then what is offered, then anything found, the smallest first. */
   const at = (e: React.PointerEvent | React.MouseEvent): FoundPart | null => {
     const r = ref.current!.getBoundingClientRect();
@@ -163,6 +166,7 @@ export default function PhotoPartsDialog() {
   const [byHand, setByHand] = useState<ReadonlyMap<FoundPart, boolean>>(new Map());
   const [skill, setSkill] = useState<number>(START_SKILL);
   const [tool, setTool] = useState<CutToolId>(START_TOOL);
+  const [loose, setLoose] = useState<Loose>(START_LOOSE);
   const [making, setMaking] = useState(false);
   const [step, setStep] = useState<Step>(LOOKING.photo);
   /** The photo is being taken apart, or that is done and the card is being made; null: neither. */
@@ -219,7 +223,7 @@ export default function PhotoPartsDialog() {
     try {
       const taken = await apartFor(found, chosen);
       setBusy('together');
-      await makeCard(found, chosen, skill, DEFAULT_PHOTO_LONG_SIDE_MM, taken, tool);
+      await makeCard(found, chosen, skill, DEFAULT_PHOTO_LONG_SIDE_MM, taken, tool, loose);
     } catch (e) {
       setProblem(errorMessage(e));
     } finally {
@@ -260,7 +264,7 @@ export default function PhotoPartsDialog() {
         ) : (
           <div className="pps">
             <div className="pps-main">
-              <Preview found={found} chosen={chosen} onToggle={toggle} />
+              <Preview found={found} chosen={chosen} loose={loose} onToggle={toggle} />
               {busy && <ApartBar together={busy === 'together'} />}
             </div>
             <div className="pps-side">
@@ -276,6 +280,12 @@ export default function PhotoPartsDialog() {
                   <Slider label="Skill" fx="skill" value={skill} min={0} max={1} step={0.01} defaultValue={START_SKILL} format={formatSkill} ends={SKILL_END_NAMES} onChange={setSkill} />
                   <p className="pp-desc">{SKILL_WORDS}</p>
                 </div>
+              </Setting>
+              <Setting level="simple">
+                <Slider label="Border" fx="margin" value={loose.marginMm} min={0} max={MOST_MARGIN_MM} step={0.1} defaultValue={START_LOOSE.marginMm} format={(v) => `${v.toFixed(1)} mm`} ends={['None', 'Wide']} hint="White paper left round each piece" onChange={(marginMm) => setLoose((l) => ({ ...l, marginMm }))} />
+              </Setting>
+              <Setting level="simple">
+                <Slider label="Out of place" fx="wonkiness" value={loose.asideMm} min={0} max={MOST_ASIDE_MM} step={0.1} defaultValue={START_LOOSE.asideMm} format={(v) => `${v.toFixed(1)} mm`} ends={['As in the photo', 'Moved']} hint="How far each piece is glued from where it was in the photo" onChange={(asideMm) => setLoose((l) => ({ ...l, asideMm }))} />
               </Setting>
               <Setting level="simple">
                 <div className="pp-cut-tools">

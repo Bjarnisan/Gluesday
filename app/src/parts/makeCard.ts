@@ -16,6 +16,7 @@ import { useStore } from '../state/store';
 import { planPlacement } from '../ui/ai/mat/placement';
 import type { MatDoc } from '../ui/ai/mat/MatDoc';
 import { startNewCard } from '../ui/dialogs/NewProjectDialog';
+import { hashSeed, Rng } from '../util/random';
 import type { Apart } from './apart';
 import type { Found, FoundPart } from './find';
 import { gluedInOrder } from './order';
@@ -36,15 +37,34 @@ const PRINT_PAPER = 'matte-photo';
 const OUTSIDE_MM: Record<CutToolId, number> = { torn: 0, scissors: -0.2, knife: -0.2, laser: -0.2, pinking: 0.8, deckle: 0.8, burned: 2.5, folded: 0.6 };
 export const START_TOOL: CutToolId = 'torn';
 
+/**
+ * Paper left round each piece, and how far each is glued from where it was (mm, on the card). The owner, 27 Dec: "Can you give the cut outs
+ * some margin/boarder? And offset them randomly a tiny bit from original position". The margin is white paper: "When the boarder is the
+ * background it doesn't [look] like something cut out from a different photo".
+ */
+export interface Loose {
+  marginMm: number;
+  asideMm: number;
+}
+export const START_LOOSE: Loose = { marginMm: 1.5, asideMm: 1.5 };
+export const MOST_MARGIN_MM = 6;
+export const MOST_ASIDE_MM = 5;
+
+/** Where the i-th piece lands beside its place (mm): any way, never so near that it could be taken for in place. The window shows the same. */
+export function asideOf(i: number, mm: number): { x: number; y: number } {
+  const rng = new Rng(hashSeed(i, 'aside')), way = 2 * Math.PI * rng.float(), far = mm * (0.6 + 0.4 * rng.float());
+  return { x: far * Math.cos(way), y: far * Math.sin(way) };
+}
+
 /** Where a piece with this outline lies on the card so that it covers the very same place in the photo. */
-export function placedAsInPhoto(project: Project, photo: AssetMeta, maskId: string, box: { x0: number; y0: number; x1: number; y1: number }, name: string, tool: CutToolId = START_TOOL): ImageLayer {
+export function placedAsInPhoto(project: Project, photo: AssetMeta, maskId: string, box: { x0: number; y0: number; x1: number; y1: number }, name: string, tool: CutToolId = START_TOOL, marginMm = 0): ImageLayer {
   const { widthPx: W, heightPx: H } = project.canvas;
   const r = pictureRect(photo.width, photo.height, W, H, framingOf(project.background));
   const sourceScale = r.w / photo.width;
   const doc = { k: 1, srcW: photo.width, srcH: photo.height } as MatDoc;
-  const { crop } = planPlacement(project, doc, box, 0, { sourceScale, transform: { scale: 1 } } as ImageLayer);
+  const { crop } = planPlacement(project, doc, box, marginMm, { sourceScale, transform: { scale: 1 } } as ImageLayer);
   const layer = createImageLayer(project, { sourceAssetId: photo.id, maskAssetId: maskId, crop, name });
-  layer.look = { ...layer.look, cut: { ...layer.look.cut, tool, marginMm: OUTSIDE_MM[tool], marginFill: 'subject' }, paper: { ...layer.look.paper, type: PRINT_PAPER, printMode: 'photo', printFaults: 0 } };
+  layer.look = { ...layer.look, cut: { ...layer.look.cut, tool, marginMm: OUTSIDE_MM[tool] + marginMm, marginFill: marginMm > 0 ? 'white' : 'subject' }, paper: { ...layer.look.paper, type: PRINT_PAPER, printMode: 'photo', printFaults: 0 } };
   layer.sourceScale = sourceScale;
   // (straight: how crooked it is glued is the skill's, placeByHand)
   layer.transform = { ...layer.transform, rotation: 0, x: r.x + (crop.x + crop.w / 2) * sourceScale, y: r.y + (crop.y + crop.h / 2) * sourceScale };
@@ -52,7 +72,7 @@ export function placedAsInPhoto(project: Project, photo: AssetMeta, maskId: stri
 }
 
 /** False: the person kept the card they had. `apart` null: this computer cannot take a photo apart, so the photo itself is behind the pieces. */
-export async function makeCard(found: Found, chosen: readonly FoundPart[], skill: number, longSideMm: number, apart: Apart | null = null, tool: CutToolId = START_TOOL): Promise<boolean> {
+export async function makeCard(found: Found, chosen: readonly FoundPart[], skill: number, longSideMm: number, apart: Apart | null = null, tool: CutToolId = START_TOOL, loose: Loose = START_LOOSE): Promise<boolean> {
   const parts = gluedInOrder(found, chosen);
   const name = photoName(found.file.name, 'Card from a photo');
   // (the outlines first: once the new card is there the pieces follow at once)
@@ -62,10 +82,10 @@ export async function makeCard(found: Found, chosen: readonly FoundPart[], skill
     if (!sizes.has(b)) sizes.set(b, await imageSize(b));
     return sizes.get(b)!;
   };
-  for (const p of parts) {
+  for (const [i, p] of parts.entries()) {
     const { from, mask: m } = apart?.whole.get(p) ?? { from: found.file, mask: p.fine() };
     const { width, height } = await sizeOf(from), mask = resampleMask(m, width, height), box = maskBBox(mask);
-    if (box) cut.push({ name: p.name, box, from, png: await maskToPngBlob(mask) });
+    if (box) cut.push({ aside: asideOf(i, loose.asideMm), name: p.name, box, from, png: await maskToPngBlob(mask) });
   }
   const back = apart ? await sizeOf(apart.behind) : found;
   const photo = { file: apart ? new File([apart.behind], `${name} without the pieces.jpg`, { type: apart.behind.type }) : found.file, imgW: back.width, imgH: back.height, crop: { ...WHOLE_PHOTO }, longSideMm };
@@ -87,7 +107,9 @@ export async function makeCard(found: Found, chosen: readonly FoundPart[], skill
     }
     const m = await putAsset(c.png, 'mask', `${name} ${c.name}.png`, { parentId: print.id });
     added.push(m);
-    layers.push(placeByHand(placedAsInPhoto(project, print, m.id, c.box, c.name, tool), project));
+    const layer = placedAsInPhoto(project, print, m.id, c.box, c.name, tool, loose.marginMm), k = project.canvas.dpi / 25.4;
+    layer.transform = { ...layer.transform, x: layer.transform.x + c.aside.x * k, y: layer.transform.y + c.aside.y * k };
+    layers.push(placeByHand(layer, project));
   }
   st.updateProject(
     (d) => {

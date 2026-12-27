@@ -64,6 +64,7 @@ try {
       await way(tool).click();
       check(`${tool} can be chosen`, (await way(tool).getAttribute('aria-checked')) === 'true' && (await way('Torn').getAttribute('aria-checked')) === 'false');
     }
+    check('a white border and a little out of place to start with', (await win.getByRole('slider', { name: 'Border' }).count()) === 1 && (await win.getByRole('slider', { name: 'Out of place' }).count()) === 1);
     if (skill !== null) {
       await win.getByRole('slider', { name: 'Skill' }).focus();
       await page.keyboard.press('Home');
@@ -82,9 +83,10 @@ try {
     // (the leftovers fall away after that)
     await page.getByText('cutting…').waitFor({ state: 'detached', timeout: 30000 }).catch(() => undefined);
     await page.waitForTimeout(1500);
-    const got = await page.evaluate(() => { const p = window.__engine.getProject(); return { layers: p.layers.map((l) => l.name), tools: [...new Set(p.layers.map((l) => l.look?.cut?.tool))].join(), printed: !!p.background.imageAssetId, skill: p.pieceDefaults?.skill, undo: window.__store?.getState().past.length }; });
+    const got = await page.evaluate(() => { const p = window.__engine.getProject(); return { layers: p.layers.map((l) => l.name), tools: [...new Set(p.layers.map((l) => l.look?.cut?.tool))].join(), border: p.layers.every((l) => l.look?.cut?.marginFill === 'white' && l.look.cut.marginMm > 0), printed: !!p.background.imageAssetId, skill: p.pieceDefaults?.skill, undo: window.__store?.getState().past.length }; });
     check('the card has the pieces, on the printed photo', got.layers.length === wanted && got.printed, `${((Date.now() - t1) / 1000).toFixed(1)} s, skill ${got.skill}, from the bottom: ${got.layers.join(', ')}`);
     check('every piece is cut out the way that was chosen', got.tools === ({ Knife: 'knife', Burned: 'burned' }[tool] ?? (tool ?? 'torn').toLowerCase()), got.tools);
+    check('every piece has its border', got.border);
     await page.screenshot({ path: join(out, `${name}-card.png`) });
   }
 } finally {
