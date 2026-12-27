@@ -62,13 +62,14 @@ const SEED = async ({ project, pictures }) => {
 const HOOK = (small, most) => {
   const P = WebGL2RenderingContext.prototype, text = new WeakMap(), of = new WeakMap(), own = new WeakMap();
   const real = { src: P.shaderSource, attach: P.attachShader, draw: P.drawArrays };
-  const S = (window.__small = { by: {}, not: {}, draws: 0, last: performance.now(), full: false, bad: [] });
+  const S = (window.__small = { by: {}, not: {}, draws: 0, last: performance.now(), full: false, bad: [], before: [] });
   P.shaderSource = function (s, t) { text.set(s, t); return real.src.call(this, s, t); };
   P.attachShader = function (g, s) { const e = of.get(g) ?? {}; e[this.getShaderParameter(s, this.SHADER_TYPE) === this.VERTEX_SHADER ? 'vs' : 'fs'] = text.get(s); of.set(g, e); return real.attach.call(this, g, s); };
 
-  const made = new Map();
+  // (the small preview pictures are drawn in a WebGL context of their own: nothing made in one can be used in another)
+  const each = new WeakMap(), mine = (gl) => { if (!each.has(gl)) each.set(gl, { made: new Map(), keep: null }); return each.get(gl); };
   function make(gl, vs, whole, s) {
-    const key = s.name + whole.length;
+    const key = s.name + whole.length, { made } = mine(gl);
     if (made.has(key)) return made.get(key);
     const g = gl.createProgram(), t = performance.now(), fs = small.smallSource(whole, s);
     for (const [k, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const h = gl.createShader(k); real.src.call(gl, h, src); gl.compileShader(h); real.attach.call(gl, g, h); }
@@ -103,17 +104,17 @@ const HOOK = (small, most) => {
       else throw new Error(`a uniform of a kind this script does not know: ${u.n} 0x${u.type.toString(16)}`);
     }
   }
-  let keep = null;
   function store(gl, w, h) {
-    if (keep && keep.w >= w && keep.h >= h) return keep;
+    const my = mine(gl);
+    if (my.keep && my.keep.w >= w && my.keep.h >= h) return my.keep;
     const side = () => { const t = gl.createTexture(), f = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return f; };
     const unit = gl.getParameter(gl.ACTIVE_TEXTURE);
     gl.activeTexture(gl.TEXTURE31);
     const was = gl.getParameter(gl.TEXTURE_BINDING_2D);
-    keep = { w, h, a: side(), b: side() };
+    my.keep = { w, h, a: side(), b: side() };
     gl.bindTexture(gl.TEXTURE_2D, was);
     gl.activeTexture(unit);
-    return keep;
+    return my.keep;
   }
   P.drawArrays = function (mode, first, n) {
     const gl = this, g = gl.getParameter(gl.CURRENT_PROGRAM), src = g && of.get(g);
@@ -126,23 +127,36 @@ const HOOK = (small, most) => {
     if (!s) { const why = ['u_card', 'u_tool', 'u_foil', 'u_crinkle', 'u_clear', 'u_char', 'u_transmit', 'u_print'].map((k) => `${k.slice(2)} ${+(+value(k)).toFixed(2)}`).join(', '); S.not[why] = (S.not[why] ?? 0) + 1; return real.draw.call(gl, mode, first, n); }
     if (S.draws >= most) { S.full = true; return real.draw.call(gl, mode, first, n); }
     S.draws++;
+    // (an error of the program's own, from before this draw, is not ours: named apart)
+    const step = (what) => { const e = gl.getError(); if (e) S.bad.push(`${what}: GL error 0x${e.toString(16)} (draw ${S.draws}, ${s.name}, target ${w} x ${h})`); };
+    const before0 = gl.getError();
+    if (before0) S.before.push(`0x${before0.toString(16)}`);
     try {
       const target = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), read = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), cut = gl.isEnabled(gl.SCISSOR_TEST);
       const k = store(gl, w, h);
       const move = (from, to) => { gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, target); if (cut) gl.enable(gl.SCISSOR_TEST); };
       const pixels = (from) => { const px = new Float32Array(w * h * 4); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, px); return px; };
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, target);
+      step('making the stores');
       move(target, k.a);
       const before = pixels(k.a);
+      step('keeping the target');
       real.draw.call(gl, mode, first, n);
+      step("the program's own draw");
       move(target, k.b);
       const A = pixels(k.b);
+      step('reading it');
       move(k.a, target);
+      step('putting the target back');
       const q = make(gl, src.vs, src.fs, s);
       gl.useProgram(q.g);
+      step('making the stand-in');
       copy(gl, g, q.g, s);
+      step('setting its values');
       real.draw.call(gl, mode, first, n);
+      step("the stand-in's draw");
       const B = pixels(target);
+      step('reading that');
       move(k.b, target);
       gl.useProgram(g);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, read);
@@ -154,11 +168,9 @@ const HOOK = (small, most) => {
         if (A[i] === B[i]) continue;
         const d = Math.abs(A[i] - B[i]) * 255;
         r.differ++;
-        if (!(d <= 1)) r.step++;
+        if (!(d <= 1) && r.step++ < 1e9 && (r.where ??= []).length < 4) r.where.push({ draw: S.draws, x: (i >> 2) % w, y: Math.floor((i >> 2) / w), part: 'rgba'[i % 4], own: +A[i].toFixed(4), small: +B[i].toFixed(4), before: +before[i].toFixed(4) });
         if (!(d <= r.max)) r.max = d;
       }
-      const err = gl.getError();
-      if (err) S.bad.push(`${s.name}: GL error 0x${err.toString(16)}`);
     } catch (e) { S.bad.push(String(e.message).slice(0, 400)); }
     S.last = performance.now();
   };
@@ -181,14 +193,16 @@ for (const n of names) {
     await p.getByRole('button', { name: /^restore/i }).first().click({ timeout: 90000 });
     await p.waitForFunction(() => { const S = window.__small; return (S.draws > 1 || Object.keys(S.not).length) && performance.now() - S.last > 4000; }, null, { timeout: 150000, polling: 500 });
   } catch (e) { bad.push(String(e.message).split('\n')[0]); }
-  const r = await p.evaluate(() => { const { by, not, bad: b, full } = window.__small; return { by, not, bad: b, full }; });
+  const r = await p.evaluate(() => { const { by, not, bad: b, full, before } = window.__small; return { by, not, bad: b, full, before }; });
   console.log(`${n}${r.full ? `   (the first ${DRAWS} draws)` : ''}`);
   for (const [k, v] of Object.entries(r.by)) {
     console.log(`   ${k.padEnd(28)} ${String(v.draws).padStart(3)} draws, compiled in ${String(v.ms).padStart(5)} ms, largest difference ${v.max.toFixed(4)} steps; ${v.differ} of ${v.drawn} drawn values differ, ${v.step} by more than a step`);
+    if (v.where) console.log(`      for one: ${v.where.map((q) => JSON.stringify(q)).join(' ')}`);
     worst = Math.max(worst, v.max);
     if (v.step) failed = true;
   }
   for (const [k, v] of Object.entries(r.not)) console.log(`   no stand-in, ${v} draws: ${k}`);
+  if (r.before.length) console.log(`   (errors of the program's own before ${r.before.length} draws: ${[...new Set(r.before)].join(' ')})`);
   for (const b of new Set([...bad, ...r.bad])) { console.log(`   NOT RIGHT: ${b}`); failed = true; }
   await p.goto('about:blank').catch(() => {});
   await c.close();
