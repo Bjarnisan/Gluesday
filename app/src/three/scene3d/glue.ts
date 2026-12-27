@@ -10,7 +10,7 @@
  *   glueMesh.ts    heights -> meshes
  */
 import { isTip } from '../../glue/hotSim/stroke';
-import type { HotMap } from '../../glue/strokes';
+import { brushedStroke, type HotMap } from '../../glue/strokes';
 import type { BuiltPiece } from '../../build/types';
 import { glitterColorFor, glueLayerMess, hotPress, laidOver } from '../../glue/gluePass';
 import { hotCluster } from '../../glue/hotMerge';
@@ -166,7 +166,8 @@ export function glueSolids(site: GlueSite): Solid3D[] {
   const wet = piece ? !!piece.look.glue.wet : l.kind === 'glue' && !!l.wet;
   const look = type === 'pva' && wet ? 'milk' : LOOK[type];
   if (!look) return [];
-  const smeared = !!site.photo && !wet && !piece && type === 'pva' && l.kind === 'glue' && !l.strokes.some((s) => s.widthMm <= BEAD_LINE_MM);
+  const film = !piece && type === 'pva' && l.kind === 'glue' && !!l.laid?.film;
+  const smeared = !film && !!site.photo && !wet && !piece && type === 'pva' && l.kind === 'glue' && !l.strokes.some((s) => s.widthMm <= BEAD_LINE_MM);
   const [e, f] = site.toWorld(0, 0), [ax, ay] = site.toWorld(1, 0), [bx, by] = site.toWorld(0, 1);
   const at: Affine = [ax - e, ay - f, bx - e, by - f, e, f];
   // canvas px per mm: outlines and heights are made at the size they were drawn, as the painted ones are
@@ -235,7 +236,7 @@ export function glueSolids(site: GlueSite): Solid3D[] {
     let threadsOut = false;
     const pale = !!site.photo && !!maker?.hand.over;
     m.solids = m.plans.flatMap((p, i) => {
-      const mesh = p && meshGlue(p, grounds[i], { look, wet, opacity, seed, origin: [e, f], ...(m!.set ? { set: true } : {}), ...(m!.foot !== undefined ? { foot: m!.foot } : {}), ...(m!.shade ? { shade: true } : {}), ...(look === 'glitter' && !piece && l.kind === 'glue' && l.laid?.gel ? { clear: true } : {}) });
+      const mesh = p && meshGlue(p, grounds[i], { look, wet, opacity, seed, origin: [e, f], ...(m!.set ? { set: true } : {}), ...(m!.foot !== undefined ? { foot: m!.foot } : {}), ...(m!.shade ? { shade: true } : {}), ...(look === 'glitter' && !piece && l.kind === 'glue' && l.laid?.gel ? { clear: true } : {}), ...(film ? { film: true, ...(wet && l.kind === 'glue' && l.strokes[i] && brushedStroke(l.strokes[i].points, l.strokes[i].widthMm * ppm) ? { brushed: true } : {}) } : {}) });
       if (mesh && m!.sim) mesh.sim = true;
       if (mesh && m!.parts) {
         // the study's own threads, fallen tips and bubbles, in the scene's mm: for the photo's glue material to draw

@@ -3266,6 +3266,13 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: raytrace/matter/__tests__/dyed.test.ts; photos of green and yellow pieces measured in octaves against the same sheets.
 - Evidence: nature.ts `dyedUneven`. Measured 25 Dec on three of our sheets a colour: green 0.7 to 1.4 mm from 2.3 to about 1.45 % (real 1.0 to 1.6), yellow from 0.45 to 0.55 % (real 0.56 to 0.63). Missing: only four sheets a colour, red, blue and brown have too few real sheets to say.
 
+**RND-218 · In a photo the fibres of dark paper are short threads of the sheet's own dye, not white hairs** — *Partly met* (owner: 26 Dec, realism) · deduced
+
+- Black, navy, dark green and deep red card and paper show many short curled threads, a little paler or deeper than the sheet, that fade in and out along their length; only a few are undyed. The sheet is not flat: a fine grain lies under them. Light and mid coloured paper, white paper, printed pictures, burnt places and cut sides are as before. The Standard and 3D paper views are as before.
+- Source: docs/BACKLOG.md "on dark card the pale paper fibres look like drawn white hairs"; references 03 black paper torn (scan) and black paper bands (scan), 18 textured card fan (photo), 17 lint on black card (photo); all real, their scales are estimates.
+- Check: a black, a navy, a green and a red card at Very best (a part) and Good, by day and by lamp, beside the real black sheet at 8 dots a mm.
+- Evidence: raytrace/matter/darkFibres.ts, spliced in body.ts. Measured 26 Dec on ours at 8 dots a mm: fine unevenness 7 to 15 % before, 13 to 19 % after (black scan 18 to 20 %); white and mid blue paper the same within 1 to 4 steps of 255. Missing: fewer bright threads than the black scan (17 to 80 in a square cm, scan about 100), no real photo of navy or dark green close enough, thresholds of "dark" are a choice, crumpled dark paper seen on one card only.
+
 **RND-191 · In a photo sewn thread is twisted thread that goes down into its holes** — *Partly met* (owner: 25 Dec, "the tasks on hold can be worked on now") · deduced
 
 - A sewn word and a seam are thread of two plies, stitch by stitch as in the other views, down into the needle holes at both ends. Burnt work and the back of the card stay the picture. Yarn is as before.
@@ -4416,6 +4423,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: each approach beside real photos of glue and beside today's glue, at the same size.
 - Evidence so far: none.
 - 25 Dec (status In progress to Partly met, checked in code and git, tests not run): the hot glue gun and flow are in the program (`app/src/glue/hotSim/`, `hotSim/__tests__/hotSim.test.ts`). Missing: the glue stick and white glue studies (`exp/glue-stick`, `exp/glue-wet`) are not merged.
+- 26 Dec: how dried white glue and a stick's swipe look is mended without the studies' code (GLU-176 to 3). The studies' flow itself is still not in the program: the wet study is too slow to run while one draws.
 
 **GLU-156 · Blown glitter moves like glitter in a real breath** — *Partly met* (owner: exp/glitter-blow) · user
 
@@ -12175,6 +12183,25 @@ Carried by: UI-124.
 - Weak: the brightest flakes are dimmer than the real ones; wet and dry look much alike; measured on frames of videos, not on sharp photos.
 - Test: `project/__tests__/glueLaidFile.test.ts`, `raytrace/__tests__/fromScene3d.test.ts`.
 
+**GLU-176 · White glue dries to a thin clear film** - *Partly met* (not yet judged) · deduced
+
+- Dried white glue is glassy and flat: no milk in it, the card under it a little deeper in tone, a slightly raised rim that catches the light in a broken thread, a shine that goes with the waves of the card. It is not a pale sticker with a double outline, and not a cloudy white body. God-like leaves an even film with no bubble; lower skill leaves uneven edges and a few bubbles.
+- In Standard, 3D paper and photos. Only smears brushed or squeezed from now on (`laid.film`); saved cards are drawn as before (compared pixel for pixel on the same card: Standard, 3D paper and photo).
+- Weak: in a photo from above on white the brushed film is still found by its outline, which is harder than a real one's, and in the Very best photo the tooth of the card vanishes under the film; on coloured card in 3D paper it is paler than a real film would be. Measured against no photo of dried glue on card: judged by eye from a few real pictures, none of them on flat card under a known lamp. The glue squeezed out round a glued piece is as before.
+- Test: `project/__tests__/glueLaidFile.test.ts`.
+
+**GLU-177 · Brushed white glue lies flat while wet** - *Partly met* (not yet judged) · deduced
+
+- A wide brushed stroke that is still wet is a low flat layer with brush marks, not a fat roll, and leaves no thread like a comet's tail where the brush lifted. A squeezed line stays domed. A few small open bubbles in place of the pimples, many only at Daycare, none at God-like. Where wet glue crosses the edge of a piece it flows over it in a soft rise, a little thinner on top, with no bright bar.
+- Only smears from now on (`laid.film`).
+- Weak: the few bubbles left are so small that they are hardly seen; in a photo a faint soft band still shows where a stroke bends.
+
+**GLU-178 · A dried swipe of the glue stick is hardly seen** - *Partly met* (not yet judged) · deduced
+
+- A thin matt smear: streaks along the way the stick was drawn, ragged sides with skips, a few small crumbs, almost invisible on white card and a faint greyish veil on coloured card. God-like leaves an even band and no crumb.
+- Only swipes from now on (`laid.film`).
+- Weak: there is no "still wet" for the stick; at skilled levels the streaks are still more even than a real stick's.
+
 **CUT-229 · Folded-over slivers lie on the edge the piece ends with** - *Met* · deduced
 
 - A very clumsy hand's scissors still fold slivers over (Daycare only), but each lies along a straight stretch of the final edge, as two or three straight snips at most 1.2 mm in, nearly flat. None stands out past the paper as a loose curl or lies across a notch as half a ring. Pieces made from now on (drawV 5); older pieces keep theirs.
@@ -12190,6 +12217,7 @@ Carried by: UI-124.
 - The line a small child drew round the shape is along the outline the hand was following, a little uneven, drawn on the paper before cutting: where the scissors cut inside it, it went with the offcut. Standard, 3D paper and photos show the same line (photos showed none before). Pieces made from now on (drawV 5); older pieces keep the line that follows their cut edge.
 - Weak: on new pieces the Handling slider no longer takes the line away; it is part of the paper.
 - Test: `cut/__tests__/clumsyMarks.test.ts`.
+
 
 **DOC-294 · The making-of film keeps the card and the work in the picture** - *Partly met* (not yet judged) · deduced
 
@@ -12208,3 +12236,16 @@ Carried by: UI-124.
 
 - The hard grey shapes beside a swinging card came from the two points of sky that its one pass had. While a standing card moves those points are now taken high up; a still picture takes the whole sky as before.
 - A faint narrow shadow can still be seen on the far side: the real shadow of the second (fill) lamp, drawn with a hard edge while the card moves. Left in.
+
+**GLU-174 · A picture becomes a sticker** - *Met* · deduced
+
+- Right-click a picture, "Make it a sticker", in both interfaces, or tick "Die-cut sticker" in the full one (the Simple panel of a photo is full: 12 settings). The white rim is one smooth kiss-cut line (2.5 mm by default, was 1.5): thin parts such as whiskers share one rim and near islands are joined. Thin glossy body; the rim lifts a hair. Wet glues do not apply to it.
+- Stickers from before (no `sticker.v`) keep their outline, border and look.
+- Weak: the 3D paper view draws the gloss as pale patches.
+- Test: `build/__tests__/stickerPiece.test.ts`, `project/__tests__/zip.test.ts`.
+
+**GLU-175 · Air under a badly pressed sticker** - *Met* · deduced
+
+- By skill and pressing: none at God-like, rarely one at Master paper artist, one or two low ones of about 1 to 6 mm at the default level, several and sometimes a short crease at Daycare. Seeded, the same in every view. No real photo of such bubbles exists among the references: the look is from general knowledge.
+- Weak: up close in Standard a bubble can read as a drop on top.
+- Test: `build/__tests__/stickerPiece.test.ts`.

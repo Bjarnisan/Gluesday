@@ -20,6 +20,10 @@ export interface GlueMesh {
   wet?: boolean;
   /** Glitter glue squeezed since it is a clear gel (GlueLayer.laid.gel): dark shows between its flakes, wet or dry. */
   clear?: boolean;
+  /** White glue laid since it dries to a thin clear film (GlueLayer.laid.film): its heights are the film's own. */
+  film?: boolean;
+  /** Such glue brushed out and still wet: it lies flat, not in a dome. */
+  brushed?: boolean;
   /** Indices of the part seen from above; the rest is the underside. */
   topCount: number;
   /** Hot glue whose height is the glue gun study's own shape (glue/hotSim): nothing is to round it again. */
@@ -226,15 +230,30 @@ function soften(p: Plan, a: Float32Array, times: number, which: (k: number) => b
 /** How far in from the outline the foot of new glue goes (mm). */
 const FOOT_MM = 0.7;
 
-export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' | 'opacity' | 'seed' | 'origin' | 'wet' | 'set' | 'foot' | 'shade' | 'clear'>): GlueMesh | null {
+/**
+ * The level of white glue that was still running when it met a step of paper (GlueMesh.film): stretched over the higher side
+ * as a skin would be, so it rises to it gently and has no crease along the edge, where the lamp would draw a bright bar.
+ */
+function flowed(p: Plan, g: Float32Array): Float32Array {
+  const a = g.slice();
+  for (let n = passes(p, 60); n > 0; n--) {
+    soften(p, a, 1, () => true);
+    for (let k = 0; k < a.length; k++) if (a[k] < g[k]) a[k] = g[k];
+  }
+  soften(p, a, passes(p, 10), () => true);
+  return a;
+}
+
+export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' | 'opacity' | 'seed' | 'origin' | 'wet' | 'set' | 'foot' | 'shade' | 'clear' | 'film' | 'brushed'>): GlueMesh | null {
   const { nx, ny, d } = p;
-  const soft = filled(p, g);
+  const flows = !!info.film && !p.over, soft = flows ? flowed(p, g) : filled(p, g);
   // top: where the glue ends above; face: the surface it is shaded as
   const top = new Float32Array(d.length), face = new Float32Array(d.length);
   for (let k = 0; k < top.length; k++) {
     if (!p.near[k]) continue;
-    const level = g[k] + (soft[k] - g[k]) * Math.min(1, Math.max(0, p.d0[k] / 1.2));
-    face[k] = Math.max(level + p.z0[k], g[k] + 0.5 * p.z0[k]);
+    // (glue that flowed is a little thinner on top of the step, and its foot beside it is filled up to the outline)
+    const level = flows ? soft[k] : g[k] + (soft[k] - g[k]) * Math.min(1, Math.max(0, p.d0[k] / 1.2));
+    face[k] = Math.max(level + p.z0[k], g[k] + (flows ? 0.4 : 0.5) * p.z0[k]);
   }
   // the underside: what it lies on, and higher where it hangs over an edge
   let under = g;
