@@ -18,6 +18,7 @@ import { getPaperType } from '../model/papers';
 import { JobCancelledError, WorkerUnavailableError, imageBlobOf, type JobReply, type JobTicket, type PieceWorkerPool, type PoolResource, type WorkerSlot } from './worker/pool';
 import { groupRingsFor, wireToPiece, type PackedRings, type ToWorker, type WireFill, type WireSource } from './worker/protocol';
 import { DeferredMask, type MaskBytes } from './maskResample';
+import { yieldToMain } from '../util/stepRunner';
 
 export class BuildCancelledError extends Error {
   constructor() {
@@ -45,23 +46,7 @@ export interface BuildPiecesStats {
   workerMs: number;
 }
 
-/** Lets the browser paint / handle input. scheduler.yield > MessageChannel > setTimeout (clamped, throttled in hidden tabs). */
-export function yieldToMain(): Promise<void> {
-  const sched = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
-  if (sched?.yield) return sched.yield();
-  if (typeof MessageChannel !== 'undefined') {
-    return new Promise((resolve) => {
-      const ch = new MessageChannel();
-      ch.port1.onmessage = () => {
-        ch.port1.close();
-        ch.port2.close();
-        resolve();
-      };
-      ch.port2.postMessage(null);
-    });
-  }
-  return new Promise((resolve) => setTimeout(resolve, 0));
-}
+export { yieldToMain };
 
 function checkAbort(signal?: AbortSignal): void {
   if (signal?.aborted) throw new BuildCancelledError();

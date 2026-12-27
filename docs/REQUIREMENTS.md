@@ -12260,12 +12260,12 @@ Carried by: UI-124.
 **GLU-173 · Glitter glue is a clear gel with flakes in it, wet or dry** - *Partly met* (not yet judged) · deduced
 
 - A squeezed line of glitter glue shows what it lies on between its flakes: on black card about a third of the line is dark. Wet glue is not milky.
-- **Fewer flakes** (owner, 26 Dec 2026: "I think that's too much glitter"): new glue (`laid.gel: 2`) has flakes on about 40 % of the line, strewn softly unevenly (thin stretches of 1 to 3 mm, soft clusters, a little more on the flanks), about half of them lying flat and bright, in an almost colourless gel: the colour of the glitter gives it its hue, not its greyness. Standard, 3D paper, Ray traced and photos; wet and dry; Ray traced no longer draws new wet glue as solid paint. One number for how many (`GLITTER_GLUE.few`, three/render/markLook.ts) with one correction each for 3D paper and Ray traced and for photos. Glue with `gel: 1` and glue without the mark keep their look.
-- Share of the line that is flake (silver, gold and red on blue and black card; pixels unlike the same bead with no flakes in it): Standard 41 to 47 %, 3D paper 40 to 42 %, Ray traced 39 to 44 %, photo 47 to 51 %; wet within 3 points of dry. On white card the same measure reads lower (25 to 30 %), because a bright flake on white hardly differs. Gel where no flake is, against the bare card: on white 1 to 8 % darker for silver and gold, 7 to 15 % for red; on blue not darker, except red in photos (13 %); on black lighter, never darker.
+- **Flakes suspended in the glue, fewer of them** (owner, 27 Dec 2026: "You made the glitter in the glitter glue patchy. I just wanted the glitter to glue ratio reduced. It's supposed to be glitter suspended in the glue and that should also be reflected in how is rendered"): new glue (`laid.gel: 2`) is one bead of clear glue with a smooth lit top, and in it flakes at three depths, strewn evenly at random: the deeper ones dimmer, tinted and softer, shifting against the upper ones as the view turns, shading each other and the paper. About a third of the line has a flake in sight (one number, `GLITTER_GLUE.few`). One law for all four views (three/render/glitterStrew.ts). Old glue (`gel: 1`, no mark) is drawn as before gel 2, also in Standard, where gel 2 had altered it.
+- Evenness: in windows 2.6 mm square along 130 mm the covered share has the spread of pure chance, and no window is below 0.7 or above 1.3 of the mean.
 - Measured (before fewer flakes) inside a line on black (brightness 0 to 255): videos of two real lines, tenth / half / nine tenths 44-66 / 106-135 / 214-227, share darker than half its nine tenths 0.38-0.50. Our photo before: dry 128 / 159 / 200, 0.04; wet 150 / 170 / 207, 0.04. After: dry 53 / 104 / 176, 0.36; wet 55 / 108 / 177, 0.34.
 - In photos; wet glue also in Standard and 3D paper. Only smears squeezed from now on (`laid.gel`); saved cards keep their look, and so does glitter glue round a piece.
-- Weak: on white card in photos a silver line is light and thin-looking at whole-card size; the gel on blue card looks a little pale and on black a little grey in 3D paper and Ray traced; a red bead on white is darker than clear glue should be; no light gathered on the far side was added; glue does not gather more at the start and turns than elsewhere. The brightest flakes are dimmer than the real ones; wet and dry look much alike; measured on frames of videos, not on sharp photos.
-- Test: `project/__tests__/glueLaidFile.test.ts`, `raytrace/__tests__/fromScene3d.test.ts`.
+- Weak: on white card a silver line is pale at whole-card size; 3D paper shows the flakes denser and brighter than photos do, and small hatched marks at a few places of the lower outline in a tilted view; Standard has a slightly grainy outline; no light gathered on the far side of the bead. Measured against video frames, not against sharp photos.
+- Test: `three/render/__tests__/glitterStrew.test.ts`, `project/__tests__/glueLaidFile.test.ts`, `raytrace/__tests__/fromScene3d.test.ts`.
 
 
 **GLU-176 · White glue dries to a thin clear film** - *Partly met* (not yet judged) · deduced
@@ -12350,6 +12350,13 @@ Carried by: UI-124.
 - `docs/SPEED_CPU.md`: each main action timed in the real program, what a person waits for, and a yes or no on Rust (WebAssembly) per part. No full rewrite; no Rust for cutting or tearing; the hot glue flow is the one part worth trying.
 - Weak: one busy desktop, 1 to 3 runs each; the ARM computer not measured; the gain from WebAssembly is an estimate, nothing was built in it.
 
+**NFR-172 - Looking at the card does not draw it again and again** - *Partly met* (owner: "I want you to really think creatively on how we can massively improve performance. What tricks can we use. It needs to be smooth and quick to work on the card") - stated
+
+- One notch of the wheel draws the card once (was 4 to 6 times), five notches 3 times (was 12). The finished picture is there about 0.22 s after the notch (was about 0.55 s). The picture at rest is the same.
+- Three faults: the lens glow was worked out from the whole card again at every zoom step with the same result; the steps were smaller than one notch; the zoom crept on for a tenth of a second with nothing to see.
+- Weak: a fast graphics card only; the owner's ARM computer was not measured with it. A pinch does not say where it will end and still draws in steps.
+- Test: `tests/zoom/counts.mjs` (gate G23), `ui/viewport/__tests__/glideLanding.test.ts`, `wheelZoom.test.ts`, `render/__tests__/viewRegion.test.ts`.
+
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.
@@ -12416,5 +12423,19 @@ Carried by: UI-124.
 
 - The hot glue stays as it was until the piece is let go. A saved card opens with its slow shapes worked out side by side, and much faster the next time.
 - On a card covered in glue a drag now starts no press job (58 before) and pictures come 24 ms apart at the 95th percentile (869 ms before).
-- Weak: the dent where the piece was stays in the bead until the new press has come; right up to 9 s after letting go, not within 3.
-- Test: `glue/hotSim/__tests__/kept.test.ts`, `settle.test.ts`.
+- A piece that has left its place is taken off the glue while still in the hand (blended in; 2.5 s the first time). Hot maps are painted off the page, and the slow press works out again only what a moved piece touches: on that card new glue 0.1 to 3.5 s after letting go, all settled within 4.4 s (five drags).
+- Weak: page stretches of up to 153 ms remain (aim 50); the first dent of a session stays about 2 s after pick-up; a new bead and the first painting of a card are still painted on the page.
+- Test: `glue/hotSim/__tests__/kept.test.ts`, `settle.test.ts`, `memo.test.ts`, `glue/__tests__/hotMapWorker.test.ts`.
+## Rows from team/next-feels-instant, 27 Dec (numbers to be given)
+
+**NFR-170 - Undo and redo show a state that was just there without making its pieces again** - *Met* (owner: "It needs to be smooth and quick to work on the card") - deduced
+
+- The last few builds of each piece are kept (at most 6 a piece, 256 MB together). A change to only what lies on a piece after the cut (burn, spill, holes, creases) can reuse the kept cut (at most 2 a piece, 128 MB together). Same bits.
+- Measured on a shared desktop, one run each: ten undos on the demo card 2.7 s before and 0.8 s after, one undo 131 to 66 ms; undo and redo start no build at all. A slowed processor (4 times): 3.8 to 2.4 s, 1.6 to 0.3 s.
+- Weak: the reused cut gave no measurable gain in the whole time of a poke. Memory use in the real program not measured. No ARM computer.
+- Test: `build/__tests__/pastBuilds.test.ts`, `build/__tests__/keptCut.test.ts`.
+
+**NFR-171 - How long the hand waits is known for each ordinary action** - *Met* - stated (plan)
+
+- `app/tests/perf/actions.mjs`: about twenty actions on an ordinary and a crowded card, time to first change, time until right, longest stop of the page.
+- Weak: one run on a busy computer swings by up to 2 times; use `--reps`.

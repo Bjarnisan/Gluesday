@@ -55,3 +55,29 @@ describe('the zoom glide', () => {
     expect(stepZoom(1.5, 1.5, 16)).toBe(1.5);
   });
 });
+describe('the end of the glide', () => {
+  const run = (gap: number, tick = 1000 / 60) => {
+    let z = 1, ms = 0;
+    const to = Math.exp(gap);
+    while (z !== to && ms < 5000) (z = stepZoom(z, to, tick)), (ms += tick);
+    return ms;
+  };
+  it('one notch lands in less than a quarter of a second, in and out, on fast and slow screens', () => {
+    for (const tick of [1000 / 144, 1000 / 60, 1000 / 30]) for (const gap of [0.1, -0.1]) expect(run(gap, tick)).toBeLessThan(250);
+  });
+  it('what is cut off was not to be seen: at the end a picture still differs from the one before by a screen pixel or two', () => {
+    // (the last step, at the edge of a window 1600 px wide with the pointer in the middle)
+    let z = 1, step = 0;
+    const to = Math.exp(0.1);
+    while (z !== to) {
+      const was = z;
+      z = stepZoom(z, to, 1000 / 60);
+      step = Math.abs(z / was - 1) * 800;
+    }
+    expect(step).toBeLessThan(2);
+  });
+  it('a long glide starts exactly as before', () => {
+    const k = 1 - Math.exp(-16 / ZOOM_GLIDE_MS);
+    expect(Math.log(stepZoom(1, 2, 16))).toBeCloseTo(Math.log(2) * k, 12);
+  });
+});

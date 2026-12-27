@@ -7,9 +7,9 @@
  *
  * The VIEW frame (S > 1, lane W2 of docs/ZOOM_TEXTURES.md): ONE persistent frame outside that cache. Its size comes from
  * viewFrameDims: bucketed to VIEW_FRAME_BUCKET px (so a resize or a zoom does not reallocate it every frame), grown at
- * once, shrunk only after VIEW_FRAME_SHRINK_MS of being too big, never above the pixel budget. Entering view mode disposes
- * the whole frames at once (amendment Z5: they are rebuilt on demand at S <= 1); leaving it keeps the view frame
- * VIEW_FRAME_LINGER_MS (a zoom back above S = 1 finds it), then disposes it (viewFrameExpired).
+ * once, shrunk only after VIEW_FRAME_SHRINK_MS of being too big, never above the pixel budget. Leaving view mode keeps the
+ * view frame VIEW_FRAME_LINGER_MS (a zoom back above S = 1 finds it), then disposes it (viewFrameExpired); entering it keeps
+ * the whole frames as long, the other way round. Both together only while there is room (Renderer.makeRoom).
  */
 export function touchLru<T extends { used: number }>(list: T[], item: T, stamp: number, max: number): T[] {
   item.used = stamp;

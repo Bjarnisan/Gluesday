@@ -77,12 +77,16 @@ export function zoomAt(newZoom: number, sx?: number, sy?: number): void {
 }
 
 function applyZoom(newZoom: number, sx?: number, sy?: number): void {
+  useStore.getState().setUi(zoomedTo(newZoom, sx, sy));
+}
+
+function zoomedTo(newZoom: number, sx?: number, sy?: number): { zoom: number; panX: number; panY: number } {
   const { zoom, panX, panY } = useStore.getState().ui;
   const { w, h } = size();
   const mx = sx ?? w / 2;
   const my = sy ?? h / 2;
   const nz = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, newZoom));
-  useStore.getState().setUi({ zoom: nz, ...clampPan(mx - ((mx - panX) * nz) / zoom, my - ((my - panY) * nz) / zoom, nz) });
+  return { zoom: nz, ...clampPan(mx - ((mx - panX) * nz) / zoom, my - ((my - panY) * nz) / zoom, nz) };
 }
 
 export function zoomBy(factor: number, sx?: number, sy?: number): void {
@@ -93,6 +97,11 @@ export function zoomBy(factor: number, sx?: number, sy?: number): void {
 // Every wheel event moves the target (events add up, so a fast spin goes further); a frame loop moves the zoom
 // towards it, always keeping the point under the pointer still.
 let glide: { target: number; sx: number; sy: number; last: number; raf: number } | null = null;
+
+/** Where the glide in progress will end: the engine draws for that view (Engine.landing), not for every step on the way. */
+export function glideLanding(): { zoom: number; panX: number; panY: number } | null {
+  return glide ? zoomedTo(glide.target, glide.sx, glide.sy) : null;
+}
 
 export function cancelSmoothZoom(): void {
   if (glide && glide.raf) cancelAnimationFrame(glide.raf);

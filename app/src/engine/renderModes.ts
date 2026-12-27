@@ -19,6 +19,7 @@ import type { LightInfo, RenderInput, RenderLayer } from '../render/contracts';
 import type { Scene3D } from '../three/scene3d/types';
 import type { Lacks } from '../render/onItsWay';
 import type { RenderResult, ViewState } from '../render/Renderer';
+import type { Landing } from '../render/viewRegion';
 import type { Flame } from '../candle/flame';
 import type { PageId } from '../model/pages';
 
@@ -85,6 +86,8 @@ export interface EngineRenderer {
   render(input: RenderInput, scale: number): RenderResult;
   /** The visible region at zoom x dpr above 1. */
   renderView(input: RenderInput, view: ViewState, want: { scale: number; draft: boolean; panning?: boolean }): RenderResult;
+  /** A step of a zoom that will land at `to`; null: draw this step as any other. */
+  renderGlide?(input: RenderInput, view: ViewState, to: Landing): RenderResult | null;
   /** present() leaves the card out: it is in the air (Engine.liftCard). A renderer without a desk of its own can ignore it. */
   cardAway?: boolean;
   /** Puts the last result on the canvas. */

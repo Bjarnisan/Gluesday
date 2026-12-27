@@ -19,7 +19,7 @@
  *  - ensure() / Engine.whenIdle() resolve on FULL builds only (export and the harness never see a preview).
  */
 import { handSkill } from '../model/tasks';
-import type { BuiltLayer, FillSpec, PieceSource, SourceContext } from './types';
+import type { BuiltLayer, BuiltPiece, FillSpec, PieceSource, SourceContext } from './types';
 import type { Layer, Project } from '../model/types';
 import { resolveLook } from '../model/look';
 import { makerOf } from '../model/maker';
@@ -37,6 +37,7 @@ import { applySticker } from './stickerSource';
 import { craftSpec } from '../craftbox/model';
 import { buildCraft, CRAFT_PREVIEW_FACTOR, mendFactor, POST_FACTOR } from '../craftbox/build';
 import { BuildCancelledError, buildPieces, yieldToMain, type BuildPiecesStats } from './pieceJobs';
+import { PastBuilds } from './pastBuilds';
 import { getPiecePool, registerImageBlob } from './worker/pool';
 import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
 
@@ -102,6 +103,11 @@ export function buildKey(project: Project, layer: Layer): string {
   return JSON.stringify([rest, look, buildScaleFor(layer), project.canvas.dpi, project.styleId, light, project.id, ...climb, ...(written ? [written] : []), ...(worn ? [`worn ${worn}`] : [])]);
 }
 
+/** The key of the cut alone: the cut reads none of what is put on the pieces afterwards. */
+function cutKeyOf(project: Project, layer: Layer): string {
+  return buildKey(project, { ...layer, burn: undefined, spill: undefined, pokes: undefined, pinches: undefined } as Layer);
+}
+
 /** Edits closer together than this (ms) form a burst (slider drag). */
 export const RAPID_MS = 400;
 /** A burst ends (full rebuild) when the layer was not edited for this long (ms). */
@@ -157,6 +163,8 @@ interface LayerState {
 }
 
 const RETRY_FAILED_MS = 2000;
+/** Cut pieces kept per layer: the one in use and the one before. */
+const CUTS_PER_LAYER = 2;
 
 /** Debug timeline of one layer build (LayerBuilder.timings). */
 export interface BuildTiming {
@@ -190,6 +198,8 @@ export interface BuilderOptions {
   rapidMs?: number;
   idleMs?: number;
   previewMinMs?: number;
+  /** Bytes of earlier builds to keep for undo and redo (default 0: none; see keepPast). */
+  pastBytes?: number;
 }
 
 const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -208,6 +218,9 @@ function chain(from: Want, into: Want): void {
 
 export class LayerBuilder {
   private done = new Map<string, Done>();
+  private past: PastBuilds;
+  /** Pieces as cut, before burn, holes, creases and the like: a change to only those does not cut again. */
+  private cuts: PastBuilds;
   private states = new Map<string, LayerState>();
   private listeners = new Set<Listener>();
   private statusListeners = new Set<(s: BuilderStatus) => void>();
@@ -234,6 +247,33 @@ export class LayerBuilder {
     this.rapidMs = opts.rapidMs ?? RAPID_MS;
     this.idleMs = opts.idleMs ?? IDLE_MS;
     this.previewMinMs = opts.previewMinMs ?? PREVIEW_MIN_MS;
+    this.past = new PastBuilds(opts.pastBytes ?? 0);
+    this.cuts = new PastBuilds((opts.pastBytes ?? 0) / 2, CUTS_PER_LAYER);
+  }
+
+  /** Keeps up to this many bytes of earlier builds (pastBuilds.ts). The card on screen does; one-off engines do not. */
+  keepPast(bytes: number): void {
+    this.past = new PastBuilds(bytes);
+    this.cuts = new PastBuilds(bytes / 2, CUTS_PER_LAYER);
+  }
+
+  /** An earlier build that no longer is the layer's current one. */
+  private retire(id: string, d: Done | undefined): void {
+    if (d && !d.preview) this.past.put(id, d.key, d.built);
+  }
+
+  /** Puts an earlier build of exactly this state back as the layer's current one. */
+  private recall(id: string, key: string): void {
+    const d = this.done.get(id);
+    if (d && d.key === key && !d.preview) return;
+    const built = this.past.take(id, key);
+    if (!built) return;
+    this.retire(id, d);
+    this.done.set(id, { key, built, gen: ++this.generation, preview: false });
+    // (as after a build: the listeners hear it later, not inside the caller's ensure)
+    queueMicrotask(() => {
+      if (this.done.get(id)?.built === built) this.listeners.forEach((f) => f(id, built));
+    });
   }
 
   /**
@@ -317,6 +357,7 @@ export class LayerBuilder {
         st.side = null;
       }
     }
+    this.recall(layer.id, key);
     const d = this.done.get(layer.id);
     if (d && d.key === key && !d.preview) {
       // already built (e.g. undo back to it): anything queued for another state is obsolete
@@ -357,7 +398,11 @@ export class LayerBuilder {
 
   /** Drop cache entries (and cancel builds) of layers that no longer exist. */
   prune(layerIds: Set<string>): void {
-    for (const id of [...this.done.keys()]) if (!layerIds.has(id)) this.done.delete(id);
+    for (const [id, d] of [...this.done]) {
+      if (layerIds.has(id)) continue;
+      this.retire(id, d);
+      this.done.delete(id);
+    }
     for (const [id, st] of [...this.states]) {
       if (layerIds.has(id)) continue;
       this.abort(st);
@@ -380,6 +425,8 @@ export class LayerBuilder {
     }
     this.states.clear();
     this.done.clear();
+    this.past.clear();
+    this.cuts.clear();
     this.emitStatus();
   }
 
@@ -467,7 +514,8 @@ export class LayerBuilder {
     // (not when a preview is on screen already, e.g. the full build after a slider drag)
     // (a new craft thing has nothing to show meanwhile: it always gets the coarse look, also next to a few others)
     const fresh = !d && w.layer.kind === 'craft';
-    if ((fresh || (d && heavy && !d.preview)) && !st.side && this.useWorkers && (getPiecePool()?.size ?? 0) >= 2) {
+    // (no quick look where the cut is kept: it would cut anew, and do the steps on this thread twice)
+    if ((fresh || (d && heavy && !d.preview && !(isPieceLayer(w.layer) && this.cuts.get(id, cutKeyOf(w.project, w.layer))))) && !st.side && this.useWorkers && (getPiecePool()?.size ?? 0) >= 2) {
       const run = st.running;
       queueMicrotask(() => {
         if (this.states.get(id) !== st || st.running !== run || st.side || this.pendingCount() > (fresh ? 4 : 1)) return;
@@ -501,6 +549,7 @@ export class LayerBuilder {
       // of a drag)
       const install = isTarget ? !(run.preview && d && !d.preview && d.key === run.key) : !d || (d.key !== st.target && d.gen < run.gen);
       if (install) {
+        if (d && d.key !== run.key) this.retire(id, d);
         this.done.set(id, { key: run.key, built, gen: run.gen, preview: run.preview });
         this.listeners.forEach((f) => f(id, built));
       }
@@ -575,48 +624,60 @@ export class LayerBuilder {
       return { layerId: layer.id, buildScale, pieces: [], craft, version: `:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
     }
     const ctx: SourceContext = { project, style, pxPerMm: canvasPxPerMm, buildScale, look };
-    let sources: PieceSource[] = [];
-    if (layer.kind === 'image') sources = await imageSources(layer, ctx);
-    else if (layer.kind === 'text' && !layer.written) sources = await letteringSources(layer, ctx);
-    else if (layer.kind === 'shape') sources = await shapeSources(layer, ctx);
-    // the colour of the sheet each piece was cut from (a die-cut sticker is printed in a factory: it keeps its own)
-    if (!('sticker' in layer && layer.sticker)) for (const s of sources) s.fill = onItsSheet(project, s);
-    for (const s of sources) s.layerId = layer.id;
-    const setGrain = layerCutGrain(layer);
-    if (setGrain !== undefined) for (const s of sources) s.grainAngle = setGrain;
-    const oneGrain = !!look.paper.oneGrain;
-    // die-cut sticker (image / shape layers): the main piece gets the machine-clean sticker outline and its printed border
-    if ((layer.kind === 'image' || layer.kind === 'shape') && layer.sticker && sources.length) {
-      const k = Math.max(0, sources.findIndex((s) => s.key === 'main'));
-      sources[k] = applySticker(sources[k], layer.sticker, preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm);
-    } else if (layer.kind === 'text' && layer.sticker && sources.length) {
-      // lettering: every letter (keys g<N> / g<N>.<part>) is its own die-cut sticker; letter backings (b<N>) stay as they are
-      const pxmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
-      const st = layer.sticker;
-      sources = sources.map((s) => (/^g\d/.test(s.key) ? applySticker(s, st, pxmm) : s));
-    }
-    // (after the sticker step: the sources are as the cut will get them)
-    const grains = oneGrain ? joinGrain(sources) : null;
-    if (signal.aborted) throw new BuildCancelledError();
+    // with only what is put on the pieces changed (burn, spill, holes, creases), the kept cut is used
+    const cutKey = cutKeyOf(project, layer);
+    const cut = preview ? null : this.cuts.get(id, cutKey);
+    let pieces: BuiltPiece[];
     const pool = this.useWorkers ? getPiecePool() : null;
-    if (pool) await registerLayerImages(layer);
-    const t2 = nowMs();
-    timing.sourcesMs = t2 - t1;
-    const stats: BuildPiecesStats = { path: '', workerMs: 0 };
-    const pieces = await buildPieces(
-      sources,
-      {
-        // physical sizes in build px: a preview has half as many build px per mm
-        pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm,
-        group: sources.some((s) => s.look.glue.type === 'tape-corners'),
-        signal,
-        pool,
-        priority: preview ? 1 : 0,
-      },
-      stats,
-    );
-    if (setGrain !== undefined) for (const p of pieces) p.grainAngle = setGrain;
-    else if (grains) for (const p of pieces) p.grainAngle = grains.get(p.key);
+    let t2 = nowMs();
+    const stats: BuildPiecesStats = { path: 'kept', workerMs: 0 };
+    if (cut) {
+      pieces = cut.pieces.map((p) => ({ ...p }));
+      timing.sourcesMs = t2 - t1;
+    } else {
+      let sources: PieceSource[] = [];
+      if (layer.kind === 'image') sources = await imageSources(layer, ctx);
+      else if (layer.kind === 'text' && !layer.written) sources = await letteringSources(layer, ctx);
+      else if (layer.kind === 'shape') sources = await shapeSources(layer, ctx);
+      // the colour of the sheet each piece was cut from (a die-cut sticker is printed in a factory: it keeps its own)
+      if (!('sticker' in layer && layer.sticker)) for (const s of sources) s.fill = onItsSheet(project, s);
+      for (const s of sources) s.layerId = layer.id;
+      const setGrain = layerCutGrain(layer);
+      if (setGrain !== undefined) for (const s of sources) s.grainAngle = setGrain;
+      const oneGrain = !!look.paper.oneGrain;
+      // die-cut sticker (image / shape layers): the main piece gets the machine-clean sticker outline and its printed border
+      if ((layer.kind === 'image' || layer.kind === 'shape') && layer.sticker && sources.length) {
+        const k = Math.max(0, sources.findIndex((s) => s.key === 'main'));
+        sources[k] = applySticker(sources[k], layer.sticker, preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm);
+      } else if (layer.kind === 'text' && layer.sticker && sources.length) {
+        // lettering: every letter (keys g<N> / g<N>.<part>) is its own die-cut sticker; letter backings (b<N>) stay as they are
+        const pxmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
+        const st = layer.sticker;
+        sources = sources.map((s) => (/^g\d/.test(s.key) ? applySticker(s, st, pxmm) : s));
+      }
+      // (after the sticker step: the sources are as the cut will get them)
+      const grains = oneGrain ? joinGrain(sources) : null;
+      if (signal.aborted) throw new BuildCancelledError();
+      if (pool) await registerLayerImages(layer);
+      t2 = nowMs();
+      timing.sourcesMs = t2 - t1;
+      pieces = await buildPieces(
+        sources,
+        {
+          // physical sizes in build px: a preview has half as many build px per mm
+          pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm,
+          group: sources.some((s) => s.look.glue.type === 'tape-corners'),
+          signal,
+          pool,
+          priority: preview ? 1 : 0,
+        },
+        stats,
+      );
+      if (setGrain !== undefined) for (const p of pieces) p.grainAngle = setGrain;
+      else if (grains) for (const p of pieces) p.grainAngle = grains.get(p.key);
+      // (copies: the steps below put others in their places, they never write into these)
+      if (!preview) this.cuts.put(id, cutKey, { layerId: id, buildScale, version: '', pieces: pieces.map((p) => ({ ...p })) });
+    }
     // a sticker pressed on: its rim, and air under it where the hand was clumsy (build/stickerPiece.ts)
     if (pieces.some((p) => p.look.paper.vinyl !== undefined)) {
       const { pressedStickers } = await import('./stickerPiece');

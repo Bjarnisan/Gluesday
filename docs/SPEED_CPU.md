@@ -90,3 +90,33 @@ array data, longest unused first.
 
 Not right yet: while the piece is held, and until the new press has come, the bead still shows the dent where the piece
 was. Not measured: the time until one can work, freezes after a click.
+
+### After letting go (same card, five drags, the card shared with nothing else known)
+
+Now the beads stay as they are after release until a map with all its shapes is there, so the card answers at once
+(longest page stretch at release 16 to 56 ms; a half-ready map was painted there before). All is right after 0.5 to
+8 s: half a second of waiting for the hand to rest, the press job in the worker (3.5 to 5.5 s), then two maps of 0.6 to
+0.7 s each on the page thread and four blend steps of about 0.1 s. Those are the long stretches left; the map has to be
+made in steps or off the page to remove them, and only then can the dent under a held piece be taken away without
+stopping the page at pick-up.
+
+### Maps off the page, the dent at pick-up, and a press that remembers (27 Dec 2026)
+
+- A hot map is now planned on the page (which shapes there are; 10 to 25 ms) and painted in a worker of its own
+  (`hotMap.worker.ts`), for a layer whose picture is already on the screen. A new bead, a file and a photo are painted as
+  before. Same bytes: a test on ten cases, and 34 maps compared in the running program. An upload takes 1 to 2 ms.
+- A piece that has moved 3 mm is off the glue: the map without it is asked for and blended in over four steps, while it is
+  still in the hand. The dent was gone 2.5 s after the first pick-up; later drags got the first step in 0.1 to 0.2 s.
+- The slow press remembers its parts by all that went into them (levelling over steps group by joined group, the squeeze
+  film, the rolls), same bytes. The card's own job, run outside the page on a loaded computer:
+
+| What changed | Whole job | With remembered parts |
+|---|---|---|
+| The piece on top lifted off | 6.5 s | 0.6 s |
+| The piece on top put down elsewhere | 5.8 s | 1.2 s |
+| A piece under a bead moved 8 mm | 7.6 s | 1.6 s |
+
+Same card, five drags, other work running on the computer: new glue 0.1 to 2.4 s after letting go (one drag 3.5 s), all
+settled after 0.1 to 4.4 s (before: 0.5 to 8 s); between pictures 18 ms median, 25 to 34 ms at the 95th percentile, 93 to
+149 ms at most. Longest page stretch from pick-up to settled: 99 to 153 ms per drag, most 50 to 66 ms, so the aim of
+50 ms is not met. The single 818 ms gap of the round before did not come back in 15 drags; its cause is not known.
