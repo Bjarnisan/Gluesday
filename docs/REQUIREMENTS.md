@@ -12507,3 +12507,12 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - On Windows, Python's event loop closed the helper's port for good when a caller hung up before it was accepted. The page would have said that the program does not answer although it runs; only stopping and starting it helped. The fault was in every earlier version too; no trace of it was found in the logs of the PC it was looked for on.
 - Now such a call costs only itself: 3300 dropped calls, and 1200 connections open at once, and it answers.
 - Test: `backend/tests/start_test.py` (1500 dropped calls; it fails without the change).
+
+**FR-NEW-1 - At the start Gluesday asks whether to open the last card** - *Met* (owner, 27 Dec: "No, ask if I want to open my last card at start up") - stated
+
+- In the place of "Empty card!" or of the quick card's first page: the card's picture, its name and when it last changed, with "Open it" (Enter) and "Start something new" (Escape). On "How do you want to start?" it is the first choice.
+- The last card is the one opened or saved last, whichever was later. If that was a file, the main button is "Choose the file": the browser does not let the program open it by itself. An older saved card is never offered in its place. A file that was changed and not saved comes back through "Unsaved work found!", as before.
+- Not asked: together with or after the crash note or "Unsaved work found!"; for a card that is open in another window or is deleted; when a link opens something else; once anything was begun (a tool, a drop, a paste, Ctrl+O).
+- It is there at once from what the browser remembers (name and date, nothing else; nothing leaves the computer). The picture is the saved card's own and comes from the helper a moment later into a place kept free for it. "Open it" pressed before that is remembered, and Escape still takes it back.
+- The AI helper's "stopped unexpectedly last time" is one line in the question instead of a note beside it.
+- Test: `src/project/__tests__/lastCard.test.ts`. By hand (a script, 27 Dec, headless, software graphics): each case above in both views, by mouse and by keyboard, 1440, 900 and 480 wide.
