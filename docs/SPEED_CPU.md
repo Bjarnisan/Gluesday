@@ -90,3 +90,12 @@ array data, longest unused first.
 
 Not right yet: while the piece is held, and until the new press has come, the bead still shows the dent where the piece
 was. Not measured: the time until one can work, freezes after a click.
+
+### After letting go (same card, five drags, the card shared with nothing else known)
+
+Now the beads stay as they are after release until a map with all its shapes is there, so the card answers at once
+(longest page stretch at release 16 to 56 ms; a half-ready map was painted there before). All is right after 0.5 to
+8 s: half a second of waiting for the hand to rest, the press job in the worker (3.5 to 5.5 s), then two maps of 0.6 to
+0.7 s each on the page thread and four blend steps of about 0.1 s. Those are the long stretches left; the map has to be
+made in steps or off the page to remove them, and only then can the dent under a held piece be taken away without
+stopping the page at pick-up.
