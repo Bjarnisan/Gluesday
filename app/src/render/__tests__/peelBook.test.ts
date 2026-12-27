@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bakePeelMarks, PeelBook, peelReachMm } from '../peelBake';
+import { bakePeelMarks, foreseeMarks, PeelBook, peelReachMm } from '../peelBake';
 import type { PeelMark } from '../../model/types';
 
 const W = 100, H = 70;
@@ -41,6 +41,20 @@ describe('PeelBook', () => {
       if (step(book, shown, marks) === 'part') part++;
     }
     expect(part).toBeGreaterThan(15);
+  }, 60000);
+
+  it('gives the same bytes when the mark was made ready ahead, all of it or a part, or another one was', async () => {
+    for (const glue of [...GLUES, 'foam-pads'] as PeelMark['glue'][])
+      for (const wait of [0, 5, 400]) {
+        const book = new PeelBook(), shown = { data: null as Uint8Array | null }, before = [mark({ glue, layerId: 'T' }), mark()];
+        step(book, shown, before);
+        const coming = [mark({ glue, layerId: 'T', strength: 0.9 }), mark({ glue, layerId: 'T', strength: 0.7 })];
+        foreseeMarks(coming, before, W, H);
+        await new Promise((ok) => setTimeout(ok, wait));
+        // (the edit makes its own marks, alike but not the same objects; the third is one nobody saw coming)
+        step(book, shown, [...before, ...(JSON.parse(JSON.stringify(coming)) as PeelMark[]), mark({ strength: 0.8 })]);
+        foreseeMarks([], [], W, H);
+      }
   }, 60000);
 
   it('makes the other corners of the same piece again when one more strip comes off', () => {

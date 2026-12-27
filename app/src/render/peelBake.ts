@@ -21,6 +21,8 @@
  */
 import { cornerOf } from '../model/peelMarks';
 import type { PeelMark } from '../model/types';
+import { finish } from '../util/steps';
+import { SOON, runInSteps, type StepJob } from '../util/stepRunner';
 
 /** Texels per card mm of the bake, at most; the long side is capped at PEEL_MAX_SIDE texels. */
 export const PEEL_PX_PER_MM = 8;
@@ -461,10 +463,13 @@ export function bakePeelMarks(peels: readonly PeelMark[] | undefined, widthMm: n
   return any ? { width, height, pxPerMm, data } : null;
 }
 
-function emptyBake(widthMm: number, heightMm: number): PeelBake {
+function gridOf(widthMm: number, heightMm: number): { width: number; height: number; pxPerMm: number } {
   const pxPerMm = Math.min(PEEL_PX_PER_MM, PEEL_MAX_SIDE / Math.max(widthMm, heightMm));
-  const width = Math.max(1, Math.ceil(widthMm * pxPerMm));
-  const height = Math.max(1, Math.ceil(heightMm * pxPerMm));
+  return { width: Math.max(1, Math.ceil(widthMm * pxPerMm)), height: Math.max(1, Math.ceil(heightMm * pxPerMm)), pxPerMm };
+}
+
+function emptyBake(widthMm: number, heightMm: number): PeelBake {
+  const { width, height, pxPerMm } = gridOf(widthMm, heightMm);
   const data = new Uint8Array(width * height * 4);
   for (let o = 2; o < data.length; o += 4) data[o] = 128;
   return { width, height, pxPerMm, data };
@@ -550,18 +555,54 @@ function texelsOf(W: number, H: number, ppm: number, p: PeelMark): TexelBox {
   return [x0, y0, Math.max(x0, x1 + 1), Math.max(y0, y1 + 1)];
 }
 
-function stamp(data: Uint8Array, W: number, H: number, ppm: number, p: PeelMark, peels: readonly PeelMark[]): boolean {
+/** What a mark is at each of its texels, row by row: pulp, stain, height, gloss. */
+function* sampleMark(W: number, H: number, ppm: number, p: PeelMark, peels: readonly PeelMark[]): Generator<void, Float64Array> {
   const { shape } = shapeOf(p, peels);
   const cos = Math.cos(p.rotation), sin = Math.sin(p.rotation);
-  const [x0, y0, xe, ye] = texelsOf(W, H, ppm, p), x1 = xe - 1, y1 = ye - 1;
+  const [x0, y0, xe, ye] = texelsOf(W, H, ppm, p), out = new Float64Array(Math.max(0, xe - x0) * Math.max(0, ye - y0) * 4);
   const o: Sample = { pulp: 0, stain: 0, height: 0, gloss: 0 };
-  let drew = false;
-  for (let py = y0; py <= y1; py++) {
-    for (let px = x0; px <= x1; px++) {
+  let n = 0;
+  for (let py = y0; py < ye; py++) {
+    for (let px = x0; px < xe; px++) {
       // texel centre in card mm, then into the mark's own axes (centre origin, turned back by -rotation)
       const dx = (px + 0.5) / ppm - p.x, dy = (py + 0.5) / ppm - p.y;
       o.pulp = o.stain = o.height = o.gloss = 0;
       shape(dx * cos + dy * sin, -dx * sin + dy * cos, o);
+      out[n++] = o.pulp; out[n++] = o.stain; out[n++] = o.height; out[n++] = o.gloss;
+    }
+    yield;
+  }
+  return out;
+}
+
+/** Marks that are not on the card yet, by what they will be (foreseeMarks). */
+let foreseen = new Map<string, StepJob<Float64Array>>();
+/** Which way a corner's tape lay hangs on the marks of the other corners. */
+const markKey = (W: number, H: number, p: PeelMark, peels: readonly PeelMark[]): string => `${W}x${H} ${JSON.stringify(p)} ${p.glue === 'tape-corners' && !p.along ? cornerDir(p, peels).join() : ''}`;
+
+/**
+ * The marks that `coming` will leave if the piece one has in hand is moved: worked out now, a few milliseconds at a time, for they hang
+ * only on where it lies. Then the first move of a drag has them ready. (Those of the piece before are forgotten.)
+ */
+export function foreseeMarks(coming: readonly PeelMark[], peels: readonly PeelMark[] | undefined, widthMm: number, heightMm: number): void {
+  const { width: W, height: H, pxPerMm } = gridOf(widthMm, heightMm), all = [...(peels ?? []), ...coming], next = new Map<string, StepJob<Float64Array>>();
+  for (const p of coming) {
+    if (!shows(p)) continue;
+    const key = markKey(W, H, p, all);
+    next.set(key, foreseen.get(key) ?? runInSteps(sampleMark(W, H, pxPerMm, p, all), { urgency: SOON }));
+  }
+  for (const [key, job] of foreseen) if (!next.has(key)) job.cancel();
+  foreseen = next;
+}
+
+function stamp(data: Uint8Array, W: number, H: number, ppm: number, p: PeelMark, peels: readonly PeelMark[]): boolean {
+  const [x0, y0, xe, ye] = texelsOf(W, H, ppm, p), x1 = xe - 1, y1 = ye - 1;
+  const at = (foreseen.size ? foreseen.get(markKey(W, H, p, peels))?.now() : undefined) ?? finish(sampleMark(W, H, ppm, p, peels));
+  const o: Sample = { pulp: 0, stain: 0, height: 0, gloss: 0 };
+  let drew = false, n = 0;
+  for (let py = y0; py <= y1; py++) {
+    for (let px = x0; px <= x1; px++) {
+      o.pulp = at[n++]; o.stain = at[n++]; o.height = at[n++]; o.gloss = at[n++];
       if (o.pulp <= 0 && o.stain <= 0 && o.gloss <= 0 && o.height === 0) continue;
       const i = (py * W + px) * 4;
       // a later tear takes away what lay on the surface; a later residue lies on top
