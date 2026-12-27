@@ -128,6 +128,7 @@ A low level is a clumsy hand, never a poor drawing.
 | "Remember to add stuff to review desk for review and feedback" | Every finished visible thing gets its own item with pictures at once |
 | "You can remove a lot of the answered stuff from the page" | Keep the page short |
 | "don't wait for me to respond" and "just skip over them" | Go on with the next thing. Never ask the same question twice |
+| "This should have been a question on the review desk site" (27 Dec), about a question asked only in the chat | Every question about how the program should be goes on the review page as a question of its own, with choices, the same moment. The chat may point to it. Two others had been asked only in the chat, and one card spoke of a "question in the text" that was not there |
 
 ### 2.9 What gets a "good"
 
