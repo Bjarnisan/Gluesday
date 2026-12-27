@@ -82,6 +82,7 @@ export class FlatPainter {
   private made = new Map<string, Decal3D & { fbo: WebGLFramebuffer; early?: boolean; base: string }>();
   private ids = new WeakMap<object, number>();
   private n = 0;
+  painted = 0;
 
   /**
    * `draw`: the standard renderer's scene passes into a new frame; `free` gives the frame back; `waiting`: a part of that renderer is
@@ -118,6 +119,7 @@ export class FlatPainter {
         const again = e?.base === key;
         if (e) this.drop(e);
         const made = rl ? this.paint(s, rl, input, ppm) : this.paintPeels(s, from, ppm);
+        this.painted++;
         e = { ...made, base: key, key: again ? `${key}|again` : key, early: this.waiting() };
         this.made.set(s.id, e);
       }
