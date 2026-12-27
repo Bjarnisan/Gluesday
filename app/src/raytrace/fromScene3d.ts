@@ -300,10 +300,13 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     rises.push({ above, rise: made.rise });
   }
   const peels = photo ? sc.sheets.find((q) => q.id === PEELS_ID) : undefined, painted0 = peels && o.films?.get(PEELS_ID), marked = peels && painted0 ? { film: marks(peels, painted0), at: inMarks(peels) } : null;
+  const tapeFilm = (s: Sheet3D, painted: RtFilm): RtFilm => {
+    const wideMm = painted.crop[2] * (s.material.decal!.rect[2] - s.material.decal!.rect[0]);
+    return realTape(withoutPaintedHairs(painted, wideMm), o.tape?.get(s.layerId ?? ''), wideMm, s.material.seed);
+  };
   /** A painted face, and under one that casts a shadow a second face that dims what comes up through it. */
   const addFilm = (s: Sheet3D, painted: RtFilm, ink?: Ink3D): void => {
-    const wideMm = painted.crop[2] * (s.material.decal!.rect[2] - s.material.decal!.rect[0]);
-    const film = photo && s.kind === 'tape' && !ink ? realTape(withoutPaintedHairs(painted, wideMm), o.tape?.get(s.layerId ?? ''), wideMm, s.material.seed) : photo && !ink && s.kind === 'film' && o.stick?.has(s.layerId ?? '') ? driedStick(painted) : marked && !ink && s === peels ? marked.film : painted;
+    const film = photo && s.kind === 'tape' && !ink ? tapeFilm(s, painted) : photo && !ink && s.kind === 'film' && o.stick?.has(s.layerId ?? '') ? driedStick(painted) : marked && !ink && s === peels ? marked.film : painted;
     const [cx, cy, cw, ch] = film.crop, flat = sheetMeshes(s)[0], front = rises.length && !ink && s.kind === 'film' ? lifted(flat, rises.flatMap((q) => (q.above <= sc.sheets.indexOf(s) ? [q.rise] : []))) : flat, uvs = ink ? inkUvs(s, ink) : front.uvs!;
     const g = s.mesh.groups[0], indices = paintedTriangles(film, uvs, s.mesh.index, g.start, g.count);
     if (!indices.length) return;
