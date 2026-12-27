@@ -12,7 +12,7 @@ import { aiSummary } from './menus/menuStore';
 export const FRAME_KEY = 'gluesday.frame';
 /** What changes from start to start without changing the frame. The same list as in public/frame.js. */
 const SKIP = /^gluesday\.(sessions$|log\.|frame$|aliveNext$|catLast$|backendCrashAck$)/;
-/** Larger than any frame so far (0.45 million characters), and well within what a browser gives a page (5 million). */
+/** Much larger than any frame so far (0.12 million characters), and well within what a browser gives a page (5 million). */
 const MOST_CHARS = 900_000;
 /** The letters' files, as text: about 25,000 characters each. */
 const MOST_FONT_CHARS = 400_000;
@@ -25,10 +25,20 @@ export function choices(store: Storage): string {
   return Object.keys(store).filter((k) => !SKIP.test(k)).sort().map((k) => `${k}=${store.getItem(k)}`).join('\n');
 }
 
+/** Leaves out of the copy what is not displayed (closed panels: four parts in five). */
+function dropUnseen(live: Element, copy: Element): void {
+  const theirs = [...copy.children];
+  [...live.children].forEach((el, i) => {
+    if (getComputedStyle(el).display === 'none') theirs[i]?.remove();
+    else if (theirs[i]) dropUnseen(el, theirs[i]);
+  });
+}
+
 /** The frame as text, or null when it is not the plain one of an empty start. */
 export function frameOf(app: Element | null): string | null {
   if (!app || app.hasAttribute('data-shell')) return null;
   const copy = app.cloneNode(true) as Element;
+  dropUnseen(app, copy);
   // the card view is drawn, not written: its place stays, its contents do not
   copy.querySelector('.viewport')?.replaceChildren();
   // (a picture made by the page has an address that is gone at the next start)
