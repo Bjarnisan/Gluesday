@@ -6,6 +6,7 @@
  */
 import { create } from 'zustand';
 import type { Health } from '../../ai/client';
+import { isWarming } from '../../ai/status';
 
 export type LocalDialog = null | 'ai-status';
 
@@ -29,6 +30,8 @@ export const LOCAL_DIALOGS: Exclude<LocalDialog, null>[] = ['ai-status'];
 export interface ModelInfo {
   available: boolean;
   loaded: boolean;
+  /** The first request would still wait for it. */
+  warming?: boolean;
   name: string;
   note?: string;
 }
@@ -48,6 +51,7 @@ export function aiSummary(h: Health | null | undefined): { level: 'unknown' | 'o
   if (h === undefined) return { level: 'unknown', text: 'AI: checking…' };
   if (h === null || !h.ok) return { level: 'off', text: 'AI offline' };
   if (h.ai === false) return { level: 'partial', text: 'AI not installed' };
+  if (isWarming(h)) return { level: 'partial', text: 'AI warming up…' };
   const models = listModels(h).map(([, m]) => m);
   const avail = models.filter((m) => m.available).length;
   const dev = h.gpu ? 'GPU' : h.device || 'CPU';

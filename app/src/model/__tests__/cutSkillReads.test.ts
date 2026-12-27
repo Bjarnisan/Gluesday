@@ -122,6 +122,10 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // the piece defaults only show, compare and store ladder values (the style's own skill for display; skip a no-op)
   'model/pieceDefaults.ts': /(\?\? s\.look\.cut\.skill;|d\.skill !== look\.cut\.skill)/,  // how far a piece's own tear strays from the card's: a table over the ladder levels (build/ownTear.ts STRAY)
   'build/ownTear.ts': /A = strayMm\(skill\)/,
+  // finger marks on a glossy print and how flat it lies in a photo: a table over the ladder levels (raytrace/materials.ts printCoat)
+  'raytrace/materials.ts': /printCoat\(p\.waveSlope, s\.piece!\.look\.cut\.skill,/,
+  // a stiff print with a white border is cut cleaner from Weekend crafter up to Master: ladder levels compared (build/imageSources.ts)
+  'build/imageSources.ts': /skill = ctx\.look\.cut\.skill;/,
   'model/wornCorners.ts': /wornChance\(look\.cut\.skill,/,  // how often a corner is worn: a table over the ladder levels (OFTEN)
 };
 

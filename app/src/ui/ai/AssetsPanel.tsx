@@ -10,6 +10,7 @@ import type { AssetMeta } from '../../model/types';
 import { openCuttingMat, openGenerate } from './actions';
 import { filesFromDataTransfer, importImages, layersUsing, pickImageFiles, pictureAssets, useThumb } from './sources';
 import { aiMaskOf, removePictureAsset, setCardBackground } from './assetActions';
+import { isWarming } from '../../ai/status';
 import { useAiStatus } from './useAiStatus';
 import { LevelRoot } from '../level/LevelRoot';
 import { LevelScope } from '../level/LevelScope';
@@ -23,6 +24,7 @@ export function AssetsPanel() {
   const [msg, setMsg] = useState<string | null>(null);
   const [drop, setDrop] = useState(false);
   const ai = useAiStatus();
+  const warming = isWarming(ai.health);
 
   const doImport = async (files: File[]) => {
     if (!files.length) return;
@@ -88,11 +90,11 @@ export function AssetsPanel() {
         </Setting>
         <Setting level="simple">
         <div className="as-status" title={ai.state === 'offline' ? `${ai.message} — importing and cutting by hand still work.` : ai.message}>
-          <span className={`cm-ai ${ai.state === 'online' && ai.health?.ai !== false ? 'is-on' : ai.state === 'offline' ? 'is-off' : 'is-wait'}`} style={{ display: 'inline-flex' }}>
+          <span className={`cm-ai ${ai.state === 'online' && ai.health?.ai !== false && !warming ? 'is-on' : ai.state === 'offline' ? 'is-off' : 'is-wait'}`} style={{ display: 'inline-flex' }}>
             <span className="cm-dot" />
           </span>
           <span className="as-status-text">
-            {ai.state === 'online' ? (ai.health?.ai === false ? 'AI not installed' : 'AI ready') : ai.state === 'offline' ? 'AI helper off (restart Gluesday)' : 'Checking the AI helper…'}
+            {ai.state === 'online' ? (ai.health?.ai === false ? 'AI not installed' : warming ? 'AI is getting ready…' : 'AI ready') : ai.state === 'offline' ? 'AI helper off (restart Gluesday)' : 'Checking the AI helper…'}
           </span>
         </div>
         </Setting>

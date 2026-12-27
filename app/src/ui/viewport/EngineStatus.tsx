@@ -83,7 +83,8 @@ function useDebounced(on: boolean, delayMs: number, holdMs: number): boolean {
   return v;
 }
 
-export const EngineStatusOverlay = memo(function EngineStatusOverlay() {
+/** `quiet`: an empty card with its own note on it. That note stays and can be used; a tag in the corner says what is going on. */
+export const EngineStatusOverlay = memo(function EngineStatusOverlay({ quiet = false }: { quiet?: boolean }) {
   const s = useEngineStatus();
   const pending = useRenderMode((r) => r.status.pending);
   const mode = useRenderMode((r) => r.status.mode);
@@ -92,7 +93,8 @@ export const EngineStatusOverlay = memo(function EngineStatusOverlay() {
   if (!s.warming) seen.current = true;
   const switching = s.warming && seen.current && mode !== 'standard';
   // (at once: nothing is drawn while warming, the note covers an otherwise black canvas)
-  const warming = useDebounced(s.warming && !switching, 0, 0);
+  const warming = useDebounced(s.warming && !switching && !quiet, 0, 0);
+  const mixing = useDebounced(s.warming && !switching && quiet, 600, 0);
   const cutting = useDebounced(s.building > 0 && !s.warming, 260, 350);
   // another view is on its way (3D paper asked for right after the start waits for the shaders, then makes its own)
   const next = pending ?? (switching ? mode : null);
@@ -124,6 +126,12 @@ export const EngineStatusOverlay = memo(function EngineStatusOverlay() {
               <Spinner label="Stirring the glue pot" />
             </div>
           </Panel>
+        </div>
+      )}
+      {mixing && !coming && (
+        <div className="vp-cutting" role="status" aria-live="polite" title="The paper shaders are being prepared: the card appears in a moment">
+          <Icon name="scissors" className="vp-cutting-icon" />
+          <span>mixing the paste…</span>
         </div>
       )}
       {coming && next && (
