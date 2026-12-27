@@ -887,11 +887,17 @@ function planned(p: HotPlan): HotMap {
   return out;
 }
 
-/** The worker's job (hotMap.worker.ts): arrays of its own, so they can be handed over and the kept map stays. */
-export function paintWork(work: MapWork): HandedMap | null {
+/** A job painted where it is (on the page: a new bead, a file, no worker). */
+export function paintHere(work: MapWork): HotMap | null {
   const [a, b] = work.plans.map(planned);
   if (!a) return null;
-  const m = b && work.blend !== undefined ? blendHotMaps(a, b, work.blend) : a;
+  return b && work.blend !== undefined ? blendHotMaps(a, b, work.blend) : a;
+}
+
+/** The worker's job (hotMap.worker.ts): arrays of its own, so they can be handed over and the kept map stays. */
+export function paintWork(work: MapWork): HandedMap | null {
+  const m = paintHere(work);
+  if (!m) return null;
   return { data: m.data.slice(), w: m.w, h: m.h, cell: m.cell, x0: m.x0, y0: m.y0, ...(m.dome ? { dome: m.dome.slice() } : {}), ...(m.steps ? { steps: m.steps.slice() } : {}), ...(m.pending ? { pending: m.pending } : {}) };
 }
 
