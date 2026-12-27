@@ -188,12 +188,14 @@ const THREAD_LINE = 0.45;
 const THREAD_ROUGH = 0.06;
 const THREAD_PASS = 0.95;   // what a round rod lets through to the eye, the rest goes aside
 const LOOSE_GLOW = 0.5;   // share of the light on strewn flakes that goes on from flake to flake
-const CLEAR_VEIL = 0.2;
+const CLEAR_VEIL = 0.09;
 // Glitter glue as a clear gel (GlueLayer.laid.gel; seen on black paper in a video of two lines squeezed there): half of a line is under half
 // as bright as its brighter parts, because the paper shows between the flakes. So the gel hardly scatters (mm^-1) and its flakes lie thinner.
 const GEL_HAZE = 0.12;
 const GEL_FEW = 0.06;
-const CLEAR_WAVES = 0.022;   // their slope
+const CLEAR_WAVES = 0.04;   // their slope: a tape never lies even, so it shines in patches and is elsewhere hardly there
+const TAPE_BUCKLE = 0.03;   // the slow soft buckles of a strip of creped paper: slope
+const CREPE_PALE = 0.3;    // share of its hue creped paper loses in a photo: it came out deeper yellow than the colour chosen for it (real tape on newsprint is barely warmer than the paper)
 var<private> cockled: f32;   // how much, under the clear body just passed
 /** thr is multiplied by what is left. o, d: the ray, changed when it goes in. */
 fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, thr: ptr<function, vec3f>) -> u32 {
@@ -294,9 +296,9 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     // (its own wrinkles, in the strip's direction)
     let g = (*m).extra.y; let cs = vec2f(cos(g), sin(g)); let at = (*o + *d * h.t).xy; let p = vec2f(dot(at, cs), dot(at, vec2f(-cs.y, cs.x)));
     let e = 0.02; let zs = crepe(p, e); let z = zs.x; let s = (zs.yz - z) / e * M.pad1;
-    n = normalize(n - vec3f(cs * s.x + vec2f(-cs.y, cs.x) * s.y, 0.0)); if (dot(n, -*d) < 0.05) { n = nOut; }
+    n = normalize(n - vec3f(cs * s.x + vec2f(-cs.y, cs.x) * s.y + select(0.0, TAPE_BUCKLE, M.pad1 > 0.2) * cockle(at * vec2f(0.7, 0.7)), 0.0)); if (dot(n, -*d) < 0.05) { n = nOut; }
     // thicker in the folds, thin in between
-    let fold = 1.0 + 2.2 * (z - 0.5 * CREPE_HIGH); milk = 1.0 - pow(max(1e-3, 1.0 - milk), max(0.6, fold)); own = pow(max(own, vec3f(1e-3)), vec3f(clamp(0.9 - 1.5 * (z - 0.5 * CREPE_HIGH), 0.78, 0.98))) * (1.0 - 0.24 * clamp(-s.x, 0.0, 1.0));   // (little light gets down behind the steep side of a fold. Only darker: a pale tape is at the ceiling in red, and made lighter it turned green)
+    let fold = 1.0 + 2.2 * (z - 0.5 * CREPE_HIGH); milk = 1.0 - pow(max(1e-3, 1.0 - milk), max(0.6, fold)); own = pow(max(own, vec3f(1e-3)), vec3f(clamp(0.9 - 1.5 * (z - 0.5 * CREPE_HIGH), 0.78, 0.98))) * (1.0 - 0.24 * clamp(-s.x, 0.0, 1.0)); own = mix(own, vec3f(dot(own, vec3f(0.2126, 0.7152, 0.0722))), select(0.0, CREPE_PALE, M.pad1 > 0.2));   // (little light gets down behind the steep side of a fold. Only darker: a pale tape is at the ceiling in red, and made lighter it turned green)
   }/*!*/
   own = min(own, vec3f(0.97));
   if (film && M.free > 0.0) {
