@@ -9,10 +9,12 @@ const { packages } = JSON.parse(readFileSync(join(app, 'package-lock.json'), 'ut
 for (const [path, p] of Object.entries(packages)) {
   if (!path || p.link) continue;
   const file = join(app, path, 'package.json');
-  // (an optional one may be for another kind of computer)
+  // (an optional one may be for another kind of computer; the one for this Node's computer must be there: node_modules installed by
+  // an ARM64 Node has no x64 part of the build tool, and an x64 Node cannot build with it)
   if (!existsSync(file)) {
-    if (p.optional || p.devOptional || p.peer) continue;
-    console.log(`missing: ${path}`);
+    const mine = p.os?.includes(process.platform) && p.cpu?.includes(process.arch) && !p.libc;
+    if ((p.optional || p.devOptional || p.peer) && !mine) continue;
+    console.log(mine ? `missing: ${path}, the part for this computer (${process.platform} ${process.arch}, Node ${process.execPath}): node_modules was installed by another Node` : `missing: ${path}`);
     process.exit(1);
   }
   const have = JSON.parse(readFileSync(file, 'utf8')).version;
