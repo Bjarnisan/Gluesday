@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Cache from '../cache';
 import type { Kept } from '../kept';
-import { bytesOf, toDrop } from '../kept';
+import { bytesOf, markOf, sound, toDrop } from '../kept';
 import { solveStrokeQuick, strokeJob, type StrokeJob, type StrokeShape } from '../stroke';
 
 class StandIn {
@@ -31,7 +31,7 @@ beforeEach(async () => {
   StandIn.all = [];
   store = new Map();
   vi.stubGlobal('Worker', StandIn);
-  vi.doMock('../kept', () => ({ keeps: () => true, keptGet: async (k: string) => store.get(k), keptPut: (k: string, v: Kept) => void store.set(k, structuredClone(v)) }));
+  vi.doMock('../kept', () => ({ keeps: () => true, markOf: async (j: unknown) => JSON.stringify(j),keptGet: async (k: string) => store.get(k), keptPut: (k: string, v: Kept) => void store.set(k, structuredClone(v)) }));
   cache = await import('../cache');
 });
 afterEach(() => {
@@ -64,6 +64,22 @@ describe('slow shapes kept on this computer', () => {
     cache.settleLayer('L', []);
     await vi.advanceTimersByTimeAsync(1200);
     expect(settlers()).toHaveLength(0);
+  });
+
+  it('are found by everything that goes into the job, and not taken when damaged or of an old form', async () => {
+    const mark = await markOf(A);
+    expect(await markOf(structuredClone(A))).toBe(mark);
+    // (a difference the short key in memory does not see)
+    const near = { ...A, pts: A.pts.map(([x, y], i) => [i ? x : x + 1e-6, y] as [number, number]) };
+    expect(await markOf(near)).not.toBe(mark);
+    const v: Kept = { shape: slowOf(A) };
+    const entry = { v, mark: await markOf(v) };
+    expect(await sound(structuredClone(entry))).toEqual(v);
+    const hurt = structuredClone(entry);
+    hurt.v.shape!.height[0] += 1;
+    expect(await sound(hurt)).toBeUndefined();
+    expect(await sound(v as never)).toBeUndefined();
+    expect(await sound(undefined)).toBeUndefined();
   });
 
   it('go when another build made them, and the longest unused when there is no room', () => {

@@ -26,7 +26,7 @@
 import type { PlacedShape } from './apply';
 import type { PressPiece } from '../hotPress';
 import type { MeetOn } from './meet';
-import { keeps, keptGet, keptPut } from './kept';
+import { keeps, keptGet, keptPut, markOf } from './kept';
 import { overGroup, overJob, type OverAsk, type OverJob } from './over';
 import type { PressedGroup } from './pressed';
 import { jobKey, solveStrokeQuick, solveStrokeSlow, type StrokeJob, type StrokeShape } from './stroke';
@@ -472,21 +472,22 @@ function startSettle(): boolean {
     for (const fn of listeners) fn();
     nextSettle();
   };
+  let mark = '';
   const work = (): void => {
     let w: Worker;
     try { w = newWorker('hot-glue-settle'); } catch { runs.delete(what.key); liveBroken = true; for (const fn of listeners) fn(); return; }
     me.w = w;
     w.onmessage = (e: MessageEvent<{ id: number; shape?: StrokeShape; pressed?: PressedGroup; error?: string; t?: number }>) => {
       if (e.data.id !== me.id || e.data.t !== undefined) return;
-      if (mine() && (e.data.shape || e.data.pressed)) keptPut(what.key, e.data.pressed ? { pressed: e.data.pressed } : { shape: e.data.shape });
+      if (mine() && mark && (e.data.shape || e.data.pressed)) keptPut(mark,e.data.pressed ? { pressed: e.data.pressed } : { shape: e.data.shape });
       done(e.data.shape, e.data.pressed);
     };
     w.onerror = () => done();
     w.postMessage(best ? { id: me.id, job: best.job, slow: true } : { id: me.id, press: press!.job });
   };
-  // (made before on this computer: taken as it was, kept.ts)
+  // (made before on this computer: taken as it was, kept.ts; found by all the worker would be given)
   if (!keeps()) work();
-  else void keptGet(what.key).then((hit) => {
+  else void markOf(best ? best.job : press!.job).then((m) => keptGet((mark = m))).catch(() => undefined).then((hit) => {
     if (!mine()) return;
     if (hit) done(hit.shape, hit.pressed); else work();
   });
