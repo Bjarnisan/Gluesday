@@ -185,14 +185,18 @@ vec4 gsFlake(vec2 p) {
 float gsKept(vec2 p, float own) {
   vec2 q = p * ${(GG.flakeMm / GG.clumpMm).toFixed(4)}, c = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f);
   float n = mix(mix(gsHash(c + 5.3).x, gsHash(c + vec2(1.0, 0.0) + 5.3).x, f.x), mix(gsHash(c + vec2(0.0, 1.0) + 5.3).x, gsHash(c + 1.0 + 5.3).x, f.x), f.y);
-  return step(fract(own * 17.31 + 0.5), ${GG.few} * clamp(4.0 * n - 1.0, 0.0, 2.5));
+  return step(fract(own * 17.31 + 0.5), ${GG.few * GG.solidFew} * clamp(3.0 * n - 0.5, 0.0, 2.0) * (0.9 + 0.4 * gsRamp(0.1, 0.5, length(vUp.xy))));
 }` : ''}`)
       .replace('#include <color_fragment>', /* glsl */ `
 // (seen from above a flank is short: the flakes run on down it)
 vec2 gsAt = (vAt.xy - gsBody.xy - 0.2 * vUp.xy * vAt.z) / ${GG.flakeMm} + 2048.0 + gsBody.w;
 vec4 gsF = gsFlake(gsAt);
 float gsMirror = 1.0 - gsRamp(0.12, 0.27, gsF.w);${m.sparse ? `
-gsMirror *= gsKept(gsAt, gsF.z);` : ''}
+gsMirror *= gsKept(gsAt, gsF.z);
+// about half lie flat enough to give a broad soft light: bright, not dirt
+float gsFlat = step(fract(gsF.z * 5.7), 0.5) * gsMirror;
+// the gel itself: nearly colourless, only the hue of the colour
+vec3 gsHue = diffuseColor.rgb / max(max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), 1e-3);` : ''}
 float gsDense = 0.45 + 0.55 * vGlue.z;
 gsShine = gsMirror * gsDense;
 gsPale = mix(diffuseColor.rgb, vec3(1.0), 0.45);
@@ -201,7 +205,9 @@ diffuseColor.rgb *= mix(${m.sparse ? '1.0' : GG.between}, 1.0, gsMirror);
 ${m.sparse ? '// (gel 2: the clear gel itself is not darkened: on white card that was a grey line)\ndiffuseColor.rgb *= mix(1.0, mix(0.3, 0.85, gsRamp(-0.55, 0.15, dot(normalize(vUp).xy, normalize(gdKey.xy + vec2(1e-5))))), gsMirror);' : 'diffuseColor.rgb *= mix(0.3, 0.85, gsRamp(-0.55, 0.15, dot(normalize(vUp).xy, normalize(gdKey.xy + vec2(1e-5)))));'}
 diffuseColor.a *= gsRamp(0.0, 0.1, vGlue.y) * mix(${m.sparse ? GG.gelCover : GG.cover[1]}, ${GG.cover[0]} * gsDense, gsMirror);${m.sparse ? `
 // gel 2: where no flake is, the gel is clear: no metal in it
-metalnessFactor0 = ${GG.metal} * gsMirror;` : ''}${m.wet && !m.clear ? `
+metalnessFactor0 = ${GG.metal} * gsMirror * (1.0 - 0.65 * gsFlat);
+diffuseColor.rgb = mix(gsHue * 0.85, mix(diffuseColor.rgb, vec3(0.9), 0.25 * gsFlat), gsMirror);
+diffuseColor.a = max(diffuseColor.a, (1.0 - gsMirror) * 0.14 * (1.0 - min(gsHue.r, min(gsHue.g, gsHue.b))) * gsRamp(0.0, 0.1, vGlue.y));` : ''}${m.wet && !m.clear ? `
 // still wet: seen through milk
 diffuseColor.rgb = mix(diffuseColor.rgb, ${vec(GG.milk)}, ${GG.milkShare});
 diffuseColor.a = gsRamp(0.0, 0.1, vGlue.y) * opacity;
@@ -286,7 +292,7 @@ void main() {
 ${TOOLS}
 void main() {
   float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))) + 0.61803399 * gdPass);
-  float dense = ${m.sparse ? '0.25 * gsRamp(0.0, 0.1, vGlue.x)' : DENSE[m.look]};${m.shade ? `
+  float dense = ${m.sparse ? '0.1 * gsRamp(0.0, 0.1, vGlue.x)' : DENSE[m.look]};${m.shade ? `
   if (gl_FrontFacing && vDown < 0.5) dense = 0.0;
   if (vDown < 0.5) dense = max(dense, ${GLUE_SHADE.share} * gsRamp(${GLUE_SHADE.fromMm}, ${GLUE_SHADE.toMm.toFixed(2)}, vGlue.x) * gsRamp(${GLUE_SHADE.awayFrom}, ${GLUE_SHADE.awayTo}, vAway));` : ''}
   if (n >= dense * gsBody.z) discard;

@@ -60,14 +60,18 @@ export const GLITTER_GLUE = {
   wetMetal: 0.35,
   /**
    * New glitter glue (GlueLayer.laid.gel 2), all views: the share of the flakes of gel 1 that are in it, unevenly. The share at a place
-   * is few * clamp(4 n - 1, 0, 2.5), n a smooth noise 0..1 of patches clumpMm wide (mean about 1): bare stretches and small clusters.
+   * is few * clamp(3 n - 0.5, 0, 2), n a smooth noise 0..1 of patches clumpMm wide (mean about 1): thin stretches and soft clusters, a little more on the flanks.
    */
-  few: 0.35,
+  few: 0.7,
   clumpMm: 1.6,
   /** ... and the gel where no flake is, then: how much of what is below it hides, how much it tints what shows through, how sharp its shine is. */
-  gelCover: 0.07,
+  gelCover: 0.04,
   gelTint: 0.3,
+  /** ... how much of a coloured glitter's hue the clear gel has. */
+  gelHue: 0.3,
   gelRough: 0.2,
   /** A photo's flakes lie in three layers, each as large as the others' one: with this share of few it is as full as the other views. */
-  photoFew: 0.7,
+  photoFew: 0.48,
+  /** ... and 3D paper and Ray traced, which show more of each flake than Standard does, with this share of few. */
+  solidFew: 0.85,
 } as const;

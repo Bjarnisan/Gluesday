@@ -306,7 +306,7 @@ vec3 flakeColor(vec3 base, vec3 nf, vec3 V, float hz, out float glint) {
 // Gel 2: how many of the flakes are at a place, against all of gel 1. Unevenly: bare stretches and small clusters
 // (three/render/markLook.ts GLITTER_GLUE.few).
 float flakesAt(vec2 pmm) {
-  return u_few > 0.0 ? u_few * clamp(4.0 * vn(pmm * ${(1 / GG.clumpMm).toFixed(4)} + 5.3) - 1.0, 0.0, 2.5) : 1.0;
+  return u_few > 0.0 ? u_few * clamp(3.0 * vn(pmm * ${(1 / GG.clumpMm).toFixed(4)} + 5.3) - 0.5, 0.0, 2.0) : 1.0;
 }
 vec4 glitterFlakes(vec2 pmm, float dens, float tpmm, vec3 V, vec3 N) {
   if (dens < 0.004) return vec4(0.0);
@@ -334,7 +334,7 @@ vec4 glitterFlakes(vec2 pmm, float dens, float tpmm, vec3 V, vec3 N) {
     if (u_few > 0.0) {
       // gel 2: as much of the gel is covered as by the flakes of the near branch below (about half of dens), and by whole
       // pixels where a flake is as large as one, so that they stay sparks in clear gel and do not turn into an even tint
-      float share = 0.45 * clamp(dens, 0.0, 1.0) * flakesAt(pmm);
+      float share = 0.45 * clamp(dens, 0.0, 1.0) * flakesAt(pmm) * (0.9 + 0.4 * ss(0.1, 0.5, 1.0 - N.z));
       float one = clamp(cs * cs * tpmm * tpmm * 0.5, max(share, 0.5), 1.0);
       cover = one * step(h.w * one, share);
     }
@@ -347,7 +347,7 @@ vec4 glitterFlakes(vec2 pmm, float dens, float tpmm, vec3 V, vec3 N) {
     for (int i = -1; i <= 1; i++) {
       vec2 cell = ci + vec2(float(i), float(j));
       vec4 h = h42(cell + 31.7);
-      if (h.x > dens * 0.9 * flakesAt((cell + 0.5) * cs)) continue;
+      if (h.x > dens * 0.9 * flakesAt((cell + 0.5) * cs) * (0.9 + 0.4 * ss(0.1, 0.5, 1.0 - N.z))) continue;
       vec2 c = (cell + 0.2 + 0.6 * h.yz) * cs;
       vec2 d = pmm - c;
       float a = h.w * 6.2831;
@@ -361,6 +361,8 @@ vec4 glitterFlakes(vec2 pmm, float dens, float tpmm, vec3 V, vec3 N) {
       vec3 nf = normalize(N + T1 * tilt.x + T2 * tilt.y);
       float gl;
       vec3 c3 = flakeColor(base, nf, V, h2.z, gl);
+      // gel 2: flakes lie at every depth and angle, and about half lie flat enough to give a broad soft light: bright, not dirt
+      if (u_few > 0.0 && h2.w < 0.5) c3 += mix(base, vec3(1.0), 0.4) * diffuseL(N) * (0.2 + 0.7 * h2.w);
       acc = acc * (1.0 - cov) + vec4(c3 * cov, cov);
     }
   return acc;
@@ -483,11 +485,15 @@ void main() {
   col = mix(col, toLin(vec3(0.86, 0.86, 0.83)) * diffuseL(N), haze);
 #endif
 #if GT == 5
-  col *= mix(vec3(1.0), mix(vec3(1.0), toLin(u_glitter), 0.5), bc * 0.7);
+  if (u_few > 0.0) {
+    // gel 2: almost colourless (only the colour's hue, not its greyness), and what it lies on is hardly deepened
+    vec3 hue = toLin(u_glitter); hue /= max(max(hue.r, max(hue.g, hue.b)), 1e-3);
+    col = mix(C, Cr, 0.8) * (1.0 - 0.035 * bc) * mix(vec3(1.0), hue, bc * ${GG.gelHue});
+  } else col *= mix(vec3(1.0), mix(vec3(1.0), toLin(u_glitter), 0.5), bc * 0.7);
 #endif
   // steep bead flanks: darker refraction rim; a bright caustic on the side away from the lamp
   float steep = ss(0.08, 0.55, 1.0 - nt.z);
-  col *= mix(1.0, 0.55, steep * bc);
+  col *= mix(1.0, u_few > 0.0 ? 0.86 : 0.55, steep * bc);
   float caus = bc * ss(0.05, 0.6, dot(-nt.xy / max(length(nt.xy), 1e-4), ldir)) * ss(0.02, 0.3, 1.0 - nt.z);
   col += Cr * caus * 0.5 * u_int;
 #if GT == 5
