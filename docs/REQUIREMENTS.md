@@ -12454,3 +12454,10 @@ Carried by: UI-124.
 
 - `app/tests/perf/actions.mjs`: about twenty actions on an ordinary and a crowded card, time to first change, time until right, longest stop of the page.
 - Weak: one run on a busy computer swings by up to 2 times; use `--reps`.
+
+**NFR-175 - A crowded card is workable within about 3 s of opening, and nothing jumps** - *Partly met* (owner: "It needs to be smooth and quick to work on the card") - stated
+The card shows whole with quick looks first, answers to clicks and drags, and the final finish comes afterwards with the same outline.
+Measured on the busy card with nothing kept (docs/SPEED_CPU.md, "Opening a crowded card"): first picture 0.85 s with the true
+crumpled outline, a click selects at 1.8 to 1.9 s, a drag is seen at 3.1 to 3.2 s, longest page stretch after the first picture
+0.16 s (was 2.6 to 3.0 s), finished picture byte-equal to before. Not met: 0.1 s as the longest stretch, and 3 s for the drag.
+Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
