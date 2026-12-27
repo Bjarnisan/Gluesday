@@ -389,6 +389,8 @@ the relatives in the same round.
 - **A page that stands still for seconds is most often preparing a shader at the moment it is first needed.** Two stops of 3 to 8 seconds had that cause (3D paper opening, glue on a crowded card). Prepare it beside the page as soon as the card shows that it will be needed. And look at a strip of pictures of the opening as well as the timings: a crumpled card that came up flat and changed shape after two seconds showed in no number (27 Dec).
 - **When everything is slow by the same factor, look at how the program is run, not at the program** (27 Dec, reported from the ARM computer). Each job in the helper took about five times as long as alone: Windows saves power on programs without a window. No model was at fault.
 - **A thing tried and left can be right later** (27 Dec). An even white border round a cut-out looked like a sticker the day before; with a hand's uneven cut and each piece a little out of place it is what says "cut out and glued on". Write down why something was left, not only that it was.
+- **Time it where it runs, not beside it.** On the ARM computer a fill took 1.5 s in a test and 8 s in the program: Windows slows a program that has no window. Every test had been started from a window. A number for the owner's computer is one taken from a real start by double click.
+- **A bar that goes by the clock must learn the clock of the computer it is on.** Times written down on a fast computer made it stand at 95 % for minutes on a slow one.
 
 ### 5.3 From a note to a fix
 
