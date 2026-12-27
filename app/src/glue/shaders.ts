@@ -536,7 +536,7 @@ void main() {
     // gel 2: below about a pixel and a half a flake, the flakes of one place stand for all that a pixel holds
     float fine = 1.5 / ${GG.flakeMm.toFixed(3)};
     bool small = tpmm < fine;
-    gf = suspended(small ? floor(pmm * fine) / fine + 0.5 / fine : pmm, h0, max(tpmm, fine), V, N) * ss(0.0, 0.06, bead);
+    gf = suspended(small ? floor(pmm * fine) / fine + 0.5 / fine : pmm, h0, max(tpmm, fine), V, N) * ss(0.02, 0.14, bead);
   } else gf = glitterFlakes(pmm, m.a, tpmm, V, N);
   col = col * (1.0 - gf.a) + gf.rgb;
 #endif

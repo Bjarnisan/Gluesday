@@ -60,9 +60,9 @@ export const GLITTER_GLUE = {
   wetMetal: 0.35,
   /**
    * New glitter glue (GlueLayer.laid.gel 2), all views: flakes suspended at three depths, strewn evenly at random (glitterStrew.ts).
-   * few: the share of the grid places of one layer that have one. With 0.31 about 40 % of a line has a flake in sight.
+   * few: the share of the grid places of one layer that have one. With 0.24 about a third of a line has a flake in sight.
    */
-  few: 0.31,
+  few: 0.24,
   /** ... and the gel where no flake is, then: how much of what is below it hides, how much it tints what shows through, how sharp its shine is. */
   gelCover: 0.04,
   gelTint: 0.3,

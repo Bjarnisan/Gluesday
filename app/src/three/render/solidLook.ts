@@ -259,6 +259,8 @@ vec3 gsHue = diffuseColor.rgb / max(max(diffuseColor.r, max(diffuseColor.g, diff
 float gsHit = 0.0, gsDim = 0.0, gsTint = 0.0, gsFlat = 0.0; vec2 gsTilt = vec2(0.0);
 ${[0, 1, 2].map(layer).join('\n')}
 if (gsHit > 0.0) { gsDim /= gsHit; gsTint /= gsHit; gsFlat /= gsHit; gsTilt /= gsHit; }
+// no flake at the very foot or on an upright side: none sticks out of the glue
+gsHit *= gsRamp(0.03, 0.2, vGlue.y) * (1.0 - gsRamp(0.7, 0.93, length(normalize(vUp).xy)));
 float gsDense = 0.45 + 0.55 * vGlue.z;
 gsShine = gsHit * gsDim * gsDense;
 gsPale = mix(diffuseColor.rgb, vec3(1.0), 0.45);
