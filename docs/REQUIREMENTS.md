@@ -7345,7 +7345,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Moving, nudging, rotating, restacking over an overlap, changing the glue and removing a stuck piece peel it; scaling, flipping, re-cutting and changing paper, shape or lettering replace it (peel the old piece, stick a new one); name, lock, visibility, opacity, height, glue pressure, style and maker changes are free.
 - Source: Deduced from mark design §2.1 classification: Serves U016 ('taking off and moving something leaves marks') and the contact design's note that resizing a glued piece is a new print and cut.
 - Check: U3 classification tests (flip → replace, pressure free, evenness → reglue, maker free).
-- Evidence: 27 Dec: moving, turning, flipping and removing a glued piece leave marks (`app/src/state/peel.ts`). Missing: the split between peeling and replacing; a change of glue, paper, cut or shape leaves nothing (only leaving "Stitched on" leaves holes); and a resize DRAGGED past the free band (corner handle or Size slider) leaves nothing either, because the marks are only looked for on the first tick of a drag (checked in a throwaway test: ten steps to 150 %, no mark).
+- Evidence: 27 Dec: moving, turning, flipping and removing a glued piece leave marks (`app/src/state/peel.ts`). Missing: the split between peeling and replacing; a change of glue, paper, cut or shape leaves nothing (only leaving "Stitched on" leaves holes). A resize dragged past the free band (corner handle, side handle or Size slider) now leaves its mark like a move: one for the whole drag, where the piece lay when it was taken up, in the same undo step; dragged back inside the band it leaves none (`state/peel.ts`; `state/__tests__/peelResize.test.ts`). Before, the marks were only looked for on the first tick of a drag, so such a resize left nothing. Cards saved earlier keep their look: only new edits make marks.
 - Note: Resizing inside the 13 % band is free, not a replace (CUT-082).
 
 **DOC-095 · Stuck pieces need a firmer drag** — *Met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
@@ -7368,7 +7368,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Before a risky move of a glued piece, a tug badge reads 'Peels off · may tear' from 30 % predicted tear-through.
 - Source: Deduced from build order: build_plan D1; build order: wave-1 M1 brief amendment 1: Since the action is never refused, the user needs a warning before it tears.
 - Check: Hover/drag a glued piece with predicted tear-through 30-60 %: badge text shown; below 30 %: no badge.
-- Evidence: 27 Dec: a small sign by the piece on hover (a picked piece), at the press, while dragging or turning, and at the first arrow press: "Lifts off clean", "Leaves a mark" or "Will tear the paper" (these words instead of "Peels off · may tear"). It is read from the very code that makes the marks, so it cannot disagree with what then happens (`app/src/state/moveCost.ts`, `ui/viewport/MoveSign.tsx`; `moveCost.test.ts` checks seven glues by four hands). Not in Dry fit, not for loose or taped pieces. The Layers list's older "may tear" badge is unchanged.
+- Evidence: 27 Dec: a small sign by the piece on hover (a picked piece), at the press, while dragging or turning, and at the first arrow press: "Lifts off clean", "Leaves a mark" or "Will tear the paper" (these words instead of "Peels off · may tear"). It is read from the very code that makes the marks, so it cannot disagree with what then happens (`app/src/state/moveCost.ts`, `ui/viewport/MoveSign.tsx`; `moveCost.test.ts` checks seven glues by four hands). Over a resize handle and the Size slider it first says what a big resize would do ("A big resize leaves a mark"), and past the free band the plain words (`ui/panels/CostZone.tsx`). Not in Dry fit, not for loose or taped pieces. The Layers list's older "may tear" badge is unchanged.
 - Note: LIMITS.badgeTearThrough is UI-only.
 
 **DOC-099 · One-time first-tear note** — *Met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
@@ -7383,7 +7383,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - While a stuck piece is selected, panel sections whose edits would peel it (glue, cut, paper, size) show a 'Peels off' badge with an explanatory tooltip.
 - Source: Deduced from mark design §2.10; mark design §5.2: Serves U016 transparency.
 - Check: Screenshot in each UI theme.
-- Evidence: 27 Dec: the Position section of a stuck piece says "Moving or turning it peels it off" (`ui/panels/PropertiesPanel.tsx`; headless at 1280 and 390, Simple and All). No sign on glue, cut, paper or size: in the program those changes do not peel (see DOC-094).
+- Evidence: 27 Dec: the Position section of a stuck piece says "Moving, turning or a big resize peels it off" (`ui/panels/PropertiesPanel.tsx`; headless at 1280 and 390, Simple and All). No sign on glue, cut or paper: in the program those changes do not peel (see DOC-094).
 
 **DOC-101 · Peel marks panel section** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
@@ -7404,7 +7404,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - The status line after a peel is truthful and outcome-aware (what happened, the glue state, and what undo does in this mode), and a first-time note, an 'In your hand' chip with 'Stick down', a wet-glue droplet badge and a 'Peeled from here' callout for the first 3 peels explain the mode.
 - Source: Deduced from mark design §5.1-§5.3: Serves U016 for non-technical users.
 - Check: UI screenshots; status text matches predictOutcomes.
-- Evidence: 27 Dec: after a move the status line says what happened ("The card tore where it lay. Undo puts it back.", "It left a mark ...", "It lifted off clean."). Missing: the glue state in that line, the "In your hand" chip, the wet-glue badge, the "Peeled from here" callout. A window 390 px wide shows no status line text.
+- Evidence: 27 Dec: after a move the status line says what happened ("The card tore where it lay. Undo puts it back.", "It left a mark ...", "It lifted off clean."), after a resize past the free band too. In a window under 820 px the status message has a line of its own (before, at 390 px, no status text showed). Missing: the glue state in that line, the "In your hand" chip, the wet-glue badge, the "Peeled from here" callout.
 
 **DOC-104 · Hardcore history mode** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · user
 
@@ -9393,6 +9393,13 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: the owner, 26 Dec, on the hands films: "The thumb needs to be under the hand. It looks weird with the thumb resting on top".
 - Check: pictures of every hold with the switch on, right and left hand, Weekend crafter and Daycare; `src/hands/__tests__/hands.test.ts` says for each pose which part lies over and which under.
 - Evidence: `hands/shape.ts`, `fold.ts` (the crumple film), `tools.ts` (what lies over a tool). Nothing about hands is saved in a card.
+
+**UI-133 · A narrow window still shows the card** — *Met* (owner: team/next-narrow) · deduced
+
+- Where the card would get less than about half the window (under 820 px wide) the side panel folds away; a paper tab over the card opens it and closes it again. Open, it lies under the card in an upright window and beside it in a wider-than-high one, and the card is fitted into what is left, so what a slider does is seen. Tool strip, top line and status line do not run over each other. Windows 1000 px and wider look as before.
+- Source: Deduced: the card area measured 0 px wide at 390 px and 358 px at 768 px (27 Dec).
+- Check: pictures at 390 x 844, 640 x 800, 768 x 1024, 960 x 700 with mouse, touch and keyboard; 1280 x 800 compared pixel by pixel.
+- Evidence: 27 Dec: `ui/panels/PanelFold.tsx`, the last block of `ui/app.css`; headless with the pictures looked at. Esc inside the panel closes it; another panel tab asked for by the program opens it; closing puts the view back. While it is open in an upright window, New paper, the zoom buttons, the page strip and the status chips wait. Not tried on a real phone. In a window about 480 px high the tool strip runs off the bottom, as a wide window that low already does.
 
 ### Superseded in UI
 
@@ -12334,6 +12341,7 @@ Carried by: UI-124.
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.
 - Weak: opening still takes about 20 s, and dragging a piece shows about 3 frames a second.
 - Test: `build/__tests__/sameBits.test.ts`.
+
 **TAP-001 · In a photo, clear tape is found by its edge, not by a veil** - *Partly* · deduced
 
 - Photos only, so saved cards get it too (same shape, place and colour). The tape takes less blue and darkens the paper less, its milk is under half of what it was, its painted wrinkles lean less, it is less even (so it shines in patches) and it has a thin uneven edge line, also over a picture.
@@ -12351,3 +12359,41 @@ Carried by: UI-124.
 - Its threads wander about 0.3 mm and its shine and tone come and go in broad soft patches; the outline does not move.
 - Weak: under the lamp it is still dull and regular compared with a real roll; only one or two real photos to go by.
 - Test: `raytrace/shape/__tests__/tapeReal.test.ts`.
+## Rows from team/next-ray-speed, 27 Dec (numbers to be given)
+
+**NFR-163 · The Ray traced view is quicker with the very same picture** — *Met* on the development PC, not measured on the ARM computer · user
+
+- A search tree with four children a node, stored in half the memory a ray used to fetch, that passes by all paper looking away from the ray at once; and chance numbers in five steps instead of up to 32. Nothing is left out: same samples, same bounces, same size.
+- Source: "Can you also work on ray tracing speed for the ARM version?"; nothing is given up in the picture for speed.
+- Check: old and new in turns on kept scenes, the graphics card to itself, medians of 5: 24 to 33 % less time for a white card, the example and a card full of glue and glitter, flat and tilted. Photos: no change on the development PC (white card and example within 1.3 %, median of 5).
+- Evidence: every number of the picture is the same for the white card and the example, live and as photos. On the card with glue and glitter 18 numbers of 2 million differ (live, flat): the old search now and then missed a face, because its boxes had no room for rounding. With its boxes 0.001 mm wider the two agree to 5e-7 (white paper is about 1), and that card's photos by day and by lamp to 3e-8. `raytrace/__tests__/wide.test.ts` holds the tree against testing every face.
+
+**NFR-164 · A ray's search always ends** — *Met* · deduced
+
+- A place in the tree with no child cannot be entered, and never leads back up. Otherwise one ray through one exact point could keep the graphics card busy for ever, and Windows would restart its driver.
+- Source: found in our own first version of NFR-163 while testing.
+- Check and evidence: `raytrace/__tests__/wide.test.ts`, "never leads back up".
+
+**NFR-165 · A speed test the owner can run on any computer** — *Met* (not yet run on the ARM computer) · user
+
+- Help, "Ray tracing speed test" (or `?raytest=1`): three cards in the live view and two as photos, the old way and the new in turns, one line a card in plain words and one short text to copy: graphics chip, what it offers, browser, speeds. Nothing is sent, and nothing about the person or their cards is in it. About three minutes.
+- Source: the ARM computer cannot be reached from the development PC.
+- Check: run headless in the built app. Evidence: `raytest/__tests__/words.test.ts`.
+
+**NFR-166 · A photo taken twice is the same photo** — *Met* · deduced
+
+- What each dot adds up does not depend on how fast the computer happens to be.
+- Evidence: `raytrace/photo/__tests__/repeatable.test.ts` (a fast, a slow and a busy computer).
+
+**NFR-167 · Photos with the walks inside the paper made ahead** — *Built, switched off* (needs a yes: other grains of noise) · deduced
+
+- Light's way inside the paper is drawn from walks made beforehand by a small program (`raytrace/walks.ts`) instead of walked by each dot. The picture aimed at is the same and so is the amount of noise, but the grains are others, so a photo is no longer the same bytes as one taken before.
+- Check: 28 to 32 % less time a photo (white card, example; medians of 5). Error against a picture of many samples at 16, 64 and 256 samples: the same within 0.2 %. Average colour, example card, 4096 samples: today's way with two seeds differs from itself by 0.106 % in blue, and by just as much (to 0.002 %) when the second is made ahead. So that is the seed, not the walks. White card over 12 seeds: within 0.02 %, which is chance.
+- To switch on: `way` in `RayTracer.create` (`'ahead'` for photos).
+- Evidence: `raytrace/__tests__/walks.test.ts`.
+
+**NFR-168 · Many pieces on long lines of hot glue do not freeze the card** - *Partly* · stated ("It needs to be smooth and quick to work on the card")
+
+- Measured on the ARM computer, 27 Dec (69 layers, six lines of hot glue over the whole card): dragging one piece kept the page busy for four minutes, about three quarters of it on how far each spot of the glue is from each piece, over the whole card, while only 5 mm around the piece counts.
+- Now only that part is looked at. 66 pieces on a card full of glue: 2045 ms before, 167 ms now, the same bits (`glue/__tests__/hotPress.test.ts`, against the old way).
+- Left: the time for the whole drag on that card, once it is measured there again; the glue is not worked out during a drag at all in `team/next-busy-card`.

@@ -451,6 +451,11 @@ export async function sendReport() {
   });
 }
 
+/** The speed test (raytest/), a page of its own. */
+export function rayTest() {
+  window.open('?raytest=1', '_blank', 'noopener');
+}
+
 /** Help → Open log folder: the backend opens the folder with the log files (Windows). */
 export async function openLogFolder() {
   await run(null, 'Open log folder', async () => {

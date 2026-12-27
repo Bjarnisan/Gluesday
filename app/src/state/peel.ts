@@ -3,8 +3,9 @@
  * removes a GLUED piece, the card keeps the marks it left (model/peelMarks.ts). Loose pieces change nothing.
  *
  * Does not import the store (the store calls it from updateProject, after the edit, on plain objects): the marks join the
- * very same project update, so the move and its marks are ONE undo step. A run of coalesced edits (a drag) leaves its marks
- * on the first tick only, at the place the piece started from.
+ * very same project update, so the move and its marks are ONE undo step. A run of coalesced edits (a drag, a slider pulled
+ * along) is judged as a whole, from the card as the run found it: each piece gets its marks once, where it lay at the start,
+ * as soon as the run has lifted it. A resize that comes back inside the free band before the run ends takes them back.
  */
 import { handSkill } from '../model/tasks';
 import { isBehind, isWindow } from '../model/candle';
@@ -12,7 +13,7 @@ import { getPaperType } from '../model/papers';
 import { resolveLook } from '../model/look';
 import { beneathMarks, capPeels, liftedBy, peelMarksFor, pieceFootprint, tornMark } from '../model/peelMarks';
 import { isSewnThing, sewnThingMarks } from '../craftbox/sewn';
-import type { PeelMark, Project } from '../model/types';
+import type { ID, Layer, PeelMark, Project } from '../model/types';
 import { slid } from '../mech/tag';
 import { isCut } from '../fx/intent';
 import { tearOf } from '../fx/tear';
@@ -35,7 +36,8 @@ function lockForKeeps(prev: Project, next: Project): Project {
     if (!l || l === n || (l.kind !== 'image' && l.kind !== 'text' && l.kind !== 'shape' && !isSewnThing(l))) return n;
     if (!liftedBy(l, after.get(l.id)) || (l.kind !== 'craft' && resolveLook(prev, l).glue.type === 'none') || slid(l, n)) return n;
     refused = true;
-    const back = { ...n, transform: l.transform };
+    const back = { ...n, transform: l.transform, ...(l.cutScale === undefined ? {} : { cutScale: l.cutScale }) };
+    if (l.cutScale === undefined) delete back.cutScale;
     // nothing else changed: the very layer the card had (so a refused move is a true no-op the store can skip)
     const same = (Object.keys(back) as (keyof typeof back)[]).every((k) => back[k] === (l as typeof back)[k]) && Object.keys(l).length === Object.keys(back).length;
     return same ? l : back;
@@ -50,8 +52,11 @@ function lockForKeeps(prev: Project, next: Project): Project {
 const ageOf = (l: { gluedAt?: number }, now: number): number | undefined =>
   typeof l.gluedAt === 'number' && Number.isFinite(l.gluedAt) ? Math.max(0, (now - l.gluedAt) / 1000) : undefined;
 
-/** The marks the edit prev -> next leaves (no list when none). */
-export function peelsOfEdit(prev: Project, next: Project, continuing = false, now: number = Date.now()): PeelMark[] {
+/**
+ * The marks the edit prev -> next leaves (no list when none). `done`: pieces to pass over; `onPiece` hears which marks each
+ * lifted piece left (those on the piece beneath it among them).
+ */
+export function peelsOfEdit(prev: Project, next: Project, continuing = false, now: number = Date.now(), done?: ReadonlyMap<ID, unknown>, onPiece?: (id: ID, marks: PeelMark[]) => void): PeelMark[] {
   if (continuing || prev.layers === next.layers) return [];
   // Dry fit (DOC-084): every piece behaves as loose, so a move never leaves a mark (nothing is deleted; the data is just not made)
   if (storedMode(prev) === 'dry-fit') return [];
@@ -59,10 +64,12 @@ export function peelsOfEdit(prev: Project, next: Project, continuing = false, no
   const out: PeelMark[] = [];
   for (const l of prev.layers) {
     const n = after.get(l.id);
-    if (n === l) continue;
+    if (n === l || done?.has(l.id)) continue;
+    const from = out.length;
     // thread sewn into the card (a line, a word, a button): cut to move it, and the holes stay
     if (isSewnThing(l)) {
       if (liftedBy(l, n)) out.push(...sewnThingMarks(prev, l, (prev.peels?.length ?? 0) + out.length));
+      if (out.length > from) onPiece?.(l.id, out.slice(from));
       continue;
     }
     if (l.kind !== 'image' && l.kind !== 'text' && l.kind !== 'shape') continue;
@@ -95,8 +102,38 @@ export function peelsOfEdit(prev: Project, next: Project, continuing = false, no
       out.push(...hit);
       break;
     }
+    if (out.length > from) onPiece?.(l.id, out.slice(from));
   }
   return out;
+}
+
+/** The run of edits that makes one undo step: the card it started from, and the marks it has left so far, piece by piece. */
+let run: { start: Project; made: Map<ID, { marks: PeelMark[]; bySize: boolean }> } | null = null;
+
+const sameSize = (a: Layer, b: Layer): boolean => a.transform.scale === b.transform.scale && (a.transform.aspect ?? 1) === (b.transform.aspect ?? 1);
+
+/** What this tick adds to the pieces' peel marks, and what it takes back. */
+function marksOfRun(prev: Project, next: Project, continuing: boolean): { add: PeelMark[]; gone: ReadonlySet<PeelMark> } {
+  if (!continuing || !run || run.start.id !== next.id) run = { start: prev, made: new Map() };
+  const { start, made } = run;
+  const gone = new Set<PeelMark>();
+  const after = new Map(next.layers.map((l) => [l.id, l] as const));
+  if (made.size) {
+    for (const l of start.layers) {
+      const m = made.get(l.id), n = after.get(l.id);
+      if (!m) continue;
+      if (m.bySize && n && !liftedBy(l, n)) {
+        // back inside the free band: nothing was cut again, so nothing came off
+        m.marks.forEach((x) => gone.add(x));
+        made.delete(l.id);
+      } else if (!n || sameSize(l, n)) m.bySize = false;
+    }
+  }
+  const add = peelsOfEdit(start, next, false, Date.now(), made, (id, marks) => {
+    const l = start.layers.find((x) => x.id === id)!, n = after.get(id);
+    made.set(id, { marks, bySize: !!n && !sameSize(l, n) });
+  });
+  return { add, gone };
 }
 
 /** A piece whose thread was cut for good keeps its needle holes (not in a dry fit, which leaves no trace). */
@@ -120,8 +157,13 @@ export function withPeels(prev: Project, next: Project, continuing = false): Pro
   next = lockForKeeps(prev, next);
   next = layTape(prev, next);
   recordLooseMoves(prev, next, continuing); // loose pieces' moves, for 'as if glued all along' (state/moveRecorder.ts)
-  const add = [...peelsOfEdit(prev, next, continuing), ...tapeMarksOfEdit(prev, next, continuing)];
+  const own = marksOfRun(prev, next, continuing);
+  const add = [...own.add, ...tapeMarksOfEdit(prev, next, continuing)];
   next = keepHoles(prev, next);
-  if (!add.length) return next;
-  return { ...next, peels: capPeels([...(next.peels ?? []), ...add]) };
+  if (!add.length && !own.gone.size) return next;
+  const peels = capPeels([...(next.peels ?? []).filter((m) => !own.gone.has(m)), ...add]);
+  if (peels.length) return { ...next, peels };
+  const bare = { ...next };
+  delete bare.peels;
+  return bare;
 }
