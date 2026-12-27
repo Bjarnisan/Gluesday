@@ -37,6 +37,7 @@ import { applySticker } from './stickerSource';
 import { craftSpec } from '../craftbox/model';
 import { buildCraft, CRAFT_PREVIEW_FACTOR, mendFactor, POST_FACTOR } from '../craftbox/build';
 import { BuildCancelledError, buildPieces, yieldToMain, type BuildPiecesStats } from './pieceJobs';
+import { PastBuilds } from './pastBuilds';
 import { getPiecePool, registerImageBlob } from './worker/pool';
 import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
 
@@ -190,6 +191,8 @@ export interface BuilderOptions {
   rapidMs?: number;
   idleMs?: number;
   previewMinMs?: number;
+  /** Bytes of earlier builds to keep for undo and redo (default 0: none; see keepPast). */
+  pastBytes?: number;
 }
 
 const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -208,6 +211,7 @@ function chain(from: Want, into: Want): void {
 
 export class LayerBuilder {
   private done = new Map<string, Done>();
+  private past: PastBuilds;
   private states = new Map<string, LayerState>();
   private listeners = new Set<Listener>();
   private statusListeners = new Set<(s: BuilderStatus) => void>();
@@ -234,6 +238,31 @@ export class LayerBuilder {
     this.rapidMs = opts.rapidMs ?? RAPID_MS;
     this.idleMs = opts.idleMs ?? IDLE_MS;
     this.previewMinMs = opts.previewMinMs ?? PREVIEW_MIN_MS;
+    this.past = new PastBuilds(opts.pastBytes ?? 0);
+  }
+
+  /** Keeps up to this many bytes of earlier builds (pastBuilds.ts). The card on screen does; one-off engines do not. */
+  keepPast(bytes: number): void {
+    this.past = new PastBuilds(bytes);
+  }
+
+  /** An earlier build that no longer is the layer's current one. */
+  private retire(id: string, d: Done | undefined): void {
+    if (d && !d.preview) this.past.put(id, d.key, d.built);
+  }
+
+  /** Puts an earlier build of exactly this state back as the layer's current one. */
+  private recall(id: string, key: string): void {
+    const d = this.done.get(id);
+    if (d && d.key === key && !d.preview) return;
+    const built = this.past.take(id, key);
+    if (!built) return;
+    this.retire(id, d);
+    this.done.set(id, { key, built, gen: ++this.generation, preview: false });
+    // (as after a build: the listeners hear it later, not inside the caller's ensure)
+    queueMicrotask(() => {
+      if (this.done.get(id)?.built === built) this.listeners.forEach((f) => f(id, built));
+    });
   }
 
   /**
@@ -317,6 +346,7 @@ export class LayerBuilder {
         st.side = null;
       }
     }
+    this.recall(layer.id, key);
     const d = this.done.get(layer.id);
     if (d && d.key === key && !d.preview) {
       // already built (e.g. undo back to it): anything queued for another state is obsolete
@@ -357,7 +387,11 @@ export class LayerBuilder {
 
   /** Drop cache entries (and cancel builds) of layers that no longer exist. */
   prune(layerIds: Set<string>): void {
-    for (const id of [...this.done.keys()]) if (!layerIds.has(id)) this.done.delete(id);
+    for (const [id, d] of [...this.done]) {
+      if (layerIds.has(id)) continue;
+      this.retire(id, d);
+      this.done.delete(id);
+    }
     for (const [id, st] of [...this.states]) {
       if (layerIds.has(id)) continue;
       this.abort(st);
@@ -380,6 +414,7 @@ export class LayerBuilder {
     }
     this.states.clear();
     this.done.clear();
+    this.past.clear();
     this.emitStatus();
   }
 
@@ -501,6 +536,7 @@ export class LayerBuilder {
       // of a drag)
       const install = isTarget ? !(run.preview && d && !d.preview && d.key === run.key) : !d || (d.key !== st.target && d.gen < run.gen);
       if (install) {
+        if (d && d.key !== run.key) this.retire(id, d);
         this.done.set(id, { key: run.key, built, gen: run.gen, preview: run.preview });
         this.listeners.forEach((f) => f(id, built));
       }

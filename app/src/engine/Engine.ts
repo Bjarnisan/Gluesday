@@ -124,6 +124,8 @@ const GLUE_HIT_TOL_MM = 1;
 export const WARM_TIMEOUT_MS = 90_000;
 /** A key press counts as active editing (builder burst previews) for this long (ms; > key repeat interval). */
 const KEY_INPUT_MS = 500;
+/** Memory for earlier builds of the pieces on screen (undo and redo without cutting again). */
+const PAST_BUILD_BYTES = 256e6;
 /** [RV5] Quiet time (ms) after the last frame before the renderer's settled-frame stage runs (Renderer.settle). */
 const SETTLE_MS = 150;
 /** Look animation: re-presents per second = 1000 / this (20 fps). */
@@ -238,6 +240,8 @@ export class Engine {
   constructor(private readonly opts: { viewport?: boolean; aside?: boolean; photo?: boolean } = {}) {
     // peel marks take the shape of the piece that was lifted: its cut outline, in the piece's own axes (model/peelMarks.ts)
     // (`aside`: a second view of a copy of the card, e.g. the pop-up's picture; the card on screen keeps its own hooks)
+    // (the card on screen keeps its last builds for undo and redo, build/pastBuilds.ts)
+    if (opts.viewport !== false && !opts.aside) this.builder.keepPast(PAST_BUILD_BYTES);
     if (opts.viewport !== false && !opts.aside)
       setPieceOutlineSource((layer, dpi) => {
         const built = this.builder.latest(layer.id);
