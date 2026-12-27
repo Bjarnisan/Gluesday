@@ -158,6 +158,8 @@ export interface PaperParams {
   clearFilm?: boolean;
   /** Never stored: from drawV 5. The pencil line round the template is drawn where the shape was, into the print (cut/templateLine.ts). */
   template?: true;
+  /** Never stored: from drawV 6. The piece is shaded with the grain it is cut with (build/oneGrain.ts). */
+  oneGrain?: true;
   /** Build-time only (never saved), with clearFilm: the skill of whoever rubbed the sticker down (its die cut is always top skill). */
   filmSkill?: number;
   /**
@@ -246,7 +248,7 @@ export interface LayerBase {
   /** Version mark of how a piece is made and drawn: set on pieces made from now on; absent = as in 1.0.0 (look.cut.v, look.glue.v). */
   /** Version mark of how a piece was handled (photo and 3D paper): a knocked corner now and then, and in 3D paper the bends a photo gives. Absent = neither. 1: corners drawn by the 3D views only (three/scene3d/corners.ts). 2: worn corners in every view (build/cornerPiece.ts). */
   handV?: 1 | 2;
-  drawV?: 2 | 3 | 4 | 5;
+  drawV?: 2 | 3 | 4 | 5 | 6;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;
   kind: LayerKind;
