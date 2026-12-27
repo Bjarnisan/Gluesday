@@ -12,6 +12,10 @@ import { glitterEpoch } from '../../glitter/deposit/cache';
 import type { Scene3D, Sheet3D } from '../scene3d';
 import { cardLinear } from './mixing';
 
+/** A film outside the picture is painted no sharper than this (px per mm), and none within SEEN_MARGIN_MM of it counts as outside: its shadow may fall in. */
+const UNSEEN_PPM = 12;
+const SEEN_MARGIN_MM = 20;
+
 /** Painted resolutions (px per mm); 24 is a 600 dpi print. */
 const LEVELS = [6, 12, 24, 40];
 const MAX_SIDE = 4096;
@@ -60,6 +64,10 @@ export interface DecalSource {
   skin?: boolean;
   /** The renderer's uploads of a piece. */
   gpu(rl: RenderLayer, piece: BuiltPiece): PieceGpu;
+  /** The part of the card (mm: x0, y0, x1, y1) that the picture on screen shows; absent: all of it. */
+  seen?: readonly number[];
+  /** The picture is a small one made on the way (the camera's glare): a film that is sharper than it needs stays as it is. */
+  small?: boolean;
 }
 
 /** Films whose mirror image can be taken out: tape and glue without flakes (a flake is nothing but its glint). */
@@ -68,13 +76,16 @@ function skinned(rl: RenderLayer, piece: BuiltPiece | null): boolean {
   return glue ? glue !== 'glitter-glue' && glue !== 'hot-glue' : l.kind === 'tape';
 }
 
-type Made = Decal3D & { fbo: WebGLFramebuffer };
+type Made = Decal3D & { fbo: WebGLFramebuffer; ppm: number };
 export class DecalPainter {
   private made = new Map<string, Made>();
   private ids = new WeakMap<object, number>();
   private n = 0;
   private flat: WebGLTexture | null = null;
   private flatH = -1;
+
+  /** How many films have been painted: what was only kept for the painting is freed when this moves. */
+  painted = 0;
 
   constructor(private kit: GLKit, private glue: GluePassApi) {}
 
@@ -92,6 +103,8 @@ export class DecalPainter {
     const { light } = src;
     const card = cardLinear(src.input);
     const lightKey = [...light.dir, light.intensity, light.ambient, light.softness].map((v) => v.toFixed(3)).join();
+    // (all that is out of date goes before the first new film is made: both together were most of a zoom step's peak)
+    const jobs: (() => void)[] = [];
     for (const s of scene.sheets) {
       const d = s.material.decal;
       if (!d || d.what === 'flat') continue;
@@ -99,25 +112,38 @@ export class DecalPainter {
       const piece = d.what === 'layer' ? null : rl?.built?.pieces.find((p) => s.id === `${s.layerId}/${p.key}#${d.what}`);
       if (!rl || (d.what !== 'layer' && !piece)) continue;
       const [x0, y0, x1, y1] = d.rect;
-      const ppm = Math.min(want, MAX_SIDE / Math.max(x1 - x0, y1 - y0));
-      const key = [this.id(rl.layer), piece?.version ?? '', this.id(rl.built), Array.from(rl.layerMatrix).join(), d.rect.join(), ppm, card.join(), lightKey, src.fibreK, this.id(src.env?.tex), rl.layer.kind === 'glitter' ? glitterEpoch() : 0, src.skin ? 1 : 0].join('|');
+      const m = SEEN_MARGIN_MM, seen = src.seen;
+      const unseen = !!seen && (x1 + m < seen[0] || y1 + m < seen[1] || x0 - m > seen[2] || y0 - m > seen[3]);
       let e = this.made.get(s.id);
-      if (!e || e.key !== key) {
-        if (e) this.free(e);
-        e = { ...this.paint(s, rl, piece ?? null, src, ppm, scene.cardThicknessMm), key };
-        this.made.set(s.id, e);
+      let ppm = Math.min(unseen ? Math.min(want, UNSEEN_PPM) : want, MAX_SIDE / Math.max(x1 - x0, y1 - y0));
+      // (what it has will do while it is not looked at, sharp or not: a zoom step paints only what it shows)
+      if (e && (unseen || (src.small && e.ppm > ppm))) ppm = e.ppm;
+      const key = [this.id(rl.layer), piece?.version ?? '', this.id(rl.built), Array.from(rl.layerMatrix).join(), d.rect.join(), ppm, card.join(), lightKey, src.fibreK, this.id(src.env?.tex), rl.layer.kind === 'glitter' ? glitterEpoch() : 0, src.skin ? 1 : 0].join('|');
+      if (e && e.key === key) out.set(s.id, e);
+      else {
+        if (e) {
+          this.free(e);
+          this.made.delete(s.id);
+        }
+        jobs.push(() => {
+          const made = { ...this.paint(s, rl, piece ?? null, src, ppm, scene.cardThicknessMm), key, ppm };
+          this.painted++;
+          this.made.set(s.id, made);
+          out.set(s.id, made);
+        });
       }
-      out.set(s.id, e);
     }
+    const still = new Set(scene.sheets.map((s) => s.id));
     for (const [id, e] of this.made)
-      if (!out.has(id)) {
+      if (!still.has(id)) {
         this.free(e);
         this.made.delete(id);
       }
+    for (const paint of jobs) paint();
     return out;
   }
 
-  private paint(s: Sheet3D, rl: RenderLayer, piece: BuiltPiece | null, src: DecalSource, ppm: number, cardThick: number): Omit<Made, 'key'> {
+  private paint(s: Sheet3D, rl: RenderLayer, piece: BuiltPiece | null, src: DecalSource, ppm: number, cardThick: number): Omit<Made, 'key' | 'ppm'> {
     const { kit } = this;
     const { gl } = kit;
     const { project } = src.input;
@@ -134,8 +160,10 @@ export class DecalPainter {
     }
     const light: LightInfo = { ...src.light, color: [1, 1, 1], ambientColor: [1, 1, 1] };
     const skin = !!src.skin && skinned(rl, piece);
-    const over = (skin ? [0, 1, 2] : [0, 1]).map((v) => {
-      const target: RenderTarget = kit.target(w, h, [half, half]);
+    // (on black, on white, and for a mirroring film once more for how it mirrors: two targets serve all three, one picture each,
+    // as these are as large as the film: up to 125 MB)
+    const over: RenderTarget[] = [kit.target(w, h, [half]), kit.target(w, h, [half])];
+    const paintInto = (target: RenderTarget, v: number) => {
       const ctx: PassContext = {
         gl, kit, target, view, scale: ppm / k, pxPerMm: k, light, heightTex: this.flat!, targetSize: [w, h], style: src.input.style, project,
         noiseTex: src.noise, camera: src.camera, edgeK: 0, noTapeShadow: true, fibreK: src.fibreK, env: src.env, mirror: skin ? (v < 2 ? 'none' : 'map') : undefined,
@@ -154,8 +182,9 @@ export class DecalPainter {
         else if (l.kind === 'glue') this.glue.drawGlueLayer(ctx, l, rl);
         else if (l.kind === 'glitter') this.glue.drawGlitterLayer?.(ctx, l, rl);
       } else if (piece) this.glue[what === 'under' ? 'drawGlueUnderlay' : 'drawPieceOverlay'](ctx, piece, src.gpu(rl, piece), rl);
-      return target;
-    });
+    };
+    paintInto(over[0], 0);
+    paintInto(over[1], 1);
     const tex = kit.texture({ width: w, height: h, ...half, filter: gl.LINEAR });
     const fbo = gl.createFramebuffer()!;
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
@@ -170,7 +199,8 @@ export class DecalPainter {
     let own: Partial<Made> = {};
     if (skin) {
       const map = kit.texture({ width: w, height: h, ...half, filter: gl.LINEAR });
-      over[2].bind();
+      paintInto(over[0], 2);
+      over[0].bind();
       gl.readBuffer(gl.COLOR_ATTACHMENT0);
       gl.bindTexture(gl.TEXTURE_2D, map);
       gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, w, h);

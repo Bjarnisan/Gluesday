@@ -240,6 +240,8 @@ export interface PieceGpu {
 
 /** Implemented by glue/gluePass.ts. */
 export interface GluePassApi {
+  /** Frees what is only kept between draws and is as large as a target (the backdrop copy); made again when needed. */
+  trim?(): void;
   /** Before the piece's shadow and paper: glue on the surface below (smears, beads, overspray). */
   drawGlueUnderlay(ctx: PassContext, piece: BuiltPiece, gpu: PieceGpu, layer: RenderLayer): void;
   /**
