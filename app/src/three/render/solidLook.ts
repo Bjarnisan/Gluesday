@@ -11,7 +11,7 @@ import type { Solid3D } from '../scene3d';
 import { isGlueMesh, type GlueMesh } from '../scene3d/glueMesh';
 import { craftLook } from './craftLook';
 import { casterFor, type Look } from './look';
-import { CLEAR_GLUE, SET_GLUE, GLITTER_GLUE as GG, MILK_GLUE, type ClearGlue } from './markLook';
+import { CLEAR_GLUE, FILM_GLUE, SET_GLUE, GLITTER_GLUE as GG, MILK_GLUE, type ClearGlue } from './markLook';
 
 /** vGlue: thickness mm, distance to the outline mm, haze or flakes, slope. gsBody: origin x, y, opacity, seed. */
 const VARY = 'varying vec4 vGlue; varying vec3 vUp; varying vec3 vAt; uniform vec4 gsBody;';
@@ -117,7 +117,7 @@ void main() {
   gl_FragColor = vec4(mix(vec3(1.0), T, gsBody.z), 1.0);
 }`;
   };
-  through.customProgramCacheKey = () => `gluesday-glue-through-${m.look}${m.foot === undefined ? '' : `-foot${m.foot.toFixed(2)}`}`;
+  through.customProgramCacheKey = () => `gluesday-glue-through-${m.look}${m.film ? '-film' : ''}${m.foot === undefined ? '' : `-foot${m.foot.toFixed(2)}`}`;
 
   const own = new THREE.MeshPhysicalMaterial({ ...over, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, color: linear(s.color), roughness: s.roughness, ior: s.ior });
   own.onBeforeCompile = (sh) => {
@@ -132,7 +132,7 @@ diffuseColor.rgb *= gsVeil;`)
       .replace('#include <lights_physical_pars_fragment>', direct(true, c.soft))
       .replace('#include <opaque_fragment>', `outgoingLight = (outgoingLight - ${(1 - c.room).toFixed(3)} * reflectedLight.indirectSpecular + gsGlint) * gsBody.z;\n#include <opaque_fragment>`);
   };
-  own.customProgramCacheKey = () => `gluesday-glue-own-${m.look}${m.foot === undefined ? '' : '-foot'}`;
+  own.customProgramCacheKey = () => `gluesday-glue-own-${m.look}${m.film ? '-film' : ''}${m.foot === undefined ? '' : '-foot'}`;
   return { materials: [through, own], caster: glueCaster(pass, m), dispose: () => park(through, own) };
 }
 
@@ -287,7 +287,7 @@ void main() {
 export function solidLook(s: Solid3D, pass: { value: number }): Look {
   if (s.skin) return craftLook(s, s.skin, pass);
   if (isGlueMesh(s.mesh)) {
-    const c = s.mesh.set && s.mesh.look === 'hot' ? SET_GLUE : CLEAR_GLUE[s.mesh.look];
+    const c = s.mesh.set && s.mesh.look === 'hot' ? SET_GLUE : s.mesh.film && s.mesh.look === 'pva' ? FILM_GLUE : CLEAR_GLUE[s.mesh.look];
     if (c) return clearLook(s, s.mesh, c, pass);
     const { look } = s.mesh;
     return (look === 'glitter' ? glitterLook : look === 'milk' ? milkLook : threadLook)(s, s.mesh, pass);

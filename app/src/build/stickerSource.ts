@@ -7,7 +7,8 @@
  */
 import type { PieceSource, Raster, Ring } from './types';
 import type { StickerAttr } from '../model/sticker';
-import { stickerOutline, stickerBacking, STICKER_LINER_MARGIN_MM } from '../model/sticker';
+import { offsetOuter, stickerOutline, stickerRim, stickerBacking, STICKER_LINER_MARGIN_MM } from '../model/sticker';
+import { defaultPressing } from '../glue/contact';
 import { contourFromAlpha } from '../model/stickerContour';
 import { rasterizeCoverage } from '../geometry';
 
@@ -30,18 +31,35 @@ export function stickerSupersample(w: number, h: number): number {
   return w * h * 4 <= 16_000_000 ? 2 : 1;
 }
 
+/** How thick a vinyl sticker is, mm. */
+const VINYL_MM = 0.15;
+/** Glues a sticker does not need: it has its own adhesive. Pads, tape, hot glue and thread stay, as ways to fix it otherwise. */
+const WET_GLUES = new Set(['glue-stick', 'pva', 'rubber-cement', 'spray']);
+
+/**
+ * How well a sticker was rubbed down, 0..1: the maker's skill, moved by a Pressing that was set (glue.pressingV 2).
+ * God-like never leaves anything under it.
+ */
+export function rubbedDown(skill: number, glue: PieceSource['look']['glue']): number {
+  if (skill >= 1) return 1;
+  const p = glue.pressingV === 2 && typeof glue.pressing === 'number' ? glue.pressing - defaultPressing(skill) : 0;
+  return Math.min(1, Math.max(0, skill + p));
+}
+
 /** A copy of `src` as a die-cut sticker; `src` itself when no contour can be found. */
 export function applySticker(src: PieceSource, sticker: StickerAttr, pxPerMm: number): PieceSource {
   const contour = sourceContour(src);
   if (!contour.length || !(pxPerMm > 0)) return src;
   // the offset works in mm (its grid cell sizes are mm); the sources are in build px
   const mmRings = contour.map((r) => r.map((p) => [p[0] / pxPerMm, p[1] / pxPerMm] as [number, number]));
-  const grown = stickerOutline(mmRings, sticker.outlineMm).map((r) => r.map((p) => [p[0] * pxPerMm, p[1] * pxPerMm] as [number, number]));
+  const newer = sticker.v === 2;
+  const dieMm = newer ? stickerRim(mmRings, sticker.outlineMm) : stickerOutline(mmRings, sticker.outlineMm);
+  const grown = dieMm.map((r) => r.map((p) => [p[0] * pxPerMm, p[1] * pxPerMm] as [number, number]));
   if (!grown.length) return src;
   // peel-off liner (optional): the backing sheet, bigger than the die-cut by STICKER_LINER_MARGIN_MM; it becomes the piece's own
   // outline, with the die-cut shown as a thin cut line on it (undefined = no liner: every output below is the old one)
   const linerPx = sticker.liner
-    ? stickerBacking(mmRings, sticker).map((r) => r.map((p) => [p[0] * pxPerMm, p[1] * pxPerMm] as [number, number]))
+    ? (newer ? offsetOuter(dieMm, STICKER_LINER_MARGIN_MM) : stickerBacking(mmRings, sticker)).map((r) => r.map((p) => [p[0] * pxPerMm, p[1] * pxPerMm] as [number, number]))
     : undefined;
   const useLiner = !!linerPx && linerPx.length > 0;
   const pad = Math.ceil((sticker.outlineMm + (useLiner ? STICKER_LINER_MARGIN_MM : 0)) * pxPerMm) + 3;
@@ -125,6 +143,7 @@ export function applySticker(src: PieceSource, sticker: StickerAttr, pxPerMm: nu
   // gloss 0..1 rides on the paper's existing gloss override (the renderer reads paper.gloss ?? the paper type's own)
   const look = {
     ...src.look,
+    ...(newer && WET_GLUES.has(src.look.glue.type) ? { glue: { ...src.look.glue, type: 'none' as const, lift: 0, mess: 0 } } : {}),
     cut: { ...src.look.cut, tool: 'laser' as const, skill: 1, roughness: 0, marginMm: 0, fillHoles: true as const },
     // vinyl is a smooth film: no crumple, no wear, and the coated photo base (no fibre, no bump) so gloss reads as laminate not foil
     paper: {
@@ -135,6 +154,8 @@ export function applySticker(src: PieceSource, sticker: StickerAttr, pxPerMm: nu
       gloss: Math.min(1, Math.max(0, sticker.gloss)),
       // clear film: the albedo alpha keeps the ink coverage (see drawFillBase / buildAlbedo) and the shader makes the rest see-through
       ...(sticker.backing === 'clear' ? { clearFilm: true, filmSkill: src.look.cut.skill } : {}),
+      // (clear film has its own trapped air, sticker/filmContact.ts; one still on its backing sheet has none yet)
+      ...(newer ? { vinyl: sticker.backing === 'white' && !useLiner ? rubbedDown(src.look.cut.skill, src.look.glue) : 1, thicknessMm: VINYL_MM } : {}),
     },
   };
   return {

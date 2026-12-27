@@ -200,7 +200,6 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **PAP-25** · Paper colour as seen on white card (owner: build order): No check that a sheet on white card renders at its picked colour +-1 level.
 - **PAP-33** · Old projects get the new paper texture: See the row for what is still missing.
 - **PAP-34** · Grain gives direction-dependent properties (owner: build order): No per-paper anisotropy table (only newspaper vs the rest for tears).
-- **PAP-35** · One grain angle per piece (owner: build order): Shapes and lettering take their cut grain from the cut seed (`cut/index.ts:80`) while the shader uses the layer id (`Renderer.ts:1618`), so they differ.
 - **PAP-37** · Anisotropy strength per paper (owner: build order): `model/contact.ts` does not exist; the table is not inside `papers.ts` and `grainAlong` (1 - 0.6 x strength) is still read from the cut table.
 - **PAP-38** · Grain data per paper type (owner: build order): measured roughnessExp values; consumers in cut/torn.ts and motion code.
 - **PAP-39** · Texture follows the grain direction (owner: build order: paper-texture gates with render-realism-a): Formation elongation is 1.75:1, below the 2-3:1 target.
@@ -3016,13 +3015,20 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Evidence: `app/src/cut/context.ts:17-22, 31-39` (grainFactor); `app/src/cut/torn.ts:49-50, 163-165` (tears straighter along the grain; newsprint 0.4, others 0.55); `app/src/cut/folded.ts:278-281, 491-501`; `app/src/cut/index.ts:77-81` (grain per sheet); `app/src/render/shaders/paper.ts:63-65` (texture in grain space). Update 21 Dec (seen: no): per-paper grain table `PAPER_GRAIN` (strength + longFibre) in `app/src/model/grain.ts`; sideways pull toward the grain in scissors (`cut/snips.ts`), knife (`cut/strokes.ts` hand, set in `cut/knife.ts`) and torn (`cut/torn.ts`, long-fibre papers x1.5), scaled by strength x human (God-like 0); `glueCockleRidgeAngle` (`glue/glueMap.ts`) gives the cockle ridge direction. 25 Dec, as in the code: the pull is ON (`GRAIN_PULL_ENABLED = true`) and `cut/index.ts` applies it to TORN edges only, on purpose (a blade cuts straight through the fibres); tests `model/__tests__/grain.test.ts`, `cut/__tests__/grainPull.test.ts`. Missing: scissors and knife get no pull (turning it on would change saved cards); curl and motion do not use the grain data; the cockle shader has no ridge-angle uniform. Designed in contact design §5.2 (PAPER_CONTACT W1, csg W2-W3).
 - Note: User requirement U020.
 
-**PAP-35 · One grain angle per piece** — *Partly met* (owner: build order) · deduced
+**PAP-35 · One grain angle per piece** — *Met* for pieces made from now on · deduced
 
 - Each piece has one paper grain angle taken from the sheet it was printed on (along one sheet side ±0.06 rad), stored on the layer with an override field, and the shader grain equals the cut grain.
 - Source: Deduced from U020 (18 Dec); U029 (18 Dec); contact design §5.2 (D24, F21); contact design §11.3 G29; contact design open questions O29; work log 4 §7 (design decisions); work log 5 §7; build order: build_plan D8 A3, D15 C6; `PAPER_MECHANICS.md` §12 change 17; insights_contact C6 (research notes, not in repo); insights_motion U9 (research notes, not in repo); build order D15: C6 (design notes, not in repo): Serves U020 ('properties dependent on orientation').
 - Check: Gate G29 unit test: u_grain == BuiltPiece.grainAngle for every piece kind; the derived angle is stable per sheet seed.
-- Evidence: `app/src/build/imageSources.ts:54-61` and `app/src/render/Renderer.ts:1615-1618` (image layers: cut and shader share one per-layer grain); `app/src/cut/index.ts:80-81`; test `build/__tests__/imageSources.test.ts:51` 'keeps paperSeed and grain when the cut seed changes'. Update 21 Dec (seen: no): when a layer sets grainAngle, cut and shader now share it (`BuiltPiece.grainAngle`). Missing: without grainAngle shapes and lettering still differ (seed vs layer id); Shapes and lettering take their cut grain from the cut seed (`cut/index.ts:80`) while the shader uses the layer id (`Renderer.ts:1618`), so they differ. 25 Dec: the override field `Layer.grainAngle`, `BuiltPiece.grainAngle` and a control (Grain section, `ui/panels/GrainSection.tsx`) exist; without an override the two still differ (`cut/index.ts` draws the angle from the paper seed, `Renderer.ts` from the layer id); no gate G29.
+- Evidence: `app/src/build/imageSources.ts:54-61` and `app/src/render/Renderer.ts:1615-1618` (image layers: cut and shader share one per-layer grain); `app/src/cut/index.ts:80-81`; test `build/__tests__/imageSources.test.ts:51` 'keeps paperSeed and grain when the cut seed changes'. Update 21 Dec (seen: no): when a layer sets grainAngle, cut and shader now share it (`BuiltPiece.grainAngle`). Missing: without grainAngle shapes and lettering still differ (seed vs layer id); Shapes and lettering take their cut grain from the cut seed (`cut/index.ts:80`) while the shader uses the layer id (`Renderer.ts:1618`), so they differ. 26 Dec 2026: new pieces (version mark drawV 6, cut as 5 is; pieces saved with 5 keep their shading) are shaded with the angle they are cut with: `build/oneGrain.ts` gives every piece source the angle of its sheet (`model/grain.ts` seedGrainAngle), `cut/index.ts` and all views read it from `BuiltPiece.grainAngle`; gate G29 is `build/__tests__/oneGrain.test.ts` (torn shape, tree, lettering, sticker: shaded = cut, stable per seed). Saved pieces keep their old look and cut. Not covered: tape strips; animation and desk tears read only the layer override; card-size look shows almost no difference (the grain of the body changes, the torn outline does not).
 - Note: A per-layer override exists, with a control at level 'all' (CUT-107). Image layers already share the angle via `build/imageSources.ts` layerGrainAngle. Also recorded as: "Every piece stores one grain angle that the cut, the render and all animations use; copies cut from the same sheet keep the sheet's grain and dye lot." Replaces: Paper design review checklist: all pieces of a layer share a random 0 or 90° grain.
+
+**PAP-072 · Thin paper waves under wet brush paint** — *Partly met* · deduced
+
+- Thin paper with brush paint on it cockles in broad, low waves from the painted part: more on thin paper, hardly any on card, next to none at God-like; felt pen and crayon do not wave it. Never blur or dark smears.
+- Source: Deduced from the realism goal (26 Dec 2026).
+- Check: `spill/__tests__/paintWaves.test.ts`; look at a painted copy-paper card and piece in 3D paper tilted and in photos from above and aslant.
+- Evidence: `spill/paintWet.ts` (brush strokes of the drawing that carry the mark `wave: 1`, so saved paint stays flat; amount by the paper's cockle and thickness and by the hand) and `spill/paintRelief.ts` (waves along the sheet's grain, added to each real sheet in `three/scene3d/build.ts`, so lifted corners stay and a thick card under a painted piece stays flat). In the 3D paper view they are worked out when the brush has rested 0.6 s; files take them at once. Seen 27 Dec 2026 in 3D paper and photos. Height (about half a millimetre) and spacing (about 40 mm) chosen by eye: no real photo of copy paper cockled by brush paint is at hand. Missing: none in the normal (flat) view, where the shading alone read as grey smudges; faint in a photo straight down and on a small piece; folded and standing cards in photos get none.
 
 **PAP-36 · Grain stable across re-cuts** — *Met* · deduced
 
@@ -3265,6 +3271,13 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Source: docs/BACKLOG.md "dyed card roughness"; references 03 rainbow tears, 08 collage and stacked sheets, 18 sheets on carpet, 24 shapes on a board (all real; their scales are estimates).
 - Check: raytrace/matter/__tests__/dyed.test.ts; photos of green and yellow pieces measured in octaves against the same sheets.
 - Evidence: nature.ts `dyedUneven`. Measured 25 Dec on three of our sheets a colour: green 0.7 to 1.4 mm from 2.3 to about 1.45 % (real 1.0 to 1.6), yellow from 0.45 to 0.55 % (real 0.56 to 0.63). Missing: only four sheets a colour, red, blue and brown have too few real sheets to say.
+
+**RND-218 · In a photo the fibres of dark paper are short threads of the sheet's own dye, not white hairs** — *Partly met* (owner: 26 Dec, realism) · deduced
+
+- Black, navy, dark green and deep red card and paper show many short curled threads, a little paler or deeper than the sheet, that fade in and out along their length; only a few are undyed. The sheet is not flat: a fine grain lies under them. Light and mid coloured paper, white paper, printed pictures, burnt places and cut sides are as before. The Standard and 3D paper views are as before.
+- Source: docs/BACKLOG.md "on dark card the pale paper fibres look like drawn white hairs"; references 03 black paper torn (scan) and black paper bands (scan), 18 textured card fan (photo), 17 lint on black card (photo); all real, their scales are estimates.
+- Check: a black, a navy, a green and a red card at Very best (a part) and Good, by day and by lamp, beside the real black sheet at 8 dots a mm.
+- Evidence: raytrace/matter/darkFibres.ts, spliced in body.ts. Measured 26 Dec on ours at 8 dots a mm: fine unevenness 7 to 15 % before, 13 to 19 % after (black scan 18 to 20 %); white and mid blue paper the same within 1 to 4 steps of 255. Missing: fewer bright threads than the black scan (17 to 80 in a square cm, scan about 100), no real photo of navy or dark green close enough, thresholds of "dark" are a choice, crumpled dark paper seen on one card only.
 
 **RND-191 · In a photo sewn thread is twisted thread that goes down into its holes** — *Partly met* (owner: 25 Dec, "the tasks on hold can be worked on now") · deduced
 
@@ -4416,6 +4429,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: each approach beside real photos of glue and beside today's glue, at the same size.
 - Evidence so far: none.
 - 25 Dec (status In progress to Partly met, checked in code and git, tests not run): the hot glue gun and flow are in the program (`app/src/glue/hotSim/`, `hotSim/__tests__/hotSim.test.ts`). Missing: the glue stick and white glue studies (`exp/glue-stick`, `exp/glue-wet`) are not merged.
+- 26 Dec: how dried white glue and a stick's swipe look is mended without the studies' code (GLU-176 to 3). The studies' flow itself is still not in the program: the wet study is too slow to run while one draws.
 
 **GLU-156 · Blown glitter moves like glitter in a real breath** — *Partly met* (owner: exp/glitter-blow) · user
 
@@ -12189,6 +12203,25 @@ Carried by: UI-124.
 - Weak: the brightest flakes are dimmer than the real ones; wet and dry look much alike; measured on frames of videos, not on sharp photos.
 - Test: `project/__tests__/glueLaidFile.test.ts`, `raytrace/__tests__/fromScene3d.test.ts`.
 
+**GLU-176 · White glue dries to a thin clear film** - *Partly met* (not yet judged) · deduced
+
+- Dried white glue is glassy and flat: no milk in it, the card under it a little deeper in tone, a slightly raised rim that catches the light in a broken thread, a shine that goes with the waves of the card. It is not a pale sticker with a double outline, and not a cloudy white body. God-like leaves an even film with no bubble; lower skill leaves uneven edges and a few bubbles.
+- In Standard, 3D paper and photos. Only smears brushed or squeezed from now on (`laid.film`); saved cards are drawn as before (compared pixel for pixel on the same card: Standard, 3D paper and photo).
+- Weak: in a photo from above on white the brushed film is still found by its outline, which is harder than a real one's, and in the Very best photo the tooth of the card vanishes under the film; on coloured card in 3D paper it is paler than a real film would be. Measured against no photo of dried glue on card: judged by eye from a few real pictures, none of them on flat card under a known lamp. The glue squeezed out round a glued piece is as before.
+- Test: `project/__tests__/glueLaidFile.test.ts`.
+
+**GLU-177 · Brushed white glue lies flat while wet** - *Partly met* (not yet judged) · deduced
+
+- A wide brushed stroke that is still wet is a low flat layer with brush marks, not a fat roll, and leaves no thread like a comet's tail where the brush lifted. A squeezed line stays domed. A few small open bubbles in place of the pimples, many only at Daycare, none at God-like. Where wet glue crosses the edge of a piece it flows over it in a soft rise, a little thinner on top, with no bright bar.
+- Only smears from now on (`laid.film`).
+- Weak: the few bubbles left are so small that they are hardly seen; in a photo a faint soft band still shows where a stroke bends.
+
+**GLU-178 · A dried swipe of the glue stick is hardly seen** - *Partly met* (not yet judged) · deduced
+
+- A thin matt smear: streaks along the way the stick was drawn, ragged sides with skips, a few small crumbs, almost invisible on white card and a faint greyish veil on coloured card. God-like leaves an even band and no crumb.
+- Only swipes from now on (`laid.film`).
+- Weak: there is no "still wet" for the stick; at skilled levels the streaks are still more even than a real stick's.
+
 **CUT-229 · Folded-over slivers lie on the edge the piece ends with** - *Met* · deduced
 
 - A very clumsy hand's scissors still fold slivers over (Daycare only), but each lies along a straight stretch of the final edge, as two or three straight snips at most 1.2 mm in, nearly flat. None stands out past the paper as a loose curl or lies across a notch as half a ring. Pieces made from now on (drawV 5); older pieces keep theirs.
@@ -12204,6 +12237,7 @@ Carried by: UI-124.
 - The line a small child drew round the shape is along the outline the hand was following, a little uneven, drawn on the paper before cutting: where the scissors cut inside it, it went with the offcut. Standard, 3D paper and photos show the same line (photos showed none before). Pieces made from now on (drawV 5); older pieces keep the line that follows their cut edge.
 - Weak: on new pieces the Handling slider no longer takes the line away; it is part of the paper.
 - Test: `cut/__tests__/clumsyMarks.test.ts`.
+
 
 **DOC-294 · The making-of film keeps the card and the work in the picture** - *Partly met* (not yet judged) · deduced
 
@@ -12222,3 +12256,16 @@ Carried by: UI-124.
 
 - The hard grey shapes beside a swinging card came from the two points of sky that its one pass had. While a standing card moves those points are now taken high up; a still picture takes the whole sky as before.
 - A faint narrow shadow can still be seen on the far side: the real shadow of the second (fill) lamp, drawn with a hard edge while the card moves. Left in.
+
+**GLU-174 · A picture becomes a sticker** - *Met* · deduced
+
+- Right-click a picture, "Make it a sticker", in both interfaces, or tick "Die-cut sticker" in the full one (the Simple panel of a photo is full: 12 settings). The white rim is one smooth kiss-cut line (2.5 mm by default, was 1.5): thin parts such as whiskers share one rim and near islands are joined. Thin glossy body; the rim lifts a hair. Wet glues do not apply to it.
+- Stickers from before (no `sticker.v`) keep their outline, border and look.
+- Weak: the 3D paper view draws the gloss as pale patches.
+- Test: `build/__tests__/stickerPiece.test.ts`, `project/__tests__/zip.test.ts`.
+
+**GLU-175 · Air under a badly pressed sticker** - *Met* · deduced
+
+- By skill and pressing: none at God-like, rarely one at Master paper artist, one or two low ones of about 1 to 6 mm at the default level, several and sometimes a short crease at Daycare. Seeded, the same in every view. No real photo of such bubbles exists among the references: the look is from general knowledge.
+- Weak: up close in Standard a bubble can read as a drop on top.
+- Test: `build/__tests__/stickerPiece.test.ts`.
