@@ -454,6 +454,9 @@ def segment_parts(req: PartsReq):
             raise HTTPException(404, "unknown image_id (evicted from cache?) - POST /api/segment/prepare again")
         for p in res["parts"]:
             p["mask"] = imageutil.png_b64(p["mask"])
+        near = res.pop("depth", None)  # (absent: this computer has no model for it)
+        if near is not None:
+            res["depth"] = imageutil.png_b64(near)
         return res
     except Exception as ex:  # noqa: BLE001
         _fail(ex)

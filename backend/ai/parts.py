@@ -16,7 +16,7 @@ import torch
 import torch.nn.functional as F
 from PIL import Image
 
-from . import hub, maskops, segment
+from . import depth, hub, maskops, segment
 from .refine import snap_to_picture
 from .vram import manager
 
@@ -118,7 +118,7 @@ def _outline(logits: torch.Tensor, rgb: torch.Tensor, h: int, w: int) -> np.ndar
 
 
 def find(e: segment.Entry) -> dict:
-    """-> {"width", "height", "parts": [{"mask": u8 (h, w), "iou", "stability", "name", "named", "area"}], "ms"}"""
+    """-> {"width", "height", "parts": [{"mask": u8 (h, w), "iou", "stability", "name", "named", "area"}], "depth": u8 (h, w) or None, "ms"}"""
     manager.step_aside()  # (what was painted for the photo before this one is done)
     t0 = time.time()
     n = 24 if torch.cuda.is_available() else 12
@@ -170,5 +170,7 @@ def find(e: segment.Entry) -> dict:
             continue
         parts.append({"mask": a, "iou": round(float(iou[i]), 4), "stability": round(float(steady[i]), 4), "name": names[i],
                       "named": round(sure[i], 4), "area": round(share, 5)})
-    log.info("%d parts: points %.2f s, words %.2f s, masks %.2f s", len(parts), t1 - t0, t2 - t1, time.time() - t2)
-    return {"width": w, "height": h, "parts": parts, "ms": round((time.time() - t0) * 1000)}
+    t3 = time.time()
+    near = depth.picture(e.small, w, h) if len(parts) > 1 else None
+    log.info("%d parts: points %.2f s, words %.2f s, masks %.2f s, depth %.2f s", len(parts), t1 - t0, t2 - t1, t3 - t2, time.time() - t3)
+    return {"width": w, "height": h, "parts": parts, "depth": near, "ms": round((time.time() - t0) * 1000)}

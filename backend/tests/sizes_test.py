@@ -83,8 +83,8 @@ keys = fake_main([], cuda=False)
 check("no CUDA: download_models lists the small ones and never the large SAM / BiRefNet",
       "sam2_tiny" in keys and "birefnet_lite" in keys and "sam2" not in keys and "birefnet" not in keys, str(keys))
 keys = fake_main(["sam2", "gdino", "birefnet"], cuda=False)
-check("... also for the names start.ps1 passes, with the quick picture part beside SAM 2.1 tiny",
-      keys == ["sam2_tiny", "sam2_q8", "gdino", "birefnet_lite"], str(keys))
+check("... also for the names start.ps1 passes, with the quick picture part beside SAM 2.1 tiny, Big-LaMa for filling in and the depth model",
+      keys == ["sam2_tiny", "sam2_q8", "gdino", "birefnet_lite", "lama", "depth"], str(keys))
 keys = fake_main(["sam2", "gdino", "birefnet"], cuda=True)
 check("CUDA: no quick picture part (the large SAM on the graphics card is fast)", keys == ["sam2", "gdino", "birefnet"], str(keys))
 keys = fake_main([], cuda=True)

@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np  # noqa: E402
 
 import server  # noqa: E402
-from ai import parts, segment  # noqa: E402
+from ai import depth, hub, parts, segment  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from PIL import Image  # noqa: E402
 
@@ -61,6 +61,13 @@ try:
     png = a["parts"][0].get("mask", "")
     got = np.array(Image.open(io.BytesIO(base64.b64decode(png.split(",")[-1]))).convert("L")) if png else None
     check("the outline comes as a picture, unchanged", got is not None and np.array_equal(got, mask))
+    check("no depth picture: the answer does not speak of one", "depth" not in a)
+
+    near = np.tile(np.arange(40, dtype=np.uint8) * 6, (30, 1))
+    parts.find = lambda e: {**find(e), "depth": near.copy()}
+    b = post({"image_id": "here"}).json()
+    seen = np.array(Image.open(io.BytesIO(base64.b64decode(b.get("depth", "").split(",")[-1]))).convert("L")) if b.get("depth") else None
+    check("the depth picture comes unchanged too", seen is not None and np.array_equal(seen, near))
 
     def lost(e):
         raise KeyError("here")
