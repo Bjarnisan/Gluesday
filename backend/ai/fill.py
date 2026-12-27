@@ -9,7 +9,9 @@ its colours there are brought back to the photo's by what the two have in common
 """
 from __future__ import annotations
 
+import contextlib
 import logging
+import os
 import random
 import time
 
@@ -102,14 +104,80 @@ def _paint(marked: Image.Image, seed: int, steps: int) -> Image.Image:
 
 
 def can() -> bool:
-    """Whether this computer can paint what was behind (else it is closed softly)."""
+    """Whether this computer can paint what was behind with the generator (FLUX). Else Big-LaMa paints the background, where it is
+    downloaded (lama_ready), else it is closed softly."""
     return gen.available("quality")
+
+
+#: Big-LaMa's seconds for one fill on the processor with half its cores, loading spread over 5 layers (Snapdragon X2 Elite:
+#: 1.6 s, the first 2.4 s with loading; 1.1 GB while loaded, let go of after the photo's last layer)
+LAMA_S = 1.8
+_lama = None
+_lama_kept = 0
+
+
+def lama_ready() -> bool:
+    """Whether Big-LaMa is downloaded here, and onnxruntime installed (it is fetched only where FLUX cannot run)."""
+    from importlib.util import find_spec
+
+    from . import hub
+
+    return hub.is_downloaded("lama") and find_spec("onnxruntime") is not None
+
+
+@contextlib.contextmanager
+def keep_lama():
+    """Big-LaMa stays loaded for all the fills inside (the layers of one photo), and is let go of after the last."""
+    global _lama_kept, _lama
+    _lama_kept += 1
+    try:
+        yield
+    finally:
+        _lama_kept -= 1
+        if not _lama_kept:
+            _lama = None
+
+
+def _lama_paint(small: np.ndarray, hole: np.ndarray) -> np.ndarray | None:
+    """Big-LaMa (512 x 512 in, out): the part round the holes, half the holes' box again on each side, made 512 square, painted
+    and put back. Only on the processor, with half of its cores, so that the page goes on answering. None if it cannot."""
+    global _lama
+    try:
+        if _lama is None:
+            import onnxruntime as ort
+
+            from . import hub
+
+            so = ort.SessionOptions()
+            so.intra_op_num_threads = max(1, (os.cpu_count() or 2) // 2)
+            so.log_severity_level = 3
+            _lama = ort.InferenceSession(str(hub.model_path("lama") / "lama_fp32.onnx"), so, providers=["CPUExecutionProvider"])
+        h, w = hole.shape
+        ys, xs = np.nonzero(hole)
+        y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+        my, mx = max(48, (y1 - y0) // 2), max(48, (x1 - x0) // 2)
+        x0, y0, x1, y1 = max(0, x0 - mx), max(0, y0 - my), min(w, x1 + mx), min(h, y1 + my)
+        crop = cv2.resize(small[y0:y1, x0:x1], (512, 512), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+        m = (cv2.resize(hole[y0:y1, x0:x1].astype(np.float32), (512, 512), interpolation=cv2.INTER_LINEAR) > 0.3).astype(np.float32)
+        out = _lama.run(None, {"image": (crop * (1 - m[..., None])).transpose(2, 0, 1)[None], "mask": m[None, None]})[0]
+        painted = small.copy()  # (it answers in 0..255)
+        painted[y0:y1, x0:x1] = cv2.resize(np.clip(out[0].transpose(1, 2, 0), 0, 255).astype(np.uint8), (x1 - x0, y1 - y0),
+                                           interpolation=cv2.INTER_CUBIC)
+        return painted
+    except Exception as e:  # (a missing or broken file, onnxruntime missing: the soft closing does)
+        log.warning("Big-LaMa could not paint (%s: %s); closing softly", type(e).__name__, e)
+        _lama = None
+        return None
+    finally:
+        if not _lama_kept:
+            _lama = None
 
 
 def fill(picture: Image.Image, mask: np.ndarray, seed: int | None = None) -> dict:
     """mask: uint8, the size of the picture, 255 where pieces are taken out. -> {"pil": the photo, whole, at its own size,
-    "seed", "seconds"}. Outside the holes it is the photo, dot for dot. Without a graphics card or the generator the holes are
-    closed with the colours round them: nearly all of it is covered by the pieces again."""
+    "seed", "seconds"}. Outside the holes it is the photo, dot for dot. Without a graphics card or the generator Big-LaMa paints
+    the background into them on the processor, where it is downloaded; else they are closed with the colours round them: nearly
+    all of it is covered by the pieces again."""
     if mask.shape != (picture.height, picture.width):
         raise ValueError("the mask must have the size of the picture")
     if seed is None or seed < 0:
@@ -129,6 +197,9 @@ def fill(picture: Image.Image, mask: np.ndarray, seed: int | None = None) -> dic
                 if on_gpu:
                     out = _paint(Image.fromarray(small), seed, STEPS)
                     gen.free_cache()
+    if out is None and not can() and lama_ready():
+        lama = _lama_paint(np.asarray(photo.resize((w, h), Image.LANCZOS)), cv2.resize(hole.astype(np.float32), (w, h), interpolation=cv2.INTER_AREA) > 0.3)
+        out = None if lama is None else Image.fromarray(lama)
     if out is None:
         known = 1 - cv2.resize(hole.astype(np.float32), (w, h), interpolation=cv2.INTER_AREA)
         out = Image.fromarray(np.clip(_spread(small.astype(np.float32), np.where(known > 0.7, 1.0, 0.0)), 0, 255).astype(np.uint8))
