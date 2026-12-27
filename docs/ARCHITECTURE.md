@@ -93,7 +93,7 @@ $env:PATH = "C:\Source\ChristmasCardCreator\tools\node;C:\Source\ChristmasCardCr
 
 **The order of a start.** Nothing slow stands before the window. `server.py` takes its port before it loads anything heavy
 (`_take_port`), so a window opened early waits for its page instead of being refused. PyTorch and the models come last: the page
-says `POST /api/drawn` when the first picture of the card is on screen (`app/src/ai/drawn.ts`), and only then does the warm-up
+says `POST /api/drawn` when the first picture of the card is on screen, or when it has no card to draw yet and is still (`app/src/ai/drawn.ts`), and only then does the warm-up
 begin, below the usual priority, because both need the whole processor. Without that word it begins 45 s after the page was
 handed out, or 8 s after the start if nobody asks for the page. An AI request does not wait for any of this: it loads what it
 needs itself, at the usual priority, and the warm-up waits for it before each of its steps. `steady_loop.py` is Python's event
