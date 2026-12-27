@@ -6,6 +6,7 @@
  * very same project update, so the move and its marks are ONE undo step. A run of coalesced edits (a drag) leaves its marks
  * on the first tick only, at the place the piece started from.
  */
+import { handSkill } from '../model/tasks';
 import { isBehind, isWindow } from '../model/candle';
 import { getPaperType } from '../model/papers';
 import { resolveLook } from '../model/look';
@@ -74,7 +75,7 @@ export function peelsOfEdit(prev: Project, next: Project, continuing = false, no
     const fp = pieceFootprint(l, prev.canvas.dpi);
     if (!fp) continue;
     const event = (prev.peels?.length ?? 0) + out.length;
-    const { skill } = look.cut; // (the ladder value, as peelMarksFor wants it)
+    const skill = handSkill(look, 'tidiness'); // (a ladder value; the tidiness level where the card gives one)
     const args = { layerId: l.id, glue: look.glue.type, stitch: look.glue.stitch, skill, paper: getPaperType(look.paper.type), footprint: fp, seed: l.seed, event, ageSeconds: ageOf(l, now) };
     const own = peelMarksFor(args);
     out.push(...own);

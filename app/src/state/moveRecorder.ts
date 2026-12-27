@@ -6,6 +6,7 @@
  * where a loose piece sat when a move of it started. A drag (coalesced edit) is one move, noted on its first tick, like peels.
  * Capped at RECORD_MAX (the most recent win; DOC-087's "most recent 200"). Pure of the store: state/peel.ts feeds it.
  */
+import { handSkill } from '../model/tasks';
 import { getPaperType } from '../model/papers';
 import { resolveLook } from '../model/look';
 import { liftedBy, peelMarksFor, pieceFootprint, capPeels, type PeelFootprint } from '../model/peelMarks';
@@ -86,7 +87,7 @@ export function replayAsGlued(project: Project, moves: readonly LooseMove[] = re
     if (!l) continue;
     const look = resolveLook(project, l);
     if (look.glue.type === 'none') continue;
-    const { skill } = look.cut; // (the ladder value; read as state/peel.ts does)
+    const skill = handSkill(look, 'tidiness'); // (a ladder value; the tidiness level where the card gives one)
     out.push(
       ...peelMarksFor({
         layerId: l.id,

@@ -12,6 +12,7 @@
  *  - text / shape / lasso / tape / glue tools
  *  - drag & drop or paste photos -> import + cutting mat
  */
+import { taskLevel } from '../../model/pieceDefaults';
 import { useEngineCanvas } from '../useGpuAgain';
 import { isSnipped, openSnowflake } from '../../snowflake/ops';
 import { placeByHand } from '../../state/placeByHand';
@@ -681,7 +682,7 @@ export function Viewport() {
     l.glue = glue;
     l.name = `${glueName(glue)} smear`;
     // the hand that squeezes it is kept with the layer, so a later change of the default skill leaves this glue alone
-    l.laid = { v: 1, skill: effectiveDefault(s.project, 'skill'), ...(glue === 'hot-glue' ? { over: 1 as const, meet: 1 as const, foot: 1 as const, shade: 1 as const, bridge: 1 as const } : {}), ...(glue === 'glitter-glue' ? { gel: 1 as const } : {}), ...(glue === 'pva' || glue === 'glue-stick' ? { film: 1 as const } : {}) };
+    l.laid = { v: 1, skill: taskLevel(s.project, 'gluing'), ...(glue === 'hot-glue' ? { over: 1 as const, meet: 1 as const, foot: 1 as const, shade: 1 as const, bridge: 1 as const } : {}), ...(glue === 'glitter-glue' ? { gel: 1 as const } : {}), ...(glue === 'pva' || glue === 'glue-stick' ? { film: 1 as const } : {}) };
     const lp = mat3Apply(mat3Invert(layerMatrix(l, null)), p[0], p[1]);
     l.strokes = [{ points: [lp], widthMm }];
     begin({ kind: 'glue', layerId: l.id, key, last: p });
@@ -1112,7 +1113,7 @@ export function Viewport() {
         l.lengthMm = click ? 40 : Math.max(8, pxToMm(len, dpi));
         l.name = `${tapeKindDef(g.tape).name} tape`;
         // how well it is laid and torn is the skill at this moment, read once and kept with the strip (GLU-135)
-        l.laid = tapeLaid(effectiveDefault(s.project, 'skill'));
+        l.laid = tapeLaid(taskLevel(s.project, 'taping'));
         s.addLayer(l);
         s.setUi({ tool: 'select', status: tapeLaidNote(st().project, st().project.layers.find((x) => x.id === l.id) ?? l) });
         return;

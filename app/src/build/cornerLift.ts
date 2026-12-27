@@ -8,6 +8,7 @@ import { pressedLift } from '../glue/contact';
 import type { GlueTypeId, PaperType, PieceLook, Vec2 } from '../model/types';
 import type { Ring } from './types';
 import { taskSkill } from '../model/skillTasks';
+import { handSkill } from '../model/tasks';
 import { hashSeed } from '../util/random';
 
 export interface CornerLift {
@@ -99,7 +100,7 @@ export function cornerLifts(rings: readonly Ring[], look: PieceLook, paper: Pick
   const escapes = ESCAPES[look.glue.type] ?? 0;
   const slider = pressedLift(look);
   if (!(escapes > 0) || !(slider > 0)) return [];
-  const fault = taskSkill(look.cut.skill, 'glue.stick').faults.liftedCorner;
+  const fault = taskSkill(handSkill(look, 'gluing'), 'glue.stick').faults.liftedCorner;
   if (!(fault.visibleRate > 0)) return [];
   const rate = clamp(fault.visibleRate * escapes * (1.3 - 0.6 * clamp(look.glue.amount, 0, 1)) * sliderScale(slider), 0, 0.9);
   // (a piece has about four corners that a hand can miss, however many points its outline has)

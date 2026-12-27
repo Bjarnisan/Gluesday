@@ -39,6 +39,16 @@
 .sp-own .pk-btn { min-height: 44px; font-size: 14px; flex: none; }
 .sp-own-text { min-width: 0; color: var(--ui-ink, #2b2119); }
 
+/* ---------------------------------------------------------------- Style tab: each task on its own, and the way down to it */
+.sp-tasks { margin: 4px 0 0; }
+.sp-tasks-toggle { min-height: 44px; font-size: 15px; }
+.sp-tasks-count { margin-left: 2px; font-weight: normal; }
+.sp-task { margin: 0 0 6px; }
+.sp-tasks .pk-btn { min-height: 44px; }
+.sp-jump { display: flex; margin: 0 0 6px; }
+.sp-jump .pk-btn { min-height: 44px; flex: 1; white-space: normal; line-height: 1.15; }
+.sp-jump .pk-btn .pk-btn-label { overflow: visible; text-overflow: clip; white-space: normal; text-align: center; }
+
 /* ---------------------------------------------------------------- Style tab: the card picture */
 .sp-pic { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 8px; }
 .sp-pic-have { display: flex; align-items: center; gap: 10px; min-width: 0; }

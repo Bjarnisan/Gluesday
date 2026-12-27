@@ -15,6 +15,7 @@
  *  albedo  = FillSpec + margin fill (source / white / paper colour); alpha = subject mask.
  *  version = deterministic content hash.
  */
+import { handSkill } from '../model/tasks';
 import { CREASE_UP } from '../snowflake/geometry';
 import type { BuiltPiece, CutResult, PieceSource, Ring } from './types';
 import type { GlueTypeId, PaperType, PieceLook, Vec2 } from '../model/types';
@@ -158,7 +159,7 @@ export function rasterizeFields(src: PieceSource, cut: CutResult, pxPerMm: numbe
   const glueArgs: GlueMapArgs & { groupRings?: Ring[][] } = { cut, rectX: ox, rectY: oy, width: w, height: h, look: src.look, paper, pxPerMm: mm, seed: src.seed };
   if (opts.groupRings) glueArgs.groupRings = opts.groupRings;
   const glue = buildGlueMap(glueArgs);
-  if (glue && src.look.glue.type === 'foam-pads' && src.look.cut.skill >= PADS_HIDDEN) tuckPads(glue);
+  if (glue && src.look.glue.type === 'foam-pads' && handSkill(src.look, 'gluing') >= PADS_HIDDEN) tuckPads(glue);
   lap('glue');
   computeLift(fields, glue, w, h, ox, oy, mm, src.look, paper, src.seed, cut);
   if (flatSlits) for (const s of cut.slits) stampSlit(s.points, s.widthPx, fields, w, h, ox, oy, mm);

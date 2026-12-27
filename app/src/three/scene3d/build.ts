@@ -7,6 +7,7 @@
  *
  * or `buildScene3D(input)` for one scene.
  */
+import { handSkill } from '../../model/tasks';
 import type { BuiltPiece } from '../../build/types';
 import { meanColor, pieceSides, sheetHex } from '../../build/pieceColour';
 import { fbm2D } from '../../geometry/noise';
@@ -1289,7 +1290,7 @@ export class SceneBuilder {
     const paper = piece.paper;
     const look = piece.look;
     const snow = rl.layer.kind === 'shape' && rl.layer.snow && look.paper.thicknessMm === undefined ? this.photo?.snow : undefined, full = look.paper.thicknessMm ?? paper.thicknessMm;
-    const thick = thicknessFor(paper, look.cut.skill, piece.seed, snow ? Math.min(snow.thicknessMm, full) : full);
+    const thick = thicknessFor(paper, handSkill(look, 'materials'), piece.seed, snow ? Math.min(snow.thicknessMm, full) : full);
     const torn = look.cut.tool === 'torn';
     // a half fetched back from the desk is torn along one run only (its second line, G below 0, marks it): thinned there as a torn piece
     const ripped = !torn && rl.layer.kind !== 'craft' && !!rl.layer.fromDesk?.torn;

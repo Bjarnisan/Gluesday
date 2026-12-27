@@ -1,12 +1,11 @@
 /**
  * How the maker's skill shows on the desk (DOC-186, DOC-193, DOC-194). Pure tables over the 0..1 ladder of model/skill.ts.
  *
- * Two channels: Cutting (how many bits a cut leaves and how big they are, how often a try goes wrong) and Tidiness (how far
- * things spread, how often they get stacked, lie on their face, drip or get crumpled). The mixer with separate faders is not
- * built yet, so both read the card's one skill value; `deskSkills` is the only place to change when it is.
+ * Two tasks of the maker (model/tasks.ts): Cutting (how many bits a cut leaves and how big they are, how often a try goes wrong) and Tidiness (how far
+ * things spread, how often they get stacked, lie on their face, drip or get crumpled).
  */
 import type { Project } from '../model/types';
-import { styleDefaultOf } from '../model/pieceDefaults';
+import { taskLevel } from '../model/pieceDefaults';
 
 export interface DeskSkills {
   cutting: number;
@@ -14,8 +13,7 @@ export interface DeskSkills {
 }
 
 export function deskSkills(project: Pick<Project, 'styleId' | 'pieceDefaults'>): DeskSkills {
-  const s = clamp01(project.pieceDefaults?.skill ?? styleDefaultOf(project.styleId, 'skill'));
-  return { cutting: s, tidiness: s };
+  return { cutting: clamp01(taskLevel(project, 'cutting')), tidiness: clamp01(taskLevel(project, 'tidiness')) };
 }
 
 export const clamp01 = (v: number): number => (v > 0 ? (v < 1 ? v : 1) : 0);

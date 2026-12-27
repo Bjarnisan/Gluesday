@@ -1,3 +1,4 @@
+import { taskLevel } from '../model/pieceDefaults';
 import type { Layer, Project } from '../model/types';
 import { makerOf } from '../model/maker';
 import { SLIP_SD_LIMIT, taskSkill } from '../model/skillTasks';
@@ -11,7 +12,7 @@ import { effectiveDefault } from './pieceDefaults';
  * straightened by hand. Never for moves, imports, templates, paste or stickers (those have their own slip: sticker/laySlip.ts).
  */
 export function placeByHand<T extends Layer>(layer: T, project: Project): T {
-  const skill = layer.look?.cut?.skill ?? effectiveDefault(project, 'skill');
+  const skill = layer.look?.cut?.skill ?? taskLevel(project, 'placing');
   const { posSdMm, rotSdDeg } = taskSkill(skill, 'place.piece').measures;
   // the hand decides how straight it lands, instead of the style's own creation jitter: God-like is exact
   if (!(posSdMm.value > 0) && !(rotSdDeg.value > 0)) {

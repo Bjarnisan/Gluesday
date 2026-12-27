@@ -98,19 +98,20 @@ const LEAST_AMOUNT = 0.5;
  * thickness and show-through. A `readyMade` piece (a sticker) is printed vinyl with its own even film of glue at every level: only
  * how well its edges were rubbed down is the hand's (and a tidier hand leaves less of the style's mess round it). Returns `look` itself when nothing changes, always at `styleSkill`.
  */
-export function applyMaterials(look: PieceLook, skill: number, styleSkill: number, own: LookOverrides = {}, readyMade = false, eased = false): PieceLook {
-  if (skill === styleSkill) return look;
+export function applyMaterials(look: PieceLook, skill: number, styleSkill: number, own: LookOverrides = {}, readyMade = false, eased = false, gluing = skill): PieceLook {
+  if (skill === styleSkill && gluing === styleSkill) return look;
   const a = materialsOf(styleSkill);
   const b = materialsOf(skill);
+  const g = materialsOf(gluing);
   const paper: PaperParams = { ...look.paper };
   const glue: GlueParams = { ...look.glue };
   const op = own.paper ?? {};
   const og = own.glue ?? {};
   const step = (v: number, from: number, to: number): number => (from === to ? v : r3(clamp01(v + to - from)));
-  if (og.lift === undefined && glue.type !== 'none') glue.lift = step(glue.lift, a.glue.lift, b.glue.lift);
+  if (og.lift === undefined && glue.type !== 'none') glue.lift = step(glue.lift, a.glue.lift, g.glue.lift);
   const messy = og.mess === undefined && glue.type !== 'none';
-  if (messy && skill > styleSkill) glue.mess = tidier(glue.mess, skill, styleSkill);
-  if (readyMade) return { cut: look.cut, paper, glue };
+  if (messy && gluing > styleSkill) glue.mess = tidier(glue.mess, gluing, styleSkill);
+  if (readyMade) return { ...look, paper, glue };
   if (op.wrinkle === undefined) paper.wrinkle = eased ? step(paper.wrinkle, at(TABLE.wrinkleEased, styleSkill), at(TABLE.wrinkleEased, skill)) : step(paper.wrinkle, a.paper.wrinkle, b.paper.wrinkle);
   if (op.aging === undefined) paper.aging = step(paper.aging, a.paper.aging, b.paper.aging);
   // no stock is better than the type it is sold as: these three only ever go down from the style's own
@@ -126,10 +127,10 @@ export function applyMaterials(look: PieceLook, skill: number, styleSkill: numbe
   const faults = b.paper.printFaults - a.paper.printFaults;
   if (op.printFaults === undefined && faults > 0) paper.printFaults = r3(clamp01((paper.printFaults ?? 0) + faults));
   if (glue.type !== 'none') {
-    if (messy && skill < styleSkill) glue.mess = step(glue.mess, a.glue.mess, b.glue.mess);
-    if (og.amount === undefined) glue.amount = Math.max(step(glue.amount, a.glue.amount, b.glue.amount), Math.min(glue.amount, LEAST_AMOUNT));
+    if (messy && gluing < styleSkill) glue.mess = step(glue.mess, a.glue.mess, g.glue.mess);
+    if (og.amount === undefined) glue.amount = Math.max(step(glue.amount, a.glue.amount, g.glue.amount), Math.min(glue.amount, LEAST_AMOUNT));
   }
-  return { cut: look.cut, paper, glue };
+  return { ...look, paper, glue };
 }
 
 /**

@@ -1,4 +1,5 @@
 /** The Holes tool on the card: a click makes a hole, a drag a row; through the card and every piece that lies there (docs/HOLES.md). */
+import { taskLevel } from '../../model/pieceDefaults';
 import { engine, layerMatrix } from '../../engine/Engine';
 import { cardOutline } from '../../cut/cardOutline';
 import { groupIndex } from '../../model/groups';
@@ -60,7 +61,7 @@ export function pokeAt(points: readonly Vec2[], zoom: number): void {
   }
   // (a drag that hardly moved is a click)
   const far = points.reduce((n, q) => Math.max(n, Math.hypot(q[0] - points[0][0], q[1] - points[0][1])), 0);
-  const holes = makeHoles(far * zoom < 5 ? [points[0]] : points, { tool: tool.id, mm, gapMm, skill: effectiveDefault(p, 'skill'), seed: randomSeed(), dpi: p.canvas.dpi });
+  const holes = makeHoles(far * zoom < 5 ? [points[0]] : points, { tool: tool.id, mm, gapMm, skill: taskLevel(p, 'cutting'), seed: randomSeed(), dpi: p.canvas.dpi });
   const { project, made, pieces } = pokeThrough(p, holes, sheets(p), cardRings(p));
   if (!made) {
     s.setUi({ status: 'There is no paper there. Click on the card.' });
