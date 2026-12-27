@@ -249,7 +249,10 @@ if ($started) {
 
 # --- 4. open + wait --------------------------------------------------------------------------------
 # The backend takes its port first and loads the rest after: a window opened now gets its page as soon as there is one.
-for ($i = 0; $i -lt 2250 -and -not (Test-Port); $i++) { Start-Sleep -Milliseconds 40 }
+# (a backend that fell over while loading is told at once: its process is gone)
+function Test-Gone { $started -and -not (Get-Process -Id $res.ProcessId -ErrorAction SilentlyContinue) }
+$until = (Get-Date).AddSeconds(90)
+while (-not (Test-Port) -and -not (Test-Gone) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 40 }
 if (-not $NoBrowser -and (Test-Port)) {
     $edge = @(
         "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
@@ -262,9 +265,8 @@ if (-not $NoBrowser -and (Test-Port)) {
     }
 }
 $ok = $alive
-for ($i = 0; -not $ok -and $i -lt 90 -and (Test-Port); $i++) {
-    if (Get-Health) { $ok = $true; break }
-    Start-Sleep -Milliseconds 500
+while (-not $ok -and (Test-Port) -and -not (Test-Gone) -and (Get-Date) -lt $until) {
+    if (Get-Health) { $ok = $true } else { Start-Sleep -Milliseconds 200 }
 }
 if (-not $ok) {
     Write-Host "Backend did not answer on $url. See $logs\server.log, console.err.log and crash.log." -ForegroundColor Red
