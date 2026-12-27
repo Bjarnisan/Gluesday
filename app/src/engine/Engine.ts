@@ -287,6 +287,7 @@ export class Engine {
     this.detach();
     this.canvas = canvas;
     this.gl = gl;
+    if (canvas.dataset) canvas.dataset.blank = ''; // black until something is drawn on it: not shown before that (app.css)
     watchGpu(canvas);
     this.unwatchDevice = onGpuDeviceLost(this.onDeviceLost);
     canvas.addEventListener?.('webglcontextlost', this.onContextLost);
@@ -1258,6 +1259,7 @@ export class Engine {
     // rendering now would compile the remaining shader programs synchronously (frozen UI)
     if (this.warming) return;
     const c = this.canvas;
+    if (c.dataset?.blank !== undefined) delete c.dataset.blank;
     const dpr = window.devicePixelRatio || 1;
     const W = Math.round(c.clientWidth * dpr);
     const H = Math.round(c.clientHeight * dpr);

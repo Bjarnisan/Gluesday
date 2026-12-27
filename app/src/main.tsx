@@ -9,11 +9,13 @@ import { handleFatalError } from './diag/fatal';
 import { getLogger, stackOf } from './diag/log';
 import { AppErrorBoundary, isSelfLoggingBoundary } from './ui/diag/ErrorBoundary';
 import { showBareCrashPage } from './ui/diag/CrashScreen';
+import { keepFrameLater } from './ui/startFrame';
 
 // the speed test for ray tracing is a page of its own (raytest/): no card is open beside it
 const RayTest = new URLSearchParams(location.search).has('raytest') ? lazy(() => import('./raytest/RayTest')) : null;
 
 installDiagnostics(); // idempotent: ./diag/boot already ran it
+keepFrameLater(); // for the next start
 
 createRoot(document.getElementById('root')!, {
   // Backstop for an error no error boundary caught (the crash screen itself failed): marks the

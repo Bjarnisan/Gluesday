@@ -1316,6 +1316,7 @@ export function Viewport() {
   ].join(' ');
   const brush = ringMm > 0 && pointer && !spaceDown ? { at: pointer, radiusPx: mmToPx(ringMm, project.canvas.dpi) / 2 } : null;
 
+  const emptyNote = project.layers.length === 0 && !project.pokes && !project.background.imageAssetId && (!project.opening || project.opening.open === 'front') && !active && !menu && (tool === 'select' || tool === 'pan');
   return (
     <div
       className={cls}
@@ -1375,7 +1376,7 @@ export function Viewport() {
         </div>
       )}
       {/* (not while a drawing tool is in hand: the note would lie over the spot to draw on and swallow the click) */}
-      {project.layers.length === 0 && !project.pokes && !project.background.imageAssetId && (!project.opening || project.opening.open === 'front') && !active && !menu && (tool === 'select' || tool === 'pan') && <EmptyState />}
+      {emptyNote && <EmptyState />}
       <OrbitLayer />
       {matchOut && (
         <Suspense fallback={null}>
@@ -1392,7 +1393,7 @@ export function Viewport() {
       <BehindNote />
       <DeskBroom />
       <DeskPaper />
-      <EngineStatusOverlay />
+      <EngineStatusOverlay quiet={emptyNote} />
       {menu && <ContextMenu key={`${menu.x},${menu.y}`} state={menu} onClose={closeMenu} />}
       {dropHint && (
         <div className="vp-drop">
