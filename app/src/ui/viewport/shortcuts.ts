@@ -194,7 +194,7 @@ export function installShortcuts(h: ShortcutHooks): () => void {
       const step = Math.max(1, Math.round(1 / s.ui.zoom)) * (e.shiftKey ? 10 : 1);
       const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
       const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
-      nudgeSelection(dx, dy);
+      nudgeSelection(dx, dy, e.repeat);
       return;
     }
     // Enter on a focused button / chip / switch presses it (its native activation; e.g. the Render switch with a

@@ -25,7 +25,7 @@ import { beginDrag, endDrag } from '../../project/history/coalesce';
 import { engine, layerMatrix } from '../../engine/Engine';
 import { mat3Apply, mat3Invert } from '../../render/glkit';
 import type { ViewState } from '../../render/Renderer';
-import type { GlueLayer, GlueTypeId, ID, Layer, ShapeKind, TapeKind, Vec2 } from '../../model/types';
+import type { GlueLayer, GlueTypeId, ID, Layer, Project, ShapeKind, TapeKind, Vec2 } from '../../model/types';
 import { getGlueType } from '../../model/glues';
 import { inView } from '../../model/candle';
 import { BehindNote } from '../candle/CandleControls';
@@ -60,6 +60,9 @@ import { EmptyState } from './EmptyState';
 import { tapeLaidNote } from '../panels/holdActions';
 import { tapedSets } from '../../model/tapeHold';
 import { onTug, tugs } from '../../state/mode';
+import { moveCost, type Stuck } from '../../state/moveCost';
+import { MoveSign } from './MoveSign';
+import { hideSign, showSign, tellMoveCost } from './moveWords';
 import { ViewControls } from './ViewControls';
 import { PageStrip } from '../pages/PageStrip';
 import { DeskLayer } from '../../desk/ui/DeskLayer';
@@ -113,6 +116,12 @@ type Gesture =
       targets: SnapTarget[];
       /** Alt was held when the drag started (Alt-drag duplicates): Alt only disables snapping once released and pressed again. */
       altAtStart: boolean;
+      /** Stuck pieces among them: what moving them costs and how far the drag pulls before they come free (DOC-095, -098). */
+      stuck: Stuck | null;
+      /** The card's peel marks at pointerdown. */
+      peels0: Project['peels'];
+      /** The pieces have left their place (until then the card is not touched). */
+      applied?: boolean;
       /** Last pointer position (re-applied when a modifier key changes mid-drag). */
       last?: { p: Vec2; sx: number; sy: number; shift: boolean; alt: boolean; ctrl: boolean };
     }
@@ -134,7 +143,7 @@ type Gesture =
       /** Last pointer position (re-applied when Shift / Alt change mid-drag). */
       last?: { p: Vec2; sx: number; sy: number; shift: boolean; alt: boolean };
     }
-  | { kind: 'rotate'; ids: ID[]; c: Vec2; a0: number; t0: Map<ID, Snapshot>; key: string; mark: HistoryMark; single: boolean }
+  | { kind: 'rotate'; ids: ID[]; c: Vec2; a0: number; t0: Map<ID, Snapshot>; key: string; mark: HistoryMark; single: boolean; stuck: Stuck | null; peels0: Project['peels']; layers0: Project['layers'] }
   | { kind: 'marquee'; a: Vec2; b: Vec2; base: ID[] }
   | { kind: 'shape'; a: Vec2; b: Vec2; shape: ShapeKind; color: string }
   | { kind: 'lasso'; points: Vec2[]; color: string }
@@ -351,6 +360,7 @@ export function Viewport() {
             setActive(null);
             setHud(null);
             setGuides(null);
+            hideSign();
             return true;
           }
           return dropDrawing();
@@ -365,6 +375,7 @@ export function Viewport() {
     setPreview(null);
     setHoverId(null);
     setHud(null);
+    hideSign();
   }, [tool]);
 
   // ---- coordinate helpers ----------------------------------------------------------------------
@@ -422,7 +433,11 @@ export function Viewport() {
     }
     const mark = markHistory();
     engine.setInteracting(true);
-    if (handle === 'rotate') begin({ kind: 'rotate', ids: layers.map((l) => l.id), c, a0: Math.atan2(p[1] - c[1], p[0] - c[0]), t0, key, mark, single });
+    if (handle === 'rotate') {
+      const stuck = moveCost(s.project, layers.map((l) => l.id));
+      if (stuck) showSign({ cost: stuck.cost });
+      begin({ kind: 'rotate', ids: layers.map((l) => l.id), c, a0: Math.atan2(p[1] - c[1], p[0] - c[0]), t0, key, mark, single, stuck, peels0: s.project.peels, layers0: s.project.layers });
+    }
     else begin({ kind: 'scale', ids: layers.map((l) => l.id), c, start: p, t0, key, mark, single, bounds: scaleBoundsFor(layers, t0), starts: new Map(layers.map((l) => [l.id, scaleStartOf(l)])) });
   };
 
@@ -502,8 +517,13 @@ export function Viewport() {
           if (up) s.select(up);
           return;
         }
+        const stuck = e.altKey ? null : moveCost(s.project, prep.ids);
+        if (stuck) showSign({ cost: stuck.cost, touch: e.pointerType === 'touch' });
+        else hideSign();
         begin({
           kind: 'move',
+          stuck,
+          peels0: s.project.peels,
           ids: prep.ids,
           start: p,
           t0: prep.t0,
@@ -721,6 +741,9 @@ export function Viewport() {
       if (r.guides.length) next = r.guides;
     }
     setGuides((prev) => (sameGuides(prev, next) ? prev : next));
+    // (snapped back to where it was: the card is not touched, so the first real step is the one that peels the piece off)
+    if (!g.applied && Math.abs(dx) <= 0.5 && Math.abs(dy) <= 0.5) return;
+    g.applied = true;
     const before = tugs();
     s.updateProject(
       (d) => {
@@ -837,7 +860,8 @@ export function Viewport() {
       if (s.ui.tool === 'select' && !spaceRef.current && !overUi && !menu) {
         const h = hitTestAll(s.project, p[0], p[1], { tolPx: 3 / s.ui.zoom });
         setHoverId((prev) => (prev === h ? prev : h));
-      }
+        hoverSign(h);
+      } else hideSign();
       return;
     }
     switch (g.kind) {
@@ -845,8 +869,10 @@ export function Viewport() {
         s.setUi(clampPan(g.panX + sx - g.sx, g.panY + sy - g.sy, s.ui.zoom));
         return;
       case 'move': {
+        if (g.stuck) showSign({ cost: g.stuck.cost, touch: e.pointerType === 'touch' });
         if (!g.moved) {
-          if (Math.hypot(sx - g.sx, sy - g.sy) < 3) return;
+          // a stuck piece takes a slightly firmer pull, so nothing tears by a slip of the hand (DOC-095)
+          if (Math.hypot(sx - g.sx, sy - g.sy) < Math.max(3, g.stuck?.pullPx ?? 0)) return;
           g.moved = true;
           engine.setInteracting(true);
           if (g.copyPending) {
@@ -859,6 +885,8 @@ export function Viewport() {
             g.box0 = prep.box0;
             g.targets = prep.targets;
             g.stayed = prep.stayed;
+            g.stuck = null; // (a copy is in the hand: nothing comes off)
+            hideSign();
           }
           if (g.stayed) s.setUi({ status: transformPlan(st().project, st().selection).message ?? '' });
         }
@@ -1015,6 +1043,9 @@ export function Viewport() {
         // or Shift takes a whole group out of it
         if (!g.moved && g.up && e) s.select(g.up);
         else if (g.moved) tellAtEdge();
+        // (a mouse stays over the picked piece: the sign stays with it; a finger has gone)
+        if (!g.moved && e && e.pointerType === 'mouse') hoverSign(g.clickedId);
+        else hideSign();
         return;
       case 'scale':
       case 'stretch':
@@ -1023,6 +1054,9 @@ export function Viewport() {
         if (g.changed) commitRecuts(g.starts, g.key, g.kind === 'scale' ? 'Scale' : 'Stretch');
         return;
       case 'rotate':
+        hideSign();
+        engine.setInteracting(false);
+        return;
       case 'glue':
       case 'pan':
         engine.setInteracting(false);
@@ -1140,11 +1174,26 @@ export function Viewport() {
   }, []);
   /** The gesture ends (`e` null: cancelled): its last edits (the re-cut) still go into its undo step, then the step closes. */
   const release = (e: React.PointerEvent<HTMLDivElement> | null) => {
+    const g = gesture.current;
     try {
       finish(e);
     } finally {
       endDrag(dragToken.current);
     }
+    // what it cost, said once it is over (DOC-099, -103)
+    if (g?.kind === 'move' && g.applied) tellMoveCost(g.peels0, g.stuck?.cost ?? null);
+    else if (g?.kind === 'rotate' && st().project.layers !== g.layers0) tellMoveCost(g.peels0, g.stuck?.cost ?? null);
+  };
+
+  /** Over a picked piece that is stuck down, before anything is pulled: what moving it would cost (DOC-098). */
+  const hoverAsked = useRef<{ project: Project; selection: ID[]; found: Stuck | null } | null>(null);
+  const hoverSign = (h: ID | null) => {
+    const s = st();
+    if (!h || !s.selection.includes(h)) return hideSign();
+    let asked = hoverAsked.current;
+    if (!asked || asked.project !== s.project || asked.selection !== s.selection) asked = hoverAsked.current = { project: s.project, selection: s.selection, found: moveCost(s.project, s.selection) };
+    if (asked.found) showSign({ cost: asked.found.cost });
+    else hideSign();
   };
 
   const drawnBy = useRenderMode((s) => `${s.status.mode}|${!!s.orbit && s.status.canOrbit}`);
@@ -1246,6 +1295,7 @@ export function Viewport() {
       onPointerCancel={() => release(null)}
       onPointerLeave={() => {
         if (!gesture.current) {
+          hideSign();
           setHoverId(null);
           updatePointer(null);
         }
@@ -1287,6 +1337,7 @@ export function Viewport() {
       <DrawSurface />
       <PinchSurface />
       <HandsAtWork />
+      <MoveSign width={() => wrap.current?.clientWidth ?? 0} height={() => wrap.current?.clientHeight ?? 0} />
       {hud && (
         <div className="vp-hud" style={{ left: hud.x + 16, top: hud.y + 18 }}>
           {hud.text}

@@ -373,7 +373,6 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **DOC-082** · Persistent mode leaves marks (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)): no Dry fit / Stuck down mode (a piece counts as stuck when its own glue is not none), nothing is drawn, no look in the running app.
 - **DOC-089** · Count the dry-fit moves option (owner: build order: mark design waves M1 (W1): See the row for what is still missing.
 - **DOC-092** · Editing-mode switch controls (owner: build order: mark design waves M1 (W1): the 'Yes, as if glued all along · N marks' answer with hover preview (the recorder and the answer are now built, see DOC-087; a lifted glued piece also marks the piece beneath where they overlap: model/peelMarks.ts beneathMarks, state/peel.ts, state/__tests__/...
-- **DOC-098** · Tug badge before risky moves (owner: build order: mark design waves M1 (W1): See the row for what is still missing.
 - **DOC-112** · Peel marks spatial structure (owner: build order: mark design waves M1 (W1): See the row for what is still missing.
 - **DOC-114** · Torn paper colours are physical (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)): no per-paper tint, no print-depth rule, no whiskers.
 - **DOC-115** · Glue residue tints (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)): no per-glue tints, aged ghosts, dark-base haze or gloss halving.
@@ -7334,78 +7333,78 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Evidence: mark design (design notes, not in repo). Earlier note 'No peel/ code in the app yet' is obsolete: peel code exists (see the Note).
 - Note: Started (seen: yes (21 Dec, running app on :8765: Edit menu lists Dry fit / Stuck down / For keeps under 'Editing - switch any time' with the current mode dotted; the status-bar switch lights the mode; Dry fit move of a PVA piece left 0 peel marks, Stuck down left 2 (tear patches at the old spot, faint grey mottle, plausible but pale), For keeps refused the move and the status line said 'that piece is stuck down for good'; the loose-pieces question did not appear because the demo pieces were already glued)): optional `Project.editMode` ('dry-fit' | 'stuck' | 'keeps'; absent = derived from the glue as before) in state/mode.ts; three-part switch in the status bar (ui/menus/ModeSwitch.tsx, a Setting at level simple); each switch is one labelled undo step (DOC-091); the status chip (cardMode) shows the chosen mode. Dry fit: state/peel.ts leaves no marks (DOC-079, DOC-084 partly: marks are not made rather than hidden). Stuck down: marks as before. For keeps: a move of a stuck-down piece is put back and the status line shows the tug warning (state/mode.ts onTug). Tests: state/__tests__/mode.test.ts. Also built (seen: no): Edit menu radio group 'Editing — switch any time' (ui/menus/MenuBar.tsx, same `requestEditMode` as the chip); leaving Dry fit with loose pieces asks 'No, start from here' / 'Keep dry fitting' (confirmBox) and glues the pieces down (fixInPlace; DOC-087/088 partly); 'New cards start in' preference (state/mode.ts getNewCardMode, localStorage `gluesday.newCardsStartIn`, default Dry fit) as a Select at All level in the New card dialog, and startNewCard stores it on the card (DOC-090); zip.ts loads editMode; a refused For keeps move is no longer an undo step (store.ts skips when a tug changed nothing). Missing: the 'Yes, as if glued all along · N marks' answer with hover preview (the recorder and the answer are now built, see DOC-087; a lifted glued piece also marks the piece beneath where they overlap: model/peelMarks.ts beneathMarks, state/peel.ts, state/__tests__/peelBeneath.test.ts; peels and mode round trip through pack/unpack: project/__tests__/peelsFile.test.ts; seen: no), the glue-setting clock line (DOC-088), 'Count the dry-fit moves too' checkbox (DOC-089), tug badge on the piece, nothing drawn for marks, no look in the running app.
 
-**DOC-093 · A piece in your hand is free** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-093 · A piece in your hand is free** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - A newly added or just-peeled piece is 'in your hand' until it is put down (click away, Enter or 'Stick down'); while in the hand every edit is free and leaves no marks.
 - Source: Deduced from mark design §1.7: Serves U016: placing a new piece must not count as peeling it.
 - Check: U14: move → peel → hand → Stick down; edits in hand create no events.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 27 Dec: new pieces start Loose, so placing and nudging them is free until "Fix in place" (UI-114). Missing: the "in your hand" state itself: a piece that was lifted stays glued and peels again at the next move; no "Stick down".
 
 **DOC-094 · Which edits peel, replace or are free** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Moving, nudging, rotating, restacking over an overlap, changing the glue and removing a stuck piece peel it; scaling, flipping, re-cutting and changing paper, shape or lettering replace it (peel the old piece, stick a new one); name, lock, visibility, opacity, height, glue pressure, style and maker changes are free.
 - Source: Deduced from mark design §2.1 classification: Serves U016 ('taking off and moving something leaves marks') and the contact design's note that resizing a glued piece is a new print and cut.
 - Check: U3 classification tests (flip → replace, pressure free, evenness → reglue, maker free).
-- Evidence: 25 Dec: moving, turning, flipping, resizing beyond the free band and removing a glued piece leave marks; small resizes and free edits do not (`app/src/model/peelMarks.ts` liftedBy). Missing: the split between peeling and replacing.
+- Evidence: 27 Dec: moving, turning, flipping and removing a glued piece leave marks (`app/src/state/peel.ts`). Missing: the split between peeling and replacing; a change of glue, paper, cut or shape leaves nothing (only leaving "Stitched on" leaves holes); and a resize DRAGGED past the free band (corner handle or Size slider) leaves nothing either, because the marks are only looked for on the first tick of a drag (checked in a throwaway test: ten steps to 150 %, no mark).
 - Note: Resizing inside the 13 % band is free, not a replace (CUT-082).
 
-**DOC-095 · Stuck pieces need a firmer drag** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-095 · Stuck pieces need a firmer drag** — *Met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - A stuck piece starts moving only after the drag passes a glue-dependent threshold (rubber cement 4 px; glue stick, spray, tape 6; foam, glitter glue 8; PVA, hot glue 10; 3 px while wet; 0 in hand, for loose pieces and in Dry fit), and an arrow nudge needs a second press within 1.5 s.
 - Source: Deduced from mark design §2.10 (U1); mark design open questions Q7: Serves U016: a stray click must not leave marks.
 - Check: E10: one arrow press or a drag just under the threshold leaves the peel data unchanged.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 27 Dec: in "leaves a mark" a drag on a stuck piece moves nothing until the pointer has gone the glue's distance (rubber cement 4 px; glue stick, spray, tape 6; foam, glitter glue 8; PVA, hot glue, stitched 10; 3 while the glue is under half set), and the first arrow press only shows the sign, a second within 1.5 s moves (a held key does not count) (`app/src/state/moveCost.ts`, `ui/viewport/moveWords.ts`; tests `moveCost.test.ts`, `moveWords.test.ts`; headless with a mouse at 1280).
 
-**DOC-096 · Glued moves never refused; they tear** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-096 · Glued moves never refused; they tear** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Moving, rotating or flipping a glued piece is never refused in Stuck down or For keeps; when the predicted tear-through is above 60 % the piece tears (holes in the piece plus deposits on the target), recorded like any other peel outcome.
 - Source: Deduced from U016 (18 Dec); U019 (18 Dec); U021 (18 Dec); U034 (18 Dec); build order: build_plan D1; build-order decision 1; work log 7 §3 (integration build-order decisions, markdesign Q8); build order D1 (design notes, not in repo); build-order decision 1 (design notes, not in repo): The user wants every tool always available and frustration to make things rip; refusing an action contradicts that. Replaces the mark design's refusal rule (Q8).
 - Check: In Stuck down, drag a long-glued piece whose prediction is > 60 %: the move completes and at least one hole is recorded (M5 test U14 per D1).
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 27 Dec: in "leaves a mark" a move is never refused and tears the card where the piece lay. Not as written: the piece itself gets no holes (DOC-123), and For keeps refuses the move, which is what its words on screen say ("not allowed").
 - Note: Owners M1, M2, M4, M5 in the build order. Also recorded as: "Moving, rotating or flipping a glued piece is never refused: when tear-through is likely (over 60 % predicted) a 'Peels off / may tear' badge shows beforehand, then the action happens and the piece tears." Replaces: DOC-097 (Refuse moves likely to tear); mark design Q8: refuse move/rotate/flip when predicted tear-through > 60 %; markdesign Q8 default of refusing the peel.; insights_marks M3 / markdesign Q8 'refuse move/rotate/flip above 60 % predicted tear-through'.
 
-**DOC-098 · Tug badge before risky moves** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-098 · Tug badge before risky moves** — *Met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - Before a risky move of a glued piece, a tug badge reads 'Peels off · may tear' from 30 % predicted tear-through.
 - Source: Deduced from build order: build_plan D1; build order: wave-1 M1 brief amendment 1: Since the action is never refused, the user needs a warning before it tears.
 - Check: Hover/drag a glued piece with predicted tear-through 30-60 %: badge text shown; below 30 %: no badge.
-- Evidence: only the For keeps 'tug' status line exists (state/mode.ts). Built: tugRisk(paper, glue, skill) 0..1 in model/glueCure.ts; a 'may tear' badge in the Layers row in For keeps when risk > 0.5 (threshold 0.5, not the 30% of the row; text not 'Peels off . may tear'; not on hover/drag) (seen: no).
+- Evidence: 27 Dec: a small sign by the piece on hover (a picked piece), at the press, while dragging or turning, and at the first arrow press: "Lifts off clean", "Leaves a mark" or "Will tear the paper" (these words instead of "Peels off · may tear"). It is read from the very code that makes the marks, so it cannot disagree with what then happens (`app/src/state/moveCost.ts`, `ui/viewport/MoveSign.tsx`; `moveCost.test.ts` checks seven glues by four hands). Not in Dry fit, not for loose or taped pieces. The Layers list's older "may tear" badge is unchanged.
 - Note: LIMITS.badgeTearThrough is UI-only.
 
-**DOC-099 · One-time first-tear note** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-099 · One-time first-tear note** — *Met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - The first tear-through of a session shows a one-time, dismissable note ('Glued too long ago to come off clean'), remembered in preferences so it does not show again.
 - Source: Deduced from build order: build_plan D1: Explains an unexpected tear once without nagging.
 - Check: Cause two tear-throughs: the note shows only for the first; after dismissal and reload it does not show again.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 27 Dec: the first time a move tears, one note after the drag with an Undo button, naming where to switch marks off; remembered in this browser (`gluesday.tearNoteSeen`), gone at the next change of the card (`ui/viewport/moveWords.ts`; `moveWords.test.ts`). Its words are not "Glued too long ago", which is not true of fresh glue.
 
-**DOC-100 · 'Peels off' badges on panel sections** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-100 · 'Peels off' badges on panel sections** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - While a stuck piece is selected, panel sections whose edits would peel it (glue, cut, paper, size) show a 'Peels off' badge with an explanatory tooltip.
 - Source: Deduced from mark design §2.10; mark design §5.2: Serves U016 transparency.
 - Check: Screenshot in each UI theme.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 27 Dec: the Position section of a stuck piece says "Moving or turning it peels it off" (`ui/panels/PropertiesPanel.tsx`; headless at 1280 and 390, Simple and All). No sign on glue, cut, paper or size: in the program those changes do not peel (see DOC-094).
 
 **DOC-101 · Peel marks panel section** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - The Peel marks section (next to Handling marks) offers the mode, a strength slider 0.2-1.5 with Faint, Real (1.0) and Bold ticks, a mark count, four mark groups, 'Count the dry-fit moves too', Tidy all / Bring back all and 'New cards start in'; in Dry fit it dims with an explanation.
 - Source: Deduced from mark design §5.5; mark design open questions Q9: Serves U017 ('finer control ... keep the default UI simple').
 - Check: Screenshots in all UI themes.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 27 Dec: not built: there is no Peel marks section (mode switch in the status bar and Edit menu only).
 
 **DOC-102 · Marks context menu** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - The context menu offers tidying or bringing back marks on a piece or on the card, hiding or showing the marks a piece left, and 'Lift cleanly (no marks)' in Stuck down, shown disabled in For keeps.
 - Source: Deduced from mark design §5.6: Serves U017 (per-piece control) and U019.
 - Check: U15 tests; UI check.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 27 Dec: not built: the right-click menu has nothing about marks.
 
-**DOC-103 · Truthful peel status and first notes** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
+**DOC-103 · Truthful peel status and first notes** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
 - The status line after a peel is truthful and outcome-aware (what happened, the glue state, and what undo does in this mode), and a first-time note, an 'In your hand' chip with 'Stick down', a wet-glue droplet badge and a 'Peeled from here' callout for the first 3 peels explain the mode.
 - Source: Deduced from mark design §5.1-§5.3: Serves U016 for non-technical users.
 - Check: UI screenshots; status text matches predictOutcomes.
-- Evidence: mark design (design notes, not in repo). Missing: this row's own behaviour has no evidence yet. Peel code now exists in the app (`app/src/model/peelMarks.ts`, `app/src/state/peel.ts`, `app/src/render/peelBake.ts`), but this row is not claimed as built by it.
+- Evidence: 27 Dec: after a move the status line says what happened ("The card tore where it lay. Undo puts it back.", "It left a mark ...", "It lifted off clean."). Missing: the glue state in that line, the "In your hand" chip, the wet-glue badge, the "Peeled from here" callout. A window 390 px wide shows no status line text.
 
 **DOC-104 · Hardcore history mode** — *Designed* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · user
 
@@ -7669,6 +7668,13 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: Deduced from work log 7 §5 (markdesign): render-piece is at its compile cap; baking off-thread keeps editing smooth.
 - Check: A render-peel program exists; peel bake runs in the worker pool.
 - Evidence: mark design (design notes, not in repo). Started (seen in a headless look): render/peelBake.ts bakes all project.peels into a small card-sized RGBA texture on the CPU (4 texels/mm, long side at most 1024), keyed by a hash of the marks + card size and drawn as a multiply over the card by its own tiny program (render/shaders/peel.ts, no sample added to the piece shader); no peels draws nothing (frame unchanged). Tests: render/__tests__/peelBake.test.ts. Missing: it bakes on the main thread, not in a worker; no pixel-identical render check; Dry fit parity not rendered.
+
+**DOC-295 · A move is true to its sign even when it snaps** — *Met* (owner: this session) · deduced
+
+- A drag that snapping holds at the piece's own place does not count as its first step, so the marks are made when the piece really leaves.
+- Source: 27 Dec, building DOC-098: marks are made on the first step of a drag only, and a first step snapped back to nothing used it up.
+- Check: Drag a stuck piece that sits on a guide line.
+- Evidence: `applyMove` in `ui/viewport/Viewport.tsx` leaves the card alone until the pieces have left. No test of its own.
 
 **DOC-140 · Rips can leave a glued scrap** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
 
