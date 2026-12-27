@@ -18,7 +18,6 @@
  *    the full build (first look sooner). The last build stays on screen until the next is ready.
  *  - ensure() / Engine.whenIdle() resolve on FULL builds only (export and the harness never see a preview).
  */
-import { runInSteps, SOON, URGENT } from '../util/stepRunner';
 import { handSkill } from '../model/tasks';
 import type { BuiltLayer, BuiltPiece, FillSpec, PieceSource, SourceContext } from './types';
 import type { Layer, Project } from '../model/types';
@@ -102,17 +101,6 @@ export function buildKey(project: Project, layer: Layer): string {
   // (worn corners: by the hand and the piece's wrinkles; 0 for every piece made before they were)
   const worn = layerWornChance(project, layer, look);
   return JSON.stringify([rest, look, buildScaleFor(layer), project.canvas.dpi, project.styleId, light, project.id, ...climb, ...(written ? [written] : []), ...(worn ? [`worn ${worn}`] : [])]);
-}
-
-/** A step on the pieces that runs on the page's thread, a few milliseconds at a time; dropped when its build is. */
-async function inSteps<T>(steps: Generator<void, T>, preview: boolean, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) throw new BuildCancelledError();
-  const job = runInSteps(steps, { urgency: preview ? URGENT : SOON });
-  signal.addEventListener('abort', job.cancel, { once: true });
-  const made = await job.done;
-  signal.removeEventListener('abort', job.cancel);
-  if (made === undefined) throw new BuildCancelledError();
-  return made;
 }
 
 /** The key of the cut alone: the cut reads none of what is put on the pieces afterwards. */
@@ -716,19 +704,17 @@ export class LayerBuilder {
     }
     // what fire left on it (build/burnPiece.ts, loaded only for a burnt layer)
     if (layer.burn) {
-      const { burnSteps } = await import('./burnPiece');
+      const { burnPieces } = await import('./burnPiece');
       const bpmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
-      const burnt = await inSteps(burnSteps(pieces, { map: layer.burn, buildScale, pxPerMm: bpmm, tag: `b${hashString(layer.burn.data)}` }), preview, signal);
-      pieces.splice(0, pieces.length, ...burnt);
+      pieces.splice(0, pieces.length, ...burnPieces(pieces, { map: layer.burn, buildScale, pxPerMm: bpmm, tag: `b${hashString(layer.burn.data)}` }));
     }
     // holes poked through it (build/pokePiece.ts, loaded only for a layer that has any)
     const poked = layer.pokes && { pokes: layer.pokes, buildScale, pxPerMm: canvasPxPerMm, tag: `h${hashString(JSON.stringify(layer.pokes))}` };
     if (poked) pieces.splice(0, pieces.length, ...(await import('./pokePiece')).pokePieces(pieces, layer, poked));
     // a crease or pucker put on it (build/pinchPiece.ts, loaded only for a layer that has one)
     if (layer.pinches) {
-      const { pinchSteps } = await import('./pinchPiece');
-      const creased = await inSteps(pinchSteps(pieces, { pinches: layer.pinches, buildScale, pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, tag: `p${hashString(JSON.stringify(layer.pinches))}` }), preview, signal);
-      pieces.splice(0, pieces.length, ...creased);
+      const { pinchPieces } = await import('./pinchPiece');
+      pieces.splice(0, pieces.length, ...pinchPieces(pieces, { pinches: layer.pinches, buildScale, pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, tag: `p${hashString(JSON.stringify(layer.pinches))}` }));
     }
     // a corner now and then crushed or bent (build/cornerPiece.ts): last, so that what lay on the piece before goes with it
     const worn = layerWornChance(project, layer, look);

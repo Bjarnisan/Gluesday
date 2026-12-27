@@ -14,7 +14,6 @@ import { ragAt } from '../burn/rag';
 import type { Sprite } from '../craftbox/sprites';
 import type { BuiltPiece } from './types';
 import type { Vec2 } from '../model/types';
-import { finish } from '../util/steps';
 
 /** A burnt edge is brown in the middle of the sheet too: no white core shows. */
 const CHAR_CORE = '#2a1a10';
@@ -40,10 +39,7 @@ interface Field {
 }
 
 /** The map as seen by a raster whose pixel (0,0) sits at (x, y) in build px. */
-const fieldOf = (map: BurnMap, x: number, y: number, w: number, h: number, buildScale: number, pxmm: number): Field => finish(fieldSteps(map, x, y, w, h, buildScale, pxmm));
-
-/** In steps: a yield every few rows (util/stepRunner.ts). */
-function* fieldSteps(map: BurnMap, x: number, y: number, w: number, h: number, buildScale: number, pxmm: number): Generator<void, Field> {
+function fieldOf(map: BurnMap, x: number, y: number, w: number, h: number, buildScale: number, pxmm: number): Field {
   const g = decodeBurn(map);
   const n = w * h;
   const s = new Float32Array(n), melt = new Float32Array(n), cov = new Float32Array(n), dist = new Float32Array(n).fill(99);
@@ -62,8 +58,7 @@ function* fieldSteps(map: BurnMap, x: number, y: number, w: number, h: number, b
     const cx = Math.floor((u - g.x0) / g.cell) + reach, cy = Math.floor((v - g.y0) / g.cell) + reach;
     return cx < 0 || cy < 0 || cx >= nw || cy >= nh ? nw * nh : cy * nw + cx;
   };
-  for (let j = 0; j < h; j++) {
-    if ((j & 15) === 15) yield;
+  for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
       const k = j * w + i;
       if (!near[cellAt((x + i + 0.5) / buildScale, (y + j + 0.5) / buildScale)]) continue;
@@ -76,13 +71,10 @@ function* fieldSteps(map: BurnMap, x: number, y: number, w: number, h: number, b
       if (cov[k] > 0.5) hole = true;
       if (sc > 0.04 || gn > 0.1 || ml > 0.05) any = true;
     }
-  }
-  yield;
   let sdf: Float32Array | null = null;
   if (hole) hole = dropPinholes(cov, w, h, 3 * pxmm * pxmm);
   if (hole) {
     sdf = sdfFromCoverage(cov, w, h, 1);
-    yield;
     for (let k = 0; k < n; k++) dist[k] = Math.max(0, -sdf[k]) / pxmm;
     // (heat does not follow every tooth of the edge: a little way in the brown runs even, or each tooth throws a ray)
     const even = blurred(dist, w, h, Math.max(1, Math.round(0.7 * pxmm)));
@@ -249,15 +241,11 @@ export interface BurnOpts {
   tag: string;
 }
 
-export const burnPieces = (pieces: BuiltPiece[], o: BurnOpts): BuiltPiece[] => finish(burnSteps(pieces, o));
-
-/** The same in steps, for the page's thread: it writes into its own copies only. */
-export function* burnSteps(pieces: BuiltPiece[], o: BurnOpts): Generator<void, BuiltPiece[]> {
+export function burnPieces(pieces: BuiltPiece[], o: BurnOpts): BuiltPiece[] {
   const out: BuiltPiece[] = [];
   for (const p of pieces) {
     const w = p.width, h = p.height, n = w * h;
-    yield;
-    const f = yield* fieldSteps(o.map, p.x, p.y, w, h, o.buildScale, o.pxPerMm);
+    const f = fieldOf(o.map, p.x, p.y, w, h, o.buildScale, o.pxPerMm);
     if (!f.any) {
       out.push(p);
       continue;
@@ -267,8 +255,7 @@ export function* burnSteps(pieces: BuiltPiece[], o: BurnOpts): Generator<void, B
     const glue = p.glue ? new Uint8ClampedArray(p.glue) : null;
     const ink = p.ink ? { ...p.ink, map: new Uint8ClampedArray(p.ink.map) } : undefined;
     let paperLeft = false, holeInPaper = false, torn = false;
-    for (let j = 0; j < h; j++) {
-      if ((j & 7) === 7) yield;
+    for (let j = 0; j < h; j++)
       for (let i = 0; i < w; i++) {
         const k = j * w + i, q = 4 * k;
         const mx = (p.x + i) / o.pxPerMm, my = (p.y + j) / o.pxPerMm;
@@ -320,7 +307,6 @@ export function* burnSteps(pieces: BuiltPiece[], o: BurnOpts): Generator<void, B
         if (fields[q] > 0) paperLeft = true;
         colour(albedo, q, f, k, w, h, i, j, mx, my, !!p.paper.metallic, o.pxPerMm, true);
       }
-    }
     if (!paperLeft) continue;
     let rings = p.rings;
     if (holeInPaper) {

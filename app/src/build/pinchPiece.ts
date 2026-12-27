@@ -6,7 +6,6 @@
 import { fibreColour, pinchShape } from '../sheet/pinch';
 import type { Pinches } from '../model/pinches';
 import type { BuiltPiece } from './types';
-import { finish } from '../util/steps';
 
 export interface PinchOpts {
   pinches: Pinches;
@@ -20,16 +19,9 @@ export interface PinchOpts {
 /** Change of light per slope (mm per mm) towards the lamp. Real creases on flat paper: one face some 10 % lighter than the other. */
 const LIGHT = 0.32;
 
-export const pinchPieces = (pieces: BuiltPiece[], o: PinchOpts): BuiltPiece[] => finish(pinchSteps(pieces, o));
-
-/** The same in steps, for the page's thread: a yield every few rows (util/stepRunner.ts). */
-export function* pinchSteps(pieces: BuiltPiece[], o: PinchOpts): Generator<void, BuiltPiece[]> {
+export function pinchPieces(pieces: BuiltPiece[], o: PinchOpts): BuiltPiece[] {
   const k = o.pxPerMm;
-  const out: BuiltPiece[] = [];
-  for (const p of pieces) out.push(yield* one(p));
-  return out;
-
-  function* one(p: BuiltPiece): Generator<void, BuiltPiece> {
+  return pieces.map((p) => {
     if (p.ink) return p;
     const w = p.width, h = p.height;
     const s = pinchShape(o.pinches.list, (x, y) => [(x * o.buildScale - p.x) / k, (y * o.buildScale - p.y) / k]);
@@ -39,14 +31,10 @@ export function* pinchSteps(pieces: BuiltPiece[], o: PinchOpts): Generator<void,
     if (x1 <= x0 || y1 <= y0) return p;
     // the heights once, with a rim of one texel, and the slopes from those
     const W = x1 - x0 + 2, z = new Float32Array(W * (y1 - y0 + 2));
-    for (let j = 0; j < y1 - y0 + 2; j++) {
-      if ((j & 7) === 7) yield;
-      for (let i = 0; i < W; i++) z[j * W + i] = s.z((x0 + i - 0.5) / k, (y0 + j - 0.5) / k);
-    }
+    for (let j = 0; j < y1 - y0 + 2; j++) for (let i = 0; i < W; i++) z[j * W + i] = s.z((x0 + i - 0.5) / k, (y0 + j - 0.5) / k);
     const albedo = new Uint8ClampedArray(p.albedo.data), plain = new Uint8ClampedArray(p.albedo.data);
     let touched = false;
-    for (let y = y0; y < y1; y++) {
-      if ((y & 7) === 7) yield;
+    for (let y = y0; y < y1; y++)
       for (let x = x0; x < x1; x++) {
         const q = 4 * (y * w + x);
         if (!albedo[q + 3]) continue;
@@ -64,8 +52,7 @@ export function* pinchSteps(pieces: BuiltPiece[], o: PinchOpts): Generator<void,
           albedo[q + c] = v * light;
         }
       }
-    }
     if (!touched) return p;
     return { ...p, albedo: { width: w, height: h, data: albedo }, plain: { width: w, height: h, data: plain }, version: `${p.version}:${o.tag}` };
-  }
+  });
 }
