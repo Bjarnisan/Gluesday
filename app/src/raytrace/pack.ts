@@ -3,6 +3,8 @@
  * card in here: a photo has it done by a worker (photo/heavy.ts), the live view does it on the spot.
  */
 import { buildBvh } from './bvh';
+import type { Way } from './search';
+import { buildWide } from './wide';
 import { flatten, type FlatScene, type RtMesh, type RtScene } from './scene';
 
 export interface PackedSheets {
@@ -19,7 +21,7 @@ export interface PackedSheets {
 }
 
 /** Turns every triangle so that cross(b - a, c - a) points the way its vertex normals do: faces are one-sided. */
-function turnOutward(f: FlatScene): void {
+export function turnOutward(f: FlatScene): void {
   const swap = (a: Float32Array, i: number, j: number, n: number): void => { for (let c = 0; c < n; c++) { const t = a[i + c]; a[i + c] = a[j + c]; a[j + c] = t; } };
   const v = f.verts, n = f.normals;
   for (let t = 0; t < f.count; t++) {
@@ -35,14 +37,17 @@ function turnOutward(f: FlatScene): void {
 }
 
 /** `flags`: what is added to the material number of every triangle, by material. */
-export function packSheets(meshes: RtMesh[], flags: ArrayLike<number>): PackedSheets {
+export function packSheets(meshes: RtMesh[], flags: ArrayLike<number>, way: Way = 'new'): PackedSheets {
   const t0 = performance.now();
   const flat = flatten({ meshes } as RtScene); // (it reads nothing else)
   const t1 = performance.now();
-  const bvh = buildBvh(flat.verts, flat.count);
+  // (which of two faces at the very same height counts goes by the order of the older tree, so that every card looks as it did)
+  const two = buildBvh(flat.verts, flat.count, way !== 'old'), rank = new Uint32Array(flat.count);
+  for (let i = 0; i < flat.count; i++) rank[two.order[i]] = i;
+  turnOutward(flat);
+  const bvh = way !== 'old' ? buildWide(flat.verts, flat.count) : two;
   const t2 = performance.now();
 
-  turnOutward(flat);
   const tris = new Float32Array(Math.max(1, flat.count) * 12);
   const triU = new Uint32Array(tris.buffer);
   const attrs = new Float32Array(Math.max(1, flat.count) * 16);
@@ -58,6 +63,7 @@ export function packSheets(meshes: RtMesh[], flags: ArrayLike<number>): PackedSh
       attrs[a + 8 + c] = flat.normals[v + 6 + c];
     }
     triU[o + 3] = flat.material[s] + flags[flat.material[s]];
+    triU[o + 7] = rank[s];
     attrs[a + 3] = flat.uvs[q];
     attrs[a + 7] = flat.uvs[q + 1];
     attrs[a + 11] = flat.uvs[q + 2];
@@ -67,5 +73,5 @@ export function packSheets(meshes: RtMesh[], flags: ArrayLike<number>): PackedSh
   }
   let topMm = 1;
   for (let i = 2; i < flat.verts.length; i += 3) if (flat.verts[i] > topMm) topMm = flat.verts[i];
-  return { nodes: bvh.nodes, tris, attrs, count: flat.count, nodeCount: bvh.nodeCount, depth: bvh.depth, topMm, flattenMs: t1 - t0, bvhMs: t2 - t1 };
+  return { nodes: bvh.nodes instanceof ArrayBuffer ? bvh.nodes : bvh.nodes.buffer, tris, attrs, count: flat.count, nodeCount: bvh.nodeCount, depth: bvh.depth, topMm, flattenMs: t1 - t0, bvhMs: t2 - t1 };
 }

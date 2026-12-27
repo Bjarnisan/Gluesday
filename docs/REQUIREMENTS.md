@@ -12334,6 +12334,7 @@ Carried by: UI-124.
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.
 - Weak: opening still takes about 20 s, and dragging a piece shows about 3 frames a second.
 - Test: `build/__tests__/sameBits.test.ts`.
+
 **TAP-001 · In a photo, clear tape is found by its edge, not by a veil** - *Partly* · deduced
 
 - Photos only, so saved cards get it too (same shape, place and colour). The tape takes less blue and darkens the paper less, its milk is under half of what it was, its painted wrinkles lean less, it is less even (so it shines in patches) and it has a thin uneven edge line, also over a picture.
@@ -12351,3 +12352,41 @@ Carried by: UI-124.
 - Its threads wander about 0.3 mm and its shine and tone come and go in broad soft patches; the outline does not move.
 - Weak: under the lamp it is still dull and regular compared with a real roll; only one or two real photos to go by.
 - Test: `raytrace/shape/__tests__/tapeReal.test.ts`.
+## Rows from team/next-ray-speed, 27 Dec (numbers to be given)
+
+**NFR-163 · The Ray traced view is quicker with the very same picture** — *Met* on the development PC, not measured on the ARM computer · user
+
+- A search tree with four children a node, stored in half the memory a ray used to fetch, that passes by all paper looking away from the ray at once; and chance numbers in five steps instead of up to 32. Nothing is left out: same samples, same bounces, same size.
+- Source: "Can you also work on ray tracing speed for the ARM version?"; nothing is given up in the picture for speed.
+- Check: old and new in turns on kept scenes, the graphics card to itself, medians of 5: 24 to 33 % less time for a white card, the example and a card full of glue and glitter, flat and tilted. Photos: no change on the development PC (white card and example within 1.3 %, median of 5).
+- Evidence: every number of the picture is the same for the white card and the example, live and as photos. On the card with glue and glitter 18 numbers of 2 million differ (live, flat): the old search now and then missed a face, because its boxes had no room for rounding. With its boxes 0.001 mm wider the two agree to 5e-7 (white paper is about 1), and that card's photos by day and by lamp to 3e-8. `raytrace/__tests__/wide.test.ts` holds the tree against testing every face.
+
+**NFR-164 · A ray's search always ends** — *Met* · deduced
+
+- A place in the tree with no child cannot be entered, and never leads back up. Otherwise one ray through one exact point could keep the graphics card busy for ever, and Windows would restart its driver.
+- Source: found in our own first version of NFR-163 while testing.
+- Check and evidence: `raytrace/__tests__/wide.test.ts`, "never leads back up".
+
+**NFR-165 · A speed test the owner can run on any computer** — *Met* (not yet run on the ARM computer) · user
+
+- Help, "Ray tracing speed test" (or `?raytest=1`): three cards in the live view and two as photos, the old way and the new in turns, one line a card in plain words and one short text to copy: graphics chip, what it offers, browser, speeds. Nothing is sent, and nothing about the person or their cards is in it. About three minutes.
+- Source: the ARM computer cannot be reached from the development PC.
+- Check: run headless in the built app. Evidence: `raytest/__tests__/words.test.ts`.
+
+**NFR-166 · A photo taken twice is the same photo** — *Met* · deduced
+
+- What each dot adds up does not depend on how fast the computer happens to be.
+- Evidence: `raytrace/photo/__tests__/repeatable.test.ts` (a fast, a slow and a busy computer).
+
+**NFR-167 · Photos with the walks inside the paper made ahead** — *Built, switched off* (needs a yes: other grains of noise) · deduced
+
+- Light's way inside the paper is drawn from walks made beforehand by a small program (`raytrace/walks.ts`) instead of walked by each dot. The picture aimed at is the same and so is the amount of noise, but the grains are others, so a photo is no longer the same bytes as one taken before.
+- Check: 28 to 32 % less time a photo (white card, example; medians of 5). Error against a picture of many samples at 16, 64 and 256 samples: the same within 0.2 %. Average colour, example card, 4096 samples: today's way with two seeds differs from itself by 0.106 % in blue, and by just as much (to 0.002 %) when the second is made ahead. So that is the seed, not the walks. White card over 12 seeds: within 0.02 %, which is chance.
+- To switch on: `way` in `RayTracer.create` (`'ahead'` for photos).
+- Evidence: `raytrace/__tests__/walks.test.ts`.
+
+**NFR-168 · Many pieces on long lines of hot glue do not freeze the card** - *Partly* · stated ("It needs to be smooth and quick to work on the card")
+
+- Measured on the ARM computer, 27 Dec (69 layers, six lines of hot glue over the whole card): dragging one piece kept the page busy for four minutes, about three quarters of it on how far each spot of the glue is from each piece, over the whole card, while only 5 mm around the piece counts.
+- Now only that part is looked at. 66 pieces on a card full of glue: 2045 ms before, 167 ms now, the same bits (`glue/__tests__/hotPress.test.ts`, against the old way).
+- Left: the time for the whole drag on that card, once it is measured there again; the glue is not worked out during a drag at all in `team/next-busy-card`.

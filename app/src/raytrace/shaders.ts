@@ -32,6 +32,8 @@ import { CLEAR_DIMS, CLEAR_MEET } from './matter/clear';
 import { NEEDS, only, type Need } from './photo/needs';
 import { PHOTO_CAMERA, PHOTO_LAMP, PHOTO_SHADES, PHOTO_SKY, PHOTO_WGSL, SLOPE_WGSL, WIDE_FIT } from './photo/wgsl';
 import type { Quality } from './quality';
+import { searchWgsl, type Way } from './search';
+import { WALKS_BINDING, WALKS_TAKE } from './walks';
 import { SURFACE_WGSL } from './surface';
 
 export const MATERIAL_FLOATS = 72;
@@ -64,13 +66,29 @@ const FADES = `if (b == 0u && P.tilted > 0.5 && p.z < 1.0) {
         L += thr * f * ${ROUND_IT} / P.exposure; thr *= 1.0 - f;
       }`;
 
-export function traceWgsl(quality: Quality, needs: ReadonlySet<Need> = new Set(NEEDS)): string {
+/**
+ * The two numbers of a Sobol pair. New: the second comes with its bits the other way round, which is how lk() wants it. Bit k is then the parity of
+ * those bits of i whose number holds all the ones of k (Pascal's triangle, odd and even): five steps for all 32, where the old way took up to 32 turns.
+ */
+const SOBOL: Record<'new' | 'old', { second: string; pair: string }> = {
+  new: {
+    second: 'fn sobol1(i: u32) -> u32 { var v = i; v ^= v >> 16u; v ^= (v >> 8u) & 0x00ff00ffu; v ^= (v >> 4u) & 0x0f0f0f0fu; v ^= (v >> 2u) & 0x33333333u; v ^= (v >> 1u) & 0x55555555u; return v; }',
+    pair: `  let x = reverseBits(lk(i, hash(h ^ 0xa511e9b3u)));   // (= owen(reverseBits(i), ...): turned twice is not turned)
+  let y = reverseBits(lk(sobol1(i), hash(h ^ 0x63d83595u)));`,
+  },
+  old: {
+    second: 'fn sobol1(i0: u32) -> u32 { var i = i0; var c = 0x80000000u; var r = 0u; loop { if (i == 0u) { break; } if ((i & 1u) != 0u) { r ^= c; } i >>= 1u; c ^= c >> 1u; } return r; }',
+    pair: `  let x = owen(reverseBits(i), hash(h ^ 0xa511e9b3u));
+  let y = owen(sobol1(i), hash(h ^ 0x63d83595u));`,
+  },
+};
+
+export function traceWgsl(quality: Quality, needs: ReadonlySet<Need> = new Set(NEEDS), way: Way = 'new'): string {
   const photo = (wgsl: string): string => (quality === 'photo' ? wgsl : '');
   const plain = (wgsl: string): string => (quality === 'photo' ? '' : wgsl);
   const v = quality === 'photo' ? 'var' : 'let'; // (in a photo light comes out of the paper somewhere else than it went in)
   return only(/* wgsl */ `${COMMON}
-struct Node { min0: vec3f, ref0: u32, max0: vec3f, n0: u32, min1: vec3f, ref1: u32, max1: vec3f, n1: u32 };
-struct Tri { v0: vec3f, mat: u32, e1: vec3f, pad1: f32, e2: vec3f, pad2: f32 };
+struct Tri { v0: vec3f, mat: u32, e1: vec3f, rank: u32, e2: vec3f, pad: f32 };   // (rank: which of two at the very same height counts, wide.ts)
 struct Attr { n0: vec3f, u0: f32, n1: vec3f, v0: f32, n2: vec3f, u1: f32, v1: f32, u2: f32, v2: f32, pad: f32 };
 struct Mat { color: vec3f, transmit: f32, uv: vec4f, layer: i32, thickness: f32, rough: f32, f0: f32, tooth: f32, metal: f32, net: f32, paper: f32,
   fibre: vec4f, relief: vec4f, form: vec4f, incl: vec4f, fleck: vec4f,
@@ -85,7 +103,7 @@ struct Mat { color: vec3f, transmit: f32, uv: vec4f, layer: i32, thickness: f32,
 struct Light { center: vec3f, power: f32, u: vec3f, area: f32, v: vec3f, kind: f32, dir: vec3f, p1: f32, rad: vec3f, p2: f32 };   // (p1: shape of a lamp of a photo)
 struct Scene { lights: array<Light, ${MAX_LIGHTS}>, sh: array<vec4f, 9>, mats: array<Mat> };
 
-@group(0) @binding(1) var<storage, read> nodes: array<Node>;
+@group(0) @binding(1) var<storage, read> nodes: array<vec4u>;   // 4 a node, wide.ts (the old way: bvh.ts)
 @group(0) @binding(2) var<storage, read> tris: array<Tri>;
 @group(0) @binding(3) var<storage, read> attrs: array<Attr>;
 @group(0) @binding(4) var<storage, read> scn: Scene;
@@ -97,7 +115,7 @@ struct Scene { lights: array<Light, ${MAX_LIGHTS}>, sh: array<vec4f, 9>, mats: a
 @group(0) @binding(9) var paperTex: texture_2d_array<f32>;   // fibre, tooth, formation, crumple (three/material/textures.ts)
 @group(0) @binding(10) var paperSamp: sampler;
 @group(0) @binding(11) var roomTex: texture_2d<f32>;   // what mirrors see (room.ts)
-${photo(BODY_BINDINGS)}
+${photo(BODY_BINDINGS)}${photo(way === 'ahead' ? WALKS_BINDING : '')}
 const PI = 3.14159265358979;
 const F_SH = 1u;       // the room is 9 spherical harmonics (scn.sh) instead of the simple gradient
 const F_WHITE = 2u;    // debug: every material white and opaque
@@ -114,7 +132,7 @@ const MAT_IX = 0x3fffffffu;
 fn hash(x0: u32) -> u32 { var x = x0; x ^= x >> 16u; x *= 0x7feb352du; x ^= x >> 15u; x *= 0x846ca68bu; x ^= x >> 16u; return x; }
 fn lk(x0: u32, s: u32) -> u32 { var x = x0 + s; x ^= (x * 0x6c50b47cu); x ^= (x * 0xb82f1e52u); x ^= (x * 0xc7afe638u); x ^= (x * 0x8d22f6e6u); return x; }
 fn owen(x: u32, s: u32) -> u32 { return reverseBits(lk(reverseBits(x), s)); }
-fn sobol1(i0: u32) -> u32 { var i = i0; var c = 0x80000000u; var r = 0u; loop { if (i == 0u) { break; } if ((i & 1u) != 0u) { r ^= c; } i >>= 1u; c ^= c >> 1u; } return r; }
+${SOBOL[way === 'old' ? 'old' : 'new'].second}
 var<private> pixSeed: u32;
 var<private> sampleIx: u32;
 var<private> dim: u32;
@@ -122,8 +140,7 @@ fn rand2() -> vec2f {
   dim++;
   let h = hash(pixSeed ^ (dim * 0x9e3779b9u));
   let i = owen(sampleIx, h);
-  let x = owen(reverseBits(i), hash(h ^ 0xa511e9b3u));
-  let y = owen(sobol1(i), hash(h ^ 0x63d83595u));
+${SOBOL[way === 'old' ? 'old' : 'new'].pair}
   return min(vec2f(f32(x), f32(y)) * 2.3283064365386963e-10, vec2f(0.99999994));
 }
 
@@ -154,76 +171,7 @@ ${photo(CLEAR_DIMS)}  if ((*m).relief.x > 1.5) { return vec4f(0.0, 0.0, 0.0, (*m
   if (any(q < vec2f(0.0)) || any(q > vec2f(1.0))) { return vec4f(0.0); }
   return textureSampleLevel(atlas, samp, (*m).uv.xy + q * (*m).uv.zw, (*m).layer, 0.0);
 }
-/** Share of the light the films on the way let through; set by traceRay(any). */
-var<private> open: f32;
-struct Hit { t: f32, tri: u32, u: f32, v: f32 };
-fn boxHit(lo: vec3f, hi: vec3f, o: vec3f, inv: vec3f, tmax: f32) -> f32 {
-  let a = (lo - o) * inv; let b = (hi - o) * inv;
-  let mn = min(a, b); let mx = max(a, b);
-  let t0 = max(max(mn.x, mn.y), max(mn.z, 0.0));
-  let t1 = min(min(mx.x, mx.y), mx.z) * 1.0000005;
-  return select(1e30, t0, t0 <= t1 && t0 <= tmax);
-}
-/**
- * The nearest face between tmin and tmax, neither included; with any = true the first one found, and films only dim (see open). Films may
- * lie at the very same height: past the face (after), met at tmin, those come in the order of their numbers.
- */
-fn traceRay(o: vec3f, d: vec3f, tmin: f32, tmax: f32, any: bool, after: u32) -> Hit {
-  var h = Hit(tmax, NONE, 0.0, 0.0);
-  open = 1.0;
-  let sd = select(vec3f(1e-12), d, abs(d) > vec3f(1e-12));
-  let inv = 1.0 / sd;
-  var stack: array<u32, 48>;
-  var sp = 0u;
-  var cur = 0u;
-  loop {
-    let n = nodes[cur];
-    var t0 = boxHit(n.min0, n.max0, o, inv, h.t);
-    var t1 = boxHit(n.min1, n.max1, o, inv, h.t);
-    for (var s = 0u; s < 2u; s++) {
-      let cnt = select(n.n1, n.n0, s == 0u);
-      if (cnt == 0u) { continue; }
-      if (select(t1, t0, s == 0u) >= 1e30) { continue; }
-      let first = select(n.ref1, n.ref0, s == 0u);
-      for (var i = first; i < first + cnt; i++) {
-        let e1 = tris[i].e1; let e2 = tris[i].e2;
-        let p = cross(d, e2);
-        let det = dot(e1, p);
-        if (det < 1e-20) { continue; }    // edge-on, or the face looks away
-        let k = 1.0 / det;
-        let tv = o - tris[i].v0;
-        let u = dot(tv, p) * k;
-        if (u < 0.0 || u > 1.0) { continue; }
-        let q = cross(tv, e1);
-        let v = dot(d, q) * k;
-        if (v < 0.0 || u + v > 1.0) { continue; }
-        let t = dot(e2, q) * k;
-        if ((t > tmin || (t == tmin && i > after)) && (t < h.t || (t == h.t && i < h.tri && h.tri != NONE))) {
-          if (any) {
-            let f = tris[i].mat;
-            if ((f & FILM) != 0u) {
-              if ((f & FILM_SHADE) != 0u) { open *= 1.0 - filmAt(i, u, v).a * (1.0 - select(0.0, scn.mats[f & MAT_IX].relief.z, scn.mats[f & MAT_IX].relief.y == 0.0)); }
-              continue;
-            }
-          }
-          h = Hit(t, i, u, v); if (any) { return h; }
-        }
-      }
-      if (s == 0u) { t0 = 1e30; } else { t1 = 1e30; }
-    }
-    if (n.n0 != 0u) { t0 = 1e30; }
-    if (n.n1 != 0u) { t1 = 1e30; }
-    if (t0 < 1e30 && t1 < 1e30) {
-      let nearFirst = t0 <= t1;
-      stack[sp] = select(n.ref0, n.ref1, nearFirst); sp++;
-      cur = select(n.ref1, n.ref0, nearFirst);
-    } else if (t0 < 1e30) { cur = n.ref0; }
-    else if (t1 < 1e30) { cur = n.ref1; }
-    else { if (sp == 0u) { break; } sp--; cur = stack[sp]; }
-  }
-  return h;
-}
-
+${searchWgsl(way)}
 // ---- room and lamps ----
 fn envL(d: vec3f) -> vec3f {
   if ((P.flags & F_SH) != 0u) {
@@ -261,7 +209,7 @@ fn lampHit(o: vec3f, d: vec3f, tmax: f32${photo(', much: f32')}) -> vec4f {
   return r;
 }
 ${photo(PHOTO_WGSL)}
-${quality === 'photo' ? SURFACE_WGSL.replace('/*PRINTS*/', ' && m.sheet.w < 1.5').replace(/\/\*AGED\*\/.*?\/\*DEGA\*\//, '') : SURFACE_WGSL}${photo(BODY_WGSL)}
+${quality === 'photo' ? SURFACE_WGSL.replace('/*PRINTS*/', ' && m.sheet.w < 1.5').replace(/\/\*AGED\*\/.*?\/\*DEGA\*\//, '') : SURFACE_WGSL}${photo(way === 'ahead' ? BODY_WGSL.replace('/*walks*/', WALKS_TAKE) : BODY_WGSL)}
 fn tent(x: f32) -> f32 { return select(1.0 - sqrt(2.0 - 2.0 * x), sqrt(2.0 * x) - 1.0, x < 0.5); }
 
 @compute @workgroup_size(8, 8)
