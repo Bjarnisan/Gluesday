@@ -6,6 +6,7 @@
  * once and refines while nothing moves; exports run all of them.
  */
 import * as THREE from 'three';
+import { SLICE_MS, SOON, runInSteps, yieldToMain, type StepJob } from '../../util/stepRunner';
 import { createGluePass } from '../../glue/gluePass';
 import { tapePrograms } from '../../raytrace/photo/programs';
 import { warmPaperTextures } from '../material/textures';
@@ -101,6 +102,9 @@ type GlObject = 'Texture' | 'Framebuffer' | 'Buffer' | 'VertexArray' | 'Renderbu
  * three.js on the app's context, and the undo of what its constructor makes: WebGLRenderer.dispose() leaves the empty textures of
  * its state tracker and three scratch framebuffers behind (r188), which on a shared context would pile up with every switch.
  */
+/** The size of the picture that only asks for the programs (precompile). */
+const PRECOMPILE_SCALE = 0.1;
+
 export function threeOn(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext): { three: THREE.WebGLRenderer; free: () => void } {
   const undo: (() => void)[] = [];
   const spied: (() => void)[] = [];
@@ -160,6 +164,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   private sums: Sum[] = [];
   private clock = 0;
   private gone = false;
+  private building: StepJob<Scene3D> | null = null;
   private scene: { key: unknown[]; built: Scene3D; pose?: string; scene: Scene3D; epoch: number } | null = null;
   /**
    * Moves the finished sheets (a card that stands open). `apply` leaves `scene` alone and returns a NEW one, whose version holds `key` and
@@ -216,24 +221,83 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   async precompile(input: RenderInput): Promise<void> {
     await Promise.all([warmPaperTextures(), this.kit.programAsync('three-resolve', RESOLVE_VS, RESOLVE_FS), ...tapePrograms(input.project).map((p) => this.kit.programAsync(...p))]);
     if (this.gone) return;
+    await this.prebuild(input);
+    if (this.gone) return;
     const t3 = this.three, draw = t3.render;
     const stand = new THREE.Scene(), mesh = new THREE.Mesh(this.blend.quad.geometry);
     mesh.frustumCulled = false;
     stand.add(mesh);
+    // what the picture would draw is only noted, and compiled after it, a few materials a turn (in one go: 0.6 s)
+    const wanted: { mesh: THREE.Mesh; material: THREE.Material; camera: THREE.Camera; scene: THREE.Scene }[] = [];
+    const noted = new Set<string>();
+    const note = (o: THREE.Mesh, material: THREE.Material, camera: THREE.Camera, scene: THREE.Scene) => {
+      const k = `${material.id}|${o.type}`;
+      if (!noted.has(k)) wanted.push({ mesh: o, material, camera, scene });
+      noted.add(k);
+    };
     t3.render = (scene, camera) => {
-      const over = (scene as THREE.Scene).overrideMaterial;
-      if (over) mesh.material = over;
-      t3.compile(over ? stand : scene, camera);
+      const s = scene as THREE.Scene;
+      if (s.overrideMaterial) return note(mesh, s.overrideMaterial, camera, stand);
+      s.traverse((o) => {
+        const m = (o as THREE.Mesh).material;
+        for (const one of Array.isArray(m) ? m : m ? [m] : []) note(o as THREE.Mesh, one, camera, s);
+      });
     };
     try {
-      this.renderToPixels(input, 0.1, 'preview');
+      this.renderToPixels(input, PRECOMPILE_SCALE, 'preview');
     } finally {
       t3.render = draw;
       // (another renderer may draw on this context before this one does)
       t3.resetState();
     }
+    let from = performance.now();
+    for (const w of wanted) {
+      const had = w.mesh.material;
+      w.mesh.material = w.material;
+      t3.compile(w.mesh, w.camera, w.scene);
+      w.mesh.material = had;
+      if (performance.now() - from < SLICE_MS) continue;
+      t3.resetState();
+      await yieldToMain();
+      if (this.gone || this.kit.gl.isContextLost()) return;
+      from = performance.now();
+    }
+    t3.resetState();
     const made = t3.info.programs as unknown as { isReady(): boolean }[];
     while (!this.gone && !this.kit.gl.isContextLost() && made.some((p) => !p.isReady())) await new Promise((r) => setTimeout(r, 16));
+  }
+
+  /**
+   * The card is built for 3D before its first picture, in steps (util/stepRunner.ts): in one go it held the page for most of
+   * a second. sceneFor() then finds it built; if the card has changed meanwhile it builds again, as ever.
+   */
+  private async prebuild(input: RenderInput): Promise<void> {
+    const { project } = input;
+    const thick = project.background.paper.thicknessMm ?? getPaperType(project.background.paper.type).thicknessMm;
+    const { light, cam } = this.sceneLight(input, thick);
+    const ask = this.sceneAsk(input);
+    this.building = runInSteps(this.builder.buildSteps(ask.input, { light, swell: ask.swell }), { urgency: SOON });
+    const built = await this.building.done;
+    this.building = null;
+    if (!built || this.gone) return;
+    this.scene ??= { key: ask.key, built, pose: this.pose && '', scene: built, epoch: 0 };
+    // (the films are painted in a turn of their own, for the small picture that follows)
+    await yieldToMain();
+    if (this.gone || this.kit.gl.isContextLost()) return;
+    this.sceneFor(input, this.sceneLight(input, thick).light, cam, (PRECOMPILE_SCALE * project.canvas.dpi) / 25.4);
+    await yieldToMain();
+  }
+
+  /** What a built scene depends on, and the card as it is built from. */
+  private sceneAsk(input: RenderInput): { input: RenderInput; key: unknown[]; swell: PaintSwell | null } {
+    const { pose } = this;
+    const key = super.sceneKey(input, 0);
+    const swell = this.swellOf(input.project);
+    key.push(swell?.key);
+    // (a crumpled card that stands open: its leaves meet at a straight fold)
+    if (pose && input.project.crease) input = { ...input, project: straightEdge(input.project) };
+    if (input.project.crease) key.push(!!pose);
+    return { input, key, swell };
   }
 
   /** The sheets themselves have the wavy edge of a crumpled card (scene3d/build.ts). */
@@ -338,12 +402,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     if (slowShapePending(input.layers.map((rl) => rl.layer.id))) this.lack('the slow shape of the hot glue', hotSlowReady());
     const old = this.scene;
     const { pose } = this;
-    const key = super.sceneKey(input, 0);
-    const swell = this.swellOf(input.project);
-    key.push(swell?.key);
-    // (a crumpled card that stands open: its leaves meet at a straight fold)
-    if (pose && input.project.crease) input = { ...input, project: straightEdge(input.project) };
-    if (input.project.crease) key.push(!!pose);
+    const { input: asked, key, swell } = this.sceneAsk(input);
+    input = asked;
     const same = !!old && old.key.length === key.length && key.every((v, i) => v === old.key[i]);
     const built = same ? old.built : this.builder.build(input, { light, swell });
     const scene = same && old.pose === pose?.key ? old.scene : pose ? pose.apply(built, input, light) : built;
@@ -701,6 +761,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
 
   override dispose(): void {
     this.gone = true;
+    this.building?.cancel();
     this.three.resetState();
     this.three.setRenderTarget(null);
     this.sheets.dispose();
