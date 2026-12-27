@@ -119,8 +119,8 @@ fn smoothedAt(m: Mat, p: vec2f, px: f32) -> vec4f {
 }
 // (sheet/folds.ts FOLD_MARKS_GLSL, the same sums; to: toward the lamp, world)
 fn foldConvex(q: vec2f, w: f32, lod: f32) -> f32 {
-  let e = 0.4 * w;
-  return -(foldSlope(q + vec2f(e, 0.0), lod).x - foldSlope(q - vec2f(e, 0.0), lod).x + foldSlope(q + vec2f(0.0, e), lod).y - foldSlope(q - vec2f(0.0, e), lod).y) / 0.8;
+  let e = 0.3 * w;
+  return -(foldSlope(q + vec2f(e, 0.0), lod).x - foldSlope(q - vec2f(e, 0.0), lod).x + foldSlope(q + vec2f(0.0, e), lod).y - foldSlope(q - vec2f(0.0, e), lod).y) / 0.6;
 }
 fn foldHash(p: vec2f) -> f32 { var q = fract(vec3f(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 fn foldNoise(p: vec2f) -> f32 {
@@ -144,20 +144,20 @@ fn foldMarked(col: vec3f, m: Mat, p: vec2f, px: f32, to: vec3f) -> vec3f {
   let lod = max(0.0, log2(px * ${PX}.0 * m.bent.w));
   let slow = foldSlow(q, m.bent.w);
   let rise = abs(to.z) / across;
-  var t = 0.0; var h = 0.0; var over = 0.0; var step = 0.5;
-  for (var i = 0; i < 6; i++) {
+  var t = 0.0; var h = 0.0; var over = 0.0; var step = 0.4;
+  for (var i = 0; i < 5; i++) {
     let s = foldSlope(q + d * (t + 0.5 * step) * m.bent.w, max(lod, log2(0.5 * step * ${PX}.0 * m.bent.w))) - slow;
-    h += dot(s, d) * amt * 1.8 * step;
+    h += dot(s, d) * amt * 2.0 * step;
     t += step;
     over = max(over, h - rise * t);
-    step *= 1.3;
+    step *= 1.32;
   }
   let fine = 1.0 - smoothstep(0.5, 1.1, px);
-  let line = smoothstep(0.9, 2.6, foldConvex(q, m.bent.w, max(lod, 0.3)));
-  let lee = smoothstep(0.9, 2.6, foldConvex(q + d * 0.55 * m.bent.w, m.bent.w, max(lod, 0.3)));
+  let line = smoothstep(1.9, 3.8, foldConvex(q, m.bent.w, max(lod, 0.3)));
+  let lee = smoothstep(1.9, 3.8, foldConvex(q + d * 0.55 * m.bent.w, m.bent.w, max(lod, 0.3)));
   let uneven = smoothstep(0.2, 0.8, foldNoise(local * 0.55)) * (0.6 + 0.8 * foldNoise(local * 2.1 + vec2f(17.0)));
-  let k = grow * vec3f(smoothstep(0.02, 0.3, over), fine * line * uneven, fine * lee * (1.0 - line) * (0.3 + 0.7 * uneven));
-  let pale = col + (vec3f(1.0) - col) * 0.06 * k.y;
-  return pale * (1.0 + 0.12 * k.y) * (1.0 - 0.35 * k.x) * (1.0 - 0.25 * k.z);
+  let k = grow * vec3f(smoothstep(0.02, 0.18, over), fine * line * uneven, fine * lee * (1.0 - line) * (0.3 + 0.7 * uneven));
+  let pale = col + (vec3f(1.0) - col) * 0.015 * k.y;
+  return pale * (1.0 + 0.14 * k.y) * (1.0 - 0.3 * k.x) * (1.0 - 0.22 * k.z);
 }
 `;

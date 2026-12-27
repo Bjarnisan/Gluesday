@@ -111,7 +111,7 @@ void main() {
     if (i == 0) e *= lamp.x;
     if (i == 1) e *= lamp.y;
     flatL += e;
-    if (u_lit > 0.5 && i < 2 && dot(L.xy, L.xy) > 1e-6) e *= 1.0 - 0.9 * shaded(normalize(L.xy), L.z / length(L.xy), m.z * u_up);
+    if (u_lit > 0.5 && i < 2 && dot(L.xy, L.xy) > 1e-6) e *= 1.0 - 0.75 * shaded(normalize(L.xy), L.z / length(L.xy), m.z * u_up);
     // (the light bounced about between the facets: a face turned away is never black)
     lit += e * (max(dot(N, L), 0.0) / lz * 0.94 + 0.06) * mix(open, 1.0, 0.6);
   }

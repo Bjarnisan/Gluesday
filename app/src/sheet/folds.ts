@@ -70,7 +70,7 @@ vec3 foldsUnder(sampler2D tex, vec2 local, vec4 at, float pixMm, float fine) {
 `;
 
 /** How much steeper the real ridges are than the smoothed sheet's slopes, for the shadow they throw. */
-const RIDGE_HEIGHT = 1.8;
+const RIDGE_HEIGHT = 2;
 
 /**
  * Since the mark 2: the shadow a ridge throws, and its thin line of broken fibres with a dark line beside it on the side away from the lamp. Needs
@@ -86,8 +86,8 @@ float foldNoise(vec2 p) {
 }
 // (+ on a ridge, per mm)
 float foldConvex(sampler2D tex, vec2 q, float w, float lod) {
-  float e = 0.4 * w;
-  return -(foldSlope(tex, q + vec2(e, 0.0), lod).x - foldSlope(tex, q - vec2(e, 0.0), lod).x + foldSlope(tex, q + vec2(0.0, e), lod).y - foldSlope(tex, q - vec2(0.0, e), lod).y) / 0.8;
+  float e = 0.3 * w;
+  return -(foldSlope(tex, q + vec2(e, 0.0), lod).x - foldSlope(tex, q - vec2(e, 0.0), lod).x + foldSlope(tex, q + vec2(0.0, e), lod).y - foldSlope(tex, q - vec2(0.0, e), lod).y) / 0.6;
 }
 vec3 foldMarks(sampler2D tex, vec2 local, vec4 at, float pixMm, vec2 toL, float rise, float amt) {
   float grow = smoothstep(0.08, 0.28, amt);
@@ -105,25 +105,25 @@ vec3 foldMarks(sampler2D tex, vec2 local, vec4 at, float pixMm, vec2 toL, float 
   float lod = max(0.0, log2(pixMm * 1024.0 * at.w));
   vec2 slow = foldSlow(tex, q, at.w);
   // walk toward the lamp: does the paper stand above the ray?
-  float t = 0.0, h = 0.0, over = 0.0, step = 0.5;
-  for (int i = 0; i < 6; i++) {
+  float t = 0.0, h = 0.0, over = 0.0, step = 0.4;
+  for (int i = 0; i < 5; i++) {
     vec2 s = foldSlope(tex, q + d * (t + 0.5 * step) * at.w, max(lod, log2(0.5 * step * 1024.0 * at.w))) - slow;
     h += dot(s, d) * amt * ${RIDGE_HEIGHT.toFixed(2)} * step;
     t += step;
     over = max(over, h - rise * t);
-    step *= 1.3;
+    step *= 1.32;
   }
   float fine = 1.0 - smoothstep(0.5, 1.1, pixMm);
-  float line = smoothstep(0.9, 2.6, foldConvex(tex, q, at.w, max(lod, 0.3)));
-  float lee = smoothstep(0.9, 2.6, foldConvex(tex, q + d * 0.55 * at.w, at.w, max(lod, 0.3)));
+  float line = smoothstep(1.9, 3.8, foldConvex(tex, q, at.w, max(lod, 0.3)));
+  float lee = smoothstep(1.9, 3.8, foldConvex(tex, q + d * 0.55 * at.w, at.w, max(lod, 0.3)));
   // (broken unevenly along its length)
   float uneven = smoothstep(0.2, 0.8, foldNoise(local * 0.55)) * (0.6 + 0.8 * foldNoise(local * 2.1 + 17.0));
-  return grow * vec3(smoothstep(0.02, 0.3, over), fine * line * uneven, fine * lee * (1.0 - line) * (0.3 + 0.7 * uneven));
+  return grow * vec3(smoothstep(0.02, 0.18, over), fine * line * uneven, fine * lee * (1.0 - line) * (0.3 + 0.7 * uneven));
 }
 // (col: the paper's colour; marks: what foldMarks returned)
 vec3 foldMarked(vec3 col, vec3 marks) {
-  vec3 pale = col + (vec3(1.0) - col) * 0.14 * marks.y;
-  return pale * (1.0 + 0.05 * marks.y) * (1.0 - 0.2 * marks.x) * (1.0 - 0.14 * marks.z);
+  vec3 pale = col + (vec3(1.0) - col) * 0.04 * marks.y;
+  return pale * (1.0 + 0.08 * marks.y) * (1.0 - 0.17 * marks.x) * (1.0 - 0.13 * marks.z);
 }
 `;
 

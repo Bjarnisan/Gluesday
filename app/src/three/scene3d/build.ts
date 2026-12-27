@@ -859,7 +859,7 @@ export class SceneBuilder {
       }
       if (!hit.value.mesh.index.length) continue;
       const material = pieceMaterial(rl, piece, spec, F, input.project.finish.handling ?? 0);
-      out.push({ id, layerId: rl.layer.id, kind: 'paper', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)), materialVersion: [piece.version, material.faceColor, material.thicknessMm, ...(material.folds ? [material.folds.slope] : [])].join('|'), material, piece, castsShadow: true });
+      out.push({ id, layerId: rl.layer.id, kind: 'paper', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)), materialVersion: [piece.version, material.faceColor, material.thicknessMm, ...(material.folds ? [material.folds.slope, !!material.folds.marked] : [])].join('|'), material, piece, castsShadow: true });
       yield* this.pause();
     }
     return out;
