@@ -45,7 +45,7 @@ export class PastBuilds {
   private kept = new Map<string, { layerId: string; built: BuiltLayer; bytes: number }>();
   private total = 0;
 
-  constructor(readonly maxBytes: number) {}
+  constructor(readonly maxBytes: number, readonly perLayer = PER_LAYER) {}
 
   get bytes(): number {
     return this.total;
@@ -66,11 +66,21 @@ export class PastBuilds {
     let mine = 0;
     for (const e of this.kept.values()) if (e.layerId === layerId) mine++;
     for (const [k, e] of this.kept) {
-      const over = mine > PER_LAYER && e.layerId === layerId;
+      const over = mine > this.perLayer && e.layerId === layerId;
       if (!over && this.total <= this.maxBytes) continue;
       if (over) mine--;
       this.drop(k);
     }
+  }
+
+  /** The build of this state, still kept (and now the newest). */
+  get(layerId: string, key: string): BuiltLayer | null {
+    const id = `${layerId}\n${key}`;
+    const e = this.kept.get(id);
+    if (!e) return null;
+    this.kept.delete(id);
+    this.kept.set(id, e);
+    return e.built;
   }
 
   /** The build of this state, taken out (it is the layer's current one again). */
