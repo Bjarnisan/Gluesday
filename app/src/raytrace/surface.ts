@@ -5,6 +5,7 @@
 import { FOIL_PATCH_MM, MOMENT_RANGE, SLOPE_RANGE } from '../three/material/noise';
 import { feltTone } from '../three/material/paperTiles';
 import { TOOTH_CELLS } from '../three/material/textures';
+import { STREW, STREW_WGSL } from '../three/render/glitterStrew';
 import { GLITTER_GLUE as GG } from '../three/render/markLook';
 import { AGE_WGSL } from './matter/age';
 import { BIT_FROM, BIT_FULL, SHARED_LAYERS } from './paper';
@@ -250,15 +251,27 @@ fn skinAt(m: Mat, q: vec2f, nOut: vec3f) -> Skin {
   return Skin(normalize(n), 0.08 * k.b, max(k.a, 0.02));
 }
 const GEL_SHEEN = 0.06;
+${STREW_WGSL}
 /** The flake at a point of glitter glue (solidLook.ts gsFlake): three random numbers, how much of a mirror it is, what it hides. */
-struct Gel { h: vec3f, mirror: f32, cover: f32 };
+struct Gel { h: vec3f, mirror: f32, cover: f32, dim: f32, tint: f32 };
 fn gelHash(q: vec2f) -> vec3f { var p = fract(vec3f(q.xyx) * vec3f(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
-fn gelKept(p: vec2f, own: f32, flank: f32) -> f32 {
-  let q = p * ${(GG.flakeMm / GG.clumpMm).toFixed(4)}; let c = floor(q); var f = fract(q); f = f * f * (3.0 - 2.0 * f);
-  let k = mix(mix(gelHash(c + 5.3).x, gelHash(c + vec2f(1.0, 0.0) + 5.3).x, f.x), mix(gelHash(c + vec2f(0.0, 1.0) + 5.3).x, gelHash(c + 1.0 + 5.3).x, f.x), f.y);
-  return step(fract(own * 17.31 + 0.5), ${GG.few * GG.solidFew} * clamp(3.0 * k - 0.5, 0.0, 2.0) * (0.9 + 0.4 * ramp(0.1, 0.5, flank)));
-}
-fn gelAt(m: Mat, p: vec3f, uv: vec2f, n: vec3f) -> Gel {
+fn gelAt(m: Mat, p: vec3f, uv: vec2f, n: vec3f, wo: vec3f) -> Gel {
+  // gel 2 (relief.x 3): flakes suspended at three depths (three/render/glitterStrew.ts), seen along the eye's way into the glue
+  if (m.relief.x > 2.5) {
+    let thick = min(0.5 * uv.x, 0.6); let into = -wo.xy / max(wo.z, 0.35) / 1.47;
+    var hit = 0.0; var dim = 0.0; var tint = 0.0; var h = vec3f(0.0);
+    for (var l = 0; l < 3; l++) {
+      let depth = thick * select(select(${STREW.depth[2]}, ${STREW.depth[1]}, l == 1), ${STREW.depth[0]}, l == 0);
+      let k = strewFlake((p.xy - m.fibre.xy + into * depth) / m.extra.x + 2048.0 + m.fibre.z, l, ${GG.few}, 0.15 + 0.2 * f32(l));
+      let w = (1.0 - hit) * k.w * strewThere(l, thick) * select(select(${STREW.solid[2]}, ${STREW.solid[1]}, l == 1), ${STREW.solid[0]}.0, l == 0);
+      if (w <= 0.0) { continue; }
+      if (hit == 0.0) { h = k.xyz; }
+      hit += w; dim += w * select(select(${STREW.dim[2]}, ${STREW.dim[1]}, l == 1), ${STREW.dim[0]}.0, l == 0); tint += w * select(select(${STREW.tint[2]}, ${STREW.tint[1]}, l == 1), ${STREW.tint[0]}.0, l == 0);
+    }
+    let rim = max(1.0 - ramp(0.04, 0.4, uv.x), ramp(0.5, 0.95, length(n.xy)));
+    let body = ${GG.gelCover} + 0.14 * rim;
+    return Gel(h, hit, m.relief.y * ramp(0.0, 0.06, uv.x) * mix(body, ${GG.cover[0]}, hit), dim / max(hit, 1e-4), tint / max(hit, 1e-4));
+  }
   // (seen from above a flank is short: the flakes run on down it)
   let q = (p.xy - m.fibre.xy - 0.2 * n.xy * p.z) / m.extra.x + 2048.0 + m.fibre.z; let c = floor(q);
   var h = vec3f(0.0); var best = 9.0;
@@ -267,11 +280,8 @@ fn gelAt(m: Mat, p: vec3f, uv: vec2f, n: vec3f) -> Gel {
     if (r < best) { best = r; h = gelHash(o + 71.7); }
   } }
   var mirror = 1.0 - ramp(0.12, 0.27, best); let dense = 0.45 + 0.55 * uv.y;
-  // gel 2 (relief.x 3): fewer flakes, unevenly (solidLook.ts gsKept); wet or dry, what has none is clear
-  let sparse = m.relief.x > 2.5;
-  if (sparse) { mirror *= gelKept(q, h.z, length(n.xy)); }
-  let hide = select(mix(select(${GG.cover[1]}, ${GG.gelCover}, sparse), ${GG.cover[0]} * dense, mirror), 1.0, m.fibre.w > 0.5 && !sparse);
-  return Gel(h, mirror, m.relief.y * ramp(0.0, 0.1, uv.x) * hide);
+  let hide = select(mix(${GG.cover[1]}, ${GG.cover[0]} * dense, mirror), 1.0, m.fibre.w > 0.5);
+  return Gel(h, mirror, m.relief.y * ramp(0.0, 0.1, uv.x) * hide, 1.0, 0.0);
 }
 ${AGE_WGSL}
 /** What the eye or a bounced ray meets at a point: the light laws of the sheet there, and its colour (for the noise filter). */
@@ -347,7 +357,7 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
         if (m.fleck.x > 0.0) { side = normalize(mix(ng, vec3f(0.0, 0.0, 1.0), 0.9)); }
       } else/*?chips*/ if (m.relief.x > 1.5) {
         // flakes under a glossy dome of gel, which has a broad pale sheen
-        let k = gelAt(m, p, uv, nOut);
+        let k = gelAt(m, p, uv, nOut, wo);
         ns = normalize(nOut + k.mirror * vec3f((k.h.xy - 0.5) * ${GG.tilt}, 0.0)); nd = ns;
         s.m = 1.0; s.k = 1.0; s.fc = select(GEL_SHEEN, 0.04, m.fibre.w > 0.5); s.ac = 0.25; coatK = -1.0;
         // (gel 2: the clear gel's own shine is sharp)
@@ -356,9 +366,15 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
         s.F0 = min(vec3f(1.0), 1.1 * metal * k.cover * col); metal = 0.0; col *= 1.0 - m.metal;
         // (gel 2: no metal where no flake is, and a shine of 3 %: with more, clear glue on black card was a grey haze)
         if (m.relief.x > 2.5) {
-          s.F0 *= k.mirror; s.fc = 0.03;
+          let full = col / max(1.0 - m.metal, 0.01);
+          let hue = full / max(max(full.x, max(full.y, full.z)), 1e-3);
+          let chip = full * k.dim * mix(vec3f(1.0), hue * 0.8, k.tint);
+          s.F0 = min(vec3f(1.0), 1.1 * m.metal * k.cover * chip * k.mirror); s.fc = 0.04;
+          col = chip * (1.0 - m.metal);
           // (about half the flakes lie flat enough to give a broad soft light: bright, not dirt)
-          if (fract(k.h.z * 5.7) < 0.5) { s.F0 *= 0.35; col = mix(col, vec3f(0.85), 0.2 * k.mirror); }
+          if (fract(k.h.x * 13.7 + k.h.y * 5.3) < 0.5) { s.F0 *= 0.35; col = mix(chip, vec3f(0.85) * k.dim * k.cover, 0.2); }
+          // (col is weighted by what the glue hides already: the clear body stays that faint)
+          col = mix(hue * 0.45 * k.cover, col, k.mirror);
         }
         sharp = 1.0;
       } else/*!*/ if (m.relief.y > 0.0) {

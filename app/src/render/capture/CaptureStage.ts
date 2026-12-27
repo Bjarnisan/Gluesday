@@ -127,20 +127,24 @@ interface Level {
   t: RenderTarget;
 }
 
+interface Lin {
+  w: number;
+  h: number;
+  tex: WebGLTexture;
+  fbo: WebGLFramebuffer;
+}
+
 export class OpticalCapture {
   private lut: { tex: WebGLTexture; key: string; zero: [number, number, number] } | null = null;
-  private lin: { w: number; h: number; tex: WebGLTexture; fbo: WebGLFramebuffer } | null = null;
+  private lin: Lin | null = null;
+  /** The same for the glare prepass (buildGlow): a small one of its own, or the two sizes would throw each other out at every step of a drag. */
+  private linPre: Lin | null = null;
   private pyr: { w: number; h: number; P: Level[]; U: Level[] } | null = null;
   private grain: WebGLTexture | null = null;
   private glyphs: WebGLTexture | null = null;
   private marksTex: { key: string; tex: WebGLTexture } | null = null;
   /** Draw calls of the last run (diagnostics; harness `capture` stats). */
   lastDraws = 0;
-  /**
-   * Bumped whenever the glow pyramid's U1 is rewritten or freed (lane W2): a cached whole-frame glare prepass (the view
-   * frame's, Renderer.viewGlow) is valid only while this is the value it was built with.
-   */
-  glowEpoch = 0;
 
   constructor(
     private kit: GLKit,
@@ -209,14 +213,15 @@ export class OpticalCapture {
     return this.lut;
   }
 
-  private linTarget(w: number, h: number) {
+  private linTarget(w: number, h: number, pre: boolean): Lin {
     const lw = Math.max(1, w >> 1);
     const lh = Math.max(1, h >> 1);
-    if (this.lin && this.lin.w === lw && this.lin.h === lh) return this.lin;
+    const was = pre ? this.linPre : this.lin;
+    if (was && was.w === lw && was.h === lh) return was;
     const gl = this.kit.gl;
-    if (this.lin) {
-      gl.deleteFramebuffer(this.lin.fbo);
-      gl.deleteTexture(this.lin.tex);
+    if (was) {
+      gl.deleteFramebuffer(was.fbo);
+      gl.deleteTexture(was.tex);
     }
     const f = this.fmt();
     const tex = this.kit.texture({ width: lw, height: lh, ...f, filter: gl.LINEAR });
@@ -225,8 +230,10 @@ export class OpticalCapture {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    this.lin = { w: lw, h: lh, tex, fbo };
-    return this.lin;
+    const made = { w: lw, h: lh, tex, fbo };
+    if (pre) this.linPre = made;
+    else this.lin = made;
+    return made;
   }
 
   private pyramid(w: number, h: number) {
@@ -247,7 +254,6 @@ export class OpticalCapture {
 
   private freePyramid(): void {
     if (!this.pyr) return;
-    this.glowEpoch++;
     for (const l of [...this.pyr.P, ...this.pyr.U]) l.t.dispose();
     this.pyr = null;
   }
@@ -265,9 +271,9 @@ export class OpticalCapture {
   }
 
   /** util 'lin' of the scene (+ mips). */
-  private linPass(s: CaptureInput, u: CaptureUniforms): { tex: WebGLTexture; w: number; h: number } {
+  private linPass(s: CaptureInput, u: CaptureUniforms, pre = false): { tex: WebGLTexture; w: number; h: number } {
     const gl = this.kit.gl;
-    const L = this.linTarget(s.w, s.h);
+    const L = this.linTarget(s.w, s.h, pre);
     gl.bindFramebuffer(gl.FRAMEBUFFER, L.fbo);
     // the texture is sampled with mips later: render into level 0 with the base filter only
     gl.bindTexture(gl.TEXTURE_2D, L.tex);
@@ -290,7 +296,6 @@ export class OpticalCapture {
   private glowChain(lin: { tex: WebGLTexture; w: number; h: number }, w: number, h: number, weights: number[]): Level {
     const gl = this.kit.gl;
     const pyr = this.pyramid(w, h);
-    this.glowEpoch++;
     const p = this.prog('render-capture-util').use();
     p.i('u_op', 1);
     let src = lin.tex;
@@ -324,16 +329,27 @@ export class OpticalCapture {
   /**
    * Whole-frame glare prepass of an export (RV10): `s` is the frame rendered at the prepass scale (padded to
    * alignPx). Returns U1 and its uv map for g in EXPORT frame px (exportFullW/H = the export frame size).
+   * `keep`: a copy of U1 goes there and is returned instead (glowKeep: it outlives the next glare of another frame).
    */
-  buildGlow(s: CaptureInput, u: CaptureUniforms, exportFullW: number, exportFullH: number): { tex: WebGLTexture; map: [number, number, number, number] } {
+  buildGlow(s: CaptureInput, u: CaptureUniforms, exportFullW: number, exportFullH: number, keep?: (w: number, h: number) => RenderTarget): { tex: WebGLTexture; map: [number, number, number, number] } {
     this.lastDraws = 0;
     const gl = this.kit.gl;
     gl.disable(gl.BLEND);
     gl.disable(gl.SCISSOR_TEST);
-    const lin = this.linPass(s, u);
+    const lin = this.linPass(s, u, true);
     const U1 = this.glowChain(lin, s.w, s.h, u.glowWeights);
+    let tex = U1.t.textures[0];
+    if (keep) {
+      const own = keep(U1.w, U1.h);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, U1.t.fbo);
+      gl.readBuffer(gl.COLOR_ATTACHMENT0);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, own.fbo);
+      gl.blitFramebuffer(0, 0, U1.w, U1.h, 0, 0, U1.w, U1.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      tex = own.textures[0];
+    }
     // export frame px -> prepass frame px (fullW/H ratio) -> U1 uv (U1 covers the padded prepass target)
-    return { tex: U1.t.textures[0], map: [s.fullW / exportFullW / s.w, s.fullH / exportFullH / s.h, 0, 0] };
+    return { tex, map: [s.fullW / exportFullW / s.w, s.fullH / exportFullH / s.h, 0, 0] };
   }
 
   /** The optical capture of one frame / tile into `out` (RGBA8, same size as the scene). */
@@ -449,9 +465,10 @@ export class OpticalCapture {
    */
   bytes(): { lin: number; glow: number; maxSingle: number } {
     const bpp = this.float ? 8 : 4;
-    const lin = this.lin ? Math.round((this.lin.w * this.lin.h * bpp * 4) / 3) : 0;
+    const of = (l: Lin | null) => (l ? Math.round((l.w * l.h * bpp * 4) / 3) : 0);
+    const lin = of(this.lin) + of(this.linPre);
     let glow = 0;
-    let maxSingle = lin;
+    let maxSingle = Math.max(of(this.lin), of(this.linPre));
     if (this.pyr) for (const l of [...this.pyr.P, ...this.pyr.U]) {
       const b = l.w * l.h * bpp;
       glow += b;
@@ -462,16 +479,16 @@ export class OpticalCapture {
 
   dispose(): void {
     const gl = this.kit.gl;
-    this.glowEpoch++;
     if (this.marksTex) gl.deleteTexture(this.marksTex.tex);
     this.marksTex = null;
     if (this.lut) gl.deleteTexture(this.lut.tex);
     this.lut = null;
-    if (this.lin) {
-      gl.deleteFramebuffer(this.lin.fbo);
-      gl.deleteTexture(this.lin.tex);
+    for (const l of [this.lin, this.linPre]) {
+      if (!l) continue;
+      gl.deleteFramebuffer(l.fbo);
+      gl.deleteTexture(l.tex);
     }
-    this.lin = null;
+    this.lin = this.linPre = null;
     this.freePyramid();
     if (this.grain) gl.deleteTexture(this.grain);
     if (this.glyphs) gl.deleteTexture(this.glyphs);

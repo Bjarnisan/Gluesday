@@ -91,7 +91,7 @@ await withDemo({ width: 1600, height: 1000, dpr }, async (h) => {
   before.pan = Object.fromEntries(Object.entries(pans).map(([z, p]) => [`zoom${z}`, { makeFrame: p.made, disposeFrame: p.disposed, ms: Math.round(p.ms) }]));
 
   // ---- W2b D4: rapid S = 1 toggling. Every crossing of S = 1 swaps the 91 MB whole frame(s) for the ~130 MB view frame or back;
-  // the peak of the renderer's counter (restarted here) must stay <= 512 MB (200 until 25 Dec 2026; the owner: "I think it's too strict. It really hinders complicated cards"): the view frame is freed before the whole frames are rebuilt.
+  // the peak of the renderer's counter (restarted here) must stay <= 512 MB (200 until 25 Dec 2026; the owner: "I think it's too strict. It really hinders complicated cards"): the two stay side by side for 3 s (nothing is made anew on the way back), as far as that has room.
   const toggle = {};
   if (probe.hook) {
     for (const [name, steps] of Object.entries({ 'S=1 +-10%': [1.1, 0.9], 'S=1 +-2%': [1.02, 0.98], 'S 1.5 <-> 0.5': [1.5, 0.5] })) {
