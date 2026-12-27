@@ -984,7 +984,7 @@ export class Renderer {
     f.cread = undefined;
     f.cover?.dispose();
     f.cover = undefined;
-    f.tents?.clear();
+    f.tents?.dispose();
     this.dropUnder(f);
     f.drawn = null;
   }

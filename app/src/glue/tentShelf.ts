@@ -20,9 +20,13 @@ export const texelsFor = (n: number): number => Math.max(16, 2 ** Math.ceil(Math
 
 /** At most so many strips (a strip at 140 % is about half a megabyte). */
 const MOST = 24;
+/** And so many textures that wait to be used again. */
+const SPARE = 8;
 
 export class TentShelf {
   private kept = new Map<string, Map<string, Tent>>();
+  /** Textures nothing is in now: used again, for in a drag the strips over the piece change at every step. */
+  private spare: Tent[] = [];
   /** Whether a strip kept here is drawn from here. */
   reading = false;
   /** Which strips are in the picture from end to end: only what is worked out for these is right. */
@@ -43,9 +47,10 @@ export class TentShelf {
     const mine = this.kept.get(id) ?? new Map<string, Tent>();
     this.kept.set(id, mine);
     const old = mine.get(key);
-    let tex = old && old.size[0] === size[0] && old.size[1] === size[1] ? old.tex : null;
+    if (old) this.spare.push(old);
+    const at = this.spare.findIndex((s) => s.size[0] === size[0] && s.size[1] === size[1]);
+    let tex = at < 0 ? null : this.spare.splice(at, 1)[0].tex;
     if (!tex) {
-      if (old) gl.deleteTexture(old.tex);
       tex = this.kit.texture({ width: size[0], height: size[1], internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, filter: gl.LINEAR });
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
@@ -55,8 +60,9 @@ export class TentShelf {
     mine.set(key, { tex, grid: t.grid, n: t.n, size });
   }
   drop(id: string): void {
-    for (const t of this.kept.get(id)?.values() ?? []) this.kit.gl.deleteTexture(t.tex);
+    this.spare.push(...(this.kept.get(id)?.values() ?? []));
     this.kept.delete(id);
+    for (const t of this.spare.splice(0, Math.max(0, this.spare.length - SPARE))) this.kit.gl.deleteTexture(t.tex);
   }
   /** Only these stay. */
   keep(ids: ReadonlySet<string>): void {
@@ -64,5 +70,9 @@ export class TentShelf {
   }
   clear(): void {
     this.keep(new Set());
+  }
+  dispose(): void {
+    this.clear();
+    for (const t of this.spare.splice(0)) this.kit.gl.deleteTexture(t.tex);
   }
 }

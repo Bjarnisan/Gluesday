@@ -5,8 +5,9 @@ import { TentShelf, texelsFor, type Tent } from '../tentShelf';
 const shelf = () => {
   const live = new Set<object>();
   const gl = new Proxy({}, { get: (_, k) => (k === 'deleteTexture' ? (t: object) => live.delete(t) : () => undefined) });
-  const kit = { gl, texture: () => (live.add({}), [...live].pop()!) } as unknown as GLKit;
-  return { s: new TentShelf(kit), live };
+  const made = { n: 0 };
+  const kit = { gl, texture: () => (made.n++, live.add({}), [...live].pop()!) } as unknown as GLKit;
+  return { s: new TentShelf(kit), live, made };
 };
 const tent = (nx: number, ny: number): Tent => ({ tex: {} as WebGLTexture, grid: [0, 0, 1], n: [nx, ny], size: [512, 512] });
 const fbo = {} as WebGLFramebuffer;
@@ -31,18 +32,29 @@ describe('TentShelf', () => {
     s.put('b', 'here', tent(300, 40), fbo);
     expect(s.has('b')).toBe(false);
   });
-  it('keeps no texture it has let go of', () => {
+  it('makes no new texture for a strip that changes at every step', () => {
+    const { s, made } = shelf();
+    for (let i = 0; i < 50; i++) {
+      s.keep(new Set(['b']));
+      s.put('a', `x${i}`, tent(100, 20), fbo);
+      if (!i) s.put('b', 'x', tent(100, 20), fbo);
+    }
+    expect(made.n).toBe(2);
+  });
+  it('keeps few textures it has let go of, and none in the end', () => {
     const { s, live } = shelf();
     for (const id of ['a', 'b', 'c']) s.put(id, 'x', tent(100, 20), fbo);
     s.put('a', 'x', tent(100, 20), fbo);
     expect(live.size).toBe(3);
     s.put('a', 'x', tent(200, 20), fbo);
-    expect(live.size).toBe(3);
+    expect(live.size).toBe(4);
     s.keep(new Set(['b']));
-    expect([s.has('a'), s.has('b'), s.has('c'), live.size]).toEqual([false, true, false, 1]);
-    s.clear();
-    expect(live.size).toBe(0);
+    expect([s.has('a'), s.has('b'), s.has('c')]).toEqual([false, true, false]);
     for (let i = 0; i < 60; i++) s.put(`t${i}`, 'x', tent(100, 20), fbo);
-    expect(live.size).toBeLessThanOrEqual(24);
+    expect(live.size).toBeLessThanOrEqual(24 + 8);
+    s.clear();
+    expect(live.size).toBeLessThanOrEqual(8);
+    s.dispose();
+    expect(live.size).toBe(0);
   });
 });
