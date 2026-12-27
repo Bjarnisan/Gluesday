@@ -1,0 +1,162 @@
+/**
+ * Work in steps on the page's thread, without holding up the hand. A job is a generator that `yield`s between blocks of
+ * work (per row or block, never per pixel). The runner steps the most urgent job for a few milliseconds, then lets the
+ * browser answer input and paint, and goes on. A job made useless by a newer change is dropped before its next step.
+ *
+ * The result is that of `finish` (util/steps.ts) on the same generator: the steps only say where it may pause. Until a
+ * job is done the old picture stays up; never show half of a new one. Saving, photos and files do not wait in line: run
+ * their own generator with `finish`, or call `now()` on a job that is under way.
+ *
+ * Steps do not make work shorter. Leave work out first, then move it to a worker, then use this.
+ *
+ *   const job = runInSteps(paint(field), { key: `glue:${layer.id}`, urgency: URGENT });
+ *   const made = await job.done;      // undefined: dropped (a newer job with the same key, or cancel())
+ *
+ * The generator must not leave anything half changed that others read: build into its own buffers and hand them over at
+ * the end. Dropping runs its `finally` blocks.
+ */
+
+/** Smaller runs first. */
+export const URGENT = 0;
+export const SOON = 1;
+export const IDLE = 2;
+
+/** Longest a slice runs before the browser gets its turn (one step longer than this is a step too big). */
+export const SLICE_MS = 5;
+
+export interface StepOptions {
+  urgency?: number;
+  /** A newer job with the same key drops this one. */
+  key?: string;
+}
+
+export interface StepJob<T> {
+  /** The generator's result, or undefined if the job was dropped. Rejects if the work throws. */
+  done: Promise<T | undefined>;
+  cancel(): void;
+  /** Runs what is left at once and returns the result (undefined if the job was dropped). */
+  now(): T | undefined;
+}
+
+/** Lets the browser paint / handle input. scheduler.yield > MessageChannel > setTimeout (clamped, throttled in hidden tabs). */
+export function yieldToMain(): Promise<void> {
+  const sched = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  if (sched?.yield) return sched.yield();
+  if (typeof MessageChannel !== 'undefined') {
+    return new Promise((resolve) => {
+      const ch = new MessageChannel();
+      ch.port1.onmessage = () => {
+        ch.port1.close();
+        ch.port2.close();
+        resolve();
+      };
+      ch.port2.postMessage(null);
+    });
+  }
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+interface Entry {
+  urgency: number;
+  key?: string;
+  steps: Generator<void, unknown>;
+  state: 'waiting' | 'stepping' | 'over';
+  dropped: boolean;
+  value: unknown;
+  resolve: (v: unknown) => void;
+  reject: (e: unknown) => void;
+}
+
+export class StepRunner {
+  private queue: Entry[] = [];
+  private turning = false;
+
+  constructor(
+    private readonly sliceMs = SLICE_MS,
+    private readonly clock: () => number = () => performance.now(),
+    private readonly pause: () => Promise<void> = yieldToMain,
+  ) {}
+
+  get waiting(): number {
+    return this.queue.length;
+  }
+
+  run<T>(steps: Generator<void, T>, o: StepOptions = {}): StepJob<T> {
+    let resolve!: (v: unknown) => void, reject!: (e: unknown) => void;
+    const done = new Promise<unknown>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    }) as Promise<T | undefined>;
+    const e: Entry = { urgency: o.urgency ?? SOON, key: o.key, steps, state: 'waiting', dropped: false, value: undefined, resolve, reject };
+    if (o.key !== undefined) for (const old of this.queue.filter((q) => q.key === o.key)) this.drop(old);
+    // behind the others of its urgency, before the less urgent ones
+    const at = this.queue.findIndex((q) => q.urgency > e.urgency);
+    this.queue.splice(at < 0 ? this.queue.length : at, 0, e);
+    void this.turn();
+    return {
+      done,
+      cancel: () => this.drop(e),
+      now: () => {
+        while (e.state === 'waiting') this.step(e);
+        return e.value as T | undefined;
+      },
+    };
+  }
+
+  private drop(e: Entry): void {
+    if (e.state === 'over') return;
+    e.dropped = true;
+    // (dropped from inside its own step: it ends when that step returns)
+    if (e.state === 'stepping') return;
+    try {
+      e.steps.return(undefined);
+    } catch (err) {
+      this.end(e, () => e.reject(err));
+      return;
+    }
+    this.end(e, () => e.resolve(undefined));
+  }
+
+  private end(e: Entry, tell: () => void): void {
+    e.state = 'over';
+    const i = this.queue.indexOf(e);
+    if (i >= 0) this.queue.splice(i, 1);
+    tell();
+  }
+
+  private step(e: Entry): void {
+    e.state = 'stepping';
+    let r: IteratorResult<void, unknown>;
+    try {
+      r = e.steps.next();
+    } catch (err) {
+      this.end(e, () => e.reject(err));
+      return;
+    }
+    e.state = 'waiting';
+    if (e.dropped) this.drop(e);
+    else if (r.done) {
+      e.value = r.value;
+      this.end(e, () => e.resolve(r.value));
+    }
+  }
+
+  private async turn(): Promise<void> {
+    if (this.turning) return;
+    this.turning = true;
+    // (never at once inside the caller's own task: what it does next, e.g. a second job that replaces this one, comes first)
+    await this.pause();
+    while (this.queue.length) {
+      const from = this.clock();
+      do this.step(this.queue[0]);
+      while (this.queue.length && this.clock() - from < this.sliceMs);
+      if (this.queue.length) await this.pause();
+    }
+    this.turning = false;
+  }
+}
+
+/** The page's one runner: everything in line with everything else. */
+export const stepRunner = new StepRunner();
+
+export const runInSteps = <T>(steps: Generator<void, T>, o?: StepOptions): StepJob<T> => stepRunner.run(steps, o);

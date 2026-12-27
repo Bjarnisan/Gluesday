@@ -12418,3 +12418,16 @@ Carried by: UI-124.
 - On a card covered in glue a drag now starts no press job (58 before) and pictures come 24 ms apart at the 95th percentile (869 ms before).
 - Weak: the dent where the piece was stays in the bead until the new press has come; right up to 9 s after letting go, not within 3.
 - Test: `glue/hotSim/__tests__/kept.test.ts`, `settle.test.ts`.
+## Rows from team/next-feels-instant, 27 Dec (numbers to be given)
+
+**NFR-170 - Undo and redo show a state that was just there without making its pieces again** - *Met* (owner: "It needs to be smooth and quick to work on the card") - deduced
+
+- The last few builds of each piece are kept (at most 6 a piece, 256 MB together). A change to only what lies on a piece after the cut (burn, spill, holes, creases) can reuse the kept cut (at most 2 a piece, 128 MB together). Same bits.
+- Measured on a shared desktop, one run each: ten undos on the demo card 2.7 s before and 0.8 s after, one undo 131 to 66 ms; undo and redo start no build at all. A slowed processor (4 times): 3.8 to 2.4 s, 1.6 to 0.3 s.
+- Weak: the reused cut gave no measurable gain in the whole time of a poke. Memory use in the real program not measured. No ARM computer.
+- Test: `build/__tests__/pastBuilds.test.ts`, `build/__tests__/keptCut.test.ts`.
+
+**NFR-171 - How long the hand waits is known for each ordinary action** - *Met* - stated (plan)
+
+- `app/tests/perf/actions.mjs`: about twenty actions on an ordinary and a crowded card, time to first change, time until right, longest stop of the page.
+- Weak: one run on a busy computer swings by up to 2 times; use `--reps`.
