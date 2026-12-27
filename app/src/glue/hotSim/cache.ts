@@ -28,6 +28,7 @@ import type { PressPiece } from '../hotPress';
 import type { MeetOn } from './meet';
 import { keeps, keptGet, keptPut, markOf } from './kept';
 import { overGroup, overJob, type OverAsk, type OverJob } from './over';
+import { memoAll, memoOn, memoTake, type Memo } from './memo';
 import type { PressedGroup } from './pressed';
 import { jobKey, solveStrokeQuick, solveStrokeSlow, type StrokeJob, type StrokeShape } from './stroke';
 
@@ -76,6 +77,8 @@ export function hotSimReady(): Promise<void> {
 export const hotSimGeneration = (): number => gen;
 /** A hand let go of something on a card with hot glue: what was drawn while it held is not to be taken again. */
 export const hotLetGo = (): void => { gen++; };
+/** A map painted off the page has come (hotMapClient.ts): draw again. */
+export const hotArrived = (): void => { gen++; for (const fn of listeners) fn(); };
 
 function keep(map: Map<string, StrokeShape>, key: string, s: StrokeShape, isSlow: boolean): void {
   map.set(key, s);
@@ -168,6 +171,7 @@ function overNow(key: string, ask: OverAsk | OverJob, wait: boolean, owner: stri
 
 /** While on (a file is being written), a shape that is not there is worked out on the spot instead of asked for. */
 let syncDepth = 0;
+export const hotSimSyncing = (): boolean => syncDepth > 0;
 export function hotSimSync(on: boolean): void {
   syncDepth = Math.max(0, syncDepth + (on ? 1 : -1));
 }
@@ -265,6 +269,7 @@ export function laySlow(jobs: readonly StrokeJob[], o: { progress?: (p: LayProgr
 
 /** For tests: forget everything. */
 export function clearHotSim(): void {
+  memoOn(false);
   quick.clear(); slow.clear(); overs.clear(); lastOver.clear(); asked.clear(); wanted.clear(); queue.length = 0; bytesQuick = bytesSlow = 0; gen++;
   stopSettle(() => true); shown.clear(); jobs.clear(); failed.clear(); came.clear();
 }
@@ -347,8 +352,8 @@ export function hotSettleKey(owner: string): string {
 }
 
 /** What a view needs of a slow shape that has come, made before the shape settles: (key of the slow shape). */
-const warmers = new Set<(key: string) => void>();
-export function onSettleWarm(fn: (key: string) => void): () => void {
+const warmers = new Set<(key: string) => void | Promise<void>>();
+export function onSettleWarm(fn: (key: string) => void | Promise<void>): () => void {
   warmers.add(fn);
   return () => void warmers.delete(fn);
 }
@@ -360,8 +365,11 @@ function warm(key: string): void {
     if (!slow.has(key)) return void came.delete(key);
     const fn = todo.shift();
     if (fn) {
-      try { fn(key); } catch (e) { console.error('[hot glue] getting ready to settle', e); }
-      setTimeout(next, 0);
+      let off: void | Promise<void> = undefined;
+      try { off = fn(key); } catch (e) { console.error('[hot glue] getting ready to settle', e); }
+      // (one that works off the page is waited for: the blend starts when both its pictures are there)
+      if (off) void off.then(() => setTimeout(next, 0));
+      else setTimeout(next, 0);
       return;
     }
     came.set(key, performance.now());
@@ -479,13 +487,14 @@ function startSettle(): boolean {
     let w: Worker;
     try { w = newWorker('hot-glue-settle'); } catch { runs.delete(what.key); liveBroken = true; for (const fn of listeners) fn(); return; }
     me.w = w;
-    w.onmessage = (e: MessageEvent<{ id: number; shape?: StrokeShape; pressed?: PressedGroup; error?: string; t?: number }>) => {
+    w.onmessage = (e: MessageEvent<{ id: number; shape?: StrokeShape; pressed?: PressedGroup; error?: string; t?: number; part?: Memo }>) => {
+      if (e.data.part) return void memoTake([e.data.part]);
       if (e.data.id !== me.id || e.data.t !== undefined) return;
       if (mine() && mark && (e.data.shape || e.data.pressed)) keptPut(mark,e.data.pressed ? { pressed: e.data.pressed } : { shape: e.data.shape });
       done(e.data.shape, e.data.pressed);
     };
     w.onerror = () => done();
-    w.postMessage(best ? { id: me.id, job: best.job, slow: true } : { id: me.id, press: press!.job });
+    w.postMessage(best ? { id: me.id, job: best.job, slow: true } : { id: me.id, press: press!.job, memo: memoAll() });
   };
   // (made before on this computer: taken as it was, kept.ts; found by all the worker would be given)
   if (!keeps()) work();

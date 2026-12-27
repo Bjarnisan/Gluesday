@@ -18,6 +18,7 @@
  *     than glue does on paper, and fills the corner under the edge. Glue goes from cell to cell: none is made or lost.
  */
 import type { PressPiece } from '../hotPress';
+import { markNumbers, recall } from './memo';
 import { shapeAt, type PlacedShape } from './apply';
 import { meetAt, TAN_CARD, type MeetOn } from './meet';
 import type { PressedGroup } from './pressed';
@@ -360,13 +361,20 @@ function settle(T0: Float32Array, base: Float32Array, G: Float32Array, hang: Flo
     ring = next;
   }
   list.sort((a, b) => a - b);
-  const touched = [...new Set(list.flatMap((k) => [k, k + 1, k + w]))];
   // the level the glue is carried at (what the steps make of the surface): this is what evens out
   const R = new Float32Array(n), dT = new Float32Array(n);
   for (let k = 0; k < n; k++) R[k] = T0[k] > 0 ? base[k] : G[k];
   const free = (k: number): boolean => hang[k] < 0.06;
-  for (let r = 0; r < rounds; r++) {
-    for (const k of list) for (let two = 0; two < 2; two++) {
+  // Cells that pass glue to one another are one group; no glue goes from one group to another, so each is worked out by
+  // itself (the same numbers as all together), and one that is as it was before is not worked out again (memo.ts).
+  const head = new Int32Array(n);
+  for (let k = 0; k < n; k++) head[k] = k;
+  const of = (k: number): number => { while (head[k] !== k) k = head[k] = head[head[k]]; return k; };
+  for (const k of list) for (const q of [k + 1, k + w]) head[of(q)] = of(k);
+  const groups = new Map<number, number[]>();
+  for (const k of list) { const h = of(k), g = groups.get(h); if (g) g.push(k); else groups.set(h, [k]); }
+  const level = (cells: readonly number[], touched: readonly number[]): void => { for (let r = 0; r < rounds; r++) {
+    for (const k of cells) for (let two = 0; two < 2; two++) {
       const q = two ? k + w : k + 1, tk = T[k], tq = T[q];
       if ((tk <= 0 && tq <= 0) || !free(k) || !free(q)) continue;
       const sk = (tk > 0 ? base[k] : G[k]) + tk, sq = (tq > 0 ? base[q] : G[q]) + tq;
@@ -384,6 +392,19 @@ function settle(T0: Float32Array, base: Float32Array, G: Float32Array, hang: Flo
       if (go) { dT[k] -= go; dT[q] += go; }
     }
     for (const k of touched) if (dT[k]) { T[k] += dT[k]; R[k] += dT[k]; dT[k] = 0; }
+  } };
+  for (const cells of groups.values()) {
+    const touched = [...new Set(cells.flatMap((k) => [k, k + 1, k + w]))];
+    const after = recall(() => {
+      // (all the group is worked out from: its cells, and of those they touch every number that is read)
+      const m = touched.length, in1 = new Float32Array(6 * m);
+      for (let i = 0; i < m; i++) { const k = touched[i]; in1.set([T0[k], base[k], G[k], hang[k], foot ? foot.corner[k] : 0, foot ? foot.tan[k] : 0], 6 * i); }
+      return `level|${markNumbers(w, cell, rounds, foot ? 1 : 0, Int32Array.from(cells), Int32Array.from(touched), in1)}`;
+    }, () => {
+      level(cells, touched);
+      return Float32Array.from(touched, (k) => T[k]);
+    });
+    for (let i = 0; i < touched.length; i++) T[touched[i]] = after[i];
   }
   return T;
 }

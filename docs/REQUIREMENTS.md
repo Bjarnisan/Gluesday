@@ -12423,8 +12423,9 @@ Carried by: UI-124.
 
 - The hot glue stays as it was until the piece is let go. A saved card opens with its slow shapes worked out side by side, and much faster the next time.
 - On a card covered in glue a drag now starts no press job (58 before) and pictures come 24 ms apart at the 95th percentile (869 ms before).
-- Weak: the dent where the piece was stays in the bead until the new press has come; right up to 9 s after letting go, not within 3.
-- Test: `glue/hotSim/__tests__/kept.test.ts`, `settle.test.ts`.
+- A piece that has left its place is taken off the glue while still in the hand (blended in; 2.5 s the first time). Hot maps are painted off the page, and the slow press works out again only what a moved piece touches: on that card new glue 0.1 to 3.5 s after letting go, all settled within 4.4 s (five drags).
+- Weak: page stretches of up to 153 ms remain (aim 50); the first dent of a session stays about 2 s after pick-up; a new bead and the first painting of a card are still painted on the page.
+- Test: `glue/hotSim/__tests__/kept.test.ts`, `settle.test.ts`, `memo.test.ts`, `glue/__tests__/hotMapWorker.test.ts`.
 ## Rows from team/next-feels-instant, 27 Dec (numbers to be given)
 
 **NFR-170 - Undo and redo show a state that was just there without making its pieces again** - *Met* (owner: "It needs to be smooth and quick to work on the card") - deduced
