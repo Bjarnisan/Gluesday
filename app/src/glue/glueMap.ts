@@ -42,6 +42,7 @@
  * WORKER SAFE: buildGlueMap is a pure function of its (structured-cloneable) arguments over typed
  * arrays: no DOM, no canvas, no globals. The result can be transferred (result.buffer).
  */
+import { handSkill } from '../model/tasks';
 import type { CutResult, Ring } from '../build/types';
 import type { GlueParams, GlueTypeId, PaperType, PieceLook } from '../model/types';
 import { beyondHumanScale, beyondPhysicsScale, ladderToResearch } from '../model/skill';
@@ -135,7 +136,7 @@ export function glueHeightMm(type: GlueTypeId): number {
  */
 export function glueCockleFactor(look: PieceLook, paper: PaperType): number {
   const wet = GLUE_WETNESS[look.glue.type] ?? 0;
-  return wet * paper.cockle * (0.5 + 0.5 * look.glue.amount) * (0.6 + 0.4 * paper.inkAbsorption) * wetSkillMult(look.cut.skill) * pressingWetScale(look);
+  return wet * paper.cockle * (0.5 + 0.5 * look.glue.amount) * (0.6 + 0.4 * paper.inkAbsorption) * wetSkillMult(handSkill(look, 'gluing')) * pressingWetScale(look);
 }
 
 /**
@@ -196,7 +197,7 @@ export function hotGlueShow(look: PieceLook, paper: PaperType): number {
 export function inkFeatherShow(look: PieceLook, paper: PaperType): number {
   const wet = GLUE_WETNESS[look.glue.type] ?? 0;
   if (wet < 0.9 || paper.inkAbsorption < 0.6 || paper.stiffness > 0.3) return 0;
-  return Math.min(0.35, (paper.inkAbsorption - 0.4) * (0.5 + 0.5 * look.glue.amount) * wetSkillMult(look.cut.skill) * 0.8);
+  return Math.min(0.35, (paper.inkAbsorption - 0.4) * (0.5 + 0.5 * look.glue.amount) * wetSkillMult(handSkill(look, 'gluing')) * 0.8);
 }
 
 /**
@@ -207,7 +208,7 @@ export function inkFeatherShow(look: PieceLook, paper: PaperType): number {
 export function pressBubbleShow(look: PieceLook): number {
   const wet = GLUE_WETNESS[look.glue.type] ?? 0;
   if (wet < 0.7) return 0;
-  const clumsy = 1 - ladderToResearch(look.cut.skill); // 1 Daycare, 0.25 Weekend crafter, 0 from Master up
+  const clumsy = 1 - ladderToResearch(handSkill(look, 'gluing')); // 1 Daycare, 0.25 Weekend crafter, 0 from Master up
   return 0.3 * wet * (0.4 + 0.6 * look.glue.amount) * clumsy;
 }
 
@@ -220,7 +221,7 @@ export function hotGlueFoilWarp(look: PieceLook, paper: PaperType): number {
   if (look.glue.type !== 'hot-glue') return 0;
   const metal = paper.metallic ?? 0;
   if (!(metal > 0)) return 0;
-  const clumsy = curlHand(look.cut.skill, 0.7);
+  const clumsy = curlHand(handSkill(look, 'gluing'), 0.7);
   return Math.min(1, metal * (1 - 0.6 * paper.stiffness) * clumsy * (0.7 + 0.3 * look.glue.amount) * 1.1);
 }
 
@@ -231,7 +232,7 @@ export function hotGlueFoilWarp(look: PieceLook, paper: PaperType): number {
 export function glitterGlueCurl(look: PieceLook, paper: PaperType): number {
   if (look.glue.type !== 'glitter-glue') return 0;
   const stiff = Math.min(1, Math.max(0, paper.stiffness));
-  return Math.min(0.6, look.glue.amount * look.glue.amount * (1 - stiff) * (1 - stiff) * curlHand(look.cut.skill, 0.7) * 0.9);
+  return Math.min(0.6, look.glue.amount * look.glue.amount * (1 - stiff) * (1 - stiff) * curlHand(handSkill(look, 'gluing'), 0.7) * 0.9);
 }
 
 /**
@@ -244,7 +245,7 @@ export function bigSheetBow(look: PieceLook, paper: PaperType, sizeMm: number): 
   if (!(wet > 0.04) || !(sizeMm > 80)) return 0;
   const size = Math.min(1, (sizeMm - 80) / 120); // full bow from 200 mm (was 300: a 100 mm piece bowed only 9 %, invisible, look check 21 Dec)
   const thin = (1 - Math.min(1, Math.max(0, paper.stiffness))) ** 2;
-  return Math.min(1, size * thin * (0.3 + 0.7 * wet) * (wetSkillMult(look.cut.skill) / 1.5) * 2.2);
+  return Math.min(1, size * thin * (0.3 + 0.7 * wet) * (wetSkillMult(handSkill(look, 'gluing')) / 1.5) * 2.2);
 }
 
 /**
@@ -256,7 +257,7 @@ export function tornEdgeCurl(look: PieceLook, paper: PaperType): number {
   if (look.cut.tool !== 'torn' || look.glue.type === 'none') return 0;
   const wet = GLUE_WETNESS[look.glue.type] ?? 0;
   const thin = 1 - Math.min(1, Math.max(0, paper.stiffness));
-  return Math.min(1, thin * thin * (0.6 + 0.4 * wet) * curlHand(look.cut.skill, 0.7) * 1.2);
+  return Math.min(1, thin * thin * (0.6 + 0.4 * wet) * curlHand(handSkill(look, 'gluing'), 0.7) * 1.2);
 }
 
 /**
@@ -270,7 +271,7 @@ export function glossySlideSmear(look: PieceLook, paper: PaperType): number {
   const wet = GLUE_WETNESS[look.glue.type] ?? 0;
   if (wet < 0.3 || paper.gloss < 0.85 || (paper.metallic ?? 0) > 0) return 0;
   const slip = (s: number) => taskSkill(s, 'press.down').faults.slide.rate;
-  const hand = Math.min(2, slip(look.cut.skill) / slip(0.5));
+  const hand = Math.min(2, slip(handSkill(look, 'gluing')) / slip(0.5));
   return Math.min(0.9, wet * (0.4 + 0.6 * look.glue.amount) * hand * 1.3);
 }
 
@@ -336,7 +337,7 @@ export function buildGlueMap(args: GlueMapArgs): Uint8ClampedArray | null {
     paper: args.paper,
     count: messCountScale(f.area),
     size: messSizeScale(f.area),
-    skill: args.look.cut.skill, // a LADDER value, passed on (painters: beyondPhysicsScale)
+    skill: handSkill(args.look, 'gluing'), // a LADDER value, passed on (painters: beyondPhysicsScale)
     spread: pressingSpreadScale(args.look), // 1 unless pressing is set explicitly (squeeze-out width of wet glues)
   };
   switch (type) {

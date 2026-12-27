@@ -13,6 +13,7 @@ import { formatSkill, SKILL_END_NAMES, SKILL_LADDER, SKILL_WORDS } from '../../m
 import { getStyle } from '../../model/styles';
 import type { Project } from '../../model/types';
 import { effectiveDefault, makePiecesFollow, ownCount, setPieceDefault } from '../../state/pieceDefaults';
+import { quickHandFollows } from '../../quick/hand';
 import { Button, ChoiceChips, Slider } from '../kit';
 import { Setting } from '../level/Setting';
 import { ovrLabel, Section, Stops } from './controls';
@@ -31,6 +32,7 @@ import {
 } from './defaultsText';
 import { GLUE_SHORT, SKILL_STOPS } from './LookSections';
 import { MaterialsNote } from './MaterialsNote';
+import { TaskDiffLine, TaskFaders } from './TaskFaders';
 import { glueSwatch } from './swatches';
 import './defaults.css';
 
@@ -41,8 +43,10 @@ function resetDefaults(): void {
   if (!hasPieceDefaults(st().project.pieceDefaults)) return;
   st().updateProject(
     (d) => {
+      const before = st().project;
       if (d.pieceDefaults?.dryStart) d.pieceDefaults = { dryStart: true };
       else delete d.pieceDefaults;
+      quickHandFollows(before, d);
     },
     { label: "Default skill and attachment: the style's own" },
   );
@@ -121,8 +125,12 @@ export function EveryPieceSection(props: { project: Project }) {
         <p className="pp-desc">{SKILL_WORDS}</p>
         <Stops stops={SKILL_STOPS} value={skill} onPick={(v) => setPieceDefault('skill', v)} />
         <p className="pp-desc sp-every-note">{skillNote}</p>
-        <MaterialsNote skill={skill} />
+        <TaskDiffLine defaults={d} />
+        <MaterialsNote skill={d?.tasks?.materials ?? skill} glue={d?.tasks?.gluing ?? skill} blades={d?.tasks?.cutting ?? skill} />
         {skillOwn > 0 && <OwnLine field="skill" n={skillOwn} />}
+      </Setting>
+      <Setting level="all">
+        <TaskFaders defaults={d} overall={skill} />
       </Setting>
       <Setting level="simple">
         <div className="pp-sub sp-every-gap">{ovrLabel(DEFAULT_TITLE.glueType, glueSet, () => setPieceDefault('glueType', undefined), "Set by you: click to use the style's own again")}</div>

@@ -166,7 +166,7 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **SKL-17** · Style masters placed by who makes them (owner: build order: W1 model-mixer S0a): there is no STYLE_MAKER and no Cutting channel yet, so the self-test 'Cutting channel = converted style cut.skill' cannot exist; model-mixer S0a adds STYLE_MAKER[id].master = STYLE_SKILL[id] by...
 - **SKL-35** · Only the renamed level names (owner: build order: W1 model-mixer (types.ts:76), W2 csg (cut/ comments and test names), W3 ui-mixer (skillNames deny-list test)): the old word 'pro' survives in test names:  Test names still say 'pro scissors keep the requested average margin' (cut.test.ts:62), 'kids leave a wider, uneven margin; pros an even one'...
 - **SKL-36** · Skill names live in one table (owner: build order): `app/src/ui/kit/KitGallery.tsx:67` and `app/src/ui/kit/galleryMain.tsx:91` hardcode ['Daycare','God-like'].
-- **SKL-37** · One shared ladder, no second ladder (owner: build order): Master slider, mixer channels and UI craft do not exist yet.
+- **SKL-37** · One shared ladder, no second ladder (owner: build order): UI craft does not exist yet (27 Dec: the Skill slider and the task faders do).
 - **SKL-42** · God-like scales in the skill model (owner: build order: W1 model-mixer (God-like and Materials rows), W3 M2 (peel care), W4 glue-build, W5 glue-wet): nothing outside cut/ calls either scale (only ladderToResearch is used in build/shapes.ts, fonts/paperFonts.ts, render/Renderer.ts and render/imperfections.ts), so glue, pressing, placing, paper...
 - **SKL-44** · No skill gating of anything: still a static code pin, not a run of every tool at every level in every mode; cut/, render/ and glue/ are not scanned for gating (look thresholds inside generators are allowed).
 - **SKL-45** · Standing no-gating test (owner: build order): See the row for what is still missing.
@@ -2258,19 +2258,21 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Looked at 25 Dec (Standard, 3D paper, photo; Daycare to God-like): the pieces' lines differ from the card's in all three, foil and tissue included. One fault found and fixed: in Standard with no table shown a rectangular card is drawn straight, and pieces across it were torn all the same; now they are torn only where the card is (test `ownTear.test.ts`, a sixth check). That also straightens such pieces on cards saved since 23 Dec, in that view and its pictures.
 - Missing: the program has no felt or cloth sheets (duct tape is the only cloth), so there is nothing of those to tear; clear tape over the table hardly shows in 3D paper (as clear film does). A letter the line goes through loses at most 1.3 mm more than the card's own trim took (Daycare, three seeds in the test; 1.5 allowed).
 
-**SKL-01 · Overall card-maker skill** — *Designed* (owner: build order) · user
+**SKL-01 · Overall card-maker skill** — *Met* (owner: build order) · user
 
 - The user can set an overall skill level for the card maker.
 - Source: U014, 18 Dec.
 - Check: One master skill control changes the craft quality of the whole card.
 - Evidence: contact design §6.1-§6.2 master fader (design notes, not in repo); build order model-mixer W1, ui-mixer W3 (design notes, not in repo); today: per-piece skill only (`app/src/ui/panels/PropertiesPanel.tsx:206` CutSection). Missing: No card-level skill in the model or UI.
+- 27 Dec 2026: The overall Skill slider of Style > Every piece (UI-99) is the card's master: one undo step a drag, in both interfaces. Tried in Edge at 1280 and 390.
 
-**SKL-02 · Per-category skill faders like a mixer** — *Designed* (owner: build order) · user
+**SKL-02 · Per-category skill faders like a mixer** — *Met* (owner: build order) · user
 
 - The user can also set skill per category with individual faders, like a volume mixer, alongside the overall skill.
 - Source: U014, 18 Dec. 'a bit like a volume control where you can set a slider for overall skill level as well as individual category'.
 - Check: A skill mixer shows a master fader plus per-category faders (e.g. cutting, gluing); moving one category changes only that aspect.
 - Evidence: contact design §6.2 channel faders (design notes, not in repo); build order ui-mixer W3 (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: All settings: "Each task on its own" under Skill has seven faders (app/src/model/tasks.ts, ui/panels/TaskFaders.tsx); a fader not moved follows Skill, a moved one shows a notch where Skill is. Tests: state/__tests__/taskLevels.test.ts.
 
 **SKL-03 · Master plus additive channel trims** — *Designed* (owner: build order) · deduced
 
@@ -2278,37 +2280,42 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Source: Deduced from contact design §6.2 (D13); contact design open questions O4: Direct design of U014 ('overall skill ... as well as individual category, a bit like a volume control').
 - Check: `maker.test.ts`: additive combine, reversible master moves, channels reach 0 and 1.
 - Evidence: contact design §6.2 (D13), O4 additive trims (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: Not built as written: a moved fader holds its own level (Project.pieceDefaults.tasks) and is not a trim added to the master (the card-maker task of 27 Dec: each follows the master until it is moved).
 
-**SKL-05 · Seven natural channels incl. Materials** — *Planned* (owner: build order) · deduced
+**SKL-05 · Seven natural channels incl. Materials** — *Partly met* (owner: build order) · deduced
 
 - The skill mixer channels have natural names (Cutting, Gluing, Spreading, Pressing, Placing, Tidiness, and Materials) and every channel drives at least one model parameter.
 - Source: Deduced from U014 (18 Dec); U049 (18 Dec); build order: wave-1 model-mixer brief amendments 4, 6; build-order decision 18: Per-category skill must actually change something; names follow the craft steps.
 - Check: CHANNEL_PARAMS has at least one row per channel; UI shows these names.
 - Evidence: contact design §6.2 six channels (Cutting, Gluing, Spreading, Pressing, Placing, Tidiness) (design notes, not in repo); build-order decisions 18, 20: add a Materials channel (design notes, not in repo). Missing: Materials is not in the wave-1 model-mixer brief yet (the build-order decision 20 patch is not applied).
+- 27 Dec 2026: Seven faders: Cutting, Gluing, Lettering, Materials, Tidiness, Taping, Placing (Taping and Lettering by the card-maker task; pressing and spreading go with Gluing).
 - Note: Materials channel added by U049. Replaces: SKL-04 (Five or six mixer channels).
 
-**SKL-06 · Materials channel follows the master** — *Planned* (owner: build order) · deduced
+**SKL-06 · Materials channel follows the master** — *Partly met* (owner: build order) · deduced
 
 - The mixer has a Materials channel that follows the master and sets the grade of the chosen paper, print, glue and tool (thickness uniformity, flatness, coating, print quality, glue grade, blade sharpness) without ever swapping the chosen type.
 - Source: Deduced from U034 (18 Dec); U049 (18 Dec); contact design context ADDED REQUIREMENT (quality of the materials); build order: integration context ADDED REQUIREMENT materials; build-order decision 18: The developer's placement of U049 ('skill level should also affect the quality of the materials used') in the mixer, so a pro cutter can use cheap paper.
 - Check: Materials trim moves only material-quality parameters (isolation test as M3); the paper/glue/tool selection is unchanged at every value.
 - Evidence: build-order decisions 18, 20 (design notes, not in repo); render-defaults design C.6 leaves material quality to the mixer Materials channel (design notes, not in repo). Missing: No design; the wave-1 model-mixer brief is not patched.
+- 27 Dec 2026: The Materials fader sets paper grade: thickness, evenness, curl, yellowing, show-through, home-print faults. Glue grade goes with Gluing; blade sharpness still goes with Cutting.
 - Note: Material-quality values should feed existing paper, print and glue models through parameters, not new shaders (render-piece is at its compile cap). Replaces: The six-channel mixer of the contact design (§6.2).
 
-**SKL-07 · No Peeling fader; Tidiness sets care** — *Planned* (owner: build order) · deduced
+**SKL-07 · No Peeling fader; Tidiness sets care** — *Met* (owner: build order) · deduced
 
 - The skill mixer has no separate Peeling fader; how carefully a piece is peeled comes from the Tidiness channel.
 - Source: Deduced from U014 (18 Dec); build order: build_plan D8 A1; build-order decision 9 A1: The user wants a volume-control mixer; fewer faders are easier to use.
 - Check: Mixer shows Cutting, Gluing, Spreading, Pressing, Placing, Tidiness (+ Materials); peel care follows Tidiness.
 - Evidence: build order D8 A1; model-mixer amendment 4 (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: No Peeling fader; tears and peel marks take the Tidiness level (state/peel.ts, state/moveRecorder.ts, fx/tear.ts).
 - Note: Replaces: SKL-08 (Peeling care from a Peeling channel); mark design assumption A1 (a Peeling channel).
 
-**SKL-09 · Fader re-follows master when dropped near** — *Designed* (owner: build order) · deduced
+**SKL-09 · Fader re-follows master when dropped near** — *Met* (owner: build order) · deduced
 
 - Dragging a channel fader and dropping it within 0.04 of the master returns it to following the master, with a click and a follow pip.
 - Source: Deduced from contact design §6.2; contact design brief ui-mixer: Serves U014's mixer usability.
 - Check: CardMakerSection test: follow snap at 0.04.
 - Evidence: contact design §6.2 0.04 follow snap; ui-mixer brief (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: A fader let go within 0.04 of Skill follows it again (TaskFaders.tsx letGo), tried with the mouse. The notch goes; there is no click sound.
 
 **SKL-10 · Ghost tick for pinned channels** — *Designed* (owner: build order) · deduced
 
@@ -2316,6 +2323,7 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Source: Deduced from contact design §6.2 (CR-18): Serves U014's mixer behaviour.
 - Check: `maker.test.ts` 'pinned ghost value'; UI shows the ghost tick with no 'held' text.
 - Evidence: contact design §6.2 ghost tick (CR-18) (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: Does not arise while a fader holds a level and not a trim (SKL-03).
 
 **SKL-11 · Made-by presets move only the master** — *Designed* (owner: build order) · deduced
 
@@ -2323,42 +2331,48 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Source: Deduced from contact design §6.2 (CR-15); contact design §6.6: Serves U014; presets must not silently wipe per-category choices.
 - Check: CardMakerSection test: chips move the master only; Reset channels clears trims.
 - Evidence: contact design §6.2 (CR-15), §6.6 (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: Not built (no made-by chips).
 
-**SKL-12 · Mixed marker on the master** — *Designed* (owner: build order) · deduced
+**SKL-12 · Mixed marker on the master** — *Partly met* (owner: build order) · deduced
 
 - When the mean of the channels differs from the master by more than 0.2, the master shows a mixed marker and offers 'Move overall to match'.
 - Source: Deduced from contact design §6.2 (CR-19): Serves U014: the overall level stays truthful when channels are trimmed.
 - Check: `maker.test.ts` mixed marker; UI test.
 - Evidence: contact design §6.2 mixed marker (CR-19) (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: A line under Skill names the tasks that differ and their levels, in both interfaces; there is no "Move overall to match".
 
-**SKL-13 · Continuous master, soft-snap on release** — *Designed* (owner: build order) · deduced
+**SKL-13 · Continuous master, soft-snap on release** — *Partly met* (owner: build order) · deduced
 
 - The master skill slider is continuous with the named levels as ticks, its label shows the nearest name with '+' or '−' between stops, it soft-snaps to a stop within 0.02 only on release, and PgUp/PgDn, arrows and typed values work.
 - Source: Deduced from contact design §6.1 Slider; contact design open questions O20; build order: wave-1 model-mixer brief gate M11: Serves U034 (named skill levels) and U014.
 - Check: Fader tests: soft snap on release only; PgUp/PgDn jump stops; skillLabel '+'/'−'.
 - Evidence: contact design §6.1 slider, O20 soft snap (design notes, not in repo); helpers exist: `app/src/model/skill.ts` skillLabel / nearestStop / formatSkill. Missing: Master slider, soft snap on release, PgUp/PgDn.
+- 27 Dec 2026: Continuous, "+" and "−" between the levels, five level buttons, arrow keys; no soft snap on release.
 - Note: The design had ten stops; there are now five (U050).
 
-**SKL-14 · Per-piece fields override channels** — *Designed* (owner: build order) · deduced
+**SKL-14 · Per-piece fields override channels** — *Partly met* (owner: build order) · deduced
 
 - A per-piece skill field (cut skill, glue pressure, glue evenness) replaces that channel for the piece, and a per-piece physical field (amount, mess, lift, wrinkle) replaces the parameter with the note 'Set here: Card maker ignored for this piece'.
 - Source: Deduced from contact design §6.4 per-layer rule (D16): Serves U014 alongside existing per-piece controls.
 - Check: `maker.test.ts` per-layer fields; LookSections shows the override note.
 - Evidence: contact design §6.4 per-layer rule (D16) (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: A skill set on a piece is its skill for every task, and a value stored on a piece wins over the faders. No "Set here: ignored" note.
 
-**SKL-15 · Style looks like itself at its profile** — *Designed* (owner: build order) · deduced
+**SKL-15 · Style looks like itself at its profile** — *Partly met* (owner: build order) · deduced
 
 - Each style looks exactly like itself at its own maker profile: a card with no maker settings builds identically to one whose maker equals the style profile.
 - Source: Deduced from contact design §6.4 pivot (F19, D14); contact design §11.4 M1: Serves U001 (styles) and U039 (defaults usable untouched).
 - Check: Gate M1: all 10 styles × 3 kinds give the same build keys; applyMaker at the profile is Object.is-identical.
 - Evidence: contact design §6.4 pivot, gate M1 (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: A card with no task levels and no overall level of its own is the style itself; there is no per-style maker profile.
 
-**SKL-16 · No maker settings means no change** — *Planned* (owner: build order) · deduced
+**SKL-16 · No maker settings means no change** — *Met* (owner: build order) · deduced
 
 - With no maker settings on a card, the resolved look of every style, layer kind and layer override is exactly what it was before the skill mixer existed.
 - Source: Deduced from build order: build_plan D10, D18; build order: wave-1 model-mixer brief gates (lookParity): The mixer must not change existing cards until the user moves a fader.
 - Check: `lookParity.test.ts` deep-equals a fixture; pivots return Object.is-identical values at the profile.
 - Evidence: build order D10 lookParity gate (model-mixer W1), D18 (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: With no task levels every look resolves as before, in every style (taskLevels.test.ts); samples.test.ts passes.
 
 **SKL-17 · Style masters placed by who makes them** — *Partly met* (owner: build order: W1 model-mixer S0a) · deduced
 
@@ -2374,21 +2388,24 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Source: Deduced from contact design §6.5 drag rule (F1, F2, D26); contact design §11.4 M4: Serves U014 (a live 'volume control').
 - Check: Gate M4 per row type.
 - Evidence: contact design §6.5 drag rule, gate M4 (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: Not built: a fader drag cuts the pieces anew as it moves, as the Skill slider does.
 
-**SKL-19 · One mixer drag is one undo step** — *Designed* (owner: build order) · deduced
+**SKL-19 · One mixer drag is one undo step** — *Partly met* (owner: build order) · deduced
 
 - A mixer fader drag previews live and commits once on release as one undo step; Escape cancels the drag.
 - Source: Deduced from U014 (18 Dec); build order: wave-1 model-mixer brief task 3-4; contact design §11.4 M7: Volume-control style faders need live feedback without flooding history.
 - Check: `tests/ui/mixer.mjs`: drag commits once, keys work, soft snap on release only.
 - Evidence: contact design §11.4 M7 (design notes, not in repo); build order wave-1 model-mixer brief tasks 3-4 (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: One drag is one undo step, Skill and faders (tested and tried). Escape does not cancel a drag.
 - Note: makerSignal drag events at most 1 per 50 ms.
 
-**SKL-20 · Master moves every channel** — *Designed* (owner: build order) · deduced
+**SKL-20 · Master moves every channel** — *Met* (owner: build order) · deduced
 
 - Moving only the master from 0 to 1 moves every channel; none is stuck.
 - Source: Deduced from contact design §11.4 M9: Serves U014 (overall skill).
 - Check: Gate M9 on every style.
 - Evidence: contact design §11.4 M9 (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: Every fader that was not moved follows Skill (taskLevels.test.ts).
 
 **SKL-21 · Raising the master never adds mess** — *Designed* (owner: build order) · deduced
 
@@ -2396,13 +2413,15 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Source: Deduced from contact design §11.4 M2: Serves U014: higher skill must look more skilled.
 - Check: Gate M2 master sweep on the kindergarten and cartoon demos.
 - Evidence: contact design §11.4 M2 (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: Not checked.
 
-**SKL-22 · Each channel changes only its own rows** — *Designed* (owner: build order) · deduced
+**SKL-22 · Each channel changes only its own rows** — *Met* (owner: build order) · deduced
 
 - Each channel, moved alone, changes only its own parameter rows.
 - Source: Deduced from contact design §11.4 M3; contact design §6.5 CHANNEL_PARAMS: Serves U014 (independent categories).
 - Check: Gate M3 unit test.
 - Evidence: contact design §11.4 M3, §6.5 CHANNEL_PARAMS (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: Each task moved alone to 0 and to 1 changes only its own fields, in every style (taskLevels.test.ts).
 
 **SKL-23 · Skill effect clearly visible** — *Designed* (owner: build order) · deduced
 
@@ -2410,6 +2429,7 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Source: Deduced from contact design §11.4 M5: Serves U014 and U045 (low skill genuinely clumsy).
 - Check: Gate M5 with the rig light; kid end vs 06 child-squeezing and 01 preschool cutting photos; expert end vs 02 die-cut santa hat.
 - Evidence: contact design §11.4 M5 (design notes, not in repo). Missing: Not built or measured.
+- 27 Dec 2026: Seen by eye on the demo card (cutting God-like with gluing Daycare is plain to see); not measured.
 
 **SKL-24 · New card 'Made by' slider** — *Designed* (owner: build order) · deduced
 
@@ -2417,6 +2437,7 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Source: Deduced from contact design §6.6; contact design §8 new projects: Serves U014 and U022 (new fields absent by default).
 - Check: New card created without touching the slider has no maker field.
 - Evidence: contact design §6.6, §8 new projects (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: Not built.
 
 **SKL-25 · Character maker presets** — *Designed* (owner: build order) · deduced
 
@@ -2424,21 +2445,31 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Source: Deduced from contact design §6.6 presets; contact design open questions O13; build order: build_plan D13 (contact O13): Serves U014 (per-category skill made approachable).
 - Check: Presets set master + trims; UI test.
 - Evidence: contact design §6.6 presets, O13 (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: Not built.
 - Note: Build order D13 defers O13, so these presets have no wave yet.
 
-**SKL-26 · Placing affects only new layers** — *Designed* (owner: build order) · deduced
+**SKL-26 · Placing affects only new layers** — *Met* (owner: build order) · deduced
 
 - The Placing channel affects only newly added layers; existing pieces never move when it changes.
 - Source: Deduced from contact design open questions O5: Serves U014 without moving the user's layout.
 - Check: Changing Placing leaves existing layer transforms unchanged.
 - Evidence: contact design open question O5 (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: The Placing level is read only when a piece is put or fixed down; nothing on the card moves.
 
-**SKL-27 · Untouched maker follows a style switch** — *Designed* (owner: build order) · deduced
+**SKL-27 · Untouched maker follows a style switch** — *Met* (owner: build order) · deduced
 
 - On a style switch, maker parts the user left untouched (skill, drying) follow the new style, and touched parts stay.
 - Source: Deduced from contact design §8 style switch: Serves U001 (swap style after starting) with U014.
 - Check: styleSwitchMaker unit tests.
 - Evidence: contact design §8 style switch (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- 27 Dec 2026: An overall level or task level the owner set stays through a style switch; without one the new style's skill holds (skill only; drying is not part of this).
+
+**SKL-NEW-1 · The way to the skill from the top of the Style tab** — *Met* · deduced
+
+- In All settings a button over the style cards says the card's overall level and how many tasks differ, and goes to the Skill slider, which is below the styles, more than a window down. Simple has no such button (its count of controls has a ceiling).
+- Source: Deduced from the owner's rule that the highest-impact setting is within reach; the card-maker task of 27 Dec.
+- Check: Style tab, All settings: one click to the Skill slider.
+- Evidence: ui/panels/StylePanel.tsx SkillJump; tried in Edge at 1280 and 390, 27 Dec.
 
 **SKL-29 · Lowest level is Daycare** — *Met* · user
 
@@ -2492,6 +2523,7 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 - Source: Deduced from U050 (18 Dec); standing-rules note skill-ladder-no-gating; build-order decisions items 16, 20 (design notes, not in repo); build-order decision 20: Several ad-hoc ladders (SKILL_STOPS, skillName copies) drifted out of date.
 - Check: Code search: all skill names and stops import from `model/skill.ts`.
 - Evidence: `app/src/model/skill.ts` imported by `app/src/ui/ai/CuttingMat.tsx:13` and `app/src/ui/panels/LookSections.tsx:12`. Pinned 20 Dec: `model/__tests__/skillNames.test.ts` asserts the five names in one module. Missing: Master slider, mixer channels and UI craft do not exist yet; the wave-1 model-mixer brief still ports a 10-stop ladder (build-order decision 20 patch not applied), a risk of a second ladder.
+- 27 Dec 2026: The Skill slider and the task faders exist and use the one ladder; the app's own paper still does not.
 - Note: Replaces: build_plan/model-mixer brief: port a ladder from the contact contract with 10 stops.
 
 **SKL-38 · Ladder to research-index mapping** — *Met* · deduced
@@ -9029,6 +9061,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: U019, 18 Dec.
 - Check: Changing skill animates the UI change smoothly, with no flicker or jumps.
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `ui/craft/{craft,craftRuntime,makerSignal,wave}.ts` compute and publish the values (installed in `ThemeProvider.tsx`, View > App look); tests in `ui/craft/__tests__/`, `tests/ui/craft.mjs`.  Missing: no stylesheet reads any --craft-* look variable, so the app's paper does not change with skill; only the pointers and the wave do.
+- 27 Dec 2026: Still so: only the pointers read --craft-* (ui/viewport/viewport.css). The task faders do not change the app's look; only Skill does. Not tried in a browser today.
 
 **UI-35 · Skill change as a paper wave** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
 
@@ -9036,6 +9069,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: Deduced from U019 (18 Dec); UI design §6.1: 'Work on the animation for changing between those to look good.'
 - Check: Craft wave screen recording and V-snapshots.
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `ui/craft/{craft,craftRuntime,makerSignal,wave}.ts` compute and publish the values (installed in `ThemeProvider.tsx`, View > App look); tests in `ui/craft/__tests__/`, `tests/ui/craft.mjs`.  Missing: no stylesheet reads any --craft-* look variable, so the app's paper does not change with skill; only the pointers and the wave do.
+- 27 Dec 2026: Still so (see UI-34).
 
 **UI-36 · Skill wave duration** — *Met* (owner: build order: L1-L3, UI design) · deduced
 
@@ -9058,6 +9092,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: Deduced from UI design §6.4: Live feedback without constant re-cutting.
 - Check: Drag the master fader: no geometry change until release.
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `ui/craft/{craft,craftRuntime,makerSignal,wave}.ts` compute and publish the values (installed in `ThemeProvider.tsx`, View > App look); tests in `ui/craft/__tests__/`, `tests/ui/craft.mjs`.  Missing: no stylesheet reads any --craft-* look variable, so the app's paper does not change with skill; only the pointers and the wave do.
+- 27 Dec 2026: Still so (see UI-34).
 
 **UI-39 · Waves never stack** — *Met* (owner: build order: L1-L3, UI design) · deduced
 

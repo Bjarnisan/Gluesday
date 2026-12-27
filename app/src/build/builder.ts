@@ -18,6 +18,7 @@
  *    the full build (first look sooner). The last build stays on screen until the next is ready.
  *  - ensure() / Engine.whenIdle() resolve on FULL builds only (export and the harness never see a preview).
  */
+import { handSkill } from '../model/tasks';
 import type { BuiltLayer, FillSpec, PieceSource, SourceContext } from './types';
 import type { Layer, Project } from '../model/types';
 import { resolveLook } from '../model/look';
@@ -79,7 +80,7 @@ export function lightKey(project: Project): number {
 }
 
 function onItsSheet(project: Project, { fill, look }: PieceSource): FillSpec {
-  const of = (colour: string): string => sheetColour(project.id, look.paper.type, colour, look.cut.skill);
+  const of = (colour: string): string => sheetColour(project.id, look.paper.type, colour, handSkill(look, 'materials'));
   if (fill.kind === 'color') return { ...fill, color: of(fill.color) };
   return fill.kind === 'printed' ? { ...fill, paperColor: of(fill.paperColor) } : fill;
 }

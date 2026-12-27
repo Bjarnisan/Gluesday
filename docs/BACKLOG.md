@@ -153,7 +153,7 @@ In order: what makes the finished card look more real, then faults, then ease of
 | Cutting mat buttons (close crosses, swatches, links) are not paper controls. ARM computer's files. | ui/ai | small | One look everywhere |
 | **Done** (`team/next-put-back`): For keeps, a piece put back from the desk shows what happened to it: paper left behind after a rip, a seam between torn halves, one soft crease after a careful pull, its folds after a crumple, and as crooked as the hand is (DOC-177). Undo of a delete is still an exact undo (DOC-106). | desk/mend.ts, build/keptPiece.ts | middle | A torn piece stays torn |
 | Moving a stuck piece: no hover preview, no count of marks, no marks panel, no hardcore undo (DOC-079 to 139). | state, ui | large | Knowing what a move will cost |
-| The card maker: one master skill and a mixer with a Materials channel (SKL-01 to 27, UI-34 to 40). First part merged. | model, ui | large | Skill set per task |
+| The card maker: one master skill and a mixer with a Materials channel (SKL-01 to 27, UI-34 to 40). First part merged. 27 Dec, on team/next-card-maker: Skill is the card's master, and All settings has seven task faders under it. Left: made-by presets and the New card slider (SKL-11, 24, 25), live preview without cutting anew (SKL-18), blades and glue grade with Materials (SKL-06), the app's own paper (UI-34, 35, 38). | model, ui | large | Skill set per task |
 
 ### The rest
 

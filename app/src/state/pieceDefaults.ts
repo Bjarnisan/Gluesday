@@ -13,6 +13,7 @@ import { withDefaults } from '../fonts/common';
 import { getFont } from '../fonts/registry';
 import { getGlueType } from '../model/glues';
 import { resolveLook } from '../model/look';
+import { normalizeTaskLevels, placingSkill, TASKS_OF_THE_MAKER } from '../model/tasks';
 import {
   PIECE_DEFAULT_FIELDS,
   followsPieceDefaults,
@@ -23,7 +24,7 @@ import {
 import { skillName } from '../model/skill';
 import { quickHandFollows } from '../quick/hand';
 import { laidTransform } from '../sticker/laySlip';
-import type { CutParams, GlueParams, GlueTypeId, ID, Layer, PieceLook, Project } from '../model/types';
+import type { CutParams, GlueParams, GlueTypeId, ID, Layer, PieceDefaults, PieceLook, Project, TaskChannel, TaskLevels } from '../model/types';
 
 const st = () => useStore.getState();
 
@@ -63,7 +64,7 @@ export function setPieceDefault(field: PieceDefaultField, value: number | GlueTy
       if (v === undefined) {
         if (!d.pieceDefaults) return;
         delete d.pieceDefaults[field];
-        if (!d.pieceDefaults.dryStart && PIECE_DEFAULT_FIELDS.every((f) => d.pieceDefaults![f] === undefined)) delete d.pieceDefaults; // (never an empty set)
+        if (!d.pieceDefaults.dryStart && !d.pieceDefaults.tasks && PIECE_DEFAULT_FIELDS.every((f) => d.pieceDefaults![f] === undefined)) delete d.pieceDefaults; // (never an empty set)
       } else {
         if (!d.pieceDefaults) d.pieceDefaults = {};
         (d.pieceDefaults as Record<string, unknown>)[field] = v;
@@ -76,6 +77,54 @@ export function setPieceDefault(field: PieceDefaultField, value: number | GlueTy
   // a coalesced run keeps the label of its first call: name the value the run ended on
   if (changed && key) continueLastStep(label, key);
   return changed;
+}
+
+/**
+ * Gives one task of the card maker a level of its own (model/tasks.ts), or with undefined lets it follow the overall
+ * level again. Clamped and rounded like the skill; the last one cleared removes `tasks`. One undo step per call, with
+ * `coalesce` one per drag. Returns true when the project changed.
+ */
+export function setTaskLevel(task: TaskChannel, value: number | undefined, opts?: { coalesce?: boolean }): boolean {
+  const v = value === undefined ? undefined : normalizeTaskLevels({ [task]: value })?.[task];
+  const before = st().project;
+  if ((value !== undefined && v === undefined) || before.pieceDefaults?.tasks?.[task] === v) return false;
+  const name = TASKS_OF_THE_MAKER.find((t) => t.id === task)!.name;
+  const label = v === undefined ? `${name}: follows the overall skill` : `${name}: ${skillName(v)}`;
+  const key = opts?.coalesce ? `pieceTask:${task}` : undefined;
+  st().updateProject(
+    (d) => {
+      const tasks = { ...d.pieceDefaults?.tasks };
+      if (v === undefined) delete tasks[task];
+      else tasks[task] = v;
+      writeTasks(d, tasks);
+      quickHandFollows(before, d);
+    },
+    { label, coalesce: key },
+  );
+  const changed = st().project !== before;
+  if (changed && key) continueLastStep(label, key);
+  return changed;
+}
+
+/** Every task follows the overall level again. One undo step. */
+export function clearTaskLevels(): void {
+  const before = st().project;
+  if (!before.pieceDefaults?.tasks) return;
+  st().updateProject(
+    (d) => {
+      writeTasks(d, {});
+      quickHandFollows(before, d);
+    },
+    { label: 'Every task follows the overall skill' },
+  );
+}
+
+function writeTasks(d: { pieceDefaults?: PieceDefaults }, tasks: TaskLevels): void {
+  if (Object.keys(tasks).length) (d.pieceDefaults ??= {}).tasks = tasks;
+  else if (d.pieceDefaults) {
+    delete d.pieceDefaults.tasks;
+    if (!d.pieceDefaults.dryStart && PIECE_DEFAULT_FIELDS.every((f) => d.pieceDefaults![f] === undefined)) delete d.pieceDefaults;
+  }
 }
 
 /** What a piece that follows the default gets for `field` now: the project default, else the style's base value. */
@@ -173,7 +222,7 @@ export function fixInPlace(ids: readonly ID[]): number {
   for (const l of targets) {
     if (!('sticker' in l) || !l.sticker) continue;
     const { x, y } = l.transform;
-    laid.set(l.id, laidTransform(l.transform, `${l.id}@${Math.round(x)},${Math.round(y)}`, effectiveLookOf(project, l).cut.skill, project.canvas.dpi));
+    laid.set(l.id, laidTransform(l.transform, `${l.id}@${Math.round(x)},${Math.round(y)}`, placingSkill(effectiveLookOf(project, l), project.pieceDefaults?.tasks, l.look.cut?.skill), project.canvas.dpi));
   }
   // the glue of its own a piece needs (undefined: it follows)
   const fix = new Map<ID, GlueTypeId | undefined>();
