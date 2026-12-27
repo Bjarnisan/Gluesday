@@ -36,7 +36,7 @@ import { askHotMap, dropHotMap, hotMapAsked, hotMapFailed, hotMapsDone, hotMapWo
 import { hotMapStale, hotSettle, hotSettleKey, hotArrived, hotSimGeneration, hotSimReady, hotSimSyncing, hotSlowReady, slowShapePending } from './hotSim/cache';
 import { assemblySeed, planTapeStrips, type TapeStrip } from './tapePlan';
 import { DUCT_FIB_MAX, DUCT_LONG_FIB_MAX, DUCT_WEFT_MM, TAPE_KIND_ID, cornerTapeFor, profileMips, tapeLongEdges, tapeProfile, tapeSpec, type TapeLongEdges, type TapeSpec } from './tapeLook';
-import { MAX_WRINKLES, tapeHand, tapeLoose } from './tapeSkill';
+import { MAX_WRINKLES, tapeHand, tapeLoose, tapeReal } from './tapeSkill';
 import { tapeParts, tapePose } from './tapePose';
 import { TapeLight } from '../holes/tapeLight';
 import { seamInTopFrame, tapeOverlap, type StripFrame } from './tapeSeam';
@@ -671,6 +671,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
       .f('u_lift', spec.lift[0], spec.lift[1], spec.lift[2], spec.lift[3])
       .f('u_matte', spec.matte)
       .f('u_loose', spec.loose ?? 0)
+      .f('u_real', spec.real ? 1 : 0)
       .f('u_fold', spec.fold?.[0] ?? 0, spec.fold?.[1] ?? 0, spec.fold?.[2] ?? 0, spec.fold ? 1 : 0)
       .f('u_press', spec.press ?? 0)
       .f('u_part', part[0], part[1], part[2])
@@ -725,7 +726,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
   }
 
   function profileFor(spec: TapeSpec): { tex: WebGLTexture; halfH: number } {
-    const key = `${spec.kind}|${spec.seed}|${spec.widthMm}|${spec.ends.join(',')}|${spec.endAngles.join(',')}|${spec.tear}|${spec.waver}|${spec.jag}`;
+    const key = `${spec.kind}|${spec.seed}|${spec.widthMm}|${spec.ends.join(',')}|${spec.endAngles.join(',')}|${spec.tear}|${spec.waver}|${spec.jag}|${spec.real ?? false}`;
     let e = profiles.get(key);
     if (e) {
       e.used = ++serial;
@@ -1099,6 +1100,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
         const lift = layer.look.glue?.lift ?? 0.3;
         const spec = tapeSpec(layer.tape, Math.max(1, layer.lengthMm), Math.max(1, layer.widthMm), layer.color, layer.pattern, layer.seed, lift, tapeHand(layer.laid ? layer.laid.skill : effectiveDefault(ctx.project, 'skill')));
         spec.loose = tapeLoose(layer.laid); // strips laid before have none
+        spec.real = tapeReal(layer.laid);
         const flat = mat3Mul(rl.layerMatrix, mat3Scale(ctx.pxPerMm, ctx.pxPerMm));
         // the hand's lay: a small turn, and now and then a pinch that sends the rest of the strip off at an angle (tapePose)
         const pose = tapePose(layer);
