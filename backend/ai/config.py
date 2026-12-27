@@ -133,6 +133,18 @@ MODELS: dict[str, ModelSpec] = {
         size_gb=0.18,
         purpose="automatic subject matting on the processor (BiRefNet lite)",
     ),
+    # Where FLUX cannot run (no CUDA graphics card): what was behind the pieces of a photo, painted on the processor (fill.py).
+    # The ONNX export of the original big-lama weights (advimman/lama, Apache-2.0); fixed 512 x 512. Only with onnxruntime.
+    "lama": ModelSpec(
+        key="lama",
+        repo="Carve/LaMa-ONNX",
+        revision="c3c0c9e468934d62e79c329e35d82dd09ff8c444",
+        allow=("lama_fp32.onnx",),
+        licence="Apache-2.0",
+        size_gb=0.21,
+        purpose="filling in behind the pieces of a photo on the processor (Big-LaMa)",
+        sha256="1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6",
+    ),
     "sdxl_base": ModelSpec(
         key="sdxl_base",
         repo="stabilityai/stable-diffusion-xl-base-1.0",
