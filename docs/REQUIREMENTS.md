@@ -12514,13 +12514,13 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
 - No dome in Standard, 3D paper or the photo's tape shape; a photo's smallest bubbles lean only at their rim.
 
-**GLU-NEW-3 - Tape hangs free beside the edge of a piece under it, a narrow pale strip** - *Partly met* - deduced
+**GLU-NEW-3 - Tape hangs free beside the edge of a piece under it, a narrow pale strip** - *Not done* - deduced
 
-- Built from the height of the step under the strip; faint.
+- Built and taken out again (28 Dec): beside the step the older look shows as much, and on white nothing is seen either way.
 
-**GLU-NEW-4 - Some strips of clear tape have one sharp patch of shine that moves with the lamp** - *Partly met* - deduced
+**GLU-NEW-4 - Some strips of clear tape have one sharp patch of shine that moves with the lamp** - *Not done* - deduced
 
-- About one strip in two.
+- Built and taken out again (28 Dec): at normal size in Standard it read as a pale smear.
 
 **GLU-NEW-5 - Loose threads at torn duct tape are thin, nearly straight, a few mm, 0 to 3** - *Met* - stated
 

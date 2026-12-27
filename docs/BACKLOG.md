@@ -1,5 +1,5 @@
 # Backlog (the one queue)
-| `team/next-tape-2` | 27 Dec: tape laid from now on has thin creases, flat air, a faint pale strip beside a step, a patch of shine on some clear strips, straight loose threads and uneven washi print (GLU-NEW-1 to 7). Saved cards unchanged. Not merged |
+| `team/next-tape-2` | 27 Dec: tape laid from now on has thin creases, flat air, straight loose threads and uneven washi print (GLU-NEW-1, 2, 5 to 7). The patch of shine and the pale strip beside a step were tried and taken out (GLU-NEW-3, 4). Saved cards unchanged. Not merged |
 
 Rule: every owner request goes in here the moment it is said, in the owner's words, with its REQUIREMENTS row. Nothing is "queued in my head". Each turn starts by reading this file and ends by updating it. States: **Open** (not started), **Running** (an agent is on it; the branch is named), **Built** (code and tests, not looked at), **Seen** (looked at in the running app), **Waiting on owner** (the exact question is written here and on the review site), **Blocked**. The owner's own words win over any summary.
 

@@ -801,7 +801,7 @@ uniform int u_pattern;
 uniform vec4 u_lift;         // lift0 mm, len0 mm, lift1 mm, len1 mm
 uniform float u_matte;
 uniform float u_loose;     // clear tape never rubbed down: how much lies loose (0 = none)
-uniform float u_real;      // 1 = laid since version 4 (tapeSkill.tapeReal): creases, flat air, a pale strip beside a step, a patch of shine
+uniform float u_real;      // 1 = laid since version 4 (tapeSkill.tapeReal): creases, flat air
 uniform vec4 u_crease[8];    // x, y (tape mm), angle, strength: the wrinkles (tapeLook.wrinkles; skill, glue/tapeSkill.ts)
 uniform vec4 u_fold;         // an end folded onto itself (tapeLook.endFold): line n.p = c (xy n, z c), w = on
 uniform float u_press;       // slope of the uneven pressure: low-frequency stretch and bunching of the film (skill; 0 = pressed flat)
@@ -1370,8 +1370,6 @@ void main() {
   vec3 col;
   float de = hw - abs(p.y);
   vec3 Ng = N; float gMuch = 0.0, gA = 0.3;   // for mirrorMap
-  // beside a step under it the film cannot follow: a narrow strip hangs free there and is paler
-  float pale = u_real * ss(0.012, 0.07, gap) * (1.0 - ss(0.7, 1.5, gap)) * (0.4 + 0.6 * vn(p * 0.9 + u_seed));
 
 #if TK == 0
   // ---------------- clear (cellophane) tape: nearly invisible where stuck; edges, sheen, air gaps
@@ -1385,7 +1383,7 @@ void main() {
   float gapF = max(ss(0.03, 0.5, gapAll) * (0.55 + 0.45 * vn(p * 0.6 + u_seed)), bubble * 0.6 * (1.0 - u_real));
   vec3 silver = toLin(vec3(0.84, 0.86, 0.88)) * diffuseL(vec3(0.0, 0.0, 1.0));
   under = mix(under, silver, 0.12 * gapF);
-  under = mix(under, silver, max(0.24 * pale, 0.085 * bubble * u_real * (0.7 + 0.6 * vn(p * 0.9 + u_seed))));
+  under = mix(under, silver, 0.06 * bubble * u_real * (0.7 + 0.6 * vn(p * 0.9 + u_seed)));
   under = under * (1.0 - 0.09 * bubSh) + 0.08 * bubHi;
   under = mix(under, toLin(vec3(0.9)) * diffuseL(vec3(0.0, 0.0, 1.0)), 0.14 * u_matte);
   // a hand that did not rub it down: a faint silvery veil where the film never met the paper, drawn out along the strip
@@ -1433,19 +1431,6 @@ void main() {
   // edges catch the light a little
   col += u_Lcol * u_int * max(edgeLine, endLine) * 0.035;
   col += F * envL(R, 0.05, 3.0) * creaseLine * 0.8;
-  // one sharp, uneven patch of shine where the film buckles to the lamp: it moves when the lamp does, and not every strip has one
-  if (u_real > 0.5 && u_matte < 0.3) {
-    vec4 sp = h42(vec2(floor(u_seed * 31.0), 5.0));
-    if (sp.x < 0.55) {
-      vec2 lv = Lt.xy / max(Lt.z, 0.35);
-      vec2 at = vec2(clamp((sp.y - 0.5) * u_len * 0.45 + lv.x * 9.0, -0.36 * u_len, 0.36 * u_len), clamp((sp.z - 0.5) * u_wid * 0.3 + lv.y * 4.5, -0.26 * u_wid, 0.26 * u_wid));
-      vec2 q = p - at + (vec2(vn(p * 0.35 + u_seed), vn(p * 0.35 + u_seed + 9.0)) - 0.5) * vec2(2.4, 2.0) + (vec2(vn(p * 1.3), vn(p * 1.3 + 4.0)) - 0.5) * vec2(0.6, 0.35);
-      float rs = length(q / vec2(3.2 + 3.5 * sp.w, 0.7 + 1.0 * fract(sp.w * 7.0)));
-      // (sharp along the side towards the lamp, running out softly on the other)
-      float patch_ = ss(1.04, dot(q, lv) > 0.0 ? 0.9 : 0.25, rs) * (0.65 + 0.35 * ss(0.25, 0.75, vn(vec2(p.x * 0.18, p.y * 1.5) + u_seed * 5.0))) + 0.08 * ss(2.2, 0.6, rs);
-      col += max(vec3(0.0), 1.0 - col) * min(u_Lcol * u_int, vec3(1.4)) * 0.2 * patch_;
-    }
-  }
   col = col * (1.0 - 0.2 * crSh) + max(vec3(0.0), 1.0 - col) * 0.24 * crHi * diffuseL(vec3(0.0, 0.0, 1.0));
 #elif TK == 1
   // ---------------- masking tape: cream crepe paper, matte, translucent
@@ -1479,9 +1464,9 @@ void main() {
 #if TAPE_DEBUG == 6
   trans = 0.0;
 #endif
-  trans *= (1.0 - 0.45 * pale) * (1.0 - 0.5 * bubble * u_real);
+  trans *= 1.0 - 0.5 * bubble * u_real;
   col *= mix(vec3(1.0), clamp(Cs / max(Wp, vec3(1e-3)), 0.0, 1.1), clamp(trans, 0.0, 0.8));
-  col *= (1.0 + 0.05 * pale + 0.035 * bubble * u_real) * (1.0 - 0.09 * crSh - 0.05 * bubSh);
+  col *= (1.0 + 0.035 * bubble * u_real) * (1.0 - 0.09 * crSh - 0.05 * bubSh);
   col += max(vec3(0.0), 1.0 - col) * (0.13 * crHi + 0.04 * bubHi) * diffuseL(vec3(0.0, 0.0, 1.0));
   col += fres(dot(Nm, V), 0.03) * envL(reflect(-V, Nm), 0.8, 0.4) * 0.3;
   Ng = Nm; gMuch = 0.25; gA = 0.4;
@@ -1515,9 +1500,9 @@ void main() {
   // (references 07 washi-tape__translucent-teal-strip-overlap: wood grain shows through)
   vec3 Wp = vec3(0.86) * diffuseL(vec3(0.0, 0.0, 1.0));
   float trans = mix(0.47, 0.24, ink) * (1.0 - 0.3 * ss(0.1, 1.0, gapAll)) * (1.0 - 0.5 * ss(0.8, 6.0, gapAll)) * (1.0 - 0.07 * fibA) + 0.3 * fib * (1.0 - cov);
-  trans *= (1.0 - 0.4 * pale) * (1.0 - 0.35 * bubble * u_real);
+  trans *= 1.0 - 0.35 * bubble * u_real;
   col = lit * mix(vec3(1.0), clamp(Cs / max(Wp, vec3(1e-3)), 0.0, 1.1), clamp(trans, 0.0, 0.85));
-  col *= (1.0 + 0.04 * pale + 0.025 * bubble * u_real) * (1.0 - 0.08 * crSh - 0.05 * bubSh);
+  col *= (1.0 + 0.025 * bubble * u_real) * (1.0 - 0.08 * crSh - 0.05 * bubSh);
   col += max(vec3(0.0), 1.0 - col) * (0.11 * crHi + 0.04 * bubHi) * diffuseL(vec3(0.0, 0.0, 1.0));
   col += fres(dot(Nm, V), 0.035) * envL(reflect(-V, Nm), 0.6, 0.5) * 0.4;
   Ng = Nm; gMuch = 0.35; gA = 0.3;
@@ -1569,7 +1554,7 @@ void main() {
   col = mix(col, cot, fib * (1.0 - cov));
   col *= 1.0 - 0.12 * creaseLine;
   col += 0.25 * envL(R, 0.1, 2.0) * creaseLine * Fv;
-  col *= (1.0 + 0.05 * pale + 0.04 * bubble * u_real) * (1.0 - 0.14 * crSh - 0.07 * bubSh);
+  col *= (1.0 + 0.04 * bubble * u_real) * (1.0 - 0.14 * crSh - 0.07 * bubSh);
   col += (0.1 * crHi + 0.05 * bubHi) * Fv * diffuseL(vec3(0.0, 0.0, 1.0));
   Ng = Ns; gMuch = 1.25 * cov; gA = 0.24;
 #else
