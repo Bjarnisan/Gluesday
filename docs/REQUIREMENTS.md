@@ -3266,6 +3266,13 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: raytrace/matter/__tests__/dyed.test.ts; photos of green and yellow pieces measured in octaves against the same sheets.
 - Evidence: nature.ts `dyedUneven`. Measured 25 Dec on three of our sheets a colour: green 0.7 to 1.4 mm from 2.3 to about 1.45 % (real 1.0 to 1.6), yellow from 0.45 to 0.55 % (real 0.56 to 0.63). Missing: only four sheets a colour, red, blue and brown have too few real sheets to say.
 
+**RND-218 · In a photo the fibres of dark paper are short threads of the sheet's own dye, not white hairs** — *Partly met* (owner: 26 Dec, realism) · deduced
+
+- Black, navy, dark green and deep red card and paper show many short curled threads, a little paler or deeper than the sheet, that fade in and out along their length; only a few are undyed. The sheet is not flat: a fine grain lies under them. Light and mid coloured paper, white paper, printed pictures, burnt places and cut sides are as before. The Standard and 3D paper views are as before.
+- Source: docs/BACKLOG.md "on dark card the pale paper fibres look like drawn white hairs"; references 03 black paper torn (scan) and black paper bands (scan), 18 textured card fan (photo), 17 lint on black card (photo); all real, their scales are estimates.
+- Check: a black, a navy, a green and a red card at Very best (a part) and Good, by day and by lamp, beside the real black sheet at 8 dots a mm.
+- Evidence: raytrace/matter/darkFibres.ts, spliced in body.ts. Measured 26 Dec on ours at 8 dots a mm: fine unevenness 7 to 15 % before, 13 to 19 % after (black scan 18 to 20 %); white and mid blue paper the same within 1 to 4 steps of 255. Missing: fewer bright threads than the black scan (17 to 80 in a square cm, scan about 100), no real photo of navy or dark green close enough, thresholds of "dark" are a choice, crumpled dark paper seen on one card only.
+
 **RND-191 · In a photo sewn thread is twisted thread that goes down into its holes** — *Partly met* (owner: 25 Dec, "the tasks on hold can be worked on now") · deduced
 
 - A sewn word and a seam are thread of two plies, stitch by stitch as in the other views, down into the needle holes at both ends. Burnt work and the back of the card stay the picture. Yarn is as before.

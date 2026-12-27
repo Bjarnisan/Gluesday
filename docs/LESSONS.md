@@ -231,6 +231,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **Crayon** (26 Dec; two real photos, fairly sure): the light specks are not holes down to bare paper. They keep a fifth to two fifths of the colour, are 0.2 to 0.35 mm wide and about twice as long. In a filled area the hand shows as lanes about 1 mm wide, dense beside pale (one photo). Ours was one flat colour with clean holes.
 - **Coloured pencil** (one scanned chart, not sure): even the darkest end keeps small light cells, 3 to 6 % of the area. **Gouache** (one painting measured, two looked at, not sure): matt, and the tone within one wet stroke varies little, about 0.1 to 0.2; soft patches read as blur.
 - Look at a filled area close up, not only at single lines: in ours a later pass cut a pale seam through the earlier one of the same stroke.
+- **Threads in dark paper** (27 Dec; one scan and two photos, sizes guessed, not sure): short, about 0.35 mm, mostly the dye of the sheet itself and about 1.5 times as light, about 100 per cm² on the one black scan. A whole dark sheet looks nearly flat with a soft mottle. Never lighten a thread in dark paper towards the square root of its colour: it becomes a white hair (sure, seen on five of our cards).
 
 ### 3.4 Edges
 
