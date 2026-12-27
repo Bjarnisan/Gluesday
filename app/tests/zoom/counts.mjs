@@ -130,6 +130,10 @@ const LIMITS = {
   'pan 40 px, above 100 %': [0, 0], 'pan 600 px, above 100 %': [0, 0],
   'small move, above 100 %': [2, 4.6], 'undo, above 100 %': [2, 4.6],
   'small move, below 100 %': [1, 1.2], 'undo, below 100 %': [1, 1.2],
+  // (what is drawn in part, gate G24: 0.26 and 0.92 Mpx below 100 %, 3.15 above it on the demo card; the crowded one is drawn whole there)
+  'demo: small move, above 100 %': [1, 3.3], 'demo: undo, above 100 %': [1, 3.3],
+  'demo: small move, below 100 %': [0, 0.3], 'demo: undo, below 100 %': [0, 0.3],
+  'crowded: small move, below 100 %': [0, 1], 'crowded: undo, below 100 %': [0, 1],
 };
 
 const table = [];
@@ -143,7 +147,7 @@ for (const card of CARDS)
       const a = await page.evaluate(gesture, { ...spec, timed: false }), b = await page.evaluate(gesture, { ...spec, timed: true });
       const row = { card, gesture: name ?? kind, S: zoom, whole: a.whole, patch: a.patch, Mpx: +(a.px / 1e6).toFixed(2), capture: +(a.capPx / 1e6).toFixed(2), copy: +(a.copied / 1e6).toFixed(1), madeMB: Math.round(a.made / 1048576), shown: a.shown, stretch: +a.stretch.toFixed(5), gapMs: Math.round(a.gap), sharpMs: a.sharp === null ? null : Math.round(a.sharp), ms: +b.ms.toFixed(1) };
       table.push(row);
-      const lim = (dpr === 1 && LIMITS[name ?? `${kind}, ${zoom < 1 ? 'below' : 'above'} 100 %`]) || null;
+      const what = name ?? `${kind}, ${zoom < 1 ? 'below' : 'above'} 100 %`, lim = (dpr === 1 && (LIMITS[`${card}: ${what}`] ?? LIMITS[what])) || null;
       if (lim && !has('no-limits')) rep.check('G23', `${card}, S ${zoom}: ${name ?? kind}`, row.whole <= lim[0] && row.Mpx <= lim[1] && a.stretch <= 2 ** (1 / 8) + 1e-9, { ...row, limit: lim });
       else rep.info('G23', `${card}, S ${zoom}: ${name ?? kind}`, row);
     };

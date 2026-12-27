@@ -1,0 +1,189 @@
+#!/usr/bin/env node
+/**
+ * Only the part of the picture that changed is drawn (src/render/influence.ts, Renderer.patchScene). This gate: a row of things a hand
+ * does (move, turn, fade, colour, add, delete, lay on top, undo, pan), each picture against the same card drawn whole. Compared are the
+ * scene (colour and height, as the floats they are) and the finished picture, in the part of the card that is in the window.
+ *
+ *   node tests/zoom/patch.mjs [--base <url>] [--card] [--steps 14] [--only demo,crowded,tape,hot,sheer,torn,table,clean] [--zooms 0.45,1.4,3]
+ *
+ * A small frame has its own corner, so the last bit of a place in the paper's grain can round another way (as from export tile to export
+ * tile, gate G2). Allowed is what one rounding makes: 1 step of 255 in the finished picture, in no more than a few pixels of a million.
+ * That is for drawing in software (the default), which gives one answer. --card draws on the graphics card, whose driver rounds a last bit
+ * now one way and now another: there the number of such pixels is listed beside what two whole drawings differ by, and only the step counts.
+ *
+ * With a control: one part is put back a pixel aside on purpose, and the comparison has to see it.
+ */
+const CARD = process.argv.includes('--card');
+if (!CARD) process.env.GLUESDAY_ANGLE ||= 'swiftshader';
+const { flag, num, reporter, withDemo } = await import('./lib.mjs');
+const { dressCard } = await import('./cards.mjs');
+
+const rep = reporter('patch');
+const list = (name, all) => (flag(name) && flag(name) !== true ? String(flag(name)).split(',') : all);
+const CARDS = list('only', ['demo', 'crowded', 'tape', 'hot', 'sheer', 'torn', 'table', 'clean']);
+const ZOOMS = list('zooms', ['0.45', '1.4', '3']).map(Number);
+const STEPS = num('steps', 14);
+
+/** In the page. */
+async function compare({ steps, seed, zoom, noise }) {
+  const st = () => window.__store.getState(), e = window.__engine, r = e.renderer, gl = r.kit.gl, flags = r.constructor.debugFlags, F = window.__projectIO.factory;
+  let s = seed;
+  const rnd = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const settled = async () => { await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))); await e.whenIdle(); await wait(250); await e.whenIdle(); };
+  const look = (x, y) => st().setUi({ zoom, panX: e.canvas.clientWidth / 2 - x * zoom, panY: e.canvas.clientHeight / 2 - y * zoom });
+  const P0 = st().project, W = P0.canvas.widthPx, H = P0.canvas.heightPx;
+  look(W * 0.45, H * 0.4);
+  await settled();
+  const fbo = gl.createFramebuffer();
+  const frame = () => [...r.liveFrames].find((x) => x.out.textures[0] === e.lastResult.texture);
+  /** The window's part of the frame, target px. */
+  const seen = () => {
+    const f = frame(), g = e.lastResult.region;
+    if (!g) return [0, 0, f.w, f.h];
+    const [ox, oy] = e.lastResult.devOrigin, k = g.scale / (e.view.zoom * window.devicePixelRatio), c = e.canvas;
+    const x0 = Math.max(0, Math.floor(-ox * k - g.tileX)), y0 = Math.max(0, Math.floor(-oy * k - g.tileY));
+    return [x0, y0, Math.min(f.w, Math.ceil((c.width - ox) * k - g.tileX)), Math.min(f.h, Math.ceil((c.height - oy) * k - g.tileY))];
+  };
+  const shot = () => {
+    const f = frame(), [x0, y0, x1, y1] = seen(), out = [];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    for (const [tex, type, A] of [[f.acc.textures[0], gl.FLOAT, Float32Array], [f.acc.textures[1], gl.FLOAT, Float32Array], [f.out.textures[0], gl.UNSIGNED_BYTE, Uint8Array]]) {
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      gl.readBuffer(gl.COLOR_ATTACHMENT0);
+      const px = new A((x1 - x0) * (y1 - y0) * 4);
+      gl.readPixels(x0, y0, x1 - x0, y1 - y0, gl.RGBA, type, px);
+      out.push(px);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (gl.getError()) throw new Error('GL error while reading');
+    return Object.assign(out, { w: x1 - x0 });
+  };
+  /** [pixels that differ, largest difference, where, pixels that differ by more than 1] */
+  const apart = (a, b) => {
+    let n = 0, d = 0, at = -1, over = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      let m = 0;
+      for (let k = 0; k < 4; k++) m = Math.max(m, Math.abs(a[i + k] - b[i + k]));
+      if (m > 0) n++;
+      if (m > 1) over++;
+      if (m > d) (d = m), (at = i / 4);
+    }
+    return [n, d, at, over];
+  };
+  /** Pictures that a pan left as they were: another drawing would be of another part of the card, and that is no matter of this gate. */
+  let stayed = 0;
+  const place = () => { const g = e.lastResult.region; return g ? `${g.tileX},${g.tileY},${g.w}x${g.h}@${g.scale}` : ''; };
+  const drawn = { whole: 0, part: 0, partPx: 0, wholePx: 0, inSight: 0 };
+  /** Every part put into the picture that is shown, where one sees it. `aside`: that many pixels too far to the right (the control). */
+  let aside = 0;
+  const put = r.putIn;
+  r.putIn = function (a, b, from, to, out) {
+    if (b === frame()) { const s = seen(); if (to[0] < s[2] && to[2] > s[0] && to[1] < s[3] && to[3] > s[1]) drawn.inSight++; }
+    return put.call(this, a, b, from, [to[0] + aside, to[1], to[2] + aside, to[3]], out);
+  };
+  const draw = r.drawScene;
+  r.drawScene = function (input, reg, f) { drawn[reg.part ? 'part' : 'whole']++; drawn[reg.part ? 'partPx' : 'wholePx'] += reg.w * reg.h; return draw.apply(this, arguments); };
+  /** The same card drawn whole (then everything as it was, so that the row goes on with the mended picture). */
+  const whole = () => {
+    const f = frame(), keys = ['sceneKey', 'capKey', 'capFor', 'held', 'fresh', 'info', 'drawn', 'under'], had = Object.fromEntries(keys.map((k) => [k, f[k]]));
+    const size = [f.w, f.h], bytes = [];
+    // (the mended targets are kept aside)
+    for (const [tex, type, A] of [[f.acc.textures[0], gl.HALF_FLOAT, Uint16Array], [f.acc.textures[1], gl.HALF_FLOAT, Uint16Array], [f.out.textures[0], gl.UNSIGNED_BYTE, Uint8Array]]) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      const px = new A(size[0] * size[1] * 4);
+      gl.readPixels(0, 0, ...size, gl.RGBA, type, px);
+      if (gl.getError()) throw new Error('GL error while keeping');
+      bytes.push([tex, type, px]);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const glow = r.viewGlowCache, gf = r.glowFrame, count = { ...drawn };
+    flags.drawAll = true; f.under = undefined; f.sceneKey = f.capKey = f.held = null; r.viewGlowCache = null; r.glowFrame = null;
+    // (the glare too, in a picture of its own)
+    const kept = r.glowKept; r.glowKept = null;
+    e.frame();
+    const out = shot();
+    whole.place = place();
+    if (r.glowKept && r.glowKept !== kept) r.glowKept.dispose();
+    if (r.glowFrame && r.glowFrame !== gf) r.disposeFrame(r.glowFrame);
+    r.glowKept = kept; r.viewGlowCache = glow; r.glowFrame = gf;
+    flags.drawAll = false;
+    for (const [tex, type, px] of bytes) { gl.bindTexture(gl.TEXTURE_2D, tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ...size, gl.RGBA, type, px); }
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    Object.assign(f, had);
+    Object.assign(drawn, count);
+    return out;
+  };
+  const worst = {}, rows = [];
+  const check = (what) => {
+    e.frame();
+    const at0 = place(), mine = shot(), full = whole();
+    if (whole.place !== at0) return void stayed++;
+    if (noise) { const again = whole(), q = apart(full[2], again[2]); worst.driver = Math.max(worst.driver ?? 0, (q[0] / (full[2].length / 4)) * 1e6); worst.driverLsb = Math.max(worst.driverLsb ?? 0, q[1]); }
+    const [c, h, o] = [0, 1, 2].map((j) => apart(mine[j], full[j]));
+    const at = (q) => (q[2] < 0 ? '' : ` at ${q[2] % mine.w},${Math.floor(q[2] / mine.w)}`);
+    worst.colour = Math.max(worst.colour ?? 0, c[1]); worst.height = Math.max(worst.height ?? 0, h[1]); worst.lsb = Math.max(worst.lsb ?? 0, o[1]); worst.px = Math.max(worst.px ?? 0, (o[0] / (mine[2].length / 4)) * 1e6);
+    worst.over = (worst.over ?? 0) + o[3];
+    if (c[0] || h[0] || o[0]) rows.push([o[1] * 1e6 + o[0], `${what}: colour ${c[0]} px by ${c[1].toPrecision(2)}${at(c)}, height ${h[0]} px by ${h[1].toPrecision(2)}${at(h)}, picture ${o[0]} px by ${o[1]}${at(o)}`]);
+    return o;
+  };
+  const edit = async (what) => {
+    const u = st().ui, inView = (l) => { const x = l.transform.x * zoom + u.panX, y = l.transform.y * zoom + u.panY; return x > 0 && y > 0 && x < e.canvas.clientWidth && y < e.canvas.clientHeight; };
+    const all = st().project.layers.filter((l) => l.transform && !['glue', 'glitter'].includes(l.kind)), L = all.some(inView) ? all.filter(inView) : all, l = L[Math.floor(rnd() * L.length)];
+    const shift = (d) => { d.transform = { ...d.transform, x: d.transform.x + 90 * (rnd() - 0.5), y: d.transform.y + 90 * (rnd() - 0.5), rotation: d.transform.rotation + 0.3 * (rnd() - 0.5) }; };
+    if (what === 'move') st().updateLayer(l.id, shift);
+    else if (what === 'fade') st().updateLayer(l.id, (d) => { d.opacity = 0.4 + 0.6 * rnd(); });
+    else if (what === 'colour') { const q = L.find((x) => x.kind === 'shape') ?? l; st().updateLayer(q.id, (d) => { if (d.kind === 'shape') d.fill = { kind: 'color', color: ['#2a4d8f', '#c9a227', '#7a3b8f'][Math.floor(rnd() * 3)] }; }); }
+    else if (what === 'add') st().addLayer({ ...F.createShapeLayer(st().project, 'star', '#b3202a'), id: `n${seed}_${rows.length}_${Math.floor(rnd() * 1e6)}`, seed: 77, transform: { x: W * (0.25 + 0.4 * rnd()), y: H * (0.25 + 0.3 * rnd()), rotation: rnd(), scale: 0.6, flipX: false } });
+    else if (what === 'delete') st().removeLayers([l.id]);
+    else if (what === 'order') st().moveLayer(l.id, st().project.layers.length - 1);
+    else if (what === 'undo') st().undo();
+    else if (what === 'redo') st().redo();
+    else if (what === 'pan') { const u = st().ui; st().setUi({ panX: u.panX + 260 * (rnd() - 0.5), panY: u.panY + 260 * (rnd() - 0.5) }); }
+    await settled();
+  };
+  const row = ['move', 'move', 'undo', 'fade', 'add', 'pan', 'move', 'colour', 'undo', 'delete', 'undo', 'redo', 'pan', 'order', 'move', 'undo', 'undo', 'pan'];
+  for (let i = 0; i < steps; i++) {
+    await edit(row[i % row.length]);
+    check(`${i} ${row[i % row.length]}`);
+  }
+  // (a crowded card close up can go the whole row without one part where one sees it: on, until three have been compared)
+  for (let i = 0; i < 24 && drawn.inSight < 3; i++) {
+    const had = drawn.inSight;
+    await edit('move');
+    e.frame();
+    if (drawn.inSight > had) check(`more ${i} move`);
+  }
+  const did = { ...drawn };
+  // the control: what is put in lies one pixel aside
+  aside = 1;
+  let seenBad = false;
+  // (only a move that puts a part where one sees it can show anything)
+  for (let i = 0, tries = 0; i < 24 && tries < 6 && !seenBad; i++) { const had = drawn.inSight; await edit('move'); e.frame(); if (drawn.inSight === had) continue; tries++; const at0 = place(), mine = shot(), full = whole(); seenBad = whole.place === at0 && apart(mine[2], full[2])[1] > 1; }
+  delete r.putIn;
+  delete r.drawScene;
+  r.invalidate();
+  gl.deleteFramebuffer(fbo);
+  return { mode: e.lastResult.mode ?? 'whole', size: `${e.lastResult.width}x${e.lastResult.height}`, worst, rows, did, stayed, control: seenBad };
+}
+
+const proven = {};
+for (const name of CARDS)
+  for (const zoom of ZOOMS) {
+    // (a strip of tape goes into a part as a whole: in a small window close up it never fits in, so those two get the large one)
+    const large = CARD || (zoom > 1 && ['tape', 'crowded'].includes(name));
+    await withDemo({ width: large ? 1100 : 520, height: large ? 800 : 400, dpr: 1, settle: CARD }, async ({ page }) => {
+      await dressCard(page, name);
+      const r = await page.evaluate(compare, { steps: STEPS, seed: 11 + 7 * CARDS.indexOf(name) + Math.round(zoom * 100), zoom, noise: CARD });
+      const where = `${name}, zoom ${zoom} (${r.mode === 'view' ? 'close up' : 'whole card'}, ${r.size})`, w = r.worst;
+      rep.check('G24', `${where}: ${STEPS} changes, every picture as if drawn whole`, w.lsb <= 1 && (CARD || w.px <= 50), { lsb: w.lsb, pxPerMillion: +w.px.toFixed(1), over1: w.over, ...(CARD ? { driverItself: `${w.driver?.toFixed(0)} px per million by ${w.driverLsb}` } : {}), colour: w.colour?.toPrecision(2), height: w.height?.toPrecision(2), stayed: r.stayed, worst: r.rows.sort((a, b) => b[0] - a[0]).slice(0, 3).map((q) => q[1]) });
+      // (tape has to be in a part as a whole strip, and frosted sheets look far round: those cards are often drawn whole on purpose)
+      const often = !['tape', 'crowded', 'sheer', 'hot'].includes(name);
+      rep[often ? 'check' : 'info']('G24', `${where}: ${often ? 'parts were drawn' : 'how often parts were drawn'}`, ...(often ? [r.did.part > 0] : []), { ...r.did });
+      if (r.did.inSight > 0) (proven[name] ||= []).push(zoom), rep.check('G24', `${where}: control, a part put one pixel aside is seen`, r.control);
+      else rep.info('G24', `${where}: ALWAYS DRAWN WHOLE where one sees it; this row says nothing about parts`, {});
+    });
+  }
+for (const name of CARDS) rep.check('G24', `${name}: parts were compared where one sees them, at one zoom at least`, !!proven[name], { zooms: proven[name] ?? [] });
+rep.done();

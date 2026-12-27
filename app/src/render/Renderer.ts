@@ -15,6 +15,7 @@
  */
 import { taskLevel } from '../model/pieceDefaults';
 import { handSkill } from '../model/tasks';
+import { effectiveDefault } from '../state/pieceDefaults';
 import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, RenderLayer, RigGpu } from './contracts';
 import type { Lacks } from './onItsWay';
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
@@ -104,6 +105,7 @@ import { FLOC_CELL, FLOC_SUM, flocAmounts } from '../sheet/flocs';
 import { cardColour, sheetColour, sheetNature, type SheetNature } from '../sheet/nature';
 import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from './sheetDraw';
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
+import { changedBoxes, grow, layerBoxes, meets, moveOrder, patchRects, shifted, solidBoxes, type Box, type Held } from './influence';
 import { AT_REST_MAX_BYTES, cutBelow, keepsUnder, sameBelow, UNDER_LINGER_MS, UNDER_MAX_BYTES, UNDER_SMALL_BYTES, type Drawn, type Under } from './under';
 import { CORNER_KEEP_FS, CornerKeep, type Box4, type OwnLineTex } from './cornerKeep';
 import type { OwnEdge } from '../build/ownTear';
@@ -259,6 +261,11 @@ export interface Frame {
   /** What the last scene was drawn from, and the part of it that did not change (render/under.ts). */
   drawn?: Drawn | null;
   under?: Under;
+  /** What its scene shows and where, to draw only what is different next time (render/influence.ts). */
+  held?: (Held & { at: Region }) | null;
+  /** The parts of the scene that were drawn last (null: all of it), and what `out` was made with beside the scene. */
+  fresh?: Box[] | null;
+  capFor?: string;
 }
 
 /** Draw counters (harness / gates: a capture-only edit must not re-render the scene). */
@@ -285,11 +292,17 @@ export interface Region {
   tileY: number;
   fullW: number;
   fullH: number;
+  /** A part of a picture that is there already (Renderer.patchScene). */
+  part?: boolean;
 }
 
 /** 'cutting-mat': a picture of the mat on screen (deskSheet.ts), not a pattern. */
 const SURFACE_ID: Record<string, number> = { none: 0, wood: 1, 'cutting-mat': 2, linen: 3, 'kraft-desk': 4, felt: 5, 'dark-wood': 6, 'grey-paper': 7 };
 const LIFT_MM = 3.0;
+/** Drawing parts of a picture is worth it up to this share of the whole (fewer pixels, and the layers beside it are left out). */
+const PATCH_MOST = 0.8;
+/** So many small frames are kept (each its own size). */
+const PARTS_KEPT = 4;
 /** Largest diffusion radius (mm) of what is seen through a translucent paper. */
 const FROST_MAX_MM = 3.5;
 /** Largest neighbourhood (mm) the SCENE passes read in screen space (the frost of translucent papers reads acc). */
@@ -346,7 +359,7 @@ export class Renderer {
    * `capmask=1`); presentParts = which half of present() draws ('desk' = world pass only, 'card' / 'cardWhite' = card composite only
    * over a black / white clear, from which the coverage is recovered on a canvas without alpha; tests/zoom/identity.mjs checks the frame-edge composite law with them). (The gate P reference, today's FINISH_FS, retired after gate P: see the A2 hand-off.)
    */
-  static debugFlags: { noSss: boolean; maxTile: number; captureMask: boolean; presentParts: 'both' | 'desk' | 'card' | 'cardWhite'; viewReach0: boolean; viewMarginMax: number | null; viewSnapOffset: number; viewPanDraftOff: boolean; viewReachShort: number; viewRingFull: boolean; drawAll: boolean } = { noSss: false, maxTile: 0, captureMask: false, presentParts: 'both', viewReach0: false, viewMarginMax: null, viewSnapOffset: 0, viewPanDraftOff: false, viewReachShort: 1, viewRingFull: false, drawAll: false };
+  static debugFlags: { noSss: boolean; maxTile: number; captureMask: boolean; presentParts: 'both' | 'desk' | 'card' | 'cardWhite'; viewReach0: boolean; viewMarginMax: number | null; viewSnapOffset: number; viewPanDraftOff: boolean; viewReachShort: number; viewRingFull: boolean; drawAll: boolean; noPatch: boolean } = { noSss: false, maxTile: 0, captureMask: false, presentParts: 'both', viewReach0: false, viewMarginMax: null, viewSnapOffset: 0, viewPanDraftOff: false, viewReachShort: 1, viewRingFull: false, drawAll: false, noPatch: false };
   /** Tiles of the last renderToPixels (frame px) and its apron (harness `tiles` scene, seam checks). */
   lastExport: { tiles: Tile[]; apronPx: number; alignPx: number; width: number; height: number } | null = null;
   /** present() shows the bare desk: the card is in the air (crumple/show). Never touches an export. */
@@ -980,8 +993,6 @@ export class Renderer {
   private cardCount = 0;
   /** The small frame of the glare close up, while a card is being changed. */
   private glowFrame: Frame | null = null;
-  /** The view frame and scale that frame was last used for. */
-  private glowFor: unknown[] = [];
   /** Things a draw did without: what was drawn meanwhile is not kept. */
   private lackCount = 0;
   private underTimer: ReturnType<typeof setTimeout> | 0 = 0;
@@ -991,12 +1002,145 @@ export class Renderer {
     return true;
   }
   private sceneOnScreen(input: RenderInput, reg: Region, f: Frame): SceneInfo {
-    this.keepIn = this.keepsParts() && !Renderer.debugFlags.drawAll ? f : null;
-    try {
-      return this.sceneAndCandle(input, reg, f);
-    } finally {
-      this.keepIn = null;
+    const now = this.patches(input) ? this.heldNow(input, reg) : null, was = f.held, lacked = this.lackCount;
+    f.held = null;
+    let info = now && was ? this.patchScene(input, reg, f, was, now) : null;
+    if (!info) {
+      f.fresh = null;
+      this.keepIn = this.keepsParts() && !Renderer.debugFlags.drawAll ? f : null;
+      // (close up most of a crowded card lies outside: nothing is set up for it)
+      if (now) this.reaches = this.reachesInto(now.boxes, reg);
+      try {
+        info = this.sceneAndCandle(input, reg, f);
+      } finally {
+        this.keepIn = this.reaches = null;
+      }
     }
+    // (something was still on its way: the next picture is drawn whole)
+    if (now && this.lackCount === lacked) f.held = now;
+    return info;
+  }
+
+  // ---- only what changed (render/influence.ts)
+  /** The small frames that parts are drawn in. */
+  private partFrames: Frame[] = [];
+  /** While a part of the card is drawn: does this layer reach it? */
+  private reaches: ((i: number) => boolean) | null = null;
+
+  /** Can the picture of this card be made in parts? Not where one thing runs through all of it: creases, a candle's light, the cut-out sheet, holes. */
+  private patches(input: RenderInput): boolean {
+    const p = input.project, flags = Renderer.debugFlags;
+    return this.constructor === Renderer && !flags.drawAll && !flags.noPatch && !p.crease && !p.burn && !p.spill && !input.candle && layoutOf(p).surround !== 'cut';
+  }
+
+  private heldNow(input: RenderInput, reg: Region): Held & { at: Region } {
+    const p = input.project, pxPerMm = p.canvas.dpi / 25.4, cardThickMm = p.background.paper.thicknessMm ?? getPaperType(p.background.paper.type).thicknessMm;
+    const base = this.sceneKey({ ...input, layers: [] }, reg.scale).map((v) => (p.peels && v === p.peels ? undefined : v));
+    // (what presses on a scanner's glass is as high as the highest paper)
+    if (renderedCapture(p).mode === 'scanner') base.push(sceneMaxH(input, 0));
+    const boxes = layerBoxes(input.layers, { pxPerMm, cardThickMm, shadowSoftness: input.style.shadowSoftness, shadow: this.sceneLight(input, cardThickMm).light.rig!.shadow, liftMm: (q) => 1.01 * LIFT_MM * this.maxLiftOf(q), skill: effectiveDefault(p, 'skill') });
+    return { base, peels: p.peels, layers: input.layers, boxes, solids: solidBoxes(input.layers, boxes, pxPerMm), at: { ...reg } };
+  }
+
+  /** How far (target px) the scene looks round a pixel, and the capture after it (renderView's apron, in its two parts). */
+  private looksRound(input: RenderInput, scale: number): { scene: number; capture: number } {
+    const p = input.project, k = p.canvas.dpi / 25.4, fr = layoutOf(p).frameRect;
+    // (each see-through sheet blurs what lies under it, also what the one below it has blurred)
+    let sheets = 0;
+    for (const rl of input.layers) for (const q of rl.built?.pieces ?? []) if (!q.ink && sheetOptics(q.paper, q.look.paper, resolvePrintMode(q.look.paper, q.paper)).blur) sheets++;
+    return {
+      scene: viewApron(0, sheets > 0, SCENE_REACH_MM, this.stagesReachMm(input), k)(scale) + Math.ceil(Math.min(3, Math.max(0, sheets - 1)) * SCENE_REACH_MM * k * scale),
+      capture: viewApron(regionReachMm(renderedCapture(p), fr[2] - fr[0], k, true), false, 0, 0, k)(scale),
+    };
+  }
+
+  /** f holds the scene `was`: what is different now is drawn in small frames and put into it. Null: that would be no less work. */
+  private patchScene(input: RenderInput, reg: Region, f: Frame, was: Held & { at: Region }, now: Held): SceneInfo | null {
+    const at = was.at, k = input.project.canvas.dpi / 25.4;
+    if (at.w !== reg.w || at.h !== reg.h || !sameKey(was.base, now.base)) return null;
+    const boxes = changedBoxes(was, now, k);
+    if (!boxes) return null;
+    const reach = this.looksRound(input, reg.scale), kx = reg.w / (reg.cx1 - reg.cx0), ky = reg.h / (reg.cy1 - reg.cy0);
+    // the same card seen a little further on: what both pictures have is moved, the strip that came into view is drawn
+    const dx = at.tileX - reg.tileX, dy = at.tileY - reg.tileY;
+    let move: ReturnType<typeof shifted> = null;
+    if (dx || dy) {
+      const e = reach.scene + reach.capture;
+      move = shifted(reg, dx, dy, [at.tileX > 0 ? e : 0, at.tileY > 0 ? e : 0, at.tileX + at.w < at.fullW ? e : 0, at.tileY + at.h < at.fullH ? e : 0]);
+      if (!move) return null;
+    }
+    const todo = patchRects(boxes, { scale: kx, dx: -reg.cx0 * kx, dy: -reg.cy0 * kx }, reg, reach.scene, PATCH_MOST, move?.strips, now.boxes.filter((_, i) => now.layers[i].layer.kind === 'tape'));
+    if (!todo || (move && !todo.length)) return null;
+    this.dropUnder(f);
+    f.drawn = null;
+    // (by way of the frame the first strip is drawn in next: none is made for the move alone)
+    if (move) this.moveIn(f, move.have, dx, dy, this.partFrame(todo[0].draw[2] - todo[0].draw[0], todo[0].draw[3] - todo[0].draw[1]));
+    let info: SceneInfo | null = null;
+    for (const { put, draw: [x0, y0, x1, y1] } of todo) {
+      const w = x1 - x0, h = y1 - y0, part = this.partFrame(w, h);
+      const sub: Region = { ...reg, cx0: reg.cx0 + x0 / kx, cy0: reg.cy0 + y0 / ky, cx1: reg.cx0 + x1 / kx, cy1: reg.cy0 + y1 / ky, w, h, tileX: reg.tileX + x0, tileY: reg.tileY + y0, part: true };
+      this.reaches = this.reachesInto(now.boxes, sub);
+      try {
+        info = this.drawScene(input, sub, part);
+      } finally {
+        this.reaches = null;
+      }
+      this.putIn(part, f, [put[0] - x0, put[1] - y0, put[2] - x0, put[3] - y0], put, false);
+    }
+    f.fresh = todo.map((t) => t.put);
+    if (todo.length || move) this.restUnder();
+    return info ?? this.infoOf(input);
+  }
+
+  private reachesInto(boxes: readonly Box[], reg: Region): (i: number) => boolean {
+    const seen: Box = grow([reg.cx0, reg.cy0, reg.cx1, reg.cy1], (4 * (reg.cx1 - reg.cx0)) / reg.w);
+    return (i) => meets(boxes[i], seen);
+  }
+
+  private partFrame(w: number, h: number): Frame {
+    let f = this.partFrames.find((x) => x.w === w && x.h === h);
+    if (!f) f = this.makeFrame(w, h);
+    for (const old of touchLru(this.partFrames, f, ++this.frameCounter, PARTS_KEPT)) this.disposeFrame(old);
+    return f;
+  }
+
+  /** A box of the scene (and of the finished picture) of one frame into another. */
+  private putIn(from: Frame, to: Frame, a: Box, b: Box, out: boolean): void {
+    const gl = this.kit.gl;
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from.acc.fbo);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    to.acc.bindDrawBuffers([true, false]);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from.acc.fbo);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to.acc.fbo);
+    gl.blitFramebuffer(...a, ...b, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.readBuffer(gl.COLOR_ATTACHMENT1);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to.hw);
+    gl.blitFramebuffer(...a, ...b, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    if (out) {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from.out.fbo);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to.out.fbo);
+      gl.blitFramebuffer(...a, ...b, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    }
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+  }
+
+  /** What the picture has already goes to its new place (by way of a small frame: a picture cannot be copied onto itself). */
+  private moveIn(f: Frame, have: Box, dx: number, dy: number, by: Frame): void {
+    for (const b of moveOrder(have, dx, dy, by.w, by.h)) {
+      const here: Box = [0, 0, b[2] - b[0], b[3] - b[1]];
+      this.putIn(f, by, [b[0] - dx, b[1] - dy, b[2] - dx, b[3] - dy], here, true);
+      this.putIn(by, f, here, b, true);
+    }
+  }
+
+  /** The parts of the finished picture to make again after `fresh`; null: all of it. `by`: what else it was made with. */
+  private freshOut(input: RenderInput, reg: Region, f: Frame, by: string): Box[] | null {
+    if (!f.fresh || f.capFor !== by) return null;
+    const r = this.looksRound(input, reg.scale).capture;
+    return f.fresh.map((b): Box => [Math.max(0, b[0] - r), Math.max(0, b[1] - r), Math.min(reg.w, b[2] + r), Math.min(reg.h, b[3] + r)]);
   }
   private dropUnder(f: Frame): void {
     f.under?.colour.dispose();
@@ -1077,11 +1221,15 @@ export class Renderer {
     if (this.kit.gl.isContextLost()) return;
     const left = this.underUsedAt + UNDER_LINGER_MS - performance.now();
     if (left > 20) return void (this.underTimer = setTimeout(() => this.underRests(), left));
-    this.freeKept();
+    for (const f of this.liveFrames) this.dropUnder(f);
+    // (the small frames for the next change stay where there is room for them)
+    if (this.gpuAccounting().steadyBytes > AT_REST_MAX_BYTES) this.freeKept();
   }
   /** What is only kept to be quicker goes: after a while without a change, and before a new frame is made. */
   private freeKept(): void {
     if (this.glowFrame) this.glowFrame = (this.disposeFrame(this.glowFrame), null);
+    for (const f of this.partFrames) this.disposeFrame(f);
+    this.partFrames = [];
     for (const f of this.liveFrames) this.dropUnder(f);
   }
 
@@ -1158,8 +1306,10 @@ export class Renderer {
         if (f.capKey === ck) changed = false;
         else {
           const tc = performance.now();
-          this.runCapture(input, reg, f, f.info, u.glowAmt > 0 ? 'own' : null, u);
-          if (marksOn) this.optical().marks(f.out, marks.data, marks.key, marksMap(reg));
+          const part = sceneRan && !(u.glowAmt > 0) ? this.freshOut(input, reg, f, ck) : null;
+          this.runCapture(input, reg, f, f.info, u.glowAmt > 0 ? 'own' : null, u, part);
+          if (marksOn) this.optical().marks(f.out, marks.data, marks.key, marksMap(reg), part);
+          f.capFor = ck;
           if (f.cover) this.cutSheet!.end(f.out, f.cover);
           f.capKey = ck;
           if (!sceneRan) this.stats.lastCaptureMs = performance.now() - tc;
@@ -1346,6 +1496,13 @@ export class Renderer {
     return this.drawView(input, view, { scale: S, draft: true, land: to });
   }
 
+  /** How far (mm) the tape's tent, the edge-shadow ring and the hairs of cut edges read the scene. */
+  private stagesReachMm(input: RenderInput): number {
+    const project = input.project;
+    const ringMm = edgeOcclusionOn(this.edgeStrength(project)) ? (Renderer.debugFlags.viewRingFull ? EDGE_AO_REACH_MM : this.edgeRingReachMm(input, project)) : 0;
+    return Math.max(this.sceneHasTape(input) ? TAPE_TENT_REACH_MM : 0, ringMm, this.fibreSceneReachMm(input, project));
+  }
+
   /** (`keptOnly`: null unless the picture there is can be shown again.) */
   private drawView(input: RenderInput, view: ViewState, want0: { scale: number; draft: boolean; panning?: boolean; land?: Landing; keptOnly?: boolean }): RenderResult | null {
     const t0 = performance.now();
@@ -1368,11 +1525,9 @@ export class Renderer {
     // layer exists) and the edge-shadow ring (while the Edge shadow setting is above 0). The view keeps the largest of them with the
     // frost, as the export's apron does (viewReachMm). debugFlags.viewReachShort scales it: the NEGATIVE CONTROL of gate G2's tape row.
     // (the ring's reach is the scene's own, edgeOcclusionSceneReach: 3.3 mm only for steps of about 2 mm and more)
-    const ringMm = edgeOcclusionOn(this.edgeStrength(project)) ? (Renderer.debugFlags.viewRingFull ? EDGE_AO_REACH_MM : this.edgeRingReachMm(input, project)) : 0;
     // F1: the hairs of the Edge fibres setting reach up to EF_REACH_MAX_MM + 0.3 (the quad margin) beyond a piece: the view keeps that
     // too (the export's 3.5 mm apron already holds it), so the view shows the same hairs as the export (viewReachMm).
-    const fibMm = this.fibreSceneReachMm(input, project);
-    const stagesMm = Math.max(this.sceneHasTape(input) ? TAPE_TENT_REACH_MM : 0, ringMm, fibMm) * Renderer.debugFlags.viewReachShort;
+    const stagesMm = this.stagesReachMm(input) * Renderer.debugFlags.viewReachShort;
     // the view apron: the export's formula (reach + 3 texels of the coarsest mip the gather reads + 8) without its rounding; the mip term follows the capture and frost blur only
     const still = viewApron(capReach, transmits, SCENE_REACH_MM, stagesMm, pxPerMm);
     // (a crumpled card: as far as the picture is moved in the part one sees)
@@ -1498,10 +1653,11 @@ export class Renderer {
       const baseCk = `${captureUniformsKey(u)}|${captureSeed(project, rc)}|${Renderer.debugFlags.captureMask}|${marksOn ? marks.key : '-'}`;
       // the glare of a view frame: the export's whole-frame prepass (never a region's own pyramid), cached per scene + capture
       const glow = u.glowAmt > 0 && !Renderer.debugFlags.captureMask ? this.viewGlow(input, fr, r, f.info) : null;
-      const ck = `${baseCk}|${r.tileX},${r.tileY},${r.w}x${r.h}|${r.scale}|glow${glow ? this.viewGlowCache!.gen : '-'}`;
+      const by = `${baseCk}|${r.scale}|glow${glow ? this.viewGlowCache!.gen : '-'}`, ck = `${by}|${r.tileX},${r.tileY},${r.w}x${r.h}`;
       if (f.capKey !== ck) {
         const tc = performance.now();
-        this.renderRegion(input, r, f, glow, marksOn ? marks : null, f.info, u);
+        this.renderRegion(input, r, f, glow, marksOn ? marks : null, f.info, u, sceneRan ? this.freshOut(input, r, f, by) : null);
+        f.capFor = by;
         // (smaller copies for its soft shadow on the desk)
         if (f.cover) {
           gl.bindTexture(gl.TEXTURE_2D, f.out.textures[0]);
@@ -1568,10 +1724,8 @@ export class Renderer {
         return (this.glowKept ??= this.kit.target(w, h, [this.floatTargets ? { internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT } : { internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE }]));
       });
       this.noteMemory();
-      // (kept from the second change in the same view on, and only while there is room: not while zooming)
-      const seen = [this.viewFrame, r.scale], again = sameKey(seen, this.glowFor) && this.gpuAccounting().steadyBytes <= UNDER_MAX_BYTES;
-      this.glowFor = seen;
-      if (again) this.restUnder();
+      // (kept for the next change, while there is room)
+      if (this.gpuAccounting().steadyBytes <= UNDER_MAX_BYTES) this.restUnder();
       else if (this.glowFrame) this.glowFrame = (this.disposeFrame(this.glowFrame), null);
       if (!g || g === 'own') return null;
       c = this.viewGlowCache = { key, tex: g.tex, pFullW: d.fullW, pFullH: d.fullH, pw: d.padW, ph: d.padH, gen: ++this.viewGlowGen };
@@ -1891,10 +2045,10 @@ export class Renderer {
    * `glow`, the capture's marks. The body of every export tile AND of the view frame, so both produce the same pixels for
    * the same region (gate G2). `u` = the capture uniforms when the caller already computed them.
    */
-  protected renderRegion(input: RenderInput, reg: Region, f: Frame, glow: GlowSource, marks: { data: Float32Array; key: string } | null, info?: SceneInfo, u?: ReturnType<Renderer['uniformsFor']>): SceneInfo {
+  protected renderRegion(input: RenderInput, reg: Region, f: Frame, glow: GlowSource, marks: { data: Float32Array; key: string } | null, info?: SceneInfo, u?: ReturnType<Renderer['uniformsFor']>, boxes: Box[] | null = null): SceneInfo {
     const si = info ?? this.sceneAndCandle(input, reg, f);
-    this.runCapture(input, reg, f, si, glow, u);
-    if (marks && marks.data.length > 0 && !Renderer.debugFlags.captureMask) this.optical().marks(f.out, marks.data, marks.key, marksMap(reg));
+    this.runCapture(input, reg, f, si, glow, u, boxes);
+    if (marks && marks.data.length > 0 && !Renderer.debugFlags.captureMask) this.optical().marks(f.out, marks.data, marks.key, marksMap(reg), boxes);
     if (f.cover) this.cutSheet!.end(f.out, f.cover);
     return si;
   }
@@ -1975,10 +2129,10 @@ export class Renderer {
     for (const f of this.viewFrame ? [...this.frames, this.viewFrame] : this.frames) {
       f.sceneKey = null;
       f.capKey = null;
-      f.drawn = null;
+      f.drawn = f.held = null;
     }
     this.viewGlowCache = null;
-    if (this.glowFrame) this.glowFrame.drawn = null;
+    if (this.glowFrame) this.glowFrame.drawn = this.glowFrame.held = null;
     if (this.nativeStage) {
       this.nativeStage.sceneKey = null;
       this.nativeStage.devKey = null;
@@ -2010,8 +2164,7 @@ export class Renderer {
     this.disposeViewFrame();
     if (this.underTimer) clearTimeout(this.underTimer);
     this.underTimer = 0;
-    if (this.glowFrame) this.disposeFrame(this.glowFrame);
-    this.glowFrame = null;
+    this.freeKept();
     this.glowKept?.dispose();
     this.glowKept = null;
     this.viewGlowCache = null;
@@ -2826,6 +2979,7 @@ export class Renderer {
       }
       const rl = input.layers[i];
       creases?.(i);
+      if (this.reaches && !this.reaches(i)) continue;
       const layer = rl.layer;
       // glitter slice (docs/GLITTER.md 1.10): poured glitter draws like glue (scissored to the card, no height)
       if (layer.kind === 'tape' || layer.kind === 'glue' || layer.kind === 'glitter') {
@@ -2946,6 +3100,12 @@ export class Renderer {
     gl.disable(gl.SCISSOR_TEST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (f.under) this.restUnder();
+    return this.infoOf(input, light, cardThick, maxH);
+  }
+
+  /** What the capture has to know of the scene. */
+  private infoOf(input: RenderInput, light0?: LightInfo, cardThick = input.project.background.paper.thicknessMm ?? getPaperType(input.project.background.paper.type).thicknessMm, maxH = sceneMaxH(input, cardThick)): SceneInfo {
+    const light = light0 ?? this.sceneLight(input, cardThick).light, rig = light.rig!;
     return {
       maxH,
       cardH: cardThick,
@@ -2962,7 +3122,7 @@ export class Renderer {
    * [A3] The capture passes of one frame / tile: f.acc -> f.out with the project's rendered capture. `glow`:
    * 'own' (viewport: the frame's own pyramid), a prepass (exports) or null (no glare).
    */
-  protected runCapture(input: RenderInput, reg: Region, f: Frame, info: SceneInfo, glow: GlowSource, u = this.uniformsFor(input, reg, info)): void {
+  protected runCapture(input: RenderInput, reg: Region, f: Frame, info: SceneInfo, glow: GlowSource, u = this.uniformsFor(input, reg, info), boxes: Box[] | null = null): void {
     const project = input.project;
     if (Renderer.debugFlags.captureMask) {
       this.captureMask(reg, f, info);
@@ -2973,6 +3133,7 @@ export class Renderer {
       f.out,
       u,
       glow,
+      boxes,
     );
     this.stats.capturePasses++;
     this.stats.captureDraws += this.optical().lastDraws;

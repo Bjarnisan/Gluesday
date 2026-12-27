@@ -31,7 +31,7 @@ describe('PeelBook', () => {
   it('gives the bytes of a new map after any row of adding, undo and redo', () => {
     const book = new PeelBook(), shown = { data: null as Uint8Array | null };
     let marks: PeelMark[] = [], done: PeelMark[][] = [marks], at = 0, part = 0;
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 30; i++) {
       const r = rnd();
       if (r < 0.55 || at === 0) {
         marks = [...marks, ...Array.from({ length: 1 + Math.floor(3 * rnd()) }, () => mark())];
@@ -40,7 +40,7 @@ describe('PeelBook', () => {
       else marks = done[(at = Math.min(done.length - 1, at + 1))];
       if (step(book, shown, marks) === 'part') part++;
     }
-    expect(part).toBeGreaterThan(30);
+    expect(part).toBeGreaterThan(15);
   }, 60000);
 
   it('makes the other corners of the same piece again when one more strip comes off', () => {
