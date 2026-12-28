@@ -48,6 +48,8 @@ import type { LetterPose } from '../crumple/record';
 import { creaseMap, onCreasesReady, startBake, whenCreasesReady } from '../crumple/maps';
 import { hotLetGo, hotSimSync, keepSettleLayers, onHotGlueReady } from '../glue/hotSim/cache';
 import { drawWhole } from '../render/onItsWay';
+import { keptLine } from '../render/keptPrograms';
+import { log } from '../diag/log';
 import { depositCache, isBadDeposit, onGlitterDecoded, startDecode, whenGlitterReady } from '../glitter/deposit/cache';
 import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, type LocalBox } from './layerGeometry';
 import { tapeOutline, tapePose } from '../glue/tapePose';
@@ -768,6 +770,10 @@ export class Engine {
       warm = Promise.reject(e);
     }
     const settled = warm.catch((e) => console.warn('renderer warm-up failed', e));
+    void settled.then(() => {
+      const line = keptLine((r as { warmTimes?: Record<string, number> }).warmTimes);
+      if (line) log.info('perf', line);
+    });
     this.warmPromise = Promise.race([settled, timeout, cancelled]).then(() => {
       if (timer) clearTimeout(timer);
       if (token !== this.warmToken) return;

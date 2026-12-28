@@ -142,13 +142,23 @@ def _conv_in_bands(conv: torch.nn.Conv2d, x: torch.Tensor) -> torch.Tensor:
 
 
 def _linear_in_rows(lin: torch.nn.Linear, x: torch.Tensor) -> torch.Tensor:
-    if x.device.type != "cpu" or x.dim() < 2:
+    # (with autograd on: whole, the answer written in pieces has no gradient)
+    if x.device.type != "cpu" or x.dim() < 2 or (torch.is_grad_enabled() and (x.requires_grad or lin.weight.requires_grad)):
         return lin._ccc_forward(x)
     rows = x.reshape(-1, x.shape[-1])
     cuts = _cuts(rows.shape[0], rows.shape[0] * lin.in_features * lin.out_features)
     if len(cuts) == 1:
         return lin._ccc_forward(x)
-    out = torch.cat(_side_by_side([lambda a=a, b=b: F.linear(rows[a:b], lin.weight, lin.bias) for a, b in cuts]))
+    # (each piece writes its rows into the one answer: pieces of their own, joined after, stayed taken by the heap, 3 GB for Grounding DINO)
+    out = torch.empty(rows.shape[0], lin.out_features, dtype=rows.dtype)
+
+    def piece(a: int, b: int) -> None:
+        if lin.bias is None:
+            torch.mm(rows[a:b], lin.weight.t(), out=out[a:b])
+        else:
+            torch.addmm(lin.bias, rows[a:b], lin.weight.t(), out=out[a:b])
+
+    _side_by_side([lambda a=a, b=b: piece(a, b) for a, b in cuts])
     return out.view(*x.shape[:-1], lin.out_features)
 
 

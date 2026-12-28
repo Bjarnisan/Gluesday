@@ -13,7 +13,7 @@ another for quality/skill".
 
 | Step | Where | What it does |
 |---|---|---|
-| Find | `backend/ai/parts.py`, `POST /api/segment/parts` | Finds everything that could be cut out: a grid of points over the photo (SAM 2.1) and a list of words (Grounding DINO: person, dog, snowman, gift box, tree …). At most 80 outlines, each with a word (or none) and how sure it is. The main subject comes from the matting model. No new models. |
+| Find | `backend/ai/parts.py`, `POST /api/segment/parts` | Finds everything that could be cut out: a grid of points over the photo (SAM 2.1) and a list of words (Grounding DINO: person, dog, snowman, gift box, tree …). At most 80 outlines, each with a word (or none) and how sure it is. The main subject comes from the matting model. No new models. Grounding DINO looks at the photo once for both word lists; on a computer without a graphics card where PyTorch would use one core (as for the matting) its layers run in pieces on every core, and the depth is worked out beside the lists (`CCC_MATTING_CORES=one`: as before). |
 | Choose | `app/src/parts/score.ts` | Gives every part a score and puts them in the order they are cut out. Pure code, no AI. |
 | Order | `app/src/parts/order.ts` | Decides which piece is glued first (the farthest) and which last (the nearest). |
 | Take apart | `app/src/parts/apart.ts`, `POST /api/peel` (`backend/ai/peel.py`, `fill.py`) | Takes the pieces out of the photo from the front to the back and fills in what was behind each, so every piece is whole. |
