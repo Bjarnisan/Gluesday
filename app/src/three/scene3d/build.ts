@@ -50,7 +50,7 @@ import type { CreaseEdge } from '../../crumple/edge';
 import { creaseHeights, type CreaseHeights } from '../../crumple/heights';
 import { paintSwell, type PaintSwell } from '../../spill/paintRelief';
 import { bendRadiusMm, clearOf, drapeSteps, GAP_MM, makeGrid, runOut, sampleGrid, smoothed, soften, stamp, supportUnder, type Grid } from './heightfield';
-import { glueSolids, hotGlueNear, isSolidGlue, raiseGround, type GlueSite } from './glue';
+import { askHotGlue, glueSolids, hotGlueNear, isSolidGlue, raiseGround, type GlueSite } from './glue';
 import { isGlueMesh, type GlueMesh } from './glueMesh';
 import { liesOnHotGlue } from '../../glue/onHot';
 
@@ -417,6 +417,8 @@ export interface SceneOptions {
   swell?: PaintSwell | null;
   /** ... that is a page with a crease or pucker on either side of its board (ui/pages/card3d/dents.ts): `near` in page mm, y up. */
   dented?: { key: string; near(x: number, y: number): boolean };
+  /** For a view that draws again: hot glue is worked out off the page, as it was until that has come (GlueSite.later). */
+  later?(until: Promise<unknown>): void;
 }
 
 /** All that is glued behind a card, seen in a window (photo), is no thicker than this share of the card. */
@@ -477,6 +479,17 @@ export class SceneBuilder {
     const made = { ...mesh, position, ...('paperMm' in mesh ? { inkXY } : {}) };
     this.bent.set(mesh, { key: edge.key, mesh: made });
     return made;
+  }
+
+  /** Asks for the hot glue of this card ahead of building it with `later`. When there is more to wait for; null: it is all there. */
+  hotGlue(input: RenderInput): Promise<unknown> | null {
+    let wait: Promise<unknown> | null = null;
+    for (const rl of input.layers) {
+      if ((rl.layer.opacity ?? 1) <= 0.001) continue;
+      const F = frameOf(rl.layerMatrix, input.project.canvas.dpi / 25.4);
+      if (F.sx > 0 && F.sy > 0) askHotGlue({ input, rl, mmPer: Math.sqrt(F.sx * F.sy) }, (until) => (wait = until));
+    }
+    return wait;
   }
 
   build(input: RenderInput, opts: SceneOptions = {}): Scene3D {
@@ -614,7 +627,7 @@ export class SceneBuilder {
         const glue = (what: Decal['what']): Solid3D[] => {
           if (!isSolidGlue(rl, piece, what, !!photo)) return [];
           const made = glueSolids({
-            input, what, photo: !!photo, rl, piece, mmPer: Math.sqrt(F.sx * F.sy), widthMm: W, heightMm: H, rim: this.glueEnds(),
+            input, what, photo: !!photo, rl, piece, later: opts.later, mmPer: Math.sqrt(F.sx * F.sy), widthMm: W, heightMm: H, rim: this.glueEnds(),
             toWorld: (x, y) => [F.a * x * F.sx - F.c * y * F.sy + F.e, F.b * x * F.sx - F.d * y * F.sy + F.f],
             ground: groundAt,
             version: String(hashSeed(F.a, F.b, F.c, F.d, F.e, F.f, F.sx, F.sy, cardThick, project.id, W, H, this.lies, ...(crease ? [crease.key] : []), ...special, ...placed.map((p) => p.version))),

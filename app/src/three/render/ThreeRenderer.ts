@@ -51,6 +51,8 @@ const FIRST = 4;
 const STEP = 4;
 /** What the passes of one picture on screen may hold the page (ms): on a busy graphics card they are fewer at a time. */
 const HELD_MS = 150;
+/** The longest that choosing 3D paper waits for hot glue being worked out (ms); then the card comes without it, and it follows. */
+const GLUE_WAIT_MS = 3000;
 
 const RESOLVE_VS = `#version 300 es
 layout(location=0) in vec2 a_unit;
@@ -175,6 +177,13 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   private gone = false;
   private building: StepJob<Scene3D> | null = null;
   private scene: { key: unknown[]; built: Scene3D; pose?: string; scene: Scene3D; epoch: number; shapes?: number } | null = null;
+  /** Scenes that show some hot glue as it was a moment ago, and when the right one has come: they are built again then, and no file takes them. */
+  private readonly behind = new WeakMap<Scene3D, Promise<unknown>>();
+  /** `later` for one build, and what notes its scene if anything was put off. */
+  private putOff(): { later(until: Promise<unknown>): void; note(built: Scene3D): Scene3D } {
+    let wait: Promise<unknown> | undefined;
+    return { later: (until) => { wait = until; }, note: (built) => { if (wait) this.behind.set(built, wait); return built; } };
+  }
   /** The card being built again in steps because slow shapes of hot glue have come (rebuilt); `built` once it is. */
   private again: { job: StepJob<Scene3D>; key: unknown[]; shapes: number; built: Scene3D | null } | null = null;
   /**
@@ -302,12 +311,21 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const { project } = input;
     const thick = project.background.paper.thicknessMm ?? getPaperType(project.background.paper.type).thicknessMm;
     const { light, cam } = this.sceneLight(input, thick);
-    const ask = this.sceneAsk(input);
-    this.building = runInSteps(this.builder.buildSteps(ask.input, { light, swell: ask.swell }), { urgency: SOON });
+    const off = this.pose ? undefined : this.putOff();
+    // (its hot glue first, off the page: the quick shapes, then the map; the view before stays on screen meanwhile)
+    for (let n = 0; off && n < 4 && !this.gone; n++) {
+      const wait = this.builder.hotGlue(this.sceneAsk(input).input);
+      if (!wait) break;
+      await Promise.race([wait, new Promise((r) => setTimeout(r, GLUE_WAIT_MS))]);
+    }
+    if (this.gone) return;
+    const ask = this.sceneAsk(input), shapes = hotSimGeneration();
+    this.building = runInSteps(this.builder.buildSteps(ask.input, { light, swell: ask.swell, later: off?.later }), { urgency: SOON });
     const built = await this.building.done;
     this.building = null;
     if (!built || this.gone) return;
-    this.scene ??= { key: ask.key, built, pose: this.pose && '', scene: built, epoch: 0, shapes: hotSimGeneration() };
+    off?.note(built);
+    this.scene ??= { key: ask.key, built, pose: this.pose && '', scene: built, epoch: 0, shapes };
     // (the films are painted in a turn of their own, for the small picture that follows)
     await yieldToMain();
     if (this.gone || this.kit.gl.isContextLost()) return;
@@ -411,7 +429,9 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   /** The standard renderer's own picture of a scene, for what has no shape in 3D (flat.ts). Leaves the state of the 3D picture alone. */
   private standardScene(input: RenderInput, reg: Region): Frame {
     const { ambient, envFrame, clip, cardScissor, stats } = this;
-    const kept = { ...stats };
+    const kept = { ...stats }, marks = input.project.peels?.length ? null : this.peelTex;
+    // (the card is painted with its marks and without them, in turn: a picture without them does not throw them away)
+    if (marks) this.peelTex = null;
     const f = this.makeFrame(reg.w, reg.h);
     // (the films of a folded card are each painted from its own page, one after another: each with its own outline)
     this.outlineNow = true;
@@ -419,6 +439,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       super.drawScene(input, reg, f);
     } finally {
       this.outlineNow = false;
+      if (marks) this.peelTex = marks;
       Object.assign(this, { ambient, envFrame, clip, cardScissor });
       Object.assign(stats, kept);
     }
@@ -452,8 +473,11 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const shapes = hotSimGeneration();
     const old = this.rebuilt(input, key, shapes, light, swell);
     // (as old as it is while the new one is on its way: rebuilt)
-    const same = !!old && (!!this.again || (old.key.length === key.length && key.every((v, i) => v === old.key[i])));
-    const built = same ? old.built : this.builder.build(input, { light, swell });
+    const off = this.want.spread && !this.filing && !pose ? this.putOff() : undefined;
+    const same = !!old && (!!this.again || (old.key.length === key.length && key.every((v, i) => v === old.key[i]))) && (!!off || !this.behind.has(old.built));
+    const fresh = same ? null : this.builder.build(input, { light, swell, later: off?.later }), built = fresh ? (off?.note(fresh) ?? fresh) : old!.built;
+    const glue = this.behind.get(built);
+    if (glue) this.lack('the shape of the hot glue', glue);
     const scene = same && old.pose === pose?.key ? old.scene : pose ? pose.apply(built, input, light) : built;
     const drawn = pose?.layers?.length ? { ...input, layers: [...input.layers, ...pose.layers] } : input;
     const env = light.rig!.envOn > 0.5 && this.envFrame ? { tex: this.envFrame.tex, floor: this.envFrame.floor, m: light.rig!.envM } : undefined;
@@ -470,6 +494,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       pxPerMm,
     );
     this.flats.sync(scene, drawn, pxPerMm, films, pose?.pages && { ...pose.pages, [openPage(input.project)]: input }, this.small);
+    if (this.peelTex && !pose && !input.project.peels?.length) (this.peelTex.tex && this.kit.gl.deleteTexture(this.peelTex.tex)), (this.peelTex = null);
     // (the glue pass's backdrop is only wanted while films are painted, and is as large as the largest of them: up to 125 MB)
     if (this.decals.painted + this.flats.painted !== painted) this.glue.trim?.();
     // (films still to be painted sharp: another picture follows)
@@ -521,13 +546,13 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       this.again = null;
     }
     if (!this.again && old!.shapes !== shapes) {
-      const job = runInSteps(this.builder.buildSteps(input, { light, swell }), { urgency: SOON });
+      const off = this.putOff(), job = runInSteps(this.builder.buildSteps(input, { light, swell, later: off.later }), { urgency: SOON });
       const next: NonNullable<ThreeRenderer['again']> = { job, key, shapes, built: null };
       this.again = next;
       void job.done.then((built) => {
         if (this.again !== next || this.gone) return;
         if (!built) return void (this.again = null);
-        next.built = built;
+        next.built = off.note(built);
         this.invalidate();
       }, (e: unknown) => {
         // (the next picture builds it in one go, and says what went wrong)
