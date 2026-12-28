@@ -8,6 +8,7 @@
  * ms, one number per repetition:
  *   seen   from the press to the next picture on the screen, as the browser itself measures it (Event Timing; clicks and keys; "-": under 16)
  *   card   until the card's picture changes
+ *   piece  until a new piece is in the card's picture
  *   panel  until the properties on the right have changed
  *   right  until nothing changes any more
  *   stop   the longest task of the page's thread (under 50 shows as 0)
@@ -49,16 +50,17 @@ const PROBE = () => {
       if (!c) return;
       P.frames++; P.pending++;
       const during = P.on && P.t0;
+      const ls = window.__store.getState().project.layers, laid = during && ls.length > P.layers && window.__engine.builder.latest(ls.at(-1).id);
       createImageBitmap(c, { resizeWidth: 480, resizeHeight: 300, resizeQuality: 'medium' }).then((bmp) => {
         const t = performance.now();
-        P.pending--; note(t, 'card');
+        P.pending--; note(t, 'card'); if (laid) note(t, 'piece');
         if (during && P.seen.length < 400) P.seen.push([t, bmp]); else if (P.last && !P.keep.has(P.last)) P.last.close();
         P.last = bmp; if (P.on) P.keep.add(bmp);
       }, () => P.pending--);
     });
   };
   P.start = (arm) => {
-    Object.assign(P, { base: P.last, seen: [], keep: new Set([P.last]), on: true, arm, t0: 0, up: 0, changes: [], gaps: [], inputs: [] });
+    Object.assign(P, { layers: window.__store?.getState().project.layers.length ?? 0, base: P.last, seen: [], keep: new Set([P.last]), on: true, arm, t0: 0, up: 0, changes: [], gaps: [], inputs: [] });
     let was = 0;
     const tick = (t) => { if (!P.on) return; if (P.t0 && was) P.gaps.push([was, t - was]); was = t; requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
@@ -78,7 +80,7 @@ const PROBE = () => {
     const part = (a, b) => {
       const ch = P.changes.filter((c) => c[0] >= a && c[0] <= b), first = (k) => { const c = ch.find((x) => x[1] === k); return c ? Math.round(c[0] - a) : null; };
       const over = (l) => Math.round(Math.max(0, ...l.filter((k) => k[0] + k[1] > a && k[0] < b).map((k) => k[1])));
-      return { card: first('card'), panel: first('panel'), right: ch.length ? Math.round(ch.at(-1)[0] - a) : 0, stop: over(P.tasks), gap: over(P.gaps) };
+      return { card: first('card'), piece: first('piece'), panel: first('panel'), right: ch.length ? Math.round(ch.at(-1)[0] - a) : 0, stop: over(P.tasks), gap: over(P.gaps) };
     };
     const all = { ...part(P.t0, Infinity), seen: press ? Math.round(press[2]) : null };
     return P.up && P.arm === 'pointermove' ? [part(P.t0, P.up), part(P.up, Infinity)] : [all];
@@ -230,6 +232,6 @@ for (const n of names) {
     }
     if (!FRESH.includes(n)) { await S((n) => { while (window.__store.getState().past.length > n) window.__store.getState().undo(); }, depth); await settle(800); }
   }
-  for (const [name, v] of got) console.log(`${name.padEnd(24)}${['seen', 'card', 'panel', 'right', 'stop', 'gap'].filter((k) => v.some((x) => x[k] != null)).map((k) => `${k} ${v.map((x) => x[k] ?? '-').join('/')}`).join('  ')}`);
+  for (const [name, v] of got) console.log(`${name.padEnd(24)}${['seen', 'card', 'piece', 'panel', 'right', 'stop', 'gap'].filter((k) => v.some((x) => x[k] != null)).map((k) => `${k} ${v.map((x) => x[k] ?? '-').join('/')}`).join('  ')}`);
 }
 await browser.close();

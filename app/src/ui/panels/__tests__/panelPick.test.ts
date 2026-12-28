@@ -84,7 +84,7 @@ describe('the properties after a pick', () => {
     expect(panelView().project).toBe(st().project);
   });
 
-  for (const type of ['pointerover', 'pointermove', 'pointerdown', 'keydown', 'focusin', 'wheel'])
+  for (const type of ['pointermove', 'pointerdown', 'keydown', 'focusin', 'wheel'])
     it(`catch up at once on ${type} in the panel`, () => {
       st().select(['b']);
       at(type, true, false);

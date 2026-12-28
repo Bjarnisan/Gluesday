@@ -88,6 +88,8 @@ function setMips(gl: WebGL2RenderingContext, tex: WebGLTexture): void {
 
 export class PieceCache {
   private map = new Map<string, PieceTextures>();
+  /** Pieces being uploaded a texture at a time (ahead). */
+  private making = new Map<string, Generator<void, PieceTextures>>();
   private dummy: WebGLTexture | null = null;
   constructor(private kit: GLKit) {}
 
@@ -99,38 +101,70 @@ export class PieceCache {
 
   /** covPad: empty border (texels) added around the shadow coverage texture (fixed per piece version); bend: over how many texels its paper bends. */
   get(p: BuiltPiece, covPad = 0, bend = 0): PieceTextures {
-    let t = this.map.get(p.version);
+    const t = this.map.get(p.version);
     if (t) return t;
+    const steps = this.making.get(p.version) ?? this.upload(p, covPad, bend);
+    for (;;) {
+      const r = steps.next();
+      if (r.done) return r.value;
+    }
+  }
+
+  /** The same as get, with a pause after each texture; a get in between does the rest at once. The version must be kept by gc() meanwhile. */
+  *ahead(p: BuiltPiece, covPad = 0, bend = 0): Generator<void, void> {
+    if (this.map.has(p.version) || this.making.has(p.version)) return;
+    const steps = this.upload(p, covPad, bend);
+    this.making.set(p.version, steps);
+    while (this.making.get(p.version) === steps && !steps.next().done) yield;
+  }
+
+  private *upload(p: BuiltPiece, covPad: number, bend: number): Generator<void, PieceTextures> {
     const kit = this.kit;
     const gl = kit.gl;
-    const w = p.width;
-    const h = p.height;
-    const a = p.albedo.data;
-    const albedo = kit.texture({ width: w, height: h, data: new Uint8Array(a.buffer, a.byteOffset, a.byteLength) });
-    setMips(gl, albedo);
-    const fields = kit.texture({ width: w, height: h, internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: p.fields });
-    if (kit.colorBufferFloat) setMips(gl, fields);
-    let glue: WebGLTexture | null = null;
-    if (p.glue) {
-      glue = kit.texture({ width: w, height: h, data: new Uint8Array(p.glue.buffer, p.glue.byteOffset, p.glue.byteLength) });
-      setMips(gl, glue);
+    const made: WebGLTexture[] = [];
+    let whole = false;
+    try {
+      const w = p.width;
+      const h = p.height;
+      const a = p.albedo.data;
+      const albedo = kit.texture({ width: w, height: h, data: new Uint8Array(a.buffer, a.byteOffset, a.byteLength) });
+      made.push(albedo);
+      setMips(gl, albedo);
+      yield;
+      const fields = kit.texture({ width: w, height: h, internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: p.fields });
+      made.push(fields);
+      if (kit.colorBufferFloat) setMips(gl, fields);
+      yield;
+      let glue: WebGLTexture | null = null;
+      if (p.glue) {
+        glue = kit.texture({ width: w, height: h, data: new Uint8Array(p.glue.buffer, p.glue.byteOffset, p.glue.byteLength) });
+        made.push(glue);
+        setMips(gl, glue);
+        yield;
+      }
+      // coverage + lift for shadows, with an extra empty border of covPad texels so that the
+      // high mip levels used for wide penumbrae never hit the texture edge (no clipped/ghosted shadows)
+      const n = w * h;
+      const E = Math.max(0, Math.round(covPad));
+      const cw = w + 2 * E;
+      const ch = h + 2 * E;
+      const { data: cov, liftTop } = shadowMap(p.fields, w, h, E, bend);
+      yield;
+      const covTex = kit.texture({ width: cw, height: ch, internalFormat: gl.RG8, format: gl.RG, type: gl.UNSIGNED_BYTE, data: cov });
+      setMips(gl, covTex);
+      const t: PieceTextures = { albedo, fields, glue, cov: covTex, covPad: E, liftTop, width: w, height: h, bytes: n * (4 + 8 + (glue ? 4 : 0)) + cw * ch * 2 };
+      this.map.set(p.version, t);
+      whole = true;
+      return t;
+    } finally {
+      this.making.delete(p.version);
+      if (!whole) for (const x of made) gl.deleteTexture(x);
     }
-    // coverage + lift for shadows, with an extra empty border of covPad texels so that the
-    // high mip levels used for wide penumbrae never hit the texture edge (no clipped/ghosted shadows)
-    const n = w * h;
-    const E = Math.max(0, Math.round(covPad));
-    const cw = w + 2 * E;
-    const ch = h + 2 * E;
-    const { data: cov, liftTop } = shadowMap(p.fields, w, h, E, bend);
-    const covTex = kit.texture({ width: cw, height: ch, internalFormat: gl.RG8, format: gl.RG, type: gl.UNSIGNED_BYTE, data: cov });
-    setMips(gl, covTex);
-    t = { albedo, fields, glue, cov: covTex, covPad: E, liftTop, width: w, height: h, bytes: n * (4 + 8 + (glue ? 4 : 0)) + cw * ch * 2 };
-    this.map.set(p.version, t);
-    return t;
   }
 
   gc(keep: Set<string>): void {
     const gl = this.kit.gl;
+    for (const [v, steps] of [...this.making]) if (!keep.has(v)) steps.return(undefined as never);
     for (const [v, t] of this.map) {
       if (keep.has(v)) continue;
       gl.deleteTexture(t.albedo);

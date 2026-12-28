@@ -71,7 +71,8 @@ export function warmPanel(): boolean {
   return true;
 }
 
-const EVENTS = ['pointerover', 'pointermove', 'pointerdown', 'mousedown', 'keydown', 'focusin', 'wheel'] as const;
+// (not pointerover: the browser sends one by itself when something closes under a hand that lies still)
+const EVENTS = ['pointermove', 'pointerdown', 'mousedown', 'keydown', 'focusin', 'wheel'] as const;
 
 function listen(on: boolean): void {
   if (typeof window === 'undefined') return;

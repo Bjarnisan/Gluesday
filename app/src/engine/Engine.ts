@@ -13,6 +13,7 @@ import { cardSheetImage } from '../papermill/maps';
 import type { GlueLayer, Layer, Project, TapeLayer } from '../model/types';
 import type { BuiltLayer } from '../build/types';
 import { LayerBuilder, isBuiltLayer, isPieceLayer } from '../build/builder';
+import { runInSteps, type StepJob } from '../util/stepRunner';
 import { ownBuilt, ownLine, tapeTear, type OwnEdge, type OwnLine } from '../build/ownTear';
 import { tapeHoles } from '../build/tapeHoles';
 import { keptPieces } from '../build/keptPiece';
@@ -945,6 +946,32 @@ export class Engine {
     return this.renderOn;
   }
 
+  /** Pieces made ready ahead (readyAhead): their textures stay although the card does not show them. */
+  private readonly readied = new Set<string>();
+
+  /**
+   * Makes a piece that is about to be laid down (cut, glued, on the graphics card) while there is time for it. Laid down with the same
+   * id and look it is in the next picture; otherwise it is made as always. Returns how to let go of it: to be called when it lies on the
+   * card, or is not wanted.
+   */
+  readyAhead(project: Project, layer: Layer): () => void {
+    let over = false, job: StepJob<void> | null = null;
+    const held: string[] = [];
+    void this.builder.ensure(project, layer).then((built) => {
+      const steps = !over && built && !built.preview && this.renderer?.piecesAhead?.(built, project.canvas.dpi / 25.4);
+      if (!steps) return;
+      for (const p of built.pieces) this.readied.add(p.version), held.push(p.version);
+      job = runInSteps(steps);
+      // (a lost graphics card: it uploads when it is drawn)
+      job.done.catch(() => {});
+    });
+    return () => {
+      over = true;
+      job?.cancel();
+      for (const v of held) this.readied.delete(v);
+    };
+  }
+
   /** Frees the GPU textures of every built piece (they upload again on the next draw). For an offscreen engine after a one-off render. */
   releaseGpu(): void {
     this.renderer?.gc(new Set());
@@ -1365,6 +1392,7 @@ export class Engine {
       // GPU memory hygiene
       const keep = new Set<string>();
       for (const rl of input.layers) rl.built?.pieces.forEach((p) => keep.add(p.version));
+      for (const v of this.readied) keep.add(v);
       if (input.candle) for (const rl of [...input.candle.behind, ...input.candle.windows.map((w) => w.rl)]) rl.built?.pieces.forEach((p) => keep.add(p.version));
       for (const rl of input.layers) if (rl.built?.craft) keep.add(rl.built.version);
       this.renderer.gc(keep);

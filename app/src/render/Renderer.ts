@@ -19,7 +19,7 @@ import { effectiveDefault } from '../state/pieceDefaults';
 import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, RenderLayer, RigGpu } from './contracts';
 import type { Lacks } from './onItsWay';
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
-import type { BuiltPiece } from '../build/types';
+import type { BuiltLayer, BuiltPiece } from '../build/types';
 import type { CutToolId, PaperParams, PaperType, PaperTypeId, PrintModeId, Project, TapeKind } from '../model/types';
 import { fineOf, formationOf, gainOf, getPaperSurface, grainOf, getPaperType, paleFibresOf, paleness, sheetTransmittance, specksOf, thinPaperSeeThrough, toothOf, whiteness } from '../model/papers';
 import { framingOf, pictureRect } from '../model/cardFraming';
@@ -356,6 +356,12 @@ export function renderRect(project: Project): [number, number, number, number] {
 function captureSeed(project: Project, c: CaptureSettings): number {
   return c.seed > 0 ? c.seed : Math.floor(hash01(project.id, 'grain') * 65535);
 }
+
+/**
+ * What PieceCache is asked for with a piece: the empty border of its shadow coverage, wide enough for the penumbra of a piece ~40 mm
+ * above what it shades, and over how many texels its paper bends (as in 3D paper).
+ */
+const coverage = (p: BuiltPiece, pxPerMm: number, buildScale: number): [covPad: number, bend: number] => [Math.min(320, Math.ceil(12 * pxPerMm)), (2.4 + 4 * p.paper.stiffness) * pxPerMm * buildScale];
 
 export class Renderer {
   private craftPass: CraftPass | null = null;
@@ -2252,6 +2258,11 @@ export class Renderer {
     }
   }
 
+  /** Puts a piece that is not on the card yet on the graphics card, a texture at a time (Engine.readyAhead). */
+  *piecesAhead(built: BuiltLayer, pxPerMm: number): Generator<void, void> {
+    for (const p of built.pieces) yield* this.cache.ahead(p, ...coverage(p, pxPerMm, built.buildScale));
+  }
+
   /** Free textures of piece versions not in `keep`. */
   gc(keep: Set<string>): void {
     this.cache.gc(keep);
@@ -3507,8 +3518,7 @@ export class Renderer {
     this.stats.pieceDraws++;
     const { project, style } = ctx;
     const pxPerMm = ctx.pxPerMm;
-    // shadow coverage border: wide enough for the penumbra of a piece ~40 mm above what it shades
-    const tex = this.cache.get(piece, Math.min(320, Math.ceil(12 * pxPerMm)), (2.4 + 4 * piece.paper.stiffness) * pxPerMm * (rl.built?.buildScale ?? 1)); // (bend: as in 3D paper)
+    const tex = this.cache.get(piece, ...coverage(piece, pxPerMm, rl.built?.buildScale ?? 1));
     const m = mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y));
     const gpu: PieceGpu = { albedo: tex.albedo, fields: tex.fields, glue: tex.glue, matrix: m, width: piece.width, height: piece.height };
     const look = piece.look;
