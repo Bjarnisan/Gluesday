@@ -165,11 +165,11 @@ describe('the progress bar', () => {
       vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
       let t = 0;
       const clock = stepClock(LOOKING, 'subject', () => t, (k) => LOOKING_NO_CARD[k]);
-      const took = { photo: 0.1, subject: 5, close: 0.8, parts: 52 }; // (measured there, 28 Dec)
+      const took = { photo: 0.1, subject: 5, close: 0.8, parts: 25 }; // (measured there, 28 Dec)
       for (const k of ['photo', 'subject', 'close'] as const) { clock.next(k); t += took[k]; }
       const s = clock.next('parts');
-      // (it crept from 91 to 98 % for 38 s)
-      for (let at = 5; at <= 50; at += 5) expect(within(s, at) - within(s, at - 5)).toBeGreaterThan(0.02);
+      // (it crept from 91 to 98 % for 38 s, when that step took 52)
+      for (let at = 5; at <= 25; at += 5) expect(within(s, at) - within(s, at - 5)).toBeGreaterThan(0.02);
     });
     it('without a storage, or with nonsense in it, it goes by the usual times', () => {
       for (const getItem of [() => { throw new Error('blocked'); }, () => 'null', () => '{"parts":"7","subject":-3}', () => '{']) {

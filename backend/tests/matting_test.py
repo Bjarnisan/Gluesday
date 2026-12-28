@@ -67,6 +67,13 @@ check("deformable convolution in bands: same numbers",
 # with autograd on (the caller's mode reaches the pieces) and a piece within a piece
 y = convs[0](x.clone().requires_grad_())
 check("autograd follows the pieces", y.requires_grad)
+big = torch.nn.Linear(64, 512)
+matting._all_cores(big)
+rows = torch.randn(4, 2000, 64)
+with torch.no_grad():
+    whole, cut = big._ccc_forward(rows), big(rows)
+check("a big linear layer, cut: the same numbers to the bit", torch.equal(whole, cut))
+check("and with autograd on it is done whole, and has its gradient", big(rows).requires_grad)
 check("a piece within a piece is done in place", matting._side_by_side([lambda: matting._side_by_side([lambda: 1, lambda: 2])]) == [[1, 2]])
 
 print("all passed" if not failed else f"{failed} FAILED")

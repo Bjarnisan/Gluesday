@@ -135,5 +135,120 @@ try:
 finally:
     parts.manager.step_aside, parts._decode = was_aside, was_all
 
+# Grounding DINO's two word lists: the picture part once; the depth beside them on a computer without a graphics card
+import contextlib  # noqa: E402
+import time  # noqa: E402
+
+
+class Backbone(torch.nn.Module):
+    def __init__(self) -> None:
+        super().__init__()
+        self.calls = 0
+
+    def forward(self, pixel_values, pixel_mask):
+        self.calls += 1
+        time.sleep(0.05)
+        return [(pixel_values * 2, pixel_mask)], [pixel_values + 1]
+
+
+class Inputs(dict):
+    def to(self, dev):
+        return self
+
+    @property
+    def input_ids(self):
+        return self["input_ids"]
+
+
+class Dino(torch.nn.Module):
+    """Grounding DINO's shape: the picture part, then the words; a box per word, its score from the picture."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.model = torch.nn.Module()
+        self.model.backbone = Backbone()
+        self.broken = None
+
+    def forward(self, pixel_values, pixel_mask, input_ids, words):
+        if words == self.broken:
+            raise ValueError("this list cannot be read")
+        features, places = self.model.backbone(pixel_values, pixel_mask)
+        places.append(torch.zeros(1))  # (as the model does: a level more on the list it gets)
+        return {"words": words, "level": float(features[0][0].mean()), "places": len(places)}
+
+
+class Processor:
+    def __call__(self, images, text, return_tensors):
+        px = torch.from_numpy(np.asarray(images, np.float32)).permute(2, 0, 1)[None] / 255
+        return Inputs(pixel_values=px, pixel_mask=torch.ones(1, *px.shape[-2:], dtype=torch.long), input_ids=torch.zeros(1, 3), words=text)
+
+    def post_process_grounded_object_detection(self, out, input_ids, threshold, text_threshold, target_sizes):
+        first = out["words"].split(".")[0]
+        x = 5.0 if first == "person" else 40.0
+        return [{"boxes": torch.tensor([[x, 4.0, x + 10, 20.0]]), "scores": torch.tensor([out["level"] / out["places"]]), "text_labels": [first]}]
+
+
+dino = type("G", (), {})()
+dino.model, dino.processor = Dino(), Processor()
+photo = type("E", (), {"width": 80, "height": 40, "small_scale": 1.0, "small": Image.new("RGB", (80, 40), (200, 120, 40))})()
+was_gd, was_dl, was_use, was_beside = segment.gdino, hub.is_downloaded, parts.manager.use, parts._beside
+try:
+    segment.gdino = dino
+    hub.is_downloaded = lambda name: True
+    parts.manager.use = lambda m, work_gb=0.0: contextlib.nullcontext(False)
+    one = parts._named(photo)
+    bb = dino.model.model.backbone
+    check("the picture part is worked out once for both lists", bb.calls == 1, f"{bb.calls} times")
+    check("each list gets lists of its own, and both its box", [w for _, _, w in one] == ["person", "hat"] and len({round(s, 6) for _, s, _ in one}) == 1, str(one))
+    check("and the model has its picture part back, nothing of the photo kept", "forward" not in bb.__dict__)
+    two = parts._named(photo)
+    check("the next photo: the picture part worked out again, the same answer", bb.calls == 2 and two == one, f"{bb.calls} times")
+
+    dino.model.broken = parts.THINGS
+    try:
+        parts._named(photo)
+        check("an error in the second list comes out as that error", False)
+    except ValueError:
+        check("an error in the second list comes out as that error", True)
+    check("and the picture part is given back then too", "forward" not in bb.__dict__)
+    dino.model.broken = None
+
+    # the depth beside the words: only after the points, and never left running
+    order, was_dec, was_named, was_pic = [], parts._decode, parts._named, depth.picture
+
+    def decode(e, points=None, boxes=None):
+        time.sleep(0.1)
+        order.append("points")
+        return torch.zeros(len(points), 3, 8, 8), torch.zeros(len(points), 3)
+
+    def named(e):
+        order.append("words")
+        raise RuntimeError("the words failed")
+
+    def picture(img, w, h):
+        order.append("depth")
+        time.sleep(0.3)
+        order.append("depth done")
+        return None
+
+    parts._decode, parts._named, depth.picture, parts._beside = decode, named, picture, lambda: True
+    try:
+        parts.find(photo)
+        check("an error in the words step comes out", False)
+    except RuntimeError:
+        check("the depth starts after the points and has finished when the call ends, also after an error",
+              order[0] == "points" and "depth done" in order and order.index("depth") > 0, str(order))
+    finally:
+        parts._decode, parts._named, depth.picture = was_dec, was_named, was_pic
+finally:
+    segment.gdino, hub.is_downloaded, parts.manager.use, parts._beside = was_gd, was_dl, was_use, was_beside
+was_cores = os.environ.get("CCC_MATTING_CORES")
+os.environ["CCC_MATTING_CORES"] = "one"
+check("CCC_MATTING_CORES=one: the depth after the words again", not parts._beside())
+if was_cores is None:
+    del os.environ["CCC_MATTING_CORES"]
+else:
+    os.environ["CCC_MATTING_CORES"] = was_cores
+
 print(f"{bad} wrong" if bad else "all right")
 sys.exit(1 if bad else 0)
