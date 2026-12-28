@@ -22,9 +22,10 @@ ctx.onmessage = async (e: MessageEvent<{ id: number; job: FindJob }>) => {
   try {
     const k = Math.min(1, LOOK_LONG / Math.max(job.part.w, job.part.h));
     const w = Math.max(1, Math.round(job.part.w * k)), h = Math.max(1, Math.round(job.part.h * k));
-    const spots = findSpots(await draw(job.photo, job, w, h), w, h);
+    const rgba = await draw(job.photo, job, w, h);
+    const spots = findSpots(rgba, w, h);
     const mask = job.mask ? await draw(job.mask, job, w, h) : null;
-    ctx.postMessage({ id, found: foundFrom(spots, job.part, w, h, mask) });
+    ctx.postMessage({ id, found: foundFrom(spots, job.part, w, h, mask, rgba) });
   } catch (err) {
     ctx.postMessage({ id, error: String(err) });
   }

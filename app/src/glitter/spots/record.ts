@@ -6,6 +6,8 @@
 import { framingOf, pictureRect } from '../../model/cardFraming';
 import type { CropRect, GlueStroke, ID, Project, Transform, Vec2 } from '../../model/types';
 
+import type { Patch } from './patch';
+
 export interface SpotMark {
   /** Middle and radius, in the photo's own pixels. */
   x: number;
@@ -15,6 +17,8 @@ export interface SpotMark {
   /** A bright thing with a shape (a flame): half its width and height, photo pixels. */
   sx?: number;
   sy?: number;
+  /** How the light lies inside it (patch.ts): the outline a skilled hand follows. */
+  p?: Patch;
 }
 
 export interface GlueSpots {
@@ -42,6 +46,10 @@ export function readSpots(raw: unknown): GlueSpots | null {
   if (!o || typeof o !== 'object' || o.v !== 1 || typeof o.of !== 'string' || !Array.isArray(o.list)) return null;
   const list = o.list.filter((s): s is SpotMark => !!s && fin(s.x) && fin(s.y) && fin(s.r) && s.r > 0 && typeof s.ink === 'string').slice(0, 200);
   if (!list.length) return null;
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i].p;
+    if (p && !(fin(p.x) && fin(p.y) && fin(p.s) && p.s > 0 && fin(p.w) && fin(p.h) && p.w > 0 && p.h > 0 && p.w * p.h <= 10000 && typeof p.d === 'string')) list[i] = { ...list[i], p: undefined };
+  }
   return { v: 1, of: o.of, list, strong: fin(o.strong) ? Math.min(list.length, Math.max(1, Math.round(o.strong))) : list.length, many: unit(o.many), much: unit(o.much) };
 }
 

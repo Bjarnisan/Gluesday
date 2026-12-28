@@ -12634,3 +12634,14 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
 - The photo dropped plain film beside milky patches (Daycare, Kindergarten); strips laid before are whole now too.
 - Test: `raytrace/shape/__tests__/clearRim.test.ts`.
+
+**GLU-NEW-1 - One press puts glitter on the bright spots of a photo** - *Met* - user
+
+- "Glitter on bright spots" on a photo piece and on the picture printed on the card: a dab of white glue on each spot and glitter in the nearest colour, one glue and one glitter layer above the photo, one undo; pressed again it takes their place. With the made glitter selected: "How many spots", "How much glitter", Remove.
+- Spots are small bright things that stand out (lamps, flames, fairy lights, stars, glints, a gold star); a wall, a shirt, a page or a snow field is none; small glints on skin are left alone; holographic glitter is never picked.
+- The dabs move, turn, hide and are deleted with the photo. Daycare: large and beside the spot; God-like: on it.
+- Test: `glitter/__tests__/spots.test.ts`.
+
+**GLU-NEW-2 - Fainter lights of the same kind are taken too** - *Partial* - user
+
+- In an evening picture, where three or more sure spots are alike, a fainter one like them gets glitter as well. Dim lights inside a lit tree are still mostly missed.

@@ -20,6 +20,8 @@ export interface Spot {
   score: number;
   /** A flame or a star: how far it reaches along x and y (standard deviation); absent = round. */
   shape?: [number, number];
+  /** A gold thing (its outline is found by colour, not by light). */
+  gold?: true;
 }
 
 export const MAX_SPOTS = 60;
@@ -204,7 +206,7 @@ export function findSpots(rgba: Uint8Array | Uint8ClampedArray, w: number, h: nu
     // a large or long pale thing without a glow is cloth or paper (a collar, a cuff), not a light
     if (!p.kind && colour.chroma < 0.09 && p.r > long * 0.0048 && Math.max(p.sx, p.sy) > 1.35 * Math.min(p.sx, p.sy) && !halo(v, w, h, p)) continue;
     sure.push({ c: p, ink: p.kind === 'gold' ? 'gold' : colour.ink });
-    spots.push({ x: p.x, y: p.y, r: p.r, ink: p.kind === 'gold' ? 'gold' : colour.ink, score: p.score * (p.kind ? 1 : 1 + colour.chroma), shape: p.kind ? [p.sx, p.sy] : undefined });
+    spots.push({ x: p.x, y: p.y, r: p.r, ink: p.kind === 'gold' ? 'gold' : colour.ink, score: p.score * (p.kind ? 1 : 1 + colour.chroma), shape: p.kind ? [p.sx, p.sy] : undefined, ...(p.kind === 'gold' ? { gold: true as const } : {}) });
     if (spots.length >= MAX_SPOTS * 2) break;
   }
   // (in an evening or night picture: by day a light has no string of fainter ones round it)

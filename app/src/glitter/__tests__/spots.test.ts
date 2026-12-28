@@ -16,6 +16,7 @@ import { findSpots } from '../spots/detect';
 import { nearestInk, oklab, lin } from '../spots/colour';
 import { glitterBrightSpots, setSpotSliders, setSpotsEnv } from '../spots/make';
 import { foundFrom } from '../spots/pick';
+import { decodeLevels, encodeLevels, patchOf } from '../spots/patch';
 import { dabInks, dabStrokes, readSpots, spotCount, type GlueSpots } from '../spots/record';
 import { GLITTER_TEXT } from '../text';
 
@@ -150,7 +151,8 @@ describe('the button', () => {
     expect(glue()[0].strokes).toHaveLength(3);
     expect([...glitter()[0].inks].sort()).toEqual(['gold', 'red']);
     expect(glitter()[0].stats.held).toBeGreaterThan(100);
-    expect(glitter()[0].stats.stray).toBe(0);
+    // (Weekend crafter, the default: a stray grain here and there)
+    expect(glitter()[0].stats.stray).toBeLessThan(glitter()[0].stats.held / 5);
     expect(st().selection).toEqual([glitter()[0].id]);
     st().undo();
     expect(st().project.layers.map((l) => l.kind)).toEqual(['image']);
@@ -218,6 +220,31 @@ describe('the button', () => {
     expect(st().project.layers.map((l) => l.kind)).toEqual(['glue', 'glitter']);
     st().updateProject((d) => void (d.background.imageAssetId = null));
     expect(st().project.layers).toHaveLength(0);
+  });
+
+  it('the skill moves it: spilled at Daycare, ultrafine with nothing astray at God-like, one undo step with the skill', async () => {
+    const skill = (v: number) => st().updateProject((d) => void (d.pieceDefaults = { ...(d.pieceDefaults ?? {}), skill: v }), { label: 'skill' });
+    skill(0);
+    await glitterBrightSpots(photo().id);
+    expect(glitter()[0].stats.stray).toBeGreaterThan(0);
+    expect(glitter()[0].inks.every((k) => k.endsWith(':chunky'))).toBe(true);
+    const steps = st().past.length;
+    skill(1);
+    await vi.waitFor(() => expect(glue()[0].laid?.skill).toBe(1));
+    expect(glitter()[0].inks.every((k) => k.endsWith(':ultrafine'))).toBe(true);
+    expect(glitter()[0].stats.stray).toBe(0);
+    expect(glitter()[0].stats.held).toBeGreaterThan(100);
+    expect(st().past).toHaveLength(steps + 1);
+  });
+
+  it('the outline of a light is read from the picture and followed', () => {
+    const rgba = picture([10, 12, 20], [[150, 100, 6, [255, 240, 200]]]);
+    const p = patchOf(rgba, W, H, { x: 150, y: 100, r: 6, ink: 'gold' }, false);
+    const levels = decodeLevels(p.d, p.w * p.h);
+    const lit = levels.reduce((n, l) => n + (l >= 2 ? 1 : 0), 0);
+    expect(lit).toBeGreaterThan(90);
+    expect(lit).toBeLessThan(140);
+    expect(encodeLevels(levels)).toBe(p.d);
   });
 
   it('Remove takes the made glue with the glitter', async () => {
