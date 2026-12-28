@@ -213,6 +213,11 @@ async function launch(dir) {
   return chromium.launchPersistentContext(dir, { channel: 'msedge', headless: true, viewport: SIZE, args });
 }
 
+/** What the browser holds of our drawing programs on disk, KB: from the cache's own index (its files grow by megabytes, whatever is in them). */
+function onDisk(dir) {
+  try { return Math.round(Number(readFileSync(path.join(dir, 'Default/GPUCache/index')).readBigInt64LE(48)) / 1024); } catch { return 0; }
+}
+
 async function seed(dir, card) {
   const ctx = await launch(dir);
   const page = ctx.pages()[0] ?? (await ctx.newPage());
@@ -222,6 +227,7 @@ async function seed(dir, card) {
 }
 
 async function start(dir, kind, card, measure, film) {
+  const diskBefore = onDisk(dir);
   const ctx = await launch(dir);
   const page = ctx.pages()[0] ?? (await ctx.newPage());
   page.setDefaultTimeout(180000);
@@ -264,7 +270,7 @@ async function start(dir, kind, card, measure, film) {
   await page.goto('about:blank').catch(() => {});
   await sleep(200);
   await ctx.close();
-  return { ...r, why };
+  return { ...r, why, disk: [diskBefore, onDisk(dir)] };
 }
 
 /** The first things a hand does. Times from the press. */
@@ -343,6 +349,7 @@ else {
       console.log(`${`${kind} ${how}`.padEnd(18)}${COLS.map((c) => String(mid[c] ?? '-').padStart(8)).join('')}`);
       const r = rows.at(-1);
       console.log(`    stops: ${r.stops.filter((s) => s[1] >= 50).map(([s, d]) => `${d} at ${s}`).join(', ') || 'none'}`);
+      console.log(`    drawing programs on disk: ${r.disk[0]} KB before, ${r.disk[1]} KB after (the browser is ended between starts)`);
       if (has('shaders')) r.log.forEach((l) => console.log(`    ${l}`));
       if (r.errors.length) console.log(`    page errors: ${r.errors.join(' | ')}`);
       for (const w of r.why ?? []) console.log(`    ${w.ms} ms at ${w.at}\n      in: ${w.whole.join('\n          ')}\n      self: ${w.self.join('\n          ')}`);

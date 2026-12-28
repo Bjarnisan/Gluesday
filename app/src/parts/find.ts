@@ -19,8 +19,8 @@ export const LOOKING: Record<'photo' | 'subject' | 'close' | 'parts', Step> = {
   close: { from: 0.3, to: 0.45, seconds: 1, text: 'Looking closely' },
   parts: { from: 0.45, to: 0.98, seconds: 7, text: 'Looking for things to cut out' },
 };
-/** The same where the helper has no graphics card to work with (the owner's Snapdragon, 27 Dec): the last step is most of it. */
-export const LOOKING_NO_CARD: Record<keyof typeof LOOKING, number> = { photo: 0.3, subject: 5, close: 1, parts: 48 };
+/** The same where the helper has no graphics card to work with (the owner's Snapdragon, 28 Dec): the last step is most of it. */
+export const LOOKING_NO_CARD: Record<keyof typeof LOOKING, number> = { photo: 0.3, subject: 5, close: 1, parts: 22 };
 const usual = (k: keyof typeof LOOKING): number => (getAiStatus().health?.device === 'cpu' ? LOOKING_NO_CARD[k] : LOOKING[k].seconds);
 
 /** A part of the photo that can be cut out. */
