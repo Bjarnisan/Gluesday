@@ -1,6 +1,6 @@
 # What everyday actions cost a person (28 Dec 2026)
 
-**Since then:** rows 2, 3, 5, 6 and 11 are done (NFR-185, NFR-186), and shadows and worn corners are made beside the page (NFR-187). The table below is from before. To measure again:
+**Since then:** rows 2, 3, 5, 6 and 11 are done (NFR-185, NFR-186), and shadows and worn corners are made beside the page (NFR-188). The table below is from before. To measure again:
 `node tests/perf/stock.mjs --base <test build> --card ordinary|crowded|threads --cpu 1|4 --only "pick another|photo: drop"` (in `app`).
 Its columns are named differently: `seen` is from the press to the next picture as the browser itself reports it, `piece` until
 a new piece is on the card. The numbers of the table and of the script are not to be compared with each other.
@@ -20,7 +20,7 @@ Middle / worst of five, before and now, builds in turn, on a computer with other
 |  | panel | 162 / 344, now 295 / 803 | 161 / 211, now 208 / 493 | 525 / 1084, now 814 / 1154 | 793 / 1172, now 1171 / 4531 |
 |  | stop | 106 / 313, now 89 / 280 | 84 / 321, now 54 / 246 | 293 / 511, now 267 / 400 | 448 / 536, now 370 / 2111 |
 
-Shadows and worn corners beside the page (NFR-187), middle / worst of three, before and now, longest stop unless said otherwise:
+Shadows and worn corners beside the page (NFR-188), middle / worst of three, before and now, longest stop unless said otherwise:
 | Doing | PC, ordinary | PC, crowded | slowed, ordinary | slowed, crowded |
 |---|---|---|---|---|
 | A word typed | 60 / 79, now 0 / 0 | 66 / 76, now 0 / 87 | 244 / 265, now 91 / 123 | 260 / 284, now 134 / 138 |

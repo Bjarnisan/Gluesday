@@ -96,6 +96,7 @@ torch = imageutil = segment = vram = manager = None
 _ai_lock = threading.Lock()
 
 from ai import hub  # noqa: E402  (imports nothing heavy by itself)
+from ai import npu_words  # noqa: E402  (nor this: off unless a file on this computer switches it on)
 
 
 def _load_ai() -> None:
@@ -247,15 +248,33 @@ def _models_on_disk() -> dict:
     # (making pictures needs CUDA, as in generate.available)
     makes = hub.cuda_likely()
     fast, quality = makes and there("sdxl_lightning") and there("sdxl_base"), makes and there("flux2_klein")
+    npu = not (fast or quality) and npu_words.available()
     return {
         "segment": {**soon, "available": there("sam2", "sam2_tiny"), "name": "SAM 2.1", "text": text,
                     "text_backend": "sam3" if there("sam3") else "gdino" if text else "none"},
         "matting": {**soon, "available": there("birefnet", "birefnet_lite"), "name": "BiRefNet"},
         "redraw": {"available": quality, "name": MODELS["flux2_klein"].repo, "note": soon["note"]},
-        "generate": {**soon, "available": fast or quality, "warming": False, "loading": False, "busy": False, "queued": 0, "name": "",
-                     "qualities": {q: {"available": av, "loaded": False, "loading": False, "name": q, "error": None}
-                                   for q, av in (("fast", fast), ("quality", quality))}},
+        "generate": {**soon, **_npu_status()} if npu else {
+            **soon, "available": fast or quality, "warming": False, "loading": False, "busy": False, "queued": 0, "name": "",
+            "qualities": {q: {"available": av, "loaded": False, "loading": False, "name": q, "error": None}
+                          for q, av in (("fast", fast), ("quality", quality))}},
     }
+
+
+def _npu_status() -> dict:
+    """Pictures from words by the small model on the NPU (switched on for this computer only, see ai/npu_words.py)."""
+    busy = AI_LOADED and _gen_busy()
+    return {"available": True, "loaded": npu_words.npu.loaded, "loading": False, "warming": False, "busy": busy,
+            "queued": 0, "name": npu_words.TITLE, "note": npu_words.SMALL, "small": npu_words.SMALL, "error": None,
+            "qualities": {"fast": {"available": True, "loaded": npu_words.npu.loaded, "loading": False,
+                                   "name": npu_words.TITLE, "error": None},
+                          "quality": {"available": False, "loaded": False, "loading": False, "name": "", "error": None}}}
+
+
+def _gen_busy() -> bool:
+    from ai import generate as gen
+
+    return gen.busy()
 
 
 def _health_models() -> dict:
@@ -285,6 +304,8 @@ def _health_models() -> dict:
     seg_note_parts.append("Click/box prompts by SAM 2.1; embeddings cached per image_id (LRU %d)." % segment.CACHE_SIZE)
 
     fast_av, q_av = gen.available("fast"), gen.available("quality")
+    # without them, and only when switched on for this computer: the small model on the NPU (ai/npu_words.py)
+    npu_av = not (fast_av or q_av) and npu_words.available()
     gen_note = (
         "fast = SDXL-Lightning 4-step (~1.5-2 s per 1024px image once loaded); quality = FLUX.2 [klein] 4B "
         "(4 steps, ~4.5 s per image, much better prompt following). The first request of a mode loads it "
@@ -327,7 +348,7 @@ def _health_models() -> dict:
         },
         "redraw": {"available": q_av, "name": gen.quality.title,
                    "note": "Draws a finished photo once more, so that it looks more like a photograph."},
-        "generate": {
+        "generate": _npu_status() if npu_av else {
             "available": fast_av or q_av,
             "loaded": gen.fast.loaded or gen.quality.loaded,
             "loading": gen.fast.loading or gen.quality.loading,
@@ -436,6 +457,31 @@ def segment_run(req: SegmentReq):
         except KeyError:
             raise HTTPException(404, "unknown image_id (evicted from cache?) - POST /api/segment/prepare again")
         res["masks"] = [imageutil.png_b64(m) for m in res["masks"]]
+        return res
+    except Exception as ex:  # noqa: BLE001
+        _fail(ex)
+
+
+class AlikeReq(BaseModel):
+    image_id: str
+    point: list[float]
+    only: bool = False  # the clicked thing alone
+
+
+@app.post("/api/segment/alike", dependencies=[Depends(_need_ai)])
+def segment_alike(req: AlikeReq):
+    """The thing under one click and all the things like it (glitter what I point at)."""
+    from ai import alike
+
+    try:
+        if len(req.point) != 2:
+            raise ValueError("point must be [x, y]")
+        if segment.wait_refined(req.image_id, 60.0) is None or (e := segment.cache.get(req.image_id)) is None:
+            raise HTTPException(404, "unknown image_id (evicted from cache?) - POST /api/segment/prepare again")
+        with vram.interactive():
+            res = alike.find(e, req.point, req.only)
+        for t in res["things"]:
+            t["mask"] = imageutil.png_b64(t["mask"])
         return res
     except Exception as ex:  # noqa: BLE001
         _fail(ex)

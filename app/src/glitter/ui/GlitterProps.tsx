@@ -35,9 +35,11 @@ function SpotsProps(props: { layer: GlitterLayer; spots: GlueSpots }) {
   const T = GLITTER_TEXT;
   return (
     <Section title={T.props.title} id="glitter-layer" level="simple" className="pp-glitter" chip="none">
-      <Setting level="simple">
+      {spots.list.length > 0 && (
+        <Setting level="simple">
         <Slider label={T.spots.many} fx="count" value={many} min={0} max={1} step={0.05} defaultValue={0.5} format={() => String(spotCount({ ...spots, many }))} hint={T.spots.manyHint} onChange={(v) => move({ many: v })} />
       </Setting>
+      )}
       <Setting level="simple">
         <Slider label={T.spots.much} fx="size" value={much} min={0} max={1} step={0.05} defaultValue={0.5} format={(v) => `${Math.round(v * 100)}%`} hint={T.spots.muchHint} onChange={(v) => move({ much: v })} />
       </Setting>
