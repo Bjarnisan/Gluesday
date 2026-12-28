@@ -422,6 +422,8 @@ the relatives in the same round.
 6. Fix it, look from another angle and on another colour, then at the relatives.
 7. Show before and now, and what is still weak.
 
+- **Finding things in a photo: draw a ring round every find and look, before judging what is made of them.** Half the lights of a tree were thrown out as skin (a warm lamp colours what is round it); the glitter pictures only looked a bit thin (28 Dec).
+
 ## 6. Check before showing
 
 - [ ] Real pictures were looked at, and the sheet with ours beside them was made. If there are none: said so.

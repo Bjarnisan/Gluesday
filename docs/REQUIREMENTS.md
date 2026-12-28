@@ -12637,11 +12637,17 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
 **GLU-NEW-1 - One press puts glitter on the bright spots of a photo** - *Met* - user
 
-- "Glitter on bright spots" on a photo piece and on the picture printed on the card: a dab of white glue on each spot and glitter in the nearest colour, one glue and one glitter layer above the photo, one undo; pressed again it takes their place. With the made glitter selected: "How many spots", "How much glitter", Remove.
-- Spots are small bright things that stand out (lamps, flames, fairy lights, stars, glints, a gold star); a wall, a shirt, a page or a snow field is none; small glints on skin are left alone; holographic glitter is never picked.
-- The dabs move, turn, hide and are deleted with the photo. Daycare: large and beside the spot; God-like: on it.
+- "Glitter on bright spots" on a photo piece and on the picture printed on the card: glitter in the nearest colour on each spot, one glue and one glitter layer above the photo, one undo; pressed again it takes their place. With the made glitter selected: "How many spots", "How much glitter", Remove.
+- Spots are small bright things that stand out (lamps, flames, fairy lights, stars, glints, a gold star); a wall, a shirt, a page or a snow field is none; small glints on skin are left alone; holographic glitter is never picked. No ring of glue shows.
+- The glitter moves, turns, hides and is deleted with the photo.
 - Test: `glitter/__tests__/spots.test.ts`.
 
-**GLU-NEW-2 - Fainter lights of the same kind are taken too** - *Partial* - user
+**GLU-NEW-2 - Lights of one kind are done together, in one colour** - *Partial* - user
 
-- In an evening picture, where three or more sure spots are alike, a fainter one like them gets glitter as well. Dim lights inside a lit tree are still mostly missed.
+- Lights of about one size close together get one glitter colour, and the number slider takes or leaves a kind as a whole. In an evening picture a fainter light like three or more sure ones is taken too. Very dim lights are still missed. Finding things with the AI models added nothing and is not used.
+- Test: `glitter/__tests__/spots.test.ts`.
+
+**GLU-NEW-3 - How fine the glitter is laid follows the skill** - *Partial* - user
+
+- Daycare: coarse and spilled, lights run together; Kindergarten: a rough dab per light; Weekend crafter: small dabs, a clumsy copy of a star; Master: follows the shape, fine; God-like: ultrafine, denser where the light is brighter. A large soft glow is only dusted at every level. Moving the skill lays it again, in the same undo step. At card size Master and God-like differ little.
+- Test: `glitter/__tests__/spots.test.ts`.
