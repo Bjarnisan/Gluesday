@@ -220,10 +220,10 @@ async function buildPiecesInWorkers(pool: PieceWorkerPool, sources: PieceSource[
   const wires = sources.map((s) => toWire(s, pool));
   const paperOf = (s: PieceSource) => getPaperType(s.look.paper.type);
 
-  /** Phase 1 of a two-phase piece; null when nothing is left after the cut. */
-  const cutJob = async (i: number): Promise<KeptCut | null> => {
+  /** Phase 1 of a two-phase piece; null when nothing is left after the cut. goOn: 'pre' will follow. */
+  const cutJob = async (i: number, goOn = false): Promise<KeptCut | null> => {
     const { wire, needs } = wires[i];
-    const t = pool.submit((id) => ({ type: 'cut', id, src: wire, pxPerMm: o.pxPerMm }), { needs, priority: prio });
+    const t = pool.submit((id) => ({ type: 'cut', id, src: wire, pxPerMm: o.pxPerMm, ...(goOn ? { goOn } : {}) }), { needs, priority: prio });
     const r = await run(t);
     if (r.reply.type !== 'cut') throw new Error('piece worker: unexpected reply');
     if (!r.reply.rings || !r.reply.rect) return null;
@@ -261,7 +261,7 @@ async function buildPiecesInWorkers(pool: PieceWorkerPool, sources: PieceSource[
    * picture over the rect ('fill'), then the albedo + version ('raster'). Same code, same bytes as the one-shot build.
    */
   const splitJob = async (i: number): Promise<BuiltPiece | null> => {
-    const k = await cutJob(i);
+    const k = await cutJob(i, true);
     if (!k) return null;
     const { wire, needs } = wires[i];
     const imageId = wire.fill.kind === 'image' ? wire.fill.imageId : -1;

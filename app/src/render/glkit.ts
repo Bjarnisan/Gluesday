@@ -22,6 +22,8 @@ interface PendingProgram {
   fs: string;
   /** Null while it is made in the second canvas first (programsAhead.ts). */
   made: { program: WebGLProgram; shaders: [WebGLShader, WebGLShader] } | null;
+  /** Compiled, and handed to the graphics process to be made ready (poll()). */
+  readying?: boolean;
   promise: Promise<Program>;
   resolve: (p: Program) => void;
   reject: (e: Error) => void;
@@ -206,16 +208,25 @@ export class GLKit {
     const ext = this.parallel();
     if (ext) {
       const end = performance.now() + ASK_MS;
+      let readied = false;
       for (const p of [...this.pending.values()]) {
         if (!p.made) continue;
-        if (gl.getProgramParameter(p.made.program, ext.COMPLETION_STATUS_KHR)) this.tryFinish(p);
+        const compiled = p.readying || gl.getProgramParameter(p.made.program, ext.COMPLETION_STATUS_KHR);
+        if (compiled && p.readying) this.tryFinish(p);
         else {
+          if (compiled) {
+            // whether it is linked is only known once the driver has it ready, up to 45 ms for a large one, and the page would stand
+            // still for the answer. This asks for the same without one; the next poll that may ask then has it at once
+            gl.validateProgram(p.made.program);
+            p.readying = readied = true;
+          }
           // (to the back: the next poll begins with those not asked now)
           this.pending.delete(p.name);
           this.pending.set(p.name, p);
         }
         if (performance.now() > end) break;
       }
+      if (KEEP_PROGRAMS && readied) this.mark();
     } else {
       const first = [...this.pending.values()].find((p) => p.made);
       if (first) this.tryFinish(first);
@@ -266,6 +277,8 @@ export class GLKit {
     this.pending.delete(p.name);
     const { program, shaders: [v, f] } = p.made!;
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      // (validateProgram wrote over what the linking said)
+      if (p.readying) gl.linkProgram(program);
       let msg = `link ${p.name}: ${gl.getProgramInfoLog(program)}`;
       for (const [s, src, kind] of [[v, p.vs, 'vs'], [f, p.fs, 'fs']] as const) {
         if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) msg = compileError(gl.getShaderInfoLog(s) ?? '', src, p.name, kind);

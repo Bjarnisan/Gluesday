@@ -50,6 +50,24 @@ describe('Engine warm-up', () => {
     expect(rafCalls).toBe(afterTimeout + 1);
   });
 
+  it('the card is whole on screen when nothing warms up, is being made or waits for its turn (the closed panes wait for that)', async () => {
+    const e = new Engine(), p = e as unknown as Priv & { heldBack: boolean; ownPending: Map<string, unknown> };
+    expect(e.wholeOnScreen()).toBe(true);
+    const d = deferred();
+    p.startWarmUp({ warmUp: () => d.promise });
+    expect(e.wholeOnScreen()).toBe(false);
+    d.resolve();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(e.wholeOnScreen()).toBe(true);
+    p.heldBack = true;
+    expect(e.wholeOnScreen()).toBe(false);
+    p.heldBack = false;
+    const building = vi.spyOn(e, 'getStatus').mockReturnValue({ warming: false, building: 1, lastBuildMs: 0 });
+    expect(e.wholeOnScreen()).toBe(false);
+    building.mockRestore();
+    expect(e.wholeOnScreen()).toBe(true);
+  });
+
   it('also re-renders when the late warm-up fails', async () => {
     const e = new Engine() as unknown as Priv;
     const d = deferred();

@@ -15,7 +15,7 @@ function fakeGl(opts: { parallel?: boolean; failLink?: string; busy?: boolean } 
   const done = new Set<object>();
   const progName = new Map<object, string>();
   const shaderSrc = new Map<object, string>();
-  let fenceSignaled = !opts.busy;
+  let fenceSignaled = !opts.busy, log = 'bad link';
   const gl = {
     VERTEX_SHADER: 1,
     FRAGMENT_SHADER: 2,
@@ -54,6 +54,11 @@ function fakeGl(opts: { parallel?: boolean; failLink?: string; busy?: boolean } 
     bindAttribLocation() {},
     linkProgram() {
       calls.push('link');
+      log = 'bad link';
+    },
+    validateProgram() {
+      calls.push('validate');
+      log = 'not valid';
     },
     getProgramParameter(p: object, pname: number) {
       if (pname === COMPLETION_STATUS_KHR) return done.has(p);
@@ -63,7 +68,7 @@ function fakeGl(opts: { parallel?: boolean; failLink?: string; busy?: boolean } 
       }
       return null;
     },
-    getProgramInfoLog: () => 'bad link',
+    getProgramInfoLog: () => log,
     getShaderParameter: () => true,
     getShaderInfoLog: () => '',
     deleteShader() {},
@@ -83,8 +88,8 @@ function fakeGl(opts: { parallel?: boolean; failLink?: string; busy?: boolean } 
     finishAll() {
       for (const p of progName.keys()) done.add(p);
     },
-    signalFence() {
-      fenceSignaled = true;
+    signalFence(on = true) {
+      fenceSignaled = on;
     },
   };
 }
@@ -133,7 +138,7 @@ describe('GLKit', () => {
     expect(f.calls).not.toContain('LINK_STATUS');
     expect(kit.pendingCount).toBe(1);
     f.finishAll();
-    await vi.advanceTimersByTimeAsync(20);
+    await vi.advanceTimersByTimeAsync(40);
     const prog = await p;
     expect(prog.name).toBe('a');
     expect(kit.isReady('a', 'vsA', 'fsA')).toBe(true);
@@ -162,7 +167,7 @@ describe('GLKit', () => {
     const p = kit.programAsync('bad', 'vsBad', 'fsBad');
     const ok = kit.programAsync('ok', 'vsOk', 'fsOk');
     f.finishAll();
-    await vi.advanceTimersByTimeAsync(20);
+    await vi.advanceTimersByTimeAsync(40);
     await expect(p).rejects.toThrow(/link bad: bad link/);
     await expect(ok).resolves.toBeTruthy();
     expect(kit.isReady('bad')).toBe(false);
@@ -187,7 +192,7 @@ describe('GLKit', () => {
     const neu = kit.programAsync('a', 'vsA', 'fsA2');
     await expect(old).rejects.toThrow(/replaced/);
     f.finishAll();
-    await vi.advanceTimersByTimeAsync(20);
+    await vi.advanceTimersByTimeAsync(40);
     expect((await neu).fs).toBe('fsA2');
   });
 
@@ -204,6 +209,24 @@ describe('GLKit', () => {
     expect((await a).name).toBe('a');
   });
 
+  it('a compiled program is made ready by the graphics process before the page asks whether it is linked', async () => {
+    const f = fakeGl();
+    const kit = new GLKit(f.gl);
+    const a = kit.programAsync('a', 'vsA', 'fsA');
+    f.finishAll();
+    await vi.advanceTimersByTimeAsync(17);
+    expect(f.calls).toContain('validate');
+    // that work is not done yet: the question would wait for it, and the page with it
+    f.signalFence(false);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(f.calls).not.toContain('LINK_STATUS');
+    f.signalFence();
+    await vi.advanceTimersByTimeAsync(20);
+    expect((await a).name).toBe('a');
+    expect(f.calls.filter((c) => c === 'validate')).toHaveLength(1);
+    expect(f.calls.filter((c) => c === 'link')).toHaveLength(1);
+  });
+
   it('gpuIdle resolves when the fence signals (polled, not blocking)', async () => {
     const f = fakeGl({ busy: true });
     const kit = new GLKit(f.gl);
@@ -212,7 +235,7 @@ describe('GLKit', () => {
     await vi.advanceTimersByTimeAsync(100);
     expect(resolved).toBe(false);
     f.signalFence();
-    await vi.advanceTimersByTimeAsync(20);
+    await vi.advanceTimersByTimeAsync(40);
     expect(resolved).toBe(true);
   });
 
@@ -222,10 +245,10 @@ describe('GLKit', () => {
     (f.gl as unknown as { isContextLost: () => boolean }).isContextLost = () => lost;
     const kit = new GLKit(f.gl);
     const a = kit.programAsync('a', 'vsA', 'fsA');
-    await vi.advanceTimersByTimeAsync(20);
+    await vi.advanceTimersByTimeAsync(40);
     expect(kit.pendingCount).toBe(1);
     lost = true;
-    await vi.advanceTimersByTimeAsync(20);
+    await vi.advanceTimersByTimeAsync(40);
     await expect(a).rejects.toThrow(/context lost/);
     expect(kit.pendingCount).toBe(0);
   });

@@ -158,7 +158,7 @@ export function RightPanel() {
       }
       schedule();
     };
-    // not during the start itself: five panes with a layout each took 0.3 s of its first second (a pane opened before that is made at the click)
+    // not before the whole card is seen: five panes with a layout each took 0.3 s of the first second (a pane opened before that is made at the click)
     let begun = false;
     const begin = () => {
       if (begun) return;
@@ -167,7 +167,7 @@ export function RightPanel() {
       window.clearTimeout(first);
       schedule();
     };
-    const stopListening = engine.onFrame(() => void (!engine.getStatus().warming && begin()));
+    const stopListening = engine.onFrame(() => void (engine.wholeOnScreen() && begin()));
     const first = window.setTimeout(begin, WARM_AT_LAST_MS);
     return () => {
       begun = true;

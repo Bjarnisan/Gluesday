@@ -2,15 +2,16 @@
  * Piece jobs: wire protocol helpers, worker path == main-thread path (bit-identical), cancellation
  * and fallback. Workers are simulated in-process (fakeWorker.ts) running the real handler.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { cutPiece } from '../../cut';
 import { drawFillBase, rasterizeFields, rasterizeFinish, rasterizePiece } from '../rasterize';
 import { BuildCancelledError, buildPieces, buildPiecesOnMain, mainGroupRings, type BuildPiecesStats } from '../pieceJobs';
 import { PieceWorkerPool } from '../worker/pool';
-import { groupRingsFor, packRings, pieceToWire, pieceTransfer, translateRings, unpackRings, wireToPiece, type ToWorker } from '../worker/protocol';
+import { groupRingsFor, packRings, pieceToWire, pieceTransfer, translateRings, unpackRings, wireToPiece, type FromWorker, type ToWorker, type WireSource } from '../worker/protocol';
 import type { BuiltPiece, PieceSource, Ring } from '../types';
 import { circleRing, lookFor, maskFromRings, MM, source, starRing, treeRing } from '../../cut/__tests__/fixtures';
-import { InProcessWorker, settle } from './fakeWorker';
+import { InProcessWorker, ScriptedWorker, settle } from './fakeWorker';
+import { createPieceHandler } from '../worker/handler';
 
 function sources(glue: 'pva' | 'tape-corners'): PieceSource[] {
   const look = lookFor('scissors', 0.5);
@@ -99,6 +100,50 @@ describe('split raster (fields first, picture drawn elsewhere, then finish)', ()
       expect(sig(rasterizeFinish(st, base))).toEqual(sig(one));
       expect(sig(rasterizeFinish(rasterizeFields(src, cut, pxPerMm)))).toEqual(sig(one));
     }
+  });
+});
+
+describe('the worker goes on from the cut to the fields by itself', () => {
+  const { fill: _fill, ...rest } = sources('pva')[0], wire = { ...rest, fill: { kind: 'color', color: '#c1121f' } } as WireSource;
+  /** What one worker answers to these messages. */
+  async function answers(...ms: ToWorker[]): Promise<FromWorker[]> {
+    const out: FromWorker[] = [], handle = createPieceHandler((m) => void out.push(structuredClone(m)));
+    ms.forEach(handle);
+    await settle();
+    return out;
+  }
+  const pieceOf = (a: FromWorker[]) => { const m = a.at(-1)!; if (m.type !== 'piece') throw new Error(m.type); const { albedo, fields, glue, ...r } = m.piece!; return { ...r, albedo: bytes(albedo), fields: bytes(fields), glue: bytes(glue) }; };
+
+  it('gives the same bytes as fields that are asked for, with and without that question', async () => {
+    const pre = { type: 'pre', id: 2, cutId: 1 } as const, raster = { type: 'raster', id: 3, cutId: 1 } as const;
+    const asked = await answers({ type: 'cut', id: 1, src: wire, pxPerMm }, pre, raster);
+    const ahead = await answers({ type: 'cut', id: 1, src: wire, pxPerMm, goOn: true }, pre, raster);
+    expect(ahead.map((m) => m.type)).toEqual(['cut', 'pre', 'piece']);
+    expect(pieceOf(ahead)).toEqual(pieceOf(asked));
+    expect(pieceOf(await answers({ type: 'cut', id: 1, src: wire, pxPerMm, goOn: true }, raster))).toEqual(pieceOf(asked));
+  });
+
+  it('a build given up meanwhile leaves nothing behind', async () => {
+    const a = await answers({ type: 'cut', id: 1, src: wire, pxPerMm, goOn: true }, { type: 'drop', cutId: 1 }, { type: 'raster', id: 3, cutId: 1 });
+    expect(a.map((m) => m.type)).toEqual(['cut', 'error']);
+  });
+
+  it('is asked of a large photo only', async () => {
+    vi.stubGlobal('createImageBitmap', async () => ({ close() {} }));
+    const made: ScriptedWorker[] = [], p = new PieceWorkerPool(2, () => { const w = new ScriptedWorker(); made.push(w); return w as unknown as Worker; });
+    p.warm();
+    made.forEach((w) => w.ready());
+    const s = sources('pva')[0], mask = (n: number) => ({ width: n, height: n, data: new Uint8Array(n * n) });
+    const ctl = new AbortController(), o = { pxPerMm, group: false, pool: p, signal: ctl.signal };
+    const photo = { kind: 'image' as const, image: {} as ImageBitmap, sx: 0, sy: 0, sw: 9, sh: 9, dx: 0, dy: 0, dw: 9, dh: 9 };
+    const runs = [buildPieces([{ ...s, mask: mask(1000), fill: photo }], o), buildPieces([{ ...s, fill: { kind: 'printed', paperColor: '#f0f0f0', draw: () => {} } }], o)];
+    await settle();
+    const cuts = made.flatMap((w) => w.received).filter((m) => m.type === 'cut');
+    expect(cuts.map((m) => [m.src.mask.width, m.goOn]).sort()).toEqual([[1000, true], [s.mask.width, undefined]].sort());
+    ctl.abort();
+    p.dispose();
+    await Promise.allSettled(runs);
+    vi.unstubAllGlobals();
   });
 });
 
