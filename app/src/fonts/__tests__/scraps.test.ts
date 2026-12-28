@@ -115,6 +115,11 @@ describe('letters clipped out of print as they are made now', () => {
       expect(Math.max(...close.map((p) => p.outline![0].length))).toBeGreaterThan(8);
     }
   });
+  it('leaves newsprint and white paper bare, and prints black with one plate', async () => {
+    const { asPrinted } = await import('../scraps');
+    expect([asPrinted('#e6dfcc', true), asPrinted('#f7f5ef', false), asPrinted('#e8e1cf', false), asPrinted('#1d1b1a', true), asPrinted('#1d1b1a', false), asPrinted('#c0262d', true)]).toEqual(['#ffffff', '#ffffff', '#e8e1cf', '#222222', '#1d1b1a', '#c0262d']);
+    for (const p of await letteringSources(text('headline', { clipV: 2 }), ctx())) expect(['#ffffff', '#222222']).toContain(p.fill.kind === 'printed' && p.fill.paperColor); // (dark under a light letter)
+  });
   it('a clipped headline takes a colour of its palette seldom when there is black', async () => {
     const { resolveLetterColors } = await import('../layout');
     const reds = (clipV?: 2) => resolveLetterColors(text('headline', { clipV, text: 'ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJ', palette: ['#1d1b1a', '#c0262d'] })).filter((c) => c === '#c0262d').length;

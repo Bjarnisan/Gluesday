@@ -26,7 +26,7 @@ import {
   unionMask,
 } from './common';
 import { face, loadFaces, type FaceKey } from './fontFiles';
-import { asPrinted, textRun } from './scraps';
+import { asPrinted, pageBlock, pagePicture, textRun } from './scraps';
 import { applyMat, mapRings, orientCW, type Mat } from './geom';
 import type { FontImpl } from './layout';
 import { tracePath, ttBox, ttGlyphRings, type TTData } from './printFonts';
@@ -123,6 +123,9 @@ interface RansomColors {
   role: 'ink' | 'chip';
   /** Newsprint as it is made now: its small print is solid black. */
   solid?: boolean;
+  /** A magazine scrap with a bit of a picture on it (its seed), and the edge of a colour block along one side. */
+  picture?: number;
+  block?: number;
 }
 
 function pickWeighted<T extends { w: number }>(arr: T[], r: Rng): T {
@@ -256,7 +259,7 @@ function resolveColors(g: PlacedGlyph, env: LetterEnv): RansomColors {
     ink = printOn(c);
   } else {
     ink = c;
-    const pick = forced ? chooseBg(ink, r, forced) : chooseBg(ink, r, null, r.chance(0.75) ? NEUTRAL_PAGES : PAGES);
+    const pick = forced ? chooseBg(ink, r, forced) : chooseBg(ink, r, null, r.chance(env.layer.clipV === 2 ? 0.4 : 0.75) ? NEUTRAL_PAGES : PAGES);
     page = pick.page;
     color = pick.color;
   }
@@ -277,7 +280,11 @@ function resolveColors(g: PlacedGlyph, env: LetterEnv): RansomColors {
   const out: RansomColors = { bg: page, bgColor: color, ink, accent, paper, role };
   if (env.layer.clipV !== 2) return out;
   const news = paper === 'newspaper';
-  return { ...out, bg: { ...page, c: asPrinted(page.c, news) }, bgColor: asPrinted(color, news), ink: asPrinted(ink, news), accent: asPrinted(accent, news), solid: news };
+  // a magazine page is full of pictures and colour blocks; a chosen backing colour stays plain
+  const p = new Rng(hashSeed(g.seed, 'page-art')), glossy = paper === 'magazine' || paper === 'glossy-photo';
+  const picture = glossy && !forced && p.chance(0.4) ? p.int(0, 1e9) : undefined;
+  const block = glossy && !forced && p.chance(0.22) ? p.int(0, 1e9) : undefined;
+  return { ...out, bg: { ...page, c: asPrinted(page.c, news) }, bgColor: asPrinted(color, news), ink: asPrinted(ink, news), accent: asPrinted(accent, news), solid: news, picture, block };
 }
 
 function glyphRings(tt: TTData, capPx: number): Ring[] {
@@ -305,6 +312,7 @@ function drawRansom(c: Ctx2D, d: RansomData, col: RansomColors, capPx: number): 
     c.fillStyle = gr;
   } else c.fillStyle = col.bgColor;
   c.fillRect(x0, y0, x1 - x0, y1 - y0);
+  if (col.picture !== undefined) pagePicture(c, col.picture, { x0: cx0, y0: cy0, x1: cx1, y1: cy1 }, col.bgColor, luminance(col.ink) > luminance(col.bgColor));
 
   const ff = face(d.tt.faceKey);
   const gl = d.tt.gid ? ff.glyph(d.tt.gid) : null;
@@ -358,6 +366,7 @@ function drawRansom(c: Ctx2D, d: RansomData, col: RansomColors, capPx: number): 
     }
   }
 
+  if (col.block !== undefined) pageBlock(c, col.block, { x0: cx0, y0: cy0, x1: cx1, y1: cy1 }, { x0: d.dx + gx0 - d.dx, y0: gy0, x1: gx1, y1: gy1 });
   const glyph = glyphRings(d.tt, capPx);
   // a bar behind the letter only when the letter keeps its colour on it
   const style: InkStyle = d.inkStyle === 'bar' && (col.role === 'chip' || contrastRatio(col.ink, col.accent) < 2.2) ? 'plain' : d.inkStyle;

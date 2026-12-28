@@ -6457,6 +6457,14 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Evidence: `app/src/fonts/backings.ts:2-42` (chip, outline); `app/src/ui/panels/KindProps.tsx:234-250` (Backing section).
 - Note: Audit 20 Dec: code exists; `fonts/__tests__/backings.test.ts` (13 tests) pins only the automatic backing paper colour. Missing: no test or recorded browser check renders each of none, font default, chip and outline.
 
+**TXT-NEW-1 · Letters clipped out of magazines and newspapers look like real ones** — *Partly met* · owner: realism first
+
+- Headline letters are scraps out of different headlines (own face, size and case), cut with four or five straight snips with uneven margins, now and then with a bit of the next letter, small print or a column rule. Black mostly; another colour of the palette seldom.
+- Where nothing is printed the paper is bare (no screen of dots on white margins or newsprint); black type is solid grey-black without a coloured rim. Magazine scraps often carry a bit of a picture drawn by the program, or the edge of a colour block.
+- Only lettering made from now on (`TextLayer.clipV` 2); lettering saved before draws as it did.
+- Check: `fonts/__tests__/scraps.test.ts` (old lettering by fingerprint, scrap shapes, colours, bare paper); pictures against real clippings.
+- Evidence: `app/src/fonts/scraps.ts`, `ransom.ts`, `printFonts.ts`. Missing: no blind comparison; the sheen and curl of thin glossy paper were not worked on.
+
 **TXT-11 · Punch Dots keeps its dots** — *Met* · deduced
 
 - Punch Dots keeps its small dot islands instead of filtering them out as specks.
