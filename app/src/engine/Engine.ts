@@ -454,7 +454,7 @@ export class Engine {
   }
 
   /** Stops and frees the renderer that draws now, with its shader programs unless the kit stays; the canvas and its context stay. */
-  private dropRenderer(keepKit = false): void {
+  private dropRenderer(keepKit = false, keepShown = false): void {
     this.endPreparing();
     if (this.settleTimer) clearTimeout(this.settleTimer);
     this.settleTimer = 0;
@@ -472,7 +472,7 @@ export class Engine {
     this.renderer?.dispose();
     this.renderer = null;
     this.gluePass = null;
-    this.shown.clear();
+    if (!keepShown) this.shown.clear();
     if (keepKit) return;
     this.kit?.dispose();
     this.kit = null;
@@ -570,7 +570,8 @@ export class Engine {
       // (given up meanwhile: endPreparing has freed it)
       if (token !== this.modeToken || this.canvas !== canvas) return { ok: false, reason: 'Another renderer was chosen meanwhile.' };
       this.preparing = null;
-      this.dropRenderer(true);
+      // (3D paper has made the whole card beside: held back a few layers a frame it would be built again for each, and seen to pop in)
+      this.dropRenderer(true, id === 'three');
     }
     this.renderer = next;
     this.besideKit = !!mod.beside;
