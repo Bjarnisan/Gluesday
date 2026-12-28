@@ -17,6 +17,9 @@
 .viewport.is-space:not(.is-panning) { cursor: grab; }
 .viewport.is-over-piece, .viewport.is-moving { cursor: move; }
 
+/* The marks and the sign with the numbers change with every picture of a drag, and what shares a layer with them is painted anew each time:
+   every button over the desk with its rough edge and shadow. So each has a layer of its own. */
+.vp-overlay, .vp-hud { will-change: transform; }
 .vp-overlay { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
 .vp-overlay [data-handle] { pointer-events: all; }
 
