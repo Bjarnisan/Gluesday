@@ -23,8 +23,8 @@ import { clearMark, mayWorkAhead, setMark } from './aheadMark';
 /** Pieces and decoded pictures together; a card that needs more has the rest made when it is opened. */
 export const MAX_AHEAD_BYTES = 256e6;
 export const MAX_AHEAD_LAYERS = 150;
-/** The first picture and the question have to be on the screen by then, or nothing is made ahead. */
-const SEEN_MS = 20_000;
+/** The first picture has to be on the screen by then, or nothing is made ahead (a first start on a slow computer takes half of it). */
+const SEEN_MS = 60_000;
 /** What was made and not asked for when the card opened goes after this. */
 const LEFT_OVER_MS = 10_000;
 
@@ -145,7 +145,7 @@ async function run(w: Work, card: AheadCard): Promise<boolean> {
   const pictures = new Map(got.pictures.map((p) => [p[0].id, p]));
   const layers = layersToBuild(project).slice(0, MAX_AHEAD_LAYERS);
   aheadState.layers = layers.length;
-  const builder = (w.builder = new LayerBuilder({ pastBytes: 2 * MAX_AHEAD_BYTES, quickLooks: false }));
+  const builder = (w.builder = new LayerBuilder({ pastBytes: 2 * MAX_AHEAD_BYTES, quickLooks: false, inSlices: true }));
   setAhead(builder);
   const running = new Set<Promise<void>>();
   let tooLarge = 0;

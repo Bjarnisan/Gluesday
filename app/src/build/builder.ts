@@ -37,6 +37,8 @@ import { applySticker } from './stickerSource';
 import { craftSpec } from '../craftbox/model';
 import { buildCraft, CRAFT_PREVIEW_FACTOR, mendFactor, POST_FACTOR } from '../craftbox/build';
 import { BuildCancelledError, buildPieces, yieldToMain, type BuildPiecesStats } from './pieceJobs';
+import { IDLE, runInSteps } from '../util/stepRunner';
+import { finish } from '../util/steps';
 import { PastBuilds } from './pastBuilds';
 import { getPiecePool, registerImageBlob } from './worker/pool';
 import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
@@ -200,6 +202,8 @@ export interface BuilderOptions {
   previewMinMs?: number;
   /** Coarse quick looks before a full build (default true). */
   quickLooks?: boolean;
+  /** Worn corners in short slices, so that the page can answer meanwhile (default false: at once). */
+  inSlices?: boolean;
   /** Bytes of earlier builds to keep for undo and redo (default 0: none; see keepPast). */
   pastBytes?: number;
 }
@@ -249,6 +253,7 @@ export class LayerBuilder {
   private idleMs: number;
   private previewMinMs: number;
   private quickLooks: boolean;
+  private inSlices: boolean;
   /**
    * Active user input (Engine: true while a pointer is down, e.g. a slider or handle drag, and
    * shortly after a key press, e.g. typing lettering). Burst previews only run then: programmatic
@@ -264,6 +269,7 @@ export class LayerBuilder {
     this.idleMs = opts.idleMs ?? IDLE_MS;
     this.previewMinMs = opts.previewMinMs ?? PREVIEW_MIN_MS;
     this.quickLooks = opts.quickLooks ?? true;
+    this.inSlices = opts.inSlices ?? false;
     this.past = new PastBuilds(opts.pastBytes ?? 0);
     this.cuts = new PastBuilds((opts.pastBytes ?? 0) / 2, CUTS_PER_LAYER);
   }
@@ -783,8 +789,9 @@ export class LayerBuilder {
     // a corner now and then crushed or bent (build/cornerPiece.ts): last, so that what lay on the piece before goes with it
     const worn = layerWornChance(project, layer, look);
     if (worn) {
-      const { cornerPieces } = await import('./cornerPiece');
-      pieces.splice(0, pieces.length, ...cornerPieces(pieces, { pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, chance: worn }));
+      const { cornerSteps } = await import('./cornerPiece');
+      const steps = cornerSteps(pieces, { pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, chance: worn });
+      pieces = this.inSlices ? await sliced(steps, signal) : finish(steps);
     }
     // needle and thread round the edge (or the holes it left): loaded only for such a piece
     let seam: import('../craftbox/sprites').Sprite | undefined;
@@ -801,6 +808,17 @@ export class LayerBuilder {
     // (seen from behind there is no piece, only its thread)
     return { layerId: layer.id, buildScale, pieces: layer.reverse ? [] : pieces, ...(seam ? { seam } : {}), version: `${layer.id}:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
   }
+}
+
+/** `steps` with pauses for the page; given up when the build is. */
+async function sliced<T>(steps: Generator<void, T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) throw new BuildCancelledError();
+  const job = runInSteps(steps, { urgency: IDLE });
+  signal.addEventListener('abort', job.cancel, { once: true });
+  const made = await job.done;
+  signal.removeEventListener('abort', job.cancel);
+  if (made === undefined) throw new BuildCancelledError();
+  return made;
 }
 
 /**
