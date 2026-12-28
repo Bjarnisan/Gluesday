@@ -21,6 +21,8 @@ import { decodeLevels, encodeLevels, patchOf } from '../spots/patch';
 import { dabInks, dabShapes, readSpots, spotCount, type GlueSpots } from '../spots/record';
 import { GLITTER_TEXT } from '../text';
 import { sanitizeLayerOptionals } from '../../project/zip';
+import { pointAt, spotsOf } from '../spots/make';
+import { onThing, thingMark } from '../spots/thing';
 
 // ---------------------------------------------------------------------------
 // Pictures in numbers
@@ -305,5 +307,96 @@ describe('the button', () => {
     await glitterBrightSpots(photo().id);
     removeGlitter(glitter()[0].id);
     expect(st().project.layers.map((l) => l.kind)).toEqual(['image']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Pointing at things (GLU-NEW-4)
+// ---------------------------------------------------------------------------
+
+/** A red disc of radius 40 photo px round (x, y), darker in its lower half. */
+const disc = (x: number, y: number) => {
+  const n = 80;
+  const rgba = new Uint8ClampedArray(n * n * 4), cover = new Uint8Array(n * n);
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const on = Math.hypot(i - 39.5, j - 39.5) <= 39;
+      rgba.set(on ? (j < 40 ? [220, 30, 40, 255] : [70, 10, 14, 255]) : [240, 240, 240, 255], (j * n + i) * 4);
+      cover[j * n + i] = on ? 255 : 0;
+    }
+  return thingMark(rgba, cover, n, n, [x - 40, y - 40, x + 40, y + 40])!;
+};
+
+describe('pointing at things', () => {
+  const centres: [number, number][] = [[200, 200], [500, 200], [350, 500]];
+  beforeEach(() => {
+    setSpotsEnv({
+      find: async () => ({ list: spots, strong: spots.length }),
+      blob: () => new Blob(['x']),
+      register: () => {},
+      matrix: (layer) => {
+        const [a, b, c, d, e, f] = glueAffine(layer as never);
+        return new Float32Array([a, b, 0, c, d, 0, e, f, 1]) as never;
+      },
+      alike: async (_id, _photo, at, only) => ({ all: true, things: (only ? [at] : centres).map(([x, y]) => ({ box: [x - 40, y - 40, x + 40, y + 40], mask: '' })) }),
+      marks: async (job) => job.things.map((t) => disc(t.box[0] + 40, t.box[1] + 40)),
+    });
+  });
+  const things = () => spotsOf(st().project, photo().id)?.things ?? [];
+
+  it('a mark takes the thing\'s colour, shape and shade', () => {
+    const m = disc(200, 200);
+    expect(m.ink).toBe('red');
+    expect([onThing(m, 200, 200), onThing(m, 236, 236), onThing(m, 200, 162)]).toEqual([true, false, true]);
+    expect(m.p!.d).toMatch(/3/);
+    expect(m.p!.d).toMatch(/1/);
+  });
+
+  it('one click glitters all like it in one step; a click on one takes that one off', async () => {
+    expect(await pointAt(photo().id, [200, 200], false)).toEqual({ did: 'added', count: 3, all: true });
+    expect(st().past).toHaveLength(1);
+    expect(st().project.layers.map((l) => l.kind)).toEqual(['image', 'glue', 'glitter']);
+    expect(things().map((m) => m.ink)).toEqual(['red', 'red', 'red']);
+    expect(glitter()[0].stats.held).toBeGreaterThan(1000);
+    const held = glitter()[0].stats.held;
+    expect((await pointAt(photo().id, [500, 200], false)).did).toBe('removed');
+    expect(things()).toHaveLength(2);
+    expect(glitter()[0].stats.held).toBeLessThan(held);
+    expect(st().past).toHaveLength(2);
+    await pointAt(photo().id, [200, 200], false);
+    await pointAt(photo().id, [350, 500], false);
+    expect(st().project.layers.map((l) => l.kind)).toEqual(['image']);
+  });
+
+  it('"Only this one" takes one; clicking again adds no second copy', async () => {
+    await pointAt(photo().id, [200, 200], true);
+    await pointAt(photo().id, [500, 200], true);
+    expect(things()).toHaveLength(2);
+    await pointAt(photo().id, [700, 700], false);
+    expect(things().length).toBeLessThanOrEqual(5);
+    expect(things().filter((m) => onThing(m, 200, 200))).toHaveLength(1);
+  });
+
+  it('the bright spots and what was pointed at live side by side, and reach a saved card', async () => {
+    await glitterBrightSpots(photo().id);
+    await pointAt(photo().id, [700, 100], true);
+    await glitterBrightSpots(photo().id);
+    const rec = spotsOf(st().project, photo().id)!;
+    expect([rec.v, rec.list.length, rec.things!.length]).toEqual([2, 3, 1]);
+    expect(glitter()).toHaveLength(1);
+    const layer = JSON.parse(JSON.stringify(glue()[0]));
+    sanitizeLayerOptionals(layer);
+    expect(layer.spots).toEqual(rec);
+  });
+
+  it('every hand covers the thing, a skilled one right to its edge and no further', async () => {
+    const { paintFlakes } = await import('../spots/paint');
+    const card = { wMm: 100, hMm: 100, dpi: 300 };
+    const at = { transform: { x: 0, y: 0, rotation: 0, scale: 1, flipX: false }, cx: 0, cy: 0, k: 1, part: { x: 0, y: 0, w: 800, h: 800 }, photo: 'pic', mask: null };
+    const record: GlueSpots = { v: 2, of: 'x', list: [], things: [disc(300, 300)], strong: 0, many: 0.5, much: 0.5 };
+    const run = (skill: number) => paintFlakes(record, at, card, skill, 7, () => false);
+    for (const skill of [0, 0.25, 0.5, 0.75, 1]) expect(run(skill).held).toBeGreaterThan(10);
+    expect(run(1).stray).toBe(0);
+    expect(run(0).stray).toBeGreaterThan(run(1).stray);
   });
 });

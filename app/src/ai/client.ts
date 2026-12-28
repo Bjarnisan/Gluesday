@@ -298,6 +298,19 @@ export function isPrepared(cacheKey: string): boolean {
   return prepared.has(cacheKey);
 }
 
+/** One thing found under a click: its box in photo px and its outline as a picture of that box (base64 PNG). */
+export interface AlikeThing {
+  box: [number, number, number, number];
+  mask: string;
+}
+
+/** The thing under `point` and, unless `only`, all the things like it; `all` false = this computer cannot look for likes. */
+export async function segmentAlike(imageId: string, point: [number, number], only: boolean, opts: CallOptions = {}): Promise<{ things: AlikeThing[]; all: boolean }> {
+  const r = await call<{ things?: AlikeThing[]; all?: boolean }>('Looking for things like that one', '/segment/alike', jsonInit({ image_id: imageId, point, only }), { timeoutMs: opts.timeoutMs ?? 180_000, signal: opts.signal });
+  if (!r || !Array.isArray(r.things)) throw new AiError('bad-response', 'Looking for things: no answer.');
+  return { things: r.things, all: r.all !== false };
+}
+
 export interface SegmentRequest {
   image_id: string;
   points?: [number, number][];

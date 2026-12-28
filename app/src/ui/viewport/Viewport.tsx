@@ -76,6 +76,7 @@ import { edgeGeometry, edgeTravel, formatSizeMm, stretchMulti, stretchSingle, ty
 import { ContextMenu, type ContextMenuState } from './ContextMenu';
 import { requestTextFocus, tapeKindDef, useToolPrefs } from '../panels/toolPrefs';
 import { addLettering, duplicateSelection, nextPaperColor } from '../panels/layerOps';
+import { PointSurface } from './PointSurface';
 import { DrawSurface } from './DrawSurface';
 import { PinchSurface } from './PinchSurface';
 import { inHand, plannedHoles, pokeAt } from './holeTool';
@@ -1375,6 +1376,7 @@ export function Viewport() {
       )}
       <WritingSketch />
       <DrawSurface />
+      <PointSurface />
       <PinchSurface />
       <HandsAtWork />
       <MoveSign width={() => wrap.current?.clientWidth ?? 0} height={() => wrap.current?.clientHeight ?? 0} near={hud} />

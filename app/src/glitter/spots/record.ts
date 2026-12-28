@@ -8,6 +8,7 @@ import type { CropRect, GlueStroke, ID, Project, Transform, Vec2 } from '../../m
 
 import { GLITTER_INKS } from '../model';
 import type { Patch } from './patch';
+import { THING_CELLS } from './thing';
 
 export interface SpotMark {
   /** Middle and radius, in the photo's own pixels. */
@@ -20,16 +21,21 @@ export interface SpotMark {
   sy?: number;
   /** How the light lies inside it (patch.ts): the outline a skilled hand follows. */
   p?: Patch;
+  /** A thing somebody pointed at (thing.ts): p is its outline, and all of it is covered. */
+  t?: true;
   /** Lights of one kind share a number: they are done together and get one colour. */
   g?: number;
 }
 
 export interface GlueSpots {
-  v: 1;
+  /** 2: there are things in it. */
+  v: 1 | 2;
   /** The photo piece the dabs are on, or 'card': the picture printed on the card. */
   of: ID | 'card';
   /** Strongest and best spread first. */
   list: SpotMark[];
+  /** What was pointed at; g is the same for all of one click. */
+  things?: SpotMark[];
   /** How many of them are clearly strong: what the slider shows untouched, at its middle. */
   strong: number;
   /** The two sliders, 0 to 1. */
@@ -49,31 +55,42 @@ const size = (v: unknown, most = 1e5): v is number => fin(v) && v > 0 && v <= mo
 const isInk = (v: unknown): v is string => GLITTER_INKS.some((i) => i.id === v);
 /** As many spots as a find ever gives. */
 const LIST_MOST = 60;
+/** ...and as many things as are ever kept. */
+export const THINGS_MOST = 160;
 
-function readPatch(raw: unknown): Patch | undefined {
+function readPatch(raw: unknown, wide = 100, long = 40000): Patch | undefined {
   const p = raw as Partial<Patch> | null | undefined;
   if (!p || typeof p !== 'object') return undefined;
-  if (!(near(p.x) && near(p.y) && size(p.s) && size(p.w, 100) && size(p.h, 100) && Number.isInteger(p.w) && Number.isInteger(p.h) && typeof p.d === 'string' && p.d.length <= 40000)) return undefined;
+  if (!(near(p.x) && near(p.y) && size(p.s) && size(p.w, wide) && size(p.h, wide) && Number.isInteger(p.w) && Number.isInteger(p.h) && typeof p.d === 'string' && p.d.length <= long)) return undefined;
   return { x: p.x, y: p.y, s: p.s, w: p.w, h: p.h, d: p.d, ...(isInk(p.ink2) ? { ink2: p.ink2 } : {}), ...(p.soft === true ? { soft: true as const } : {}), ...(p.gold === true ? { gold: true as const } : {}), ...(size(p.white) ? { white: p.white } : {}) };
 }
 
 /** The record of a glue layer read from a file, cleaned (only what is known and sound passes); null when there is none. */
 export function readSpots(raw: unknown): GlueSpots | null {
   const o = raw as Partial<GlueSpots> | null | undefined;
-  if (!o || typeof o !== 'object' || o.v !== 1 || typeof o.of !== 'string' || o.of.length > 200 || !Array.isArray(o.list)) return null;
+  if (!o || typeof o !== 'object' || (o.v !== 1 && o.v !== 2) || typeof o.of !== 'string' || o.of.length > 200 || !Array.isArray(o.list)) return null;
   const list: SpotMark[] = [];
   for (const s of o.list.slice(0, LIST_MOST) as Partial<SpotMark>[]) {
     if (!(s && near(s.x) && near(s.y) && size(s.r) && isInk(s.ink))) continue;
     const p = readPatch(s.p);
     list.push({ x: s.x, y: s.y, r: s.r, ink: s.ink, ...(size(s.sx) && size(s.sy) ? { sx: s.sx, sy: s.sy } : {}), ...(p ? { p } : {}), ...(near(s.g) && Number.isInteger(s.g) ? { g: s.g } : {}) });
   }
-  if (!list.length) return null;
-  return { v: 1, of: o.of, list, strong: fin(o.strong) ? Math.min(list.length, Math.max(1, Math.round(o.strong))) : list.length, many: unit(o.many), much: unit(o.much) };
+  const things: SpotMark[] = [];
+  for (const s of (o.v === 2 && Array.isArray(o.things) ? o.things.slice(0, THINGS_MOST) : []) as Partial<SpotMark>[]) {
+    if (!(s && near(s.x) && near(s.y) && size(s.r) && isInk(s.ink))) continue;
+    const p = readPatch(s.p, THING_CELLS, 120000);
+    if (p) things.push({ x: s.x, y: s.y, r: s.r, ink: s.ink, t: true, p, ...(near(s.g) && Number.isInteger(s.g) ? { g: s.g } : {}) });
+  }
+  // (version 2 is a record with things in it)
+  if (o.v === 2 ? !things.length : !list.length) return null;
+  const strong = fin(o.strong) ? Math.min(list.length, Math.max(1, Math.round(o.strong))) : list.length;
+  return { v: things.length ? 2 : 1, of: o.of, list, ...(things.length ? { things } : {}), strong: list.length ? strong : 0, many: unit(o.many), much: unit(o.much) };
 }
 
 /** How many spots the "How many spots" slider takes: its middle is the clearly strong ones, right is all that were found. */
 export function spotCount(rec: Pick<GlueSpots, 'list' | 'strong' | 'many'>): number {
   const n = rec.list.length;
+  if (!n) return 0;
   const strong = Math.min(n, Math.max(1, rec.strong));
   const t = rec.many;
   const raw = Math.round(t <= 0.5 ? 1 + (strong - 1) * t * 2 : strong + (n - strong) * (t - 0.5) * 2);
@@ -84,6 +101,11 @@ export function spotCount(rec: Pick<GlueSpots, 'list' | 'strong' | 'many'>): num
   while (from > 0 && rec.list[from - 1].g === g) from--;
   while (to < n && rec.list[to].g === g) to++;
   return from === 0 || raw - from >= (to - from) / 2 ? to : from;
+}
+
+/** Everything that gets glitter: the lights the slider takes, then what was pointed at. */
+export function shown(rec: Pick<GlueSpots, 'list' | 'things' | 'strong' | 'many'>): SpotMark[] {
+  return [...rec.list.slice(0, spotCount(rec)), ...(rec.things ?? [])];
 }
 
 export interface SpotPlace {
@@ -161,7 +183,7 @@ export function dabShapes(rec: GlueSpots, at: DabPlace, skill: number, seed: num
   const mmPerSrc = (at.k * at.scale) / pxPerMm; // card mm per photo pixel
   const rough = 1 - Math.min(1, Math.max(0, skill));
   const size = 0.7 + rec.much * 0.6;
-  return rec.list.slice(0, spotCount(rec)).map((s, i) => {
+  return shown(rec).map((s, i) => {
     const tall = !!s.sx && !!s.sy && s.sy > s.sx * 1.2;
     const across = tall ? 2 * 1.7 * s.sx! : 2 * s.r;
     let wide = Math.min(7, Math.max(1.3, across * mmPerSrc)) * size;
@@ -183,7 +205,7 @@ export function dabShapes(rec: GlueSpots, at: DabPlace, skill: number, seed: num
 
 /** The inks of the dabs shown, at most `max`: the rarest beyond it become gold (warm ones) or silver. */
 export function dabInks(rec: GlueSpots, max: number): string[] {
-  const inks = rec.list.slice(0, spotCount(rec)).map((s) => s.ink);
+  const inks = shown(rec).map((s) => s.ink);
   const n = new Map<string, number>();
   for (const k of inks) n.set(k, (n.get(k) ?? 0) + 1);
   const warm = new Set(['gold', 'red', 'copper', 'pink']);

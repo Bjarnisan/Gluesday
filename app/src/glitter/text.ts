@@ -102,6 +102,27 @@ export const GLITTER_TEXT = {
     muchHint: 'Further right makes each dab larger and fuller',
   },
 
+  /** Glitter on what somebody clicks in the photo (GLU-NEW-4). */
+  point: {
+    button: 'Glitter what I click',
+    hint: 'Click a thing in the photo: it and all like it get glitter',
+    title: 'Click a thing in the photo',
+    all: 'All like it',
+    one: 'Only this one',
+    which: 'What a click takes',
+    done: 'Done',
+    looking: 'Looking for things like that one…',
+    lookingOne: 'Putting glitter on…',
+    added: (n: number): string => (n === 1 ? 'Glitter is on. Click it again to take it off.' : `Glitter is on ${n} things. Click one to take it off.`),
+    onlyOne: 'This computer can only take the thing you click. Click the others one by one.',
+    removed: 'Taken off.',
+    nothing: 'Nothing was found there. Try the middle of the thing.',
+    noai: 'This needs the AI helper, which is not running.',
+    failed: 'That did not work. Try once more.',
+    undo: 'Glitter on what was clicked',
+    undoOff: 'Take glitter off one thing',
+  },
+
   // status line
   busyPour: 'Pouring...',
   busyBlow: 'Blowing...',
