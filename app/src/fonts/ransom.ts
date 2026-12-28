@@ -26,7 +26,7 @@ import {
   unionMask,
 } from './common';
 import { face, loadFaces, type FaceKey } from './fontFiles';
-import { textRun } from './scraps';
+import { asPrinted, textRun } from './scraps';
 import { applyMat, mapRings, orientCW, type Mat } from './geom';
 import type { FontImpl } from './layout';
 import { tracePath, ttBox, ttGlyphRings, type TTData } from './printFonts';
@@ -121,6 +121,8 @@ interface RansomColors {
   paper: PaperTypeId;
   /** Where the letter's colour went: the printed letter, or the page it was snipped from. */
   role: 'ink' | 'chip';
+  /** Newsprint as it is made now: its small print is solid black. */
+  solid?: boolean;
 }
 
 function pickWeighted<T extends { w: number }>(arr: T[], r: Rng): T {
@@ -272,7 +274,10 @@ function resolveColors(g: PlacedGlyph, env: LetterEnv): RansomColors {
         : luminance(color) < 0.3
           ? '#f7f5ef'
           : PAPER.black;
-  return { bg: page, bgColor: color, ink, accent, paper, role };
+  const out: RansomColors = { bg: page, bgColor: color, ink, accent, paper, role };
+  if (env.layer.clipV !== 2) return out;
+  const news = paper === 'newspaper';
+  return { ...out, bg: { ...page, c: asPrinted(page.c, news) }, bgColor: asPrinted(color, news), ink: asPrinted(ink, news), accent: asPrinted(accent, news), solid: news };
 }
 
 function glyphRings(tt: TTData, capPx: number): Ring[] {
@@ -308,7 +313,7 @@ function drawRansom(c: Ctx2D, d: RansomData, col: RansomColors, capPx: number): 
   const gx1 = gl ? d.dx + gl.xMax * sc : cx1;
   const gy0 = gl ? -gl.yMax * sc : cy0;
   const gy1 = gl ? -gl.yMin * sc : cy1;
-  const faint = luminance(col.bgColor) > 0.45 ? 'rgba(25,22,20,0.78)' : 'rgba(250,248,240,0.8)';
+  const faint = col.solid ? (luminance(col.bgColor) > 0.45 ? '#222222' : '#ffffff') : luminance(col.bgColor) > 0.45 ? 'rgba(25,22,20,0.78)' : 'rgba(250,248,240,0.8)';
 
   // stray print around the letter (continues past the cut, as on the real page)
   for (const fr of d.fragments) {

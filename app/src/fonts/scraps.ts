@@ -10,6 +10,28 @@ import { flattenGlyph } from './ttf';
 
 type Ctx2D = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 
+/**
+ * A page colour as it is printed: where the paper is as good as bare, nothing is printed at all (no screen of dots over a
+ * white margin or over newsprint's own grey). Black is the black plate alone: solid, and no coloured rim from plates out of line.
+ */
+export function asPrinted(c: string, newsprint: boolean): string {
+  const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  // (not quite 0: a photo takes the colour of the plates from the shares of red, green and blue, which mean nothing in none at all)
+  if (v.every((x) => x < 56)) return newsprint ? '#222222' : c;
+  return Math.min(...v) > (newsprint ? 200 : 235) && Math.max(...v) - Math.min(...v) < (newsprint ? 45 : 14) ? '#ffffff' : c;
+}
+
+/** Ink that lies not quite evenly on newsprint: small pale places where the sheet's hollows took less. Within the current clip. */
+export function patchyInk(c: Ctx2D, seed: number, x0: number, y0: number, x1: number, y1: number): void {
+  const r = new Rng(hashSeed(seed, 'patchy'));
+  c.fillStyle = 'rgba(255,255,255,0.3)';
+  for (let i = 0; i < 110; i++) {
+    c.beginPath();
+    c.ellipse(r.range(x0, x1), r.range(y0, y1), r.range(0.005, 0.022), r.range(0.004, 0.012), r.range(0, 3.14), 0, 6.2832);
+    c.fill();
+  }
+}
+
 /** The scrap round a letter's ink (glyph space, cap units). Its left side lies at x = 0, so the ink starts at dx. */
 export function snippedScrap(ink: { x0: number; y0: number; x1: number; y1: number }, r: Rng): { chip: Vec2[]; dx: number } {
   // margins: every side its own, and now and then one side that kept much more of the page

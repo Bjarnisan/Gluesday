@@ -28,7 +28,7 @@ import { face, loadFaces, type FaceKey } from './fontFiles';
 import { applyMat, mapRings, offsetMask, orientCW, rasterizeRings, translateRings } from './geom';
 import type { FontImpl } from './layout';
 import { drawnShut } from './paperFonts';
-import { headlinePage, PAGE_FACES, snippedScrap } from './scraps';
+import { asPrinted, headlinePage, PAGE_FACES, patchyInk, snippedScrap } from './scraps';
 import { getSkeleton } from './skeleton';
 import { flattenGlyph } from './ttf';
 import { PAPER } from '../model/paperColours';
@@ -183,8 +183,9 @@ const scrapRing = (g: PlacedGlyph): Ring => orientCW((g.box.data as TTData).scra
 /** A clipped headline letter: the scrap of newsprint with the letter and what else of the page came along. */
 function scrapPiece(g: PlacedGlyph, zi: number, env: LetterEnv, look: PieceLook): PieceSource | null {
   const d = g.box.data as TTData, { chip, dx } = d.scrap!;
-  const paper = paperFor(g.color, NEWSPRINT, new Rng(hashSeed(env.layer.seed, 'hl-paper', g.index)));
-  const ink = g.color;
+  const paper = asPrinted(paperFor(g.color, NEWSPRINT, new Rng(hashSeed(env.layer.seed, 'hl-paper', g.index))), true);
+  // (now and then a headline printed in grey, a screen of the black)
+  const black = asPrinted(g.color, true), ink = black === '#222222' && new Rng(hashSeed(g.seed, 'grey')).chance(0.18) ? '#5c5c5c' : black;
   const p = pieceFromRings(`g${g.index}`, [scrapRing(g)], { kind: 'color', color: paper }, look, { seed: g.cutSeed, marginMm: 0, elevationMm: (zi % 3) * paperThicknessMm(look) * 0.5 });
   if (!p) return null;
   const rings = ttGlyphRings(g.box, 0.25 / Math.max(8, g.capPx)).map((ring) => ring.map(([x, y]) => [x + dx, y] as Vec2));
@@ -198,10 +199,12 @@ function scrapPiece(g: PlacedGlyph, zi: number, env: LetterEnv, look: PieceLook)
       c.save();
       c.translate(-p.originX, -p.originY);
       c.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
-      headlinePage(c, g.seed, chip, letter, d.faceKey, luminance(paper) > 0.3 ? PAPER.black : '#f4f1ea', g.capPx);
+      headlinePage(c, g.seed, chip, letter, d.faceKey, luminance(paper) > 0.3 ? '#222222' : '#ffffff', g.capPx);
       c.fillStyle = ink;
       tracePath(c, rings);
       c.fill('nonzero');
+      c.clip();
+      patchyInk(c, g.seed, letter.x0, letter.y0, letter.x1, letter.y1);
       c.restore();
     },
   };
