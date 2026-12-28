@@ -721,11 +721,6 @@ export class Engine {
     return () => this.statusListeners.delete(cb);
   }
 
-  /** Every piece of the card is made and on screen (some may still be drawn by a program that stands in). */
-  wholeOnScreen(): boolean {
-    return !this.warming && !this.heldBack && !this.getStatus().building;
-  }
-
   /** Resolves once the renderer finished warming up (immediately if it doesn't need to). */
   whenWarm(): Promise<void> {
     return this.warmPromise ?? Promise.resolve();
