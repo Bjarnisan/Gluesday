@@ -8,7 +8,8 @@
  * Edits go through sceneOps (undo steps / coalescing there). Old cards (no rig) show the values of
  * their classic lamp (resolveRig); the first edit creates the rig in that same undo step.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
+import { PaneActiveContext } from '../paneActive';
 import type { FairyPalette, LightKind } from '../../../model/types';
 import { endCoalesce, useStore } from '../../../state/store';
 import { engine } from '../../../engine/Engine';
@@ -713,8 +714,9 @@ function RenderOffNote() {
 const CAPTURE_MODE_FEATURES: CaptureFeature[] = ['clean', 'camera', 'phone', 'film', 'vhs', 'crt', 'scanner', 'render', 'retro', 'antique'];
 
 export function ScenePanel() {
-  // (CP-10) the Render tab is open: compile the idle capture programs its Camera gallery shows (once per session)
-  useEffect(() => engine.prefetchCapturePrograms(), []);
+  // (CP-10) compile the idle capture programs its Camera gallery shows (once per session); made ready behind another tab, it is in no hurry
+  const open = useContext(PaneActiveContext);
+  useEffect(() => engine.prefetchCapturePrograms(!open), [open]);
   const lighting = useStore((s) => s.project.lighting);
   const finish = useStore((s) => s.project.finish);
   const surface = useStore((s) => s.project.background.surface);

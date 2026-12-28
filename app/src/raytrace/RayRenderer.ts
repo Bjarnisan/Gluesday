@@ -908,7 +908,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       input, light, camera: cam, noise: this.noise, fibreK: this.fibreStrength(project),
       env: room ? { tex: room.tex, floor: room.floor, m: light.rig!.envM } : undefined,
       gpu: (rl, piece) => {
-        const t = this.cache.get(piece, Math.min(320, Math.ceil((12 * project.canvas.dpi) / 25.4)));
+        const t = this.cache.bare(piece, Math.min(320, Math.ceil((12 * project.canvas.dpi) / 25.4)));
         return { albedo: t.albedo, fields: t.fields, glue: t.glue, matrix: mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)), width: piece.width, height: piece.height };
       },
     };

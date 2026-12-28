@@ -41,6 +41,7 @@ import { IDLE, runInSteps } from '../util/stepRunner';
 import { finish } from '../util/steps';
 import { PastBuilds } from './pastBuilds';
 import { getPiecePool, registerImageBlob } from './worker/pool';
+import type { WornParts } from './cornerPiece';
 import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
 
 export function isPieceLayer(l: Layer): boolean {
@@ -697,6 +698,9 @@ export class LayerBuilder {
     // with only what is put on the pieces changed (burn, spill, holes, creases), the kept cut is used
     const cutKey = cutKeyOf(project, layer);
     const cut = preview ? null : this.cuts.get(id, cutKey);
+    const worn = layerWornChance(project, layer, look);
+    /** What the workers made of the last step (below) already. */
+    const corners = new Map<BuiltPiece, WornParts | null>();
     let pieces: BuiltPiece[];
     const pool = this.useWorkers ? getPiecePool() : null;
     let t2 = nowMs();
@@ -728,6 +732,8 @@ export class LayerBuilder {
       // (after the sticker step: the sources are as the cut will get them)
       const grains = oneGrain ? joinGrain(sources) : null;
       if (signal.aborted) throw new BuildCancelledError();
+      // (the workers do the last steps too, where no step below comes in between and the pieces are drawn at all)
+      const straight = !(layer.fromDesk || layer.spill || layer.burn || layer.pokes || layer.pinches || layer.reverse || sources.some((s) => s.look.paper.vinyl !== undefined));
       if (pool) await registerLayerImages(layer);
       t2 = nowMs();
       timing.sourcesMs = t2 - t1;
@@ -740,6 +746,7 @@ export class LayerBuilder {
           signal,
           pool,
           priority: preview ? 1 : 0,
+          ...(straight ? { last: { worn, pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, shade: { pxPerMm: canvasPxPerMm, buildScale }, corners } } : {}),
         },
         stats,
       );
@@ -787,11 +794,10 @@ export class LayerBuilder {
       pieces.splice(0, pieces.length, ...pinchPieces(pieces, { pinches: layer.pinches, buildScale, pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, tag: `p${hashString(JSON.stringify(layer.pinches))}` }));
     }
     // a corner now and then crushed or bent (build/cornerPiece.ts): last, so that what lay on the piece before goes with it
-    const worn = layerWornChance(project, layer, look);
     if (worn) {
-      const { cornerSteps } = await import('./cornerPiece');
+      const { cornerSteps, withCorners } = await import('./cornerPiece');
       const steps = cornerSteps(pieces, { pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, chance: worn });
-      pieces = this.inSlices ? await sliced(steps, signal) : finish(steps);
+      pieces = pieces.every((p) => corners.has(p)) ? pieces.map((p) => withCorners(p, corners.get(p)!)) : this.inSlices ? await sliced(steps, signal) : finish(steps);
     }
     // needle and thread round the edge (or the holes it left): loaded only for such a piece
     let seam: import('../craftbox/sprites').Sprite | undefined;
