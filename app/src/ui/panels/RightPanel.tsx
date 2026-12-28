@@ -17,6 +17,7 @@ import { LayersPanel } from './LayersPanel';
 import { HistoryPanel } from './HistoryPanel';
 import { PaneActiveContext } from './paneActive';
 import { PropertiesPanel } from './PropertiesPanel';
+import { warmPanel } from './panelPick';
 import { StylePanel } from './StylePanel';
 import { ScenePanel } from './scene/ScenePanel';
 import './panels.css';
@@ -147,17 +148,18 @@ export function RightPanel() {
     const run = () => {
       // a drag in progress: try again later instead of competing with it
       if (down) return schedule();
+      // (a piece is clicked sooner than another pane is opened)
+      if (warmPanel()) return schedule();
       const n = nextToWarm(TAB_IDS, mountedRef.current);
-      if (n) {
-        // A pane first mounted hidden (display: none) measures every PaperSheet as 0 x 0, so its first reveal re-measured and
-        // re-drew each sheet one after the other (a forced layout per sheet: ~340 ms on Render). Mounting it visible for one
-        // synchronous commit lets the sheets measure for real, and hiding it at once keeps that work out of the first reveal.
-        flushSync(() => {
-          setMounted((m) => new Set(m).add(n));
-          setWarming(n);
-        });
-        flushSync(() => setWarming(null));
-      }
+      if (!n) return;
+      // A pane first mounted hidden (display: none) measures every PaperSheet as 0 x 0, so its first reveal re-measured and
+      // re-drew each sheet one after the other (a forced layout per sheet: ~340 ms on Render). Mounting it visible for one
+      // synchronous commit lets the sheets measure for real, and hiding it at once keeps that work out of the first reveal.
+      flushSync(() => {
+        setMounted((m) => new Set(m).add(n));
+        setWarming(n);
+      });
+      flushSync(() => setWarming(null));
       schedule();
     };
     // not before the whole card is seen: five panes with a layout each took 0.3 s of the first second (a pane opened before that is made at the click)

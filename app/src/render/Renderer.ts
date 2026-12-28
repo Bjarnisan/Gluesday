@@ -19,7 +19,7 @@ import { effectiveDefault } from '../state/pieceDefaults';
 import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, RenderLayer, RigGpu } from './contracts';
 import type { Lacks } from './onItsWay';
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
-import type { BuiltPiece } from '../build/types';
+import type { BuiltLayer, BuiltPiece } from '../build/types';
 import type { CutToolId, PaperParams, PaperType, PaperTypeId, PrintModeId, Project, TapeKind } from '../model/types';
 import { fineOf, formationOf, gainOf, getPaperSurface, grainOf, getPaperType, paleFibresOf, paleness, sheetTransmittance, specksOf, thinPaperSeeThrough, toothOf, whiteness } from '../model/papers';
 import { framingOf, pictureRect } from '../model/cardFraming';
@@ -55,6 +55,7 @@ import { LOOK_EXPORT_FS } from './shaders/screenLook';
 import { lookTimeFor, screenLookFor, type ScreenLook } from './capture/screenLook';
 import { OSD_H, OSD_W } from './capture/osd';
 import { PieceCache, bakeCrumpleTexture, bakeFormationTexture, bakePaperTexture, bakeWearTexture, createNoiseTexture } from './resources';
+import { shadowSize } from './shadowMap';
 import { WEAR_BAKE_FS } from './shaders/imperfections';
 import { imperfections, scratchGlint, setImperfections, type ImperfUniforms } from './imperfections';
 import { adhesiveAgeTint, bigSheetBow, glossySlideSmear, tornEdgeCurl, foamPadShow, glitterGlueCurl, glueCockleFactor, hotGlueFoilWarp, hotGlueShow, inkFeatherShow, pressBubbleShow } from '../glue/glueMap';
@@ -357,6 +358,12 @@ function captureSeed(project: Project, c: CaptureSettings): number {
   return c.seed > 0 ? c.seed : Math.floor(hash01(project.id, 'grain') * 65535);
 }
 
+/**
+ * What PieceCache is asked for with a piece: the empty border of its shadow coverage, wide enough for the penumbra of a piece ~40 mm
+ * above what it shades, and over how many texels its paper bends (as in 3D paper).
+ */
+const coverage = (p: BuiltPiece, pxPerMm: number, buildScale: number): [covPad: number, bend: number] => shadowSize(p.paper, pxPerMm, buildScale);
+
 export class Renderer {
   private craftPass: CraftPass | null = null;
   /**
@@ -445,7 +452,7 @@ export class Renderer {
   /** [A7] [A8] Idle programs compiling, and their compile times (ms, G1). */
   protected idlePending = new Set<string>();
   /** (CP-10) prefetchCapturePrograms was asked before the warm-up ended. */
-  protected prefetchWanted = false;
+  protected prefetchWanted: false | 'ahead' | 'now' = false;
   idleCompileMs: Record<string, number> = {};
   protected floatTargets: boolean;
   /** Timing of the last render() call (CPU submit time, ms). */
@@ -534,7 +541,7 @@ export class Renderer {
         if (LEAN_PIECE) setTimeout(() => this.prefetchFullPiece(), PIECE_FULL_PREFETCH_MS);
         console.info(`[renderer] shaders ready in ${Math.round(this.warmUpMs)} ms`, JSON.stringify(times));
         // [A7] [A8] (CP-10) the idle programs compile only when wanted: the Render tab opened before the warm-up ended
-        if (this.prefetchWanted) this.prefetchCapturePrograms();
+        if (this.prefetchWanted) this.prefetchCapturePrograms(this.prefetchWanted === 'ahead');
       });
     return this.warming;
   }
@@ -547,29 +554,32 @@ export class Renderer {
 
   /**
    * [A7] [A8] (CP-10, contracts.ts) The Render tab opened: start compiling the idle capture programs in the driver's
-   * compile threads, so the gallery tiles stop "Preparing...". Before the warm-up ends it is remembered. Cards that
-   * never open the Render tab compile none of them (a mode needing one compiles it on first use: idleReady).
+   * compile threads, so the gallery tiles stop "Preparing...". Before the warm-up ends it is remembered. `ahead`: the
+   * tab is only made ready behind the others, and nobody waits (a mode needing one compiles it on first use: idleReady).
    */
-  prefetchCapturePrograms(): void {
+  prefetchCapturePrograms(ahead = false): void {
     if (!this.warmDone) {
-      this.prefetchWanted = true;
+      if (this.prefetchWanted !== 'now') this.prefetchWanted = ahead ? 'ahead' : 'now';
       return;
     }
     this.prefetchWanted = false;
-    for (const [n] of CAPTURE_IDLE_PROGRAMS_SRC) if (!this.kit.gl.isContextLost()) this.compileIdle(n);
+    for (const [n] of CAPTURE_IDLE_PROGRAMS_SRC) if (!this.kit.gl.isContextLost()) this.compileIdle(n, ahead);
   }
 
   /** [A7] [A8] Starts compiling an idle program (non-blocking); its readiness is reported to CAPTURE_CAPS. */
-  protected compileIdle(name: string): void {
+  protected compileIdle(name: string, ahead = false): void {
     const [n, vs, fs] = IDLE_PROG[name];
     if (this.kit.isReady(n, vs, fs)) {
       setIdleProgramReady(n);
       return;
     }
-    if (this.idlePending.has(n)) return;
+    if (this.idlePending.has(n)) {
+      if (!ahead) void this.kit.programAsync(n, vs, fs); // (now somebody waits for it)
+      return;
+    }
     this.idlePending.add(n);
     const t0 = performance.now();
-    this.kit.programAsync(n, vs, fs).then(
+    this.kit.programAsync(n, vs, fs, ahead).then(
       () => {
         this.idleCompileMs[n] = Math.round(performance.now() - t0);
         this.idlePending.delete(n);
@@ -739,7 +749,7 @@ export class Renderer {
   /** Starts the full piece program's compile in the driver's worker threads (non-blocking), a little after the first frame. */
   protected prefetchFullPiece(): void {
     if (!LEAN_PIECE || this.kit.gl.isContextLost() || this.kit.isReady(...PIECE_FULL)) return;
-    this.kit.programAsync(...PIECE_FULL).catch((e: unknown) => {
+    this.kit.programAsync(...PIECE_FULL, true).catch((e: unknown) => {
       // (a throw-away renderer, the making-of film's, may give its context back while this is still compiling)
       if (!this.kit.gl.isContextLost()) console.error('[renderer] full piece program', e);
     });
@@ -2252,6 +2262,11 @@ export class Renderer {
     }
   }
 
+  /** Puts a piece that is not on the card yet on the graphics card, a texture at a time (Engine.readyAhead). */
+  *piecesAhead(built: BuiltLayer, pxPerMm: number): Generator<void, void> {
+    for (const p of built.pieces) yield* this.cache.ahead(p, ...coverage(p, pxPerMm, built.buildScale));
+  }
+
   /** Free textures of piece versions not in `keep`. */
   gc(keep: Set<string>): void {
     this.cache.gc(keep);
@@ -3507,8 +3522,7 @@ export class Renderer {
     this.stats.pieceDraws++;
     const { project, style } = ctx;
     const pxPerMm = ctx.pxPerMm;
-    // shadow coverage border: wide enough for the penumbra of a piece ~40 mm above what it shades
-    const tex = this.cache.get(piece, Math.min(320, Math.ceil(12 * pxPerMm)), (2.4 + 4 * piece.paper.stiffness) * pxPerMm * (rl.built?.buildScale ?? 1)); // (bend: as in 3D paper)
+    const tex = this.cache.get(piece, ...coverage(piece, pxPerMm, rl.built?.buildScale ?? 1));
     const m = mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y));
     const gpu: PieceGpu = { albedo: tex.albedo, fields: tex.fields, glue: tex.glue, matrix: m, width: piece.width, height: piece.height };
     const look = piece.look;

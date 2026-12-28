@@ -195,6 +195,19 @@ export class PieceWorkerPool {
     if (!s.dead) s.worker.postMessage(msg);
   }
 
+  /** The workers let go of every picture and mask that no running job needs (one needed again is sent again). */
+  forgetPictures(): void {
+    for (const s of this.slots) {
+      if (s.dead) continue;
+      const keep = new Set(s.busy?.needs.map((r) => r.id));
+      for (const id of [...s.res.keys()]) {
+        if (keep.has(id)) continue;
+        s.res.delete(id);
+        s.worker.postMessage({ type: 'forget', id } satisfies ToWorker);
+      }
+    }
+  }
+
   dispose(): void {
     for (const s of this.slots) this.kill(s, 'pool disposed');
     this.slots = [];

@@ -374,12 +374,12 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
 
   /** A piece's textures for what is painted on it. */
   private pieceTex(input: RenderInput, piece: BuiltPiece) {
-    return this.cache.get(piece, Math.min(320, Math.ceil((12 * input.project.canvas.dpi) / 25.4)));
+    return this.cache.bare(piece, Math.min(320, Math.ceil((12 * input.project.canvas.dpi) / 25.4)));
   }
 
   /**
-   * The textures of the pieces something is painted on, a few a turn: left to the painting, all of them (each with its shadow
-   * map) were made in one go, the longest stop of the switch.
+   * The textures of the pieces something is painted on, a few a turn: left to the painting, all of them were made in one go,
+   * the longest stop of the switch.
    */
   private async paperFirst(input: RenderInput, built: Scene3D): Promise<void> {
     let from = performance.now();

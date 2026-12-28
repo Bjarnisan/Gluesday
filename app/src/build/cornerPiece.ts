@@ -9,6 +9,7 @@
 import { pointInRing, type Ring } from '../geometry/polygon';
 import { along, cornersOf, relay, toLine } from '../three/scene3d/corners';
 import { hashSeed, mulberry32 } from '../util/random';
+import { finish } from '../util/steps';
 import type { BuiltPiece } from './types';
 
 type P = [number, number];
@@ -115,36 +116,60 @@ export interface WornOpts {
 }
 
 /** The worn corners put on a layer's built pieces. */
-export function cornerPieces(pieces: BuiltPiece[], o: WornOpts): BuiltPiece[] {
-  return pieces.map((p) => wornPiece(p, o));
+export const cornerPieces = (pieces: readonly BuiltPiece[], o: WornOpts): BuiltPiece[] => finish(cornerSteps(pieces, o));
+
+/** The same in steps (util/stepRunner.ts): the corner of a large photo takes a tenth of a second and more. */
+export function* cornerSteps(pieces: readonly BuiltPiece[], o: WornOpts): Generator<void, BuiltPiece[]> {
+  const out: BuiltPiece[] = [];
+  for (const p of pieces) {
+    out.push(withCorners(p, yield* wornSteps(p, o)));
+    yield;
+  }
+  return out;
 }
 
-function wornPiece(p: BuiltPiece, o: WornOpts): BuiltPiece {
+/** What worn corners change of a piece (`plain` is its picture without them: the piece's own). */
+export type WornParts = Pick<BuiltPiece, 'fields' | 'albedo' | 'version'> & Required<Pick<BuiltPiece, 'worn' | 'soft'>> & Pick<BuiltPiece, 'rings' | 'shade'>;
+
+export const withCorners = (p: BuiltPiece, parts: WornParts | null): BuiltPiece => (parts ? { ...p, plain: p.plain ?? p.albedo, ...parts } : p);
+
+/** The corners of one piece, or null: none of them is worn. */
+export const wornParts = (p: BuiltPiece, o: WornOpts): WornParts | null => finish(wornSteps(p, o));
+
+function* wornSteps(p: BuiltPiece, o: WornOpts): Generator<void, WornParts | null> {
   const { look } = p, k = o.pxPerMm, w = p.width, h = p.height;
   // a torn edge has no such corner, a sticker is not handled paper, a pad holds the piece as a whole
-  if (p.ink || look.cut.tool === 'torn' || look.glue.type === 'foam-pads' || look.paper.clearFilm || look.paper.vinyl !== undefined) return p;
+  if (p.ink || look.cut.tool === 'torn' || look.glue.type === 'foam-pads' || look.paper.clearFilm || look.paper.vinyl !== undefined) return null;
   const rings = p.rings.filter((r) => r.length > 2).map((r) => r.map(([x, y]) => [(x - p.x) / k, (y - p.y) / k] as P) as Ring);
   const wear = wornCorners(rings, hashSeed(p.seed, p.key), o.chance, (Math.min(w, h) - 2 * p.pad) / k);
-  if (!wear) return p;
-  const F = new Float32Array(p.fields), worn = new Float32Array(F.length), albedo = new Uint8ClampedArray(p.albedo.data), plain = new Uint8ClampedArray(p.plain?.data ?? p.albedo.data), soft = new Uint8ClampedArray(plain);
+  if (!wear) return null;
+  const F = new Float32Array(p.fields), worn = new Float32Array(F.length);
+  yield;
+  const albedo = new Uint8ClampedArray(p.albedo.data), soft = new Uint8ClampedArray(p.plain?.data ?? p.albedo.data);
+  yield;
   const unit = unitMm(p.paper.stiffness);
   const box = (at: P, reach: number): [number, number, number, number] => [
     Math.max(0, Math.floor((at[0] - reach) * k)), Math.max(0, Math.floor((at[1] - reach) * k)),
     Math.min(w, Math.ceil((at[0] + reach) * k)), Math.min(h, Math.ceil((at[1] + reach) * k)),
   ];
-  for (let i = 0; i < w * h; i++) worn[4 * i] = F[4 * i + 3];
+  for (let y = 0; y < h; y++) {
+    for (let i = y * w; i < (y + 1) * w; i++) worn[4 * i] = F[4 * i + 3];
+    if (y % 64 === 63) yield;
+  }
   for (const cut of wear.cuts) {
     const [x0, y0, x1, y1] = box(cut.at, 2.2 * cut.reach);
-    for (let y = y0; y < y1; y++)
+    for (let y = y0; y < y1; y++) {
       for (let x = x0; x < x1; x++) {
         const u = (x + 0.5) / k, v = (y + 0.5) / k, q = 4 * (y * w + x), to = toLine(cut.line, u, v) * k;
         const d = pointInRing(u, v, cut.gone) ? -to : to;
         if (d < F[q]) F[q] = Math.max(-p.pad, d);
       }
+      yield;
+    }
   }
   for (const c of wear.corners) {
     const [x0, y0, x1, y1] = box(c.at, 2 * c.long), step = 0.5 / k;
-    for (let y = y0; y < y1; y++)
+    for (let y = y0; y < y1; y++) {
       for (let x = x0; x < x1; x++) {
         const u = (x + 0.5) / k, v = (y + 0.5) / k, q = 4 * (y * w + x);
         const high = wornHeight(c, u, v);
@@ -171,11 +196,13 @@ function wornPiece(p: BuiltPiece, o: WornOpts): BuiltPiece {
         light = Math.max(0.8, Math.min(1.08, light));
         for (let ch = 0; ch < 3; ch++) (albedo[q + ch] *= light), (soft[q + ch] *= light);
       }
+      yield;
+    }
   }
   const out = wear.rings.map((r) => r.map(([x, y]) => [x * k + p.x, y * k + p.y] as [number, number]) as Ring);
   return {
-    ...p, fields: F, worn, rings: wear.cuts.length ? out : p.rings,
-    albedo: { width: w, height: h, data: albedo }, plain: { width: w, height: h, data: plain }, soft: { width: w, height: h, data: soft },
+    fields: F, worn, rings: wear.cuts.length ? out : p.rings,
+    albedo: { width: w, height: h, data: albedo }, soft: { width: w, height: h, data: soft },
     version: `${p.version}:worn:${wear.corners.map((c) => `${c.kind[0]}${c.at[0].toFixed(1)},${c.at[1].toFixed(1)}`).join(';')}`,
   };
 }

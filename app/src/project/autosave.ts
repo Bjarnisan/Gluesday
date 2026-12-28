@@ -38,7 +38,8 @@ import { useStore, withStepIds } from '../state/store';
 import { clearAssets, getAssetBlob, getAssetMeta, hasAsset, registerAsset } from '../assets/assetStore';
 import { cleanStoredBlob } from '../assets/cleanImage';
 import { getBlobRecord, getRecord, idbAvailable, openDb, writeBatch } from './idb';
-import { referencedAssetIds } from './zip';
+import { normalizeProject, referencedAssetIds } from './zip';
+import { letGo, openingNow, workAhead } from './openAhead';
 import { canvasTooLarge, tooHeavy } from './limits';
 import { allLayers } from '../model/pages';
 import type { AutosaveHistoryV1, RecoverySummary } from './history/format';
@@ -822,6 +823,26 @@ function prepareRecovery(): Promise<AutosaveRecord | null> {
   return preparePromise;
 }
 
+/** "Unsaved work found!" is about to be asked: its card's pieces are made meanwhile. The record is only read. */
+export function workAheadOnOffered(): void {
+  const rec = offered?.main;
+  if (!rec) return;
+  workAhead({
+    key: `record ${rec.project.id} ${rec.savedAt}`,
+    async read(signal) {
+      const project = normalizeProject(structuredClone(rec.project));
+      const pictures: [AssetMeta, Blob][] = [];
+      for (const id of rec.assetIds) {
+        if (signal.aborted) return null;
+        const b = await getBlobRecord<BlobRecord>(id);
+        // (the same picture that restoring registers)
+        if (b?.blob?.type.startsWith('image/')) pictures.push([project.assets[id] ?? b.meta, await cleanStoredBlob(b.blob).catch(() => b.blob)]);
+      }
+      return { project, pictures };
+    },
+  });
+}
+
 export interface RecoveryInfo {
   name: string;
   savedAt: number;
@@ -996,9 +1017,14 @@ async function restoreNoteFlow(): Promise<{ restored: boolean; keptCurrent: bool
   const choice = await showRestoreNote({ name: rec.project.name, savedAt: rec.savedAt, layers: rec.project.layers.length });
   log.info('autosave', `restore note answered: ${choice}`);
   if (choice === 'restore') {
-    if (!(await confirmReplaceForRestore())) return { restored: false, keptCurrent: true };
+    if (!(await confirmReplaceForRestore())) {
+      letGo();
+      return { restored: false, keptCurrent: true };
+    }
+    openingNow();
     return { restored: await restoreRecoveryNow(), keptCurrent: false };
   }
+  letGo();
   if (choice === 'discard') await discardRecovery();
   return { restored: false, keptCurrent: false };
 }

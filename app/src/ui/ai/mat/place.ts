@@ -4,7 +4,7 @@
  */
 import { placeByHand } from '../../../state/placeByHand';
 import { getAssetMeta, maskToPngBlob, putAsset } from '../../../assets/assetStore';
-import type { AssetMeta, ImageLayer, LookOverrides, PieceLook } from '../../../model/types';
+import type { AssetMeta, ImageLayer, LookOverrides, PieceLook, Project } from '../../../model/types';
 import { createImageLayer } from '../../../model/factory';
 import { resolveLook, type LookProjectInput } from '../../../model/look';
 import { useStore } from '../../../state/store';
@@ -77,10 +77,22 @@ export interface CommitArgs {
   layerId?: string | null;
   mat: MatLook;
   seed: number;
+  /** The id a new piece gets (ahead.ts: it may have been made already). */
+  newId?: string;
+}
+
+/** The new piece this selection makes, before it is laid down. */
+export function newPiece(project: Project, { doc, mat, seed }: CommitArgs, crop: ImageLayer['crop'], sourceScale: number, maskAssetId: string | null): ImageLayer {
+  const layer = createImageLayer(project, { sourceAssetId: doc.assetId, maskAssetId, crop, name: layerName(doc.name) });
+  layer.sourceScale = sourceScale;
+  layer.seed = seed;
+  layer.look = mergeOverrides({}, mat, styleImageLook(project, seed));
+  return layer;
 }
 
 /** Returns the id of the created/updated layer. */
-export async function commitCutout({ doc, layerId, mat, seed }: CommitArgs): Promise<string> {
+export async function commitCutout(args: CommitArgs): Promise<string> {
+  const { doc, layerId, mat, seed } = args;
   const st = useStore.getState();
   const project = st.project;
   const existing = layerId ? (project.layers.find((l) => l.id === layerId && l.kind === 'image') as ImageLayer | undefined) : undefined;
@@ -93,10 +105,9 @@ export async function commitCutout({ doc, layerId, mat, seed }: CommitArgs): Pro
     maskMeta = await putAsset(await fullResMask(doc), 'mask', `${baseName(doc.name)} mask.png`, { parentId: doc.assetId });
   }
   const srcMeta = getAssetMeta(doc.assetId);
-  const styleLook = styleImageLook(project, seed);
 
   if (existing) {
-    const newOverrides = mergeOverrides(existing.look, mat, styleLook);
+    const newOverrides = mergeOverrides(existing.look, mat, styleImageLook(project, seed));
     st.updateProject(
       (d) => {
         if (maskMeta) d.assets[maskMeta.id] = maskMeta;
@@ -127,11 +138,8 @@ export async function commitCutout({ doc, layerId, mat, seed }: CommitArgs): Pro
     return existing.id;
   }
 
-  const name = layerName(doc.name);
-  const layer = createImageLayer(project, { sourceAssetId: doc.assetId, maskAssetId: maskMeta ? maskMeta.id : null, crop: placement.crop, name });
-  layer.sourceScale = placement.sourceScale;
-  layer.seed = seed;
-  layer.look = mergeOverrides({}, mat, styleLook);
+  const layer = newPiece(project, args, placement.crop, placement.sourceScale, maskMeta ? maskMeta.id : null);
+  if (args.newId) layer.id = args.newId;
   placeByHand(layer, project);
   st.updateProject(
     (d) => {
@@ -139,7 +147,7 @@ export async function commitCutout({ doc, layerId, mat, seed }: CommitArgs): Pro
       if (srcMeta && !d.assets[srcMeta.id]) d.assets[srcMeta.id] = srcMeta;
       d.layers.push(layer);
     },
-    { label: `Cut out ${name}` },
+    { label: `Cut out ${layer.name}` },
   );
   st.select([layer.id]);
   return layer.id;
