@@ -7,6 +7,11 @@ import { TEST_SWITCHES } from '../testSwitches';
 /** Off with ?keepprograms=0 in a test build: then the browser forgets the large programs, as before 28 Dec 2026. */
 const KEEP_PROGRAMS = !(TEST_SWITCHES && typeof location !== 'undefined' && /[?&]keepprograms=0(&|$)/.test(location.search));
 
+/** So long one poll may ask, ms: each question about a program goes to the graphics process and back. */
+const ASK_MS = 4;
+/** After this long the questions are asked even if the graphics process has not got through its work, ms. */
+const BUSY_MS = 20000;
+
 /** The texture unit left active between bindings, for uploads. WebGL2 has at least 32, a fragment shader reads at most 16 here. */
 export const SPARE_UNIT = 31;
 
@@ -26,6 +31,9 @@ export class GLKit {
   private programs = new Map<string, Program>();
   private pending = new Map<string, PendingProgram>();
   private pollTimer = 0;
+  /** Reached once the graphics process has done all it was asked before (askable()). */
+  private caughtUp: { sync: WebGLSync; since: number } | null = null;
+  private marking = false;
   private disposed = false;
   private readonly quadBuffer: WebGLBuffer;
   readonly quadVao: WebGLVertexArrayObject;
@@ -136,6 +144,14 @@ export class GLKit {
     // nobody may be listening (program() can finish it synchronously): avoid unhandled rejections
     promise.catch(() => {});
     this.pending.set(name, { name, vs, fs, program: prog, shaders: [v, f], promise, resolve, reject });
+    // (one mark behind all the programs asked for in one go)
+    if (KEEP_PROGRAMS && !this.marking) {
+      this.marking = true;
+      queueMicrotask(() => {
+        this.marking = false;
+        if (!this.disposed) this.mark();
+      });
+    }
     this.schedulePoll();
     return promise;
   }
@@ -158,16 +174,44 @@ export class GLKit {
       }
       return;
     }
+    if (KEEP_PROGRAMS && !this.askable()) return this.schedulePoll();
     const ext = this.parallel();
     if (ext) {
+      const end = performance.now() + ASK_MS;
       for (const p of [...this.pending.values()]) {
         if (gl.getProgramParameter(p.program, ext.COMPLETION_STATUS_KHR)) this.tryFinish(p);
+        else {
+          // (to the back: the next poll begins with those not asked now)
+          this.pending.delete(p.name);
+          this.pending.set(p.name, p);
+        }
+        if (performance.now() > end) break;
       }
     } else {
       const first = this.pending.values().next().value;
       if (first) this.tryFinish(first);
     }
     this.schedulePoll();
+  }
+
+  /**
+   * True when the graphics process has got through everything asked of it so far. A question about a program waits behind all of
+   * that, and the page with it: seconds, right after the start's programs were handed over.
+   */
+  private askable(): boolean {
+    const gl = this.gl;
+    const at = this.caughtUp;
+    if (at && gl.getSyncParameter(at.sync, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() - at.since < BUSY_MS) return false;
+    this.mark();
+    return true;
+  }
+
+  private mark(): void {
+    const gl = this.gl;
+    if (this.caughtUp) gl.deleteSync(this.caughtUp.sync);
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    this.caughtUp = sync && { sync, since: performance.now() };
   }
 
   private tryFinish(p: PendingProgram): void {
@@ -327,6 +371,8 @@ export class GLKit {
     this.pollTimer = 0;
     // (leaving on purpose is not an error: these are dropped without rejecting)
     for (const p of [...this.pending.values()]) this.freePending(p);
+    if (this.caughtUp) this.gl.deleteSync(this.caughtUp.sync);
+    this.caughtUp = null;
     for (const p of this.programs.values()) p.dispose();
     this.programs.clear();
     this.gl.deleteVertexArray(this.quadVao);

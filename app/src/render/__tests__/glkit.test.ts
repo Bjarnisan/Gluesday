@@ -10,12 +10,12 @@ import type { Project } from '../../model/types';
 const COMPLETION_STATUS_KHR = 0x91b1;
 
 /** A fake WebGL2 context: records calls; programs "finish compiling" when the test says so. */
-function fakeGl(opts: { parallel?: boolean; failLink?: string } = {}) {
+function fakeGl(opts: { parallel?: boolean; failLink?: string; busy?: boolean } = {}) {
   const calls: string[] = [];
   const done = new Set<object>();
   const progName = new Map<object, string>();
   const shaderSrc = new Map<object, string>();
-  let fenceSignaled = false;
+  let fenceSignaled = !opts.busy;
   const gl = {
     VERTEX_SHADER: 1,
     FRAGMENT_SHADER: 2,
@@ -191,8 +191,21 @@ describe('GLKit', () => {
     expect((await neu).fs).toBe('fsA2');
   });
 
+  it('asks about no program while the graphics process is still busy: the page would wait behind that work', async () => {
+    const f = fakeGl({ busy: true });
+    const kit = new GLKit(f.gl);
+    const a = kit.programAsync('a', 'vsA', 'fsA');
+    f.finishAll();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(f.calls).not.toContain('ext:KHR_parallel_shader_compile');
+    expect(kit.pendingCount).toBe(1);
+    f.signalFence();
+    await vi.advanceTimersByTimeAsync(40);
+    expect((await a).name).toBe('a');
+  });
+
   it('gpuIdle resolves when the fence signals (polled, not blocking)', async () => {
-    const f = fakeGl();
+    const f = fakeGl({ busy: true });
     const kit = new GLKit(f.gl);
     let resolved = false;
     void kit.gpuIdle().then(() => (resolved = true));
@@ -245,7 +258,7 @@ describe('GLKit', () => {
   });
 
   it('gpuIdle gives up after its timeout', async () => {
-    const f = fakeGl();
+    const f = fakeGl({ busy: true });
     const kit = new GLKit(f.gl);
     let resolved = false;
     void kit.gpuIdle(200).then(() => (resolved = true));
