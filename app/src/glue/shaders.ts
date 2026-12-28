@@ -1477,11 +1477,6 @@ void main() {
   // softer ragged ink edges and uneven ink density
   vec2 mis = (vec2(vn(p * 0.31 + u_seed), vn(p * 0.31 + u_seed + 11.0)) - 0.5) * 0.14;
   float ink = washiInk(p + mis, aa + 0.06 * vn(p * 4.0 + u_seed)) * (0.8 + 0.2 * fbm3(p * 1.7 + u_seed));
-  if (u_real > 0.5) {
-    // a screen print on soft paper: the outlines of its figures wobble and bleed, and the ink lies thicker here than there
-    vec2 off = (vec2(vn(p * 0.45 + u_seed * 3.0), vn(p * 0.45 + u_seed * 3.0 + 31.0)) - 0.5) * 0.24 + (vec2(vn(p * 3.6), vn(p * 3.6 + 17.0)) - 0.5) * 0.1;
-    ink = washiInk(p + mis + off, aa + 0.05 + 0.1 * vn(p * 2.2 + u_seed)) * (0.76 + 0.24 * ss(0.2, 0.75, vn(p * 0.4 + u_seed))) * (0.9 + 0.1 * vn(p * 5.0));
-  }
   // kozo fibres: long, wavy, low contrast (not a crosshatch)
   float fibA = 0.0;
   if (mv > 0.0) {

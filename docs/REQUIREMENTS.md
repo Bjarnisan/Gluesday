@@ -12529,7 +12529,7 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 **GLU-NEW-1 - A wrinkle in clear tape is a thin crease, not a rod** - *Partly met* (owner asks tape that looks real) - deduced
 
 - On tape laid from now on (mark 4): one thin line with a bright and a dark side that dies out at both ends; fewer and narrower folds. How many there are still follows skill.
-- Test: `glue/__tests__/tapeSkill.test.ts`. A photo's own tape shape (raytrace/shape/life.ts) is low and one-sided too.
+- Test: `glue/__tests__/tapeSkill.test.ts`. A photo's own tape shape (raytrace/shape/life.ts) is low, crooked and one-sided too, about half as strong to the eye as the old rods.
 
 **GLU-NEW-2 - Air under tape is a flat pale patch with a crooked outline** - *Partly met* - deduced
 
@@ -12547,7 +12547,9 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
 - Test: `glue/__tests__/tapeSkill.test.ts`.
 
-**GLU-NEW-6 - The print of washi tape is a little uneven** - *Met* - deduced
+**GLU-NEW-6 - The print of washi tape stays straight; only the light on it varies** - *Met* - stated
+
+- A wavering, blotched print was built and taken out again (28 Dec): a printed stripe is straight.
 
 **GLU-NEW-7 - A saved card with older tape looks as it did** - *Met* - stated
 

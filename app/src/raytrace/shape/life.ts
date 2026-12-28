@@ -296,11 +296,13 @@ export const LIFE: PhotoShape = {
     return (u, v) => {
       let z = 0.02 + 0.05 * messy * Math.max(0, 0.3 + fbm2D(u, v, seed, 6, 2));
       for (const f of folds) {
-        const c = Math.cos(f.a), s = Math.sin(f.a), x = (u - f.u) * c + (v - f.v) * s + 0.25 * f.w * fbm2D(v, u, seed ^ 9, 2, 1), y = (v - f.v) * c - (u - f.u) * s;
+        const c = Math.cos(f.a), s = Math.sin(f.a), y = (v - f.v) * c - (u - f.u) * s;
+        let x = (u - f.u) * c + (v - f.v) * s + 0.25 * f.w * fbm2D(v, u, seed ^ 9, 2, 1);
+        if (real) x += 0.7 * fbm2D(y, f.u, seed ^ 0x33, 3, 2); // (crooked, as the painted crease is)
         if (Math.abs(x) >= 4 * f.w || Math.abs(y) >= f.l) continue;
         const along = 1 - (y / f.l) ** 2;
         // (a crease, not a rod: low, steep on one side and easy on the other, gone to nothing at its ends)
-        if (real) z += 0.28 * f.h * Math.exp(-((x / (x < 0 ? Math.max(0.2, 0.45 * f.w) : Math.max(0.5, 1.4 * f.w))) ** 2)) * along ** 2;
+        if (real) z += 0.55 * f.h * Math.exp(-((x / (x < 0 ? Math.max(0.2, 0.5 * f.w) : Math.max(0.5, 1.4 * f.w))) ** 2)) * along ** 2;
         else z += f.h * Math.exp(-((x / f.w) ** 2)) * along;
       }
       for (const b of air) {
