@@ -32,6 +32,7 @@ import type { Project } from '../../model/types';
 import { SampledLights, sample2, type Bounds2, MOVING_SKY } from './lighting';
 import { EdgeRing, facesOf, type RingLight } from './ring';
 import { SheetSet } from './sheets';
+import { unpark } from './solidLook';
 import { DecalPainter } from './decals';
 import { HoleShade } from './holeShade';
 import { FlatPainter } from './flat';
@@ -975,6 +976,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.three.resetState();
     this.three.setRenderTarget(null);
     this.sheets.dispose();
+    unpark();
     this.holeShade.dispose();
     this.ring.dispose();
     this.decals.dispose();

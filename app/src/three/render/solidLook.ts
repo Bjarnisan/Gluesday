@@ -68,6 +68,10 @@ export function park(...m: THREE.Material[]): void {
   parked.push(...m);
   while (parked.length > 16) parked.shift()!.dispose();
 }
+/** Before a renderer goes: three deletes a program with its last material only, so a look kept past that left its program behind. */
+export function unpark(): void {
+  for (const m of parked.splice(0)) m.dispose();
+}
 
 const linear = (c: readonly [number, number, number]) => new THREE.Color().setRGB(...c, THREE.LinearSRGBColorSpace);
 /** (glue and a film at the same place lie at nearly the same height: what comes later wins) */
