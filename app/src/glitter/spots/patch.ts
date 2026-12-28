@@ -16,6 +16,10 @@ export interface Patch {
   d: string;
   /** The glitter of the rim where the light there has another colour than the middle. */
   ink2?: string;
+  /** A large soft glow: dusted, thickest in the middle, never filled. */
+  soft?: true;
+  /** A gold thing: its outline is that of the thing, not of a light. */
+  gold?: true;
 }
 
 const PATCH_MOST = 40; // cells from the middle
@@ -70,10 +74,12 @@ export function patchOf(rgba: Uint8Array | Uint8ClampedArray, w: number, h: numb
   const around = border[Math.floor(border.length * 0.35)] ?? 0;
   const span = Math.max(0.08, peak - around);
   const level = (x: number, y: number): number => {
+    // (round: a wide glow ends in a circle, never at the edge of the square it was read in)
+    if (Math.hypot(x - spot.x, y - spot.y) > Math.min(R, gold ? spot.r * 1.55 + 1 : spot.r * 1.8 + 2)) return 0;
     if (gold) return isGold(x, y) ? 3 : 0;
     const t = (v(x, y) - around) / span;
     // the glow reaches only so far: past it, something bright is something else
-    return t > 0.75 ? 3 : t > 0.5 ? 2 : t > 0.24 && Math.hypot(x - spot.x, y - spot.y) < spot.r * 2.4 + 2 ? 1 : 0;
+    return t > 0.75 ? 3 : t > 0.5 ? 2 : t > 0.24 ? 1 : 0;
   };
   // only what hangs together with the middle
   const out = new Uint8Array(pw * ph);
@@ -119,5 +125,6 @@ export function patchOf(rgba: Uint8Array | Uint8ClampedArray, w: number, h: numb
     const rim = nearestInk(L, a, b);
     if (rim !== spot.ink && Math.hypot(a, b) > 0.07) ink2 = rim;
   }
-  return { x: x0, y: y0, s: 1, w: pw, h: ph, d: encodeLevels(out), ...(ink2 ? { ink2 } : {}) };
+  const soft = !gold && spot.r > Math.max(w, h) * 0.012;
+  return { x: x0, y: y0, s: 1, w: pw, h: ph, d: encodeLevels(out), ...(ink2 ? { ink2 } : {}), ...(soft ? { soft: true as const } : {}), ...(gold ? { gold: true as const } : {}) };
 }

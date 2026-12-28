@@ -19,6 +19,8 @@ export interface SpotMark {
   sy?: number;
   /** How the light lies inside it (patch.ts): the outline a skilled hand follows. */
   p?: Patch;
+  /** Lights of one kind share a number: they are done together and get one colour. */
+  g?: number;
 }
 
 export interface GlueSpots {
@@ -35,6 +37,8 @@ export interface GlueSpots {
 }
 
 export const SPOTS_DEFAULT = 0.5;
+/** Skill from which the glitter follows the light itself and the glue is a touch too small to see (paint.ts). */
+export const FINE_FROM = 0.625;
 export const SPOTS_NAMES = { glue: 'Glue on bright spots', glitter: 'Glitter on bright spots' } as const;
 
 const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -58,7 +62,14 @@ export function spotCount(rec: Pick<GlueSpots, 'list' | 'strong' | 'many'>): num
   const n = rec.list.length;
   const strong = Math.min(n, Math.max(1, rec.strong));
   const t = rec.many;
-  return Math.round(t <= 0.5 ? 1 + (strong - 1) * t * 2 : strong + (n - strong) * (t - 0.5) * 2);
+  const raw = Math.round(t <= 0.5 ? 1 + (strong - 1) * t * 2 : strong + (n - strong) * (t - 0.5) * 2);
+  // a kind is done or it is not: the count goes to the nearer end of the kind it lands in (the first kind is always there)
+  const g = rec.list[raw - 1]?.g;
+  if (g === undefined) return raw;
+  let from = raw - 1, to = raw;
+  while (from > 0 && rec.list[from - 1].g === g) from--;
+  while (to < n && rec.list[to].g === g) to++;
+  return from === 0 || raw - from >= (to - from) / 2 ? to : from;
 }
 
 export interface SpotPlace {
@@ -118,11 +129,20 @@ export interface DabPlace {
   dpi: number;
 }
 
+/** The glue itself: a touch under the glitter at each dab, too small to show a rim of its own. */
+export function dabStrokes(rec: GlueSpots, at: DabPlace, skill: number, seed: number): GlueStroke[] {
+  return dabShapes(rec, at, skill, seed).map((s) => {
+    const a = s.points[0], b = s.points[s.points.length - 1];
+    const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2;
+    return { points: [[x, y] as Vec2, [x + 0.01, y] as Vec2], widthMm: 0.6 / at.scale };
+  });
+}
+
 /**
- * One brush dab per spot. By skill, as a hand lays glue: at Daycare the dab is large, beside the mark and drawn on past it;
+ * One brush dab per spot: where the glitter is caught. By skill, as a hand lays glue: at Daycare the dab is large, beside the mark and drawn on past it;
  * at God-like it is on the spot and its size.
  */
-export function dabStrokes(rec: GlueSpots, at: DabPlace, skill: number, seed: number): GlueStroke[] {
+export function dabShapes(rec: GlueSpots, at: DabPlace, skill: number, seed: number): GlueStroke[] {
   const pxPerMm = at.dpi / 25.4;
   const mmPerSrc = (at.k * at.scale) / pxPerMm; // card mm per photo pixel
   const rough = 1 - Math.min(1, Math.max(0, skill));
@@ -131,7 +151,7 @@ export function dabStrokes(rec: GlueSpots, at: DabPlace, skill: number, seed: nu
     const tall = !!s.sx && !!s.sy && s.sy > s.sx * 1.2;
     const across = tall ? 2 * 1.7 * s.sx! : 2 * s.r;
     let wide = Math.min(7, Math.max(1.3, across * mmPerSrc)) * size;
-    wide *= 1 + rough * (0.7 + 0.5 * chance(seed, i, 1));
+    wide *= 1 + rough * rough * (0.9 + 0.7 * chance(seed, i, 1));
     const slip = (rough ** 1.5) * 2.6 * (0.35 + 0.65 * chance(seed, i, 2)); // mm beside the mark
     const way = chance(seed, i, 3) * Math.PI * 2;
     const local = (mmX: number, mmY: number): Vec2 => [(s.x - at.cx) * at.k + (mmX * pxPerMm) / at.scale, (s.y - at.cy) * at.k + (mmY * pxPerMm) / at.scale];

@@ -592,7 +592,7 @@ export function ImageProps(props: { project: Project; layer: ImageLayer }) {
     {/* one row: the first look setting stays on screen at 1024 x 700; the details are in the tooltip */}
     <Section title="Photo cut-out" id="image" level="simple" className="pp-image">
       <Setting level="simple">
-      <div className="pp-frow pp-image-row">
+      <div className="pp-frow pp-image-row" style={{ flexWrap: 'wrap' }}>
         <Button size="sm" icon="magic" variant="primary" onClick={() => openCuttingMat({ layerId: layer.id })} title="Change what is cut out (AI selection) on the cutting mat">
           Change the cut-out…
         </Button>

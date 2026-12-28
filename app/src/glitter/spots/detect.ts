@@ -171,7 +171,7 @@ export function findSpots(rgba: Uint8Array | Uint8ClampedArray, w: number, h: nu
           if (x >= 0 && y >= 0 && x < w && y < h) wide.push(m[y * w + x]);
         }
         wide.sort((p, q) => p - q);
-        if (!(night && peak > 0.78 && whitest < 0.7 && around < 0.45 * light && (wide[wide.length >> 1] ?? 1) < 0.09)) {
+        if (!(night && peak > 0.78 && whitest < 0.7 && around < 0.45 * light && (wide[wide.length >> 1] ?? 1) < 0.09 && (peak > 0.92 || halo(v, w, h, here)))) {
           unsure();
           continue;
         }
@@ -200,7 +200,11 @@ export function findSpots(rgba: Uint8Array | Uint8ClampedArray, w: number, h: nu
     const colour = pickInk(rgba, w, h, p.x, p.y, p.r);
     // skin is never a spot, and a small glint in skin (an eye, a tooth, a wet lip) is left alone
     // (where it is dark round a spot it is a light, although what a warm light falls on has the colour of skin)
-    if (!p.kind && (colour.skinCore > 0.5 || (p.r < long * 0.009 && (colour.skin > (p.around < 0.09 ? 0.5 : 0.3) || colour.skinWide > (p.around < 0.09 ? 0.45 : 0.3))))) continue;
+    // (a burnt-out light with its glow round it is a lamp whatever colour its glow falls on; a glint in an eye has none)
+    const lamp = p.hot && p.stand >= 0.35 && halo(v, w, h, p);
+    if (!p.kind && !lamp && (colour.skinCore > 0.5 || (p.r < long * 0.009 && (colour.skin > (p.around < 0.09 ? 0.5 : 0.3) || colour.skinWide > (p.around < 0.09 ? 0.45 : 0.3))))) continue;
+    // (a tiny red mark without a glow is a ribbon or a wrapping, not a light)
+    if (!p.kind && !p.hot && colour.ink === 'red' && p.r < long * 0.002) continue;
     // (a nose, a cheek or lit hair can stand up like a flame)
     if (p.kind === 'flame' && (colour.skinCore > 0.5 || colour.skin > 0.55 && colour.skinWide > 0.55)) continue;
     // a large or long pale thing without a glow is cloth or paper (a collar, a cuff), not a light
@@ -272,7 +276,7 @@ function moreOfTheSame(spots: Spot[], sure: { c: Cand; ink: string }[], faint: C
 }
 
 /** A light has a glow: just outside it is brighter than further out. */
-function halo(v: Float32Array, w: number, h: number, p: Cand): boolean {
+function halo(v: Float32Array, w: number, h: number, p: Pick<Cand, 'x' | 'y' | 'r'>): boolean {
   const mean = (far: number): number => {
     let sum = 0, k = 0;
     for (const [dx, dy] of DIRS) {

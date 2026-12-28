@@ -6,16 +6,17 @@
  */
 import { addLattice, emptyDeposit, latticeKey, MAX_LATTICES, MAX_TOTAL_SLOTS, SIZE_PITCH_MM, SLOT_HELD, type Deposit, type FlakeSize } from '../deposit/format';
 import { decodeLevels } from './patch';
-import { dabInks, spotCount, type GlueSpots, type SpotPlace } from './record';
+import type { GlueStroke } from '../../model/types';
+import { dabInks, FINE_FROM, spotCount, type GlueSpots, type SpotPlace } from './record';
 
-/** Skill from which the glitter is laid this way. */
-export const FINE_FROM = 0.625;
 const GOD_FROM = 0.875;
 
 export interface Painted {
   deposit: Deposit;
   inks: string[];
   held: number;
+  /** Grains lying beside the glue. */
+  stray: number;
 }
 
 function chance(seed: number, x: number, y: number): number {
@@ -26,9 +27,10 @@ function chance(seed: number, x: number, y: number): number {
 }
 
 /** `covered`: card mm that a piece lying higher hides. */
-export function paintFlakes(rec: GlueSpots, place: SpotPlace, card: { wMm: number; hMm: number; dpi: number }, skill: number, seed: number, covered: (x: number, y: number) => boolean): Painted {
+export function paintFlakes(rec: GlueSpots, place: SpotPlace, card: { wMm: number; hMm: number; dpi: number }, skill: number, seed: number, covered: (x: number, y: number) => boolean, dabs: readonly GlueStroke[] = []): Painted {
   const god = skill >= GOD_FROM;
-  const size: FlakeSize = god ? 'ultrafine' : 'fine';
+  const fine = skill >= FINE_FROM;
+  const size: FlakeSize = god ? 'ultrafine' : fine || skill >= 0.375 ? 'fine' : skill >= 0.125 ? 'medium' : 'chunky';
   const pitch = SIZE_PITCH_MM[size];
   const pxPerMm = card.dpi / 25.4;
   const deposit = emptyDeposit(card.wMm, card.hMm);
@@ -62,6 +64,11 @@ export function paintFlakes(rec: GlueSpots, place: SpotPlace, card: { wMm: numbe
   // how much: more reaches further out into the light
   const reach = (rec.much - 0.5) * 0.9;
   let held = 0;
+  let stray = 0;
+  if (!fine) {
+    pourDabs();
+    return { deposit, inks: used, held, stray };
+  }
   rec.list.slice(0, spotCount(rec)).forEach((s, i) => {
     const p = s.p;
     const levels = p ? decodeLevels(p.d, p.w * p.h) : null;
@@ -86,6 +93,13 @@ export function paintFlakes(rec: GlueSpots, place: SpotPlace, card: { wMm: numbe
       l.data[iy * l.w + ix] = SLOT_HELD;
       held++;
     };
+    if (p?.soft) {
+      dust(i, s, s.x, s.y, god ? 0.55 : 0.6);
+      return;
+    }
+    // God-like leaves a light's own bright middle to snow (not that of a gold thing, which is gold all over)
+    const core = god && !p?.gold && inks[i] === 'gold' && (all.has('snow') || all.size < most) && (s.r * place.k * t.scale) / pxPerMm > 0.8;
+    if (core) all.add('snow');
     let second = inks[i];
     if (god && p?.ink2 && (all.has(p.ink2) || all.size < most)) {
       second = p.ink2;
@@ -99,8 +113,8 @@ export function paintFlakes(rec: GlueSpots, place: SpotPlace, card: { wMm: numbe
         if (raw <= 0.05) continue;
         const f = raw + reach;
         const c = chance(seed, ix, iy);
-        const take = god ? (f >= 2.4 ? c < 0.97 : f >= 1.6 ? c < 0.72 : f >= 0.55 && c < 0.14 * f) : f + (c - 0.5) * 0.8 >= 1.75 && chance(seed ^ 77, ix, iy) < 0.9;
-        if (take && !covered(mx, my)) put(ix, iy, god && f < 2.4 ? second : inks[i]);
+        const take = (god ? (f >= 2.4 ? c < 0.97 : f >= 1.6 ? c < 0.55 : f >= 0.55 && c < 0.1 * f) : f + (c - 0.5) * 0.8 >= 1.75 && chance(seed ^ 77, ix, iy) < 0.9);
+        if (take && !covered(mx, my)) put(ix, iy, core && f >= 2.6 && Math.hypot(x - s.x, y - s.y) < s.r * 0.45 ? 'snow' : god && f < 2.4 ? second : inks[i]);
       }
     const [mx, my] = toCard(s.x, s.y);
     if (!covered(mx, my)) {
@@ -113,5 +127,72 @@ export function paintFlakes(rec: GlueSpots, place: SpotPlace, card: { wMm: numbe
       }
     }
   });
-  return { deposit, inks: used, held };
+  return { deposit, inks: used, held, stray };
+
+  /** A large soft glow: thickest where it is brightest, thinning out with no edge; the light shines through. */
+  function dust(i: number, s: GlueSpots['list'][number], x: number, y: number, most: number): void {
+    const l = lattice(inks[i]);
+    const [mx0, my0] = toCard(x, y);
+    const r = (s.r * place.k * t.scale) / pxPerMm;
+    const amount = most * (0.6 + 0.8 * rec.much);
+    for (let iy = Math.max(0, Math.floor((my0 - 1.8 * r) / pitch)); iy <= Math.min(l.h - 1, Math.ceil((my0 + 1.8 * r) / pitch)); iy++)
+      for (let ix = Math.max(0, Math.floor((mx0 - 1.8 * r) / pitch)); ix <= Math.min(l.w - 1, Math.ceil((mx0 + 1.8 * r) / pitch)); ix++) {
+        const mx = (ix + 0.5) * pitch, my = (iy + 0.5) * pitch;
+        const q = Math.hypot(mx - mx0, my - my0) / (0.75 * r);
+        if (chance(seed ^ i, ix, iy) >= amount * Math.exp(-q * q) || covered(mx, my) || deposit.lattices.some((o) => o.data[iy * o.w + ix])) continue;
+        l.data[iy * l.w + ix] = SLOT_HELD;
+        held++;
+      }
+  }
+
+  /** The coarser hands: each dab of glue takes what lands in it, and what was spilled round it stays. */
+  function pourDabs(): void {
+    // the share of places filled in the dab, and in the ring round it
+    const fill = skill < 0.125 ? 0.92 : skill < 0.375 ? 0.85 : 0.85;
+    const spill = skill < 0.125 ? 0.09 : skill < 0.375 ? 0.035 : 0.004;
+    dabs.forEach((dab, i) => {
+      const [a, b] = [dab.points[0], dab.points[dab.points.length - 1]].map(([lx, ly]): [number, number] => [(t.x + cos * lx * kx - sin * ly * ky) / pxPerMm, (t.y + sin * lx * kx + cos * ly * ky) / pxPerMm]);
+      const s = rec.list[i];
+      const p = s.p;
+      const own = (s.r * place.k * t.scale) / pxPerMm;
+      let r = Math.max(pitch * (skill < 0.375 ? 1.8 : 1.1), (dab.widthMm * t.scale) / 2);
+      // a weekend hand stays somewhat inside the thing
+      if (skill >= 0.375) r = Math.min(r, Math.max(0.65, own * 0.9));
+      const out = r * 1.9 + pitch;
+      if (p?.soft) {
+        const [x, y] = toPhoto((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+        dust(i, s, x, y, 0.55);
+        return;
+      }
+      // ...and draws a clumsy copy of a thing with a shape
+      const shaped = skill >= 0.375 && !!p && !!s.sx;
+      const [sx, sy] = toCard(s.x, s.y);
+      const slipX = (a[0] + b[0]) / 2 - sx, slipY = (a[1] + b[1]) / 2 - sy;
+      const levels = p ? decodeLevels(p.d, p.w * p.h) : null;
+      const lit = (mx: number, my: number): boolean => {
+        const [x, y] = toPhoto(mx, my);
+        const u2 = Math.floor((x - p!.x) / p!.s), v2 = Math.floor((y - p!.y) / p!.s);
+        return u2 >= 0 && v2 >= 0 && u2 < p!.w && v2 < p!.h && levels![v2 * p!.w + u2] > 0;
+      };
+      const abx = b[0] - a[0], aby = b[1] - a[1], len = abx * abx + aby * aby;
+      const l = lattice(inks[i]);
+      for (let iy = Math.max(0, Math.floor((Math.min(a[1], b[1]) - out) / pitch)); iy <= Math.min(l.h - 1, Math.ceil((Math.max(a[1], b[1]) + out) / pitch)); iy++)
+        for (let ix = Math.max(0, Math.floor((Math.min(a[0], b[0]) - out) / pitch)); ix <= Math.min(l.w - 1, Math.ceil((Math.max(a[0], b[0]) + out) / pitch)); ix++) {
+          const mx = (ix + 0.5) * pitch, my = (iy + 0.5) * pitch;
+          const u = len ? Math.min(1, Math.max(0, ((mx - a[0]) * abx + (my - a[1]) * aby) / len)) : 0;
+          const d = Math.hypot(mx - a[0] - abx * u, my - a[1] - aby * u);
+          let inGlue = d <= r;
+          if (shaped) {
+            // (moved as the dab was, its edge wavering by half a millimetre)
+            const jx = (chance(seed ^ 5, ix >> 2, iy >> 2) - 0.5) * 0.9, jy = (chance(seed ^ 6, ix >> 2, iy >> 2) - 0.5) * 0.9;
+            inGlue = lit(mx - slipX + jx, my - slipY + jy) && chance(seed ^ 7, ix >> 3, iy >> 3) > 0.12;
+          }
+          let want = inGlue ? fill * (0.7 + 0.6 * rec.much) : d <= out ? spill * (0.5 + rec.much) : 0;
+          if (chance(seed ^ i, ix, iy) >= want || covered(mx, my) || deposit.lattices.some((q) => q.data[iy * q.w + ix])) continue;
+          l.data[iy * l.w + ix] = SLOT_HELD;
+          if (inGlue) held++;
+          else stray++;
+        }
+    });
+  }
 }

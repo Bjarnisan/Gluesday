@@ -17,7 +17,7 @@ import { nearestInk, oklab, lin } from '../spots/colour';
 import { glitterBrightSpots, setSpotSliders, setSpotsEnv } from '../spots/make';
 import { foundFrom } from '../spots/pick';
 import { decodeLevels, encodeLevels, patchOf } from '../spots/patch';
-import { dabInks, dabStrokes, readSpots, spotCount, type GlueSpots } from '../spots/record';
+import { dabInks, dabShapes, readSpots, spotCount, type GlueSpots } from '../spots/record';
 import { GLITTER_TEXT } from '../text';
 
 // ---------------------------------------------------------------------------
@@ -70,7 +70,7 @@ describe('what a bright spot is', () => {
     const mask = picture([255, 255, 255], [[240, 140, 30, [0, 0, 0]]]);
     const seen = [{ x: 60, y: 60, r: 4, ink: 'red', score: 1 }, { x: 240, y: 140, r: 4, ink: 'gold', score: 1 }];
     const found = foundFrom(seen, { x: 100, y: 50, w: 600, h: 400 }, W, H, mask);
-    expect(found.list).toEqual([{ x: 220, y: 170, r: 8, ink: 'red' }]);
+    expect(found.list).toEqual([{ x: 220, y: 170, r: 8, ink: 'red', g: 0 }]);
     expect(found.strong).toBe(1);
   });
 });
@@ -89,16 +89,16 @@ describe('the dabs', () => {
 
   it('at God-like sits on the spot; at Daycare is larger and beside it', () => {
     const list = rec(8);
-    const miss = (skill: number) => dabStrokes(list, place, skill, 7).map((s, i) => Math.hypot((s.points[0][0] + s.points[1][0]) / 2 - list.list[i].x, (s.points[0][1] + s.points[1][1]) / 2 - list.list[i].y));
-    const wide = (skill: number) => dabStrokes(list, place, skill, 7).map((s) => s.widthMm);
+    const miss = (skill: number) => dabShapes(list, place, skill, 7).map((s, i) => Math.hypot((s.points[0][0] + s.points[1][0]) / 2 - list.list[i].x, (s.points[0][1] + s.points[1][1]) / 2 - list.list[i].y));
+    const wide = (skill: number) => dabShapes(list, place, skill, 7).map((s) => s.widthMm);
     expect(Math.max(...miss(1))).toBeLessThan(1);
     expect(miss(0).reduce((a, b) => a + b) / 8).toBeGreaterThan(8);
     wide(0).forEach((w, i) => expect(w).toBeGreaterThan(wide(1)[i] * 1.5));
-    expect(dabStrokes(list, place, 0, 7)).toEqual(dabStrokes(list, place, 0, 7));
+    expect(dabShapes(list, place, 0, 7)).toEqual(dabShapes(list, place, 0, 7));
   });
 
   it('a slider changes no dab that stays', () => {
-    expect(dabStrokes(rec(20, { many: 1 }), place, 0.5, 7).slice(0, 8)).toEqual(dabStrokes(rec(20), place, 0.5, 7));
+    expect(dabShapes(rec(20, { many: 1 }), place, 0.5, 7).slice(0, 8)).toEqual(dabShapes(rec(20), place, 0.5, 7));
   });
 
   it('keeps to eight colours', () => {

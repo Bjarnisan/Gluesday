@@ -9,18 +9,17 @@ import { engine, layerMatrix } from '../../engine/Engine';
 import { createGlueLayer } from '../../model/factory';
 import { allLayers } from '../../model/pages';
 import { taskLevel } from '../../model/pieceDefaults';
-import type { AssetMeta, GlitterAction, GlitterLayer, GlueLayer, GlueStroke, ID, Project } from '../../model/types';
+import type { AssetMeta, GlitterAction, GlitterLayer, GlueLayer, ID, Project } from '../../model/types';
 import { useStore } from '../../state/store';
 import { useToolPrefs } from '../../ui/panels/toolPrefs';
-import { decodeDeposit, encodeDeposit, SLOT_HELD, type Deposit } from '../deposit/format';
-import { createGlitterLayer, depositMeta, GLITTER_MIME, MAX_GLITTER_INKS, POUR_STREAM_MM_MIN } from '../model';
-import { actionSeed } from '../pourPath';
+import { encodeDeposit, type Deposit } from '../deposit/format';
+import { createGlitterLayer, depositMeta, GLITTER_MIME, MAX_GLITTER_INKS } from '../model';
 import { buildSimScene, type BuiltLike } from '../sceneInput';
-import { depositIdOf, runPour } from '../simPort';
+import { depositIdOf } from '../simPort';
 import { GLITTER_TEXT } from '../text';
 import { findInWorker, type FindSpots } from './find';
-import { FINE_FROM, paintFlakes } from './paint';
-import { dabInks, dabStrokes, placeOf, readSpots, SPOTS_DEFAULT, SPOTS_NAMES, spotsGlueOf, type GlueSpots, type SpotPlace } from './record';
+import { paintFlakes } from './paint';
+import { dabInks, dabShapes, dabStrokes, placeOf, readSpots, SPOTS_DEFAULT, SPOTS_NAMES, spotsGlueOf, type GlueSpots, type SpotPlace } from './record';
 
 export interface SpotsEnv {
   find: FindSpots;
@@ -56,10 +55,6 @@ interface Laid {
   meta: AssetMeta;
   bytes: Uint8Array;
 }
-
-/** Grains left lying, for each one the glue holds: much spilled at Daycare, less at Kindergarten, a stray one here and there at Weekend. */
-const strayFor = (skill: number): number => (skill < 0.125 ? 0.45 : skill < 0.375 ? 0.16 : skill < 0.625 ? 0.025 : 0);
-const flakeOf = (skill: number): 'chunky' | 'medium' | 'fine' => (skill < 0.125 ? 'chunky' : skill < 0.375 ? 'medium' : 'fine');
 
 function inRings(rings: readonly (readonly (readonly [number, number])[])[], x: number, y: number): boolean {
   let inside = false;
@@ -109,63 +104,15 @@ function inRings(rings: readonly (readonly (readonly [number, number])[])[], x: 
     return { glue, glitter, meta: depositMeta(id), bytes: kept };
   };
 
-  // Master and God-like: the glitter goes where the light is, on a touch of glue too small to see
-  if (skill >= FINE_FROM) {
-    const dpi = project.canvas.dpi;
-    const mm = (v: number) => (v * 25.4) / dpi;
-    glue.strokes = glue.strokes.map((s) => {
-      const [a, b] = [s.points[0], s.points[s.points.length - 1]];
-      const at: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      return { points: [at, [at[0] + 0.01, at[1]]], widthMm: 0.6 / place.transform.scale };
-    });
-    const layers = others.slice();
-    layers.splice(index, 0, glue);
-    const scene = buildSimScene<BuiltLike>({ ...project, layers }, { latest: (id) => e.latest(id), matrix: (layer, built) => e.matrix(layer, built) });
-    const above = scene.pieces.filter((p) => p.order > index);
-    const painted = paintFlakes(rec, place, { wMm: mm(project.canvas.widthPx), hMm: mm(project.canvas.heightPx), dpi }, skill, seed, (x, y) => above.some((p) => inRings(p.rings, x, y)));
-    return glitterOf(painted.deposit, painted.inks, [], 0, painted.held, 0);
-  }
-
-  let bytes: Uint8Array | null = null;  let used: string[] = [];
-  let seq = 0;
-  const actions: GlitterAction[] = [];
-  for (const ink of [...new Set(inks)]) {
-    // only this colour's dabs take glitter (the others keep their places in the list: a dab's shape goes by its number)
-    const none: GlueStroke = { points: [], widthMm: 1 };
-    const layers = others.slice();
-    layers.splice(index, 0, { ...glue, strokes: glue.strokes.map((s, i) => (inks[i] === ink ? s : none)) });
-    const scene = buildSimScene<BuiltLike>({ ...project, layers }, { latest: (id) => e.latest(id), matrix: (layer, built) => e.matrix(layer, built) });
-    scene.glue = scene.glue.filter((g) => g.order === index);
-    if (!scene.glue.length) continue;
-    const action: Extract<GlitterAction, { k: 'pour' }> = { k: 'pour', seed: actionSeed(seed, seq), ink, size: flakeOf(skill), amount: 0.6 + rec.much * 0.8, streamMm: POUR_STREAM_MM_MIN, path: null, skill };
-    const out: Awaited<ReturnType<typeof runPour>> = await runPour({ scene, deposit: bytes, inks: used, action });
-    bytes = out.bytes;
-    used = out.inks;
-    seq++;
-    actions.push(action);
-  }
-  if (!bytes) throw new Error('no glue to pour on');
-
-  // the loose grains are blown away: how many a hand leaves lying goes by its skill
-  const dep = decodeDeposit(bytes);
-  let held = 0;
-  let loose = 0;
-  for (const l of dep.lattices)
-    for (const v of l.data) {
-      held += v & SLOT_HELD;
-      loose += v > SLOT_HELD ? 1 : 0;
-    }
-  const share = Math.min(1, (strayFor(skill) * held) / Math.max(1, loose));
-  let stray = 0;
-  for (const l of dep.lattices)
-    for (let i = 0; i < l.data.length; i++) {
-      const v = l.data[i];
-      if (v <= SLOT_HELD) continue;
-      if ((Math.imul(i + 1, 0x9e3779b1) >>> 0) / 4294967296 < share) stray++;
-      else l.data[i] = v & SLOT_HELD;
-    }
-  dep.offCard = 0;
-  return glitterOf(dep, used, actions, seq, held, stray);
+  // the glitter is laid flake by flake where the glue is (and, by a skilled hand, where the light is)
+  const dpi = project.canvas.dpi;
+  const mm = (v: number) => (v * 25.4) / dpi;
+  const layers = others.slice();
+  layers.splice(index, 0, glue);
+  const scene = buildSimScene<BuiltLike>({ ...project, layers }, { latest: (id) => e.latest(id), matrix: (layer, built) => e.matrix(layer, built) });
+  const above = scene.pieces.filter((p) => p.order > index);
+  const painted = paintFlakes(rec, place, { wMm: mm(project.canvas.widthPx), hMm: mm(project.canvas.heightPx), dpi }, skill, seed, (x, y) => above.some((p) => inRings(p.rings, x, y)), dabShapes(rec, { cx: place.cx, cy: place.cy, k: place.k, scale: place.transform.scale, dpi }, skill, glue.seed));
+  return glitterOf(painted.deposit, painted.inks, [], 0, painted.held, painted.stray);
 }
 /** The made pairs of one photo (or of the card). */
 function pairsOf(project: Pick<Project, 'layers'>, of: string): { glue: ID[]; glitter: GlitterLayer[] } {
