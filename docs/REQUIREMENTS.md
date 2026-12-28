@@ -12422,6 +12422,15 @@ Carried by: UI-124.
 - Weak: a small move on the crowded card close up is still drawn whole; the first move of a piece whose mark is not ready yet takes about 0.3 s; the middle of a drag on the crowded card is not clearly quicker than before (on the plain card it takes half as long). The owner's ARM computer was not measured with it. Red with its limit as it is (gate G24): the torn card, 1 pixel by 2 steps; the crowded card at 45 %, 2 pixels by 18 and 10 steps until the hand rests.
 - Test: `tests/zoom/patch.mjs` (gate G24), `tests/zoom/counts.mjs` (G23), `engine/__tests__/restDrawing.test.ts`, `render/__tests__/influence.test.ts`, `peelBook.test.ts`, `glue/__tests__/tentShelf.test.ts`. `tests/zoom/under.mjs` now tests the older way, for the cards and changes that still need it.
 
+**NFR-180 - Hot glue on the card does not make every move draw the whole card** - *Partly met* (owner: "It needs to be smooth and quick to work on the card") - stated
+
+- Found on the owner's ARM computer, on their own card with two strands of hot glue: of about 46 pictures in a drag 13 to 15 drew the whole card (27 to 32 whole drawings at 100 %).
+- A strand whose new shape is still being worked out looks as it did, so the picture is kept, and only that strand is drawn again, when its shape has come. The look during a drag is the one that was approved: the shape without the lifted piece blends in, in four steps.
+- Letting go draws only the strands that show another shape than they should. A drag keeps to one scale. A shader that failed for good no longer counts as on its way.
+- Counted with `tests/perf/frames.mjs` on a made-up card of 20 layers with two strands, the piece lying on one, before and after, two runs each: whole drawings in a drag of 40 moves with letting go 12 and 13, now 1 (whole card in view), 14 and 12, now 1 (100 %). That one is the exact picture when the hand rests.
+- Weak: an undo now also ends with that exact picture, so it draws more in all than before, and on the PC with the RTX 3080 its first picture came a little later: 26 to 29 ms, now 31 to 37 (two runs each). Part of the reason at 100 %: a strand that turns out to look different is finished in the same picture, so three parts are drawn in two pictures; with the whole card in view the reason is not known. A piece that fills most of the picture is drawn whole at every move. Not timed on the ARM computer yet.
+- Test: `tests/zoom/counts.mjs` (gate G23, card "strands", also with a graphics card that does not keep up), `tests/zoom/patch.mjs` (G24, card "strands", with a piece in the hand), `render/__tests__/influence.test.ts`.
+
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.

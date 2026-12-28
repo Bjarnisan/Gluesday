@@ -3,7 +3,7 @@
  * How much is drawn for one thing a hand does (docs/ZOOM_TEXTURES.md, "Counting redraws"). Milliseconds depend on the computer: on a
  * fast graphics card every waste below is free, on a slow one a whole redraw takes 50 to 180 ms. Counts are the same everywhere.
  *
- *   node tests/zoom/counts.mjs [--cards demo,crowded] [--dpr 1] [--no-limits] [--out <dir>] [--base <url>]
+ *   node tests/zoom/counts.mjs [--cards demo,crowded,strands] [--dpr 1] [--no-limits] [--out <dir>] [--base <url>]
  *
  * For each card and gesture (real wheel events, the store as the hand drives it) until nothing moves any more:
  *   whole     scenes drawn over a whole frame, the small one of the lens glow included
@@ -20,17 +20,21 @@
  *   rest      whole scenes drawn once the hand has rested, for a picture that was mended near tape or glue (Renderer.loose): one at most,
  *             and in none of the other numbers
  * The limits are in counts and pixels only.
+ *
+ * strands (a card of twenty layers with two strands of hot glue): 40 moves with a piece in the hand, letting go, and undo, each with at most
+ * one drawing of the whole card, the one at rest included. `does not keep up`: the graphics card is said to be too slow and fast enough by
+ * turns, as a laptop's is (Engine: gpuBusy); a drag then keeps to one scale.
  */
 import { flag, has, num, outDir, reporter, withDemo } from './lib.mjs';
 import { dressCard } from './cards.mjs';
 
 const rep = reporter('counts');
 outDir('counts');
-const CARDS = String(flag('cards', 'demo,crowded')).split(',');
+const CARDS = String(flag('cards', 'demo,crowded,strands')).split(',');
 const dpr = num('dpr', 1);
 
 /** In the page: one gesture, counted (or timed). */
-async function gesture({ kind, zoom, cx, cy, timed, id }) {
+async function gesture({ kind, zoom, cx, cy, timed, id, step, slow }) {
   const e = window.__engine, r = e.renderer, gl = r.kit.gl, st = () => window.__store.getState();
   const raf = () => new Promise((ok) => requestAnimationFrame(ok)), wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const c = e.canvas, W = c.clientWidth, H = c.clientHeight;
@@ -85,8 +89,11 @@ async function gesture({ kind, zoom, cx, cy, timed, id }) {
     if (!lr?.draft && !e.landing?.() && (!scale || Math.abs(scale - S) < 1e-9)) { if (!n.exactAt) n.exactAt = performance.now(); } else n.exactAt = 0;
   });
 
-  let last = performance.now();
+  let last = performance.now(), turns = 0;
   const began = last;
+  if (slow) { Object.defineProperty(e, 'gpuBusy', { configurable: true, get: () => ((turns++ >> 2) % 2 ? 1 : 0), set() {} }); own.push(() => { delete e.gpuBusy; e.gpuBusy = 0; }); }
+  /** From here on it counts. */
+  const clear = () => { for (const k of Object.keys(n)) if (typeof n[k] === 'number') n[k] = k === 'stretch' ? 1 : 0; spans.length = 0; last = performance.now(); };
   const wheel = (up, sx = W * 0.4, sy = H * 0.45) => {
     const b = c.getBoundingClientRect();
     n.exactAt = 0;
@@ -103,8 +110,18 @@ async function gesture({ kind, zoom, cx, cy, timed, id }) {
   } else if (kind === 'pan 40 px') {
     for (let i = 0; i < 10; i++) { const u = st().ui; n.exactAt = 0; last = performance.now(); st().setUi({ panX: u.panX - 4 }); await raf(); await raf(); }
   } else if (kind === 'small move') { move(12); }
-  else if (kind === 'undo') { move(12); await quiet(3200); const z = { ...n }; for (const k of Object.keys(z)) if (typeof z[k] === 'number') n[k] = k === 'stretch' ? 1 : 0; spans.length = 0; last = performance.now(); st().undo(); }
-  else if (kind === 'drag 20 steps') {
+  else if (kind === 'undo') { move(12); await quiet(3200); clear(); st().undo(); }
+  else if (kind.startsWith('hand')) {
+    e.setInteracting(true);
+    for (let i = 0; i < 40; i++) { st().updateLayer(id, (l) => { l.transform = { ...l.transform, x: l.transform.x + step[0], y: l.transform.y + step[1] }; }, { coalesce: 'counts hand' }); await raf(); await raf(); }
+    if (kind === 'hand, 40 moves') { const z = { ...n }; e.setInteracting(false); await quiet(3200); Object.assign(n, z); }
+    else {
+      if (kind === 'hand, let go') clear();
+      e.setInteracting(false);
+      if (kind === 'hand, undo') { await quiet(3200); clear(); st().undo(); }
+      await quiet(3200);
+    }
+  } else if (kind === 'drag 20 steps') {
     e.setInteracting(true);
     for (let i = 0; i < 20; i++) { move(3, 'counts drag'); await raf(); await raf(); }
     n.exactAt = 0; last = performance.now();
@@ -113,14 +130,14 @@ async function gesture({ kind, zoom, cx, cy, timed, id }) {
   await quiet(700);
   const sharp = n.exactAt ? n.exactAt - last : null;
   own.reverse().forEach((f) => f());
-  let gap = 0, end = kind === 'undo' ? last : began;
+  let gap = 0, end = kind.includes('undo') || kind.includes('let go') ? last : began;
   for (const [a, b] of spans.sort((x, y) => x[0] - y[0])) {
     if (n.exactAt && a > n.exactAt) break;
     gap = Math.max(gap, a - end);
     end = Math.max(end, b);
   }
   off();
-  if (kind.includes('move') || kind.includes('drag')) { st().undo(); await quiet(3200); }
+  if (kind.includes('move') || kind.includes('drag') || kind.includes('let go')) { st().undo(); await quiet(3200); }
   return { ...n, sharp, gap, size: [e.lastResult?.width, e.lastResult?.height], canvas: [c.width, c.height] };
 }
 
@@ -142,10 +159,32 @@ const LIMITS = {
   'crowded: small move, below 100 %': [0, 1], 'crowded: undo, below 100 %': [0, 1],
 };
 
+/** Millions of pixels of all scenes, strands: [40 moves, letting go, undo] at 38 % and at 100 % (the one at rest is not in them). */
+const HAND = { p1: { 0.38: [24, 0.6, 1.2], 1: [50, 2.3, 4] }, p2: { 0.38: [17, 0.9, 1.4], 1: [47, 2.3, 4.2] }, p3: { 0.38: [11, 0.1, 0.3], 1: [41, 0.1, 1.2] } };
+const STEP = { p1: [5, 2], p2: [-0.4, -14], p3: [5, 2] };
+
 const table = [];
 for (const card of CARDS)
   await withDemo({ width: 1600, height: 1000, dpr }, async ({ page }) => {
     await dressCard(page, card);
+    if (card === 'strands') {
+      // (until the shapes of its glue are there)
+      await page.waitForTimeout(15000);
+      for (const S of [0.38, 1])
+        for (const slow of [false, true])
+          for (const id of ['p1', 'p2', 'p3']) {
+            const [cx, cy] = await page.evaluate((id) => { const l = window.__store.getState().project.layers.find((x) => x.id === id); return [l.transform.x, l.transform.y]; }, id);
+            for (const [i, kind] of ['hand, 40 moves', 'hand, let go', 'hand, undo'].entries()) {
+              const a = await page.evaluate(gesture, { kind, zoom: S / dpr, cx, cy, id, step: STEP[id], slow, timed: false });
+              const row = { card, gesture: `${id} ${kind}${slow ? ', does not keep up' : ''}`, S, whole: a.whole, patch: a.patch, rest: a.rest, Mpx: +(a.px / 1e6).toFixed(2), capture: +(a.capPx / 1e6).toFixed(2), copy: +(a.copied / 1e6).toFixed(1), madeMB: Math.round(a.made / 1048576), shown: a.shown, stretch: +a.stretch.toFixed(3), gapMs: Math.round(a.gap), sharpMs: a.sharp === null ? null : Math.round(a.sharp) };
+              table.push(row);
+              const most = HAND[id][S][i];
+              if (dpr === 1 && !has('no-limits')) rep.check('G23', `${card}, S ${S}: ${row.gesture}`, row.whole + row.rest <= 1 && row.Mpx <= most, { ...row, limit: [1, most] });
+              else rep.info('G23', `${card}, S ${S}: ${row.gesture}`, row);
+            }
+          }
+      return;
+    }
     const id = card === 'crowded' ? 'c12' : 'l1';
     const at = await page.evaluate((id) => { const l = window.__store.getState().project.layers.find((x) => x.id === id); return [l.transform.x, l.transform.y]; }, id);
     const run = async (kind, zoom, name) => {

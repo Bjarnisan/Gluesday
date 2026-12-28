@@ -224,7 +224,9 @@ export interface PassContext {
   /** The frame's layers in draw order (hot glue is pressed flat by pieces lying on it and steps over pieces under it). */
   layers?: readonly RenderLayer[];
   /** Something is drawn in a simpler way for now, `until` it has come: a file waits for it and draws again (render/onItsWay.ts). */
-  lack?: (what: string, until: Promise<unknown>) => void;
+  lack?: (what: string, until: Promise<unknown>, layers?: readonly string[]) => void;
+  /** These layers of hot glue look different from now on, wherever they are seen. */
+  shaped?: (layers: readonly string[]) => void;
 }
 
 /** Textures of a piece, uploaded by the renderer. */
@@ -252,6 +254,8 @@ export interface GluePassApi {
   /** `pressedTop`: no paper under the strip stands above this height (mm; tapePress.ts). */
   drawTapeLayer(ctx: PassContext, layer: TapeLayer, rl: RenderLayer, pressedTop?: number): void;
   drawGlueLayer(ctx: PassContext, layer: GlueLayer, rl: RenderLayer): void;
+  /** Layers of hot glue that show another shape than they should now that no hand holds anything. */
+  hotHeldBack?(ctx: Pick<PassContext, 'project' | 'layers' | 'pxPerMm'>): string[];
   /** After all layers: the soft rise of the pieces that lie on hot glue. `hasGlueDomes`: there are any in this frame. */
   drawGlueDomes?(ctx: PassContext): void;
   hasGlueDomes?(ctx: PassContext): boolean;

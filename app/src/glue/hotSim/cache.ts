@@ -76,9 +76,18 @@ export function hotSimReady(): Promise<void> {
 /** Counts up with every shape that comes: a map made with shapes missing is made again when this has changed. */
 export const hotSimGeneration = (): number => gen;
 /** A hand let go of something on a card with hot glue: what was drawn while it held is not to be taken again. */
-export const hotLetGo = (): void => { gen++; };
-/** A map painted off the page has come (hotMapClient.ts): draw again. */
-export const hotArrived = (): void => { gen++; for (const fn of listeners) fn(); };
+export const hotLetGo = (): void => { gen++; letGo++; };
+/** A map painted off the page has come (hotMapClient.ts): draw again. `layers`: these look different now, though none of them waited for it. */
+export const hotArrived = (layers: readonly string[] = []): void => { gen++; hotShaped(layers); for (const fn of listeners) fn(); };
+/** These are being drawn another way just now: every other picture that is kept has them as they were. */
+export const hotShaped = (layers: readonly string[]): void => { for (const id of layers) turns.set(id, (turns.get(id) ?? 0) + 1); };
+/** All hot glue is drawn another way from now on (its program over other things is there). */
+export const hotAnew = (): void => { anew++; hotArrived(); };
+let letGo = 0, anew = 0;
+const turns = new Map<string, number>();
+/** What a kept picture of these layers hangs on (render/influence.ts drawnAnew). */
+export interface HotState { came: number; letGo: number; anew: number; turns: ReadonlyMap<string, number> }
+export const hotState = (layers: readonly string[]): HotState => ({ came: gen, letGo, anew, turns: new Map(layers.map((id) => [id, turns.get(id) ?? 0])) });
 
 function keep(map: Map<string, StrokeShape>, key: string, s: StrokeShape, isSlow: boolean): void {
   map.set(key, s);
