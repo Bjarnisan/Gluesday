@@ -17,9 +17,13 @@
 .viewport.is-space:not(.is-panning) { cursor: grab; }
 .viewport.is-over-piece, .viewport.is-moving { cursor: move; }
 
-/* The marks and the sign with the numbers change with every picture of a drag, and what shares a layer with them is painted anew each time:
-   every button over the desk with its rough edge and shadow. So each has a layer of its own. */
-.vp-overlay, .vp-hud { will-change: transform; }
+/* The marks and the signs beside the hand change with every picture of a drag, and what shares a layer with them is painted anew each time:
+   every button over the desk with its rough edge and shadow. So each has a layer of its own. A sign gets it through
+   the spot it lies on, and that has a speck of paint under the sign: with nothing but a tilted sign in a layer the browser paints the sign
+   straight and turns the finished picture, which blurs its text. */
+.vp-overlay, .vp-sign-at { will-change: transform; }
+.vp-sign-at { position: absolute; z-index: 4; pointer-events: none; }
+.vp-sign-at::before { content: ''; position: absolute; left: 8px; top: 8px; width: 2px; height: 2px; background: var(--ui-note, #fff6a8); }
 .vp-overlay { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
 .vp-overlay [data-handle] { pointer-events: all; }
 
