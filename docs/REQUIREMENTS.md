@@ -12473,6 +12473,23 @@ Carried by: UI-124.
 - Weak: an answer later than those 5 s still costs a second one. Not timed on the ARM computer.
 - Test: `engine/__tests__/restDrawing.test.ts`, `tests/zoom/counts.mjs --cards strands --late 900` (gate G23 with the answers held back).
 
+**NFR-185 - A click on a piece shows its outline first** - *Met* (owner: "It needs to be smooth and quick to work on the card") - deduced
+
+- The outline waited until the whole panel on the right was made. Now it is in the very next picture, the panel follows one picture later, and the marks for a drag after that, or at once if the drag begins. The same for picking another piece or several, in the list, by keyboard and by undo.
+- A click or key that reaches the panel in between makes it catch up first, so it never changes the piece before. Focus and what a screen reader hears stay. The panel is also made ready once in a free moment after opening.
+- From the press to the next picture, middle of five, PC with the RTX 3080: first click 160 ms, now 72; another piece 88, now 32. Page slowed four times, crowded card: first click 536, now 160; another piece 232, now 88; a drag of a piece not picked before 280, now 88.
+- Weak: the panel comes sooner only at the first click at rest (176, now 94 ms; slowed and crowded 717, now 436). For another piece it takes as long as before, and right after opening on a slowed page it comes later (892, now 1029 ms). Not timed on the ARM computer.
+- Test: `ui/panels/__tests__/panelPick.test.ts`, `tests/ui/outlinefirst.mjs`.
+
+**NFR-186 - A photo is on the card at once when it is laid down** - *Met* (owner: "It needs to be smooth and quick to work on the card") - deduced
+
+- The photo was cut and put on the graphics card only after the mat had closed. Now that is done while it lies on the mat with nothing selected for half a second. Laid down as it is, it is in one of the next pictures; if anything was changed or a part was selected, it is made anew as before.
+- Its small copy for the mat and its thumbnail are made in a worker, the cover over the photo is painted once instead of twice, and a JPEG is no longer searched for transparent places.
+- From the click until the photo is on the card, middle of five, PC with the RTX 3080: 516 ms, now 118 (crowded card 528, now 125); page slowed four times: 995, now 417 (crowded 1398, now 596). Longest stop when the mat opens: 191, now 111 ms; slowed and crowded 917, now 342.
+- The same to the last digit: the small copy and the thumbnail (JPEG, one held upright, PNG with transparency, WebP), the piece, and the card on the screen.
+- Weak: the panel on the right comes later than before (162, now 295 ms). Single stops of 0.3 to 0.9 s are left on the PC: the page asks whether a big shader program is ready and has to wait. Whoever cuts out a part, or presses within about a second, waits as long as before. In 3D paper only the cutting is done ahead. Not timed on the ARM computer.
+- Test: `tests/ui/photoahead.mjs`, `render/__tests__/pieceAhead.test.ts`.
+
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.

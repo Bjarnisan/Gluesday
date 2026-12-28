@@ -4,9 +4,11 @@
  * OWNER: AI frontend agent.
  */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { getAssetBlob } from '../../../assets/assetStore';
 import { maskBBox, paintLine, traceContours, unionRect, type Pt, type Rect } from '../../../ai/maskOps';
 import type { DirtyRect, MatDoc } from './MatDoc';
 import type { CutPreview } from './cutPreview';
+import { shrunkBitmap } from './shrink';
 import { drawCuttingMat } from './matBackground';
 import { wheelPixels, wheelZoomFactor } from '../../viewport/wheelZoom';
 import { cursorVar } from '../../craft/cursors';
@@ -104,6 +106,8 @@ export const MatCanvas = forwardRef<MatCanvasHandle, Props>(function MatCanvas(p
   /** marginColor where the photo is not selected (null when the margin shows the photo). */
   const marginCv = useRef<HTMLCanvasElement | null>(null);
   const display = useRef<ImageBitmap | null>(null);
+  /** What the overlay was last painted whole for. */
+  const paintedFor = useRef<{ doc: MatDoc; tint: TintId; margin: string | null | undefined } | null>(null);
 
   const paintOverlay = useCallback((r: DirtyRect) => {
     const d = propsRef.current.doc;
@@ -183,7 +187,7 @@ export const MatCanvas = forwardRef<MatCanvasHandle, Props>(function MatCanvas(p
       contourTimer.current = 0;
       if (drag.current?.kind === 'paint') return scheduleContours(150);
       const d = propsRef.current.doc;
-      const rings = traceContours(d.mask, 0.5);
+      const rings = d.isEmpty() ? [] : traceContours(d.mask, 0.5);
       nonEmpty.current = rings.length > 0;
       const p = new Path2D();
       for (const r of rings) {
@@ -198,6 +202,7 @@ export const MatCanvas = forwardRef<MatCanvasHandle, Props>(function MatCanvas(p
 
   // Doc changes → overlay + contours
   useEffect(() => {
+    paintedFor.current = { doc, tint: propsRef.current.tint, margin: propsRef.current.marginColor };
     paintOverlay('all');
     scheduleContours(0);
     needs.current = true;
@@ -211,7 +216,7 @@ export const MatCanvas = forwardRef<MatCanvasHandle, Props>(function MatCanvas(p
     // display copy at working res (fast to draw)
     let cancelled = false;
     if (doc.k < 1) {
-      createImageBitmap(doc.bitmap, { resizeWidth: doc.W, resizeHeight: doc.H, resizeQuality: 'high' }).then((b) => {
+      shrunkBitmap(doc.assetId, getAssetBlob(doc.assetId), doc.bitmap, doc.W, doc.H).then((b) => {
         if (cancelled) b.close();
         else {
           display.current?.close();
@@ -230,6 +235,10 @@ export const MatCanvas = forwardRef<MatCanvasHandle, Props>(function MatCanvas(p
   }, [doc]);
 
   useEffect(() => {
+    // (a new picture has just been painted whole, by the effect above)
+    const was = paintedFor.current;
+    if (was?.doc === propsRef.current.doc && was.tint === props.tint && was.margin === props.marginColor) return;
+    paintedFor.current = { doc: propsRef.current.doc, tint: props.tint, margin: props.marginColor };
     paintOverlay('all');
     needs.current = true;
   }, [props.tint, props.marginColor, paintOverlay]);

@@ -1,0 +1,146 @@
+/** The properties follow a pick one frame behind the outline, and never keep anybody from the piece that is picked now. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const frames: (() => void)[] = [];
+const win = new EventTarget();
+vi.stubGlobal('window', win);
+vi.stubGlobal('document', { activeElement: null, body: new EventTarget() });
+vi.stubGlobal('requestAnimationFrame', (fn: () => void) => frames.push(fn));
+vi.stubGlobal('cancelAnimationFrame', () => {});
+vi.stubGlobal('KeyboardEvent', class extends Event {
+  key: string;
+  constructor(type: string, o: { key?: string }) {
+    super(type, { cancelable: true });
+    this.key = o.key ?? '';
+  }
+});
+vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
+
+const { useStore } = await import('../../../state/store');
+const { mk } = await import('../../../model/__tests__/groupsKit');
+const { onPanelView, panelView, warmPanel } = await import('../panelPick');
+const { requestTextFocus } = await import('../toolPrefs');
+
+const st = () => useStore.getState();
+const painted = async (): Promise<void> => {
+  for (const f of frames.splice(0)) f();
+  await new Promise((r) => setTimeout(r, 20)); // (the message after the frame)
+};
+/** An event at something in the panel (`there`: it is still there once the panel has followed). */
+const at = (type: string, there: boolean, inPanel = true, key?: string): Event => {
+  const e = new Event(type, { cancelable: true });
+  Object.defineProperty(e, 'target', { value: { closest: () => (inPanel ? {} : null), isConnected: there } });
+  if (key) Object.defineProperty(e, 'key', { value: key });
+  win.dispatchEvent(e);
+  return e;
+};
+let told = 0, off = (): void => {};
+
+beforeEach(async () => {
+  st().setProject(mk(['a', 'b', 'c']), { resetHistory: true });
+  st().select(['a']);
+  await painted();
+  told = 0;
+  off = onPanelView(() => told++);
+});
+afterEach(() => off());
+
+describe('the properties after a pick', () => {
+  it('follow once the outline is painted', async () => {
+    st().select(['b']);
+    expect(panelView().selection).toEqual(['a']);
+    expect(told).toBe(0);
+    await painted();
+    expect(panelView().selection).toEqual(['b']);
+    expect(told).toBe(1);
+  });
+
+  it('are made once for several picks in one frame, for the last', async () => {
+    st().select(['b']);
+    st().select(['b', 'c']);
+    await painted();
+    expect(panelView().selection).toEqual(['b', 'c']);
+    expect(told).toBe(1);
+  });
+
+  it('stay whole until then: a change of the card in the same frame comes with the pick', async () => {
+    const before = panelView();
+    st().select(['b']);
+    st().updateLayer('b', (l) => void (l.name = 'other'));
+    expect(panelView()).toBe(before);
+    await painted();
+    expect(panelView().project).toBe(st().project);
+  });
+
+  it('follow a change of the card at once when the pick is the same', () => {
+    st().updateLayer('a', (l) => void (l.name = 'other'));
+    expect(panelView().project).toBe(st().project);
+    expect(told).toBe(1);
+  });
+
+  it('never show a piece that has gone', () => {
+    st().removeLayers(['a']);
+    expect(panelView().selection).toEqual([]);
+    expect(panelView().project).toBe(st().project);
+  });
+
+  for (const type of ['pointermove', 'pointerdown', 'keydown', 'focusin', 'wheel'])
+    it(`catch up at once on ${type} in the panel`, () => {
+      st().select(['b']);
+      at(type, true, false);
+      expect(panelView().selection).toEqual(['a']);
+      at(type, true);
+      expect(panelView().selection).toEqual(['b']);
+    });
+
+  it('catch up when Tab is pressed anywhere, and when the text box is asked for', () => {
+    st().select(['b']);
+    at('keydown', true, false, 'Tab');
+    expect(panelView().selection).toEqual(['b']);
+    st().select(['c']);
+    requestTextFocus();
+    expect(panelView().selection).toEqual(['c']);
+  });
+
+  it('let nothing through that was meant for the piece before; a key goes where the keyboard is now', () => {
+    const through: string[] = [], keys: string[] = [];
+    const after = (e: Event): void => void through.push(e.type);
+    st().select(['b']);
+    win.addEventListener('pointerdown', after, true);
+    at('pointerdown', false);
+    win.removeEventListener('pointerdown', after, true);
+    expect(through).toEqual([]);
+    document.body.addEventListener('keydown', (e) => keys.push((e as KeyboardEvent).key));
+    st().select(['c']);
+    at('keydown', false, true, 'z');
+    expect(keys).toEqual(['z']);
+    expect(panelView().selection).toEqual(['c']);
+  });
+
+  it('listen to nothing once they have caught up', async () => {
+    st().select(['b']);
+    await painted();
+    const e = at('pointerdown', false);
+    expect(e.cancelBubble).toBe(false);
+  });
+
+  it('are made ready once for a kind of piece while nothing is picked, and then show nothing again', () => {
+    st().select([]);
+    const seen: unknown[] = [], stop = onPanelView(() => seen.push(panelView().selection));
+    st().select(['a']);
+    at('keydown', true);
+    expect(warmPanel()).toBe(false); // (something is picked)
+    st().removeLayers(['a']);
+    seen.length = 0;
+    expect(warmPanel()).toBe(true);
+    expect(seen).toEqual([['c'], []]);
+    expect(warmPanel()).toBe(false);
+    stop();
+  });
+
+  it('do not wait when nobody shows them', () => {
+    off();
+    st().select(['b']);
+    expect(panelView().selection).toEqual(['b']);
+  });
+});
