@@ -41,7 +41,7 @@ export function nearestInk(L: number, a: number, b: number): string {
   return best;
 }
 
-const isSkin = (r: number, g: number, b: number): boolean => {
+export const isSkin = (r: number, g: number, b: number): boolean => {
   const cb = 128 - 0.169 * r - 0.331 * g + 0.5 * b, cr = 128 + 0.5 * r - 0.419 * g - 0.081 * b;
   return r > 70 && r > g && g > b * 0.9 && cr > 138 && cr < 170 && cb > 85 && cb < 125 && r - b > 20 && r - b < 130;
 };

@@ -7,7 +7,7 @@
  * The bright patches are those of every brightness level (a lamp's burnt-out middle at a high one, a dim light's at a low
  * one); of the patches round one place, the one that stands out best is kept.
  */
-import { lin, pickInk } from './colour';
+import { isSkin, lin, pickInk } from './colour';
 
 export interface Spot {
   /** Middle and radius in pixels of the picture that was given. */
@@ -205,6 +205,8 @@ export function findSpots(rgba: Uint8Array | Uint8ClampedArray, w: number, h: nu
     if (p.kind === 'flame' && (colour.skinCore > 0.5 || colour.skin > 0.55 && colour.skinWide > 0.55)) continue;
     // a large or long pale thing without a glow is cloth or paper (a collar, a cuff), not a light
     if (!p.kind && colour.chroma < 0.09 && p.r > long * 0.0048 && Math.max(p.sx, p.sy) > 1.35 * Math.min(p.sx, p.sy) && !halo(v, w, h, p)) continue;
+    // hair shine is not light: a small spot in warm brown, half-lit surroundings must stand out much more
+    if (!p.kind && p.r < long * 0.009 && p.stand < 0.35 && (colour.ink === 'gold' || colour.ink === 'copper') && brownRound(rgba, w, h, p) && skinNear(rgba, w, h, p, long * 0.08)) continue;
     sure.push({ c: p, ink: p.kind === 'gold' ? 'gold' : colour.ink });
     spots.push({ x: p.x, y: p.y, r: p.r, ink: p.kind === 'gold' ? 'gold' : colour.ink, score: p.score * (p.kind ? 1 : 1 + colour.chroma), shape: p.kind ? [p.sx, p.sy] : undefined, ...(p.kind === 'gold' ? { gold: true as const } : {}) });
     if (spots.length >= MAX_SPOTS * 2) break;
@@ -212,6 +214,32 @@ export function findSpots(rgba: Uint8Array | Uint8ClampedArray, w: number, h: nu
   // (in an evening or night picture: by day a light has no string of fainter ones round it)
   if (sample[1000] < 0.45) moreOfTheSame(spots, sure, faint, (p) => pickInk(rgba, w, h, p.x, p.y, p.r), long);
   return spread(spots, long).slice(0, MAX_SPOTS);
+}
+
+/** The ring round a place is warm brown, as hair is. */
+function brownRound(rgba: Uint8Array | Uint8ClampedArray, w: number, h: number, p: Cand): boolean {
+  let r = 0, g = 0, b = 0;
+  for (const [dx, dy] of DIRS) {
+    const x = Math.max(0, Math.min(w - 1, Math.round(p.x + dx * (p.r * 2.5 + 3))));
+    const y = Math.max(0, Math.min(h - 1, Math.round(p.y + dy * (p.r * 2.5 + 3))));
+    const i = 4 * (y * w + x);
+    r += rgba[i] / 16, g += rgba[i + 1] / 16, b += rgba[i + 2] / 16;
+  }
+  return r > 1.18 * g && g > 1.15 * b && r < 190;
+}
+
+/** Skin a little further off: what lies beside a face. */
+function skinNear(rgba: Uint8Array | Uint8ClampedArray, w: number, h: number, p: Cand, reach: number): boolean {
+  let seen = 0, skin = 0;
+  for (let far = reach * 0.4; far <= reach; far += reach * 0.2)
+    for (const [dx, dy] of DIRS) {
+      const x = Math.round(p.x + dx * far), y = Math.round(p.y + dy * far);
+      if (x < 0 || y < 0 || x >= w || y >= h) continue;
+      const i = 4 * (y * w + x);
+      seen++;
+      if (isSkin(rgba[i], rgba[i + 1], rgba[i + 2])) skin++;
+    }
+  return seen > 0 && skin / seen > 0.12;
 }
 
 /** Two lights of one kind: about the same size, in surroundings about as dark, as warm, and standing out in a like way. */
