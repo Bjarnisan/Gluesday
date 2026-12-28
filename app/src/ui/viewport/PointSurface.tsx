@@ -3,12 +3,13 @@
  * a click on a glittered one takes it off. What a click would take is tinted under the pointer. Escape or Done leaves.
  */
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { engine } from '../../engine/Engine';
 import { useStore } from '../../state/store';
 import { GLITTER_TEXT } from '../../glitter/text';
-import { usePointing } from '../../glitter/spots/pointing';
-import { peekThing, pointAt } from '../../glitter/spots/make';
+import { chosenOf, countOf, usePointing } from '../../glitter/spots/pointing';
+import { layKind, peekThing, pointAt } from '../../glitter/spots/make';
 import { placeOf, type SpotPlace } from '../../glitter/spots/record';
-import { Button, ChoiceChips } from '../kit';
+import { Button, ChoiceChips, Slider } from '../kit';
 import './pointSurface.css';
 
 /** Card px -> the photo's own px. */
@@ -33,7 +34,9 @@ interface Peek {
 }
 
 export function PointSurface() {
-  const { of, only, set } = usePointing();
+  const { of, only, kind, set } = usePointing();
+  // the slider is being moved: the tint shows what it takes, the glitter is laid when it lets go
+  const [moving, setMoving] = useState(false);
   const zoom = useStore((s) => s.ui.zoom);
   const panX = useStore((s) => s.ui.panX);
   const panY = useStore((s) => s.ui.panY);
@@ -56,9 +59,14 @@ export function PointSurface() {
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
   }, [on, set]);
+  // the flake program is made beside the page while the thing is looked for, or its first draw holds the page for up to 1 s
+  useEffect(() => {
+    if (on) engine.primeGlitter();
+  }, [on]);
   useEffect(() => {
     setPeek(null);
     setNote(null);
+    setMoving(false);
     window.clearTimeout(timer.current);
     turn.current++;
   }, [of]);
@@ -70,6 +78,8 @@ export function PointSurface() {
 
   if (!of || !place) return null;
 
+  const mine = kind && kind.of === of && kind.list.length > 1 ? kind : null;
+  const shownCount = mine ? chosenOf(mine).length : 0;
   const at = (e: ReactPointerEvent): [number, number] | null => {
     const r = e.currentTarget.getBoundingClientRect();
     const [x, y] = toPhoto(place, (e.clientX - r.left - panX) / zoom, (e.clientY - r.top - panY) / zoom);
@@ -124,6 +134,7 @@ export function PointSurface() {
         <g transform={`translate(${panX} ${panY}) scale(${zoom})`}>
           <g transform={fromPhoto(place)}>
             <rect className="point-photo" x={place.part.x} y={place.part.y} width={place.part.w} height={place.part.h} vectorEffect="non-scaling-stroke" />
+            {moving && mine && chosenOf(mine).map((c) => <image key={c.url} href={c.url} x={c.mark.p!.x} y={c.mark.p!.y} width={c.mark.p!.w * c.mark.p!.s} height={c.mark.p!.h * c.mark.p!.s} preserveAspectRatio="none" />)}
             {peek && <image href={peek.url} x={peek.box[0]} y={peek.box[1]} width={peek.box[2] - peek.box[0]} height={peek.box[3] - peek.box[1]} preserveAspectRatio="none" />}
           </g>
         </g>
@@ -143,6 +154,28 @@ export function PointSurface() {
           ]}
           onChange={(v) => set({ only: v === 'one' })}
         />
+        {mine && (
+          <div className="point-many">
+            <Slider
+              label={GLITTER_TEXT.point.many}
+              fx="count"
+              value={mine.many}
+              min={0}
+              max={1}
+              step={0.02}
+              defaultValue={0.5}
+              format={(v) => String(v === mine.many ? shownCount : countOf({ ...mine, many: v }))}
+              hint={GLITTER_TEXT.point.manyHint}
+              onChange={(many) => {
+                setMoving(true);
+                setPeek(null);
+                setNote(null);
+                set({ kind: { ...mine, many } });
+              }}
+              onCommit={() => void layKind().then(() => setMoving(false))}
+            />
+          </div>
+        )}
         <Button size="sm" variant="primary" onClick={() => set({ of: null })}>
           {GLITTER_TEXT.point.done}
         </Button>

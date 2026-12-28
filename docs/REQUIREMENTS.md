@@ -12685,6 +12685,9 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
 - "Glitter what I click" on a photo piece and on the picture printed on the card. A tint shows what a click would take; a click gives that thing and all like it glitter in the clicked one's colour; a click on a glittered one takes it off; "Only this one" takes one; Escape or Done leaves; one undo step per click.
 - The glitter covers the thing's own shape, not what lies in front of it: a rough blob with spills at Daycare, to every edge and tip at God-like. The thing's shade shows only faintly through.
-- Likes are missed rather than wrongly taken (baubles on a full tree: most are missed; balloons of other colours are not found). Without a CUDA graphics card only the clicked thing is taken, and the bar says so.
+- "How many" (after a click that found likes; right = more): every candidate is gathered once, each in its order of likeness; it starts at the sure ones, the far left is the clicked one alone, the far right takes blurred, darker and same-shape-other-colour ones. The tint follows the drag, the glitter is laid on release (nothing is searched again); a thing taken off by hand stays off. The list lives with the photo's work, not in the saved card.
+- A click on a missed thing adds it and its likes, in the same colour if nearly the clicked kind's, else its own.
+- People, faces, hands, dogs and cats get none, unless the clicked thing is on one.
+- Short still: at the start some are missed on purpose (a full tree starts at 3 baubles; at 30 on the slider about 26 right, 4 wrong); a window takes the house; white and half-hidden balloons are not found; a first click can still stop the page about 0.4 s (program-ready question in `render/glkit.ts`). Without a CUDA graphics card only the clicked thing is taken, and the bar says so.
 - Kept in the glue's record (`spots.things`, record version 2) beside the bright spots; survives save and reopen; follows the photo; comes with a duplicate.
 - Backend: `backend/ai/alike.py`, `POST /api/segment/alike`. Test: `glitter/__tests__/spots.test.ts`.

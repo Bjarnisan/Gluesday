@@ -18,7 +18,8 @@ import { createGlitterLayer, depositMeta, GLITTER_MIME, MAX_GLITTER_INKS } from 
 import { buildSimScene, type BuiltLike } from '../sceneInput';
 import { GLITTER_TEXT } from '../text';
 import { bake, inRings, type BakeJob, type Baked } from './bake';
-import { bakeInWorker, findInWorker, marksInWorker, useSpotsWork, type FindSpots, type ThingsJob } from './find';
+import { bakeInWorker, findInWorker, marksInWorker, useSpotsWork, type FindSpots, type Likely, type ThingsJob } from './find';
+import { chosenOf, usePointing, type Candidate, type Kind } from './pointing';
 import { decodeLevels } from './patch';
 import { onThing } from './thing';
 import { dabInks, dabShapes, dabStrokes, placeOf, readSpots, SPOTS_DEFAULT, SPOTS_NAMES, spotsGlueOf, THING_NAMES, THINGS_MOST, type GlueSpots, type SpotMark, type SpotPlace } from './record';
@@ -26,9 +27,9 @@ import { dabInks, dabShapes, dabStrokes, placeOf, readSpots, SPOTS_DEFAULT, SPOT
 export interface SpotsEnv {
   find: FindSpots;
   bake(job: BakeJob): Promise<Baked>;
-  marks(job: ThingsJob): Promise<SpotMark[]>;
+  marks(job: ThingsJob): Promise<(Likely | null)[]>;
   /** The thing at a place of the photo (photo pixels) and, unless `only`, all like it. */
-  alike(photoId: ID, photo: Blob, at: [number, number], only: boolean, width: number): Promise<{ things: ThingsJob['things']; all: boolean }>;
+  alike(photoId: ID, photo: Blob, at: [number, number], only: boolean, width: number): Promise<{ things: ThingsJob['things']; sure?: number; all: boolean }>;
   whenIdle(): Promise<void>;
   latest(id: string): BuiltLike | undefined;
   matrix(layer: Parameters<typeof layerMatrix>[0], built: BuiltLike | null): ReturnType<typeof layerMatrix>;
@@ -49,7 +50,7 @@ const realEnv: SpotsEnv = {
       const k = width ? prep.width / width : 1;
       try {
         const found = await ai.segmentAlike(prep.image_id, [at[0] * k, at[1] * k], only);
-        return { all: found.all, things: found.things.map((t) => ({ mask: t.mask, box: t.box.map((v) => v / k) as [number, number, number, number] })) };
+        return { all: found.all, sure: found.sure, things: found.things.map((t) => ({ mask: t.mask, box: t.box.map((v) => v / k) as [number, number, number, number] })) };
       } catch (err) {
         // (the helper has let the photo go: send it once more)
         ai.forgetPrepared(key);
@@ -310,6 +311,42 @@ async function relay(now: Project, rec: GlueSpots, label: string): Promise<boole
 /** A thing that covers the other's middle is the same thing. */
 const same = (a: SpotMark, b: SpotMark): boolean => onThing(a, b.x, b.y) || onThing(b, a.x, a.y);
 
+/** Colours this near (OKLab, lightness counting half: shade is not colour) are one colour: the two clicks are of one kind. */
+const ONE_COLOUR = 0.05;
+const apart = (a: Candidate, b: Candidate): number => Math.hypot((a.lab[0] - b.lab[0]) / 2, a.lab[1] - b.lab[1], a.lab[2] - b.lab[2]);
+
+/** What a click found, joined to the kind before it when they are of one colour: what had glitter keeps it. */
+function joined(before: Kind | null, of: ID | 'card', list: Candidate[], sure: number, group: number): Kind {
+  if (!before || before.of !== of || apart(before.list[0], list[0]) > ONE_COLOUR) return { of, group, list, sure, many: 0.5, off: new Set() };
+  const had = chosenOf(before).filter((c) => !same(c.mark, list[0].mark));
+  const out: Candidate[] = [list[0], ...had];
+  const off = new Set<Candidate>();
+  const add = (c: Candidate): boolean => !out.some((o) => same(o.mark, c.mark)) && !!out.push(c);
+  list.slice(1, sure).forEach(add);
+  const taken = out.length;
+  // the less sure ones of both, turn and turn about
+  const rest = [before.list.filter((c) => !had.includes(c)), list.slice(sure)];
+  for (let i = 0; i < Math.max(rest[0].length, rest[1].length); i++)
+    for (const r of rest) {
+      const c = r[i];
+      if (c && add(c) && before.off.has(c)) off.add(c);
+    }
+  // (what was taken off by hand stays off, unless it is the one clicked now)
+  for (const c of out.slice(1, taken)) if ([...before.off].some((o) => same(o.mark, c.mark))) off.add(c);
+  return { of, group: before.group, list: out, sure: taken, many: 0.5, off };
+}
+
+/** The record with the kind's chosen ones in place of what it had. */
+function withKind(rec: GlueSpots | null, kind: Kind): GlueSpots {
+  const chosen = chosenOf(kind);
+  const others = (rec?.things ?? []).filter((m) => m.g !== kind.group && !chosen.some((c) => same(c.mark, m)));
+  const ink = others.find((m) => m.g === kind.group)?.ink ?? rec?.things?.find((m) => m.g === kind.group)?.ink ?? kind.list[0].mark.ink;
+  const things = [...others, ...chosen.map((c) => ({ ...c.mark, ink, g: kind.group }))].slice(-THINGS_MOST);
+  const out: GlueSpots = { ...(rec ?? { of: kind.of, list: [], strong: 0, many: SPOTS_DEFAULT, much: SPOTS_DEFAULT }), v: things.length ? 2 : 1, things };
+  if (!things.length) delete out.things;
+  return out;
+}
+
 /**
  * A click at `at` (the photo's own pixels) while pointing. On a thing that has glitter: that one loses it. Elsewhere: the thing
  * there gets glitter, and all like it unless `only`; all of one click in one colour, that of the clicked one. One undo step.
@@ -330,25 +367,39 @@ export async function pointAt(of: ID | 'card', at: [number, number], only: boole
     const old = spotsOf(start, of);
     const hit = old?.things?.findIndex((m) => onThing(m, at[0], at[1])) ?? -1;
     if (old && hit >= 0) {
+      const gone = old.things![hit];
       const things = old.things!.filter((_, i) => i !== hit);
       const rec: GlueSpots = { ...old, v: things.length ? 2 : 1, things };
       if (!things.length) delete rec.things;
+      const kind = usePointing.getState().kind;
+      if (kind?.of === of) usePointing.getState().set({ kind: { ...kind, off: new Set([...kind.off, ...kind.list.filter((c) => same(c.mark, gone))]) } });
       return { did: (await relay(start, rec, GLITTER_TEXT.point.undoOff)) ? 'removed' : 'cancelled' };
     }
     const found = await e.alike(place.photo, photo, at, only, start.assets[place.photo]?.width ?? 0);
-    const marks = found.things.length ? await e.marks({ photo, things: found.things }) : [];
+    const made = found.things.length ? await e.marks({ photo, things: found.things }) : [];
+    const list: Candidate[] = made.flatMap((m) => (m ? [{ mark: m.mark, lab: m.lab, url: URL.createObjectURL(m.tint) }] : []));
+    const sure = made.slice(0, found.sure ?? made.length).filter(Boolean).length;
     await e.whenIdle();
     const now = st().project;
     const still = placeOf(now, of);
     if (now.id !== start.id || !still || still.photo !== place.photo) return { did: 'cancelled' };
-    if (!marks.length) return { did: 'nothing' };
+    if (!list.length) return { did: 'nothing' };
     const before = spotsOf(now, of);
-    const kept = (before?.things ?? []).filter((m) => !marks.some((n) => same(n, m)));
-    const group = 1 + Math.max(0, ...kept.map((m) => m.g ?? 0));
-    const things = [...kept, ...marks.map((m) => ({ ...m, ink: marks[0].ink, g: group }))].slice(-THINGS_MOST);
-    const rec: GlueSpots = { ...(before ?? { of, list: [], strong: 0, many: SPOTS_DEFAULT, much: SPOTS_DEFAULT }), v: 2, things };
+    const group = 1 + Math.max(0, ...(before?.things ?? []).map((m) => m.g ?? 0));
+    let kind: Kind;
+    if (only) {
+      // one more thing on its own: the slider stays with the kind it works for
+      kind = { of, group, list: list.slice(0, 1), sure: 1, many: 0.5, off: new Set() };
+    } else {
+      kind = joined(usePointing.getState().kind, of, list, Math.max(1, sure), group);
+    }
+    const rec = withKind(before, kind);
     if (!(await relay(now, rec, GLITTER_TEXT.point.undo))) return { did: 'cancelled' };
-    return { did: 'added', count: marks.length, all: found.all };
+    if (!only) {
+      for (const c of usePointing.getState().kind?.list ?? []) if (!kind.list.includes(c)) URL.revokeObjectURL?.(c.url);
+      usePointing.getState().set({ kind });
+    }
+    return { did: 'added', count: chosenOf(kind).length, all: found.all };
   } catch (err) {
     console.error('glitter on what was clicked failed', err);
     const code = (err as { kind?: string }).kind;
@@ -356,6 +407,29 @@ export async function pointAt(of: ID | 'card', at: [number, number], only: boole
   } finally {
     busy(false);
   }
+}
+
+/** The "How many" slider let go: the glitter is laid on as many as it says now. One step. */
+export async function layKind(): Promise<void> {
+  const kind = usePointing.getState().kind;
+  if (!kind || useToolPrefs.getState().glitterBusy) return;
+  busy(true);
+  try {
+    await env().whenIdle();
+    const now = st().project;
+    const before = spotsOf(now, kind.of);
+    const rec = withKind(before, kind);
+    const key = (r: GlueSpots | null) => JSON.stringify((r?.things ?? []).map((m) => [m.x, m.y]).sort());
+    if (key(rec) !== key(before)) await relay(now, rec, GLITTER_TEXT.point.undoMany);
+  } catch (err) {
+    console.error('glitter on what was clicked failed', err);
+    say(GLITTER_TEXT.failed);
+  } finally {
+    busy(false);
+  }
+  // moved again while it was being laid
+  const later = usePointing.getState().kind;
+  if (later && later !== kind && later.many !== kind.many) await layKind();
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

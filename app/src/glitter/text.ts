@@ -121,6 +121,9 @@ export const GLITTER_TEXT = {
     failed: 'That did not work. Try once more.',
     undo: 'Glitter on what was clicked',
     undoOff: 'Take glitter off one thing',
+    many: 'How many',
+    manyHint: 'Further right puts glitter on things that are less alike',
+    undoMany: 'Change how many things have glitter',
   },
 
   // status line

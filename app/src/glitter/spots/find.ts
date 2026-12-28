@@ -27,6 +27,13 @@ export interface ThingsJob {
   things: { box: [number, number, number, number]; mask: string }[];
 }
 
+/** A thing found, ready for the record: its mark, its mean colour (OKLab) and a tinted picture of its outline. */
+export interface Likely {
+  mark: SpotMark;
+  lab: [number, number, number];
+  tint: Blob;
+}
+
 export type FindSpots = (job: FindJob) => Promise<Found>;
 
 /** True while the button's glitter is being worked out: the button says so. */
@@ -60,5 +67,6 @@ function ask<T>(message: { job: FindJob } | { bake: BakeJob } | { things: Things
 }
 
 export const findInWorker: FindSpots = (job) => ask<Found>({ job });
-export const marksInWorker = (things: ThingsJob): Promise<SpotMark[]> => ask<SpotMark[]>({ things });
+/** In the order asked; null where an outline was empty. */
+export const marksInWorker = (things: ThingsJob): Promise<(Likely | null)[]> => ask<(Likely | null)[]>({ things });
 export const bakeInWorker = (job: BakeJob): Promise<Baked> => ask<Baked>({ bake: job });

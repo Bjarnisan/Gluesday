@@ -21,7 +21,8 @@ import { decodeLevels, encodeLevels, patchOf } from '../spots/patch';
 import { dabInks, dabShapes, readSpots, spotCount, type GlueSpots } from '../spots/record';
 import { GLITTER_TEXT } from '../text';
 import { sanitizeLayerOptionals } from '../../project/zip';
-import { pointAt, spotsOf } from '../spots/make';
+import { layKind, pointAt, spotsOf } from '../spots/make';
+import { countOf, usePointing } from '../spots/pointing';
 import { onThing, thingMark } from '../spots/thing';
 
 // ---------------------------------------------------------------------------
@@ -330,6 +331,7 @@ const disc = (x: number, y: number) => {
 describe('pointing at things', () => {
   const centres: [number, number][] = [[200, 200], [500, 200], [350, 500]];
   beforeEach(() => {
+    usePointing.getState().set({ kind: null });
     setSpotsEnv({
       find: async () => ({ list: spots, strong: spots.length }),
       blob: () => new Blob(['x']),
@@ -339,7 +341,7 @@ describe('pointing at things', () => {
         return new Float32Array([a, b, 0, c, d, 0, e, f, 1]) as never;
       },
       alike: async (_id, _photo, at, only) => ({ all: true, things: (only ? [at] : centres).map(([x, y]) => ({ box: [x - 40, y - 40, x + 40, y + 40], mask: '' })) }),
-      marks: async (job) => job.things.map((t) => disc(t.box[0] + 40, t.box[1] + 40)),
+      marks: async (job) => job.things.map((t) => ({ mark: disc(t.box[0] + 40, t.box[1] + 40), lab: [0.5, 0.15, 0.08], tint: new Blob() })),
     });
   });
   const things = () => spotsOf(st().project, photo().id)?.things ?? [];
@@ -366,6 +368,41 @@ describe('pointing at things', () => {
     await pointAt(photo().id, [200, 200], false);
     await pointAt(photo().id, [350, 500], false);
     expect(st().project.layers.map((l) => l.kind)).toEqual(['image']);
+  });
+
+  it('"How many" takes fewer or more of what one click found, without looking again; one taken off by hand stays off', async () => {
+    let looked = 0;
+    setSpotsEnv({
+      find: async () => ({ list: spots, strong: spots.length }),
+      blob: () => new Blob(['x']),
+      register: () => {},
+      matrix: (layer) => {
+        const [a, b, c, d, e, f] = glueAffine(layer as never);
+        return new Float32Array([a, b, 0, c, d, 0, e, f, 1]) as never;
+      },
+      alike: async () => (looked++, { all: true, sure: 2, things: centres.map(([x, y]) => ({ box: [x - 40, y - 40, x + 40, y + 40] as [number, number, number, number], mask: '' })) }),
+      marks: async (job) => job.things.map((t) => ({ mark: disc(t.box[0] + 40, t.box[1] + 40), lab: [0.5, 0.15, 0.08] as [number, number, number], tint: new Blob() })),
+    });
+    usePointing.getState().set({ kind: null });
+    await pointAt(photo().id, [200, 200], false);
+    expect(things()).toHaveLength(2);
+    const move = async (many: number) => {
+      usePointing.getState().set({ kind: { ...usePointing.getState().kind!, many } });
+      await layKind();
+    };
+    expect([0, 0.5, 1].map((many) => countOf({ ...usePointing.getState().kind!, many }))).toEqual([1, 2, 3]);
+    await move(1);
+    expect(things()).toHaveLength(3);
+    await move(0);
+    expect(things()).toHaveLength(1);
+    expect(st().past).toHaveLength(3);
+    await move(1);
+    await pointAt(photo().id, [500, 200], false);
+    await move(0.5);
+    await move(1);
+    expect(things()).toHaveLength(2);
+    expect(things().some((m) => onThing(m, 500, 200))).toBe(false);
+    expect(looked).toBe(1);
   });
 
   it('"Only this one" takes one; clicking again adds no second copy', async () => {
