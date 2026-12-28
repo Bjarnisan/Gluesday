@@ -9,7 +9,7 @@
 import { produce, type Draft } from 'immer';
 import { printsDull } from '../build/homeInk';
 import { TAPE_LAID_VERSION, tapeLaid } from '../glue/tapeSkill';
-import { FOOTED, STAMP_HOLE_USUAL } from '../model/cardShapes';
+import { STAMP_HOLE_USUAL } from '../model/cardShapes';
 import { NEW_CARD_MARKS, NEW_PIECE_MARKS } from '../model/factory';
 import { cardPaperOf, resolveLook } from '../model/look';
 import * as N from '../model/newMarks';
@@ -33,7 +33,6 @@ export const MARKS: Record<string, true | string> = {
   'Project.softFold': true,
   'CardCrease.lit': true,
   'CardShape.hole': true,
-  'CardShape.foot': true,
   'VhsCapture.stampFit': true,
   // pieces
   'LayerBase.drawV': true,
@@ -65,6 +64,7 @@ export const MARKS: Record<string, true | string> = {
   'BurnMap.met': true,
   'FromDesk.folds': true,
   // left as they are
+  'CardShape.foot': 'the person\'s "Flat at the bottom": off cannot be told from never asked',
   'PaperParams.folds': 'set by the Wrinkles slider on new cards too; the card mark foldedAs covers old cards',
   'CutParams.v': 'never saved: worked out from drawV',
   'CutParams.tagsFall': 'never saved: worked out from drawV',
@@ -149,7 +149,6 @@ const SAY = {
   fold: () => 'The fold of the card is softer, with less wear.',
   crumple: () => 'The creases of the crumpled card catch the light.',
   stamp: () => 'The stamp edge gets larger holes.',
-  foot: () => 'The card is cut flat at the bottom, so that it can stand.',
   date: () => 'The date on the tape picture is sized to the picture.',
 } satisfies Record<string, (n: number) => string>;
 export type OlderKind = keyof typeof SAY;
@@ -322,10 +321,6 @@ function walk(was: Project): { project: Project; look: OlderLook } {
     if (shape?.kind === 'stamp' && shape.hole === undefined) {
       shape.hole = STAMP_HOLE_USUAL;
       note('stamp', 'card');
-    }
-    if (shape && FOOTED.includes(shape.kind) && !shape.foot) {
-      shape.foot = N.FLAT_FOOT;
-      if (d.opening) note('foot', 'card');
     }
     const vhs = d.finish.capture?.vhs;
     if (vhs && vhs.stampFit === false) {
