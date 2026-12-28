@@ -2,6 +2,10 @@
  * Minimal WebGL2 helpers shared by all render passes (renderer, glue/tape passes, viewport).
  * Keep this small and dependency-free.
  */
+import { TEST_SWITCHES } from '../testSwitches';
+
+/** Off with ?keepprograms=0 in a test build: then the browser forgets the large programs, as before 28 Dec 2026. */
+const KEEP_PROGRAMS = !(TEST_SWITCHES && typeof location !== 'undefined' && /[?&]keepprograms=0(&|$)/.test(location.search));
 
 /** The texture unit left active between bindings, for uploads. WebGL2 has at least 32, a fragment shader reads at most 16 here. */
 export const SPARE_UNIT = 31;
@@ -27,8 +31,8 @@ export class GLKit {
   readonly quadVao: WebGLVertexArrayObject;
   readonly floatLinear: boolean;
   readonly colorBufferFloat: boolean;
-  /** KHR_parallel_shader_compile (compiles/links on driver worker threads; poll instead of blocking). */
-  readonly parallelCompile: { COMPLETION_STATUS_KHR: number } | null;
+  /** KHR_parallel_shader_compile, to ask whether a program is ready without waiting for it (undefined: not asked for yet). */
+  private parallelCompile: { COMPLETION_STATUS_KHR: number } | null | undefined;
   /** EXT_texture_filter_anisotropic (or null). */
   readonly aniso: { TEXTURE_MAX_ANISOTROPY_EXT: number } | null;
 
@@ -36,10 +40,10 @@ export class GLKit {
     this.gl = gl;
     // Every extension is enabled HERE, before any shader is compiled: enabling one later makes
     // ANGLE rebuild its shader compiler, which waits for every compile in flight (a >1 s stall of
-    // the page at start-up while programAsync compiles run).
+    // the page at start-up while programAsync compiles run). The one exception is parallel().
     this.colorBufferFloat = !!gl.getExtension('EXT_color_buffer_float');
     this.floatLinear = !!gl.getExtension('OES_texture_float_linear');
-    this.parallelCompile = gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null;
+    if (!KEEP_PROGRAMS) this.parallel();
     gl.getExtension('EXT_color_buffer_half_float');
     this.aniso = gl.getExtension('EXT_texture_filter_anisotropic') as { TEXTURE_MAX_ANISOTROPY_EXT: number } | null;
     // (the 3D paper mode's, on this same context. three.js's own ask for WEBGL_clip_cull_distance stays where it is: enabled
@@ -56,6 +60,15 @@ export class GLKit {
     gl.bindVertexArray(null);
     this.quadBuffer = buf;
     this.quadVao = vao;
+  }
+
+  /**
+   * Asked for at the first poll, after the start's programs are linked: only then does the browser keep them on disk for the next start.
+   * Linked with it on, a program gets a query that the graphics process answers before its disk cache is in use, so the program is lost
+   * at closing (seen in Chromium's source, CommandBufferStub: MakeCurrent before CreateCacheUse; tested with Edge 159.0.4402.72).
+   */
+  private parallel(): { COMPLETION_STATUS_KHR: number } | null {
+    return (this.parallelCompile ??= this.gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null);
   }
 
   /**
@@ -136,7 +149,6 @@ export class GLKit {
   }
 
   private poll(): void {
-    const ext = this.parallelCompile;
     const gl = this.gl;
     if (gl.isContextLost()) {
       // the programs died with the context: settle every waiter (warmUp must not hang forever)
@@ -146,6 +158,7 @@ export class GLKit {
       }
       return;
     }
+    const ext = this.parallel();
     if (ext) {
       for (const p of [...this.pending.values()]) {
         if (gl.getProgramParameter(p.program, ext.COMPLETION_STATUS_KHR)) this.tryFinish(p);

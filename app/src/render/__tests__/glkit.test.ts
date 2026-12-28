@@ -103,6 +103,19 @@ describe('GLKit', () => {
     expect(f.calls.filter((c) => c.startsWith('ext:')).length).toBe(n);
   });
 
+  it('asks for parallel compiling only after every program of the start is linked, so that the browser keeps them', async () => {
+    const f = fakeGl();
+    const kit = new GLKit(f.gl);
+    const both = [kit.programAsync('a', 'vsA', 'fsA'), kit.programAsync('b', 'vsB', 'fsB')];
+    f.finishAll();
+    await vi.advanceTimersByTimeAsync(40);
+    await Promise.all(both);
+    const asked = f.calls.flatMap((c, i) => (c === 'ext:KHR_parallel_shader_compile' ? [i] : []));
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toBeGreaterThan(f.calls.lastIndexOf('link'));
+    expect(asked[0]).toBeLessThan(f.calls.indexOf('LINK_STATUS'));
+  });
+
   it('asks at the start for what the 3D paper mode asks for later on the same context (NFR-096)', () => {
     const f = fakeGl();
     new GLKit(f.gl);
