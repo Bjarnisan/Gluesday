@@ -40,6 +40,7 @@ import { BuildCancelledError, buildPieces, yieldToMain, type BuildPiecesStats } 
 import { IDLE, runInSteps } from '../util/stepRunner';
 import { finish } from '../util/steps';
 import { PastBuilds } from './pastBuilds';
+import { sourceSign } from './sourceSign';
 import { getPiecePool, registerImageBlob } from './worker/pool';
 import type { WornParts } from './cornerPiece';
 import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
@@ -223,6 +224,9 @@ function chain(from: Want, into: Want): void {
   void into.promise.then(from.resolve);
 }
 
+/** The letters of a word as they were cut last, by what each was cut from (sourceSign.ts). */
+type Letters = Map<string, { piece: BuiltPiece; worn?: WornParts | null }>;
+
 /** Holds the pieces of a card that is only asked about yet (project/openAhead.ts): the others take them from it. */
 let ahead: LayerBuilder | null = null;
 export function setAhead(b: LayerBuilder | null): void {
@@ -241,6 +245,8 @@ export class LayerBuilder {
   private past: PastBuilds;
   /** Pieces as cut, before burn, holes, creases and the like: a change to only those does not cut again. */
   private cuts: PastBuilds;
+  /** The letters of every text layer's last full build: a change to one of them does not cut the others again. */
+  private letters = new Map<string, Letters>();
   private states = new Map<string, LayerState>();
   private listeners = new Set<Listener>();
   private statusListeners = new Set<(s: BuilderStatus) => void>();
@@ -473,6 +479,7 @@ export class LayerBuilder {
       this.retire(id, d);
       this.done.delete(id);
     }
+    for (const id of [...this.letters.keys()]) if (!layerIds.has(id)) this.letters.delete(id);
     for (const [id, st] of [...this.states]) {
       if (layerIds.has(id)) continue;
       this.abort(st);
@@ -497,6 +504,7 @@ export class LayerBuilder {
     this.done.clear();
     this.past.clear();
     this.cuts.clear();
+    this.letters.clear();
     this.emitStatus();
   }
 
@@ -737,19 +745,37 @@ export class LayerBuilder {
       if (pool) await registerLayerImages(layer);
       t2 = nowMs();
       timing.sourcesMs = t2 - t1;
-      pieces = await buildPieces(
-        sources,
+      const group = sources.some((s) => s.look.glue.type === 'tape-corners');
+      const last = straight ? { worn, pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, shade: { pxPerMm: canvasPxPerMm, buildScale } } : null;
+      // (letters whose glue goes by the letters beside them are cut together)
+      const word = layer.kind === 'text' && !preview && !group && sources.length > 1 && new Set(sources.map((s) => s.key)).size === sources.length;
+      const how = JSON.stringify([canvasPxPerMm, last]), signs = word ? sources.map((s) => sourceSign(s, how)) : null, had = signs ? this.letters.get(id) : undefined;
+      const same = (i: number) => (signs?.[i] ? had?.get(signs[i]!) : undefined);
+      const cutNow = await buildPieces(
+        had ? sources.filter((_, i) => !same(i)) : sources,
         {
           // physical sizes in build px: a preview has half as many build px per mm
           pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm,
-          group: sources.some((s) => s.look.glue.type === 'tape-corners'),
+          group,
           signal,
           pool,
           priority: preview ? 1 : 0,
-          ...(straight ? { last: { worn, pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, shade: { pxPerMm: canvasPxPerMm, buildScale }, corners } } : {}),
+          ...(last ? { last: { ...last, corners } } : {}),
         },
         stats,
       );
+      pieces = cutNow;
+      if (signs) {
+        const now: Letters = new Map(), byKey = new Map(cutNow.map((p) => [p.key, p]));
+        pieces = sources.flatMap((s, i) => {
+          const old = same(i), piece = old ? { ...old.piece } : byKey.get(s.key);
+          if (!piece) return [];
+          if (old && old.worn !== undefined) corners.set(piece, old.worn);
+          if (signs[i]) now.set(signs[i]!, { piece: { ...piece }, worn: corners.get(piece) });
+          return [piece];
+        });
+        if (!signal.aborted) this.letters.set(id, now);
+      }
       if (setGrain !== undefined) for (const p of pieces) p.grainAngle = setGrain;
       else if (grains) for (const p of pieces) p.grainAngle = grains.get(p.key);
       // (copies: the steps below put others in their places, they never write into these)
