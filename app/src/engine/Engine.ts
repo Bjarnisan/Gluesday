@@ -1551,7 +1551,7 @@ export class Engine {
       if (this.interacting || !this.renderer) return;
       // [W2] a draft view frame (a zoom glide step) is re-rendered at S exactly once the zoom has rested
       const draftView = this.lastResult?.mode === 'view' && !!this.lastResult.draft;
-      if (this.renderer.settle() || draftView) this.requestRender();
+      if (this.renderer.settle() || draftView || this.renderer.matMoved?.()) this.requestRender();
       else if (this.renderer.loose?.()) this.scheduleRest(REST_MS);
     }, SETTLE_MS);
   }

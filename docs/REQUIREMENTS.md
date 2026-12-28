@@ -12513,6 +12513,19 @@ Carried by: UI-124.
 - Short still: in a drag the outline follows the hand at once and the piece one picture later.
 - Test: `state/__tests__/shownView.test.ts`.
 
+**NFR-190 - The cutting mat is worked out once, then copied** - *Met* on the PC - deduced
+
+- One picture of the mat, a little larger than the window, serves until its look or the view changes. A pan or a small zoom moves it; at rest it is drawn exactly (`render/matKept.ts`).
+- The same to the pixel at rest at four views, and in a pan. A picture costs 0.07 ms of the graphics card for it instead of 0.40 (PC, 2265 x 1529). On the ARM computer the mat took about 2.5 ms of a picture: a small gain, not what makes a pan slow there.
+- Test: `render/__tests__/matKept.test.ts`.
+
+**NFR-191 - The scraps on the desk are painted once, then moved with the view** - *Partial* (not yet timed on the ARM computer) - user
+
+- "zooming, panning and dragging is lagging behind". Every scrap was painted again for every picture of a pan or a zoom, large ones with the photo cut out along their whole outline. Now the picture of the desk is moved, and painted anew when the view rests, or on the way when a scrap would be missing at the side or it is stretched more than 1.6 times (`desk/ui/deskMove.ts`).
+- On a card of 21 pieces with twelve sheets on the desk: painted 0 times in 24 pictures of a pan and of a zoom to 1.3, was 24. At rest the same to the pixel at four views.
+- Weak: a scrap is a little soft while a zoom goes on. When it rests, all are painted at once, as before.
+- Test: `desk/__tests__/deskMove.test.ts`.
+
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.

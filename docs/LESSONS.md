@@ -429,6 +429,8 @@ the relatives in the same round.
 - **A measurement that ends too early looks like a fault** (28 Dec). "Not ready at three starts" held a version back for an hour; most likely the first start was cut off on a busy computer, and nothing could be kept. Write the load beside every number, and wait long enough to tell late from never.
 - **A question can cost more than the work** (28 Dec, certain). "Is it ready?" held the page up to 0.3 s, because the answer waits behind everything the graphics process has to do. Ask when no hand is at work, and rarely.
 - **Made ready behind the scenes is not opened** (28 Dec, certain). The Render tab began its programs when it was first shown; since the closed tabs are built in advance, that was at every start. When something is made ahead, look at what it sets off.
+- **Two things drawn by different hands part when one is late** (28 Dec, certain). The page moved the scraps at once, the graphics card moved the card a moment later. Give both the same view: that of the picture that is on the screen, not the newest one.
+- **Take a thing away and time it before curing it** (28 Dec, certain). The mat was built over because it looked costly; hidden, it changed nothing on the owner's computer. And a profile of the version for developers shows costs the real program does not have.
 - **A bar that goes by the clock must learn the clock of the computer it is on.** Times written down on a fast computer made it stand at 95 % for minutes on a slow one.
 
 ### 5.3 From a note to a fix
