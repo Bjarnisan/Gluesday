@@ -16,6 +16,8 @@ const BUSY_MS = 20000;
 const FRESH_MS = 50;
 /** After this long in the second canvas a program is asked about more rarely, also when somebody waits: a stand-in is on screen, ms. */
 const LONG_MS = 1000;
+/** Up to this many letters the driver has a compiled program ready so soon that asking at once holds nobody up. */
+const SMALL = 100000;
 
 /** Put off for so long, a question comes in the next short pause already: somebody who never rests gets the programs too, ms. */
 export const PUT_OFF_MS = 10000;
@@ -53,6 +55,8 @@ export class GLKit {
   /** Reached once the graphics process has done all it was asked before (askable()). */
   private caughtUp: { sync: WebGLSync; since: number; again?: boolean } | null = null;
   private marking = false;
+  /** The second canvases: of what somebody waits for, and of what nobody does (that may be one long program, 16 s). */
+  private wanted: ProgramsAhead | null = null;
   private ahead: ProgramsAhead | null = null;
   private disposed = false;
   /** The kit of the card, on the kit of the second canvas (programsAhead.ts). */
@@ -175,13 +179,8 @@ export class GLKit {
     const p: PendingProgram = { name, vs, fs, made: null, ahead, since: performance.now(), askAt: 0, heldAt: 0, promise, resolve, reject };
     this.pending.set(name, p);
     if (KEEP_PROGRAMS && this.parallelCompile) {
-      this.ahead ??= new ProgramsAhead((gl) => {
-        const kit = new GLKit(gl);
-        kit.card = this;
-        kit.hand = (pause) => this.hand(pause);
-        return kit;
-      }, undefined, (pause) => this.hand(pause), (surely) => this.askable(surely));
-      void this.ahead.make(name, vs, fs, ahead).then(() => {
+      const beside = ahead ? (this.ahead ??= this.beside()) : (this.wanted ??= this.beside());
+      void beside.make(name, vs, fs, ahead).then(() => {
         if (this.pending.get(name) !== p || p.made) return;
         try {
           this.link(p);
@@ -193,6 +192,16 @@ export class GLKit {
       });
     } else this.link(p);
     return promise;
+  }
+
+  private beside(): ProgramsAhead {
+    const kitOn = (gl: WebGL2RenderingContext): GLKit => {
+      const kit = new GLKit(gl);
+      kit.card = this;
+      kit.hand = (pause) => this.hand(pause);
+      return kit;
+    };
+    return new ProgramsAhead(kitOn, undefined, (pause) => this.hand(pause), (surely) => this.askable(surely));
   }
 
   /** Hands a program to the driver, and asks about it from the next poll on. */
@@ -250,8 +259,9 @@ export class GLKit {
     });
     if (!due.length) return this.schedulePoll();
     // (a question from the second canvas waits behind the card's drawing just as well)
+    // (so does each turn waited here for that: what somebody waits for is asked about without it, unless it takes long)
     const surely = due.every((p) => p.ahead || (this.card && now - p.since > LONG_MS));
-    if (KEEP_PROGRAMS && !((!this.card || this.card.askable(surely)) && this.askable(surely))) return this.schedulePoll();
+    if (KEEP_PROGRAMS && !((!this.card || !surely || this.card.askable(true)) && this.askable(surely))) return this.schedulePoll();
     const ext = this.parallel();
     if (ext) {
       const end = performance.now() + ASK_MS;
@@ -259,8 +269,9 @@ export class GLKit {
       for (const p of due) {
         if (!p.made) continue;
         const compiled = p.readying || gl.getProgramParameter(p.made.program, ext.COMPLETION_STATUS_KHR);
-        // (one that is awaited alone gains nothing by another turn, it came 0.06 s later for it)
-        if (compiled && (p.readying || (this.pending.size === 1 && !this.ahead && !this.card))) this.tryFinish(p);
+        // (one that is awaited alone gains nothing by another turn, it came 0.06 s later for it; but a large one after the start does)
+        const lone = this.pending.size === 1 && !p.ahead && (p.fs.length < SMALL || !(this.ahead || this.wanted || this.card));
+        if (compiled && (p.readying || lone)) this.tryFinish(p);
         else {
           if (!compiled) {
             const took = now - p.since;
@@ -325,7 +336,7 @@ export class GLKit {
     if (!p.made) {
       // (wanted now, while the second canvas still makes it)
       try {
-        this.ahead?.finish(p.name, p.vs, p.fs);
+        for (const b of [this.wanted, this.ahead]) b?.finish(p.name, p.vs, p.fs);
       } catch {
         // our own context says what is wrong with it
       }
@@ -483,6 +494,7 @@ export class GLKit {
     for (const p of [...this.pending.values()]) this.freePending(p);
     if (this.caughtUp) this.gl.deleteSync(this.caughtUp.sync);
     this.caughtUp = null;
+    this.wanted?.dispose();
     this.ahead?.dispose();
     for (const p of this.programs.values()) p.dispose();
     this.programs.clear();

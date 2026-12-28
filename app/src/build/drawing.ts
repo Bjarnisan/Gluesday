@@ -2,6 +2,7 @@
  * How a drawing is stored in the project: per stroke a tool, a colour, a tip width and the path as whole tenths of a
  * millimetre, each point as the step from the one before (small numbers, small files). Versioned.
  */
+import { PAINT_WAVE, WRITTEN_EDGE } from '../model/newMarks';
 import type { MarkStroke, MarkTool } from './marks/types';
 
 export interface StoredStroke {
@@ -40,7 +41,7 @@ export function packStroke(tool: MarkTool, color: string, widthMm: number, point
     lx = ix;
     ly = iy;
   });
-  return { t: tool, c: color, w: Math.round(widthMm * 10), p, ...(f.length ? { f } : {}), k: Math.round(skill * 100), s: seed, e: 3, ...(tool === 'poster' ? { wave: 1 as const } : {}) };
+  return { t: tool, c: color, w: Math.round(widthMm * 10), p, ...(f.length ? { f } : {}), k: Math.round(skill * 100), s: seed, e: WRITTEN_EDGE, ...(tool === 'poster' ? { wave: PAINT_WAVE } : {}) };
 }
 
 export function unpackStroke(s: StoredStroke): MarkStroke {

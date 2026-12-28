@@ -21,6 +21,19 @@ export interface Found {
   strong: number;
 }
 
+export interface ThingsJob {
+  photo: Blob;
+  /** Box in the photo's own pixels, outline as a base64 PNG of that box. */
+  things: { box: [number, number, number, number]; mask: string }[];
+}
+
+/** A thing found, ready for the record: its mark, its mean colour (OKLab) and a tinted picture of its outline. */
+export interface Likely {
+  mark: SpotMark;
+  lab: [number, number, number];
+  tint: Blob;
+}
+
 export type FindSpots = (job: FindJob) => Promise<Found>;
 
 /** True while the button's glitter is being worked out: the button says so. */
@@ -30,7 +43,7 @@ let worker: Worker | null = null;
 let nextId = 0;
 const waiting = new Map<number, { ok(answer: unknown): void; no(e: Error): void }>();
 
-function ask<T>(message: { job: FindJob } | { bake: BakeJob }): Promise<T> {
+function ask<T>(message: { job: FindJob } | { bake: BakeJob } | { things: ThingsJob }): Promise<T> {
   if (!worker) {
     worker = new Worker(new URL('./spots.worker.ts', import.meta.url), { type: 'module', name: 'bright-spots' });
     worker.onmessage = (e: MessageEvent<{ id: number; answer?: unknown; error?: string }>) => {
@@ -54,4 +67,6 @@ function ask<T>(message: { job: FindJob } | { bake: BakeJob }): Promise<T> {
 }
 
 export const findInWorker: FindSpots = (job) => ask<Found>({ job });
+/** In the order asked; null where an outline was empty. */
+export const marksInWorker = (things: ThingsJob): Promise<(Likely | null)[]> => ask<(Likely | null)[]>({ things });
 export const bakeInWorker = (job: BakeJob): Promise<Baked> => ask<Baked>({ bake: job });

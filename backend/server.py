@@ -462,6 +462,31 @@ def segment_run(req: SegmentReq):
         _fail(ex)
 
 
+class AlikeReq(BaseModel):
+    image_id: str
+    point: list[float]
+    only: bool = False  # the clicked thing alone
+
+
+@app.post("/api/segment/alike", dependencies=[Depends(_need_ai)])
+def segment_alike(req: AlikeReq):
+    """The thing under one click and all the things like it (glitter what I point at)."""
+    from ai import alike
+
+    try:
+        if len(req.point) != 2:
+            raise ValueError("point must be [x, y]")
+        if segment.wait_refined(req.image_id, 60.0) is None or (e := segment.cache.get(req.image_id)) is None:
+            raise HTTPException(404, "unknown image_id (evicted from cache?) - POST /api/segment/prepare again")
+        with vram.interactive():
+            res = alike.find(e, req.point, req.only)
+        for t in res["things"]:
+            t["mask"] = imageutil.png_b64(t["mask"])
+        return res
+    except Exception as ex:  # noqa: BLE001
+        _fail(ex)
+
+
 class PartsReq(BaseModel):
     image_id: str
 

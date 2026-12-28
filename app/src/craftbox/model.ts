@@ -3,6 +3,7 @@
  * layer is made of, what has to be rebuilt when it changes (craftSpec) and where it is (for picking and outlines).
  * A layer's place, turn and flip are NOT part of the build: moving or turning a thing never builds it again.
  */
+import { STITCH_MARKS } from '../model/newMarks';
 import { cardOutline } from '../cut/cardOutline';
 import { glueLocalBox, layerScaleXY, strokeOutline, type LocalBox } from '../engine/layerGeometry';
 import { groupIndex } from '../model/groups';
@@ -79,9 +80,9 @@ export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: P
     seed: opts.seed ?? randomSeed(),
     sizeMm: opts.sizeMm ?? newSizeMm(craft, opts.yarn),
     color: opts.color ?? d.color,
-    ...(craft === 'yarn' ? { yarn: opts.yarn ?? 'wool', sewV: 2 as const } : {}),
+    ...(craft === 'yarn' ? { yarn: opts.yarn ?? 'wool', sewV: STITCH_MARKS.sewV } : {}),
     ...(opts.path ? { path: opts.path } : {}),
-    ...(craft === 'thread' ? { stitch: opts.stitch ?? 'back', sewV: 2 as const, holeV: 2 as const } : {}),
+    ...(craft === 'thread' ? { stitch: opts.stitch ?? 'back', ...STITCH_MARKS } : {}),
     ...(opts.word ? { word: opts.word } : {}),
     ...(opts.sewn ? { sewn: opts.sewn } : {}),
     ...(opts.holes ? { holes: opts.holes } : {}),

@@ -73,7 +73,7 @@ describe('programs made ahead', () => {
     second[0].ready();
     await vi.advanceTimersByTimeAsync(60);
     expect((await p).name).toBe('glitter');
-    expect(log).toEqual(['second 1: link glitter', 'second 1: extension', 'own: link glitter', 'second 1: given up', 'own: read glitter']);
+    expect(log).toEqual(['second 1: link glitter', 'second 1: extension', 'second 1: read glitter', 'own: link glitter', 'second 1: given up', 'own: read glitter']);
   });
 
   it('what is asked for in one go shares one canvas; what comes meanwhile waits for the next', async () => {
@@ -206,7 +206,7 @@ describe('programs made ahead', () => {
     expect((await p).name).toBe('later');
   });
 
-  it('a program that is wanted hurries the one made before it, which nobody waits for', async () => {
+  it('a program that is wanted has a canvas of its own: it does not wait for a long one that nobody waits for', async () => {
     const { kit, log, second } = await started();
     let hand: Hand = 0;
     kit.hand = () => hand;
@@ -214,12 +214,32 @@ describe('programs made ahead', () => {
     await vi.advanceTimersByTimeAsync(40);
     hand = 1;
     const p = kit.programAsync('now', 'v', 'now');
-    second[0].ready();
-    await vi.advanceTimersByTimeAsync(120);
+    await vi.advanceTimersByTimeAsync(40);
     expect(log).toContain('second 2: link now');
     second[1].ready();
     await vi.advanceTimersByTimeAsync(80);
     expect((await p).name).toBe('now');
+    expect(log).not.toContain('own: link later');
+    // (its canvas goes when the hand rests)
+    hand = 0;
+    await vi.advanceTimersByTimeAsync(60);
+    expect(log).toContain('second 2: given up');
+  });
+
+  it('wanted while it stands behind another that nobody waits for: that one is not put off either', async () => {
+    const { kit, second } = await started();
+    let hand: Hand = 0;
+    kit.hand = () => hand;
+    void kit.programAsync('first', 'v', 'first', true);
+    await vi.advanceTimersByTimeAsync(40);
+    void kit.programAsync('behind', 'v', 'behind', true);
+    hand = 1;
+    const p = kit.programAsync('behind', 'v', 'behind');
+    second[0].ready();
+    await vi.advanceTimersByTimeAsync(120);
+    second[1].ready();
+    await vi.advanceTimersByTimeAsync(120);
+    expect((await p).name).toBe('behind');
   });
 
   it('what nobody waits for is asked about ever more rarely, what somebody waits for more often', async () => {
@@ -255,9 +275,9 @@ describe('programs made ahead', () => {
     expect(seen).toHaveBeenCalled();
   });
 
-  it('the second canvas asks nothing while the card is still being drawn', async () => {
+  it('about what nobody waits for the second canvas asks nothing while the card is still being drawn', async () => {
     const { kit, second, own } = await started();
-    void kit.programAsync('a', 'v', 'a');
+    void kit.programAsync('a', 'v', 'a', true);
     await vi.advanceTimersByTimeAsync(40);
     own.busy(true);
     await vi.advanceTimersByTimeAsync(20);
@@ -279,6 +299,18 @@ describe('programs made ahead', () => {
     (second[0].gl as unknown as { getSyncParameter: () => number }).getSyncParameter = () => (calls++ === 0 ? 7 : 8);
     await vi.advanceTimersByTimeAsync(1000);
     expect(second[0].asked).toHaveLength(n);
+  });
+
+  it('a large program is made ready before the second canvas asks more about it, a small one that is waited for is not held up', async () => {
+    for (const [fs, reads] of [['small', 1], ['x'.repeat(200000), 0]] as const) {
+      const { kit, log, second } = await started();
+      const p = kit.programAsync('a', 'v', fs);
+      await vi.advanceTimersByTimeAsync(40);
+      second[0].ready();
+      await vi.advanceTimersByTimeAsync(120);
+      expect((await p).name).toBe('a');
+      expect(log.filter((l) => l.startsWith('second 1: read'))).toHaveLength(reads);
+    }
   });
 
   it('no second canvas to be had: our own context makes it', async () => {

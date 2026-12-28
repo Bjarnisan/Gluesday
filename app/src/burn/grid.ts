@@ -2,6 +2,7 @@
  * The user's own card laid out on the fire's grid: what lies where, stacked how high, of which paper; and after the
  * fire, what that means for the card and each layer (model/burn.ts maps, shrunk tape, spread glue). No DOM.
  */
+import { BURN_MET } from '../model/newMarks';
 import { decodeBurn, emptyGrid, encodeBurn, mirrorBurn, sampleBurn, type BurnMap } from '../model/burn';
 import { groupIndex } from '../model/groups';
 import { openPage, OTHER_FACE, otherFaceAxis, pageContent, type PageId } from '../model/pages';
@@ -484,11 +485,11 @@ export function burnResult(g: CardGrid, shapes: Shapes): BurnResult {
       return [joinedScorch(cardBrown(cx, cy), v[0], d - lip), joinedGone(d, lip), v[2]];
     };
     const burn = mapOf(layer.burn, x0, y0, cell, Math.min(2000, Math.ceil((x1 - x0) / cell)), Math.min(2000, Math.ceil((y1 - y0) / cell)), read, toMm2);
-    if (burn) out.layers.push({ id: layer.id, burn: joins || layer.burn?.met || project.burnedAs ? { ...burn, met: 1 } : burn });
+    if (burn) out.layers.push({ id: layer.id, burn: joins || layer.burn?.met || project.burnedAs ? { ...burn, met: BURN_MET } : burn });
   }
 
   // (the same mark on the card's own: its holes get ash and cracks, build/burnPiece.ts)
-  if (project.burnedAs && out.card) out.card = { ...out.card, met: 1 };
+  if (project.burnedAs && out.card) out.card = { ...out.card, met: BURN_MET };
 
   if (project.opening && out.card) {
     // (the other face of the same leaf: the back of a top fold and the inside bottom left for right, model/pages.ts)

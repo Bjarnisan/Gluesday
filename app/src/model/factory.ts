@@ -40,6 +40,11 @@ function styleFinishFor(styleId: string, skill: number = defaultsSkill({ styleId
   return { ...DEFAULT_FINISH, ...s.finish, ...finishFor(structuredClone(styleCaptureFor(s.id, skill))) };
 }
 
+/** The marks of a new card: how what is on it is drawn (model/types.ts says each). project/newestLook.ts gives them to an old card. */
+export const NEW_CARD_MARKS = { burnedAs: 3, edgeSeen: 1, foldedAs: 2, easedAs: 1, printedAs: 1, softFold: 1 } as const;
+/** The marks of a new piece: `handV` of every kind made here, `drawV` of photos, lettering and shapes, `clipV` of lettering. */
+export const NEW_PIECE_MARKS = { handV: 2, drawV: 6, clipV: 2 } as const;
+
 /** project.json `format` id written by Gluesday (files from before the rename say 'xmascard'; both are read). */
 export const PROJECT_FORMAT = 'gluesday' as const;
 /** Name of a new card until the user names it. */
@@ -59,12 +64,7 @@ export function createProject(opts: { name?: string; styleId?: string; presetId?
   return {
     format: PROJECT_FORMAT,
     version: 1,
-    burnedAs: 3,
-    edgeSeen: 1,
-    foldedAs: 2,
-    easedAs: 1,
-    printedAs: 1,
-    softFold: 1,
+    ...NEW_CARD_MARKS,
     id: newId('p_'),
     name: opts.name ?? DEFAULT_PROJECT_NAME,
     createdAt: now,
@@ -195,7 +195,7 @@ function base(p: Project, kind: LayerBase['kind'], name: string, x?: number, y?:
     opacity: 1,
     look: {},
     seed,
-    handV: 2,
+    handV: NEW_PIECE_MARKS.handV,
   };
 }
 
@@ -208,7 +208,7 @@ export function createImageLayer(
   return {
     ...base(p, 'image', args.name ?? 'Cut-out'),
     kind: 'image',
-    drawV: 6,
+    drawV: NEW_PIECE_MARKS.drawV,
     sourceAssetId: args.sourceAssetId,
     maskAssetId: args.maskAssetId,
     crop: args.crop,
@@ -286,8 +286,8 @@ export function createTextLayer(p: Project, text?: string, opts: { balance?: boo
   return {
     ...base(p, 'text', letteringName(t)),
     kind: 'text',
-    drawV: 6,
-    clipV: 2,
+    drawV: NEW_PIECE_MARKS.drawV,
+    clipV: NEW_PIECE_MARKS.clipV,
     text: t,
     fontId: style.fontId,
     sizeMm: t.trim() ? fitLetteringSize(p, t, letterSpacing, undefined, 0.86, lineSpacing) : 12,
@@ -308,7 +308,7 @@ export function createShapeLayer(p: Project, shape: ShapeKind, color = PAPER.red
   return {
     ...base(p, 'shape', shape[0].toUpperCase() + shape.slice(1)),
     kind: 'shape',
-    drawV: 6,
+    drawV: NEW_PIECE_MARKS.drawV,
     shape,
     width: size,
     height: size,

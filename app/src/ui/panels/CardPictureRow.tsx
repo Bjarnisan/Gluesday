@@ -10,6 +10,7 @@ import { setCardBackground } from '../ai/assetActions';
 import { cardPictureOf, chooseCardPicture, useCardPictureThumb } from '../ai/cardPicture';
 import { CHOOSE_AGAIN, CHOOSE_PICTURE, CHOOSE_PICTURE_HINT, REMOVE_PICTURE, REMOVE_PICTURE_HINT } from './defaultsText';
 import { useSpotsWork } from '../../glitter/spots/find';
+import { usePointing } from '../../glitter/spots/pointing';
 import { glitterBrightSpots } from '../../glitter/spots/make';
 import { GLITTER_TEXT } from '../../glitter/text';
 import './defaults.css';
@@ -35,6 +36,11 @@ export function CardPictureRow(props: { project: Pick<Project, 'background' | 'a
         {pic && (
           <Button icon="glitter" onClick={() => void glitterBrightSpots('card')} title={GLITTER_TEXT.spots.hint}>
             {spotsOn ? GLITTER_TEXT.spots.working : GLITTER_TEXT.spots.button}
+          </Button>
+        )}
+        {pic && (
+          <Button icon="glitter" onClick={() => usePointing.getState().set({ of: 'card' })} title={GLITTER_TEXT.point.hint}>
+            {GLITTER_TEXT.point.button}
           </Button>
         )}
         {pic && (

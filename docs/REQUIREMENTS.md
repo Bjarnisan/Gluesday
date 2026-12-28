@@ -12515,6 +12515,26 @@ Carried by: UI-124.
 - Weak: no gain that can be told from chance on the PC as it is, but for the longest stop on the way to 3D paper on a crowded card (356 to 209 ms). A photo laid down on a crowded, slowed page took longer (372 to 482 ms, three runs, with other work on the computer). Glue spilt, burns, pokes and pinches come after the corners, and pieces with them are still made on the page. The long stops left are white glue and pictures going to the graphics card. Not timed on the ARM computer.
 - Test: `render/__tests__/shadowSplit.test.ts`, `build/__tests__/lastSteps.test.ts`.
 
+**NFR-189 - What lies over the card moves with it while zooming and panning** - *Partial* (not yet judged) - user
+
+- "the card and scarps update seperatly from the background". The mat and the card are one picture from the graphics card; it comes a frame after the wheel, later when the chip is behind. Scraps on the desk, outlines and handles, handmade sheets, moving parts and the drawing surfaces take the view of the picture that is on the screen (`state/shownView.ts`), told by the engine as it draws, so both change in the same frame.
+- While no picture can be drawn, or none comes for 1.2 s, they follow the view by themselves.
+- Short still: in a drag the outline follows the hand at once and the piece one picture later.
+- Test: `state/__tests__/shownView.test.ts`.
+
+**NFR-190 - The cutting mat is worked out once, then copied** - *Met* on the PC - deduced
+
+- One picture of the mat, a little larger than the window, serves until its look or the view changes. A pan or a small zoom moves it; at rest it is drawn exactly (`render/matKept.ts`).
+- The same to the pixel at rest at four views, and in a pan. A picture costs 0.07 ms of the graphics card for it instead of 0.40 (PC, 2265 x 1529). On the ARM computer the mat took about 2.5 ms of a picture: a small gain, not what makes a pan slow there.
+- Test: `render/__tests__/matKept.test.ts`.
+
+**NFR-191 - The scraps on the desk are painted once, then moved with the view** - *Partial* (not yet timed on the ARM computer) - user
+
+- "zooming, panning and dragging is lagging behind". Every scrap was painted again for every picture of a pan or a zoom, large ones with the photo cut out along their whole outline. Now the picture of the desk is moved, and painted anew when the view rests, or on the way when a scrap would be missing at the side or it is stretched more than 1.6 times (`desk/ui/deskMove.ts`).
+- On a card of 21 pieces with twelve sheets on the desk: painted 0 times in 24 pictures of a pan and of a zoom to 1.3, was 24. At rest the same to the pixel at four views.
+- Weak: a scrap is a little soft while a zoom goes on. When it rests, all are painted at once, as before.
+- Test: `desk/__tests__/deskMove.test.ts`.
+
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.
@@ -12676,6 +12696,11 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
   | four photos dropped and laid down (2 each way) | 282 and 292 ms, now 32 and 148 | 71 (one), now under 16 |
 
   The fuller program was there after 15.4 and 16.1 s before and 16.2 and 16.3 s now, with a hand that dragged every 1.6 s all the while; at a later start as soon as before.
+- A program that somebody waits for has a second canvas of its own, so that it does not stand in line behind a long one that nobody waits for (28 Dec). Measured on the same PC, old and new in turn, three starts each, browser ended in between, the mouse moving, from the press on "3D paper" until the note "3D paper is coming" has gone: in a new browser 17.4, 17.3 and 17.8 s before, 6.3, 5.9 and 6.4 s now. The Light tab opened right after a later start: 1.14, 0.38 and 0.37 s before, 1.32, 0.38 and 0.42 s now. With 3D paper on and a photo being developed at the same time at most 5 drawing contexts were alive (4 before) and the graphics process held at most 1822 MB (1856 before); one run each, the photo was not waited for.
+- Weak: at a later start the switch to 3D paper takes about 0.1 s longer than before that: 4.39, 4.34 and 4.35 s before, 4.46, 4.44 and 4.60 s now. The cause is not found. Nearly all of that time is three.js making its own programs.
+- Weak: the page stops once for 205 to 220 ms as the first programs of a start are ready.
+- Which programs are really made anew, counted with `app/tests/perf/programs.mjs` (28 Dec, same PC, one new profile per card, 3 starts, browser ended in between): burnt, crumpled and folded card 108 pieces of program at the first start, none at the second and third; a card with window light, a lamp with shadows and pieces of every kind 99, 2 and none. None of it was made on the thread that shows the frames.
+- Weak: a program that is not finished when the page is closed is not kept, and the next start makes it again. Those 2 pieces were of that kind (21.7 s, the page was open for 30 s after the start). By its length it was the fuller piece program, which takes 17 to 22 s in a new browser on this PC; on a busy computer it takes longer.
 - Weak: opening the second canvas still waits now and then for the graphics process (270 ms once in 8 openings while photos were dropped; before 143 and 271 ms in 16).
 - Weak: when the browser is killed in the first seconds of a start, the next start does not notice that as a crash, because the session record is not on disk yet (so in every version until now). The mark above covers the work ahead, nothing covers the rest.
 - Not met: the card still waits about 10 s for its shaders at the first start of a new version or a new browser profile. A page that is left while its shaders are being made holds the next one until they are done (9 to 11 s when loaded again after 3 s, PC, a new profile); giving up the graphics first did not help.
@@ -12721,7 +12746,7 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - The glitter moves, turns, scales, flips, hides, goes behind other pieces and is deleted with the photo (undo brings both back; a photo brought back from the desk comes without it). A photo cut anew or cropped keeps no glitter off itself. A duplicated photo brings glue and glitter of its own (a paste does not yet). Opening a card lays nothing again.
 - The flakes are laid in the finding's worker; while it works the button says "Putting glitter on…".
 - A record in a file is cleaned on opening: what is unknown is dropped, at most 60 spots, no spot larger than 20 mm.
-- Test: `glitter/__tests__/spots.test.ts`.
+- Tests: `glitter/__tests__/spots.test.ts`, `backend/tests/alike_test.py`.
 
 **GLU-189 - Lights of one kind are done together, in one colour** - *Partial* - user
 
@@ -12732,3 +12757,31 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
 - Daycare: coarse and spilled, lights run together; Kindergarten: a rough dab per light; Weekend crafter: small dabs, a clumsy copy of a star; Master: follows the shape, fine; God-like: ultrafine, denser where the light is brighter. A large soft glow is only dusted at every level. Moving the skill lays it again, in the same undo step. At card size Master and God-like differ little.
 - Test: `glitter/__tests__/spots.test.ts`.
+
+**GLU-191 - One click on a thing gives it, and all like it, glitter** - *Partial* - user
+
+- "Glitter what I click" on a photo piece and on the picture printed on the card. A tint shows what a click would take; a click gives that thing and all like it glitter in the clicked one's colour; a click on a glittered one takes it off; "Only this one" takes one; Escape or Done leaves; one undo step per click.
+- The glitter covers the thing's own shape, not what lies in front of it: a rough blob with spills at Daycare, to every edge and tip at God-like. The thing's shade shows only faintly through.
+- "How many" (after a click that found likes; right = more): every candidate is gathered once, each in its order of likeness; it starts at the sure ones, the far left is the clicked one alone, the far right takes blurred, darker and same-shape-other-colour ones. The tint follows the drag, the glitter is laid on release (nothing is searched again); a thing taken off by hand stays off. The list lives with the photo's work, not in the saved card.
+- A click on a missed thing adds it and its likes, in the same colour if nearly the clicked kind's, else its own.
+- People, faces, hands, dogs and cats get none, unless the clicked thing is on one.
+- A click on the very rim of a small thing means that thing, whichever pixel it lands on (before, one pixel to the side could take the whole tree and leave 1 or 2 baubles). The same click on the same photo gives the same answer; a click a few pixels elsewhere on the same bauble can take a few more or fewer (10 or 11 on the tree, 20 to 26 in the family room).
+- At the start, in nine clicks on seven pictures: 81 right, 4 wrong, counted by eye (full tree 9 right 1 wrong, family room 20 right 0 wrong).
+- Short still: many are still missed at the start (full tree about 31 of 40, family room about 30 of 50; the slider takes them); three extra clicks (flower pot, star, snowflake) are worse, about 1 wrong in 8; a window takes the house; white and half-hidden balloons are not found; the stop of about 0.4 s at a first click did not show in nine clicks after round 42 (nothing over 50 ms), but that is too few to call it gone. Without a CUDA graphics card only the clicked thing is taken, and the bar says so.
+- Kept in the glue's record (`spots.things`, record version 2) beside the bright spots; survives save and reopen; follows the photo; comes with a duplicate.
+- Backend: `backend/ai/alike.py`, `POST /api/segment/alike`. Test: `glitter/__tests__/spots.test.ts`, `backend/tests/alike_test.py`.
+
+**DOC-301 - The card view says which Gluesday this is** - *Met* (not yet judged) - user
+
+- "I should be able to see cuttent version in the viewer". A small slip in the top corner of the card view: the program's version and the day and time it was built (updates come several times a day); the full id when pointed at; a click copies it. Not in saved or printed pictures.
+- Test: `project/__tests__/updateCard.test.ts`.
+
+**DOC-302 - A card with an older look can be brought up to date, seen before and after, in one undo step** - *Met* (not yet judged) - user
+
+- "I want to be able to update save files to new version and accept that there will be differences". The slip says "This card has an older look" with "Update…" (also in the File menu): what will change in plain words with counts, the card before and after in the same place, "Update the card" or "Keep the old look". Places, sizes, words, colours, skill, glue, order, seeds, photos and history stay. A gold mend and the scraps on the desk stay as they were. Opening a card changes nothing by itself. A new mark of how things are drawn must be listed in the table of `project/newestLook.ts`.
+- Test: `project/__tests__/newestLook.test.ts`, `project/__tests__/updateCard.test.ts`.
+
+**DOC-303 - Saving an updated card does not lose the old one** - *Met* (not yet judged) - deduced
+
+- The first time an updated card is saved over its own file, that file is first copied beside it as "<name> (older look)"; if it cannot be copied, nothing is written over. Autosave writes only the browser's own store, never a saved card.
+- Test: `project/__tests__/updateCard.test.ts`.
