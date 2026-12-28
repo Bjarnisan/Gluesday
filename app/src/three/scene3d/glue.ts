@@ -19,8 +19,9 @@ import type { GlueLayer, GlueTypeId, RGB3 } from '../../model/types';
 import type { RenderInput, RenderLayer } from '../../render/contracts';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import { hashSeed } from '../../util/random';
-import { fieldAt, hotLayer, layerFields, pieceField, pieceStrings, type GlueHand, type HeightField } from './glueField';
-import { hotSettleKey, hotSimGeneration } from '../../glue/hotSim/cache';
+import { askHotLayer, fieldAt, hotLayer, laidOf, layerFields, pieceField, pieceStrings, type GlueHand, type HeightField, type LaidGlue } from './glueField';
+import { hotSettleKey, hotSimGeneration, hotSimSyncing } from '../../glue/hotSim/cache';
+import { dropHotMap, hotMapFailed, hotMapWorker } from '../../glue/hotMapClient';
 import { groundUnder, hairLines, isGlueMesh, meshGlue, meshThreads, planGlue, type Affine, type GlueMesh, type Plan } from './glueMesh';
 import type { Grid } from './heightfield';
 import type { Rim } from './rim';
@@ -49,6 +50,8 @@ export interface GlueSite {
   rim?: Pick<Rim, 'key' | 'inside'> | null;
   /** Changes when what lies under the site or its place does; NOT when the glue itself changes (piece.version, the layer's strokes). */
   version: string;
+  /** Given: hot glue is worked out off the page. What it was stays until that has come (nothing, if there was none), and this is told when. */
+  later?(until: Promise<unknown>): void;
 }
 
 /** Up to this width (mm) a drawn line of white glue is a round bead; wider ones are brushed out flat (strokes.ts paintPvaStroke). */
@@ -156,6 +159,44 @@ export const WET_WHITE = { kind: 'glue', ...STUFF.milk, ior: 1.49 } as const;
 /** What was really done so far (tests, timing). */
 export const glueStats = { fields: 0, plans: 0, meshes: 0, ms: 0 };
 
+/** Canvas px per mm: outlines and heights are made at the size they were drawn, as the painted ones are. */
+const ppmOf = ({ rl: { layerMatrix: M }, mmPer }: Pick<GlueSite, 'rl' | 'mmPer'>): number => Math.round((1e4 * Math.sqrt(Math.abs(M[0] * M[4] - M[1] * M[3]))) / mmPer) / 1e4;
+const layerKey = (l: GlueLayer, ppm: number, hand: string | undefined): string => `${l.glue}|${ppm}|${!!l.wet}|${l.seed}|${hand}`;
+
+/** Hot glue that was worked out off the page: what each layer shows, and the last few by what they were made from. */
+const shown = new Map<string, { key: string; laid: LaidGlue }>(), known = new Map<string, LaidGlue>(), SHOWN_KEPT = 16, KNOWN_KEPT = 8;
+function remember<T>(m: Map<string, T>, key: string, v: T, most: number): void {
+  m.delete(key);
+  m.set(key, v);
+  if (m.size > most) m.delete(m.keys().next().value!);
+}
+/** The glue of a layer to show now, and what it was made from; null: none has come yet. undefined: not off the page, make it here. */
+function offPage(site: GlueSite, l: GlueLayer, key: string, ppm: number, hand: GlueHand): { key: string; laid: LaidGlue } | null | undefined {
+  const id = `3d|${site.input?.project.id}|${l.id}`, at = `${id}|${key}`;
+  if (!site.later || hotSimSyncing() || hotMapFailed(at) || !hotMapWorker()) return void dropHotMap(id);
+  let laid = known.get(at);
+  if (laid) dropHotMap(id);
+  else {
+    const { came, until } = askHotLayer(id, at, l, ppm, hand);
+    if (came) {
+      if (came.steady) remember(known, came.key, came.laid, KNOWN_KEPT);
+      remember(shown, id, { key: came.key.slice(id.length + 1), laid: came.laid }, SHOWN_KEPT);
+      if (came.key === at) laid = came.laid;
+    }
+    if (!laid && !until) return undefined;
+    if (!laid) site.later(until!);
+  }
+  if (laid) remember(shown, id, { key, laid }, SHOWN_KEPT);
+  return shown.get(id) ?? null;
+}
+/** Asks for a layer of hot glue ahead of the scene (SceneBuilder.hotGlue), so it is there when that is built. */
+export function askHotGlue(site: Pick<GlueSite, 'input' | 'rl' | 'mmPer'>, later: (until: Promise<unknown>) => void): void {
+  const l = site.rl.layer;
+  if (l.kind !== 'glue' || l.glue !== 'hot-glue' || !l.strokes.length) return;
+  const ppm = ppmOf(site), full = { ...site, later } as GlueSite, maker = handOf(full, l, ppm);
+  if (maker) offPage(full, l, `${layerKey(l, ppm, maker.key)}|${hotSettleKey(l.id)}`, ppm, maker.hand);
+}
+
 /** The solids of a site isSolidGlue() said yes to. Ids are unique in the scene and stable. */
 export function glueSolids(site: GlueSite): Solid3D[] {
   const { rl, piece, what, widthMm: W, heightMm: H, rim } = site;
@@ -170,9 +211,7 @@ export function glueSolids(site: GlueSite): Solid3D[] {
   const smeared = !film && !!site.photo && !wet && !piece && type === 'pva' && l.kind === 'glue' && !l.strokes.some((s) => s.widthMm <= BEAD_LINE_MM);
   const [e, f] = site.toWorld(0, 0), [ax, ay] = site.toWorld(1, 0), [bx, by] = site.toWorld(0, 1);
   const at: Affine = [ax - e, ay - f, bx - e, by - f, e, f];
-  // canvas px per mm: outlines and heights are made at the size they were drawn, as the painted ones are
-  const M = rl.layerMatrix;
-  const ppm = Math.round((1e4 * Math.sqrt(Math.abs(M[0] * M[4] - M[1] * M[3]))) / site.mmPer) / 1e4;
+  const ppm = ppmOf(site);
 
   const owner: object = piece ?? (l.kind === 'glue' ? l.strokes : l);
   let slots = made.get(owner);
@@ -184,7 +223,10 @@ export function glueSolids(site: GlueSite): Solid3D[] {
   // (a photo takes the slowly laid hot glue where it is there: made again when more of it has come; the other views as their
   // glue settles onto its slow shape, glue/hotSim/cache.ts)
   const settle = type !== 'hot-glue' ? '' : site.photo ? `|${hotSimGeneration()}` : piece ? '' : `|${hotSettleKey(l.id)}`;
-  const fieldKey = `${type}|${ppm}|${wet}|${piece ? piece.version : `${l.seed}|${maker?.key}`}${settle}`;
+  let fieldKey = `${piece || l.kind !== 'glue' ? `${type}|${ppm}|${wet}|${piece ? piece.version : `${l.seed}|${maker?.key}`}` : layerKey(l, ppm, maker?.key)}${settle}`;
+  const off = !piece && l.kind === 'glue' && type === 'hot-glue' && !site.photo && m?.fieldKey !== fieldKey ? offPage(site, l, fieldKey, ppm, maker!.hand) : undefined;
+  if (off === null) return [];
+  if (off) fieldKey = off.key;
   if (!m || m.fieldKey !== fieldKey) {
     glueStats.fields++;
     let fields: HeightField[] = [];
@@ -196,7 +238,7 @@ export function glueSolids(site: GlueSite): Solid3D[] {
       if (one) fields = [one];
       if (type === 'hot-glue' && what === 'over') strings = pieceStrings(piece, ppm);
     } else if (l.kind === 'glue') {
-      if (type === 'hot-glue') { const hot = hotLayer(l, ppm, maker!.hand, !!site.photo); fields = hot.fields; strings = hot.hairs; sim = !!hot.sim; if (site.photo) parts = hot.sim; set = !!hot.sim?.meet || !!hot.sim?.foot; foot = hot.sim?.foot?.base.soak; shade = !!hot.sim?.foot?.shade; }
+      if (type === 'hot-glue') { const hot = off ? null : hotLayer(l, ppm, maker!.hand, !!site.photo), laid = off?.laid ?? laidOf(hot!); ({ fields, hairs: strings, sim, set, foot, shade } = laid); if (site.photo) parts = hot?.sim; }
       else fields = layerFields(l, ppm, maker!.hand);
     }
     m = { fieldKey, sim, parts, set, foot, shade, fields, strings, planKey: '', plans: [], siteKey: '', meshKey: '', solids: [] };

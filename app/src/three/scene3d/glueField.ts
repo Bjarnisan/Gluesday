@@ -10,13 +10,14 @@ import { glueHeightMm } from '../../glue/glueMap';
 import { hotDecodeD } from '../../glue/hotGlueCodec';
 import { shapesAt } from '../../glue/hotSim/apply';
 import { gridAt } from '../../glue/hotSim/over';
-import { hotSettle, onSettleWarm } from '../../glue/hotSim/cache';
+import { hotSettle, hotSimReady, onSettleWarm } from '../../glue/hotSim/cache';
 import { contactTan } from '../../glue/hotSim/free';
 import { atFoot, meetAt, wanderer } from '../../glue/hotSim/meet';
 import { hotStringPaths, type HotStringPath } from '../../glue/hotStringMap';
 import { buildOverlayMap } from '../../glue/overlay';
 import type { PressInput } from '../../glue/hotPress';
-import { buildHotLayerMap, buildStrokeMap, type HotMap, type HotStroke } from '../../glue/strokes';
+import { askHotMap, hotMapAsked, hotMapsDone, takeHotField, warmHotMap } from '../../glue/hotMapClient';
+import { buildHotLayerMap, buildStrokeMap, paintHere, planHotLayerMap, settledHotWork, type HotMap, type HotStroke, type MapWork } from '../../glue/strokes';
 import type { GlueLayer, GlueStroke, GlueTypeId } from '../../model/types';
 import { hashSeed } from '../../util/random';
 
@@ -168,15 +169,7 @@ export function hotLayer(layer: GlueLayer, pxPerMm: number, h: GlueHand, photo =
     return { fields: f ? [f] : [], hairs: m?.hairs ?? [], sim: m?.sim };
   }
   // (the glue settles onto its slow shapes, glue/hotSim/cache.ts: the field before and the field after, blended)
-  const field = (m: HotMap | null): HeightField | null => {
-    if (!m) return null;
-    if (!fieldOfMap.has(m)) {
-      const f = heightField(m, layer.glue, 1 / pxPerMm);
-      if (f && m.sim) overHeights(f, m.sim, pxPerMm);
-      fieldOfMap.set(m, f);
-    }
-    return fieldOfMap.get(m)!;
-  };
+  const field = (m: HotMap | null): HeightField | null => m && mapField(m, layer.glue, pxPerMm);
   const t = hotSettle(layer.id), m = map(t <= 0 ? 'from' : 'to');
   let f = field(m);
   if (f && t > 0 && t < 1) { const a = field(map('from')); if (a) f = blendFields(a, f, t); }
@@ -186,12 +179,59 @@ export function hotLayer(layer: GlueLayer, pxPerMm: number, h: GlueHand, photo =
 }
 /** The field of each map (a map that settles is made once and asked for at every step). */
 const fieldOfMap = new WeakMap<HotMap, HeightField | null>();
+function mapField(m: HotMap, glue: GlueTypeId, pxPerMm: number): HeightField | null {
+  if (!fieldOfMap.has(m)) {
+    const f = heightField(m, glue, 1 / pxPerMm);
+    if (f && m.sim) overHeights(f, m.sim, pxPerMm);
+    fieldOfMap.set(m, f);
+  }
+  return fieldOfMap.get(m)!;
+}
+
+/** Hot glue of a layer as a view on screen builds it (glue.ts): what hotLayer gives, without what only a photo asks for. */
+export interface LaidGlue {
+  fields: HeightField[];
+  hairs: HotStringPath[];
+  /** In the glue gun study's shapes; taking up its paper; how much its paper drinks where its foot goes by that everywhere; with a soft shadow. */
+  sim: boolean;
+  set: boolean;
+  foot?: number;
+  shade: boolean;
+}
+export const laidOf = ({ fields, hairs, sim }: ReturnType<typeof hotLayer>): LaidGlue => ({
+  fields, hairs, sim: !!sim, set: !!sim?.meet || !!sim?.foot, ...(sim?.foot ? { foot: sim.foot.base.soak } : {}), shade: !!sim?.foot?.shade,
+});
+/** The worker's job for it (glue/hotMap.worker.ts): the maps of hotLayer, and their fields blended as there. */
+export function laidGlue({ plans, blend, field }: MapWork): LaidGlue {
+  const maps = plans.map((p) => paintHere({ plans: [p] })!), m = maps[maps.length - 1], of = (q: HotMap) => mapField(q, field!.glue, field!.pxPerMm);
+  let f = of(m);
+  if (f && blend !== undefined && maps.length > 1) { const a = of(maps[0]); if (a) f = blendFields(a, f, blend); }
+  return laidOf({ fields: f ? [f] : [], hairs: m.hairs, sim: m.sim });
+}
+
+/**
+ * Asks for it off the page (glue/hotMapClient.ts, the worker the standard view paints in). `came`: what has come for this layer, which
+ * may be of a moment ago (its `key`); `steady`: no step of a settling. `until`: more is on its way, build again when it has come.
+ */
+export function askHotLayer(slot: string, key: string, layer: GlueLayer, pxPerMm: number, h: GlueHand): { came?: { key: string; laid: LaidGlue; steady: boolean }; until?: Promise<unknown> } {
+  const got = takeHotField(slot, slot), came = got && { key: got.key, laid: got.laid, steady: got.work.blend === undefined };
+  if (came?.key === key) return { came };
+  hotCalls.delete(layer.id);
+  // (one being painted is finished and shown, so the glue follows a hand that does not rest; this one is asked for after it)
+  let until: Promise<unknown> | undefined;
+  const wait = (): void => { until = hotSimReady(); };
+  const plan = (end: 'from' | 'to') => planHotLayerMap(h.beads ?? layer.strokes, pxPerMm, layer.seed, h.skill, h.press, { sim: 'live', owner: layer.id, end, wait, warm: warmHotMap });
+  const work = settledHotWork(plan, hotSettle(layer.id));
+  if (work && !until) askHotMap(slot, key, slot, { ...work, field: { glue: layer.glue, pxPerMm } });
+  if (hotMapAsked(slot, slot)) until = hotMapsDone();
+  return { came, until };
+}
 /** The last field of each layer, to make again with a slow shape that has come before it settles (in a task of its own). */
 const hotCalls = new Map<string, () => void>();
 onSettleWarm(() => { for (const again of [...hotCalls.values()]) again(); });
 
 /** Two fields of the same glue on the same grid, `t` of the way from `a` to `b` (eased). */
-function blendFields(a: HeightField, b: HeightField, t: number): HeightField {
+export function blendFields(a: HeightField, b: HeightField, t: number): HeightField {
   if (a.w !== b.w || a.h !== b.h || a.x0 !== b.x0 || a.y0 !== b.y0) return b;
   const e = t * t * (3 - 2 * t), d = b.d.slice(), z = b.z.slice();
   for (let k = 0; k < d.length; k++) { d[k] = a.d[k] + (b.d[k] - a.d[k]) * e; z[k] = a.z[k] + (b.z[k] - a.z[k]) * e; }

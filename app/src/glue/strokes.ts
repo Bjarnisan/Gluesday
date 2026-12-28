@@ -887,7 +887,7 @@ export interface HotPaint {
 /** `made`: the same key, the same map ('': not to be kept). */
 export interface HotPlan { paint: HotPaint; made: string }
 /** What the worker is given: one map, or two of the same glue with the second `blend` of the way in (a settling). */
-export interface MapWork { plans: HotPlan[]; blend?: number }
+export interface MapWork { plans: HotPlan[]; blend?: number; /** For 3D paper: the heights made from it (three/scene3d/glueField.ts laidGlue), not the map. */ field?: { glue: GlueTypeId; pxPerMm: number } }
 /** What comes back from it: the map's arrays and where they lie (the views' part of a HotMap). */
 export type HandedMap = Pick<HotMap, 'data' | 'w' | 'h' | 'cell' | 'x0' | 'y0' | 'dome' | 'steps' | 'pending'> & { /** Where the dome is (riseBox). */ rise?: Rise | null };
 

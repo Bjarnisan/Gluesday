@@ -3,6 +3,7 @@
 // never painted, an older answer is dropped. Steps of one change (the same `family`, a settling) are the exception: the
 // one being painted is finished and shown, or the blend would never get a picture out. Without a worker nothing is asked
 // and the views paint as they did.
+import type { LaidGlue } from '../three/scene3d/glueField';
 import type { HandedMap, MapWork } from './strokes';
 import { hotArrived } from './hotSim/cache';
 
@@ -11,7 +12,7 @@ let worker: Worker | null = null, broken = false, nextId = 1, running: { id: num
 /** Waiting to be sent, by slot: views first, then what only makes ready (warm). */
 const queue = new Map<string, Job>(), ready: Job[] = [];
 /** What each slot last asked for, and what has come for it. */
-const wanted = new Map<string, Job>(), come = new Map<string, { job: Job; map: HandedMap }>();
+const wanted = new Map<string, Job>(), come = new Map<string, { job: Job; map: HandedMap | LaidGlue }>();
 const failed = new Set<string>(), KEPT = 8;
 let waiters: (() => void)[] = [];
 
@@ -49,6 +50,7 @@ function start(): Worker | null {
       if (e.data.error !== undefined) {
         console.warn('[hot glue] a map could not be painted off the page', e.data.error);
         failed.add(job.key);
+        if (asked) wanted.delete(job.slot);
       } else if (asked && e.data.map) {
         come.delete(job.slot); come.set(job.slot, { job, map: e.data.map });
         if (come.size > KEPT) come.delete(come.keys().next().value!);
@@ -91,7 +93,12 @@ export function takeHotMap(slot: string, family: string): { key: string; map: Ha
   const got = come.get(slot);
   if (got?.job.family !== family) return undefined;
   come.delete(slot); wanted.delete(slot);
-  return { key: got.job.key, map: got.map, work: got.job.work };
+  return { key: got.job.key, map: got.map as HandedMap, work: got.job.work };
+}
+/** The same for work that asked for heights (MapWork.field). */
+export function takeHotField(slot: string, family: string): { key: string; laid: LaidGlue; work: MapWork } | undefined {
+  const got = takeHotMap(slot, family);
+  return got && { key: got.key, laid: got.map as unknown as LaidGlue, work: got.work };
 }
 /** This slot shows something else now: what it waited for is not wanted any more. */
 export function dropHotMap(slot: string): void {
