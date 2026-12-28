@@ -202,7 +202,7 @@ describe('programs made ahead', () => {
     // (now a draw wants it)
     const p = kit.programAsync('later', 'v', 'later');
     second[0].ready();
-    await vi.advanceTimersByTimeAsync(80);
+    await vi.advanceTimersByTimeAsync(160);
     expect((await p).name).toBe('later');
   });
 
@@ -222,15 +222,16 @@ describe('programs made ahead', () => {
     expect((await p).name).toBe('now');
   });
 
-  it('what nobody waits for is asked about ever more rarely, what somebody waits for at every turn', async () => {
+  it('what nobody waits for is asked about ever more rarely, what somebody waits for more often', async () => {
     const count = async (ahead: boolean) => {
       const { kit, second } = await started();
       void kit.programAsync('a', 'v', 'a', ahead);
       await vi.advanceTimersByTimeAsync(16000);
       return second[0].asked.length;
     };
-    expect(await count(false)).toBeGreaterThan(900);
-    const rare = await count(true);
+    const often = await count(false), rare = await count(true);
+    expect(often).toBeGreaterThan(150);
+    expect(often).toBeLessThan(400);
     expect(rare).toBeLessThan(120);
     expect(rare).toBeGreaterThan(30);
   });
@@ -264,7 +265,7 @@ describe('programs made ahead', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(second[0].asked).toHaveLength(n);
     own.busy(false);
-    await vi.advanceTimersByTimeAsync(40);
+    await vi.advanceTimersByTimeAsync(80);
     expect(second[0].asked.length).toBeGreaterThan(n);
   });
 

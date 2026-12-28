@@ -14,8 +14,8 @@ const ASK_MS = 4;
 const BUSY_MS = 20000;
 /** An answer older than this says nothing about now, ms. */
 const FRESH_MS = 50;
-/** A program nobody waits for is asked about after another 1/16 of the time it has taken so far, but at least this often, ms. */
-const AHEAD_ASK_MS = 500;
+/** After this long in the second canvas a program is asked about more rarely, also when somebody waits: a stand-in is on screen, ms. */
+const LONG_MS = 1000;
 
 /** Put off for so long, a question comes in the next short pause already: somebody who never rests gets the programs too, ms. */
 export const PUT_OFF_MS = 10000;
@@ -157,6 +157,7 @@ export class GLKit {
     if (pend && pend.vs === vs && pend.fs === fs) {
       if (pend.ahead && !ahead) {
         pend.ahead = false;
+        pend.askAt = 0;
         this.ahead?.want(name, vs, fs);
       }
       return pend.promise;
@@ -241,7 +242,7 @@ export class GLKit {
     }
     const now = performance.now();
     const due = [...this.pending.values()].filter((p) => {
-      if (!p.made || (p.ahead && now < p.askAt)) return false;
+      if (!p.made || now < p.askAt) return false;
       const hand = this.hand(!!p.heldAt && now - p.heldAt > PUT_OFF_MS);
       if (hand === 0 || (hand === 1 && !p.ahead)) return true;
       p.heldAt ||= now;
@@ -249,7 +250,7 @@ export class GLKit {
     });
     if (!due.length) return this.schedulePoll();
     // (a question from the second canvas waits behind the card's drawing just as well)
-    const surely = due.every((p) => p.ahead);
+    const surely = due.every((p) => p.ahead || (this.card && now - p.since > LONG_MS));
     if (KEEP_PROGRAMS && !((!this.card || this.card.askable(surely)) && this.askable(surely))) return this.schedulePoll();
     const ext = this.parallel();
     if (ext) {
@@ -261,8 +262,10 @@ export class GLKit {
         // (one that is awaited alone gains nothing by another turn, it came 0.06 s later for it)
         if (compiled && (p.readying || (this.pending.size === 1 && !this.ahead && !this.card))) this.tryFinish(p);
         else {
-          if (!compiled) p.askAt = now + Math.min(AHEAD_ASK_MS, (now - p.since) / 16);
-          else {
+          if (!compiled) {
+            const took = now - p.since;
+            p.askAt = now + (p.ahead ? Math.min(500, took / 16) : this.card && took > LONG_MS ? Math.min(250, took / 64) : 0);
+          } else {
             // whether it is linked is only known once the driver has it ready, up to 45 ms for a large one, and the page would stand
             // still for the answer. This asks for the same without one; the next poll that may ask then has it at once
             gl.validateProgram(p.made.program);
