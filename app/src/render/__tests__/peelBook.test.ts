@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bakePeelMarks, foreseeMarks, PeelBook, peelReachMm } from '../peelBake';
+import { bakePeelMarks, foreseeMarks, PeelBook, peelReachMm, peelStats } from '../peelBake';
 import type { PeelMark } from '../../model/types';
 
 const W = 100, H = 70;
@@ -76,6 +76,35 @@ describe('PeelBook', () => {
     expect(changed).toBe('all');
     expect(unlike(bake!.data, bakePeelMarks([b], W + 10, H)!.data)).toBe(0);
   });
+
+  it('works out a mark once: another book takes over the map, and undo and redo find it again', () => {
+    const one = new PeelBook(), two = new PeelBook(), three = new PeelBook(), a = { data: null as Uint8Array | null }, b = { ...a }, c = { ...a };
+    const marks = Array.from({ length: 17 }, () => mark({ strength: 0.8 }));
+    step(one, a, marks);
+    const n = peelStats.sampled;
+    expect(step(two, b, marks)).toBe('all');
+    // (each goes on by itself: what one takes back stays in the other)
+    step(two, b, marks.slice(0, 11));
+    step(one, a, marks);
+    step(two, b, marks);
+    // (a book with some of them, and one of a card with other marks before these)
+    step(three, c, marks.slice(0, 5));
+    step(three, c, marks);
+    expect(peelStats.sampled).toBe(n);
+    step(two, b, [...marks, mark({ strength: 0.8, glue: 'pva' })]);
+    expect(peelStats.sampled).toBe(n + 1);
+    step(three, c, [mark({ strength: 0.8, glue: 'pva' }), ...marks]);
+    step(one, a, marks);
+  }, 60000);
+
+  it('keeps no more of the marks than its room', () => {
+    const book = new PeelBook();
+    let marks: PeelMark[] = [], most = 0;
+    for (let i = 0; i < 60; i++) (marks = [...marks, mark({ strength: 0.9, w: 60, h: 50, glue: 'pva' })]), book.to(marks, W, H), (most = Math.max(most, peelStats.bytes));
+    expect(most).toBeGreaterThan(8 * 1024 * 1024);
+    expect(most).toBeLessThanOrEqual(32 * 1024 * 1024);
+    expect(unlike(book.to(marks, W, H).bake!.data, bakePeelMarks(marks, W, H)!.data)).toBe(0);
+  }, 60000);
 
   it('a mark is never seen further away than its reach says', () => {
     for (let i = 0; i < 24; i++) {

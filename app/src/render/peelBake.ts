@@ -459,7 +459,7 @@ export function bakePeelMarks(peels: readonly PeelMark[] | undefined, widthMm: n
   if (!peels || peels.length === 0 || !(widthMm > 0) || !(heightMm > 0)) return null;
   const { width, height, pxPerMm, data } = emptyBake(widthMm, heightMm);
   let any = false;
-  for (const p of peels) if (shows(p) && stamp(data, width, height, pxPerMm, p, peels)) any = true;
+  for (const p of peels) if (shows(p) && stamp(data, width, height, pxPerMm, p, peels, true)) any = true;
   return any ? { width, height, pxPerMm, data } : null;
 }
 
@@ -485,9 +485,15 @@ const PEEL_UNDO_BYTES = 24 * 1024 * 1024;
 /**
  * The same map, kept while the card is worked on. Every mark goes over the ones before it, so a new mark is one more stamp on the map
  * there is, and undo puts back what lay under it (all marks were made again at every change: a tenth of a second and more after twenty
- * moves). The bytes are those of bakePeelMarks.
+ * moves). The bytes are those of bakePeelMarks. A book that has nothing to go on from takes over the map of another one with these marks:
+ * 3D paper and the normal view each have a book of the same card.
  */
 export class PeelBook {
+  /** Every book there is; one whose view is gone is let go with it. */
+  private static all = new Set<WeakRef<PeelBook>>();
+  constructor() {
+    PeelBook.all.add(new WeakRef(this));
+  }
   private map: PeelBake | null = null;
   private size = '';
   private marks: readonly PeelMark[] = [];
@@ -497,23 +503,29 @@ export class PeelBook {
 
   /** The map of these marks (null: nothing to see) and the part of it that is another than after the last call; 'all': a new map. */
   to(peels: readonly PeelMark[], widthMm: number, heightMm: number): { bake: PeelBake | null; changed: TexelBox | 'all' | null } {
-    const size = `${widthMm}x${heightMm}`, had = this.marks;
-    let same = 0;
-    while (same < had.length && same < peels.length && had[same] === peels[same]) same++;
-    // (which way a strip lay across a corner is told from the marks of the other corners: those of the same piece are made again too)
-    const taped = new Set([...had.slice(same), ...peels.slice(same)].filter((p) => p.glue === 'tape-corners').map((p) => p.layerId));
-    if (taped.size) for (let i = 0; i < same; i++) if (peels[i].glue === 'tape-corners' && taped.has(peels[i].layerId)) same = i;
-    let changed: TexelBox | 'all' | null = null;
+    const size = `${widthMm}x${heightMm}`;
+    let changed: TexelBox | 'all' | null = null, same = this.goesOn(peels, size);
+    if (same < 0) {
+      changed = 'all';
+      let best: PeelBook | undefined;
+      for (const ref of PeelBook.all) {
+        const o = ref.deref(), n = o ? o.goesOn(peels, size) : -1;
+        if (!o) PeelBook.all.delete(ref);
+        else if (n > Math.max(0, same)) (best = o), (same = n);
+      }
+      // (what lay under a mark is never written to: both books may hold it)
+      if (best) (this.map = { ...best.map!, data: best.map!.data.slice() }), (this.under = [...best.under]), (this.any = best.any), (this.marks = best.marks), (this.size = size);
+    }
+    const had = this.marks;
     const also = (b: TexelBox) => {
       if (changed !== 'all') changed = changed ? [Math.min(changed[0], b[0]), Math.min(changed[1], b[1]), Math.max(changed[2], b[2]), Math.max(changed[3], b[3])] : b;
     };
-    if (!this.map || this.size !== size || had.length - same > this.under.length) {
+    if (!this.map || same < 0) {
       this.map = emptyBake(widthMm, heightMm);
       this.size = size;
       this.under = [];
       this.any = false;
       same = 0;
-      changed = 'all';
     } else
       for (let n = had.length; n > same; n--) {
         const u = this.under.pop()!;
@@ -534,6 +546,18 @@ export class PeelBook {
     }
     this.marks = peels;
     return { bake: this.any ? m : null, changed };
+  }
+
+  /** How many of these marks its map has already and can stay as they are; -1: it cannot go on from its map. */
+  private goesOn(peels: readonly PeelMark[], size: string): number {
+    const had = this.marks;
+    if (!this.map || this.size !== size) return -1;
+    let same = 0;
+    while (same < had.length && same < peels.length && had[same] === peels[same]) same++;
+    // (which way a strip lay across a corner is told from the marks of the other corners: those of the same piece are made again too)
+    const taped = new Set([...had.slice(same), ...peels.slice(same)].filter((p) => p.glue === 'tape-corners').map((p) => p.layerId));
+    if (taped.size) for (let i = 0; i < same; i++) if (peels[i].glue === 'tape-corners' && taped.has(peels[i].layerId)) same = i;
+    return had.length - same > this.under.length ? -1 : same;
   }
 }
 
@@ -595,24 +619,58 @@ export function foreseeMarks(coming: readonly PeelMark[], peels: readonly PeelMa
   foreseen = next;
 }
 
-function stamp(data: Uint8Array, W: number, H: number, ppm: number, p: PeelMark, peels: readonly PeelMark[]): boolean {
-  const [x0, y0, xe, ye] = texelsOf(W, H, ppm, p), x1 = xe - 1, y1 = ye - 1;
-  const at = (foreseen.size ? foreseen.get(markKey(W, H, p, peels))?.now() : undefined) ?? finish(sampleMark(W, H, ppm, p, peels));
-  const o: Sample = { pulp: 0, stain: 0, height: 0, gloss: 0 };
-  let drew = false, n = 0;
-  for (let py = y0; py <= y1; py++) {
-    for (let px = x0; px <= x1; px++) {
-      o.pulp = at[n++]; o.stain = at[n++]; o.height = at[n++]; o.gloss = at[n++];
-      if (o.pulp <= 0 && o.stain <= 0 && o.gloss <= 0 && o.height === 0) continue;
-      const i = (py * W + px) * 4;
-      // a later tear takes away what lay on the surface; a later residue lies on top
-      const keep = 1 - clamp01(o.pulp);
-      data[i] = Math.round(255 - (255 - data[i]) * keep);
-      data[i + 1] = Math.min(255, Math.round(data[i + 1] * keep + clamp01(o.stain) * 255));
-      data[i + 2] = Math.max(1, Math.min(255, Math.round(data[i + 2] + (o.height / PEEL_RELIEF_MM) * 127)));
-      data[i + 3] = Math.max(Math.round(data[i + 3] * keep), Math.round(clamp01(o.gloss) * 255));
-      drew = true;
-    }
+/** What a mark is where there is anything of it: the texels (first number of each in the map), and pulp, stain, height, gloss of each. */
+interface Seen { at: Uint32Array; is: Float64Array }
+/** Marks as they were sampled, the last used ones last: a mark that comes back (redo, the other view) is not worked out again. */
+const kept = new Map<string, Seen>(), KEPT_BYTES = 32 * 1024 * 1024;
+const bytesOf = (s: Seen): number => s.at.byteLength + s.is.byteLength;
+/** Marks worked out so far, and the bytes kept of them (tests). */
+export const peelStats = { sampled: 0, bytes: 0 };
+
+function seen(W: number, H: number, p: PeelMark, box: TexelBox, all: Float64Array): Seen {
+  const [x0, y0, x1, y1] = box, there: number[] = [];
+  for (let k = 0; k < all.length; k += 4) if (all[k] > 0 || all[k + 1] > 0 || all[k + 3] > 0 || all[k + 2] !== 0) there.push(k);
+  const at = new Uint32Array(there.length), is = new Float64Array(there.length * 4), w = x1 - x0;
+  there.forEach((k, n) => {
+    const c = k / 4;
+    at[n] = ((y0 + Math.floor(c / w)) * W + x0 + (c % w)) * 4;
+    for (let i = 0; i < 4; i++) is[n * 4 + i] = all[k + i];
+  });
+  return { at, is };
+}
+
+/** `anew`: from nothing, whatever is kept. */
+function markAt(W: number, H: number, ppm: number, p: PeelMark, peels: readonly PeelMark[], anew: boolean): Seen {
+  const box = texelsOf(W, H, ppm, p);
+  if (anew) return seen(W, H, p, box, finish(sampleMark(W, H, ppm, p, peels)));
+  const key = markKey(W, H, p, peels);
+  let s = kept.get(key);
+  if (s) kept.delete(key);
+  else {
+    peelStats.sampled++;
+    s = seen(W, H, p, box, foreseen.get(key)?.now() ?? finish(sampleMark(W, H, ppm, p, peels)));
+    if (bytesOf(s) > KEPT_BYTES) return s;
+    peelStats.bytes += bytesOf(s);
   }
-  return drew;
+  kept.set(key, s);
+  for (const [k, old] of kept) {
+    if (peelStats.bytes <= KEPT_BYTES) break;
+    kept.delete(k);
+    peelStats.bytes -= bytesOf(old);
+  }
+  return s;
+}
+
+function stamp(data: Uint8Array, W: number, H: number, ppm: number, p: PeelMark, peels: readonly PeelMark[], anew = false): boolean {
+  const { at, is } = markAt(W, H, ppm, p, peels, anew);
+  for (let k = 0, n = 0; k < at.length; k++) {
+    const i = at[k], pulp = is[n++], stain = is[n++], height = is[n++], gloss = is[n++];
+    // a later tear takes away what lay on the surface; a later residue lies on top
+    const keep = 1 - clamp01(pulp);
+    data[i] = Math.round(255 - (255 - data[i]) * keep);
+    data[i + 1] = Math.min(255, Math.round(data[i + 1] * keep + clamp01(stain) * 255));
+    data[i + 2] = Math.max(1, Math.min(255, Math.round(data[i + 2] + (height / PEEL_RELIEF_MM) * 127)));
+    data[i + 3] = Math.max(Math.round(data[i + 3] * keep), Math.round(clamp01(gloss) * 255));
+  }
+  return at.length > 0;
 }

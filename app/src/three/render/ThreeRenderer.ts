@@ -411,7 +411,9 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   /** The standard renderer's own picture of a scene, for what has no shape in 3D (flat.ts). Leaves the state of the 3D picture alone. */
   private standardScene(input: RenderInput, reg: Region): Frame {
     const { ambient, envFrame, clip, cardScissor, stats } = this;
-    const kept = { ...stats };
+    const kept = { ...stats }, marks = input.project.peels?.length ? null : this.peelTex;
+    // (the card is painted with its marks and without them, in turn: a picture without them does not throw them away)
+    if (marks) this.peelTex = null;
     const f = this.makeFrame(reg.w, reg.h);
     // (the films of a folded card are each painted from its own page, one after another: each with its own outline)
     this.outlineNow = true;
@@ -419,6 +421,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       super.drawScene(input, reg, f);
     } finally {
       this.outlineNow = false;
+      if (marks) this.peelTex = marks;
       Object.assign(this, { ambient, envFrame, clip, cardScissor });
       Object.assign(stats, kept);
     }
@@ -470,6 +473,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       pxPerMm,
     );
     this.flats.sync(scene, drawn, pxPerMm, films, pose?.pages && { ...pose.pages, [openPage(input.project)]: input }, this.small);
+    if (this.peelTex && !pose && !input.project.peels?.length) (this.peelTex.tex && this.kit.gl.deleteTexture(this.peelTex.tex)), (this.peelTex = null);
     // (the glue pass's backdrop is only wanted while films are painted, and is as large as the largest of them: up to 125 MB)
     if (this.decals.painted + this.flats.painted !== painted) this.glue.trim?.();
     // (films still to be painted sharp: another picture follows)

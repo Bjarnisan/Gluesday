@@ -12439,6 +12439,15 @@ Carried by: UI-124.
 - Weak: after the last notch the scraps are sharp about 160 ms later than before. A scrap shown at more than 2.5 times the size it was made for is still made anew at once. Not timed on the ARM computer.
 - Test: `tests/zoom/counts.mjs` (gate G23, card "desk").
 
+**NFR-NEW-2 - In 3D paper, moving pieces does not get slower with every mark they leave** - *Met* (owner: "It needs to be smooth and quick to work on the card") - deduced
+
+- 3D paper paints the card with its marks and without them, and lost the marks it had each time: at the first move of every piece, and when 3D paper was chosen, all marks were worked out again, about 20 ms each, with no upper end.
+- Now only the new mark is worked out. A view that starts takes over the finished map of the view before it, and a mark that comes back by redo is found again (at most 32 MB are kept of them).
+- Longest stop of the page on the PC with the RTX 3080, a card of 20 layers: ten moves in a row of a piece that lies on hot glue 634 rising to 1159 ms (15 to 31 marks), now 122 to 240 and not rising; a piece without hot glue 283 rising to 428, now 107 to 169; undo 328 to 439, now 91 to 95. Choosing 3D paper with 3 marks 282, now 227; with 17 marks 604, now 215.
+- The marks are the same, byte for byte (7, 13, 19 marks made one by one, and 15 after undo, against the version before making them from nothing).
+- Weak: what is left of a move is the rest of building the card in 3D, about 110 ms a picture. Not timed on the ARM computer.
+- Test: `render/__tests__/peelBook.test.ts`.
+
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.
