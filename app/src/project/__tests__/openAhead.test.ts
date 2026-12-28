@@ -13,7 +13,8 @@ import { emptyGrid, encodeBurn } from '../../model/burn';
 import { createProject, createShapeLayer } from '../../model/factory';
 import type { AssetMeta, Project, ShapeLayer } from '../../model/types';
 import { useStore } from '../../state/store';
-import { readMarks } from '../aheadMark';
+import type { SessionRecord } from '../../diag/session';
+import { endedInCrash, readMarks } from '../aheadMark';
 import { MAX_AHEAD_BYTES, aheadState, letGo, openingNow, workAhead, type AheadCard } from '../openAhead';
 
 const m = vi.hoisted(() => ({
@@ -283,6 +284,19 @@ describe('when nothing is made ahead', () => {
     expect(m.marks.at(-1)).toBe('a card');
     openingNow();
     expect(m.marks.at(-1)).toBeNull();
+  });
+
+  it('not in the start after a crash that another window told of, again in the one after a start that went well', () => {
+    const s = (id: string, state: SessionRecord['state'], lastBeat: number, more: Partial<SessionRecord> = {}): SessionRecord => ({ id, state, startedAt: lastBeat - 10, lastBeat, ...more });
+    const old = s('old', 'closed', 100), dead = s('dead', 'crashed', 200, { reviewed: true }), other = s('other', 'running', 300), me = s('me', 'running', 300);
+    expect(endedInCrash([me, other, dead, old], 'me', ['other'])).toBe(true);
+    // (the other window may have come after this one looked: it is no end of anything)
+    expect(endedInCrash([me, other, dead, old], 'me', [])).toBe(true);
+    expect(endedInCrash([me, s('good', 'closed', 250), dead, old], 'me', [])).toBe(false);
+    // (the crash screen of a window counts from when it came, and not while that window is open)
+    expect(endedInCrash([me, s('good', 'closed', 250), s('screen', 'crashed', 240, { crashedAt: 260 })], 'me', [])).toBe(true);
+    expect(endedInCrash([me, s('screen', 'crashed', 260), old], 'me', ['screen'])).toBe(false);
+    expect(endedInCrash([me], 'me', [])).toBe(false);
   });
 
   it('a card during which the program was killed: never again; a window that is open or was closed says nothing', async () => {

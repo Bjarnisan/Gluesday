@@ -7,8 +7,8 @@
  * and the saved file know nothing of it. Opening goes its usual way and finds the pieces made; what does not fit, is missing
  * or failed is made then, as ever.
  *
- * Never after a crash (diag/startup.ts does not call it), and never again for a card during which the program was killed:
- * a mark stands while it works (project/aheadMark.ts).
+ * Never after a crash (diag/startup.ts does not call it; project/aheadMark.ts where another window told of it), and never again for
+ * a card during which the program was killed: a mark stands while it works.
  */
 import type { AssetMeta, Layer, Project } from '../model/types';
 import { endLoan, lendAssets } from '../assets/assetStore';
@@ -127,7 +127,7 @@ async function run(w: Work, card: AheadCard): Promise<boolean> {
   const { signal } = w.ctl;
   const stop = (): boolean => signal.aborted || w.opening;
   if (!(await mayWorkAhead(card.key))) {
-    log.info('app', 'nothing is made ahead for the card that is asked about: the program was stopped during that at an earlier start');
+    log.info('app', 'nothing is made ahead for the card that is asked about: the last start ended in a crash, or the program was stopped during that work');
     return false;
   }
   const { engine, layersToBuild } = await import('../engine/Engine');

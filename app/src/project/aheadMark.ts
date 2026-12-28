@@ -5,7 +5,7 @@
  * In a small database of its own, and not in localStorage: what is written there reaches the disk seconds later, and is lost
  * when the browser is killed (seen in Edge). It is not in the autosave's database, which holds cards and nothing else.
  */
-import { aliveSessionIds, currentSessionId, listSessions, type SessionState } from '../diag/session';
+import { aliveSessionIds, currentSessionId, listSessions, type SessionRecord, type SessionState } from '../diag/session';
 
 const NAME = 'gluesday-ahead';
 const STORE = 'marks';
@@ -43,7 +43,17 @@ export function readMarks(marks: [string, string][], me: string, alive: readonly
   return { killed: gone.filter(([id]) => states.get(id) !== 'closed').map(([, card]) => card), over: gone.map(([id]) => id) };
 }
 
-/** May this card be worked on ahead at this start? No when the start before was killed at it, whatever the card. */
+/**
+ * Did the last window that ended crash? It is told as a crash once, to one window: after a kill Edge opens the old page again by
+ * itself, that one shows the crash note, and the window the user opened knows nothing of it.
+ */
+export function endedInCrash(sessions: readonly SessionRecord[], me: string, alive: readonly string[]): boolean {
+  const end = (s: SessionRecord): number => s.crashedAt ?? s.lastBeat;
+  const over = sessions.filter((s) => s.id !== me && !alive.includes(s.id) && s.state !== 'running');
+  return over.sort((a, b) => end(b) - end(a))[0]?.state === 'crashed';
+}
+
+/** May this card be worked on ahead at this start? No after a crash, and no when the start before was killed at it, whatever the card. */
 export async function mayWorkAhead(card: string): Promise<boolean> {
   const me = currentSessionId();
   if (!me) return false;
@@ -61,7 +71,7 @@ export async function mayWorkAhead(card: string): Promise<boolean> {
       if (killed.length) s.put([...new Set([...stopped, ...killed])].slice(-MOST), STOPPED);
       for (const id of over) s.delete(id);
     }, true);
-  return !killed.length && !stopped.includes(card);
+  return !killed.length && !stopped.includes(card) && !endedInCrash(listSessions(), me, alive);
 }
 
 /** The work on `card` begins. False when that cannot be noted: then it must not. */
