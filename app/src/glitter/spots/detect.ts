@@ -41,6 +41,10 @@ interface Cand {
   sy: number;
   /** A flame, a star: glitter goes there first. */
   kind?: 'flame' | 'gold';
+  /** How it stands out and what it looks like, for "more of the same". */
+  stand: number;
+  body: number;
+  warm: number;
 }
 
 const DIRS = Array.from({ length: 16 }, (_, i) => [Math.cos((i * Math.PI) / 8), Math.sin((i * Math.PI) / 8)] as const);
@@ -64,7 +68,8 @@ export function findSpots(rgba: Uint8Array | Uint8ClampedArray, w: number, h: nu
   const stack = new Int32Array(n);
   const member = new Int32Array(n);
   const most = Math.ceil(Math.PI * (LARGEST * long) ** 2);
-  const cands: Cand[] = [];
+  // faint: not sure enough on their own; taken when they look like several sure ones (alike below)
+  const cands: Cand[] = [], faint: Cand[] = [];
   let id = 0;
   for (const level of LEVELS) {
     const floor = ++id;
@@ -136,7 +141,7 @@ export function findSpots(rgba: Uint8Array | Uint8ClampedArray, w: number, h: nu
       warm /= count * 255;
       if (flame && warm > 0.04) {
         if (body - mean >= 0.06 && stand >= 0.04 && light >= 1.12 * around + 0.02) {
-          cands.push({ x: cx, y: cy, r, score: 1 + stand, around, hot: true, sx: Math.sqrt(a), sy: Math.sqrt(c), kind: 'flame' });
+          cands.push({ x: cx, y: cy, r, score: 1 + stand, around, hot: true, sx: Math.sqrt(a), sy: Math.sqrt(c), kind: 'flame', stand, body, warm });
         }
         continue;
       }
@@ -144,9 +149,15 @@ export function findSpots(rgba: Uint8Array | Uint8ClampedArray, w: number, h: nu
       // So does a white glint on something coloured (a bauble).
       const tiny = r < long * 0.0045;
       const glint = whitest > 0.96 && r < long * 0.013;
-      if (stand < (tiny || glint ? 0.07 : 0.11) || body - mean < (tiny || glint ? 0.1 : 0.2)) continue;
-      if (body - ring[Math.floor(ring.length * 0.86)] < 0.05) continue;
-      if (light < (tiny ? 1.5 : glint ? 1.3 : 2.1) * around + 0.05) continue; // hardly more light than round it
+      const here = { x: cx, y: cy, r, around, sx: Math.sqrt(a), sy: Math.sqrt(c), stand, body, warm };
+      const unsure = () => {
+        // (a light of the same kind that is a bit dimmer, or whose neighbour brightens its surroundings)
+        if (!day && r < long * 0.012 && stand >= 0.05 && body - mean >= 0.09 && light >= 1.2 * around + 0.025) faint.push({ ...here, score: stand, hot: false });
+      };
+      if (stand < (tiny || glint ? 0.07 : 0.11) || body - mean < (tiny || glint ? 0.1 : 0.2) || body - ring[Math.floor(ring.length * 0.86)] < 0.05 || light < (tiny ? 1.5 : glint ? 1.3 : 2.1) * around + 0.05) {
+        unsure();
+        continue;
+      }
       // a light or a glint is burnt out or close to it; snow, a white blossom or pale paint is seldom quite
       const hot = peak > 0.965 && bright > 0.85;
       // a colour that is not near white reads as a light only in the dark; in daylight it is a red flower, a yellow wall
@@ -158,20 +169,23 @@ export function findSpots(rgba: Uint8Array | Uint8ClampedArray, w: number, h: nu
           if (x >= 0 && y >= 0 && x < w && y < h) wide.push(m[y * w + x]);
         }
         wide.sort((p, q) => p - q);
-        if (!(night && peak > 0.78 && whitest < 0.7 && around < 0.45 * light && (wide[wide.length >> 1] ?? 1) < 0.09)) continue;
+        if (!(night && peak > 0.78 && whitest < 0.7 && around < 0.45 * light && (wide[wide.length >> 1] ?? 1) < 0.09)) {
+          unsure();
+          continue;
+        }
       }
       // something large is a light only when it is burnt out, or in a dark picture
       if (r > long * 0.012 && !(whitest > 0.965 && around < 0.35) && !(bright > 0.96 && around < 0.12) && !(around < 0.03)) continue;
       // by day only what is burnt out and clearly stands out: a white mitten, a blossom or a patch of snow is no light
       if (day && !glint && (stand < 0.2 || body - mean < 0.28)) continue;
       const score = stand * (0.3 + light) * (1 - around) * Math.pow(Math.min(r, long * 0.02), 0.6) * (hot ? 1.3 : 1);
-      cands.push({ x: cx, y: cy, r, score, around, hot, sx: Math.sqrt(a), sy: Math.sqrt(c) });
+      cands.push({ ...here, score, hot });
     }
   }
   goldShapes(rgba, w, h, mark, stack, member, cands, id);
   cands.sort((a, b) => b.score - a.score);
   const spots: Spot[] = [];
-  const taken: Cand[] = [];
+  const sure: { c: Cand; ink: string }[] = [];
   for (const first of cands) {
     if (spots.some((q) => Math.hypot(q.x - first.x, q.y - first.y) < (q.r + first.r) * 1.25 + 3)) continue;
     // the smallest thing that explains the place: the glint, not the whole shaded side of a bauble
@@ -189,11 +203,42 @@ export function findSpots(rgba: Uint8Array | Uint8ClampedArray, w: number, h: nu
     if (p.kind === 'flame' && (colour.skinCore > 0.5 || colour.skin > 0.55 && colour.skinWide > 0.55)) continue;
     // a large or long pale thing without a glow is cloth or paper (a collar, a cuff), not a light
     if (!p.kind && colour.chroma < 0.09 && p.r > long * 0.0048 && Math.max(p.sx, p.sy) > 1.35 * Math.min(p.sx, p.sy) && !halo(v, w, h, p)) continue;
-    taken.push(p);
+    sure.push({ c: p, ink: p.kind === 'gold' ? 'gold' : colour.ink });
     spots.push({ x: p.x, y: p.y, r: p.r, ink: p.kind === 'gold' ? 'gold' : colour.ink, score: p.score * (p.kind ? 1 : 1 + colour.chroma), shape: p.kind ? [p.sx, p.sy] : undefined });
     if (spots.length >= MAX_SPOTS * 2) break;
   }
+  // (in an evening or night picture: by day a light has no string of fainter ones round it)
+  if (sample[1000] < 0.45) moreOfTheSame(spots, sure, faint, (p) => pickInk(rgba, w, h, p.x, p.y, p.r), long);
   return spread(spots, long).slice(0, MAX_SPOTS);
+}
+
+/** Two lights of one kind: about the same size, in surroundings about as dark, as warm, and standing out in a like way. */
+function alike(a: Cand, b: Cand): boolean {
+  return a.r < b.r * 1.7 && b.r < a.r * 1.7 && Math.abs(a.around - b.around) < 0.09 && Math.abs(a.warm - b.warm) < 0.13 && Math.abs(a.body - b.body) < 0.2;
+}
+
+/**
+ * "The same type": where three or more sure spots are alike and of one glitter, a fainter one that looks like them is one of
+ * them too (the dim lights of a string, the far side of a tree). It needs half their standing out and the same glitter.
+ */
+function moreOfTheSame(spots: Spot[], sure: { c: Cand; ink: string }[], faint: Cand[], colourOf: (p: Cand) => { ink: string; skin: number; skinCore: number }, long: number): void {
+  // only burnt-out lights make a family: coloured marks on a wall or a flower do not breed
+  const lamps = sure.filter((s) => !s.c.kind && s.c.hot);
+  const family = lamps.filter((s) => lamps.filter((t) => t !== s && t.ink === s.ink && alike(s.c, t.c)).length >= 2);
+  if (!family.length) return;
+  const shown = new Map(spots.map((s) => [s, s.score] as const));
+  const usual = [...shown.values()].sort((a, b) => b - a)[Math.min(2, shown.size - 1)];
+  faint.sort((a, b) => b.stand - a.stand);
+  for (const f of faint) {
+    if (spots.length >= MAX_SPOTS * 2) break;
+    const like = family.filter((s) => alike(f, s.c) && f.stand >= 0.45 * s.c.stand);
+    if (!like.length || spots.some((q) => Math.hypot(q.x - f.x, q.y - f.y) < (q.r + f.r) * 1.25 + 3)) continue;
+    // among its own kind, not alone far off
+    if (like.filter((s) => Math.hypot(s.c.x - f.x, s.c.y - f.y) < long * 0.18).length < 2) continue;
+    const colour = colourOf(f);
+    if (colour.skinCore > 0.4 || colour.skin > 0.45 || !like.some((s) => s.ink === colour.ink)) continue;
+    spots.push({ x: f.x, y: f.y, r: f.r, ink: colour.ink, score: usual * 0.25 });
+  }
 }
 
 /** A light has a glow: just outside it is brighter than further out. */
@@ -288,6 +333,6 @@ function goldShapes(rgba: Uint8Array | Uint8ClampedArray, w: number, h: number, 
     }
     round.sort((p, q) => p - q);
     if (round.length < 9 || round[Math.floor(round.length * 0.7)] > 0.33 || inside < (round[round.length >> 1] ?? 1) + 0.25) continue;
-    cands.push({ x: cx, y: cy, r: Math.sqrt(count / Math.PI), score: 1.2, around: 0.3, hot: false, sx: Math.sqrt(a), sy: Math.sqrt(c), kind: 'gold' });
+    cands.push({ x: cx, y: cy, r: Math.sqrt(count / Math.PI), score: 1.2, around: 0.3, hot: false, sx: Math.sqrt(a), sy: Math.sqrt(c), kind: 'gold', stand: 0, body: 0, warm: 0 });
   }
 }
