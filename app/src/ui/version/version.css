@@ -6,6 +6,9 @@
 .pk-older-btn { padding: 1px 9px 2px; border: 1.5px solid var(--ui-ink-soft, #6b5a48); background: var(--ui-chip, #fdf8ea); color: var(--ui-chip-ink, #2b2119); font: inherit; cursor: pointer; }
 .pk-version :focus-visible { outline: 2px dashed var(--ui-focus, #2b2119); outline-offset: 2px; }
 
+/* a narrow window: below the paper tab that opens the panel (PanelFold.tsx, the same width) */
+@media (max-width: 819px) { .pk-version { top: 46px; } }
+
 /* the window: before and after in one place */
 .pk-upd-list { margin: 0 0 10px; padding-left: 20px; font-size: 15px; line-height: 1.35; }
 .pk-upd-switch { display: flex; justify-content: center; gap: 4px; margin: 0 0 8px; }
@@ -14,5 +17,8 @@
 .pk-upd-side:focus-visible { outline: 2px dashed var(--ui-focus, #2b2119); outline-offset: 2px; }
 .pk-upd-stage { position: relative; display: flex; align-items: center; justify-content: center; height: min(52vh, 560px); background: #141110; }
 .pk-upd-stage img { position: absolute; max-width: calc(100% - 16px); max-height: calc(100% - 16px); }
+.pk-upd-closer { display: flex; justify-content: flex-end; align-items: center; gap: 5px; margin: -26px 0 6px; font-size: 13px; cursor: pointer; }
+.pk-upd-stage.closer { display: block; overflow: auto; }
+.pk-upd-stage.closer img { position: static; display: block; margin: 0 auto; max-width: none; max-height: none; }
 .pk-upd-wait { color: #f4ecdc; font-size: 15px; }
 .pk-upd-note { margin: 10px 0 0; font-size: 13px; line-height: 1.35; color: var(--ui-ink-soft, #6b5a48); }

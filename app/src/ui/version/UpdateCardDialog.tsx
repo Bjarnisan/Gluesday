@@ -38,6 +38,13 @@ function useCardPictures(before: Project): { before: string | null; after: strin
   return made;
 }
 
+/** The button that opened the window goes with the older look: the focus moves on to the version beside it, not to nowhere. */
+const holdFocus = (): void => {
+  setTimeout(() => {
+    if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('.pk-version-btn')?.focus({ preventScroll: true });
+  }, 700);
+};
+
 export default function UpdateCardDialog() {
   const close = useStore((s) => s.closeDialog);
   const savedName = useStore((s) => s.savedName);
@@ -46,6 +53,8 @@ export default function UpdateCardDialog() {
   const look = olderLook(card);
   const pictures = useCardPictures(card);
   const [side, setSide] = useState<'before' | 'after'>('after');
+  // (the picture at its own size, to look at an edge or a strip of tape; flipping keeps the spot)
+  const [closer, setCloser] = useState(false);
   const first = useRef<HTMLDivElement>(null);
   useEffect(() => first.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus(), []);
   const shown = pictures[side];
@@ -63,10 +72,10 @@ export default function UpdateCardDialog() {
       width={760}
       footer={
         <>
-          <DialogCloseButton variant="plain" onClick={() => keepOldLook(card.id)}>
+          <DialogCloseButton variant="plain" onClick={() => (keepOldLook(card.id), holdFocus())}>
             Keep the old look
           </DialogCloseButton>
-          <DialogCloseButton variant="primary" disabled={!look.items.length} onClick={updateCard}>
+          <DialogCloseButton variant="primary" disabled={!look.items.length} onClick={() => (updateCard(), holdFocus())}>
             Update the card
           </DialogCloseButton>
         </>
@@ -91,7 +100,10 @@ export default function UpdateCardDialog() {
           </button>
         ))}
       </div>
-      <div className="pk-upd-stage" onClick={() => setSide(side === 'after' ? 'before' : 'after')} title="Click to flip">
+      <label className="pk-upd-closer">
+        <input type="checkbox" checked={closer} onChange={(e) => setCloser(e.target.checked)} /> Look closer
+      </label>
+      <div className={`pk-upd-stage${closer ? ' closer' : ''}`} tabIndex={closer ? 0 : -1} onClick={() => setSide(side === 'after' ? 'before' : 'after')} title="Click to flip">
         {shown ? <img src={shown} alt={side === 'before' ? 'The card as it is now' : 'The card updated'} /> : <span className="pk-upd-wait" role="status">{pictures.failed ? 'The picture could not be made.' : 'Making the picture…'}</span>}
       </div>
       <p className="pk-upd-note">
