@@ -12639,6 +12639,8 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
 - "Glitter on bright spots" on a photo piece and on the picture printed on the card: glitter in the nearest colour on each spot, one glue and one glitter layer above the photo, one undo; pressed again it takes their place. With the made glitter selected: "How many spots", "How much glitter", Remove.
 - Spots are small bright things that stand out (lamps, flames, fairy lights, stars, glints, a gold star); a wall, a shirt, a page or a snow field is none; small glints on skin are left alone; holographic glitter is never picked. No ring of glue shows.
+- A light that is burnt out to near white keeps its own middle; the glitter takes the colour of the glow round it (at Daycare and Kindergarten snow and that colour in one dab).
+- A save and reopen gives the same picture; one undo; the line when there is no spot (checked in the real program).
 - The glitter moves, turns, hides and is deleted with the photo.
 - Test: `glitter/__tests__/spots.test.ts`.
 
