@@ -9,20 +9,19 @@ import { engine, layerMatrix } from '../../engine/Engine';
 import { createGlueLayer } from '../../model/factory';
 import { allLayers } from '../../model/pages';
 import { taskLevel } from '../../model/pieceDefaults';
-import type { AssetMeta, GlitterAction, GlitterLayer, GlueLayer, ID, Project } from '../../model/types';
+import type { AssetMeta, GlitterLayer, GlueLayer, ID, Project } from '../../model/types';
 import { useStore } from '../../state/store';
 import { useToolPrefs } from '../../ui/panels/toolPrefs';
-import { encodeDeposit, type Deposit } from '../deposit/format';
 import { createGlitterLayer, depositMeta, GLITTER_MIME, MAX_GLITTER_INKS } from '../model';
 import { buildSimScene, type BuiltLike } from '../sceneInput';
-import { depositIdOf } from '../simPort';
 import { GLITTER_TEXT } from '../text';
-import { findInWorker, type FindSpots } from './find';
-import { paintFlakes } from './paint';
+import { bake, type BakeJob, type Baked } from './bake';
+import { bakeInWorker, findInWorker, useSpotsWork, type FindSpots } from './find';
 import { dabInks, dabShapes, dabStrokes, placeOf, readSpots, SPOTS_DEFAULT, SPOTS_NAMES, spotsGlueOf, type GlueSpots, type SpotPlace } from './record';
 
 export interface SpotsEnv {
   find: FindSpots;
+  bake(job: BakeJob): Promise<Baked>;
   whenIdle(): Promise<void>;
   latest(id: string): BuiltLike | undefined;
   matrix(layer: Parameters<typeof layerMatrix>[0], built: BuiltLike | null): ReturnType<typeof layerMatrix>;
@@ -32,6 +31,7 @@ export interface SpotsEnv {
 
 const realEnv: SpotsEnv = {
   find: (job) => findInWorker(job),
+  bake: async (job) => (typeof Worker === 'undefined' ? bake(job) : bakeInWorker(job)),
   whenIdle: () => engine.whenIdle(),
   latest: (id) => engine.builder.latest(id) as unknown as BuiltLike | undefined,
   matrix: (layer, built) => layerMatrix(layer, built as never),
@@ -56,16 +56,6 @@ interface Laid {
   bytes: Uint8Array;
 }
 
-function inRings(rings: readonly (readonly (readonly [number, number])[])[], x: number, y: number): boolean {
-  let inside = false;
-  for (const ring of rings)
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const [ax, ay] = ring[i], [bx, by] = ring[j];
-      if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
-    }
-  return inside;
-}
-
 /** The two layers of a record as the card is now. Nothing on the card changes. */async function lay(project: Project, rec: GlueSpots, place: SpotPlace, had: { glue?: GlueLayer; glitter?: GlitterLayer }): Promise<Laid> {
   const skill = taskLevel(project, 'gluing');
   const fresh = createGlueLayer(project);
@@ -87,32 +77,29 @@ function inRings(rings: readonly (readonly (readonly [number, number])[])[], x: 
   const index = Math.min(others.length, Math.max(0, at));
   const e = env();
   const seed = had.glitter?.seed ?? createGlitterLayer(project).seed;
-  const glitterOf = (dep: Deposit, inksUsed: string[], actions: GlitterAction[], seq: number, held: number, stray: number): Laid => {
-    const kept = encodeDeposit(dep);
-    const id = depositIdOf(kept);
+  const glitterOf = ({ bytes, id, inks: inksUsed, held, stray }: Baked): Laid => {
     const glitter: GlitterLayer = {
       ...(had.glitter ?? { ...createGlitterLayer(project), metal: 2 as const }),
       name: had.glitter?.name ?? SPOTS_NAMES.glitter,
       seed,
       depositId: id,
-      actions,
+      actions: [],
       inks: inksUsed,
-      seq,
+      seq: 0,
       stats: { held, stray, seam: 0, offCard: 0 },
       follow: { glue: [glue.id], m: [1, 0, 0, 1, 0, 0] },
     };
-    return { glue, glitter, meta: depositMeta(id), bytes: kept };
+    return { glue, glitter, meta: depositMeta(id), bytes };
   };
 
   // the glitter is laid flake by flake where the glue is (and, by a skilled hand, where the light is)
   const dpi = project.canvas.dpi;
   const mm = (v: number) => (v * 25.4) / dpi;
-  const layers = others.slice();
-  layers.splice(index, 0, glue);
-  const scene = buildSimScene<BuiltLike>({ ...project, layers }, { latest: (id) => e.latest(id), matrix: (layer, built) => e.matrix(layer, built) });
-  const above = scene.pieces.filter((p) => p.order > index);
-  const painted = paintFlakes(rec, place, { wMm: mm(project.canvas.widthPx), hMm: mm(project.canvas.heightPx), dpi }, skill, seed, (x, y) => above.some((p) => inRings(p.rings, x, y)), dabShapes(rec, { cx: place.cx, cy: place.cy, k: place.k, scale: place.transform.scale, dpi }, skill, glue.seed));
-  return glitterOf(painted.deposit, painted.inks, [], 0, painted.held, painted.stray);
+  // only the outlines of what lies higher are wanted: with no glue in it the scene works out no glue maps (they held the page)
+  const scene = buildSimScene<BuiltLike>({ ...project, layers: others.slice(rec.of === 'card' ? index : index - 1).filter((l) => l.kind !== 'glue') }, { latest: (id) => e.latest(id), matrix: (layer, built) => e.matrix(layer, built) });
+  const card = { wMm: mm(project.canvas.widthPx), hMm: mm(project.canvas.heightPx), dpi };
+  const dabs = dabShapes(rec, { cx: place.cx, cy: place.cy, k: place.k, scale: place.transform.scale, dpi }, skill, glue.seed);
+  return glitterOf(await e.bake({ rec, place, card, skill, seed, above: scene.pieces.filter((p) => rec.of === 'card' || p.order > 0).map((p) => p.rings), on: rec.of === 'card' ? [] : scene.pieces.filter((p) => p.order === 0).map((p) => p.rings), dabs }));
 }
 /** The made pairs of one photo (or of the card). */
 function pairsOf(project: Pick<Project, 'layers'>, of: string): { glue: ID[]; glitter: GlitterLayer[] } {
@@ -152,6 +139,7 @@ export async function glitterBrightSpots(of: ID | 'card'): Promise<SpotsResult> 
     return 'busy';
   }
   busy(true);
+  useSpotsWork.setState({ on: true });
   say(GLITTER_TEXT.spots.looking);
   try {
     const start = st().project;
@@ -192,6 +180,7 @@ export async function glitterBrightSpots(of: ID | 'card'): Promise<SpotsResult> 
     return 'failed';
   } finally {
     busy(false);
+    useSpotsWork.setState({ on: false });
   }
 }
 
@@ -199,11 +188,19 @@ export async function glitterBrightSpots(of: ID | 'card'): Promise<SpotsResult> 
 // The two sliders
 // ---------------------------------------------------------------------------------------------------------------------
 
-const wanted = new Map<ID, { many?: number; much?: number; skill?: true }>();
+const wanted = new Map<ID, Redo>();
 let running: Promise<void> | null = null;
 
+/** `skill`: the hand changed; `cut`: the photo is another shape now. Both lay it again without a step of their own. */
+interface Redo {
+  many?: number;
+  much?: number;
+  skill?: true;
+  cut?: true;
+}
+
 /** A slider of made glitter moved: lays it again. Only the newest value counts; a drag is one undo step. */
-export function setSpotSliders(glitterId: ID, patch: { many?: number; much?: number; skill?: true }): Promise<void> {
+export function setSpotSliders(glitterId: ID, patch: Redo): Promise<void> {
   wanted.set(glitterId, { ...wanted.get(glitterId), ...patch });
   running ??= (async () => {
     try {
@@ -219,8 +216,13 @@ export function setSpotSliders(glitterId: ID, patch: { many?: number; much?: num
   return running;
 }
 
-async function again(glitterId: ID, patch: { many?: number; much?: number; skill?: true }): Promise<void> {
-  if (useToolPrefs.getState().glitterBusy) return;
+async function again(glitterId: ID, patch: Redo): Promise<void> {
+  if (useToolPrefs.getState().glitterBusy) {
+    // (the button is at work: what was asked for waits its turn)
+    await new Promise((r) => setTimeout(r, 100));
+    wanted.set(glitterId, { ...patch, ...wanted.get(glitterId) });
+    return;
+  }
   busy(true);
   try {
     await env().whenIdle();
@@ -231,10 +233,14 @@ async function again(glitterId: ID, patch: { many?: number; much?: number; skill
     const place = old && placeOf(project, old.of);
     if (!glitter || !glue || !old || !place) return;
     const rec = { ...old, ...patch };
-    const redo = patch.skill === true && glue.laid?.skill !== taskLevel(project, 'gluing');
+    const redo = patch.cut === true || (patch.skill === true && glue.laid?.skill !== taskLevel(project, 'gluing'));
     if (!redo && rec.many === old.many && rec.much === old.much) return;
     const laid = await lay(project, rec, place, { glue, glitter });
-    if (st().project !== project) return;
+    if (st().project !== project) {
+      // something else changed meanwhile: lay it again on the card as it is now, unless a newer value waits
+      wanted.set(glitterId, { ...patch, ...wanted.get(glitterId) });
+      return;
+    }
     // (a change of skill is one step already: the glitter follows it without a second one)
     commit(rec.of, laid, GLITTER_TEXT.spots.undoChange, redo ? undefined : `spots:${glue.id}`, redo);
   } catch (err) {
@@ -245,9 +251,24 @@ async function again(glitterId: ID, patch: { many?: number; much?: number; skill
   }
 }
 
-// the skill moved: the made glitter is laid again by the new hand, as the other things on the card are
+/** What of a photo piece decides where its glitter may lie: all but where it is, how it is turned and what it is called. */
+function shapeOf(layer: Project['layers'][number] | undefined): string {
+  if (!layer) return '';
+  const { transform: _t, visible: _v, locked: _l, name: _n, opacity: _o, look: _k, elevationMm: _e, ...rest } = layer as unknown as Record<string, unknown>;
+  return JSON.stringify(rest);
+}
+
+// the skill moved, or the photo was cut anew: the made glitter is laid again, as the other things on the card follow
 useStore.subscribe((s, before) => {
-  if (s.project === before.project || s.project.id !== before.project.id) return;
-  if (taskLevel(s.project, 'gluing') === taskLevel(before.project, 'gluing')) return;
-  for (const l of s.project.layers) if (l.kind === 'glitter' && spotsGlueOf(s.project, l)) void setSpotSliders(l.id, { skill: true });
+  if (s.project === before.project || s.project.id !== before.project.id || s.project.layers === undefined) return;
+  const skill = taskLevel(s.project, 'gluing') !== taskLevel(before.project, 'gluing');
+  if (!skill && s.project.layers === before.project.layers) return;
+  for (const l of s.project.layers) {
+    const of = l.kind === 'glitter' ? spotsGlueOf(s.project, l)?.spots?.of : undefined;
+    if (!of) continue;
+    const now = of === 'card' ? undefined : s.project.layers.find((x) => x.id === of);
+    const was = of === 'card' ? undefined : before.project.layers.find((x) => x.id === of);
+    const cut = !!now && !!was && now !== was && shapeOf(now) !== shapeOf(was);
+    if (skill || cut) void setSpotSliders(l.id, { ...(skill ? { skill: true as const } : {}), ...(cut ? { cut: true as const } : {}) });
+  }
 });

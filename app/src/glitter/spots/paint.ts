@@ -81,7 +81,8 @@ export function paintFlakes(rec: GlueSpots, place: SpotPlace, card: { wMm: numbe
       return (at(iu, iv) * (1 - fu) + at(iu + 1, iv) * fu) * (1 - fv) + (at(iu, iv + 1) * (1 - fu) + at(iu + 1, iv + 1) * fu) * fv;
     };
     const midX = p ? p.x + (p.w * p.s) / 2 : s.x, midY = p ? p.y + (p.h * p.s) / 2 : s.y;
-    const halfX = p ? (p.w * p.s) / 2 : s.r, halfY = p ? (p.h * p.s) / 2 : s.r;
+    const most = (20 * pxPerMm) / (place.k * t.scale); // 20 mm: more than any find, whatever a file says
+    const halfX = Math.min(most, p ? (p.w * p.s) / 2 : s.r), halfY = Math.min(most, p ? (p.h * p.s) / 2 : s.r);
     const corners = [toCard(midX - halfX, midY - halfY), toCard(midX + halfX, midY - halfY), toCard(midX + halfX, midY + halfY), toCard(midX - halfX, midY + halfY)];
     const x0 = Math.max(0, Math.floor(Math.min(...corners.map((c) => c[0])) / pitch)), x1 = Math.min(Math.ceil(card.wMm / pitch) - 1, Math.ceil(Math.max(...corners.map((c) => c[0])) / pitch));
     const y0 = Math.max(0, Math.floor(Math.min(...corners.map((c) => c[1])) / pitch)), y1 = Math.min(Math.ceil(card.hMm / pitch) - 1, Math.ceil(Math.max(...corners.map((c) => c[1])) / pitch));
@@ -139,7 +140,7 @@ export function paintFlakes(rec: GlueSpots, place: SpotPlace, card: { wMm: numbe
   function dust(i: number, s: GlueSpots['list'][number], x: number, y: number, most: number): void {
     const l = lattice(inks[i]);
     const [mx0, my0] = toCard(x, y);
-    const r = (s.r * place.k * t.scale) / pxPerMm;
+    const r = Math.min(20, (s.r * place.k * t.scale) / pxPerMm);
     const amount = most * (0.6 + 0.8 * rec.much);
     for (let iy = Math.max(0, Math.floor((my0 - 1.8 * r) / pitch)); iy <= Math.min(l.h - 1, Math.ceil((my0 + 1.8 * r) / pitch)); iy++)
       for (let ix = Math.max(0, Math.floor((mx0 - 1.8 * r) / pitch)); ix <= Math.min(l.w - 1, Math.ceil((mx0 + 1.8 * r) / pitch)); ix++) {
@@ -155,6 +156,7 @@ export function paintFlakes(rec: GlueSpots, place: SpotPlace, card: { wMm: numbe
   function halo(i: number, cx: number, cy: number, core: number, rough: number): void {
     const l = lattice(inks[i]);
     const snow = inks[i] !== 'snow' && (all.has('snow') || all.size < most) ? (all.add('snow'), lattice('snow')) : null;
+    core = Math.min(core, 15);
     const wide = core + Math.max(core * 0.65, 0.35) + (rec.much - 0.5) * 0.5;
     const reach = wide + rough + pitch;
     for (let iy = Math.max(0, Math.floor((cy - reach) / pitch)); iy <= Math.min(l.h - 1, Math.ceil((cy + reach) / pitch)); iy++)

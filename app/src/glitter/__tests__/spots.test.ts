@@ -19,6 +19,7 @@ import { foundFrom } from '../spots/pick';
 import { decodeLevels, encodeLevels, patchOf } from '../spots/patch';
 import { dabInks, dabShapes, readSpots, spotCount, type GlueSpots } from '../spots/record';
 import { GLITTER_TEXT } from '../text';
+import { sanitizeLayerOptionals } from '../../project/zip';
 
 // ---------------------------------------------------------------------------
 // Pictures in numbers
@@ -105,6 +106,28 @@ describe('the dabs', () => {
     const inks = ['gold', 'silver', 'red', 'green', 'blue', 'copper', 'pink', 'purple', 'snow'];
     const all = rec(9, { strong: 9, list: inks.map((ink, i) => ({ x: i * 30, y: 10, r: 4, ink })) });
     expect(new Set(dabInks(all, 8)).size).toBe(8);
+  });
+
+  it('a file made elsewhere: rubbish is dropped, a huge list is cut, what is left is sound', () => {
+    const good = { x: 10, y: 10, r: 4, ink: 'gold' };
+    const layer = {
+      kind: 'glue',
+      spots: {
+        v: 1, of: 'gone', strong: '7', many: 'all', much: 9, extra: 'x'.repeat(100),
+        list: [null, 'no', { ...good, x: '10' }, { ...good, ink: 'mud' }, { ...good, r: -1 }, { ...good, r: 1e12 }, { ...good, evil: {}, p: { x: 0, y: 0, s: 1, w: 1e6, h: 1e6, d: '' } }, { ...good, p: { x: 0, y: 0, s: 1, w: 3, h: 3, d: 'y'.repeat(1e6) } }, ...Array.from({ length: 100000 }, () => good)],
+      },
+    } as never;
+    const t0 = performance.now();
+    sanitizeLayerOptionals(layer);
+    expect(performance.now() - t0).toBeLessThan(100);
+    const s = (layer as { spots: GlueSpots }).spots;
+    expect(s.list.length).toBeLessThanOrEqual(60);
+    expect(s.list.every((m) => typeof m.x === 'number' && m.ink === 'gold' && !m.p && !('evil' in m))).toBe(true);
+    expect([s.strong, s.many, s.much, 'extra' in s]).toEqual([s.list.length, 0.5, 1, false]);
+    for (const bad of [{ kind: 'glue', spots: 'x' }, { kind: 'image', spots: rec(2) }] as never[]) {
+      sanitizeLayerOptionals(bad);
+      expect('spots' in (bad as object)).toBe(false);
+    }
   });
 
   it('reads a record of this version and no other', () => {

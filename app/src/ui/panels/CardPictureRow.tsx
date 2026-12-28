@@ -9,6 +9,7 @@ import { Button } from '../kit';
 import { setCardBackground } from '../ai/assetActions';
 import { cardPictureOf, chooseCardPicture, useCardPictureThumb } from '../ai/cardPicture';
 import { CHOOSE_AGAIN, CHOOSE_PICTURE, CHOOSE_PICTURE_HINT, REMOVE_PICTURE, REMOVE_PICTURE_HINT } from './defaultsText';
+import { useSpotsWork } from '../../glitter/spots/find';
 import { glitterBrightSpots } from '../../glitter/spots/make';
 import { GLITTER_TEXT } from '../../glitter/text';
 import './defaults.css';
@@ -16,6 +17,7 @@ import './defaults.css';
 export function CardPictureRow(props: { project: Pick<Project, 'background' | 'assets' | 'canvas'> }) {
   const pic = cardPictureOf(props.project);
   const thumb = useCardPictureThumb(pic?.assetId);
+  const spotsOn = useSpotsWork((s) => s.on);
   return (
     <div className="sp-pic">
       {pic && (
@@ -32,7 +34,7 @@ export function CardPictureRow(props: { project: Pick<Project, 'background' | 'a
         </Button>
         {pic && (
           <Button icon="glitter" onClick={() => void glitterBrightSpots('card')} title={GLITTER_TEXT.spots.hint}>
-            {GLITTER_TEXT.spots.button}
+            {spotsOn ? GLITTER_TEXT.spots.working : GLITTER_TEXT.spots.button}
           </Button>
         )}
         {pic && (

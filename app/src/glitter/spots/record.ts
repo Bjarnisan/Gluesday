@@ -6,6 +6,7 @@
 import { framingOf, pictureRect } from '../../model/cardFraming';
 import type { CropRect, GlueStroke, ID, Project, Transform, Vec2 } from '../../model/types';
 
+import { GLITTER_INKS } from '../model';
 import type { Patch } from './patch';
 
 export interface SpotMark {
@@ -43,17 +44,30 @@ export const SPOTS_NAMES = { glue: 'Glue on bright spots', glitter: 'Glitter on 
 
 const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const unit = (v: unknown): number => (fin(v) ? Math.min(1, Math.max(0, v)) : SPOTS_DEFAULT);
+const near = (v: unknown, most = 1e6): v is number => fin(v) && Math.abs(v) <= most;
+const size = (v: unknown, most = 1e5): v is number => fin(v) && v > 0 && v <= most;
+const isInk = (v: unknown): v is string => GLITTER_INKS.some((i) => i.id === v);
+/** As many spots as a find ever gives. */
+const LIST_MOST = 60;
 
-/** The record of a glue layer read from a file, cleaned; null when there is none this version can read. */
+function readPatch(raw: unknown): Patch | undefined {
+  const p = raw as Partial<Patch> | null | undefined;
+  if (!p || typeof p !== 'object') return undefined;
+  if (!(near(p.x) && near(p.y) && size(p.s) && size(p.w, 100) && size(p.h, 100) && Number.isInteger(p.w) && Number.isInteger(p.h) && typeof p.d === 'string' && p.d.length <= 40000)) return undefined;
+  return { x: p.x, y: p.y, s: p.s, w: p.w, h: p.h, d: p.d, ...(isInk(p.ink2) ? { ink2: p.ink2 } : {}), ...(p.soft === true ? { soft: true as const } : {}), ...(p.gold === true ? { gold: true as const } : {}), ...(size(p.white) ? { white: p.white } : {}) };
+}
+
+/** The record of a glue layer read from a file, cleaned (only what is known and sound passes); null when there is none. */
 export function readSpots(raw: unknown): GlueSpots | null {
   const o = raw as Partial<GlueSpots> | null | undefined;
-  if (!o || typeof o !== 'object' || o.v !== 1 || typeof o.of !== 'string' || !Array.isArray(o.list)) return null;
-  const list = o.list.filter((s): s is SpotMark => !!s && fin(s.x) && fin(s.y) && fin(s.r) && s.r > 0 && typeof s.ink === 'string').slice(0, 200);
-  if (!list.length) return null;
-  for (let i = 0; i < list.length; i++) {
-    const p = list[i].p;
-    if (p && !(fin(p.x) && fin(p.y) && fin(p.s) && p.s > 0 && fin(p.w) && fin(p.h) && p.w > 0 && p.h > 0 && p.w * p.h <= 10000 && typeof p.d === 'string')) list[i] = { ...list[i], p: undefined };
+  if (!o || typeof o !== 'object' || o.v !== 1 || typeof o.of !== 'string' || o.of.length > 200 || !Array.isArray(o.list)) return null;
+  const list: SpotMark[] = [];
+  for (const s of o.list.slice(0, LIST_MOST) as Partial<SpotMark>[]) {
+    if (!(s && near(s.x) && near(s.y) && size(s.r) && isInk(s.ink))) continue;
+    const p = readPatch(s.p);
+    list.push({ x: s.x, y: s.y, r: s.r, ink: s.ink, ...(size(s.sx) && size(s.sy) ? { sx: s.sx, sy: s.sy } : {}), ...(p ? { p } : {}), ...(near(s.g) && Number.isInteger(s.g) ? { g: s.g } : {}) });
   }
+  if (!list.length) return null;
   return { v: 1, of: o.of, list, strong: fin(o.strong) ? Math.min(list.length, Math.max(1, Math.round(o.strong))) : list.length, many: unit(o.many), much: unit(o.much) };
 }
 
@@ -187,6 +201,7 @@ export function dabInks(rec: GlueSpots, max: number): string[] {
 export function spotsGlueOf(project: Pick<Project, 'layers'>, glitter: { kind: string; follow?: { glue: ID[] } }) {
   const ids = glitter.follow?.glue;
   if (!ids?.length) return undefined;
-  for (const l of project.layers) if (l.kind === 'glue' && l.spots && ids.includes(l.id)) return l;
+  // (a record whose photo is not on the card can lay nothing again: no sliders for it)
+  for (const l of project.layers) if (l.kind === 'glue' && l.spots && ids.includes(l.id) && (l.spots.of === 'card' || project.layers.some((p) => p.id === l.spots!.of && p.kind === 'image'))) return l;
   return undefined;
 }

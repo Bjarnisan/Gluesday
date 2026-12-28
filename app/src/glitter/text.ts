@@ -88,6 +88,7 @@ export const GLITTER_TEXT = {
   /** "Glitter on bright spots" (spots/make.ts). */
   spots: {
     button: 'Glitter on bright spots',
+    working: 'Putting glitter on…',
     hint: 'Puts a dab of glue and glitter on the lamps, stars and glints of the photo',
     looking: 'Looking for bright spots...',
     done: 'Glitter is on the bright spots. Its two sliders are on the right.',
