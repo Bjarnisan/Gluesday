@@ -173,6 +173,7 @@ const vec3 K_RAYX = vec3(${rayX});   // cos / sin of the three printed angles\nc
 /** The uniforms of the fragment shader, in declaration order, with their GLSL type (a test keeps this equal to the source). */
 export const DESK_UNIFORMS: readonly { readonly name: string; readonly type: 'float' | 'int' | 'vec2' | 'vec3' | 'vec4' }[] = [
   { name: 'u_vp', type: 'vec2' },
+  { name: 'u_margin', type: 'float' },
   { name: 'u_pxPerMm', type: 'float' },
   { name: 'u_originHi', type: 'vec2' },
   { name: 'u_originLo', type: 'vec2' },
@@ -206,6 +207,7 @@ export const DESK_UNIFORMS: readonly { readonly name: string; readonly type: 'fl
 
 const DESK_UNIFORM_BLOCK = `
 uniform vec2 u_vp;          // viewport in device px
+uniform float u_margin;     // so many px are drawn beyond the viewport on every side (matKept.ts; 0 on the screen)
 uniform float u_pxPerMm;    // device px per millimetre = zoom x dpr x (canvas px per mm)
 uniform vec2 u_originHi;    // device px (y from the top) of the canvas origin: integer part
 uniform vec2 u_originLo;    // ... and the remainder, so the sum is exact to double precision before it is rounded once
@@ -423,7 +425,7 @@ vec3 deskCapture(vec3 lin, vec2 fd) {
 /** The main function: classification, the shared noise calls, the mat, the table, the composite. */
 const DESK_MAIN = `
 void main() {
-  vec2 fd = vec2(gl_FragCoord.x, u_vp.y - gl_FragCoord.y);
+  vec2 fd = vec2(gl_FragCoord.x - u_margin, u_vp.y - (gl_FragCoord.y - u_margin));
   vec2 pc = ((fd - u_originHi) - u_originLo) / u_pxPerMm;     // canvas mm
   float pix = 1.0 / u_pxPerMm;                                // mm per device pixel
   float e = u_post.z * pix;                                   // edge ramp, mm
@@ -773,6 +775,7 @@ export function deskUniforms(spec: WorkSurface, view: DeskView, light: DeskLight
   const c = spec.card;
   return {
     u_vp: [view.vpW, view.vpH],
+    u_margin: 0,
     u_pxPerMm: deskPxPerMm(view),
     u_originHi: [hx, hy],
     u_originLo: [lx, ly],
