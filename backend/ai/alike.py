@@ -318,7 +318,14 @@ def _people(e: segment.Entry, img: Image.Image) -> np.ndarray | None:
         return None
     logits, _ = parts._decode(e, boxes=boxes)
     full = F.interpolate(logits[:, :1].to(segment.device()).float(), size=(img.height, img.width), mode="bilinear", align_corners=False)[:, 0]
-    return (full > 0).any(0).cpu().numpy()
+    out = np.zeros((img.height, img.width), bool)
+    for mask, (x0, y0, x1, y1) in zip((full > 0).cpu().numpy(), boxes):
+        # never further than the finder's own box: an outline that leaks into the room would leave nothing to glitter
+        if (x1 - x0) * (y1 - y0) < 0.6 * img.width * img.height:
+            a, b, c, d = max(0, int(x0)), max(0, int(y0)), int(np.ceil(x1)), int(np.ceil(y1))
+            out[b:d, a:c] |= mask[b:d, a:c]
+    log.info("people and animals on %.2f of the photo", out.mean())
+    return out
 
 
 def _on(where: np.ndarray, t: dict) -> bool:
