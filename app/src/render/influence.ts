@@ -11,6 +11,7 @@
  * something reaches the answer is everywhere.
  */
 import type { RenderLayer, RigGpu } from './contracts';
+import type { HotState } from '../glue/hotSim/cache';
 import type { GlueTypeId, PeelMark, TapeLayer } from '../model/types';
 import type { BuiltPiece } from '../build/types';
 import { DUCT_FIB_MAX, DUCT_LONG_FIB_MAX, DUCT_WEFT_MM, tapeSpec } from '../glue/tapeLook';
@@ -215,6 +216,10 @@ export interface Held {
   solids: Box[];
   /** Strips of tape as they lie (layerSlants). Without it their boxes count. */
   slants?: (Slant[] | undefined)[];
+  /** How far the shapes of its hot glue had come. */
+  hot?: HotState;
+  /** Layers in the picture that had to do without something still on its way. Until it has come they look the same if they are drawn again. */
+  lacking?: ReadonlyMap<string, { come: boolean }>;
 }
 
 /** The marks that one of two cards has and the other has not, as boxes; null: they lie in another order. */
@@ -236,15 +241,27 @@ function looksSame(a: RenderLayer, b: RenderLayer): boolean {
   return p.kind === 'tape' && sameLayer({ ...a, layer: b.layer }, b) && [...Object.keys(p), ...Object.keys(q)].every((k) => k === 'holds' || p[k] === q[k]);
 }
 
-/** The entries of `a` that `b` has not, and those of `b` that `a` has not. As many as can be stay, in the same order: a piece brought to the front is the only one that goes. */
-function unlike(a: readonly RenderLayer[], b: readonly RenderLayer[]): { gone: number[]; come: number[] } {
+/** Layers to draw again though they are the same: what they had to do without has come. `heldBack`: hot glue that stayed as it was while a hand held something. */
+export function drawnAnew(was: Held, now: Held, heldBack: () => readonly string[] = () => []): Set<string> {
+  const a = was.hot, b = now.hot, out = new Set<string>();
+  for (const [id, l] of was.lacking ?? []) if (l.come || a?.came !== b?.came) out.add(id);
+  if (a && b && a.letGo !== b.letGo) for (const id of heldBack()) out.add(id);
+  for (const { layer } of now.layers.filter(isHot)) if (a?.anew !== b?.anew || a?.turns.get(layer.id) !== b?.turns.get(layer.id)) out.add(layer.id);
+  return out;
+}
+const isHot = (rl: RenderLayer): boolean => rl.layer.kind === 'glue' && rl.layer.glue === 'hot-glue';
+
+/** The entries of `a` that `b` has not, and those of `b` that `a` has not (`again`: never the same; `only`: those of them that are). As many as can be stay, in the same order: a piece brought to the front is the only one that goes. */
+function unlike(a: readonly RenderLayer[], b: readonly RenderLayer[], again: ReadonlySet<string>): { gone: number[]; come: number[]; only: Set<string> } {
   // (one layer may have several entries: the first belongs to the first, and so on)
   const where = new Map<string, number[]>();
   b.forEach((rl, i) => where.set(rl.layer.id, [...(where.get(rl.layer.id) ?? []), i]));
-  const pairs: [number, number][] = [];
+  const pairs: [number, number][] = [], only = new Set<string>();
   a.forEach((rl, i) => {
     const j = where.get(rl.layer.id)?.shift();
-    if (j !== undefined && looksSame(rl, b[j])) pairs.push([i, j]);
+    if (j === undefined || !looksSame(rl, b[j])) return;
+    if (again.has(rl.layer.id)) only.add(rl.layer.id);
+    else pairs.push([i, j]);
   });
   // the longest row of pairs that rises on both sides
   const long: number[] = [], from: number[] = [];
@@ -257,27 +274,28 @@ function unlike(a: readonly RenderLayer[], b: readonly RenderLayer[]): { gone: n
   });
   const inA = new Set<number>(), inB = new Set<number>();
   for (let n = end; n >= 0; n = from[n]) inA.add(pairs[n][0]), inB.add(pairs[n][1]);
-  return { gone: a.map((_, i) => i).filter((i) => !inA.has(i)), come: b.map((_, i) => i).filter((i) => !inB.has(i)) };
+  return { gone: a.map((_, i) => i).filter((i) => !inA.has(i)), come: b.map((_, i) => i).filter((i) => !inB.has(i)), only };
 }
 
 /**
  * The places where the two cards can look different; null: everywhere. (The caller has compared `base`.) `anew`: gets the layers of `b` that
  * lie another way than before, or on something else.
  */
-export function changedBoxes(a: Held, b: Held, pxPerMm: number, anew = new Set<number>()): Box[] | null {
+export function changedBoxes(a: Held, b: Held, pxPerMm: number, anew = new Set<number>(), again: ReadonlySet<string> = drawnAnew(a, b)): Box[] | null {
   const marks = changedMarks(a.peels ?? [], b.peels ?? [], pxPerMm);
   if (!marks) return null;
-  const { gone, come } = unlike(a.layers, b.layers);
+  const { gone, come, only } = unlike(a.layers, b.layers, again);
   come.forEach((i) => anew.add(i));
   const place = (h: Held, i: number): Box[] => h.slants?.[i]?.flatMap(rowAlong) ?? [h.boxes[i]];
   const out = [...marks, ...gone.flatMap((i) => place(a, i)), ...come.flatMap((i) => place(b, i))].filter((q) => q[2] >= q[0]);
   if (!out.length) return out;
-  const changed = [...gone.map((i) => a.layers[i]), ...come.map((i) => b.layers[i])];
+  // (another shape of the same beads changes nothing outside their own box: what lies on them hangs on where they run, glue/onHot.ts)
+  const left = gone.filter((i) => !only.has(a.layers[i].layer.id)), laid = come.filter((i) => !only.has(b.layers[i].layer.id));
+  const changed = [...left.map((i) => a.layers[i]), ...laid.map((i) => b.layers[i])];
   // what is one thing from end to end: tape draped over what lies under it, glue pressed flat by what lies on it, a button that rests on
   // its highest point. If the height of the card changes under a part of it all of it may
-  const isHot = (rl: RenderLayer) => rl.layer.kind === 'glue' && rl.layer.glue === 'hot-glue';
-  const craft = changed.some((rl) => rl.layer.kind === 'craft'), solids = [...gone.map((i) => a.solids[i]), ...come.map((i) => b.solids[i])].filter((q) => q[2] >= q[0]);
-  const hots = [...gone.filter((i) => isHot(a.layers[i])).map((i) => a.boxes[i]), ...come.filter((i) => isHot(b.layers[i])).map((i) => b.boxes[i])];
+  const craft = changed.some((rl) => rl.layer.kind === 'craft'), solids = [...left.map((i) => a.solids[i]), ...laid.map((i) => b.solids[i])].filter((q) => q[2] >= q[0]);
+  const hots = [...left.filter((i) => isHot(a.layers[i])).map((i) => a.boxes[i]), ...laid.filter((i) => isHot(b.layers[i])).map((i) => b.boxes[i])];
   const whole = b.layers.map((rl) => rl.layer.kind === 'tape' || rl.layer.kind === 'craft' || (rl.layer.kind === 'glue' && rl.layer.glue === 'hot-glue') || !!rl.built?.pieces.some((p) => p.look.glue.type === 'tape-corners'));
   const taken = new Set<number>();
   for (let more = true; more; ) {
@@ -286,8 +304,9 @@ export function changedBoxes(a: Held, b: Held, pxPerMm: number, anew = new Set<n
       if (taken.has(i) || b.boxes[i][2] < b.boxes[i][0]) return;
       const strip = b.slants?.[i];
       const near = (list: readonly Box[]) => list.some((q) => meets(q, b.boxes[i]) && (!strip || touches(q, strip)));
+      // (a strand of hot glue says so itself when it gets another shape, now or later: PassContext.shaped)
       // (tape is not pressed flat over a card with something solid on it: glue/tapePress.ts; a piece on hot glue has no glue of its own)
-      if (!((whole[i] && ((craft && rl.layer.kind === 'tape') || near(solids) || (isHot(rl) && near(hots)))) || (rl.built && near(hots)))) return;
+      if (!((whole[i] && ((craft && rl.layer.kind === 'tape') || (near(solids) && !isHot(rl)) || (isHot(rl) && near(hots)))) || (rl.built && near(hots)))) return;
       taken.add(i);
       anew.add(i);
       // (it may rest higher or lower now, and what drapes over it with it)

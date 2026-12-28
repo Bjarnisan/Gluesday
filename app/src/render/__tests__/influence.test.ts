@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PeelMark } from '../../model/types';
 import type { RenderLayer } from '../contracts';
-import { changedBoxes, moveOrder, patchRects, rowAlong, shifted, touches, unsteadyBoxes, PATCH_BUCKET, type Box, type Held, type Slant } from '../influence';
+import { changedBoxes, drawnAnew, moveOrder, patchRects, rowAlong, shifted, touches, unsteadyBoxes, PATCH_BUCKET, type Box, type Held, type Slant } from '../influence';
 
 const M = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const rl = (id: string, o: { kind?: string; glue?: string; own?: string } = {}): RenderLayer =>
@@ -37,6 +37,39 @@ describe('changedBoxes', () => {
     const anew = new Set<number>(), u = rl('u', { kind: 'tape' });
     changedBoxes(held([a, t, u], [at(0), long, far]), held([rl('a'), t, u], [at(0), long, far]), 4, anew);
     expect([...anew].sort()).toEqual([0, 1]);
+  });
+  describe('things that come later', () => {
+    const g = rl('g', { kind: 'glue', glue: 'hot-glue' }), g2 = rl('g2', { kind: 'glue', glue: 'hot-glue' }), w = rl('w', { kind: 'glue', glue: 'pva' });
+    const on = rl('on'), layers = [a, g, g2, w, b, on], boxes = [at(0), at(2), at(4), at(6), [210, 10, 240, 40] as Box, [205, 0, 400, 50] as Box];
+    const hot = (o: Partial<NonNullable<Held['hot']>> = {}) => ({ came: 3, letGo: 0, anew: 0, turns: new Map([['g', 0], ['g2', 0]]), ...o });
+    const card = (more: Partial<Held> = {}): Held => ({ ...held(layers, boxes), hot: hot(), ...more });
+    const waits = (id: string, come = false) => new Map([[id, { come }]]);
+
+    it('leaves a layer that waits alone until what it waits for has come: it would look the same', () => {
+      expect(changedBoxes(card({ lacking: waits('w') }), card(), 4)).toEqual([]);
+      expect(changedBoxes(card({ lacking: waits('w', true) }), card(), 4)).toEqual([at(6), at(6)]);
+      expect(changedBoxes(card({ lacking: waits('g') }), card({ hot: hot({ came: 4 }) }), 4)).toEqual([at(2), at(2)]);
+    });
+    it('draws nothing again when a shape comes that no layer of the picture waited for', () => {
+      expect(changedBoxes(card(), card({ hot: hot({ came: 9 }) }), 4)).toEqual([]);
+    });
+    it('draws a strand that has another shape in its own box, without the pieces on it; one that has moved, with them', () => {
+      expect(changedBoxes(card(), card({ hot: hot({ turns: new Map([['g', 1], ['g2', 0]]) }) }), 4)).toEqual([at(2), at(2)]);
+      const moved = [a, rl('g', { kind: 'glue', glue: 'hot-glue' }), g2, w, b, on];
+      expect(changedBoxes(card(), card({ layers: moved, hot: hot({ turns: new Map([['g', 1], ['g2', 0]]) }) }), 4)).toContainEqual(boxes[5]);
+    });
+    it('asks which strands were held back only when a hand has let go', () => {
+      const held = () => ['g2'];
+      expect([...drawnAnew(card(), card(), held)]).toEqual([]);
+      expect([...drawnAnew(card(), card({ hot: hot({ letGo: 1 }) }), held)]).toEqual(['g2']);
+    });
+    it('draws all hot glue again when its program has come', () => {
+      expect([...drawnAnew(card(), card({ hot: hot({ anew: 1 }) }))]).toEqual(['g', 'g2']);
+    });
+    it('draws the old place of a layer that waited and was taken off', () => {
+      const off = { ...held([a, g, g2, b, on], [boxes[0], boxes[1], boxes[2], boxes[4], boxes[5]]), hot: hot() };
+      expect(changedBoxes(card({ lacking: waits('w') }), off, 4)).toEqual([at(6)]);
+    });
   });
   it('does not take the note of what a strip holds for a change of the strip', () => {
     const t = rl('t', { kind: 'tape' }), noted = { ...t, layer: { ...t.layer, holds: { v: 1, ids: ['a'], card: true } } } as unknown as RenderLayer;

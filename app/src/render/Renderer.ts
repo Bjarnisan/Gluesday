@@ -62,7 +62,7 @@ import { ENV_BAKE_FS, ENV_FILTER_FS } from './shaders/environment';
 import { EnvironmentMaps, cardFloor, lampsFromRig } from './environment';
 import { captureSceneKey, finishSceneKey, legacyLook, resolveCapture } from '../model/capture';
 import { glitterEpoch } from '../glitter/deposit/cache';
-import { hotSimGeneration } from '../glue/hotSim/cache';
+import { hotSimGeneration, hotState, type HotState } from '../glue/hotSim/cache';
 import { CraftPass } from '../craftbox/craftPass';
 import { craftTopMm } from '../craftbox/model';
 import { captureRaster, outputSize, type CaptureLayout, type RasterSpec } from '../model/captureLayout';
@@ -106,7 +106,7 @@ import { cardColour, sheetColour, sheetNature, type SheetNature } from '../sheet
 import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from './sheetDraw';
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
 import { TentShelf } from '../glue/tentShelf';
-import { changedBoxes, grow, join, layerBoxes, layerSlants, meets, moveOrder, patchRects, shifted, solidBoxes, unsteadyBoxes, type Box, type Held, type Setting, type Slant } from './influence';
+import { changedBoxes, drawnAnew, grow, join, layerBoxes, layerSlants, meets, moveOrder, patchRects, shifted, solidBoxes, unsteadyBoxes, type Box, type Held, type Setting, type Slant } from './influence';
 import { AT_REST_MAX_BYTES, cutBelow, keepsUnder, sameBelow, UNDER_LINGER_MS, UNDER_MAX_BYTES, UNDER_SMALL_BYTES, type Drawn, type Under } from './under';
 import { CORNER_KEEP_FS, CornerKeep, type Box4, type OwnLineTex } from './cornerKeep';
 import type { OwnEdge } from '../build/ownTear';
@@ -642,13 +642,13 @@ export class Renderer {
    * lean one draws the sheet for now, without the feature, and the compile runs in the background (pieceWait says when to draw
    * again; nothing on the main thread ever waits for it); without (tests, harness) kit.program() compiles it now.
    */
-  protected pieceFor(paper: PaperType, print: Exclude<PrintModeId, 'auto'>, transmit: boolean, lean: Program, clear = false): Program {
+  protected pieceFor(paper: PaperType, print: Exclude<PrintModeId, 'auto'>, transmit: boolean, lean: Program, clear = false, layer?: string): Program {
     if (!LEAN_PIECE) return lean;
     const need = piecePathNeedsFull({ printId: PRINT_ID[print], backPrint: getPaperSurface(paper.id).backPrint, sparkle: paper.sparkle ?? 0, transmit, clear });
     if (!need) return lean;
     if (!this.deferFullPiece || this.kit.isReady(...PIECE_FULL)) return this.kit.program(...PIECE_FULL);
     if (this.fullPieceFailed) {
-      this.lackCount++;
+      // (it will not come: a file says so by its name, and the picture is as finished as it gets)
       this.lacks.set(`the shader '${PIECE_FULL[0]}'`, null);
       return lean;
     }
@@ -664,7 +664,7 @@ export class Renderer {
         if (!this.kit.gl.isContextLost()) console.error('[renderer] full piece program', e);
       },
     );
-    this.lack(`the shader '${PIECE_FULL[0]}'`, this.fullPieceWait);
+    this.lack(`the shader '${PIECE_FULL[0]}'`, this.fullPieceWait, layer === undefined ? undefined : [layer]);
     return lean;
   }
 
@@ -679,9 +679,15 @@ export class Renderer {
   missedFullPiece = false;
   /** What that was, by name (render/onItsWay.ts: a file and the gates ask there whether a picture is finished). */
   readonly lacks: Lacks = new Map();
-  protected lack(what: string, until: Promise<unknown>): void {
+  protected lack(what: string, until: Promise<unknown>, layers?: readonly string[]): void {
     this.missedFullPiece = true;
     this.lackCount++;
+    if (layers) {
+      const it = { come: false }, here = (): void => void (it.come = true);
+      this.lackNamed++;
+      for (const id of layers) this.lackOf.set(id, it);
+      void until.then(here, here);
+    }
     this.lacks.set(what, until);
   }
   private fullPieceWait: Promise<void> | null = null;
@@ -1003,6 +1009,13 @@ export class Renderer {
   private glowFrame: Frame | null = null;
   /** Things a draw did without: what was drawn meanwhile is not kept. */
   private lackCount = 0;
+  /** ... and how many of them belong to some layers, and which: the rest of such a picture is right. */
+  private lackNamed = 0;
+  private lackOf = new Map<string, { come: boolean }>();
+  /** Layers of hot glue that got another shape in this scene. */
+  private shapedNow = new Set<string>();
+  /** Was the last scene on screen drawn from end to end? (Then another scale costs nothing more: Engine, one scale for a drag.) */
+  drewWhole = true;
   private underTimer: ReturnType<typeof setTimeout> | 0 = 0;
   private underUsedAt = 0;
   /** A mode that draws the scene its own way keeps no parts of it. */
@@ -1010,16 +1023,29 @@ export class Renderer {
     return true;
   }
   private sceneOnScreen(input: RenderInput, reg: Region, f: Frame): SceneInfo {
-    const now = this.patches(input) ? this.heldNow(input, reg) : null, was = f.held, lacked = this.lackCount;
+    const now = this.patches(input) ? this.heldNow(input, reg) : null, was = f.held, lacked = this.lackCount - this.lackNamed;
     f.held = null;
+    this.lackOf = new Map();
+    this.shapedNow.clear();
     // (the same place at the same size: what drapes over the card is kept where nothing under it changed)
     const same = now && was && was.at.w === reg.w && was.at.h === reg.h && sameKey(was.base, now.base), anew = new Set<number>();
-    const boxes = same ? changedBoxes(was, now, input.project.canvas.dpi / 25.4, anew) : null;
+    const pxPerMm = input.project.canvas.dpi / 25.4, again = same ? drawnAnew(was, now, () => this.glue.hotHeldBack?.({ project: input.project, layers: input.layers, pxPerMm }) ?? []) : new Set<string>();
+    const boxes = same ? changedBoxes(was, now, pxPerMm, anew, again) : null;
     if (now) f.tents ??= new TentShelf(this.kit);
     if (now && boxes && was!.at.tileX === reg.tileX && was!.at.tileY === reg.tileY) f.tents!.keep(new Set(now.layers.filter((_, i) => !anew.has(i)).map((rl) => rl.layer.id)));
     else f.tents?.clear();
     this.tents = (now && f.tents) || null;
     let info = boxes ? this.patchScene(input, reg, f, was!, now!, boxes) : null;
+    // (a strand of hot glue that a part only touched was given another shape there: the rest of it too)
+    for (let turn = 0; info && turn < 4; turn++) {
+      const rest = now!.layers.flatMap((rl, i) => (this.shapedNow.has(rl.layer.id) && !anew.has(i) ? [i] : [])), fresh = f.fresh;
+      if (!rest.length) break;
+      rest.forEach((i) => anew.add(i));
+      info = this.patchScene(input, reg, f, now!, now!, rest.map((i) => now!.boxes[i]));
+      if (info) f.fresh = [...(fresh ?? []), ...(f.fresh ?? [])];
+    }
+    const part = !!info;
+    if (f !== this.glowFrame) this.drewWhole = !part;
     if (!info) {
       f.fresh = null;
       f.loose = false;
@@ -1033,8 +1059,11 @@ export class Renderer {
       }
     }
     this.tents = null;
-    // (something was still on its way: the next picture is drawn whole)
-    if (now && this.lackCount === lacked) f.held = now;
+    // (something of the whole card was still on its way: the next picture is drawn whole. Something of one layer: that layer is drawn again when it has come)
+    if (now && this.lackCount - this.lackNamed === lacked) {
+      const kept = part ? [...(was!.lacking ?? [])].filter(([id]) => !again.has(id) && !this.lackOf.has(id)) : [];
+      f.held = { ...now, hot: this.hotNow(input), ...(kept.length || this.lackOf.size ? { lacking: new Map([...kept, ...this.lackOf]) } : {}) };
+    }
     return info;
   }
 
@@ -1056,12 +1085,15 @@ export class Renderer {
 
   private heldNow(input: RenderInput, reg: Region): Held & { at: Region } {
     const p = input.project, pxPerMm = p.canvas.dpi / 25.4, cardThickMm = p.background.paper.thicknessMm ?? getPaperType(p.background.paper.type).thicknessMm;
-    const base = this.sceneKey({ ...input, layers: [] }, reg.scale).map((v) => (p.peels && v === p.peels ? undefined : v));
+    const base = this.sceneKey({ ...input, layers: [] }, reg.scale, 0).map((v) => (p.peels && v === p.peels ? undefined : v));
     // (what presses on a scanner's glass is as high as the highest paper)
     if (renderedCapture(p).mode === 'scanner') base.push(sceneMaxH(input, 0));
     const set: Setting = { pxPerMm, cardThickMm, shadowSoftness: input.style.shadowSoftness, shadow: this.sceneLight(input, cardThickMm).light.rig!.shadow, liftMm: (q) => 1.01 * LIFT_MM * this.maxLiftOf(q), skill: effectiveDefault(p, 'skill') };
     const boxes = layerBoxes(input.layers, set);
-    return { base, peels: p.peels, layers: input.layers, boxes, solids: solidBoxes(input.layers, boxes, pxPerMm), slants: layerSlants(input.layers, set), at: { ...reg } };
+    return { base, peels: p.peels, layers: input.layers, boxes, solids: solidBoxes(input.layers, boxes, pxPerMm), slants: layerSlants(input.layers, set), hot: this.hotNow(input), at: { ...reg } };
+  }
+  private hotNow(input: RenderInput): HotState {
+    return hotState(input.layers.filter((rl) => rl.layer.kind === 'glue' && rl.layer.glue === 'hot-glue').map((rl) => rl.layer.id));
   }
 
   /** How far (target px) the scene looks round a pixel, and the capture after it (renderView's apron, in its two parts). */
@@ -1218,7 +1250,8 @@ export class Renderer {
       f.drawn = null;
       return none;
     }
-    const base = [...this.sceneKey({ ...input, layers: [] }, reg.scale), reg.cx0, reg.cy0, reg.cx1, reg.cy1, reg.tileX, reg.tileY, renderedCapture(input.project).mode === 'scanner' ? sceneMaxH(input, 0) : 0];
+    // (hot glue and what comes after it is never kept: a new shape of it changes nothing below)
+    const base = [...this.sceneKey({ ...input, layers: [] }, reg.scale, 0), reg.cx0, reg.cy0, reg.cx1, reg.cy1, reg.tileX, reg.tileY, renderedCapture(input.project).mode === 'scanner' ? sceneMaxH(input, 0) : 0];
     const last = f.drawn;
     f.drawn = { base, layers: input.layers };
     if (!last || !sameKey(base, last.base)) {
@@ -2296,13 +2329,13 @@ export class Renderer {
    * light role (scanner lamp, photographer, flash: light.ts lightRoleOf) and whether it is a scanner (handling
    * marks). Not name / updatedAt / assets (never drawn). A film-stock / white-balance switch changes none of them.
    */
-  protected sceneKey(input: RenderInput, scale: number): unknown[] {
+  protected sceneKey(input: RenderInput, scale: number, hot = hotSimGeneration()): unknown[] {
     const p = input.project;
     const rc = renderedCapture(p);
     const k: unknown[] = [
       p.id, p.styleId, p.canvas, p.background, p.lighting,
       finishSceneKey(p.finish), captureSceneKey(p.canvas, p.finish, rc), lightRoleKey(lightRoleOf(p)), rc.mode === 'scanner', [...layoutOf(p).frameRect, layoutOf(p).surround].join(','),
-      input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), hotSimGeneration(), p.peels, p.burn, p.spill, p.pinches, input.underImage, p.pieceDefaults?.skill, p.pieceDefaults?.tasks,
+      input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), hot, p.peels, p.burn, p.spill, p.pinches, input.underImage, p.pieceDefaults?.skill, p.pieceDefaults?.tasks,
       matInPicture(p) || input.candle?.windows.length ? input.workSurface : null,
     ];
     if (p.crease) k.push(p.crease, creaseEpoch(), p.opening?.open);
@@ -2963,7 +2996,8 @@ export class Renderer {
     const shaped = this.tear?.tear.shaped ?? false;
 
     const ctx: PassContext = {
-      lack: (what, until) => this.lack(what, until),
+      lack: (what, until, layers) => this.lack(what, until, layers),
+      shaped: (layers) => layers.forEach((id) => this.shapedNow.add(id)),
       gl,
       kit,
       target: f.acc,
@@ -3649,7 +3683,7 @@ export class Renderer {
       const b = tbox(so.blur ? Math.ceil(FROST_MAX_MM * pxPerMm * reg.scale) + 2 : 2);
       if (b[2] > b[0] && b[3] > b[1]) this.copyColor(f, b);
     }
-    const prog = this.pieceFor(paper, print, transmit, pieceProg, look.paper.clearFilm === true);
+    const prog = this.pieceFor(paper, print, transmit, pieceProg, look.paper.clearFilm === true, rl.layer.id);
     restore();
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
