@@ -26,6 +26,7 @@ import {
   unionMask,
 } from './common';
 import { face, loadFaces, type FaceKey } from './fontFiles';
+import { textRun } from './scraps';
 import { applyMat, mapRings, orientCW, type Mat } from './geom';
 import type { FontImpl } from './layout';
 import { tracePath, ttBox, ttGlyphRings, type TTData } from './printFonts';
@@ -91,11 +92,6 @@ const PAGES: PageColor[] = [
   { c: '#f6e0b5', w: 0.4, c2: '#d9864a' },
   { c: '#203b2a', w: 0.4, c2: '#6d9b58' },
 ];
-
-const WORDS =
-  'the and winter sale new holiday gift snow merry price only free best star light home news today for with from season joy peace family recipe offer week style city club tree warm bright party night'.split(
-    ' ',
-  );
 
 type InkStyle = 'plain' | 'shadow' | 'outline' | 'bar';
 
@@ -284,30 +280,6 @@ function glyphRings(tt: TTData, capPx: number): Ring[] {
 }
 
 type Ctx2D = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
-
-/** Draws a run of tiny body text from x until maxX at baseline y. */
-function textRun(c: Ctx2D, key: FaceKey, x: number, y: number, sz: number, maxX: number, r: Rng, capPx: number): void {
-  const ff = face(key);
-  const sc = sz / ff.capHeight;
-  while (x < maxX) {
-    const word = WORDS[r.int(0, WORDS.length - 1)];
-    const wordW = [...word].reduce((s, ch) => s + ff.glyph(ff.glyphIndex(ch.codePointAt(0)!)).advance * sc, 0);
-    if (x + wordW > maxX) break;
-    for (const ch of word) {
-      const gid = ff.glyphIndex(ch.codePointAt(0)!);
-      const gg = ff.glyph(gid);
-      if (gg.contours.length) {
-        c.save();
-        c.translate(x, y);
-        tracePath(c, glyphRings({ faceKey: key, gid, scale: sc }, capPx * sz));
-        c.fill('nonzero');
-        c.restore();
-      }
-      x += gg.advance * sc;
-    }
-    x += sz * 0.45;
-  }
-}
 
 function drawRansom(c: Ctx2D, d: RansomData, col: RansomColors, capPx: number): void {
   const xs = d.chip.map((p) => p[0]);

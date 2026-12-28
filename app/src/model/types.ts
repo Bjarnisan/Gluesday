@@ -416,6 +416,12 @@ export interface TextLayer extends LayerBase {
   written?: { v: 1; tool: import('../build/marks/types').MarkTool; strokes?: import('../build/drawing').StoredStroke[]; e?: 2 | 3 };
   /** Colour of backing chips/outlines (null = font decides / per-letter random). */
   backingColor: RGB | null;
+  /**
+   * How letters clipped out of print are made (fonts/ransom.ts, the headline letters of fonts/printFonts.ts). 2 = as scraps
+   * of real pages: headline letters from different headlines cut out with straight snips, newsprint bare where nothing is
+   * printed, pictures on magazine pages. Absent = as lettering saved before was drawn.
+   */
+  clipV?: 2;
 }
 
 export type ShapeKind =
