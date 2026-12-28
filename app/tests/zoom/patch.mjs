@@ -238,16 +238,34 @@ async function compare({ steps, seed, zoom, noise, hand }) {
   flags.noRest = true;
   // the control: what is put in lies one pixel aside
   aside = 1;
-  let seenBad = false;
+  let seenBad = false, tried = 0;
   // (only a move that puts a part where one sees it can show anything, and only while nothing was drawn whole over it since)
-  for (let i = 0, tries = 0; i < 24 && tries < 6 && !seenBad; i++) { mended = false; await moveInSight(); e.frame(); if (!mended) continue; tries++; const at0 = place(), mine = shot(), full = whole(); seenBad = whole.place === at0 && apart(mine[2], full[2])[1] > 1; }
+  for (let i = 0; i < 24 && tried < 6 && !seenBad; i++) {
+    mended = false;
+    // (with hot glue close up a piece that is laid down is followed by the shape of its strand, and that is all one sees: a small piece in the hand)
+    const l = hand && i % 2 ? st().project.layers.find((q) => q.id === 'p3') : null;
+    if (l) {
+      if (l.transform.scale > 0.15) st().updateLayer('p3', (d) => { d.transform = { ...d.transform, scale: 0.15 }; });
+      look(l.transform.x, l.transform.y);
+      await settled();
+      e.frame();
+      mended = false;
+      e.setInteracting(true);
+      st().updateLayer('p3', (d) => { d.transform = { ...d.transform, x: d.transform.x + 0.012 * W }; });
+      await drawnAnew();
+    } else await moveInSight();
+    e.frame();
+    if (!mended) { if (l) e.setInteracting(false); continue; }
+    tried++; const at0 = place(), mine = shot(), full = whole(); seenBad = whole.place === at0 && apart(mine[2], full[2])[1] > 1;
+    if (l) e.setInteracting(false);
+  }
   delete r.putIn;
   delete r.restoreUnder;
   delete r.drawScene;
   r.invalidate();
   gl.deleteFramebuffer(fbo);
   flags.noRest = false;
-  return { inHand, rest, due, came, mode: e.lastResult.mode ?? 'whole', size: `${e.lastResult.width}x${e.lastResult.height}`, worst, rows, did, stayed, control: seenBad };
+  return { inHand, rest, due, came, mode: e.lastResult.mode ?? 'whole', size: `${e.lastResult.width}x${e.lastResult.height}`, worst, rows, did, stayed, control: seenBad, tried };
 }
 
 const proven = {};
@@ -266,7 +284,7 @@ for (const name of CARDS)
       rep[often ? 'check' : 'info']('G24', `${where}: ${often ? 'parts were drawn' : 'how often parts were drawn'}`, ...(often ? [r.did.part > 0] : []), { ...r.did });
       if (r.rest) rep.check('G24', `${where}: at rest nothing is different`, r.came && (CARD ? r.rest[2][1] <= 1 : r.rest.every((q) => q[0] === 0)), { drawnWholeAgain: r.due ? r.came : 'not needed', colour: r.rest[0].join(' px by '), height: r.rest[1].join(' px by '), picture: r.rest[2].join(' px by ') });
       else rep.info('G24', `${where}: no part was drawn to look at at rest`, {});
-      if (r.did.inSight > 0) (proven[name] ||= []).push(zoom), rep.check('G24', `${where}: control, a part put one pixel aside is seen`, r.control);
+      if (r.did.inSight > 0) (proven[name] ||= []).push(zoom), rep.check('G24', `${where}: control, a part put one pixel aside is seen`, r.control, { tries: r.tried });
       else rep.info('G24', `${where}: ALWAYS DRAWN WHOLE where one sees it; this row says nothing about parts`, {});
     });
   }
