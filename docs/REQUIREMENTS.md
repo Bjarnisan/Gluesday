@@ -12473,7 +12473,7 @@ Carried by: UI-124.
 - Weak: an answer later than those 5 s still costs a second one. Not timed on the ARM computer.
 - Test: `engine/__tests__/restDrawing.test.ts`, `tests/zoom/counts.mjs --cards strands --late 900` (gate G23 with the answers held back).
 
-**NFR-NEW-1 - 3D paper comes as a whole card, without a long stop** - *Partly met* (owner: "It needs to be smooth and quick to work on the card") - deduced
+**NFR-192 - 3D paper comes as a whole card, without a long stop** - *Partly met* (owner: "It needs to be smooth and quick to work on the card") - deduced
 
 - The first 3D picture shows the whole card. Before, the pieces were held back a few a frame after the switch: the first picture was an almost empty card, and the card was built again for every few that came.
 - The card is built while the graphics programs are made, and its textures go to the graphics card a few a turn. The programs of the looks 3D paper kept are freed when one goes back.
@@ -12536,6 +12536,13 @@ Carried by: UI-124.
 - Why in steps: one painting of the whole desk took 0.45 s on the ARM computer with the owner's card, once in every pan. On the PC with the page slowed four times the longest screen frame after a zoom went from 52-70 to 25-28 ms. Not timed on the ARM computer yet.
 - Weak: a scrap is a little soft while a zoom goes on and for a moment after. Zoomed out fast, a scrap far to the side can come a moment late.
 - Test: `desk/__tests__/deskMove.test.ts`, `desk/__tests__/paintSteps.test.ts`.
+
+**NFR-193 - The panel and the list wait while a hand holds a piece** - *Partial* (not yet timed on the ARM computer) - user
+
+- "it follows the mouse with a delay". The press picks the piece on the card at once; the browser then painted the panel on the right and the buttons of the list, on the thread that shows the card, and the first pictures of the drag waited behind it. Both now follow 0.2 s after the hand rests, or with the next frame when it lets go. They catch up at once when somebody goes to them.
+- PC, one round, card with nine photos: longest gap of the first drag at fit 152 to 23 ms, later ones a little shorter. Close up (100 %) a stop of about 0.1 s is left with another cause.
+- Weak: numbers in the panel stand still during a drag; the sign by the piece shows them.
+- Test: `ui/panels/__tests__/panelPick.test.ts`.
 
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 

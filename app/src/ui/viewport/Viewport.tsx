@@ -61,6 +61,7 @@ import { isSidewaysWheel, wheelPixels, wheelZoomFactor } from './wheelZoom';
 import { installShortcuts } from './shortcuts';
 import { EmptyState } from './EmptyState';
 import { tapeLaidNote } from '../panels/holdActions';
+import { handOnCard } from '../panels/panelPick';
 import { tapedSets } from '../../model/tapeHold';
 import { onTug, tugs } from '../../state/mode';
 import { moveCost, type Stuck } from '../../state/moveCost';
@@ -493,6 +494,7 @@ export function Viewport() {
     if (target.closest('.vp-ui')) return; // floating controls (zoom bar, empty-state card, context menu)
     const s = st();
     if (s.ui.dialog) return;
+    handOnCard();
     if (menu) setMenu(null);
     (document.activeElement as HTMLElement | null)?.blur?.();
     wrap.current!.setPointerCapture(e.pointerId);
