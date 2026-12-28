@@ -19,6 +19,7 @@ import { handled } from './matter/nature';
 import { allGone, hasHoles } from '../model/burn';
 import type { EngineRenderer, ExportQuality, PixelImage, RenderModeHost, RenderProgress } from '../engine/renderModes';
 import { createGluePass } from '../glue/gluePass';
+import { tapeReal } from '../glue/tapeSkill';
 import type { OpenDoor } from '../mech/left';
 import { reachOf } from '../model/cardShapes';
 import { getPaperType } from '../model/papers';
@@ -473,9 +474,9 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     await new Promise((res) => setTimeout(res, 0));
   }
 
-  private adapt(scene: Scene3D, input: RenderInput): Pick<AdapterOptions, 'seed' | 'card' | 'wear' | 'perfect' | 'bent' | 'tape' | 'tapeTurn' | 'glitter' | 'yarn' | 'stick' | 'cardPicture' | 'cardInk'> {
+  private adapt(scene: Scene3D, input: RenderInput): Pick<AdapterOptions, 'seed' | 'card' | 'wear' | 'perfect' | 'bent' | 'tape' | 'tapeReal' | 'tapeTurn' | 'glitter' | 'yarn' | 'stick' | 'cardPicture' | 'cardInk'> {
     return { seed: hashSeed(input.project.id, 'raytrace'), ...handled(input.project), tapeTurn: new Map(input.layers.map(({ layer: l, layerMatrix: m }) => [l.id, Math.atan2(m[1], m[0])])),
-      tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))),
+      tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), tapeReal: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && tapeReal(l.laid) ? [l.id] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))),
       yarn: new Map(input.layers.flatMap(({ layer: l, layerMatrix: m, built }) => {
         const px = input.project.canvas.dpi / 25.4, by = built?.buildScale ?? 1, big = Math.abs(l.transform.scale);
         // (sewn words and seams, by the very spec the other views draw. Burnt ones stay the picture: what the fire took is only in there. So does the back, with its knots and tape)

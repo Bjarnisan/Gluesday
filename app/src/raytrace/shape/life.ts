@@ -31,6 +31,7 @@ import { asPaper, gathered, layOn } from './plate';
 import { bendOf } from './bend';
 import { longFolds } from './wet';
 import { hashSeed, mulberry32 } from '../../util/random';
+import { tapeReal } from '../../glue/tapeSkill';
 
 /** By level: Daycare, Kindergarten, Weekend crafter, Master, God-like. God-like is laid by a perfect hand, but it is still paper. */
 const MESSY = [1.8, 1.4, 1, 0.45, 0.1];
@@ -287,7 +288,7 @@ export const LIFE: PhotoShape = {
   // (office paper: twelve layers of 0.3 mm card go into no pair of scissors)
   snow: { thicknessMm: 0.11, stiffness: 0.25, lift: 0.4 },
   tape(l) {
-    const seed = hashSeed(l.seed, 'tape-life'), rnd = mulberry32(seed), messy = messOf(l.laid?.skill ?? 0.5), half = l.lengthMm / 2, wide = l.widthMm / 2;
+    const real = tapeReal(l.laid), seed = hashSeed(l.seed, 'tape-life'), rnd = mulberry32(seed), messy = messOf(l.laid?.skill ?? 0.5), half = l.lengthMm / 2, wide = l.widthMm / 2;
     // a hand lays a strip with a few pinched wrinkles across it and some trapped air; its ends do not lie down quite
     const folds = Array.from({ length: Math.round((1 + 0.09 * l.lengthMm) * messy) }, () => ({ u: (rnd() * 2 - 1) * half, v: (rnd() * 2 - 1) * wide, a: (rnd() - 0.5) * 1.1, w: 0.22 + 0.3 * rnd(), l: wide * (0.35 + 0.9 * rnd()), h: (0.07 + 0.14 * rnd()) * Math.min(1.2, 0.4 + 0.6 * messy) }));
     const air = Array.from({ length: Math.round(0.012 * l.lengthMm * l.widthMm * messy) }, () => ({ u: (rnd() * 2 - 1) * half, v: (rnd() * 2 - 1) * wide, r: 0.7 + 1.9 * rnd() ** 2, h: 0.05 + 0.1 * rnd(), q: 0.6 + 0.8 * rnd() }));
@@ -295,12 +296,23 @@ export const LIFE: PhotoShape = {
     return (u, v) => {
       let z = 0.02 + 0.05 * messy * Math.max(0, 0.3 + fbm2D(u, v, seed, 6, 2));
       for (const f of folds) {
-        const c = Math.cos(f.a), s = Math.sin(f.a), x = (u - f.u) * c + (v - f.v) * s + 0.25 * f.w * fbm2D(v, u, seed ^ 9, 2, 1), y = (v - f.v) * c - (u - f.u) * s;
-        if (Math.abs(x) < 4 * f.w && Math.abs(y) < f.l) z += f.h * Math.exp(-((x / f.w) ** 2)) * (1 - (y / f.l) ** 2);
+        const c = Math.cos(f.a), s = Math.sin(f.a), y = (v - f.v) * c - (u - f.u) * s;
+        let x = (u - f.u) * c + (v - f.v) * s + 0.25 * f.w * fbm2D(v, u, seed ^ 9, 2, 1);
+        if (real) x += 0.7 * fbm2D(y, f.u, seed ^ 0x33, 3, 2); // (crooked, as the painted crease is)
+        if (Math.abs(x) >= 4 * f.w || Math.abs(y) >= f.l) continue;
+        const along = 1 - (y / f.l) ** 2;
+        // (a crease, not a rod: low, steep on one side and easy on the other, gone to nothing at its ends)
+        if (real) z += 0.55 * f.h * Math.exp(-((x / (x < 0 ? Math.max(0.2, 0.5 * f.w) : Math.max(0.5, 1.4 * f.w))) ** 2)) * along ** 2;
+        else z += f.h * Math.exp(-((x / f.w) ** 2)) * along;
       }
       for (const b of air) {
         const d = ((u - b.u) / b.r) ** 2 + ((v - b.v) / (b.r * b.q)) ** 2;
-        if (d < 1) z += b.h * (1 - d) ** 2;
+        if (!real) {
+          if (d < 1) z += b.h * (1 - d) ** 2;
+        } else if (d < 1.7) {
+          // (air under a film: a low flat patch with a crooked outline, not a dome)
+          z += 0.22 * b.h * (1 - smooth(0.6, 1.05, Math.sqrt(d) + 0.45 * fbm2D(u, v, seed ^ 0x61, 1.6, 2)));
+        }
       }
       const e = half - Math.abs(u);
       if (e < 4) z += ends[u > 0 ? 1 : 0] * ((4 - Math.max(-1, e)) / 5) ** 2 * (0.6 + 0.6 * fbm2D(v, u > 0 ? 40 : 0, seed ^ 5, 9, 1));

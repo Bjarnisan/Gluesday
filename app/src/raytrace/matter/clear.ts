@@ -275,7 +275,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
         alpha = max(alpha, 0.17 * print * ridge); milk += 0.05 * print * ridge; touch_ *= 1.0 - 0.7 * print * ridge;
         let id = floor(at / 0.8); let k = hash4(id + 7.0); if (k.x < 0.09 * held) { let r = 0.05 + 0.09 * k.y; if (length(at / 0.8 - id - 0.2 - 0.6 * k.zw) * 0.8 < r) { milk = max(milk, 0.55); own = vec3f(0.42, 0.4, 0.37); } }
       }
-      let id = floor(at / 3.6); let k = hash4(id + 51.0); if (k.x < 0.16) { let r = 0.18 + 0.45 * k.y * k.y; let v = (at / 3.6 - id - 0.25 - 0.5 * k.zw) * 3.6; let g = length(v * vec2f(1.0, 1.25)) / r; if (g < 1.0) { touch_ = 0.0; n = normalize(n + vec3f(0.22 * v / r * g, 0.0)); } } }
+      let id = floor(at / 3.6); let k = hash4(id + 51.0); if (k.x < 0.16) { let r = 0.18 + 0.45 * k.y * k.y; let v = (at / 3.6 - id - 0.25 - 0.5 * k.zw) * 3.6; let g = length(v * vec2f(1.0, 1.25)) / r; if (g < 1.0) { touch_ = 0.0; n = normalize(n + vec3f(select(0.22 * g, 0.1 * ramp(0.6, 0.9, g), M.pad1 < 0.0) * v / r, 0.0)); } } }
   }
 /*?marks*/  if (M.kind > 3.5 && film) {
     // drawn on: the fibres of the paper decide how it takes (fine ones, whatever the sheet)
