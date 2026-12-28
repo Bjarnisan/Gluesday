@@ -1,15 +1,10 @@
 """Pictures from words on a Snapdragon NPU, for a computer without a CUDA GPU (ai/generate.py uses it when neither FLUX
-nor SDXL can run). Off for everybody: only there when the small settings file backend/models/npu-words.json says so,
-which is git-ignored with the rest of that folder:
-
-  {"on": true, "models": "<folder of Qualcomm's precompiled SD 1.5 w8a16 package, with tokenizer/vocab.json and merges.txt>",
-   "python": "<python.exe of an environment that has the onnxruntime-windowsml package>"}
-
-Without that file nothing of this shows anywhere. The program fetches nothing for it: not the model, not the package, not
-the NPU part, which is the Qualcomm QNN execution provider that Windows itself installs; its folder is asked of Windows.
-The model runs in a process of its own (ai/npu_worker.py): that onnxruntime would clash with the program's. The process is
-started at the first wish and ended after IDLE_S without one, so its memory (about 2 GB) is given back.
-The files are checked against the SHA-256 below before they are loaded. Stable Diffusion 1.5: CreativeML OpenRAIL-M.
+nor SDXL can run). For the owner's computer only, until the licence of Qualcomm's NPU libraries has been read: off unless
+the git-ignored backend/models/npu-words.json holds {"on": true, "models": <model folder>, "python": <python.exe>}.
+The python is an environment with onnxruntime-windowsml; the model runs there, in a process of its own (ai/npu_worker.py),
+because that onnxruntime would clash with the program's. Nothing is fetched; the NPU part is the QNN execution provider
+Windows installs, found by asking Windows. Files are checked against FILES before loading. The process starts at the first
+wish and ends after IDLE_S without one. Stable Diffusion 1.5: CreativeML OpenRAIL-M.
 """
 from __future__ import annotations
 
@@ -31,6 +26,9 @@ log = logging.getLogger("ccc.npu_words")
 
 SWITCH = Path(os.environ.get("CCC_NPU_WORDS", MODELS_DIR / "npu-words.json"))
 IDLE_S = float(os.environ.get("CCC_NPU_IDLE_S", "300"))
+# Longest wait for the process: to be ready after it is started, and for one picture. Then it is ended.
+START_S = 60.0
+PICTURE_S = 60.0
 TITLE = "Stable Diffusion 1.5 on the NPU"
 SMALL = ("Made by the small, quick picture model on this computer's NPU: it follows your words less well than the big "
          "one, and its pictures are 512 pixels. Try another seed for another picture.")
@@ -137,14 +135,22 @@ class _Npu:
             self.tok = CLIPTokenizer(str(models / "tokenizer/vocab.json"), str(models / "tokenizer/merges.txt"))
         return list(self.tok(text, padding="max_length", max_length=77, truncation=True).input_ids)
 
-    def _talk(self, ask: dict) -> dict:
-        assert self.proc and self.proc.stdin and self.proc.stdout
-        self.proc.stdin.write(json.dumps(ask) + "\n")
-        self.proc.stdin.flush()
-        line = self.proc.stdout.readline()
-        if not line:
+    def _talk(self, ask: dict, limit: float) -> dict:
+        """One question and its answer; a process that does not answer within `limit` seconds is ended."""
+        p = self.proc
+        assert p and p.stdin and p.stdout
+        p.stdin.write(json.dumps(ask) + "\n")
+        p.stdin.flush()
+        got: list[str] = []
+        reader = threading.Thread(target=lambda: got.append(p.stdout.readline()), name="npu-answer", daemon=True)
+        reader.start()
+        reader.join(limit)
+        if reader.is_alive():
+            p.kill()
+            raise TimeoutError(f"the NPU process did not answer within {limit:.0f} s")
+        if not got or not got[0]:
             raise RuntimeError("the NPU process ended")
-        return json.loads(line)
+        return json.loads(got[0])
 
     def _start(self, s: dict) -> None:
         check_files(s["models"])
@@ -154,8 +160,9 @@ class _Npu:
                                      stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         try:
-            r = self._talk({"models": str(s["models"]), "part": str(part)})
+            r = self._talk({"models": str(s["models"]), "part": str(part)}, START_S)
         except Exception as e:  # noqa: BLE001
+            log.warning("NPU picture model: %s", e)
             self._stop()
             raise hub.Unavailable("The NPU picture model could not be started.") from e
         if not r.get("ready"):
@@ -201,8 +208,9 @@ class _Npu:
                 self._start(s)
             try:
                 r = self._talk({"tokens": self._tokens(s["models"], prompt), "neg": self._tokens(s["models"], NEGATIVE),
-                                "seed": int(seed), "steps": 20, "cfg": 7.5})
-            except (OSError, RuntimeError, ValueError) as e:
+                                "seed": int(seed), "steps": 20, "cfg": 7.5}, PICTURE_S)
+            except (OSError, RuntimeError, ValueError) as e:  # (a TimeoutError is an OSError)
+                log.warning("NPU picture model: %s", e)
                 self._stop()
                 raise hub.Unavailable("The NPU picture model stopped while making the picture.") from e
             self.used = time.time()

@@ -164,6 +164,41 @@ r = c.post("/api/generate", json=ASK)
 check("a model that does not load: a plain sentence, no crash", r.status_code == 503 and "did not load" in r.text, f"{r.status_code} {r.text[:200]}")
 check("and no process left", npu_words.npu.proc is None)
 
+# --- a process that never answers: ended after the limit, a plain sentence, and the next wish can start it again
+os.rename(broken, models)
+(tmp / "npu-words.json").write_text(json.dumps({"on": True, "models": str(models), "python": sys.executable}))
+hang = tmp / "hang.py"
+hang.write_text(f"""
+import json, sys, time
+first = json.loads(sys.stdin.readline())
+open({str(tmp / "hang-starts.txt")!r}, "a").write("start\\n")
+if {str(tmp / "hang-at-start")!r} and __import__("os").path.exists({str(tmp / "hang-at-start")!r}):
+    time.sleep(3600)
+print(json.dumps({{"ready": True}}), flush=True)
+sys.stdin.readline()
+time.sleep(3600)
+""")
+npu_words.WORKER = hang
+npu_words.START_S = npu_words.PICTURE_S = 1.0
+(tmp / "hang-at-start").write_text("")
+t = time.time()
+r = c.post("/api/generate", json=ASK)
+check("never ready: ended after the limit with a plain sentence", r.status_code == 503 and "could not be started" in r.text and time.time() - t < 15,
+      f"{r.status_code} {r.text[:200]} after {time.time() - t:.1f} s")
+check("never ready: no process left", npu_words.npu.proc is None)
+(tmp / "hang-at-start").unlink()
+t = time.time()
+r = c.post("/api/generate", json=ASK)
+proc = None
+check("no picture: ended after the limit with a plain sentence", r.status_code == 503 and "stopped while making" in r.text and time.time() - t < 15,
+      f"{r.status_code} {r.text[:200]} after {time.time() - t:.1f} s")
+check("no picture: no process left, and the lock is free again", npu_words.npu.proc is None and npu_words.npu.lock.acquire(timeout=1))
+npu_words.npu.lock.release()
+npu_words.WORKER = worker
+r = c.post("/api/generate", json=ASK)
+check("after a hang the next wish works", r.status_code == 200, f"{r.status_code} {r.text[:200]}")
+npu_words.npu.let_go()
+
 # --- the switch file gone again: exactly as before
 (tmp / "npu-words.json").unlink()
 check("the file removed: as before again", same(generate_status(), before))
