@@ -91,7 +91,7 @@ export const GLITTER_TEXT = {
     working: 'Putting glitter on…',
     hint: 'Puts a dab of glue and glitter on the lamps, stars and glints of the photo',
     looking: 'Looking for bright spots...',
-    done: 'Glitter is on the bright spots. Its two sliders are on the right.',
+    done: 'Glitter is on. Two sliders for it are on the right.',
     none: 'No bright spots were found in this photo.',
     changed: 'The card changed, so the glitter was not put on.',
     undo: 'Glitter on bright spots',
