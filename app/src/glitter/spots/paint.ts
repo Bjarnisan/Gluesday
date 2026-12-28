@@ -148,14 +148,14 @@ export function paintFlakes(rec: GlueSpots, place: SpotPlace, card: { wMm: numbe
   /** The coarser hands: each dab of glue takes what lands in it, and what was spilled round it stays. */
   function pourDabs(): void {
     // the share of places filled in the dab, and in the ring round it
-    const fill = skill < 0.125 ? 0.92 : skill < 0.375 ? 0.85 : 0.85;
+    const fill = skill < 0.125 ? 0.82 : 0.85;
     const spill = skill < 0.125 ? 0.09 : skill < 0.375 ? 0.035 : 0.004;
     dabs.forEach((dab, i) => {
       const [a, b] = [dab.points[0], dab.points[dab.points.length - 1]].map(([lx, ly]): [number, number] => [(t.x + cos * lx * kx - sin * ly * ky) / pxPerMm, (t.y + sin * lx * kx + cos * ly * ky) / pxPerMm]);
       const s = rec.list[i];
       const p = s.p;
       const own = (s.r * place.k * t.scale) / pxPerMm;
-      let r = Math.max(pitch * (skill < 0.375 ? 1.8 : 1.1), (dab.widthMm * t.scale) / 2);
+      let r = Math.max(pitch * (skill < 0.125 ? 1.4 : skill < 0.375 ? 1.7 : 1.1), (dab.widthMm * t.scale) / 2);
       // a weekend hand stays somewhat inside the thing
       if (skill >= 0.375) r = Math.min(r, Math.max(0.65, own * 0.9));
       const out = r * 1.9 + pitch;
@@ -185,7 +185,7 @@ export function paintFlakes(rec: GlueSpots, place: SpotPlace, card: { wMm: numbe
           if (shaped) {
             // (moved as the dab was, its edge wavering by half a millimetre)
             const jx = (chance(seed ^ 5, ix >> 2, iy >> 2) - 0.5) * 0.9, jy = (chance(seed ^ 6, ix >> 2, iy >> 2) - 0.5) * 0.9;
-            inGlue = lit(mx - slipX + jx, my - slipY + jy) && chance(seed ^ 7, ix >> 3, iy >> 3) > 0.12;
+            inGlue = lit(mx - slipX * 0.35 + jx, my - slipY * 0.35 + jy) && chance(seed ^ 7, ix >> 3, iy >> 3) > 0.12;
           }
           let want = inGlue ? fill * (0.7 + 0.6 * rec.much) : d <= out ? spill * (0.5 + rec.much) : 0;
           if (chance(seed ^ i, ix, iy) >= want || covered(mx, my) || deposit.lattices.some((q) => q.data[iy * q.w + ix])) continue;
