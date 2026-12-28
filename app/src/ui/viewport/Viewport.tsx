@@ -12,6 +12,7 @@
  *  - text / shape / lasso / tape / glue tools
  *  - drag & drop or paste photos -> import + cutting mat
  */
+import { glueLaid, STITCH_MARKS } from '../../model/newMarks';
 import { taskLevel } from '../../model/pieceDefaults';
 import { useEngineCanvas } from '../useGpuAgain';
 import { isSnipped, openSnowflake } from '../../snowflake/ops';
@@ -648,7 +649,7 @@ export function Viewport() {
     const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
     const fill = l.kind === 'shape' && l.fill.kind !== 'image' && 'color' in l.fill ? l.fill.color : null;
     const same = fill && Math.hypot(...rgb(fill).map((v, i) => v - rgb(pick.color)[i])) < 90;
-    setLook([l.id], 'glue', { type: 'stitched', sewV: 2, holeV: 2, thread: same ? (rgb(pick.color).reduce((a, v) => a + v, 0) > 500 ? '#b3262c' : '#ece8de') : pick.color, stitch: pick.stitch });
+    setLook([l.id], 'glue', { type: 'stitched', ...STITCH_MARKS, thread: same ? (rgb(pick.color).reduce((a, v) => a + v, 0) > 500 ? '#b3262c' : '#ece8de') : pick.color, stitch: pick.stitch });
     s.select([l.id]);
     s.setUi({ status: 'Sewn on: held at the stitches' });
   };
@@ -730,7 +731,7 @@ export function Viewport() {
     l.glue = glue;
     l.name = `${glueName(glue)} smear`;
     // the hand that squeezes it is kept with the layer, so a later change of the default skill leaves this glue alone
-    l.laid = { v: 1, skill: taskLevel(s.project, 'gluing'), ...(glue === 'hot-glue' ? { over: 1 as const, meet: 1 as const, foot: 1 as const, shade: 1 as const, bridge: 1 as const } : {}), ...(glue === 'glitter-glue' ? { gel: 2 as const } : {}), ...(glue === 'pva' || glue === 'glue-stick' ? { film: 1 as const } : {}) };
+    l.laid = glueLaid(glue, taskLevel(s.project, 'gluing'));
     const lp = mat3Apply(mat3Invert(layerMatrix(l, null)), p[0], p[1]);
     l.strokes = [{ points: [lp], widthMm }];
     begin({ kind: 'glue', layerId: l.id, key, last: p });
