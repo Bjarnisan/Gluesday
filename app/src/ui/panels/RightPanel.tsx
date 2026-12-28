@@ -105,6 +105,8 @@ function Splitter(props: { listH: number | null; onChange: (h: number | null) =>
 
 /** The closed panes are made in idle time once the card has been drawn; without a picture (no graphics) after this long. */
 const WARM_AT_LAST_MS = 30_000;
+/** So long they wait for what is still missing once the pieces are drawn: 1 s at most starts, half a minute at the first of a new version, and that is good quiet time to make them in. */
+const WARM_AFTER_PIECES_MS = 3000;
 
 export function RightPanel() {
   const theme = useUiTheme();
@@ -158,21 +160,30 @@ export function RightPanel() {
       }
       schedule();
     };
-    // not during the start itself: five panes with a layout each took 0.3 s of its first second (a pane opened before that is made at the click)
+    // not before the whole card is seen: five panes with a layout each took 0.3 s of the first second (a pane opened before that is made at the click)
     let begun = false;
     const begin = () => {
       if (begun) return;
       begun = true;
       stopListening();
       window.clearTimeout(first);
+      window.clearTimeout(rest);
       schedule();
     };
-    const stopListening = engine.onFrame(() => void (!engine.getStatus().warming && begin()));
+    let rest = 0;
+    const stopListening = engine.onFrame(() => {
+      const s = engine.getStatus();
+      if (s.warming || s.building) return;
+      // (a few pieces wait for the next frame, or a drawing program is still on its way: glitter paper came 0.5 s later when the panes went first)
+      if (s.finishing) rest ||= window.setTimeout(begin, WARM_AFTER_PIECES_MS);
+      else begin();
+    });
     const first = window.setTimeout(begin, WARM_AT_LAST_MS);
     return () => {
       begun = true;
       stopListening();
       window.clearTimeout(first);
+      window.clearTimeout(rest);
       if (w.cancelIdleCallback && w.requestIdleCallback) w.cancelIdleCallback(h);
       else window.clearTimeout(h);
       window.removeEventListener('pointerdown', onDown, true);

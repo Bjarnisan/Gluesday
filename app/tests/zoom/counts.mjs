@@ -3,7 +3,7 @@
  * How much is drawn for one thing a hand does (docs/ZOOM_TEXTURES.md, "Counting redraws"). Milliseconds depend on the computer: on a
  * fast graphics card every waste below is free, on a slow one a whole redraw takes 50 to 180 ms. Counts are the same everywhere.
  *
- *   node tests/zoom/counts.mjs [--cards demo,crowded,strands,desk] [--dpr 1] [--no-limits] [--out <dir>] [--base <url>]
+ *   node tests/zoom/counts.mjs [--cards demo,crowded,strands,desk] [--dpr 1] [--no-limits] [--late <ms>] [--only <text>] [--out <dir>] [--base <url>]
  *
  * For each card and gesture (real wheel events, the store as the hand drives it) until nothing moves any more:
  *   whole     scenes drawn over a whole frame, the small one of the lens glow included
@@ -23,7 +23,8 @@
  *
  * strands (a card of twenty layers with two strands of hot glue): 40 moves with a piece in the hand, letting go, and undo, each with at most
  * one drawing of the whole card, the one at rest included. `does not keep up`: the graphics card is said to be too slow and fast enough by
- * turns, as a laptop's is (Engine: gpuBusy); a drag then keeps to one scale.
+ * turns, as a laptop's is (Engine: gpuBusy); a drag then keeps to one scale. `--late 400`: the workers' answers about the glue come so much
+ * later, as on a slow or busy computer. `--only "p1"`: only the gestures with that in their name.
  *
  * desk (twelve pieces thrown away beside the card): the desk is painted quickly at every step of a zoom, and once in full, every scrap
  * made anew, when the wheel is still. `paints`: all of them, `full`: those in full, `made`: scraps made anew.
@@ -34,7 +35,18 @@ import { dressCard } from './cards.mjs';
 const rep = reporter('counts');
 outDir('counts');
 const CARDS = String(flag('cards', 'demo,crowded,strands,desk')).split(',');
-const dpr = num('dpr', 1);
+const dpr = num('dpr', 1), late = num('late', 0), only = String(flag('only', ''));
+
+/** In the page, before the first hot glue: every answer of its workers comes `ms` later. */
+function holdAnswers(ms) {
+  const Own = window.Worker;
+  window.Worker = class extends Own {
+    constructor(url, o) { super(url, o); this.held = /^hot-glue/.test(o?.name ?? ''); }
+    set onmessage(fn) { super.onmessage = this.held ? (e) => setTimeout(() => { if (!this.over) fn.call(this, e); }, ms) : fn; }
+    get onmessage() { return super.onmessage; }
+    terminate() { this.over = true; super.terminate(); }
+  };
+}
 
 /** In the page: one gesture, counted (or timed). */
 async function gesture({ kind, zoom, cx, cy, timed, id, step, slow }) {
@@ -216,20 +228,22 @@ for (const card of CARDS)
       }
       return;
     }
+    if (late) await page.evaluate(holdAnswers, late);
     await dressCard(page, card);
     if (card === 'strands') {
       // (until the shapes of its glue are there)
-      await page.waitForTimeout(15000);
+      await page.waitForTimeout(15000 + 10 * late);
       for (const S of [0.38, 1])
         for (const slow of [false, true])
           for (const id of ['p1', 'p2', 'p3']) {
             const [cx, cy] = await page.evaluate((id) => { const l = window.__store.getState().project.layers.find((x) => x.id === id); return [l.transform.x, l.transform.y]; }, id);
             for (const [i, kind] of ['hand, 40 moves', 'hand, let go', 'hand, undo'].entries()) {
+              if (!`${S} ${id} ${kind}${slow ? ', does not keep up' : ''}`.includes(only)) continue;
               const a = await page.evaluate(gesture, { kind, zoom: S / dpr, cx, cy, id, step: STEP[id], slow, timed: false });
               const row = { card, gesture: `${id} ${kind}${slow ? ', does not keep up' : ''}`, S, whole: a.whole, patch: a.patch, rest: a.rest, Mpx: +(a.px / 1e6).toFixed(2), capture: +(a.capPx / 1e6).toFixed(2), copy: +(a.copied / 1e6).toFixed(1), madeMB: Math.round(a.made / 1048576), shown: a.shown, stretch: +a.stretch.toFixed(3), gapMs: Math.round(a.gap), sharpMs: a.sharp === null ? null : Math.round(a.sharp) };
               table.push(row);
               const most = HAND[id][S][i];
-              if (dpr === 1 && !has('no-limits')) rep.check('G23', `${card}, S ${S}: ${row.gesture}`, row.whole + row.rest <= 1 && row.Mpx <= most, { ...row, limit: [1, most] });
+              if (dpr === 1 && !has('no-limits')) rep.check('G23', `${card}, S ${S}: ${row.gesture}`, row.whole + row.rest <= 1 && row.Mpx <= most, { ...row, limit: [1, most], ...(late ? { late } : {}) });
               else rep.info('G23', `${card}, S ${S}: ${row.gesture}`, row);
             }
           }

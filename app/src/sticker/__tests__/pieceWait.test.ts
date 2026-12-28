@@ -15,7 +15,7 @@ function rig(defer: boolean) {
     programAsync: vi.fn(() => new Promise<void>((res) => (done = () => ((ready = true), res())))),
     gl: { isContextLost: () => false },
   };
-  const r = Object.assign(Object.create(Renderer.prototype), { kit, deferFullPiece: defer, missedFullPiece: false, lacks: new Map(), fullPieceWait: null, fullPieceFailed: false, invalidate: vi.fn() }) as Any;
+  const r = Object.assign(Object.create(Renderer.prototype), { kit, deferFullPiece: defer, missedFullPiece: false, lacks: new Map(), awaited: new Set(), fullPieceWait: null, fullPieceFailed: false, invalidate: vi.fn() }) as Any;
   const lean = { lean: true };
   const film = () => r.pieceFor({ id: 'construction' }, 'none', false, lean, true);
   return { r, kit, lean, full, film, finish: () => done() };
@@ -32,8 +32,12 @@ describe('pieceFor while the full program compiles', () => {
     expect(lacksOf(r)).toEqual(["the shader 'render-piece-full'"]);
     const wait = r.pieceWait();
     expect(wait).not.toBeNull();
+    // (the exact picture at rest waits for it, and no longer than that)
+    expect(r.awaits()).toBe(true);
     finish();
     await wait;
+    await Promise.resolve();
+    expect(r.awaits()).toBe(false);
     expect(r.invalidate).toHaveBeenCalledTimes(1);
     expect(r.pieceWait()).toBeNull();
     expect(film()).toBe(full);

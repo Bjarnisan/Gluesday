@@ -128,6 +128,12 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
         if (held.size > MAX_HELD) held.delete(held.keys().next().value!);
         const rings = packRings(cut.rings);
         post({ type: 'cut', id: m.id, rings, rect: pieceRect(src, cut, m.pxPerMm), ms: now() - t0 }, [rings.counts.buffer, rings.coords.buffer]);
+        if (m.goOn)
+          try {
+            held.get(m.id)!.stage = rasterizeFields(src, cut, m.pxPerMm);
+          } catch {
+            // ('pre' tries again, and its reply says what is wrong)
+          }
         return;
       }
       case 'raster': {
@@ -145,7 +151,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
         const h = held.get(m.cutId);
         if (!h) throw new Error(`piece worker: no cut kept for job ${m.cutId}`);
         const groupRings = m.group?.map((g) => translateRings(unpackRings(g.rings), g.dx, g.dy));
-        h.stage = rasterizeFields(h.src, h.cut, h.pxPerMm, { groupRings });
+        h.stage ??= rasterizeFields(h.src, h.cut, h.pxPerMm, { groupRings });
         post({ type: 'pre', id: m.id, ms: now() - t0 });
         return;
       }

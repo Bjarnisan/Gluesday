@@ -30,6 +30,7 @@ function fakeGl() {
     compileShader() {},
     attachShader() {},
     bindAttribLocation() {},
+    validateProgram() {},
     linkProgram() {},
     fenceSync: make,
     deleteSync: drop,
