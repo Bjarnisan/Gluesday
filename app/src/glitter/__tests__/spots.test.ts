@@ -295,6 +295,7 @@ describe('the button', () => {
     await setSpotSliders(glitter()[1].id, {});
     expect(glue().map((g) => g.spots!.of).sort()).toEqual([st().project.layers.find((l) => l.kind === 'image' && l.id !== copy)!.id, copy].sort());
     expect(new Set(glitter().map((g) => g.follow!.glue[0])).size).toBe(2);
+    expect(st().project.layers.map((l) => l.kind)).toEqual(['image', 'glue', 'glitter', 'image', 'glue', 'glitter']);
     expect(st().past).toHaveLength(2);
     st().undo();
     expect([glue().length, glitter().length]).toEqual([1, 1]);

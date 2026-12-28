@@ -294,6 +294,10 @@ export async function copySpots(copies: ReadonlyMap<ID, ID>): Promise<void> {
         const g: GlueLayer = { ...(glue as GlueLayer), id: newId('l_'), spots: { ...(glue.spots as GlueSpots), of: to } };
         const x: GlitterLayer = { ...glitter, id: newId('l_'), follow: { glue: [g.id], m: [1, 0, 0, 1, 0, 0] } };
         d.layers.splice(at + 1, 0, g as never, x as never);
+        // the copy was put right above its photo: the original's own pair goes back under it, on its photo
+        const pair = d.layers.filter((l) => l.id === glue.id || l.id === glitter.id);
+        d.layers = d.layers.filter((l) => !pair.includes(l));
+        d.layers.splice(d.layers.findIndex((l) => l.id === from) + 1, 0, ...pair);
         fresh.push(x.id);
       }
     },
