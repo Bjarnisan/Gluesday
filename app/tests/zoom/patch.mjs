@@ -10,7 +10,11 @@
  * tile, gate G2). Allowed is what one rounding makes: 1 step of 255 in the finished picture, in no more than a few pixels of a million.
  * That is for drawing in software (the default), which gives one answer. --card draws on the graphics card, whose driver rounds a last bit
  * now one way and now another: there the number of such pixels is listed beside what two whole drawings differ by, and only the step counts, from what either of the two whole
- * drawings has there (on gloss they can be several steps apart: `driverItself`).
+ * drawings has there (on gloss they can be several steps apart: `driverItself`, and beside each of the worst what the two whole ones differ by there).
+ * On an NVIDIA card with Direct3D 11 two whole drawings made with the same commands are not always the same picture (guess: the driver
+ * changes to another version of a shader while the program runs). With GLUESDAY_ANGLE=d3d11on12 it did not happen, so there rows of their
+ * own (`exactly`) ask for the very same picture: no pixel, no step, no other bit in colour and height, against ONE whole drawing.
+ * --noparts: the same changes with every picture drawn whole, to see what is different without any part. No gate.
  *
  * At rest a picture that was mended near tape or glue is drawn whole once more (Renderer.loose). The row of changes is looked at without that;
  * a check of its own waits for it, and then nothing at all may be different.
@@ -21,7 +25,7 @@
  *
  * With a control: one part is put back a pixel aside on purpose, and the comparison has to see it.
  */
-const CARD = process.argv.includes('--card');
+const CARD = process.argv.includes('--card'), NOPARTS = process.argv.includes('--noparts'), EXACT = CARD && process.env.GLUESDAY_ANGLE === 'd3d11on12' && !NOPARTS;
 if (!CARD) process.env.GLUESDAY_ANGLE ||= 'swiftshader';
 const { flag, num, reporter, withDemo } = await import('./lib.mjs');
 const { dressCard } = await import('./cards.mjs');
@@ -38,7 +42,7 @@ const HAND = {
 };
 
 /** In the page. */
-async function compare({ steps, seed, zoom, noise, hand }) {
+async function compare({ steps, seed, zoom, noise, hand, noparts }) {
   const st = () => window.__store.getState(), e = window.__engine, r = e.renderer, gl = r.kit.gl, flags = r.constructor.debugFlags, F = window.__projectIO.factory;
   let s = seed;
   const rnd = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
@@ -48,6 +52,7 @@ async function compare({ steps, seed, zoom, noise, hand }) {
   const P0 = st().project, W = P0.canvas.widthPx, H = P0.canvas.heightPx;
   look(W * 0.45, H * 0.4);
   await settled();
+  flags.noPatch = noparts;
   flags.noRest = true;
   const fbo = gl.createFramebuffer();
   const frame = () => [...r.liveFrames].find((x) => x.out.textures[0] === e.lastResult.texture);
@@ -146,12 +151,23 @@ async function compare({ steps, seed, zoom, noise, hand }) {
     const at0 = place(), mine = shot(), full = whole();
     if (whole.place !== at0) return void stayed++;
     let again = full;
-    if (noise) { again = whole(); const q = apart(full[2], again[2]); worst.driver = Math.max(worst.driver ?? 0, (q[0] / (full[2].length / 4)) * 1e6); worst.driverLsb = Math.max(worst.driverLsb ?? 0, q[1]); }
+    let own = null;
+    if (noise) again = whole();
+    if (noise && whole.place === at0) { const q = (own = apart(full[2], again[2])); if (q[1] > (worst.driverLsb ?? 0)) worst.driverAt = `${what} at ${q[2] % mine.w},${Math.floor(q[2] / mine.w)}`; worst.driver = Math.max(worst.driver ?? 0, (q[0] / (full[2].length / 4)) * 1e6); worst.driverLsb = Math.max(worst.driverLsb ?? 0, q[1]); }
     const [c, h, o] = [0, 1, 2].map((j) => apart(mine[j], full[j], again[j]));
     const at = (q) => (q[2] < 0 ? '' : ` at ${q[2] % mine.w},${Math.floor(q[2] / mine.w)}`);
     worst.colour = Math.max(worst.colour ?? 0, c[1]); worst.height = Math.max(worst.height ?? 0, h[1]); worst.lsb = Math.max(worst.lsb ?? 0, o[1]); worst.px = Math.max(worst.px ?? 0, (o[0] / (mine[2].length / 4)) * 1e6);
     worst.over = (worst.over ?? 0) + o[3];
-    if (c[0] || h[0] || o[0]) rows.push([o[1] * 1e6 + o[0], `${what}: colour ${c[0]} px by ${c[1].toPrecision(2)}${at(c)}, height ${h[0]} px by ${h[1].toPrecision(2)}${at(h)}, picture ${o[0]} px by ${o[1]}${at(o)}`]);
+    // (against one whole drawing only: for where the driver gives one answer)
+    [0, 1, 2].forEach((j) => { const q = apart(mine[j], full[j]), x = (worst.exact ??= [[0, 0], [0, 0], [0, 0]])[j]; x[0] += q[0]; x[1] = Math.max(x[1], q[1]); });
+    const there = () => {
+      const k = 4 * o[2], n = own && Math.max(...[0, 1, 2, 3].map((i) => Math.abs(full[2][k + i] - again[2][k + i]))), H = frame().held, g = H?.at;
+      if (o[2] < 0 || !g) return '';
+      const [x0, y0] = seen(), x = g.cx0 + (x0 + (o[2] % mine.w) + 0.5) / g.scale, y = g.cy0 + (y0 + Math.floor(o[2] / mine.w) + 0.5) / g.scale;
+      const lies = H.layers.filter((l, i) => { const b = H.boxes[i]; return x >= b[0] && y >= b[1] && x <= b[2] && y <= b[3]; }).map(({ layer: l }) => l.craft ?? l.glue ?? l.tape ?? l.kind);
+      return ` (two whole ones differ there by ${n ?? '?'}; in reach: ${lies.join(' ')})`;
+    };
+    if (c[0] || h[0] || o[0]) rows.push([o[1] * 1e6 + o[0], `${what}: colour ${c[0]} px by ${c[1].toPrecision(2)}${at(c)}, height ${h[0]} px by ${h[1].toPrecision(2)}${at(h)}, picture ${o[0]} px by ${o[1]}${at(o)}${o[1] > 1 ? there() : ''}`]);
     return o;
   };
   /** Close up: the piece in the middle of the window, then moved (as one works; a view full of wide strips says little). */
@@ -268,7 +284,7 @@ async function compare({ steps, seed, zoom, noise, hand }) {
   delete r.drawScene;
   r.invalidate();
   gl.deleteFramebuffer(fbo);
-  flags.noRest = false;
+  flags.noRest = flags.noPatch = false;
   return { inHand, rest, due, came, mode: e.lastResult.mode ?? 'whole', size: `${e.lastResult.width}x${e.lastResult.height}`, worst, rows, did, stayed, control: seenBad, tried };
 }
 
@@ -279,9 +295,11 @@ for (const name of CARDS)
     const big = zoom > 1 && ['tape', 'crowded', 'strips', 'strands', 'photo-card'].includes(name), size = big ? [1600, 1000] : CARD ? [1100, 800] : [520, 400];
     await withDemo({ width: size[0], height: size[1], dpr: 1, settle: CARD }, async ({ page }) => {
       await dressCard(page, name);
-      const r = await page.evaluate(compare, { steps: STEPS, seed: 11 + 7 * CARDS.indexOf(name) + Math.round(zoom * 100), zoom, noise: CARD, hand: HAND[name] ?? null });
+      const r = await page.evaluate(compare, { steps: STEPS, seed: 11 + 7 * CARDS.indexOf(name) + Math.round(zoom * 100), zoom, noise: CARD, hand: HAND[name] ?? null, noparts: NOPARTS });
       const where = `${name}, zoom ${zoom} (${r.mode === 'view' ? 'close up' : 'whole card'}, ${r.size})`, w = r.worst;
-      rep.check('G24', `${where}: ${STEPS} changes, every picture as if drawn whole`, w.lsb <= 1 && (CARD || w.px <= 50), { lsb: w.lsb, pxPerMillion: +w.px.toFixed(1), over1: w.over, ...(CARD ? { driverItself: `${w.driver?.toFixed(0)} px per million by ${w.driverLsb}` } : {}), colour: w.colour?.toPrecision(2), height: w.height?.toPrecision(2), stayed: r.stayed, worst: r.rows.sort((a, b) => b[0] - a[0]).slice(0, 3).map((q) => q[1]) });
+      rep.check('G24', `${where}: ${STEPS} changes, every picture as if drawn whole`, w.lsb <= 1 && (CARD || w.px <= 50), { lsb: w.lsb, pxPerMillion: +w.px.toFixed(1), over1: w.over, ...(CARD ? { driverItself: `${w.driver?.toFixed(0)} px per million by ${w.driverLsb}${w.driverAt ? ' (' + w.driverAt + ')' : ''}` } : {}), colour: w.colour?.toPrecision(2), height: w.height?.toPrecision(2), stayed: r.stayed, worst: r.rows.sort((a, b) => b[0] - a[0]).slice(0, 3).map((q) => q[1]) });
+      if (NOPARTS) return;
+      if (EXACT) rep.check('G24', `${where}: exactly the picture drawn whole, bit for bit`, w.exact.every((q) => q[0] === 0) && (!r.rest || r.rest.every((q) => q[0] === 0)), { colour: w.exact[0].join(' px by '), height: w.exact[1].join(' px by '), picture: w.exact[2].join(' px by '), atRest: r.rest?.map((q) => q.join(' px by ')) });
       if (HAND[name]) rep.check('G24', `${where}: with a piece in the hand parts were drawn`, r.inHand.part > 0, r.inHand);
       // (tape has to be in a part as a whole strip, and frosted sheets look far round: those cards are often drawn whole on purpose)
       const often = !['tape', 'crowded', 'strips', 'sheer', 'hot'].includes(name);
@@ -293,6 +311,6 @@ for (const name of CARDS)
     });
   }
 // (tape: a clear strip lies across others in the middle of it, and that is always drawn with the whole card: influence.ts unsteadyBoxes)
-for (const name of CARDS) if (name === 'tape' && !proven.tape) rep.info('G24', 'tape: always drawn whole, by rule; strips and crowded are the cards that show parts with tape', {});
+for (const name of NOPARTS ? [] : CARDS) if (name === 'tape' && !proven.tape) rep.info('G24', 'tape: always drawn whole, by rule; strips and crowded are the cards that show parts with tape', {});
 else rep.check('G24', `${name}: parts were compared where one sees them, at one zoom at least`, !!proven[name], { zooms: proven[name] ?? [] });
 rep.done();
