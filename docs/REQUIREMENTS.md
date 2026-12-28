@@ -12717,7 +12717,7 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - The glitter moves, turns, scales, flips, hides, goes behind other pieces and is deleted with the photo (undo brings both back; a photo brought back from the desk comes without it). A photo cut anew or cropped keeps no glitter off itself. A duplicated photo brings glue and glitter of its own (a paste does not yet). Opening a card lays nothing again.
 - The flakes are laid in the finding's worker; while it works the button says "Putting glitter on…".
 - A record in a file is cleaned on opening: what is unknown is dropped, at most 60 spots, no spot larger than 20 mm.
-- Test: `glitter/__tests__/spots.test.ts`.
+- Tests: `glitter/__tests__/spots.test.ts`, `backend/tests/alike_test.py`.
 
 **GLU-189 - Lights of one kind are done together, in one colour** - *Partial* - user
 
@@ -12728,3 +12728,16 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
 - Daycare: coarse and spilled, lights run together; Kindergarten: a rough dab per light; Weekend crafter: small dabs, a clumsy copy of a star; Master: follows the shape, fine; God-like: ultrafine, denser where the light is brighter. A large soft glow is only dusted at every level. Moving the skill lays it again, in the same undo step. At card size Master and God-like differ little.
 - Test: `glitter/__tests__/spots.test.ts`.
+
+**GLU-191 - One click on a thing gives it, and all like it, glitter** - *Partial* - user
+
+- "Glitter what I click" on a photo piece and on the picture printed on the card. A tint shows what a click would take; a click gives that thing and all like it glitter in the clicked one's colour; a click on a glittered one takes it off; "Only this one" takes one; Escape or Done leaves; one undo step per click.
+- The glitter covers the thing's own shape, not what lies in front of it: a rough blob with spills at Daycare, to every edge and tip at God-like. The thing's shade shows only faintly through.
+- "How many" (after a click that found likes; right = more): every candidate is gathered once, each in its order of likeness; it starts at the sure ones, the far left is the clicked one alone, the far right takes blurred, darker and same-shape-other-colour ones. The tint follows the drag, the glitter is laid on release (nothing is searched again); a thing taken off by hand stays off. The list lives with the photo's work, not in the saved card.
+- A click on a missed thing adds it and its likes, in the same colour if nearly the clicked kind's, else its own.
+- People, faces, hands, dogs and cats get none, unless the clicked thing is on one.
+- A click on the very rim of a small thing means that thing, whichever pixel it lands on (before, one pixel to the side could take the whole tree and leave 1 or 2 baubles). The same click on the same photo gives the same answer; a click a few pixels elsewhere on the same bauble can take a few more or fewer (10 or 11 on the tree, 20 to 26 in the family room).
+- At the start, in nine clicks on seven pictures: 81 right, 4 wrong, counted by eye (full tree 9 right 1 wrong, family room 20 right 0 wrong).
+- Short still: many are still missed at the start (full tree about 31 of 40, family room about 30 of 50; the slider takes them); three extra clicks (flower pot, star, snowflake) are worse, about 1 wrong in 8; a window takes the house; white and half-hidden balloons are not found; the stop of about 0.4 s at a first click did not show in nine clicks after round 42 (nothing over 50 ms), but that is too few to call it gone. Without a CUDA graphics card only the clicked thing is taken, and the bar says so.
+- Kept in the glue's record (`spots.things`, record version 2) beside the bright spots; survives save and reopen; follows the photo; comes with a duplicate.
+- Backend: `backend/ai/alike.py`, `POST /api/segment/alike`. Test: `glitter/__tests__/spots.test.ts`, `backend/tests/alike_test.py`.

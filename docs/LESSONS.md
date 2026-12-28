@@ -328,6 +328,16 @@ Do not spend time on these: exact paper thickness, a white core in very thin pap
 scratches and fingerprints, still finer fibres. More dirt looks like a filter; clean cards are normal.
 - **Clipped letters** (28 Dec, real sets of cut-out letters). Newspaper letters are cut out with 4 or 5 straight snips, not round the letter (4 of 5 sets). Bare newsprint and solid black type have no dots (2 of 2 close-ups). Half the magazine letters stand on a colour or a picture (12 of 26 in one set). A sliver of the neighbouring letter must stay very thin, or it reads as one more letter. Our drawing of a newspaper screen is coarser than a press and does not belong on letters of this size.
 
+### 3.9 Finding all things of one kind in a photo
+
+From generated photos and one sample of a tree, counted by eye, no other real photos (28 Dec): take it as a start.
+
+- **One click to all like it** works when the photo is searched in overlapping squares sized after the clicked thing: flowers, flames, chairs, baubles.
+- **Likeness by colour and features alone misses the same ornament in another colour.** Shape, size and what it hangs before find it (two trees). The outlines of the missed ones were good; deciding which are alike was the weak step.
+- A word finder asked about a small close-up is unreliable, and over a whole photo it names only its eight surest. Over overlapping squares, with all its boxes, it is better. Where it names the likes, trust the names further; where it names none, shape has to carry it.
+- **Starting only on what is beyond doubt reads as not working:** one bauble clicked, 3 to 5 taken of 40 to 50. About one wrong in twenty is a better start, with a slider for more and fewer.
+- **A result that comes and goes may be the click, not the program.** One that "found almost nothing" was a test click on the rim, where a pixel to the side means the whole tree. Try clicks in the middle and all round the edge.
+
 ## 4. How to compare
 
 - A picture that repeats over a sheet is seen at once, however good it is once (crumpled paper in 3D paper, 26 Dec). Look at the whole sheet, not only close up.
