@@ -33,7 +33,7 @@ import { buildStringMap } from './hotStringMap';
 import { hotCluster } from './hotMerge';
 import { buildStrokeMap, paintHere, planHotLayerMap, settledHotWork, type HandedMap, type HotPlan, type HotStroke, type MapWork } from './strokes';
 import { askHotMap, dropHotMap, hotMapAsked, hotMapFailed, hotMapsDone, hotMapWorker, takeHotMap, warmHotMap } from './hotMapClient';
-import { hotMapStale, hotSettle, hotSettleKey, hotAnew, hotArrived, hotSimGeneration, hotSimReady, hotSimSyncing, hotSlowReady, slowShapePending } from './hotSim/cache';
+import { hotMapStale, hotSettle, hotSettleKey, hotShaped, hotAnew, hotArrived, hotSimGeneration, hotSimReady, hotSimSyncing, hotSlowReady, slowShapePending } from './hotSim/cache';
 import { assemblySeed, planTapeStrips, type TapeStrip } from './tapePlan';
 import { DUCT_FIB_MAX, DUCT_LONG_FIB_MAX, DUCT_WEFT_MM, TAPE_KIND_ID, cornerTapeFor, profileMips, tapeLongEdges, tapeProfile, tapeSpec, type TapeLongEdges, type TapeSpec } from './tapeLook';
 import { MAX_WRINKLES, tapeHand, tapeLoose } from './tapeSkill';
@@ -799,7 +799,9 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     /** Where everything stood when it was made, and what it was made from. */
     stood?: Stood; plan?: HotPlan;
     /** A step of the blend to the map without a lifted piece: from what, to which, how far. */
-    from?: HotPlan; to?: string; step?: number };
+    from?: HotPlan; to?: string; step?: number;
+    /** Was its soft rise over the pieces on it drawn? */
+    rises?: boolean };
   /** What presses without the lifted pieces (worked out once a drag). */
   let lifted: { sig: string; press: ReturnType<typeof hotPress> } | null = null;
   /** The map last planned for and not to be had yet: not planned again until something has come. */
@@ -1160,7 +1162,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
           const kept = at && at.own === own ? at : undefined;
           const gone = kept && worker ? leftPlace(kept.stood, ctx, rl) : null;
           const around = gone ? { ...ctx, layers: ctx.layers!.filter((o) => !gone.has(o.layer.id)) } : ctx;
-          let e: HotEntry | null | undefined = kept, old = false;
+          let e: HotEntry | null | undefined = kept, old = false, other = false;
           if (!kept || gone) {
             const sig = gone ? `${slot}|${own}|${[...gone].join()}` : '';
             const press = gone && lifted?.sig === sig ? lifted.press : hotPress(around, layer, beads, rl);
@@ -1225,7 +1227,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
                     // (a lifted piece stays noted where it was, so the draws to come still see it as lifted)
                     stood: gone ? standing(ctx, rl, kept!.stood, gone) : standing(ctx, rl), plan, ...(gone ? { from, to: target, step } : {}) } : null;
                   strokes.set(made, e);
-                  ctx.shaped?.(cluster.ids);
+                  other = true;
                   // (the next step of the blend, or the one wanted by now: draw again)
                   if ((gone && step < LIFT_STEPS) || made !== key) setTimeout(() => hotArrived(cluster.ids), 30);
                 }
@@ -1240,12 +1242,17 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
             m = mat3Mul(m, mat3Scale(e.cell, e.cell));
             drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, seed: layer.seed, aging: 0, opacity: layer.opacity, glitSeed: layer.seed, clear: !!layer.laid?.gel, sparse: layer.laid?.gel === 2, steps: e.steps, meet: e.soak, foot: e.foot, shade: e.shade });
             // (the soft rise over a piece stands where that piece was: not drawn while it is somewhere else in the hand)
-            if (e.dome && !old && (e !== kept || hotPress(around, layer, beads, rl).key === e.press)) {
+            // (nor does it go while the next step is waited for: the shape shown says what lies on it)
+            const rises = !!e.dome && ((!old && e !== kept) || hotPress(around, layer, beads, rl).key === e.press);
+            if (rises !== (e.rises ?? rises)) other = true;
+            e.rises = rises;
+            if (rises) {
               const list = domes.get(ctx) ?? [];
-              list.push({ tex: e.dome, w: e.w, h: e.h, m, mmPerTexel: (e.cell / ctx.pxPerMm) * Math.sqrt(Math.abs(det2(lin(rl.layerMatrix)))), opacity: layer.opacity });
+              list.push({ tex: e.dome!, w: e.w, h: e.h, m, mmPerTexel: (e.cell / ctx.pxPerMm) * Math.sqrt(Math.abs(det2(lin(rl.layerMatrix)))), opacity: layer.opacity });
               domes.set(ctx, list);
             }
           }
+          if (other) (hotShaped(cluster.ids), ctx.shaped?.(cluster.ids));
           evict(strokes, 256);
           return;
         }
@@ -1280,6 +1287,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
       }
     },
 
+    hotHolds: held,
     hotHeldBack: (ctx) => (ctx.layers ?? []).flatMap((rl) => {
       const l = rl.layer, mass = l.kind === 'glue' && l.glue === 'hot-glue' && l.strokes.length ? hotMass(ctx, l) : null;
       if (!mass) return [];

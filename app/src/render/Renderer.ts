@@ -62,7 +62,7 @@ import { ENV_BAKE_FS, ENV_FILTER_FS } from './shaders/environment';
 import { EnvironmentMaps, cardFloor, lampsFromRig } from './environment';
 import { captureSceneKey, finishSceneKey, legacyLook, resolveCapture } from '../model/capture';
 import { glitterEpoch } from '../glitter/deposit/cache';
-import { hotArrived, hotSimGeneration, hotState } from '../glue/hotSim/cache';
+import { hotSimGeneration, hotState, type HotState } from '../glue/hotSim/cache';
 import { CraftPass } from '../craftbox/craftPass';
 import { craftTopMm } from '../craftbox/model';
 import { captureRaster, outputSize, type CaptureLayout, type RasterSpec } from '../model/captureLayout';
@@ -1036,6 +1036,14 @@ export class Renderer {
     else f.tents?.clear();
     this.tents = (now && f.tents) || null;
     let info = boxes ? this.patchScene(input, reg, f, was!, now!, boxes) : null;
+    // (a strand of hot glue that a part only touched was given another shape there: the rest of it too)
+    for (let turn = 0; info && turn < 4; turn++) {
+      const rest = now!.layers.flatMap((rl, i) => (this.shapedNow.has(rl.layer.id) && !anew.has(i) ? [i] : [])), fresh = f.fresh;
+      if (!rest.length) break;
+      rest.forEach((i) => anew.add(i));
+      info = this.patchScene(input, reg, f, now!, now!, rest.map((i) => now!.boxes[i]));
+      if (info) f.fresh = [...(fresh ?? []), ...(f.fresh ?? [])];
+    }
     const part = !!info;
     if (f !== this.glowFrame) this.drewWhole = !part;
     if (!info) {
@@ -1054,11 +1062,8 @@ export class Renderer {
     // (something of the whole card was still on its way: the next picture is drawn whole. Something of one layer: that layer is drawn again when it has come)
     if (now && this.lackCount - this.lackNamed === lacked) {
       const kept = part ? [...(was!.lacking ?? [])].filter(([id]) => !again.has(id) && !this.lackOf.has(id)) : [];
-      f.held = kept.length || this.lackOf.size ? { ...now, lacking: new Map([...kept, ...this.lackOf]) } : now;
+      f.held = { ...now, hot: this.hotNow(input), ...(kept.length || this.lackOf.size ? { lacking: new Map([...kept, ...this.lackOf]) } : {}) };
     }
-    // (a strand that a part only touched was given another shape there: the rest of it too)
-    const rest = part ? [...this.shapedNow].filter((id) => ![...anew].some((i) => now!.layers[i].layer.id === id)) : [];
-    if (rest.length) setTimeout(() => hotArrived(rest), 0);
     return info;
   }
 
@@ -1085,7 +1090,10 @@ export class Renderer {
     if (renderedCapture(p).mode === 'scanner') base.push(sceneMaxH(input, 0));
     const set: Setting = { pxPerMm, cardThickMm, shadowSoftness: input.style.shadowSoftness, shadow: this.sceneLight(input, cardThickMm).light.rig!.shadow, liftMm: (q) => 1.01 * LIFT_MM * this.maxLiftOf(q), skill: effectiveDefault(p, 'skill') };
     const boxes = layerBoxes(input.layers, set);
-    return { base, peels: p.peels, layers: input.layers, boxes, solids: solidBoxes(input.layers, boxes, pxPerMm), slants: layerSlants(input.layers, set), hot: hotState(input.layers.filter((rl) => rl.layer.kind === 'glue' && rl.layer.glue === 'hot-glue').map((rl) => rl.layer.id)), at: { ...reg } };
+    return { base, peels: p.peels, layers: input.layers, boxes, solids: solidBoxes(input.layers, boxes, pxPerMm), slants: layerSlants(input.layers, set), hot: this.hotNow(input), holds: this.glue.hotHolds?.(), at: { ...reg } };
+  }
+  private hotNow(input: RenderInput): HotState {
+    return hotState(input.layers.filter((rl) => rl.layer.kind === 'glue' && rl.layer.glue === 'hot-glue').map((rl) => rl.layer.id));
   }
 
   /** How far (target px) the scene looks round a pixel, and the capture after it (renderView's apron, in its two parts). */

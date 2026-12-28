@@ -225,7 +225,7 @@ export interface PassContext {
   layers?: readonly RenderLayer[];
   /** Something is drawn in a simpler way for now, `until` it has come: a file waits for it and draws again (render/onItsWay.ts). */
   lack?: (what: string, until: Promise<unknown>, layers?: readonly string[]) => void;
-  /** These layers of hot glue were given another shape just now. */
+  /** These layers of hot glue look different from now on, wherever they are seen. */
   shaped?: (layers: readonly string[]) => void;
 }
 
@@ -253,6 +253,8 @@ export interface GluePassApi {
   drawTapeLayer(ctx: PassContext, layer: TapeLayer, rl: RenderLayer, pressedTop?: number): void;
   drawGlueLayer(ctx: PassContext, layer: GlueLayer, rl: RenderLayer): void;
   /** Layers of hot glue that show another shape than they should now that no hand holds anything. */
+  /** Does hot glue stay as it is just now, whatever passes over it? */
+  hotHolds?(): boolean;
   hotHeldBack?(ctx: Pick<PassContext, 'project' | 'layers' | 'pxPerMm'>): string[];
   /** After all layers: the soft rise of the pieces that lie on hot glue. `hasGlueDomes`: there are any in this frame. */
   drawGlueDomes?(ctx: PassContext): void;

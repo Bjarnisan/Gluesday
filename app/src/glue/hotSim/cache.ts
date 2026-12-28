@@ -78,7 +78,9 @@ export const hotSimGeneration = (): number => gen;
 /** A hand let go of something on a card with hot glue: what was drawn while it held is not to be taken again. */
 export const hotLetGo = (): void => { gen++; letGo++; };
 /** A map painted off the page has come (hotMapClient.ts): draw again. `layers`: these look different now, though none of them waited for it. */
-export const hotArrived = (layers: readonly string[] = []): void => { gen++; for (const id of layers) turns.set(id, (turns.get(id) ?? 0) + 1); for (const fn of listeners) fn(); };
+export const hotArrived = (layers: readonly string[] = []): void => { gen++; hotShaped(layers); for (const fn of listeners) fn(); };
+/** These are being drawn another way just now: every other picture that is kept has them as they were. */
+export const hotShaped = (layers: readonly string[]): void => { for (const id of layers) turns.set(id, (turns.get(id) ?? 0) + 1); };
 /** All hot glue is drawn another way from now on (its program over other things is there). */
 export const hotAnew = (): void => { anew++; hotArrived(); };
 let letGo = 0, anew = 0;
