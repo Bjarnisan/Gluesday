@@ -1,0 +1,172 @@
+/** Programs asked for after the start are made in a second canvas first, so that the browser keeps them (programsAhead.ts). */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GLKit } from '../glkit';
+import { ProgramsAhead } from '../programsAhead';
+
+/** A fake context: its programs are ready when the test says so. */
+function fakeGl(log: string[], who: string) {
+  let ready = false, lost = false, broken = false;
+  const src = new Map<object, string>(), of = new Map<object, string>();
+  const gl = {
+    LINK_STATUS: 3,
+    SIGNALED: 7,
+    getExtension: (n: string) => {
+      if (n === 'KHR_parallel_shader_compile') {
+        log.push(`${who}: extension`);
+        return { COMPLETION_STATUS_KHR: 1 };
+      }
+      return n === 'WEBGL_lose_context' ? { loseContext: () => void log.push(`${who}: given up`) } : {};
+    },
+    shaderSource: (s: object, t: string) => void src.set(s, t),
+    attachShader: (p: object, s: object) => void of.set(p, src.get(s)!),
+    linkProgram: (p: object) => void log.push(`${who}: link ${of.get(p)}`),
+    getProgramParameter: (p: object, what: number) => {
+      if (what === 1) return ready;
+      log.push(`${who}: read ${of.get(p)}`);
+      return true;
+    },
+    getSyncParameter: () => 7,
+    isContextLost: () => lost,
+    createShader: () => {
+      if (broken) throw new TypeError('no shader');
+      return {};
+    },
+    ...Object.fromEntries(['createVertexArray', 'createBuffer', 'createProgram', 'fenceSync'].map((k) => [k, () => ({})])),
+    ...Object.fromEntries(
+      ['bindVertexArray', 'bindBuffer', 'bufferData', 'enableVertexAttribArray', 'vertexAttribPointer', 'compileShader', 'bindAttribLocation', 'deleteShader', 'deleteProgram', 'deleteSync', 'deleteBuffer', 'deleteVertexArray', 'flush'].map((k) => [k, () => {}]),
+    ),
+  };
+  return { gl: gl as unknown as WebGL2RenderingContext, ready: () => void (ready = true), lose: () => void (lost = true), breakIt: () => void (broken = true) };
+}
+
+describe('programs made ahead', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  /** A kit whose start is over, and the second canvases it opens. */
+  async function started(opened: (s: ReturnType<typeof fakeGl>) => void = () => {}) {
+    const log: string[] = [], second: ReturnType<typeof fakeGl>[] = [];
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => (second.push(fakeGl(log, `second ${second.length + 1}`)), opened(second.at(-1)!), second.at(-1)!.gl) }) });
+    const own = fakeGl(log, 'own'), kit = new GLKit(own.gl), first = kit.programAsync('start', 'v', 'start');
+    own.ready();
+    await vi.advanceTimersByTimeAsync(40);
+    await first;
+    log.length = 0;
+    return { kit, log, second, own };
+  }
+
+  it('the start itself needs no second canvas', async () => {
+    const { second } = await started();
+    expect(second).toHaveLength(0);
+  });
+
+  it('a late program is linked in the second canvas before its extension is on, and only then in ours', async () => {
+    const { kit, log, second } = await started();
+    const p = kit.programAsync('glitter', 'v', 'glitter');
+    await vi.advanceTimersByTimeAsync(200);
+    expect(log).toEqual(['second 1: link glitter', 'second 1: extension']);
+    expect(kit.pendingCount).toBe(1);
+    second[0].ready();
+    await vi.advanceTimersByTimeAsync(60);
+    expect((await p).name).toBe('glitter');
+    expect(log).toEqual(['second 1: link glitter', 'second 1: extension', 'second 1: read glitter', 'second 1: given up', 'own: link glitter', 'own: read glitter']);
+  });
+
+  it('what is asked for in one go shares one canvas; what comes meanwhile waits for the next', async () => {
+    const { kit, log, second } = await started();
+    const all = [kit.programAsync('a', 'v', 'a'), kit.programAsync('b', 'v', 'b')];
+    await vi.advanceTimersByTimeAsync(50);
+    all.push(kit.programAsync('c', 'v', 'c'));
+    await vi.advanceTimersByTimeAsync(50);
+    expect(second).toHaveLength(1);
+    second[0].ready();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(second).toHaveLength(2);
+    expect(log.indexOf('second 1: given up')).toBeLessThan(log.indexOf('second 2: link c'));
+    second[1].ready();
+    await vi.advanceTimersByTimeAsync(60);
+    expect(await Promise.all(all)).toHaveLength(3);
+  });
+
+  it('wanted at once: waits for the one that is being made, instead of making it twice', async () => {
+    const { kit, log } = await started();
+    const p = kit.programAsync('glitter', 'v', 'glitter');
+    await vi.advanceTimersByTimeAsync(20);
+    const now = kit.program('glitter', 'v', 'glitter');
+    expect(log.slice(-3)).toEqual(['second 1: read glitter', 'own: link glitter', 'own: read glitter']);
+    expect(await p).toBe(now);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(log.filter((l) => l === 'own: link glitter')).toHaveLength(1);
+  });
+
+  it('a kit that goes away takes its second canvas with it', async () => {
+    const { kit, log } = await started();
+    const seen = vi.fn();
+    void kit.programAsync('glitter', 'v', 'glitter').then(seen, seen);
+    await vi.advanceTimersByTimeAsync(20);
+    kit.dispose();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(log.at(-1)).toBe('second 1: given up');
+    expect(seen).not.toHaveBeenCalled();
+  });
+
+  it('a second canvas that is broken from the start: ours makes them, and the next ones get a new canvas', async () => {
+    const { kit, log, second } = await started((s) => { if (second.length === 1) s.breakIt(); });
+    const all = [kit.programAsync('a', 'v', 'a'), kit.programAsync('b', 'v', 'b')];
+    await vi.advanceTimersByTimeAsync(60);
+    expect((await Promise.all(all)).map((p) => p.name)).toEqual(['a', 'b']);
+    expect(log).toEqual(['second 1: given up', 'own: link a', 'own: link b', 'own: read a', 'own: read b']);
+    const c = kit.programAsync('c', 'v', 'c');
+    await vi.advanceTimersByTimeAsync(20);
+    second[1].ready();
+    await vi.advanceTimersByTimeAsync(60);
+    expect((await c).name).toBe('c');
+    expect(log).toContain('second 2: link c');
+  });
+
+  it('a second canvas lost while it is making: ours makes it, and the next ones get a new canvas', async () => {
+    const { kit, log, second } = await started();
+    const a = kit.programAsync('a', 'v', 'a');
+    await vi.advanceTimersByTimeAsync(40);
+    expect(log).not.toContain('own: link a');
+    second[0].lose();
+    await vi.advanceTimersByTimeAsync(60);
+    expect((await a).name).toBe('a');
+    const b = kit.programAsync('b', 'v', 'b');
+    await vi.advanceTimersByTimeAsync(20);
+    second[1].ready();
+    await vi.advanceTimersByTimeAsync(60);
+    expect((await b).name).toBe('b');
+  });
+
+  it('a kit that cannot be made on it: the canvas is given up and nobody waits', async () => {
+    const log: string[] = [], done = vi.fn(), ahead = new ProgramsAhead(() => { throw new Error('no kit'); }, () => fakeGl(log, 'second').gl);
+    void ahead.make('a', 'v', 'a').then(done);
+    await vi.advanceTimersByTimeAsync(1);
+    void ahead.make('b', 'v', 'b').then(done);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(done).toHaveBeenCalledTimes(2);
+    expect(log).toEqual(['second: given up', 'second: given up']);
+  });
+
+  it('our own context lost meanwhile: whoever waits hears of it', async () => {
+    const { kit, own, second } = await started();
+    const said = expect(kit.programAsync('a', 'v', 'a')).rejects.toThrow('no shader');
+    await vi.advanceTimersByTimeAsync(20);
+    own.breakIt();
+    second[0].ready();
+    await vi.advanceTimersByTimeAsync(60);
+    await said;
+    expect(kit.pendingCount).toBe(0);
+  });
+
+  it('no second canvas to be had: our own context makes it', async () => {
+    const done = vi.fn();
+    void new ProgramsAhead(() => { throw new Error('not asked'); }, () => null).make('a', 'v', 'f').then(done);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(done).toHaveBeenCalled();
+  });
+});

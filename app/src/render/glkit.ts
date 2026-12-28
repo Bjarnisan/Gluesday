@@ -3,6 +3,7 @@
  * Keep this small and dependency-free.
  */
 import { TEST_SWITCHES } from '../testSwitches';
+import { ProgramsAhead } from './programsAhead';
 
 /** Off with ?keepprograms=0 in a test build: then the browser forgets the large programs, as before 28 Dec 2026. */
 const KEEP_PROGRAMS = !(TEST_SWITCHES && typeof location !== 'undefined' && /[?&]keepprograms=0(&|$)/.test(location.search));
@@ -19,8 +20,8 @@ interface PendingProgram {
   name: string;
   vs: string;
   fs: string;
-  program: WebGLProgram;
-  shaders: [WebGLShader, WebGLShader];
+  /** Null while it is made in the second canvas first (programsAhead.ts). */
+  made: { program: WebGLProgram; shaders: [WebGLShader, WebGLShader] } | null;
   promise: Promise<Program>;
   resolve: (p: Program) => void;
   reject: (e: Error) => void;
@@ -34,6 +35,7 @@ export class GLKit {
   /** Reached once the graphics process has done all it was asked before (askable()). */
   private caughtUp: { sync: WebGLSync; since: number } | null = null;
   private marking = false;
+  private ahead: ProgramsAhead | null = null;
   private disposed = false;
   private readonly quadBuffer: WebGLBuffer;
   readonly quadVao: WebGLVertexArrayObject;
@@ -102,6 +104,12 @@ export class GLKit {
     return !!p && (vs === undefined || p.vs === vs) && (fs === undefined || p.fs === fs);
   }
 
+  /** True while exactly these sources are compiling asynchronously. */
+  isPending(name: string, vs: string, fs: string): boolean {
+    const p = this.pending.get(name);
+    return !!p && p.vs === vs && p.fs === fs;
+  }
+
   /** Number of programs still compiling asynchronously. */
   get pendingCount(): number {
     return this.pending.size;
@@ -123,6 +131,35 @@ export class GLKit {
     if (pend && pend.vs === vs && pend.fs === fs) return pend.promise;
     if (pend) this.dropPending(pend);
     if (this.disposed) return new Promise<Program>(() => {});
+    let resolve!: (p: Program) => void;
+    let reject!: (e: Error) => void;
+    const promise = new Promise<Program>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    // nobody may be listening (program() can finish it synchronously): avoid unhandled rejections
+    promise.catch(() => {});
+    const p: PendingProgram = { name, vs, fs, made: null, promise, resolve, reject };
+    this.pending.set(name, p);
+    if (KEEP_PROGRAMS && this.parallelCompile) {
+      this.ahead ??= new ProgramsAhead((gl) => new GLKit(gl));
+      void this.ahead.make(name, vs, fs).then(() => {
+        if (this.pending.get(name) !== p || p.made) return;
+        try {
+          this.link(p);
+        } catch (e) {
+          // (our own context is lost: whoever waits hears of it)
+          this.pending.delete(name);
+          reject(e instanceof Error ? e : new Error(String(e)));
+        }
+      });
+    } else this.link(p);
+    return promise;
+  }
+
+  /** Hands a program to the driver, and asks about it from the next poll on. */
+  private link(p: PendingProgram): void {
+    const { vs, fs } = p;
     const gl = this.gl;
     const v = gl.createShader(gl.VERTEX_SHADER)!;
     gl.shaderSource(v, vs);
@@ -135,15 +172,7 @@ export class GLKit {
     gl.attachShader(prog, f);
     gl.bindAttribLocation(prog, 0, 'a_unit');
     gl.linkProgram(prog);
-    let resolve!: (p: Program) => void;
-    let reject!: (e: Error) => void;
-    const promise = new Promise<Program>((res, rej) => {
-      resolve = res;
-      reject = rej;
-    });
-    // nobody may be listening (program() can finish it synchronously): avoid unhandled rejections
-    promise.catch(() => {});
-    this.pending.set(name, { name, vs, fs, program: prog, shaders: [v, f], promise, resolve, reject });
+    p.made = { program: prog, shaders: [v, f] };
     // (one mark behind all the programs asked for in one go)
     if (KEEP_PROGRAMS && !this.marking) {
       this.marking = true;
@@ -153,11 +182,10 @@ export class GLKit {
       });
     }
     this.schedulePoll();
-    return promise;
   }
 
   private schedulePoll(): void {
-    if (this.pollTimer || this.pending.size === 0) return;
+    if (this.pollTimer || ![...this.pending.values()].some((p) => p.made)) return;
     this.pollTimer = setTimeout(() => {
       this.pollTimer = 0;
       this.poll();
@@ -179,7 +207,8 @@ export class GLKit {
     if (ext) {
       const end = performance.now() + ASK_MS;
       for (const p of [...this.pending.values()]) {
-        if (gl.getProgramParameter(p.program, ext.COMPLETION_STATUS_KHR)) this.tryFinish(p);
+        if (!p.made) continue;
+        if (gl.getProgramParameter(p.made.program, ext.COMPLETION_STATUS_KHR)) this.tryFinish(p);
         else {
           // (to the back: the next poll begins with those not asked now)
           this.pending.delete(p.name);
@@ -188,7 +217,7 @@ export class GLKit {
         if (performance.now() > end) break;
       }
     } else {
-      const first = this.pending.values().next().value;
+      const first = [...this.pending.values()].find((p) => p.made);
       if (first) this.tryFinish(first);
     }
     this.schedulePoll();
@@ -225,16 +254,25 @@ export class GLKit {
   /** Completes a pending program (blocks if the driver is still compiling it). */
   private finishPending(p: PendingProgram): Program {
     const gl = this.gl;
+    if (!p.made) {
+      // (wanted now, while the second canvas still makes it)
+      try {
+        this.ahead?.finish(p.name, p.vs, p.fs);
+      } catch {
+        // our own context says what is wrong with it
+      }
+      this.link(p);
+    }
     this.pending.delete(p.name);
-    const [v, f] = p.shaders;
-    if (!gl.getProgramParameter(p.program, gl.LINK_STATUS)) {
-      let msg = `link ${p.name}: ${gl.getProgramInfoLog(p.program)}`;
+    const { program, shaders: [v, f] } = p.made!;
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      let msg = `link ${p.name}: ${gl.getProgramInfoLog(program)}`;
       for (const [s, src, kind] of [[v, p.vs, 'vs'], [f, p.fs, 'fs']] as const) {
         if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) msg = compileError(gl.getShaderInfoLog(s) ?? '', src, p.name, kind);
       }
       gl.deleteShader(v);
       gl.deleteShader(f);
-      gl.deleteProgram(p.program);
+      gl.deleteProgram(program);
       const err = new Error(msg);
       p.reject(err);
       throw err;
@@ -243,7 +281,7 @@ export class GLKit {
     gl.deleteShader(f);
     const old = this.programs.get(p.name);
     if (old) old.dispose();
-    const prog = new Program(gl, p.name, p.vs, p.fs, p.program);
+    const prog = new Program(gl, p.name, p.vs, p.fs, program);
     this.programs.set(p.name, prog);
     p.resolve(prog);
     return prog;
@@ -252,9 +290,10 @@ export class GLKit {
   private freePending(p: PendingProgram): void {
     const gl = this.gl;
     this.pending.delete(p.name);
-    gl.deleteShader(p.shaders[0]);
-    gl.deleteShader(p.shaders[1]);
-    gl.deleteProgram(p.program);
+    if (!p.made) return;
+    gl.deleteShader(p.made.shaders[0]);
+    gl.deleteShader(p.made.shaders[1]);
+    gl.deleteProgram(p.made.program);
   }
 
   private dropPending(p: PendingProgram): void {
@@ -373,6 +412,7 @@ export class GLKit {
     for (const p of [...this.pending.values()]) this.freePending(p);
     if (this.caughtUp) this.gl.deleteSync(this.caughtUp.sync);
     this.caughtUp = null;
+    this.ahead?.dispose();
     for (const p of this.programs.values()) p.dispose();
     this.programs.clear();
     this.gl.deleteVertexArray(this.quadVao);
