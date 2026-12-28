@@ -12457,6 +12457,14 @@ Carried by: UI-124.
 - Photos, the folded card and the pop-up still work it out on the page. Not timed on the ARM computer.
 - Test: `glue/__tests__/hotMapWorker.test.ts`.
 
+**NFR-NEW-4 - The exact picture at rest is drawn once, also where the hot glue comes late** - *Met* (owner: "It needs to be smooth and quick to work on the card") - deduced
+
+- A picture mended near tape or glue is drawn whole once the hand rests. It did not ask whether the glue was still being worked out: an answer later than about 0.75 s (a slow or busy computer) mended the picture once more, and the whole card was drawn a second time.
+- Now that drawing waits while anything the picture did without is on its way, 5 s at most; then it comes without. An edit or the hand starts the wait anew.
+- Counted on the card with two strands, whole card in view, a piece on the strand let go and undone, answers held back 0.9 s: two whole drawings at rest in 4 of 4 rows, in main (3af8e262) just as here, now one in all of them.
+- Weak: an answer later than those 5 s still costs a second one. Not timed on the ARM computer.
+- Test: `engine/__tests__/restDrawing.test.ts`, `tests/zoom/counts.mjs --cards strands --late 900` (gate G23 with the answers held back).
+
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.
