@@ -104,6 +104,8 @@ export interface EngineRenderer {
   /** Was the last scene on screen drawn from end to end? */
   drewWhole?: boolean;
   exactAgain?(): void;
+  /** Is something that a picture did without still on its way (Renderer.lack)? Such a whole drawing waits for it: it would be drawn once more when it has come. */
+  awaits?(): boolean;
   gc(keep: Set<string>): void;
   prefetchCapturePrograms(): void;
   primeGlitter(): Promise<void>;

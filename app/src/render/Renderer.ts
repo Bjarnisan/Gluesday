@@ -679,9 +679,19 @@ export class Renderer {
   missedFullPiece = false;
   /** What that was, by name (render/onItsWay.ts: a file and the gates ask there whether a picture is finished). */
   readonly lacks: Lacks = new Map();
+  /** All of it that has not come yet, of whichever picture. */
+  private readonly awaited = new Set<Promise<unknown>>();
+  awaits(): boolean {
+    return this.awaited.size > 0;
+  }
   protected lack(what: string, until: Promise<unknown>, layers?: readonly string[]): void {
     this.missedFullPiece = true;
     this.lackCount++;
+    if (!this.awaited.has(until)) {
+      const come = (): void => void this.awaited.delete(until);
+      this.awaited.add(until);
+      void until.then(come, come);
+    }
     if (layers) {
       const it = { come: false }, here = (): void => void (it.come = true);
       this.lackNamed++;
