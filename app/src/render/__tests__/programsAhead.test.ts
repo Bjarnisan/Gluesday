@@ -1,11 +1,12 @@
 /** Programs asked for after the start are made in a second canvas first, so that the browser keeps them (programsAhead.ts). */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GLKit } from '../glkit';
+import { GLKit, type Hand } from '../glkit';
 import { ProgramsAhead } from '../programsAhead';
 
 /** A fake context: its programs are ready when the test says so. */
 function fakeGl(log: string[], who: string) {
-  let ready = false, lost = false, broken = false;
+  let ready = false, lost = false, broken = false, through = true;
+  const asked: string[] = [];
   const src = new Map<object, string>(), of = new Map<object, string>();
   const gl = {
     LINK_STATUS: 3,
@@ -21,11 +22,11 @@ function fakeGl(log: string[], who: string) {
     attachShader: (p: object, s: object) => void of.set(p, src.get(s)!),
     linkProgram: (p: object) => void log.push(`${who}: link ${of.get(p)}`),
     getProgramParameter: (p: object, what: number) => {
-      if (what === 1) return ready;
+      if (what === 1) return asked.push(of.get(p)!), ready;
       log.push(`${who}: read ${of.get(p)}`);
       return true;
     },
-    getSyncParameter: () => 7,
+    getSyncParameter: () => (through ? 7 : 8),
     isContextLost: () => lost,
     createShader: () => {
       if (broken) throw new TypeError('no shader');
@@ -36,7 +37,7 @@ function fakeGl(log: string[], who: string) {
       ['bindVertexArray', 'bindBuffer', 'bufferData', 'enableVertexAttribArray', 'vertexAttribPointer', 'compileShader', 'validateProgram', 'bindAttribLocation', 'deleteShader', 'deleteProgram', 'deleteSync', 'deleteBuffer', 'deleteVertexArray', 'flush'].map((k) => [k, () => {}]),
     ),
   };
-  return { gl: gl as unknown as WebGL2RenderingContext, ready: () => void (ready = true), lose: () => void (lost = true), breakIt: () => void (broken = true) };
+  return { gl: gl as unknown as WebGL2RenderingContext, asked, busy: (on: boolean) => void (through = !on), ready: () => void (ready = true), lose: () => void (lost = true), breakIt: () => void (broken = true) };
 }
 
 describe('programs made ahead', () => {
@@ -72,7 +73,7 @@ describe('programs made ahead', () => {
     second[0].ready();
     await vi.advanceTimersByTimeAsync(60);
     expect((await p).name).toBe('glitter');
-    expect(log).toEqual(['second 1: link glitter', 'second 1: extension', 'second 1: read glitter', 'second 1: given up', 'own: link glitter', 'own: read glitter']);
+    expect(log).toEqual(['second 1: link glitter', 'second 1: extension', 'own: link glitter', 'second 1: given up', 'own: read glitter']);
   });
 
   it('what is asked for in one go shares one canvas; what comes meanwhile waits for the next', async () => {
@@ -118,7 +119,7 @@ describe('programs made ahead', () => {
     const all = [kit.programAsync('a', 'v', 'a'), kit.programAsync('b', 'v', 'b')];
     await vi.advanceTimersByTimeAsync(60);
     expect((await Promise.all(all)).map((p) => p.name)).toEqual(['a', 'b']);
-    expect(log).toEqual(['second 1: given up', 'own: link a', 'own: link b', 'own: read a', 'own: read b']);
+    expect(log).toEqual(['own: link a', 'own: link b', 'second 1: given up', 'own: read a', 'own: read b']);
     const c = kit.programAsync('c', 'v', 'c');
     await vi.advanceTimersByTimeAsync(20);
     second[1].ready();
@@ -161,6 +162,122 @@ describe('programs made ahead', () => {
     await vi.advanceTimersByTimeAsync(60);
     await said;
     expect(kit.pendingCount).toBe(0);
+  });
+
+  it('during a drag nothing is asked, finished or closed; when the hand is still it goes on', async () => {
+    const { kit, log, second } = await started();
+    let hand: Hand = 0;
+    kit.hand = () => hand;
+    const p = kit.programAsync('glitter', 'v', 'glitter');
+    await vi.advanceTimersByTimeAsync(40);
+    hand = 2;
+    second[0].ready();
+    const n = second[0].asked.length;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(second[0].asked).toHaveLength(n);
+    hand = 0;
+    await vi.advanceTimersByTimeAsync(17);
+    hand = 2;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(log).toEqual(['second 1: link glitter', 'second 1: extension']);
+    hand = 0;
+    await vi.advanceTimersByTimeAsync(120);
+    expect((await p).name).toBe('glitter');
+    expect(log).toContain('second 1: given up');
+  });
+
+  it('what nobody waits for gives way to a click or a key too; what somebody waits for does not', async () => {
+    const { kit, second } = await started();
+    let hand: Hand = 1;
+    kit.hand = () => hand;
+    void kit.programAsync('later', 'v', 'later', true);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(second).toHaveLength(0);
+    hand = 0;
+    await vi.advanceTimersByTimeAsync(100);
+    hand = 1;
+    const n = second[0].asked.length;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(second[0].asked).toHaveLength(n);
+    // (now a draw wants it)
+    const p = kit.programAsync('later', 'v', 'later');
+    second[0].ready();
+    await vi.advanceTimersByTimeAsync(80);
+    expect((await p).name).toBe('later');
+  });
+
+  it('a program that is wanted hurries the one made before it, which nobody waits for', async () => {
+    const { kit, log, second } = await started();
+    let hand: Hand = 0;
+    kit.hand = () => hand;
+    void kit.programAsync('later', 'v', 'later', true);
+    await vi.advanceTimersByTimeAsync(40);
+    hand = 1;
+    const p = kit.programAsync('now', 'v', 'now');
+    second[0].ready();
+    await vi.advanceTimersByTimeAsync(120);
+    expect(log).toContain('second 2: link now');
+    second[1].ready();
+    await vi.advanceTimersByTimeAsync(80);
+    expect((await p).name).toBe('now');
+  });
+
+  it('what nobody waits for is asked about ever more rarely, what somebody waits for at every turn', async () => {
+    const count = async (ahead: boolean) => {
+      const { kit, second } = await started();
+      void kit.programAsync('a', 'v', 'a', ahead);
+      await vi.advanceTimersByTimeAsync(16000);
+      return second[0].asked.length;
+    };
+    expect(await count(false)).toBeGreaterThan(900);
+    const rare = await count(true);
+    expect(rare).toBeLessThan(120);
+    expect(rare).toBeGreaterThan(30);
+  });
+
+  it('somebody who never rests for long gets it too: after 10 s any short pause will do', async () => {
+    const { kit, second } = await started();
+    let pressed = true;
+    kit.hand = (short) => (pressed || !short ? 2 : 0);
+    const seen = vi.fn();
+    void kit.programAsync('a', 'v', 'a').then(seen);
+    await vi.advanceTimersByTimeAsync(20);
+    second[0].ready();
+    await vi.advanceTimersByTimeAsync(12000);
+    expect(seen).not.toHaveBeenCalled();
+    pressed = false;
+    await vi.advanceTimersByTimeAsync(80);
+    pressed = true;
+    await vi.advanceTimersByTimeAsync(12000);
+    pressed = false;
+    await vi.advanceTimersByTimeAsync(80);
+    expect(seen).toHaveBeenCalled();
+  });
+
+  it('the second canvas asks nothing while the card is still being drawn', async () => {
+    const { kit, second, own } = await started();
+    void kit.programAsync('a', 'v', 'a');
+    await vi.advanceTimersByTimeAsync(40);
+    own.busy(true);
+    await vi.advanceTimersByTimeAsync(20);
+    const n = second[0].asked.length;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(second[0].asked).toHaveLength(n);
+    own.busy(false);
+    await vi.advanceTimersByTimeAsync(40);
+    expect(second[0].asked.length).toBeGreaterThan(n);
+  });
+
+  it('what nobody waits for is asked about only if the graphics process is at rest now, not a while ago', async () => {
+    const { kit, second } = await started();
+    void kit.programAsync('a', 'v', 'a', true);
+    await vi.advanceTimersByTimeAsync(4000);
+    const n = second[0].asked.length;
+    // (from here on it is busy a moment after every question; the answer from before the pause says nothing)
+    let calls = 0;
+    (second[0].gl as unknown as { getSyncParameter: () => number }).getSyncParameter = () => (calls++ === 0 ? 7 : 8);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(second[0].asked).toHaveLength(n);
   });
 
   it('no second canvas to be had: our own context makes it', async () => {

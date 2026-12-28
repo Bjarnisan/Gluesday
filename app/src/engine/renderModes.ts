@@ -107,7 +107,7 @@ export interface EngineRenderer {
   /** Is something that a picture did without still on its way (Renderer.lack)? Such a whole drawing waits for it: it would be drawn once more when it has come. */
   awaits?(): boolean;
   gc(keep: Set<string>): void;
-  prefetchCapturePrograms(): void;
+  prefetchCapturePrograms(ahead?: boolean): void;
   primeGlitter(): Promise<void>;
   lookAnimates?(input: RenderInput): boolean;
   /** The candle flame at this moment (candle/flame.ts); the next render shows it. */

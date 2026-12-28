@@ -12,6 +12,16 @@ const KEEP_PROGRAMS = !(TEST_SWITCHES && typeof location !== 'undefined' && /[?&
 const ASK_MS = 4;
 /** After this long the questions are asked even if the graphics process has not got through its work, ms. */
 const BUSY_MS = 20000;
+/** An answer older than this says nothing about now, ms. */
+const FRESH_MS = 50;
+/** A program nobody waits for is asked about after another 1/16 of the time it has taken so far, but at least this often, ms. */
+const AHEAD_ASK_MS = 500;
+
+/** Put off for so long, a question comes in the next short pause already: somebody who never rests gets the programs too, ms. */
+export const PUT_OFF_MS = 10000;
+
+/** What the hand is doing: nothing (0), something small lately, a move, a click or a key (1), a drag or typing, or the 0.5 s after it (2). */
+export type Hand = 0 | 1 | 2;
 
 /** The texture unit left active between bindings, for uploads. WebGL2 has at least 32, a fragment shader reads at most 16 here. */
 export const SPARE_UNIT = 31;
@@ -24,6 +34,12 @@ interface PendingProgram {
   made: { program: WebGLProgram; shaders: [WebGLShader, WebGLShader] } | null;
   /** Compiled, and handed to the graphics process to be made ready (poll()). */
   readying?: boolean;
+  /** Nobody waits for it yet (programAsync). */
+  ahead: boolean;
+  since: number;
+  askAt: number;
+  /** Since when it is put off because of the hand (0: it is not). */
+  heldAt: number;
   promise: Promise<Program>;
   resolve: (p: Program) => void;
   reject: (e: Error) => void;
@@ -35,10 +51,17 @@ export class GLKit {
   private pending = new Map<string, PendingProgram>();
   private pollTimer = 0;
   /** Reached once the graphics process has done all it was asked before (askable()). */
-  private caughtUp: { sync: WebGLSync; since: number } | null = null;
+  private caughtUp: { sync: WebGLSync; since: number; again?: boolean } | null = null;
   private marking = false;
   private ahead: ProgramsAhead | null = null;
   private disposed = false;
+  /** The kit of the card, on the kit of the second canvas (programsAhead.ts). */
+  private card: GLKit | null = null;
+  /**
+   * Every question about a program makes the page wait until the graphics process has got to it: up to 0.3 s while the card is drawn.
+   * So during a drag none is asked, and what is made after the start comes when the hand is still (the Engine sets this).
+   */
+  hand: (shortPause?: boolean) => Hand = () => 0;
   private readonly quadBuffer: WebGLBuffer;
   readonly quadVao: WebGLVertexArrayObject;
   readonly floatLinear: boolean;
@@ -125,12 +148,19 @@ export class GLKit {
    * finished per poll tick so the page stays responsive between programs. On a disposed kit, and for
    * programs still compiling when it is disposed, the promise never settles: whoever asked was disposed
    * with it, so nothing is logged and no continuation runs against freed objects.
+   * `ahead`: nobody waits for it yet, so it gives way to everything else. A later call without it takes that back.
    */
-  programAsync(name: string, vs: string, fs: string): Promise<Program> {
+  programAsync(name: string, vs: string, fs: string, ahead = false): Promise<Program> {
     const ready = this.programs.get(name);
     if (ready && ready.vs === vs && ready.fs === fs) return Promise.resolve(ready);
     const pend = this.pending.get(name);
-    if (pend && pend.vs === vs && pend.fs === fs) return pend.promise;
+    if (pend && pend.vs === vs && pend.fs === fs) {
+      if (pend.ahead && !ahead) {
+        pend.ahead = false;
+        this.ahead?.want(name, vs, fs);
+      }
+      return pend.promise;
+    }
     if (pend) this.dropPending(pend);
     if (this.disposed) return new Promise<Program>(() => {});
     let resolve!: (p: Program) => void;
@@ -141,11 +171,16 @@ export class GLKit {
     });
     // nobody may be listening (program() can finish it synchronously): avoid unhandled rejections
     promise.catch(() => {});
-    const p: PendingProgram = { name, vs, fs, made: null, promise, resolve, reject };
+    const p: PendingProgram = { name, vs, fs, made: null, ahead, since: performance.now(), askAt: 0, heldAt: 0, promise, resolve, reject };
     this.pending.set(name, p);
     if (KEEP_PROGRAMS && this.parallelCompile) {
-      this.ahead ??= new ProgramsAhead((gl) => new GLKit(gl));
-      void this.ahead.make(name, vs, fs).then(() => {
+      this.ahead ??= new ProgramsAhead((gl) => {
+        const kit = new GLKit(gl);
+        kit.card = this;
+        kit.hand = (pause) => this.hand(pause);
+        return kit;
+      }, undefined, (pause) => this.hand(pause), (surely) => this.askable(surely));
+      void this.ahead.make(name, vs, fs, ahead).then(() => {
         if (this.pending.get(name) !== p || p.made) return;
         try {
           this.link(p);
@@ -204,18 +239,30 @@ export class GLKit {
       }
       return;
     }
-    if (KEEP_PROGRAMS && !this.askable()) return this.schedulePoll();
+    const now = performance.now();
+    const due = [...this.pending.values()].filter((p) => {
+      if (!p.made || (p.ahead && now < p.askAt)) return false;
+      const hand = this.hand(!!p.heldAt && now - p.heldAt > PUT_OFF_MS);
+      if (hand === 0 || (hand === 1 && !p.ahead)) return true;
+      p.heldAt ||= now;
+      return false;
+    });
+    if (!due.length) return this.schedulePoll();
+    // (a question from the second canvas waits behind the card's drawing just as well)
+    const surely = due.every((p) => p.ahead);
+    if (KEEP_PROGRAMS && !((!this.card || this.card.askable(surely)) && this.askable(surely))) return this.schedulePoll();
     const ext = this.parallel();
     if (ext) {
       const end = performance.now() + ASK_MS;
       let readied = false;
-      for (const p of [...this.pending.values()]) {
+      for (const p of due) {
         if (!p.made) continue;
         const compiled = p.readying || gl.getProgramParameter(p.made.program, ext.COMPLETION_STATUS_KHR);
         // (one that is awaited alone gains nothing by another turn, it came 0.06 s later for it)
-        if (compiled && (p.readying || this.pending.size === 1)) this.tryFinish(p);
+        if (compiled && (p.readying || (this.pending.size === 1 && !this.ahead && !this.card))) this.tryFinish(p);
         else {
-          if (compiled) {
+          if (!compiled) p.askAt = now + Math.min(AHEAD_ASK_MS, (now - p.since) / 16);
+          else {
             // whether it is linked is only known once the driver has it ready, up to 45 ms for a large one, and the page would stand
             // still for the answer. This asks for the same without one; the next poll that may ask then has it at once
             gl.validateProgram(p.made.program);
@@ -229,21 +276,27 @@ export class GLKit {
       }
       if (KEEP_PROGRAMS && readied) this.mark();
     } else {
-      const first = [...this.pending.values()].find((p) => p.made);
-      if (first) this.tryFinish(first);
+      this.tryFinish(due[0]);
     }
     this.schedulePoll();
   }
 
   /**
    * True when the graphics process has got through everything asked of it so far. A question about a program waits behind all of
-   * that, and the page with it: seconds, right after the start's programs were handed over.
+   * that, and the page with it: seconds, right after the start's programs were handed over. `surely`: at rest now, not only a while
+   * ago; that takes one turn more, so it is for what nobody waits for.
    */
-  private askable(): boolean {
+  private askable(surely = false): boolean {
     const gl = this.gl;
-    const at = this.caughtUp;
-    if (at && gl.getSyncParameter(at.sync, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() - at.since < BUSY_MS) return false;
+    if (gl.isContextLost()) return true;
+    const at = this.caughtUp, age = at ? performance.now() - at.since : 0;
+    if (at && gl.getSyncParameter(at.sync, gl.SYNC_STATUS) !== gl.SIGNALED && age < BUSY_MS) return false;
     this.mark();
+    // (once: a slow page has no fresh answers)
+    if (at && surely && age > FRESH_MS && !at.again && this.caughtUp) {
+      this.caughtUp.again = true;
+      return false;
+    }
     return true;
   }
 
@@ -277,7 +330,8 @@ export class GLKit {
     }
     this.pending.delete(p.name);
     const { program, shaders: [v, f] } = p.made!;
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    // (in the second canvas nobody needs the answer: what is wrong with a program our own context says)
+    if (!(this.card && p.readying) && !gl.getProgramParameter(program, gl.LINK_STATUS)) {
       // (validateProgram wrote over what the linking said)
       if (p.readying) gl.linkProgram(program);
       let msg = `link ${p.name}: ${gl.getProgramInfoLog(program)}`;

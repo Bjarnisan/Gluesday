@@ -1,15 +1,10 @@
 /**
- * One line in the log per start: how long the largest drawing program took, and whether the browser had kept it from an earlier
- * start (glkit.ts, parallel()). From those lines we learn on every computer whether the keeping works there.
+ * One line in the log per start: when each drawing program was ready. It does not say whether the browser had kept them from an earlier
+ * start: a kept one comes late too when the graphics process is busy. (It once said so, from the time alone, and was wrong about it.)
+ * tests/perf/programs.mjs sees it in the browser's own trace.
  */
-
-/** Made anew the large program takes seconds (7 to 12 s on the fast computer); kept it is there in about 0.1 s. */
-const KEPT_UNDER_MS = 1000;
-
-export function keptLine(times: Readonly<Record<string, number>> | undefined): string | null {
-  let name = '';
-  for (const n in times) if (n.startsWith('render-') && (!name || times[n] > times[name])) name = n;
-  if (!name) return null;
-  const ms = Math.round(times![name]);
-  return `The slowest drawing program (${name}) was ready after ${ms} ms: ${ms < KEPT_UNDER_MS ? 'kept from an earlier start' : 'made at this start'}`;
+export function programsLine(times: Readonly<Record<string, number>> | undefined): string | null {
+  const all = Object.entries(times ?? {}).filter(([n]) => n.startsWith('render-')).sort((a, b) => b[1] - a[1]);
+  if (!all.length) return null;
+  return `Drawing programs ready, ms after the start (kept by the browser or made now: not known): ${all.map(([n, ms]) => `${n.slice(7)} ${Math.round(ms)}`).join(', ')}${times!.glue === undefined ? '' : `; glue and tape ${Math.round(times!.glue)}`}`;
 }
