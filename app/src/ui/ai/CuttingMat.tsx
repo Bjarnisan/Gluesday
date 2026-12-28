@@ -60,6 +60,7 @@ import { MatBackdrop } from './mat/MatBackdrop';
 import { KeptPieces } from './mat/KeptPieces';
 import { computeCutPreview, type CutPreview } from './mat/cutPreview';
 import { planPlacement } from './mat/placement';
+import { idAhead, pieceAhead } from './mat/ahead';
 import { commitCutout, commitItems, effectiveLook, matLookFrom, mergeOverrides, styleImageLook, type MatLook } from './mat/place';
 import { useAiStatus } from './useAiStatus';
 import { filesFromDataTransfer, importImages, pickImageFiles, pictureAssets, picturesFromClipboard, useThumb } from './sources';
@@ -358,6 +359,8 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
   const placement = useMemo(() => (doc ? planPlacement(project, doc, bbox, mat.marginMm, editLayer) : null), [doc, bbox, mat.marginMm, project, editLayer]);
   const [preview, setPreview] = useState<CutPreview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  // nothing selected: the button lays down the whole photo, and that piece can be made already
+  useEffect(() => (doc && !bbox && !editLayer && !doc.items.length ? pieceAhead({ doc, mat, seed }) : undefined), [doc, bbox, editLayer, mat, seed]);
   debugHandles.preview = preview;
   useEffect(() => {
     if (!doc || !placement || !showPreview) return;
@@ -821,7 +824,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
         st.setUi({ status: `Cut out ${ids.length} pieces — they are all selected: drag them into place together, or one by one.` });
         return;
       }
-      const id = await commitCutout({ doc, layerId: editLayer?.id ?? null, mat, seed });
+      const id = await commitCutout({ doc, layerId: editLayer?.id ?? null, mat, seed, newId: idAhead(doc) });
       st.closeDialog();
       st.select([id]);
       st.setUi({ status: editLayer ? 'Cut-out updated.' : `Cut out “${doc.name.replace(/\.[a-z0-9]{2,5}$/i, '')}” — drag it into place on the card.` });

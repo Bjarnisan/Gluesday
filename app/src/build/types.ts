@@ -12,6 +12,7 @@
  * centre, in build px. Physical sizes convert with pxPerMm (canvas px per mm) directly,
  * because a 2 mm margin is 2 mm on the card no matter how large the photo was printed.
  */
+import type { PackedMap } from '../render/shadowMap';
 import type { ID, Layer, PaperType, PieceLook, Project, ProjectStyle, RGB, Vec2 } from '../model/types';
 
 /** Single channel 8-bit raster (0..255). */
@@ -145,6 +146,8 @@ export interface BuiltPiece {
    *  A = lift 0..1 (how far this part of the paper is lifted off the surface: unglued corners, curl)
    */
   fields: Float32Array;
+  /** The map its cast shadow is made with, from the worker that made the piece. Good only while `of` is still its `fields`; without it the renderer makes its own. */
+  shade?: PackedMap & { of: Float32Array };
   /**
    * RGBA8 glue map or null (same size as the rect):
    *  R = adhesive under the piece, G = visible glue on the surface below (smear/overspray),

@@ -1,0 +1,105 @@
+/**
+ * What the properties on the right are about. Making them for another piece takes many times as long as drawing the outline round it,
+ * so a pick shows its outline first, and the properties follow one frame later.
+ *
+ * Until then they still show the piece before, whole and as it was. Nobody can work on that one by mistake: as soon as the pointer, a
+ * key or the focus gets there, they catch up first (`onEvent`). A piece that is no longer on the card is never waited with.
+ */
+import { useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
+import type { ID, Project } from '../../model/types';
+import { useStore } from '../../state/store';
+import { afterPaint } from '../../util/afterPaint';
+import { useToolPrefs } from './toolPrefs';
+
+export interface PanelView {
+  project: Project;
+  selection: ID[];
+}
+
+const latest = (): PanelView => {
+  const { project, selection } = useStore.getState();
+  return { project, selection };
+};
+let view = latest();
+/** Calls off the wait, while the panel is behind. */
+let wait: (() => void) | null = null;
+const listeners = new Set<() => void>();
+
+const tellAll = (): void => listeners.forEach((tell) => tell());
+function show(): void {
+  view = latest();
+  tellAll();
+}
+
+/** Shows what is picked now, if the panel is behind. */
+export function catchUpPanel(): void {
+  if (!wait) return;
+  wait();
+  wait = null;
+  listen(false);
+  show();
+}
+
+useStore.subscribe((s) => {
+  if (s.project === view.project && s.selection === view.selection) return catchUpPanel(); // (picked back before the panel had followed)
+  if (s.selection === view.selection && !wait) return show();
+  if (!listeners.size || view.selection.some((id) => !s.project.layers.some((l) => l.id === id))) return wait ? catchUpPanel() : show();
+  if (wait) return;
+  listen(true);
+  wait = afterPaint(catchUpPanel);
+});
+// the text box is asked for by a number that goes up: the panel that hears it must be that of the piece picked
+useToolPrefs.subscribe((s, was) => {
+  if (s.focusTextReq !== was.focusTextReq) catchUpPanel();
+});
+
+const warmed = new Set<string>();
+/**
+ * Makes the properties of one kind of piece once and takes them away again in the same task (nothing is painted between), so that the
+ * first click on such a piece does not wait for everything that is only slow the first time. Only while nothing is picked. False: there
+ * is nothing left to make ready.
+ */
+export function warmPanel(): boolean {
+  const { project, selection } = useStore.getState();
+  const next = [...project.layers].reverse().find((l) => (l.kind === 'image' || l.kind === 'shape' || l.kind === 'text') && !warmed.has(l.kind));
+  if (!next || selection.length || wait || !listeners.size) return false;
+  warmed.add(next.kind);
+  view = { project, selection: [next.id] };
+  flushSync(tellAll);
+  flushSync(show);
+  return true;
+}
+
+// (not pointerover: the browser sends one by itself when something closes under a hand that lies still)
+const EVENTS = ['pointermove', 'pointerdown', 'mousedown', 'keydown', 'focusin', 'wheel'] as const;
+
+function listen(on: boolean): void {
+  if (typeof window === 'undefined') return;
+  for (const type of EVENTS) {
+    if (on) window.addEventListener(type, onEvent, true);
+    else window.removeEventListener(type, onEvent, true);
+  }
+}
+
+function onEvent(e: Event): void {
+  const at = e.target as Element | null;
+  // (Tab from anywhere: it may lead into the panel)
+  const tab = e.type === 'keydown' && (e as KeyboardEvent).key === 'Tab';
+  if (!tab && !at?.closest?.('.rp-props')) return;
+  flushSync(catchUpPanel);
+  if (at?.isConnected) return;
+  // what it was meant for went with the piece before: nothing may happen to that one. A key goes where the keyboard is now
+  e.stopImmediatePropagation();
+  if (e.type !== 'keydown') return;
+  if (!(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', e as KeyboardEvent))) e.preventDefault();
+}
+
+/** Tells when the properties are to be made anew (and with that they are shown somewhere). */
+export function onPanelView(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+export const panelView = (): PanelView => view;
+
+export const usePanelView = (): PanelView => useSyncExternalStore(onPanelView, panelView, panelView);

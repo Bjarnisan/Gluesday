@@ -37,7 +37,7 @@ import numpy as np
 import torch
 from PIL import Image
 
-from . import hub
+from . import hub, npu_words
 from .config import MODELS, MODELS_DIR
 from .offload import Shadow
 from .vram import Managed, build_lock, cuda_ok, manager
@@ -592,6 +592,54 @@ def mask_stats(mask: np.ndarray, thr: int = 128) -> dict:
             "touches_edge": x0 < edge or y0 < edge or x1 > W - edge or y1 > H - edge}
 
 
+def _cut_out(images: list[dict]) -> None:
+    from .matting import matte
+
+    for it in images:
+        mask, _ = matte(it["pil"])
+        it["mask"] = mask
+        it.update(mask_stats(mask))
+
+
+def _generate_npu(prompt: str, width: int, height: int, seed: int | None, count: int, cutout: bool,
+                  subject: str | None, style: str | None, extra: str | None) -> dict:
+    """Without a CUDA GPU, when switched on for this computer: the small model on the NPU (ai/npu_words.py), 512 px square,
+    cut to the asked shape."""
+    count = max(1, min(6, int(count or 1)))
+    if seed is None or seed < 0:
+        seed = random.randint(0, 2**31 - 2)
+    full_prompt = build_prompt(prompt, cutout, False, subject, style, extra)
+    w, h = int(width or 1024), int(height or 1024)
+    t0 = time.time()
+    images, timings = [], []
+    with turn():
+        t_wait = time.time() - t0
+        for i in range(count):
+            t1 = time.time()
+            s = (seed + i) % (2**31 - 1)
+            images.append({"pil": npu_words.fit(npu_words.npu.picture(full_prompt, s), w, h), "seed": s})
+            timings.append(round(time.time() - t1, 3))
+    gen_s = time.time() - t0
+    if cutout:
+        _cut_out(images)
+    W, H = images[0]["pil"].size
+    return {
+        "images": images,
+        "quality": "npu",
+        "model": npu_words.TITLE,
+        "small": npu_words.SMALL,
+        "prompt_used": full_prompt,
+        "width": W,
+        "height": H,
+        "steps": 20,
+        "negative_used": None,
+        "seconds": round(time.time() - t0, 3),
+        "generate_seconds": round(gen_s, 3),
+        "queue_seconds": round(t_wait, 3),
+        "per_image_seconds": timings,
+    }
+
+
 def generate(prompt: str, width: int = 1024, height: int = 1024, steps: int | None = None, seed: int | None = None,
              quality_mode: str = "fast", count: int = 1, cutout: bool = False, negative: str | None = None,
              subject: str | None = None, style: str | None = None, extra: str | None = None,
@@ -609,6 +657,8 @@ def generate(prompt: str, width: int = 1024, height: int = 1024, steps: int | No
         if available(alt):
             log.warning("%s generator unavailable, using %s", q, alt)
             q = alt
+        elif npu_words.available():
+            return _generate_npu(prompt, width, height, seed, count, cutout, subject, style, extra)
         else:
             raise hub.Unavailable("no image generator available (needs a CUDA GPU and the downloaded models: "
                                   "backend\\.venv\\Scripts\\python.exe backend\\download_models.py)")
@@ -639,12 +689,7 @@ def generate(prompt: str, width: int = 1024, height: int = 1024, steps: int | No
             free_cache()
     gen_s = time.time() - t0
     if cutout:
-        from .matting import matte
-
-        for it in images:
-            mask, _ = matte(it["pil"])
-            it["mask"] = mask
-            it.update(mask_stats(mask))
+        _cut_out(images)
     return {
         "images": images,
         "quality": q,

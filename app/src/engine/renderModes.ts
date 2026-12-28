@@ -14,6 +14,7 @@
  * `availability()` and `create(host)` (RenderModeModule). An id is registered once; a later registration replaces it.
  * This file must stay free of imports with side effects or weight (it is loaded in standard mode).
  */
+import type { BuiltLayer } from '../build/types';
 import type { GLKit } from '../render/glkit';
 import type { LightInfo, RenderInput, RenderLayer } from '../render/contracts';
 import type { Scene3D } from '../three/scene3d/types';
@@ -107,6 +108,8 @@ export interface EngineRenderer {
   /** Is something that a picture did without still on its way (Renderer.lack)? Such a whole drawing waits for it: it would be drawn once more when it has come. */
   awaits?(): boolean;
   gc(keep: Set<string>): void;
+  /** Uploads the pieces of a layer that is not on the card yet, in steps (Engine.readyAhead). Absent: they upload when they are drawn. */
+  piecesAhead?(built: BuiltLayer, pxPerMm: number): Generator<void, void>;
   prefetchCapturePrograms(ahead?: boolean): void;
   primeGlitter(): Promise<void>;
   lookAnimates?(input: RenderInput): boolean;

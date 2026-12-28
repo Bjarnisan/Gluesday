@@ -4,13 +4,15 @@
  * Runs exactly the same cutPiece / rasterizePiece code as the main-thread fallback. Messages are
  * handled strictly in order (pictures decode asynchronously before the jobs that use them).
  */
-import type { CutResult, FillSpec, PieceSource } from '../types';
+import type { BuiltPiece, CutResult, FillSpec, PieceSource } from '../types';
 import { cutPiece } from '../../cut';
 import { drawFillBase, pieceRect, rasterizeFields, rasterizeFinish, rasterizePiece, type RasterStage } from '../rasterize';
 import { getPaperType } from '../../model/papers';
 import { DeferredMask, resampleMask, type MaskBytes } from '../maskResample';
 import { buildSprite } from '../../craftbox/sprites';
-import { packRings, pieceToWire, pieceTransfer, translateRings, unpackRings, wireToPiece, type FromWorker, type ToWorker, type WireSource } from './protocol';
+import { packRings, pieceToWire, pieceTransfer, translateRings, unpackRings, wireToPiece, type FromWorker, type LastAsk, type ToWorker, type WireLast, type WireSource } from './protocol';
+import { wornParts } from '../cornerPiece';
+import { packMap, shadowSize } from '../../render/shadowMap';
 import { keptPieces } from '../keptPiece';
 
 /** Cuts kept between the 'cut' and 'raster' phases (oldest dropped beyond this). */
@@ -24,6 +26,19 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
   const masks = new Map<number, MaskBytes>();
   const held = new Map<number, { src: PieceSource; cut: CutResult; pxPerMm: number; stage?: RasterStage }>();
   const now = () => performance.now();
+
+  /** The finished piece, with its last steps where they are asked for. */
+  function reply(id: number, p: BuiltPiece, ask: LastAsk | undefined, t0: number): void {
+    const piece = pieceToWire(p), transfer = pieceTransfer(piece);
+    let last: WireLast | undefined;
+    if (ask) {
+      const worn = ask.worn > 0 ? wornParts(p, { pxPerMm: ask.pxPerMm, chance: ask.worn }) : null;
+      const shade = packMap((worn ?? p).fields, p.width, p.height, ...shadowSize(p.paper, ask.shade.pxPerMm, ask.shade.buildScale));
+      last = { shade, worn: worn && { fields: worn.fields, worn: worn.worn, albedo: worn.albedo, soft: worn.soft, version: worn.version, rings: worn.rings === p.rings ? null : packRings(worn.rings) } };
+      for (const a of [shade.runs, shade.lift, ...(worn ? [worn.fields, worn.worn, worn.albedo.data, worn.soft.data] : [])]) if (a) transfer.push(a.buffer as ArrayBuffer);
+    }
+    post({ type: 'piece', id, piece, ...(last ? { last } : {}), ms: now() - t0 }, transfer);
+  }
 
   async function toSource(w: WireSource): Promise<PieceSource> {
     let fill: FillSpec;
@@ -112,8 +127,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
           post({ type: 'piece', id: m.id, piece: null, ms: now() - t0 });
           return;
         }
-        const piece = pieceToWire(rasterizePiece(src, cut, m.pxPerMm, m.selfGroup ? { groupRings: [translateRings(cut.rings, 0, 0)] } : {}));
-        post({ type: 'piece', id: m.id, piece, ms: now() - t0 }, pieceTransfer(piece));
+        reply(m.id, rasterizePiece(src, cut, m.pxPerMm, m.selfGroup ? { groupRings: [translateRings(cut.rings, 0, 0)] } : {}), m.last, t0);
         return;
       }
       case 'cut': {
@@ -142,8 +156,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
         if (!h) throw new Error(`piece worker: no cut kept for job ${m.cutId}`);
         held.delete(m.cutId);
         const groupRings = m.group?.map((g) => translateRings(unpackRings(g.rings), g.dx, g.dy));
-        const piece = pieceToWire(h.stage ? rasterizeFinish(h.stage, m.albedoBase) : rasterizePiece(h.src, h.cut, h.pxPerMm, { albedoBase: m.albedoBase, groupRings }));
-        post({ type: 'piece', id: m.id, piece, ms: now() - t0 }, pieceTransfer(piece));
+        reply(m.id, h.stage ? rasterizeFinish(h.stage, m.albedoBase) : rasterizePiece(h.src, h.cut, h.pxPerMm, { albedoBase: m.albedoBase, groupRings }), m.last, t0);
         return;
       }
       case 'pre': {

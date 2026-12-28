@@ -16,8 +16,9 @@ import { cutPiece } from '../cut';
 import { drawFillBase, rasterizePiece, type PieceRect } from './rasterize';
 import { getPaperType } from '../model/papers';
 import { JobCancelledError, WorkerUnavailableError, imageBlobOf, type JobReply, type JobTicket, type PieceWorkerPool, type PoolResource, type WorkerSlot } from './worker/pool';
-import { groupRingsFor, wireToPiece, type PackedRings, type ToWorker, type WireFill, type WireSource } from './worker/protocol';
+import { groupRingsFor, takeLast, wireToPiece, type LastAsk, type PackedRings, type ToWorker, type WireFill, type WireSource } from './worker/protocol';
 import { DeferredMask, type MaskBytes } from './maskResample';
+import type { WornParts } from './cornerPiece';
 import { yieldToMain } from '../util/stepRunner';
 
 export class BuildCancelledError extends Error {
@@ -37,6 +38,8 @@ export interface BuildPiecesOptions {
   pool?: PieceWorkerPool | null;
   /** Pool priority (previews run first). */
   priority?: number;
+  /** The last steps, which the workers can do with the piece; `corners` gets what they made for each (nothing on the main thread). */
+  last?: LastAsk & { corners: Map<BuiltPiece, WornParts | null> };
 }
 
 export interface BuildPiecesStats {
@@ -220,6 +223,15 @@ async function buildPiecesInWorkers(pool: PieceWorkerPool, sources: PieceSource[
   const wires = sources.map((s) => toWire(s, pool));
   const paperOf = (s: PieceSource) => getPaperType(s.look.paper.type);
 
+  const last: LastAsk | undefined = o.last && { worn: o.last.worn, pxPerMm: o.last.pxPerMm, shade: o.last.shade };
+  const made = (reply: JobReply['reply'], src: PieceSource): BuiltPiece | null => {
+    if (reply.type !== 'piece') throw new Error('piece worker: unexpected reply');
+    if (!reply.piece) return null;
+    const p = wireToPiece(reply.piece, src, paperOf(src));
+    if (reply.last) o.last?.corners.set(p, takeLast(p, reply.last));
+    return p;
+  };
+
   /** Phase 1 of a two-phase piece; null when nothing is left after the cut. goOn: 'pre' will follow. */
   const cutJob = async (i: number, goOn = false): Promise<KeptCut | null> => {
     const { wire, needs } = wires[i];
@@ -245,15 +257,16 @@ async function buildPiecesInWorkers(pool: PieceWorkerPool, sources: PieceSource[
     if (src.fill.kind === 'printed') albedoBase = drawFillBase(src, paperOf(src), k.rect.w, k.rect.h, k.rect.ox, k.rect.oy);
     checkAbort(o.signal);
     if (aborted) throw new BuildCancelledError();
-    const t = pool.submit((id) => ({ type: 'raster', id, cutId: k.cutId, albedoBase, group }), {
+    const t = pool.submit((id) => ({ type: 'raster', id, cutId: k.cutId, albedoBase, group, last }), {
       pin: k.slot,
       transfer: albedoBase ? [albedoBase.buffer as ArrayBuffer] : [],
       priority: prio + 1,
     });
     kept.delete(k);
     const r = await run(t);
-    if (r.reply.type !== 'piece' || !r.reply.piece) throw new Error('piece worker: unexpected reply');
-    return wireToPiece(r.reply.piece, src, paperOf(src));
+    const p = made(r.reply, src);
+    if (!p) throw new Error('piece worker: unexpected reply');
+    return p;
   };
 
   /**
@@ -276,10 +289,8 @@ async function buildPiecesInWorkers(pool: PieceWorkerPool, sources: PieceSource[
   /** One-shot cut + rasterize. */
   const buildJob = async (i: number): Promise<BuiltPiece | null> => {
     const { wire, needs } = wires[i];
-    const t = pool.submit((id) => ({ type: 'build', id, src: wire, pxPerMm: o.pxPerMm, selfGroup: false }), { needs, priority: prio });
-    const r = await run(t);
-    if (r.reply.type !== 'piece') throw new Error('piece worker: unexpected reply');
-    return r.reply.piece ? wireToPiece(r.reply.piece, sources[i], paperOf(sources[i])) : null;
+    const t = pool.submit((id) => ({ type: 'build', id, src: wire, pxPerMm: o.pxPerMm, selfGroup: false, last }), { needs, priority: prio });
+    return made((await run(t)).reply, sources[i]);
   };
 
   try {

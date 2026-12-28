@@ -90,7 +90,13 @@ const INSTALL = (MODE) => {
   const p0 = r.patches;
   if (p0) r.patches = function () { return (pat = p0.apply(this, arguments)); };
   const s0 = r.patchScene;
-  if (s0) r.patchScene = function () { called = true; return (res = s0.apply(this, arguments)); };
+  // (of what makes the changed place too large to be drawn apart: which layers, and what share of the picture each takes)
+  const tooBig = (reg, was, now, boxes) => {
+    const kx = reg.w / (reg.cx1 - reg.cx0), part = (q) => Math.max(0, Math.min(reg.w, (q[2] - reg.cx0) * kx) - Math.max(0, (q[0] - reg.cx0) * kx)) * Math.max(0, Math.min(reg.h, (q[3] - reg.cy0) * kx) - Math.max(0, (q[1] - reg.cy0) * kx)) / (reg.w * reg.h);
+    const same = (p, q) => p.every((v, i) => v === q[i]), who = (q) => { for (const h of [now, was]) { const i = h.boxes.findIndex((b) => same(b, q)); if (i >= 0) { const l = h.layers[i].layer; return [l.kind, l.craft ?? l.glue ?? l.shape?.type ?? ''].join(' ').trim(); } } return 'a mark or a strip'; };
+    return (was.at.tileX !== reg.tileX || was.at.tileY !== reg.tileY ? 'view moved; ' : '') + boxes.map((q) => `${who(q)} ${Math.round(20 * part(q)) * 5} %`).join(' + ');
+  };
+  if (s0) r.patchScene = function (input, reg, f, was, now, boxes) { called = true; res = s0.apply(this, arguments); if (I.on && !res) { const d = tooBig(reg, was, now, boxes); I.tooBig[d] = (I.tooBig[d] || 0) + 1; } return res; };
   const o0 = r.sceneOnScreen;
   if (o0) r.sceneOnScreen = function (input, reg, f) {
     const was = f.held;
@@ -128,7 +134,7 @@ const INSTALL = (MODE) => {
   try {
     new PerformanceObserver((l) => { for (const x of l.getEntries()) if (I.on) I.loaf.push({ t: x.startTime, d: Math.round(x.duration), scripts: x.scripts.slice(0, 3).map((s) => `${s.sourceFunctionName || s.invoker} ${(s.sourceURL || '').split('/').pop()}:${s.sourceCharPosition} ${Math.round(s.duration)} ms`) }); }).observe({ type: 'long-animation-frame' });
   } catch { /* (not in every browser) */ }
-  I.start = () => { Object.assign(I, { frames: [], raf: [], loaf: [], lacks: [], baseDiff: {}, outside: {}, on: true }); return performance.now(); };
+  I.start = () => { Object.assign(I, { frames: [], raf: [], loaf: [], lacks: [], baseDiff: {}, tooBig: {}, outside: {}, on: true }); return performance.now(); };
   I.stop = () => { I.on = false; return performance.now(); };
   I.busy = () => { const s = e.getStatus(); return !!(s.warming || s.building > 0 || s.finishing || window.__store.getState().ui.busy); };
   /** Until the engine is not busy and has drawn nothing for `quiet` ms. */
@@ -162,7 +168,7 @@ const INSTALL = (MODE) => {
       ...(release ? { afterReleaseMs: done(release) } : { doneMs: done(a) }),
       engineFrames: F.length, framesWhileActing: inWin.length, whole: sum('whole'), patch: sum('patch'),
       shareOfCanvas: F.length ? +(sum('px') / (e.canvas.width * e.canvas.height * F.length)).toFixed(2) : null,
-      why, baseDiff: I.baseDiff, lacks,
+      why, baseDiff: I.baseDiff, tooBig: I.tooBig, lacks,
       ms: { engine: sum('ms'), scene: sum('scene'), capture: sum('capture'), present: sum('present'), glide: sum('glide'), bringIn: sum('bringIn'), upload: sum('upload'), wait: sum('wait') },
       ...(Object.keys(gpu).length ? { gpuMs: gpu } : {}),
       longFrames: I.loaf.filter((l) => l.t >= a - 50).sort((x, y) => y.d - x.d).slice(0, 3).map(({ d, scripts }) => ({ d, scripts })),

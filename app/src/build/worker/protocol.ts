@@ -20,6 +20,8 @@ import type { MaskCrop } from '../maskResample';
 import type { CraftSpec } from '../../craftbox/model';
 import type { Sprite } from '../../craftbox/sprites';
 import type { KeptOpts } from '../keptPiece';
+import type { WornParts } from '../cornerPiece';
+import type { PackedMap } from '../../render/shadowMap';
 
 export interface PackedRings {
   /** Vertex count of each ring. */
@@ -143,14 +145,14 @@ export type ToWorker =
   /** Drop a cached picture / mask (ids share one space). */
   | { type: 'forget'; id: number }
   /** Cut + rasterize. selfGroup: pass [own cut rings] as groupRings (single-piece tape-corners layers). */
-  | { type: 'build'; id: number; src: WireSource; pxPerMm: number; selfGroup: boolean }
+  | { type: 'build'; id: number; src: WireSource; pxPerMm: number; selfGroup: boolean; last?: LastAsk }
   /**
    * Phase 1: cut, keep the result under `id`, reply with the rings + texture rect. goOn: a 'pre' without a group will follow, so its work
    * begins at once: the page may be busy with a drawing when the reply comes (a photo came 0.2 s later for that, at opening a card).
    */
   | { type: 'cut'; id: number; src: WireSource; pxPerMm: number; goOn?: boolean }
   /** Phase 2 for the cut kept by job `cutId`. group[j] = rings of piece j with its offset into this piece's frame. */
-  | { type: 'raster'; id: number; cutId: number; albedoBase?: Uint8ClampedArray; group?: { rings: PackedRings; dx: number; dy: number }[] }
+  | { type: 'raster'; id: number; cutId: number; albedoBase?: Uint8ClampedArray; group?: { rings: PackedRings; dx: number; dy: number }[]; last?: LastAsk }
   /**
    * Phase 2a for the cut kept by job 'cutId': everything of the raster except the albedo + version (reply 'pre'). The later 'raster'
    * message (same worker) then only needs the picture drawn by a 'fill' job, so the drawing runs in another worker meanwhile.
@@ -167,13 +169,38 @@ export type ToWorker =
 
 export type FromWorker =
   | { type: 'ready' }
-  | { type: 'piece'; id: number; piece: WirePiece | null; ms: number }
+  | { type: 'piece'; id: number; piece: WirePiece | null; last?: WireLast; ms: number }
   | { type: 'cut'; id: number; rings: PackedRings | null; rect: PieceRect | null; ms: number }
   | { type: 'pre'; id: number; ms: number }
   | { type: 'fill'; id: number; albedo: Uint8ClampedArray; ms: number }
   | { type: 'craft'; id: number; sprite: Sprite; ms: number }
   | { type: 'kept'; id: number; pieces: WirePiece[]; ms: number }
   | { type: 'error'; id: number; message: string };
+
+/** The last steps of a piece, for the worker that makes it: asked only where nothing else is put on the piece in between (build/builder.ts). */
+export interface LastAsk {
+  /** Chance of a worn corner (0: none), with the build px per mm its sizes are in. */
+  worn: number;
+  pxPerMm: number;
+  /** For the map of its shadow (render/shadowMap.ts shadowSize). */
+  shade: { pxPerMm: number; buildScale: number };
+}
+
+export interface WireLast {
+  /** Of the piece as it will be drawn: with its worn corners. */
+  shade: PackedMap;
+  /** null: no corner of it is worn. rings null: the piece's own. */
+  worn: (Omit<WornParts, 'rings' | 'shade'> & { rings: PackedRings | null }) | null;
+}
+
+/** Main thread: the shadow map goes with the piece, or with its corners when it has worn ones; those are returned (the kept cut is without them). */
+export function takeLast(p: BuiltPiece, l: WireLast): WornParts | null {
+  if (!l.worn) {
+    p.shade = { ...l.shade, of: p.fields };
+    return null;
+  }
+  return { ...l.worn, rings: l.worn.rings ? unpackRings(l.worn.rings) : p.rings, shade: { ...l.shade, of: l.worn.fields } };
+}
 
 /** A built piece for a 'kept' job: the wire piece with what keptPieces reads of the rest (the paper by its id). */
 export interface KeptWire {
