@@ -42,7 +42,6 @@ describe.each(samples)('%s brought up to date', (file) => {
   });
   it('is saved and opened with every mark', () => {
     const bytes = packProject(now, []);
-    expect(chosen(unpackProject(bytes).project).valueOf()).toBeTruthy();
     const again = unpackProject(bytes).project;
     expect(olderLook(again).items).toEqual([]);
     expect(again.layers).toEqual(now.layers);

@@ -13,6 +13,7 @@
  *  - drag & drop or paste photos -> import + cutting mat
  */
 import { glueLaid, STITCH_MARKS } from '../../model/newMarks';
+import { VersionLine } from '../version/VersionLine';
 import { taskLevel } from '../../model/pieceDefaults';
 import { useEngineCanvas } from '../useGpuAgain';
 import { isSnipped, openSnowflake } from '../../snowflake/ops';
@@ -1407,6 +1408,7 @@ export function Viewport() {
       )}
       <PageStrip />
       <ViewControls />
+      <VersionLine />
       <BehindNote />
       <DeskBroom />
       <DeskPaper />

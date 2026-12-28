@@ -16,6 +16,7 @@
  * When the backend (FastAPI on :8765) is not running, saving falls back to a browser download.
  */
 import { cutOut } from '../crumple/record';
+import { keepOlderFile } from './updateCard';
 import type { AssetMeta, ID, Project } from '../model/types';
 import { forgetSaved, sameCard, useStore, withStepIds } from '../state/store';
 import { clearAssets, getAssetBlob, getAssetMeta, hasAsset, putAsset, registerAsset } from '../assets/assetStore';
@@ -397,6 +398,19 @@ async function addPicture(name: string, project: Project, size: number, still: (
   adding = null;
 }
 
+/** Where the older file of an updated card is read and kept (updateCard.ts). */
+const olderStore = {
+  // (a list that could not be read is an error, not "no saved cards": nothing may be written over then)
+  names: async (): Promise<string[]> => {
+    const list = await listBackendProjectsDetailed();
+    if (!list.available) throw new BackendUnavailableError();
+    if (list.error !== undefined) throw new Error(list.error);
+    return list.projects.map((p) => p.name);
+  },
+  read: (name: string): Promise<Uint8Array> => fetchSavedCardBytes(name, { timeoutMs: 30_000 }),
+  write: async (name: string, bytes: Uint8Array): Promise<void> => void (await backendFetch(projectUrl(name), { method: 'PUT', headers: { 'Content-Type': 'application/zip' }, body: bytes as Uint8Array<ArrayBuffer> })),
+};
+
 async function saveUnder(name: string): Promise<void> {
   const clean = sanitizeProjectName(name);
   if (!clean) throw new Error('Invalid project name');
@@ -413,12 +427,14 @@ async function saveUnder(name: string): Promise<void> {
       return;
     }
     try {
+      const olderKept = await keepOlderFile(clean, snapshot, olderStore);
       await backendFetch(projectUrl(clean), { method: 'PUT', headers: { 'Content-Type': 'application/zip' }, body: bytes as Uint8Array<ArrayBuffer> });
       finishSaved(saved, clean, still);
       if (still()) rememberCard('saved', clean, Date.now());
       log.info('io', `saved “${clean}” (${formatBytes(bytes.length)}${missing.length ? `, ${missing.length} missing picture(s) skipped` : ''})`);
       status(`Saved “${clean}” (${formatBytes(bytes.length)})`);
       toast(missing.length ? `Saved “${clean}” — ${missing.length} missing picture(s) skipped` : `Saved “${clean}”`, missing.length ? 'warn' : 'ok');
+      if (olderKept) toast(`The card as it looked before is kept as “${olderKept}”.`, 'ok', 9000);
       if (late) setTimeout(() => void addPicture(clean, snapshot, bytes.length, still), 0);
     } catch (e) {
       if (!(e instanceof BackendUnavailableError)) throw e;

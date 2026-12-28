@@ -49,6 +49,7 @@ export type DialogId =
   | 'popup'
   | 'take-photo' // the card on its table, ray traced through a lens (raytrace/photo)
   | 'open-project'
+  | 'update-card' // a card with an older look, before and after (ui/version)
   | 'about'
   | 'references'
   | 'drawing' // a photo of a drawing into paper pieces (src/drawing)
