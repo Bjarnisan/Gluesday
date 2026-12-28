@@ -1,51 +1,77 @@
-/** The desk's picture is moved with the view and painted anew only when it must be (NFR-191). */
+/** The desk's picture is moved with the view and made anew only when it is not enough (NFR-191). */
 import { describe, expect, it } from 'vitest';
 import type { DeskScene, DeskView } from '../types';
-import { DESK_MARGIN, deskMove, scrapBox, withMargin } from '../ui/deskMove';
+import { around, DESK_MARGIN, deskMove, reaching, scrapBox, seenBy, type Painted } from '../ui/deskMove';
 
 const view = (o: Partial<DeskView> = {}): DeskView => ({ x: 400, y: 100, pxPerMm: 4, width: 1400, height: 1000, dpr: 1.5, light: { dir: [0.3, 0.4, 0.8], rgb: [1, 1, 1] }, keepOut: { x0: 0, y0: 0, x1: 148, y1: 210 }, ...o });
-const WIDE = [-1000, -1000, 1000, 1000] as const;
-/** Where a card point (mm) is seen, viewport px, when the picture painted for `was` is moved for `now`. */
-const seen = (was: DeskView, now: DeskView, mm: number): number => {
-  const p = withMargin(was), m = deskMove(was, now, WIDE)!;
-  return m.k * (p.x + mm * p.pxPerMm) + m.x - DESK_MARGIN;
+/** A scene whose scraps lie in this box (one glue spot in each corner). */
+const scene = (x0: number, y0: number, x1: number, y1: number): DeskScene =>
+  ({ card: { w: 148, h: 210 }, scraps: [{ key: 'a', kind: 'film', x: 0, y: 0, rot: 0, rings: [], discs: [[x0, y0, 0], [x1, y1, 0]] }] }) as unknown as DeskScene;
+const WIDE = scene(-1000, -1000, 1000, 1000);
+const painted = (o: Partial<Painted> = {}): Painted => ({ scene: WIDE, view: view(), region: around(view()), ...o });
+/** Where a card point (mm) is seen, viewport px, when the picture `p` is moved for `now`. */
+const seen = (p: Painted, now: DeskView, mm: number): number => {
+  const v = seenBy(p.view, p.region), m = deskMove(p, now)!;
+  return p.region.x0 + m.x + m.k * (v.x + mm * v.pxPerMm);
 };
 
 describe('the desk moves with the view', () => {
-  it('the same view: not moved at all', () => expect(deskMove(view(), view(), WIDE)).toEqual({ x: 0, y: 0, k: 1 }));
+  it('the same view: not moved at all', () => expect(deskMove(painted(), view())).toEqual({ x: 0, y: 0, k: 1, enough: true }));
 
   it('a pan: every scrap where the view says, by whole device px', () => {
-    const now = view({ x: 437.3, y: 61 }), m = deskMove(view(), now, WIDE)!;
-    expect(Math.abs(seen(view(), now, 30) - (437.3 + 30 * 4))).toBeLessThanOrEqual(0.5 / 1.5 + 1e-9);
+    const now = view({ x: 437.3, y: 61 }), m = deskMove(painted(), now)!;
+    expect(Math.abs(seen(painted(), now, 30) - (437.3 + 30 * 4))).toBeLessThanOrEqual(0.5 / 1.5 + 1e-9);
     expect((m.x * 1.5) % 1).toBeCloseTo(0, 9);
     expect(m.y).toBeCloseTo(-39, 0);
+    expect(m.enough).toBe(true);
   });
 
-  it('a zoom about a point: every scrap where the view says', () => {
+  it('a zoom about a point: every scrap where the view says, whatever the picture reaches', () => {
     const k = 1.2, now = view({ pxPerMm: 4 * k, x: 700 - 300 * k, y: 500 - 400 * k });
-    for (const mm of [-60, 0, 75, 200]) expect(seen(view(), now, mm)).toBeCloseTo(now.x + mm * now.pxPerMm, 6);
+    for (const p of [painted(), painted({ region: reaching(view(), scrapBox(WIDE)) })])
+      for (const mm of [-60, 0, 75, 200]) expect(seen(p, now, mm)).toBeCloseTo(now.x + mm * now.pxPerMm, 6);
   });
 
-  it('painted anew: further than the margin, much larger or smaller, another light, size or card', () => {
-    expect(deskMove(view(), view({ x: 400 + DESK_MARGIN }), WIDE)).not.toBeNull();
-    expect(deskMove(view(), view({ x: 402 + DESK_MARGIN }), WIDE)).toBeNull();
-    expect(deskMove(view(), view({ y: 98 - DESK_MARGIN }), WIDE)).toBeNull();
-    expect(deskMove(view(), view({ pxPerMm: 7 }), WIDE)).toBeNull();
-    expect(deskMove(view(), view({ pxPerMm: 1.9 }), [0, 0, 1, 1])).toBeNull();
-    expect(deskMove(view(), view({ light: { dir: [0.3, 0.4, 0.8], rgb: [1, 1, 0.9] } }), WIDE)).toBeNull();
-    expect(deskMove(view(), view({ width: 1300 }), WIDE)).toBeNull();
-    expect(deskMove(view(), view({ keepOut: null }), WIDE)).toBeNull();
+  it('not enough: further than it reaches, or much larger or smaller; it is still moved', () => {
+    const enough = (o: Partial<DeskView>, p = painted()): boolean => deskMove(p, view(o))!.enough;
+    expect(enough({ x: 400 + DESK_MARGIN })).toBe(true);
+    expect(enough({ x: 402 + DESK_MARGIN })).toBe(false);
+    expect(enough({ y: 98 - DESK_MARGIN })).toBe(false);
+    expect(enough({ pxPerMm: 7 })).toBe(false);
+    expect(enough({ pxPerMm: 1.9 }, painted({ scene: scene(0, 0, 1, 1) }))).toBe(false);
+    // (however far, when all the scraps are in the picture)
+    expect(enough({ x: 900, y: 500 }, painted({ scene: scene(-40, 0, 190, 200) }))).toBe(true);
   });
 
-  it('however far, when all the scraps are in the picture already', () => {
-    expect(deskMove(view(), view({ x: 900, y: 500 }), [-40, 0, 190, 200])).not.toBeNull();
+  it('another light, size or photographed card: to be painted now', () => {
+    expect(deskMove(painted(), view({ light: { dir: [0.3, 0.4, 0.8], rgb: [1, 1, 0.9] } }))).toBeNull();
+    expect(deskMove(painted(), view({ width: 1300 }))).toBeNull();
+    expect(deskMove(painted(), view({ keepOut: null }))).toBeNull();
+  });
+});
+
+describe('how far a picture made in steps reaches', () => {
+  it('no further than the margin where nothing lies, half the viewport where something does', () => {
+    expect(reaching(view(), [-10, -10, 160, 220])).toEqual(around(view()));
+    const r = reaching(view(), [-1000, -10, 160, 1000]);
+    expect([r.x0, r.y0, r.x0 + r.w, r.y0 + r.h]).toEqual([-700, -120, 1520, 1500]);
+  });
+  it('to a scrap that lies a little outside, not beyond it, by whole device px', () => {
+    const r = reaching(view(), [-160.1, 0, 160, 200]); // (at 400 - 640.4 css px)
+    expect(r.x0).toBeLessThanOrEqual(-240.4);
+    expect(r.x0).toBeGreaterThan(-241.1);
+    expect(Math.abs((r.x0 * 1.5) % 1)).toBeCloseTo(0, 6);
+  });
+  it('holds no more than its share of px on a large screen', () => {
+    const big = view({ width: 2560, height: 1400, dpr: 2 }), r = reaching(big, [-9000, -9000, 9000, 9000]);
+    expect(r.w * r.h * 4).toBeLessThanOrEqual(Math.max(14_000_000, (2560 + 240) * (1400 + 240) * 4));
   });
 });
 
 it('knows where the scraps lie, with room for their shadows, and glue spots too', () => {
   const scrap = { key: 'a', kind: 'offcut', x: 200, y: 50, rot: 1, rings: [[[-3, -4], [3, -4], [0, 5]]] };
   const film = { key: 'b', kind: 'film', x: 0, y: 0, rot: 0, rings: [], discs: [[-30, 10, 2]] };
-  const scene = { card: { w: 148, h: 210 }, scraps: [scrap, film] } as unknown as DeskScene;
-  expect(scrapBox(scene)).toEqual([-32, 8, 217, 67]);
-  expect(scrapBox(scene)).toBe(scrapBox(scene));
+  const sc = { card: { w: 148, h: 210 }, scraps: [scrap, film] } as unknown as DeskScene;
+  expect(scrapBox(sc)).toEqual([-32, 8, 217, 67]);
+  expect(scrapBox(sc)).toBe(scrapBox(sc));
 });

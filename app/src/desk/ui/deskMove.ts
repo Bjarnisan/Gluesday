@@ -1,19 +1,33 @@
 /**
  * The desk's picture is painted once and then moved with the view (NFR-191): painting every scrap again for each picture of a
- * pan or a zoom kept the page standing still on a desk with many of them. The canvas is a little larger than the viewport,
- * so there is something to move in from the sides. It is painted anew when the view rests, or when more is needed.
+ * pan or a zoom kept the page standing still on a desk with many of them, and even one painting took 0.45 s on a slow chip.
+ * So a move of the view never paints: it moves the picture there is. When that one is not enough (stretched, or more of the
+ * desk is seen) a new one is made out of sight, a few scraps with each screen frame (DeskPaint2D.steps), and then shown.
  */
 import type { DeskScene, DeskView } from '../types';
 
-/** So many css px of the desk are painted beyond the viewport on every side. */
+/** So many css px of the desk are painted beyond the viewport on every side, when it is painted at once. */
 export const DESK_MARGIN = 120;
-/** A picture stretched further than this is painted anew on the way, and one shrunk further. */
+/** A picture stretched further than this, or shrunk further, is made anew while the view still moves. */
 const MOST = 1.6, LEAST = 0.5;
 /** Shadows and edges reach so far beyond the outline of a scrap, mm. */
 const REACH_MM = 12;
+/** A picture made in steps reaches this far beyond the viewport where scraps lie (parts of its size), but holds no more device px than this. */
+const BEYOND = 0.5, MOST_PX = 14_000_000;
 
-/** What the canvas is painted for: the view, with the margin round it. */
-export const withMargin = (v: DeskView, m = DESK_MARGIN): DeskView => ({ ...v, x: v.x + m, y: v.y + m, width: v.width + 2 * m, height: v.height + 2 * m });
+/** What a canvas shows of the view: css px from the viewport's top left corner. */
+export interface Region {
+  x0: number;
+  y0: number;
+  w: number;
+  h: number;
+}
+/** A picture of the desk: the view it was painted for, and how much of it. */
+export interface Painted {
+  scene: DeskScene;
+  view: DeskView;
+  region: Region;
+}
 
 type Box = readonly [number, number, number, number];
 const boxes = new WeakMap<DeskScene, Box>();
@@ -36,28 +50,50 @@ export function scrapBox(scene: DeskScene): Box {
   return out;
 }
 
+/** The viewport with an even margin. */
+export const around = (v: DeskView, m = DESK_MARGIN): Region => ({ x0: -m, y0: -m, w: v.width + 2 * m, h: v.height + 2 * m });
+
+/** The viewport with its margin, and further out where scraps lie: a longer pan then finds them painted. */
+export function reaching(v: DeskView, box: Box): Region {
+  const side = (from: number, to: number, size: number, part: number): [number, number] => {
+    const far = Math.max(DESK_MARGIN, size * part);
+    const a = Math.min(-DESK_MARGIN, Math.max(-far, from)), b = Math.max(size + DESK_MARGIN, Math.min(size + far, to));
+    // (whole device px outward, so a picture lies on the screen's own)
+    return [-Math.ceil(-a * v.dpr - 1e-6) / v.dpr, b];
+  };
+  for (let part = BEYOND; ; part -= 0.1) {
+    const [x0, x1] = side(v.x + box[0] * v.pxPerMm, v.x + box[2] * v.pxPerMm, v.width, part), [y0, y1] = side(v.y + box[1] * v.pxPerMm, v.y + box[3] * v.pxPerMm, v.height, part);
+    if (part <= 0.05 || (x1 - x0) * (y1 - y0) * v.dpr * v.dpr <= MOST_PX) return { x0, y0, w: x1 - x0, h: y1 - y0 };
+  }
+}
+
+/** The view as a canvas that shows `r` of it has it. */
+export const seenBy = (v: DeskView, r: Region): DeskView => ({ ...v, x: v.x - r.x0, y: v.y - r.y0, width: r.w, height: r.h });
+
 const sameLook = (a: DeskView, b: DeskView): boolean =>
   a.dpr === b.dpr && a.width === b.width && a.height === b.height && a.light.dir.join() === b.light.dir.join() && a.light.rgb.join() === b.light.rgb.join() &&
   (a.keepOut === b.keepOut || (!!a.keepOut && !!b.keepOut && a.keepOut.x0 === b.keepOut.x0 && a.keepOut.y0 === b.keepOut.y0 && a.keepOut.x1 === b.keepOut.x1 && a.keepOut.y1 === b.keepOut.y1));
 
 /**
- * How the picture painted for the view `was` (its margin not counted in) is to be moved for the view `now`: css px and scale
- * about the canvas's top left corner, or null when it must be painted anew (another light or size, too far, too large).
+ * How a picture of the desk is to be moved for the view `now`: css px and scale about its canvas's top left corner. `enough`:
+ * no scrap is missing at the sides and it is not stretched too far. Null: the light or the size is another, paint it now.
  */
-export function deskMove(was: DeskView, now: DeskView, box: Box, m = DESK_MARGIN): { x: number; y: number; k: number } | null {
+export function deskMove(p: Painted, now: DeskView): { x: number; y: number; k: number; enough: boolean } | null {
+  const { view: was, region: r } = p;
   if (!sameLook(was, now)) return null;
   const k = now.pxPerMm / was.pxPerMm;
-  if (!(k <= MOST && k >= LEAST)) return null;
-  // a card point at c css px of the canvas (which begins `m` outside the viewport) before is at k * c + move now
-  let x = now.x + m - k * (was.x + m), y = now.y + m - k * (was.y + m);
+  if (!(k > 0 && Number.isFinite(k))) return null;
+  // a card point at c css px of the canvas (which begins at the region's corner) before is at k * c + move now
+  let x = now.x - r.x0 - k * (was.x - r.x0), y = now.y - r.y0 - k * (was.y - r.y0);
+  let enough = k <= MOST && k >= LEAST;
   // is there paint for all that shows a scrap? (viewport px, now)
-  const [bx0, by0, bx1, by1] = box, s = now.pxPerMm;
+  const [bx0, by0, bx1, by1] = scrapBox(p.scene), s = now.pxPerMm;
   const see = [Math.max(0, now.x + bx0 * s), Math.max(0, now.y + by0 * s), Math.min(now.width, now.x + bx1 * s), Math.min(now.height, now.y + by1 * s)];
   if (see[0] < see[2] && see[1] < see[3]) {
-    const e = 0.75; // (px that may be missing to rounding)
-    if (see[0] < x - m - e || see[1] < y - m - e || see[2] > x - m + k * (was.width + 2 * m) + e || see[3] > y - m + k * (was.height + 2 * m) + e) return null;
+    const e = 0.75, left = r.x0 + x, top = r.y0 + y; // (e: px that may be missing to rounding)
+    if (see[0] < left - e || see[1] < top - e || see[2] > left + k * r.w + e || see[3] > top + k * r.h + e) enough = false;
   }
   // (a plain move goes by whole device px: nothing is resampled)
   if (Math.abs(k - 1) < 1e-9) (x = Math.round(x * now.dpr) / now.dpr), (y = Math.round(y * now.dpr) / now.dpr);
-  return { x, y, k };
+  return { x, y, k, enough };
 }

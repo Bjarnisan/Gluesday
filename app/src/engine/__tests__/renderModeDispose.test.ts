@@ -80,4 +80,19 @@ describe('dropping a renderer', () => {
     expect(made[0].exports).toBe(0);
     expect(e.getStatus().warming).toBe(false);
   });
+
+  // (3D paper builds the whole card beside; layers held back a few a frame would have it built again for each)
+  it('choosing 3D paper does not hold back the pieces that were on screen; the Standard view after it starts afresh', async () => {
+    const three = fakeRenderer('three');
+    registerRenderMode({ id: 'three', label: '3D', hint: '', load: async () => ({ beside: true, availability: () => ({ ok: true as const }), create: () => three as unknown as EngineRenderer }) });
+    const e = new E.Engine();
+    e.attach(canvas());
+    const shown = (e as unknown as { shown: Set<string> }).shown;
+    shown.add('a layer on screen');
+    await e.setRenderMode('three');
+    expect(e.getRenderMode()).toBe('three');
+    expect([...shown]).toEqual(['a layer on screen']);
+    await e.setRenderMode('standard');
+    expect(shown.size).toBe(0);
+  });
 });
