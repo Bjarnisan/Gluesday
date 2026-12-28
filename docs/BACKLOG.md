@@ -226,7 +226,6 @@ In order: what makes the finished card look more real, then faults, then ease of
 
 - The edge-shadow checks: `edgeao/profile` G6 and G7 measure the old pale shadow foot. Accept the darker shadow and set the limits to it, and retire the two one-time proofs?
 - Evening photos: the four evening lights now look much alike on a lying card. Is that right? (on the review page)
-- At Daycare nearly every piece is loose. Is that wanted?
 - Should scraps on the desk be able to appear in saved pictures?
 - May the newer setuptools be downloaded?
 - The code research said: no big clean-up, a few small jobs. Start them? (docs/research/REFACTOR.md on `research/refactor`)
@@ -234,6 +233,7 @@ In order: what makes the finished card look more real, then faults, then ease of
 
 ## Set aside (never moves to Open by itself)
 
+- **Loose pieces at Daycare, looked at 28 Dec, left as they are:** the share is high in the numbers, but in two ray traced photos of the example card (whole and close) one can hardly tell today's from one with about half as many: the tips of the moon and the star, and a few letters, stand up in both. So it was not put to the owner as a question. Only this one card was looked at, and the two photos had different tables and light.
 - The 33 GB image model (Z-Image-Turbo): off. Owner said: do not do it now; never start that download.
 - Photos of the owner's own paper (plain paper with a ruler): "Not now". Do not ask again.
 - Never merged: `exp/wild-3` (both ideas answered "No"), `exp/anything` (answer "No"; its leaf scan is share-alike), `exp/wide-tear`, `team/recreate` (traced from real photos, never push either), `team/ray-photo-black` (a trial).
