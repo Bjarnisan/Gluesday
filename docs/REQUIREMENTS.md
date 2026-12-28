@@ -12741,3 +12741,18 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Short still: many are still missed at the start (full tree about 31 of 40, family room about 30 of 50; the slider takes them); three extra clicks (flower pot, star, snowflake) are worse, about 1 wrong in 8; a window takes the house; white and half-hidden balloons are not found; the stop of about 0.4 s at a first click did not show in nine clicks after round 42 (nothing over 50 ms), but that is too few to call it gone. Without a CUDA graphics card only the clicked thing is taken, and the bar says so.
 - Kept in the glue's record (`spots.things`, record version 2) beside the bright spots; survives save and reopen; follows the photo; comes with a duplicate.
 - Backend: `backend/ai/alike.py`, `POST /api/segment/alike`. Test: `glitter/__tests__/spots.test.ts`, `backend/tests/alike_test.py`.
+
+**DOC-301 - The card view says which Gluesday this is** - *Met* (not yet judged) - user
+
+- "I should be able to see cuttent version in the viewer". A small slip in the top corner of the card view: the program's version and the day and time it was built (updates come several times a day); the full id when pointed at; a click copies it. Not in saved or printed pictures.
+- Test: `project/__tests__/updateCard.test.ts`.
+
+**DOC-302 - A card with an older look can be brought up to date, seen before and after, in one undo step** - *Met* (not yet judged) - user
+
+- "I want to be able to update save files to new version and accept that there will be differences". The slip says "This card has an older look" with "Update…" (also in the File menu): what will change in plain words with counts, the card before and after in the same place, "Update the card" or "Keep the old look". Places, sizes, words, colours, skill, glue, order, seeds, photos and history stay. A gold mend and the scraps on the desk stay as they were. Opening a card changes nothing by itself. A new mark of how things are drawn must be listed in the table of `project/newestLook.ts`.
+- Test: `project/__tests__/newestLook.test.ts`, `project/__tests__/updateCard.test.ts`.
+
+**DOC-303 - Saving an updated card does not lose the old one** - *Met* (not yet judged) - deduced
+
+- The first time an updated card is saved over its own file, that file is first copied beside it as "<name> (older look)"; if it cannot be copied, nothing is written over. Autosave writes only the browser's own store, never a saved card.
+- Test: `project/__tests__/updateCard.test.ts`.

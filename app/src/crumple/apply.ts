@@ -2,6 +2,7 @@
  * The crumpled card as a document: from what the simulation and the glue decided (loosen.ts) to the edit of the project. Pure; works
  * on a plain project and on an immer draft.
  */
+import { CREASE_LIT } from '../model/newMarks';
 import { allLayers, PAGE_IDS, pageContent, type PageId } from '../model/pages';
 import { resolveLook } from '../model/look';
 import type { AssetMeta, ID, Layer, Project } from '../model/types';
@@ -54,7 +55,7 @@ export function applyCrumple(d: Project, sheet: AssetMeta, fates: ReadonlyMap<st
   const page = d.opening?.open;
   const c: CardCrease = {
     v: CREASE_VERSION,
-    lit: 1,
+    lit: CREASE_LIT,
     // (creases made from the other side of the paper would lie mirrored among the new ones: they are lost in them)
     sheets: [...(was && was.page === page && !was.view ? was.sheets : []), sheet.id].slice(-MAX_SHEETS),
     relief: 1,
