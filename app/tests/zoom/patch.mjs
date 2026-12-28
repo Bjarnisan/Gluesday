@@ -93,11 +93,19 @@ async function compare({ steps, seed, zoom, noise, hand }) {
   let aside = 0, mended = false;
   const put = r.putIn;
   r.putIn = function (a, b, from, to, out) {
+    if (!flags.smallParts) return put.apply(this, arguments);
     if (b === frame()) { const s = seen(); if (to[0] < s[2] && to[2] > s[0] && to[1] < s[3] && to[3] > s[1]) (drawn.inSight++, (mended = true)); }
     return put.call(this, a, b, from, [to[0] + aside, to[1], to[2] + aside, to[3]], out);
   };
   const draw = r.drawScene;
-  r.drawScene = function (input, reg, f) { if (!reg.part && f === frame()) mended = false; drawn[reg.part ? 'part' : 'whole']++; drawn[reg.part ? 'partPx' : 'wholePx'] += reg.w * reg.h; return draw.apply(this, arguments); };
+  r.drawScene = function (input, reg, f, keeper) {
+    if (!reg.part && f === frame()) mended = false;
+    const [x0, y0, x1, y1] = reg.cut ?? [0, 0, reg.w, reg.h];
+    drawn[reg.part ? 'part' : 'whole']++; drawn[reg.part ? 'partPx' : 'wholePx'] += (x1 - x0) * (y1 - y0);
+    // (a part drawn in the picture itself: seen, and set aside, here; what is put in afterwards is only the picture round it as it was)
+    if (reg.cut && f === frame()) { const s = seen(); if (x0 < s[2] && x1 > s[0] && y0 < s[3] && y1 > s[1]) (drawn.inSight++, (mended = true)); }
+    return draw.call(this, input, reg.cut && aside ? { ...reg, cx0: reg.cx0 - aside / reg.scale, cx1: reg.cx1 - aside / reg.scale } : reg, f, keeper);
+  };
   /** Parts for which only the moved piece and what lies over it was drawn. */
   const back = r.restoreUnder;
   r.restoreUnder = function (f) { if (r.partFrames.includes(f)) drawn.over++; return back.apply(this, arguments); };

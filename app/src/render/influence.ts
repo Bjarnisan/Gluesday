@@ -19,7 +19,7 @@ import { tapeParts, tapePose } from '../glue/tapePose';
 import { tapeHand } from '../glue/tapeSkill';
 import { castShadowSoftTrim } from './light';
 import { EDGE_AO_REACH_MM } from './edgeOcclusion';
-import { craftTopMm } from '../craftbox/model';
+import { craftTopMm, restReach } from '../craftbox/model';
 import { mat3Apply, mat3Invert, mat3Mul, mat3Scale, mat3Translate, type Mat3 } from './glkit';
 import { peelReachMm } from './peelBake';
 import { sameLayer } from './under';
@@ -207,26 +207,50 @@ export function layerBoxes(layers: readonly RenderLayer[], s: Setting): Box[] {
   return boxes;
 }
 
+/** Left, up, right, down. */
+export type Sides = [number, number, number, number];
+const spread = (b: Box, [l, u, r, d]: Sides): Box => [b[0] - l, b[1] - u, b[2] + r, b[3] + d];
 /** Lamps are taken to stand this much lower (mm): well above everything on a card. */
 const HIGH_MM = 40;
 /**
  * How far (canvas px) from a place where the ground changes a craft thing that follows the ground (yarn, thread, gold: Sprite.drape) can look
  * different: it stands on the height under each pixel by itself, and only the rays of its own shadow carry that on (craftbox/craftPass.ts
- * march: as far as the thing is high, times how low the lamp stands). Undefined for a rigid thing, which rests on one place as a whole.
+ * march: as far as the thing is high, times how low the lamp stands). They run towards the lamps only: this is how far a pixel looks to its
+ * left, up, right and down. Undefined for a rigid thing, which rests on one place as a whole.
  */
-export function groundCarries(layers: readonly RenderLayer[], boxes: readonly Box[], s: Setting): (number | undefined)[] {
+export function groundCarries(layers: readonly RenderLayer[], boxes: readonly Box[], s: Setting): (Sides | undefined)[] {
   return layers.map((rl, i) => {
     const l = rl.layer, b = boxes[i];
     if (l.kind !== 'craft' || !rl.built?.craft?.drape || b[2] < b[0]) return undefined;
-    let slope = 0;
+    const slope: Sides = [0, 0, 0, 0];
     for (let n = 0; n < Math.min(2, s.shadow.n); n++) {
       const [px, py, pz, w] = s.shadow.pos.subarray(4 * n, 4 * n + 4), up = pz - HIGH_MM * w;
       for (const [x, y] of [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]]) {
-        const flat = Math.hypot(px - (x / s.pxPerMm) * w, py - (y / s.pxPerMm) * w);
-        slope = Math.max(slope, flat / Math.max(up, 0.12 * Math.hypot(flat, up)) + 0.05 + Math.max(s.shadow.par[4 * n], 0.6));
+        const dx = px - (x / s.pxPerMm) * w, dy = py - (y / s.pxPerMm) * w, down = Math.max(up, 0.12 * Math.hypot(dx, dy, up)), round = 0.05 + Math.max(s.shadow.par[4 * n], 0.6);
+        [-dx, -dy, dx, dy].forEach((d, k) => (slope[k] = Math.max(slope[k], d / down + round)));
       }
     }
-    return (craftTopMm(l.craft, l.sizeMm) * Math.abs(l.transform.scale) * slope + 1) * s.pxPerMm;
+    return slope.map((k) => (craftTopMm(l.craft, l.sizeMm) * Math.abs(l.transform.scale) * k + 1) * s.pxPerMm) as Sides;
+  });
+}
+
+/** Where a part of `box` is drawn, the heights under it are read as far as `by` from that part, or at `at`, wherever the part is. */
+export interface FarLook {
+  box: Box;
+  by?: Sides;
+  at?: Box;
+}
+/**
+ * What looks further than its neighbours when it is drawn (canvas px): the rays of a thread that follows the ground, and a rigid thing, which
+ * rests on the highest paper under its middle (craftbox/craftPass.ts restMm). All of that has to be in the part that is drawn.
+ */
+export function farLooks(h: Pick<Held, 'layers' | 'boxes' | 'carries'>, pxPerMm: number): FarLook[] {
+  return h.layers.flatMap((rl, i): FarLook[] => {
+    const l = rl.layer, box = h.boxes[i], by = h.carries?.[i];
+    if (l.kind !== 'craft' || !rl.built?.craft || box[2] < box[0]) return [];
+    if (by !== undefined) return [{ box, by }];
+    const { x, y } = l.transform, r = restReach(l, pxPerMm);
+    return [{ box, at: [x - r, y - r, x + r, y + r] }];
   });
 }
 
@@ -255,7 +279,7 @@ export interface Held {
   /** Strips of tape and patches of glitter as they lie (layerSlants). Without it their boxes count. */
   slants?: (Slant[] | undefined)[];
   /** Craft things that follow the ground: how far from where that changes they can look different (groundCarries). Without it all of a thing may. */
-  carries?: (number | undefined)[];
+  carries?: (Sides | undefined)[];
   /** Layers of glitter whose glints hang on the last bit of a place in this picture (glitter/deposit/places.ts glintsUnsure). */
   unsure?: ReadonlySet<string>;
   /** How far the shapes of its hot glue had come. */
@@ -360,7 +384,8 @@ export function changedBoxes(a: Held, b: Held, pxPerMm: number, anew = new Set<n
   b.carries?.forEach((by, i) => {
     if (by === undefined || laid.includes(i)) return;
     for (const s of solids) {
-      const q = common(grow(s, by), b.boxes[i]);
+      // (it looks towards the lamps: what changed shows on the side away from them)
+      const q = common(spread(s, [by[2], by[3], by[0], by[1]]), b.boxes[i]);
       if (q[2] >= q[0] && q[3] >= q[1] && !out.some((o) => holds(o, q))) out.push(q);
     }
   });
@@ -416,15 +441,20 @@ function along(a: number, b: number, full: number): [number, number] {
  * The rectangles to draw for `boxes` (canvas px; what reads the scene there is `reach` target px round it) and `strips` (target px, as they
  * are). `toPx`: canvas px -> target px (x * scale + dx, y * scale + dy). Null when all of them together are more than `most` of the picture.
  * `entire` (canvas px): things that have to be in the small frame as a whole when a part of them is put in (how tape drapes is worked out
- * from all that lies under the strip); `slants`: how each of them lies, when it is known.
+ * from all that lies under the strip); `slants`: how each of them lies, when it is known. `far`: what looks further than `reach`.
  */
-export function patchRects(boxes: readonly Box[], toPx: { scale: number; dx: number; dy: number }, pic: { w: number; h: number }, reach: number, most: number, strips: readonly Box[] = [], entire: readonly Box[] = [], slants: readonly (Slant[] | undefined)[] = []): Patch[] | null {
+export function patchRects(boxes: readonly Box[], toPx: { scale: number; dx: number; dy: number }, pic: { w: number; h: number }, reach: number, most: number, strips: readonly Box[] = [], entire: readonly Box[] = [], slants: readonly (Slant[] | undefined)[] = [], far: readonly FarLook[] = []): Patch[] | null {
   const inside = (b: Box): Box => [Math.max(0, b[0]), Math.max(0, b[1]), Math.min(pic.w, b[2]), Math.min(pic.h, b[3])];
   const all = entire.map((b) => inside([Math.floor(b[0] * toPx.scale + toPx.dx) - 4, Math.floor(b[1] * toPx.scale + toPx.dy) - 4, Math.ceil(b[2] * toPx.scale + toPx.dx) + 4, Math.ceil(b[3] * toPx.scale + toPx.dy) + 4]));
   const lie = slants.map((s) => s?.map((q): Slant => q.map(([x, y]) => [x * toPx.scale + toPx.dx, y * toPx.scale + toPx.dy])));
+  // (what is looked up beside the picture is its nearest pixel)
+  const onPicture = ([x0, y0, x1, y1]: Box): Box => [Math.min(x0, pic.w - 1), Math.min(y0, pic.h - 1), Math.max(x1, 1), Math.max(y1, 1)];
+  const px = (b: Box, by: number): Box => inside([Math.floor(b[0] * toPx.scale + toPx.dx) - by, Math.floor(b[1] * toPx.scale + toPx.dy) - by, Math.ceil(b[2] * toPx.scale + toPx.dx) + by, Math.ceil(b[3] * toPx.scale + toPx.dy) + by]);
+  const looks = far.map((l) => ({ box: px(l.box, 2), by: l.by && (l.by.map((d) => Math.ceil(d * toPx.scale) + 2) as Sides), at: l.at && onPicture(px(l.at, 2)) }));
+  const seen = (puts: readonly Box[]): Box[] => looks.flatMap(({ box, by, at }) => puts.filter((put) => meets(box, put)).map((put) => at ?? common(by ? spread(put, by) : put, box))).filter((q) => q[2] > q[0] && q[3] > q[1]);
   const wide = (puts: readonly Box[]): Box => {
-    const d = all.reduce((q, b, i) => (puts.some((put) => meets(b, put) && (!lie[i] || touches(grow(put, 4), lie[i]!))) ? join(q, b) : q), puts.map((put) => grow(put, reach)).reduce(join));
-    const x = along(d[0], d[2], pic.w), y = along(d[1], d[3], pic.h);
+    const d = [...puts.map((put) => grow(put, reach)), ...seen(puts)].reduce(join), e = all.reduce((q, b, i) => (puts.some((put) => meets(b, put) && (!lie[i] || touches(grow(put, 4), lie[i]!))) ? join(q, b) : q), d);
+    const x = along(e[0], e[2], pic.w), y = along(e[1], e[3], pic.h);
     return [x[0], y[0], x[1], y[1]];
   };
   let todo = [

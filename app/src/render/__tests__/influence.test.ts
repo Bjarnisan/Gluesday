@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PeelMark } from '../../model/types';
 import type { RenderLayer } from '../contracts';
-import { changedBoxes, drawnAnew, groundCarries, layerBoxes, layerSlants, moveOrder, patchRects, rowAlong, shifted, touches, unsteadyBoxes, PATCH_BUCKET, type Box, type Held, type Setting, type Slant } from '../influence';
+import { changedBoxes, drawnAnew, groundCarries, layerBoxes, layerSlants, moveOrder, patchRects, rowAlong, shifted, touches, unsteadyBoxes, PATCH_BUCKET, type Box, type FarLook, type Held, type Setting, type Slant } from '../influence';
 
 const M = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const rl = (id: string, o: { kind?: string; glue?: string; own?: string } = {}): RenderLayer =>
@@ -251,7 +251,30 @@ describe('glitter and yarn', () => {
     expect(near.some((q) => q[2] >= 50 && q[2] < 1000)).toBe(true);
     expect(near).not.toContainEqual(long);
     expect(changedBoxes(card(a, button), card(a2, button), 10)).toContainEqual(long);
-    // 7.2 mm high, rays 1.41 aside per mm up, the cone of the lamp and 1 mm more
-    expect(groundCarries([yarn], [long], set())[0]).toBeCloseTo((7.2 * (Math.SQRT2 + 0.65) + 1) * 10, 3);
+    // 7.2 mm high, rays 1 aside per mm up towards the lamp, its cone and 1 mm more; the cone alone on the side away from it
+    const sides = groundCarries([yarn], [long], set())[0]!;
+    expect(Math.max(...sides)).toBeCloseTo((7.2 * 1.65 + 1) * 10, 3);
+    expect(Math.min(...sides)).toBeGreaterThanOrEqual((7.2 * 0.65 - 7.2 + 1) * 10);
+  });
+});
+
+describe('what looks further than its neighbours', () => {
+  const pic = { w: 2000, h: 1400 }, one = { scale: 1, dx: 0, dy: 0 }, put: Box = [900, 700, 1000, 760];
+  const draw = (far: FarLook[]) => patchRects([put], one, pic, 0, 1, [], [], [], far)![0].draw;
+  it('is in the part that is drawn', () => {
+    const by = draw([{ box: [300, 100, 1500, 1300], by: [300, 200, 0, 0] }]);
+    expect([by[0] <= 600, by[1] <= 500, by[2] >= 1000, by[3] >= 760]).toEqual([true, true, true, true]);
+    // (and not to the side where it does not look)
+    expect(by[2] - by[0]).toBeLessThanOrEqual(PATCH_BUCKET * 2);
+    // (only as far as the thing itself goes)
+    expect(draw([{ box: [890, 100, 1010, 1300], by: [300, 300, 300, 300] }])[2]).toBeLessThan(1300);
+    const at = draw([{ box: [300, 100, 1500, 1300], at: [320, 120, 340, 140] }]);
+    expect([at[0] <= 320, at[1] <= 120, at[2] >= 1000, at[3] >= 760]).toEqual([true, true, true, true]);
+  });
+  it('is left out where the thing is not drawn', () => {
+    expect(draw([{ box: [1200, 100, 1500, 1300], by: [900, 900, 900, 900] }, { box: [0, 0, 300, 300], at: [100, 100, 120, 120] }])).toEqual(draw([]));
+  });
+  it('takes the edge of the picture for what lies beside it', () => {
+    expect(draw([{ box: [800, -900, 1100, 1300], at: [900, -300, 950, -250] }])[1]).toBe(0);
   });
 });
