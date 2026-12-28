@@ -53,7 +53,7 @@ const bald = new WeakMap<object, RtFilm>();
  * real ones. What is thinner than PAINTED_MM goes, and the rim takes the paint from just inside. The soft rim of the picture stays: with a
  * hard yes or no per texel a strip that lies askew got steps of a texel, a fine regular saw along its straight side.
  */
-export function withoutPaintedHairs(film: RtFilm, widthMm: number): RtFilm {
+export function withoutPaintedHairs(film: RtFilm, widthMm: number, plain = false): RtFilm {
   const old = bald.get(film.tex);
   if (old) return old;
   const { width: W, height: H, data } = film.tex, r = Math.min(6, Math.floor((PAINTED_MM / widthMm) * W / 2));
@@ -61,7 +61,7 @@ export function withoutPaintedHairs(film: RtFilm, widthMm: number): RtFilm {
   // (how far the paint reaches in all four directions: rows, then columns)
   const inner = new Uint8Array(W * H), row = new Uint8Array(W * H);
   // (not the most opaque point of all: on clear tape that is a bubble, and the faint strip itself would count as fibres)
-  const top = 2 * rimOf(data, 3, 4);
+  const top = 2 * rimOf(data, 3, 4, plain);
   const run = (from: (k: number) => boolean, to: Uint8Array, n: number, m: number, a: number, b: number): void => {
     for (let j = 0; j < m; j++) for (let i = 0, s = 0; i < n + r; i++) {
       s = i < n && from(j * b + i * a) ? s + 1 : 0;
@@ -120,12 +120,17 @@ function onlyWhole(on: Uint8Array, W: number, H: number): void {
   for (let i = 0; i < on.length; i++) if (on[i] && size[of[i]] < least) on[i] = 0;
 }
 
-/** Where a strip ends: half of how opaque its body is, 0..255 (a faint strip has a faint rim). */
-export function rimOf(alpha: ArrayLike<number>, from = 0, step = 1): number {
+/**
+ * Where a strip ends: half of how opaque its body is, 0..255 (a faint strip has a faint rim). `plain`: clear tape, milky in places. Its body
+ * is then not much more than what its plainest film reaches: else the milk set the measure, and the film between was taken for nothing at
+ * all (holes in the strip, in a photo).
+ */
+export function rimOf(alpha: ArrayLike<number>, from = 0, step = 1, plain = false): number {
   const hist = new Uint32Array(256);
   let all = 0, n = 0, full = 255;
   for (let i = from; i < alpha.length; i += step) if (alpha[i] >= 8) { hist[Math.round(alpha[i])]++; all++; }
   for (let v = 255; v > 0 && n < 0.3 * all; v--) { n += hist[v]; full = v; }
+  if (plain) { let least = 8; for (let k = hist[8]; k < 0.05 * all && least < full; k += hist[++least]); full = Math.min(full, 1.6 * least); }
   return full / 2;
 }
 

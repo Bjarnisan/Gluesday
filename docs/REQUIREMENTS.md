@@ -12428,8 +12428,16 @@ Carried by: UI-124.
 - A strand whose new shape is still being worked out looks as it did, so the picture is kept, and only that strand is drawn again, when its shape has come. The look during a drag is the one that was approved: the shape without the lifted piece blends in, in four steps.
 - Letting go draws only the strands that show another shape than they should. A drag keeps to one scale. A shader that failed for good no longer counts as on its way.
 - Counted with `tests/perf/frames.mjs` on a made-up card of 20 layers with two strands, the piece lying on one, before and after, two runs each: whole drawings in a drag of 40 moves with letting go 12 and 13, now 1 (whole card in view), 14 and 12, now 1 (100 %). That one is the exact picture when the hand rests.
-- Weak: an undo now also ends with that exact picture, so it draws more in all than before, and on the PC with the RTX 3080 its first picture came a little later: 26 to 29 ms, now 31 to 37 (two runs each). Part of the reason at 100 %: a strand that turns out to look different is finished in the same picture, so three parts are drawn in two pictures; with the whole card in view the reason is not known. A piece that fills most of the picture is drawn whole at every move. Not timed on the ARM computer yet.
+- Weak: an undo now also ends with that exact picture, so it draws more in all than before. Its first picture came later at 100 % for a day, because the whole strand was drawn again when only the soft rise over the moved piece had gone; now only the place of that rise is drawn again, which is most often under the piece anyway. First picture there, six undos each on the PC with the RTX 3080: 25 ms before all this, 32 for that day, 23 now; with the whole card in view 33, 26 and 24 (an earlier note of "5 to 8 ms later" there came from two runs and was wrong). A piece that fills most of the picture is drawn whole at every move. Not timed on the ARM computer yet.
 - Test: `tests/zoom/counts.mjs` (gate G23, card "strands", also with a graphics card that does not keep up), `tests/zoom/patch.mjs` (G24, card "strands", with a piece in the hand), `render/__tests__/influence.test.ts`.
+
+**NFR-181 - Scraps on the table are made anew once per zoom, not at every notch** - *Met* (owner: "It needs to be smooth and quick to work on the card") - deduced
+
+- While the zoom moves, the scraps are shown by the pictures they have, turned and scaled. Each is made anew for the new size when the wheel has been still for a quarter of a second; after a pan, a zoom button or a jump after 90 ms, as before.
+- Counted with 60 scraps on the table, five notches of the wheel 330 ms apart: 5 full paintings and 300 pictures made, now 1 and 60. The same when each picture of the card takes 120 ms. With notches 70 ms apart it was one already.
+- The table at rest is the same, byte for byte, where the wheel ends on the same spot.
+- Weak: after the last notch the scraps are sharp about 160 ms later than before. A scrap shown at more than 2.5 times the size it was made for is still made anew at once. Not timed on the ARM computer.
+- Test: `tests/zoom/counts.mjs` (gate G23, card "desk").
 
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
@@ -12595,3 +12603,7 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - A save waits 4 s at most. A picture that comes later (within 2 minutes) is put into the saved card, only if the card on screen is still exactly the saved one and the file has not changed since. A new save waits until that is done.
 - Evidence: `project/__tests__/latePicture.io.test.ts`, `project/io.ts` (`addPicture`).
 
+**GLU-187 - In a photo a strip of clear tape is whole: milky where it lies loose, no piece of film missing** - *Met* - deduced
+
+- The photo dropped plain film beside milky patches (Daycare, Kindergarten); strips laid before are whole now too.
+- Test: `raytrace/shape/__tests__/clearRim.test.ts`.
