@@ -12696,7 +12696,7 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - The glitter moves, turns, scales, flips, hides, goes behind other pieces and is deleted with the photo (undo brings both back; a photo brought back from the desk comes without it). A photo cut anew or cropped keeps no glitter off itself. A duplicated photo brings glue and glitter of its own (a paste does not yet). Opening a card lays nothing again.
 - The flakes are laid in the finding's worker; while it works the button says "Putting glitter on…".
 - A record in a file is cleaned on opening: what is unknown is dropped, at most 60 spots, no spot larger than 20 mm.
-- Test: `glitter/__tests__/spots.test.ts`.
+- Tests: `glitter/__tests__/spots.test.ts`, `backend/tests/alike_test.py`.
 
 **GLU-189 - Lights of one kind are done together, in one colour** - *Partial* - user
 
@@ -12715,7 +12715,8 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - "How many" (after a click that found likes; right = more): every candidate is gathered once, each in its order of likeness; it starts at the sure ones, the far left is the clicked one alone, the far right takes blurred, darker and same-shape-other-colour ones. The tint follows the drag, the glitter is laid on release (nothing is searched again); a thing taken off by hand stays off. The list lives with the photo's work, not in the saved card.
 - A click on a missed thing adds it and its likes, in the same colour if nearly the clicked kind's, else its own.
 - People, faces, hands, dogs and cats get none, unless the clicked thing is on one.
-- Open fault: in the running program the family-room bauble sometimes gives only 1 or 2 things when another photo was searched before it by the same helper; cause not found (alone, and from a script, it gives 5 at the start and 56 in all).
-- Short still: at the start some are missed on purpose (a full tree starts at 3 baubles; at 30 on the slider about 26 right, 4 wrong); a window takes the house; white and half-hidden balloons are not found; a first click can still stop the page about 0.4 s (program-ready question in `render/glkit.ts`). Without a CUDA graphics card only the clicked thing is taken, and the bar says so.
+- A click on the very rim of a small thing means that thing, whichever pixel it lands on (before, one pixel to the side could take the whole tree and leave 1 or 2 baubles). The same click on the same photo gives the same answer.
+- At the start, in nine clicks on seven pictures: 81 right, 4 wrong, counted by eye (full tree 9 right 1 wrong, family room 20 right 0 wrong).
+- Short still: many are still missed at the start (full tree about 31 of 40, family room about 30 of 50; the slider takes them); three extra clicks (flower pot, star, snowflake) are worse, about 1 wrong in 8; a window takes the house; white and half-hidden balloons are not found; a first click can still stop the page about 0.4 s (not measured again after the merge). Without a CUDA graphics card only the clicked thing is taken, and the bar says so.
 - Kept in the glue's record (`spots.things`, record version 2) beside the bright spots; survives save and reopen; follows the photo; comes with a duplicate.
 - Backend: `backend/ai/alike.py`, `POST /api/segment/alike`. Test: `glitter/__tests__/spots.test.ts`.

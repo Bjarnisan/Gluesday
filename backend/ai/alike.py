@@ -32,6 +32,8 @@ MOST = 90  # things given back at most
 SIM, HIST, LIGHT = 0.6, 0.45, 30.0  # like enough: features (cosine), colours (shared share), lightness (L apart)
 WORD_SIM, WORD_SCORE = 0.35, 0.26  # for what was found by its word
 LOOSE_SIM = 0.45  # what the slider's right end still takes without a word for it
+NAMED, FEW_NAMED = 0.19, 8  # a word this strong names a thing; with fewer named than this, looks decide
+RIM, RIM_SLACK = 5, 3  # how far round a click is asked too, and how far off a thing a click may be and still mean it
 VOCAB = (
     "bauble. christmas ball. ornament. balloon. candle flame. candle. star. snowflake. flower. window.",
     "gift box. flower pot. button. boat. chair. light bulb. letter. apple. bird. hat.",
@@ -96,9 +98,9 @@ def _things(e: segment.Entry, logits: torch.Tensor, quality: torch.Tensor, squar
     return out
 
 
-def _click(e: segment.Entry, point, square, size) -> dict | None:
-    """The clicked thing's outline: of SAM's three answers the smallest that is nearly as sure (one click means the thing,
-    not what it hangs on)."""
+def _outline_at(e: segment.Entry, point, square, size) -> dict | None:
+    """Of SAM's three answers at this point the smallest that is nearly as sure (one click means the thing, not what it
+    hangs on)."""
     logits, iou = parts._decode(e, points=[point])
     logits, iou = logits.flatten(0, 1).to(segment.device()), iou.flatten()
     found = _things(e, logits, iou, square, size)
@@ -106,6 +108,36 @@ def _click(e: segment.Entry, point, square, size) -> dict | None:
         return None
     best = max(t["q"] for t in found)
     return min((t for t in found if t["q"] > 0.75 * best), key=lambda t: t["area"])
+
+
+def _holds(t: dict, x: float, y: float) -> bool:
+    """Is this place (photo px) on the thing, or no further than RIM_SLACK px from it?"""
+    x0, y0, x1, y1 = t["box"]
+    i, j, r = int(x) - x0, int(y) - y0, RIM_SLACK
+    return bool(_mask(t)[max(0, j - r):max(0, j + r + 1), max(0, i - r):max(0, i + r + 1)].any())
+
+
+def _click(e: segment.Entry, point, square, size) -> dict | None:
+    """The clicked thing's outline. A click on the very rim of a small thing gets from SAM, a pixel to one side or the other,
+    the thing or all that it hangs on (a bauble or the whole tree). So the places round the click are asked too: a much
+    smaller, sure thing found there that holds the click is what was meant."""
+    own = _outline_at(e, point, square, size)
+    if own is None:
+        return None
+    x, y = point
+    held = []
+    for dx, dy in ((-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)):
+        near = (min(square[2] - 1.0, max(0.0, x + dx * RIM)), min(square[3] - 1.0, max(0.0, y + dy * RIM)))
+        t = _outline_at(e, near, square, size)
+        if t and t["q"] >= 0.85 and t["area"] < own["area"] / 8 and _holds(t, square[0] + x, square[1] + y):
+            held.append(t)
+    if not held:
+        return own
+    found = max(held, key=lambda t: t["q"])
+    # asked once more from its middle: then every click on the rim gets the very same outline
+    x0, y0, x1, y1 = found["box"]
+    again = _outline_at(e, ((x0 + x1) / 2 - square[0], (y0 + y1) / 2 - square[1]), square, size)
+    return again if again and 0.5 < again["area"] / max(1, found["area"]) < 2 else found
 
 
 def _squares(W: int, H: int, side: int) -> list[tuple[int, int, int, int]]:
@@ -219,6 +251,18 @@ def _shaped(ref: dict, t: dict, away: float) -> float | None:
     return t["q"] - abs(tf - rf) - 0.3 * abs(float(np.log(size))) - 0.02 * away + 0.3 * float(ref["f"] @ t["f"])
 
 
+def _expected(ref: dict, t: dict, score: float, few: bool) -> bool:
+    """Is it taken at the start, though not beyond doubt? A thing the word finder gave the same word needs to look only
+    roughly like the clicked one; where the finder names next to nothing (small things in a busy photo), looks and shape
+    have to be nearer. `few`: did it name next to none of the candidates."""
+    (ra, rf), (ta, tf) = _form(ref), _form(t)
+    if not 0.3 <= t["area"] / max(1, ref["area"]) <= 1.5:
+        return False
+    if t["word"] >= NAMED:
+        return score >= 0.28 and float(ref["f"] @ t["f"]) >= 0.35 and 0.85 <= ta / ra <= 1.2 and abs(tf - rf) <= 0.1
+    return few and score >= 0.40 and t["q"] >= 0.75 and 0.8 <= ta / ra <= 1.3 and abs(tf - rf) <= 0.15
+
+
 def _rank(img: Image.Image, ref: dict, found: list[dict], word: str | None, people: np.ndarray | None) -> tuple[list[dict], int]:
     """One of each thing, the clicked one first, then the sure ones, then the others, each lot the likest first. -> and how many are sure."""
     things: list[dict] = []
@@ -253,6 +297,10 @@ def _rank(img: Image.Image, ref: dict, found: list[dict], word: str | None, peop
         scored.append((_sure(ref, thing), like, thing))
     # the ones known by their shape only stand among the less sure ones by how good the shape is
     scored += [(False, 0.22 + 0.3 * s, thing) for s, thing in far]
+    # One who clicks a bauble expects the baubles: the start also takes those that are near enough to it
+    named = sum(thing["word"] >= NAMED for _, _, thing in scored)
+    few = named < FEW_NAMED and 2 * named < len(scored)
+    scored = [(is_sure or _expected(ref, thing, score, few), score, thing) for is_sure, score, thing in scored]
     scored.sort(key=lambda x: (not x[0], -x[1]))
     kept, sure = [ref], 1
     for is_sure, _, thing in scored:
@@ -294,6 +342,7 @@ def _word(img: Image.Image, box) -> str | None:
                 if label and iou > 0.4 and iou * s > best[0]:
                     best = (iou * s, label)
         if best[1]:
+            log.info("word close up x%d: %r %.3f", times, best[1], best[0])
             return _ask(best[1])
     return None
 
@@ -437,6 +486,9 @@ def find(e: segment.Entry, point, only: bool = False) -> dict:
             people = None  # it is something on a person that was clicked
         t3 = time.time()
         kept, sure = _rank(img, ref, found, word, people)
+        log.info("click %s box %s area %d q %.3f; word %r; on the card: sam2 %s gdino %s; %d outlines, %d with a word; squares %d of side %d",
+                 [round(v, 1) for v in p], ref["box"], ref["area"], ref["q"], word, segment.sam2.on_gpu, hub.is_downloaded("gdino") and segment.gdino.on_gpu,
+                 len(found), sum(t["word"] > 0 for t in found), len(squares), side)
         log.info("squares %.1f, word %.1f, named+people %.1f, asked %.1f s", t1 - t0, t2 - t1, t3 - t2, time.time() - t3)
         log.info("%d of %d like the clicked one (%s), %d squares, %.1f s", sure - 1, len(kept) - 1, word, len(squares), time.time() - t0)
     things = []
