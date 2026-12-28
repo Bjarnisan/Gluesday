@@ -176,8 +176,13 @@ export function letterColor(layer: TextLayer, index: number, letter: number, ch:
   switch (layer.colorMode) {
     case 'single':
       return pal[0];
-    case 'alternate':
-      return alt;
+    case 'alternate': {
+      // headlines are mostly black: a clipped word takes another colour of its palette seldom, when there is black to take instead
+      const dark = (c: RGB): boolean => [1, 3, 5].every((i) => parseInt(c.slice(i, i + 2), 16) < 56);
+      if (layer.clipV !== 2 || layer.fontId !== 'headline' || dark(alt)) return alt;
+      const black = pal.find(dark);
+      return black && new Rng(hashSeed(layer.seed, 'clip-col', ch, occurrence)).float() < 0.65 ? black : alt;
+    }
     case 'palette-random': {
       const r = new Rng(hashSeed(layer.seed, 'col', ch, occurrence));
       let c = r.pick(pal);

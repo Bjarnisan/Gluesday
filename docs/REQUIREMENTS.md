@@ -6457,6 +6457,14 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Evidence: `app/src/fonts/backings.ts:2-42` (chip, outline); `app/src/ui/panels/KindProps.tsx:234-250` (Backing section).
 - Note: Audit 20 Dec: code exists; `fonts/__tests__/backings.test.ts` (13 tests) pins only the automatic backing paper colour. Missing: no test or recorded browser check renders each of none, font default, chip and outline.
 
+**TXT-20 · Letters clipped out of magazines and newspapers look like real ones** — *Partly met* · owner: realism first
+
+- Headline letters are scraps out of different headlines (own face, size and case), cut with four or five straight snips with uneven margins, now and then with a bit of the next letter, small print or a column rule. Black mostly; another colour of the palette seldom.
+- Where nothing is printed the paper is bare (no screen of dots on white margins or newsprint); black type is solid grey-black without a coloured rim. Magazine scraps often carry a bit of a picture drawn by the program, or the edge of a colour block.
+- Only lettering made from now on (`TextLayer.clipV` 2); lettering saved before draws as it did.
+- Check: `fonts/__tests__/scraps.test.ts` (old lettering by fingerprint, scrap shapes, colours, bare paper); pictures against real clippings.
+- Evidence: `app/src/fonts/scraps.ts`, `ransom.ts`, `printFonts.ts`. Missing: no blind comparison; the sheen and curl of thin glossy paper were not worked on. Newspaper scraps are printed smooth (no screen), with about half a page's show-through, different on each. Redraws are not quicker than before: changing a letter or a colour of 30 headline letters in Standard takes about 0.1 s longer, as the scraps are over twice the paper of the old tight cut; the words are also wider than before.
+
 **TXT-11 · Punch Dots keeps its dots** — *Met* · deduced
 
 - Punch Dots keeps its small dot islands instead of filtering them out as specks.
@@ -12620,11 +12628,13 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - It is there at once from what the browser remembers (name and date, nothing else; nothing leaves the computer). The picture is the saved card's own and comes from the helper a moment later into a place kept free for it. "Open it" pressed before that is remembered, and Escape still takes it back.
 - The AI helper's "stopped unexpectedly last time" is one line in the question instead of a note beside it.
 - Test: `src/project/__tests__/lastCard.test.ts`. By hand (a script, 27 Dec, headless, software graphics): each case above in both views, by mouse and by keyboard, 1440, 900 and 480 wide.
+
 **DOC-299 · My cards: all saved cards with their pictures, easy to find** - *Met* (not yet judged) · owner
 - "Can you also add a "view cards" or something like that for picking between all cards made" (owner, 27 Dec 2026, on the question about the last card).
 - File > My cards (Ctrl+O; was "Open"), a button in "Open your last card?", a link on the page where one chooses how to start, and one in the quick card. Newest first, with picture, name and when it changed; more than six can be searched. Closed without a choice, the question is still there.
 - Only cards saved in the program are in it; a card kept as a file is opened with Open file.
 - Evidence: `project/__tests__/lastCard.test.ts`, `ui/project/OpenProjectDialog.tsx`.
+
 **DOC-300 · Saving never waits long for the small picture of the card** - *Met* · deduced
 - Every saved card gets its picture in My cards. Before 28 Dec a save waited up to 25 s for it, and then left it out for good (seen with a card with a glitter paper star, first time in a new browser).
 - A save waits 4 s at most. A picture that comes later (within 2 minutes) is put into the saved card, only if the card on screen is still exactly the saved one and the file has not changed since. A new save waits until that is done.

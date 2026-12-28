@@ -26,6 +26,7 @@ import {
   unionMask,
 } from './common';
 import { face, loadFaces, type FaceKey } from './fontFiles';
+import { asPrinted, NEWS_BLACK, newsLook, pageBlock, pagePicture, textRun } from './scraps';
 import { applyMat, mapRings, orientCW, type Mat } from './geom';
 import type { FontImpl } from './layout';
 import { tracePath, ttBox, ttGlyphRings, type TTData } from './printFonts';
@@ -92,11 +93,6 @@ const PAGES: PageColor[] = [
   { c: '#203b2a', w: 0.4, c2: '#6d9b58' },
 ];
 
-const WORDS =
-  'the and winter sale new holiday gift snow merry price only free best star light home news today for with from season joy peace family recipe offer week style city club tree warm bright party night'.split(
-    ' ',
-  );
-
 type InkStyle = 'plain' | 'shadow' | 'outline' | 'bar';
 
 interface Fragment {
@@ -125,6 +121,11 @@ interface RansomColors {
   paper: PaperTypeId;
   /** Where the letter's colour went: the printed letter, or the page it was snipped from. */
   role: 'ink' | 'chip';
+  /** Newsprint as it is made now: its small print is solid black. */
+  solid?: boolean;
+  /** A magazine scrap with a bit of a picture on it (its seed), and the edge of a colour block along one side. */
+  picture?: number;
+  block?: number;
 }
 
 function pickWeighted<T extends { w: number }>(arr: T[], r: Rng): T {
@@ -258,7 +259,7 @@ function resolveColors(g: PlacedGlyph, env: LetterEnv): RansomColors {
     ink = printOn(c);
   } else {
     ink = c;
-    const pick = forced ? chooseBg(ink, r, forced) : chooseBg(ink, r, null, r.chance(0.75) ? NEUTRAL_PAGES : PAGES);
+    const pick = forced ? chooseBg(ink, r, forced) : chooseBg(ink, r, null, r.chance(env.layer.clipV === 2 ? 0.4 : 0.75) ? NEUTRAL_PAGES : PAGES);
     page = pick.page;
     color = pick.color;
   }
@@ -276,7 +277,14 @@ function resolveColors(g: PlacedGlyph, env: LetterEnv): RansomColors {
         : luminance(color) < 0.3
           ? '#f7f5ef'
           : PAPER.black;
-  return { bg: page, bgColor: color, ink, accent, paper, role };
+  const out: RansomColors = { bg: page, bgColor: color, ink, accent, paper, role };
+  if (env.layer.clipV !== 2) return out;
+  const news = paper === 'newspaper';
+  // a magazine page is full of pictures and colour blocks; a chosen backing colour stays plain
+  const p = new Rng(hashSeed(g.seed, 'page-art')), glossy = paper === 'magazine' || paper === 'glossy-photo';
+  const picture = glossy && !forced && p.chance(0.4) ? p.int(0, 1e9) : undefined;
+  const block = glossy && !forced && p.chance(0.22) ? p.int(0, 1e9) : undefined;
+  return { ...out, bg: { ...page, c: asPrinted(page.c, news) }, bgColor: asPrinted(color, news), ink: asPrinted(ink, news), accent: asPrinted(accent, news), solid: news, picture, block };
 }
 
 function glyphRings(tt: TTData, capPx: number): Ring[] {
@@ -284,30 +292,6 @@ function glyphRings(tt: TTData, capPx: number): Ring[] {
 }
 
 type Ctx2D = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
-
-/** Draws a run of tiny body text from x until maxX at baseline y. */
-function textRun(c: Ctx2D, key: FaceKey, x: number, y: number, sz: number, maxX: number, r: Rng, capPx: number): void {
-  const ff = face(key);
-  const sc = sz / ff.capHeight;
-  while (x < maxX) {
-    const word = WORDS[r.int(0, WORDS.length - 1)];
-    const wordW = [...word].reduce((s, ch) => s + ff.glyph(ff.glyphIndex(ch.codePointAt(0)!)).advance * sc, 0);
-    if (x + wordW > maxX) break;
-    for (const ch of word) {
-      const gid = ff.glyphIndex(ch.codePointAt(0)!);
-      const gg = ff.glyph(gid);
-      if (gg.contours.length) {
-        c.save();
-        c.translate(x, y);
-        tracePath(c, glyphRings({ faceKey: key, gid, scale: sc }, capPx * sz));
-        c.fill('nonzero');
-        c.restore();
-      }
-      x += gg.advance * sc;
-    }
-    x += sz * 0.45;
-  }
-}
 
 function drawRansom(c: Ctx2D, d: RansomData, col: RansomColors, capPx: number): void {
   const xs = d.chip.map((p) => p[0]);
@@ -328,6 +312,7 @@ function drawRansom(c: Ctx2D, d: RansomData, col: RansomColors, capPx: number): 
     c.fillStyle = gr;
   } else c.fillStyle = col.bgColor;
   c.fillRect(x0, y0, x1 - x0, y1 - y0);
+  if (col.picture !== undefined) pagePicture(c, col.picture, { x0: cx0, y0: cy0, x1: cx1, y1: cy1 }, col.bgColor, luminance(col.ink) > luminance(col.bgColor));
 
   const ff = face(d.tt.faceKey);
   const gl = d.tt.gid ? ff.glyph(d.tt.gid) : null;
@@ -336,7 +321,7 @@ function drawRansom(c: Ctx2D, d: RansomData, col: RansomColors, capPx: number): 
   const gx1 = gl ? d.dx + gl.xMax * sc : cx1;
   const gy0 = gl ? -gl.yMax * sc : cy0;
   const gy1 = gl ? -gl.yMin * sc : cy1;
-  const faint = luminance(col.bgColor) > 0.45 ? 'rgba(25,22,20,0.78)' : 'rgba(250,248,240,0.8)';
+  const faint = col.solid ? (luminance(col.bgColor) > 0.45 ? NEWS_BLACK : '#ffffff') : luminance(col.bgColor) > 0.45 ? 'rgba(25,22,20,0.78)' : 'rgba(250,248,240,0.8)';
 
   // stray print around the letter (continues past the cut, as on the real page)
   for (const fr of d.fragments) {
@@ -381,6 +366,7 @@ function drawRansom(c: Ctx2D, d: RansomData, col: RansomColors, capPx: number): 
     }
   }
 
+  if (col.block !== undefined) pageBlock(c, col.block, { x0: cx0, y0: cy0, x1: cx1, y1: cy1 }, { x0: d.dx + gx0 - d.dx, y0: gy0, x1: gx1, y1: gy1 });
   const glyph = glyphRings(d.tt, capPx);
   // a bar behind the letter only when the letter keeps its colour on it
   const style: InkStyle = d.inkStyle === 'bar' && (col.role === 'chip' || contrastRatio(col.ink, col.accent) < 2.2) ? 'plain' : d.inkStyle;
@@ -459,7 +445,8 @@ export function makeRansom(): FontImpl {
         const d = g.box.data as RansomData;
         const col = resolveColors(g, env);
         // (silhouette: plain paper of the style / layer, not a magazine page)
-        const look = silhouette ? silhouetteLook(env, pieceLook(env)) : pieceLook(env, { paper: { type: col.paper } });
+        const own = silhouette ? silhouetteLook(env, pieceLook(env)) : pieceLook(env, { paper: { type: col.paper } });
+        const look = !silhouette && env.layer.clipV === 2 ? newsLook(own, g.seed) : own;
         const th = paperThicknessMm(look);
         if (mode === 'none') {
           // cut tightly around the printed letter instead of a chip

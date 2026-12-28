@@ -142,6 +142,8 @@ function FontPicker(props: { project: Project; layer: TextLayer }) {
       (l) => {
         l.fontId = f.id;
         if (f.defaults?.backing) l.backing = 'font';
+        // letters clipped out of print that are chosen now are made as they are now, also on a card saved before
+        if (l.fontId !== prev.id && (f.id === 'ransom' || f.id === 'headline')) l.clipV = 2;
         const setOvr = (sec: 'cut' | 'paper', key: string, v: unknown) => {
           const cur = { ...((l.look[sec] as Record<string, unknown> | undefined) ?? {}) };
           if (v === undefined) delete cur[key];
