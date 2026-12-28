@@ -144,8 +144,11 @@ export type ToWorker =
   | { type: 'forget'; id: number }
   /** Cut + rasterize. selfGroup: pass [own cut rings] as groupRings (single-piece tape-corners layers). */
   | { type: 'build'; id: number; src: WireSource; pxPerMm: number; selfGroup: boolean }
-  /** Phase 1: cut, keep the result under `id`, reply with the rings + texture rect. */
-  | { type: 'cut'; id: number; src: WireSource; pxPerMm: number }
+  /**
+   * Phase 1: cut, keep the result under `id`, reply with the rings + texture rect. goOn: a 'pre' without a group will follow, so its work
+   * begins at once: the page may be busy with a drawing when the reply comes (a photo came 0.2 s later for that, at opening a card).
+   */
+  | { type: 'cut'; id: number; src: WireSource; pxPerMm: number; goOn?: boolean }
   /** Phase 2 for the cut kept by job `cutId`. group[j] = rings of piece j with its offset into this piece's frame. */
   | { type: 'raster'; id: number; cutId: number; albedoBase?: Uint8ClampedArray; group?: { rings: PackedRings; dx: number; dy: number }[] }
   /**

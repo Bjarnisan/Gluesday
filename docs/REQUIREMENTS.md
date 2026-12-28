@@ -12457,6 +12457,14 @@ Carried by: UI-124.
 - Photos, the folded card and the pop-up still work it out on the page. Not timed on the ARM computer.
 - Test: `glue/__tests__/hotMapWorker.test.ts`.
 
+**NFR-184 - The exact picture at rest is drawn once, also where the hot glue comes late** - *Met* (owner: "It needs to be smooth and quick to work on the card") - deduced
+
+- A picture mended near tape or glue is drawn whole once the hand rests. It did not ask whether the glue was still being worked out: an answer later than about 0.75 s (a slow or busy computer) mended the picture once more, and the whole card was drawn a second time.
+- Now that drawing waits while anything the picture did without is on its way, 5 s at most; then it comes without. An edit or the hand starts the wait anew.
+- Counted on the card with two strands, whole card in view, a piece on the strand let go and undone, answers held back 0.9 s: two whole drawings at rest in 4 of 4 rows, in main (3af8e262) just as here, now one in all of them.
+- Weak: an answer later than those 5 s still costs a second one. Not timed on the ARM computer.
+- Test: `engine/__tests__/restDrawing.test.ts`, `tests/zoom/counts.mjs --cards strands --late 900` (gate G23 with the answers held back).
+
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.
@@ -12594,8 +12602,9 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - The log says at every start whether the slowest drawing program was kept or made. About 0.7 MB is held of the 6 MB Chromium allows by default.
 - The programs asked for after the start are kept too (28 Dec): the fuller piece program (glitter paper, see-through sheets, prints on the back), the glitter tool's and the Render tab's. They are made in a second, unseen canvas first. Measured on the same PC, a quick Christmas card with a star of glitter paper, 2 new profiles each way, 3 starts each, from the press on Christmas until that program is there: second and third start 0.9 to 1.1 s, before 15.2 to 15.5 s; first start 22.8 and 23.2 s, before 22.8 s. Until then the star is drawn with the simpler program.
 - With cards on it, same PC, helper running, browser ended between starts, from the opening of the page to the whole card: empty 0.7 s, demo card with 7 pieces 1.6 s, crowded card 2.4 s (middle of 3). With the page's processor slowed 4x: 2.0, 5.0 and 7.0 s (middle of 2).
+- Three waits fewer between the press on Restore and the whole card (28 Dec): the worker that cut a large photo goes on by itself; a finished drawing program is made ready by the graphics process before the page asks about it; the closed panes on the right are made once the whole card is seen (and no drawing program is on its way, 3 s at most), one that is opened before that at once. Measured on the same PC, second starts, old and new in turn, three rounds of 8 each: demo card with 7 pieces 1062 ms before and 983 ms now on average, but single starts lie 0.3 s apart and the rounds gave 115, 108 and 14 ms; crowded card 1687 and 1591 ms (106, 88 and 93). The pieces are the same, bit for bit (all 55 of the crowded card, 6 starts before and 6 after). Drawn in software the finished picture is the same too, no pixel differs. On the graphics card the crowded card's picture differs from start to start in up to about 300 of 810,000 pixels, at most 3 steps of 255, before this change as after it, also between two whole drawings (most likely the driver's rounding).
 - Not met: the card still waits about 10 s for its shaders at the first start of a new version or a new browser profile. A page that is left while its shaders are being made holds the next one until they are done (9 to 11 s when loaded again after 3 s, PC, a new profile); giving up the graphics first did not help.
-- Test: `backend/tests/start_test.py`, `src/ai/drawn.test.ts`, `src/ui/__tests__/startFrame.test.ts`, `src/render/__tests__/glkit.test.ts`, `src/render/__tests__/keptPrograms.test.ts`, `src/render/__tests__/programsAhead.test.ts`, `app/tests/frame.mjs`; times: `app/tests/perf/start.mjs`.
+- Test: `backend/tests/start_test.py`, `src/ai/drawn.test.ts`, `src/ui/__tests__/startFrame.test.ts`, `src/render/__tests__/glkit.test.ts`, `src/render/__tests__/keptPrograms.test.ts`, `src/render/__tests__/programsAhead.test.ts`, `src/build/__tests__/pieceJobs.test.ts`, `src/engine/__tests__/warmup.test.ts`, `src/ui/panels/__tests__/paneActive.test.tsx`, `app/tests/frame.mjs`; times: `app/tests/perf/start.mjs`.
 
 **NFR-177 - The helper never runs on without answering** - *Met* - deduced
 

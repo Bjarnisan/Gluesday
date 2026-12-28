@@ -33,6 +33,11 @@ describe('pane active guard', () => {
     expect(hp).toMatch(/usePaneStore\(\(s\) => s\.past\)/);
     expect(hp).toMatch(/usePaneStore\(\(s\) => s\.project\)/);
   });
+  it('wiring: the closed panes are made once the card is whole, one that is opened before that at once', () => {
+    expect(rightSrc).toMatch(/if \(s\.warming \|\| s\.building\) return;/);
+    expect(rightSrc).toMatch(/if \(s\.finishing\) rest \|\|= window\.setTimeout\(begin, WARM_AFTER_PIECES_MS\);\s+else begin\(\);/);
+    expect(rightSrc).toMatch(/mounted\.has\(id\) \|\| id === tab \?/);
+  });
   it('demo chunk is loaded lazily by both call sites', () => {
     for (const src of [emptySrc, vpSrc]) {
       expect(src).not.toMatch(/import \{[^}]*loadDemoProject[^}]*\} from/);

@@ -132,6 +132,8 @@ const PAST_BUILD_BYTES = 256e6;
 const SETTLE_MS = 150;
 /** A picture that was mended near tape or glue is drawn whole (Renderer.loose) once the hand has done nothing for so long. */
 const REST_MS = 600;
+/** ... and nothing it needs is still on its way (Renderer.awaits), but no longer than this: then it comes without. */
+const REST_AWAITED_MS = 5000;
 /** Texels of pieces new to the screen that one frame takes (Engine.bringIn); about 30 ms of work. */
 const BRING_IN_TEXELS = 300_000;
 /** A zoom step so long (ms) after the last one stands alone. */
@@ -1434,6 +1436,8 @@ export class Engine {
     }, SETTLE_MS);
   }
 
+  /** Since when it waits for something on its way, and with which card: an edit or the hand starts that anew. */
+  private restDue: { of: Project | null; at: number } | null = null;
   /** One whole drawing for all that was moved before it. A hand that is at it goes first: then it waits again (every new frame starts the wait anew). */
   private scheduleRest(ms: number): void {
     this.settleTimer = setTimeout(() => {
@@ -1441,6 +1445,14 @@ export class Engine {
       if (!this.renderer?.loose?.()) return;
       const left = this.pointersDown.size || this.interacting || this.raf ? REST_MS : this.lastInputAt + REST_MS - performance.now();
       if (left > 0) return this.scheduleRest(left);
+      // (an answer that comes is drawn, and that starts the wait anew)
+      if (this.renderer.awaits?.()) {
+        const now = performance.now();
+        if (this.restDue?.of !== this.project || this.lastInputAt > this.restDue!.at) this.restDue = { of: this.project, at: now };
+        const more = this.restDue!.at + REST_AWAITED_MS - now;
+        if (more > 0) return this.scheduleRest(Math.min(REST_MS, more));
+      }
+      this.restDue = null;
       this.renderer.exactAgain?.();
       this.requestRender();
     }, ms);

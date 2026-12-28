@@ -33,7 +33,7 @@ function fakeGl(log: string[], who: string) {
     },
     ...Object.fromEntries(['createVertexArray', 'createBuffer', 'createProgram', 'fenceSync'].map((k) => [k, () => ({})])),
     ...Object.fromEntries(
-      ['bindVertexArray', 'bindBuffer', 'bufferData', 'enableVertexAttribArray', 'vertexAttribPointer', 'compileShader', 'bindAttribLocation', 'deleteShader', 'deleteProgram', 'deleteSync', 'deleteBuffer', 'deleteVertexArray', 'flush'].map((k) => [k, () => {}]),
+      ['bindVertexArray', 'bindBuffer', 'bufferData', 'enableVertexAttribArray', 'vertexAttribPointer', 'compileShader', 'validateProgram', 'bindAttribLocation', 'deleteShader', 'deleteProgram', 'deleteSync', 'deleteBuffer', 'deleteVertexArray', 'flush'].map((k) => [k, () => {}]),
     ),
   };
   return { gl: gl as unknown as WebGL2RenderingContext, ready: () => void (ready = true), lose: () => void (lost = true), breakIt: () => void (broken = true) };
