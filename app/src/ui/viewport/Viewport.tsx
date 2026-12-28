@@ -14,6 +14,7 @@
  */
 import { glueLaid, STITCH_MARKS } from '../../model/newMarks';
 import { VersionLine } from '../version/VersionLine';
+import { followPictures, useShownView, viewAsked, viewDrawn, type ShownView } from '../../state/shownView';
 import { taskLevel } from '../../model/pieceDefaults';
 import { useEngineCanvas } from '../useGpuAgain';
 import { isSnipped, openSnowflake } from '../../snowflake/ops';
@@ -48,7 +49,7 @@ import { clampScale, groupPickedMessage, marqueePick, moveTo, rotateTo, scaleBou
 import { mmToPx, pxToMm } from '../../model/units';
 import { importPhotos } from '../../project/io';
 import { openCuttingMat } from '../ai/actions';
-import { Overlay, selectionFrame, type Preview } from './Overlay';
+import { Overlay, selectionFrame, type Preview, type OverlayProps } from './Overlay';
 import { hitGlue, hitTestAll, layerFrame, layerWorldBox, pointInPoly, polygonArea, simplifyClosed, wrapAngle, cornersBox, boxesOverlap, deg, rad, type Box } from './geometry';
 import { cancelSmoothZoom, clampPan, fitKey, glideLanding, registerViewportElement, zoomSmoothBy, zoomToFit } from './viewActions';
 import { useWorkSurfaceSync } from './workSurfaceView';
@@ -227,6 +228,11 @@ export async function importAndCut(files: File[]): Promise<void> {
   }
 }
 
+/** The outlines and handles, on the picture that is on the screen (state/shownView.ts). */
+function ShownOverlay(p: Omit<OverlayProps, keyof ShownView>) {
+  return <Overlay {...p} {...useShownView()} />;
+}
+
 export function Viewport() {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -307,7 +313,18 @@ export function Viewport() {
   }, []);
 
   useEffect(() => engine.setProject(project), [project]);
-  useEffect(() => engine.setView({ zoom, panX, panY }), [zoom, panX, panY]);
+  useEffect(() => {
+    engine.setView({ zoom, panX, panY });
+    viewAsked();
+  }, [zoom, panX, panY]);
+  useEffect(() => {
+    engine.drawing = viewDrawn;
+    const off = followPictures(() => engine.canDraw());
+    return () => {
+      engine.drawing = null;
+      off();
+    };
+  }, []);
   useEffect(() => {
     engine.landing = glideLanding;
     return () => void (engine.landing = null);
@@ -1363,14 +1380,11 @@ export function Viewport() {
       <DeleteFx />
       <BlowFx />
       <SiblingNote />
-      <Overlay
+      <ShownOverlay
         project={project}
         behindView={behindView}
         selection={selection}
         hoverId={tool === 'select' && !active ? hoverId : null}
-        zoom={zoom}
-        panX={panX}
-        panY={panY}
         preview={preview}
         brush={brush}
         showCutLines={showCutLines}

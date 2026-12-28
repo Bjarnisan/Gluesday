@@ -12506,6 +12506,13 @@ Carried by: UI-124.
 - Weak: no gain that can be told from chance on the PC as it is, but for the longest stop on the way to 3D paper on a crowded card (356 to 209 ms). A photo laid down on a crowded, slowed page took longer (372 to 482 ms, three runs, with other work on the computer). Glue spilt, burns, pokes and pinches come after the corners, and pieces with them are still made on the page. The long stops left are white glue and pictures going to the graphics card. Not timed on the ARM computer.
 - Test: `render/__tests__/shadowSplit.test.ts`, `build/__tests__/lastSteps.test.ts`.
 
+**NFR-189 - What lies over the card moves with it while zooming and panning** - *Partial* (not yet judged) - user
+
+- "the card and scarps update seperatly from the background". The mat and the card are one picture from the graphics card; it comes a frame after the wheel, later when the chip is behind. Scraps on the desk, outlines and handles, handmade sheets, moving parts and the drawing surfaces take the view of the picture that is on the screen (`state/shownView.ts`), told by the engine as it draws, so both change in the same frame.
+- While no picture can be drawn, or none comes for 1.2 s, they follow the view by themselves.
+- Short still: in a drag the outline follows the hand at once and the piece one picture later.
+- Test: `state/__tests__/shownView.test.ts`.
+
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.

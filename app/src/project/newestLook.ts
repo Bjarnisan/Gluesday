@@ -11,6 +11,7 @@ import { printsDull } from '../build/homeInk';
 import { TAPE_LAID_VERSION, tapeLaid } from '../glue/tapeSkill';
 import { STAMP_HOLE_USUAL } from '../model/cardShapes';
 import { NEW_CARD_MARKS, NEW_PIECE_MARKS } from '../model/factory';
+import { layoutOf } from '../render/capture/caps';
 import { cardPaperOf, resolveLook } from '../model/look';
 import * as N from '../model/newMarks';
 import { DEFAULT_STICKER } from '../model/sticker';
@@ -304,7 +305,7 @@ function walk(was: Project): { project: Project; look: OlderLook } {
     }
     if (d.edgeSeen !== NEW_CARD_MARKS.edgeSeen) {
       d.edgeSeen = NEW_CARD_MARKS.edgeSeen;
-      if (d.background.edge !== 'clean' && !d.finish.showSurface) note('edge', 'card');
+      if (d.background.edge !== 'clean' && layoutOf(d as Project).surround !== 'table') note('edge', 'card');
     }
     if (d.foldedAs !== NEW_CARD_MARKS.foldedAs) d.foldedAs = NEW_CARD_MARKS.foldedAs;
     if (d.easedAs !== NEW_CARD_MARKS.easedAs) d.easedAs = NEW_CARD_MARKS.easedAs;

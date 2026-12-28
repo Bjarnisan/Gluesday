@@ -14,6 +14,7 @@ import { deskLightFor } from '../../render/deskPass';
 import { computeLight } from '../../render/light';
 import { candleLit } from '../../model/candle';
 import { useStore } from '../../state/store';
+import { shownView, useShownView } from '../../state/shownView';
 import { seesTilted, useRenderMode } from '../../state/renderMode';
 import { prefersReducedMotion } from '../../ui/kit/useExit';
 import { glideLanding } from '../../ui/viewport/viewActions';
@@ -102,7 +103,7 @@ export function DeskLayer() {
   const heldPainter = useRef<DeskPainter | null>(null);
   const pile = usePileUp();
   const project = useStore((s) => s.project);
-  const zoom = useStore((s) => s.ui.zoom), panX = useStore((s) => s.ui.panX), panY = useStore((s) => s.ui.panY);
+  const { zoom, panX, panY } = useShownView();
   const renderOn = useStore((s) => s.ui.renderOn);
   const tilted = useRenderMode(seesTilted);
   const dark = useStore((s) => candleLit(s.project) && s.ui.renderOn && !s.ui.behindView && !s.ui.byLamp) && !tilted; // (only the candle behind the card is lit; the tilted view is by day)
@@ -156,7 +157,7 @@ export function DeskLayer() {
     const el = canvas.current?.parentElement;
     if (!el) return null;
     const s = useStore.getState();
-    return deskViewOf(s.project, s.ui, { w: el.clientWidth, h: el.clientHeight }, Math.min(3, window.devicePixelRatio || 1), s.ui.renderOn);
+    return deskViewOf(s.project, shownView(), { w: el.clientWidth, h: el.clientHeight }, Math.min(3, window.devicePixelRatio || 1), s.ui.renderOn);
   };
   const paint = useRef((_draft?: boolean) => undefined as void);
   paint.current = (draft = false) => {
@@ -250,7 +251,7 @@ export function DeskLayer() {
   // (laid while the first tilted picture is still being made)
   useTiltedDesk(useRenderMode((s) => !!s.orbit && s.status.canOrbit), scene, card.desk);
 
-  // the view: a quick picture at once, in step with the card; the full one when it rests
+  // the view: a quick picture in the same frame as the card (shownView.ts); the full one when it rests
   const { canvas: cv, lighting, finish } = project;
   useLayoutEffect(() => {
     const r = st.current;
