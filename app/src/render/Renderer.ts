@@ -63,6 +63,7 @@ import { ENV_BAKE_FS, ENV_FILTER_FS } from './shaders/environment';
 import { EnvironmentMaps, cardFloor, lampsFromRig } from './environment';
 import { captureSceneKey, finishSceneKey, legacyLook, resolveCapture } from '../model/capture';
 import { glitterEpoch } from '../glitter/deposit/cache';
+import { placesOf } from '../glitter/deposit/live';
 import { hotSimGeneration, hotState, type HotState } from '../glue/hotSim/cache';
 import { CraftPass } from '../craftbox/craftPass';
 import { craftTopMm } from '../craftbox/model';
@@ -107,7 +108,7 @@ import { cardColour, sheetColour, sheetNature, type SheetNature } from '../sheet
 import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from './sheetDraw';
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
 import { TentShelf } from '../glue/tentShelf';
-import { changedBoxes, drawnAnew, grow, holds, join, layerBoxes, layerSlants, meets, moveOrder, patchRects, shifted, solidBoxes, unsteadyBoxes, type Box, type Held, type Setting, type Slant } from './influence';
+import { changedBoxes, drawnAnew, grow, holds, join, layerBoxes, groundCarries, layerSlants, meets, moveOrder, patchRects, shifted, solidBoxes, unsteadyBoxes, type Box, type Held, type Setting, type Slant } from './influence';
 import { AT_REST_MAX_BYTES, cutBelow, keepsUnder, sameBelow, UNDER_LINGER_MS, UNDER_MAX_BYTES, UNDER_SMALL_BYTES, type Drawn, type Under } from './under';
 import { CORNER_KEEP_FS, CornerKeep, type Box4, type OwnLineTex } from './cornerKeep';
 import type { OwnEdge } from '../build/ownTear';
@@ -302,7 +303,12 @@ export interface Region {
   fullH: number;
   /** A part of a picture that is there already (Renderer.patchScene). */
   part?: boolean;
+  /** ... of this picture, whose pixel (x, y) is its first. */
+  of?: { reg: Region; x: number; y: number };
 }
+
+/** Canvas px to clip space for what a region shows. */
+const viewOf = (r: Region): Mat3 => mat3Mul(mat3Mul(mat3Translate(-1, -1), mat3Scale(2 / (r.cx1 - r.cx0), 2 / (r.cy1 - r.cy0))), mat3Translate(-r.cx0, -r.cy0));
 
 /** 'cutting-mat': a picture of the mat on screen (deskSheet.ts), not a pattern. */
 const SURFACE_ID: Record<string, number> = { none: 0, wood: 1, 'cutting-mat': 2, linen: 3, 'kraft-desk': 4, felt: 5, 'dark-wood': 6, 'grey-paper': 7 };
@@ -1113,9 +1119,9 @@ export class Renderer {
     const base = this.sceneKey({ ...input, layers: [] }, reg.scale, 0).map((v) => (p.peels && v === p.peels ? undefined : v));
     // (what presses on a scanner's glass is as high as the highest paper)
     if (renderedCapture(p).mode === 'scanner') base.push(sceneMaxH(input, 0));
-    const set: Setting = { pxPerMm, cardThickMm, shadowSoftness: input.style.shadowSoftness, shadow: this.sceneLight(input, cardThickMm).light.rig!.shadow, liftMm: (q) => 1.01 * LIFT_MM * this.maxLiftOf(q), skill: effectiveDefault(p, 'skill') };
+    const set: Setting = { pxPerMm, cardThickMm, shadowSoftness: input.style.shadowSoftness, shadow: this.sceneLight(input, cardThickMm).light.rig!.shadow, liftMm: (q) => 1.01 * LIFT_MM * this.maxLiftOf(q), skill: effectiveDefault(p, 'skill'), flakes: placesOf };
     const boxes = layerBoxes(input.layers, set);
-    return { base, peels: p.peels, layers: input.layers, boxes, solids: solidBoxes(input.layers, boxes, pxPerMm), slants: layerSlants(input.layers, set), hot: this.hotNow(input), at: { ...reg } };
+    return { base, peels: p.peels, layers: input.layers, boxes, solids: solidBoxes(input.layers, boxes, pxPerMm), slants: layerSlants(input.layers, set), carries: groundCarries(input.layers, boxes, set), hot: this.hotNow(input), at: { ...reg } };
   }
   private hotNow(input: RenderInput): HotState {
     return hotState(input.layers.filter((rl) => rl.layer.kind === 'glue' && rl.layer.glue === 'hot-glue').map((rl) => rl.layer.id));
@@ -1158,7 +1164,7 @@ export class Renderer {
     for (const { puts, draw: [x0, y0, x1, y1] } of todo) {
       const w = x1 - x0, h = y1 - y0, alike = todo.filter((t) => t.draw[2] - t.draw[0] === w && t.draw[3] - t.draw[1] === h).length;
       const part = this.partFrame(w, h, `${reg.scale}|${reg.tileX + x0},${reg.tileY + y0}`, alike);
-      const sub: Region = { ...reg, cx0: reg.cx0 + x0 / kx, cy0: reg.cy0 + y0 / ky, cx1: reg.cx0 + x1 / kx, cy1: reg.cy0 + y1 / ky, w, h, tileX: reg.tileX + x0, tileY: reg.tileY + y0, part: true };
+      const sub: Region = { ...reg, cx0: reg.cx0 + x0 / kx, cy0: reg.cy0 + y0 / ky, cx1: reg.cx0 + x1 / kx, cy1: reg.cy0 + y1 / ky, w, h, tileX: reg.tileX + x0, tileY: reg.tileY + y0, part: true, of: { reg, x: x0, y: y0 } };
       this.reaches = this.reachesInto(now.boxes, sub);
       tents.reading = true;
       tents.whole = (id) => now.layers.every((rl, i) => {
@@ -3003,9 +3009,7 @@ export class Renderer {
     // [A4] what the capture asks of the lights (scanner / copier lamp, photographer, flash)
     const role = lightRoleOf(project);
     const scanner = renderedCapture(project).mode === 'scanner';
-    const cw = reg.cx1 - reg.cx0;
-    const ch = reg.cy1 - reg.cy0;
-    const view: Mat3 = mat3Mul(mat3Mul(mat3Translate(-1, -1), mat3Scale(2 / cw, 2 / ch)), mat3Translate(-reg.cx0, -reg.cy0));
+    const view = viewOf(reg);
     const scale = reg.scale;
     const bgp = project.background;
     const cardPaper = getPaperType(bgp.paper.type);
@@ -3157,8 +3161,10 @@ export class Renderer {
         const free = sticksOut(project, layer), back = free ? null : this.holdCorner(null);
         if (!free) this.cardScissor();
         if (creases) this.copyHeight(f, null);
+        const { of } = reg;
         (this.craftPass ??= new CraftPass(kit)).draw(rl, {
           view,
+          ...(of ? { of: { view: viewOf(of.reg), x: of.x, y: of.y, w: of.reg.w, h: of.reg.h } } : {}),
           pxPerMm,
           rigShadow: rig.shadow,
           strength: clamp(style.shadowStrength, 0, 2),

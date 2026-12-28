@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PeelMark } from '../../model/types';
 import type { RenderLayer } from '../contracts';
-import { changedBoxes, drawnAnew, moveOrder, patchRects, rowAlong, shifted, touches, unsteadyBoxes, PATCH_BUCKET, type Box, type Held, type Slant } from '../influence';
+import { changedBoxes, drawnAnew, groundCarries, layerBoxes, layerSlants, moveOrder, patchRects, rowAlong, shifted, touches, unsteadyBoxes, PATCH_BUCKET, type Box, type Held, type Setting, type Slant } from '../influence';
 
 const M = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const rl = (id: string, o: { kind?: string; glue?: string; own?: string } = {}): RenderLayer =>
@@ -219,5 +219,33 @@ describe('shifted', () => {
       }
       expect(px).toEqual(want);
     }
+  });
+});
+
+describe('glitter and yarn', () => {
+  const lamp = { n: 1, pos: Float32Array.from([-1, -1, 1, 0]), par: Float32Array.from([0.1, 0, 0, 0]) };
+  const set = (o: Partial<Setting> = {}): Setting => ({ pxPerMm: 10, cardThickMm: 0.3, shadowSoftness: 0.5, shadow: lamp as unknown as Setting['shadow'], liftMm: () => 0, skill: 0.5, ...o });
+  const glitter = (m?: number[]): RenderLayer => ({ ...rl('gl', { kind: 'glitter' }), built: null, layer: { id: 'gl', kind: 'glitter', ...(m ? { follow: { glue: ['w'], m } } : {}) } }) as unknown as RenderLayer;
+  it('glitter reaches as far as its flakes lie, wherever its glue was taken; unknown is everywhere', () => {
+    const flakes = () => [[1, 2, 5, 4], [20, 20, 22, 21]] as const;
+    expect(layerBoxes([glitter()], set())[0][0]).toBeLessThan(-1e8);
+    expect(layerBoxes([glitter()], set({ flakes: () => null }))[0][0]).toBeLessThan(-1e8);
+    expect(layerBoxes([glitter()], set({ flakes }))).toEqual([[10, 20, 220, 210]]);
+    expect(layerBoxes([glitter([0, 1, -1, 0, 500, 100])], set({ flakes }))).toEqual([[290, 110, 480, 320]]);
+    expect(layerSlants([glitter()], set({ flakes }))[0]).toHaveLength(2);
+    // (moved: its old places and its new ones, and not the card between them)
+    const h = (l: RenderLayer): Held => ({ ...held([l], layerBoxes([l], set({ flakes }))), solids: [[Infinity, Infinity, -Infinity, -Infinity]], slants: layerSlants([l], set({ flakes })) });
+    expect(changedBoxes(h(glitter()), h(glitter([1, 0, 0, 1, 1000, 0])), 10)).toEqual([[10, 20, 50, 40], [200, 200, 220, 210], [1010, 20, 1050, 40], [1200, 200, 1220, 210]]);
+  });
+  it('yarn is drawn again only near the place where the ground under it changed; a button as a whole', () => {
+    const craft = (id: string, drape: boolean) => ({ ...rl(id), layer: { id, kind: 'craft', craft: 'yarn', sizeMm: 3, transform: { scale: 1 } }, built: { pieces: [], craft: { drape } } }) as unknown as RenderLayer;
+    const yarn = craft('y', true), button = craft('k', false), long: Box = [20, 0, 4020, 60], a = rl('a'), a2 = rl('a');
+    const card = (p: RenderLayer, c: RenderLayer): Held => ({ ...held([p, c], [at(0), long]), carries: groundCarries([p, c], [at(0), long], set()) });
+    const near = changedBoxes(card(a, yarn), card(a2, yarn), 10)!;
+    expect(near.some((q) => q[2] >= 50 && q[2] < 1000)).toBe(true);
+    expect(near).not.toContainEqual(long);
+    expect(changedBoxes(card(a, button), card(a2, button), 10)).toContainEqual(long);
+    // 7.2 mm high, rays 1.41 aside per mm up, the cone of the lamp and 1 mm more
+    expect(groundCarries([yarn], [long], set())[0]).toBeCloseTo((7.2 * (Math.SQRT2 + 0.65) + 1) * 10, 3);
   });
 });

@@ -4,7 +4,7 @@
  * does (move, turn, fade, colour, add, delete, lay on top, undo, pan), each picture against the same card drawn whole. Compared are the
  * scene (colour and height, as the floats they are) and the finished picture, in the part of the card that is in the window.
  *
- *   node tests/zoom/patch.mjs [--base <url>] [--card] [--steps 14] [--only demo,crowded,tape,strips,hot,strands,sheer,torn,table,clean] [--zooms 0.45,1.4,3]
+ *   node tests/zoom/patch.mjs [--base <url>] [--card] [--steps 14] [--only demo,crowded,tape,strips,hot,strands,sheer,torn,table,clean,photo-card] [--zooms 0.45,1.4,3]
  *
  * A small frame has its own corner, so the last bit of a place in the paper's grain can round another way (as from export tile to export
  * tile, gate G2). Allowed is what one rounding makes: 1 step of 255 in the finished picture, in no more than a few pixels of a million.
@@ -17,6 +17,7 @@
  *
  * strands: also with a piece in the hand (hot glue is then held as it was, and the shape without the piece comes from a worker, in steps): off
  * the strand it lies on, over another one, let go, undone. Each picture on the way is compared, whatever has come by then.
+ * photo-card: the same with white glue that takes its glitter along, a shape that goes under the yarn, and a piece of the photo.
  *
  * With a control: one part is put back a pixel aside on purpose, and the comparison has to see it.
  */
@@ -27,9 +28,14 @@ const { dressCard } = await import('./cards.mjs');
 
 const rep = reporter('patch');
 const list = (name, all) => (flag(name) && flag(name) !== true ? String(flag(name)).split(',') : all);
-const CARDS = list('only', ['demo', 'crowded', 'tape', 'hot', 'sheer', 'torn', 'table', 'clean', 'strips', 'strands']);
+const CARDS = list('only', ['demo', 'crowded', 'tape', 'hot', 'sheer', 'torn', 'table', 'clean', 'strips', 'strands', 'photo-card']);
 const ZOOMS = list('zooms', ['0.45', '1.4', '3']).map(Number);
 const STEPS = num('steps', 14);
+/** What a hand takes and how far each step goes (parts of the card). */
+const HAND = {
+  strands: [['p1', 0.012, -0.004], ['p2', -0.008, -0.045], ['p3', 0.01, 0.06]],
+  'photo-card': [['g4', 0.013, 0.006], ['s1', 0.017, 0.003], ['f8', -0.01, 0.02]],
+};
 
 /** In the page. */
 async function compare({ steps, seed, zoom, noise, hand }) {
@@ -178,10 +184,12 @@ async function compare({ steps, seed, zoom, noise, hand }) {
     check(`${i} ${row[i % row.length]}`);
   }
   const inHand = { whole: 0, part: 0, let: 0, undo: 0 };
-  for (const [id, dx, dy] of hand ? [['p1', 0.012, -0.004], ['p2', -0.008, -0.045], ['p3', 0.01, 0.06]] : []) {
+  for (const [id, dx, dy] of hand ?? []) {
     const l = st().project.layers.find((q) => q.id === id);
     if (!l) continue;
-    look(l.transform.x, l.transform.y);
+    // (glue has its place in its strokes)
+    const [sx, sy] = l.strokes ? l.strokes[0].points[l.strokes[0].points.length >> 1] : [0, 0];
+    look(l.transform.x + sx, l.transform.y + sy);
     await settled();
     e.frame();
     const n0 = { ...drawn };
@@ -260,13 +268,13 @@ const proven = {};
 for (const name of CARDS)
   for (const zoom of ZOOMS) {
     // (a strip of tape whose drape changes, and a strand of hot glue whose shape changes, goes into a part as a whole: close up these get the window of a real screen)
-    const big = zoom > 1 && ['tape', 'crowded', 'strips', 'strands'].includes(name), size = big ? [1600, 1000] : CARD ? [1100, 800] : [520, 400];
+    const big = zoom > 1 && ['tape', 'crowded', 'strips', 'strands', 'photo-card'].includes(name), size = big ? [1600, 1000] : CARD ? [1100, 800] : [520, 400];
     await withDemo({ width: size[0], height: size[1], dpr: 1, settle: CARD }, async ({ page }) => {
       await dressCard(page, name);
-      const r = await page.evaluate(compare, { steps: STEPS, seed: 11 + 7 * CARDS.indexOf(name) + Math.round(zoom * 100), zoom, noise: CARD, hand: name === 'strands' });
+      const r = await page.evaluate(compare, { steps: STEPS, seed: 11 + 7 * CARDS.indexOf(name) + Math.round(zoom * 100), zoom, noise: CARD, hand: HAND[name] ?? null });
       const where = `${name}, zoom ${zoom} (${r.mode === 'view' ? 'close up' : 'whole card'}, ${r.size})`, w = r.worst;
       rep.check('G24', `${where}: ${STEPS} changes, every picture as if drawn whole`, w.lsb <= 1 && (CARD || w.px <= 50), { lsb: w.lsb, pxPerMillion: +w.px.toFixed(1), over1: w.over, ...(CARD ? { driverItself: `${w.driver?.toFixed(0)} px per million by ${w.driverLsb}` } : {}), colour: w.colour?.toPrecision(2), height: w.height?.toPrecision(2), stayed: r.stayed, worst: r.rows.sort((a, b) => b[0] - a[0]).slice(0, 3).map((q) => q[1]) });
-      if (name === 'strands') rep.check('G24', `${where}: with a piece in the hand parts were drawn`, r.inHand.part > 0, r.inHand);
+      if (HAND[name]) rep.check('G24', `${where}: with a piece in the hand parts were drawn`, r.inHand.part > 0, r.inHand);
       // (tape has to be in a part as a whole strip, and frosted sheets look far round: those cards are often drawn whole on purpose)
       const often = !['tape', 'crowded', 'strips', 'sheer', 'hot'].includes(name);
       rep[often ? 'check' : 'info']('G24', `${where}: ${often ? 'parts were drawn' : 'how often parts were drawn'}`, ...(often ? [r.did.part > 0] : []), { ...r.did });

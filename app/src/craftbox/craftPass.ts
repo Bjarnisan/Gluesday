@@ -294,6 +294,8 @@ interface Entry {
 
 export interface CraftDraw {
   view: Float32Array;
+  /** The target is a small frame of a larger picture (Renderer.patchScene): that picture's view and size, and where in it the frame lies. */
+  of?: { view: Float32Array; x: number; y: number; w: number; h: number };
   rigShadow: RigGpu['shadow'];
   target: { w: number; h: number; cx0: number; cy0: number; scale: number };
   hread: WebGLTexture;
@@ -329,7 +331,11 @@ export class CraftPass {
   }
 
   /** One craft layer: shadows, itself, its height. */
-  draw(rl: RenderLayer, d: CraftDraw): void {
+  draw(rl: RenderLayer, given: CraftDraw): void {
+    // in a small frame every corner lies where it lies in the large picture, and only that window of it is drawn: a place on the thing then
+    // comes out of the chip to the last bit as it does there. The rays of its own shade meet it or miss it by such a bit
+    const { of } = given, inPlace = (bind: () => void) => () => (bind(), this.kit.gl.viewport(-of!.x, -of!.y, of!.w, of!.h));
+    const d: CraftDraw = of ? { ...given, view: of.view, accDraw: inPlace(given.accDraw), heightBind: inPlace(given.heightBind) } : given;
     const layer = rl.layer;
     const built = rl.built;
     if (layer.kind !== 'craft' || !built?.craft) return;

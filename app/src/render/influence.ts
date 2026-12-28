@@ -12,7 +12,7 @@
  */
 import type { RenderLayer, RigGpu } from './contracts';
 import type { HotState } from '../glue/hotSim/cache';
-import type { GlueTypeId, PeelMark, TapeLayer } from '../model/types';
+import type { GlitterLayer, GlueTypeId, PeelMark, TapeLayer } from '../model/types';
 import type { BuiltPiece } from '../build/types';
 import { DUCT_FIB_MAX, DUCT_LONG_FIB_MAX, DUCT_WEFT_MM, tapeSpec } from '../glue/tapeLook';
 import { tapeParts, tapePose } from '../glue/tapePose';
@@ -33,6 +33,8 @@ export const join = (a: Box, b: Box): Box => [Math.min(a[0], b[0]), Math.min(a[1
 export const meets = (a: Box, b: Box): boolean => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
 export const holds = (a: Box, b: Box): boolean => a[0] <= b[0] && a[1] <= b[1] && a[2] >= b[2] && a[3] >= b[3];
 export const grow = (b: Box, by: number): Box => [b[0] - by, b[1] - by, b[2] + by, b[3] + by];
+/** What two boxes have in common (x1 < x0 or y1 < y0: nothing). */
+const common = (a: Box, b: Box): Box => [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])];
 /** The corners, in turn, of a rectangle that lies aslant (canvas px). */
 export type Slant = [number, number][];
 /** Whether an upright box and one of the slanted rectangles have a place in common (a line between them can only run along a side of one). */
@@ -74,6 +76,17 @@ export interface Setting {
   liftMm: (p: BuiltPiece) => number;
   /** The project's skill (ladder): the hand of tape laid without one of its own. */
   skill: number;
+  /** Where the flakes of a glitter layer lie, card mm before the layer's own move (glitter/deposit/places.ts). Null: not known, so anywhere. */
+  flakes?: (l: GlitterLayer) => readonly (readonly [number, number, number, number])[] | null;
+}
+
+const holding = (slants: readonly Slant[]): Box => slants.flat().reduce((b: Box, [x, y]) => join(b, [x, y, x, y]), NOWHERE);
+/** The places of a glitter layer on the card, moved and turned with its glue as glitter/render/glitterPass.ts draws them; null: anywhere. */
+function glitterSlants(l: GlitterLayer, s: Setting): Slant[] | null {
+  const at = s.flakes?.(l), f = l.follow?.m, k = s.pxPerMm;
+  if (!at) return null;
+  const on = (x: number, y: number): [number, number] => (f ? [f[0] * x * k + f[2] * y * k + f[4], f[1] * x * k + f[3] * y * k + f[5]] : [x * k, y * k]);
+  return at.map(([x0, y0, x1, y1]) => [on(x0, y0), on(x1, y0), on(x1, y1), on(x0, y1)]);
 }
 
 /** Reach (mm) of what a piece's own glue leaves beside it (Renderer.drawPiece): only these leave its outline. Else the hairs of its cut edge. */
@@ -101,9 +114,10 @@ function tapeSlants(l: TapeLayer, toCanvas: Mat3, s: Setting): Slant[] {
   });
 }
 
-/** The strips of tape as they lie: the upright box round a slanted strip is mostly bare card. Undefined for every other layer. */
+/** The strips of tape and the patches of glitter as they lie: the upright box round them is mostly bare card. Undefined for every other layer. */
 export function layerSlants(layers: readonly RenderLayer[], s: Setting): (Slant[] | undefined)[] {
   return layers.map((rl) => {
+    if (rl.layer.kind === 'glitter') return glitterSlants(rl.layer, s) ?? undefined;
     if (rl.layer.kind !== 'tape') return undefined;
     const o = rl.ownEdge, strip = tapeSlants(rl.layer, mat3Mul(rl.layerMatrix, mat3Scale(s.pxPerMm, s.pxPerMm)), s);
     if (!o) return strip;
@@ -140,10 +154,11 @@ function castBox(m: Mat3, b: Box, topMm: number, s: Setting): Box {
 /** How far the layer reaches (writing on another piece: see layerBoxes). */
 export function layerBox(rl: RenderLayer, s: Setting): Box {
   const l = rl.layer, k = s.pxPerMm;
-  if (l.kind === 'glitter') return EVERYWHERE;
-  if (l.kind === 'tape') {
-    return layerSlants([rl], s)[0]!.flat().reduce((b: Box, [x, y]) => join(b, [x, y, x, y]), NOWHERE);
+  if (l.kind === 'glitter') {
+    const at = glitterSlants(l, s);
+    return at ? holding(at) : EVERYWHERE;
   }
+  if (l.kind === 'tape') return holding(layerSlants([rl], s)[0]!);
   if (l.kind === 'glue') {
     let b = NOWHERE;
     for (const st of l.strokes) for (const [x, y] of st.points) b = join(b, grow([x, y, x, y], (st.widthMm / 2 + strokeReachMm(l.glue, st.widthMm)) * k));
@@ -192,6 +207,29 @@ export function layerBoxes(layers: readonly RenderLayer[], s: Setting): Box[] {
   return boxes;
 }
 
+/** Lamps are taken to stand this much lower (mm): well above everything on a card. */
+const HIGH_MM = 40;
+/**
+ * How far (canvas px) from a place where the ground changes a craft thing that follows the ground (yarn, thread, gold: Sprite.drape) can look
+ * different: it stands on the height under each pixel by itself, and only the rays of its own shadow carry that on (craftbox/craftPass.ts
+ * march: as far as the thing is high, times how low the lamp stands). Undefined for a rigid thing, which rests on one place as a whole.
+ */
+export function groundCarries(layers: readonly RenderLayer[], boxes: readonly Box[], s: Setting): (number | undefined)[] {
+  return layers.map((rl, i) => {
+    const l = rl.layer, b = boxes[i];
+    if (l.kind !== 'craft' || !rl.built?.craft?.drape || b[2] < b[0]) return undefined;
+    let slope = 0;
+    for (let n = 0; n < Math.min(2, s.shadow.n); n++) {
+      const [px, py, pz, w] = s.shadow.pos.subarray(4 * n, 4 * n + 4), up = pz - HIGH_MM * w;
+      for (const [x, y] of [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]]) {
+        const flat = Math.hypot(px - (x / s.pxPerMm) * w, py - (y / s.pxPerMm) * w);
+        slope = Math.max(slope, flat / Math.max(up, 0.12 * Math.hypot(flat, up)) + 0.05 + Math.max(s.shadow.par[4 * n], 0.6));
+      }
+    }
+    return (craftTopMm(l.craft, l.sizeMm) * Math.abs(l.transform.scale) * slope + 1) * s.pxPerMm;
+  });
+}
+
 /**
  * Where a layer changes the height of what lies there: paper and craft things. Tape, glue and glitter do not (Renderer.drawScene: a strip
  * only says that it is lit), so tape across tape is no reason to drape the lower one anew.
@@ -214,8 +252,10 @@ export interface Held {
   boxes: Box[];
   /** Where each layer changes the height of the card (solidBoxes). */
   solids: Box[];
-  /** Strips of tape as they lie (layerSlants). Without it their boxes count. */
+  /** Strips of tape and patches of glitter as they lie (layerSlants). Without it their boxes count. */
   slants?: (Slant[] | undefined)[];
+  /** Craft things that follow the ground: how far from where that changes they can look different (groundCarries). Without it all of a thing may. */
+  carries?: (number | undefined)[];
   /** How far the shapes of its hot glue had come. */
   hot?: HotState;
   /** Layers in the picture that had to do without something still on its way. Until it has come they look the same if they are drawn again. */
@@ -296,7 +336,7 @@ export function changedBoxes(a: Held, b: Held, pxPerMm: number, anew = new Set<n
   // its highest point. If the height of the card changes under a part of it all of it may
   const craft = changed.some((rl) => rl.layer.kind === 'craft'), solids = [...left.map((i) => a.solids[i]), ...laid.map((i) => b.solids[i])].filter((q) => q[2] >= q[0]);
   const hots = [...left.filter((i) => isHot(a.layers[i])).map((i) => a.boxes[i]), ...laid.filter((i) => isHot(b.layers[i])).map((i) => b.boxes[i])];
-  const whole = b.layers.map((rl) => rl.layer.kind === 'tape' || rl.layer.kind === 'craft' || (rl.layer.kind === 'glue' && rl.layer.glue === 'hot-glue') || !!rl.built?.pieces.some((p) => p.look.glue.type === 'tape-corners'));
+  const whole = b.layers.map((rl, i) => rl.layer.kind === 'tape' || (rl.layer.kind === 'craft' && b.carries?.[i] === undefined) || (rl.layer.kind === 'glue' && rl.layer.glue === 'hot-glue') || !!rl.built?.pieces.some((p) => p.look.glue.type === 'tape-corners'));
   const taken = new Set<number>();
   for (let more = true; more; ) {
     more = false;
@@ -314,6 +354,14 @@ export function changedBoxes(a: Held, b: Held, pxPerMm: number, anew = new Set<n
       if (!out.some((q) => holds(q, b.boxes[i]))) out.push(...place(b, i));
     });
   }
+  // yarn that lies across such a place follows the ground there, and nowhere else
+  b.carries?.forEach((by, i) => {
+    if (by === undefined || laid.includes(i)) return;
+    for (const s of solids) {
+      const q = common(grow(s, by), b.boxes[i]);
+      if (q[2] >= q[0] && q[3] >= q[1] && !out.some((o) => holds(o, q))) out.push(q);
+    }
+  });
   return out;
 }
 
@@ -330,15 +378,14 @@ export interface Patch {
  */
 export function unsteadyBoxes(h: Held): Box[] {
   const hot = h.layers.flatMap((rl, i) => (rl.layer.kind === 'glue' && rl.layer.glue === 'hot-glue' && h.boxes[i][2] >= h.boxes[i][0] ? [h.boxes[i]] : []));
-  const both = (q: Box, b: Box): Box => [Math.max(q[0], b[0]), Math.max(q[1], b[1]), Math.min(q[2], b[2]), Math.min(q[3], b[3])];
   const under = (q: Box, i: number) => meets(q, h.boxes[i]) && (!h.slants?.[i] || touches(q, h.slants[i]!));
   const clear = (rl: RenderLayer) => rl.layer.kind === 'tape' && rl.layer.tape === 'clear';
   return h.layers.flatMap((rl, i) => {
     if (rl.layer.kind !== 'tape') return [];
     const b = h.boxes[i], row = h.slants?.[i]?.flatMap(rowAlong) ?? [b];
     return [
-      ...hot.filter((q) => under(q, i)).map((q) => both(q, b)),
-      ...h.layers.slice(0, i).flatMap((o, j) => (o.layer.kind === 'tape' && (clear(rl) || clear(o)) ? row.filter((q) => under(q, j)).map((q) => both(q, h.boxes[j])) : [])),
+      ...hot.filter((q) => under(q, i)).map((q) => common(q, b)),
+      ...h.layers.slice(0, i).flatMap((o, j) => (o.layer.kind === 'tape' && (clear(rl) || clear(o)) ? row.filter((q) => under(q, j)).map((q) => common(q, h.boxes[j])) : [])),
     ];
   });
 }
