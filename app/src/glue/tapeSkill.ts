@@ -14,13 +14,20 @@ import { beyondHumanScale } from '../model/skill';
 
 /** What is stored with a tape layer when it is laid. `v` is the version seam of this record. */
 export interface TapeLaid {
-  /** 1 = laid straight; 2 = also turned and pinched by the hand (glue/tapePose.ts); 3 = clear tape may also lie loose in places (tapeLoose). */
-  v: 1 | 2 | 3;
+  /** 1 = laid straight; 2 = also turned and pinched by the hand (glue/tapePose.ts); 3 = clear tape may also lie loose in places (tapeLoose);
+   * 4 = drawn as real tape lies (tapeReal). Each version keeps everything the ones before it have. */
+  v: 1 | 2 | 3 | 4;
   /** The ladder value (0..1) that laid it. */
   skill: number;
 }
 
-export const TAPE_LAID_VERSION = 3;
+export const TAPE_LAID_VERSION = 4;
+
+/**
+ * Strips laid since version 4: a wrinkle is a thin crease, trapped air a flat pale patch, and duct tape has few straight loose threads. Older
+ * strips keep their look.
+ */
+export const tapeReal = (laid: TapeLaid | undefined): boolean => !!laid && laid.v >= 4;
 
 /** The record to store when a strip is laid by a hand of this skill. */
 export const tapeLaid = (skill: number): TapeLaid => ({ v: TAPE_LAID_VERSION, skill: clamp01(Number.isFinite(skill) ? skill : 0.5) });

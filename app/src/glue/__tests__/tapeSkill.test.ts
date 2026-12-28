@@ -1,6 +1,6 @@
 /** GLU-135: the skill table of a tape strip and the torn ends / wrinkles it drives. */
 import { describe, expect, it } from 'vitest';
-import { tapeHand, tapeLaid, tapeLoose, MAX_WRINKLES } from '../tapeSkill';
+import { tapeHand, tapeLaid, tapeLoose, tapeReal, MAX_WRINKLES } from '../tapeSkill';
 import { tapeProfile, tapeSpec } from '../tapeLook';
 import type { TapeKind } from '../../model/types';
 import gluePassSource from '../gluePass.ts?raw';
@@ -15,6 +15,30 @@ describe('clear tape that was never rubbed down', () => {
     for (const s of [0.5, 0.75, 1]) expect(tapeLoose(tapeLaid(s)), ``).toBe(0);
     expect(tapeLoose({ v: 2, skill: 0 })).toBe(0);
     expect(tapeLoose(undefined)).toBe(0);
+  });
+});
+
+describe('tape that lies as real tape does (version 4)', () => {
+  it('is only for strips laid since: older ones and ones never laid keep their look', () => {
+    expect(tapeReal(tapeLaid(0))).toBe(true);
+    for (const v of [1, 2, 3] as const) expect(tapeReal({ v, skill: 0 })).toBe(false);
+    expect(tapeReal(undefined)).toBe(false);
+  });
+
+  it('changes no wrinkle, bubble, end or outline, only the loose threads of duct tape: none to three of them', () => {
+    let some = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const old = tapeSpec('duct', 56, 20, '#a7abb0', 0, seed, 0.3, tapeHand(0.25)), now = { ...old, real: true };
+      const a = tapeProfile(old).data, b = tapeProfile(now).data;
+      for (let c = 0; c < 2; c++) expect(b.filter((_, i) => i % 4 === c)).toEqual(a.filter((_, i) => i % 4 === c));
+      for (const c of [2, 3]) {
+        const fib = b.filter((_, i) => i % 4 === c);
+        const threads = fib.filter((v, i) => v > 0 && !(fib[i - 1] > 0)).length;
+        expect(threads, `seed ${seed}`).toBeLessThanOrEqual(3);
+        some += threads;
+      }
+    }
+    expect(some).toBeGreaterThan(0);
   });
 });
 
@@ -33,7 +57,7 @@ describe('tape skill table', () => {
 
   it('is deterministic and stores a versioned record', () => {
     expect(tapeHand(0.3)).toEqual(tapeHand(0.3));
-    expect(tapeLaid(0.5)).toEqual({ v: 3, skill: 0.5 });
+    expect(tapeLaid(0.5)).toEqual({ v: 4, skill: 0.5 });
     expect(tapeLaid(7).skill).toBe(1);
     expect(tapeLaid(NaN).skill).toBe(0.5);
   });

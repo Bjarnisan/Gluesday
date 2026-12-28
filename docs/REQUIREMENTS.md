@@ -12524,6 +12524,38 @@ crumpled outline, a click selects at 1.8 to 1.9 s, a drag is seen at 3.1 to 3.2 
 0.16 s (was 2.6 to 3.0 s), finished picture byte-equal to before. Not met: 0.1 s as the longest stretch, and 3 s for the drag.
 Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
+## Rows from team/next-tape-2, 27 Dec (numbers to be given)
+
+**GLU-180 - A wrinkle in clear tape is a thin crease, not a rod** - *Partly met* (owner asks tape that looks real) - deduced
+
+- On tape laid from now on (mark 4): one thin line with a bright and a dark side that dies out at both ends; fewer and narrower folds. How many there are still follows skill.
+- Test: `glue/__tests__/tapeSkill.test.ts`. A photo's own tape shape (raytrace/shape/life.ts) is low, crooked and one-sided too, about half as strong to the eye as the old rods.
+
+**GLU-181 - Air under tape is a flat pale patch with a crooked outline** - *Partly met* - deduced
+
+- No dome in Standard, 3D paper or the photo's tape shape; a photo's smallest bubbles lean only at their rim.
+
+**GLU-182 - Tape hangs free beside the edge of a piece under it, a narrow pale strip** - *Not done* - deduced
+
+- Built and taken out again (28 Dec): beside the step the older look shows as much, and on white nothing is seen either way.
+
+**GLU-183 - Some strips of clear tape have one sharp patch of shine that moves with the lamp** - *Not done* - deduced
+
+- Built and taken out again (28 Dec): at normal size in Standard it read as a pale smear.
+
+**GLU-184 - Loose threads at torn duct tape are thin, nearly straight, a few mm, 0 to 3** - *Met* - stated
+
+- Test: `glue/__tests__/tapeSkill.test.ts`.
+
+**GLU-185 - The print of washi tape stays straight; only the light on it varies** - *Met* - stated
+
+- A wavering, blotched print was built and taken out again (28 Dec): a printed stripe is straight.
+
+**GLU-186 - A saved card with older tape looks as it did** - *Met* - stated
+
+- The new look is behind the mark on newly laid tape. Old code against new with mark 3: no pixel of the card differs by more than 1 of 255 (Standard view).
+- Test: `glue/__tests__/tapeSkill.test.ts`, `project/__tests__/tapeLaidFile.test.ts`.
+
 **NFR-176 - The program is there quickly after a double click** - *Partly met* (owner: "I want huge improvements to startup time. Well under a second is the goal.") - stated
 
 - With the helper not running, the window opens as soon as the helper has its port; Python's heavy parts, the AI models and the check of the models come after the window. The AI part gets ready only after the first picture of the card, below the usual priority; an AI request goes before it.
