@@ -1090,7 +1090,7 @@ export class Renderer {
     if (renderedCapture(p).mode === 'scanner') base.push(sceneMaxH(input, 0));
     const set: Setting = { pxPerMm, cardThickMm, shadowSoftness: input.style.shadowSoftness, shadow: this.sceneLight(input, cardThickMm).light.rig!.shadow, liftMm: (q) => 1.01 * LIFT_MM * this.maxLiftOf(q), skill: effectiveDefault(p, 'skill') };
     const boxes = layerBoxes(input.layers, set);
-    return { base, peels: p.peels, layers: input.layers, boxes, solids: solidBoxes(input.layers, boxes, pxPerMm), slants: layerSlants(input.layers, set), hot: this.hotNow(input), holds: this.glue.hotHolds?.(), at: { ...reg } };
+    return { base, peels: p.peels, layers: input.layers, boxes, solids: solidBoxes(input.layers, boxes, pxPerMm), slants: layerSlants(input.layers, set), hot: this.hotNow(input), at: { ...reg } };
   }
   private hotNow(input: RenderInput): HotState {
     return hotState(input.layers.filter((rl) => rl.layer.kind === 'glue' && rl.layer.glue === 'hot-glue').map((rl) => rl.layer.id));

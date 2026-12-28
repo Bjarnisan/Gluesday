@@ -84,14 +84,14 @@ async function compare({ steps, seed, zoom, noise, hand }) {
   const place = () => { const g = e.lastResult.region; return g ? `${g.tileX},${g.tileY},${g.w}x${g.h}@${g.scale}` : ''; };
   const drawn = { whole: 0, part: 0, partPx: 0, wholePx: 0, inSight: 0, over: 0 };
   /** Every part put into the picture that is shown, where one sees it. `aside`: that many pixels too far to the right (the control). */
-  let aside = 0;
+  let aside = 0, mended = false;
   const put = r.putIn;
   r.putIn = function (a, b, from, to, out) {
-    if (b === frame()) { const s = seen(); if (to[0] < s[2] && to[2] > s[0] && to[1] < s[3] && to[3] > s[1]) drawn.inSight++; }
+    if (b === frame()) { const s = seen(); if (to[0] < s[2] && to[2] > s[0] && to[1] < s[3] && to[3] > s[1]) (drawn.inSight++, (mended = true)); }
     return put.call(this, a, b, from, [to[0] + aside, to[1], to[2] + aside, to[3]], out);
   };
   const draw = r.drawScene;
-  r.drawScene = function (input, reg, f) { drawn[reg.part ? 'part' : 'whole']++; drawn[reg.part ? 'partPx' : 'wholePx'] += reg.w * reg.h; return draw.apply(this, arguments); };
+  r.drawScene = function (input, reg, f) { if (!reg.part && f === frame()) mended = false; drawn[reg.part ? 'part' : 'whole']++; drawn[reg.part ? 'partPx' : 'wholePx'] += reg.w * reg.h; return draw.apply(this, arguments); };
   /** Parts for which only the moved piece and what lies over it was drawn. */
   const back = r.restoreUnder;
   r.restoreUnder = function (f) { if (r.partFrames.includes(f)) drawn.over++; return back.apply(this, arguments); };
@@ -239,8 +239,8 @@ async function compare({ steps, seed, zoom, noise, hand }) {
   // the control: what is put in lies one pixel aside
   aside = 1;
   let seenBad = false;
-  // (only a move that puts a part where one sees it can show anything)
-  for (let i = 0, tries = 0; i < 24 && tries < 6 && !seenBad; i++) { const had = drawn.inSight; await moveInSight(); e.frame(); if (drawn.inSight === had) continue; tries++; const at0 = place(), mine = shot(), full = whole(); seenBad = whole.place === at0 && apart(mine[2], full[2])[1] > 1; }
+  // (only a move that puts a part where one sees it can show anything, and only while nothing was drawn whole over it since)
+  for (let i = 0, tries = 0; i < 24 && tries < 6 && !seenBad; i++) { mended = false; await moveInSight(); e.frame(); if (!mended) continue; tries++; const at0 = place(), mine = shot(), full = whole(); seenBad = whole.place === at0 && apart(mine[2], full[2])[1] > 1; }
   delete r.putIn;
   delete r.restoreUnder;
   delete r.drawScene;

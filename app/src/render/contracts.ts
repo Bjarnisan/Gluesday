@@ -255,8 +255,6 @@ export interface GluePassApi {
   drawTapeLayer(ctx: PassContext, layer: TapeLayer, rl: RenderLayer, pressedTop?: number): void;
   drawGlueLayer(ctx: PassContext, layer: GlueLayer, rl: RenderLayer): void;
   /** Layers of hot glue that show another shape than they should now that no hand holds anything. */
-  /** Does hot glue stay as it is just now, whatever passes over it? */
-  hotHolds?(): boolean;
   hotHeldBack?(ctx: Pick<PassContext, 'project' | 'layers' | 'pxPerMm'>): string[];
   /** After all layers: the soft rise of the pieces that lie on hot glue. `hasGlueDomes`: there are any in this frame. */
   drawGlueDomes?(ctx: PassContext): void;

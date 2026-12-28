@@ -1231,7 +1231,10 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
                   // (the next step of the blend, or the one wanted by now: draw again)
                   if ((gone && step < LIFT_STEPS) || made !== key) setTimeout(() => hotArrived(cluster.ids), 30);
                 }
-              } else strokeSlots.set(slot, key);
+              } else {
+                if (strokeSlots.get(slot) !== key) other = true;
+                strokeSlots.set(slot, key);
+              }
             }
           }
           if (e) {
@@ -1287,7 +1290,6 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
       }
     },
 
-    hotHolds: held,
     hotHeldBack: (ctx) => (ctx.layers ?? []).flatMap((rl) => {
       const l = rl.layer, mass = l.kind === 'glue' && l.glue === 'hot-glue' && l.strokes.length ? hotMass(ctx, l) : null;
       if (!mass) return [];

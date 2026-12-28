@@ -218,8 +218,6 @@ export interface Held {
   slants?: (Slant[] | undefined)[];
   /** How far the shapes of its hot glue had come. */
   hot?: HotState;
-  /** Hot glue stays as it is just now, whatever passes over it (a hand holds something). */
-  holds?: boolean;
   /** Layers in the picture that had to do without something still on its way. Until it has come they look the same if they are drawn again. */
   lacking?: ReadonlyMap<string, { come: boolean }>;
 }
@@ -306,8 +304,9 @@ export function changedBoxes(a: Held, b: Held, pxPerMm: number, anew = new Set<n
       if (taken.has(i) || b.boxes[i][2] < b.boxes[i][0]) return;
       const strip = b.slants?.[i];
       const near = (list: readonly Box[]) => list.some((q) => meets(q, b.boxes[i]) && (!strip || touches(q, strip)));
+      // (a strand of hot glue says so itself when it gets another shape, now or later: PassContext.shaped)
       // (tape is not pressed flat over a card with something solid on it: glue/tapePress.ts; a piece on hot glue has no glue of its own)
-      if (!((whole[i] && ((craft && rl.layer.kind === 'tape') || (near(solids) && !(b.holds && isHot(rl))) || (isHot(rl) && near(hots)))) || (rl.built && near(hots)))) return;
+      if (!((whole[i] && ((craft && rl.layer.kind === 'tape') || (near(solids) && !isHot(rl)) || (isHot(rl) && near(hots)))) || (rl.built && near(hots)))) return;
       taken.add(i);
       anew.add(i);
       // (it may rest higher or lower now, and what drapes over it with it)
