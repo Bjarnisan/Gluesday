@@ -5,6 +5,7 @@
  * accelerators.
  * OWNER: UI theme agent.
  */
+import { hasOlderLook } from '../../project/newestLook';
 import { DUPLICATE_HINT } from '../panels/layerOps';
 import { openSnowflake } from '../../snowflake/ops';
 import { foldItems } from '../pages/pageMenu';
@@ -99,6 +100,8 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
   const siblingMade = useStore((s) => siblingPieces(s.project).length);
   const { level } = useInterfaceLevel();
   const appLook = useAppLookMenuItem();
+  // (only while the File menu is open: a drag never asks)
+  const older = useStore((s) => id === 'file' && open && hasOlderLook(s.project));
   switch (id) {
     case 'file':
       return [
@@ -111,6 +114,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'sep1', label: '', separator: true },
         { id: 'save', label: 'Save', icon: 'save', accel: 'Ctrl+S', action: () => void A.save(), hint: 'Your own card, with everything: all photos, the mood board and the undo history' },
         { id: 'saveas', label: 'Save as…', icon: 'duplicate', accel: 'Ctrl+Shift+S', action: A.saveAs },
+        ...(older ? [{ id: 'update', label: 'Update the card’s look…', icon: 'magic' as const, action: () => useStore.getState().openDialog('update-card'), hint: 'This card has an older look. See it before and after, then choose' }] : []),
         { id: 'sep2', label: '', separator: true },
         { id: 'download', label: 'Download my card file', icon: 'download', action: () => void A.downloadProject(), hint: 'Your own .gluesday file, to keep anywhere you like. It holds everything: all photos (also the ones you took off the card), the mood board and the undo history' },
         { id: 'give', label: 'A copy to give to somebody…', icon: 'export', action: A.giveCopy, hint: 'A .gluesday file with only the card as it is now: no undo history, no unused photos, no mood board' },

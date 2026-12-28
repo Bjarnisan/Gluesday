@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { engine } from '../../engine/Engine';
 import { seesTilted, useRenderMode } from '../../state/renderMode';
 import { useStore } from '../../state/store';
+import { shownView, useShownView } from '../../state/shownView';
 import type { Project, Vec2 } from '../../model/types';
 import { prefersReducedMotion } from '../../ui/kit/useExit';
 import { makeArt, readCard, releaseMechEngine, type Art } from '../art';
@@ -57,9 +58,7 @@ const scaleFor = (zoom: number): number => {
 
 export default function MechLayer() {
   const project = useStore((s) => s.project);
-  const zoom = useStore((s) => s.ui.zoom);
-  const panX = useStore((s) => s.ui.panX);
-  const panY = useStore((s) => s.ui.panY);
+  const { zoom, panX, panY } = useShownView();
   const tool = useStore((s) => s.ui.tool);
   const tilted = useRenderMode(seesTilted);
   const show = useMech((s) => s.show);
@@ -113,7 +112,7 @@ export default function MechLayer() {
   useEffect(() => stop, [stop]);
 
   const view = useCallback((): Mat => {
-    const u = useStore.getState().ui;
+    const u = shownView();
     const k = useStore.getState().project.canvas.dpi / 25.4;
     const d = window.devicePixelRatio || 1;
     return mul(scaling(d), mul(shift(u.panX, u.panY), scaling(u.zoom * k)));

@@ -3,13 +3,12 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { edgeToEdge } from '../../model/pinches';
 import type { Vec2 } from '../../model/types';
 import { useStore } from '../../state/store';
+import { useShownView } from '../../state/shownView';
 import { dropPinch, placePinch, sheetBox, usePinchTool } from './pinchTool';
 
 export function PinchSurface() {
   const armed = usePinchTool((s) => s.armed);
-  const zoom = useStore((s) => s.ui.zoom);
-  const panX = useStore((s) => s.ui.panX);
-  const panY = useStore((s) => s.ui.panY);
+  const { zoom, panX, panY } = useShownView();
   const appTool = useStore((s) => s.ui.tool);
   const selection = useStore((s) => s.selection);
   const from = useRef<Vec2 | null>(null);

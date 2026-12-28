@@ -1,0 +1,371 @@
+/**
+ * Bringing an old card up to how things are drawn today (DOC-302: "update save files to new version and accept that there
+ * will be differences"). A saved card keeps its old look through marks on the card and on what lies on it; here is the one
+ * table of all of them, and the one walk over a card that both says what is older (`olderLook`) and makes it new
+ * (`toNewestLook`). What the person chose stays exactly: places, sizes, words, colours, skill, glue, order, seeds, photos.
+ *
+ * Opening a card never runs this.
+ */
+import { produce, type Draft } from 'immer';
+import { printsDull } from '../build/homeInk';
+import { TAPE_LAID_VERSION, tapeLaid } from '../glue/tapeSkill';
+import { STAMP_HOLE_USUAL } from '../model/cardShapes';
+import { NEW_CARD_MARKS, NEW_PIECE_MARKS } from '../model/factory';
+import { layoutOf } from '../render/capture/caps';
+import { cardPaperOf, resolveLook } from '../model/look';
+import * as N from '../model/newMarks';
+import { DEFAULT_STICKER } from '../model/sticker';
+import type { ID, Layer, PieceLook, Project } from '../model/types';
+import type { Pokes } from '../model/pokes';
+
+// ---------------------------------------------------------------------------------------------------------- the table
+
+/**
+ * Every field of a saved card that says how something is drawn, by where it is declared. `true`: an old card gets the newest
+ * value (below, `walk`). A text: it is left as it is, and why. newestLook.test.ts fails when a mark is added and not listed.
+ */
+export const MARKS: Record<string, true | string> = {
+  // the card
+  'Project.burnedAs': true,
+  'Project.edgeSeen': true,
+  'Project.foldedAs': true,
+  'Project.easedAs': true,
+  'Project.printedAs': true,
+  'Project.softFold': true,
+  'CardCrease.lit': true,
+  'CardShape.hole': true,
+  'VhsCapture.stampFit': true,
+  // pieces
+  'LayerBase.drawV': true,
+  'LayerBase.handV': true,
+  'TextLayer.clipV': true,
+  'StickerAttr.v': true,
+  'GlueParams.pressingV': true,
+  'GlueParams.sewV': true,
+  'GlueParams.holeV': true,
+  'CraftLayer.sewV': true,
+  'CraftLayer.holeV': true,
+  'TapeLayer.laid': true,
+  'TapeLayer.laid.v': true,
+  'TapeLaid.v': true,
+  'GlueLayer.laid': true,
+  'GlueLayer.laid.over': true,
+  'GlueLayer.laid.meet': true,
+  'GlueLayer.laid.foot': true,
+  'GlueLayer.laid.shade': true,
+  'GlueLayer.laid.gel': true,
+  'GlueLayer.laid.bridge': true,
+  'GlueLayer.laid.film': true,
+  'GlitterLayer.metal': true,
+  'TextLayer.written.e': true,
+  'StoredStroke.e': true,
+  'StoredStroke.wave': true,
+  'Poke.f': true,
+  'Poke.o': true,
+  'BurnMap.met': true,
+  'FromDesk.folds': true,
+  // left as they are
+  'CardShape.foot': 'the person\'s "Flat at the bottom": off cannot be told from never asked',
+  'PaperParams.folds': 'set by the Wrinkles slider on new cards too; the card mark foldedAs covers old cards',
+  'CutParams.v': 'never saved: worked out from drawV',
+  'CutParams.tagsFall': 'never saved: worked out from drawV',
+  'CutParams.handCut': 'never saved: worked out from drawV',
+  'CutParams.lips': 'never saved: worked out from drawV',
+  'CutParams.eaten': 'never saved: worked out from burnedAs',
+  'CutParams.held': 'never saved: worked out from burnedAs',
+  'GlueParams.v': 'never saved: worked out from drawV',
+  'PaperParams.homeInk': 'never saved: worked out from printedAs',
+  'PaperParams.template': 'never saved: worked out from drawV',
+  'PaperParams.oneGrain': 'never saved: worked out from drawV',
+  'BurnMap.edge': 'a map without it is given the ragged edge as it is read: drawn the same already',
+  'BurnMap.v': 'the shape of the record',
+  'CraftLayer.mend': 'a record of how the card broke: one tear under gold cannot become many cracks honestly',
+  'GoldMend.v': 'the shape of the record',
+  'CraftLayer.v': 'the shape of the record',
+  'GlitterLayer.v': 'the shape of the record',
+  'Project.version': 'the shape of the file',
+  'PhotoAdjust.v': 'the shape of the record',
+  'MoveTag.v': 'the shape of the record',
+  'TextLayer.written.v': 'the shape of the record',
+  'TapeHolds.v': 'the shape of the record',
+  'CardCrease.v': 'the shape of the record',
+  'CardShape.v': 'the shape of the record',
+  'Pokes.v': 'the shape of the record',
+  'FromDesk.v': 'the shape of the record',
+  'Project.sheets.v': 'the shape of the record',
+  'Project.popup.v': 'the shape of the record',
+  'Project.quick.v': 'the shape of the record',
+  'Finish.capture': 'absent: the camera of an old card, a choice of its own',
+  'Lighting.rig': 'absent: the single lamp of an old card, a choice of its own',
+  'Finish.handling': 'a slider: none on an old card may be what was chosen',
+  'ImageLayer.printBorderMm': 'a width the person sets',
+  'LayerBase.overEdge': 'a choice',
+  'Background.overEdge': 'a choice',
+  'GlueLayer.wet': 'a choice',
+  'GlueLayer.spots': 'a record of what was found on the photo',
+  'Project.peels': 'a record of what was lifted',
+  'LayerBase.sibling': 'who put it there',
+  'Poke.b': 'which side the hole was poked from',
+  'TextLayer.written': 'how the person chose to write',
+  'Project.popup': 'the choices of what stands in a pop-up',
+  'Project.editMode': 'a choice',
+  'Project.desk': 'the scraps on the desk are a record of what was thrown away: they stay as they are',
+};
+
+// ---------------------------------------------------------------------------------------------------------- the walk
+
+/** What of a card is drawn an older way, one kind of thing. */
+export interface OlderItem {
+  id: OlderKind;
+  count: number;
+  /** A whole sentence in plain words. */
+  text: string;
+}
+export interface OlderLook {
+  items: OlderItem[];
+  /** Pieces that will look different. */
+  pieces: number;
+  /** What cannot be brought up to date, in plain words. */
+  kept: string[];
+}
+
+const s = (n: number, one: string, many: string): string => (n === 1 ? one : many.replace('#', String(n)));
+
+const SAY = {
+  cut: (n: number) => s(n, '1 piece is cut and handled more like a real hand does it.', '# pieces are cut and handled more like a real hand does it.'),
+  clip: (n: number) => s(n, '1 line of clipped letters is cut out of print the way real scraps are.', '# lines of clipped letters are cut out of print the way real scraps are.'),
+  paper: (n: number) => s(n, 'The paper of 1 thing wrinkles and creases a little differently.', 'The paper of # things wrinkles and creases a little differently.'),
+  ink: (n: number) => s(n, '1 printed picture gets the colours a home printer can really print.', '# printed pictures get the colours a home printer can really print.'),
+  tape: (n: number) => s(n, '1 strip of tape lies the way real tape does.', '# strips of tape lie the way real tape does.'),
+  glue: (n: number) => s(n, '1 smear of glue looks more like real glue.', '# smears of glue look more like real glue.'),
+  sewn: (n: number) => s(n, '1 sewn or yarn thing is drawn as thread and yarn really lie.', '# sewn or yarn things are drawn as thread and yarn really lie.'),
+  sticker: (n: number) => s(n, '1 sticker gets a smooth die-cut edge.', '# stickers get a smooth die-cut edge.'),
+  press: (n: number) => s(n, '1 piece shows how hard it was pressed down.', '# pieces show how hard they were pressed down.'),
+  glitter: (n: number) => s(n, 'The glitter shines brighter.', 'The glitter shines brighter (# layers).'),
+  pens: (n: number) => s(n, '1 handwritten or drawn thing is drawn with today’s pens.', '# handwritten or drawn things are drawn with today’s pens.'),
+  holes: (n: number) => s(n, '1 poked hole is torn like real paper.', '# poked holes are torn like real paper.'),
+  burnt: () => 'Burnt paper and Burned edges are eaten more unevenly.',
+  flattened: (n: number) => s(n, '1 flattened-out piece has sharper creases.', '# flattened-out pieces have sharper creases.'),
+  edge: () => 'The shape of the card’s edge shows also without a table.',
+  fold: () => 'The fold of the card is softer, with less wear.',
+  crumple: () => 'The creases of the crumpled card catch the light.',
+  stamp: () => 'The stamp edge gets larger holes.',
+  date: () => 'The date on the tape picture is sized to the picture.',
+} satisfies Record<string, (n: number) => string>;
+export type OlderKind = keyof typeof SAY;
+
+const KEPT = {
+  mend: 'A gold mend stays as it was: it is how that card broke.',
+  desk: 'Scraps on the desk stay as they are.',
+} as const;
+
+type Note = (kind: OlderKind, key: string) => void;
+/** A piece, photo, lettering or shape: what the cut, the paper and the glue of the style are about. */
+const isPiece = (l: Layer): l is Extract<Layer, { kind: 'image' | 'text' | 'shape' }> => l.kind === 'image' || l.kind === 'text' || l.kind === 'shape';
+const written = (l: Layer): boolean => l.kind === 'text' && !!l.written;
+
+/** Every list of pieces of a card: the open page, the pages that wait, and what fell off a crumpled card. `page`: 0 = open. */
+function lists(p: Project): { layer: Layer; on: boolean }[] {
+  return [
+    ...p.layers.map((layer) => ({ layer, on: true })),
+    ...Object.values(p.opening?.parked ?? {}).flatMap((q) => q.layers.map((layer) => ({ layer, on: true }))),
+    // (off the card: brought up to date too, so that one put back looks like the rest; not counted)
+    ...(p.crease?.fell ?? []).map((f) => ({ layer: f.layer, on: false })),
+  ];
+}
+
+/** Holes of the first form get today's: each sheet knows how many the tool had gone through before it (holes/make.ts). */
+function newHoles(d: Draft<Project>, note: Note): void {
+  const under = new Map<number, ID[]>();
+  for (const pile of [d.layers, ...Object.values(d.opening?.parked ?? {}).map((q) => q.layers)])
+    for (const l of pile) for (const q of l.pokes?.list ?? []) under.set(q.n, [...(under.get(q.n) ?? []), l.id]);
+  const holes = (p: Pokes | undefined, o: (n: number) => number): void => {
+    for (const q of p?.list ?? []) {
+      if (q.f === N.HOLE_FORM) continue;
+      q.f = N.HOLE_FORM;
+      const before = o(q.n);
+      if (before) q.o = before;
+      note('holes', String(q.n));
+    }
+  };
+  for (const { layer: l } of lists(d as Project))
+    holes(l.pokes, (n) => {
+      const all = under.get(n) ?? [];
+      return all.length - 1 - all.indexOf(l.id);
+    });
+  holes(d.pokes, (n) => under.get(n)?.length ?? 0);
+  for (const q of Object.values(d.opening?.parked ?? {})) holes(q.pokes, (n) => under.get(n)?.length ?? 0);
+}
+
+/** One piece (or thing) gets the marks a new one has. */
+function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): void {
+  const note = (kind: OlderKind): void => void (on && say(kind, l.id));
+  // (the marks of the kinds the factories make: craft things and glitter carry neither)
+  if (l.kind !== 'craft' && l.kind !== 'glitter') {
+    if (l.handV !== NEW_PIECE_MARKS.handV) {
+      l.handV = NEW_PIECE_MARKS.handV;
+      if (isPiece(l) && !written(l)) note('cut');
+    }
+  }
+  if (isPiece(l) && l.drawV !== NEW_PIECE_MARKS.drawV) {
+    l.drawV = NEW_PIECE_MARKS.drawV;
+    if (!written(l)) note('cut');
+  }
+  if (l.kind === 'text' && l.clipV !== NEW_PIECE_MARKS.clipV) {
+    l.clipV = NEW_PIECE_MARKS.clipV;
+    if (!l.written && (l.fontId === 'ransom' || l.fontId === 'headline')) note('clip');
+  }
+  if ((l.kind === 'image' || l.kind === 'text' || l.kind === 'shape') && l.sticker && l.sticker.v !== DEFAULT_STICKER.v) {
+    l.sticker.v = DEFAULT_STICKER.v;
+    note('sticker');
+  }
+  const glue = l.look?.glue;
+  if (glue && glue.pressing !== undefined && glue.pressingV !== N.PRESSING_V) {
+    glue.pressingV = N.PRESSING_V;
+    note('press');
+  }
+  if (glue && glue.type === 'stitched' && (glue.sewV !== N.STITCH_MARKS.sewV || glue.holeV !== N.STITCH_MARKS.holeV)) {
+    Object.assign(glue, N.STITCH_MARKS);
+    note('sewn');
+  }
+  if (l.kind === 'craft' && (l.craft === 'thread' || l.craft === 'yarn')) {
+    const want = l.craft === 'thread' ? N.STITCH_MARKS : { sewV: N.STITCH_MARKS.sewV };
+    if (Object.entries(want).some(([k, v]) => l[k as 'sewV' | 'holeV'] !== v)) {
+      Object.assign(l, want);
+      note('sewn');
+    }
+  }
+  // a strip or a smear that a hand laid is laid as that hand lays one today. One without a record of a hand (a strip or smear the
+  // program put there itself) stays the plain one it is today too. A strip of a moving part is as the maker of those lays it.
+  if (l.kind === 'tape' && l.laid && !l.moves && l.laid.v < TAPE_LAID_VERSION) {
+    l.laid = tapeLaid(l.laid.skill);
+    note('tape');
+  }
+  if (l.kind === 'glue' && l.laid && !l.sibling) {
+    const now = { ...l.laid, ...N.glueLaid(l.glue, l.laid.skill) };
+    if (Object.entries(now).some(([k, v]) => (l.laid as unknown as Record<string, unknown>)[k] !== v)) {
+      l.laid = now;
+      note('glue');
+    }
+  }
+  if (l.kind === 'glitter' && l.metal !== N.GLITTER_METAL) {
+    l.metal = N.GLITTER_METAL;
+    if (l.depositId) note('glitter');
+  }
+  if (l.kind === 'text' && l.written) {
+    let newer = false;
+    for (const k of l.written.strokes ?? []) {
+      if (k.e !== N.WRITTEN_EDGE) (k.e = N.WRITTEN_EDGE), (newer = true);
+      if (k.t === 'poster' && k.wave !== N.PAINT_WAVE) (k.wave = N.PAINT_WAVE), (newer = true);
+    }
+    if (!l.written.strokes && l.written.e !== N.WRITTEN_EDGE) (l.written.e = N.WRITTEN_EDGE), (newer = true);
+    if (newer) note('pens');
+  }
+  if (l.fromDesk?.creased !== undefined && l.fromDesk.folds !== N.FROM_DESK_FOLDS) {
+    l.fromDesk.folds = N.FROM_DESK_FOLDS;
+    note('flattened');
+  }
+  if (l.burn && l.burn.met !== N.BURN_MET) {
+    l.burn.met = N.BURN_MET;
+    if (!d.burnedAs) note('burnt');
+  }
+}
+
+/** What of a piece's look a card's marks change, beyond what `drawV` does (that is the cut, counted by itself). */
+function rest(look: PieceLook): string {
+  const { template: _t, oneGrain: _o, homeInk: _h, folds, ...paper } = look.paper;
+  const { v: _v, ...glue } = look.glue;
+  return JSON.stringify([paper, paper.wrinkle > 0 ? folds : 0, glue]);
+}
+
+function walk(was: Project): { project: Project; look: OlderLook } {
+  const seen = new Map<OlderKind, Set<string>>();
+  const note: Note = (kind, key) => {
+    let keys = seen.get(kind);
+    if (!keys) seen.set(kind, (keys = new Set()));
+    keys.add(key);
+  };
+  const changed = new Set<ID>();
+  const piece: Note = (kind, key) => (changed.add(key), note(kind, key));
+
+  const project = produce(was, (d) => {
+    for (const { layer, on } of lists(d as Project)) newPiece(d, layer as Draft<Layer>, on, piece);
+    newHoles(d, note);
+    for (const b of [d.burn, ...Object.values(d.opening?.parked ?? {}).map((q) => q.burn)])
+      if (b && b.met !== N.BURN_MET) {
+        b.met = N.BURN_MET;
+        if (!was.burnedAs) note('burnt', 'card');
+      }
+
+    // ---- the card itself
+    const burns = d.background.edge === 'burned' || !!d.burn || lists(d as Project).some(({ layer }) => !!layer.burn || (isPiece(layer) && resolveLook(d as Project, layer).cut.tool === 'burned'));
+    if (d.burnedAs !== NEW_CARD_MARKS.burnedAs) {
+      d.burnedAs = NEW_CARD_MARKS.burnedAs;
+      if (burns) note('burnt', 'card');
+    }
+    if (d.edgeSeen !== NEW_CARD_MARKS.edgeSeen) {
+      d.edgeSeen = NEW_CARD_MARKS.edgeSeen;
+      if (d.background.edge !== 'clean' && layoutOf(d as Project).surround !== 'table') note('edge', 'card');
+    }
+    if (d.foldedAs !== NEW_CARD_MARKS.foldedAs) d.foldedAs = NEW_CARD_MARKS.foldedAs;
+    if (d.easedAs !== NEW_CARD_MARKS.easedAs) d.easedAs = NEW_CARD_MARKS.easedAs;
+    if (d.printedAs !== NEW_CARD_MARKS.printedAs) d.printedAs = NEW_CARD_MARKS.printedAs;
+    if (d.softFold !== NEW_CARD_MARKS.softFold) {
+      d.softFold = NEW_CARD_MARKS.softFold;
+      if (d.opening) note('fold', 'card');
+    }
+    if (d.crease && d.crease.lit !== N.CREASE_LIT) {
+      d.crease.lit = N.CREASE_LIT;
+      note('crumple', 'card');
+    }
+    const shape = d.background.shape;
+    if (shape?.kind === 'stamp' && shape.hole === undefined) {
+      shape.hole = STAMP_HOLE_USUAL;
+      note('stamp', 'card');
+    }
+    const vhs = d.finish.capture?.vhs;
+    if (vhs && vhs.stampFit === false) {
+      vhs.stampFit = true;
+      if (d.finish.capture!.mode === 'vhs' && vhs.stamp.show) note('date', 'card');
+    }
+  });
+
+  // what the card's marks for wrinkles and home printing change shows in the looks of its pieces
+  const after = new Map(lists(project).map((e) => [e.layer.id, e.layer] as const));
+  for (const { layer, on } of lists(was)) {
+    if (!on || !isPiece(layer) || written(layer)) continue;
+    const a = resolveLook(was, layer), now = after.get(layer.id)!, b = resolveLook(project, now);
+    if (rest(a) !== rest(b)) piece('paper', layer.id);
+    const printed = layer.kind === 'image' || (layer.kind === 'shape' && layer.fill.kind === 'image');
+    if (!was.printedAs && printed && printsDull(b.paper.type, b.paper.printMode)) piece('ink', layer.id);
+  }
+  const front = [cardPaperOf(was), cardPaperOf(project)] as const;
+  if (front[0].wrinkle > 0 && front[0].folds !== front[1].folds) note('paper', 'card');
+  const bg = was.background;
+  if (!was.printedAs && bg.imageAssetId && printsDull(bg.paper.type, bg.paper.printMode === 'none' ? 'photo' : bg.paper.printMode)) note('ink', 'card');
+
+  const items = (Object.keys(SAY) as OlderKind[]).flatMap((id) => {
+    const count = seen.get(id)?.size ?? 0;
+    return count ? [{ id, count, text: SAY[id](count) }] : [];
+  });
+  const kept: string[] = [];
+  if (lists(was).some(({ layer }) => layer.kind === 'craft' && layer.craft === 'gold' && !layer.mend)) kept.push(KEPT.mend);
+  if (was.desk?.events.some((e) => e.k === 'discard')) kept.push(KEPT.desk);
+  return { project, look: { items, pieces: changed.size, kept } };
+}
+
+// ----------------------------------------------------------------------------------------------------------- asked for
+
+const known = new WeakMap<Project, { project: Project; look: OlderLook }>();
+function walked(p: Project): { project: Project; look: OlderLook } {
+  let w = known.get(p);
+  if (!w) known.set(p, (w = walk(p)));
+  return w;
+}
+
+/** What of this card is drawn an older way; `items` empty: the card looks as one made today would. */
+export const olderLook = (p: Project): OlderLook => walked(p).look;
+/** The card with everything drawn as today. The same object when there is nothing to give. */
+export const toNewestLook = (p: Project): Project => walked(p).project;
+/** Does anything of the card look different once it is brought up to date? */
+export const hasOlderLook = (p: Project): boolean => olderLook(p).items.length > 0;

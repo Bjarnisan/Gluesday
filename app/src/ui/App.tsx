@@ -66,6 +66,8 @@ function ProjectLifecycle() {
 
 // View > Your card in fifty years: loaded when it is opened
 const YearsDialog = lazy(() => import('./dialogs/YearsDialog'));
+// a card with an older look, before and after
+const UpdateCardDialog = lazy(() => import('./version/UpdateCardDialog'));
 
 function DialogSwitch({ dialog }: { dialog: DialogId }) {
   switch (dialog) {
@@ -79,6 +81,12 @@ function DialogSwitch({ dialog }: { dialog: DialogId }) {
       );
     case 'export':
       return <ExportDialog />;
+    case 'update-card':
+      return (
+        <Suspense fallback={null}>
+          <UpdateCardDialog />
+        </Suspense>
+      );
     case 'advent':
       return (
         <Suspense fallback={null}>

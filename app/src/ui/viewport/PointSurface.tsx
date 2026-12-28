@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { engine } from '../../engine/Engine';
 import { useStore } from '../../state/store';
+import { useShownView } from '../../state/shownView';
 import { GLITTER_TEXT } from '../../glitter/text';
 import { chosenOf, countOf, usePointing } from '../../glitter/spots/pointing';
 import { layKind, peekThing, pointAt } from '../../glitter/spots/make';
@@ -37,9 +38,7 @@ export function PointSurface() {
   const { of, only, kind, set } = usePointing();
   // the slider is being moved: the tint shows what it takes, the glitter is laid when it lets go
   const [moving, setMoving] = useState(false);
-  const zoom = useStore((s) => s.ui.zoom);
-  const panX = useStore((s) => s.ui.panX);
-  const panY = useStore((s) => s.ui.panY);
+  const { zoom, panX, panY } = useShownView();
   const project = useStore((s) => s.project);
   const [peek, setPeek] = useState<Peek | null>(null);
   const [note, setNote] = useState<string | null>(null);

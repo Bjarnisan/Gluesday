@@ -1,0 +1,115 @@
+/** "Update the card": what will change, the card before and after in the same place, and the choice. */
+import { useEffect, useRef, useState } from 'react';
+import { onEngine } from '../../export/engineFor';
+import { olderLook, toNewestLook } from '../../project/newestLook';
+import { keepOldLook, updateCard } from '../../project/updateCard';
+import type { Project } from '../../model/types';
+import { useStore } from '../../state/store';
+import { Button, Dialog, DialogCloseButton } from '../kit';
+import './version.css';
+
+/** The longer side of the two pictures, px. */
+const LONG = 1100;
+
+const picture = async (p: Project): Promise<string> => {
+  const scale = Math.min(1, LONG / Math.max(p.canvas.widthPx, p.canvas.heightPx));
+  return URL.createObjectURL(await onEngine(p, (e) => e.exportPng(scale, 'final', p)));
+};
+
+function useCardPictures(before: Project): { before: string | null; after: string | null; failed: boolean } {
+  const [made, setMade] = useState<{ before: string | null; after: string | null; failed: boolean }>({ before: null, after: null, failed: false });
+  useEffect(() => {
+    let gone = false;
+    const urls: string[] = [];
+    const show = async (side: 'before' | 'after', p: Project): Promise<void> => {
+      const url = await picture(p);
+      urls.push(url);
+      if (gone) URL.revokeObjectURL(url);
+      else setMade((m) => ({ ...m, [side]: url }));
+    };
+    // (one after the other, and after the window has been drawn)
+    const t = setTimeout(() => void show('after', toNewestLook(before)).then(async () => void (!gone && (await show('before', before)))).catch(() => !gone && setMade((m) => ({ ...m, failed: true }))), 60);
+    return () => {
+      gone = true;
+      clearTimeout(t);
+      urls.forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, [before]);
+  return made;
+}
+
+/** The button that opened the window goes with the older look: the focus moves on to the version beside it, not to nowhere. */
+const holdFocus = (): void => {
+  setTimeout(() => {
+    if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('.pk-version-btn')?.focus({ preventScroll: true });
+  }, 700);
+};
+
+export default function UpdateCardDialog() {
+  const close = useStore((s) => s.closeDialog);
+  const savedName = useStore((s) => s.savedName);
+  // (the card as it was when the window opened: the window stays as it is while it closes)
+  const [card] = useState(() => useStore.getState().project);
+  const look = olderLook(card);
+  const pictures = useCardPictures(card);
+  const [side, setSide] = useState<'before' | 'after'>('after');
+  // (the picture at its own size, to look at an edge or a strip of tape; flipping keeps the spot)
+  const [closer, setCloser] = useState(false);
+  const first = useRef<HTMLDivElement>(null);
+  useEffect(() => first.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus(), []);
+  const shown = pictures[side];
+  const flip = (e: React.KeyboardEvent): void => {
+    if (!e.key.startsWith('Arrow')) return;
+    e.preventDefault();
+    const to = side === 'after' ? 'before' : 'after';
+    setSide(to);
+    first.current?.querySelector<HTMLElement>(`[data-side="${to}"]`)?.focus();
+  };
+  return (
+    <Dialog
+      title="Update the card"
+      onClose={close}
+      width={760}
+      footer={
+        <>
+          <DialogCloseButton variant="plain" onClick={() => (keepOldLook(card.id), holdFocus())}>
+            Keep the old look
+          </DialogCloseButton>
+          <DialogCloseButton variant="primary" disabled={!look.items.length} onClick={() => (updateCard(), holdFocus())}>
+            Update the card
+          </DialogCloseButton>
+        </>
+      }
+    >
+      {look.items.length ? (
+        <ul className="pk-upd-list">
+          {look.items.map((i) => (
+            <li key={i.id}>{i.text}</li>
+          ))}
+          {look.kept.map((t) => (
+            <li key={t}>{t}</li>
+          ))}
+        </ul>
+      ) : (
+        <p>This card already looks as one made today.</p>
+      )}
+      <div className="pk-upd-switch" role="radiogroup" aria-label="Which look to see" ref={first} onKeyDown={flip}>
+        {(['before', 'after'] as const).map((s) => (
+          <button key={s} type="button" className={`pk-upd-side${side === s ? ' on' : ''}`} role="radio" aria-checked={side === s} data-side={s} tabIndex={side === s ? 0 : -1} onClick={() => setSide(s)}>
+            {s === 'before' ? 'As it is now' : 'Updated'}
+          </button>
+        ))}
+      </div>
+      <label className="pk-upd-closer">
+        <input type="checkbox" checked={closer} onChange={(e) => setCloser(e.target.checked)} /> Look closer
+      </label>
+      <div className={`pk-upd-stage${closer ? ' closer' : ''}`} tabIndex={closer ? 0 : -1} onClick={() => setSide(side === 'after' ? 'before' : 'after')} title="Click to flip">
+        {shown ? <img src={shown} alt={side === 'before' ? 'The card as it is now' : 'The card updated'} /> : <span className="pk-upd-wait" role="status">{pictures.failed ? 'The picture could not be made.' : 'Making the picture…'}</span>}
+      </div>
+      <p className="pk-upd-note">
+        Your pieces, words, colours and photos stay as they are. One Undo brings the old look back.
+        {savedName ? ` Your saved card changes only when you save. The first time you save over it, the old one is kept beside it as “${savedName} (older look)”.` : ' Nothing is saved until you save.'}
+      </p>
+    </Dialog>
+  );
+}
