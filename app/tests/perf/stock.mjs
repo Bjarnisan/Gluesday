@@ -15,12 +15,11 @@
  *   gap    the longest time between two pictures
  * A drag or a drawn line gives two rows: while it is moved (from the first move), and, with a +, from the release.
  *
- * ordinary: the demo card. crowded: with 26 more pieces. threads: twenty layers with threads of hot glue (../zoom/cards.mjs, strands).
+ * ordinary: the demo card. crowded: with 26 more pieces. threads: with two strands of hot glue, the gold star on one.
  * --cpu slows the page's thread, not the workers and not the graphics card. To compare two builds, run them in turn.
  */
 import { chromium } from 'playwright-core';
 import { appendFileSync } from 'node:fs';
-import { dressCard } from '../zoom/cards.mjs';
 
 const opt = (k, d = '') => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const BASE = opt('base', 'http://127.0.0.1:5173').replace(/\/$/, ''), CPU = +opt('cpu', 1), KIND = opt('card', 'ordinary'), ONLY = opt('only').split('|').filter(Boolean), REPS = +opt('reps', 5), OUT = opt('out'), SHOTS = opt('shots');
@@ -101,6 +100,13 @@ function crowd() {
   for (let i = 0; i < 2; i++) add(words[i % words.length], `crowd_t${i}`, W / 2, H * (0.3 + 0.4 * i), 0.8, 0);
   S.getState().setProject(p, { resetHistory: true });
 }
+function threads() {
+  const S = window.__store, p = structuredClone(S.getState().project), k = p.canvas.dpi / 25.4, star = p.layers.find((l) => l.name === 'Gold star'), { x, y } = star.transform;
+  const strand = (id, seed, a, b) => ({ id, kind: 'glue', name: 'Hot glue', visible: true, locked: false, transform: { x: 0, y: 0, rotation: 0, scale: 1, flipX: false }, elevationMm: 0, opacity: 1, look: {}, seed, handV: 2, glue: 'hot-glue', strokes: [{ widthMm: 5, points: [a, b] }] });
+  p.layers.splice(p.layers.indexOf(star), 0, strand('thread_1', 7201, [x - 11 * k, y - 2 * k], [x + 11 * k, y + 3 * k]));
+  p.layers.push(strand('thread_2', 7202, [p.canvas.widthPx * 0.2, p.canvas.heightPx * 0.78], [p.canvas.widthPx * 0.2 + 22 * k, p.canvas.heightPx * 0.78 + 4 * k]));
+  S.getState().setProject(p, { resetHistory: true });
+}
 async function open(settled = true) {
   await context?.close();
   photo = false;
@@ -116,7 +122,7 @@ async function open(settled = true) {
   await page.waitForFunction(() => window.__engine && window.__store && window.__store.getState().project.layers.length >= 7, null, { polling: 20 });
   if (settled) { await S(() => window.__p.watch()); await settle(2000); }
   if (KIND === 'crowded') await S(crowd);
-  else if (KIND === 'threads') await dressCard(page, 'strands');
+  else if (KIND === 'threads') await S(threads);
   if (settled) { await settle(3000); await slow(); }
 }
 
