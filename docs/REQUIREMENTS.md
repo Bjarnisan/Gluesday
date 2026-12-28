@@ -12490,6 +12490,14 @@ Carried by: UI-124.
 - Weak: the panel on the right comes later than before (162, now 295 ms). Single stops of 0.3 to 0.9 s are left on the PC: the page asks whether a big shader program is ready and has to wait. Whoever cuts out a part, or presses within about a second, waits as long as before. In 3D paper only the cutting is done ahead. Not timed on the ARM computer.
 - Test: `tests/ui/photoahead.mjs`, `render/__tests__/pieceAhead.test.ts`.
 
+**NFR-187 - Shadows and worn corners are worked out beside the page** - *Met* (owner: "It needs to be smooth and quick to work on the card") - deduced
+
+- What each piece's shadow is drawn from, and its worn corners, are made by the workers that cut the piece. The page only lays a small packed copy out: 2 to 4 ms for a piece that took 13 to 67. The copy is 1 to 4 % of the piece in memory. 3D paper, the candle and ray tracing need no such map, and none is made for them.
+- The same to the last digit: every map and every corner against the old way. Pictures of a demo card handled hard, in Standard, on its back, by candle and in 3D paper: the same, but for single steps in a few pixels that two runs of the old version show too.
+- Middle of three, page slowed four times, ordinary and crowded card. Longest stop: a word typed 244 to 91 and 260 to 134 ms, to 3D paper 582 to 418 and 1340 to 637. A colour on the card 399 to 163 ms on the ordinary card, no gain on the crowded one (265, 287).
+- Weak: no gain that can be told from chance on the PC as it is, but for the longest stop on the way to 3D paper on a crowded card (356 to 209 ms). A photo laid down on a crowded, slowed page took longer (372 to 482 ms, three runs, with other work on the computer). Glue spilt, burns, pokes and pinches come after the corners, and pieces with them are still made on the page. The long stops left are white glue and pictures going to the graphics card. Not timed on the ARM computer.
+- Test: `render/__tests__/shadowSplit.test.ts`, `build/__tests__/lastSteps.test.ts`.
+
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.
