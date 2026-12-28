@@ -3,6 +3,7 @@
  * says which part of it lies there and how. The piece that comes back is an ordinary layer with `fromDesk` for what it went
  * through. Pure: works on a plain project and on an immer draft, so it is one undo step.
  */
+import { FROM_DESK_FOLDS } from '../model/newMarks';
 import { layerScaleXY } from '../engine/layerGeometry';
 import { newId } from '../util/random';
 import { resolveLook } from '../model/look';
@@ -77,7 +78,7 @@ export function broughtBack(project: Project, s: PlacedScrap, total: number, at?
     else delete fromDesk.torn;
     if (src.kind === 'text') fromDesk.text = src.text;
   }
-  if (crumpled) (fromDesk.creased = e.sd), (fromDesk.folds = 2);
+  if (crumpled) (fromDesk.creased = e.sd), (fromDesk.folds = FROM_DESK_FOLDS);
 
   const out = { ...src, id: newId('l_'), transform, visible: true, locked: false } as Layer;
   if (fromDesk.keep || fromDesk.creased !== undefined) out.fromDesk = fromDesk;

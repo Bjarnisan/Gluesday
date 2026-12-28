@@ -48,6 +48,7 @@ import { isWorkingView } from '../engine/workingView';
 import { matInPicture, paintMatUnder } from './deskSheet';
 import type { DeskTop } from '../desk/top';
 import type { WorkSurface } from './workSurface';
+import { KEPT_MAT_FS, KEPT_MAT_VS, MatKept } from './matKept';
 import { facetData } from '../three/material/noise';
 import { drawnOnce, feltTone, paperTile, standardTile, tileTone, warmSpecks } from '../three/material/paperTiles';
 import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS, PAPER2_BAKE_FS, PRESENT_FS, PRESENT_VIEW_FS, PRESENT_VS } from './shaders/finish';
@@ -134,6 +135,7 @@ export const RENDER_PROGRAMS: readonly [string, string, string][] = [
   ['render-table', TABLE_VS, TABLE_FS],
   // the editing view's world pass (mat on a table, shaders/desk.ts): first frame, never on the export path (lane W1)
   ['render-desk', DESK_VS, DESK_FS],
+  ['mat-kept', KEPT_MAT_VS, KEPT_MAT_FS],
   ['render-present', PRESENT_VS, PRESENT_FS],
   // the card composite of the view frame (S = zoom x dpr above 1, lane W2): texelFetch 1:1 at the snapped pan
   ['render-present-view', PRESENT_VS, PRESENT_VIEW_FS],
@@ -373,7 +375,7 @@ export class Renderer {
    * `capmask=1`); presentParts = which half of present() draws ('desk' = world pass only, 'card' / 'cardWhite' = card composite only
    * over a black / white clear, from which the coverage is recovered on a canvas without alpha; tests/zoom/identity.mjs checks the frame-edge composite law with them). (The gate P reference, today's FINISH_FS, retired after gate P: see the A2 hand-off.)
    */
-  static debugFlags: { noSss: boolean; maxTile: number; captureMask: boolean; presentParts: 'both' | 'desk' | 'card' | 'cardWhite'; viewReach0: boolean; viewMarginMax: number | null; viewSnapOffset: number; viewPanDraftOff: boolean; viewReachShort: number; viewRingFull: boolean; drawAll: boolean; noPatch: boolean; noRest: boolean } = { noSss: false, maxTile: 0, captureMask: false, presentParts: 'both', viewReach0: false, viewMarginMax: null, viewSnapOffset: 0, viewPanDraftOff: false, viewReachShort: 1, viewRingFull: false, drawAll: false, noPatch: false, noRest: false };
+  static debugFlags: { /** The mat is worked out for every picture, as before (NFR-190). */ matAnew?: boolean; noSss: boolean; maxTile: number; captureMask: boolean; presentParts: 'both' | 'desk' | 'card' | 'cardWhite'; viewReach0: boolean; viewMarginMax: number | null; viewSnapOffset: number; viewPanDraftOff: boolean; viewReachShort: number; viewRingFull: boolean; drawAll: boolean; noPatch: boolean; noRest: boolean } = { noSss: false, maxTile: 0, captureMask: false, presentParts: 'both', viewReach0: false, viewMarginMax: null, viewSnapOffset: 0, viewPanDraftOff: false, viewReachShort: 1, viewRingFull: false, drawAll: false, noPatch: false, noRest: false };
   /** Tiles of the last renderToPixels (frame px) and its apron (harness `tiles` scene, seam checks). */
   lastExport: { tiles: Tile[]; apronPx: number; alignPx: number; width: number; height: number } | null = null;
   /** present() shows the bare desk: the card is in the air (crumple/show). Never touches an export. */
@@ -1190,6 +1192,12 @@ export class Renderer {
     return info ?? this.infoOf(input);
   }
 
+  /** The mat on the screen is a moved picture of it: drawn as it will stay when the view rests (matKept.ts). */
+  matMoved(): boolean {
+    return !!this.matKept?.draft;
+  }
+  private matKept: MatKept | null = null;
+
   /** Is there a picture that was mended near tape or glue? Then it is drawn whole once the hand rests (Engine.scheduleSettle). */
   loose(): boolean {
     return !Renderer.debugFlags.noRest && (this.glowLoose || [...this.frames, ...(this.viewFrame ? [this.viewFrame] : [])].some((f) => f.loose));
@@ -1981,14 +1989,19 @@ export class Renderer {
         const [x0, y0, x1, y1] = u.u_cardRect as readonly number[];
         u.u_cardRect = [x1 + 1e4, y1 + 1e4, x0 - 1e4, y0 - 1e4];
       }
-      const d = this.prog('render-desk').use();
-      for (const { name, type } of DESK_UNIFORMS) {
-        const v = u[name];
-        if (type === 'int') d.i(name, v as number);
-        else if (typeof v === 'number') d.f(name, v);
-        else d.f(name, ...(v as readonly number[]));
-      }
-      this.kit.drawQuad();
+      const run = (margin: number): void => {
+        const d = this.prog('render-desk').use();
+        for (const { name, type } of DESK_UNIFORMS) {
+          const v = name === 'u_margin' ? margin : u[name];
+          if (type === 'int') d.i(name, v as number);
+          else if (typeof v === 'number') d.f(name, v);
+          else d.f(name, ...(v as readonly number[]));
+        }
+        this.kit.drawQuad();
+      };
+      // (one picture of it serves until its look or the view changes: matKept.ts)
+      if (Renderer.debugFlags.matAnew) run(0);
+      else (this.matKept ??= new MatKept(this.kit)).put(u, W, H, run);
     } else {
       gl.clearColor(0.24, 0.22, 0.2, 1);
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -2283,6 +2296,8 @@ export class Renderer {
     this.craftPass = null;
     for (const f of this.frames) this.disposeFrame(f);
     this.frames = [];
+    this.matKept?.free();
+    this.matKept = null;
     if (this.viewTimer) clearTimeout(this.viewTimer);
     this.viewTimer = 0;
     if (this.wholeTimer) clearTimeout(this.wholeTimer);

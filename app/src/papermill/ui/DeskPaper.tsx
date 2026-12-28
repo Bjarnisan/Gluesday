@@ -5,6 +5,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { prefersReducedMotion } from '../../ui/kit/useExit';
 import { useStore } from '../../state/store';
+import { useShownView } from '../../state/shownView';
 import { seesTilted, useRenderMode } from '../../state/renderMode';
 import { NotepadMenu, type MenuItem } from '../../ui/menus/NotepadMenu';
 import { StickyNote } from '../../ui/kit';
@@ -109,7 +110,7 @@ function Sheet({ sheet, index, fresh }: { sheet: HandSheet; index: number; fresh
   const canvas = useRef<HTMLCanvasElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState(false);
-  const zoom = useStore((s) => s.ui.zoom), panX = useStore((s) => s.ui.panX), panY = useStore((s) => s.ui.panY);
+  const { zoom, panX, panY } = useShownView();
   const dpi = useStore((s) => s.project.canvas.dpi);
   useEffect(() => paint(canvas.current!, sheet), [sheet]);
   // where it lies: beside the card, never on it while there is desk to lie on, and always inside the window

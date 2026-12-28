@@ -13,6 +13,7 @@ const DIALOG_NAMES: Record<Exclude<DialogId, null>, true> = {
   popup: true,
   'take-photo': true,
   'open-project': true,
+  'update-card': true,
   about: true,
   references: true,
   drawing: true,

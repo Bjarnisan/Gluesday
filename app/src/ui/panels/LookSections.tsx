@@ -3,6 +3,7 @@
  * per-kind defaults, a lettering font's look, layer overrides); edits write layer.look overrides
  * on every selected piece. OWNER: panels/viewport agent.
  */
+import { PRESSING_V, STITCH_MARKS } from '../../model/newMarks';
 import { useRef } from 'react';
 import { PAPER } from '../../model/paperColours';
 import type { CutParams, CutToolId, GlueParams, GlueTypeId, ID, ImageLayer, Layer, PaperParams, PaperTypeId, PrintModeId, Project, StitchKind } from '../../model/types';
@@ -479,7 +480,7 @@ export function GlueSection(props: Props) {
           ariaLabel="Stuck down with"
           options={GLUE_TYPES.map((g) => ({ value: g.id, label: GLUE_SHORT[g.id], swatch: glueSwatch(g.id), hint: `${g.name}: ${g.description}` }))}
           // (the glue the piece already follows is not a choice: it would make a custom value that looks the same)
-          onChange={(v) => (isNoopPick(glueState, mixed('type'), v === look.type) ? undefined : set({ type: v, ...(v === 'stitched' ? { sewV: 2 as const, holeV: 2 as const } : {}) }))}
+          onChange={(v) => (isNoopPick(glueState, mixed('type'), v === look.type) ? undefined : set({ type: v, ...(v === 'stitched' ? STITCH_MARKS : {}) }))}
         />
         <p className="pp-desc">{mixed('type') ? 'The selected pieces are stuck down with different glues: pick one for all of them.' : getGlueType(look.type).description}</p>
       </div>
@@ -548,7 +549,7 @@ export function GlueSection(props: Props) {
           ends={['Barely', 'Pressed hard']}
           {...fmt('pressing', pct, pctText)}
           hint="How hard the piece is pressed down: more contact and less lift, but more squeeze-out of wet glue"
-          onChange={(v) => set({ pressing: v, pressingV: 2 }, 'pressing')}
+          onChange={(v) => set({ pressing: v, pressingV: PRESSING_V }, 'pressing')}
         />
         </Setting>
       )}

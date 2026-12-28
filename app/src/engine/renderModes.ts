@@ -102,6 +102,8 @@ export interface EngineRenderer {
   settle(): boolean;
   /** Was the picture mended in parts that can be a last digit off, and: draw it whole with the next frame. */
   loose?(): boolean;
+  /** Is what lies under the card a moved picture of it (render/matKept.ts)? Then one more frame when the view rests. */
+  matMoved?(): boolean;
   /** Was the last scene on screen drawn from end to end? */
   drewWhole?: boolean;
   exactAgain?(): void;

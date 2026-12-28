@@ -328,6 +328,16 @@ Do not spend time on these: exact paper thickness, a white core in very thin pap
 scratches and fingerprints, still finer fibres. More dirt looks like a filter; clean cards are normal.
 - **Clipped letters** (28 Dec, real sets of cut-out letters). Newspaper letters are cut out with 4 or 5 straight snips, not round the letter (4 of 5 sets). Bare newsprint and solid black type have no dots (2 of 2 close-ups). Half the magazine letters stand on a colour or a picture (12 of 26 in one set). A sliver of the neighbouring letter must stay very thin, or it reads as one more letter. Our drawing of a newspaper screen is coarser than a press and does not belong on letters of this size.
 
+### 3.9 Finding all things of one kind in a photo
+
+From generated photos and one sample of a tree, counted by eye, no other real photos (28 Dec): take it as a start.
+
+- **One click to all like it** works when the photo is searched in overlapping squares sized after the clicked thing: flowers, flames, chairs, baubles.
+- **Likeness by colour and features alone misses the same ornament in another colour.** Shape, size and what it hangs before find it (two trees). The outlines of the missed ones were good; deciding which are alike was the weak step.
+- A word finder asked about a small close-up is unreliable, and over a whole photo it names only its eight surest. Over overlapping squares, with all its boxes, it is better. Where it names the likes, trust the names further; where it names none, shape has to carry it.
+- **Starting only on what is beyond doubt reads as not working:** one bauble clicked, 3 to 5 taken of 40 to 50. About one wrong in twenty is a better start, with a slider for more and fewer.
+- **A result that comes and goes may be the click, not the program.** One that "found almost nothing" was a test click on the rim, where a pixel to the side means the whole tree. Try clicks in the middle and all round the edge.
+
 ## 4. How to compare
 
 - A picture that repeats over a sheet is seen at once, however good it is once (crumpled paper in 3D paper, 26 Dec). Look at the whole sheet, not only close up.
@@ -416,8 +426,11 @@ the relatives in the same round.
 - **True to the light is not always true to the eye** (glossy print, 28 Dec). At our table angle the window would need a print tilted 17 to 46 degrees to show in it, so a flat glossy print shows nothing (4 of our shots). Real ones show a broad pale soft patch over the dark parts by a window, a small bright spot by a lamp (4 real photos, none a home print by a window: low certainty). A drawn patch reads as glossy; the honest mirror read as grey or as foil.
 - **A thing tried and left can be right later** (27 Dec). An even white border round a cut-out looked like a sticker the day before; with a hand's uneven cut and each piece a little out of place it is what says "cut out and glued on". Write down why something was left, not only that it was.
 - **A log line must say what was measured, not what it is taken to mean** (28 Dec, certain). "Made at this start" stood for "took more than a second", and the owner was told that their card's programs are made anew each time. A busy computer looks the same. The browser's own trace settled it here: no program was made at the second start.
+- **A measurement that ends too early looks like a fault** (28 Dec). "Not ready at three starts" held a version back for an hour; most likely the first start was cut off on a busy computer, and nothing could be kept. Write the load beside every number, and wait long enough to tell late from never.
 - **A question can cost more than the work** (28 Dec, certain). "Is it ready?" held the page up to 0.3 s, because the answer waits behind everything the graphics process has to do. Ask when no hand is at work, and rarely.
 - **Made ready behind the scenes is not opened** (28 Dec, certain). The Render tab began its programs when it was first shown; since the closed tabs are built in advance, that was at every start. When something is made ahead, look at what it sets off.
+- **Two things drawn by different hands part when one is late** (28 Dec, certain). The page moved the scraps at once, the graphics card moved the card a moment later. Give both the same view: that of the picture that is on the screen, not the newest one.
+- **Take a thing away and time it before curing it** (28 Dec, certain). The mat was built over because it looked costly; hidden, it changed nothing on the owner's computer. And a profile of the version for developers shows costs the real program does not have.
 - **A bar that goes by the clock must learn the clock of the computer it is on.** Times written down on a fast computer made it stand at 95 % for minutes on a slow one.
 
 ### 5.3 From a note to a fix

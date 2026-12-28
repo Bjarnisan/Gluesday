@@ -14,6 +14,7 @@ import { deskLightFor } from '../../render/deskPass';
 import { computeLight } from '../../render/light';
 import { candleLit } from '../../model/candle';
 import { useStore } from '../../state/store';
+import { shownView, useShownView } from '../../state/shownView';
 import { seesTilted, useRenderMode } from '../../state/renderMode';
 import { prefersReducedMotion } from '../../ui/kit/useExit';
 import { glideLanding } from '../../ui/viewport/viewActions';
@@ -26,6 +27,7 @@ import type { Desk, DeskPainter, DeskScene, DeskView } from '../types';
 import { engineOutlines } from './actions';
 import { between, MOTION_MS, motionKind, REDUCED_MS, type MotionKind } from './motion';
 import { DeskPaint2D } from './paint2d';
+import { DESK_MARGIN, deskMove, scrapBox, withMargin } from './deskMove';
 import { useTake, type Held } from './useTake';
 import { useTiltedDesk } from './useTiltedDesk';
 import type { BroomHand, TakingHand } from './deskHands';
@@ -35,6 +37,9 @@ const deskHands = lazyHands(() => import('./deskHands'));
 
 /** The view has rested (ms) after a pan or a jump, and after the mouse wheel: longer than from one notch to the next of a wheel turned slowly. */
 const REST_MS = 90, WHEEL_REST_MS = 250;
+
+/** The canvas reaches beyond the viewport (deskMove.ts). */
+const WIDER = { left: -DESK_MARGIN, top: -DESK_MARGIN, width: `calc(100% + ${2 * DESK_MARGIN}px)`, height: `calc(100% + ${2 * DESK_MARGIN}px)`, transformOrigin: '0 0' } as const;
 
 export const usePileUp = (): boolean => useSyncExternalStore(onPileUp, getPileUp, getPileUp);
 
@@ -102,7 +107,7 @@ export function DeskLayer() {
   const heldPainter = useRef<DeskPainter | null>(null);
   const pile = usePileUp();
   const project = useStore((s) => s.project);
-  const zoom = useStore((s) => s.ui.zoom), panX = useStore((s) => s.ui.panX), panY = useStore((s) => s.ui.panY);
+  const { zoom, panX, panY } = useShownView();
   const renderOn = useStore((s) => s.ui.renderOn);
   const tilted = useRenderMode(seesTilted);
   const dark = useStore((s) => candleLit(s.project) && s.ui.renderOn && !s.ui.behindView && !s.ui.byLamp) && !tilted; // (only the candle behind the card is lit; the tilted view is by day)
@@ -145,7 +150,7 @@ export function DeskLayer() {
 
   const scene = useMemo(() => deskScene(pile ? card : { ...card, desk: undefined }, engineOutlines(card)), [card, pile, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const st = useRef<{ painter: DeskPainter | null; shown: DeskScene | null; scene: DeskScene; desk: Desk | undefined; card: string; motion: Motion | null; raf: number; late: ReturnType<typeof setTimeout> | 0; wheel?: boolean; broom?: BroomHand | null; taking?: TakingHand | null }>({
+  const st = useRef<{ painter: DeskPainter | null; shown: DeskScene | null; scene: DeskScene; desk: Desk | undefined; card: string; motion: Motion | null; raf: number; late: ReturnType<typeof setTimeout> | 0; wheel?: boolean; broom?: BroomHand | null; taking?: TakingHand | null; painted?: { scene: DeskScene; view: DeskView } | null }>({
     painter: null, shown: null, scene, desk: undefined, card: '', motion: null, raf: 0, late: 0,
   });
 
@@ -156,13 +161,18 @@ export function DeskLayer() {
     const el = canvas.current?.parentElement;
     if (!el) return null;
     const s = useStore.getState();
-    return deskViewOf(s.project, s.ui, { w: el.clientWidth, h: el.clientHeight }, Math.min(3, window.devicePixelRatio || 1), s.ui.renderOn);
+    return deskViewOf(s.project, shownView(), { w: el.clientWidth, h: el.clientHeight }, Math.min(3, window.devicePixelRatio || 1), s.ui.renderOn);
   };
   const paint = useRef((_draft?: boolean) => undefined as void);
   paint.current = (draft = false) => {
     const r = st.current;
     const el = canvas.current;
     if (!el) return;
+    // only the view moves: the picture of the desk goes with it
+    if (draft && r.painted?.scene === r.scene && !r.motion && !r.broom && !r.taking && !held.current && !tiltedNow.current) {
+      const v = viewNow(), to = v && deskMove(r.painted.view, v, scrapBox(r.scene));
+      if (to) return void (el.style.transform = `translate(${to.x}px, ${to.y}px) scale(${to.k})`);
+    }
     const m = r.motion, now = performance.now(), hands = tiltedNow.current ? null : deskHands();
     if (r.broom && (!hands || r.broom.over(now))) r.broom = null;
     if (r.taking && (!hands || r.taking.over(now))) r.taking = null;
@@ -182,7 +192,10 @@ export function DeskLayer() {
     // the scrap in the hand lies on a sheet of its own, above the card
     const h = held.current;
     if (h) show = { ...show, scraps: show.scraps.filter((s) => s.key !== h.key) };
-    r.painter.paint(show, r.motion || r.broom || r.taking || draft ? { ...v, draft: true } : v);
+    const quick = !!(r.motion || r.broom || r.taking || draft);
+    r.painter.paint(show, withMargin(quick ? { ...v, draft: true } : v));
+    el.style.transform = '';
+    r.painted = r.motion || r.broom || r.taking || h || tiltedNow.current ? null : { scene: r.scene, view: v };
     const over = heldCanvas.current;
     const s = h && r.scene.scraps.find((x) => x.key === h.key);
     if (!s && r.taking) r.taking.release(now, !r.scene.scraps.some((q) => q.key === r.taking!.key));
@@ -250,7 +263,7 @@ export function DeskLayer() {
   // (laid while the first tilted picture is still being made)
   useTiltedDesk(useRenderMode((s) => !!s.orbit && s.status.canOrbit), scene, card.desk);
 
-  // the view: a quick picture at once, in step with the card; the full one when it rests
+  // the view: the picture of the desk moved in the same frame as the card (shownView.ts); painted anew when it rests
   const { canvas: cv, lighting, finish } = project;
   useLayoutEffect(() => {
     const r = st.current;
@@ -290,7 +303,7 @@ export function DeskLayer() {
 
   return (
     <>
-      <canvas ref={canvas} className="desk-canvas" aria-hidden="true" data-testid="desk-canvas" />
+      <canvas ref={canvas} className="desk-canvas" style={WIDER} aria-hidden="true" data-testid="desk-canvas" />
       <canvas ref={heldCanvas} className="desk-canvas desk-held" aria-hidden="true" data-testid="desk-held" />
     </>
   );

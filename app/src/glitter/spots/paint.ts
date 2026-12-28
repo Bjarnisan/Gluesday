@@ -6,8 +6,9 @@
  */
 import { addLattice, emptyDeposit, latticeKey, MAX_LATTICES, MAX_TOTAL_SLOTS, SIZE_PITCH_MM, SLOT_HELD, type Deposit, type FlakeSize } from '../deposit/format';
 import { decodeLevels } from './patch';
+import { handOf, thingAt } from './thing';
 import type { GlueStroke } from '../../model/types';
-import { dabInks, FINE_FROM, spotCount, type GlueSpots, type SpotPlace } from './record';
+import { dabInks, FINE_FROM, shown, spotCount, type GlueSpots, type SpotMark, type SpotPlace } from './record';
 
 const GOD_FROM = 0.875;
 
@@ -65,6 +66,9 @@ export function paintFlakes(rec: GlueSpots, place: SpotPlace, card: { wMm: numbe
   const reach = (rec.much - 0.5) * 0.9;
   let held = 0;
   let stray = 0;
+  // what was pointed at is covered whole, by every hand (first: a light on it does not change its colour)
+  const marks = shown(rec);
+  marks.forEach((s, i) => s.t && s.p && cover(i, s));
   if (!fine) {
     pourDabs();
     return { deposit, inks: used, held, stray };
@@ -136,6 +140,43 @@ export function paintFlakes(rec: GlueSpots, place: SpotPlace, card: { wMm: numbe
   });
   return { deposit, inks: used, held, stray };
 
+  /** A thing: its own shape, thinner in its shade so that it keeps its form; a young hand beside it and with a wavy edge. */
+  function cover(i: number, s: SpotMark): void {
+    const h = handOf(skill);
+    const p = s.p!;
+    const l = lattice(inks[i]);
+    const look = thingAt(s);
+    const way = chance(seed, i, 41) * Math.PI * 2;
+    const slip = h.slip * (0.5 + 0.5 * chance(seed, i, 42));
+    const dx = Math.cos(way) * slip, dy = Math.sin(way) * slip;
+    const corners = [toCard(p.x, p.y), toCard(p.x + p.w * p.s, p.y), toCard(p.x + p.w * p.s, p.y + p.h * p.s), toCard(p.x, p.y + p.h * p.s)];
+    const out = slip + h.wave + pitch;
+    const x0 = Math.max(0, Math.floor((Math.min(...corners.map((c) => c[0])) - out) / pitch)), x1 = Math.min(l.w - 1, Math.ceil((Math.max(...corners.map((c) => c[0])) + out) / pitch));
+    const y0 = Math.max(0, Math.floor((Math.min(...corners.map((c) => c[1])) - out) / pitch)), y1 = Math.min(l.h - 1, Math.ceil((Math.max(...corners.map((c) => c[1])) + out) / pitch));
+    // a slow waver, the same for this thing whatever the sliders say
+    const wave = (mx: number, my: number, k: number): number => {
+      const u = mx / 2.2, v = my / 2.2, iu = Math.floor(u), iv = Math.floor(v), fu = u - iu, fv = v - iv;
+      const n = (a: number, b: number): number => chance(seed ^ (k + i * 31), a, b) - 0.5;
+      return 2 * ((n(iu, iv) * (1 - fu) + n(iu + 1, iv) * fu) * (1 - fv) + (n(iu, iv + 1) * (1 - fu) + n(iu + 1, iv + 1) * fu) * fv) * h.wave;
+    };
+    const need = 0.5 - (rec.much - 0.5) * 0.4;
+    // grains spilled: within a millimetre and a half of the thing (photo px)
+    const ring = 1.5 / Math.max(1e-6, (place.k * t.scale) / pxPerMm);
+    for (let iy = y0; iy <= y1; iy++)
+      for (let ix = x0; ix <= x1; ix++) {
+        const mx = (ix + 0.5) * pitch, my = (iy + 0.5) * pitch;
+        const [x, y] = toPhoto(mx - dx + wave(mx, my, 5), my - dy + wave(mx, my, 6));
+        const here = look(x, y);
+        const inside = here.in >= need;
+        const full = here.level >= 2.5 ? h.shade[2] : here.level >= 1.5 ? h.shade[1] : h.shade[0];
+        const want = inside ? full * h.fill * (0.9 + 0.2 * rec.much) : h.spill && (look(x - ring, y).in > 0 || look(x + ring, y).in > 0 || look(x, y - ring).in > 0 || look(x, y + ring).in > 0) ? h.spill : 0;
+        if (chance(seed ^ i, ix, iy) >= want || covered(mx, my) || deposit.lattices.some((q) => q.data[iy * q.w + ix])) continue;
+        l.data[iy * l.w + ix] = SLOT_HELD;
+        if (inside) held++;
+        else stray++;
+      }
+  }
+
   /** A large soft glow: thickest where it is brightest, thinning out with no edge; the light shines through. */
   function dust(i: number, s: GlueSpots['list'][number], x: number, y: number, most: number): void {
     const l = lattice(inks[i]);
@@ -181,7 +222,8 @@ export function paintFlakes(rec: GlueSpots, place: SpotPlace, card: { wMm: numbe
     const spill = skill < 0.125 ? 0.09 : skill < 0.375 ? 0.035 : 0.004;
     dabs.forEach((dab, i) => {
       const [a, b] = [dab.points[0], dab.points[dab.points.length - 1]].map(([lx, ly]): [number, number] => [(t.x + cos * lx * kx - sin * ly * ky) / pxPerMm, (t.y + sin * lx * kx + cos * ly * ky) / pxPerMm]);
-      const s = rec.list[i];
+      const s = marks[i];
+      if (s.t) return;
       const p = s.p;
       const own = (s.r * place.k * t.scale) / pxPerMm;
       let r = Math.max(pitch * (skill < 0.125 ? 1.4 : skill < 0.375 ? 1.7 : 1.1), (dab.widthMm * t.scale) / 2);

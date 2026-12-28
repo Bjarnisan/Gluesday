@@ -11,6 +11,7 @@ import { useStore } from '../../state/store';
 import { Button, ChoiceChips, ColorSwatch, Slider, TextArea, Toggle, CHRISTMAS_SWATCHES } from '../kit';
 import { isWindow } from '../../model/candle';
 import { useSpotsWork } from '../../glitter/spots/find';
+import { usePointing } from '../../glitter/spots/pointing';
 import { glitterBrightSpots } from '../../glitter/spots/make';
 import { GLITTER_TEXT } from '../../glitter/text';
 import { WindowTissue } from '../candle/CandleControls';
@@ -602,6 +603,9 @@ export function ImageProps(props: { project: Project; layer: ImageLayer }) {
         </Button>
         <Button size="sm" icon="glitter" onClick={() => void glitterBrightSpots(layer.id)} title={GLITTER_TEXT.spots.hint}>
           {spotsOn ? GLITTER_TEXT.spots.working : GLITTER_TEXT.spots.button}
+        </Button>
+        <Button size="sm" icon="glitter" onClick={() => usePointing.getState().set({ of: layer.id })} title={GLITTER_TEXT.point.hint}>
+          {GLITTER_TEXT.point.button}
         </Button>
         <span
           className={`pp-soft pp-image-dpi ${effDpi < 150 ? 'is-warn' : ''}`}

@@ -12,6 +12,9 @@
  *  - text / shape / lasso / tape / glue tools
  *  - drag & drop or paste photos -> import + cutting mat
  */
+import { glueLaid, STITCH_MARKS } from '../../model/newMarks';
+import { VersionLine } from '../version/VersionLine';
+import { followPictures, useShownView, viewAsked, viewDrawn, type ShownView } from '../../state/shownView';
 import { taskLevel } from '../../model/pieceDefaults';
 import { useEngineCanvas } from '../useGpuAgain';
 import { isSnipped, openSnowflake } from '../../snowflake/ops';
@@ -46,7 +49,7 @@ import { clampScale, groupPickedMessage, marqueePick, moveTo, rotateTo, scaleBou
 import { mmToPx, pxToMm } from '../../model/units';
 import { importPhotos } from '../../project/io';
 import { openCuttingMat } from '../ai/actions';
-import { Overlay, selectionFrame, type Preview } from './Overlay';
+import { Overlay, selectionFrame, type Preview, type OverlayProps } from './Overlay';
 import { hitGlue, hitTestAll, layerFrame, layerWorldBox, pointInPoly, polygonArea, simplifyClosed, wrapAngle, cornersBox, boxesOverlap, deg, rad, type Box } from './geometry';
 import { cancelSmoothZoom, clampPan, fitKey, glideLanding, registerViewportElement, zoomSmoothBy, zoomToFit } from './viewActions';
 import { useWorkSurfaceSync } from './workSurfaceView';
@@ -77,6 +80,7 @@ import { edgeGeometry, edgeTravel, formatSizeMm, stretchMulti, stretchSingle, ty
 import { ContextMenu, type ContextMenuState } from './ContextMenu';
 import { requestTextFocus, tapeKindDef, useToolPrefs } from '../panels/toolPrefs';
 import { addLettering, duplicateSelection, nextPaperColor } from '../panels/layerOps';
+import { PointSurface } from './PointSurface';
 import { DrawSurface } from './DrawSurface';
 import { PinchSurface } from './PinchSurface';
 import { inHand, plannedHoles, pokeAt } from './holeTool';
@@ -224,6 +228,11 @@ export async function importAndCut(files: File[]): Promise<void> {
   }
 }
 
+/** The outlines and handles, on the picture that is on the screen (state/shownView.ts). */
+function ShownOverlay(p: Omit<OverlayProps, keyof ShownView>) {
+  return <Overlay {...p} {...useShownView()} />;
+}
+
 export function Viewport() {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -304,7 +313,18 @@ export function Viewport() {
   }, []);
 
   useEffect(() => engine.setProject(project), [project]);
-  useEffect(() => engine.setView({ zoom, panX, panY }), [zoom, panX, panY]);
+  useEffect(() => {
+    engine.setView({ zoom, panX, panY });
+    viewAsked();
+  }, [zoom, panX, panY]);
+  useEffect(() => {
+    engine.drawing = viewDrawn;
+    const off = followPictures(() => engine.canDraw());
+    return () => {
+      engine.drawing = null;
+      off();
+    };
+  }, []);
   useEffect(() => {
     engine.landing = glideLanding;
     return () => void (engine.landing = null);
@@ -648,7 +668,7 @@ export function Viewport() {
     const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
     const fill = l.kind === 'shape' && l.fill.kind !== 'image' && 'color' in l.fill ? l.fill.color : null;
     const same = fill && Math.hypot(...rgb(fill).map((v, i) => v - rgb(pick.color)[i])) < 90;
-    setLook([l.id], 'glue', { type: 'stitched', sewV: 2, holeV: 2, thread: same ? (rgb(pick.color).reduce((a, v) => a + v, 0) > 500 ? '#b3262c' : '#ece8de') : pick.color, stitch: pick.stitch });
+    setLook([l.id], 'glue', { type: 'stitched', ...STITCH_MARKS, thread: same ? (rgb(pick.color).reduce((a, v) => a + v, 0) > 500 ? '#b3262c' : '#ece8de') : pick.color, stitch: pick.stitch });
     s.select([l.id]);
     s.setUi({ status: 'Sewn on: held at the stitches' });
   };
@@ -730,7 +750,7 @@ export function Viewport() {
     l.glue = glue;
     l.name = `${glueName(glue)} smear`;
     // the hand that squeezes it is kept with the layer, so a later change of the default skill leaves this glue alone
-    l.laid = { v: 1, skill: taskLevel(s.project, 'gluing'), ...(glue === 'hot-glue' ? { over: 1 as const, meet: 1 as const, foot: 1 as const, shade: 1 as const, bridge: 1 as const } : {}), ...(glue === 'glitter-glue' ? { gel: 2 as const } : {}), ...(glue === 'pva' || glue === 'glue-stick' ? { film: 1 as const } : {}) };
+    l.laid = glueLaid(glue, taskLevel(s.project, 'gluing'));
     const lp = mat3Apply(mat3Invert(layerMatrix(l, null)), p[0], p[1]);
     l.strokes = [{ points: [lp], widthMm }];
     begin({ kind: 'glue', layerId: l.id, key, last: p });
@@ -1360,14 +1380,11 @@ export function Viewport() {
       <DeleteFx />
       <BlowFx />
       <SiblingNote />
-      <Overlay
+      <ShownOverlay
         project={project}
         behindView={behindView}
         selection={selection}
         hoverId={tool === 'select' && !active ? hoverId : null}
-        zoom={zoom}
-        panX={panX}
-        panY={panY}
         preview={preview}
         brush={brush}
         showCutLines={showCutLines}
@@ -1383,6 +1400,7 @@ export function Viewport() {
       )}
       <WritingSketch />
       <DrawSurface />
+      <PointSurface />
       <PinchSurface />
       <HandsAtWork />
       <MoveSign width={() => wrap.current?.clientWidth ?? 0} height={() => wrap.current?.clientHeight ?? 0} near={hud} />
@@ -1406,6 +1424,7 @@ export function Viewport() {
       )}
       <PageStrip />
       <ViewControls />
+      <VersionLine />
       <BehindNote />
       <DeskBroom />
       <DeskPaper />

@@ -2,6 +2,7 @@
  * What people do with the shape of the card and with pieces over its edge (CUT-190, CUT-192, CUT-193). Each function is one undo step.
  * The interface calls these and nothing else: the Style tab, the New card window, the piece's properties and the right-click menu.
  */
+import { FLAT_FOOT } from '../../model/newMarks';
 import type { Draft } from 'immer';
 import { cardOutline } from '../../cut/cardOutline';
 import { engine } from '../../engine/Engine';
@@ -34,7 +35,7 @@ export function putShape(p: Project | Draft<Project>, shape: CardShape | null): 
   if (b.edge === 'clean') b.edge = 'scissors';
 }
 
-export const shapeOf = (kind: Exclude<ShapeChoice, 'own'>): CardShape | null => (kind === 'rect' ? null : { v: CARD_SHAPE_VERSION, kind, ...(kind === 'stamp' ? { hole: STAMP_HOLE_USUAL } : {}), ...(FOOTED.includes(kind) ? { foot: 1 as const } : {}) });
+export const shapeOf = (kind: Exclude<ShapeChoice, 'own'>): CardShape | null => (kind === 'rect' ? null : { v: CARD_SHAPE_VERSION, kind, ...(kind === 'stamp' ? { hole: STAMP_HOLE_USUAL } : {}), ...(FOOTED.includes(kind) ? { foot: FLAT_FOOT } : {}) });
 
 /** The flat foot of a folded card with a round or pointed bottom, on or off. */
 export function setFlatFoot(on: boolean): void {
