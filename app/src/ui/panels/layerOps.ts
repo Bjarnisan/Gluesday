@@ -88,9 +88,16 @@ export function duplicateSelection(offsetMm = 4, exact = false): ID[] {
   const { project, selection } = st();
   if (!selection.length) return [];
   // (the cloner clones from the committed, frozen originals: structuredClone can't copy immer drafts)
-  const clones = duplicatePicked((l) => cloneLayer(project, l, offsetMm, exact ? 'exact' : 'imperfect')).clones;
+  const copies = new Map<ID, ID>();
+  const clones = duplicatePicked((l) => {
+    const c = cloneLayer(project, l, offsetMm, exact ? 'exact' : 'imperfect');
+    copies.set(l.id, c.id);
+    return c;
+  }).clones;
   if (exact && clones.length) continueLastStep('Exact copy', `exact-copy:${clones.join(',')}`);
   if (clones.length) st().setUi({ status: copyStatus(clones.length, exact) });
+  // a photo's made glitter comes with its copy
+  if (clones.length && project.layers.some((l) => l.kind === 'glue' && l.spots)) void import('../../glitter/spots/make').then((m) => m.copySpots(copies));
   return clones;
 }
 

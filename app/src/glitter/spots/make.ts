@@ -6,6 +6,7 @@
  */
 import { getAssetBlob, registerAsset } from '../../assets/assetStore';
 import { mat3Apply } from '../../render/glkit';
+import { newId } from '../../util/random';
 import { engine, layerMatrix } from '../../engine/Engine';
 import { createGlueLayer } from '../../model/factory';
 import { allLayers } from '../../model/pages';
@@ -252,7 +253,8 @@ async function again(glitterId: ID, patch: Redo): Promise<void> {
     const old = readSpots(glue?.spots);
     const place = old && placeOf(project, old.of);
     if (!glitter || !glue || !old || !place) return;
-    const rec = { ...old, ...patch };
+    // (only the two sliders belong to the record; `skill` and `cut` say why it is laid again)
+    const rec: GlueSpots = { ...old, many: patch.many ?? old.many, much: patch.much ?? old.much };
     const redo = patch.cut === true || (patch.skill === true && glue.laid?.skill !== taskLevel(project, 'gluing'));
     if (!redo && rec.many === old.many && rec.much === old.much) return;
     const laid = await lay(project, rec, place, { glue, glitter });
@@ -278,9 +280,34 @@ function shapeOf(layer: Project['layers'][number] | undefined): string {
   return JSON.stringify(rest);
 }
 
+/** Duplicated photos (`copies`: original -> copy) bring glue and glitter of their own, in the same step as the copying. */
+export async function copySpots(copies: ReadonlyMap<ID, ID>): Promise<void> {
+  const fresh: ID[] = [];
+  st().updateProject(
+    (d) => {
+      for (const [from, to] of copies) {
+        const old = pairsOf(d as Project, from);
+        const glue = d.layers.find((l): l is GlueLayer => l.kind === 'glue' && l.id === old.glue[0]);
+        const glitter = d.layers.find((l) => l.id === old.glitter[0]?.id) as GlitterLayer | undefined;
+        const at = d.layers.findIndex((l) => l.id === to);
+        if (!glue?.spots || !glitter || at < 0 || copies.has(glue.id)) continue;
+        const g: GlueLayer = { ...(glue as GlueLayer), id: newId('l_'), spots: { ...(glue.spots as GlueSpots), of: to } };
+        const x: GlitterLayer = { ...glitter, id: newId('l_'), follow: { glue: [g.id], m: [1, 0, 0, 1, 0, 0] } };
+        d.layers.splice(at + 1, 0, g as never, x as never);
+        fresh.push(x.id);
+      }
+    },
+    { noHistory: true },
+  );
+  // (until it is laid the copy's glitter lies where the original's does)
+  await Promise.all(fresh.map((id) => setSpotSliders(id, { cut: true })));
+}
+
 // the skill moved, or the photo was cut anew: the made glitter is laid again, as the other things on the card follow
 useStore.subscribe((s, before) => {
   if (s.project === before.project || s.project.id !== before.project.id || s.project.layers === undefined) return;
+  // a card that is opened shows what was saved: nothing is laid again (also when it is the same card once more)
+  if (s.loaded.seq !== before.loaded.seq) return;
   const skill = taskLevel(s.project, 'gluing') !== taskLevel(before.project, 'gluing');
   if (!skill && s.project.layers === before.project.layers) return;
   for (const l of s.project.layers) {
