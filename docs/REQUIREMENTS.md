@@ -12431,6 +12431,14 @@ Carried by: UI-124.
 - Weak: an undo now also ends with that exact picture, so it draws more in all than before. Its first picture came later at 100 % for a day, because the whole strand was drawn again when only the soft rise over the moved piece had gone; now only the place of that rise is drawn again, which is most often under the piece anyway. First picture there, six undos each on the PC with the RTX 3080: 25 ms before all this, 32 for that day, 23 now; with the whole card in view 33, 26 and 24 (an earlier note of "5 to 8 ms later" there came from two runs and was wrong). A piece that fills most of the picture is drawn whole at every move. Not timed on the ARM computer yet.
 - Test: `tests/zoom/counts.mjs` (gate G23, card "strands", also with a graphics card that does not keep up), `tests/zoom/patch.mjs` (G24, card "strands", with a piece in the hand), `render/__tests__/influence.test.ts`.
 
+**NFR-NEW-1 - Scraps on the table are made anew once per zoom, not at every notch** - *Met* (owner: "It needs to be smooth and quick to work on the card") - deduced
+
+- While the zoom moves, the scraps are shown by the pictures they have, turned and scaled. Each is made anew for the new size when the wheel has been still for a quarter of a second; after a pan, a zoom button or a jump after 90 ms, as before.
+- Counted with 60 scraps on the table, five notches of the wheel 330 ms apart: 5 full paintings and 300 pictures made, now 1 and 60. The same when each picture of the card takes 120 ms. With notches 70 ms apart it was one already.
+- The table at rest is the same, byte for byte, where the wheel ends on the same spot.
+- Weak: after the last notch the scraps are sharp about 160 ms later than before. A scrap shown at more than 2.5 times the size it was made for is still made anew at once. Not timed on the ARM computer.
+- Test: `tests/zoom/counts.mjs` (gate G23, card "desk").
+
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.
