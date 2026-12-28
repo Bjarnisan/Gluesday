@@ -12490,6 +12490,14 @@ Carried by: UI-124.
 - Weak: the panel on the right comes later than before (162, now 295 ms). Single stops of 0.3 to 0.9 s are left on the PC: the page asks whether a big shader program is ready and has to wait. Whoever cuts out a part, or presses within about a second, waits as long as before. In 3D paper only the cutting is done ahead. Not timed on the ARM computer.
 - Test: `tests/ui/photoahead.mjs`, `render/__tests__/pieceAhead.test.ts`.
 
+**NFR-187 - The picture is not behind the hand because pictures wait in line** - *Partly met* (owner, 28 Dec: "zooming, panning and dragging is lagging behind. When I drag an item around it follows the mouse with a delay of around 500 ms") - user
+
+- The graphics chip was given a picture every screen frame whether it was through with the last one or not. A chip that needs longer than a screen frame then has several in line, and what one sees is as many pictures old. Now the next one is begun when the last is finished, and it shows the card and the view as they are at that moment. After 1 s it is drawn in any case.
+- From the last move of the mouse a picture knows of until the chip has finished it, middle value, PC with 58 ms of extra work for the chip per picture, window 1920x1130 at 150 %: panning 325 ms, now 88; wheel zoom 196, now 107; dragging 147, now 106. As many pictures a second (pan 15.8, now 15.4; zoom 7, now 9.8; drag 15.8, now 14.8). Without extra work nothing changes. Two in line instead of one: 132, 141, 143.
+- Not shown yet: that this is what the owner sees. On the ARM computer at most two were in line in a drag with the whole card in view; to be timed there with the same script, also to the screen in a real window.
+- A chip that slows down in short pauses may do better with two in line (`Engine.debugFlags.mostQueued`): to be compared on the ARM computer.
+- Test: `engine/__tests__/noQueue.test.ts`; measured with `tests/perf/behind.mjs`.
+
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.
