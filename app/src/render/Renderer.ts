@@ -55,6 +55,7 @@ import { LOOK_EXPORT_FS } from './shaders/screenLook';
 import { lookTimeFor, screenLookFor, type ScreenLook } from './capture/screenLook';
 import { OSD_H, OSD_W } from './capture/osd';
 import { PieceCache, bakeCrumpleTexture, bakeFormationTexture, bakePaperTexture, bakeWearTexture, createNoiseTexture } from './resources';
+import { shadowSize } from './shadowMap';
 import { WEAR_BAKE_FS } from './shaders/imperfections';
 import { imperfections, scratchGlint, setImperfections, type ImperfUniforms } from './imperfections';
 import { adhesiveAgeTint, bigSheetBow, glossySlideSmear, tornEdgeCurl, foamPadShow, glitterGlueCurl, glueCockleFactor, hotGlueFoilWarp, hotGlueShow, inkFeatherShow, pressBubbleShow } from '../glue/glueMap';
@@ -361,7 +362,7 @@ function captureSeed(project: Project, c: CaptureSettings): number {
  * What PieceCache is asked for with a piece: the empty border of its shadow coverage, wide enough for the penumbra of a piece ~40 mm
  * above what it shades, and over how many texels its paper bends (as in 3D paper).
  */
-const coverage = (p: BuiltPiece, pxPerMm: number, buildScale: number): [covPad: number, bend: number] => [Math.min(320, Math.ceil(12 * pxPerMm)), (2.4 + 4 * p.paper.stiffness) * pxPerMm * buildScale];
+const coverage = (p: BuiltPiece, pxPerMm: number, buildScale: number): [covPad: number, bend: number] => shadowSize(p.paper, pxPerMm, buildScale);
 
 export class Renderer {
   private craftPass: CraftPass | null = null;

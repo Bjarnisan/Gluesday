@@ -12,22 +12,63 @@
  */
 const CELL = 4;
 
+/** What the map of a piece is made for: the empty border around it, wide enough for the penumbra of a piece ~40 mm up, and over how many texels its paper bends. */
+export const shadowSize = (paper: { stiffness: number }, pxPerMm: number, buildScale: number): [pad: number, bend: number] => [Math.min(320, Math.ceil(12 * pxPerMm)), (2.4 + 4 * paper.stiffness) * pxPerMm * buildScale];
+
+/**
+ * The map before it is laid out: a hundredth of its size, and all of the reckoning. The piece workers make it with the piece
+ * (BuiltPiece.shade), so that the page only copies rows (layMap).
+ */
+export interface PackedMap {
+  /** Padding and bending length it was made for. */
+  pad: number;
+  bend: number;
+  /** The lift, one byte per cell of the coarse grid; null: the paper lies flat. */
+  lift: Uint8Array | null;
+  /** The largest lift on the paper (0..1). */
+  liftTop: number;
+  /** The coverage, row by row of the piece: how many whole runs, from and to of each, how many texels on an edge, place and value of each. */
+  runs: Uint16Array;
+}
+
 /**
  * `fields`: the piece's w x h RGBA field (R signed distance in texels, A lift 0..1). `bend`: the length (texels) over which this
  * paper bends, a loose edge does not rise more sharply. Returns RG8 of (w + 2 pad) x (h + 2 pad): R coverage, G lift; and the
  * largest lift on the paper (0..1).
  */
 export function shadowMap(fields: Float32Array, w: number, h: number, pad: number, bend: number): { data: Uint8Array; liftTop: number } {
-  const W = w + 2 * pad, H = h + 2 * pad;
-  const data = new Uint8Array(W * H * 2);
-  for (let y = 0; y < h; y++) {
-    let o = ((y + pad) * W + pad) * 2, i = y * w * 4;
-    for (let x = 0; x < w; x++, o += 2, i += 4) {
+  const m = packMap(fields, w, h, pad, bend);
+  return { data: layMap(m, w, h), liftTop: m.liftTop };
+}
+
+export function packMap(fields: Float32Array, w: number, h: number, pad: number, bend: number): PackedMap {
+  return { pad, bend, runs: runsOf(fields, w, h), ...liftOf(fields, w, h, pad, bend) };
+}
+
+function runsOf(fields: Float32Array, w: number, h: number): Uint16Array {
+  let out = new Uint16Array(16 * h + 4 * w + 64), n = 0;
+  const part = new Uint16Array(2 * w);
+  for (let y = 0, i = 0; y < h; y++) {
+    // (a row is never longer than this, whatever is in it)
+    if (n + 4 * w + 4 > out.length) { const more = new Uint16Array(2 * out.length + 4 * w + 4); more.set(out); out = more; }
+    const at = n++;
+    let whole = 0, parts = 0, from = -1;
+    for (let x = 0; x < w; x++, i += 4) {
       const d = fields[i] + 0.5;
-      data[o] = d <= 0 ? 0 : d >= 1 ? 255 : (d * 255) | 0;
+      if (d >= 1) { if (from < 0) from = x; continue; }
+      if (from >= 0) { out[n++] = from; out[n++] = x; whole++; from = -1; }
+      if (d > 0) { part[parts++] = x; part[parts++] = (d * 255) | 0; }
     }
+    if (from >= 0) { out[n++] = from; out[n++] = w; whole++; }
+    out[at] = whole;
+    out[n++] = parts / 2;
+    for (let k = 0; k < parts; k++) out[n++] = part[k];
   }
-  const gw = Math.ceil(W / CELL), gh = Math.ceil(H / CELL);
+  return out.slice(0, n);
+}
+
+function liftOf(fields: Float32Array, w: number, h: number, pad: number, bend: number): Pick<PackedMap, 'lift' | 'liftTop'> {
+  const gw = Math.ceil((w + 2 * pad) / CELL), gh = Math.ceil((h + 2 * pad) / CELL);
   const v = new Float32Array(gw * gh), c = new Float32Array(gw * gh); // sums of lift, and of paper (every other texel is enough)
   let any = false;
   for (let y = 0; y < h; y += 2) {
@@ -39,20 +80,40 @@ export function shadowMap(fields: Float32Array, w: number, h: number, pad: numbe
       if (l > 0) { v[k] += 0.25 * (l > 1 ? 1 : l); any = true; }
     }
   }
-  if (!any) return { data, liftTop: 0 };
+  if (!any) return { lift: null, liftTop: 0 };
   // a mean over the bending length, of the paper only (wider would press the corners flat)
   const r = Math.max(1, Math.round((0.35 * bend) / CELL));
   for (let n = 0; n < 2; n++) { blur(v, gw, gh, r); blur(c, gw, gh, r); }
-  const lift = carryOut(v, c, gw, gh);
+  const all = carryOut(v, c, gw, gh), lift = new Uint8Array(all.length);
   let liftTop = 0;
-  for (let k = 0; k < lift.length; k++) if (c[k] > 0 && lift[k] > liftTop) liftTop = lift[k];
-  const line = new Uint8Array(W);
-  for (let y = 0; y < H; y++) {
-    const row = (y >> 2) * gw;
-    if (y % CELL === 0) for (let x = 0; x < W; x++) line[x] = 255 * lift[row + (x >> 2)] + 0.5;
-    for (let x = 0, o = y * W * 2 + 1; x < W; x++, o += 2) data[o] = line[x];
+  for (let k = 0; k < all.length; k++) {
+    if (c[k] > 0 && all[k] > liftTop) liftTop = all[k];
+    lift[k] = 255 * all[k] + 0.5;
   }
-  return { data, liftTop };
+  return { lift, liftTop };
+}
+
+/** The map itself, for a piece of w x h texels: every texel of a cell gets the lift of the cell. */
+export function layMap(m: PackedMap, w: number, h: number): Uint8Array {
+  const { pad, lift, runs } = m, W = w + 2 * pad, H = h + 2 * pad, gw = Math.ceil(W / CELL);
+  const data = new Uint8Array(W * H * 2);
+  // (a row with no paper in it, and one all paper)
+  const none = new Uint8Array(W * 2), whole = new Uint8Array(W * 2);
+  for (let x = 0; x < W; x++) whole[2 * x] = 255;
+  for (let y = 0, n = 0; y < H; y++) {
+    const o = y * W * 2;
+    if (lift) {
+      if (y % CELL === 0) for (let x = 0, row = (y >> 2) * gw; x < W; x++) none[2 * x + 1] = whole[2 * x + 1] = lift[row + (x >> 2)];
+      data.set(none, o);
+    }
+    if (y < pad || y >= pad + h) continue;
+    for (let k = runs[n++]; k > 0; k--, n += 2) {
+      const from = 2 * (pad + runs[n]), to = 2 * (pad + runs[n + 1]);
+      data.set(whole.subarray(from, to), o + from);
+    }
+    for (let k = runs[n++]; k > 0; k--, n += 2) data[o + 2 * (pad + runs[n])] = runs[n + 1];
+  }
+  return data;
 }
 
 /** v / c where there is paper, and carried outwards from it: averages from ever coarser grids the further out (pull-push). */

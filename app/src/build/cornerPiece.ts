@@ -122,22 +122,30 @@ export const cornerPieces = (pieces: readonly BuiltPiece[], o: WornOpts): BuiltP
 export function* cornerSteps(pieces: readonly BuiltPiece[], o: WornOpts): Generator<void, BuiltPiece[]> {
   const out: BuiltPiece[] = [];
   for (const p of pieces) {
-    out.push(yield* wornPiece(p, o));
+    out.push(withCorners(p, yield* wornSteps(p, o)));
     yield;
   }
   return out;
 }
 
-function* wornPiece(p: BuiltPiece, o: WornOpts): Generator<void, BuiltPiece> {
+/** What worn corners change of a piece (`plain` is its picture without them: the piece's own). */
+export type WornParts = Pick<BuiltPiece, 'fields' | 'albedo' | 'version'> & Required<Pick<BuiltPiece, 'worn' | 'soft'>> & Pick<BuiltPiece, 'rings' | 'shade'>;
+
+export const withCorners = (p: BuiltPiece, parts: WornParts | null): BuiltPiece => (parts ? { ...p, plain: p.plain ?? p.albedo, ...parts } : p);
+
+/** The corners of one piece, or null: none of them is worn. */
+export const wornParts = (p: BuiltPiece, o: WornOpts): WornParts | null => finish(wornSteps(p, o));
+
+function* wornSteps(p: BuiltPiece, o: WornOpts): Generator<void, WornParts | null> {
   const { look } = p, k = o.pxPerMm, w = p.width, h = p.height;
   // a torn edge has no such corner, a sticker is not handled paper, a pad holds the piece as a whole
-  if (p.ink || look.cut.tool === 'torn' || look.glue.type === 'foam-pads' || look.paper.clearFilm || look.paper.vinyl !== undefined) return p;
+  if (p.ink || look.cut.tool === 'torn' || look.glue.type === 'foam-pads' || look.paper.clearFilm || look.paper.vinyl !== undefined) return null;
   const rings = p.rings.filter((r) => r.length > 2).map((r) => r.map(([x, y]) => [(x - p.x) / k, (y - p.y) / k] as P) as Ring);
   const wear = wornCorners(rings, hashSeed(p.seed, p.key), o.chance, (Math.min(w, h) - 2 * p.pad) / k);
-  if (!wear) return p;
+  if (!wear) return null;
   const F = new Float32Array(p.fields), worn = new Float32Array(F.length);
   yield;
-  const albedo = new Uint8ClampedArray(p.albedo.data), plain = new Uint8ClampedArray(p.plain?.data ?? p.albedo.data), soft = new Uint8ClampedArray(plain);
+  const albedo = new Uint8ClampedArray(p.albedo.data), soft = new Uint8ClampedArray(p.plain?.data ?? p.albedo.data);
   yield;
   const unit = unitMm(p.paper.stiffness);
   const box = (at: P, reach: number): [number, number, number, number] => [
@@ -193,8 +201,8 @@ function* wornPiece(p: BuiltPiece, o: WornOpts): Generator<void, BuiltPiece> {
   }
   const out = wear.rings.map((r) => r.map(([x, y]) => [x * k + p.x, y * k + p.y] as [number, number]) as Ring);
   return {
-    ...p, fields: F, worn, rings: wear.cuts.length ? out : p.rings,
-    albedo: { width: w, height: h, data: albedo }, plain: { width: w, height: h, data: plain }, soft: { width: w, height: h, data: soft },
+    fields: F, worn, rings: wear.cuts.length ? out : p.rings,
+    albedo: { width: w, height: h, data: albedo }, soft: { width: w, height: h, data: soft },
     version: `${p.version}:worn:${wear.corners.map((c) => `${c.kind[0]}${c.at[0].toFixed(1)},${c.at[1].toFixed(1)}`).join(';')}`,
   };
 }

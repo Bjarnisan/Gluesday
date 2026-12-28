@@ -219,7 +219,7 @@ export class CandlePass {
   }
 
   private pieceTex(piece: BuiltPiece, project: Project) {
-    return this.host.cache.get(piece, Math.min(320, Math.ceil((12 * project.canvas.dpi) / 25.4))); // (the same padding as the renderer's own call: one upload per piece)
+    return this.host.cache.bare(piece, Math.min(320, Math.ceil((12 * project.canvas.dpi) / 25.4))); // (the same padding as the renderer's own call: one upload per piece)
   }
 
   private matrix(rl: RenderLayer, piece: BuiltPiece): Mat3 {
