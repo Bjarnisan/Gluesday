@@ -12519,10 +12519,11 @@ Carried by: UI-124.
 - The same to the pixel at rest at four views, and in a pan. A picture costs 0.07 ms of the graphics card for it instead of 0.40 (PC, 2265 x 1529). On the ARM computer the mat took about 2.5 ms of a picture: a small gain, not what makes a pan slow there.
 - Test: `render/__tests__/matKept.test.ts`.
 
-**NFR-191 - The scraps on the desk are painted once, then moved with the view** - *Partial* (not yet timed on the ARM computer) - user
+**NFR-191 - The scraps on the desk are painted once, then moved with the view** - *Partial* (one long stop left in a pan on the ARM computer) - user
 
 - "zooming, panning and dragging is lagging behind". Every scrap was painted again for every picture of a pan or a zoom, large ones with the photo cut out along their whole outline. Now the picture of the desk is moved, and painted anew when the view rests, or on the way when a scrap would be missing at the side or it is stretched more than 1.6 times (`desk/ui/deskMove.ts`).
 - On a card of 21 pieces with twelve sheets on the desk: painted 0 times in 24 pictures of a pan and of a zoom to 1.3, was 24. At rest the same to the pixel at four views.
+- On the ARM computer, the owner's card, with NFR-189 and 190: a pan at fit from 15 to 36-39 pictures a second, a wheel zoom from 17 to 27-28. One stop of 0.43 to 0.48 s is left in each pan.
 - Weak: a scrap is a little soft while a zoom goes on. When it rests, all are painted at once, as before.
 - Test: `desk/__tests__/deskMove.test.ts`.
 
