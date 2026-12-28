@@ -43,6 +43,7 @@ import { normalizePokes } from '../model/pokes';
 import { normalizePinches } from '../model/pinches';
 import { CREASE_MIME, normalizeCrease } from '../crumple/record';
 import { normalizeOverEdge, normalizeShape } from '../model/cardShapes';
+import { readSpots } from '../glitter/spots/record';
 import { normalizeDesk } from '../desk/log';
 import { normalizeFromDesk } from '../model/fromDesk';
 import { normalizePuppet } from '../puppet/model';
@@ -463,6 +464,12 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     else delete l.laid;
   }
   sanitizeCandleFields(layer);
+  // the spots a made dab of glue was laid on (glitter/spots): only a sound record of this version passes
+  if (l.spots !== undefined) {
+    const spots = layer.kind === 'glue' ? readSpots(l.spots) : null;
+    if (spots) l.spots = spots;
+    else delete l.spots;
+  }
   if (l.holds !== undefined) {
     const v = l.holds;
     if (layer.kind === 'tape' && isObj(v) && v.v === 1 && Array.isArray(v.ids)) l.holds = { v: 1, ids: v.ids.filter((id): id is string => typeof id === 'string'), card: v.card === true };

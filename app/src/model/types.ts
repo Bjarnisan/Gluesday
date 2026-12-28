@@ -502,6 +502,8 @@ export interface GlueLayer extends LayerBase {
   strokes: GlueStroke[];
   /** Still wet (white and glitter glue): absent = dried. */
   wet?: boolean;
+  /** Laid by "Glitter on bright spots": what was found (glitter/spots/record.ts reads and checks it). Absent = by hand. */
+  spots?: import('../glitter/spots/record').GlueSpots;
   /**
    * The hand that squeezed the beads: the skill ladder value, version seam. Absent = the project's default skill (glue/strokeHand.ts).
    * over: hot glue laid since it goes over the edges of pieces as one bead (glue/hotSim/over.ts); absent = the drawing of 1.0.0 there.

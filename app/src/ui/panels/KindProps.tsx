@@ -10,6 +10,9 @@ import type { GlueLayer, ImageLayer, Layer, Project, ShapeLayer, TapeKind, TapeL
 import { useStore } from '../../state/store';
 import { Button, ChoiceChips, ColorSwatch, Slider, TextArea, Toggle, CHRISTMAS_SWATCHES } from '../kit';
 import { isWindow } from '../../model/candle';
+import { useSpotsWork } from '../../glitter/spots/find';
+import { glitterBrightSpots } from '../../glitter/spots/make';
+import { GLITTER_TEXT } from '../../glitter/text';
 import { WindowTissue } from '../candle/CandleControls';
 import { setWindow } from '../candle/ops';
 import { FONTS, getFont, type CutoutFont } from '../../fonts/registry';
@@ -580,6 +583,7 @@ export function GlueProps(props: { layer: GlueLayer }) {
 // ---------------------------------------------------------------------------------------------
 
 export function ImageProps(props: { project: Project; layer: ImageLayer }) {
+  const spotsOn = useSpotsWork((s) => s.on);
   const { project, layer } = props;
   const meta = project.assets[layer.sourceAssetId] ?? getAssetMeta(layer.sourceAssetId);
   const dpi = project.canvas.dpi;
@@ -592,9 +596,12 @@ export function ImageProps(props: { project: Project; layer: ImageLayer }) {
     {/* one row: the first look setting stays on screen at 1024 x 700; the details are in the tooltip */}
     <Section title="Photo cut-out" id="image" level="simple" className="pp-image">
       <Setting level="simple">
-      <div className="pp-frow pp-image-row">
+      <div className="pp-frow pp-image-row" style={{ flexWrap: 'wrap' }}>
         <Button size="sm" icon="magic" variant="primary" onClick={() => openCuttingMat({ layerId: layer.id })} title="Change what is cut out (AI selection) on the cutting mat">
           Change the cut-out…
+        </Button>
+        <Button size="sm" icon="glitter" onClick={() => void glitterBrightSpots(layer.id)} title={GLITTER_TEXT.spots.hint}>
+          {spotsOn ? GLITTER_TEXT.spots.working : GLITTER_TEXT.spots.button}
         </Button>
         <span
           className={`pp-soft pp-image-dpi ${effDpi < 150 ? 'is-warn' : ''}`}

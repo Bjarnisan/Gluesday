@@ -85,6 +85,23 @@ export const GLITTER_TEXT = {
   brushHint: 'Size of the glue brush',
   glueNote: 'Painted with white glue. Each new smear is its own glue layer.',
 
+  /** "Glitter on bright spots" (spots/make.ts). */
+  spots: {
+    button: 'Glitter on bright spots',
+    working: 'Putting glitter on…',
+    hint: 'Puts a dab of glue and glitter on the lamps, stars and glints of the photo',
+    looking: 'Looking for bright spots...',
+    done: 'Glitter is on. Two sliders for it are on the right.',
+    none: 'No bright spots were found in this photo.',
+    changed: 'The card changed, so the glitter was not put on.',
+    undo: 'Glitter on bright spots',
+    undoChange: 'Change the glitter on bright spots',
+    many: 'How many spots',
+    manyHint: 'Further right puts glitter on more of the bright spots',
+    much: 'How much glitter',
+    muchHint: 'Further right makes each dab larger and fuller',
+  },
+
   // status line
   busyPour: 'Pouring...',
   busyBlow: 'Blowing...',
