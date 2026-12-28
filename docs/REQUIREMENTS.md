@@ -12603,3 +12603,7 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - A save waits 4 s at most. A picture that comes later (within 2 minutes) is put into the saved card, only if the card on screen is still exactly the saved one and the file has not changed since. A new save waits until that is done.
 - Evidence: `project/__tests__/latePicture.io.test.ts`, `project/io.ts` (`addPicture`).
 
+**GLU-187 - In a photo a strip of clear tape is whole: milky where it lies loose, no piece of film missing** - *Met* - deduced
+
+- The photo dropped plain film beside milky patches (Daycare, Kindergarten); strips laid before are whole now too.
+- Test: `raytrace/shape/__tests__/clearRim.test.ts`.
