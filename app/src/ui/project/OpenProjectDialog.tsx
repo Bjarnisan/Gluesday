@@ -1,5 +1,5 @@
 /**
- * Open a saved card: saved projects on the backend (thumbnail, name, date, size), open, delete,
+ * My cards: saved projects on the backend (thumbnail, name, date, size), open, delete,
  * "Open file…" for downloaded .gluesday (and older .xmascard) files, and the autosave recovery if one is pending.
  * OWNER: project/IO agent.
  */
@@ -118,7 +118,7 @@ export function OpenProjectDialog(props: { initialListing?: BackendListing } = {
 
   return (
     <Dialog
-      title="Open a card"
+      title="My cards"
       icon="open"
       onClose={close}
       width={940}
@@ -143,7 +143,7 @@ export function OpenProjectDialog(props: { initialListing?: BackendListing } = {
         onDrop={onDrop}
       >
         {/* Simple: open a file, find a card, the cards. Save current, Refresh and the ✕ on a card are upkeep: All settings only */}
-        <LevelScope id="dialog:open" title="Open a card" level="simple" chip="none">
+        <LevelScope id="dialog:open" title="My cards" level="simple" chip="none">
         <div className="pp-open-bar">
           <Setting level="simple">
             <Button icon="open" variant="primary" onClick={openFile}>

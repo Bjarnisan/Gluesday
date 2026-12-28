@@ -6,13 +6,17 @@ export const T = {
   askTitle: 'How do you want to start?',
   askQuick: 'Make a card quickly',
   askQuickAbout: 'Pick what it is for. You get a finished card, and can change the words, add a photo and save it.',
+  askLast: 'Open your last card',
+  askLastFile: 'It is a file on your computer. Choose it again to go on with it.',
+  askLastOpening: 'Opening…',
   askFull: 'All the tools',
   askFullAbout: 'Cut, glue and place every piece yourself.',
+  askCards: 'View all my cards',
   askLater: 'You can change between them at any time. Gluesday opens with the one you used last.',
 
   pickTitle: 'What is the card for?',
   soon: 'Soon',
-  made: 'Cards I made',
+  made: 'My cards',
   full: 'Full Gluesday',
   backToCard: 'Back to the card',
 

@@ -9,9 +9,10 @@
  * All times are ms from the moment the address is opened:
  *   html      the page itself has come
  *   paint     anything at all is on screen
- *   frame     the program's own frame (menus, tools, panels) stands there
- *   card      the card is seen as it will stay (the last picture kept from before counts: `kept` says when that one came)
- *   live      the program's own drawing of the card is on screen, whole
+ *   frame     the program's own frame (menus, tools, panels) stands there: the kept one of the last start, or the real one
+ *   kept      the kept one (public/frame.js), if it was shown at all
+ *   app       the real one, which takes presses
+ *   live      the card's drawing is on screen, whole, as it will stay (`card` is the same)
  *   answers   a click made the moment the card is seen has picked a piece (empty card: has taken the tool)
  *   drag      a drag right after that has moved the picture (empty card: has cut a shape)
  *   stop      the longest stretch in which the page does not answer, and `stops` all of 50 ms and more
@@ -106,9 +107,8 @@ const PROBE = ({ restore }) => {
   const seen = (k, on) => { if (on && P.m[k] === undefined) { const c = new MessageChannel(); c.port1.onmessage = () => mark(k); requestAnimationFrame(() => c.port2.postMessage(0)); } };
   const look = () => {
     seen('frame', document.querySelector('.app .toolbar, [data-shell]'));
-    seen('app', document.querySelector('.app .toolbar'));
-    const kept = document.querySelector('[data-kept]');
-    seen('kept', kept && (kept.complete ?? true));
+    seen('app', document.querySelector('.app:not([data-shell]) .toolbar'));
+    seen('kept', document.querySelector('[data-shell]'));
     const note = document.querySelector('.pp-restore:not(.pp-alive)');
     seen('note', note);
     if (restore && note && !P.pressed) {
@@ -213,6 +213,11 @@ async function launch(dir) {
   return chromium.launchPersistentContext(dir, { channel: 'msedge', headless: true, viewport: SIZE, args });
 }
 
+/** What the browser holds of our drawing programs on disk, KB: from the cache's own index (its files grow by megabytes, whatever is in them). */
+function onDisk(dir) {
+  try { return Math.round(Number(readFileSync(path.join(dir, 'Default/GPUCache/index')).readBigInt64LE(48)) / 1024); } catch { return 0; }
+}
+
 async function seed(dir, card) {
   const ctx = await launch(dir);
   const page = ctx.pages()[0] ?? (await ctx.newPage());
@@ -222,6 +227,7 @@ async function seed(dir, card) {
 }
 
 async function start(dir, kind, card, measure, film) {
+  const diskBefore = onDisk(dir);
   const ctx = await launch(dir);
   const page = ctx.pages()[0] ?? (await ctx.newPage());
   page.setDefaultTimeout(180000);
@@ -244,7 +250,7 @@ async function start(dir, kind, card, measure, film) {
     const js = performance.getEntriesByType('resource').filter((e) => /\/assets\/.*\.js/.test(e.name));
     return { ...P.m, ...P.verdict(), html: Math.round(nav.responseEnd), js: Math.round(Math.max(...js.filter((e) => /main-|start-/.test(e.name)).map((e) => e.responseEnd))), stops: P.stops, log: P.log, origin: performance.timeOrigin, files: performance.getEntriesByType('resource').length };
   });
-  r.card = Math.min(r.live ?? Infinity, r.kept ?? Infinity);
+  r.card = r.live;
   let why = null;
   if (WHY && measure) {
     const { profile } = await cdp.send('Profiler.stop');
@@ -264,7 +270,7 @@ async function start(dir, kind, card, measure, film) {
   await page.goto('about:blank').catch(() => {});
   await sleep(200);
   await ctx.close();
-  return { ...r, why };
+  return { ...r, why, disk: [diskBefore, onDisk(dir)] };
 }
 
 /** The first things a hand does. Times from the press. */
@@ -343,6 +349,7 @@ else {
       console.log(`${`${kind} ${how}`.padEnd(18)}${COLS.map((c) => String(mid[c] ?? '-').padStart(8)).join('')}`);
       const r = rows.at(-1);
       console.log(`    stops: ${r.stops.filter((s) => s[1] >= 50).map(([s, d]) => `${d} at ${s}`).join(', ') || 'none'}`);
+      console.log(`    drawing programs on disk: ${r.disk[0]} KB before, ${r.disk[1]} KB after (the browser is ended between starts)`);
       if (has('shaders')) r.log.forEach((l) => console.log(`    ${l}`));
       if (r.errors.length) console.log(`    page errors: ${r.errors.join(' | ')}`);
       for (const w of r.why ?? []) console.log(`    ${w.ms} ms at ${w.at}\n      in: ${w.whole.join('\n          ')}\n      self: ${w.self.join('\n          ')}`);

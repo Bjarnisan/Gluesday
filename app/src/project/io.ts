@@ -47,6 +47,7 @@ import { DEFAULT_PROJECT_NAME } from '../model/factory';
 import { allLayers } from '../model/pages';
 import { isHeic, isImageFile, isProjectFile, photoName, preparePhoto } from './photos';
 import { checkpoint, markAutosaveClean } from './autosave';
+import { forgetCard, rememberCard } from './lastCard';
 import { askText, confirmBox, toast } from '../ui/project/overlays';
 import { log } from '../diag/log';
 
@@ -139,6 +140,7 @@ export async function deleteBackendProject(name: string): Promise<void> {
   await backendFetch(projectUrl(name), { method: 'DELETE' });
   const st = useStore.getState();
   if (st.savedName === name) forgetSaved();
+  forgetCard(name);
 }
 
 // ---------------------------------------------------------------------------
@@ -170,8 +172,19 @@ async function checkpointBeforeOpening(): Promise<void> {
   );
 }
 
+/** A save waits this long for the small picture of the card; it is added to the saved card when it comes later (`addPicture`). */
+const SAVE_WAITS_MS = 4000;
+/** (what a piece of the card is drawn with may still be on its way: glitter takes half a minute the first time in a browser) */
+const LATE_MS = 120_000;
+const LATE = 'late';
+
 /** Small PNG preview of the card (long side ≈ 400 px). Null when the engine can't render (headless / no GL). */
 export async function makeThumbnail(project: Project): Promise<Uint8Array | null> {
+  const made = await thumbnailWithin(project, 25_000);
+  return made === LATE ? null : made;
+}
+
+async function thumbnailWithin(project: Project, ms: number): Promise<Uint8Array | null | typeof LATE> {
   let engineRef: { getProject(): Project | null; setProject(p: Project): void } | null = null;
   try {
     // dynamic: saving must keep working even if the render engine fails to load
@@ -182,10 +195,10 @@ export async function makeThumbnail(project: Project): Promise<Uint8Array | null
     const scale = Math.min(0.25, 400 / long);
     // the first render after opening a card builds every piece (masks, SDFs, fonts) and can take
     // a while on a busy GPU; a save without a thumbnail is still a good save
-    const blob = await withTimeout(project.crease ? engine.exportPng(scale, 'final', cutOut(project)) : engine.exportPng(scale), 25_000);
+    const blob = await withTimeout(project.crease ? engine.exportPng(scale, 'final', cutOut(project)) : engine.exportPng(scale), ms);
     if (!blob) {
-      console.warn('thumbnail: render timed out, saving without a preview');
-      return null;
+      log.info('io', `the small picture of the card was not ready after ${ms / 1000} s`);
+      return LATE;
     }
     return new Uint8Array(await blob.arrayBuffer());
   } catch (e) {
@@ -205,7 +218,7 @@ export async function makeThumbnail(project: Project): Promise<Uint8Array | null
  * whose meta was never added to project.assets are added from the asset store (robustness).
  * `saved` is what the file holds of the live document, for markSaved.
  */
-export async function buildProjectZip(project: Project, opts: { thumbnail?: boolean; history?: boolean } = {}): Promise<{ bytes: Uint8Array; missing: string[]; saved: CleanMark<Project> }> {
+export async function buildProjectZip(project: Project, opts: { thumbnail?: boolean | Uint8Array; waitMs?: number; history?: boolean } = {}): Promise<{ bytes: Uint8Array; missing: string[]; saved: CleanMark<Project>; late: boolean }> {
   // the undo / redo lists are read in the same tick as the card (before any await), so they match it
   const live = useStore.getState();
   const histPast = opts.history === false ? [] : withStepIds(live.past);
@@ -230,7 +243,8 @@ export async function buildProjectZip(project: Project, opts: { thumbnail?: bool
     packed.push({ id, mime, bytes: cleanedOrSame(new Uint8Array(await blob.arrayBuffer()), mime) });
   }
   const doc: Project = assets === project.assets ? project : { ...project, assets };
-  const thumb = opts.thumbnail === false ? null : await makeThumbnail(project);
+  const made = opts.thumbnail === false ? null : opts.thumbnail instanceof Uint8Array ? opts.thumbnail : await thumbnailWithin(project, opts.waitMs ?? 25_000);
+  const thumb = made === LATE ? null : made;
   // the undo history (history.json): never fatal, a card that cannot carry its history is saved without it
   let extraEntries: ((projectJson: Uint8Array) => Record<string, Uint8Array>) | undefined;
   // whether the file takes redo steps at all (not with history keeping Off): if not, they do not count as unsaved
@@ -261,7 +275,7 @@ export async function buildProjectZip(project: Project, opts: { thumbnail?: bool
     redoInFile = false;
     log.warn('io', `the undo history was not saved: ${(e as Error).message}`);
   }
-  return { bytes: packProject(doc, packed, thumb, extraEntries), missing, saved: { project, redo: redoInFile ? live.future : null } };
+  return { bytes: packProject(doc, packed, thumb, extraEntries), missing, saved: { project, redo: redoInFile ? live.future : null }, late: made === LATE };
 }
 
 function triggerDownload(bytes: Uint8Array, fileName: string): void {
@@ -298,9 +312,11 @@ function renameProject(name: string): Project {
 // ---------------------------------------------------------------------------
 
 let inflight: Promise<void> | null = null;
+/** The small picture is being put into the saved card: a save waits for it, so that the older card never lands on the newer one. */
+let adding: Promise<void> | null = null;
 function once(fn: () => Promise<void>): Promise<void> {
   if (inflight) return inflight;
-  inflight = fn().finally(() => {
+  inflight = (adding ? adding.then(fn) : fn()).finally(() => {
     inflight = null;
   });
   return inflight;
@@ -361,6 +377,26 @@ async function saveTooBig(clean: string, bytes: Uint8Array, big: TooBig, still: 
   toast(open ? `Kept a copy as “${copy}”. Gluesday cannot open it, so the card that is open now still counts as not saved.` : `Kept a copy as “${copy}”. Gluesday cannot open it.`, 'warn', 9000);
 }
 
+/** Puts the small picture into a card that was saved without it, if it is still that card, as it was saved, here and on the disk. */
+async function addPicture(name: string, project: Project, size: number, still: () => boolean): Promise<void> {
+  const same = (): boolean => {
+    const st = useStore.getState();
+    return still() && !inflight && st.project === project && st.savedName === name && !st.dirty;
+  };
+  const picture = await thumbnailWithin(project, LATE_MS);
+  if (!(picture instanceof Uint8Array) || !same()) return;
+  adding = (async () => {
+    const { bytes } = await buildProjectZip(project, { thumbnail: picture });
+    // (saved from another window meanwhile: that one is newer)
+    const there = (await listBackendProjectsDetailed()).projects.find((p) => p.name === name);
+    if (!same() || there?.size !== size || tooBigToOpen(bytes, project)) return;
+    await backendFetch(projectUrl(name), { method: 'PUT', headers: { 'Content-Type': 'application/zip' }, body: bytes as Uint8Array<ArrayBuffer> });
+    log.info('io', `the small picture of “${name}” was added`);
+  })().catch((e: unknown) => log.warn('io', `the small picture of “${name}” could not be added: ${(e as Error).message}`));
+  await adding;
+  adding = null;
+}
+
 async function saveUnder(name: string): Promise<void> {
   const clean = sanitizeProjectName(name);
   if (!clean) throw new Error('Invalid project name');
@@ -370,7 +406,7 @@ async function saveUnder(name: string): Promise<void> {
   busy('Saving…');
   log.info('io', `saving “${clean}” (${snapshot.layers.length} pieces)`);
   try {
-    const { bytes, missing, saved } = await buildProjectZip(snapshot);
+    const { bytes, missing, saved, late } = await buildProjectZip(snapshot, { waitMs: SAVE_WAITS_MS });
     const big = tooBigToOpen(bytes, snapshot);
     if (big) {
       await saveTooBig(clean, bytes, big, still).finally(() => still() && renameProject(before));
@@ -379,9 +415,11 @@ async function saveUnder(name: string): Promise<void> {
     try {
       await backendFetch(projectUrl(clean), { method: 'PUT', headers: { 'Content-Type': 'application/zip' }, body: bytes as Uint8Array<ArrayBuffer> });
       finishSaved(saved, clean, still);
+      if (still()) rememberCard('saved', clean, Date.now());
       log.info('io', `saved “${clean}” (${formatBytes(bytes.length)}${missing.length ? `, ${missing.length} missing picture(s) skipped` : ''})`);
       status(`Saved “${clean}” (${formatBytes(bytes.length)})`);
       toast(missing.length ? `Saved “${clean}” — ${missing.length} missing picture(s) skipped` : `Saved “${clean}”`, missing.length ? 'warn' : 'ok');
+      if (late) setTimeout(() => void addPicture(clean, snapshot, bytes.length, still), 0);
     } catch (e) {
       if (!(e instanceof BackendUnavailableError)) throw e;
       triggerDownload(bytes, `${clean}${PROJECT_EXT}`);
@@ -458,6 +496,8 @@ export async function downloadProjectFile(): Promise<void> {
     }
     triggerDownload(bytes, `${name}${PROJECT_EXT}`);
     finishSaved(saved, st.savedName, still);
+    // (a copy of a card that is saved as it is, to give away: the saved one is still the card to go on with)
+    if (still() && (st.dirty || !st.savedName)) rememberCard('file', `${name}${PROJECT_EXT}`, Date.now());
     log.info('io', `downloaded “${name}${PROJECT_EXT}” (${formatBytes(bytes.length)}${missing.length ? `, ${missing.length} missing picture(s) skipped` : ''})`);
     status(`Downloaded ${name}${PROJECT_EXT} (${formatBytes(bytes.length)})`);
     if (missing.length) toast(`${missing.length} missing picture(s) were skipped`, 'warn');
@@ -613,6 +653,7 @@ export async function openProjectFile(file: File, opts: { skipConfirm?: boolean 
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     await openProjectBytes(bytes, { savedName: null, fileName: file.name });
+    rememberCard('file', file.name, file.lastModified);
   } catch (e) {
     const msg = e instanceof ProjectFileError ? e.message : `Could not open ${file.name}: ${(e as Error).message}`;
     log.error('io', `opening “${file.name}” failed: ${msg}`, e);
@@ -648,6 +689,7 @@ export async function loadProjectFromBackend(name: string, opts: { skipConfirm?:
     const bytes = opts.bytes ?? new Uint8Array(await (await backendFetch(projectUrl(name))).arrayBuffer());
     // fileName: a never-named card (e.g. an old "Christmas card" .xmascard copied into projects\) takes its file's name
     await openProjectBytes(bytes, { savedName: name, fileName: `${name}${PROJECT_EXT}`, offset: opts.offset });
+    rememberCard('saved', name);
   } catch (e) {
     const msg = e instanceof BackendUnavailableError ? 'The part of Gluesday that keeps saved cards isn’t running. Restart Gluesday, or use File ▸ Open project file… for a downloaded card.' : `Could not open “${name}”: ${(e as Error).message}`;
     log.error('io', `opening the saved card “${name}” failed: ${msg}`, e);

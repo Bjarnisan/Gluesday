@@ -4,20 +4,24 @@
  */
 import { AiError, b64PngToMask, matting, photoParts, segmentPrepare } from '../ai/client';
 import { keepLargest, type Mask } from '../ai/maskOps';
+import { getAiStatus } from '../ai/status';
 import { preparePhoto, photoName } from '../project/photos';
-import type { Step } from './progress';
+import { stepClock, type Step } from './progress';
 import { rankParts, SCRAP, type PhotoPart } from './score';
 
 /** Long side of the copy the AI looks at, and of the one that is scored. */
 const LOOK_PX = 2048, SMALL_PX = 256;
 
-/** The steps of looking, and about how long each takes (an RTX 3080; the first time it is longer). */
+/** The steps of looking, and about how long each takes on an RTX 3080. Every computer learns its own times (progress.tsx). */
 export const LOOKING: Record<'photo' | 'subject' | 'close' | 'parts', Step> = {
   photo: { from: 0, to: 0.08, seconds: 0.6, text: 'Reading your photo' },
   subject: { from: 0.08, to: 0.3, seconds: 3, text: 'Finding the main one' },
   close: { from: 0.3, to: 0.45, seconds: 1, text: 'Looking closely' },
   parts: { from: 0.45, to: 0.98, seconds: 7, text: 'Looking for things to cut out' },
 };
+/** The same where the helper has no graphics card to work with (the owner's Snapdragon, 28 Dec): the last step is most of it. */
+export const LOOKING_NO_CARD: Record<keyof typeof LOOKING, number> = { photo: 0.3, subject: 5, close: 1, parts: 22 };
+const usual = (k: keyof typeof LOOKING): number => (getAiStatus().health?.device === 'cpu' ? LOOKING_NO_CARD[k] : LOOKING[k].seconds);
 
 /** A part of the photo that can be cut out. */
 export interface FoundPart {
@@ -64,7 +68,8 @@ export function plainName(name: string): string {
 
 export async function findParts(picked: File, opts: { signal?: AbortSignal; longMm: number; onStep?: (s: Step) => void }): Promise<Found> {
   const { signal, onStep } = opts;
-  onStep?.(LOOKING.photo);
+  const clock = stepClock(LOOKING, 'subject', undefined, usual), step = (k: keyof typeof LOOKING) => onStep?.(clock.next(k));
+  step('photo');
   const blob = await preparePhoto(picked);
   const file = new File([blob], picked.name || `${photoName(picked.name)}.jpg`, { type: blob.type });
   const bmp = await createImageBitmap(blob);
@@ -79,16 +84,17 @@ export async function findParts(picked: File, opts: { signal?: AbortSignal; long
     g.drawImage(bmp, 0, 0, c.width, c.height);
     const look = await c.convertToBlob({ type: 'image/jpeg', quality: 0.93 });
     // (one after the other: both want the same graphics card)
-    onStep?.(LOOKING.subject);
+    step('subject');
     const subjectPng = await matting(look, { signal }).catch((e: unknown) => {
       // (no helper at all: said at once, not after asking it again)
       if (signal?.aborted || (e instanceof AiError && e.kind === 'offline')) throw e;
       return null; // it only helps to choose
     });
-    onStep?.(LOOKING.close);
+    step('close');
     const { image_id } = await segmentPrepare(look, { signal });
-    onStep?.(LOOKING.parts);
+    step('parts');
     const answer = await photoParts(image_id, { signal });
+    clock.done();
     const W = answer.width, H = answer.height, f = Math.max(1, Math.round(Math.max(W, H) / SMALL_PX));
     const w = Math.max(1, Math.floor(W / f)), h = Math.max(1, Math.floor(H / f));
     const masks: Uint8Array[] = [];

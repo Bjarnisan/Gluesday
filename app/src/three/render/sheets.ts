@@ -5,7 +5,7 @@ import { disposePaperTextures, type PaperPbr } from '../material';
 import { paperMaterialsForSheet } from '../material/fromSheet';
 import type { Decal3D } from './decals';
 import { litBy } from './litMaterial';
-import { casterFor, glowFor, type FaceColour, type Look } from './look';
+import { casterFor, FILM_AT, glowFor, sharpUniforms, type FaceColour, type Look } from './look';
 import { inkMaterial, inkTextures, type InkTextures } from './inks';
 import { park, solidGeometry, solidLook } from './solidLook';
 import type { LightUniforms } from './lighting';
@@ -42,6 +42,8 @@ function geometryOf(s: Sheet3D): THREE.BufferGeometry {
 /** Tape, glue or glitter: the painted film, lit. Its colour is stored premultiplied, so it is added to what shows through. */
 function filmLook(s: Sheet3D, film: Decal3D, pass: { value: number }): Look {
   const t = new THREE.ExternalTexture(film.tex);
+  const part = film.sharp && new THREE.ExternalTexture(film.sharp.tex);
+  const sharp = sharpUniforms(t, part && { ...film.sharp!, tex: part });
   const m = new THREE.MeshPhysicalMaterial({
     map: t, transparent: true, depthWrite: false, roughness: 0.55, specularIntensity: 0,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -54,13 +56,17 @@ function filmLook(s: Sheet3D, film: Decal3D, pass: { value: number }): Look {
     m.clearcoatRoughness = 0.45 - 0.35 * s.material.gloss;
   }
   m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, sharp);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${FILM_AT}`)
+      .replace('#include <map_fragment>', 'diffuseColor *= gdFilmAt(texture2D(map, vMapUv), vMapUv);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `if (diffuseColor.a < 0.002) discard;${m.clearcoat ? '\ndiffuseColor.rgb = max(diffuseColor.rgb - 0.04 * diffuseColor.a, 0.0); // (its flat picture has the sheen of the standard renderer in it)' : ''}`).replace('#include <premultiplied_alpha_fragment>', '');
   };
-  m.customProgramCacheKey = () => `gluesday-film-2-${m.clearcoat > 0}`;
+  m.customProgramCacheKey = () => `gluesday-film-3-${m.clearcoat > 0}`;
   const none = new THREE.MeshPhysicalMaterial({ visible: false });
   return {
     materials: [m, none, none],
-    caster: s.castsShadow ? casterFor(pass, t) : null,
+    caster: s.castsShadow ? casterFor(pass, t, undefined, sharp) : null,
     dispose: () => [m, none].forEach((o) => o.dispose()),
   };
 }

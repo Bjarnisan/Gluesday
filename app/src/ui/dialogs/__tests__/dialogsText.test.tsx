@@ -4,7 +4,7 @@
  * - AI status: one shared status, friendly part names, raw model names only in "Details";
  * - Export: plain JPEG ends, the old result clears when a setting changes;
  * - the save prompt / confirm sheets answer Escape themselves (capture phase), so the dialog
- *   underneath stays open; Open a card has an icon and no start.bat.
+ *   underneath stays open; My cards has an icon and no start.bat.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -153,9 +153,9 @@ describe('project overlays and Open (R28-R31)', () => {
     expect(css).toMatch(/\.pp-lightbox-cap \{[^}]*overflow-y: auto;/);
   });
 
-  it('Open a card: an icon, and no start.bat', async () => {
+  it('My cards: an icon, and no start.bat', async () => {
     const src = await readSrc('ui/project/OpenProjectDialog.tsx');
-    expect(src).toMatch(/title="Open a card"\s*icon="open"/);
+    expect(src).toMatch(/title="My cards"\s*icon="open"/);
     expect(src).not.toMatch(/start\.bat/);
     expect(src).toMatch(/Restart Gluesday to see them/);
   });

@@ -1,8 +1,8 @@
 # A card made from one photo
 
 File > "Make a card from a photo…" (also a button in the New card window). You give one photo. The program takes it apart from the front to the
-back, rips each part out of a print of it and glues them on again, the farthest first, on a card that shows what was behind them all. The window has two sliders, **Cut-outs** (how many) and
-**Skill** (the same ladder as everywhere, from Daycare to God-like), and a choice of how the pieces are cut out (ripped to start with).
+back, rips each part out of a print of it and glues them on again, the farthest first, on a card that shows what was behind them all. The window has four sliders, **Cut-outs** (how many),
+**Skill** (the same ladder as everywhere, from Daycare to God-like), **Border** and **Out of place**, and a choice of how the pieces are cut out (ripped to start with).
 
 The owner's words (26 Dec 2026): "I give you a photo, then you use segmentation to select differnent parts of the card that are cut out and
 placed back on the photo. I want you to really think about how to solve this. Which parts should be cut out and which not to cut out. Maybe use
@@ -13,7 +13,7 @@ another for quality/skill".
 
 | Step | Where | What it does |
 |---|---|---|
-| Find | `backend/ai/parts.py`, `POST /api/segment/parts` | Finds everything that could be cut out: a grid of points over the photo (SAM 2.1) and a list of words (Grounding DINO: person, dog, snowman, gift box, tree …). At most 80 outlines, each with a word (or none) and how sure it is. The main subject comes from the matting model. No new models. |
+| Find | `backend/ai/parts.py`, `POST /api/segment/parts` | Finds everything that could be cut out: a grid of points over the photo (SAM 2.1) and a list of words (Grounding DINO: person, dog, snowman, gift box, tree …). At most 80 outlines, each with a word (or none) and how sure it is. The main subject comes from the matting model. No new models. Grounding DINO looks at the photo once for both word lists; on a computer without a graphics card where PyTorch would use one core (as for the matting) its layers run in pieces on every core, and the depth is worked out beside the lists (`CCC_MATTING_CORES=one`: as before). |
 | Choose | `app/src/parts/score.ts` | Gives every part a score and puts them in the order they are cut out. Pure code, no AI. |
 | Order | `app/src/parts/order.ts` | Decides which piece is glued first (the farthest) and which last (the nearest). |
 | Take apart | `app/src/parts/apart.ts`, `POST /api/peel` (`backend/ai/peel.py`, `fill.py`) | Takes the pieces out of the photo from the front to the back and fills in what was behind each, so every piece is whole. |
@@ -97,7 +97,7 @@ parts are being found (`/api/peel/ready`, called when the window opens). Measure
 RTX 3080, six pieces, a newly started helper each time: 56 s the very first time, then 40, 33 and 31 s.
 
 **The bar** (`app/src/parts/progress.tsx`): while looking it goes through four steps by the clock; while the photo is taken apart the helper says which layer it is
-at (`/api/peel/progress`). It never goes back and never stands at the end before it is done.
+at (`/api/peel/progress`). It never goes back and never stands at the end before it is done. How long the steps take differs from computer to computer (looking for things: 7 s on an RTX 3080, 40 s on a Snapdragon X2 Elite, where the bar stood at 95 % for half of the time), so each computer keeps its own times (`stepClock`), and the first time ever it goes by one of two lists: with a graphics card the helper can use, or without (`LOOKING_NO_CARD`), stretched by as much as finding the main one was slower than that. Measured on the Snapdragon on 28 Dec, before the second list: the first card crept from 91 to 98 % for 38 s, the second climbed evenly.
 
 **Two models must not be built at the same moment.** The libraries switch a setting of the whole program while they build one, and the other came out
 empty and stayed so until the helper was started again. `vram.build_lock` lets only one be built at a time; reading from disk may still overlap.
@@ -105,8 +105,15 @@ empty and stayed so until the helper was started again. `vram.build_lock` lets o
 ## The pieces
 
 The card and the pieces are the same matte photo paper, printed equally well: otherwise the pieces look paler than what they are cut from.
-Each lies exactly where it was in the photo; how crooked it is cut and glued is up to the skill. At high skill the pieces are therefore hard to see
-in the everyday view. A photo of the card shows their edges and shadows.
+How crooked each is cut and glued is up to the skill.
+
+**A border, and a little out of place** (owner, 27 Dec 2026: "Can you give the cut outs some margin/boarder? And offset them randomly a tiny bit from original position").
+Each piece keeps 0.75 mm of white paper round it (0 to 4) and is glued 0.9 to 1.5 mm from where it was, every one another way (0 to 5; `asideOf` in `makeCard.ts`, the window
+shows the same places). Compared on three photos, ripped and with scissors: a border of the photo's own background is hardly seen, only a thin line round the piece shows,
+and the owner had said of it: "When the boarder is the background it doesn't like like something cut out from a different photo". The window starts with the border, the place and the way of cutting of the last card made ("For the version after, make it configurable", the owner, same evening);
+a single piece is changed afterwards with Margin around the subject. White looks cut out and glued on. It began at 1.5 mm; the owner the same evening: "The White boarder is great, but it needs to be about half as thick". At 0.75 the
+pictures show 43 to 60 % of the white they had (three photos, ripped and with scissors, on average half). With the
+border at 0 the pieces are as before: cut close, see below.
 
 **Cut close** (owner, 26 Dec 2026: "For the cut outs you need to replace the boarder and cut closer to the subjects"). SAM draws its outline on 256
 dots over the whole photo and runs 2 to 3 dots outside the subject; the helper now moves it to where the colours in the photo change
@@ -118,7 +125,7 @@ were tried first: a wide strip then looks like a brown smear.
 
 **Ripped, not cut** (owner, 26 Dec 2026: "I think it's better to rip than cut out since rip boarder makes it clearer that it's a cutout"). Neatly cut pieces of the
 same photo can hardly be told from a plain print. The rip follows the outline itself (margin 0), and the white core shows only where the paper gave way. Tried
-and left: an even white border of 1.2 mm looks like a sticker; a rip 1.6 mm further out needs a wide strip of made-up colour. The window has a choice
+and left then: an even white border of 1.2 mm looks like a sticker (since 27 Dec the hand makes it uneven, and the owner asked for one); a rip 1.6 mm further out needs a wide strip of made-up colour. The window has a choice
 ("Let's make cut out method selectable") of all eight ways the program can cut, and any piece can still be changed afterwards. Each tool has its own distance
 to the outline (`OUTSIDE_MM`): scissors and knives 0.2 mm inside, a rip on it, a burnt edge 2.5 mm outside: the fire eats into it, and the brown goes further still (at 1.2 mm it went over the faces).
 

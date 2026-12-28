@@ -12,6 +12,8 @@
  *   glow      a lens glow in the capture (the camera's Glow at half)
  *   clean     no glow at all
  *   creased   a crumpled card
+ *   strands   twenty layers, a few of them large: two strands of hot glue with a piece on each, white glue, no tape; p1 lies on hot glue,
+ *             p2 touches none, p3 is small
  */
 import { waitRenderIdle } from './lib.mjs';
 
@@ -65,7 +67,19 @@ async function dress(name) {
     st().updateProject((d) => { d.finish = { ...d.finish, showSurface: true }; });
   } else if (name === 'glow') await camera({ glow: 0.5 });
   else if (name === 'clean') await camera({ glow: 0, depthOfField: 0 });
-  else if (name === 'creased') {
+  else if (name === 'strands') {
+    st().removeLayers(st().project.layers.filter((l) => l.kind === 'tape' || l.kind === 'glue').map((l) => l.id));
+    const glue = (type, x, y, dx, dy, width, id, seed) => add({ ...F.createGlueLayer(p), glue: type, strokes: [{ widthMm: width, points: [[W * x, H * y], [W * x + dx * k, H * y + dy * k]] }] }, id, seed);
+    glue('hot-glue', 0.2, 0.72, 22, 4, 5, 'g1', 7201);
+    glue('hot-glue', 0.7, 0.3, 14, 8, 5, 'g2', 7202);
+    glue('pva', 0.42, 0.9, 20, 3, 6, 'g3', 7203);
+    shape('circle', '#e8dfc8', 0.3, 0.73, 0.8, 'p1', 7001);
+    shape('heart', '#b3202a', 0.78, 0.62, 0.7, 'p2', 7002);
+    shape('star', '#c9a227', 0.76, 0.33, 0.9, 'p4', 7004);
+    shape('circle', '#2a4d8f', 0.2, 0.2, 0.5, 'p3', 7003);
+    const kinds = ['star', 'heart', 'circle', 'rect'];
+    for (let i = 0; st().project.layers.length < 20; i++) shape(kinds[i % 4], ['#c9a227', '#2a4d8f', '#7a3b8f'][i % 3], 0.15 + 0.23 * (i % 4), 0.12 + 0.2 * (i >> 2), 0.4, `s${i}`, 7100 + i);
+  } else if (name === 'creased') {
     const { creaseMeta } = await import('/src/crumple/apply.ts'), { storyOf } = await import('/src/crumple/story.ts'), { encodeSheet } = await import('/src/crumple/format.ts');
     const { CREASE_MIME } = await import('/src/crumple/record.ts'), { startBake, creaseMap } = await import('/src/crumple/maps.ts');
     const w = W / k, h = H / k, it = storyOf({ w, h, seed: 5, solid: () => 0, sight: () => 0 }, () => {}, { sheet() {}, pressed() {}, marks() {} }, () => true);
