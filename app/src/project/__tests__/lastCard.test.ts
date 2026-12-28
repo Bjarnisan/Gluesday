@@ -23,8 +23,13 @@ const mocks = vi.hoisted(() => ({
   pick: vi.fn(),
   alive: vi.fn(),
   sessions: vi.fn(),
+  ahead: vi.fn(),
+  opening: vi.fn(),
+  letGo: vi.fn(),
 }));
+vi.mock('../openAhead', () => ({ workAhead: mocks.ahead, openingNow: mocks.opening, letGo: mocks.letGo }));
 vi.mock('../io', () => ({
+  cardForBuilding: (b: Uint8Array) => ({ bytes: b }),
   listBackendProjectsDetailed: mocks.list,
   fetchSavedCardBytes: mocks.bytes,
   loadProjectFromBackend: mocks.load,
@@ -268,5 +273,36 @@ describe('after it is asked', () => {
     mocks.list.mockResolvedValue({ available: true, projects: [] });
     await s.checkLastCard();
     expect(done).toHaveBeenLastCalledWith(false);
+  });
+
+  it('its pieces are made meanwhile: only read, let go with "Start something new", kept for the opening', async () => {
+    let s = await asked();
+    await s.checkLastCard();
+    expect(mocks.ahead).toHaveBeenCalledTimes(1);
+    const card = mocks.ahead.mock.calls[0][0] as { key: string; read: (a: AbortSignal) => Promise<unknown> };
+    expect(card.key).toBe('saved Trees 1000');
+    const before = JSON.stringify([...kept]);
+    expect(await card.read(new AbortController().signal)).toEqual({ bytes: new Uint8Array(1) });
+    expect(JSON.stringify([...kept])).toBe(before);
+    expect(mocks.load).not.toHaveBeenCalled();
+    s.startNew();
+    expect(mocks.letGo).toHaveBeenCalledTimes(1);
+    s = await asked();
+    await s.checkLastCard();
+    await s.openLastCard();
+    expect(mocks.opening).toHaveBeenCalledTimes(1);
+    s.useStore.getState().updateProject((d) => void (d.name = 'Trees'));
+    expect(s.ask()).toBeNull();
+    expect(mocks.letGo).toHaveBeenCalledTimes(1);
+  });
+
+  it('none for a card from a file, nor for one that is being opened already', async () => {
+    let s = await asked({ kind: 'file', name: 'a.gluesday', at: 5 });
+    await s.checkLastCard();
+    s = await asked();
+    mocks.bytes.mockReturnValue(new Promise(() => {}));
+    void s.openLastCard();
+    await s.checkLastCard();
+    expect(mocks.ahead).not.toHaveBeenCalled();
   });
 });

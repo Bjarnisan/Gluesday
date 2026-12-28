@@ -27,6 +27,8 @@
  *   - the names of the picture files, what a generated picture was asked for, where a reference came from
  *   - when the card was begun and last changed
  *   - the part of a cut-out photo that does not show (project/giveTrim.ts)
+ *   - what "Glitter on bright spots" found in the photo: how light lay there, also in the part that does not show. The glue
+ *     and the glitter themselves go along; only their two sliders do not
  */
 import { strToU8, type Zippable } from 'fflate';
 import type { AssetMeta, ID, Layer, PeelMark, Project } from '../model/types';
@@ -209,7 +211,12 @@ const CARD_TEXTS: Record<string, Decision> = {
 };
 
 /** Parts that stay behind whole: no text below them is asked about. */
-export const GIVE_LEFT_WHOLE: readonly string[] = [...(Object.keys(CARRIED) as (keyof Project)[]).filter((k) => CARRIED[k] === 'leave').map((k) => `.${k}`), '.crease.fell'];
+export const GIVE_LEFT_WHOLE: readonly string[] = [
+  ...(Object.keys(CARRIED) as (keyof Project)[]).filter((k) => CARRIED[k] === 'leave').map((k) => `.${k}`),
+  '.crease.fell',
+  '.layers[].spots',
+  ...PAGE_IDS.map((page) => `.opening.parked.${page}.layers[].spots`),
+];
 
 /** Every text of a card, by where it is: does it go along? (For the test that compares this with the model.) */
 export const GIVE_TEXTS: ReadonlyMap<string, Decision> = (() => {
@@ -417,6 +424,7 @@ export function giveDoc(project: Project, opts: GiveOptions = {}): GiveDoc {
   seenOnly(doc, doc, opts, unseen, gone);
   for (const page of Object.values(doc.opening?.parked ?? {})) if (page) seenOnly(doc, page, opts, unseen, gone);
   if (doc.puppet?.layerId && gone.has(doc.puppet.layerId)) delete doc.puppet;
+  for (const l of allLayers(doc)) if (l.kind === 'glue') delete l.spots;
 
   // the pet's own recording: the sounds the card uses
   let sound: GiveDoc['sound'];

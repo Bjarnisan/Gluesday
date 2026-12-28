@@ -52,6 +52,11 @@ export async function adjustedSourceBitmap(assetId: string, bmp: ImageBitmap, ad
   return out;
 }
 
+/** Lets the printed copies of these pictures go. */
+export function forgetAdjusted(assetIds: ReadonlySet<string>): void {
+  for (const k of adjustedCache.keys()) if (assetIds.has(k.slice(0, k.indexOf('|')))) adjustedCache.delete(k);
+}
+
 export async function imageSources(layer: ImageLayer, ctx: SourceContext): Promise<PieceSource[]> {
   const adjust = layer.photoAdjustBypass ? undefined : layer.photoAdjust;
   const condition = conditionFor(ctx.look.paper.type, ctx.look.paper.printMode);

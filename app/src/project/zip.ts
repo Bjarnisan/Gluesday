@@ -43,6 +43,7 @@ import { normalizePokes } from '../model/pokes';
 import { normalizePinches } from '../model/pinches';
 import { CREASE_MIME, normalizeCrease } from '../crumple/record';
 import { normalizeOverEdge, normalizeShape } from '../model/cardShapes';
+import { readSpots } from '../glitter/spots/record';
 import { normalizeDesk } from '../desk/log';
 import { normalizeFromDesk } from '../model/fromDesk';
 import { normalizePuppet } from '../puppet/model';
@@ -441,6 +442,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
   // the mark of paint that waves its sheet, on a hand-drawn stroke: any other value is dropped (= painted before: flat)
   if (isObj(l.written) && Array.isArray(l.written.strokes)) for (const s of l.written.strokes) if (isObj(s) && s.wave !== undefined && s.wave !== 1) delete s.wave;
   if (l.handV !== undefined && l.handV !== 1 && l.handV !== 2) delete l.handV;
+  if (l.clipV !== undefined && !(layer.kind === 'text' && l.clipV === 2)) delete l.clipV;
   if (l.drawV !== undefined && l.drawV !== 2 && l.drawV !== 3 && l.drawV !== 4 && l.drawV !== 5 && l.drawV !== 6) delete l.drawV;
   if (glue && glue.pressingV !== undefined && glue.pressingV !== 2) delete glue.pressingV;
   if (glue && glue.sewV !== undefined && glue.sewV !== 2) delete glue.sewV;
@@ -462,6 +464,12 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     else delete l.laid;
   }
   sanitizeCandleFields(layer);
+  // the spots a made dab of glue was laid on (glitter/spots): only a sound record of this version passes
+  if (l.spots !== undefined) {
+    const spots = layer.kind === 'glue' ? readSpots(l.spots) : null;
+    if (spots) l.spots = spots;
+    else delete l.spots;
+  }
   if (l.holds !== undefined) {
     const v = l.holds;
     if (layer.kind === 'tape' && isObj(v) && v.v === 1 && Array.isArray(v.ids)) l.holds = { v: 1, ids: v.ids.filter((id): id is string => typeof id === 'string'), card: v.card === true };

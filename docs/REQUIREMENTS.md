@@ -6457,6 +6457,14 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Evidence: `app/src/fonts/backings.ts:2-42` (chip, outline); `app/src/ui/panels/KindProps.tsx:234-250` (Backing section).
 - Note: Audit 20 Dec: code exists; `fonts/__tests__/backings.test.ts` (13 tests) pins only the automatic backing paper colour. Missing: no test or recorded browser check renders each of none, font default, chip and outline.
 
+**TXT-20 · Letters clipped out of magazines and newspapers look like real ones** — *Partly met* · owner: realism first
+
+- Headline letters are scraps out of different headlines (own face, size and case), cut with four or five straight snips with uneven margins, now and then with a bit of the next letter, small print or a column rule. Black mostly; another colour of the palette seldom.
+- Where nothing is printed the paper is bare (no screen of dots on white margins or newsprint); black type is solid grey-black without a coloured rim. Magazine scraps often carry a bit of a picture drawn by the program, or the edge of a colour block.
+- Only lettering made from now on (`TextLayer.clipV` 2); lettering saved before draws as it did.
+- Check: `fonts/__tests__/scraps.test.ts` (old lettering by fingerprint, scrap shapes, colours, bare paper); pictures against real clippings.
+- Evidence: `app/src/fonts/scraps.ts`, `ransom.ts`, `printFonts.ts`. Missing: no blind comparison; the sheen and curl of thin glossy paper were not worked on. Newspaper scraps are printed smooth (no screen), with about half a page's show-through, different on each. Redraws are not quicker than before: changing a letter or a colour of 30 headline letters in Standard takes about 0.1 s longer, as the scraps are over twice the paper of the old tight cut; the words are also wider than before.
+
 **TXT-11 · Punch Dots keeps its dots** — *Met* · deduced
 
 - Punch Dots keeps its small dot islands instead of filtering them out as specks.
@@ -12428,7 +12436,7 @@ Carried by: UI-124.
 - A strand whose new shape is still being worked out looks as it did, so the picture is kept, and only that strand is drawn again, when its shape has come. The look during a drag is the one that was approved: the shape without the lifted piece blends in, in four steps.
 - Letting go draws only the strands that show another shape than they should. A drag keeps to one scale. A shader that failed for good no longer counts as on its way.
 - Counted with `tests/perf/frames.mjs` on a made-up card of 20 layers with two strands, the piece lying on one, before and after, two runs each: whole drawings in a drag of 40 moves with letting go 12 and 13, now 1 (whole card in view), 14 and 12, now 1 (100 %). That one is the exact picture when the hand rests.
-- Weak: an undo now also ends with that exact picture, so it draws more in all than before. Its first picture came later at 100 % for a day, because the whole strand was drawn again when only the soft rise over the moved piece had gone; now only the place of that rise is drawn again, which is most often under the piece anyway. First picture there, six undos each on the PC with the RTX 3080: 25 ms before all this, 32 for that day, 23 now; with the whole card in view 33, 26 and 24 (an earlier note of "5 to 8 ms later" there came from two runs and was wrong). A piece that fills most of the picture is drawn whole at every move. Not timed on the ARM computer yet.
+- Weak: an undo now also ends with that exact picture, so it draws more in all than before. Its first picture came later at 100 % for a day, because the whole strand was drawn again when only the soft rise over the moved piece had gone; now only the place of that rise is drawn again, which is most often under the piece anyway. First picture there, six undos each on the PC with the RTX 3080: 25 ms before all this, 32 for that day, 23 now; with the whole card in view 33, 26 and 24 (an earlier note of "5 to 8 ms later" there came from two runs and was wrong). A piece that fills most of the picture is drawn whole at every move. Timed on the ARM computer on 28 Dec with a real card of 20 layers: whole drawings in one drag 33 to 37, now 1 (whole card in view), 46 to 53, now 3 (100 %), 39 to 45, now 8 to 10 (200 %); the first picture of an undo came no later there. The longest single stop in a drag did not get shorter.
 - Test: `tests/zoom/counts.mjs` (gate G23, card "strands", also with a graphics card that does not keep up), `tests/zoom/patch.mjs` (G24, card "strands", with a piece in the hand), `render/__tests__/influence.test.ts`.
 
 **NFR-181 - Scraps on the table are made anew once per zoom, not at every notch** - *Met* (owner: "It needs to be smooth and quick to work on the card") - deduced
@@ -12603,8 +12611,23 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - The programs asked for after the start are kept too (28 Dec): the fuller piece program (glitter paper, see-through sheets, prints on the back), the glitter tool's and the Render tab's. They are made in a second, unseen canvas first. Measured on the same PC, a quick Christmas card with a star of glitter paper, 2 new profiles each way, 3 starts each, from the press on Christmas until that program is there: second and third start 0.9 to 1.1 s, before 15.2 to 15.5 s; first start 22.8 and 23.2 s, before 22.8 s. Until then the star is drawn with the simpler program.
 - With cards on it, same PC, helper running, browser ended between starts, from the opening of the page to the whole card: empty 0.7 s, demo card with 7 pieces 1.6 s, crowded card 2.4 s (middle of 3). With the page's processor slowed 4x: 2.0, 5.0 and 7.0 s (middle of 2).
 - Three waits fewer between the press on Restore and the whole card (28 Dec): the worker that cut a large photo goes on by itself; a finished drawing program is made ready by the graphics process before the page asks about it; the closed panes on the right are made once the whole card is seen (and no drawing program is on its way, 3 s at most), one that is opened before that at once. Measured on the same PC, second starts, old and new in turn, three rounds of 8 each: demo card with 7 pieces 1062 ms before and 983 ms now on average, but single starts lie 0.3 s apart and the rounds gave 115, 108 and 14 ms; crowded card 1687 and 1591 ms (106, 88 and 93). The pieces are the same, bit for bit (all 55 of the crowded card, 6 starts before and 6 after). Drawn in software the finished picture is the same too, no pixel differs. On the graphics card the crowded card's picture differs from start to start in up to about 300 of 810,000 pixels, at most 3 steps of 255, before this change as after it, also between two whole drawings (most likely the driver's rounding).
+- While "Unsaved work found!" or "Open your last card?" is on the screen, the pieces of that card are made already, once the first picture and the question are seen (28 Dec). Same PC, second starts, browser ended in between, old and new in turn, 5 starts each, from the press to the whole card, averages in ms:
+
+  | | pressed at once | 0.3 s | 1.5 s | 5 s |
+  |---|---|---|---|---|
+  | Unsaved work found, 7 pieces | 1002, now 976 | 1000, now 936 | 830, now 401 | 875, now 494 |
+  | Unsaved work found, crowded | 1716, now 1726 | 1540, now 1543 | 1471, now 858 | 1655, now 1057 |
+  | Open your last card, 7 pieces | 1142, now 1182 | not timed | 1227, now 460 | not timed |
+  | Open your last card, crowded | 1586, now 1559 | not timed | 1524, now 960 | not timed |
+
+  From 1.5 s on, all 5 starts of each row were quicker. Pressed at once, single starts lie up to 0.5 s apart and the difference is noise. The row "Open your last card, 7 pieces" and the crowded card with unsaved work pressed at once were timed on a busy computer (38 to 54 % before a start). The columns 0.3, 1.5 and 5 s of the first two rows are from the build before the last change (worn corners in slices).
+- That work only reads: the kept record, the store, the autosave and the saved file are not touched. It stops at once when anything else is begun, and gives everything back (crowded card: page memory 281 MB with all pieces made, 26 MB one second after "Start something new"; software drawing). At most 256 MB and 150 layers; a piece too large for that is made when the card is opened. Nothing is made ahead after a crash (also where another window tells of it: after a kill Edge opened the old page again by itself, and that one showed the crash note), without workers, or where the browser can keep nothing.
+- A mark on disk stands while it works. If the browser is killed meanwhile, nothing is made ahead at the next start, and never again for that card. Tried with both questions: killed in the middle, three starts after it.
+- The question stays quick to answer: at normal speed the work ahead holds the page for about 50 ms at a time (once 70). With the page's processor slowed 4x, 118 to 211 ms, once in a start, for a piece of lettering; the start itself has stops of up to 310 ms there, as before.
+- The pieces and the picture at rest are the same: 13 and 55 pieces, every value, 3 starts each way per card, no pixel differs in software drawing; in one of them only 11 of the 55 pieces were ready at the press.
+- Weak: when the browser is killed in the first seconds of a start, the next start does not notice that as a crash, because the session record is not on disk yet (so in every version until now). The mark above covers the work ahead, nothing covers the rest.
 - Not met: the card still waits about 10 s for its shaders at the first start of a new version or a new browser profile. A page that is left while its shaders are being made holds the next one until they are done (9 to 11 s when loaded again after 3 s, PC, a new profile); giving up the graphics first did not help.
-- Test: `backend/tests/start_test.py`, `src/ai/drawn.test.ts`, `src/ui/__tests__/startFrame.test.ts`, `src/render/__tests__/glkit.test.ts`, `src/render/__tests__/keptPrograms.test.ts`, `src/render/__tests__/programsAhead.test.ts`, `src/build/__tests__/pieceJobs.test.ts`, `src/engine/__tests__/warmup.test.ts`, `src/ui/panels/__tests__/paneActive.test.tsx`, `app/tests/frame.mjs`; times: `app/tests/perf/start.mjs`.
+- Test: `backend/tests/start_test.py`, `src/ai/drawn.test.ts`, `src/ui/__tests__/startFrame.test.ts`, `src/render/__tests__/glkit.test.ts`, `src/render/__tests__/keptPrograms.test.ts`, `src/render/__tests__/programsAhead.test.ts`, `src/build/__tests__/pieceJobs.test.ts`, `src/engine/__tests__/warmup.test.ts`, `src/ui/panels/__tests__/paneActive.test.tsx`, `src/project/__tests__/openAhead.test.ts`, `src/project/__tests__/autosave.test.ts`, `src/project/__tests__/lastCard.test.ts`, `src/build/__tests__/cornerPiece.test.ts`, `app/tests/frame.mjs`; times: `app/tests/perf/start.mjs`.
 
 **NFR-177 - The helper never runs on without answering** - *Met* - deduced
 
@@ -12620,11 +12643,13 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - It is there at once from what the browser remembers (name and date, nothing else; nothing leaves the computer). The picture is the saved card's own and comes from the helper a moment later into a place kept free for it. "Open it" pressed before that is remembered, and Escape still takes it back.
 - The AI helper's "stopped unexpectedly last time" is one line in the question instead of a note beside it.
 - Test: `src/project/__tests__/lastCard.test.ts`. By hand (a script, 27 Dec, headless, software graphics): each case above in both views, by mouse and by keyboard, 1440, 900 and 480 wide.
+
 **DOC-299 · My cards: all saved cards with their pictures, easy to find** - *Met* (not yet judged) · owner
 - "Can you also add a "view cards" or something like that for picking between all cards made" (owner, 27 Dec 2026, on the question about the last card).
 - File > My cards (Ctrl+O; was "Open"), a button in "Open your last card?", a link on the page where one chooses how to start, and one in the quick card. Newest first, with picture, name and when it changed; more than six can be searched. Closed without a choice, the question is still there.
 - Only cards saved in the program are in it; a card kept as a file is opened with Open file.
 - Evidence: `project/__tests__/lastCard.test.ts`, `ui/project/OpenProjectDialog.tsx`.
+
 **DOC-300 · Saving never waits long for the small picture of the card** - *Met* · deduced
 - Every saved card gets its picture in My cards. Before 28 Dec a save waited up to 25 s for it, and then left it out for good (seen with a card with a glitter paper star, first time in a new browser).
 - A save waits 4 s at most. A picture that comes later (within 2 minutes) is put into the saved card, only if the card on screen is still exactly the saved one and the file has not changed since. A new save waits until that is done.
@@ -12634,3 +12659,24 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
 - The photo dropped plain film beside milky patches (Daycare, Kindergarten); strips laid before are whole now too.
 - Test: `raytrace/shape/__tests__/clearRim.test.ts`.
+
+**GLU-188 - One press puts glitter on the bright spots of a photo** - *Met* - user
+
+- "Glitter on bright spots" on a photo piece and on the picture printed on the card: glitter in the nearest colour on each spot, one glue and one glitter layer above the photo, one undo; pressed again it takes their place. With the made glitter selected: "How many spots", "How much glitter", Remove.
+- Spots are small bright things that stand out (lamps, flames, fairy lights, stars, glints, a gold star); a wall, a shirt, a page or a snow field is none; small glints on skin are left alone; holographic glitter is never picked. No ring of glue shows.
+- A light that is burnt out to near white keeps its own middle; the glitter takes the colour of the glow round it (at Daycare and Kindergarten snow and that colour in one dab).
+- A save and reopen gives the same picture; one undo; the line when there is no spot (checked in the real program).
+- The glitter moves, turns, scales, flips, hides, goes behind other pieces and is deleted with the photo (undo brings both back; a photo brought back from the desk comes without it). A photo cut anew or cropped keeps no glitter off itself. A duplicated photo brings glue and glitter of its own (a paste does not yet). Opening a card lays nothing again.
+- The flakes are laid in the finding's worker; while it works the button says "Putting glitter on…".
+- A record in a file is cleaned on opening: what is unknown is dropped, at most 60 spots, no spot larger than 20 mm.
+- Test: `glitter/__tests__/spots.test.ts`.
+
+**GLU-189 - Lights of one kind are done together, in one colour** - *Partial* - user
+
+- Lights of about one size close together get one glitter colour, and the number slider takes or leaves a kind as a whole. In an evening picture a fainter light like three or more sure ones is taken too. Very dim lights are still missed. Finding things with the AI models added nothing and is not used.
+- Test: `glitter/__tests__/spots.test.ts`.
+
+**GLU-190 - How fine the glitter is laid follows the skill** - *Partial* - user
+
+- Daycare: coarse and spilled, lights run together; Kindergarten: a rough dab per light; Weekend crafter: small dabs, a clumsy copy of a star; Master: follows the shape, fine; God-like: ultrafine, denser where the light is brighter. A large soft glow is only dusted at every level. Moving the skill lays it again, in the same undo step. At card size Master and God-like differ little.
+- Test: `glitter/__tests__/spots.test.ts`.

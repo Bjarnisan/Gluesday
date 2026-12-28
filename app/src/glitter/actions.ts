@@ -442,7 +442,9 @@ export function removeGlitter(layerId: string): boolean {
   if (!layer || !isGlitter(layer)) return false;
   st().updateProject(
     (d) => {
-      d.layers = d.layers.filter((l) => l.id !== layerId);
+      // glue that "Glitter on bright spots" laid for it goes with it: a person did not paint it
+      const made = new Set(layer.follow?.glue);
+      d.layers = d.layers.filter((l) => l.id !== layerId && !(l.kind === 'glue' && l.spots && made.has(l.id)));
       const dep = layer.depositId;
       if (dep && !allLayers(d).some((l) => isGlitter(l) && l.depositId === dep)) delete d.assets[dep];
     },

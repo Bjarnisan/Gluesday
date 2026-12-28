@@ -37,6 +37,8 @@ import { applySticker } from './stickerSource';
 import { craftSpec } from '../craftbox/model';
 import { buildCraft, CRAFT_PREVIEW_FACTOR, mendFactor, POST_FACTOR } from '../craftbox/build';
 import { BuildCancelledError, buildPieces, yieldToMain, type BuildPiecesStats } from './pieceJobs';
+import { IDLE, runInSteps } from '../util/stepRunner';
+import { finish } from '../util/steps';
 import { PastBuilds } from './pastBuilds';
 import { getPiecePool, registerImageBlob } from './worker/pool';
 import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
@@ -198,6 +200,10 @@ export interface BuilderOptions {
   rapidMs?: number;
   idleMs?: number;
   previewMinMs?: number;
+  /** Coarse quick looks before a full build (default true). */
+  quickLooks?: boolean;
+  /** Worn corners in short slices, so that the page can answer meanwhile (default false: at once). */
+  inSlices?: boolean;
   /** Bytes of earlier builds to keep for undo and redo (default 0: none; see keepPast). */
   pastBytes?: number;
 }
@@ -214,6 +220,19 @@ function makeWant(key: string, project: Project, layer: Layer): Want {
 function chain(from: Want, into: Want): void {
   if (from === into) return;
   void into.promise.then(from.resolve);
+}
+
+/** Holds the pieces of a card that is only asked about yet (project/openAhead.ts): the others take them from it. */
+let ahead: LayerBuilder | null = null;
+export function setAhead(b: LayerBuilder | null): void {
+  ahead = b;
+}
+
+/** A build given away by the builder that made it, with what it knows of it. */
+interface Given {
+  built: BuiltLayer;
+  ms: number;
+  cut: BuiltLayer | null;
 }
 
 export class LayerBuilder {
@@ -233,6 +252,8 @@ export class LayerBuilder {
   private rapidMs: number;
   private idleMs: number;
   private previewMinMs: number;
+  private quickLooks: boolean;
+  private inSlices: boolean;
   /**
    * Active user input (Engine: true while a pointer is down, e.g. a slider or handle drag, and
    * shortly after a key press, e.g. typing lettering). Burst previews only run then: programmatic
@@ -247,6 +268,8 @@ export class LayerBuilder {
     this.rapidMs = opts.rapidMs ?? RAPID_MS;
     this.idleMs = opts.idleMs ?? IDLE_MS;
     this.previewMinMs = opts.previewMinMs ?? PREVIEW_MIN_MS;
+    this.quickLooks = opts.quickLooks ?? true;
+    this.inSlices = opts.inSlices ?? false;
     this.past = new PastBuilds(opts.pastBytes ?? 0);
     this.cuts = new PastBuilds((opts.pastBytes ?? 0) / 2, CUTS_PER_LAYER);
   }
@@ -274,6 +297,51 @@ export class LayerBuilder {
     queueMicrotask(() => {
       if (this.done.get(id)?.built === built) this.listeners.forEach((f) => f(id, built));
     });
+  }
+
+  /** The finished full build of exactly this state, once: it belongs to who takes it. */
+  private give(id: string, key: string, cutKey: string): Given | null {
+    const d = this.done.get(id);
+    if (!d || d.key !== key || d.preview) return null;
+    this.done.delete(id);
+    const ms = this.states.get(id)?.fullMs ?? 0;
+    this.states.delete(id);
+    return { built: d.built, ms, cut: this.cuts.take(id, cutKey) };
+  }
+
+  /** The same for one that is still being made (null: it is not, or it comes to nothing). */
+  private giveSoon(id: string, key: string, cutKey: string): Promise<Given | null> | null {
+    const want = this.states.get(id)?.running?.want;
+    return want?.key === key ? want.promise.then(() => this.give(id, key, cutKey)) : null;
+  }
+
+  /** Takes over what was made ahead of exactly this state. */
+  private takeAhead(id: string, project: Project, layer: Layer, key: string): void {
+    if (!ahead || ahead === this || this.states.get(id)?.running?.key === key) return;
+    const cutKey = cutKeyOf(project, layer), g = ahead.give(id, key, cutKey);
+    if (!g) return;
+    this.retire(id, this.done.get(id));
+    this.done.set(id, { key, built: g.built, gen: ++this.generation, preview: false });
+    this.keepGiven(id, cutKey, g);
+    // (as after a build: the listeners hear it later, not inside the caller's ensure)
+    queueMicrotask(() => {
+      if (this.done.get(id)?.built === g.built) this.listeners.forEach((f) => f(id, g.built));
+    });
+  }
+
+  private keepGiven(id: string, cutKey: string, g: Given): void {
+    this.stateOf(id).fullMs = g.ms;
+    if (g.cut) this.cuts.put(id, cutKey, g.cut);
+  }
+
+  /** The build of a state: taken over if it is being made ahead already, else made. */
+  private async made(id: string, w: Want, run: Running): Promise<BuiltLayer> {
+    const cutKey = cutKeyOf(w.project, w.layer);
+    const g = await (ahead && ahead !== this ? ahead.giveSoon(id, w.key, cutKey) : null);
+    if (!g) return this.build(id, w.project, w.layer, w.key, false, run.ctl.signal);
+    this.keepGiven(id, cutKey, g);
+    run.started = nowMs() - g.ms; // (what it took: a layer slow to build gets quick looks while it is dragged)
+    return g.built;
   }
 
   /**
@@ -358,6 +426,7 @@ export class LayerBuilder {
       }
     }
     this.recall(layer.id, key);
+    this.takeAhead(layer.id, project, layer, key);
     const d = this.done.get(layer.id);
     if (d && d.key === key && !d.preview) {
       // already built (e.g. undo back to it): anything queued for another state is obsolete
@@ -514,6 +583,7 @@ export class LayerBuilder {
     // (not when a preview is on screen already, e.g. the full build after a slider drag)
     // (a new craft thing has nothing to show meanwhile: it always gets the coarse look, also next to a few others)
     const fresh = !d && w.layer.kind === 'craft';
+    if (!this.quickLooks) return;
     // (no quick look where the cut is kept: it would cut anew, and do the steps on this thread twice)
     if ((fresh || (d && heavy && !d.preview && !(isPieceLayer(w.layer) && this.cuts.get(id, cutKeyOf(w.project, w.layer))))) && !st.side && this.useWorkers && (getPiecePool()?.size ?? 0) >= 2) {
       const run = st.running;
@@ -530,7 +600,7 @@ export class LayerBuilder {
     const run: Running = { key: w.key, preview, gen, ctl, want: preview ? null : w, started: nowMs() };
     if (side) st.side = run;
     else st.running = run;
-    this.build(id, w.project, w.layer, w.key, preview, ctl.signal).then(
+    (preview || !ahead ? this.build(id, w.project, w.layer, w.key, preview, ctl.signal) : this.made(id, w, run)).then(
       (built) => this.finish(id, st, run, built, null),
       (err) => this.finish(id, st, run, null, err),
     );
@@ -719,8 +789,9 @@ export class LayerBuilder {
     // a corner now and then crushed or bent (build/cornerPiece.ts): last, so that what lay on the piece before goes with it
     const worn = layerWornChance(project, layer, look);
     if (worn) {
-      const { cornerPieces } = await import('./cornerPiece');
-      pieces.splice(0, pieces.length, ...cornerPieces(pieces, { pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, chance: worn }));
+      const { cornerSteps } = await import('./cornerPiece');
+      const steps = cornerSteps(pieces, { pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, chance: worn });
+      pieces = this.inSlices ? await sliced(steps, signal) : finish(steps);
     }
     // needle and thread round the edge (or the holes it left): loaded only for such a piece
     let seam: import('../craftbox/sprites').Sprite | undefined;
@@ -737,6 +808,17 @@ export class LayerBuilder {
     // (seen from behind there is no piece, only its thread)
     return { layerId: layer.id, buildScale, pieces: layer.reverse ? [] : pieces, ...(seam ? { seam } : {}), version: `${layer.id}:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
   }
+}
+
+/** `steps` with pauses for the page; given up when the build is. */
+async function sliced<T>(steps: Generator<void, T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) throw new BuildCancelledError();
+  const job = runInSteps(steps, { urgency: IDLE });
+  signal.addEventListener('abort', job.cancel, { once: true });
+  const made = await job.done;
+  signal.removeEventListener('abort', job.cancel);
+  if (made === undefined) throw new BuildCancelledError();
+  return made;
 }
 
 /**

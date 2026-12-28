@@ -635,6 +635,13 @@ export async function fetchSavedCardBytes(name: string, opts: { timeoutMs?: numb
   }
 }
 
+/** The card in a file and its pictures, as opening it would have them, without opening it (project/openAhead.ts). */
+export function cardForBuilding(bytes: Uint8Array): { project: Project; pictures: [AssetMeta, Blob][] } {
+  const { project, assets } = unpackProject(bytes);
+  const pictures = [...assets].filter(([, a]) => a.mime.startsWith('image/')).map(([id, a]): [AssetMeta, Blob] => [project.assets[id], new Blob([cleanedOrSame(a.bytes, a.mime) as Uint8Array<ArrayBuffer>], { type: a.mime })]);
+  return { project, pictures };
+}
+
 /** The step list of a saved card's bytes without decoding any snapshot (null: no readable history, or not a card). */
 export function peekCardHistory(bytes: Uint8Array): RecoverySummary | null {
   try {

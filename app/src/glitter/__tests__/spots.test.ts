@@ -1,0 +1,309 @@
+/**
+ * "Glitter on bright spots" (GLU-188): what counts as a bright spot, which glitter it gets, how neatly the dabs land by
+ * skill, the one step that puts them on the card, and that they go where the photo goes. Pictures are drawn here in numbers.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../engine/Engine', () => ({ effectiveElevationMm: () => 0.15, layerMatrix: () => new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]), engine: { builder: { latest: () => undefined, onBuilt: () => () => {} }, whenIdle: async () => {} } }));
+
+import { useStore } from '../../state/store';
+import { useToolPrefs } from '../../ui/panels/toolPrefs';
+import { createImageLayer, createProject } from '../../model/factory';
+import type { GlitterLayer, GlueLayer, ImageLayer, Project } from '../../model/types';
+import { removeGlitter } from '../actions';
+import { glueAffine } from '../follow';
+import { findSpots } from '../spots/detect';
+import { nearestInk, oklab, lin } from '../spots/colour';
+import { glitterBrightSpots, setSpotSliders, setSpotsEnv } from '../spots/make';
+import { duplicateSelection } from '../../ui/panels/layerOps';
+import { foundFrom } from '../spots/pick';
+import { decodeLevels, encodeLevels, patchOf } from '../spots/patch';
+import { dabInks, dabShapes, readSpots, spotCount, type GlueSpots } from '../spots/record';
+import { GLITTER_TEXT } from '../text';
+import { sanitizeLayerOptionals } from '../../project/zip';
+
+// ---------------------------------------------------------------------------
+// Pictures in numbers
+// ---------------------------------------------------------------------------
+
+const W = 300;
+const H = 200;
+type RGB = [number, number, number];
+function picture(ground: RGB, discs: [x: number, y: number, r: number, c: RGB][] = []): Uint8ClampedArray {
+  const a = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      let c = ground;
+      for (const [cx, cy, r, col] of discs) if ((x - cx) ** 2 + (y - cy) ** 2 <= r * r) c = col;
+      a.set([c[0], c[1], c[2], 255], (y * W + x) * 4);
+    }
+  return a;
+}
+const inkOf = (r: number, g: number, b: number) => {
+  const [L, a, bb] = oklab(lin(r), lin(g), lin(b));
+  return nearestInk(L, a, bb);
+};
+
+describe('what a bright spot is', () => {
+  it('finds lamps on a dark ground, each in its colour', () => {
+    const spots = findSpots(picture([14, 18, 30], [[60, 60, 4, [255, 60, 60]], [150, 100, 4, [80, 255, 110]], [240, 140, 4, [255, 255, 255]]]), W, H);
+    expect(spots).toHaveLength(3);
+    const at = (x: number) => spots.find((s) => Math.abs(s.x - x) < 3)!;
+    expect(at(60).ink).toBe('red');
+    expect(at(150).ink).toBe('green');
+    expect(['snow', 'silver']).toContain(at(240).ink);
+  });
+
+  it('finds none on a white wall, a large white shape or a plain dark picture', () => {
+    expect(findSpots(picture([236, 234, 230]), W, H)).toHaveLength(0);
+    expect(findSpots(picture([120, 110, 100], [[150, 100, 70, [250, 250, 248]]]), W, H)).toHaveLength(0);
+    expect(findSpots(picture([20, 20, 26]), W, H)).toHaveLength(0);
+  });
+
+  it('leaves a small glint in a skin colour alone', () => {
+    expect(findSpots(picture([205, 150, 125], [[150, 100, 2.5, [255, 250, 245]]]), W, H)).toHaveLength(0);
+  });
+
+  it('never picks the colour-changing glitter', () => {
+    for (let r = 0; r <= 255; r += 51) for (let g = 0; g <= 255; g += 51) for (let b = 0; b <= 255; b += 51) expect(inkOf(r, g, b)).not.toBe('holo');
+  });
+
+  it('drops a spot the cut-out has taken away, and gives photo pixels of the part looked at', () => {
+    const mask = picture([255, 255, 255], [[240, 140, 30, [0, 0, 0]]]);
+    const seen = [{ x: 60, y: 60, r: 4, ink: 'red', score: 1 }, { x: 240, y: 140, r: 4, ink: 'gold', score: 1 }];
+    const found = foundFrom(seen, { x: 100, y: 50, w: 600, h: 400 }, W, H, mask);
+    expect(found.list).toEqual([{ x: 220, y: 170, r: 8, ink: 'red', g: 0 }]);
+    expect(found.strong).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The record and the dabs
+// ---------------------------------------------------------------------------
+
+const rec = (n: number, extra: Partial<GlueSpots> = {}): GlueSpots => ({ v: 1, of: 'card', list: Array.from({ length: n }, (_, i) => ({ x: 100 + i * 40, y: 200, r: 6, ink: 'gold' })), strong: Math.min(n, 8), many: 0.5, much: 0.5, ...extra });
+const place = { cx: 0, cy: 0, k: 1, scale: 1, dpi: 300 };
+
+describe('the dabs', () => {
+  it('the middle of "How many spots" is the clearly strong ones, the left end one, the right end all', () => {
+    expect([0, 0.5, 1].map((many) => spotCount(rec(20, { many })))).toEqual([1, 8, 20]);
+  });
+
+  it('at God-like sits on the spot; at Daycare is larger and beside it', () => {
+    const list = rec(8);
+    const miss = (skill: number) => dabShapes(list, place, skill, 7).map((s, i) => Math.hypot((s.points[0][0] + s.points[1][0]) / 2 - list.list[i].x, (s.points[0][1] + s.points[1][1]) / 2 - list.list[i].y));
+    const wide = (skill: number) => dabShapes(list, place, skill, 7).map((s) => s.widthMm);
+    expect(Math.max(...miss(1))).toBeLessThan(1);
+    expect(miss(0).reduce((a, b) => a + b) / 8).toBeGreaterThan(8);
+    wide(0).forEach((w, i) => expect(w).toBeGreaterThan(wide(1)[i] * 1.5));
+    expect(dabShapes(list, place, 0, 7)).toEqual(dabShapes(list, place, 0, 7));
+  });
+
+  it('a slider changes no dab that stays', () => {
+    expect(dabShapes(rec(20, { many: 1 }), place, 0.5, 7).slice(0, 8)).toEqual(dabShapes(rec(20), place, 0.5, 7));
+  });
+
+  it('keeps to eight colours', () => {
+    const inks = ['gold', 'silver', 'red', 'green', 'blue', 'copper', 'pink', 'purple', 'snow'];
+    const all = rec(9, { strong: 9, list: inks.map((ink, i) => ({ x: i * 30, y: 10, r: 4, ink })) });
+    expect(new Set(dabInks(all, 8)).size).toBe(8);
+  });
+
+  it('a file made elsewhere: rubbish is dropped, a huge list is cut, what is left is sound', () => {
+    const good = { x: 10, y: 10, r: 4, ink: 'gold' };
+    const layer = {
+      kind: 'glue',
+      spots: {
+        v: 1, of: 'gone', strong: '7', many: 'all', much: 9, extra: 'x'.repeat(100),
+        list: [null, 'no', { ...good, x: '10' }, { ...good, ink: 'mud' }, { ...good, r: -1 }, { ...good, r: 1e12 }, { ...good, evil: {}, p: { x: 0, y: 0, s: 1, w: 1e6, h: 1e6, d: '' } }, { ...good, p: { x: 0, y: 0, s: 1, w: 3, h: 3, d: 'y'.repeat(1e6) } }, ...Array.from({ length: 100000 }, () => good)],
+      },
+    } as never;
+    const t0 = performance.now();
+    sanitizeLayerOptionals(layer);
+    expect(performance.now() - t0).toBeLessThan(100);
+    const s = (layer as { spots: GlueSpots }).spots;
+    expect(s.list.length).toBeLessThanOrEqual(60);
+    expect(s.list.every((m) => typeof m.x === 'number' && m.ink === 'gold' && !m.p && !('evil' in m))).toBe(true);
+    expect([s.strong, s.many, s.much, 'extra' in s]).toEqual([s.list.length, 0.5, 1, false]);
+    for (const bad of [{ kind: 'glue', spots: 'x' }, { kind: 'image', spots: rec(2) }] as never[]) {
+      sanitizeLayerOptionals(bad);
+      expect('spots' in (bad as object)).toBe(false);
+    }
+  });
+
+  it('reads a record of this version and no other', () => {
+    expect(readSpots(rec(3))).toEqual(rec(3, { strong: 3 }));
+    for (const bad of [null, {}, { ...rec(3), v: 2 }, { ...rec(3), list: [] }, { ...rec(3), list: [{ x: 'a' }] }]) expect(readSpots(bad)).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// On the card
+// ---------------------------------------------------------------------------
+
+const st = () => useStore.getState();
+const glue = () => st().project.layers.filter((l): l is GlueLayer => l.kind === 'glue');
+const glitter = () => st().project.layers.filter((l): l is GlitterLayer => l.kind === 'glitter');
+const photo = () => st().project.layers.find((l): l is ImageLayer => l.kind === 'image')!;
+let spots: { x: number; y: number; r: number; ink: string }[] = [];
+
+beforeEach(() => {
+  spots = [{ x: 200, y: 200, r: 14, ink: 'gold' }, { x: 600, y: 300, r: 14, ink: 'red' }, { x: 400, y: 600, r: 14, ink: 'gold' }];
+  setSpotsEnv({
+    find: async () => ({ list: spots, strong: spots.length }),
+    blob: () => new Blob(['x']),
+    register: () => {},
+    matrix: (layer) => {
+      const [a, b, c, d, e, f] = glueAffine(layer as never);
+      return new Float32Array([a, b, 0, c, d, 0, e, f, 1]) as never;
+    },
+  });
+  const p = createProject();
+  p.layers = [];
+  p.assets.pic = { id: 'pic', kind: 'photo', name: 'pic', mime: 'image/jpeg', width: 800, height: 800, createdAt: 0 } as never;
+  p.layers.push({ ...createImageLayer(p, { sourceAssetId: 'pic', maskAssetId: null, crop: { x: 0, y: 0, w: 800, h: 800 } }) });
+  st().setProject(p);
+  useToolPrefs.getState().set({ glitterBusy: null });
+});
+afterEach(() => setSpotsEnv(null));
+
+describe('the button', () => {
+  it('lays one dab of glue per spot and glitter in the colours, in one step', async () => {
+    expect(await glitterBrightSpots(photo().id)).toBe('done');
+    expect(st().past).toHaveLength(1);
+    expect(st().project.layers.map((l) => l.kind)).toEqual(['image', 'glue', 'glitter']);
+    expect(glue()[0].strokes).toHaveLength(3);
+    expect([...glitter()[0].inks].sort()).toEqual(['gold', 'red']);
+    expect(glitter()[0].stats.held).toBeGreaterThan(100);
+    // (Weekend crafter, the default: a stray grain here and there)
+    expect(glitter()[0].stats.stray).toBeLessThan(glitter()[0].stats.held / 5);
+    expect(st().selection).toEqual([glitter()[0].id]);
+    st().undo();
+    expect(st().project.layers.map((l) => l.kind)).toEqual(['image']);
+  });
+
+  it('pressed again takes the place of what it made before', async () => {
+    await glitterBrightSpots(photo().id);
+    await glitterBrightSpots(photo().id);
+    expect(glue()).toHaveLength(1);
+    expect(glitter()).toHaveLength(1);
+    expect(Object.values(st().project.assets).filter((a) => a.kind === 'glitter')).toHaveLength(1);
+  });
+
+  it('says so in one line when there is no bright spot, and leaves the card alone', async () => {
+    spots = [];
+    expect(await glitterBrightSpots(photo().id)).toBe('none');
+    expect(st().ui.status).toBe(GLITTER_TEXT.spots.none);
+    expect(st().past).toHaveLength(0);
+  });
+
+  it('the sliders lay it again in the same two layers; a drag is one step', async () => {
+    await glitterBrightSpots(photo().id);
+    const id = glitter()[0].id;
+    await setSpotSliders(id, { many: 0.25 });
+    await setSpotSliders(id, { many: 0 });
+    expect(glitter()[0].id).toBe(id);
+    expect(glue()[0].strokes).toHaveLength(1);
+    expect(st().past).toHaveLength(2);
+  });
+
+  it('the glue and glitter go with the photo, its hiding and its deletion', async () => {
+    await glitterBrightSpots(photo().id);
+    st().updateProject((d) => void (d.layers[0].transform.x += 100));
+    expect(glue()[0].transform).toEqual(photo().transform);
+    expect(glitter()[0].follow!.m[4]).toBeCloseTo(100);
+    st().updateProject((d) => void (d.layers[0].visible = false));
+    expect([glue()[0].visible, glitter()[0].visible]).toEqual([false, false]);
+    st().updateProject((d) => void d.layers.splice(0, 1));
+    expect(st().project.layers).toHaveLength(0);
+    st().undo();
+    expect(st().project.layers).toHaveLength(3);
+  });
+
+  it('a new crop lays the same dabs on the same places of the picture', async () => {
+    await glitterBrightSpots(photo().id);
+    const where = () => {
+      const l = photo();
+      const s = glue()[0].strokes[0];
+      return (s.points[0][0] + s.points[1][0]) / 2 / l.sourceScale + l.crop.x + l.crop.w / 2;
+    };
+    const before = where();
+    st().updateProject((d) => {
+      const l = d.layers[0] as ImageLayer;
+      l.crop = { x: 100, y: 0, w: 700, h: 800 };
+    });
+    expect(where()).toBeCloseTo(before, 3);
+  });
+
+  it('works on the picture printed on the card', async () => {
+    st().updateProject((d) => {
+      d.layers = [];
+      d.background.imageAssetId = 'pic';
+    });
+    expect(await glitterBrightSpots('card')).toBe('done');
+    expect(st().project.layers.map((l) => l.kind)).toEqual(['glue', 'glitter']);
+    st().updateProject((d) => void (d.background.imageAssetId = null));
+    expect(st().project.layers).toHaveLength(0);
+  });
+
+  it('the skill moves it: spilled at Daycare, ultrafine with nothing astray at God-like, one undo step with the skill', async () => {
+    const skill = (v: number) => st().updateProject((d) => void (d.pieceDefaults = { ...(d.pieceDefaults ?? {}), skill: v }), { label: 'skill' });
+    skill(0);
+    await glitterBrightSpots(photo().id);
+    expect(glitter()[0].stats.stray).toBeGreaterThan(0);
+    expect(glitter()[0].inks.every((k) => k.endsWith(':chunky'))).toBe(true);
+    const steps = st().past.length;
+    skill(1);
+    await vi.waitFor(() => expect(glue()[0].laid?.skill).toBe(1));
+    expect(glitter()[0].inks.every((k) => k.endsWith(':ultrafine'))).toBe(true);
+    expect(glitter()[0].stats.stray).toBe(0);
+    expect(glitter()[0].stats.held).toBeGreaterThan(100);
+    expect(st().past).toHaveLength(steps + 1);
+  });
+
+  it('the outline of a light is read from the picture and followed', () => {
+    const rgba = picture([10, 12, 20], [[150, 100, 6, [255, 240, 200]]]);
+    const p = patchOf(rgba, W, H, { x: 150, y: 100, r: 6, ink: 'gold' }, false);
+    const levels = decodeLevels(p.d, p.w * p.h);
+    const lit = levels.reduce((n, l) => n + (l >= 2 ? 1 : 0), 0);
+    expect(lit).toBeGreaterThan(90);
+    expect(lit).toBeLessThan(140);
+    expect(encodeLevels(levels)).toBe(p.d);
+  });
+
+  it('opening lays nothing again, and the record keeps only the sliders', async () => {
+    await glitterBrightSpots(photo().id);
+    st().updateProject((d) => void (d.layers[0].kind === 'image' && (d.layers[0].crop.h -= 100)));
+    await vi.waitFor(() => expect(st().past.length).toBe(2));
+    await setSpotSliders(glitter()[0].id, {});
+    expect(Object.keys(glue()[0].spots!).sort()).toEqual(['list', 'many', 'much', 'of', 'strong', 'v']);
+    // the same card opened once more, its pieces new objects with their fields in another order
+    const saved = JSON.parse(JSON.stringify(st().project)) as Project;
+    const p = saved.layers[0] as ImageLayer;
+    p.crop = { h: p.crop.h, w: p.crop.w, y: p.crop.y, x: p.crop.x };
+    st().setProject(saved, { kind: 'open' });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(st().project).toBe(saved);
+    expect(st().dirty).toBe(false);
+  });
+
+  it('a duplicated photo brings its own glue and glitter, in the same step', async () => {
+    await glitterBrightSpots(photo().id);
+    st().select([photo().id]);
+    const [copy] = duplicateSelection(20);
+    await vi.waitFor(() => expect(glitter()).toHaveLength(2));
+    await setSpotSliders(glitter()[1].id, {});
+    expect(glue().map((g) => g.spots!.of).sort()).toEqual([st().project.layers.find((l) => l.kind === 'image' && l.id !== copy)!.id, copy].sort());
+    expect(new Set(glitter().map((g) => g.follow!.glue[0])).size).toBe(2);
+    expect(st().project.layers.map((l) => l.kind)).toEqual(['image', 'glue', 'glitter', 'image', 'glue', 'glitter']);
+    expect(st().past).toHaveLength(2);
+    st().undo();
+    expect([glue().length, glitter().length]).toEqual([1, 1]);
+  });
+
+  it('Remove takes the made glue with the glitter', async () => {
+    await glitterBrightSpots(photo().id);
+    removeGlitter(glitter()[0].id);
+    expect(st().project.layers.map((l) => l.kind)).toEqual(['image']);
+  });
+});

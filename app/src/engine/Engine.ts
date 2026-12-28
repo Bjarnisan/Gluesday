@@ -70,6 +70,12 @@ function extraLayers(p: Project): Layer[] {
   return [...backLayers(p), ...punctureLayers(p).values()];
 }
 
+/** The layers whose pieces a card needs to be drawn (a piece hidden by its group is not built). */
+export function layersToBuild(p: Project): Layer[] {
+  const gi = groupIndex(p);
+  return [...p.layers.filter((l) => gi.visible(l)), ...extraLayers(p)];
+}
+
 export function layerMatrix(layer: Layer, built: BuiltLayer | null | undefined): Mat3 {
   const t = layer.transform;
   const [kx, ky] = layerScaleXY(t, built ? built.buildScale : 1);
@@ -243,6 +249,11 @@ export class Engine {
   /** The picture on screen shows what was asked for last (a slow renderer shows the one from before for a while). */
   pictureIsCurrent(): boolean {
     return this.renderer?.current?.() ?? true;
+  }
+
+  /** The renderer has drawn the card at least once. */
+  hasDrawn(): boolean {
+    return !!this.lastResult;
   }
 
   onFrame(fn: () => void): () => void {
