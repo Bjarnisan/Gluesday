@@ -12544,6 +12544,13 @@ Carried by: UI-124.
 - Weak: numbers in the panel stand still during a drag; the sign by the piece shows them.
 - Test: `ui/panels/__tests__/panelPick.test.ts`.
 
+**NFR-194 - A zoom shows something new with every screen frame** - *Partial* (whole drawings on the way still hold it up) - user ("Try to further optimize zooming performance ass week")
+
+- The step of the zoom is made in a screen frame's own turn, and the picture was asked for by that step. The frame that drew it had then just been used up, so the next step asked anew and got the frame after: every second screen frame was empty, whatever the chip could do. Now the engine asks for the next picture itself while a zoom goes on (`Engine.frame`).
+- PC, card with nine photos, 1920x1130 at 150 %, two rounds each: 21 and 23 pictures a second before, 36 and 38 after. Between two pictures without a whole drawing 36 ms before, 18 after (one screen frame). After a whole drawing still 70 to 90 ms. Not timed on the ARM computer yet.
+- Moving the view and dragging did not have this: there the browser hands over the mouse before the frame's turn.
+- Test: `engine/__tests__/glidePace.test.ts`; `tests/perf/zoomdraws.mjs`.
+
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.
