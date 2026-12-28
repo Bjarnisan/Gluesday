@@ -12651,7 +12651,7 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Spots are small bright things that stand out (lamps, flames, fairy lights, stars, glints, a gold star); a wall, a shirt, a page or a snow field is none; small glints on skin are left alone; holographic glitter is never picked. No ring of glue shows.
 - A light that is burnt out to near white keeps its own middle; the glitter takes the colour of the glow round it (at Daycare and Kindergarten snow and that colour in one dab).
 - A save and reopen gives the same picture; one undo; the line when there is no spot (checked in the real program).
-- The glitter moves, turns, scales, flips, hides, goes behind other pieces and is deleted with the photo (undo brings both back; a photo brought back from the desk comes without it). A photo cut anew or cropped keeps no glitter off itself. A copy of the photo gets none.
+- The glitter moves, turns, scales, flips, hides, goes behind other pieces and is deleted with the photo (undo brings both back; a photo brought back from the desk comes without it). A photo cut anew or cropped keeps no glitter off itself. A duplicated photo brings glue and glitter of its own (a paste does not yet). Opening a card lays nothing again.
 - The flakes are laid in the finding's worker; while it works the button says "Putting glitter on…".
 - A record in a file is cleaned on opening: what is unknown is dropped, at most 60 spots, no spot larger than 20 mm.
 - Test: `glitter/__tests__/spots.test.ts`.

@@ -9,12 +9,13 @@ vi.mock('../../engine/Engine', () => ({ effectiveElevationMm: () => 0.15, layerM
 import { useStore } from '../../state/store';
 import { useToolPrefs } from '../../ui/panels/toolPrefs';
 import { createImageLayer, createProject } from '../../model/factory';
-import type { GlitterLayer, GlueLayer, ImageLayer } from '../../model/types';
+import type { GlitterLayer, GlueLayer, ImageLayer, Project } from '../../model/types';
 import { removeGlitter } from '../actions';
 import { glueAffine } from '../follow';
 import { findSpots } from '../spots/detect';
 import { nearestInk, oklab, lin } from '../spots/colour';
 import { glitterBrightSpots, setSpotSliders, setSpotsEnv } from '../spots/make';
+import { duplicateSelection } from '../../ui/panels/layerOps';
 import { foundFrom } from '../spots/pick';
 import { decodeLevels, encodeLevels, patchOf } from '../spots/patch';
 import { dabInks, dabShapes, readSpots, spotCount, type GlueSpots } from '../spots/record';
@@ -268,6 +269,36 @@ describe('the button', () => {
     expect(lit).toBeGreaterThan(90);
     expect(lit).toBeLessThan(140);
     expect(encodeLevels(levels)).toBe(p.d);
+  });
+
+  it('opening lays nothing again, and the record keeps only the sliders', async () => {
+    await glitterBrightSpots(photo().id);
+    st().updateProject((d) => void (d.layers[0].kind === 'image' && (d.layers[0].crop.h -= 100)));
+    await vi.waitFor(() => expect(st().past.length).toBe(2));
+    await setSpotSliders(glitter()[0].id, {});
+    expect(Object.keys(glue()[0].spots!).sort()).toEqual(['list', 'many', 'much', 'of', 'strong', 'v']);
+    // the same card opened once more, its pieces new objects with their fields in another order
+    const saved = JSON.parse(JSON.stringify(st().project)) as Project;
+    const p = saved.layers[0] as ImageLayer;
+    p.crop = { h: p.crop.h, w: p.crop.w, y: p.crop.y, x: p.crop.x };
+    st().setProject(saved, { kind: 'open' });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(st().project).toBe(saved);
+    expect(st().dirty).toBe(false);
+  });
+
+  it('a duplicated photo brings its own glue and glitter, in the same step', async () => {
+    await glitterBrightSpots(photo().id);
+    st().select([photo().id]);
+    const [copy] = duplicateSelection(20);
+    await vi.waitFor(() => expect(glitter()).toHaveLength(2));
+    await setSpotSliders(glitter()[1].id, {});
+    expect(glue().map((g) => g.spots!.of).sort()).toEqual([st().project.layers.find((l) => l.kind === 'image' && l.id !== copy)!.id, copy].sort());
+    expect(new Set(glitter().map((g) => g.follow!.glue[0])).size).toBe(2);
+    expect(st().project.layers.map((l) => l.kind)).toEqual(['image', 'glue', 'glitter', 'image', 'glue', 'glitter']);
+    expect(st().past).toHaveLength(2);
+    st().undo();
+    expect([glue().length, glitter().length]).toEqual([1, 1]);
   });
 
   it('Remove takes the made glue with the glitter', async () => {
