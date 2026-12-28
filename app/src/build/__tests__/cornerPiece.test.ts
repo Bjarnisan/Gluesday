@@ -3,7 +3,8 @@
  * before keeps its pictures, with no mark at all and with the older one.
  */
 import { describe, expect, it } from 'vitest';
-import { cornerPieces, wornCorners, wornHeight } from '../cornerPiece';
+import { cornerPieces, cornerSteps, wornCorners, wornHeight } from '../cornerPiece';
+import { runInSteps } from '../../util/stepRunner';
 import { layerWornChance, wornChance } from '../../model/wornCorners';
 import { buildKey } from '../builder';
 import { createProject, createShapeLayer } from '../../model/factory';
@@ -113,6 +114,23 @@ describe('worn corners', () => {
       }
     }
     expect(crush && bend).toBe(true);
+  });
+
+  it('are the same bit for bit when they are made in slices', async () => {
+    const many = Array.from({ length: 24 }, (_, s) => piece(s)), o = { pxPerMm: K, chance: 0.2 };
+    const once = cornerPieces(many, o), sliced = (await runInSteps(cornerSteps(many, o)).done)!;
+    expect(once.filter((p) => worn(p).length).length).toBeGreaterThan(2);
+    expect(sliced.length).toBe(once.length);
+    // (as bytes, by hand: toEqual on so many values takes seconds)
+    const bytes = (p: BuiltPiece) => [p.fields, p.worn, p.albedo.data, p.plain?.data, p.soft?.data].map((v) => (v ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength) : new Uint8Array(0)));
+    const same = (p: BuiltPiece, q: BuiltPiece) => {
+      const other = bytes(q);
+      return bytes(p).every((v, k) => v.length === other[k].length && v.every((n, i) => n === other[k][i]));
+    };
+    sliced.forEach((p, i) => {
+      expect([p.version, p.rings]).toEqual([once[i].version, once[i].rings]);
+      expect(same(p, once[i])).toBe(true);
+    });
   });
 
   it('are not on torn pieces or on foam pads', () => {
