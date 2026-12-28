@@ -138,7 +138,7 @@ describe('GLKit', () => {
     expect(f.calls).not.toContain('LINK_STATUS');
     expect(kit.pendingCount).toBe(1);
     f.finishAll();
-    await vi.advanceTimersByTimeAsync(40);
+    await vi.advanceTimersByTimeAsync(20);
     const prog = await p;
     expect(prog.name).toBe('a');
     expect(kit.isReady('a', 'vsA', 'fsA')).toBe(true);
@@ -192,7 +192,7 @@ describe('GLKit', () => {
     const neu = kit.programAsync('a', 'vsA', 'fsA2');
     await expect(old).rejects.toThrow(/replaced/);
     f.finishAll();
-    await vi.advanceTimersByTimeAsync(40);
+    await vi.advanceTimersByTimeAsync(20);
     expect((await neu).fs).toBe('fsA2');
   });
 
@@ -212,7 +212,7 @@ describe('GLKit', () => {
   it('a compiled program is made ready by the graphics process before the page asks whether it is linked', async () => {
     const f = fakeGl();
     const kit = new GLKit(f.gl);
-    const a = kit.programAsync('a', 'vsA', 'fsA');
+    const both = [kit.programAsync('a', 'vsA', 'fsA'), kit.programAsync('b', 'vsB', 'fsB')];
     f.finishAll();
     await vi.advanceTimersByTimeAsync(17);
     expect(f.calls).toContain('validate');
@@ -222,9 +222,19 @@ describe('GLKit', () => {
     expect(f.calls).not.toContain('LINK_STATUS');
     f.signalFence();
     await vi.advanceTimersByTimeAsync(20);
+    expect((await Promise.all(both)).map((p) => p.name)).toEqual(['a', 'b']);
+    expect(f.calls.filter((c) => c === 'validate')).toHaveLength(2);
+    expect(f.calls.filter((c) => c === 'link')).toHaveLength(2);
+  });
+
+  it('a program that is awaited alone is asked about at once: it would only come later for it', async () => {
+    const f = fakeGl();
+    const kit = new GLKit(f.gl);
+    const a = kit.programAsync('a', 'vsA', 'fsA');
+    f.finishAll();
+    await vi.advanceTimersByTimeAsync(17);
     expect((await a).name).toBe('a');
-    expect(f.calls.filter((c) => c === 'validate')).toHaveLength(1);
-    expect(f.calls.filter((c) => c === 'link')).toHaveLength(1);
+    expect(f.calls).not.toContain('validate');
   });
 
   it('gpuIdle resolves when the fence signals (polled, not blocking)', async () => {
@@ -235,7 +245,7 @@ describe('GLKit', () => {
     await vi.advanceTimersByTimeAsync(100);
     expect(resolved).toBe(false);
     f.signalFence();
-    await vi.advanceTimersByTimeAsync(40);
+    await vi.advanceTimersByTimeAsync(20);
     expect(resolved).toBe(true);
   });
 
@@ -245,10 +255,10 @@ describe('GLKit', () => {
     (f.gl as unknown as { isContextLost: () => boolean }).isContextLost = () => lost;
     const kit = new GLKit(f.gl);
     const a = kit.programAsync('a', 'vsA', 'fsA');
-    await vi.advanceTimersByTimeAsync(40);
+    await vi.advanceTimersByTimeAsync(20);
     expect(kit.pendingCount).toBe(1);
     lost = true;
-    await vi.advanceTimersByTimeAsync(40);
+    await vi.advanceTimersByTimeAsync(20);
     await expect(a).rejects.toThrow(/context lost/);
     expect(kit.pendingCount).toBe(0);
   });

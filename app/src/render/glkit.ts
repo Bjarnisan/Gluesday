@@ -212,7 +212,8 @@ export class GLKit {
       for (const p of [...this.pending.values()]) {
         if (!p.made) continue;
         const compiled = p.readying || gl.getProgramParameter(p.made.program, ext.COMPLETION_STATUS_KHR);
-        if (compiled && p.readying) this.tryFinish(p);
+        // (one that is awaited alone gains nothing by another turn, it came 0.06 s later for it)
+        if (compiled && (p.readying || this.pending.size === 1)) this.tryFinish(p);
         else {
           if (compiled) {
             // whether it is linked is only known once the driver has it ready, up to 45 ms for a large one, and the page would stand
