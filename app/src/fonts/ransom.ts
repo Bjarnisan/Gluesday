@@ -26,7 +26,7 @@ import {
   unionMask,
 } from './common';
 import { face, loadFaces, type FaceKey } from './fontFiles';
-import { asPrinted, pageBlock, pagePicture, textRun } from './scraps';
+import { asPrinted, NEWS_BLACK, newsLook, pageBlock, pagePicture, textRun } from './scraps';
 import { applyMat, mapRings, orientCW, type Mat } from './geom';
 import type { FontImpl } from './layout';
 import { tracePath, ttBox, ttGlyphRings, type TTData } from './printFonts';
@@ -321,7 +321,7 @@ function drawRansom(c: Ctx2D, d: RansomData, col: RansomColors, capPx: number): 
   const gx1 = gl ? d.dx + gl.xMax * sc : cx1;
   const gy0 = gl ? -gl.yMax * sc : cy0;
   const gy1 = gl ? -gl.yMin * sc : cy1;
-  const faint = col.solid ? (luminance(col.bgColor) > 0.45 ? '#222222' : '#ffffff') : luminance(col.bgColor) > 0.45 ? 'rgba(25,22,20,0.78)' : 'rgba(250,248,240,0.8)';
+  const faint = col.solid ? (luminance(col.bgColor) > 0.45 ? NEWS_BLACK : '#ffffff') : luminance(col.bgColor) > 0.45 ? 'rgba(25,22,20,0.78)' : 'rgba(250,248,240,0.8)';
 
   // stray print around the letter (continues past the cut, as on the real page)
   for (const fr of d.fragments) {
@@ -445,7 +445,8 @@ export function makeRansom(): FontImpl {
         const d = g.box.data as RansomData;
         const col = resolveColors(g, env);
         // (silhouette: plain paper of the style / layer, not a magazine page)
-        const look = silhouette ? silhouetteLook(env, pieceLook(env)) : pieceLook(env, { paper: { type: col.paper } });
+        const own = silhouette ? silhouetteLook(env, pieceLook(env)) : pieceLook(env, { paper: { type: col.paper } });
+        const look = !silhouette && env.layer.clipV === 2 ? newsLook(own, g.seed) : own;
         const th = paperThicknessMm(look);
         if (mode === 'none') {
           // cut tightly around the printed letter instead of a chip

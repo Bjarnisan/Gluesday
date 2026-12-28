@@ -3,31 +3,46 @@
  * straight cuts, not quite square to the print, now and then a fifth where one side took two snips or a corner was clipped off.
  * And the other print of that page which came along.
  */
-import type { Vec2 } from '../model/types';
 import { hashSeed, Rng } from '../util/random';
 import { face, type FaceKey } from './fontFiles';
 import { flattenGlyph } from './ttf';
+import type { PieceLook, Vec2 } from '../model/types';
 
 type Ctx2D = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 
+/** Newspaper black as it lies on the sheet: a dark grey (real ones reflect 0.02 to 0.3 of the paper round them), and a grey type. */
+export const NEWS_BLACK = '#45423f', NEWS_GREY = '#6e6b67';
+
+/**
+ * How a newspaper scrap is printed and seen through. Its screen is too fine to see at any distance a card is looked at, so the
+ * ink is drawn smooth (the drawing's own newsprint screen is coarser than a press's and saw-toothed the letters). The other
+ * side comes through about half as much as through a whole page, more on one scrap than on the next. A choice of the user's own
+ * stays.
+ */
+export function newsLook(look: PieceLook, seed: number): PieceLook {
+  const p = look.paper;
+  if (p.type !== 'newspaper') return look;
+  return { ...look, paper: { ...p, printMode: p.printMode === 'auto' ? 'photo' : p.printMode, showThrough: p.showThrough ?? new Rng(hashSeed(seed, 'through')).range(0.04, 0.17) } };
+}
+
 /**
  * A page colour as it is printed: where the paper is as good as bare, nothing is printed at all (no screen of dots over a
- * white margin or over newsprint's own grey). Black is the black plate alone: solid, and no coloured rim from plates out of line.
+ * white margin or over newsprint's own grey). Newspaper black is one dark grey.
  */
 export function asPrinted(c: string, newsprint: boolean): string {
   const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
   // (not quite 0: a photo takes the colour of the plates from the shares of red, green and blue, which mean nothing in none at all)
-  if (v.every((x) => x < 56)) return newsprint ? '#222222' : c;
+  if (v.every((x) => x < 56)) return newsprint ? NEWS_BLACK : c;
   return Math.min(...v) > (newsprint ? 200 : 235) && Math.max(...v) - Math.min(...v) < (newsprint ? 45 : 14) ? '#ffffff' : c;
 }
 
 /** Ink that lies not quite evenly on newsprint: small pale places where the sheet's hollows took less. Within the current clip. */
 export function patchyInk(c: Ctx2D, seed: number, x0: number, y0: number, x1: number, y1: number): void {
   const r = new Rng(hashSeed(seed, 'patchy'));
-  c.fillStyle = 'rgba(255,255,255,0.3)';
-  for (let i = 0; i < 110; i++) {
+  c.fillStyle = 'rgba(255,255,255,0.14)';
+  for (let i = 0; i < 90; i++) {
     c.beginPath();
-    c.ellipse(r.range(x0, x1), r.range(y0, y1), r.range(0.005, 0.022), r.range(0.004, 0.012), r.range(0, 3.14), 0, 6.2832);
+    c.ellipse(r.range(x0, x1), r.range(y0, y1), r.range(0.003, 0.012), r.range(0.002, 0.007), r.range(0, 3.14), 0, 6.2832);
     c.fill();
   }
 }

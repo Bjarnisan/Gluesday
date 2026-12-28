@@ -28,7 +28,7 @@ import { face, loadFaces, type FaceKey } from './fontFiles';
 import { applyMat, mapRings, offsetMask, orientCW, rasterizeRings, translateRings } from './geom';
 import type { FontImpl } from './layout';
 import { drawnShut } from './paperFonts';
-import { asPrinted, headlinePage, PAGE_FACES, patchyInk, snippedScrap } from './scraps';
+import { asPrinted, headlinePage, NEWS_BLACK, NEWS_GREY, newsLook, PAGE_FACES, patchyInk, snippedScrap } from './scraps';
 import { getSkeleton } from './skeleton';
 import { flattenGlyph } from './ttf';
 import { PAPER } from '../model/paperColours';
@@ -185,8 +185,8 @@ function scrapPiece(g: PlacedGlyph, zi: number, env: LetterEnv, look: PieceLook)
   const d = g.box.data as TTData, { chip, dx } = d.scrap!;
   const paper = asPrinted(paperFor(g.color, NEWSPRINT, new Rng(hashSeed(env.layer.seed, 'hl-paper', g.index))), true);
   // (now and then a headline printed in grey, a screen of the black)
-  const black = asPrinted(g.color, true), ink = black === '#222222' && new Rng(hashSeed(g.seed, 'grey')).chance(0.18) ? '#5c5c5c' : black;
-  const p = pieceFromRings(`g${g.index}`, [scrapRing(g)], { kind: 'color', color: paper }, look, { seed: g.cutSeed, marginMm: 0, elevationMm: (zi % 3) * paperThicknessMm(look) * 0.5 });
+  const black = asPrinted(g.color, true), ink = black === NEWS_BLACK && new Rng(hashSeed(g.seed, 'grey')).chance(0.18) ? NEWS_GREY : black;
+  const p = pieceFromRings(`g${g.index}`, [scrapRing(g)], { kind: 'color', color: paper }, newsLook(look, g.seed), { seed: g.cutSeed, marginMm: 0, elevationMm: (zi % 3) * paperThicknessMm(look) * 0.5 });
   if (!p) return null;
   const rings = ttGlyphRings(g.box, 0.25 / Math.max(8, g.capPx)).map((ring) => ring.map(([x, y]) => [x + dx, y] as Vec2));
   const xs = rings.flat().map((q) => q[0]), ys = rings.flat().map((q) => q[1]);
@@ -199,7 +199,7 @@ function scrapPiece(g: PlacedGlyph, zi: number, env: LetterEnv, look: PieceLook)
       c.save();
       c.translate(-p.originX, -p.originY);
       c.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
-      headlinePage(c, g.seed, chip, letter, d.faceKey, luminance(paper) > 0.3 ? '#222222' : '#ffffff', g.capPx);
+      headlinePage(c, g.seed, chip, letter, d.faceKey, luminance(paper) > 0.3 ? NEWS_BLACK : '#ffffff', g.capPx);
       c.fillStyle = ink;
       tracePath(c, rings);
       c.fill('nonzero');
@@ -234,7 +234,7 @@ function makeHeadline(): FontImpl {
       // silhouette print: newsprint printed onto black paper is a black blob with a black rim -
       // the letters are cut close from plain paper of their colour instead
       const sil = silhouettePrint(env);
-      const look = sil ? silhouetteLook(env, pieceLook(env)) : pieceLook(env);
+      const look = sil ? silhouetteLook(env, pieceLook(env)) : env.layer.clipV === 2 ? newsLook(pieceLook(env), env.layer.seed) : pieceLook(env);
       // (scraps are laid down nearly left to right, now and then one over its neighbour)
       const order = scraps(env) ? glyphs.map((g, i) => ({ g, k: i + new Rng(hashSeed(g.seed, 'z')).range(-1.2, 1.2) })).sort((a, b) => a.k - b.k).map((o) => o.g) : glyphs;
       for (const [zi, g] of order.entries()) {
@@ -255,7 +255,7 @@ function makeHeadline(): FontImpl {
               kind: 'printed',
               paperColor: paper,
               draw: (c) => {
-                c.fillStyle = g.color;
+                c.fillStyle = env.layer.clipV === 2 ? asPrinted(g.color, true) : g.color;
                 tracePath(c, local);
                 c.fill('nonzero');
               },
@@ -475,7 +475,7 @@ function makeBurnt(): FontImpl {
         };
         if (tiles) {
           const ring = orientCW(burntTile(g).map((p) => applyMat(g.mat, p)));
-          const p = pieceFromRings(`g${g.index}`, [ring], { kind: 'color', color: paper }, look, { seed: g.cutSeed, marginMm: 0 });
+          const p = pieceFromRings(`g${g.index}`, [ring], { kind: 'color', color: paper }, newsLook(look, g.seed), { seed: g.cutSeed, marginMm: 0 });
           if (!p) continue;
           const local = translateRings(rings, -p.originX, -p.originY);
           p.fill = { kind: 'printed', paperColor: paper, draw: (c) => printInk(c, local) };

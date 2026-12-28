@@ -6463,7 +6463,7 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Where nothing is printed the paper is bare (no screen of dots on white margins or newsprint); black type is solid grey-black without a coloured rim. Magazine scraps often carry a bit of a picture drawn by the program, or the edge of a colour block.
 - Only lettering made from now on (`TextLayer.clipV` 2); lettering saved before draws as it did.
 - Check: `fonts/__tests__/scraps.test.ts` (old lettering by fingerprint, scrap shapes, colours, bare paper); pictures against real clippings.
-- Evidence: `app/src/fonts/scraps.ts`, `ransom.ts`, `printFonts.ts`. Missing: no blind comparison; the sheen and curl of thin glossy paper were not worked on. A redraw of 30 headline letters in Standard takes about 120 ms longer (643 before, 762 now), as the scraps are over twice the paper of the old tight cut.
+- Evidence: `app/src/fonts/scraps.ts`, `ransom.ts`, `printFonts.ts`. Missing: no blind comparison; the sheen and curl of thin glossy paper were not worked on. Newspaper scraps are printed smooth (no screen), with about half a page's show-through, different on each. Redraws are not quicker than before: changing a letter or a colour of 30 headline letters in Standard takes about 0.1 s longer, as the scraps are over twice the paper of the old tight cut; the words are also wider than before.
 
 **TXT-11 · Punch Dots keeps its dots** — *Met* · deduced
 
