@@ -31,7 +31,7 @@ export interface Baked {
   stray: number;
 }
 
-function inRings(rings: Rings, x: number, y: number): boolean {
+export function inRings(rings: Rings, x: number, y: number): boolean {
   let inside = false;
   for (const ring of rings)
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {

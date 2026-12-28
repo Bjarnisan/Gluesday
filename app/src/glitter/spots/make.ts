@@ -5,6 +5,7 @@
  * photo, in ONE step; pressed again it takes their place. The two sliders lay the same record again.
  */
 import { getAssetBlob, registerAsset } from '../../assets/assetStore';
+import { mat3Apply } from '../../render/glkit';
 import { engine, layerMatrix } from '../../engine/Engine';
 import { createGlueLayer } from '../../model/factory';
 import { allLayers } from '../../model/pages';
@@ -15,7 +16,7 @@ import { useToolPrefs } from '../../ui/panels/toolPrefs';
 import { createGlitterLayer, depositMeta, GLITTER_MIME, MAX_GLITTER_INKS } from '../model';
 import { buildSimScene, type BuiltLike } from '../sceneInput';
 import { GLITTER_TEXT } from '../text';
-import { bake, type BakeJob, type Baked } from './bake';
+import { bake, inRings, type BakeJob, type Baked } from './bake';
 import { bakeInWorker, findInWorker, useSpotsWork, type FindSpots } from './find';
 import { dabInks, dabShapes, dabStrokes, placeOf, readSpots, SPOTS_DEFAULT, SPOTS_NAMES, spotsGlueOf, type GlueSpots, type SpotPlace } from './record';
 
@@ -56,7 +57,8 @@ interface Laid {
   bytes: Uint8Array;
 }
 
-/** The two layers of a record as the card is now. Nothing on the card changes. */async function lay(project: Project, rec: GlueSpots, place: SpotPlace, had: { glue?: GlueLayer; glitter?: GlitterLayer }): Promise<Laid> {
+/** The two layers of a record as the card is now. Nothing on the card changes. */
+async function lay(project: Project, rec: GlueSpots, place: SpotPlace, had: { glue?: GlueLayer; glitter?: GlitterLayer }): Promise<Laid> {
   const skill = taskLevel(project, 'gluing');
   const fresh = createGlueLayer(project);
   const glue: GlueLayer = {
@@ -99,8 +101,18 @@ interface Laid {
   const scene = buildSimScene<BuiltLike>({ ...project, layers: others.slice(rec.of === 'card' ? index : index - 1).filter((l) => l.kind !== 'glue') }, { latest: (id) => e.latest(id), matrix: (layer, built) => e.matrix(layer, built) });
   const card = { wMm: mm(project.canvas.widthPx), hMm: mm(project.canvas.heightPx), dpi };
   const dabs = dabShapes(rec, { cx: place.cx, cy: place.cy, k: place.k, scale: place.transform.scale, dpi }, skill, glue.seed);
-  return glitterOf(await e.bake({ rec, place, card, skill, seed, above: scene.pieces.filter((p) => rec.of === 'card' || p.order > 0).map((p) => p.rings), on: rec.of === 'card' ? [] : scene.pieces.filter((p) => p.order === 0).map((p) => p.rings), dabs }));
+  const on = rec.of === 'card' ? [] : scene.pieces.filter((p) => p.order === 0).map((p) => p.rings);
+  // no dot of glue off a photo that has been cut to another shape
+  if (on.length) {
+    const m = e.matrix(glue, null);
+    glue.strokes = glue.strokes.filter((s) => {
+      const [x, y] = mat3Apply(m, s.points[0][0], s.points[0][1]);
+      return on.some((rings) => inRings(rings, mm(x), mm(y)));
+    });
+  }
+  return glitterOf(await e.bake({ rec, place, card, skill, seed, above: scene.pieces.filter((p) => rec.of === 'card' || p.order > 0).map((p) => p.rings), on, dabs }));
 }
+
 /** The made pairs of one photo (or of the card). */
 function pairsOf(project: Pick<Project, 'layers'>, of: string): { glue: ID[]; glitter: GlitterLayer[] } {
   const glue = project.layers.filter((l): l is GlueLayer => l.kind === 'glue' && l.spots?.of === of).map((l) => l.id);
@@ -190,6 +202,14 @@ export async function glitterBrightSpots(of: ID | 'card'): Promise<SpotsResult> 
 
 const wanted = new Map<ID, Redo>();
 let running: Promise<void> | null = null;
+
+/** `skill`: the hand changed; `cut`: the photo is another shape now. Both lay it again without a step of their own. */
+interface Redo {
+  many?: number;
+  much?: number;
+  skill?: true;
+  cut?: true;
+}
 
 /** `skill`: the hand changed; `cut`: the photo is another shape now. Both lay it again without a step of their own. */
 interface Redo {
