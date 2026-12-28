@@ -3,6 +3,7 @@
  * drag of that glue then changes the picture only there (render/influence.ts). Pure; worked out once per deposit, whose bytes never
  * change once it is stored (a move puts a map in the layer: glitter/follow.ts).
  */
+import { STAT_BELOW_PX } from '../render/look';
 import type { Deposit } from './format';
 
 /** x0, y0, x1, y1 in card mm. */
@@ -81,6 +82,21 @@ function work(dep: Deposit): MmBox[] {
     list = [...list.filter((_, n) => n !== at[0] && n !== at[1]), one];
   }
   return list;
+}
+
+/** So near (target px) to the line between two pixels the last bit of a place says on which side it is, and with room to spare. */
+const ON_THE_LINE_PX = 2e-3;
+/**
+ * Flakes smaller than a pixel: one number per pixel says how it glints, and which number that is comes from rounding the pixel's place on
+ * the glitter down (glitter/render/shaders.ts, the statistical path). Where the pixels lie on the lines between two numbers (a pour moved by
+ * half a pixel, or turned: then some always do) the last bit decides, and that is another one in a small frame. `m`: the move of its glue in
+ * canvas px, `pic`: target px per canvas px and the canvas px of the picture's corner.
+ */
+export function glintsUnsure(dep: Pick<Deposit, 'lattices'>, m: readonly number[] | undefined, pxPerMm: number, pic: { k: number; x: number; y: number }): boolean {
+  const [a, b, c, d, e, f] = m ?? [1, 0, 0, 1, 0, 0], size = Math.sqrt(Math.abs(a * d - b * c));
+  if (!dep.lattices.some((l) => l.pitchMm * pxPerMm * pic.k * size < STAT_BELOW_PX + 0.01)) return false;
+  if (Math.max(Math.abs(b), Math.abs(c), Math.abs(Math.abs(a) - size), Math.abs(Math.abs(d) - size)) > 1e-6 * size) return true;
+  return [(pic.x - e) * pic.k + 0.5, (pic.y - f) * pic.k + 0.5].some((v) => Math.abs(v - Math.round(v)) < ON_THE_LINE_PX);
 }
 
 const kept = new WeakMap<Deposit, MmBox[]>();

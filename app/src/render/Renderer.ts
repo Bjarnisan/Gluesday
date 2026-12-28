@@ -63,7 +63,7 @@ import { ENV_BAKE_FS, ENV_FILTER_FS } from './shaders/environment';
 import { EnvironmentMaps, cardFloor, lampsFromRig } from './environment';
 import { captureSceneKey, finishSceneKey, legacyLook, resolveCapture } from '../model/capture';
 import { glitterEpoch } from '../glitter/deposit/cache';
-import { placesOf } from '../glitter/deposit/live';
+import { placesOf, unsureOf } from '../glitter/deposit/live';
 import { hotSimGeneration, hotState, type HotState } from '../glue/hotSim/cache';
 import { CraftPass } from '../craftbox/craftPass';
 import { craftTopMm } from '../craftbox/model';
@@ -108,6 +108,7 @@ import { cardColour, sheetColour, sheetNature, type SheetNature } from '../sheet
 import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from './sheetDraw';
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
 import { TentShelf } from '../glue/tentShelf';
+import { inPicture, pictureOf, type InPicture } from './inPicture';
 import { changedBoxes, drawnAnew, grow, holds, join, layerBoxes, groundCarries, layerSlants, meets, moveOrder, patchRects, shifted, solidBoxes, unsteadyBoxes, type Box, type Held, type Setting, type Slant } from './influence';
 import { AT_REST_MAX_BYTES, cutBelow, keepsUnder, sameBelow, UNDER_LINGER_MS, UNDER_MAX_BYTES, UNDER_SMALL_BYTES, type Drawn, type Under } from './under';
 import { CORNER_KEEP_FS, CornerKeep, type Box4, type OwnLineTex } from './cornerKeep';
@@ -309,6 +310,7 @@ export interface Region {
 
 /** Canvas px to clip space for what a region shows. */
 const viewOf = (r: Region): Mat3 => mat3Mul(mat3Mul(mat3Translate(-1, -1), mat3Scale(2 / (r.cx1 - r.cx0), 2 / (r.cy1 - r.cy0))), mat3Translate(-r.cx0, -r.cy0));
+const pictureIn = ({ of }: Region): InPicture | undefined => of && { view: viewOf(of.reg), w: of.reg.w, h: of.reg.h, x: of.x, y: of.y };
 
 /** 'cutting-mat': a picture of the mat on screen (deskSheet.ts), not a pattern. */
 const SURFACE_ID: Record<string, number> = { none: 0, wood: 1, 'cutting-mat': 2, linen: 3, 'kraft-desk': 4, felt: 5, 'dark-wood': 6, 'grey-paper': 7 };
@@ -1123,8 +1125,9 @@ export class Renderer {
     // (what presses on a scanner's glass is as high as the highest paper)
     if (renderedCapture(p).mode === 'scanner') base.push(sceneMaxH(input, 0));
     const set: Setting = { pxPerMm, cardThickMm, shadowSoftness: input.style.shadowSoftness, shadow: this.sceneLight(input, cardThickMm).light.rig!.shadow, liftMm: (q) => 1.01 * LIFT_MM * this.maxLiftOf(q), skill: effectiveDefault(p, 'skill'), flakes: placesOf };
-    const boxes = layerBoxes(input.layers, set);
-    return { base, peels: p.peels, layers: input.layers, boxes, solids: solidBoxes(input.layers, boxes, pxPerMm), slants: layerSlants(input.layers, set), carries: groundCarries(input.layers, boxes, set), hot: this.hotNow(input), at: { ...reg } };
+    const boxes = layerBoxes(input.layers, set), pic = { k: reg.w / (reg.cx1 - reg.cx0), x: reg.cx0, y: reg.cy0 };
+    const unsure = new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' && unsureOf(l, pxPerMm, pic) ? [l.id] : [])));
+    return { base, peels: p.peels, layers: input.layers, boxes, solids: solidBoxes(input.layers, boxes, pxPerMm), slants: layerSlants(input.layers, set), carries: groundCarries(input.layers, boxes, set), unsure, hot: this.hotNow(input), at: { ...reg } };
   }
   private hotNow(input: RenderInput): HotState {
     return hotState(input.layers.filter((rl) => rl.layer.kind === 'glue' && rl.layer.glue === 'hot-glue').map((rl) => rl.layer.id));
@@ -3039,6 +3042,7 @@ export class Renderer {
       kit,
       target: f.acc,
       view,
+      of: pictureIn(reg),
       scale,
       pxPerMm,
       light,
@@ -3164,10 +3168,9 @@ export class Renderer {
         const free = sticksOut(project, layer), back = free ? null : this.holdCorner(null);
         if (!free) this.cardScissor();
         if (creases) this.copyHeight(f, null);
-        const { of } = reg;
         (this.craftPass ??= new CraftPass(kit)).draw(rl, {
           view,
-          ...(of ? { of: { view: viewOf(of.reg), x: of.x, y: of.y, w: of.reg.w, h: of.reg.h } } : {}),
+          of: ctx.of,
           pxPerMm,
           rigShadow: rig.shadow,
           strength: clamp(style.shadowStrength, 0, 2),
@@ -3479,8 +3482,9 @@ export class Renderer {
    * frame and an export tile and moved the bilinear filter's 8-bit weights: the Edge fibres view-vs-export gap, 19 Dec).
    */
   protected setFragMap(p: Program, m: Mat3, reg: Region): void {
-    const g = fragMap(m, reg);
-    p.mat3('u_fragToTex', g.toTex).f('u_tileOrg', ...g.org).f('u_fragScale', ...g.scale);
+    // (a small frame counts in the large picture's own map: one of its own is another by the last bit)
+    const { reg: all, x, y } = reg.of ?? { reg, x: 0, y: 0 }, g = fragMap(m, all);
+    p.mat3('u_fragToTex', g.toTex).f('u_tileOrg', g.org[0] + x, g.org[1] + y).f('u_fragScale', ...g.scale);
   }
 
   protected setEdgeFibres(p: Program, q: EdgeFibreParams, seed: number): void {
@@ -3636,7 +3640,7 @@ export class Renderer {
         .use()
         .tex('u_cov', tex.cov)
         .tex('u_height', f.hread.textures[0])
-        .mat3('u_view', ctx.view)
+        .mat3('u_view', pictureOf(ctx).view)
         .mat3('u_piece', m)
         .f('u_quadMin', qx0, qy0)
         .f('u_quadMax', qx1, qy1)
@@ -3670,7 +3674,7 @@ export class Renderer {
       const thru = so.T >= TRANSMIT_MIN_T || !!look.paper.clearFilm;
       shadowProg.f('u_thru', thru ? 1 : 0);
       this.setShadowSlot(shadowProg, rig, 0);
-      kit.drawQuad();
+      inPicture(gl, ctx, () => kit.drawQuad());
       // store what is left of this lamp under the piece's shadow, so that the next piece's shadow of the SAME lamp only takes what
       // is still there (shaders/shadow.ts): down to its own full shadow for ordinary paper and card, multiplied for a sheet that lets light through (thru)
       const storeLit = (k: number, q: [number, number, number, number]) => {
@@ -3681,7 +3685,7 @@ export class Renderer {
         gl.colorMask(false, k === 0, k === 1, false);
         gl.disable(gl.BLEND);
         shadowProg.f('u_slot', k, 1).f('u_edgeK', 0).f('u_tintOn', 0);
-        kit.drawQuad();
+        inPicture(gl, ctx, () => kit.drawQuad());
         gl.colorMask(true, true, true, true);
         this.copyHeight(f, b);
         restore();
@@ -3694,7 +3698,7 @@ export class Renderer {
         const qk = quad(k);
         shadowProg.f('u_edgeK', 0).f('u_tintOn', 0).f('u_quadMin', qk[0], qk[1]).f('u_quadMax', qk[2], qk[3]);
         this.setShadowSlot(shadowProg, rig, k);
-        kit.drawQuad();
+        inPicture(gl, ctx, () => kit.drawQuad());
         storeLit(k, qk);
       }
     }
@@ -3829,7 +3833,7 @@ export class Renderer {
     if (look.paper.clearFilm) gl.colorMask(true, false, false, true);
     setTear(setCorner(this.prog('render-height').use(), this.corner, pxPerMm), kit, this.tear, ctx.scale, dummy)
       .tex('u_fields', tex.fields)
-      .mat3('u_view', ctx.view)
+      .mat3('u_view', pictureOf(ctx).view)
       .mat3('u_piece', m)
       .f('u_texSize', piece.width, piece.height)
       .f('u_quadMin', Math.max(0, bx0 - 2), Math.max(0, by0 - 2))
@@ -3841,7 +3845,7 @@ export class Renderer {
       .f('u_liftMm', LIFT_MM * (0.7 + 0.3 * (1 - paper.stiffness)))
       .f('u_thick', thick)
       .f('u_clip', this.clip[0], this.clip[1], trim, this.clip[3]);
-    kit.drawQuad();
+    inPicture(gl, ctx, () => kit.drawQuad());
     gl.colorMask(true, true, true, true);
 
     // 4. height copy for the next shadows

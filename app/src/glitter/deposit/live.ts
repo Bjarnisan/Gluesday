@@ -8,7 +8,7 @@
  */
 import { bumpGlitterEpoch, depositCache } from './cache';
 import type { Deposit } from './format';
-import { flakePlaces, type MmBox } from './places';
+import { flakePlaces, glintsUnsure, type MmBox } from './places';
 
 export interface LiveDeposit {
   deposit: Deposit;
@@ -46,6 +46,12 @@ export function liveDepositsChanged(layerIds: readonly string[]): void {
 
 export function hasLiveDeposits(): boolean {
   return live.size > 0;
+}
+
+/** Is it down to the last bit how the flakes of a layer glint in this picture (places.ts glintsUnsure)? */
+export function unsureOf(l: { depositId?: string | null; follow?: { m: readonly number[] } }, pxPerMm: number, pic: { k: number; x: number; y: number }): boolean {
+  const dep = l.depositId ? depositCache.get(l.depositId) : undefined;
+  return !!dep && glintsUnsure(dep, l.follow?.m, pxPerMm, pic);
 }
 
 /** Where the flakes of a layer lie, card mm, before the move of its glue (glitter/follow.ts); null: not known (still being read, or in the air). */

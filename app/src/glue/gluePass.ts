@@ -9,6 +9,7 @@
  */
 import { handSkill } from '../model/tasks';
 import type { GluePassApi, PassContext, PieceGpu, RenderLayer } from '../render/contracts';
+import { inPicture, pictureOf } from '../render/inPicture';
 import { type GLKit, type Mat3, type Program, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate } from '../render/glkit';
 import type { BuiltPiece } from '../build/types';
 import type { GlitterLayer, GlueLayer, GlueTypeId, TapeLayer } from '../model/types';
@@ -577,7 +578,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     if (!box) return;
     grab(ctx, box);
     const m2 = lin(m);
-    const t2t = mul2(viewToTarget(ctx), m2);
+    const seen = pictureOf(ctx), t2t = mul2(viewToTarget(seen), m2);
     const k = Math.sqrt(Math.abs(det2(m2))) || 1; // canvas px per texel
     const glit = glitterColorFor(o.glitSeed ?? o.seed);
     const gc = hexToRgb(glit.c);
@@ -588,7 +589,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
       ? timed(`program glue-surface-${tid}-over`, () => kit.program(...(overProgram(tid).slice(0, 3) as [string, string, string])))
       : timed(`program glue-surface-${tid}`, () => kit.program(`glue-surface-${tid}`, GLUE_VS, glueFS(tid)));
     p.use()
-      .mat3('u_view', ctx.view)
+      .mat3('u_view', seen.view)
       .mat3('u_mat', m)
       .f('u_size', w, h)
       .tex('u_map', tex)
@@ -615,7 +616,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     setMat2(p, 'u_rot', normRot(m2));
     setMat2(p, 'u_t2t', t2t);
     setLight(p, ctx);
-    kit.drawQuad();
+    inPicture(gl, ctx, () => kit.drawQuad());
   }
 
   /**
@@ -642,7 +643,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     const box = targetBox(ctx, corners, 2);
     if (!box) return;
     const m2 = lin(m);
-    const m2t = mul2(viewToTarget(ctx), m2);
+    const seen = pictureOf(ctx), m2t = mul2(viewToTarget(seen), m2);
     const tpmm = Math.sqrt(Math.abs(det2(m2t)));
     // the tape shader reads heights up to ~1.3 mm around each fragment
     const hp = Math.ceil(1.6 * tpmm) + 2;
@@ -663,7 +664,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     const dbg = ctx.noTapeShadow ? 5 : ((globalThis as { __glueTapeDebug?: number }).__glueTapeDebug ?? 0) | 0;
     const p = timed(`program glue-tape-${kid}`, () => kit.program(`glue-tape-${kid}${dbg ? `-d${dbg}` : ''}`, TAPE_VS, tapeFS(kid, dbg)));
     p.use()
-      .mat3('u_view', ctx.view)
+      .mat3('u_view', seen.view)
       .mat3('u_mat', m)
       .f('u_quad', x0, y0, x1, y1)
       .tex('u_backdrop', scratch!.tex)
@@ -711,7 +712,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     setMat2(p, 'u_rot', normRot(m2));
     setMat2(p, 'u_m2t', m2t);
     setLight(p, ctx);
-    kit.drawQuad();
+    inPicture(gl, ctx, () => kit.drawQuad());
   }
 
   /**
@@ -727,10 +728,10 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     const hw = top.widthMm / 2, hl = top.lengthMm / 2;
     const corners: [number, number][] = [mat3Apply(m, -hl, -hw), mat3Apply(m, hl, -hw), mat3Apply(m, -hl, hw), mat3Apply(m, hl, hw)];
     if (!targetBox(ctx, corners, 2)) return;
-    const tpmm = Math.sqrt(Math.abs(det2(mul2(viewToTarget(ctx), lin(m)))));
+    const seen = pictureOf(ctx), tpmm = Math.sqrt(Math.abs(det2(mul2(viewToTarget(seen), lin(m)))));
     const u = seamInTopFrame(top, under);
     kit.program('glue-seam', TAPE_VS, SEAM_FS).use()
-      .mat3('u_view', ctx.view)
+      .mat3('u_view', seen.view)
       .mat3('u_mat', m)
       .f('u_quad', -hl, -hw, hl, hw)
       .f('u_under', u.dx, u.dy, u.cos, u.sin)
@@ -738,7 +739,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
       .f('u_topHalf', hl, hw)
       .f('u_dark', ov.darken * Math.max(0, Math.min(1, opacity)))
       .f('u_tpmm', tpmm);
-    kit.drawQuad();
+    inPicture(gl, ctx, () => kit.drawQuad());
   }
 
   function profileFor(spec: TapeSpec): { tex: WebGLTexture; halfH: number } {
@@ -1320,7 +1321,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
         const p = kit.program('glue-dome', GLUE_VS, DOME_FS);
         for (const d of list) {
           p.use()
-            .mat3('u_view', ctx.view)
+            .mat3('u_view', pictureOf(ctx).view)
             .mat3('u_mat', d.m)
             .f('u_size', d.w, d.h)
             .tex('u_map', d.tex)
@@ -1328,7 +1329,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
             .f('u_opacity', d.opacity);
           setMat2(p, 'u_rot', normRot(lin(d.m)));
           setLight(p, ctx);
-          kit.drawQuad();
+          inPicture(gl, ctx, () => kit.drawQuad());
         }
       } finally {
         leave(ctx);

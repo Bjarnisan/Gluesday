@@ -158,6 +158,12 @@ describe('unsteadyBoxes', () => {
     expect(unsteadyBoxes(held('masking', 'washi'))).toEqual([]);
     expect(unsteadyBoxes(held('clear', 'clear', [[0, 100], [100, 100], [100, 120], [0, 120]]))).toEqual([]);
   });
+  it('is where glitter lies whose glints hang on the last bit of a place', () => {
+    const g = (id: string) => ({ layer: { id, kind: 'glitter' } }) as unknown as RenderLayer;
+    const h: Held = { base: [], peels: undefined, layers: [g('a'), g('b')], boxes: [[0, 0, 50, 50], [100, 0, 150, 50]], solids: [] };
+    expect(unsteadyBoxes(h)).toEqual([]);
+    expect(unsteadyBoxes({ ...h, unsure: new Set(['b']) })).toEqual([[100, 0, 150, 50]]);
+  });
   it('is where tape touches hot glue, and nowhere else', () => {
     const l = (kind: string, glue?: string) => ({ layer: { id: kind + glue, kind, glue } }) as unknown as RenderLayer;
     const strip: Slant = [[0, 380], [380, 0], [400, 20], [20, 400]];

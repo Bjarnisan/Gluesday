@@ -256,6 +256,8 @@ export interface Held {
   slants?: (Slant[] | undefined)[];
   /** Craft things that follow the ground: how far from where that changes they can look different (groundCarries). Without it all of a thing may. */
   carries?: (number | undefined)[];
+  /** Layers of glitter whose glints hang on the last bit of a place in this picture (glitter/deposit/places.ts glintsUnsure). */
+  unsure?: ReadonlySet<string>;
   /** How far the shapes of its hot glue had come. */
   hot?: HotState;
   /** Layers in the picture that had to do without something still on its way. Until it has come they look the same if they are drawn again. */
@@ -372,7 +374,7 @@ export interface Patch {
 }
 
 /**
- * Where tape lies on hot glue, and where clear tape and another strip cross (canvas px). Gloss on what is not flat turns the last digit of
+ * Where tape lies on hot glue, where clear tape and another strip cross, and glitter that is `unsure` (canvas px). Gloss on what is not flat turns the last digit of
  * a place on the strip into several steps of a highlight, and that digit hangs on where the corner of the frame is: two whole drawings with
  * their corners 64 px apart differ there too. A part is another corner, so this is drawn with the whole card.
  */
@@ -381,8 +383,9 @@ export function unsteadyBoxes(h: Held): Box[] {
   const under = (q: Box, i: number) => meets(q, h.boxes[i]) && (!h.slants?.[i] || touches(q, h.slants[i]!));
   const clear = (rl: RenderLayer) => rl.layer.kind === 'tape' && rl.layer.tape === 'clear';
   return h.layers.flatMap((rl, i) => {
-    if (rl.layer.kind !== 'tape') return [];
     const b = h.boxes[i], row = h.slants?.[i]?.flatMap(rowAlong) ?? [b];
+    if (h.unsure?.has(rl.layer.id)) return row;
+    if (rl.layer.kind !== 'tape') return [];
     return [
       ...hot.filter((q) => under(q, i)).map((q) => common(q, b)),
       ...h.layers.slice(0, i).flatMap((o, j) => (o.layer.kind === 'tape' && (clear(rl) || clear(o)) ? row.filter((q) => under(q, j)).map((q) => common(q, h.boxes[j])) : [])),
