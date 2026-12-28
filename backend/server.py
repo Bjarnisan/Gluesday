@@ -26,6 +26,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+# Before anything else: a helper without a window is slowed by Windows to save power, about 5 times on a Snapdragon (fullspeed.py)
+import fullspeed  # noqa: E402
+
+_FULL_SPEED = fullspeed.full_speed()
+
 # The server never goes online by itself: what it needs was fetched by download_models.py. This also stops the
 # libraries' own look-ups (a newer version, a converted file). Set before any of them is imported.
 if os.environ.get("CCC_ALLOW_DOWNLOAD", "0") != "1":
@@ -62,6 +67,8 @@ logging.getLogger().addHandler(_fh)
 for noisy in ("httpx", "httpcore", "urllib3", "huggingface_hub", "diffusers", "transformers", "accelerate"):
     logging.getLogger(noisy).setLevel(logging.WARNING)
 log = logging.getLogger("ccc.server")
+if _FULL_SPEED:
+    log.info("processor: %s", _FULL_SPEED)
 
 # Before torch & co: a native crash (torch/CUDA segfault, access violation) then leaves a Python traceback of
 # every thread in logs/crash.log, and uncaught exceptions are logged as CRITICAL.
@@ -454,6 +461,9 @@ def segment_parts(req: PartsReq):
             raise HTTPException(404, "unknown image_id (evicted from cache?) - POST /api/segment/prepare again")
         for p in res["parts"]:
             p["mask"] = imageutil.png_b64(p["mask"])
+        near = res.pop("depth", None)  # (absent: this computer has no model for it)
+        if near is not None:
+            res["depth"] = imageutil.png_b64(near)
         return res
     except Exception as ex:  # noqa: BLE001
         _fail(ex)

@@ -2,14 +2,56 @@
 import { useEffect, useRef, useState } from 'react';
 import { peelProgress, type PeelProgress } from '../ai/client';
 
-/** A step that goes from one share to the next in about so many seconds. Nobody tells how far within it: it goes by the clock, ever slower. */
+/** A step that goes from one share to the next in about so many seconds. Nobody tells how far within it: it goes by the clock, evenly
+ *  while it takes as long as it should, and slower and slower after that. */
 export interface Step {
   from: number;
   to: number;
   seconds: number;
   text: string;
 }
-export const within = (s: Step, seconds: number): number => s.from + (s.to - s.from) * (1 - Math.exp(-seconds / s.seconds));
+export function within(s: Step, seconds: number): number {
+  const u = seconds / s.seconds;
+  return s.from + (s.to - s.from) * (u <= 1 ? 0.85 * u : 1 - 0.15 * Math.exp(1 - u));
+}
+
+const TIMES_KEY = 'gluesday:step-times';
+/**
+ * How long each step takes on this computer: what it took before, or what it takes on the computer the times were written down on.
+ * A computer that needs four times as long for the step `pace` gets four times as long for the steps after it, too (the owner's
+ * Snapdragon: the bar stood at 95 % for most of the time). `usual`: the times to begin with, where they differ by computer. `next` starts a step and ends the one before; `done` ends the last.
+ */
+export function stepClock<K extends string>(steps: Record<K, Step>, pace: NoInfer<K>, now: () => number = () => performance.now() / 1000, usual: (key: NoInfer<K>) => number = (k) => steps[k].seconds) {
+  let times: Partial<Record<K, number>> = {};
+  try {
+    const kept = JSON.parse(localStorage.getItem(TIMES_KEY) ?? '{}') as Record<string, unknown> | null;
+    for (const k in steps) {
+      const v = kept?.[k];
+      if (typeof v === 'number' && v > 0.05 && v < 3600) times[k] = v;
+    }
+  } catch { times = {}; }
+  let at: { key: K; began: number; seconds: number } | null = null, slower = 1;
+  const end = (): void => {
+    if (!at) return;
+    const took = now() - at.began;
+    if (at.key === pace) slower = Math.min(8, Math.max(1, took / at.seconds));
+    // (halfway to the new time: the first card after a start also waits for the models to be read)
+    times[at.key] = times[at.key] ? (times[at.key]! + took) / 2 : took;
+    at = null;
+  };
+  return {
+    next(key: K): Step {
+      end();
+      const seconds = (times[key] ?? usual(key)) * slower;
+      at = { key, began: now(), seconds };
+      return { ...steps[key], seconds };
+    },
+    done(): void {
+      end();
+      try { localStorage.setItem(TIMES_KEY, JSON.stringify(times)); } catch { /* it starts from the usual times again */ }
+    },
+  };
+}
 
 /** Where the taking apart ends on the bar: the rest is putting the card together. */
 export const APART = 0.85;

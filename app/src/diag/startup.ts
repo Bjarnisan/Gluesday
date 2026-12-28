@@ -2,7 +2,8 @@
  * The startup recovery flow (crash-safe autosave brief, sections C and D):
  *
  *   previous session closed normally (or diagnostics not installed: the test bench)
- *       → today's corner note "Unsaved work found!" (restoreAutosaveIfAny), if there is unsaved work
+ *       → today's corner note "Unsaved work found!" (restoreAutosaveIfAny), if there is unsaved work;
+ *         else "Open your last card?" (project/lastCardQuestion.ts), if there is one
  *   previous session crashed
  *       → step 1, the crash note, about the crashed window's OWN card (diag/crashCard.ts): restore
  *         the card / the earlier copy / start fresh (keeps the autosave) / throw it away (confirmed)
@@ -12,7 +13,8 @@
  *         the corner note, never named as "the card you were working on"
  *   the AI helper crashed last time (/api/health previous_crash, once per crash)
  *       → "The AI helper stopped unexpectedly last time." [View its log] [Not now], after the
- *         corner note is up (DiagHost shows it once that note is answered: one note at a time)
+ *         corner note is up (DiagHost shows it once that note is answered: one note at a time);
+ *         a line in "Open your last card?" when that is asked
  *
  * Called once by installProjectLifecycle(). Resolves true when a card was restored.
  */
@@ -22,6 +24,7 @@ import { crashNoteCards, noteLead, noteSessionCard } from './crashCard';
 import { SAVED_CARD_PEEK_TIMEOUT_MS } from '../project/history/format';
 import { claimRestoreOffer, confirmReplaceForRestore, discardRecovery, getRecoveryDetails, getRecoveryHistory, getRecoveryInfo, offerRestoreNote, restoreAutosaveIfAny, restoreRecoveryNow } from '../project/autosave';
 import { fetchSavedCardBytes, loadProjectFromBackend, peekCardHistory, pickAndOpenProjectFile } from '../project/io';
+import { askAboutLastCard, noLastCard, sayInQuestion } from '../project/lastCardQuestion';
 import { armOpenGuard } from '../project/history/openGuard';
 import { crashSubject } from '../project/history/plan';
 import type { CrashContext, CrashSubject, RecoverySummary } from '../project/history/format';
@@ -50,9 +53,11 @@ async function run(): Promise<boolean> {
     // the corner note goes up first; the AI helper's note waits for it (DiagHost)
     void getRecoveryInfo()
       .catch(() => null)
+      .then((unsaved) => (unsaved ? noLastCard() : askAboutLastCard()))
       .then(() => offerBackendCrash());
     return restored;
   }
+  noLastCard();
   // the crash note owns the restore offer: no corner note as well
   let done!: (v: boolean) => void;
   claimRestoreOffer(new Promise<boolean>((r) => (done = r)));
@@ -236,7 +241,14 @@ async function offerBackendCrash(): Promise<void> {
   if (!b) return;
   const at = typeof b.at === 'number' ? formatTs(b.at).slice(0, 19) : String(b.at);
   log.warn('ai', `The AI helper stopped unexpectedly last time (${at}${b.pid ? `, pid ${b.pid}` : ''})`);
-  const which = await askViewLog({ appCrash: false, backendCrash: b });
-  ackBackendCrash(b);
-  if (which === 'server') openLogViewer({ which: 'server' });
+  const note = async (): Promise<void> => {
+    const which = await askViewLog({ appCrash: false, backendCrash: b });
+    ackBackendCrash(b);
+    if (which === 'server') openLogViewer({ which: 'server' });
+  };
+  const view = (): void => {
+    ackBackendCrash(b);
+    openLogViewer({ which: 'server' });
+  };
+  if (!sayInQuestion({ view, done: (seen) => (seen ? ackBackendCrash(b) : void note()) })) await note();
 }

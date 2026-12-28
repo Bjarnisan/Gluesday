@@ -3148,9 +3148,9 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 
 **PAP-074 · A print on glossy photo paper reads as one in a photo** — *Partly met* (not yet judged) · user (task, 26 Dec)
 
-- In a photo the clear coat shows one soft-edged patch of window or lamp on part of the print, which follows the sheet's curl and moves with the camera, gone from straight above; outside it the print's blacks stay deep. The sheet takes no creases or dents of its own (unless Wrinkles is turned up). At Daycare and Kindergarten a finger mark now and then, seen in the shine only.
+- In a photo the clear coat shows one soft-edged patch of window or lamp on part of the print, which follows the sheet's curl and moves with the camera, gone from straight above (a drawn patch: it stands where the camera mirrors, not where the photo's window or lamp stand); outside it the print's blacks stay deep. The sheet takes no creases or dents of its own (unless Wrinkles is turned up). At Daycare and Kindergarten a finger mark now and then, seen in the shine only.
 - Check: the card with the cat on glossy, matte and printer paper side by side, photographed From above, On the table and Close up, by day and by lamp.
-- Evidence: `raytrace/matter/gleam.ts` printGleam, `raytrace/surface.ts` printBend, `raytrace/materials.ts` printCoat; test `build/__tests__/printBorder.test.ts`. Photos only: saved pictures, Ray traced, Standard and 3D paper show no new shine. Weak at normal picture size on the table, more so by lamp; clear in a near picture. The finger mark not seen in a picture yet. Real prints looked at: three photos, by eye.
+- Evidence: `raytrace/matter/gleam.ts` printGleam, `raytrace/surface.ts` printBend, `raytrace/materials.ts` printCoat; test `build/__tests__/printBorder.test.ts`. Photos only: saved pictures, Ray traced, Standard and 3D paper show no new shine. At normal picture size on the table it reads on a dark picture and hardly on a light one. Checked 27 Dec: at the table angle the photo's window would need a print tilted 17 to 46 degrees to show in it, the night lamp 18 to 35, so by true geometry it falls beside the print; the tracer's brightness cap per sample does not touch it. The finger mark not seen in a picture yet. Real prints looked at: three photos, by eye.
 
 **PAP-075 · White border on a print** — *Met* (not yet judged) · user (task, 26 Dec)
 
@@ -10859,6 +10859,17 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: in the built app, ask for 3D paper right after the start and look at the canvas.
 - Evidence: 27 Dec, headless Edge: the tag "3D paper is coming…" over the finished card, no notice (`ui/viewport/EngineStatus.tsx`).
 
+**NFR-179 · 3D paper does not take more texture memory than a shared-memory computer has to spare** - *Partly met* - deduced
+
+- At most 512 MB of textures and render targets at any moment and under 300 MB at rest, with the same picture and zoom steps no slower.
+- Source: the coordinator's job of 27 Dec (the ARM computer shares its memory with everything else).
+- Check: in the built app, count the bytes of every texture and renderbuffer at fit, 100 %, 300 % and 800 %, still, while zooming, after a pan and tilted, on the demo card and a crowded card; compare the pictures with the build before.
+- Evidence: 27 Dec, headless Edge, ANGLE D3D11, 1440 x 900, before and after. Demo card: fit 350 to 343 MB, 100 % 610 to 553 at rest, 300 % 1511 to 1104 at the peak and 1114 to 762 at rest, while zooming 1763 to 1214, tilted 745 to 556. Crowded card (35 layers): 300 % 3156 to 2019 at the peak and 2632 to 1691 at rest, while zooming 3269 to 2322. The pictures differ by at most 1 level on a few pixels.
+- Zoom steps, three alternating pairs on the crowded card, before to after: to 300 % 31 to 38 s, now 2.7 to 6.2 s (the camera's glare is worked out from a small picture of the whole card, which painted every film coarse and then sharp again, before and after this change; films sharper than it needs now stay). The step to 800 % right after it takes 3.6 to 6.2 s (before 0.6 to 0.7 s): the pieces still being made after the zoom now arrive in it; the two steps together take a third of the time. With 45 s of rest before it: 2.7 s before, 0.7 s after (one pair).
+- Films in the window only (28 Dec): a large film is painted coarse as a whole (6 dots per mm) and sharp only where the window shows it, a few per picture, middle first. Crowded card: 300 % 2019 to 1425 MB at the peak, 800 % 1945 to 1396, while zooming 2368 to 1612. Demo card: 300 % 1091 to 739, 800 % 997 to 815. Pictures at rest within 1 level of the build before. While a pan waits for paint the newly shown part is coarse and goes over into the sharp part with no line (up to 21 levels softer at glue beads in six pans looked at; no tape at such an edge in those views).
+- Never holds the page over 0.3 s: the first picture after a zoom comes in 0.06 to 0.29 s. After a card is opened the slow shapes of hot glue arrive for about half a minute; the card is now built again in steps for them, and passes are fewer when the graphics card is busy, but a single stretch of up to 0.49 s was still measured while they arrive (0.52 before): the glue shapes' own work and one part of the builder do not break into steps.
+- Missing: the peak is over 1 GB on the crowded card when zoomed (1.4 to 1.7 GB), and nowhere near 512 MB: the sums, frames, shadow map, the pieces' textures and the standard renderer's take the rest. Not measured on the ARM computer.
+
 **NFR-097 · Capture shaders use explicit LOD** — *Met* · deduced
 
 - Capture-stage shaders sample textures only with textureLod or texelFetch.
@@ -12210,7 +12221,8 @@ Carried by: UI-124.
 - The pieces are glued from the farthest to the nearest.
 - Source: owner, 26 Dec: "I give you a photo, then you use segmentation to select differnent parts of the card that are cut out and placed back on the photo."; "it would be one slider for number of cutouts and another for quality/skill"; "make sure that pieses are added in the correct order".
 - Test: `parts/__tests__/parts.test.ts`, `backend/tests/parts_test.py`, `tests/ui/autocard.mjs` (real AI, real clicks).
-- Weak: which piece is nearer is worked out from the outlines; no depth model yet. Partly met until the owner has judged it.
+- Since 27 Dec a small depth model says which piece is nearer (docs/AUTO_CARD.md, "Which piece lies on top"); without it the outlines do. The owner said yes to its download, "here and on my other computers".
+- Each cut-out has a white paper border (0.75 mm to start with, 0 to 4) and lies a little beside its place in the photo (up to 1.5 mm, 0 to 5), as the owner asked on 27 Dec: "Can you give the cut outs some margin/boarder? And offset them randomly a tiny bit from original position". The owner on the first pictures, with 1.5 mm: "The White boarder is great, but it needs to be about half as thick"; halved the same evening.
 - Second round (26 Dec): the pieces are cut close to the subject at every skill, and no strip of the photo's background is left around them. Owner: "For the cut outs you need to replace the boarder and cut closer to the subjects". Check: `build/__tests__/marginBleed.test.ts`, `parts.test.ts` ("cuts close"), `backend/tests/parts_test.py` (the outline is moved to the edge in the photo).
 - Third round (26 Dec): the photo is taken apart from the front to the back and what was behind each piece is painted, so a tree behind a person is whole and the person bends over it; the pieces are ripped; things that overlap are chosen first. Owner: "I think we need to use image gen to fill in the photo where we cut stuff out. And I think it's better to rip than cut out since rip boarder makes it clearer that it's a cutout"; "we can remove the front most item, [...] then we use image gen to fill in [...]. Then we cut out the entire tree and glue it on again"; "How quick is the image gen? Can we use s really quick one?" (2.4 s a layer); "Let's make cut out method selectable" (all eight, ripped to start with); "Overlapp is super important when determining priority of cutting something out". Check: `backend/tests/peel_test.py`, `parts.test.ts`. "I think under a minute is preferable and add a progress bar if possible": the first card after a start 31 to 40 s (56 s the very first time), was a bit over a minute; a bar says what is being done (`progress.tsx`).
 
@@ -12401,7 +12413,7 @@ Carried by: UI-124.
 - Weak: a fast graphics card only; the owner's ARM computer was not measured with it. A pinch does not say where it will end and still draws in steps.
 - Test: `tests/zoom/counts.mjs` (gate G23), `ui/viewport/__tests__/glideLanding.test.ts`, `wheelZoom.test.ts`, `render/__tests__/viewRegion.test.ts`.
 
-**NFR-NEW-2 - A change draws only the part of the card that changed** - *Partly met* (owner: "It needs to be smooth and quick to work on the card") - stated
+**NFR-178 - A change draws only the part of the card that changed** - *Partly met* (owner: "It needs to be smooth and quick to work on the card") - stated
 
 - Per gesture, whole drawings and million pixels, before and after: one notch of the wheel at 200 %: 6 and 13.4, now 1 and 3.67; five notches: 12 and 26.7, now 3 and 11.0; a small move or its undo at 45 %: 1 and 1.15, now none and 0.26 (plain card) or 0.59 (crowded); at 200 % on the plain card 2 and 4.46, now 1 and 3.15.
 - With a real mouse on a fast graphics card, medians of two runs each: the first picture of a drag on the crowded card 135 to 136 ms, now 52 to 53 (45 %), 179 to 188, now 93 to 101 (140 %); on the plain card 73 to 84, now 30 to 31, and 99 to 101, now 57. A whole drag of 21 moves on the crowded card 417 to 426, now 332 to 337 (45 %), 425 to 470, now 334 to 404 (140 %); on the plain card 387 to 419, now 226 to 228, and 647, now 369 to 372.
@@ -12507,8 +12519,10 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
 - With the helper not running, the window opens as soon as the helper has its port; Python's heavy parts, the AI models and the check of the models come after the window. The AI part gets ready only after the first picture of the card, below the usual priority; an AI request goes before it.
 - Measured 27 Dec on the PC with the RTX 3080 (own copies, old and new in turn, a busy computer), helper not running. Window: 10.6 to 13.0 s before, 0.7 to 0.9 s now. Card seen: 23.3 to 27.5 s before (4 starts), 12.0 to 13.7 s now (4 starts). AI ready: 23.3 to 27.6 s before, 27.1 to 29.0 s now, so a little later. An AI request made as soon as the helper answers has its answer 13.4 s after the double click (16.0 and 21.8 s before), but waits longer for it (11.7 s, before 6 s), because it is made 9 s earlier.
-- The frame of the last start (menus, tools, panels, an empty card) is shown at once until the program itself stands there; never for another build, window size or remembered choice, and nothing of anybody's cards is in it.
-- Not met: the card itself waits for its shaders (about 10 s on that PC at every start). Not measured: the ARM computer with these changes.
+- The frame of the last start (menus, tools, panels, an empty card) is shown at once until the program itself stands there; never for another build, window size or remembered choice, nor when the address asks for something (`?...`), and nothing of anybody's cards is in it. It is taken as soon as the start is still and only the plain frame is on screen; a note or message in the way only delays it. Who opens the last card at once has it taken just before that press, from a copy made ready in a quiet moment (the press took 8 to 20 ms with it, software graphics).
+- Seen after a real double click, helper not running: on the PC at the second and third start, 0.7 and 0.9 s after the page began. On the ARM computer at every start, 1.25 to 1.38 s after the double click and 0.1 s after the window opened; there the window came after 10.5 to 11.6 s before and 1.1 to 1.2 s now, and the card after 20.4 to 20.9 s before and 2.1 to 2.8 s now (3 starts each, a kept browser profile).
+- The first start of a new browser profile has two stops that never came back at the later ones (PC, one profile with a card and one without, three starts each): about 1.8 s while the browser's graphics process paints the page itself, then 0.8 to 0.9 s in which the program waits for that process to answer. Later, opening the last card stops the page once, for about 0.3 s, at the first picture (demo card, 7 pieces).
+- Not met: the card itself waits for its shaders (about 10 s on that PC at every start; on the ARM computer the browser keeps them and this wait is gone). A page that is left while its shaders are being made holds the next one until they are done (9 to 11 s when loaded again after 3 s, PC, a new profile); giving up the graphics first did not help.
 - Test: `backend/tests/start_test.py`, `src/ai/drawn.test.ts`, `src/ui/__tests__/startFrame.test.ts`, `app/tests/frame.mjs`; times: `app/tests/perf/start.mjs`.
 
 **NFR-177 - The helper never runs on without answering** - *Met* - deduced
@@ -12516,3 +12530,22 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - On Windows, Python's event loop closed the helper's port for good when a caller hung up before it was accepted. The page would have said that the program does not answer although it runs; only stopping and starting it helped. The fault was in every earlier version too; no trace of it was found in the logs of the PC it was looked for on.
 - Now such a call costs only itself: 3300 dropped calls, and 1200 connections open at once, and it answers.
 - Test: `backend/tests/start_test.py` (1500 dropped calls; it fails without the change).
+
+**DOC-298 - At the start Gluesday asks whether to open the last card** - *Met* (owner, 27 Dec: "No, ask if I want to open my last card at start up") - stated
+
+- In the place of "Empty card!" or of the quick card's first page: the card's picture, its name and when it last changed, with "Open it" (Enter) and "Start something new" (Escape). On "How do you want to start?" it is the first choice.
+- The last card is the one opened or saved last, whichever was later. If that was a file, the main button is "Choose the file": the browser does not let the program open it by itself. An older saved card is never offered in its place. A file that was changed and not saved comes back through "Unsaved work found!", as before.
+- Not asked: together with or after the crash note or "Unsaved work found!"; for a card that is open in another window or is deleted; when a link opens something else; once anything was begun (a tool, a drop, a paste, Ctrl+O).
+- It is there at once from what the browser remembers (name and date, nothing else; nothing leaves the computer). The picture is the saved card's own and comes from the helper a moment later into a place kept free for it. "Open it" pressed before that is remembered, and Escape still takes it back.
+- The AI helper's "stopped unexpectedly last time" is one line in the question instead of a note beside it.
+- Test: `src/project/__tests__/lastCard.test.ts`. By hand (a script, 27 Dec, headless, software graphics): each case above in both views, by mouse and by keyboard, 1440, 900 and 480 wide.
+**DOC-299 · My cards: all saved cards with their pictures, easy to find** - *Met* (not yet judged) · owner
+- "Can you also add a "view cards" or something like that for picking between all cards made" (owner, 27 Dec 2026, on the question about the last card).
+- File > My cards (Ctrl+O; was "Open"), a button in "Open your last card?", a link on the page where one chooses how to start, and one in the quick card. Newest first, with picture, name and when it changed; more than six can be searched. Closed without a choice, the question is still there.
+- Only cards saved in the program are in it; a card kept as a file is opened with Open file.
+- Evidence: `project/__tests__/lastCard.test.ts`, `ui/project/OpenProjectDialog.tsx`.
+**DOC-300 · Saving never waits long for the small picture of the card** - *Met* · deduced
+- Every saved card gets its picture in My cards. Before 28 Dec a save waited up to 25 s for it, and then left it out for good (seen with a card with a glitter paper star, first time in a new browser).
+- A save waits 4 s at most. A picture that comes later (within 2 minutes) is put into the saved card, only if the card on screen is still exactly the saved one and the file has not changed since. A new save waits until that is done.
+- Evidence: `project/__tests__/latePicture.io.test.ts`, `project/io.ts` (`addPicture`).
+

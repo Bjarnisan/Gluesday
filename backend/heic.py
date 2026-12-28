@@ -12,6 +12,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+import fullspeed
+
 MAX_SECONDS = 60
 
 # The ISO base media "ftyp" brands of HEIC/HEIF stills (AVIF is read by the browser itself).
@@ -65,12 +67,16 @@ def to_jpeg(data: bytes) -> bytes:
         src, dst = Path(tmp, "in.heic"), Path(tmp, "out.jpg")
         src.write_bytes(data)
         env = {**os.environ, "CCC_HEIC_IN": str(src), "CCC_HEIC_OUT": str(dst)}
-        try:
-            r = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _SCRIPT], env=env,
-                               capture_output=True, timeout=MAX_SECONDS, creationflags=subprocess.CREATE_NO_WINDOW)
-        except subprocess.TimeoutExpired as e:
-            raise CannotRead("Reading the HEIC photo took too long.") from e
-        if r.returncode or not dst.is_file() or dst.stat().st_size == 0:
+        with subprocess.Popen(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _SCRIPT], env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW) as p:
+            fullspeed.full_speed(int(p._handle))  # (it has no window either: not slowed, as the helper)
+            try:
+                p.communicate(timeout=MAX_SECONDS)
+            except subprocess.TimeoutExpired as e:
+                p.kill()
+                p.communicate()
+                raise CannotRead("Reading the HEIC photo took too long.") from e
+        if p.returncode or not dst.is_file() or dst.stat().st_size == 0:
             raise CannotRead("Windows could not read this HEIC photo. Install \"HEIF Image Extensions\" (and, if asked, "
                              "\"HEVC Video Extensions\") from the Microsoft Store, or save the photo as JPEG first.")
         return dst.read_bytes()

@@ -1335,6 +1335,13 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
       }
     },
 
+    trim() {
+      if (!scratch) return;
+      gl.deleteFramebuffer(scratch.fbo);
+      gl.deleteTexture(scratch.tex);
+      scratch = null;
+    },
+
     dispose() {
       glitter.dispose();
       tapeLight?.dispose();

@@ -9,6 +9,10 @@
  *   closed   `pagehide` fired: a normal close or reload (it does NOT fire when the renderer crashes)
  *   crashed  the error boundary called markCrashed(), or a later start found the page gone
  *
+ * The goodbye is also written under a key of the session's own (`gluesday.sessions.<id>`): windows that close at the same
+ * moment each write the whole map, and the last one can put back a map in which the other was still running. The next
+ * start then reported a crash that never was. It reads these keys, and clears them.
+ *
  * Liveness of another tab: each session holds a Web Lock named `gluesday.session.<id>` for its whole
  * life. The browser drops the lock when the page dies (crash, out of memory, killed), so a 'running'
  * session WITHOUT its lock is a crash even if its heartbeat is only a second old, and a session WITH
@@ -21,6 +25,8 @@ import type { MarkerStep } from '../project/history/format';
 
 export const SESSIONS_KEY = 'gluesday.sessions';
 export const LOCK_PREFIX = 'gluesday.session.';
+/** One key for each session that said goodbye: its time. */
+export const CLOSED_PREFIX = 'gluesday.sessions.';
 export const HEARTBEAT_MS = 5_000;
 /** A 'running' session with no heartbeat for this long has stopped (when Web Locks can't tell). */
 export const STALE_MS = 20_000;
@@ -158,6 +164,13 @@ export function assessPrevious(sessions: SessionMap, now: number, mySessionId: s
   return { crash, sessions: pruneSessions(out, MAX_SESSIONS, [mySessionId, ...alive]), alive };
 }
 
+/** The map with every session that said goodbye as closed, whatever the map itself says of it. A crash stays one. */
+export function withGoodbyes(sessions: SessionMap, closed: ReadonlyMap<string, number>): SessionMap {
+  const out: SessionMap = { ...sessions };
+  for (const [id, at] of closed) if (isSessionRecord(out[id]) && out[id].state === 'running') out[id] = { ...out[id], state: 'closed', lastBeat: Math.max(at, out[id].lastBeat) };
+  return out;
+}
+
 export function isSessionRecord(x: unknown): x is SessionRecord {
   if (!x || typeof x !== 'object') return false;
   const s = x as SessionRecord;
@@ -239,6 +252,26 @@ function writeMap(map: SessionMap): void {
   }
 }
 
+function readGoodbyes(): Map<string, number> {
+  const out = new Map<string, number>();
+  try {
+    for (const k of store ? Object.keys(store) : []) if (k.startsWith(CLOSED_PREFIX)) out.set(k.slice(CLOSED_PREFIX.length), Number(store!.getItem(k)) || 0);
+  } catch {
+    /* no storage: the map decides alone */
+  }
+  return out;
+}
+
+function goodbye(on: boolean): void {
+  if (!current) return;
+  try {
+    if (on) store?.setItem(CLOSED_PREFIX + current.id, String(Date.now()));
+    else store?.removeItem(CLOSED_PREFIX + current.id);
+  } catch {
+    /* quota: the map has it */
+  }
+}
+
 /** Read-modify-write of this session's marker (re-read every time: other tabs write the map too). */
 function touch(patch: Partial<SessionRecord>): void {
   if (!current) return;
@@ -293,7 +326,8 @@ export function startSession(opts: { build?: string } = {}): SessionStart {
     if (!store) return null;
     const liveIds = await liveSessionIds();
     // re-read: other tabs may have written meanwhile; keep this session's own current marker
-    const map = { ...before, ...readMap() };
+    const closed = readGoodbyes();
+    const map = withGoodbyes({ ...before, ...readMap() }, closed);
     if (current) map[current.id] = current;
     const a = assessPrevious(map, Date.now(), id, { liveIds });
     // write back only the other sessions' changes (ours stays as touch() keeps it)
@@ -302,6 +336,8 @@ export function startSession(opts: { build?: string } = {}): SessionStart {
     if (current) merged[current.id] = current;
     for (const aid of a.alive) if (fresh[aid]) merged[aid] = fresh[aid];
     writeMap(merged);
+    // (now in the map; one that came meanwhile stays for the next start)
+    for (const cid of closed.keys()) store.removeItem(CLOSED_PREFIX + cid);
     lastAssessment = a;
     return a;
   })().catch(() => null);
@@ -311,7 +347,10 @@ export function startSession(opts: { build?: string } = {}): SessionStart {
     window.addEventListener('pagehide', () => markClosed());
     window.addEventListener('pageshow', (e) => {
       // back from the back/forward cache: the page lives again
-      if ((e as PageTransitionEvent).persisted && current && current.state === 'closed') touch({ state: 'running', lastBeat: Date.now() });
+      if ((e as PageTransitionEvent).persisted && current && current.state === 'closed') {
+        goodbye(false);
+        touch({ state: 'running', lastBeat: Date.now() });
+      }
     });
     document.addEventListener('visibilitychange', () => beat());
     // a frozen background tab may be discarded without pagehide (memory saver): not a crash
@@ -353,6 +392,7 @@ export function markCrashed(reason: string): void {
 /** Normal close or reload (pagehide). Never overrides 'crashed'. */
 export function markClosed(): void {
   if (!current || current.state === 'crashed') return;
+  goodbye(true);
   touch({ state: 'closed', lastBeat: Date.now() });
 }
 

@@ -101,7 +101,7 @@ describe('the frame of the last start', () => {
   });
 
   it('does not mind what changes at every start', () => {
-    const items = { ...CHOSEN, 'gluesday.sessions': '[1]', 'gluesday.log.a': 'x', 'gluesday.aliveNext': '5', 'gluesday.catLast': '6', 'gluesday.backendCrashAck': '7' };
+    const items = { ...CHOSEN, 'gluesday.sessions': '[1]', 'gluesday.sessions.s-a': '1', 'gluesday.log.a': 'x', 'gluesday.aliveNext': '5', 'gluesday.catLast': '6', 'gluesday.backendCrashAck': '7' };
     expect(start(frame(), { items }).html).not.toBe('');
     expect(choices(store(items))).toBe(choices(store(CHOSEN)));
   });

@@ -117,6 +117,17 @@
 .vp-empty-more { margin: 10px 0 0; font-size: 14px; line-height: 1.3; color: var(--ui-ink-soft, #6b5a48); }
 .vp-empty-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
+/* the question about the last card. The picture, the date and the helper's line come later: their room is kept */
+.vp-last { width: 420px; max-width: calc(100% - 24px); }
+.vp-last-card { display: flex; gap: 14px; align-items: center; margin: 0 0 12px; }
+.vp-last-picture { flex: none; display: flex; align-items: center; justify-content: center; width: 132px; height: 132px; }
+.vp-last-picture img { max-width: 100%; max-height: 100%; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); }
+.vp-last-words { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 16px; line-height: 1.3; }
+.vp-last-words strong { font-size: 19px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.vp-last-words span { min-height: 1.3em; }
+.vp-last-helper { margin: 10px 0 0; min-height: 1.3em; font-size: 14px; line-height: 1.3; color: var(--ui-ink-soft, #6b5a48); }
+.vp-last-helper button { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+
 /* engine warm-up: a note pinned over the card while the paper shaders compile */
 /* (no frames are drawn while warming, so the note sits on the theme's desk instead of a black canvas) */
 .vp-warm {

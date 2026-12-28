@@ -11,14 +11,17 @@ import { aiSummary } from './menus/menuStore';
 
 export const FRAME_KEY = 'gluesday.frame';
 /** What changes from start to start without changing the frame. The same list as in public/frame.js. */
-const SKIP = /^gluesday\.(sessions$|log\.|frame$|aliveNext$|catLast$|backendCrashAck$)/;
+const SKIP = /^gluesday\.(sessions(\.|$)|log\.|frame$|aliveNext$|catLast$|lastCard$|backendCrashAck$)/;
 /** Much larger than any frame so far (0.12 million characters), and well within what a browser gives a page (5 million). */
 const MOST_CHARS = 900_000;
 /** The letters' files, as text: about 25,000 characters each. */
 const MOST_FONT_CHARS = 400_000;
-/** Looked at this often after the start, this many times: taken once the panels have their paper and their letters. */
+/** Looked at this often in the first time after the start, and after that. */
 const EVERY_MS = 500;
-const TIMES = 40;
+const SOON_MS = 20_000;
+const LATER_MS = 3000;
+/** So long after the last press. */
+const STILL_MS = 1500;
 
 /** Every remembered choice, as a sum: enough to tell whether one changed, and it says nothing about what they are. */
 export function choices(store: Storage): string {
@@ -98,19 +101,29 @@ async function fontsOf(app: Element): Promise<KeptFont[]> {
 }
 const bare = (s: string): string => s.trim().replace(/^["']|["']$/g, '');
 
-/** `first`: the empty card this page began with. Any other one (opened, or changed) is somebody's own, and its name is on the frame. */
-async function keep(first: unknown): Promise<void> {
+const plainStart = (first: unknown): boolean => {
+  const s = useStore.getState();
+  // (any other card, opened or changed, is somebody's own, and its name is on the frame)
+  return !location.search && !location.hash && useQuickEntry.getState().view === 'full' && !s.ui.dialog && !s.ui.busy && s.ui.rightTab === 'layers' && s.ui.tool === 'select' && s.project === first && !s.project.layers.length && !s.dirty && !s.past.length && !s.future.length;
+};
+const looksReady = (): boolean => document.documentElement.dataset.textures === 'ready';
+
+/** Everything the next start is compared with, and the frame itself, as they are now. */
+function take(first: unknown): Record<string, unknown> | null {
+  const main = document.querySelector('script[type="module"][src]')?.getAttribute('src');
+  if (!main || !plainStart(first)) return null;
+  const html = frameOf(document.querySelector('#root > .app'));
+  if (!html || html.length > MOST_CHARS) return null;
+  return { build: main, w: innerWidth, h: innerHeight, dpr: devicePixelRatio, choices: choices(localStorage), theme: document.documentElement.dataset.theme ?? '', html };
+}
+
+/** Writes it down, with the papers and the letters it is shown in. */
+async function put(what: Record<string, unknown>): Promise<void> {
   try {
-    const main = document.querySelector('script[type="module"][src]')?.getAttribute('src');
-    const s = useStore.getState();
-    if (!main || location.search || location.hash || useQuickEntry.getState().view !== 'full' || s.ui.dialog || s.ui.busy || s.ui.rightTab !== 'layers' || s.ui.tool !== 'select' || s.project !== first || s.project.layers.length || s.dirty) return;
-    const html = frameOf(document.querySelector('#root > .app'));
-    if (!html || html.length > MOST_CHARS) return;
     const root = document.documentElement;
     const style = [...root.style].filter((n) => !root.style.getPropertyValue(n).includes('blob:')).map((n) => `${n}:${root.style.getPropertyValue(n)}`).join(';');
-    const what = { build: main, w: innerWidth, h: innerHeight, dpr: devicePixelRatio, choices: choices(localStorage), theme: root.dataset.theme ?? '', style, html };
-    // (read last: whatever is done meanwhile no longer matters, the frame has been taken)
-    const next = JSON.stringify({ ...what, fonts: await fontsOf(document.querySelector('#root > .app')!) });
+    // (the letters last: whatever is done meanwhile no longer matters, the frame has been taken)
+    const next = JSON.stringify({ ...what, style, fonts: await fontsOf(document.querySelector('#root > .app')!) });
     if (localStorage.getItem(FRAME_KEY) !== next) localStorage.setItem(FRAME_KEY, next);
   } catch {
     try {
@@ -121,31 +134,50 @@ async function keep(first: unknown): Promise<void> {
   }
 }
 
-/** Takes the frame once, some seconds after the start, unless somebody has begun to work by then. */
+/**
+ * Takes the frame once after a start: when all is still and only the plain frame is on screen (a note, a message or a dialog: later, when it
+ * is gone), or at the first press on the card view ("Open it"), just before it does anything. After that the card is somebody's own. A press
+ * on the frame ends it.
+ */
 export function keepFrameLater(): void {
   if (typeof window === 'undefined') return;
   const HANDS = ['pointerdown', 'keydown', 'wheel', 'drop', 'pointermove'] as const;
-  let touched = false;
   const first = useStore.getState().project;
+  let handAt = 0, last: Record<string, unknown> | null = null, taken: Record<string, unknown> | null = null, waiting = 0;
+  const stop = () => {
+    clearTimeout(waiting);
+    for (const h of HANDS) removeEventListener(h, hand, true);
+  };
   const hand = (e: Event) => {
-    // (a pointer that passes over a button colours it: taken a little later, when it rests outside, would be a guess)
-    if (e.type !== 'pointermove' || (e.target as Element | null)?.closest?.('button, [role="tab"], input, summary')) touched = true;
-    if (touched) for (const h of HANDS) removeEventListener(h, hand, true);
+    const el = e.target instanceof Element ? e.target : null;
+    // (a pointer that rests on the frame's own buttons colours them)
+    if (e.type !== 'pointermove' || el?.closest('button, [role="tab"], input, summary')) handAt = performance.now();
+    if (e.type !== 'pointerdown' && e.type !== 'keydown') return;
+    // (a press on the frame itself: whatever it opened or folded would be in the picture)
+    if (!taken && (!el || el === document.body || (el.closest('.menubar, .app-main, .statusbar') && !el.closest('.viewport')))) return stop();
+    if (taken || !el?.closest('.viewport') || document.fonts?.status === 'loading') return;
+    // (the copy made in a quiet moment just before, so that the press does not wait for one)
+    const now = plainStart(first) && last?.w === innerWidth && last.h === innerHeight ? last : take(first);
+    // (its papers may still be on their way: they are written down when they are there)
+    if (now) { taken = now; clearTimeout(waiting); look(); }
   };
   for (const h of HANDS) addEventListener(h, hand, { capture: true, passive: true });
-  let left = TIMES;
+  const since = performance.now();
   const look = () => {
-    if (touched) return;
-    if (document.documentElement.dataset.textures !== 'ready' || document.fonts?.status === 'loading') {
-      if (--left > 0) setTimeout(look, EVERY_MS);
-      return;
+    if (taken) {
+      if (looksReady()) { stop(); if (taken.theme === document.documentElement.dataset.theme) void put(taken); return; }
+    } else if (useStore.getState().project !== first) return stop();
+    else if (document.fonts?.status !== 'loading' && performance.now() - handAt > STILL_MS) {
+      const go = () => {
+        if (taken || performance.now() - handAt < STILL_MS) return;
+        const now = take(first);
+        // the same twice in a row: nothing in it moves
+        if (now && looksReady() && JSON.stringify(now) === JSON.stringify(last)) { stop(); void put(now); } else last = now;
+      };
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 5000 });
+      else go();
     }
-    const go = () => {
-      for (const h of HANDS) removeEventListener(h, hand, true);
-      if (!touched) void keep(first);
-    };
-    if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 5000 });
-    else go();
+    waiting = window.setTimeout(look, performance.now() - since < SOON_MS ? EVERY_MS : LATER_MS);
   };
-  setTimeout(look, EVERY_MS);
+  waiting = window.setTimeout(look, EVERY_MS);
 }
