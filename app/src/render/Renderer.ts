@@ -106,7 +106,7 @@ import { cardColour, sheetColour, sheetNature, type SheetNature } from '../sheet
 import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from './sheetDraw';
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
 import { TentShelf } from '../glue/tentShelf';
-import { changedBoxes, drawnAnew, grow, join, layerBoxes, layerSlants, meets, moveOrder, patchRects, shifted, solidBoxes, unsteadyBoxes, type Box, type Held, type Setting, type Slant } from './influence';
+import { changedBoxes, drawnAnew, grow, holds, join, layerBoxes, layerSlants, meets, moveOrder, patchRects, shifted, solidBoxes, unsteadyBoxes, type Box, type Held, type Setting, type Slant } from './influence';
 import { AT_REST_MAX_BYTES, cutBelow, keepsUnder, sameBelow, UNDER_LINGER_MS, UNDER_MAX_BYTES, UNDER_SMALL_BYTES, type Drawn, type Under } from './under';
 import { CORNER_KEEP_FS, CornerKeep, type Box4, type OwnLineTex } from './cornerKeep';
 import type { OwnEdge } from '../build/ownTear';
@@ -1013,7 +1013,7 @@ export class Renderer {
   private lackNamed = 0;
   private lackOf = new Map<string, { come: boolean }>();
   /** Layers of hot glue that got another shape in this scene. */
-  private shapedNow = new Set<string>();
+  private shapedNow = new Map<string, Box[] | null>();
   /** Was the last scene on screen drawn from end to end? (Then another scale costs nothing more: Engine, one scale for a drag.) */
   drewWhole = true;
   private underTimer: ReturnType<typeof setTimeout> | 0 = 0;
@@ -1037,11 +1037,19 @@ export class Renderer {
     this.tents = (now && f.tents) || null;
     let info = boxes ? this.patchScene(input, reg, f, was!, now!, boxes) : null;
     // (a strand of hot glue that a part only touched was given another shape there: the rest of it too)
+    const done = [...(boxes ?? [])];
     for (let turn = 0; info && turn < 4; turn++) {
-      const rest = now!.layers.flatMap((rl, i) => (this.shapedNow.has(rl.layer.id) && !anew.has(i) ? [i] : [])), fresh = f.fresh;
+      const told = this.shapedNow, fresh = f.fresh, rest: Box[] = [];
+      this.shapedNow = new Map();
+      now!.layers.forEach((rl, i) => {
+        const at = told.get(rl.layer.id);
+        if (at === undefined || anew.has(i)) return;
+        if (!at) (anew.add(i), rest.push(now!.boxes[i]));
+        else rest.push(...at.filter((q) => !done.some((d) => holds(d, q))));
+      });
       if (!rest.length) break;
-      rest.forEach((i) => anew.add(i));
-      info = this.patchScene(input, reg, f, now!, now!, rest.map((i) => now!.boxes[i]));
+      done.push(...rest);
+      info = this.patchScene(input, reg, f, now!, now!, rest);
       if (info) f.fresh = [...(fresh ?? []), ...(f.fresh ?? [])];
     }
     const part = !!info;
@@ -2997,7 +3005,7 @@ export class Renderer {
 
     const ctx: PassContext = {
       lack: (what, until, layers) => this.lack(what, until, layers),
-      shaped: (layers) => layers.forEach((id) => this.shapedNow.add(id)),
+      shaped: (layers, at) => layers.forEach((id) => { const had = this.shapedNow.get(id); this.shapedNow.set(id, at && had !== null ? [...(had ?? []), at] : null); }),
       gl,
       kit,
       target: f.acc,

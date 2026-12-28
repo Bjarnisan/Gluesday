@@ -16,6 +16,7 @@ import { candleLit } from '../../model/candle';
 import { useStore } from '../../state/store';
 import { seesTilted, useRenderMode } from '../../state/renderMode';
 import { prefersReducedMotion } from '../../ui/kit/useExit';
+import { glideLanding } from '../../ui/viewport/viewActions';
 import { onTaken, useHands } from '../../hands/settings';
 import { lazyHands, roomOf, whose } from '../../hands/who';
 import { onLanded, withoutFlying } from '../flying';
@@ -31,6 +32,9 @@ import type { BroomHand, TakingHand } from './deskHands';
 
 /** View > Show hands: loaded when it is on, never otherwise. */
 const deskHands = lazyHands(() => import('./deskHands'));
+
+/** The view has rested (ms) after a pan or a jump, and after the mouse wheel: longer than from one notch to the next of a wheel turned slowly. */
+const REST_MS = 90, WHEEL_REST_MS = 250;
 
 export const usePileUp = (): boolean => useSyncExternalStore(onPileUp, getPileUp, getPileUp);
 
@@ -141,7 +145,7 @@ export function DeskLayer() {
 
   const scene = useMemo(() => deskScene(pile ? card : { ...card, desk: undefined }, engineOutlines(card)), [card, pile, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const st = useRef<{ painter: DeskPainter | null; shown: DeskScene | null; scene: DeskScene; desk: Desk | undefined; card: string; motion: Motion | null; raf: number; late: ReturnType<typeof setTimeout> | 0; broom?: BroomHand | null; taking?: TakingHand | null }>({
+  const st = useRef<{ painter: DeskPainter | null; shown: DeskScene | null; scene: DeskScene; desk: Desk | undefined; card: string; motion: Motion | null; raf: number; late: ReturnType<typeof setTimeout> | 0; wheel?: boolean; broom?: BroomHand | null; taking?: TakingHand | null }>({
     painter: null, shown: null, scene, desk: undefined, card: '', motion: null, raf: 0, late: 0,
   });
 
@@ -253,7 +257,15 @@ export function DeskLayer() {
     if (!r.painter) return;
     clearTimeout(r.late || undefined);
     paint.current(true);
-    r.late = setTimeout(() => paint.current(), 90);
+    // (every scrap is made anew for the full one: not while the zoom glides, however long a picture takes, nor between two notches)
+    r.wheel ||= !!glideLanding();
+    const rest = (): void => {
+      if (glideLanding()) return void (r.late = setTimeout(rest, WHEEL_REST_MS));
+      r.late = 0;
+      r.wheel = false;
+      paint.current();
+    };
+    r.late = setTimeout(rest, r.wheel ? WHEEL_REST_MS : REST_MS);
   }, [zoom, panX, panY, renderOn, cv, lighting, finish]);
 
   useEffect(() => {

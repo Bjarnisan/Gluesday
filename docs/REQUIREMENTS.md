@@ -12428,8 +12428,16 @@ Carried by: UI-124.
 - A strand whose new shape is still being worked out looks as it did, so the picture is kept, and only that strand is drawn again, when its shape has come. The look during a drag is the one that was approved: the shape without the lifted piece blends in, in four steps.
 - Letting go draws only the strands that show another shape than they should. A drag keeps to one scale. A shader that failed for good no longer counts as on its way.
 - Counted with `tests/perf/frames.mjs` on a made-up card of 20 layers with two strands, the piece lying on one, before and after, two runs each: whole drawings in a drag of 40 moves with letting go 12 and 13, now 1 (whole card in view), 14 and 12, now 1 (100 %). That one is the exact picture when the hand rests.
-- Weak: an undo now also ends with that exact picture, so it draws more in all than before, and on the PC with the RTX 3080 its first picture came a little later: 26 to 29 ms, now 31 to 37 (two runs each). Part of the reason at 100 %: a strand that turns out to look different is finished in the same picture, so three parts are drawn in two pictures; with the whole card in view the reason is not known. A piece that fills most of the picture is drawn whole at every move. Not timed on the ARM computer yet.
+- Weak: an undo now also ends with that exact picture, so it draws more in all than before. Its first picture came later at 100 % for a day, because the whole strand was drawn again when only the soft rise over the moved piece had gone; now only the place of that rise is drawn again, which is most often under the piece anyway. First picture there, six undos each on the PC with the RTX 3080: 25 ms before all this, 32 for that day, 23 now; with the whole card in view 33, 26 and 24 (an earlier note of "5 to 8 ms later" there came from two runs and was wrong). A piece that fills most of the picture is drawn whole at every move. Not timed on the ARM computer yet.
 - Test: `tests/zoom/counts.mjs` (gate G23, card "strands", also with a graphics card that does not keep up), `tests/zoom/patch.mjs` (G24, card "strands", with a piece in the hand), `render/__tests__/influence.test.ts`.
+
+**NFR-181 - Scraps on the table are made anew once per zoom, not at every notch** - *Met* (owner: "It needs to be smooth and quick to work on the card") - deduced
+
+- While the zoom moves, the scraps are shown by the pictures they have, turned and scaled. Each is made anew for the new size when the wheel has been still for a quarter of a second; after a pan, a zoom button or a jump after 90 ms, as before.
+- Counted with 60 scraps on the table, five notches of the wheel 330 ms apart: 5 full paintings and 300 pictures made, now 1 and 60. The same when each picture of the card takes 120 ms. With notches 70 ms apart it was one already.
+- The table at rest is the same, byte for byte, where the wheel ends on the same spot.
+- Weak: after the last notch the scraps are sharp about 160 ms later than before. A scrap shown at more than 2.5 times the size it was made for is still made anew at once. Not timed on the ARM computer.
+- Test: `tests/zoom/counts.mjs` (gate G23, card "desk").
 
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
@@ -12523,6 +12531,38 @@ Measured on the busy card with nothing kept (docs/SPEED_CPU.md, "Opening a crowd
 crumpled outline, a click selects at 1.8 to 1.9 s, a drag is seen at 3.1 to 3.2 s, longest page stretch after the first picture
 0.16 s (was 2.6 to 3.0 s), finished picture byte-equal to before. Not met: 0.1 s as the longest stretch, and 3 s for the drag.
 Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
+
+## Rows from team/next-tape-2, 27 Dec (numbers to be given)
+
+**GLU-180 - A wrinkle in clear tape is a thin crease, not a rod** - *Partly met* (owner asks tape that looks real) - deduced
+
+- On tape laid from now on (mark 4): one thin line with a bright and a dark side that dies out at both ends; fewer and narrower folds. How many there are still follows skill.
+- Test: `glue/__tests__/tapeSkill.test.ts`. A photo's own tape shape (raytrace/shape/life.ts) is low, crooked and one-sided too, about half as strong to the eye as the old rods.
+
+**GLU-181 - Air under tape is a flat pale patch with a crooked outline** - *Partly met* - deduced
+
+- No dome in Standard, 3D paper or the photo's tape shape; a photo's smallest bubbles lean only at their rim.
+
+**GLU-182 - Tape hangs free beside the edge of a piece under it, a narrow pale strip** - *Not done* - deduced
+
+- Built and taken out again (28 Dec): beside the step the older look shows as much, and on white nothing is seen either way.
+
+**GLU-183 - Some strips of clear tape have one sharp patch of shine that moves with the lamp** - *Not done* - deduced
+
+- Built and taken out again (28 Dec): at normal size in Standard it read as a pale smear.
+
+**GLU-184 - Loose threads at torn duct tape are thin, nearly straight, a few mm, 0 to 3** - *Met* - stated
+
+- Test: `glue/__tests__/tapeSkill.test.ts`.
+
+**GLU-185 - The print of washi tape stays straight; only the light on it varies** - *Met* - stated
+
+- A wavering, blotched print was built and taken out again (28 Dec): a printed stripe is straight.
+
+**GLU-186 - A saved card with older tape looks as it did** - *Met* - stated
+
+- The new look is behind the mark on newly laid tape. Old code against new with mark 3: no pixel of the card differs by more than 1 of 255 (Standard view).
+- Test: `glue/__tests__/tapeSkill.test.ts`, `project/__tests__/tapeLaidFile.test.ts`.
 
 **NFR-176 - The program is there quickly after a double click** - *Partly met* (owner: "I want huge improvements to startup time. Well under a second is the goal.") - stated
 

@@ -51,6 +51,8 @@ export interface TapeSpec {
   matte: number;
   /** Clear tape: how much was never rubbed down and lies loose, milky (tapeSkill tapeLoose; absent = none). */
   loose?: number;
+  /** Laid since version 4 (tapeSkill tapeReal): drawn as real tape lies. */
+  real?: boolean;
   /** Skill (glue/tapeSkill.ts): torn-end raggedness multiplier (1 = the plain look), scissors cut wobble (mm). The long edges never change: tape comes off a roll at one width. */
   tear?: number;
   waver?: number;
@@ -320,8 +322,9 @@ export function tapeProfile(spec: TapeSpec): TapeProfile {
   const rowPhase = hashUnit(iseed, 77);
   const sc0 = spec.ends[0] === 4 ? scaleScrim(scrimEnd(n, halfH, spec.endAngles[0], s0, rowPhase), spec.endAngles[0]) : null;
   const sc1 = spec.ends[1] === 4 ? scaleScrim(scrimEnd(n, halfH, spec.endAngles[1], s1, rowPhase), spec.endAngles[1]) : null;
-  const f0 = sc0 ? sc0.fib : fibres(spec.ends[0], s0);
-  const f1 = sc1 ? sc1.fib : fibres(spec.ends[1], s1);
+  // (since version 4: not a fringe of them, but none to three thin threads)
+  const f0 = sc0 ? (spec.real ? looseThreads(n, halfH, s0, spec.tear) : sc0.fib) : fibres(spec.ends[0], s0);
+  const f1 = sc1 ? (spec.real ? looseThreads(n, halfH, s1, spec.tear) : sc1.fib) : fibres(spec.ends[1], s1);
   for (let i = 0; i < n; i++) {
     const y = -halfH + ((i + 0.5) / n) * 2 * halfH;
     data[i * 4] = sc0 ? sc0.off[i] + jagScrim(y, s0) : endAt(y, spec.ends[0], spec.endAngles[0], s0);
@@ -398,6 +401,26 @@ export function scrimEnd(n: number, halfH: number, ang: number, s: number, rowPh
     }
   }
   return { off, fib };
+}
+
+/** Width (mm) and longest length (mm) of a loose thread at the torn end of a duct strip laid since version 4. */
+export const LOOSE_THREAD_MM = 0.14;
+export const LOOSE_THREAD_MAX = 3.5;
+
+/** The threads left hanging at one torn end (strips laid since version 4): 0 to 3, thin, a few mm. Per profile sample as ScrimEnd.fib. */
+export function looseThreads(n: number, halfH: number, s: number, tear = 1): Float32Array {
+  const fib = new Float32Array(n);
+  if (tear <= 0) return fib;
+  const r = new Rng(hashSeed(s, 'loose-threads'));
+  const count = [0, 1, 1, 2, 2, 3][r.int(0, 5)];
+  const dy = (2 * halfH) / n, wide = Math.max(LOOSE_THREAD_MM, 1.5 * dy);
+  for (let t = 0; t < count; t++) {
+    // (on the strip, clear of its long edges)
+    const y = r.range(-halfH + 1.2, halfH - 1.2), len = r.range(1.1, LOOSE_THREAD_MAX);
+    const i0 = Math.max(0, Math.ceil((y - wide / 2 + halfH) / dy - 0.5)), i1 = Math.min(n - 1, Math.floor((y + wide / 2 + halfH) / dy - 0.5));
+    for (let i = i0; i <= i1; i++) fib[i] = len;
+  }
+  return fib;
 }
 
 /** Longest loose weft stub (mm) on a lengthwise-torn duct edge: "a few mm". */

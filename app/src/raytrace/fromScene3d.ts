@@ -62,6 +62,8 @@ export interface AdapterOptions {
   room?: RtScene['room'];
   /** Which tape a tape layer is (the scene does not say). */
   tape?: ReadonlyMap<string, string>;
+  /** The strips among them drawn as real tape lies (glue/tapeSkill.ts tapeReal). */
+  tapeReal?: ReadonlySet<string>;
   /** ... and which way it runs, radians. */
   tapeTurn?: ReadonlyMap<string, number>;
   /** Which layers are loose (poured) glitter. */
@@ -333,7 +335,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     if (film.skin) material.skin = { texture: tex(film.skin), relief: ink ? 'own' : o.tape?.has(s.layerId ?? '') ? 'tape' : 'painted', metal: s.layerId && o.tape?.get(s.layerId) === 'duct' ? DUCT_METAL : 0 };
     // (dye takes from the light what it takes from a sheet of this colour: inkFilm)
     if (ink && photo) Object.assign(material, film.skin ? { matter: 'ink-wax' } : { matter: 'ink-felt', color: ink.under });
-    if (!ink && s.layerId) Object.assign(material, { matter: tapeMatter(o.tape?.get(s.layerId)), grain: o.tapeTurn?.get(s.layerId) });
+    if (!ink && s.layerId) Object.assign(material, { matter: tapeMatter(o.tape?.get(s.layerId), o.tapeReal?.has(s.layerId)), grain: o.tapeTurn?.get(s.layerId) });
     // (a tape takes its colour from its picture; here goes how opaque that must be for the strip to be there: meetClear in matter/clear.ts; any
     // other film is multiplied by its colour)
     if (photo && !ink && s.kind === 'tape' && material.matter) { const rim = rimOf(film.tex.data, 3, 4) / 255; material.color = [rim, rim, rim]; }
