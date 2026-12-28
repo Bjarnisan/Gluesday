@@ -7,7 +7,6 @@ import { HEADER, COLOR } from '../render/shaders/common';
 import { LIGHT_UNIFORMS } from '../render/shaders/paper';
 import { RIG } from '../render/shaders/rig';
 import { mat3Invert, type GLKit, type Mat3, type Program } from '../render/glkit';
-import type { InPicture } from '../render/inPicture';
 import type { RenderLayer, RigGpu } from '../render/contracts';
 import { craftTopMm, restReach } from './model';
 import type { Sprite } from './sprites';
@@ -295,8 +294,6 @@ interface Entry {
 
 export interface CraftDraw {
   view: Float32Array;
-  /** The target is a small frame of a larger picture: that picture (render/inPicture.ts). */
-  of?: InPicture;
   rigShadow: RigGpu['shadow'];
   target: { w: number; h: number; cx0: number; cy0: number; scale: number };
   hread: WebGLTexture;
@@ -332,10 +329,7 @@ export class CraftPass {
   }
 
   /** One craft layer: shadows, itself, its height. */
-  draw(rl: RenderLayer, given: CraftDraw): void {
-    // (the rays of its own shade meet it or miss it by the last bit of a place)
-    const { of } = given, inPlace = (bind: () => void) => () => (bind(), this.kit.gl.viewport(-of!.x, -of!.y, of!.w, of!.h));
-    const d: CraftDraw = of ? { ...given, view: of.view, accDraw: inPlace(given.accDraw), heightBind: inPlace(given.heightBind) } : given;
+  draw(rl: RenderLayer, d: CraftDraw): void {
     const layer = rl.layer;
     const built = rl.built;
     if (layer.kind !== 'craft' || !built?.craft) return;

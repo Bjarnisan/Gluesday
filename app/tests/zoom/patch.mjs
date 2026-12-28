@@ -6,8 +6,8 @@
  *
  *   node tests/zoom/patch.mjs [--base <url>] [--card] [--steps 14] [--only demo,crowded,tape,strips,hot,strands,sheer,torn,table,clean,photo-card] [--zooms 0.45,1.4,3]
  *
- * A small frame has its own corner, so the last bit of a place in the paper's grain can round another way (as from export tile to export
- * tile, gate G2). Allowed is what one rounding makes: 1 step of 255 in the finished picture, in no more than a few pixels of a million.
+ * A part is drawn into the picture itself, with every number as for the whole (render/window.ts), so nothing should be different. Allowed is
+ * what one rounding makes (parts had frames of their own once): 1 step of 255 in the finished picture, in no more than a few pixels of a million.
  * That is for drawing in software (the default), which gives one answer. --card draws on the graphics card, whose driver rounds a last bit
  * now one way and now another: there the number of such pixels is listed beside what two whole drawings differ by, and only the step counts, from what either of the two whole
  * drawings has there (on gloss they can be several steps apart: `driverItself`, and beside each of the worst what the two whole ones differ by there).
@@ -96,12 +96,6 @@ async function compare({ steps, seed, zoom, noise, hand, noparts }) {
   const drawn = { whole: 0, part: 0, partPx: 0, wholePx: 0, inSight: 0, over: 0 };
   /** Every part put into the picture that is shown, where one sees it. `aside`: that many pixels too far to the right (the control). */
   let aside = 0, mended = false;
-  const put = r.putIn;
-  r.putIn = function (a, b, from, to, out) {
-    if (!flags.smallParts) return put.apply(this, arguments);
-    if (b === frame()) { const s = seen(); if (to[0] < s[2] && to[2] > s[0] && to[1] < s[3] && to[3] > s[1]) (drawn.inSight++, (mended = true)); }
-    return put.call(this, a, b, from, [to[0] + aside, to[1], to[2] + aside, to[3]], out);
-  };
   const draw = r.drawScene;
   r.drawScene = function (input, reg, f, keeper) {
     if (!reg.part && f === frame()) mended = false;
@@ -152,8 +146,9 @@ async function compare({ steps, seed, zoom, noise, hand, noparts }) {
     if (whole.place !== at0) return void stayed++;
     let again = full;
     let own = null;
-    if (noise) again = whole();
-    if (noise && whole.place === at0) { const q = (own = apart(full[2], again[2])); if (q[1] > (worst.driverLsb ?? 0)) worst.driverAt = `${what} at ${q[2] % mine.w},${Math.floor(q[2] / mine.w)}`; worst.driver = Math.max(worst.driver ?? 0, (q[0] / (full[2].length / 4)) * 1e6); worst.driverLsb = Math.max(worst.driverLsb ?? 0, q[1]); }
+    // (a second one of another size says nothing: the picture had just come to rest)
+    if (noise && ((again = whole()), again.w !== full.w || again[2].length !== full[2].length)) again = full;
+    if (again !== full) { const q = (own = apart(full[2], again[2])); if (q[1] > (worst.driverLsb ?? 0)) worst.driverAt = `${what} at ${q[2] % mine.w},${Math.floor(q[2] / mine.w)}`; worst.driver = Math.max(worst.driver ?? 0, (q[0] / (full[2].length / 4)) * 1e6); worst.driverLsb = Math.max(worst.driverLsb ?? 0, q[1]); }
     const [c, h, o] = [0, 1, 2].map((j) => apart(mine[j], full[j], again[j]));
     const at = (q) => (q[2] < 0 ? '' : ` at ${q[2] % mine.w},${Math.floor(q[2] / mine.w)}`);
     worst.colour = Math.max(worst.colour ?? 0, c[1]); worst.height = Math.max(worst.height ?? 0, h[1]); worst.lsb = Math.max(worst.lsb ?? 0, o[1]); worst.px = Math.max(worst.px ?? 0, (o[0] / (mine[2].length / 4)) * 1e6);
@@ -279,7 +274,6 @@ async function compare({ steps, seed, zoom, noise, hand, noparts }) {
     if (!mended) continue;
     tried++; const at0 = place(), mine = shot(), full = whole(); seenBad = whole.place === at0 && apart(mine[2], full[2])[1] > 1;
   }
-  delete r.putIn;
   delete r.restoreUnder;
   delete r.drawScene;
   r.invalidate();

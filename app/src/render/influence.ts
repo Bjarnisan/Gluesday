@@ -1,6 +1,6 @@
 /**
  * Which part of the picture a change to the card can touch (pure, no GL). The kept picture is then drawn anew only there
- * (Renderer.patchScene): the scene of a small rectangle into a small frame, as an export draws a tile, put into the kept one.
+ * (Renderer.patchScene): the scene of a small rectangle, drawn into the kept picture (render/window.ts).
  *
  *   layerBox       how far one layer reaches: its paper, its shadows from every lamp, glue squeezed out and pulled threads
  *   changedBoxes   from two states of the card to the places that differ: what moved, where it lay and where it lies
@@ -280,8 +280,6 @@ export interface Held {
   slants?: (Slant[] | undefined)[];
   /** Craft things that follow the ground: how far from where that changes they can look different (groundCarries). Without it all of a thing may. */
   carries?: (Sides | undefined)[];
-  /** Layers of glitter whose glints hang on the last bit of a place in this picture (glitter/deposit/places.ts glintsUnsure). */
-  unsure?: ReadonlySet<string>;
   /** How far the shapes of its hot glue had come. */
   hot?: HotState;
   /** Layers in the picture that had to do without something still on its way. Until it has come they look the same if they are drawn again. */
@@ -392,14 +390,14 @@ export function changedBoxes(a: Held, b: Held, pxPerMm: number, anew = new Set<n
   return out;
 }
 
-/** A rectangle of the picture to draw (`draw`: the size of a small frame) and the parts of it that are then right (`puts`), target px. */
+/** A rectangle of the picture to draw (`draw`) and the parts of it that are then right (`puts`), target px. */
 export interface Patch {
   puts: Box[];
   draw: Box;
 }
 
 /**
- * Where tape lies on hot glue, where clear tape and another strip cross, and glitter that is `unsure` (canvas px). Gloss on what is not flat turns the last digit of
+ * Where tape lies on hot glue, and where clear tape and another strip cross (canvas px). Gloss on what is not flat turns the last digit of
  * a place on the strip into several steps of a highlight, and that digit hangs on where the corner of the frame is: two whole drawings with
  * their corners 64 px apart differ there too. A part is another corner, so this is drawn with the whole card.
  */
@@ -408,9 +406,8 @@ export function unsteadyBoxes(h: Held): Box[] {
   const under = (q: Box, i: number) => meets(q, h.boxes[i]) && (!h.slants?.[i] || touches(q, h.slants[i]!));
   const clear = (rl: RenderLayer) => rl.layer.kind === 'tape' && rl.layer.tape === 'clear';
   return h.layers.flatMap((rl, i) => {
-    const b = h.boxes[i], row = h.slants?.[i]?.flatMap(rowAlong) ?? [b];
-    if (h.unsure?.has(rl.layer.id)) return row;
     if (rl.layer.kind !== 'tape') return [];
+    const b = h.boxes[i], row = h.slants?.[i]?.flatMap(rowAlong) ?? [b];
     return [
       ...hot.filter((q) => under(q, i)).map((q) => common(q, b)),
       ...h.layers.slice(0, i).flatMap((o, j) => (o.layer.kind === 'tape' && (clear(rl) || clear(o)) ? row.filter((q) => under(q, j)).map((q) => common(q, h.boxes[j])) : [])),
@@ -419,7 +416,7 @@ export function unsteadyBoxes(h: Held): Box[] {
 }
 
 const size = (b: Box): number => Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]);
-/** Sizes of the small frames are rounded up to this: few of them, used again and again. */
+/** Their sizes are rounded up to this: few of them, so what is kept for one is used again and again. */
 export const PATCH_BUCKET = 256;
 /** Target px are whole multiples of this from the picture's corner (viewRegion.ts VIEW_ALIGN: the same pixels as the whole). */
 const ALIGN = 64;
@@ -427,7 +424,7 @@ const ALIGN = 64;
 const PATCH_COSTS_PX = 200_000;
 
 /**
- * Along one side: from `a` to `b` in a small frame wholly inside the picture (`full` long). Where it ends with the picture, what is drawn
+ * Along one side: from `a` to `b` in a part wholly inside the picture (`full` long). Where it ends with the picture, what is drawn
  * there ends as in the whole one.
  */
 function along(a: number, b: number, full: number): [number, number] {
@@ -440,7 +437,7 @@ function along(a: number, b: number, full: number): [number, number] {
 /**
  * The rectangles to draw for `boxes` (canvas px; what reads the scene there is `reach` target px round it) and `strips` (target px, as they
  * are). `toPx`: canvas px -> target px (x * scale + dx, y * scale + dy). Null when all of them together are more than `most` of the picture.
- * `entire` (canvas px): things that have to be in the small frame as a whole when a part of them is put in (how tape drapes is worked out
+ * `entire` (canvas px): things that have to be drawn as a whole when a part of them is (how tape drapes is worked out
  * from all that lies under the strip); `slants`: how each of them lies, when it is known. `far`: what looks further than `reach`.
  */
 export function patchRects(boxes: readonly Box[], toPx: { scale: number; dx: number; dy: number }, pic: { w: number; h: number }, reach: number, most: number, strips: readonly Box[] = [], entire: readonly Box[] = [], slants: readonly (Slant[] | undefined)[] = [], far: readonly FarLook[] = []): Patch[] | null {
@@ -461,7 +458,7 @@ export function patchRects(boxes: readonly Box[], toPx: { scale: number; dx: num
     ...boxes.map((b): Box => [Math.floor(b[0] * toPx.scale + toPx.dx) - reach, Math.floor(b[1] * toPx.scale + toPx.dy) - reach, Math.ceil(b[2] * toPx.scale + toPx.dx) + reach, Math.ceil(b[3] * toPx.scale + toPx.dy) + reach]),
     ...strips,
   ].map(inside).filter((b) => b[2] > b[0] && b[3] > b[1]).map((b): Patch => ({ puts: [b], draw: wide([b]) }));
-  // two that are less work in one small frame go into one
+  // two that are less work in one go into one
   for (let again = true; again; ) {
     again = false;
     for (let i = 0; i < todo.length && !again; i++)

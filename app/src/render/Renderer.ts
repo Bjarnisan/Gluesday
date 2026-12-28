@@ -64,7 +64,7 @@ import { ENV_BAKE_FS, ENV_FILTER_FS } from './shaders/environment';
 import { EnvironmentMaps, cardFloor, lampsFromRig } from './environment';
 import { captureSceneKey, finishSceneKey, legacyLook, resolveCapture } from '../model/capture';
 import { glitterEpoch } from '../glitter/deposit/cache';
-import { placesOf, unsureOf } from '../glitter/deposit/live';
+import { placesOf } from '../glitter/deposit/live';
 import { hotSimGeneration, hotState, type HotState } from '../glue/hotSim/cache';
 import { CraftPass } from '../craftbox/craftPass';
 import { craftTopMm } from '../craftbox/model';
@@ -109,7 +109,6 @@ import { cardColour, sheetColour, sheetNature, type SheetNature } from '../sheet
 import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from './sheetDraw';
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
 import { TentShelf } from '../glue/tentShelf';
-import { inPicture, pictureOf, type InPicture } from './inPicture';
 import { besides, throughWindow } from './window';
 import { changedBoxes, drawnAnew, farLooks, grow, holds, join, layerBoxes, groundCarries, layerSlants, meets, moveOrder, patchRects, shifted, solidBoxes, unsteadyBoxes, type Box, type Held, type Setting, type Slant } from './influence';
 import { AT_REST_MAX_BYTES, cutBelow, keepsUnder, sameBelow, UNDER_LINGER_MS, UNDER_MAX_BYTES, UNDER_SMALL_BYTES, type Drawn, type Under } from './under';
@@ -275,8 +274,6 @@ export interface Frame {
   capFor?: string;
   /** How the strips of tape in `held` drape. */
   tents?: TentShelf;
-  /** A small frame: the part of the card that was drawn in it last. */
-  partAt?: string;
   /** Parts with tape or glue in them were put in: those can be a last digit off (their shaders take their place from the frame's corner). */
   loose?: boolean;
 }
@@ -307,22 +304,27 @@ export interface Region {
   fullH: number;
   /** A part of a picture that is there already (Renderer.patchScene). */
   part?: boolean;
-  /** ... in a frame of its own: of this picture, whose pixel (x, y) is its first. */
-  of?: { reg: Region; x: number; y: number };
-  /** ... in the picture itself: nothing outside this box changes (render/window.ts). */
+  /** ... drawn into it: nothing outside this box changes (render/window.ts). */
   cut?: Box;
 }
 
+/** What lies under the moved piece in one part of the picture, kept from one picture of a drag to the next. */
+interface PartKept extends Pick<Frame, 'w' | 'h' | 'used' | 'drawn' | 'under'> {
+  /** Which part of the card. */
+  at: string;
+}
+/** A place to put a piece of a picture (colour, height, and the finished picture) while another is drawn over it. */
+type Aside = Pick<Frame, 'w' | 'h' | 'acc' | 'hw' | 'out'>;
+
 /** Canvas px to clip space for what a region shows. */
 const viewOf = (r: Region): Mat3 => mat3Mul(mat3Mul(mat3Translate(-1, -1), mat3Scale(2 / (r.cx1 - r.cx0), 2 / (r.cy1 - r.cy0))), mat3Translate(-r.cx0, -r.cy0));
-const pictureIn = ({ of }: Region): InPicture | undefined => of && { view: viewOf(of.reg), w: of.reg.w, h: of.reg.h, x: of.x, y: of.y };
 
 /** 'cutting-mat': a picture of the mat on screen (deskSheet.ts), not a pattern. */
 const SURFACE_ID: Record<string, number> = { none: 0, wood: 1, 'cutting-mat': 2, linen: 3, 'kraft-desk': 4, felt: 5, 'dark-wood': 6, 'grey-paper': 7 };
 const LIFT_MM = 3.0;
 /** Drawing parts of a picture is worth it up to this share of the whole (fewer pixels, and the layers beside it are left out). */
 const PATCH_MOST = 0.8;
-/** So many small frames are kept (each its own size). */
+/** For so many parts what lies under the moved piece is kept. */
 const PARTS_KEPT = 4;
 /** Largest diffusion radius (mm) of what is seen through a translucent paper. */
 const FROST_MAX_MM = 3.5;
@@ -386,7 +388,7 @@ export class Renderer {
    * `capmask=1`); presentParts = which half of present() draws ('desk' = world pass only, 'card' / 'cardWhite' = card composite only
    * over a black / white clear, from which the coverage is recovered on a canvas without alpha; tests/zoom/identity.mjs checks the frame-edge composite law with them). (The gate P reference, today's FINISH_FS, retired after gate P: see the A2 hand-off.)
    */
-  static debugFlags: { /** The mat is worked out for every picture, as before (NFR-190). */ matAnew?: boolean; /** Parts are drawn in small frames of their own, not in the picture itself. */ smallParts: boolean; noSss: boolean; maxTile: number; captureMask: boolean; presentParts: 'both' | 'desk' | 'card' | 'cardWhite'; viewReach0: boolean; viewMarginMax: number | null; viewSnapOffset: number; viewPanDraftOff: boolean; viewReachShort: number; viewRingFull: boolean; drawAll: boolean; noPatch: boolean; noRest: boolean } = { smallParts: false, noSss: false, maxTile: 0, captureMask: false, presentParts: 'both', viewReach0: false, viewMarginMax: null, viewSnapOffset: 0, viewPanDraftOff: false, viewReachShort: 1, viewRingFull: false, drawAll: false, noPatch: false, noRest: false };
+  static debugFlags: { /** The mat is worked out for every picture, as before (NFR-190). */ matAnew?: boolean; noSss: boolean; maxTile: number; captureMask: boolean; presentParts: 'both' | 'desk' | 'card' | 'cardWhite'; viewReach0: boolean; viewMarginMax: number | null; viewSnapOffset: number; viewPanDraftOff: boolean; viewReachShort: number; viewRingFull: boolean; drawAll: boolean; noPatch: boolean; noRest: boolean } = { noSss: false, maxTile: 0, captureMask: false, presentParts: 'both', viewReach0: false, viewMarginMax: null, viewSnapOffset: 0, viewPanDraftOff: false, viewReachShort: 1, viewRingFull: false, drawAll: false, noPatch: false, noRest: false };
   /** Tiles of the last renderToPixels (frame px) and its apron (harness `tiles` scene, seam checks). */
   lastExport: { tiles: Tile[]; apronPx: number; alignPx: number; width: number; height: number } | null = null;
   /** present() shows the bare desk: the card is in the air (crumple/show). Never touches an export. */
@@ -820,17 +822,22 @@ export class Renderer {
     const acc = this.kit.target(w, h, [cf, cf]);
     const hread = this.kit.target(w, h, [cf]);
     const out = this.kit.target(w, h, [{ internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE }]);
-    const hw = gl.createFramebuffer()!;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, hw);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, acc.textures[1], 0);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    const f: Frame = { w, h, acc, hw, hread, out, used: 0 };
+    const f: Frame = { w, h, acc, hw: this.heightOnly(acc), hread, out, used: 0 };
     this.liveFrames.add(f);
     this.acct.makeFrameCalls++;
     this.acct.maxSingle = Math.max(this.acct.maxSingle, this.frameBytes(f));
     this.noteMemory();
     return f;
+  }
+
+  /** The height of a scene as a target of its own. */
+  private heightOnly(acc: RenderTarget): WebGLFramebuffer {
+    const gl = this.kit.gl, hw = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, hw);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, acc.textures[1], 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return hw;
   }
 
   /** [W2] Bytes of a frame's targets: acc (2 x colour), hread (colour), out (RGBA8), + cread when it has one. */
@@ -852,6 +859,8 @@ export class Renderer {
   gpuAccounting(): GpuAccounting {
     const by = { whole: 0, view: 0, other: 0, cread: 0, under: 0, lin: 0, glow: 0, native: 0 };
     const c = this.floatTargets ? 8 : 4;
+    for (const f of this.partFrames) if (f.under) by.under += f.w * f.h * 2 * c;
+    if (this.aside) by.other += this.aside.w * this.aside.h * (2 * c + 4);
     for (const f of this.liveFrames) {
       if (f.under) by.under += f.w * f.h * 2 * c;
       const b = f.w * f.h * (3 * c + 4);
@@ -1034,7 +1043,7 @@ export class Renderer {
 
   // ---- what lies under the piece that is being moved (render/under.ts)
   /** The frame on screen, while its scene is drawn: only there parts are kept (exports, films and prepasses draw everything). */
-  private keepIn: Frame | null = null;
+  private keepIn: Frame | PartKept | null = null;
   /** The card the last scene showed, and how often it became another one: its outline, peel marks and burns are textures shared by all frames. */
   private cardNow: unknown[] = [];
   private cardCount = 0;
@@ -1111,8 +1120,8 @@ export class Renderer {
   // ---- only what changed (render/influence.ts)
   /** The small picture that the lens glow close up is made of was mended near tape or glue (Frame.loose; its frame may be gone by then). */
   private glowLoose = false;
-  /** The small frames that parts are drawn in. */
-  private partFrames: Frame[] = [];
+  private partFrames: PartKept[] = [];
+  private aside: Aside | null = null;
   /** While a scene on screen is drawn: where the drape of its tape is kept. */
   private tents: TentShelf | null = null;
   /** While a part of the card is drawn: does this layer reach it? */
@@ -1130,9 +1139,8 @@ export class Renderer {
     // (what presses on a scanner's glass is as high as the highest paper)
     if (renderedCapture(p).mode === 'scanner') base.push(sceneMaxH(input, 0));
     const set: Setting = { pxPerMm, cardThickMm, shadowSoftness: input.style.shadowSoftness, shadow: this.sceneLight(input, cardThickMm).light.rig!.shadow, liftMm: (q) => 1.01 * LIFT_MM * this.maxLiftOf(q), skill: effectiveDefault(p, 'skill'), flakes: placesOf };
-    const boxes = layerBoxes(input.layers, set), pic = { k: reg.w / (reg.cx1 - reg.cx0), x: reg.cx0, y: reg.cy0 };
-    const unsure = new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' && unsureOf(l, pxPerMm, pic) ? [l.id] : [])));
-    return { base, peels: p.peels, layers: input.layers, boxes, solids: solidBoxes(input.layers, boxes, pxPerMm), slants: layerSlants(input.layers, set), carries: groundCarries(input.layers, boxes, set), unsure, hot: this.hotNow(input), at: { ...reg } };
+    const boxes = layerBoxes(input.layers, set);
+    return { base, peels: p.peels, layers: input.layers, boxes, solids: solidBoxes(input.layers, boxes, pxPerMm), slants: layerSlants(input.layers, set), carries: groundCarries(input.layers, boxes, set), hot: this.hotNow(input), at: { ...reg } };
   }
   private hotNow(input: RenderInput): HotState {
     return hotState(input.layers.filter((rl) => rl.layer.kind === 'glue' && rl.layer.glue === 'hot-glue').map((rl) => rl.layer.id));
@@ -1150,7 +1158,7 @@ export class Renderer {
     };
   }
 
-  /** f holds the scene `was`: what is different now is drawn in small frames and put into it. Null: that would be no less work. */
+  /** f holds the scene `was`: what is different now is drawn into it, part by part. Null: that would be no less work. */
   private patchScene(input: RenderInput, reg: Region, f: Frame, was: Held & { at: Region }, now: Held, boxes: readonly Box[]): SceneInfo | null {
     const at = was.at, tents = f.tents!;
     const reach = this.looksRound(input, reg.scale), kx = reg.w / (reg.cx1 - reg.cx0), ky = reg.h / (reg.cy1 - reg.cy0);
@@ -1169,17 +1177,16 @@ export class Renderer {
     // (what lies under the piece stays kept for the next picture that has to be drawn whole)
     if (f.under && f.drawn && f.under.at <= sameBelow(f.drawn.layers, input.layers)) f.drawn = { ...f.drawn, layers: input.layers };
     else (this.dropUnder(f), (f.drawn = null));
-    // (by way of the frame the first strip is drawn in next: none is made for the move alone)
-    if (move) this.moveIn(f, move.have, dx, dy, this.partFrame(todo[0].draw[2] - todo[0].draw[0], todo[0].draw[3] - todo[0].draw[1]));
+    if (move) this.moveIn(f, move.have, dx, dy, this.asideFor(todo[0].draw[2] - todo[0].draw[0], todo[0].draw[3] - todo[0].draw[1]));
     let info: SceneInfo | null = null;
     for (const { puts, draw: [x0, y0, x1, y1] } of todo) {
       const w = x1 - x0, h = y1 - y0, alike = todo.filter((t) => t.draw[2] - t.draw[0] === w && t.draw[3] - t.draw[1] === h).length;
-      const part = this.partFrame(w, h, `${reg.scale}|${reg.tileX + x0},${reg.tileY + y0}`, alike);
-      const sub: Region = { ...reg, cx0: reg.cx0 + x0 / kx, cy0: reg.cy0 + y0 / ky, cx1: reg.cx0 + x1 / kx, cy1: reg.cy0 + y1 / ky, w, h, tileX: reg.tileX + x0, tileY: reg.tileY + y0, part: true, of: { reg, x: x0, y: y0 } };
+      const part = this.partKept(w, h, `${reg.scale}|${reg.tileX + x0},${reg.tileY + y0}`, alike);
+      const sub: Region = { ...reg, cx0: reg.cx0 + x0 / kx, cy0: reg.cy0 + y0 / ky, cx1: reg.cx0 + x1 / kx, cy1: reg.cy0 + y1 / ky, w, h };
       // (what is drawn round the places that change, only for them to look at, is put back as it was)
-      const cut: Box = [x0, y0, x1, y1], here = !Renderer.debugFlags.smallParts, round = here ? besides(cut, puts) : [];
+      const cut: Box = [x0, y0, x1, y1], round = besides(cut, puts), aside = round.length ? this.asideFor(w, h) : null;
       const inPart = (b: Box): Box => [b[0] - x0, b[1] - y0, b[2] - x0, b[3] - y0];
-      if (round.length) this.putIn(f, part, cut, inPart(cut), false);
+      if (aside) for (const b of round) this.putIn(f, aside, b, inPart(b), false);
       this.reaches = this.reachesInto(now.boxes, sub);
       tents.reading = true;
       tents.whole = (id) => now.layers.every((rl, i) => {
@@ -1190,13 +1197,13 @@ export class Renderer {
       // (in a drag the same part comes again and again: only the moved piece and what lies over it is drawn then)
       this.keepIn = this.keepsParts() ? part : null;
       try {
-        info = here ? throughWindow(this.kit.gl, cut, f.w, f.h, () => this.drawScene(input, { ...reg, part: true, cut }, f, part)) : this.drawScene(input, sub, part);
+        info = throughWindow(this.kit.gl, cut, f.w, f.h, () => this.drawScene(input, { ...reg, part: true, cut }, f, part));
       } finally {
         this.keepIn = this.reaches = null;
         tents.reading = false;
         tents.whole = () => true;
       }
-      for (const put of here ? round : puts) this.putIn(part, f, inPart(put), put, false);
+      if (aside) for (const b of round) this.putIn(aside, f, inPart(b), b, false);
     }
     f.loose ||= now.layers.some((rl, i) => {
       const b = now.boxes[i], q: Box = [(b[0] - reg.cx0) * kx, (b[1] - reg.cy0) * ky, (b[2] - reg.cx0) * kx, (b[3] - reg.cy0) * ky];
@@ -1238,18 +1245,37 @@ export class Renderer {
     return (i) => meets(boxes[i], seen);
   }
 
-  /** A small frame of this size: the one that had this part of the card last, if there is one. `alike`: so many of this size are drawn in turn. */
-  private partFrame(w: number, h: number, at = '', alike = 1): Frame {
+  /** What is kept for this part of the card: from last time, if it was drawn then. `alike`: so many of this size are drawn in turn. */
+  private partKept(w: number, h: number, at: string, alike: number): PartKept {
     const size = this.partFrames.filter((x) => x.w === w && x.h === h).sort((a, b) => a.used - b.used);
-    let f = size.find((x) => x.partAt === at) ?? (size.length < alike ? undefined : size[0]);
-    if (!f) f = this.makeFrame(w, h);
-    if (at) f.partAt = at;
-    for (const old of touchLru(this.partFrames, f, ++this.frameCounter, PARTS_KEPT)) this.disposeFrame(old);
+    const f = size.find((x) => x.at === at) ?? (size.length < alike ? undefined : size[0]) ?? { w, h, at, used: 0 };
+    f.at = at;
+    for (const old of touchLru(this.partFrames, f, ++this.frameCounter, PARTS_KEPT)) this.dropUnder(old);
     return f;
+  }
+  /** One for all parts, as large as the largest of them. */
+  private asideFor(w: number, h: number): Aside {
+    const a = this.aside, gl = this.kit.gl;
+    if (a && a.w >= w && a.h >= h) return a;
+    this.dropAside();
+    const cf = this.floatTargets ? { internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT } : { internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE };
+    w = Math.max(w, a?.w ?? 0), (h = Math.max(h, a?.h ?? 0));
+    const acc = this.kit.target(w, h, [cf, cf]), out = this.kit.target(w, h, [{ internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE }]);
+    this.aside = { w, h, acc, out, hw: this.heightOnly(acc) };
+    this.noteMemory();
+    return this.aside;
+  }
+  private dropAside(): void {
+    const a = this.aside;
+    if (!a) return;
+    this.kit.gl.deleteFramebuffer(a.hw);
+    a.acc.dispose();
+    a.out.dispose();
+    this.aside = null;
   }
 
   /** A box of the scene (and of the finished picture) of one frame into another. */
-  private putIn(from: Frame, to: Frame, a: Box, b: Box, out: boolean): void {
+  private putIn(from: Aside, to: Aside, a: Box, b: Box, out: boolean): void {
     const gl = this.kit.gl;
     gl.disable(gl.SCISSOR_TEST);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from.acc.fbo);
@@ -1271,8 +1297,8 @@ export class Renderer {
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
   }
 
-  /** What the picture has already goes to its new place (by way of a small frame: a picture cannot be copied onto itself). */
-  private moveIn(f: Frame, have: Box, dx: number, dy: number, by: Frame): void {
+  /** What the picture has already goes to its new place (by way of another one: a picture cannot be copied onto itself). */
+  private moveIn(f: Frame, have: Box, dx: number, dy: number, by: Aside): void {
     for (const b of moveOrder(have, dx, dy, by.w, by.h)) {
       const here: Box = [0, 0, b[2] - b[0], b[3] - b[1]];
       this.putIn(f, by, [b[0] - dx, b[1] - dy, b[2] - dx, b[3] - dy], here, true);
@@ -1286,13 +1312,13 @@ export class Renderer {
     const r = this.looksRound(input, reg.scale).capture;
     return f.fresh.map((b): Box => [Math.max(0, b[0] - r), Math.max(0, b[1] - r), Math.min(reg.w, b[2] + r), Math.min(reg.h, b[3] + r)]);
   }
-  private dropUnder(f: Frame): void {
+  private dropUnder(f: Pick<Frame, 'under'>): void {
     f.under?.colour.dispose();
     f.under?.height.dispose();
     f.under = undefined;
   }
   /** Which part of the frame's last scene is still right (`from` layers; -1: draw it all), and after how many layers to keep it (-1: not). */
-  private planUnder(input: RenderInput, reg: Region, f: Frame, into: Frame): { from: number; keepAt: number } {
+  private planUnder(input: RenderInput, reg: Region, f: Frame | PartKept, into: Frame): { from: number; keepAt: number } {
     const none = { from: -1, keepAt: -1 };
     const p = input.project, card = [p.id, p.canvas, p.background, p.peels, p.burn, p.spill, p.crease, input.underImage];
     if (!sameKey(card, this.cardNow)) this.cardCount++;
@@ -1319,7 +1345,7 @@ export class Renderer {
     return { from, keepAt: from === cut || still ? -1 : cut };
   }
   /** `f` keeps it (its size is that of the part), `from`: where it is drawn, `x`, `y`: that frame's pixel that is the first of `f`. */
-  private keepUnder(f: Frame, at: number, ctx: PassContext, from: Frame, x: number, y: number): void {
+  private keepUnder(f: Frame | PartKept, at: number, ctx: PassContext, from: Frame, x: number, y: number): void {
     const gl = this.kit.gl, c = this.floatTargets ? 8 : 4;
     if (!f.under) {
       const bytes = f.w * f.h * 2 * c;
@@ -1338,7 +1364,7 @@ export class Renderer {
     this.blit(from.hw, f.under.height.fbo, there, here);
     from.acc.bindDrawBuffers([true, false]);
   }
-  private restoreUnder(f: Frame, ctx: PassContext, to: Frame, x: number, y: number): void {
+  private restoreUnder(f: Frame | PartKept, ctx: PassContext, to: Frame, x: number, y: number): void {
     const u = f.under!, there: Box = [x, y, x + f.w, y + f.h], here: Box = [0, 0, f.w, f.h];
     to.acc.bindDrawBuffers([true, false]);
     this.blit(u.colour.fbo, to.acc.fbo, here, there);
@@ -1347,7 +1373,7 @@ export class Renderer {
     if (u.tape) this.glue.tapeFrom?.(ctx, u.tape);
   }
   /** Everything about the card that drawing it would have set. */
-  private sameCard(f: Frame): void {
+  private sameCard(f: Frame | PartKept): void {
     Object.assign(this, f.under!.card);
   }
   private blit(from: WebGLFramebuffer, to: WebGLFramebuffer, a: Box, b: Box): void {
@@ -1370,16 +1396,16 @@ export class Renderer {
     if (this.kit.gl.isContextLost()) return;
     const left = this.underUsedAt + UNDER_LINGER_MS - performance.now();
     if (left > 20) return void (this.underTimer = setTimeout(() => this.underRests(), left));
-    for (const f of this.liveFrames) this.dropUnder(f);
-    // (the small frames for the next change stay where there is room for them)
+    for (const f of [...this.liveFrames, ...this.partFrames]) this.dropUnder(f);
+    // (what is set aside for the next change stays where there is room for it)
     if (this.gpuAccounting().steadyBytes > AT_REST_MAX_BYTES) this.freeKept();
   }
   /** What is only kept to be quicker goes: after a while without a change, and before a new frame is made. */
   private freeKept(): void {
     if (this.glowFrame) this.glowFrame = (this.disposeFrame(this.glowFrame), null);
-    for (const f of this.partFrames) this.disposeFrame(f);
+    this.dropAside();
+    for (const f of [...this.liveFrames, ...this.partFrames]) this.dropUnder(f);
     this.partFrames = [];
-    for (const f of this.liveFrames) this.dropUnder(f);
   }
 
   // ------------------------------------------------------------------ public API
@@ -3026,7 +3052,7 @@ export class Renderer {
    * [A3] The SCENE of one frame / tile into f.acc (colour + height): table or surround, card, layers. No capture:
    * the capture passes read acc (runCapture), so a capture-only edit re-runs only them. Returns what they need.
    */
-  protected drawScene(input: RenderInput, reg: Region, f: Frame, keeper: Frame = f): SceneInfo {
+  protected drawScene(input: RenderInput, reg: Region, f: Frame, keeper: Frame | PartKept = f): SceneInfo {
     const kit = this.kit;
     const gl = kit.gl;
     const { project, style } = input;
@@ -3068,7 +3094,6 @@ export class Renderer {
       kit,
       target: f.acc,
       view,
-      of: pictureIn(reg),
       scale,
       pxPerMm,
       light,
@@ -3196,7 +3221,6 @@ export class Renderer {
         if (creases) this.copyHeight(f, null);
         (this.craftPass ??= new CraftPass(kit)).draw(rl, {
           view,
-          of: ctx.of,
           pxPerMm,
           rigShadow: rig.shadow,
           strength: clamp(style.shadowStrength, 0, 2),
@@ -3508,9 +3532,8 @@ export class Renderer {
    * frame and an export tile and moved the bilinear filter's 8-bit weights: the Edge fibres view-vs-export gap, 19 Dec).
    */
   protected setFragMap(p: Program, m: Mat3, reg: Region): void {
-    // (a small frame counts in the large picture's own map: one of its own is another by the last bit)
-    const { reg: all, x, y } = reg.of ?? { reg, x: 0, y: 0 }, g = fragMap(m, all);
-    p.mat3('u_fragToTex', g.toTex).f('u_tileOrg', g.org[0] + x, g.org[1] + y).f('u_fragScale', ...g.scale);
+    const g = fragMap(m, reg);
+    p.mat3('u_fragToTex', g.toTex).f('u_tileOrg', ...g.org).f('u_fragScale', ...g.scale);
   }
 
   protected setEdgeFibres(p: Program, q: EdgeFibreParams, seed: number): void {
@@ -3666,7 +3689,7 @@ export class Renderer {
         .use()
         .tex('u_cov', tex.cov)
         .tex('u_height', f.hread.textures[0])
-        .mat3('u_view', pictureOf(ctx).view)
+        .mat3('u_view', ctx.view)
         .mat3('u_piece', m)
         .f('u_quadMin', qx0, qy0)
         .f('u_quadMax', qx1, qy1)
@@ -3700,7 +3723,7 @@ export class Renderer {
       const thru = so.T >= TRANSMIT_MIN_T || !!look.paper.clearFilm;
       shadowProg.f('u_thru', thru ? 1 : 0);
       this.setShadowSlot(shadowProg, rig, 0);
-      inPicture(gl, ctx, () => kit.drawQuad());
+      kit.drawQuad();
       // store what is left of this lamp under the piece's shadow, so that the next piece's shadow of the SAME lamp only takes what
       // is still there (shaders/shadow.ts): down to its own full shadow for ordinary paper and card, multiplied for a sheet that lets light through (thru)
       const storeLit = (k: number, q: [number, number, number, number]) => {
@@ -3711,7 +3734,7 @@ export class Renderer {
         gl.colorMask(false, k === 0, k === 1, false);
         gl.disable(gl.BLEND);
         shadowProg.f('u_slot', k, 1).f('u_edgeK', 0).f('u_tintOn', 0);
-        inPicture(gl, ctx, () => kit.drawQuad());
+        kit.drawQuad();
         gl.colorMask(true, true, true, true);
         this.copyHeight(f, b);
         restore();
@@ -3724,7 +3747,7 @@ export class Renderer {
         const qk = quad(k);
         shadowProg.f('u_edgeK', 0).f('u_tintOn', 0).f('u_quadMin', qk[0], qk[1]).f('u_quadMax', qk[2], qk[3]);
         this.setShadowSlot(shadowProg, rig, k);
-        inPicture(gl, ctx, () => kit.drawQuad());
+        kit.drawQuad();
         storeLit(k, qk);
       }
     }
@@ -3859,7 +3882,7 @@ export class Renderer {
     if (look.paper.clearFilm) gl.colorMask(true, false, false, true);
     setTear(setCorner(this.prog('render-height').use(), this.corner, pxPerMm), kit, this.tear, ctx.scale, dummy)
       .tex('u_fields', tex.fields)
-      .mat3('u_view', pictureOf(ctx).view)
+      .mat3('u_view', ctx.view)
       .mat3('u_piece', m)
       .f('u_texSize', piece.width, piece.height)
       .f('u_quadMin', Math.max(0, bx0 - 2), Math.max(0, by0 - 2))
@@ -3871,7 +3894,7 @@ export class Renderer {
       .f('u_liftMm', LIFT_MM * (0.7 + 0.3 * (1 - paper.stiffness)))
       .f('u_thick', thick)
       .f('u_clip', this.clip[0], this.clip[1], trim, this.clip[3]);
-    inPicture(gl, ctx, () => kit.drawQuad());
+    kit.drawQuad();
     gl.colorMask(true, true, true, true);
 
     // 4. height copy for the next shadows

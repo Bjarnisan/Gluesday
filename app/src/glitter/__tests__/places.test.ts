@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addLattice, emptyDeposit } from '../deposit/format';
-import { BESIDE_SLOTS, flakePlaces, glintsUnsure, MOST_PLACES } from '../deposit/places';
+import { BESIDE_SLOTS, flakePlaces, MOST_PLACES } from '../deposit/places';
 import { mulberry32 } from '../../util/random';
 
 const held = (b: readonly number[], x: number, y: number, p: number): boolean => b[0] <= (x - BESIDE_SLOTS) * p + 1e-9 && b[1] <= (y - BESIDE_SLOTS) * p + 1e-9 && b[2] >= (x + 1 + BESIDE_SLOTS) * p - 1e-9 && b[3] >= (y + 1 + BESIDE_SLOTS) * p - 1e-9;
@@ -25,20 +25,5 @@ describe('where the flakes of a deposit lie', () => {
     const list = flakePlaces(e);
     expect(list.length).toBeLessThanOrEqual(MOST_PLACES);
     for (let i = 0; i < c.data.length; i++) if (c.data[i]) expect(list.some((q) => held(q, i % c.w, Math.floor(i / c.w), 0.2))).toBe(true);
-  });
-});
-
-describe('glints that hang on the last bit of a place', () => {
-  const fine = { lattices: [{ pitchMm: 0.2 }] } as unknown as Parameters<typeof glintsUnsure>[0], K = 300 / 25.4, pic = { k: 0.5, x: 0, y: 0 };
-  const moved = (x: number, y: number, turn = 0) => [Math.cos(turn), Math.sin(turn), -Math.sin(turn), Math.cos(turn), x, y];
-  it('only where flakes are smaller than a pixel and the pixels lie on the lines, or the pour is turned', () => {
-    expect(glintsUnsure(fine, undefined, K, pic)).toBe(false);
-    expect(glintsUnsure(fine, moved(15.366, 12.6), K, pic)).toBe(false);
-    // (31.5 px down: every pixel's middle is on a line)
-    expect(glintsUnsure(fine, moved(76.83, 63), K, pic)).toBe(true);
-    expect(glintsUnsure(fine, moved(76.83, 63), K, { ...pic, k: 0.52 })).toBe(false);
-    expect(glintsUnsure(fine, moved(15.366, 12.6, 0.3), K, pic)).toBe(true);
-    // (close up each flake is drawn: no rounding)
-    expect(glintsUnsure(fine, moved(76.5, 63.5, 0.3), K, { ...pic, k: 1 })).toBe(false);
   });
 });
