@@ -22,7 +22,7 @@ import { formatTs, log } from './log';
 import { previousCrash, type CrashReport } from './session';
 import { crashNoteCards, noteLead, noteSessionCard } from './crashCard';
 import { SAVED_CARD_PEEK_TIMEOUT_MS } from '../project/history/format';
-import { claimRestoreOffer, confirmReplaceForRestore, discardRecovery, getRecoveryDetails, getRecoveryHistory, getRecoveryInfo, offerRestoreNote, restoreAutosaveIfAny, restoreRecoveryNow } from '../project/autosave';
+import { claimRestoreOffer, confirmReplaceForRestore, discardRecovery, getRecoveryDetails, getRecoveryHistory, getRecoveryInfo, offerRestoreNote, restoreAutosaveIfAny, restoreRecoveryNow, workAheadOnOffered } from '../project/autosave';
 import { fetchSavedCardBytes, loadProjectFromBackend, peekCardHistory, pickAndOpenProjectFile } from '../project/io';
 import { askAboutLastCard, noLastCard, sayInQuestion } from '../project/lastCardQuestion';
 import { armOpenGuard } from '../project/history/openGuard';
@@ -53,7 +53,10 @@ async function run(): Promise<boolean> {
     // the corner note goes up first; the AI helper's note waits for it (DiagHost)
     void getRecoveryInfo()
       .catch(() => null)
-      .then((unsaved) => (unsaved ? noLastCard() : askAboutLastCard()))
+      .then((unsaved) => {
+        if (unsaved) workAheadOnOffered();
+        return unsaved ? noLastCard() : askAboutLastCard();
+      })
       .then(() => offerBackendCrash());
     return restored;
   }

@@ -8,6 +8,7 @@ import { getAssetBlob, getAssetMeta, onAssetsChanged, putAsset } from '../../ass
 import type { AssetMeta, Project } from '../../model/types';
 import { importPhotos } from '../../project/io';
 import { useStore } from '../../state/store';
+import { shrunkFile } from './mat/shrink';
 
 const IMAGE_EXT = /\.(jpe?g|png|webp|gif|bmp|avif|tiff?)$/i;
 
@@ -143,6 +144,8 @@ export function thumbUrl(id: string, maxDim = 240): Promise<string> | null {
   if (!blob) return null;
   const p = (async () => {
     const meta = getAssetMeta(id);
+    const made = await shrunkFile(id, blob, meta?.width ?? 0, meta?.height ?? 0, maxDim).catch(() => null);
+    if (made) return URL.createObjectURL(made);
     const bmp0 = await createImageBitmap(blob);
     const w0 = meta?.width || bmp0.width, h0 = meta?.height || bmp0.height;
     const s = Math.min(1, maxDim / Math.max(w0, h0));

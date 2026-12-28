@@ -147,6 +147,9 @@ vi.mock('../../ui/project/overlays', () => ({
   askText: async () => null,
 }));
 
+const ahead = vi.hoisted(() => ({ card: null as null | { key: string; read: (s: AbortSignal) => Promise<unknown> } }));
+vi.mock('../openAhead', () => ({ workAhead: (c: typeof ahead.card) => void (ahead.card = c), openingNow: () => undefined, letGo: () => undefined }));
+
 type AutosaveModule = typeof import('../autosave');
 type Ctx = {
   id: string;
@@ -879,5 +882,74 @@ describe('autosave keeps the undo history too (DOC-057) and restores it (DOC-024
     await b.as.restoreRecoveryNow('recovery');
     expect(hmain('s-b')!.history!.undo.length).toBe(2);
     expect(hmain('s-b')!.history!.redo.length).toBe(1);
+  });
+});
+
+describe('the pieces of the offered card are made while the question stands (project/openAhead.ts)', () => {
+  type Read = { project: Project; pictures: [AssetMeta, Blob][] };
+  const read = () => ahead.card!.read(new AbortController().signal) as Promise<Read>;
+
+  async function offered(): Promise<Ctx> {
+    const a = await newSession('s-a');
+    setCard(a, 'Trees', ['p1', 'p2'], { pieces: 2 });
+    await a.as.autosaveNow(true);
+    ahead.card = null;
+    const b = await newSession('s-b');
+    await b.as.getRecoveryInfo();
+    b.as.workAheadOnOffered();
+    return b;
+  }
+
+  it('reads the record and writes nothing: neither records, pictures, the store nor "saved / not saved"', async () => {
+    const b = await offered();
+    const before = structuredClone([...fake.state.records]), blobs = blobKeys(), writes = fake.state.writes, store = b.store.useStore.getState();
+    const got = await read();
+    expect(got.project.layers).toHaveLength(2);
+    expect(got.pictures.map(([m]) => m.id).sort()).toEqual(['p1', 'p2']);
+    got.project.layers.length = 0; // (a copy: what is done with it is seen by nobody)
+    expect([...fake.state.records]).toEqual(before);
+    expect([blobKeys(), fake.state.writes, b.assets.allAssetIds()]).toEqual([blobs, writes, []]);
+    expect(b.store.useStore.getState()).toBe(store);
+    expect(await b.as.restoreRecoveryNow()).toBe(true);
+    expect(b.store.useStore.getState().project.layers).toHaveLength(2);
+  });
+
+  it('an autosave in the middle of it is made as ever, and keeps the offered card and its pictures', async () => {
+    const b = await offered();
+    const reading = read();
+    setCard(b, 'Mine', ['p9']);
+    await b.as.autosaveNow(true);
+    expect(main('s-b')?.project.name).toBe('Mine');
+    expect(main('s-a')?.project.name).toBe('Trees');
+    expect(blobKeys()).toEqual(['p1', 'p2', 'p9']);
+    await reading;
+  });
+
+  it('a record that cannot be read is offered as before', async () => {
+    await offered();
+    const kept = main('s-a')!;
+    fake.state.records.set('autosave:s-a', { ...kept, project: { ...kept.project, layers: [null], canvas: null } });
+    const c = await newSession('s-c');
+    expect((await c.as.getRecoveryInfo())?.name).toBe('Trees');
+    c.as.workAheadOnOffered();
+    await read().catch(() => null);
+    expect((await c.as.getRecoveryInfo())?.name).toBe('Trees');
+    expect(main('s-a')?.project.name).toBe('Trees');
+  });
+
+  it('a card from an older version gets the pieces it is opened with: the same project both ways', async () => {
+    await offered();
+    const kept = main('s-a')!;
+    const old = structuredClone(kept.project) as unknown as { version?: number; layers: Record<string, unknown>[] };
+    for (const l of old.layers) delete l.look;
+    fake.state.records.set('autosave:s-a', { ...kept, project: old });
+    const c = await newSession('s-c');
+    await c.as.getRecoveryInfo();
+    c.as.workAheadOnOffered();
+    const { project } = await read();
+    await c.as.restoreRecoveryNow();
+    const { buildKey } = await import('../../build/builder');
+    const opened = c.store.useStore.getState().project;
+    expect(project.layers.map((l) => buildKey(project, l))).toEqual(opened.layers.map((l) => buildKey(opened, l)));
   });
 });

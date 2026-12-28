@@ -30,6 +30,25 @@ interface Entry {
 const entries = new Map<ID, Entry>();
 const listeners = new Set<() => void>();
 
+/**
+ * Pictures of a card that is only asked about yet (project/openAhead.ts): the builder finds them by their id, and nobody else
+ * does. They are in no list, no picker, no autosave and no cleaning up.
+ */
+const lent = new Map<ID, Entry>();
+
+export function lendAssets(pictures: [AssetMeta, Blob][]): void {
+  for (const [meta, blob] of pictures) lent.set(meta.id, { meta, blob });
+}
+
+/** `close`: no piece is made of them any more either, their pixels go now. */
+export function endLoan(close: boolean): void {
+  if (close) for (const e of lent.values()) void e.bitmap?.then((b) => b.close(), () => {});
+  lent.clear();
+}
+
+/** How many are lent (tests). */
+export const lentAssets = (): number => lent.size;
+
 export function onAssetsChanged(fn: () => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -88,7 +107,7 @@ export function getAssetMeta(id: ID): AssetMeta | undefined {
   return entries.get(id)?.meta;
 }
 export function getAssetBlob(id: ID): Blob | undefined {
-  return entries.get(id)?.blob;
+  return (entries.get(id) ?? lent.get(id))?.blob;
 }
 export function allAssetIds(): ID[] {
   return [...entries.keys()];
@@ -102,7 +121,7 @@ export function getAssetUrl(id: ID): string | undefined {
 }
 
 export function getAssetBitmap(id: ID): Promise<ImageBitmap> {
-  const e = entries.get(id);
+  const e = entries.get(id) ?? lent.get(id);
   if (!e) return Promise.reject(new Error(`asset ${id} missing`));
   if (!e.bitmap) e.bitmap = createImageBitmap(e.blob);
   return e.bitmap;
@@ -110,7 +129,7 @@ export function getAssetBitmap(id: ID): Promise<ImageBitmap> {
 
 /** Decodes a mask asset into one byte per pixel (uses the red channel, or alpha if the image has transparency). */
 export function getMaskData(id: ID): Promise<MaskData> {
-  const e = entries.get(id);
+  const e = entries.get(id) ?? lent.get(id);
   if (!e) return Promise.reject(new Error(`mask ${id} missing`));
   if (!e.mask) {
     e.mask = (async () => {

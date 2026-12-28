@@ -12473,6 +12473,23 @@ Carried by: UI-124.
 - Weak: an answer later than those 5 s still costs a second one. Not timed on the ARM computer.
 - Test: `engine/__tests__/restDrawing.test.ts`, `tests/zoom/counts.mjs --cards strands --late 900` (gate G23 with the answers held back).
 
+**NFR-185 - A click on a piece shows its outline first** - *Met* (owner: "It needs to be smooth and quick to work on the card") - deduced
+
+- The outline waited until the whole panel on the right was made. Now it is in the very next picture, the panel follows one picture later, and the marks for a drag after that, or at once if the drag begins. The same for picking another piece or several, in the list, by keyboard and by undo.
+- A click or key that reaches the panel in between makes it catch up first, so it never changes the piece before. Focus and what a screen reader hears stay. The panel is also made ready once in a free moment after opening.
+- From the press to the next picture, middle of five, PC with the RTX 3080: first click 160 ms, now 72; another piece 88, now 32. Page slowed four times, crowded card: first click 536, now 160; another piece 232, now 88; a drag of a piece not picked before 280, now 88.
+- Weak: the panel comes sooner only at the first click at rest (176, now 94 ms; slowed and crowded 717, now 436). For another piece it takes as long as before, and right after opening on a slowed page it comes later (892, now 1029 ms). Not timed on the ARM computer.
+- Test: `ui/panels/__tests__/panelPick.test.ts`, `tests/ui/outlinefirst.mjs`.
+
+**NFR-186 - A photo is on the card at once when it is laid down** - *Met* (owner: "It needs to be smooth and quick to work on the card") - deduced
+
+- The photo was cut and put on the graphics card only after the mat had closed. Now that is done while it lies on the mat with nothing selected for half a second. Laid down as it is, it is in one of the next pictures; if anything was changed or a part was selected, it is made anew as before.
+- Its small copy for the mat and its thumbnail are made in a worker, the cover over the photo is painted once instead of twice, and a JPEG is no longer searched for transparent places.
+- From the click until the photo is on the card, middle of five, PC with the RTX 3080: 516 ms, now 118 (crowded card 528, now 125); page slowed four times: 995, now 417 (crowded 1398, now 596). Longest stop when the mat opens: 191, now 111 ms; slowed and crowded 917, now 342.
+- The same to the last digit: the small copy and the thumbnail (JPEG, one held upright, PNG with transparency, WebP), the piece, and the card on the screen.
+- Weak: the panel on the right comes later than before (162, now 295 ms). Single stops of 0.3 to 0.9 s are left on the PC: the page asks whether a big shader program is ready and has to wait. Whoever cuts out a part, or presses within about a second, waits as long as before. In 3D paper only the cutting is done ahead. Not timed on the ARM computer.
+- Test: `tests/ui/photoahead.mjs`, `render/__tests__/pieceAhead.test.ts`.
+
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.
@@ -12611,8 +12628,23 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - The programs asked for after the start are kept too (28 Dec): the fuller piece program (glitter paper, see-through sheets, prints on the back), the glitter tool's and the Render tab's. They are made in a second, unseen canvas first. Measured on the same PC, a quick Christmas card with a star of glitter paper, 2 new profiles each way, 3 starts each, from the press on Christmas until that program is there: second and third start 0.9 to 1.1 s, before 15.2 to 15.5 s; first start 22.8 and 23.2 s, before 22.8 s. Until then the star is drawn with the simpler program.
 - With cards on it, same PC, helper running, browser ended between starts, from the opening of the page to the whole card: empty 0.7 s, demo card with 7 pieces 1.6 s, crowded card 2.4 s (middle of 3). With the page's processor slowed 4x: 2.0, 5.0 and 7.0 s (middle of 2).
 - Three waits fewer between the press on Restore and the whole card (28 Dec): the worker that cut a large photo goes on by itself; a finished drawing program is made ready by the graphics process before the page asks about it; the closed panes on the right are made once the whole card is seen (and no drawing program is on its way, 3 s at most), one that is opened before that at once. Measured on the same PC, second starts, old and new in turn, three rounds of 8 each: demo card with 7 pieces 1062 ms before and 983 ms now on average, but single starts lie 0.3 s apart and the rounds gave 115, 108 and 14 ms; crowded card 1687 and 1591 ms (106, 88 and 93). The pieces are the same, bit for bit (all 55 of the crowded card, 6 starts before and 6 after). Drawn in software the finished picture is the same too, no pixel differs. On the graphics card the crowded card's picture differs from start to start in up to about 300 of 810,000 pixels, at most 3 steps of 255, before this change as after it, also between two whole drawings (most likely the driver's rounding).
+- While "Unsaved work found!" or "Open your last card?" is on the screen, the pieces of that card are made already, once the first picture and the question are seen (28 Dec). Same PC, second starts, browser ended in between, old and new in turn, 5 starts each, from the press to the whole card, averages in ms:
+
+  | | pressed at once | 0.3 s | 1.5 s | 5 s |
+  |---|---|---|---|---|
+  | Unsaved work found, 7 pieces | 1002, now 976 | 1000, now 936 | 830, now 401 | 875, now 494 |
+  | Unsaved work found, crowded | 1716, now 1726 | 1540, now 1543 | 1471, now 858 | 1655, now 1057 |
+  | Open your last card, 7 pieces | 1142, now 1182 | not timed | 1227, now 460 | not timed |
+  | Open your last card, crowded | 1586, now 1559 | not timed | 1524, now 960 | not timed |
+
+  From 1.5 s on, all 5 starts of each row were quicker. Pressed at once, single starts lie up to 0.5 s apart and the difference is noise. The row "Open your last card, 7 pieces" and the crowded card with unsaved work pressed at once were timed on a busy computer (38 to 54 % before a start). The columns 0.3, 1.5 and 5 s of the first two rows are from the build before the last change (worn corners in slices).
+- That work only reads: the kept record, the store, the autosave and the saved file are not touched. It stops at once when anything else is begun, and gives everything back (crowded card: page memory 281 MB with all pieces made, 26 MB one second after "Start something new"; software drawing). At most 256 MB and 150 layers; a piece too large for that is made when the card is opened. Nothing is made ahead after a crash (also where another window tells of it: after a kill Edge opened the old page again by itself, and that one showed the crash note), without workers, or where the browser can keep nothing.
+- A mark on disk stands while it works. If the browser is killed meanwhile, nothing is made ahead at the next start, and never again for that card. Tried with both questions: killed in the middle, three starts after it.
+- The question stays quick to answer: at normal speed the work ahead holds the page for about 50 ms at a time (once 70). With the page's processor slowed 4x, 118 to 211 ms, once in a start, for a piece of lettering; the start itself has stops of up to 310 ms there, as before.
+- The pieces and the picture at rest are the same: 13 and 55 pieces, every value, 3 starts each way per card, no pixel differs in software drawing; in one of them only 11 of the 55 pieces were ready at the press.
+- Weak: when the browser is killed in the first seconds of a start, the next start does not notice that as a crash, because the session record is not on disk yet (so in every version until now). The mark above covers the work ahead, nothing covers the rest.
 - Not met: the card still waits about 10 s for its shaders at the first start of a new version or a new browser profile. A page that is left while its shaders are being made holds the next one until they are done (9 to 11 s when loaded again after 3 s, PC, a new profile); giving up the graphics first did not help.
-- Test: `backend/tests/start_test.py`, `src/ai/drawn.test.ts`, `src/ui/__tests__/startFrame.test.ts`, `src/render/__tests__/glkit.test.ts`, `src/render/__tests__/keptPrograms.test.ts`, `src/render/__tests__/programsAhead.test.ts`, `src/build/__tests__/pieceJobs.test.ts`, `src/engine/__tests__/warmup.test.ts`, `src/ui/panels/__tests__/paneActive.test.tsx`, `app/tests/frame.mjs`; times: `app/tests/perf/start.mjs`.
+- Test: `backend/tests/start_test.py`, `src/ai/drawn.test.ts`, `src/ui/__tests__/startFrame.test.ts`, `src/render/__tests__/glkit.test.ts`, `src/render/__tests__/keptPrograms.test.ts`, `src/render/__tests__/programsAhead.test.ts`, `src/build/__tests__/pieceJobs.test.ts`, `src/engine/__tests__/warmup.test.ts`, `src/ui/panels/__tests__/paneActive.test.tsx`, `src/project/__tests__/openAhead.test.ts`, `src/project/__tests__/autosave.test.ts`, `src/project/__tests__/lastCard.test.ts`, `src/build/__tests__/cornerPiece.test.ts`, `app/tests/frame.mjs`; times: `app/tests/perf/start.mjs`.
 
 **NFR-177 - The helper never runs on without answering** - *Met* - deduced
 

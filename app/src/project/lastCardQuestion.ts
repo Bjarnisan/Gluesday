@@ -11,8 +11,9 @@ import { create } from 'zustand';
 import { log } from '../diag/log';
 import { aliveSessionIds, listSessions } from '../diag/session';
 import { useStore, type AppState } from '../state/store';
-import { fetchSavedCardBytes, listBackendProjectsDetailed, loadProjectFromBackend, pickAndOpenProjectFile, projectThumbnailUrl } from './io';
+import { cardForBuilding, fetchSavedCardBytes, listBackendProjectsDetailed, loadProjectFromBackend, pickAndOpenProjectFile, projectThumbnailUrl } from './io';
 import { forgetCard, lastCard, sameName, type LastCard } from './lastCard';
+import { letGo, openingNow, workAhead } from './openAhead';
 
 /** Not known by then whether it may be asked: not asked at this start. Long, because a page that starts can stand still for seconds. */
 const DECIDED_MS = 12_000;
@@ -59,6 +60,7 @@ function end(seen: boolean, answered = false): void {
   const { ask, waiting } = useLastCard.getState();
   if (!ask && !waiting) return;
   useLastCard.setState({ waiting: false, ask: null, answered });
+  if (!ask?.opening) letGo();
   ask?.helper?.done(seen);
 }
 
@@ -111,12 +113,24 @@ export async function checkLastCard(): Promise<void> {
   const found = projects.find((p) => sameName(p.name, card.name));
   if (found) {
     useLastCard.setState({ ask: { ...ask, card: { ...ask.card, at: found.updatedAt }, picture: projectThumbnailUrl(found.name, found.updatedAt) } });
+    if (!ask.opening) workAheadOn(found.name, found.updatedAt);
     return;
   }
   if (available && error !== undefined) return; // the helper runs but has no list: nothing is known to be wrong with the card
   if (available) forgetCard(card.name);
   // (pressed already: then opening it says what is wrong)
   if (!ask.opening) end(false);
+}
+
+/** The card's pieces are made while the question stands. Its file is only read, and nothing remembers it as opened. */
+function workAheadOn(name: string, at: number): void {
+  workAhead({
+    key: `saved ${name} ${at}`,
+    async read(signal) {
+      const bytes = await fetchSavedCardBytes(name);
+      return signal.aborted ? null : cardForBuilding(bytes);
+    },
+  });
 }
 
 /** "Start something new", Escape, or anything else that is begun. */
@@ -133,6 +147,7 @@ export async function openLastCard(): Promise<void> {
   }
   const { name } = ask.card;
   useLastCard.setState({ ask: { ...ask, opening: true } });
+  openingNow();
   const bytes = await fetchSavedCardBytes(name, { timeoutMs: OPEN_WAIT_MS }).catch(() => undefined);
   if (!useLastCard.getState().ask?.opening) {
     log.info('app', `the last card “${name}” was not opened: something else was begun meanwhile`);

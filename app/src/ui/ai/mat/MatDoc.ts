@@ -167,7 +167,8 @@ export class MatDoc {
       for (let y = y0; y < y1; y++) doc.mask.data.fill(255, y * doc.W + x0, y * doc.W + x1);
     } else {
       // A picture with a transparent background (PNG cut-outs, stickers) selects itself.
-      const alpha = doc.alphaMask();
+      // (a JPEG has none, so nobody needs to look)
+      const alpha = getAssetBlob(assetId)?.type === 'image/jpeg' ? null : doc.alphaMask();
       if (alpha) {
         doc.mask.data.set(alpha);
         doc.initialFromAlpha = true;
