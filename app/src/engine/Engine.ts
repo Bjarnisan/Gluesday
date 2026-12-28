@@ -133,6 +133,13 @@ const GLUE_HIT_TOL_MM = 1;
 export const WARM_TIMEOUT_MS = 90_000;
 /** A key press counts as active editing (builder burst previews) for this long (ms; > key repeat interval). */
 const KEY_INPUT_MS = 500;
+/**
+ * So many pictures may be on their way through the graphics chip when the next one is begun. A chip that needs longer than a screen frame
+ * is otherwise given one after another, and what is seen follows the hand by as many pictures as lie in wait.
+ */
+const MOST_QUEUED = 1;
+/** Then it is drawn whether the chip has got there or not, ms (it may be making a program). */
+const QUEUED_MS = 1000;
 /** Memory for earlier builds of the pieces on screen (undo and redo without cutting again). */
 const PAST_BUILD_BYTES = 256e6;
 /** [RV5] Quiet time (ms) after the last frame before the renderer's settled-frame stage runs (Renderer.settle). */
@@ -163,7 +170,7 @@ const OWN_EDGE_STILL_MS = 160;
 
 export class Engine {
   /** Harness switches: boxStacking = the pre-R2 layer stacking by world bounding boxes (A/B renders only). */
-  static debugFlags = { boxStacking: false };
+  static debugFlags = { boxStacking: false, mostQueued: MOST_QUEUED };
   readonly builder = new LayerBuilder();
   /** [R2] World footprints per build (and its matrix), and the overlap answers between two of them. */
   private fpCache = new WeakMap<BuiltLayer, { mk: string; fp: Footprint[] }>();
@@ -217,6 +224,10 @@ export class Engine {
   /** [W2b D1] The pan of the previous frame: a different pan at the same zoom = the view is panning (a pan draft, viewRegion.ts). */
   private lastFramePan: [number, number] | null = null;
   private fence: WebGLSync | null = null;
+  /** The fences of the pictures the chip is not known to be through with, oldest first; the last one is `fence`. */
+  private queued: { sync: WebGLSync; at: number }[] = [];
+  /** This fence was looked at when the next picture was wanted (gpuBusy). */
+  private fenceSeen = false;
   private gpuBusy = 0;
   /** The scale of the drag that is going on: null, none is. */
   private dragSlow: boolean | null = null;
@@ -351,6 +362,7 @@ export class Engine {
     this.modeToken++; // (a mode still being loaded would start on a dead context)
     this.pendingMode = null;
     this.fence = null;
+    this.queued = [];
     this.dropRenderer();
     this.hideCanvas(true); // (or the browser puts its sad face there)
     this.newCanvasTimer = setTimeout(this.replaceCanvas, NEW_CANVAS_AFTER_MS);
@@ -473,8 +485,7 @@ export class Engine {
     if (this.lookTimer) clearTimeout(this.lookTimer);
     this.lookTimer = 0;
     this.stopFlame();
-    if (this.gl && this.fence) this.gl.deleteSync(this.fence);
-    this.fence = null;
+    this.dropFences();
     this.gpuBusy = 0;
     this.lastFrameZoom = null;
     this.lastFramePan = null;
@@ -699,8 +710,7 @@ export class Engine {
       this.warming = false;
       this.emitStatus();
     }
-    if (this.gl && this.fence) this.gl.deleteSync(this.fence);
-    this.fence = null;
+    this.dropFences();
     this.lastFrameZoom = null;
     this.endPreparing();
     this.renderer?.dispose();
@@ -1010,10 +1020,55 @@ export class Engine {
 
   requestRender(): void {
     if (this.raf || this.opts.viewport === false) return;
-    this.raf = requestAnimationFrame(() => {
+    const turn = (): void => {
+      if (this.chipBehind()) return void setTimeout(turn, 4); // (what the card and the view are by then is drawn)
       this.raf = 0;
       this.frame();
-    });
+    };
+    this.raf = requestAnimationFrame(turn);
+  }
+
+  /** Are as many pictures on their way through the graphics chip as may be? (the fences are looked at, never waited for) */
+  private chipBehind(): boolean {
+    const gl = this.gl, now = performance.now();
+    if (!gl || !this.renderer || gl.isContextLost()) return false;
+    this.seeFence(gl);
+    try {
+      while (this.queued.length && gl.getSyncParameter(this.queued[0].sync, gl.SYNC_STATUS) === gl.SIGNALED) this.dropFence(gl);
+    } catch {
+      this.queued = []; // (context lost)
+    }
+    while (this.queued.length && now - this.queued[0].at > QUEUED_MS) this.dropFence(gl);
+    return this.queued.length >= Engine.debugFlags.mostQueued;
+  }
+  /** Did the chip finish the last picture before the next one was wanted? Told once for each picture. */
+  private seeFence(gl: WebGL2RenderingContext): void {
+    if (!this.fence || this.fenceSeen) return;
+    this.fenceSeen = true;
+    try {
+      this.gpuBusy = nextGpuBusy(this.gpuBusy, gl.getSyncParameter(this.fence, gl.SYNC_STATUS) !== gl.SIGNALED);
+    } catch {
+      /* context lost */
+    }
+  }
+  private placeFence(gl: WebGL2RenderingContext): void {
+    this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    this.fenceSeen = false;
+    if (!this.fence) return;
+    gl.flush?.();
+    this.queued.push({ sync: this.fence, at: performance.now() });
+    // (pictures that did not ask first: a flame, a film)
+    while (this.queued.length > 8) this.dropFence(gl);
+  }
+  private dropFence(gl: WebGL2RenderingContext): void {
+    const { sync } = this.queued.shift()!;
+    if (sync === this.fence) this.fence = null;
+    gl.deleteSync(sync);
+  }
+  private dropFences(): void {
+    if (this.gl) while (this.queued.length) this.dropFence(this.gl);
+    this.fence = null;
+    this.queued = [];
   }
 
   /**
@@ -1330,15 +1385,7 @@ export class Engine {
     if (this.heldBack) this.requestRender();
     // [W2] did the GPU finish the last frame before this one started? (a fence, never waited for)
     const gl = this.gl;
-    if (gl && this.fence) {
-      try {
-        this.gpuBusy = nextGpuBusy(this.gpuBusy, gl.getSyncParameter(this.fence, gl.SYNC_STATUS) !== gl.SIGNALED);
-        gl.deleteSync(this.fence);
-      } catch {
-        /* context lost */
-      }
-      this.fence = null;
-    }
+    if (gl) this.seeFence(gl);
     // (one scale for a drag: another one is another picture, drawn whole. It may drop once, where the picture is being drawn whole anyway)
     const behind = gpuSlow(this.gpuBusy);
     if (!this.interacting) this.dragSlow = null;
@@ -1373,7 +1420,7 @@ export class Engine {
       if (unseen) {
         this.renderer.cardAway = true;
         this.renderer.present(this.lastResult!, this.view, input);
-        if (gl) this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        if (gl) this.placeFence(gl);
         this.listeners.forEach((f) => f());
         return;
       }
@@ -1399,7 +1446,7 @@ export class Engine {
       if (this.preparing) this.freeSpares();
       this.renderer.cardAway = this.lifted;
       this.renderer.present(this.lastResult, this.view, input);
-      if (gl) this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (gl) this.placeFence(gl);
       // GPU memory hygiene
       const keep = new Set<string>();
       for (const rl of input.layers) rl.built?.pieces.forEach((p) => keep.add(p.version));
