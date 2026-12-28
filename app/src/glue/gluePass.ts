@@ -31,7 +31,7 @@ import { GLUE_HEIGHT_MM } from './glueMap';
 import { buildOverlayMap } from './overlay';
 import { buildStringMap } from './hotStringMap';
 import { hotCluster } from './hotMerge';
-import { buildStrokeMap, paintHere, planHotLayerMap, settledHotWork, type HandedMap, type HotPlan, type HotStroke, type MapWork } from './strokes';
+import { buildStrokeMap, paintHere, planHotLayerMap, riseBox, settledHotWork, type HandedMap, type Rise, type HotPlan, type HotStroke, type MapWork } from './strokes';
 import { askHotMap, dropHotMap, hotMapAsked, hotMapFailed, hotMapsDone, hotMapWorker, takeHotMap, warmHotMap } from './hotMapClient';
 import { hotMapStale, hotSettle, hotSettleKey, hotShaped, hotAnew, hotArrived, hotSimGeneration, hotSimReady, hotSimSyncing, hotSlowReady, slowShapePending } from './hotSim/cache';
 import { assemblySeed, planTapeStrips, type TapeStrip } from './tapePlan';
@@ -801,8 +801,8 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     stood?: Stood; plan?: HotPlan;
     /** A step of the blend to the map without a lifted piece: from what, to which, how far. */
     from?: HotPlan; to?: string; step?: number;
-    /** Was its soft rise over the pieces on it drawn? */
-    rises?: boolean };
+    /** Was its soft rise over the pieces on it drawn? And where on the map it is. */
+    rises?: boolean; rise?: Rise | null };
   /** What presses without the lifted pieces (worked out once a drag). */
   let lifted: { sig: string; press: ReturnType<typeof hotPress> } | null = null;
   /** The map last planned for and not to be had yet: not planned again until something has come. */
@@ -1224,7 +1224,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
                   }
                   { const was = strokes.get(made); if (was) freeStroke(was); }
                   strokeSlots.set(slot, made);
-                  e = sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: 0, dome: sm.dome ? uploadRGBA(sm.dome, sm.w, sm.h) : null, steps: sm.steps ? uploadSteps(sm.steps, sm.w, sm.h) : null, gen: sm.pending ? hotSimGeneration() : undefined,
+                  e = sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: 0, dome: sm.dome ? uploadRGBA(sm.dome, sm.w, sm.h) : null, rise: sm.dome ? (sm.rise !== undefined ? sm.rise : riseBox(sm.dome, sm.w, sm.h)) : null, steps: sm.steps ? uploadSteps(sm.steps, sm.w, sm.h) : null, gen: sm.pending ? hotSimGeneration() : undefined,
                     own, press: press.key, soak: press.input.above.length && !press.input.meet?.foot ? null : soakUnder(press.input.meet, beads, ctx.pxPerMm), foot: !!press.input.meet?.foot, shade: !!press.input.meet?.shade,
                     // (a lifted piece stays noted where it was, so the draws to come still see it as lifted)
                     stood: gone ? standing(ctx, rl, kept!.stood, gone) : standing(ctx, rl), plan, ...(gone ? { from, to: target, step } : {}) } : null;
@@ -1249,7 +1249,12 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
             // (the soft rise over a piece stands where that piece was: not drawn while it is somewhere else in the hand)
             // (nor does it go while the next step is waited for: the shape shown says what lies on it)
             const rises = !!e.dome && ((!old && e !== kept) || hotPress(around, layer, beads, rl).key === e.press);
-            if (rises !== (e.rises ?? rises)) other = true;
+            // (the same glue with or without its rise: only where that is looks different, most often under the piece that was moved)
+            if (rises !== (e.rises ?? rises) && e.rise && !other) {
+              const [x0, y0, x1, y1] = e.rise, at = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => mat3Apply(m, x, y)), xs = at.map((q) => q[0]), ys = at.map((q) => q[1]);
+              hotShaped(cluster.ids);
+              ctx.shaped?.([layer.id], [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
+            }
             e.rises = rises;
             if (rises) {
               const list = domes.get(ctx) ?? [];

@@ -742,6 +742,22 @@ function blurred(h: Float32Array, w: number, rows: number, r: number): Float32Ar
   return src;
 }
 
+/** Cells of a map from x0, y0 up to x1, y1. */
+export type Rise = [x0: number, y0: number, x1: number, y1: number];
+/** Where a dome lights anything: outside of it nothing on the card is touched (the shader looks two cells to each side, between cells). Null: nowhere. */
+export function riseBox(dome: Uint8ClampedArray, w: number, h: number): Rise | null {
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0, k = 0; y < h; y++)
+    for (let x = 0; x < w; x++, k += 4)
+      if (dome[k]) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        y1 = y;
+      }
+  return x1 < 0 ? null : [x0 - 4, y0 - 4, x1 + 5, y1 + 5];
+}
+
 /** The blurred height goes to R. */
 function domeMap(h: Float32Array, w: number, rows: number, r: number): Uint8ClampedArray {
   const src = blurred(h, w, rows, r);
@@ -873,7 +889,7 @@ export interface HotPlan { paint: HotPaint; made: string }
 /** What the worker is given: one map, or two of the same glue with the second `blend` of the way in (a settling). */
 export interface MapWork { plans: HotPlan[]; blend?: number }
 /** What comes back from it: the map's arrays and where they lie (the views' part of a HotMap). */
-export type HandedMap = Pick<HotMap, 'data' | 'w' | 'h' | 'cell' | 'x0' | 'y0' | 'dome' | 'steps' | 'pending'>;
+export type HandedMap = Pick<HotMap, 'data' | 'w' | 'h' | 'cell' | 'x0' | 'y0' | 'dome' | 'steps' | 'pending'> & { /** Where the dome is (riseBox). */ rise?: Rise | null };
 
 /** The map of a plan, kept by its key. */
 function planned(p: HotPlan): HotMap {
@@ -898,7 +914,7 @@ export function paintHere(work: MapWork): HotMap | null {
 export function paintWork(work: MapWork): HandedMap | null {
   const m = paintHere(work);
   if (!m) return null;
-  return { data: m.data.slice(), w: m.w, h: m.h, cell: m.cell, x0: m.x0, y0: m.y0, ...(m.dome ? { dome: m.dome.slice() } : {}), ...(m.steps ? { steps: m.steps.slice() } : {}), ...(m.pending ? { pending: m.pending } : {}) };
+  return { data: m.data.slice(), w: m.w, h: m.h, cell: m.cell, x0: m.x0, y0: m.y0, ...(m.dome ? { dome: m.dome.slice(), rise: riseBox(m.dome, m.w, m.h) } : {}), ...(m.steps ? { steps: m.steps.slice() } : {}), ...(m.pending ? { pending: m.pending } : {}) };
 }
 
 /** settledHotMap, planned: what the worker is to paint for a layer that is `t` of the way onto its slow shapes. */
