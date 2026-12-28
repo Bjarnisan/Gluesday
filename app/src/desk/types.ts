@@ -282,6 +282,8 @@ export interface DeskScene {
  */
 export interface DeskPainter {
   paint(scene: DeskScene, view: DeskView): void;
+  /** The same picture on a canvas out of sight, a scrap with each step; tells about how many px the step drew. */
+  steps?(scene: DeskScene, view: DeskView, on: HTMLCanvasElement | OffscreenCanvas): Generator<number, void, void>;
   dispose(): void;
 }
 export interface DeskView {

@@ -12473,6 +12473,15 @@ Carried by: UI-124.
 - Weak: an answer later than those 5 s still costs a second one. Not timed on the ARM computer.
 - Test: `engine/__tests__/restDrawing.test.ts`, `tests/zoom/counts.mjs --cards strands --late 900` (gate G23 with the answers held back).
 
+**NFR-192 - 3D paper comes as a whole card, without a long stop** - *Partly met* (owner: "It needs to be smooth and quick to work on the card") - deduced
+
+- The first 3D picture shows the whole card. Before, the pieces were held back a few a frame after the switch: the first picture was an almost empty card, and the card was built again for every few that came.
+- The card is built while the graphics programs are made, and its textures go to the graphics card a few a turn. The programs of the looks 3D paper kept are freed when one goes back.
+- PC with the RTX 3080, a later switch, medians of six, old and new in turn: whole card 2.7 to 2.3 s on an ordinary card and 4.1 to 2.8 s on a crowded one; longest stop 128 to 75 ms and 225 to 92 ms. A new browser: 19.8 to 18.8 s and 19.5 to 17.3 s (two each): almost all of it is the browser making the programs once.
+- The picture at rest is the same pixel for pixel (ordinary, crowded, folded, hot glue).
+- Weak: a new browser still waits long. In 3D paper a move on a crowded card still builds the card in one go (15 to 18 of 114 sheets remade), and the lights are gathered anew. Not timed on the ARM computer.
+- Test: `engine/__tests__/renderModeDispose.test.ts`.
+
 **NFR-185 - A click on a piece shows its outline first** - *Met* (owner: "It needs to be smooth and quick to work on the card") - deduced
 
 - The outline waited until the whole panel on the right was made. Now it is in the very next picture, the panel follows one picture later, and the marks for a drag after that, or at once if the drag begins. The same for picking another piece or several, in the list, by keyboard and by undo.
@@ -12519,12 +12528,21 @@ Carried by: UI-124.
 - The same to the pixel at rest at four views, and in a pan. A picture costs 0.07 ms of the graphics card for it instead of 0.40 (PC, 2265 x 1529). On the ARM computer the mat took about 2.5 ms of a picture: a small gain, not what makes a pan slow there.
 - Test: `render/__tests__/matKept.test.ts`.
 
-**NFR-191 - The scraps on the desk are painted once, then moved with the view** - *Partial* (not yet timed on the ARM computer) - user
+**NFR-191 - The scraps on the desk are painted once, then moved with the view** - *Partial* (one long stop left in a pan on the ARM computer) - user
 
-- "zooming, panning and dragging is lagging behind". Every scrap was painted again for every picture of a pan or a zoom, large ones with the photo cut out along their whole outline. Now the picture of the desk is moved, and painted anew when the view rests, or on the way when a scrap would be missing at the side or it is stretched more than 1.6 times (`desk/ui/deskMove.ts`).
+- "zooming, panning and dragging is lagging behind". Every scrap was painted again for every picture of a pan or a zoom, large ones with the photo cut out along their whole outline. Now the picture of the desk is moved, and a pan needs no other one, at rest neither. After a zoom, or when a scrap would be missing at the side, a new one is made out of sight, a few scraps with each screen frame, and then shown (`desk/ui/deskMove.ts`, `DeskPaint2D.steps`).
 - On a card of 21 pieces with twelve sheets on the desk: painted 0 times in 24 pictures of a pan and of a zoom to 1.3, was 24. At rest the same to the pixel at four views.
-- Weak: a scrap is a little soft while a zoom goes on. When it rests, all are painted at once, as before.
-- Test: `desk/__tests__/deskMove.test.ts`.
+- On the ARM computer, the owner's card, with NFR-189 and 190: a pan at fit from 15 to 36-39 pictures a second, a wheel zoom from 17 to 27-28. One stop of 0.43 to 0.48 s is left in each pan.
+- Why in steps: one painting of the whole desk took 0.45 s on the ARM computer with the owner's card, once in every pan. On the PC with the page slowed four times the longest screen frame after a zoom went from 52-70 to 25-28 ms. Not timed on the ARM computer yet.
+- Weak: a scrap is a little soft while a zoom goes on and for a moment after. Zoomed out fast, a scrap far to the side can come a moment late.
+- Test: `desk/__tests__/deskMove.test.ts`, `desk/__tests__/paintSteps.test.ts`.
+
+**NFR-193 - The panel and the list wait while a hand holds a piece** - *Partial* (not yet timed on the ARM computer) - user
+
+- "it follows the mouse with a delay". The press picks the piece on the card at once; the browser then painted the panel on the right and the buttons of the list, on the thread that shows the card, and the first pictures of the drag waited behind it. Both now follow 0.2 s after the hand rests, or with the next frame when it lets go. They catch up at once when somebody goes to them.
+- PC, one round, card with nine photos: longest gap of the first drag at fit 152 to 23 ms, later ones a little shorter. Close up (100 %) a stop of about 0.1 s is left with another cause.
+- Weak: numbers in the panel stand still during a drag; the sign by the piece shows them.
+- Test: `ui/panels/__tests__/panelPick.test.ts`.
 
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
