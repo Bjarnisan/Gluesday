@@ -31,6 +31,10 @@ function fakeGl() {
     attachShader() {},
     bindAttribLocation() {},
     linkProgram() {},
+    fenceSync: make,
+    deleteSync: drop,
+    getSyncParameter: () => 0,
+    flush() {},
     getProgramParameter: () => false,
     isContextLost: () => false,
   };
@@ -46,6 +50,16 @@ describe('GLKit.dispose', () => {
     const kit = new GLKit(f.gl);
     void kit.programAsync('a', 'vs', 'fs');
     kit.dispose();
+    expect(f.live.size).toBe(0);
+  });
+
+  it('frees the mark behind the programs too', async () => {
+    const f = fakeGl();
+    const kit = new GLKit(f.gl);
+    void kit.programAsync('a', 'vs', 'fs');
+    await vi.advanceTimersByTimeAsync(50);
+    kit.dispose();
+    await vi.advanceTimersByTimeAsync(50);
     expect(f.live.size).toBe(0);
   });
 
