@@ -6,6 +6,8 @@ import { meetOf } from '../hotSim/meet';
 import { pressGroup } from '../hotSim/pressed';
 import { solveStrokeQuick, strokeJob } from '../hotSim/stroke';
 import type { PressInput, PressPiece } from '../hotPress';
+import type { GlueLayer } from '../../model/types';
+import type { LaidGlue } from '../../three/scene3d/glueField';
 import type { HandedMap, HotStroke, MapWork } from '../strokes';
 
 const PPM = 8;
@@ -30,6 +32,18 @@ async function fresh() {
   vi.resetModules();
   return import('../strokes');
 }
+
+/** 3D paper's side of the same, of its own too: the page's glue, the plan for it, and the worker's job. */
+async function fresh3d() {
+  vi.resetModules();
+  return { ...(await import('../../three/scene3d/glueField')), ...(await import('../strokes')) };
+}
+const layerOf = (seed: number): GlueLayer => ({ id: 'g', kind: 'glue', glue: 'hot-glue', seed, strokes: [] }) as unknown as GlueLayer;
+/** Every number of the heights, and all that goes with them. */
+const laidBytes = (l: LaidGlue) => ({
+  ...l,
+  fields: l.fields.map((f) => ({ ...f, d: Array.from(f.d), z: Array.from(f.z), extra: Array.from(f.extra), over: f.over && { top: Array.from(f.over.top), base: Array.from(f.over.base), ground: Array.from(f.over.ground) } })),
+});
 
 const bytes = (m: HandedMap): number[][] => [Array.from(m.data), Array.from(m.dome ?? []), Array.from(m.steps ?? []), [m.w, m.h, m.cell, m.x0, m.y0, m.pending ?? 0]];
 
@@ -63,6 +77,31 @@ describe('the hot map painted off the page', () => {
     const worker = await fresh();
     expect(direct.data.some((v) => v > 0)).toBe(true);
     expect(bytes(worker.paintWork(structuredClone({ plans: [plan] }))!)).toEqual(bytes(direct));
+  });
+
+  for (const c of CASES) {
+    it(`gives 3D paper the heights the page makes: ${c.name}`, async () => {
+      const beads = c.beads ?? [LINE], hand = { skill: c.skill, mess: 0, beads, press: c.press };
+      const page = await fresh3d();
+      const direct = page.laidOf(page.hotLayer(layerOf(c.seed), PPM, hand));
+      const planner = await fresh3d();
+      const plan = planner.planHotLayerMap(beads, PPM, c.seed, c.skill, c.press, { sim: 'wait', owner: 'g', end: 'from' })!;
+      const work: MapWork = structuredClone({ plans: [plan], field: { glue: 'hot-glue' as const, pxPerMm: PPM } });
+      const worker = await fresh3d();
+      expect(direct.fields[0].z.some((v) => v > 0)).toBe(true);
+      expect(laidBytes(structuredClone(worker.laidGlue(work)))).toEqual(laidBytes(direct));
+      expect(laidBytes(structuredClone(worker.laidGlue(structuredClone(work))))).toEqual(laidBytes(direct));
+    });
+  }
+
+  it('blends the heights of two ends as the page does', async () => {
+    const page = await fresh3d(), t = 0.4, press = { above: OVER, below: UNDER, over: true, bridge: true };
+    const end = (skill: number) => page.laidOf(page.hotLayer(layerOf(3), PPM, { skill, mess: 0, beads: [LINE], press }));
+    const a = end(0.2), b = end(0.8);
+    const plan = (e: 'from' | 'to') => page.planHotLayerMap([LINE], PPM, 3, e === 'from' ? 0.2 : 0.8, press, { sim: 'wait' });
+    const work = structuredClone({ ...page.settledHotWork(plan, t)!, field: { glue: 'hot-glue' as const, pxPerMm: PPM } });
+    const worker = await fresh3d();
+    expect(laidBytes(worker.laidGlue(work))).toEqual(laidBytes({ ...b, fields: [page.blendFields(a.fields[0], b.fields[0], t)] }));
   });
 
   it('blends two ends as the page does', async () => {

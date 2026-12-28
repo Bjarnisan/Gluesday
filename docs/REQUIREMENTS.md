@@ -12448,6 +12448,15 @@ Carried by: UI-124.
 - Weak: what is left of a move is the rest of building the card in 3D, about 110 ms a picture. Not timed on the ARM computer.
 - Test: `render/__tests__/peelBook.test.ts`.
 
+**NFR-NEW-3 - In 3D paper, hot glue is worked out beside the page, not on it** - *Met* (owner: "It needs to be smooth and quick to work on the card") - deduced
+
+- The worker that paints the hot glue of the normal view now also makes the heights of it for 3D paper. The glue stays as it was a moment ago until the new one has come (a few pictures later), then the card is built again.
+- Longest stop of the page on the PC with the RTX 3080, a card with two strands, five times each, before and now: a strand changed 107 to 117 ms, now none (in two more series on a busy computer 2 of 10 had one, 52 and 61 ms); a piece that lies on a strand moved 193 to 349, now 138 to 203; choosing 3D paper 177 to 409, now 158 to 238. All stops of one such move together 2.3 s, now 0.7 s (medians). The marks of moved pieces (NFR-NEW-2) are part of the last two.
+- The same glue, byte for byte: 15 shapes in the running program against the version before, and seven kinds of strand in the test.
+- A saved picture never gets the glue of a moment ago: made in the middle of a change it is the same as one made after it, and the same as the version before made.
+- Photos, the folded card and the pop-up still work it out on the page. Not timed on the ARM computer.
+- Test: `glue/__tests__/hotMapWorker.test.ts`.
+
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
 - On a card of about 98 pieces, tearing is right after about 3 s (was 30 s) and a change of skill after about 3 s (was 105 s). Cuts, tears and glue on saved cards are bit for bit the same.
