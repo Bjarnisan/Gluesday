@@ -13,6 +13,7 @@ import { cardSheetImage } from '../papermill/maps';
 import type { GlueLayer, Layer, Project, TapeLayer } from '../model/types';
 import type { BuiltLayer } from '../build/types';
 import { LayerBuilder, isBuiltLayer, isPieceLayer } from '../build/builder';
+import { runInSteps, type StepJob } from '../util/stepRunner';
 import { ownBuilt, ownLine, tapeTear, type OwnEdge, type OwnLine } from '../build/ownTear';
 import { tapeHoles } from '../build/tapeHoles';
 import { keptPieces } from '../build/keptPiece';
@@ -25,7 +26,7 @@ import { backLayers } from '../craftbox/backSide';
 import { isPins, punctureLayers } from '../craftbox/pins';
 import { underChar } from '../burn/layered';
 import { fireOf, hasHoles } from '../model/burn';
-import { GLKit, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type Mat3 } from '../render/glkit';
+import { GLKit, type Hand, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type Mat3 } from '../render/glkit';
 import { Renderer, type RenderResult, type ViewState } from '../render/Renderer';
 import { asCut, asRectangle } from '../model/cardShapes';
 import { withFire, withHoles } from '../holes/drawn';
@@ -48,7 +49,7 @@ import type { LetterPose } from '../crumple/record';
 import { creaseMap, onCreasesReady, startBake, whenCreasesReady } from '../crumple/maps';
 import { hotLetGo, hotSimSync, keepSettleLayers, onHotGlueReady } from '../glue/hotSim/cache';
 import { drawWhole } from '../render/onItsWay';
-import { keptLine } from '../render/keptPrograms';
+import { programsLine } from '../render/keptPrograms';
 import { log } from '../diag/log';
 import { depositCache, isBadDeposit, onGlitterDecoded, startDecode, whenGlitterReady } from '../glitter/deposit/cache';
 import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, type LocalBox } from './layerGeometry';
@@ -132,6 +133,12 @@ const GLUE_HIT_TOL_MM = 1;
 export const WARM_TIMEOUT_MS = 90_000;
 /** A key press counts as active editing (builder burst previews) for this long (ms; > key repeat interval). */
 const KEY_INPUT_MS = 500;
+/** So long after the last input the graphics process is asked nothing yet that can wait (GLKit.hand), ms. */
+const HAND_STILL_MS = 500;
+/** The same once it has been put off for long: any pause will do, ms. */
+const SHORT_PAUSE_MS = 100;
+/** A press that moves less far is a click: what it opens is not put off, css px. */
+const CLICK_PX = 4;
 /** Memory for earlier builds of the pieces on screen (undo and redo without cutting again). */
 const PAST_BUILD_BYTES = 256e6;
 /** [RV5] Quiet time (ms) after the last frame before the renderer's settled-frame stage runs (Renderer.settle). */
@@ -191,7 +198,7 @@ export class Engine {
   private unwatchDevice: (() => void) | null = null;
   private modeListeners = new Set<(s: RenderModeStatus) => void>();
   private lastModeStatus = '';
-  private capturePrefetch = false;
+  private capturePrefetch: false | 'ahead' | 'now' = false;
   /** The glitter tool was used on this engine: a re-attached renderer (lost context) primes the glitter program again. */
   private glitterWanted = false;
   private project: Project | null = null;
@@ -228,6 +235,9 @@ export class Engine {
   private flameClock = 0;
   private flameRests = false;
   private lastInputAt = 0;
+  /** The last moment something was dragged, zoomed, nudged by key or typed, and whether the press going on is a drag. */
+  private lastWorkAt = -Infinity;
+  private pressedAt: { x: number; y: number; drag: boolean } | null = null;
   /** The flame in files; a film moves it on from picture to picture. */
   exportFlame: Flame = STEADY;
   /** Look behind the card: the front is a ghost, what is glued behind is shown and can be clicked. Viewport only. */
@@ -311,7 +321,7 @@ export class Engine {
     this.unwatchDevice = onGpuDeviceLost(this.onDeviceLost);
     canvas.addEventListener?.('webglcontextlost', this.onContextLost);
     canvas.addEventListener?.('webglcontextrestored', this.onContextRestored);
-    this.kit = new GLKit(gl);
+    this.kit = this.newKit(gl);
     // a mode picked before the canvas was there (?renderer=, the remembered choice): the standard renderer is never built for it
     const want = this.pendingMode;
     this.pendingMode = null;
@@ -418,7 +428,7 @@ export class Engine {
     r.deferFullPiece = true;
     if (this.project) this.compileAhead(this.project);
     if (!warmed) this.startWarmUp(r as WarmableRenderer);
-    if (this.capturePrefetch) r.prefetchCapturePrograms();
+    if (this.capturePrefetch) r.prefetchCapturePrograms(this.capturePrefetch === 'ahead');
     if (this.glitterWanted) this.primeGlitter();
     this.requestRender();
   }
@@ -494,7 +504,7 @@ export class Engine {
     // (not while it warms up: what it waits for would then be made for a renderer that is gone)
     const keep = this.besideKit && !!this.kit && !this.warming;
     this.dropRenderer(keep);
-    if (!keep) this.kit = new GLKit(this.gl);
+    if (!keep) this.kit = this.newKit(this.gl);
     this.besideKit = false;
     this.renderer = new Renderer(this.kit!, (this.gluePass = createGluePass(this.kit!, () => this.interacting)));
     this.mode = DEFAULT_RENDER_MODE;
@@ -566,7 +576,7 @@ export class Engine {
     const beside = !!mod.beside && !!this.renderer && !!this.kit;
     if (!beside) {
       this.dropRenderer();
-      this.kit = new GLKit(gl);
+      this.kit = this.newKit(gl);
     }
     let next: EngineRenderer;
     try {
@@ -630,21 +640,27 @@ export class Engine {
     const sync = () => this.builder.setGesture(this.pointersDown.size > 0 || performance.now() - lastKey < KEY_INPUT_MS);
     const down = (e: PointerEvent) => {
       this.noteInput();
+      this.pressedAt = { x: e.clientX, y: e.clientY, drag: false };
       this.pointersDown.add(e.pointerId);
       sync();
     };
     const up = (e: PointerEvent) => {
       this.lastInputAt = performance.now();
+      if (this.pressedAt?.drag) this.lastWorkAt = this.lastInputAt;
       this.pointersDown.delete(e.pointerId);
       sync();
     };
     const move = (e: PointerEvent) => {
       this.noteInput();
+      const from = this.pointersDown.size ? this.pressedAt : null;
+      if (from && (from.drag ||= Math.hypot(e.clientX - from.x, e.clientY - from.y) > CLICK_PX)) this.lastWorkAt = this.lastInputAt;
       // released outside the window (no pointerup arrived)
       if (e.buttons === 0 && this.pointersDown.delete(e.pointerId)) sync();
     };
-    const key = () => {
+    const key = (e: KeyboardEvent) => {
       this.noteInput();
+      const at = e.target as HTMLElement | null;
+      if (e.key?.startsWith('Arrow') || at?.isContentEditable || at?.matches?.('input, textarea')) this.lastWorkAt = this.lastInputAt;
       lastKey = performance.now();
       sync();
       if (keyTimer) clearTimeout(keyTimer);
@@ -658,7 +674,7 @@ export class Engine {
       lastKey = -Infinity;
       sync();
     };
-    const wheel = () => void (this.lastInputAt = performance.now());
+    const wheel = () => void (this.lastWorkAt = this.lastInputAt = performance.now());
     const opts = { capture: true, passive: true } as const;
     window.addEventListener('wheel', wheel, opts);
     window.addEventListener('pointerdown', down, opts);
@@ -784,7 +800,7 @@ export class Engine {
     }
     const settled = warm.catch((e) => console.warn('renderer warm-up failed', e));
     void settled.then(() => {
-      const line = keptLine((r as { warmTimes?: Record<string, number> }).warmTimes);
+      const line = programsLine((r as { warmTimes?: Record<string, number> }).warmTimes);
       if (line) log.info('perf', line);
     });
     this.warmPromise = Promise.race([settled, timeout, cancelled]).then(() => {
@@ -817,9 +833,9 @@ export class Engine {
   }
 
   /** (CP-10) The Render tab opened: compile the idle capture programs (gallery tiles). Remembered across attach. */
-  prefetchCapturePrograms(): void {
-    this.capturePrefetch = true;
-    this.renderer?.prefetchCapturePrograms();
+  prefetchCapturePrograms(ahead = false): void {
+    if (this.capturePrefetch !== 'now') this.capturePrefetch = ahead ? 'ahead' : 'now';
+    this.renderer?.prefetchCapturePrograms(ahead);
   }
 
   /**
@@ -954,6 +970,32 @@ export class Engine {
 
   isRenderOn(): boolean {
     return this.renderOn;
+  }
+
+  /** Pieces made ready ahead (readyAhead): their textures stay although the card does not show them. */
+  private readonly readied = new Set<string>();
+
+  /**
+   * Makes a piece that is about to be laid down (cut, glued, on the graphics card) while there is time for it. Laid down with the same
+   * id and look it is in the next picture; otherwise it is made as always. Returns how to let go of it: to be called when it lies on the
+   * card, or is not wanted.
+   */
+  readyAhead(project: Project, layer: Layer): () => void {
+    let over = false, job: StepJob<void> | null = null;
+    const held: string[] = [];
+    void this.builder.ensure(project, layer).then((built) => {
+      const steps = !over && built && !built.preview && this.renderer?.piecesAhead?.(built, project.canvas.dpi / 25.4);
+      if (!steps) return;
+      for (const p of built.pieces) this.readied.add(p.version), held.push(p.version);
+      job = runInSteps(steps);
+      // (a lost graphics card: it uploads when it is drawn)
+      job.done.catch(() => {});
+    });
+    return () => {
+      over = true;
+      job?.cancel();
+      for (const v of held) this.readied.delete(v);
+    };
   }
 
   /** Frees the GPU textures of every built piece (they upload again on the next draw). For an offscreen engine after a one-off render. */
@@ -1243,6 +1285,18 @@ export class Engine {
     return v;
   }
 
+  private newKit(gl: WebGL2RenderingContext): GLKit {
+    const kit = new GLKit(gl);
+    // (while it warms up there is no picture yet, or only the kept one: nothing is put off)
+    kit.hand = (shortPause): Hand => {
+      const now = performance.now(), still = shortPause ? SHORT_PAUSE_MS : HAND_STILL_MS;
+      if (this.warming) return 0;
+      if (this.pointersDown.size || now - this.lastWorkAt < still) return 2;
+      return now - this.lastInputAt < still ? 1 : 0;
+    };
+    return kit;
+  }
+
   // ---- the candle's flame ----------------------------------------------------------------------
   private noteInput(): void {
     this.lastInputAt = performance.now();
@@ -1376,6 +1430,7 @@ export class Engine {
       // GPU memory hygiene
       const keep = new Set<string>();
       for (const rl of input.layers) rl.built?.pieces.forEach((p) => keep.add(p.version));
+      for (const v of this.readied) keep.add(v);
       if (input.candle) for (const rl of [...input.candle.behind, ...input.candle.windows.map((w) => w.rl)]) rl.built?.pieces.forEach((p) => keep.add(p.version));
       for (const rl of input.layers) if (rl.built?.craft) keep.add(rl.built.version);
       this.renderer.gc(keep);

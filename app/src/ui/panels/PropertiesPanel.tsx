@@ -34,6 +34,7 @@ import { BehindSection } from '../candle/CandleControls';
 import { isBehind, isWindow } from '../../model/candle';
 import { hasMechanism } from '../../mech/tag';
 import { JumpStrip } from './JumpStrip';
+import { usePanelView } from './panelPick';
 import { Setting } from '../level/Setting';
 import { LevelRoot } from '../level/LevelRoot';
 import { heightSectionLevel, isDepthStyle } from './heightLevel';
@@ -328,8 +329,7 @@ function HeightSection(props: { project: Project; layers: Layer[] }) {
 const HeightSectionM = memo(HeightSection, (a, b) => lookEqual(a, b) && a.layers.every((l, i) => l.elevationMm === b.layers[i].elevationMm));
 
 export function PropertiesPanel() {
-  const project = useStore((s) => s.project);
-  const selection = useStore((s) => s.selection);
+  const { project, selection } = usePanelView(); // (one frame behind the outline on the card)
   const layers = project.layers.filter((l) => selection.includes(l.id));
   // A different kind of piece has different sections: start at the top. (Same kind keeps the
   // scroll position, so e.g. the paper of two pieces can be compared.)

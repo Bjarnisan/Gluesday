@@ -62,6 +62,7 @@ import { tapedSets } from '../../model/tapeHold';
 import { onTug, tugs } from '../../state/mode';
 import { moveCost, type Stuck } from '../../state/moveCost';
 import { foreseeMarks } from '../../render/peelBake';
+import { afterPaint } from '../../util/afterPaint';
 import { liftedBy } from '../../model/peelMarks';
 import { MoveSign } from './MoveSign';
 import { hideSign, showSign, tellMoveCost } from './moveWords';
@@ -90,7 +91,14 @@ import { TEST_SWITCHES } from '../../testSwitches';
 import './viewport.css';
 
 /** The marks that moving what one has in hand will leave, made ready before the hand moves (render/peelBake.ts). */
-const foreseeOn = (p: Project, marks: PeelMark[]): void => foreseeMarks(marks, p.peels, p.canvas.widthPx / (p.canvas.dpi / 25.4), p.canvas.heightPx / (p.canvas.dpi / 25.4));
+let foreseeOff = (): void => {};
+/** After the outline and the properties are seen (a drag that begins before that makes its marks itself). */
+const foreseeOn = (p: Project, marks: PeelMark[]): void => {
+  foreseeOff();
+  foreseeOff = afterPaint(() => {
+    foreseeOff = afterPaint(() => foreseeMarks(marks, p.peels, p.canvas.widthPx / (p.canvas.dpi / 25.4), p.canvas.heightPx / (p.canvas.dpi / 25.4)));
+  });
+};
 
 /** The moving parts, only for a card that has some. */
 const MechLayer = lazy(() => import('../../mech/ui/MechLayer'));

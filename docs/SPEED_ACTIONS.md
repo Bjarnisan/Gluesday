@@ -1,5 +1,32 @@
 # What everyday actions cost a person (28 Dec 2026)
 
+**Since then:** rows 2, 3, 5, 6 and 11 are done (NFR-185, NFR-186). The table below is from before. To measure again:
+`node tests/perf/stock.mjs --base <test build> --card ordinary|crowded|threads --cpu 1|4 --only "pick another|photo: drop"` (in `app`).
+Its columns are named differently: `seen` is from the press to the next picture as the browser itself reports it, `piece` until
+a new piece is on the card. The numbers of the table and of the script are not to be compared with each other.
+
+Middle / worst of five, before and now, builds in turn, on a computer with other work beside it:
+| Doing | What | PC, ordinary | PC, crowded | slowed, ordinary | slowed, crowded |
+|---|---|---|---|---|---|
+| First click, as soon as the card is seen | seen | 192 / 248, now 72 / 168 | 224 / 248, now 104 / 192 | 552 / 720, now 312 / 880 | 648 / 744, now 304 / 512 |
+| First click, all at rest | seen | 160 / 256, now 72 / 88 | 144 / 176, now 88 / 88 | 464 / 504, now 120 / 144 | 536 / 608, now 160 / 176 |
+|  | panel | 176 / 386, now 94 / 107 | 99 / 158, now 105 / 112 | 558 / 633, now 379 / 460 | 717 / 889, now 436 / 551 |
+| Another piece picked | seen | 88 / 176, now 32 / 56 | 72 / 88, now 56 / 56 | 320 / 360, now 104 / 144 | 232 / 400, now 88 / 88 |
+|  | panel | 76 / 146, now 56 / 61 | 73 / 97, now 77 / 91 | 374 / 398, now 399 / 424 | 337 / 566, now 318 / 378 |
+| Picked in the list | seen | 32 / 32, now 32 / 32 | 16 / 32, now 16 / 32 | 48 / 72, now 40 / 64 | 16 / 32, now 24 / 56 |
+| A piece not picked before, dragged | seen | 72 / 72, now 56 / 56 | 72 / 88, now 72 / 72 | 288 / 376, now 88 / 88 | 280 / 376, now 88 / 104 |
+| Photo dropped (the mat opens) | stop | 191 / 334, now 111 / 943 | 198 / 283, now 116 / 303 | 923 / 1059, now 417 / 1402 | 917 / 1032, now 342 / 743 |
+| Photo laid down from the mat | piece | 516 / 1418, now 118 / 357 | 528 / 857, now 125 / 158 | 995 / 2177, now 417 / 629 | 1398 / 1682, now 596 / 2928 |
+|  | panel | 162 / 344, now 295 / 803 | 161 / 211, now 208 / 493 | 525 / 1084, now 814 / 1154 | 793 / 1172, now 1171 / 4531 |
+|  | stop | 106 / 313, now 89 / 280 | 84 / 321, now 54 / 246 | 293 / 511, now 267 / 400 | 448 / 536, now 370 / 2111 |
+
+The long single stops that are left (up to 0.9 s here, more on a slowed page) are one question of the page: whether a big shader
+program that is made in the background after opening is ready. A photo that is selected in part is not made ahead.
+
+With two strands of hot glue on the ordinary card (new, three runs, middle / worst, PC and slowed; nothing to compare with yet):
+another piece picked, seen 56 / 72 and 88 / 104; the first picture of a drag of the star that lies on a strand 73 / 108 and 125 / 222;
+a colour in the panel, on the card 62 / 66 and 160 / 179; four letters typed, longest stop 66 / 145 and 306 / 310.
+
 Measured in a test build of 5428f587, in Edge without a window (1440 x 900), on the PC with the RTX 3080, with the real
 mouse and keys. Nothing was built or changed for this. Two cards: the ordinary one (the demo) and the crowded one of
 `tests/perf/actions.mjs` (24 more pieces and two more texts; no hot glue, no strands).
