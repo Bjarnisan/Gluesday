@@ -160,7 +160,7 @@ const LIMITS = {
 };
 
 /** Millions of pixels of all scenes, strands: [40 moves, letting go, undo] at 38 % and at 100 % (the one at rest is not in them). */
-const HAND = { p1: { 0.38: [24, 0.6, 1.2], 1: [50, 2.3, 4] }, p2: { 0.38: [17, 0.9, 1.4], 1: [47, 2.3, 4.2] }, p3: { 0.38: [11, 0.1, 0.3], 1: [41, 0.1, 1.2] } };
+const HAND = { p1: { 0.38: [24, 0.6, 1.2], 1: [50, 2.3, 3] }, p2: { 0.38: [17, 0.9, 1.4], 1: [47, 2.3, 3.2] }, p3: { 0.38: [11, 0.1, 0.3], 1: [41, 0.1, 1.2] } };
 const STEP = { p1: [5, 2], p2: [-0.4, -14], p3: [5, 2] };
 
 const table = [];
