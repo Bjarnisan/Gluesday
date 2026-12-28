@@ -3,16 +3,17 @@
  * Which starts really make drawing programs, and which find them kept by the browser. The program's own log cannot say that: a kept
  * program is also ready late when the graphics process is busy. Edge's own trace can: every program made anew is a D3DCompile there.
  *
- *   node tests/perf/programs.mjs --base http://127.0.0.1:8795 [--card file.gluesday] [--starts 3] [--open 20] [--wait 3]
+ *   node tests/perf/programs.mjs --base http://127.0.0.1:8795 [--card file.gluesday] [--starts 3] [--open 90] [--wait 3]
  *                                [--profile <new empty dir, kept>] [--window] [--json out.json] [--soft: without the graphics card]
  *
  * One new browser profile, one page after another; Edge is closed the ordinary way in between and has ended before the next start.
  * At every start the card is dropped on the window once the start's own programs are there (without --card: the demo card of version
- * 1.0.0). --open: so many s the page stays open after that. --wait: so many s between two starts. --window: with a real window, as at
- * home. Nothing is saved through the helper.
+ * 1.0.0). --open: so many s the page stays open after that. Long enough for the longest program: one that is not finished is not
+ * kept, and start 2 makes it again (30 s was too short once on a PC with an RTX 3080). --wait: so many s between two starts.
+ * --window: with a real window, as at home. Nothing is saved through the helper.
  *
- * Expected: tens of seconds of D3DCompile, over several threads, at start 1, none from start 2 on. Windows only (D3D). A trace costs some speed: the times of the
- * start itself are start.mjs's business.
+ * Expected: tens of seconds of D3DCompile, over several threads, at start 1, none from start 2 on. Windows only (D3D). A trace costs
+ * some speed: the times of the start itself are start.mjs's business.
  */
 import { chromium } from 'playwright-core';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -27,7 +28,7 @@ const opt = (k, d) => {
 };
 const BASE = String(opt('base', 'http://127.0.0.1:8765')).replace(/\/$/, '');
 const CARD = opt('card', path.join(HERE, '../../src/project/__tests__/samples/1.0.0-demo.gluesday'));
-const STARTS = +opt('starts', 3), OPEN = +opt('open', 20), WAIT = +opt('wait', 3), OUT = opt('json', '');
+const STARTS = +opt('starts', 3), OPEN = +opt('open', 90), WAIT = +opt('wait', 3), OUT = opt('json', '');
 const KEPT = opt('profile', ''), CARD_B64 = readFileSync(CARD).toString('base64');
 const dir = KEPT || mkdtempSync(path.join(tmpdir(), 'gluesday-programs-'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
