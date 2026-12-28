@@ -2,7 +2,8 @@
  * Programs asked for after the start (glitter, the Render tab's, the fuller piece program). Our own context has the extension on by
  * then, and what it links the browser does not keep on disk (glkit.ts, parallel()). So such a program is made in a second, unseen
  * canvas first, whose context has the extension off while it links; ours then gets it from the browser's memory in some ms.
- * One such canvas at a time: a browser allows about 16 contexts and takes the oldest away, which would be the card's.
+ * Two such canvases at most, one for what somebody waits for: a browser allows about 16 contexts and takes the oldest away, which
+ * would be the card's.
  */
 import { PUT_OFF_MS, type GLKit, type Hand } from './glkit';
 
@@ -27,8 +28,6 @@ export class ProgramsAhead {
   make(name: string, vs: string, fs: string, ahead = false): Promise<void> {
     return new Promise((done) => {
       this.waiting.push({ src: [name, vs, fs], ahead, done });
-      // (it waits for the canvas, so what is being made there must not be put off)
-      if (!ahead) for (const m of this.making) this.want(...m.src);
       if (this.running) return;
       this.running = true;
       // (what is asked for in one go is made together)
@@ -36,7 +35,7 @@ export class ProgramsAhead {
     });
   }
 
-  /** Somebody waits for it now. */
+  /** Somebody waits for it now, and so for what is made before it. */
   want(...src: Source): void {
     for (const w of this.waiting) if (w.src.every((s, i) => s === src[i])) w.ahead = false;
     if (this.waiting.some((w) => !w.ahead)) for (const m of this.making) if (this.kit?.isPending(...m.src)) void this.kit.programAsync(...m.src);
