@@ -12473,6 +12473,15 @@ Carried by: UI-124.
 - Weak: an answer later than those 5 s still costs a second one. Not timed on the ARM computer.
 - Test: `engine/__tests__/restDrawing.test.ts`, `tests/zoom/counts.mjs --cards strands --late 900` (gate G23 with the answers held back).
 
+**NFR-NEW-1 - 3D paper comes as a whole card, without a long stop** - *Partly met* (owner: "It needs to be smooth and quick to work on the card") - deduced
+
+- The first 3D picture shows the whole card. Before, the pieces were held back a few a frame after the switch: the first picture was an almost empty card, and the card was built again for every few that came.
+- The card is built while the graphics programs are made, and its textures go to the graphics card a few a turn. The programs of the looks 3D paper kept are freed when one goes back.
+- PC with the RTX 3080, a later switch, medians of six, old and new in turn: whole card 2.7 to 2.3 s on an ordinary card and 4.1 to 2.8 s on a crowded one; longest stop 128 to 75 ms and 225 to 92 ms. A new browser: 19.8 to 18.8 s and 19.5 to 17.3 s (two each): almost all of it is the browser making the programs once.
+- The picture at rest is the same pixel for pixel (ordinary, crowded, folded, hot glue).
+- Weak: a new browser still waits long. In 3D paper a move on a crowded card still builds the card in one go (15 to 18 of 114 sheets remade), and the lights are gathered anew. Not timed on the ARM computer.
+- Test: `engine/__tests__/renderModeDispose.test.ts`.
+
 **NFR-185 - A click on a piece shows its outline first** - *Met* (owner: "It needs to be smooth and quick to work on the card") - deduced
 
 - The outline waited until the whole panel on the right was made. Now it is in the very next picture, the panel follows one picture later, and the marks for a drag after that, or at once if the drag begins. The same for picking another piece or several, in the list, by keyboard and by undo.
