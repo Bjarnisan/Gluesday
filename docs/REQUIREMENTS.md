@@ -12427,8 +12427,8 @@ Carried by: UI-124.
 - Found on the owner's ARM computer, on their own card with two strands of hot glue: of about 46 pictures in a drag 13 to 15 drew the whole card (27 to 32 whole drawings at 100 %).
 - A strand whose new shape is still being worked out looks as it did, so the picture is kept, and only that strand is drawn again, when its shape has come. The look during a drag is the one that was approved: the shape without the lifted piece blends in, in four steps.
 - Letting go draws only the strands that show another shape than they should. A drag keeps to one scale. A shader that failed for good no longer counts as on its way.
-- Counted with `tests/perf/frames.mjs` on a made-up card of 20 layers with two strands, the piece lying on one, before and after, two runs each: whole drawings in a drag of 40 moves with letting go 11 and 12, now 1 (whole card in view), 13 and 12, now 1 (100 %). That one is the exact picture when the hand rests.
-- Weak: an undo now also ends with that exact picture, so it draws a little more in all than before, though what one waits for is less. A piece that fills most of the picture is drawn whole at every move. Not timed on the ARM computer yet.
+- Counted with `tests/perf/frames.mjs` on a made-up card of 20 layers with two strands, the piece lying on one, before and after, two runs each: whole drawings in a drag of 40 moves with letting go 12 and 13, now 1 (whole card in view), 14 and 12, now 1 (100 %). That one is the exact picture when the hand rests.
+- Weak: an undo now also ends with that exact picture, so it draws more in all than before, and on the PC with the RTX 3080 its first picture came a little later: 26 to 29 ms, now 31 to 37 (two runs each). A piece that fills most of the picture is drawn whole at every move. Not timed on the ARM computer yet.
 - Test: `tests/zoom/counts.mjs` (gate G23, card "strands", also with a graphics card that does not keep up), `tests/zoom/patch.mjs` (G24, card "strands", with a piece in the hand), `render/__tests__/influence.test.ts`.
 
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced

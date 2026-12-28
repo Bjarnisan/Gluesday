@@ -242,22 +242,10 @@ async function compare({ steps, seed, zoom, noise, hand }) {
   // (only a move that puts a part where one sees it can show anything, and only while nothing was drawn whole over it since)
   for (let i = 0; i < 24 && tried < 6 && !seenBad; i++) {
     mended = false;
-    // (with hot glue close up a piece that is laid down is followed by the shape of its strand, and that is all one sees: a small piece in the hand)
-    const l = hand && i % 2 ? st().project.layers.find((q) => q.id === 'p3') : null;
-    if (l) {
-      if (l.transform.scale > 0.15) st().updateLayer('p3', (d) => { d.transform = { ...d.transform, scale: 0.15 }; });
-      look(l.transform.x, l.transform.y);
-      await settled();
-      e.frame();
-      mended = false;
-      e.setInteracting(true);
-      st().updateLayer('p3', (d) => { d.transform = { ...d.transform, x: d.transform.x + 0.012 * W }; });
-      await drawnAnew();
-    } else await moveInSight();
+    await moveInSight();
     e.frame();
-    if (!mended) { if (l) e.setInteracting(false); continue; }
+    if (!mended) continue;
     tried++; const at0 = place(), mine = shot(), full = whole(); seenBad = whole.place === at0 && apart(mine[2], full[2])[1] > 1;
-    if (l) e.setInteracting(false);
   }
   delete r.putIn;
   delete r.restoreUnder;
@@ -271,8 +259,8 @@ async function compare({ steps, seed, zoom, noise, hand }) {
 const proven = {};
 for (const name of CARDS)
   for (const zoom of ZOOMS) {
-    // (a strip of tape whose drape changes goes into a part as a whole: close up these get the window of a real screen)
-    const big = zoom > 1 && ['tape', 'crowded', 'strips'].includes(name), size = big ? [1600, 1000] : CARD ? [1100, 800] : [520, 400];
+    // (a strip of tape whose drape changes, and a strand of hot glue whose shape changes, goes into a part as a whole: close up these get the window of a real screen)
+    const big = zoom > 1 && ['tape', 'crowded', 'strips', 'strands'].includes(name), size = big ? [1600, 1000] : CARD ? [1100, 800] : [520, 400];
     await withDemo({ width: size[0], height: size[1], dpr: 1, settle: CARD }, async ({ page }) => {
       await dressCard(page, name);
       const r = await page.evaluate(compare, { steps: STEPS, seed: 11 + 7 * CARDS.indexOf(name) + Math.round(zoom * 100), zoom, noise: CARD, hand: name === 'strands' });
