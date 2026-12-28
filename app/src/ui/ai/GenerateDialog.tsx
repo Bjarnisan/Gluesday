@@ -410,6 +410,8 @@ export function GenerateDialog() {
           <div className="cm-row">
             <GenChip state={ai.state} genOk={genOk} loaded={genModel?.loaded} />
           </div>
+          {/* the small model on this computer's NPU (switched on for one computer only): what it is, said once */}
+          {genOk && typeof genModel?.small === 'string' && <div className="cm-muted gen-small">{genModel.small}</div>}
           {!genOk && ai.state !== 'checking' && ai.state !== 'unknown' && (
             <div className="gen-progress">
               {ai.state === 'online' ? `Picture generation isn't available: ${genModel?.note ?? 'no generator model is installed in the AI helper.'}` : AI_OFFLINE_MESSAGE}
