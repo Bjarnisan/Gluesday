@@ -45,24 +45,32 @@ export class ProgramsAhead {
     while (this.waiting.length && !this.ended) {
       const batch = this.waiting;
       this.waiting = [];
-      const gl = this.context();
-      if (gl) {
-        const kit = (this.kit = this.kitOn(gl));
-        await Promise.allSettled(batch.map((b) => kit.programAsync(...b.src)));
-        if (this.ended) return;
-        this.close();
+      let gl: WebGL2RenderingContext | null = null;
+      try {
+        gl = this.context();
+        if (gl) {
+          const kit = (this.kit = this.kitOn(gl));
+          await Promise.allSettled(batch.map((b) => kit.programAsync(...b.src)));
+        }
+      } catch {
+        // (it can be lost already when it is handed over: our own context makes them all)
       }
+      if (this.ended) return;
+      this.close(gl);
       for (const b of batch) b.done();
     }
     this.running = false;
   }
 
-  private close(): void {
+  private close(gl = this.kit?.gl ?? null): void {
     const kit = this.kit;
     this.kit = null;
-    if (!kit) return;
-    kit.dispose();
-    kit.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    try {
+      kit?.dispose();
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    } catch {
+      // gone already
+    }
   }
 }
 

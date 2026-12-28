@@ -144,7 +144,14 @@ export class GLKit {
     if (KEEP_PROGRAMS && this.parallelCompile) {
       this.ahead ??= new ProgramsAhead((gl) => new GLKit(gl));
       void this.ahead.make(name, vs, fs).then(() => {
-        if (this.pending.get(name) === p && !p.made) this.link(p);
+        if (this.pending.get(name) !== p || p.made) return;
+        try {
+          this.link(p);
+        } catch (e) {
+          // (our own context is lost: whoever waits hears of it)
+          this.pending.delete(name);
+          reject(e instanceof Error ? e : new Error(String(e)));
+        }
       });
     } else this.link(p);
     return promise;
