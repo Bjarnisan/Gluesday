@@ -21,7 +21,7 @@ import { bake, inRings, type BakeJob, type Baked } from './bake';
 import { bakeInWorker, findInWorker, marksInWorker, useSpotsWork, type FindSpots, type ThingsJob } from './find';
 import { decodeLevels } from './patch';
 import { onThing } from './thing';
-import { dabInks, dabShapes, dabStrokes, placeOf, readSpots, SPOTS_DEFAULT, SPOTS_NAMES, spotsGlueOf, THINGS_MOST, type GlueSpots, type SpotMark, type SpotPlace } from './record';
+import { dabInks, dabShapes, dabStrokes, placeOf, readSpots, SPOTS_DEFAULT, SPOTS_NAMES, spotsGlueOf, THING_NAMES, THINGS_MOST, type GlueSpots, type SpotMark, type SpotPlace } from './record';
 
 export interface SpotsEnv {
   find: FindSpots;
@@ -85,9 +85,10 @@ interface Laid {
 async function lay(project: Project, rec: GlueSpots, place: SpotPlace, had: { glue?: GlueLayer; glitter?: GlitterLayer }): Promise<Laid> {
   const skill = taskLevel(project, 'gluing');
   const fresh = createGlueLayer(project);
+  const names = rec.list.length ? SPOTS_NAMES : THING_NAMES;
   const glue: GlueLayer = {
     ...(had.glue ?? fresh),
-    name: had.glue?.name ?? SPOTS_NAMES.glue,
+    name: had.glue?.name ?? names.glue,
     glue: 'pva',
     transform: place.transform,
     laid: { v: 1, skill, film: 1 },
@@ -106,7 +107,7 @@ async function lay(project: Project, rec: GlueSpots, place: SpotPlace, had: { gl
   const glitterOf = ({ bytes, id, inks: inksUsed, held, stray }: Baked): Laid => {
     const glitter: GlitterLayer = {
       ...(had.glitter ?? { ...createGlitterLayer(project), metal: 2 as const }),
-      name: had.glitter?.name ?? SPOTS_NAMES.glitter,
+      name: had.glitter?.name ?? names.glitter,
       seed,
       depositId: id,
       actions: [],

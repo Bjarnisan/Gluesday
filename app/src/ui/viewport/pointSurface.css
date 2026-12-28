@@ -53,3 +53,10 @@
 .point-note {
   font-weight: 600;
 }
+@media (max-width: 900px) {
+  .point-bar {
+    left: 8px;
+    transform: none;
+    max-width: calc(100% - 110px);
+  }
+}

@@ -102,9 +102,9 @@ export function onThing(mark: SpotMark, x: number, y: number): boolean {
 export const THING_HANDS = [
   { slip: 1.5, wave: 1.7, fill: 0.8, spill: 0.07, shade: [0.75, 0.82, 0.86] },
   { slip: 0.9, wave: 1.05, fill: 0.85, spill: 0.025, shade: [0.72, 0.84, 0.9] },
-  { slip: 0.4, wave: 0.5, fill: 0.9, spill: 0.006, shade: [0.68, 0.84, 0.94] },
-  { slip: 0.08, wave: 0.12, fill: 1, spill: 0.001, shade: [0.66, 0.86, 0.96] },
-  { slip: 0, wave: 0, fill: 1, spill: 0, shade: [0.66, 0.87, 0.98] },
+  { slip: 0.4, wave: 0.5, fill: 0.9, spill: 0.006, shade: [0.58, 0.8, 0.94] },
+  { slip: 0.08, wave: 0.12, fill: 1, spill: 0.001, shade: [0.52, 0.8, 0.97] },
+  { slip: 0, wave: 0, fill: 1, spill: 0, shade: [0.48, 0.8, 0.98] },
 ] as const;
 
 export const handOf = (skill: number): (typeof THING_HANDS)[number] => THING_HANDS[Math.min(4, Math.max(0, Math.round(skill * 4)))];

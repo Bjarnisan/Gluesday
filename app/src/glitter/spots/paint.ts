@@ -160,6 +160,8 @@ export function paintFlakes(rec: GlueSpots, place: SpotPlace, card: { wMm: numbe
       return 2 * ((n(iu, iv) * (1 - fu) + n(iu + 1, iv) * fu) * (1 - fv) + (n(iu, iv + 1) * (1 - fu) + n(iu + 1, iv + 1) * fu) * fv) * h.wave;
     };
     const need = 0.5 - (rec.much - 0.5) * 0.4;
+    // grains spilled: within a millimetre and a half of the thing (photo px)
+    const ring = 1.5 / Math.max(1e-6, (place.k * t.scale) / pxPerMm);
     for (let iy = y0; iy <= y1; iy++)
       for (let ix = x0; ix <= x1; ix++) {
         const mx = (ix + 0.5) * pitch, my = (iy + 0.5) * pitch;
@@ -167,7 +169,7 @@ export function paintFlakes(rec: GlueSpots, place: SpotPlace, card: { wMm: numbe
         const here = look(x, y);
         const inside = here.in >= need;
         const full = here.level >= 2.5 ? h.shade[2] : here.level >= 1.5 ? h.shade[1] : h.shade[0];
-        const want = inside ? full * h.fill * (0.9 + 0.2 * rec.much) : here.in > 0 || chance(seed ^ 9, ix >> 3, iy >> 3) > 0.9 ? h.spill : 0;
+        const want = inside ? full * h.fill * (0.9 + 0.2 * rec.much) : h.spill && (look(x - ring, y).in > 0 || look(x + ring, y).in > 0 || look(x, y - ring).in > 0 || look(x, y + ring).in > 0) ? h.spill : 0;
         if (chance(seed ^ i, ix, iy) >= want || covered(mx, my) || deposit.lattices.some((q) => q.data[iy * q.w + ix])) continue;
         l.data[iy * l.w + ix] = SLOT_HELD;
         if (inside) held++;

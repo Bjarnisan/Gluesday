@@ -47,6 +47,8 @@ export const SPOTS_DEFAULT = 0.5;
 /** Skill from which the glitter follows the light itself and the glue is a touch too small to see (paint.ts). */
 export const FINE_FROM = 0.625;
 export const SPOTS_NAMES = { glue: 'Glue on bright spots', glitter: 'Glitter on bright spots' } as const;
+/** ...and when all of it was pointed at. */
+export const THING_NAMES = { glue: 'Glue on clicked things', glitter: 'Glitter on clicked things' } as const;
 
 const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const unit = (v: unknown): number => (fin(v) ? Math.min(1, Math.max(0, v)) : SPOTS_DEFAULT);

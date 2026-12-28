@@ -181,9 +181,13 @@ def _detect(e: segment.Entry, words: str, threshold: float):
     return segment.detect_text(e, words, box_threshold=threshold, text_threshold=0.2)
 
 
-def _word(img: Image.Image, square, box) -> str | None:
-    """What Grounding DINO calls the clicked thing, if it has a word for it."""
-    x0, y0, w, h = square
+def _word(img: Image.Image, box) -> str | None:
+    """What Grounding DINO calls the clicked thing, if it has a word for it. Asked close up: of a crowd of them it only gives
+    the eight surest, and the clicked one need not be among those."""
+    long = max(box[2] - box[0], box[3] - box[1])
+    w, h = min(img.width, max(160, long * 4)), min(img.height, max(160, long * 4))
+    x0 = int(min(img.width - w, max(0, (box[0] + box[2]) / 2 - w / 2)))
+    y0 = int(min(img.height - h, max(0, (box[1] + box[3]) / 2 - h / 2)))
     crop = img.crop((x0, y0, x0 + w, y0 + h))
     e = segment.Entry(image_id="word", width=w, height=h, embeddings=[], small=crop, small_scale=1.0)
     a = (box[0] - x0, box[1] - y0, box[2] - x0, box[3] - y0)
@@ -194,7 +198,16 @@ def _word(img: Image.Image, square, box) -> str | None:
             iou = ix * iy / max(1e-6, (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - ix * iy)
             if iou > 0.4 and iou * s > best[0]:
                 best = (iou * s, label)
-    return best[1]
+    return _ask(best[1]) if best[1] else None
+
+
+def _ask(label: str) -> str:
+    """The words to look for: the listed ones in Grounding DINO's label, which may run several together."""
+    said = set(label.split())
+    words = [p for group in VOCAB for p in group.rstrip(".").split(". ") if set(p.split()) <= said]
+    if {"bauble", "ornament"} & said or "christmas ball" in words:
+        words = ["bauble", "christmas ball"]
+    return ". ".join(words) + "." if words else label
 
 
 def _named(image_id: str, img: Image.Image, squares, word: str) -> list[dict]:
@@ -265,7 +278,7 @@ def find(e: segment.Entry, point, only: bool = False) -> dict:
         scored = []
         for q in squares:
             scored += [(sc, t) for t in _all_in(e.image_id, img, q) if (sc := _score(ref, t)) is not None]
-        word = _word(img, square, ref["box"]) if hub.is_downloaded("gdino") else None
+        word = _word(img, ref["box"]) if hub.is_downloaded("gdino") else None
         if word:
             for t in _named(e.image_id, img, squares, word):
                 size = t["area"] / max(1, ref["area"])

@@ -12680,3 +12680,11 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
 - Daycare: coarse and spilled, lights run together; Kindergarten: a rough dab per light; Weekend crafter: small dabs, a clumsy copy of a star; Master: follows the shape, fine; God-like: ultrafine, denser where the light is brighter. A large soft glow is only dusted at every level. Moving the skill lays it again, in the same undo step. At card size Master and God-like differ little.
 - Test: `glitter/__tests__/spots.test.ts`.
+
+**GLU-NEW-4 - One click on a thing gives it, and all like it, glitter** - *Partial* - user
+
+- "Glitter what I click" on a photo piece and on the picture printed on the card. A tint shows what a click would take; a click gives that thing and all like it glitter in the clicked one's colour; a click on a glittered one takes it off; "Only this one" takes one; Escape or Done leaves; one undo step per click.
+- The glitter covers the thing's own shape, not what lies in front of it: a rough blob with spills at Daycare, to every edge and tip at God-like. The thing's shade shows only faintly through.
+- Likes are missed rather than wrongly taken (baubles on a full tree: most are missed; balloons of other colours are not found). Without a CUDA graphics card only the clicked thing is taken, and the bar says so.
+- Kept in the glue's record (`spots.things`, record version 2) beside the bright spots; survives save and reopen; follows the photo; comes with a duplicate.
+- Backend: `backend/ai/alike.py`, `POST /api/segment/alike`. Test: `glitter/__tests__/spots.test.ts`.
