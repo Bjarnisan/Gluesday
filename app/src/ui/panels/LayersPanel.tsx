@@ -12,6 +12,7 @@ import { ContextMenu, type ContextMenuState } from '../viewport/ContextMenu';
 import { piecesOf, ungroupTargets } from '../../model/groups';
 import { isBehind, isWindow } from '../../model/candle';
 import type { ID, Layer } from '../../model/types';
+import { useListPick } from './panelPick';
 import { deletePicked, groupSelection, moveRelative, putInGroupAbove, takeOutOfGroup, ungroupSelection } from '../../state/groupOps';
 import { getClosedGroups, setGroupClosed, useGroupUi, visibleRows, type VisibleRow } from '../../state/groupUi';
 import { useStore, type AppState } from '../../state/store';
@@ -285,7 +286,7 @@ export function LayersPanel() {
   const rows = useTreeRows();
   const dpi = useStore((s) => s.project.canvas.dpi);
   const groups = useStore((s) => s.project.groups);
-  const selection = useStore((s) => s.selection);
+  const selection = useListPick(); // (waits while a hand holds something on the card)
   const renamingId = useToolPrefs((s) => s.renamingId);
   const [drag, setDrag] = useState<DragState | null>(null);
   /** The right-click menu of a piece's row (the card's piece menu, with Rename on top). */

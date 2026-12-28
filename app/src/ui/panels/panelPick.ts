@@ -4,6 +4,10 @@
  *
  * Until then they still show the piece before, whole and as it was. Nobody can work on that one by mistake: as soon as the pointer, a
  * key or the focus gets there, they catch up first (`onEvent`). A piece that is no longer on the card is never waited with.
+ *
+ * While a hand holds something on the card (`handOnCard`) they wait until it rests or lets go: the browser paints the page on the same
+ * thread that shows the card's pictures, so a panel painted at the press and at every move holds up the drag itself. The mark in the
+ * list of pieces waits with them (`useListPick`); else it comes at once.
  */
 import { useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
@@ -24,12 +28,30 @@ const latest = (): PanelView => {
 let view = latest();
 /** Calls off the wait, while the panel is behind. */
 let wait: (() => void) | null = null;
+/** A hand holds something on the card. */
+let held = false;
+/** A hand that has changed nothing for so long rests (ms). */
+const REST_MS = 200;
 const listeners = new Set<() => void>();
 
-const tellAll = (): void => listeners.forEach((tell) => tell());
+/** Those that only wait under a hand. */
+const listListeners = new Set<() => void>();
+
+const tellAll = (): void => {
+  listeners.forEach((tell) => tell());
+  listListeners.forEach((tell) => tell());
+};
 function show(): void {
   view = latest();
   tellAll();
+}
+
+/** Follows after the next frame; under a hand on the card once that rests. */
+function follow(): void {
+  wait?.();
+  if (!held) return void (wait = afterPaint(catchUpPanel));
+  const timer = setTimeout(catchUpPanel, REST_MS);
+  wait = () => clearTimeout(timer);
 }
 
 /** Shows what is picked now, if the panel is behind. */
@@ -43,12 +65,27 @@ export function catchUpPanel(): void {
 
 useStore.subscribe((s) => {
   if (s.project === view.project && s.selection === view.selection) return catchUpPanel(); // (picked back before the panel had followed)
-  if (s.selection === view.selection && !wait) return show();
+  if (s.selection === view.selection && !wait && !held) return show();
   if (!listeners.size || view.selection.some((id) => !s.project.layers.some((l) => l.id === id))) return wait ? catchUpPanel() : show();
-  if (wait) return;
-  listen(true);
-  wait = afterPaint(catchUpPanel);
+  if (wait && !held) return;
+  if (!wait) listen(true);
+  follow();
 });
+
+const LET_GO = ['pointerup', 'pointercancel', 'blur'] as const;
+
+function letGo(): void {
+  held = false;
+  for (const type of LET_GO) window.removeEventListener(type, letGo, true);
+  if (wait) follow();
+}
+
+/** A press on the card, told before it does anything: until the hand lets go (wherever that is) the properties wait for it to rest. */
+export function handOnCard(): void {
+  if (held || typeof window === 'undefined') return;
+  held = true;
+  for (const type of LET_GO) window.addEventListener(type, letGo, true);
+}
 // the text box is asked for by a number that goes up: the panel that hears it must be that of the piece picked
 useToolPrefs.subscribe((s, was) => {
   if (s.focusTextReq !== was.focusTextReq) catchUpPanel();
@@ -101,5 +138,17 @@ export function onPanelView(fn: () => void): () => void {
   return () => void listeners.delete(fn);
 }
 export const panelView = (): PanelView => view;
+
+/** The pieces marked in the list. */
+export const listPick = (): ID[] => (held && wait ? view.selection : useStore.getState().selection);
+function onListPick(fn: () => void): () => void {
+  listListeners.add(fn);
+  const off = useStore.subscribe(fn);
+  return () => {
+    listListeners.delete(fn);
+    off();
+  };
+}
+export const useListPick = (): ID[] => useSyncExternalStore(onListPick, listPick, listPick);
 
 export const usePanelView = (): PanelView => useSyncExternalStore(onPanelView, panelView, panelView);
