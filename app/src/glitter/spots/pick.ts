@@ -57,7 +57,7 @@ export function foundFrom(spots: readonly Spot[], part: CropRect, w: number, h: 
       return {
         x: round(part.x + s.x * kx), y: round(part.y + s.y * ky), r: round(s.r * kx), ink, g,
         ...(s.shape ? { sx: round(s.shape[0] * kx), sy: round(s.shape[1] * ky) } : {}),
-        ...(p ? { p: { ...p, x: round(part.x + p.x * kx), y: round(part.y + p.y * ky), s: kx } } : {}),
+        ...(p ? { p: { ...p, x: round(part.x + p.x * kx), y: round(part.y + p.y * ky), s: kx, ...(p.white ? { white: round(p.white * kx) } : {}) } } : {}),
       };
     }),
   };

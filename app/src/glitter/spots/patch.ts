@@ -20,6 +20,8 @@ export interface Patch {
   soft?: true;
   /** A gold thing: its outline is that of the thing, not of a light. */
   gold?: true;
+  /** Burnt out to near white in the middle: the radius of that middle, in the same pixels as x and y. */
+  white?: number;
 }
 
 const PATCH_MOST = 40; // cells from the middle
@@ -126,5 +128,13 @@ export function patchOf(rgba: Uint8Array | Uint8ClampedArray, w: number, h: numb
     if (rim !== spot.ink && Math.hypot(a, b) > 0.07) ink2 = rim;
   }
   const soft = !gold && spot.r > Math.max(w, h) * 0.012;
-  return { x: x0, y: y0, s: 1, w: pw, h: ph, d: encodeLevels(out), ...(ink2 ? { ink2 } : {}), ...(soft ? { soft: true as const } : {}), ...(gold ? { gold: true as const } : {}) };
+  // how far the middle is as good as white: the light of the photo itself, which glitter would only dim
+  let pale = 0;
+  for (let i = 0; i < out.length && !gold; i++) {
+    if (!out[i]) continue;
+    const x = (i % pw) + x0, y = Math.floor(i / pw) + y0, p = 4 * (y * w + x);
+    if (Math.min(rgba[p], rgba[p + 1], rgba[p + 2]) > 212 && Math.max(rgba[p], rgba[p + 1], rgba[p + 2]) > 244) pale++;
+  }
+  const white = pale >= 4 ? Math.round(Math.sqrt(pale / Math.PI) * 10) / 10 : 0;
+  return { x: x0, y: y0, s: 1, w: pw, h: ph, d: encodeLevels(out), ...(ink2 ? { ink2 } : {}), ...(soft ? { soft: true as const } : {}), ...(gold ? { gold: true as const } : {}), ...(white ? { white } : {}) };
 }

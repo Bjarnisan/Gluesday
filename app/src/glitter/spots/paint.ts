@@ -97,6 +97,12 @@ export function paintFlakes(rec: GlueSpots, place: SpotPlace, card: { wMm: numbe
       dust(i, s, s.x, s.y, god ? 0.55 : 0.6);
       return;
     }
+    if (p?.white) {
+      // (a burnt-out light: its middle stays the photo's own light, the glitter takes the colour of the glow round it)
+      const [cx, cy] = toCard(s.x, s.y);
+      halo(i, cx, cy, (p.white * place.k * t.scale) / pxPerMm, god ? 0 : 0.18);
+      return;
+    }
     // God-like leaves a light's own bright middle to snow (not that of a gold thing, which is gold all over)
     const core = god && !p?.gold && inks[i] === 'gold' && (all.has('snow') || all.size < most) && (s.r * place.k * t.scale) / pxPerMm > 0.8;
     if (core) all.add('snow');
@@ -145,6 +151,27 @@ export function paintFlakes(rec: GlueSpots, place: SpotPlace, card: { wMm: numbe
       }
   }
 
+  /** The glow round a white middle, thinning outward; a few snow flakes in the middle. `rough`: how far a hand wavers, mm. */
+  function halo(i: number, cx: number, cy: number, core: number, rough: number): void {
+    const l = lattice(inks[i]);
+    const snow = inks[i] !== 'snow' && (all.has('snow') || all.size < most) ? (all.add('snow'), lattice('snow')) : null;
+    const wide = core + Math.max(core * 0.65, 0.35) + (rec.much - 0.5) * 0.5;
+    const reach = wide + rough + pitch;
+    for (let iy = Math.max(0, Math.floor((cy - reach) / pitch)); iy <= Math.min(l.h - 1, Math.ceil((cy + reach) / pitch)); iy++)
+      for (let ix = Math.max(0, Math.floor((cx - reach) / pitch)); ix <= Math.min(l.w - 1, Math.ceil((cx + reach) / pitch)); ix++) {
+        const mx = (ix + 0.5) * pitch, my = (iy + 0.5) * pitch;
+        const wave = (chance(seed ^ 5, ix >> 2, iy >> 2) - 0.5) * 2 * rough;
+        const q = Math.hypot(mx - cx, my - cy) + wave;
+        const c = chance(seed ^ i, ix, iy);
+        const inside = q < core;
+        const want = inside ? 0.05 : q > wide ? 0 : 0.85 - (0.55 * (q - core)) / (wide - core);
+        if (c >= want || covered(mx, my) || deposit.lattices.some((o) => o.data[iy * o.w + ix])) continue;
+        const to = inside && snow ? snow : l;
+        to.data[iy * to.w + ix] = SLOT_HELD;
+        held++;
+      }
+  }
+
   /** The coarser hands: each dab of glue takes what lands in it, and what was spilled round it stays. */
   function pourDabs(): void {
     // the share of places filled in the dab, and in the ring round it
@@ -164,6 +191,13 @@ export function paintFlakes(rec: GlueSpots, place: SpotPlace, card: { wMm: numbe
         dust(i, s, x, y, 0.55);
         return;
       }
+      if (p?.white && skill >= 0.375) {
+        const [cx, cy] = toCard(s.x, s.y);
+        halo(i, cx + ((a[0] + b[0]) / 2 - cx) * 0.3, cy + ((a[1] + b[1]) / 2 - cy) * 0.3, (p.white * place.k * t.scale) / pxPerMm, 0.3);
+        return;
+      }
+      // at the lower levels both colours lie mixed in one dab: snow in its middle, the glow's colour round it
+      const white = p?.white && inks[i] !== 'snow' && (all.has('snow') || all.size < most) ? (all.add('snow'), lattice('snow')) : null;
       // ...and draws a clumsy copy of a thing with a shape
       const shaped = skill >= 0.375 && !!p && !!s.sx;
       const [sx, sy] = toCard(s.x, s.y);
@@ -189,7 +223,8 @@ export function paintFlakes(rec: GlueSpots, place: SpotPlace, card: { wMm: numbe
           }
           let want = inGlue ? fill * (0.7 + 0.6 * rec.much) : d <= out ? spill * (0.5 + rec.much) : 0;
           if (chance(seed ^ i, ix, iy) >= want || covered(mx, my) || deposit.lattices.some((q) => q.data[iy * q.w + ix])) continue;
-          l.data[iy * l.w + ix] = SLOT_HELD;
+          const to = white && d < r * 0.55 && chance(seed ^ 11, ix, iy) < 0.8 ? white : l;
+          to.data[iy * to.w + ix] = SLOT_HELD;
           if (inGlue) held++;
           else stray++;
         }
