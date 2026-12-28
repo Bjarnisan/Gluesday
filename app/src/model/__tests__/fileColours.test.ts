@@ -35,6 +35,7 @@ const LAYER_TEXTS = new Set([
   '.look.paper.sheetId', '.look.paper.sheet.id', '.sheet', '.burn.data', '.spill.data', '.follow.glue[]', '.holds.ids[]', '.moves.id', '.moves.part', '.snow.id',
   '.written.strokes[].on[].id', '.fromDesk.text',
   '.inks[]', '.actions[].ink', '.actions[].mix.ink', // names of glitters (glitter/inks), not their colours
+  '.spots.of', '.spots.list[].ink', // glitter on bright spots: a layer id, and names of glitters
 ]);
 const PROJECT_TEXTS = new Set([
   '.id', '.name', '.styleId', '.canvas.presetId', '.referenceAssetIds[]', '.background.imageAssetId', '.background.paper.sheetId', '.background.paper.sheet.id',

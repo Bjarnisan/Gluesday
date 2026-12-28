@@ -10,6 +10,8 @@ import type { GlueLayer, ImageLayer, Layer, Project, ShapeLayer, TapeKind, TapeL
 import { useStore } from '../../state/store';
 import { Button, ChoiceChips, ColorSwatch, Slider, TextArea, Toggle, CHRISTMAS_SWATCHES } from '../kit';
 import { isWindow } from '../../model/candle';
+import { glitterBrightSpots } from '../../glitter/spots/make';
+import { GLITTER_TEXT } from '../../glitter/text';
 import { WindowTissue } from '../candle/CandleControls';
 import { setWindow } from '../candle/ops';
 import { FONTS, getFont, type CutoutFont } from '../../fonts/registry';
@@ -593,6 +595,9 @@ export function ImageProps(props: { project: Project; layer: ImageLayer }) {
       <div className="pp-frow pp-image-row">
         <Button size="sm" icon="magic" variant="primary" onClick={() => openCuttingMat({ layerId: layer.id })} title="Change what is cut out (AI selection) on the cutting mat">
           Change the cut-out…
+        </Button>
+        <Button size="sm" icon="glitter" onClick={() => void glitterBrightSpots(layer.id)} title={GLITTER_TEXT.spots.hint}>
+          {GLITTER_TEXT.spots.button}
         </Button>
         <span
           className={`pp-soft pp-image-dpi ${effDpi < 150 ? 'is-warn' : ''}`}

@@ -14,6 +14,7 @@ import { canBeBehind } from '../model/candle';
 import { getNewCardMode, tugs } from './mode';
 import { healAfterProduce, normalizeProjectGroups } from '../model/groupsHeal';
 import { followGlitter } from '../glitter/follow';
+import { followSpots } from '../glitter/spots/follow';
 import { withPeels } from './peel';
 import { withDesk } from '../desk/session';
 import { openPage, switchPage } from '../model/pages';
@@ -372,10 +373,10 @@ export const useStore = create<AppState>((set, get) => ({
     // (merges into the newest step when it was made by this run of edits: project/history/coalesce.ts)
     const coalesce = editRuns.joins(opts?.coalesce, now, get().past.at(-1)?.id);
     // (withPeels: a glued piece that is moved or removed leaves peel marks, in this same step; Loose pieces leave none)
-    const edited = followGlitter(prev, healAfterProduce(prev, produce(prev, (d) => {
+    const edited = followGlitter(prev, followSpots(prev, healAfterProduce(prev, produce(prev, (d) => {
       recipe(d);
       d.updatedAt = Date.now();
-    })));
+    }))));
     if (edited === prev) return;
     const tugsBefore = tugs();
     // (withDesk: cuts and deletes leave their scraps on the desk in this same step; off until the app starts it)

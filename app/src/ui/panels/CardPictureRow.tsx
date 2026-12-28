@@ -9,6 +9,8 @@ import { Button } from '../kit';
 import { setCardBackground } from '../ai/assetActions';
 import { cardPictureOf, chooseCardPicture, useCardPictureThumb } from '../ai/cardPicture';
 import { CHOOSE_AGAIN, CHOOSE_PICTURE, CHOOSE_PICTURE_HINT, REMOVE_PICTURE, REMOVE_PICTURE_HINT } from './defaultsText';
+import { glitterBrightSpots } from '../../glitter/spots/make';
+import { GLITTER_TEXT } from '../../glitter/text';
 import './defaults.css';
 
 export function CardPictureRow(props: { project: Pick<Project, 'background' | 'assets' | 'canvas'> }) {
@@ -28,6 +30,11 @@ export function CardPictureRow(props: { project: Pick<Project, 'background' | 'a
         <Button icon="image" onClick={() => void chooseCardPicture()} title={CHOOSE_PICTURE_HINT}>
           {pic ? CHOOSE_AGAIN : CHOOSE_PICTURE}
         </Button>
+        {pic && (
+          <Button icon="glitter" onClick={() => void glitterBrightSpots('card')} title={GLITTER_TEXT.spots.hint}>
+            {GLITTER_TEXT.spots.button}
+          </Button>
+        )}
         {pic && (
           <Button icon="trash" onClick={() => void setCardBackground(null)} title={REMOVE_PICTURE_HINT}>
             {REMOVE_PICTURE}
