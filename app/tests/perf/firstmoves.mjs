@@ -5,12 +5,13 @@
  *
  *   node tests/perf/firstmoves.mjs --base http://127.0.0.1:8766 --card file.gluesday [--piece <layer id>] [--starts 2] [--drags 5]
  *                                  [--rest 8] [--slow 60] [--cpu 4] [--dpr 1.5] [--profile <folder, kept>] [--window] [--notrace]
- *                                  [--selected] [--css "..."] [--long] [--json out.json] [--keep trace.json]
+ *                                  [--selected] [--zoom 1] [--css "..."] [--long] [--json out.json] [--keep trace.json]
  *
  * --base is a test build (`npm run build:test`, `npm run preview:test`). All starts use one browser profile, new unless --profile names
  * one: the first start of a new profile has nothing kept, the later ones are what a person sees every day. Every drag begins after
  * --rest s of rest, with the piece not selected. --slow: that many ms of extra work for the graphics chip with every picture; --cpu: the
- * page's processor so many times slower. --selected: the piece is picked before the rest. --css: rules to try out on the page around the
+ * page's processor so many times slower. --selected: the piece is picked before the rest. --zoom: 1 is 100 %, the
+ * piece in the middle; else the card as it opens, whole. --css: rules to try out on the page around the
  * card (what is it that costs?). --long: also what was painted anew, and everything the graphics process did. The trace itself makes the
  * times somewhat longer: for before and after use --notrace. Nothing is written to the computer's cards; only the piece changes its place.
  *
@@ -187,11 +188,13 @@ try {
     if (CPU > 1) await (await c.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: CPU });
     for (let d = 1; d <= DRAGS; d++) {
       await page.evaluate(() => window.__store.getState().select([]));
-      const p = await page.evaluate((want) => {
-        const st = window.__store.getState(), u = st.ui, ls = st.project.layers, r = window.__engine.canvas.getBoundingClientRect(), l = ls.find((x) => x.id === want || x.name === want) ?? [...ls].reverse().find((x) => x.kind === 'image') ?? [...ls].reverse().find((x) => x.kind === 'shape');
+      const p = await page.evaluate(({ want, zoom }) => {
+        const st = window.__store.getState(), ls = st.project.layers, r = window.__engine.canvas.getBoundingClientRect(), l = ls.find((x) => x.id === want || x.name === want) ?? [...ls].reverse().find((x) => x.kind === 'image') ?? [...ls].reverse().find((x) => x.kind === 'shape');
+        if (zoom) st.setUi({ zoom, panX: r.width / 2 - l.transform.x * zoom, panY: r.height / 2 - l.transform.y * zoom });
         st.setUi({ tool: 'select' });
+        const u = window.__store.getState().ui;
         return { id: l.id, kind: l.kind, x: r.x + u.panX + l.transform.x * u.zoom, y: r.y + u.panY + l.transform.y * u.zoom };
-      }, PIECE);
+      }, { want: PIECE, zoom: +opt('zoom', 0) });
       if (has('selected')) await page.evaluate((id) => window.__store.getState().select([id]), p.id);
       await page.mouse.move(p.x + 260, p.y + 40);
       await rest(REST * 1000);
