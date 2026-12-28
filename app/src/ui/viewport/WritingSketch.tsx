@@ -3,13 +3,12 @@ import { useSketch } from '../../build/inkClient';
 import { layerMatrix } from '../../engine/Engine';
 import { mat3Apply } from '../../render/glkit';
 import { useStore } from '../../state/store';
+import { useShownView } from '../../state/shownView';
 
 export function WritingSketch() {
   const sketches = useSketch();
   const project = useStore((s) => s.project);
-  const zoom = useStore((s) => s.ui.zoom);
-  const panX = useStore((s) => s.ui.panX);
-  const panY = useStore((s) => s.ui.panY);
+  const { zoom, panX, panY } = useShownView();
   const layers = project.layers.filter((l) => sketches[l.id]);
   if (!layers.length) return null;
   const perMm = project.canvas.dpi / 25.4;

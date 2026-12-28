@@ -12,6 +12,7 @@
  *
  * The engine, the asset store and the clock are reached through `setGlitterEnv`, so the tests can swap them.
  */
+import { GLITTER_METAL } from '../model/newMarks';
 import type { Draft } from 'immer';
 import { getAssetBlob, registerAsset } from '../assets/assetStore';
 import { engine, layerMatrix } from '../engine/Engine';
@@ -195,7 +196,7 @@ export async function pourGlitter(req: PourRequest): Promise<GlitterResult> {
     if (mix) action.mix = mix;
     // a new layer gets its seed now so the recipe is the same whenever it is replayed
     // (a new layer is made of the brighter metal; a saved one keeps its own, also when more is poured on it)
-    const fresh = target ? null : { ...createGlitterLayer(start), metal: 2 as const };
+    const fresh = target ? null : { ...createGlitterLayer(start), metal: GLITTER_METAL };
     action.seed = actionSeed(target ? layerSeed : fresh!.seed, seq);
     const outcome = await runPour({ scene, deposit: bytes, inks: target?.inks ?? [], action });
     const now = st().project;

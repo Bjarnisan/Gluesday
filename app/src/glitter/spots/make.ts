@@ -4,6 +4,7 @@
  * with the pour the glitter tool uses, and what is loose is blown away. One glue layer and one glitter layer right above the
  * photo, in ONE step; pressed again it takes their place. The two sliders lay the same record again.
  */
+import { GLITTER_METAL } from '../../model/newMarks';
 import { getAssetBlob, registerAsset } from '../../assets/assetStore';
 import { mat3Apply } from '../../render/glkit';
 import { newId } from '../../util/random';
@@ -107,7 +108,7 @@ async function lay(project: Project, rec: GlueSpots, place: SpotPlace, had: { gl
   const seed = had.glitter?.seed ?? createGlitterLayer(project).seed;
   const glitterOf = ({ bytes, id, inks: inksUsed, held, stray }: Baked): Laid => {
     const glitter: GlitterLayer = {
-      ...(had.glitter ?? { ...createGlitterLayer(project), metal: 2 as const }),
+      ...(had.glitter ?? { ...createGlitterLayer(project), metal: GLITTER_METAL }),
       name: had.glitter?.name ?? names.glitter,
       seed,
       depositId: id,

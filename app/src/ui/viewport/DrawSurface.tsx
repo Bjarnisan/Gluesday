@@ -12,6 +12,7 @@ import { resolveLook } from '../../model/look';
 import { getStyle } from '../../model/styles';
 import type { TextLayer } from '../../model/types';
 import { useStore } from '../../state/store';
+import { useShownView } from '../../state/shownView';
 import { mat3Apply, mat3Invert, mat3Mul } from '../../render/glkit';
 import { Button, ChoiceChips, ColorSwatch, Slider, CHRISTMAS_SWATCHES } from '../kit';
 import { mm } from '../panels/format';
@@ -94,9 +95,7 @@ export function addStroke(points: Point[]): void {
 export function DrawSurface() {
   const { on, tool, color, widthMm, set } = useDraw();
   const appTool = useStore((s) => s.ui.tool);
-  const zoom = useStore((s) => s.ui.zoom);
-  const panX = useStore((s) => s.ui.panX);
-  const panY = useStore((s) => s.ui.panY);
+  const { zoom, panX, panY } = useShownView();
   const dpi = useStore((s) => s.project.canvas.dpi);
   const cardW = useStore((s) => s.project.canvas.widthPx);
   const cardH = useStore((s) => s.project.canvas.heightPx);

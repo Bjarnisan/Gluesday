@@ -1029,6 +1029,12 @@ export class Engine {
 
   /** Where the zoom that glides now will end, or null (the viewport sets this: ui/viewport/viewActions.ts glideLanding). */
   landing: (() => Landing | null) | null = null;
+  /** Told the view of a picture while it is drawn (state/shownView.ts): what the page lays over it moves in the same frame. */
+  drawing: ((v: Readonly<ViewState>) => void) | null = null;
+  /** Do pictures come when they are asked for? */
+  canDraw(): boolean {
+    return !!this.renderer && !!this.project && !!this.canvas && !this.warming;
+  }
   /** The last frame was one of such a glide. */
   private gliding = false;
   private zoomMovedAt = -Infinity;
@@ -1394,6 +1400,7 @@ export class Engine {
     if (!this.renderer || !this.project || !this.canvas) return;
     // rendering now would compile the remaining shader programs synchronously (frozen UI)
     if (this.warming) return;
+    this.drawing?.(this.view);
     const c = this.canvas;
     if (c.dataset?.blank !== undefined) delete c.dataset.blank;
     const dpr = window.devicePixelRatio || 1;

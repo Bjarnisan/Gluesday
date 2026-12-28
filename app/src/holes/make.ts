@@ -2,6 +2,7 @@
  * A push of the pin, awl, pencil or punch, or a row of them: where the holes really land (by the skill of the hand), and which sheets each goes
  * through. Pure; the interface part is ui/viewport/holeTool.ts. What it makes is saved as it is (model/pokes.ts).
  */
+import { HOLE_FORM } from '../model/newMarks';
 import { produce } from 'immer';
 import { pointInRings, resample, smoothRing } from '../geometry/polygon';
 import { mirrorPokes, pokeIn, withPoke, type Poke, type PokeTool, type Pokes } from '../model/pokes';
@@ -50,7 +51,7 @@ export function makeHoles(path: readonly Vec2[], o: { tool: PokeTool; mm: number
   const k = pxPerMm(o.dpi), step = o.mm + o.gapMm, c = 1 - o.skill, r = new Rng(o.seed);
   const row = rowPoints(path.map(([x, y]): Vec2 => [x / k, y / k]), step);
   const out: Poke[] = [];
-  const put = (x: number, y: number): void => void out.push({ x: Math.round(100 * x * k) / 100, y: Math.round(100 * y * k) / 100, d: o.mm, t: o.tool, s: o.skill, n: Math.floor(r.float() * 4294967296) >>> 0, f: 2 });
+  const put = (x: number, y: number): void => void out.push({ x: Math.round(100 * x * k) / 100, y: Math.round(100 * y * k) / 100, d: o.mm, t: o.tool, s: o.skill, n: Math.floor(r.float() * 4294967296) >>> 0, f: HOLE_FORM });
   // (along a row the hand drifts slowly off the line; single holes miss each by itself)
   let drift = 0;
   for (const [i, [x, y]] of row.entries()) {
