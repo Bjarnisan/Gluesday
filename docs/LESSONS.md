@@ -326,6 +326,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 
 Do not spend time on these: exact paper thickness, a white core in very thin paper, print colours slightly out of place, lens colour fringes, more dust,
 scratches and fingerprints, still finer fibres. More dirt looks like a filter; clean cards are normal.
+- **Clipped letters** (28 Dec, real sets of cut-out letters). Newspaper letters are cut out with 4 or 5 straight snips, not round the letter (4 of 5 sets). Bare newsprint and solid black type have no dots (2 of 2 close-ups). Half the magazine letters stand on a colour or a picture (12 of 26 in one set). A sliver of the neighbouring letter must stay very thin, or it reads as one more letter. Our drawing of a newspaper screen is coarser than a press and does not belong on letters of this size.
 
 ## 4. How to compare
 
@@ -421,6 +422,8 @@ the relatives in the same round.
 5. Find the cause by switching parts off one at a time, not by guessing. (Shadows were too pale because of three lamps nobody thought of.)
 6. Fix it, look from another angle and on another colour, then at the relatives.
 7. Show before and now, and what is still weak.
+
+- **Finding things in a photo: draw a ring round every find and look, before judging what is made of them.** Half the lights of a tree were thrown out as skin (a warm lamp colours what is round it); the glitter pictures only looked a bit thin (28 Dec).
 
 ## 6. Check before showing
 

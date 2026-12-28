@@ -86,6 +86,20 @@ describe('a copy to give to somebody: the card', () => {
     expect(back.canvas).toEqual(p.canvas);
   });
 
+  it('glitter on bright spots goes along, but not what was found in the photo, on no page', () => {
+    const p = busyCard();
+    const spots = { v: 1, of: p.layers[0].id, list: [{ x: 390, y: 12, r: 4, ink: 'gold', p: { x: 386, y: 8, s: 1, w: 8, h: 8, d: 'howthelightlay' } }], strong: 1, many: 0.5, much: 0.5 };
+    const glue = { ...createTextLayer(p, 'x'), id: 'glue1', kind: 'glue', name: 'Glue on bright spots', strokes: [], spots } as unknown as Project['layers'][number];
+    p.layers.push(glue);
+    const parked = { ...structuredClone(glue), id: 'glue2' };
+    p.opening = { parked: { 'inside-left': { face: { color: '#ffffff', imageAssetId: null }, layers: [parked] } } } as unknown as Project['opening'];
+    const { doc } = giveDoc(p);
+    expect(JSON.stringify(doc)).not.toMatch(/howthelightlay|"spots"/);
+    expect(doc.layers.map((l) => l.id)).toContain('glue1');
+    expect(doc.opening?.parked?.['inside-left']?.layers.map((l) => l.id)).toEqual(['glue2']);
+    expect(JSON.stringify(p)).toContain('howthelightlay');
+  });
+
   it('a picture used behind an advent door, as a background or as a filling counts as used', () => {
     const p = busyCard();
     p.background.imageAssetId = 'a_removed';

@@ -5,7 +5,7 @@
  *   burnt-serif   heavy old-style serif printed on parchment, cut with a margin and burned
  */
 import type { FillSpec, PieceSource, Ring } from '../build/types';
-import type { RGB, Vec2 } from '../model/types';
+import type { PieceLook, RGB, Vec2 } from '../model/types';
 import { hashSeed, Rng } from '../util/random';
 import {
   type GlyphBox,
@@ -28,6 +28,7 @@ import { face, loadFaces, type FaceKey } from './fontFiles';
 import { applyMat, mapRings, offsetMask, orientCW, rasterizeRings, translateRings } from './geom';
 import type { FontImpl } from './layout';
 import { drawnShut } from './paperFonts';
+import { asPrinted, headlinePage, NEWS_BLACK, NEWS_GREY, newsLook, PAGE_FACES, patchyInk, snippedScrap } from './scraps';
 import { getSkeleton } from './skeleton';
 import { flattenGlyph } from './ttf';
 import { PAPER } from '../model/paperColours';
@@ -43,6 +44,8 @@ export interface TTData {
   marks?: Ring[];
   /** Taken off the letter all round, cap units: small ones are cut lighter. */
   thin?: number;
+  /** A headline letter on its scrap of page (glyph space; the letter starts at dx). */
+  scrap?: { chip: Vec2[]; dx: number };
 }
 
 /** Glyph box of a character in a loaded face. `sizeMul` scales the glyph (cap height = sizeMul). */
@@ -142,30 +145,104 @@ export function paperFor(ink: RGB, candidates: RGB[], rng: Rng, dark: RGB = PAPE
   return luminance(ink) > 0.35 ? dark : '#f4f1ea';
 }
 
+/** The headlines a clipped letter may come from: condensed and wide sans, heavy and light serif. */
+const CLIPPED_FACES: { key: FaceKey; w: number; size: number; lower: boolean }[] = [
+  { key: 'anton', w: 0.2, size: 1, lower: true },
+  { key: 'oswald-700', w: 0.18, size: 1, lower: true },
+  { key: 'bebas-neue', w: 0.08, size: 1.02, lower: false },
+  { key: 'archivo-black', w: 0.12, size: 0.94, lower: true },
+  { key: 'playfair-900', w: 0.2, size: 1, lower: true },
+  { key: 'dm-serif-display', w: 0.1, size: 1, lower: true },
+  { key: 'playfair-400', w: 0.08, size: 0.96, lower: true },
+  { key: 'oswald-400', w: 0.05, size: 1, lower: true },
+];
+
+/** Are the letters scraps cut out of the page? A card saved before, a silhouette and a chosen backing keep the letter cut close. */
+const scraps = (env: LetterEnv): boolean => env.layer.clipV === 2 && env.layer.backing === 'font' && !silhouettePrint(env);
+
+/** One letter from one headline: its own face, size and case, and the piece of page round it. */
+function clippedBox(ch: string, seed: number): GlyphBox | null {
+  const r = new Rng(hashSeed(seed, 'headline-scrap'));
+  const f = weightedPick(CLIPPED_FACES, r.float());
+  const flip = f.lower && ch.toUpperCase() !== ch.toLowerCase() && r.chance(0.22);
+  const c = flip ? (ch === ch.toUpperCase() ? ch.toLowerCase() : ch.toUpperCase()) : ch;
+  const ff = face(f.key);
+  // (a small letter from a bigger headline, so that it stands up beside the capitals)
+  const small = c !== c.toUpperCase() && ff.hasGlyph(c.codePointAt(0)!) ? Math.min(1.4, (ff.capHeight / Math.max(1, ff.xHeight)) * 0.8) : 1;
+  const box = ttBox(f.key, c, f.size * r.range(0.86, 1.14) * small, 0) ?? ttBox(f.key, ch, f.size, 0);
+  if (!box) return null;
+  const { chip, dx } = snippedScrap(box.ink, r);
+  const xs = chip.map((p) => p[0]), ys = chip.map((p) => p[1]);
+  const ink = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+  return { advance: ink.x1 + r.range(-0.05, 0.05), ink, data: { ...(box.data as TTData), scrap: { chip, dx } } satisfies TTData };
+}
+
+/** The scrap of a letter in layer px. */
+const scrapRing = (g: PlacedGlyph): Ring => orientCW((g.box.data as TTData).scrap!.chip.map((p) => applyMat(g.mat, p)));
+
+/** A clipped headline letter: the scrap of newsprint with the letter and what else of the page came along. */
+function scrapPiece(g: PlacedGlyph, zi: number, env: LetterEnv, look: PieceLook): PieceSource | null {
+  const d = g.box.data as TTData, { chip, dx } = d.scrap!;
+  const paper = asPrinted(paperFor(g.color, NEWSPRINT, new Rng(hashSeed(env.layer.seed, 'hl-paper', g.index))), true);
+  // (now and then a headline printed in grey, a screen of the black)
+  const black = asPrinted(g.color, true), ink = black === NEWS_BLACK && new Rng(hashSeed(g.seed, 'grey')).chance(0.18) ? NEWS_GREY : black;
+  const p = pieceFromRings(`g${g.index}`, [scrapRing(g)], { kind: 'color', color: paper }, newsLook(look, g.seed), { seed: g.cutSeed, marginMm: 0, elevationMm: (zi % 3) * paperThicknessMm(look) * 0.5 });
+  if (!p) return null;
+  const rings = ttGlyphRings(g.box, 0.25 / Math.max(8, g.capPx)).map((ring) => ring.map(([x, y]) => [x + dx, y] as Vec2));
+  const xs = rings.flat().map((q) => q[0]), ys = rings.flat().map((q) => q[1]);
+  const letter = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+  const m = g.mat;
+  p.fill = {
+    kind: 'printed',
+    paperColor: paper,
+    draw: (c) => {
+      c.save();
+      c.translate(-p.originX, -p.originY);
+      c.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
+      headlinePage(c, g.seed, chip, letter, d.faceKey, luminance(paper) > 0.3 ? NEWS_BLACK : '#ffffff', g.capPx);
+      c.fillStyle = ink;
+      tracePath(c, rings);
+      c.fill('nonzero');
+      c.clip();
+      patchyInk(c, g.seed, letter.x0, letter.y0, letter.x1, letter.y1);
+      c.restore();
+    },
+  };
+  return p;
+}
+
 function makeHeadline(): FontImpl {
   return {
     id: 'headline',
     spaceWidth: 0.3,
     jitter: { rot: 0.6, size: 0.5 },
     async prepare() {
-      await loadFaces(HEADLINE_FACES.map((f) => f.key));
+      await loadFaces([...HEADLINE_FACES, ...CLIPPED_FACES].map((f) => f.key).concat(PAGE_FACES));
     },
-    glyph(ch, env, _seed, info) {
+    glyph(ch, env, seed, info) {
+      if (scraps(env)) return clippedBox(ch, seed);
       const r = new Rng(hashSeed(env.layer.seed, 'headline-word', info.word));
       const f = weightedPick(HEADLINE_FACES, r.float());
       const size = f.size * (1 + r.range(-0.04, 0.04));
       return ttBox(f.key, ch, size, 0.03);
     },
-    kern: (a, b) => ttKern(a, b),
+    kern: (a, b, env) => (scraps(env) ? 0 : ttKern(a, b)),
     defaultBacking: 'none',
-    letterPolys: (g) => placedRings(g),
+    letterPolys: (g, env) => (scraps(env) ? [scrapRing(g)] : placedRings(g)),
     build(glyphs, env) {
       const out: PieceSource[] = [];
       // silhouette print: newsprint printed onto black paper is a black blob with a black rim -
       // the letters are cut close from plain paper of their colour instead
       const sil = silhouettePrint(env);
-      const look = sil ? silhouetteLook(env, pieceLook(env)) : pieceLook(env);
-      for (const g of glyphs) {
+      const look = sil ? silhouetteLook(env, pieceLook(env)) : env.layer.clipV === 2 ? newsLook(pieceLook(env), env.layer.seed) : pieceLook(env);
+      // (scraps are laid down nearly left to right, now and then one over its neighbour)
+      const order = scraps(env) ? glyphs.map((g, i) => ({ g, k: i + new Rng(hashSeed(g.seed, 'z')).range(-1.2, 1.2) })).sort((a, b) => a.k - b.k).map((o) => o.g) : glyphs;
+      for (const [zi, g] of order.entries()) {
+        if (scraps(env)) {
+          const p = scrapPiece(g, zi, env, look);
+          if (p) out.push(p);
+          continue;
+        }
         const rings = placedRings(g);
         const u = unionMask(rings);
         if (!u) continue;
@@ -178,7 +255,7 @@ function makeHeadline(): FontImpl {
               kind: 'printed',
               paperColor: paper,
               draw: (c) => {
-                c.fillStyle = g.color;
+                c.fillStyle = env.layer.clipV === 2 ? asPrinted(g.color, true) : g.color;
                 tracePath(c, local);
                 c.fill('nonzero');
               },
@@ -398,7 +475,7 @@ function makeBurnt(): FontImpl {
         };
         if (tiles) {
           const ring = orientCW(burntTile(g).map((p) => applyMat(g.mat, p)));
-          const p = pieceFromRings(`g${g.index}`, [ring], { kind: 'color', color: paper }, look, { seed: g.cutSeed, marginMm: 0 });
+          const p = pieceFromRings(`g${g.index}`, [ring], { kind: 'color', color: paper }, newsLook(look, g.seed), { seed: g.cutSeed, marginMm: 0 });
           if (!p) continue;
           const local = translateRings(rings, -p.originX, -p.originY);
           p.fill = { kind: 'printed', paperColor: paper, draw: (c) => printInk(c, local) };

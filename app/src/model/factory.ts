@@ -287,6 +287,7 @@ export function createTextLayer(p: Project, text?: string, opts: { balance?: boo
     ...base(p, 'text', letteringName(t)),
     kind: 'text',
     drawV: 6,
+    clipV: 2,
     text: t,
     fontId: style.fontId,
     sizeMm: t.trim() ? fitLetteringSize(p, t, letterSpacing, undefined, 0.86, lineSpacing) : 12,

@@ -5,7 +5,11 @@
  *   Simple: Blow again and Remove glitter (side by side, first), what is stuck and loose, Colour (for the next pour).
  *   All adds: Pour more (the three buttons fit a small window without scrolling) and Flake size (for the next pour).
  */
-import { ChoiceChips, Button } from '../../ui/kit';
+import { useState } from 'react';
+import { ChoiceChips, Button, Slider } from '../../ui/kit';
+import { useStore } from '../../state/store';
+import { setSpotSliders } from '../spots/make';
+import { readSpots, spotCount, spotsGlueOf, type GlueSpots } from '../spots/record';
 import { Section } from '../../ui/panels/controls';
 import { Setting } from '../../ui/level/Setting';
 import { setTool } from '../../ui/viewport/shortcuts';
@@ -16,7 +20,43 @@ import { GLITTER_TEXT, approxCount } from '../text';
 import { InkPicker } from './InkPicker';
 import './glitter.css';
 
+/** Glitter made by "Glitter on bright spots": its two sliders (they lay it again) and Remove. */
+function SpotsProps(props: { layer: GlitterLayer; spots: GlueSpots }) {
+  const { layer, spots } = props;
+  const busy = useToolPrefs((s) => s.glitterBusy);
+  // while the glitter is being laid the slider stays where the hand put it
+  const [held, setHeld] = useState<{ many?: number; much?: number }>({});
+  const move = (patch: { many?: number; much?: number }) => {
+    setHeld((h) => ({ ...h, ...patch }));
+    void setSpotSliders(layer.id, patch).then(() => setHeld({}));
+  };
+  const many = held.many ?? spots.many;
+  const much = held.much ?? spots.much;
+  const T = GLITTER_TEXT;
+  return (
+    <Section title={T.props.title} id="glitter-layer" level="simple" className="pp-glitter" chip="none">
+      <Setting level="simple">
+        <Slider label={T.spots.many} fx="count" value={many} min={0} max={1} step={0.05} defaultValue={0.5} format={() => String(spotCount({ ...spots, many }))} hint={T.spots.manyHint} onChange={(v) => move({ many: v })} />
+      </Setting>
+      <Setting level="simple">
+        <Slider label={T.spots.much} fx="size" value={much} min={0} max={1} step={0.05} defaultValue={0.5} format={(v) => `${Math.round(v * 100)}%`} hint={T.spots.muchHint} onChange={(v) => move({ much: v })} />
+      </Setting>
+      <Setting level="simple">
+        <Button size="lg" variant="danger" icon="trash" disabled={busy !== null} title={T.props.removeHint} onClick={() => void removeGlitter(layer.id)}>
+          {T.props.remove}
+        </Button>
+      </Setting>
+    </Section>
+  );
+}
+
 export function GlitterProps(props: { layer: GlitterLayer }) {
+  const made = useStore((s) => spotsGlueOf(s.project, props.layer)?.spots);
+  const spots = made && readSpots(made);
+  return spots ? <SpotsProps layer={props.layer} spots={spots} /> : <HandProps layer={props.layer} />;
+}
+
+function HandProps(props: { layer: GlitterLayer }) {
   const { layer } = props;
   const ink = useToolPrefs((s) => s.glitterInk);
   const size = useToolPrefs((s) => s.glitterSize);

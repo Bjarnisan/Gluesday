@@ -416,6 +416,12 @@ export interface TextLayer extends LayerBase {
   written?: { v: 1; tool: import('../build/marks/types').MarkTool; strokes?: import('../build/drawing').StoredStroke[]; e?: 2 | 3 };
   /** Colour of backing chips/outlines (null = font decides / per-letter random). */
   backingColor: RGB | null;
+  /**
+   * How letters clipped out of print are made (fonts/ransom.ts, the headline letters of fonts/printFonts.ts). 2 = as scraps
+   * of real pages: headline letters from different headlines cut out with straight snips, newsprint bare where nothing is
+   * printed, pictures on magazine pages. Absent = as lettering saved before was drawn.
+   */
+  clipV?: 2;
 }
 
 export type ShapeKind =
@@ -496,6 +502,8 @@ export interface GlueLayer extends LayerBase {
   strokes: GlueStroke[];
   /** Still wet (white and glitter glue): absent = dried. */
   wet?: boolean;
+  /** Laid by "Glitter on bright spots": what was found (glitter/spots/record.ts reads and checks it). Absent = by hand. */
+  spots?: import('../glitter/spots/record').GlueSpots;
   /**
    * The hand that squeezed the beads: the skill ladder value, version seam. Absent = the project's default skill (glue/strokeHand.ts).
    * over: hot glue laid since it goes over the edges of pieces as one bead (glue/hotSim/over.ts); absent = the drawing of 1.0.0 there.
