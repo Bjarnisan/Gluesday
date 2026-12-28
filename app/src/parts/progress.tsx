@@ -19,9 +19,9 @@ const TIMES_KEY = 'gluesday:step-times';
 /**
  * How long each step takes on this computer: what it took before, or what it takes on the computer the times were written down on.
  * A computer that needs four times as long for the step `pace` gets four times as long for the steps after it, too (the owner's
- * Snapdragon: the bar stood at 95 % for most of the time). `next` starts a step and ends the one before; `done` ends the last.
+ * Snapdragon: the bar stood at 95 % for most of the time). `usual`: the times to begin with, where they differ by computer. `next` starts a step and ends the one before; `done` ends the last.
  */
-export function stepClock<K extends string>(steps: Record<K, Step>, pace: NoInfer<K>, now: () => number = () => performance.now() / 1000) {
+export function stepClock<K extends string>(steps: Record<K, Step>, pace: NoInfer<K>, now: () => number = () => performance.now() / 1000, usual: (key: NoInfer<K>) => number = (k) => steps[k].seconds) {
   let times: Partial<Record<K, number>> = {};
   try {
     const kept = JSON.parse(localStorage.getItem(TIMES_KEY) ?? '{}') as Record<string, unknown> | null;
@@ -42,7 +42,7 @@ export function stepClock<K extends string>(steps: Record<K, Step>, pace: NoInfe
   return {
     next(key: K): Step {
       end();
-      const seconds = (times[key] ?? steps[key].seconds) * slower;
+      const seconds = (times[key] ?? usual(key)) * slower;
       at = { key, began: now(), seconds };
       return { ...steps[key], seconds };
     },

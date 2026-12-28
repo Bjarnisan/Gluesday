@@ -5,7 +5,7 @@ import { pictureRect, framingOf } from '../../model/cardFraming';
 import { CUT_TOOLS } from '../../model/cutTools';
 import type { AssetMeta } from '../../model/types';
 import { plainName } from '../find';
-import { LOOKING } from '../find';
+import { LOOKING, LOOKING_NO_CARD } from '../find';
 import { asideOf, lastMade, placedAsInPhoto, rememberMade, START_LOOSE, START_TOOL } from '../makeCard';
 import { backToFront } from '../order';
 import { APART, apartStep, stepClock, TOGETHER, within } from '../progress';
@@ -160,6 +160,16 @@ describe('the progress bar', () => {
       expect(first).toBeGreaterThan(0.75);
       expect(first).toBeLessThan(0.97);
       for (const s of next) expect(s).toBeCloseTo(0.85, 1);
+    });
+    it('no graphics card: the first card ever moves to its end without standing still', () => {
+      vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
+      let t = 0;
+      const clock = stepClock(LOOKING, 'subject', () => t, (k) => LOOKING_NO_CARD[k]);
+      const took = { photo: 0.1, subject: 5, close: 0.8, parts: 52 }; // (measured there, 28 Dec)
+      for (const k of ['photo', 'subject', 'close'] as const) { clock.next(k); t += took[k]; }
+      const s = clock.next('parts');
+      // (it crept from 91 to 98 % for 38 s)
+      for (let at = 5; at <= 50; at += 5) expect(within(s, at) - within(s, at - 5)).toBeGreaterThan(0.02);
     });
     it('without a storage, or with nonsense in it, it goes by the usual times', () => {
       for (const getItem of [() => { throw new Error('blocked'); }, () => 'null', () => '{"parts":"7","subject":-3}', () => '{']) {

@@ -2,6 +2,7 @@
 //   node tests/frame.mjs --base http://127.0.0.1:<port>
 // It is kept after an untouched empty start; shown at the next; replaced by the same frame; not shown for another size or choice; an
 // opened or changed card is never kept; a full storage takes it away; clicks made meanwhile do nothing wrong.
+import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
 const at = process.argv.indexOf('--base');
@@ -100,6 +101,33 @@ await real(p);
 await p.keyboard.press('v');
 await p.waitForTimeout(12000);
 check('a start somebody worked in is not kept', !(await kept(p)));
+
+// a card opened at once from the question: the frame is taken just before, and is the same as after an untouched start
+const TRIAL = 'Frame trial card';
+const demo = readFileSync(new URL('../src/project/__tests__/samples/1.0.0-demo.gluesday', import.meta.url));
+await fetch(`${BASE}/api/projects/${encodeURIComponent(TRIAL)}`, { method: 'PUT', body: demo, headers: { 'content-type': 'application/zip' } });
+await p.evaluate(([k, name]) => { localStorage.removeItem(k); localStorage.setItem('gluesday.lastCard', JSON.stringify({ kind: 'saved', name, at: 5 })); }, [KEY, TRIAL]);
+await p.goto(BASE);
+await p.waitForSelector('.vp-last', { timeout: 30000 });
+await p.evaluate(() => document.fonts.ready);
+await p.keyboard.press('Enter');
+await p.waitForFunction((k) => localStorage.getItem(k), KEY, { timeout: 30000 }).catch(() => {});
+const opened = await kept(p), plain = (v) => { const f = JSON.parse(v); return JSON.stringify([f.html, f.theme, f.style]); };
+check('"Open it" at once: the empty frame is kept all the same', !!opened && plain(opened) === plain(first) && !opened.includes(TRIAL));
+if (opened && plain(opened) !== plain(first)) { const [a, b] = [JSON.parse(plain(first)).join(' '), JSON.parse(plain(opened)).join(' ')]; let i = 0; while (a[i] === b[i]) i++; console.log(`     first difference: ${a.slice(i - 60, i + 60)}  <>  ${b.slice(i - 60, i + 60)}`); }
+await p.evaluate(() => localStorage.removeItem('gluesday.lastCard'));
+await fetch(`${BASE}/api/projects/${encodeURIComponent(TRIAL)}`, { method: 'DELETE' });
+
+// a message in the way at first: taken when it is gone
+await p.evaluate((k) => localStorage.removeItem(k), KEY);
+await p.goto(BASE);
+await real(p);
+await p.evaluate(() => { const d = document.createElement('div'); d.className = 'test-note'; d.textContent = 'a message'; document.querySelector('#root > .app').append(d); });
+await p.waitForTimeout(9000);
+const during = await kept(p);
+await p.evaluate(() => document.querySelector('.test-note').remove());
+await p.waitForFunction((k) => localStorage.getItem(k), KEY, { timeout: 20000 }).catch(() => {});
+check('a message in the way: kept once it is gone, not before', !during && !!(await kept(p)));
 
 // nothing of the owner's is in it: cards they saved, opened and have in the list of recent ones
 const NAME = 'Zebrakort7';

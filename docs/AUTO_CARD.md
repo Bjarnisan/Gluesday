@@ -97,7 +97,7 @@ parts are being found (`/api/peel/ready`, called when the window opens). Measure
 RTX 3080, six pieces, a newly started helper each time: 56 s the very first time, then 40, 33 and 31 s.
 
 **The bar** (`app/src/parts/progress.tsx`): while looking it goes through four steps by the clock; while the photo is taken apart the helper says which layer it is
-at (`/api/peel/progress`). It never goes back and never stands at the end before it is done. How long the steps take differs from computer to computer (looking for things: 7 s on an RTX 3080, 40 s on a Snapdragon X2 Elite, where the bar stood at 95 % for half of the time), so each computer keeps its own times (`stepClock`), and the first time ever the later steps are stretched by as much as finding the main one was slower than usual.
+at (`/api/peel/progress`). It never goes back and never stands at the end before it is done. How long the steps take differs from computer to computer (looking for things: 7 s on an RTX 3080, 40 s on a Snapdragon X2 Elite, where the bar stood at 95 % for half of the time), so each computer keeps its own times (`stepClock`), and the first time ever it goes by one of two lists: with a graphics card the helper can use, or without (`LOOKING_NO_CARD`), stretched by as much as finding the main one was slower than that. Measured on the Snapdragon on 28 Dec, before the second list: the first card crept from 91 to 98 % for 38 s, the second climbed evenly.
 
 **Two models must not be built at the same moment.** The libraries switch a setting of the whole program while they build one, and the other came out
 empty and stayed so until the helper was started again. `vram.build_lock` lets only one be built at a time; reading from disk may still overlap.

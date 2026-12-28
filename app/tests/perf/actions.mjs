@@ -9,11 +9,12 @@
  * and `right` from the release (0: it was right when let go).
  *
  *   node tests/perf/actions.mjs --base http://127.0.0.1:5277 [--cpu 4] [--card ordinary|crowded|both] [--busy file.gluesday]
- *                               [--only drag,undo] [--reps 1] [--json out.json]
+ *                               [--only drag,undo] [--reps 1] [--json out.json] [--no-look]
  *
  * --base is a test build (`npm run build:test`, `npm run preview:test`) or the dev server. --cpu slows the page's processor
  * with Chrome's Emulation.setCPUThrottlingRate; workers and the graphics card are NOT slowed by it. Without --busy the
- * crowded card is the demo card with 24 more pieces and two texts.
+ * crowded card is the demo card with 24 more pieces and two texts. --no-look takes no copy of the drawing per frame: on some
+ * graphics chips (Snapdragon) the copy itself slows every frame; `card` is then not measured (`any` and `right` still are).
  */
 import { chromium } from 'playwright-core';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -33,6 +34,7 @@ const QUIET = +opt('quiet', 1500);
 const BUILDS = process.argv.includes('--builds');
 // (--soft: no graphics card, to try the script itself; its times mean nothing)
 const SOFT = process.argv.includes('--soft');
+const LOOK = !process.argv.includes('--no-look');
 
 /** In the page: what changed when, and how long the thread was held. */
 const PROBE = () => {
@@ -47,7 +49,7 @@ const PROBE = () => {
     for (const e of list.getEntries()) if (P.on && e.startTime + e.duration > P.t0) P.stop = Math.max(P.stop, e.duration);
   }).observe({ type: 'longtask' });
   const painted = (fn) => requestAnimationFrame(() => setTimeout(() => fn(performance.now()), 0));
-  P.watch = () => {
+  P.watch = (copies) => {
     new MutationObserver(() => painted((t) => changed(t, false))).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
     const off = new OffscreenCanvas(480, 300).getContext('2d', { willReadFrequently: true });
     const look = () => {
@@ -68,7 +70,7 @@ const PROBE = () => {
         P.pending--;
       }, () => P.pending--);
     };
-    window.__engine.onFrame(look);
+    if (copies) window.__engine.onFrame(look);
   };
   P.start = () => Object.assign(P, { on: true, t0: performance.now(), any: null, card: null, last: 0, stop: 0 });
   P.busy = () => {
@@ -103,7 +105,7 @@ async function open(kind) {
   await page.addInitScript(PROBE);
   await page.goto(`${BASE}/?demo=1&ids=fixed&level=all`);
   await page.waitForFunction(() => window.__engine && window.__store && window.__store.getState().project.layers.length >= 7);
-  await page.evaluate(() => window.__perf.watch());
+  await page.evaluate((copies) => window.__perf.watch(copies), LOOK);
   await settle(page, 2000);
   if (kind === 'crowded') await crowd(page);
   const cdp = await context.newCDPSession(page);

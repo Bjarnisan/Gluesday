@@ -4,6 +4,7 @@
  */
 import { AiError, b64PngToMask, matting, photoParts, segmentPrepare } from '../ai/client';
 import { keepLargest, type Mask } from '../ai/maskOps';
+import { getAiStatus } from '../ai/status';
 import { preparePhoto, photoName } from '../project/photos';
 import { stepClock, type Step } from './progress';
 import { rankParts, SCRAP, type PhotoPart } from './score';
@@ -18,6 +19,9 @@ export const LOOKING: Record<'photo' | 'subject' | 'close' | 'parts', Step> = {
   close: { from: 0.3, to: 0.45, seconds: 1, text: 'Looking closely' },
   parts: { from: 0.45, to: 0.98, seconds: 7, text: 'Looking for things to cut out' },
 };
+/** The same where the helper has no graphics card to work with (the owner's Snapdragon, 27 Dec): the last step is most of it. */
+export const LOOKING_NO_CARD: Record<keyof typeof LOOKING, number> = { photo: 0.3, subject: 5, close: 1, parts: 48 };
+const usual = (k: keyof typeof LOOKING): number => (getAiStatus().health?.device === 'cpu' ? LOOKING_NO_CARD[k] : LOOKING[k].seconds);
 
 /** A part of the photo that can be cut out. */
 export interface FoundPart {
@@ -64,7 +68,7 @@ export function plainName(name: string): string {
 
 export async function findParts(picked: File, opts: { signal?: AbortSignal; longMm: number; onStep?: (s: Step) => void }): Promise<Found> {
   const { signal, onStep } = opts;
-  const clock = stepClock(LOOKING, 'subject'), step = (k: keyof typeof LOOKING) => onStep?.(clock.next(k));
+  const clock = stepClock(LOOKING, 'subject', undefined, usual), step = (k: keyof typeof LOOKING) => onStep?.(clock.next(k));
   step('photo');
   const blob = await preparePhoto(picked);
   const file = new File([blob], picked.name || `${photoName(picked.name)}.jpg`, { type: blob.type });
