@@ -12521,11 +12521,12 @@ Carried by: UI-124.
 
 **NFR-191 - The scraps on the desk are painted once, then moved with the view** - *Partial* (one long stop left in a pan on the ARM computer) - user
 
-- "zooming, panning and dragging is lagging behind". Every scrap was painted again for every picture of a pan or a zoom, large ones with the photo cut out along their whole outline. Now the picture of the desk is moved, and painted anew when the view rests, or on the way when a scrap would be missing at the side or it is stretched more than 1.6 times (`desk/ui/deskMove.ts`).
+- "zooming, panning and dragging is lagging behind". Every scrap was painted again for every picture of a pan or a zoom, large ones with the photo cut out along their whole outline. Now the picture of the desk is moved, and a pan needs no other one, at rest neither. After a zoom, or when a scrap would be missing at the side, a new one is made out of sight, a few scraps with each screen frame, and then shown (`desk/ui/deskMove.ts`, `DeskPaint2D.steps`).
 - On a card of 21 pieces with twelve sheets on the desk: painted 0 times in 24 pictures of a pan and of a zoom to 1.3, was 24. At rest the same to the pixel at four views.
 - On the ARM computer, the owner's card, with NFR-189 and 190: a pan at fit from 15 to 36-39 pictures a second, a wheel zoom from 17 to 27-28. One stop of 0.43 to 0.48 s is left in each pan.
-- Weak: a scrap is a little soft while a zoom goes on. When it rests, all are painted at once, as before.
-- Test: `desk/__tests__/deskMove.test.ts`.
+- Why in steps: one painting of the whole desk took 0.45 s on the ARM computer with the owner's card, once in every pan. On the PC with the page slowed four times the longest screen frame after a zoom went from 52-70 to 25-28 ms. Not timed on the ARM computer yet.
+- Weak: a scrap is a little soft while a zoom goes on and for a moment after. Zoomed out fast, a scrap far to the side can come a moment late.
+- Test: `desk/__tests__/deskMove.test.ts`, `desk/__tests__/paintSteps.test.ts`.
 
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
