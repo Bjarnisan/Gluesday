@@ -113,6 +113,7 @@ import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from '.
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
 import { TentShelf } from '../glue/tentShelf';
 import { besides, throughWindow } from './window';
+import { HeldAbove } from './heldAbove';
 import { changedBoxes, drawnAnew, farLooks, grow, holds, join, layerBoxes, groundCarries, layerSlants, meets, moveOrder, patchRects, shifted, solidBoxes, unsteadyBoxes, type Box, type Held, type Setting, type Slant } from './influence';
 import { AT_REST_MAX_BYTES, cutBelow, keepsUnder, sameBelow, UNDER_LINGER_MS, UNDER_MAX_BYTES, UNDER_SMALL_BYTES, type Drawn, type Under } from './under';
 import { CORNER_KEEP_FS, CornerKeep, type Box4, type OwnLineTex } from './cornerKeep';
@@ -1261,6 +1262,7 @@ export class Renderer {
   private glowLoose = false;
   private partFrames: PartKept[] = [];
   private aside: Aside | null = null;
+  private heldAbove: HeldAbove | null = null;
   /** While a scene on screen is drawn: where the drape of its tape is kept. */
   private tents: TentShelf | null = null;
   /** While a part of the card is drawn: does this layer reach it? */
@@ -1353,6 +1355,40 @@ export class Renderer {
     f.fresh = todo.map((t) => t.puts.reduce(join));
     if (todo.length || move) this.restUnder();
     return info ?? this.infoOf(input);
+  }
+
+  /** A held piece: what lies above it as one picture, laid over every picture of the drag (render/heldAbove.ts, a trial). */
+  private heldFor(input: RenderInput, r: Region, f: Frame, draft: boolean): HeldAbove {
+    const ha = (this.heldAbove ??= new HeldAbove(this.kit)), base = [...this.sceneKey({ ...input, layers: [] }, r.scale, 0), r.cx0, r.cy0, r.cx1, r.cy1, r.tileX, r.tileY, r.w, r.h];
+    const blurs = (rl: RenderLayer) => !!rl.built?.pieces.some((q) => !q.ink && sheetOptics(q.paper, q.look.paper, resolvePrintMode(q.look.paper, q.paper)).blur);
+    ha.begin(f, base, f.held?.layers ?? null, input.layers, draft && this.patches(input), blurs, !!f.held && unsteadyBoxes(f.held).length > 0);
+    return ha;
+  }
+  /** After a picture of the drag: it was drawn the exact way in `ms`, and a strip of the pictures is made (drawn whole twice, onto 0 and onto 1, and put back). */
+  private heldAfter(input: RenderInput, r: Region, f: Frame, ha: HeldAbove, ms: number): void {
+    if (ha.use) return void (f.loose = true);
+    ha.drewExact(ms);
+    const box = ha.nextStrip(f.w, f.h);
+    if (!box) return;
+    const t0 = performance.now(), [x0, y0, x1, y1] = box, w = x1 - x0, h = y1 - y0, aside = this.asideFor(w, h), here: Box = [0, 0, w, h];
+    const kx = r.w / (r.cx1 - r.cx0), ky = r.h / (r.cy1 - r.cy0), from = ha.making!.from;
+    const near = f.held ? this.reachesInto(f.held.boxes, { ...r, cx0: r.cx0 + x0 / kx, cy0: r.cy0 + y0 / ky, cx1: r.cx0 + x1 / kx, cy1: r.cy0 + y1 / ky, w, h }) : null;
+    this.putIn(f, aside, box, here, false);
+    try {
+      for (const onto of [0, 1] as const) {
+        this.putIn(aside, f, here, box, false);
+        this.copyHeight(f, box);
+        ha.making!.onto = onto;
+        this.reaches = near && ((i) => i < from || near(i));
+        throughWindow(this.kit.gl, box, f.w, f.h, () => this.drawScene(input, { ...r, part: true, cut: box }, f));
+        this.blit(f.acc.fbo, ha.into(onto).fbo, box, box);
+      }
+    } finally {
+      this.reaches = null;
+      this.putIn(aside, f, here, box, false);
+      this.copyHeight(f, box);
+      ha.made(box, performance.now() - t0);
+    }
   }
 
   /** The mat on the screen is a moved picture of it: drawn as it will stay when the view rests (matKept.ts). */
@@ -1956,7 +1992,9 @@ export class Renderer {
       let sceneRan = false;
       if (!f.info || !f.sceneKey || !sameKey(sk, f.sceneKey)) {
         this.standInDrawn = false;
+        const held = this.heldFor(input, r, f, want0.draft), th = performance.now();
         f.info = this.sceneOnScreen(input, r, f);
+        this.heldAfter(input, r, f, held, performance.now() - th);
         f.sceneKey = sk;
         f.capKey = null;
         sceneRan = true;
@@ -3222,7 +3260,9 @@ export class Renderer {
     this.crumple();
     const pieceProg = this.pieceProgram();
     const sheet = this.sheetOf(project), open = surround === 'cut', cardBox = cardBoxIn(reg, W, H);
-    const lacked = this.lackCount, plan = this.planUnder(input, reg, keeper, f), [atX, atY] = reg.cut ?? [0, 0];
+    // (render/heldAbove.ts: what lies above a held piece is made, or laid over)
+    const ha = f === this.viewFrame ? this.heldAbove : null, making = ha?.making ?? null, laid = making ? null : (ha?.use ?? null);
+    const lacked = this.lackCount, plan = making ? { from: -1, keepAt: -1 } : this.planUnder(input, reg, keeper, f), [atX, atY] = reg.cut ?? [0, 0];
     if (plan.from < 0) this.drawCard(input, reg, f, view, light, cam, cardThick, maxH);
     else this.sameCard(keeper);
     const shaped = this.tear?.tear.shaped ?? false;
@@ -3302,6 +3342,18 @@ export class Renderer {
     const creases = this.creasesFor(project, input, f, view, pxPerMm, rig, restore);
     if (plan.from >= 0) this.restoreUnder(keeper, ctx, f, atX, atY);
     for (let i = Math.max(0, plan.from); i < input.layers.length; i++) {
+      if (i === making?.from) {
+        restore();
+        gl.clearColor(making.onto, making.onto, making.onto, making.onto);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.clearColor(0, 0, 0, 0);
+      }
+      if (i === laid?.from) {
+        restore();
+        ha!.lay(f.w, f.h);
+        restore();
+        break;
+      }
       if (i === plan.keepAt && this.lackCount === lacked) {
         restore();
         this.keepUnder(keeper, i, ctx, f, atX, atY);
@@ -3401,7 +3453,7 @@ export class Renderer {
       }
     }
     creases?.(input.layers.length);
-    if (sheet) {
+    if (sheet && !making) {
       restore();
       const beside = this.besideTear(restore);
       this.cardScissor();
@@ -3413,7 +3465,7 @@ export class Renderer {
       });
       beside();
     }
-    try {
+    if (!making) try {
       restore();
       const back = this.glue.hasGlueDomes?.(ctx) ? this.holdCorner(null) : null;
       this.cardScissor();
