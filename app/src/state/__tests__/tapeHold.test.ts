@@ -11,6 +11,7 @@ import { nudgeSelection } from '../../ui/panels/layerOps';
 import { liftTape } from '../../ui/panels/holdActions';
 import { foldCard, switchPage } from '../../model/pages';
 import { groupSelection } from '../groupOps';
+import { pieceHold, tapedTo } from '../../ui/panels/holdState';
 
 const st = () => useStore.getState();
 let px = 1; // canvas px per mm
@@ -56,6 +57,16 @@ describe('what a strip holds', () => {
     const { p, a } = card('stuck');
     st().setProject(p);
     expect(lay(strip(p, 80, 60)).holds).toEqual({ v: 1, ids: [a[0].id], card: true });
+  });
+  it('a Layers row reads the same from a word as from the card, and the word stays while a piece moves (no row drawn anew)', () => {
+    const { p, a } = card('dry-fit', 2);
+    st().setProject(p);
+    lay(strip(p, 80, 60));
+    const [taped, free] = [at(a[0].id), at(a[1].id)];
+    expect([tapedTo(st().project, taped), tapedTo(st().project, free)]).toEqual(['card', null]);
+    for (const l of [taped, free]) expect(pieceHold({ ...st().project, layers: undefined, tapedTo: tapedTo(st().project, l) }, l)).toEqual(pieceHold(st().project, l));
+    drag(a[1].id, 5);
+    expect(tapedTo(st().project, at(a[0].id))).toBe('card');
   });
   it('a strip wholly on a piece is not on the card', () => {
     const { p, a } = card('stuck');

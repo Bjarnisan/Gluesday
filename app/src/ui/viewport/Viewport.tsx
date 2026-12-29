@@ -803,12 +803,13 @@ export function Viewport() {
     if (!g.applied && Math.abs(dx) <= 0.5 && Math.abs(dy) <= 0.5) return;
     g.applied = true;
     const before = tugs();
+    // (found in the card as it is, not the draft: only the moved layers are drafted, not every layer of a crowded card)
+    const ls = st().project.layers;
     s.updateProject(
       (d) => {
-        for (const l of d.layers) {
-          const t = g.t0.get(l.id);
-          if (!t) continue;
-          moveTo(l, t, dx, dy);
+        for (let i = 0; i < ls.length; i++) {
+          const t = g.t0.get(ls[i].id);
+          if (t) moveTo(d.layers[i], t, dx, dy);
         }
       },
       { label: 'Move', coalesce: g.key },

@@ -91,7 +91,9 @@ try {
   console.log('ahead', JSON.stringify(ahead), 'over', JSON.stringify(over));
   await sleep(300);
   // every picture of the drag: page ms, how (laid over, a strip made, or the exact way), and when the chip had done it (a fence)
-  await page.evaluate(() => {
+  // (--metrics: the page's own time per move from the browser's counters, nothing else running in it: no timing of the pictures)
+  const METRICS = process.argv.includes('--metrics');
+  if (!METRICS) await page.evaluate(() => {
     const r = window.__engine.renderer, gl = r.kit.gl, T = (window.__T = []), was = r.renderView;
     window.__whyNot = {};
     // (--finish: the chip's own time for a picture, a 1-pixel read before and after it; it holds the page up, so only for that)
@@ -145,14 +147,6 @@ try {
       G[k] = function (...a) { const f = P.cur; if (f) f.gl[k] = (f.gl[k] ?? 0) + 1; return was.apply(this, a); };
     }
   });
-  // (--held-input: Engine.frame asks the Renderer for the render input, Renderer.heldInputFor, as the line sent for Engine.ts would)
-  if (process.argv.includes('--held-input')) await page.evaluate(() => {
-    const e = window.__engine, was = e.renderInput;
-    e.renderInput = function (project, behind, lamp, onScreen) {
-      if (!onScreen || behind || lamp) return was.call(this, project, behind, lamp, onScreen);
-      return this.renderer.heldInputFor(project, this.view, () => was.call(this, project, behind, lamp, onScreen));
-    };
-  });
   // (--trace: the page's main thread during the drag, by kind of task: pointer events, frames, timers; per move)
   const trace = process.argv.includes('--trace') ? await page.context().newCDPSession(page) : null, traced = [];
   if (trace) {
@@ -168,6 +162,10 @@ try {
     await prof.send('Profiler.setSamplingInterval', { interval: 100 });
     await prof.send('Profiler.start');
   }
+  const cdp = METRICS ? await page.context().newCDPSession(page) : null;
+  const metrics = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
+  if (cdp) await cdp.send('Performance.enable', { timeDomain: 'timeTicks' });
+  const m0 = cdp && (await sleep(300), await metrics());
   const pressedAt = await page.evaluate(() => performance.now());
   await page.mouse.down();
   const box = await page.locator('[data-testid=viewport]').boundingBox();
@@ -188,9 +186,14 @@ try {
   for (let s = 1; s <= 60; s++) {
     await page.mouse.move(pt.x + 2 * FAR * s, pt.y + 1.2 * FAR * s);
     await sleep(16);
-    if (!first && ((await state())?.laid ?? 0) > 0) (first = true), await both(1, s);
+    if (!METRICS && !first && ((await state())?.laid ?? 0) > 0) (first = true), await both(1, s);
     if (s === 40) await both(2, s);
     if (s === 60) await both(3, s);
+  }
+  if (cdp) {
+    const m1 = await metrics(), per = (k) => +(((m1[k] - m0[k]) * 1000) / 60).toFixed(2);
+    console.log('metrics', JSON.stringify({ taskMs: per('TaskDuration'), scriptMs: per('ScriptDuration'), layoutMs: per('LayoutDuration'), styleMs: per('RecalcStyleDuration') }));
+    if (process.argv.includes('--all-metrics')) console.log('all', JSON.stringify(Object.fromEntries(Object.keys(m1).map((k) => [k, +((m1[k] - m0[k]) / 60).toFixed(4)]).filter(([, v]) => v))));
   }
   if (prof) {
     const { profile } = await prof.send('Profiler.stop');
@@ -200,14 +203,14 @@ try {
     const name = (n) => `${n.callFrame.functionName || '(anon)'} ${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber + 1}`;
     profile.samples.forEach((id, i) => {
       const ms = (dt[i + 1] ?? dt[i]) / 1000, n = nodes.get(id), k = name(n);
-      if (n.callFrame.functionName === '(idle)' || n.callFrame.functionName === '(program)') return;
+      if (n.callFrame.functionName === '(idle)') return;
       self.set(k, (self.get(k) ?? 0) + ms);
       const seen = new Set();
       for (let at = id; at != null; at = up.get(at)) { const kk = name(nodes.get(at)); if (!seen.has(kk)) seen.add(kk), total.set(kk, (total.get(kk) ?? 0) + ms); }
     });
     const top = (m, n) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `${(v / 60).toFixed(2)} ${k}`);
     console.log('profile self', JSON.stringify(top(self, 25), null, 0));
-    console.log('profile total', JSON.stringify(top(total, 40), null, 0));
+    console.log('profile total', JSON.stringify(top(total, +flag('top', '40')), null, 0));
     console.log('profile app', JSON.stringify(top(new Map([...total].filter(([k]) => !/layerOps-|\(root\)|\(anon\)/.test(k))), 60), null, 0));
   }
   if (trace) {
@@ -234,7 +237,7 @@ try {
   await rest(1500);
   if (shots) await page.screenshot({ path: join(OUT, 'done.png'), clip: box });
   // (the pictures drawn for the exact references between the moments are left out: 'both' draws them with the trial off)
-  const T = await page.evaluate(() => window.__T), missed = await page.evaluate(() => window.__engine.renderer.heldAbove?.missed ?? []);
+  const T = await page.evaluate(() => window.__T ?? []), missed = await page.evaluate(() => window.__engine.renderer.heldAbove?.missed ?? []);
   const med = (xs) => (xs.length ? +xs.sort((a, b) => a - b)[xs.length >> 1].toFixed(1) : null), max = (xs) => (xs.length ? +Math.max(...xs).toFixed(1) : null);
   const of = (how) => { const xs = T.filter((e) => e.how === how); return { n: xs.length, pageMed: med(xs.map((e) => e.page)), pageMax: max(xs.map((e) => e.page)), chipMed: med(xs.filter((e) => e.chip != null).map((e) => e.chip)), chipMax: max(xs.filter((e) => e.chip != null).map((e) => e.chip)) }; };
   const firstLaid = T.find((e) => e.how === 'laid' || e.how === 'moved');

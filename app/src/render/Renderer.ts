@@ -1459,7 +1459,10 @@ export class Renderer {
     const kx = r.w / (r.cx1 - r.cx0), ky = r.h / (r.cy1 - r.cy0);
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (let i = run.lo; i <= run.hi; i++) [x0, y0, x1, y1] = [Math.min(x0, bs[i][0]), Math.min(y0, bs[i][1]), Math.max(x1, bs[i][2]), Math.max(y1, bs[i][3])];
-    this.heldCard = [x0, y0, x1, y1];
+    // (the piece itself, without its shadow: what makes the part of the frame that is drawn grow, Engine.shownNow)
+    const ss = f.held!.solids;
+    this.heldCard = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = run.lo; i <= run.hi; i++) this.heldCard = [Math.min(this.heldCard[0], ss[i][0]), Math.min(this.heldCard[1], ss[i][1]), Math.max(this.heldCard[2], ss[i][2]), Math.max(this.heldCard[3], ss[i][3])];
     const b: Box = [Math.max(0, Math.floor((x0 - r.cx0) * kx)), Math.max(0, Math.floor((y0 - r.cy0) * ky)), Math.min(f.w, Math.ceil((x1 - r.cx0) * kx)), Math.min(f.h, Math.ceil((y1 - r.cy0) * ky))];
     return b[2] > b[0] && b[3] > b[1] ? b : null;
   }
@@ -1468,21 +1471,26 @@ export class Renderer {
    * (Engine.frame) The render input of a picture: while a hand drags a piece whose pictures are made, the last one with the piece where it
    * is now, without going through the layers (render/heldAbove.ts inputFor); else `make()`.
    */
-  heldInputFor(raw: Raw, view: ViewState, make: () => RenderInput): RenderInput {
+  heldInputFor(raw: Raw, view: ViewState, make: () => RenderInput): { input: RenderInput; quick: boolean } {
     const ha = this.heldAbove, last = this.heldRaw, v = this.drawnView;
-    const quick = ha && last && v && this.kit.hand() === 2 && view.zoom === v.zoom && view.panX === v.panX && view.panY === v.panY && view.dpr === v.dpr && view.viewportW === v.viewportW && view.viewportH === v.viewportH ? ha.inputFor(raw, last.raw, last.input, this.heldInside) : null;
+    const quick = ha && last && v && this.kit.hand() === 2 && this.patches(last.input) && view.zoom === v.zoom && view.panX === v.panX && view.panY === v.panY && view.dpr === v.dpr && view.viewportW === v.viewportW && view.viewportH === v.viewportH ? ha.inputFor(raw, last.raw, last.input, this.heldInside) : null;
     const input = quick ? { ...last!.input, layers: quick } : make();
     this.heldRaw = { raw, input };
-    return input;
+    return { input, quick: !!quick };
   }
   private heldRaw: { raw: Raw; input: RenderInput } | null = null;
-  /** Where the moving piece reached when its pictures were made (card px, its shadow with it), and the part of the frame last drawn. */
+  /** Where the moving piece lay when its pictures were made (card px, the piece itself), and the part of the frame last drawn. */
   private heldCard: Box | null = null;
   private drawnShown: readonly number[] | null = null;
-  /** The piece moved by dx, dy (card px) still lies in the part of the frame that is drawn (RenderInput.shown). */
+  /**
+   * The piece moved by dx, dy (card px) reaches no further than the part of the frame that is drawn (RenderInput.shown), or than it reached
+   * where it was picked.
+   */
   private heldInside = (dx: number, dy: number): boolean => {
-    const b = this.heldCard, s = this.drawnShown;
-    return !!b && !!s && b[0] + dx >= s[0] && b[1] + dy >= s[1] && b[2] + dx <= s[2] && b[3] + dy <= s[3];
+    const b = this.heldCard, s = this.drawnShown, fr = this.lastResult?.frameRect;
+    // (the whole frame is drawn: only a card cut out on the desk draws less, and that one goes the exact way, patches)
+    if (s && fr && s[0] === fr[0] && s[1] === fr[1] && s[2] === fr[2] && s[3] === fr[3]) return true;
+    return !!b && !!s && b[0] + dx >= Math.min(s[0], b[0]) && b[1] + dy >= Math.min(s[1], b[1]) && b[2] + dx <= Math.max(s[2], b[2]) && b[3] + dy <= Math.max(s[3], b[3]);
   };
 
   /**
@@ -1492,10 +1500,10 @@ export class Renderer {
   private heldMove(input: RenderInput, view: ViewState): RenderResult | null {
     const ha = this.heldAbove, f = this.viewFrame, r = this.viewRegion, lr = this.lastResult, cap = this.lastCap, v = this.drawnView, reach = this.heldReach;
     const no = (why: string) => ((this.heldMoveNot = why), null);
-    if (!ha || !f || !r || !cap || !v || cap.r !== r || reach?.scale !== r.scale || lr?.mode !== 'view' || lr.region !== r || f.cover || !f.info || this.constructor !== Renderer) return no(`frame ${!!f} ${!!cap} ${cap?.r === r} ${reach?.scale}/${r?.scale} ${lr?.mode} ${lr?.region === r} ${!!f?.cover}`);
+    if (!ha || !f || !r || !cap || !v || !this.patches(input) || cap.r !== r || reach?.scale !== r.scale || lr?.mode !== 'view' || lr.region !== r || f.cover || !f.info || this.constructor !== Renderer) return no(`frame ${!!f} ${!!cap} ${cap?.r === r} ${reach?.scale}/${r?.scale} ${lr?.mode} ${lr?.region === r} ${!!f?.cover}`);
     if (view.zoom !== v.zoom || view.panX !== v.panX || view.panY !== v.panY || view.dpr !== v.dpr || view.viewportW !== v.viewportW || view.viewportH !== v.viewportH) return no('view');
     const at = ha.shift(input.layers, input, r.w / (r.cx1 - r.cx0), r.h / (r.cy1 - r.cy0), this.heldInside);
-    if (!at) return no(`shift ${ha.shiftNot}`);
+    if (!at) return no(`shift ${ha.shiftNot}${ha.shiftNot === 'outside' ? ` ${this.heldCard?.map(Math.round)} in ${this.drawnShown}` : ''}`);
     const boxes = ha.move(f.acc, at, f.w, f.h);
     if (!boxes.length) return lr;
     const k = reach.px, out = boxes.map((b): Box => [Math.max(0, b[0] - k), Math.max(0, b[1] - k), Math.min(r.w, b[2] + k), Math.min(r.h, b[3] + k)]);
