@@ -120,6 +120,23 @@ pop-up card had been forgotten when creases by hand were added (mended), and it 
 goes by the same list. A lesson from the full tests: two guards read the types as text and saw nothing in the first, shorter way of writing them; the fields are
 written out again, and that reader now stops when it cannot read something. Left: the circle in 3D paper (a job is at work there); the pairs are harmless.
 
+**Step 6, a tool that finds names exactly (29 Dec): half the time and half the tokens for this kind of question; kept.** Nothing had to be installed: the
+TypeScript in `node_modules` has a language server in it. `app/scripts/where.mjs` asks it where a name is made and what uses that very thing. The test: eight
+times "which files use X made in F", for names that several files make for themselves, so in the tool's favour. Six fresh AIs with the guide each time.
+
+| Three runs each, then the average | With the tool | Without |
+|---|---|---|
+| Right, of 8 | 8, 8, 8 | 8, 8, 8 |
+| Seconds | 28, 45, 33: 35 | 58, 88, 71: 72 |
+| Tokens taken in by searching and reading | 16,700, 20,200, 21,700: 19,600 | 34,700, 24,700, 24,700: 28,000 |
+| Tokens written | 1,700, 2,400, 2,100: 2,000 | 6,900, 4,500, 7,200: 6,200 |
+| Tokens handled in all turns together | 165,000, 294,000, 232,000: 230,000 | 468,000, 419,000, 424,000: 437,000 |
+
+This is the third round. The first does not count: the task named the wrong folder for the guide, and two of the three never heard of the tool. In the second the
+runs with the tool were nearly three times **slower** (222 s against 78), tokens about the same: they called it once per name, and each call starts the server
+anew, 13 s each while the full test kept the computer busy. Now each name can say its file (`clamp@color/`), so all names go in one call: 2 s for eight. What a plain search
+finds is as right: in three rounds nobody missed a file. The gain is for names made in many places (`clamp` is made in 65), and it is less writing of search scripts.
+
 ## Not worth it
 
 - A search index or database of the code: it goes stale, and search on demand works.

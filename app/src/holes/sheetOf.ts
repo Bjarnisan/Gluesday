@@ -31,13 +31,19 @@ function formShape(q: Poke, grain: SheetGrain, sheet: HoleSheet): FormShape {
   return { ring, r: form.r, far: Math.max(...ring.map(([x, y]) => Math.hypot(x, y))), tears: [], flap: null, lean: { a: 0, by: 0 }, rough: 1 - q.s, form, roomMm };
 }
 
-const made = new WeakMap<Poke, { key: string; shape: HoleShape }>();
+/** Kept per hole for so many papers at most: the pieces of one layer lie at their own angles, and one hole is asked for each of them in turn. */
+const PAPERS = 8;
+const made = new WeakMap<Poke, Map<string, HoleShape>>();
 /** The outline of a hole in this paper, made once. */
 export function shapeIn(q: Poke, grain: SheetGrain, sheet: HoleSheet = { thickMm: 0.25, fibreMm: 0.8, fuzz: 1 }): HoleShape {
-  const key = q.f === 2 ? `${grain.angle}|${grain.strength}|${Object.values(sheet).join('|')}` : `${grain.angle}|${grain.strength}`, had = made.get(q);
-  if (had?.key === key) return had.shape;
+  const key = q.f === 2 ? `${grain.angle}|${grain.strength}|${Object.values(sheet).join('|')}` : `${grain.angle}|${grain.strength}`;
+  let all = made.get(q);
+  const had = all?.get(key);
+  if (had) return had;
   const shape = q.f === 2 ? formShape(q, grain, sheet) : holeShape(q, grain);
-  made.set(q, { key, shape });
+  if (!all) made.set(q, (all = new Map()));
+  if (all.size >= PAPERS) all.delete(all.keys().next().value!);
+  all.set(key, shape);
   return shape;
 }
 

@@ -445,6 +445,7 @@ the relatives in the same round.
 - **A likely cause is not the cause** (29 Dec, certain). The stop in the first pan came after a rest, so I took it for the sleeping chip. A browser trace showed something else: the first large picture of the desk being taken in by the graphics process. Trace before curing, also when a known cause fits.
 - **A belief about the code is measured before it is told** (29 Dec, certain). "Finding things is slow" was told to the owner as a finding; six test runs showed it was not so.
 - **What is measured decides, also against one's own work** (29 Dec, the owner: "How quickly and many tokens they use is also important"). Two of the first five steps for the code gave no gain. One was taken out; the other stays for a reason that is told openly.
+- **A tool for AIs takes the whole question in one call, and is timed on a busy computer** (29 Dec, certain). The tool that finds names was quick alone (2 s) and made the work three times slower in use: eight names were eight starts, 13 s each beside the full test. All names in one call: half the time of doing without. Look at where a slow run waited before the idea is thrown away or praised.
 - **A guard that cannot read something must say so** (29 Dec, certain). A test that reads the types gave an empty answer for a new way of writing them. Only because another line counted the fields did it show.
 - **A bar that goes by the clock must learn the clock of the computer it is on.** Times written down on a fast computer made it stand at 95 % for minutes on a slow one.
 

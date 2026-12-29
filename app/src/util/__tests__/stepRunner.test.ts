@@ -1,16 +1,24 @@
 /** Work in steps: the same result as at once, a few milliseconds at a time, the most urgent first, dropped when useless. */
 import { describe, expect, it } from 'vitest';
 import { finish } from '../steps';
-import { IDLE, StepRunner, URGENT } from '../stepRunner';
+import { afterPaint, IDLE, StepRunner, URGENT } from '../stepRunner';
 
 /** A runner with its own clock: a step of `work` takes 2 ms, a slice is 5 ms. */
 function bench() {
   const log: string[] = [];
   let t = 0;
-  const runner = new StepRunner(5, () => t, async () => {
-    log.push('paint');
-    await Promise.resolve();
-  });
+  const runner = new StepRunner(
+    5,
+    () => t,
+    async () => {
+      log.push('paint');
+      await Promise.resolve();
+    },
+    async () => {
+      log.push('frame');
+      await Promise.resolve();
+    },
+  );
   function* work(name: string, n: number): Generator<void, number> {
     let sum = 0;
     try {
@@ -34,6 +42,26 @@ describe('work in steps', () => {
     expect(await runner.run(work('a', 7)).done).toBe(finish(bench().work('a', 7)));
     expect(log.join(' ')).toBe('paint a a a paint a a a paint a end a');
     expect(runner.waiting).toBe(0);
+  });
+
+  it('waits for a picture on the screen when it has worked for a frame', async () => {
+    const { log, runner, work } = bench();
+    await runner.run(work('a', 12)).done;
+    expect(log.join(' ')).toBe('paint a a a paint a a a paint a a a frame a a a paint end a');
+  });
+
+  it('goes on when no picture comes: the window was put away during the wait', async () => {
+    const g = globalThis as Record<string, unknown>, had = { raf: g.requestAnimationFrame, doc: g.document };
+    g.requestAnimationFrame = () => 1; // (never called back)
+    g.document ??= { hidden: false };
+    try {
+      const from = performance.now();
+      await afterPaint();
+      expect(performance.now() - from).toBeLessThan(2000);
+    } finally {
+      g.requestAnimationFrame = had.raf;
+      if (had.doc === undefined) delete g.document;
+    }
   });
 
   it('runs the most urgent first, and goes on with the rest after', async () => {

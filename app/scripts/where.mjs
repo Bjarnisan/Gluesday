@@ -4,9 +4,9 @@
  *
  *   node scripts/where.mjs drawPiece                   every thing of that name: file:line and the line
  *   node scripts/where.mjs pageContent --uses          and all its uses, by file (tests last; --no-tests leaves them out)
- *   node scripts/where.mjs clamp --in color/ --uses    only the one made in a file whose path has `color/` in it
+ *   node scripts/where.mjs clamp@color/ rng@craftbox/canvas --uses    only the one made in a file whose path has `color/` in it, …
  *
- * Several names at once are fine. For words in comments, texts and shaders use a plain search: those are no names here.
+ * Ask for all names in ONE call: the server starts once for all of them, and the start is nearly all of the time. For words in comments, texts and shaders use a plain search: those are no names here.
  */
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -15,16 +15,15 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), names = [];
-let within = '', uses = false, tests = true;
+let uses = false, tests = true;
 for (let i = 0; i < args.length; i++) {
-  if (args[i] === '--in') within = args[++i] ?? '';
-  else if (args[i] === '--uses') uses = true;
+  if (args[i] === '--uses') uses = true;
   else if (args[i] === '--no-tests') tests = false;
   else if (args[i].startsWith('--')) { console.error(`unknown: ${args[i]}`); process.exit(2); }
   else names.push(args[i]);
 }
 if (!names.length) {
-  console.log('node scripts/where.mjs <name> [more names] [--uses] [--no-tests] [--in part/of/the/path]');
+  console.log('node scripts/where.mjs <name>[@part/of/its/path] [more, in the same call] [--uses] [--no-tests]');
   process.exit(2);
 }
 
@@ -74,7 +73,8 @@ tell('initialized', {});
 open(pathToFileURL(join(app, 'src/main.tsx')).href); // (a file of the project, so that the server knows which project)
 
 let none = 0;
-for (const name of names) {
+for (const asked of names) {
+  const [name, within = ''] = asked.split('@');
   const all = ((await ask('workspace/symbol', { query: name })) ?? []).filter((s) => !s.location.uri.includes('node_modules') && short(s.location.uri).includes(within));
   const made = all.filter((s) => s.name === name && (tests || !isTest(s.location.uri)));
   if (!made.length) {
@@ -83,7 +83,7 @@ for (const name of names) {
     console.log(`${name}: nothing of that name${within ? ` in ${within}` : ''}${near.length ? `; near it: ${near.join(', ')}` : ''}`);
     continue;
   }
-  if (made.length > 1) console.log(`${name}: ${made.length} different things${uses ? ', uses of each below (choose one with --in)' : ''}`);
+  if (made.length > 1) console.log(`${name}: ${made.length} different things${uses ? ', uses of each below (choose one with ${name}@part/of/its/path)' : ''}`);
   for (const s of made) {
     const { uri, range } = s.location, line = range.start.line, text = linesOf(uri)[line];
     console.log(`${short(uri)}:${line + 1}  ${cut(text)}`);

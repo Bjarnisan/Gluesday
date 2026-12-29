@@ -9,8 +9,8 @@ import { cardSides } from '../model/paperSides';
 import type { Project } from '../model/types';
 import { rasterizeCoverage } from '../geometry/raster';
 import type { CardOutline } from '../cut/cardOutline';
-import { cardHoles, type CardHole } from '../holes/drawn';
-import { pictureOf, reachOf, rgb01, stampPaper, tornRim } from '../holes/sheetOf';
+import { cardGrain, cardHoles, withHoles, type CardHole } from '../holes/drawn';
+import { pictureOf, reachOf, rgb01, shapeIn, sheetOf, stampPaper, tornRim } from '../holes/sheetOf';
 import type { HoleStamp } from '../holes/stamp';
 import type { GLKit, Mat3 } from './glkit';
 
@@ -76,18 +76,69 @@ interface Made {
 }
 
 const stamps = new WeakMap<object, { key: string; stamp: HoleStamp }>();
+/** A hole's picture before the card's edge is taken out of it, per size and paper (never changed: stampOf copies what it takes out of). */
+const plain = new WeakMap<object, Map<string, HoleStamp>>();
+const PLAIN_KEPT = 4;
+
+const farOf = (q: CardHole): number => {
+  const m = q.poke.m ?? [1, 0, 0, 1];
+  return reachOf(q.shape) * Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3]));
+};
+function plainStamp(q: CardHole, k: number, thickMm: number, type: Project['background']['paper']['type']): HoleStamp {
+  const key = `${k}|${thickMm}|${type}`;
+  let all = plain.get(q.shape);
+  const had = all?.get(key);
+  if (had) return had;
+  const m = q.poke.m ?? [1, 0, 0, 1], n = Math.max(8, 2 * Math.ceil(farOf(q) * k));
+  const stamp = pictureOf(q.poke, q.shape, stampPaper(getPaperType(type), thickMm), n, n, n / 2, n / 2, [m[0] * k, m[1] * k, m[2] * k, m[3] * k]);
+  if (!all) plain.set(q.shape, (all = new Map()));
+  if (all.size >= PLAIN_KEPT) all.delete(all.keys().next().value!);
+  all.set(key, stamp);
+  return stamp;
+}
+
+/** How fine the holes of a card are drawn, texels a mm: the same for all of them, less where there are very many or very big ones. */
+const bestOf = (holes: readonly CardHole[]): number => Math.min(BEST, Math.sqrt(ROOM / Math.max(1e-6, holes.reduce((n, q) => n + (2 * reachOf(q.shape)) ** 2, 0))));
+// (steps of a half: a hole more must not draw all others anew)
+const kOf = (q: CardHole, best: number): number => 2 ** (Math.floor(2 * Math.log2(Math.min(best, SIDE / (2 * reachOf(q.shape))))) / 2);
+const thickOf = (p: Project): number => p.background.paper.thicknessMm ?? getPaperType(p.background.paper.type).thicknessMm;
+
+/**
+ * The slow part of the holes in the card worked out ahead, a hole a step (util/stepRunner.ts), for a card the renderer is about to draw: an
+ * old card brought up to date gets them all at once (project/updateCard.ts). The renderer then finds them made; where it draws the card
+ * otherwise than guessed here it makes its own, as without this.
+ */
+export function* cardHoleSteps(project: Project, onStep?: (done: number, all: number) => void): Generator<void, void> {
+  const pokes = project.pokes?.list ?? [];
+  if (!pokes.length || project.burn?.pokes) return;
+  const bg = project.background.paper, sheet = sheetOf(getPaperType(bg.type), bg.thicknessMm), grain = cardGrain(project), all = 2 * pokes.length;
+  for (const [i, q] of pokes.entries()) {
+    shapeIn(q, grain, sheet);
+    onStep?.(i + 1, all);
+    yield;
+  }
+  const map = withHoles(project).burn;
+  if (!map?.pokes) return;
+  const holes = cardHoles(project, map.pokes, map.fire ?? undefined), best = bestOf(holes), thick = thickOf(project);
+  for (const [i, q] of holes.entries()) {
+    plainStamp(q, kOf(q, best), thick, bg.type);
+    onStep?.(pokes.length + i + 1, all);
+    yield;
+  }
+}
 
 /** One hole's picture at `k` texels a mm, its middle in the middle. Beside the card (`edge`, canvas px) nothing happens. */
 function stampOf(q: CardHole, k: number, thickMm: number, project: Project, edge: CardOutline | null, pxPerMm: number): HoleStamp {
   const key = `${k}|${thickMm}|${project.background.paper.type}|${edge?.key ?? `${project.canvas.widthPx}|${project.canvas.heightPx}`}`;
   const had = stamps.get(q.shape);
   if (had?.key === key) return had.stamp;
-  const m = q.poke.m ?? [1, 0, 0, 1], far = reachOf(q.shape) * Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3]));
-  const n = Math.max(8, 2 * Math.ceil(far * k)), stamp = pictureOf(q.poke, q.shape, stampPaper(getPaperType(project.background.paper.type), thickMm), n, n, n / 2, n / 2, [m[0] * k, m[1] * k, m[2] * k, m[3] * k]);
-  const { x, y } = q.poke, r = far * pxPerMm, { widthPx: W, heightPx: H } = project.canvas;
+  const made = plainStamp(q, k, thickMm, project.background.paper.type), n = made.w;
+  let stamp = made;
+  const { x, y } = q.poke, r = farOf(q) * pxPerMm, { widthPx: W, heightPx: H } = project.canvas;
   if (edge || x - r < 0 || y - r < 0 || x + r > W || y + r > H) {
     const at = k / pxPerMm, rings = edge?.rings ?? [[[0, 0], [W, 0], [W, H], [0, H]] as [number, number][]];
     const paper = rasterizeCoverage(rings.map((e) => e.map(([u, v]): [number, number] => [(u - x) * at + n / 2, (v - y) * at + n / 2])), n, n);
+    stamp = { ...made, lit: made.lit.slice(), core: made.core.slice(), shade: made.shade.slice() };
     for (let i = 0; i < n * n; i++) {
       stamp.lit[i] = 1 + (stamp.lit[i] - 1) * paper[i];
       stamp.core[i] *= paper[i];
@@ -108,12 +159,9 @@ export class HoleCardPass {
     if (this.made?.map === map && this.made.key === key) return this.made;
     this.free();
     const holes = cardHoles(project, map.pokes!, map.fire ?? undefined);
-    const paper = project.background.paper, thick = paper.thicknessMm ?? getPaperType(paper.type).thicknessMm;
-    const all = holes.reduce((n, q) => n + (2 * reachOf(q.shape)) ** 2, 0);
-    const best = Math.min(BEST, Math.sqrt(ROOM / Math.max(1e-6, all)));
+    const thick = thickOf(project), best = bestOf(holes);
     const pics = holes.map((q) => {
-      // (steps of a half: a hole more must not draw all others anew)
-      const k = 2 ** (Math.floor(2 * Math.log2(Math.min(best, SIDE / (2 * reachOf(q.shape))))) / 2);
+      const k = kOf(q, best);
       return { q, k, stamp: stampOf(q, k, thick, project, edge, pxPerMm) };
     });
     // (what each hole reaches, against all others: a row has only its neighbours)
