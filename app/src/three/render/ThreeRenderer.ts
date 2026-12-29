@@ -111,6 +111,17 @@ type GlObject = 'Texture' | 'Framebuffer' | 'Buffer' | 'VertexArray' | 'Renderbu
 /** The size of the picture that only asks for the programs (precompile). */
 const PRECOMPILE_SCALE = 0.1;
 
+/**
+ * The builder of the 3D view that was left last. Its meshes still fit whatever did not change since, so a later switch builds only
+ * what did (building every sheet anew was the largest part of it). One view owns it at a time.
+ */
+let leftBuilder: SceneBuilder | null = null;
+function takeBuilder(): SceneBuilder {
+  const b = leftBuilder ?? new SceneBuilder();
+  leftBuilder = null;
+  return b;
+}
+
 const NOT_ASKED = new Set(['WEBGL_clip_cull_distance', 'WEBGL_multisampled_render_to_texture', 'WEBGL_render_shared_exponent']);
 
 export function threeOn(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext): { three: THREE.WebGLRenderer; free: () => void } {
@@ -145,7 +156,7 @@ export function threeOn(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext): 
 export class ThreeRenderer extends Renderer implements EngineRenderer {
   private three: THREE.WebGLRenderer;
   private freeThree: () => void;
-  private builder = new SceneBuilder();
+  private builder = takeBuilder();
   /** The waves of wet paint: the view waits for the brush to rest, a file takes the newest (spill/paintRelief.ts). */
   private calm = new CalmSwell();
   private filing = false;
@@ -977,6 +988,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.three.setRenderTarget(null);
     this.sheets.dispose();
     unpark();
+    leftBuilder = this.builder;
     this.holeShade.dispose();
     this.ring.dispose();
     this.decals.dispose();
