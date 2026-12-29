@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { onEngine } from '../../export/engineFor';
 import { olderLook, toNewestLook } from '../../project/newestLook';
 import { keepOldLook, updateCard } from '../../project/updateCard';
+import { cardHoleSteps } from '../../render/holeCard';
+import { runInSteps, SOON } from '../../util/stepRunner';
 import type { Project } from '../../model/types';
 import { useStore } from '../../state/store';
 import { Button, Dialog, DialogCloseButton } from '../kit';
@@ -16,11 +18,17 @@ const picture = async (p: Project): Promise<string> => {
   return URL.createObjectURL(await onEngine(p, (e) => e.exportPng(scale, 'final', p)));
 };
 
-function useCardPictures(before: Project): { before: string | null; after: string | null; failed: boolean } {
-  const [made, setMade] = useState<{ before: string | null; after: string | null; failed: boolean }>({ before: null, after: null, failed: false });
+function useCardPictures(before: Project): { before: string | null; after: string | null; failed: boolean; holes?: number } {
+  const [made, setMade] = useState<{ before: string | null; after: string | null; failed: boolean; holes?: number }>({ before: null, after: null, failed: false });
   useEffect(() => {
     let gone = false;
     const urls: string[] = [];
+    // (the new holes in the card first, a few at a time, so that the window answers meanwhile; drawn at once they stood the page still)
+    const after = toNewestLook(before);
+    const holes = runInSteps(
+      cardHoleSteps(after, (done, all) => !gone && setMade((m) => ({ ...m, holes: Math.floor((100 * done) / all) }))),
+      { urgency: SOON },
+    );
     const show = async (side: 'before' | 'after', p: Project): Promise<void> => {
       const url = await picture(p);
       urls.push(url);
@@ -28,9 +36,17 @@ function useCardPictures(before: Project): { before: string | null; after: strin
       else setMade((m) => ({ ...m, [side]: url }));
     };
     // (one after the other, and after the window has been drawn)
-    const t = setTimeout(() => void show('after', toNewestLook(before)).then(async () => void (!gone && (await show('before', before)))).catch(() => !gone && setMade((m) => ({ ...m, failed: true }))), 60);
+    const t = setTimeout(
+      () =>
+        void holes.done
+          .then(async () => void (!gone && (await show('after', after))))
+          .then(async () => void (!gone && (await show('before', before))))
+          .catch(() => !gone && setMade((m) => ({ ...m, failed: true }))),
+      60,
+    );
     return () => {
       gone = true;
+      holes.cancel();
       clearTimeout(t);
       urls.forEach((u) => URL.revokeObjectURL(u));
     };
@@ -104,7 +120,7 @@ export default function UpdateCardDialog() {
         <input type="checkbox" checked={closer} onChange={(e) => setCloser(e.target.checked)} /> Look closer
       </label>
       <div className={`pk-upd-stage${closer ? ' closer' : ''}`} tabIndex={closer ? 0 : -1} onClick={() => setSide(side === 'after' ? 'before' : 'after')} title="Click to flip">
-        {shown ? <img src={shown} alt={side === 'before' ? 'The card as it is now' : 'The card updated'} /> : <span className="pk-upd-wait" role="status">{pictures.failed ? 'The picture could not be made.' : 'Making the picture…'}</span>}
+        {shown ? <img src={shown} alt={side === 'before' ? 'The card as it is now' : 'The card updated'} /> : <span className="pk-upd-wait" role="status">{pictures.failed ? 'The picture could not be made.' : pictures.holes !== undefined && pictures.holes < 100 ? `Working out the new holes… ${pictures.holes} %` : 'Making the picture…'}</span>}
       </div>
       <p className="pk-upd-note">
         Your pieces, words, colours and photos stay as they are. One Undo brings the old look back.

@@ -37,7 +37,7 @@ import { applySticker } from './stickerSource';
 import { craftSpec } from '../craftbox/model';
 import { buildCraft, CRAFT_PREVIEW_FACTOR, mendFactor, POST_FACTOR } from '../craftbox/build';
 import { BuildCancelledError, buildPieces, yieldToMain, type BuildPiecesStats } from './pieceJobs';
-import { IDLE, runInSteps } from '../util/stepRunner';
+import { IDLE, runInSteps, SOON } from '../util/stepRunner';
 import { finish } from '../util/steps';
 import { PastBuilds } from './pastBuilds';
 import { getPiecePool, registerImageBlob } from './worker/pool';
@@ -787,7 +787,8 @@ export class LayerBuilder {
     }
     // holes poked through it (build/pokePiece.ts, loaded only for a layer that has any)
     const poked = layer.pokes && { pokes: layer.pokes, buildScale, pxPerMm: canvasPxPerMm, tag: `h${hashString(JSON.stringify(layer.pokes))}` };
-    if (poked) pieces.splice(0, pieces.length, ...(await import('./pokePiece')).pokePieces(pieces, layer, poked));
+    // (in steps, also where nothing else is: an old card brought up to date gets many new holes at once, project/updateCard.ts)
+    if (poked) pieces.splice(0, pieces.length, ...(await sliced((await import('./pokePiece')).pokeSteps(pieces, layer, poked), signal, SOON)));
     // a crease or pucker put on it (build/pinchPiece.ts, loaded only for a layer that has one)
     if (layer.pinches) {
       const { pinchPieces } = await import('./pinchPiece');
@@ -817,9 +818,9 @@ export class LayerBuilder {
 }
 
 /** `steps` with pauses for the page; given up when the build is. */
-async function sliced<T>(steps: Generator<void, T>, signal: AbortSignal): Promise<T> {
+async function sliced<T>(steps: Generator<void, T>, signal: AbortSignal, urgency = IDLE): Promise<T> {
   if (signal.aborted) throw new BuildCancelledError();
-  const job = runInSteps(steps, { urgency: IDLE });
+  const job = runInSteps(steps, { urgency });
   signal.addEventListener('abort', job.cancel, { once: true });
   const made = await job.done;
   signal.removeEventListener('abort', job.cancel);

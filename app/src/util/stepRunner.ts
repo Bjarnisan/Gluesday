@@ -23,6 +23,11 @@ export const IDLE = 2;
 
 /** Longest a slice runs before the browser gets its turn (one step longer than this is a step too big). */
 export const SLICE_MS = 5;
+/**
+ * At most so long between two pictures on the screen while jobs wait in line. (A yield lets input in, but Chrome puts work that goes on
+ * before painting until nothing has been painted for 100 ms: a long line of slices showed ten pictures a second.)
+ */
+export const FRAME_MS = 16;
 
 export interface StepOptions {
   urgency?: number;
@@ -56,6 +61,12 @@ export function yieldToMain(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+/** Until the browser has painted (a page that is not shown paints nothing: there only the yield). */
+export async function afterPaint(): Promise<void> {
+  if (typeof requestAnimationFrame !== 'undefined' && typeof document !== 'undefined' && !document.hidden) await new Promise((r) => requestAnimationFrame(r));
+  await yieldToMain();
+}
+
 interface Entry {
   urgency: number;
   key?: string;
@@ -75,6 +86,7 @@ export class StepRunner {
     private readonly sliceMs = SLICE_MS,
     private readonly clock: () => number = () => performance.now(),
     private readonly pause: () => Promise<void> = yieldToMain,
+    private readonly paint: () => Promise<void> = afterPaint,
   ) {}
 
   get waiting(): number {
@@ -146,11 +158,14 @@ export class StepRunner {
     this.turning = true;
     // (never at once inside the caller's own task: what it does next, e.g. a second job that replaces this one, comes first)
     await this.pause();
+    let shown = this.clock();
     while (this.queue.length) {
       const from = this.clock();
       do this.step(this.queue[0]);
       while (this.queue.length && this.clock() - from < this.sliceMs);
-      if (this.queue.length) await this.pause();
+      if (!this.queue.length) break;
+      if (this.clock() - shown < FRAME_MS) await this.pause();
+      else await this.paint(), (shown = this.clock());
     }
     this.turning = false;
   }
