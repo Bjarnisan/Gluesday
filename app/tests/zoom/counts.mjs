@@ -3,7 +3,7 @@
  * How much is drawn for one thing a hand does (docs/ZOOM_TEXTURES.md, "Counting redraws"). Milliseconds depend on the computer: on a
  * fast graphics card every waste below is free, on a slow one a whole redraw takes 50 to 180 ms. Counts are the same everywhere.
  *
- *   node tests/zoom/counts.mjs [--cards demo,crowded,strands,desk] [--dpr 1] [--no-limits] [--late <ms>] [--only <text>] [--out <dir>] [--base <url>]
+ *   node tests/zoom/counts.mjs [--cards demo,crowded,strands,desk,desk-full] [--dpr 1] [--no-limits] [--late <ms>] [--only <text>] [--out <dir>] [--base <url>]
  *
  * For each card and gesture (real wheel events, the store as the hand drives it) until nothing moves any more:
  *   whole     scenes drawn over a whole frame, the small one of the lens glow included
@@ -28,14 +28,17 @@
  *
  * desk (twelve pieces thrown away beside the card): the picture of the desk is moved with every step of a zoom, never painted at once on
  * its own canvas, and made once in full, every scrap anew and out of sight, when the wheel is still. `paints`: those at once, `full`:
- * those in full, `made`: scraps made anew, `moves`: places the picture was moved to.
+ * those in full, `drafts`: quick ones begun while the wheel turned (a picture stretched further than it is made for went on with that,
+ * every scrap made anew at each step: on a desk of 80 scraps that kept the graphics process busy for a whole zoom), `made`: scraps made
+ * anew, `moves`: places the picture was moved to. desk-full (eighty pieces thrown away): sixteen notches in, and out from close up, where
+ * the coarse picture of every scrap goes along in place of the desk's own (`far`: places it was moved to) and nothing is made either.
  */
 import { flag, has, num, outDir, reporter, withDemo } from './lib.mjs';
 import { dressCard } from './cards.mjs';
 
 const rep = reporter('counts');
 outDir('counts');
-const CARDS = String(flag('cards', 'demo,crowded,strands,desk')).split(',');
+const CARDS = String(flag('cards', 'demo,crowded,strands,desk,desk-full')).split(',');
 const dpr = num('dpr', 1), late = num('late', 0), only = String(flag('only', ''));
 
 /** In the page, before the first hot glue: every answer of its workers comes `ms` later. */
@@ -159,22 +162,22 @@ async function gesture({ kind, zoom, cx, cy, timed, id, step, slow }) {
 }
 
 /** In the page: notches of the wheel over a desk with scraps on it. `every`: ms between two; `slow`: every picture of the card takes so long (ms). */
-async function deskWheel({ notches, every, slow }) {
-  const e = window.__engine, c = e.canvas, wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), n = { paints: 0, full: 0, made: 0, during: 0 };
+async function deskWheel({ notches, every, slow, out = false, z = 0.2 }) {
+  const e = window.__engine, c = e.canvas, wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), n = { paints: 0, full: 0, made: 0, during: 0, drafts: 0 };
   const P = (await import('/src/desk/ui/paint2d.ts')).DeskPaint2D.prototype, steps = P.steps, O = OffscreenCanvas.prototype, bitmap = O.transferToImageBitmap, frame = e.frame;
-  const st = window.__store.getState(), z = 0.2;
+  const st = window.__store.getState();
   st.setUi({ zoom: z, panX: c.clientWidth / 2 - (st.project.canvas.widthPx / 2) * z, panY: c.clientHeight / 2 - (st.project.canvas.heightPx / 2) * z });
-  await wait(1500);
+  await wait(out ? 5000 : 1500); // (out: the coarse picture of every scrap is made while the view rests)
   let wheeling = true;
   // (every picture of the desk goes through steps(): on the desk's own canvas when it is painted at once, on another when out of sight)
-  const own = document.querySelector('[data-testid=desk-canvas]'), places = new Set();
-  P.steps = function (scene, v, on) { if (on === own) n.paints++; if (!v.draft) n.full++, (n.during += wheeling ? 1 : 0); return steps.apply(this, arguments); };
-  const look = setInterval(() => places.add(own.style.transform), 4);
+  const own = document.querySelector('[data-testid=desk-canvas]'), far = document.querySelector('[data-testid=desk-far]'), places = new Set(), farPlaces = new Set();
+  P.steps = function (scene, v, on) { if (on === own) n.paints++; if (!v.draft) n.full++, (n.during += wheeling ? 1 : 0); else if (wheeling) n.drafts++; return steps.apply(this, arguments); };
+  const look = setInterval(() => { places.add(own.style.transform); if (far?.style.visibility === 'visible') farPlaces.add(far.style.transform); }, 4);
   O.transferToImageBitmap = function () { n.made++; return bitmap.call(this); };
   if (slow) e.frame = function () { frame.apply(this, arguments); for (const t = performance.now(); performance.now() - t < slow; ); };
   const b = c.getBoundingClientRect();
   for (let i = 0; i < notches; i++) {
-    c.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, clientX: b.left + c.clientWidth * 0.5, clientY: b.top + c.clientHeight * 0.5, bubbles: true, cancelable: true }));
+    c.dispatchEvent(new WheelEvent('wheel', { deltaY: out ? 100 : -100, clientX: b.left + c.clientWidth * 0.5, clientY: b.top + c.clientHeight * 0.5, bubbles: true, cancelable: true }));
     if (i < notches - 1) await wait(every);
   }
   wheeling = false;
@@ -183,6 +186,8 @@ async function deskWheel({ notches, every, slow }) {
   P.steps = steps;
   clearInterval(look);
   n.moves = places.size;
+  n.far = farPlaces.size;
+  n.farAtRest = far?.style.visibility === 'visible';
   O.transferToImageBitmap = bitmap;
   if (slow) delete e.frame;
   return { ...n, waited: Math.round(performance.now() - last) };
@@ -213,11 +218,12 @@ const STEP = { p1: [5, 2], p2: [-0.4, -14], p3: [5, 2] };
 const table = [];
 for (const card of CARDS)
   await withDemo({ width: 1600, height: 1000, dpr }, async ({ page }) => {
-    if (card === 'desk') {
-      const scraps = await page.evaluate(async () => {
+    if (card === 'desk' || card === 'desk-full') {
+      const many = card === 'desk-full' ? 80 : 12;
+      const scraps = await page.evaluate(async (many) => {
         const st = () => window.__store.getState(), F = window.__projectIO.factory, p = st().project, W = p.canvas.widthPx, H = p.canvas.heightPx, ids = [];
-        for (let i = 0; i < 12; i++) {
-          const l = { ...F.createShapeLayer(p, ['star', 'heart', 'circle', 'rect'][i % 4], ['#b3202a', '#2f7d4f', '#c9a227'][i % 3]), id: `d${i}`, seed: 8100 + i, transform: { x: W * (0.2 + 0.05 * i), y: H * 0.5, rotation: 0.2 * i, scale: 0.6, flipX: false } };
+        for (let i = 0; i < many; i++) {
+          const l = { ...F.createShapeLayer(p, ['star', 'heart', 'circle', 'rect'][i % 4], ['#b3202a', '#2f7d4f', '#c9a227'][i % 3]), id: `d${i}`, seed: 8100 + i, transform: { x: W * (0.2 + (0.6 * (i % 12)) / 11), y: H * (0.2 + 0.6 * ((Math.floor(i / 12) % 7) / 6)), rotation: 0.2 * i, scale: 0.6, flipX: false } };
           st().addLayer(l);
           ids.push(l.id);
         }
@@ -227,11 +233,15 @@ for (const card of CARDS)
         await new Promise((ok) => setTimeout(ok, 4000));
         await window.__engine.whenIdle();
         return st().project.desk?.events.length ?? 0;
-      });
-      rep.check('G23', 'desk: there are scraps on it', scraps >= 12, { scraps });
-      for (const [gesture, spec] of [['5 notches, 70 ms apart', { notches: 5, every: 70 }], ['5 notches, 330 ms apart', { notches: 5, every: 330 }], ['5 notches, 70 ms apart, a picture takes 120 ms', { notches: 5, every: 70, slow: 120 }], ['5 notches, 330 ms apart, a picture takes 120 ms', { notches: 5, every: 330, slow: 120 }]]) {
+      }, many);
+      rep.check('G23', `${card}: there are scraps on it`, scraps >= many, { scraps });
+      const gestures = card === 'desk'
+        ? [['5 notches, 70 ms apart', { notches: 5, every: 70 }], ['5 notches, 330 ms apart', { notches: 5, every: 330 }], ['5 notches, 70 ms apart, a picture takes 120 ms', { notches: 5, every: 70, slow: 120 }], ['5 notches, 330 ms apart, a picture takes 120 ms', { notches: 5, every: 330, slow: 120 }]]
+        : [['16 notches in, 60 ms apart', { notches: 16, every: 60 }], ['16 notches out from close up, 60 ms apart', { notches: 16, every: 60, out: true, z: 1.2 }], ['16 notches out, a picture takes 120 ms', { notches: 16, every: 60, out: true, z: 1.2, slow: 120 }]];
+      for (const [gesture, spec] of gestures) {
         const a = await page.evaluate(deskWheel, spec);
-        rep.check('G23', `desk: ${gesture}`, a.full === 1 && a.during === 0 && a.paints === 0 && a.moves > 1, { ...a, limit: 'moved with the view, never painted at once, in full once after the last notch' });
+        const ok = a.full === 1 && a.during === 0 && a.drafts === 0 && a.paints === 0 && a.moves > 1 && !a.farAtRest && (!spec.out || a.far > 1);
+        rep.check('G23', `${card}: ${gesture}`, ok, { ...a, limit: `moved with the view, nothing made while the wheel turns, in full once after the last notch${spec.out ? ', the coarse picture of every scrap in its place where it reaches further' : ''}` });
       }
       return;
     }
