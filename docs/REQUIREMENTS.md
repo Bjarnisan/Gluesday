@@ -12094,6 +12094,18 @@ Carried by: UI-124.
 
 Carried by: docs/BACKLOG.md and docs/research/CODE_FOR_AI.md (looked at first; rows follow if the owner says yes).
 
+### U103 · 29 Dec 2026, about 06:40
+
+> "How quickly and many tokens they use is also important. Not just answering correctly"
+
+On the tests of the six steps for the code (docs/research/CODE_FOR_AI.md): right answers are the condition, time and tokens decide.
+
+### U104 · 29 Dec 2026, 06:34 (review page)
+
+> "Can you explain what these small programs are? Should they be used more to speed up interaction with the card? Og the difference is so small, maybe we should reserve the slow rendering for export?"
+
+On the quicker first start (NFR-199, `team/next-first-start`). Measured: the long program draws as fast as the small ones once it is ready.
+
 ## Rows from team/next-fixes, 25 Dec (numbers to be given)
 
 **DOC-289 · The crash note says what was lost** — *Met* · deduced
@@ -12574,12 +12586,12 @@ Carried by: docs/BACKLOG.md and docs/research/CODE_FOR_AI.md (looked at first; r
 - Weak: a card without yarn gains only the layers. The graphics card is slow right after a rest: the same first picture takes it 19 ms awake and 121 to 128 after a rest. Two thirds of what is left is still the shadow of yarn. With a graphics card slowed by 60 ms a picture there is no gain at fit (longest gap 146 and 157 ms, middle of five drags); at 100 % 246 to 182 ms.
 - Test: `tests/perf/firstmoves.mjs` (`--zoom 1 --chip --notrace`), `tests/zoom/patch.mjs --only strands`.
 
-**NFR-199 - The first start of a new browser, or after an update, does not wait for every drawing program** - *Partly met* (3.5 to 4.8 s to an empty card in a new browser, the goal is under one; the limit for the stand-ins' picture is not always kept, see below; not timed on the ARM computer) - stated (owner: "Well under a second is the goal.")
+**NFR-199 - The first start of a new browser, or after an update, does not wait for every drawing program** - *Partly met* (3.5 to 4.8 s to an empty card in a new browser, the goal is under one; not timed on the ARM computer) - stated (owner: "Well under a second is the goal.")
 
 - The card is shown as soon as what it is drawn with is there. The table, the kinds of tape and two kinds of glue are waited for only by a card that has them. What is laid before its program is there is kept, shows up by itself, and the corner of the card view says so ("The tape is not ready yet. What you stick on now shows up in a moment.").
 - The programs are begun behind "How do you want to start?", on a canvas that the card view then takes over (`engine/early.ts`); not when another view than Standard was used last.
 - The long piece program (11 to 13 s) has two small stand-ins, the same source with parts switched off: one for the card's flat sheet, one for pieces cut with scissors (`render/standIns.ts`). Any other cut, foil, a crumpled or wrinkled card and a card with something around it wait for the long one. Stand-ins draw on screen only; when the long one is there, everything is drawn again with it. Files, photos and thumbnails wait for all programs and are drawn by the long one.
-- Stand-ins against the long program, the whole finished picture on screen (allowed: 1 step of 255 in 50 of a million values; 3.25 million values). In software drawing kept: at most 1 step in 1.54 of a million, on an empty card, a star cut by hand, a photo and the sample card. On the RTX 3080 not always: the long program does not draw the same picture every time there either. 84 drawings each way per card, with rests between:
+- Stand-ins against the long program, the whole finished picture on screen, 3.25 million values (allowed: 2 steps of 255 in 70 of a million; the owner on 29 Dec, told of 2 steps and about 200 of 3 million: "Yes, use the small programs at the start"). In software drawing: at most 1 step in 1.54 of a million, on an empty card, a star cut by hand, a photo and the sample card. On the RTX 3080 more: the long program does not draw the same picture every time there either. 84 drawings each way per card, with rests between:
 
   | | equal to the long program's usual picture: long program / stand-ins | long program against itself, at most | stand-ins against it, at most |
   |---|---|---|---|
@@ -12588,7 +12600,7 @@ Carried by: docs/BACKLOG.md and docs/research/CODE_FOR_AI.md (looked at first; r
   | photo | 78 / 78 | 193 values (59 of a million), 1 step | 190 values, 1 step (207 in another run) |
   | sample card (glue, tape, 5 pieces) | 80 / 72 | 146 values (45 of a million), 2 steps | 149 values, 2 steps |
 
-  So `standin.mjs` ends with FAILED at times on that card; its limits are as they were. Every sheet gets the same values both ways (compared at each draw). Exported pictures are drawn by the long program only.
+  The first limit was 1 step in 50 of a million; it was not always kept on that card. Once the long program is ready it draws as fast as the stand-ins (40 drawings each by turns: 2.4 / 2.5 ms empty, 9.3 / 9.8 the sample card, 15.9 / 15.9 nine photos), so they are for the start only. Every sheet gets the same values both ways (compared at each draw). Exported pictures are drawn by the long program only.
 - A card that is restored or opened in these seconds is shown when all of it can be drawn. Found by hand on 29 Dec: five of the seven pieces of the sample card were missing for 6 s after Restore, since a stand-in that was not made was asked for although another one that fits was there. Corrected.
 - Measured 29 Dec on the PC with the RTX 3080, helper running, an empty card, old and new in turn, 3 rounds, the browser ended before every start, a quiet computer before each round, from the opening of the page (the last row from the press). Load during a start, the start's own work with it: 44 to 51 % in a new profile, 20 to 31 % for the second and third row, 32 to 48 % for the last:
 
