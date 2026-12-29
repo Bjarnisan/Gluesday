@@ -12108,6 +12108,12 @@ On the tests of the six steps for the code (docs/research/CODE_FOR_AI.md): right
 
 On the quicker first start (NFR-199, `team/next-first-start`). Measured: the long program draws as fast as the small ones once it is ready.
 
+### U105 · 29 Dec 2026, about 15:24
+
+> "For the dragging, why not make 2 pictures, one for the layers above what's getting dragged and one for the layers below, then hot glue can get re-calculated once you let go of the piece"
+
+On the trial `cloud/arm-held-above`, which had been put aside because hot glue on the piece had to be exact during the drag. It need not be.
+
 ## Rows from team/next-fixes, 25 Dec (numbers to be given)
 
 **DOC-289 · The crash note says what was lost** — *Met* · deduced
