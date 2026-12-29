@@ -117,7 +117,8 @@ export function measureHolds(project: Project, tape: TapeLayer): TapeHolds {
   return { v: 1, ids: held.filter((p) => !p.backdrop).map((p) => p.id).reverse(), card: card >= HOLD_AREA_MM2 || held.some((p) => p.backdrop) };
 }
 
-const measured = new WeakMap<readonly Layer[], Map<ID, TapeHolds>>();
+// (measured against the layers, the groups (what is hidden) and the canvas (its size and dpi), so a change of any is measured anew)
+const measured = new WeakMap<readonly Layer[], { groups: Cards['groups']; canvas: Cards['canvas']; holds: Map<ID, TapeHolds> }>();
 
 /**
  * What a strip holds: as written on it, or, for a strip that reached the card some other way (a quick card, a card file
@@ -126,10 +127,10 @@ const measured = new WeakMap<readonly Layer[], Map<ID, TapeHolds>>();
 export function holdsOf(project: Cards & Partial<Project>, tape: TapeLayer): TapeHolds {
   if (tape.holds) return tape.holds;
   if (!project.canvas) return { v: 1, ids: [], card: false };
-  let made = measured.get(project.layers);
-  if (!made) measured.set(project.layers, (made = new Map()));
-  let h = made.get(tape.id);
-  if (!h) made.set(tape.id, (h = measureHolds(project as Project, tape)));
+  let m = measured.get(project.layers);
+  if (!m || m.groups !== project.groups || m.canvas !== project.canvas) measured.set(project.layers, (m = { groups: project.groups, canvas: project.canvas, holds: new Map() }));
+  let h = m.holds.get(tape.id);
+  if (!h) m.holds.set(tape.id, (h = measureHolds(project as Project, tape)));
   return h;
 }
 
@@ -143,8 +144,22 @@ export interface Taped {
 
 type Cards = Pick<Project, 'layers' | 'groups'> & Partial<Pick<Project, 'canvas'>>;
 
-/** Every taped set of the card. A hidden strip holds nothing; ids of pieces that are gone are ignored. */
+const kept = new WeakMap<readonly Layer[], { groups: Cards['groups']; canvas: Cards['canvas']; sets: Taped[] }>();
+
+/**
+ * Every taped set of the card. A hidden strip holds nothing; ids of pieces that are gone are ignored. The answer is kept
+ * for the card as it is (its layers, groups and canvas: all it is worked out from): every layer row and the status line
+ * ask at every change of the view, and on a card of 150 layers working it out anew each time cost 10 ms a picture.
+ */
 export function tapedSets(project: Cards): Taped[] {
+  const k = kept.get(project.layers);
+  if (k && k.groups === project.groups && k.canvas === project.canvas) return k.sets;
+  const sets = workOut(project);
+  kept.set(project.layers, { groups: project.groups, canvas: project.canvas, sets });
+  return sets;
+}
+
+function workOut(project: Cards): Taped[] {
   const strips = project.layers.filter((l): l is TapeLayer => l.kind === 'tape');
   if (!strips.length) return [];
   const gi = groupIndex(project as Project);

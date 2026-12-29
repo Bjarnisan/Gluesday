@@ -10,6 +10,7 @@ import { inkMaterial, inkTextures, type InkTextures } from './inks';
 import { park, solidGeometry, solidLook } from './solidLook';
 import type { LightUniforms } from './lighting';
 import { flawless, sheetNature } from '../../sheet/nature';
+import type { Shape } from './held';
 import type { Project } from '../../model/types';
 
 interface Entry {
@@ -21,6 +22,15 @@ interface Entry {
   key: string;
   look: Look;
   bytes: number;
+  /** The geometry as built, while a copy that the hand holds is drawn instead (held.ts); and that copy. */
+  home?: THREE.BufferGeometry;
+  away?: THREE.BufferGeometry;
+}
+
+/** Meshes the hand holds, by sheet or solid id, and a name for where they are (held.ts). */
+export interface Held {
+  key: string;
+  shapes: Map<string, Shape>;
 }
 
 function geometryOf(s: Sheet3D): THREE.BufferGeometry {
@@ -118,10 +128,46 @@ export class SheetSet {
     this.casters.matrixWorldAutoUpdate = this.glows.matrixWorldAutoUpdate = false;
   }
 
+  /** Where the hand had what it held in the last picture: held.ts. */
+  private heldAs = '';
+
+  private put(e: Entry, g: THREE.BufferGeometry): void {
+    for (const o of [e.mesh, e.shadow, e.glow]) if (o) o.geometry = g;
+  }
+
+  /** Draws the meshes named in `held` where the hand has them: copies, the built ones stay as they are. */
+  private hold(held: Held): void {
+    for (const [id, shape] of held.shapes) {
+      const e = this.entries.get(id);
+      if (!e) continue;
+      const home = e.mesh.geometry;
+      if (!e.away) {
+        e.away = home.clone();
+        // (ink on it reads where its points were)
+        if (!home.hasAttribute('aInkXY')) {
+          const p = home.getAttribute('position').array as Float32Array;
+          e.away.setAttribute('aInkXY', new THREE.BufferAttribute(Float32Array.from({ length: (2 * p.length) / 3 }, (_, i) => p[3 * (i >> 1) + (i & 1)]), 2));
+        }
+      }
+      for (const [name, made] of [['position', shape.position], ['normal', shape.normal]] as const) {
+        const a = e.away.getAttribute(name) as THREE.BufferAttribute;
+        (a.array as Float32Array).set(made);
+        a.needsUpdate = true;
+      }
+      e.home = home;
+      this.put(e, e.away);
+    }
+  }
+
   /** Returns true when something changed. */
-  sync(scene: Scene3D, films: Map<string, Decal3D>, card: Project | null = null): boolean {
+  sync(scene: Scene3D, films: Map<string, Decal3D>, card: Project | null = null, held: Held | null = null): boolean {
     const kind = card ? `${card.id} ${flawless(card)}` : '';
-    let changed = this.flat !== (scene.flatGlow !== false);
+    let changed = this.flat !== (scene.flatGlow !== false) || this.heldAs !== (held?.key ?? '');
+    this.heldAs = held?.key ?? '';
+    for (const e of this.entries.values()) if (e.home) {
+      this.put(e, e.home);
+      e.home = undefined;
+    }
     this.flat = scene.flatGlow !== false;
     this.filmKey = [...films.values()].map((f) => f.key).join();
     const seen = new Set<string>();
@@ -140,6 +186,7 @@ export class SheetSet {
           if (e.shadow) this.casters.remove(e.shadow);
           this.dropGlow(e);
           if (e.mesh.geometry !== geometry) e.mesh.geometry.dispose();
+          e.away?.dispose();
           if (e.look !== look) this.freeLook(e.look);
         }
         const mesh: Entry['mesh'] = new THREE.Mesh(geometry, look.materials.map((m) => litBy(m, this.u)));
@@ -192,6 +239,12 @@ export class SheetSet {
         this.drop(id, e);
         changed = true;
       }
+    // (a copy that is no longer held goes)
+    for (const [id, e] of this.entries) if (e.away && !held?.shapes.has(id)) {
+      e.away.dispose();
+      e.away = undefined;
+    }
+    if (held) this.hold(held);
     return this.syncInks(scene) || changed;
   }
 
@@ -323,6 +376,8 @@ export class SheetSet {
     if (e.shadow) this.casters.remove(e.shadow);
     this.dropGlow(e);
     e.mesh.geometry.dispose();
+    e.away?.dispose();
+    e.home?.dispose();
     this.freeLook(e.look);
     this.entries.delete(id);
   }

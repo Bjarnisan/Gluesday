@@ -3,6 +3,8 @@
  * the demo card with more on it. `dressCard(page, name)` after withDemo's setup.
  *   demo      as it opens
  *   crowded   thirty more pieces of paper, tape across them, white glue
+ *   packed    a card as full as people make them: the five sample photos cut out with a soft mask, 30 cut-outs of them, 90 pieces of
+ *             paper in every paper and edge, 12 strips of tape, white and hot glue, words, glitter over all (about 145 layers)
  *   tape      strips across each other (clear ones too) and over raised pieces, wet glue
  *   strips    a strip of each kind over the pieces, none across another
  *   hot       hot glue strokes with a piece on them, and glitter poured over all
@@ -75,6 +77,53 @@ async function dress(name) {
     line('pva', 9, [[0.45, 0.5], [0.5, 0.505], [0.55, 0.495]], 'g4', 8104);
     await window.__engine.whenIdle();
     await pour([[0.44, 0.5], [0.56, 0.5]]);
+  }
+  if (name === 'packed') {
+    const kinds = ['star', 'heart', 'circle', 'rect'], colours = ['#2f7d4f', '#c9a227', '#b3202a', '#2a4d8f', '#e8dfc8', '#7a3b8f', '#d9822b', '#3c8d93'];
+    const papers = ['cardstock', 'construction', 'kraft', 'tissue', 'vellum', 'foil', 'newspaper', 'magazine', 'watercolor', 'glitter', 'wrapping', 'crepe'];
+    const cuts = ['scissors', 'knife', 'torn', 'burned', 'folded', 'pinking', 'deckle', 'laser'];
+    let s = 11;
+    const rnd = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    const { putAsset } = window.__projectIO.assets;
+    // the sample photos, each with a soft mask as a cut-out made by AI has (an oval, a few px of soft edge)
+    const photos = [];
+    for (const [n, f] of ['christmas-tree-presents.jpg', 'dog-corgi.jpg', 'cat-tabby.jpg', 'portrait-man-outdoors.jpg', 'portrait-man-studio.jpg'].entries()) {
+      const image = await putAsset(await (await fetch(`/samples/${f}`)).blob(), 'source', f, {}, `a_packed_photo${n}`);
+      const c = new OffscreenCanvas(image.width, image.height), g = c.getContext('2d');
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, c.width, c.height);
+      g.filter = `blur(${Math.round(c.width / 300)}px)`;
+      g.fillStyle = '#fff';
+      g.beginPath();
+      g.ellipse(c.width / 2, c.height / 2, c.width * 0.42, c.height * 0.44, 0, 0, 2 * Math.PI);
+      g.fill();
+      const mask = await putAsset(await c.convertToBlob({ type: 'image/png' }), 'mask', f.replace(/\.\w+$/, '') + ' mask.png', { parentId: image.id }, `a_packed_mask${n}`);
+      st().updateProject((d) => { d.assets[image.id] = image; d.assets[mask.id] = mask; }, { noHistory: true });
+      photos.push({ image, mask });
+    }
+    for (let i = 0; i < 30; i++) {
+      const { image, mask } = photos[i % photos.length], w = image.width * (0.25 + 0.5 * rnd()), h = image.height * (0.25 + 0.5 * rnd());
+      const crop = { x: Math.round((image.width - w) * rnd()), y: Math.round((image.height - h) * rnd()), w: Math.round(w), h: Math.round(h) };
+      const l = F.createImageLayer(p, { sourceAssetId: image.id, maskAssetId: i % 3 ? mask.id : null, crop, fitFraction: 0.12 + 0.25 * rnd() });
+      add({ ...l, transform: { ...l.transform, x: W * (0.06 + 0.88 * rnd()), y: H * (0.06 + 0.88 * rnd()), rotation: (rnd() - 0.5) * 0.6 } }, `k${i}`, 8000 + i);
+      look(`k${i}`, 'cut', { tool: cuts[i % cuts.length] });
+    }
+    for (let i = 0; i < 90; i++) {
+      shape(kinds[i % 4], colours[i % 8], 0.05 + 0.9 * rnd(), 0.05 + 0.9 * rnd(), 0.2 + 0.5 * rnd(), `q${i}`, 8100 + i);
+      look(`q${i}`, 'paper', { type: papers[i % papers.length] });
+      look(`q${i}`, 'cut', { tool: cuts[(i >> 1) % cuts.length] });
+    }
+    const tapes = ['clear', 'masking', 'washi', 'duct', 'electrical'];
+    for (let i = 0; i < 12; i++) strip(0.1 + 0.8 * rnd(), 0.1 + 0.8 * rnd(), (rnd() - 0.5) * 3, tapes[i % tapes.length], `t${i}`, 8300 + i);
+    for (let i = 0; i < 6; i++) {
+      const x = 0.1 + 0.8 * rnd(), y = 0.1 + 0.8 * rnd();
+      add({ ...F.createGlueLayer(p), glue: i % 2 ? 'hot-glue' : 'pva', strokes: [{ widthMm: 5 + (i % 3), points: [[W * x, H * y], [W * x + 12 * k, H * y + 6 * k], [W * x + 24 * k, H * y]] }] }, `g${i}`, 8400 + i);
+    }
+    for (let i = 0; i < 3; i++) {
+      const t = F.createTextLayer(p, ['Merry', 'and a happy', 'new year'][i]);
+      add({ ...t, transform: { ...t.transform, x: W * (0.2 + 0.3 * i), y: H * (0.15 + 0.35 * i) } }, `w${i}`, 8500 + i);
+    }
+    await (await import('/src/glitter/actions.ts')).pourGlitter({ path: null });
   } else if (name === 'crowded') {
     const kinds = ['star', 'heart', 'circle', 'rect'], colours = ['#2f7d4f', '#c9a227', '#b3202a', '#2a4d8f', '#e8dfc8', '#7a3b8f'];
     let s = 7;
