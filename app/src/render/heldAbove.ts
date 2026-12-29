@@ -93,6 +93,8 @@ export class HeldAbove {
   /** Pictures laid over / strips made in this drag (tests, the owner's pictures). */
   laid = 0;
   strips = 0;
+  /** The layer that sent it the exact way, where one did (-1: none). */
+  stopAt = -1;
 
   constructor(private kit: GLKit, private on: () => boolean = trialOn) {}
 
@@ -113,7 +115,9 @@ export class HeldAbove {
     const run = this.run;
     if (!run) return this.drop('at rest');
     const above = now.slice(run.hi + 1);
-    if (above.some(blurs)) return this.drop('blurring sheet above');
+    const b = above.findIndex(blurs);
+    this.stopAt = b < 0 ? -1 : run.hi + 1 + b;
+    if (b >= 0) return this.drop('blurring sheet above');
     if (unsteady) return this.drop('hot glue above changes');
     const ids = now.slice(run.lo, run.hi + 1).map((rl) => rl.layer.id).join();
     const k = this.key;

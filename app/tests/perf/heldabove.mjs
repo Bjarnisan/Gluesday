@@ -59,7 +59,7 @@ try {
   await sleep(300);
   await page.mouse.down();
   const box = await page.locator('[data-testid=viewport]').boundingBox();
-  const state = () => page.evaluate(() => { const h = window.__engine.renderer.heldAbove; return h ? { laid: h.laid, strips: h.strips, why: h.why, bytes: h.bytes() } : null; });
+  const state = () => page.evaluate(() => { const h = window.__engine.renderer.heldAbove; if (!h) return null; const l = h.stopAt >= 0 ? window.__store.getState().project.layers[h.stopAt] : null; return { laid: h.laid, strips: h.strips, why: h.why, bytes: h.bytes(), stopAt: h.stopAt, stopKind: l?.kind, stopPaper: l?.paper?.id ?? l?.paperId ?? null }; });
   const both = async (k, s) => {
     await sleep(250);
     const was = await state();
