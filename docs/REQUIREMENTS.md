@@ -12482,6 +12482,15 @@ Carried by: UI-124.
 - Weak: a new browser still waits long. In 3D paper a move on a crowded card still builds the card in one go (15 to 18 of 114 sheets remade), and the lights are gathered anew. Not timed on the ARM computer.
 - Test: `engine/__tests__/renderModeDispose.test.ts`.
 
+**NFR-197 - 3D paper chosen again, a move in it, and wool and buttons come sooner** - *Partly met* (owner: "It needs to be smooth and quick to work on the card") - deduced
+
+- What builds the card in 3D paper is kept when one goes back, so a later switch makes anew only what has changed. A card with nine photos, glue, glitter and yarn, page slowed four times, a later switch until the picture rests: 15.7 s before NFR-192, 5.7 s with it, 3.6 s now (medians of four). It holds up to 23 MB more in the Standard view (crowded card).
+- What a pass changes of the light is sent once and read by every lit sheet, not sent again for every mesh. Four drags on a crowded card, drag let go until the picture rests: 7.1 to 8.6 s became 5.4 to 7.7 s with the page slowed four times, 1.0 to 1.6 s became 0.9 to 1.5 s at full speed; the longest stop is as before.
+- The shapes of wool, buttons and the like are worked out in parts, so the card with them does not stand still for them at the first switch: its longest stop went from 4.9 to 1.4 s, the picture at rest came from 12.4 to 11.7 s (one start each, page slowed four times).
+- The picture at rest: with the light in one block the same pixel for pixel (five cards); the kept builder differs by one step in some pixels, as two starts of the same program do.
+- Weak: on the card with photos other stops of the first switch are left. Not timed on the ARM computer.
+- Test: `three/render/__tests__/lighting.test.ts`.
+
 **NFR-185 - A click on a piece shows its outline first** - *Met* (owner: "It needs to be smooth and quick to work on the card") - deduced
 
 - The outline waited until the whole panel on the right was made. Now it is in the very next picture, the panel follows one picture later, and the marks for a drag after that, or at once if the drag begins. The same for picking another piece or several, in the list, by keyboard and by undo.
