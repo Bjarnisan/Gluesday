@@ -5,7 +5,7 @@
  * strips are painted here (the everyday views) and built as shapes for a photo (raytrace/shape/tinsel.ts).
  */
 import { squashed, wireStub } from './pipe';
-import { noise, rng, type Canvas } from './sprites';
+import { noise, rng, type Canvas } from './canvas';
 
 type Rgb = [number, number, number];
 type P = [number, number];

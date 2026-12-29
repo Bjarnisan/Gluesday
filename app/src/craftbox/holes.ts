@@ -4,7 +4,7 @@
  * For the candle to shine through, a sprite also lists its holes (Sprite.holes; candle/flat.ts paintShine).
  */
 import { holeShape } from '../holes/shape';
-import { noise, type Canvas } from './sprites';
+import { noise, type Canvas } from './canvas';
 
 const clamp = (v: number, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 

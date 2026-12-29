@@ -18,7 +18,7 @@ import type { PaperTypeId, PieceLook, RGB, Vec2 } from '../../model/types';
 import type { PieceRect } from '../rasterize';
 import type { MaskCrop } from '../maskResample';
 import type { CraftSpec } from '../../craftbox/model';
-import type { Sprite } from '../../craftbox/sprites';
+import type { Sprite } from '../../craftbox/canvas';
 import type { KeptOpts } from '../keptPiece';
 import type { WornParts } from '../cornerPiece';
 import type { PackedMap } from '../../render/shadowMap';

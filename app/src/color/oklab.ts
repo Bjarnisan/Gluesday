@@ -3,7 +3,7 @@
  * into sRGB by reducing chroma at constant lightness and hue (never by clamping channels, which would shift the hue).
  * Not wired into the seven sliders (those stay byte-identical, see adjust.ts); this is the maths for the Oklab model of the design.
  */
-import { linearToSrgb, srgbToLinear } from './adjust';
+import { linearToSrgb, srgbToLinear } from './srgb';
 
 export type Lab = [number, number, number];
 export type Rgb = [number, number, number];
