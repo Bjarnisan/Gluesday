@@ -5,13 +5,15 @@
  *
  *   node tests/perf/firstmoves.mjs --base http://127.0.0.1:8766 --card file.gluesday [--piece <layer id>] [--starts 2] [--drags 5]
  *                                  [--rest 8] [--slow 60] [--cpu 4] [--dpr 1.5] [--profile <folder, kept>] [--window] [--notrace]
- *                                  [--selected] [--css "..."] [--long] [--json out.json] [--keep trace.json]
+ *                                  [--selected] [--zoom 1] [--css "..."] [--chip] [--long] [--json out.json] [--keep trace.json]
  *
  * --base is a test build (`npm run build:test`, `npm run preview:test`). All starts use one browser profile, new unless --profile names
  * one: the first start of a new profile has nothing kept, the later ones are what a person sees every day. Every drag begins after
  * --rest s of rest, with the piece not selected. --slow: that many ms of extra work for the graphics chip with every picture; --cpu: the
- * page's processor so many times slower. --selected: the piece is picked before the rest. --css: rules to try out on the page around the
- * card (what is it that costs?). --long: also what was painted anew, and everything the graphics process did. The trace itself makes the
+ * page's processor so many times slower. --selected: the piece is picked before the rest. --zoom: 1 is 100 %, the
+ * piece in the middle; else the card as it opens, whole. --css: rules to try out on the page around the
+ * card (what is it that costs?). --chip: the graphics chip's own time for each of the first pictures, by program and size of what it draws
+ * into (a question round every drawing makes them dearer: compare the parts, not the sum). --long: also what was painted anew, and everything the graphics process did. The trace itself makes the
  * times somewhat longer: for before and after use --notrace. Nothing is written to the computer's cards; only the piece changes its place.
  *
  * Per drag, in ms: still = the longest time between two screen frames from the press until 0.6 s after the first move; first = from the
@@ -34,7 +36,7 @@ const STARTS = +opt('starts', 2), DRAGS = +opt('drags', 5), REST = +opt('rest', 
 const dir = OWN || mkdtempSync(path.join(tmpdir(), 'gluesday-first-')), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const busy = () => cpus().reduce((m, { times: t }) => [m[0] + t.user + t.sys + t.irq, m[1] + t.user + t.sys + t.irq + t.idle], [0, 0]);
 
-const INSTALL = ({ slow }) => {
+const INSTALL = ({ slow, chip }) => {
   const e = window.__engine, gl = e.renderer.kit.gl, F = (window.__F = { on: false, raf: [], pics: [], gl: [], long: [], page: [], input: 0 });
   let work = () => {};
   if (slow) {
@@ -66,7 +68,8 @@ const INSTALL = ({ slow }) => {
   }
   // the first time a program draws in this page (the driver may still have work with it then)
   const drawn = new WeakSet(), use = P.useProgram;
-  let now = null;
+  let now = null, pic = null;
+  const tq = chip ? gl.getExtension('EXT_disjoint_timer_query_webgl2') : null, asked = (F.asked = []);
   P.useProgram = function (p) { now = p; return use.call(this, p); };
   for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
     const was = P[k];
@@ -75,9 +78,25 @@ const INSTALL = ({ slow }) => {
         drawn.add(now);
         if (F.on) F.gl.push([Math.round(performance.now()), 0, 'first draw with', [...e.renderer.kit.programs.values()].find((q) => q.program === now)?.name ?? 'a program']);
       }
-      return was.apply(this, a);
+      if (!tq || !F.on || this !== gl || !pic || F.pics.length > 4) return was.apply(this, a);
+      const q = gl.createQuery(), v = gl.getParameter(gl.VIEWPORT), c = gl.isEnabled(gl.SCISSOR_TEST) ? gl.getParameter(gl.SCISSOR_BOX) : v;
+      gl.beginQuery(tq.TIME_ELAPSED_EXT, q);
+      was.apply(this, a);
+      gl.endQuery(tq.TIME_ELAPSED_EXT);
+      asked.push({ q, n: F.pics.length, k: `${[...e.renderer.kit.programs.values()].find((p) => p.program === now)?.name ?? 'a program'} ${Math.min(v[2], c[2])}x${Math.min(v[3], c[3])}` });
     };
   }
+  F.chip = async () => {
+    const out = [];
+    for (const h of asked.splice(0)) {
+      for (let i = 0; i < 200 && !gl.getQueryParameter(h.q, gl.QUERY_RESULT_AVAILABLE); i++) await new Promise((ok) => setTimeout(ok, 5));
+      const o = (out[h.n] ??= {}), p = (o[h.k] ??= [0, 0]);
+      p[0] += gl.getQueryParameter(h.q, gl.QUERY_RESULT) / 1e6;
+      p[1]++;
+      gl.deleteQuery(h.q);
+    }
+    return out.map((o) => { const L = Object.entries(o ?? {}).sort((x, y) => y[1][0] - x[1][0]); return `${L.reduce((m, x) => m + x[1][0], 0).toFixed(1)} ms: ${L.slice(0, 9).map(([k, v]) => `${k} ${v[0].toFixed(1)}${v[1] > 1 ? ` (${v[1]} times)` : ''}`).join(', ')}`; });
+  };
   const waiting = [];
   const look = () => {
     while (waiting.length && gl.getSyncParameter(waiting[0].sync, gl.SYNC_STATUS) === gl.SIGNALED) { const w = waiting.shift(); gl.deleteSync(w.sync); w.pic.done = performance.now(); }
@@ -86,11 +105,12 @@ const INSTALL = ({ slow }) => {
   look();
   const f0 = e.frame;
   e.frame = function () {
-    const pic = { input: F.input, from: performance.now() };
+    pic = { input: F.input, from: performance.now() };
     work();
     const out = f0.apply(this, arguments);
     pic.ms = performance.now() - pic.from;
     if (F.on) { F.pics.push(pic); waiting.push({ pic, sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) }); gl.flush(); }
+    pic = null;
     return out;
   };
   let last = performance.now();
@@ -182,16 +202,18 @@ try {
       await rest(6000);
       await rest(1000);
     }
-    await page.evaluate(INSTALL, { slow: SLOW });
+    await page.evaluate(INSTALL, { slow: SLOW, chip: has('chip') });
     if (opt('css', '')) await page.addStyleTag({ content: opt('css', '') });
     if (CPU > 1) await (await c.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: CPU });
     for (let d = 1; d <= DRAGS; d++) {
       await page.evaluate(() => window.__store.getState().select([]));
-      const p = await page.evaluate((want) => {
-        const st = window.__store.getState(), u = st.ui, ls = st.project.layers, r = window.__engine.canvas.getBoundingClientRect(), l = ls.find((x) => x.id === want || x.name === want) ?? [...ls].reverse().find((x) => x.kind === 'image') ?? [...ls].reverse().find((x) => x.kind === 'shape');
+      const p = await page.evaluate(({ want, zoom }) => {
+        const st = window.__store.getState(), ls = st.project.layers, r = window.__engine.canvas.getBoundingClientRect(), l = ls.find((x) => x.id === want || x.name === want) ?? [...ls].reverse().find((x) => x.kind === 'image') ?? [...ls].reverse().find((x) => x.kind === 'shape');
+        if (zoom) st.setUi({ zoom, panX: r.width / 2 - l.transform.x * zoom, panY: r.height / 2 - l.transform.y * zoom });
         st.setUi({ tool: 'select' });
+        const u = window.__store.getState().ui;
         return { id: l.id, kind: l.kind, x: r.x + u.panX + l.transform.x * u.zoom, y: r.y + u.panY + l.transform.y * u.zoom };
-      }, PIECE);
+      }, { want: PIECE, zoom: +opt('zoom', 0) });
       if (has('selected')) await page.evaluate((id) => window.__store.getState().select([id]), p.id);
       await page.mouse.move(p.x + 260, p.y + 40);
       await rest(REST * 1000);
@@ -226,6 +248,7 @@ try {
       r.load = Math.round((100 * (b1[0] - b0[0])) / (b1[1] - b0[1]));
       rows.push({ start: s, drag: d, ...r });
       console.log(`start ${s}, drag ${d} (${p.kind}): still ${r.still} at ${r.stillAt} (first move at ${r.move}), first picture ${r.first}, script ${r.script}${r.paint ? `, page paint at the press ${r.paint.press.longest} (${r.paint.press.all}), at the moves ${r.paint.move.longest} (${r.paint.move.all}), shaders ${r.paint.made.length ? r.paint.made.map((m) => m[0]).join('+') : 'none'}` : ''}, load ${r.load} %, ${r.memoryMB} MB${SLOW ? `, chip slowed ${await page.evaluate(() => window.__F.slowMs)} ms` : ''}`);
+      if (has('chip')) for (const [i, w] of (await page.evaluate(() => window.__F.chip())).entries()) console.log(`    the chip, picture ${i + 1}: ${w}`);
       if (r.paint?.made.length) console.log(`    shaders the browser made: ${r.paint.made.map((m) => m.join(' ms ')).join('; ')}`);
       if (has('long')) {
         if (r.paint) console.log(`    painted anew: ${JSON.stringify(r.paint.painted)}\n    tiles: ${JSON.stringify(r.paint.tiles)}`);

@@ -1407,8 +1407,8 @@ export function Viewport() {
       <HandsAtWork />
       <MoveSign width={() => wrap.current?.clientWidth ?? 0} height={() => wrap.current?.clientHeight ?? 0} near={hud} />
       {hud && (
-        <div className="vp-hud" style={{ left: hud.x + 16, top: hud.y + 18 }}>
-          {hud.text}
+        <div className="vp-sign-at" style={{ left: hud.x + 16, top: hud.y + 18 }}>
+          <div className="vp-hud">{hud.text}</div>
         </div>
       )}
       {/* (not while a drawing tool is in hand: the note would lie over the spot to draw on and swallow the click) */}
