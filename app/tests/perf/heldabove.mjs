@@ -266,17 +266,23 @@ try {
   // the last picture of the drag, and the finished one: from letting go until the exact picture is through
   await sleep(250);
   if (shots) await page.screenshot({ path: join(OUT, 'last.png'), clip: box });
+  // (--why-late: who asked for each picture after letting go, the top of the stack of Engine.requestRender)
+  if (process.argv.includes('--why-late')) await page.evaluate(() => {
+    const e = window.__engine, was = e.requestRender, R = (window.__R = []);
+    e.requestRender = function (...a) { R.push([performance.now(), new Error().stack.split('\n').slice(2, 6).map((l) => l.trim().replace(/^at /, '').replace(/\(.*\/([^/]+)\)$/, '$1')).join(' < ')]); return was.apply(this, a); };
+  });
   const upAt = await page.evaluate(() => performance.now());
   await page.mouse.up();
   await rest(1500);
   if (shots) await page.screenshot({ path: join(OUT, 'done.png'), clip: box });
   // (the pictures drawn for the exact references between the moments are left out: 'both' draws them with the trial off)
+  if (process.argv.includes('--why-late')) console.log('asked', JSON.stringify((await page.evaluate(() => window.__R)).map(([t, w]) => `${Math.round(t - upAt)} ${w}`).filter((x, i, a) => a.indexOf(x) === i).slice(0, 40)));
   const T = await page.evaluate(() => window.__T ?? []), missed = await page.evaluate(() => window.__engine.renderer.heldAbove?.missed ?? []);
   const med = (xs) => (xs.length ? +xs.sort((a, b) => a - b)[xs.length >> 1].toFixed(1) : null), max = (xs) => (xs.length ? +Math.max(...xs).toFixed(1) : null);
   const of = (how) => { const xs = T.filter((e) => e.how === how); return { n: xs.length, pageMed: med(xs.map((e) => e.page)), pageMax: max(xs.map((e) => e.page)), chipMed: med(xs.filter((e) => e.chip != null).map((e) => e.chip)), chipMax: max(xs.filter((e) => e.chip != null).map((e) => e.chip)) }; };
   const firstLaid = T.find((e) => e.how === 'laid' || e.how === 'moved');
   const after = T.filter((e) => e.t0 > upAt && e.how !== 'laid' && e.how !== 'moved'), done = after.at(-1);
-  const timing = { exact: of('exact'), strip: of('strip'), laid: of('laid'), moved: of('moved'), firstLaidMs: firstLaid ? Math.round(firstLaid.t0 - pressedAt) : null, letGo: { pictures: after.length, doneMs: done?.chip != null ? Math.round(done.t1 + done.chip - upAt) : null }, ahead, missed, over, whyNot: await page.evaluate(() => window.__whyNot) };
+  const timing = { exact: of('exact'), strip: of('strip'), laid: of('laid'), moved: of('moved'), firstLaidMs: firstLaid ? Math.round(firstLaid.t0 - pressedAt) : null, letGo: { pictures: after.length, doneMs: done?.chip != null ? Math.round(done.t1 + done.chip - upAt) : null, exactMs: ((x) => (x?.chip != null ? Math.round(x.t1 + x.chip - upAt) : null))(after.filter((e) => e.how !== 'strip').at(-1)), each: after.map((e) => `${Math.round(e.t0 - upAt)} ${e.how} ${e.page.toFixed(1)}/${e.chip?.toFixed(1)}`) }, ahead, missed, over, whyNot: await page.evaluate(() => window.__whyNot) };
   if (process.argv.includes('--parts')) {
     const parts = await page.evaluate(() => {
       const how = ['moved', 'laid', 'other'].find((h) => window.__P.frames.some((f) => f.how === h)) ?? 'laid', fs = window.__P.frames.filter((f) => f.how === how), med = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? +s[s.length >> 1].toFixed(2) : null; };
