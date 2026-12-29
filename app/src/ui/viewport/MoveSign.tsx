@@ -29,8 +29,10 @@ export function MoveSign({ width, height, near }: { width: () => number; height:
   // (the figure at the pointer, "99%", is read too: the sign goes under it, not beneath it)
   if (near && y < near.y + 46 && y + 28 > near.y + 14 && Math.abs(near.x + 40 - x) < HALF) y = near.y + 50 <= h - 28 ? near.y + 50 : above;
   return (
-    <div className={`vp-cost vp-cost-${sign.cost}`} style={{ left: x, top: y }} role="status" data-testid="move-sign">
-      {signText(sign)}
+    <div className="vp-sign-at" style={{ left: x, top: y }}>
+      <div className={`vp-cost vp-cost-${sign.cost}`} role="status" data-testid="move-sign">
+        {signText(sign)}
+      </div>
     </div>
   );
 }
