@@ -12547,7 +12547,7 @@ Carried by: UI-124.
 **NFR-194 - A zoom shows something new with every screen frame** - *Partial* (whole drawings on the way still hold it up) - user ("Try to further optimize zooming performance ass week")
 
 - The step of the zoom is made in a screen frame's own turn, and the picture was asked for by that step. The frame that drew it had then just been used up, so the next step asked anew and got the frame after: every second screen frame was empty, whatever the chip could do. Now the engine asks for the next picture itself while a zoom goes on (`Engine.frame`).
-- PC, card with nine photos, 1920x1130 at 150 %, two rounds each: 21 and 23 pictures a second before, 36 and 38 after. Between two pictures without a whole drawing 36 ms before, 18 after (one screen frame). After a whole drawing still 70 to 90 ms. Not timed on the ARM computer yet.
+- PC, card with nine photos, 1920x1130 at 150 %, two rounds each: 21 and 23 pictures a second before, 36 and 38 after. Between two pictures without a whole drawing 36 ms before, 18 after (one screen frame). After a whole drawing still 70 to 90 ms. ARM computer, the owner's card: 42 to 52 pictures in a zoom before, 70 to 85 after, in the same 2.1 s; the card is drawn whole 14 to 18 times in one zoom there.
 - Moving the view and dragging did not have this: there the browser hands over the mouse before the frame's turn.
 - The way of the eye when a card in 3D paper is laid flat had it too (`tiltMove.ts`): 14 and 7 pictures on the way before, 25 and 26 after (demo card, PC). Tilting it up: no clear change.
 - Test: `engine/__tests__/glidePace.test.ts`; `tests/perf/zoomdraws.mjs`.
@@ -12558,6 +12558,14 @@ Carried by: UI-124.
 - PC, card with nine photos, three starts of four drags each, middle values, NFR-193 in both: at fit the first picture after the first move 132 to 100 ms, later drags 122 to 76. At 100 %, piece not picked: longest gap of the later drags 107 to 83 ms; piece picked: of the first drag 180 to 67 ms, later 114 to 90.
 - Weak: a card without yarn gains only the layers. The graphics card is slow right after a rest: the same first picture takes it 19 ms awake and 121 to 128 after a rest. Two thirds of what is left is still the shadow of yarn. With a graphics card slowed by 60 ms a picture there is no gain at fit (longest gap 146 and 157 ms, middle of five drags); at 100 % 246 to 182 ms.
 - Test: `tests/perf/firstmoves.mjs` (`--zoom 1 --chip --notrace`), `tests/zoom/patch.mjs --only strands`.
+
+**NFR-196 - The graphics card is awake when the hand begins** - *Partial* (not yet timed on the ARM computer) - user ("Keeping the arm graphics card awake during zooming is good, but it's even better if we can keep it fed so it doesn't have a reason to go to sleep in the first place.")
+
+- A graphics chip with nothing to do slows itself down. The same whole drawing of a card, first after a rest: RTX 3080 16 ms up to 1.5 s, 70 after 2 s, 130 after 5 s; Adreno X2 (the owner's card) 35 awake, 37 to 41 after 0.3 s, 52 to 66 after 1 s, 146 to 171 after 5 s. Every step of the drawing is slower, so nothing in the drawing was to blame.
+- When the pointer moves over the program after a pause, with nothing held, the chip gets small pieces of work for about 0.2 s (`engine/chipAwake.ts`), and 0.1 s of it every half second while the pointer goes on moving. Two pieces wait behind each other at any time: with a gap after each the chip never woke. A piece takes about 12 ms, asleep or awake, so a picture hardly waits for it. It stops as soon as something is pressed, drawn or compiled, and nothing runs while the hand rests.
+- PC, card with nine photos, the drawing right after the hand came: 94 to 171 ms before; 12, 13, 12, 12 and 42 after 0.4 s of moving. With 0.1 s of work now and then during 3 s of moving 12 to 23 ms in eight tries (with 0.03 s 15 to 88: too little).
+- Weak: a wheel turned or a finger put down without any movement before it finds the chip asleep. The very first time after a start its speed is not known yet. The work itself is of no use: once pictures can be drawn ahead in parts, those can take its place. It costs a laptop some battery while the pointer moves.
+- Test: `engine/__tests__/chipAwake.test.ts` (a make-believe chip that dozes off and wakes); `tests/perf/wake.mjs`, `tests/perf/zoomdraws.mjs --hand --rest 5000` with and without `--doze`.
 
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 

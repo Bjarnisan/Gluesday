@@ -58,6 +58,7 @@ import { layerFootprints, layersOverlap, type Footprint } from './stacking';
 import { isWorkingView, workingView } from './workingView';
 import { DEFAULT_RENDER_MODE, renderModeDef, type Availability, type EngineRenderer, type ExportQuality, type OrbitShot, type RenderModeId, type RenderModeModule, type RenderModeStatus, type RenderProgress, type ScenePose } from './renderModes';
 import { onGpuDeviceLost, gpuAlive, redoIfLost, watchGpu } from '../gpu/loss';
+import { ChipAwake } from './chipAwake';
 import { gpuSlow, isViewScale, nextGpuBusy, targetViewScale, viewScale, wholeScale, type Landing, type ViewMode } from '../render/viewRegion';
 
 /**
@@ -176,7 +177,7 @@ const OWN_EDGE_STILL_MS = 160;
 
 export class Engine {
   /** Harness switches: boxStacking = the pre-R2 layer stacking by world bounding boxes (A/B renders only). */
-  static debugFlags = { boxStacking: false, mostQueued: MOST_QUEUED };
+  static debugFlags = { boxStacking: false, mostQueued: MOST_QUEUED, mayDoze: false };
   readonly builder = new LayerBuilder();
   /** [R2] World footprints per build (and its matrix), and the overlap answers between two of them. */
   private fpCache = new WeakMap<BuiltLayer, { mk: string; fp: Footprint[] }>();
@@ -668,6 +669,7 @@ export class Engine {
       if (from && (from.drag ||= Math.hypot(e.clientX - from.x, e.clientY - from.y) > CLICK_PX)) this.lastWorkAt = this.lastInputAt;
       // released outside the window (no pointerup arrived)
       if (e.buttons === 0 && this.pointersDown.delete(e.pointerId)) sync();
+      if (e.buttons === 0) this.wakeChip();
     };
     const key = (e: KeyboardEvent) => {
       this.noteInput();
@@ -712,7 +714,21 @@ export class Engine {
     sync();
   }
 
+  /** The hand comes to the card: the graphics chip is awake by the time it does something (chipAwake.ts). */
+  private wakeChip(): void {
+    const kit = this.kit;
+    if (!kit || this.warming || Engine.debugFlags.mayDoze) return;
+    if (this.chip?.kit !== kit) {
+      this.chip?.awake.dispose();
+      this.chip = { kit, awake: new ChipAwake(kit, () => this.kit === kit && !this.pointersDown.size && !this.raf && !this.interacting && !this.warming) };
+    }
+    this.chip.awake.moved(this.lastWorkAt);
+  }
+  private chip: { kit: GLKit; awake: ChipAwake } | null = null;
+
   detach(): void {
+    this.chip?.awake.dispose();
+    this.chip = null;
     if (this.settleTimer) clearTimeout(this.settleTimer);
     this.settleTimer = 0;
     if (this.lookTimer) clearTimeout(this.lookTimer);
