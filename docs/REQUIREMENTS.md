@@ -12555,7 +12555,7 @@ Carried by: UI-124.
 **NFR-195 - The first moves of a drag do not wait for the graphics card** - *Partial* (close up a stop of 0.02 to 0.09 s is left; not timed on the ARM computer) - deduced (owner: "It needs to be smooth and quick to work on the card")
 
 - The sign by the piece and the outline have a layer of their own, so the tool bar and the zoom buttons are not painted again with every picture. Close up, the shadow of yarn took three quarters of the graphics card's time for the first picture; it now looks further only where the yarn is. The same picture.
-- PC, card with nine photos, three starts of four drags each, middle values with the row above taken as done: at fit the first picture after the first move 132 to 100 ms, later drags 122 to 76. At 100 %, piece not picked: longest gap of the later drags 107 to 83 ms; piece picked: of the first drag 180 to 67 ms, later 114 to 90.
+- PC, card with nine photos, three starts of four drags each, middle values, NFR-193 in both: at fit the first picture after the first move 132 to 100 ms, later drags 122 to 76. At 100 %, piece not picked: longest gap of the later drags 107 to 83 ms; piece picked: of the first drag 180 to 67 ms, later 114 to 90.
 - Weak: a card without yarn gains only the layers. The graphics card is slow right after a rest: the same first picture takes it 19 ms awake and 121 to 128 after a rest. Two thirds of what is left is still the shadow of yarn. With a graphics card slowed by 60 ms a picture there is no gain at fit (longest gap 146 and 157 ms, middle of five drags); at 100 % 246 to 182 ms.
 - Test: `tests/perf/firstmoves.mjs` (`--zoom 1 --chip --notrace`), `tests/zoom/patch.mjs --only strands`.
 
