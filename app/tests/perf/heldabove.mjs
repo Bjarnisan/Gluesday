@@ -1,9 +1,13 @@
 #!/usr/bin/env node
 /**
- * The held-piece trial (render/heldAbove.ts): one drag with ?heldabove=1, and at three moments of it the picture as the trial draws it
- * beside the exact one of the very same moment (the trial switched off for one picture, drawn whole).
+ * The held-piece trial (render/heldAbove.ts): the piece is picked and the pictures are made while the hand rests, then one drag with
+ * ?heldabove=1, and at three moments of it the picture as the trial draws it beside the exact one of the very same moment (the trial
+ * switched off for one picture, drawn whole). At the end the last picture of the drag and the finished one after letting go.
  *
  *   node tests/perf/heldabove.mjs --base http://127.0.0.1:8768 --card packed.gluesday --out <dir> [--zoom 1] [--piece low|middle|top]
+ *        [--see-through] (thin see-through sheets laid over too, for pictures)  [--no-shots] (times only)  [--finish] (page ms is then the
+        chip's own time for the picture: a 1-pixel read before and after)  [--parts] (the page's time of each laid frame by method,
+        and its GL work)
  *
  * Needs a test build (window.__engine). Moments: the first picture laid over (the change-over), and after 40 and 60 moves. Writes
  * <dir>/m<k>-trial.png and m<k>-exact.png (the view), and moments.json: where the pointer was, the pictures laid and the strips made so far.
@@ -17,7 +21,7 @@ const flag = (k, d) => {
   const i = process.argv.indexOf(`--${k}`);
   return i > 0 ? process.argv[i + 1] : d;
 };
-const BASE = flag('base', 'http://127.0.0.1:8768'), CARD = flag('card', 'packed.gluesday'), OUT = flag('out', 'heldabove-out');
+const BASE = flag('base', 'http://127.0.0.1:8768'), CARD = flag('card', 'packed.gluesday') /* or demo: the card the app opens with */, OUT = flag('out', 'heldabove-out');
 const ZOOM = +flag('zoom', '1'), PIECE = flag('piece', 'low');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(OUT, { recursive: true });
@@ -27,6 +31,9 @@ const moments = [];
 try {
   const page = await (await browser.newContext({ viewport: { width: 1920, height: 1130 }, deviceScaleFactor: 1.5 })).newPage();
   page.setDefaultTimeout(300000);
+  if (process.argv.includes('--no-piece')) await page.addInitScript(() => { window.__heldNoPiece = true; });
+  if (process.argv.includes('--finish')) await page.addInitScript(() => { window.__finish = true; });
+  if (process.argv.includes('--see-through')) await page.addInitScript(() => { window.__heldSeeThrough = true; });
   await page.route('**/api/**', (r) => (r.request().method() === 'GET' ? r.continue() : r.fulfill({ status: 200, contentType: 'application/json', body: '{}' })));
   await page.goto(`${BASE}/?demo=1&ids=fixed&level=all&heldabove=1`);
   await page.waitForFunction(() => window.__engine && window.__store?.getState().project.layers.length >= 7);
@@ -35,18 +42,22 @@ try {
     await sleep(ms);
   };
   await rest(1500);
-  await page.evaluate((b64) => {
+  if (CARD !== 'demo') await page.evaluate((b64) => {
     const dt = new DataTransfer();
     dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'card.gluesday'));
     window.__was = window.__store.getState().project.id; window.__n0 = window.__store.getState().project.layers.length;
     window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
   }, readFileSync(CARD).toString('base64'));
-  await page.waitForFunction(() => { const p = window.__store.getState().project; return p.id !== window.__was || p.layers.length !== window.__n0; });
+  if (CARD !== 'demo') await page.waitForFunction(() => { const p = window.__store.getState().project; return p.id !== window.__was || p.layers.length !== window.__n0; });
+  // (on the demo card tape holds every piece, and a stuck piece may not be moved: here it may, and leaves no mark)
+  else await page.evaluate(() => window.__store.setState((s) => ({ project: { ...s.project, editMode: 'dry-fit' } })));
   await rest(6000);
   // a piece low in the stack, in the middle or on top, at a place where it is the top-most layer
   const pt = await page.evaluate(({ piece, zoom }) => {
     const st = window.__store.getState(), p = st.project, ls = p.layers, W = p.canvas.widthPx, H = p.canvas.heightPx, at = new Map();
-    for (let y = 0.03; y < 1; y += 0.02) for (let x = 0.03; x < 1; x += 0.02) { const id = window.__engine.hitTest(x * W, y * H); if (id && !at.has(id)) at.set(id, [x * W, y * H]); }
+    for (let y = 0.03; y < 1; y += 0.02) for (let x = 0.03; x < 1; x += 0.02) { const id = window.__engine.hitTest(x * W, y * H); if (id) at.set(id, [...(at.get(id) ?? []), [x * W, y * H]]); }
+    // (the middle one of the places where it is on top: away from its edges and the handles there)
+    for (const [id, ps] of at) at.set(id, ps[ps.length >> 1]);
     const ok = ls.map((l, i) => ({ id: l.id, i, kind: l.kind })).filter((l) => (l.kind === 'image' || l.kind === 'shape') && at.has(l.id));
     const m = ok[Math.round(({ low: 0.1, middle: 0.5, top: 1 }[piece] ?? +piece) * (ok.length - 1))], c = at.get(m.id), r = window.__engine.canvas.getBoundingClientRect();
     st.setUi({ zoom, panX: r.width / 2 - c[0] * zoom, panY: r.height / 2 - c[1] * zoom, tool: 'select' });
@@ -55,14 +66,41 @@ try {
   }, { piece: PIECE, zoom: ZOOM });
   await page.mouse.move(pt.x + 200, pt.y + 40);
   await rest(1500);
+  // picked (a click), and the pictures made while the hand rests
   await page.mouse.move(pt.x, pt.y);
+  const pickedAt = await page.evaluate(() => performance.now());
+  await page.mouse.down();
+  await page.mouse.up();
+  const ready = await page.waitForFunction(() => { const r = window.__engine.renderer, h = r.heldAbove; return h && (h.c && h.rows >= h.c.height ? { at: performance.now(), stripMs: r.heldStripMs.map((x) => +x.toFixed(1)), bytes: h.bytes() } : h.why === 'see-through sheet above' || h.why === 'nothing above' ? { why: h.why, stopAt: h.stopAt } : null); }, null, { polling: 20, timeout: 20000 }).then((h) => h.jsonValue(), () => null);
+  const ahead = ready && { readyMs: ready.at ? Math.round(ready.at - pickedAt) : null, ...ready, at: undefined };
+  // what lies over the piece (kinds; hot glue told apart), for the pictures of letting go
+  const over = await page.evaluate((i) => {
+    const H = window.__engine.renderer.viewFrame?.held, b = H?.boxes[i];
+    if (!b) return null;
+    const kinds = {};
+    H.layers.forEach((rl, j) => {
+      const o = H.boxes[j];
+      if (j <= i || o[0] >= b[2] || o[2] <= b[0] || o[1] >= b[3] || o[3] <= b[1]) return;
+      const k = rl.layer.kind === 'glue' ? `glue ${rl.layer.glue}` : rl.layer.kind;
+      kinds[k] = (kinds[k] ?? 0) + 1;
+    });
+    return kinds;
+  }, pt.i);
+  console.log('ahead', JSON.stringify(ahead), 'over', JSON.stringify(over));
   await sleep(300);
   // every picture of the drag: page ms, how (laid over, a strip made, or the exact way), and when the chip had done it (a fence)
   await page.evaluate(() => {
-    const r = window.__engine.renderer, gl = r.kit.gl, T = (window.__T = []), was = r.drawView;
-    r.drawView = function (...a) {
-      const h = this.heldAbove, strips = h?.strips ?? 0, t0 = performance.now(), out = was.apply(this, a), t1 = performance.now();
-      const e = { t0, page: t1 - t0, how: h?.use ? 'laid' : (h?.strips ?? 0) > strips ? 'strip' : h?.why === 'peek' ? 'peek' : 'exact', chip: null };
+    const r = window.__engine.renderer, gl = r.kit.gl, T = (window.__T = []), was = r.renderView;
+    window.__whyNot = {};
+    // (--finish: the chip's own time for a picture, a 1-pixel read before and after it; it holds the page up, so only for that)
+    const px = new Uint8Array(4), finish = () => { const rf = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, rf); };
+    r.renderView = function (...a) {
+      if (window.__finish) finish();
+      const h = this.heldAbove, strips = h?.strips ?? 0, moved = h?.moved ?? 0, t0 = performance.now(), out = was.apply(this, a);
+      if (window.__finish) finish();
+      const t1 = performance.now();
+      if (window.__whyNot) (window.__whyNot[this.heldMoveNot] = (window.__whyNot[this.heldMoveNot] ?? 0) + 1), (this.heldMoveNot = '');
+      const e = { t0, t1, page: t1 - t0, how: (h?.moved ?? 0) > moved ? 'moved' : h?.use ? 'laid' : (h?.strips ?? 0) > strips ? 'strip' : h?.why === 'peek' ? 'peek' : 'exact', chip: null };
       T.push(e);
       const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
@@ -71,11 +109,70 @@ try {
       return out;
     };
   });
+  // (--parts: the page's time of each frame of the drag by method, its own time without what it calls; and the GL work of each picture)
+  if (process.argv.includes('--parts')) await page.evaluate(() => {
+    const e = window.__engine, r = e.renderer, P = (window.__P = { frames: [], cur: null, stack: [] });
+    const wrapAll = (o, tag) => {
+      const names = new Set();
+      for (let p = Object.getPrototypeOf(o); p && p !== Object.prototype; p = Object.getPrototypeOf(p)) for (const k of Object.getOwnPropertyNames(p)) if (k !== 'constructor' && typeof Object.getOwnPropertyDescriptor(p, k)?.value === 'function') names.add(k);
+      for (const k of names) {
+        const was = o[k];
+        o[k] = function (...a) {
+          const top = tag === 'engine' && k === 'frame';
+          if (top) P.cur = { parts: {}, t0: performance.now(), gl: {}, moved: r.heldAbove?.moved ?? 0 };
+          const f = P.cur;
+          if (!f) return was.apply(this, a);
+          const n = { t0: performance.now(), kids: 0 };
+          P.stack.push(n);
+          try { return was.apply(this, a); } finally {
+            P.stack.pop();
+            const dt = performance.now() - n.t0, up = P.stack.at(-1);
+            if (up) up.kids += dt;
+            const key = `${tag}.${k}`;
+            f.parts[key] = (f.parts[key] ?? 0) + dt - n.kids;
+            if (top) { f.ms = dt; f.how = (r.heldAbove?.moved ?? 0) > f.moved ? 'moved' : r.heldAbove?.use ? 'laid' : 'other'; P.frames.push(f); P.cur = null; }
+          }
+        };
+      }
+    };
+    wrapAll(e, 'engine');
+    wrapAll(r, 'renderer');
+    const G = WebGL2RenderingContext.prototype;
+    for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'useProgram', 'bindFramebuffer', 'blitFramebuffer', 'texImage2D', 'texSubImage2D', 'generateMipmap', 'clear']) {
+      const was = G[k];
+      G[k] = function (...a) { const f = P.cur; if (f) f.gl[k] = (f.gl[k] ?? 0) + 1; return was.apply(this, a); };
+    }
+  });
+  // (--held-input: Engine.frame asks the Renderer for the render input, Renderer.heldInputFor, as the line sent for Engine.ts would)
+  if (process.argv.includes('--held-input')) await page.evaluate(() => {
+    const e = window.__engine, was = e.renderInput;
+    e.renderInput = function (project, behind, lamp, onScreen) {
+      if (!onScreen || behind || lamp) return was.call(this, project, behind, lamp, onScreen);
+      return this.renderer.heldInputFor(project, this.view, () => was.call(this, project, behind, lamp, onScreen));
+    };
+  });
+  // (--trace: the page's main thread during the drag, by kind of task: pointer events, frames, timers; per move)
+  const trace = process.argv.includes('--trace') ? await page.context().newCDPSession(page) : null, traced = [];
+  if (trace) {
+    trace.on('Tracing.dataCollected', (e) => traced.push(...e.value));
+    const done = new Promise((r) => trace.once('Tracing.tracingComplete', r));
+    trace.done = done;
+    await trace.send('Tracing.start', { categories: 'devtools.timeline,disabled-by-default-devtools.timeline', transferMode: 'ReportEvents' });
+  }
+  // (--profile: where the page's time goes during the drag, by function: its own time, and with what it calls; per move)
+  const prof = process.argv.includes('--profile') ? await page.context().newCDPSession(page) : null;
+  if (prof) {
+    await prof.send('Profiler.enable');
+    await prof.send('Profiler.setSamplingInterval', { interval: 100 });
+    await prof.send('Profiler.start');
+  }
   const pressedAt = await page.evaluate(() => performance.now());
   await page.mouse.down();
   const box = await page.locator('[data-testid=viewport]').boundingBox();
-  const state = () => page.evaluate(() => { const h = window.__engine.renderer.heldAbove; if (!h) return null; const l = h.stopAt >= 0 ? window.__store.getState().project.layers[h.stopAt] : null; const run = h.run, H = window.__engine.renderer.viewFrame?.held; return { laid: h.laid, strips: h.strips, why: h.why, bytes: h.bytes(), stopAt: h.stopAt, stopKind: l?.kind, run, boxes: H && run && h.stopAt >= 0 ? { piece: H.boxes.slice(run.lo, run.hi + 1).map((b) => b.map(Math.round)), stop: H.boxes[h.stopAt].map(Math.round) } : null }; });
+  const state = () => page.evaluate(() => { const h = window.__engine.renderer.heldAbove; if (!h) return null; const l = h.stopAt >= 0 ? window.__store.getState().project.layers[h.stopAt] : null; const run = h.run, H = window.__engine.renderer.viewFrame?.held; return { missed: h.missed.slice(-6), laid: h.laid, strips: h.strips, why: h.why, bytes: h.bytes(), stopAt: h.stopAt, stopKind: l?.kind, run, boxes: H && run && h.stopAt >= 0 ? { piece: H.boxes.slice(run.lo, run.hi + 1).map((b) => b.map(Math.round)), stop: H.boxes[h.stopAt].map(Math.round) } : null }; });
+  const shots = !process.argv.includes('--no-shots');
   const both = async (k, s) => {
+    if (!shots) return;
     await sleep(250);
     const was = await state();
     await page.screenshot({ path: join(OUT, `m${k}-trial.png`), clip: box });
@@ -93,14 +190,64 @@ try {
     if (s === 40) await both(2, s);
     if (s === 60) await both(3, s);
   }
+  if (prof) {
+    const { profile } = await prof.send('Profiler.stop');
+    const nodes = new Map(profile.nodes.map((n) => [n.id, n])), up = new Map();
+    for (const n of profile.nodes) for (const c of n.children ?? []) up.set(c, n.id);
+    const dt = profile.timeDeltas, self = new Map(), total = new Map();
+    const name = (n) => `${n.callFrame.functionName || '(anon)'} ${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber + 1}`;
+    profile.samples.forEach((id, i) => {
+      const ms = (dt[i + 1] ?? dt[i]) / 1000, n = nodes.get(id), k = name(n);
+      if (n.callFrame.functionName === '(idle)' || n.callFrame.functionName === '(program)') return;
+      self.set(k, (self.get(k) ?? 0) + ms);
+      const seen = new Set();
+      for (let at = id; at != null; at = up.get(at)) { const kk = name(nodes.get(at)); if (!seen.has(kk)) seen.add(kk), total.set(kk, (total.get(kk) ?? 0) + ms); }
+    });
+    const top = (m, n) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `${(v / 60).toFixed(2)} ${k}`);
+    console.log('profile self', JSON.stringify(top(self, 25), null, 0));
+    console.log('profile total', JSON.stringify(top(total, 40), null, 0));
+    console.log('profile app', JSON.stringify(top(new Map([...total].filter(([k]) => !/layerOps-|\(root\)|\(anon\)/.test(k))), 60), null, 0));
+  }
+  if (trace) {
+    await trace.send('Tracing.end');
+    await trace.done;
+    // the renderer's main thread: each task, named by what ran in it
+    const main = traced.find((e) => e.name === 'thread_name' && e.args?.name === 'CrRendererMain' && traced.some((t) => t.pid === e.pid && t.name === 'EventDispatch'));
+    const on = traced.filter((e) => main && e.pid === main.pid && e.tid === main.tid && e.ph === 'X');
+    const tasks = on.filter((e) => e.name === 'RunTask'), by = {};
+    for (const t of tasks) {
+      const inner = on.filter((e) => e !== t && e.ts >= t.ts && e.ts + (e.dur ?? 0) <= t.ts + t.dur);
+      const ev = inner.find((e) => e.name === 'EventDispatch');
+      const kind = ev ? `event ${ev.args?.data?.type}` : inner.some((e) => e.name === 'FireAnimationFrame') ? 'frame' : inner.some((e) => e.name === 'TimerFire') ? 'timer' : inner.some((e) => e.name === 'FunctionCall') ? 'script' : 'other';
+      by[kind] = (by[kind] ?? 0) + t.dur / 1000;
+    }
+    const per = Object.fromEntries(Object.entries(by).map(([k, v]) => [k, +(v / 60).toFixed(2)]).sort((a, b) => b[1] - a[1]));
+    console.log('trace', JSON.stringify({ perMoveMs: per, totalPerMove: +(Object.values(by).reduce((a, b) => a + b, 0) / 60).toFixed(2) }));
+  }
+  // the last picture of the drag, and the finished one: from letting go until the exact picture is through
+  await sleep(250);
+  if (shots) await page.screenshot({ path: join(OUT, 'last.png'), clip: box });
+  const upAt = await page.evaluate(() => performance.now());
   await page.mouse.up();
-  await sleep(300);
+  await rest(1500);
+  if (shots) await page.screenshot({ path: join(OUT, 'done.png'), clip: box });
   // (the pictures drawn for the exact references between the moments are left out: 'both' draws them with the trial off)
-  const T = await page.evaluate(() => window.__T);
+  const T = await page.evaluate(() => window.__T), missed = await page.evaluate(() => window.__engine.renderer.heldAbove?.missed ?? []);
   const med = (xs) => (xs.length ? +xs.sort((a, b) => a - b)[xs.length >> 1].toFixed(1) : null), max = (xs) => (xs.length ? +Math.max(...xs).toFixed(1) : null);
   const of = (how) => { const xs = T.filter((e) => e.how === how); return { n: xs.length, pageMed: med(xs.map((e) => e.page)), pageMax: max(xs.map((e) => e.page)), chipMed: med(xs.filter((e) => e.chip != null).map((e) => e.chip)), chipMax: max(xs.filter((e) => e.chip != null).map((e) => e.chip)) }; };
-  const firstLaid = T.find((e) => e.how === 'laid');
-  const timing = { exact: of('exact'), strip: of('strip'), laid: of('laid'), changeOverMs: firstLaid ? Math.round(firstLaid.t0 - pressedAt) : null };
+  const firstLaid = T.find((e) => e.how === 'laid' || e.how === 'moved');
+  const after = T.filter((e) => e.t0 > upAt && e.how !== 'laid' && e.how !== 'moved'), done = after.at(-1);
+  const timing = { exact: of('exact'), strip: of('strip'), laid: of('laid'), moved: of('moved'), firstLaidMs: firstLaid ? Math.round(firstLaid.t0 - pressedAt) : null, letGo: { pictures: after.length, doneMs: done?.chip != null ? Math.round(done.t1 + done.chip - upAt) : null }, ahead, missed, over, whyNot: await page.evaluate(() => window.__whyNot) };
+  if (process.argv.includes('--parts')) {
+    const parts = await page.evaluate(() => {
+      const how = ['moved', 'laid', 'other'].find((h) => window.__P.frames.some((f) => f.how === h)) ?? 'laid', fs = window.__P.frames.filter((f) => f.how === how), med = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? +s[s.length >> 1].toFixed(2) : null; };
+      const keys = [...new Set(fs.flatMap((f) => Object.keys(f.parts)))], glk = [...new Set(fs.flatMap((f) => Object.keys(f.gl)))];
+      const by = Object.fromEntries(keys.map((k) => [k, med(fs.map((f) => f.parts[k] ?? 0))]).filter(([, v]) => v >= 0.05).sort((a, b) => b[1] - a[1]));
+      return { how, frames: fs.length, frameMs: med(fs.map((f) => f.ms)), by, gl: Object.fromEntries(glk.map((k) => [k, med(fs.map((f) => f.gl[k] ?? 0))])) };
+    });
+    console.log('parts', JSON.stringify(parts));
+    timing.parts = parts;
+  }
   console.log(JSON.stringify(timing));
   writeFileSync(join(OUT, 'moments.json'), JSON.stringify({ card: CARD.split(/[\\/]/).pop(), zoom: ZOOM, piece: { ...pt, kind: pt.kind }, dpr: 1.5, moments, timing }, null, 1));
   console.log(JSON.stringify(moments));

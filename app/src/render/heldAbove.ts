@@ -5,11 +5,20 @@
  * Everything above draws onto what is below it either over it (ONE, ONE_MINUS_SRC_ALPHA: pieces, tape, glue, glitter) or by multiplying
  * it (DST_COLOR, ZERO: the shadows of pieces; DST_COLOR, SRC_COLOR: some glue). Each of those makes a pixel below b into b * m + c, and so
  * do all of them one after the other: what lies above is two pictures, C (drawn onto 0) and M + C (drawn onto 1), and a picture of the
- * drag is below * M + C. That is before the capture, which runs as ever. It is not exact in three things: tape does not drape over the
- * moved piece, the shadows from above fall at the heights there were when they were made, and the heights of what lies above are left
- * out of the picture (the capture reads them only for its own light). At rest the exact picture is drawn again (Frame.loose).
+ * drag is below * M + C. That is before the capture, which runs as ever. Thin see-through paper above sends the drag the exact way. (Paper
+ * that lets light through reads what is below it in linear light, render/shaders/piece.ts: laid over, such paper that is not thin is a
+ * little off while the hand moves.)
  *
- * Made in strips over several pictures while the exact way goes on, and only where the exact way was slow in this very drag.
+ * What lies above keeps, while the hand moves, what it had from the piece where it was (the owner's rule, 29 Dec): the bumps it makes in
+ * paper and tape above, hot glue on or over it, the shadows from above at the heights there were. The view's glare stays as it was too.
+ * At rest the exact picture is drawn again (Frame.loose), and all of it is worked out anew.
+ *
+ * Made when a piece is picked, in strips while the hand rests (Renderer.heldSoon), or beside the first pictures of a drag.
+ *
+ * The piece itself is affine in what lies under it too: drawn onto 0 and onto 1 (with its shadow) it is two small pictures, and with the
+ * scene under it kept as a third, a picture of the drag is put together from pictures alone, the piece moved (move(), Renderer.heldMove):
+ * nothing in it goes through the layers, so it costs the same on a crowded card as on an empty one. Not where the piece is turned or
+ * sized, where the piece itself lets light through, or where anything but the piece changed: then the drag goes as above.
  */
 import type { RenderLayer } from './contracts';
 import type { GLKit, Program, RenderTarget } from './glkit';
@@ -17,18 +26,29 @@ import { sameLayer } from './under';
 
 type Box = [number, number, number, number];
 
-/** The exact way is slow from here on (a picture of the drag, on the page or on the chip), ms. */
-export const SLOW_MS = 20;
-/** The pictures are made in so many strips, one beside each picture of the drag: a strip costs about the same whatever its height (it is
- * the draws of every layer above, not the pixels), so they are not made smaller when slow. */
-const STRIPS = 4;
+/** The pictures are made in so many strips: a strip draws only the layers that reach into it, so a thin one costs less. */
+const STRIPS = 16;
+
+/** The piece that is picked just now (ui/viewport/Viewport.tsx), for the pictures to be made before it is dragged. */
+let pickedIds: readonly string[] = [];
+const pickListeners = new Set<() => void>();
+export function heldPicked(ids: readonly string[]): void {
+  if (ids.length === pickedIds.length && ids.every((id, i) => id === pickedIds[i])) return;
+  pickedIds = ids;
+  for (const fn of pickListeners) fn();
+}
+export const picked = (): readonly string[] => pickedIds;
+export function onHeldPicked(fn: () => void): () => void {
+  pickListeners.add(fn);
+  return () => void pickListeners.delete(fn);
+}
 
 /** On with ?heldabove=1; a check script may set globalThis.__heldAboveOn to draw a moment both ways (tests/perf/heldabove.mjs). */
 export const trialOn = (): boolean =>
   (globalThis as { __heldAboveOn?: boolean }).__heldAboveOn ?? (typeof location !== 'undefined' && new URLSearchParams(location.search).get('heldabove') === '1');
 
 /** Why a drag goes the exact way (shown for the owner's pictures; tests). */
-export type Why = 'laid over' | 'peek' | 'off' | 'at rest' | 'not slow' | 'moved apart' | 'nothing above' | 'blurring sheet above' | 'hot glue above changes' | 'layers came or went' | 'not ready';
+export type Why = 'laid over' | 'peek' | 'off' | 'at rest' | 'moved apart' | 'nothing above' | 'see-through sheet above' | 'layers came or went' | 'not ready' | 'not picked';
 
 /**
  * Which layers move in this picture: `was` the layers of the picture before, `now` these. One run of them, lo..hi, with something above;
@@ -63,6 +83,39 @@ void main() {
   o = u_add > 0.5 ? c : texelFetch(u_mc, p, 0) - c;
 }`;
 const NAME = 'held-above';
+// the scene under the piece, the piece where it is now (made onto 0 and onto 1 in u_piece, frame px, `u_shift` from here), what lies above
+const MOVE_FS = `#version 300 es
+precision highp float;
+uniform sampler2D u_below, u_p0, u_p1, u_c, u_mc;
+uniform ivec2 u_shift;
+uniform ivec4 u_piece;
+out vec4 o;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy), q = p - u_shift;
+  vec4 b = texelFetch(u_below, p, 0);
+  if (all(greaterThanEqual(q, u_piece.xy)) && all(lessThan(q, u_piece.zw))) {
+    vec4 a = texelFetch(u_p0, q - u_piece.xy, 0);
+    b = b * (texelFetch(u_p1, q - u_piece.xy, 0) - a) + a;
+  }
+  vec4 c = texelFetch(u_c, p, 0);
+  o = b * (texelFetch(u_mc, p, 0) - c) + c;
+}`;
+const MOVE = 'held-move';
+
+/** A card as the Engine has it (its layers in its own order). */
+export interface Raw {
+  layers: readonly RenderLayer['layer'][];
+}
+
+/** The card but for its layers, as a picture of the drag compares it (by reference: while a hand drags, nothing else is made anew). */
+export interface Around {
+  project: object;
+  style?: unknown;
+  backgroundImage?: unknown;
+  candle?: unknown;
+  underImage?: unknown;
+  workSurface?: unknown;
+}
 
 /** What the pictures were made for: when any of it is not the same, they are made again. */
 interface Key {
@@ -71,6 +124,13 @@ interface Key {
   base: unknown[];
   above: readonly RenderLayer[];
   ids: string;
+  /** The moving layers where the pictures were made with them: what lies above has its bumps from there. */
+  from: readonly RenderLayer[];
+  /** Where they lie, and how many layers there are. */
+  lo: number;
+  n: number;
+  /** The rest of the card when last seen the same (move()). */
+  around: Around | null;
 }
 
 export class HeldAbove {
@@ -79,61 +139,72 @@ export class HeldAbove {
   private key: Key | null = null;
   private c: RenderTarget | null = null;
   private mc: RenderTarget | null = null;
+  /** The scene under the moving piece, and the piece onto 0 and onto 1 in `pieceBox` (frame px), where those are made (move()). */
+  private below: RenderTarget | null = null;
+  private p0: RenderTarget | null = null;
+  private p1: RenderTarget | null = null;
+  private pieceBox: Box | null = null;
+  private moveProgram: Program | null = null;
+  /** Where the piece was put in the last picture of the drag (frame px, from where it was made). */
+  private shifted: [number, number] = [0, 0];
   /** Rows made, from the bottom of the frame. */
   private rows = 0;
   private run: { lo: number; hi: number } | null = null;
-  private slow = false;
-  /** The last picture of the drag drawn the exact way: page ms, and its fence for the chip's time. */
-  private timing: { sync: WebGLSync; at: number } | null = null;
+  /** The pictures were found to be for this drag (made with the moving layers where it began). */
+  private forDrag = false;
   /** What this picture does: lay the pictures over above `from`, or make them (`making`). */
   use: { from: number } | null = null;
-  making: { from: number; onto: 0 | 1 } | null = null;
+  making: { from: number; lo: number; box: Box; onto: 0 | 1 } | null = null;
   why: Why = 'off';
-  /** Pictures laid over / strips made in this drag (tests, the owner's pictures). */
+  /** Pictures laid over / of them put together from pictures alone (move()) / strips made (tests, the owner's pictures). */
   laid = 0;
+  moved = 0;
   strips = 0;
-  /** The layers that show what is under them blurred (only when counted). */
+  /** The layers that show what is under them another way (only when counted). */
   blurring: number[] = [];
+  /** Why pictures were dropped (tests/perf/heldabove.mjs). */
+  missed: string[] = [];
+  shiftNot = '';
   /** The layer that sent it the exact way, where one did (-1: none). */
   stopAt = -1;
 
   constructor(private kit: GLKit, private on: () => boolean = trialOn) {}
 
   /**
-   * Before a picture of the view is drawn. `draft`: a hand moves something; `was`: the layers the frame shows now. `blurs`: a layer
-   * shows what lies under it blurred. `unsteady(lo, hi)`: hot glue above the moving layers lies on them, and so changes with them.
+   * Before a picture of the view is drawn. `draft`: a hand moves something; `was`: the layers the frame shows now. `seeThrough`: a layer
+   * reads what lies under it (paper that lets light through).
    */
-  begin(frame: object, base: unknown[], was: readonly RenderLayer[] | null, now: readonly RenderLayer[], draft: boolean, blurs: (rl: RenderLayer) => boolean, unsteady: (lo: number, hi: number) => number): void {
+  begin(frame: object, base: unknown[], was: readonly RenderLayer[] | null, now: readonly RenderLayer[], draft: boolean, seeThrough: (rl: RenderLayer, strict?: boolean) => boolean, around: Around | null = null): void {
     this.use = null;
-    this.noteChip();
-    // (a check script counts what blurs on a card: tests/perf/heldabove.mjs --count)
-    if ((globalThis as { __countBlurs?: boolean }).__countBlurs) this.blurring = now.flatMap((rl, i) => (blurs(rl) ? [i] : []));
+    // (a check script counts what lets light through on a card: tests/perf/heldabove.mjs --count)
+    if ((globalThis as { __countBlurs?: boolean }).__countBlurs) this.blurring = now.flatMap((rl, i) => (seeThrough(rl) ? [i] : []));
     if (!this.on()) return this.rest('off');
     // (a check script draws one picture the exact way and keeps all else: tests/perf/heldabove.mjs)
     if ((globalThis as { __heldAbovePeek?: boolean }).__heldAbovePeek) return void (this.why = 'peek');
     // (asked at rest: while a hand drags, no program is compiled)
     this.ask();
-    if (!draft || !was) return this.rest('at rest');
+    if (!draft || !was) {
+      // (pictures made where the piece no longer lies are not for the next drag)
+      const k = this.key, by = k && new Map(now.map((rl) => [rl.layer.id, rl]));
+      if (k && by && k.from.some((rl) => { const n = by.get(rl.layer.id); return !n || !samePlace(rl, n); })) this.dropPictures();
+      this.why = 'at rest';
+      this.run = null;
+      this.forDrag = false;
+      this.laid = this.moved = 0;
+      this.shifted = [0, 0];
+      return;
+    }
     const r = movingRun(was, now);
     if (r !== 'still') {
-      if (typeof r === 'string') return this.drop(r);
+      if (typeof r === 'string') return void ((this.why = r), (this.run = null));
       this.run = r;
     }
     const run = this.run;
-    if (!run) return this.drop('at rest');
-    const above = now.slice(run.hi + 1);
-    const b = above.findIndex(blurs);
-    this.stopAt = b < 0 ? -1 : run.hi + 1 + b;
-    if (b >= 0) return this.drop('blurring sheet above');
-    const hot = unsteady(run.lo, run.hi);
-    if (hot >= 0) return (this.stopAt = hot), this.drop('hot glue above changes');
-    const ids = now.slice(run.lo, run.hi + 1).map((rl) => rl.layer.id).join();
-    const k = this.key;
-    if (!k || k.frame !== frame || k.ids !== ids || k.above.length !== above.length || !sameBase(k.base, base) || k.above.some((rl, i) => !sameLayer(rl, above[i]))) {
-      this.dropPictures();
-      this.key = { frame, base, above, ids };
-    }
-    if (!this.slow) return void (this.why = 'not slow');
+    if (!run) return void (this.why = 'at rest');
+    // (the first pictures of a drag may come another way, Renderer.pieceStandIn: pictures made at rest are for the drag that begins from
+    // there, as begin() at rest saw; made in the drag, they are made with the piece where it is then)
+    if (!this.fits(frame, base, now, run, seeThrough, this.key?.ids === now.slice(run.lo, run.hi + 1).map((rl) => rl.layer.id).join() ? this.key.from : was.slice(run.lo, run.hi + 1), around)) return;
+    this.forDrag = true;
     if (this.c && this.rows >= this.c.height) {
       this.use = { from: run.hi + 1 };
       this.why = 'laid over';
@@ -141,48 +212,158 @@ export class HeldAbove {
     } else this.why = 'not ready';
   }
 
-  /** A picture of the drag was drawn the exact way in `ms` on the page: and on the chip, as the next pictures will tell. */
-  drewExact(ms: number): void {
-    if (!this.on() || !this.run || this.use) return;
-    if (ms > SLOW_MS) this.slow = true;
-    const gl = this.kit.gl;
-    if (!this.timing && !this.slow) {
-      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      if (sync) this.timing = { sync, at: performance.now() };
-    }
-  }
-  private noteChip(): void {
-    const t = this.timing, gl = this.kit.gl;
-    if (!t) return;
-    if (gl.isContextLost()) return void (this.timing = null);
-    const done = gl.getSyncParameter(t.sync, gl.SYNC_STATUS) === gl.SIGNALED;
-    if (!done && performance.now() - t.at <= SLOW_MS) return;
-    // (still not through after SLOW_MS: slow. Through by now says only "so long at most": not slow, the pictures may be far apart)
-    if (!done) this.slow = true;
-    gl.deleteSync(t.sync);
-    this.timing = null;
+  /**
+   * At rest with `ids` picked: are there pictures still to make for them (nextStrip)? They are dropped when they are not for what is
+   * picked and where it lies.
+   */
+  ahead(frame: object, base: unknown[], now: readonly RenderLayer[], ids: readonly string[], seeThrough: (rl: RenderLayer, strict?: boolean) => boolean, around: Around | null = null): boolean {
+    if (!this.on() || !ids.length) return this.dropPictures(), (this.why = 'not picked'), false;
+    const at = ids.map((id) => now.findIndex((rl) => rl.layer.id === id)).sort((a, b) => a - b);
+    const lo = at[0], hi = at[at.length - 1];
+    if (lo < 0 || hi - lo !== at.length - 1) return this.dropPictures(), (this.why = 'moved apart'), false;
+    if (hi === now.length - 1) return this.dropPictures(), (this.why = 'nothing above'), false;
+    this.run = { lo, hi };
+    if (!this.fits(frame, base, now, this.run, seeThrough, now.slice(lo, hi + 1), around)) return false;
+    return !this.c || this.rows < this.c.height;
   }
 
-  /** The next strip to make (frame px), with `w` x `h` frame; null when there is none to make now. Call made() after it. */
-  nextStrip(w: number, h: number): Box | null {
-    if (!this.on() || !this.slow || !this.run || !this.key || this.use) return null;
-    if (!this.program) return this.ask(), null;
+  /** Are the pictures (made or to make) for this? When not, they go and are made anew for it, unless something above lets light through. */
+  private fits(frame: object, base: unknown[], now: readonly RenderLayer[], run: { lo: number; hi: number }, seeThrough: (rl: RenderLayer, strict?: boolean) => boolean, from: readonly RenderLayer[], around: Around | null): boolean {
+    const above = now.slice(run.hi + 1);
+    const b = (globalThis as { __heldSeeThrough?: boolean }).__heldSeeThrough ? -1 : above.findIndex((rl) => seeThrough(rl));
+    this.stopAt = b < 0 ? -1 : run.hi + 1 + b;
+    if (b >= 0) return this.dropPictures(), (this.why = 'see-through sheet above'), false;
+    const ids = now.slice(run.lo, run.hi + 1).map((rl) => rl.layer.id).join();
+    const k = this.key;
+    const miss = !k ? 'none' : k.frame !== frame ? 'frame' : k.ids !== ids ? 'ids' : k.above.length !== above.length || k.above.some((rl, i) => !sameAbove(rl, above[i])) ? 'above' : !sameBase(k.base, base) ? 'base' : k.from.length !== from.length || k.from.some((rl, i) => !samePlace(rl, from[i])) ? 'from' : '';
+    if (miss) {
+      if (this.c) {
+        // (what of it: the first layer above or element of the base that is not the same)
+        const i = miss === 'above' ? k!.above.findIndex((rl, j) => !sameAbove(rl, above[j])) : miss === 'base' ? k!.base.findIndex((v, j) => !sameBase([v], [base[j]])) : -1;
+        const what = miss === 'above' && i >= 0 ? `${above[i].layer.kind} ${(['layer', 'built', 'baseHeightMm', 'elevationMm', 'ownEdge'] as const).filter((f) => k!.above[i][f] !== above[i][f]).join('+') || 'matrix'}` : miss === 'base' ? `${JSON.stringify(k!.base[i])?.slice(0, 60)} -> ${JSON.stringify(base[i])?.slice(0, 60)}` : miss === 'from' ? `${[...k!.from[0].layerMatrix].map((v) => +v.toFixed(2))} ${k!.from[0].layer.id} -> ${[...from[0].layerMatrix].map((v) => +v.toFixed(2))} ${from[0].layer.id}` : '';
+        this.missed.push(`${miss} ${i} ${what}`);
+      }
+      this.dropPictures();
+      this.key = { frame, base, above, ids, from, lo: run.lo, n: now.length, around };
+      // (the piece as pictures of its own, unless it is see-through itself)
+      this.pieceWanted = !(globalThis as { __heldNoPiece?: boolean }).__heldNoPiece && !from.some((rl) => seeThrough(rl, true));
+    } else if (around) this.key!.around = around;
+    return true;
+  }
+
+  private pieceWanted = false;
+
+  /**
+   * The next strip to make (frame px), with `w` x `h` frame; null when there is none to make now. Call made() after it. `piece`: where the
+   * moving piece reaches (frame px, its shadow with it), asked when the pictures are begun.
+   */
+  nextStrip(w: number, h: number, piece: () => Box | null = () => null): Box | null {
+    if (!this.on() || !this.run || !this.key || this.use) return null;
+    if (!this.program || !this.moveProgram) return this.ask(), null;
     if (!this.c) {
       const gl = this.kit.gl, cf = { internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT };
       this.c = this.kit.target(w, h, [cf]);
       this.mc = this.kit.target(w, h, [cf]);
+      const pb = this.pieceWanted ? piece() : null;
+      if (pb && pb[2] > pb[0] && pb[3] > pb[1]) {
+        this.pieceBox = pb;
+        this.below = this.kit.target(w, h, [cf]);
+        this.p0 = this.kit.target(pb[2] - pb[0], pb[3] - pb[1], [cf]);
+        this.p1 = this.kit.target(pb[2] - pb[0], pb[3] - pb[1], [cf]);
+      }
       this.rows = 0;
       // (the first strip with the next picture)
       return null;
     }
     if (this.rows >= h) return null;
-    this.making = { from: this.run.hi + 1, onto: 0 };
-    return [0, this.rows, w, Math.min(h, this.rows + Math.ceil(h / STRIPS))];
+    const box: Box = [0, this.rows, w, Math.min(h, this.rows + Math.ceil(h / STRIPS))];
+    this.making = { from: this.run.hi + 1, lo: this.p0 ? this.run.lo : -1, box, onto: 0 };
+    return box;
+  }
+
+  /**
+   * While a strip is made (Renderer.drawScene, `acc` the frame's colour, the strip's window set), before layer `i`: what is drawn so far is
+   * kept where it is wanted (the scene under the piece; the piece), and true when the colour is to be cleared now (to making.onto).
+   */
+  mark(i: number, acc: RenderTarget): boolean {
+    const m = this.making!, b = m.box, gl = this.kit.gl;
+    if (i === m.lo) {
+      if (m.onto === 0) copy(gl, acc, this.below!, b, b);
+      return true;
+    }
+    if (i !== m.from) return false;
+    const pb = this.pieceBox, q: Box | null = pb && [Math.max(b[0], pb[0]), Math.max(b[1], pb[1]), Math.min(b[2], pb[2]), Math.min(b[3], pb[3])];
+    if (q && q[2] > q[0] && q[3] > q[1]) copy(gl, acc, m.onto ? this.p1! : this.p0!, q, [q[0] - pb![0], q[1] - pb![1], q[2] - pb![0], q[3] - pb![1]]);
+    return true;
+  }
+
+  /**
+   * Where the moving piece is now against where its pictures were made (whole frame px, `kx` and `ky` frame px per card px), when a picture
+   * of the drag may be put together from them (move()): the same card, the same layers but for where the piece lies, moved and not turned.
+   * Only the moving layers are looked at, and the card around them. Null: not this way.
+   */
+  shift(layers: readonly RenderLayer[], around: Around, kx: number, ky: number): [number, number] | null {
+    const k = this.key, a = k?.around, no = (why: string) => ((this.shiftNot = why), null);
+    if ((globalThis as { __heldAbovePeek?: boolean }).__heldAbovePeek) return no('peek');
+    if (!k || !a || !this.p0 || !this.ready() || layers.length !== k.n) return no(`key ${!!k} ${!!a} ${!!this.p0} ${this.ready()} ${layers.length} ${k?.n}`);
+    let dx = 0, dy = 0;
+    for (let i = 0; i < k.from.length; i++) {
+      const was = k.from[i], now = layers[k.lo + i], m = was.layerMatrix, n = now?.layerMatrix;
+      if (!now || now.layer.id !== was.layer.id || now.built !== was.built || n[0] !== m[0] || n[1] !== m[1] || n[3] !== m[3] || n[4] !== m[4]) return no(`layer ${i} ${now?.layer.id === was.layer.id} ${now?.built === was.built}`);
+      const x = n[6] - m[6], y = n[7] - m[7];
+      if (i === 0) (dx = x), (dy = y);
+      else if (Math.abs(x - dx) > 1e-6 || Math.abs(y - dy) > 1e-6) return no('apart');
+    }
+    if (around.style !== a.style || around.backgroundImage !== a.backgroundImage || around.candle !== a.candle || around.underImage !== a.underImage || around.workSurface !== a.workSurface) return no('around');
+    const p = around.project as Record<string, unknown>, q = a.project as Record<string, unknown>;
+    if (p !== q) {
+      // (a piece lifted off its glue leaves a peel when the drag begins: what lies above keeps what it had while the hand moves)
+      const keys = (o: object) => Object.keys(o).filter((key) => key !== 'layers' && key !== 'peels' && key !== 'updatedAt');
+      const kp = keys(p);
+      if (kp.length !== keys(q).length) return no('keys');
+      for (const key of kp) if (p[key] !== q[key]) return no(`project ${key}`);
+    }
+    return [Math.round(dx * kx), Math.round(dy * ky)];
+  }
+
+  /**
+   * A picture of the drag into the frame's colour (`acc`, `w` x `h`), the piece `at` (shift()): put together where the piece was in the
+   * last one and where it is now. Returns those boxes (frame px), for the capture to run there.
+   */
+  move(acc: RenderTarget, at: [number, number], w: number, h: number): Box[] {
+    const pb = this.pieceBox!, [ox, oy] = this.shifted;
+    if (at[0] === ox && at[1] === oy) return [];
+    const clip = (b: Box): Box => [Math.max(0, b[0]), Math.max(0, b[1]), Math.min(w, b[2]), Math.min(h, b[3])];
+    const was = clip([pb[0] + ox, pb[1] + oy, pb[2] + ox, pb[3] + oy]), now = clip([pb[0] + at[0], pb[1] + at[1], pb[2] + at[0], pb[3] + at[1]]);
+    // (one box where the two lie close: the drag moves a little each time)
+    const one: Box = [Math.min(was[0], now[0]), Math.min(was[1], now[1]), Math.max(was[2], now[2]), Math.max(was[3], now[3])];
+    const area = (b: Box) => Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]);
+    const boxes = (area(one) <= 1.5 * (area(was) + area(now)) ? [one] : [was, now]).filter((b) => area(b) > 0);
+    const gl = this.kit.gl, p = this.moveProgram!;
+    acc.bindDrawBuffers([true, false]);
+    gl.disable(gl.BLEND);
+    p.use().tex('u_below', this.below!.textures[0]).tex('u_p0', this.p0!.textures[0]).tex('u_p1', this.p1!.textures[0]).tex('u_c', this.c!.textures[0]).tex('u_mc', this.mc!.textures[0]);
+    gl.uniform2i(p.loc('u_shift'), at[0], at[1]);
+    gl.uniform4i(p.loc('u_piece'), pb[0], pb[1], pb[2], pb[3]);
+    gl.enable(gl.SCISSOR_TEST);
+    for (const b of boxes) {
+      gl.scissor(b[0], b[1], b[2] - b[0], b[3] - b[1]);
+      this.kit.drawQuad();
+    }
+    gl.disable(gl.SCISSOR_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.shifted = [at[0], at[1]];
+    this.why = 'laid over';
+    this.laid++;
+    this.moved++;
+    return boxes;
   }
   private ask(): void {
     if (this.asked) return;
     this.asked = true;
     void this.kit.programAsync(NAME, VS, FS).then((p) => (this.program = p), () => undefined);
+    void this.kit.programAsync(MOVE, VS, MOVE_FS).then((p) => (this.moveProgram = p), () => undefined);
   }
   /** The strip was made. */
   made(box: Box): void {
@@ -210,9 +391,55 @@ export class HeldAbove {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
 
+  /**
+   * (Engine.frame, through Renderer.heldInputFor) The render input of the next picture of the drag without going through the layers:
+   * `last`, made from the card `lastRaw`, with the moving layers where `raw` has them now. Only where the pictures are made, and nothing of
+   * `raw` but where the moving layers lie changed (by reference; the layers themselves only moved, not turned or sized). The rest of the
+   * input, the heights the piece stands on among them, stays as it was: such a picture is put together from the pictures (move()), and the
+   * card is made the whole way again at rest. Null: not this way.
+   */
+  inputFor(raw: Raw, lastRaw: Raw, last: { layers: readonly RenderLayer[] }): RenderLayer[] | null {
+    const k = this.key;
+    if (!k || !this.p0 || !this.ready() || raw.layers.length !== lastRaw.layers.length || last.layers.length !== k.n) return null;
+    const p = raw as unknown as Record<string, unknown>, q = lastRaw as unknown as Record<string, unknown>;
+    if (p !== q) for (const key in p) if (key !== 'layers' && key !== 'updatedAt' && key !== 'peels' && p[key] !== q[key]) return null;
+    // (where the moving layers are in the card's own list: found once for these pictures)
+    const ids = k.from.map((rl) => rl.layer.id);
+    if (this.rawAt?.key !== k || this.rawAt.at.some((j, i) => raw.layers[j]?.id !== ids[i])) this.rawAt = { key: k, at: ids.map((id) => raw.layers.findIndex((l) => l.id === id)) };
+    const at = this.rawAt.at;
+    if (at.some((j) => j < 0)) return null;
+    // (the card's list is made anew when a layer moves; the others in it are the same)
+    let moved = 0;
+    for (let j = 0; j < raw.layers.length; j++) if (raw.layers[j] !== lastRaw.layers[j]) moved++;
+    if (moved > at.length) return null;
+    const layers = last.layers.slice();
+    for (let i = 0; i < at.length; i++) {
+      const l = raw.layers[at[i]], rl = layers[k.lo + i], t = l.transform, u = rl.layer.transform;
+      if (rl.layer.id !== l.id || rl.ownEdge || t.rotation !== u.rotation || t.scale !== u.scale || t.flipX !== u.flipX || (t as { scaleY?: number }).scaleY !== (u as { scaleY?: number }).scaleY) return null;
+      if (rl.layer === l) continue;
+      // (moved only: the matrix is the one it had, standing elsewhere; Engine's layerMatrix puts the place last)
+      const m = rl.layerMatrix.slice();
+      m[6] = t.x;
+      m[7] = t.y;
+      layers[k.lo + i] = { ...rl, layer: l, layerMatrix: m };
+    }
+    return layers;
+  }
+  private rawAt: { key: Key; at: number[] } | null = null;
+
+  /** The moving layers the pictures are for (made at rest: ahead()). */
+  runNow(): { lo: number; hi: number } | null {
+    return this.run;
+  }
+
+  /** The pictures are made (for the frame they were made for). */
+  ready(): boolean {
+    return this.on() && !!this.c && this.rows >= this.c.height;
+  }
+
   /** Bytes held now. */
   bytes(): number {
-    return this.c ? this.c.width * this.c.height * 8 * 2 : 0;
+    return [this.c, this.mc, this.below, this.p0, this.p1].reduce((n, t) => n + (t ? t.width * t.height * 8 : 0), 0);
   }
 
   private drop(why: Why): void {
@@ -223,15 +450,14 @@ export class HeldAbove {
   private rest(why: Why): void {
     this.drop(why);
     this.run = null;
-    this.slow = false;
+    this.forDrag = false;
     this.laid = this.strips = 0;
-    if (this.timing) this.kit.gl.deleteSync(this.timing.sync);
-    this.timing = null;
   }
   private dropPictures(): void {
-    this.c?.dispose();
-    this.mc?.dispose();
-    this.c = this.mc = null;
+    for (const t of [this.c, this.mc, this.below, this.p0, this.p1]) t?.dispose();
+    this.c = this.mc = this.below = this.p0 = this.p1 = null;
+    this.pieceBox = null;
+    this.shifted = [0, 0];
     this.rows = 0;
     this.key = null;
     this.making = null;
@@ -239,8 +465,34 @@ export class HeldAbove {
 
   dispose(): void {
     this.rest('off');
-    this.program = null; // (the kit's own)
+    this.program = this.moveProgram = null; // (the kit's own)
   }
+}
+
+/**
+ * A layer above is the same for the pictures where only its height changed: it lies on the moving piece, and while the hand moves it
+ * keeps what it had from where the piece was (the owner's rule, 29 Dec). At rest it is drawn anew.
+ */
+function sameAbove(a: RenderLayer, b: RenderLayer): boolean {
+  return sameLayer({ ...a, baseHeightMm: b.baseHeightMm, elevationMm: b.elevationMm }, b);
+}
+
+/** The moving piece lies where it lay when the pictures were made (pressed, it may be another layer object: lifted off its glue). */
+function samePlace(a: RenderLayer, b: RenderLayer): boolean {
+  for (let i = 0; i < 9; i++) if (a.layerMatrix[i] !== b.layerMatrix[i]) return false;
+  return a.layer.id === b.layer.id;
+}
+
+/** A copy of `a` in one target to `b` in another, whatever window the strip set (render/window.ts lets no other scissor be switched off). */
+function copy(gl: WebGL2RenderingContext, from: RenderTarget, to: RenderTarget, a: Box, b: Box): void {
+  if (typeof WebGL2RenderingContext !== 'undefined') WebGL2RenderingContext.prototype.disable.call(gl, gl.SCISSOR_TEST);
+  else gl.disable(gl.SCISSOR_TEST);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from.fbo);
+  gl.readBuffer(gl.COLOR_ATTACHMENT0);
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to.fbo);
+  gl.blitFramebuffer(a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3], gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
 }
 
 function sameBase(a: unknown[], b: unknown[]): boolean {

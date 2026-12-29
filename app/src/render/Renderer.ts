@@ -113,7 +113,7 @@ import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from '.
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
 import { TentShelf } from '../glue/tentShelf';
 import { besides, throughWindow } from './window';
-import { HeldAbove } from './heldAbove';
+import { HeldAbove, onHeldPicked, picked, trialOn as heldTrialOn, type Raw } from './heldAbove';
 import { changedBoxes, drawnAnew, farLooks, grow, holds, join, layerBoxes, groundCarries, layerSlants, meets, moveOrder, patchRects, shifted, solidBoxes, unsteadyBoxes, type Box, type Held, type Setting, type Slant } from './influence';
 import { AT_REST_MAX_BYTES, cutBelow, keepsUnder, sameBelow, UNDER_LINGER_MS, UNDER_MAX_BYTES, UNDER_SMALL_BYTES, type Drawn, type Under } from './under';
 import { CORNER_KEEP_FS, CornerKeep, type Box4, type OwnLineTex } from './cornerKeep';
@@ -1359,40 +1359,124 @@ export class Renderer {
 
   /** A held piece: what lies above it as one picture, laid over every picture of the drag (render/heldAbove.ts, a trial). */
   private heldFor(input: RenderInput, r: Region, f: Frame, draft: boolean): HeldAbove {
-    const ha = (this.heldAbove ??= new HeldAbove(this.kit)), base = [...this.sceneKey({ ...input, layers: [] }, r.scale, 0), r.cx0, r.cy0, r.cx1, r.cy1, r.tileX, r.tileY, r.w, r.h];
-    const blurs = (rl: RenderLayer) => !!rl.built?.pieces.some((q) => !q.ink && sheetOptics(q.paper, q.look.paper, resolvePrintMode(q.look.paper, q.paper)).blur);
-    // (hot glue as far as its strokes go, not as far as it reaches: the layer's box holds its shadow too)
-    const h = f.held, k = input.project.canvas.dpi / 25.4;
-    const strokes = (l: Layer): Box[] => (l.kind === 'glue' ? l.strokes.flatMap((st) => st.points.map(([x, y]): Box => grow([x, y, x, y], (st.widthMm / 2) * k))) : []);
-    const hot = (lo: number, hi: number) => (h ? h.layers.findIndex((rl, i) => i > hi && rl.layer.kind === 'glue' && rl.layer.glue === 'hot-glue' && strokes(rl.layer).some((q) => h.boxes.slice(lo, hi + 1).some((b) => meets(b, q)))) : -1);
-    ha.begin(f, base, h?.layers ?? null, input.layers, draft && this.patches(input), blurs, hot);
+    const ha = (this.heldAbove ??= new HeldAbove(this.kit));
+    this.heldInput = input;
+    ha.begin(f, this.heldBase(input, r), f.held?.layers ?? null, input.layers, draft && this.patches(input), seeThrough, input);
+    // (at rest with a piece picked: its pictures are made, or made anew where it now lies)
+    if (!ha.use && !draft && picked().length) this.heldSoon();
     return ha;
   }
-  /** After a picture of the drag: it was drawn the exact way in `ms`, and a strip of the pictures is made (drawn whole twice, onto 0 and onto 1, and put back). */
-  private heldAfter(input: RenderInput, r: Region, f: Frame, ha: HeldAbove, ms: number): void {
+  private heldBase(input: RenderInput, r: Region): unknown[] {
+    // (a piece lifted off its glue leaves a peel when the drag begins: what lies above keeps what it had while the hand moves)
+    return [...this.sceneKey({ ...input, project: { ...input.project, peels: undefined }, layers: [] }, r.scale, 0), r.cx0, r.cy0, r.cx1, r.cy1, r.tileX, r.tileY, r.w, r.h];
+  }
+  /** After a picture of the drag: laid over, it is drawn exactly at rest; drawn the exact way, a strip of the pictures may be made beside it. */
+  private heldAfter(input: RenderInput, r: Region, f: Frame, ha: HeldAbove): void {
     if (ha.use) return void (f.loose = true);
-    ha.drewExact(ms);
     const box = ha.nextStrip(f.w, f.h);
-    if (!box) return;
-    const t0 = performance.now(), [x0, y0, x1, y1] = box, w = x1 - x0, h = y1 - y0, aside = this.asideFor(w, h), here: Box = [0, 0, w, h];
-    const kx = r.w / (r.cx1 - r.cx0), ky = r.h / (r.cy1 - r.cy0), from = ha.making!.from;
+    if (box) this.heldStrip(input, r, f, ha, box);
+  }
+  /** A strip of the pictures: the scene drawn there twice, what lies above onto 0 and onto 1 (Renderer.drawScene), and the frame put back. */
+  private heldStrip(input: RenderInput, r: Region, f: Frame, ha: HeldAbove, kept: Box): void {
+    // (drawn as far round the strip as the scene looks round a pixel: what reads round it sees what lies there, and only the strip is kept)
+    const m = (this.heldApron ??= { scale: r.scale, px: this.looksRound(input, r.scale).scene }).scale === r.scale ? this.heldApron.px : (this.heldApron = { scale: r.scale, px: this.looksRound(input, r.scale).scene }).px;
+    const box: Box = [Math.max(0, kept[0] - m), Math.max(0, kept[1] - m), Math.min(f.w, kept[2] + m), Math.min(f.h, kept[3] + m)];
+    const [x0, y0, x1, y1] = box, w = x1 - x0, h = y1 - y0, aside = this.asideFor(w, h), here: Box = [0, 0, w, h];
+    const kx = r.w / (r.cx1 - r.cx0), ky = r.h / (r.cy1 - r.cy0);
+    // (only the layers that reach into the strip: below it too, for the heights what lies above stands on)
     const near = f.held ? this.reachesInto(f.held.boxes, { ...r, cx0: r.cx0 + x0 / kx, cy0: r.cy0 + y0 / ky, cx1: r.cx0 + x1 / kx, cy1: r.cy0 + y1 / ky, w, h }) : null;
     this.putIn(f, aside, box, here, false);
     try {
       for (const onto of [0, 1] as const) {
-        this.putIn(aside, f, here, box, false);
-        this.copyHeight(f, box);
         ha.making!.onto = onto;
-        this.reaches = near && ((i) => i < from || near(i));
+        this.reaches = near;
         throughWindow(this.kit.gl, box, f.w, f.h, () => this.drawScene(input, { ...r, part: true, cut: box }, f));
-        this.blit(f.acc.fbo, ha.into(onto).fbo, box, box);
+        this.blit(f.acc.fbo, ha.into(onto).fbo, kept, kept);
       }
     } finally {
       this.reaches = null;
       this.putIn(aside, f, here, box, false);
       this.copyHeight(f, box);
-      ha.made(box);
+      ha.made(kept);
     }
+  }
+  private heldApron: { scale: number; px: number } | null = null;
+  private heldInput: RenderInput | null = null;
+  private heldTimer: ReturnType<typeof setTimeout> | null = null;
+  private heldOff = onHeldPicked(() => this.heldSoon());
+  /** The pictures of a picked piece are made while the hand rests, a strip at a time: never in the way of the first picture of a drag. */
+  private heldSoon(ms = 60): void {
+    if (this.heldTimer || !heldTrialOn()) return;
+    this.heldTimer = setTimeout(() => {
+      this.heldTimer = null;
+      const f = this.viewFrame, r = this.viewRegion, input = this.heldInput, ha = this.heldAbove;
+      if (!f || !r || !input || !ha || this.kit.gl.isContextLost() || this.lastResult?.mode !== 'view') return;
+      if (this.kit.hand() !== 0 || this.kit.pendingCount || f.loose || !f.sceneKey) return this.heldSoon(150);
+      if (!ha.ahead(f, this.heldBase(input, r), input.layers, picked(), seeThrough, input)) return;
+      const box = ha.nextStrip(f.w, f.h, () => this.pieceBoxOf(f, r, ha.runNow()));
+      if (box) {
+        const t0 = performance.now();
+        this.heldStrip(input, r, f, ha, box);
+        this.heldStripMs.push(performance.now() - t0);
+        // (made: how far the capture looks round a pixel, for the pictures of the drag put together from them, heldMove)
+        if (ha.ready()) this.heldReach = { scale: r.scale, px: this.looksRound(input, r.scale).capture };
+      }
+      this.heldSoon(box ? 30 : 60);
+    }, ms);
+  }
+  /** Page ms of each strip made while the hand rested (tests/perf/heldabove.mjs). */
+  heldStripMs: number[] = [];
+  private heldReach: { scale: number; px: number } | null = null;
+  /** The capture of the last picture of the view drawn whole (heldMove runs it again where the piece moved), and the view it was for. */
+  private lastCap: { r: Region; glow: GlowSource; marks: { data: Float32Array; key: string } | null; u: ReturnType<Renderer['uniformsFor']> } | null = null;
+  private drawnView: ViewState | null = null;
+  /** Why the last picture of a drag was not put together from pictures (tests/perf/heldabove.mjs). */
+  heldMoveNot = '';
+
+  /** Where layers lo..hi reach in the frame (frame px), their shadows with them; null where nothing is known of them. */
+  private pieceBoxOf(f: Frame, r: Region, run: { lo: number; hi: number } | null): Box | null {
+    const bs = f.held?.boxes;
+    if (!run || !bs || run.hi >= bs.length) return null;
+    const kx = r.w / (r.cx1 - r.cx0), ky = r.h / (r.cy1 - r.cy0);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = run.lo; i <= run.hi; i++) [x0, y0, x1, y1] = [Math.min(x0, bs[i][0]), Math.min(y0, bs[i][1]), Math.max(x1, bs[i][2]), Math.max(y1, bs[i][3])];
+    const b: Box = [Math.max(0, Math.floor((x0 - r.cx0) * kx)), Math.max(0, Math.floor((y0 - r.cy0) * ky)), Math.min(f.w, Math.ceil((x1 - r.cx0) * kx)), Math.min(f.h, Math.ceil((y1 - r.cy0) * ky))];
+    return b[2] > b[0] && b[3] > b[1] ? b : null;
+  }
+
+  /**
+   * (Engine.frame) The render input of a picture: while a hand drags a piece whose pictures are made, the last one with the piece where it
+   * is now, without going through the layers (render/heldAbove.ts inputFor); else `make()`.
+   */
+  heldInputFor(raw: Raw, view: ViewState, make: () => RenderInput): RenderInput {
+    const ha = this.heldAbove, last = this.heldRaw, v = this.drawnView;
+    const quick = ha && last && v && this.kit.hand() === 2 && view.zoom === v.zoom && view.panX === v.panX && view.panY === v.panY && view.dpr === v.dpr && view.viewportW === v.viewportW && view.viewportH === v.viewportH ? ha.inputFor(raw, last.raw, last.input) : null;
+    const input = quick ? { ...last!.input, layers: quick } : make();
+    this.heldRaw = { raw, input };
+    return input;
+  }
+  private heldRaw: { raw: Raw; input: RenderInput } | null = null;
+
+  /**
+   * A picture of a drag put together from pictures alone (render/heldAbove.ts move()): the scene under the piece, the piece moved, what
+   * lies above, and the capture only where the piece was and is. Nothing in it goes through the layers. Null: not this way.
+   */
+  private heldMove(input: RenderInput, view: ViewState): RenderResult | null {
+    const ha = this.heldAbove, f = this.viewFrame, r = this.viewRegion, lr = this.lastResult, cap = this.lastCap, v = this.drawnView, reach = this.heldReach;
+    const no = (why: string) => ((this.heldMoveNot = why), null);
+    if (!ha || !f || !r || !cap || !v || cap.r !== r || reach?.scale !== r.scale || lr?.mode !== 'view' || lr.region !== r || f.cover || !f.info || this.constructor !== Renderer) return no(`frame ${!!f} ${!!cap} ${cap?.r === r} ${reach?.scale}/${r?.scale} ${lr?.mode} ${lr?.region === r} ${!!f?.cover}`);
+    if (view.zoom !== v.zoom || view.panX !== v.panX || view.panY !== v.panY || view.dpr !== v.dpr || view.viewportW !== v.viewportW || view.viewportH !== v.viewportH) return no('view');
+    const at = ha.shift(input.layers, input, r.w / (r.cx1 - r.cx0), r.h / (r.cy1 - r.cy0));
+    if (!at) return no(`shift ${ha.shiftNot}`);
+    const boxes = ha.move(f.acc, at, f.w, f.h);
+    if (!boxes.length) return lr;
+    const k = reach.px, out = boxes.map((b): Box => [Math.max(0, b[0] - k), Math.max(0, b[1] - k), Math.min(r.w, b[2] + k), Math.min(r.h, b[3] + k)]);
+    this.renderRegion(input, r, f, cap.glow, cap.marks, f.info, cap.u, out);
+    // (exact again at rest; the glare too)
+    f.loose = true;
+    this.glowLoose = true;
+    this.kit.gl.bindFramebuffer(this.kit.gl.FRAMEBUFFER, null);
+    return lr;
   }
 
   /** The mat on the screen is a moved picture of it: drawn as it will stay when the view rests (matKept.ts). */
@@ -1829,6 +1913,13 @@ export class Renderer {
    * (regionFor, renderRegion): the region equals the crop of renderToPixels at the same scale (gate G2).
    */
   renderView(input: RenderInput, view: ViewState, want: { scale: number; draft: boolean; panning?: boolean }): RenderResult {
+    // (a held piece with what lies above it made: the drag stays at the scale they were made for, the Engine's slow drag notwithstanding)
+    // (and in the region they were made for: a draft plans its own, a little smaller where the frame budget trims the scale)
+    if (want.draft && !want.panning && this.heldAbove?.ready() && this.viewRegion) {
+      const moved = this.heldMove(input, view);
+      if (moved) return moved;
+      want = { ...want, scale: this.viewRegion.scale };
+    }
     return this.drawView(input, view, want)!;
   }
 
@@ -1996,9 +2087,9 @@ export class Renderer {
       let sceneRan = false;
       if (!f.info || !f.sceneKey || !sameKey(sk, f.sceneKey)) {
         this.standInDrawn = false;
-        const held = this.heldFor(input, r, f, want0.draft), th = performance.now();
+        const held = this.heldFor(input, r, f, want0.draft);
         f.info = this.sceneOnScreen(input, r, f);
-        this.heldAfter(input, r, f, held, performance.now() - th);
+        this.heldAfter(input, r, f, held);
         f.sceneKey = sk;
         f.capKey = null;
         sceneRan = true;
@@ -2014,6 +2105,7 @@ export class Renderer {
       if (f.capKey !== ck) {
         const tc = performance.now();
         this.renderRegion(input, r, f, glow, marksOn ? marks : null, f.info, u, sceneRan ? this.freshOut(input, r, f, by) : null);
+        this.lastCap = { r, glow, marks: marksOn ? marks : null, u };
         f.capFor = by;
         // (smaller copies for its soft shadow on the desk)
         if (f.cover) {
@@ -2030,6 +2122,7 @@ export class Renderer {
     const origin = snapOrigin(fr, view.panX, view.panY, S, view.dpr);
     const tex = f.out.textures[0];
     const lr = this.lastResult;
+    this.drawnView = { ...view };
     if (lr && lr.mode === 'view' && lr.texture === tex && lr.region === r && lr.devOrigin && lr.devOrigin[0] === origin[0] && lr.devOrigin[1] === origin[1] && lr.exact === (r.scale === S)) return lr;
     this.lastResult = {
       mode: 'view',
@@ -2070,7 +2163,9 @@ export class Renderer {
     const d = glowPrepassDims(fr, gScale);
     const key = [...this.sceneKey(input, -gScale), captureUniformsKey(this.uniformsFor(input, glowRegion(fr, d), info)), captureSeed(project, renderedCapture(project))];
     let c = this.viewGlowCache;
-    if (!c || !sameKey(c.key, key)) {
+    // (a held piece laid over: the glare stays as it was while the hand moves, and is made anew at rest: render/heldAbove.ts)
+    if (c && this.heldAbove?.use) this.glowLoose = true;
+    else if (!c || !sameKey(c.key, key)) {
       // (its frame stays while the card is being changed: made and thrown away for every step of a drag it cost more than the drawing)
       const g = this.glowPrepass(input, fr, gScale, r.fullW, r.fullH, (w, h) => {
         if (this.glowFrame && (this.glowFrame.w !== w || this.glowFrame.h !== h)) this.glowFrame = (this.disposeFrame(this.glowFrame), null);
@@ -2516,6 +2611,10 @@ export class Renderer {
 
   dispose(): void {
     const gl = this.kit.gl;
+    this.heldOff();
+    if (this.heldTimer) clearTimeout(this.heldTimer);
+    this.heldAbove?.dispose();
+    this.heldAbove = null;
     this.candlePass?.dispose();
     this.candlePass = null;
     dropFolds(this.kit);
@@ -3266,12 +3365,10 @@ export class Renderer {
     const sheet = this.sheetOf(project), open = surround === 'cut', cardBox = cardBoxIn(reg, W, H);
     // (render/heldAbove.ts: what lies above a held piece is made, or laid over)
     const ha = f === this.viewFrame ? this.heldAbove : null, making = ha?.making ?? null, laid = making ? null : (ha?.use ?? null);
-    const lacked = this.lackCount, plan = making ? { from: making.from, keepAt: -1 } : this.planUnder(input, reg, keeper, f), [atX, atY] = reg.cut ?? [0, 0];
-    // (what lies above, alone: no card and nothing below it)
-    if (!making) {
-      if (plan.from < 0) this.drawCard(input, reg, f, view, light, cam, cardThick, maxH);
-      else this.sameCard(keeper);
-    }
+    // (made: the whole scene there, for the heights what lies above stands on, its colour cleared where it begins)
+    const lacked = this.lackCount, plan = making ? { from: -1, keepAt: -1 } : this.planUnder(input, reg, keeper, f), [atX, atY] = reg.cut ?? [0, 0];
+    if (plan.from < 0) this.drawCard(input, reg, f, view, light, cam, cardThick, maxH);
+    else this.sameCard(keeper);
     const shaped = this.tear?.tear.shaped ?? false;
 
     const ctx: PassContext = {
@@ -3349,11 +3446,15 @@ export class Renderer {
     const creases = this.creasesFor(project, input, f, view, pxPerMm, rig, restore);
     if (plan.from >= 0) this.restoreUnder(keeper, ctx, f, atX, atY);
     for (let i = Math.max(0, plan.from); i < input.layers.length; i++) {
-      if (i === making?.from) {
+      if (making && (i === making.from || i === making.lo)) {
         restore();
-        gl.clearColor(making.onto, making.onto, making.onto, making.onto);
-        gl.clear(gl.COLOR_BUFFER_BIT);
-        gl.clearColor(0, 0, 0, 0);
+        const clear = ha!.mark(i, f.acc);
+        restore();
+        if (clear) {
+          gl.clearColor(making.onto, making.onto, making.onto, making.onto);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+          gl.clearColor(0, 0, 0, 0);
+        }
       }
       if (i === laid?.from) {
         restore();
@@ -4156,6 +4257,16 @@ export class Renderer {
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
     f.acc.bindDrawBuffers([true, false]);
   }
+}
+
+/**
+ * Thin see-through paper (render/heldAbove.ts): what lies under it shows blurred. (All paper that lets light through reads what lies under
+ * it in linear light, which laying over does not give exactly: up to some 27 of 255 where only a little comes through; the owner judges.)
+ * `strict`: any paper that lets light through (the moving piece itself: what shows through it is another thing at every place).
+ */
+function seeThrough(rl: RenderLayer, strict = false): boolean {
+  const lets = strict || (globalThis as { __heldLets?: boolean }).__heldLets;
+  return !!rl.built?.pieces.some((q) => { const o = !q.ink && sheetOptics(q.paper, q.look.paper, resolvePrintMode(q.look.paper, q.paper)); return !!o && (lets ? o.transmit : o.blur); });
 }
 
 /** The card's rectangle in the picture (target px). */

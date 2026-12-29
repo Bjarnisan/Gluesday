@@ -12,6 +12,7 @@
  *  - text / shape / lasso / tape / glue tools
  *  - drag & drop or paste photos -> import + cutting mat
  */
+import { heldPicked } from '../../render/heldAbove';
 import { glueLaid, STITCH_MARKS } from '../../model/newMarks';
 import { VersionLine } from '../version/VersionLine';
 import { followPictures, useShownView, viewAsked, viewDrawn, type ShownView } from '../../state/shownView';
@@ -315,6 +316,8 @@ export function Viewport() {
   }, []);
 
   useEffect(() => engine.setProject(project), [project]);
+  // (render/heldAbove.ts, a trial: what lies above a picked piece is made while the hand rests)
+  useEffect(() => heldPicked(selection), [selection]);
   useEffect(() => {
     engine.setView({ zoom, panX, panY });
     viewAsked();
