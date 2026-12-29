@@ -2026,16 +2026,18 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 
 **CUT-192 · Pieces over the card's edge** — *Partly met* (owner: team/card-shapes) · user
 
-- Pieces are cut off at the card's edge (the default) or stick out, for the whole card. What sticks out casts a shadow on the table and shows its cut edge. Glue, glitter and glue smears always end at the edge.
+- Pieces stick out over the card's edge or are trimmed at it, for the whole card. A new card starts with them sticking out (29 Dec, the owner: "Why is the star cut when it leaves the paper? Remember, we are simulating crafting a card"); a card that one photo fills, and every saved card without the choice, trims. While a hand holds a piece it is whole in all three views, also where it is to be trimmed. What sticks out casts a shadow on the table and shows its cut edge. Glue, glitter and glue smears always end at the edge. A print or picture of a card with nothing over its edge is the same file either way. While pieces stick out of a straight card, Standard still draws only the part that changed (also after a pan; not on a card with a shape or a torn edge). Tape that hangs over the table is laid as a layer of its own, its torn end as soft as on the card, and the table shows through it as the card does (29 Dec, same in Ray traced). On screen (Standard view, nothing around the card) only the sides where something sticks out are drawn with room, in steps of 4% of the short side, never more than the file has; in a drag a side that needs more gets all of the file's room at once and gives none back before the hand lets go. Files and pictures keep the same room on all four sides. "Update card" lets the pieces of an older card stick out too (not on a card a photo fills or one that opens, and not where "Trim at the edge" was chosen since); one undo gives the old look back.
 - Source: 23 Dec, task for CUT-190: pieces glued on so that they stick out.
-- Check: Put a star across the edge and let it stick out, with and without the table; the exported picture has room for it.
+- Check: On a new card drag a star across the edge: it stays whole. Choose "Trim at the edge", drag it again: whole in the hand, trimmed when let go. The exported picture has room for what sticks out. `cardShapes.test.ts`, `viewRegion.test.ts`, `held.test.ts`, `ops.test.ts`, `newestLook.test.ts`; `node app/tests/zoom/patch.mjs --only over`.
 - Evidence: `app/src/model/cardShapes.ts` (sticksOut, beyondCard), `app/src/render/Renderer.ts`; `cardShapes.test.ts`.
 - Evidence in 3D paper, Ray traced and the photo: `app/src/three/scene3d/build.ts` (layDown), `app/src/raytrace/photo/camera.ts`; `rim.test.ts`. There a piece goes straight on over the table and sags with its free length (by eye, from the bending of printer paper); one that lies quite beside the card lies on the table.
+- Evidence for new cards and the hand: `app/src/model/factory.ts` (startStickingOut), `app/src/model/cardShapes.ts` (wholeInHand, reachesEdge), `app/src/engine/Engine.ts` (setInteracting), `app/src/three/render/held.ts`.
+- Missing: A card saved before 29 Dec on which the person chose to trim cannot be told from one never asked, so "Update card" lets its pieces stick out. A folded card, and the films of one, trim what sticks out.
 - Note: "Burn the edges" browns what sticks out but does not eat into it. "Only the card" photographs the box around the card and what sticks out, with the table in its corners.
 
 **CUT-193 · Over the edge, piece by piece** — *Partly met* (owner: team/card-shapes) · user
 
-- A single piece can differ from the card. The choice shows in Position and in the right-click menu when the piece reaches the edge, and the line at the bottom says so when a piece is put down there.
+- A single piece can differ from the card. The choice ("Sticks out" / "Trim at the edge") shows in Position and in the right-click menu when the piece reaches the edge, and the line at the bottom says so when a trimmed piece is put down there.
 - Source: 23 Dec, task for CUT-190.
 - Check: `node app/tests/shapes/usability.mjs`: drag a star over the edge, let it stick out, undo.
 - Evidence: `app/src/ui/cardShape/ops.ts`; `ops.test.ts`.
@@ -12105,6 +12107,30 @@ On the tests of the six steps for the code (docs/research/CODE_FOR_AI.md): right
 > "Can you explain what these small programs are? Should they be used more to speed up interaction with the card? Og the difference is so small, maybe we should reserve the slow rendering for export?"
 
 On the quicker first start (NFR-199, `team/next-first-start`). Measured: the long program draws as fast as the small ones once it is ready.
+
+### U105 · 29 Dec 2026, about 15:24
+
+> "For the dragging, why not make 2 pictures, one for the layers above what's getting dragged and one for the layers below, then hot glue can get re-calculated once you let go of the piece"
+
+On the trial `cloud/arm-held-above`, which had been put aside because hot glue on the piece had to be exact during the drag. It need not be.
+
+### U106 · 29 Dec 2026, about 15:24
+
+> "Same with bumps showing through cut outs that are above what's getting dragged"
+
+Added to U105: bumps in what lies above the dragged piece are worked out again when it is let go, like the hot glue.
+
+### U107 · 29 Dec 2026, about 15:30
+
+> "In the trial, one screen picture on a crowded card took the graphics chip 0.051 seconds, down from 0.091. Isn't this really slow for what we're doing?"
+
+Yes. Goal since then: a picture of a drag under 16 ms on the graphics chip of the ARM computer, on the packed card (`cloud/arm-held-above`).
+
+### U108 · 29 Dec 2026, about 15:52
+
+> "Given how the solution works, shouldn't it be waaaaay quicker and not effected by hope crowded the card is beyond creating the initial images?"
+
+Replaces the goal under U107: in a drag the number of layers does not count at all.
 
 ## Rows from team/next-fixes, 25 Dec (numbers to be given)
 

@@ -9,10 +9,11 @@
 import { produce, type Draft } from 'immer';
 import { printsDull } from '../build/homeInk';
 import { TAPE_LAID_VERSION, tapeLaid } from '../glue/tapeSkill';
-import { STAMP_HOLE_USUAL } from '../model/cardShapes';
+import { canStickOut, reachesEdge, STAMP_HOLE_USUAL } from '../model/cardShapes';
 import { NEW_CARD_MARKS, NEW_PIECE_MARKS } from '../model/factory';
 import { layoutOf } from '../render/capture/caps';
 import { cardPaperOf, resolveLook } from '../model/look';
+import { groupIndex } from '../model/groups';
 import * as N from '../model/newMarks';
 import { DEFAULT_STICKER } from '../model/sticker';
 import type { ID, Layer, PieceLook, Project } from '../model/types';
@@ -32,6 +33,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.easedAs': true,
   'Project.printedAs': true,
   'Project.softFold': true,
+  'Background.overEdge': true,
   'CardCrease.lit': true,
   'CardShape.hole': true,
   'VhsCapture.stampFit': true,
@@ -100,7 +102,6 @@ export const MARKS: Record<string, true | string> = {
   'Finish.handling': 'a slider: none on an old card may be what was chosen',
   'ImageLayer.printBorderMm': 'a width the person sets',
   'LayerBase.overEdge': 'a choice',
-  'Background.overEdge': 'a choice',
   'GlueLayer.wet': 'a choice',
   'GlueLayer.spots': 'a record of what was found on the photo',
   'Project.peels': 'a record of what was lifted',
@@ -151,6 +152,7 @@ const SAY = {
   crumple: () => 'The creases of the crumpled card catch the light.',
   stamp: () => 'The stamp edge gets larger holes.',
   date: () => 'The date on the tape picture is sized to the picture.',
+  over: () => 'Pieces that reach over the card’s edge stick out instead of being cut off there.',
 } satisfies Record<string, (n: number) => string>;
 export type OlderKind = keyof typeof SAY;
 
@@ -317,6 +319,12 @@ function walk(was: Project): { project: Project; look: OlderLook } {
     if (d.crease && d.crease.lit !== N.CREASE_LIT) {
       d.crease.lit = N.CREASE_LIT;
       note('crumple', 'card');
+    }
+    // as on a card made today: not one that a photo fills, nor one that opens (those trim by design); a chosen "cut" stays
+    if (d.background.overEdge === undefined && !d.background.imageAssetId && !d.opening) {
+      d.background.overEdge = 'out';
+      const over = (l: Layer): boolean => canStickOut(l) && !l.overEdge && groupIndex(was).visible(l) && reachesEdge(was, l);
+      if (was.layers.some(over)) note('over', 'card');
     }
     const shape = d.background.shape;
     if (shape?.kind === 'stamp' && shape.hole === undefined) {

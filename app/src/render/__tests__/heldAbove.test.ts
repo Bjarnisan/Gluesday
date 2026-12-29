@@ -185,6 +185,9 @@ describe('a drag put together from pictures alone', () => {
     expect(h.shift(to(ls, 2, 5), { project: { ...project, canvas: {} } }, 1, 1)).toBeNull();
     expect(h.shift(to(ls, 2, 5), { project: { ...project, updatedAt: 2, peels: [1] } }, 1, 1)).toEqual([5, 0]);
     expect(h.shift(to(ls, 2, 5), { project, style: {} }, 1, 1)).toBeNull();
+    // (over the edge of the part of the frame that is drawn: another way)
+    expect(h.shift(to(ls, 2, 5), { project }, 1, 1, (dx) => dx < 5)).toBeNull();
+    expect(h.shift(to(ls, 2, 4), { project }, 1, 1, (dx) => dx < 5)).toEqual([4, 0]);
   });
 
   it('the render input of the next picture: the last one with the moving layer where the card has it now, else nothing', async () => {
@@ -196,6 +199,7 @@ describe('a drag put together from pictures alone', () => {
     // (something else changed too: the whole way)
     expect(h.inputFor({ ...moved1, layers: moved1.layers.map((l, j) => (j === 5 ? { ...l } : l)) }, raw, { layers: ls })).toBeNull();
     expect(h.inputFor({ ...moved1, background: {} } as typeof moved1, raw, { layers: ls })).toBeNull();
+    expect(h.inputFor(moved1, raw, { layers: ls }, (dx) => dx < 7)).toBeNull();
     // (turned: the whole way)
     expect(h.inputFor({ ...raw, layers: raw.layers.map((l, j) => (j === 2 ? { ...l, transform: { ...l.transform, rotation: 1 } } : l)) }, raw, { layers: ls })).toBeNull();
   });

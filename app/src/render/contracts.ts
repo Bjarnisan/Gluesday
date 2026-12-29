@@ -53,6 +53,8 @@ export interface RenderInput {
   workSurface?: WorkSurface;
   /** Windows in the card, pieces glued behind it, and the candle (model/candle.ts). Absent on a card without any of them. */
   candle?: CandleInput;
+  /** The screen only: the part of the frame it has to draw, canvas px (capture/caps.ts screenRect). Missing: all of it (files). */
+  shown?: readonly [number, number, number, number];
 }
 
 /** None of these layers is in RenderInput.layers: every render mode draws the card without them, candle/pass.ts adds them. */

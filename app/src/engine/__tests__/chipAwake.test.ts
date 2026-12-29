@@ -5,7 +5,7 @@ import { AWAKE_MS, ChipAwake, DOZED_MS, KEEP_MS, WAKE_MS } from '../chipAwake';
 
 /** A chip that does `fast` steps a ms awake and an eighth of it asleep; it wakes after 180 ms without a gap in its work, and dozes off after 1.2 s of rest. */
 function chip(fast: number) {
-  const s = { awake: false, through: 0, solid: 0, pieces: [] as { at: number; ms: number }[], n: 0, free: true };
+  const s = { awake: false, through: 0, solid: 0, pieces: [] as { at: number; ms: number }[], n: 0, free: true, battery: false };
   const now = () => performance.now();
   const gl = {
     SYNC_STATUS: 1, SIGNALED: 2, isContextLost: () => false, isEnabled: () => false, disable: () => {}, enable: () => {}, bindFramebuffer: () => {}, flush: () => {}, deleteSync: () => {},
@@ -21,7 +21,7 @@ function chip(fast: number) {
     getSyncParameter: (x: { done: number }) => (now() >= x.done ? 2 : 0),
   };
   const kit = { gl, programAsync: async () => ({ use: () => ({ i: (_: string, n: number) => (s.n = n) }) }), target: () => ({ bind: () => {}, dispose: () => {} }), drawQuad: () => {} };
-  return { s, awake: new ChipAwake(kit as unknown as GLKit, () => s.free) };
+  return { s, awake: new ChipAwake(kit as unknown as GLKit, () => s.free, () => s.battery) };
 }
 
 describe('work for a chip that has dozed off', () => {
@@ -50,6 +50,20 @@ describe('work for a chip that has dozed off', () => {
       expect(work(c)).toBeLessThan(WAKE_MS + 60);
     });
   }
+  it('on the battery wakes it once when the hand comes after a rest, and gives it nothing more while the hand moves about', async () => {
+    const c = chip(400);
+    c.s.battery = true;
+    await vi.advanceTimersByTimeAsync(5000);
+    await move(c, 600);
+    expect(c.s.awake).toBe(true);
+    c.s.pieces.length = 0;
+    await move(c, 4000);
+    expect(c.s.pieces.length).toBe(0);
+    c.s.battery = false;
+    await move(c, 4000);
+    expect(c.s.awake).toBe(true);
+    expect(c.s.pieces.length).toBeGreaterThan(0);
+  });
   it('keeps it awake with little while the hand goes on, and gives it nothing once the hand rests', async () => {
     const c = chip(400);
     await vi.advanceTimersByTimeAsync(5000);

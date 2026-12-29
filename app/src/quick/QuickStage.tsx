@@ -202,7 +202,7 @@ export function QuickStage(props: {
       next = { ...d, on: true, dx: clamp(x - d.x, -b.x - b.w * 0.67, widthPx - b.x - b.w * 0.33), dy: clamp(y - d.y, -b.y - b.h * 0.67, heightPx - b.y - b.h * 0.33) };
     }
     show(next);
-    engine.setInteracting(true);
+    engine.setInteracting(true, d.part.ids);
     engine.setProject(moved(project, d.part.ids, next.dx, next.dy, next.k));
   };
   const place = useCallback((part: QuickPart, dx: number, dy: number, k: number): void => {

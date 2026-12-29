@@ -1,10 +1,11 @@
 /** Shapes of the card and pieces over its edge in the model and in the file (CUT-190, CUT-192, CUT-193). */
 import { describe, expect, it } from 'vitest';
 import { docForWrite, normalizeProject, packProject, unpackProject } from '../../project/zip';
-import { asCut, asRectangle, beyondCard, CARD_SHAPE_KINDS, CARD_SHAPE_VERSION, hasShapeOrOver, normalizeShape, ownShape, shapeBox, sticksOut, type CardShapeKind } from '../cardShapes';
+import { asCut, asRectangle, beyondCard, CARD_SHAPE_KINDS, CARD_SHAPE_VERSION, hasShapeOrOver, normalizeShape, ownShape, shapeBox, sticksOut, type CardShapeKind, reachesEdge, wholeInHand, SHOWN_STEP } from '../cardShapes';
+import { layoutOf, screenRect } from '../../render/capture/caps';
 import { createCraftLayer } from '../../craftbox/model';
 import { createGlitterLayer } from '../../glitter/model';
-import { createGlueLayer, createImageLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../factory';
+import { createGlueLayer, createImageLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer, startStickingOut } from '../factory';
 import type { Layer, Project, ShapeKind, Vec2 } from '../types';
 
 const at = (x: number, y: number, more: Partial<Project> = {}): Project => {
@@ -141,5 +142,70 @@ describe('pieces over the edge', () => {
       expect(asRectangle(q).background.shape).toBeUndefined();
       expect(asCut(q).background.shape).toEqual(shaped('heart'));
     }
+  });
+});
+
+describe('a piece in the hand, and a new card', () => {
+  const card = () => {
+    const p = createProject({ styleId: 'cutglue' });
+    p.layers = [createShapeLayer(p, 'star'), createGlueLayer(p)];
+    return p;
+  };
+  it('is whole while held, on a card that trims too; the card itself when nothing differs', () => {
+    const p = card(), [star, glue] = p.layers.map((l) => l.id);
+    expect(wholeInHand(p, new Set())).toBe(p);
+    expect(wholeInHand(p, new Set([glue]))).toBe(p);
+    const held = wholeInHand(p, new Set([star, glue]));
+    expect(held.layers.map((l) => l.overEdge)).toEqual(['out', undefined]);
+    expect(p.layers[0].overEdge).toBeUndefined();
+    // (the same piece gives the same one again: the views keep what they made for it)
+    expect(wholeInHand(p, new Set([star])).layers[0]).toBe(held.layers[0]);
+  });
+  it('knows whether a piece comes to the edge', () => {
+    const p = card(), l = p.layers[0];
+    expect(reachesEdge(p, l)).toBe(false);
+    expect(reachesEdge(p, { ...l, transform: { ...l.transform, x: p.canvas.widthPx } })).toBe(true);
+    expect(reachesEdge({ ...p, background: { ...p.background, shape: shaped('heart') } }, l)).toBe(true);
+  });
+  it('a new card lets its pieces stick out; a saved card without the field trims', async () => {
+    expect(createProject({}).background.overEdge).toBeUndefined();
+    expect(startStickingOut(createProject({})).background.overEdge).toBe('out');
+  });
+});
+
+describe('the room a screen draws', () => {
+  const out = () => ({ ...createProject({ styleId: 'cutglue' }).background, overEdge: 'out' as const });
+  it('only on the side where something sticks out, inside the file’s frame; the file keeps the same room all round', () => {
+    const p = at(0, 900, { background: out() }), { widthPx: W, heightPx: H } = p.canvas;
+    const frame = layoutOf(p).frameRect, [x0, y0, x1, y1] = screenRect(p), m = -frame[0];
+    expect(m).toBeGreaterThan(0);
+    expect(frame).toEqual([-m, -m, W + m, H + m]);
+    // (1 mm past the card's own line elsewhere)
+    const mm = Math.round(p.canvas.dpi / 25.4);
+    expect([y0, x1, y1]).toEqual([-mm, W + mm, H + mm]);
+    expect(x0).toBeLessThan(0);
+    expect(x0).toBeGreaterThanOrEqual(-m);
+    const step = SHOWN_STEP * W;
+    expect(x0 === -m || Math.abs(x0 / step - Math.round(x0 / step)) < 1e-9).toBe(true);
+  });
+  it('further out, more of it; never more than the file has', () => {
+    let last = 0;
+    for (const x of [100, 0, -100, -400, -3000]) {
+      const p = at(x, 900, { background: out() }), [x0] = screenRect(p);
+      expect(-x0).toBeGreaterThanOrEqual(last);
+      expect(x0).toBeGreaterThanOrEqual(layoutOf(p).frameRect[0]);
+      last = -x0;
+    }
+    expect(last).toBeGreaterThan(0);
+  });
+  it('the whole frame where something is seen around the card (the table) or the edge is torn', () => {
+    const p = at(0, 900, { background: out() });
+    const table: Project = { ...p, finish: { ...p.finish, showSurface: true } };
+    const torn: Project = { ...p, edgeSeen: 1, background: { ...p.background, edge: 'torn', overEdge: undefined } };
+    for (const q of [table, torn]) expect(screenRect(q)).toEqual([...layoutOf(q).frameRect]);
+  });
+  it('a card with nothing over its edge: the card', () => {
+    const p = at(750, 1000, { background: out() });
+    expect(screenRect(p).map((v) => v + 0)).toEqual([0, 0, p.canvas.widthPx, p.canvas.heightPx]);
   });
 });

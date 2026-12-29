@@ -351,9 +351,13 @@ export function Viewport() {
   // Fit the card when a project is loaded / created or the card size changes, and (UI-L6) the print when the
   // capture starts or stops presenting one (instant photo, its frame format)
   const fitOn = useStore((s) => fitKey(s.project));
+  const fitted = useRef('');
   useEffect(() => {
+    const key = `${project.id} ${fitOn}`, held = gesture.current?.kind;
+    if (key === fitted.current || held === 'move' || held === 'rotate' || held === 'scale' || held === 'stretch') return;
+    fitted.current = key;
     zoomToFit();
-  }, [project.id, fitOn]);
+  }, [project.id, fitOn, active]);
 
   // ---- wheel zoom (native, non-passive so the page never zooms) ---------------------------
   useEffect(() => {
@@ -472,14 +476,14 @@ export function Viewport() {
         const base: StretchBase = { x: t.x, y: t.y, rotation: t.rotation, scale: t.scale, aspect: t.aspect };
         return { id: l.id, kind: l.kind === 'tape' ? 'tape' : l.kind === 'glue' ? 'glue' : 'piece', base, lengthMm: t.lengthMm, widthMm: t.widthMm };
       });
-      engine.setInteracting(true);
+      engine.setInteracting(true, layers.map((l) => l.id));
       const stuck = moveCost(s.project, layers.map((l) => l.id));
       if (stuck) showSign({ cost: stuck.cost, resize: single ? 'inside' : undefined });
       begin({ kind: 'stretch', layers: sl, geom, start: p, key, mark: markHistory(), single, starts: new Map(layers.map((l) => [l.id, scaleStartOf(l)])), stuck, peels0: s.project.peels, layers0: s.project.layers });
       return;
     }
     const mark = markHistory();
-    engine.setInteracting(true);
+    engine.setInteracting(true, layers.map((l) => l.id));
     if (handle === 'rotate') {
       const stuck = moveCost(s.project, layers.map((l) => l.id));
       if (stuck) showSign({ cost: stuck.cost });
@@ -930,7 +934,7 @@ export function Viewport() {
           // a stuck piece takes a slightly firmer pull, so nothing tears by a slip of the hand (DOC-095)
           if (Math.hypot(sx - g.sx, sy - g.sy) < Math.max(3, g.stuck?.pullPx ?? 0)) return;
           g.moved = true;
-          engine.setInteracting(true);
+          engine.setInteracting(true, g.ids);
           if (g.copyPending) {
             // Alt-drag copies what is picked (a picked group as a group); the copy and the drag that follows are one undo step
             g.copyPending = false;
@@ -943,6 +947,7 @@ export function Viewport() {
             g.stayed = prep.stayed;
             g.stuck = null; // (a copy is in the hand: nothing comes off)
             hideSign();
+            engine.setInteracting(true, g.ids);
           }
           if (g.stayed) s.setUi({ status: transformPlan(st().project, st().selection).message ?? '' });
         }

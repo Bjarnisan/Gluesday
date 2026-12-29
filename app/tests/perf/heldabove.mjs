@@ -21,6 +21,8 @@ const flag = (k, d) => {
   const i = process.argv.indexOf(`--${k}`);
   return i > 0 ? process.argv[i + 1] : d;
 };
+// (--far k: a drag k times as long, over the card's edge)
+const FAR = +flag('far', '1');
 const BASE = flag('base', 'http://127.0.0.1:8768'), CARD = flag('card', 'packed.gluesday') /* or demo: the card the app opens with */, OUT = flag('out', 'heldabove-out');
 const ZOOM = +flag('zoom', '1'), PIECE = flag('piece', 'low');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -180,11 +182,11 @@ try {
     await sleep(600);
     await page.screenshot({ path: join(OUT, `m${k}-exact.png`), clip: box });
     await page.evaluate(() => { window.__heldAbovePeek = false; });
-    moments.push({ k, moves: s, pointer: { x: pt.x + 2 * s - box.x, y: pt.y + 1.2 * s - box.y }, ...was });
+    moments.push({ k, moves: s, pointer: { x: pt.x + 2 * FAR * s - box.x, y: pt.y + 1.2 * FAR * s - box.y }, ...was });
   };
   let first = false;
   for (let s = 1; s <= 60; s++) {
-    await page.mouse.move(pt.x + 2 * s, pt.y + 1.2 * s);
+    await page.mouse.move(pt.x + 2 * FAR * s, pt.y + 1.2 * FAR * s);
     await sleep(16);
     if (!first && ((await state())?.laid ?? 0) > 0) (first = true), await both(1, s);
     if (s === 40) await both(2, s);

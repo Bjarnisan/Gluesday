@@ -129,8 +129,7 @@ export function shapeFromLoop(loop: readonly Vec2[]): boolean {
 export function setOverEdge(v: OverEdge): void {
   st().updateProject(
     (d) => {
-      if (v === 'out') d.background.overEdge = 'out';
-      else delete d.background.overEdge;
+      d.background.overEdge = v; // ('cut' too: the person has chosen, and "Update card" leaves it)
       for (const l of d.layers) if (l.overEdge === v) delete l.overEdge;
     },
     { label: 'Pieces over the edge' },
@@ -176,7 +175,7 @@ export function crossesEdge(p: Project, l: Layer): boolean {
 export function tellAtEdge(): void {
   const { project, selection } = st(), mine = new Set(selection);
   const over = project.layers.filter((l) => mine.has(l.id) && !sticksOut(project, l) && crossesEdge(project, l));
-  if (over.length) st().setUi({ status: `Cut off at the card’s edge. Right-click ${over.length === 1 ? 'the piece to let it' : 'the pieces to let them'} stick out.` });
+  if (over.length) st().setUi({ status: `Trimmed at the card’s edge. Right-click ${over.length === 1 ? 'the piece to let it' : 'the pieces to let them'} stick out.` });
 }
 
 export function anyCrosses(p: Project): boolean {

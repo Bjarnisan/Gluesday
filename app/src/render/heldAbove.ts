@@ -302,7 +302,7 @@ export class HeldAbove {
    * of the drag may be put together from them (move()): the same card, the same layers but for where the piece lies, moved and not turned.
    * Only the moving layers are looked at, and the card around them. Null: not this way.
    */
-  shift(layers: readonly RenderLayer[], around: Around, kx: number, ky: number): [number, number] | null {
+  shift(layers: readonly RenderLayer[], around: Around, kx: number, ky: number, inside: (dx: number, dy: number) => boolean = () => true): [number, number] | null {
     const k = this.key, a = k?.around, no = (why: string) => ((this.shiftNot = why), null);
     if ((globalThis as { __heldAbovePeek?: boolean }).__heldAbovePeek) return no('peek');
     if (!k || !a || !this.p0 || !this.ready() || layers.length !== k.n) return no(`key ${!!k} ${!!a} ${!!this.p0} ${this.ready()} ${layers.length} ${k?.n}`);
@@ -314,6 +314,8 @@ export class HeldAbove {
       if (i === 0) (dx = x), (dy = y);
       else if (Math.abs(x - dx) > 1e-6 || Math.abs(y - dy) > 1e-6) return no('apart');
     }
+    // (it stays in the part of the card's frame that is drawn: over the edge, where nothing stuck out, it is drawn another way)
+    if (!inside(dx, dy)) return no('outside');
     if (around.style !== a.style || around.backgroundImage !== a.backgroundImage || around.candle !== a.candle || around.underImage !== a.underImage || around.workSurface !== a.workSurface) return no('around');
     const p = around.project as Record<string, unknown>, q = a.project as Record<string, unknown>;
     if (p !== q) {
@@ -398,7 +400,7 @@ export class HeldAbove {
    * input, the heights the piece stands on among them, stays as it was: such a picture is put together from the pictures (move()), and the
    * card is made the whole way again at rest. Null: not this way.
    */
-  inputFor(raw: Raw, lastRaw: Raw, last: { layers: readonly RenderLayer[] }): RenderLayer[] | null {
+  inputFor(raw: Raw, lastRaw: Raw, last: { layers: readonly RenderLayer[] }, inside: (dx: number, dy: number) => boolean = () => true): RenderLayer[] | null {
     const k = this.key;
     if (!k || !this.p0 || !this.ready() || raw.layers.length !== lastRaw.layers.length || last.layers.length !== k.n) return null;
     const p = raw as unknown as Record<string, unknown>, q = lastRaw as unknown as Record<string, unknown>;
@@ -412,6 +414,8 @@ export class HeldAbove {
     let moved = 0;
     for (let j = 0; j < raw.layers.length; j++) if (raw.layers[j] !== lastRaw.layers[j]) moved++;
     if (moved > at.length) return null;
+    const t0 = raw.layers[at[0]].transform;
+    if (!inside(t0.x - k.from[0].layerMatrix[6], t0.y - k.from[0].layerMatrix[7])) return null;
     const layers = last.layers.slice();
     for (let i = 0; i < at.length; i++) {
       const l = raw.layers[at[i]], rl = layers[k.lo + i], t = l.transform, u = rl.layer.transform;

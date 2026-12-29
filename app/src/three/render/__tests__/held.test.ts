@@ -167,3 +167,18 @@ describe('a piece in the hand', () => {
     expect(h.r.held).toBeNull();
   }, 60000);
 });
+
+describe('a piece in the hand is whole', () => {
+  it('asks for no new mesh while the old one was not trimmed, for one when it was, and goes on being shown when let go', async () => {
+    const [{ movedSince }, { wholeInHand }] = await Promise.all([import('../held'), import('../../../model/cardShapes')]);
+    const star = new Set(['star']), held = (p: Project) => wholeInHand(p, star);
+    // picked up in the middle of the card and moved: only moved
+    expect(movedSince(make(start), make(held(movedBy(start, 30))))?.size).toBe(1);
+    // picked up where it lies over the edge, trimmed: its mesh is not the whole piece
+    const over = movedBy(start, start.canvas.widthPx / 2);
+    expect(movedSince(make(over), make(held(movedBy(over, 5))))).toBeNull();
+    expect(movedSince(make(over), make(held(over)))).toBeNull();
+    // let go: the whole one is shown where it is until the card is built
+    expect(movedSince(make(held(start)), make(movedBy(start, start.canvas.widthPx / 2)))?.size).toBe(1);
+  }, 60000);
+});
