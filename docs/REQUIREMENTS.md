@@ -12094,6 +12094,18 @@ Carried by: UI-124.
 
 Carried by: docs/BACKLOG.md and docs/research/CODE_FOR_AI.md (looked at first; rows follow if the owner says yes).
 
+### U103 · 29 Dec 2026, about 06:40
+
+> "How quickly and many tokens they use is also important. Not just answering correctly"
+
+On the tests of the six steps for the code (docs/research/CODE_FOR_AI.md): right answers are the condition, time and tokens decide.
+
+### U104 · 29 Dec 2026, 06:34 (review page)
+
+> "Can you explain what these small programs are? Should they be used more to speed up interaction with the card? Og the difference is so small, maybe we should reserve the slow rendering for export?"
+
+On the quicker first start (NFR-199, `team/next-first-start`). Measured: the long program draws as fast as the small ones once it is ready.
+
 ## Rows from team/next-fixes, 25 Dec (numbers to be given)
 
 **DOC-289 · The crash note says what was lost** — *Met* · deduced
