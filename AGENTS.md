@@ -68,6 +68,8 @@ The type check names every table that lacks a row. These are the places it does 
 - Limits and kept pictures in tests are the owner's: never loosen one or make one anew to get green.
 
 ## Commands, in `app`
+- Every use of one thing, exactly: `node scripts/where.mjs <name> --uses [--in part/of/path] [--no-tests]` (2 s; many names here are made
+  in several files, and a word search mixes them).
 - `npx tsc --noEmit -p tsconfig.json`. The tests a change needs: `node scripts/near.mjs`
   (`--since main`, or file names; prints only what failed). All: `npx vitest run` (12 to 40 minutes).
 - `npm run dev`, then in the browser, all taking `--base <address>`: zoom and pan `app/tests/zoom` (see its README), speed `app/tests/perf`
