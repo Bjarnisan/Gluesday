@@ -134,6 +134,8 @@ interface Key {
   /** The region and everything beside the layers (Renderer.sceneKey). */
   base: unknown[];
   above: readonly RenderLayer[];
+  /** All layers when they were made: another one than the moving ones that is not the same any more needs a picture of its own (shift()). */
+  all: readonly RenderLayer[];
   ids: string;
   /** The moving layers where the pictures were made with them: what lies above has its bumps from there. */
   from: readonly RenderLayer[];
@@ -256,7 +258,7 @@ export class HeldAbove {
         this.missed.push(`${miss} ${i} ${what}`);
       }
       this.dropPictures();
-      this.key = { frame, base, above, ids, from, lo: run.lo, n: now.length, around };
+      this.key = { frame, base, above, all: now, ids, from, lo: run.lo, n: now.length, around };
       // (the piece as pictures of its own, unless it is see-through itself)
       this.pieceWanted = !(globalThis as { __heldNoPiece?: boolean }).__heldNoPiece && !from.some((rl) => seeThrough(rl, true));
     } else if (around) this.key!.around = around;
@@ -310,9 +312,10 @@ export class HeldAbove {
   /**
    * Where the moving piece is now against where its pictures were made (whole frame px, `kx` and `ky` frame px per card px), when a picture
    * of the drag may be put together from them (move()): the same card, the same layers but for where the piece lies, moved and not turned.
-   * Only the moving layers are looked at, and the card around them. Null: not this way.
+   * `quick`: the layers come from inputFor(), which saw that no other one changed; then only the moving ones are looked at, and the card
+   * around them. Null: not this way.
    */
-  shift(layers: readonly RenderLayer[], around: Around, kx: number, ky: number, inside: (dx: number, dy: number) => boolean = () => true, base?: () => unknown[]): [number, number] | null {
+  shift(layers: readonly RenderLayer[], around: Around, kx: number, ky: number, inside: (dx: number, dy: number) => boolean = () => true, base?: () => unknown[], quick = false): [number, number] | null {
     const k = this.key, a = k?.around, no = (why: string) => ((this.shiftNot = why), null);
     if ((globalThis as { __heldAbovePeek?: boolean }).__heldAbovePeek) return no('peek');
     if (!k || !a || !this.p0 || !this.ready() || layers.length !== k.n) return no(`key ${!!k} ${!!a} ${!!this.p0} ${this.ready()} ${layers.length} ${k?.n}`);
@@ -324,6 +327,9 @@ export class HeldAbove {
       if (i === 0) (dx = x), (dy = y);
       else if (Math.abs(x - dx) > 1e-6 || Math.abs(y - dy) > 1e-6) return no('apart');
     }
+    // (another piece than the picked one was moved or changed, with undo in the middle of a drag, say: the pictures have it as it was. A new
+    // build of one that is itself the same, hot glue worked out again, waits until the hand lets go)
+    if (!quick) for (let i = 0; i < layers.length; i++) if ((i < k.lo || i >= k.lo + k.from.length) && !samePiece(k.all[i], layers[i])) return no(`another layer ${i}`);
     // (it stays in the part of the card's frame that is drawn: over the edge, where nothing stuck out, it is drawn another way)
     if (!inside(dx, dy)) return no('outside');
     if (around.style !== a.style || around.backgroundImage !== a.backgroundImage || around.candle !== a.candle || around.underImage !== a.underImage || around.workSurface !== a.workSurface) return no('around');
@@ -439,10 +445,8 @@ export class HeldAbove {
     if (this.rawAt?.key !== k || this.rawAt.at.some((j, i) => raw.layers[j]?.id !== ids[i])) this.rawAt = { key: k, at: ids.map((id) => raw.layers.findIndex((l) => l.id === id)) };
     const at = this.rawAt.at;
     if (at.some((j) => j < 0)) return null;
-    // (the card's list is made anew when a layer moves; the others in it are the same)
-    let moved = 0;
-    for (let j = 0; j < raw.layers.length; j++) if (raw.layers[j] !== lastRaw.layers[j]) moved++;
-    if (moved > at.length) return null;
+    // (the card's list is made anew when a layer moves; the others in it are the same, or it is not only the held piece that moved)
+    for (let j = 0; j < raw.layers.length; j++) if (raw.layers[j] !== lastRaw.layers[j] && !at.includes(j)) return null;
     const t0 = raw.layers[at[0]].transform;
     if (!inside(t0.x - k.from[0].layerMatrix[6], t0.y - k.from[0].layerMatrix[7])) return null;
     const layers = last.layers.slice();
@@ -503,6 +507,14 @@ export class HeldAbove {
   }
 }
 
+/**
+ * The piece in `b` moved by dx, dy reaches no further than what is drawn (`s`), or than it reached where it was picked. All card px. Where
+ * it reaches further, the frame may have to grow.
+ */
+export function noFurther(b: readonly number[], s: readonly number[], dx: number, dy: number): boolean {
+  return b[0] + dx >= Math.min(s[0], b[0]) && b[1] + dy >= Math.min(s[1], b[1]) && b[2] + dx <= Math.max(s[2], b[2]) && b[3] + dy <= Math.max(s[3], b[3]);
+}
+
 /** Two transforms the same but for x and y (and rotation, when `turn`): every other key, flips and aspect among them, alike. */
 export function sameButPlace(t: object, u: object, turn: boolean): boolean {
   const a = t as Record<string, unknown>, b = u as Record<string, unknown>, ka = Object.keys(a);
@@ -522,9 +534,16 @@ const UNDRAWN = new Set(['holds', 'name', 'locked']);
 /** The same layer as far as it draws: as sameLayer (render/under.ts), but a layer object that differs only in what draws nothing counts as the same. */
 export function sameDrawn(a: RenderLayer, b: RenderLayer): boolean {
   if (a.layer === b.layer) return sameLayer(a, b);
+  return sameFields(a, b) && sameLayer({ ...a, layer: b.layer }, b);
+}
+function sameFields(a: RenderLayer, b: RenderLayer): boolean {
   const p = a.layer as unknown as Record<string, unknown>, q = b.layer as unknown as Record<string, unknown>, drawn = (o: object) => Object.keys(o).filter((k) => !UNDRAWN.has(k));
   const kp = drawn(p);
-  return kp.length === drawn(q).length && kp.every((k) => p[k] === q[k]) && sameLayer({ ...a, layer: b.layer }, b);
+  return kp.length === drawn(q).length && kp.every((k) => p[k] === q[k]);
+}
+/** A layer that no hand holds is the same one, in the same place, as the card has it (not how it was built: that may come late). */
+function samePiece(a: RenderLayer | undefined, b: RenderLayer): boolean {
+  return !!a && samePlace(a, b) && (a.layer === b.layer || sameFields(a, b));
 }
 
 /** The moving piece lies where it lay when the pictures were made (pressed, it may be another layer object: lifted off its glue). */

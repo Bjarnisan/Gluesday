@@ -113,7 +113,7 @@ import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from '.
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
 import { TentShelf } from '../glue/tentShelf';
 import { besides, throughWindow } from './window';
-import { HeldAbove, onHeldPicked, onHeldPressed, picked, trialOn as heldTrialOn, type Raw } from './heldAbove';
+import { HeldAbove, onHeldPicked, onHeldPressed, picked, trialOn as heldTrialOn, type Raw, noFurther } from './heldAbove';
 import { changedBoxes, drawnAnew, farLooks, grow, holds, join, layerBoxes, groundCarries, layerSlants, meets, moveOrder, patchRects, shifted, solidBoxes, unsteadyBoxes, type Box, type Held, type Setting, type Slant } from './influence';
 import { AT_REST_MAX_BYTES, cutBelow, keepsUnder, sameBelow, UNDER_LINGER_MS, UNDER_MAX_BYTES, UNDER_SMALL_BYTES, type Drawn, type Under } from './under';
 import { CORNER_KEEP_FS, CornerKeep, type Box4, type OwnLineTex } from './cornerKeep';
@@ -1574,21 +1574,23 @@ export class Renderer {
     const quick = ha && last && v && this.kit.hand() === 2 && this.patches(last.input) && view.zoom === v.zoom && view.panX === v.panX && view.panY === v.panY && view.dpr === v.dpr && view.viewportW === v.viewportW && view.viewportH === v.viewportH ? ha.inputFor(raw, last.raw, last.input, this.heldInside) : null;
     const input = quick ? { ...last!.input, layers: quick } : make();
     this.heldRaw = { raw, input };
+    this.heldQuick = !!quick;
     return { input, quick: !!quick };
   }
   private heldRaw: { raw: Raw; input: RenderInput } | null = null;
+  /** The input of this picture is the last one with the piece moved: no other layer changed. */
+  private heldQuick = false;
   /** Where the moving piece lay when its pictures were made (card px, the piece itself), and the part of the frame last drawn. */
   private heldCard: Box | null = null;
   private drawnShown: readonly number[] | null = null;
   /**
    * The piece moved by dx, dy (card px) reaches no further than the part of the frame that is drawn (RenderInput.shown), or than it reached
-   * where it was picked.
+   * where it was picked. Over the card's edge the frame itself grows (model/cardShapes.ts stickOutPx), so all of the frame being drawn
+   * says nothing: a picture put together from the old ones would end at the edge.
    */
   private heldInside = (dx: number, dy: number): boolean => {
-    const b = this.heldCard, s = this.drawnShown, fr = this.lastResult?.frameRect;
-    // (the whole frame is drawn: only a card cut out on the desk draws less, and that one goes the exact way, patches)
-    if (s && fr && s[0] === fr[0] && s[1] === fr[1] && s[2] === fr[2] && s[3] === fr[3]) return true;
-    return !!b && !!s && b[0] + dx >= Math.min(s[0], b[0]) && b[1] + dy >= Math.min(s[1], b[1]) && b[2] + dx <= Math.max(s[2], b[2]) && b[3] + dy <= Math.max(s[3], b[3]);
+    const b = this.heldCard, s = this.drawnShown;
+    return !!b && !!s && noFurther(b, s, dx, dy);
   };
 
   /**
@@ -1602,7 +1604,8 @@ export class Renderer {
     const its = this.heldAt?.whole ? !lr?.mode : lr?.mode === 'view' && lr.region === r;
     if (!ha || !f || !r || !cap || !v || !this.patches(input) || cap.r !== r || reach?.scale !== r.scale || !its || !this.heldShown(f) || f.cover || !f.info || this.constructor !== Renderer) return no(`frame ${!!f} ${!!cap} ${cap?.r === r} ${reach?.scale}/${r?.scale} ${lr?.mode} ${its} ${!!f?.cover}`);
     if (view.zoom !== v.zoom || view.panX !== v.panX || view.panY !== v.panY || view.dpr !== v.dpr || view.viewportW !== v.viewportW || view.viewportH !== v.viewportH) return no('view');
-    const at = ha.shift(input.layers, input, r.w / (r.cx1 - r.cx0), r.h / (r.cy1 - r.cy0), this.heldInside, () => this.heldBase(input, r));
+    // (the whole frame, from an input made anew: render() found it the same size, so it has room for the piece or cannot have more)
+    const at = ha.shift(input.layers, input, r.w / (r.cx1 - r.cx0), r.h / (r.cy1 - r.cy0), this.heldAt!.whole && !this.heldQuick ? () => true : this.heldInside, () => this.heldBase(input, r), this.heldQuick);
     if (!at) return no(`shift ${ha.shiftNot}${ha.shiftNot === 'outside' ? ` ${this.heldCard?.map(Math.round)} in ${this.drawnShown}` : ''}`);
     const boxes = ha.move(f.acc, at, f.w, f.h);
     if (!boxes.length) return lr;

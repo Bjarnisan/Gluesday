@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RenderLayer } from '../contracts';
 import type { GLKit } from '../glkit';
-import { HeldAbove, movingRun } from '../heldAbove';
+import { HeldAbove, movingRun, noFurther } from '../heldAbove';
 
 const lay = (id: string, kind = 'shape', x = 0): RenderLayer => ({ layer: { id, kind }, built: null, layerMatrix: Float32Array.from([1, 0, 0, 0, 1, 0, x, 0, 1]) }) as unknown as RenderLayer;
 const card = (n: number) => Array.from({ length: n }, (_, i) => lay(`l${i}`));
@@ -174,7 +174,8 @@ describe('a drag put together from pictures alone', () => {
       const ls = deck(n), project = { id: 'c', canvas: {} }, { h, calls, acc } = await made(ls, project);
       expect(h.ready()).toBe(true);
       const now = watched(to(ls, 2, 5));
-      const shift = h.shift(now.ls, { project }, 2, 2);
+      // (from inputFor(), which saw that no other layer changed)
+      const shift = h.shift(now.ls, { project }, 2, 2, undefined, undefined, true);
       calls.gl = calls.draws = 0;
       const boxes = h.move(acc, shift!, 100, 300);
       out.push({ shift, boxes, reads: now.seen.n, gl: calls.gl, draws: calls.draws, laid: h.laid });
@@ -194,6 +195,29 @@ describe('a drag put together from pictures alone', () => {
     // (over the edge of the part of the frame that is drawn: another way)
     expect(h.shift(to(ls, 2, 5), { project }, 1, 1, (dx) => dx < 5)).toBeNull();
     expect(h.shift(to(ls, 2, 4), { project }, 1, 1, (dx) => dx < 5)).toEqual([4, 0]);
+  });
+
+  it('another piece than the held one moved or changed: not this way, the picture would stand still; built anew, or only what draws nothing: this way', async () => {
+    const ls = deck(8), project = { id: 'c' }, { h } = await made(ls, project), as = (more: (rl: RenderLayer) => object) => to(ls, 2, 5).map((rl, j) => (j === 5 ? { ...rl, ...more(rl) } : rl)) as RenderLayer[];
+    for (const i of [0, 5]) {
+      expect(h.shift(to(ls, i, 9), { project }, 1, 1)).toBeNull();
+      expect(h.shiftNot).toBe(`another layer ${i}`);
+      const raw = { layers: ls.map((rl) => rl.layer), id: 'c' }, other = to(ls, i, 9);
+      expect(h.inputFor({ ...raw, layers: raw.layers.map((l, j) => (j === i ? other[j].layer : l)) }, raw, { layers: ls })).toBeNull();
+    }
+    expect(h.shift(as((rl) => ({ layer: { ...rl.layer, opacity: 0.5 } })), { project }, 1, 1)).toBeNull();
+    expect(h.shift(as((rl) => ({ layer: { ...rl.layer, holds: { ids: ['l2'] } } })), { project }, 1, 1)).toEqual([5, 0]);
+    // (hot glue worked out again while the hand moves: it waits)
+    expect(h.shift(as(() => ({ built: {} })), { project }, 1, 1)).toEqual([5, 0]);
+  });
+
+  it('a piece that goes over the edge of what is drawn, all of the frame or a part of it: the frame may have to grow', () => {
+    const card = [0, 0, 100, 60];
+    expect(noFurther([10, 10, 30, 30], card, 70, 30)).toBe(true);
+    for (const [dx, dy] of [[71, 0], [-11, 0], [0, 31], [0, -11]]) expect(noFurther([10, 10, 30, 30], card, dx, dy)).toBe(false);
+    // (one that reached over it where it was picked has its room there)
+    expect(noFurther([-5, 10, 110, 30], card, 0, 20)).toBe(true);
+    expect(noFurther([-5, 10, 110, 30], card, 1, 0)).toBe(false);
   });
 
   it('a field of the card that draws nothing (the mode of moving, a name) keeps the pictures; one that draws does not', async () => {
