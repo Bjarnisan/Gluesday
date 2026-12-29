@@ -8,7 +8,8 @@
  *   C  again, with the text of the piece program changed (as after an update)
  *   D  a new profile, 5 s in "How do you want to start?", then the full view (counted from the press)
  * One line per start, in ms from the opening of the page: the empty card on screen, all programs there; the stops of the page of 100 ms and
- * more until then; how busy the processor was (all of the computer).
+ * more until then; how busy the processor was (all of the computer). `--click`: the first menu of the menu bar is clicked as soon as it is
+ * there, and `click` says how long from the press until the menu was on the screen (and when the press came).
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -17,7 +18,7 @@ import path from 'node:path';
 
 const { chromium } = createRequire(import.meta.url)('playwright-core');
 const opt = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
-const BASE = String(opt('base', 'http://127.0.0.1:8765')).replace(/\/$/, ''), ROUNDS = +opt('rounds', 3), KINDS = opt('kinds', 'ABCD'), CHANNEL = opt('channel', 'msedge');
+const BASE = String(opt('base', 'http://127.0.0.1:8765')).replace(/\/$/, ''), ROUNDS = +opt('rounds', 3), KINDS = opt('kinds', 'ABCD'), CHANNEL = opt('channel', 'msedge'), CLICK = process.argv.includes('--click');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const cpu = () => os.cpus().reduce((m, { times: t }) => { const busy = t.user + t.sys + t.irq; return [m[0] + busy, m[1] + busy + t.idle]; }, [0, 0]);
 const fresh = () => mkdtempSync(path.join(os.tmpdir(), 'gluesday-first-'));
@@ -38,6 +39,14 @@ async function start(dir, { ask = false, mark = '', stay = 2 } = {}) {
     console.info = (...a) => { if (String(a[0]).startsWith('[renderer] shaders ready')) F.all ??= now(); return info.apply(console, a); };
     const look = () => { const v = document.querySelector('.viewport-canvas'); if (v && !v.hasAttribute('data-blank')) F.card ??= now(); setTimeout(look, 10); };
     document.addEventListener('DOMContentLoaded', look);
+    // the press, and the next screen frame once the menu is there
+    addEventListener('pointerdown', (e) => {
+      if (F.click || !e.target.closest?.('.pk-topmenu-btn')) return;
+      const at = e.timeStamp;
+      F.click = [Math.round(at)];
+      const wait = () => (document.querySelector('.pk-dropdown') ? requestAnimationFrame(() => F.click.push(Math.round(performance.now() - at))) : requestAnimationFrame(wait));
+      wait();
+    }, true);
   }, [ask, mark]);
   const a = cpu();
   await p.goto(`${BASE}/`, { waitUntil: 'commit' });
@@ -47,6 +56,11 @@ async function start(dir, { ask = false, mark = '', stay = 2 } = {}) {
     await sleep(5000);
     pressed = await p.evaluate(() => { const t = Math.round(performance.now()); [...document.querySelectorAll('.q-ask .q-start')].at(-1).click(); return t; });
   }
+  if (CLICK) {
+    await p.click('.pk-topmenu-btn', { timeout: 60000 });
+    await p.waitForFunction(() => window.__F.click?.length === 2, null, { polling: 20 });
+    await p.keyboard.press('Escape');
+  }
   await p.waitForFunction(() => window.__F.all && window.__F.card, null, { polling: 100 });
   const b = cpu(), F = await p.evaluate(() => window.__F);
   await sleep(stay * 1000); // (only what is finished is kept for the next start)
@@ -54,7 +68,8 @@ async function start(dir, { ask = false, mark = '', stay = 2 } = {}) {
   await sleep(1500);
   await c.close();
   const stops = F.stops.filter(([at, ms]) => ms >= 100 && at < F.all).map(([at, ms]) => `${ms} at ${at}`).join(', ') || 'none';
-  return `card ${String(F.card - pressed).padStart(6)}   all ${String(F.all - pressed).padStart(6)}${pressed ? ' (after the press)' : ''}   stops: ${stops}   processor ${Math.round((100 * (b[0] - a[0])) / (b[1] - a[1]))} %${mark ? `   texts changed ${F.changed}` : ''}`;
+  const longest = Math.max(0, ...F.stops.filter(([at]) => at < F.all).map(([, ms]) => ms));
+  return `card ${String(F.card - pressed).padStart(6)}   all ${String(F.all - pressed).padStart(6)}${pressed ? ' (after the press)' : ''}   longest stop ${String(longest).padStart(5)}${F.click ? `   click ${F.click[1]} (pressed at ${F.click[0]})` : ''}   stops: ${stops}   processor ${Math.round((100 * (b[0] - a[0])) / (b[1] - a[1]))} %${mark ? `   texts changed ${F.changed}` : ''}`;
 }
 
 for (let n = 1; n <= ROUNDS; n++) {

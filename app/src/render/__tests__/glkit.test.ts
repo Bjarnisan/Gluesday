@@ -8,6 +8,9 @@ import { RENDER_PROGRAMS, cameraFor } from '../Renderer';
 import type { Project } from '../../model/types';
 
 const COMPLETION_STATUS_KHR = 0x91b1;
+/** Are the page's first pictures on the screen (screenShown.ts)? Yes, but where a test says otherwise. */
+const screen = vi.hoisted(() => ({ shown: true }));
+vi.mock('../screenShown', () => ({ screenShown: () => screen.shown }));
 
 /** A fake WebGL2 context: records calls; programs "finish compiling" when the test says so. */
 function fakeGl(opts: { parallel?: boolean; failLink?: string; busy?: boolean } = {}) {
@@ -125,6 +128,30 @@ describe('GLKit', () => {
     const f = fakeGl();
     new GLKit(f.gl);
     expect(f.calls).toContain('ext:EXT_float_blend');
+  });
+
+  it('asks nothing about a program before the page\'s first pictures are on the screen', async () => {
+    const f = fakeGl();
+    const kit = new GLKit(f.gl);
+    const gl = f.gl as unknown as { getProgramParameter: (p: object, n: number) => unknown };
+    const ask = gl.getProgramParameter.bind(gl);
+    let asked = 0;
+    gl.getProgramParameter = (p, n) => (asked++, ask(p, n));
+    screen.shown = false;
+    try {
+      const p = kit.programAsync('a', 'vsA', 'fsA');
+      await vi.advanceTimersByTimeAsync(100);
+      f.finishAll();
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(asked).toBe(0);
+      expect(kit.pendingCount).toBe(1);
+      screen.shown = true;
+      await vi.advanceTimersByTimeAsync(60);
+      expect((await p).name).toBe('a');
+      expect(asked).toBeGreaterThan(0);
+    } finally {
+      screen.shown = true;
+    }
   });
 
   it('programAsync polls completion without blocking and resolves once compiled', async () => {
