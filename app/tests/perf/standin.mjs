@@ -7,7 +7,7 @@
  * same still card is drawn whole, whole again (the control: must be equal), by the stand-ins, and whole at last (must be equal to the first).
  * Allowed for the stand-ins: at most 1 step of 255, in at most 50 of a million values. An exported picture made while the stand-ins are on
  * must be equal to one made without. Ends with 1 otherwise. On an RTX 3080 the whole program itself now and then draws up to 200 values
- * another way, by 2 steps at most (29 Dec): a FAILED there is to be looked at against that, not waved through (NFR-198). --warp: Windows' software graphics.
+ * another way, by 2 steps at most (29 Dec): a FAILED there is to be looked at against that, not waved through (NFR-199). --warp: Windows' software graphics.
  */
 import { createRequire } from 'node:module';
 import { readFileSync, writeFileSync } from 'node:fs';
