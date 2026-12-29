@@ -68,6 +68,8 @@ function move(from: OrbitView, to: OrbitView, wait: boolean, then?: () => void):
       k = Math.min(1, k + Math.min(80, Math.max(0, now - (at || now))) / MOVE_MS);
       at = now;
       setOrbit(k < 1 ? between(from, to, k) : to);
+      // (asked for before the next turn is: then that turn finds the picture drawn. The page itself asks later, and every second frame was lost)
+      engine.requestRender();
       if (k >= 1) return me.stop(), then?.();
     }
     raf = requestAnimationFrame(tick);

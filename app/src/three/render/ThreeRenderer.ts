@@ -331,14 +331,14 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     let from = performance.now();
     for (const [i, mesh] of meshes.entries()) {
       const culled = mesh.frustumCulled;
-      for (const o of meshes) o.visible = o === mesh;
+      for (const o of meshes) o.visible = o === mesh; // own flag (a mesh of three, not a piece)
       mesh.frustumCulled = false;
       t3.resetState();
       t3.setRenderTarget(dot);
       t3.render(this.world, this.ortho);
       t3.setRenderTarget(null);
       mesh.frustumCulled = culled;
-      for (const o of meshes) o.visible = true;
+      for (const o of meshes) o.visible = true; // own flag (a mesh of three)
       if (i + 1 === meshes.length || performance.now() - from < SLICE_MS) continue;
       // (another renderer draws on this context meanwhile)
       t3.resetState();

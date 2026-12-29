@@ -61,6 +61,7 @@ import { isSidewaysWheel, wheelPixels, wheelZoomFactor } from './wheelZoom';
 import { installShortcuts } from './shortcuts';
 import { EmptyState } from './EmptyState';
 import { tapeLaidNote } from '../panels/holdActions';
+import { handOnCard } from '../panels/panelPick';
 import { tapedSets } from '../../model/tapeHold';
 import { onTug, tugs } from '../../state/mode';
 import { moveCost, type Stuck } from '../../state/moveCost';
@@ -493,6 +494,7 @@ export function Viewport() {
     if (target.closest('.vp-ui')) return; // floating controls (zoom bar, empty-state card, context menu)
     const s = st();
     if (s.ui.dialog) return;
+    handOnCard();
     if (menu) setMenu(null);
     (document.activeElement as HTMLElement | null)?.blur?.();
     wrap.current!.setPointerCapture(e.pointerId);
@@ -1405,8 +1407,8 @@ export function Viewport() {
       <HandsAtWork />
       <MoveSign width={() => wrap.current?.clientWidth ?? 0} height={() => wrap.current?.clientHeight ?? 0} near={hud} />
       {hud && (
-        <div className="vp-hud" style={{ left: hud.x + 16, top: hud.y + 18 }}>
-          {hud.text}
+        <div className="vp-sign-at" style={{ left: hud.x + 16, top: hud.y + 18 }}>
+          <div className="vp-hud">{hud.text}</div>
         </div>
       )}
       {/* (not while a drawing tool is in hand: the note would lie over the spot to draw on and swallow the click) */}
