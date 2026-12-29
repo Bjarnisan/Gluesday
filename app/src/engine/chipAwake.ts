@@ -3,8 +3,8 @@
  * times as long (16 ms and 130, the same drawing: tests/perf/wake.mjs). That was the first step of nearly every zoom and drag. So while
  * the hand comes to the card after a pause the chip is fed small pieces of work for about 0.2 s, which wakes it every time; and as long as
  * the hand goes on moving a little now and then, which keeps it so. Always two pieces, one behind the other: with a gap after each it
- * never woke. None while something is held, drawn or compiled; none while the hand rests. None on the battery: there it is work for
- * nothing that moves, and the first picture of a zoom or drag is slower instead (util/battery.ts).
+ * never woke. None while something is held, drawn or compiled; none while the hand rests. On the battery only the one round that wakes
+ * it when the hand comes after a rest, none to keep it awake while the hand moves about: it goes to sleep again soon (util/battery.ts).
  */
 import type { GLKit, Program, RenderTarget } from '../render/glkit';
 import { battery } from '../util/battery';
@@ -59,6 +59,9 @@ export class ChipAwake {
   private doneAt = 0;
   private timer: ReturnType<typeof setTimeout> | 0 = 0;
   private lastFed = -Infinity;
+  private lastMove = -Infinity;
+  /** When the hand came after a rest. */
+  private arrived = -Infinity;
   /** Pieces given so far (tests). */
   pieces = 0;
 
@@ -68,8 +71,10 @@ export class ChipAwake {
   /** The hand moves, with nothing held. `workedAt`: when the chip last had real work. */
   moved(workedAt: number): void {
     const now = performance.now();
+    if (now - this.lastMove > DOZED_MS) this.arrived = now;
+    this.lastMove = now;
     const idle = now - Math.max(workedAt, this.lastFed);
-    if (this.timer || idle < AWAKE_MS || !this.free() || this.onBattery()) return;
+    if (this.timer || idle < AWAKE_MS || !this.free()) return;
     if (!this.program) {
       if (!this.asked) {
         this.asked = true;
@@ -77,9 +82,12 @@ export class ChipAwake {
       }
       return;
     }
-    this.since = this.doneAt = now;
     // (a round that was broken off goes on where it was)
-    this.waking = idle > DOZED_MS || this.left > KEEP_MS;
+    const waking = idle > DOZED_MS || this.left > KEEP_MS;
+    // (on the battery: only in the first moments after the hand itself had rested)
+    if (this.onBattery() && !(waking && now - this.arrived < ROUND_MAX_MS)) return;
+    this.since = this.doneAt = now;
+    this.waking = waking;
     this.left = this.waking ? WAKE_MS : KEEP_MS;
     if (this.waking && this.asleep) this.n = this.asleep;
     this.step();

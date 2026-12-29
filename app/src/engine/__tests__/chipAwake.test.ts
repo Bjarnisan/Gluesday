@@ -50,15 +50,19 @@ describe('work for a chip that has dozed off', () => {
       expect(work(c)).toBeLessThan(WAKE_MS + 60);
     });
   }
-  it('gives it nothing on the battery, and wakes it again once it is plugged in', async () => {
+  it('on the battery wakes it once when the hand comes after a rest, and gives it nothing more while the hand moves about', async () => {
     const c = chip(400);
     c.s.battery = true;
     await vi.advanceTimersByTimeAsync(5000);
-    await move(c, 800);
-    expect([c.s.pieces.length, c.s.awake]).toEqual([0, false]);
-    c.s.battery = false;
     await move(c, 600);
     expect(c.s.awake).toBe(true);
+    c.s.pieces.length = 0;
+    await move(c, 4000);
+    expect(c.s.pieces.length).toBe(0);
+    c.s.battery = false;
+    await move(c, 4000);
+    expect(c.s.awake).toBe(true);
+    expect(c.s.pieces.length).toBeGreaterThan(0);
   });
   it('keeps it awake with little while the hand goes on, and gives it nothing once the hand rests', async () => {
     const c = chip(400);
