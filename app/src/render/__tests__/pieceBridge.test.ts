@@ -5,7 +5,6 @@ import { Program } from '../glkit';
 import { PieceBridge, type Source } from '../pieceBridge';
 import { RENDER_PROGRAMS } from '../Renderer';
 import { smallPieces } from '../shaders/pieceSmall';
-import { FIRST_PICTURE, inTurn, PIECES, startOrder } from '../startOrder';
 
 const WHOLE = RENDER_PROGRAMS.find(([n]) => n === 'render-piece') as Source;
 
@@ -125,26 +124,5 @@ describe('the bridge', () => {
     m[0] = 5;
     b.settle();
     expect((t.state.get('render-piece-card')!.get('u_view') as number[])[0]).toBe(1);
-  });
-});
-
-describe('the order of the start', () => {
-  it('knows only programs there are, loses none and names none twice', () => {
-    const names = RENDER_PROGRAMS.map(([n]) => n), o = startOrder(RENDER_PROGRAMS);
-    for (const n of [...FIRST_PICTURE, ...PIECES]) expect(names).toContain(n);
-    expect([...o.first, ...o.pieces, ...o.rest].map(([n]) => n).sort()).toEqual([...names].sort());
-    expect(o.rest[0][0]).toBe('render-piece'); // the whole one right behind what is needed
-  });
-
-  it('asks for two a frame and stops when the renderer is gone', () => {
-    const did: number[] = [], frames: (() => void)[] = [];
-    let alive = true;
-    inTurn([0, 1, 2, 3, 4, 5].map((i) => () => void did.push(i)), (go) => void frames.push(go), () => alive);
-    expect(did).toEqual([0, 1]);
-    frames.shift()!();
-    expect(did).toEqual([0, 1, 2, 3]);
-    alive = false;
-    frames.shift()!();
-    expect(did).toEqual([0, 1, 2, 3]);
   });
 });

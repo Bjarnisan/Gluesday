@@ -80,6 +80,7 @@
 .q-kept { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .q-kept button { padding: 4px; border: 0; background: var(--ui-chip); box-shadow: 0 2px 7px rgba(0, 0, 0, 0.45); }
 .q-kept img { display: block; width: 100%; }
+.q-kept button:empty { aspect-ratio: 5 / 7; }
 
 .q-sheet { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; padding: 24px 26px; background: var(--ui-panel-alt) var(--tex-paper); box-shadow: 0 5px 16px rgba(0, 0, 0, 0.45); }
 .q-field { flex: none; }

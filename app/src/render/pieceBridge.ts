@@ -1,5 +1,6 @@
 /**
- * Draws sheets while the whole piece program is still being compiled (about 10 s at every start: the browser does not keep it).
+ * Draws sheets on screen while the whole piece program is still being compiled (about 10 s in a new browser, or after an update that
+ * changed it). A file, a photo or a thumbnail is never drawn this way (Renderer.pieceProgram).
  *
  * The renderer sets the values of a sheet on the bridge just as it would on the program. Only right before the draw is it known which
  * small stand-in (shaders/pieceSmall.ts) those values allow; the bridge then hands them all to that one. As soon as the whole program is
@@ -93,7 +94,7 @@ export class PieceBridge extends Program {
     return v.length === 1 ? v[0] : v;
   };
 
-  private source(s: SmallPiece): Source {
+  source(s: SmallPiece): Source {
     let q = this.sources.get(s.name);
     if (!q) this.sources.set(s.name, (q = [s.name, this.whole[1], smallSource(this.whole[2], s)]));
     return q;

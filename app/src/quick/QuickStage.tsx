@@ -15,6 +15,7 @@ interface Box { x: number; y: number; w: number; h: number }
 
 export interface StageApi {
   /** A small picture of the card as it looks now. */
+  /** A small picture of the card, or '' while the one on screen is not fit to be kept (Engine.keepable). */
   thumb(): string;
   /** Puts the keyboard on a thing. */
   focus(role: string): void;
@@ -144,6 +145,7 @@ export function QuickStage(props: {
 
   useImperativeHandle(props.ref, () => ({
     thumb() {
+      if (!engine.keepable()) return '';
       const c = document.createElement('canvas');
       c.width = 150;
       c.height = Math.round((150 * canvas.height) / Math.max(1, canvas.width));

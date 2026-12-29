@@ -4,14 +4,15 @@ import { tellWhenDrawn } from './drawn';
 const said = vi.fn((_url: string, _o?: { method?: string }) => Promise.reject(new Error('no helper')));
 const frames = new Set<() => void>();
 const frame = () => [...frames].forEach((f) => f());
-let warming = false;
+let warming = false, warm: Promise<void>;
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('fetch', said);
   said.mockClear();
   frames.clear();
-  tellWhenDrawn({ onFrame: (f) => (frames.add(f), () => frames.delete(f)), getStatus: () => ({ warming }) });
+  warm = Promise.resolve();
+  tellWhenDrawn({ whenWarm: () => warm, onFrame: (f) => (frames.add(f), () => frames.delete(f)), getStatus: () => ({ warming }) });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -34,6 +35,18 @@ it('tells the helper once, after the first real picture, and a helper that is aw
   frame();
   expect(said).not.toHaveBeenCalled(); // (not within the frame itself)
   await vi.advanceTimersByTimeAsync(20_000);
+  once();
+});
+
+it('waits for the drawing programs that are still being made behind the first picture', async () => {
+  let done!: () => void;
+  warm = new Promise((r) => (done = r));
+  warming = false;
+  frame();
+  await vi.advanceTimersByTimeAsync(12_000);
+  expect(said).not.toHaveBeenCalled();
+  done();
+  await vi.advanceTimersByTimeAsync(1);
   once();
 });
 

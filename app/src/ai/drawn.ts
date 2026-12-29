@@ -2,11 +2,12 @@
  * Tells the helper, once, that the first picture of the card is on screen. It waits for that before it gets the AI part
  * ready: both need the whole processor, and the card comes first (backend/server.py, _wait_for_the_card).
  * A page that has no card to draw yet ("How do you want to start?", the choice of a quick card) says so too, once it has
- * prepared nothing for STILL_MS.
+ * prepared nothing for STILL_MS. In a new browser the card is there before all its drawing programs are: they go first too.
  */
 export interface Draws {
   onFrame(fn: () => void): () => void;
   getStatus(): { warming: boolean };
+  whenWarm(): Promise<void>;
 }
 
 const STILL_MS = 3000;
@@ -18,7 +19,7 @@ export function tellWhenDrawn(engine: Draws): void {
     clearInterval(look);
     stop();
     // (after this frame: the picture goes out first. No helper, no matter: it begins by itself after a while)
-    setTimeout(() => void fetch('/api/drawn', { method: 'POST' }).catch(() => undefined), 0);
+    setTimeout(() => void engine.whenWarm().then(() => fetch('/api/drawn', { method: 'POST' })).catch(() => undefined), 0);
   };
   const stop = engine.onFrame(() => void (!engine.getStatus().warming && tell()));
   // (counted in looks, not by the clock: a page that is held up is not still)

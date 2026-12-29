@@ -86,11 +86,13 @@ export interface EngineRenderer {
   warmUp?(): Promise<void>;
   /** Before warmUp() is through: when the card that `card` gives can be drawn, whole. Absent: when warmUp() is through. */
   warmFor?(card: () => { project: Project; beside: readonly Layer[] } | null): Promise<void>;
-  /** What this card would have to be drawn without for now, or cannot be drawn without (Renderer.stillFor, tableFor). */
+  /** What this card would have to be drawn without for now, or cannot be drawn without (Renderer.stillFor, sheetFor). */
   stillFor?(project: Project, beside?: readonly Layer[]): Promise<unknown>[];
-  tableFor?(project: Project): Promise<void> | null;
+  sheetFor?(project: Project): Promise<unknown> | null;
+  /** The picture on screen may be drawn by stand-ins: nothing is to be kept of it. */
+  standsIn?(): boolean;
   /** What is still being made after the start, and who wants to hear when something of it has come. */
-  coming?(): ('tape' | 'glue')[];
+  coming?(): ('tape' | 'glue' | 'piece')[];
   laterCame?: (() => void) | null;
   /** After warmUp, for the card about to be drawn: whatever else would be compiled at its first picture. Without blocking. */
   precompile?(input: RenderInput): Promise<void>;

@@ -29,13 +29,14 @@ function fakeKit() {
   };
   return { kit: kit as unknown as GLKit, asked, finish };
 }
-function rig() {
+/** `app`: as in the program, with stand-ins for the whole piece program. */
+function rig(app = false) {
   const k = fakeKit(), glue = createGluePass(k.kit);
-  const r = Object.assign(Object.create(Renderer.prototype), { kit: k.kit, glue, cache: { dummyTex: () => null }, warming: null, warmDone: false, firstDone: false, firstWarm: null, tableWait: null, laterCame: null, glitterThere: false, warmTimes: {}, invalidate: vi.fn(), prime: vi.fn(), paper() {}, paper2() {}, wear() {}, crumple() {}, optical: () => ({ grainTexture() {} }), prefetchFullPiece() {} }) as Renderer;
+  const r = Object.assign(Object.create(Renderer.prototype), { kit: k.kit, glue, deferFullPiece: app, wholeWait: null, sheetWait: null, cutWait: null, bridge: null, onScreen: false, leftOut: false, cache: { dummyTex: () => null }, warming: null, warmDone: false, firstDone: false, firstWarm: null, tableWait: null, laterCame: null, glitterThere: false, warmTimes: {}, invalidate: vi.fn(), prime: vi.fn(), paper() {}, paper2() {}, wear() {}, crumple() {}, optical: () => ({ grainTexture() {} }), prefetchFullPiece() {} }) as Renderer;
   return { ...k, glue, r };
 }
-const LATER = /^(render-table|glue-tape-\d|glue-surface-[56])$/;
-const card = (...layers: Layer[]): Project => ({ ...createProject({ styleId: 'kindergarten' }), layers });
+const LATER = /^(render-table|render-piece|glue-tape-\d|glue-surface-[56])$/;
+const card = (...layers: Layer[]): Project => ({ ...createProject(), layers });
 const shown = (r: Renderer, project: Project): { yet: boolean } => {
   const s = { yet: false };
   void r.warmFor(() => ({ project, beside: [] })).then(() => (s.yet = true));
@@ -49,16 +50,16 @@ describe('the programs of a first start', () => {
     expect([...asked].sort()).toEqual([...RENDER_PROGRAMS.map(([n]) => n), ...glueProgramList().map(([n]) => n)].sort());
     const from = asked.findIndex((n) => LATER.test(n));
     expect(asked.slice(from).every((n) => LATER.test(n))).toBe(true);
-    expect(asked.slice(from)).toHaveLength(8);
+    expect(asked.slice(from)).toHaveLength(9);
   });
 
   it('an empty card waits for none of the large ones; files and the other modes wait for all', async () => {
     const { r, finish } = rig(), p = card(), s = shown(r, p);
     let all = false;
     void r.warmUp().then(() => (all = true));
-    await finish((n) => !LATER.test(n) && n !== 'render-piece');
-    expect([s.yet, r.ready]).toEqual([false, false]);
     await finish((n) => !LATER.test(n));
+    expect([s.yet, r.ready]).toEqual([false, false]);
+    await finish((n) => n === 'render-piece');
     expect([s.yet, r.ready, all]).toEqual([true, true, false]);
     await finish(() => true);
     expect(all).toBe(true);
@@ -67,7 +68,7 @@ describe('the programs of a first start', () => {
 
   it('a card with tape waits for its own tape, and for no other', async () => {
     const base = card(), tape = { ...createTapeLayer(base, 100, 100), tape: 'washi' as const }, p = card(tape), { r, finish } = rig(), s = shown(r, p);
-    await finish((n) => !LATER.test(n));
+    await finish((n) => !LATER.test(n) || n === 'render-piece');
     expect(s.yet).toBe(false);
     await finish((n) => n === 'glue-tape-1');
     expect(s.yet).toBe(false);
@@ -80,13 +81,46 @@ describe('the programs of a first start', () => {
 
   it('a card on a table waits for the table: without it there is no picture', async () => {
     const base = card(), on = (showSurface: boolean): Project => ({ ...base, finish: { ...base.finish, showSurface } }), { r, finish } = rig(), s = shown(r, on(true));
-    await finish((n) => !LATER.test(n));
-    expect(r.tableFor(on(false))).toBeNull();
-    expect(r.tableFor(on(true))).not.toBeNull();
+    await finish((n) => !LATER.test(n) || n === 'render-piece');
+    expect(r.sheetFor(on(false))).toBeNull();
+    expect(r.sheetFor(on(true))).not.toBeNull();
     expect(s.yet).toBe(false);
     await finish((n) => n === 'render-table');
-    expect(r.tableFor(on(true))).toBeNull();
+    expect(r.sheetFor(on(true))).toBeNull();
     expect(s.yet).toBe(true);
+  });
+});
+
+describe('stand-ins for the whole piece program', () => {
+  it('are asked for in the program only, before the whole one, and only where files are not drawn', async () => {
+    const { r, asked } = rig(true);
+    void r.warmUp();
+    expect(asked.indexOf('render-piece-card')).toBeGreaterThan(asked.indexOf('render-desk'));
+    expect(asked.indexOf('render-piece-card')).toBeLessThan(asked.indexOf('render-piece-extras-0'));
+    expect(asked.indexOf('render-piece-extras-0')).toBeLessThan(asked.indexOf('render-piece'));
+    // on screen the bridge; for a file, a photo or a thumbnail (renderToPixels) the whole program, always
+    const at = r as unknown as { onScreen: boolean; pieceProgram(): unknown; prog(n: string): unknown; bridge: unknown };
+    at.prog = (n) => n;
+    expect(at.pieceProgram()).toBe('render-piece');
+    at.onScreen = true;
+    expect(at.pieceProgram()).toBe(at.bridge);
+    expect(r.standsIn()).toBe(true);
+  });
+
+  it('show an empty card first, then one with pieces cut with scissors; anything else waits for the whole one', async () => {
+    const base = card(), star = createShapeLayer(base, 'star'), cut = (tool: 'scissors' | 'pinking'): Layer => ({ ...star, look: { ...star.look, cut: { ...star.look?.cut, tool } } }) as Layer;
+    const { r, finish } = rig(true), empty = shown(r, base), scissors = shown(r, card(cut('scissors'))), pinking = shown(r, card(cut('pinking')));
+    const foil = shown(r, { ...base, background: { ...base.background, paper: { ...base.background.paper, type: 'foil' } } } as Project);
+    await finish((n) => !LATER.test(n) && !/^render-piece/.test(n));
+    expect([empty.yet, scissors.yet, pinking.yet, foil.yet]).toEqual([false, false, false, false]);
+    await finish((n) => n === 'render-piece-card');
+    expect([empty.yet, scissors.yet, pinking.yet, foil.yet]).toEqual([true, false, false, false]);
+    await finish((n) => n === 'render-piece-extras-0');
+    expect([empty.yet, scissors.yet, pinking.yet, foil.yet]).toEqual([true, true, false, false]);
+    const redrawn = (r as unknown as { invalidate: ReturnType<typeof vi.fn> }).invalidate, before = redrawn.mock.calls.length;
+    await finish((n) => n === 'render-piece');
+    expect([pinking.yet, foil.yet]).toEqual([true, true]);
+    expect(redrawn.mock.calls.length).toBeGreaterThan(before); // what a stand-in drew is drawn again
   });
 });
 

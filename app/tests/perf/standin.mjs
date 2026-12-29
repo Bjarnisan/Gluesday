@@ -1,0 +1,127 @@
+/**
+ * The finished picture on screen drawn by the stand-ins of a first start (src/render/standIns.ts), against the whole piece program's.
+ *
+ *   node tests/perf/standin.mjs --base http://127.0.0.1:8795 [--warp] [--shots <folder>]
+ *
+ * For a program built with `vite build --mode testbuild` and served by the helper. Three cards: empty, a star cut by hand, a photo. The
+ * same still card is drawn whole, whole again (the control: must be equal), by the stand-ins, and whole at last (must be equal to the first).
+ * Allowed for the stand-ins: at most 1 step of 255, in at most 50 of a million values. An exported picture made while the stand-ins are on
+ * must be equal to one made without. Ends with 1 otherwise. --warp: Windows' software graphics.
+ */
+import { createRequire } from 'node:module';
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+
+const { chromium } = createRequire(import.meta.url)('playwright-core');
+const opt = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; }, has = (k) => process.argv.includes(`--${k}`);
+const BASE = String(opt('base', 'http://127.0.0.1:8765')).replace(/\/$/, ''), SHOTS = opt('shots', ''), MOST_STEP = 1, MOST_PER_MILLION = 50;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const b = await chromium.launch({ channel: 'msedge', headless: true, args: ['--ignore-gpu-blocklist', has('warp') ? '--use-angle=d3d11-warp' : '--use-angle=d3d11', '--no-proxy-server'] });
+const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+p.setDefaultTimeout(600000);
+p.on('pageerror', (e) => console.log('PAGE ERROR', e.message.slice(0, 300)));
+await p.route('**/api/**', (r) => (r.request().method() === 'GET' ? r.continue() : r.fulfill({ status: 200, contentType: 'application/json', body: '{}' })));
+await p.addInitScript(() => {
+  localStorage.setItem('gluesday.startView', 'full');
+  // (the bridge is let go of when the whole program is there: kept here for later)
+  const T = (window.__T = { bridge: null });
+  const look = () => { const r = window.__engine?.renderer; if (r?.bridge) T.bridge = r.bridge; if (!T.bridge) setTimeout(look, 0); };
+  look();
+});
+await p.goto(`${BASE}/`);
+const still = async () => { await p.waitForFunction(() => { const q = window.__engine?.getStatus(); return q && !q.warming && !q.building && !q.finishing && !(q.coming ?? []).length; }, null, { polling: 100 }); await p.evaluate(() => window.__engine.whenWarm()); await sleep(has('warp') ? 6000 : 2500); };
+await still();
+console.log('drawn by', await p.evaluate(() => { const gl = window.__engine.renderer.kit.gl; return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER); }));
+
+/** Draws the card on screen anew and gives its values; `small`: by the stand-ins. */
+const compare = () => p.evaluate(async () => {
+  const e = window.__engine, r = e.renderer, kit = r.kit, gl = kit.gl, T = window.__T;
+  if (!T.bridge) throw new Error('no bridge was seen at the start');
+  const own = kit.isReady, program = kit.program;
+  let by = {};
+  const count = (n) => (by[n] = (by[n] ?? 0) + 1);
+  kit.program = function (n, ...a) { if (/^render-piece/.test(n)) count(n); return program.call(this, n, ...a); };
+  const standIns = (on) => {
+    r.bridge = on ? T.bridge : null;
+    r.warmDone = !on;
+    kit.isReady = on ? function (n, ...a) { return n === 'render-piece' ? false : own.call(this, n, ...a); } : own;
+  };
+  const draw = (on) => {
+    standIns(on);
+    by = {};
+    r.invalidate();
+    for (const f of r.liveFrames ?? []) f.sceneKey = f.capKey = f.held = null;
+    e.frame();
+    const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    standIns(false);
+    return { px, w, h, by };
+  };
+  const diff = (a, c) => { let most = 0, n = 0; for (let i = 0; i < a.length; i++) { const d = Math.abs(a[i] - c[i]); if (d) { n++; if (d > most) most = d; } } return { most, n, perMillion: +((n * 1e6) / a.length).toFixed(2) }; };
+  const file = async (on) => { standIns(on); by = {}; try { const m = await e.exportBitmap(0.5), c = new OffscreenCanvas(m.width, m.height), g = c.getContext('2d'); g.drawImage(m, 0, 0); return { px: g.getImageData(0, 0, m.width, m.height).data, by }; } finally { standIns(false); } };
+  try {
+    draw(false); // (the first after a rest may round a few values another way)
+    const one = draw(false), two = draw(false), small = draw(true), last = draw(false);
+    const seen = new Set(); for (let i = 0; i < one.px.length; i += 4000) seen.add(one.px.slice(i, i + 3).join());
+    const f0 = await file(false), f1 = await file(false), f2 = await file(true);
+    const c = new OffscreenCanvas(small.w, small.h), img = new ImageData(small.w, small.h);
+    for (let y = 0; y < small.h; y++) img.data.set(small.px.subarray(y * small.w * 4, (y + 1) * small.w * 4), (small.h - 1 - y) * small.w * 4);
+    c.getContext('2d').putImageData(img, 0, 0);
+    const shot = new Uint8Array(await (await c.convertToBlob()).arrayBuffer());
+    let s = ''; for (let i = 0; i < shot.length; i += 0x8000) s += String.fromCharCode(...shot.subarray(i, i + 0x8000));
+    return { size: [one.w, one.h], colours: seen.size, wholeBy: one.by, smallBy: small.by, control: diff(one.px, two.px), standIn: diff(one.px, small.px), after: diff(one.px, last.px), exportBy: f2.by, fileControl: diff(f0.px, f1.px), file: diff(f1.px, f2.px), shot: btoa(s) };
+  } finally { kit.isReady = own; kit.program = program; standIns(false); }
+});
+
+let failed = false;
+const card = async (name, wants) => {
+  await still();
+  const r = await compare(), only = Object.keys(r.smallBy);
+  if (SHOTS) writeFileSync(path.join(SHOTS, `standin-${name.replace(/\W+/g, '-')}.png`), Buffer.from(r.shot, 'base64'));
+  const wrong = [];
+  if (r.control.n || r.after.n) wrong.push('the whole program does not draw the same twice');
+  if (r.standIn.most > MOST_STEP) wrong.push(`more than ${MOST_STEP} step`);
+  if (r.standIn.perMillion > MOST_PER_MILLION) wrong.push(`more than ${MOST_PER_MILLION} of a million values`);
+  for (const w of wants) if (!only.includes(w)) wrong.push(`${w} was not used`);
+  if (only.includes('render-piece')) wrong.push('the whole program was used among the stand-ins');
+  if (r.file.n > r.fileControl.n || !r.exportBy['render-piece'] || Object.keys(r.exportBy).some((n) => n !== 'render-piece' && n !== 'render-piece-full')) wrong.push('the exported picture is not the whole program\'s');
+  console.log(`${name}  ${r.size.join(' x ')}, ${r.colours} colours; whole by ${JSON.stringify(r.wholeBy)}, stand-ins ${JSON.stringify(r.smallBy)}\n   control ${r.control.n} values differ; stand-ins: largest ${r.standIn.most}, ${r.standIn.n} values = ${r.standIn.perMillion} of a million; whole again ${r.after.n}; export: ${r.file.n} differ (control ${r.fileControl.n}), by ${JSON.stringify(r.exportBy)}${wrong.length ? `\n   NOT RIGHT: ${wrong.join('; ')}` : ''}`);
+  if (wrong.length) failed = true;
+};
+await card('an empty card', ['render-piece-card']);
+
+const box = await p.locator('.viewport').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+await p.keyboard.press('s');
+await sleep(300);
+await p.mouse.move(cx - 80, cy - 80);
+await p.mouse.down();
+await p.mouse.move(cx, cy, { steps: 3 });
+await p.mouse.move(cx + 80, cy + 80, { steps: 3 });
+await p.mouse.up();
+await card('a star cut by hand', ['render-piece-card', 'render-piece-extras-0']);
+
+await p.keyboard.press('Escape');
+// (one photo of the sample card, cut with scissors, on the plain card this started with)
+{
+  const z = unzipSync(new Uint8Array(readFileSync(new URL('../../src/project/__tests__/samples/1.0.0-demo.gluesday', import.meta.url)))), project = JSON.parse(strFromU8(z['project.json']));
+  const photo = project.layers.find((l) => l.kind === 'image');
+  photo.look = { ...photo.look, cut: { ...photo.look?.cut, tool: 'scissors' } };
+  project.layers = [photo];
+  project.finish.showSurface = false;
+  project.background.paper = { ...project.background.paper, type: 'cardstock', wrinkle: 0 };
+  z['project.json'] = strToU8(JSON.stringify(project));
+  await p.evaluate((b64) => {
+    const d = new DataTransfer();
+    d.items.add(new File([Uint8Array.from(atob(b64), (x) => x.charCodeAt(0))], 'photo.gluesday'));
+    window.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: d }));
+  }, Buffer.from(zipSync(z)).toString('base64'));
+}
+await p.getByRole('button', { name: 'Discard changes' }).click({ timeout: 60000 }); // (the star)
+await p.waitForFunction(() => window.__store.getState().project.layers.some((l) => l.kind === 'image'), null, { timeout: 60000 }).catch(async (e) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'standin-stuck.png') }); throw e; });
+await card('a card with a photo', ['render-piece-card', 'render-piece-extras-0']);
+await b.close();
+console.log(failed ? 'FAILED' : 'all right');
+process.exit(failed ? 1 : 0);

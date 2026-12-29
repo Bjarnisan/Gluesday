@@ -18,7 +18,7 @@ export interface EngineStatusInfo {
   building: number;
   lastBuildMs?: number;
   finishing?: boolean;
-  coming?: ('tape' | 'glue')[];
+  coming?: ('tape' | 'glue' | 'piece')[];
 }
 
 type BuilderStatusApi = {
@@ -85,10 +85,11 @@ function useDebounced(on: boolean, delayMs: number, holdMs: number): boolean {
   return v;
 }
 
-/** A first start: the card can be worked on while tape and glue are still being made ready. What to say when that is the tool in hand. */
-export function notReadyYet(tool: string, coming?: readonly ('tape' | 'glue')[]): { icon: 'tape' | 'glue'; text: string } | null {
-  const icon = coming?.find((c) => c === tool);
-  if (!icon) return null;
+/** A first start: the card can be worked on while tape and glue are still being made ready. What to say when that is the tool in hand, or when a
+ * piece of the card cannot be seen yet. */
+export function notReadyYet(tool: string, coming?: EngineStatusInfo['coming']): { icon: 'tape' | 'glue' | 'scissors'; text: string } | null {
+  const icon = coming?.find((c) => c !== 'piece' && c === tool) as 'tape' | 'glue' | undefined;
+  if (!icon) return coming?.includes('piece') ? { icon: 'scissors', text: 'Something you put on the card is not ready yet. It shows up in a moment.' } : null;
   return { icon, text: icon === 'tape' ? 'The tape is not ready yet. What you stick on now shows up in a moment.' : 'The glue is not ready yet. What you squeeze out now shows up in a moment.' };
 }
 

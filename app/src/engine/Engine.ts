@@ -125,8 +125,8 @@ export interface EngineStatus {
   lastBuildMs?: number;
   /** Something in the picture is drawn without its paper effect while the full piece program compiles. */
   finishing?: boolean;
-  /** At a first start: tape or glue that is still being made ready. What is laid of it meanwhile shows up by itself. */
-  coming?: ('tape' | 'glue')[];
+  /** At a first start: tape or glue that is still being made ready ('piece': a piece that is left out until then). It shows up by itself. */
+  coming?: ('tape' | 'glue' | 'piece')[];
 }
 
 /** Glue strokes are hit within half their (scaled) width + this (canvas mm). */
@@ -761,6 +761,11 @@ export class Engine {
   onStatus(cb: (s: EngineStatus) => void): () => void {
     this.statusListeners.add(cb);
     return () => this.statusListeners.delete(cb);
+  }
+
+  /** Is the picture on screen fit to be kept (a thumbnail)? Not in the first seconds of a first start (Renderer.standsIn). */
+  keepable(): boolean {
+    return !this.warming && !this.renderer?.standsIn?.();
   }
 
   /** Resolves when the card can be shown: at a first start that is before every drawing program is there (whenWarm). */
@@ -1442,9 +1447,9 @@ export class Engine {
     if (!this.renderer || !this.project || !this.canvas) return;
     // rendering now would compile the remaining shader programs synchronously (frozen UI)
     if (this.warming) return;
-    // (nor without the table that it lies on: the picture before this one stays until the table is there)
-    const table = this.renderer.tableFor?.(this.renderOn ? this.project : workingView(this.project));
-    if (table) return void table.then(() => this.requestRender());
+    // (nor without the table that it lies on, or its own sheet: the picture before this one stays until that is there)
+    const sheet = this.renderer.sheetFor?.(this.renderOn ? this.project : workingView(this.project));
+    if (sheet) return void sheet.then(() => this.requestRender());
     this.drawing?.(this.view);
     const c = this.canvas;
     if (c.dataset?.blank !== undefined) delete c.dataset.blank;

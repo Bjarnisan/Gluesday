@@ -93,6 +93,9 @@ import { printRegistrationScale, thicknessFor } from './thickness';
 import { drawPeels, type PeelTexture } from './peelDraw';
 import { BurnCardPass } from './burnCard';
 import { fireOf, hasHoles, type BurnMap } from '../model/burn';
+import { PieceBridge, type Source } from './pieceBridge';
+import type { SmallPiece } from './shaders/pieceSmall';
+import { CARD_SHEET, CUT_PIECE, piecesNeed, plainSheet } from './standIns';
 import { withFire } from '../holes/drawn';
 import { afterFire, pastTheEdge, wholeCard } from './burntShape';
 import { creaseRuns, CreasePass, type CreaseFrame } from './creaseDraw';
@@ -158,8 +161,9 @@ export const RENDER_PROGRAMS: readonly [string, string, string][] = [
 const PROG: Record<string, [string, string, string]> = Object.fromEntries(RENDER_PROGRAMS.map((p) => [p[0], p]));
 /** The full piece program (every print mode, back-side print, glitter sparkle, transmitting sheets): not warmed, see pieceFor. */
 const PIECE_FULL: [string, string, string] = ['render-piece-full', PIECE_VS, PIECE_FS];
-/** Of those, what the first picture waits for only if its card needs it (stillFor): the table, 3 s in a new browser, and most cards lie on none. */
-const RENDER_LATER = ['render-table'];
+/** Of those, what the first picture waits for only if its card needs it (stillFor). In a new browser the whole piece program takes 12 s, and
+ * small ones stand in for it (standIns.ts); the table takes 3 s, and most cards lie on none. */
+const RENDER_LATER = ['render-piece', 'render-table'];
 /** False with ?legacytorn=1 (the identity proof draws everything with its one full legacy program). */
 const LEAN_PIECE = !legacyTornRequested();
 /** The full piece program is compiled in the background this long after the warm-up (the first frame is on screen by then). */
@@ -413,6 +417,16 @@ export class Renderer {
   private firstDone = false;
   private firstWarm: Promise<void> | null = null;
   private tableWait: Promise<void> | null = null;
+  /** The same for the whole piece program and for its two stand-ins (null: there, or not asked for). */
+  private wholeWait: Promise<void> | null = null;
+  private sheetWait: Promise<void> | null = null;
+  private cutWait: Promise<void> | null = null;
+  /** Draws on screen in place of the whole piece program until that is there (pieceProgram). */
+  private bridge: PieceBridge | null = null;
+  /** The scene that is being drawn is the one on screen. */
+  private onScreen = false;
+  /** Something in the picture on screen is left out: a piece that no stand-in fits, or tape or glue whose program is not there. */
+  private leftOut = false;
   /** Called when one of the programs that the first picture did not wait for has come (the Engine sets this). */
   laterCame: (() => void) | null = null;
   /** Duration of the last warmUp() in ms (for diagnostics). */
@@ -540,7 +554,7 @@ export class Renderer {
     const isLater = ([n]: (typeof RENDER_PROGRAMS)[number]): boolean => RENDER_LATER.includes(n);
     const first = RENDER_PROGRAMS.filter((p) => !isLater(p)), rest = RENDER_PROGRAMS.filter(isLater);
     // (let the driver finish whatever it defers to a program's first draw, off the main thread)
-    const primed = (list: typeof RENDER_PROGRAMS): Promise<void> => (this.prime(list), kit.gpuIdle());
+    const primed = (list: readonly Source[]): Promise<void> => (this.prime(list), kit.gpuIdle());
     const firstJobs = [...ask(first), glueWarm('first')];
     this.firstWarm = Promise.all(firstJobs)
       .then(() => {
@@ -553,10 +567,21 @@ export class Renderer {
         times.first = Math.round(performance.now() - t0);
         this.invalidate();
       });
-    const table = (this.tableWait = Promise.all(ask(rest)).then(() => primed(rest)).catch(() => {}).then(() => void (this.tableWait = null)));
+    const small = this.deferFullPiece && LEAN_PIECE && this.constructor === Renderer ? (this.bridge = new PieceBridge(kit, PROG['render-piece'] as Source)) : null;
+    const standIn = (s: SmallPiece): Promise<void> => small!.ask(s).then(() => primed([small!.source(s)])).catch(() => {});
+    if (small) {
+      this.sheetWait = standIn(CARD_SHEET).then(() => void (this.sheetWait = null));
+      this.cutWait = standIn(CUT_PIECE).then(() => void (this.cutWait = null));
+    }
+    const [whole, table] = rest.map((p) => Promise.all(ask([p])).then(() => primed([p])).catch(() => {}));
+    this.wholeWait = whole.then(() => {
+      this.wholeWait = null;
+      this.invalidate(); // (what a stand-in drew is drawn again)
+    });
+    this.tableWait = table.then(() => void (this.tableWait = null));
     const glueLater = glueWarm('later');
-    for (const p of [table, ...(this.glue.stillFor?.(null) ?? [])]) void p.then(() => this.laterCame?.());
-    this.warming = Promise.all([this.firstWarm, table, glueLater])
+    for (const p of [this.sheetWait, this.cutWait, this.wholeWait, this.tableWait, ...(this.glue.stillFor?.(null) ?? [])]) void p?.then(() => this.laterCame?.());
+    this.warming = Promise.all([this.firstWarm, this.wholeWait, this.tableWait, glueLater])
       .catch((e: unknown) => console.error('[renderer] warm-up priming failed', e))
       .then(() => {
         this.warmDone = true;
@@ -577,18 +602,56 @@ export class Renderer {
    */
   stillFor(project: Project, beside: readonly Layer[] = []): Promise<unknown>[] {
     if (this.warmDone || !this.warming || this.constructor !== Renderer) return [];
-    const table = this.tableFor(project);
+    const sheet = this.sheetFor(project), need = piecesNeed(project, beside), pieces = need === 'nothing' ? null : this.wholeOr(need === 'cut' ? this.cutWait : undefined);
     return [
       ...(this.firstDone ? [] : [this.firstWarm!]),
-      ...(table ? [table] : []),
+      ...(sheet ? [sheet] : []),
+      ...(pieces ? [pieces] : []),
       ...(this.glue.stillFor?.(project, beside) ?? []),
       ...(project.layers.some((l) => l.kind === 'glitter') && !this.glitterThere ? [this.primeGlitter()] : []),
     ];
   }
-  /** The table's program, if this picture has a table and it is not there yet: then no picture can be made at all. */
-  tableFor(project: Project): Promise<void> | null {
-    return this.tableWait && (layoutOf(project).surround === 'table' || hasHoles(project.burn)) ? this.tableWait : null;
+  /** The table under this card, or what the card's own sheet is drawn with, if it is not there yet: then no picture can be made at all. */
+  sheetFor(project: Project): Promise<unknown> | null {
+    if (this.warmDone || !this.warming || this.constructor !== Renderer) return null;
+    if (this.tableWait && (layoutOf(project).surround === 'table' || hasHoles(project.burn))) return this.tableWait;
+    return this.wholeOr(plainSheet(project) ? this.sheetWait : undefined);
   }
+  /** What is still to be waited for: the whole piece program or a stand-in, whichever comes first (`standIn` null: it is there; undefined: none fits). */
+  private wholeOr(standIn: Promise<void> | null | undefined): Promise<void> | null {
+    if (!this.wholeWait || (standIn === null && this.bridge)) return null;
+    return standIn ? Promise.race([standIn, this.wholeWait]) : this.wholeWait;
+  }
+  /** The picture on screen may be a stand-in's, a step of 255 off here and there: nothing is to be kept of it. */
+  standsIn(): boolean {
+    return this.bridge !== null;
+  }
+  /** What sheets are drawn with: the whole piece program. While that is still being made, the picture on screen takes stand-ins. */
+  private pieceProgram(): Program {
+    const b = this.bridge;
+    if (b?.over) {
+      b.settle(); // (every value set so far goes over to it)
+      this.bridge = null;
+    }
+    return this.bridge && this.onScreen && !this.warmDone ? this.bridge : this.prog('render-piece');
+  }
+  /** Right before a sheet is drawn: false = it cannot be drawn yet. What a stand-in draws is drawn again when the whole program is there. */
+  private canDraw(p: Program, layer?: string): boolean {
+    if (!(p instanceof PieceBridge)) return true;
+    const wait = p.settle();
+    if (p.over) return true;
+    const whole = this.wholeWait ?? this.kit.programAsync(...(PROG['render-piece'] as Source)).then(() => {});
+    this.lack("the shader 'render-piece'", whole, layer === undefined ? undefined : [layer]);
+    if (!wait) return true;
+    this.leftOut = true;
+    if (!this.askedFor.has(wait)) {
+      this.askedFor.add(wait);
+      const come = (): void => this.laterCame?.();
+      void wait.then(come, come);
+    }
+    return false;
+  }
+  private readonly askedFor = new WeakSet<Promise<unknown>>();
   /** Resolves when the card can be drawn: what every card needs, and what this one does (asked again each time: it may be another by then). */
   async warmFor(card: () => { project: Project; beside: readonly Layer[] } | null): Promise<void> {
     // (the other modes draw with programs of their own, asked for when all of these are there)
@@ -601,9 +664,9 @@ export class Renderer {
       await Promise.allSettled(wait);
     }
   }
-  /** Is tape, or glue, still being made after the start? */
-  coming(): ('tape' | 'glue')[] {
-    return this.glue.coming?.() ?? [];
+  /** Is tape, or glue, still being made after the start? 'piece': something in the picture on screen is left out until it can be drawn. */
+  coming(): ('tape' | 'glue' | 'piece')[] {
+    return [...(this.glue.coming?.() ?? []), ...(this.leftOut && this.bridge ? (['piece'] as const) : [])];
   }
   private glitterThere = false;
 
@@ -680,7 +743,7 @@ export class Renderer {
   }
 
   /** One 1x1 draw with each of these programs (first-draw driver work happens now). */
-  private prime(list: typeof RENDER_PROGRAMS): void {
+  private prime(list: readonly Source[]): void {
     const kit = this.kit;
     const gl = kit.gl;
     const tex = kit.texture({ width: 1, height: 1 });
@@ -707,7 +770,7 @@ export class Renderer {
 
   /** True when what every card needs is there (render() draws the real image). */
   get ready(): boolean {
-    return !this.warming || this.warmDone || (this.firstDone && this.constructor === Renderer);
+    return !this.warming || this.warmDone || (this.firstDone && this.constructor === Renderer && (!this.wholeWait || this.bridge !== null));
   }
 
   /**
@@ -762,6 +825,7 @@ export class Renderer {
   protected lack(what: string, until: Promise<unknown>, layers?: readonly string[]): void {
     this.missedFullPiece = true;
     this.lackCount++;
+    if (this.onScreen && /'glue-(tape|surface)-/.test(what)) this.leftOut = true;
     if (!this.awaited.has(until)) {
       const come = (): void => void this.awaited.delete(until);
       this.awaited.add(until);
@@ -1108,6 +1172,15 @@ export class Renderer {
     return true;
   }
   private sceneOnScreen(input: RenderInput, reg: Region, f: Frame): SceneInfo {
+    this.onScreen = true;
+    this.leftOut = false;
+    try {
+      return this.drawOnScreen(input, reg, f);
+    } finally {
+      this.onScreen = false;
+    }
+  }
+  private drawOnScreen(input: RenderInput, reg: Region, f: Frame): SceneInfo {
     const now = this.patches(input) ? this.heldNow(input, reg) : null, was = f.held, lacked = this.lackCount - this.lackNamed;
     f.held = null;
     this.lackOf = new Map();
@@ -2920,7 +2993,7 @@ export class Renderer {
     if (shaped && !showTable && cardBox[2] > cardBox[0] && cardBox[3] > cardBox[1]) beside(surroundH, 0);
 
     // ---- background card (the piece program with u_card = 1)
-    const pieceProg = this.prog('render-piece');
+    const pieceProg = this.pieceProgram();
     {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -3026,7 +3099,7 @@ export class Renderer {
         scan: scanner,
       });
       setImperfections(cp, cardImp, scratchGlint(cardImp, [1, 0, 0, 1], light.dir));
-      kit.drawQuad();
+      if (this.canDraw(cp)) kit.drawQuad();
       // (with nothing around a card, whatever ran over its cut edge would hang in the air)
       // (under a hole burnt through lies the table: glue on the card ends there too, but not on a piece that lies over it)
       const hole = burntThrough && !open ? this.seenThrough({ ...input, underImage: null }) : null;
@@ -3099,7 +3172,7 @@ export class Renderer {
     this.paper2();
     this.wear();
     this.crumple();
-    const pieceProg = this.prog('render-piece');
+    const pieceProg = this.pieceProgram();
     const sheet = this.sheetOf(project), open = surround === 'cut', cardBox = cardBoxIn(reg, W, H);
     const lacked = this.lackCount, plan = this.planUnder(input, reg, f);
     if (plan.from < 0) this.drawCard(input, reg, f, view, light, cam, cardThick, maxH);
@@ -3892,6 +3965,7 @@ export class Renderer {
     }, hash01(piece.seed, piece.key, 'caliper'), own, sheetNature(project, paper.id, sheetColour(paper, print, own, fillTint ?? look.paper.tint ?? paper.baseColor)), paper.dyedThrough || pieceSides(rl.layer, piece, print).own);
     const imp = this.pieceImperf(project, rl, piece, print, mmPerTex);
     setImperfections(prog, imp, scratchGlint(imp, rot, light.dir));
+    if (!this.canDraw(prog, rl.layer.id)) return;
     kit.drawQuad();
 
     // 3b. its height (own single-attachment framebuffer on the height texture; same blend)

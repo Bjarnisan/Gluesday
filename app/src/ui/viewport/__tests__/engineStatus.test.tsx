@@ -49,6 +49,7 @@ describe('warm-up overlay', () => {
     expect(notReadyYet('tape', ['glue'])).toBeNull();
     expect(notReadyYet('select', ['tape', 'glue'])).toBeNull();
     expect(notReadyYet('tape')).toBeNull();
+    expect(notReadyYet('select', ['tape', 'piece'])?.text).toBe('Something you put on the card is not ready yet. It shows up in a moment.');
   });
 
   it('while warming, the note swallows pointer-downs so the card cannot be dragged under it', () => {
