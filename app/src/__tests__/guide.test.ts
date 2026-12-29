@@ -32,3 +32,15 @@ describe('AGENTS.md', () => {
     expect(readFileSync(at('CLAUDE.md'), 'utf8').trim()).toBe('@AGENTS.md');
   });
 });
+
+describe('the requirements', () => {
+  it('gives no requirement the number of another one', () => {
+    const seen = new Set<string>(), twice: string[] = [];
+    for (const m of readFileSync(at('docs', 'REQUIREMENTS.md'), 'utf8').matchAll(/^\*\*([A-Z]{2,3}-\d+) /gm)) {
+      if (seen.has(m[1])) twice.push(m[1]);
+      seen.add(m[1]);
+    }
+    expect(seen.size).toBeGreaterThan(1400);
+    expect(twice).toEqual([]);
+  });
+});
