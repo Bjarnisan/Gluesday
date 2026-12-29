@@ -26,7 +26,7 @@ const FAR = +flag('far', '1');
 // (--step ms: the wait between two moves of --grab; 0, as fast as the browser takes them)
 const STEP = +flag('step', '16');
 const BASE = flag('base', 'http://127.0.0.1:8768'), CARD = flag('card', 'packed.gluesday') /* or demo: the card the app opens with */, OUT = flag('out', 'heldabove-out');
-const ZOOM = +flag('zoom', '1'), PIECE = flag('piece', 'low');
+const ZOOM = flag('zoom', '1') === 'fit' ? 'fit' : +flag('zoom', '1'), PIECE = flag('piece', 'low');
 // (--want hot|bump|thin|glare: a piece with hot glue, a craft thing or a see-through sheet over it, or of glossy paper; --piece picks among
 // those. --no-handles: the pick's frame and outlines are not in the pictures)
 const WANT = flag('want', ''), INDEX = flag('index', '');
@@ -41,6 +41,12 @@ try {
   if (process.argv.includes('--no-piece')) await page.addInitScript(() => { window.__heldNoPiece = true; });
   if (process.argv.includes('--finish')) await page.addInitScript(() => { window.__finish = true; });
   if (process.argv.includes('--see-through')) await page.addInitScript(() => { window.__heldSeeThrough = true; });
+  // (--no-float: a chip without float targets, EXT_color_buffer_float: the trial is then off, the drag goes the earlier way)
+  if (process.argv.includes('--no-float')) await page.addInitScript(() => { const P = WebGL2RenderingContext.prototype, g = P.getExtension; P.getExtension = function (n) { return n === 'EXT_color_buffer_float' ? null : g.call(this, n); }; });
+  // (the page's errors, and what it logs as errors, all through the run: the check line counts them)
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message.slice(0, 200)));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 200)));
   await page.route('**/api/**', (r) => (r.request().method() === 'GET' ? r.continue() : r.fulfill({ status: 200, contentType: 'application/json', body: '{}' })));
   await page.goto(`${BASE}/?demo=1&ids=fixed&level=all&heldabove=1`);
   await page.waitForFunction(() => window.__engine && window.__store?.getState().project.layers.length >= 7);
@@ -110,10 +116,18 @@ try {
       throw new Error(`no piece with ${want} that is on top somewhere: pieces with each ${JSON.stringify(n)}, layers in the input ${RL.length} of ${ls.length}`);
     }
     const m = ok[Math.round(({ low: 0.1, middle: 0.5, top: 1 }[piece] ?? +piece) * (ok.length - 1))], c = at.get(m.id), r = window.__engine.canvas.getBoundingClientRect();
-    st.setUi({ zoom, panX: r.width / 2 - c[0] * zoom, panY: r.height / 2 - c[1] * zoom, tool: 'select' });
+    // (--zoom fit: the whole card in view, as zoomToFit has it, its margin 44)
+    if (zoom === 'fit') { const z = Math.min((r.width - 88) / W, (r.height - 88) / H); st.setUi({ zoom: z, panX: (r.width - W * z) / 2, panY: (r.height - H * z) / 2, tool: 'select' }); }
+    else st.setUi({ zoom, panX: r.width / 2 - c[0] * zoom, panY: r.height / 2 - c[1] * zoom, tool: 'select' });
     const u = window.__store.getState().ui;
     return { i: m.i, kind: m.kind, x: r.x + u.panX + c[0] * u.zoom, y: r.y + u.panY + c[1] * u.zoom };
   }, { piece: PIECE, zoom: ZOOM, want: WANT, index });
+  // (--vellum: the piece itself lets light through, it has no pictures of its own; rested on long enough for all of its pictures)
+  if (process.argv.includes('--vellum')) {
+    await page.evaluate((i) => window.__store.setState((s) => ({ project: { ...s.project, layers: s.project.layers.map((l, j) => (j === i ? { ...l, look: { ...l.look, paper: { ...l.look?.paper, type: 'vellum' } } } : l)) } })), pt.i);
+    await rest(8000);
+    console.log('vellum', JSON.stringify(await page.evaluate((i) => { const e = window.__engine, p = window.__store.getState().project, rl = e.renderInput(p, false, false, true).layers.find((x) => x.layer.id === p.layers[i].id); return { kind: p.layers[i].kind, paper: p.layers[i].look?.paper, lets: !!rl && e.renderer.constructor.seeThroughOf(rl, true), pieces: rl?.built?.pieces.map((q) => q.look?.paper?.type) }; }, pt.i)));
+  }
   await page.mouse.move(pt.x + 200, pt.y + 40);
   await rest(1500);
   // (--grab: a quick grab and pull, the way people drag: pressed on the piece and moved at once, not picked first; every picture of the
@@ -122,9 +136,16 @@ try {
     await page.mouse.move(pt.x, pt.y);
     await rest(1000);
     await page.evaluate((split) => {
-      const r = window.__engine.renderer, gl = r.kit.gl, T = (window.__G = []), was = r.renderView;
-      r.renderView = function (...a) {
-        const h = this.heldAbove, moved = h?.moved ?? 0, t0 = performance.now(), out = was.apply(this, a), t1 = performance.now();
+      const r = window.__engine.renderer, gl = r.kit.gl, T = (window.__G = []);
+      // (a picture: renderView, or render() with the whole card in view; the outermost only)
+      let depth = 0;
+      const each = (was) => function (...a) {
+        if (depth) return was.apply(this, a);
+        depth++;
+        const h = this.heldAbove, moved = h?.moved ?? 0, t0 = performance.now();
+        let out;
+        try { out = was.apply(this, a); } finally { depth--; }
+        const t1 = performance.now();
         const e = { t0, t1, page: t1 - t0, how: (h?.moved ?? 0) > moved ? 'moved' : 'other', chip: null };
         T.push(e);
         const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -133,6 +154,8 @@ try {
         poll();
         return out;
       };
+      r.renderView = each(r.renderView);
+      r.render = each(r.render);
       // (--chip-split: the chip's time of each part of the pictures made at the press, the chip waited for around each; slows them down)
       // (--cap-split: the chip's time of each part of the finish of a picture laid over, by fences between them)
       if (split?.cap) {
@@ -166,8 +189,11 @@ try {
       if (split?.gpuTime) {
         const X = gl.getExtension('EXT_disjoint_timer_query_webgl2'), Q = (window.__Q = { ext: !!X, pic: [], present: [] }), open = [];
         if (X) {
-          const timed = (fn, list) => function (...a) { const q = gl.createQuery(); gl.beginQuery(X.TIME_ELAPSED_EXT, q); const out = fn.apply(this, a); gl.endQuery(X.TIME_ELAPSED_EXT); open.push([q, list]); return out; };
+          // (the outermost only: one query at a time; render() is the picture with the whole card in view)
+          let depth = 0;
+          const timed = (fn, list) => function (...a) { if (depth) return fn.apply(this, a); depth++; const q = gl.createQuery(); gl.beginQuery(X.TIME_ELAPSED_EXT, q); try { return fn.apply(this, a); } finally { gl.endQuery(X.TIME_ELAPSED_EXT); open.push([q, list]); depth--; } };
           r.renderView = timed(r.renderView, Q.pic);
+          r.render = timed(r.render, Q.pic);
           r.present = timed(r.present, Q.present);
           setInterval(() => { for (let i = open.length - 1; i >= 0; i--) { const [q, list] = open[i]; if (gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) { if (!gl.getParameter(X.GPU_DISJOINT_EXT)) list.push(+(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6).toFixed(2)); gl.deleteQuery(q); open.splice(i, 1); } } }, 5);
         }
@@ -265,7 +291,7 @@ try {
       // (GPU memory in MB, as the renderer counts it: all of it, the held pictures among it, and the place a part is put aside while drawn)
       const mem = () => page.evaluate(() => {
         const r = window.__engine.renderer, a = r.gpuAccounting(), MB = 1 << 20;
-        return { total: Math.round(a.steadyBytes / MB), peak: Math.round(a.peakBytes / MB), held: Math.round((a.byKind.held ?? 0) / MB), aside: r.aside ? Math.round((r.aside.w * r.aside.h * (r.floatTargets ? 20 : 12)) / MB) : 0 };
+        return { total: Math.round(a.steadyBytes / MB), peak: Math.round(a.peakBytes / MB), held: Math.round((a.byKind.held ?? 0) / MB), by: Object.fromEntries(Object.entries(a.byKind).map(([k, v]) => [k, Math.round(v / MB)]).filter(([, v]) => v)), aside: r.aside ? Math.round((r.aside.w * r.aside.h * (r.floatTargets ? 20 : 12)) / MB) : 0 };
       });
       const memRest = await mem();
       // (--canvases: which 2D canvases are drawn into during the drag, how often, and the page ms it takes)
@@ -441,18 +467,26 @@ try {
   const pressedAt = await page.evaluate(() => performance.now());
   await page.mouse.down();
   const box = await page.locator('[data-testid=viewport]').boundingBox();
-  const state = () => page.evaluate(() => { const h = window.__engine.renderer.heldAbove; if (!h) return null; const l = h.stopAt >= 0 ? window.__store.getState().project.layers[h.stopAt] : null; const run = h.run, H = window.__engine.renderer.viewFrame?.held; return { missed: h.missed.slice(-6), laid: h.laid, strips: h.strips, why: h.why, bytes: h.bytes(), stopAt: h.stopAt, stopKind: l?.kind, run, boxes: H && run && h.stopAt >= 0 ? { piece: H.boxes.slice(run.lo, run.hi + 1).map((b) => b.map(Math.round)), stop: H.boxes[h.stopAt].map(Math.round) } : null }; });
+  const state = () => page.evaluate(() => { const h = window.__engine.renderer.heldAbove; if (!h) return null; const l = h.stopAt >= 0 ? window.__store.getState().project.layers[h.stopAt] : null; const run = h.run, H = (window.__engine.renderer.heldAt?.f ?? window.__engine.renderer.viewFrame)?.held; return { missed: h.missed.slice(-6), laid: h.laid, strips: h.strips, why: h.why, bytes: h.bytes(), stopAt: h.stopAt, stopKind: l?.kind, run, boxes: H && run && h.stopAt >= 0 ? { piece: H.boxes.slice(run.lo, run.hi + 1).map((b) => b.map(Math.round)), stop: H.boxes[h.stopAt].map(Math.round) } : null }; });
   const shots = !process.argv.includes('--no-shots');
   const both = async (k, s) => {
     if (!shots) return;
     await sleep(250);
     const was = await state();
-    await page.screenshot({ path: join(OUT, `m${k}-trial.png`), clip: box });
+    const tb = await page.screenshot({ path: join(OUT, `m${k}-trial.png`), clip: box });
     await page.evaluate(() => { window.__heldAbovePeek = true; window.__engine.renderer.exactAgain(); window.__engine.requestRender(); });
     await sleep(600);
-    await page.screenshot({ path: join(OUT, `m${k}-exact.png`), clip: box });
+    const eb = await page.screenshot({ path: join(OUT, `m${k}-exact.png`), clip: box });
     await page.evaluate(() => { window.__heldAbovePeek = false; });
-    moments.push({ k, moves: s, pointer: { x: pt.x + DX * FAR * s - box.x, y: pt.y + DY * FAR * s - box.y }, ...was });
+    // (the two side by side, in the page: the largest difference of a channel, its mean, and how many px differ by more than 32 of 255)
+    const diff = await page.evaluate(async ([a, b]) => {
+      const px = async (b64) => { const im = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob()), c = new OffscreenCanvas(im.width, im.height), x = c.getContext('2d'); x.drawImage(im, 0, 0); return x.getImageData(0, 0, im.width, im.height).data; };
+      const [p, q] = [await px(a), await px(b)];
+      let mx = 0, sum = 0, over = 0;
+      for (let i = 0; i < p.length; i += 4) { const d = Math.max(Math.abs(p[i] - q[i]), Math.abs(p[i + 1] - q[i + 1]), Math.abs(p[i + 2] - q[i + 2])); mx = Math.max(mx, d); sum += d; if (d > 32) over++; }
+      return { max: mx, mean: +(sum / (p.length / 4)).toFixed(3), over32: over };
+    }, [tb.toString('base64'), eb.toString('base64')]);
+    moments.push({ k, moves: s, pointer: { x: pt.x + DX * FAR * s - box.x, y: pt.y + DY * FAR * s - box.y }, diff, ...was });
   };
   let first = false;
   for (let s = 1; s <= 60; s++) {
@@ -513,6 +547,8 @@ try {
   await page.mouse.up();
   await rest(1500);
   if (shots) await page.screenshot({ path: join(OUT, 'done.png'), clip: box });
+  // (the check: errors of the page, pictures laid over, and the last moment beside the exact one; tests/perf/heldcheck.mjs reads it)
+  console.log('check', JSON.stringify({ errors, laid: moments.at(-1)?.laid ?? 0, why: moments.at(-1)?.why ?? null, last: moments.at(-1)?.diff ?? null }));
   // (the pictures drawn for the exact references between the moments are left out: 'both' draws them with the trial off)
   if (process.argv.includes('--why-late')) console.log('asked', JSON.stringify((await page.evaluate(() => window.__R)).map(([t, w]) => `${Math.round(t - upAt)} ${w}`).filter((x, i, a) => a.indexOf(x) === i).slice(0, 40)));
   const T = await page.evaluate(() => window.__T ?? []), missed = await page.evaluate(() => window.__engine.renderer.heldAbove?.missed ?? []);
