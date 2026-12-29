@@ -49,6 +49,23 @@ The studies disagree about guides. So ours is short, holds only what the code do
 5. **Fewer places to forget.** One list of what a page of a card owns (now written out by hand in several places), and a type that keeps the two skill scales apart. The circles in `craftbox` and 3D paper are undone on the way.
 6. **Try a language server**, on the same ten questions. It may need a program to be installed: the owner is asked first.
 
+## Results
+
+**Step 1, the guide (29 Dec).** Twelve questions made from real changes of eight days by an AI that did not know the guide; the guide was finished
+before anybody had seen them. Six fresh AIs of the same kind, at the same time, search and reading only. None opened the answers.
+
+| | With the guide | Without |
+|---|---|---|
+| Every file right, of 12 | 12, 12, 12 | 12, 12, 12 |
+| Tokens | 170,000, 188,000, 166,000 | 199,000, 192,000, 204,000 |
+| Searches and readings | 80, 94, 108 | 121, 106, 99 |
+| Seconds | 91, 109, 109 | 124, 118, 119 |
+
+12 to 14 % less of each on average; in tokens and time the two groups do not overlap, but three each is few. The guide stays: a small gain at
+hardly any cost. **What this corrects:** "finding things is the weak side" above was a belief, not a measurement. Without any guide everything was found, in about ten
+seconds a question; the comment at the head of each file and the names of the folders do the work. So the later steps have less to gain than
+thought, and each has to show it. Not tested: whether the guide keeps an AI from breaking a rule, and work that changes code.
+
 ## Not worth it
 
 - A search index or database of the code: it goes stale, and search on demand works.
