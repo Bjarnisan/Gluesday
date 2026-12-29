@@ -288,9 +288,13 @@ export interface Landing {
   panY: number;
 }
 
-/** While the zoom glides a picture may be shown up to one glide step too large or too small (gate G14); `q` below 1: the budget holds no more than that share of S. */
+/**
+ * While the zoom glides a picture may be shown up to one glide step too large or too small (gate G14). `q`: the share of S the budget
+ * holds. Only where the budget cannot hold S / 1.09 (q below 1 / GLIDE_STEP) may a picture be smaller, and then down to one glide step
+ * under that share: drawn at exactly q x S it went at the next frame, and the card was drawn as often as the chip could while zooming in.
+ */
 export function glideShows(have: number, S: number, q = 1): boolean {
-  return have >= S * Math.min(q, 1 / GLIDE_STEP) * (1 - 1e-12) && have <= S * GLIDE_STEP * (1 + 1e-12);
+  return have >= (S * (q * GLIDE_STEP >= 1 ? 1 : q)) / GLIDE_STEP * (1 - 1e-12) && have <= S * GLIDE_STEP * (1 + 1e-12);
 }
 
 /**
