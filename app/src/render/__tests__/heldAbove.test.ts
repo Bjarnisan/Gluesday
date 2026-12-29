@@ -23,6 +23,11 @@ describe('which layers move', () => {
   it('the top one: nothing above', () => expect(movingRun(ls, moved(ls, [5], 5))).toBe('nothing above'));
   it('a group with something between its layers', () => expect(movingRun(ls, moved(ls, [1, 3], 5))).toBe('moved apart'));
   it('layers came or went', () => expect(movingRun(ls, ls.slice(1))).toBe('layers came or went'));
+  it('a layer above that changed only in what draws nothing (what tape holds, a name, the lock) has not moved', () => {
+    const now = moved(ls, [2], 5), as = (j: number, more: object) => now.map((rl, i) => (i === j ? { ...rl, layer: { ...rl.layer, ...more } } : rl));
+    expect(movingRun(ls, as(4, { holds: { ids: ['l2'] }, name: 'n', locked: true }))).toEqual({ lo: 2, hi: 2 });
+    expect(movingRun(ls, as(4, { opacity: 0.5 }))).toBe('moved apart');
+  });
 });
 
 /** A kit that makes targets and has its program at once. */
@@ -189,6 +194,14 @@ describe('a drag put together from pictures alone', () => {
     // (over the edge of the part of the frame that is drawn: another way)
     expect(h.shift(to(ls, 2, 5), { project }, 1, 1, (dx) => dx < 5)).toBeNull();
     expect(h.shift(to(ls, 2, 4), { project }, 1, 1, (dx) => dx < 5)).toEqual([4, 0]);
+  });
+
+  it('a field of the card that draws nothing (the mode of moving, a name) keeps the pictures; one that draws does not', async () => {
+    const ls = deck(8), project = { id: 'c', canvas: {} }, { h } = await made(ls, project);
+    const drawn = (b: unknown[]) => () => b;
+    expect(h.shift(to(ls, 2, 5), { project: { ...project, editMode: 'dry-fit', name: 'x' } }, 1, 1, undefined, drawn(['b']))).toEqual([5, 0]);
+    expect(h.shift(to(ls, 2, 5), { project: { ...project, canvas: {} } }, 1, 1, undefined, drawn(['other']))).toBeNull();
+    expect(h.shiftNot).toBe('card');
   });
 
   it('the render input of the next picture: the last one with the moving layer where the card has it now, else nothing', async () => {

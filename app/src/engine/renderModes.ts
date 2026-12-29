@@ -96,8 +96,7 @@ export interface EngineRenderer {
   laterCame?: (() => void) | null;
   /** After warmUp, for the card about to be drawn: whatever else would be compiled at its first picture. Without blocking. */
   precompile?(input: RenderInput): Promise<void>;
-  /** The whole frame at `scale` (at most 1). */
-  /** `hand`: a hand drags (draft) in this view: a held piece may then be laid over (Renderer). */
+  /** The whole frame at `scale` (at most 1). `hand`: a hand drags (draft) in this view: a held piece may then be laid over (Renderer). */
   render(input: RenderInput, scale: number, hand?: { draft?: boolean; view?: ViewState }): RenderResult;
   /** The visible region at zoom x dpr above 1. */
   renderView(input: RenderInput, view: ViewState, want: { scale: number; draft: boolean; panning?: boolean }): RenderResult;
