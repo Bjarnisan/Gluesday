@@ -169,6 +169,8 @@ const NO_RIM = (): (() => void) => () => {};
 /** Of those, what the first picture waits for only if its card needs it (stillFor). In a new browser the whole piece program takes 12 s, and
  * small ones stand in for it (standIns.ts); the table takes 3 s, and most cards lie on none. */
 const RENDER_LATER = ['render-piece', 'render-table'];
+/** The view's glare is made ahead (Renderer.glowAhead) once the hand has been away or still this long at fit: not at every rest after an edit. */
+const GLOW_AHEAD_MS = 4000;
 /** False with ?legacytorn=1 (the identity proof draws everything with its one full legacy program). */
 const LEAN_PIECE = !legacyTornRequested();
 /** The full piece program is compiled in the background this long after the warm-up (the first frame is on screen by then). */
@@ -1259,6 +1261,11 @@ export class Renderer {
   // ---- only what changed (render/influence.ts)
   /** The small picture that the lens glow close up is made of was mended near tape or glue (Frame.loose; its frame may be gone by then). */
   private glowLoose = false;
+  /** The card at fit whose view glare is still to be made (viewGlow), so the first zoom past 1 does not stop for it; and its one timer. */
+  private glowSoon: { input: RenderInput; info: SceneInfo } | null = null;
+  private glowTimer = 0;
+  /** How often it was (tests/zoom/glareahead.mjs). */
+  glowAheadMade = 0;
   private partFrames: PartKept[] = [];
   private aside: Aside | null = null;
   /** While a scene on screen is drawn: where the drape of its tape is kept. */
@@ -1642,6 +1649,7 @@ export class Renderer {
           f.capKey = ck;
           if (!sceneRan) this.stats.lastCaptureMs = performance.now() - tc;
         }
+        this.glowAhead(input, f.info, u.glowAmt > 0);
       }
     }
     const tex = f.out.textures[0];
@@ -2034,12 +2042,9 @@ export class Renderer {
    * capture at ITS scale. (It was that of the region: another at every zoom step, and the whole card was drawn again each time.)
    */
   protected viewGlow(input: RenderInput, fr: readonly number[], r: ViewRegion, info: SceneInfo): GlowSource {
-    const project = input.project;
-    const plan = planCapture(project, renderedCapture(project), r.scale, r.scale, { export: true, tiled: true });
-    if (!plan.globalGlow) return null;
-    const gScale = plan.globalGlow.scale;
-    const d = glowPrepassDims(fr, gScale);
-    const key = [...this.sceneKey(input, -gScale), captureUniformsKey(this.uniformsFor(input, glowRegion(fr, d), info)), captureSeed(project, renderedCapture(project))];
+    const k = this.viewGlowKey(input, fr, r.scale, info);
+    if (!k) return null;
+    const { gScale, d, key } = k;
     let c = this.viewGlowCache;
     if (!c || !sameKey(c.key, key)) {
       // (its frame stays while the card is being changed: made and thrown away for every step of a drag it cost more than the drawing)
@@ -2061,6 +2066,42 @@ export class Renderer {
     }
     // buildGlow's map, for this frame size: export frame px -> prepass frame px -> U1 uv
     return { tex: c.tex, map: [c.pFullW / r.fullW / c.pw, c.pFullH / r.fullH / c.ph, 0, 0] };
+  }
+
+  /** What viewGlow's picture is made from at view scale `S`: null where there is no glare prepass. */
+  private viewGlowKey(input: RenderInput, fr: readonly number[], S: number, info: SceneInfo) {
+    const project = input.project;
+    const plan = planCapture(project, renderedCapture(project), S, S, { export: true, tiled: true });
+    if (!plan.globalGlow) return null;
+    const gScale = plan.globalGlow.scale;
+    const d = glowPrepassDims(fr, gScale);
+    return { gScale, d, key: [...this.sceneKey(input, -gScale), captureUniformsKey(this.uniformsFor(input, glowRegion(fr, d), info)), captureSeed(project, renderedCapture(project))] };
+  }
+
+  /**
+   * At fit, after a picture: is the view's glare made yet? If not it is made, whole, once the hand has been away or still for
+   * GLOW_AHEAD_MS and no program is compiling (one timer, begun anew by every picture at fit; put off again while the hand is at it).
+   * It is the very picture the first zoom past 1 would make: viewGlow at a view scale whose prepass scale is that of every view scale
+   * (the card's long side over 1024 px; a smaller card is left alone, as is one without a glare).
+   */
+  private glowAhead(input: RenderInput, info: SceneInfo, glare: boolean): void {
+    const fr = layoutOf(input.project).frameRect, k = glare && !Renderer.debugFlags.captureMask ? this.viewGlowKey(input, fr, 1, info) : null;
+    this.glowSoon = k && k.gScale < 1 && !(this.viewGlowCache && sameKey(this.viewGlowCache.key, k.key)) ? { input, info } : null;
+    clearTimeout(this.glowTimer);
+    this.glowTimer = this.glowSoon ? setTimeout(() => this.glowNow(), GLOW_AHEAD_MS) : 0;
+  }
+  private glowNow(): void {
+    const s = this.glowSoon;
+    this.glowTimer = 0;
+    if (!s || this.kit.gl.isContextLost() || this.lastResult?.mode === 'view') return;
+    if (this.kit.hand() !== 0 || this.kit.pendingCount) return void (this.glowTimer = setTimeout(() => this.glowNow(), GLOW_AHEAD_MS));
+    this.glowSoon = null;
+    // (whole, not mended from what it was: the picture the zoom then shows is exact)
+    this.viewGlowCache = null;
+    if (this.glowFrame) this.glowFrame.held = null;
+    const fr = layoutOf(s.input.project).frameRect, w = fr[2] - fr[0], h = fr[3] - fr[1], S = 1.0001;
+    this.viewGlow(s.input, fr, { scale: S, fullW: Math.round(w * S), fullH: Math.round(h * S) } as ViewRegion, s.info);
+    this.glowAheadMade++;
   }
 
   /**
@@ -2487,6 +2528,8 @@ export class Renderer {
 
   dispose(): void {
     const gl = this.kit.gl;
+    clearTimeout(this.glowTimer);
+    this.glowSoon = null;
     this.candlePass?.dispose();
     this.candlePass = null;
     dropFolds(this.kit);
