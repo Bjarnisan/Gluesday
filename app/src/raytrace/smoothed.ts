@@ -55,6 +55,50 @@ export function smoothedTexels(rgba: ArrayLike<number>): Uint8Array<ArrayBuffer>
   }
   return out;
 }
+/** The picture's texels, from the file (smoothed.png): in a worker (smoothed.worker.ts), or here where none can be made. */
+export async function decodeSmoothed(file: Blob): Promise<Uint8Array<ArrayBuffer>> {
+  const img = await createImageBitmap(file, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const g = new OffscreenCanvas(PX, PX).getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(img, 0, 0);
+  img.close();
+  return smoothedTexels(g.getImageData(0, 0, PX, PX).data);
+}
+
+/**
+ * In a worker: the first canvas a page draws on is made in the graphics process, and at the start of a new browser profile that waited
+ * there 0.4 to 0.5 s behind the first painting of the page's own interface, with the page standing still. A worker waits instead.
+ * `make`: the worker (throws where none can be made). Rejects when it fails: then the picture is made here, as before.
+ */
+export function smoothedInWorker(make: () => Worker, file: string): Promise<Uint8Array<ArrayBuffer>> {
+  return new Promise((ok, no) => {
+    let w: Worker;
+    try {
+      w = make();
+    } catch (e) {
+      return no(e);
+    }
+    w.onmessage = (e: MessageEvent<Uint8Array<ArrayBuffer> | { error: string }>) => {
+      w.terminate();
+      if (e.data instanceof Uint8Array && e.data.length === PX * PX * 4) ok(e.data);
+      else no(new Error(`wrinkles in a worker: ${'error' in e.data ? e.data.error : 'no picture'}`));
+    };
+    w.onerror = (e) => {
+      w.terminate();
+      no(new Error(`wrinkles in a worker: ${e.message || 'it failed'}`));
+    };
+    w.postMessage(file);
+  });
+}
+
+/** The texels: from a worker, else made here. */
+export async function loadSmoothed(make: () => Worker, file: string, here: (file: string) => Promise<Uint8Array<ArrayBuffer>>): Promise<Uint8Array<ArrayBuffer>> {
+  try {
+    return await smoothedInWorker(make, file);
+  } catch {
+    return here(file);
+  }
+}
+
 let texels: Uint8Array<ArrayBuffer> | null = null, flat: Uint8Array<ArrayBuffer> | null = null, coming: Promise<void> | null = null;
 /** What has come so far: a flat sheet until `smoothedReady`. */
 export const smoothedPicture = (): Uint8Array<ArrayBuffer> => texels ?? (flat ??= new Uint8Array(PX * PX * 4).map((_, i) => ((i & 3) < 2 ? 128 : 0)));
@@ -62,10 +106,8 @@ export const smoothedPicture = (): Uint8Array<ArrayBuffer> => texels ?? (flat ??
 export function smoothedReady(): Promise<void> {
   return (coming ??= (async () => {
     try {
-      const img = await createImageBitmap(await (await fetch(url)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-      const g = new OffscreenCanvas(PX, PX).getContext('2d', { willReadFrequently: true })!;
-      g.drawImage(img, 0, 0);
-      texels = smoothedTexels(g.getImageData(0, 0, PX, PX).data);
+      const file = typeof location === 'undefined' ? url : new URL(url, location.href).href;
+      texels = await loadSmoothed(() => new Worker(new URL('./smoothed.worker.ts', import.meta.url), { type: 'module', name: 'wrinkles' }), file, async (f) => decodeSmoothed(await (await fetch(f)).blob()));
       flat = null;
     } catch (e) {
       coming = null; // (the next view asks again)
