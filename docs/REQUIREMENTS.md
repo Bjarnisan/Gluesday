@@ -12114,6 +12114,12 @@ On the quicker first start (NFR-199, `team/next-first-start`). Measured: the lon
 
 On the trial `cloud/arm-held-above`, which had been put aside because hot glue on the piece had to be exact during the drag. It need not be.
 
+### U106 · 29 Dec 2026, about 15:24
+
+> "Same with bumps showing through cut outs that are above what's getting dragged"
+
+Added to U105: bumps in what lies above the dragged piece are worked out again when it is let go, like the hot glue.
+
 ## Rows from team/next-fixes, 25 Dec (numbers to be given)
 
 **DOC-289 · The crash note says what was lost** — *Met* · deduced
