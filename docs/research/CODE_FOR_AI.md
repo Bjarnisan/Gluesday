@@ -54,15 +54,17 @@ The studies disagree about guides. So ours is short, holds only what the code do
 **Step 1, the guide (29 Dec).** Twelve questions made from real changes of eight days by an AI that did not know the guide; the guide was finished
 before anybody had seen them. Six fresh AIs of the same kind, at the same time, search and reading only. None opened the answers.
 
-| | With the guide | Without |
-|---|---|---|
-| Every file right, of 12 | 12, 12, 12 | 12, 12, 12 |
-| Tokens | 170,000, 188,000, 166,000 | 199,000, 192,000, 204,000 |
-| Searches and readings | 80, 94, 108 | 121, 106, 99 |
-| Seconds | 91, 109, 109 | 124, 118, 119 |
+| Three runs each, then the average | With the guide | Without | Less |
+|---|---|---|---|
+| Tokens taken in by searching and reading | 124,000, 142,000, 119,000: 128,000 | 152,000, 146,000, 158,000: 152,000 | 16 % |
+| Tokens written | 11,000, 13,000, 13,700: 12,600 | 15,200, 14,400, 13,600: 14,400 | 13 % |
+| Tokens handled in all turns together | 1.84, 2.46, 2.39: 2.23 million | 2.80, 2.80, 3.23: 2.94 million | 24 % |
+| Seconds of work | 91, 109, 109: 103 | 124, 118, 119: 120 | 14 % |
+| Every file right, of 12 | 12, 12, 12 | 12, 12, 12 | the same |
 
-12 to 14 % less of each on average; in tokens and time the two groups do not overlap, but three each is few. The guide stays: a small gain at
-hardly any cost. **What this corrects:** "finding things is the weak side" above was a belief, not a measurement. Without any guide everything was found, in about ten
+The owner, on these tests: "How quickly and many tokens they use is also important. Not just answering correctly". So right answers are the condition,
+and tokens and time decide. The numbers are from the logs of the runs; every run also began with the same 45,750 tokens, left out above, and waited 195 s
+before it could begin, left out too. In all rows but the written tokens the two groups do not overlap, but three each is few. The guide stays. **What this corrects:** "finding things is the weak side" above was a belief, not a measurement. Without any guide everything was found, in about ten
 seconds a question; the comment at the head of each file and the names of the folders do the work. So the later steps have less to gain than
 thought, and each has to show it. Not tested: whether the guide keeps an AI from breaking a rule, and work that changes code.
 
