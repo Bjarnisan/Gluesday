@@ -2,7 +2,7 @@
  * The rectangles of a sprite worth drawing: a long strand of yarn covers little of its bounding box, and marching the
  * empty rest for shadows costs the most. Rectangles never overlap (the shadow multiplies). Pure.
  */
-import type { Sprite } from './sprites';
+import type { Sprite } from './canvas';
 
 /** x0, y0, x1, y1 in the sprite's px space (build px). */
 export type Tile = [number, number, number, number];

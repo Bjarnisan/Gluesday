@@ -5,7 +5,7 @@
  */
 import { wave } from './goldTear';
 import type { CraftSpec } from './model';
-import { Canvas, noise, rng, type Sprite } from './sprites';
+import { Canvas, noise, rng, type Sprite } from './canvas';
 import { earOf } from '../post/sheet';
 import { cornerAt, planTrip, type Trip } from '../post/trip';
 

@@ -3,7 +3,7 @@
  * a card by the best hands, who use calmer paper. Photos ask the same rule with the same card, paper and colour (raytrace/materials.ts), so a sheet
  * that is cloudy in one view is cloudy in all of them. Where each cloud lies is each view's own.
  */
-import { srgbToLinear } from '../color/adjust';
+import { srgbToLinear } from '../color/srgb';
 import { styleDefaultOf } from '../model/pieceDefaults';
 import { flocShare, grainOf, natureOf, undyed, whiteOf } from '../model/pulp';
 import type { PaperType, Project } from '../model/types';

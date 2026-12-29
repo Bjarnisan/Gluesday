@@ -9,7 +9,7 @@ import { RIG } from '../render/shaders/rig';
 import { mat3Invert, type GLKit, type Mat3, type Program } from '../render/glkit';
 import type { RenderLayer, RigGpu } from '../render/contracts';
 import { craftTopMm } from './model';
-import type { Sprite } from './sprites';
+import type { Sprite } from './canvas';
 import { spriteTiles, type Tile } from './tiles';
 
 const VS = /* glsl */ `${HEADER}

@@ -800,7 +800,7 @@ export class LayerBuilder {
       pieces = pieces.every((p) => corners.has(p)) ? pieces.map((p) => withCorners(p, corners.get(p)!)) : this.inSlices ? await sliced(steps, signal) : finish(steps);
     }
     // needle and thread round the edge (or the holes it left): loaded only for such a piece
-    let seam: import('../craftbox/sprites').Sprite | undefined;
+    let seam: import('../craftbox/canvas').Sprite | undefined;
     if (look.glue.type === 'stitched' || layer.pricked) {
       const { seamSpec } = await import('../craftbox/sewn');
       const spec = seamSpec(look, layer.seed, pieces, canvasPxPerMm * buildScale, look.glue.type !== 'stitched', layer.reverse);

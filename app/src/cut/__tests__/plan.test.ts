@@ -2,6 +2,7 @@
  * Scissors v2 plan (plan.ts): validity, mitres, pockets, holes by level, lettering notches, start and rotation
  * invariance, width queries, speed.
  */
+import { asResearch } from '../../model/skill';
 import { describe, expect, it } from 'vitest';
 import type { PieceSource } from '../../build/types';
 import type { Vec2 } from '../../model/types';
@@ -123,7 +124,7 @@ const atLeast = (d: number) => LADDER_D.filter((x) => x >= d);
 
 describe('scissors plan', () => {
   it('params follow the plan table and small work', () => {
-    const p0 = scissorsPlanParams(0, 0, 1, Infinity, 2.5);
+    const p0 = scissorsPlanParams(0, asResearch(0), 1, Infinity, 2.5);
     expect(p0.rMin).toBeCloseTo(13.5, 3);
     expect(p0.gapMin).toBeCloseTo(9, 3);
     expect(p0.wRough).toBeCloseTo(20, 6);
@@ -132,7 +133,7 @@ describe('scissors plan', () => {
     const pw = scissorsPlanParams(0.5, ladderToResearch(0.5), 1, Infinity, 2.5);
     expect(pw.gapMin).toBeCloseTo(2.125, 2);
     expect(pw.closeMm).toBe(0);
-    const pg = scissorsPlanParams(1, 1, beyondPhysicsScale(1), Infinity, 2.5);
+    const pg = scissorsPlanParams(1, asResearch(1), beyondPhysicsScale(1), Infinity, 2.5);
     expect(pg.rMin).toBeCloseTo(1.6875, 3);
     expect(pg.wRough).toBeCloseTo(2.25, 3);
     expect(pg.refine).toBe(1);
@@ -146,10 +147,10 @@ describe('scissors plan', () => {
   });
 
   it('aim margin: no beta on the line, full beta from 2 mm', () => {
-    expect(aimMarginMm(0, 0.3, 0, 100)).toBe(0);
-    expect(aimMarginMm(-1, 0.3, 0, 100)).toBe(-1);
-    expect(aimMarginMm(2.5, 0.3, 0, 100)).toBeCloseTo(2.5 + 0.3 * 4.5, 6);
-    expect(aimMarginMm(1, 0.3, 0, 100)).toBeCloseTo(1 + 0.3 * 4.5 * 0.5, 6);
+    expect(aimMarginMm(0, 0.3, asResearch(0), 100)).toBe(0);
+    expect(aimMarginMm(-1, 0.3, asResearch(0), 100)).toBe(-1);
+    expect(aimMarginMm(2.5, 0.3, asResearch(0), 100)).toBeCloseTo(2.5 + 0.3 * 4.5, 6);
+    expect(aimMarginMm(1, 0.3, asResearch(0), 100)).toBeCloseTo(1 + 0.3 * 4.5 * 0.5, 6);
   });
 
   it('plans a valid tree at every level, seed and grain', () => {

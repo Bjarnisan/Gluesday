@@ -4,6 +4,7 @@
  * gross spans excluded; torn / burned on the sigma .5 mm low-passed edge; subject corners excluded for the knife,
  * whose mitres are measured separately). Levels are LADDER values (look.cut.skill).
  */
+import { asResearch } from '../../model/skill';
 import { describe, expect, it } from 'vitest';
 import { cutPiece, lastCutDebug, setCutDebug } from '..';
 import { circleRing, lookFor, maskFromRings, MM, source, starRing, treeRing } from './fixtures';
@@ -102,7 +103,7 @@ describe('every non-scissors tool spans the ladder', () => {
     const errs: number[] = [];
     for (const c of cs) {
       const mp = mitrePoint(c, r.marginMm, MM);
-      if (Math.hypot(mp[0] - c.p[0], mp[1] - c.p[1]) / MM > mitreLimitMm(r.marginMm, 1)) continue;
+      if (Math.hypot(mp[0] - c.p[0], mp[1] - c.p[1]) / MM > mitreLimitMm(r.marginMm, asResearch(1))) continue;
       let best = Infinity;
       for (const ring of r.cut.rings) for (let i = 0; i < ring.length; i++) best = Math.min(best, distSeg(mp, ring[i], ring[(i + 1) % ring.length]));
       errs.push(best / MM);

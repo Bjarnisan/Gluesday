@@ -21,9 +21,10 @@
  *
  * `skill` is the research index r (ToolContext.skill), as before. Pure functions, no Math.random.
  */
+import type { Research } from '../model/skill';
 import type { CutToolId, Vec2 } from '../model/types';
 import { getCutTool } from '../model/cutTools';
-import { researchToLadder } from '../model/skill';
+import { researchToLadder, asResearch } from '../model/skill';
 import { handWander } from '../model/handWander';
 import { area, perimeter, signedArea, type Ring } from '../geometry/polygon';
 import { skillTable, type ToolContext } from './context';
@@ -59,8 +60,8 @@ export function bladeScale(featureMm: number | undefined): number {
  * subject's typical stroke width (2 * area / perimeter): small pieces and letters get proportionally smaller
  * closings so their notches and counters survive.
  */
-export function legacyToolRegionParams(tool: NonScissorsTool, skill: number, roughness: number, marginMm: number, fillHoles: boolean | 'auto', featureMm = Infinity): RegionParams {
-  const sk = clamp01(skill);
+export function legacyToolRegionParams(tool: NonScissorsTool, skill: Research, roughness: number, marginMm: number, fillHoles: boolean | 'auto', featureMm = Infinity): RegionParams {
+  const sk = asResearch(skill);
   const ro = clamp01(roughness);
   const rf = 0.6 + 0.8 * ro; // frozen pre-v2 table (golden): the widened slider mapping is roughFactor(), not used here
   // margin unevenness scales down for tiny margins (lettering cut on the line still wobbles);
@@ -130,10 +131,10 @@ export function legacyToolRegionParams(tool: NonScissorsTool, skill: number, rou
 export const KNIFE_HOLE_KID_FLOOR: Level7 = [Infinity, Infinity, 10, 4, 0, 0, 0];
 
 /** Ladder value at the research index r (exact below Master; r = 1 maps to Master paper artist). */
-const ladderOf = (r: number): number => researchToLadder(clamp01(r));
+const ladderOf = (r: Research): number => researchToLadder(asResearch(r));
 
 /** Knife 'auto' hole size (inscribed diameter, mm): max(contract holeMm, kid floor) x physics. Infinity = none. */
-export function knifeAutoHoleMm(r: number, ladder = ladderOf(r), physics = beyondPhysicsScale(ladder)): number {
+export function knifeAutoHoleMm(r: Research, ladder = ladderOf(r), physics = beyondPhysicsScale(ladder)): number {
   const s = clamp01(ladder);
   // the floor is a step table (none / none / 10 / 4 / 0): no interpolation into Infinity
   const x = Math.min(0.75, s) * 8;
@@ -149,9 +150,9 @@ export function knifeAutoHoleMm(r: number, ladder = ladderOf(r), physics = beyon
  * documented deltas (header). `opts.physics` (beyondPhysicsScale of the ladder value; region.ts may pass it) and
  * `opts.ladder` default to the values of a real hand at r (physics 1).
  */
-export function toolRegionParams(tool: NonScissorsTool, skill: number, roughness: number, marginMm: number, fillHoles: boolean | 'auto', featureMm = Infinity, opts: { ladder?: number; physics?: number } = {}): RegionParams {
+export function toolRegionParams(tool: NonScissorsTool, skill: Research, roughness: number, marginMm: number, fillHoles: boolean | 'auto', featureMm = Infinity, opts: { ladder?: number; physics?: number } = {}): RegionParams {
   const p = legacyToolRegionParams(tool, skill, roughness, marginMm, fillHoles, featureMm);
-  const r = clamp01(skill);
+  const r = asResearch(skill);
   const ladder = opts.ladder ?? ladderOf(r);
   const ps = opts.physics ?? beyondPhysicsScale(ladder);
   // (a) no 2D margin noise: the tools drift along the arc themselves (ArcDrift, x human)
@@ -177,7 +178,7 @@ export function toolRegionParams(tool: NonScissorsTool, skill: number, roughness
  * keep the same amount along the arc: { unevenMm (amplitude), unevenWavelengthMm, unevenBias (mean extra margin as
  * a fraction of unevenMm) }.
  */
-export function legacyWander(tool: NonScissorsTool, skill: number, roughness: number, marginMm: number, featureMm = Infinity): { unevenMm: number; unevenWavelengthMm: number; unevenBias: number } {
+export function legacyWander(tool: NonScissorsTool, skill: Research, roughness: number, marginMm: number, featureMm = Infinity): { unevenMm: number; unevenWavelengthMm: number; unevenBias: number } {
   const p = legacyToolRegionParams(tool, skill, roughness, marginMm, 'auto', featureMm);
   return { unevenMm: p.unevenMm, unevenWavelengthMm: p.unevenWavelengthMm, unevenBias: p.unevenBias ?? 0 };
 }
@@ -189,13 +190,13 @@ export function legacyWander(tool: NonScissorsTool, skill: number, roughness: nu
 /** The skill scales of one cut: ladder s, research r, human h (mistakes x h), physics ps (limits x ps). */
 export interface ToolSkill {
   s: number;
-  r: number;
+  r: Research;
   h: number;
   ps: number;
 }
 /** From a ToolContext (cut/index.ts fills ladder / human / physics; older callers: a real hand at r). */
 export function toolSkill(ctx: Pick<ToolContext, 'skill' | 'ladder' | 'human' | 'physics'>): ToolSkill {
-  const r = clamp01(Number.isFinite(ctx.skill) ? ctx.skill : 0.5);
+  const r = asResearch(Number.isFinite(ctx.skill) ? ctx.skill : 0.5);
   const s = clamp01(ctx.ladder ?? ladderOf(r));
   return { s, r, h: ctx.human ?? beyondHumanScale(s), ps: ctx.physics ?? beyondPhysicsScale(s) };
 }

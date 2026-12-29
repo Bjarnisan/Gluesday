@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hashSeed } from '../../util/random';
-import { buildSprite, type Sprite } from '../sprites';
+import { type Sprite } from '../canvas';
+import { buildSprite } from '../sprites';
 import { createCraftLayer, CRAFT_DEFAULTS, threadSizeMm, type CraftSpec } from '../model';
 import { sew, threadMm } from '../stitches';
 

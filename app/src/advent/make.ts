@@ -5,6 +5,7 @@
  * Always drawn by the Standard renderer, on an engine of its own: 3D paper and Ray traced change nothing here (a ray traced
  * calendar would take far too long).
  */
+import { unmarked } from '../model/pages';
 import { getAssetBitmap, getMaskData } from '../assets/assetStore';
 import { shownPart, type CutOut } from './shown';
 import { createCraftLayer } from '../craftbox/model';
@@ -64,7 +65,7 @@ async function address(c: OffscreenCanvas, type: 'image/jpeg' | 'image/webp', qu
 
 /** The card with no table, camera or frame around it. */
 /** Other paper than the card's own: nothing that has happened to the card (burnt, poked, crumpled, stained, peeled) is on it. */
-const unhurt = (p: Project): Project => ({ ...p, burn: undefined, pokes: undefined, pinches: undefined, crease: undefined, spill: undefined, peels: undefined });
+const unhurt = (p: Project): Project => ({ ...unmarked(p), crease: undefined });
 const clean = (p: Project): Project => ({ ...asRectangle(p), finish: withCapture({ ...p.finish, showSurface: false }, captureFor('clean', { clean: { vignette: 0, grain: 0 } })) });
 
 async function draw(e: Engine, p: Project, scale: number): Promise<OffscreenCanvas> {

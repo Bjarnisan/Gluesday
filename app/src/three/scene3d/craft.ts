@@ -6,7 +6,7 @@
 import { sdfFromCoverageSteps } from '../../geometry/edt';
 import { marchingSquares } from '../../geometry/contour';
 import type { Ring } from '../../geometry/polygon';
-import type { Sprite } from '../../craftbox/sprites';
+import type { Sprite } from '../../craftbox/canvas';
 import type { CraftLayer } from '../../model/types';
 import { hashSeed } from '../../util/random';
 import { cleanRings, triangulateSheet } from './triangulate';

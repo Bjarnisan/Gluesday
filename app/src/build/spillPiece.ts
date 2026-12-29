@@ -4,7 +4,7 @@
  */
 import { decodeSpill, type SpillGrid, type SpillMap } from '../model/spill';
 import { tintAt, type Tint } from '../spill/look';
-import type { Sprite } from '../craftbox/sprites';
+import type { Sprite } from '../craftbox/canvas';
 import type { BuiltPiece } from './types';
 
 export interface SpillOpts {

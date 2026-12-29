@@ -8,6 +8,7 @@
  *   punch-dots    punched confetti dots on a 5 x 5 grid (fonts/punch.ts)
  *   origami-facets folded strips with a centre crease: light and dark planes
  */
+import type { Research } from '../model/skill';
 import type { FillSpec, PieceSource, Ring } from '../build/types';
 import type { PieceLook, RGB, Vec2 } from '../model/types';
 import { getPaperType } from '../model/papers';
@@ -765,7 +766,7 @@ function skelStrokeMm(spec: SkelSpec, env: LetterEnv): number {
  * tear ran at a slant, wide in places and nearly nothing in others, like real torn print.
  * `skill` is the RESEARCH index (ladderToResearch of look.cut.skill).
  */
-function miniTear(ring: Ring, pxPerMm: number, skill: number, seed: number, stripMm: number): { outer: Ring; inner: Ring } | null {
+function miniTear(ring: Ring, pxPerMm: number, skill: Research, seed: number, stripMm: number): { outer: Ring; inner: Ring } | null {
   const step = Math.max(0.8, 0.25 * pxPerMm);
   const pts: Vec2[] = [];
   const n0 = ring.length;
