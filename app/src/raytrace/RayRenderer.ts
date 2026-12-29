@@ -210,6 +210,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   private failed: string | null = null;
   private quiet: ReturnType<typeof setTimeout> | 0 = 0;
   private wake: (() => void) | null = null;
+  /** The view is traced only while the tab is seen: work nobody sees is waste on every computer. */
+  private seen = (): void => this.kick();
   private ground: { key: unknown[]; tex: RtTexture; rect: Box } | null = null;
   private cardPic: { image: ImageBitmap; tex: RtTexture } | null = null;
   /** Times of the last traced scene (docs, tests). */
@@ -220,6 +222,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     this.films = new FilmReader(this.kit, this.glue, (input, reg) => this.standardScene(input, reg), (f) => this.disposeFrame(f), () => !!this.pieceWait());
     this.rooms = new RoomBaker(this.kit, () => this.prog('render-env-bake'));
     if (host.photo) return; // (its tracer: photoSoon)
+    globalThis.document?.addEventListener?.('visibilitychange', this.seen);
     RayTracer.create().then(
       (t) => {
         if (this.gone) return t.dispose();
@@ -365,7 +368,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const t = this.tracer!;
     while (!this.gone && !this.failed) {
       const j = this.job;
-      if (!j || this.quiet || this.exporting || (this.traced?.job === j && t.samples >= SAMPLES.view)) {
+      if (!j || this.quiet || this.exporting || globalThis.document?.hidden || (this.traced?.job === j && t.samples >= SAMPLES.view)) {
         await new Promise<void>((res) => { this.wake = res; });
         this.wake = null;
         continue;
@@ -1122,6 +1125,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
 
   override dispose(): void {
     this.gone = true;
+    globalThis.document?.removeEventListener?.('visibilitychange', this.seen);
     if (this.quiet) clearTimeout(this.quiet);
     this.wake?.();
     if (this.pic) this.kit.gl.deleteTexture(this.pic.pic.tex);
