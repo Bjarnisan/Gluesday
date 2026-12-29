@@ -11,11 +11,12 @@ import { createPortal } from 'react-dom';
 import { ContextMenu, type ContextMenuState } from '../viewport/ContextMenu';
 import { piecesOf, ungroupTargets } from '../../model/groups';
 import { isBehind, isWindow } from '../../model/candle';
-import type { ID, Layer } from '../../model/types';
+import type { ID, Layer, Project } from '../../model/types';
 import { useListPick } from './panelPick';
 import { deletePicked, groupSelection, moveRelative, putInGroupAbove, takeOutOfGroup, ungroupSelection } from '../../state/groupOps';
 import { getClosedGroups, setGroupClosed, useGroupUi, visibleRows, type VisibleRow } from '../../state/groupUi';
 import { useStore, type AppState } from '../../state/store';
+import { useShallow } from 'zustand/react/shallow';
 import { ARRANGE_HINT, arrangeCard, canArrange } from '../../state/arrange';
 import { Button, Icon, IconButton, Panel, type IconName } from '../kit';
 import { LevelScope } from '../level/LevelScope';
@@ -44,8 +45,7 @@ import { DROP_BEHIND, TREE_ARIA_LABEL, eyeAriaLabel, eyeTitle, lockAriaLabel, lo
 import { EXIT_MS, useExitList } from '../kit/useExit';
 import { useToolPrefs } from './toolPrefs';
 import { mmNum } from './format';
-import { pieceHold } from './holdState';
-import { tapedSetOf } from '../../model/tapeHold';
+import { pieceHold, tapedTo } from './holdState';
 import { TUG_BADGE_RISK, tugRisk } from '../../model/glueCure';
 import { getPaperType } from '../../model/papers';
 import { resolveLook } from '../../model/look';
@@ -122,22 +122,22 @@ const rowPropsEqual = (a: RowProps, b: RowProps) =>
   a.lockedBy === b.lockedBy &&
   a.handlers === b.handlers;
 
+/** How likely a glued piece tears through when lifted, in For keeps (0 otherwise). */
+function tugOf(project: Project, l: Layer): number {
+  if (project.editMode !== 'keeps' || (l.kind !== 'image' && l.kind !== 'text' && l.kind !== 'shape')) return 0;
+  const look = resolveLook(project, l);
+  const skill = handSkill(look, 'tidiness'); // (a ladder value; the tidiness level where the card gives one)
+  return tugRisk(getPaperType(look.paper.type), look.glue.type, skill);
+}
+
 const LayerRow = memo(function LayerRow(props: RowProps) {
   const { layer: l, row, pick } = props;
   const shown = l.name || KIND_LABEL[l.kind];
-  const styleId = useStore((s) => s.project.styleId);
-  const pieceDefaults = useStore((s) => s.project.pieceDefaults);
-  const editMode = useStore((s) => s.project.editMode);
-  // taped (model/tapeHold.ts): the strip is another layer, so the row asks the card
-  const tapedRow = useStore((s) => (tapedSetOf(s.project, l.id) ? s.project : null));
-  const hold = pieceHold({ styleId, pieceDefaults, editMode, layers: tapedRow?.layers, groups: tapedRow?.groups, canvas: tapedRow?.canvas }, l);
+  // (one look at the store per row, not five: a crowded card has a few hundred rows, and every change of the card asks each of them)
+  // taped (model/tapeHold.ts): the strip is another layer, so the row asks the card (a word: a piece moved draws no row anew)
   // DOC-098: in For keeps, a glued piece that would probably tear through when lifted wears a small badge (a number: cheap to select)
-  const tug = useStore((s) => {
-    if (s.project.editMode !== 'keeps' || (l.kind !== 'image' && l.kind !== 'text' && l.kind !== 'shape')) return 0;
-    const look = resolveLook(s.project, l);
-    const skill = handSkill(look, 'tidiness'); // (a ladder value; the tidiness level where the card gives one)
-    return tugRisk(getPaperType(look.paper.type), look.glue.type, skill);
-  });
+  const [styleId, pieceDefaults, editMode, taped, tug] = useStore(useShallow((s) => [s.project.styleId, s.project.pieceDefaults, s.project.editMode, tapedTo(s.project, l), tugOf(s.project, l)] as const));
+  const hold = pieceHold({ styleId, pieceDefaults, editMode, tapedTo: taped }, l);
   // (to 0.05 mm, the Height slider's step: 0.15 + 0.5 = 0.65, not 0.7)
   const bump = (d: number) => editLayers([l.id], (x) => void (x.elevationMm = Math.max(0, Math.round((x.elevationMm + d) * 20) / 20)), 'Height', `h-${l.id}`);
   const toggleVisible = () => editLayers([l.id], (d) => void (d.visible = !d.visible), l.visible ? 'Hide' : 'Show');

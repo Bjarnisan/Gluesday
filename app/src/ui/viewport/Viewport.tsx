@@ -12,6 +12,7 @@
  *  - text / shape / lasso / tape / glue tools
  *  - drag & drop or paste photos -> import + cutting mat
  */
+import { heldPicked, heldPressed } from '../../render/heldAbove';
 import { glueLaid, STITCH_MARKS } from '../../model/newMarks';
 import { VersionLine } from '../version/VersionLine';
 import { followPictures, useShownView, viewAsked, viewDrawn, type ShownView } from '../../state/shownView';
@@ -315,6 +316,8 @@ export function Viewport() {
   }, []);
 
   useEffect(() => engine.setProject(project), [project]);
+  // (render/heldAbove.ts, a trial: what lies above a picked piece is made while the hand rests)
+  useEffect(() => heldPicked(selection), [selection]);
   useEffect(() => {
     engine.setView({ zoom, panX, panY });
     viewAsked();
@@ -800,12 +803,13 @@ export function Viewport() {
     if (!g.applied && Math.abs(dx) <= 0.5 && Math.abs(dy) <= 0.5) return;
     g.applied = true;
     const before = tugs();
+    // (found in the card as it is, not the draft: only the moved layers are drafted, not every layer of a crowded card)
+    const ls = st().project.layers;
     s.updateProject(
       (d) => {
-        for (const l of d.layers) {
-          const t = g.t0.get(l.id);
-          if (!t) continue;
-          moveTo(l, t, dx, dy);
+        for (let i = 0; i < ls.length; i++) {
+          const t = g.t0.get(ls[i].id);
+          if (t) moveTo(d.layers[i], t, dx, dy);
         }
       },
       { label: 'Move', coalesce: g.key },
@@ -947,6 +951,8 @@ export function Viewport() {
             engine.setInteracting(true, g.ids);
           }
           if (g.stayed) s.setUi({ status: transformPlan(st().project, st().selection).message ?? '' });
+          // (the held piece trial: what lies above it is made now, at the first move, before the piece leaves its place; a click makes nothing)
+          heldPressed(g.ids);
         }
         applyMove(g, { p, sx, sy, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey });
         return;
