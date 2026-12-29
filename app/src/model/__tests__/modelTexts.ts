@@ -125,7 +125,7 @@ export function textsOf(file: string, root: string, stop: readonly string[] = []
         case 'Partial': case 'Required': case 'Readonly': case 'NonNullable': return inner(path);
         case 'Array': case 'ReadonlyArray': return inner(`${path}[]`);
         case 'Exclude': case 'Extract': return inner(path);
-        case 'Pick': { const ks = keysOf(params[1], env); return inner(path, (k) => ks.includes(k) && pass(k)); }
+        case 'Pick': { const ks = keysOf(params[1], env); if (!ks.length) throw new Error(`${env.scope.file}: cannot tell which fields a Pick takes at ${path}`); return inner(path, (k) => ks.includes(k) && pass(k)); }
         case 'Omit': { const ks = keysOf(params[1], env); return inner(path, (k) => !ks.includes(k) && pass(k)); }
         case 'Record': {
           const ks = keysOf(params[0], env);

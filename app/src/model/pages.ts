@@ -13,7 +13,12 @@ import { colouredThrough } from './paperSides';
 import { creaseView } from '../crumple/record';
 import { asCut, withLeaf } from './cardShapes';
 import { backLayers } from '../craftbox/backSide';
-import type { Background, ID, Layer, Project, RGB } from './types';
+import type { GroupSet } from './groups';
+import type { BurnMap } from './burn';
+import type { SpillMap } from './spill';
+import type { Pokes } from './pokes';
+import type { Pinches } from './pinches';
+import type { Background, ID, Layer, PeelMark, Project, RGB } from './types';
 
 export type PageId = 'front' | 'inside-left' | 'inside-right' | 'back';
 export type FoldKind = 'side' | 'top';
@@ -70,10 +75,19 @@ export const unmarked = <T extends PageParts>(p: T): T => without(p, PAGE_MARKS)
 /** And without its groups: for a card that gets other pieces. */
 export const withoutParts = <T extends PageParts>(p: T): T => without(p, PAGE_PARTS);
 
-export interface PageContent extends PageParts {
+/** One page: its face, its pieces and its parts. Written out, because the lists of what a card file holds are checked against it (modelTexts.ts). */
+export interface PageContent {
   face: PageFace;
   layers: Layer[];
+  groups?: GroupSet;
+  peels?: PeelMark[];
+  burn?: BurnMap;
+  spill?: SpillMap;
+  pokes?: Pokes;
+  pinches?: Pinches;
 }
+// (red here: a part of WHOSE that PageContent does not name; the message says which)
+void (true satisfies [Exclude<PagePart, keyof PageContent>] extends [never] ? true : Exclude<PagePart, keyof PageContent>);
 
 export interface Opening {
   v: typeof OPENING_VERSION;
