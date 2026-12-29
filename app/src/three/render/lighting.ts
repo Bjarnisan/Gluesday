@@ -107,6 +107,44 @@ export function lightUniforms() {
 }
 export type LightUniforms = ReturnType<typeof lightUniforms>;
 
+/**
+ * What a pass changes of the light is in one buffer all lit programs read, not in uniforms: three sent every one of them to its
+ * program again for every mesh (the largest part of a pass on a crowded card). Samplers cannot be in a block, and gdLeaves is read
+ * by vertex shaders of their own too: those stay uniforms. [name, GLSL declaration, floats it takes in std140]
+ */
+const BLOCK = [
+  ['gdN', 'int gdN', 1], ['gdLamps', 'int gdLamps', 1], ['gdGlowOn', 'int gdGlowOn', 1], ['gdRingOn', 'int gdRingOn', 1],
+  ['gdPos', `vec4 gdPos[${MAX_SAMPLES}]`, 4 * MAX_SAMPLES], ['gdCol', `vec3 gdCol[${MAX_SAMPLES}]`, 4 * MAX_SAMPLES],
+  ['gdFall', `vec4 gdFall[${MAX_SAMPLES}]`, 4 * MAX_SAMPLES], ['gdMat', `mat4 gdMat[${MAX_SAMPLES}]`, 16 * MAX_SAMPLES],
+  ['gdTile', `vec4 gdTile[${MAX_SAMPLES}]`, 4 * MAX_SAMPLES], ['gdGlowMat', `mat4 gdGlowMat[${MAX_LEAVES}]`, 16 * MAX_LEAVES],
+  ['gdRingBox', `vec4 gdRingBox[${MAX_LEAVES}]`, 4 * MAX_LEAVES], ['gdLeafM', `mat3 gdLeafM[${MAX_LEAVES}]`, 12 * MAX_LEAVES],
+  ['gdEnvM', 'mat3 gdEnvM', 12], ['gdOcc', 'vec4 gdOcc', 4], ['gdRoom', 'vec4 gdRoom', 4], ['gdKey', 'vec4 gdKey', 4],
+  // (a float fills the fourth place beside a vec3)
+  ['gdBounce', 'vec3 gdBounce', 3], ['gdGlowTexel', 'float gdGlowTexel', 1], ['gdEnvFloor', 'vec3 gdEnvFloor', 3], ['gdBias', 'float gdBias', 1],
+  ['gdTexel', 'float gdTexel', 1], ['gdLampSpec', 'float gdLampSpec', 1], ['gdEnvOn', 'float gdEnvOn', 1],
+] as const;
+/** The declaration for the shaders. Its binding point is the one every program starts with, 0; nothing else uses a block. */
+export const LIGHT_BLOCK = `layout(std140) uniform GdLight {\n${BLOCK.map(([, d]) => `  ${d};`).join('\n')}\n};`;
+export const IN_LIGHT_BLOCK: ReadonlySet<string> = new Set(BLOCK.map(([n]) => n));
+
+/** The values of `u` as the block holds them. */
+export function packLight(u: LightUniforms, out: Float32Array): void {
+  const ints = new Int32Array(out.buffer, out.byteOffset, out.length);
+  let at = 0;
+  for (const [name, , floats] of BLOCK) {
+    const v: unknown = u[name].value;
+    if (name === 'gdN' || name === 'gdLamps' || name === 'gdGlowOn' || name === 'gdRingOn') ints[at] = v as number;
+    else if (typeof v === 'number') out[at] = v;
+    else (Array.isArray(v) ? v : [v]).forEach((m: THREE.Vector3 | THREE.Vector4 | THREE.Matrix3 | THREE.Matrix4, k, all) => {
+      const step = floats / all.length;
+      if (m instanceof THREE.Matrix3) for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) out[at + step * k + 4 * c + r] = m.elements[3 * c + r];
+      else (m as { toArray(to: Float32Array, at: number): unknown }).toArray(out, at + step * k);
+    });
+    at += floats;
+  }
+}
+export const LIGHT_FLOATS = Math.ceil(BLOCK.reduce((n, [, , f]) => n + f, 0) / 4) * 4;
+
 export class SampledLights {
   readonly u: LightUniforms = lightUniforms();
   private rt: THREE.WebGLRenderTarget;
@@ -114,6 +152,8 @@ export class SampledLights {
   private cam = new THREE.Camera();
   private skyScale: [number, number, number] = [1, 1, 1];
   private skyKey = '';
+  private block = new Float32Array(LIGHT_FLOATS);
+  private ubo: { gl: WebGL2RenderingContext; buffer: WebGLBuffer } | null = null;
 
   constructor() {
     const depth = new THREE.DepthTexture(TILE * COLS, TILE * ROWS, THREE.FloatType);
@@ -222,6 +262,16 @@ export class SampledLights {
       gl.setClearColor(was, alpha);
     }
     gl.autoClear = autoClear;
+    this.send(gl);
+  }
+
+  /** After the last value of a pass is set: what the lit sheets are drawn with from here on. */
+  private send(three: THREE.WebGLRenderer): void {
+    const gl = three.getContext() as WebGL2RenderingContext;
+    this.ubo ??= { gl, buffer: gl.createBuffer()! };
+    packLight(this.u, this.block);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.ubo.buffer);
+    gl.bufferData(gl.UNIFORM_BUFFER, this.block, gl.DYNAMIC_DRAW);
   }
 
   private lampSample(l: AreaLight3D, k: number, i: number): void {
@@ -249,6 +299,8 @@ export class SampledLights {
     this.glow?.dispose();
     this.rt.depthTexture?.dispose();
     this.rt.dispose();
+    this.ubo?.gl.deleteBuffer(this.ubo.buffer);
+    this.ubo = null;
   }
 }
 

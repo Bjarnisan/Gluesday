@@ -58,6 +58,7 @@ import { layerFootprints, layersOverlap, type Footprint } from './stacking';
 import { isWorkingView, workingView } from './workingView';
 import { DEFAULT_RENDER_MODE, renderModeDef, type Availability, type EngineRenderer, type ExportQuality, type OrbitShot, type RenderModeId, type RenderModeModule, type RenderModeStatus, type RenderProgress, type ScenePose } from './renderModes';
 import { onGpuDeviceLost, gpuAlive, redoIfLost, watchGpu } from '../gpu/loss';
+import { ChipAwake } from './chipAwake';
 import { gpuSlow, isViewScale, nextGpuBusy, targetViewScale, viewScale, wholeScale, type Landing, type ViewMode } from '../render/viewRegion';
 
 /**
@@ -125,6 +126,8 @@ export interface EngineStatus {
   lastBuildMs?: number;
   /** Something in the picture is drawn without its paper effect while the full piece program compiles. */
   finishing?: boolean;
+  /** At a first start: tape or glue that is still being made ready ('piece': a piece that is left out until then). It shows up by itself. */
+  coming?: ('tape' | 'glue' | 'piece')[];
 }
 
 /** Glue strokes are hit within half their (scaled) width + this (canvas mm). */
@@ -176,7 +179,7 @@ const OWN_EDGE_STILL_MS = 160;
 
 export class Engine {
   /** Harness switches: boxStacking = the pre-R2 layer stacking by world bounding boxes (A/B renders only). */
-  static debugFlags = { boxStacking: false, mostQueued: MOST_QUEUED };
+  static debugFlags = { boxStacking: false, mostQueued: MOST_QUEUED, mayDoze: false };
   readonly builder = new LayerBuilder();
   /** [R2] World footprints per build (and its matrix), and the overlap answers between two of them. */
   private fpCache = new WeakMap<BuiltLayer, { mk: string; fp: Footprint[] }>();
@@ -668,6 +671,7 @@ export class Engine {
       if (from && (from.drag ||= Math.hypot(e.clientX - from.x, e.clientY - from.y) > CLICK_PX)) this.lastWorkAt = this.lastInputAt;
       // released outside the window (no pointerup arrived)
       if (e.buttons === 0 && this.pointersDown.delete(e.pointerId)) sync();
+      if (e.buttons === 0) this.wakeChip();
     };
     const key = (e: KeyboardEvent) => {
       this.noteInput();
@@ -712,7 +716,21 @@ export class Engine {
     sync();
   }
 
+  /** The hand comes to the card: the graphics chip is awake by the time it does something (chipAwake.ts). */
+  private wakeChip(): void {
+    const kit = this.kit;
+    if (!kit || !this.keepable() || Engine.debugFlags.mayDoze) return; // (nor while the first start's programs are still being made)
+    if (this.chip?.kit !== kit) {
+      this.chip?.awake.dispose();
+      this.chip = { kit, awake: new ChipAwake(kit, () => this.kit === kit && !this.pointersDown.size && !this.raf && !this.interacting && !this.warming) };
+    }
+    this.chip.awake.moved(this.lastWorkAt);
+  }
+  private chip: { kit: GLKit; awake: ChipAwake } | null = null;
+
   detach(): void {
+    this.chip?.awake.dispose();
+    this.chip = null;
     if (this.settleTimer) clearTimeout(this.settleTimer);
     this.settleTimer = 0;
     if (this.lookTimer) clearTimeout(this.lookTimer);
@@ -752,8 +770,8 @@ export class Engine {
   // ---- status ----------------------------------------------------------------------------------
 
   getStatus(): EngineStatus {
-    const b = this.builder.getStatus();
-    return { warming: this.warming, building: b.building + this.ownPending.size, lastBuildMs: b.lastBuildMs, ...(this.renderer?.pieceStandIn?.() || this.heldBack || this.gluePass?.compiling?.() ? { finishing: true } : {}) };
+    const b = this.builder.getStatus(), coming = this.warming ? undefined : this.renderer?.coming?.();
+    return { warming: this.warming, building: b.building + this.ownPending.size, lastBuildMs: b.lastBuildMs, ...(this.renderer?.pieceStandIn?.() || this.heldBack || this.gluePass?.compiling?.() ? { finishing: true } : {}), ...(coming?.length ? { coming } : {}) };
   }
 
   onStatus(cb: (s: EngineStatus) => void): () => void {
@@ -761,7 +779,24 @@ export class Engine {
     return () => this.statusListeners.delete(cb);
   }
 
-  /** Resolves once the renderer finished warming up (immediately if it doesn't need to). */
+  /** Is the picture on screen fit to be kept (a thumbnail)? Not in the first seconds of a first start (Renderer.standsIn). */
+  keepable(): boolean {
+    return !this.warming && !this.renderer?.standsIn?.();
+  }
+
+  /** Resolves when the card can be shown: at a first start that is before every drawing program is there (whenWarm). */
+  whenShowable(): Promise<void> {
+    if (!this.warming) return Promise.resolve();
+    return new Promise((done) => {
+      const off = this.onStatus((s) => {
+        if (s.warming) return;
+        off();
+        done();
+      });
+    });
+  }
+
+  /** Resolves once the renderer finished warming up, all of it: what a file is made with (immediately if it doesn't need to). */
   whenWarm(): Promise<void> {
     return this.warmPromise ?? Promise.resolve();
   }
@@ -769,7 +804,7 @@ export class Engine {
   private emitStatus(): void {
     const s = this.getStatus();
     const l = this.lastStatus;
-    if (s.warming === l.warming && s.building === l.building && s.lastBuildMs === l.lastBuildMs && s.finishing === l.finishing) return;
+    if (s.warming === l.warming && s.building === l.building && s.lastBuildMs === l.lastBuildMs && s.finishing === l.finishing && s.coming?.join() === l.coming?.join()) return;
     this.lastStatus = s;
     this.statusListeners.forEach((f) => f(s));
   }
@@ -809,6 +844,15 @@ export class Engine {
     } catch (e) {
       warm = Promise.reject(e);
     }
+    // (the card is on screen before all of it is there: as soon as what it is drawn with is)
+    if (r.warmFor) {
+      r.laterCame = () => {
+        if (token !== this.warmToken) return;
+        this.emitStatus();
+        this.requestRender();
+      };
+      this.showWhenThere(r);
+    }
     const settled = warm.catch((e) => console.warn('renderer warm-up failed', e));
     void settled.then(() => {
       const line = programsLine((r as { warmTimes?: Record<string, number> }).warmTimes);
@@ -825,6 +869,17 @@ export class Engine {
     // once more so the canvas shows what the now-ready programs draw.
     void settled.then(() => {
       if (timedOut && token === this.warmToken) this.requestRender();
+    });
+  }
+
+  private showWhenThere(r: EngineRenderer): void {
+    const token = this.warmToken;
+    const card = () => (this.project ? { project: this.renderOn ? this.project : workingView(this.project), beside: extraLayers(this.project) } : null);
+    void r.warmFor!(card).then(() => {
+      if (token !== this.warmToken || !this.warming) return;
+      this.warming = false;
+      this.emitStatus();
+      this.requestRender();
     });
   }
 
@@ -891,8 +946,15 @@ export class Engine {
 
   setProject(p: Project): void {
     if (p === this.project) return;
-    if (p.id !== this.project?.id) this.shown.clear();
+    const another = p.id !== this.project?.id;
+    if (another) this.shown.clear();
     this.project = p;
+    // (opened in the first seconds of a first start: it is shown when it can be shown whole)
+    if (another && !this.warming && this.renderer?.warmFor && this.renderer.stillFor?.(this.renderOn ? p : workingView(p), extraLayers(p)).length) {
+      this.warming = true;
+      this.emitStatus();
+      this.showWhenThere(this.renderer);
+    }
     this.compileAhead(p);
     const behind = extraLayers(p);
     const ids = new Set([...p.layers, ...behind].map((l) => l.id));
@@ -1401,6 +1463,9 @@ export class Engine {
     if (!this.renderer || !this.project || !this.canvas) return;
     // rendering now would compile the remaining shader programs synchronously (frozen UI)
     if (this.warming) return;
+    // (nor without the table that it lies on, or its own sheet: the picture before this one stays until that is there)
+    const sheet = this.renderer.sheetFor?.(this.renderOn ? this.project : workingView(this.project));
+    if (sheet) return void sheet.then(() => this.requestRender());
     this.drawing?.(this.view);
     const c = this.canvas;
     if (c.dataset?.blank !== undefined) delete c.dataset.blank;

@@ -12088,6 +12088,24 @@ Carried by: version 1.0.0 (tag v1.0.0), NFR-156, DOC-288.
 
 Carried by: UI-124.
 
+### U102 · 29 Dec 2026, about 06:05
+
+> With all these code changes and fixes I think it's good to take another look at code architecture to make sure that it's easy to work with. Can you also look up solutions for making it easier for AI to work on code bases? Helping find the code etc
+
+Carried by: docs/BACKLOG.md and docs/research/CODE_FOR_AI.md (looked at first; rows follow if the owner says yes).
+
+### U103 · 29 Dec 2026, about 06:40
+
+> "How quickly and many tokens they use is also important. Not just answering correctly"
+
+On the tests of the six steps for the code (docs/research/CODE_FOR_AI.md): right answers are the condition, time and tokens decide.
+
+### U104 · 29 Dec 2026, 06:34 (review page)
+
+> "Can you explain what these small programs are? Should they be used more to speed up interaction with the card? Og the difference is so small, maybe we should reserve the slow rendering for export?"
+
+On the quicker first start (NFR-199, `team/next-first-start`). Measured: the long program draws as fast as the small ones once it is ready.
+
 ## Rows from team/next-fixes, 25 Dec (numbers to be given)
 
 **DOC-289 · The crash note says what was lost** — *Met* · deduced
@@ -12482,6 +12500,15 @@ Carried by: UI-124.
 - Weak: a new browser still waits long. In 3D paper a move on a crowded card still builds the card in one go (15 to 18 of 114 sheets remade), and the lights are gathered anew. Not timed on the ARM computer.
 - Test: `engine/__tests__/renderModeDispose.test.ts`.
 
+**NFR-197 - 3D paper chosen again, a move in it, and wool and buttons come sooner** - *Partly met* (owner: "It needs to be smooth and quick to work on the card") - deduced
+
+- What builds the card in 3D paper is kept when one goes back, so a later switch makes anew only what has changed. A card with nine photos, glue, glitter and yarn, page slowed four times, a later switch until the picture rests: 15.7 s before NFR-192, 5.7 s with it, 3.6 s now (medians of four). It holds up to 23 MB more in the Standard view (crowded card).
+- What a pass changes of the light is sent once and read by every lit sheet, not sent again for every mesh. Four drags on a crowded card, drag let go until the picture rests: 7.1 to 8.6 s became 5.4 to 7.7 s with the page slowed four times, 1.0 to 1.6 s became 0.9 to 1.5 s at full speed; the longest stop is as before.
+- The shapes of wool, buttons and the like are worked out in parts, so the card with them does not stand still for them at the first switch: its longest stop went from 4.9 to 1.4 s, the picture at rest came from 12.4 to 11.7 s (one start each, page slowed four times).
+- The picture at rest: with the light in one block the same pixel for pixel (five cards); the kept builder differs by one step in some pixels, as two starts of the same program do.
+- Weak: on the card with photos other stops of the first switch are left. Not timed on the ARM computer.
+- Test: `three/render/__tests__/lighting.test.ts`.
+
 **NFR-185 - A click on a piece shows its outline first** - *Met* (owner: "It needs to be smooth and quick to work on the card") - deduced
 
 - The outline waited until the whole panel on the right was made. Now it is in the very next picture, the panel follows one picture later, and the marks for a drag after that, or at once if the drag begins. The same for picking another piece or several, in the list, by keyboard and by undo.
@@ -12547,7 +12574,7 @@ Carried by: UI-124.
 **NFR-194 - A zoom shows something new with every screen frame** - *Partial* (whole drawings on the way still hold it up) - user ("Try to further optimize zooming performance ass week")
 
 - The step of the zoom is made in a screen frame's own turn, and the picture was asked for by that step. The frame that drew it had then just been used up, so the next step asked anew and got the frame after: every second screen frame was empty, whatever the chip could do. Now the engine asks for the next picture itself while a zoom goes on (`Engine.frame`).
-- PC, card with nine photos, 1920x1130 at 150 %, two rounds each: 21 and 23 pictures a second before, 36 and 38 after. Between two pictures without a whole drawing 36 ms before, 18 after (one screen frame). After a whole drawing still 70 to 90 ms. Not timed on the ARM computer yet.
+- PC, card with nine photos, 1920x1130 at 150 %, two rounds each: 21 and 23 pictures a second before, 36 and 38 after. Between two pictures without a whole drawing 36 ms before, 18 after (one screen frame). After a whole drawing still 70 to 90 ms. ARM computer, the owner's card: 42 to 52 pictures in a zoom before, 70 to 85 after, in the same 2.1 s; the card is drawn whole 14 to 18 times in one zoom there.
 - Moving the view and dragging did not have this: there the browser hands over the mouse before the frame's turn.
 - The way of the eye when a card in 3D paper is laid flat had it too (`tiltMove.ts`): 14 and 7 pictures on the way before, 25 and 26 after (demo card, PC). Tilting it up: no clear change.
 - Test: `engine/__tests__/glidePace.test.ts`; `tests/perf/zoomdraws.mjs`.
@@ -12558,6 +12585,54 @@ Carried by: UI-124.
 - PC, card with nine photos, three starts of four drags each, middle values, NFR-193 in both: at fit the first picture after the first move 132 to 100 ms, later drags 122 to 76. At 100 %, piece not picked: longest gap of the later drags 107 to 83 ms; piece picked: of the first drag 180 to 67 ms, later 114 to 90.
 - Weak: a card without yarn gains only the layers. The graphics card is slow right after a rest: the same first picture takes it 19 ms awake and 121 to 128 after a rest. Two thirds of what is left is still the shadow of yarn. With a graphics card slowed by 60 ms a picture there is no gain at fit (longest gap 146 and 157 ms, middle of five drags); at 100 % 246 to 182 ms.
 - Test: `tests/perf/firstmoves.mjs` (`--zoom 1 --chip --notrace`), `tests/zoom/patch.mjs --only strands`.
+
+**NFR-199 - The first start of a new browser, or after an update, does not wait for every drawing program** - *Partly met* (3.5 to 4.8 s to an empty card in a new browser, the goal is under one; not timed on the ARM computer) - stated (owner: "Well under a second is the goal.")
+
+- The card is shown as soon as what it is drawn with is there. The table, the kinds of tape and two kinds of glue are waited for only by a card that has them. What is laid before its program is there is kept, shows up by itself, and the corner of the card view says so ("The tape is not ready yet. What you stick on now shows up in a moment.").
+- The programs are begun behind "How do you want to start?", on a canvas that the card view then takes over (`engine/early.ts`); not when another view than Standard was used last.
+- The long piece program (11 to 13 s) has two small stand-ins, the same source with parts switched off: one for the card's flat sheet, one for pieces cut with scissors (`render/standIns.ts`). Any other cut, foil, a crumpled or wrinkled card and a card with something around it wait for the long one. Stand-ins draw on screen only; when the long one is there, everything is drawn again with it. Files, photos and thumbnails wait for all programs and are drawn by the long one.
+- Stand-ins against the long program, the whole finished picture on screen, 3.25 million values (allowed: 2 steps of 255 in 70 of a million; the owner on 29 Dec, told of 2 steps and about 200 of 3 million: "Yes, use the small programs at the start"). In software drawing: at most 1 step in 1.54 of a million, on an empty card, a star cut by hand, a photo and the sample card. On the RTX 3080 more: the long program does not draw the same picture every time there either. 84 drawings each way per card, with rests between:
+
+  | | equal to the long program's usual picture: long program / stand-ins | long program against itself, at most | stand-ins against it, at most |
+  |---|---|---|---|
+  | empty | 84 / 84 of 84 | 0 | 0 |
+  | star cut by hand | 81 / 81 | 144 values, 1 step | 142 values, 1 step |
+  | photo | 78 / 78 | 193 values (59 of a million), 1 step | 190 values, 1 step (207 in another run) |
+  | sample card (glue, tape, 5 pieces) | 80 / 72 | 146 values (45 of a million), 2 steps | 149 values, 2 steps |
+
+  The first limit was 1 step in 50 of a million; it was not always kept on that card. Once the long program is ready it draws as fast as the stand-ins (40 drawings each by turns: 2.4 / 2.5 ms empty, 9.3 / 9.8 the sample card, 15.9 / 15.9 nine photos), so they are for the start only. Every sheet gets the same values both ways (compared at each draw). Exported pictures are drawn by the long program only.
+- A card that is restored or opened in these seconds is shown when all of it can be drawn. Found by hand on 29 Dec: five of the seven pieces of the sample card were missing for 6 s after Restore, since a stand-in that was not made was asked for although another one that fits was there. Corrected.
+- Measured 29 Dec on the PC with the RTX 3080, helper running, an empty card, old and new in turn, 3 rounds, the browser ended before every start, a quiet computer before each round, from the opening of the page (the last row from the press). Load during a start, the start's own work with it: 44 to 51 % in a new profile, 20 to 31 % for the second and third row, 32 to 48 % for the last:
+
+  | | card seen, before | now | pieces cut with scissors, now | all programs, before | now |
+  |---|---|---|---|---|---|
+  | new browser profile | 11.0, 11.8, 12.5 s | 4.1, 3.5, 4.8 s | 7.7, 8.9, 7.1 s | 11.0, 11.7, 12.5 s | 11.5, 12.5, 11.3 s |
+  | the same again | 1.24, 1.32, 1.34 s | 1.28, 1.26, 0.99 s | with the card | 1.19, 1.26, 1.26 s | 1.24, 1.20, 0.95 s |
+  | again, piece program changed as by an update | 7.6, 7.5, 7.7 s | 1.43, 1.41, 1.40 s | 4.8 s (all three) | 7.6, 7.5, 7.6 s | 8.7, 8.6, 8.8 s |
+  | new profile, 5 s in "How do you want to start?" | 10.5, 10.4, 10.3 s | 0.15, 0.16, 0.17 s | 1.6, 1.7, 1.6 s | 10.4, 10.3, 10.2 s | 5.8, 5.5, 5.6 s |
+
+- The AI part gets ready only after all drawing programs, about when it did before (then it began after the first picture, which came at that time).
+- Tried and left out: asking for the long programs only when the first group is there. The card came after 3.0 to 3.3 s in a new browser, but pieces took 15 to 16 s instead of 7 to 9, and at a second start tape and glue came 0.6 to 0.9 s later.
+- Weak: after an update the long program is there about 1.1 s later than before, because the stand-ins are made too. A style whose card is slightly wrinkled or lies on a table (Kindergarten, Scrapbook and others) still waits for the long program. A star cut in the first seconds is seen only when its stand-in is there. Asking for that stand-in before the smaller programs might bring it sooner; not tried. Pressing "All the tools" stops the page once for about 1.1 s, as before.
+- One more round with that correction: 3.5 s in a new browser, 1.33 again, 1.46 after an update, 0.17 after the question.
+- By hand in a new browser: Restore of unsaved work, the crash note after the browser was ended hard (both ways to restore), a file dropped in the first seconds, a piece whose cut is changed to pinking shears (its shadow is seen, the piece comes with the long program, the note says so), a card in the quick view.
+- Not tried: Chrome (not installed on this PC).
+- Test: `src/render/__tests__/firstStart.test.ts`, `src/render/__tests__/pieceBridge.test.ts`, `src/engine/__tests__/early.test.ts`, `src/engine/__tests__/warmup.test.ts`, `src/ui/viewport/__tests__/engineStatus.test.tsx`, `src/quick/__tests__/quickRaces.test.tsx`, `src/ai/drawn.test.ts`, `tests/perf/standin.mjs`; times with `tests/perf/firststart.mjs`.
+
+**NFR-196 - The graphics card is awake when the hand begins** - *Partial* (not yet timed on the ARM computer) - user ("Keeping the arm graphics card awake during zooming is good, but it's even better if we can keep it fed so it doesn't have a reason to go to sleep in the first place.")
+
+- A graphics chip with nothing to do slows itself down. The same whole drawing of a card, first after a rest: RTX 3080 16 ms up to 1.5 s, 70 after 2 s, 130 after 5 s; Adreno X2 (the owner's card) 35 awake, 37 to 41 after 0.3 s, 52 to 66 after 1 s, 146 to 171 after 5 s. Every step of the drawing is slower, so nothing in the drawing was to blame.
+- When the pointer moves over the program after a pause, with nothing held, the chip gets small pieces of work for about 0.2 s (`engine/chipAwake.ts`), and 0.1 s of it every half second while the pointer goes on moving. Two pieces wait behind each other at any time: with a gap after each the chip never woke. A piece takes about 12 ms, asleep or awake, so a picture hardly waits for it. It stops as soon as something is pressed, drawn or compiled, and nothing runs while the hand rests.
+- PC, card with nine photos, the first whole drawing of a zoom after 5 s of rest and 0.4 s of moving, twelve each: 114 to 201 ms before; 17 to 29 in ten and 55 and 60 in two after. With 0.1 s of work now and then during 3 s of moving 12 to 23 ms in eight tries (with 0.03 s 15 to 88: too little).
+- Weak: a wheel turned or a finger put down without any movement before it finds the chip asleep. The very first time after a start its speed is not known yet. The work itself is of no use: once pictures can be drawn ahead in parts, those can take its place. It costs a laptop some battery while the pointer moves.
+- Test: `engine/__tests__/chipAwake.test.ts` (a make-believe chip that dozes off and wakes); `tests/perf/wake.mjs`, `tests/perf/zoomdraws.mjs --hand --rest 5000` with and without `--doze`.
+
+**NFR-198 - The first pan after a card is opened does not stop** - *Met on the ARM computer, as measured there* - user ("zooming, panning and dragging is lagging behind")
+
+- The first pan past the desk's margin held the screen up three times, 0.1 to 0.5 s each, later ones never. No script ran: the graphics process took in the first picture of the desk that reaches every scrap (4033x3058 px against 2625x1889 for the one painted at once). Waking the graphics chip before it changed nothing.
+- That picture is now made out of sight after 1.2 s of rest, once for a scene, and only where scraps lie beyond the one there is (`desk/ui/deskMove.ts` `reachesFurther`, `DeskLayer.tsx` `planAhead`). Measured by the session on the ARM computer: no stop over 50 ms in the first pan.
+- Weak: a pan within about a second of opening, or of a change on the desk, still finds it missing. Not measured on the RTX.
+- Test: `desk/__tests__/deskMove.test.ts`.
 
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
@@ -12727,7 +12802,7 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Weak: a program that is not finished when the page is closed is not kept, and the next start makes it again. Those 2 pieces were of that kind (21.7 s, the page was open for 30 s after the start). By its length it was the fuller piece program, which takes 17 to 22 s in a new browser on this PC; on a busy computer it takes longer.
 - Weak: opening the second canvas still waits now and then for the graphics process (270 ms once in 8 openings while photos were dropped; before 143 and 271 ms in 16).
 - Weak: when the browser is killed in the first seconds of a start, the next start does not notice that as a crash, because the session record is not on disk yet (so in every version until now). The mark above covers the work ahead, nothing covers the rest.
-- Not met: the card still waits about 10 s for its shaders at the first start of a new version or a new browser profile. A page that is left while its shaders are being made holds the next one until they are done (9 to 11 s when loaded again after 3 s, PC, a new profile); giving up the graphics first did not help.
+- The first start of a new version or a new browser profile: NFR-199. A page that is left while its shaders are being made holds the next one until they are done (9 to 11 s when loaded again after 3 s, PC, a new profile); giving up the graphics first did not help.
 - Test: `backend/tests/start_test.py`, `src/ai/drawn.test.ts`, `src/ui/__tests__/startFrame.test.ts`, `src/render/__tests__/glkit.test.ts`, `src/render/__tests__/keptPrograms.test.ts`, `src/render/__tests__/programsAhead.test.ts`, `src/build/__tests__/pieceJobs.test.ts`, `src/engine/__tests__/warmup.test.ts`, `src/ui/panels/__tests__/paneActive.test.tsx`, `src/project/__tests__/openAhead.test.ts`, `src/project/__tests__/autosave.test.ts`, `src/project/__tests__/lastCard.test.ts`, `src/build/__tests__/cornerPiece.test.ts`, `app/tests/frame.mjs`; times: `app/tests/perf/start.mjs`.
 
 **NFR-177 - The helper never runs on without answering** - *Met* - deduced

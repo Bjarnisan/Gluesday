@@ -3,7 +3,38 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { SHADOW_FS } from '../../../render/shaders/shadow';
 import { RING_BOUNCE } from '../litMaterial';
-import { planeProjection, sample2, skyRadiance } from '../lighting';
+import { IN_LIGHT_BLOCK, LIGHT_BLOCK, LIGHT_FLOATS, lightUniforms, packLight, planeProjection, sample2, skyRadiance } from '../lighting';
+
+describe('the block of the light', () => {
+  it('holds every value where std140 puts it', () => {
+    const u = lightUniforms(), d = new Float32Array(LIGHT_FLOATS), ints = new Int32Array(d.buffer);
+    u.gdN.value = 5;
+    u.gdRingOn.value = 1;
+    u.gdPos.value[1].set(1, 2, 3, 4);
+    u.gdCol.value[2].set(5, 6, 7);
+    u.gdLeafM.value[0].set(1, 2, 3, 4, 5, 6, 7, 8, 9);
+    u.gdBounce.value.set(0.5, 0.25, 0.125);
+    u.gdGlowTexel.value = 2;
+    u.gdEnvOn.value = 1;
+    packLight(u, d);
+    // four ints, then arrays of vec4 (a vec3 in one takes four places as well)
+    expect([ints[0], ints[3]]).toEqual([5, 1]);
+    expect(Array.from(d.subarray(8, 12))).toEqual([1, 2, 3, 4]);
+    expect(Array.from(d.subarray(36, 39))).toEqual([5, 6, 7]);
+    // a mat3 is three columns of four places
+    expect(Array.from(d.subarray(276, 288))).toEqual([1, 4, 7, 0, 2, 5, 8, 0, 3, 6, 9, 0]);
+    // a float fills the fourth place beside a vec3
+    expect(Array.from(d.subarray(348, 352))).toEqual([0.5, 0.25, 0.125, 2]);
+    expect(d[358]).toBe(1);
+    expect(LIGHT_FLOATS).toBe(360);
+  });
+
+  it('leaves samplers and the number of pages as uniforms', () => {
+    const plain = ['gdShadow', 'gdGlow', 'gdRing', 'gdEnvTex', 'gdLeaves'];
+    for (const name of Object.keys(lightUniforms())) expect(IN_LIGHT_BLOCK.has(name), name).toBe(!plain.includes(name));
+    for (const name of IN_LIGHT_BLOCK) expect(LIGHT_BLOCK).toContain(` ${name}`);
+  });
+});
 
 it('the edge shadow takes as much colour from the piece beside it as the standard one', () => {
   expect(RING_BOUNCE).toBe(Number(/#define BOUNCE_K ([\d.]+)/.exec(SHADOW_FS)![1]));

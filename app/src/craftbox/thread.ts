@@ -3,7 +3,7 @@
  * on the reverse the knots, the jumps and the tape that lies over them. A sprite like yarn or a button, so every renderer,
  * the export, the films, fire and the candle treat it as they treat those.
  */
-import { Canvas, hexRgb, noise, rng, type Sprite } from './sprites';
+import { Canvas, hexRgb, noise, rng, type Sprite } from './canvas';
 import { holeOver, needleShape, paintHole, paintNeedleHole, type NeedleShape } from './holes';
 import { paintLacedHole } from './lacedHole';
 import { lacedPokes } from './lacedPoke';

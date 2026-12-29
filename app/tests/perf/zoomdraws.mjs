@@ -5,6 +5,7 @@
  *
  *   node tests/perf/zoomdraws.mjs --base http://127.0.0.1:8766 --card file.gluesday [--notches 16] [--every 60] [--rounds 3]
  *                                 [--dpr 1.5] [--size 1920x1130] [--window] [--list] [--chip]
+ *                                 [--hand] [--rest 1500] [--doze]
  *
  * --base is a test build (`npm run build:test`, `npm run preview:test`). Each round goes from the whole card in view --notches in, rests,
  * and as many out again. Nothing is written to the computer's cards.
@@ -14,6 +15,8 @@
  * after one and all others; and our own script per picture. --list: every drawing by itself. --chip: also what
  * the chip did in each of them, by program and size (and clears and copies), and how much new picture memory was made; every step is timed
  * by itself then, so take the other times from a run without it.
+ * --hand: the pointer moves over the card for 0.3 s before the zoom, as a hand does that comes to it; --rest: how long nothing happened
+ * before that; --doze: without the work that wakes the chip then (engine/chipAwake.ts).
  */
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
@@ -112,14 +115,16 @@ try {
     await rest(6000);
   }
   await page.evaluate(INSTALL, has('chip'));
+  if (has('doze')) await page.evaluate(() => { window.__engine.constructor.debugFlags.mayDoze = true; });
   console.log(`chip: ${await page.evaluate(() => { const g = window.__engine.renderer.kit.gl, x = g.getExtension('WEBGL_debug_renderer_info'); return String(x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : 'unknown'); })}, times in ms: middle / 95 of 100 / worst`);
   const box = await page.locator('[data-testid=viewport]').boundingBox();
   await page.mouse.move(box.x + box.width / 2 - 60, box.y + box.height / 2 - 40);
   const fit = await page.evaluate(() => { const u = window.__store.getState().ui; return { zoom: u.zoom, panX: u.panX, panY: u.panY }; });
   for (let round = 1; round <= ROUNDS; round++) {
     await page.evaluate((v) => window.__store.getState().setUi(v), fit);
-    await rest(1500);
     for (const up of [true, false]) {
+      await rest(+opt('rest', 1500));
+      if (has('hand')) for (let i = 0; i < 20; i++) { await page.mouse.move(box.x + box.width / 2 - 60 + (i % 2) * 3, box.y + box.height / 2 - 40); await page.waitForTimeout(15); }
       await page.evaluate(() => { window.__Z.pics.length = 0; window.__Z.on = true; });
       for (let i = 0; i < N; i++) { await page.mouse.wheel(0, up ? -100 : 100); await page.waitForTimeout(EVERY); }
       await rest(1200);

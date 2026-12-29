@@ -5,7 +5,8 @@ import type { CraftLayer, Vec2 } from '../../model/types';
 import { tearAlong } from '../goldTear';
 import { CRAFT_DEFAULTS, CRAFT_OFFERED, createCraftLayer, newSizeMm, craftLocalBox, craftSpec, eyePair, hitCraft } from '../model';
 import { isDrawn, placeCraft } from '../place';
-import { buildSprite, type Sprite } from '../sprites';
+import { type Sprite } from '../canvas';
+import { buildSprite } from '../sprites';
 import { spriteTiles } from '../tiles';
 
 const project = createProject();

@@ -2,6 +2,7 @@
  * The pictures of a moving card. The card is rendered by the program's own renderer: once without what moves, and once for each
  * thing that moves, which is then cut out along its real cut edge. What comes back is plain pictures and measures (player.ts).
  */
+import { withoutParts } from '../model/pages';
 import { engine, layerMatrix, type Engine } from '../engine/Engine';
 import { createOffscreenEngine, type OffscreenEngine } from '../engine/offscreen';
 import { workingView } from '../engine/workingView';
@@ -104,7 +105,7 @@ function plain(p: Project, asOnScreen: boolean): Project {
 /** Nothing but a sheet of this paper, as large as the card, lit as the card is: the back of a door is cut from it. */
 export function bareSheet(p: Project, type: PaperTypeId, color: RGB): Project {
   const q = candleOut(asRectangle(p)), paper = { ...q.background.paper, type, tint: null, printMode: 'none' as const, wrinkle: 0, aging: 0 };
-  return { ...q, layers: [], groups: undefined, burn: undefined, pokes: undefined, pinches: undefined, crease: undefined, spill: undefined, peels: undefined, background: { ...q.background, imageAssetId: null, color, edge: 'clean', paper } };
+  return { ...withoutParts(q), layers: [], crease: undefined, background: { ...q.background, imageAssetId: null, color, edge: 'clean', paper } };
 }
 
 const hexOf = (c: RGB3): RGB => `#${c.map((v) => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)).toString(16).padStart(2, '0')).join('')}`;

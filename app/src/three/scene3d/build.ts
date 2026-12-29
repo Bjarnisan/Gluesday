@@ -54,7 +54,7 @@ import { askHotGlue, glueSolids, hotGlueNear, isSolidGlue, raiseGround, type Glu
 import { isGlueMesh, type GlueMesh } from './glueMesh';
 import { liesOnHotGlue } from '../../glue/onHot';
 
-import { craftSolids, raiseOnCraft, type CraftSite } from './craft';
+import { craftSolidsSteps, raiseOnCraft, type CraftSite } from './craft';
 import { prisms, type Block } from './solids';
 import { burntLeft, exactlyOn, fireDistance } from './burntRim';
 import { RIM_LIFT, boxOf, curlOf, edgeLift, gluedOn, marksOver, thinned } from './burntSheet';
@@ -648,7 +648,7 @@ export class SceneBuilder {
             ground: groundAt,
             version: String(hashSeed(cardThick, project.id, W, H, this.lies, ...(crease ? [crease.key] : []), ...special, ...placed.filter((p) => p.x0 < cx + far && cx - far < p.x1 && p.y0 < cy + far && cy - far < p.y1).map((p) => p.version), ...(posted ? films.map((f) => f.version) : []))),
           };
-          const made = craftSolids(site);
+          const made = yield* this.inParts(craftSolidsSteps(site));
           if (made.length) {
             solids.push(...made.map((q) => ({ ...q, above: sheets.length })));
             const top = raiseOnCraft(ground, site, made);

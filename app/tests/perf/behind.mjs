@@ -12,7 +12,9 @@
  * graphics chip with every picture, to see on a fast computer what a slow one does.
  *
  * Per action: behind (median, p95, worst; ms), pictures (how many were drawn), a second (how many of them came per second), most (how many
- * were on their way at the same time), last (ms from the last input until the last picture that belongs to it was finished).
+ * were on their way at the same time), last (ms from the last input until the last picture that belongs to it was finished). A drag also
+ * says what it really moved (dragged: "the piece", or what lay over it) and whether a place was found where a click takes the piece
+ * itself (pressedOnTop).
  */
 import { chromium } from 'playwright-core';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -111,12 +113,27 @@ for (const zs of opt('zooms', 'fit').split(',')) {
   if (zs !== 'fit') { const p = await at(); await page.evaluate(([z, p]) => window.__store.getState().setUi({ zoom: z, panX: p.w / 2 - p.cx * z, panY: p.h / 2 - p.cy * z }), [+zs, p]); }
   await rest();
   let p = await at();
+  // where a click takes the piece itself: a smear of glue or another piece may lie over its middle, and a press there drags that one
+  const id = await page.evaluate(() => window.__store.getState().selection[0]);
+  let onTop = false;
+  for (let ring = 0; ring <= 4 && !onTop; ring++)
+    for (let i = 0; i < Math.max(1, 8 * ring) && !onTop; i++) {
+      const a = (2 * Math.PI * i) / Math.max(1, 8 * ring), x = p.x + 6 * ring * Math.cos(a), y = p.y + 6 * ring * Math.sin(a);
+      await page.evaluate(() => window.__store.getState().select([]));
+      await page.mouse.click(x, y);
+      if ((await page.evaluate(() => window.__store.getState().selection)).join() === id) Object.assign(p, { x, y }), (onTop = true);
+    }
+  await page.evaluate((id) => window.__store.getState().select([id]), id);
+  const places = () => page.evaluate(() => Object.fromEntries(window.__store.getState().project.layers.map((l) => [l.id, `${l.transform.x},${l.transform.y}`])));
+  const was = await places();
   await page.mouse.move(p.x, p.y);
   await act(`drag ${zs}`, async () => {
     await page.mouse.down(); await wait(100);
     for (let i = 1; i <= 60; i++) { await page.mouse.move(p.x + 2.5 * i, p.y + 1.4 * i); await wait(16); }
     await page.mouse.up();
   });
+  const now = await places(), moved = Object.keys(now).filter((k) => now[k] !== was[k]);
+  Object.assign(out[`drag ${zs}`], { dragged: moved.includes(id) ? `the piece${moved.length > 1 ? ` and ${moved.length - 1} more` : ''}` : moved.length ? `not the piece but ${moved.length} other` : 'nothing', pressedOnTop: onTop });
   await page.evaluate(() => window.__store.getState().undo());
   const mx = p.rx + p.w / 2, my = p.ry + p.h / 2;
   await page.mouse.move(mx, my);

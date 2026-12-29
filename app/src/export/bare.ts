@@ -3,6 +3,7 @@
  * nothing on it, and the picture is divided by that one, so that blank card comes out 255 while shadows, glue and tape
  * keep their strength relative to it. A coloured card keeps its colour. Pure: pixels in, pixels out.
  */
+import { withoutParts } from '../model/pages';
 import type { Project } from '../model/types';
 
 /** A card colour that counts as white or near white (white, ivory); cream, kraft and coloured paper do not. */
@@ -16,15 +17,11 @@ export function isWhiteCard(color: string): boolean {
 
 /** The same card with nothing on it: its paper under the same light. */
 export function blankCard(project: Project): Project {
-  const blank: Project = { ...project, layers: [], background: { ...project.background, imageAssetId: null } };
-  delete blank.groups;
-  delete blank.peels;
+  // (what was done to the paper is what is to be printed: divided by a card that has it too it would come out white. That goes for the
+  // brown round a burnt hole, a stain and a poked hole)
+  const blank: Project = { ...withoutParts(project), layers: [], background: { ...project.background, imageAssetId: null } };
   delete blank.crease; // (the creases of a white card are what is to be printed)
   delete blank.opening;
-  delete blank.pokes; // (a hole is printed as the picture shows it)
-  delete blank.burn; // (the brown round a burnt hole is printed: divided by a card that has it too it would come out white)
-  delete blank.pinches;
-  delete blank.spill; // (a stain on a white card is printed too)
   return blank;
 }
 

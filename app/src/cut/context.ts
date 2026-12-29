@@ -1,3 +1,4 @@
+import type { Research } from '../model/skill';
 import type { PaperType, PieceLook } from '../model/types';
 import type { Rng } from '../util/random';
 
@@ -9,7 +10,7 @@ export interface ToolContext {
    * RESEARCH skill index r = ladderToResearch(look.cut.skill) (0 = Daycare hand .. 1 = expert; the research-calibrated
    * tables take it). The ladder value itself is `ladder`.
    */
-  skill: number;
+  skill: Research;
   /** Ladder skill s (0 = Daycare .. .75 = Master paper artist .. 1 = God-like), as stored in look.cut.skill. */
   ladder?: number;
   /** beyondHumanScale(ladder): mistakes and hand jitter times this (1 up to Master paper artist, 0 at God-like). */
@@ -80,7 +81,7 @@ export function lap(t0: number, key: string): number {
  * Piecewise-linear lookup of a value given at RESEARCH skill 0, .25, .5, .75 and 1 (reference tables; pass ctx.skill,
  * the research index). Tables by ladder level use scale.ts atLevel / skillRow instead.
  */
-export function skillTable(sk: number, v: readonly [number, number, number, number, number]): number {
+export function skillTable(sk: Research, v: readonly [number, number, number, number, number]): number {
   const x = Math.min(1, Math.max(0, sk)) * 4;
   const i = Math.min(3, Math.floor(x));
   return lerp(v[i], v[i + 1], x - i);

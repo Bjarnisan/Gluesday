@@ -1,7 +1,7 @@
 /**
  * Small stand-ins for the piece program (shaders/piece.ts), for the seconds in which the whole one is still being compiled.
  *
- * The whole program takes 2 to 13 s to compile at EVERY start (Edge does not keep it), and nearly all of that is code a given sheet never
+ * The whole program takes 2 to 13 s to compile in a new browser, and nearly all of that is code a given sheet never
  * runs: the edges of the other cutting tools, foil, folds, clear film. A stand-in is the very same source with the uniforms that switch
  * those off made constants, so that the compiler drops the code: nothing is written twice and nothing can drift.
  *
@@ -54,10 +54,15 @@ export function fits(s: SmallPiece, value: (name: string) => number | ArrayLike<
   });
 }
 
-/** The smallest stand-in for a sheet with these values, or null: then only the whole program will do. */
-export function smallFor(value: (name: string) => number | ArrayLike<number>): SmallPiece | null {
+/** Every stand-in a sheet with these values may be drawn by, the smallest first (none: only the whole program will do). */
+export function smallAll(value: (name: string) => number | ArrayLike<number>): SmallPiece[] {
   const tool = value('u_tool');
-  return smallPieces(typeof tool === 'number' ? tool : tool[0]).find((s) => fits(s, value)) ?? null;
+  return smallPieces(typeof tool === 'number' ? tool : tool[0]).filter((s) => fits(s, value));
+}
+
+/** The smallest of them, or null. */
+export function smallFor(value: (name: string) => number | ArrayLike<number>): SmallPiece | null {
+  return smallAll(value)[0] ?? null;
 }
 
 /**

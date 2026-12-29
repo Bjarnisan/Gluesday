@@ -8,7 +8,7 @@
 import { fixings } from '../mech/tag';
 import { createShapeLayer } from '../model/factory';
 import { groupIndex } from '../model/groups';
-import { OPENING_VERSION, pageContent, type PageContent } from '../model/pages';
+import { OPENING_VERSION, pageContent, withoutParts, type PageContent } from '../model/pages';
 import { getPaperType } from '../model/papers';
 import type { Layer, Project, RGB } from '../model/types';
 import { cardParts, faces, movedLayers, solveCard, stripColors, unitArt } from './collect';
@@ -54,12 +54,7 @@ export async function popupCard(project: Project): Promise<PopupCard> {
 export function assemble(project: Project, view: Project, units: readonly Unit[], s: Solution, moved: ReadonlyMap<string, number>, colors: ReadonlyMap<string, readonly number[]>): PopupCard {
   const ppm = view.canvas.dpi / 25.4, seen = groupIndex(view), layers = view.layers.filter((l) => seen.visible(l));
   const up = new Set(units.filter((u) => s.layers.some((l) => l.piece.id === u.id)).flatMap((u) => u.members)), pins = fixings(layers, up);
-  const bare = { ...view };
-  delete bare.groups;
-  delete bare.peels;
-  delete bare.burn;
-  delete bare.pokes;
-  delete bare.spill;
+  const bare = withoutParts(view);
   delete bare.popup;
 
   const { color, imageAssetId, imageZoom, imageOffset } = view.background, plain = { color, imageAssetId: null };

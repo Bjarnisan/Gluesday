@@ -10,7 +10,8 @@ import { breakCard, PIECES } from '../goldBreak';
 import { tearThrough } from '../goldTear';
 import { craftLocalBox, craftSpec, createCraftLayer, hitCraft } from '../model';
 import { inPieces, placeCraft } from '../place';
-import { buildSprite, type Sprite } from '../sprites';
+import { type Sprite } from '../canvas';
+import { buildSprite } from '../sprites';
 
 const project = createProject();
 const { widthPx: W, heightPx: H, dpi } = project.canvas;

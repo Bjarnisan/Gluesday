@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { card, piece } from '../../../mech/__tests__/helpers';
 import { PAGE_IDS, pageProject } from '../../../model/pages';
+import type { Project } from '../../../model/types';
 import { assemble, type Riser } from '../../../popup/photo';
 import type { Solution } from '../../../popup/solver';
 import type { Unit } from '../../../popup/units';
@@ -100,6 +101,9 @@ describe('what stands on a pop-up card', () => {
     const units: Unit[] = [{ id: tree, members: [tree], box: { x0: 35, y0: 80, x1: 65, y1: 120 }, piece: { id: tree, cx: 50, w: 30, h: 40, rects: [], bottom: 120, z: 1, over: [] } }];
     const s: Solution = { W: 100, D: 150, flat: [], moved: [], layers: [{ piece: units[0].piece, a: 40, struts: [{ x0: 45, x1: 55, b: 25, back: null, pBack: 0 }], post: null, tabs: [[-10, 10]] }] };
     const made = assemble(p, p, units, s, new Map([[words, 15]]), new Map([[`${tree} 0`, [200, 10, 10]]])), page = Object.fromEntries(PAGE_IDS.map((q) => [q, pageProject(made.card, q).layers]));
+    // (it is made of new paper: creases put on the card by hand are not on it, like every other mark)
+    const marked: Project = { ...p, pinches: { v: 1, list: [{ kind: 'pucker', x: 20, y: 20, much: 0.5, skill: 0.5, n: 1 }] } }, from = assemble(marked, marked, units, s, new Map([[words, 15]]), new Map([[`${tree} 0`, [200, 10, 10]]]));
+    expect([from.card, ...from.projects].some((q) => q.pinches)).toBe(false);
     expect(page['inside-left'].map((l) => l.id)).toEqual([sky]);
     expect(page['inside-right'].map((l) => l.id)).toEqual([words]);
     expect(page.front).toEqual([]);

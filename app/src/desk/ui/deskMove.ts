@@ -67,6 +67,16 @@ export function reaching(v: DeskView, box: Box): Region {
   }
 }
 
+/**
+ * Does a picture made in steps for this view reach further than `p` does? Then the first longer pan would make one (and the first
+ * picture made in a page is the dearest one: the graphics process takes in every scrap for it anew), so it is better made while
+ * the view rests.
+ */
+export function reachesFurther(p: Painted, v: DeskView): boolean {
+  const want = reaching(v, scrapBox(p.scene)), r = p.region, e = 0.75;
+  return want.x0 < r.x0 - e || want.y0 < r.y0 - e || want.x0 + want.w > r.x0 + r.w + e || want.y0 + want.h > r.y0 + r.h + e;
+}
+
 /** The view as a canvas that shows `r` of it has it. */
 export const seenBy = (v: DeskView, r: Region): DeskView => ({ ...v, x: v.x - r.x0, y: v.y - r.y0, width: r.w, height: r.h });
 

@@ -75,6 +75,7 @@ import { PageStrip } from '../pages/PageStrip';
 import { DeskLayer } from '../../desk/ui/DeskLayer';
 import { DeskBroom } from '../../desk/ui/DeskBroom';
 import { DeskPaper } from '../../papermill/ui/DeskPaper';
+import { EngineCanvas } from './EngineCanvas';
 import { EngineStatusOverlay } from './EngineStatus';
 import { cardTargets, pieceTargets, snapMove, type SnapGuide, type SnapTarget } from './snap';
 import { edgeGeometry, edgeTravel, formatSizeMm, stretchMulti, stretchSingle, type EdgeGeom, type EdgeIndex, type MultiLayer, type StretchBase } from './stretch';
@@ -1377,7 +1378,7 @@ export function Viewport() {
       onDrop={onDrop}
       data-testid="viewport"
     >
-      <canvas key={canvasNo} ref={canvas} className="viewport-canvas" />
+      <EngineCanvas key={canvasNo} into={canvas} />
       <DeskLayer />
       <DeleteFx />
       <BlowFx />

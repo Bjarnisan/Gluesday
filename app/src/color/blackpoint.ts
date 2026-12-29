@@ -7,7 +7,7 @@
  * so the default output is bit-identical. The per-medium values are in color/media.ts (from PRINT_COLOUR.md), which uses
  * `blackPointL` to limit what an adjustment changes; the byte tables below are the whole-picture form.
  */
-import { srgbToLinear, linearToSrgb } from './adjust';
+import { srgbToLinear, linearToSrgb } from './srgb';
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 

@@ -181,10 +181,15 @@ await real(p);
 check('the untouched one is still shown after that', await p.evaluate(() => window.__seen));
 
 // a tab pressed before the card has been drawn opens at once; the closed ones are made only after the picture
-// (a browser of its own: this one has the shaders in memory by now, and the picture would be first)
+// (a browser of its own, in which the graphics card says "not ready" until it is let go: the first picture comes sooner than 2.5 s in a new
+// browser since the small programs, NFR-199, and the moment looked for would be over)
 {
   const b2 = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=d3d11-warp', '--ignore-gpu-blocklist'] });
   const q = await b2.newPage({ viewport: { width: 1440, height: 900 } });
+  await q.addInitScript(() => {
+    const G = WebGL2RenderingContext.prototype, ask = G.getProgramParameter;
+    G.getProgramParameter = function (program, what) { return what === 0x91b1 && !window.__letGo ? false : ask.call(this, program, what); };
+  });
   await q.goto(BASE + '/api/projects');
   await q.evaluate(() => localStorage.setItem('gluesday.startView', 'full'));
   await q.goto(BASE);
@@ -201,6 +206,7 @@ check('the untouched one is still shown after that', await p.evaluate(() => wind
   const then = await look();
   check('2.5 s after the start the closed tabs are not made yet', !early.drawn && early.parts <= 3, `${early.parts} parts, card drawn: ${early.drawn}`);
   check('a tab pressed before the first picture opens at once', took >= 0 && took < 1500 && !then.drawn, `${took} ms`);
+  await q.evaluate(() => { window.__letGo = true; });
   await q.waitForFunction(() => !document.querySelector('.viewport-canvas').hasAttribute('data-blank'), null, { timeout: 90000 }).catch(() => {});
   await q.waitForTimeout(6000);
   const last = await look();

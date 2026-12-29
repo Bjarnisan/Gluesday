@@ -13,6 +13,7 @@
  * Every convex corner of a piece gets the same treatment (mitre, flat beyond the limit). Small work: lateral error
  * <= .35 x stroke, every event <= .4 x stroke.
  */
+import type { Research } from '../model/skill';
 import type { Vec2 } from '../model/types';
 import type { CutResult } from '../build/types';
 import { perimeter, signedArea, type Ring } from '../geometry/polygon';
@@ -109,7 +110,7 @@ export const KNIFE_SLIP: typeof KNIFE = {
 export const slipCalm = (ladder: number): number => 0.3 + 0.7 * Math.min(1, Math.max(0, (ladder - 0.25) / 0.25));
 
 /** Legacy-compatible parameters (research index r; kept for callers that only know r). */
-export function knifeParams(skill: number, rough: number, mm: number, marginMm: number, k: ToolSkill = toolSkill({ skill }), T: typeof KNIFE = KNIFE): StrokeParams {
+export function knifeParams(skill: Research, rough: number, mm: number, marginMm: number, k: ToolSkill = toolSkill({ skill }), T: typeof KNIFE = KNIFE): StrokeParams {
   const rf = roughFactor(rough);
   const J = (v: Level7) => row(k, 'J', v) * rf;
   const M = (v: Level7) => Math.min(1, row(k, 'M', v));

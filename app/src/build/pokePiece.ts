@@ -5,7 +5,7 @@
 import { marchingSquares } from '../geometry/contour';
 import { orient, rdp } from '../geometry/polygon';
 import { liesWithin } from '../geometry/cutAway';
-import type { Sprite } from '../craftbox/sprites';
+import type { Sprite } from '../craftbox/canvas';
 import type { Poke, Pokes } from '../model/pokes';
 import type { Vec2 } from '../model/types';
 import { getPaperType } from '../model/papers';

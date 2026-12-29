@@ -4,7 +4,7 @@
  * round as a screw. So it is full by the wire and airy at the rim, the paper showing through. It is laid like yarn (sprites.ts gives the line). It is round, so it touches the card only along a line.
  */
 import type { YarnLine } from './sprites';
-import { noise, rng, type Canvas } from './sprites';
+import { noise, rng, type Canvas } from './canvas';
 
 type Rgb = [number, number, number];
 type P = [number, number];

@@ -1,3 +1,4 @@
+import { asResearch } from '../../model/skill';
 import { describe, expect, it } from 'vitest';
 import goldenJson from './regionGolden.json';
 import { regionParams } from '../region';
@@ -61,12 +62,12 @@ function expected(c: Case): Record<string, number | undefined> {
   w.unevenMm = 0;
   w.unevenBias = 0;
   if (c.tool === 'knife' && c.fh === 'auto') {
-    const d = knifeAutoHoleMm(c.s);
+    const d = knifeAutoHoleMm(asResearch(c.s));
     w.keepHoleRadiusMm = Number.isFinite(d) ? d / 2 : Infinity;
   }
   if (c.tool === 'laser') {
     w.closeMm = 0.05;
-    if (c.fh === 'auto') w.keepHoleRadiusMm = minFeatureMm('laser', c.s).holeMm / 2;
+    if (c.fh === 'auto') w.keepHoleRadiusMm = minFeatureMm('laser', asResearch(c.s)).holeMm / 2;
   }
   return w;
 }
@@ -87,44 +88,44 @@ describe('toolRegionParams (golden)', () => {
     expect(golden.rows.length).toBe(golden.tools.length * golden.skills.length * golden.roughness.length * golden.margins.length * golden.fillHoles.length * feat.length);
   });
   it('legacyToolRegionParams reproduces the pre-v2 parameters exactly (verbatim move)', () => {
-    expect(compare((c) => legacyToolRegionParams(c.tool, c.s, c.ro, c.m, c.fh, c.fm), (c) => c.want)).toEqual([]);
+    expect(compare((c) => legacyToolRegionParams(c.tool, asResearch(c.s), c.ro, c.m, c.fh, c.fm), (c) => c.want)).toEqual([]);
   });
   it('legacyWander keeps the pre-v2 margin wander amounts for the tools to drift with', () => {
     const bad: string[] = [];
     for (const c of cases()) {
       if (c.fh !== 'auto') continue;
-      const w = legacyWander(c.tool, c.s, c.ro, c.m, c.fm);
+      const w = legacyWander(c.tool, asResearch(c.s), c.ro, c.m, c.fm);
       if (!same(w.unevenMm, c.want.unevenMm) || !same(w.unevenWavelengthMm, c.want.unevenWavelengthMm) || !same(w.unevenBias || undefined, c.want.unevenBias || undefined)) bad.push(`${c.tool} s${c.s} m${c.m}`);
     }
     expect(bad.slice(0, 10)).toEqual([]);
   });
   it('toolRegionParams = golden plus only the documented deltas', () => {
-    expect(compare((c) => toolRegionParams(c.tool, c.s, c.ro, c.m, c.fh, c.fm), expected)).toEqual([]);
+    expect(compare((c) => toolRegionParams(c.tool, asResearch(c.s), c.ro, c.m, c.fh, c.fm), expected)).toEqual([]);
   });
   it('region.ts gives the non-scissors tools toolRegionParams (or, until it delegates, exactly the legacy values)', () => {
     // region.ts is owned by the scissors-plan role, which switches it to toolRegionParams; before that it must still
     // reproduce the legacy parameters exactly (no silent third variant)
-    const delegated = regionParams('knife', 0, 0, 1, 'auto').unevenMm === 0;
-    const want = delegated ? (c: Case) => toolRegionParams(c.tool, c.s, c.ro, c.m, c.fh, c.fm) as unknown as Record<string, number | undefined> : (c: Case) => c.want;
-    expect(compare((c) => regionParams(c.tool, c.s, c.ro, c.m, c.fh, c.fm), want)).toEqual([]);
+    const delegated = regionParams('knife', asResearch(0), 0, 1, 'auto').unevenMm === 0;
+    const want = delegated ? (c: Case) => toolRegionParams(c.tool, asResearch(c.s), c.ro, c.m, c.fh, c.fm) as unknown as Record<string, number | undefined> : (c: Case) => c.want;
+    expect(compare((c) => regionParams(c.tool, asResearch(c.s), c.ro, c.m, c.fh, c.fm), want)).toEqual([]);
   });
 });
 
 describe('knife auto holes (amendment f)', () => {
   it('no holes below Kindergarten, a 10 mm floor at Kindergarten, 4 mm at .375, contract holeMm above', () => {
-    expect(knifeAutoHoleMm(0, 0, 1)).toBe(Infinity);
-    expect(knifeAutoHoleMm(0.125, 0.125, 1)).toBe(Infinity);
-    expect(knifeAutoHoleMm(0.25, 0.25, 1)).toBeCloseTo(10, 6);
-    expect(knifeAutoHoleMm(0.5, 0.375, 1)).toBeCloseTo(4, 6);
-    expect(knifeAutoHoleMm(0.75, 0.5, 1)).toBeCloseTo(minFeatureMm('knife', 0.75).holeMm, 6);
-    expect(knifeAutoHoleMm(1, 1, 0.75)).toBeCloseTo(0.8 * 0.75, 6);
+    expect(knifeAutoHoleMm(asResearch(0), 0, 1)).toBe(Infinity);
+    expect(knifeAutoHoleMm(asResearch(0.125), 0.125, 1)).toBe(Infinity);
+    expect(knifeAutoHoleMm(asResearch(0.25), 0.25, 1)).toBeCloseTo(10, 6);
+    expect(knifeAutoHoleMm(asResearch(0.5), 0.375, 1)).toBeCloseTo(4, 6);
+    expect(knifeAutoHoleMm(asResearch(0.75), 0.5, 1)).toBeCloseTo(minFeatureMm('knife', asResearch(0.75)).holeMm, 6);
+    expect(knifeAutoHoleMm(asResearch(1), 1, 0.75)).toBeCloseTo(0.8 * 0.75, 6);
   });
 });
 
 describe('shared hand model', () => {
   it('toolSkill falls back to a real hand at r', () => {
-    expect(toolSkill({ skill: 0.75 })).toMatchObject({ r: 0.75, h: 1, ps: 1 });
-    const g = toolSkill({ skill: 1, ladder: 1, human: 0, physics: 0.75 });
+    expect(toolSkill({ skill: asResearch(0.75) })).toMatchObject({ r: 0.75, h: 1, ps: 1 });
+    const g = toolSkill({ skill: asResearch(1), ladder: 1, human: 0, physics: 0.75 });
     expect(g).toMatchObject({ s: 1, h: 0, ps: 0.75 });
   });
 
@@ -161,7 +162,7 @@ describe('shared hand model', () => {
     const ring = circleRing(0, 0, (350 / (2 * Math.PI)) * MM, 720);
     const count = (s: number, r: number, h: number) => {
       let n = 0;
-      for (let seed = 1; seed <= 200; seed++) n += grossPool([ring], MM, seed, { s, r, h, ps: 1 }, 1, 100).length;
+      for (let seed = 1; seed <= 200; seed++) n += grossPool([ring], MM, seed, { s, r: asResearch(r), h, ps: 1 }, 1, 100).length;
       return n / 200;
     };
     // contract: 5 per 100 mm at r 0 on a 350 mm outline = 17.5 (pool of 64)
@@ -169,8 +170,8 @@ describe('shared hand model', () => {
     expect(count(0, 0, 1)).toBeLessThan(21);
     expect(count(0.75, 1, 1)).toBeLessThan(0.3);
     expect(count(1, 1, 0)).toBe(0);
-    const a = grossPool([ring], MM, 1, { s: 0, r: 0, h: 1, ps: 1 }, 1, 100);
-    const b = grossPool([ring], MM, 2, { s: 0, r: 0, h: 1, ps: 1 }, 1, 100);
+    const a = grossPool([ring], MM, 1, { s: 0, r: asResearch(0), h: 1, ps: 1 }, 1, 100);
+    const b = grossPool([ring], MM, 2, { s: 0, r: asResearch(0), h: 1, ps: 1 }, 1, 100);
     expect(JSON.stringify(a)).not.toBe(JSON.stringify(b));
   });
 });

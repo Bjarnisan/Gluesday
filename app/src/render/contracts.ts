@@ -264,8 +264,15 @@ export interface GluePassApi {
   tapeFrom?(ctx: PassContext, laid: unknown): void;
   /** Poured glitter (docs/GLITTER.md 1.8): drawn after the glue layers, scissored to the card, writes no height. */
   drawGlitterLayer?(ctx: PassContext, layer: GlitterLayer, rl: RenderLayer): void;
-  /** Compile/prime the glue programs ahead of the first frame (Renderer.warmUp awaits it). */
-  warmUp?(): Promise<void>;
+  /**
+   * Compile/prime the glue programs ahead of the first frame (Renderer.warmUp awaits it). `part`: only the small ones ('first'), or
+   * only the large ones that a card without that tape or glue does not need ('later'). Absent: all.
+   */
+  warmUp?(part?: 'first' | 'later'): Promise<void>;
+  /** What is still being made of the programs that this card draws with (`beside`: layers that are drawn but lie elsewhere in the card), or of all. */
+  stillFor?(project: Project | null, beside?: readonly Layer[]): Promise<void>[];
+  /** Is tape, or glue, among what is still being made? */
+  coming?(): ('tape' | 'glue')[];
   /** Compile/prime the glitter program once, off the card warm-up (glitter-startup-cost): on the first use of the glitter tool. */
   primeGlitter?(): Promise<void>;
   dispose(): void;

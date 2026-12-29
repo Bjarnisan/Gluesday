@@ -51,7 +51,7 @@ import { normalizeDryFitMoves, recordedMoves, setRecordedMoves } from '../state/
 import { DAMAGED_GROUPS_WARNING, groupsDamaged, normalizeGroups } from '../model/groupsHeal';
 import type { GroupSet } from '../model/groups';
 import { newId } from '../util/random';
-import { allLayers, OPENING_VERSION, PAGE_IDS, type Opening, type PageContent, type PageId } from '../model/pages';
+import { allLayers, OPENING_VERSION, PAGE_IDS, PAGE_MARKS, PAGE_PARTS, type Opening, type PageContent, type PageId, type PageMark } from '../model/pages';
 import { ASPECT_MAX, ASPECT_MIN } from '../engine/layerGeometry';
 import { createGlitterLayer, GLITTER_MIME, normalizeGlitterLayer } from '../glitter/model';
 import { FILE_HISTORY_READ_MAX_BYTES, type UnpackedRaw, type ZipHooks } from './history/format';
@@ -680,21 +680,8 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   const pd = normalizePieceDefaults(json.pieceDefaults);
   if (pd) p.pieceDefaults = pd;
 
-  // peel marks (model/peelMarks.ts): never trusted; none valid leaves the key off
-  const peels = normalizePeels(json.peels);
-  if (peels) p.peels = peels;
-  // what fire left on the card (model/burn.ts)
-  const burn = normalizeBurn(json.burn);
-  if (burn) p.burn = burn;
-  // what spilt cocoa left on the card (model/spill.ts)
-  const spill = normalizeSpill(json.spill);
-  if (spill) p.spill = spill;
-  // holes poked through the card (model/pokes.ts)
-  const pokes = normalizePokes(json.pokes);
-  if (pokes) p.pokes = pokes;
-  // creases and puckers put on the card (model/pinches.ts)
-  const pinches = normalizePinches(json.pinches);
-  if (pinches) p.pinches = pinches;
+  // what was done to the paper itself (peels, fire, cocoa, holes, creases by hand): never trusted; nothing valid leaves the key off
+  for (const mark of PAGE_MARKS) readMark(p, mark, json[mark]);
   // creases (crumple/record.ts): never trusted; without its sheet the card is smooth. A piece that fell off is read as a piece on the card is
   // (a piece that is kept off the card, read by the same rules as one on it)
   const readLayer = (l: unknown) => normalizeProject({ ...json, crease: undefined, opening: undefined, desk: undefined, groups: undefined, peels: undefined, layers: [l] }, []).layers[0] ?? null;
@@ -728,6 +715,19 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   return p;
 }
 
+/** How each mark on the paper is read (model/pages.ts PAGE_MARKS): undefined when there is nothing valid. */
+const READ_MARK: { [K in PageMark]: (raw: unknown) => Project[K] } = {
+  peels: normalizePeels,
+  burn: normalizeBurn,
+  spill: normalizeSpill,
+  pokes: normalizePokes,
+  pinches: normalizePinches,
+};
+function readMark<K extends PageMark>(p: Project, mark: K, raw: unknown): void {
+  const v = READ_MARK[mark](raw);
+  if (v) p[mark] = v;
+}
+
 /**
  * The other pages of a card that opens. Each parked page is read by the same rules as a single card, by reading a card
  * that has that page's pieces. A newer version is refused: half reading it would lose pages at the next save.
@@ -743,16 +743,12 @@ function readOpening(p: Project, json: Record<string, unknown>, raw: Record<stri
     if (id === open || !isObj(page)) continue;
     const face = isObj(page.face) ? page.face : {};
     const bg = { ...(isObj(json.background) ? json.background : {}), imageAssetId: null, imageZoom: undefined, imageOffset: undefined, ...face };
-    const one = normalizeProject({ ...json, opening: undefined, crease: undefined, desk: undefined, layers: page.layers, groups: page.groups, peels: page.peels, burn: page.burn, spill: page.spill, pokes: page.pokes, pinches: page.pinches, background: bg }, warnings, read);
+    const one = normalizeProject({ ...json, opening: undefined, crease: undefined, desk: undefined, layers: page.layers, ...Object.fromEntries(PAGE_PARTS.map((k) => [k, page[k]])), background: bg }, warnings, read);
     const { layers, groups } = renamePieces(one.layers, one.groups, new Map(one.layers.filter((l) => taken.has(l.id)).map((l) => [l.id, newId('l_')])));
     const content: PageContent = { face: { color: one.background.color, imageAssetId: one.background.imageAssetId, ...normalizeFraming(bg) }, layers };
     for (const l of content.layers) taken.add(l.id);
     if (groups) content.groups = groups;
-    if (one.peels) content.peels = one.peels;
-    if (one.burn) content.burn = one.burn;
-    if (one.spill) content.spill = one.spill;
-    if (one.pokes) content.pokes = one.pokes;
-    if (one.pinches) content.pinches = one.pinches;
+    for (const k of PAGE_MARKS) if (one[k]) Object.assign(content, { [k]: one[k] });
     parked[id] = content;
   }
   return { v: OPENING_VERSION, fold: raw.fold === 'top' ? 'top' : 'side', open, parked };

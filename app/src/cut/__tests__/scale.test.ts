@@ -2,6 +2,7 @@
  * Skill lookups of the scissors v2 work (scale.ts): contract mirrors, tables by ladder level, row kinds, papers,
  * blade sharpness, the scissors 'auto' hole size.
  */
+import { asResearch } from '../../model/skill';
 import { describe, expect, it } from 'vitest';
 import {
   atLevel,
@@ -75,7 +76,7 @@ describe('scale', () => {
     let kept = 0, full = 0;
     for (let seed = 1; seed <= 40; seed++) {
       const pool = grossCandidates(seed, 64);
-      const cFull = grossCount(300, 0.25), cHalf = grossCount(150, 0.25);
+      const cFull = grossCount(300, asResearch(0.25)), cHalf = grossCount(150, asResearch(0.25));
       const A = pool.filter((c) => keepCandidate(c.u, cFull, 64));
       const B = pool.filter((c) => keepCandidate(c.u, cHalf, 64));
       // nested: every mistake of the smaller cut is one of the bigger cut's
@@ -85,7 +86,7 @@ describe('scale', () => {
     }
     expect(kept / full).toBeGreaterThanOrEqual(0.7);
     // God-like: none
-    expect(grossCount(300, 1, 1)).toBe(0);
+    expect(grossCount(300, asResearch(1), 1)).toBe(0);
   });
 
   it('scissors minimum features (research midpoints)', () => {
@@ -95,7 +96,7 @@ describe('scale', () => {
       [1, 2.25, 0.9, 1.25, 4],
     ];
     for (const [r, radius, spike, gap, holeMm] of want) {
-      const f = minFeatureMm('scissors', r);
+      const f = minFeatureMm('scissors', asResearch(r));
       expect(f.radiusMm).toBeCloseTo(radius, 9);
       expect(f.spikeMm).toBeCloseTo(spike, 9);
       expect(f.gapMm).toBeCloseTo(gap, 9);
