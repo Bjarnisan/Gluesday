@@ -1,6 +1,6 @@
 /**
  * What a piece is cut from, as a short text: two sources with the same text give the same piece, byte for byte. A word of thirty
- * letters in which one was changed is then cut again only where something is different (builder.ts, `parts`).
+ * letters in which one was changed is then cut again only where something is different (builder.ts, `letters`).
  *
  * What is printed on a letter is a function that draws with Canvas2D. It is run once on a context that draws nothing and writes down
  * every call and every setting. Whatever that context cannot answer for (a picture, a width asked for, a setting read that was never
