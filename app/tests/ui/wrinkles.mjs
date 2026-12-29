@@ -24,7 +24,7 @@ const r = await page.evaluate(async (origin) => {
   g.drawImage(img, 0, 0);
   const before = M.smoothedTexels(g.getImageData(0, 0, 1024, 1024).data);
   const worker = await M.smoothedInWorker(() => new Worker(new URL('/src/raytrace/smoothed.worker.ts', origin), { type: 'module' }), file);
-  const here = await M.loadSmoothed(() => { throw new Error('no worker'); }, file, async (f) => M.decodeSmoothed(await (await fetch(f)).blob()));
+  const here = await M.loadSmoothed(() => { throw new Error('no worker'); }, file, async (f) => M.decodeSmoothed(new Uint8Array(await (await fetch(f)).arrayBuffer())));
   await M.smoothedReady();
   const live = M.smoothedPicture();
   const same = (a) => a.length === before.length && a.every((v, k) => v === before[k]);

@@ -1,7 +1,7 @@
 // The wrinkle picture is made in a worker, and here where that cannot be (smoothed.ts loadSmoothed). The texels are the same to the
 // byte either way: tests/ui/wrinkles.mjs, in a browser.
 import { describe, expect, it } from 'vitest';
-import { loadSmoothed } from '../smoothed';
+import { decodeSmoothed, loadSmoothed } from '../smoothed';
 
 const SIZE = 1024 * 1024 * 4;
 type Reply = { data: unknown } | { fail: string } | null;
@@ -52,5 +52,18 @@ describe('the wrinkle picture', () => {
       expect(await loadSmoothed(make, 'http://x/smoothed.png', async (f) => (asked.push(f), made))).toBe(made);
       expect(asked).toEqual(['http://x/smoothed.png']);
     }
+  });
+});
+
+describe('read without a canvas', () => {
+  it('gives the bytes createImageBitmap and a 2D canvas gave (their sum, from tests/ui/wrinkles.mjs)', async () => {
+    const fs = (await import(/* @vite-ignore */ ['node', 'fs'].join(':'))) as { readFileSync(p: URL): Uint8Array };
+    const t = decodeSmoothed(new Uint8Array(fs.readFileSync(new URL('../smoothed.png', import.meta.url))));
+    let sum = 0;
+    for (const v of t) sum = (sum * 31 + v) >>> 0;
+    expect([t.length, sum]).toEqual([SIZE, 676350176]);
+  });
+  it('refuses a picture it cannot read', () => {
+    expect(() => decodeSmoothed(new Uint8Array(64))).toThrow();
   });
 });

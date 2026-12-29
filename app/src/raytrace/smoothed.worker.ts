@@ -4,7 +4,7 @@ import { decodeSmoothed } from './smoothed';
 
 self.onmessage = async (e: MessageEvent<string>) => {
   try {
-    const t = await decodeSmoothed(await (await fetch(e.data)).blob());
+    const t = decodeSmoothed(new Uint8Array(await (await fetch(e.data)).arrayBuffer()));
     (self as unknown as Worker).postMessage(t, [t.buffer]);
   } catch (err) {
     (self as unknown as Worker).postMessage({ error: err instanceof Error ? err.message : String(err) });

@@ -3,6 +3,7 @@
  * a card (src/crumple), worked out beforehand (scripts/smoothed-sheet.mjs); every sheet is a piece of it, cut at a place of its own, turned its own
  * way. So nothing repeats, and its folds run as folds do. Only its light and shade: the sheet itself stays flat, and so does its edge.
  */
+import { unzlibSync } from 'fflate';
 import { EVEN_LEAST, EVEN_MOST, EVEN_POWER, FOLD_SLOPE, SLOW_APART_MM, SLOW_MM, type SheetFolds } from '../sheet/folds';
 import { MOMENT_RANGE, SLOPE_RANGE } from '../three/material/noise';
 import { mulberry32 } from '../util/random';
@@ -55,19 +56,51 @@ export function smoothedTexels(rgba: ArrayLike<number>): Uint8Array<ArrayBuffer>
   }
   return out;
 }
-/** The picture's texels, from the file (smoothed.png): in a worker (smoothed.worker.ts), or here where none can be made. */
-export async function decodeSmoothed(file: Blob): Promise<Uint8Array<ArrayBuffer>> {
-  const img = await createImageBitmap(file, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  const g = new OffscreenCanvas(PX, PX).getContext('2d', { willReadFrequently: true })!;
-  g.drawImage(img, 0, 0);
-  img.close();
-  return smoothedTexels(g.getImageData(0, 0, PX, PX).data);
+/**
+ * The picture's texels from its file (smoothed.png: 8 bits, RGB, no colour chunks), read here without a canvas: a canvas is made in the
+ * graphics process, and at the start of a new browser profile it waited there 0.4 to 0.5 s behind the first painting of the page's
+ * interface. In a worker that did not help: ending the worker waited for its canvas to go, the page with it (0.65 s). The same bytes as
+ * createImageBitmap with colorSpaceConversion 'none' and a 2D canvas gave (tests/ui/wrinkles.mjs).
+ */
+export function decodeSmoothed(png: Uint8Array): Uint8Array<ArrayBuffer> {
+  const v = new DataView(png.buffer, png.byteOffset, png.byteLength), idat: Uint8Array[] = [];
+  let w = 0, h = 0, at = 8;
+  while (at + 8 <= png.length) {
+    const n = v.getUint32(at), type = String.fromCharCode(...png.subarray(at + 4, at + 8));
+    if (type === 'IHDR') {
+      [w, h] = [v.getUint32(at + 8), v.getUint32(at + 12)];
+      if (png[at + 16] !== 8 || png[at + 17] !== 2 || png[at + 20] !== 0) throw new Error('wrinkles: not an 8-bit RGB picture');
+    } else if (type === 'IDAT') idat.push(png.subarray(at + 8, at + 8 + n));
+    at += 12 + n;
+  }
+  if (w !== PX || h !== PX) throw new Error(`wrinkles: ${w} x ${h}, not ${PX} x ${PX}`);
+  const z = new Uint8Array(idat.reduce((n, c) => n + c.length, 0));
+  idat.reduce((o, c) => (z.set(c, o), o + c.length), 0);
+  const raw = unzlibSync(z), row = w * 3, rgba = new Uint8Array(w * h * 4);
+  let prev = new Uint8Array(row), cur = new Uint8Array(row);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (row + 1)], src = raw.subarray(y * (row + 1) + 1, (y + 1) * (row + 1));
+    for (let x = 0; x < row; x++) {
+      const a = x >= 3 ? cur[x - 3] : 0, b = prev[x], c = x >= 3 ? prev[x - 3] : 0;
+      let p = 0;
+      if (f === 1) p = a;
+      else if (f === 2) p = b;
+      else if (f === 3) p = (a + b) >> 1;
+      else if (f === 4) {
+        const q = a + b - c, pa = Math.abs(q - a), pb = Math.abs(q - b), pc = Math.abs(q - c);
+        p = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      } else if (f !== 0) throw new Error(`wrinkles: filter ${f}`);
+      cur[x] = (src[x] + p) & 255;
+    }
+    for (let x = 0, o = y * w * 4; x < w; x++, o += 4) [rgba[o], rgba[o + 1], rgba[o + 2], rgba[o + 3]] = [cur[x * 3], cur[x * 3 + 1], cur[x * 3 + 2], 255];
+    [prev, cur] = [cur, prev];
+  }
+  return smoothedTexels(rgba);
 }
 
 /**
- * In a worker: the first canvas a page draws on is made in the graphics process, and at the start of a new browser profile that waited
- * there 0.4 to 0.5 s behind the first painting of the page's own interface, with the page standing still. A worker waits instead.
- * `make`: the worker (throws where none can be made). Rejects when it fails: then the picture is made here, as before.
+ * In a worker, so the page does not stand still for it (about 50 ms). `make`: the worker (throws where none can be made). Rejects when it
+ * fails: then the picture is made here.
  */
 export function smoothedInWorker(make: () => Worker, file: string): Promise<Uint8Array<ArrayBuffer>> {
   return new Promise((ok, no) => {
@@ -107,7 +140,7 @@ export function smoothedReady(): Promise<void> {
   return (coming ??= (async () => {
     try {
       const file = typeof location === 'undefined' ? url : new URL(url, location.href).href;
-      texels = await loadSmoothed(() => new Worker(new URL('./smoothed.worker.ts', import.meta.url), { type: 'module', name: 'wrinkles' }), file, async (f) => decodeSmoothed(await (await fetch(f)).blob()));
+      texels = await loadSmoothed(() => new Worker(new URL('./smoothed.worker.ts', import.meta.url), { type: 'module', name: 'wrinkles' }), file, async (f) => decodeSmoothed(new Uint8Array(await (await fetch(f)).arrayBuffer())));
       flat = null;
     } catch (e) {
       coming = null; // (the next view asks again)
