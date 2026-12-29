@@ -487,10 +487,22 @@ describe('a zoom that says where it lands', () => {
       expect(draws).toBeLessThanOrEqual(Math.ceil(notches * 0.1 / Math.log(GLIDE_STEP) / 2) + 1);
     }
   });
-  it('a budget that holds less than the scale shows the smaller picture larger, as before', () => {
+  it('a budget that holds less than the scale shows the smaller picture larger, up to a glide step under its share', () => {
     expect(glideShows(2, 4)).toBe(false);
     expect(glideShows(2, 4, 0.5)).toBe(true);
-    expect(glideShows(1.99, 4, 0.5)).toBe(false);
+    expect(glideShows(2 / GLIDE_STEP, 4, 0.5)).toBe(true);
+    expect(glideShows(1.99 / GLIDE_STEP, 4, 0.5)).toBe(false);
+    // (a budget that holds the whole scale: a glide step either way, as always)
+    expect(glideShows(4 / GLIDE_STEP, 4, 1)).toBe(true);
+    expect(glideShows(3.99 / GLIDE_STEP, 4, 1)).toBe(false);
+    expect(glideShows(3.99 / GLIDE_STEP, 4, 0.95)).toBe(true);
+    expect(glideShows(3.79 / GLIDE_STEP, 4, 0.95)).toBe(false);
+  });
+  it('zooming in on a budget, a picture drawn at its share lasts a glide step, not a frame', () => {
+    const q = 0.8;
+    let have = 2 * q, draws = 1;
+    for (let S = 2; S <= 4; S *= 1.01) if (!glideShows(have, S, q)) (have = S * q), draws++;
+    expect(draws).toBeLessThanOrEqual(Math.ceil(Math.log(2) / Math.log(GLIDE_STEP)) + 1);
   });
   it('zooming out it is placed for the last view that can still show it', () => {
     const from = { zoom: 4, panX: -1000, panY: -600 }, to = { zoom: 2, panX: -300, panY: -100 };
