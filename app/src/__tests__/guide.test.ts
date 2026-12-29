@@ -32,3 +32,25 @@ describe('AGENTS.md', () => {
     expect(readFileSync(at('CLAUDE.md'), 'utf8').trim()).toBe('@AGENTS.md');
   });
 });
+
+describe('the documents in parts', () => {
+  const files = (dir: string) => readdirSync(at('docs', dir), { withFileTypes: true }).map((e) => e.name).filter((n) => n.endsWith('.md'));
+
+  it('gives no requirement the number of another one', () => {
+    const seen = new Map<string, string>(), twice: string[] = [];
+    for (const f of files('requirements').filter((n) => /^[A-Z]+-/.test(n)))
+      for (const m of readFileSync(at('docs/requirements', f), 'utf8').matchAll(/^\*\*([A-Z]{2,3}-\d+) /gm)) {
+        if (seen.has(m[1])) twice.push(`${m[1]} in ${seen.get(m[1])} and ${f}`);
+        seen.set(m[1], f);
+      }
+    expect(seen.size).toBeGreaterThan(1400);
+    expect(twice).toEqual([]);
+  });
+
+  it('links only to files that are there', () => {
+    const bad: string[] = [];
+    for (const [dir, name] of [...['REQUIREMENTS.md', 'ARCHITECTURE.md'].map((n) => ['', n]), ...['requirements', 'architecture'].flatMap((d) => files(d).map((n) => [d, n]))])
+      for (const m of readFileSync(at('docs', dir, name), 'utf8').matchAll(/\]\((?!https?:|mailto:|#)([^)#\s]+)[^)\s]*\)/g)) if (!existsSync(at('docs', dir, m[1]))) bad.push(`${dir}/${name}: ${m[1]}`);
+    expect(bad).toEqual([]);
+  });
+});
