@@ -1304,9 +1304,9 @@ export class Renderer {
     const reach = this.looksRound(input, reg.scale), kx = reg.w / (reg.cx1 - reg.cx0), ky = reg.h / (reg.cy1 - reg.cy0);
     // the same card seen a little further on: what both pictures have is moved, the strip that came into view is drawn
     const dx = at.tileX - reg.tileX, dy = at.tileY - reg.tileY;
-    // (see-through beside the card: where the paper ends is kept beside the picture, and a pan would not carry that along)
+    // (see-through beside the card: where the paper ends is kept beside the picture, moved along with it and split again where drawn)
     const open = layoutOf(input.project).surround === 'cut';
-    if (open && (dx || dy || !f.cover)) return null;
+    if (open && !f.cover) return null;
     let move: ReturnType<typeof shifted> = null;
     if (dx || dy) {
       const e = reach.scene + reach.capture;
@@ -1355,7 +1355,7 @@ export class Renderer {
       }
     }
     // (each layer at a torn edge gives the whole rim back, which can move a last bit all along it: a part does that for fewer layers)
-    f.loose ||= open || this.holdCorner !== NO_RIM || now.layers.some((rl, i) => {
+    f.loose ||= this.holdCorner !== NO_RIM || now.layers.some((rl, i) => {
       const b = now.boxes[i], q: Box = [(b[0] - reg.cx0) * kx, (b[1] - reg.cy0) * ky, (b[2] - reg.cx0) * kx, (b[3] - reg.cy0) * ky];
       return ['tape', 'glue', 'glitter'].includes(rl.layer.kind) && todo.some((t) => t.puts.some((put) => meets(q, put)));
     });
@@ -1453,6 +1453,9 @@ export class Renderer {
       const here: Box = [0, 0, b[2] - b[0], b[3] - b[1]];
       this.putIn(f, by, [b[0] - dx, b[1] - dy, b[2] - dx, b[3] - dy], here, true);
       this.putIn(by, f, here, b, true);
+      if (!f.cover) continue;
+      this.blit(f.cover.fbo, by.out.fbo, [b[0] - dx, b[1] - dy, b[2] - dx, b[3] - dy], here);
+      this.blit(by.out.fbo, f.cover.fbo, here, b);
     }
   }
 

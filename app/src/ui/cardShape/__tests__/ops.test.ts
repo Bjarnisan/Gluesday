@@ -68,7 +68,7 @@ describe('over the edge', () => {
     expect(over(a)).toBeUndefined();
     setPieceOverEdge([b], 'cut');
     setOverEdge('cut');
-    expect('overEdge' in bg()).toBe(false);
+    expect(bg().overEdge).toBe('cut'); // (chosen: "Update card" leaves it)
     expect(over(b)).toBeUndefined();
   });
 });

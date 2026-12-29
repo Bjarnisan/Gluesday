@@ -9,7 +9,7 @@ import { createCraftLayer } from '../../craftbox/model';
 import { TAPE_LAID_VERSION, tapeLaid } from '../../glue/tapeSkill';
 import { createGlitterLayer } from '../../glitter/model';
 import { makeHoles } from '../../holes/make';
-import { createGlueLayer, createImageLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../../model/factory';
+import { createGlueLayer, createImageLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer, startStickingOut } from '../../model/factory';
 import { resolveLook } from '../../model/look';
 import { GLITTER_METAL, glueLaid } from '../../model/newMarks';
 import { DEFAULT_STICKER } from '../../model/sticker';
@@ -28,7 +28,8 @@ const sample = (f: string): Project => unpackProject(new Uint8Array(fs.readFileS
 
 /** A card without any of the fields the walk may write, for comparing what was chosen. */
 const MARK_KEYS = new Set(['burnedAs', 'edgeSeen', 'foldedAs', 'easedAs', 'printedAs', 'softFold', 'lit', 'hole', 'foot', 'stampFit', 'drawV', 'handV', 'clipV', 'pressingV', 'sewV', 'holeV', 'metal', 'e', 'wave', 'f', 'o', 'met', 'folds', 'over', 'meet', 'shade', 'gel', 'bridge', 'film']);
-const chosen = (p: Project): unknown => JSON.parse(JSON.stringify(p, (k, v) => (MARK_KEYS.has(k) ? undefined : k === 'v' && typeof v === 'number' && v > 1 ? undefined : v)));
+// (the card's own "over the edge" is a mark while nobody was asked: absent. A chosen 'cut' is checked below)
+const chosen = (p: Project): unknown => JSON.parse(JSON.stringify({ ...p, background: { ...p.background, overEdge: undefined } }, (k, v) => (MARK_KEYS.has(k) ? undefined : k === 'v' && typeof v === 'number' && v > 1 ? undefined : v)));
 
 describe.each(samples)('%s brought up to date', (file) => {
   const was = sample(file);
@@ -62,7 +63,7 @@ it('an old card says what is older, in plain words and with how many pieces', ()
 
 /** One of every kind, made as the program makes them today. */
 function today(): Project {
-  const p = createProject({ styleId: 'cutglue' });
+  const p = startStickingOut(createProject({ styleId: 'cutglue' }));
   const text = createTextLayer(p, 'Hello');
   const written = createTextLayer(p, 'Hi');
   written.written = { v: 1, tool: 'poster', strokes: [packStroke('poster', '#c00000', 3, [[0, 0], [5, 5]], 0.5, 1)] };
@@ -118,7 +119,7 @@ it('a new card and an old one brought up to date are cut and glued by the same r
 });
 
 it('tape that was laid is laid as tape is laid today, by the same hand; a strip nobody laid stays', () => {
-  const p = createProject();
+  const p = startStickingOut(createProject());
   const old = createTapeLayer(p, 10, 10);
   old.laid = { v: 1, skill: 0.25 };
   p.layers = [old, createTapeLayer(p, 0, 0)];
@@ -145,6 +146,30 @@ it('holes of the first form get the form new holes have, knowing what lay above'
   // (as the tool writes them: the card under it all knows how many sheets each hole went through before it)
   expect(now.pokes!.list.map((q) => q.o ?? 0)).toEqual(was.pokes!.list.map((q) => was.layers.filter((l) => l.pokes?.list.some((x) => x.n === q.n)).length));
   expect(now.pokes!.list.some((q) => q.o === 1)).toBe(true);
+});
+
+it('a card from before the choice lets its pieces stick out; a chosen trim, a card a photo fills and one that opens stay', () => {
+  const p = createProject();
+  const star = createShapeLayer(p, 'star');
+  star.transform = { ...star.transform, x: p.canvas.widthPx };
+  p.layers = [star];
+  const up = toNewestLook(p);
+  expect(up.background.overEdge).toBe('out');
+  expect(up.layers[0]).toEqual(toNewestLook(startStickingOut(structuredClone(p))).layers[0]);
+  expect(olderLook(p).items.map((i) => i.id)).toContain('over');
+  expect(unpackProject(packProject(up, [])).project.background.overEdge).toBe('out');
+
+  const inside = createProject();
+  inside.layers = [createShapeLayer(inside, 'star')];
+  expect(olderLook(inside).items.map((i) => i.id)).not.toContain('over');
+  expect(toNewestLook(inside).background.overEdge).toBe('out');
+
+  const cut: Project = { ...p, background: { ...p.background, overEdge: 'cut' } };
+  const photo: Project = { ...p, background: { ...p.background, imageAssetId: 'a' } };
+  const folded: Project = { ...p, opening: {} as Project['opening'] };
+  for (const q of [cut, photo]) expect(toNewestLook(q).background.overEdge).toBe(q.background.overEdge);
+  expect(toNewestLook(folded).background.overEdge).toBeUndefined();
+  expect(unpackProject(packProject(cut, [])).project.background.overEdge).toBe('cut');
 });
 
 // --------------------------------------------------------------------------------------------- nobody forgets the table

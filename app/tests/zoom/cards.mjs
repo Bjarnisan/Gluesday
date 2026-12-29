@@ -11,6 +11,7 @@
  *   sheer     tissue and vellum over other pieces, a clear strip
  *   torn      a torn card edge with the table around it, torn and burnt pieces
  *   table     the table around the card
+ *   over      pieces and tape over the card's edge, sticking out (nothing round the card)
  *   glow      a lens glow in the capture (the camera's Glow at half)
  *   clean     no glow at all
  *   creased   a crumpled card
@@ -158,6 +159,15 @@ async function dress(name) {
     st().updateProject((d) => { d.background.edge = 'torn'; d.finish = { ...d.finish, showSurface: true }; });
     look('l1', 'cut', { tool: 'torn' });
     look('l3', 'cut', { tool: 'burned' });
+  } else if (name === 'over') {
+    st().updateProject((d) => {
+      d.background.overEdge = 'out';
+      const to = (id, x, y) => { const l = d.layers.find((q) => q.id === id); l.transform.x = W * x; l.transform.y = H * y; };
+      to('l1', 1, 0.3);
+    });
+    shape('heart', '#b3202a', 0.0, 0.55, 0.9, 'u1', 4301);
+    shape('circle', '#2a4d8f', 0.6, 1.0, 0.8, 'u2', 4302);
+    strip(0.99, 0.7, 0.2, 'masking', 'u6', 4106);
   } else if (name === 'table') {
     st().updateProject((d) => { d.finish = { ...d.finish, showSurface: true }; });
   } else if (name === 'glow') await camera({ glow: 0.5 });
