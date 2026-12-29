@@ -63,7 +63,8 @@ try {
   }, readFileSync(CARD).toString('base64'));
   if (CARD !== 'demo') await page.waitForFunction(() => { const p = window.__store.getState().project; return p.id !== window.__was || p.layers.length !== window.__n0; });
   // (on the demo card tape holds every piece, and a stuck piece may not be moved: here it may, and leaves no mark)
-  else await page.evaluate(() => window.__store.setState((s) => ({ project: { ...s.project, editMode: 'dry-fit' } })));
+  // (--edit-mode m: the card's mode of moving, 'keep' leaves it as the card has it)
+  else if (flag('edit-mode', 'dry-fit') !== 'keep') await page.evaluate((m) => window.__store.setState((s) => ({ project: { ...s.project, editMode: m } })), flag('edit-mode', 'dry-fit'));
   await rest(6000);
   // a piece low in the stack, in the middle or on top, at a place where it is the top-most layer
   if (process.argv.includes('--no-handles')) await page.addStyleTag({ content: '.vp-handles, .vp-sel, .vp-group-tag, .vp-guides, .vp-hud, .vp-cost { display: none !important; }' });
@@ -146,7 +147,8 @@ try {
         let out;
         try { out = was.apply(this, a); } finally { depth--; }
         const t1 = performance.now();
-        const e = { t0, t1, page: t1 - t0, how: (h?.moved ?? 0) > moved ? 'moved' : 'other', chip: null };
+        const e = { t0, t1, page: t1 - t0, how: (h?.moved ?? 0) > moved || this.heldLaidLast ? 'moved' : 'other', chip: null, not: (h?.moved ?? 0) > moved || this.heldLaidLast ? '' : `${this.heldMoveNot}|${h?.why}|${h?.shiftNot ?? ''}` };
+        this.heldMoveNot = '';
         T.push(e);
         const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
         gl.flush();
@@ -156,6 +158,22 @@ try {
       };
       r.renderView = each(r.renderView);
       r.render = each(r.render);
+      // (--copies: every copy of the heights or the colour made for a layer to read, by who asked, whole frame or a box, and its px)
+      // (--skip-copies h|c|hc: a measurement only, the picture is wrong: the copies of the heights (h) and/or the colour (c) left out)
+      if (split?.skip) for (const [c, k] of [['h', 'copyHeight'], ['c', 'copyColor']]) if (split.skip.includes(c)) r[k] = function () {};
+      if (split?.copies) {
+        const K = (window.__K = { pics: 0, by: {} });
+        for (const k of ['copyHeight', 'copyColor']) {
+          const fn = r[k];
+          r[k] = function (f, box, ...a) {
+            const at = new Error().stack.split('\n')[2].trim().replace(/^at /, '').replace(/\(?https?:\/\/[^/]+\/assets\//, '').replace(/\)$/, '');
+            const whole = !box || (box[0] <= 0 && box[1] <= 0 && box[2] >= f.w && box[3] >= f.h), px = box ? Math.max(0, box[2] - box[0]) * Math.max(0, box[3] - box[1]) : f.w * f.h;
+            const e = (K.by[`${k} ${whole ? 'WHOLE' : 'box'} ${at}`] ??= [0, 0]);
+            e[0]++; e[1] += px;
+            return fn.call(this, f, box, ...a);
+          };
+        }
+      }
       // (--chip-split: the chip's time of each part of the pictures made at the press, the chip waited for around each; slows them down)
       // (--cap-split: the chip's time of each part of the finish of a picture laid over, by fences between them)
       if (split?.cap) {
@@ -276,7 +294,7 @@ try {
         poll();
         return out;
       };
-    }, process.argv.includes('--chip-split') && { twice: process.argv.includes('--twice'), touch: process.argv.includes('--touch'), deep: process.argv.includes('--deep'), region: process.argv.includes('--region'), wholeCheck: process.argv.includes('--whole-check'), fresh: process.argv.includes('--fresh'), cap: process.argv.includes('--cap-split'), gpuTime: process.argv.includes('--gpu-time') });
+    }, process.argv.includes('--chip-split') && { twice: process.argv.includes('--twice'), touch: process.argv.includes('--touch'), deep: process.argv.includes('--deep'), region: process.argv.includes('--region'), wholeCheck: process.argv.includes('--whole-check'), fresh: process.argv.includes('--fresh'), cap: process.argv.includes('--cap-split'), gpuTime: process.argv.includes('--gpu-time'), copies: process.argv.includes('--copies'), skip: flag('skip-copies', '') });
     // (--rounds n: grabbed n times in the same page, there and back: what the first grab of a page costs once, and every one after)
     const rounds = +flag('rounds', '1');
     for (let round = 0; round < rounds; round++) {
@@ -348,7 +366,8 @@ try {
       const max = (xs) => { const v = xs.filter((x) => x != null); return v.length ? +Math.max(...v).toFixed(1) : null; };
       const gaps = G.slice(1).map((e, i) => e.t1 - G[i].t1), first = G[0] ? +(G[0].t1 - down).toFixed(1) : null;
       const P = await page.evaluate((d) => window.__P && { at: +(window.__P.t0 - d).toFixed(1), page: +window.__P.page.toFixed(1), chip: window.__P.chip && +window.__P.chip.toFixed(1) }, down);
-      if (process.argv.includes('--gpu-time')) console.log('gputime', JSON.stringify(await page.evaluate(() => { const q = window.__Q, md = (v) => { const s = [...v].sort((a, b) => a - b); return s.length ? [s[s.length >> 1], s[s.length - 1], s.length] : null; }; return { ext: q.ext, pic: md(q.pic), present: md(q.present) }; })));
+      if (process.argv.includes('--copies')) console.log('copies', JSON.stringify(await page.evaluate(() => { const K = window.__K, n = window.__G.length || 1; return { pictures: window.__G.length, perPicture: Object.fromEntries(Object.entries(K.by).sort((a, b) => b[1][1] - a[1][1]).map(([k, [c, px]]) => [k, [+(c / n).toFixed(2), +(px / n / 1e6).toFixed(2)]])) }; })));
+    if (process.argv.includes('--gpu-time')) console.log('gputime', JSON.stringify(await page.evaluate(() => { const q = window.__Q, md = (v) => { const s = [...v].sort((a, b) => a - b); return s.length ? [s[s.length >> 1], s[s.length - 1], s.length] : null; }; return { ext: q.ext, pic: md(q.pic), present: md(q.present) }; })));
     if (process.argv.includes('--cap-split')) console.log('cap', JSON.stringify(await page.evaluate(() => window.__C)));
     if (process.argv.includes('--whole-check')) console.log('whole', JSON.stringify(await page.evaluate(() => window.__W)));
     if (process.argv.includes('--whole-check')) console.log('wlayers', JSON.stringify(await page.evaluate(() => window.__WL)));
@@ -358,7 +377,7 @@ try {
       const held = await page.evaluate(() => ({ allMs: window.__engine.renderer.heldAllMs?.map((x) => +x.toFixed(1)), waits: window.__engine.renderer.heldWaits }));
       const M = await page.evaluate((d) => window.__M.filter((t) => t >= d && t < d + 500), down), moves = M.slice(1).map((t, i) => t - M[i]);
       const R = await page.evaluate((d) => window.__R.filter((t) => t >= d - 20 && t < d + 500), down), frames = R.slice(1).map((t, i) => t - R[i]);
-      console.log(`grab${rounds > 1 ? round : ''}`, JSON.stringify({ hows: G.reduce((o, e) => ((o[e.how] = [...(o[e.how] ?? []), Math.round(e.chip ?? -1)]), o), {}), moveMed: med(moves), moves: M.length, memRest, memHeld, frameMax: max(frames), frameMed: med(frames), press: P, seq: G.slice(0, 6).map((e) => [+(e.t1 - down).toFixed(0), +e.page.toFixed(0), e.chip && +e.chip.toFixed(0)]), ...held, pictures: G.length, moved: G.filter((e) => e.how === 'moved').length, firstMs: first, pageMed: med(G.map((e) => e.page)), pageMax: max(G.map((e) => e.page)), chipMed: med(G.map((e) => e.chip)), chipMax: max(G.map((e) => e.chip)), gapMed: med(gaps), gapMax: max(gaps) }));
+      console.log(`grab${rounds > 1 ? round : ''}`, JSON.stringify({ hows: G.reduce((o, e) => ((o[e.how] = [...(o[e.how] ?? []), Math.round(e.chip ?? -1)]), o), {}), moveMed: med(moves), moves: M.length, memRest, memHeld, frameMax: max(frames), frameMed: med(frames), press: P, seq: G.slice(0, 6).map((e) => [+(e.t1 - down).toFixed(0), +e.page.toFixed(0), e.chip && +e.chip.toFixed(0)]), ...held, pictures: G.length, moved: G.filter((e) => e.how === 'moved').length, not: G.reduce((o, e) => (e.not && (o[e.not] = (o[e.not] ?? 0) + 1), o), {}), firstMs: first, pageMed: med(G.map((e) => e.page)), pageMax: max(G.map((e) => e.page)), chipMed: med(G.map((e) => e.chip)), chipMax: max(G.map((e) => e.chip)), gapMed: med(gaps), gapMax: max(gaps) }));
       // (--deselect: nothing stays picked between rounds, so no picture is made while the hand rests: each press makes them all)
       if (process.argv.includes('--deselect')) await page.evaluate(() => window.__store.getState().select([]));
       await sleep(1500);
@@ -392,17 +411,23 @@ try {
   // (--metrics: the page's own time per move from the browser's counters, nothing else running in it: no timing of the pictures)
   const METRICS = process.argv.includes('--metrics');
   if (!METRICS) await page.evaluate(() => {
-    const r = window.__engine.renderer, gl = r.kit.gl, T = (window.__T = []), was = r.renderView;
+    const r = window.__engine.renderer, gl = r.kit.gl, T = (window.__T = []);
     window.__whyNot = {};
+    // (a picture: renderView, or render() with the whole card in view; the outermost only)
+    let depth = 0;
     // (--finish: the chip's own time for a picture, a 1-pixel read before and after it; it holds the page up, so only for that)
     const px = new Uint8Array(4), finish = () => { const rf = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, rf); };
-    r.renderView = function (...a) {
+    const each = (was) => function (...a) {
+      if (depth) return was.apply(this, a);
       if (window.__finish) finish();
-      const h = this.heldAbove, strips = h?.strips ?? 0, moved = h?.moved ?? 0, t0 = performance.now(), out = was.apply(this, a);
+      const h = this.heldAbove, strips = h?.strips ?? 0, moved = h?.moved ?? 0, t0 = performance.now();
+      let out;
+      depth++;
+      try { out = was.apply(this, a); } finally { depth--; }
       if (window.__finish) finish();
       const t1 = performance.now();
       if (window.__whyNot) (window.__whyNot[this.heldMoveNot] = (window.__whyNot[this.heldMoveNot] ?? 0) + 1), (this.heldMoveNot = '');
-      const e = { t0, t1, page: t1 - t0, how: (h?.moved ?? 0) > moved ? 'moved' : h?.use ? 'laid' : (h?.strips ?? 0) > strips ? 'strip' : h?.why === 'peek' ? 'peek' : 'exact', chip: null };
+      const e = { t0, t1, page: t1 - t0, how: (h?.moved ?? 0) > moved || this.heldLaidLast ? 'moved' : h?.use ? 'laid' : (h?.strips ?? 0) > strips ? 'strip' : h?.why === 'peek' ? 'peek' : 'exact', chip: null };
       T.push(e);
       const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
@@ -410,6 +435,8 @@ try {
       poll();
       return out;
     };
+    r.renderView = each(r.renderView);
+    r.render = each(r.render);
   });
   // (--parts: the page's time of each frame of the drag by method, its own time without what it calls; and the GL work of each picture)
   if (process.argv.includes('--parts')) await page.evaluate(() => {
@@ -464,7 +491,20 @@ try {
   const metrics = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
   if (cdp) await cdp.send('Performance.enable', { timeDomain: 'timeTicks' });
   const m0 = cdp && (await sleep(300), await metrics());
+  // (--switch-mode m: the card's mode of moving changed right before the press, its pictures made before)
+  if (flag('switch-mode', '')) await page.evaluate((m) => window.__store.setState((s) => ({ project: { ...s.project, editMode: m } })), flag('switch-mode', ''));
+  // (--pending n: as if a program were still being compiled at the press and for the first n pictures of the drag: what is left of the
+  // pictures is made at a later move)
+  if (flag('pending', '')) await page.evaluate((n) => {
+    const k = window.__engine.renderer.kit, d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(k), 'pendingCount'), r = window.__engine.renderer;
+    // (the pictures made while the hand rested go: none is ready at the press)
+    r.heldAbove?.forget('fault');
+    let left = n;
+    Object.defineProperty(k, 'pendingCount', { configurable: true, get() { return left > 0 ? 1 : d.get.call(this); } });
+    for (const m of ['renderView', 'render']) { const fn = r[m]; r[m] = function (...a) { const out = fn.apply(this, a); if (k.hand?.() === 2) left--; return out; }; }
+  }, +flag('pending', ''));
   const pressedAt = await page.evaluate(() => performance.now());
+  const peeks = [];
   await page.mouse.down();
   const box = await page.locator('[data-testid=viewport]').boundingBox();
   const state = () => page.evaluate(() => { const h = window.__engine.renderer.heldAbove; if (!h) return null; const l = h.stopAt >= 0 ? window.__store.getState().project.layers[h.stopAt] : null; const run = h.run, H = (window.__engine.renderer.heldAt?.f ?? window.__engine.renderer.viewFrame)?.held; return { missed: h.missed.slice(-6), laid: h.laid, strips: h.strips, why: h.why, bytes: h.bytes(), stopAt: h.stopAt, stopKind: l?.kind, run, boxes: H && run && h.stopAt >= 0 ? { piece: H.boxes.slice(run.lo, run.hi + 1).map((b) => b.map(Math.round)), stop: H.boxes[h.stopAt].map(Math.round) } : null }; });
@@ -473,11 +513,13 @@ try {
     if (!shots) return;
     await sleep(250);
     const was = await state();
+    const p0 = await page.evaluate(() => performance.now());
     const tb = await page.screenshot({ path: join(OUT, `m${k}-trial.png`), clip: box });
     await page.evaluate(() => { window.__heldAbovePeek = true; window.__engine.renderer.exactAgain(); window.__engine.requestRender(); });
     await sleep(600);
     const eb = await page.screenshot({ path: join(OUT, `m${k}-exact.png`), clip: box });
     await page.evaluate(() => { window.__heldAbovePeek = false; });
+    peeks.push([p0, await page.evaluate(() => performance.now())]);
     // (the two side by side, in the page: the largest difference of a channel, its mean, and how many px differ by more than 32 of 255)
     const diff = await page.evaluate(async ([a, b]) => {
       const px = async (b64) => { const im = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob()), c = new OffscreenCanvas(im.width, im.height), x = c.getContext('2d'); x.drawImage(im, 0, 0); return x.getImageData(0, 0, im.width, im.height).data; };
@@ -548,7 +590,11 @@ try {
   await rest(1500);
   if (shots) await page.screenshot({ path: join(OUT, 'done.png'), clip: box });
   // (the check: errors of the page, pictures laid over, and the last moment beside the exact one; tests/perf/heldcheck.mjs reads it)
-  console.log('check', JSON.stringify({ errors, laid: moments.at(-1)?.laid ?? 0, why: moments.at(-1)?.why ?? null, last: moments.at(-1)?.diff ?? null }));
+  // (the pictures of the drag, from the press to letting go, but those drawn for the exact references of the moments and the first after each)
+  const drag = (await page.evaluate(() => window.__T.map((e) => [e.t0, e.how]))).filter(([t]) => t >= pressedAt && t < upAt);
+  const counted = drag.filter(([t], i) => !peeks.some(([a, b]) => (t >= a && t <= b) || (i > 0 && drag[i - 1][0] <= b && t > b)));
+  const pictures = counted.length, overlaid = counted.filter(([, how]) => how === 'moved' || how === 'laid').length;
+  console.log('check', JSON.stringify({ errors, pictures, overlaid, why: moments.at(-1)?.why ?? null, last: moments.at(-1)?.diff ?? null }));
   // (the pictures drawn for the exact references between the moments are left out: 'both' draws them with the trial off)
   if (process.argv.includes('--why-late')) console.log('asked', JSON.stringify((await page.evaluate(() => window.__R)).map(([t, w]) => `${Math.round(t - upAt)} ${w}`).filter((x, i, a) => a.indexOf(x) === i).slice(0, 40)));
   const T = await page.evaluate(() => window.__T ?? []), missed = await page.evaluate(() => window.__engine.renderer.heldAbove?.missed ?? []);

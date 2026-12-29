@@ -1414,8 +1414,11 @@ export class Renderer {
     return [...this.sceneKey({ ...input, project: { ...input.project, peels: undefined }, layers: [] }, r.scale, 0), r.cx0, r.cy0, r.cx1, r.cy1, r.tileX, r.tileY, r.w, r.h];
   }
   /** After a picture of the drag: laid over, it is drawn exactly at rest; drawn the exact way, a strip of the pictures may be made beside it. */
-  private heldAfter(input: RenderInput, r: Region, f: Frame, ha: HeldAbove): void {
+  private heldAfter(input: RenderInput, r: Region, f: Frame, ha: HeldAbove, draft: boolean): void {
     if (ha.use) return void (f.loose = true);
+    // (no strip beside the pictures of a drag or a glide: in a drag what is left of them is made at once as soon as nothing is pending, else
+    // the drag goes as it went before)
+    if (draft) return void (this.kit.hand() === 2 && this.heldAllNow(true));
     const box = ha.nextStrip(f.w, f.h);
     if (box) this.heldStrip(input, r, f, ha, box);
   }
@@ -1481,10 +1484,11 @@ export class Renderer {
    * At the first move of a drag: what is still to be made of its pictures is made now, in one go over the whole frame (no apron, the chip's fixed
    * part once), before the piece leaves its place (a quick grab and pull; a click makes nothing). Not when the last picture is not the exact one: then as before.
    */
-  private heldAllNow(): void {
+  private heldAllNow(later = false): void {
     const f = this.heldAt?.f, r = this.heldAt?.r, input = this.heldInput, ha = this.heldAbove;
-    if (!heldTrialOn() || !f || !r || !input || !ha || this.kit.gl.isContextLost() || !this.heldShown(f)) return;
-    if (this.kit.pendingCount || f.loose || !f.sceneKey) return void (this.heldWaits.press = (this.heldWaits.press ?? 0) + 1);
+    // (`later`: a picture of the drag that went the earlier way, its scene just drawn (heldAfter): made from it, whether it is shown yet or not)
+    if (!heldTrialOn() || !f || !r || !input || !ha || this.kit.gl.isContextLost() || (!later && !this.heldShown(f))) return;
+    if (this.kit.pendingCount || (!later && (f.loose || !f.sceneKey))) return void (this.heldWaits[later ? 'later' : 'press'] = (this.heldWaits[later ? 'later' : 'press'] ?? 0) + 1);
     if (!ha.ahead(f, this.heldBase(input, r), input.layers, picked(), seeThrough, input) || ha.ready()) return;
     const t0 = performance.now(), box = ha.nextStrip(f.w, f.h, () => this.pieceBoxOf(f, r, ha.runNow()), f.h);
     if (!box) return;
@@ -1598,7 +1602,7 @@ export class Renderer {
     const its = this.heldAt?.whole ? !lr?.mode : lr?.mode === 'view' && lr.region === r;
     if (!ha || !f || !r || !cap || !v || !this.patches(input) || cap.r !== r || reach?.scale !== r.scale || !its || !this.heldShown(f) || f.cover || !f.info || this.constructor !== Renderer) return no(`frame ${!!f} ${!!cap} ${cap?.r === r} ${reach?.scale}/${r?.scale} ${lr?.mode} ${its} ${!!f?.cover}`);
     if (view.zoom !== v.zoom || view.panX !== v.panX || view.panY !== v.panY || view.dpr !== v.dpr || view.viewportW !== v.viewportW || view.viewportH !== v.viewportH) return no('view');
-    const at = ha.shift(input.layers, input, r.w / (r.cx1 - r.cx0), r.h / (r.cy1 - r.cy0), this.heldInside);
+    const at = ha.shift(input.layers, input, r.w / (r.cx1 - r.cx0), r.h / (r.cy1 - r.cy0), this.heldInside, () => this.heldBase(input, r));
     if (!at) return no(`shift ${ha.shiftNot}${ha.shiftNot === 'outside' ? ` ${this.heldCard?.map(Math.round)} in ${this.drawnShown}` : ''}`);
     const boxes = ha.move(f.acc, at, f.w, f.h);
     if (!boxes.length) return lr;
@@ -1894,7 +1898,7 @@ export class Renderer {
           // (a held piece: the same as in the view frame, heldFor)
           const ha = this.heldFor(input, reg, f, !!hand.draft, asked);
           f.info = this.sceneOnScreen(input, reg, f);
-          this.heldAfter(input, reg, f, ha);
+          this.heldAfter(input, reg, f, ha, !!hand.draft);
           f.sceneKey = sk;
           f.capKey = null;
           sceneRan = true;
@@ -2263,7 +2267,7 @@ export class Renderer {
         this.standInDrawn = false;
         const held = this.heldFor(input, r, f, want0.draft);
         f.info = this.sceneOnScreen(input, r, f);
-        this.heldAfter(input, r, f, held);
+        this.heldAfter(input, r, f, held, want0.draft);
         f.sceneKey = sk;
         f.capKey = null;
         sceneRan = true;

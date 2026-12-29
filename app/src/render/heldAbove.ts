@@ -69,7 +69,7 @@ export function movingRun(was: readonly RenderLayer[], now: readonly RenderLayer
   if (was.length !== now.length) return 'layers came or went';
   let lo = -1, hi = -1;
   for (let i = 0; i < now.length; i++) {
-    if (sameLayer(was[i], now[i])) continue;
+    if (sameDrawn(was[i], now[i])) continue;
     if (now[i].layer.id !== was[i].layer.id) return 'layers came or went';
     if (lo < 0) lo = i;
     else if (hi < i - 1) return 'moved apart';
@@ -312,7 +312,7 @@ export class HeldAbove {
    * of the drag may be put together from them (move()): the same card, the same layers but for where the piece lies, moved and not turned.
    * Only the moving layers are looked at, and the card around them. Null: not this way.
    */
-  shift(layers: readonly RenderLayer[], around: Around, kx: number, ky: number, inside: (dx: number, dy: number) => boolean = () => true): [number, number] | null {
+  shift(layers: readonly RenderLayer[], around: Around, kx: number, ky: number, inside: (dx: number, dy: number) => boolean = () => true, base?: () => unknown[]): [number, number] | null {
     const k = this.key, a = k?.around, no = (why: string) => ((this.shiftNot = why), null);
     if ((globalThis as { __heldAbovePeek?: boolean }).__heldAbovePeek) return no('peek');
     if (!k || !a || !this.p0 || !this.ready() || layers.length !== k.n) return no(`key ${!!k} ${!!a} ${!!this.p0} ${this.ready()} ${layers.length} ${k?.n}`);
@@ -328,7 +328,11 @@ export class HeldAbove {
     if (!inside(dx, dy)) return no('outside');
     if (around.style !== a.style || around.backgroundImage !== a.backgroundImage || around.candle !== a.candle || around.underImage !== a.underImage || around.workSurface !== a.workSurface) return no('around');
     const p = around.project as Record<string, unknown>, q = a.project as Record<string, unknown>;
-    if (p !== q) {
+    // (the card as it draws, the scene's key without its layers (Renderer.heldBase): a field that draws nothing, the mode of moving or a
+    // new name, keeps the pictures)
+    if (p !== q && base) {
+      if (!sameBase(k.base, base())) return no('card');
+    } else if (p !== q) {
       // (a piece lifted off its glue leaves a peel when the drag begins: what lies above keeps what it had while the hand moves)
       const keys = (o: object) => Object.keys(o).filter((key) => key !== 'layers' && key !== 'peels' && key !== 'updatedAt');
       const kp = keys(p);
@@ -384,7 +388,6 @@ export class HeldAbove {
     void this.kit.programAsync(NAME, VS, FS).then((p) => (this.program = p), () => undefined);
     void this.kit.programAsync(MOVE, VS, MOVE_FS).then((p) => (this.moveProgram = p), () => undefined);
   }
-  /** The strip was made. */
   /** Can the frame be put together from the pictures (whole)? Not where the piece has none of its own (see-through, or not found). */
   canLay(): boolean {
     return !!(this.pieceBox && this.below && this.p0 && this.p1 && this.c && this.mc);
@@ -393,6 +396,7 @@ export class HeldAbove {
   forget(why: Why): void {
     this.drop(why);
   }
+  /** The strip was made. */
   made(box: Box): void {
     this.making = null;
     this.rows = box[3];
@@ -510,7 +514,17 @@ export function sameButPlace(t: object, u: object, turn: boolean): boolean {
  * keeps what it had from where the piece was (the owner's rule, 29 Dec). At rest it is drawn anew.
  */
 function sameAbove(a: RenderLayer, b: RenderLayer): boolean {
-  return sameLayer({ ...a, baseHeightMm: b.baseHeightMm, elevationMm: b.elevationMm }, b);
+  return sameDrawn({ ...a, baseHeightMm: b.baseHeightMm, elevationMm: b.elevationMm }, b);
+}
+
+/** What a layer has that draws nothing: what a strip of tape holds (a drag writes it anew), its name, its lock. */
+const UNDRAWN = new Set(['holds', 'name', 'locked']);
+/** The same layer as far as it draws: as sameLayer (render/under.ts), but a layer object that differs only in what draws nothing counts as the same. */
+export function sameDrawn(a: RenderLayer, b: RenderLayer): boolean {
+  if (a.layer === b.layer) return sameLayer(a, b);
+  const p = a.layer as unknown as Record<string, unknown>, q = b.layer as unknown as Record<string, unknown>, drawn = (o: object) => Object.keys(o).filter((k) => !UNDRAWN.has(k));
+  const kp = drawn(p);
+  return kp.length === drawn(q).length && kp.every((k) => p[k] === q[k]) && sameLayer({ ...a, layer: b.layer }, b);
 }
 
 /** The moving piece lies where it lay when the pictures were made (pressed, it may be another layer object: lifted off its glue). */
