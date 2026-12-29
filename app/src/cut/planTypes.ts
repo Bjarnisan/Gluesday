@@ -3,6 +3,7 @@
  * Shared interface between the scissors-plan and scissors-execute roles (the scissors v2 design notes (not in repo)
  * section 11). Coordinates are mask px; every length annotation is in mm.
  */
+import type { Research } from '../model/skill';
 import type { Ring } from '../geometry/polygon';
 import type { Vec2 } from '../model/types';
 export const PK_RUN = 0, PK_CHORD = 1, PK_MITRE = 2, PK_FLAT = 3, PK_V = 4, PK_SHOULDER = 5;
@@ -39,7 +40,7 @@ export interface ScissorsPlan {
   grossPerimeterMm: number;// perimeter of the gross pool (rings >= pi*15 mm)
   marginMm: number;        // requested m
   aimMarginMm: number;     // m_a
-  ladder: number; r: number; human: number; physics: number;
+  ladder: number; r: Research; human: number; physics: number;
   grainAngle: number; anisotropy: number; grainPullMm?: number; featureMm: number; smallWork: boolean;
   widthAt(x: number, y: number, nx: number, ny: number, maxPx: number, side: 'paper' | 'waste'): number;
   holeStats: { subject: number; cut: number; filled: number; filledSmall: number; wallFilled: number };

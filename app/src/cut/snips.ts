@@ -25,6 +25,7 @@
  * copies get the same defect kinds at other places, a re-cut keeps fine features where they were.
  * Units: lengths in mm unless named ...Px; mask px = mm * pxPerMm.
  */
+import { asResearch } from '../model/skill';
 import type { PaperTypeId, Vec2 } from '../model/types';
 import { signedArea, type Ring } from '../geometry/polygon';
 import { noise1D } from '../geometry/noise';
@@ -180,7 +181,7 @@ export function snipParams(o: SnipParamInput): SnipParams {
   const s = clamp01(o.ladder);
   const h = clamp01(o.human);
   const ps = Number.isFinite(o.physics) ? o.physics : 1;
-  const r = clamp01(o.r);
+  const r = asResearch(o.r);
   const L = (v: Level7): number => atLevel(s, v);
   /** M (mistake rate) and J (jitter, error size): x h. */
   const J = (v: Level7): number => L(v) * h;

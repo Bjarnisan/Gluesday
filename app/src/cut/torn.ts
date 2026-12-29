@@ -20,6 +20,7 @@
  * A tear is TWO lines (tornLine.ts): `rings` is the outline, `front` (same order) is where the printed front skin ends. The
  * pale core shows between them; the shader draws it from the second line instead of guessing a width.
  */
+import { asResearch } from '../model/skill';
 import type { CutResult } from '../build/types';
 import type { Vec2 } from '../model/types';
 import { area, removeSelfIntersections, resample, signedArea, smoothRingVar, type Ring } from '../geometry/polygon';
@@ -492,5 +493,5 @@ function lostRuns(all: readonly Vec2[], kept: readonly Vec2[], min: number): [nu
 
 /** Level table value (no human / physics factor). */
 function atLevelS(s: number, v: Level7): number {
-  return row({ s, r: 0, h: 1, ps: 1 }, 'F', v);
+  return row({ s, r: asResearch(0), h: 1, ps: 1 }, 'F', v);
 }

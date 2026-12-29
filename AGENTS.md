@@ -58,7 +58,9 @@ The type check names every table that lacks a row. These are the places it does 
   `raytrace/__tests__/everyKind.test.ts` ask.
 
 ## Rules that tests hold
-- Skill has two scales; turn it with the model's functions, never read `cut.skill` raw: `model/__tests__/cutSkillReads.test.ts`.
+- Skill has two scales: the ladder (what is stored and shown) and `Research` (what the cutting tables take, a type of its own); turn it with
+  the functions of `model/skill.ts`, never read `cut.skill` raw: `model/__tests__/cutSkillReads.test.ts`.
+- A new field of a card: say in `WHOSE` (`model/pages.ts`) whether each page has its own; turning, saving and clearing go by that list.
 - Hidden and locked go through the group: `model/__tests__/groupReads.test.ts`. On other things write `// own flag`.
 - Colours of files: `model/__tests__/fileColours.test.ts`. Camera look: `__tests__/legacyFinishReads.test.ts`.
 - What the Simple level may show: `ui/panels/__tests__/simpleSweep.test.tsx`, `ui/level/__tests__/levelCoverage.test.tsx`.

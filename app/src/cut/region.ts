@@ -9,6 +9,8 @@
  * Everything is done on fields, so the resulting "ideal" rings never self-intersect.
  * Output coordinates are mask px.
  */
+import { asResearch } from '../model/skill';
+import type { Research } from '../model/skill';
 import type { PieceSource } from '../build/types';
 import { roughFactor } from './scale';
 import type { CutToolId, Vec2 } from '../model/types';
@@ -50,9 +52,9 @@ export const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
  * The scissors branch below is the pre-v2 table: the scissors v2 plan path (plan.ts -> scissorsRegion) no longer
  * uses it.
  */
-export function regionParams(tool: CutToolId, skill: number, roughness: number, marginMm: number, fillHoles: boolean | 'auto', featureMm = Infinity, opts: { ladder?: number; physics?: number } = {}): RegionParams {
+export function regionParams(tool: CutToolId, skill: Research, roughness: number, marginMm: number, fillHoles: boolean | 'auto', featureMm = Infinity, opts: { ladder?: number; physics?: number } = {}): RegionParams {
   if (tool !== 'scissors') return toolRegionParams(tool, skill, roughness, marginMm, fillHoles, featureMm, opts);
-  const sk = clamp01(skill);
+  const sk = asResearch(skill);
   const ro = clamp01(roughness);
   const rf = roughFactor(ro);
   // margin unevenness scales down for tiny margins (lettering cut on the line still wobbles);

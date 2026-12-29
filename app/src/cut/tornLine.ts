@@ -297,13 +297,13 @@ export const TEAR_BAND: { core: Level7; wide: Level7 } = {
 };
 
 /**
- * What coreGap is asked for on this paper at research level `r` (`dyed`: the sheet shows its own dye and no print, so
+ * What coreGap is asked for on this paper at ladder level `ladder` (`dyed`: the sheet shows its own dye and no print, so
  * it has half the core, but opens wider). The tear cut and everything that shows a tear made afterwards take it from here.
  */
-export function tornBandRule(paper: { tearCoreMm: number }, r: number, dyed: boolean, featureMm = Infinity): { coreMm: number; wide: number } {
+export function tornBandRule(paper: { tearCoreMm: number }, ladder: number, dyed: boolean, featureMm = Infinity): { coreMm: number; wide: number } {
   return {
-    coreMm: Math.min(paper.tearCoreMm * atLevel(r, TEAR_BAND.core), 0.25 * featureMm) * (dyed ? 0.5 : 1),
-    wide: atLevel(r, TEAR_BAND.wide) * (dyed ? 1.5 : 1),
+    coreMm: Math.min(paper.tearCoreMm * atLevel(ladder, TEAR_BAND.core), 0.25 * featureMm) * (dyed ? 0.5 : 1),
+    wide: atLevel(ladder, TEAR_BAND.wide) * (dyed ? 1.5 : 1),
   };
 }
 
@@ -365,6 +365,7 @@ export function tornRun(pts: readonly (readonly [number, number])[], o: TornRunO
   const bump = outOfCourse(Float64Array.from(out, (t) => t.x), Float64Array.from(out, (t) => t.y), (i) => [out[i].nx, out[i].ny], RUN_STEP_MM, false);
   const g = coreGap({
     seed, n: all, ds: RUN_STEP_MM, dyed: o.dyed, side: 0,
+    // (o.r is a research value, so this band is a little narrower than the one the cut makes at the same skill: docs/BACKLOG.md)
     ...tornBandRule(o.paper, o.r, o.dyed),
     skipMm: fibreSkipMm(o.paper.tearFibreMm),
     bump: (i) => bump(i % n),
