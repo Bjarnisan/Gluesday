@@ -443,6 +443,9 @@ the relatives in the same round.
 - **Compare a thing with itself, many times, before comparing it with another** (29 Dec, certain). "No value differs" was told after one run; the long program itself draws a slightly different picture now and then on the graphics card.
 - **A passed comparison says nothing about the cards that are not in it** (29 Dec, certain). Three simple cards passed; restoring an ordinary one by hand showed five pieces missing for 6 s. Put an ordinary card among the test cards, and ask whether anything was left out.
 - **A likely cause is not the cause** (29 Dec, certain). The stop in the first pan came after a rest, so I took it for the sleeping chip. A browser trace showed something else: the first large picture of the desk being taken in by the graphics process. Trace before curing, also when a known cause fits.
+- **A belief about the code is measured before it is told** (29 Dec, certain). "Finding things is slow" was told to the owner as a finding; six test runs showed it was not so.
+- **What is measured decides, also against one's own work** (29 Dec, the owner: "How quickly and many tokens they use is also important"). Two of the first five steps for the code gave no gain. One was taken out; the other stays for a reason that is told openly.
+- **A guard that cannot read something must say so** (29 Dec, certain). A test that reads the types gave an empty answer for a new way of writing them. Only because another line counted the fields did it show.
 - **A bar that goes by the clock must learn the clock of the computer it is on.** Times written down on a fast computer made it stand at 95 % for minutes on a slow one.
 
 ### 5.3 From a note to a fix

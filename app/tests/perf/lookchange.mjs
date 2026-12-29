@@ -3,10 +3,10 @@
  * all there, and when the new desk is shown. Optionally a pan with the middle button while that desk is still being made.
  *
  *   node tests/perf/lookchange.mjs --base http://127.0.0.1:8766 [--busy file.gluesday] [--size 1920x1130] [--dpr 1.5]
- *                                  [--stop Kindergarten] [--pan-at 1000] [--no-pile] [--json out.json]
+ *                                  [--stop Kindergarten] [--pan-at 1000] [--no-pile] [--window] [--json out.json]
  *
  * --base is a test build (`npm run build:test`, `npm run preview:test`). --busy opens that card instead of the demo. --pan-at: ms after
- * the click when the pan begins. --no-pile: 'Let scraps pile up' off, to see the card without its desk.
+ * the click when the pan begins. --window: in a window that is seen. --no-pile: 'Let scraps pile up' off, to see the card without its desk.
  *
  * Out (ms from the click): stops (gaps between screen frames over 50 ms: [at, long]), longTasks,
  * cardDone (the engine has nothing left to build or finish), deskShown (the new desk put on the screen whole), longest, longestAfterCard (the longest stop that began once the card was done).
@@ -21,7 +21,7 @@ const arg = (k, d) => {
 const BASE = arg('base', 'http://127.0.0.1:8766'), CARD = arg('busy', ''), STOP = arg('stop', 'Kindergarten'), PAN_AT = arg('pan-at', '');
 const [W, H] = String(arg('size', '1920x1130')).split('x').map(Number), DPR = +arg('dpr', 1.5);
 
-const browser = await chromium.launch({ channel: 'msedge', headless: false, args: ['--ignore-gpu-blocklist', '--use-angle=d3d11', '--no-proxy-server'] });
+const browser = await chromium.launch({ channel: 'msedge', headless: !process.argv.includes('--window'), args: ['--ignore-gpu-blocklist', '--use-angle=d3d11', '--no-proxy-server'] });
 const page = await (await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: DPR })).newPage();
 page.setDefaultTimeout(600000);
 page.on('pageerror', (err) => console.log(`page error: ${err.message.slice(0, 300)}`));

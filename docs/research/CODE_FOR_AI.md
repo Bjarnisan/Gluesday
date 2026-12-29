@@ -99,6 +99,27 @@ test, one after another; three at a time a change in `glue/contact.ts` (84 files
 test program prints 7,400. Weak point of the trial: a test that was changed together with the code is not the same as a test that would have failed.
 No AI runs were made for this step. The whole suite still runs before a version.
 
+**Step 5, fewer places to forget (29 Dec): no gain in time or tokens; kept for what it prevents.** `WHOSE` in `model/pages.ts` says for every field of a
+card whether each page has its own, and turning, saving, clearing and copying go by it; a new field does not compile until it is answered there. The skill
+value the cutting tables take has a type of its own (`Research`), so a ladder value does not fit. Two of the 13 circles are gone, among them the largest (ten
+files of `craftbox`). The test: six fresh AIs, all with the guide, three on the code before and three after, made the same change (a new thing done to the
+paper of one page), checked by twelve hidden tests.
+
+| Three runs each, then the average | Before | After |
+|---|---|---|
+| Hidden tests passed, of 12 | 12, 12, 12 | 12, 12, 12 |
+| Tokens taken in by searching and reading | 106,600, 68,000, 84,500: 86,400 | 87,200, 97,200, 101,800: 95,400 |
+| Tokens written | 12,900, 8,700, 10,600: 10,700 | 9,500, 11,300, 9,100: 10,000 |
+| Tokens handled in all turns together | 1.86, 0.71, 1.04: 1.21 million | 0.97, 1.57, 1.10: 1.22 million |
+| Seconds | 119, 96, 94: 103 | 136, 129, 87: 117 |
+| Files changed (the new one not counted) | 10, 10, 11 | 7, 6, 7 |
+
+The runs overlap in every row but the last. Fewer files had to be changed, but the AIs still searched the whole program to be sure. The job named two older
+marks to go by, which made the places easy to find for all. What speaks for keeping it: bringing the lists together showed that the photo of a
+pop-up card had been forgotten when creases by hand were added (mended), and it costs nothing. All six named one more list by hand (`ui/pages/pageOps.ts`), which now
+goes by the same list. A lesson from the full tests: two guards read the types as text and saw nothing in the first, shorter way of writing them; the fields are
+written out again, and that reader now stops when it cannot read something. Left: the circle in 3D paper (a job is at work there); the pairs are harmless.
+
 ## Not worth it
 
 - A search index or database of the code: it goes stale, and search on demand works.
