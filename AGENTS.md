@@ -8,9 +8,9 @@ Paths are from the root of the repository; in the lists of folders and tests the
 
 ## Finding things
 - Nearly every file begins with a comment that says what it does and why. Search those first; open whole files last.
-- The wishes behind the code have numbers (`NFR-191`, `GLU-128`), named in comments. `node app/scripts/req.mjs NFR-191` shows one,
-  `--find "yarn shadow"` lists those with these words. One file per area in `docs/requirements`: large, do not read them whole.
-- How it works, in parts: `docs/ARCHITECTURE.md` is the list of headings, the parts are in `docs/architecture`.
+- The wishes behind the code have numbers (`NFR-191`, `GLU-128`). They stand in comments, and as rows in the requirements in `docs`.
+  Search for the number; never read that document whole.
+- `docs/ARCHITECTURE.md` is long: read its list of headings, then one section.
 - Very large files, read in parts: `app/src/render/Renderer.ts`, `app/src/three/scene3d/build.ts`, `app/src/engine/Engine.ts`,
   `app/src/glue/gluePass.ts`, `app/src/ui/viewport/Viewport.tsx`, `app/src/cut/snips.ts`, `app/src/cut/plan.ts`.
 
@@ -73,5 +73,5 @@ The type check names every table that lacks a row. These are the places it does 
 - Helper: `backend/dev.ps1`; its tests are plain scripts in `backend/tests`.
 
 ## Before you say it is done
-Type check, the tests of the folders you touched, and look at the picture itself at normal size and close up. Update the row in
-`docs/requirements`, a new one at the end of its area's file (`req.mjs --next NFR` gives the number). Cards saved by earlier versions must open and look as they did: `project/__tests__/samples.test.ts`.
+Type check, the tests of the folders you touched, and look at the picture itself at normal size and close up. Update the row in the
+requirements. Cards saved by earlier versions must open and look as they did: `project/__tests__/samples.test.ts`.
