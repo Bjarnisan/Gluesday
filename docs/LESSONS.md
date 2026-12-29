@@ -182,6 +182,8 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - When red is toned down it must go darker and stay red, or it turns brown.
 - Do not read a colour off a shiny spot in a photo: it comes out too pale.
 - Paper from the same sheet matches. Two sheets of the same colour never do quite.
+- **White paper in warm light, more photos** (29 Dec; 17 free photos): where the camera balanced the light, blue against red is 0.92 in the middle (0.80 to 1.05, linear); in as many again it did not, and the paper is really yellow (0.00 to 0.49).
+- **Coloured paper is as blotchy as ours** (29 Dec; 30 patches in 13 photos): brightness differs by 1.8 % at 1 mm and 1.2 % at 3 mm. One real card had said ours was too mottled; thirteen photos say it is not. Nothing was changed. One photo is a hint, not a target.
 
 ### 3.3 Paper
 
@@ -267,7 +269,9 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
   The edge lifts unevenly, 0.5 to 2 mm on card, more on thin paper, and the lift must reach into the brown: black on black cannot be seen. Coloured paper turns a brown of its own colour before it is black.
   A pale line beside char was a cut side that nobody had told it was burnt.
 - **Edges of glued pieces, card making videos** (29 Dec; 25 edges in 8 videos, compressed frames, mm by eye, so ranges and not targets): on the shadow side a narrow line, 0.75 as bright as the paper beside it in the middle (most 0.42 to 0.87, linear), 0.6 mm wide (0.3 to 1.8), along nearly all of that side; the lit side has none, or the pale line of the cut. Real ones are a little darker and narrower than video shows.
+- **The same edges in sharp photos** (29 Dec; 47 edges in 8 free photos, sizes by eye, better than the videos): the line beside a glued piece is 0.36 as bright as the paper in the middle (0.03 to 0.77, linear), 0.5 mm wide (0.25 to 1.05), and runs along 83 % of a typical edge; one edge in ten has it on less than a fifth. How much of an edge has a shadow matters as much as how dark it is.
 - **Cards that stand open** (29 Dec; 9 pairs of pages, only 4 videos): the darker page has 0.96 of the lighter one's light when flat open, 0.73 to 0.83 tilted, 0.53 held steeply. The step at the fold is sharp, with little soft shade beside it. No page threw a hard shadow on the other. Ours did, at half the brightness: seen only because the same six cards were copied again.
+- **Open cards in photos** (29 Dec; 11 photos): the darker page has 0.81 of the lighter one's light in the middle (0.39 to 0.99). The shade by the fold is soft and fades over a third to most of the page; no hard edge in any.
 - **How people build a card** (29 Dec, 17 videos): fold it, glue a background panel with unequal margins and a slight turn, pieces from the bottom up so that each overlaps the last, press with the fingertips, then write and draw over what is glued; small things last. Finished cards hardly show their glue stick or bottle glue. Pages and panels bow, so light runs 5 to 20 % over each.
 
 ### 3.5 Glue
