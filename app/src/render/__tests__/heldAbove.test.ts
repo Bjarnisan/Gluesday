@@ -200,7 +200,7 @@ describe('a drag put together from pictures alone', () => {
     expect(h.inputFor({ ...moved1, layers: moved1.layers.map((l, j) => (j === 5 ? { ...l } : l)) }, raw, { layers: ls })).toBeNull();
     expect(h.inputFor({ ...moved1, background: {} } as typeof moved1, raw, { layers: ls })).toBeNull();
     expect(h.inputFor(moved1, raw, { layers: ls }, (dx) => dx < 7)).toBeNull();
-    // (turned: the whole way)
-    expect(h.inputFor({ ...raw, layers: raw.layers.map((l, j) => (j === 2 ? { ...l, transform: { ...l.transform, rotation: 1 } } : l)) }, raw, { layers: ls })).toBeNull();
+    // (turned, resized, stretched or flipped: the whole way)
+    for (const t of [{ rotation: 1 }, { scale: 2 }, { aspect: 2 }, { flipX: true }]) expect(h.inputFor({ ...raw, layers: raw.layers.map((l, j) => (j === 2 ? { ...l, transform: { ...l.transform, x: 7, ...t } } : l)) }, raw, { layers: ls })).toBeNull();
   });
 });

@@ -2,11 +2,12 @@
 import { describe, expect, it } from 'vitest';
 import { createProject, createShapeLayer } from '../../model/factory';
 import { movedBy, movedOnly, shiftedAlike } from '../overlay/arrivals';
-import type { Layer } from '../../model/types';
+import type { Layer, Project } from '../../model/types';
+
+const to = (l: Layer, t: Partial<Layer['transform']>): Layer => ({ ...l, transform: { ...l.transform, ...t } }) as Layer;
 
 describe('the carried shadow, kept', () => {
   const p = createProject(), a = createShapeLayer(p, 'rect'), b = createShapeLayer(p, 'star');
-  const to = (l: Layer, t: Partial<Layer['transform']>): Layer => ({ ...l, transform: { ...l.transform, ...t } }) as Layer;
   it('kept while the pieces only move', () => {
     expect(movedOnly([a, b], [to(a, { x: 5 }), to(b, { y: 3 })])).toBe(true);
     expect(movedOnly([a, b], [to(a, { rotation: 0.1 }), b])).toBe(false);
@@ -22,5 +23,41 @@ describe('the carried shadow, kept', () => {
     expect(shiftedAlike([[0, 0], [10, 4]], [[3, 2], [13, 6]])).toBe(true);
     expect(shiftedAlike([[0, 0], [10, 4]], [[3, 2], [13, 7]])).toBe(false);
     expect(shiftedAlike([[0, 0]], [[3, 2], [13, 6]])).toBe(false);
+  });
+});
+
+describe('the carried shadow follows the view', () => {
+  it('panned while a piece is held: the shadow picture moves by as much as the view', async () => {
+    const { Arrivals } = await import('../overlay/arrivals');
+    const ctx = (): CanvasRenderingContext2D => {
+      const calls: unknown[][] = [];
+      return new Proxy({ calls } as object, { get: (o, k) => (k === 'calls' ? calls : k in o ? (o as Record<string | symbol, unknown>)[k] : (...a: unknown[]) => void (k === 'drawImage' && calls.push(a))), set: () => true }) as CanvasRenderingContext2D;
+    };
+    const restore = [globalThis.document, (globalThis as { Path2D?: unknown }).Path2D];
+    Object.assign(globalThis, { document: { createElement: () => ({ width: 1, height: 1, getContext: ctx }) }, Path2D: class { rect() {} addPath() {} moveTo() {} lineTo() {} closePath() {} } });
+    try {
+      const p = createProject(), l = createShapeLayer(p, 'rect'), mm = 25.4 / p.canvas.dpi, v = { zoom: 1, panX: 0, panY: 0, dpr: 1 };
+      let shown: Project = { ...p, layers: [l] }, now = 0;
+      const main = ctx(), canvas = { width: 1, height: 1, style: {}, getContext: () => main } as unknown as HTMLCanvasElement;
+      const host = {
+        source: () => ({ width: 800, height: 600 }), view: () => v, shown: () => shown, now: () => now, raf: () => 1, onFrame: () => () => {},
+        pieces: (_: unknown, x: Layer) => [{ rings: [[[x.transform.x * mm, x.transform.y * mm], [x.transform.x * mm + 20, x.transform.y * mm], [x.transform.x * mm + 20, x.transform.y * mm + 10]]] }],
+      };
+      const a = new Arrivals(canvas, host as never), paint = () => (a as unknown as { paint: (t: number, d: boolean) => void }).paint(5000, false);
+      a.grab(shown, [l.id], false);
+      now = 5000;
+      paint();
+      const drawn = (main as unknown as { calls: number[][] }).calls;
+      const [, x0, y0] = drawn.at(-1)!;
+      v.panX = 30;
+      v.panY = -12;
+      shown = { ...shown, layers: [to(l, { x: l.transform.x + 1 / mm })] };
+      paint();
+      const [, x1, y1] = drawn.at(-1)!, k = p.canvas.dpi / 25.4;
+      expect(x1 - x0).toBeCloseTo(30 + k, 6);
+      expect(y1 - y0).toBeCloseTo(-12, 6);
+    } finally {
+      Object.assign(globalThis, { document: restore[0], Path2D: restore[1] });
+    }
   });
 });

@@ -419,7 +419,8 @@ export class HeldAbove {
     const layers = last.layers.slice();
     for (let i = 0; i < at.length; i++) {
       const l = raw.layers[at[i]], rl = layers[k.lo + i], t = l.transform, u = rl.layer.transform;
-      if (rl.layer.id !== l.id || rl.ownEdge || t.rotation !== u.rotation || t.scale !== u.scale || t.flipX !== u.flipX || (t as { scaleY?: number }).scaleY !== (u as { scaleY?: number }).scaleY) return null;
+      // (anything of the transform but the place: turned, resized, stretched or flipped goes the whole way)
+      if (rl.layer.id !== l.id || rl.ownEdge || !sameButPlace(t, u, false)) return null;
       if (rl.layer === l) continue;
       // (moved only: the matrix is the one it had, standing elsewhere; Engine's layerMatrix puts the place last)
       const m = rl.layerMatrix.slice();
@@ -471,6 +472,12 @@ export class HeldAbove {
     this.rest('off');
     this.program = this.moveProgram = null; // (the kit's own)
   }
+}
+
+/** Two transforms the same but for x and y (and rotation, when `turn`): every other key, flips and aspect among them, alike. */
+export function sameButPlace(t: object, u: object, turn: boolean): boolean {
+  const a = t as Record<string, unknown>, b = u as Record<string, unknown>, ka = Object.keys(a);
+  return ka.length === Object.keys(b).length && ka.every((k) => k === 'x' || k === 'y' || (turn && k === 'rotation') || a[k] === b[k]);
 }
 
 /**

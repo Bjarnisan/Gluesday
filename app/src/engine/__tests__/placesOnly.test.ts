@@ -16,6 +16,10 @@ describe('placesOnly', () => {
     const p = card();
     expect(placesOnly(p, moved(p, 5))).toBe(true);
     expect(placesOnly(p, { ...moved(p, 5), styleId: 'other' })).toBe(false);
+    // (turned is a place; resized, stretched or flipped is built anew: buildKey reads scale and aspect)
+    const t = (x: object): Project => ({ ...p, layers: [{ ...p.layers[0], transform: { ...p.layers[0].transform, ...x } }, p.layers[1]] });
+    expect(placesOnly(p, t({ rotation: 1 }))).toBe(true);
+    for (const x of [{ scale: 2 }, { aspect: 2 }, { flipX: true }]) expect(placesOnly(p, t(x))).toBe(false);
     expect(placesOnly(p, { ...p, layers: [{ ...p.layers[0], look: { ...p.layers[0].look } }, p.layers[1]] })).toBe(false);
     expect(placesOnly(p, { ...p, layers: [p.layers[1], p.layers[0]] })).toBe(false);
     expect(placesOnly(p, { ...p, layers: [p.layers[0]] })).toBe(false);
@@ -36,9 +40,15 @@ describe('placesOnly', () => {
       expect(ensure.mock.calls.length).toBe(first);
       e.setInteracting(false);
       expect(ensure.mock.calls.length).toBe(2 * first);
+      // (resized while held: built anew on the way)
+      e.setInteracting(true);
+      e.setProject((p = { ...p, layers: [{ ...p.layers[0], transform: { ...p.layers[0].transform, scale: 2 } }, p.layers[1]] }));
+      expect(ensure.mock.calls.length).toBe(3 * first);
+      e.setInteracting(false);
+      ensure.mockClear();
       // (not dragging: every change is looked at)
       e.setProject((p = moved(p, 1)));
-      expect(ensure.mock.calls.length).toBe(3 * first);
+      expect(ensure.mock.calls.length).toBe(first);
     } finally {
       vi.unstubAllGlobals();
     }

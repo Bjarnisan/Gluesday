@@ -106,7 +106,7 @@ export class Arrivals {
   private arrival: Arrival | null = null;
   private carried: Carry | null = null;
   /** The carried pieces' shadow as one picture (device px), and where it was made: moved, not drawn again, while only their place changes. */
-  private carryShot: { sig: string; layers: Layer[]; at: Pt[]; c: Canvas; x0: number; y0: number } | null = null;
+  private carryShot: { sig: string; layers: Layer[]; at: Pt[]; c: Canvas; x0: number; y0: number; ox: number; oy: number } | null = null;
   /** Where the carried layers stand in the card's list (looked up again when that changed). */
   private carryAt: number[] = [];
   private raf = 0;
@@ -406,13 +406,14 @@ export class Arrivals {
     const sig = [shadow.alpha * Math.min(1, s.lift / 6), shadow.blur, shadow.dx, shadow.dy, v.k].join(), k0 = this.carryShot;
     // (no hand and no press: where the shadow goes follows from the layers' places, the pieces are not worked out again)
     const by = s.lift > 0.2 && !c.hand && s.push <= 0.02 && k0 && k0.sig === sig && movedOnly(k0.layers, layers) ? movedBy(k0.layers, layers, MM_IN / shown.canvas.dpi) : null;
-    if (by) return x.drawImage(k0!.c, k0!.x0 + by[0] * v.k, k0!.y0 + by[1] * v.k);
+    // (the view panned since it was made: by as much)
+    if (by) return x.drawImage(k0!.c, k0!.x0 + by[0] * v.k + v.ox - k0!.ox, k0!.y0 + by[1] * v.k + v.oy - k0!.oy);
     const pieces = layers.flatMap((l) => this.host.pieces(shown, l));
     if (s.lift > 0.2 && pieces.length) {
       const at = pieces.map((p) => p.rings[0][0]);
       let k = this.carryShot;
       if (!k || k.sig !== sig || !movedOnly(k.layers, layers) || !shiftedAlike(k.at, at)) k = this.carryShot = this.shotOfShadow(pieces, v, shadow, s.lift, sig, layers, at);
-      if (k) x.drawImage(k.c, k.x0 + (at[0][0] - k.at[0][0]) * v.k, k.y0 + (at[0][1] - k.at[0][1]) * v.k);
+      if (k) x.drawImage(k.c, k.x0 + (at[0][0] - k.at[0][0]) * v.k + v.ox - k.ox, k.y0 + (at[0][1] - k.at[0][1]) * v.k + v.oy - k.oy);
     }
     if (c.hand) {
       const rings = pieces.flatMap((p) => p.rings).map((r) => r.map(([px, py]): Pt => [px * v.k + v.ox, py * v.k + v.oy]));
@@ -424,10 +425,13 @@ export class Arrivals {
   /** The carried layers of the card on screen, in its order (ink left out): their places in the list are kept while the list stays. */
   private carriedIn(shown: Project, ids: readonly ID[]): Layer[] {
     const at = this.carryAt, ls = shown.layers;
-    if (at.length && at.every((i, j) => ls[i]?.id === ids[j])) return at.map((i) => ls[i]).filter((l) => !isInk(l));
-    const found = ids.map((id) => ls.findIndex((l) => l.id === id));
-    this.carryAt = found.some((i) => i < 0) ? [] : found;
-    return ls.filter((l) => ids.includes(l.id) && !isInk(l));
+    if (!at.length || at.length !== ids.length || !at.every((i) => ls[i] && ids.includes(ls[i].id))) {
+      const found = ids.map((id) => ls.findIndex((l) => l.id === id));
+      // (in the card's order, the first time as every time after)
+      this.carryAt = found.some((i) => i < 0) ? [] : found.sort((a, b) => a - b);
+      if (!this.carryAt.length) return ls.filter((l) => ids.includes(l.id) && !isInk(l));
+    }
+    return this.carryAt.map((i) => ls[i]).filter((l) => !isInk(l));
   }
 
   /** The shadow of the lifted pieces, with the pieces themselves left out of it, on a canvas of its own just as large as it. */
@@ -452,7 +456,7 @@ export class Arrivals {
     x.fillStyle = '#000';
     for (const p of pieces) x.fill(ringsPath(p.rings), 'evenodd');
     x.restore();
-    return { sig, layers, at, c, x0, y0 };
+    return { sig, layers, at, c, x0, y0, ox: v.ox, oy: v.oy };
   }
 }
 

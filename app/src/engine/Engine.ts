@@ -32,6 +32,7 @@ import { asCut, asRectangle, wholeInHand } from '../model/cardShapes';
 import { withFire, withHoles } from '../holes/drawn';
 import { exportSize, layoutOf, screenRect } from '../render/capture/caps';
 import { forFile } from '../render/edgeWarp';
+import { sameButPlace } from '../render/heldAbove';
 import { createGluePass } from '../glue/gluePass';
 import type { CandleInput, RenderInput, RenderLayer } from '../render/contracts';
 import { FLAME_FPS, STEADY, flameAt, flameMoves, type Flame } from '../candle/flame';
@@ -177,7 +178,10 @@ type WarmableRenderer = EngineRenderer;
 /** How long a layer across a torn card edge must lie still before it is torn where it lies, ms. */
 const OWN_EDGE_STILL_MS = 160;
 
-/** Two states of a card that differ only in where pieces lie (a drag): the same keys, and the layers the same but for their transform. */
+/**
+ * Two states of a card that differ only in where pieces lie and how they are turned (a drag): the same keys, and the layers the same
+ * but for x, y and rotation. Scale, aspect and flips are built from (buildKey: buildScaleFor, printBorder), so they are not places.
+ */
 export function placesOnly(a: Project, b: Project): boolean {
   const ka = Object.keys(a), kb = Object.keys(b) as (keyof Project)[];
   if (ka.length !== kb.length || a.layers.length !== b.layers.length) return false;
@@ -186,7 +190,7 @@ export function placesOnly(a: Project, b: Project): boolean {
     const o = a.layers[i];
     if (o === l) return true;
     const kl = Object.keys(l) as (keyof Layer)[];
-    return o.id === l.id && Object.keys(o).length === kl.length && kl.every((k) => k === 'transform' || o[k] === l[k]);
+    return o.id === l.id && Object.keys(o).length === kl.length && kl.every((k) => (k === 'transform' ? sameButPlace(o.transform, l.transform, true) : o[k] === l[k]));
   });
 }
 
