@@ -1,0 +1,169 @@
+/** A piece in the hand (3D paper): what is drawn in each picture from the press to the change-over after letting go. */
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { RenderInput } from '../../../render/contracts';
+import type { Project } from '../../../model/types';
+
+const g = globalThis as { requestAnimationFrame?: (cb: () => void) => number };
+if (!g.requestAnimationFrame) g.requestAnimationFrame = () => 0;
+
+let make: (p: Project) => RenderInput, start: Project, ppm = 1, HAND: ReturnType<typeof hand>;
+
+/** The renderer without a graphics card: what decides the held pose, and the meshes it gives three.js. */
+function hand() {
+  return async () => {
+    const [{ ThreeRenderer }, { SheetSet }, { SampledLights }, { SceneBuilder }] = await Promise.all([
+      import('../ThreeRenderer'), import('../sheets'), import('../lighting'), import('../../scene3d/build'),
+    ]);
+    return () => {
+      const set = new SheetSet(new SampledLights().u), builder = new SceneBuilder();
+      const first = make(start), built = builder.build(first);
+      const state = { holding: false };
+      /* eslint-disable @typescript-eslint/no-explicit-any */
+      const r: any = Object.assign(Object.create(ThreeRenderer.prototype), {
+        host: { interacting: () => state.holding }, builder, behind: new WeakSet(), again: null, held: null, pose: undefined,
+        want: { passes: 64, spread: true }, filing: false, gone: false, pending: null, invalidate: () => {},
+        putOff: () => ({ later: undefined, note: (s: unknown) => s }),
+        scene: { key: keyOf(first), built, scene: built, epoch: 0, from: first },
+      });
+      /** One picture, as ThreeRenderer.sceneFor draws it: where the star is in it, and how many of it there are. */
+      const picture = (p: Project) => {
+        const input = make(p), key = keyOf(input);
+        r.want = { passes: 64, spread: true };
+        const held = r.heldScene(input, key, undefined, null);
+        let scene = held?.scene;
+        if (!scene) {
+          if (keyOf(r.scene.from).join() !== key.join()) r.scene = { key, built: builder.build(input), from: input, epoch: r.scene.epoch + 1 };
+          scene = r.scene.built;
+        }
+        set.sync(scene, new Map(), p, held?.pose);
+        const star = scene.sheets.filter((s: { layerId: string }) => s.layerId === 'star').map((s: { id: string }) => s.id);
+        const meshes = star.flatMap((id: string) => (set as any).entries.get(id)?.mesh ?? []);
+        const at = meshes[0] ? [...meshes[0].geometry.getAttribute('position').array as Float32Array] : [];
+        const mean = (k: number) => at.reduce((a, v, i) => (i % 3 === k ? a + (3 * v) / at.length : a), 0);
+        const drawn = set.group.children.filter((c: any) => meshes.includes(c)).length;
+        return { x: mean(0), z: mean(2), drawn, of: meshes.length, held: !!held, job: r.held?.job?.job };
+      };
+      /* eslint-enable @typescript-eslint/no-explicit-any */
+      return { r, state, picture, set };
+    };
+  };
+}
+const keyOf = (i: RenderInput): unknown[] => i.layers.map((l) => `${l.layer.id} ${l.layerMatrix.join()} ${(l.layer as { color?: string }).color} ${l.layer.seed}`);
+
+const movedBy = (p: Project, dx: number): Project => ({ ...p, updatedAt: p.updatedAt + 1, layers: p.layers.map((l) => (l.id === 'star' ? { ...l, transform: { ...l.transform, x: l.transform.x + dx } } : l)) });
+
+beforeAll(async () => {
+  const [E, f] = await Promise.all([import('../../../engine/Engine'), import('../../../model/factory')]);
+  E.engine.builder.setWorkers(false);
+  const p = f.createProject({ dpi: 100 });
+  const under = f.createShapeLayer(p, 'rect', '#b48c64'), star = { ...f.createShapeLayer(p, 'star', '#e8b830'), id: 'star' };
+  under.transform = { ...under.transform, x: under.transform.x + 60 };
+  p.layers = [under, star];
+  for (const l of p.layers) await E.engine.builder.ensure(p, l);
+  start = p;
+  ppm = p.canvas.dpi / 25.4;
+  make = (q) => E.engine.renderInput(q);
+  HAND = hand();
+}, 120000);
+
+/** The star's place in mm, picture by picture: it is `dx` canvas px from where it was. */
+const expectAt = (got: { x: number; drawn: number; of: number }, was: number, dx: number) => {
+  expect(got.x - was).toBeCloseTo(dx / ppm, 3);
+  // (once: not twice, not gone)
+  expect(got.drawn).toBe(got.of);
+  expect(got.of).toBeGreaterThan(0);
+};
+
+describe('a piece in the hand', () => {
+  it('a press with no move changes nothing', async () => {
+    const h = (await HAND())();
+    const before = h.picture(start);
+    h.state.holding = true;
+    const pressed = h.picture(start);
+    expect(pressed.held).toBe(false);
+    expect([pressed.x, pressed.z]).toEqual([before.x, before.z]);
+  }, 60000);
+
+  it('every picture from the first move to the change-over has it once, where the hand has it; up a little until then', async () => {
+    const h = (await HAND())();
+    const rest = h.picture(start);
+    h.state.holding = true;
+    let lift = 0;
+    for (const dx of [6, 30, 60, 90]) {
+      const got = h.picture(movedBy(start, dx));
+      expectAt(got, rest.x, dx);
+      expect(got.held).toBe(true);
+      expect(got.z).toBeGreaterThan(rest.z + 0.3);
+      // (never down again while held)
+      expect(got.z).toBeGreaterThanOrEqual(lift - 1e-6);
+      lift = got.z;
+    }
+    h.state.holding = false;
+    const end = movedBy(start, 90);
+    let got = h.picture(end);
+    const job = got.job!;
+    expectAt(got, rest.x, 90);
+    expect(got.held).toBe(true);
+    while (got.held) {
+      await new Promise((done) => setTimeout(done, 5));
+      got = h.picture(end);
+      expectAt(got, rest.x, 90);
+    }
+    expect(await job.done).toBeTruthy();
+    // the card as it is now, lying again
+    expect(h.r.held).toBeNull();
+    expect(h.r.scene.from.layers[1].layer).toBe(end.layers[1]);
+    expect(got.z).toBeLessThan(lift);
+  }, 120000);
+
+  it('pressed again while the card is built: that build is dropped, and the hand goes on from the same card', async () => {
+    const h = (await HAND())();
+    const rest = h.picture(start);
+    h.state.holding = true;
+    h.picture(movedBy(start, 30));
+    h.state.holding = false;
+    const job = h.picture(movedBy(start, 30)).job!;
+    h.state.holding = true;
+    expectAt(h.picture(movedBy(start, 30)), rest.x, 30);
+    expectAt(h.picture(movedBy(start, 50)), rest.x, 50);
+    expect(await job.done).toBeUndefined();
+    expect(h.r.scene.from.layers[1].layer).toBe(start.layers[1]);
+  }, 60000);
+
+  const changes: [string, (p: Project) => Project, boolean][] = [
+    ['undo', () => start, true],
+    ['delete', (p) => ({ ...p, layers: p.layers.filter((l) => l.id !== 'star') }), false],
+    ['another layer changed', (p) => ({ ...p, layers: p.layers.map((l) => (l.id === 'star' ? l : { ...l, seed: l.seed + 1 })) }), true],
+    ['the card changed', (p) => ({ ...p, background: { ...p.background } }), true],
+  ];
+  for (const [what, change, there] of changes) {
+    it(`${what} while the card is built: the build is dropped and never shown`, async () => {
+      const h = (await HAND())();
+      const rest = h.picture(start);
+      h.state.holding = true;
+      h.picture(movedBy(start, 30));
+      h.state.holding = false;
+      const end = movedBy(start, 30), job = h.picture(end).job!;
+      const got = h.picture(change(end));
+      expect(got.held).toBe(false);
+      expect(h.r.held).toBeNull();
+      expect(await job.done).toBeUndefined();
+      if (there) expect(got.drawn).toBe(got.of);
+      if (what === 'undo') expectAt(got, rest.x, 0);
+      else if (there) expectAt(got, rest.x, 30);
+      else expect(got.of).toBe(0);
+    }, 60000);
+  }
+
+  it('the renderer goes (a change of mode) or the card is looked at from the side: the build is dropped', async () => {
+    const h = (await HAND())();
+    h.picture(start);
+    h.state.holding = true;
+    h.picture(movedBy(start, 30));
+    h.state.holding = false;
+    const job = h.picture(movedBy(start, 30)).job!;
+    h.r.letGoOfHeld();
+    expect(await job.done).toBeUndefined();
+    expect(h.r.held).toBeNull();
+  }, 60000);
+});

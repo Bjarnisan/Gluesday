@@ -592,7 +592,7 @@ export class Engine {
     }
     let next: EngineRenderer;
     try {
-      next = mod.create({ canvas, gl, kit: this.kit!, requestRender: () => this.requestRender(), progressChanged: () => this.emitMode(), photo: this.opts.photo });
+      next = mod.create({ canvas, gl, kit: this.kit!, requestRender: () => this.requestRender(), progressChanged: () => this.emitMode(), interacting: () => this.interacting, photo: this.opts.photo });
     } catch (e) {
       console.error(`render mode ${id} failed to start`, e);
       if (!beside) this.renderer = null;

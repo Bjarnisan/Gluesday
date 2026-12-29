@@ -149,6 +149,8 @@ export interface RenderModeHost {
   kit: GLKit;
   requestRender(): void;
   progressChanged(): void;
+  /** A hand holds something right now (Engine.setInteracting). */
+  interacting?(): boolean;
   /** Only photos are taken with it (raytrace/photo): nothing for a view has to be made. */
   photo?: boolean;
 }
