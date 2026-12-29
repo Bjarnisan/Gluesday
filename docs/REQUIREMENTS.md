@@ -12088,6 +12088,12 @@ Carried by: version 1.0.0 (tag v1.0.0), NFR-156, DOC-288.
 
 Carried by: UI-124.
 
+### U102 · 29 Dec 2026, about 06:05
+
+> With all these code changes and fixes I think it's good to take another look at code architecture to make sure that it's easy to work with. Can you also look up solutions for making it easier for AI to work on code bases? Helping find the code etc
+
+Carried by: docs/BACKLOG.md and docs/research/CODE_FOR_AI.md (looked at first; rows follow if the owner says yes).
+
 ## Rows from team/next-fixes, 25 Dec (numbers to be given)
 
 **DOC-289 · The crash note says what was lost** — *Met* · deduced
@@ -12608,6 +12614,13 @@ Carried by: UI-124.
 - PC, card with nine photos, the first whole drawing of a zoom after 5 s of rest and 0.4 s of moving, twelve each: 114 to 201 ms before; 17 to 29 in ten and 55 and 60 in two after. With 0.1 s of work now and then during 3 s of moving 12 to 23 ms in eight tries (with 0.03 s 15 to 88: too little).
 - Weak: a wheel turned or a finger put down without any movement before it finds the chip asleep. The very first time after a start its speed is not known yet. The work itself is of no use: once pictures can be drawn ahead in parts, those can take its place. It costs a laptop some battery while the pointer moves.
 - Test: `engine/__tests__/chipAwake.test.ts` (a make-believe chip that dozes off and wakes); `tests/perf/wake.mjs`, `tests/perf/zoomdraws.mjs --hand --rest 5000` with and without `--doze`.
+
+**NFR-198 - The first pan after a card is opened does not stop** - *Met on the ARM computer, as measured there* - user ("zooming, panning and dragging is lagging behind")
+
+- The first pan past the desk's margin held the screen up three times, 0.1 to 0.5 s each, later ones never. No script ran: the graphics process took in the first picture of the desk that reaches every scrap (4033x3058 px against 2625x1889 for the one painted at once). Waking the graphics chip before it changed nothing.
+- That picture is now made out of sight after 1.2 s of rest, once for a scene, and only where scraps lie beyond the one there is (`desk/ui/deskMove.ts` `reachesFurther`, `DeskLayer.tsx` `planAhead`). Measured by the session on the ARM computer: no stop over 50 ms in the first pan.
+- Weak: a pan within about a second of opening, or of a change on the desk, still finds it missing. Not measured on the RTX.
+- Test: `desk/__tests__/deskMove.test.ts`.
 
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
