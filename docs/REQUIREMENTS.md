@@ -12088,6 +12088,12 @@ Carried by: version 1.0.0 (tag v1.0.0), NFR-156, DOC-288.
 
 Carried by: UI-124.
 
+### U102 · 29 Dec 2026, about 06:05
+
+> With all these code changes and fixes I think it's good to take another look at code architecture to make sure that it's easy to work with. Can you also look up solutions for making it easier for AI to work on code bases? Helping find the code etc
+
+Carried by: docs/BACKLOG.md and docs/research/CODE_FOR_AI.md (looked at first; rows follow if the owner says yes).
+
 ## Rows from team/next-fixes, 25 Dec (numbers to be given)
 
 **DOC-289 · The crash note says what was lost** — *Met* · deduced

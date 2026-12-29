@@ -235,7 +235,7 @@ In order: what makes the finished card look more real, then faults, then ease of
 - Evening photos: the four evening lights now look much alike on a lying card. Is that right? (on the review page)
 - Should scraps on the desk be able to appear in saved pictures?
 - May the newer setuptools be downloaded?
-- The code research said: no big clean-up, a few small jobs. Start them? (docs/research/REFACTOR.md on `research/refactor`)
+- **The code easier to work with** (owner in chat, 29 Dec about 6:05): "With all these code changes and fixes I think it's good to take another look at code architecture to make sure that it's easy to work with. Can you also look up solutions for making it easier for AI to work on code bases? Helping find the code etc". Looked at the same morning, docs/research/CODE_FOR_AI.md: the code is in fair shape, finding things in it is not; six steps, best first, nothing built yet. Asked on the review page (`q-code-order`): start them in that order? This takes the place of the older question from the study of 22 Dec (REFACTOR.md on `research/refactor`).
 - Things only the owner can bring: a photo of a real child's drawing, of an old handmade card, of a printed newspaper picture (newspaper prints photos too dark); one pop-up card and one moving part built in paper; a test print of the folded card and of a small photo.
 
 ## Set aside (never moves to Open by itself)
