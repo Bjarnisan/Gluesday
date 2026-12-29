@@ -3,9 +3,11 @@
  * times as long (16 ms and 130, the same drawing: tests/perf/wake.mjs). That was the first step of nearly every zoom and drag. So while
  * the hand comes to the card after a pause the chip is fed small pieces of work for about 0.2 s, which wakes it every time; and as long as
  * the hand goes on moving a little now and then, which keeps it so. Always two pieces, one behind the other: with a gap after each it
- * never woke. None while something is held, drawn or compiled; none while the hand rests.
+ * never woke. None while something is held, drawn or compiled; none while the hand rests. None on the battery: there it is work for
+ * nothing that moves, and the first picture of a zoom or drag is slower instead (util/battery.ts).
  */
 import type { GLKit, Program, RenderTarget } from '../render/glkit';
+import { battery } from '../util/battery';
 
 /** So long after work it is still awake (measured: 1.5 s an RTX 3080; an Adreno X2 a little slower after 0.3 s, 1.6 times after 1 s), ms. */
 export const AWAKE_MS = 500;
@@ -61,13 +63,13 @@ export class ChipAwake {
   pieces = 0;
 
   /** `free`: nothing is held, drawn or compiled. */
-  constructor(private kit: GLKit, private free: () => boolean) {}
+  constructor(private kit: GLKit, private free: () => boolean, private onBattery: () => boolean = () => battery().on()) {}
 
   /** The hand moves, with nothing held. `workedAt`: when the chip last had real work. */
   moved(workedAt: number): void {
     const now = performance.now();
     const idle = now - Math.max(workedAt, this.lastFed);
-    if (this.timer || idle < AWAKE_MS || !this.free()) return;
+    if (this.timer || idle < AWAKE_MS || !this.free() || this.onBattery()) return;
     if (!this.program) {
       if (!this.asked) {
         this.asked = true;
