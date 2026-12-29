@@ -3,7 +3,7 @@
  * pixel, colour, normals); here that relief gets a closed mesh of its own, standing on what lies under it, and keeps its pictures as a
  * skin. What is too thin to have a body (loose fibres, glue that squeezed out) is a second, see-through mesh: the 'fuzz'.
  */
-import { sdfFromCoverage } from '../../geometry/edt';
+import { sdfFromCoverageSteps } from '../../geometry/edt';
 import { marchingSquares } from '../../geometry/contour';
 import type { Ring } from '../../geometry/polygon';
 import type { Sprite } from '../../craftbox/sprites';
@@ -128,7 +128,7 @@ function* bodyPlan(s: Sprite, body: Float32Array, iso: number, pxMm: number, spa
   const clean = cleanRings(rings, 0.02, 0.15);
   if (!clean.length) return null;
   yield;
-  const sdf = sdfFromCoverage(cov, w, h);
+  const sdf = yield* sdfFromCoverageSteps(cov, w, h);
   yield;
   const dist = (x: number, y: number) => {
     const fx = Math.min(w - 1.001, Math.max(0, x - 0.5)), fy = Math.min(h - 1.001, Math.max(0, y - 0.5));
