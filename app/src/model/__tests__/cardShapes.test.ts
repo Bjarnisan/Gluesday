@@ -1,10 +1,10 @@
 /** Shapes of the card and pieces over its edge in the model and in the file (CUT-190, CUT-192, CUT-193). */
 import { describe, expect, it } from 'vitest';
 import { docForWrite, normalizeProject, packProject, unpackProject } from '../../project/zip';
-import { asCut, asRectangle, beyondCard, CARD_SHAPE_KINDS, CARD_SHAPE_VERSION, hasShapeOrOver, normalizeShape, ownShape, shapeBox, sticksOut, type CardShapeKind } from '../cardShapes';
+import { asCut, asRectangle, beyondCard, CARD_SHAPE_KINDS, CARD_SHAPE_VERSION, hasShapeOrOver, normalizeShape, ownShape, shapeBox, sticksOut, type CardShapeKind, reachesEdge, wholeInHand } from '../cardShapes';
 import { createCraftLayer } from '../../craftbox/model';
 import { createGlitterLayer } from '../../glitter/model';
-import { createGlueLayer, createImageLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../factory';
+import { createGlueLayer, createImageLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer, startStickingOut } from '../factory';
 import type { Layer, Project, ShapeKind, Vec2 } from '../types';
 
 const at = (x: number, y: number, more: Partial<Project> = {}): Project => {
@@ -141,5 +141,33 @@ describe('pieces over the edge', () => {
       expect(asRectangle(q).background.shape).toBeUndefined();
       expect(asCut(q).background.shape).toEqual(shaped('heart'));
     }
+  });
+});
+
+describe('a piece in the hand, and a new card', () => {
+  const card = () => {
+    const p = createProject({ styleId: 'cutglue' });
+    p.layers = [createShapeLayer(p, 'star'), createGlueLayer(p)];
+    return p;
+  };
+  it('is whole while held, on a card that trims too; the card itself when nothing differs', () => {
+    const p = card(), [star, glue] = p.layers.map((l) => l.id);
+    expect(wholeInHand(p, new Set())).toBe(p);
+    expect(wholeInHand(p, new Set([glue]))).toBe(p);
+    const held = wholeInHand(p, new Set([star, glue]));
+    expect(held.layers.map((l) => l.overEdge)).toEqual(['out', undefined]);
+    expect(p.layers[0].overEdge).toBeUndefined();
+    // (the same piece gives the same one again: the views keep what they made for it)
+    expect(wholeInHand(p, new Set([star])).layers[0]).toBe(held.layers[0]);
+  });
+  it('knows whether a piece comes to the edge', () => {
+    const p = card(), l = p.layers[0];
+    expect(reachesEdge(p, l)).toBe(false);
+    expect(reachesEdge(p, { ...l, transform: { ...l.transform, x: p.canvas.widthPx } })).toBe(true);
+    expect(reachesEdge({ ...p, background: { ...p.background, shape: shaped('heart') } }, l)).toBe(true);
+  });
+  it('a new card lets its pieces stick out; a saved card without the field trims', async () => {
+    expect(createProject({}).background.overEdge).toBeUndefined();
+    expect(startStickingOut(createProject({})).background.overEdge).toBe('out');
   });
 });

@@ -87,9 +87,13 @@ describe('what is said where it does not show yet', () => {
     const opens = () => ({ ...st().project, opening: { fold: 'side', open: 'front', parked: {} } as never });
     expect(notShown(opens())).toBeNull();
     setOverEdge('out');
+    // (a new card lets pieces stick out: nothing is said while none does)
+    expect(notShown(opens())).toBeNull();
+    expect(notExported(st().project, 'film')).toBeNull();
+    st().updateProject((d) => void (d.layers[0].transform.x = d.canvas.widthPx), { label: 'Move' });
     expect(notShown(st().project)).toBeNull();
-    expect(notShown(opens())).toContain('cut off at its edge');
-    expect(notExported(st().project, 'folded')).toContain('cut off at its edge');
-    expect(notExported(st().project, 'film')).toContain('cut off at the card’s edge');
+    expect(notShown(opens())).toContain('trimmed at its edge');
+    expect(notExported(st().project, 'folded')).toContain('trimmed at its edge');
+    expect(notExported(st().project, 'film')).toContain('trimmed at the card’s edge');
   });
 });

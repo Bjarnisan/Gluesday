@@ -248,6 +248,32 @@ type Card = { background: Pick<Background, 'overEdge'> };
 /** Does this piece reach over the card's edge, when it lies there? Its own choice, else the card's. */
 export const sticksOut = (p: Card, l: Pick<Layer, 'kind' | 'overEdge'>): boolean => canStickOut(l) && (l.overEdge ?? p.background?.overEdge ?? 'cut') === 'out';
 
+/**
+ * The card while a hand holds pieces: those are whole wherever they are, also on a card (or for a piece) that trims at the edge,
+ * and are trimmed when it lets go. The card itself when nothing differs.
+ */
+export function wholeInHand<P extends Pick<Project, 'background' | 'layers'>>(p: P, held: ReadonlySet<string>): P {
+  let some = false;
+  const layers = p.layers.map((l) => {
+    if (!held.has(l.id) || !canStickOut(l) || sticksOut(p, l)) return l;
+    some = true;
+    let r = lifted.get(l);
+    if (!r) lifted.set(l, (r = { ...l, overEdge: 'out' }));
+    return r;
+  });
+  return some ? { ...p, layers } : p;
+}
+const lifted = new WeakMap<Layer, Layer>();
+
+/** May this piece reach over the card's edge where it lies? Says yes a little early (an edge that is torn or has a shape lies further in). */
+export function reachesEdge(p: Pick<Project, 'canvas' | 'background'>, l: Layer): boolean {
+  if (p.background.shape) return true;
+  const { widthPx: W, heightPx: H, dpi } = p.canvas, mm = dpi / 25.4, m = (p.background.edge === 'clean' ? 2 : 8) * mm;
+  const [w, h] = halfSize(l, mm), c = Math.abs(Math.cos(l.transform.rotation)), s = Math.abs(Math.sin(l.transform.rotation));
+  const hx = w * c + h * s + m, hy = w * s + h * c + m, { x, y } = l.transform;
+  return x - hx < 0 || y - hy < 0 || x + hx > W || y + hy > H;
+}
+
 /** Half the size of a piece's box before it is turned, card px: near enough to know how much room the picture needs around the card. */
 function halfSize(l: Layer, pxPerMm: number): Vec2 {
   const sy = Math.abs(l.transform.scale), sx = sy * (l.transform.aspect ?? 1);

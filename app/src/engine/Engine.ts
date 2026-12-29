@@ -28,7 +28,7 @@ import { underChar } from '../burn/layered';
 import { fireOf, hasHoles } from '../model/burn';
 import { GLKit, type Hand, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type Mat3 } from '../render/glkit';
 import { Renderer, type RenderResult, type ViewState } from '../render/Renderer';
-import { asCut, asRectangle } from '../model/cardShapes';
+import { asCut, asRectangle, wholeInHand } from '../model/cardShapes';
 import { withFire, withHoles } from '../holes/drawn';
 import { exportSize, layoutOf } from '../render/capture/caps';
 import { forFile } from '../render/edgeWarp';
@@ -223,6 +223,8 @@ export class Engine {
   private bgImage: { id: string; bmp: ImageBitmap } | null = null;
   private lastResult: RenderResult | null = null;
   private interacting = false;
+  /** The pieces a hand holds: whole while it does, on a card that trims too. */
+  private inHand: ReadonlySet<string> = new Set();
   /**
    * [W2] The view frame's frame policy (docs/ZOOM_TEXTURES.md 3.2): the zoom of the previous frame (a different zoom
    * now = the zoom glides: a 1/8-octave draft region), the fence placed after the last frame and the smoothed share of
@@ -937,7 +939,9 @@ export class Engine {
     }));
   }
 
-  setInteracting(on: boolean): void {
+  setInteracting(on: boolean, holds?: readonly string[]): void {
+    if (!on) this.inHand = new Set();
+    else if (holds) this.inHand = new Set(holds);
     // (hot glue was held as it was while the hand held something: drawn anew, or nothing would tell the renderer to)
     if (this.interacting && !on && this.project?.layers.some((l) => l.kind === 'glue' && l.glue === 'hot-glue')) hotLetGo();
     this.interacting = on;
@@ -1163,6 +1167,7 @@ export class Engine {
    */
   renderInput(project: Project, behindView = false, byLamp = false, onScreen = false): RenderInput {
     project = charredUnder(this.asDrawn(project));
+    if (onScreen && this.shapes && this.inHand.size) project = wholeInHand(project, this.inHand);
     const style = getStyle(project.styleId);
     const layers: RenderLayer[] = [];
     const placed: { fp: Footprint[]; box: Box; top: number }[] = [];

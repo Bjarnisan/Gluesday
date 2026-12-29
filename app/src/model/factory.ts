@@ -93,6 +93,15 @@ export function startLoose(project: Project): Project {
   return project;
 }
 
+/**
+ * A new card's pieces stick out over its edge, as glued paper does (the person can have them trimmed). Not for a card that one
+ * photo fills: it and what is cut out of it would hang over. A saved card without the field trims, as it always has.
+ */
+export function startStickingOut<P extends Pick<Project, 'background'>>(project: P): P {
+  project.background = { ...project.background, overEdge: 'out' };
+  return project;
+}
+
 /** Dyed-through papers nobody would run through a printer for a full-bleed picture. */
 const UNPRINTABLE_CARD = new Set(['construction', 'tissue', 'crepe', 'wrapping', 'glitter', 'foil']);
 

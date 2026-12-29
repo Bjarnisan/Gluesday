@@ -9,7 +9,7 @@ import { dropLayers } from '../post/drop';
 import { create } from 'zustand';
 import { produce, type Draft } from 'immer';
 import type { ID, Layer, Project } from '../model/types';
-import { createProject, startLoose } from '../model/factory';
+import { createProject, startLoose, startStickingOut } from '../model/factory';
 import { canBeBehind } from '../model/candle';
 import { getNewCardMode, tugs } from './mode';
 import { healAfterProduce, normalizeProjectGroups } from '../model/groupsHeal';
@@ -281,7 +281,7 @@ export function initialRenderOn(
 }
 export const useStore = create<AppState>((set, get) => ({
   // (the first blank card starts in the same editing mode as a new one from the New card window)
-  project: { ...startLoose(createProject()), editMode: getNewCardMode() },
+  project: { ...startStickingOut(startLoose(createProject())), editMode: getNewCardMode() },
   savedName: null,
   dirty: false,
   selection: [],
