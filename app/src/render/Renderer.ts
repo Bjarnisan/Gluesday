@@ -160,6 +160,9 @@ export const RENDER_PROGRAMS: readonly [string, string, string][] = [
 const PROG: Record<string, [string, string, string]> = Object.fromEntries(RENDER_PROGRAMS.map((p) => [p[0], p]));
 /** The full piece program (every print mode, back-side print, glitter sparkle, transmitting sheets): not warmed, see pieceFor. */
 const PIECE_FULL: [string, string, string] = ['render-piece-full', PIECE_VS, PIECE_FS];
+/** What draws over the card's edge has nothing to give back there (Renderer.holdCorner). */
+const NO_RIM = (): (() => void) => () => {};
+
 /** False with ?legacytorn=1 (the identity proof draws everything with its one full legacy program). */
 const LEAN_PIECE = !legacyTornRequested();
 /** The full piece program is compiled in the background this long after the warm-up (the first frame is on screen by then). */
@@ -480,7 +483,7 @@ export class Renderer {
   /** Enables a scissor to the card rect for glue passes when the table is shown (set per frame). */
   protected cardScissor: () => void = () => {};
   /** Before something is drawn that must stay on the card: keeps the table beside a corner that stands up. Call what it gives afterwards. */
-  private holdCorner: (box: Box4 | null, gone?: WebGLTexture | null, air?: boolean, own?: OwnLineTex | null) => () => void = () => () => {};
+  private holdCorner: (box: Box4 | null, gone?: WebGLTexture | null, air?: boolean, own?: OwnLineTex | null) => () => void = NO_RIM;
   /** Tape lines across a torn edge as textures, newest last (a few: they are small). */
   private ownLines: { edge: OwnEdge; tex: OwnLineTex }[] = [];
   private cornerKeep: CornerKeep | null = null;
@@ -1205,7 +1208,8 @@ export class Renderer {
       }
       if (aside) for (const b of round) this.putIn(aside, f, inPart(b), b, false);
     }
-    f.loose ||= now.layers.some((rl, i) => {
+    // (each layer at a torn edge gives the whole rim back, which can move a last bit all along it: a part does that for fewer layers)
+    f.loose ||= this.holdCorner !== NO_RIM || now.layers.some((rl, i) => {
       const b = now.boxes[i], q: Box = [(b[0] - reg.cx0) * kx, (b[1] - reg.cy0) * ky, (b[2] - reg.cx0) * kx, (b[3] - reg.cy0) * ky];
       return ['tape', 'glue', 'glitter'].includes(rl.layer.kind) && todo.some((t) => t.puts.some((put) => meets(q, put)));
     });
@@ -1221,7 +1225,7 @@ export class Renderer {
   }
   private matKept: MatKept | null = null;
 
-  /** Is there a picture that was mended near tape or glue? Then it is drawn whole once the hand rests (Engine.scheduleSettle). */
+  /** Is there a picture that was mended near tape or glue, or on a card with a torn edge? Then it is drawn whole once the hand rests (Engine.scheduleSettle). */
   loose(): boolean {
     return !Renderer.debugFlags.noRest && (this.glowLoose || [...this.frames, ...(this.viewFrame ? [this.viewFrame] : [])].some((f) => f.loose));
   }
@@ -2382,7 +2386,7 @@ export class Renderer {
     this.fireTears?.rest();
     this.fireTears = null;
     this.tear = null;
-    this.holdCorner = () => () => {};
+    this.holdCorner = NO_RIM;
     for (const q of this.ownLines) gl.deleteTexture(q.tex.tex);
     this.ownLines = [];
     this.sheetPass = null;
@@ -3022,7 +3026,7 @@ export class Renderer {
         const keep = (this.cornerKeep ??= new CornerKeep(kit, this.floatTargets));
         this.holdCorner = (box, _gone, _air, own) =>
           (own && keep.keep({ own, acc: f.acc, x0: reg.cx0, y0: reg.cy0, scale, view, noise: this.noise, corner: null, tear: null, dummy, size: [W, H], pxPerMm, tool: this.clip[3] }, box)) || (() => {});
-      } else this.holdCorner = () => () => {};
+      } else this.holdCorner = NO_RIM;
       // peel marks on the card (render/peelDraw.ts)
       const marked = project.peels?.length || project.spill || project.burn ? this.holdCorner(null, this.tear || this.corner ? this.seenThrough(input) : null) : null;
       this.peelTex = drawPeels(kit, project.peels, this.peelTex, {
