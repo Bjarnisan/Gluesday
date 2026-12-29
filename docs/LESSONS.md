@@ -75,6 +75,7 @@ milky instead: one body, but frosted plastic. The paper's edge is seen *through*
 - "Can you try to find more references? You can try YouTube" (burnt holes, 25 Dec).
 - "Try to find more samples of hot glue on paper as well since materials matter" and "Look for videos on YouTube and extract frames" (23 Dec).
 - "Can you also work on thread realism? You can look at knitting videos" (25 Dec).
+- "Yes, find more references. And look for YouTube videos of card making" (29 Dec, when two findings rested on one real photo each). One photo is a hint, not a target: look for ten before a colour or a grain is changed.
 
 Two of the three newest "no" answers have the same history. For the holes our own notes say that no close-up of an awl hole had been found and that the
 numbers were estimates. For the gold, our notes name no real piece of kintsugi at all. Both were built and shown anyway.

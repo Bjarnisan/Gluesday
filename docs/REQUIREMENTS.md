@@ -12132,6 +12132,12 @@ Yes. Goal since then: a picture of a drag under 16 ms on the graphics chip of th
 
 Replaces the goal under U107: in a drag the number of layers does not count at all.
 
+### U109 · 29 Dec 2026, about 18:20
+
+> Yes, find more references. And look for YouTube videos of card making
+
+Said after the six real cards were copied a third time. More photos and videos to measure by; the measured numbers go into the rows they belong to.
+
 ## Rows from team/next-fixes, 25 Dec (numbers to be given)
 
 **DOC-289 · The crash note says what was lost** — *Met* · deduced
