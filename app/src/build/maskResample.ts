@@ -1,7 +1,9 @@
 /**
  * Image-layer masks: the (AI) mask asset resampled to the piece's build size. Runs on the main
  * thread (fallback path) or in a piece worker (the source then carries a DeferredMask and the
- * worker resamples it): identical Canvas2D code on both sides, so the masks are bit-identical.
+ * worker resamples it): identical Canvas2D code on both sides, so the masks are bit-identical. The mask's canvas is kept in memory, not
+ * on the graphics chip: there every piece cut from it read the whole canvas back (100 to 160 ms for a 4000 x 3000 photo, with every
+ * picture of the page waiting behind it). The resampled masks are the same bit for bit either way: tests/ui/maskread.mjs.
  */
 import type { Raster } from './types';
 
@@ -26,7 +28,7 @@ export function maskCanvas(m: MaskBytes): OffscreenCanvas {
   let c = maskCanvasCache.get(m);
   if (c) return c;
   c = new OffscreenCanvas(m.width, m.height);
-  const g = c.getContext('2d')!;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
   const img = g.createImageData(m.width, m.height);
   for (let i = 0, j = 0; i < m.data.length; i++, j += 4) {
     img.data[j] = img.data[j + 1] = img.data[j + 2] = 255;
