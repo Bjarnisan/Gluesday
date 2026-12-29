@@ -59,6 +59,30 @@ try {
   await rest(6000);
   // a piece low in the stack, in the middle or on top, at a place where it is the top-most layer
   if (process.argv.includes('--no-handles')) await page.addStyleTag({ content: '.vp-handles, .vp-sel, .vp-group-tag, .vp-guides, .vp-hud, .vp-cost { display: none !important; }' });
+  // (--bump: a piece raised on foam pads, half under an opaque piece above it, dragged out from under it: the bump it makes there)
+  let index = INDEX, DX = 2, DY = 1.2;
+  if (process.argv.includes('--bump')) {
+    const b = await page.evaluate(() => {
+      const st = window.__store.getState(), p = st.project, ls = p.layers, r0 = window.__engine.renderer, see = r0.constructor.seeThroughOf;
+      const RL = window.__engine.renderInput(p, false, false, true).layers, HB = r0.heldNow({ ...window.__engine.renderInput(p, false, false, true) }, r0.viewRegion ?? { scale: 1 }).boxes;
+      const ix = new Map(RL.map((rl, j) => [rl.layer.id, j])), solid = (l) => (l.kind === 'image' || l.kind === 'shape') && ix.has(l.id);
+      let best = null;
+      ls.forEach((lo, i) => ls.forEach((up, j) => {
+        if (j <= i || !solid(lo) || !solid(up) || see(RL[ix.get(up.id)], true)) return;
+        const a = HB[ix.get(lo.id)], c = HB[ix.get(up.id)], w = Math.min(a[2], c[2]) - Math.max(a[0], c[0]), h = Math.min(a[3], c[3]) - Math.max(a[1], c[1]);
+        const part = w > 0 && h > 0 ? (w * h) / ((a[2] - a[0]) * (a[3] - a[1])) : 0, score = Math.abs(part - 0.4);
+        if (part > 0.15 && part < 0.7 && (!best || score < best.score)) best = { i, j, score, a, c };
+      }));
+      if (!best) throw new Error('no piece half under an opaque one');
+      st.updateLayer(ls[best.i].id, (d) => { d.elevationMm = 3; d.look.glueType = 'foam-pads'; });
+      const d = [(best.a[0] + best.a[2] - best.c[0] - best.c[2]) / 2, (best.a[1] + best.a[3] - best.c[1] - best.c[3]) / 2], n = Math.hypot(...d) || 1;
+      return { i: best.i, j: best.j, dx: d[0] / n, dy: d[1] / n };
+    });
+    index = String(b.i);
+    [DX, DY] = [2.33 * b.dx, 2.33 * b.dy];
+    console.log('bump', JSON.stringify(b));
+    await rest(4000);
+  }
   const pt = await page.evaluate(({ piece, zoom, want, index }) => {
     const st = window.__store.getState(), p = st.project, ls = p.layers, W = p.canvas.widthPx, H = p.canvas.heightPx, at = new Map();
     for (let y = 0.03; y < 1; y += 0.02) for (let x = 0.03; x < 1; x += 0.02) { const id = window.__engine.hitTest(x * W, y * H); if (id) at.set(id, [...(at.get(id) ?? []), [x * W, y * H]]); }
@@ -87,7 +111,7 @@ try {
     st.setUi({ zoom, panX: r.width / 2 - c[0] * zoom, panY: r.height / 2 - c[1] * zoom, tool: 'select' });
     const u = window.__store.getState().ui;
     return { i: m.i, kind: m.kind, x: r.x + u.panX + c[0] * u.zoom, y: r.y + u.panY + c[1] * u.zoom };
-  }, { piece: PIECE, zoom: ZOOM, want: WANT, index: INDEX });
+  }, { piece: PIECE, zoom: ZOOM, want: WANT, index });
   await page.mouse.move(pt.x + 200, pt.y + 40);
   await rest(1500);
   // (--grab: a quick grab and pull, the way people drag: pressed on the piece and moved at once, not picked first; every picture of the
@@ -95,7 +119,7 @@ try {
   if (process.argv.includes('--grab')) {
     await page.mouse.move(pt.x, pt.y);
     await rest(1000);
-    await page.evaluate(() => {
+    await page.evaluate((split) => {
       const r = window.__engine.renderer, gl = r.kit.gl, T = (window.__G = []), was = r.renderView;
       r.renderView = function (...a) {
         const h = this.heldAbove, moved = h?.moved ?? 0, t0 = performance.now(), out = was.apply(this, a), t1 = performance.now();
@@ -107,20 +131,92 @@ try {
         poll();
         return out;
       };
-    });
-    const down = await page.evaluate(() => performance.now());
-    await page.mouse.down();
-    for (let s = 1; s <= 60; s++) {
-      await page.mouse.move(pt.x + 3 * s, pt.y + 2 * s);
-      await sleep(16);
+      // (--chip-split: the chip's time of each part of the pictures made at the press, the chip waited for around each; slows them down)
+      if (split) {
+        // (a fence after each part; the chip passes them in order, the time each is passed tells what the part took there)
+        const F = [], mark = (k) => F.push([k, gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)]);
+        const after = (k, fn) => function (...a) { const out = fn.apply(this, a); if (this.heldAbove?.making || k === 'target') mark(k); return out; };
+        r.drawScene = after('scene', r.drawScene);
+        if (split.deep) {
+          const making = () => r.heldAbove?.making;
+          const deep = (o, k, label) => { const fn = o[k]; o[k] = function (...a) { const out = fn.apply(this, a); if (making()) mark(label); return out; }; };
+          for (const k of ['drawCard', 'drawPiece', 'copyHeight', 'restoreUnder', 'keepUnder', 'putIn']) deep(r, k, k);
+          for (const k of Object.getOwnPropertyNames(Object.getPrototypeOf(r.glue))) if (k !== 'constructor' && typeof r.glue[k] === 'function') deep(r.glue, k, 'glue.' + k);
+        }
+        r.kit.target = after('target', r.kit.target);
+        const all0 = r.heldAllNow;
+        r.heldAllNow = function () {
+          F.length = 0; mark('start');
+          // (--touch: the new pictures written once, all of them, before they are drawn into: what their first use costs the chip)
+          const ha = this.heldAbove;
+          if (split.touch && ha && !ha.__touch) {
+            const ns = ha.nextStrip;
+            ha.__touch = true;
+            ha.nextStrip = function (...a) { const out = ns.apply(this, a); const as = r.asideFor(r.viewFrame.w, r.viewFrame.h); for (const t of [this.c, this.mc, this.below, this.p0, this.p1, as.acc, as.out]) if (t) { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo); gl.disable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); } gl.bindFramebuffer(gl.FRAMEBUFFER, null); mark('touch'); return out; };
+          }
+          let out = all0.apply(this);
+          // (--twice: made once more right away, into the same pictures: what the second costs is without anything new to set up)
+          if (split.twice && this.heldAbove) { mark('again'); this.heldAbove.rows = 0; out = all0.apply(this); }
+          gl.flush();
+          const t = performance.now(), S = (window.__S = F.map(([k]) => [k, null]));
+          const poll = () => { let left = 0; F.forEach(([, f], n) => { if (S[n][1] == null) { if (gl.getSyncParameter(f, gl.SYNC_STATUS) === gl.SIGNALED) S[n][1] = +(performance.now() - t).toFixed(1); else left++; } }); if (left) setTimeout(poll, 0); };
+          poll();
+          return out;
+        };
+      }
+      // (the pictures made at the press, as one more entry: how long they hold the page and the chip)
+      const all = r.heldAllNow;
+      if (all) r.heldAllNow = function () {
+        const t0 = performance.now(), out = all.apply(this), t1 = performance.now(), e = { t0, t1, page: t1 - t0, chip: null };
+        window.__P = e;
+        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        const poll = () => (gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.SIGNALED ? ((e.chip = performance.now() - t1), gl.deleteSync(sync)) : setTimeout(poll, 1));
+        poll();
+        return out;
+      };
+    }, process.argv.includes('--chip-split') && { twice: process.argv.includes('--twice'), touch: process.argv.includes('--touch'), deep: process.argv.includes('--deep') });
+    // (--rounds n: grabbed n times in the same page, there and back: what the first grab of a page costs once, and every one after)
+    const rounds = +flag('rounds', '1');
+    for (let round = 0; round < rounds; round++) {
+      const way = round % 2 ? -1 : 1, at = round % 2 ? { x: pt.x + 180, y: pt.y + 120 } : pt;
+      await page.mouse.move(at.x, at.y);
+      await rest(1000);
+      await page.evaluate(() => { window.__G.length = 0; window.__P = null; if (window.__engine.renderer.heldAllMs) window.__engine.renderer.heldAllMs.length = 0; });
+      // (the page's own frames from just before the press: --click, a press let go at once, shows what a press costs that is no drag)
+      const click = process.argv.includes('--click');
+      await page.evaluate(() => { const R = (window.__R = []), end = performance.now() + 600, f = (t) => (R.push(t), t < end && requestAnimationFrame(f)); requestAnimationFrame(f); });
+      // (GPU memory in MB: what the renderer counts, the held pictures, and the place a part is put aside while drawn)
+      const mem = () => page.evaluate(() => {
+        const r = window.__engine.renderer, f = r.viewFrame, h = r.heldAbove, px = f ? f.w * f.h : 0, pb = h?.pieceBox, MB = 1 << 20;
+        const held = h ? ([h.c, h.mc, h.below].filter(Boolean).length * px * 8 + (h.p0 && pb ? 2 * (pb[2] - pb[0]) * (pb[3] - pb[1]) * 8 : 0)) / MB : 0;
+        const aside = r.aside ? (r.aside.w * r.aside.h * (r.floatTargets ? 20 : 12)) / MB : 0;
+        return { counted: Math.round(r.gpuAccounting().steadyBytes / MB), held: Math.round(held), aside: Math.round(aside) };
+      });
+      const memRest = await mem();
+      const down = await page.evaluate(() => performance.now());
+      await page.mouse.down();
+      if (click) await page.mouse.up();
+      for (let s = 1; s <= (click ? 0 : 60); s++) {
+        await page.mouse.move(at.x + way * 3 * s, at.y + way * 2 * s);
+        await sleep(16);
+      }
+      await sleep(300);
+      const memHeld = await mem();
+      const G = await page.evaluate((d) => window.__G.filter((e) => e.t0 >= d && e.t0 < d + 500), down);
+      await page.mouse.up();
+      const med = (xs) => { const v = xs.filter((x) => x != null).sort((p, q) => p - q); return v.length ? +v[v.length >> 1].toFixed(1) : null; };
+      const max = (xs) => { const v = xs.filter((x) => x != null); return v.length ? +Math.max(...v).toFixed(1) : null; };
+      const gaps = G.slice(1).map((e, i) => e.t1 - G[i].t1), first = G[0] ? +(G[0].t1 - down).toFixed(1) : null;
+      const P = await page.evaluate((d) => window.__P && { at: +(window.__P.t0 - d).toFixed(1), page: +window.__P.page.toFixed(1), chip: window.__P.chip && +window.__P.chip.toFixed(1) }, down);
+      if (process.argv.includes('--chip-split')) console.log('split', JSON.stringify(await page.evaluate(() => { const S = window.__S, o = {}; S.forEach(([k, t], n) => { const d = n ? t - S[n - 1][1] : 0; (o[k] ??= [0, 0]); o[k][0] = +(o[k][0] + d).toFixed(1); o[k][1]++; }); return o; })));
+      const held = await page.evaluate(() => ({ allMs: window.__engine.renderer.heldAllMs?.map((x) => +x.toFixed(1)), waits: window.__engine.renderer.heldWaits }));
+      const R = await page.evaluate((d) => window.__R.filter((t) => t >= d - 20 && t < d + 500), down), frames = R.slice(1).map((t, i) => t - R[i]);
+      console.log(`grab${rounds > 1 ? round : ''}`, JSON.stringify({ memRest, memHeld, frameMax: max(frames), frameMed: med(frames), press: P, seq: G.slice(0, 6).map((e) => [+(e.t1 - down).toFixed(0), +e.page.toFixed(0), e.chip && +e.chip.toFixed(0)]), ...held, pictures: G.length, moved: G.filter((e) => e.how === 'moved').length, firstMs: first, pageMed: med(G.map((e) => e.page)), pageMax: max(G.map((e) => e.page)), chipMed: med(G.map((e) => e.chip)), chipMax: max(G.map((e) => e.chip)), gapMed: med(gaps), gapMax: max(gaps) }));
+      // (--deselect: nothing stays picked between rounds, so no picture is made while the hand rests: each press makes them all)
+      if (process.argv.includes('--deselect')) await page.evaluate(() => window.__store.getState().select([]));
+      await sleep(1500);
     }
-    await sleep(300);
-    const G = await page.evaluate((d) => window.__G.filter((e) => e.t0 >= d && e.t0 < d + 500), down);
-    await page.mouse.up();
-    const med = (xs) => { const v = xs.filter((x) => x != null).sort((p, q) => p - q); return v.length ? +v[v.length >> 1].toFixed(1) : null; };
-    const max = (xs) => { const v = xs.filter((x) => x != null); return v.length ? +Math.max(...v).toFixed(1) : null; };
-    const gaps = G.slice(1).map((e, i) => e.t1 - G[i].t1), first = G[0] ? +(G[0].t1 - down).toFixed(1) : null;
-    console.log('grab', JSON.stringify({ pictures: G.length, moved: G.filter((e) => e.how === 'moved').length, firstMs: first, pageMed: med(G.map((e) => e.page)), pageMax: max(G.map((e) => e.page)), chipMed: med(G.map((e) => e.chip)), chipMax: max(G.map((e) => e.chip)), gapMed: med(gaps), gapMax: max(gaps) }));
     await browser.close();
     process.exit(0);
   }
@@ -236,11 +332,11 @@ try {
     await sleep(600);
     await page.screenshot({ path: join(OUT, `m${k}-exact.png`), clip: box });
     await page.evaluate(() => { window.__heldAbovePeek = false; });
-    moments.push({ k, moves: s, pointer: { x: pt.x + 2 * FAR * s - box.x, y: pt.y + 1.2 * FAR * s - box.y }, ...was });
+    moments.push({ k, moves: s, pointer: { x: pt.x + DX * FAR * s - box.x, y: pt.y + DY * FAR * s - box.y }, ...was });
   };
   let first = false;
   for (let s = 1; s <= 60; s++) {
-    await page.mouse.move(pt.x + 2 * FAR * s, pt.y + 1.2 * FAR * s);
+    await page.mouse.move(pt.x + DX * FAR * s, pt.y + DY * FAR * s);
     await sleep(16);
     if (!METRICS && !first && ((await state())?.laid ?? 0) > 0) (first = true), await both(1, s);
     if (s === 40) await both(2, s);
@@ -316,7 +412,7 @@ try {
     timing.parts = parts;
   }
   console.log(JSON.stringify(timing));
-  writeFileSync(join(OUT, 'moments.json'), JSON.stringify({ card: CARD.split(/[\\/]/).pop(), zoom: ZOOM, piece: { ...pt, kind: pt.kind }, end: { x: pt.x + 2 * FAR * 60 - box.x, y: pt.y + 1.2 * FAR * 60 - box.y }, dpr: 1.5, moments, timing }, null, 1));
+  writeFileSync(join(OUT, 'moments.json'), JSON.stringify({ card: CARD.split(/[\\/]/).pop(), zoom: ZOOM, piece: { ...pt, kind: pt.kind }, end: { x: pt.x + DX * FAR * 60 - box.x, y: pt.y + DY * FAR * 60 - box.y }, dpr: 1.5, moments, timing }, null, 1));
   console.log(JSON.stringify(moments));
 } finally {
   await browser.close();

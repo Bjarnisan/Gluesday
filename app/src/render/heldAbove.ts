@@ -42,6 +42,17 @@ export function onHeldPicked(fn: () => void): () => void {
   pickListeners.add(fn);
   return () => void pickListeners.delete(fn);
 }
+/** The first move of a drag (Viewport, before the piece leaves its place): what is left of its pictures is made at once. */
+const pressListeners = new Set<() => void>();
+export function heldPressed(ids: readonly string[]): void {
+  if (!trialOn()) return;
+  pickedIds = ids;
+  for (const fn of pressListeners) fn();
+}
+export function onHeldPressed(fn: () => void): () => void {
+  pressListeners.add(fn);
+  return () => void pressListeners.delete(fn);
+}
 
 /** On with ?heldabove=1; a check script may set globalThis.__heldAboveOn to draw a moment both ways (tests/perf/heldabove.mjs). */
 export const trialOn = (): boolean =>

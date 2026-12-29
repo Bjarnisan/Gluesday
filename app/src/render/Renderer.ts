@@ -113,7 +113,7 @@ import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from '.
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
 import { TentShelf } from '../glue/tentShelf';
 import { besides, throughWindow } from './window';
-import { HeldAbove, onHeldPicked, picked, trialOn as heldTrialOn, type Raw } from './heldAbove';
+import { HeldAbove, onHeldPicked, onHeldPressed, picked, trialOn as heldTrialOn, type Raw } from './heldAbove';
 import { changedBoxes, drawnAnew, farLooks, grow, holds, join, layerBoxes, groundCarries, layerSlants, meets, moveOrder, patchRects, shifted, solidBoxes, unsteadyBoxes, type Box, type Held, type Setting, type Slant } from './influence';
 import { AT_REST_MAX_BYTES, cutBelow, keepsUnder, sameBelow, UNDER_LINGER_MS, UNDER_MAX_BYTES, UNDER_SMALL_BYTES, type Drawn, type Under } from './under';
 import { CORNER_KEEP_FS, CornerKeep, type Box4, type OwnLineTex } from './cornerKeep';
@@ -1414,15 +1414,20 @@ export class Renderer {
     const kx = r.w / (r.cx1 - r.cx0), ky = r.h / (r.cy1 - r.cy0);
     // (only the layers that reach into the strip: below it too, for the heights what lies above stands on)
     const near = f.held ? this.reachesInto(f.held.boxes, { ...r, cx0: r.cx0 + x0 / kx, cy0: r.cy0 + y0 / ky, cx1: r.cx0 + x1 / kx, cy1: r.cy0 + y1 / ky, w, h }) : null;
+    // (the scene under the piece is drawn once: kept where the piece begins, the second picture is drawn on from there)
+    const lo = ha.making!.lo >= 0 ? ha.making!.lo : ha.making!.from, under: PartKept = { w, h, used: 0, at: 'held' };
     this.putIn(f, aside, box, here, false);
     try {
       for (const onto of [0, 1] as const) {
         ha.making!.onto = onto;
         this.reaches = near;
-        throughWindow(this.kit.gl, box, f.w, f.h, () => this.drawScene(input, { ...r, part: true, cut: box }, f));
+        this.heldPlan = onto === 0 ? { from: -1, keepAt: lo } : under.under?.at === lo ? { from: lo, keepAt: -1 } : null;
+        throughWindow(this.kit.gl, box, f.w, f.h, () => this.drawScene(input, { ...r, part: true, cut: box }, f, under));
         this.blit(f.acc.fbo, ha.into(onto).fbo, kept, kept);
       }
     } finally {
+      this.heldPlan = null;
+      this.dropUnder(under);
       this.reaches = null;
       this.putIn(aside, f, here, box, false);
       this.copyHeight(f, box);
@@ -1430,9 +1435,29 @@ export class Renderer {
     }
   }
   private heldApron: { scale: number; px: number } | null = null;
+  /** Where a picture of what lies above starts and keeps the scene (heldStrip): null, all of it. */
+  private heldPlan: { from: number; keepAt: number } | null = null;
   private heldInput: RenderInput | null = null;
   private heldTimer: { stop(): void } | null = null;
   private heldOff = onHeldPicked(() => this.heldSoon());
+  private heldPressOff = onHeldPressed(() => this.heldAllNow());
+  /** Page ms of the pictures made at a press, all at once (tests/perf/heldabove.mjs). */
+  heldAllMs: number[] = [];
+  /**
+   * At the first move of a drag: what is still to be made of its pictures is made now, in one go over the whole frame (no apron, the chip's fixed
+   * part once), before the piece leaves its place (a quick grab and pull; a click makes nothing). Not when the last picture is not the exact one: then as before.
+   */
+  private heldAllNow(): void {
+    const f = this.viewFrame, r = this.viewRegion, input = this.heldInput, ha = this.heldAbove;
+    if (!heldTrialOn() || !f || !r || !input || !ha || this.kit.gl.isContextLost() || this.lastResult?.mode !== 'view') return;
+    if (this.kit.pendingCount || f.loose || !f.sceneKey) return void (this.heldWaits.press = (this.heldWaits.press ?? 0) + 1);
+    if (!ha.ahead(f, this.heldBase(input, r), input.layers, picked(), seeThrough, input) || ha.ready()) return;
+    const t0 = performance.now(), box = ha.nextStrip(f.w, f.h, () => this.pieceBoxOf(f, r, ha.runNow()), f.h);
+    if (!box) return;
+    this.heldStrip(input, r, f, ha, box);
+    this.heldAllMs.push(performance.now() - t0);
+    if (ha.ready()) this.heldReach = { scale: r.scale, px: this.looksRound(input, r.scale).capture };
+  }
   /** The chip's mark after the last strip: the next waits until it is through with it, so strips never pile up in the chip. */
   private heldFence: WebGLSync | null = null;
   /**
@@ -2729,6 +2754,7 @@ export class Renderer {
     const gl = this.kit.gl;
     this.heldOff();
     this.heldTimer?.stop();
+    this.heldPressOff();
     if (this.heldFence) this.kit.gl.deleteSync(this.heldFence);
     this.heldAbove?.dispose();
     this.heldAbove = null;
@@ -3485,7 +3511,7 @@ export class Renderer {
     // (render/heldAbove.ts: what lies above a held piece is made, or laid over)
     const ha = f === this.viewFrame ? this.heldAbove : null, making = ha?.making ?? null, laid = making ? null : (ha?.use ?? null);
     // (made: the whole scene there, for the heights what lies above stands on, its colour cleared where it begins)
-    const lacked = this.lackCount, plan = making ? { from: -1, keepAt: -1 } : this.planUnder(input, reg, keeper, f), [atX, atY] = reg.cut ?? [0, 0];
+    const lacked = this.lackCount, plan = making ? (this.heldPlan ?? { from: -1, keepAt: -1 }) : this.planUnder(input, reg, keeper, f), [atX, atY] = reg.cut ?? [0, 0];
     if (plan.from < 0) this.drawCard(input, reg, f, view, light, cam, cardThick, maxH);
     else this.sameCard(keeper);
     const shaped = this.tear?.tear.shaped ?? false;
