@@ -259,13 +259,14 @@ const SPRITE_PX = 1_200_000, SPRITES_PX = 36_000_000;
 export class DeskPaint2D implements DeskPainter {
   /** Where the pen draws: the canvas itself, or the sheet a sprite is made on. */
   private g: CanvasRenderingContext2D;
+  private readonly home: CanvasRenderingContext2D;
   private readonly sprites = new Map<ScrapShape['rings'], Sprite>();
   private spritePx = 0;
   private bench: OffscreenCanvas | null = null;
   constructor(private readonly canvas: HTMLCanvasElement, private readonly picture: PictureSource) {
     const g = canvas.getContext('2d');
     if (!g) throw new Error('no 2D canvas');
-    this.g = g;
+    this.g = this.home = g;
   }
 
   private drop(key: ScrapShape['rings'], sp: Sprite): void {
@@ -328,7 +329,13 @@ export class DeskPaint2D implements DeskPainter {
   }
 
   paint(scene: DeskScene, v: DeskView): void {
-    const { g, canvas } = this;
+    for (const _ of this.steps(scene, v, this.canvas));
+  }
+
+  /** The same picture, on this canvas or on one out of sight, scrap by scrap: each step tells about how many px it drew. */
+  *steps(scene: DeskScene, v: DeskView, canvas: HTMLCanvasElement | OffscreenCanvas): Generator<number, void, void> {
+    const g = canvas === this.canvas ? this.home : (canvas.getContext('2d') as unknown as CanvasRenderingContext2D | null);
+    if (!g) return;
     const W = Math.max(1, Math.round(v.width * v.dpr)), H = Math.max(1, Math.round(v.height * v.dpr));
     if (canvas.width !== W || canvas.height !== H) (canvas.width = W), (canvas.height = H);
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -349,15 +356,23 @@ export class DeskPaint2D implements DeskPainter {
     }
     for (const s of scene.scraps) {
       if (s.alpha !== undefined && s.alpha <= 0.004) continue;
-      g.globalAlpha = s.alpha ?? 1;
-      if (s.kind === 'film') this.film(s, k, ox, oy, v);
-      else if (s.kind === 'specks') this.specks(s, k, ox, oy, v);
-      else {
-        const p = prepare(s);
-        const x = ox + s.x * k, y = oy + s.y * k, r = (p.r + 12) * k;
-        if (x + r < 0 || y + r < 0 || x - r > W || y - r > H) continue;
-        if (!this.bySprite(s, p, k, x, y, v)) this.scrap(s, p, k, x, y, v);
+      let px = 40_000; // (a film or some specks: many small dots)
+      this.g = g;
+      try {
+        g.globalAlpha = s.alpha ?? 1;
+        if (s.kind === 'film') this.film(s, k, ox, oy, v);
+        else if (s.kind === 'specks') this.specks(s, k, ox, oy, v);
+        else {
+          const p = prepare(s);
+          const x = ox + s.x * k, y = oy + s.y * k, r = (p.r + 12) * k;
+          if (x + r < 0 || y + r < 0 || x - r > W || y - r > H) continue;
+          px = 4 * p.r * p.r * k * k;
+          if (!this.bySprite(s, p, k, x, y, v)) this.scrap(s, p, k, x, y, v);
+        }
+      } finally {
+        this.g = this.home;
       }
+      yield px;
     }
     g.restore();
     g.globalAlpha = 1;

@@ -14,6 +14,7 @@ import type { EngineRenderer, ExportQuality, OrbitShot, OrbitView, PixelImage, R
 import { openPage } from '../../model/pages';
 import type { LightInfo, RenderInput, RenderLayer } from '../../render/contracts';
 import type { CaptureSettings } from '../../model/types';
+import type { BuiltPiece } from '../../build/types';
 import { mat3Mul, mat3Translate } from '../../render/glkit';
 import { getPaperType } from '../../model/papers';
 import { straightEdge } from '../../crumple/record';
@@ -31,6 +32,7 @@ import type { Project } from '../../model/types';
 import { SampledLights, sample2, type Bounds2, MOVING_SKY } from './lighting';
 import { EdgeRing, facesOf, type RingLight } from './ring';
 import { SheetSet } from './sheets';
+import { unpark } from './solidLook';
 import { DecalPainter } from './decals';
 import { HoleShade } from './holeShade';
 import { FlatPainter } from './flat';
@@ -109,6 +111,17 @@ type GlObject = 'Texture' | 'Framebuffer' | 'Buffer' | 'VertexArray' | 'Renderbu
 /** The size of the picture that only asks for the programs (precompile). */
 const PRECOMPILE_SCALE = 0.1;
 
+/**
+ * The builder of the 3D view that was left last. Its meshes still fit whatever did not change since, so a later switch builds only
+ * what did (building every sheet anew was the largest part of it). One view owns it at a time.
+ */
+let leftBuilder: SceneBuilder | null = null;
+function takeBuilder(): SceneBuilder {
+  const b = leftBuilder ?? new SceneBuilder();
+  leftBuilder = null;
+  return b;
+}
+
 const NOT_ASKED = new Set(['WEBGL_clip_cull_distance', 'WEBGL_multisampled_render_to_texture', 'WEBGL_render_shared_exponent']);
 
 export function threeOn(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext): { three: THREE.WebGLRenderer; free: () => void } {
@@ -143,7 +156,7 @@ export function threeOn(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext): 
 export class ThreeRenderer extends Renderer implements EngineRenderer {
   private three: THREE.WebGLRenderer;
   private freeThree: () => void;
-  private builder = new SceneBuilder();
+  private builder = takeBuilder();
   /** The waves of wet paint: the view waits for the brush to rest, a file takes the newest (spill/paintRelief.ts). */
   private calm = new CalmSwell();
   private filing = false;
@@ -241,9 +254,9 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
    * The Engine calls this at the end of the warm-up, when nothing is drawn yet.
    */
   async precompile(input: RenderInput): Promise<void> {
-    await Promise.all([warmPaperTextures(), this.kit.programAsync('three-resolve', RESOLVE_VS, RESOLVE_FS), ...tapePrograms(input.project).map((p) => this.kit.programAsync(...p))]);
-    if (this.gone) return;
-    await this.prebuild(input);
+    const warm = Promise.all([warmPaperTextures(), this.kit.programAsync('three-resolve', RESOLVE_VS, RESOLVE_FS), ...tapePrograms(input.project).map((p) => this.kit.programAsync(...p))]);
+    // (the card is built while those are on their way: one after the other, the wait was as long as both)
+    await Promise.all([warm, this.prebuild(input, warm)]);
     if (this.gone) return;
     const t3 = this.three, draw = t3.render;
     const stand = new THREE.Scene(), mesh = new THREE.Mesh(this.blend.quad.geometry);
@@ -301,13 +314,47 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       await yieldToMain();
       from = performance.now();
     }
+    await this.uploadFirst();
+  }
+
+  /**
+   * Textures and shapes go to the graphics card here, a mesh at a time, each drawn once into a single dot: left to the first
+   * picture they all went in one go, with the page held. Nothing is kept of what is drawn.
+   */
+  private async uploadFirst(): Promise<void> {
+    if (this.gone || this.kit.gl.isContextLost()) return;
+    const meshes: THREE.Mesh[] = [];
+    this.world.traverseVisible((o) => {
+      if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
+    });
+    const t3 = this.three, dot = new THREE.WebGLRenderTarget(1, 1);
+    let from = performance.now();
+    for (const [i, mesh] of meshes.entries()) {
+      const culled = mesh.frustumCulled;
+      for (const o of meshes) o.visible = o === mesh; // own flag (a mesh of three, not a piece)
+      mesh.frustumCulled = false;
+      t3.resetState();
+      t3.setRenderTarget(dot);
+      t3.render(this.world, this.ortho);
+      t3.setRenderTarget(null);
+      mesh.frustumCulled = culled;
+      for (const o of meshes) o.visible = true; // own flag (a mesh of three)
+      if (i + 1 === meshes.length || performance.now() - from < SLICE_MS) continue;
+      // (another renderer draws on this context meanwhile)
+      t3.resetState();
+      await yieldToMain();
+      if (this.gone || this.kit.gl.isContextLost()) break;
+      from = performance.now();
+    }
+    dot.dispose();
+    t3.resetState();
   }
 
   /**
    * The card is built for 3D before its first picture, in steps (util/stepRunner.ts): in one go it held the page for most of
    * a second. sceneFor() then finds it built; if the card has changed meanwhile it builds again, as ever.
    */
-  private async prebuild(input: RenderInput): Promise<void> {
+  private async prebuild(input: RenderInput, warm: Promise<unknown>): Promise<void> {
     const { project } = input;
     const thick = project.background.paper.thicknessMm ?? getPaperType(project.background.paper.type).thicknessMm;
     const { light, cam } = this.sceneLight(input, thick);
@@ -325,12 +372,37 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.building = null;
     if (!built || this.gone) return;
     off?.note(built);
+    await this.paperFirst(input, built);
+    await warm;
+    if (this.gone || this.kit.gl.isContextLost()) return;
     this.scene ??= { key: ask.key, built, pose: this.pose && '', scene: built, epoch: 0, shapes };
     // (the films are painted in a turn of their own, for the small picture that follows)
     await yieldToMain();
     if (this.gone || this.kit.gl.isContextLost()) return;
     this.sceneFor(input, this.sceneLight(input, thick).light, cam, (PRECOMPILE_SCALE * project.canvas.dpi) / 25.4);
     await yieldToMain();
+  }
+
+  /** A piece's textures for what is painted on it. */
+  private pieceTex(input: RenderInput, piece: BuiltPiece) {
+    return this.cache.bare(piece, Math.min(320, Math.ceil((12 * input.project.canvas.dpi) / 25.4)));
+  }
+
+  /**
+   * The textures of the pieces something is painted on, a few a turn: left to the painting, all of them were made in one go,
+   * the longest stop of the switch.
+   */
+  private async paperFirst(input: RenderInput, built: Scene3D): Promise<void> {
+    let from = performance.now();
+    for (const s of built.sheets) {
+      const what = s.material.decal?.what;
+      if (!s.piece || (what !== 'under' && what !== 'over')) continue;
+      this.pieceTex(input, s.piece);
+      if (performance.now() - from < SLICE_MS) continue;
+      await yieldToMain();
+      if (this.gone || this.kit.gl.isContextLost()) return;
+      from = performance.now();
+    }
   }
 
   /** What a built scene depends on, and the card as it is built from. */
@@ -487,7 +559,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       {
         input: drawn, light, camera, noise: this.noise, fibreK: this.fibreStrength(input.project), env, seen, small: this.small,
         gpu: (rl, piece) => {
-          const t = this.cache.bare(piece, Math.min(320, Math.ceil((12 * input.project.canvas.dpi) / 25.4)));
+          const t = this.pieceTex(input, piece);
           return { albedo: t.albedo, fields: t.fields, glue: t.glue, matrix: mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)), width: piece.width, height: piece.height };
         },
       },
@@ -915,6 +987,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.three.resetState();
     this.three.setRenderTarget(null);
     this.sheets.dispose();
+    unpark();
+    leftBuilder = this.builder;
     this.holeShade.dispose();
     this.ring.dispose();
     this.decals.dispose();

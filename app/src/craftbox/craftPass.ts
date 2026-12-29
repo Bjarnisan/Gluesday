@@ -41,7 +41,7 @@ uniform float u_pxPerMm;
 vec2 spriteUv(vec2 c) { return ((u_inv * vec3(c, 1.0)).xy - u_rect.xy) / u_rect.zw; }
 bool outside(vec2 uv) { return uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0; }
 float underAt(vec2 c) {
-  vec4 hb = texture(u_hread, (c - u_org) * u_scale / u_targetSize);
+  vec4 hb = textureLod(u_hread, (c - u_org) * u_scale / u_targetSize, 0.0); // (it has one level)
   return hb.r / max(hb.a, 1e-3);
 }
 float restMm() {
@@ -52,7 +52,8 @@ float restMm() {
   }
   return h;
 }
-/** 0..1: how much of the thing the ray from (c, z) towards a light (shift: canvas px per mm up) runs into. */
+/** 0..1: how much of the thing the ray from (c, z) towards a light (shift: canvas px per mm up) runs into. Most steps meet nothing: they
+ *  read one texture and go on, the other two only where the thing is (yarn was three quarters of a drag's first picture at 100 %). */
 float march(vec2 c, float z, vec2 shift, float base, float lod, float jit) {
   float zTop = base + u_topMm;
   if (z >= zTop) return 0.0;
@@ -64,11 +65,12 @@ float march(vec2 c, float z, vec2 shift, float base, float lod, float jit) {
     vec2 uv = spriteUv(p);
     if (outside(uv)) continue;
     vec4 g = textureLod(u_geo, uv, lod);
-    float op = textureLod(u_ext, uv, lod).b;
+    if (g.x < 0.03) continue;
     float b = mix(base, underAt(p), u_drape);
     float zr = z + h;
-    float inside = step(b + g.y * u_hScale - 0.04, zr) * step(zr, b + g.x * u_hScale + 0.02) * step(0.03, g.x);
-    s = max(s, inside * op);
+    if (zr < b + g.y * u_hScale - 0.04 || zr > b + g.x * u_hScale + 0.02) continue;
+    s = max(s, textureLod(u_ext, uv, lod).b);
+    if (s >= 1.0) break;
   }
   return s;
 }

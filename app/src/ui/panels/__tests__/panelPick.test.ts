@@ -18,7 +18,7 @@ vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeIt
 
 const { useStore } = await import('../../../state/store');
 const { mk } = await import('../../../model/__tests__/groupsKit');
-const { onPanelView, panelView, warmPanel } = await import('../panelPick');
+const { handOnCard, listPick, onPanelView, panelView, warmPanel } = await import('../panelPick');
 const { requestTextFocus } = await import('../toolPrefs');
 
 const st = () => useStore.getState();
@@ -53,6 +53,11 @@ describe('the properties after a pick', () => {
     await painted();
     expect(panelView().selection).toEqual(['b']);
     expect(told).toBe(1);
+  });
+
+  it('leave the list alone: a pick is marked there at once', () => {
+    st().select(['b']);
+    expect(listPick()).toEqual(['b']);
   });
 
   it('are made once for several picks in one frame, for the last', async () => {
@@ -136,6 +141,76 @@ describe('the properties after a pick', () => {
     expect(seen).toEqual([['c'], []]);
     expect(warmPanel()).toBe(false);
     stop();
+  });
+
+  describe('under a hand that holds something on the card', () => {
+    const move = (x: number) => st().updateLayer('b', (l) => void (l.transform.x = x));
+    const x = () => panelView().project.layers.find((l) => l.id === 'b')?.transform.x;
+    const rest = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    afterEach(() => void win.dispatchEvent(new Event('pointerup')));
+
+    it('wait for the whole drag, and are right soon after it', async () => {
+      handOnCard();
+      st().select(['b']);
+      for (let i = 1; i < 6; i++) {
+        move(i);
+        await painted();
+      }
+      expect(told).toBe(0);
+      expect(panelView().selection).toEqual(['a']);
+      expect(listPick()).toEqual(['a']);
+      expect(st().selection).toEqual(['b']); // (the card itself has it at once)
+      win.dispatchEvent(new Event('pointerup'));
+      await painted();
+      expect(told).toBe(1);
+      expect(listPick()).toEqual(['b']);
+      expect(panelView().selection).toEqual(['b']);
+      expect(x()).toBe(5);
+    });
+
+    it('follow when the hand rests, and wait again when it goes on', async () => {
+      handOnCard();
+      st().select(['b']);
+      await rest(320);
+      expect(panelView().selection).toEqual(['b']);
+      move(3);
+      await painted();
+      expect(x()).not.toBe(3);
+      await rest(320);
+      expect(x()).toBe(3);
+    });
+
+    for (const end of ['pointercancel', 'blur'])
+      it(`follow also when the drag ends with ${end}`, async () => {
+        handOnCard();
+        st().select(['b']);
+        win.dispatchEvent(new Event(end));
+        await painted();
+        expect(panelView().selection).toEqual(['b']);
+        move(4); // (and nobody waits any more)
+        expect(x()).toBe(4);
+      });
+
+    it('are right after an undo in the middle of a drag', async () => {
+      const x0 = st().project.layers.find((l) => l.id === 'b')!.transform.x;
+      handOnCard();
+      st().select(['b']);
+      move(x0 + 7);
+      st().undo();
+      win.dispatchEvent(new Event('pointerup'));
+      await painted();
+      expect(panelView().project).toBe(st().project);
+      expect(x()).toBe(x0);
+    });
+
+    it('still catch up at once when somebody goes to the panel, and never show a piece that has gone', () => {
+      handOnCard();
+      st().select(['b']);
+      at('pointerdown', true);
+      expect(panelView().selection).toEqual(['b']);
+      st().removeLayers(['b']);
+      expect(panelView().selection).toEqual([]);
+    });
   });
 
   it('do not wait when nobody shows them', () => {
