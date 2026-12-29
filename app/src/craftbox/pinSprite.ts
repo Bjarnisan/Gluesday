@@ -7,7 +7,7 @@
  * small (a handful of shapes, each once) and laid where it goes.
  */
 import { paintPin } from './holes';
-import { Canvas, type Sprite } from './sprites';
+import { Canvas, type Sprite } from './canvas';
 
 /** `holes`: flat x, y, radius in build px around the layer's origin. */
 export function pinSprite(holes: readonly number[], ppm: number): Sprite {

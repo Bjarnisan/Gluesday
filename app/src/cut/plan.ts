@@ -19,6 +19,7 @@
  * Coordinates are mask px; lengths in mm unless named Px. Deterministic: hash32 / hashU01 / arcSeed streams only.
  * Rotation invariant: every start, order and seed is grain-relative or geometric.
  */
+import type { Research } from '../model/skill';
 import type { PieceSource } from '../build/types';
 import type { PaperTypeId, Vec2 } from '../model/types';
 import { getPaperType } from '../model/papers';
@@ -103,7 +104,7 @@ export interface ScissorsPlanParams {
 }
 
 /** The plan parameters at one ladder value (section 7 "Plan" plus the small-work limits of section 4.5). */
-export function scissorsPlanParams(ladder: number, r: number, physics: number, featureMm: number, marginMm: number, seed = 0, textLetter = false): ScissorsPlanParams {
+export function scissorsPlanParams(ladder: number, r: Research, physics: number, featureMm: number, marginMm: number, seed = 0, textLetter = false): ScissorsPlanParams {
   const mf = minFeatureMm('scissors', r);
   let spike = mf.spikeMm * physics, gapMin = mf.gapMm * physics;
   let wRough = skillRow('P', ladder, W_ROUGH), slack = skillRow('P', ladder, SLACK), refine = skillRow('Q', ladder, REFINE, 1);
@@ -168,7 +169,7 @@ export function scissorsPlanParams(ladder: number, r: number, physics: number, f
 export const mitreLimitMm = (marginMm: number, p: ScissorsPlanParams): number => Math.abs(marginMm) * p.mitreK + 0.5;
 
 /** Aim margin m_a (section 4.3). sizeMm = max Feret diameter of the largest outer ring. */
-export function aimMarginMm(marginMm: number, beta: number, r: number, sizeMm: number): number {
+export function aimMarginMm(marginMm: number, beta: number, r: Research, sizeMm: number): number {
   if (!(marginMm > 0)) return marginMm;
   const hb = grossHalfBandMm('scissors', r) * Math.pow(Math.max(1, sizeMm) / 100, 0.6);
   return marginMm + beta * hb * clamp(marginMm / 2, 0, 1);
@@ -1601,7 +1602,7 @@ export interface PlanScissorsOptions {
   /** look.cut.seed (shared by copies: hole techniques). */
   lookSeed: number;
   ladder: number;
-  r: number;
+  r: Research;
   human: number;
   physics: number;
   fillHoles: boolean | 'auto';

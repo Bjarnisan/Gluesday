@@ -12,6 +12,7 @@
  *
  * The result is computed on a 25-step colour cube and interpolated per pixel. Neutral input is returned untouched.
  */
+import { linearToSrgb, srgbToLinear } from './srgb';
 import type { PhotoAdjust } from '../model/types';
 import { linearToOklab, oklabToLinear, type Lab } from './oklab';
 import { CONDITIONS, printedChange, type ConditionId } from './media';
@@ -45,16 +46,6 @@ export function adjustKey(a: PhotoAdjust | null | undefined): string {
   const n = normalizeAdjust(a);
   if (!n) return '';
   return ADJUST_FIELDS.map((f) => n[f] ?? 0).join(',');
-}
-
-// ---- colour space --------------------------------------------------------------------------------------------------------
-
-export function srgbToLinear(p: number): number {
-  return p <= 0.04045 ? p / 12.92 : Math.pow((p + 0.055) / 1.055, 2.4);
-}
-export function linearToSrgb(l: number): number {
-  const c = l <= 0 ? 0 : l >= 1 ? 1 : l;
-  return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
 }
 
 // ---- tone curves on a grey value -----------------------------------------------------------------------------------------

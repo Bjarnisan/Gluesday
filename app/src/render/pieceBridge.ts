@@ -1,5 +1,6 @@
 /**
- * Draws sheets while the whole piece program is still being compiled (about 10 s at every start: the browser does not keep it).
+ * Draws sheets on screen while the whole piece program is still being compiled (about 10 s in a new browser, or after an update that
+ * changed it). A file, a photo or a thumbnail is never drawn this way (Renderer.pieceProgram).
  *
  * The renderer sets the values of a sheet on the bridge just as it would on the program. Only right before the draw is it known which
  * small stand-in (shaders/pieceSmall.ts) those values allow; the bridge then hands them all to that one. As soon as the whole program is
@@ -10,7 +11,7 @@
  */
 import type { GLKit } from './glkit';
 import { Program, SPARE_UNIT } from './glkit';
-import { nameIn, smallFor, smallSource, type SmallPiece } from './shaders/pieceSmall';
+import { nameIn, smallAll, smallSource, type SmallPiece } from './shaders/pieceSmall';
 
 export type Source = readonly [name: string, vs: string, fs: string];
 
@@ -28,6 +29,8 @@ export class PieceBridge extends Program {
   private unit = 0;
   /** Stand-ins that did not compile: only the whole program will do for their sheets. */
   private readonly failed = new Set<string>();
+  /** Stand-ins asked for so far. */
+  private readonly asked = new Set<string>();
   /** The source of each stand-in, made once. */
   private readonly sources = new Map<string, Source>();
 
@@ -93,7 +96,7 @@ export class PieceBridge extends Program {
     return v.length === 1 ? v[0] : v;
   };
 
-  private source(s: SmallPiece): Source {
+  source(s: SmallPiece): Source {
     let q = this.sources.get(s.name);
     if (!q) this.sources.set(s.name, (q = [s.name, this.whole[1], smallSource(this.whole[2], s)]));
     return q;
@@ -102,6 +105,7 @@ export class PieceBridge extends Program {
   /** Begins to compile a stand-in, unless it is there. Resolves when it is, or when it failed (then the whole one is needed). */
   ask(s: SmallPiece): Promise<void> {
     if (this.failed.has(s.name)) return Promise.resolve();
+    this.asked.add(s.name);
     return this.kit.programAsync(...this.source(s)).then(
       () => {},
       (e: unknown) => {
@@ -129,11 +133,13 @@ export class PieceBridge extends Program {
       this.hand(this.kit.program(...this.whole), (n) => n);
       return null;
     }
-    const s = smallFor(this.value);
-    if (!s || this.failed.has(s.name)) return this.kit.programAsync(...this.whole);
-    const q = this.source(s);
-    if (!this.kit.isReady(...q)) return this.ask(s);
-    this.hand(this.kit.program(...q), (n) => nameIn(s, n));
+    // (whichever is there: a sheet the smallest one fits may be drawn just as well by a larger one. Else the one that is on its way
+    // already; else the largest, which will do for the most sheets)
+    const all = smallAll(this.value).filter((s) => !this.failed.has(s.name));
+    if (!all.length) return this.kit.programAsync(...this.whole);
+    const s = all.find((x) => this.kit.isReady(...this.source(x)));
+    if (!s) return this.ask(all.find((x) => this.asked.has(x.name)) ?? all[all.length - 1]);
+    this.hand(this.kit.program(...this.source(s)), (n) => nameIn(s, n));
     return null;
   }
 }

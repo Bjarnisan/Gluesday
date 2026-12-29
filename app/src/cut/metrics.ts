@@ -21,6 +21,8 @@
  *  - small events: residual of the 0.1 mm outline against itself smoothed at sigma 2 mm (events.py), with the
  *    section 10.1 size limits (tags < 0.6 mm wide and >= 0.3 mm high, bites >= 0.15 mm deep and < 3 mm long).
  */
+import { asResearch } from '../model/skill';
+import type { Research } from '../model/skill';
 import type { CutResult, Ring } from '../build/types';
 import type { Vec2 } from '../model/types';
 import { area, pointInRing, segmentIntersection, signedArea } from '../geometry/polygon';
@@ -1011,7 +1013,7 @@ export function mitrePoint(c: SubjectCorner, marginMm: number, pxPerMm: number):
 export function cornerZones(subject: readonly Ring[], intendedRings: readonly Ring[], marginMm: number, pxPerMm: number): Vec2[] {
   const mm = pxPerMm;
   const out: Vec2[] = [];
-  const lim = mitreLimitMm(marginMm, 1) * mm;
+  const lim = mitreLimitMm(marginMm, asResearch(1)) * mm;
   for (const c of subjectCorners(subject, mm)) {
     out.push(c.p);
     // convex corners: out to the mitre; concave ones: the offset lines meet further out along the bisector too
@@ -1031,7 +1033,7 @@ export function cornerZones(subject: readonly Ring[], intendedRings: readonly Ri
 }
 
 /** D_max mitre limit (mm): m * lerp(1.6, 3.2, r) + 0.5 (design section 4.4 step 2). */
-export const mitreLimitMm = (marginMm: number, r: number) => Math.max(0, marginMm) * (1.6 + 1.6 * Math.min(1, Math.max(0, r))) + 0.5;
+export const mitreLimitMm = (marginMm: number, r: Research) => Math.max(0, marginMm) * (1.6 + 1.6 * Math.min(1, Math.max(0, r))) + 0.5;
 
 export type CornerClass = 'mitre' | 'flat' | 'chop' | 'round' | 'other';
 export interface CornerResult {
@@ -1048,7 +1050,7 @@ export interface CornerResult {
  * chop: a flat >= 0.5 mm across a corner that should be a mitre; round (the machine tell): >= 6 raw vertices per mm
  * of arc, turn CV < 0.2, radius >= 0.3 mm, more than 30 deg.
  */
-export function cornerClasses(cut: CutResult, corners: readonly SubjectCorner[], marginMm: number, r: number, pxPerMm: number): CornerResult[] {
+export function cornerClasses(cut: CutResult, corners: readonly SubjectCorner[], marginMm: number, r: Research, pxPerMm: number): CornerResult[] {
   const mm = pxPerMm;
   const out: CornerResult[] = [];
   const outers = cut.rings.filter((q) => q.length >= 3);

@@ -74,9 +74,17 @@ export const RESEARCH_KNOTS: readonly (readonly [number, number])[] = [
 ];
 /** Ladder value of the best real human (research 1). Above it the beyond-human ramps run. */
 export const MASTER_LEVEL = 0.75;
-export const ladderToResearch = (s: number): number => piecewise(RESEARCH_KNOTS, clamp01(s));
+declare const RESEARCH: unique symbol;
+/**
+ * A value on the research scale. A plain number (a ladder value, look.cut.skill) does not fit where one is asked for: ladderToResearch
+ * makes it. The other way round the compiler does not help: a Research is a number too.
+ */
+export type Research = number & { readonly [RESEARCH]: true };
+export const ladderToResearch = (s: number): Research => piecewise(RESEARCH_KNOTS, clamp01(s)) as Research;
+/** For a number that is on the research scale already (a table of the study, a value kept from an earlier conversion): 0..1. */
+export const asResearch = (r: number): Research => clamp01(r) as Research;
 /** Inverse on the strictly increasing part (research 1 -> 0.75, Master paper artist). */
-export function researchToLadder(r: number): number {
+export function researchToLadder(r: Research): number {
   const inv = RESEARCH_KNOTS.slice(0, 4).map(([s, rr]) => [rr, s] as const);
   return piecewise(inv, clamp01(r));
 }
@@ -96,7 +104,7 @@ export const GOD_LIKE_PHYSICS = 0.75;
  */
 export const beyondPhysicsScale = (s: number): number => 1 - (1 - GOD_LIKE_PHYSICS) * smoothstep(MASTER_LEVEL, 1, clamp01(s));
 /** Converts a pre-ladder (research-indexed) skill to the ladder. */
-export const convertStyleSkill = (research: number): number => round2(researchToLadder(research));
+export const convertStyleSkill = (research: number): number => round2(researchToLadder(asResearch(research)));
 
 export function nearestStop(v: number): SkillStop {
   let best: SkillStop = SKILL_LADDER[0];

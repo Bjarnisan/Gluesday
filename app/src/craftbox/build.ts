@@ -2,7 +2,8 @@
 import { BuildCancelledError } from '../build/pieceJobs';
 import type { PieceWorkerPool } from '../build/worker/pool';
 import type { CraftSpec } from './model';
-import { buildSprite, type Sprite } from './sprites';
+import { type Sprite } from './canvas';
+import { buildSprite } from './sprites';
 
 /** The coarse first look of a new thing is built at this fraction of the size (a twelfth of the px). */
 export const CRAFT_PREVIEW_FACTOR = 0.3;

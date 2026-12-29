@@ -1,7 +1,7 @@
 /** The desk's picture is moved with the view and made anew only when it is not enough (NFR-191). */
 import { describe, expect, it } from 'vitest';
 import type { DeskScene, DeskView } from '../types';
-import { around, DESK_MARGIN, deskMove, reaching, scrapBox, seenBy, type Painted } from '../ui/deskMove';
+import { around, DESK_MARGIN, deskMove, reachesFurther, reaching, scrapBox, seenBy, type Painted } from '../ui/deskMove';
 
 const view = (o: Partial<DeskView> = {}): DeskView => ({ x: 400, y: 100, pxPerMm: 4, width: 1400, height: 1000, dpr: 1.5, light: { dir: [0.3, 0.4, 0.8], rgb: [1, 1, 1] }, keepOut: { x0: 0, y0: 0, x1: 148, y1: 210 }, ...o });
 /** A scene whose scraps lie in this box (one glue spot in each corner). */
@@ -66,6 +66,15 @@ describe('how far a picture made in steps reaches', () => {
     const big = view({ width: 2560, height: 1400, dpr: 2 }), r = reaching(big, [-9000, -9000, 9000, 9000]);
     expect(r.w * r.h * 4).toBeLessThanOrEqual(Math.max(14_000_000, (2560 + 240) * (1400 + 240) * 4));
   });
+});
+
+it('a picture of the viewport and its margin is made again, further out, while the view rests, where scraps lie beyond it', () => {
+  // scraps far around the card: the painted margin does not reach them, a picture made in steps would
+  expect(reachesFurther(painted(), view())).toBe(true);
+  expect(reachesFurther(painted({ region: reaching(view(), scrapBox(WIDE)) }), view())).toBe(false);
+  // scraps only on and right by the card: the margin reaches as far as any picture would
+  const near = scene(10, 10, 100, 150);
+  expect(reachesFurther(painted({ scene: near }), view())).toBe(false);
 });
 
 it('knows where the scraps lie, with room for their shadows, and glue spots too', () => {

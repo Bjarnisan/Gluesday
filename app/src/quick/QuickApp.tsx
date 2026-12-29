@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { getAssetUrl } from '../assets/assetStore';
+import { startEarly, takeCanvas } from '../engine/early';
 import { engine } from '../engine/Engine';
 import type { LevelId } from '../model/compositionRecipes';
 import { STOCK } from '../model/occasions';
@@ -42,11 +43,21 @@ const rememberedLang = (): GreetingLang => {
   return greetingLang();
 };
 
+/** (thumb '': it is still to be made, thumbLater) */
 interface Kept { project: Project; thumb: string }
+/** The small picture of a card that was put aside in the first seconds of a first start: made when all that a file is made with is there. */
+async function thumbLater(project: Project): Promise<string> {
+  const picture = await engine.exportBitmap(150 / project.canvas.widthPx, project, 'preview');
+  const c = document.createElement('canvas');
+  c.width = picture.width;
+  c.height = picture.height;
+  c.getContext('2d')!.drawImage(picture, 0, 0);
+  picture.close();
+  return c.toDataURL('image/jpeg', 0.85);
+}
 
 const viewCanvas = (): HTMLCanvasElement => {
-  const c = document.createElement('canvas');
-  c.className = 'q-canvas';
+  const c = takeCanvas('q-canvas');
   c.setAttribute('aria-hidden', 'true');
   return c;
 };
@@ -69,6 +80,11 @@ const Link = (props: { onClick: () => void; children: ReactNode; disabled?: bool
 function AskStart() {
   const last = useLastCard((s) => s.ask);
   useLastCardCheck(!!last);
+  // (when the question has been painted: that comes first)
+  useEffect(() => {
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { frame = 0; startEarly(); }); });
+    return () => cancelAnimationFrame(frame);
+  }, []);
   // a card was opened here (the last one, or a file dropped on the page): shown in the view that can
   const loaded = useStore((s) => s.loaded);
   useEffect(() => {
@@ -161,7 +177,11 @@ function Quick() {
   }, [loaded]);
 
   const keep = useCallback((): Kept => ({ project: useStore.getState().project, thumb: stage.current?.thumb() || lastLook.current }), []);
-  const putKept = useCallback((k: Kept): void => setKept((list) => [k, ...list.filter((x) => x.project !== k.project)].slice(0, 8)), []);
+  const putKept = useCallback((k: Kept): void => {
+    setKept((list) => [k, ...list.filter((x) => x.project !== k.project)].slice(0, 8));
+    // (without one the card can still be brought back)
+    if (!k.thumb) void thumbLater(k.project).then((thumb) => setKept((list) => list.map((x) => (x.project === k.project && !x.thumb ? { ...x, thumb } : x))), (e: unknown) => console.warn('no small picture', e));
+  }, []);
   useEffect(() => setAskFirst(async () => {
     const old = keep();
     const yes = await confirmBox({ title: T.changedTitle, message: T.changedAsk, confirmLabel: T.changedYes, cancelLabel: T.changedNo });
@@ -338,7 +358,7 @@ function Quick() {
           {picked && <Actions role={picked} project={project} act={act} off={off} />}
           {kept.length > 0 && (
             <div className="q-kept" role="group" aria-label={T.earlier}>
-              {kept.map((k, i) => <button key={k.thumb.length + ':' + i} type="button" aria-label={T.earlierCard(i + 1)} title={T.earlierCard(i + 1)} onClick={() => bring(k)}><img src={k.thumb} alt="" /></button>)}
+              {kept.map((k, i) => <button key={k.thumb.length + ':' + i} type="button" aria-label={T.earlierCard(i + 1)} title={T.earlierCard(i + 1)} onClick={() => bring(k)}>{k.thumb && <img src={k.thumb} alt="" />}</button>)}
             </div>
           )}
         </aside>

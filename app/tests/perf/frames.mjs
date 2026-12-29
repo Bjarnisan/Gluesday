@@ -19,6 +19,8 @@
  *   whole, patch    pictures drawn whole and in part; why: why whole, counted ("nothing kept from the picture before",
  *                   "base changed ..." with the field of the scene key that differs in baseDiff, ...)
  *   lacks           what a frame did without, with the caller: such a frame keeps no picture for the next one to draw on
+ *   dragged         what the drag really moved ("the piece", or what lay over it); pressedOnTop: a place was found where a
+ *                   click takes the piece itself
  * It reaches into the renderer's own methods (sceneOnScreen, patches, patchScene, heldNow, lack); an older build without one of
  * them gives less, not an error. The scene key's names (KEY) follow Renderer.sceneKey: keep them in step with it.
  */
@@ -202,15 +204,34 @@ if (BUSY) {
   await settle(3000);
 }
 
-/** The piece to drag: the demo's Gold star, else the top shape. Its place on the page. */
+/**
+ * The piece to drag: the demo's Gold star, else the top shape. Its place on the page: where a click takes that piece itself, since a
+ * smear of glue or another piece may lie over its middle (a press there would drag that one instead). `onTop` false: no such place
+ * was found near its middle, and the drag takes whatever lies there (`dragged` in the report says what).
+ */
 const piece = async () => {
   const p = await state(() => {
     const s = window.__store.getState(), u = s.ui, ls = s.project.layers, r = window.__engine.canvas.getBoundingClientRect();
     const l = ls.find((l) => l.name === 'Gold star') ?? [...ls].reverse().find((l) => l.kind === 'shape');
-    return { id: l.id, x: r.x + u.panX + l.transform.x * u.zoom, y: r.y + u.panY + l.transform.y * u.zoom };
+    s.setUi({ tool: 'select' });
+    return { id: l.id, kind: l.kind, x: r.x + u.panX + l.transform.x * u.zoom, y: r.y + u.panY + l.transform.y * u.zoom };
   });
-  await state((id) => { const s = window.__store.getState(); s.setUi({ tool: 'select' }); s.select([id]); }, p.id);
+  p.onTop = false;
+  for (let ring = 0; ring <= 4 && !p.onTop; ring++)
+    for (let i = 0; i < Math.max(1, 8 * ring) && !p.onTop; i++) {
+      const a = (2 * Math.PI * i) / Math.max(1, 8 * ring), x = p.x + 6 * ring * Math.cos(a), y = p.y + 6 * ring * Math.sin(a);
+      await state(() => window.__store.getState().select([]));
+      await page.mouse.click(x, y);
+      if ((await state(() => window.__store.getState().selection)).join() === p.id) Object.assign(p, { x, y, onTop: true });
+    }
+  await state((id) => window.__store.getState().select([id]), p.id);
   return p;
+};
+/** Which piece a drag really moved: the one whose place changed. */
+const places = () => state(() => Object.fromEntries(window.__store.getState().project.layers.map((l) => [l.id, `${l.transform.x},${l.transform.y}`])));
+const dragged = (before, after, p) => {
+  const moved = Object.keys(after).filter((id) => before[id] !== after[id]);
+  return moved.includes(p.id) ? `the piece${moved.length > 1 ? ` and ${moved.length - 1} more` : ''}` : moved.length ? `not the piece but ${moved.length} other` : 'nothing';
 };
 const report = (a, b, release) => state(async ([a, b, r]) => { await window.__I.gpuCollect(); return window.__I.report(a, b, r); }, [a, b, release]);
 
@@ -236,6 +257,7 @@ for (const zs of ZOOMS) {
   const p = await piece();
   await page.mouse.move(p.x, p.y);
   await settle(400);
+  const was = await places();
   await page.mouse.down();
   await wait(120);
   const a = await state(() => window.__I.start());
@@ -244,7 +266,7 @@ for (const zs of ZOOMS) {
   const rel = await state(() => performance.now());
   await page.mouse.up();
   await settle(1000);
-  out[`drag ${tag}`] = await report(a, rel, rel);
+  out[`drag ${tag}`] = { ...(await report(a, rel, rel)), dragged: dragged(was, await places(), p), pressedOnTop: p.onTop };
   await state(() => window.__I.stop());
   const u = await state(() => window.__I.start());
   await state(() => window.__store.getState().undo());

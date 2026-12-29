@@ -11,7 +11,7 @@ import { decodeBurn, sampleBurn, type BurnMap } from '../model/burn';
 import { CURL_MM, LIGHT, RIM_MM, blackMm, charGrain, curlMm, rimScorch, scorchTint } from '../burn/look';
 import { applyCrust, chromaOf, crustAt, type Crust } from '../burn/crust';
 import { ragAt } from '../burn/rag';
-import type { Sprite } from '../craftbox/sprites';
+import type { Sprite } from '../craftbox/canvas';
 import type { BuiltPiece } from './types';
 import type { Vec2 } from '../model/types';
 

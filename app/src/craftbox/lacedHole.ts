@@ -5,7 +5,7 @@
 import { COARSE, holeForm, liftMm } from '../holes/form';
 import { formStamp, outlineOf } from '../holes/lightForm';
 import type { LacedPoke } from './lacedPoke';
-import type { Canvas } from './sprites';
+import type { Canvas } from './canvas';
 
 /** What one sees down the hole (sRGB), as the needle holes have it (holes.ts). */
 const IN_HOLE = [0.43, 0.37, 0.31] as const;

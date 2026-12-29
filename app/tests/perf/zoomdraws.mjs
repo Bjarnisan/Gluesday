@@ -4,14 +4,19 @@
  * without one.
  *
  *   node tests/perf/zoomdraws.mjs --base http://127.0.0.1:8766 --card file.gluesday [--notches 16] [--every 60] [--rounds 3]
- *                                 [--dpr 1.5] [--size 1920x1130] [--window] [--list]
+ *                                 [--dpr 1.5] [--size 1920x1130] [--window] [--list] [--chip]
+ *                                 [--hand] [--rest 1500] [--doze]
  *
  * --base is a test build (`npm run build:test`, `npm run preview:test`). Each round goes from the whole card in view --notches in, rests,
  * and as many out again. Nothing is written to the computer's cards.
  *
  * Per zoom: the drawings of the card and what they held the chip up for (its own clock where the browser gives it, else the time until
  * it said it was through); then the time between two shown pictures of the card, apart for those that had a drawing in them, those right
- * after one and all others; and our own script per picture. --list: every drawing by itself.
+ * after one and all others; and our own script per picture. --list: every drawing by itself. --chip: also what
+ * the chip did in each of them, by program and size (and clears and copies), and how much new picture memory was made; every step is timed
+ * by itself then, so take the other times from a run without it.
+ * --hand: the pointer moves over the card for 0.3 s before the zoom, as a hand does that comes to it; --rest: how long nothing happened
+ * before that; --doze: without the work that wakes the chip then (engine/chipAwake.ts).
  */
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
@@ -24,10 +29,31 @@ const has = (k) => process.argv.includes(`--${k}`);
 const BASE = String(opt('base', 'http://127.0.0.1:8766')).replace(/\/$/, ''), CARD = opt('card', ''), N = +opt('notches', 16), EVERY = +opt('every', 60), ROUNDS = +opt('rounds', 3);
 const [width, height] = String(opt('size', '1920x1130')).split('x').map(Number);
 
-const INSTALL = () => {
+const INSTALL = (by) => {
   const e = window.__engine, r = e.renderer, gl = r.kit.gl, ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'), Z = (window.__Z = { draws: [], pics: [], on: false });
   const scene = r.drawScene, frame = e.frame, waiting = [];
   let now = null;
+  if (by && ext) {
+    const P = WebGL2RenderingContext.prototype, use = P.useProgram;
+    let prog = null;
+    P.useProgram = function (p) { prog = p; return use.call(this, p); };
+    const name = () => [...r.kit.programs.values()].find((q) => q.program === prog)?.name ?? 'a program';
+    for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'clear', 'clearBufferfv', 'blitFramebuffer', 'copyTexSubImage2D', 'copyTexImage2D', 'generateMipmap']) {
+      const was = P[k];
+      P[k] = function () {
+        if (!now || this !== gl) return was.apply(this, arguments);
+        const v = gl.getParameter(gl.VIEWPORT), c = gl.isEnabled(gl.SCISSOR_TEST) ? gl.getParameter(gl.SCISSOR_BOX) : v, q = gl.createQuery();
+        gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
+        const out = was.apply(this, arguments);
+        gl.endQuery(ext.TIME_ELAPSED_EXT);
+        now.steps.push({ q, k: `${k.startsWith('draw') ? name() : k} ${Math.min(v[2], c[2])}x${Math.min(v[3], c[3])}` });
+        return out;
+      };
+    }
+    const store = P.texStorage2D, image = P.texImage2D;
+    P.texStorage2D = function (a, n, f, w, h) { if (now) now.made.push(w * h); return store.apply(this, arguments); };
+    P.texImage2D = function (a, n, f, w, h) { if (now && arguments.length === 9 && !arguments[8]) now.made.push(w * h); return image.apply(this, arguments); };
+  }
   r.drawScene = function (input, reg, fr) {
     if (Z.on && now && fr !== r.glowFrame) {
       now.draws.push({ scale: reg.scale ?? 0, px: reg.w * reg.h, part: !!reg.part });
@@ -41,7 +67,7 @@ const INSTALL = () => {
   look();
   e.frame = function () {
     if (!Z.on) return frame.apply(this, arguments);
-    const pic = (now = { at: performance.now(), S: 0, draws: [], q: ext ? gl.createQuery() : null });
+    const pic = (now = { at: performance.now(), S: 0, draws: [], steps: [], made: [], q: ext && !by ? gl.createQuery() : null });
     if (pic.q) gl.beginQuery(ext.TIME_ELAPSED_EXT, pic.q);
     try { return frame.apply(this, arguments); } finally {
       if (pic.q) gl.endQuery(ext.TIME_ELAPSED_EXT);
@@ -53,9 +79,20 @@ const INSTALL = () => {
       now = null;
     }
   };
-  Z.take = () => {
+  Z.take = async () => {
     Z.on = false;
-    return Z.pics.splice(0).map((p) => { const chip = p.q ? gl.getQueryParameter(p.q, gl.QUERY_RESULT) / 1e6 : 0; if (p.q) gl.deleteQuery(p.q); return { at: p.at, S: p.S, script: p.script, done: p.done ?? 0, chip, draws: p.draws }; });
+    for (const p of Z.pics) {
+      const sum = new Map();
+      for (const s of p.steps) {
+        for (let i = 0; i < 400 && !gl.getQueryParameter(s.q, gl.QUERY_RESULT_AVAILABLE); i++) await new Promise((ok) => setTimeout(ok, 5));
+        const o = sum.get(s.k) ?? [0, 0];
+        o[0] += gl.getQueryParameter(s.q, gl.QUERY_RESULT) / 1e6; o[1]++;
+        sum.set(s.k, o);
+        gl.deleteQuery(s.q);
+      }
+      p.steps = [...sum].sort((a, b) => b[1][0] - a[1][0]);
+    }
+    return Z.pics.splice(0).map((p) => { const chip = p.q ? gl.getQueryParameter(p.q, gl.QUERY_RESULT) / 1e6 : 0; if (p.q) gl.deleteQuery(p.q); return { at: p.at, S: p.S, script: p.script, done: p.done ?? 0, chip: chip || p.steps.reduce((a, s) => a + s[1][0], 0), draws: p.draws, steps: p.steps, made: p.made }; });
   };
 };
 
@@ -77,15 +114,17 @@ try {
     await page.waitForFunction(() => window.__store.getState().project.id !== window.__was);
     await rest(6000);
   }
-  await page.evaluate(INSTALL);
+  await page.evaluate(INSTALL, has('chip'));
+  if (has('doze')) await page.evaluate(() => { window.__engine.constructor.debugFlags.mayDoze = true; });
   console.log(`chip: ${await page.evaluate(() => { const g = window.__engine.renderer.kit.gl, x = g.getExtension('WEBGL_debug_renderer_info'); return String(x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : 'unknown'); })}, times in ms: middle / 95 of 100 / worst`);
   const box = await page.locator('[data-testid=viewport]').boundingBox();
   await page.mouse.move(box.x + box.width / 2 - 60, box.y + box.height / 2 - 40);
   const fit = await page.evaluate(() => { const u = window.__store.getState().ui; return { zoom: u.zoom, panX: u.panX, panY: u.panY }; });
   for (let round = 1; round <= ROUNDS; round++) {
     await page.evaluate((v) => window.__store.getState().setUi(v), fit);
-    await rest(1500);
     for (const up of [true, false]) {
+      await rest(+opt('rest', 1500));
+      if (has('hand')) for (let i = 0; i < 20; i++) { await page.mouse.move(box.x + box.width / 2 - 60 + (i % 2) * 3, box.y + box.height / 2 - 40); await page.waitForTimeout(15); }
       await page.evaluate(() => { window.__Z.pics.length = 0; window.__Z.on = true; });
       for (let i = 0; i < N; i++) { await page.mouse.wheel(0, up ? -100 : 100); await page.waitForTimeout(EVERY); }
       await rest(1200);
@@ -97,7 +136,9 @@ try {
       console.log(`round ${round} ${up ? 'in ' : 'out'} ${Math.abs(Math.log2(pics.at(-1).S / pics[0].S)).toFixed(1)} doublings: ${pics.length} pictures in ${(span / 1000).toFixed(1)} s, ${drawn.length} with the card drawn (${(drawn.reduce((a, p) => a + p.draws.reduce((s, d) => s + d.px, 0), 0) / 1e6).toFixed(0)} Mpx)`);
       console.log(`   chip: with a drawing ${show(drawn.map(chip))}, without ${show(pics.filter((p) => !p.draws.length).map(chip))}; script: with ${show(drawn.map((p) => p.script))}, without ${show(pics.filter((p) => !p.draws.length).map((p) => p.script))}`);
       console.log(`   between two pictures: ending in a drawing ${show(gaps.with)}, right after one ${show(gaps.after)}, all others ${show(gaps.other)}`);
-      if (has('list')) for (const p of drawn) console.log(`     S ${p.S.toFixed(3)} drawn at ${p.draws.map((d) => `${d.scale.toFixed(3)}${d.part ? ' part' : ''} ${(d.px / 1e6).toFixed(1)} Mpx`).join(', ')}: chip ${chip(p).toFixed(0)}, script ${p.script.toFixed(0)}`);
+      if (has('list') || has('chip')) for (const p of drawn) { console.log(`     S ${p.S.toFixed(3)} drawn at ${p.draws.map((d) => `${d.scale.toFixed(3)}${d.part ? ' part' : ''} ${(d.px / 1e6).toFixed(1)} Mpx`).join(', ')}: chip ${chip(p).toFixed(0)}, script ${p.script.toFixed(0)}`);
+        if (has('chip')) console.log(`         ${p.made.length} new pictures, ${(p.made.reduce((a, b) => a + b, 0) / 1e6).toFixed(1)} Mpx; ${p.steps.slice(0, 9).map(([k, [ms, n]]) => `${k} ${ms.toFixed(1)}${n > 1 ? ` (${n})` : ''}`).join(', ')}`);
+      }
     }
   }
 } finally { await browser.close(); }

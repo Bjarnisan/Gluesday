@@ -14,6 +14,7 @@
  *
  * All lengths in mm unless named Px. Deterministic: hash32 / hashU01 only.
  */
+import type { Research } from '../model/skill';
 import type { PieceSource } from '../build/types';
 import type { Vec2 } from '../model/types';
 import { area, bounds, centroid, nestingDepths, normalizeOrientation, perimeter, pointInRing, resample, signedArea, type Ring } from '../geometry/polygon';
@@ -351,7 +352,7 @@ export const TECHNIQUE_SLIT: Level7 = [0.9, 0.9, 0.8, 0.45, 0.05, 0, 0];
 export const CARD_THICKNESS_MM = 0.25;
 
 /** Scissors 'auto' hole size (inscribed diameter, mm): contract holeMm x physics (Infinity below Kindergarten). */
-export function scissorsAutoHoleMm(r: number, physics: number): number {
+export function scissorsAutoHoleMm(r: Research, physics: number): number {
   return minFeatureMm('scissors', r).holeMm * physics;
 }
 
@@ -359,7 +360,7 @@ export interface DecideHolesOptions {
   fillHoles: boolean | 'auto';
   /** Ladder value, research index, beyondHumanScale, beyondPhysicsScale. */
   ladder: number;
-  r: number;
+  r: Research;
   human: number;
   physics: number;
   /** Requested margin m and the aim margin m_a (mm). */

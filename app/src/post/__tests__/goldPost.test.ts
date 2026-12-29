@@ -2,7 +2,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { craftSpec, createCraftLayer } from '../../craftbox/model';
 import { sideCracks, tearThrough } from '../../craftbox/goldTear';
-import { buildSprite, type Sprite } from '../../craftbox/sprites';
+import { type Sprite } from '../../craftbox/canvas';
+import { buildSprite } from '../../craftbox/sprites';
 import { bakeSheet } from '../../crumple/bake';
 import { decodeSheet, encodeSheet } from '../../crumple/format';
 import { createGlueLayer, createProject, createShapeLayer } from '../../model/factory';

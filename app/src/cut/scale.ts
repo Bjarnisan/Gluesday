@@ -15,6 +15,7 @@
  * Handed to the S3b (cut-scale-grain) role unchanged; S3b extends it and does not re-mirror what is here.
  * Pure functions, no Math.random.
  */
+import type { Research } from '../model/skill';
 import type { CutToolId, PaperTypeId } from '../model/types';
 import { beyondHumanScale, beyondPhysicsScale, ladderToResearch, MASTER_LEVEL } from '../model/skill';
 
@@ -50,7 +51,7 @@ export function hash32(a: number, b: number): number {
 }
 export const hashU01 = (a: number, b: number): number => hash32(a, b) / 4294967296;
 
-export function overcutSpec(tool: CutToolId, r: number): { probability: number; meanLengthMm: number; maxLengthMm: number } {
+export function overcutSpec(tool: CutToolId, r: Research): { probability: number; meanLengthMm: number; maxLengthMm: number } {
   const s = clamp01(r);
   const p = tool === 'knife' ? lerp(0.8, 0.15, s) : tool === 'scissors' ? lerp(0.6, 0.05, s) : 0;
   return { probability: p, meanLengthMm: lerp(1.6, 0.35, s), maxLengthMm: 2 };
@@ -88,13 +89,13 @@ export const grossAmplitudeScale = (sizeMm: number): number => Math.pow(Math.max
  * Expected gross-mistake count on an outline of the given physical perimeter at a research skill r. `s` is the
  * LADDER value (beyondHumanScale: 1 up to Master paper artist, 0 at God-like); it defaults to Master.
  */
-export function grossCount(perimeterMm: number, r: number, s = MASTER_LEVEL): number {
+export function grossCount(perimeterMm: number, r: Research, s = MASTER_LEVEL): number {
   const per100 = piecewise([[0, 5], [0.25, 2.75], [0.5, 0.5], [0.75, 0.2], [1, 0.02]], clamp01(r));
   const atRef = (per100 * CUT_SCALE.refPerimeterMm) / 100;
   return atRef * Math.pow(Math.max(1e-3, perimeterMm) / CUT_SCALE.refPerimeterMm, CUT_SCALE.beta) * beyondHumanScale(s);
 }
 /** Gross half-band (allowed deviation) at the reference size, mm (research tables). */
-export function grossHalfBandMm(tool: CutToolId, r: number): number {
+export function grossHalfBandMm(tool: CutToolId, r: Research): number {
   const knife: readonly (readonly [number, number])[] = [[0, 3], [0.25, 2], [0.5, 1], [0.75, 0.6], [1, 0.35]];
   const scissors: readonly (readonly [number, number])[] = [[0, 4.5], [0.25, 2.5], [0.5, 1], [0.75, 0.75], [1, 0.25]];
   if (tool === 'laser') return 0;
@@ -126,7 +127,7 @@ export interface MinFeature {
   holeMm: number;
 }
 /** Detail level per tool and research skill (verify-hand-precision "Minimum feature size", midpoints). Physical mm. */
-export function minFeatureMm(tool: CutToolId, r: number): MinFeature {
+export function minFeatureMm(tool: CutToolId, r: Research): MinFeature {
   const s = clamp01(r);
   const tbl = (k: readonly [MinFeature, MinFeature, MinFeature]): MinFeature => ({
     radiusMm: piecewise([[0, k[0].radiusMm], [0.5, k[1].radiusMm], [1, k[2].radiusMm]], s),
@@ -215,7 +216,7 @@ export interface SkillScales {
   /** Ladder value s (0 = Daycare .. 1 = God-like). */
   ladder: number;
   /** Research index r = ladderToResearch(s) (what the research-calibrated tables take). */
-  r: number;
+  r: Research;
   /** beyondHumanScale(s): 1 up to Master paper artist, 0 at God-like. */
   human: number;
   /** beyondPhysicsScale(s): 1 up to Master paper artist, .75 at God-like. */

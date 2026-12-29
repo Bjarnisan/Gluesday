@@ -10,14 +10,14 @@ import { groupIndex } from './groups';
 import { applyDeleteGroups, applyPaste, clipboardFor, planPaste, type LayerCloner } from './groupsOps';
 import { getPaperType } from './papers';
 import { colouredThrough } from './paperSides';
+import { creaseView } from '../crumple/record';
+import { asCut, withLeaf } from './cardShapes';
+import { backLayers } from '../craftbox/backSide';
 import type { GroupSet } from './groups';
 import type { BurnMap } from './burn';
 import type { SpillMap } from './spill';
 import type { Pokes } from './pokes';
 import type { Pinches } from './pinches';
-import { creaseView } from '../crumple/record';
-import { asCut, withLeaf } from './cardShapes';
-import { backLayers } from '../craftbox/backSide';
 import type { Background, ID, Layer, PeelMark, Project, RGB } from './types';
 
 export type PageId = 'front' | 'inside-left' | 'inside-right' | 'back';
@@ -33,6 +33,49 @@ export interface PageFace {
   imageOffset?: Background['imageOffset'];
 }
 
+/**
+ * Whose is each part of a card? A new field of Project does not compile until it is answered here:
+ * 'page' = each page has its own (it is parked, turned, sent and saved with the page: all of that goes by this list);
+ * 'mark' = the same, and it is something done to the paper itself (a card without its marks: unmarked());
+ * 'card' = one for the whole card. The pieces and the face are a page's own too, and are handled by name.
+ */
+const WHOSE = {
+  layers: 'named', background: 'named',
+  // (in this order they are written into a file)
+  groups: 'page', peels: 'mark', burn: 'mark', spill: 'mark', pokes: 'mark', pinches: 'mark',
+  sewnBack: 'card', format: 'card', version: 'card', id: 'card', name: 'card', createdAt: 'card', updatedAt: 'card', styleId: 'card', canvas: 'card',
+  lighting: 'card', finish: 'card', candle: 'card', opening: 'card', sheets: 'card', popup: 'card', show: 'card', puppet: 'card', advent: 'card',
+  pieceDefaults: 'card', crease: 'card', dryFitMoves: 'card', editMode: 'card', desk: 'card', quick: 'card', burnedAs: 'card', edgeSeen: 'card',
+  foldedAs: 'card', easedAs: 'card', printedAs: 'card', softFold: 'card', assets: 'card', referenceAssetIds: 'card',
+} as const satisfies Record<keyof Project, 'page' | 'mark' | 'card' | 'named'>;
+type Whose<W> = { [K in keyof typeof WHOSE]: (typeof WHOSE)[K] extends W ? K : never }[keyof typeof WHOSE];
+export type PagePart = Whose<'page' | 'mark'>;
+export type PageMark = Whose<'mark'>;
+const KEYS = Object.keys(WHOSE) as (keyof typeof WHOSE)[];
+/** What a page has besides its face and its pieces. Each is absent when there is none. */
+export const PAGE_PARTS = KEYS.filter((k) => WHOSE[k] === 'page' || WHOSE[k] === 'mark') as PagePart[];
+/** Those of them that were done to the paper itself. */
+export const PAGE_MARKS = KEYS.filter((k) => WHOSE[k] === 'mark') as PageMark[];
+export type PageParts = Pick<Project, PagePart>;
+
+/** The parts that are there, and nothing else. */
+function partsOf(from: PageParts): PageParts {
+  return Object.fromEntries(PAGE_PARTS.filter((k) => from[k]).map((k) => [k, from[k]]));
+}
+
+/** A copy without these parts. */
+function without<T extends PageParts>(p: T, parts: readonly PagePart[]): T {
+  const next = { ...p };
+  for (const k of parts) delete next[k];
+  return next;
+}
+
+/** The same card with the open page's paper as if nothing had been done to it (what belongs to the whole sheet, its crumpling, stays). */
+export const unmarked = <T extends PageParts>(p: T): T => without(p, PAGE_MARKS);
+/** And without its groups: for a card that gets other pieces. */
+export const withoutParts = <T extends PageParts>(p: T): T => without(p, PAGE_PARTS);
+
+/** One page: its face, its pieces and its parts. Written out, because the lists of what a card file holds are checked against it (modelTexts.ts). */
 export interface PageContent {
   face: PageFace;
   layers: Layer[];
@@ -43,6 +86,8 @@ export interface PageContent {
   pokes?: Pokes;
   pinches?: Pinches;
 }
+// (red here: a part of WHOSE that PageContent does not name; the message says which)
+void (true satisfies [Exclude<PagePart, keyof PageContent>] extends [never] ? true : Exclude<PagePart, keyof PageContent>);
 
 export interface Opening {
   v: typeof OPENING_VERSION;
@@ -118,14 +163,7 @@ function freshFace(p: Project): PageFace {
 }
 
 function openContent(p: Project): PageContent {
-  const c: PageContent = { face: faceOf(p.background), layers: p.layers };
-  if (p.groups) c.groups = p.groups;
-  if (p.peels) c.peels = p.peels;
-  if (p.burn) c.burn = p.burn;
-  if (p.spill) c.spill = p.spill;
-  if (p.pokes) c.pokes = p.pokes;
-  if (p.pinches) c.pinches = p.pinches;
-  return c;
+  return { face: faceOf(p.background), layers: p.layers, ...partsOf(p) };
 }
 
 /** The content of any page; a page not yet used is blank. */
@@ -136,24 +174,11 @@ export function pageContent(p: Project, page: PageId): PageContent {
 
 function isUnused(p: Project, c: PageContent): boolean {
   const fresh = freshFace(p);
-  return !c.layers.length && !c.peels && !c.burn && !c.spill && !c.pokes && !c.pinches && !c.face.imageAssetId && c.face.color === fresh.color;
+  return !c.layers.length && !PAGE_MARKS.some((k) => c[k]) && !c.face.imageAssetId && c.face.color === fresh.color;
 }
 
 function withOpenContent(p: Project, c: PageContent, opening: Opening): Project {
-  const next: Project = { ...p, layers: c.layers, background: withFace(p.background, c.face), opening };
-  delete next.groups;
-  delete next.peels;
-  delete next.burn;
-  delete next.spill;
-  delete next.pokes;
-  delete next.pinches;
-  if (c.groups) next.groups = c.groups;
-  if (c.peels) next.peels = c.peels;
-  if (c.burn) next.burn = c.burn;
-  if (c.spill) next.spill = c.spill;
-  if (c.pokes) next.pokes = c.pokes;
-  if (c.pinches) next.pinches = c.pinches;
-  return next;
+  return { ...withoutParts(p), layers: c.layers, background: withFace(p.background, c.face), opening, ...partsOf(c) };
 }
 
 /** The same card turned to `page`. The same object when there is nothing to turn. */

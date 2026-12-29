@@ -6,7 +6,7 @@
  */
 import { resample, sideCracks, sideways, wave } from './goldTear';
 import type { CraftSpec } from './model';
-import { Canvas, hexRgb, noise, rng, type Sprite } from './sprites';
+import { Canvas, hexRgb, noise, rng, type Sprite } from './canvas';
 
 type Rgb = [number, number, number];
 type Pt = [number, number];

@@ -57,6 +57,22 @@ export function edt2dSquared(grid: Float64Array | Float32Array, w: number, h: nu
   for (let y = 0; y < h; y++) edt1d(grid, y * w, 1, w, f, v, z);
 }
 
+/** edt2dSquared() a few dozen lines at a time, for a page that has to answer in between. */
+function* edt2dSteps(grid: Float64Array, w: number, h: number): Generator<void, void> {
+  const m = Math.max(w, h);
+  const f = new Float64Array(m);
+  const v = new Int32Array(m);
+  const z = new Float64Array(m + 1);
+  for (let x = 0; x < w; x++) {
+    edt1d(grid, x, w, h, f, v, z);
+    if (x % 64 === 63) yield;
+  }
+  for (let y = 0; y < h; y++) {
+    edt1d(grid, y * w, 1, w, f, v, z);
+    if (y % 64 === 63) yield;
+  }
+}
+
 /** Unsigned distance (px) to the nearest pixel where `seed[i] != 0`. */
 export function distanceToSeeds(seed: Uint8Array, w: number, h: number): Float32Array {
   const g = new Float64Array(w * h);
@@ -73,8 +89,17 @@ export function distanceToSeeds(seed: Uint8Array, w: number, h: number): Float32
  * iso-lines (same approach as Mapbox TinySDF).
  */
 export function sdfFromCoverage(cov: Float32Array | Uint8Array, w: number, h: number, scale = cov instanceof Uint8Array ? 1 / 255 : 1, mode: 'both' | 'outside' | 'inside' = 'both'): Float32Array {
-  const n = w * h;
   if (mode !== 'both') return sdfOneSided(cov, w, h, scale, mode);
+  const work = sdfFromCoverageSteps(cov, w, h, scale);
+  for (;;) {
+    const r = work.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** sdfFromCoverage() of both sides in small parts. The same field. */
+export function* sdfFromCoverageSteps(cov: Float32Array | Uint8Array, w: number, h: number, scale = cov instanceof Uint8Array ? 1 / 255 : 1): Generator<void, Float32Array> {
+  const n = w * h;
   const outer = new Float64Array(n);
   const inner = new Float64Array(n);
   for (let i = 0; i < n; i++) {
@@ -91,8 +116,8 @@ export function sdfFromCoverage(cov: Float32Array | Uint8Array, w: number, h: nu
       inner[i] = d < 0 ? d * d : 0;
     }
   }
-  edt2dSquared(outer, w, h);
-  edt2dSquared(inner, w, h);
+  yield* edt2dSteps(outer, w, h);
+  yield* edt2dSteps(inner, w, h);
   const out = new Float32Array(n);
   for (let i = 0; i < n; i++) out[i] = Math.sqrt(inner[i]) - Math.sqrt(outer[i]);
   return out;

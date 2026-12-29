@@ -3,7 +3,7 @@
  * dried clear. Only where it came out and how far; the sprite (sprites.ts) and the photo (raytrace/shape/squeezed.ts) both draw from this.
  * For new pieces: yarn of before has its white puddles still.
  */
-import { rng } from './sprites';
+import { rng } from './canvas';
 
 /**
  * `at`: index of the line's sample where it came out; `way`: which side (1: along the normal (-ty, tx), -1: the other); `much`: how far

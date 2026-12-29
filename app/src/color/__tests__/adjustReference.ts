@@ -8,7 +8,8 @@
 import type { PhotoAdjust } from '../../model/types';
 import { linearToOklab, oklabToLinear, type Lab } from '../oklab';
 import { CONDITIONS, printedChange, type ConditionId } from '../media';
-import { brightnessCurve, filterMultipliers, linearToSrgb, normalizeAdjust, shapeCurve, srgbToLinear } from '../adjust';
+import { linearToSrgb, srgbToLinear } from '../srgb';
+import { brightnessCurve, filterMultipliers, normalizeAdjust, shapeCurve } from '../adjust';
 
 // ---- one colour ----------------------------------------------------------------------------------------------------------
 

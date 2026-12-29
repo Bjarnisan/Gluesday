@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { createProject } from '../../model/factory';
+import { foldCard, PAGE_MARKS, pageContent } from '../../model/pages';
 import type { LayerKind, Project } from '../../model/types';
 import { writeMp4 } from '../mp4';
-import { END_POSES, FPS, filmScript, filmSeconds, inLetters, INTRO_POSES, LAND, motionOf, poseCost, rowPlan, type Motion } from '../plan';
+import { END_POSES, FPS, filmScript, filmSeconds, inLetters, INTRO_POSES, LAND, motionOf, onPage, poseCost, rowPlan, type Motion } from '../plan';
 import { writeWebm } from '../webm';
 
 const layer = (id: string, x = 500, more: object = {}) => ({ id, kind: 'shape', name: id, visible: true, transform: { x, y: 0, rotation: 0, scale: 1 }, ...more });
@@ -170,5 +172,18 @@ describe('video writers', () => {
     const dataAt = view.getUint32(at + 12);
     expect([...out.slice(dataAt, dataAt + 4)]).toEqual([9, 8, 7, 6]);
     expect(hex(out).indexOf('6d6f6f76')).toBeLessThan(hex(out).indexOf('6d646174')); // index before data
+  });
+});
+
+describe('a page from before the card could open', () => {
+  it('is clean paper: not the photo, the fire or the holes of the front', () => {
+    const p = createProject({}), marks = Object.fromEntries(PAGE_MARKS.map((k) => [k, { v: 1 }]));
+    const front = { ...p, ...marks, background: { ...p.background, imageAssetId: 'a_photo', imageZoom: 2 } } as unknown as Project;
+    const inside = onPage(front, 'inside-right');
+    for (const k of PAGE_MARKS) expect(inside[k], k).toBeUndefined();
+    expect(inside.background.imageAssetId).toBeNull();
+    expect(inside.background.imageZoom).toBeUndefined();
+    expect(inside.background.color).toBe(pageContent(foldCard(front, 'side'), 'inside-right').face.color);
+    expect(onPage(front, 'front')).toBe(front);
   });
 });
