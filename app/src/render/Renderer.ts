@@ -113,6 +113,7 @@ import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from '.
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
 import { TentShelf } from '../glue/tentShelf';
 import { besides, throughWindow } from './window';
+import { ChipBehind, glideFewOn } from './glideFew';
 import { changedBoxes, drawnAnew, farLooks, grow, holds, join, layerBoxes, groundCarries, layerSlants, meets, moveOrder, patchRects, shifted, solidBoxes, unsteadyBoxes, type Box, type Held, type Setting, type Slant } from './influence';
 import { AT_REST_MAX_BYTES, cutBelow, keepsUnder, sameBelow, UNDER_LINGER_MS, UNDER_MAX_BYTES, UNDER_SMALL_BYTES, type Drawn, type Under } from './under';
 import { CORNER_KEEP_FS, CornerKeep, type Box4, type OwnLineTex } from './cornerKeep';
@@ -1803,12 +1804,35 @@ export class Renderer {
     if (last?.mode === 'view') {
       const kept = this.drawView(input, view, { scale: S, draft: true, land: to, keptOnly: true });
       if (kept) return kept;
+      // (render/glideFew.ts, a trial: the chip was slow at the last full picture, so the glide goes on at half scale)
+      const few = glideFewOn() ? (this.chipBehind ??= new ChipBehind(this.kit.gl)) : null;
+      if (few?.behind()) {
+        const half = this.drawView(input, view, { scale: S, draft: true, land: to, stretch: 2 });
+        if (half) return this.noteStretch(this.viewRegion!.scale / S), half;
+      }
     }
     const have = last && last.mode !== 'view' ? this.wholeSq : 0;
     if (glideShows(Math.min(have, S), S)) return this.render(input, have);
     // (the whole card where that is what will lie there; from just above S = 1 on, on the way down)
     if (!isViewScale(St) && glideShows(Math.min(1, S), S)) return this.render(input, glideShows(Math.min(S, wholeScale(St)), S) ? wholeScale(St) : wholeScale(S));
-    return this.drawView(input, view, { scale: S, draft: true, land: to });
+    const out = this.drawView(input, view, { scale: S, draft: true, land: to });
+    if (glideFewOn() && out?.mode === 'view') (this.chipBehind ??= new ChipBehind(this.kit.gl)).drew(), this.noteStretch(this.viewRegion!.scale / S);
+    return out;
+  }
+  private chipBehind: ChipBehind | null = null;
+  /** How far the glide trial shows a picture from its scale: the most (S over the picture's, or the picture's over S), for how long and how many (tests/zoom/glidefew.mjs). */
+  glideFewStats = { worst: 1, longestMs: 0, held: 0 };
+  private stretchSince = 0;
+  private stretchLast = 0;
+  private noteStretch(ratio: number): void {
+    const st = this.glideFewStats, now = performance.now(), off = Math.max(ratio, 1 / ratio), last = this.stretchLast;
+    this.stretchLast = now;
+    if (off <= GLIDE_STEP * (1 + 1e-9) || now - last > 500) this.stretchSince = 0;
+    if (off <= GLIDE_STEP * (1 + 1e-9)) return;
+    st.held++;
+    st.worst = Math.max(st.worst, off);
+    this.stretchSince ||= now;
+    st.longestMs = Math.max(st.longestMs, now - this.stretchSince);
   }
 
   /** How far (mm) the tape's tent, the edge-shadow ring and the hairs of cut edges read the scene. */
@@ -1819,7 +1843,7 @@ export class Renderer {
   }
 
   /** (`keptOnly`: null unless the picture there is can be shown again.) */
-  private drawView(input: RenderInput, view: ViewState, want0: { scale: number; draft: boolean; panning?: boolean; land?: Landing; keptOnly?: boolean }): RenderResult | null {
+  private drawView(input: RenderInput, view: ViewState, want0: { scale: number; draft: boolean; panning?: boolean; land?: Landing; keptOnly?: boolean; stretch?: number }): RenderResult | null {
     const t0 = performance.now();
     const gl = this.kit.gl;
     const project = input.project;
@@ -1896,7 +1920,7 @@ export class Renderer {
       };
       if (isViewScale(St)) settled = viewPlan({ ...planArgs, S: St, want: St, marginMax: apron(St) + panMax, reachAt: apron });
       short = Math.min(1, settled.scale / (settled === exactPlan ? S : St), exactPlan.scale / S);
-      const scale = landingScale(S, isViewScale(St) ? settled.scale : St);
+      const scale = landingScale(S, isViewScale(St) ? settled.scale : St) / (want0.stretch ?? 1);
       place = widestView(view, land, scale, view.dpr);
       plan = planAt(place, scale, panMax);
       if (plan.scale !== scale && place !== view) plan = planAt((place = view), scale, panMax);
@@ -1906,7 +1930,7 @@ export class Renderer {
     let reg = this.viewRegion;
     const keep =
       !!vf && !!reg && !!vf.info && !!vf.sceneKey &&
-      (land ? glideShows(reg.scale, S, short) : acceptsScale(reg.scale, S, plan.scale, want.draft)) &&
+      (land ? glideShows(reg.scale * (want0.stretch ?? 1), S, short) : acceptsScale(reg.scale, S, plan.scale, want.draft)) &&
       regionCovers(reg, { ...cover, reach: noReach ? Math.min(apron(reg.scale), plan.margin) : apron(reg.scale) }) &&
       sameKey(this.viewSceneKey(input, reg), vf.sceneKey);
     if (!keep && want0.keptOnly) return null;
