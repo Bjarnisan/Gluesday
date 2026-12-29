@@ -32,7 +32,7 @@
     if (!kept || !main || kept.build !== main.getAttribute('src')) return;
     if (kept.w !== innerWidth || kept.h !== innerHeight || kept.dpr !== devicePixelRatio) return;
     // every remembered choice as it was (the same rule and the same sum as in startFrame.ts: choices())
-    var skip = /^gluesday\.(sessions(\.|$)|log\.|frame$|aliveNext$|catLast$|lastCard$|backendCrashAck$)/;
+    var skip = /^gluesday\.(sessions(\.|$)|log\.|frame$|aliveNext$|catLast$|lastCard$|backendCrashAck$|screenShownBefore$)/;
     var now = Object.keys(localStorage).filter(function (k) { return !skip.test(k); }).sort().map(function (k) { return k + '=' + localStorage.getItem(k); }).join('\n');
     for (var a = 0x811c9dc5, b = 0x9e3779b9, i = 0; i < now.length; i++) { a = Math.imul(a ^ now.charCodeAt(i), 0x01000193); b = Math.imul(b ^ now.charCodeAt(i), 0x5bd1e995) + (b >>> 13) | 0; }
     if (kept.choices !== now.length + '.' + (a >>> 0) + '.' + (b >>> 0)) return;
