@@ -116,3 +116,14 @@ on the way back from 3D paper they are a third of all the time. The bytes must c
 piece is what a person does most.
 
 What this does not show: cards with hot glue, zooming, a photo taken, and the ARM computer.
+
+## Dragging: what is still drawn whole (29 Dec 2026)
+
+Counted on the PC, 40 moves, at fit, 100 % and 200 % (numbers per thing: NFR-200). A drag now draws only the part that changes, except:
+
+| Still whole | Why | What I would do |
+|---|---|---|
+| Tape over hot glue, clear tape over other tape | A rule (`influence.ts` unsteadyBoxes) from the time when a part had another corner than the picture. That reason is gone. | Take the rule out and let gate G24 judge. |
+| Once more after letting go, near tape, glue or glitter | The same reason (`Renderer.loose`). | Only after a pan, or on a card with a torn edge: there a last bit can really be another. |
+| Hot glue in the hand | Not looked into. A guess: its shape is new with every move, and with what lies on it that is more than 80 % of the picture. | First find out. |
+| Yarn round the card | A guess: it is as large as the card. | Several parts along the thread instead of one box. |

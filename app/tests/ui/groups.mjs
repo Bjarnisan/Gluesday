@@ -325,6 +325,8 @@ await scenario(browser, 'S1', 'group and ungroup: list and keys, the buttons, th
   let items = await page.evaluate(() => [...document.querySelectorAll('[role=menu] [role=menuitem]')].map((e) => e.textContent.trim()));
   check('S1', 'the canvas menu offers Group (and not Ungroup) for two loose pieces', items.some((t) => /^Group/.test(t)) && !items.some((t) => /^Ungroup/.test(t)), items);
   await page.getByRole('menuitem', { name: /^Group/ }).click();
+  // (the menu that closes is not read again as the next one)
+  await page.waitForSelector('[role=menu]', { state: 'detached' });
   await nextFrames(page, 4);
   s = await snap(page);
   check('S1', 'the menu groups them in one step', same(gl(s), ['g_1']) && s.label === 'Group 2 pieces', `${gl(s)} ${s.label}`);
@@ -746,7 +748,8 @@ await scenario(browser, 'S9', 'file round trip, an old flat file, damaged groups
   await page.evaluate(() => window.__store.getState().select([]));
   let r = await reopen(bytes);
   check('S9', 'reopening the saved file brings the group back, name and lock included', same(r.groups, before.groups) && same(r.order, before.order), r.groups);
-  check('S9', 'the reopened card is clean, with no undo steps and no problems', !r.dirty && r.past === 0 && !/problem/.test(r.status), `${r.dirty} ${r.past} ${r.status}`);
+  // (a file carries its undo steps: project/history/file.ts)
+  check('S9', 'the reopened card is clean, with the undo steps it was saved with and no problems', !r.dirty && r.past === before.past && !/problem/.test(r.status), `${r.dirty} ${r.past} of ${before.past} ${r.status}`);
   await nextFrames(page, 4);
   check('S9', 'the list shows the group row again (closed state not in the file)', (await row(page, 'g_1').count()) === 1 && (await row(page, 'g_1').getAttribute('aria-expanded')) === 'true');
   // --- an old flat file: no groups key at all
@@ -873,7 +876,8 @@ await scenario(browser, 'S9', 'file round trip, an old flat file, damaged groups
             check('S11', `${tag}: row height 50 on every row`, same(m.rowsH, [50]), m.rowsH);
             check('S11', `${tag}: name column at least 82 px at the top level, 72 px inside a group`, m.d0 >= 82 && m.d1 >= 72, `${m.d0} ${m.d1}`);
             check('S11', `${tag}: no horizontal overflow in the list or the page`, m.overflowX <= 0 && m.pageOverflowX <= 0, `${m.overflowX} ${m.pageOverflowX}`);
-            check('S11', `${tag}: every caret, eye and lock hit box is 44 px or more and really hit (${m.hitCount})`, m.badHits.length === 0 && m.hitCount >= 14, m.badHits);
+            // (at Simple a lock shows only where there is one, LayersPanel.tsx: the 8 eyes and the caret at least)
+            check('S11', `${tag}: every caret, eye and lock hit box is 44 px or more and really hit (${m.hitCount})`, m.badHits.length === 0 && m.hitCount >= (level === 'all' ? 14 : 9), m.badHits);
             check('S11', `${tag}: smallest text in the list is 13 px or more`, m.minFont >= 13, m.minFont);
           }
           // the group card and the Group them button: sizes in the same context
@@ -964,7 +968,7 @@ await scenario(browser, 'FLAT', 'a card without groups: the same rows and glyphs
   check('FLAT', 'no row is expandable; exactly one tab stop', m.expanded === 0 && m.tabstops === 1, `${m.expanded} ${m.tabstops}`);
   check('FLAT', 'every row is 50 px high and has the same name column width', same(m.rowH, [50]) && m.nameW.length === 1, { h: m.rowH, w: m.nameW });
   info('FLAT', `flat name column ${m.nameW[0]} px (the design says 109 at the real 310 px list)`);
-  check('FLAT', 'every row has the same parts, in the same order (grip, thumb, kind, name, height, buttons)', m.sigs.length === 1 && m.sigs[0] === 'lp-grip|lp-thumb|lp-kind|lp-name|lp-height|lp-btns', m.sigs);
+  check('FLAT', 'every row has the same parts, in the same order (grip, thumb, kind, name with how it is held under it, height, buttons)', m.sigs.length === 1 && m.sigs[0] === 'lp-grip|lp-thumb|lp-kind|lp-words|lp-height|lp-btns', m.sigs);
   check('FLAT', 'no caret column, no group rows, no indent, no drop marks on a flat card', m.caretCells === 0 && m.groupRows === 0 && !m.bodyHtmlHasGroupWords, m);
   check('FLAT', 'the height value is 13 px', m.heightFont === 13, m.heightFont);
   check('FLAT', 'row names are "name, kind" and the eye is named by its action, with no aria-pressed', m.names[0] === 'MERRY XMAS, lettering' && m.eyeLabels[0] === 'Hide MERRY XMAS' && m.pressed === 0, { n: m.names[0], e: m.eyeLabels[0], p: m.pressed });
@@ -983,6 +987,8 @@ await scenario(browser, 'FLAT', 'a card without groups: the same rows and glyphs
   let s = await snap(page);
   check('FLAT', 'the eye hides one piece with the old label', s.flags.l2[0] === false && s.label === 'Hide', s.label);
   await row(page, 'l2').locator('.lp-cell-eye button').click();
+  // (at Simple a lock shows only where there is one: the lock of a loose piece at All)
+  await page.click('.pk-menubar [role="switch"][aria-keyshortcuts="M"]');
   await row(page, 'l1').locator('.lp-cell-lock button').click();
   s = await snap(page);
   check('FLAT', 'the lock locks one piece with the old label', s.flags.l1[1] === true && s.label === 'Lock', s.label);

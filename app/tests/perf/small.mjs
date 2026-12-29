@@ -7,7 +7,8 @@
  * the sheet drawn with the stand-in that fits its values, and the two are compared as they lie in the target (half floats, 1 step =
  * 1/255 of the screen's scale), before anything is rounded. Then the program's own result is put back, so nothing adds up.
  * Prints per stand-in: how many draws, how long it compiled, the largest difference, how many values differ at all, how many by a step.
- * A draw no stand-in fits is named with the reason. Ends with 1 if any value is more than a step away.
+ * A draw no stand-in fits is named with the reason. Ends with 1 if any value is more than a step away. Where the browser has the chip's
+ * timer: the chip's time for all draws of a stand-in, with the whole program and with the stand-in.
  * --warp: Windows' software graphics (only to try the script; a different compiler of the last stage, so no proof).
  */
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -141,7 +142,8 @@ const HOOK = (small, most) => {
       move(target, k.a);
       const before = pixels(k.a);
       step('keeping the target');
-      real.draw.call(gl, mode, first, n);
+      const tx = gl.getExtension('EXT_disjoint_timer_query_webgl2'), timed = (f) => { if (!tx) return f(), null; const q = gl.createQuery(); gl.beginQuery(tx.TIME_ELAPSED_EXT, q); f(); gl.endQuery(tx.TIME_ELAPSED_EXT); return q; };
+      const qOwn = timed(() => real.draw.call(gl, mode, first, n));
       step("the program's own draw");
       move(target, k.b);
       const A = pixels(k.b);
@@ -153,12 +155,16 @@ const HOOK = (small, most) => {
       step('making the stand-in');
       copy(gl, g, q.g, s);
       step('setting its values');
-      real.draw.call(gl, mode, first, n);
+      const qSmall = timed(() => real.draw.call(gl, mode, first, n));
       step("the stand-in's draw");
       const B = pixels(target);
       step('reading that');
-      move(k.b, target);
+      // the whole program once more, after the stand-in: the first of two draws may pay for what the second finds ready
+      move(k.a, target);
       gl.useProgram(g);
+      const qOwn2 = timed(() => real.draw.call(gl, mode, first, n));
+      if (qOwn && qSmall && qOwn2) (S.times ??= []).push({ gl, name: s.name, own: qOwn, small: qSmall, own2: qOwn2 });
+      move(k.b, target);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, read);
       const r = (S.by[s.name] ??= { draws: 0, ms: q.ms, max: 0, differ: 0, step: 0, drawn: 0, of: 0 });
       r.draws++;
@@ -193,10 +199,24 @@ for (const n of names) {
     await p.getByRole('button', { name: /^restore/i }).first().click({ timeout: 90000 });
     await p.waitForFunction(() => { const S = window.__small; return (S.draws > 1 || Object.keys(S.not).length) && performance.now() - S.last > 4000; }, null, { timeout: 150000, polling: 500 });
   } catch (e) { bad.push(String(e.message).split('\n')[0]); }
+  // the chip's own time for both draws of each (its timer: the draws stand between reads, so each is timed alone)
+  await p.evaluate(async () => {
+    const S = window.__small;
+    for (const t of S.times ?? []) {
+      const gl = t.gl, ok = (q) => gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE);
+      for (let i = 0; i < 200 && !(ok(t.own) && ok(t.small) && ok(t.own2)); i++) await new Promise((r) => setTimeout(r, 5));
+      if (!ok(t.own) || !ok(t.small) || !ok(t.own2) || gl.getParameter(gl.getExtension('EXT_disjoint_timer_query_webgl2').GPU_DISJOINT_EXT)) continue;
+      const r = S.by[t.name];
+      (r.ownMs ??= []).push(gl.getQueryParameter(t.own, gl.QUERY_RESULT) / 1e6);
+      (r.smallMs ??= []).push(gl.getQueryParameter(t.small, gl.QUERY_RESULT) / 1e6);
+      (r.own2Ms ??= []).push(gl.getQueryParameter(t.own2, gl.QUERY_RESULT) / 1e6);
+    }
+  });
   const r = await p.evaluate(() => { const { by, not, bad: b, full, before } = window.__small; return { by, not, bad: b, full, before }; });
   console.log(`${n}${r.full ? `   (the first ${DRAWS} draws)` : ''}`);
   for (const [k, v] of Object.entries(r.by)) {
     console.log(`   ${k.padEnd(28)} ${String(v.draws).padStart(3)} draws, compiled in ${String(v.ms).padStart(5)} ms, largest difference ${v.max.toFixed(4)} steps; ${v.differ} of ${v.drawn} drawn values differ, ${v.step} by more than a step`);
+    if (v.ownMs?.length) { const sum = (a) => a.reduce((x, y) => x + y, 0); console.log(`      the chip's time, all ${v.ownMs.length} draws: whole program ${sum(v.ownMs).toFixed(1)} ms before the stand-in and ${sum(v.own2Ms).toFixed(1)} ms after it, stand-in ${sum(v.smallMs).toFixed(1)} ms (${Math.round((100 * sum(v.smallMs)) / sum(v.own2Ms))} % of after)`); }
     if (v.where) console.log(`      for one: ${v.where.map((q) => JSON.stringify(q)).join(' ')}`);
     worst = Math.max(worst, v.max);
     if (v.step) failed = true;

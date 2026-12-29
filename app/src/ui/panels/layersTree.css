@@ -21,7 +21,10 @@
 /* (the lp-row-out keyframes live in kit.css: this file only holds rules scoped to the tree) */
 @media (prefers-reduced-motion: reduce) { .lp-tree .lp-row.lp-ghost[data-state='closing'] { animation: none; } }
 .lp-tree .lp-grip { flex: none; }
+/* the name, and under it how the piece is held: the whole width is the name's */
+.lp-tree .lp-words { flex: 1 1 0; min-width: 0; height: 48px; display: flex; flex-wrap: wrap; align-content: center; gap: 1px 3px; overflow: hidden; }
 .lp-tree .lp-name { flex: 1 1 0; min-width: 0; font-size: 15px; }
+.lp-tree .lp-words .lp-name { flex: 1 0 100%; width: 100%; }
 .lp-tree .lp-name-text { font-size: 15px; }
 .lp-tree .lp-height { width: 28px; }
 .lp-tree .lp-h-val { font-size: 13px; }

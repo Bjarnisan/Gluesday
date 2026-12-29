@@ -6,8 +6,9 @@
  * The working copy is in card space (a deposit that follows its glue was put where it is drawn before the blow), so the
  * glitter pass draws it without the layer's follow map.
  */
-import { bumpGlitterEpoch } from './cache';
+import { bumpGlitterEpoch, depositCache } from './cache';
 import type { Deposit } from './format';
+import { flakePlaces, type MmBox } from './places';
 
 export interface LiveDeposit {
   deposit: Deposit;
@@ -45,4 +46,11 @@ export function liveDepositsChanged(layerIds: readonly string[]): void {
 
 export function hasLiveDeposits(): boolean {
   return live.size > 0;
+}
+
+/** Where the flakes of a layer lie, card mm, before the move of its glue (glitter/follow.ts); null: not known (still being read, or in the air). */
+export function placesOf(l: { id: string; depositId?: string | null }): MmBox[] | null {
+  if (!l.depositId) return [];
+  const dep = liveDepositOf(l.id) ? undefined : depositCache.get(l.depositId);
+  return dep ? flakePlaces(dep) : null;
 }

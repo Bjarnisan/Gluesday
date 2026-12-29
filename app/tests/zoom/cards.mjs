@@ -14,6 +14,9 @@
  *   creased   a crumpled card
  *   strands   twenty layers, a few of them large: two strands of hot glue with a piece on each, white glue, no tape; p1 lies on hot glue,
  *             p2 touches none, p3 is small
+ *   photo-card  as "Make a card from a photo" leaves it and a person goes on: a photo over the whole card, nine pieces ripped from it (one a
+ *             sticker), hot and white glue, white glue with glitter on it twice (once on the top shape: a drag there takes it along), a
+ *             loop of yarn round most of the card and a button, lettering and three shapes. The sample photos of the program
  */
 import { waitRenderIdle } from './lib.mjs';
 
@@ -29,7 +32,50 @@ async function dress(name) {
     const cm = await import('/src/model/capture.ts');
     st().updateProject((d) => { const c = cm.resolveCapture(d.finish); d.finish = cm.withCapture(d.finish, { ...c, mode: 'camera', camera: { ...c.camera, ...patch } }); });
   };
-  if (name === 'crowded') {
+  if (name === 'photo-card') {
+    const file = new File([await (await fetch('/samples/christmas-tree-presents.jpg')).blob()], 'tree.jpg', { type: 'image/jpeg' });
+    const { startNewCard } = await import('/src/ui/dialogs/NewProjectDialog.tsx'), { placedAsInPhoto, asideOf, START_LOOSE } = await import('/src/parts/makeCard.ts');
+    const { putAsset, imageSize } = await import('/src/assets/assetStore.ts'), { placeByHand } = await import('/src/state/placeByHand.ts');
+    const { createCraftLayer } = await import('/src/craftbox/model.ts'), { DEFAULT_STICKER } = await import('/src/model/sticker.ts'), { pourGlitter } = await import('/src/glitter/actions.ts');
+    const { width: iw, height: ih } = await imageSize(file);
+    window.__store.setState({ dirty: false });
+    await startNewCard({ name: 'Photo card', styleId: 'cutglue', presetId: '5x7-portrait', themeId: null, paperId: 'matte-photo', photo: { file, imgW: iw, imgH: ih, crop: { x: 0, y: 0, w: 1, h: 1 }, longSideMm: 177.8 } });
+    st().updateProject((d) => { d.pieceDefaults = { ...d.pieceDefaults, dryStart: undefined, skill: 0.5 }; d.editMode = 'dry-fit'; d.background.paper.printMode = 'photo'; });
+    const c = st().project, photo = c.assets[c.background.imageAssetId], w = c.canvas.widthPx, h = c.canvas.heightPx, mm = c.canvas.dpi / 25.4;
+    // (as parts of a photo are: two large ones, the rest smaller, edges that wander)
+    const parts = [[0.5, 0.36, 0.3, 0.3], [0.3, 0.76, 0.2, 0.14], [0.72, 0.74, 0.17, 0.15], [0.14, 0.4, 0.1, 0.16], [0.86, 0.36, 0.1, 0.14], [0.5, 0.86, 0.13, 0.09], [0.2, 0.14, 0.12, 0.09], [0.82, 0.13, 0.1, 0.08], [0.55, 0.6, 0.11, 0.08]];
+    for (const [i, [x, y, rx, ry]] of parts.entries()) {
+      const cut = new OffscreenCanvas(iw, ih), g = cut.getContext('2d');
+      g.fillStyle = '#000'; g.fillRect(0, 0, iw, ih); g.fillStyle = '#fff'; g.beginPath();
+      for (let a = 0; a < 120; a++) {
+        const t = (a / 120) * 2 * Math.PI, r = 1 + 0.14 * Math.sin(3 * t + i) + 0.08 * Math.sin(7 * t + 2 * i) + 0.03 * Math.sin(17 * t);
+        g.lineTo(iw * (x + rx * r * Math.cos(t)), ih * (y + ry * r * Math.sin(t)));
+      }
+      g.fill();
+      const mask = await putAsset(await cut.convertToBlob({ type: 'image/png' }), 'mask', `part ${i}.png`, { parentId: photo.id });
+      const box = { x0: Math.max(0, Math.floor(iw * (x - 1.25 * rx))), y0: Math.max(0, Math.floor(ih * (y - 1.25 * ry))), x1: Math.min(iw, Math.ceil(iw * (x + 1.25 * rx))), y1: Math.min(ih, Math.ceil(ih * (y + 1.25 * ry))) };
+      const l = { ...placedAsInPhoto(c, photo, mask.id, box, `part ${i}`, 'torn', START_LOOSE.marginMm), id: `f${i}`, seed: 8000 + i }, aside = asideOf(i, START_LOOSE.asideMm);
+      l.transform = { ...l.transform, x: l.transform.x + aside.x * mm, y: l.transform.y + aside.y * mm };
+      st().updateProject((d) => { d.assets[mask.id] = mask; });
+      st().addLayer(placeByHand(i === 8 ? { ...l, sticker: { ...DEFAULT_STICKER } } : l, c));
+    }
+    const line = (glue, width, points, id, seed) => add({ ...F.createGlueLayer(c), glue, strokes: [{ widthMm: width, points: points.map(([x, y]) => [w * x, h * y]) }] }, id, seed);
+    const pour = (points) => pourGlitter({ path: points.map(([x, y]) => [(w * x) / mm, (h * y) / mm]) });
+    line('hot-glue', 5, [[0.24, 0.58], [0.4, 0.6]], 'g1', 8101);
+    line('pva', 9, [[0.66, 0.67], [0.76, 0.7], [0.84, 0.67]], 'g3', 8103);
+    await window.__engine.whenIdle();
+    await pour([[0.62, 0.65], [0.88, 0.7]]);
+    line('hot-glue', 5, [[0.7, 0.9], [0.86, 0.87]], 'g2', 8102);
+    const loop = Array.from({ length: 61 }, (_, i) => [w * 0.41 * Math.cos((i / 60) * 6.1), h * 0.42 * Math.sin((i / 60) * 6.1)]);
+    add({ ...createCraftLayer('yarn', w / 2, h / 2, { path: loop, color: '#b3262c' }) }, 'y1', 8201);
+    add({ ...createCraftLayer('button', w * 0.5, h * 0.075) }, 'y2', 8202);
+    add({ ...F.createTextLayer(c, 'Merry'), transform: { x: w * 0.5, y: h * 0.22, rotation: 0, scale: 1, flipX: false } }, 't1', 8301);
+    [['heart', '#b3202a', 0.24, 0.3, 0.45], ['circle', '#2f7d4f', 0.78, 0.6, 0.4], ['star', '#c9a227', 0.5, 0.5, 0.5]].forEach(([kind, colour, x, y, size], i) => add({ ...F.createShapeLayer(c, kind, colour), transform: { x: w * x, y: h * y, rotation: 0.3 * i, scale: size, flipX: false } }, `s${i}`, 8400 + i));
+    // (a drag at the middle of the top shape takes this glue, and its glitter goes with it; the other pair stays)
+    line('pva', 9, [[0.45, 0.5], [0.5, 0.505], [0.55, 0.495]], 'g4', 8104);
+    await window.__engine.whenIdle();
+    await pour([[0.44, 0.5], [0.56, 0.5]]);
+  } else if (name === 'crowded') {
     const kinds = ['star', 'heart', 'circle', 'rect'], colours = ['#2f7d4f', '#c9a227', '#b3202a', '#2a4d8f', '#e8dfc8', '#7a3b8f'];
     let s = 7;
     const rnd = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);

@@ -137,6 +137,22 @@ runs with the tool were nearly three times **slower** (222 s against 78), tokens
 anew, 13 s each while the full test kept the computer busy. Now each name can say its file (`clamp@color/`), so all names go in one call: 2 s for eight. What a plain search
 finds is as right: in three rounds nobody missed a file. The gain is for names made in many places (`clamp` is made in 65), and it is less writing of search scripts.
 
+### Step 4, the biggest file in parts: no gain, undone
+
+`Renderer.ts` in 14 files (4,176 lines, then 1,172 and 13 smaller ones); 110 of 110 kept pictures the same, dot for dot. The rule was set before the test: it stays only if time and tokens are both at least 10 % less over two rounds.
+
+Round 1, eight questions and one change, three AIs each, everything right in both:
+
+| Average of three | In parts | Whole |
+|---|---|---|
+| Seconds | 105 | 117 |
+| Tokens taken in by searching and reading | 128,000 | 119,000 |
+| Tokens handled in all turns together | 1.83 million | 1.67 million |
+
+Round 2, three planted faults to find and mend. Three AIs were done (two with the file whole in 136 and 271 s, one with the parts in 198 s), all faults right. The other three (one whole, two in parts) were stopped after 48 minutes: by then the parts had used 6.10 million tokens on average and the whole file 4.81, and nothing left to come could turn that round. So the times of round 2 say nothing.
+
+Why it does not help: these AIs search for a word and read the lines round it. They hardly ever read a file from end to end, so its length costs them little; more files mean more places to look.
+
 ## Not worth it
 
 - A search index or database of the code: it goes stale, and search on demand works.

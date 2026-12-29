@@ -14,6 +14,7 @@ import { pieceSides } from './pieceColour';
 import { grainOf, pictureOf, reachOf, shapeIn, sheetOf, stampPaper, tornRim } from '../holes/sheetOf';
 import type { HoleStamp } from '../holes/stamp';
 import type { BuiltPiece } from './types';
+import { finish } from '../util/steps';
 
 export interface PokeOpts {
   pokes: Pokes;
@@ -47,58 +48,74 @@ function rimOf(p: BuiltPiece, layer: Layer): [number, number, number] {
   return tornRim(pieceSides(layer, p, print).core.map(srgb) as [number, number, number]);
 }
 
-export function pokePieces(pieces: BuiltPiece[], layer: Layer, o: PokeOpts): BuiltPiece[] {
+export const pokePieces = (pieces: BuiltPiece[], layer: Layer, o: PokeOpts): BuiltPiece[] => finish(pokeSteps(pieces, layer, o));
+
+/** The same, written in steps: it stops after each hole (util/stepRunner.ts), so that a card with many new holes keeps the page answering. */
+export function* pokeSteps(pieces: BuiltPiece[], layer: Layer, o: PokeOpts): Generator<void, BuiltPiece[]> {
   const young = o.pokes.list.filter((q) => q.f === 2);
-  if (!young.length) return poke(pieces, layer, o);
+  if (!young.length) return yield* poke(pieces, layer, o);
   // (the piece without the new ones is kept with it: holes/whole.ts)
-  const old = o.pokes.list.filter((q) => q.f !== 2), before = old.length ? poke(pieces, layer, { ...o, pokes: { v: 1, list: old }, tag: `${o.tag}-1` }) : pieces;
-  return poke(before, layer, { ...o, pokes: { v: 1, list: young } }).map((p, i) => (p === before[i] ? p : { ...p, whole: before[i] }));
+  const old = o.pokes.list.filter((q) => q.f !== 2), before = old.length ? yield* poke(pieces, layer, { ...o, pokes: { v: 1, list: old }, tag: `${o.tag}-1` }) : pieces;
+  return (yield* poke(before, layer, { ...o, pokes: { v: 1, list: young } })).map((p, i) => (p === before[i] ? p : { ...p, whole: before[i] }));
 }
 
-function poke(pieces: BuiltPiece[], layer: Layer, o: PokeOpts): BuiltPiece[] {
-  return pieces.map((p) => {
+function* poke(pieces: BuiltPiece[], layer: Layer, o: PokeOpts): Generator<void, BuiltPiece[]> {
+  const out: BuiltPiece[] = [];
+  for (const p of pieces) {
     const { width: w, height: h } = p;
     // (a piece without a stored grain angle is cut along 0)
-    const spots = o.pokes.list.map((q) => spotIn(q, o, p.x, p.y, w, h, p.paper, p.grainAngle ?? 0, p.look.paper.thicknessMm)).filter((s) => s !== null);
-    if (!spots.length) return p;
-    const albedo = new Uint8ClampedArray(p.albedo.data), fields = new Float32Array(p.fields);
-    const glue = p.glue ? new Uint8ClampedArray(p.glue) : null, ink = p.ink ? { ...p.ink, map: new Uint8ClampedArray(p.ink.map) } : undefined;
-    const core = rimOf(p, layer);
-    let touched = false;
-    for (const { stamp: s, x, y } of spots)
-      for (let j = 0; j < s.h; j++)
-        for (let i = 0; i < s.w; i++) {
-          const a = j * s.w + i, k = (y + j) * w + x + i, at = 4 * k;
-          const open = s.open[a];
-          if (ink) {
-            // (ink has no paper of its own: it is gone where the hole is)
-            if (open <= 0) continue;
-            touched = true;
-            albedo[at + 3] *= 1 - open;
-            for (let c = 0; c < 4; c++) ink.map[at + c] *= 1 - open;
-            continue;
-          }
-          // (the rim of a hole made just before is no edge any more where this one opens it)
-          if (fields[at] <= 0) {
-            fields[at] = Math.min(fields[at], Math.max(-p.pad, -s.sdf[a]));
-            continue;
-          }
-          const c = s.core[a], lit = s.lit[a];
-          if (c !== 0 || lit !== 1) for (let q = 0; q < 3; q++) albedo[at + q] = (albedo[at + q] * (1 - c) + 255 * core[q] * c) * lit;
-          const cut = Math.max(-p.pad, -s.sdf[a]);
-          if (cut < fields[at]) {
-            fields[at] = cut;
-            if (cut <= 0) touched = true;
-            if (fields[at + 1] < -0.5) fields[at + 1] = Math.min(fields[at + 1], cut - 24);
-          }
-          if (open > 0.5) {
-            fields[at + 1] = Math.min(0, fields[at + 1]);
-            if (glue) glue[at] = glue[at + 1] = glue[at + 2] = glue[at + 3] = 0;
-          }
+    const spots: Spot[] = [];
+    for (const q of o.pokes.list) {
+      const s = spotIn(q, o, p.x, p.y, w, h, p.paper, p.grainAngle ?? 0, p.look.paper.thicknessMm);
+      if (s) spots.push(s);
+      yield;
+    }
+    out.push(pokedPiece(p, layer, o, spots));
+    yield;
+  }
+  return out;
+}
+
+function pokedPiece(p: BuiltPiece, layer: Layer, o: PokeOpts, spots: Spot[]): BuiltPiece {
+  const { width: w, height: h } = p;
+  if (!spots.length) return p;
+  const albedo = new Uint8ClampedArray(p.albedo.data), fields = new Float32Array(p.fields);
+  const glue = p.glue ? new Uint8ClampedArray(p.glue) : null, ink = p.ink ? { ...p.ink, map: new Uint8ClampedArray(p.ink.map) } : undefined;
+  const core = rimOf(p, layer);
+  let touched = false;
+  for (const { stamp: s, x, y } of spots)
+    for (let j = 0; j < s.h; j++)
+      for (let i = 0; i < s.w; i++) {
+        const a = j * s.w + i, k = (y + j) * w + x + i, at = 4 * k;
+        const open = s.open[a];
+        if (ink) {
+          // (ink has no paper of its own: it is gone where the hole is)
+          if (open <= 0) continue;
+          touched = true;
+          albedo[at + 3] *= 1 - open;
+          for (let c = 0; c < 4; c++) ink.map[at + c] *= 1 - open;
+          continue;
         }
-    if (!touched) return p;
-    return { ...p, albedo: { width: w, height: h, data: albedo }, fields, glue, ink, rings: ink ? p.rings : opened(p, spots.map((s) => s.ring), fields), version: `${p.version}:${o.tag}` };
-  });
+        // (the rim of a hole made just before is no edge any more where this one opens it)
+        if (fields[at] <= 0) {
+          fields[at] = Math.min(fields[at], Math.max(-p.pad, -s.sdf[a]));
+          continue;
+        }
+        const c = s.core[a], lit = s.lit[a];
+        if (c !== 0 || lit !== 1) for (let q = 0; q < 3; q++) albedo[at + q] = (albedo[at + q] * (1 - c) + 255 * core[q] * c) * lit;
+        const cut = Math.max(-p.pad, -s.sdf[a]);
+        if (cut < fields[at]) {
+          fields[at] = cut;
+          if (cut <= 0) touched = true;
+          if (fields[at + 1] < -0.5) fields[at + 1] = Math.min(fields[at + 1], cut - 24);
+        }
+        if (open > 0.5) {
+          fields[at + 1] = Math.min(0, fields[at + 1]);
+          if (glue) glue[at] = glue[at + 1] = glue[at + 2] = glue[at + 3] = 0;
+        }
+      }
+  if (!touched) return p;
+  return { ...p, albedo: { width: w, height: h, data: albedo }, fields, glue, ink, rings: ink ? p.rings : opened(p, spots.map((s) => s.ring), fields), version: `${p.version}:${o.tag}` };
 }
 
 /** The outline with the holes: as exact as they were made where they lie clear of everything, else traced again from the picture. */

@@ -183,6 +183,8 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
       <span className="lp-kind">
         <Icon name={KIND_ICON[l.kind]} />
       </span>
+      {/* (the slip lies under the name: beside it, it left the name 18 to 42 px) */}
+      <span className="lp-words">
       <RowName
         id={l.id}
         text={shown}
@@ -207,6 +209,7 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
           may tear
         </span>
       )}
+      </span>
       {l.kind === 'tape' || l.kind === 'glue' || l.kind === 'glitter' || l.kind === 'craft' || isWindow(l) || isBehind(l) ? (
         // tape, glue and glitter lie flat on whatever is below: no height
         <span className="lp-height" aria-hidden />

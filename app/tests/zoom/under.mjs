@@ -112,7 +112,7 @@ async function compare({ steps, seed, zoom }) {
   const top = P.layers.at(-1).id;
   const nudge = () => { set(top, (x) => shift(x, 3, 0, 0)); e.setProject(P); e.frame(); };
   nudge(); nudge();
-  r.restoreUnder = function (f, ctx) { put.call(this, f, ctx); gl.bindFramebuffer(gl.FRAMEBUFFER, f.hw); gl.clearBufferfv(gl.COLOR, 0, [0, 1, 1, 1]); };
+  r.restoreUnder = function (kept, ctx, f, ...at) { put.call(this, kept, ctx, f, ...at); gl.bindFramebuffer(gl.FRAMEBUFFER, f.hw); gl.clearBufferfv(gl.COLOR, 0, [0, 1, 1, 1]); };
   nudge();
   const bad = shot();
   delete r.restoreUnder;
