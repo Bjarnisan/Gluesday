@@ -3,10 +3,11 @@
  *
  *   node tests/perf/standin.mjs --base http://127.0.0.1:8795 [--warp] [--shots <folder>]
  *
- * For a program built with `vite build --mode testbuild` and served by the helper. Three cards: empty, a star cut by hand, a photo. The
+ * For a program built with `vite build --mode testbuild` and served by the helper. Four cards: empty, a star cut by hand, a photo, the sample card. The
  * same still card is drawn whole, whole again (the control: must be equal), by the stand-ins, and whole at last (must be equal to the first).
  * Allowed for the stand-ins: at most 1 step of 255, in at most 50 of a million values. An exported picture made while the stand-ins are on
- * must be equal to one made without. Ends with 1 otherwise. --warp: Windows' software graphics.
+ * must be equal to one made without. Ends with 1 otherwise. On an RTX 3080 the whole program itself now and then draws up to 200 values
+ * another way, by 2 steps at most (29 Dec): a FAILED there is to be looked at against that, not waved through (NFR-198). --warp: Windows' software graphics.
  */
 import { createRequire } from 'node:module';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -57,14 +58,18 @@ const compare = () => p.evaluate(async () => {
     const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const leftOut = r.leftOut;
     standIns(false);
-    return { px, w, h, by };
+    return { px, w, h, by, leftOut };
   };
   const diff = (a, c) => { let most = 0, n = 0; for (let i = 0; i < a.length; i++) { const d = Math.abs(a[i] - c[i]); if (d) { n++; if (d > most) most = d; } } return { most, n, perMillion: +((n * 1e6) / a.length).toFixed(2) }; };
   const file = async (on) => { standIns(on); by = {}; try { const m = await e.exportBitmap(0.5), c = new OffscreenCanvas(m.width, m.height), g = c.getContext('2d'); g.drawImage(m, 0, 0); return { px: g.getImageData(0, 0, m.width, m.height).data, by }; } finally { standIns(false); } };
   try {
-    draw(false); // (the first after a rest may round a few values another way)
-    const one = draw(false), two = draw(false), small = draw(true), last = draw(false);
+    // (the whole program's first drawings after a rest may round a few values another way than its later ones: drawn until two in a row
+    // are equal, and how many that took is told. The control after it, and the one after the stand-ins, must still be equal)
+    let one = draw(false), settled = 1;
+    for (let q = draw(false); settled < 8 && diff(one.px, q.px).n; settled++) (one = q), (q = draw(false));
+    const two = draw(false), small = draw(true), last = draw(false);
     const seen = new Set(); for (let i = 0; i < one.px.length; i += 4000) seen.add(one.px.slice(i, i + 3).join());
     const f0 = await file(false), f1 = await file(false), f2 = await file(true);
     const c = new OffscreenCanvas(small.w, small.h), img = new ImageData(small.w, small.h);
@@ -72,7 +77,7 @@ const compare = () => p.evaluate(async () => {
     c.getContext('2d').putImageData(img, 0, 0);
     const shot = new Uint8Array(await (await c.convertToBlob()).arrayBuffer());
     let s = ''; for (let i = 0; i < shot.length; i += 0x8000) s += String.fromCharCode(...shot.subarray(i, i + 0x8000));
-    return { size: [one.w, one.h], colours: seen.size, wholeBy: one.by, smallBy: small.by, control: diff(one.px, two.px), standIn: diff(one.px, small.px), after: diff(one.px, last.px), exportBy: f2.by, fileControl: diff(f0.px, f1.px), file: diff(f1.px, f2.px), shot: btoa(s) };
+    return { settled, size: [one.w, one.h], colours: seen.size, wholeBy: one.by, smallBy: small.by, leftOut: small.leftOut, control: diff(one.px, two.px), standIn: diff(one.px, small.px), after: diff(one.px, last.px), exportBy: f2.by, fileControl: diff(f0.px, f1.px), file: diff(f1.px, f2.px), shot: btoa(s) };
   } finally { kit.isReady = own; kit.program = program; standIns(false); }
 });
 
@@ -86,9 +91,10 @@ const card = async (name, wants) => {
   if (r.standIn.most > MOST_STEP) wrong.push(`more than ${MOST_STEP} step`);
   if (r.standIn.perMillion > MOST_PER_MILLION) wrong.push(`more than ${MOST_PER_MILLION} of a million values`);
   for (const w of wants) if (!only.includes(w)) wrong.push(`${w} was not used`);
+  if (r.leftOut) wrong.push('something was left out of the stand-ins\' picture');
   if (only.includes('render-piece')) wrong.push('the whole program was used among the stand-ins');
   if (r.file.n > r.fileControl.n || !r.exportBy['render-piece'] || Object.keys(r.exportBy).some((n) => n !== 'render-piece' && n !== 'render-piece-full')) wrong.push('the exported picture is not the whole program\'s');
-  console.log(`${name}  ${r.size.join(' x ')}, ${r.colours} colours; whole by ${JSON.stringify(r.wholeBy)}, stand-ins ${JSON.stringify(r.smallBy)}\n   control ${r.control.n} values differ; stand-ins: largest ${r.standIn.most}, ${r.standIn.n} values = ${r.standIn.perMillion} of a million; whole again ${r.after.n}; export: ${r.file.n} differ (control ${r.fileControl.n}), by ${JSON.stringify(r.exportBy)}${wrong.length ? `\n   NOT RIGHT: ${wrong.join('; ')}` : ''}`);
+  console.log(`${name}  ${r.size.join(' x ')}, ${r.colours} colours; whole by ${JSON.stringify(r.wholeBy)}, stand-ins ${JSON.stringify(r.smallBy)}\n   the same twice from drawing ${r.settled} on; control ${r.control.n} values differ; stand-ins: largest ${r.standIn.most}, ${r.standIn.n} values = ${r.standIn.perMillion} of a million; whole again ${r.after.n}; export: ${r.file.n} differ (control ${r.fileControl.n}), by ${JSON.stringify(r.exportBy)}${wrong.length ? `\n   NOT RIGHT: ${wrong.join('; ')}` : ''}`);
   if (wrong.length) failed = true;
 };
 await card('an empty card', ['render-piece-card']);
@@ -104,24 +110,33 @@ await p.mouse.up();
 await card('a star cut by hand', ['render-piece-card', 'render-piece-extras-0']);
 
 await p.keyboard.press('Escape');
+const SAMPLE = new URL('../../src/project/__tests__/samples/1.0.0-demo.gluesday', import.meta.url);
+/** Opens a file by dropping it, over whatever is on the card. */
+const drop = async (bytes, kind) => {
+  await p.evaluate((b64) => {
+    const d = new DataTransfer();
+    d.items.add(new File([Uint8Array.from(atob(b64), (x) => x.charCodeAt(0))], 'card.gluesday'));
+    window.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: d }));
+  }, Buffer.from(bytes).toString('base64'));
+  const discard = p.getByRole('button', { name: 'Discard changes' }); // (the star)
+  const there = p.waitForFunction((k) => window.__store.getState().project.layers.some((l) => l.kind === k), kind, { timeout: 60000 });
+  await Promise.race([discard.click({ timeout: 60000 }).catch(() => {}), there]);
+  await there.catch(async (e) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'standin-stuck.png') }); throw e; });
+};
 // (one photo of the sample card, cut with scissors, on the plain card this started with)
 {
-  const z = unzipSync(new Uint8Array(readFileSync(new URL('../../src/project/__tests__/samples/1.0.0-demo.gluesday', import.meta.url)))), project = JSON.parse(strFromU8(z['project.json']));
+  const z = unzipSync(new Uint8Array(readFileSync(SAMPLE))), project = JSON.parse(strFromU8(z['project.json']));
   const photo = project.layers.find((l) => l.kind === 'image');
   photo.look = { ...photo.look, cut: { ...photo.look?.cut, tool: 'scissors' } };
   project.layers = [photo];
   project.finish.showSurface = false;
   project.background.paper = { ...project.background.paper, type: 'cardstock', wrinkle: 0 };
   z['project.json'] = strToU8(JSON.stringify(project));
-  await p.evaluate((b64) => {
-    const d = new DataTransfer();
-    d.items.add(new File([Uint8Array.from(atob(b64), (x) => x.charCodeAt(0))], 'photo.gluesday'));
-    window.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: d }));
-  }, Buffer.from(zipSync(z)).toString('base64'));
+  await drop(zipSync(z), 'image');
 }
-await p.getByRole('button', { name: 'Discard changes' }).click({ timeout: 60000 }); // (the star)
-await p.waitForFunction(() => window.__store.getState().project.layers.some((l) => l.kind === 'image'), null, { timeout: 60000 }).catch(async (e) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'standin-stuck.png') }); throw e; });
 await card('a card with a photo', ['render-piece-card', 'render-piece-extras-0']);
+await drop(readFileSync(SAMPLE), 'tape');
+await card('the sample card', ['render-piece-card', 'render-piece-extras-0']);
 await b.close();
 console.log(failed ? 'FAILED' : 'all right');
 process.exit(failed ? 1 : 0);

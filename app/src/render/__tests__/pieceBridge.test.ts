@@ -80,12 +80,29 @@ describe('the bridge', () => {
     piece(b, 1); // (a tool picked later)
     const wait = b.settle();
     expect(wait).toBeInstanceOf(Promise);
-    expect(t.asked).toEqual(['render-piece-plain-1']);
-    await t.finish('render-piece-plain-1');
+    expect(t.asked).toEqual(['render-piece-extras-1']); // (the one that will do for every piece cut with it)
+    await t.finish('render-piece-extras-1');
     await wait;
     piece(b, 1);
     expect(b.settle()).toBeNull();
-    expect(t.now()).toBe('render-piece-plain-1');
+    expect(t.now()).toBe('render-piece-extras-1');
+  });
+
+  it('draws a plain piece with the larger stand-in when only that is there (a restored card lost its pieces for 6 s)', () => {
+    const t = fake(), b = new PieceBridge(t.kit, WHOLE);
+    t.there.add('render-piece-extras-0');
+    piece(b);
+    expect(b.settle()).toBeNull();
+    expect(t.now()).toBe('render-piece-extras-0');
+    expect(t.asked).toEqual([]);
+  });
+
+  it('waits for the one that is on its way, and does not ask for another beside it', () => {
+    const t = fake(), b = new PieceBridge(t.kit, WHOLE);
+    void b.ask(smallPieces(0).find((s) => s.name === 'render-piece-plain-0')!);
+    piece(b);
+    expect(b.settle()).toBeInstanceOf(Promise);
+    expect(new Set(t.asked)).toEqual(new Set(['render-piece-plain-0']));
   });
 
   it('waits for the whole program when no small one will do', () => {
@@ -109,11 +126,12 @@ describe('the bridge', () => {
   it('goes on with the whole one when a small one does not compile', async () => {
     const t = fake(), b = new PieceBridge(t.kit, WHOLE), say = vi.spyOn(console, 'error').mockImplementation(() => {});
     (t.kit as { programAsync: unknown }).programAsync = (n: string) => (t.asked.push(n), n === 'render-piece' ? new Promise(() => {}) : Promise.reject(new Error('no')));
-    await b.ask(smallPieces(0)[0]);
+    await b.ask(smallPieces(8)[0]);
+    await b.ask(smallPieces(8)[1]);
     card(b);
     expect(b.settle()).toBeInstanceOf(Promise);
-    expect(t.asked).toEqual(['render-piece-card', 'render-piece']);
-    expect(say).toHaveBeenCalledTimes(1);
+    expect(t.asked).toEqual(['render-piece-card', 'render-piece-card-8', 'render-piece']);
+    expect(say).toHaveBeenCalledTimes(2);
     say.mockRestore();
   });
 
