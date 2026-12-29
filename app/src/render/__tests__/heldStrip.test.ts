@@ -1,0 +1,64 @@
+// The pictures of a held piece made in the Renderer (heldStrip): no fault leaves them half made, and a piece without pictures of its own
+// is never put together from them (render/heldAbove.ts).
+import { afterEach, describe, expect, it } from 'vitest';
+import type { RenderLayer } from '../contracts';
+import type { GLKit } from '../glkit';
+import { HeldAbove } from '../heldAbove';
+import { Renderer } from '../Renderer';
+
+const lay = (id: string): RenderLayer => ({ layer: { id, kind: 'shape' }, built: null, layerMatrix: Float32Array.from([1, 0, 0, 0, 1, 0, 0, 0, 1]) }) as unknown as RenderLayer;
+const ls = Array.from({ length: 6 }, (_, i) => lay(`l${i}`));
+const tick = () => new Promise((ok) => setTimeout(ok, 0));
+const target = (width: number, height: number) => ({ width, height, textures: [{}], fbo: {}, dispose: () => {} });
+const gl = () => ({ RGBA16F: 4, RGBA: 5, HALF_FLOAT: 6, SCISSOR_TEST: 1, enable() {}, disable() {}, isEnabled: () => false, scissor() {}, viewport() {} });
+const kit = (float = true) => ({ gl: gl(), colorBufferFloat: float, programAsync: async () => ({}), target }) as unknown as GLKit;
+
+/** Pictures begun for layer 2, the whole frame as one strip; `see`: the piece lets light through (no pictures of its own). */
+async function begun(see: boolean) {
+  const h = new HeldAbove(kit(), () => true), frame = {}, through = (rl: RenderLayer) => see && rl.layer.id === 'l2';
+  h.begin(frame, ['b'], ls, ls, false, through);
+  await tick();
+  expect(h.ahead(frame, ['b'], ls, ['l2'], through)).toBe(true);
+  return { h, box: h.nextStrip(100, 300, () => [10, 10, 40, 40], 300)! };
+}
+/** A Renderer with nothing but what heldStrip uses; `draw` stands for drawing the scene. */
+function renderer(draw: () => void = () => {}) {
+  const seen = { aside: 0 };
+  const r = {
+    kit: kit(), floatTargets: true, heldApron: null, heldKeep: 0, reaches: null,
+    looksRound: () => ({ scene: 0, capture: 0 }), noteMemory: () => {}, asideFor: () => (seen.aside++, {}), putIn: () => {},
+    drawScene: draw, blit: () => {}, dropUnder: () => {}, copyHeight: () => {},
+  };
+  const strip = (ha: HeldAbove, box: number[], f: Record<string, unknown>) =>
+    (Renderer.prototype as unknown as { heldStrip: (...a: unknown[]) => void }).heldStrip.call(r, { layers: ls }, { scale: 1, cx0: 0, cy0: 0, cx1: 100, cy1: 300, w: 100, h: 300 }, f, ha, box);
+  return { strip, seen };
+}
+
+describe('the pictures made in the Renderer', () => {
+  it('a piece that lets light through, made over the whole frame: put aside and back, not put together from pictures it has not', async () => {
+    const { h, box } = await begun(true), { strip, seen } = renderer(), f = { w: 100, h: 300, acc: { fbo: {} }, held: null };
+    expect(box).toEqual([0, 0, 100, 300]);
+    expect(() => strip(h, box, f)).not.toThrow();
+    expect([h.making, h.ready(), h.canLay(), seen.aside]).toEqual([null, true, false, 1]);
+  });
+  it('a strip that goes wrong: the pictures go, nothing is left being made, the frame is drawn exactly again', async () => {
+    const { h, box } = await begun(false), { strip } = renderer(() => { throw new Error('lost'); }), f = { w: 100, h: 300, acc: { fbo: {} }, held: null } as Record<string, unknown>;
+    expect(() => strip(h, box, f)).toThrow('lost');
+    expect([h.making, h.ready(), h.why, f.loose]).toEqual([null, false, 'fault', true]);
+  });
+});
+
+describe('without float targets', () => {
+  afterEach(() => void delete (globalThis as { __heldAboveOn?: boolean }).__heldAboveOn);
+  it('the trial is off: nothing is made', async () => {
+    (globalThis as { __heldAboveOn?: boolean }).__heldAboveOn = true;
+    const out = [];
+    for (const float of [false, true]) {
+      const h = new HeldAbove(kit(float)), frame = {};
+      h.begin(frame, ['b'], ls, ls, false, () => false);
+      await tick();
+      out.push(h.ahead(frame, ['b'], ls, ['l2'], () => false) && !!h.nextStrip(100, 300));
+    }
+    expect(out).toEqual([false, true]);
+  });
+});

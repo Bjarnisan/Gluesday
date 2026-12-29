@@ -1605,7 +1605,7 @@ export class Engine {
         let scale = wholeScale(this.view.zoom * dpr);
         if (this.interacting && slow) scale = Math.min(scale, 0.5);
         if (this.preparing) this.freeSpares('whole');
-        this.lastResult = this.renderer.render(input, scale);
+        this.lastResult = this.renderer.render(input, scale, { draft: this.interacting, view: this.view });
       }
       if (this.preparing) this.freeSpares();
       this.renderer.cardAway = this.lifted;

@@ -59,7 +59,7 @@ export const trialOn = (): boolean =>
   (globalThis as { __heldAboveOn?: boolean }).__heldAboveOn ?? (typeof location !== 'undefined' && new URLSearchParams(location.search).get('heldabove') !== '0');
 
 /** Why a drag goes the exact way (shown for the owner's pictures; tests). */
-export type Why = 'laid over' | 'peek' | 'off' | 'at rest' | 'moved apart' | 'nothing above' | 'see-through sheet above' | 'layers came or went' | 'not ready' | 'not picked';
+export type Why = 'laid over' | 'peek' | 'off' | 'at rest' | 'moved apart' | 'nothing above' | 'see-through sheet above' | 'layers came or went' | 'not ready' | 'not picked' | 'fault';
 
 /**
  * Which layers move in this picture: `was` the layers of the picture before, `now` these. One run of them, lo..hi, with something above;
@@ -179,7 +179,8 @@ export class HeldAbove {
   /** The layer that sent it the exact way, where one did (-1: none). */
   stopAt = -1;
 
-  constructor(private kit: GLKit, private on: () => boolean = trialOn) {}
+  // (the pictures are half floats: what lies above multiplies by more than 1 and adds less than 0, so without float targets the trial is off)
+  constructor(private kit: GLKit, private on: () => boolean = () => trialOn() && kit.colorBufferFloat) {}
 
   /**
    * Before a picture of the view is drawn. `draft`: a hand moves something; `was`: the layers the frame shows now. `seeThrough`: a layer
@@ -384,6 +385,14 @@ export class HeldAbove {
     void this.kit.programAsync(MOVE, VS, MOVE_FS).then((p) => (this.moveProgram = p), () => undefined);
   }
   /** The strip was made. */
+  /** Can the frame be put together from the pictures (whole)? Not where the piece has none of its own (see-through, or not found). */
+  canLay(): boolean {
+    return !!(this.pieceBox && this.below && this.p0 && this.p1 && this.c && this.mc);
+  }
+  /** Nothing picked, or a strip went wrong while made: the pictures go at once (none half made stays behind, nor `making`). */
+  forget(why: Why): void {
+    this.drop(why);
+  }
   made(box: Box): void {
     this.making = null;
     this.rows = box[3];
