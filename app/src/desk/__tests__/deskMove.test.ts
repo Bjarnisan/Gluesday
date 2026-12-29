@@ -1,7 +1,7 @@
 /** The desk's picture is moved with the view and made anew only when it is not enough (NFR-191). */
 import { describe, expect, it } from 'vitest';
 import type { DeskScene, DeskView } from '../types';
-import { around, DESK_MARGIN, deskMove, reachesFurther, reaching, scrapBox, seenBy, type Painted } from '../ui/deskMove';
+import { around, DESK_MARGIN, deskMove, farView, reachesFurther, reaching, scrapBox, seenBy, type Painted } from '../ui/deskMove';
 
 const view = (o: Partial<DeskView> = {}): DeskView => ({ x: 400, y: 100, pxPerMm: 4, width: 1400, height: 1000, dpr: 1.5, light: { dir: [0.3, 0.4, 0.8], rgb: [1, 1, 1] }, keepOut: { x0: 0, y0: 0, x1: 148, y1: 210 }, ...o });
 /** A scene whose scraps lie in this box (one glue spot in each corner). */
@@ -16,7 +16,7 @@ const seen = (p: Painted, now: DeskView, mm: number): number => {
 };
 
 describe('the desk moves with the view', () => {
-  it('the same view: not moved at all', () => expect(deskMove(painted(), view())).toEqual({ x: 0, y: 0, k: 1, enough: true }));
+  it('the same view: not moved at all', () => expect(deskMove(painted(), view())).toEqual({ x: 0, y: 0, k: 1, enough: true, covers: true }));
 
   it('a pan: every scrap where the view says, by whole device px', () => {
     const now = view({ x: 437.3, y: 61 }), m = deskMove(painted(), now)!;
@@ -41,6 +41,14 @@ describe('the desk moves with the view', () => {
     expect(enough({ pxPerMm: 1.9 }, painted({ scene: scene(0, 0, 1, 1) }))).toBe(false);
     // (however far, when all the scraps are in the picture)
     expect(enough({ x: 900, y: 500 }, painted({ scene: scene(-40, 0, 190, 200) }))).toBe(true);
+  });
+
+  it('stretched too far it is not enough, but it still covers: a zoom in goes on with it', () => {
+    const m = deskMove(painted({ scene: scene(-40, 0, 190, 200) }), view({ pxPerMm: 4 * 3, x: 700 - 300 * 3, y: 500 - 400 * 3 }))!;
+    expect([m.enough, m.covers]).toEqual([false, true]);
+    // a zoom out past what it reaches: scraps are missing
+    const out = deskMove(painted(), view({ pxPerMm: 1.5, x: 700 - 300 * 1.5 / 4, y: 500 - 400 * 1.5 / 4 }))!;
+    expect([out.enough, out.covers]).toEqual([false, false]);
   });
 
   it('another light, size or photographed card: to be painted now', () => {
@@ -83,4 +91,30 @@ it('knows where the scraps lie, with room for their shadows, and glue spots too'
   const sc = { card: { w: 148, h: 210 }, scraps: [scrap, film] } as unknown as DeskScene;
   expect(scrapBox(sc)).toEqual([-32, 8, 217, 67]);
   expect(scrapBox(sc)).toBe(scrapBox(sc));
+});
+
+describe('the coarse picture of every scrap, for a zoom out', () => {
+  it('none where the picture holds every scrap already', () => {
+    const near = scene(10, 10, 100, 150);
+    expect(farView(painted({ scene: near }), view())).toBeNull();
+    expect(farView(painted({ scene: scene(0, 0, 0, 0) }), view())).toBeNull();
+  });
+  it('every scrap, at no more than 4 million device px, and never finer than the screen', () => {
+    const f = farView(painted(), view())!;
+    const box = scrapBox(WIDE), v = view();
+    expect(f.region.x0).toBeLessThanOrEqual(v.x + box[0] * v.pxPerMm);
+    expect(f.region.x0 + f.region.w).toBeGreaterThanOrEqual(v.x + box[2] * v.pxPerMm);
+    expect(f.region.w * f.region.h * f.dpr * f.dpr).toBeLessThanOrEqual(4_000_000 + 1e-6);
+    const small = scene(-150, -20, 200, 230), g = farView(painted({ scene: small }), view())!;
+    expect(g.dpr).toBe(1.5);
+  });
+  it('covers any zoom out, moved and scaled as the desk is', () => {
+    const p = painted(), f = farView(p, view())!, far: Painted = { scene: WIDE, view: view(), region: f.region };
+    for (const k of [0.8, 0.3, 0.05]) {
+      const now = view({ pxPerMm: 4 * k, x: 700 - 300 * k, y: 500 - 400 * k });
+      expect(deskMove(p, now)!.covers).toBe(k > 0.9);
+      expect(deskMove(far, now)!.covers).toBe(true);
+      for (const mm of [-900, 0, 75, 900]) expect(seen(far, now, mm)).toBeCloseTo(now.x + mm * now.pxPerMm, 6);
+    }
+  });
 });

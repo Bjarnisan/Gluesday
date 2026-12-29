@@ -28,7 +28,7 @@ import { engineOutlines } from './actions';
 import { between, MOTION_MS, motionKind, REDUCED_MS, type MotionKind } from './motion';
 import { DeskPaint2D } from './paint2d';
 import { gpuMark } from './gpuMark';
-import { around, DESK_MARGIN, deskMove, reachesFurther, reaching, scrapBox, seenBy, type Painted, type Region } from './deskMove';
+import { around, DESK_MARGIN, deskMove, farView, reachesFurther, reaching, scrapBox, seenBy, type Painted, type Region } from './deskMove';
 import { useTake, type Held } from './useTake';
 import { useTiltedDesk } from './useTiltedDesk';
 import type { BroomHand, TakingHand } from './deskHands';
@@ -43,6 +43,8 @@ const AHEAD_MS = 1200;
 
 /** The canvas reaches beyond the viewport (deskMove.ts). */
 const WIDER = { left: -DESK_MARGIN, top: -DESK_MARGIN, width: `calc(100% + ${2 * DESK_MARGIN}px)`, height: `calc(100% + ${2 * DESK_MARGIN}px)`, transformOrigin: '0 0' } as const;
+/** The coarse picture of every scrap: shown only in place of the desk's own while a zoom out reaches past that (deskMove.ts farView). */
+const FAR = { transformOrigin: '0 0', visibility: 'hidden' } as const;
 
 export const usePileUp = (): boolean => useSyncExternalStore(onPileUp, getPileUp, getPileUp);
 
@@ -124,6 +126,7 @@ interface Motion {
 export function DeskLayer() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const heldCanvas = useRef<HTMLCanvasElement>(null);
+  const farCanvas = useRef<HTMLCanvasElement>(null);
   const held = useRef<Held | null>(null);
   const pressed = useRef(false);
   const heldPainter = useRef<DeskPainter | null>(null);
@@ -172,7 +175,7 @@ export function DeskLayer() {
 
   const scene = useMemo(() => deskScene(pile ? card : { ...card, desk: undefined }, engineOutlines(card)), [card, pile, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const st = useRef<{ painter: DeskPainter | null; shown: DeskScene | null; scene: DeskScene; desk: Desk | undefined; card: string; motion: Motion | null; raf: number; late: ReturnType<typeof setTimeout> | 0; ahead?: ReturnType<typeof setTimeout> | 0; aheadFor?: DeskScene; wheel?: boolean; broom?: BroomHand | null; taking?: TakingHand | null; painted?: (Painted & { quick: boolean }) | null; job?: Job | null; behind?: boolean }>({
+  const st = useRef<{ painter: DeskPainter | null; shown: DeskScene | null; scene: DeskScene; desk: Desk | undefined; card: string; motion: Motion | null; raf: number; late: ReturnType<typeof setTimeout> | 0; ahead?: ReturnType<typeof setTimeout> | 0; aheadFor?: DeskScene; wheel?: boolean; broom?: BroomHand | null; taking?: TakingHand | null; painted?: (Painted & { quick: boolean }) | null; job?: Job | null; behind?: boolean; far?: Painted | null; farJob?: Job | null; farT?: ReturnType<typeof setTimeout> | 0 }>({
     painter: null, shown: null, scene, desk: undefined, card: '', motion: null, raf: 0, late: 0,
   });
 
@@ -184,6 +187,19 @@ export function DeskLayer() {
     if (!el) return null;
     const s = useStore.getState();
     return deskViewOf(s.project, shownView(), { w: el.clientWidth, h: el.clientHeight }, Math.min(3, window.devicePixelRatio || 1), s.ui.renderOn);
+  };
+  /** Lets go of the coarse picture being made. */
+  const dropFar = (): void => {
+    const j = st.current.farJob;
+    if (!j) return;
+    cancelAnimationFrame(j.raf);
+    j.on.width = j.on.height = 0;
+    st.current.farJob = null;
+  };
+  /** The desk's own picture is shown, or (`far`) the coarse one in its place. */
+  const showFar = (far: boolean): void => {
+    if (canvas.current) canvas.current.style.visibility = far ? 'hidden' : '';
+    if (farCanvas.current) farCanvas.current.style.visibility = far ? 'visible' : 'hidden';
   };
   /** Lets go of the picture being made. */
   const drop = (): void => {
@@ -224,6 +240,7 @@ export function DeskLayer() {
       r.painted = { scene, view: v, region, quick };
       r.behind = false;
       follow();
+      if (!quick) planFar();
     };
     j.raf = requestAnimationFrame(go);
   };
@@ -233,6 +250,7 @@ export function DeskLayer() {
     if (r.behind) {
       // the desk as it was goes with the view meanwhile; at rest elsewhere the new one is begun again for the view as it is then
       const to = el && v && p && !tiltedNow.current ? deskMove(p, v) : null;
+      showFar(false);
       if (el && to) el.style.transform = to.x || to.y || to.k !== 1 ? `translate(${to.x}px, ${to.y}px) scale(${to.k})` : '';
       if (still && v && (!r.job || Math.abs(r.job.view.pxPerMm / v.pxPerMm - 1) >= 1e-9 || r.job.view.width !== v.width || r.job.view.height !== v.height)) remake(false, true);
       return;
@@ -240,11 +258,18 @@ export function DeskLayer() {
     const to = el && v && p?.scene === r.scene && !r.motion && !r.broom && !r.taking && !held.current && !tiltedNow.current ? deskMove(p, v) : null;
     if (!el || !v || !p || !to) return paint.current(!still);
     el.style.transform = to.x || to.y || to.k !== 1 ? `translate(${to.x}px, ${to.y}px) scale(${to.k})` : '';
+    // scraps beyond the picture in a zoom out: the coarse one of them all goes along in its place
+    const f = r.far, fe = farCanvas.current, tf = !still && !to.covers && f && fe && f.scene === r.scene ? deskMove(f, v) : null;
+    if (fe && tf?.covers) fe.style.transform = `translate(${tf.x}px, ${tf.y}px) scale(${tf.k})`;
+    showFar(!!tf?.covers);
+    // While the view moves the picture there is goes along, however far it is stretched: every scrap made anew for each step of a zoom kept
+    // the graphics process busy for the whole of it on a desk of many scraps. At rest a new one is made, a pan needs none (the same picture,
+    // moved by whole px).
+    if (!still) return;
     const same = (a: DeskView): boolean => Math.abs(a.pxPerMm / v.pxPerMm - 1) < 1e-9;
-    // (a pan needs none: at rest it is the same picture, moved by whole px)
-    if (to.enough && (!still || (!p.quick && same(p.view)))) return;
-    if (r.job && (!still || (!r.job.quick && same(r.job.view)))) return;
-    remake(!still);
+    if (to.enough && !p.quick && same(p.view)) return;
+    if (r.job && !r.job.quick && same(r.job.view)) return;
+    remake(false);
   };
   /** Nothing else wants the page or the graphics process: no hand, no move of the view, no build, no new picture of the card being made. */
   const calm = (): boolean => {
@@ -270,6 +295,48 @@ export function DeskLayer() {
       r.aheadFor = r.scene;
       // (the picture there is, where it lies now)
       if (reachesFurther({ ...p, view: v, region: { ...p.region, x0: p.region.x0 + to.x, y0: p.region.y0 + to.y } }, v)) remake(false, true);
+    }, AHEAD_MS);
+  };
+  /**
+   * While the view rests: the coarse picture of every scrap, made once for a scene, where the desk's own does not hold them all (deskMove.ts
+   * farView). Like the desk made anew, behind the card: only while nothing else wants the page or the graphics process.
+   */
+  const planFar = (): void => {
+    const r = st.current;
+    clearTimeout(r.farT || undefined);
+    r.farT = 0;
+    const now = viewNow();
+    if (typeof OffscreenCanvas === 'undefined' || !now || (r.far?.scene === r.scene && deskMove(r.far, now)) || r.farJob?.scene === r.scene) return;
+    r.farT = setTimeout(() => {
+      r.farT = 0;
+      const p = r.painted, v = viewNow(), el = farCanvas.current;
+      if (!el || !p || p.quick || p.scene !== r.scene || !v || !r.painter?.steps || tiltedNow.current) return;
+      if (r.job || !calm()) return planFar();
+      const want = farView(p, v);
+      if (!want) return void (r.far = null);
+      dropFar();
+      const { region, dpr } = want, scene = r.scene, on = new OffscreenCanvas(Math.max(1, Math.round(region.w * dpr)), Math.max(1, Math.round(region.h * dpr)));
+      const j: Job = { scene, view: v, region, quick: true, on, steps: r.painter.steps(withoutFlying(scene, r.desk?.events), { ...seenBy(v, region), dpr, draft: true }, on), raf: 0, slow: true };
+      r.farJob = j;
+      const go = (): void => {
+        if (r.scene !== scene) return dropFar();
+        if (!calm() || (j.mark && !j.mark())) return void (j.raf = requestAnimationFrame(go));
+        for (let px = 0, t = performance.now(); px < STEP_PX && performance.now() - t < STEP_MS; ) {
+          const n = j.steps.next();
+          if (n.done) {
+            el.width = on.width;
+            el.height = on.height;
+            el.getContext('2d')?.drawImage(on, 0, 0);
+            Object.assign(el.style, { left: `${region.x0}px`, top: `${region.y0}px`, width: `${region.w}px`, height: `${region.h}px` });
+            r.far = { scene, view: v, region };
+            return dropFar();
+          }
+          px += n.value;
+        }
+        j.mark = gpuMark();
+        j.raf = requestAnimationFrame(go);
+      };
+      j.raf = requestAnimationFrame(go);
     }, AHEAD_MS);
   };
   const moved = useRef(follow);
@@ -307,8 +374,10 @@ export function DeskLayer() {
     r.painter.paint(show, seenBy(quick ? { ...v, draft: true } : v, region));
     layAt(el, region, v.dpr);
     el.style.transform = '';
+    showFar(false);
     r.painted = r.motion || r.broom || r.taking || h || tiltedNow.current ? null : { scene: r.scene, view: v, region, quick };
     planAhead();
+    planFar();
     const over = heldCanvas.current;
     const s = h && r.scene.scraps.find((x) => x.key === h.key);
     if (!s && r.taking) r.taking.release(now, !r.scene.scraps.some((q) => q.key === r.taking!.key));
@@ -420,6 +489,7 @@ export function DeskLayer() {
       r.wheel = false;
       moved.current(true);
       planAhead();
+      planFar();
     };
     r.late = setTimeout(rest, r.wheel ? WHEEL_REST_MS : REST_MS);
   }, [zoom, panX, panY, renderOn, cv, lighting, finish]);
@@ -434,7 +504,9 @@ export function DeskLayer() {
       cancelAnimationFrame(r.raf);
       clearTimeout(r.late || undefined);
       clearTimeout(r.ahead || undefined);
+      clearTimeout(r.farT || undefined);
       drop();
+      dropFar();
       r.raf = 0;
       r.painter?.dispose();
       r.painter = null;
@@ -448,6 +520,7 @@ export function DeskLayer() {
 
   return (
     <>
+      <canvas ref={farCanvas} className="desk-canvas" style={FAR} aria-hidden="true" data-testid="desk-far" />
       <canvas ref={canvas} className="desk-canvas" style={WIDER} aria-hidden="true" data-testid="desk-canvas" />
       <canvas ref={heldCanvas} className="desk-canvas desk-held" aria-hidden="true" data-testid="desk-held" />
     </>
