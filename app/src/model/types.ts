@@ -634,8 +634,12 @@ export interface Background {
   shape?: import('./cardShapes').CardShape;
   /** Never saved, only on a page taken out of a torn rectangle that opens (pageProject): which page it is, for its fold stays whole. (A shape has its own.) */
   leaf?: import('./cardShapes').Leaf;
-  /** What reaches over the card's edge: cut off there (absent), or left to stick out. A piece can say otherwise (LayerBase.overEdge). */
-  overEdge?: 'out';
+  /**
+   * What reaches over the card's edge: cut off there, or left to stick out. Absent = cut off, and nobody has been asked (a card
+   * saved before there was the choice: "Update card" lets its pieces stick out; 'cut' it leaves alone). A piece can say otherwise
+   * (LayerBase.overEdge).
+   */
+  overEdge?: 'cut' | 'out';
   /** What the card lies on when the table is shown (Finish showSurface, see model/captureLayout.ts). */
   surface: SurfaceKind;
 }

@@ -118,11 +118,16 @@ export class CutSheet {
     gl.colorMask(true, true, true, true);
   }
 
-  /** `copy` holds what is in `acc`: `acc` gets its colour as if the paper went on for ever, `cover` where it ends. */
-  split(acc: RenderTarget, copy: RenderTarget, had: RenderTarget | undefined, none: readonly number[]): RenderTarget {
+  /** `copy` holds what is in `acc`: `acc` gets its colour as if the paper went on for ever, `cover` where it ends. `only`: in that box
+   *  alone (a part drawn again, Renderer.patchScene; the rest was split before). */
+  split(acc: RenderTarget, copy: RenderTarget, had: RenderTarget | undefined, none: readonly number[], only?: readonly [number, number, number, number]): RenderTarget {
     const { gl } = this.kit;
     const cover = had ?? this.kit.target(acc.width, acc.height, [{ internalFormat: gl.R8, format: gl.RED, type: gl.UNSIGNED_BYTE }]);
     this.plain();
+    if (only) {
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(only[0], only[1], only[2] - only[0], only[3] - only[1]);
+    }
     const p = this.kit.program('cut-split', FULLSCREEN_VS, SPLIT_FS).use().tex('u_pic', copy.textures[0]).f('u_none', none[0], none[1], none[2]);
     cover.bind();
     p.f('u_what', 0);
@@ -130,6 +135,7 @@ export class CutSheet {
     acc.bindDrawBuffers([true, false]);
     p.f('u_what', 1);
     this.kit.drawQuad();
+    if (only) gl.disable(gl.SCISSOR_TEST);
     return cover;
   }
 

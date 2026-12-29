@@ -248,6 +248,32 @@ type Card = { background: Pick<Background, 'overEdge'> };
 /** Does this piece reach over the card's edge, when it lies there? Its own choice, else the card's. */
 export const sticksOut = (p: Card, l: Pick<Layer, 'kind' | 'overEdge'>): boolean => canStickOut(l) && (l.overEdge ?? p.background?.overEdge ?? 'cut') === 'out';
 
+/**
+ * The card while a hand holds pieces: those are whole wherever they are, also on a card (or for a piece) that trims at the edge,
+ * and are trimmed when it lets go. The card itself when nothing differs.
+ */
+export function wholeInHand<P extends Pick<Project, 'background' | 'layers'>>(p: P, held: ReadonlySet<string>): P {
+  let some = false;
+  const layers = p.layers.map((l) => {
+    if (!held.has(l.id) || !canStickOut(l) || sticksOut(p, l)) return l;
+    some = true;
+    let r = lifted.get(l);
+    if (!r) lifted.set(l, (r = { ...l, overEdge: 'out' }));
+    return r;
+  });
+  return some ? { ...p, layers } : p;
+}
+const lifted = new WeakMap<Layer, Layer>();
+
+/** May this piece reach over the card's edge where it lies? Says yes a little early (an edge that is torn or has a shape lies further in). */
+export function reachesEdge(p: Pick<Project, 'canvas' | 'background'>, l: Layer): boolean {
+  if (p.background.shape) return true;
+  const { widthPx: W, heightPx: H, dpi } = p.canvas, mm = dpi / 25.4, m = (p.background.edge === 'clean' ? 2 : 8) * mm;
+  const [w, h] = halfSize(l, mm), c = Math.abs(Math.cos(l.transform.rotation)), s = Math.abs(Math.sin(l.transform.rotation));
+  const hx = w * c + h * s + m, hy = w * s + h * c + m, { x, y } = l.transform;
+  return x - hx < 0 || y - hy < 0 || x + hx > W || y + hy > H;
+}
+
 /** Half the size of a piece's box before it is turned, card px: near enough to know how much room the picture needs around the card. */
 function halfSize(l: Layer, pxPerMm: number): Vec2 {
   const sy = Math.abs(l.transform.scale), sx = sy * (l.transform.aspect ?? 1);
@@ -303,6 +329,22 @@ export function stickOutPx(p: Laid): number {
   if (over <= 0.5 * mm) return 0;
   const need = (over + 3 * mm) / short;
   return Math.round(short * (STEPS.find((v) => v >= need) ?? STEPS[STEPS.length - 1]));
+}
+
+/** The steps of the room a screen draws, side by side, in shares of the short side. Finer than STEPS: that room costs no file. */
+export const SHOWN_STEP = 0.04;
+
+/**
+ * The part of the file's picture (`frame`: the card with the same room on all four sides) that a screen has to draw where there is
+ * nothing around the card: room only on the sides where something sticks out, never more than the file's. What is left out has no paper.
+ */
+export function shownRect(p: Laid, frame: readonly [number, number, number, number]): [number, number, number, number] {
+  const { widthPx: W, heightPx: H, dpi } = p.canvas, mm = dpi / 25.4, step = SHOWN_STEP * Math.min(W, H);
+  const b = boxPx(p), over = [-b[0], -b[1], b[2] - W, b[3] - H], file = [-frame[0], -frame[1], frame[2] - W, frame[3] - H];
+  // (3 mm more, as stickOutPx: for torn and rough edges and soft shadows. 1 mm on a side with nothing over it: the card's own edge is
+  // drawn a little past its line, and a picture that ends there cuts it)
+  const [l, t, r, d] = over.map((v, i) => Math.min(file[i], Math.round(v <= 0.5 * mm ? mm : Math.ceil((v + 3 * mm) / step) * step)));
+  return [0 - l, 0 - t, W + r, H + d];
 }
 
 /** How far (mm) past the card's rectangle a piece may tear on its own line (build/ownTear.ts), with its hairs. */

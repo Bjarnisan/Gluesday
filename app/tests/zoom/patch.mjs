@@ -35,7 +35,7 @@ const { dressCard } = await import('./cards.mjs');
 
 const rep = reporter('patch');
 const list = (name, all) => (flag(name) && flag(name) !== true ? String(flag(name)).split(',') : all);
-const CARDS = list('only', ['demo', 'crowded', 'tape', 'hot', 'sheer', 'torn', 'table', 'clean', 'strips', 'strands', 'photo-card']);
+const CARDS = list('only', ['demo', 'crowded', 'tape', 'hot', 'sheer', 'torn', 'table', 'over', 'clean', 'strips', 'strands', 'photo-card']);
 const ZOOMS = list('zooms', ['0.45', '1.4', '3']).map(Number);
 const STEPS = num('steps', 14);
 /** What a hand takes and how far each step goes (parts of the card). */

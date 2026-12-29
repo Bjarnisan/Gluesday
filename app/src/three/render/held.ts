@@ -4,6 +4,7 @@
  * changes over in one frame (ThreeRenderer). No three.js and no GL here.
  */
 import type { RenderInput, RenderLayer } from '../../render/contracts';
+import { reachesEdge } from '../../model/cardShapes';
 import { mat3Apply } from '../../render/glkit';
 import type { Scene3D } from '../scene3d';
 
@@ -55,11 +56,14 @@ export function movedSince(was: RenderInput, now: RenderInput): Map<string, Move
     const a = was.layers[i], b = now.layers[i];
     if (a.layer.id !== b.layer.id) return null;
     const still = a.layerMatrix.every((v, k) => v === b.layerMatrix[k]);
+    // (in the hand a piece is whole: that asks for no new mesh unless the one it was picked up with was trimmed; as it is let go, the
+    // whole one goes on being shown until the card is built)
+    const hand = a.layer.overEdge !== b.layer.overEdge && (b.layer.overEdge !== 'out' || !reachesEdge(was.project, a.layer)) ? ['overEdge', ...NOT_SEEN] : NOT_SEEN;
     if (still) {
-      if (!sameBut(a.layer, b.layer, NOT_SEEN) || a.built !== b.built) return null;
+      if (!sameBut(a.layer, b.layer, hand) || a.built !== b.built) return null;
       continue;
     }
-    if (!sameBut(a.layer, b.layer, ['transform', ...NOT_SEEN])) return null;
+    if (!sameBut(a.layer, b.layer, ['transform', ...hand])) return null;
     const m = moveOf(a, b, ppm);
     if (!m) return null;
     moved.set(b.layer.id, m);

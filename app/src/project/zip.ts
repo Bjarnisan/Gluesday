@@ -545,7 +545,7 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   const shape = isObj(json.background) ? normalizeShape(json.background.shape) : undefined;
   if (shape) p.background.shape = shape;
   else delete p.background.shape;
-  if (normalizeOverEdge(p.background.overEdge) !== 'out') delete p.background.overEdge;
+  if (p.background.overEdge !== undefined && !normalizeOverEdge(p.background.overEdge)) delete p.background.overEdge;
   // Render environment migration (CONTRACT v1 section 4; CURRENT_VERSION stays 1).
   if (isObj(json.lighting) && !isObj(json.lighting.rig)) delete p.lighting.rig; // pre-scene file: stay classic
   else if (p.lighting.rig) p.lighting.rig = normalizeRig(p.lighting.rig, def.lighting.rig ?? rigFromLegacy(p.lighting), warnings);

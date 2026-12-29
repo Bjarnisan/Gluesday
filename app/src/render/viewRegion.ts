@@ -103,6 +103,8 @@ export interface ViewPlanArgs {
   /** The frame (frameRect) size in canvas px. */
   frameW: number;
   frameH: number;
+  /** The part of the frame there is anything to draw of, canvas px from its top-left corner (x0, y0, x1, y1). Missing: all of it. */
+  within?: Rect4;
   /**
    * Largest margin (target px, per side, reach INCLUDED) to try; the largest that fits the budget wins. The smallest
    * margin tried is always the reach (`reachAt`): D3 of docs/ZOOM_TEXTURES.md Z18, the reach is never cut.
@@ -148,7 +150,11 @@ export function viewPlan(a: ViewPlanArgs): ViewPlan {
   const align = a.align ?? VIEW_ALIGN;
   const md = a.maxDims;
   const fits = (n: { w: number; h: number }) => n.w * n.h <= budget && (!md || (n.w <= md.w && n.h <= md.h));
-  const needAt = (scale: number, m: number) => frameNeed(a.vpW, a.vpH, scale / a.S, a.frameW * scale, a.frameH * scale, m, align);
+  const [x0, y0, x1, y1] = a.within ?? [0, 0, a.frameW, a.frameH];
+  const needAt = (scale: number, m: number) => {
+    const x = alignedSpan(x0, x1, scale, align), y = alignedSpan(y0, y1, scale, align);
+    return frameNeed(a.vpW, a.vpH, scale / a.S, x[1] - x[0], y[1] - y[0], m, align);
+  };
   const reachOf = (scale: number) => Math.max(0, Math.ceil(a.reachAt ? a.reachAt(scale) : 0));
   const lo = reachOf(a.want);
   for (let m = Math.max(lo, a.marginMax); ; m = Math.max(lo, m - VIEW_MARGIN_STEP)) {
@@ -166,6 +172,11 @@ export function viewPlan(a: ViewPlanArgs): ViewPlan {
   // a budget below one aligned block: the smallest region there is (never reached with the real budget)
   const r = reachOf(scale);
   return { scale, margin: r, reach: r, need: needAt(scale, r) };
+}
+
+/** A span of the frame (canvas px from its edge) in target px at `scale`, on the align grid (regions start and end there). */
+export function alignedSpan(a: number, b: number, scale: number, align = VIEW_ALIGN): [number, number] {
+  return [Math.max(0, alignDown(a * scale, align)), alignUp(b * scale, align)];
 }
 
 /** A region of the frame at one scale (the Renderer's Region, plus where it sits on screen). */
@@ -206,6 +217,8 @@ export interface RegionArgs {
   /** The view frame's size (target px, multiples of align): the region fills it. */
   size: { w: number; h: number };
   align?: number;
+  /** Canvas px rect inside the frame that there is anything to draw of. Missing: the whole frame. */
+  within?: Rect4;
 }
 
 /**
@@ -224,13 +237,13 @@ export function regionFor(a: RegionArgs): ViewRegion {
   const fullW = frameW * a.scale;
   const fullH = frameH * a.scale;
   const vis = visibleFrameRect(origin, a.vpW, a.vpH, k);
-  const place = (c: number, size: number, full: number) => {
+  const fr = a.frameRect, w = a.within ?? fr;
+  const place = (c: number, size: number, [lo, hi]: [number, number]) => {
     const t = Math.round((c - size / 2) / align) * align;
-    return Math.max(0, Math.min(t, Math.max(0, alignUp(full, align) - size)));
+    return Math.max(lo, Math.min(t, Math.max(lo, hi - size)));
   };
-  const tileX = place((vis[0] + vis[2]) / 2, a.size.w, fullW);
-  const tileY = place((vis[1] + vis[3]) / 2, a.size.h, fullH);
-  const fr = a.frameRect;
+  const tileX = place((vis[0] + vis[2]) / 2, a.size.w, alignedSpan(w[0] - fr[0], w[2] - fr[0], a.scale, align));
+  const tileY = place((vis[1] + vis[3]) / 2, a.size.h, alignedSpan(w[1] - fr[1], w[3] - fr[1], a.scale, align));
   return {
     // the export's own formulas (Renderer.renderToPixels): bit-equal canvas rects for the same tile and scale
     cx0: fr[0] + tileX / a.scale,
@@ -259,6 +272,8 @@ export interface CoverArgs {
   vpH: number;
   /** Target px the capture and the scene read round a visible pixel (the reach that must lie inside the region). */
   reach: number;
+  /** As in RegionArgs: beyond it there is nothing a region has to hold. */
+  within?: Rect4;
 }
 
 /**
@@ -268,9 +283,14 @@ export interface CoverArgs {
 export function regionCovers(r: Pick<ViewRegion, 'tileX' | 'tileY' | 'w' | 'h' | 'scale' | 'fullW' | 'fullH'>, a: CoverArgs): boolean {
   const S = viewScale(a.zoom, a.dpr);
   const origin = snapOrigin(a.frameRect, a.panX, a.panY, S, a.dpr);
-  const vis = visibleInFrame(visibleFrameRect(origin, a.vpW, a.vpH, r.scale / S), r.fullW, r.fullH);
+  const fr = a.frameRect, w = a.within ?? fr;
+  const inside = (v: Rect4): [number, number, number, number] | null => {
+    const q: Rect4 = [Math.max(v[0], (w[0] - fr[0]) * r.scale), Math.max(v[1], (w[1] - fr[1]) * r.scale), Math.min(v[2], (w[2] - fr[0]) * r.scale), Math.min(v[3], (w[3] - fr[1]) * r.scale)];
+    return visibleInFrame(q, r.fullW, r.fullH);
+  };
+  const vis = inside(visibleFrameRect(origin, a.vpW, a.vpH, r.scale / S));
   if (!vis) return true;
-  const need = visibleInFrame([vis[0] - a.reach, vis[1] - a.reach, vis[2] + a.reach, vis[3] + a.reach], r.fullW, r.fullH)!;
+  const need = inside([vis[0] - a.reach, vis[1] - a.reach, vis[2] + a.reach, vis[3] + a.reach])!;
   const eps = 1e-6;
   return need[0] >= r.tileX - eps && need[1] >= r.tileY - eps && need[2] <= r.tileX + r.w + eps && need[3] <= r.tileY + r.h + eps;
 }

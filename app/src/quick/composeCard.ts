@@ -7,7 +7,7 @@
  */
 import { compose, extent, fineWork, orientationOf, overlapArea, suggestPieces, type Piece, type Placed, type Run } from '../model/compose';
 import { LEVEL_STYLE, RECIPES, type Box, type LevelId, type Orientation, type Recipe } from '../model/compositionRecipes';
-import { createImageLayer, createProject, createShapeLayer, createTextLayer, styleScene } from '../model/factory';
+import { createImageLayer, createProject, createShapeLayer, createTextLayer, startStickingOut, styleScene } from '../model/factory';
 import { resolveLook } from '../model/look';
 import { STOCK, type Stock } from '../model/occasions';
 import { SKILL_LADDER } from '../model/skill';
@@ -554,7 +554,9 @@ function makeCard(input: QuickInput, greeting: string, split?: { head: string; r
   const live = new Set(project.layers.map((l) => l.id));
   const left = parts.filter((p) => p.ids.every((id) => live.has(id)));
   const { shape: cardShape, overEdge } = input.edge ?? {};
-  if (overEdge) project.background.overEdge = overEdge;
+  // (`edge` comes with a card that is made again: its own choice stays, and none means trimmed)
+  if (!input.edge) startStickingOut(project);
+  else if (overEdge) project.background.overEdge = overEdge;
   if (cardShape) {
     project.background.shape = cardShape;
     const fit = fitOn(cardShape, project.canvas, plan.placed.some((p) => p.id === 'ground' || p.id.startsWith('strip')));

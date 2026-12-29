@@ -19,6 +19,8 @@
  *   ms        graphics time of all of it together, each picture waited for (a second run)
  *   rest      whole scenes drawn once the hand has rested, for a picture that was mended near tape or glue (Renderer.loose): one at most,
  *             and in none of the other numbers
+ *   ahead     the glare of the close view, made once the hand has been still for 4 s (Renderer.glowAhead), so that a zoom need not wait for
+ *             it: one at most, never sooner, never with a hand on the card, and in none of the other numbers
  * The limits are in counts and pixels only.
  *
  * strands (a card of twenty layers with two strands of hot glue): 40 moves with a piece in the hand, letting go, and undo, each with at most
@@ -64,12 +66,13 @@ async function gesture({ kind, zoom, cx, cy, timed, id, step, slow }) {
     }
   };
   let frames = 0;
-  const off = e.onFrame(() => frames++);
+  let drawnAt = performance.now();
+  const off = e.onFrame(() => (frames++, (drawnAt = performance.now())));
   st().setUi({ zoom, panX: W / 2 - cx * zoom, panY: H / 2 - cy * zoom });
   await quiet(700);
 
-  const n = { whole: 0, patch: 0, px: 0, copied: 0, made: 0, shown: 0, stretch: 1, exactAt: 0, ms: 0, captures: 0, capPx: 0, rest: 0 };
-  let resting = false;
+  const n = { whole: 0, patch: 0, px: 0, copied: 0, made: 0, shown: 0, stretch: 1, exactAt: 0, ms: 0, captures: 0, capPx: 0, rest: 0, ahead: 0, early: 0 };
+  let resting = false, ahead = false, held = false;
   const own = [], spans = [];
   /** When the chip is done with what was handed to it since `from`: looked at between the page's own work, never waited for. */
   const until = (from) => {
@@ -86,17 +89,21 @@ async function gesture({ kind, zoom, cx, cy, timed, id, step, slow }) {
   };
   const over = (o, k, fn) => { const was = o[k]; o[k] = fn(was); own.push(() => { if (Object.getPrototypeOf(o)?.[k] === was) delete o[k]; else o[k] = was; }); };
   if (r.exactAgain) over(r, 'exactAgain', (f) => function () { resting = true; return f.apply(this, arguments); });
+  // (these steps have no pointer: the hand is played, or what waits for a still hand would come in the middle of them)
+  over(r.kit, 'hand', (f) => function () { return held ? 2 : f.apply(this, arguments); });
+  if (r.glowNow) over(r, 'glowNow', (f) => function () { ahead = true; try { return f.apply(this, arguments); } finally { ahead = false; } });
   over(r, 'drawScene', (f) => function (input, reg, fr) {
+    if (ahead) { n.ahead++; if (held || performance.now() - drawnAt < 3900) n.early++; return f.apply(this, arguments); }
     if (resting) { if (fr !== r.glowFrame) n.rest++; return f.apply(this, arguments); }
     n[reg.part ? 'patch' : 'whole']++;
     // (a part is drawn in the whole picture, and the chip leaves out what lies outside it: render/window.ts)
     n.px += reg.cut ? (Math.min(reg.w, reg.cut[2]) - Math.max(0, reg.cut[0])) * (Math.min(reg.h, reg.cut[3]) - Math.max(0, reg.cut[1])) : reg.w * reg.h;
     return f.apply(this, arguments);
   });
-  over(r.optical(), 'run', (f) => function (s) { if (resting) return f.apply(this, arguments); n.captures++; const b = arguments[4]; n.capPx += b ? b.reduce((a, q) => a + (q[2] - q[0]) * (q[3] - q[1]), 0) : s.w * s.h; return f.apply(this, arguments); });
-  over(gl, 'blitFramebuffer', (f) => function (x0, y0, x1, y1) { if (!resting) n.copied += Math.abs((x1 - x0) * (y1 - y0)); return f.apply(gl, arguments); });
+  over(r.optical(), 'run', (f) => function (s) { if (resting || ahead) return f.apply(this, arguments); n.captures++; const b = arguments[4]; n.capPx += b ? b.reduce((a, q) => a + (q[2] - q[0]) * (q[3] - q[1]), 0) : s.w * s.h; return f.apply(this, arguments); });
+  over(gl, 'blitFramebuffer', (f) => function (x0, y0, x1, y1) { if (!resting && !ahead) n.copied += Math.abs((x1 - x0) * (y1 - y0)); return f.apply(gl, arguments); });
   const mem = window.__zk.mem;
-  over(gl, 'texImage2D', (f) => function () { const before = mem.live; const out = f.apply(gl, arguments); if (!resting && mem.live - before >= 1 << 20) n.made += mem.live - before; return out; });
+  over(gl, 'texImage2D', (f) => function () { const before = mem.live; const out = f.apply(gl, arguments); if (!resting && !ahead && mem.live - before >= 1 << 20) n.made += mem.live - before; return out; });
   over(e, 'frame', (f) => function () {
     if (resting) return void (f.apply(this, arguments), (resting = false));
     const t0 = performance.now();
@@ -132,20 +139,20 @@ async function gesture({ kind, zoom, cx, cy, timed, id, step, slow }) {
   } else if (kind === 'small move') { move(12); }
   else if (kind === 'undo') { move(12); await quiet(3200); clear(); st().undo(); }
   else if (kind.startsWith('hand')) {
-    e.setInteracting(true);
+    e.setInteracting((held = true));
     for (let i = 0; i < 40; i++) { st().updateLayer(id, (l) => { l.transform = { ...l.transform, x: l.transform.x + step[0], y: l.transform.y + step[1] }; }, { coalesce: 'counts hand' }); await raf(); await raf(); }
-    if (kind === 'hand, 40 moves') { const z = { ...n }; e.setInteracting(false); await quiet(3200); Object.assign(n, z); }
+    if (kind === 'hand, 40 moves') { const z = { ...n }; e.setInteracting((held = false)); await quiet(3200); Object.assign(n, z); }
     else {
       if (kind === 'hand, let go') clear();
-      e.setInteracting(false);
+      e.setInteracting((held = false));
       if (kind === 'hand, undo') { await quiet(3200); clear(); st().undo(); }
       await quiet(3200);
     }
   } else if (kind === 'drag 20 steps') {
-    e.setInteracting(true);
+    e.setInteracting((held = true));
     for (let i = 0; i < 20; i++) { move(3, 'counts drag'); await raf(); await raf(); }
     n.exactAt = 0; last = performance.now();
-    e.setInteracting(false);
+    e.setInteracting((held = false));
   }
   await quiet(700);
   const sharp = n.exactAt ? n.exactAt - last : null;
@@ -201,9 +208,13 @@ async function deskWheel({ notches, every, slow, out = false, z = 0.2 }) {
  * At most: [scenes over a whole frame, millions of pixels of all scenes] per gesture, for a window of 1600 x 1000 at dpr 1 (what the
  * program needs now and a little more). Before 27 Dec 2026 one notch at S 2 was 6 scenes of 13.4 Mpx, five notches 12 and 26.7.
  */
+/** The glare made ahead: once at most, after 4 s without a picture, no hand on the card. */
+const aheadOk = (a) => (a.ahead ?? 0) <= 1 && !a.early;
 const LIMITS = {
   'notch in, above 100 %': [1, 4], 'notch out, above 100 %': [1, 4],
   '5 notches in, above 100 %': [4, 15], '5 notches out, above 100 %': [4, 15],
+  // (pieces stick out over the edge of the crowded card, and stay whole: the owner said yes to 2.1 for such cards, 29 Dec 2026)
+  'crowded: notch in, below 100 %': [1, 2.1],
   'notch in, below 100 %': [1, 1.8], '5 notches in, below 100 %': [2, 4],
   '5 notches in, across 100 %': [3, 11], '5 notches out, across 100 %': [2, 6],
   'pan 40 px, above 100 %': [0, 0], 'pan 600 px, above 100 %': [0, 0],
@@ -261,10 +272,10 @@ for (const card of CARDS)
             for (const [i, kind] of ['hand, 40 moves', 'hand, let go', 'hand, undo'].entries()) {
               if (!`${S} ${id} ${kind}${slow ? ', does not keep up' : ''}`.includes(only)) continue;
               const a = await page.evaluate(gesture, { kind, zoom: S / dpr, cx, cy, id, step: STEP[id], slow, timed: false });
-              const row = { card, gesture: `${id} ${kind}${slow ? ', does not keep up' : ''}`, S, whole: a.whole, patch: a.patch, rest: a.rest, Mpx: +(a.px / 1e6).toFixed(2), capture: +(a.capPx / 1e6).toFixed(2), copy: +(a.copied / 1e6).toFixed(1), madeMB: Math.round(a.made / 1048576), shown: a.shown, stretch: +a.stretch.toFixed(3), gapMs: Math.round(a.gap), sharpMs: a.sharp === null ? null : Math.round(a.sharp) };
+              const row = { card, gesture: `${id} ${kind}${slow ? ', does not keep up' : ''}`, S, whole: a.whole, patch: a.patch, rest: a.rest, ahead: a.ahead, Mpx: +(a.px / 1e6).toFixed(2), capture: +(a.capPx / 1e6).toFixed(2), copy: +(a.copied / 1e6).toFixed(1), madeMB: Math.round(a.made / 1048576), shown: a.shown, stretch: +a.stretch.toFixed(3), gapMs: Math.round(a.gap), sharpMs: a.sharp === null ? null : Math.round(a.sharp) };
               table.push(row);
               const most = HAND[id][S][i];
-              if (dpr === 1 && !has('no-limits')) rep.check('G23', `${card}, S ${S}: ${row.gesture}`, row.whole + row.rest <= 1 && row.Mpx <= most, { ...row, limit: [1, most], ...(late ? { late } : {}) });
+              if (dpr === 1 && !has('no-limits')) rep.check('G23', `${card}, S ${S}: ${row.gesture}`, row.whole + row.rest <= 1 && row.Mpx <= most && aheadOk(a), { ...row, limit: [1, most], ...(late ? { late } : {}) });
               else rep.info('G23', `${card}, S ${S}: ${row.gesture}`, row);
             }
           }
@@ -275,10 +286,10 @@ for (const card of CARDS)
     const run = async (kind, zoom, name) => {
       const spec = { kind, zoom: zoom / dpr, cx: at[0], cy: at[1], id };
       const a = await page.evaluate(gesture, { ...spec, timed: false }), b = await page.evaluate(gesture, { ...spec, timed: true });
-      const row = { card, gesture: name ?? kind, S: zoom, whole: a.whole, patch: a.patch, rest: a.rest, Mpx: +(a.px / 1e6).toFixed(2), capture: +(a.capPx / 1e6).toFixed(2), copy: +(a.copied / 1e6).toFixed(1), madeMB: Math.round(a.made / 1048576), shown: a.shown, stretch: +a.stretch.toFixed(5), gapMs: Math.round(a.gap), sharpMs: a.sharp === null ? null : Math.round(a.sharp), ms: +b.ms.toFixed(1) };
+      const row = { card, gesture: name ?? kind, S: zoom, whole: a.whole, patch: a.patch, rest: a.rest, ahead: a.ahead, Mpx: +(a.px / 1e6).toFixed(2), capture: +(a.capPx / 1e6).toFixed(2), copy: +(a.copied / 1e6).toFixed(1), madeMB: Math.round(a.made / 1048576), shown: a.shown, stretch: +a.stretch.toFixed(5), gapMs: Math.round(a.gap), sharpMs: a.sharp === null ? null : Math.round(a.sharp), ms: +b.ms.toFixed(1) };
       table.push(row);
       const what = name ?? `${kind}, ${zoom < 1 ? 'below' : 'above'} 100 %`, lim = (dpr === 1 && (LIMITS[`${card}: ${what}`] ?? LIMITS[what])) || null;
-      if (lim && !has('no-limits')) rep.check('G23', `${card}, S ${zoom}: ${name ?? kind}`, row.whole <= lim[0] && row.rest <= 1 && row.Mpx <= lim[1] && a.stretch <= 2 ** (1 / 8) + 1e-9, { ...row, limit: lim });
+      if (lim && !has('no-limits')) rep.check('G23', `${card}, S ${zoom}: ${name ?? kind}`, row.whole <= lim[0] && row.rest <= 1 && row.Mpx <= lim[1] && aheadOk(a) && a.stretch <= 2 ** (1 / 8) + 1e-9, { ...row, limit: lim });
       else rep.info('G23', `${card}, S ${zoom}: ${name ?? kind}`, row);
     };
     await run('notch in', 2);

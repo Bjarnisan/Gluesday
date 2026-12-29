@@ -85,7 +85,7 @@ import type { Tile } from './contracts';
 import { VIEW_FRAME_LINGER_MS, touchLru, viewFrameDims, viewFrameExpired } from './frameLru';
 import {
   GLIDE_STEP, VIEW_ALIGN, VIEW_FRAME_MAX_PX, VIEW_PAN_MARGIN_MAX, acceptsScale, draftMargin, reachPx, regionCovers, regionFor, snapOrigin,
-  VIEW_PAN_MIN_SLACK, glideShows, isViewScale, landingScale, panDraftScaleFor, panDraftWanted, viewPlan, viewScale, wholeScale, widestView,
+  VIEW_PAN_MIN_SLACK, glideShows, isViewScale, landingScale, panDraftScaleFor, panDraftWanted, viewPlan, viewScale, wholeScale, widestView, alignUp, alignedSpan,
   type Landing, type ViewRegion,
 } from './viewRegion';
 import { beyondHumanScale, ladderToResearch } from '../model/skill';
@@ -169,6 +169,8 @@ const NO_RIM = (): (() => void) => () => {};
 /** Of those, what the first picture waits for only if its card needs it (stillFor). In a new browser the whole piece program takes 12 s, and
  * small ones stand in for it (standIns.ts); the table takes 3 s, and most cards lie on none. */
 const RENDER_LATER = ['render-piece', 'render-table'];
+/** The view's glare is made ahead (Renderer.glowAhead) once the hand has been away or still this long at fit: not at every rest after an edit. */
+const GLOW_AHEAD_MS = 4000;
 /** False with ?legacytorn=1 (the identity proof draws everything with its one full legacy program). */
 const LEAN_PIECE = !legacyTornRequested();
 /** The full piece program is compiled in the background this long after the warm-up (the first frame is on screen by then). */
@@ -224,6 +226,8 @@ export interface RenderResult {
   bent?: boolean;
   /** The picture is see-through beside the card (render/cutSheet.ts). */
   cut?: boolean;
+  /** Canvas px: the part of the frame that was drawn (RenderInput.shown), when the picture is see-through beside the card. */
+  shown?: [number, number, number, number];
   /**
    * [W2] 'whole' (missing = whole): the whole frame at a scale <= 1, mipmapped (render()). 'view': a region of the frame
    * (renderView(), S = zoom x dpr above 1); then `region` says which frame px the texture holds and at what scale, `exact`
@@ -1259,6 +1263,11 @@ export class Renderer {
   // ---- only what changed (render/influence.ts)
   /** The small picture that the lens glow close up is made of was mended near tape or glue (Frame.loose; its frame may be gone by then). */
   private glowLoose = false;
+  /** The card at fit whose view glare is still to be made (viewGlow), so the first zoom past 1 does not stop for it; and its one timer. */
+  private glowSoon: { input: RenderInput; info: SceneInfo } | null = null;
+  private glowTimer = 0;
+  /** How often it was (tests/zoom/glareahead.mjs). */
+  glowAheadMade = 0;
   private partFrames: PartKept[] = [];
   private aside: Aside | null = null;
   /** While a scene on screen is drawn: where the drape of its tape is kept. */
@@ -1269,7 +1278,8 @@ export class Renderer {
   /** Can the picture of this card be made in parts? Not where one thing runs through all of it: creases, a candle's light, the cut-out sheet, holes, a stain (one on a piece bends the paper round it too). */
   private patches(input: RenderInput): boolean {
     const p = input.project, flags = Renderer.debugFlags;
-    return this.constructor === Renderer && !flags.drawAll && !flags.noPatch && !p.crease && !p.burn && !hasSpill(p) && !input.candle && layoutOf(p).surround !== 'cut';
+    // (see-through beside the card: in parts too, when only pieces stick out of a straight card; a shape or a torn edge is drawn whole)
+    return this.constructor === Renderer && !flags.drawAll && !flags.noPatch && !p.crease && !p.burn && !hasSpill(p) && !input.candle && (layoutOf(p).surround !== 'cut' || (!p.background.shape && p.background.edge === 'clean'));
   }
 
   private heldNow(input: RenderInput, reg: Region): Held & { at: Region } {
@@ -1303,6 +1313,9 @@ export class Renderer {
     const reach = this.looksRound(input, reg.scale), kx = reg.w / (reg.cx1 - reg.cx0), ky = reg.h / (reg.cy1 - reg.cy0);
     // the same card seen a little further on: what both pictures have is moved, the strip that came into view is drawn
     const dx = at.tileX - reg.tileX, dy = at.tileY - reg.tileY;
+    // (see-through beside the card: where the paper ends is kept beside the picture, moved along with it and split again where drawn)
+    const open = layoutOf(input.project).surround === 'cut';
+    if (open && !f.cover) return null;
     let move: ReturnType<typeof shifted> = null;
     if (dx || dy) {
       const e = reach.scene + reach.capture;
@@ -1343,6 +1356,12 @@ export class Renderer {
         tents.whole = () => true;
       }
       if (aside) for (const b of round) this.putIn(aside, f, inPart(b), b, false);
+      // (what was drawn again is split as the whole picture was: its colour, and where the paper ends. All copies first: the boxes may
+      // lie over each other, and a place read after it was split would count as paper)
+      if (open) {
+        for (const b of puts) this.copyColor(f, b);
+        for (const b of puts) (this.cutSheet ??= new CutSheet(this.kit)).split(f.acc, this.colorRead(f), f.cover, hexToRgb(input.project.background.color), b);
+      }
     }
     // (each layer at a torn edge gives the whole rim back, which can move a last bit all along it: a part does that for fewer layers)
     f.loose ||= this.holdCorner !== NO_RIM || now.layers.some((rl, i) => {
@@ -1443,6 +1462,9 @@ export class Renderer {
       const here: Box = [0, 0, b[2] - b[0], b[3] - b[1]];
       this.putIn(f, by, [b[0] - dx, b[1] - dy, b[2] - dx, b[3] - dy], here, true);
       this.putIn(by, f, here, b, true);
+      if (!f.cover) continue;
+      this.blit(f.cover.fbo, by.out.fbo, [b[0] - dx, b[1] - dy, b[2] - dx, b[3] - dy], here);
+      this.blit(by.out.fbo, f.cover.fbo, here, b);
     }
   }
 
@@ -1564,12 +1586,16 @@ export class Renderer {
     // [R2] the frame target is padded right / down to whole alignPx, so the half-res mips and the glow pyramid
     // have the same texel phase as an export tile's (whose origins are multiples of alignPx)
     const align = alignFor(COARSEST_LEVEL);
-    const padW = Math.ceil(fullW / align) * align;
-    const padH = Math.ceil(fullH / align) * align;
-    const texRect: [number, number, number, number] = [rect[0], rect[1], rect[0] + padW / sx, rect[1] + padH / sy];
+    // (the screen: only the part of the frame that has anything in it, a tile of the whole on the same grid)
+    const shown = this.shownOf(input, rect);
+    const [tileX, endX] = alignedSpan(shown[0] - rect[0], shown[2] - rect[0], sx, align);
+    const [tileY, endY] = alignedSpan(shown[1] - rect[1], shown[3] - rect[1], sy, align);
+    const padW = Math.min(endX, alignUp(fullW, align)) - tileX;
+    const padH = Math.min(endY, alignUp(fullH, align)) - tileY;
+    const texRect: [number, number, number, number] = [rect[0] + tileX / sx, rect[1] + tileY / sy, rect[0] + (tileX + padW) / sx, rect[1] + (tileY + padH) / sy];
     const f = this.frameFor(padW, padH);
     const gl = this.kit.gl;
-    const reg: Region = { cx0: texRect[0], cy0: texRect[1], cx1: texRect[2], cy1: texRect[3], w: padW, h: padH, scale: sx, tileX: 0, tileY: 0, fullW, fullH };
+    const reg: Region = { cx0: texRect[0], cy0: texRect[1], cx1: texRect[2], cy1: texRect[3], w: padW, h: padH, scale: sx, tileX, tileY, fullW, fullH };
     let changed = true;
     if (!this.ready) {
       // still warming up (glue/tape programs included): a plain card of the background colour,
@@ -1604,7 +1630,7 @@ export class Renderer {
         if (raster) this.settlePending = true;
         else this.freeNative();
         // [A3] [RV5] the scene is re-rendered only when its key changes; a capture-only edit re-runs the capture passes
-        const sk = this.sceneKey(input, sq);
+        const sk = [...this.sceneKey(input, sq), tileX, tileY, padW, padH];
         let sceneRan = false;
         if (!f.info || !f.sceneKey || !sameKey(sk, f.sceneKey)) {
           this.standInDrawn = false;
@@ -1629,6 +1655,7 @@ export class Renderer {
           f.capKey = ck;
           if (!sceneRan) this.stats.lastCaptureMs = performance.now() - tc;
         }
+        this.glowAhead(input, f.info, u.glowAmt > 0);
       }
     }
     const tex = f.out.textures[0];
@@ -1640,7 +1667,7 @@ export class Renderer {
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (!changed && this.lastResult && this.lastResult.texture === tex) return this.lastResult;
-    this.lastResult = { texture: tex, width: padW, height: padH, rect: texRect, frameRect: [...layout.frameRect] as [number, number, number, number], presentAs: layout.presentAs, ...(f.cover ? { cut: true } : {}), ...(input.project.crease ? { bent: this.bentIn(f) } : {}) };
+    this.lastResult = { texture: tex, width: padW, height: padH, rect: texRect, frameRect: [...layout.frameRect] as [number, number, number, number], presentAs: layout.presentAs, ...(f.cover ? { cut: true, shown } : {}), ...(input.project.crease ? { bent: this.bentIn(f) } : {}) };
     this.lastRenderMs = performance.now() - t0;
     this.noteMemory();
     return this.lastResult;
@@ -1818,6 +1845,12 @@ export class Renderer {
     return Math.max(this.sceneHasTape(input) ? TAPE_TENT_REACH_MM : 0, ringMm, this.fibreSceneReachMm(input, project));
   }
 
+  /** The part of the frame to draw: what the screen asks for. The other ways of drawing (3D paper, Ray traced) draw all of it. */
+  private shownOf(input: RenderInput, frame: readonly number[]): [number, number, number, number] {
+    const [a, b, c, d] = frame, s = this.constructor === Renderer ? input.shown : undefined;
+    return s ? [Math.max(a, s[0]), Math.max(b, s[1]), Math.min(c, s[2]), Math.min(d, s[3])] : [a, b, c, d];
+  }
+
   /** (`keptOnly`: null unless the picture there is can be shown again.) */
   private drawView(input: RenderInput, view: ViewState, want0: { scale: number; draft: boolean; panning?: boolean; land?: Landing; keptOnly?: boolean }): RenderResult | null {
     const t0 = performance.now();
@@ -1825,6 +1858,8 @@ export class Renderer {
     const project = input.project;
     const layout = layoutOf(project);
     const fr = layout.frameRect;
+    // (the screen draws only the part of the frame that has anything in it; the camera's looks go by all of it)
+    const shown = this.shownOf(input, fr);
     const frameW = fr[2] - fr[0];
     const frameH = fr[3] - fr[1];
     const S = viewScale(view.zoom, view.dpr);
@@ -1850,7 +1885,8 @@ export class Renderer {
     const css = view.zoom * pxPerMm;
     const bendMm = wavy ? wavy.edge.reach(-view.panX / css, -view.panY / css, (view.viewportW - view.panX) / css, (view.viewportH - view.panY) / css) : 0;
     const apron = bendMm > 0 ? (sc: number) => still(sc) + Math.ceil((bendMm + 0.3) * pxPerMm * sc) : still;
-    const planArgs = { S, vpW, vpH, frameW, frameH, budgetPx: VIEW_FRAME_MAX_PX, align: VIEW_ALIGN };
+    const within = [shown[0] - fr[0], shown[1] - fr[1], shown[2] - fr[0], shown[3] - fr[1]] as const;
+    const planArgs = { S, vpW, vpH, frameW, frameH, within, budgetPx: VIEW_FRAME_MAX_PX, align: VIEW_ALIGN };
     // the settled plan (the pan margin, as far as the budget allows) and, for drafts, the draft plan (a small margin)
     // D3: the reach (the apron) is the floor of the margin at every scale; the budget lowers S_eff before it cuts the reach
     // (debugFlags.viewReach0 is the NEGATIVE CONTROL of gate G2's full-viewport row: the plan before D3, reach cut to the margin)
@@ -1880,7 +1916,7 @@ export class Renderer {
         if (inFrame.scale * GLIDE_STEP >= plan.scale) plan = inFrame;
       }
     }
-    const cover = { frameRect: fr, panX: view.panX, panY: view.panY, zoom: view.zoom, dpr: view.dpr, vpW, vpH };
+    const cover = { frameRect: fr, within: shown, panX: view.panX, panY: view.panY, zoom: view.zoom, dpr: view.dpr, vpW, vpH };
     // a glide of the zoom that says where it lands: drawn for there, placed so that it can stay as long as possible
     const land = want0.land ?? null;
     let place: Landing = view, settled = exactPlan, short = 1;
@@ -1988,7 +2024,7 @@ export class Renderer {
     const origin = snapOrigin(fr, view.panX, view.panY, S, view.dpr);
     const tex = f.out.textures[0];
     const lr = this.lastResult;
-    if (lr && lr.mode === 'view' && lr.texture === tex && lr.region === r && lr.devOrigin && lr.devOrigin[0] === origin[0] && lr.devOrigin[1] === origin[1] && lr.exact === (r.scale === S)) return lr;
+    if (lr && lr.mode === 'view' && lr.texture === tex && lr.region === r && (!lr.shown || sameKey(lr.shown, shown)) && lr.devOrigin && lr.devOrigin[0] === origin[0] && lr.devOrigin[1] === origin[1] && lr.exact === (r.scale === S)) return lr;
     this.lastResult = {
       mode: 'view',
       texture: tex,
@@ -1998,7 +2034,7 @@ export class Renderer {
       frameRect: [fr[0], fr[1], fr[2], fr[3]],
       presentAs: layout.presentAs,
       region: r,
-      ...(f.cover ? { cut: true } : {}),
+      ...(f.cover ? { cut: true, shown } : {}),
       ...(project.crease ? { bent: this.bentIn(f) } : {}),
       exact: r.scale === S,
       draft: r.scale !== exactPlan.scale,
@@ -2021,12 +2057,9 @@ export class Renderer {
    * capture at ITS scale. (It was that of the region: another at every zoom step, and the whole card was drawn again each time.)
    */
   protected viewGlow(input: RenderInput, fr: readonly number[], r: ViewRegion, info: SceneInfo): GlowSource {
-    const project = input.project;
-    const plan = planCapture(project, renderedCapture(project), r.scale, r.scale, { export: true, tiled: true });
-    if (!plan.globalGlow) return null;
-    const gScale = plan.globalGlow.scale;
-    const d = glowPrepassDims(fr, gScale);
-    const key = [...this.sceneKey(input, -gScale), captureUniformsKey(this.uniformsFor(input, glowRegion(fr, d), info)), captureSeed(project, renderedCapture(project))];
+    const k = this.viewGlowKey(input, fr, r.scale, info);
+    if (!k) return null;
+    const { gScale, d, key } = k;
     let c = this.viewGlowCache;
     if (!c || !sameKey(c.key, key)) {
       // (its frame stays while the card is being changed: made and thrown away for every step of a drag it cost more than the drawing)
@@ -2048,6 +2081,42 @@ export class Renderer {
     }
     // buildGlow's map, for this frame size: export frame px -> prepass frame px -> U1 uv
     return { tex: c.tex, map: [c.pFullW / r.fullW / c.pw, c.pFullH / r.fullH / c.ph, 0, 0] };
+  }
+
+  /** What viewGlow's picture is made from at view scale `S`: null where there is no glare prepass. */
+  private viewGlowKey(input: RenderInput, fr: readonly number[], S: number, info: SceneInfo) {
+    const project = input.project;
+    const plan = planCapture(project, renderedCapture(project), S, S, { export: true, tiled: true });
+    if (!plan.globalGlow) return null;
+    const gScale = plan.globalGlow.scale;
+    const d = glowPrepassDims(fr, gScale);
+    return { gScale, d, key: [...this.sceneKey(input, -gScale), captureUniformsKey(this.uniformsFor(input, glowRegion(fr, d), info)), captureSeed(project, renderedCapture(project))] };
+  }
+
+  /**
+   * At fit, after a picture: is the view's glare made yet? If not it is made, whole, once the hand has been away or still for
+   * GLOW_AHEAD_MS and no program is compiling (one timer, begun anew by every picture at fit; put off again while the hand is at it).
+   * It is the very picture the first zoom past 1 would make: viewGlow at a view scale whose prepass scale is that of every view scale
+   * (the card's long side over 1024 px; a smaller card is left alone, as is one without a glare).
+   */
+  private glowAhead(input: RenderInput, info: SceneInfo, glare: boolean): void {
+    const fr = layoutOf(input.project).frameRect, k = glare && !Renderer.debugFlags.captureMask ? this.viewGlowKey(input, fr, 1, info) : null;
+    this.glowSoon = k && k.gScale < 1 && !(this.viewGlowCache && sameKey(this.viewGlowCache.key, k.key)) ? { input, info } : null;
+    clearTimeout(this.glowTimer);
+    this.glowTimer = this.glowSoon ? setTimeout(() => this.glowNow(), GLOW_AHEAD_MS) : 0;
+  }
+  private glowNow(): void {
+    const s = this.glowSoon;
+    this.glowTimer = 0;
+    if (!s || this.kit.gl.isContextLost() || this.lastResult?.mode === 'view') return;
+    if (this.kit.hand() !== 0 || this.kit.pendingCount) return void (this.glowTimer = setTimeout(() => this.glowNow(), GLOW_AHEAD_MS));
+    this.glowSoon = null;
+    // (whole, not mended from what it was: the picture the zoom then shows is exact)
+    this.viewGlowCache = null;
+    if (this.glowFrame) this.glowFrame.held = null;
+    const fr = layoutOf(s.input.project).frameRect, w = fr[2] - fr[0], h = fr[3] - fr[1], S = 1.0001;
+    this.viewGlow(s.input, fr, { scale: S, fullW: Math.round(w * S), fullH: Math.round(h * S) } as ViewRegion, s.info);
+    this.glowAheadMade++;
   }
 
   /**
@@ -2211,7 +2280,7 @@ export class Renderer {
         last: (vr ? [Math.min(vr.w, vr.fullW - vr.tileX) - 1, Math.min(vr.h, vr.fullH - vr.tileY) - 1] : [result.width - 1, result.height - 1]) as [number, number],
         light: deskLightFor(computeLight(project)), shade: input.candle?.lit ? 0.35 : 1,
       };
-      if (cut) (this.cutSheet ??= new CutSheet(this.kit)).onDesk({ ...put, frame: fr });
+      if (cut) (this.cutSheet ??= new CutSheet(this.kit)).onDesk({ ...put, frame: result.shown ?? fr });
       else this.edges().onDesk(wavy!, { ...put, moved: !!result.bent, holes: this.seenThrough(input) });
       gl.disable(gl.BLEND);
       return;
@@ -2474,6 +2543,8 @@ export class Renderer {
 
   dispose(): void {
     const gl = this.kit.gl;
+    clearTimeout(this.glowTimer);
+    this.glowSoon = null;
     this.candlePass?.dispose();
     this.candlePass = null;
     dropFolds(this.kit);

@@ -250,6 +250,20 @@ describe('regionFor (design 3.2)', () => {
     // off-screen frame: nothing to cover
     expect(regionCovers(g, { ...base, panX: 1e6, reach })).toBe(true);
   });
+  it('within a part of the frame: smaller, on the grid, and it still covers all of that part that is visible', () => {
+    const r = rng(57);
+    for (let i = 0; i < 2000; i++) {
+      const v = randomView(r), S = viewScale(v.zoom, v.dpr), [fx, fy, ex, ey] = v.frameRect;
+      const within: Rect4 = [fx + r() * 0.3 * v.fw, fy + r() * 0.3 * v.fh, ex - r() * 0.3 * v.fw, ey - r() * 0.3 * v.fh];
+      const args = { S, want: S, vpW: v.vpW, vpH: v.vpH, frameW: v.fw, frameH: v.fh, marginMax: 256, reachAt: demoReach };
+      const whole = viewPlan(args), plan = viewPlan({ ...args, within: [within[0] - fx, within[1] - fy, within[2] - fx, within[3] - fy] });
+      expect(plan.scale).toBeGreaterThanOrEqual(whole.scale);
+      const g = regionFor({ ...v, within, scale: plan.scale, margin: plan.margin, size: bucketDims(plan.need, VIEW_FRAME_MAX_PX) });
+      expect(g.tileX % VIEW_ALIGN).toBe(0);
+      expect(g.tileY % VIEW_ALIGN).toBe(0);
+      expect(regionCovers(g, { ...v, within, reach: demoReach(plan.scale) })).toBe(true);
+    }
+  });
   it('frameNeed is aligned and never above the whole frame', () => {
     const r = rng(41);
     for (let i = 0; i < 1000; i++) {
