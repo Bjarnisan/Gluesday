@@ -266,6 +266,9 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **Burnt, more** (26 Dec, by eye from four or five real photos): ash is a pale line of 0.3 to 1 mm in short bits, on a third of the edge at most. Cracks in char are hairlines (under 0.3 mm), in wide black only; drawn wider they look like pen strokes.
   The edge lifts unevenly, 0.5 to 2 mm on card, more on thin paper, and the lift must reach into the brown: black on black cannot be seen. Coloured paper turns a brown of its own colour before it is black.
   A pale line beside char was a cut side that nobody had told it was burnt.
+- **Edges of glued pieces, card making videos** (29 Dec; 25 edges in 8 videos, compressed frames, mm by eye, so ranges and not targets): on the shadow side a narrow line, 0.75 as bright as the paper beside it in the middle (most 0.42 to 0.87, linear), 0.6 mm wide (0.3 to 1.8), along nearly all of that side; the lit side has none, or the pale line of the cut. Real ones are a little darker and narrower than video shows.
+- **Cards that stand open** (29 Dec; 9 pairs of pages, only 4 videos): the darker page has 0.96 of the lighter one's light when flat open, 0.73 to 0.83 tilted, 0.53 held steeply. The step at the fold is sharp, with little soft shade beside it. No page threw a hard shadow on the other. Ours did, at half the brightness: seen only because the same six cards were copied again.
+- **How people build a card** (29 Dec, 17 videos): fold it, glue a background panel with unequal margins and a slight turn, pieces from the bottom up so that each overlaps the last, press with the fingertips, then write and draw over what is glued; small things last. Finished cards hardly show their glue stick or bottle glue. Pages and panels bow, so light runs 5 to 20 % over each.
 
 ### 3.5 Glue
 
