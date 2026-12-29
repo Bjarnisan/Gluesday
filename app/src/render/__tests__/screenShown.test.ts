@@ -1,6 +1,6 @@
 // The sign that the page's first pictures are on the screen (screenShown.ts): no question about a drawing program before it.
 import { describe, expect, it } from 'vitest';
-import { BOUND_MS, CALM_FRAMES, CALM_MS, watchScreen, type ScreenEnv } from '../screenShown';
+import { BOUND_MS, CALM_FRAMES, CALM_MS, signFor, watchScreen, type ScreenEnv } from '../screenShown';
 
 /** A page whose clock, frames, first paint and timers the test moves. */
 function page(start = 100) {
@@ -59,5 +59,28 @@ describe('the page\'s first pictures are on the screen', () => {
   it('asked for the first time after the bound: shown at once', () => {
     const p = page(BOUND_MS + 5);
     expect(watchScreen(p.env)()).toBe(true);
+  });
+});
+
+describe('only the first time in a browser profile', () => {
+  it('shown here before: no wait, no frame watched', () => {
+    const p = page();
+    let marks = 0;
+    const shown = signFor(p.env, { get: () => true, set: () => void marks++ });
+    expect(shown()).toBe(true);
+    p.paint();
+    expect(p.waiting()).toBe(0);
+    expect(marks).toBe(0);
+  });
+  it('never shown here: waits for the sign, and marks it once when it comes', () => {
+    const p = page();
+    let before = false, marks = 0;
+    const shown = signFor(p.env, { get: () => before, set: () => void ((before = true), marks++) });
+    p.paint();
+    for (let i = 0; i <= CALM_FRAMES; i++) {
+      expect(shown()).toBe(false);
+      p.frame(16);
+    }
+    expect([shown(), shown(), marks, before]).toEqual([true, true, 1, true]);
   });
 });

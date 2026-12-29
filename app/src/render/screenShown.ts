@@ -5,6 +5,10 @@
  *
  * The sign: the first contentful paint, then screen frames coming in time again (CALM_FRAMES gaps in a row under CALM_MS). At the latest
  * BOUND_MS after the page opened, so a hidden page, or one whose frames never come in time, still gets its programs.
+ *
+ * Only once for a browser profile: when the page has been on the screen here before, the browser has its own programs for the interface
+ * kept and paints it at once. Waiting for the sign there made the card come 0.4 s later (0.7 s -> 1.1 s): the frames of a starting page
+ * are 60 to 80 ms apart for a while, and every program waited.
  */
 // (six, not two: in one new-profile start in four the browser painted its interface once more right after a short calm, and a question
 // asked then waited 0.25 s; six frames are 0.1 s)
@@ -36,13 +40,48 @@ export function watchScreen(env: ScreenEnv): () => boolean {
   return () => shown;
 }
 
+/** Was the page on the screen in this browser profile before? */
+export interface ShownBefore {
+  get(): boolean;
+  set(): void;
+}
+
+/** The sign, or none at all where the page was shown before; marks it the first time it comes. */
+export function signFor(env: ScreenEnv, before: ShownBefore): () => boolean {
+  if (before.get()) return () => true;
+  const shown = watchScreen(env);
+  let marked = false;
+  return () => {
+    if (!shown()) return false;
+    if (!marked) (marked = true), before.set();
+    return true;
+  };
+}
+
+const KEY = 'gluesday.screenShownBefore';
 let sign: (() => boolean) | null = null;
 
 /** In a page: has the sign come? Anywhere else (a worker, the tests) there is nothing to wait for. */
 export function screenShown(): boolean {
   if (sign) return sign();
   if (typeof document === 'undefined' || typeof requestAnimationFrame === 'undefined' || typeof PerformanceObserver === 'undefined' || !PerformanceObserver.supportedEntryTypes?.includes('paint')) return true;
-  sign = watchScreen({
+  const store: ShownBefore = {
+    get: () => {
+      try {
+        return localStorage.getItem(KEY) === '1';
+      } catch {
+        return false;
+      }
+    },
+    set: () => {
+      try {
+        localStorage.setItem(KEY, '1');
+      } catch {
+        // (private window, storage full: the sign is waited for once more next time)
+      }
+    },
+  };
+  sign = signFor({
     now: () => performance.now(),
     frame: (cb) => void requestAnimationFrame(cb),
     firstPaint: (cb) => {
@@ -54,6 +93,6 @@ export function screenShown(): boolean {
       o.observe({ type: 'paint', buffered: true });
     },
     after: (ms, cb) => void setTimeout(cb, ms),
-  });
+  }, store);
   return sign();
 }
