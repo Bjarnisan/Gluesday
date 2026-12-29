@@ -9,7 +9,7 @@
 import { useStore } from '../../state/store';
 import { newGroupId, nextGroupName } from '../../model/groups';
 import type { Project } from '../../model/types';
-import { createGlueLayer, createImageLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../../model/factory';
+import { createGlueLayer, createImageLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer, startStickingOut } from '../../model/factory';
 import { DEFAULT_STYLE_ID } from '../../model/styleIds';
 import { ornamentPhoto, treePhoto } from '../../harness/testImages';
 import { mmToPx } from '../../model/units';
@@ -44,7 +44,7 @@ export async function loadDemoProject(styleId?: string, opts: { fixedIds?: boole
   s.setUi({ busy: 'Laying out the demo card…' });
   if (opts.fixedIds) setSeededRandom(hashSeed('demo', styleId ?? DEFAULT_STYLE_ID));
   try {
-    const p = createProject({ styleId: styleId ?? DEFAULT_STYLE_ID, name: 'Demo card' });
+    const p = startStickingOut(createProject({ styleId: styleId ?? DEFAULT_STYLE_ID, name: 'Demo card' }));
     const W = p.canvas.widthPx;
     const H = p.canvas.heightPx;
     const mm = (v: number) => mmToPx(v, p.canvas.dpi);

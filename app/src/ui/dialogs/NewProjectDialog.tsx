@@ -4,7 +4,7 @@ import { useStore } from '../../state/store';
 import { Button, Dialog, DialogCloseButton, Field, Select, StickyNote, TextInput, Toggle } from '../kit';
 import { DEFAULT_STYLE_ID, STYLES } from '../../model/styles';
 import { CANVAS_PRESETS } from '../../model/units';
-import { createProject, DEFAULT_PROJECT_NAME, startLoose } from '../../model/factory';
+import { createProject, DEFAULT_PROJECT_NAME, startLoose, startStickingOut } from '../../model/factory';
 import type { AssetMeta, PaperTypeId } from '../../model/types';
 import { getPaperType } from '../../model/papers';
 import { writeFraming } from '../../model/cardFraming';
@@ -134,6 +134,8 @@ export async function startNewCard(choice: NewCardChoice): Promise<boolean> {
     // the owner's pick of what the card (and a picture printed on it) is made of; plain, so no dyed tint stays
     project.background.paper = { ...project.background.paper, type: choice.paperId, tint: null };
   }
+  // (a photo fills its card: it and what is cut out of it are trimmed at the edge)
+  if (!photo) startStickingOut(project);
   const shape = choice.shape ?? 'rect';
   if (shape !== 'own') putShape(project, shapeOf(shape));
   project.editMode = getNewCardMode(); // the new-cards preference (DOC-090)

@@ -2026,16 +2026,18 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 
 **CUT-192 · Pieces over the card's edge** — *Partly met* (owner: team/card-shapes) · user
 
-- Pieces are cut off at the card's edge (the default) or stick out, for the whole card. What sticks out casts a shadow on the table and shows its cut edge. Glue, glitter and glue smears always end at the edge.
+- Pieces stick out over the card's edge or are trimmed at it, for the whole card. A new card starts with them sticking out (29 Dec, the owner: "Why is the star cut when it leaves the paper? Remember, we are simulating crafting a card"); a card that one photo fills, and every saved card without the choice, trims. While a hand holds a piece it is whole in all three views, also where it is to be trimmed. What sticks out casts a shadow on the table and shows its cut edge. Glue, glitter and glue smears always end at the edge. A print or picture of a card with nothing over its edge is the same file either way.
 - Source: 23 Dec, task for CUT-190: pieces glued on so that they stick out.
-- Check: Put a star across the edge and let it stick out, with and without the table; the exported picture has room for it.
+- Check: On a new card drag a star across the edge: it stays whole. Choose "Trim at the edge", drag it again: whole in the hand, trimmed when let go. The exported picture has room for what sticks out. `cardShapes.test.ts`, `held.test.ts`, `ops.test.ts`.
 - Evidence: `app/src/model/cardShapes.ts` (sticksOut, beyondCard), `app/src/render/Renderer.ts`; `cardShapes.test.ts`.
 - Evidence in 3D paper, Ray traced and the photo: `app/src/three/scene3d/build.ts` (layDown), `app/src/raytrace/photo/camera.ts`; `rim.test.ts`. There a piece goes straight on over the table and sags with its free length (by eye, from the bending of printer paper); one that lies quite beside the card lies on the table.
+- Evidence for new cards and the hand: `app/src/model/factory.ts` (startStickingOut), `app/src/model/cardShapes.ts` (wholeInHand, reachesEdge), `app/src/engine/Engine.ts` (setInteracting), `app/src/three/render/held.ts`.
+- Missing: in Standard the torn end of a strip of tape that hangs over the table has a dark ragged line. A folded card, and the films of one, trim what sticks out.
 - Note: "Burn the edges" browns what sticks out but does not eat into it. "Only the card" photographs the box around the card and what sticks out, with the table in its corners.
 
 **CUT-193 · Over the edge, piece by piece** — *Partly met* (owner: team/card-shapes) · user
 
-- A single piece can differ from the card. The choice shows in Position and in the right-click menu when the piece reaches the edge, and the line at the bottom says so when a piece is put down there.
+- A single piece can differ from the card. The choice ("Sticks out" / "Trim at the edge") shows in Position and in the right-click menu when the piece reaches the edge, and the line at the bottom says so when a trimmed piece is put down there.
 - Source: 23 Dec, task for CUT-190.
 - Check: `node app/tests/shapes/usability.mjs`: drag a star over the edge, let it stick out, undo.
 - Evidence: `app/src/ui/cardShape/ops.ts`; `ops.test.ts`.

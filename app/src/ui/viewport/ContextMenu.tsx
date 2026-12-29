@@ -134,7 +134,7 @@ function edgeItems(project: Project, layers: readonly Layer[], single: Layer | n
   const items: MenuItem[] = [];
   if (over.length) {
     const out = over.every((l) => sticksOut(project, l));
-    items.push({ id: 'over-edge', label: out ? 'Cut off at the card’s edge' : `Let ${over.length === 1 ? 'it' : 'them'} stick out over the edge`, icon: 'scissors', action: () => setPieceOverEdge(over.map((l) => l.id), out ? 'cut' : 'out') });
+    items.push({ id: 'over-edge', label: out ? 'Trim at the edge' : `Let ${over.length === 1 ? 'it' : 'them'} stick out`, icon: 'scissors', action: () => setPieceOverEdge(over.map((l) => l.id), out ? 'cut' : 'out') });
   }
   if (single && outlineOf(single)) items.push({ id: 'card-like-this', label: 'Cut the card in this shape', compact: true, action: () => void shapeFromPiece(single.id) });
   return items;
