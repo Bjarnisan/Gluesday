@@ -12,7 +12,7 @@
  *
  * Per zoom: the drawings of the card and what they held the chip up for (its own clock where the browser gives it, else the time until
  * it said it was through); then the time between two shown pictures of the card, apart for those that had a drawing in them, those right
- * after one and all others; and our own script per picture. --list: every drawing by itself. --chip: also what
+ * after one and all others; and our own script per picture, and why the card was drawn (counted). --list: every drawing by itself, with why. --chip: also what
  * the chip did in each of them, by program and size (and clears and copies), and how much new picture memory was made; every step is timed
  * by itself then, so take the other times from a run without it.
  * --hand: the pointer moves over the card for 0.3 s before the zoom, as a hand does that comes to it; --rest: how long nothing happened
@@ -54,9 +54,34 @@ const INSTALL = (by) => {
     P.texStorage2D = function (a, n, f, w, h) { if (now) now.made.push(w * h); return store.apply(this, arguments); };
     P.texImage2D = function (a, n, f, w, h) { if (now && arguments.length === 9 && !arguments[8]) now.made.push(w * h); return image.apply(this, arguments); };
   }
+  // why the view was drawn anew: what differs between the region kept before and the one drawn (Renderer.drawView and its `keep`)
+  const KEY = ['project id', 'styleId', 'canvas', 'background', 'lighting', 'finish', 'capture', 'light role', 'scanner', 'frame/surround', 'style', 'backgroundImage', 'scale', 'layers.length', 'glitterEpoch', 'hotSimGeneration', 'peels', 'burn', 'spill', 'pinches', 'underImage', 'skill', 'tasks', 'workSurface'];
+  let before = null;
+  // (the scale test of a glide is glideShows(kept, S, short): from S x min(short, 1 / 1.09) to S x 1.09, `short` being the share of S the
+  // budget lets the landing have; the picture drawn now is for the landing, so its scale over the landing's S stands for `short`)
+  const whyOf = (input) => {
+    const b = before, reg = r.viewRegion;
+    if (!b) return 'outside a view drawing';
+    if (!b.reg || !b.vf) return 'nothing kept';
+    if (r.viewFrame !== b.vf) return 'new frame (size)';
+    const q = reg ? Math.min(1, reg.scale / b.St) : 1, k = b.reg.scale / b.S, lo = Math.min(q, 1 / 1.0905), at = `kept ${k.toFixed(3)} x S, budget ${q.toFixed(3)}`;
+    if (b.how !== 'settle' && k < lo * (1 - 1e-9)) return `${b.how}: scale under ${q < 1 / 1.0905 ? 'the budget share' : 'the 1.09 step'} (${at})`;
+    if (b.how !== 'settle' && k > 1.0905 * (1 + 1e-9)) return `${b.how}: scale over the 1.09 step (${at})`;
+    if (b.how === 'settle' && reg && reg.scale !== b.reg.scale) return `settle: the exact scale at rest (${at})`;
+    const now = r.viewSceneKey(input, b.reg), was = b.key;
+    const d = now && was ? now.map((v, i) => (String(v) !== String(was[i]) ? i : -1)).filter((i) => i >= 0).map((i) => KEY[i] ?? `key[${i}]`) : ['?'];
+    if (d.length) return `${b.how}: scene key ${d.join('+')} (${at})`;
+    return `${b.how}: the kept region no longer covers the view (${at})`;
+  };
+  const view = r.drawView;
+  if (view) r.drawView = function (input, v, want) {
+    const was = before;
+    before = { reg: this.viewRegion, vf: this.viewFrame, key: this.viewFrame?.sceneKey, S: v.zoom * v.dpr, St: (want.land?.zoom ?? v.zoom) * v.dpr, how: want.land ? 'glide' : want.draft ? 'draft' : 'settle' };
+    try { return view.apply(this, arguments); } finally { before = was; }
+  };
   r.drawScene = function (input, reg, fr) {
     if (Z.on && now && fr !== r.glowFrame) {
-      now.draws.push({ scale: reg.scale ?? 0, px: reg.w * reg.h, part: !!reg.part });
+      now.draws.push({ scale: reg.scale ?? 0, px: reg.w * reg.h, part: !!reg.part, why: whyOf(input) });
     }
     return scene.apply(this, arguments);
   };
@@ -136,7 +161,10 @@ try {
       console.log(`round ${round} ${up ? 'in ' : 'out'} ${Math.abs(Math.log2(pics.at(-1).S / pics[0].S)).toFixed(1)} doublings: ${pics.length} pictures in ${(span / 1000).toFixed(1)} s, ${drawn.length} with the card drawn (${(drawn.reduce((a, p) => a + p.draws.reduce((s, d) => s + d.px, 0), 0) / 1e6).toFixed(0)} Mpx)`);
       console.log(`   chip: with a drawing ${show(drawn.map(chip))}, without ${show(pics.filter((p) => !p.draws.length).map(chip))}; script: with ${show(drawn.map((p) => p.script))}, without ${show(pics.filter((p) => !p.draws.length).map((p) => p.script))}`);
       console.log(`   between two pictures: ending in a drawing ${show(gaps.with)}, right after one ${show(gaps.after)}, all others ${show(gaps.other)}`);
-      if (has('list') || has('chip')) for (const p of drawn) { console.log(`     S ${p.S.toFixed(3)} drawn at ${p.draws.map((d) => `${d.scale.toFixed(3)}${d.part ? ' part' : ''} ${(d.px / 1e6).toFixed(1)} Mpx`).join(', ')}: chip ${chip(p).toFixed(0)}, script ${p.script.toFixed(0)}`);
+      const whys = {};
+      for (const p of drawn) for (const d of p.draws) { const k = d.why.replace(/ \(kept .*\)$/, ''); whys[k] = (whys[k] ?? 0) + 1; }
+      console.log(`   why drawn: ${Object.entries(whys).sort((x, y) => y[1] - x[1]).map(([k, n]) => `${n} ${k}`).join('; ')}`);
+      if (has('list') || has('chip')) for (const p of drawn) { console.log(`     S ${p.S.toFixed(3)} drawn at ${p.draws.map((d) => `${d.scale.toFixed(3)}${d.part ? ' part' : ''} ${(d.px / 1e6).toFixed(1)} Mpx (${d.why})`).join(', ')}: chip ${chip(p).toFixed(0)}, script ${p.script.toFixed(0)}`);
         if (has('chip')) console.log(`         ${p.made.length} new pictures, ${(p.made.reduce((a, b) => a + b, 0) / 1e6).toFixed(1)} Mpx; ${p.steps.slice(0, 9).map(([k, [ms, n]]) => `${k} ${ms.toFixed(1)}${n > 1 ? ` (${n})` : ''}`).join(', ')}`);
       }
     }
