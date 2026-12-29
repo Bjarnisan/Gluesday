@@ -118,7 +118,7 @@ export function QuickStage(props: {
     setBusy(true);
     engine.setProject(project);
     void (async () => {
-      await engine.whenWarm();
+      await engine.whenShowable();
       await engine.whenIdle();
       if (!current) return;
       engine.requestRender();

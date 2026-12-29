@@ -23,6 +23,7 @@ import type { RenderResult, ViewState } from '../render/Renderer';
 import type { Landing } from '../render/viewRegion';
 import type { Flame } from '../candle/flame';
 import type { PageId } from '../model/pages';
+import type { Layer, Project } from '../model/types';
 
 export type RenderModeId = 'standard' | 'three' | 'raytrace';
 export const DEFAULT_RENDER_MODE: RenderModeId = 'standard';
@@ -83,6 +84,14 @@ export interface EngineRenderer {
   readonly ready: boolean;
   /** Prepare without blocking; no frame is asked for before it settles. */
   warmUp?(): Promise<void>;
+  /** Before warmUp() is through: when the card that `card` gives can be drawn, whole. Absent: when warmUp() is through. */
+  warmFor?(card: () => { project: Project; beside: readonly Layer[] } | null): Promise<void>;
+  /** What this card would have to be drawn without for now, or cannot be drawn without (Renderer.stillFor, tableFor). */
+  stillFor?(project: Project, beside?: readonly Layer[]): Promise<unknown>[];
+  tableFor?(project: Project): Promise<void> | null;
+  /** What is still being made after the start, and who wants to hear when something of it has come. */
+  coming?(): ('tape' | 'glue')[];
+  laterCame?: (() => void) | null;
   /** After warmUp, for the card about to be drawn: whatever else would be compiled at its first picture. Without blocking. */
   precompile?(input: RenderInput): Promise<void>;
   /** The whole frame at `scale` (at most 1). */

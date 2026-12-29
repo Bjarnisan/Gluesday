@@ -13,7 +13,7 @@ vi.mock('../../engine/Engine', () => ({
     outlines: (id: string) => (id === h.hero ? [[[100, 100], [400, 100], [400, 400], [100, 400]]] : []),
     hitTest: () => h.hero,
     builder: { onBuilt: () => () => {} },
-    whenWarm: () => Promise.resolve(),
+    whenShowable: () => Promise.resolve(),
     whenIdle: () => Promise.resolve(),
     setProject() {}, setView() {}, setInteracting() {}, requestRender() {},
   },

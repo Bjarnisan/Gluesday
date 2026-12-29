@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { getAssetUrl } from '../assets/assetStore';
+import { startEarly, takeCanvas } from '../engine/early';
 import { engine } from '../engine/Engine';
 import type { LevelId } from '../model/compositionRecipes';
 import { STOCK } from '../model/occasions';
@@ -45,8 +46,7 @@ const rememberedLang = (): GreetingLang => {
 interface Kept { project: Project; thumb: string }
 
 const viewCanvas = (): HTMLCanvasElement => {
-  const c = document.createElement('canvas');
-  c.className = 'q-canvas';
+  const c = takeCanvas('q-canvas');
   c.setAttribute('aria-hidden', 'true');
   return c;
 };
@@ -69,6 +69,11 @@ const Link = (props: { onClick: () => void; children: ReactNode; disabled?: bool
 function AskStart() {
   const last = useLastCard((s) => s.ask);
   useLastCardCheck(!!last);
+  // (when the question has been painted: that comes first)
+  useEffect(() => {
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { frame = 0; startEarly(); }); });
+    return () => cancelAnimationFrame(frame);
+  }, []);
   // a card was opened here (the last one, or a file dropped on the page): shown in the view that can
   const loaded = useStore((s) => s.loaded);
   useEffect(() => {

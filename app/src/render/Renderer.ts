@@ -20,7 +20,7 @@ import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, Render
 import type { Lacks } from './onItsWay';
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
 import type { BuiltLayer, BuiltPiece } from '../build/types';
-import type { CutToolId, PaperParams, PaperType, PaperTypeId, PrintModeId, Project, TapeKind } from '../model/types';
+import type { CutToolId, Layer, PaperParams, PaperType, PaperTypeId, PrintModeId, Project, TapeKind } from '../model/types';
 import { fineOf, formationOf, gainOf, getPaperSurface, grainOf, getPaperType, paleFibresOf, paleness, sheetTransmittance, specksOf, thinPaperSeeThrough, toothOf, whiteness } from '../model/papers';
 import { framingOf, pictureRect } from '../model/cardFraming';
 import { candleCode } from '../candle/load';
@@ -158,6 +158,8 @@ export const RENDER_PROGRAMS: readonly [string, string, string][] = [
 const PROG: Record<string, [string, string, string]> = Object.fromEntries(RENDER_PROGRAMS.map((p) => [p[0], p]));
 /** The full piece program (every print mode, back-side print, glitter sparkle, transmitting sheets): not warmed, see pieceFor. */
 const PIECE_FULL: [string, string, string] = ['render-piece-full', PIECE_VS, PIECE_FS];
+/** Of those, what the first picture waits for only if its card needs it (stillFor): the table, 3 s in a new browser, and most cards lie on none. */
+const RENDER_LATER = ['render-table'];
 /** False with ?legacytorn=1 (the identity proof draws everything with its one full legacy program). */
 const LEAN_PIECE = !legacyTornRequested();
 /** The full piece program is compiled in the background this long after the warm-up (the first frame is on screen by then). */
@@ -407,6 +409,12 @@ export class Renderer {
   /** Pending warmUp() (null: never started). */
   protected warming: Promise<void> | null = null;
   protected warmDone = false;
+  /** What every card needs is there (the rest is still being made), and the promise of it. */
+  private firstDone = false;
+  private firstWarm: Promise<void> | null = null;
+  private tableWait: Promise<void> | null = null;
+  /** Called when one of the programs that the first picture did not wait for has come (the Engine sets this). */
+  laterCame: (() => void) | null = null;
   /** Duration of the last warmUp() in ms (for diagnostics). */
   warmUpMs = 0;
   /** ms after warmUp() started at which each program (and the glue passes) was ready (diagnostics). */
@@ -505,7 +513,7 @@ export class Renderer {
     const t0 = performance.now();
     const kit = this.kit;
     const times: Record<string, number> = (this.warmTimes = {});
-    const jobs = RENDER_PROGRAMS.map(([n, vs, fs]) =>
+    const ask = (list: typeof RENDER_PROGRAMS): Promise<void>[] => list.map(([n, vs, fs]) =>
       kit.programAsync(n, vs, fs).then(
         () => {
           times[n] = Math.round(performance.now() - t0);
@@ -519,21 +527,36 @@ export class Renderer {
         (e: unknown) => console.error(`[renderer] ${e instanceof Error ? e.message.split('\n')[0] : e}`, e),
       ),
     );
-    const glueWarm = this.glue.warmUp?.();
-    if (glueWarm)
-      jobs.push(
-        glueWarm.then(
-          () => void (times.glue = Math.round(performance.now() - t0)),
-          (e: unknown) => console.error('[renderer] glue warmUp failed', e),
-        ),
-      );
-    this.warming = Promise.all(jobs)
+    const glueWarm = async (part: 'first' | 'later'): Promise<void> => {
+      try {
+        await this.glue.warmUp?.(part);
+        times[part === 'first' ? 'glue' : 'glueLater'] = Math.round(performance.now() - t0);
+      } catch (e) {
+        console.error('[renderer] glue warmUp failed', e);
+      }
+    };
+    // all are handed over in one go, those of every card first: the browser keeps on disk only what is linked before the first is asked
+    // about (GLKit.parallel), and takes them in this order
+    const isLater = ([n]: (typeof RENDER_PROGRAMS)[number]): boolean => RENDER_LATER.includes(n);
+    const first = RENDER_PROGRAMS.filter((p) => !isLater(p)), rest = RENDER_PROGRAMS.filter(isLater);
+    // (let the driver finish whatever it defers to a program's first draw, off the main thread)
+    const primed = (list: typeof RENDER_PROGRAMS): Promise<void> => (this.prime(list), kit.gpuIdle());
+    const firstJobs = [...ask(first), glueWarm('first')];
+    this.firstWarm = Promise.all(firstJobs)
       .then(() => {
         times.compiled = Math.round(performance.now() - t0);
-        this.prime();
-        // let the driver finish whatever it defers to a program's first draw, off the main thread
-        return kit.gpuIdle();
+        return primed(first);
       })
+      .catch((e: unknown) => console.error('[renderer] warm-up priming failed', e))
+      .then(() => {
+        this.firstDone = true;
+        times.first = Math.round(performance.now() - t0);
+        this.invalidate();
+      });
+    const table = (this.tableWait = Promise.all(ask(rest)).then(() => primed(rest)).catch(() => {}).then(() => void (this.tableWait = null)));
+    const glueLater = glueWarm('later');
+    for (const p of [table, ...(this.glue.stillFor?.(null) ?? [])]) void p.then(() => this.laterCame?.());
+    this.warming = Promise.all([this.firstWarm, table, glueLater])
       .catch((e: unknown) => console.error('[renderer] warm-up priming failed', e))
       .then(() => {
         this.warmDone = true;
@@ -548,10 +571,50 @@ export class Renderer {
     return this.warming;
   }
 
+  /**
+   * What `project` cannot be drawn without and what is still being made after the start (none: it can be drawn). Its tape and glue would
+   * be left out for now (GluePass, PassContext.lack), but a card that is opened is shown whole.
+   */
+  stillFor(project: Project, beside: readonly Layer[] = []): Promise<unknown>[] {
+    if (this.warmDone || !this.warming || this.constructor !== Renderer) return [];
+    const table = this.tableFor(project);
+    return [
+      ...(this.firstDone ? [] : [this.firstWarm!]),
+      ...(table ? [table] : []),
+      ...(this.glue.stillFor?.(project, beside) ?? []),
+      ...(project.layers.some((l) => l.kind === 'glitter') && !this.glitterThere ? [this.primeGlitter()] : []),
+    ];
+  }
+  /** The table's program, if this picture has a table and it is not there yet: then no picture can be made at all. */
+  tableFor(project: Project): Promise<void> | null {
+    return this.tableWait && (layoutOf(project).surround === 'table' || hasHoles(project.burn)) ? this.tableWait : null;
+  }
+  /** Resolves when the card can be drawn: what every card needs, and what this one does (asked again each time: it may be another by then). */
+  async warmFor(card: () => { project: Project; beside: readonly Layer[] } | null): Promise<void> {
+    // (the other modes draw with programs of their own, asked for when all of these are there)
+    if (this.constructor !== Renderer) return this.warmUp();
+    void this.warmUp();
+    await this.firstWarm;
+    for (;;) {
+      const c = card(), wait = c ? this.stillFor(c.project, c.beside) : [];
+      if (!wait.length) return;
+      await Promise.allSettled(wait);
+    }
+  }
+  /** Is tape, or glue, still being made after the start? */
+  coming(): ('tape' | 'glue')[] {
+    return this.glue.coming?.() ?? [];
+  }
+  private glitterThere = false;
+
   /** The glitter program is compiled and primed at the first use of the glitter tool, not in every card's warm-up (glitter-startup-cost). */
   primeGlitter(): Promise<void> {
     const p = this.glue.primeGlitter?.();
-    return p ? p.then(() => this.invalidate()) : Promise.resolve();
+    const there = (): void => {
+      this.glitterThere = true;
+      this.invalidate();
+    };
+    return p ? p.then(there) : Promise.resolve(there());
   }
 
   /**
@@ -616,8 +679,8 @@ export class Renderer {
     return p;
   }
 
-  /** One 1x1 draw with every compiled renderer program (first-draw driver work happens now). */
-  protected prime(): void {
+  /** One 1x1 draw with each of these programs (first-draw driver work happens now). */
+  private prime(list: typeof RENDER_PROGRAMS): void {
     const kit = this.kit;
     const gl = kit.gl;
     const tex = kit.texture({ width: 1, height: 1 });
@@ -630,7 +693,7 @@ export class Renderer {
     gl.disable(gl.SCISSOR_TEST);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.cache.dummyTex());
-    for (const [n, vs, fs] of RENDER_PROGRAMS) {
+    for (const [n, vs, fs] of list) {
       if (!kit.isReady(n, vs, fs)) continue;
       gl.useProgram(kit.program(n, vs, fs).program);
       kit.drawQuad();
@@ -642,9 +705,9 @@ export class Renderer {
     gl.deleteTexture(tex);
   }
 
-  /** True when no warmUp is running (render() draws the real image). */
+  /** True when what every card needs is there (render() draws the real image). */
   get ready(): boolean {
-    return !this.warming || this.warmDone;
+    return !this.warming || this.warmDone || (this.firstDone && this.constructor === Renderer);
   }
 
   /**

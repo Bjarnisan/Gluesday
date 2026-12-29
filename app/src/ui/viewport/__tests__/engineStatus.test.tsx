@@ -16,7 +16,7 @@ vi.mock('../../../engine/Engine', () => ({
   },
 }));
 
-import { EngineStatusOverlay } from '../EngineStatus';
+import { EngineStatusOverlay, notReadyYet } from '../EngineStatus';
 
 beforeEach(() => {
   eng.status = { warming: true, building: 0 };
@@ -41,6 +41,14 @@ describe('warm-up overlay', () => {
   it('does not show while only building pieces (the small cutting chip is delayed and the note stays away)', () => {
     eng.status = { warming: false, building: 2 };
     expect(renderToStaticMarkup(<EngineStatusOverlay />)).not.toContain('vp-warm');
+  });
+
+  it('says so when the tool in hand has nothing to draw with yet, and only then', () => {
+    expect(notReadyYet('tape', ['tape', 'glue'])).toEqual({ icon: 'tape', text: 'The tape is not ready yet. What you stick on now shows up in a moment.' });
+    expect(notReadyYet('glue', ['glue'])?.text).toContain('The glue is not ready yet.');
+    expect(notReadyYet('tape', ['glue'])).toBeNull();
+    expect(notReadyYet('select', ['tape', 'glue'])).toBeNull();
+    expect(notReadyYet('tape')).toBeNull();
   });
 
   it('while warming, the note swallows pointer-downs so the card cannot be dragged under it', () => {
