@@ -6,7 +6,7 @@
 import type { CaptureFeature } from '../../model/capture';
 import { renderableCapture, resolveCapture } from '../../model/capture';
 import { captureLayout, outputSize, type CaptureLayout } from '../../model/captureLayout';
-import { beyondCard } from '../../model/cardShapes';
+import { beyondCard, shownRect } from '../../model/cardShapes';
 import type { CaptureProjectView, CaptureSettings, Project } from '../../model/types';
 
 /**
@@ -31,6 +31,16 @@ export function renderedCapture(project: Pick<CaptureProjectView, 'finish'>): Ca
 /** [A3] The layout the renderer draws (scene rect, frame rect, presentAs). */
 export function layoutOf(project: LaidOut): CaptureLayout {
   return captureLayout(project.canvas, project.finish, renderedCapture(project), beyondCard(project));
+}
+/**
+ * The part of that frame a screen has to draw (canvas px). Smaller than the frame only where nothing is around the card: there what
+ * sticks out to one side needs no room on the others. The camera's looks still go by the whole frame, so what is drawn is a crop of the
+ * file. Not under a torn edge (its pieces tear past the card on their own lines) and not on a crumpled card.
+ */
+export function screenRect(project: Project): [number, number, number, number] {
+  const lay = layoutOf(project), frame = [...lay.frameRect] as [number, number, number, number];
+  const beyond = lay.surround === 'cut' && lay.framing === 'card' && !project.crease ? beyondCard(project) : undefined;
+  return beyond && !beyond.edge ? shownRect(project, frame) : frame;
 }
 /** (with its background and layers, when it has them: a card with a shape, pieces that stick out) */
 export type LaidOut = Pick<CaptureProjectView, 'canvas' | 'finish'> & Partial<Pick<Project, 'background' | 'layers'>>;

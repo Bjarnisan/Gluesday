@@ -331,6 +331,22 @@ export function stickOutPx(p: Laid): number {
   return Math.round(short * (STEPS.find((v) => v >= need) ?? STEPS[STEPS.length - 1]));
 }
 
+/** The steps of the room a screen draws, side by side, in shares of the short side. Finer than STEPS: that room costs no file. */
+export const SHOWN_STEP = 0.04;
+
+/**
+ * The part of the file's picture (`frame`: the card with the same room on all four sides) that a screen has to draw where there is
+ * nothing around the card: room only on the sides where something sticks out, never more than the file's. What is left out has no paper.
+ */
+export function shownRect(p: Laid, frame: readonly [number, number, number, number]): [number, number, number, number] {
+  const { widthPx: W, heightPx: H, dpi } = p.canvas, mm = dpi / 25.4, step = SHOWN_STEP * Math.min(W, H);
+  const b = boxPx(p), over = [-b[0], -b[1], b[2] - W, b[3] - H], file = [-frame[0], -frame[1], frame[2] - W, frame[3] - H];
+  // (3 mm more, as stickOutPx: for torn and rough edges and soft shadows. 1 mm on a side with nothing over it: the card's own edge is
+  // drawn a little past its line, and a picture that ends there cuts it)
+  const [l, t, r, d] = over.map((v, i) => Math.min(file[i], Math.round(v <= 0.5 * mm ? mm : Math.ceil((v + 3 * mm) / step) * step)));
+  return [0 - l, 0 - t, W + r, H + d];
+}
+
 /** How far (mm) past the card's rectangle a piece may tear on its own line (build/ownTear.ts), with its hairs. */
 const OWN_TEAR_MM = 2.5;
 /** The room (px) that needs, on a torn card with something across its edge and no room of its own yet: else the picture would cut it straight. */

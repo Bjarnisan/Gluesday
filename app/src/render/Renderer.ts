@@ -85,7 +85,7 @@ import type { Tile } from './contracts';
 import { VIEW_FRAME_LINGER_MS, touchLru, viewFrameDims, viewFrameExpired } from './frameLru';
 import {
   GLIDE_STEP, VIEW_ALIGN, VIEW_FRAME_MAX_PX, VIEW_PAN_MARGIN_MAX, acceptsScale, draftMargin, reachPx, regionCovers, regionFor, snapOrigin,
-  VIEW_PAN_MIN_SLACK, glideShows, isViewScale, landingScale, panDraftScaleFor, panDraftWanted, viewPlan, viewScale, wholeScale, widestView,
+  VIEW_PAN_MIN_SLACK, glideShows, isViewScale, landingScale, panDraftScaleFor, panDraftWanted, viewPlan, viewScale, wholeScale, widestView, alignUp, alignedSpan,
   type Landing, type ViewRegion,
 } from './viewRegion';
 import { beyondHumanScale, ladderToResearch } from '../model/skill';
@@ -226,6 +226,8 @@ export interface RenderResult {
   bent?: boolean;
   /** The picture is see-through beside the card (render/cutSheet.ts). */
   cut?: boolean;
+  /** Canvas px: the part of the frame that was drawn (RenderInput.shown), when the picture is see-through beside the card. */
+  shown?: [number, number, number, number];
   /**
    * [W2] 'whole' (missing = whole): the whole frame at a scale <= 1, mipmapped (render()). 'view': a region of the frame
    * (renderView(), S = zoom x dpr above 1); then `region` says which frame px the texture holds and at what scale, `exact`
@@ -1584,12 +1586,16 @@ export class Renderer {
     // [R2] the frame target is padded right / down to whole alignPx, so the half-res mips and the glow pyramid
     // have the same texel phase as an export tile's (whose origins are multiples of alignPx)
     const align = alignFor(COARSEST_LEVEL);
-    const padW = Math.ceil(fullW / align) * align;
-    const padH = Math.ceil(fullH / align) * align;
-    const texRect: [number, number, number, number] = [rect[0], rect[1], rect[0] + padW / sx, rect[1] + padH / sy];
+    // (the screen: only the part of the frame that has anything in it, a tile of the whole on the same grid)
+    const shown = this.shownOf(input, rect);
+    const [tileX, endX] = alignedSpan(shown[0] - rect[0], shown[2] - rect[0], sx, align);
+    const [tileY, endY] = alignedSpan(shown[1] - rect[1], shown[3] - rect[1], sy, align);
+    const padW = Math.min(endX, alignUp(fullW, align)) - tileX;
+    const padH = Math.min(endY, alignUp(fullH, align)) - tileY;
+    const texRect: [number, number, number, number] = [rect[0] + tileX / sx, rect[1] + tileY / sy, rect[0] + (tileX + padW) / sx, rect[1] + (tileY + padH) / sy];
     const f = this.frameFor(padW, padH);
     const gl = this.kit.gl;
-    const reg: Region = { cx0: texRect[0], cy0: texRect[1], cx1: texRect[2], cy1: texRect[3], w: padW, h: padH, scale: sx, tileX: 0, tileY: 0, fullW, fullH };
+    const reg: Region = { cx0: texRect[0], cy0: texRect[1], cx1: texRect[2], cy1: texRect[3], w: padW, h: padH, scale: sx, tileX, tileY, fullW, fullH };
     let changed = true;
     if (!this.ready) {
       // still warming up (glue/tape programs included): a plain card of the background colour,
@@ -1624,7 +1630,7 @@ export class Renderer {
         if (raster) this.settlePending = true;
         else this.freeNative();
         // [A3] [RV5] the scene is re-rendered only when its key changes; a capture-only edit re-runs the capture passes
-        const sk = this.sceneKey(input, sq);
+        const sk = [...this.sceneKey(input, sq), tileX, tileY, padW, padH];
         let sceneRan = false;
         if (!f.info || !f.sceneKey || !sameKey(sk, f.sceneKey)) {
           this.standInDrawn = false;
@@ -1661,7 +1667,7 @@ export class Renderer {
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (!changed && this.lastResult && this.lastResult.texture === tex) return this.lastResult;
-    this.lastResult = { texture: tex, width: padW, height: padH, rect: texRect, frameRect: [...layout.frameRect] as [number, number, number, number], presentAs: layout.presentAs, ...(f.cover ? { cut: true } : {}), ...(input.project.crease ? { bent: this.bentIn(f) } : {}) };
+    this.lastResult = { texture: tex, width: padW, height: padH, rect: texRect, frameRect: [...layout.frameRect] as [number, number, number, number], presentAs: layout.presentAs, ...(f.cover ? { cut: true, shown } : {}), ...(input.project.crease ? { bent: this.bentIn(f) } : {}) };
     this.lastRenderMs = performance.now() - t0;
     this.noteMemory();
     return this.lastResult;
@@ -1839,6 +1845,12 @@ export class Renderer {
     return Math.max(this.sceneHasTape(input) ? TAPE_TENT_REACH_MM : 0, ringMm, this.fibreSceneReachMm(input, project));
   }
 
+  /** The part of the frame to draw: what the screen asks for. The other ways of drawing (3D paper, Ray traced) draw all of it. */
+  private shownOf(input: RenderInput, frame: readonly number[]): [number, number, number, number] {
+    const [a, b, c, d] = frame, s = this.constructor === Renderer ? input.shown : undefined;
+    return s ? [Math.max(a, s[0]), Math.max(b, s[1]), Math.min(c, s[2]), Math.min(d, s[3])] : [a, b, c, d];
+  }
+
   /** (`keptOnly`: null unless the picture there is can be shown again.) */
   private drawView(input: RenderInput, view: ViewState, want0: { scale: number; draft: boolean; panning?: boolean; land?: Landing; keptOnly?: boolean }): RenderResult | null {
     const t0 = performance.now();
@@ -1846,6 +1858,8 @@ export class Renderer {
     const project = input.project;
     const layout = layoutOf(project);
     const fr = layout.frameRect;
+    // (the screen draws only the part of the frame that has anything in it; the camera's looks go by all of it)
+    const shown = this.shownOf(input, fr);
     const frameW = fr[2] - fr[0];
     const frameH = fr[3] - fr[1];
     const S = viewScale(view.zoom, view.dpr);
@@ -1871,7 +1885,8 @@ export class Renderer {
     const css = view.zoom * pxPerMm;
     const bendMm = wavy ? wavy.edge.reach(-view.panX / css, -view.panY / css, (view.viewportW - view.panX) / css, (view.viewportH - view.panY) / css) : 0;
     const apron = bendMm > 0 ? (sc: number) => still(sc) + Math.ceil((bendMm + 0.3) * pxPerMm * sc) : still;
-    const planArgs = { S, vpW, vpH, frameW, frameH, budgetPx: VIEW_FRAME_MAX_PX, align: VIEW_ALIGN };
+    const within = [shown[0] - fr[0], shown[1] - fr[1], shown[2] - fr[0], shown[3] - fr[1]] as const;
+    const planArgs = { S, vpW, vpH, frameW, frameH, within, budgetPx: VIEW_FRAME_MAX_PX, align: VIEW_ALIGN };
     // the settled plan (the pan margin, as far as the budget allows) and, for drafts, the draft plan (a small margin)
     // D3: the reach (the apron) is the floor of the margin at every scale; the budget lowers S_eff before it cuts the reach
     // (debugFlags.viewReach0 is the NEGATIVE CONTROL of gate G2's full-viewport row: the plan before D3, reach cut to the margin)
@@ -1901,7 +1916,7 @@ export class Renderer {
         if (inFrame.scale * GLIDE_STEP >= plan.scale) plan = inFrame;
       }
     }
-    const cover = { frameRect: fr, panX: view.panX, panY: view.panY, zoom: view.zoom, dpr: view.dpr, vpW, vpH };
+    const cover = { frameRect: fr, within: shown, panX: view.panX, panY: view.panY, zoom: view.zoom, dpr: view.dpr, vpW, vpH };
     // a glide of the zoom that says where it lands: drawn for there, placed so that it can stay as long as possible
     const land = want0.land ?? null;
     let place: Landing = view, settled = exactPlan, short = 1;
@@ -2009,7 +2024,7 @@ export class Renderer {
     const origin = snapOrigin(fr, view.panX, view.panY, S, view.dpr);
     const tex = f.out.textures[0];
     const lr = this.lastResult;
-    if (lr && lr.mode === 'view' && lr.texture === tex && lr.region === r && lr.devOrigin && lr.devOrigin[0] === origin[0] && lr.devOrigin[1] === origin[1] && lr.exact === (r.scale === S)) return lr;
+    if (lr && lr.mode === 'view' && lr.texture === tex && lr.region === r && (!lr.shown || sameKey(lr.shown, shown)) && lr.devOrigin && lr.devOrigin[0] === origin[0] && lr.devOrigin[1] === origin[1] && lr.exact === (r.scale === S)) return lr;
     this.lastResult = {
       mode: 'view',
       texture: tex,
@@ -2019,7 +2034,7 @@ export class Renderer {
       frameRect: [fr[0], fr[1], fr[2], fr[3]],
       presentAs: layout.presentAs,
       region: r,
-      ...(f.cover ? { cut: true } : {}),
+      ...(f.cover ? { cut: true, shown } : {}),
       ...(project.crease ? { bent: this.bentIn(f) } : {}),
       exact: r.scale === S,
       draft: r.scale !== exactPlan.scale,
@@ -2265,7 +2280,7 @@ export class Renderer {
         last: (vr ? [Math.min(vr.w, vr.fullW - vr.tileX) - 1, Math.min(vr.h, vr.fullH - vr.tileY) - 1] : [result.width - 1, result.height - 1]) as [number, number],
         light: deskLightFor(computeLight(project)), shade: input.candle?.lit ? 0.35 : 1,
       };
-      if (cut) (this.cutSheet ??= new CutSheet(this.kit)).onDesk({ ...put, frame: fr });
+      if (cut) (this.cutSheet ??= new CutSheet(this.kit)).onDesk({ ...put, frame: result.shown ?? fr });
       else this.edges().onDesk(wavy!, { ...put, moved: !!result.bent, holes: this.seenThrough(input) });
       gl.disable(gl.BLEND);
       return;

@@ -30,7 +30,7 @@ import { GLKit, type Hand, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale
 import { Renderer, type RenderResult, type ViewState } from '../render/Renderer';
 import { asCut, asRectangle, wholeInHand } from '../model/cardShapes';
 import { withFire, withHoles } from '../holes/drawn';
-import { exportSize, layoutOf } from '../render/capture/caps';
+import { exportSize, layoutOf, screenRect } from '../render/capture/caps';
 import { forFile } from '../render/edgeWarp';
 import { createGluePass } from '../glue/gluePass';
 import type { CandleInput, RenderInput, RenderLayer } from '../render/contracts';
@@ -1244,7 +1244,27 @@ export class Engine {
     const candle: CandleInput | undefined = lit || windows.length ? { lit, light, print: project.candle?.print === true, windows, behind } : undefined;
     if (behindView) return this.backOf({ project, style, layers, backgroundImage: null, candle, workSurface: this.matOnScreen() }, behind);
     const card: RenderInput = { project, style, layers, backgroundImage: bgImage ?? cardSheetImage(project), underImage, workSurface: this.matOnScreen() };
+    if (onScreen) card.shown = this.shownNow(project);
     return candle ? { ...card, candle } : card;
+  }
+
+  private shownKept: { id: string; rect: readonly number[]; full: readonly boolean[] } | null = null;
+  /**
+   * The part of the picture the screen draws. Every other size of it is drawn anew, so in a drag a side that needs more gets all the file
+   * has there at once, and none gives room back before the hand lets go.
+   */
+  private shownNow(project: Project): [number, number, number, number] {
+    const now = screenRect(project), had = this.interacting && this.shownKept?.id === project.id ? this.shownKept : null;
+    const file = had ? layoutOf(project).frameRect : now;
+    // (left and top grow downwards, right and bottom upwards)
+    const full = now.map((v, i) => !!had && (had.full[i] || (i < 2 ? v < had.rect[i] : v > had.rect[i])));
+    const rect = now.map((v, i) => {
+      if (!had) return v;
+      const out = full[i] ? file[i] : i < 2 ? Math.min(v, had.rect[i]) : Math.max(v, had.rect[i]);
+      return i < 2 ? Math.max(file[i], out) : Math.min(file[i], out);
+    }) as [number, number, number, number];
+    this.shownKept = { id: project.id, rect, full };
+    return rect;
   }
 
   /** An engine beside the one on screen has no desk of its own: its pictures show the mat the user looks at. */
