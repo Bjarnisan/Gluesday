@@ -68,6 +68,37 @@ before it could begin, left out too. In all rows but the written tokens the two 
 seconds a question; the comment at the head of each file and the names of the folders do the work. So the later steps have less to gain than
 thought, and each has to show it. Not tested: whether the guide keeps an AI from breaking a rule, and work that changes code.
 
+**Step 2, the two long documents in parts (29 Dec): no gain, taken out again.** 25 smaller files, no line lost, and a command that shows one
+requirement. Ten questions about what was agreed and how it works, made by an AI that did not know the split; six fresh AIs, all with the guide.
+
+| Three runs each, then the average | In parts | Long, as before |
+|---|---|---|
+| Facts right, of 10 | 10, 10, 10 | 10, 10, 10 |
+| Place right, of 10 | 10, 9, 9 (section 7 for 7.4) | 10, 10, 10 |
+| Tokens taken in by searching and reading | 39,800, 32,700, 49,700: 40,800 | 30,300, 38,900, 33,800: 34,300 |
+| Tokens handled in all turns together | 646,000 | 568,000 |
+| Seconds | 33, 31, 29: 31 | 33, 34, 25: 30 |
+
+The runs overlap, so it is not shown to be worse, but nothing speaks for it. A search finds a row in a long file as well as in a short one. Only one of
+three used the command. Kept: a test that no requirement has the number of another one.
+
+**Step 3, one command for the tests a change needs (29 Dec): kept.** `node scripts/near.mjs` in `app`. Tried on 306 commits of six days that changed
+code and tests: from the changed code alone, which of the tests changed with it does each way name?
+
+| Way of choosing | Tests named, of 403 | Commits with none missed, of 306 | Seconds of testing, middle |
+|---|---|---|---|
+| The changed file's own folder | 336 (83 %) | 248 | 157 |
+| Its main folder | 357 (89 %) | 266 | 314 |
+| `near.mjs` | 388 (96 %) | 291 | 503 |
+| `near.mjs --wide` | 394 (98 %) | 297 | 602 |
+| Everything that reaches the file | 389 (97 %) | 292 | 865 |
+| All tests | 403 | 306 | 2,641 |
+
+So it takes a fifth of the time of all tests, and misses 15 where a folder misses 46 to 67, but it takes longer than a folder. Seconds are those of the last full
+test, one after another; three at a time a change in `glue/contact.ts` (84 files) took 219 s. It prints only what failed: 108 characters there, where the
+test program prints 7,400. Weak point of the trial: a test that was changed together with the code is not the same as a test that would have failed.
+No AI runs were made for this step. The whole suite still runs before a version.
+
 ## Not worth it
 
 - A search index or database of the code: it goes stale, and search on demand works.
