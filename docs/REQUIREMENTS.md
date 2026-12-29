@@ -12120,6 +12120,12 @@ On the trial `cloud/arm-held-above`, which had been put aside because hot glue o
 
 Added to U105: bumps in what lies above the dragged piece are worked out again when it is let go, like the hot glue.
 
+### U107 · 29 Dec 2026, about 15:30
+
+> "In the trial, one screen picture on a crowded card took the graphics chip 0.051 seconds, down from 0.091. Isn't this really slow for what we're doing?"
+
+Yes. Goal since then: a picture of a drag under 16 ms on the graphics chip of the ARM computer, on the packed card (`cloud/arm-held-above`).
+
 ## Rows from team/next-fixes, 25 Dec (numbers to be given)
 
 **DOC-289 · The crash note says what was lost** — *Met* · deduced
