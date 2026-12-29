@@ -255,9 +255,9 @@ export class HeldAbove {
 
   /**
    * The next strip to make (frame px), with `w` x `h` frame; null when there is none to make now. Call made() after it. `piece`: where the
-   * moving piece reaches (frame px, its shadow with it), asked when the pictures are begun.
+   * moving piece reaches (frame px, its shadow with it), asked when the pictures are begun. `rows`: how high the strip is.
    */
-  nextStrip(w: number, h: number, piece: () => Box | null = () => null): Box | null {
+  nextStrip(w: number, h: number, piece: () => Box | null = () => null, rows = Math.ceil(h / STRIPS)): Box | null {
     if (!this.on() || !this.run || !this.key || this.use) return null;
     if (!this.program || !this.moveProgram) return this.ask(), null;
     if (!this.c) {
@@ -272,11 +272,9 @@ export class HeldAbove {
         this.p1 = this.kit.target(pb[2] - pb[0], pb[3] - pb[1], [cf]);
       }
       this.rows = 0;
-      // (the first strip with the next picture)
-      return null;
     }
     if (this.rows >= h) return null;
-    const box: Box = [0, this.rows, w, Math.min(h, this.rows + Math.ceil(h / STRIPS))];
+    const box: Box = [0, this.rows, w, Math.min(h, this.rows + Math.max(1, Math.round(rows)))];
     this.making = { from: this.run.hi + 1, lo: this.p0 ? this.run.lo : -1, box, onto: 0 };
     return box;
   }

@@ -86,7 +86,8 @@ describe('a drag', () => {
     h.begin(frame, base, ls, ls, false, no);
     await tick();
     const seen = Array.from({ length: 24 }, (_, i) => picture(h, i + 1));
-    expect(seen.slice(0, 2)).toEqual(['exact', 'strip']);
+    // (the first strip comes with the first picture, the targets are made then too)
+    expect(seen.slice(0, 2)).toEqual(['strip', 'strip']);
     expect(seen.filter((x) => x === 'strip').length).toBe(16);
     expect(seen.slice(seen.indexOf('laid')).every((x) => x === 'laid')).toBe(true);
   });

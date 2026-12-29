@@ -68,12 +68,46 @@ try {
   }, { piece: PIECE, zoom: ZOOM });
   await page.mouse.move(pt.x + 200, pt.y + 40);
   await rest(1500);
+  // (--grab: a quick grab and pull, the way people drag: pressed on the piece and moved at once, not picked first; every picture of the
+  // first 0.5 s, its page and chip ms, and the time between pictures; works on a build without the trial too)
+  if (process.argv.includes('--grab')) {
+    await page.mouse.move(pt.x, pt.y);
+    await rest(1000);
+    await page.evaluate(() => {
+      const r = window.__engine.renderer, gl = r.kit.gl, T = (window.__G = []), was = r.renderView;
+      r.renderView = function (...a) {
+        const h = this.heldAbove, moved = h?.moved ?? 0, t0 = performance.now(), out = was.apply(this, a), t1 = performance.now();
+        const e = { t0, t1, page: t1 - t0, how: (h?.moved ?? 0) > moved ? 'moved' : 'other', chip: null };
+        T.push(e);
+        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        const poll = () => (gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.SIGNALED ? ((e.chip = performance.now() - t1), gl.deleteSync(sync)) : setTimeout(poll, 1));
+        poll();
+        return out;
+      };
+    });
+    const down = await page.evaluate(() => performance.now());
+    await page.mouse.down();
+    for (let s = 1; s <= 60; s++) {
+      await page.mouse.move(pt.x + 3 * s, pt.y + 2 * s);
+      await sleep(16);
+    }
+    await sleep(300);
+    const G = await page.evaluate((d) => window.__G.filter((e) => e.t0 >= d && e.t0 < d + 500), down);
+    await page.mouse.up();
+    const med = (xs) => { const v = xs.filter((x) => x != null).sort((p, q) => p - q); return v.length ? +v[v.length >> 1].toFixed(1) : null; };
+    const max = (xs) => { const v = xs.filter((x) => x != null); return v.length ? +Math.max(...v).toFixed(1) : null; };
+    const gaps = G.slice(1).map((e, i) => e.t1 - G[i].t1), first = G[0] ? +(G[0].t1 - down).toFixed(1) : null;
+    console.log('grab', JSON.stringify({ pictures: G.length, moved: G.filter((e) => e.how === 'moved').length, firstMs: first, pageMed: med(G.map((e) => e.page)), pageMax: max(G.map((e) => e.page)), chipMed: med(G.map((e) => e.chip)), chipMax: max(G.map((e) => e.chip)), gapMed: med(gaps), gapMax: max(gaps) }));
+    await browser.close();
+    process.exit(0);
+  }
   // picked (a click), and the pictures made while the hand rests
   await page.mouse.move(pt.x, pt.y);
   const pickedAt = await page.evaluate(() => performance.now());
   await page.mouse.down();
   await page.mouse.up();
-  const ready = await page.waitForFunction(() => { const r = window.__engine.renderer, h = r.heldAbove; return h && (h.c && h.rows >= h.c.height ? { at: performance.now(), stripMs: r.heldStripMs.map((x) => +x.toFixed(1)), bytes: h.bytes() } : h.why === 'see-through sheet above' || h.why === 'nothing above' ? { why: h.why, stopAt: h.stopAt } : null); }, null, { polling: 20, timeout: 20000 }).then((h) => h.jsonValue(), () => null);
+  const ready = await page.waitForFunction(() => { const r = window.__engine.renderer, h = r.heldAbove; return h && (h.c && h.rows >= h.c.height ? { at: performance.now(), stripMs: r.heldStripMs.map((x) => +x.toFixed(1)), waits: r.heldWaits, bytes: h.bytes() } : h.why === 'see-through sheet above' || h.why === 'nothing above' ? { why: h.why, stopAt: h.stopAt } : null); }, null, { polling: 20, timeout: 20000 }).then((h) => h.jsonValue(), () => null);
   const ahead = ready && { readyMs: ready.at ? Math.round(ready.at - pickedAt) : null, ...ready, at: undefined };
   // what lies over the piece (kinds; hot glue told apart), for the pictures of letting go
   const over = await page.evaluate((i) => {

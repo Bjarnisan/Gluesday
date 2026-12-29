@@ -393,6 +393,16 @@ function captureSeed(project: Project, c: CaptureSettings): number {
  */
 const coverage = (p: BuiltPiece, pxPerMm: number, buildScale: number): [covPad: number, bend: number] => shadowSize(p.paper, pxPerMm, buildScale);
 
+/** `fn` at the next frame (a timer where there are no frames). */
+function nextFrame(fn: () => void): { stop(): void } {
+  if (typeof requestAnimationFrame === 'function') {
+    const id = requestAnimationFrame(fn);
+    return { stop: () => cancelAnimationFrame(id) };
+  }
+  const id = setTimeout(fn, 16);
+  return { stop: () => clearTimeout(id) };
+}
+
 export class Renderer {
   private craftPass: CraftPass | null = null;
   /**
@@ -1421,30 +1431,47 @@ export class Renderer {
   }
   private heldApron: { scale: number; px: number } | null = null;
   private heldInput: RenderInput | null = null;
-  private heldTimer: ReturnType<typeof setTimeout> | null = null;
+  private heldTimer: { stop(): void } | null = null;
   private heldOff = onHeldPicked(() => this.heldSoon());
-  /** The pictures of a picked piece are made while the hand rests, a strip at a time: never in the way of the first picture of a drag. */
-  private heldSoon(ms = 60): void {
+  /** The chip's mark after the last strip: the next waits until it is through with it, so strips never pile up in the chip. */
+  private heldFence: WebGLSync | null = null;
+  /**
+   * The pictures of a picked piece are made a strip a frame from the picture of the pick on, the chip through with the last before the
+   * next, and none while a pointer is pressed or a drag goes on: never in the way of a picture of the drag. (A strip has a large part that does not shrink with it, the layers reaching into
+   * it and its apron: smaller strips cost more in all, on the chip most.) A drag that comes first goes the usual way
+   * (its pictures are loose: no strips are made then) and the strips go on when it rests.
+   */
+  private heldSoon(): void {
     if (this.heldTimer || !heldTrialOn()) return;
-    this.heldTimer = setTimeout(() => {
+    this.heldTimer = nextFrame(() => {
       this.heldTimer = null;
-      const f = this.viewFrame, r = this.viewRegion, input = this.heldInput, ha = this.heldAbove;
-      if (!f || !r || !input || !ha || this.kit.gl.isContextLost() || this.lastResult?.mode !== 'view') return;
-      if (this.kit.hand() !== 0 || this.kit.pendingCount || f.loose || !f.sceneKey) return this.heldSoon(150);
+      const f = this.viewFrame, r = this.viewRegion, input = this.heldInput, ha = this.heldAbove, gl = this.kit.gl;
+      if (!f || !r || !input || !ha || gl.isContextLost() || this.lastResult?.mode !== 'view') return;
+      const busy = this.heldFence && gl.getSyncParameter(this.heldFence, gl.SYNC_STATUS) !== gl.SIGNALED;
+      // (pressed or dragging: the hand comes first, the pictures of the drag get the chip; a click's pick goes on as soon as it is let go)
+      const wait = this.kit.hand(true) === 2 ? 'hand' : busy ? 'chip' : this.kit.pendingCount ? 'pending' : f.loose ? 'loose' : !f.sceneKey ? 'scene' : '';
+      if (wait) this.heldWaits[wait] = (this.heldWaits[wait] ?? 0) + 1;
+      // (a picture that is not the exact one, a drag's: the exact one that follows it asks again, heldFor)
+      if (wait === 'loose' || wait === 'scene') return;
+      if (wait) return this.heldSoon();
+      if (this.heldFence) gl.deleteSync(this.heldFence), (this.heldFence = null);
       if (!ha.ahead(f, this.heldBase(input, r), input.layers, picked(), seeThrough, input)) return;
       const box = ha.nextStrip(f.w, f.h, () => this.pieceBoxOf(f, r, ha.runNow()));
-      if (box) {
-        const t0 = performance.now();
-        this.heldStrip(input, r, f, ha, box);
-        this.heldStripMs.push(performance.now() - t0);
-        // (made: how far the capture looks round a pixel, for the pictures of the drag put together from them, heldMove)
-        if (ha.ready()) this.heldReach = { scale: r.scale, px: this.looksRound(input, r.scale).capture };
-      }
-      this.heldSoon(box ? 30 : 60);
-    }, ms);
+      if (!box) return;
+      const t0 = performance.now();
+      this.heldStrip(input, r, f, ha, box);
+      this.heldStripMs.push(performance.now() - t0);
+      this.heldFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      // (made: how far the capture looks round a pixel, for the pictures of the drag put together from them, heldMove)
+      if (ha.ready()) this.heldReach = { scale: r.scale, px: this.looksRound(input, r.scale).capture };
+      else this.heldSoon();
+    });
   }
   /** Page ms of each strip made while the hand rested (tests/perf/heldabove.mjs). */
   heldStripMs: number[] = [];
+  /** What the strips waited for, and how often (tests/perf/heldabove.mjs). */
+  heldWaits: Record<string, number> = {};
   private heldReach: { scale: number; px: number } | null = null;
   /** The capture of the last picture of the view drawn whole (heldMove runs it again where the piece moved), and the view it was for. */
   private lastCap: { r: Region; glow: GlowSource; marks: { data: Float32Array; key: string } | null; u: ReturnType<Renderer['uniformsFor']> } | null = null;
@@ -2699,7 +2726,8 @@ export class Renderer {
   dispose(): void {
     const gl = this.kit.gl;
     this.heldOff();
-    if (this.heldTimer) clearTimeout(this.heldTimer);
+    this.heldTimer?.stop();
+    if (this.heldFence) this.kit.gl.deleteSync(this.heldFence);
     this.heldAbove?.dispose();
     this.heldAbove = null;
     clearTimeout(this.glowTimer);
