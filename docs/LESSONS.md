@@ -472,6 +472,7 @@ the relatives in the same round.
 - **A guard that cannot read something must say so** (29 Dec, certain). A test that reads the types gave an empty answer for a new way of writing them. Only because another line counted the fields did it show.
 - **A bar that goes by the clock must learn the clock of the computer it is on.** Times written down on a fast computer made it stand at 95 % for minutes on a slow one.
 - **A round number in a speed test is often the test itself** (29 Dec): 33 ms between pictures on every card, though each took 5 ms, was the pace of the script's own mouse moves. On the way the owner was told "30 pictures a second"; it was over 80. When cards that differ a lot give the same number, look at the ruler first.
+- **Measure speed where the owner works: the whole card in view** (29 Dec). The quick drag was measured on three cards for hours, always at 100 % zoom, where the picture on the screen takes another road through the program than at "fit". At fit it did not run at all. Every speed test says at which zoom, and has one row for fit.
 
 ### 5.3 From a note to a fix
 
