@@ -1269,7 +1269,8 @@ export class Renderer {
   /** Can the picture of this card be made in parts? Not where one thing runs through all of it: creases, a candle's light, the cut-out sheet, holes, a stain (one on a piece bends the paper round it too). */
   private patches(input: RenderInput): boolean {
     const p = input.project, flags = Renderer.debugFlags;
-    return this.constructor === Renderer && !flags.drawAll && !flags.noPatch && !p.crease && !p.burn && !hasSpill(p) && !input.candle && layoutOf(p).surround !== 'cut';
+    // (see-through beside the card: in parts too, when only pieces stick out of a straight card; a shape or a torn edge is drawn whole)
+    return this.constructor === Renderer && !flags.drawAll && !flags.noPatch && !p.crease && !p.burn && !hasSpill(p) && !input.candle && (layoutOf(p).surround !== 'cut' || (!p.background.shape && p.background.edge === 'clean'));
   }
 
   private heldNow(input: RenderInput, reg: Region): Held & { at: Region } {
@@ -1303,6 +1304,9 @@ export class Renderer {
     const reach = this.looksRound(input, reg.scale), kx = reg.w / (reg.cx1 - reg.cx0), ky = reg.h / (reg.cy1 - reg.cy0);
     // the same card seen a little further on: what both pictures have is moved, the strip that came into view is drawn
     const dx = at.tileX - reg.tileX, dy = at.tileY - reg.tileY;
+    // (see-through beside the card: where the paper ends is kept beside the picture, and a pan would not carry that along)
+    const open = layoutOf(input.project).surround === 'cut';
+    if (open && (dx || dy || !f.cover)) return null;
     let move: ReturnType<typeof shifted> = null;
     if (dx || dy) {
       const e = reach.scene + reach.capture;
@@ -1343,9 +1347,15 @@ export class Renderer {
         tents.whole = () => true;
       }
       if (aside) for (const b of round) this.putIn(aside, f, inPart(b), b, false);
+      // (what was drawn again is split as the whole picture was: its colour, and where the paper ends. All copies first: the boxes may
+      // lie over each other, and a place read after it was split would count as paper)
+      if (open) {
+        for (const b of puts) this.copyColor(f, b);
+        for (const b of puts) (this.cutSheet ??= new CutSheet(this.kit)).split(f.acc, this.colorRead(f), f.cover, hexToRgb(input.project.background.color), b);
+      }
     }
     // (each layer at a torn edge gives the whole rim back, which can move a last bit all along it: a part does that for fewer layers)
-    f.loose ||= this.holdCorner !== NO_RIM || now.layers.some((rl, i) => {
+    f.loose ||= open || this.holdCorner !== NO_RIM || now.layers.some((rl, i) => {
       const b = now.boxes[i], q: Box = [(b[0] - reg.cx0) * kx, (b[1] - reg.cy0) * ky, (b[2] - reg.cx0) * kx, (b[3] - reg.cy0) * ky];
       return ['tape', 'glue', 'glitter'].includes(rl.layer.kind) && todo.some((t) => t.puts.some((put) => meets(q, put)));
     });
