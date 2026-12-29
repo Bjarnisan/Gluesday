@@ -25,6 +25,9 @@ const flag = (k, d) => {
 const FAR = +flag('far', '1');
 const BASE = flag('base', 'http://127.0.0.1:8768'), CARD = flag('card', 'packed.gluesday') /* or demo: the card the app opens with */, OUT = flag('out', 'heldabove-out');
 const ZOOM = +flag('zoom', '1'), PIECE = flag('piece', 'low');
+// (--want hot|bump|thin|glare: a piece with hot glue, a craft thing or a see-through sheet over it, or of glossy paper; --piece picks among
+// those. --no-handles: the pick's frame and outlines are not in the pictures)
+const WANT = flag('want', ''), INDEX = flag('index', '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(OUT, { recursive: true });
 
@@ -55,17 +58,36 @@ try {
   else await page.evaluate(() => window.__store.setState((s) => ({ project: { ...s.project, editMode: 'dry-fit' } })));
   await rest(6000);
   // a piece low in the stack, in the middle or on top, at a place where it is the top-most layer
-  const pt = await page.evaluate(({ piece, zoom }) => {
+  if (process.argv.includes('--no-handles')) await page.addStyleTag({ content: '.vp-handles, .vp-sel, .vp-group-tag, .vp-guides, .vp-hud, .vp-cost { display: none !important; }' });
+  const pt = await page.evaluate(({ piece, zoom, want, index }) => {
     const st = window.__store.getState(), p = st.project, ls = p.layers, W = p.canvas.widthPx, H = p.canvas.heightPx, at = new Map();
     for (let y = 0.03; y < 1; y += 0.02) for (let x = 0.03; x < 1; x += 0.02) { const id = window.__engine.hitTest(x * W, y * H); if (id) at.set(id, [...(at.get(id) ?? []), [x * W, y * H]]); }
     // (the middle one of the places where it is on top: away from its edges and the handles there)
     for (const [id, ps] of at) at.set(id, ps[ps.length >> 1]);
-    const ok = ls.map((l, i) => ({ id: l.id, i, kind: l.kind })).filter((l) => (l.kind === 'image' || l.kind === 'shape') && at.has(l.id));
+    // (each layer's box on the card as the renderer has it, glue and craft things too, Renderer.heldNow; by id, as the input may leave layers out)
+    // (--index i: that layer of the card, as another run picked it: a build without seeThroughOf draws the very same piece)
+    const r0 = window.__engine.renderer, RL = window.__engine.renderInput(p, false, false, true).layers, see = r0.constructor.seeThroughOf;
+    const HB = r0.heldNow({ ...window.__engine.renderInput(p, false, false, true) }, r0.viewRegion ?? { scale: 1 }).boxes;
+    const boxOf = (rl, j) => HB[j];
+    const B = RL.map(boxOf), idx = new Map(RL.map((rl, j) => [rl.layer.id, j]));
+    const over = (i, test) => { const k = idx.get(ls[i].id), b = B[k]; return k != null && RL.some((rl, j) => { const o = B[j]; return j > k && o[0] < b[2] && o[2] > b[0] && o[1] < b[3] && o[3] > b[1] && test(rl); }); };
+    const wants = {
+      hot: (i) => over(i, (rl) => rl.layer.kind === 'glue' && rl.layer.glue === 'hot-glue'),
+      bump: (i) => over(i, (rl) => rl.layer.kind === 'craft' || (rl.elevationMm ?? 0) >= 0.5 || rl.layer.look?.glue?.type === 'foam-pads'),
+      thin: (i) => over(i, (rl) => see(rl)),
+      none: () => false,
+      glare: (i) => !!RL[idx.get(ls[i].id)]?.built?.pieces.some((q) => (q.paper?.gloss ?? 0) >= 0.3) && !over(i, (rl) => see(rl)),
+    };
+    const ok = ls.map((l, i) => ({ id: l.id, i, kind: l.kind })).filter((l) => (index !== '' ? l.i === +index : (l.kind === 'image' || l.kind === 'shape') && (!want || wants[want](l.i))) && at.has(l.id));
+    if (!ok.length) {
+      const n = Object.fromEntries(Object.keys(wants).map((k) => [k, ls.filter((l, i) => (l.kind === 'image' || l.kind === 'shape') && wants[k](i)).length]));
+      throw new Error(`no piece with ${want} that is on top somewhere: pieces with each ${JSON.stringify(n)}, layers in the input ${RL.length} of ${ls.length}`);
+    }
     const m = ok[Math.round(({ low: 0.1, middle: 0.5, top: 1 }[piece] ?? +piece) * (ok.length - 1))], c = at.get(m.id), r = window.__engine.canvas.getBoundingClientRect();
     st.setUi({ zoom, panX: r.width / 2 - c[0] * zoom, panY: r.height / 2 - c[1] * zoom, tool: 'select' });
     const u = window.__store.getState().ui;
     return { i: m.i, kind: m.kind, x: r.x + u.panX + c[0] * u.zoom, y: r.y + u.panY + c[1] * u.zoom };
-  }, { piece: PIECE, zoom: ZOOM });
+  }, { piece: PIECE, zoom: ZOOM, want: WANT, index: INDEX });
   await page.mouse.move(pt.x + 200, pt.y + 40);
   await rest(1500);
   // (--grab: a quick grab and pull, the way people drag: pressed on the piece and moved at once, not picked first; every picture of the
@@ -294,7 +316,7 @@ try {
     timing.parts = parts;
   }
   console.log(JSON.stringify(timing));
-  writeFileSync(join(OUT, 'moments.json'), JSON.stringify({ card: CARD.split(/[\\/]/).pop(), zoom: ZOOM, piece: { ...pt, kind: pt.kind }, dpr: 1.5, moments, timing }, null, 1));
+  writeFileSync(join(OUT, 'moments.json'), JSON.stringify({ card: CARD.split(/[\\/]/).pop(), zoom: ZOOM, piece: { ...pt, kind: pt.kind }, end: { x: pt.x + 2 * FAR * 60 - box.x, y: pt.y + 1.2 * FAR * 60 - box.y }, dpr: 1.5, moments, timing }, null, 1));
   console.log(JSON.stringify(moments));
 } finally {
   await browser.close();

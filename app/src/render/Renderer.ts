@@ -1470,6 +1470,8 @@ export class Renderer {
   }
   /** Page ms of each strip made while the hand rested (tests/perf/heldabove.mjs). */
   heldStripMs: number[] = [];
+  /** The rule of what lets light through, for tests/perf/heldabove.mjs (--want thin). */
+  static seeThroughOf = seeThrough;
   /** What the strips waited for, and how often (tests/perf/heldabove.mjs). */
   heldWaits: Record<string, number> = {};
   private heldReach: { scale: number; px: number } | null = null;
