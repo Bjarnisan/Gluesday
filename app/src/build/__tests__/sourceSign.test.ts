@@ -1,5 +1,6 @@
 /** A word in which one letter was changed: only that letter is cut again, and every piece is the one that a new cut of all would give. */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setFontBytesLoader } from '../../fonts/fontFiles';
 import { createProject, createTextLayer } from '../../model/factory';
 import type { Project, TextLayer } from '../../model/types';
 import { LayerBuilder } from '../builder';
@@ -11,6 +12,20 @@ import { InProcessWorker } from './fakeWorker';
 const m = vi.hoisted(() => ({ pool: null as unknown }));
 vi.mock('../worker/pool', async (orig) => ({ ...(await orig<object>()), getPiecePool: () => m.pool }));
 
+interface NodeFs {
+  readFileSync(p: string): Uint8Array;
+  readdirSync(p: string): string[];
+  existsSync(p: string): boolean;
+}
+// (magazine letters come out of font files)
+beforeAll(async () => {
+  const fs = (await import(/* @vite-ignore */ ['node', 'fs'].join(':'))) as NodeFs, root = 'node_modules/@fontsource';
+  setFontBytesLoader(async (url) => {
+    const name = decodeURIComponent(url.split('?')[0].split('/').pop()!), fam = fs.readdirSync(root).find((d) => fs.existsSync(`${root}/${d}/files/${name}`));
+    const b = fs.readFileSync(`${root}/${fam}/files/${name}`);
+    return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
+  });
+});
 const workers: InProcessWorker[] = [];
 beforeEach(() => {
   workers.length = 0;
@@ -59,6 +74,20 @@ describe('one changed letter', () => {
     expect(again).toBeLessThanOrEqual(5);
   });
 
+  it.each([
+    ['without backing', { backing: 'none' }],
+    ['magazine letters', { fontId: 'headline' }],
+    ['a word of thirty', { text: 'HAPPYNEW\nYEARDEAR\nFRIENDSOF\nMINES' }],
+  ] as [string, Partial<TextLayer>][])('%s: one colour, then one letter, as if cut anew', async (_, more) => {
+    const text = more.text ?? 'MERRY\nNOEL', { p, l } = word({ ...more, letterColors: [...text].map((_c, i) => (i % 2 ? '#b03a2e' : '#2f7d4f')) }), b = calm();
+    const all = (await b.ensure(p, l))!.pieces.length, n = cuts();
+    const red: TextLayer = { ...l, letterColors: l.letterColors.map((c, i) => (i === 2 ? '#12a4b6' : c)) }, other: TextLayer = { ...red, text: `${text.slice(0, -1)}K` };
+    const one = (await b.ensure(p, red))!, again = cuts() - n, two = (await b.ensure(p, other))!, more2 = cuts() - n - again;
+    expect(print(one)).toEqual(print((await new LayerBuilder({ quickLooks: false }).ensure(p, red))!));
+    expect(print(two)).toEqual(print((await new LayerBuilder({ quickLooks: false }).ensure(p, other))!));
+    expect(again).toBe(1);
+    expect(more2).toBeLessThan(all);
+  });
   it('at another size every letter is cut again', async () => {
     const { p, l } = word(), b = calm();
     const first = (await b.ensure(p, l))!, n = cuts();

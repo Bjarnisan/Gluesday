@@ -167,7 +167,11 @@ async function deskWheel({ notches, every, slow, out = false, z = 0.2 }) {
   const P = (await import('/src/desk/ui/paint2d.ts')).DeskPaint2D.prototype, steps = P.steps, O = OffscreenCanvas.prototype, bitmap = O.transferToImageBitmap, frame = e.frame;
   const st = window.__store.getState();
   st.setUi({ zoom: z, panX: c.clientWidth / 2 - (st.project.canvas.widthPx / 2) * z, panY: c.clientHeight / 2 - (st.project.canvas.heightPx / 2) * z });
-  await wait(out ? 5000 : 1500); // (out: the coarse picture of every scrap is made while the view rests)
+  const rests = performance.now(), there = document.querySelector('[data-testid=desk-far]');
+  await wait(1500);
+  // (out: the coarse picture of every scrap is made while the view rests, behind whatever else wants the graphics card; 300 px is a canvas nothing was laid on)
+  while (out && there?.width === 300 && performance.now() - rests < 20000) await wait(50);
+  if (out) n.readyMs = Math.round(performance.now() - rests), await wait(300);
   let wheeling = true;
   // (every picture of the desk goes through steps(): on the desk's own canvas when it is painted at once, on another when out of sight)
   const own = document.querySelector('[data-testid=desk-canvas]'), far = document.querySelector('[data-testid=desk-far]'), places = new Set(), farPlaces = new Set();
