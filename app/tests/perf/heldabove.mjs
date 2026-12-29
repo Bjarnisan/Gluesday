@@ -23,6 +23,8 @@ const flag = (k, d) => {
 };
 // (--far k: a drag k times as long, over the card's edge)
 const FAR = +flag('far', '1');
+// (--step ms: the wait between two moves of --grab; 0, as fast as the browser takes them)
+const STEP = +flag('step', '16');
 const BASE = flag('base', 'http://127.0.0.1:8768'), CARD = flag('card', 'packed.gluesday') /* or demo: the card the app opens with */, OUT = flag('out', 'heldabove-out');
 const ZOOM = +flag('zoom', '1'), PIECE = flag('piece', 'low');
 // (--want hot|bump|thin|glare: a piece with hot glue, a craft thing or a see-through sheet over it, or of glossy paper; --piece picks among
@@ -132,6 +134,11 @@ try {
         return out;
       };
       // (--chip-split: the chip's time of each part of the pictures made at the press, the chip waited for around each; slows them down)
+      // (--region: the part of the frame finished again after each picture laid over: its share of the frame, and how far the look reaches)
+      if (split?.region) {
+        const rr = r.renderRegion, A = (window.__A = []);
+        r.renderRegion = function (...a) { const out = a[7], f = a[2]; if (out && f === this.viewFrame) A.push([this.heldReach?.px, +(out.reduce((s, b) => s + (b[2] - b[0]) * (b[3] - b[1]), 0) / (f.w * f.h)).toFixed(2), out.length]); return rr.apply(this, a); };
+      }
       if (split) {
         // (a fence after each part; the chip passes them in order, the time each is passed tells what the part took there)
         const F = [], mark = (k) => F.push([k, gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)]);
@@ -164,6 +171,36 @@ try {
           return out;
         };
       }
+      // (--whole-check: the frame's scene before the pictures are made at once and after it is put together again from them)
+      if (split?.wholeCheck) {
+        const w0 = r.heldAllNow;
+        r.heldAllNow = function () {
+          const f = this.viewFrame, read = () => { const a = new Float32Array(f.w * f.h * 4); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, f.acc.fbo); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, f.w, f.h, gl.RGBA, gl.FLOAT, a); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); return a; };
+          let before = f && read(), out = w0.apply(this), after = f && read();
+          // (--fresh: against the scene drawn again the usual way from the same input, not against the frame as it was before)
+          if (f && split.fresh && this.heldInput) { const ha = this.heldAbove, use = ha.use; ha.use = null; this.drawScene(this.heldInput, this.viewRegion, f); ha.use = use; before = after; after = read(); }
+          if (f) {
+            const ch = [0, 1, 2, 3].map(() => ({ max: 0, over: 0, x0: 1e9, y0: 1e9, x1: -1, y1: -1 }));
+            for (let i = 0; i < before.length; i++) { const c = ch[i & 3], d = Math.abs(before[i] - after[i]); if (d > c.max) c.max = d; if (d > 1 / 512) { c.over++; const px = i >> 2, x = px % f.w, y = (px / f.w) | 0; c.x0 = Math.min(c.x0, x); c.x1 = Math.max(c.x1, x); c.y0 = Math.min(c.y0, y); c.y1 = Math.max(c.y1, y); } }
+            const pb = this.heldAbove.pieceBox, G = 96, grid = new Array(G * G).fill(0);
+            for (let i = 0; i < before.length; i += 4) { const d = Math.max(Math.abs(before[i] - after[i]), Math.abs(before[i + 1] - after[i + 1]), Math.abs(before[i + 2] - after[i + 2])); if (d > 1 / 512) { const px = i >> 2, x = px % f.w, y = (px / f.w) | 0; grid[((y * G / f.h) | 0) * G + ((x * G / f.w) | 0)]++; } }
+            window.__WG = grid;
+            // (which layers the difference lies in: per layer above the piece, the share of its box that differs)
+            const r = this.viewRegion, kx = r.w / (r.cx1 - r.cx0), ky = r.h / (r.cy1 - r.cy0), inp = this.heldInput, HB = this.heldNow({ ...inp }, r).boxes, lo = this.heldAbove.runNow()?.lo ?? 0;
+            const bad = new Uint8Array(f.w * f.h);
+            for (let i = 0; i < before.length; i += 4) bad[i >> 2] = Math.max(Math.abs(before[i] - after[i]), Math.abs(before[i + 1] - after[i + 1]), Math.abs(before[i + 2] - after[i + 2])) > 1 / 64 ? 1 : 0;
+            window.__WL = inp.layers.map((rl, j) => {
+              const b = HB[j]; if (!b) return null;
+              const x0 = Math.max(0, Math.floor((b[0] - r.cx0) * kx)), x1 = Math.min(f.w, Math.ceil((b[2] - r.cx0) * kx)), y0 = Math.max(0, Math.floor((b[1] - r.cy0) * ky)), y1 = Math.min(f.h, Math.ceil((b[3] - r.cy0) * ky));
+              let n = 0, all = 0; for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) { all++; n += bad[(f.h - 1 - y) * f.w + x] || bad[y * f.w + x]; }
+              const q = rl.built?.pieces?.[0];
+              return { j, above: j > lo, kind: rl.layer.kind + (rl.layer.glue ? ' ' + rl.layer.glue : '') + (rl.layer.craft ? ' ' + rl.layer.craft : ''), paper: q?.paper?.type ?? q?.look?.paper ?? '', share: all ? +(n / all).toFixed(3) : 0 };
+            }).filter((x) => x && x.share > 0.15).sort((p, q) => q.share - p.share).slice(0, 25);
+            window.__W = { w: f.w, h: f.h, piece: pb, ch: ch.map((c) => ({ ...c, max: +c.max.toFixed(4) })) };
+          }
+          return out;
+        };
+      }
       // (the pictures made at the press, as one more entry: how long they hold the page and the chip)
       const all = r.heldAllNow;
       if (all) r.heldAllNow = function () {
@@ -175,7 +212,7 @@ try {
         poll();
         return out;
       };
-    }, process.argv.includes('--chip-split') && { twice: process.argv.includes('--twice'), touch: process.argv.includes('--touch'), deep: process.argv.includes('--deep') });
+    }, process.argv.includes('--chip-split') && { twice: process.argv.includes('--twice'), touch: process.argv.includes('--touch'), deep: process.argv.includes('--deep'), region: process.argv.includes('--region'), wholeCheck: process.argv.includes('--whole-check'), fresh: process.argv.includes('--fresh') });
     // (--rounds n: grabbed n times in the same page, there and back: what the first grab of a page costs once, and every one after)
     const rounds = +flag('rounds', '1');
     for (let round = 0; round < rounds; round++) {
@@ -185,13 +222,12 @@ try {
       await page.evaluate(() => { window.__G.length = 0; window.__P = null; if (window.__engine.renderer.heldAllMs) window.__engine.renderer.heldAllMs.length = 0; });
       // (the page's own frames from just before the press: --click, a press let go at once, shows what a press costs that is no drag)
       const click = process.argv.includes('--click');
+      await page.evaluate(() => { const M = (window.__M = []); if (!window.__onMove) (window.__onMove = true), addEventListener('pointermove', (e) => window.__M.push(e.timeStamp), true); });
       await page.evaluate(() => { const R = (window.__R = []), end = performance.now() + 600, f = (t) => (R.push(t), t < end && requestAnimationFrame(f)); requestAnimationFrame(f); });
-      // (GPU memory in MB: what the renderer counts, the held pictures, and the place a part is put aside while drawn)
+      // (GPU memory in MB, as the renderer counts it: all of it, the held pictures among it, and the place a part is put aside while drawn)
       const mem = () => page.evaluate(() => {
-        const r = window.__engine.renderer, f = r.viewFrame, h = r.heldAbove, px = f ? f.w * f.h : 0, pb = h?.pieceBox, MB = 1 << 20;
-        const held = h ? ([h.c, h.mc, h.below].filter(Boolean).length * px * 8 + (h.p0 && pb ? 2 * (pb[2] - pb[0]) * (pb[3] - pb[1]) * 8 : 0)) / MB : 0;
-        const aside = r.aside ? (r.aside.w * r.aside.h * (r.floatTargets ? 20 : 12)) / MB : 0;
-        return { counted: Math.round(r.gpuAccounting().steadyBytes / MB), held: Math.round(held), aside: Math.round(aside) };
+        const r = window.__engine.renderer, a = r.gpuAccounting(), MB = 1 << 20;
+        return { total: Math.round(a.steadyBytes / MB), peak: Math.round(a.peakBytes / MB), held: Math.round((a.byKind.held ?? 0) / MB), aside: r.aside ? Math.round((r.aside.w * r.aside.h * (r.floatTargets ? 20 : 12)) / MB) : 0 };
       });
       const memRest = await mem();
       const down = await page.evaluate(() => performance.now());
@@ -199,20 +235,44 @@ try {
       if (click) await page.mouse.up();
       for (let s = 1; s <= (click ? 0 : 60); s++) {
         await page.mouse.move(at.x + way * 3 * s, at.y + way * 2 * s);
-        await sleep(16);
+        if (STEP) await sleep(STEP);
       }
       await sleep(300);
       const memHeld = await mem();
+      // (--grey: how far what lies above and the piece's own pictures, onto 0 against onto 1, differ from channel to channel and in alpha)
+      if (process.argv.includes('--grey')) console.log('grey', JSON.stringify(await page.evaluate(() => {
+        const r = window.__engine.renderer, gl = r.kit.gl, h = r.heldAbove;
+        const read = (t) => { const w = t.width ?? t.w, H = t.height ?? t.h, a = new Float32Array(w * H * 4); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, t.fbo); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, w, H, gl.RGBA, gl.FLOAT, a); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); return a; };
+        const pair = (t0, t1) => {
+          const a = read(t0), b = read(t1); let spread = 0, aMin = 9, aMax = -9, a1Min = 9, over1 = 0, neg = 0;
+          for (let i = 0; i < a.length; i += 4) {
+            const d0 = b[i] - a[i], d1 = b[i + 1] - a[i + 1], d2 = b[i + 2] - a[i + 2];
+            spread = Math.max(spread, Math.max(d0, d1, d2) - Math.min(d0, d1, d2));
+            aMin = Math.min(aMin, a[i + 3]); aMax = Math.max(aMax, a[i + 3]); a1Min = Math.min(a1Min, b[i + 3]);
+            if (Math.max(a[i], a[i + 1], a[i + 2]) > 1) over1++;
+            if (Math.min(d0, d1, d2) < -1e-3) neg++;
+          }
+          return { spread: +spread.toFixed(4), alpha0: [+aMin.toFixed(3), +aMax.toFixed(3)], alpha1Min: +a1Min.toFixed(3), over1, neg };
+        };
+        const sz = (t, w, H) => Object.assign(t, { w, h: H });
+        const f = r.viewFrame, pb = h.pieceBox;
+        return { above: pair(sz(h.c, f.w, f.h), sz(h.mc, f.w, f.h)), piece: pair(sz(h.p0, pb[2] - pb[0], pb[3] - pb[1]), sz(h.p1, pb[2] - pb[0], pb[3] - pb[1])) };
+      })));
       const G = await page.evaluate((d) => window.__G.filter((e) => e.t0 >= d && e.t0 < d + 500), down);
       await page.mouse.up();
       const med = (xs) => { const v = xs.filter((x) => x != null).sort((p, q) => p - q); return v.length ? +v[v.length >> 1].toFixed(1) : null; };
       const max = (xs) => { const v = xs.filter((x) => x != null); return v.length ? +Math.max(...v).toFixed(1) : null; };
       const gaps = G.slice(1).map((e, i) => e.t1 - G[i].t1), first = G[0] ? +(G[0].t1 - down).toFixed(1) : null;
       const P = await page.evaluate((d) => window.__P && { at: +(window.__P.t0 - d).toFixed(1), page: +window.__P.page.toFixed(1), chip: window.__P.chip && +window.__P.chip.toFixed(1) }, down);
-      if (process.argv.includes('--chip-split')) console.log('split', JSON.stringify(await page.evaluate(() => { const S = window.__S, o = {}; S.forEach(([k, t], n) => { const d = n ? t - S[n - 1][1] : 0; (o[k] ??= [0, 0]); o[k][0] = +(o[k][0] + d).toFixed(1); o[k][1]++; }); return o; })));
+      if (process.argv.includes('--whole-check')) console.log('whole', JSON.stringify(await page.evaluate(() => window.__W)));
+    if (process.argv.includes('--whole-check')) console.log('wlayers', JSON.stringify(await page.evaluate(() => window.__WL)));
+    if (process.argv.includes('--whole-check')) console.log('wgrid', JSON.stringify(await page.evaluate(() => window.__WG)));
+    if (process.argv.includes('--region')) console.log('region', JSON.stringify(await page.evaluate(() => window.__A.slice(0, 6))));
+    if (process.argv.includes('--chip-split')) console.log('split', JSON.stringify(await page.evaluate(() => { const S = window.__S, o = {}; S.forEach(([k, t], n) => { const d = n ? t - S[n - 1][1] : 0; (o[k] ??= [0, 0]); o[k][0] = +(o[k][0] + d).toFixed(1); o[k][1]++; }); return o; })));
       const held = await page.evaluate(() => ({ allMs: window.__engine.renderer.heldAllMs?.map((x) => +x.toFixed(1)), waits: window.__engine.renderer.heldWaits }));
+      const M = await page.evaluate((d) => window.__M.filter((t) => t >= d && t < d + 500), down), moves = M.slice(1).map((t, i) => t - M[i]);
       const R = await page.evaluate((d) => window.__R.filter((t) => t >= d - 20 && t < d + 500), down), frames = R.slice(1).map((t, i) => t - R[i]);
-      console.log(`grab${rounds > 1 ? round : ''}`, JSON.stringify({ memRest, memHeld, frameMax: max(frames), frameMed: med(frames), press: P, seq: G.slice(0, 6).map((e) => [+(e.t1 - down).toFixed(0), +e.page.toFixed(0), e.chip && +e.chip.toFixed(0)]), ...held, pictures: G.length, moved: G.filter((e) => e.how === 'moved').length, firstMs: first, pageMed: med(G.map((e) => e.page)), pageMax: max(G.map((e) => e.page)), chipMed: med(G.map((e) => e.chip)), chipMax: max(G.map((e) => e.chip)), gapMed: med(gaps), gapMax: max(gaps) }));
+      console.log(`grab${rounds > 1 ? round : ''}`, JSON.stringify({ hows: G.reduce((o, e) => ((o[e.how] = [...(o[e.how] ?? []), Math.round(e.chip ?? -1)]), o), {}), moveMed: med(moves), moves: M.length, memRest, memHeld, frameMax: max(frames), frameMed: med(frames), press: P, seq: G.slice(0, 6).map((e) => [+(e.t1 - down).toFixed(0), +e.page.toFixed(0), e.chip && +e.chip.toFixed(0)]), ...held, pictures: G.length, moved: G.filter((e) => e.how === 'moved').length, firstMs: first, pageMed: med(G.map((e) => e.page)), pageMax: max(G.map((e) => e.page)), chipMed: med(G.map((e) => e.chip)), chipMax: max(G.map((e) => e.chip)), gapMed: med(gaps), gapMax: max(gaps) }));
       // (--deselect: nothing stays picked between rounds, so no picture is made while the hand rests: each press makes them all)
       if (process.argv.includes('--deselect')) await page.evaluate(() => window.__store.getState().select([]));
       await sleep(1500);

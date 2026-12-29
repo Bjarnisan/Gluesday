@@ -350,7 +350,19 @@ export class HeldAbove {
     const one: Box = [Math.min(was[0], now[0]), Math.min(was[1], now[1]), Math.max(was[2], now[2]), Math.max(was[3], now[3])];
     const area = (b: Box) => Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]);
     const boxes = (area(one) <= 1.5 * (area(was) + area(now)) ? [one] : [was, now]).filter((b) => area(b) > 0);
-    const gl = this.kit.gl, p = this.moveProgram!;
+    this.layAt(acc, at, boxes);
+    this.shifted = [at[0], at[1]];
+    this.why = 'laid over';
+    this.laid++;
+    this.moved++;
+    return boxes;
+  }
+  /** The scene as it was made, all of it, into the frame's colour (`acc`): the pictures put together with the piece where it lay. */
+  whole(acc: RenderTarget, w: number, h: number): void {
+    this.layAt(acc, [0, 0], [[0, 0, w, h]]);
+  }
+  private layAt(acc: RenderTarget, at: [number, number], boxes: Box[]): void {
+    const pb = this.pieceBox!, gl = this.kit.gl, p = this.moveProgram!;
     acc.bindDrawBuffers([true, false]);
     gl.disable(gl.BLEND);
     p.use().tex('u_below', this.below!.textures[0]).tex('u_p0', this.p0!.textures[0]).tex('u_p1', this.p1!.textures[0]).tex('u_c', this.c!.textures[0]).tex('u_mc', this.mc!.textures[0]);
@@ -364,11 +376,6 @@ export class HeldAbove {
     gl.disable(gl.SCISSOR_TEST);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    this.shifted = [at[0], at[1]];
-    this.why = 'laid over';
-    this.laid++;
-    this.moved++;
-    return boxes;
   }
   private ask(): void {
     if (this.asked) return;

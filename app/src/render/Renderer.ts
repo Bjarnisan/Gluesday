@@ -252,7 +252,7 @@ export interface GpuAccounting {
   /** Largest single allocation since the last reset (one frame's targets, a cread, the lin image). */
   maxSingleBytes: number;
   makeFrameCalls: number;
-  byKind: { whole: number; view: number; other: number; cread: number; under: number; lin: number; glow: number; native: number };
+  byKind: { whole: number; view: number; other: number; cread: number; under: number; lin: number; glow: number; native: number; held: number };
 }
 
 /** What the capture passes need from the scene render (stored per frame: capture-only edits reuse it). */
@@ -1002,7 +1002,7 @@ export class Renderer {
    * gpuAccountingReset(), and the number of makeFrame calls.
    */
   gpuAccounting(): GpuAccounting {
-    const by = { whole: 0, view: 0, other: 0, cread: 0, under: 0, lin: 0, glow: 0, native: 0 };
+    const by = { whole: 0, view: 0, other: 0, cread: 0, under: 0, lin: 0, glow: 0, native: 0, held: (this.heldAbove?.bytes() ?? 0) + this.heldKeep };
     const c = this.floatTargets ? 8 : 4;
     for (const f of this.partFrames) if (f.under) by.under += f.w * f.h * 2 * c;
     if (this.aside) by.other += this.aside.w * this.aside.h * (2 * c + 4);
@@ -1019,7 +1019,7 @@ export class Renderer {
     by.lin = ob?.lin ?? 0;
     by.glow = (ob?.glow ?? 0) + (this.glowKept ? this.glowKept.width * this.glowKept.height * c : 0);
     by.native += this.nativeStage?.bytes() ?? 0;
-    const steady = by.whole + by.view + by.other + by.cread + by.under + by.lin + by.glow + by.native;
+    const steady = by.whole + by.view + by.other + by.cread + by.under + by.lin + by.glow + by.native + by.held;
     return { steadyBytes: steady, peakBytes: Math.max(this.acct.peak, steady), maxSingleBytes: Math.max(this.acct.maxSingle, ob?.maxSingle ?? 0), makeFrameCalls: this.acct.makeFrameCalls, byKind: by };
   }
 
@@ -1410,13 +1410,20 @@ export class Renderer {
     // (drawn as far round the strip as the scene looks round a pixel: what reads round it sees what lies there, and only the strip is kept)
     const m = (this.heldApron ??= { scale: r.scale, px: this.looksRound(input, r.scale).scene }).scale === r.scale ? this.heldApron.px : (this.heldApron = { scale: r.scale, px: this.looksRound(input, r.scale).scene }).px;
     const box: Box = [Math.max(0, kept[0] - m), Math.max(0, kept[1] - m), Math.min(f.w, kept[2] + m), Math.min(f.h, kept[3] + m)];
-    const [x0, y0, x1, y1] = box, w = x1 - x0, h = y1 - y0, aside = this.asideFor(w, h), here: Box = [0, 0, w, h];
+    // (the whole frame at once: nothing is put aside, the frame's scene is put together again from the pictures afterwards)
+    const [x0, y0, x1, y1] = box, w = x1 - x0, h = y1 - y0, all = w === f.w && h === f.h, aside = all ? null : this.asideFor(w, h), here: Box = [0, 0, w, h];
     const kx = r.w / (r.cx1 - r.cx0), ky = r.h / (r.cy1 - r.cy0);
     // (only the layers that reach into the strip: below it too, for the heights what lies above stands on)
     const near = f.held ? this.reachesInto(f.held.boxes, { ...r, cx0: r.cx0 + x0 / kx, cy0: r.cy0 + y0 / ky, cx1: r.cx0 + x1 / kx, cy1: r.cy0 + y1 / ky, w, h }) : null;
-    // (the scene under the piece is drawn once: kept where the piece begins, the second picture is drawn on from there)
-    const lo = ha.making!.lo >= 0 ? ha.making!.lo : ha.making!.from, under: PartKept = { w, h, used: 0, at: 'held' };
-    this.putIn(f, aside, box, here, false);
+    // (the scene under the piece is drawn once: kept where the piece begins, the second picture is drawn on from there; only its heights,
+    // as the colour there is cleared again. Never above hot glue (render/under.ts): the rise of what lies on it is known only from drawing it)
+    const lo0 = ha.making!.lo >= 0 ? ha.making!.lo : ha.making!.from, lo = cutBelow(input.layers, lo0), gl = this.kit.gl, c = this.floatTargets ? 8 : 4;
+    const cf = this.floatTargets ? { internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT } : { internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE };
+    const cw = lo === lo0 ? 1 : w, ch = lo === lo0 ? 1 : h;
+    const under: PartKept = { w, h, used: 0, at: 'held', under: { at: -1, colour: this.kit.target(cw, ch, [cf]), height: this.kit.target(w, h, [cf]), tape: null, card: null, cardOf: 0 } };
+    this.heldKeep = (w * h + cw * ch) * c;
+    this.noteMemory();
+    if (aside) this.putIn(f, aside, box, here, false);
     try {
       for (const onto of [0, 1] as const) {
         ha.making!.onto = onto;
@@ -1428,13 +1435,18 @@ export class Renderer {
     } finally {
       this.heldPlan = null;
       this.dropUnder(under);
+      this.heldKeep = 0;
       this.reaches = null;
-      this.putIn(aside, f, here, box, false);
+      if (aside) this.putIn(aside, f, here, box, false);
+      // (as made, but for the rounding of the pictures: drawn exactly again at rest)
+      else ha.whole(f.acc, f.w, f.h), (f.loose = true);
       this.copyHeight(f, box);
       ha.made(kept);
     }
   }
   private heldApron: { scale: number; px: number } | null = null;
+  /** Bytes of the heights kept while the pictures are made (heldStrip), for gpuAccounting. */
+  private heldKeep = 0;
   /** Where a picture of what lies above starts and keeps the scene (heldStrip): null, all of it. */
   private heldPlan: { from: number; keepAt: number } | null = null;
   private heldInput: RenderInput | null = null;
@@ -1489,7 +1501,8 @@ export class Renderer {
       this.heldFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
       // (made: how far the capture looks round a pixel, for the pictures of the drag put together from them, heldMove)
-      if (ha.ready()) this.heldReach = { scale: r.scale, px: this.looksRound(input, r.scale).capture };
+      // (the place a strip was put aside while made is given back with the last: the patches of a drag take a smaller one)
+      if (ha.ready()) (this.heldReach = { scale: r.scale, px: this.looksRound(input, r.scale).capture }), this.dropAside();
       else this.heldSoon();
     });
   }
@@ -3590,6 +3603,7 @@ export class Renderer {
 
     const creases = this.creasesFor(project, input, f, view, pxPerMm, rig, restore);
     if (plan.from >= 0) this.restoreUnder(keeper, ctx, f, atX, atY);
+    let laidOver = false;
     for (let i = Math.max(0, plan.from); i < input.layers.length; i++) {
       if (making && (i === making.from || i === making.lo)) {
         restore();
@@ -3605,6 +3619,7 @@ export class Renderer {
         restore();
         ha!.lay(f.w, f.h);
         restore();
+        laidOver = true;
         break;
       }
       if (i === plan.keepAt && this.lackCount === lacked) {
@@ -3706,7 +3721,9 @@ export class Renderer {
       }
     }
     creases?.(input.layers.length);
-    if (sheet && !making) {
+    // (made too, into what lies above onto 0 and onto 1: both multiply what is there, so they multiply a picture put together from those;
+    // laid over, they are in it already)
+    if (sheet && !laidOver) {
       restore();
       const beside = this.besideTear(restore);
       this.cardScissor();
@@ -3718,7 +3735,7 @@ export class Renderer {
       });
       beside();
     }
-    if (!making) try {
+    if (!laidOver) try {
       restore();
       const back = this.glue.hasGlueDomes?.(ctx) ? this.holdCorner(null) : null;
       this.cardScissor();
