@@ -10,6 +10,7 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { engine } from '../../engine/Engine';
 import { renderModeDef } from '../../engine/renderModes';
 import { useRenderMode } from '../../state/renderMode';
+import { useStore } from '../../state/store';
 import { CutoutTitle, Icon, Panel, Spinner } from '../kit';
 
 export interface EngineStatusInfo {
@@ -17,6 +18,7 @@ export interface EngineStatusInfo {
   building: number;
   lastBuildMs?: number;
   finishing?: boolean;
+  coming?: ('tape' | 'glue' | 'piece')[];
 }
 
 type BuilderStatusApi = {
@@ -32,7 +34,7 @@ type StatusApi = {
   builder?: BuilderStatusApi;
 };
 
-const same = (a: EngineStatusInfo, b: EngineStatusInfo) => a.warming === b.warming && a.building === b.building && a.finishing === b.finishing;
+const same = (a: EngineStatusInfo, b: EngineStatusInfo) => a.warming === b.warming && a.building === b.building && a.finishing === b.finishing && a.coming?.join() === b.coming?.join();
 
 function fallbackStatus(): EngineStatusInfo {
   const b = (engine as unknown as StatusApi).builder;
@@ -83,6 +85,14 @@ function useDebounced(on: boolean, delayMs: number, holdMs: number): boolean {
   return v;
 }
 
+/** A first start: the card can be worked on while tape and glue are still being made ready. What to say when that is the tool in hand, or when a
+ * piece of the card cannot be seen yet. */
+export function notReadyYet(tool: string, coming?: EngineStatusInfo['coming']): { icon: 'tape' | 'glue' | 'scissors'; text: string } | null {
+  const icon = coming?.find((c) => c !== 'piece' && c === tool) as 'tape' | 'glue' | undefined;
+  if (!icon) return coming?.includes('piece') ? { icon: 'scissors', text: 'Something you put on the card is not ready yet. It shows up in a moment.' } : null;
+  return { icon, text: icon === 'tape' ? 'The tape is not ready yet. What you stick on now shows up in a moment.' : 'The glue is not ready yet. What you squeeze out now shows up in a moment.' };
+}
+
 /** `quiet`: an empty card with its own note on it. That note stays and can be used; a tag in the corner says what is going on. */
 export const EngineStatusOverlay = memo(function EngineStatusOverlay({ quiet = false }: { quiet?: boolean }) {
   const s = useEngineStatus();
@@ -99,6 +109,7 @@ export const EngineStatusOverlay = memo(function EngineStatusOverlay({ quiet = f
   // another view is on its way (3D paper asked for right after the start waits for the shaders, then makes its own)
   const next = pending ?? (switching ? mode : null);
   const coming = useDebounced(!!next && (!s.warming || switching), 260, 0);
+  const notYet = notReadyYet(useStore((u) => u.ui.tool), s.coming);
   // fade the warm-up note out instead of popping it away
   const [leaving, setLeaving] = useState(false);
   const wasWarming = useRef(false);
@@ -140,7 +151,13 @@ export const EngineStatusOverlay = memo(function EngineStatusOverlay({ quiet = f
           <span>{renderModeDef(next)?.label ?? next} is coming…</span>
         </div>
       )}
-      {cutting && !coming && (
+      {notYet && !coming && (
+        <div className="vp-cutting" role="status" aria-live="polite">
+          <Icon name={notYet.icon} className="vp-cutting-icon" />
+          <span>{notYet.text}</span>
+        </div>
+      )}
+      {cutting && !coming && !notYet && (
         <div className="vp-cutting" role="status" aria-live="polite" title={`Cutting ${s.building} piece${s.building === 1 ? '' : 's'}…`}>
           <Icon name="scissors" className="vp-cutting-icon" />
           <span>cutting{s.building > 1 ? ` ${s.building}` : ''}…</span>

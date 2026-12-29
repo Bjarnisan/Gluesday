@@ -15,16 +15,16 @@ import { T } from '../text';
 import { themeById } from '../themes';
 import { textOf, useFakeDom } from './fakeDom';
 
-const h = vi.hoisted(() => ({ takePhoto: vi.fn(), exportPng: vi.fn(), saveProjectAs: vi.fn(), listBackendProjects: vi.fn(), toast: vi.fn() }));
+const h = vi.hoisted(() => ({ keepable: true, exportBitmap: vi.fn(), takePhoto: vi.fn(), exportPng: vi.fn(), saveProjectAs: vi.fn(), listBackendProjects: vi.fn(), toast: vi.fn() }));
 vi.mock('../note', () => ({ ensureNote: () => Promise.resolve() })); // it draws, and there is no canvas here
 vi.mock('../photo', () => ({ takePhoto: h.takePhoto }));
-vi.mock('../../engine/Engine', () => ({ engine: { attach() {}, detach() {}, setRenderOn() {}, exportPng: h.exportPng } }));
+vi.mock('../../engine/Engine', () => ({ engine: { attach() {}, detach() {}, setRenderOn() {}, exportPng: h.exportPng, exportBitmap: h.exportBitmap } }));
 vi.mock('../QuickStage', async () => {
   const { useImperativeHandle } = await import('react');
   const meta = await import('../meta');
   return {
     QuickStage: (props: { project: Project; ref: React.Ref<unknown> }) => {
-      useImperativeHandle(props.ref, () => ({ thumb: () => `data:${props.project.id}:${meta.quickOf(props.project)?.take}`, focus() {} }));
+      useImperativeHandle(props.ref, () => ({ thumb: () => h.keepable ? `data:${props.project.id}:${meta.quickOf(props.project)?.take}` : '', focus() {} }));
       return null;
     },
   };
@@ -140,6 +140,29 @@ describe('earlier cards', () => {
     expect(buttons(T.earlierCard(1))).toHaveLength(1);
     await act(async () => st().setProject(ella(), { savedName: 'Ella', kind: 'open' }));
     expect(buttons(T.earlierCard(1))).toHaveLength(0);
+  });
+
+  it('put aside while stand-ins draw the screen (a first start): its small picture is made as a file is, not copied from the screen', async () => {
+    h.keepable = false;
+    let made!: () => void;
+    h.exportBitmap.mockImplementation(() => new Promise((r) => (made = () => r({ width: 150, height: 210, close() {} }))));
+    const real = document.createElement.bind(document);
+    const spy = vi.spyOn(document, 'createElement').mockImplementation(((t: string) => Object.assign(real(t), t === 'canvas' ? { getContext: () => ({ drawImage() {}, isContextLost: () => false }), toDataURL: () => 'data:whole' } : {})) as typeof document.createElement);
+    try {
+      startCard({ theme: 'birthday', skill: 'weekend', lang: 'en' });
+      await dom.mount(<QuickApp />);
+      const first = card(), pictures = () => dom.find((_p, n) => n.tag === 'img').map((p) => (p as { src?: string }).src).filter((x) => x?.startsWith('data:'));
+      await click(T.another);
+      expect(buttons(T.earlierCard(1))).toHaveLength(1); // (it can be brought back at once)
+      expect(pictures()).toEqual([]);
+      expect(h.exportBitmap.mock.calls[0][1]).toBe(first);
+      await act(async () => made());
+      await settle();
+      expect(pictures()).toEqual(['data:whole']);
+    } finally {
+      h.keepable = true;
+      spy.mockRestore();
+    }
   });
 
   it('an earlier card of another one never takes the place of the open card', () => {

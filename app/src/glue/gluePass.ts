@@ -11,7 +11,7 @@ import { handSkill } from '../model/tasks';
 import type { GluePassApi, PassContext, PieceGpu, RenderLayer } from '../render/contracts';
 import { type GLKit, type Mat3, type Program, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate } from '../render/glkit';
 import type { BuiltPiece } from '../build/types';
-import type { GlitterLayer, GlueLayer, GlueTypeId, TapeLayer } from '../model/types';
+import type { GlitterLayer, GlueLayer, GlueTypeId, Layer, Project, TapeLayer } from '../model/types';
 import { GLITTER_PROGRAM, createGlitterPass } from '../glitter/render/glitterPass';
 import { charTexture } from '../burn/charTex';
 import { GLITTER_SLOTS_FS, GLITTER_SLOTS_VS } from '../glitter/render/shaders';
@@ -19,6 +19,7 @@ import { getPaperType } from '../model/papers';
 import { GLITTER_GLUE as GG } from '../three/render/markLook';
 import { meetAt, meetKey, meetOf, type MeetOn } from './hotSim/meet';
 import { resolveLook } from '../model/look';
+import { glueNeeds } from './needs';
 import { ambientColor, effectiveLighting, lightNorm } from '../render/light';
 import { EDGE_AO_REACH_MM, edgeOcclusionSoft } from '../render/edgeOcclusion';
 import { effectiveDefault } from '../state/pieceDefaults';
@@ -132,6 +133,9 @@ export function glueProgramList(): [string, string, string, 1 | 2][] {
   return list;
 }
 
+/** The large ones (about 2 s each in a new browser): the first picture waits for those of its own card only (Renderer.warmFor). */
+const LATER = /^glue-(tape-\d|surface-[56])$/;
+
 /**
  * The glitter flake program (docs/GLITTER.md 1.2). Owner answer glitter-startup-cost (19 Dec 2026): it is NOT in
  * glueProgramList(), so a card that never uses glitter never compiles it; it is compiled and primed by
@@ -190,7 +194,7 @@ interface StrokeEntry extends TexEntry {
  * optional one in render/contracts.ts GluePassApi once that hunk lands, docs/GLITTER.md 1.10).
  */
 export type GluePass = GluePassApi & {
-  warmUp(): Promise<void>;
+  warmUp(part?: 'first' | 'later'): Promise<void>;
   /** Compiles and primes the glitter program once (glitter-startup-cost); the same promise on every later call. */
   primeGlitter(): Promise<void>;
   /** Compiles beside the page what hot glue over other things needs; compiling() is true until it is there. */
@@ -560,6 +564,16 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     program: (name, vs, fs) => timed(`program ${name}`, () => kit.program(name, vs, fs)),
   });
 
+  /** The programs of warmUp('later') that are not there yet. */
+  const later = new Map<string, Promise<void>>();
+  /** Is this program there? If it is still being made, the picture goes without what it draws, and says so. */
+  function there(ctx: PassContext, name: string, layer?: string): boolean {
+    const made = later.get(name);
+    if (!made || !ctx.lack) return true;
+    ctx.lack(`the shader '${name}'`, made, layer ? [layer] : undefined);
+    return false;
+  }
+
   /** Draw a glue texture (G/B/A) whose texel (0..w, 0..h) maps to canvas by `m`. */
   function drawGlueTex(
     ctx: PassContext,
@@ -569,9 +583,10 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     m: Mat3,
     type: GlueTypeId,
     o: { seed: number; aging: number; opacity?: number; glitSeed?: number; wet?: boolean; clear?: boolean; sparse?: boolean; /** White glue or a stick's swipe laid since it dries to a thin film (GlueLayer.laid.film). */ film?: boolean; steps?: WebGLTexture | null; meet?: number | null; foot?: boolean; shade?: boolean },
+    layer?: string,
   ) {
     const tid = GLUE_TYPE_ID[type];
-    if (!tid) return;
+    if (!tid || !there(ctx, `glue-surface-${tid}`, layer)) return;
     const corners: [number, number][] = [mat3Apply(m, 0, 0), mat3Apply(m, w, 0), mat3Apply(m, 0, h), mat3Apply(m, w, h)];
     const box = targetBox(ctx, corners, 3);
     if (!box) return;
@@ -623,7 +638,8 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
    * `reach` (mm) > 0 drapes the tape over big height steps with the tent field (costs ~8 tiny
    * passes); 0 uses a cheap local ring (fine for tape over flat-glued paper).
    */
-  function drawTape(ctx: PassContext, spec: TapeSpec, m: Mat3, opacity = 1, reach = 0, part: [number, number, number] = [0, 0, 0], pressedTop = Infinity, id = '') {
+  function drawTape(ctx: PassContext, spec: TapeSpec, m: Mat3, opacity = 1, reach = 0, part: [number, number, number] = [0, 0, 0], pressedTop = Infinity, id = '', layer = id) {
+    if (!there(ctx, `glue-tape-${TAPE_KIND_ID[spec.kind] ?? 0}`, layer)) return;
     const ring = tapeRing(ctx);
     // room for the shadow of tape spanning a step (offset ~ step height / tan(light elevation)), and for the edge-shadow ring
     // (reach EDGE_AO_REACH_MM at most: the same margin as a piece's shadow quad)
@@ -965,6 +981,24 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     }
   }
 
+  /** Compiles `list` beside the page and primes it. Never fails: what did not compile is logged, and reported again where it is drawn. */
+  async function warm(list: [string, string, string, 1 | 2][]): Promise<void> {
+    const k = kit as GLKit & { programAsync?: GLKit['programAsync'] };
+    const failed = (e: unknown): void => console.error(`[glue] ${e instanceof Error ? e.message.split('\n')[0] : e}`);
+    if (typeof k.programAsync === 'function') await Promise.all(list.map(([n, vs, fs]) => k.programAsync(n, vs, fs).then(() => undefined, failed)));
+    else {
+      for (const [n, vs, fs] of list) {
+        await sleep(0);
+        try {
+          kit.program(n, vs, fs);
+        } catch (e) {
+          failed(e);
+        }
+      }
+    }
+    await prime(list);
+  }
+
   let glitterPrimed: Promise<void> | null = null;
   let tapeLight: TapeLight | null = null;
 
@@ -1017,33 +1051,25 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
      * driver's threads with KHR_parallel_shader_compile, else one per tick), then primes them with
      * a tiny draw each. Errors are logged; the draw-time kit.program() calls report them again.
      */
-    async warmUp(): Promise<void> {
+    async warmUp(part?: 'first' | 'later'): Promise<void> {
       const t0 = performance.now();
-      const list = glueProgramList();
-      const k = kit as GLKit & { programAsync?: GLKit['programAsync'] };
-      if (typeof k.programAsync === 'function') {
-        await Promise.all(
-          list.map(([n, vs, fs]) =>
-            k.programAsync(n, vs, fs).then(
-              () => undefined,
-              (e: unknown) => console.error(`[glue] ${e instanceof Error ? e.message.split('\n')[0] : e}`),
-            ),
-          ),
-        );
-      } else {
-        for (const [n, vs, fs] of list) {
-          await sleep(0);
-          try {
-            kit.program(n, vs, fs);
-          } catch (e) {
-            console.error(`[glue] ${e instanceof Error ? e.message.split('\n')[0] : e}`);
-          }
-        }
-      }
-      glueTimings['warmUp compile'] = performance.now() - t0;
-      await prime(list);
+      const list = glueProgramList().filter(([n]) => !part || LATER.test(n) === (part === 'later'));
+      if (part !== 'later') await warm(list);
+      // (each by itself: tape can be laid as soon as its own program is there)
+      else await Promise.all(list.map((entry) => {
+        const made = warm([entry]).catch(() => {}).then(() => void later.delete(entry[0]));
+        later.set(entry[0], made);
+        return made;
+      }));
       glueTimings['warmUp total'] = performance.now() - t0;
     },
+    stillFor(project: Project | null, beside?: readonly Layer[]): Promise<void>[] {
+      if (!project || !later.size) return [...later.values()];
+      const { tapes, glues } = glueNeeds(project, beside);
+      const names = [...[...tapes].map((k) => `glue-tape-${TAPE_KIND_ID[k] ?? 0}`), ...[...glues].map((g) => `glue-surface-${GLUE_TYPE_ID[g] ?? 0}`)];
+      return [...later].filter(([n]) => names.includes(n)).map(([, made]) => made);
+    },
+    coming: (): ('tape' | 'glue')[] => (['tape', 'glue'] as const).filter((w) => [...later.keys()].some((n) => n.includes(w === 'tape' ? '-tape-' : '-surface-'))),
 
     drawGlueUnderlay(ctx: PassContext, piece: BuiltPiece, gpu: PieceGpu, layer: RenderLayer) {
       if (!gpu.glue) return;
@@ -1053,7 +1079,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
       if (liesOnHotGlue(ctx.layers, layer, piece, ctx.pxPerMm)) return;
       enter();
       try {
-        drawGlueTex(ctx, gpu.glue, gpu.width, gpu.height, gpu.matrix, type, { wet: piece.look.glue.wet, seed: piece.seed, aging: piece.look.paper.aging, opacity: layer.layer.opacity, glitSeed: layer.layer.seed });
+        drawGlueTex(ctx, gpu.glue, gpu.width, gpu.height, gpu.matrix, type, { wet: piece.look.glue.wet, seed: piece.seed, aging: piece.look.paper.aging, opacity: layer.layer.opacity, glitSeed: layer.layer.seed }, layer.layer.id);
       } finally {
         leave(ctx);
       }
@@ -1086,7 +1112,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
             let m = mat3Mul(gpu.matrix, mat3Translate(s.cx, s.cy));
             m = mat3Mul(m, mat3Rotate(s.angle));
             m = mat3Mul(m, mat3Scale(ctx.pxPerMm, ctx.pxPerMm));
-            drawTape(ctx, spec, m, layer.layer.opacity, reach);
+            drawTape(ctx, spec, m, layer.layer.opacity, reach, undefined, undefined, '', layer.layer.id);
             // strips that cross an earlier one of this assembly: the doubled film is denser (tapeSeam)
             const frame: StripFrame = { cx: s.cx, cy: s.cy, angle: s.angle, lengthMm: s.lengthMm, widthMm: s.widthMm };
             for (const under of laid) drawSeam(ctx, frame, under, spec.kind, hand.skill, m, layer.layer.opacity);
@@ -1097,13 +1123,13 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
           if (ov) {
             const cell = (ov as TexEntry & { cell: number }).cell;
             const m = mat3Mul(gpu.matrix, mat3Scale(cell, cell));
-            drawGlueTex(ctx, ov.tex, ov.w, ov.h, m, type, { wet: piece.look.glue.wet, seed: piece.seed, aging: piece.look.paper.aging, opacity: layer.layer.opacity, glitSeed: layer.layer.seed });
+            drawGlueTex(ctx, ov.tex, ov.w, ov.h, m, type, { wet: piece.look.glue.wet, seed: piece.seed, aging: piece.look.paper.aging, opacity: layer.layer.opacity, glitSeed: layer.layer.seed }, layer.layer.id);
           }
           if (type === 'hot-glue') {
             const hs = stringsFor(piece, ctx.pxPerMm);
             if (hs) {
               const m = mat3Mul(mat3Mul(gpu.matrix, mat3Translate(hs.x0, hs.y0)), mat3Scale(hs.cell, hs.cell));
-              drawGlueTex(ctx, hs.tex, hs.w, hs.h, m, type, { seed: piece.seed, aging: piece.look.paper.aging, opacity: layer.layer.opacity, glitSeed: layer.layer.seed });
+              drawGlueTex(ctx, hs.tex, hs.w, hs.h, m, type, { seed: piece.seed, aging: piece.look.paper.aging, opacity: layer.layer.opacity, glitSeed: layer.layer.seed }, layer.layer.id);
             }
           }
         }
@@ -1245,7 +1271,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
             e.used = ++serial;
             let m = mat3Mul(rl.layerMatrix, mat3Translate(e.x0, e.y0));
             m = mat3Mul(m, mat3Scale(e.cell, e.cell));
-            drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, seed: layer.seed, aging: 0, opacity: layer.opacity, glitSeed: layer.seed, clear: !!layer.laid?.gel, sparse: layer.laid?.gel === 2, steps: e.steps, meet: e.soak, foot: e.foot, shade: e.shade });
+            drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, seed: layer.seed, aging: 0, opacity: layer.opacity, glitSeed: layer.seed, clear: !!layer.laid?.gel, sparse: layer.laid?.gel === 2, steps: e.steps, meet: e.soak, foot: e.foot, shade: e.shade }, layer.id);
             // (the soft rise over a piece stands where that piece was: not drawn while it is somewhere else in the hand)
             // (nor does it go while the next step is waited for: the shape shown says what lies on it)
             const rises = !!e.dome && ((!old && e !== kept) || hotPress(around, layer, beads, rl).key === e.press);
@@ -1289,7 +1315,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
           e.used = ++serial;
           let m = mat3Mul(rl.layerMatrix, mat3Translate(e.x0, e.y0));
           m = mat3Mul(m, mat3Scale(e.cell, e.cell));
-          drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, film: !!layer.laid?.film, clear: !!layer.laid?.gel, sparse: layer.laid?.gel === 2, seed: hashSeed(layer.seed, i), aging: 0, opacity: layer.opacity, glitSeed: layer.seed });
+          drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, film: !!layer.laid?.film, clear: !!layer.laid?.gel, sparse: layer.laid?.gel === 2, seed: hashSeed(layer.seed, i), aging: 0, opacity: layer.opacity, glitSeed: layer.seed }, layer.id);
         });
         evict(strokes, 256);
       } finally {

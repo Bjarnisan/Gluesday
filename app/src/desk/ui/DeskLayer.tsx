@@ -27,6 +27,7 @@ import type { Desk, DeskPainter, DeskScene, DeskView } from '../types';
 import { engineOutlines } from './actions';
 import { between, MOTION_MS, motionKind, REDUCED_MS, type MotionKind } from './motion';
 import { DeskPaint2D } from './paint2d';
+import { gpuMark } from './gpuMark';
 import { around, DESK_MARGIN, deskMove, reachesFurther, reaching, scrapBox, seenBy, type Painted, type Region } from './deskMove';
 import { useTake, type Held } from './useTake';
 import { useTiltedDesk } from './useTiltedDesk';
@@ -100,6 +101,9 @@ interface Job extends Painted {
   on: OffscreenCanvas;
   steps: Generator<number, void, void>;
   raf: number;
+  /** Behind the card: begun and gone on with only while nothing else wants the page or the graphics process (calm), each step once that process is through with the one before (mark). */
+  slow?: boolean;
+  mark?: (() => boolean) | null;
 }
 /** With one screen frame it goes on for this long, or for about this many px, whichever is first. */
 const STEP_MS = 4, STEP_PX = 1_500_000;
@@ -121,6 +125,7 @@ export function DeskLayer() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const heldCanvas = useRef<HTMLCanvasElement>(null);
   const held = useRef<Held | null>(null);
+  const pressed = useRef(false);
   const heldPainter = useRef<DeskPainter | null>(null);
   const pile = usePileUp();
   const project = useStore((s) => s.project);
@@ -167,7 +172,7 @@ export function DeskLayer() {
 
   const scene = useMemo(() => deskScene(pile ? card : { ...card, desk: undefined }, engineOutlines(card)), [card, pile, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const st = useRef<{ painter: DeskPainter | null; shown: DeskScene | null; scene: DeskScene; desk: Desk | undefined; card: string; motion: Motion | null; raf: number; late: ReturnType<typeof setTimeout> | 0; ahead?: ReturnType<typeof setTimeout> | 0; aheadFor?: DeskScene; wheel?: boolean; broom?: BroomHand | null; taking?: TakingHand | null; painted?: (Painted & { quick: boolean }) | null; job?: Job | null }>({
+  const st = useRef<{ painter: DeskPainter | null; shown: DeskScene | null; scene: DeskScene; desk: Desk | undefined; card: string; motion: Motion | null; raf: number; late: ReturnType<typeof setTimeout> | 0; ahead?: ReturnType<typeof setTimeout> | 0; aheadFor?: DeskScene; wheel?: boolean; broom?: BroomHand | null; taking?: TakingHand | null; painted?: (Painted & { quick: boolean }) | null; job?: Job | null; behind?: boolean }>({
     painter: null, shown: null, scene, desk: undefined, card: '', motion: null, raf: 0, late: 0,
   });
 
@@ -189,19 +194,25 @@ export function DeskLayer() {
     st.current.job = null;
   };
   /** Makes a new picture of the desk for the view as it is, out of sight and a little with each screen frame, then shows it. */
-  const remake = (quick: boolean): void => {
+  const remake = (quick: boolean, slow = false): void => {
     const r = st.current, el = canvas.current, v = viewNow();
-    if (!el || !v || !r.painter?.steps || typeof OffscreenCanvas === 'undefined') return paint.current(quick);
+    if (el && typeof OffscreenCanvas !== 'undefined') r.painter ??= new DeskPaint2D(el, pictureSource(() => paint.current()));
+    if (!el || !v || !r.painter?.steps || typeof OffscreenCanvas === 'undefined') {
+      r.behind = false;
+      return paint.current(quick);
+    }
     drop();
     const scene = r.scene, region = reaching(v, scrapBox(scene)), on = new OffscreenCanvas(Math.max(1, Math.round(region.w * v.dpr)), Math.max(1, Math.round(region.h * v.dpr)));
-    const j: Job = { scene, view: v, region, quick, on, steps: r.painter.steps(withoutFlying(scene, r.desk?.events), seenBy(quick ? { ...v, draft: true } : v, region), on), raf: 0 };
+    const j: Job = { scene, view: v, region, quick, on, steps: r.painter.steps(withoutFlying(scene, r.desk?.events), seenBy(quick ? { ...v, draft: true } : v, region), on), raf: 0, slow };
     r.job = j;
     const go = (): void => {
+      if (j.slow && (!calm() || (j.mark && !j.mark()))) return void (j.raf = requestAnimationFrame(go));
       for (let px = 0, t = performance.now(); px < STEP_PX && performance.now() - t < STEP_MS; ) {
         const n = j.steps.next();
         if (n.done) return show();
         px += n.value;
       }
+      if (j.slow) j.mark = gpuMark();
       j.raf = requestAnimationFrame(go);
     };
     const show = (): void => {
@@ -211,6 +222,7 @@ export function DeskLayer() {
       drop();
       layAt(el, region, v.dpr);
       r.painted = { scene, view: v, region, quick };
+      r.behind = false;
       follow();
     };
     j.raf = requestAnimationFrame(go);
@@ -218,6 +230,13 @@ export function DeskLayer() {
   /** The view has moved, or rests (`still`): the picture of the desk goes with it, and a new one is begun when it is not enough. */
   const follow = (still = !st.current.late): void => {
     const r = st.current, el = canvas.current, p = r.painted, v = viewNow();
+    if (r.behind) {
+      // the desk as it was goes with the view meanwhile; at rest elsewhere the new one is begun again for the view as it is then
+      const to = el && v && p && !tiltedNow.current ? deskMove(p, v) : null;
+      if (el && to) el.style.transform = to.x || to.y || to.k !== 1 ? `translate(${to.x}px, ${to.y}px) scale(${to.k})` : '';
+      if (still && v && (!r.job || Math.abs(r.job.view.pxPerMm / v.pxPerMm - 1) >= 1e-9 || r.job.view.width !== v.width || r.job.view.height !== v.height)) remake(false, true);
+      return;
+    }
     const to = el && v && p?.scene === r.scene && !r.motion && !r.broom && !r.taking && !held.current && !tiltedNow.current ? deskMove(p, v) : null;
     if (!el || !v || !p || !to) return paint.current(!still);
     el.style.transform = to.x || to.y || to.k !== 1 ? `translate(${to.x}px, ${to.y}px) scale(${to.k})` : '';
@@ -226,6 +245,11 @@ export function DeskLayer() {
     if (to.enough && (!still || (!p.quick && same(p.view)))) return;
     if (r.job && (!still || (!r.job.quick && same(r.job.view)))) return;
     remake(!still);
+  };
+  /** Nothing else wants the page or the graphics process: no hand, no move of the view, no build, no new picture of the card being made. */
+  const calm = (): boolean => {
+    const r = st.current, s = engine.getStatus();
+    return !r.late && !r.motion && !r.broom && !r.taking && !held.current && !pressed.current && !s.building && !s.finishing && !s.warming;
   };
   /**
    * While the view rests: the picture that reaches every scrap, made now, once for a scene, so that the first longer pan finds it
@@ -245,7 +269,7 @@ export function DeskLayer() {
       if (!to || !to.enough || to.k !== 1) return;
       r.aheadFor = r.scene;
       // (the picture there is, where it lies now)
-      if (reachesFurther({ ...p, view: v, region: { ...p.region, x0: p.region.x0 + to.x, y0: p.region.y0 + to.y } }, v)) remake(false);
+      if (reachesFurther({ ...p, view: v, region: { ...p.region, x0: p.region.x0 + to.x, y0: p.region.y0 + to.y } }, v)) remake(false, true);
     }, AHEAD_MS);
   };
   const moved = useRef(follow);
@@ -255,6 +279,9 @@ export function DeskLayer() {
     const r = st.current;
     const el = canvas.current;
     if (!el) return;
+    // (a new look of the same scraps is made behind the card, unless a hand wants the desk now)
+    if (r.behind && !r.motion && !r.broom && !r.taking && !held.current && !tiltedNow.current) return remake(false, true);
+    r.behind = false;
     const m = r.motion, now = performance.now(), hands = tiltedNow.current ? null : deskHands();
     if (r.broom && (!hands || r.broom.over(now))) r.broom = null;
     if (r.taking && (!hands || r.taking.over(now))) r.taking = null;
@@ -312,15 +339,23 @@ export function DeskLayer() {
   useEffect(() => {
     void deskHands.ready();
     const off = useHands.subscribe(() => void deskHands.ready());
+    const up = (): void => void (pressed.current = false);
     const press = (): void => {
+      pressed.current = true;
       const r = st.current;
       if (r.broom && r.motion) r.motion.start = Math.min(r.motion.start, performance.now());
       r.broom = null;
     };
     window.addEventListener('pointerdown', press, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
+    window.addEventListener('blur', up); // (a button let go of outside the window is never told)
     return () => {
       off();
       window.removeEventListener('pointerdown', press, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
+      window.removeEventListener('blur', up);
     };
   }, []);
 
@@ -329,6 +364,25 @@ export function DeskLayer() {
     const r = st.current;
     const same = r.card === card.id;
     const kind = same && r.shown ? motionKind(r.desk, card.desk) : 'snap';
+    // Only the look of the scraps changed (the skill, the hand, a piece cut anew), or another card is opened: the card goes first.
+    // The new desk is made behind it, while nothing else wants the page or the graphics process, and shown at once when whole; the old
+    // one stays meanwhile (none for another card). Made at once instead it stood the page still for seconds.
+    if (pile && !tiltedNow.current && typeof OffscreenCanvas !== 'undefined' && (!same || (kind === 'fader' && !r.motion))) {
+      const el = canvas.current;
+      r.motion = null;
+      r.broom = null;
+      if (!same) {
+        drop();
+        if (el) el.width = el.height = 0;
+        r.painted = null;
+      }
+      r.scene = r.shown = scene;
+      r.desk = card.desk;
+      r.card = card.id;
+      r.behind = true;
+      remake(false, true);
+      return;
+    }
     const from = r.motion && kind === 'fader' ? r.shown! : r.scene; // (anything but the fader starts from the finished desk)
     const reduced = prefersReducedMotion();
     const still = kind === 'fader' && r.desk === card.desk && from.scraps.length === scene.scraps.length && scene.scraps.every((s, i) => s.key === from.scraps[i].key && s.x === from.scraps[i].x && s.y === from.scraps[i].y && s.rot === from.scraps[i].rot);

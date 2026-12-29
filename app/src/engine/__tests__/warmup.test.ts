@@ -76,6 +76,24 @@ describe('Engine warm-up', () => {
     expect(rafCalls).toBe(1);
   });
 
+  it('a first start: shows the card when its own programs are there; files still wait for all of them', async () => {
+    const e = new Engine() as unknown as Priv & { whenWarm(): Promise<void>; whenShowable(): Promise<void> };
+    const all = deferred(), own = deferred(), r = { warmUp: () => all.promise, warmFor: () => own.promise, laterCame: null as (() => void) | null };
+    e.startWarmUp(r);
+    let shown = false, whole = false;
+    void e.whenShowable().then(() => (shown = true));
+    void e.whenWarm().then(() => (whole = true));
+    own.resolve();
+    await vi.advanceTimersByTimeAsync(1);
+    expect([e.warming, shown, whole]).toEqual([false, true, false]);
+    const before = rafCalls;
+    r.laterCame!(); // (tape has come: what was laid of it meanwhile is drawn)
+    expect(rafCalls).toBe(before + 1);
+    all.resolve();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(whole).toBe(true);
+  });
+
   it('a late warm-up of a detached renderer does not render', async () => {
     const e = new Engine() as unknown as Priv;
     const d = deferred();

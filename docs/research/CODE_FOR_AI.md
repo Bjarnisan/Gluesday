@@ -54,17 +54,71 @@ The studies disagree about guides. So ours is short, holds only what the code do
 **Step 1, the guide (29 Dec).** Twelve questions made from real changes of eight days by an AI that did not know the guide; the guide was finished
 before anybody had seen them. Six fresh AIs of the same kind, at the same time, search and reading only. None opened the answers.
 
-| | With the guide | Without |
-|---|---|---|
-| Every file right, of 12 | 12, 12, 12 | 12, 12, 12 |
-| Tokens | 170,000, 188,000, 166,000 | 199,000, 192,000, 204,000 |
-| Searches and readings | 80, 94, 108 | 121, 106, 99 |
-| Seconds | 91, 109, 109 | 124, 118, 119 |
+| Three runs each, then the average | With the guide | Without | Less |
+|---|---|---|---|
+| Tokens taken in by searching and reading | 124,000, 142,000, 119,000: 128,000 | 152,000, 146,000, 158,000: 152,000 | 16 % |
+| Tokens written | 11,000, 13,000, 13,700: 12,600 | 15,200, 14,400, 13,600: 14,400 | 13 % |
+| Tokens handled in all turns together | 1.84, 2.46, 2.39: 2.23 million | 2.80, 2.80, 3.23: 2.94 million | 24 % |
+| Seconds of work | 91, 109, 109: 103 | 124, 118, 119: 120 | 14 % |
+| Every file right, of 12 | 12, 12, 12 | 12, 12, 12 | the same |
 
-12 to 14 % less of each on average; in tokens and time the two groups do not overlap, but three each is few. The guide stays: a small gain at
-hardly any cost. **What this corrects:** "finding things is the weak side" above was a belief, not a measurement. Without any guide everything was found, in about ten
+The owner, on these tests: "How quickly and many tokens they use is also important. Not just answering correctly". So right answers are the condition,
+and tokens and time decide. The numbers are from the logs of the runs; every run also began with the same 45,750 tokens, left out above, and waited 195 s
+before it could begin, left out too. In all rows but the written tokens the two groups do not overlap, but three each is few. The guide stays. **What this corrects:** "finding things is the weak side" above was a belief, not a measurement. Without any guide everything was found, in about ten
 seconds a question; the comment at the head of each file and the names of the folders do the work. So the later steps have less to gain than
 thought, and each has to show it. Not tested: whether the guide keeps an AI from breaking a rule, and work that changes code.
+
+**Step 2, the two long documents in parts (29 Dec): no gain, taken out again.** 25 smaller files, no line lost, and a command that shows one
+requirement. Ten questions about what was agreed and how it works, made by an AI that did not know the split; six fresh AIs, all with the guide.
+
+| Three runs each, then the average | In parts | Long, as before |
+|---|---|---|
+| Facts right, of 10 | 10, 10, 10 | 10, 10, 10 |
+| Place right, of 10 | 10, 9, 9 (section 7 for 7.4) | 10, 10, 10 |
+| Tokens taken in by searching and reading | 39,800, 32,700, 49,700: 40,800 | 30,300, 38,900, 33,800: 34,300 |
+| Tokens handled in all turns together | 646,000 | 568,000 |
+| Seconds | 33, 31, 29: 31 | 33, 34, 25: 30 |
+
+The runs overlap, so it is not shown to be worse, but nothing speaks for it. A search finds a row in a long file as well as in a short one. Only one of
+three used the command. Kept: a test that no requirement has the number of another one.
+
+**Step 3, one command for the tests a change needs (29 Dec): kept.** `node scripts/near.mjs` in `app`. Tried on 306 commits of six days that changed
+code and tests: from the changed code alone, which of the tests changed with it does each way name?
+
+| Way of choosing | Tests named, of 403 | Commits with none missed, of 306 | Seconds of testing, middle |
+|---|---|---|---|
+| The changed file's own folder | 336 (83 %) | 248 | 157 |
+| Its main folder | 357 (89 %) | 266 | 314 |
+| `near.mjs` | 388 (96 %) | 291 | 503 |
+| `near.mjs --wide` | 394 (98 %) | 297 | 602 |
+| Everything that reaches the file | 389 (97 %) | 292 | 865 |
+| All tests | 403 | 306 | 2,641 |
+
+So it takes a fifth of the time of all tests, and misses 15 where a folder misses 46 to 67, but it takes longer than a folder. Seconds are those of the last full
+test, one after another; three at a time a change in `glue/contact.ts` (84 files) took 219 s. It prints only what failed: 108 characters there, where the
+test program prints 7,400. Weak point of the trial: a test that was changed together with the code is not the same as a test that would have failed.
+No AI runs were made for this step. The whole suite still runs before a version.
+
+**Step 5, fewer places to forget (29 Dec): no gain in time or tokens; kept for what it prevents.** `WHOSE` in `model/pages.ts` says for every field of a
+card whether each page has its own, and turning, saving, clearing and copying go by it; a new field does not compile until it is answered there. The skill
+value the cutting tables take has a type of its own (`Research`), so a ladder value does not fit. Two of the 13 circles are gone, among them the largest (ten
+files of `craftbox`). The test: six fresh AIs, all with the guide, three on the code before and three after, made the same change (a new thing done to the
+paper of one page), checked by twelve hidden tests.
+
+| Three runs each, then the average | Before | After |
+|---|---|---|
+| Hidden tests passed, of 12 | 12, 12, 12 | 12, 12, 12 |
+| Tokens taken in by searching and reading | 106,600, 68,000, 84,500: 86,400 | 87,200, 97,200, 101,800: 95,400 |
+| Tokens written | 12,900, 8,700, 10,600: 10,700 | 9,500, 11,300, 9,100: 10,000 |
+| Tokens handled in all turns together | 1.86, 0.71, 1.04: 1.21 million | 0.97, 1.57, 1.10: 1.22 million |
+| Seconds | 119, 96, 94: 103 | 136, 129, 87: 117 |
+| Files changed (the new one not counted) | 10, 10, 11 | 7, 6, 7 |
+
+The runs overlap in every row but the last. Fewer files had to be changed, but the AIs still searched the whole program to be sure. The job named two older
+marks to go by, which made the places easy to find for all. What speaks for keeping it: bringing the lists together showed that the photo of a
+pop-up card had been forgotten when creases by hand were added (mended), and it costs nothing. All six named one more list by hand (`ui/pages/pageOps.ts`), which now
+goes by the same list. A lesson from the full tests: two guards read the types as text and saw nothing in the first, shorter way of writing them; the fields are
+written out again, and that reader now stops when it cannot read something. Left: the circle in 3D paper (a job is at work there); the pairs are harmless.
 
 ## Not worth it
 
