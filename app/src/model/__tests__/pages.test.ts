@@ -8,7 +8,9 @@ import { installStyleFollow, whenLetteringSettled } from '../../project/styleFol
 import { applyProjectStyle } from '../../project/styleSwitch';
 import { getStyle } from '../styles';
 import { fibreShade, foldShape, valleyShade } from '../../ui/pages/foldLine';
-import { allLayers, flattenCard, foldCard, openPage, pageContent, pageProject, switchPage } from '../pages';
+import { allLayers, flattenCard, foldCard, openPage, PAGE_IDS, PAGE_MARKS, pageContent, pageProject, switchPage, unmarked, withoutParts, type PageMark } from '../pages';
+import { emptySpill, encodeSpill } from '../spill';
+import { blankCard } from '../../export/bare';
 import type { Project, TextLayer } from '../types';
 
 const star = (p: Project, name: string) => Object.assign(createShapeLayer(p, 'star'), { name });
@@ -64,6 +66,33 @@ describe('a card that opens', () => {
     expect(referencedAssetIds(q).has('pic')).toBe(true);
     // a second round changes nothing
     expect(normalizeProject(JSON.parse(JSON.stringify(q))).opening).toEqual(q.opening);
+  });
+
+  // (a new mark does not compile until it has an example here)
+  const MARKS: { [K in PageMark]: NonNullable<Project[K]> } = {
+    peels: [{ x: 50, y: 60, rotation: 0, w: 40, h: 30, kind: 'residue', strength: 0.6, seed: 5, glue: 'glue-stick', layerId: 'l_1', skill: 0.5 }],
+    burn: { v: 1, x0: 0, y0: 0, cell: 4, w: 4, h: 4, data: btoa(String.fromCharCode(48, 90)), edge: 1 },
+    spill: encodeSpill({ ...emptySpill(5, 5, 3, 2, 2), bytes: new Uint8Array(28).fill(40) }),
+    pokes: { v: 1, list: [{ x: 20, y: 30, d: 2, t: 'pin', s: 0.5, n: 7 }] },
+    pinches: { v: 1, list: [{ kind: 'crease', x: 10, y: 10, x2: 90, y2: 80, much: 0.5, skill: 0.5, n: 3 }] },
+  };
+
+  it.each(PAGE_MARKS)('keeps %s with the page it was done to: turned, saved, opened, alone', (mark) => {
+    for (const page of PAGE_IDS) {
+      const there = switchPage(foldCard(card(), 'side'), page), away = switchPage({ ...there, layers: [], [mark]: MARKS[mark] }, page === 'back' ? 'inside-left' : 'back');
+      expect(away[mark], page).toBeUndefined();
+      const q = normalizeProject(JSON.parse(JSON.stringify(away)));
+      expect(q[mark], page).toBeUndefined();
+      expect(pageContent(q, page)[mark], page).toEqual(MARKS[mark]);
+      expect(pageProject(q, page)[mark], page).toEqual(MARKS[mark]);
+      expect(switchPage(q, page)[mark], page).toEqual(MARKS[mark]);
+    }
+  });
+
+  it('a sheet of its own has none of what was done to the card, and its groups only where its pieces are kept', () => {
+    const p: Project = { ...card(), ...MARKS, groups: { v: 1, list: [], parent: {} } as unknown as Project['groups'] };
+    expect(PAGE_MARKS.filter((k) => k in unmarked(p) || k in withoutParts(p) || k in blankCard(p))).toEqual([]);
+    expect([unmarked(p).groups, withoutParts(p).groups, blankCard(p).groups]).toEqual([p.groups, undefined, undefined]);
   });
 
   it('a newer version of the fold is refused, not half read', () => {
