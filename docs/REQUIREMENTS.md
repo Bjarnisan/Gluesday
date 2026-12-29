@@ -12599,6 +12599,14 @@ On the quicker first start (NFR-199, `team/next-first-start`). Measured: the lon
 - On Direct3D 11 a dot that came out one step off stays until that place is drawn again.
 - Test: gate G24 (`tests/zoom/patch.mjs --card`; docs/ZOOM_TEXTURES.md tells its known red rows), `render/__tests__/window.test.ts`, `influence.test.ts`.
 
+**NFR-201 · A changed word cuts only its changed letters** — *Met* (owner: team/next-map-tiles-parts) · deduced
+
+- Changing one letter of a word, or its colour, cuts only the letters that are different. The pieces are bit for bit those of a word cut anew.
+- Source: Owner, 27 Dec: "It needs to be smooth and quick to work on the card".
+- Check: a word of 30, a new colour: the full picture after 122 ms (was 675), magazine letters 109 (was 527); one letter 387 (was 471) and 166 (was 438). RTX 3080 PC, busy, both by turns, 15 each.
+- Evidence: `app/src/build/sourceSign.ts`, `app/src/build/__tests__/sourceSign.test.ts`.
+- Note: a change of size makes every letter new and costs 3 to 5 ms more, 29 ms for 30 magazine letters. Not timed on the ARM computer.
+
 **NFR-199 - The first start of a new browser, or after an update, does not wait for every drawing program** - *Partly met* (3.5 to 4.8 s to an empty card in a new browser, the goal is under one; not timed on the ARM computer) - stated (owner: "Well under a second is the goal.")
 
 - The card is shown as soon as what it is drawn with is there. The table, the kinds of tape and two kinds of glue are waited for only by a card that has them. What is laid before its program is there is kept, shows up by itself, and the corner of the card view says so ("The tape is not ready yet. What you stick on now shows up in a moment.").
