@@ -95,10 +95,12 @@ function heightAt(s: Sprite, x: number, y: number, r: number, own: (i: number) =
   return null;
 }
 
-function finish(s: Sprite, part: Part, px: number[], index: Uint32Array, rim: Uint32Array, r: number, pxMm: number, own: (i: number) => number, at = (x: number, y: number): [number, number] => [x, y]): Plan {
+/** (a thing's relief takes a second or more: it is worked out in parts, craftSolidsSteps) */
+function* finish(s: Sprite, part: Part, px: number[], index: Uint32Array, rim: Uint32Array, r: number, pxMm: number, own: (i: number) => number, at = (x: number, y: number): [number, number] => [x, y]): Generator<void, Plan> {
   const n = px.length / 2;
   const p: Plan = { part, px: Float32Array.from(px), uv: new Float32Array(2 * n), top: new Float32Array(n), bot: new Float32Array(n), slope: new Float32Array(2 * n), index, rim };
   for (let i = 0; i < n; i++) {
+    if (i % 128 === 127) yield;
     // (the look and height of an outline are those just inside it)
     const [x, y] = at(px[2 * i], px[2 * i + 1]);
     const [t, b] = heightAt(s, x, y, r, own) ?? [0, 0];
@@ -119,13 +121,15 @@ function finish(s: Sprite, part: Part, px: number[], index: Uint32Array, rim: Ui
 }
 
 /** The solid part: its outline, meshed. `body` = coverage of it per pixel, `iso` = where it ends. */
-function bodyPlan(s: Sprite, body: Float32Array, iso: number, pxMm: number, spacing: number, flush: boolean): Plan | null {
+function* bodyPlan(s: Sprite, body: Float32Array, iso: number, pxMm: number, spacing: number, flush: boolean): Generator<void, Plan | null> {
   const { w, h } = s;
   const cov = Float32Array.from(body, (v) => Math.min(1, Math.max(0, (v - iso) * 4 + 0.5)));
   const rings = marchingSquares(body, w, h, iso).map((r) => r.map(([x, y]) => [x / pxMm, -y / pxMm] as [number, number]) as Ring);
   const clean = cleanRings(rings, 0.02, 0.15);
   if (!clean.length) return null;
+  yield;
   const sdf = sdfFromCoverage(cov, w, h);
+  yield;
   const dist = (x: number, y: number) => {
     const fx = Math.min(w - 1.001, Math.max(0, x - 0.5)), fy = Math.min(h - 1.001, Math.max(0, y - 0.5));
     const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, k = j * w + i;
@@ -136,9 +140,10 @@ function bodyPlan(s: Sprite, body: Float32Array, iso: number, pxMm: number, spac
   const wide = Math.max(spacing, Math.sqrt(area / (pxMm * pxMm) / 9000));
   const tri = triangulateSheet(clean, wide, (x, y) => dist(x * pxMm, -y * pxMm));
   if (!tri) return null;
+  yield;
   const px = Array.from(tri.xy, (v, k) => (k % 2 ? -v : v) * pxMm);
   const r = Math.max(1, 0.35 * wide * pxMm);
-  const made = finish(s, 'body', px, tri.index, tri.boundary, r, pxMm, (i) => cov[i], (x, y) => {
+  const made = yield* finish(s, 'body', px, tri.index, tri.boundary, r, pxMm, (i) => cov[i], (x, y) => {
     // step off the outline, inwards
     const d = dist(x, y);
     if (flush || d > RIM_MM) return [x, y];
@@ -152,7 +157,7 @@ function bodyPlan(s: Sprite, body: Float32Array, iso: number, pxMm: number, spac
 }
 
 /** Fibres and glue: a see-through sheet over every patch that has any, at their height. */
-function fuzzPlan(s: Sprite, mask: (i: number) => number, pxMm: number, step: number): Plan | null {
+function* fuzzPlan(s: Sprite, mask: (i: number) => number, pxMm: number, step: number): Generator<void, Plan | null> {
   const g = Math.max(2, Math.round(step * pxMm));
   const nx = Math.ceil(s.w / g), ny = Math.ceil(s.h / g);
   const px: number[] = [], index: number[] = [];
@@ -179,12 +184,12 @@ function fuzzPlan(s: Sprite, mask: (i: number) => number, pxMm: number, step: nu
       index.push(a, c, b, a, d, c);
     }
   if (!index.length) return null;
-  return finish(s, 'fuzz', px, Uint32Array.from(index), new Uint32Array(0), 0.6 * g, pxMm, own);
+  return yield* finish(s, 'fuzz', px, Uint32Array.from(index), new Uint32Array(0), 0.6 * g, pxMm, own);
 }
 
 const toLinear = (v: number): number => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
 
-function reliefOf(s: Sprite, craft: CraftLayer['craft'], pxMm: number, flush: boolean): Relief {
+function* reliefOf(s: Sprite, craft: CraftLayer['craft'], pxMm: number, flush: boolean): Generator<void, Relief> {
   const key = `${craft}|${pxMm.toFixed(3)}`;
   let all = reliefs.get(s);
   if (!all) reliefs.set(s, (all = new Map()));
@@ -197,11 +202,12 @@ function reliefOf(s: Sprite, craft: CraftLayer['craft'], pxMm: number, flush: bo
   // (the marks of the post are all film: ink and dirt have no body)
   for (let i = 0; i < n; i++) body[i] = craft === 'post' || isGlue(s, i) || (craft === 'gold' && s.geo[4 * i + 2] < 0.5) ? 0 : s.alb[4 * i + 3] / 255;
   // (single fibres and the frayed ends of yarn have no body)
-  if (s.drape || wool) for (let k = 0; k < 2; k++) body = blur(body, s.w, s.h, Math.round(0.25 * pxMm)) as Float32Array<ArrayBuffer>;
+  if (s.drape || wool) for (let k = 0; k < 2; k++, yield) body = blur(body, s.w, s.h, Math.round(0.25 * pxMm)) as Float32Array<ArrayBuffer>;
   const iso = wool ? WOOL_FROM : 0.5;
-  const solid = bodyPlan(s, body, iso, pxMm, craft === 'cotton' ? 0.6 : craft === 'yarn' ? 0.3 : flush ? 0.25 : 0.4, flush);
+  const solid = yield* bodyPlan(s, body, iso, pxMm, craft === 'cotton' ? 0.6 : craft === 'yarn' ? 0.3 : flush ? 0.25 : 0.4, flush);
   const mask = (i: number) => (solid ? Math.min(1, Math.max(0, (body[i] - iso) * (wool ? 40 : 6) + 0.5)) : 0);
-  const fuzz = fuzzPlan(s, mask, pxMm, craft === 'post' ? POST_STEP_MM : 0.6);
+  yield;
+  const fuzz = yield* fuzzPlan(s, mask, pxMm, craft === 'post' ? POST_STEP_MM : 0.6);
   const surface = new Uint8Array(4 * n);
   let topMm = 0.01;
   for (let i = 0; i < n; i++) if (s.geo[4 * i] > topMm) topMm = s.geo[4 * i];
@@ -246,11 +252,20 @@ function restOf(site: CraftSite, size: number): number {
 
 /** The thing standing on the card; empty when there is nothing to see of it. */
 export function craftSolids(site: CraftSite): Solid3D[] {
+  const work = craftSolidsSteps(site);
+  for (;;) {
+    const r = work.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** craftSolids() in small parts, for a page that has to answer in between. The same solids. */
+export function* craftSolidsSteps(site: CraftSite): Generator<void, Solid3D[]> {
   const { layer, sprite: s, at: [a, b, c, d, e, f] } = site;
   const size = Math.abs(layer.transform.scale);
   const mmPx = Math.hypot(a, b);
   if (!(mmPx > 0) || !(size > 0)) return [];
-  const flush = !!layer.mend, relief = reliefOf(s, layer.craft, size / mmPx, flush);
+  const flush = !!layer.mend, relief = yield* reliefOf(s, layer.craft, size / mmPx, flush);
   const opacity = layer.opacity ?? 1;
   const key = [site.spriteVersion, ...site.at, size, opacity, site.version].join('|');
   if (relief.last?.key === key) return relief.last.solids;
