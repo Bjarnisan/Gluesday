@@ -213,6 +213,8 @@ const aheadOk = (a) => (a.ahead ?? 0) <= 1 && !a.early;
 const LIMITS = {
   'notch in, above 100 %': [1, 4], 'notch out, above 100 %': [1, 4],
   '5 notches in, above 100 %': [4, 15], '5 notches out, above 100 %': [4, 15],
+  // (pieces stick out over the edge of the crowded card, and stay whole: the owner said yes to 2.1 for such cards, 29 Dec 2026)
+  'crowded: notch in, below 100 %': [1, 2.1],
   'notch in, below 100 %': [1, 1.8], '5 notches in, below 100 %': [2, 4],
   '5 notches in, across 100 %': [3, 11], '5 notches out, across 100 %': [2, 6],
   'pan 40 px, above 100 %': [0, 0], 'pan 600 px, above 100 %': [0, 0],
