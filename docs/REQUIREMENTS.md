@@ -745,6 +745,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - 26 Dec (pieces made from now on, drawV 4; `cut/handSnips.ts`, tests `handSnips.test.ts`): a scissors edge and its holes are chains of straight snips with a small turn from each to the next, and here and there a stretch of the rough first cut is left standing with a step (Daycare about one snip in nine). From Weekend crafter up that leftover is a thin wedge running out to nothing, at most 0.5 mm high at its one step, about one snip in forty (Master one in a hundred, half as high; God-like none) and not in the middle of a side under 60 mm; a round hole at Weekend crafter is at least 12 short snips (12 to 16 for a hole up to about 25 mm), an uneven circle. A photo cut close keeps close from Weekend crafter up. Not done: no blind judge has seen it, and no roughing pass is drawn as waste.
 
 **CUT-016 · Scissor curves built from straight chords** — *Partly met* (owner: build order: W2 csg (kid-level disc facet count first, lead decision 9.1 item 1), then scissors calibration pass after W6) · deduced
+- Note: 29 Dec: for new pieces from Weekend crafter up this is replaced by CUT-235: the straight chords gave the circles away as polygons.
 
 - Scissors cut curves as chains of straight chords with visible restart steps; chord length grows with lower skill and with curve radius (even a fast adult facets a 170 mm disc into 10-25 mm chords).
 - Source: Deduced from U041 (18 Dec); `references/01-scissors-cuts/NOTES.md` §1a (audit), §1b, §2 (facet rule): U041: scissors cuts looked computer generated; real scissors facet curves by stroke.
@@ -2238,6 +2239,15 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - A new stamp edge has round holes 0.72 of the distance from hole to hole, with teeth narrower than the holes, 16 distances on the short side (4.7 mm holes on a 105 mm card). A slider under Card shape (Hole size, Fine to Coarse) grows holes and distances together, about 2.6 to 6.9 mm. A card saved before keeps its small holes.
 - Source: the owner's list: the perforation holes are too small and cannot be adjusted. Proportion from two real photos in the references (teeth about as wide as or narrower than the holes), by eye.
 - Evidence: `cut/cardOutline.ts` stampHoles, `CardShape.hole`. Test: `cut/__tests__/stampHole.test.ts`, `oldCuts.test.ts`. Looked at in the program.
+
+**CUT-235 · A steady hand cuts a circle round, not as a polygon** — *Met, waits for the owner's yes* (owner: team/next-round-cuts) · deduced
+
+- On a piece made from now on (drawV 7), scissors from Weekend crafter up follow a curve in long arcs with a few soft corners and flats of very uneven length, fewer at Master, none at God-like. Straight sides, corners, points, letters, stickers, knife cuts and tears stay as they were; so do Kindergarten and Daycare, which the owner approved. Between Kindergarten and Weekend crafter it comes in little by little, and there the square steps along an edge become few, and end in a point.
+- Source: 28 Dec, two judges picked out all 16 of our cards; the first thing they named was round pieces with 7 to 16 straight sides, then small steps repeated along an edge (cards 08 and 15).
+- Sizes: some twenty circles of 20 to 140 mm cut by hand, in real photos (sizes estimated): 6 to 13 soft corners a turn, about 23 degrees each; the fifth of the edge that turns most holds 0.44 to 0.6 of the turning, two very steady ones 0.28. Ours at Weekend crafter, 8 to 80 mm: was 0.94 to 0.57, now 0.44 to 0.47, with 6 to 8 corners; at Master 0.33 to 0.37.
+- Check: circles of 8, 20, 40 and 80 mm at five levels; the time to cut a piece is the same within about 1 %.
+- Evidence: `app/src/cut/steered.ts`, `CutParams.steered`. Tests: `cut/__tests__/steered.test.ts`, `handSnips.test.ts` (older pieces), `samples.test.ts`.
+- Open: no photo here is surely a small child's circle, so nothing is known about whether Kindergarten and Daycare are right.
 
 **CUT-218 · A torn, burnt or fancy card edge shows without a table too** — *Met* (owner: team/next-tear-seen) · user
 

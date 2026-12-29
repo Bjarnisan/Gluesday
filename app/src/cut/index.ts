@@ -36,6 +36,7 @@ import { knifeCutPiece, slipCalm } from './knife';
 import { snipSmallHoles } from './snipHoles';
 import { offSquareRing } from './offSquare';
 import { straightSnips } from './handSnips';
+import { STEER_FROM, steeredSnips } from './steered';
 import { layLips } from './lips';
 import { lumpMm, roughLine } from './roughLine';
 import { tornCut } from './torn';
@@ -236,7 +237,9 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
   // the scissors leave straight snips, and here and there a stretch of the rough first cut (cut/handSnips.ts)
   if (cut.handCut && tool === 'scissors' && !src.lettering) {
     const close = cut.marginFill === 'subject' && ladder >= 0.5;
-    res.rings = res.rings.map((r, i) => straightSnips(r, { pxPerMm, ladder, seed: hashSeed(seed, i), close }));
+    // (from drawV 7 a hand above Kindergarten steers along a curve: cut/steered.ts)
+    const snips = cut.steered && ladder > STEER_FROM ? steeredSnips : straightSnips;
+    res.rings = res.rings.map((r, i) => snips(r, { pxPerMm, ladder, seed: hashSeed(seed, i), close }));
   }
   if (tool === 'scissors' || tool === 'pinking' || tool === 'deckle') handlingCreases(res, ctx);
   if (tool === 'scissors' && cut.v === 2 && !src.lettering) snipSmallHoles(res, lineRings, src.outline, pxPerMm, seed, ladder);
