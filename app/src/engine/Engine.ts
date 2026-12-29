@@ -719,7 +719,7 @@ export class Engine {
   /** The hand comes to the card: the graphics chip is awake by the time it does something (chipAwake.ts). */
   private wakeChip(): void {
     const kit = this.kit;
-    if (!kit || this.warming || Engine.debugFlags.mayDoze) return;
+    if (!kit || !this.keepable() || Engine.debugFlags.mayDoze) return; // (nor while the first start's programs are still being made)
     if (this.chip?.kit !== kit) {
       this.chip?.awake.dispose();
       this.chip = { kit, awake: new ChipAwake(kit, () => this.kit === kit && !this.pointersDown.size && !this.raf && !this.interacting && !this.warming) };
