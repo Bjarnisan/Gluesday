@@ -14,6 +14,9 @@
  * On an NVIDIA card with Direct3D 11 two whole drawings made with the same commands are not always the same picture (guess: the driver
  * changes to another version of a shader while the program runs). With GLUESDAY_ANGLE=d3d11on12 it did not happen, so there rows of their
  * own (`exactly`) ask for the very same picture: no pixel, no step, no other bit in colour and height, against ONE whole drawing.
+ * `movedAlong`: how many of those pixels were not drawn for this picture at all: a pan moves what is there by whole tiles, and that was
+ * drawn with another corner of the picture, where a last bit can be another. Said beside the number; the verdict
+ * of that row counts them all. A row of its own asks for 0 among the pixels that were drawn.
  * --noparts: the same changes with every picture drawn whole, to see what is different without any part. No gate.
  *
  * At rest a picture that was mended near tape or glue is drawn whole once more (Renderer.loose). The row of changes is looked at without that;
@@ -96,9 +99,18 @@ async function compare({ steps, seed, zoom, noise, hand, noparts }) {
   const drawn = { whole: 0, part: 0, partPx: 0, wholePx: 0, inSight: 0, over: 0 };
   /** Every part put into the picture that is shown, where one sees it. `aside`: that many pixels too far to the right (the control). */
   let aside = 0, mended = false;
+  /** Pixels that a pan moved to where they are, and that were not drawn since: per frame, 1 where so. */
+  const along = new WeakMap(), alongOf = (f) => { let m = along.get(f); if (!m || m.length !== f.w * f.h) along.set(f, (m = new Uint8Array(f.w * f.h))); return m; };
+  const over = (f, [x0, y0, x1, y1], put) => { const m = alongOf(f); for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) m[y * f.w + x] = put(y * f.w + x); };
+  let before = null;
+  const move = r.moveIn, put = r.putIn;
+  r.moveIn = function (f, have) { const back = move.apply(this, arguments); over(f, have, () => 1); return back; };
+  // (the ring round a part is put back as it was)
+  r.putIn = function (from, to, a, b, out) { if (before && !out && along.has(to)) { const was = before; over(to, b, (i) => was[i]); } return put.apply(this, arguments); };
   const draw = r.drawScene;
   r.drawScene = function (input, reg, f, keeper) {
     if (!reg.part && f === frame()) mended = false;
+    if (along.has(f)) (before = alongOf(f).slice()), over(f, reg.cut ?? [0, 0, f.w, f.h], () => 0);
     const [x0, y0, x1, y1] = reg.cut ?? [0, 0, reg.w, reg.h];
     drawn[reg.part ? 'part' : 'whole']++; drawn[reg.part ? 'partPx' : 'wholePx'] += (x1 - x0) * (y1 - y0);
     // (a part drawn in the picture itself: seen, and set aside, here; what is put in afterwards is only the picture round it as it was)
@@ -112,6 +124,7 @@ async function compare({ steps, seed, zoom, noise, hand, noparts }) {
   const whole = () => {
     const f = frame(), keys = ['sceneKey', 'capKey', 'capFor', 'held', 'fresh', 'info', 'drawn', 'under'], had = Object.fromEntries(keys.map((k) => [k, f[k]]));
     const size = [f.w, f.h], bytes = [];
+    const moved = along.get(f)?.slice();
     // (the mended targets are kept aside)
     for (const [tex, type, A] of [[f.acc.textures[0], gl.HALF_FLOAT, Uint16Array], [f.acc.textures[1], gl.HALF_FLOAT, Uint16Array], [f.out.textures[0], gl.UNSIGNED_BYTE, Uint8Array]]) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
@@ -136,29 +149,37 @@ async function compare({ steps, seed, zoom, noise, hand, noparts }) {
     for (const [tex, type, px] of bytes) { gl.bindTexture(gl.TEXTURE_2D, tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ...size, gl.RGBA, type, px); }
     gl.bindTexture(gl.TEXTURE_2D, null);
     Object.assign(f, had);
+    if (moved) along.set(f, moved);
+    else along.delete(f);
     Object.assign(drawn, count);
     return out;
   };
   const worst = {}, rows = [];
   const check = (what) => {
     e.frame();
-    const at0 = place(), mine = shot(), full = whole();
+    const at0 = place(), mine = shot(), [sx, sy] = seen(), full = whole();
     if (whole.place !== at0) return void stayed++;
     let again = full;
     let own = null;
-    // (a second one of another size says nothing: the picture had just come to rest)
-    if (noise && ((again = whole()), again.w !== full.w || again[2].length !== full[2].length)) again = full;
+    // (a second one of another part of the card says nothing: the picture had just come to rest, or a hand has it)
+    if (noise && ((again = whole()), whole.place !== at0 || again.w !== full.w || again[2].length !== full[2].length)) again = full;
     if (again !== full) { const q = (own = apart(full[2], again[2])); if (q[1] > (worst.driverLsb ?? 0)) worst.driverAt = `${what} at ${q[2] % mine.w},${Math.floor(q[2] / mine.w)}`; worst.driver = Math.max(worst.driver ?? 0, (q[0] / (full[2].length / 4)) * 1e6); worst.driverLsb = Math.max(worst.driverLsb ?? 0, q[1]); }
     const [c, h, o] = [0, 1, 2].map((j) => apart(mine[j], full[j], again[j]));
     const at = (q) => (q[2] < 0 ? '' : ` at ${q[2] % mine.w},${Math.floor(q[2] / mine.w)}`);
     worst.colour = Math.max(worst.colour ?? 0, c[1]); worst.height = Math.max(worst.height ?? 0, h[1]); worst.lsb = Math.max(worst.lsb ?? 0, o[1]); worst.px = Math.max(worst.px ?? 0, (o[0] / (mine[2].length / 4)) * 1e6);
     worst.over = (worst.over ?? 0) + o[3];
     // (against one whole drawing only: for where the driver gives one answer)
+    const m = along.get(frame());
+    if (m) for (let i = 0; i < mine[0].length; i += 4) {
+      if ([0, 1, 2, 3].every((n) => mine[0][i + n] === full[0][i + n] && mine[1][i + n] === full[1][i + n])) continue;
+      if (m[(Math.floor(i / 4 / mine.w) + sy) * frame().w + ((i / 4) % mine.w) + sx]) worst.along = (worst.along ?? 0) + 1;
+      else worst.drawn = (worst.drawn ?? 0) + 1;
+    }
     [0, 1, 2].forEach((j) => { const q = apart(mine[j], full[j]), x = (worst.exact ??= [[0, 0], [0, 0], [0, 0]])[j]; x[0] += q[0]; x[1] = Math.max(x[1], q[1]); });
     const there = () => {
       const k = 4 * o[2], n = own && Math.max(...[0, 1, 2, 3].map((i) => Math.abs(full[2][k + i] - again[2][k + i]))), H = frame().held, g = H?.at;
       if (o[2] < 0 || !g) return '';
-      const [x0, y0] = seen(), x = g.cx0 + (x0 + (o[2] % mine.w) + 0.5) / g.scale, y = g.cy0 + (y0 + Math.floor(o[2] / mine.w) + 0.5) / g.scale;
+      const x = g.cx0 + (sx + (o[2] % mine.w) + 0.5) / g.scale, y = g.cy0 + (sy + Math.floor(o[2] / mine.w) + 0.5) / g.scale;
       const lies = H.layers.filter((l, i) => { const b = H.boxes[i]; return x >= b[0] && y >= b[1] && x <= b[2] && y <= b[3]; }).map(({ layer: l }) => l.craft ?? l.glue ?? l.tape ?? l.kind);
       return ` (two whole ones differ there by ${n ?? '?'}; in reach: ${lies.join(' ')})`;
     };
@@ -275,6 +296,8 @@ async function compare({ steps, seed, zoom, noise, hand, noparts }) {
     tried++; const at0 = place(), mine = shot(), full = whole(); seenBad = whole.place === at0 && apart(mine[2], full[2])[1] > 1;
   }
   delete r.restoreUnder;
+  delete r.moveIn;
+  delete r.putIn;
   delete r.drawScene;
   r.invalidate();
   gl.deleteFramebuffer(fbo);
@@ -293,8 +316,9 @@ for (const name of CARDS)
       const where = `${name}, zoom ${zoom} (${r.mode === 'view' ? 'close up' : 'whole card'}, ${r.size})`, w = r.worst;
       rep.check('G24', `${where}: ${STEPS} changes, every picture as if drawn whole`, w.lsb <= 1 && (CARD || w.px <= 50), { lsb: w.lsb, pxPerMillion: +w.px.toFixed(1), over1: w.over, ...(CARD ? { driverItself: `${w.driver?.toFixed(0)} px per million by ${w.driverLsb}${w.driverAt ? ' (' + w.driverAt + ')' : ''}` } : {}), colour: w.colour?.toPrecision(2), height: w.height?.toPrecision(2), stayed: r.stayed, worst: r.rows.sort((a, b) => b[0] - a[0]).slice(0, 3).map((q) => q[1]) });
       if (NOPARTS) return;
-      if (EXACT) rep.check('G24', `${where}: exactly the picture drawn whole, bit for bit`, w.exact.every((q) => q[0] === 0) && (!r.rest || r.rest.every((q) => q[0] === 0)), { colour: w.exact[0].join(' px by '), height: w.exact[1].join(' px by '), picture: w.exact[2].join(' px by '), atRest: r.rest?.map((q) => q.join(' px by ')) });
-      if (HAND[name]) rep.check('G24', `${where}: with a piece in the hand parts were drawn`, r.inHand.part > 0, r.inHand);
+      if (EXACT) rep.check('G24', `${where}: exactly the picture drawn whole, bit for bit`, w.exact.every((q) => q[0] === 0) && (!r.rest || r.rest.every((q) => q[0] === 0)), { colour: w.exact[0].join(' px by '), height: w.exact[1].join(' px by '), picture: w.exact[2].join(' px by '), ...(w.along || w.drawn ? { movedAlong: w.along ?? 0, notMoved: w.drawn ?? 0 } : {}), atRest: r.rest?.map((q) => q.join(' px by ')) });
+      if (EXACT) rep.check('G24', `${where}: no pixel that was drawn for the picture is another one`, !w.drawn, { drawn: w.drawn ?? 0, movedAlong: w.along ?? 0 });
+    if (HAND[name]) rep.check('G24', `${where}: with a piece in the hand parts were drawn`, r.inHand.part > 0, r.inHand);
       // (tape has to be in a part as a whole strip, and frosted sheets look far round: those cards are often drawn whole on purpose)
       const often = !['tape', 'crowded', 'strips', 'sheer', 'hot'].includes(name);
       rep[often ? 'check' : 'info']('G24', `${where}: ${often ? 'parts were drawn' : 'how often parts were drawn'}`, ...(often ? [r.did.part > 0] : []), { ...r.did });
