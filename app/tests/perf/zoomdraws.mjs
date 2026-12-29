@@ -1,0 +1,103 @@
+#!/usr/bin/env node
+/**
+ * Where the time goes in a zoom with the wheel: every whole drawing of the card on the way, and how long the screen waits with and
+ * without one.
+ *
+ *   node tests/perf/zoomdraws.mjs --base http://127.0.0.1:8766 --card file.gluesday [--notches 16] [--every 60] [--rounds 3]
+ *                                 [--dpr 1.5] [--size 1920x1130] [--window] [--list]
+ *
+ * --base is a test build (`npm run build:test`, `npm run preview:test`). Each round goes from the whole card in view --notches in, rests,
+ * and as many out again. Nothing is written to the computer's cards.
+ *
+ * Per zoom: the drawings of the card and what they held the chip up for (its own clock where the browser gives it, else the time until
+ * it said it was through); then the time between two shown pictures of the card, apart for those that had a drawing in them, those right
+ * after one and all others; and our own script per picture. --list: every drawing by itself.
+ */
+import { chromium } from 'playwright-core';
+import { readFileSync } from 'node:fs';
+
+const opt = (k, d) => {
+  const i = process.argv.indexOf(`--${k}`);
+  return i > 0 ? process.argv[i + 1] : d;
+};
+const has = (k) => process.argv.includes(`--${k}`);
+const BASE = String(opt('base', 'http://127.0.0.1:8766')).replace(/\/$/, ''), CARD = opt('card', ''), N = +opt('notches', 16), EVERY = +opt('every', 60), ROUNDS = +opt('rounds', 3);
+const [width, height] = String(opt('size', '1920x1130')).split('x').map(Number);
+
+const INSTALL = () => {
+  const e = window.__engine, r = e.renderer, gl = r.kit.gl, ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'), Z = (window.__Z = { draws: [], pics: [], on: false });
+  const scene = r.drawScene, frame = e.frame, waiting = [];
+  let now = null;
+  r.drawScene = function (input, reg, fr) {
+    if (Z.on && now && fr !== r.glowFrame) {
+      now.draws.push({ scale: reg.scale ?? 0, px: reg.w * reg.h, part: !!reg.part });
+    }
+    return scene.apply(this, arguments);
+  };
+  const look = () => {
+    while (waiting.length && gl.getSyncParameter(waiting[0].sync, gl.SYNC_STATUS) === gl.SIGNALED) { const w = waiting.shift(); gl.deleteSync(w.sync); w.pic.done = performance.now(); }
+    setTimeout(look, waiting.length ? 1 : 8);
+  };
+  look();
+  e.frame = function () {
+    if (!Z.on) return frame.apply(this, arguments);
+    const pic = (now = { at: performance.now(), S: 0, draws: [], q: ext ? gl.createQuery() : null });
+    if (pic.q) gl.beginQuery(ext.TIME_ELAPSED_EXT, pic.q);
+    try { return frame.apply(this, arguments); } finally {
+      if (pic.q) gl.endQuery(ext.TIME_ELAPSED_EXT);
+      pic.script = performance.now() - pic.at;
+      pic.S = e.view.zoom * devicePixelRatio;
+      Z.pics.push(pic);
+      waiting.push({ pic, sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) });
+      gl.flush();
+      now = null;
+    }
+  };
+  Z.take = () => {
+    Z.on = false;
+    return Z.pics.splice(0).map((p) => { const chip = p.q ? gl.getQueryParameter(p.q, gl.QUERY_RESULT) / 1e6 : 0; if (p.q) gl.deleteQuery(p.q); return { at: p.at, S: p.S, script: p.script, done: p.done ?? 0, chip, draws: p.draws }; });
+  };
+};
+
+const sorted = (a) => [...a].sort((x, y) => x - y), at = (a, q) => (a.length ? sorted(a)[Math.min(a.length - 1, Math.floor(q * a.length))] : 0);
+const show = (a) => (a.length ? `${at(a, 0.5).toFixed(0)} / ${at(a, 0.95).toFixed(0)} / ${Math.max(...a).toFixed(0)}` : '-');
+
+const browser = await chromium.launch({ channel: process.platform === 'win32' ? 'msedge' : undefined, headless: !has('window'), args: ['--ignore-gpu-blocklist', '--no-proxy-server', '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] });
+try {
+  const page = await (await browser.newContext({ viewport: { width, height }, deviceScaleFactor: +opt('dpr', 1.5) })).newPage();
+  page.setDefaultTimeout(240000);
+  page.on('pageerror', (e) => console.log('page error', e.message.slice(0, 200)));
+  await page.route('**/api/**', (r) => (r.request().method() === 'GET' ? r.continue() : r.fulfill({ status: 200, contentType: 'application/json', body: '{}' })));
+  await page.goto(`${BASE}/?demo=1&ids=fixed&level=all`);
+  await page.waitForFunction(() => window.__engine && window.__store?.getState().project.layers.length >= 7);
+  const rest = async (ms) => { await page.waitForFunction(() => { const s = window.__engine.getStatus(); return !s.warming && !s.building && !s.finishing; }); await page.waitForTimeout(ms); };
+  await rest(1500);
+  if (CARD) {
+    await page.evaluate((b64) => { const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'card.gluesday')); window.__was = window.__store.getState().project.id; window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); }, readFileSync(CARD).toString('base64'));
+    await page.waitForFunction(() => window.__store.getState().project.id !== window.__was);
+    await rest(6000);
+  }
+  await page.evaluate(INSTALL);
+  console.log(`chip: ${await page.evaluate(() => { const g = window.__engine.renderer.kit.gl, x = g.getExtension('WEBGL_debug_renderer_info'); return String(x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : 'unknown'); })}, times in ms: middle / 95 of 100 / worst`);
+  const box = await page.locator('[data-testid=viewport]').boundingBox();
+  await page.mouse.move(box.x + box.width / 2 - 60, box.y + box.height / 2 - 40);
+  const fit = await page.evaluate(() => { const u = window.__store.getState().ui; return { zoom: u.zoom, panX: u.panX, panY: u.panY }; });
+  for (let round = 1; round <= ROUNDS; round++) {
+    await page.evaluate((v) => window.__store.getState().setUi(v), fit);
+    await rest(1500);
+    for (const up of [true, false]) {
+      await page.evaluate(() => { window.__Z.pics.length = 0; window.__Z.on = true; });
+      for (let i = 0; i < N; i++) { await page.mouse.wheel(0, up ? -100 : 100); await page.waitForTimeout(EVERY); }
+      await rest(1200);
+      const pics = await page.evaluate(() => window.__Z.take()), drawn = pics.filter((p) => p.draws.length), chip = (p) => p.chip || p.done - p.at;
+      // (what comes after the last move is the sharp picture at rest: apart)
+      const gaps = { with: [], after: [], other: [] };
+      for (let i = 1; i < pics.length; i++) { const g = pics[i].at - pics[i - 1].at; if (g < 400) gaps[pics[i].draws.length ? 'with' : pics[i - 1].draws.length ? 'after' : 'other'].push(g); }
+      const span = pics.length > 1 ? pics[pics.length - 1].at - pics[0].at : 0;
+      console.log(`round ${round} ${up ? 'in ' : 'out'} ${Math.abs(Math.log2(pics.at(-1).S / pics[0].S)).toFixed(1)} doublings: ${pics.length} pictures in ${(span / 1000).toFixed(1)} s, ${drawn.length} with the card drawn (${(drawn.reduce((a, p) => a + p.draws.reduce((s, d) => s + d.px, 0), 0) / 1e6).toFixed(0)} Mpx)`);
+      console.log(`   chip: with a drawing ${show(drawn.map(chip))}, without ${show(pics.filter((p) => !p.draws.length).map(chip))}; script: with ${show(drawn.map((p) => p.script))}, without ${show(pics.filter((p) => !p.draws.length).map((p) => p.script))}`);
+      console.log(`   between two pictures: ending in a drawing ${show(gaps.with)}, right after one ${show(gaps.after)}, all others ${show(gaps.other)}`);
+      if (has('list')) for (const p of drawn) console.log(`     S ${p.S.toFixed(3)} drawn at ${p.draws.map((d) => `${d.scale.toFixed(3)}${d.part ? ' part' : ''} ${(d.px / 1e6).toFixed(1)} Mpx`).join(', ')}: chip ${chip(p).toFixed(0)}, script ${p.script.toFixed(0)}`);
+    }
+  }
+} finally { await browser.close(); }

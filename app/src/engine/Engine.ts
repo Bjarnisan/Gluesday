@@ -1434,6 +1434,9 @@ export class Engine {
     const now = performance.now(), zoomAtOnce = !land && (this.gliding || now - this.zoomMovedAt > ZOOM_ALONE_MS);
     this.gliding = !!land;
     if (zoomMoved) this.zoomMovedAt = now;
+    // (asked for by the next step itself it comes a screen frame late: that step is made in the frame's own turn, after which nothing is
+    // drawn any more, and only every second frame of the zoom showed something new)
+    if (land && zoomMoved) this.requestRender();
     this.lastFrameZoom = this.view.zoom;
     const panMoved = !zoomMoved && this.lastFramePan !== null && (this.view.panX !== this.lastFramePan[0] || this.view.panY !== this.lastFramePan[1]);
     this.lastFramePan = [this.view.panX, this.view.panY];

@@ -26,8 +26,9 @@
  * turns, as a laptop's is (Engine: gpuBusy); a drag then keeps to one scale. `--late 400`: the workers' answers about the glue come so much
  * later, as on a slow or busy computer. `--only "p1"`: only the gestures with that in their name.
  *
- * desk (twelve pieces thrown away beside the card): the desk is painted quickly at every step of a zoom, and once in full, every scrap
- * made anew, when the wheel is still. `paints`: all of them, `full`: those in full, `made`: scraps made anew.
+ * desk (twelve pieces thrown away beside the card): the picture of the desk is moved with every step of a zoom, never painted at once on
+ * its own canvas, and made once in full, every scrap anew and out of sight, when the wheel is still. `paints`: those at once, `full`:
+ * those in full, `made`: scraps made anew, `moves`: places the picture was moved to.
  */
 import { flag, has, num, outDir, reporter, withDemo } from './lib.mjs';
 import { dressCard } from './cards.mjs';
@@ -159,12 +160,15 @@ async function gesture({ kind, zoom, cx, cy, timed, id, step, slow }) {
 /** In the page: notches of the wheel over a desk with scraps on it. `every`: ms between two; `slow`: every picture of the card takes so long (ms). */
 async function deskWheel({ notches, every, slow }) {
   const e = window.__engine, c = e.canvas, wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), n = { paints: 0, full: 0, made: 0, during: 0 };
-  const P = (await import('/src/desk/ui/paint2d.ts')).DeskPaint2D.prototype, paint = P.paint, O = OffscreenCanvas.prototype, bitmap = O.transferToImageBitmap, frame = e.frame;
+  const P = (await import('/src/desk/ui/paint2d.ts')).DeskPaint2D.prototype, steps = P.steps, O = OffscreenCanvas.prototype, bitmap = O.transferToImageBitmap, frame = e.frame;
   const st = window.__store.getState(), z = 0.2;
   st.setUi({ zoom: z, panX: c.clientWidth / 2 - (st.project.canvas.widthPx / 2) * z, panY: c.clientHeight / 2 - (st.project.canvas.heightPx / 2) * z });
   await wait(1500);
   let wheeling = true;
-  P.paint = function (scene, v) { n.paints++; if (!v.draft) n.full++, (n.during += wheeling ? 1 : 0); return paint.apply(this, arguments); };
+  // (every picture of the desk goes through steps(): on the desk's own canvas when it is painted at once, on another when out of sight)
+  const own = document.querySelector('[data-testid=desk-canvas]'), places = new Set();
+  P.steps = function (scene, v, on) { if (on === own) n.paints++; if (!v.draft) n.full++, (n.during += wheeling ? 1 : 0); return steps.apply(this, arguments); };
+  const look = setInterval(() => places.add(own.style.transform), 4);
   O.transferToImageBitmap = function () { n.made++; return bitmap.call(this); };
   if (slow) e.frame = function () { frame.apply(this, arguments); for (const t = performance.now(); performance.now() - t < slow; ); };
   const b = c.getBoundingClientRect();
@@ -175,7 +179,9 @@ async function deskWheel({ notches, every, slow }) {
   wheeling = false;
   const last = performance.now();
   await wait(2500);
-  P.paint = paint;
+  P.steps = steps;
+  clearInterval(look);
+  n.moves = places.size;
   O.transferToImageBitmap = bitmap;
   if (slow) delete e.frame;
   return { ...n, waited: Math.round(performance.now() - last) };
@@ -224,7 +230,7 @@ for (const card of CARDS)
       rep.check('G23', 'desk: there are scraps on it', scraps >= 12, { scraps });
       for (const [gesture, spec] of [['5 notches, 70 ms apart', { notches: 5, every: 70 }], ['5 notches, 330 ms apart', { notches: 5, every: 330 }], ['5 notches, 70 ms apart, a picture takes 120 ms', { notches: 5, every: 70, slow: 120 }], ['5 notches, 330 ms apart, a picture takes 120 ms', { notches: 5, every: 330, slow: 120 }]]) {
         const a = await page.evaluate(deskWheel, spec);
-        rep.check('G23', `desk: ${gesture}`, a.full === 1 && a.during === 0 && a.paints > 1, { ...a, limit: 'in full once, after the last notch' });
+        rep.check('G23', `desk: ${gesture}`, a.full === 1 && a.during === 0 && a.paints === 0 && a.moves > 1, { ...a, limit: 'moved with the view, never painted at once, in full once after the last notch' });
       }
       return;
     }
