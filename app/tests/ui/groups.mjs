@@ -947,7 +947,7 @@ await scenario(browser, 'FLAT', 'a card without groups: the same rows and glyphs
       tabstops: rows.filter((r) => r.tabIndex === 0).length,
       rowH: [...new Set(rows.map((r) => Math.round(r.getBoundingClientRect().height)))],
       // (the name and the slip that says how the piece is held, ui/panels/LayersPanel.tsx: the slip is as wide as its word)
-      nameW: [...new Set(rows.map((r) => Math.round((r.querySelector('.lp-hold') ?? r.querySelector('.lp-name')).getBoundingClientRect().right - r.querySelector('.lp-name').getBoundingClientRect().left)))],
+      nameW: [...new Set(rows.map((r) => Math.round(r.querySelector('.lp-name').getBoundingClientRect().width)))],
       sigs: [...new Set(sigs)],
       caretCells: list.querySelectorAll('.lp-cell-caret').length,
       groupRows: list.querySelectorAll('.is-group, .is-child, .lp-chip, .lp-dropline').length,
@@ -967,9 +967,9 @@ await scenario(browser, 'FLAT', 'a card without groups: the same rows and glyphs
   check('FLAT', 'the list is a tree named for pieces and groups, multi-selectable', m.role === 'tree' && m.label === 'Pieces and groups on the card' && m.multi === 'true', m);
   check('FLAT', 'seven rows, in the order of the card, all at level 1 with positions 1..7 of 7', m.n === 7 && same(m.ids, m.layers) && same(m.levels, ['1']) && m.pos === '1,2,3,4,5,6,7' && same(m.setsize, ['7']), m);
   check('FLAT', 'no row is expandable; exactly one tab stop', m.expanded === 0 && m.tabstops === 1, `${m.expanded} ${m.tabstops}`);
-  check('FLAT', 'every row is 50 px high and has the same name column width (with its hold slip)', same(m.rowH, [50]) && m.nameW.length === 1, { h: m.rowH, w: m.nameW });
+  check('FLAT', 'every row is 50 px high and has the same name column width', same(m.rowH, [50]) && m.nameW.length === 1, { h: m.rowH, w: m.nameW });
   info('FLAT', `flat name column ${m.nameW[0]} px (the design says 109 at the real 310 px list)`);
-  check('FLAT', 'every row has the same parts, in the same order (grip, thumb, kind, name, how it is held, height, buttons)', m.sigs.length === 1 && m.sigs[0] === 'lp-grip|lp-thumb|lp-kind|lp-name|lp-hold|lp-height|lp-btns', m.sigs);
+  check('FLAT', 'every row has the same parts, in the same order (grip, thumb, kind, name with how it is held under it, height, buttons)', m.sigs.length === 1 && m.sigs[0] === 'lp-grip|lp-thumb|lp-kind|lp-words|lp-height|lp-btns', m.sigs);
   check('FLAT', 'no caret column, no group rows, no indent, no drop marks on a flat card', m.caretCells === 0 && m.groupRows === 0 && !m.bodyHtmlHasGroupWords, m);
   check('FLAT', 'the height value is 13 px', m.heightFont === 13, m.heightFont);
   check('FLAT', 'row names are "name, kind" and the eye is named by its action, with no aria-pressed', m.names[0] === 'MERRY XMAS, lettering' && m.eyeLabels[0] === 'Hide MERRY XMAS' && m.pressed === 0, { n: m.names[0], e: m.eyeLabels[0], p: m.pressed });
