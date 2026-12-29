@@ -446,6 +446,7 @@ the relatives in the same round.
 - **A belief about the code is measured before it is told** (29 Dec, certain). "Finding things is slow" was told to the owner as a finding; six test runs showed it was not so.
 - **What is measured decides, also against one's own work** (29 Dec, the owner: "How quickly and many tokens they use is also important"). Two of the first five steps for the code gave no gain. One was taken out; the other stays for a reason that is told openly.
 - **A tool for AIs takes the whole question in one call, and is timed on a busy computer** (29 Dec, certain). The tool that finds names was quick alone (2 s) and made the work three times slower in use: eight names were eight starts, 13 s each beside the full test. All names in one call: half the time of doing without. Look at where a slow run waited before the idea is thrown away or praised.
+- **In a 2D canvas, wipe a hole at the end; do not clip round it** (29 Dec, certain, ARM computer). A clip with a hole in it became a picture of its own for each thing drawn: 7,600 uploads and a stop of 0.3 s for a desk with glitter. The guess (large photos) was tried first with three cheap tests, and it was wrong.
 - **A guard that cannot read something must say so** (29 Dec, certain). A test that reads the types gave an empty answer for a new way of writing them. Only because another line counted the fields did it show.
 - **A bar that goes by the clock must learn the clock of the computer it is on.** Times written down on a fast computer made it stand at 95 % for minutes on a slow one.
 

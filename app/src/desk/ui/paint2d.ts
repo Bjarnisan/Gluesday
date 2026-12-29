@@ -343,17 +343,11 @@ export class DeskPaint2D implements DeskPainter {
     g.clearRect(0, 0, W, H);
     if (!scene.scraps.length) return;
     const k = v.pxPerMm * v.dpr, ox = v.x * v.dpr, oy = v.y * v.dpr;
-    g.save();
-    // nothing is ever painted on the card (or on the photograph of it)
+    // nothing is ever painted on the card (or on the photograph of it): wiped at the end, the canvas being bare before. (A clip of the
+    // frame round it was drawn on the graphics card as a picture of the clip for each draw: thousands of uploads for the specks of glitter.)
     const c = { x0: 0, y0: 0, x1: scene.card.w, y1: scene.card.h };
     const o = v.keepOut ? { x0: Math.min(c.x0, v.keepOut.x0), y0: Math.min(c.y0, v.keepOut.y0), x1: Math.max(c.x1, v.keepOut.x1), y1: Math.max(c.y1, v.keepOut.y1) } : c;
-    // (except a scrap in somebody's hand, on its way onto the card)
-    if (!v.overCard) {
-      g.beginPath();
-      g.rect(0, 0, W, H);
-      g.rect(ox + o.x0 * k, oy + o.y0 * k, (o.x1 - o.x0) * k, (o.y1 - o.y0) * k);
-      g.clip('evenodd');
-    }
+    g.save();
     for (const s of scene.scraps) {
       if (s.alpha !== undefined && s.alpha <= 0.004) continue;
       let px = 40_000; // (a film or some specks: many small dots)
@@ -376,6 +370,8 @@ export class DeskPaint2D implements DeskPainter {
     }
     g.restore();
     g.globalAlpha = 1;
+    // (except a scrap in somebody's hand, on its way onto the card)
+    if (!v.overCard) g.clearRect(ox + o.x0 * k, oy + o.y0 * k, (o.x1 - o.x0) * k, (o.y1 - o.y0) * k);
   }
 
   /** Puts the pen in the scrap's own frame (mm), `dx`, `dy` device px away from its place. */
