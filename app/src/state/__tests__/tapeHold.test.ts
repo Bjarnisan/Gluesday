@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { useStore } from '../store';
 import { onTug, type EditMode } from '../mode';
 import { createProject, createShapeLayer, createTapeLayer } from '../../model/factory';
-import { measureHolds, tapedSets } from '../../model/tapeHold';
+import { holdsOf, measureHolds, tapedSets } from '../../model/tapeHold';
 import { arrange, arrangeLevel } from '../../model/arrange';
 import { tapeLaid } from '../../glue/tapeSkill';
 import type { GlueTypeId, Layer, Project, ShapeLayer, TapeLayer } from '../../model/types';
@@ -296,5 +296,77 @@ describe('moving a taped piece', () => {
     st().updateLayer(t.id, (l) => void (l.visible = false));
     drag(a[0].id, 10, 'move:4');
     expect(xMm(a[0].id)).toBe(70);
+  });
+});
+
+describe('the taped sets are kept for the card as it is', () => {
+  /** Worked out anew: a copy of the layer list is a card never asked about before. */
+  const anew = (p: Project) => tapedSets({ ...p, layers: [...p.layers] });
+  /** A card of loose pieces, groups, hidden and locked pieces, laid and unread strips, strips on strips. */
+  function busyCard(seed: number): void {
+    let s = seed;
+    const r = (): number => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const { p, a } = card(r() < 0.5 ? 'stuck' : 'dry-fit', 0);
+    for (let i = 0; i < 10; i++) {
+      const l = piece(p, 30 + r() * 120, 30 + r() * 160, r() < 0.3 ? 'pva' : 'none');
+      l.visible = r() > 0.15;
+      l.locked = r() < 0.15;
+      a.push(l);
+    }
+    p.layers = [...a];
+    // strips with nothing written on them (a card file made by hand): what they cover is measured
+    for (let i = 0; i < 3; i++) p.layers.push(strip(p, 30 + r() * 120, 30 + r() * 160));
+    st().setProject(p);
+    for (let g = 0; g < 2; g++) {
+      st().select([a[Math.floor(r() * 10)].id, a[Math.floor(r() * 10)].id].filter((id, i, all) => all.indexOf(id) === i));
+      groupSelection();
+    }
+    for (let i = 0; i < 5; i++) {
+      const t = lay(strip(p, 30 + r() * 120, 30 + r() * 160, 20 + r() * 40));
+      if (r() < 0.2) st().updateLayer(t.id, (l) => void (l.visible = false));
+    }
+    const gs = st().project.groups?.list ?? [];
+    if (gs.length) st().updateProject((d) => void (d.groups!.list[0].visible = r() < 0.5), { label: 'Hide group' });
+  }
+
+  it('gives the same answer as working it out anew, on cards of every kind', () => {
+    let taped = 0;
+    for (let seed = 1; seed <= 25; seed++) {
+      busyCard(seed);
+      const p = st().project;
+      expect(tapedSets(p)).toEqual(anew(p));
+      taped += tapedSets(p).length;
+      // moved, hidden, a group changed: a new answer, again the same as anew
+      const one = p.layers.find((l) => l.kind === 'shape')!;
+      drag(one.id, 7, `k:${seed}`);
+      expect(tapedSets(st().project)).toEqual(anew(st().project));
+      if (st().project.groups?.list.length) {
+        st().updateProject((d) => void (d.groups!.list[0].visible = !d.groups!.list[0].visible), { label: 'Show group' });
+        expect(tapedSets(st().project)).toEqual(anew(st().project));
+      }
+    }
+    expect(taped).toBeGreaterThan(10); // (the cards do have taped sets)
+  });
+
+  it('a change of the view works out nothing; a changed group or canvas gives a new answer', () => {
+    busyCard(3);
+    const before = tapedSets(st().project);
+    st().setUi({ zoom: 0.7, panX: 12, panY: -30 });
+    st().select([]);
+    expect(tapedSets(st().project)).toBe(before);
+    const p = st().project;
+    expect(tapedSets({ ...p, groups: p.groups && { ...p.groups } })).not.toBe(before);
+    expect(tapedSets({ ...p, canvas: { ...p.canvas } })).not.toBe(before);
+  });
+
+  it('a strip with nothing written on it is measured anew when the canvas changes', () => {
+    const { p, a } = card('stuck');
+    const t = strip(p, 80, 60);
+    p.layers.push(t);
+    expect(holdsOf(p, t)).toEqual({ v: 1, ids: [a[0].id], card: true });
+    // the same layers on a card cut down to 64 mm wide: the strip (65 to 95 mm) no longer reaches the card
+    const cut = { ...p, canvas: { ...p.canvas, widthPx: 64 * px } };
+    expect(holdsOf(cut, t)).toEqual({ v: 1, ids: [a[0].id], card: false });
+    expect(holdsOf(cut, t)).toEqual(measureHolds(cut, t));
   });
 });
