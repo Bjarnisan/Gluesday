@@ -12586,6 +12586,15 @@ On the quicker first start (NFR-199, `team/next-first-start`). Measured: the lon
 - Weak: a card without yarn gains only the layers. The graphics card is slow right after a rest: the same first picture takes it 19 ms awake and 121 to 128 after a rest. Two thirds of what is left is still the shadow of yarn. With a graphics card slowed by 60 ms a picture there is no gain at fit (longest gap 146 and 157 ms, middle of five drags); at 100 % 246 to 182 ms.
 - Test: `tests/perf/firstmoves.mjs` (`--zoom 1 --chip --notrace`), `tests/zoom/patch.mjs --only strands`.
 
+**NFR-200 - In a drag only the part that changes is drawn, and it is the same picture** - *Partial* (hot glue, yarn round the card and tape are still drawn whole; not timed on the ARM computer) - deduced (owner: "What tricks can we use. It needs to be smooth and quick to work on the card")
+
+- The part is drawn in the picture itself, with everything outside it cut off (`render/window.ts`), no longer in a small frame of its own. So every place on the card is worked out from the same corner as in the whole picture. White glue, glitter and craft things now say how far they look (`influence.ts` farLooks), and glitter how far it reaches.
+- Whole pictures in a drag of 40 moves, before and after, at fit / 100 % / 200 %. A card made from a photo: white glue 18/17/32 to 0/0/3, glitter 20/20/34 to 0/0/0, white glue with glitter on it 20/20/30 to 0/0/20, button 20/20/30 to 0/0/3, lettering 20/19/40 to 0/0/3, shape 20/19/30 to 0/0/3, piece of the photo 22/22/38 to 0/0/3. **No gain:** hot glue (18/17/32, now 19/20/36), yarn round the whole card (20/17/32, now 19/18/40), the photo that fills the card. Card "hot": only glitter gains (20/20/40 to 0/0/0); white glue, masking tape and hot glue are drawn whole as before.
+- On the PC the pictures come no faster than before (one every 18 ms in both): its graphics card was quick enough for whole ones. The gain is for a slow graphics chip and is not measured there yet.
+- Memory right after those drags at 200 %: 454 to 337 MB on the photo card (peak 507 to 381), 383 to 278 on "hot" (489 to 330). It is given back a while after the last change, as before. Gate G10 is green: 66 MB steady, 45 the largest, 450 at the peak.
+- Weak: letting go still draws the whole card once.
+- Test: gate G24 (`tests/zoom/patch.mjs --card`; docs/ZOOM_TEXTURES.md tells its known red rows), `render/__tests__/window.test.ts`, `influence.test.ts`.
+
 **NFR-199 - The first start of a new browser, or after an update, does not wait for every drawing program** - *Partly met* (3.5 to 4.8 s to an empty card in a new browser, the goal is under one; not timed on the ARM computer) - stated (owner: "Well under a second is the goal.")
 
 - The card is shown as soon as what it is drawn with is there. The table, the kinds of tape and two kinds of glue are waited for only by a card that has them. What is laid before its program is there is kept, shows up by itself, and the corner of the card view says so ("The tape is not ready yet. What you stick on now shows up in a moment.").

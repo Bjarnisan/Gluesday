@@ -95,6 +95,9 @@ export function craftSkill(project: Project, layer: CraftLayer): number {
   return layer.look.cut?.skill ?? project.pieceDefaults?.skill ?? resolveLook(project, layer).cut.skill;
 }
 
+/** So far (canvas px) round its middle a rigid thing looks for the highest paper to rest on. */
+export const restReach = (l: Pick<CraftLayer, 'craft' | 'sizeMm' | 'transform'>, pxPerMm: number): number => (l.craft === 'eyes' ? l.sizeMm : l.sizeMm * 0.25) * Math.abs(l.transform.scale) * pxPerMm;
+
 /** How high a thing stands above what it is glued on (mm at scale 1; an upper bound, for shadows). */
 export function craftTopMm(craft: CraftKind, sizeMm: number): number {
   switch (craft) {

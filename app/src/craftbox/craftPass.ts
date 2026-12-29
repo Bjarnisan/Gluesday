@@ -8,7 +8,7 @@ import { LIGHT_UNIFORMS } from '../render/shaders/paper';
 import { RIG } from '../render/shaders/rig';
 import { mat3Invert, type GLKit, type Mat3, type Program } from '../render/glkit';
 import type { RenderLayer, RigGpu } from '../render/contracts';
-import { craftTopMm } from './model';
+import { craftTopMm, restReach } from './model';
 import type { Sprite } from './canvas';
 import { spriteTiles, type Tile } from './tiles';
 
@@ -346,7 +346,7 @@ export class CraftPass {
     const inv = mat3Invert(m);
     const lx = Math.hypot(m[0], m[1]) || 1, ly = Math.hypot(m[3], m[4]) || 1;
     const turn = new Float32Array([m[0] / lx, m[1] / lx, m[3] / ly, m[4] / ly]);
-    const reach = (layer.craft === 'eyes' ? layer.sizeMm : layer.sizeMm * 0.25) * size * d.pxPerMm;
+    const reach = restReach(layer, d.pxPerMm);
     const relief = (p: Program) =>
       p
         .mat3('u_view', d.view)
