@@ -86,7 +86,8 @@ async function gesture({ kind, zoom, cx, cy, timed, id, step, slow }) {
   over(r, 'drawScene', (f) => function (input, reg, fr) {
     if (resting) { if (fr !== r.glowFrame) n.rest++; return f.apply(this, arguments); }
     n[reg.part ? 'patch' : 'whole']++;
-    n.px += reg.w * reg.h;
+    // (a part is drawn in the whole picture, and the chip leaves out what lies outside it: render/window.ts)
+    n.px += reg.cut ? (Math.min(reg.w, reg.cut[2]) - Math.max(0, reg.cut[0])) * (Math.min(reg.h, reg.cut[3]) - Math.max(0, reg.cut[1])) : reg.w * reg.h;
     return f.apply(this, arguments);
   });
   over(r.optical(), 'run', (f) => function (s) { if (resting) return f.apply(this, arguments); n.captures++; const b = arguments[4]; n.capPx += b ? b.reduce((a, q) => a + (q[2] - q[0]) * (q[3] - q[1]), 0) : s.w * s.h; return f.apply(this, arguments); });
