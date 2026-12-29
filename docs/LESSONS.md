@@ -438,6 +438,7 @@ the relatives in the same round.
 - **What lies on one layer is painted together** (28 Dec, certain). A small sign that changes with every picture had the tool bar painted along with it. Give what moves a layer of its own, then look at the text there: a tilted sign went soft.
 - **A graphics card that has rested is slow at first** (29 Dec, certain). The same drawing took one 16 ms awake and 130 after five seconds of rest, another 35 and 170. If every part of a picture is slower by about the same, it is the chip, not the drawing: list the parts before making one of them cheaper. Measure the first moves after a rest, not in the middle of work.
 - **A half-fed chip stays asleep** (29 Dec, certain). Pieces of work with a small gap after each did not wake it at all, the same work without gaps did in 0.2 s. And what one waits for the news of a piece is not work of the chip: a clever rule built on such times stopped far too early, a plain fixed time was right.
+- **A likely cause is not the cause** (29 Dec, certain). The stop in the first pan came after a rest, so I took it for the sleeping chip. A browser trace showed something else: the first large picture of the desk being taken in by the graphics process. Trace before curing, also when a known cause fits.
 - **A bar that goes by the clock must learn the clock of the computer it is on.** Times written down on a fast computer made it stand at 95 % for minutes on a slow one.
 
 ### 5.3 From a note to a fix
