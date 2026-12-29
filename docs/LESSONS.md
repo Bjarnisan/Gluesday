@@ -469,6 +469,7 @@ the relatives in the same round.
 - **In a 2D canvas, wipe a hole at the end; do not clip round it** (29 Dec, certain, ARM computer). A clip with a hole in it became a picture of its own for each thing drawn: 7,600 uploads and a stop of 0.3 s for a desk with glitter. The guess (large photos) was tried first with three cheap tests, and it was wrong.
 - **A guard that cannot read something must say so** (29 Dec, certain). A test that reads the types gave an empty answer for a new way of writing them. Only because another line counted the fields did it show.
 - **A bar that goes by the clock must learn the clock of the computer it is on.** Times written down on a fast computer made it stand at 95 % for minutes on a slow one.
+- **A round number in a speed test is often the test itself** (29 Dec): 33 ms between pictures on every card, though each took 5 ms, was the pace of the script's own mouse moves. On the way the owner was told "30 pictures a second"; it was over 80. When cards that differ a lot give the same number, look at the ruler first.
 
 ### 5.3 From a note to a fix
 
