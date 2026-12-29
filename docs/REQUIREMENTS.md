@@ -12528,7 +12528,7 @@ Carried by: UI-124.
 - The same to the pixel at rest at four views, and in a pan. A picture costs 0.07 ms of the graphics card for it instead of 0.40 (PC, 2265 x 1529). On the ARM computer the mat took about 2.5 ms of a picture: a small gain, not what makes a pan slow there.
 - Test: `render/__tests__/matKept.test.ts`.
 
-**NFR-191 - The scraps on the desk are painted once, then moved with the view** - *Partial* (one long stop left in a pan on the ARM computer) - user
+**NFR-191 - The scraps on the desk are painted once, then moved with the view** - *Met* (timed on the ARM computer too) - user
 
 - "zooming, panning and dragging is lagging behind". Every scrap was painted again for every picture of a pan or a zoom, large ones with the photo cut out along their whole outline. Now the picture of the desk is moved, and a pan needs no other one, at rest neither. After a zoom, or when a scrap would be missing at the side, a new one is made out of sight, a few scraps with each screen frame, and then shown (`desk/ui/deskMove.ts`, `DeskPaint2D.steps`).
 - On a card of 21 pieces with twelve sheets on the desk: painted 0 times in 24 pictures of a pan and of a zoom to 1.3, was 24. At rest the same to the pixel at four views.
@@ -12537,7 +12537,7 @@ Carried by: UI-124.
 - Weak: a scrap is a little soft while a zoom goes on and for a moment after. Zoomed out fast, a scrap far to the side can come a moment late.
 - Test: `desk/__tests__/deskMove.test.ts`, `desk/__tests__/paintSteps.test.ts`.
 
-**NFR-193 - The panel and the list wait while a hand holds a piece** - *Partial* (not yet timed on the ARM computer) - user
+**NFR-193 - The panel and the list wait while a hand holds a piece** - *Partial* (a gain on the PC, hardly any on the ARM computer) - user
 
 - "it follows the mouse with a delay". The press picks the piece on the card at once; the browser then painted the panel on the right and the buttons of the list, on the thread that shows the card, and the first pictures of the drag waited behind it. Both now follow 0.2 s after the hand rests, or with the next frame when it lets go. They catch up at once when somebody goes to them.
 - PC, one round, card with nine photos: longest gap of the first drag at fit 152 to 23 ms, later ones a little shorter. **ARM computer, the owner's card, ten drags: hardly any gain** (longest still at fit 60 to 47 ms, first picture 146 to 140; at 100 % nothing). Close up (100 %) the cause is another one: NFR-195.
