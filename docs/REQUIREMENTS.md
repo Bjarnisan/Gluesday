@@ -12540,9 +12540,16 @@ Carried by: UI-124.
 **NFR-193 - The panel and the list wait while a hand holds a piece** - *Partial* (not yet timed on the ARM computer) - user
 
 - "it follows the mouse with a delay". The press picks the piece on the card at once; the browser then painted the panel on the right and the buttons of the list, on the thread that shows the card, and the first pictures of the drag waited behind it. Both now follow 0.2 s after the hand rests, or with the next frame when it lets go. They catch up at once when somebody goes to them.
-- PC, one round, card with nine photos: longest gap of the first drag at fit 152 to 23 ms, later ones a little shorter. Close up (100 %) a stop of about 0.1 s is left with another cause.
+- PC, one round, card with nine photos: longest gap of the first drag at fit 152 to 23 ms, later ones a little shorter. Close up (100 %) the cause is another one: NFR-194.
 - Weak: numbers in the panel stand still during a drag; the sign by the piece shows them.
 - Test: `ui/panels/__tests__/panelPick.test.ts`.
+
+**NFR-194 - The first moves of a drag do not wait for the graphics card** - *Partial* (close up a stop of 0.02 to 0.09 s is left; not timed on the ARM computer) - deduced (owner: "It needs to be smooth and quick to work on the card")
+
+- The sign by the piece and the outline have a layer of their own, so the tool bar and the zoom buttons are not painted again with every picture. Close up, the shadow of yarn took three quarters of the graphics card's time for the first picture; it now looks further only where the yarn is. The same picture.
+- PC, card with nine photos, three starts of four drags each, middle values with the row above taken as done: at fit the first picture after the first move 132 to 100 ms, later drags 122 to 76. At 100 %, piece not picked: longest gap of the later drags 107 to 83 ms; piece picked: of the first drag 180 to 67 ms, later 114 to 90.
+- Weak: a card without yarn gains only the layers. The graphics card is slow right after a rest: the same first picture takes it 19 ms awake and 121 to 128 after a rest. Two thirds of what is left is still the shadow of yarn. With a graphics card slowed by 60 ms a picture there is no gain at fit (longest gap 146 and 157 ms, middle of five drags); at 100 % 246 to 182 ms.
+- Test: `tests/perf/firstmoves.mjs` (`--zoom 1 --chip --notrace`), `tests/zoom/patch.mjs --only strands`.
 
 **NFR-162 - A crowded card under hot glue does not stop the program for minutes** - *Partly met* - deduced
 
