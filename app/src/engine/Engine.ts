@@ -1159,7 +1159,9 @@ export class Engine {
       this.queued = []; // (context lost)
     }
     while (this.queued.length && now - this.queued[0].at > QUEUED_MS) this.dropFence(gl);
-    return this.queued.length >= Engine.debugFlags.mostQueued;
+    // (a picture of a drag laid over costs the chip a millisecond or two: one more may be on its way, as the wait for the chip's answer
+    // is then longer than its work)
+    return this.queued.length >= Engine.debugFlags.mostQueued + (this.renderer.heldLaidLast ? 1 : 0);
   }
   /** Did the chip finish the last picture before the next one was wanted? Told once for each picture. */
   private seeFence(gl: WebGL2RenderingContext): void {

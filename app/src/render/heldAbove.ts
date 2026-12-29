@@ -1,5 +1,5 @@
 /**
- * A held piece in the standard view, the owner's idea (trial, off unless the address has ?heldabove=1): while a piece is dragged, what
+ * A held piece in the standard view, the owner's idea (on; ?heldabove=0 in the address draws a drag the earlier way): while a piece is dragged, what
  * lies above it is drawn once and laid over every picture of the drag, instead of being drawn again each time.
  *
  * Everything above draws onto what is below it either over it (ONE, ONE_MINUS_SRC_ALPHA: pieces, tape, glue, glitter) or by multiplying
@@ -54,9 +54,9 @@ export function onHeldPressed(fn: () => void): () => void {
   return () => void pressListeners.delete(fn);
 }
 
-/** On with ?heldabove=1; a check script may set globalThis.__heldAboveOn to draw a moment both ways (tests/perf/heldabove.mjs). */
+/** On in the browser, off with ?heldabove=0 (and where there is no address: tests); a check script may set globalThis.__heldAboveOn to draw a moment both ways (tests/perf/heldabove.mjs). */
 export const trialOn = (): boolean =>
-  (globalThis as { __heldAboveOn?: boolean }).__heldAboveOn ?? (typeof location !== 'undefined' && new URLSearchParams(location.search).get('heldabove') === '1');
+  (globalThis as { __heldAboveOn?: boolean }).__heldAboveOn ?? (typeof location !== 'undefined' && new URLSearchParams(location.search).get('heldabove') !== '0');
 
 /** Why a drag goes the exact way (shown for the owner's pictures; tests). */
 export type Why = 'laid over' | 'peek' | 'off' | 'at rest' | 'moved apart' | 'nothing above' | 'see-through sheet above' | 'layers came or went' | 'not ready' | 'not picked';

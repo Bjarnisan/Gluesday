@@ -134,6 +134,44 @@ try {
         return out;
       };
       // (--chip-split: the chip's time of each part of the pictures made at the press, the chip waited for around each; slows them down)
+      // (--cap-split: the chip's time of each part of the finish of a picture laid over, by fences between them)
+      if (split?.cap) {
+        const opt = r.optical(), C = (window.__C = []), on = { now: null };
+        const fence = (k) => on.now && on.now.push([k, gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)]);
+        for (const k of ['linPass', 'glowChain', 'inBoxes', 'marks']) { const fn = opt[k]; if (fn) opt[k] = function (...a) { const out = fn.apply(this, a); fence(k); return out; }; }
+        // (and what puts it on the screen: the desk and the card on it, every picture)
+        const pr = r.present;
+        r.present = function (...a) {
+          if (!on.list) return pr.apply(this, a);
+          gl.flush(); const F = [['before', gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)]];
+          const out = pr.apply(this, a);
+          F.push(['present', gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)]); gl.flush();
+          if (C.length < 24) { const t = performance.now(), S = F.map(([k]) => [k, null]); C.push(S); const poll = () => { let left = 0; F.forEach(([, f], n) => { if (S[n][1] == null) { if (gl.getSyncParameter(f, gl.SYNC_STATUS) === gl.SIGNALED) S[n][1] = +(performance.now() - t).toFixed(1); else left++; } }); if (left) setTimeout(poll, 0); }; poll(); }
+          return out;
+        };
+        on.list = true;
+        const hm = r.heldMove;
+        r.heldMove = function (...a) {
+          on.now = []; fence('start');
+          const out = hm.apply(this, a), F = on.now; on.now = null;
+          if (F.length > 1 && C.length < 12) {
+            gl.flush(); const t = performance.now(), S = F.map(([k]) => [k, null]); C.push(S);
+            const poll = () => { let left = 0; F.forEach(([, f], n) => { if (S[n][1] == null) { if (gl.getSyncParameter(f, gl.SYNC_STATUS) === gl.SIGNALED) S[n][1] = +(performance.now() - t).toFixed(1); else left++; } }); if (left) setTimeout(poll, 0); };
+            poll();
+          }
+          return out;
+        };
+      }
+      // (--gpu-time: the chip's own time of the picture and of putting it on the screen, by timer queries where the browser has them)
+      if (split?.gpuTime) {
+        const X = gl.getExtension('EXT_disjoint_timer_query_webgl2'), Q = (window.__Q = { ext: !!X, pic: [], present: [] }), open = [];
+        if (X) {
+          const timed = (fn, list) => function (...a) { const q = gl.createQuery(); gl.beginQuery(X.TIME_ELAPSED_EXT, q); const out = fn.apply(this, a); gl.endQuery(X.TIME_ELAPSED_EXT); open.push([q, list]); return out; };
+          r.renderView = timed(r.renderView, Q.pic);
+          r.present = timed(r.present, Q.present);
+          setInterval(() => { for (let i = open.length - 1; i >= 0; i--) { const [q, list] = open[i]; if (gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) { if (!gl.getParameter(X.GPU_DISJOINT_EXT)) list.push(+(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6).toFixed(2)); gl.deleteQuery(q); open.splice(i, 1); } } }, 5);
+        }
+      }
       // (--region: the part of the frame finished again after each picture laid over: its share of the frame, and how far the look reaches)
       if (split?.region) {
         const rr = r.renderRegion, A = (window.__A = []);
@@ -212,7 +250,7 @@ try {
         poll();
         return out;
       };
-    }, process.argv.includes('--chip-split') && { twice: process.argv.includes('--twice'), touch: process.argv.includes('--touch'), deep: process.argv.includes('--deep'), region: process.argv.includes('--region'), wholeCheck: process.argv.includes('--whole-check'), fresh: process.argv.includes('--fresh') });
+    }, process.argv.includes('--chip-split') && { twice: process.argv.includes('--twice'), touch: process.argv.includes('--touch'), deep: process.argv.includes('--deep'), region: process.argv.includes('--region'), wholeCheck: process.argv.includes('--whole-check'), fresh: process.argv.includes('--fresh'), cap: process.argv.includes('--cap-split'), gpuTime: process.argv.includes('--gpu-time') });
     // (--rounds n: grabbed n times in the same page, there and back: what the first grab of a page costs once, and every one after)
     const rounds = +flag('rounds', '1');
     for (let round = 0; round < rounds; round++) {
@@ -230,6 +268,23 @@ try {
         return { total: Math.round(a.steadyBytes / MB), peak: Math.round(a.peakBytes / MB), held: Math.round((a.byKind.held ?? 0) / MB), aside: r.aside ? Math.round((r.aside.w * r.aside.h * (r.floatTargets ? 20 : 12)) / MB) : 0 };
       });
       const memRest = await mem();
+      // (--canvases: which 2D canvases are drawn into during the drag, how often, and the page ms it takes)
+      if (process.argv.includes('--canvases')) await page.evaluate(() => {
+        const D = (window.__D = {}), P = CanvasRenderingContext2D.prototype;
+        if (P.__counted) return;
+        P.__counted = true;
+        for (const k of ['drawImage', 'clearRect', 'fillRect', 'putImageData', 'fill', 'stroke']) { const fn = P[k]; P[k] = function (...a) { const c = this.canvas, key = `${c.className || 'off'} ${c.width}x${c.height} ${k}`, t = performance.now(), out = fn.apply(this, a); const e = (window.__D[key] ??= [0, 0]); e[0]++; e[1] += performance.now() - t; return out; }; }
+      });
+      if (process.argv.includes('--canvases')) await page.evaluate(() => { for (const k of Object.keys(window.__D)) delete window.__D[k]; });
+      // (--queued n: a measurement only: so many pictures may be on their way through the chip at once, Engine.debugFlags.mostQueued)
+      if (flag('queued', '')) await page.evaluate((n) => (window.__engine.constructor.debugFlags.mostQueued = n), +flag('queued', ''));
+      // (--no-desk: a measurement only: the desk's canvases hidden, to see what putting them on the screen costs the pictures)
+      if (process.argv.includes('--no-desk')) await page.addStyleTag({ content: '.desk-canvas { display: none !important; }' });
+      // (--no-carry: a measurement only: the overlay's lifted shadow not drawn, to see what it costs the pictures)
+      if (process.argv.includes('--no-carry')) await page.evaluate(() => {
+        const P = CanvasRenderingContext2D.prototype, v = document.querySelector('.viewport-canvas');
+        for (const k of ['drawImage', 'clearRect']) { const fn = P[k]; P[k] = function (...a) { const c = this.canvas; if (c.isConnected && !c.className && c.width === v.width && c.height === v.height) return; return fn.apply(this, a); }; }
+      });
       const down = await page.evaluate(() => performance.now());
       await page.mouse.down();
       if (click) await page.mouse.up();
@@ -239,6 +294,9 @@ try {
       }
       await sleep(300);
       const memHeld = await mem();
+      // (--canvases: every canvas of the page while the piece is held, its size and how often it was drawn into in the last 0.5 s)
+      if (process.argv.includes('--canvases')) console.log('drawn', JSON.stringify(await page.evaluate(() => Object.fromEntries(Object.entries(window.__D).map(([k, v]) => [k, [v[0], +v[1].toFixed(1)]])))));
+      if (process.argv.includes('--canvases')) console.log('canvases', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('canvas')].map((c) => ({ cls: c.className || c.parentElement?.className, w: c.width, h: c.height, shown: getComputedStyle(c).display !== 'none' && c.getBoundingClientRect().width > 0, ctx: c.__ctxKind })))));
       // (--grey: how far what lies above and the piece's own pictures, onto 0 against onto 1, differ from channel to channel and in alpha)
       if (process.argv.includes('--grey')) console.log('grey', JSON.stringify(await page.evaluate(() => {
         const r = window.__engine.renderer, gl = r.kit.gl, h = r.heldAbove;
@@ -264,11 +322,13 @@ try {
       const max = (xs) => { const v = xs.filter((x) => x != null); return v.length ? +Math.max(...v).toFixed(1) : null; };
       const gaps = G.slice(1).map((e, i) => e.t1 - G[i].t1), first = G[0] ? +(G[0].t1 - down).toFixed(1) : null;
       const P = await page.evaluate((d) => window.__P && { at: +(window.__P.t0 - d).toFixed(1), page: +window.__P.page.toFixed(1), chip: window.__P.chip && +window.__P.chip.toFixed(1) }, down);
-      if (process.argv.includes('--whole-check')) console.log('whole', JSON.stringify(await page.evaluate(() => window.__W)));
+      if (process.argv.includes('--gpu-time')) console.log('gputime', JSON.stringify(await page.evaluate(() => { const q = window.__Q, md = (v) => { const s = [...v].sort((a, b) => a - b); return s.length ? [s[s.length >> 1], s[s.length - 1], s.length] : null; }; return { ext: q.ext, pic: md(q.pic), present: md(q.present) }; })));
+    if (process.argv.includes('--cap-split')) console.log('cap', JSON.stringify(await page.evaluate(() => window.__C)));
+    if (process.argv.includes('--whole-check')) console.log('whole', JSON.stringify(await page.evaluate(() => window.__W)));
     if (process.argv.includes('--whole-check')) console.log('wlayers', JSON.stringify(await page.evaluate(() => window.__WL)));
     if (process.argv.includes('--whole-check')) console.log('wgrid', JSON.stringify(await page.evaluate(() => window.__WG)));
     if (process.argv.includes('--region')) console.log('region', JSON.stringify(await page.evaluate(() => window.__A.slice(0, 6))));
-    if (process.argv.includes('--chip-split')) console.log('split', JSON.stringify(await page.evaluate(() => { const S = window.__S, o = {}; S.forEach(([k, t], n) => { const d = n ? t - S[n - 1][1] : 0; (o[k] ??= [0, 0]); o[k][0] = +(o[k][0] + d).toFixed(1); o[k][1]++; }); return o; })));
+    if (process.argv.includes('--chip-split')) console.log('split', JSON.stringify(await page.evaluate(() => { const S = window.__S ?? [], o = {}; S.forEach(([k, t], n) => { const d = n ? t - S[n - 1][1] : 0; (o[k] ??= [0, 0]); o[k][0] = +(o[k][0] + d).toFixed(1); o[k][1]++; }); return o; })));
       const held = await page.evaluate(() => ({ allMs: window.__engine.renderer.heldAllMs?.map((x) => +x.toFixed(1)), waits: window.__engine.renderer.heldWaits }));
       const M = await page.evaluate((d) => window.__M.filter((t) => t >= d && t < d + 500), down), moves = M.slice(1).map((t, i) => t - M[i]);
       const R = await page.evaluate((d) => window.__R.filter((t) => t >= d - 20 && t < d + 500), down), frames = R.slice(1).map((t, i) => t - R[i]);

@@ -107,6 +107,8 @@ export interface EngineRenderer {
    * the piece where it is now, without going through the layers; else `make()`. `quick` says which.
    */
   heldInputFor?(raw: Project, view: ViewState, make: () => RenderInput): { input: RenderInput; quick: boolean };
+  /** The last picture was laid over (render/heldAbove.ts): it costs the chip almost nothing. */
+  heldLaidLast?: boolean;
   /** present() leaves the card out: it is in the air (Engine.liftCard). A renderer without a desk of its own can ignore it. */
   cardAway?: boolean;
   /** Puts the last result on the canvas. */

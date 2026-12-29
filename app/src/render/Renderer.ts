@@ -1518,6 +1518,8 @@ export class Renderer {
   private drawnView: ViewState | null = null;
   /** Why the last picture of a drag was not put together from pictures (tests/perf/heldabove.mjs). */
   heldMoveNot = '';
+  /** The last picture was laid over (heldMove): it costs the chip a millisecond or two (Engine: one more may be on its way). */
+  heldLaidLast = false;
 
   /** Where layers lo..hi reach in the frame (frame px), their shadows with them; null where nothing is known of them. */
   private pieceBoxOf(f: Frame, r: Region, run: { lo: number; hi: number } | null): Box | null {
@@ -2026,9 +2028,10 @@ export class Renderer {
   renderView(input: RenderInput, view: ViewState, want: { scale: number; draft: boolean; panning?: boolean }): RenderResult {
     // (a held piece with what lies above it made: the drag stays at the scale they were made for, the Engine's slow drag notwithstanding)
     // (and in the region they were made for: a draft plans its own, a little smaller where the frame budget trims the scale)
+    this.heldLaidLast = false;
     if (want.draft && !want.panning && this.heldAbove?.ready() && this.viewRegion) {
       const moved = this.heldMove(input, view);
-      if (moved) return moved;
+      if (moved) return (this.heldLaidLast = true), moved;
       want = { ...want, scale: this.viewRegion.scale };
     }
     return this.drawView(input, view, want)!;
