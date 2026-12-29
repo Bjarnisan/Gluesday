@@ -12,7 +12,6 @@ import { StickyNote } from '../../ui/kit';
 import type { HandSheet } from '../../model/types';
 import { makePaper, paperPieces, throwAway, cardFrom, cutFrom } from '../actions';
 import { deckle, sheetMap, warmSheet } from '../maps';
-import { battery } from '../../util/battery';
 import { sheetLabel, sheetsOf } from '../sheets';
 import { useTiltPick } from '../tilted';
 import { H, placeOf, RES, turnOf, W } from '../lie';
@@ -158,12 +157,7 @@ export const DeskPaper = memo(function DeskPaper() {
   const tilted = useRenderMode(seesTilted);
   const menu = useTiltPick((s) => s.menu);
   const picked = tilted && menu ? sheets?.list.find((s) => s.id === menu.id) : undefined;
-  // (made ahead only when plugged in: on the battery a sheet is made when it is used)
-  useEffect(() => {
-    const warm = (on: boolean) => on || sheets?.list.slice(-2).forEach(warmSheet);
-    warm(battery().on());
-    return battery().changes(warm);
-  }, [sheets]);
+  useEffect(() => sheets?.list.slice(-2).forEach(warmSheet), [sheets]);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [fresh, setFresh] = useState('');

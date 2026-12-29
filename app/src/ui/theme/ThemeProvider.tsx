@@ -12,7 +12,6 @@ import { TooltipLayer } from './TooltipLayer';
 import { useCraftLook } from '../craft/craftRuntime';
 import { useMenuUi, LOCAL_DIALOGS, type LocalDialog } from '../menus/menuStore';
 import { TEST_SWITCHES } from '../../testSwitches';
-import { battery } from '../../util/battery';
 import './theme.css';
 
 function cssVars(t: UiTheme): Record<string, string> {
@@ -78,11 +77,6 @@ function prefetchOtherThemes() {
     else setTimeout(fn, 200);
   };
   const step = () => {
-    // (on the battery they wait until it is plugged in: a theme picked before then is made when it is picked)
-    if (battery().on()) {
-      const off = battery().changes((on) => on || (off(), idle(step)));
-      return;
-    }
     const job = jobs.shift();
     if (!job) return;
     job().then(
