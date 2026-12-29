@@ -1266,10 +1266,10 @@ export class Renderer {
   /** While a part of the card is drawn: does this layer reach it? */
   private reaches: ((i: number) => boolean) | null = null;
 
-  /** Can the picture of this card be made in parts? Not where one thing runs through all of it: creases, a candle's light, the cut-out sheet, holes. */
+  /** Can the picture of this card be made in parts? Not where one thing runs through all of it: creases, a candle's light, the cut-out sheet, holes, a stain (one on a piece bends the paper round it too). */
   private patches(input: RenderInput): boolean {
     const p = input.project, flags = Renderer.debugFlags;
-    return this.constructor === Renderer && !flags.drawAll && !flags.noPatch && !p.crease && !p.burn && !p.spill && !input.candle && layoutOf(p).surround !== 'cut';
+    return this.constructor === Renderer && !flags.drawAll && !flags.noPatch && !p.crease && !p.burn && !hasSpill(p) && !input.candle && layoutOf(p).surround !== 'cut';
   }
 
   private heldNow(input: RenderInput, reg: Region): Held & { at: Region } {

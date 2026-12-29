@@ -12593,6 +12593,8 @@ On the quicker first start (NFR-199, `team/next-first-start`). Measured: the lon
 - On the PC the pictures come no faster than before (one every 18 ms in both): its graphics card was quick enough for whole ones. The gain is for a slow graphics chip and is not measured there yet.
 - Memory right after those drags at 200 %: 454 to 337 MB on the photo card (peak 507 to 381), 383 to 278 on "hot" (489 to 330). It is given back a while after the last change, as before. Gate G10 is green: 66 MB steady, 45 the largest, 450 at the peak.
 - Weak: letting go still draws the whole card once.
+- A stain on a piece bends the paper round it too, so such a card is drawn whole (mended 29 Dec; till then the paper kept the old waves in a drag): `render/__tests__/partsSpill.test.ts`.
+- On Direct3D 11 a dot that came out one step off stays until that place is drawn again.
 - Test: gate G24 (`tests/zoom/patch.mjs --card`; docs/ZOOM_TEXTURES.md tells its known red rows), `render/__tests__/window.test.ts`, `influence.test.ts`.
 
 **NFR-199 - The first start of a new browser, or after an update, does not wait for every drawing program** - *Partly met* (3.5 to 4.8 s to an empty card in a new browser, the goal is under one; not timed on the ARM computer) - stated (owner: "Well under a second is the goal.")
