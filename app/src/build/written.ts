@@ -52,6 +52,7 @@ export function writeJob(project: Project, layer: TextLayer, skill: number, pxPe
       letterSpacing: layer.letterSpacing,
       lineSpacing: layer.lineSpacing,
       wonkiness: layer.jitter ?? WRITTEN_WONKINESS,
+      ...(layer.written!.flow ? { flow: layer.written!.flow } : {}),
     },
     palette: layer.palette,
     letterColors: layer.letterColors,

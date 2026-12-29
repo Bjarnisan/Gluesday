@@ -475,6 +475,7 @@ function felt(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
       d *= (1 + (hand.ink(n) - 1) * (1 - 0.5 * dark)) * (1 + 0.14 * (1 - 0.6 * dark) * (own(s / 5, u * 2.3 + n * 3) - 0.5));
       d *= 1 - (0.5 * side + 0.22) * dry * (1 - 0.35 * dark);
     }
+    if (st.flow) d *= 0.25 + 1.02 * f.prs[fk]; // (a hand that writes: more ink where it goes slowly and bears down)
     d *= 0.95 * (1 - 0.8 * Math.min(1, c.thick[k])); // wax resists water-based ink
     // the sheet is already full where ink was laid before: an overlap is only somewhat darker
     const had = c.ink[k];

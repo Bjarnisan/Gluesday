@@ -6521,6 +6521,7 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Evidence: Built and seen on team/crayon at five levels, not yet on main.
 - A message that takes a while is pencilled in faintly at once; the ink follows.
 - 25 Dec (status In progress to Met, checked in code and git, tests not run): merged; `app/src/fonts/handwriting/`, `__tests__/write.test.ts`.
+- 29 Dec, branch team/next-handwriting, not on main and not yet seen by the owner: two judges picked our cards out by the handwriting (line of one width, kinks at joins, even baseline, repeats alike). Text written from now on (`written.flow`, old cards keep their writing until Update card) is laid out by `fonts/handwriting/flow.ts`: one stroke where the pen stays down, width and ink by movement, each letter bent its own way, a line that drifts, joins from Weekend crafter up. This replaces the broad nib of Master and God-like for new text. Check: `__tests__/flow.test.ts`.
 
 **TXT-19 · Draw by hand** — *Met* (owner: team/crayon) · user
 
