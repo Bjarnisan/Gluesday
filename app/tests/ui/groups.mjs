@@ -946,7 +946,6 @@ await scenario(browser, 'FLAT', 'a card without groups: the same rows and glyphs
       expanded: rows.filter((r) => r.hasAttribute('aria-expanded')).length,
       tabstops: rows.filter((r) => r.tabIndex === 0).length,
       rowH: [...new Set(rows.map((r) => Math.round(r.getBoundingClientRect().height)))],
-      // (the name and the slip that says how the piece is held, ui/panels/LayersPanel.tsx: the slip is as wide as its word)
       nameW: [...new Set(rows.map((r) => Math.round(r.querySelector('.lp-name').getBoundingClientRect().width)))],
       sigs: [...new Set(sigs)],
       caretCells: list.querySelectorAll('.lp-cell-caret').length,

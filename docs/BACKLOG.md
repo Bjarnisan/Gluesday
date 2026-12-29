@@ -35,6 +35,9 @@ Standing order (owner, 26 Dec about 23:45, going to bed): "keep picking up backl
 
 | Branch | Part |
 |---|---|
+| `cloud/arm-battery` (the ARM computer, after the zoom cure) | Owner, 29 Dec: "Can we vary behavior depending on if the laptop is plugged in or running on battery", then "I want AI models to always behave the same, but the other optimizations are good to use". On battery the graphics chip is not kept awake while nothing moves, small programs are timed per power state, and work that starts by itself may wait. Never touched: AI models, files, prints, how a finished picture looks |
+| The review desk | **Done 29 Dec.** Owner: "Review desk site is laggy", "It's not always responding to my touch inputs", "Button presses and scrolling using my finger er unresponsive for periods. Maybe when you update the site?", "Can you wait with rebuilding "Answered" until I select that tab". The page was rebuilt at every update, 0.6 to 2.3 s on a slow phone. Now an update waits until the finger is up and changes only what is new; 12 entries at a time |
+| `cloud/arm-mask-read` | **Done 29 Dec, in the next version.** Masks of photo pieces stay in memory instead of on the graphics chip: longest stop of a skill change on the ARM computer 292 to 358 ms, now 200 to 208, the same bit for bit |
 | `team/next-glue-paper` | Done 26 Dec, in main (3e73c05e): hot glue where it meets paper (GLU-165, GLU-164). On the review page for the owner. Left: a soft shadow beside the glue, Daycare dots, glue with a piece near an edge (GLU-168) |
 | `team/next-photo-colour` | Done 26 Dec, in main (094f5711), on the review page: white by a warm window, marker filling, pores of the oak table. Shadows by lamp and bright orange only a small step (RND-209 to RND-212) |
 | `team/next-cut-real` | Done 26 Dec, in main (3e73c05e): corners off square, scissors in straight snips, Roughness slider, holes of the stamp edge. On the review page for the owner |
