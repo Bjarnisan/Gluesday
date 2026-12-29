@@ -48,7 +48,7 @@ try {
     const was = r.glowPrepass;
     r.glowPrepass = function (...a) { window.__made++; return was.apply(this, a); };
   });
-  // (after the start's own programs: that may take some seconds)
+  // (after the start's own programs and 4 s of a still hand: that may take some seconds)
   await page.waitForFunction(() => window.__engine.renderer.glowAheadMade > window.__base, null, { timeout: 30000, polling: 200 }).catch(() => undefined);
   const ahead = await page.evaluate(() => window.__engine.renderer.glowAheadMade - window.__base);
   check(ahead >= 1, `made ahead at rest at fit (${ahead})`);

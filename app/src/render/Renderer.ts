@@ -169,8 +169,8 @@ const NO_RIM = (): (() => void) => () => {};
 /** Of those, what the first picture waits for only if its card needs it (stillFor). In a new browser the whole piece program takes 12 s, and
  * small ones stand in for it (standIns.ts); the table takes 3 s, and most cards lie on none. */
 const RENDER_LATER = ['render-piece', 'render-table'];
-/** The view's glare made ahead (Renderer.glowAhead): how many rests it may be put off at (about 0.75 s each) before it is left to the first zoom. */
-const GLOW_AHEAD_TRIES = 40;
+/** The view's glare is made ahead (Renderer.glowAhead) once the hand has been away or still this long at fit: not at every rest after an edit. */
+const GLOW_AHEAD_MS = 4000;
 /** False with ?legacytorn=1 (the identity proof draws everything with its one full legacy program). */
 const LEAN_PIECE = !legacyTornRequested();
 /** The full piece program is compiled in the background this long after the warm-up (the first frame is on screen by then). */
@@ -1261,11 +1261,9 @@ export class Renderer {
   // ---- only what changed (render/influence.ts)
   /** The small picture that the lens glow close up is made of was mended near tape or glue (Frame.loose; its frame may be gone by then). */
   private glowLoose = false;
-  /** The card at fit whose view glare is still to be made (viewGlow): at rest, so the first zoom past 1 does not stop for it. */
+  /** The card at fit whose view glare is still to be made (viewGlow), so the first zoom past 1 does not stop for it; and its one timer. */
   private glowSoon: { input: RenderInput; info: SceneInfo } | null = null;
-  private glowGo = false;
-  /** Rests it was put off at, for this key (a program that never comes must not keep the rests going: then it is made on demand). */
-  private glowTries: { key: unknown[]; n: number } | null = null;
+  private glowTimer = 0;
   /** How often it was (tests/zoom/glareahead.mjs). */
   glowAheadMade = 0;
   private partFrames: PartKept[] = [];
@@ -1372,11 +1370,10 @@ export class Renderer {
 
   /** Is there a picture that was mended near tape or glue, or on a card with a torn edge? Then it is drawn whole once the hand rests (Engine.scheduleSettle). */
   loose(): boolean {
-    return !Renderer.debugFlags.noRest && (this.glowLoose || !!this.glowSoon || [...this.frames, ...(this.viewFrame ? [this.viewFrame] : [])].some((f) => f.loose));
+    return !Renderer.debugFlags.noRest && (this.glowLoose || [...this.frames, ...(this.viewFrame ? [this.viewFrame] : [])].some((f) => f.loose));
   }
   /** The next frame draws such a picture whole (what is kept of the layers below serves for it: Frame.under). */
   exactAgain(): void {
-    this.glowGo = !!this.glowSoon;
     for (const f of [...this.frames, ...(this.viewFrame ? [this.viewFrame] : [])]) if (f.loose) (f.sceneKey = f.held = null), (f.loose = false);
     if (!this.glowLoose) return;
     this.glowLoose = false;
@@ -2069,21 +2066,28 @@ export class Renderer {
   }
 
   /**
-   * At fit, after a picture: is the view's glare made yet? If not it is made when the hand rests (loose, exactAgain), not while a
-   * program is still compiling and not while the hand is at it. It is the very picture the first zoom past 1 would make: viewGlow at
-   * a view scale whose prepass scale is that of every view scale (the card's long side over 1024 px; a smaller card is left alone).
+   * At fit, after a picture: is the view's glare made yet? If not it is made, whole, once the hand has been away or still for
+   * GLOW_AHEAD_MS and no program is compiling (one timer, begun anew by every picture at fit; put off again while the hand is at it).
+   * It is the very picture the first zoom past 1 would make: viewGlow at a view scale whose prepass scale is that of every view scale
+   * (the card's long side over 1024 px; a smaller card is left alone, as is one without a glare).
    */
   private glowAhead(input: RenderInput, info: SceneInfo, glare: boolean): void {
     const fr = layoutOf(input.project).frameRect, k = glare && !Renderer.debugFlags.captureMask ? this.viewGlowKey(input, fr, 1, info) : null;
-    if (k && !(this.glowTries && sameKey(this.glowTries.key, k.key))) this.glowTries = { key: k.key, n: 0 };
-    const want = !!k && k.gScale < 1 && this.glowTries!.n < GLOW_AHEAD_TRIES && !(this.viewGlowCache && sameKey(this.viewGlowCache.key, k.key));
-    this.glowSoon = want ? { input, info } : null;
-    if (!this.glowGo || !this.glowSoon) return void (this.glowGo = false);
-    this.glowGo = false;
-    if (this.kit.hand() !== 0 || this.kit.pendingCount) return void this.glowTries!.n++;
-    const w = fr[2] - fr[0], h = fr[3] - fr[1], S = 1.0001;
-    this.viewGlow(input, fr, { scale: S, fullW: Math.round(w * S), fullH: Math.round(h * S) } as ViewRegion, info);
+    this.glowSoon = k && k.gScale < 1 && !(this.viewGlowCache && sameKey(this.viewGlowCache.key, k.key)) ? { input, info } : null;
+    clearTimeout(this.glowTimer);
+    this.glowTimer = this.glowSoon ? setTimeout(() => this.glowNow(), GLOW_AHEAD_MS) : 0;
+  }
+  private glowNow(): void {
+    const s = this.glowSoon;
+    this.glowTimer = 0;
+    if (!s || this.kit.gl.isContextLost() || this.lastResult?.mode === 'view') return;
+    if (this.kit.hand() !== 0 || this.kit.pendingCount) return void (this.glowTimer = setTimeout(() => this.glowNow(), GLOW_AHEAD_MS));
     this.glowSoon = null;
+    // (whole, not mended from what it was: the picture the zoom then shows is exact)
+    this.viewGlowCache = null;
+    if (this.glowFrame) this.glowFrame.held = null;
+    const fr = layoutOf(s.input.project).frameRect, w = fr[2] - fr[0], h = fr[3] - fr[1], S = 1.0001;
+    this.viewGlow(s.input, fr, { scale: S, fullW: Math.round(w * S), fullH: Math.round(h * S) } as ViewRegion, s.info);
     this.glowAheadMade++;
   }
 
@@ -2511,6 +2515,8 @@ export class Renderer {
 
   dispose(): void {
     const gl = this.kit.gl;
+    clearTimeout(this.glowTimer);
+    this.glowSoon = null;
     this.candlePass?.dispose();
     this.candlePass = null;
     dropFolds(this.kit);
