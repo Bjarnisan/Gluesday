@@ -1361,7 +1361,11 @@ export class Renderer {
   private heldFor(input: RenderInput, r: Region, f: Frame, draft: boolean): HeldAbove {
     const ha = (this.heldAbove ??= new HeldAbove(this.kit)), base = [...this.sceneKey({ ...input, layers: [] }, r.scale, 0), r.cx0, r.cy0, r.cx1, r.cy1, r.tileX, r.tileY, r.w, r.h];
     const blurs = (rl: RenderLayer) => !!rl.built?.pieces.some((q) => !q.ink && sheetOptics(q.paper, q.look.paper, resolvePrintMode(q.look.paper, q.paper)).blur);
-    ha.begin(f, base, f.held?.layers ?? null, input.layers, draft && this.patches(input), blurs, !!f.held && unsteadyBoxes(f.held).length > 0);
+    // (hot glue as far as its strokes go, not as far as it reaches: the layer's box holds its shadow too)
+    const h = f.held, k = input.project.canvas.dpi / 25.4;
+    const strokes = (l: Layer): Box[] => (l.kind === 'glue' ? l.strokes.flatMap((st) => st.points.map(([x, y]): Box => grow([x, y, x, y], (st.widthMm / 2) * k))) : []);
+    const hot = (lo: number, hi: number) => (h ? h.layers.findIndex((rl, i) => i > hi && rl.layer.kind === 'glue' && rl.layer.glue === 'hot-glue' && strokes(rl.layer).some((q) => h.boxes.slice(lo, hi + 1).some((b) => meets(b, q)))) : -1);
+    ha.begin(f, base, h?.layers ?? null, input.layers, draft && this.patches(input), blurs, hot);
     return ha;
   }
   /** After a picture of the drag: it was drawn the exact way in `ms`, and a strip of the pictures is made (drawn whole twice, onto 0 and onto 1, and put back). */
@@ -1387,7 +1391,7 @@ export class Renderer {
       this.reaches = null;
       this.putIn(aside, f, here, box, false);
       this.copyHeight(f, box);
-      ha.made(box, performance.now() - t0);
+      ha.made(box);
     }
   }
 
@@ -3262,9 +3266,12 @@ export class Renderer {
     const sheet = this.sheetOf(project), open = surround === 'cut', cardBox = cardBoxIn(reg, W, H);
     // (render/heldAbove.ts: what lies above a held piece is made, or laid over)
     const ha = f === this.viewFrame ? this.heldAbove : null, making = ha?.making ?? null, laid = making ? null : (ha?.use ?? null);
-    const lacked = this.lackCount, plan = making ? { from: -1, keepAt: -1 } : this.planUnder(input, reg, keeper, f), [atX, atY] = reg.cut ?? [0, 0];
-    if (plan.from < 0) this.drawCard(input, reg, f, view, light, cam, cardThick, maxH);
-    else this.sameCard(keeper);
+    const lacked = this.lackCount, plan = making ? { from: making.from, keepAt: -1 } : this.planUnder(input, reg, keeper, f), [atX, atY] = reg.cut ?? [0, 0];
+    // (what lies above, alone: no card and nothing below it)
+    if (!making) {
+      if (plan.from < 0) this.drawCard(input, reg, f, view, light, cam, cardThick, maxH);
+      else this.sameCard(keeper);
+    }
     const shaped = this.tear?.tear.shaped ?? false;
 
     const ctx: PassContext = {

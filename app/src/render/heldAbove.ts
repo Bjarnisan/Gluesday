@@ -19,16 +19,16 @@ type Box = [number, number, number, number];
 
 /** The exact way is slow from here on (a picture of the drag, on the page or on the chip), ms. */
 export const SLOW_MS = 20;
-/** A strip of the pictures takes about so long to make (it is made beside a picture of the drag), ms. */
-const STRIP_MS = 8;
-const FIRST_ROWS = 64;
+/** The pictures are made in so many strips, one beside each picture of the drag: a strip costs about the same whatever its height (it is
+ * the draws of every layer above, not the pixels), so they are not made smaller when slow. */
+const STRIPS = 4;
 
 /** On with ?heldabove=1; a check script may set globalThis.__heldAboveOn to draw a moment both ways (tests/perf/heldabove.mjs). */
 export const trialOn = (): boolean =>
   (globalThis as { __heldAboveOn?: boolean }).__heldAboveOn ?? (typeof location !== 'undefined' && new URLSearchParams(location.search).get('heldabove') === '1');
 
 /** Why a drag goes the exact way (shown for the owner's pictures; tests). */
-export type Why = 'laid over' | 'off' | 'at rest' | 'not slow' | 'moved apart' | 'nothing above' | 'blurring sheet above' | 'hot glue above changes' | 'layers came or went' | 'not ready';
+export type Why = 'laid over' | 'peek' | 'off' | 'at rest' | 'not slow' | 'moved apart' | 'nothing above' | 'blurring sheet above' | 'hot glue above changes' | 'layers came or went' | 'not ready';
 
 /**
  * Which layers move in this picture: `was` the layers of the picture before, `now` these. One run of them, lo..hi, with something above;
@@ -81,7 +81,6 @@ export class HeldAbove {
   private mc: RenderTarget | null = null;
   /** Rows made, from the bottom of the frame. */
   private rows = 0;
-  private stripRows = FIRST_ROWS;
   private run: { lo: number; hi: number } | null = null;
   private slow = false;
   /** The last picture of the drag drawn the exact way: page ms, and its fence for the chip's time. */
@@ -93,6 +92,8 @@ export class HeldAbove {
   /** Pictures laid over / strips made in this drag (tests, the owner's pictures). */
   laid = 0;
   strips = 0;
+  /** The layers that show what is under them blurred (only when counted). */
+  blurring: number[] = [];
   /** The layer that sent it the exact way, where one did (-1: none). */
   stopAt = -1;
 
@@ -100,12 +101,18 @@ export class HeldAbove {
 
   /**
    * Before a picture of the view is drawn. `draft`: a hand moves something; `was`: the layers the frame shows now. `blurs`: a layer
-   * shows what lies under it blurred. `unsteady`: hot glue or a strip of tape over it changes while the piece moves.
+   * shows what lies under it blurred. `unsteady(lo, hi)`: hot glue above the moving layers lies on them, and so changes with them.
    */
-  begin(frame: object, base: unknown[], was: readonly RenderLayer[] | null, now: readonly RenderLayer[], draft: boolean, blurs: (rl: RenderLayer) => boolean, unsteady: boolean): void {
+  begin(frame: object, base: unknown[], was: readonly RenderLayer[] | null, now: readonly RenderLayer[], draft: boolean, blurs: (rl: RenderLayer) => boolean, unsteady: (lo: number, hi: number) => number): void {
     this.use = null;
     this.noteChip();
+    // (a check script counts what blurs on a card: tests/perf/heldabove.mjs --count)
+    if ((globalThis as { __countBlurs?: boolean }).__countBlurs) this.blurring = now.flatMap((rl, i) => (blurs(rl) ? [i] : []));
     if (!this.on()) return this.rest('off');
+    // (a check script draws one picture the exact way and keeps all else: tests/perf/heldabove.mjs)
+    if ((globalThis as { __heldAbovePeek?: boolean }).__heldAbovePeek) return void (this.why = 'peek');
+    // (asked at rest: while a hand drags, no program is compiled)
+    this.ask();
     if (!draft || !was) return this.rest('at rest');
     const r = movingRun(was, now);
     if (r !== 'still') {
@@ -118,7 +125,8 @@ export class HeldAbove {
     const b = above.findIndex(blurs);
     this.stopAt = b < 0 ? -1 : run.hi + 1 + b;
     if (b >= 0) return this.drop('blurring sheet above');
-    if (unsteady) return this.drop('hot glue above changes');
+    const hot = unsteady(run.lo, run.hi);
+    if (hot >= 0) return (this.stopAt = hot), this.drop('hot glue above changes');
     const ids = now.slice(run.lo, run.hi + 1).map((rl) => rl.layer.id).join();
     const k = this.key;
     if (!k || k.frame !== frame || k.ids !== ids || k.above.length !== above.length || !sameBase(k.base, base) || k.above.some((rl, i) => !sameLayer(rl, above[i]))) {
@@ -149,8 +157,8 @@ export class HeldAbove {
     if (gl.isContextLost()) return void (this.timing = null);
     const done = gl.getSyncParameter(t.sync, gl.SYNC_STATUS) === gl.SIGNALED;
     if (!done && performance.now() - t.at <= SLOW_MS) return;
-    // (still not through after SLOW_MS: slow; through by the next picture: so long at most)
-    if (!done || performance.now() - t.at > SLOW_MS) this.slow = true;
+    // (still not through after SLOW_MS: slow. Through by now says only "so long at most": not slow, the pictures may be far apart)
+    if (!done) this.slow = true;
     gl.deleteSync(t.sync);
     this.timing = null;
   }
@@ -158,30 +166,29 @@ export class HeldAbove {
   /** The next strip to make (frame px), with `w` x `h` frame; null when there is none to make now. Call made() after it. */
   nextStrip(w: number, h: number): Box | null {
     if (!this.on() || !this.slow || !this.run || !this.key || this.use) return null;
-    if (!this.program) {
-      if (!this.asked) {
-        this.asked = true;
-        void this.kit.programAsync(NAME, VS, FS).then((p) => (this.program = p), () => undefined);
-      }
-      return null;
-    }
+    if (!this.program) return this.ask(), null;
     if (!this.c) {
       const gl = this.kit.gl, cf = { internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT };
       this.c = this.kit.target(w, h, [cf]);
       this.mc = this.kit.target(w, h, [cf]);
       this.rows = 0;
+      // (the first strip with the next picture)
+      return null;
     }
     if (this.rows >= h) return null;
     this.making = { from: this.run.hi + 1, onto: 0 };
-    return [0, this.rows, w, Math.min(h, this.rows + this.stripRows)];
+    return [0, this.rows, w, Math.min(h, this.rows + Math.ceil(h / STRIPS))];
   }
-  /** The strip was made in `ms` on the page. */
-  made(box: Box, ms: number): void {
+  private ask(): void {
+    if (this.asked) return;
+    this.asked = true;
+    void this.kit.programAsync(NAME, VS, FS).then((p) => (this.program = p), () => undefined);
+  }
+  /** The strip was made. */
+  made(box: Box): void {
     this.making = null;
     this.rows = box[3];
     this.strips++;
-    const rows = box[3] - box[1];
-    this.stripRows = Math.max(16, Math.min(4096, Math.round((rows * STRIP_MS) / Math.max(1, ms))));
   }
   /** Where the strip just drawn into the frame's colour (onto 0, then onto 1) goes. */
   into(onto: 0 | 1): RenderTarget {

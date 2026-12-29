@@ -5,6 +5,7 @@
  *   crowded   thirty more pieces of paper, tape across them, white glue
  *   packed    a card as full as people make them: the five sample photos cut out with a soft mask, 30 cut-outs of them, 90 pieces of
  *             paper in every paper and edge, 12 strips of tape, white and hot glue, words, glitter over all (about 145 layers)
+ *   packed-solid  the packed card with its tissue and vellum (16 shapes) in cardstock: nothing lets light through (held-piece trial)
  *   tape      strips across each other (clear ones too) and over raised pieces, wet glue
  *   strips    a strip of each kind over the pieces, none across another
  *   hot       hot glue strokes with a piece on them, and glitter poured over all
@@ -78,9 +79,9 @@ async function dress(name) {
     await window.__engine.whenIdle();
     await pour([[0.44, 0.5], [0.56, 0.5]]);
   }
-  if (name === 'packed') {
+  if (name === 'packed' || name === 'packed-solid') {
     const kinds = ['star', 'heart', 'circle', 'rect'], colours = ['#2f7d4f', '#c9a227', '#b3202a', '#2a4d8f', '#e8dfc8', '#7a3b8f', '#d9822b', '#3c8d93'];
-    const papers = ['cardstock', 'construction', 'kraft', 'tissue', 'vellum', 'foil', 'newspaper', 'magazine', 'watercolor', 'glitter', 'wrapping', 'crepe'];
+    const papers = ['cardstock', 'construction', 'kraft', 'tissue', 'vellum', 'foil', 'newspaper', 'magazine', 'watercolor', 'glitter', 'wrapping', 'crepe'].map((q) => (name === 'packed-solid' && (q === 'tissue' || q === 'vellum') ? 'cardstock' : q));
     const cuts = ['scissors', 'knife', 'torn', 'burned', 'folded', 'pinking', 'deckle', 'laser'];
     let s = 11;
     const rnd = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);

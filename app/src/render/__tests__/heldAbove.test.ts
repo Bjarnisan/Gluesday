@@ -45,11 +45,11 @@ describe('a drag', () => {
   const ls = card(8), frame = {}, base = ['b'], no = () => false;
   /** One picture of the drag: `n`, the piece (layer 2) moved n times; drawn the exact way in `ms` when not laid over. */
   const picture = (h: HeldAbove, n: number, ms: number, draft = true) => {
-    h.begin(frame, base, moved(ls, [2], n - 1), moved(ls, [2], n), draft, no, false);
+    h.begin(frame, base, moved(ls, [2], n - 1), moved(ls, [2], n), draft, no, () => -1);
     if (h.use) return 'laid';
     h.drewExact(ms);
     const box = h.nextStrip(100, 300);
-    if (box) h.made(box, 4);
+    if (box) h.made(box);
     return box ? 'strip' : 'exact';
   };
 
@@ -96,11 +96,11 @@ describe('a drag', () => {
     }
     expect(h.use).not.toBeNull();
     const other = moved(ls, [6], 1);
-    h.begin(frame, base, moved(other, [2], 39), moved(other, [2], 40), true, no, false);
+    h.begin(frame, base, moved(other, [2], 39), moved(other, [2], 40), true, no, () => -1);
     expect([h.use, made[0].gone]).toEqual([null, true]);
-    h.begin(frame, base, moved(ls, [2], 40), moved(ls, [2], 41), true, (rl) => rl.layer.id === 'l5', false);
+    h.begin(frame, base, moved(ls, [2], 40), moved(ls, [2], 41), true, (rl) => rl.layer.id === 'l5', () => -1);
     expect([h.use, h.why]).toEqual([null, 'blurring sheet above']);
-    h.begin(frame, base, moved(ls, [2], 41), moved(ls, [2], 42), true, no, true);
+    h.begin(frame, base, moved(ls, [2], 41), moved(ls, [2], 42), true, no, () => 7);
     expect([h.use, h.why]).toEqual([null, 'hot glue above changes']);
   });
 
