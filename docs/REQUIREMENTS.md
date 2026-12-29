@@ -12126,6 +12126,12 @@ Added to U105: bumps in what lies above the dragged piece are worked out again w
 
 Yes. Goal since then: a picture of a drag under 16 ms on the graphics chip of the ARM computer, on the packed card (`cloud/arm-held-above`).
 
+### U108 · 29 Dec 2026, about 15:52
+
+> "Given how the solution works, shouldn't it be waaaaay quicker and not effected by hope crowded the card is beyond creating the initial images?"
+
+Replaces the goal under U107: in a drag the number of layers does not count at all.
+
 ## Rows from team/next-fixes, 25 Dec (numbers to be given)
 
 **DOC-289 · The crash note says what was lost** — *Met* · deduced
