@@ -1,6 +1,6 @@
 /** What the interface does with the pages of a card that opens. The rules themselves are in model/pages.ts. */
 import { asCut } from '../../fx/intent';
-import { flattenCard, foldCard, openPage, PAGE_IDS, pageContent, pageLabel, sendToPage, switchPage, type FoldKind, type PageId } from '../../model/pages';
+import { flattenCard, foldCard, openPage, PAGE_IDS, PAGE_PARTS, pageContent, pageLabel, sendToPage, switchPage, type FoldKind, type PageId } from '../../model/pages';
 import type { ID, Project } from '../../model/types';
 import { keepInHand } from '../../desk/session';
 import { endCoalesce, useStore } from '../../state/store';
@@ -29,7 +29,7 @@ function commit(next: Project, label: string): void {
   st().updateProject(
     (d) => {
       const draft = d as unknown as Record<string, unknown>;
-      for (const key of ['layers', 'background', 'groups', 'peels', 'burn', 'opening'] as const) {
+      for (const key of ['layers', 'background', 'opening', ...PAGE_PARTS] as const) {
         if (next[key] === undefined) delete draft[key];
         else draft[key] = next[key];
       }

@@ -7,7 +7,7 @@
  */
 import { isOfTheCard } from '../model/candle';
 import { groupIndex } from '../model/groups';
-import { PAGE_IDS, pageProject, type PageId } from '../model/pages';
+import { PAGE_IDS, pageContent, pageProject, withFace, withoutParts, type PageId } from '../model/pages';
 import type { ID, Layer, Project, Transform } from '../model/types';
 import type { Desk, DeskEvent } from '../desk/types';
 
@@ -169,14 +169,11 @@ const rank = (l: Layer): number => {
   return by * 10 + Math.min(9, Math.abs(l.transform.scale) * 3);
 };
 
-/** One page as a card of its own. Before a card could open, only the front was there. */
+/** One page as a card of its own. Before a card could open, only the front was there: the others are clean paper, without what was done to the front. */
 export function onPage(p: Project, page: PageId): Project {
   if (p.opening) return pageProject(p, page);
   if (page === 'front') return p;
-  const blank: Project = { ...p, layers: [] };
-  delete blank.groups;
-  delete blank.peels;
-  return blank;
+  return { ...withoutParts(p), layers: [], background: withFace(p.background, pageContent(p, page).face) };
 }
 
 const posesOf = (s: Script): number => s.beats.reduce((n, beat) => n + poseCost(beat, s.layer(beat.ids[0])), 0);
