@@ -129,8 +129,7 @@ export function shapeFromLoop(loop: readonly Vec2[]): boolean {
 export function setOverEdge(v: OverEdge): void {
   st().updateProject(
     (d) => {
-      if (v === 'out') d.background.overEdge = 'out';
-      else delete d.background.overEdge;
+      d.background.overEdge = v; // ('cut' too: the person has chosen, and "Update card" leaves it)
       for (const l of d.layers) if (l.overEdge === v) delete l.overEdge;
     },
     { label: 'Pieces over the edge' },

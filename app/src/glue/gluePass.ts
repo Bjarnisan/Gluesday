@@ -7,6 +7,7 @@
  * tinted film...) and writes the final colour with alpha 1 (or discards). Blend contract on exit:
  * BLEND enabled, blendFunc(ONE, ONE_MINUS_SRC_ALPHA), target bound with drawBuffers [true,false].
  */
+import { layoutOf } from '../render/capture/caps';
 import { handSkill } from '../model/tasks';
 import type { GluePassApi, PassContext, PieceGpu, RenderLayer } from '../render/contracts';
 import { type GLKit, type Mat3, type Program, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate } from '../render/glkit';
@@ -699,6 +700,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
       .f('u_seed', spec.seed)
       .f('u_col', col[0], col[1], col[2])
       .f('u_col2', col2[0], col2[1], col2[2])
+      .f('u_bare', ...hexToRgb(ctx.project.background.color), layoutOf(ctx.project).surround === 'cut' ? 1 : 0)
       .i('u_pattern', Math.max(0, Math.floor(spec.pattern)))
       .f('u_lift', spec.lift[0], spec.lift[1], spec.lift[2], spec.lift[3])
       .f('u_matte', spec.matte)

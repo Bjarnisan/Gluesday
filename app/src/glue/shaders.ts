@@ -797,6 +797,7 @@ uniform float u_longOn;      // 1 = this strip has a lengthwise rip, 0 = none (t
 uniform vec2 u_longSides;    // which long edge is torn: x = the one at y < 0, y = the one at y > 0
 #endif
 uniform vec3 u_col, u_col2;  // sRGB
+uniform vec4 u_bare;         // the card's colour; a: there may be nothing round the card
 uniform int u_pattern;
 uniform vec4 u_lift;         // lift0 mm, len0 mm, lift1 mm, len1 mm
 uniform float u_matte;
@@ -1230,10 +1231,15 @@ void main() {
   float tot = clamp(max(cov + fib + hA, flap), 0.0, 1.0);
   if (tot < 0.002 && shadow < 0.002 && ringAo < 0.002) discard;
 
-  vec3 C = toLin(texture(u_backdrop, uvT).rgb);
+  // beside a card that pieces stick out of there is nothing under the strip (the picture's alpha says so, and u_bare.a that
+  // such a card is drawn): the film is worked out as over the card's own paper and laid there as a layer of its own, or its thin
+  // fibres would be mixed with black
+  vec4 B = texture(u_backdrop, uvT);
+  float bare = u_bare.a * clamp(1.0 - B.a, 0.0, 1.0), through = 0.0;    // through: how much of what is behind shows
+  vec3 C = toLin(bare > 0.0 ? B.rgb + bare * u_bare.rgb : B.rgb);
   vec3 Cs = C * (1.0 - shadow);
   // the receiver (the backdrop) tints the ring a little: eoTint is exactly 1 on neutral paper
-  if (ringAo > 0.0) Cs = C * clamp(vec3(1.0 - shadow) - u_eoAmb * ringAo * eoTint(texture(u_backdrop, uvT).rgb), 0.0, 1.0);
+  if (ringAo > 0.0) Cs = C * clamp(vec3(1.0 - shadow) - u_eoAmb * ringAo * eoTint(bare > 0.0 ? toSrgb(C) : B.rgb), 0.0, 1.0);
 
   // ---- tape surface normal (tape frame)
   vec3 n = vec3(-grad * 0.85, 1.0);
@@ -1374,6 +1380,7 @@ void main() {
 #if TK == 0
   // ---------------- clear (cellophane) tape: nearly invisible where stuck; edges, sheen, air gaps
   vec3 under = Cs;
+  through = 0.85;
   float stuck = 1.0 - ss(0.0, 0.08, gapAll);
   float wetK = 0.05 * u_porosity * stuck;
   under = satur(under, 1.0 + 0.6 * wetK) * (1.0 - wetK);
@@ -1465,6 +1472,7 @@ void main() {
   trans = 0.0;
 #endif
   trans *= 1.0 - 0.5 * bubble * u_real;
+  through = clamp(trans, 0.0, 0.8);
   col *= mix(vec3(1.0), clamp(Cs / max(Wp, vec3(1e-3)), 0.0, 1.1), clamp(trans, 0.0, 0.8));
   col *= (1.0 + 0.035 * bubble * u_real) * (1.0 - 0.09 * crSh - 0.05 * bubSh);
   col += max(vec3(0.0), 1.0 - col) * (0.13 * crHi + 0.04 * bubHi) * diffuseL(vec3(0.0, 0.0, 1.0));
@@ -1496,6 +1504,7 @@ void main() {
   vec3 Wp = vec3(0.86) * diffuseL(vec3(0.0, 0.0, 1.0));
   float trans = mix(0.47, 0.24, ink) * (1.0 - 0.3 * ss(0.1, 1.0, gapAll)) * (1.0 - 0.5 * ss(0.8, 6.0, gapAll)) * (1.0 - 0.07 * fibA) + 0.3 * fib * (1.0 - cov);
   trans *= 1.0 - 0.35 * bubble * u_real;
+  through = clamp(trans, 0.0, 0.85);
   col = lit * mix(vec3(1.0), clamp(Cs / max(Wp, vec3(1e-3)), 0.0, 1.1), clamp(trans, 0.0, 0.85));
   col *= (1.0 + 0.025 * bubble * u_real) * (1.0 - 0.08 * crSh - 0.05 * bubSh);
   col += max(vec3(0.0), 1.0 - col) * (0.11 * crHi + 0.04 * bubHi) * diffuseL(vec3(0.0, 0.0, 1.0));
@@ -1642,6 +1651,10 @@ void main() {
   vec3 outc = mix(Cs, col, tot);
   outc = mix(C, outc, clamp(u_opacity, 0.0, 1.0));
   o = vec4(toSrgb(outc), 1.0);
+  if (bare > 0.0) {
+    float a = tot * clamp(u_opacity, 0.0, 1.0) * (1.0 - through);
+    o = mix(o, vec4(toSrgb(col) * a, a), bare);
+  }
   if (u_mirror > 1.5) o = mirrorMap(texture(u_backdrop, gl_FragCoord.xy / u_targetSize), Ng, gMuch, gA, tot * u_opacity);
 #if TAPE_DEBUG == 1
   o = vec4(gap / 3.0, fract(hU), shadow, 1.0);
