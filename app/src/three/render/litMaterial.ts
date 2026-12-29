@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { ENV_SAMPLE } from '../../render/shaders/environment';
 import { edgeOcclusionTintGlsl, EDGE_GLSL_CONSTANTS } from '../../render/edgeOcclusion';
-import { MAX_LEAVES, MAX_SAMPLES, type LightUniforms } from './lighting';
+import { IN_LIGHT_BLOCK, LIGHT_BLOCK, MAX_LEAVES, MAX_SAMPLES, type LightUniforms } from './lighting';
 
 const TINT = `${EDGE_GLSL_CONSTANTS.filter(([n]) => n.startsWith('EO_TINT')).map(([n, v]) => `const float ${n} = ${v.toFixed(4)};`).join('\n')}\n${edgeOcclusionTintGlsl()}`;
 
@@ -17,34 +17,12 @@ varying vec3 gdW;
 /** Where this is on its page: x, y, number of the page + 1 (0: on none), height. One flat stack: in the world, page 1. */
 varying vec4 gdOn;
 uniform int gdLeaves;
-uniform mat3 gdLeafM[${MAX_LEAVES}];
-uniform int gdN;
-uniform int gdLamps;
-uniform vec4 gdPos[${MAX_SAMPLES}];
-uniform vec3 gdCol[${MAX_SAMPLES}];
-uniform vec4 gdFall[${MAX_SAMPLES}];
-uniform mat4 gdMat[${MAX_SAMPLES}];
-uniform vec4 gdTile[${MAX_SAMPLES}];
+${LIGHT_BLOCK}
 #define GD_LIT
 uniform highp sampler2DShadow gdShadow;
 uniform highp sampler2D gdGlow;
-uniform mat4 gdGlowMat[${MAX_LEAVES}];
-uniform int gdGlowOn;
-uniform float gdGlowTexel;
-uniform float gdBias;
-uniform float gdTexel;
-uniform vec3 gdBounce;
-uniform vec4 gdOcc;
-uniform float gdLampSpec;
-uniform float gdEnvOn;
 uniform highp sampler2D gdRing;
-uniform vec4 gdRingBox[${MAX_LEAVES}];
-uniform int gdRingOn;
 uniform highp sampler2D gdEnvTex;
-uniform vec3 gdEnvFloor;
-uniform mat3 gdEnvM;
-uniform vec4 gdRoom;
-uniform vec4 gdKey;
 #ifdef P_THIN
 uniform float pThickMm;
 #endif
@@ -224,7 +202,6 @@ export function litBy<M extends THREE.MeshPhysicalMaterial>(m: M, u: LightUnifor
   const innerKey = m.customProgramCacheKey.bind(m);
   m.onBeforeCompile = (shader, renderer) => {
     inner(shader, renderer);
-    Object.assign(shader.uniforms, u);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 gdW; varying vec4 gdOn; attribute vec4 aLeaf; uniform int gdLeaves;').replace('#include <project_vertex>', '#include <project_vertex>\ngdW = (modelMatrix * vec4(transformed, 1.0)).xyz;\ngdOn = gdLeaves > 0 ? aLeaf : vec4(gdW.xy, 1.0, gdW.z);');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <lights_pars_begin>', `#include <lights_pars_begin>\n${PARS}`)
@@ -232,6 +209,10 @@ export function litBy<M extends THREE.MeshPhysicalMaterial>(m: M, u: LightUnifor
       // straight down the picture is parallel, but the eye is a camera above the card: highlights follow it
       .replace('#include <lights_fragment_maps>', '')
       .replace(LOOP, LOOP.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('( isOrthographic ) ? vec3( 0, 0, 1 ) :', '')));
+    // (what is in the block is not a uniform too: three would send it for every mesh all the same. A shader written anew, without
+    // the block, reads the few it declares as uniforms)
+    const block = shader.fragmentShader.includes(LIGHT_BLOCK);
+    for (const [name, value] of Object.entries(u)) if (!(block && IN_LIGHT_BLOCK.has(name))) shader.uniforms[name] = value;
   };
   m.customProgramCacheKey = () => `${innerKey()}|gd-lit`;
   return m;
