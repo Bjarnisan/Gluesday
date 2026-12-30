@@ -160,7 +160,7 @@ function part(ink: InkResult, keep: (i: number) => boolean): InkResult | null {
       } else if (ink.multiply) rgba.set([255, 255, 255, 0], o);
     }
   const x = ink.x + x0, y = ink.y + y0;
-  return { rgba, map, multiply: ink.multiply, x, y, width: pw, height: ph, box: [x, y, x + pw, y + ph] };
+  return { rgba, map, multiply: ink.multiply, dry: ink.dry, x, y, width: pw, height: ph, box: [x, y, x + pw, y + ph] };
 }
 
 /**

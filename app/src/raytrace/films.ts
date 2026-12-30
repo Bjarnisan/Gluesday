@@ -97,7 +97,8 @@ const inkFilms = new WeakMap<object, { key: string; film: RtFilm | null }>();
 /**
  * Handwriting and drawing as a film. The app lays ink over paper in sRGB, the tracer in linear light: the coverage is worked out for the
  * mean colour of the sheet (three/render/mixing.ts). Felt-tip filters the paper: what it takes from a sheet of that colour. Crayon, pencil
- * and paint have the relief and the shine of their mark map (three/render/markLook.ts INK).
+ * and paint have the relief and the shine of their mark map (three/render/markLook.ts INK); crayon and pencil (piece.ink.dry) are a film a few
+ * hundredths of a mm high, so of their relief only INK.dryHeight.
  */
 export function inkFilm(q: Ink3D): RtFilm | null {
   const { piece } = q, key = [q.opacity, ...q.under, ...q.toUv.slice(0, 4)].join('|');
@@ -106,7 +107,9 @@ export function inkFilm(q: Ink3D): RtFilm | null {
   const { data } = piece.albedo, { width: W, height: H } = piece, n = W * H, out = new Uint8Array(n * 4);
   const under = q.under.map(toSrgb), { map, multiply: felt } = piece.ink!, skin = felt ? undefined : new Uint8Array(n * 4);
   // slope per texel of the map -> slope per mm of the card (toUv: mm, y up -> uv)
-  const [a, b, c, d] = q.toUv, k = (INK.heightMm * 0.5) / 255, lin = [0, 0, 0], ink = [0, 0, 0];
+  const [a, b, c, d] = q.toUv, k = (INK.heightMm * (piece.ink!.dry ? INK.dryHeight : 1) * 0.5) / 255, lin = [0, 0, 0], ink = [0, 0, 0];
+  // (strokes saved before wax was thinned lie up to five times as high in the map: none of them stands above INK.dryTop)
+  const top = piece.ink!.dry ? INK.dryTop * 255 : 255, high = (i: number): number => Math.min(map[i], top);
   for (let i = 0; i < 4 * n; i += 4) {
     let A = 0;
     if (felt) {
@@ -121,8 +124,8 @@ export function inkFilm(q: Ink3D): RtFilm | null {
     for (let j = 0; j < 3; j++) out[i + j] = Math.round(255 * Math.min(1, toSrgb(lin[j] * (felt ? 1 : INK.gain))));
     out[i + 3] = Math.round(255 * A);
     if (!skin) continue;
-    const x = (i >> 2) % W, u = k * W * (map[x + 1 < W ? i + 4 : i] - map[x > 0 ? i - 4 : i]);
-    const v = k * H * (map[i + 4 * W < 4 * n ? i + 4 * W : i] - map[i >= 4 * W ? i - 4 * W : i]);
+    const x = (i >> 2) % W, u = k * W * (high(x + 1 < W ? i + 4 : i) - high(x > 0 ? i - 4 : i));
+    const v = k * H * (high(i + 4 * W < 4 * n ? i + 4 * W : i) - high(i >= 4 * W ? i - 4 * W : i));
     const gx = u * a + v * b, gy = u * c + v * d, l = Math.hypot(gx, gy, 1);
     skinTexel(skin, i, -gx / l, gy / l, INK.shine * A, (INK.rough[0] + ((INK.rough[1] - INK.rough[0]) * map[i + 1]) / 255) ** 2);
   }
