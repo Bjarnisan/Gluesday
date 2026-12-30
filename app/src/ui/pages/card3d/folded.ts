@@ -16,6 +16,7 @@ import { burntRings, pokedEdge } from '../../../three/scene3d/build';
 import type { Ring } from '../../../geometry/polygon';
 import { foldShape } from '../foldLine';
 import { pageDents } from './dents';
+import { leafBend } from './leafBend';
 import { bentOf, crumpleOf, restAngle, type Book, type Crease } from './book';
 
 export type CardPose = 'closed' | 'open' | 'standing';
@@ -67,7 +68,8 @@ export function bookFrom(of: Record<PageId, Project>, fold: FoldKind, pages: Rec
   const burnt = burntOf(of, fold, W, H), shape = of.front.background.shape, rests = !!cut.rims && !!shape && (!!shape.foot || shape.kind === 'star');
   const poked = PAGE_IDS.flatMap((page) => { const d = pokedEdge(of[page]); return d ? [[page, d] as const] : []; });
   const dents = pageDents(of, fold, W, H);
-  return { ...cut, ...(dents ? { dents } : {}), ...(rests ? { rests } : {}), ...(burnt ? { burnt } : {}), ...(poked.length ? { poked: Object.fromEntries(poked) } : {}), fold, W, H, t, pages, crease, crumple: sheet ? bentOf({ fold, W, H }, smoothed((x, y) => sheet.height(x, -y), 0, -H, W, 0, 2)) : crumpled(of, fold, W, H, read, runMm ? { runMm, crease } : undefined) };
+  const bend = of.front.curledAs ? leafBend(of.front, { fold, W, H, t }, pages.front) : undefined;
+  return { ...cut, ...(bend ? { bend } : {}), ...(dents ? { dents } : {}), ...(rests ? { rests } : {}), ...(burnt ? { burnt } : {}), ...(poked.length ? { poked: Object.fromEntries(poked) } : {}), fold, W, H, t, pages, crease, crumple: sheet ? bentOf({ fold, W, H }, smoothed((x, y) => sheet.height(x, -y), 0, -H, W, 0, 2)) : crumpled(of, fold, W, H, read, runMm ? { runMm, crease } : undefined) };
 }
 
 /** Within this of the fold, mm, a burnt outline traced anew lies on it: the two panels meet there, without a wall between them. */

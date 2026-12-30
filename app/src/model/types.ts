@@ -1251,6 +1251,10 @@ export interface Project {
   softFold?: 1;
   /** A card made since its photos are finished as a camera does it: white up to white, a little more contrast, sharper edges (raytrace/photo/finish.ts). Absent = its photos are as they were. */
   finishedAs?: 1;
+  /** A card made since its photos show a trace of dust, as much as its handling marks say (raytrace/matter/dust.ts, RND-223). Absent = none. */
+  dustedAs?: 1;
+  /** A card made since the leaves of a standing card bend a little, in photos and 3D paper (ui/pages/card3d/leafBend.ts). Absent = they stand straight. */
+  curledAs?: 1;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */

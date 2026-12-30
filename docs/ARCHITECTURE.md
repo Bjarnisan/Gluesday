@@ -728,6 +728,9 @@ follow the bend: each lies as close as on a flat card (`everyKind.test.ts`). Ray
 tip on top. `SceneOptions.flat` leaves the card flat for whoever bends it afterwards: the pop-up (still flat) and the folded card, whose panels
 bend by `panelSheet` (long bends only, growing from the fold; the panel underneath half as much, `card3d/book.ts` `bentOf`).
 
+**Dust in photos** (RND-223, `raytrace/matter/dust.ts`): a photo of a card with `dustedAs` adds a few tiny bodies to the traced scene (paper bits, lint,
+fluff), placed per piece from its id and outline; the amount follows `finish.handling`. The other two views do not draw it.
+
 ### 7.2 The light rig and the room
 
 **Data.** `project.lighting` holds the main light: direction it comes from (`azimuthDeg`, 0 = from the right, 90 =
