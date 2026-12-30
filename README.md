@@ -23,6 +23,7 @@ pixel (0 to 255), the mean, and how many pixels differ by more than 8.
 | Glossy piece dragged over the card's edge (packed-solid) | solid-edge | max 210, mean 6.05 | max 183, mean 1.46 | max 224, mean 7.04 |
 | Thin see-through paper above, laid over (packed) | packed-thin | max 190, mean 3.88 | max 177, mean 0.84 | max 202, mean 4.58 |
 | The 239: packed-solid, a piece in the middle (b) | solid-middle | max 35, mean 0.07 | max 204, mean 8.45 | max 204, mean 8.46 |
+| A cut-out with a bump over it (demo, 25ec8063) | demo-bump | max 119, mean 1.96 | max 119, mean 2.24 | max 88, mean 0.29 |
 
 What the pictures show:
 
@@ -37,8 +38,12 @@ What the pictures show:
   from main by at most 35. It is what makes the 239.
 - **Thin paper above.** The trial normally draws a drag with a see-through sheet above the usual way. Here it was
   made to lay the sheet over (the test option `--see-through`), to show how that would look.
-- **Not shown: a cut-out with a bump over it.** Neither card has a craft thing or a raised piece over a piece
-  that can be moved.
+- **A cut-out with a bump over it (added later, trial at 25ec8063).** Neither card has an opaque piece lying half over a
+  raised one, so the case is made for the picture: on the demo the star is raised 3 mm on foam pads, the tree is put
+  half over it, and the star is dragged out from under it. While the star is dragged, the tree keeps the shape it had
+  over the star where it was picked: its upper half stands raised, with its shadow beside it. It lies flat once the
+  star is let go. Main draws the tree flat during the drag already. The crop is around the tree's top, not around
+  where the star ends up.
 
 The pictures were made by `tests/perf/heldabove.mjs --no-handles` (with `--want hot|glare|thin`, `--far 5` for the
-edge, and `--index` for the same piece on main) on this computer's Edge, at a device scale of 1.5.
+edge, `--bump` for the bump, and `--index` for the same piece on main) on this computer's Edge, at a device scale of 1.5.
