@@ -716,9 +716,10 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     // (a card that stands keeps its pages alike: their white has limits of its own)
     const warmth = (x: number, y: number): number => { const [r, , b] = whiteAt(lamps, [x, y, top], above); return r / Math.max(1e-9, b); };
     t.lean = evening && !sides ? warmLean(id, take!.n, { w, h }, warmth, mainWay(lamps), own.camera.right, own.camera.down) : [0, 0, 0, 0];
-    // (the last step, as a camera does it: photo/finish.ts. Where that sharpens, the camera pass does not: never twice)
-    const how = take && !angle.clean ? finishingOf(folded?.project ?? input.project) : null, soften = 1 - (how?.sharp ?? 0);
-    t.finish = [device.edge * soften, device.halo * soften * (t.fine ? HALO : 1), device.colour, angle.clean ? 0 : device.full];
+    // (the last step, as a camera does it: photo/finish.ts. It comes on top of the camera pass's own fine sharpening, which is of a dot or two:
+    // so the owner saw it and said yes, and without it edges seen small are wider)
+    const how = take && !angle.clean ? finishingOf(folded?.project ?? input.project) : null;
+    t.finish = [device.edge, device.halo * (t.fine ? HALO : 1), device.colour, angle.clean ? 0 : device.full];
     t.soft = small || angle.clean ? 0 : t.fine ? SOFT : (device.soft * (part ? long : Math.max(first.width, first.height))) / 1200;
     t.balance = (missed ?? whiteOf(angle, t.night)).map((x, c) => (x * mixed[c]) / level) as V3;
     t.lamp = ofWhite.map((x) => x / most) as V3;

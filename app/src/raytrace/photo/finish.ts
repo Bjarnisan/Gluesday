@@ -23,7 +23,7 @@ const STRONG: readonly [number, number] = [0.55, 0.78];
 /** Sharpening: two widths in dots of a picture this long, how much of each, and the most it adds or takes. */
 const SEEN = 1100, NARROW = 0.8, WIDE = 1.9, OF_NARROW = 1.1, OF_WIDE = 0.35, UP = 22, DOWN = 26;
 /** How far past the darkest and lightest dot round it a sharpened dot may go: more, and one sees a halo. */
-const PAST = 7;
+const PAST = 3;
 
 const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
