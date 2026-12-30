@@ -19,6 +19,16 @@ describe('yarn and thread of their own kinds (version 2)', () => {
     expect(print(make({ sizeMm: 3, soft: false, seed: 5 }))).toMatchInlineSnapshot(`3973768805`);
   });
 
+  it('new cord is cotton string: of another make, furrier, and marked in the file', () => {
+    const was = make({ sizeMm: 3, soft: false, seed: 5 }), now = make({ sizeMm: 3, soft: false, seed: 5, cotton: true });
+    expect(now.hairs.indices.length).toBeGreaterThan(1.3 * was.hairs.indices.length);
+    expect(createCraftLayer('yarn', 0, 0, { yarn: 'cord' }).cordV).toBe(2);
+    const project = createProject();
+    project.layers.push(createCraftLayer('yarn', 10, 10, { yarn: 'cord' }), { ...createCraftLayer('yarn', 20, 20, { yarn: 'cord' }), cordV: 7 as unknown as 2 });
+    const back = unpackProject(packProject(project, [])).project.layers.slice(-2);
+    expect(back.map((l) => (l.kind === 'craft' ? l.cordV : 'x'))).toEqual([2, undefined]);
+  });
+
   it('new yarn is furrier, and a poor one of another make again', () => {
     const was = make({ sizeMm: 3, soft: true, seed: 5 }), now = make({ sizeMm: 3, soft: true, seed: 5, v: 2 });
     expect(now.hairs.indices.length).toBeGreaterThan(1.4 * was.hairs.indices.length);

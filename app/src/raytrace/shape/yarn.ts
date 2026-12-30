@@ -14,6 +14,8 @@ export interface YarnLook {
   sizeMm: number;
   /** Knitting yarn, else cord: a hard twist with fewer hairs. */
   soft: boolean;
+  /** Cord made as cotton string (CraftLayer.cordV 2): absent, the hard even cord of before. */
+  cotton?: true;
   seed: number;
   /** Sewing thread, in single stitches that come up out of a hole and go down into the next; its colour, linear. */
   thread?: V3;
@@ -33,6 +35,11 @@ export interface YarnLook {
  *  few do; `hairR`: half their thickness (wool is coarser than cotton). */
 const WOOL = { plies: 6, strands: 6, ridge: 0.8, mid: 0.58, ply: 0.43, groove: 0.12, wavers: 0.08, drift: 0.24, swell: 0.2, hairs: 2.5, nap: 90, tall: 0.5, stands: 1.7, hairR: 0.016, hairMm: [0.8, 3.5], off: 0.6 } as const;
 const CORD = { plies: 3, strands: 8, ridge: 0.62, mid: 0.52, ply: 0.53, groove: 0.1, wavers: 0.03, drift: 0.03, swell: 0.03, hairs: 3.5, nap: 22, tall: 0.2, stands: 3, hairR: 0.011, hairMm: [0.6, 3], off: 0.6 } as const;
+/** Cotton string: matt, its plies not quite alike, a short fur that gathers in places, single fibres over the twist, ends come undone (baker's and
+ *  butcher's twine, references 07 and 32; with its plies clean and even it was polished plastic). */
+const COTTON = { plies: 3, strands: 8, ridge: 0.62, mid: 0.52, ply: 0.53, groove: 0.045, wavers: 0.06, drift: 0.06, swell: 0.08, hairs: 5, nap: 52, tall: 0.34, stands: 1.8, hairR: 0.01, hairMm: [0.5, 2.2], off: 0.55 } as const;
+/** At a cut end of cord the plies come apart over so many widths. */
+const CORD_END = 1.4;
 /** Sewing cotton (references 11, 24): two plies lying close, a ridge every width and a half (closer and deeper it was rope), a little sheen and hardly a hair. As the picture of the other views it was a lump of clay. */
 const THREAD = { plies: 2, strands: 3, ridge: 1.4, mid: 0.36, ply: 0.64, groove: 0.1, wavers: 0.03, drift: 0.05, swell: 0.04, hairs: 0.8, nap: 9, tall: 0.09, stands: 3, hairR: 0.006, hairMm: [0.3, 1.1], off: 0.5 } as const;
 /** Thicker than sewing thread it is wool laced through (a small child's): more hairs, and longer ones. */
@@ -86,6 +93,38 @@ export function yarnFibres(bright: number, mottled = false): { tex: RtTexture; m
   const made = { tex: { width: W, height: H, data }, mean };
   fibrePictures.set(key, made);
   return made;
+}
+
+const cordPictures = new Map<number, { tex: RtTexture; mean: number; dim: number }>();
+let cotton: Float32Array | null = null;
+/** What a ply of cotton cord is made of: the fibres along it, short ones lying crosswise over them, patches a few mm long that are a little greyer, and
+ *  specks. Cotton is never as white as paper: a pale cord gives back a little less (`dim`), and no fibre more than falls on it. */
+export function cordFibres(bright: number): { tex: RtTexture; mean: number; dim: number } {
+  const W = FIBRES_W, H = FIBRES_H, v = (cotton ??= cottonFibres());
+  const dim = 1 - 0.3 * Math.max(0, bright - 0.6), key = Math.floor(20 * Math.min(2.5, MOST_BACK / Math.max(0.01, bright * dim))), had = cordPictures.get(key);
+  if (had) return had;
+  let mean = v.reduce((a, q) => a + q, 0) / v.length;
+  // (the palest are held down to what falls on them; twice, as that lowers the mean)
+  for (let k = 0; k < 2; k++) { const most = (key / 20) * mean; mean = v.reduce((a, q) => a + Math.min(q, most), 0) / v.length; }
+  const most = (key / 20) * mean, data = new Uint8Array(4 * W * H);
+  v.forEach((o, i) => { const q = Math.min(1, o, most), s = Math.round(255 * (q <= 0.0031308 ? 12.92 * q : 1.055 * q ** (1 / 2.4) - 0.055)); data.set([s, s, s, 255], 4 * i); });
+  const made = { tex: { width: W, height: H, data }, mean, dim };
+  cordPictures.set(key, made);
+  return made;
+}
+
+function cottonFibres(): Float32Array {
+  const W = FIBRES_W, H = FIBRES_H, v = strewnFibres().map((q) => 0.6 + 1.5 * (q - 0.62)), rnd = mulberry32(29);
+  const lay = (x: number, y: number, w: number, to: number): void => { if (x >= 0 && x < W && y >= 0 && y < H) v[y * W + x] += w * (to - v[y * W + x]); };
+  // (round a ply 128 px are about a millimetre, along it 53)
+  for (let n = 0; n < 560; n++) {
+    const long = 8 + 30 * rnd(), lean = (rnd() < 0.5 ? -1 : 1) * (0.8 + 2.4 * rnd()), light = rnd() < 0.55 ? 0.95 : 0.4, x = rnd() * W, y = Math.floor(rnd() * H);
+    for (let k = 0; k < long; k++) { const at = x + lean * k + 3 * Math.sin(k / 7 + n); for (let i = 0; i < 3; i++) lay(Math.floor(at) + i, y + k, i === 1 ? 0.75 : 0.35, light); }
+  }
+  const patches = waver(rnd, H, 110), side = waver(rnd, H, 37);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) v[y * W + x] *= 1 + 0.1 * patches(y) + 0.06 * side((y + 5 * x) % H);
+  for (let n = 0; n < 90; n++) { const x = Math.floor(rnd() * W), y = Math.floor(rnd() * H), to = 0.12 + 0.2 * rnd(); for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) lay(x + i, y + j, 0.8, to); }
+  return v;
 }
 
 function strewnFibres(): Float32Array {
@@ -172,13 +211,15 @@ function hairs(p: number[], n: number[], index: number[], line: readonly V3[], r
 
 /** Its plies as one body, and its hairs as another. The same every time for a seed. */
 export function yarnMeshes(lines: readonly YarnLine[], look: YarnLook, to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number, material: number): { body: RtMesh; hairs: RtMesh } {
-  const sewn = !!look.thread, poor = look.poor ?? 0, base = sewn ? (look.sizeMm > 1.3 ? LACING : THREAD) : look.soft ? (look.v ? WOOL2 : WOOL) : CORD, Y = { ...base, drift: base.drift * (1 + 1.2 * poor), swell: base.swell * (1 + 1.2 * poor), wavers: base.wavers * (1 + poor), hairs: base.hairs * (1 + 0.8 * poor), nap: base.nap * (1 + 0.4 * poor) }, floor = sewn ? (): number => -1e9 : ground, R = (look.sizeMm / 2) * (look.soft ? 1.12 : 1), rnd = mulberry32(look.seed);
+  const sewn = !!look.thread, poor = look.poor ?? 0, base = sewn ? (look.sizeMm > 1.3 ? LACING : THREAD) : look.soft ? (look.v ? WOOL2 : WOOL) : look.cotton ? COTTON : CORD, Y = { ...base, drift: base.drift * (1 + 1.2 * poor), swell: base.swell * (1 + 1.2 * poor), wavers: base.wavers * (1 + poor), hairs: base.hairs * (1 + 0.8 * poor), nap: base.nap * (1 + 0.4 * poor) }, floor = sewn ? (): number => -1e9 : ground, R = (look.sizeMm / 2) * (look.soft ? 1.12 : 1), rnd = mulberry32(look.seed), cord = !sewn && !look.soft && !!look.cotton;
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], index: number[] = [], hp: number[] = [], hn: number[] = [], hi: number[] = [];
   const halo = isHalo(look);
   const M = Y.strands * (sewn ? 3 : PER_STRAND), turns = (2 * Math.PI) / (Y.plies * Y.ridge * look.sizeMm);
   for (const l of lines) {
     if (l.pts.length < 2) continue;
-    const ax = axisOf(l, R, Y.wavers, to, ground, rnd, sewn), n = ax.at.length, long = ax.s[n - 1], pull = waver(rnd, long, 9), start = rnd() * 2 * Math.PI, loose = LOOSE_END * look.sizeMm;
+    const ax = axisOf(l, R, Y.wavers, to, ground, rnd, sewn), n = ax.at.length, long = ax.s[n - 1], pull = waver(rnd, long, 9), start = rnd() * 2 * Math.PI, loose = (cord ? CORD_END : LOOSE_END) * look.sizeMm, gather = cord ? waver(rnd, long, 1.7) : null;
+    // (a cord's fur is thick here and thin there)
+    const furred = (s: number): boolean => !gather || rnd() < 1.6 * (0.55 + 0.55 * gather(s)) ** 2;
     // (how far it has turned at each ring)
     const wound = [start];
     for (let i = 1; i < n; i++) wound.push(wound[i - 1] + turns * (1 + Y.drift * pull(ax.s[i])) * (ax.s[i] - ax.s[i - 1]));
@@ -187,13 +228,13 @@ export function yarnMeshes(lines: readonly YarnLine[], look: YarnLook, to: (x: n
     const coming = (s: number): number => (sewn && !l.fray ? 0 : Math.max(0, 1 - (sewn ? long - s : Math.min(s, long - s)) / (sewn && look.sizeMm > 1.3 ? (2 + 2 * poor) * loose : loose)) ** 2);
     for (let q = 0; q < Y.plies; q++) {
       // (each ply gives way in its own direction where the yarn was cut)
-      const lean = 0.5 + rnd();
-      mids.push(ax.at.map((c, i) => { const f = (q * 2 * Math.PI) / Y.plies + wound[i], off = Y.mid * ax.r[i] * (1 + 0.9 * lean * coming(ax.s[i])); // (a ply that has worked loose of a poor thread bows out on its own)
+      const lean = 0.5 + rnd(), own = cord ? waver(rnd, long, 4) : null;
+      mids.push(ax.at.map((c, i) => { const f = (q * 2 * Math.PI) / Y.plies + wound[i], off = Y.mid * ax.r[i] * (1 + (cord ? 0.7 : 0.9) * lean * coming(ax.s[i])) * (own ? 1 + 0.1 * own(ax.s[i]) : 1); // (a ply that has worked loose of a poor thread bows out on its own)
         const astray = q === 0 ? 1 + 1.6 * poor * Math.max(0, Math.sin(ax.s[i] / 1.9 + start)) ** 6 : 1;
         return add(add(c, ax.side[i], astray * off * Math.cos(f)), ax.up[i], astray * off * Math.sin(f)); }));
     }
     for (let q = 0; q < Y.plies; q++) {
-      const mid = mids[q], own = Array.from({ length: Y.strands }, () => ({ big: 1 + 0.5 * (rnd() - 0.5), at: 0.35 * (rnd() - 0.5), w: waver(rnd, long, 3.5) })), first = pos.length / 3;
+      const fat = cord ? 1 + 0.3 * (rnd() - 0.5) : 1, mid = mids[q], own = Array.from({ length: Y.strands }, () => ({ big: 1 + 0.5 * (rnd() - 0.5), at: 0.35 * (rnd() - 0.5), w: waver(rnd, long, 3.5) })), first = pos.length / 3;
       // the height of the strands at a place round the ply, 0 in the groove between two of them
       const bulge = (a: number, s: number): number => {
         const f = ((a / (2 * Math.PI)) * Y.strands + 1000 * Y.strands), i = Math.floor(f), o = own[i % Y.strands], t = f - i;
@@ -206,7 +247,7 @@ export function yarnMeshes(lines: readonly YarnLine[], look: YarnLook, to: (x: n
         // (sewn: drawn thin where the hole takes it in, so the hole shows round it)
         // (pulled thin and tight where the hole takes it, and slack and full between the holes)
         const into = sewn && !l.fray ? Math.max(0, 1 - Math.min(s, long - s) / (1.6 * DOWN_MM)) : 0, full = sewn && look.sizeMm > 1.3 && !l.fray ? 1 + 0.14 * Math.sin((Math.PI * s) / long) : 1;
-        const b = Y.ply * ax.r[i] * big(q, s) * (1 - 0.25 * end) * (1 - 0.2 * into) * full * (i === 0 || i === n - 1 ? 0.8 : 1);
+        const b = Y.ply * ax.r[i] * fat * big(q, s) * (1 - (cord ? 0.4 : 0.25) * end) * (1 - 0.2 * into) * full * (i === 0 || i === n - 1 ? (cord ? 0.6 : 0.8) : 1);
         // (the strands turn against the plies: on the outside they run along the yarn)
         if (i) turned += ((dot(ax.long[i], e2) / Math.max(0.3, dot(ax.long[i], t)) / (Y.ply * ax.r[i])) * Math.hypot(...add(mid[i], mid[i - 1], -1)));
         turns.push(turned);
@@ -230,7 +271,7 @@ export function yarnMeshes(lines: readonly YarnLine[], look: YarnLook, to: (x: n
       }
       // the nap: short fibres that lie along the strands and come off at one end
       for (let owed = Math.min(MOST_NAP, long * Y.nap * l.thin) / Y.plies; owed > 1 && n > 12; owed--) {
-        const parts = (halo ? 4 : 3) + Math.floor(rnd() * 3), i = Math.floor(rnd() * (n - parts)), k = rnd() * M, drift = (rnd() - 0.5) * 3.2, tall = (halo ? 0.04 : 0.015) + Y.tall * rnd() ** Y.stands, line: V3[] = [];
+        const parts = (halo ? 4 : 3) + Math.floor(rnd() * 3), i = Math.floor(rnd() * (n - parts)), k = rnd() * M, drift = (rnd() - 0.5) * (cord && rnd() < 0.12 ? 22 : 3.2), tall = (halo ? 0.04 : 0.015) + Y.tall * rnd() ** Y.stands, line: V3[] = [];
         for (let j = 0; j <= parts; j++) {
           const v = first + (i + j) * M + ((Math.round(k + ((turns[i + j] - turns[i]) * M) / (2 * Math.PI) + drift * j + (halo ? 2.4 * (rnd() - 0.5) : 0)) % M) + M) % M, p: V3 = [pos[3 * v], pos[3 * v + 1], pos[3 * v + 2]];
           const [x, y, z] = add(p, [nor[3 * v], nor[3 * v + 1], nor[3 * v + 2]], Y.hairR + tall * (halo ? Math.max(0, Math.sin(2.8 * (j / parts)) + 0.5 * (rnd() - 0.5) * (j / parts)) : (j / parts) ** 2));
@@ -238,7 +279,7 @@ export function yarnMeshes(lines: readonly YarnLine[], look: YarnLook, to: (x: n
         }
         // (none where it lies against the next ply)
         const c = ax.at[i], d = add(line[0], c, -1);
-        if (Math.hypot(...add(d, ax.long[i], -dot(d, ax.long[i]))) > 0.72 * ax.r[i]) hairs(hp, hn, hi, line, Y.hairR * (0.7 + 0.7 * rnd()));
+        if (Math.hypot(...add(d, ax.long[i], -dot(d, ax.long[i]))) > 0.72 * ax.r[i] && furred(ax.s[i])) hairs(hp, hn, hi, line, Y.hairR * (0.7 + 0.7 * rnd()));
       }
     }
     // where it was cut the plies are closed, and what lies between them
@@ -252,6 +293,7 @@ export function yarnMeshes(lines: readonly YarnLine[], look: YarnLook, to: (x: n
         ring.forEach((a, k) => { const b = ring[(k + 1) % ring.length]; if (back > 0) index.push(c, a, b); else index.push(c, b, a); });
       };
       for (let q = 0; q < Y.plies; q++) close(add(mids[q][i], face, 0.12 * ax.r[i]), Array.from({ length: M }, (_, k) => caps + (q * n + i) * M + k));
+      if (cord) continue; // (its plies are undone there: nothing closes between them)
       const core = pos.length / 3;
       for (let k = 0; k < 12; k++) { const a = (k * Math.PI) / 6, [x, y, z] = add(add(add(ax.at[i], ax.side[i], 0.62 * ax.r[i] * Math.cos(a)), ax.up[i], 0.62 * ax.r[i] * Math.sin(a)), face, -0.25 * ax.r[i]); pos.push(x, y, Math.max(z, floor(x, y) + 0.005)); nor.push(...face); uv.push(k / 11, 0.3); }
       close(add(ax.at[i], face, -0.25 * ax.r[i]), Array.from({ length: 12 }, (_, k) => core + k));
@@ -269,16 +311,20 @@ export function yarnMeshes(lines: readonly YarnLine[], look: YarnLook, to: (x: n
         at = onCard(add(at, w, step));
         line.push(at);
       }
-      hairs(hp, hn, hi, line, (sewn || halo ? Y.hairR : HAIR_R) * (0.7 + 0.6 * rnd()));
+      hairs(hp, hn, hi, line, (sewn || halo || cord ? Y.hairR : HAIR_R) * (0.7 + 0.6 * rnd()));
     };
     const mix = ([a, b]: readonly [number, number] | readonly number[], t: number): number => a + (b - a) * t;
     for (let owed = long * Y.hairs * l.thin; owed > 1; owed--) {
-      const i = Math.min(n - 1, Math.floor(rnd() * n)), a = rnd() * 2 * Math.PI, up = unit(add(mul(ax.side[i], Math.cos(a)), ax.up[i], Math.sin(a))), back = rnd() < 0.5 ? -1 : 1;
+      const i = Math.min(n - 1, Math.floor(rnd() * n));
+      if (!furred(ax.s[i])) continue;
+      const a = rnd() * 2 * Math.PI, up = unit(add(mul(ax.side[i], Math.cos(a)), ax.up[i], Math.sin(a))), back = rnd() < 0.5 ? -1 : 1;
       strew(i, unit(add(add(mul(ax.long[i], back), up, 0.5 * rnd()), cross(ax.long[i], up), rnd() - 0.5)), add(ax.at[i], up, ax.r[i] * (0.86 + 0.1 * rnd())), up, mix(Y.hairMm, rnd() ** 2.2), Y.off * (0.3 + 1.4 * rnd()));
     }
-    for (const [i, back] of [[0, -1], [n - 1, 1]] as const) if (!sewn || (l.fray && i)) for (const mid of mids) for (let k = 0; k < (look.soft ? 26 : 14); k++) {
+    for (const [i, back] of [[0, -1], [n - 1, 1]] as const) if (!sewn || (l.fray && i)) for (const mid of mids) for (let k = 0; k < (cord ? 46 : look.soft ? 26 : 14); k++) {
       const a = rnd() * 2 * Math.PI, up = unit(add(mul(ax.side[i], Math.cos(a)), ax.up[i], Math.sin(a)));
-      strew(i, unit(add(mul(ax.long[i], back), up, 0.6 * rnd())), add(mid[i], up, 0.8 * Y.ply * ax.r[i] * Math.sqrt(rnd())), up, look.sizeMm * (0.4 + 0.9 * rnd()), 0.3 * rnd());
+      // (a cord's brush comes out from a little way inside it)
+      const j = cord ? i - back * Math.floor(rnd() * 4) : i;
+      strew(j, unit(add(mul(ax.long[i], back), up, (cord ? 0.55 : 0.6) * rnd())), add(mid[j], up, 0.8 * Y.ply * ax.r[i] * Math.sqrt(rnd())), up, look.sizeMm * (cord ? 0.5 + 0.9 * rnd() : 0.4 + 0.9 * rnd()), 0.3 * rnd());
     }
   }
   const mesh = (p: number[], q: number[], i: number[], m: number, t?: number[]): RtMesh => ({ positions: Float32Array.from(p), normals: Float32Array.from(q), uvs: t ? Float32Array.from(t) : new Float32Array((p.length / 3) * 2), indices: Uint32Array.from(i), material: m });
