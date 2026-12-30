@@ -35,9 +35,10 @@ const FLOW: Record<string, string> = {
   y: '~0,-10 0.6,-6 1.6,-2 3.6,-0.4 6,-1.6 7.4,-5 8,-10 8,-10 7.6,-3 6.4,2 4.2,4.6 1.6,4.8',
   O: '~5.4,-14.9 1.6,-13 0,-7.6 1.4,-2 4.8,0 8.4,-1.8 10,-7.2 8.8,-12.8 5.6,-15.1 3.6,-14.2',
 };
-/** A writer who joins: from these (their first stroke ends at the line) into those (theirs begins at the left). */
+/** A writer who joins: from these (their first stroke ends at the line) into those (theirs begins at the left). Not into h, i,
+ * j, k, l or t: a stroke up into a lone or tall stem draws a u ("hello" read "heuo"). */
 const OUT = 'acdehiklmnutzx';
-const IN = 'ehijklmnprtuvwy';
+const IN = 'emnpruvwy';
 
 /** Values at Daycare, Kindergarten, Weekend crafter, Master, God-like. */
 const HAND = {
