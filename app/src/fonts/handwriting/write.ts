@@ -6,6 +6,7 @@
 import type { MarkStroke, MarkTool } from '../../build/marks/types';
 import { hashSeed, mulberry32 } from '../../util/random';
 import { expand, glyphFor } from './alphabet';
+import { layoutFlow } from './flow';
 
 export interface WriteOptions {
   text: string;
@@ -29,6 +30,8 @@ export interface WriteOptions {
   lineSpacing: number;
   /** 0..1, the layer's Wonkiness. */
   wonkiness: number;
+  /** The hand that writes now (flow.ts). Absent = as writing was laid out before it. */
+  flow?: 1;
   /** Colour of the n-th written letter. */
   colorOf: (letter: number) => string;
 }
@@ -177,7 +180,7 @@ function letter(ch: string, o: WriteOptions, index: number, capMm: number, m: nu
 type Placed = { l: Letter; x: number; n: number; first: boolean };
 
 /** Size of the letter at share `t` (0..1) through the text: `end` = the last one, shrinking from `from` on. */
-interface Squeeze {
+export interface Squeeze {
   all: number;
   from: number;
   end: number;
@@ -314,16 +317,17 @@ function layout(o: WriteOptions, q: Squeeze): Written {
 export function writeText(o: WriteOptions): Written {
   const max = o.maxHeightMm ?? Infinity;
   const tall = (w: Written) => w.box[3] - w.box[1] > max;
+  const lay = o.flow ? layoutFlow : layout;
   let q: Squeeze = { all: 1, from: 1, end: 1 };
-  let w = layout(o, q);
+  let w = lay(o, q);
   if (o.skill < 0.7)
     for (let i = 1; i <= 8 && tall(w); i++) {
       q = { all: 1, from: Math.max(0.1, 0.8 - 0.09 * i), end: Math.max(0.3, 1 - 0.09 * i) };
-      w = layout(o, q);
+      w = lay(o, q);
     }
   for (let i = 0; i < 30 && tall(w); i++) {
     q = { ...q, all: q.all * 0.9 };
-    w = layout(o, q);
+    w = lay(o, q);
   }
   return w;
 }

@@ -40,7 +40,7 @@ export function handStroke(st: MarkStroke, index: number): Sample[] {
   const P = st.points;
   if (!P.length) return [];
   // Catmull-Rom through the points (a doubled point makes a corner)
-  const raw: { x: number; y: number; p: number | undefined }[] = [];
+  const raw: { x: number; y: number; p: number | undefined; w?: number }[] = [];
   const at = (i: number) => P[Math.max(0, Math.min(P.length - 1, i))];
   for (let i = 0; i < P.length - 1; i++) {
     const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
@@ -55,11 +55,11 @@ export function handStroke(st: MarkStroke, index: number): Sample[] {
         ? (2 * t3 - 3 * t2 + 1) * p1[d] + (t3 - 2 * t2 + t) * slow[0] * 0.5 * (p2[d] - p0[d]) + (3 * t2 - 2 * t3) * p2[d] + (t3 - t2) * slow[1] * 0.5 * (p3[d] - p1[d])
         : 0.5 * (2 * p1[d] + (p2[d] - p0[d]) * t + (2 * p0[d] - 5 * p1[d] + 4 * p2[d] - p3[d]) * t2 + (3 * p1[d] - p0[d] - 3 * p2[d] + p3[d]) * t3);
       const pr = p1[2] === undefined || p2[2] === undefined ? undefined : p1[2] + (p2[2] - p1[2]) * t;
-      raw.push({ x: c(0), y: c(1), p: pr });
+      raw.push({ x: c(0), y: c(1), p: pr, ...(st.flow ? { w: (p1[3] ?? 1) + ((p2[3] ?? 1) - (p1[3] ?? 1)) * t } : {}) });
     }
   }
   const last = P[P.length - 1];
-  raw.push({ x: last[0], y: last[1], p: last[2] });
+  raw.push({ x: last[0], y: last[1], p: last[2], ...(st.flow ? { w: last[3] ?? 1 } : {}) });
   if (raw.length < 2) raw.push({ x: last[0] + 0.05, y: last[1] + 0.02, p: last[2] });
 
   const arc: number[] = [0];
@@ -91,7 +91,7 @@ export function handStroke(st: MarkStroke, index: number): Sample[] {
       const up = Math.min(1, 0.4 + (L - arc[i]) / 4.5);
       p = (0.68 + 0.18 * Math.min(1, turn) + 0.16 * np(arc[i] / 9) * (0.5 + shaky)) * down * up;
     }
-    out.push({ x: raw[i].x + dx, y: raw[i].y + dy, p: Math.max(0.05, Math.min(1, p)), s: arc[i], tx: 1, ty: 0 });
+    out.push({ x: raw[i].x + dx, y: raw[i].y + dy, p: Math.max(0.05, Math.min(1, p)), s: arc[i], tx: 1, ty: 0, ...(st.flow ? { wide: raw[i].w ?? 1 } : {}) });
   }
   for (let i = 0; i < out.length; i++) {
     const a = out[Math.max(0, i - 3)], b = out[Math.min(out.length - 1, i + 3)];

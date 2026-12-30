@@ -17,6 +17,8 @@ export interface MarkStroke {
   nib?: number;
   /** Somebody drew it, point by point (written letters are laid out instead): it does not shoot past its sharp turns (hand.ts OVERSHOOT). */
   drawn?: boolean;
+  /** Written by the hand of flow.ts: points are [x, y, pressure, width times the tip], and the weight of the pen follows the pressure. */
+  flow?: boolean;
   /** A flawless line: no ragged edge. */
   clean?: boolean;
   /**
