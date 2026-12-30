@@ -384,8 +384,12 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
   `place.ts`, `ui.tsx`). Each is a relief sprite (colour, normals, top and underside height) built on the CPU
   (`sprites.ts`, `build.ts`); `craftPass.ts` draws its shadow through the relief, the thing under the card's rig and its
   height.
+- **Pom-pom** (RND-226). One generator, `craftbox/pompom.ts` (fibres and film strips from the piece's seed), three users: the painted relief
+  (`pomSprite.ts`), the ball in 3D paper (`three/scene3d/pom.ts`, look in `three/render/pomLook.ts`) and in photos (`raytrace/shape/pom.ts`).
+  The scene builder makes the finer mesh itself when it builds for a photo, so the ball turns with a folded card. What is glued on later
+  presses its strips down (`pressPoms`).
 - **Keep.** A sprite is keyed by what the thing is (`craftSpec`), never by where it lies, so a move builds nothing.
-- **Guard.** `craftbox/__tests__/craftbox.test.ts`.
+- **Guard.** `craftbox/__tests__/craftbox.test.ts`, `craftbox/__tests__/pompom.test.ts`.
 
 ### Needle and thread
 

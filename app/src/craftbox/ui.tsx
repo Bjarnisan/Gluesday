@@ -27,9 +27,10 @@ export const CRAFT_HINTS: Record<CraftKind, string> = {
   pins: 'Drag to prick a line, click for one hole, or click a piece to prick round it. The picture shines when the candle is lit.',
   gold: 'Click where the card broke, or drag along its longest crack: it is put together again with gold. Your skill says how neat the gold is.',
   post: '',
+  pompom: 'Click where the pom-pom goes.',
 };
 
-const SIZE_LABEL: Record<CraftKind, string> = { cotton: 'Width of the tuft', button: 'Button size', eyes: 'Size of each eye', yarn: 'Thickness', pin: 'Size of the head', thread: 'Thread thickness', pins: 'Size of the needle', gold: 'Width of the gold', post: '' };
+const SIZE_LABEL: Record<CraftKind, string> = { cotton: 'Width of the tuft', button: 'Button size', eyes: 'Size of each eye', yarn: 'Thickness', pin: 'Size of the head', thread: 'Thread thickness', pins: 'Size of the needle', gold: 'Width of the gold', post: '', pompom: 'Size of the ball' };
 
 const SWATCHES: Record<CraftKind, string[]> = {
   cotton: ['#f6f5f2', '#f4c9d2', '#c5dcf0', '#f4e3a1', '#c9e3bd'],
@@ -41,6 +42,7 @@ const SWATCHES: Record<CraftKind, string[]> = {
   pins: [],
   gold: ['#d6a948', '#c3c6cb', '#c98a63'],
   post: [],
+  pompom: ['#c4161c', '#1f7a3f', '#d6a62e', '#f1efe9', '#2459a8', '#d8568c', '#222226'],
 };
 
 /** Tinsel comes in the colours of metal film. */
@@ -142,11 +144,32 @@ function YarnKind(props: { value: Yarn; onChange: (v: Yarn) => void }) {
   );
 }
 
+type Pom = NonNullable<CraftLayer['pom']>;
+
+function PomKind(props: { value: Pom; onChange: (v: Pom) => void }) {
+  return (
+    <Setting level="simple">
+      <div className="pp-sub">Kind of pom-pom</div>
+      <ChoiceChips<Pom>
+        ariaLabel="Kind of pom-pom"
+        value={props.value}
+        columns={2}
+        options={[
+          { value: 'tinsel', label: 'With tinsel', hint: 'Soft, with thin shiny strips sticking out all round.' },
+          { value: 'fluffy', label: 'Fluffy', hint: 'Soft all over.' },
+        ]}
+        onChange={props.onChange}
+      />
+    </Setting>
+  );
+}
+
 export function CraftFlyout() {
   const craft = useToolPrefs((s) => s.craftKind);
   const sizes = useToolPrefs((s) => s.craftSizes);
   const colors = useToolPrefs((s) => s.craftColors);
   const yarn = useToolPrefs((s) => s.craftYarn);
+  const pom = useToolPrefs((s) => s.craftPom);
   const stitch = useToolPrefs((s) => s.craftStitch);
   const word = useToolPrefs((s) => s.craftWord);
   const pieces = useToolPrefs((s) => s.goldPieces);
@@ -188,6 +211,7 @@ export function CraftFlyout() {
       {craft === 'gold' && <Pieces value={pieces} onChange={(v) => set({ goldPieces: v })} />}
       <Colour craft={craft} tinsel={craft === 'yarn' && yarn === 'tinsel'} value={colors[craft] ?? d.color} onChange={(c) => set({ craftColors: { ...colors, [craft]: c } })} />
       {craft === 'yarn' && <YarnKind value={yarn} onChange={(v) => set({ craftYarn: v })} />}
+      {craft === 'pompom' && <PomKind value={pom} onChange={(v) => set({ craftPom: v })} />}
       <p className="tb-hint">{CRAFT_HINTS[craft]}</p>
     </LevelScope>
   );
@@ -247,6 +271,7 @@ export function CraftProps(props: { layer: CraftLayer }) {
         if (v === 'cord') Object.assign(l, CORD_MARK); // (a cord chosen now is one of today)
         if (isPipe(v)) Object.assign(l, PIPE_MARK);
       }, 'Yarn')} />}
+      {layer.craft === 'pompom' && <PomKind value={layer.pom ?? 'tinsel'} onChange={(v) => edit((l) => void (l.pom = v), 'Kind of pom-pom')} />}
     </Panel>
   );
 }

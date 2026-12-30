@@ -89,6 +89,7 @@ export type IconName =
   | 'pins'
   | 'gold'
   | 'post'
+  | 'pompom'
   | 'glitter'
   // things that move (mech/)
   | 'flap'
@@ -672,6 +673,14 @@ function build(): Record<IconName, Part[]> {
       { d: poly(rect(3, 6, 18, 12.4), 0.04), c: 'brown' },
       { d: poly([[3, 6], [12, 13], [21, 6]], 0.04), c: 'dark' },
       { d: poly(rect(15.4, 13.2, 3.8, 3.4), 0.03), c: 'red' },
+    ],
+    // a pom-pom: a soft red ball, thin shiny strips standing out all round
+    pompom: [
+      ...[8, 41, 68, 103, 131, 166, 197, 229, 262, 290, 325].map((a, i) => { const q = (a * Math.PI) / 180, r = i % 3 === 1 ? 9.4 : 10.9; return { d: line([[12 + 5 * Math.cos(q), 12 + 5 * Math.sin(q)], [12 + r * Math.cos(q), 12 + r * Math.sin(q)]]), c: 'red' as const, line: 1.1 }; }),
+      { d: circle(12, 12, 7.2, 16), c: 'red' },
+      { d: line([[9.4, 8.2], [7.6, 6]]), c: 'white', line: 0.8, noEdge: true, o: 0.75 },
+      { d: line([[13.4, 8.6], [14.6, 6.4]]), c: 'white', line: 0.8, noEdge: true, o: 0.75 },
+      { d: line([[9, 13.4], [7, 14.4]]), c: 'white', line: 0.8, noEdge: true, o: 0.6 },
     ],
   };
 }

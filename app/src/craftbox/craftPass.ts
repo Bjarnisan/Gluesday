@@ -157,7 +157,7 @@ uniform sampler2D u_alb;
 uniform sampler2D u_nrm;
 uniform vec4 u_turn;          // sprite directions -> canvas directions (two columns)
 uniform float u_wool;         // 1: cotton wool
-uniform float u_metal;        // 1: gold (mirrors in its own colour; only where the sprite is glossy); 2: burnished gold powder (goldMend.ts); 3: tinsel
+uniform float u_metal;        // 1: gold (mirrors in its own colour; only where the sprite is glossy); 2: burnished gold powder (goldMend.ts); 3: tinsel; 4: a pom-pom, its strips only
 uniform float u_opacity;
 uniform int u_nS;
 uniform vec4 u_sPos[2];
@@ -220,7 +220,7 @@ void main() {
   if (u_metal > 2.5) {
     // tinsel (the strips and wires, not the glue beside them): each strip a flat mirror in its dye. It shows what is where it
     // looks: the window above left, a second pale place below right, dim room between; and the lamps, nearly white where they hit
-    if (gloss < 0.62) {
+    if (gloss < 0.62 && (u_metal < 3.5 || gloss > 0.2)) {
       vec3 V = normalize(u_cam - P), R = reflect(-V, Ns);
       float window = smoothstep(0.55, 0.75, -R.x * 0.6 - R.y * 0.75), wall = smoothstep(0.6, 0.8, R.x * 0.8 + R.y * 0.35);
       vec3 mirrored = vec3(0.0);
@@ -392,7 +392,7 @@ export class CraftPass {
       .tex('u_nrm', e.nrm)
       .f('u_turn', turn[0], turn[1], turn[2], turn[3])
       .f('u_wool', layer.craft === 'cotton' ? 1 : 0)
-      .f('u_metal', layer.craft === 'gold' ? (layer.mend ? 2 : 1) : layer.craft === 'yarn' && layer.yarn === 'tinsel' ? 3 : 0)
+      .f('u_metal', layer.craft === 'gold' ? (layer.mend ? 2 : 1) : layer.craft === 'yarn' && layer.yarn === 'tinsel' ? 3 : layer.craft === 'pompom' && layer.pom !== 'fluffy' ? 4 : 0)
       .f('u_opacity', layer.opacity)
       .i('u_nS', Math.min(2, sh.n))
       .f4v('u_sPos', sh.pos.subarray(0, 8))

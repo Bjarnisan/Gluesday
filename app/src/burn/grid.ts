@@ -95,10 +95,10 @@ function footprint(layer: Layer, shapes: Shapes, project: Project, w: number, h:
   // (pin holes are not a thing lying on the card: nothing there to burn, to shield the paper or to take a spill)
   if (layer.kind === 'craft' && layer.craft === 'pins') return out;
   if (layer.kind === 'craft') {
-    // cotton wool goes up at once, wool smoulders, buttons and eyes only melt and blacken
+    // cotton wool goes up at once, wool and pom-poms smoulder, buttons and eyes only melt and blacken
     const sp = built.craft;
     if (!sp) return out;
-    const mat = layer.craft === 'cotton' ? MAT.tissue : layer.craft === 'yarn' ? MAT.construction : MAT.plastic;
+    const mat = layer.craft === 'cotton' ? MAT.tissue : layer.craft === 'yarn' || layer.craft === 'pompom' ? MAT.construction : MAT.plastic;
     const inv = mat3Invert(mat3Mul(lm, mat3Translate(sp.x0, sp.y0)));
     const c = [[0, 0], [sp.w, 0], [0, sp.h], [sp.w, sp.h]].map(([x, y]) => mat3Apply(lm, sp.x0 + x, sp.y0 + y));
     scan(c.map((q) => q[0]), c.map((q) => q[1]), (x, y, i) => {

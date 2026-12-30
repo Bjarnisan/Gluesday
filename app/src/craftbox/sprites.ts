@@ -13,6 +13,7 @@ import { threadSprite } from './thread';
 import { pinSprite } from './pinSprite';
 import { kinked, paintPipe } from './pipe';
 import { paintTinsel } from './tinsel';
+import { pomSprite } from './pomSprite';
 import { seepReach, seepSpots, type Seep } from './seep';
 
 /** The random numbers of one feature (the k-th hair of stretch s): they do not depend on what was drawn before it. */
@@ -866,6 +867,8 @@ export function buildSprite(it: CraftSpec, pxPerMm: number, fine = 1): Sprite {
       return postSprite(it, pxPerMm);
     case 'pins':
       return pinSprite(it.holes ?? [], pxPerMm);
+    case 'pompom':
+      return pomSprite(it, pxPerMm, fine, glueSquish);
     case 'thread':
       return threadSprite(
         { strokes: it.strokes ?? [], stitch: it.stitch ?? 'back', color: it.color, sizeMm: it.sizeMm, skill: it.skill, seed: it.seed, len: it.len ?? STITCH_MM, room: it.room ?? 40, seam: it.seam, show: it.show, ...(it.v === 2 ? { v: 2 as const } : {}), ...(it.holeV === 2 ? { holeV: 2 as const } : {}) },
