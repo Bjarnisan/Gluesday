@@ -1502,8 +1502,9 @@ export class Renderer {
     if (!ha.ahead(f, this.heldBase(input, r), input.layers, picked(), seeThrough, input) || ha.ready()) return;
     if (this.heldMade || this.heldOut) return void (this.heldWaits[this.heldOut ? 'out' : 'again'] = (this.heldWaits[this.heldOut ? 'out' : 'again'] ?? 0) + 1);
     // (a piece that reaches past the part of the frame that is drawn grows it at the first move outwards: what would be made for this frame
-    // is thrown away then. Made at a later picture, for the frame as it is then)
-    const c = !later && this.pieceBoxOf(f, r, ha.runNow()) ? this.heldCard : null, s = this.drawnShown;
+    // is thrown away then. Made at a later picture, for the frame as it is then. Only drawn at view scale (zoom x dpr above 1), where the
+    // making is dear; with the whole card in view it is cheap and pays for itself in the pictures laid over between the growths)
+    const v = this.drawnView, c = !later && v && v.zoom * v.dpr > 1 && this.pieceBoxOf(f, r, ha.runNow()) ? this.heldCard : null, s = this.drawnShown;
     if (c && s && (c[0] < s[0] || c[1] < s[1] || c[2] > s[2] || c[3] > s[3]))
       return void ((this.heldPast = true), (this.heldWaits.past = (this.heldWaits.past ?? 0) + 1));
     const t0 = performance.now(), box = ha.nextStrip(f.w, f.h, () => this.pieceBoxOf(f, r, ha.runNow()), f.h);

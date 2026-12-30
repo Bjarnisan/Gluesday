@@ -65,8 +65,8 @@ describe('without float targets', () => {
 
 describe('the pictures made at once in a drag (heldAllNow)', () => {
   afterEach(() => (delete (globalThis as { __heldAboveOn?: boolean }).__heldAboveOn, heldPicked([])));
-  /** A Renderer with nothing but what heldAllNow uses; the piece (card px) at `card`, the frame drawn over `shown`. */
-  async function drag(card: number[], shown: number[]) {
+  /** A Renderer with nothing but what heldAllNow uses; the piece (card px) at `card`, the frame drawn over `shown`, at `zoom` (dpr 2). */
+  async function drag(card: number[], shown: number[], zoom = 1) {
     (globalThis as { __heldAboveOn?: boolean }).__heldAboveOn = true;
     heldPicked(['l2']);
     const h = new HeldAbove(kit(), () => true), f = { w: 100, h: 300, loose: false, sceneKey: 'k', held: null };
@@ -75,7 +75,7 @@ describe('the pictures made at once in a drag (heldAllNow)', () => {
     const made: number[][] = [];
     const r: Record<string, unknown> = {
       kit: { ...kit(), gl: { ...gl(), isContextLost: () => false }, pendingCount: 0 }, heldAt: { f, r: { scale: 1 } }, heldInput: { layers: ls }, heldAbove: h,
-      heldShown: () => true, heldBase: () => ['b'], drawnShown: shown, heldCard: null, heldWaits: {}, heldAllMs: [], heldMade: false, heldPast: false, heldOut: false,
+      heldShown: () => true, heldBase: () => ['b'], drawnShown: shown, drawnView: { zoom, dpr: 2 }, heldCard: null, heldWaits: {}, heldAllMs: [], heldMade: false, heldPast: false, heldOut: false,
       pieceBoxOf(this: Record<string, unknown>) { this.heldCard = card; return [10, 10, 40, 40]; },
       // (the set is made, then dropped again before it is used: as when the frame grows)
       heldStrip: (_i: unknown, _r: unknown, _f: unknown, _h: unknown, box: number[]) => made.push(box),
@@ -89,6 +89,11 @@ describe('the pictures made at once in a drag (heldAllNow)', () => {
     expect([made.length, r.heldPast, r.heldWaits]).toEqual([0, true, { past: 1 }]);
     now(true);
     expect(made.length).toBe(1);
+  });
+  it('with the whole card in view (zoom x dpr not above 1) the press makes them as before, the piece past what is drawn or not', async () => {
+    const { r, now, made } = await drag([90, 10, 130, 40], [0, 0, 100, 300], 0.4);
+    now();
+    expect([made.length, r.heldPast, r.heldWaits]).toEqual([1, false, {}]);
   });
   it('made at the press: not again before the next picture of the drag is drawn', async () => {
     const { r, now, made } = await drag([10, 10, 40, 40], [0, 0, 100, 300]);
