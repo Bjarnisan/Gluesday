@@ -35,6 +35,7 @@ Standing order (owner, 26 Dec about 23:45, going to bed): "keep picking up backl
 
 | Branch | Part |
 |---|---|
+| `team/next-white-edges` | A sign of the blind tests, since 30 Dec about 20:30: in photos a bright, even line along the edges of white paper and along the fold. Measured on real cards first; before and after to the owner |
 | `cloud/arm-3d-sum` (44b15d1a, ARM computer) | **Merged into round-55, 30 Dec about 20:25.** 3D paper: after a let-go only the part of the light sum that can have changed is summed again. The one-step pixels came from tissue paper looking 14 px through at the rim of the patch: drawn 16 px wider, 0 left. Larger card, inside piece 0.59 to 0.49 s (8 pairs), put back where it was 1.4 to 0.2-0.4 s; packed takes no mask, costs 2.5-5 ms. Files and photos never use a sum kept in part (test) |
 | `cloud/arm-3d-grid` (78304a51, ARM computer) | **Merged into round-55, 30 Dec about 20:25.** The card keeps its place in the grid when a piece at its edge is picked up in 3D paper. On packed the shimmer is only partly gone (dots that change by more than one step 25.8 to 18.5 %): the camera look (vignette, lens, white balance) sees the larger frame as another photo. Next: the look keeps the numbers of the frame at rest while a hand is at work. A drag after an undo was not a fault: the press lay on an edge handle |
 | (open, small) | 3D paper: the same card summed twice differs by one step in 14 to 20 values at fixed spots over glue, films and craft pieces, once by two. Cause unknown, not seen by eye. Found by the ARM computer, 30 Dec |
