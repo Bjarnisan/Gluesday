@@ -25,6 +25,7 @@ import type { Folds } from '../../three/scene3d/photo';
 import { alongFold, asDrawn, behind, bookSize, DENT_MM, dentSlope, ease, heldAt, leafPanel, middleOf, runOut, liftOf, onPage, panelSpan, placedPages, putDown, slopeAt, type Book, type Move, type Map3, type V3 } from '../../ui/pages/card3d/book';
 import { bookFrom, nominalTarget, opened, pageSize, reachOf } from '../../ui/pages/card3d/folded';
 import { pageDents } from '../../ui/pages/card3d/dents';
+import { leafBend } from '../../ui/pages/card3d/leafBend';
 import { foldShape } from '../../ui/pages/foldLine';
 import { hashSeed } from '../../util/random';
 import type { RtMaterial, RtMesh, RtScene, RtTexture } from '../scene';
@@ -239,6 +240,8 @@ export function* foldedCard(project: Project, given: Pages<RenderInput>, light: 
     scenes[page] = yield* new SceneBuilder().buildSteps(inputs[page], { light, photo: LIFE, flat: true, dented: dents?.[page] });
   }
   const book: Book = { ...bookFrom(pagesOf((page) => inputs[page].project), project.opening!.fold, scenes, yield* panelOf(inputs.front.project), (p) => heights.get(p) ?? null, RUN_MM), fine: true }, shape = foldShape(inputs.front.project);
+  // (photos are made anew: every card bends in them, one of before too)
+  book.bend = leafBend(inputs.front.project, book, scenes.front);
   book.mark = foldMark(shape, book.fold, bookSize(book).Hc, book.t, !!project.softFold);
   for (const page of PAGE_IDS) {
     yield;

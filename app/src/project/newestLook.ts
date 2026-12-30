@@ -33,6 +33,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.easedAs': true,
   'Project.printedAs': true,
   'Project.softFold': true,
+  'Project.curledAs': true,
   'Background.overEdge': true,
   'CardCrease.lit': true,
   'CardShape.hole': true,
@@ -152,6 +153,7 @@ const SAY = {
   flattened: (n: number) => s(n, '1 flattened-out piece has sharper creases.', '# flattened-out pieces have sharper creases.'),
   edge: () => 'The shape of the card’s edge shows also without a table.',
   fold: () => 'The fold of the card is softer, with less wear.',
+  curl: () => 'Standing up in 3D paper, the two sides of the card bend a little.',
   crumple: () => 'The creases of the crumpled card catch the light.',
   stamp: () => 'The stamp edge gets larger holes.',
   date: () => 'The date on the tape picture is sized to the picture.',
@@ -319,6 +321,10 @@ function walk(was: Project): { project: Project; look: OlderLook } {
     if (d.softFold !== NEW_CARD_MARKS.softFold) {
       d.softFold = NEW_CARD_MARKS.softFold;
       if (d.opening) note('fold', 'card');
+    }
+    if (d.curledAs !== NEW_CARD_MARKS.curledAs) {
+      d.curledAs = NEW_CARD_MARKS.curledAs;
+      if (d.opening) note('curl', 'card');
     }
     if (d.crease && d.crease.lit !== N.CREASE_LIT) {
       d.crease.lit = N.CREASE_LIT;

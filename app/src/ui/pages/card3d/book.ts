@@ -19,6 +19,7 @@ import type { Ring } from '../../../geometry/polygon';
 import { FINE_MM } from '../../../three/scene3d/pinched';
 import { isGlueMesh, type GlueMesh } from '../../../three/scene3d/glueMesh';
 import type { PageDent } from './dents';
+import type { LeafBend } from './leafBend';
 import { leafMesh, type LeafMesh, type Steps } from './leafMesh';
 
 export interface Pose {
@@ -59,6 +60,8 @@ export interface Book {
   poked?: Partial<Record<PageId, (x: number, y: number) => number>>;
   /** A card that was crumpled (or has dried in waves), or the gentle bend that any card has (bentOf). */
   crumple?: Crumple;
+  /** The slight bend of the leaves while the card stands (leafBend.ts). A crumpled card has a shape of its own. */
+  bend?: LeafBend;
   /** Creases and puckers put on the card (dents.ts). */
   dents?: Partial<Record<PageId, PageDent>>;
   /** For a final picture (raytrace/shape/standing.ts): the round of the fold in small steps, and both panels meet in it at every angle. */
@@ -245,6 +248,9 @@ function swing(b: Book, pose: Pose): Map3 {
   };
 }
 
+/** How much of their bend the leaves have (leafBend.ts): only as far as the card stands, and nothing near shut, where they would meet. */
+const bentBy = (pose: Pose): number => pose.stand * ease(pose.theta / 0.7);
+
 /** Page coordinates (x, y, height above that page's face) -> the posed book frame. */
 function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {
   const open = pose.theta / Math.PI;
@@ -265,6 +271,7 @@ function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {
   const turned = SHEET[fold].turned.includes(page);
   // (a crumpled panel turned over lies on what was its highest ridge)
   const rest = b.crumple && (page === 'front' || page === 'inside-left') ? b.crumple.top * open * (page === 'front' ? -1 : 1) : 0;
+  const amp = bentBy(pose), bend = amp > 0 && (!b.crumple || b.crumple.gentle) ? b.bend : undefined, lean: [number, number] = [0, 0];
   return (ox, oy, over, onx, ony, nz, p, n) => {
     let h = rest ? over + rest * ease(runOut(b, page, ox, oy, b.crumple!.crease) / b.crumple!.runMm) : over;
     if (mark) {
@@ -279,23 +286,32 @@ function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {
     const pnx = turned ? -onx : onx, pny = turned ? -ony : ony;
     const top = fold === 'top';
     const x = top ? -py : px, y = top ? px - W : py;
-    const nx = top ? -pny : pnx, ny = top ? pnx : pny;
+    let nx = top ? -pny : pnx, ny = top ? pnx : pny, nz2 = nz;
+    if (bend) {
+      // (towards the outside: along the face of the front and the back, against that of the two insides)
+      const out = inner ? -amp : amp;
+      h += out * bend(page, x, y, lean);
+      nx -= nz * out * lean[0];
+      ny -= nz * out * lean[1];
+      // (the length of the normal is made 1 again, without a slow Math.hypot at every point of a swing)
+      if (nz) { const k = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz); nx *= k; ny *= k; nz2 *= k; }
+    }
     if (page === 'inside-right') {
       // the resting panel's side of the valley
       const far = Math.max(0, x - b.crease.off - askew * (y + Hc / 2)), fall = Math.exp(-far / DIP_MM) * open, near = soft && Math.exp(-far / SOFT_MM);
       p[0] = Wc + x; p[1] = y; p[2] = t + h + DIP * DIP_MM * (flat - fall) - DIP * open * turn * (1 - late(far)) + soft * (SOFT_MM * (1 - near) - turn * (1 - late(far)));
-      const mx = nx - (DIP * (fall - open * late(far)) + soft * (near - late(far))) * nz, len = Math.sqrt(mx * mx + ny * ny + nz * nz) || 1;
-      n[0] = mx / len; n[1] = ny / len; n[2] = nz / len;
+      const mx = nx - (DIP * (fall - open * late(far)) + soft * (near - late(far))) * nz2, len = Math.sqrt(mx * mx + ny * ny + nz2 * nz2) || 1;
+      n[0] = mx / len; n[1] = ny / len; n[2] = nz2 / len;
     } else if (page === 'back') {
       // (the same sheet seen from below: it rises with the valley too)
       const far = Math.max(0, Wc - x - b.crease.off - askew * (y + Hc / 2)), fall = Math.exp(-far / DIP_MM) * open, near = soft && Math.exp(-far / SOFT_MM);
       p[0] = Wc + (Wc - x); p[1] = y; p[2] = -h + DIP * DIP_MM * (flat - fall) - DIP * open * turn * (1 - late(far)) + soft * (SOFT_MM * (1 - near) - turn * (1 - late(far)));
-      const mx = -nx + (DIP * (fall - open * late(far)) + soft * (near - late(far))) * nz, len = Math.sqrt(mx * mx + ny * ny + nz * nz) || 1;
-      n[0] = mx / len; n[1] = ny / len; n[2] = -nz / len;
+      const mx = -nx + (DIP * (fall - open * late(far)) + soft * (near - late(far))) * nz2, len = Math.sqrt(mx * mx + ny * ny + nz2 * nz2) || 1;
+      n[0] = mx / len; n[1] = ny / len; n[2] = -nz2 / len;
     } else {
       // the swinging panel: inside left lies face up on it, the front face down under it
       const front = page === 'front';
-      tn[0] = front ? -nx : nx; tn[1] = ny; tn[2] = front ? -nz : nz;
+      tn[0] = front ? -nx : nx; tn[1] = ny; tn[2] = front ? -nz2 : nz2;
       move(front ? Wc - x : x, y, front ? -t - h : h, tn[0], tn[1], tn[2], p, n);
     }
   };
@@ -876,10 +892,12 @@ export const LEAVES = 4;
 export function freeEdge(b: Book, pose: Pose, inset = 0): V3[] {
   const { Hc } = bookSize(b);
   const move = swing(b, pose), after = carry(b, pose);
-  const n: V3 = [0, 0, 0], outer = b.rims && outerEdge(b);
+  const n: V3 = [0, 0, 0], outer = b.rims && outerEdge(b), { Wc } = bookSize(b);
+  const amp = bentBy(pose), bend = amp > 0 && (!b.crumple || b.crumple.gentle) ? b.bend : undefined;
   return Array.from({ length: EDGE_POINTS }, (_, i) => {
     const p: V3 = [0, 0, 0], [x, y] = outer ? outer[i] : [0, -Hc + (Hc * i) / (EDGE_POINTS - 1)];
-    move(x + inset, y, -b.t / 2, 0, 0, 1, p, n);
+    // (bent as the card is: its front looks to -z of this frame)
+    move(x + inset, y, -b.t / 2 - (bend ? amp * bend('front', Wc - x - inset, y) : 0), 0, 0, 1, p, n);
     after(p, n);
     world(b, p, n);
     return p;
@@ -926,8 +944,10 @@ export function edgeIn(b: Book, pose: Pose, turn?: Turn, inset = 0): V3[] {
   let low = Math.min(...edge.map((p) => p[2]));
   // the spine and the resting side
   const rest: [number, number][] = b.rims ? b.rims['inside-right'].rings[0].map(([x, y]) => [Wc + fromFold(b, 'inside-right', x, y), alongFold(b, 'inside-right', x, y)]) : [Wc, 2 * Wc].flatMap((x) => [-Hc, 0].map((y): [number, number] => [x, y]));
+  // (both sides bend here too: a spot of a leaf can be what the card rests on)
+  const amp = bentBy(pose), bend = amp > 0 && (!b.crumple || b.crumple.gentle) ? b.bend : undefined;
   for (const [x, y] of rest) {
-    const p: V3 = [x, y, 0];
+    const p: V3 = [x, y, bend ? -amp * bend('inside-right', x - Wc, y) : 0];
     after(p, n);
     world(b, p, n);
     if (settle) leant(settle, p);
@@ -938,7 +958,7 @@ export function edgeIn(b: Book, pose: Pose, turn?: Turn, inset = 0): V3[] {
     const move = swing(b, pose);
     for (const [x, y] of rest) {
       const p: V3 = [0, 0, 0];
-      move(2 * Wc - x, y, 0, 0, 0, 1, p, n);
+      move(2 * Wc - x, y, bend ? -amp * bend('front', x - Wc, y) : 0, 0, 0, 1, p, n);
       after(p, n);
       world(b, p, n);
       if (settle) leant(settle, p);

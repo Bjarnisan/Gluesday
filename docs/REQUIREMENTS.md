@@ -12280,6 +12280,12 @@ Said after the six real cards were copied a third time. More photos and videos t
 - Weak: a faint dotted pale edge still shows close up; the real one is smoother.
 - Test: `raytrace/shape/__tests__/foldMark.test.ts`.
 
+**RND-220 · The two sides of a standing card bend a little** - *Met* (not yet judged) · stated
+
+- Each side bends round the direction of the fold, with a little twist, no two cards alike; more in thin paper and behind a full front, least from the best hands. The fold and the free edge stay where they stood.
+- In photos every card (saved ones too). In 3D paper cards made from now on (`curledAs`); Update card brings it to older ones.
+- Test: `ui/pages/card3d/__tests__/leafBend.test.ts`.
+
 **CUT-221 · A felt pen line has a nearly smooth edge** - *Partly met* · stated
 
 - Drawn and written from now on (mark `e: 2`): fine feathers instead of a saw edge, darker where it begins, ends and turns, a little transparent. Drawings saved before are unchanged.
