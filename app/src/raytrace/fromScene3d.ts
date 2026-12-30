@@ -28,6 +28,7 @@ import { glueMatter, tapeMatter } from './matter/table';
 import { realTape } from './shape/tapeReal';
 import type { Quality } from './quality';
 import { hashSeed } from '../util/random';
+import { dustOn } from './matter/dust';
 import { finish } from '../util/steps';
 import { barePaper, withoutBand } from './shape/bare';
 import { CHAR, FACE_MM, THROUGH_MM, WALL_MM, byFire, charredFilm, colourOn, edgeMarks, offWhite, overSide, singed, thinBurnt, toEdges, unmarked, type InMarks } from './shape/charred';
@@ -49,6 +50,8 @@ export interface AdapterOptions {
   /** What to show, canvas mm. */
   view: RtScene['view'];
   seed: number;
+  /** A trace of dust on a photographed card (matter/dust.ts); absent or 0: none. */
+  dust?: number;
   /** How much the card was handled (shape/outline.ts wearOf). */
   wear?: number;
   /** Id of the card: which sheets of paper it was made from (model/pulp.ts). */
@@ -521,6 +524,9 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     if (glue!.strands?.length) out.push(threadMesh(glue!.strands.map((p) => ({ pts: p.map(([x, y, ...rest]) => [x, -y, ...rest]) })), { x0: 0, y0: 0, z0: 0 }, glue!.set ? materials.push({ ...materials[body.material], matter: 'glue-hot' }) - 1 : body.material)); // (threads keep their own, approved look: a set bead's ripples are not theirs)
     if (glue!.bubbles?.length) out.push(bubbleMesh(glue!.bubbles.map(([x, y, z, r]) => [x, -y, z, r]), materials.push({ ...materials[body.material], matter: 'glue-air' }) - 1));
   }
+
+  // (a trace of dust, where it would come to lie: matter/dust.ts)
+  if (photo && o.dust) for (const d of dustOn(sc, o.dust, o.seed)) out.push({ ...d.mesh, material: materials.push(d.material) - 1, layerId: 'card' });
 
   const rigLights: RtRigLight[] = sc.lights
     .filter((l) => luminance(v3(l.color)) > 1e-5)

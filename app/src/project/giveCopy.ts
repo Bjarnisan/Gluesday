@@ -84,6 +84,7 @@ const CARRIED: Record<keyof Project, 'carry' | 'leave'> = {
   printedAs: 'carry',
   softFold: 'carry',
   finishedAs: 'carry',
+  dustedAs: 'carry',
   curledAs: 'carry',
 };
 
