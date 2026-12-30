@@ -267,6 +267,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   }
 
   /** A traced picture has the wavy edge of a crumpled card; the Standard picture that stands in for it until then gets it like Standard's. */
+  /** No pictures of a held piece (Renderer.heldFor): nothing is dragged in a traced picture. */
+  protected override holdsPictures(): boolean {
+    return false;
+  }
+
   protected override bentIn(f: Frame): boolean {
     return this.traceIn.has(f);
   }
