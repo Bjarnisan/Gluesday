@@ -197,6 +197,11 @@ export function askHotGlue(site: Pick<GlueSite, 'input' | 'rl' | 'mmPer'>, later
   if (maker) offPage(full, l, `${layerKey(l, ppm, maker.key)}|${hotSettleKey(l.id)}`, ppm, maker.hand);
 }
 
+/** What askHotGlue asked for is not wanted any more (the pieces went on): one still waiting is not worked out, one being worked out is dropped. */
+export function dropHotGlue(input: RenderInput): void {
+  for (const rl of input.layers) if (rl.layer.kind === 'glue' && rl.layer.glue === 'hot-glue') dropHotMap(`3d|${input.project.id}|${rl.layer.id}`);
+}
+
 /** The solids of a site isSolidGlue() said yes to. Ids are unique in the scene and stable. */
 export function glueSolids(site: GlueSite): Solid3D[] {
   const { rl, piece, what, widthMm: W, heightMm: H, rim } = site;

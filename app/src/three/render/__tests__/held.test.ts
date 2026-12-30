@@ -154,6 +154,40 @@ describe('a piece in the hand', () => {
     expect(hotSimGeneration()).toBe(was + 2);
   }, 60000);
 
+  it('a hand that rests with the piece asks for the glue of that place once, and drops it when it moves on; never while it moves', async () => {
+    const h = (await HAND())();
+    const asked: unknown[] = [], dropped: unknown[] = [];
+    h.r.builder = Object.assign(Object.create(Object.getPrototypeOf(h.r.builder)), h.r.builder, {
+      hotGlue: (i: unknown) => (asked.push(i), null),
+      dropHotGlue: (i: unknown) => void dropped.push(i),
+    });
+    const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+    h.picture(start);
+    h.state.holding = true;
+    // (moving: a new place in every picture, sooner than the rest)
+    for (const dx of [6, 12, 18, 24]) {
+      h.picture(movedBy(start, dx));
+      await wait(20);
+    }
+    expect(asked).toHaveLength(0);
+    // (rests: asked once, however many pictures are drawn there)
+    h.picture(movedBy(start, 24));
+    await wait(150);
+    h.picture(movedBy(start, 24));
+    await wait(150);
+    expect(asked).toHaveLength(1);
+    expect(dropped).toHaveLength(0);
+    // (moves on: that question is dropped)
+    h.picture(movedBy(start, 40));
+    expect(dropped).toEqual(asked);
+    // (lets go at once: nothing more is asked by the rest)
+    h.state.holding = false;
+    h.picture(movedBy(start, 40));
+    await wait(150);
+    expect(asked.length).toBe(2);
+    expect(h.r.rest).toBeNull();
+  }, 60000);
+
   const changes: [string, (p: Project) => Project, boolean][] = [
     ['undo', () => start, true],
     ['delete', (p) => ({ ...p, layers: p.layers.filter((l) => l.id !== 'star') }), false],

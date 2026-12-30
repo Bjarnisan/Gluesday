@@ -46,6 +46,7 @@ import { photographTilted, wholeWindow } from '../../render/tiltedLook';
 import { computeLight } from '../../render/light';
 import { DeskThings } from './desk';
 import { hotSimGeneration, hotSlowReady, slowShapePending } from '../../glue/hotSim/cache';
+import { battery } from '../../util/battery';
 import type { DeskTop } from '../../desk/top';
 
 /** Passes of a settled viewport picture, of a kept export, of a small preview and of a viewport native-raster picture. */
@@ -57,6 +58,8 @@ const STEP = 4;
 const HELD_MS = 150;
 /** The longest that choosing 3D paper waits for hot glue being worked out (ms); then the card comes without it, and it follows. */
 const GLUE_WAIT_MS = 3000;
+/** A hand that rests this long with pieces held: the hot glue of that place is asked for, in case they are let go there. */
+const GLUE_REST_MS = 80;
 
 const RESOLVE_VS = `#version 300 es
 layout(location=0) in vec2 a_unit;
@@ -206,6 +209,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   } | null = null;
 
   private letGoOfHeld(): void {
+    this.restAt(null);
     this.held?.job?.job.cancel();
     this.held = null;
   }
@@ -288,7 +292,27 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       for (let i = 2; i < made.position.length; i += 3) if (made.position[i] > topMm) topMm = made.position[i];
     }
     const name = String(hashSeed(held.lift, ...[...moved.values()].flat()));
+    this.restAt(holding ? name : null, input);
     return { input: base.from, scene: base.built, shown: { ...base.built, topMm, version: `${base.built.version}@${name}` }, pose: { key: name, shapes } };
+  }
+  /** Where the hand last rested with pieces held, and what was asked for there (glue only: nothing on screen changes). */
+  private rest: { name: string; timer: ReturnType<typeof setTimeout>; asked: RenderInput | null } | null = null;
+  /**
+   * The hand holds pieces at the place `name` (null: it let go). Resting there GLUE_REST_MS, the hot glue they would lie under or on is
+   * asked for in the workers (about a millisecond on the page), so a let-go there finds it and the card is built once; moved on, that
+   * question is dropped. Not on the battery: it would keep the processor busy for a place the pieces may never be let go at.
+   */
+  private restAt(name: string | null, input?: RenderInput): void {
+    const r = this.rest;
+    if (r && r.name === name) return;
+    if (r) clearTimeout(r.timer);
+    if (r?.asked && name !== null) this.builder.dropHotGlue(r.asked);
+    if (name === null) return void (this.rest = null);
+    const now = (this.rest = { name, asked: null as RenderInput | null, timer: setTimeout(() => {
+      if (this.rest !== now || this.gone || !input || !this.host.interacting?.() || battery().on()) return;
+      now.asked = input;
+      this.builder.hotGlue(input);
+    }, GLUE_REST_MS) });
   }
   /** Scenes that show some hot glue as it was a moment ago, and when the right one has come: they are built again then, and no file takes them. */
   private readonly behind = new WeakMap<Scene3D, Promise<unknown>>();
