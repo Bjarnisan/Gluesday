@@ -68,31 +68,49 @@ try {
   await rest(6000);
   // a piece low in the stack, in the middle or on top, at a place where it is the top-most layer
   if (process.argv.includes('--no-handles')) await page.addStyleTag({ content: '.vp-handles, .vp-sel, .vp-group-tag, .vp-guides, .vp-hud, .vp-cost { display: none !important; }' });
-  // (--bump: a piece raised on foam pads, half under an opaque piece above it, dragged out from under it: the bump it makes there)
+  // (--bump: a piece raised on foam pads, an opaque piece above it put half over it, the lower one dragged out from under it: the bump it
+  // makes there. Made on purpose: on the cards as they are no opaque piece lies half over another)
   let index = INDEX, DX = 2, DY = 1.2;
   if (process.argv.includes('--bump')) {
     const b = await page.evaluate(() => {
-      const st = window.__store.getState(), p = st.project, ls = p.layers, r0 = window.__engine.renderer, see = r0.constructor.seeThroughOf;
-      const RL = window.__engine.renderInput(p, false, false, true).layers, HB = r0.heldNow({ ...window.__engine.renderInput(p, false, false, true) }, r0.viewRegion ?? { scale: 1 }).boxes;
-      const ix = new Map(RL.map((rl, j) => [rl.layer.id, j])), solid = (l) => (l.kind === 'image' || l.kind === 'shape') && ix.has(l.id);
+      // (a build without seeThroughOf (main) takes every piece as opaque: see that the pair is the same as the trial's)
+      const st = window.__store.getState(), p = st.project, ls = p.layers, e = window.__engine, W = p.canvas.widthPx, H = p.canvas.heightPx, see = e.renderer.constructor.seeThroughOf ?? (() => false);
+      const RL = e.renderInput(p, false, false, true).layers, ix = new Map(RL.map((rl, j) => [rl.layer.id, j]));
+      const solid = (l) => (l.kind === 'image' || l.kind === 'shape') && ix.has(l.id) && !see(RL[ix.get(l.id)], true);
+      // (where each piece is seen, on a grid of the card)
+      const seen = () => { const m = new Map(); for (let y = 0.005; y < 1; y += 0.01) for (let x = 0.005; x < 1; x += 0.01) { const id = e.hitTest(x * W, y * H); if (id) m.set(id, [...(m.get(id) ?? []), [x * W, y * H]]); } return m; };
+      const pts = seen();
       let best = null;
       ls.forEach((lo, i) => ls.forEach((up, j) => {
-        if (j <= i || !solid(lo) || !solid(up) || see(RL[ix.get(up.id)], true)) return;
-        const a = HB[ix.get(lo.id)], c = HB[ix.get(up.id)], w = Math.min(a[2], c[2]) - Math.max(a[0], c[0]), h = Math.min(a[3], c[3]) - Math.max(a[1], c[1]);
-        const part = w > 0 && h > 0 ? (w * h) / ((a[2] - a[0]) * (a[3] - a[1])) : 0, score = Math.abs(part - 0.4);
-        if (part > 0.15 && part < 0.7 && (!best || score < best.score)) best = { i, j, score, a, c };
+        const a = pts.get(lo.id)?.length ?? 0, c = pts.get(up.id)?.length ?? 0;
+        if (j > i && solid(lo) && solid(up) && a >= 20 && c >= a && (!best || a > best.a)) best = { i, j, a };
       }));
-      if (!best) throw new Error('no piece half under an opaque one');
-      st.updateLayer(ls[best.i].id, (d) => { d.elevationMm = 3; d.look.glueType = 'foam-pads'; });
-      const d = [(best.a[0] + best.a[2] - best.c[0] - best.c[2]) / 2, (best.a[1] + best.a[3] - best.c[1] - best.c[3]) / 2], n = Math.hypot(...d) || 1;
-      return { i: best.i, j: best.j, dx: d[0] / n, dy: d[1] / n };
+      if (!best) throw new Error('no opaque piece above one at least as large');
+      const lo = ls[best.i], up = ls[best.j], was = pts.get(lo.id), G = (v, n) => Math.round(v / n * 100 - 0.5);
+      // (the shift, in cells of the grid, that puts the upper one over half of the lower one; it goes out the other way, from the middle
+      // of what is covered through the middle of the piece)
+      const upAt = new Set(pts.get(up.id).map(([x, y]) => `${G(x, W)},${G(y, H)}`)), lc = was.map(([x, y]) => [G(x, W), G(y, H)]);
+      let pick = null;
+      for (let ky = -60; ky <= 60; ky++) for (let kx = -60; kx <= 60; kx++) {
+        const cov = lc.filter(([x, y]) => upAt.has(`${x - kx},${y - ky}`));
+        const score = Math.abs(cov.length / lc.length - 0.5) + Math.hypot(kx, ky) * 1e-4;
+        if (cov.length && (!pick || score < pick.score)) pick = { score, kx, ky, cov };
+      }
+      const mid = (ps) => ps.reduce((m, [x, y]) => [m[0] + x / ps.length, m[1] + y / ps.length], [0, 0]), a = mid(lc), c = mid(pick.cov), n = Math.hypot(a[0] - c[0], a[1] - c[1]) || 1;
+      const dx = (pick.kx * W) / 100, dy = (pick.ky * H) / 100, out = [(a[0] - c[0]) / n, (a[1] - c[1]) / n];
+      // (set as it is: a move of a glued piece is refused by the store, which is not what is looked at here)
+      window.__store.setState((s) => ({ project: { ...s.project, layers: s.project.layers.map((l) => (l.id === up.id ? { ...l, transform: { ...l.transform, x: l.transform.x + dx, y: l.transform.y + dy } } : l)) } }));
+      st.updateLayer(lo.id, (d) => { d.elevationMm = 3; d.look = { ...(d.look ?? {}), glue: { ...(d.look?.glue ?? {}), type: 'foam-pads' } }; });
+      return { i: best.i, j: best.j, was, up: up.id, dx: out[0], dy: out[1] };
     });
     index = String(b.i);
     [DX, DY] = [2.33 * b.dx, 2.33 * b.dy];
-    console.log('bump', JSON.stringify(b));
     await rest(4000);
+    // (how much of the lower piece the upper one now covers, once the engine has the card)
+    const under = await page.evaluate(({ was, up }) => was.filter(([x, y]) => window.__engine.hitTest(x, y) === up).length / was.length, b);
+    console.log('bump', JSON.stringify({ i: b.i, j: b.j, under: +under.toFixed(2) }));
   }
-  const pt = await page.evaluate(({ piece, zoom, want, index }) => {
+  const pt = await page.evaluate(({ piece, zoom, want, index, overEdge }) => {
     const st = window.__store.getState(), p = st.project, ls = p.layers, W = p.canvas.widthPx, H = p.canvas.heightPx, at = new Map();
     for (let y = 0.03; y < 1; y += 0.02) for (let x = 0.03; x < 1; x += 0.02) { const id = window.__engine.hitTest(x * W, y * H); if (id) at.set(id, [...(at.get(id) ?? []), [x * W, y * H]]); }
     // (the middle one of the places where it is on top: away from its edges and the handles there)
@@ -117,12 +135,16 @@ try {
       throw new Error(`no piece with ${want} that is on top somewhere: pieces with each ${JSON.stringify(n)}, layers in the input ${RL.length} of ${ls.length}`);
     }
     const m = ok[Math.round(({ low: 0.1, middle: 0.5, top: 1 }[piece] ?? +piece) * (ok.length - 1))], c = at.get(m.id), r = window.__engine.canvas.getBoundingClientRect();
+    // (--over-edge: the card's edge nearest to the piece, the way to it and how far (canvas px); zoomed in, the view looks half way there)
+    const edge = [[-1, 0, c[0]], [1, 0, W - c[0]], [0, -1, c[1]], [0, 1, H - c[1]]].sort((p, q) => p[2] - q[2])[0], look = overEdge ? [c[0] + (edge[0] * edge[2]) / 2, c[1] + (edge[1] * edge[2]) / 2] : c;
     // (--zoom fit: the whole card in view, as zoomToFit has it, its margin 44)
     if (zoom === 'fit') { const z = Math.min((r.width - 88) / W, (r.height - 88) / H); st.setUi({ zoom: z, panX: (r.width - W * z) / 2, panY: (r.height - H * z) / 2, tool: 'select' }); }
-    else st.setUi({ zoom, panX: r.width / 2 - c[0] * zoom, panY: r.height / 2 - c[1] * zoom, tool: 'select' });
+    else st.setUi({ zoom, panX: r.width / 2 - look[0] * zoom, panY: r.height / 2 - look[1] * zoom, tool: 'select' });
     const u = window.__store.getState().ui;
-    return { i: m.i, kind: m.kind, x: r.x + u.panX + c[0] * u.zoom, y: r.y + u.panY + c[1] * u.zoom };
-  }, { piece: PIECE, zoom: ZOOM, want: WANT, index });
+    return { i: m.i, kind: m.kind, x: r.x + u.panX + c[0] * u.zoom, y: r.y + u.panY + c[1] * u.zoom, edge: [edge[0], edge[1], edge[2] * u.zoom] };
+  }, { piece: PIECE, zoom: ZOOM, want: WANT, index, overEdge: process.argv.includes('--over-edge') });
+  // (--over-edge: the moments' drag too goes to the card's nearest edge and 60 px past it)
+  if (process.argv.includes('--over-edge')) [DX, DY] = [(pt.edge[0] * (pt.edge[2] + 60)) / (60 * FAR), (pt.edge[1] * (pt.edge[2] + 60)) / (60 * FAR)];
   // (--vellum: the piece itself lets light through, it has no pictures of its own; rested on long enough for all of its pictures)
   if (process.argv.includes('--vellum')) {
     await page.evaluate((i) => window.__store.setState((s) => ({ project: { ...s.project, layers: s.project.layers.map((l, j) => (j === i ? { ...l, look: { ...l.look, paper: { ...l.look?.paper, type: 'vellum' } } } : l)) } })), pt.i);
@@ -216,6 +238,26 @@ try {
           setInterval(() => { for (let i = open.length - 1; i >= 0; i--) { const [q, list] = open[i]; if (gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) { if (!gl.getParameter(X.GPU_DISJOINT_EXT)) list.push(+(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6).toFixed(2)); gl.deleteQuery(q); open.splice(i, 1); } } }, 5);
         }
       }
+      // (--make-split: the chip's and the page's time of each part of making the pictures: the scene under the piece, keeping it, the piece and
+      // what lies above in the first picture, the second picture, and the rest (putting aside, the frame put together again); not with --gpu-time)
+      if (split?.makeSplit) {
+        const X = gl.getExtension('EXT_disjoint_timer_query_webgl2'), M = (window.__MS = { ext: !!X, gpu: {}, page: {}, n: 0 }), open = [];
+        let cur = null, t = 0;
+        const swap = (k) => {
+          const now = performance.now();
+          if (cur) { if (X) gl.endQuery(X.TIME_ELAPSED_EXT), open.push([cur.q, cur.k]); M.page[cur.k] = (M.page[cur.k] ?? 0) + now - t; }
+          cur = k && { k, q: X ? gl.createQuery() : null };
+          if (cur && X) gl.beginQuery(X.TIME_ELAPSED_EXT, cur.q);
+          t = now;
+        };
+        const hs = r.heldStrip;
+        r.heldStrip = function (...a) { M.n++; swap('rest'); try { return hs.apply(this, a); } finally { swap(null); } };
+        const ds = r.drawScene;
+        r.drawScene = function (...a) { const mk = this.heldAbove?.making; if (!mk || !cur) return ds.apply(this, a); swap(mk.onto ? 'second picture' : 'under the piece'); try { return ds.apply(this, a); } finally { swap('rest'); } };
+        const ku = r.keepUnder;
+        r.keepUnder = function (...a) { const on = cur && this.heldAbove?.making; if (on) swap('kept'); try { return ku.apply(this, a); } finally { if (on) swap('piece and above'); } };
+        if (X) setInterval(() => { for (let i = open.length - 1; i >= 0; i--) { const [q, k] = open[i]; if (gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) { if (!gl.getParameter(X.GPU_DISJOINT_EXT)) M.gpu[k] = (M.gpu[k] ?? 0) + gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; gl.deleteQuery(q); open.splice(i, 1); } } }, 5);
+      }
       // (--region: the part of the frame finished again after each picture laid over: its share of the frame, and how far the look reaches)
       if (split?.region) {
         const rr = r.renderRegion, A = (window.__A = []);
@@ -294,11 +336,13 @@ try {
         poll();
         return out;
       };
-    }, process.argv.includes('--chip-split') && { twice: process.argv.includes('--twice'), touch: process.argv.includes('--touch'), deep: process.argv.includes('--deep'), region: process.argv.includes('--region'), wholeCheck: process.argv.includes('--whole-check'), fresh: process.argv.includes('--fresh'), cap: process.argv.includes('--cap-split'), gpuTime: process.argv.includes('--gpu-time'), copies: process.argv.includes('--copies'), skip: flag('skip-copies', '') });
+    }, process.argv.includes('--chip-split') && { twice: process.argv.includes('--twice'), touch: process.argv.includes('--touch'), deep: process.argv.includes('--deep'), region: process.argv.includes('--region'), wholeCheck: process.argv.includes('--whole-check'), fresh: process.argv.includes('--fresh'), cap: process.argv.includes('--cap-split'), gpuTime: process.argv.includes('--gpu-time'), makeSplit: process.argv.includes('--make-split'), copies: process.argv.includes('--copies'), skip: flag('skip-copies', '') });
     // (--rounds n: grabbed n times in the same page, there and back: what the first grab of a page costs once, and every one after)
     const rounds = +flag('rounds', '1');
+    // (each of the 60 moves: 3 and 2 px; --over-edge: towards the card's nearest edge, the pointer 60 px past it at the end)
+    const V = process.argv.includes('--over-edge') ? [(pt.edge[0] * (pt.edge[2] + 60)) / 60, (pt.edge[1] * (pt.edge[2] + 60)) / 60] : [3, 2];
     for (let round = 0; round < rounds; round++) {
-      const way = round % 2 ? -1 : 1, at = round % 2 ? { x: pt.x + 180, y: pt.y + 120 } : pt;
+      const way = round % 2 ? -1 : 1, at = round % 2 ? { x: pt.x + 60 * V[0], y: pt.y + 60 * V[1] } : pt;
       await page.mouse.move(at.x, at.y);
       await rest(1000);
       await page.evaluate(() => { window.__G.length = 0; window.__P = null; if (window.__engine.renderer.heldAllMs) window.__engine.renderer.heldAllMs.length = 0; });
@@ -333,7 +377,7 @@ try {
       await page.mouse.down();
       if (click) await page.mouse.up();
       for (let s = 1; s <= (click ? 0 : 60); s++) {
-        await page.mouse.move(at.x + way * 3 * s, at.y + way * 2 * s);
+        await page.mouse.move(at.x + way * V[0] * s, at.y + way * V[1] * s);
         if (STEP) await sleep(STEP);
       }
       await sleep(300);
@@ -368,6 +412,7 @@ try {
       const P = await page.evaluate((d) => window.__P && { at: +(window.__P.t0 - d).toFixed(1), page: +window.__P.page.toFixed(1), chip: window.__P.chip && +window.__P.chip.toFixed(1) }, down);
       if (process.argv.includes('--copies')) console.log('copies', JSON.stringify(await page.evaluate(() => { const K = window.__K, n = window.__G.length || 1; return { pictures: window.__G.length, perPicture: Object.fromEntries(Object.entries(K.by).sort((a, b) => b[1][1] - a[1][1]).map(([k, [c, px]]) => [k, [+(c / n).toFixed(2), +(px / n / 1e6).toFixed(2)]])) }; })));
     if (process.argv.includes('--gpu-time')) console.log('gputime', JSON.stringify(await page.evaluate(() => { const q = window.__Q, md = (v) => { const s = [...v].sort((a, b) => a - b); return s.length ? [s[s.length >> 1], s[s.length - 1], s.length] : null; }; return { ext: q.ext, pic: md(q.pic), present: md(q.present) }; })));
+    if (process.argv.includes('--make-split')) console.log('make', JSON.stringify(await page.evaluate(() => { const M = window.__MS, r = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, +v.toFixed(1)])); return { ext: M.ext, strips: M.n, gpu: r(M.gpu), page: r(M.page) }; })));
     if (process.argv.includes('--cap-split')) console.log('cap', JSON.stringify(await page.evaluate(() => window.__C)));
     if (process.argv.includes('--whole-check')) console.log('whole', JSON.stringify(await page.evaluate(() => window.__W)));
     if (process.argv.includes('--whole-check')) console.log('wlayers', JSON.stringify(await page.evaluate(() => window.__WL)));
