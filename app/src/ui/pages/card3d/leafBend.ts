@@ -14,10 +14,15 @@ import type { Scene3D } from '../../../three/scene3d';
 import { hashSeed } from '../../../util/random';
 import type { PageId } from '../../../model/pages';
 
-/** A leaf goes this share of its width out of the plane, between its fold and its free edge: card of 0.3 mm, a Weekend crafter. */
-const SAG = 0.014, MOST_MM = 3.5;
+/**
+ * How much, by one number: how far an ordinary card's top edge leaves its chord in a photo, % of its length (middle value; from card to
+ * card about 0.4 to 1.7 times that). 0.5: slight. 1: clear, as the compact-camera photos of real cards reach.
+ */
+const STRENGTH = 0.5;
+/** The share of its width a leaf goes out of the plane for each 1 of STRENGTH (seen in a photo, an edge shows a little less of it). */
+const PER_STRENGTH = 0.012, MOST_SHARE = 0.035;
 /** By level, Daycare to God-like (nearly straight, not a ruler). */
-const BY_SKILL = [1.25, 1.15, 1, 0.65, 0.25];
+const BY_SKILL = [1.2, 1.1, 1, 0.85, 0.25];
 
 export interface LeafBend {
   /**
@@ -46,16 +51,20 @@ export function leafBend(project: Project, book: { fold: 'side' | 'top'; W: numb
   const dice = (k: string): number => hashSeed(project.id, 'leaf bend', k) / 4294967296, about = (k: string): number => 2 * dice(k) - 1;
   const s = 4 * Math.min(1, Math.max(0, project.pieceDefaults?.skill ?? styleDefaultOf(project.styleId, 'skill'))), i = Math.min(3, Math.floor(s));
   const hand = BY_SKILL[i] + (BY_SKILL[i + 1] - BY_SKILL[i]) * (s - i);
-  // thin paper gives way, thick card hardly does
-  const give = hand * Math.min(2, Math.max(0.6, (0.3 / Math.max(0.05, t)) ** 0.7)), glue = covered(front, W, H);
+  // thin paper gives way (half as much again), thick card hardly does (half)
+  const thin = 0.3 / Math.max(0.05, t), give = hand * (thin > 1 ? Math.min(1.5, thin ** 0.45) : Math.max(0.5, thin ** 1.15)), glue = covered(front, W, H);
+  // this card more or less than most (0.4 to 1.7 times, the middle 1); and on one card in four one leaf has stayed nearly flat
+  const r = dice('card'), much = r < 0.5 ? 0.4 + 1.2 * r : 1 + 1.4 * (r - 0.5), flat = dice('flat') < 0.25 ? (dice('which') < 0.5 ? 'front' : 'back') : null;
   // the front curls towards its glued face more often, and further, the more is on it; the other leaf is the same sheet: mostly alike
   const way = dice('way') < 0.5 + 0.4 * glue ? -1 : 1, alike = dice('alike') < 0.75 ? 1 : -1;
   const leaf = (name: 'front' | 'back') => {
-    const sag = Math.min(MOST_MM, Wc * SAG * give * (0.7 + 0.7 * dice(`${name} sag`)) * (name === 'front' ? 1 + 0.4 * glue : 0.8));
+    // (the front shows less of its bend from where a camera stands, and the wet glue on it pulls: more the more is on it)
+    const own = (name === flat ? 0.25 : 0.9 + 0.2 * dice(`${name} sag`)) * (name === 'front' ? 1.25 + 0.4 * glue : 0.8);
+    const sag = Math.min(Wc * MOST_SHARE, Wc * PER_STRENGTH * STRENGTH * give * much * own);
     return {
       sag: sag * way * (name === 'front' ? 1 : alike),
       lean: 0.3 * about(`${name} lean`),
-      cone: 0.35 * about(`${name} cone`),
+      cone: 0.2 * about(`${name} cone`),
       edge: 0.2 * sag * about(`${name} edge`),
       twist: Math.min(1.2, Wc * 0.012 * give) * about(`${name} twist`),
     };
