@@ -465,6 +465,12 @@ export class HeldAbove {
   }
   private rawAt: { key: Key; at: number[] } | null = null;
 
+  /** How far (card px) the first moving layer of `raw` lies from where it lay for these pictures, made or to make; null: not known. */
+  movedBy(raw: Raw): [number, number] | null {
+    const f = this.key?.from[0], l = f && raw.layers.find((x) => x.id === f.layer.id);
+    return f && l ? [l.transform.x - f.layerMatrix[6], l.transform.y - f.layerMatrix[7]] : null;
+  }
+
   /** The moving layers the pictures are for (made at rest: ahead()). */
   runNow(): { lo: number; hi: number } | null {
     return this.run;

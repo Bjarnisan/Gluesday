@@ -3358,6 +3358,12 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: a black, a navy, a green and a red card at Very best (a part) and Good, by day and by lamp, beside the real black sheet at 8 dots a mm.
 - Evidence: raytrace/matter/darkFibres.ts, spliced in body.ts. Measured 26 Dec on ours at 8 dots a mm: fine unevenness 7 to 15 % before, 13 to 19 % after (black scan 18 to 20 %); white and mid blue paper the same within 1 to 4 steps of 255. Missing: fewer bright threads than the black scan (17 to 80 in a square cm, scan about 100), no real photo of navy or dark green close enough, thresholds of "dark" are a choice, crumpled dark paper seen on one card only.
 
+**RND-270 · In a photo the pale fibres of coloured paper are not sown evenly** — *Partly met* (owner: has not seen it; blind test of 30 Dec) · deduced
+
+- On dyed construction paper and on kraft the pale fibres lie in patches with bare paper between, many short and faint, a few long and bright; on construction paper more lie the way the sheet ran. Nothing repeats. Their mean strength is about as before. Black and navy threads (RND-218), streaks, white paper and the Standard and 3D paper views are as before. Photos of saved cards show the new spread.
+- Check: a blue, a brown and a black sheet photographed before and after, whole and close.
+- Evidence: raytrace/matter/nature.ts `dyedHairs`, `strandLot`. Measured 30 Dec on three of our sheets at 8 dots a mm: count per 5 mm square, variance over mean, 0.85 to 1.0 before, 1.25 to 1.5 after; light above the sheet in the threads 7 to 11 % less than before. Missing: no real photo of coloured construction paper with a known scale.
+
 **RND-191 · In a photo sewn thread is twisted thread that goes down into its holes** — *Partly met* (owner: 25 Dec, "the tasks on hold can be worked on now") · deduced
 
 - A sewn word and a seam are thread of two plies, stitch by stitch as in the other views, down into the needle holes at both ends. Burnt work and the back of the card stay the picture. Yarn is as before.
@@ -4509,6 +4515,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Evidence so far: none.
 - 25 Dec (status In progress to Partly met, checked in code and git, tests not run): the hot glue gun and flow are in the program (`app/src/glue/hotSim/`, `hotSim/__tests__/hotSim.test.ts`). Missing: the glue stick and white glue studies (`exp/glue-stick`, `exp/glue-wet`) are not merged.
 - 26 Dec: how dried white glue and a stick's swipe look is mended without the studies' code (GLU-176 to 3). The studies' flow itself is still not in the program: the wet study is too slow to run while one draws.
+- 30 Dec (team/next-stick-marks, waiting for the owner): where a glue stick goes. A blind judge twice named the straight, upright, square-ended grey bands beside glued pieces. Pieces made from now on (drawV 8, `glue/stickHand.ts`) get strokes to and fro slantwise across the piece or round inside its outline, bent by the wrist, with round slanted fronts, thinner ends and skipped places; what gets past the edge is less and a dull film, nothing at God-like (`glue/__tests__/stickHand.test.ts`). No real photo here shows a stick's strokes on card: the paths are reasoned, not measured. Earlier pieces keep their bands until Update card.
 
 **GLU-156 · Blown glitter moves like glitter in a real breath** — *Partly met* (owner: exp/glitter-blow) · user
 
