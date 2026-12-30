@@ -435,7 +435,7 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
   if (pipe) {
     const bent = kinked(laid, it.seed, slop, ppm);
     if (lines) lines.push({ pts: bent.map(([x, y]) => [x / ppm, y / ppm]), lift: bent.map((_, i) => liftAt(i * 0.5)), thin: PIPE_GLUE, glue: squeezed, dried: true });
-    else (tinsel ? paintTinsel : paintPipe)(cv, bent, { sizeMm: it.sizeMm, colour, seed: it.seed, slop, lift: liftAt });
+    else (tinsel ? paintTinsel : paintPipe)(cv, bent, { sizeMm: it.sizeMm, colour, seed: it.seed, slop, lift: liftAt, crisp: it.pipeV === 2 });
     return cv.sprite(true);
   }
   const zbuf = new Float32Array(cv.n).fill(-1);
