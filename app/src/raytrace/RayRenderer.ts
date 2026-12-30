@@ -49,6 +49,7 @@ import { aim, ANGLES, anglesOf, partOf, type Body, type PhotoAngle } from './pho
 import { boxOf, FINER, HALO, handyBy, OPENING, partsOf, SOFT, takeInParts } from './photo/fine';
 import { casual, lensTint, lightOf, nightOf, warmLean, warmLit, whiteOf, type Take } from './photo/casual';
 import { deviceOf, flashAt } from './photo/device';
+import { finished, finishingOf } from './photo/finish';
 import { framed, isFramed, UNFRAMED, type Ground } from './photo/framing';
 import { cast } from './photo/person/cast';
 import { meshOf, pose, sized, sizeFor, type Person } from './photo/person/pose';
@@ -715,7 +716,9 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     // (a card that stands keeps its pages alike: their white has limits of its own)
     const warmth = (x: number, y: number): number => { const [r, , b] = whiteAt(lamps, [x, y, top], above); return r / Math.max(1e-9, b); };
     t.lean = evening && !sides ? warmLean(id, take!.n, { w, h }, warmth, mainWay(lamps), own.camera.right, own.camera.down) : [0, 0, 0, 0];
-    t.finish = [device.edge, device.halo * (t.fine ? HALO : 1), device.colour, angle.clean ? 0 : device.full];
+    // (the last step, as a camera does it: photo/finish.ts. Where that sharpens, the camera pass does not: never twice)
+    const how = take && !angle.clean ? finishingOf(folded?.project ?? input.project) : null, soften = 1 - (how?.sharp ?? 0);
+    t.finish = [device.edge * soften, device.halo * soften * (t.fine ? HALO : 1), device.colour, angle.clean ? 0 : device.full];
     t.soft = small || angle.clean ? 0 : t.fine ? SOFT : (device.soft * (part ? long : Math.max(first.width, first.height))) / 1200;
     t.balance = (missed ?? whiteOf(angle, t.night)).map((x, c) => (x * mixed[c]) / level) as V3;
     t.lamp = ofWhite.map((x) => x / most) as V3;
@@ -726,9 +729,12 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     this.photoGoesOn = true;
     try {
       const again = async (lost: RayTracer): Promise<RayTracer> => (spare = await lost.again(on?.signal));
-      if (!size.fine || part) return await develop(t, samples, on, device.corner, again);
+      // (on the way only the light end and the contrast, which cost little; sharpened once, when it is all there, and a preview not at all)
+      const hooks: PhotoHooks | undefined = how && on?.look ? { ...on, look: (px) => on.look!(finished(px, { tone: how.tone, sharp: 0 })) } : on;
+      const last = (px: PixelImage): PixelImage => finished(px, how && (small || part ? { tone: how.tone, sharp: 0 } : how));
+      if (!size.fine || part) return last(await develop(t, samples, hooks, device.corner, again));
       const parts = partsOf(width, height, samples, boxOf([...round, ...(besides ?? [])], own.camera, width, height));
-      return await takeInParts(t, { width, height, camera: own.camera, view, first, parts, corner: device.corner, soft: angle.clean ? 0 : SOFT }, on ?? {}, again);
+      return last(await takeInParts(t, { width, height, camera: own.camera, view, first, parts, corner: device.corner, soft: angle.clean ? 0 : SOFT }, hooks ?? {}, again));
     } finally {
       this.photoGoesOn = false;
       if (spare && !this.gone && this.photoTracer) this.photoTracer = { ...this.photoTracer, tracer: Promise.resolve(spare) };

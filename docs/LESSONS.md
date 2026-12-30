@@ -173,6 +173,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **A head and shoulders are wider than a picture of one card.** Close by they are only a round dark shape; with the camera further back one sees who it is (26 Dec, our own renders).
 - **Fixing one photo can break another.** Light and shadows were made softer to match real photos of plain paper, and then a real card with lifted pieces in low, hard light could no longer be copied (26 Dec, six real cards made twice). Keep the same six cards as a test, photograph the same saved card with the old and the new program, and look at the spread over many photos, not at one.
 - **By lamp, white paper is not one white.** Red against blue changes 9 to 20 % from one end of a real sheet to the other; ours changed 3 %, now about 6. Three photos, so not sure of the size. The middle keeps its white.
+- **A photo is finished as a camera finishes one** (30 Dec; 32 real photos and 32 of ours at 1100 dots, fairly sure; the owner said yes to a trial): real ones have their lightest thousandth at 253 (ours 238) and edges 1.1 dots wide (ours 1.6). Sharpening of a dot or two in a large picture is gone when it is looked at small: sharpen as wide as the looked-at size needs, and keep each dot near its neighbours so that no halo shows.
 - **What a camera adds goes by the place in the whole picture.** A photo taken in parts began its colour clouds again in every part. Nobody saw it; a difference picture did.
 
 ### 3.2 Colour
