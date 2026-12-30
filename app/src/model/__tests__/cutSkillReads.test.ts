@@ -57,8 +57,6 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   'build/cornerLift.ts': /taskSkill\(look\.cut\.skill, 'glue\.stick'\)/,
   // the cut edge in a ray traced photo: messOf (raytrace/shape/life.ts) looks its value up by ladder level
   'raytrace/shape/look.ts': /messOf\(s\.piece\?\.look\.cut\.skill \?\? 0\.5\)/,
-  // the dull side of a cut piece in a photo: the same messOf (raytrace/shape/rims.ts toned)
-  'raytrace/fromScene3d.ts': /messOf\(s\.piece\.look\.cut\.skill\)/,
   // handwriting and drawing: the hand (fonts/handwriting, build/marks) is calibrated on the ladder itself
   'build/written.ts': /writeJob\(project, layer, look\.cut\.skill, pxPerMm\)/,
   // how much sheets of one colour differ is told per ladder level (model/pulp.ts)

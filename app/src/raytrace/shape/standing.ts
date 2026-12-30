@@ -35,7 +35,7 @@ import { moreOpened } from './creases';
 import { curlOf, gluedOn, type Fire } from '../../three/scene3d/burntSheet';
 import { foldCreases, foldMark, onPaper, onPicture, staysOpen, wornAt } from './foldMark';
 import { LIFE } from './life';
-import { CREST_AT, CREST_INK, CREST_WIDE, crestShade, crushedAt, FOLD_ROUND_MM } from './rims';
+import { CREST_AT, CREST_WIDE, crestDim, crushedAt, FOLD_ROUND_MM } from './rims';
 import { tearOf } from './tear';
 
 export type { CardShot };
@@ -588,27 +588,23 @@ const LINE_PX = 40, LONG_PX = 14, LINE_MM = 1.1;
 export function foldLine(project: Project, card: FoldedCard, page: 'front' | 'back'): { mesh: RtMesh; material: RtMaterial; tex: RtTexture } | null {
   const { book: b } = card, m = card.scenes[page].sheets[0].material, { Hc } = bookSize(b), shape = foldShape(card.inputs.front.project);
   const plain = !m.picture, through = m.paper.dyedThrough || !!m.ownColour, core = m.coreColor.map((c, i) => (through ? Math.min(0.92, 1.25 * m.faceColor[i] + 0.06) : c));
-  // (white board shows no break, but what was crushed there is duller than the face: rims.ts)
-  const unseen = plain && Math.hypot(...core.map((c, i) => c - m.faceColor[i])) < 0.05, dulled = unseen && !!b.crush && page === 'front';
+  // (white board shows no break; what was crushed there is duller than the face, on any board: rims.ts)
+  const unseen = plain && Math.hypot(...core.map((c, i) => c - m.faceColor[i])) < 0.05, dulled = !!b.crush && page === 'front';
   if (unseen && !dulled) return null;
   const width = Math.round(LINE_MM * LINE_PX), height = Math.min(4000, Math.round(Hc * LONG_PX)), data = new Uint8Array(4 * width * height), seed = shape.seed, worn = wornAt(shape, b.fold, Hc);
-  const enc = (v: number): number => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055), ink = (dulled ? m.faceColor.map((c) => c * CREST_INK) : core).map(enc);
+  const enc = (v: number): number => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055), ink = core.map(enc);
   // (the round belongs to the panel that swings: the page on the resting one has only the end of it)
   const middle = b.crush ? CREST_AT : page === 'front' ? 0.4 : -0.4;
   for (let j = 0; j < height; j++) {
     const y = (j + 0.5) / LONG_PX, open = 0.34 + 1.1 * fbm2D(y, 3, seed, 7, 2) + 0.75 * fbm2D(y, 9, seed ^ 5, 0.9, 2);
     const c = middle + 0.12 * fbm2D(y, 0, seed ^ 9, 3, 2), half = (-0.02 + 0.17 * Math.max(0, open)) * (0.5 + 0.5 * shape.wear) * (0.35 + 1.3 * worn(-y));
-    const shade = dulled ? crestShade(-y, seed, shape.wear) : 0;
+    const dim = dulled ? crestDim(-y, seed) : 0;
     for (let i = 0; i < width; i++) {
-      if (dulled) {
-        const d = Math.abs((i + 0.5) / LINE_PX - middle), k = shade * Math.min(1, Math.max(0, (CREST_WIDE - d) / (CREST_WIDE / 2))), o = 4 * (j * width + i);
-        for (let q = 0; q < 3; q++) data[o + q] = ink[q] * k;
-        data[o + 3] = 255 * k;
-        continue;
-      }
-      const s = (i + 0.5) / LINE_PX, fray = fbm2D(s * 2.2, y, seed ^ 21, 0.16, 2), d = Math.abs(s - c) - half * (1 + 1.1 * fray), k = Math.min(1, Math.max(0, 0.5 - d / 0.05)) * (through ? 0.7 : 0.92), o = 4 * (j * width + i);
+      const s = (i + 0.5) / LINE_PX, fray = fbm2D(s * 2.2, y, seed ^ 21, 0.16, 2), d = Math.abs(s - c) - half * (1 + 1.1 * fray), k = unseen ? 0 : Math.min(1, Math.max(0, 0.5 - d / 0.05)) * (through ? 0.7 : 0.92) * (dulled ? 0.35 : 1), o = 4 * (j * width + i);
+      // (black paint that only dims: what lies under keeps its own colour)
+      const low = dim * Math.min(1, Math.max(0, (CREST_WIDE - Math.abs(s - CREST_AT)) / (CREST_WIDE / 2)));
       for (let q = 0; q < 3; q++) data[o + q] = ink[q] * k;
-      data[o + 3] = 255 * k;
+      data[o + 3] = 255 * (k + low * (1 - k));
     }
   }
   const { edgeX, outerX } = panelSpan(b, page), local = onPage(b, page), dir = Math.sign(outerX - edgeX(0)) || 1, NX = Math.round(LINE_MM / ROUND_STEP);

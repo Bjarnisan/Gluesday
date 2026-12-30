@@ -1598,6 +1598,9 @@ function reaches(m: Mesh3D, [a, b, c, d, e, f]: Ink3D['toUv']): boolean {
   return u1 > 0 && u0 < 1 && v1 > 0 && v0 < 1;
 }
 
+/** A piece whose picture is on average this close to its core (linear colour) is pale all over (SheetMaterial.rims). */
+const PALE_ALL_OVER = 0.09;
+
 const EMPTY_MESH: Mesh3D = {
   position: new Float32Array(0), normal: new Float32Array(0), uv: new Float32Array(0), paperMm: new Float32Array(0), edgeMm: new Float32Array(0), index: new Uint32Array(0),
   groups: [{ part: 'front', start: 0, count: 0 }, { part: 'back', start: 0, count: 0 }, { part: 'wall', start: 0, count: 0 }],
@@ -1779,7 +1782,7 @@ function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: F
     decal: null,
     backUp: spec.kind === 'flap',
     cut: look.cut.tool,
-    ...(spec.rims ? { rims: true } : {}),
+    ...(spec.rims ? { rims: Math.hypot(...meanColor(piece).map((c, i) => c - core[i])) < PALE_ALL_OVER ? 'pale' as const : 'printed' as const } : {}),
     // (a half fetched from the desk was torn whatever cut it: the band shows only where its second line is, G below 0)
     tornBandMm: look.cut.tool === 'torn' || (lay.kind !== 'craft' && lay.fromDesk?.torn) ? tornBand(paper) : 0,
     lip: bladeLipOf(piece),
