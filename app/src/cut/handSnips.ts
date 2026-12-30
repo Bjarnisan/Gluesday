@@ -1,5 +1,5 @@
 /**
- * What scissors really leave (CUT-015; pieces made from now on, drawV 4): the edge is a chain of straight snips with a small turn
+ * What scissors really leave (CUT-015; pieces from drawV 4 on, and from drawV 7 only up to Kindergarten: cut/steered.ts): the edge is a chain of straight snips with a small turn
  * from each to the next, not a curve. The hand first cuts roughly round, then close: here and there a stretch of the first, long
  * cut is left standing proud of the line, with a step where the close cut started and stopped. A perfect hand (God-like) is left as
  * it is.
@@ -9,9 +9,9 @@ import type { Vec2 } from '../model/types';
 import { hashSeed, Rng } from '../util/random';
 
 /** At Daycare, Kindergarten, Weekend crafter, Master paper artist, God-like: how far one straight snip may stand off a curve (mm)... */
-const TOL_MM = [1.3, 1, 0.55, 0.14, 0];
+export const TOL_MM = [1.3, 1, 0.55, 0.14, 0];
 /** ... the longest snip (mm: small scissors and a turned sheet make the good hand's short)... */
-const LONG_MM = [16, 18, 20, 13, 0];
+export const LONG_MM = [16, 18, 20, 13, 0];
 /** ... how often a stretch of the rough cut stays (per snip) and how far out (mm). */
 const LEFT_P = [0.11, 0.08, 0.05, 0.012, 0];
 const LEFT_MM = [2, 1.6, 1, 0.45, 0];
@@ -31,7 +31,7 @@ const SHORT_SIDE_MM = 60;
 /** Up to about Weekend crafter (ladder .375 to .625) a round hole is 12 to 16 short snips: it reads as an uneven circle. */
 const HOLE_SNIP_MM = 2.4;
 
-const at = (table: number[], ladder: number): number => {
+export const at = (table: number[], ladder: number): number => {
   const t = Math.min(1, Math.max(0, ladder)) * 4, i = Math.min(3, Math.floor(t));
   return table[i] + (table[i + 1] - table[i]) * (t - i);
 };

@@ -73,6 +73,7 @@ export const MARKS: Record<string, true | string> = {
   'CutParams.tagsFall': 'never saved: worked out from drawV',
   'CutParams.handCut': 'never saved: worked out from drawV',
   'CutParams.lips': 'never saved: worked out from drawV',
+  'CutParams.steered': 'never saved: worked out from drawV',
   'CutParams.eaten': 'never saved: worked out from burnedAs',
   'CutParams.held': 'never saved: worked out from burnedAs',
   'GlueParams.v': 'never saved: worked out from drawV',

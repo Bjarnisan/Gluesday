@@ -50,7 +50,7 @@ describe('one grain angle per piece (PAP-35, G29)', () => {
 
   it('new pieces of every kind are shaded with the grain they are cut with', async () => {
     for (const [kind, l] of layers(p)) {
-      expect(l.drawV, kind).toBe(6);
+      expect(l.drawV, kind).toBe(7);
       const { pieces, cut } = await build(p, l);
       expect(pieces.length, kind).toBeGreaterThan(0);
       for (const piece of pieces) {
@@ -65,18 +65,18 @@ describe('one grain angle per piece (PAP-35, G29)', () => {
     for (const [kind, l] of layers(p)) {
       const a = await build(p, l), b = await build(p, l);
       expect(b.pieces.map((q) => q.grainAngle), kind).toEqual(a.pieces.map((q) => q.grainAngle));
-      const five = await build(p, { ...l, drawV: 5 }), four = await build(p, { ...l, drawV: 4 });
+      const six = await build(p, { ...l, drawV: 6 }), five = await build(p, { ...l, drawV: 5 }), four = await build(p, { ...l, drawV: 4 });
       for (const piece of [...five.pieces, ...four.pieces]) expect(piece.grainAngle, `${kind} ${piece.key}`).toBeUndefined();
-      expect(a.cut.map((c) => c.rings), kind).toEqual(five.cut.map((c) => c.rings));
-      const { oneGrain, ...paper } = resolveLook(p, l).paper;
+      expect(six.cut.map((c) => c.rings), kind).toEqual(five.cut.map((c) => c.rings));
+      const now = resolveLook(p, { ...l, drawV: 6 }), { oneGrain, ...paper } = now.paper;
       expect(oneGrain, kind).toBe(true);
-      expect({ ...resolveLook(p, l), paper }, kind).toEqual(resolveLook(p, { ...l, drawV: 5 }));
+      expect({ ...now, paper }, kind).toEqual(resolveLook(p, { ...l, drawV: 5 }));
     }
   });
 
   it('the mark is kept by a saved file, the old one too', () => {
     const l = createShapeLayer(p, 'star');
-    for (const drawV of [5, 6] as const) expect(normalizeProject({ ...p, layers: [{ ...l, drawV }] }).layers[0].drawV).toBe(drawV);
+    for (const drawV of [5, 6, 7] as const) expect(normalizeProject({ ...p, layers: [{ ...l, drawV }] }).layers[0].drawV).toBe(drawV);
   });
   it('a grain angle set on the layer is kept', async () => {
     const [, l] = layers(p)[0];
