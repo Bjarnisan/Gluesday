@@ -84,6 +84,7 @@ const CARRIED: Record<keyof Project, 'carry' | 'leave'> = {
   printedAs: 'carry',
   softFold: 'carry',
   finishedAs: 'carry',
+  curledAs: 'carry',
 };
 
 /** What goes along of a crumpled card: the creases, not the pieces that came off. */

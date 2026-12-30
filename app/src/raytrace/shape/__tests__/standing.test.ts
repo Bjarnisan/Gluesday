@@ -17,6 +17,8 @@ const LAMP = Math.atan2(-0.4, -0.6);
 function folded(fold: FoldKind, small?: Partial<ReturnType<typeof createProject>['background']>): { card: FoldedCard; project: ReturnType<typeof createProject> } {
   const made = createProject({ styleId: 'cutglue' });
   made.id = 'stands';
+  // (these measure a dead straight card, as `null` for its sheet below says too: the bend of the leaves has tests of its own, leafBend.test.ts)
+  delete made.curledAs;
   if (small) {
     const px = (mm: number): number => Math.round((mm * made.canvas.dpi) / 25.4);
     made.canvas = { ...made.canvas, widthPx: px(30), heightPx: px(36) };

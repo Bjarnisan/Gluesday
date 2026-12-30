@@ -12303,6 +12303,13 @@ Said on the review page about our 16 cards of the two blind tests.
 - Weak: a faint dotted pale edge still shows close up; the real one is smoother.
 - Test: `raytrace/shape/__tests__/foldMark.test.ts`.
 
+**RND-224 · The two sides of a standing card bend a little** - *Met* (owner: 30 Dec, "Normally the cards have a slight bend to them", then "The clear bend") · stated
+
+- Each side bends round the direction of the fold, with a little twist, no two cards alike; more in thin paper and behind a full front, least from the best hands. The fold and the free edge stay where they stood.
+- In photos and in 3D paper, cards made from now on (`curledAs`); Update card brings it to older ones, which until then stand straight as they did.
+- How much is one number, `STRENGTH` in `ui/pages/card3d/leafBend.ts`: 2, the clearer of the two the owner saw.
+- Test: `ui/pages/card3d/__tests__/leafBend.test.ts`.
+
 **CUT-221 · A felt pen line has a nearly smooth edge** - *Partly met* · stated
 
 - Drawn and written from now on (mark `e: 2`): fine feathers instead of a saw edge, darker where it begins, ends and turns, a little transparent. Drawings saved before are unchanged.
