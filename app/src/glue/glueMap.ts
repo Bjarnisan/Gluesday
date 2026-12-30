@@ -338,6 +338,7 @@ export function buildGlueMap(args: GlueMapArgs): Uint8ClampedArray | null {
     count: messCountScale(f.area),
     size: messSizeScale(f.area),
     skill: handSkill(args.look, 'gluing'), // a LADDER value, passed on (painters: beyondPhysicsScale)
+    ...(glue.v === 3 ? { byHand: true } : {}),
     spread: pressingSpreadScale(args.look), // 1 unless pressing is set explicitly (squeeze-out width of wet glues)
   };
   switch (type) {

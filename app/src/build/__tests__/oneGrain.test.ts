@@ -50,7 +50,7 @@ describe('one grain angle per piece (PAP-35, G29)', () => {
 
   it('new pieces of every kind are shaded with the grain they are cut with', async () => {
     for (const [kind, l] of layers(p)) {
-      expect(l.drawV, kind).toBe(6);
+      expect(l.drawV, kind).toBe(8);
       const { pieces, cut } = await build(p, l);
       expect(pieces.length, kind).toBeGreaterThan(0);
       for (const piece of pieces) {
@@ -70,7 +70,8 @@ describe('one grain angle per piece (PAP-35, G29)', () => {
       expect(a.cut.map((c) => c.rings), kind).toEqual(five.cut.map((c) => c.rings));
       const { oneGrain, ...paper } = resolveLook(p, l).paper;
       expect(oneGrain, kind).toBe(true);
-      expect({ ...resolveLook(p, l), paper }, kind).toEqual(resolveLook(p, { ...l, drawV: 5 }));
+      // (8 adds only the hand's glue stick strokes to 6, glue.v)
+      expect({ ...resolveLook(p, { ...l, drawV: 6 }), paper }, kind).toEqual(resolveLook(p, { ...l, drawV: 5 }));
     }
   });
 

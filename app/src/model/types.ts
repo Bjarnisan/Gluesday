@@ -194,8 +194,9 @@ export interface GlueParams {
   sewV?: 2;
   /** With sewV 2: a careless hand's holes are torn, laced holes (craftbox/thread.ts). Absent = needle holes, as before. */
   holeV?: 2;
-  /** Never stored: from the layer's drawV (model/look.ts). Absent = glitter-glue curl and slide on glossy paper drawn as in 1.0.0. */
-  v?: 2;
+  /** Never stored: from the layer's drawV (model/look.ts). Absent = glitter-glue curl and slide on glossy paper drawn as in 1.0.0.
+   * 3 (drawV 8): 2, and a glue stick's strokes go as a hand's do (glue/stickHand.ts). */
+  v?: 2 | 3;
   /** White and glitter glue still wet: opaque and glossy. Absent = dried (the default at every skill level). */
   wet?: boolean;
 }
@@ -250,7 +251,7 @@ export interface LayerBase {
   /** Version mark of how a piece is made and drawn: set on pieces made from now on; absent = as in 1.0.0 (look.cut.v, look.glue.v). */
   /** Version mark of how a piece was handled (photo and 3D paper): a knocked corner now and then, and in 3D paper the bends a photo gives. Absent = neither. 1: corners drawn by the 3D views only (three/scene3d/corners.ts). 2: worn corners in every view (build/cornerPiece.ts). */
   handV?: 1 | 2;
-  drawV?: 2 | 3 | 4 | 5 | 6;
+  drawV?: 2 | 3 | 4 | 5 | 6 | 8;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;
   kind: LayerKind;
