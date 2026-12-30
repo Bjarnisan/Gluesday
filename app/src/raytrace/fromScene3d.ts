@@ -345,6 +345,8 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     // (a tape takes its colour from its picture; here goes how opaque that must be for the strip to be there: meetClear in matter/clear.ts; any
     // other film is multiplied by its colour)
     if (photo && !ink && s.kind === 'tape' && material.matter) { const rim = rimOf(film.tex.data, 3, 4, o.tape?.get(s.layerId ?? '') === 'clear') / 255; material.color = [rim, rim, rim]; }
+    // (glitter tape makes its own flakes in the shader, out of the tape's colour: the painted ones are only its outline)
+    if (photo && !ink && s.kind === 'tape' && material.matter === 'tape-glitter') material.color = s.material.faceColor;
     if (!ink && s.layerId && o.glitter?.has(s.layerId)) {
       const [x0, , x1] = s.material.decal!.rect;
       material.skin = { texture: tex(flakeSkin(film.tex, cw * (x1 - x0))), relief: 'painted' };

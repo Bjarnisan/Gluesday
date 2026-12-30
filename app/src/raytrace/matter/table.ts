@@ -54,7 +54,7 @@ export interface ClearMatter {
   crepe: number;
 }
 export type PaperId = 'woolly' | 'plain' | 'card' | 'cotton' | 'coldpress' | 'pressed' | 'rough' | 'silky' | 'mixed' | 'pulp' | 'coated';
-export type ClearId = 'glue-seep' | 'glue-dry' | 'glue-film' | 'glue-smear' | 'glue-wet' | 'glue-hot' | 'glue-hot-set' | 'glue-hot-foot' | 'glue-hot-shade' | 'glue-air' | 'tape-clear' | 'tape-flat' | 'tape-masking' | 'tape-washi' | 'ink-felt' | 'ink-wax' | 'glitter' | 'glue-glitter' | 'wool';
+export type ClearId = 'glue-seep' | 'glue-dry' | 'glue-film' | 'glue-smear' | 'glue-wet' | 'glue-hot' | 'glue-hot-set' | 'glue-hot-foot' | 'glue-hot-shade' | 'glue-air' | 'tape-clear' | 'tape-flat' | 'tape-masking' | 'tape-washi' | 'tape-glitter' | 'ink-felt' | 'ink-wax' | 'glitter' | 'glue-glitter' | 'wool';
 export type MatterId = PaperId | ClearId;
 
 export const CLEAR: Record<ClearId, ClearMatter> = {
@@ -88,6 +88,8 @@ export const CLEAR: Record<ClearId, ClearMatter> = {
   /** Creped paper soaked in gum: it scatters, so nothing below is sharp, and no skin throws light back. */
   'tape-masking': { kind: 'film', ior: 1.45, eat: [0, 0, 0], milk: 0.22, rough: 0.36, touch: 0, relief: 0, spread: 0.9, thick: 0.1, crepe: 0.45 },
   'tape-washi': { kind: 'film', ior: 1.45, eat: [0, 0, 0], milk: 0.6, rough: 0.34, touch: 0, relief: 1, spread: 0.35, thick: 0.08, crepe: 0.05 },
+  /** Paper tape covered in very fine glitter (TAP-004). milk above 0 tells it from loose glitter in the shader; thick: how wide a flake is, mm. */
+  'tape-glitter': { kind: 'chips', ior: 1, eat: [0, 0, 0], milk: 1, rough: 0, touch: 0, relief: 0, spread: 0, thick: 0.15, crepe: 0 },
   /** Drawn on the paper. Felt tip soaks in. Crayon, pencil and paint lie on top (their picture and skin say how thick and how shiny). */
   'ink-felt': { kind: 'dye', ior: 1, eat: [0, 0, 0], milk: 0, rough: 1, touch: 0, relief: 0, spread: 0, thick: 0.01, crepe: 0 },
   'ink-wax': { kind: 'wax', ior: 1.45, eat: [0, 0, 0], milk: 0, rough: 0.2, touch: 0, relief: 1, spread: 0, thick: 0.02, crepe: 0 },
@@ -102,7 +104,7 @@ export const CLEAR: Record<ClearId, ClearMatter> = {
 };
 const isClear = (m: MatterId): m is ClearId => m in CLEAR;
 /** Of a layer of tape. Duct and electrical tape: only their surface is known. */
-export const tapeMatter = (tape: string | undefined, real?: unknown): ClearId | undefined => (tape === 'clear' ? (real === true ? 'tape-flat' : 'tape-clear') : tape === 'masking' || tape === 'washi' ? `tape-${tape}` : undefined);
+export const tapeMatter = (tape: string | undefined, real?: unknown): ClearId | undefined => (tape === 'clear' ? (real === true ? 'tape-flat' : 'tape-clear') : tape === 'masking' || tape === 'washi' || tape === 'glitter' ? `tape-${tape}` : undefined);
 /** Of a body of glue (three/scene3d/glueMesh.ts GlueMesh.look). */
 export const glueMatter = (look: string, brushed = false): ClearId | undefined => (look === 'pva' ? (brushed ? 'glue-smear' : 'glue-dry') : look === 'milk' ? 'glue-wet' : look === 'hot' ? 'glue-hot' : look === 'glitter' ? 'glue-glitter' : undefined);
 
