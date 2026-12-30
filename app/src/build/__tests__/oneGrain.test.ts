@@ -50,7 +50,7 @@ describe('one grain angle per piece (PAP-35, G29)', () => {
 
   it('new pieces of every kind are shaded with the grain they are cut with', async () => {
     for (const [kind, l] of layers(p)) {
-      expect(l.drawV, kind).toBe(7);
+      expect(l.drawV, kind).toBe(8);
       const { pieces, cut } = await build(p, l);
       expect(pieces.length, kind).toBeGreaterThan(0);
       for (const piece of pieces) {
@@ -76,7 +76,7 @@ describe('one grain angle per piece (PAP-35, G29)', () => {
 
   it('the mark is kept by a saved file, the old one too', () => {
     const l = createShapeLayer(p, 'star');
-    for (const drawV of [5, 6, 7] as const) expect(normalizeProject({ ...p, layers: [{ ...l, drawV }] }).layers[0].drawV).toBe(drawV);
+    for (const drawV of [5, 6, 7, 8] as const) expect(normalizeProject({ ...p, layers: [{ ...l, drawV }] }).layers[0].drawV).toBe(drawV);
   });
   it('a grain angle set on the layer is kept', async () => {
     const [, l] = layers(p)[0];

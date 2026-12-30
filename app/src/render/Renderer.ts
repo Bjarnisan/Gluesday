@@ -4371,10 +4371,10 @@ export class Renderer {
       .f('u_ageTint', tex.glue ? adhesiveAgeTint(look, paper) : 0)
       .f('u_bubble', tex.glue ? pressBubbleShow(look) : 0)
       .f('u_foilWarp', tex.glue ? hotGlueFoilWarp(look, paper) : 0)
-      .f('u_gCurl', tex.glue ? glitterGlueCurl(look, paper) * (look.glue.v === 2 ? -1 : 1) : 0) // below 0: drawn the new way
+      .f('u_gCurl', tex.glue ? glitterGlueCurl(look, paper) * (look.glue.v ? -1 : 1) : 0) // below 0: drawn the new way
       .f('u_sheetBow', tex.glue ? bigSheetBow(look, paper, (Math.max(piece.width, piece.height) * ps) / pxPerMm) : 0)
       .f('u_tornCurl', tex.glue ? tornEdgeCurl(look, paper) : 0)
-      .f('u_slide', tex.glue ? glossySlideSmear(look, paper) * (look.glue.v === 2 ? -1 : 1) : 0)
+      .f('u_slide', tex.glue ? glossySlideSmear(look, paper) * (look.glue.v ? -1 : 1) : 0)
       .mat3('u_view', ctx.view)
       .mat3('u_piece', m)
       .f('u_texSize', piece.width, piece.height)

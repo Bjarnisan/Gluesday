@@ -4515,6 +4515,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Evidence so far: none.
 - 25 Dec (status In progress to Partly met, checked in code and git, tests not run): the hot glue gun and flow are in the program (`app/src/glue/hotSim/`, `hotSim/__tests__/hotSim.test.ts`). Missing: the glue stick and white glue studies (`exp/glue-stick`, `exp/glue-wet`) are not merged.
 - 26 Dec: how dried white glue and a stick's swipe look is mended without the studies' code (GLU-176 to 3). The studies' flow itself is still not in the program: the wet study is too slow to run while one draws.
+- 30 Dec (team/next-stick-marks, waiting for the owner): where a glue stick goes. A blind judge twice named the straight, upright, square-ended grey bands beside glued pieces. Pieces made from now on (drawV 8, `glue/stickHand.ts`) get strokes to and fro slantwise across the piece or round inside its outline, bent by the wrist, with round slanted fronts, thinner ends and skipped places; what gets past the edge is less and a dull film, nothing at God-like (`glue/__tests__/stickHand.test.ts`). No real photo here shows a stick's strokes on card: the paths are reasoned, not measured. Earlier pieces keep their bands until Update card.
 
 **GLU-156 · Blown glitter moves like glitter in a real breath** — *Partly met* (owner: exp/glitter-blow) · user
 
