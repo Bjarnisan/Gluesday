@@ -66,7 +66,7 @@ export function threadStrokes(layer: CraftLayer, pxPerMm: number): Vec2[][] {
 export const threadSizeMm = (layer: CraftLayer, skill: number): number => (layer.sewV === 2 && layer.sizeMm === CRAFT_DEFAULTS.thread.sizeMm ? threadMm(skill) : layer.sizeMm);
 
 /** A new craft layer at (x, y) canvas px. `path` is relative to (x, y). */
-export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: Partial<Pick<CraftLayer, 'sizeMm' | 'color' | 'yarn' | 'pom' | 'path' | 'name' | 'seed' | 'stitch' | 'word' | 'sewn' | 'holes' | 'mend'>> = {}): CraftLayer {
+export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: Partial<Pick<CraftLayer, 'sizeMm' | 'color' | 'yarn' | 'pom' | 'path' | 'name' | 'seed' | 'stitch' | 'word' | 'sewn' | 'holes' | 'mend' | 'overEdge'>> = {}): CraftLayer {
   const d = CRAFT_DEFAULTS[craft];
   return {
     id: newId('l_'),
@@ -91,6 +91,7 @@ export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: P
     ...(opts.sewn ? { sewn: opts.sewn } : {}),
     ...(opts.holes ? { holes: opts.holes } : {}),
     ...(opts.mend ? { mend: opts.mend } : {}),
+    ...(opts.overEdge ? { overEdge: opts.overEdge } : {}),
   };
 }
 

@@ -12,6 +12,8 @@ export const pomLookOf = (it: Pick<CraftSpec, 'sizeMm' | 'seed' | 'skill' | 'pom
 
 /** A thing glued on the ball sinks in among the strips: they hold it up no higher than this over the heart, share of the ball's size. */
 const HOLDS = 0.02;
+/** No more fibres than this are painted (a larger ball has them so much wider), and of a long one only so much, mm: the rest lies under others. */
+const MOST = 17000, SHOWS = 2.4;
 
 /** What a film of this colour flashes: its own dye, next to no white in a deep one (on the real red ball a handful of white sparks in all). */
 export function flashOf(c: Rgb): Rgb {
@@ -28,14 +30,15 @@ export function pomSprite(it: CraftSpec, ppm: number, fine: number, glue: (cv: C
   // (glue that came out from under it is mostly hidden by the ball: only a careless hand uses so much that it shows beside it)
   glue(cv, half + mid[0] * ppm * 0.4, half + mid[1] * ppm * 0.4, core * (0.6 + 0.42 * look.slop) * ppm, look.slop, it.seed + 90);
 
-  // the heart: a ball with a soft dented skin (it hides the film only where it is dense: its rim is thin, and strips come out through that)
+  // the heart: a ball with a soft dented skin, a little smaller than its fur: the rim one sees is made of fibres (it hides the film only where it is dense: its rim is thin, and strips come out through that)
+  const skin = look.tinsel ? 0.96 : 0.9, wave = Math.max(2.6, core / 3);
   const topAt = (x: number, y: number): number => {
-    const q = Math.hypot(x - mid[0], y - mid[1]) / (core - Math.min(0.8, 0.2 * core));
+    const q = Math.hypot(x - mid[0], y - mid[1]) / (skin * core - Math.min(0.8, 0.2 * core));
     return q >= 1 ? 0 : mid[2] + core * Math.sqrt(1 - q * q);
   };
   for (let y = 0; y < cv.h; y++) for (let x = 0; x < cv.w; x++) {
-    const X = (x + 0.5 - half) / ppm, Y = (y + 0.5 - half) / ppm, dx = (X - mid[0]) / core, dy = (Y - mid[1]) / core, wob = 0.03 * noise(X / 2.6, Y / 2.6, it.seed + 3), q = Math.hypot(dx, dy) * (1 + wob);
-    const a = clamp((1 - q) * core * 1.5);
+    const X = (x + 0.5 - half) / ppm, Y = (y + 0.5 - half) / ppm, dx = (X - mid[0]) / core, dy = (Y - mid[1]) / core, wob = 0.03 * noise(X / wave, Y / wave, it.seed + 3), q = Math.hypot(dx, dy) * (1 + wob);
+    const a = clamp((skin - q) * core * 1.5);
     if (a <= 0) continue;
     const i = y * cv.w + x, up = Math.sqrt(Math.max(0, 1 - q * q)), deep = 0.72 + 0.16 * Math.min(...base) + 0.12 * noise(X / 1.7, Y / 1.7, it.seed + 5);
     cv.put(i, a, base.map((c) => deep * c ** 1.12) as Rgb, mid[2] + core * up, { gloss: 0, rough: 0.9, occ: 0.6 + 0.4 * up, wrap: 0.75, op: 1, bot: Math.max(0, mid[2] - core * up) });
@@ -57,10 +60,12 @@ export function pomSprite(it: CraftSpec, ppm: number, fine: number, glue: (cv: C
   };
 
   // its fibres, the lowest first: those of the upper half are all one sees
-  const fibres = [...pomFibres(look, look.tinsel ? 11 : 15, form)].filter((f) => f.c[2] > mid[2] - 0.35 * core).sort((a, b) => a.c[2] - b.c[2]);
+  const dense = look.tinsel ? 11 : 15, fewer = Math.min(1, MOST / (4 * Math.PI * core * core * dense)), wider = 1 / Math.sqrt(fewer);
+  const fibres = [...pomFibres(look, dense * fewer, form)].filter((f) => f.c[2] > mid[2] - 0.35 * core).sort((a, b) => a.c[2] - b.c[2]);
   for (const f of fibres) {
     const out = Math.hypot(f.c[0] - mid[0], f.c[1] - mid[1]) / core, tip = (f.c[2] - mid[2]) / core;
-    for (const [p, q, wa, wb, from] of [[f.a, f.b, 0.085, 0.075, 0], [f.b, f.c, 0.075, 0.03, 0.5]] as const) bar(p, q, wa * ppm, wb * ppm, (i, cov, u) => {
+    const l = Math.hypot(f.a[0] - f.b[0], f.a[1] - f.b[1], f.a[2] - f.b[2]), s = Math.min(1, SHOWS / (l || 1)), a = f.b.map((v, k) => v + (f.a[k] - v) * s) as V3;
+    for (const [p, q, wa, wb, from] of [[a, f.b, 0.085, 0.075, 0], [f.b, f.c, 0.075, 0.03, 0.5]] as const) bar(p, q, wa * wider * ppm, wb * wider * ppm, (i, cov, u) => {
       // (deep down among the others it is dark; its end is out in the light, and a little of that comes through it)
       const at = from + 0.5 * u, v = f.tone * (0.74 + 0.36 * at + 0.1 * Math.min(...base)), pale = 0.05 * at * at;
       cv.put(i, cov * (f.stray ? 0.45 : 0.75), base.map((c) => clamp(c * v + pale * (0.15 + 0.5 * c))) as Rgb, 0, { gloss: 0, rough: 0.9, occ: 0.62 + 0.3 * at + 0.08 * tip, wrap: 0.75, op: f.stray || out > 0.97 ? 0.5 : 1 });
