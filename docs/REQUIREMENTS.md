@@ -1496,12 +1496,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/cut/torn.ts:45, :232-233` tear fibre and core width from the paper table; `app/src/model/papers.ts` dyedThrough / coreColor per paper; `app/src/render/Renderer.ts:912, :928` u_coreC; `app/src/render/shaders/paper.ts:487` burned curl uses u_stiff. Missing: Per-paper grain ratio (C1, model-mixer W1 PAPER_CONTACT), fibre-dependent edges for the non-torn tools, per-paper burned look (CUT-148).
 - Note: 19 Dec (U070): the paper table gains a per-paper edge-fuzz density factor next to `tearFiberMm` (RND-160); this row stays about the edge band and tooth. See `docs/EDGE_FIBRES.md` section 5.1.
 
-**CUT-115 · Lit core wall width at cuts** — *Designed* (owner: build order) · deduced
+**CUT-115 · Lit core wall width at cuts** — *Partly met* (owner: build order) · deduced
 
 - A cut edge shows a lit core wall whose visible width is thickness × tan(cut angle) (scissors about 28° falling to 10°, knife 12° to 4°, laser 2°), clamped to 0.02-0.15 mm: ≤ 0.10 mm on 80-120 gsm paper and ≤ 0.15 mm on card, covering 30-70 % of the perimeter by Cutting skill.
 - Source: Deduced from contact design §5.1 #2 white core; contact design §11.3 G13: Serves U014 ('the edges still don't look quite right') and U020 (thickness and properties differ).
 - Check: Gate G13 on V1/V7 under GATE_RIGS, against 02 stacked coloured paper corners and 01 printed hearts white core.
-- Evidence: contact design §5.1 #2 white core, gate G13 (design notes, not in repo); build order edges S3 W4 (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- Evidence: pieces made from 30 Dec 2026 (drawV 7): the width of the cut side wanders along the outline by skill, God-like even (`app/src/model/rimWander.ts`; lip in `render/shaders/paper.ts`, wall slant in `three/scene3d/build.ts`; `model/__tests__/rimWander.test.ts`). Measured in a photo, Weekend crafter, one round piece: rim on 79 % of the outline before, 58 % after. In 3D paper and photos it is never wider than it was, only narrower or gone. A light letter cut close out of dark print is now cut at the letter (`fonts/printFonts.ts`): one outline. Waits for the owner. Missing: width by cut angle and tool.
 
 **CUT-116 · Exposed core drawn as sub-pixel wall** — *Planned* (owner: build order) · deduced
 

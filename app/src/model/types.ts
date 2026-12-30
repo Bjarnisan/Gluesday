@@ -120,6 +120,8 @@ export interface CutParams {
   lips?: true;
   /** Never stored: from drawV 7. From Weekend crafter up scissors follow a curve in long arcs, with few and pointed marks of a new grip (cut/steered.ts). */
   steered?: true;
+  /** Never stored: from drawV 7. The pale cut side is wide here and gone there (model/rimWander.ts), and a light letter cut out of dark print is cut at the letter. */
+  unevenRim?: true;
 }
 
 export interface PaperParams {
