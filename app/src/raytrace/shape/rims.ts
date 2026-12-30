@@ -17,10 +17,10 @@ const smooth = (a: number, b: number, x: number): number => { const t = clamp((x
 /** How much the blade rolled the rim over at a spot, 0..1: in runs of a few millimetres, most of an edge not at all, over softly. */
 export const turnedAt = (x: number, y: number, seed: number): number => smooth(-0.04, 0.3, fbm2D(x, y, seed ^ 0x71d, 4.5, 2));
 
-/** How far out the foot of a cut side runs for each mm of its height. */
-export const LEAN_RUN = 2.4;
+/** How far out the foot of a cut side runs for each mm of its height. (At 2.4 a white piece on black looked like a bevelled plaque.) */
+export const LEAN_RUN = 0.5;
 /** ... on printed paper, whose white core beside the print would show as a border if the side leant far. */
-export const LEAN_PRINTED = 0.8;
+export const LEAN_PRINTED = 0.5;
 
 /** How far the side looks from facing up where the blade rolled it over, degrees (a clumsy hand more). Elsewhere it takes the light as the face does. */
 const ROLLED = 7, ROLLED_MORE = 6;
