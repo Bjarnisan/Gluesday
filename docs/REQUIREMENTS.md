@@ -12324,6 +12324,14 @@ Said on the review page about our 16 cards of the two blind tests.
 - Weak: filling laid as perfectly parallel strokes still reads as even stripes. In the everyday view a drawing made straight on the card can show pale boxes that hide earlier strokes (seen with old drawings too).
 - Test: `build/marks/__tests__/feltEdge.test.ts`.
 
+**RND-225 · No two pen or crayon strokes are alike** — *Partly met* (not yet shown to the owner) · deduced
+
+- Blind tests: every line had the same grain. The paper's bumps were measured from each stroke's own corner, so like strokes got like bumps and crossing strokes did not catch on the same ones.
+- From now on (mark `e: 4`): the bumps belong to the card; a crayon or pencil stroke of a mouse or a written hand has its own weight, rising and falling along it, and a crayon's specks their own size. A felt tip changes only in where its grain comes from. Older drawings are unchanged to the bit.
+- Measured on 12 like lines (Weekend crafter): grain of one line against the next .27 to .00 (crayon), .38 to .01 (pencil), .25 to .06 (felt). On a rendered card the red crayon lines differ in darkness by .14 of their mean (.07 before; one real child's sheet: .13).
+- Weak: the change is mild to the eye; a fine, even row of blobs still shows along a crayon line close up; felt lines stay very even (no real felt sheet measured).
+- Test: `build/marks/__tests__/strokesDiffer.test.ts`.
+
 **UI-128 · A card made from one photo** - *Partly met* · user
 
 - File > "Make a card from a photo…": the photo is printed on a new card, and parts of it are cut from a second print and glued back where they were. Two sliders: "Cut-outs" (right = more; it only ever adds) and "Skill" (the ladder). Parts can be clicked on and off. People and animals first; never a face by itself, a wall or a blur (docs/AUTO_CARD.md).

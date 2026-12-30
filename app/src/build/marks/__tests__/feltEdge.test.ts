@@ -56,10 +56,10 @@ describe('the line of a felt pen drawn now', () => {
   const now = () => packStroke('felt', '#55281f', 1.3, line(), 0.5, 100);
 
   it('is marked so when it is drawn, and only a felt pen', () => {
-    expect(now().e).toBe(3);
-    expect(unpackStroke(now()).edge).toBe(3);
+    expect(now().e).toBe(4);
+    expect(unpackStroke(now()).edge).toBe(4);
     expect(unpackStroke(OLD).edge).toBeUndefined();
-    expect(packStroke('pencil', '#55281f', 1, line(), 0.5, 1).e).toBe(3);
+    expect(packStroke('pencil', '#55281f', 1, line(), 0.5, 1).e).toBe(4);
   });
 
   it('has a smoother edge than the saw edge it had', () => {

@@ -91,7 +91,7 @@ describe('thin paper waves under wet brush paint', () => {
 
   it('a saved card with paint of the newest look but no mark stays flat; on a painted sheet only the new paint waves it', () => {
     const old = unmarked(patch());
-    expect(old.e).toBe(3);
+    expect(old.e).toBe(4);
     expect(paintSwell(card('printer', old))).toBeNull();
     const elsewhere = patch('poster', 0.5, -55, 7);
     expect(heights(card('printer', old, elsewhere))).toEqual(heights(card('printer', elsewhere)));

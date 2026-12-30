@@ -18,7 +18,7 @@ export interface StoredStroke {
   k: number;
   s: number;
   /** How the line is made (MarkStroke.edge). Absent = as it was. */
-  e?: 2 | 3;
+  e?: 2 | 3 | 4;
   /** 1: brush paint that wets its sheet, so that thin paper waves (spill/paintRelief.ts). Absent = painted before that: it stays flat. */
   wave?: 1;
   /**

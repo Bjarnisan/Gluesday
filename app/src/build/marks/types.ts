@@ -26,8 +26,10 @@ export interface MarkStroke {
    * transparent, and filling that goes over itself. 3 = 2, and every pass of the hand is its own: lighter or darker, broader or narrower, with a pool where it turns round and here and there a
    * dry gap, so that a coloured-in shape is no row of even stripes. Absent = drawn before all that: it looks as it did (media.ts felt).
    * Crayon, coloured pencil and poster paint: 3 = see media.ts waxGrain, pencilGrain and paintFlat; else as they were.
+   * 4 = 3, and no two strokes alike (media.ts weigh): the paper's bumps belong to the card, so crossing strokes catch on the same ones, each crayon or
+   * pencil stroke of a mouse or a written hand has its own weight, rising and falling along it, and a crayon's specks its own size. A felt tip: as 3, on the card's bumps.
    */
-  edge?: 2 | 3;
+  edge?: 2 | 3 | 4;
 }
 
 export interface Marks {

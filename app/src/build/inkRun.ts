@@ -24,7 +24,7 @@ export interface WriteJob {
   pxPerMm: number;
   paper: PaperTypeId;
   /** The layer's written.e: how its lines are made (MarkStroke.edge). */
-  edge?: 2 | 3;
+  edge?: 2 | 3 | 4;
 }
 
 /** One stroke of a free drawing. */
