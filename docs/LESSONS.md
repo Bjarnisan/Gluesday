@@ -178,6 +178,14 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **By lamp, white paper is not one white.** Red against blue changes 9 to 20 % from one end of a real sheet to the other; ours changed 3 %, now about 6. Three photos, so not sure of the size. The middle keeps its white.
 - **A photo is finished as a camera finishes one** (30 Dec; 32 real photos and 32 of ours at 1100 dots, fairly sure; the owner said yes to a trial): real ones have their lightest thousandth at 253 (ours 238) and edges 1.1 dots wide (ours 1.6). Our own fine sharpening was not lost when made small (11 levels at full size, 9 at 1100 dots), only weak: sharpen as wide as the looked-at size needs, and hold each dot near its neighbours (3 levels past them gave a faint rim half as strong as 7 did, for edges 0.04 dots wider).
 - **What a camera adds goes by the place in the whole picture.** A photo taken in parts began its colour clouds again in every part. Nobody saw it; a difference picture did.
+- **What a phone does to what its sensor saw** (30 Dec, the owner's own phone, one real card under a kitchen lamp, 19 photos with known settings and the raw picture beside 14 of them):
+  the middle is lifted by 1.1 to 1.5 stops over a plain screen curve, and that only fades in the last stop and a half under white (light 5, 3.5, 2, 1.25 and 0.5 stops
+  under the brightest is shown as 73, 121, 189, 212 and 240 of 255; a plain curve gives 49, 84, 137, 173 and 219). So the light end is squeezed and flat, not the dark end.
+  Colours are as strong as the light says (1.02), not stronger. Its cleaning takes the finest detail: about two thirds is left by itself, half at ISO 3200, a third at ISO 50, where it
+  has nothing to hide behind. Grain in smooth places is 0.7 steps of 255 at ISO 50, 1.3 at 200, 2.6 to 2.9 at 400 to 800, and again 1.3 at 3200, because there it is cleaned hardest:
+  more light in the room does not simply mean less grain. One phone and one card so far: do not set anything by it before a second series says the same.
+- **Ask a camera for a setting, then look at what it did** (30 Dec): the phone took four photos in a row, each asked for with another exposure, all with one and the same. The
+  notes that come with each photo said so; without them the lamps would only have looked "a bit pale".
 
 ### 3.2 Colour
 
