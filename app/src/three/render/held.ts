@@ -45,9 +45,10 @@ const NOT_SEEN = ['holds'];
 
 /**
  * The layers that have only been moved since `was`, and where to. Null: something else is different as well, and the card has to be
- * built. (The marks a peeled piece leaves come with the card that is built at the end.)
+ * built. (The marks a peeled piece leaves come with the card that is built at the end.) `whole`: also take a piece that was cut off
+ * at the card's edge and is now whole in the hand, and note it there: its mesh has to be made anew, as it is now.
  */
-export function movedSince(was: RenderInput, now: RenderInput): Map<string, Move> | null {
+export function movedSince(was: RenderInput, now: RenderInput, whole?: Set<string>): Map<string, Move> | null {
   if (!sameBut(was.project, now.project, ['layers', 'peels', 'updatedAt'])) return null;
   if (was.style !== now.style || was.backgroundImage !== now.backgroundImage || was.underImage !== now.underImage || was.workSurface !== now.workSurface) return null;
   if (was.candle || now.candle || was.layers.length !== now.layers.length) return null;
@@ -58,9 +59,14 @@ export function movedSince(was: RenderInput, now: RenderInput): Map<string, Move
     const still = a.layerMatrix.every((v, k) => v === b.layerMatrix[k]);
     // (in the hand a piece is whole: that asks for no new mesh unless the one it was picked up with was trimmed; as it is let go, the
     // whole one goes on being shown until the card is built)
-    const hand = a.layer.overEdge !== b.layer.overEdge && (b.layer.overEdge !== 'out' || !reachesEdge(was.project, a.layer)) ? ['overEdge', ...NOT_SEEN] : NOT_SEEN;
+    const flips = a.layer.overEdge !== b.layer.overEdge, made = flips && b.layer.overEdge === 'out' && reachesEdge(was.project, a.layer);
+    if (made && !whole) return null;
+    const hand = flips ? ['overEdge', ...NOT_SEEN] : NOT_SEEN;
+    if (made) whole!.add(b.layer.id);
     if (still) {
-      if (!sameBut(a.layer, b.layer, hand) || a.built !== b.built) return null;
+      // (whole in the hand, or trimmed again as it is let go, the piece is built anew: only for that)
+      // (its transform may be a new object of the same values: the matrix says it is where it was)
+      if (!sameBut(a.layer, b.layer, ['transform', ...hand]) || (a.built !== b.built && !flips)) return null;
       continue;
     }
     if (!sameBut(a.layer, b.layer, ['transform', ...hand])) return null;

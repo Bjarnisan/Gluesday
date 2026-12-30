@@ -37,6 +37,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.softFold': true,
   'Project.finishedAs': true,
   'Project.dustedAs': true,
+  'Project.curledAs': true,
   'Background.overEdge': true,
   'CardCrease.lit': true,
   'CardShape.hole': true,
@@ -159,6 +160,7 @@ const SAY = {
   fold: () => 'The fold of the card is softer, with less wear.',
   photo: () => 'Photos of the card are whiter and sharper, as a camera finishes them.',
   dust: () => 'Photos of the card show a trace of dust, as real paper does.',
+  curl: () => 'Standing up, the two sides of the card bend a little.',
   crumple: () => 'The creases of the crumpled card catch the light.',
   stamp: () => 'The stamp edge gets larger holes.',
   date: () => 'The date on the tape picture is sized to the picture.',
@@ -334,6 +336,10 @@ function walk(was: Project): { project: Project; look: OlderLook } {
     if (d.dustedAs !== NEW_CARD_MARKS.dustedAs) {
       d.dustedAs = NEW_CARD_MARKS.dustedAs;
       if (dustStrength(d as Project) > 0) note('dust', 'card');
+    }
+    if (d.curledAs !== NEW_CARD_MARKS.curledAs) {
+      d.curledAs = NEW_CARD_MARKS.curledAs;
+      if (d.opening) note('curl', 'card');
     }
     if (d.crease && d.crease.lit !== N.CREASE_LIT) {
       d.crease.lit = N.CREASE_LIT;

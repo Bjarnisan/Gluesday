@@ -12303,6 +12303,13 @@ Said on the review page about our 16 cards of the two blind tests.
 - Weak: a faint dotted pale edge still shows close up; the real one is smoother.
 - Test: `raytrace/shape/__tests__/foldMark.test.ts`.
 
+**RND-224 · The two sides of a standing card bend a little** - *Met* (owner: 30 Dec, "Normally the cards have a slight bend to them", then "The clear bend") · stated
+
+- Each side bends round the direction of the fold, with a little twist, no two cards alike; more in thin paper and behind a full front, least from the best hands. The fold and the free edge stay where they stood.
+- In photos and in 3D paper, cards made from now on (`curledAs`); Update card brings it to older ones, which until then stand straight as they did.
+- How much is one number, `STRENGTH` in `ui/pages/card3d/leafBend.ts`: 2, the clearer of the two the owner saw.
+- Test: `ui/pages/card3d/__tests__/leafBend.test.ts`.
+
 **CUT-221 · A felt pen line has a nearly smooth edge** - *Partly met* · stated
 
 - Drawn and written from now on (mark `e: 2`): fine feathers instead of a saw edge, darker where it begins, ends and turns, a little transparent. Drawings saved before are unchanged.
@@ -12992,7 +12999,7 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
 **RND-223 · A card in a photo has a trace of dust: little, and not on every card** - *Partly met* (owner: "A trace") · user
 
-- Tiny ragged bits of the card's own papers (under 0.4 mm), lint fibres and fluff, as bodies of their own: at the foot and on the edges of pieces and tape (more where two pieces meet and along raised edges, by the length of the edge), in the card's corners, hardly any on open paper. Every piece has its own dust from its id, so a moved piece keeps it. How much follows "Handling marks" (a new card's 0.25 is the trace, at most twice that, none at 0); less is always a part of more. Close to half of all cards get next to none. No finger marks. As with the other handling marks, dust is the room's and not the hand's: the skill does not change it. **Photos only**: the Standard and 3D paper views and exports of them have none of it. Cards with the mark `dustedAs` (new ones, and old ones after "Update"); no control of its own.
+- Tiny ragged bits of the card's own papers (mostly under 0.4 mm), lint fibres and fluff, as bodies of their own: at the foot and on the edges of pieces and tape (more where two pieces meet and along raised edges, by the length of the edge), in the card's corners, hardly any on open paper. Every piece has its own dust from its id, so a moved piece keeps it. How much follows "Handling marks" (a new card's 0.25 is the trace, at most twice that, none at 0); less is always a part of more. Close to half of all cards get next to none. No finger marks. As with the other handling marks, dust is the room's and not the hand's: the skill does not change it. **Photos only**: the Standard and 3D paper views and exports of them have none of it. Cards with the mark `dustedAs` (new ones, and old ones after "Update"); no control of its own.
 - Source: owner, 30 Dec: "A trace", on the trial pictures (none / a trace / a little more).
 - Check: `raytrace/matter/__tests__/dust.test.ts`, `project/__tests__/newestLook.test.ts`.
 - Evidence: 16 photos of real handmade cards, counted by eye: 8 show no mark, the middle one 0 to 1, the dirtiest three 2, 3 and 10; specks 0.2 to 0.6 mm, fibres 2 to 4 mm, no finger marks. Built on team/next-dust, not in main.

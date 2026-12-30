@@ -14,13 +14,13 @@ function hand() {
     const [{ ThreeRenderer }, { SheetSet }, { SampledLights }, { SceneBuilder }] = await Promise.all([
       import('../ThreeRenderer'), import('../sheets'), import('../lighting'), import('../../scene3d/build'),
     ]);
-    return () => {
+    return (p0: Project = start) => {
       const set = new SheetSet(new SampledLights().u), builder = new SceneBuilder();
-      const first = make(start), built = builder.build(first);
+      const first = make(p0), built = builder.build(first);
       const state = { holding: false };
       /* eslint-disable @typescript-eslint/no-explicit-any */
       const r: any = Object.assign(Object.create(ThreeRenderer.prototype), {
-        host: { interacting: () => state.holding }, builder, behind: new WeakSet(), again: null, held: null, pose: undefined,
+        host: { interacting: () => state.holding }, builder, hands: new SceneBuilder(), wholeMs: 0, behind: new WeakSet(), again: null, held: null, pose: undefined,
         want: { passes: 64, spread: true }, filing: false, gone: false, pending: null, invalidate: () => {},
         putOff: () => ({ later: undefined, note: (s: unknown) => s }),
         scene: { key: keyOf(first), built, scene: built, epoch: 0, from: first },
@@ -41,7 +41,8 @@ function hand() {
         const at = meshes[0] ? [...meshes[0].geometry.getAttribute('position').array as Float32Array] : [];
         const mean = (k: number) => at.reduce((a, v, i) => (i % 3 === k ? a + (3 * v) / at.length : a), 0);
         const drawn = set.group.children.filter((c: any) => meshes.includes(c)).length;
-        return { x: mean(0), z: mean(2), drawn, of: meshes.length, held: !!held, job: r.held?.job?.job };
+        const xMax = at.reduce((a, v, i) => (i % 3 === 0 ? Math.max(a, v) : a), -Infinity);
+        return { x: mean(0), z: mean(2), xMax, drawn, of: meshes.length, held: !!held, job: r.held?.job?.job };
       };
       /* eslint-enable @typescript-eslint/no-explicit-any */
       return { r, state, picture, set };
@@ -116,6 +117,19 @@ describe('a piece in the hand', () => {
     expect(got.z).toBeLessThan(lift);
   }, 120000);
 
+  it('a card whose hot glue is still coming is held as any other: moved, not built again at each step', async () => {
+    const h = (await HAND())();
+    const rest = h.picture(start);
+    h.r.behind = new WeakMap([[h.r.scene.built, new Promise(() => {})]]);
+    h.state.holding = true;
+    for (const dx of [6, 30, 60]) {
+      const got = h.picture(movedBy(start, dx));
+      expect(got.held).toBe(true);
+      expectAt(got, rest.x, dx);
+    }
+    expect(h.r.held.job).toBeNull();
+  }, 60000);
+
   it('pressed again while the card is built: that build is dropped, and the hand goes on from the same card', async () => {
     const h = (await HAND())();
     const rest = h.picture(start);
@@ -152,6 +166,40 @@ describe('a piece in the hand', () => {
     expect(h.r.scene.key).toEqual(first);
     expect(h.r.scene.shapes).toBe(was);
     expect(hotSimGeneration()).toBe(was + 2);
+  }, 60000);
+
+  it('a hand that rests with the piece asks for the glue of that place once, and drops it when it moves on; never while it moves', async () => {
+    const h = (await HAND())();
+    const asked: unknown[] = [], dropped: unknown[] = [];
+    h.r.builder = Object.assign(Object.create(Object.getPrototypeOf(h.r.builder)), h.r.builder, {
+      hotGlue: (i: unknown) => (asked.push(i), null),
+      dropHotGlue: (i: unknown) => void dropped.push(i),
+    });
+    const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+    h.picture(start);
+    h.state.holding = true;
+    // (moving: a new place in every picture, sooner than the rest)
+    for (const dx of [6, 12, 18, 24]) {
+      h.picture(movedBy(start, dx));
+      await wait(20);
+    }
+    expect(asked).toHaveLength(0);
+    // (rests: asked once, however many pictures are drawn there)
+    h.picture(movedBy(start, 24));
+    await wait(150);
+    h.picture(movedBy(start, 24));
+    await wait(150);
+    expect(asked).toHaveLength(1);
+    expect(dropped).toHaveLength(0);
+    // (moves on: that question is dropped)
+    h.picture(movedBy(start, 40));
+    expect(dropped).toEqual(asked);
+    // (lets go at once: nothing more is asked by the rest)
+    h.state.holding = false;
+    h.picture(movedBy(start, 40));
+    await wait(150);
+    expect(asked.length).toBe(2);
+    expect(h.r.rest).toBeNull();
   }, 60000);
 
   const changes: [string, (p: Project) => Project, boolean][] = [
@@ -202,7 +250,98 @@ describe('a piece in the hand is whole', () => {
     const over = movedBy(start, start.canvas.widthPx / 2);
     expect(movedSince(make(over), make(held(movedBy(over, 5))))).toBeNull();
     expect(movedSince(make(over), make(held(over)))).toBeNull();
+    // (unless the caller makes that mesh: then it is noted, moved or not)
+    const whole = new Set<string>(), still = new Set<string>();
+    expect(movedSince(make(over), make(held(movedBy(over, 5))), whole)?.size).toBe(1);
+    expect(movedSince(make(over), make(held(over)), still)?.size).toBe(0);
+    expect([[...whole], [...still]]).toEqual([['star'], ['star']]);
     // let go: the whole one is shown where it is until the card is built
     expect(movedSince(make(held(start)), make(movedBy(start, start.canvas.widthPx / 2)))?.size).toBe(1);
   }, 60000);
+
+  it('picked up over the edge: only that piece is made whole, held from the first picture; let go where it was, the card is as before', async () => {
+    const { wholeInHand } = await import('../../../model/cardShapes');
+    const held = (p: Project) => wholeInHand(p, new Set(['star'])), over = movedBy(start, start.canvas.widthPx / 2), W = start.canvas.widthPx / ppm;
+    const h = (await HAND())(over);
+    const rest = h.picture(over);
+    // (trimmed at the edge as it lies)
+    expect(rest.xMax).toBeLessThan(W + 0.01);
+    let builds = 0;
+    const build = h.r.builder.build;
+    h.r.builder.build = (...a: unknown[]) => (builds++, build.apply(h.r.builder, a));
+    h.state.holding = true;
+    // the press: no move yet, and already whole, held, the card itself not built
+    const pressed = h.picture(held(over));
+    expect([pressed.held, builds]).toEqual([true, 0]);
+    expect(pressed.xMax).toBeGreaterThan(W + 5);
+    expect(pressed.drawn).toBe(pressed.of);
+    expect([...h.r.held.base.whole]).toEqual(['star']);
+    for (const dx of [6, 30, 0]) {
+      const got = h.picture(held(movedBy(over, dx)));
+      expect([got.held, builds]).toEqual([true, 0]);
+      expectAt(got, pressed.x, dx);
+    }
+    // let go where it was picked up: built again in steps, and then just as it was
+    h.state.holding = false;
+    let got = h.picture(over);
+    const job = got.job!;
+    expect(got.held).toBe(true);
+    while (got.held) {
+      await new Promise((done) => setTimeout(done, 5));
+      got = h.picture(over);
+    }
+    expect(await job.done).toBeTruthy();
+    expect([got.x, got.z, got.xMax]).toEqual([rest.x, rest.z, rest.xMax]);
+  }, 120000);
+});
+
+describe('pieces made whole in the hand, some apart', () => {
+  /** A star over the left edge, one over the right, a piece between them; `glue`: with hot glue between and above. */
+  const card = async (glue: boolean, grouped: boolean): Promise<Project> => {
+    const [E, f] = await Promise.all([import('../../../engine/Engine'), import('../../../model/factory')]);
+    const p = f.createProject({ dpi: 100 }), W = p.canvas.widthPx, H = p.canvas.heightPx;
+    const star = (id: string, x: number, glued = 'pva') => {
+      const l = { ...f.createShapeLayer(p, 'star', '#e8b830'), id };
+      l.transform = { ...l.transform, x, y: H / 2 };
+      l.look = { ...l.look, glue: { ...l.look.glue, type: glued as never, mess: 0.9, amount: 0.9 } };
+      return l;
+    };
+    const line = (id: string, y: number) => ({
+      id, kind: 'glue', name: 'glue', visible: true, locked: false, opacity: 1, blend: 'normal', elevationMm: 0, look: {}, seed: 4242,
+      transform: { x: 0, y: 0, rotation: 0, scale: 1, flipX: false }, glue: 'hot-glue',
+      strokes: [{ widthMm: 4, points: Array.from({ length: 20 }, (_, i) => [W * (0.1 + 0.8 * (i / 19)), y + 20 * Math.sin(i / 3)] as [number, number]) }],
+    }) as unknown as Project['layers'][number];
+    p.layers = glue
+      ? [star('A', 0), line('G1', H / 2), star('M', W / 2, 'hot-glue'), star('B', W), line('G2', H / 2 + 30), star('T', W / 3, 'hot-glue')]
+      : [star('A', 0), star('M', W / 2), star('B', W)];
+    if (grouped) p.groups = { v: 1, list: [{ id: 'g1', name: 'Group', visible: true, locked: false }], parent: { A: 'g1', B: 'g1' } } as never;
+    for (const l of p.layers) await E.engine.builder.ensure(p, l);
+    return p;
+  };
+  /** The order of the pieces' sheets, and for every solid and ink the pieces of the sheets just under and over it. */
+  const shape = (s: { sheets: { layerId: string | null }[]; solids: { id: string; above?: number }[]; inks: { id: string; above: number }[] }) => ({
+    order: s.sheets.map((q) => q.layerId),
+    between: [...s.solids, ...s.inks].map((q) => `${q.id} ${q.above === undefined ? '-' : `${s.sheets[q.above - 1]?.layerId ?? '^'}|${s.sheets[q.above]?.layerId ?? '$'}`}`).sort(),
+  });
+
+  for (const [what, glue, grouped] of [['two over the edge, one between', false, false], ['with hot glue between and above', true, false], ['two of a group', false, true]] as const)
+    it(`${what}: each in its own place, as a full build has them`, async () => {
+      const [{ wholeInHand }, { SceneBuilder }] = await Promise.all([import('../../../model/cardShapes'), import('../../scene3d/build')]);
+      const p = await card(glue, grouped), h = (await HAND())(p);
+      h.picture(p);
+      h.state.holding = true;
+      const input = make(wholeInHand(p, new Set(['A', 'B'])));
+      let builds = 0;
+      const build = h.r.builder.build;
+      h.r.builder.build = (...a: unknown[]) => (builds++, build.apply(h.r.builder, a));
+      const got = h.r.heldScene(input, keyOf(input), undefined, null);
+      expect(got).not.toBeNull();
+      expect([[...h.r.held.base.whole].sort(), builds]).toEqual([['A', 'B'], 0]);
+      const full = new SceneBuilder().build(input), mine = shape(got.scene);
+      expect(mine).toEqual(shape(full));
+      // (and both are whole: they reach past the card's edges)
+      const xs = (id: string) => got.scene.sheets.filter((q: { layerId: string }) => q.layerId === id).flatMap((q: { mesh: { position: Float32Array } }) => [...q.mesh.position].filter((_, i) => i % 3 === 0));
+      expect(Math.min(...xs('A'))).toBeLessThan(-1);
+      expect(Math.max(...xs('B'))).toBeGreaterThan(p.canvas.widthPx / ppm + 1);
+    }, 120000);
 });
