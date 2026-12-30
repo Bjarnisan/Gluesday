@@ -2256,7 +2256,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `craftbox/pipe.ts` (`PITCH_CRISP`, `tufted`), `raytrace/shape/pipe.ts`, `raytrace/fromScene3d.ts`. Test: `craftbox/__tests__/pipeCleaner.test.ts`. Looked at in photos, before and after, and in the Standard view.
 - Open: in the Standard view (and so on the relief of 3D paper, which was not looked at) the screw can hardly be seen: the change shows in photos. One real stem only (a second look is wanted before the pitch is called settled). There is no tinsel pom-pom ball and no glitter tape in the program.
 
-**CUT-237 · A round piece of a few millimetres is round, not a polygon** — *Partly met* (not yet shown to the owner) · deduced
+**CUT-237 · A round piece of a few millimetres is round, not a polygon** — *Partly met* (owner, 30 Dec: "Yes, cut them like this") · deduced
 
 - On a piece made from now on (drawV 9), scissors from Weekend crafter up cut a round or oval piece of up to 7 mm across as a slightly uneven round with one flat place, where the first and last snip miss each other a little. Daycare, Kindergarten and God-like, larger rounds, holes, squares, stars, letters and other tools stay as they were.
 - Source: 30 Dec, blind test: paw toes of 2.7 mm came out with visible corners.
@@ -12331,7 +12331,7 @@ Said on the review page about our 16 cards of the two blind tests.
 - Weak: filling laid as perfectly parallel strokes still reads as even stripes. In the everyday view a drawing made straight on the card can show pale boxes that hide earlier strokes (seen with old drawings too).
 - Test: `build/marks/__tests__/feltEdge.test.ts`.
 
-**RND-225 · No two pen or crayon strokes are alike** — *Partly met* (not yet shown to the owner) · deduced
+**RND-225 · No two pen or crayon strokes are alike** — *Partly met* (owner, 30 Dec: "Yes, draw like this") · deduced
 
 - Blind tests: every line had the same grain. The paper's bumps were measured from each stroke's own corner, so like strokes got like bumps and crossing strokes did not catch on the same ones.
 - From now on (mark `e: 4`): the bumps belong to the card; a crayon or pencil stroke of a mouse or a written hand has its own weight, rising and falling along it, and a crayon's specks their own size. A felt tip changes only in where its grain comes from. Older drawings are unchanged to the bit.
@@ -13027,7 +13027,7 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Check: `raytrace/photo/__tests__/finish.test.ts`, `project/__tests__/newestLook.test.ts`.
 - Evidence: 16 cards at 1100 dots against 32 real photos, today -> built (real): lightest thousandth 235 -> 251 (253), spread 49 -> 57 (61), edge width 1.53 -> 1.28 dots (1.11; the trial 1.13). Built on team/next-grade, not in main: the owner has seen the trial, not yet the program's own pictures. Partly met: edges are still a little softer than real ones and than the trial's.
 
-**RND-227 · The edges of white paper and the outer fold of a card are not one bright even line in a photo** - *Partly met* (blind tests of our photos named the sign) · deduced
+**RND-227 · The edges of white paper and the outer fold of a card are not one bright even line in a photo** - *Partly met* (blind tests of our photos named the sign; owner, 30 Dec: "Yes, use both") · deduced
 
 - A cut piece of pale paper: its side leans and takes the light as the face does, and catches more only where the blade rolled the rim over, in runs of millimetres that come and go softly. No side is painted darker. On printed paper it leans only a little, and the white core stays a thin line. A standing card's outer fold is a tight round whose crest is dimmed, on white and coloured board, by the paper's own colour, a little more or less over centimetres. **Ray traced photos only**, cards with the mark `rimmedAs` (new ones, and old ones after "Update"). The card's own cut edges were about as real ones are and are unchanged.
 - Check: `raytrace/shape/__tests__/rims.test.ts`, `project/__tests__/newestLook.test.ts`.
@@ -13047,7 +13047,7 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Check: `craftbox/__tests__/pompom.test.ts`, `craftbox/__tests__/craftbox.test.ts`, `three/scene3d/__tests__/everyKind.test.ts`, `raytrace/__tests__/everyKind.test.ts`.
 - Evidence: one real ball beside ours, same lamp and size: middle red 169, 10, 13 (real) and 136, 12, 10 (ours); reach of the strips the same within 4 %. Built on team/next-pompom, not in main. Partly met: the side away from the lamp is darker than the real one's, there are fewer white sparks and no orange in the glow, and the rim is a little thinner.
 
-**RND-228 · A pipe cleaner that stands up from the card as a handle** - *Partly met* (not yet judged) · user
+**RND-228 · A pipe cleaner that stands up from the card as a handle** - *Partly met* (owner, 30 Dec: good) · user
 
 - A pipe cleaner or tinsel one drawn from one spot to another can be a handle ("On the card": "Lies flat" or "Handle", in the craft box and in its panel, at All settings): it comes up out of one hole, goes over in an arch and down into the other. Height (8 to 120 mm), how far it leans over and to which side, and its ends: twisted round itself or bent flat behind the card. A new one leans out over the nearest edge. A small child's is crooked, with long loose ends wound once; a skilled one's is even with neat close turns; a God-like one is clean but still wire and fluff. In the Standard view it is painted along its line with a shadow that parts from it; in 3D paper and in photos it is a body.
 - Its holes: the program makes them (6 to 9 mm, with a punch; a small child pokes them with a pencil) through the card and the pieces that lie under it there, in the same undo step. They go where the handle goes, and close when it is laid flat or taken away; a copy gets its own. A hole of 3 mm or more within 4 mm of an end is used instead, and is never closed or moved. While dragging the old holes stay; they follow when it is let go. A leg beside the card has no hole and ends on what is there.
