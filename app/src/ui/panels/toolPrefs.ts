@@ -52,6 +52,7 @@ export interface ToolPrefs {
   craftSizes: Partial<Record<CraftKind | 'pipe', number>>;
   craftColors: Partial<Record<CraftKind, RGB>>;
   craftYarn: 'cord' | 'wool' | 'pipe' | 'tinsel';
+  craftPom: 'tinsel' | 'fluffy';
   craftStitch: StitchKind;
   craftWord: string;
   /** Gold mend: in how many parts the card breaks. */
@@ -80,6 +81,7 @@ export const useToolPrefs = create<ToolPrefs>((set) => ({
   craftSizes: {},
   craftColors: {},
   craftYarn: 'wool',
+  craftPom: 'tinsel',
   craftStitch: 'back',
   craftWord: '',
   goldPieces: PIECES.start,

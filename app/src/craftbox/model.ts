@@ -12,11 +12,12 @@ import { resolveLook } from '../model/look';
 import type { CraftKind, CraftLayer, GoldMend, Project, StitchKind, Vec2 } from '../model/types';
 import { wordLines, threadMm } from './stitches';
 import { NEEDLE_DEFAULT } from './pins';
+import { pomTopMm } from './pompom';
 import { newId, randomSeed } from '../util/random';
 
-export const CRAFT_KINDS: readonly CraftKind[] = ['cotton', 'button', 'eyes', 'yarn', 'pin', 'thread', 'pins', 'gold', 'post'];
+export const CRAFT_KINDS: readonly CraftKind[] = ['cotton', 'button', 'eyes', 'yarn', 'pin', 'thread', 'pins', 'gold', 'post', 'pompom'];
 /** What the craft box flyout offers: a card goes through the post from its own menu. */
-export const CRAFT_OFFERED: readonly CraftKind[] = CRAFT_KINDS.filter((k) => k !== 'post');
+export const CRAFT_OFFERED: readonly CraftKind[] = ['cotton', 'button', 'eyes', 'yarn', 'pompom', 'pin', 'thread', 'pins', 'gold'];
 
 /** Capital height of a sewn word (mm at scale 1). */
 export const WORD_CAP_MM = 14;
@@ -41,6 +42,8 @@ export const CRAFT_DEFAULTS: Record<CraftKind, { name: string; sizeMm: number; c
   /** sizeMm is how wide the seam of gold is. */
   gold: { name: 'Gold mend', sizeMm: 1.6, color: '#d6a948', minMm: 0.8, maxMm: 4.5 },
   post: { name: 'Through the post', sizeMm: 1, color: '#2b2a33', minMm: 1, maxMm: 1 },
+  /** sizeMm is how wide the ball is, to where most of its fibres end. */
+  pompom: { name: 'Pom-pom', sizeMm: 20, color: '#c4161c', minMm: 6, maxMm: 50 },
 };
 
 /** A pipe cleaner, fuzzy or of tinsel. */
@@ -63,7 +66,7 @@ export function threadStrokes(layer: CraftLayer, pxPerMm: number): Vec2[][] {
 export const threadSizeMm = (layer: CraftLayer, skill: number): number => (layer.sewV === 2 && layer.sizeMm === CRAFT_DEFAULTS.thread.sizeMm ? threadMm(skill) : layer.sizeMm);
 
 /** A new craft layer at (x, y) canvas px. `path` is relative to (x, y). */
-export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: Partial<Pick<CraftLayer, 'sizeMm' | 'color' | 'yarn' | 'path' | 'name' | 'seed' | 'stitch' | 'word' | 'sewn' | 'holes' | 'mend'>> = {}): CraftLayer {
+export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: Partial<Pick<CraftLayer, 'sizeMm' | 'color' | 'yarn' | 'pom' | 'path' | 'name' | 'seed' | 'stitch' | 'word' | 'sewn' | 'holes' | 'mend'>> = {}): CraftLayer {
   const d = CRAFT_DEFAULTS[craft];
   return {
     id: newId('l_'),
@@ -81,6 +84,7 @@ export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: P
     sizeMm: opts.sizeMm ?? newSizeMm(craft, opts.yarn),
     color: opts.color ?? d.color,
     ...(craft === 'yarn' ? { yarn: opts.yarn ?? 'wool', sewV: STITCH_MARKS.sewV, ...(opts.yarn === 'cord' ? CORD_MARK : {}), ...(isPipe(opts.yarn) ? PIPE_MARK : {}) } : {}),
+    ...(craft === 'pompom' ? { pom: opts.pom ?? 'tinsel' } : {}),
     ...(opts.path ? { path: opts.path } : {}),
     ...(craft === 'thread' ? { stitch: opts.stitch ?? 'back', ...STITCH_MARKS } : {}),
     ...(opts.word ? { word: opts.word } : {}),
@@ -119,6 +123,8 @@ export function craftTopMm(craft: CraftKind, sizeMm: number): number {
       return sizeMm * 0.6 + 0.1;
     case 'post':
       return 0.05;
+    case 'pompom':
+      return pomTopMm(sizeMm);
   }
 }
 
@@ -165,6 +171,8 @@ export interface CraftSpec {
   card?: [number, number, number, number];
   /** Through the post: beads that take no ink (hot glue): their lines and half widths, build px around the origin. */
   bare?: { r: number; line: Vec2[] }[];
+  /** Pom-pom: with strips of film, or plain. */
+  pom?: 'tinsel' | 'fluffy';
   /** Eyes: the way "down" lies in the sprite (radians), for the loose pupils. */
   down?: number;
 }
@@ -179,6 +187,7 @@ export function craftSpec(project: Project, layer: CraftLayer, buildScale: numbe
   const t = layer.transform;
   const spec: CraftSpec = { kind: layer.craft, x: 0, y: 0, sizeMm: layer.sizeMm, color: layer.color, seed: layer.seed >>> 0, skill: craftSkill(project, layer) };
   if (layer.craft === 'yarn') spec.yarn = layer.yarn ?? 'wool';
+  if (layer.craft === 'pompom') spec.pom = layer.pom ?? 'tinsel';
   if (layer.craft === 'yarn' && layer.sewV === 2) spec.v = 2;
   if (spec.yarn === 'cord' && layer.craft === 'yarn' && layer.cordV === 2) spec.cord = 2;
   if (isPipe(spec.yarn) && layer.pipeV === 2) spec.pipeV = 2;
@@ -292,7 +301,7 @@ export function craftRings(project: Project, layer: CraftLayer, pxPerMm: number)
     const b = craftLocalBox(project, layer, pxPerMm);
     return [[[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]]];
   }
-  if (layer.craft === 'button' || layer.craft === 'pin') return [circle(0, 0, S / 2)];
+  if (layer.craft === 'button' || layer.craft === 'pin' || layer.craft === 'pompom') return [circle(0, 0, S / 2)];
   if (layer.craft === 'gold' && layer.path?.length) return goldLines(layer).map((l) => strokeOutline(l, (layer.sizeMm + 1) * pxPerMm));
   if (layer.craft === 'post') return [];
   if (layer.craft === 'eyes') return eyePair(layer.sizeMm, craftSkill(project, layer), layer.seed >>> 0).map((e) => circle(e.x * pxPerMm, e.y * pxPerMm, e.r * pxPerMm));
@@ -362,5 +371,5 @@ export function hitCraft(project: Project, layer: CraftLayer, pxPerMm: number, x
     if (b.fell) return [a, b].some((e) => near(...at(e), ...at(e), e.r * pxPerMm + tol));
     return near(...at(a), ...at(b), Math.min(a.r, b.r) * pxPerMm + tol) || [a, b].some((e) => near(...at(e), ...at(e), e.r * pxPerMm + tol));
   }
-  return Math.hypot(x, y) <= S * (layer.craft === 'button' || layer.craft === 'pin' ? 0.5 : 0.45) + tol;
+  return Math.hypot(x, y) <= S * (layer.craft === 'button' || layer.craft === 'pin' || layer.craft === 'pompom' ? 0.5 : 0.45) + tol;
 }

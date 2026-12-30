@@ -850,6 +850,8 @@ function sanitizeCraft(l: CraftLayer): void {
   // (the kind of yarn first: a pipe cleaner is thicker than yarn may be)
   if (l.craft === 'yarn') l.yarn = l.yarn === 'cord' || l.yarn === 'pipe' || l.yarn === 'tinsel' ? l.yarn : 'wool';
   else delete l.yarn;
+  if (l.craft === 'pompom') l.pom = l.pom === 'fluffy' ? 'fluffy' : 'tinsel';
+  else delete l.pom;
   const [least, most] = sizeRange(l.craft, l.yarn);
   l.sizeMm = Math.min(most, Math.max(least, num(l.sizeMm, isPipe(l.yarn) ? 6 : d.sizeMm)));
   if (typeof l.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(l.color)) l.color = d.color;

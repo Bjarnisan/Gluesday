@@ -567,7 +567,7 @@ export interface GlitterLayer extends LayerBase {
 }
 
 /** What is in the craft box: things glued on that are not paper (src/craftbox). */
-export type CraftKind = 'cotton' | 'button' | 'eyes' | 'yarn' | 'pin' | 'thread' | 'pins' | 'gold' | 'post';
+export type CraftKind = 'cotton' | 'button' | 'eyes' | 'yarn' | 'pin' | 'thread' | 'pins' | 'gold' | 'post' | 'pompom';
 
 /** How a needle's thread lies on top. */
 export type StitchKind = 'running' | 'back' | 'cross';
@@ -602,6 +602,8 @@ export interface CraftLayer extends LayerBase {
   color: string;
   /** Yarn only: twisted cord, or soft knitting wool. */
   yarn?: 'cord' | 'wool' | 'pipe' | 'tinsel';
+  /** Pom-pom only: with thin strips of metal film in it, or plain fluff (craftbox/pompom.ts). */
+  pom?: 'tinsel' | 'fluffy';
   /** Drawn line (yarn, drawn cotton) in layer-local canvas px around the transform's x / y. */
   path?: Vec2[];
   /** Needle and thread only: the drawn line (`path` is not used), and how it is stitched. */
