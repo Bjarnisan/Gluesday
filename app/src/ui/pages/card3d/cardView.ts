@@ -209,6 +209,9 @@ function eyeTarget(v: Live, pose: CardPose): Eye {
   return pose === 'standing' && v.made ? { ...LOOK.standing, yaw: v.made.standYaw } : LOOK[pose];
 }
 
+/** How near its target the panel comes before it is set there, rad: a fifth of a millimetre at the edge of a leaf 100 mm wide. */
+const REST = 0.002;
+
 function tick(now: number): void {
   const v = live;
   if (!v) return;
@@ -235,7 +238,14 @@ function tick(now: number): void {
     turning = true;
     if (v.eye.k >= 1) v.eye = null;
   }
-  const moving = turning || v.hand !== null || v.carry !== null || now < v.wait || Math.abs(v.swing.speed) > 0.02 || v.swing.theta !== before[0] && Math.abs(v.swing.theta - before[0]) > 2e-4 || v.stand !== before[1] || v.flip !== before[2];
+  // (the spring goes on until the panel is within REST of where it was sent; then it is set there and drawn once more, so the same card in
+  // the same pose is the same picture, whatever the frames were. Under a hand the target is where the hand is)
+  let moving = turning || v.hand !== null || v.carry !== null || now < v.wait || Math.abs(v.swing.speed) > 0.02 || v.swing.theta !== before[0] && Math.abs(v.swing.theta - before[0]) > 2e-4 || v.stand !== before[1] || v.flip !== before[2] || Math.abs(v.target - v.swing.theta) > REST;
+  if (!moving && v.swing.theta !== v.target) {
+    v.swing.theta = v.target;
+    v.swing.speed = 0;
+    moving = true;
+  }
   if (moving || v.n === 0) {
     v.n = ++stamp;
     engine.setInteracting(true);
