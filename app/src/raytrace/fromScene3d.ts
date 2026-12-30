@@ -401,8 +401,10 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       // (tinsel is film with metal on it: it mirrors in its dye. Its wires are bright, tinned)
       if (yarn.look.tinsel) {
         // (the deep strips and the flashing ones: nearly white, with a breath of the dye)
-        const most = Math.max(c[0], c[1], c[2], 0.01), white = 0.75 - 0.25 * (1 - Math.min(c[0], c[1], c[2]) / most), pale = (v: number): number => (v / most) * (1 - white) + white;
-        Object.assign(materials[m], { color: [c[0] * 0.75, c[1] * 0.75, c[2] * 0.75], texture: undefined, transmit: 0, thicknessMm: 0.03, roughness: 0.14, f0: 0.04, metal: 0.9 });
+        // (a deep dye keeps its colour in its flash too, as the everyday views paint it: half white, red film read pink. Its other
+        // strips are the dye itself, not three quarters of it)
+        const most = Math.max(c[0], c[1], c[2], 0.01), dyed = 1 - Math.min(c[0], c[1], c[2]) / most, crisp = yarn.look.crisp, deep = crisp ? 1 : 0.75, white = crisp ? 0.72 - 0.56 * dyed : 0.75 - 0.25 * dyed, pale = (v: number): number => (v / most) * (1 - white) + white;
+        Object.assign(materials[m], { color: [c[0] * deep, c[1] * deep, c[2] * deep], texture: undefined, transmit: 0, thicknessMm: 0.03, roughness: 0.14, f0: 0.04, metal: 0.9 });
         Object.assign(materials[m + 1], { color: [pale(c[0]), pale(c[1]), pale(c[2])], texture: undefined, transmit: 0, thicknessMm: 0.03, roughness: 0.1, f0: 0.04, metal: 0.95 });
       }
       // (cotton string has no sheen at all, on its plies or its hairs)

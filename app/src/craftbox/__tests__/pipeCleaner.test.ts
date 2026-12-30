@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createCraftLayer, newSizeMm, sizeKey, sizeRange } from '../model';
 import { createProject } from '../../model/factory';
 import { packProject, unpackProject } from '../../project/zip';
-import { wireStub } from '../pipe';
+import { tufted, wireStub } from '../pipe';
 import { buildSprite, yarnLines } from '../sprites';
 import { pipeMeshes } from '../../raytrace/shape/pipe';
 
@@ -24,6 +24,26 @@ describe('a pipe cleaner', () => {
     project.layers.push(createCraftLayer('yarn', 0, 0, { yarn: 'pipe' }), { ...createCraftLayer('yarn', 9, 9), yarn: 'ribbon' as unknown as 'wool' });
     const back = unpackProject(packProject(project, [])).project.layers.slice(-2);
     expect(back.map((l) => (l.kind === 'craft' ? [l.yarn, l.sizeMm] : null))).toEqual([['pipe', 6], ['wool', 3]]);
+  });
+
+  // (CUT-236)
+  it('new, has its bundles clear of one another; saved before, it is made as it was', () => {
+    const made = createCraftLayer('yarn', 0, 0, { yarn: 'pipe' }), old = { ...made };
+    delete old.pipeV;
+    expect([made.pipeV, createCraftLayer('yarn', 0, 0, { yarn: 'tinsel' }).pipeV, createCraftLayer('yarn', 0, 0).pipeV]).toEqual([2, 2, undefined]);
+    const project = createProject();
+    project.layers.push(old, { ...made, id: 'b' });
+    expect(unpackProject(packProject(project, [])).project.layers.slice(-2).map((l) => (l.kind === 'craft' ? l.pipeV : null))).toEqual([undefined, 2]);
+    const a = buildSprite(spec('pipe', 1), PPM), b = buildSprite({ ...spec('pipe', 1), pipeV: 2 }, PPM);
+    expect(a.alb).not.toEqual(b.alb);
+    // the screw: a place without hairs between one bundle and the next, a third of the pitch; before, a seventh
+    const gap = (crisp: boolean): number => {
+      const used = new Array<boolean>(100).fill(false);
+      for (let i = 0; i < 4000; i++) { const q = tufted(i * 0.0137, 0, 1.14, 7, crisp), f = q.d / 1.14 - q.turn / (2 * Math.PI); used[Math.floor((f - Math.floor(f)) * 100)] = true; }
+      return used.filter((u) => !u).length / 100;
+    };
+    expect(gap(true)).toBeGreaterThan(0.2);
+    expect(gap(false)).toBeLessThan(0.1);
   });
 
   it('is bent true by a God-like hand and kinked by a poor one, whose wire sticks out further', () => {

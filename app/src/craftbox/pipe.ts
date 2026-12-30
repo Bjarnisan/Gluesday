@@ -22,6 +22,11 @@ export function kinked(pts: readonly P[], seed: number, slop: number, ppm: numbe
 
 /** A bundle of hair every so much of the thickness (a ridge on a real straight one), which is half a turn of the twist. */
 export const PITCH = 0.3;
+/**
+ * Made since 30 Dec 2026 (CraftLayer.pipeV 2): the twist is tighter and its bundles stand clear of one another, so that the screw is seen as a
+ * row of fine slanted slits. (One real stem under a hard lamp, about 6 mm thick: a slit every 1 to 1.2 mm.) The number is the pitch, as PITCH.
+ */
+export const PITCH_CRISP = 0.19;
 /** How far to each side of the top the hairs part (radians): a narrow valley along the middle, the wire at the bottom. */
 const PARTING = 0.05;
 
@@ -30,12 +35,13 @@ const PARTING = 0.05;
  * They gather into bundles that wind round as a screw, a thin place between them, no two quite even; on top they part to
  * both sides.
  */
-export function tufted(d: number, turn: number, pitch: number, seed: number): { d: number; turn: number } {
+export function tufted(d: number, turn: number, pitch: number, seed: number, crisp = false): { d: number; turn: number } {
   const phase = d / pitch - turn / (2 * Math.PI), k = Math.floor(phase), f = phase - k - 0.5;
-  const at = k + 0.5 + f * 0.86 + 0.16 * noise(k * 1.7, 0.3, seed + 31) + 0.07 * noise(turn * 2.2, k * 3.1, seed + 32);
+  const at = k + 0.5 + f * (crisp ? 0.6 : 0.86) + (crisp ? 0.09 : 0.16) * noise(k * 1.7, 0.3, seed + 31) + (crisp ? 0.04 : 0.07) * noise(turn * 2.2, k * 3.1, seed + 32);
   let off = turn - Math.PI / 2;
   off -= 2 * Math.PI * Math.round(off / (2 * Math.PI));
-  const part = PARTING * (1 + 0.6 * noise(d / 1.3, 0.8, seed + 33));
+  // (crisp: no parting; with the slits to be seen, a valley of dots along the middle was one line too many)
+  const part = crisp ? 0 : PARTING * (1 + 0.6 * noise(d / 1.3, 0.8, seed + 33));
   if (Math.abs(off) < part) turn = Math.PI / 2 + (off < 0 ? -1 : 1) * (part + 0.45 * (part - Math.abs(off)));
   return { d: (at + turn / (2 * Math.PI)) * pitch, turn };
 }
@@ -54,7 +60,7 @@ export function wireStub(end: P, before: P, seed: number, slop: number): P[] {
 /** How much the fur is pressed down at a place along it (mm), 0..1: a small child's has been squashed here and there. */
 export const squashed = (s: number, seed: number, slop: number): number => 0.6 * slop * Math.min(1, Math.max(0, noise(s / 7, 0.4, seed + 9) * 2));
 
-export function paintPipe(cv: Canvas, line: readonly P[], o: { sizeMm: number; colour: Rgb; seed: number; slop: number; lift: (s: number) => number }): void {
+export function paintPipe(cv: Canvas, line: readonly P[], o: { sizeMm: number; colour: Rgb; seed: number; slop: number; lift: (s: number) => number; crisp?: boolean }): void {
   const ppm = cv.ppm, R = o.sizeMm / 2;
   const pts = line.map(([x, y]): P => [x - cv.x0, y - cv.y0]);
   const total = (pts.length - 1) * 0.5;
@@ -79,9 +85,9 @@ export function paintPipe(cv: Canvas, line: readonly P[], o: { sizeMm: number; c
     return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
   };
   // the hairs, the lowest first: each from the wire outwards, square to it, all to one length
-  const rand = rng(o.seed + 3), pitch = PITCH * o.sizeMm;
+  const rand = rng(o.seed + 3), pitch = (o.crisp ? PITCH_CRISP : PITCH) * o.sizeMm;
   const hairs = Array.from({ length: Math.round(total * 620) }, () => {
-    const turn = rand() * 2 * Math.PI, stray = rand() < 0.004, t = tufted(rand() * total, turn, pitch, o.seed);
+    const turn = rand() * 2 * Math.PI, stray = rand() < 0.004, t = tufted(rand() * total, turn, pitch, o.seed, o.crisp);
     return { s: Math.min(total, Math.max(0, t.d)), turn: t.turn, stray, long: stray ? 1.06 + 0.1 * rand() : 0.93 + 0.1 * rand(), wave: (rand() - 0.5) * 0.24, lean: (rand() - 0.5) * (0.34 + 0.3 * o.slop), tone: 0.92 + 0.16 * rand() };
   }).sort((a, b) => Math.sin(a.turn) - Math.sin(b.turn));
   for (const f of hairs) {
