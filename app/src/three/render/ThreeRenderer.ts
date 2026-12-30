@@ -27,7 +27,7 @@ import { resolveCapture } from '../../model/capture';
 import type { RasterSpec } from '../../model/captureLayout';
 import { screenLookFor } from '../../render/capture/screenLook';
 import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../../render/Renderer';
-import { SceneBuilder, hexLinear, type Scene3D } from '../scene3d';
+import { SceneBuilder, hexLinear, type Scene3D, type Sheet3D } from '../scene3d';
 import { CalmSwell, paintSwell, type PaintSwell } from '../../spill/paintRelief';
 import type { Project } from '../../model/types';
 import { SampledLights, sample2, type Bounds2, MOVING_SKY } from './lighting';
@@ -224,14 +224,44 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const t0 = performance.now();
     // (on the card as it lay, not grown: a piece in the hand needs no ground beyond the edge, and that card is the same at every press)
     const made = this.hands.build({ ...input, project: base.from.project, layers: input.layers.filter((rl) => ids.has(rl.layer.id)) }, { light, swell, later: () => {} });
-    const old = base.built, mine = (s: { layerId: string | null }) => ids.has(s.layerId ?? '');
-    const at = old.sheets.findIndex(mine), gone = old.sheets.filter(mine).length;
-    const own = made.sheets.filter(mine), first = made.sheets.findIndex(mine), d = own.length - gone;
-    if (!gone || !own.length) return null;
-    const shift = <T extends { above?: number }>(q: T): T => (q.above !== undefined && q.above >= at + gone ? { ...q, above: q.above + d } : q);
-    const sheets = [...old.sheets.slice(0, at), ...own, ...old.sheets.slice(at + gone)];
-    const solids = [...old.solids.filter((q) => !mine(q)).map(shift), ...made.solids.filter(mine).map((q) => (q.above === undefined ? q : { ...q, above: q.above - first + at }))];
-    const inks = [...old.inks.filter((q) => !mine(q)).map(shift), ...made.inks.filter(mine).map((q) => ({ ...q, above: q.above - first + at }))];
+    const old = base.built, mine = (q: { layerId: string | null }) => ids.has(q.layerId ?? '');
+    // (each piece's sheets are one run, in the card as in what was made for it; were they not, the card is built, as before)
+    const runOf = (all: readonly Sheet3D[], id: string): readonly [number, number] | null => {
+      const a = all.findIndex((q) => q.layerId === id);
+      let b = a;
+      while (b >= 0 && b < all.length && all[b].layerId === id) b++;
+      return a < 0 || all.slice(b).some((q) => q.layerId === id) ? null : [a, b];
+    };
+    const was = new Map<string, readonly [number, number]>(), now = new Map<string, readonly [number, number]>();
+    for (const id of ids) {
+      const o = runOf(old.sheets, id), n = runOf(made.sheets, id);
+      if (!o || !n) return null;
+      was.set(id, o);
+      now.set(id, n);
+    }
+    // each piece's new sheets where its old ones were; `to`: where a place between the old sheets (how many lie below) is now
+    const sheets: Sheet3D[] = [], to = new Int32Array(old.sheets.length + 1), start = new Map<string, number>();
+    old.sheets.forEach((q, i) => {
+      to[i] = sheets.length;
+      const id = q.layerId ?? '', r = was.get(id);
+      if (!r) return void sheets.push(q);
+      if (i !== r[0]) return;
+      const [a, b] = now.get(id)!;
+      start.set(id, sheets.length);
+      sheets.push(...made.sheets.slice(a, b));
+    });
+    to[old.sheets.length] = sheets.length;
+    const kept = <T extends { above?: number }>(q: T): T => (q.above === undefined ? q : { ...q, above: to[q.above] });
+    // (what is drawn on a piece lies over its sheets: the same there)
+    const moved = <T extends { above: number; layerId: string | null }>(q: T): T => {
+      const [a, b] = now.get(q.layerId ?? '')!;
+      return { ...q, above: start.get(q.layerId ?? '')! + Math.min(b - a, Math.max(0, q.above - a)) };
+    };
+    // (the glue under and on the pieces stays as it was until the hand lets go: whether they have any of their own depends on what else
+    // lies under them, and only they were made here)
+    const solids = old.solids.map(kept);
+    const inks = [...old.inks.filter((q) => !mine(q)).map(kept), ...made.inks.filter(mine).map(moved)];
+    const own = sheets.filter(mine);
     const built: Scene3D = { ...old, sheets, solids, inks, roomMm: Math.ceil((beyondCard(input.project)?.px ?? 0) / (input.project.canvas.dpi / 25.4)) || undefined, version: `${old.version}+${hashSeed(...own.map((q) => q.meshVersion + q.materialVersion))}` };
     const layers = base.from.layers.map((rl) => (ids.has(rl.layer.id) ? input.layers.find((q) => q.layer.id === rl.layer.id)! : rl));
     this.wholeMs = performance.now() - t0;

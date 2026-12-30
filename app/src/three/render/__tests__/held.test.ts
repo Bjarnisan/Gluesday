@@ -294,3 +294,54 @@ describe('a piece in the hand is whole', () => {
     expect([got.x, got.z, got.xMax]).toEqual([rest.x, rest.z, rest.xMax]);
   }, 120000);
 });
+
+describe('pieces made whole in the hand, some apart', () => {
+  /** A star over the left edge, one over the right, a piece between them; `glue`: with hot glue between and above. */
+  const card = async (glue: boolean, grouped: boolean): Promise<Project> => {
+    const [E, f] = await Promise.all([import('../../../engine/Engine'), import('../../../model/factory')]);
+    const p = f.createProject({ dpi: 100 }), W = p.canvas.widthPx, H = p.canvas.heightPx;
+    const star = (id: string, x: number, glued = 'pva') => {
+      const l = { ...f.createShapeLayer(p, 'star', '#e8b830'), id };
+      l.transform = { ...l.transform, x, y: H / 2 };
+      l.look = { ...l.look, glue: { ...l.look.glue, type: glued as never, mess: 0.9, amount: 0.9 } };
+      return l;
+    };
+    const line = (id: string, y: number) => ({
+      id, kind: 'glue', name: 'glue', visible: true, locked: false, opacity: 1, blend: 'normal', elevationMm: 0, look: {}, seed: 4242,
+      transform: { x: 0, y: 0, rotation: 0, scale: 1, flipX: false }, glue: 'hot-glue',
+      strokes: [{ widthMm: 4, points: Array.from({ length: 20 }, (_, i) => [W * (0.1 + 0.8 * (i / 19)), y + 20 * Math.sin(i / 3)] as [number, number]) }],
+    }) as unknown as Project['layers'][number];
+    p.layers = glue
+      ? [star('A', 0), line('G1', H / 2), star('M', W / 2, 'hot-glue'), star('B', W), line('G2', H / 2 + 30), star('T', W / 3, 'hot-glue')]
+      : [star('A', 0), star('M', W / 2), star('B', W)];
+    if (grouped) p.groups = { v: 1, list: [{ id: 'g1', name: 'Group', visible: true, locked: false }], parent: { A: 'g1', B: 'g1' } } as never;
+    for (const l of p.layers) await E.engine.builder.ensure(p, l);
+    return p;
+  };
+  /** The order of the pieces' sheets, and for every solid and ink the pieces of the sheets just under and over it. */
+  const shape = (s: { sheets: { layerId: string | null }[]; solids: { id: string; above?: number }[]; inks: { id: string; above: number }[] }) => ({
+    order: s.sheets.map((q) => q.layerId),
+    between: [...s.solids, ...s.inks].map((q) => `${q.id} ${q.above === undefined ? '-' : `${s.sheets[q.above - 1]?.layerId ?? '^'}|${s.sheets[q.above]?.layerId ?? '$'}`}`).sort(),
+  });
+
+  for (const [what, glue, grouped] of [['two over the edge, one between', false, false], ['with hot glue between and above', true, false], ['two of a group', false, true]] as const)
+    it(`${what}: each in its own place, as a full build has them`, async () => {
+      const [{ wholeInHand }, { SceneBuilder }] = await Promise.all([import('../../../model/cardShapes'), import('../../scene3d/build')]);
+      const p = await card(glue, grouped), h = (await HAND())(p);
+      h.picture(p);
+      h.state.holding = true;
+      const input = make(wholeInHand(p, new Set(['A', 'B'])));
+      let builds = 0;
+      const build = h.r.builder.build;
+      h.r.builder.build = (...a: unknown[]) => (builds++, build.apply(h.r.builder, a));
+      const got = h.r.heldScene(input, keyOf(input), undefined, null);
+      expect(got).not.toBeNull();
+      expect([[...h.r.held.base.whole].sort(), builds]).toEqual([['A', 'B'], 0]);
+      const full = new SceneBuilder().build(input), mine = shape(got.scene);
+      expect(mine).toEqual(shape(full));
+      // (and both are whole: they reach past the card's edges)
+      const xs = (id: string) => got.scene.sheets.filter((q: { layerId: string }) => q.layerId === id).flatMap((q: { mesh: { position: Float32Array } }) => [...q.mesh.position].filter((_, i) => i % 3 === 0));
+      expect(Math.min(...xs('A'))).toBeLessThan(-1);
+      expect(Math.max(...xs('B'))).toBeGreaterThan(p.canvas.widthPx / ppm + 1);
+    }, 120000);
+});
