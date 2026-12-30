@@ -246,7 +246,7 @@ export function edgeShadowText(v: number): string {
 }
 
 // ---- the tape's edge shadow (docs/EDGE_FIBRES.md section 9, owner request U069): the same laws, the receiver is what the strip lies on
-/** Tape kind ids in the glue shaders' order (glue/tapeLook.TAPE_KIND_ID: clear 0, masking 1, washi 2, duct 3, electrical 4). */
+/** Tape kind ids in the glue shaders' order (glue/tapeLook.TAPE_KIND_ID: clear 0, masking 1, washi 2, duct 3, electrical 4, glitter 5). */
 export const TAPE_RING_KINDS: readonly TapeKind[] = ['clear', 'masking', 'washi', 'duct', 'electrical', 'glitter'];
 
 /** The step height (mm) a tape of this kind makes over what it lies on: its thickness (film plus adhesive, edgeFibres.TAPE_THICKNESS_MM). */

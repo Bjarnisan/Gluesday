@@ -50,7 +50,7 @@ describe('the programs of a first start', () => {
     expect([...asked].sort()).toEqual([...RENDER_PROGRAMS.map(([n]) => n), ...glueProgramList().map(([n]) => n)].sort());
     const from = asked.findIndex((n) => LATER.test(n));
     expect(asked.slice(from).every((n) => LATER.test(n))).toBe(true);
-    expect(asked.slice(from)).toHaveLength(9);
+    expect(asked.slice(from)).toHaveLength(10);
   });
 
   it('an empty card waits for none of the large ones; files and the other modes wait for all', async () => {
