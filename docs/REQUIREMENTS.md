@@ -1501,7 +1501,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - A cut edge shows a lit core wall whose visible width is thickness × tan(cut angle) (scissors about 28° falling to 10°, knife 12° to 4°, laser 2°), clamped to 0.02-0.15 mm: ≤ 0.10 mm on 80-120 gsm paper and ≤ 0.15 mm on card, covering 30-70 % of the perimeter by Cutting skill.
 - Source: Deduced from contact design §5.1 #2 white core; contact design §11.3 G13: Serves U014 ('the edges still don't look quite right') and U020 (thickness and properties differ).
 - Check: Gate G13 on V1/V7 under GATE_RIGS, against 02 stacked coloured paper corners and 01 printed hearts white core.
-- Evidence: pieces made from 30 Dec 2026 (drawV 7): the width of the cut side wanders along the outline by skill, God-like even (`app/src/model/rimWander.ts`; lip in `render/shaders/paper.ts`, wall slant in `three/scene3d/build.ts`; `model/__tests__/rimWander.test.ts`). Measured in a photo, Weekend crafter, one round piece: rim on 79 % of the outline before, 58 % after. In 3D paper and photos it is never wider than it was, only narrower or gone. A light letter cut close out of dark print is now cut at the letter (`fonts/printFonts.ts`): one outline. Waits for the owner. Missing: width by cut angle and tool.
+- Evidence: pieces made from 30 Dec 2026 (drawV 7): the width of the cut side wanders along the outline by skill, God-like even (`app/src/model/rimWander.ts`; lip in `render/shaders/paper.ts`, wall slant in `three/scene3d/build.ts`; `model/__tests__/rimWander.test.ts`). Measured in a photo, Weekend crafter, one round piece: rim on 79 % of the outline before, 58 % after. In 3D paper and photos it is never wider than it was, only narrower or gone. A light letter cut close out of dark print is now cut at the letter (`fonts/printFonts.ts`): one outline. The owner, 30 Dec: "Yes, both". Missing: width by cut angle and tool.
 
 **CUT-116 · Exposed core drawn as sub-pixel wall** — *Planned* (owner: build order) · deduced
 
@@ -2240,7 +2240,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: the owner's list: the perforation holes are too small and cannot be adjusted. Proportion from two real photos in the references (teeth about as wide as or narrower than the holes), by eye.
 - Evidence: `cut/cardOutline.ts` stampHoles, `CardShape.hole`. Test: `cut/__tests__/stampHole.test.ts`, `oldCuts.test.ts`. Looked at in the program.
 
-**CUT-235 · A steady hand cuts a circle round, not as a polygon** — *Met, waits for the owner's yes* (owner: team/next-round-cuts) · deduced
+**CUT-235 · A steady hand cuts a circle round, not as a polygon** — *Met* (the owner, 30 Dec: "Yes, cut them like this") · deduced
 
 - On a piece made from now on (drawV 7), scissors from Weekend crafter up follow a curve in long arcs with a few soft corners and flats of very uneven length, fewer at Master, none at God-like. Straight sides, corners, points, letters, stickers, knife cuts and tears stay as they were; so do Kindergarten and Daycare, which the owner approved. Between Kindergarten and Weekend crafter it comes in little by little, and there the square steps along an edge become few, and end in a point.
 - Source: 28 Dec, two judges picked out all 16 of our cards; the first thing they named was round pieces with 7 to 16 straight sides, then small steps repeated along an edge (cards 08 and 15).
@@ -3358,6 +3358,12 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: a black, a navy, a green and a red card at Very best (a part) and Good, by day and by lamp, beside the real black sheet at 8 dots a mm.
 - Evidence: raytrace/matter/darkFibres.ts, spliced in body.ts. Measured 26 Dec on ours at 8 dots a mm: fine unevenness 7 to 15 % before, 13 to 19 % after (black scan 18 to 20 %); white and mid blue paper the same within 1 to 4 steps of 255. Missing: fewer bright threads than the black scan (17 to 80 in a square cm, scan about 100), no real photo of navy or dark green close enough, thresholds of "dark" are a choice, crumpled dark paper seen on one card only.
 
+**RND-221 · In a photo the pale fibres of coloured paper are not sown evenly** — *Partly met* (owner: 30 Dec, "Yes, use the clumps"; blind test of 30 Dec) · deduced
+
+- On dyed construction paper and on kraft the pale fibres lie in patches with bare paper between, many short and faint, a few long and bright; on construction paper more lie the way the sheet ran. Nothing repeats. Their mean strength is about as before. Black and navy threads (RND-218), streaks, white paper and the Standard and 3D paper views are as before. Photos of saved cards show the new spread.
+- Check: a blue, a brown and a black sheet photographed before and after, whole and close.
+- Evidence: raytrace/matter/nature.ts `dyedHairs`, `strandLot`. Measured 30 Dec on three of our sheets at 8 dots a mm: count per 5 mm square, variance over mean, 0.85 to 1.0 before, 1.25 to 1.5 after; light above the sheet in the threads 7 to 11 % less than before. Missing: no real photo of coloured construction paper with a known scale.
+
 **RND-191 · In a photo sewn thread is twisted thread that goes down into its holes** — *Partly met* (owner: 25 Dec, "the tasks on hold can be worked on now") · deduced
 
 - A sewn word and a seam are thread of two plies, stitch by stitch as in the other views, down into the needle holes at both ends. Burnt work and the back of the card stay the picture. Yarn is as before.
@@ -3368,6 +3374,12 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Thread sewn from now on (`sewV: 2`; a sewn word or line, and a piece held with stitches): pulled flat from hole to hole, small dark needle holes with the outline of the Holes tool's pin (an awl's, torn, below Weekend crafter; a pale rim only there). The hand sets the thread: about 2 mm wool at Daycare, 1.45, 1, 0.6, 0.55 mm at God-like; an end stands out of a hole now and then below Weekend crafter. A thickness a card gives its thread stays. Sewing saved without the mark is drawn as before, in all three views.
 - The millimetres are a guess: the real photos (references 11 and 24) give only thread against stitch length, about 0.1 to 0.25. A seam has no thickness of its own to set.
 - Source: the coordinator's round after the owner's "sew" requests; Test: `craftbox/__tests__/threadV2.test.ts` (old sprites pinned by number; flatter, holes unmoved, thickness by hand). `project/__tests__/samples/sew-v2.gluesday`. Seen 25 Dec: five levels in Standard and in a photo; an unmarked card's Standard export differs from before in 0 of 12.6 million values.
+
+**RND-220 · Cord looks like cotton string, not like polished plastic** — *Partly met* (owner: 30 Dec, "The rope looks too smooth and shiney", then "Yes, use the new cord") · user
+
+- Matt, no sheen at all; fibres along and across the plies; the three plies not quite alike; a short fur, thick here and thin there; cut ends come undone in a brush. A pale cord is a few per cent darker than the chosen colour: cotton is never paper white. Only cord made or chosen from now on (`cordV: 2`; Update card brings it): saved cards are as before in all three views. Wool, pipe cleaners, tinsel and thread are as before.
+- Real pictures looked at: references 07 (bast, jute, baker's twine) and 32 (butcher's cotton string in video). No close photo of plain cotton cord of known size, so hair length and density are by eye. There is no gold or silver cord kind; all cord is taken for cotton.
+- Evidence: raytrace/shape/yarn.ts `CORD`, `cordFibres`; craftbox/sprites.ts `yarn` (`cotton`). Missing: 3D paper shows the cord as a smooth round tube with its plies only painted.
 
 **RND-198 · In a photo a silver foil by a window is not one white patch** - *Partly met* · deduced
 
@@ -4509,6 +4521,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Evidence so far: none.
 - 25 Dec (status In progress to Partly met, checked in code and git, tests not run): the hot glue gun and flow are in the program (`app/src/glue/hotSim/`, `hotSim/__tests__/hotSim.test.ts`). Missing: the glue stick and white glue studies (`exp/glue-stick`, `exp/glue-wet`) are not merged.
 - 26 Dec: how dried white glue and a stick's swipe look is mended without the studies' code (GLU-176 to 3). The studies' flow itself is still not in the program: the wet study is too slow to run while one draws.
+- 30 Dec (team/next-stick-marks, waiting for the owner): where a glue stick goes. A blind judge twice named the straight, upright, square-ended grey bands beside glued pieces. Pieces made from now on (drawV 8, `glue/stickHand.ts`) get strokes to and fro slantwise across the piece or round inside its outline, bent by the wrist, with round slanted fronts, thinner ends and skipped places; what gets past the edge is less and a dull film, nothing at God-like (`glue/__tests__/stickHand.test.ts`). No real photo here shows a stick's strokes on card: the paths are reasoned, not measured. Earlier pieces keep their bands until Update card.
 
 **GLU-156 · Blown glitter moves like glitter in a real breath** — *Partly met* (owner: exp/glitter-blow) · user
 
@@ -6531,8 +6544,8 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Evidence: Built and seen on team/crayon at five levels, not yet on main.
 - A message that takes a while is pencilled in faintly at once; the ink follows.
 - 25 Dec (status In progress to Met, checked in code and git, tests not run): merged; `app/src/fonts/handwriting/`, `__tests__/write.test.ts`.
-- 29 Dec, branch team/next-handwriting, not on main and not yet seen by the owner: two judges picked our cards out by the handwriting (line of one width, kinks at joins, even baseline, repeats alike). Text written from now on (`written.flow`, old cards keep their writing until Update card) is laid out by `fonts/handwriting/flow.ts`: one stroke where the pen stays down, width and ink by movement, each letter bent its own way, a line that drifts, joins from Weekend crafter up. This replaces the broad nib of Master and God-like for new text. Check: `__tests__/flow.test.ts`.
-- 30 Dec (team/next-crayon, not on main, the owner has not seen it): in photos crayon and coloured pencil are a film with the grain of the paper showing through, not a raised ridge (`raytrace/films.ts`, `INK.dryHeight`); poster paint as it was. Photos of saved cards change too; the everyday view and 3D paper do not.
+- 29 Dec, approved by the owner on 30 Dec ("Yes, write like this"): two judges picked our cards out by the handwriting (line of one width, kinks at joins, even baseline, repeats alike). Text written from now on (`written.flow`, old cards keep their writing until Update card) is laid out by `fonts/handwriting/flow.ts`: one stroke where the pen stays down, width and ink by movement, each letter bent its own way, a line that drifts, joins from Weekend crafter up. This replaces the broad nib of Master and God-like for new text. Check: `__tests__/flow.test.ts`.
+- 30 Dec, approved by the owner ("Yes, use the thin layer"): in photos crayon and coloured pencil are a film with the grain of the paper showing through, not a raised ridge (`raytrace/films.ts`, `INK.dryHeight`); poster paint as it was. Photos of saved cards change too; the everyday view and 3D paper do not.
 
 **TXT-19 · Draw by hand** — *Met* (owner: team/crayon) · user
 
@@ -12150,6 +12163,16 @@ Replaces the goal under U107: in a drag the number of layers does not count at a
 
 Said after the six real cards were copied a third time. More photos and videos to measure by; the measured numbers go into the rows they belong to.
 
+### U110 · 30 Dec 2026, 06:03 to 06:08
+
+> The rope looks too smooth and shiney
+
+> All the standing cards look too perfect and straight. Normally the cards have a slight bend to them
+
+> It's really hard to judge what makes the cards look fake. Maybe it will help to add a little bit of dust and dirt?
+
+Said on the review page about our 16 cards of the two blind tests.
+
 ## Rows from team/next-fixes, 25 Dec (numbers to be given)
 
 **DOC-289 · The crash note says what was lost** — *Met* · deduced
@@ -12957,3 +12980,12 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
 - The first time an updated card is saved over its own file, that file is first copied beside it as "<name> (older look)"; if it cannot be copied, nothing is written over. Autosave writes only the browser's own store, never a saved card.
 - Test: `project/__tests__/updateCard.test.ts`.
+
+## Rows of 30 Dec
+
+**RND-222 · A photo is finished as a camera finishes one: white that is white, a little more contrast, sharp edges** - *Partly met* (owner: team/next-grade) · user
+
+- The lightest thousandth of a photo goes up towards 251 of 255 (at most 1.14 times), an S round its middle, the dark end down by at most 10, each colour for itself; a strong colour is only made lighter or darker, its weak parts hardly at all, so that it stays the colour that was picked; edges get one more sharpening when the picture is whole, on top of the camera pass's fine one, for the size it is looked at (1100 dots), with no dot going more than 3 past its neighbours (no halo). Photos by a phone and by the good camera of cards with the mark `finishedAs` (new cards, and old ones after "Update"); an old digicam, "Only the card" and the other looks are unchanged. One number sets the strength: `FINISH` in `raytrace/photo/finish.ts`.
+- Source: owner, 30 Dec: "You should research tricks the VFX industry uses to make things look more realistic as a new source of inspiration. What you've been doing so far is great, but I think we need to step things up a notch"; on the trial pictures: "Yes, finish photos like this".
+- Check: `raytrace/photo/__tests__/finish.test.ts`, `project/__tests__/newestLook.test.ts`.
+- Evidence: 16 cards at 1100 dots against 32 real photos, today -> built (real): lightest thousandth 235 -> 251 (253), spread 49 -> 57 (61), edge width 1.53 -> 1.28 dots (1.11; the trial 1.13). Built on team/next-grade, not in main: the owner has seen the trial, not yet the program's own pictures. Partly met: edges are still a little softer than real ones and than the trial's.

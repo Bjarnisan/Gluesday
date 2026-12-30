@@ -198,8 +198,9 @@ export interface GlueParams {
   sewV?: 2;
   /** With sewV 2: a careless hand's holes are torn, laced holes (craftbox/thread.ts). Absent = needle holes, as before. */
   holeV?: 2;
-  /** Never stored: from the layer's drawV (model/look.ts). Absent = glitter-glue curl and slide on glossy paper drawn as in 1.0.0. */
-  v?: 2;
+  /** Never stored: from the layer's drawV (model/look.ts). Absent = glitter-glue curl and slide on glossy paper drawn as in 1.0.0.
+   * 3 (drawV 8): 2, and a glue stick's strokes go as a hand's do (glue/stickHand.ts). */
+  v?: 2 | 3;
   /** White and glitter glue still wet: opaque and glossy. Absent = dried (the default at every skill level). */
   wet?: boolean;
 }
@@ -254,7 +255,7 @@ export interface LayerBase {
   /** Version mark of how a piece is made and drawn: set on pieces made from now on; absent = as in 1.0.0 (look.cut.v, look.glue.v). */
   /** Version mark of how a piece was handled (photo and 3D paper): a knocked corner now and then, and in 3D paper the bends a photo gives. Absent = neither. 1: corners drawn by the 3D views only (three/scene3d/corners.ts). 2: worn corners in every view (build/cornerPiece.ts). */
   handV?: 1 | 2;
-  drawV?: 2 | 3 | 4 | 5 | 6 | 7;
+  drawV?: 2 | 3 | 4 | 5 | 6 | 7 | 8;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;
   kind: LayerKind;
@@ -584,6 +585,8 @@ export interface GoldMend {
 }
 
 export interface CraftLayer extends LayerBase {
+  /** Cord: 2 = matt cotton string, plies not quite alike, a short fur, undone ends, in all three views. Absent = the hard even cord. */
+  cordV?: 2;
   /** Needle and thread: 2 = sewn flat, with thread as good as the hand. Absent = as in 1.0.0. */
   sewV?: 2;
   /** With sewV 2: torn, laced holes for a careless hand (craftbox/thread.ts). Absent = needle holes, as before. */
@@ -1246,6 +1249,8 @@ export interface Project {
   printedAs?: 1;
   /** A card made since the fold of an opened card is a soft valley with only a faint worn trace (raytrace/shape/foldMark.ts). Absent = its fold looks as it did. */
   softFold?: 1;
+  /** A card made since its photos are finished as a camera does it: white up to white, a little more contrast, sharper edges (raytrace/photo/finish.ts). Absent = its photos are as they were. */
+  finishedAs?: 1;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */

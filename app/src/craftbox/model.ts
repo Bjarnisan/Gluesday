@@ -3,7 +3,7 @@
  * layer is made of, what has to be rebuilt when it changes (craftSpec) and where it is (for picking and outlines).
  * A layer's place, turn and flip are NOT part of the build: moving or turning a thing never builds it again.
  */
-import { STITCH_MARKS } from '../model/newMarks';
+import { CORD_MARK, STITCH_MARKS } from '../model/newMarks';
 import { cardOutline } from '../cut/cardOutline';
 import { glueLocalBox, layerScaleXY, strokeOutline, type LocalBox } from '../engine/layerGeometry';
 import { groupIndex } from '../model/groups';
@@ -80,7 +80,7 @@ export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: P
     seed: opts.seed ?? randomSeed(),
     sizeMm: opts.sizeMm ?? newSizeMm(craft, opts.yarn),
     color: opts.color ?? d.color,
-    ...(craft === 'yarn' ? { yarn: opts.yarn ?? 'wool', sewV: STITCH_MARKS.sewV } : {}),
+    ...(craft === 'yarn' ? { yarn: opts.yarn ?? 'wool', sewV: STITCH_MARKS.sewV, ...(opts.yarn === 'cord' ? CORD_MARK : {}) } : {}),
     ...(opts.path ? { path: opts.path } : {}),
     ...(craft === 'thread' ? { stitch: opts.stitch ?? 'back', ...STITCH_MARKS } : {}),
     ...(opts.word ? { word: opts.word } : {}),
@@ -133,6 +133,8 @@ export interface CraftSpec {
   seed: number;
   skill: number;
   yarn?: 'cord' | 'wool' | 'pipe' | 'tinsel';
+  /** Cord as it is made today (CraftLayer.cordV). */
+  cord?: 2;
   /** Build px around the origin. */
   path?: [number, number][];
   /** Needle and thread: the lines (build px), the stitch, and how big the smallest readable thing is (mm). */
@@ -176,6 +178,7 @@ export function craftSpec(project: Project, layer: CraftLayer, buildScale: numbe
   const spec: CraftSpec = { kind: layer.craft, x: 0, y: 0, sizeMm: layer.sizeMm, color: layer.color, seed: layer.seed >>> 0, skill: craftSkill(project, layer) };
   if (layer.craft === 'yarn') spec.yarn = layer.yarn ?? 'wool';
   if (layer.craft === 'yarn' && layer.sewV === 2) spec.v = 2;
+  if (spec.yarn === 'cord' && layer.craft === 'yarn' && layer.cordV === 2) spec.cord = 2;
   if (layer.craft === 'post') {
     const { widthPx: W, heightPx: H } = project.canvas;
     spec.trip = layer.trip ?? 0.5;

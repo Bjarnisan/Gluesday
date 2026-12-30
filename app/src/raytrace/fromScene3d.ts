@@ -7,7 +7,7 @@
 import type { YarnLine } from '../craftbox/sprites';
 import { DRY_WHITE, SEEPED, SQUEEZED, seated, squeezedGlue } from './shape/squeezed';
 import type { NeedleShape } from '../craftbox/holes';
-import { isHalo, laidLines, yarnFibres, yarnMeshes, type YarnLook } from './shape/yarn';
+import { cordFibres, isHalo, laidLines, yarnFibres, yarnMeshes, type YarnLook } from './shape/yarn';
 import { givenWay, pipeMeshes, pressUnder } from './shape/pipe';
 import { tinselMeshes } from './shape/tinsel';
 import { PEELS_ID } from '../three/scene3d/build';
@@ -404,6 +404,12 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
         const most = Math.max(c[0], c[1], c[2], 0.01), white = 0.75 - 0.25 * (1 - Math.min(c[0], c[1], c[2]) / most), pale = (v: number): number => (v / most) * (1 - white) + white;
         Object.assign(materials[m], { color: [c[0] * 0.75, c[1] * 0.75, c[2] * 0.75], texture: undefined, transmit: 0, thicknessMm: 0.03, roughness: 0.14, f0: 0.04, metal: 0.9 });
         Object.assign(materials[m + 1], { color: [pale(c[0]), pale(c[1]), pale(c[2])], texture: undefined, transmit: 0, thicknessMm: 0.03, roughness: 0.1, f0: 0.04, metal: 0.95 });
+      }
+      // (cotton string has no sheen at all, on its plies or its hairs)
+      if (yarn.look.cotton) {
+        const cf = cordFibres(Math.max(c[0], c[1], c[2])), k = cf.dim / cf.mean;
+        Object.assign(materials[m], { color: [c[0] * k, c[1] * k, c[2] * k], texture: tex(cf.tex), roughness: 1, f0: 0 });
+        Object.assign(materials[m + 1], { color: [c[0] * cf.dim, c[1] * cf.dim, c[2] * cf.dim], roughness: 1, f0: 0 });
       }
       out.push({ ...yarn.body, material: m }, { ...yarn.hairs, material: m + 1 });
       // (a pipe cleaner's bare wire: dull steel)

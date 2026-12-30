@@ -445,7 +445,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
   if (isObj(l.written) && Array.isArray(l.written.strokes)) for (const s of l.written.strokes) if (isObj(s) && s.wave !== undefined && s.wave !== 1) delete s.wave;
   if (l.handV !== undefined && l.handV !== 1 && l.handV !== 2) delete l.handV;
   if (l.clipV !== undefined && !(layer.kind === 'text' && l.clipV === 2)) delete l.clipV;
-  if (l.drawV !== undefined && l.drawV !== 2 && l.drawV !== 3 && l.drawV !== 4 && l.drawV !== 5 && l.drawV !== 6 && l.drawV !== 7) delete l.drawV;
+  if (l.drawV !== undefined && l.drawV !== 2 && l.drawV !== 3 && l.drawV !== 4 && l.drawV !== 5 && l.drawV !== 6 && l.drawV !== 7 && l.drawV !== 8) delete l.drawV;
   if (glue && glue.pressingV !== undefined && glue.pressingV !== 2) delete glue.pressingV;
   if (glue && glue.sewV !== undefined && glue.sewV !== 2) delete glue.sewV;
   if (glue && glue.holeV !== undefined && glue.holeV !== 2) delete glue.holeV;
@@ -573,6 +573,8 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   if (json.printedAs === 1) p.printedAs = 1;
   delete p.softFold;
   if (json.softFold === 1) p.softFold = 1;
+  delete p.finishedAs;
+  if (json.finishedAs === 1) p.finishedAs = 1;
   if (json.burnedAs === 2 || json.burnedAs === 3) p.burnedAs = json.burnedAs;
   if (json.edgeSeen === 1) p.edgeSeen = 1;
 
@@ -838,6 +840,7 @@ function sanitizeCraft(l: CraftLayer): void {
   const d = CRAFT_DEFAULTS[l.craft];
   l.v = 1;
   if (l.sewV !== undefined && ((l.craft !== 'thread' && l.craft !== 'yarn') || l.sewV !== 2)) delete l.sewV;
+  if (l.cordV !== undefined && (l.craft !== 'yarn' || l.cordV !== 2)) delete l.cordV;
   if (l.holeV !== undefined && (l.craft !== 'thread' || l.holeV !== 2)) delete l.holeV;
   // (the kind of yarn first: a pipe cleaner is thicker than yarn may be)
   if (l.craft === 'yarn') l.yarn = l.yarn === 'cord' || l.yarn === 'pipe' || l.yarn === 'tinsel' ? l.yarn : 'wool';

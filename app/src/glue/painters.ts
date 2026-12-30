@@ -16,6 +16,7 @@ import { beyondPhysicsScale } from '../model/skill';
 import { hotOverdose } from './hotEnds';
 import { clamp01, lerp, noise1, noise2, smoothstep } from './noise';
 import { edt } from './sdf';
+import { stickDeposit, stickStrokes } from './stickHand';
 
 export interface PaintArgs {
   amount: number;
@@ -38,6 +39,8 @@ export interface PaintArgs {
   skill?: number;
   /** Multiplier on the squeeze-out bead width of wet glues from an explicit pressing (contact.pressingSpreadScale). Default 1. */
   spread?: number;
+  /** Glue stick put on as a hand puts it on (pieces made from now on, drawV 8: stickHand.ts). */
+  byHand?: boolean;
 }
 
 /** Tool-limit scale (1 up to Master, 0.75 at God-like) for the painters' physical minimums. */
@@ -277,8 +280,15 @@ function edgeLine(f: GlueField, P: Float32Array, strength: number, widthMm: numb
 
 export function paintGlueStick(f: GlueField, a: PaintArgs): void {
   const rng = new Rng(a.seed);
+  if (a.byHand) {
+    const hand = { amount: a.amount, mess: a.mess, size: a.size ?? 1, skill: a.skill ?? 0.5 };
+    const strokes = stickStrokes(f, rng, hand);
+    // (what gets past the edge is dry and thin: a dull film with the paper's tooth open in it)
+    if (strokes.length) finishStick(f, a, rng, stickDeposit(f, strokes, hand), 0.85, 0.05);
+    return;
+  }
   const A = a.amount, M = a.mess;
-  const cnt = a.count ?? 1, sz = a.size ?? 1;
+  const sz = a.size ?? 1;
   const theta = f.axis + (rng.chance(0.25) ? Math.PI / 2 : 0) + rng.gauss() * 0.18;
   const c = Math.cos(theta), s = Math.sin(theta);
   // extent of the shape in the stroke frame
@@ -377,10 +387,17 @@ export function paintGlueStick(f: GlueField, a: PaintArgs): void {
   const dep = new Float32Array(f.sd.length);
   const dryness = (1 - A) * 0.22;
   for (const L of lanes) rasterLane(f, L, dep, dryness);
+  finishStick(f, a, rng, dep, 1);
+}
+
+/** What the deposit makes: the bond under the paper, the film past the edge (`outside` of its strength), the line and crumbs. */
+function finishStick(f: GlueField, a: PaintArgs, rng: Rng, dep: Float32Array, outside: number, bond = 0.1): void {
+  const A = a.amount, M = a.mess;
+  const cnt = a.count ?? 1, sz = a.size ?? 1;
   // bond under the piece
-  for (let k = 0; k < dep.length; k++) if (f.inside[k]) f.under[k] = smoothstep(0.1, 0.42, dep[k]);
+  for (let k = 0; k < dep.length; k++) if (f.inside[k]) f.under[k] = smoothstep(bond, bond + 0.32, dep[k]);
   // visible smears on the card: only when the glue was swiped on the card itself (mess)
-  const vis = smoothstep(0, 0.35, M) * lerp(0.6, 1, A) * lerp(0.55, 1, sz);
+  const vis = smoothstep(0, 0.35, M) * lerp(0.6, 1, A) * lerp(0.55, 1, sz) * outside;
   if (vis > 0) for (let k = 0; k < dep.length; k++) if (!f.inside[k] && dep[k] > 0) f.surf[k] = Math.max(f.surf[k], dep[k] * vis);
   // a slight line of glue pushed out from under the edge
   edgeLine(f, f.under, 0.18 + 0.3 * M, 0.25);

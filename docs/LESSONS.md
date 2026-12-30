@@ -165,6 +165,9 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 
 - Every edge equally sharp, one even light and one even colour are signs of a computer. So are pure black and pure white.
 - Shadows on coloured paper keep the colour of the paper. They do not go black.
+- **Measure the finished picture, not only the paper** (30 Dec, 32 real and 32 of our photos at 1100 dots). In four of five pairs ours had duller white (238 against 253 of 255), softer edges (1.57 against 1.11 dots) and a quarter less contrast. No judge had named it. Film studios do this check on every shot. Doubt: the real ones came from the web, where pictures are sharpened too.
+- **Raise each colour for itself, not the brightness.** Raising brightness turned a red mug brown and a yellow dot white (30 Dec, our own trial).
+- **Measure what we have before copying a trick.** Film studios turn every brick a little; our pieces already lay 1.7 degrees off level in the middle, and more only made small ones look dented (30 Dec, one change at a time on four cards). A photographer's light was hardly seen either.
 - More computing does not help. More samples, more bounces and finer meshes changed nothing one sees. Materials, shape and light did.
 - **Light dots in dark places** of a photo were chance noise, not light through a seam: 18 on a page in shade at Quick, none at Good (26 Dec, our own renders, sure). Count them at two qualities before looking for a leak.
 - **Two safety limits in a row flatten everything.** Each kept uneven light within its bounds, and together they took nearly all of it away (26 Dec). A sheet's light falls by 11 % by day and 20 % by lamp in the middle photo; one photo in ten reaches 28 and 43 %. The shadow beside a lifted piece is 2.1 mm wide (0.8 to 3.7) and keeps 19 % of the light; ours was 0.9 to 1.6 mm. A standing card looks real when one page shades the other.
@@ -173,6 +176,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **A head and shoulders are wider than a picture of one card.** Close by they are only a round dark shape; with the camera further back one sees who it is (26 Dec, our own renders).
 - **Fixing one photo can break another.** Light and shadows were made softer to match real photos of plain paper, and then a real card with lifted pieces in low, hard light could no longer be copied (26 Dec, six real cards made twice). Keep the same six cards as a test, photograph the same saved card with the old and the new program, and look at the spread over many photos, not at one.
 - **By lamp, white paper is not one white.** Red against blue changes 9 to 20 % from one end of a real sheet to the other; ours changed 3 %, now about 6. Three photos, so not sure of the size. The middle keeps its white.
+- **A photo is finished as a camera finishes one** (30 Dec; 32 real photos and 32 of ours at 1100 dots, fairly sure; the owner said yes to a trial): real ones have their lightest thousandth at 253 (ours 238) and edges 1.1 dots wide (ours 1.6). Our own fine sharpening was not lost when made small (11 levels at full size, 9 at 1100 dots), only weak: sharpen as wide as the looked-at size needs, and hold each dot near its neighbours (3 levels past them gave a faint rim half as strong as 7 did, for edges 0.04 dots wider).
 - **What a camera adds goes by the place in the whole picture.** A photo taken in parts began its colour clouds again in every part. Nobody saw it; a difference picture did.
 
 ### 3.2 Colour
@@ -254,6 +258,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **Coloured pencil** (one scanned chart, not sure): even the darkest end keeps small light cells, 3 to 6 % of the area. **Gouache** (one painting measured, two looked at, not sure): matt, and the tone within one wet stroke varies little, about 0.1 to 0.2; soft patches read as blur.
 - Look at a filled area close up, not only at single lines: in ours a later pass cut a pale seam through the earlier one of the same stroke.
 - **Threads in dark paper** (27 Dec; one scan and two photos, sizes guessed, not sure): short, about 0.35 mm, mostly the dye of the sheet itself and about 1.5 times as light, about 100 per cm² on the one black scan. A whole dark sheet looks nearly flat with a soft mottle. Never lighten a thread in dark paper towards the square root of its colour: it becomes a white hair (sure, seen on five of our cards).
+- **Pale fibres in coloured paper** (30 Dec; a blind judge, our own renders, 2 real pictures at guessed scales; fairly sure of ours, not of the real ones): sown evenly, all one brightness, they read as drawn. Ours measured p90/p10 of brightness 1.3 (a real card fan 1.5 to 2.0) and count per 5 mm square spread 0.85 times its mean (real 0.9 to 2.3). Now clumps and bare places, many short and faint, a few long and bright. In a photo the curls on construction paper came from `nature.ts`, those on kraft from its tile, not from the fibre mats: switch a source off and render before mending it.
 - **Paper that waves under wet paint** (27 Dec; our own eye, no real photo here): waves as real height, added to the sheet's own lift, read as paper, best seen aslant. The same waves as shading only, in the flat view, read as grey smudges: leave them out there.
 
 ### 3.4 Edges
@@ -307,6 +312,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 ### 3.6 Thread and wool
 
 - The wool measured was about 3.4 mm thick, dull, with ridges about 0.8 of its width apart at some 30 degrees.
+- Cotton string is matt. What made ours polished plastic (owner, 30 Dec) was less the shine than plies that were clean hard ribbons: fibres along and over them did the most, the sheen off little. A pale material gets no fibre picture if the picture may only brighten it.
 - Wool is no rope: loose strands whose twist drifts and which swell and thin out. Cord is hard and even.
 - From where one looks at a card no single hair is seen. Close up they lie along the thread and lift; they do not stand like bristles.
 - Better skill means finer thread.

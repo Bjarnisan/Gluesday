@@ -201,6 +201,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     lift: number;
     /** The card being built again since the hand let go; `built` once it is. */
     job: { job: StepJob<Scene3D>; key: unknown[]; shapes: number; built: Scene3D | null } | null;
+    /** The hot glue of where the pieces now lie has been asked for. */
+    glue?: true;
   } | null = null;
 
   private letGoOfHeld(): void {
@@ -241,7 +243,10 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const held = this.held!;
     held.lift = Math.max(held.lift, liftNeeded(base.built, moved, held.under));
     let job = held.job;
-    if (job && (holding || !same(job.key))) {
+    // (only more hot glue has come, the count in the key: the build is finished and shown, and rebuilt() then adds the glue behind
+    // the picture, all that came meanwhile at once)
+    const glueOnly = (j: NonNullable<typeof job>) => j.key.length === key.length && key.every((v, i) => v === j.key[i] || (v === hotSimGeneration() && j.key[i] === j.shapes));
+    if (job && (holding || (!same(job.key) && !glueOnly(job)))) {
       job.job.cancel();
       job = held.job = null;
     }
@@ -252,6 +257,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
         this.held = null;
         return null;
       }
+      // (the hot glue the pieces now lie under or on is worked out again off the page: asked at once, not when the build comes to it)
+      if (!held.glue) (held.glue = true), this.builder.hotGlue(input);
       if (!job) {
         const off = this.putOff(), run = runInSteps(this.builder.buildSteps(input, { light, swell, later: off.later }), { urgency: SOON });
         const next = (held.job = { job: run, key, shapes: hotSimGeneration(), built: null as Scene3D | null });
@@ -510,6 +517,11 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     return { input, key, swell };
   }
 
+  /** No pictures of a held piece (Renderer.heldFor): the sheets themselves are moved here (heldScene). */
+  protected override holdsPictures(): boolean {
+    return false;
+  }
+
   /** The sheets themselves have the wavy edge of a crumpled card (scene3d/build.ts). */
   protected override bentIn(): boolean {
     return true;
@@ -712,7 +724,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     }
     const done = this.again;
     if (done?.built) {
-      old = this.scene = { key: done.key, built: done.built, scene: done.built, epoch: old!.epoch + 1, shapes: done.shapes, from: input };
+      // (built again to the same card, which the glue that came often gives: the light sum goes on, it is not begun anew)
+      old = this.scene = { key: done.key, built: done.built, scene: done.built, epoch: old!.epoch + (done.built.version === old!.built.version ? 0 : 1), shapes: done.shapes, from: input };
       this.again = null;
     }
     if (!this.again && old!.shapes !== shapes) {

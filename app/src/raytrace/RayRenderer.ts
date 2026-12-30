@@ -51,6 +51,7 @@ import { aim, ANGLES, anglesOf, partOf, type Body, type PhotoAngle } from './pho
 import { boxOf, FINER, HALO, handyBy, OPENING, partsOf, SOFT, takeInParts } from './photo/fine';
 import { casual, lensTint, lightOf, nightOf, warmLean, warmLit, whiteOf, type Take } from './photo/casual';
 import { deviceOf, flashAt } from './photo/device';
+import { finished, finishingOf } from './photo/finish';
 import { framed, isFramed, UNFRAMED, type Ground } from './photo/framing';
 import { cast } from './photo/person/cast';
 import { meshOf, pose, sized, sizeFor, type Person } from './photo/person/pose';
@@ -266,6 +267,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   override renderView(input: RenderInput, view: ViewState, want: { scale: number; draft: boolean; panning?: boolean }): RenderResult {
     this.armed = true;
     return super.renderView(input, view, want);
+  }
+
+  /** No pictures of a held piece (Renderer.heldFor): nothing is dragged in a traced picture. */
+  protected override holdsPictures(): boolean {
+    return false;
   }
 
   /** A traced picture has the wavy edge of a crumpled card; the Standard picture that stands in for it until then gets it like Standard's. */
@@ -493,7 +499,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
         const thread = sewn?.v === 2 ? sewn : null;
         if (!thread && (l.kind !== 'craft' || l.craft !== 'yarn' || l.burn)) return [];
         const spec = thread ?? craftSpec(input.project, l as CraftLayer, by);
-        return [[l.id, { lines: () => (thread ? threadRuns(thread, px * by) : yarnLines(spec, px * by)).map((q) => ({ ...q, lift: q.lift.map((v) => v * big) })), look: { sizeMm: spec.sizeMm * big, soft: !thread && spec.yarn !== 'cord', seed: spec.seed, ...(thread && { thread: hexLinear(spec.color) }), ...(!thread && (l as CraftLayer).sewV === 2 && { v: 2 as const }), ...(!thread && (spec.yarn === 'pipe' || spec.yarn === 'tinsel') && { pipe: 1 - spec.skill }), ...(!thread && spec.yarn === 'tinsel' && { tinsel: true as const }), ...((thread || (l as CraftLayer).sewV === 2) && { poor: Math.max(0, 1 - 2 * spec.skill) }) }, ...(thread && { holes: () => holesOf(thread, px * by) }), to: (x: number, y: number): [number, number] => [(m[0] * x + m[3] * y) * by + m[6] / px, (m[1] * x + m[4] * y) * by + m[7] / px] }] as const];
+        return [[l.id, { lines: () => (thread ? threadRuns(thread, px * by) : yarnLines(spec, px * by)).map((q) => ({ ...q, lift: q.lift.map((v) => v * big) })), look: { sizeMm: spec.sizeMm * big, soft: !thread && spec.yarn !== 'cord', seed: spec.seed, ...(!thread && spec.cord && { cotton: true as const }), ...(thread && { thread: hexLinear(spec.color) }), ...(!thread && (l as CraftLayer).sewV === 2 && { v: 2 as const }), ...(!thread && (spec.yarn === 'pipe' || spec.yarn === 'tinsel') && { pipe: 1 - spec.skill }), ...(!thread && spec.yarn === 'tinsel' && { tinsel: true as const }), ...((thread || (l as CraftLayer).sewV === 2) && { poor: Math.max(0, 1 - 2 * spec.skill) }) }, ...(thread && { holes: () => holesOf(thread, px * by) }), to: (x: number, y: number): [number, number] => [(m[0] * x + m[3] * y) * by + m[6] / px, (m[1] * x + m[4] * y) * by + m[7] / px] }] as const];
       })),
       stick: new Set(input.layers.flatMap(({ layer: l, built }) => ((l.kind === 'glue' ? l.glue === 'glue-stick' && !l.laid?.film : built?.pieces.some((q) => q.look.glue.type === 'glue-stick')) ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ...cardInkOf(input) };
   }
@@ -718,6 +724,9 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     // (a card that stands keeps its pages alike: their white has limits of its own)
     const warmth = (x: number, y: number): number => { const [r, , b] = whiteAt(lamps, [x, y, top], above); return r / Math.max(1e-9, b); };
     t.lean = evening && !sides ? warmLean(id, take!.n, { w, h }, warmth, mainWay(lamps), own.camera.right, own.camera.down) : [0, 0, 0, 0];
+    // (the last step, as a camera does it: photo/finish.ts. It comes on top of the camera pass's own fine sharpening, which is of a dot or two:
+    // so the owner saw it and said yes, and without it edges seen small are wider)
+    const how = take && !angle.clean ? finishingOf(folded?.project ?? input.project) : null;
     t.finish = [device.edge, device.halo * (t.fine ? HALO : 1), device.colour, angle.clean ? 0 : device.full];
     t.soft = small || angle.clean ? 0 : t.fine ? SOFT : (device.soft * (part ? long : Math.max(first.width, first.height))) / 1200;
     t.balance = (missed ?? whiteOf(angle, t.night)).map((x, c) => (x * mixed[c]) / level) as V3;
@@ -729,9 +738,12 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     this.photoGoesOn = true;
     try {
       const again = async (lost: RayTracer): Promise<RayTracer> => (spare = await lost.again(on?.signal));
-      if (!size.fine || part) return await develop(t, samples, on, device.corner, again);
+      // (on the way only the light end and the contrast, which cost little; sharpened once, when it is all there, and a preview not at all)
+      const hooks: PhotoHooks | undefined = how && on?.look ? { ...on, look: (px) => on.look!(finished(px, { tone: how.tone, sharp: 0 })) } : on;
+      const last = (px: PixelImage): PixelImage => finished(px, how && (small || part ? { tone: how.tone, sharp: 0 } : how));
+      if (!size.fine || part) return last(await develop(t, samples, hooks, device.corner, again));
       const parts = partsOf(width, height, samples, boxOf([...round, ...(besides ?? [])], own.camera, width, height));
-      return await takeInParts(t, { width, height, camera: own.camera, view, first, parts, corner: device.corner, soft: angle.clean ? 0 : SOFT }, on ?? {}, again);
+      return last(await takeInParts(t, { width, height, camera: own.camera, view, first, parts, corner: device.corner, soft: angle.clean ? 0 : SOFT }, hooks ?? {}, again));
     } finally {
       this.photoGoesOn = false;
       if (spare && !this.gone && this.photoTracer) this.photoTracer = { ...this.photoTracer, tracer: Promise.resolve(spare) };
