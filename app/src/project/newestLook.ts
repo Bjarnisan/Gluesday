@@ -15,6 +15,7 @@ import { layoutOf } from '../render/capture/caps';
 import { cardPaperOf, resolveLook } from '../model/look';
 import { groupIndex } from '../model/groups';
 import * as N from '../model/newMarks';
+import { finishingOf } from '../raytrace/photo/finish';
 import { DEFAULT_STICKER } from '../model/sticker';
 import type { ID, Layer, PieceLook, Project } from '../model/types';
 import type { Pokes } from '../model/pokes';
@@ -33,6 +34,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.easedAs': true,
   'Project.printedAs': true,
   'Project.softFold': true,
+  'Project.finishedAs': true,
   'Background.overEdge': true,
   'CardCrease.lit': true,
   'CardShape.hole': true,
@@ -153,6 +155,7 @@ const SAY = {
   flattened: (n: number) => s(n, '1 flattened-out piece has sharper creases.', '# flattened-out pieces have sharper creases.'),
   edge: () => 'The shape of the card’s edge shows also without a table.',
   fold: () => 'The fold of the card is softer, with less wear.',
+  photo: () => 'Photos of the card are whiter and sharper, as a camera finishes them.',
   crumple: () => 'The creases of the crumpled card catch the light.',
   stamp: () => 'The stamp edge gets larger holes.',
   date: () => 'The date on the tape picture is sized to the picture.',
@@ -320,6 +323,10 @@ function walk(was: Project): { project: Project; look: OlderLook } {
     if (d.softFold !== NEW_CARD_MARKS.softFold) {
       d.softFold = NEW_CARD_MARKS.softFold;
       if (d.opening) note('fold', 'card');
+    }
+    if (d.finishedAs !== NEW_CARD_MARKS.finishedAs) {
+      d.finishedAs = NEW_CARD_MARKS.finishedAs;
+      if (finishingOf(d as Project)) note('photo', 'card');
     }
     if (d.crease && d.crease.lit !== N.CREASE_LIT) {
       d.crease.lit = N.CREASE_LIT;

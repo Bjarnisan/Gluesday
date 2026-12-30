@@ -130,6 +130,30 @@ describe('a piece in the hand', () => {
     expect(h.r.scene.from.layers[1].layer).toBe(start.layers[1]);
   }, 60000);
 
+  it('more hot glue comes while the card is built: the build goes on and is shown, and the glue is added after it (rebuilt)', async () => {
+    const { hotArrived, hotSimGeneration } = await import('../../../glue/hotSim/cache');
+    const h = (await HAND())();
+    h.picture(start);
+    h.state.holding = true;
+    h.picture(movedBy(start, 30));
+    h.state.holding = false;
+    const end = make(movedBy(start, 30)), keyAt = () => [...keyOf(end), hotSimGeneration()], first = keyAt(), was = hotSimGeneration();
+    expect(h.r.heldScene(end, first, undefined, null)).not.toBeNull();
+    const job = h.r.held.job.job;
+    // (two answers while it is built: neither throws it away)
+    hotArrived();
+    hotArrived();
+    expect(h.r.heldScene(end, keyAt(), undefined, null)).not.toBeNull();
+    expect(h.r.held.job.job).toBe(job);
+    expect(await job.done).toBeTruthy();
+    expect(h.r.heldScene(end, keyAt(), undefined, null)).toBeNull();
+    // (shown with the count it was built with: rebuilt() sees that only the glue is newer, and builds once more behind the picture)
+    expect(h.r.held).toBeNull();
+    expect(h.r.scene.key).toEqual(first);
+    expect(h.r.scene.shapes).toBe(was);
+    expect(hotSimGeneration()).toBe(was + 2);
+  }, 60000);
+
   const changes: [string, (p: Project) => Project, boolean][] = [
     ['undo', () => start, true],
     ['delete', (p) => ({ ...p, layers: p.layers.filter((l) => l.id !== 'star') }), false],
