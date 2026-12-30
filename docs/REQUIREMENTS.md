@@ -1501,7 +1501,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - A cut edge shows a lit core wall whose visible width is thickness × tan(cut angle) (scissors about 28° falling to 10°, knife 12° to 4°, laser 2°), clamped to 0.02-0.15 mm: ≤ 0.10 mm on 80-120 gsm paper and ≤ 0.15 mm on card, covering 30-70 % of the perimeter by Cutting skill.
 - Source: Deduced from contact design §5.1 #2 white core; contact design §11.3 G13: Serves U014 ('the edges still don't look quite right') and U020 (thickness and properties differ).
 - Check: Gate G13 on V1/V7 under GATE_RIGS, against 02 stacked coloured paper corners and 01 printed hearts white core.
-- Evidence: pieces made from 30 Dec 2026 (drawV 7): the width of the cut side wanders along the outline by skill, God-like even (`app/src/model/rimWander.ts`; lip in `render/shaders/paper.ts`, wall slant in `three/scene3d/build.ts`; `model/__tests__/rimWander.test.ts`). Measured in a photo, Weekend crafter, one round piece: rim on 79 % of the outline before, 58 % after. In 3D paper and photos it is never wider than it was, only narrower or gone. A light letter cut close out of dark print is now cut at the letter (`fonts/printFonts.ts`): one outline. Waits for the owner. Missing: width by cut angle and tool.
+- Evidence: pieces made from 30 Dec 2026 (drawV 7): the width of the cut side wanders along the outline by skill, God-like even (`app/src/model/rimWander.ts`; lip in `render/shaders/paper.ts`, wall slant in `three/scene3d/build.ts`; `model/__tests__/rimWander.test.ts`). Measured in a photo, Weekend crafter, one round piece: rim on 79 % of the outline before, 58 % after. In 3D paper and photos it is never wider than it was, only narrower or gone. A light letter cut close out of dark print is now cut at the letter (`fonts/printFonts.ts`): one outline. The owner, 30 Dec: "Yes, both". Missing: width by cut angle and tool.
 
 **CUT-116 · Exposed core drawn as sub-pixel wall** — *Planned* (owner: build order) · deduced
 
@@ -2240,7 +2240,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: the owner's list: the perforation holes are too small and cannot be adjusted. Proportion from two real photos in the references (teeth about as wide as or narrower than the holes), by eye.
 - Evidence: `cut/cardOutline.ts` stampHoles, `CardShape.hole`. Test: `cut/__tests__/stampHole.test.ts`, `oldCuts.test.ts`. Looked at in the program.
 
-**CUT-235 · A steady hand cuts a circle round, not as a polygon** — *Met, waits for the owner's yes* (owner: team/next-round-cuts) · deduced
+**CUT-235 · A steady hand cuts a circle round, not as a polygon** — *Met* (the owner, 30 Dec: "Yes, cut them like this") · deduced
 
 - On a piece made from now on (drawV 7), scissors from Weekend crafter up follow a curve in long arcs with a few soft corners and flats of very uneven length, fewer at Master, none at God-like. Straight sides, corners, points, letters, stickers, knife cuts and tears stay as they were; so do Kindergarten and Daycare, which the owner approved. Between Kindergarten and Weekend crafter it comes in little by little, and there the square steps along an edge become few, and end in a point.
 - Source: 28 Dec, two judges picked out all 16 of our cards; the first thing they named was round pieces with 7 to 16 straight sides, then small steps repeated along an edge (cards 08 and 15).
@@ -6531,8 +6531,8 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Evidence: Built and seen on team/crayon at five levels, not yet on main.
 - A message that takes a while is pencilled in faintly at once; the ink follows.
 - 25 Dec (status In progress to Met, checked in code and git, tests not run): merged; `app/src/fonts/handwriting/`, `__tests__/write.test.ts`.
-- 29 Dec, branch team/next-handwriting, not on main and not yet seen by the owner: two judges picked our cards out by the handwriting (line of one width, kinks at joins, even baseline, repeats alike). Text written from now on (`written.flow`, old cards keep their writing until Update card) is laid out by `fonts/handwriting/flow.ts`: one stroke where the pen stays down, width and ink by movement, each letter bent its own way, a line that drifts, joins from Weekend crafter up. This replaces the broad nib of Master and God-like for new text. Check: `__tests__/flow.test.ts`.
-- 30 Dec (team/next-crayon, not on main, the owner has not seen it): in photos crayon and coloured pencil are a film with the grain of the paper showing through, not a raised ridge (`raytrace/films.ts`, `INK.dryHeight`); poster paint as it was. Photos of saved cards change too; the everyday view and 3D paper do not.
+- 29 Dec, approved by the owner on 30 Dec ("Yes, write like this"): two judges picked our cards out by the handwriting (line of one width, kinks at joins, even baseline, repeats alike). Text written from now on (`written.flow`, old cards keep their writing until Update card) is laid out by `fonts/handwriting/flow.ts`: one stroke where the pen stays down, width and ink by movement, each letter bent its own way, a line that drifts, joins from Weekend crafter up. This replaces the broad nib of Master and God-like for new text. Check: `__tests__/flow.test.ts`.
+- 30 Dec, approved by the owner ("Yes, use the thin layer"): in photos crayon and coloured pencil are a film with the grain of the paper showing through, not a raised ridge (`raytrace/films.ts`, `INK.dryHeight`); poster paint as it was. Photos of saved cards change too; the everyday view and 3D paper do not.
 
 **TXT-19 · Draw by hand** — *Met* (owner: team/crayon) · user
 
@@ -12149,6 +12149,16 @@ Replaces the goal under U107: in a drag the number of layers does not count at a
 > Yes, find more references. And look for YouTube videos of card making
 
 Said after the six real cards were copied a third time. More photos and videos to measure by; the measured numbers go into the rows they belong to.
+
+### U110 · 30 Dec 2026, 06:03 to 06:08
+
+> The rope looks too smooth and shiney
+
+> All the standing cards look too perfect and straight. Normally the cards have a slight bend to them
+
+> It's really hard to judge what makes the cards look fake. Maybe it will help to add a little bit of dust and dirt?
+
+Said on the review page about our 16 cards of the two blind tests.
 
 ## Rows from team/next-fixes, 25 Dec (numbers to be given)
 
