@@ -115,6 +115,8 @@ export interface CaptureInput {
   /** Frame size (target px). */
   fullW: number;
   fullH: number;
+  /** Target px to add to g where this frame's own glare is looked up: its tile origin is another frame's (Region.rest). */
+  glowShift?: [number, number];
   seed: number;
 }
 
@@ -382,7 +384,7 @@ export class OpticalCapture {
     const glyphTex = u.stampB[2] > 0 ? this.glyphTexture() : this.dummy();
     if (glowOn && glow === 'own' && lin) {
       glowTex = this.glowChain(lin, s.w, s.h, u.glowWeights).t.textures[0];
-      glowMap = [1 / s.w, 1 / s.h, 0, 0];
+      glowMap = [1 / s.w, 1 / s.h, (s.glowShift?.[0] ?? 0) / s.w, (s.glowShift?.[1] ?? 0) / s.h];
     } else if (glowOn && glow && glow !== 'own') {
       glowTex = glow.tex;
       glowMap = glow.map;
