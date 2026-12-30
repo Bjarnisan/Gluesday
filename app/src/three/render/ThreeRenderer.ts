@@ -510,6 +510,11 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     return { input, key, swell };
   }
 
+  /** No pictures of a held piece (Renderer.heldFor): the sheets themselves are moved here (heldScene). */
+  protected override holdsPictures(): boolean {
+    return false;
+  }
+
   /** The sheets themselves have the wavy edge of a crumpled card (scene3d/build.ts). */
   protected override bentIn(): boolean {
     return true;
