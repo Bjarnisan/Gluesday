@@ -86,7 +86,7 @@ import { VIEW_FRAME_LINGER_MS, touchLru, viewFrameDims, viewFrameExpired } from 
 import {
   GLIDE_STEP, VIEW_ALIGN, VIEW_FRAME_MAX_PX, VIEW_PAN_MARGIN_MAX, acceptsScale, draftMargin, reachPx, regionCovers, regionFor, snapOrigin,
   VIEW_PAN_MIN_SLACK, glideShows, isViewScale, landingScale, panDraftScaleFor, panDraftWanted, viewPlan, viewScale, wholeScale, widestView, alignUp, alignedSpan,
-  type Landing, type ViewRegion,
+  grownGrid, type Grid, type Landing, type ViewRegion,
 } from './viewRegion';
 import { beyondHumanScale, ladderToResearch } from '../model/skill';
 import { rimWander } from '../model/rimWander';
@@ -1423,6 +1423,15 @@ export class Renderer {
    * card in view (render; `whole` the scale it was asked at, which a drag keeps while its pictures are laid over).
    */
   private heldAt: { f: Frame; r: Region; whole: number } | null = null;
+  /**
+   * Whether a frame that grows now keeps the grid of the frame at rest (render): a hand at work. Null: never (3D paper keeps it; the
+   * Standard view's pictures stay as they are).
+   */
+  protected holdsGrid(): boolean | null {
+    return null;
+  }
+  /** The frame at rest and its grid, for that (render). */
+  private restGrid: (Grid & { sq: number; W: number; H: number }) | null = null;
   /** Is the last picture this frame's? (the pictures are made, and laid over, only on the frame that is on the screen) */
   private heldShown(f: Frame): boolean {
     return this.lastResult?.texture === f.out.textures[0];
@@ -1870,14 +1879,20 @@ export class Renderer {
     const sq = (this.wholeSq = Math.min(1, Math.pow(2, Math.ceil(Math.log2(Math.max(0.02, scale)) * 4 - 1e-6) / 4)));
     const layout = layoutOf(input.project);
     // [A5] the rendered region is the delivered frame: the scene rect plus a bordered layout's border (instant print)
-    const rect = [...layout.frameRect] as [number, number, number, number];
-    const fullW = Math.max(1, Math.round((rect[2] - rect[0]) * sq));
-    const fullH = Math.max(1, Math.round((rect[3] - rect[1]) * sq));
-    const sx = fullW / (rect[2] - rect[0]);
-    const sy = fullH / (rect[3] - rect[1]);
+    let rect = [...layout.frameRect] as [number, number, number, number];
+    let fullW = Math.max(1, Math.round((rect[2] - rect[0]) * sq));
+    let fullH = Math.max(1, Math.round((rect[3] - rect[1]) * sq));
+    let sx = fullW / (rect[2] - rect[0]);
+    let sy = fullH / (rect[3] - rect[1]);
     // [R2] the frame target is padded right / down to whole alignPx, so the half-res mips and the glow pyramid
     // have the same texel phase as an export tile's (whose origins are multiples of alignPx)
     const align = alignFor(COARSEST_LEVEL);
+    // (3D paper, a hand at work: a frame that a piece over the edge grows keeps the grid of the frame at rest, grown outward by whole
+    // alignPx, so the card keeps each sample's and mip's place and does not shimmer; at rest, and on files, the frame is as above)
+    const { widthPx: W, heightPx: H } = input.project.canvas, g = this.restGrid, hold = this.holdsGrid();
+    if (hold === false) this.restGrid = { rect, sq, W, H, fullW, fullH, sx, sy };
+    // (not for a look with a raster of its own: that is a picture of the frame as it is, drawn over all of the target)
+    else if (hold && g && !captureRaster(layout, renderedCapture(input.project)) && g.sq === sq && g.W === W && g.H === H && rect.some((v, i) => v !== g.rect[i])) ({ rect, fullW, fullH, sx, sy } = grownGrid(g, rect, align));
     // (the screen: only the part of the frame that has anything in it, a tile of the whole on the same grid)
     const shown = this.shownOf(input, rect);
     const [tileX, endX] = alignedSpan(shown[0] - rect[0], shown[2] - rect[0], sx, align);

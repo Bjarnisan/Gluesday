@@ -174,6 +174,29 @@ export function viewPlan(a: ViewPlanArgs): ViewPlan {
   return { scale, margin: r, reach: r, need: needAt(scale, r) };
 }
 
+/** A frame of the whole card and its grid: canvas px, its size in target px, target px per canvas px. */
+export interface Grid {
+  rect: readonly number[];
+  fullW: number;
+  fullH: number;
+  sx: number;
+  sy: number;
+}
+
+/**
+ * The frame `g` grown to hold `rect` on its own grid: outward by whole `align` target px on each side that `rect` passes, at the same
+ * scale, so every sample of `g` keeps its place (and its mips theirs). A side that `rect` does not pass stays where it is.
+ */
+export function grownGrid(g: Grid, rect: readonly number[], align: number): Grid & { rect: [number, number, number, number] } {
+  const more = (d: number, s: number) => Math.max(0, Math.ceil((d * s) / align - 1e-6));
+  const [l, t, r, d] = [more(g.rect[0] - rect[0], g.sx), more(g.rect[1] - rect[1], g.sy), more(rect[2] - g.rect[2], g.sx), more(rect[3] - g.rect[3], g.sy)];
+  const { sx, sy } = g;
+  return {
+    rect: [g.rect[0] - (l * align) / sx, g.rect[1] - (t * align) / sy, g.rect[2] + (r * align) / sx, g.rect[3] + (d * align) / sy],
+    fullW: g.fullW + (l + r) * align, fullH: g.fullH + (t + d) * align, sx, sy,
+  };
+}
+
 /** A span of the frame (canvas px from its edge) in target px at `scale`, on the align grid (regions start and end there). */
 export function alignedSpan(a: number, b: number, scale: number, align = VIEW_ALIGN): [number, number] {
   return [Math.max(0, alignDown(a * scale, align)), alignUp(b * scale, align)];
