@@ -1118,6 +1118,10 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     }
   }
 
+  protected override holdsGrid(): boolean | null {
+    return this.filing ? null : !!this.host.interacting?.();
+  }
+
   // ------------------------------------------------------------------ frames: refine while nothing moves
   override render(input: RenderInput, scale: number): RenderResult {
     this.beginView('whole');

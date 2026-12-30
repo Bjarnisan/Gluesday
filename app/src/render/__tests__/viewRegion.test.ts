@@ -9,6 +9,7 @@ import {
   PAN_DRAFT_FALLBACKS, PAN_DRAFT_SCALE, VIEW_PAN_MIN_SLACK, glideScale, gpuSlow, isViewScale, nextGpuBusy, panDraftScale, panDraftScaleFor, panDraftWanted, reachPx, regionCovers, regionFor, snapOrigin, snappedPan, targetViewScale, viewPlan,
   viewScale, visibleFrameRect, visibleInFrame, type Rect4,
 } from '../viewRegion';
+import { grownGrid } from '../viewRegion';
 import { GLIDE_STEP, glideShows, landingScale, wholeScale, widestView } from '../viewRegion';
 import { bucketDims } from '../frameLru';
 import { COARSEST_LEVEL, TAPE_TENT_REACH_MM, alignFor, apronFor, gatherLevel, viewApron } from '../capture/plan';
@@ -533,5 +534,23 @@ describe('a zoom that says where it lands', () => {
     expect(wholeScale(0.4)).toBeCloseTo(0.5, 12);
     expect(wholeScale(0.9)).toBe(1);
     expect(wholeScale(0.01)).toBe(0.05);
+  });
+});
+
+describe('a frame grown under the hand keeps the grid of the frame at rest', () => {
+  // (a card of 2000 x 1500 px at rest, drawn at 0.5946: 1189 x 892 samples)
+  const g = { rect: [0, 0, 2000, 1500], fullW: 1189, fullH: 892, sx: 1189 / 2000, sy: 892 / 1500 };
+  it('grows outward by whole align samples, at the same scale, where the frame passes it', () => {
+    const r = grownGrid(g, [-149, 0, 2000, 1520], 64);
+    expect([r.sx, r.sy]).toEqual([g.sx, g.sy]);
+    expect([r.fullW - g.fullW, r.fullH - g.fullH]).toEqual([128, 64]);
+    // (the card's corner is still on a sample's corner: a whole number of samples from the frame's)
+    expect((0 - r.rect[0]) * r.sx).toBeCloseTo(128, 9);
+    expect(r.rect[0]).toBeLessThanOrEqual(-149);
+    expect(r.rect[3]).toBeGreaterThanOrEqual(1520);
+    expect([r.rect[1], r.rect[2]]).toEqual([0, 2000]);
+  });
+  it('a frame within the one at rest is the one at rest', () => {
+    expect(grownGrid(g, [10, 10, 1990, 1490], 64)).toEqual({ ...g, rect: [0, 0, 2000, 1500] });
   });
 });
