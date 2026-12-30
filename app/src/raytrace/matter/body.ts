@@ -167,7 +167,7 @@ const PAINT_PITS = 0.3;   // how much more of a printed or painted colour lies i
 const CREEP = 0.05;
 const MISSED = 0.055;   // mm
 const HAIRS = 0.3;
-const STREAK = 0.034; const FINE_STREAK = 0.023; const PALE_FIBRE = 0.07;   // (dyed construction paper, nature.ts streaks. They stand for fibres too fine to see: where those show, less of it. At twice this it looked like felt: a scanned sheet and real collages vary 1 to 2 % from 0.35 to 2.8 mm, green pieces of ours 3 to 5 %)
+const STREAK = 0.034; const FINE_STREAK = 0.023; const PALE_FIBRE = 0.07;   // (dyed construction paper, nature.ts streaks. They stand for fibres too fine to see: where those show, less of it. At twice this it looked like felt: from 0.7 to 2.8 mm a scanned sheet and real collages vary 1 to 2 %, green pieces of ours did 3 to 4 %)
 const INK_UNEVEN = 0.2;
 const OWN_INK = 0.1;   // how much more or less of one ink there is in a place, whatever the others do (reference 09, patches beside a ruler)
 const TIPS = 0.0095;   // how much the pale tips add on average: taken off everywhere, so that a print keeps its colour
