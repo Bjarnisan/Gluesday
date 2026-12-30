@@ -10,17 +10,17 @@ const bent = (id: string, more: Partial<typeof card> & { skill?: number } = {}) 
 const most = (f: ReturnType<typeof bent>): number => Math.abs(f('front', card.W / 2, -card.H / 2));
 
 describe('the bend of a standing card', () => {
-  it('leaves the fold where it is, and the free edge at its middle', () => {
+  it('leaves the fold where it is, and the middle of the free edge near where it was', () => {
     const f = bent('a');
     for (const y of [0, -40, -148]) expect(Math.abs(f('front', 0, y))).toBe(0);
-    expect(Math.abs(f('front', card.W, -card.H / 2))).toBeLessThan(0.45 * most(f));
+    expect(Math.abs(f('front', card.W, -card.H / 2))).toBeLessThan(0.8 * most(f));
   });
   it('is slight, and no two cards alike', () => {
     // (the more bent of the two leaves: on some cards one has stayed nearly flat)
     const all = Array.from({ length: 40 }, (_, i) => { const f = bent(`card ${i}`); return Math.max(most(f), Math.abs(f('back', card.W / 2, -card.H / 2))); });
-    expect(Math.min(...all)).toBeGreaterThan(0.2);
-    expect(Math.max(...all)).toBeLessThan(2.5);
-    expect(Math.max(...all)).toBeGreaterThan(2 * Math.min(...all));
+    expect(Math.min(...all)).toBeGreaterThan(0.85);
+    expect(Math.max(...all)).toBeLessThan(3.8);
+    expect(Math.max(...all)).toBeGreaterThan(1.3 * Math.min(...all));
     expect(new Set(all.map((x) => x.toFixed(3))).size).toBeGreaterThan(30);
   });
   it('is more in thin paper than in thick card, and least from the best hands', () => {

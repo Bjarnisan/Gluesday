@@ -16,11 +16,11 @@ import type { PageId } from '../../../model/pages';
 
 /**
  * How much, by one number: how far an ordinary card's top edge leaves its chord in a photo, % of its length (middle value; from card to
- * card about 0.4 to 1.7 times that). 0.5: slight. 1: clear, as the compact-camera photos of real cards reach.
+ * card about 0.75 to 1.5 times that). 0.5: slight. 1: clear, as the compact-camera photos of real cards reach. 2: bolder than any seen.
  */
-const STRENGTH = 0.5;
+const STRENGTH = 1;
 /** The share of its width a leaf goes out of the plane for each 1 of STRENGTH (seen in a photo, an edge shows a little less of it). */
-const PER_STRENGTH = 0.012, MOST_SHARE = 0.035;
+const PER_STRENGTH = 0.012, MOST_SHARE = 0.06;
 /** By level, Daycare to God-like (nearly straight, not a ruler). */
 const BY_SKILL = [1.2, 1.1, 1, 0.85, 0.25];
 
@@ -51,20 +51,24 @@ export function leafBend(project: Project, book: { fold: 'side' | 'top'; W: numb
   const dice = (k: string): number => hashSeed(project.id, 'leaf bend', k) / 4294967296, about = (k: string): number => 2 * dice(k) - 1;
   const s = 4 * Math.min(1, Math.max(0, project.pieceDefaults?.skill ?? styleDefaultOf(project.styleId, 'skill'))), i = Math.min(3, Math.floor(s));
   const hand = BY_SKILL[i] + (BY_SKILL[i + 1] - BY_SKILL[i]) * (s - i);
-  // thin paper gives way (half as much again), thick card hardly does (half)
-  const thin = 0.3 / Math.max(0.05, t), give = hand * (thin > 1 ? Math.min(1.5, thin ** 0.45) : Math.max(0.5, thin ** 1.15)), glue = covered(front, W, H);
-  // this card more or less than most (0.4 to 1.7 times, the middle 1); and on one card in four one leaf has stayed nearly flat
-  const r = dice('card'), much = r < 0.5 ? 0.4 + 1.2 * r : 1 + 1.4 * (r - 0.5), flat = dice('flat') < 0.25 ? (dice('which') < 0.5 ? 'front' : 'back') : null;
+  // thin paper gives way (half as much again), thick card hardly does (half); a tent, resting on its two free edges, less than a card
+  // that opens sideways (more, and a shaped one no longer has its weight well over its tips: raytrace/shape/__tests__/standShaped)
+  const thin = 0.3 / Math.max(0.05, t), give = hand * (thin > 1 ? Math.min(1.5, thin ** 0.45) : Math.max(0.5, thin ** 1.15)) * (fold === 'top' ? 0.7 : 1), glue = covered(front, W, H);
+  // this card more or less than most (0.75 to 1.5 times, the middle 1: none stands like a ruler); and on one card in four one leaf bends less
+  const r = dice('card'), much = r < 0.5 ? 0.75 + 0.5 * r : 1 + (r - 0.5), flat = dice('flat') < 0.25 ? (dice('which') < 0.5 ? 'front' : 'back') : null;
   // the front curls towards its glued face more often, and further, the more is on it; the other leaf is the same sheet: mostly alike
   const way = dice('way') < 0.5 + 0.4 * glue ? -1 : 1, alike = dice('alike') < 0.75 ? 1 : -1;
   const leaf = (name: 'front' | 'back') => {
     // (the front shows less of its bend from where a camera stands, and the wet glue on it pulls: more the more is on it)
-    const own = (name === flat ? 0.25 : 0.9 + 0.2 * dice(`${name} sag`)) * (name === 'front' ? 1.25 + 0.4 * glue : 0.8);
+    const own = (name === flat ? 0.6 : 0.9 + 0.2 * dice(`${name} sag`)) * (name === 'front' ? 1.25 + 0.4 * glue : 0.8);
     const sag = Math.min(Wc * MOST_SHARE, Wc * PER_STRENGTH * STRENGTH * give * much * own);
     return {
       sag: sag * way * (name === 'front' ? 1 : alike),
       lean: 0.3 * about(`${name} lean`),
-      cone: 0.2 * about(`${name} cone`),
+      // (more towards the top than at the foot, which the table holds)
+      cone: -(0.1 + 0.2 * dice(`${name} cone`)),
+      // the free top corner leans out or in (a card that opens upwards has its free corners on the table)
+      corner: fold === 'side' ? sag * (0.6 + 0.6 * dice(`${name} corner`)) * (dice(`${name} corner way`) < 0.5 ? -1 : 1) : 0,
       edge: 0.2 * sag * about(`${name} edge`),
       twist: Math.min(1.2, Wc * 0.012 * give) * about(`${name} twist`),
     };
@@ -78,11 +82,11 @@ export function leafBend(project: Project, book: { fold: 'side' | 'top'; W: numb
     // bow, and the twist. A tent stands on its free edges: they are not twisted off the table)
     const one = 4 * u * (1 - u), lean = 1 + l.lean * (2 * u - 1), cone = 1 + l.cone * (2 * v - 1), along = 4 * v * (1 - v), twisted = fold === 'side' ? u : one;
     if (slope) {
-      const du = l.sag * cone * (4 * (1 - 2 * u) * lean + one * 2 * l.lean) + l.edge * 3 * u * u * along + l.twist * (fold === 'side' ? 1 : 4 * (1 - 2 * u)) * (v - 0.5);
-      const dv = l.sag * one * lean * 2 * l.cone + l.edge * u * u * u * 4 * (1 - 2 * v) + l.twist * twisted;
+      const du = l.sag * cone * (4 * (1 - 2 * u) * lean + one * 2 * l.lean) + l.edge * 3 * u * u * along + l.twist * (fold === 'side' ? 1 : 4 * (1 - 2 * u)) * (v - 0.5) + l.corner * 2 * u * (1 - v) * (1 - v);
+      const dv = l.sag * one * lean * 2 * l.cone + l.edge * u * u * u * 4 * (1 - 2 * v) + l.twist * twisted - l.corner * u * u * 2 * (1 - v);
       slope[0] = far < 0 || far > 1 ? 0 : (back ? -du : du) / Wc;
       slope[1] = down < 0 || down > 1 ? 0 : -dv / Hc;
     }
-    return l.sag * one * lean * cone + l.edge * u * u * u * along + l.twist * twisted * (v - 0.5);
+    return l.sag * one * lean * cone + l.edge * u * u * u * along + l.twist * twisted * (v - 0.5) + l.corner * u * u * (1 - v) * (1 - v);
   };
 }
