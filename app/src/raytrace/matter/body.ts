@@ -167,7 +167,7 @@ const PAINT_PITS = 0.3;   // how much more of a printed or painted colour lies i
 const CREEP = 0.05;
 const MISSED = 0.055;   // mm
 const HAIRS = 0.3;
-const STREAK = 0.068; const FINE_STREAK = 0.045; const PALE_FIBRE = 0.14;   // (dyed construction paper, nature.ts streaks. They stand for fibres too fine to see: where those show, less of it)
+const STREAK = 0.034; const FINE_STREAK = 0.023; const PALE_FIBRE = 0.07;   // (dyed construction paper, nature.ts streaks. They stand for fibres too fine to see: where those show, less of it. At twice this it looked like felt: a scanned sheet and real collages vary 1 to 2 % from 0.35 to 2.8 mm, green pieces of ours 3 to 5 %)
 const INK_UNEVEN = 0.2;
 const OWN_INK = 0.1;   // how much more or less of one ink there is in a place, whatever the others do (reference 09, patches beside a ruler)
 const TIPS = 0.0095;   // how much the pale tips add on average: taken off everywhere, so that a print keeps its colour
@@ -214,8 +214,8 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
     // (on a dark sheet the paler colour of the pale fibres below is many times as bright as the sheet: its threads are drawn by darkFibres.ts instead)
     let dark = darkOf(M, m.color, col);
     if (M.felt.w > 0.5) {
-      // (no two sheets show them as much. What takes more dye loses most where the sheet already takes most, as dye does: so red and pink vary in lightness, hardly in colour)
-      let k = streaks(M, mm, px); let much = 0.75 + 0.5 * fract(M.seed * 11.7);
+      // (no two sheets show them as much, one whose single fibres show, nature.w, more than a smooth one. What takes more dye loses most where the sheet already takes most, as dye does: so red and pink vary in lightness, hardly in colour)
+      let k = streaks(M, mm, px); let much = (0.75 + 0.5 * fract(M.seed * 11.7)) * (0.8 + 0.5 * M.nature.w);
       c *= exp(select(STREAK, FINE_STREAK, fineDots()) * much * k.x * (0.45 + 0.4 * clamp(-log(max(c, vec3f(1e-3))), vec3f(0.0), vec3f(2.5)))); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(PALE_FIBRE * much * k.y * min(-log(own), 1.0), 0.0, 0.5) * (1.0 - dark));
     }
     if (M.nature.w > 0.0) { let k = HAIRS * M.nature.w * hairs(M, mm, px) * min(-log(own), 1.0) * uneven * (1.0 - dark); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(k, 0.0, 0.6)) * exp(min(k, 0.0)); }
