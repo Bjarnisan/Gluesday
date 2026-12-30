@@ -116,6 +116,19 @@ describe('a piece in the hand', () => {
     expect(got.z).toBeLessThan(lift);
   }, 120000);
 
+  it('a card whose hot glue is still coming is held as any other: moved, not built again at each step', async () => {
+    const h = (await HAND())();
+    const rest = h.picture(start);
+    h.r.behind = new WeakMap([[h.r.scene.built, new Promise(() => {})]]);
+    h.state.holding = true;
+    for (const dx of [6, 30, 60]) {
+      const got = h.picture(movedBy(start, dx));
+      expect(got.held).toBe(true);
+      expectAt(got, rest.x, dx);
+    }
+    expect(h.r.held.job).toBeNull();
+  }, 60000);
+
   it('pressed again while the card is built: that build is dropped, and the hand goes on from the same card', async () => {
     const h = (await HAND())();
     const rest = h.picture(start);
@@ -152,6 +165,40 @@ describe('a piece in the hand', () => {
     expect(h.r.scene.key).toEqual(first);
     expect(h.r.scene.shapes).toBe(was);
     expect(hotSimGeneration()).toBe(was + 2);
+  }, 60000);
+
+  it('a hand that rests with the piece asks for the glue of that place once, and drops it when it moves on; never while it moves', async () => {
+    const h = (await HAND())();
+    const asked: unknown[] = [], dropped: unknown[] = [];
+    h.r.builder = Object.assign(Object.create(Object.getPrototypeOf(h.r.builder)), h.r.builder, {
+      hotGlue: (i: unknown) => (asked.push(i), null),
+      dropHotGlue: (i: unknown) => void dropped.push(i),
+    });
+    const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+    h.picture(start);
+    h.state.holding = true;
+    // (moving: a new place in every picture, sooner than the rest)
+    for (const dx of [6, 12, 18, 24]) {
+      h.picture(movedBy(start, dx));
+      await wait(20);
+    }
+    expect(asked).toHaveLength(0);
+    // (rests: asked once, however many pictures are drawn there)
+    h.picture(movedBy(start, 24));
+    await wait(150);
+    h.picture(movedBy(start, 24));
+    await wait(150);
+    expect(asked).toHaveLength(1);
+    expect(dropped).toHaveLength(0);
+    // (moves on: that question is dropped)
+    h.picture(movedBy(start, 40));
+    expect(dropped).toEqual(asked);
+    // (lets go at once: nothing more is asked by the rest)
+    h.state.holding = false;
+    h.picture(movedBy(start, 40));
+    await wait(150);
+    expect(asked.length).toBe(2);
+    expect(h.r.rest).toBeNull();
   }, 60000);
 
   const changes: [string, (p: Project) => Project, boolean][] = [
