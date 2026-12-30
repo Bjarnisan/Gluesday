@@ -14,13 +14,13 @@ function hand() {
     const [{ ThreeRenderer }, { SheetSet }, { SampledLights }, { SceneBuilder }] = await Promise.all([
       import('../ThreeRenderer'), import('../sheets'), import('../lighting'), import('../../scene3d/build'),
     ]);
-    return () => {
+    return (p0: Project = start) => {
       const set = new SheetSet(new SampledLights().u), builder = new SceneBuilder();
-      const first = make(start), built = builder.build(first);
+      const first = make(p0), built = builder.build(first);
       const state = { holding: false };
       /* eslint-disable @typescript-eslint/no-explicit-any */
       const r: any = Object.assign(Object.create(ThreeRenderer.prototype), {
-        host: { interacting: () => state.holding }, builder, behind: new WeakSet(), again: null, held: null, pose: undefined,
+        host: { interacting: () => state.holding }, builder, hands: new SceneBuilder(), wholeMs: 0, behind: new WeakSet(), again: null, held: null, pose: undefined,
         want: { passes: 64, spread: true }, filing: false, gone: false, pending: null, invalidate: () => {},
         putOff: () => ({ later: undefined, note: (s: unknown) => s }),
         scene: { key: keyOf(first), built, scene: built, epoch: 0, from: first },
@@ -41,7 +41,8 @@ function hand() {
         const at = meshes[0] ? [...meshes[0].geometry.getAttribute('position').array as Float32Array] : [];
         const mean = (k: number) => at.reduce((a, v, i) => (i % 3 === k ? a + (3 * v) / at.length : a), 0);
         const drawn = set.group.children.filter((c: any) => meshes.includes(c)).length;
-        return { x: mean(0), z: mean(2), drawn, of: meshes.length, held: !!held, job: r.held?.job?.job };
+        const xMax = at.reduce((a, v, i) => (i % 3 === 0 ? Math.max(a, v) : a), -Infinity);
+        return { x: mean(0), z: mean(2), xMax, drawn, of: meshes.length, held: !!held, job: r.held?.job?.job };
       };
       /* eslint-enable @typescript-eslint/no-explicit-any */
       return { r, state, picture, set };
@@ -249,7 +250,47 @@ describe('a piece in the hand is whole', () => {
     const over = movedBy(start, start.canvas.widthPx / 2);
     expect(movedSince(make(over), make(held(movedBy(over, 5))))).toBeNull();
     expect(movedSince(make(over), make(held(over)))).toBeNull();
+    // (unless the caller makes that mesh: then it is noted, moved or not)
+    const whole = new Set<string>(), still = new Set<string>();
+    expect(movedSince(make(over), make(held(movedBy(over, 5))), whole)?.size).toBe(1);
+    expect(movedSince(make(over), make(held(over)), still)?.size).toBe(0);
+    expect([[...whole], [...still]]).toEqual([['star'], ['star']]);
     // let go: the whole one is shown where it is until the card is built
     expect(movedSince(make(held(start)), make(movedBy(start, start.canvas.widthPx / 2)))?.size).toBe(1);
   }, 60000);
+
+  it('picked up over the edge: only that piece is made whole, held from the first picture; let go where it was, the card is as before', async () => {
+    const { wholeInHand } = await import('../../../model/cardShapes');
+    const held = (p: Project) => wholeInHand(p, new Set(['star'])), over = movedBy(start, start.canvas.widthPx / 2), W = start.canvas.widthPx / ppm;
+    const h = (await HAND())(over);
+    const rest = h.picture(over);
+    // (trimmed at the edge as it lies)
+    expect(rest.xMax).toBeLessThan(W + 0.01);
+    let builds = 0;
+    const build = h.r.builder.build;
+    h.r.builder.build = (...a: unknown[]) => (builds++, build.apply(h.r.builder, a));
+    h.state.holding = true;
+    // the press: no move yet, and already whole, held, the card itself not built
+    const pressed = h.picture(held(over));
+    expect([pressed.held, builds]).toEqual([true, 0]);
+    expect(pressed.xMax).toBeGreaterThan(W + 5);
+    expect(pressed.drawn).toBe(pressed.of);
+    expect([...h.r.held.base.whole]).toEqual(['star']);
+    for (const dx of [6, 30, 0]) {
+      const got = h.picture(held(movedBy(over, dx)));
+      expect([got.held, builds]).toEqual([true, 0]);
+      expectAt(got, pressed.x, dx);
+    }
+    // let go where it was picked up: built again in steps, and then just as it was
+    h.state.holding = false;
+    let got = h.picture(over);
+    const job = got.job!;
+    expect(got.held).toBe(true);
+    while (got.held) {
+      await new Promise((done) => setTimeout(done, 5));
+      got = h.picture(over);
+    }
+    expect(await job.done).toBeTruthy();
+    expect([got.x, got.z, got.xMax]).toEqual([rest.x, rest.z, rest.xMax]);
+  }, 120000);
 });
