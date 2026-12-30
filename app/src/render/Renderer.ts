@@ -1416,10 +1416,14 @@ export class Renderer {
   }
   /** After a picture of the drag: laid over, it is drawn exactly at rest; drawn the exact way, a strip of the pictures may be made beside it. */
   private heldAfter(input: RenderInput, r: Region, f: Frame, ha: HeldAbove, draft: boolean): void {
+    // (made at the press: not again with the first picture; the first picture after a press that made nothing, as the piece reached past
+    // the frame, is drawn as before with nothing more. Every picture after that may make them)
+    const made = this.heldMade || this.heldPast;
+    this.heldMade = this.heldPast = false;
     if (ha.use) return void (f.loose = true);
     // (no strip beside the pictures of a drag or a glide: in a drag what is left of them is made at once as soon as nothing is pending, else
     // the drag goes as it went before)
-    if (draft) return void (this.kit.hand() === 2 && this.heldAllNow(true));
+    if (draft) return void (!made && this.kit.hand() === 2 && this.heldAllNow(true));
     const box = ha.nextStrip(f.w, f.h);
     if (box) this.heldStrip(input, r, f, ha, box);
   }
@@ -1478,7 +1482,13 @@ export class Renderer {
   private heldInput: RenderInput | null = null;
   private heldTimer: { stop(): void } | null = null;
   private heldOff = onHeldPicked(() => this.heldSoon());
-  private heldPressOff = onHeldPressed(() => this.heldAllNow());
+  private heldPressOff = onHeldPressed(() => ((this.heldMade = this.heldPast = this.heldOut = false), this.heldAllNow()));
+  /** The pictures were made at the press: not made again before the first picture of the drag is drawn. */
+  private heldMade = false;
+  /** The first move took the piece out past the part of the frame that is drawn: the frame grows with it, nothing is made in this drag. */
+  private heldOut = false;
+  /** At the press the piece reached past the part of the frame that is drawn: nothing was made, nor is with the first picture. */
+  private heldPast = false;
   /** Page ms of the pictures made at a press, all at once (tests/perf/heldabove.mjs). */
   heldAllMs: number[] = [];
   /**
@@ -1491,8 +1501,15 @@ export class Renderer {
     if (!heldTrialOn() || !f || !r || !input || !ha || this.kit.gl.isContextLost() || (!later && !this.heldShown(f))) return;
     if (this.kit.pendingCount || (!later && (f.loose || !f.sceneKey))) return void (this.heldWaits[later ? 'later' : 'press'] = (this.heldWaits[later ? 'later' : 'press'] ?? 0) + 1);
     if (!ha.ahead(f, this.heldBase(input, r), input.layers, picked(), seeThrough, input) || ha.ready()) return;
+    if (this.heldMade || this.heldOut) return void (this.heldWaits[this.heldOut ? 'out' : 'again'] = (this.heldWaits[this.heldOut ? 'out' : 'again'] ?? 0) + 1);
+    // (a piece that reaches past the part of the frame that is drawn grows it at the first move outwards: what would be made for this frame
+    // is thrown away then. Made at a later picture, for the frame as it is then)
+    const c = !later && this.pieceBoxOf(f, r, ha.runNow()) ? this.heldCard : null, s = this.drawnShown;
+    if (c && s && (c[0] < s[0] || c[1] < s[1] || c[2] > s[2] || c[3] > s[3]))
+      return void ((this.heldPast = true), (this.heldWaits.past = (this.heldWaits.past ?? 0) + 1));
     const t0 = performance.now(), box = ha.nextStrip(f.w, f.h, () => this.pieceBoxOf(f, r, ha.runNow()), f.h);
     if (!box) return;
+    this.heldMade = !later;
     this.heldStrip(input, r, f, ha, box);
     this.heldAllMs.push(performance.now() - t0);
     // (a piece without pictures of its own was made with the frame put aside: that goes again)
@@ -1572,6 +1589,13 @@ export class Renderer {
    */
   heldInputFor(raw: Raw, view: ViewState, make: () => RenderInput): { input: RenderInput; quick: boolean } {
     const ha = this.heldAbove, last = this.heldRaw, v = this.drawnView;
+    // (the press made nothing, as the piece reached past what is drawn: where the first move keeps it within (heldInside), the frame stays as
+    // it is and the pictures are made now, before its picture, as at the press. Where not, the frame grows, and goes on growing while the
+    // piece goes out further: nothing is made in this drag, it goes the plain way)
+    if (this.heldPast && ha && !ha.ready() && this.kit.hand() === 2) {
+      const d = ha.movedBy(raw);
+      if (d) (this.heldPast = false), this.heldInside(d[0], d[1]) ? this.heldAllNow(true) : (this.heldOut = true);
+    }
     const quick = ha && last && v && this.kit.hand() === 2 && this.patches(last.input) && view.zoom === v.zoom && view.panX === v.panX && view.panY === v.panY && view.dpr === v.dpr && view.viewportW === v.viewportW && view.viewportH === v.viewportH ? ha.inputFor(raw, last.raw, last.input, this.heldInside) : null;
     const input = quick ? { ...last!.input, layers: quick } : make();
     this.heldRaw = { raw, input };
