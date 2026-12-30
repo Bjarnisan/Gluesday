@@ -68,7 +68,7 @@ const LIMIT = 200_000; // 10 m, in stored units
 const TOOLS: ReadonlySet<unknown> = new Set(CUT_TOOLS.map((t) => t.id));
 const PAPERS: ReadonlySet<unknown> = new Set([...PAPER_TYPES.map((t) => t.id), 'handmade']);
 const GLUES: ReadonlySet<unknown> = new Set(GLUE_TYPES.map((t) => t.id));
-const TAPES: ReadonlySet<unknown> = new Set<TapeKind>(['clear', 'masking', 'washi', 'duct', 'electrical']);
+const TAPES: ReadonlySet<unknown> = new Set<TapeKind>(['clear', 'masking', 'washi', 'duct', 'electrical', 'glitter']);
 const MANNERS: ReadonlySet<unknown> = new Set<DiscardManner>(['aside', 'ripped', 'ball', 'scattered', 'wad']);
 
 const whole = (v: unknown): v is number => Number.isInteger(v) && Math.abs(v as number) <= LIMIT;

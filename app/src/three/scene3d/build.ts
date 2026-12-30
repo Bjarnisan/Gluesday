@@ -118,7 +118,7 @@ export const pageOfMarks = (id: string): PageId | null => (id.startsWith(`${PEEL
 const STICKER_MM = 0.08;
 /** Kinds of layers made of sheets and glue here; craft box things have craft.ts, every other one is laid down as a flat picture (flatSpec). */
 const SHAPED: ReadonlySet<string> = new Set<LayerKind>(['image', 'text', 'shape', 'tape', 'glue', 'glitter']);
-const TAPE_MM: Record<string, number> = { clear: 0.05, masking: 0.13, washi: 0.08, duct: 0.25, electrical: 0.15 };
+const TAPE_MM: Record<string, number> = { clear: 0.05, masking: 0.13, washi: 0.08, duct: 0.25, electrical: 0.15, glitter: 0.12 };
 
 export const srgbToLinear = (v: number): number => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
 export function hexLinear(hex: string): RGB3 {

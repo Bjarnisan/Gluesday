@@ -709,7 +709,7 @@ export function edgeFibresText(v: number): string {
 
 // ---------------------------------------------------------------------------------------------------------------- tape
 /** Thickness of each tape (mm), film plus adhesive pressed (section 9.2). Clear, washi and masking from the REAL notes; electrical and duct are estimates. */
-export const TAPE_THICKNESS_MM: Readonly<Record<TapeKind, number>> = { clear: 0.06, washi: 0.09, masking: 0.13, electrical: 0.15, duct: 0.2 };
+export const TAPE_THICKNESS_MM: Readonly<Record<TapeKind, number>> = { clear: 0.06, washi: 0.09, masking: 0.13, electrical: 0.15, duct: 0.2, glitter: 0.12 };
 export const tapeThicknessMm = (kind: TapeKind): number => TAPE_THICKNESS_MM[kind] ?? TAPE_THICKNESS_MM.clear;
 
 /** Hairs on the LONG edges of a tape (section 8): density per mm and length range (mm) per class; clear film and electrical vinyl have none. */
@@ -724,6 +724,7 @@ export const TAPE_EDGE_FIBRES: Readonly<Record<TapeKind, TapeEdgeRow>> = {
   masking: { S: { perMm: 3, lenMin: 0.05, lenMax: 0.3 }, L: null },
   washi: { S: { perMm: 2, lenMin: 0.1, lenMax: 0.6 }, L: { perMm: 0.8, lenMed: 0.2, lenMax: 1 } },
   duct: { S: null, L: null }, // duct tape's long sides are factory cut: threads only at torn ends
+  glitter: { S: null, L: null }, // (flakes glued over the paper's own fibres, to the slit edge)
 };
 
 /**
@@ -746,6 +747,7 @@ export const TAPE_EDGE_LOOK: Readonly<Record<TapeKind, TapeEdgeLook | null>> = {
   masking: { colour: 'paper', W: 0.014, maxAng: 0.8, bend: 0.25, bendL: 0.5, opacity: 0.55 },
   washi: { colour: 'paper', W: 0.012, maxAng: 0.8, bend: 0.3, bendL: 0.5, opacity: 0.55 },
   duct: null,
+  glitter: null,
 };
 /** How far past the long edge a tape hair can reach (mm): the longest hair of the row plus the tip pad. */
 export function tapeEdgeReachMm(kind: TapeKind): number {

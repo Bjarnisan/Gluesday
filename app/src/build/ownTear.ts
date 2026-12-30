@@ -160,6 +160,8 @@ export function ownLine(project: Project, layer: Layer, built: BuiltLayer, m: Ma
 const TAPE_TEAR: Partial<Record<TapeKind, { k: number; ragMm: number; ragWaveMm: number }>> = {
   masking: { k: 0.4, ragMm: 0.25, ragWaveMm: 0.7 },
   washi: { k: 0.6, ragMm: 0.35, ragWaveMm: 1.4 },
+  // (a paper strip with flakes glued on: it tears, a little raggedly)
+  glitter: { k: 0.5, ragMm: 0.2, ragWaveMm: 1.1 },
 };
 /** The tape's line on a grid in canvas px: + where the strip stays, mm. Where `keep` (canvas px) ends the strip is torn. */
 export interface OwnEdge {

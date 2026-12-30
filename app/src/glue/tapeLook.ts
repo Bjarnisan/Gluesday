@@ -9,7 +9,7 @@ import { fbm1, noise1 } from './noise';
 import { MAX_WRINKLES, type TapeHand } from './tapeSkill';
 import { kitUse } from '../model/skillTasks';
 
-export const TAPE_KIND_ID: Record<TapeKind, number> = { clear: 0, masking: 1, washi: 2, duct: 3, electrical: 4 };
+export const TAPE_KIND_ID: Record<TapeKind, number> = { clear: 0, masking: 1, washi: 2, duct: 3, electrical: 4, glitter: 5 };
 
 /** 0 = scissors, 1 = dispenser teeth, 2 = hand torn, 3 = stretched/torn vinyl, 4 = scrim tear (duct tape). */
 export type EndStyle = 0 | 1 | 2 | 3 | 4;
@@ -74,6 +74,7 @@ export const DEFAULT_TAPE_COLORS: Record<TapeKind, RGB> = {
   washi: '#e9a3a8',
   duct: '#a7abb0',
   electrical: '#1c1c1e',
+  glitter: '#57b6cc',
 };
 
 /** Does this seed rip its duct strip lengthwise? A small share (about 12 percent) of strips; the caller decides whether to ask at all. */
@@ -106,6 +107,9 @@ export function tapeSpec(kind: TapeKind, lengthMm: number, widthMm: number, colo
         return ductRng!.chance(0.15) ? 0 : 4;
       case 'electrical':
         return rng.chance(0.5) ? 0 : 3;
+      case 'glitter':
+        // thin paper with flakes on it: cut with scissors, or torn off by hand
+        return rng.chance(0.55) ? 0 : 2;
     }
   };
   // (a hand that lays the strip: God-like cuts both ends cleanly with scissors, nothing torn)
@@ -331,6 +335,17 @@ export function tapeProfile(spec: TapeSpec): TapeProfile {
     data[i * 4 + 1] = sc1 ? sc1.off[i] + jagScrim(-y, s1) : endAt(-y, spec.ends[1], spec.endAngles[1], s1);
     data[i * 4 + 2] = f0[i];
     data[i * 4 + 3] = f1[i];
+  }
+  // (glitter tape, TAP-004: where it was nipped off, a small nick at one end, near a corner)
+  if (spec.kind === 'glitter') {
+    const r = new Rng(hashSeed(iseed, 'glitter-nick'));
+    const side = r.chance(0.5) ? 0 : 1, at = (r.chance(0.5) ? 1 : -1) * spec.widthMm * r.range(0.24, 0.4), half = r.range(0.7, 1.2), deep = r.range(0.7, 1.5);
+    for (let i = 0; i < n; i++) {
+      const y = -halfH + ((i + 0.5) / n) * 2 * halfH;
+      // (the far end's offsets are read at the same y)
+      const t = 1 - Math.abs(y - at) / half;
+      if (t > 0) data[i * 4 + side] += deep * Math.min(1, t * 1.6);
+    }
   }
   return { data, n, halfH };
 }

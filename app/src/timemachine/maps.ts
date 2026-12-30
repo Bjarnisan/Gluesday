@@ -208,7 +208,7 @@ function unitsOf(project: Project, input: RenderInput, W: number, H: number): Un
         g.fill();
       });
       const cls = M.tapeClass(l.tape);
-      const solid = { clear: 0.38, masking: 0.92, washi: 0.82, duct: 1, electrical: 1 }[l.tape];
+      const solid = { clear: 0.38, masking: 0.92, washi: 0.82, duct: 1, electrical: 1, glitter: 1 }[l.tape];
       const hex = parseInt(l.color.slice(1, 7), 16);
       const own: Unit['own'] = [(hex >> 16) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255, solid];
       units.push({ ...base, own, layerId: l.id, patches: [patch], cls, fix: cls, holds: M.TAPE_YEARS[l.tape], lit: true, what: WHAT.tape, skill: l.laid?.skill ?? effectiveDefault(project, 'skill') });

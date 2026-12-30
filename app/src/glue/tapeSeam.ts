@@ -57,7 +57,7 @@ const area = (poly: P[]): number => {
 }
 
 /** How much darker doubled film is, per kind (fraction of light lost in the overlap; 0 = invisible seam). */
-export const SEAM_DARKEN: Record<TapeKind, number> = { clear: 0.07, masking: 0.1, washi: 0.08, duct: 0.03, electrical: 0.02 };
+export const SEAM_DARKEN: Record<TapeKind, number> = { clear: 0.07, masking: 0.1, washi: 0.08, duct: 0.03, electrical: 0.02, glitter: 0.02 };
 
 export interface TapeOverlap {
   /** The overlap polygon (mm, card frame); empty when the strips do not cross. */

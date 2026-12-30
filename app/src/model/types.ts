@@ -467,7 +467,7 @@ export interface ShapeLayer extends LayerBase {
   fill: { kind: 'color'; color: RGB } | { kind: 'image'; assetId: ID };
 }
 
-export type TapeKind = 'clear' | 'masking' | 'washi' | 'duct' | 'electrical';
+export type TapeKind = 'clear' | 'masking' | 'washi' | 'duct' | 'electrical' | 'glitter';
 
 /** A strip of tape stuck on top of things. Centre/rotation from transform. */
 export interface TapeLayer extends LayerBase {

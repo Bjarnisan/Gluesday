@@ -197,6 +197,7 @@ function sceneTape(): Scene {
     washi: ['#f2b8c0', '#b9dcc8', '#f3dc8a', '#a9c4ea'],
     duct: ['#a7abb0', '#c0392b'],
     electrical: ['#1c1c1e', '#c0392b', '#2a5fbf'],
+    glitter: ['#57b6cc', '#d9b25a', '#c4518f'],
   };
   const cells: Cell[] = [];
   const cw = 70, ch = 46;

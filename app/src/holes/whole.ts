@@ -56,7 +56,7 @@ export function wholeInput(input: RenderInput): RenderInput {
     const l = rl.layer, L = rl.layerMatrix, by = rl.built?.buildScale ?? 1, piece = rl.built?.pieces[0], sheet = piece?.paper ?? getPaperType('printer');
     holes.set(l.id, all(l).map((q) => {
       const x = q.x * by, y = q.y * by, m = q.m ?? [1, 0, 0, 1], a = L[0] * by, b = L[3] * by, c = L[1] * by, d = L[4] * by;
-      return { poke: q, x: (L[0] * x + L[3] * y + L[6]) / ppm, y: (L[1] * x + L[4] * y + L[7]) / ppm, m: [a * m[0] + b * m[2], a * m[1] + b * m[3], c * m[0] + d * m[2], c * m[1] + d * m[3]] as PlacedHole['m'], grain: l.kind === 'tape' ? { angle: 0, strength: 0 } : grainOf(sheet, piece?.grainAngle ?? 0), fibreMm: sheet.tearFiberMm, fuzz: Math.max(0.4, sheet.edgeFuzz), film: l.kind === 'tape' && l.tape !== 'washi' && l.tape !== 'masking', ...(l.kind === 'tape' ? { tape: tapeOf(p, l, q) } : {}) };
+      return { poke: q, x: (L[0] * x + L[3] * y + L[6]) / ppm, y: (L[1] * x + L[4] * y + L[7]) / ppm, m: [a * m[0] + b * m[2], a * m[1] + b * m[3], c * m[0] + d * m[2], c * m[1] + d * m[3]] as PlacedHole['m'], grain: l.kind === 'tape' ? { angle: 0, strength: 0 } : grainOf(sheet, piece?.grainAngle ?? 0), fibreMm: sheet.tearFiberMm, fuzz: Math.max(0.4, sheet.edgeFuzz), film: l.kind === 'tape' && l.tape !== 'washi' && l.tape !== 'masking' && l.tape !== 'glitter', ...(l.kind === 'tape' ? { tape: tapeOf(p, l, q) } : {}) };
     }));
     return { ...rl, layer: without<Layer>(l), built: rl.built && { ...rl.built, pieces: rl.built.pieces.map((q) => q.whole ?? q) } };
   });
