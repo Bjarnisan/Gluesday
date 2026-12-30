@@ -35,6 +35,7 @@ import { moreOpened } from './creases';
 import { curlOf, gluedOn, type Fire } from '../../three/scene3d/burntSheet';
 import { foldCreases, foldMark, onPaper, onPicture, staysOpen, wornAt } from './foldMark';
 import { LIFE } from './life';
+import { CREST_AT, CREST_INK, CREST_WIDE, crestShade, crushedAt, FOLD_ROUND_MM } from './rims';
 import { tearOf } from './tear';
 
 export type { CardShot };
@@ -44,7 +45,7 @@ const pagesOf = <T>(f: (page: PageId) => T): Pages<T> => Object.fromEntries(PAGE
 
 // ------------------------------------------------------------------ the sheets
 /** Lattice of a panel, mm: over the round of the fold, where the fold ends, and out on the panel; along the fold. A crumpled card needs more, and so do the marks along the inside of a fold. */
-const ROUND_STEP = 0.05, ROUND_TO = 1.2, OUT_STEP = 2.5, ALONG = 3, CREASED = 0.6, MARKED = 0.09;
+const ROUND_STEP = 0.05, ROUND_TO = 1.2, OUT_STEP = 2.5, ALONG = 3, CREASED = 0.6, MARKED = 0.09, CRUSHED = 0.4;
 /** The two halves reach this far past the crease, into each other: with a hair of a gap light came through, a dotted line. */
 const PAST = 0.02;
 
@@ -69,7 +70,7 @@ export function panel(b: Book, page: PageId, seed = 0): Mesh3D {
   if (cut) return cut;
   const { Hc, Wc } = bookSize(b), { t, W, H } = b, { edgeX, outerX } = panelSpan(b, page), local = onPage(b, page), lift = liftOf(b, page);
   const creased = !!b.crumple && !b.crumple.gentle, ground = b.crumple?.ground[page] ?? (() => 0);
-  const cols = columns(Wc, creased ? CREASED : OUT_STEP).map((c, i) => (i ? c : -PAST)), NY = Math.ceil(Hc / (b.mark && page.startsWith('inside') ? MARKED : creased ? CREASED : ALONG));
+  const cols = columns(Wc, creased ? CREASED : OUT_STEP).map((c, i) => (i ? c : -PAST)), NY = Math.ceil(Hc / (b.mark && page.startsWith('inside') ? MARKED : creased ? CREASED : b.crush && page === 'front' ? CRUSHED : ALONG));
   const nx = cols.length, walls = page === 'front' || page === 'inside-right' ? 2 * (nx - 1) + NY : 0, count = nx * (NY + 1) + 4 * walls;
   const position = new Float32Array(3 * count), normal = new Float32Array(3 * count), uv = new Float32Array(2 * count);
   let at = 0;
@@ -240,6 +241,8 @@ export function* foldedCard(project: Project, given: Pages<RenderInput>, light: 
   }
   const book: Book = { ...bookFrom(pagesOf((page) => inputs[page].project), project.opening!.fold, scenes, yield* panelOf(inputs.front.project), (p) => heights.get(p) ?? null, RUN_MM), fine: true }, shape = foldShape(inputs.front.project);
   book.mark = foldMark(shape, book.fold, bookSize(book).Hc, book.t, !!project.softFold);
+  // (a crumpled fold has its own shape)
+  if (project.rimmedAs && (!book.crumple || book.crumple.gentle)) book.crush = { round: FOLD_ROUND_MM, at: (along, s) => crushedAt(along, s, shape.seed, 0.35 + 0.65 * shape.wear) };
   for (const page of PAGE_IDS) {
     yield;
     const [card, ...rest] = scenes[page].sheets;
@@ -585,15 +588,24 @@ const LINE_PX = 40, LONG_PX = 14, LINE_MM = 1.1;
 export function foldLine(project: Project, card: FoldedCard, page: 'front' | 'back'): { mesh: RtMesh; material: RtMaterial; tex: RtTexture } | null {
   const { book: b } = card, m = card.scenes[page].sheets[0].material, { Hc } = bookSize(b), shape = foldShape(card.inputs.front.project);
   const plain = !m.picture, through = m.paper.dyedThrough || !!m.ownColour, core = m.coreColor.map((c, i) => (through ? Math.min(0.92, 1.25 * m.faceColor[i] + 0.06) : c));
-  if (plain && Math.hypot(...core.map((c, i) => c - m.faceColor[i])) < 0.05) return null;
+  // (white board shows no break, but what was crushed there is duller than the face: rims.ts)
+  const unseen = plain && Math.hypot(...core.map((c, i) => c - m.faceColor[i])) < 0.05, dulled = unseen && !!b.crush && page === 'front';
+  if (unseen && !dulled) return null;
   const width = Math.round(LINE_MM * LINE_PX), height = Math.min(4000, Math.round(Hc * LONG_PX)), data = new Uint8Array(4 * width * height), seed = shape.seed, worn = wornAt(shape, b.fold, Hc);
-  const enc = (v: number): number => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055), ink = core.map(enc);
+  const enc = (v: number): number => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055), ink = (dulled ? m.faceColor.map((c) => c * CREST_INK) : core).map(enc);
   // (the round belongs to the panel that swings: the page on the resting one has only the end of it)
-  const middle = page === 'front' ? 0.4 : -0.4;
+  const middle = b.crush ? CREST_AT : page === 'front' ? 0.4 : -0.4;
   for (let j = 0; j < height; j++) {
     const y = (j + 0.5) / LONG_PX, open = 0.34 + 1.1 * fbm2D(y, 3, seed, 7, 2) + 0.75 * fbm2D(y, 9, seed ^ 5, 0.9, 2);
     const c = middle + 0.12 * fbm2D(y, 0, seed ^ 9, 3, 2), half = (-0.02 + 0.17 * Math.max(0, open)) * (0.5 + 0.5 * shape.wear) * (0.35 + 1.3 * worn(-y));
+    const shade = dulled ? crestShade(-y, seed, shape.wear) : 0;
     for (let i = 0; i < width; i++) {
+      if (dulled) {
+        const d = Math.abs((i + 0.5) / LINE_PX - middle), k = shade * Math.min(1, Math.max(0, (CREST_WIDE - d) / (CREST_WIDE / 2))), o = 4 * (j * width + i);
+        for (let q = 0; q < 3; q++) data[o + q] = ink[q] * k;
+        data[o + 3] = 255 * k;
+        continue;
+      }
       const s = (i + 0.5) / LINE_PX, fray = fbm2D(s * 2.2, y, seed ^ 21, 0.16, 2), d = Math.abs(s - c) - half * (1 + 1.1 * fray), k = Math.min(1, Math.max(0, 0.5 - d / 0.05)) * (through ? 0.7 : 0.92), o = 4 * (j * width + i);
       for (let q = 0; q < 3; q++) data[o + q] = ink[q] * k;
       data[o + 3] = 255 * k;

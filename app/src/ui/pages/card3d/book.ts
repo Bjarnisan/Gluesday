@@ -68,6 +68,8 @@ export interface Book {
   fine?: boolean;
   /** ... and what the fold left in the board for good (raytrace/shape/foldMark.ts). */
   mark?: FoldMark;
+  /** A final picture of a card with Project.rimmedAs: standing, its fold is tight and was not pressed alike all along (raytrace/shape/rims.ts). */
+  crush?: { round: number; at(along: number, s: number): number };
 }
 
 /** Heights, mm, at `along` the fold (alongFold) and `s` mm from the crease. */
@@ -201,7 +203,7 @@ function swing(b: Book, pose: Pose): Map3 {
   const px = new Float64Array(count), pz = new Float64Array(count), pc = new Float64Array(count), ps = new Float64Array(count);
   const soft = b.fine ? SOFT * Math.sin(pose.theta) : 0;
   const eased = b.fine && !!b.mark?.soft;
-  const round = b.fine ? ROUND_MM - TIGHTER * Math.sin(pose.theta) + (b.mark ? WIDER * b.mark.turn * (pose.theta / Math.PI) ** 4 : 0) + (b.mark?.soft ? VALLEY_MM * Math.sin(pose.theta) : 0) : ROUND_MM;
+  const round = b.crush && pose.stand > 0 ? b.crush.round : b.fine ? ROUND_MM - TIGHTER * Math.sin(pose.theta) + (b.mark ? WIDER * b.mark.turn * (pose.theta / Math.PI) ** 4 : 0) + (b.mark?.soft ? VALLEY_MM * Math.sin(pose.theta) : 0) : ROUND_MM;
   const angle = (s: number): number => {
     const k = eased ? ease(s / round) : Math.min(1, s / round);
     // (open, the sheet dips into its fold: a scored crease never irons out)
@@ -272,6 +274,8 @@ function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {
   // (a crumpled panel turned over lies on what was its highest ridge)
   const rest = b.crumple && (page === 'front' || page === 'inside-left') ? b.crumple.top * open * (page === 'front' ? -1 : 1) : 0;
   const amp = bentBy(pose), bend = amp > 0 && (!b.crumple || b.crumple.gentle) ? b.bend : undefined, lean: [number, number] = [0, 0];
+  // (the outside of a standing card's fold: the front is the leaf that turns)
+  const crushed = page === 'front' && pose.stand > 0 ? b.crush : undefined;
   return (ox, oy, over, onx, ony, nz, p, n) => {
     let h = rest ? over + rest * ease(runOut(b, page, ox, oy, b.crumple!.crease) / b.crumple!.runMm) : over;
     if (mark) {
@@ -280,6 +284,12 @@ function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {
       h += kept(ox, oy, face);
       onx -= (nz * (kept(ox + E, oy, face) - kept(ox - E, oy, face))) / (2 * E);
       ony -= (nz * (kept(ox, oy + E, face) - kept(ox, oy - E, face))) / (2 * E);
+    }
+    if (crushed && ox < 2) {
+      const E = 0.02, at = (x: number, y: number): number => crushed.at(alongFold(b, page, x, y), fromFold(b, page, x, y));
+      h += at(ox, oy);
+      onx -= (nz * (at(ox + E, oy) - at(ox - E, oy))) / (2 * E);
+      ony -= (nz * (at(ox, oy + E) - at(ox, oy - E))) / (2 * E);
     }
     // as the page lies on the sheet, then the book frame's way up
     const px = turned ? W - ox : ox, py = turned ? -H - oy : oy;

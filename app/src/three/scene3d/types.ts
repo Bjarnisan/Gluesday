@@ -98,6 +98,8 @@ export interface SheetMaterial {
   backUp: boolean;
   /** Cut tool: 'torn' edges are thinned towards the outline in the geometry and show the core across `tornBandMm`. */
   cut: CutToolId | 'clean';
+  /** Its cut rim is uneven in a final picture (SheetSpec.rims). */
+  rims?: boolean;
   tornBandMm: number;
   /** 0..1: how far a dull knife or punch pushed the top face down along the cut (cut/scale.ts bladeLip). Absent = not at all. */
   lip?: number;

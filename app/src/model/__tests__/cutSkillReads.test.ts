@@ -57,6 +57,8 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   'build/cornerLift.ts': /taskSkill\(look\.cut\.skill, 'glue\.stick'\)/,
   // the cut edge in a ray traced photo: messOf (raytrace/shape/life.ts) looks its value up by ladder level
   'raytrace/shape/look.ts': /messOf\(s\.piece\?\.look\.cut\.skill \?\? 0\.5\)/,
+  // the dull side of a cut piece in a photo: the same messOf (raytrace/shape/rims.ts toned)
+  'raytrace/fromScene3d.ts': /messOf\(s\.piece\.look\.cut\.skill\)/,
   // handwriting and drawing: the hand (fonts/handwriting, build/marks) is calibrated on the ladder itself
   'build/written.ts': /writeJob\(project, layer, look\.cut\.skill, pxPerMm\)/,
   // how much sheets of one colour differ is told per ladder level (model/pulp.ts)
@@ -112,7 +114,7 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   'fx/tear.ts': /skill:\s*look\.cut\.skill\s*,/,
   // the 3D sheet's thickness: thicknessFor takes the ladder value (render/thickness.ts, beyondPhysicsScale)
   // the dull blade's lip and the drawn line round the template: the same calls as render/Renderer.ts above
-  'three/scene3d/build.ts': /thicknessFor\(paper, look\.cut\.skill,|bladeLip\('(punch|knife)', cut\.skill\)|skill:\s*look\.cut\.skill\s*,|this\.photo!\.rim\(look\.cut\.skill, d\)|this\.photo\?\.piece\(piece, \{ mm, skill: look\.cut\.skill,|cornerChance\(look\.cut\.skill,|LIFE\.piece\(piece, \{ mm, skill: look\.cut\.skill,|\$\{mm\}\|\$\{look\.cut\.skill\}\|/,
+  'three/scene3d/build.ts': /thicknessFor\(paper, look\.cut\.skill,|bladeLip\('(punch|knife)', cut\.skill\)|skill:\s*look\.cut\.skill\s*,|this\.photo!\.rim\(look\.cut\.skill, d[,)]|this\.photo\?\.piece\(piece, \{ mm, skill: look\.cut\.skill,|cornerChance\(look\.cut\.skill,|LIFE\.piece\(piece, \{ mm, skill: look\.cut\.skill,|\$\{mm\}\|\$\{look\.cut\.skill\}\|/,
   // (and how often a corner is knocked: a table over the ladder levels, three/scene3d/corners.ts)
   // the grade of paper and glue: the materials table has one entry per ladder level (model/materials.ts)
   'model/look.ts': /const styleSkill = look\.cut\.skill;|applyMaterials\(look, look\.cut\.skill, styleSkill,/,
