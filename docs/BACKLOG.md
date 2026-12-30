@@ -35,6 +35,8 @@ Standing order (owner, 26 Dec about 23:45, going to bed): "keep picking up backl
 
 | Branch | Part |
 |---|---|
+| `cloud/arm-3d-letgo` (ARM) | Letting go of a piece in 3D paper, measured there 30 Dec: packed 1.56 to 1.69 s, the owner's card 0.82 to 1.16 s. Of packed about 0.45 s is the card built again (149 layers walked, only 37 of 329 sheets made again) and 1.1 s the 64 light samples started from zero over the whole view. To do: no 2D drag pictures while 3D paper shows; then the sum of light kept where nothing changed, only if exact. Aim under 0.8 and 0.6 s |
+| (open, 3D paper) | After an undo in 3D paper the next drag of the same piece moved only 11 px, built the card twice and had one picture of 610 to 750 ms; 3 of 3 runs on the ARM computer, cause not known |
 | `team/next-grade` | From U111: photos finished as a camera does it. Measured over 32 real and 32 of our blind-test pictures: light end 238 against 253, edges 1.57 against 1.11 dots wide, spread of light 45 against 61. A trial on finished pictures closes most of it; asked on the desk (`q-grade`). To be built with one number for strength. **Owner, 30 Dec, 10:15: "Yes, finish photos like this"** (full strength) |
 | `team/next-swap` | From U111: one thing changed at a time (pieces less level, a photographer's light, both) on four cards, measured and looked at. A trial, not a feature |
 | (research, main session) | Owner, 30 Dec, about 09:45: "You should research tricks the VFX industry uses to make things look more realistic as a new source of inspiration. What you've been doing so far is great, but I think we need to step things up a notch" (U111). First a list: trick, who used it, have we got it; then trials of the strongest on the 16 cards of the blind test |
