@@ -19,6 +19,7 @@ import { mat3Mul, mat3Translate } from '../../render/glkit';
 import { getPaperType } from '../../model/papers';
 import { straightEdge } from '../../crumple/record';
 import { hasHoles } from '../../model/burn';
+import { beyondCard } from '../../model/cardShapes';
 import { layoutOf } from '../../render/capture/caps';
 import { edgeOcclusionSoft } from '../../render/edgeOcclusion';
 import { tablePlacement } from '../../render/tablePlace';
@@ -26,7 +27,7 @@ import { resolveCapture } from '../../model/capture';
 import type { RasterSpec } from '../../model/captureLayout';
 import { screenLookFor } from '../../render/capture/screenLook';
 import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../../render/Renderer';
-import { SceneBuilder, hexLinear, type Scene3D } from '../scene3d';
+import { SceneBuilder, hexLinear, type Scene3D, type Sheet3D } from '../scene3d';
 import { CalmSwell, paintSwell, type PaintSwell } from '../../spill/paintRelief';
 import type { Project } from '../../model/types';
 import { SampledLights, sample2, type Bounds2, MOVING_SKY } from './lighting';
@@ -60,6 +61,8 @@ const HELD_MS = 150;
 const GLUE_WAIT_MS = 3000;
 /** A hand that rests this long with pieces held: the hot glue of that place is asked for, in case they are let go there. */
 const GLUE_REST_MS = 80;
+/** No move at all (held.ts Move). */
+const STILL = [1, 0, 0, 1, 0, 0] as const;
 
 const RESOLVE_VS = `#version 300 es
 layout(location=0) in vec2 a_unit;
@@ -158,6 +161,18 @@ export function threeOn(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext): 
   }
 }
 
+/** The card as it was when a hand picked pieces up, while they are drawn somewhere else (held.ts). `whole`: pieces made whole in the hand. */
+type Held0 = {
+  base: NonNullable<ThreeRenderer['scene']> & { from: RenderInput; whole?: ReadonlySet<string> };
+  ids: string;
+  under: Under;
+  lift: number;
+  /** The card being built again since the hand let go; `built` once it is. */
+  job: { job: StepJob<Scene3D>; key: unknown[]; shapes: number; built: Scene3D | null } | null;
+  /** The hot glue of where the pieces now lie has been asked for. */
+  glue?: true;
+};
+
 export class ThreeRenderer extends Renderer implements EngineRenderer {
   private three: THREE.WebGLRenderer;
   private freeThree: () => void;
@@ -196,18 +211,62 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   private building: StepJob<Scene3D> | null = null;
   /** `from`: the card it was built from. */
   private scene: { key: unknown[]; built: Scene3D; pose?: string; scene: Scene3D; epoch: number; shapes?: number; from?: RenderInput } | null = null;
-  /** The card as it was when a hand picked pieces up, while they are drawn somewhere else (held.ts). */
-  private held: {
-    base: NonNullable<ThreeRenderer['scene']> & { from: RenderInput };
-    ids: string;
-    under: Under;
-    lift: number;
-    /** The card being built again since the hand let go; `built` once it is. */
-    job: { job: StepJob<Scene3D>; key: unknown[]; shapes: number; built: Scene3D | null } | null;
-    /** The hot glue of where the pieces now lie has been asked for. */
-    glue?: true;
-  } | null = null;
-
+  private held: Held0 | null = null;
+  /** Makes the pieces a hand made whole: only those, on a card of their own, so the meshes of the card itself are kept. */
+  private readonly hands = new SceneBuilder();
+  /** How long the last madeWhole took, ms (for the tests and the logs). */
+  wholeMs = 0;
+  /**
+   * `base` with the pieces `ids` as they are in `input`: whole. Their old sheets and solids give way to new ones; the rest is the very
+   * same. Null: they have nothing to show (the card is built then, as before).
+   */
+  private madeWhole(base: Held0['base'], input: RenderInput, ids: ReadonlySet<string>, light: LightInfo, swell: PaintSwell | null): Held0['base'] | null {
+    const t0 = performance.now();
+    // (on the card as it lay, not grown: a piece in the hand needs no ground beyond the edge, and that card is the same at every press)
+    const made = this.hands.build({ ...input, project: base.from.project, layers: input.layers.filter((rl) => ids.has(rl.layer.id)) }, { light, swell, later: () => {} });
+    const old = base.built, mine = (q: { layerId: string | null }) => ids.has(q.layerId ?? '');
+    // (each piece's sheets are one run, in the card as in what was made for it; were they not, the card is built, as before)
+    const runOf = (all: readonly Sheet3D[], id: string): readonly [number, number] | null => {
+      const a = all.findIndex((q) => q.layerId === id);
+      let b = a;
+      while (b >= 0 && b < all.length && all[b].layerId === id) b++;
+      return a < 0 || all.slice(b).some((q) => q.layerId === id) ? null : [a, b];
+    };
+    const was = new Map<string, readonly [number, number]>(), now = new Map<string, readonly [number, number]>();
+    for (const id of ids) {
+      const o = runOf(old.sheets, id), n = runOf(made.sheets, id);
+      if (!o || !n) return null;
+      was.set(id, o);
+      now.set(id, n);
+    }
+    // each piece's new sheets where its old ones were; `to`: where a place between the old sheets (how many lie below) is now
+    const sheets: Sheet3D[] = [], to = new Int32Array(old.sheets.length + 1), start = new Map<string, number>();
+    old.sheets.forEach((q, i) => {
+      to[i] = sheets.length;
+      const id = q.layerId ?? '', r = was.get(id);
+      if (!r) return void sheets.push(q);
+      if (i !== r[0]) return;
+      const [a, b] = now.get(id)!;
+      start.set(id, sheets.length);
+      sheets.push(...made.sheets.slice(a, b));
+    });
+    to[old.sheets.length] = sheets.length;
+    const kept = <T extends { above?: number }>(q: T): T => (q.above === undefined ? q : { ...q, above: to[q.above] });
+    // (what is drawn on a piece lies over its sheets: the same there)
+    const moved = <T extends { above: number; layerId: string | null }>(q: T): T => {
+      const [a, b] = now.get(q.layerId ?? '')!;
+      return { ...q, above: start.get(q.layerId ?? '')! + Math.min(b - a, Math.max(0, q.above - a)) };
+    };
+    // (the glue under and on the pieces stays as it was until the hand lets go: whether they have any of their own depends on what else
+    // lies under them, and only they were made here)
+    const solids = old.solids.map(kept);
+    const inks = [...old.inks.filter((q) => !mine(q)).map(kept), ...made.inks.filter(mine).map(moved)];
+    const own = sheets.filter(mine);
+    const built: Scene3D = { ...old, sheets, solids, inks, roomMm: Math.ceil((beyondCard(input.project)?.px ?? 0) / (input.project.canvas.dpi / 25.4)) || undefined, version: `${old.version}+${hashSeed(...own.map((q) => q.meshVersion + q.materialVersion))}` };
+    const layers = base.from.layers.map((rl) => (ids.has(rl.layer.id) ? input.layers.find((q) => q.layer.id === rl.layer.id)! : rl));
+    this.wholeMs = performance.now() - t0;
+    return { ...base, built, scene: built, from: { ...base.from, project: input.project, layers }, whole: new Set([...(base.whole ?? []), ...ids]) };
+  }
   private letGoOfHeld(): void {
     this.restAt(null);
     this.held?.job?.job.cancel();
@@ -232,8 +291,16 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const from = this.scene;
     // (also a card whose hot glue is still coming: held, the glue stays as it was until the hand lets go, and the card is built anew
     // then. Refused, every picture of the drag built the whole card again, each one behind once more, until the hand rested)
-    const base = this.held?.base ?? (from?.from ? { ...from, from: from.from } : null);
-    const moved = base && !this.pose ? movedSince(base.from, input) : null;
+    let base: Held0['base'] | null = this.held?.base ?? (from?.from ? { ...from, from: from.from } : null);
+    const whole = new Set<string>();
+    let moved = base && !this.pose ? movedSince(base.from, input, whole) : null;
+    if (base && moved && whole.size) {
+      // (picked up over the card's edge: only that piece is made whole, the rest of the card stays as it was)
+      base = this.madeWhole(base, input, whole, light, swell);
+      moved = base && movedSince(base.from, input);
+    }
+    // (a piece made whole stays held where it was picked up, also before the hand moves)
+    if (moved && base?.whole) moved = new Map(input.layers.flatMap((rl) => { const m = moved!.get(rl.layer.id) ?? (base!.whole!.has(rl.layer.id) ? STILL : null); return m ? [[rl.layer.id, m] as const] : []; }));
     if (!base || !moved?.size || !canHold(base.built, moved, (id) => (input.layers.find((l) => l.layer.id === id)?.layer.opacity ?? 1) <= 0.001)) {
       // (back where it was, or more has changed than where things are)
       this.letGoOfHeld();

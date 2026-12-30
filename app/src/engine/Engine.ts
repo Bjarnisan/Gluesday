@@ -28,7 +28,7 @@ import { underChar } from '../burn/layered';
 import { fireOf, hasHoles } from '../model/burn';
 import { GLKit, type Hand, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type Mat3 } from '../render/glkit';
 import { Renderer, type RenderResult, type ViewState } from '../render/Renderer';
-import { asCut, asRectangle, wholeInHand } from '../model/cardShapes';
+import { asCut, asRectangle, canStickOut, reachesEdge, wholeInHand } from '../model/cardShapes';
 import { withFire, withHoles } from '../holes/drawn';
 import { exportSize, layoutOf, screenRect } from '../render/capture/caps';
 import { forFile } from '../render/edgeWarp';
@@ -1020,6 +1020,8 @@ export class Engine {
    */
   private compileAhead(p: Project): void {
     if (p.crease) void this.renderer?.creasesSoon?.()?.catch(() => {});
+    // (a piece that reaches over the edge is whole in the hand, and the frame is then cut round the card: CutSheet)
+    if (p.layers.some((l) => canStickOut(l) && reachesEdge(p, l))) void this.renderer?.cutSoon?.()?.catch(() => {});
     if (p.layers.some((l) => l.kind === 'glue' && l.glue === 'hot-glue' && l.laid?.over)) this.gluePass?.prepareOver?.('hot-glue');
   }
 

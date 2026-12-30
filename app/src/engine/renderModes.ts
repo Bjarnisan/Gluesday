@@ -145,6 +145,8 @@ export interface EngineRenderer {
   pieceStandIn?(): boolean;
   /** The card is about to be crumpled: compile what draws its creases, without holding up the page. */
   creasesSoon?(): Promise<unknown>;
+  /** The card has pieces that may stick out of it: compile what cuts the frame round the card, without holding up the page. */
+  cutSoon?(): Promise<unknown>;
   /** Progressive modes: true = draw another frame of the same scene (asked after every present). A mode whose picture arrives
    *  later (backend) returns false and calls host.requestRender() when it does. */
   wantsFrame?(): boolean;
