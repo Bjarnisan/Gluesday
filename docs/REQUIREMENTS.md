@@ -12981,9 +12981,9 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - The first time an updated card is saved over its own file, that file is first copied beside it as "<name> (older look)"; if it cannot be copied, nothing is written over. Autosave writes only the browser's own store, never a saved card.
 - Test: `project/__tests__/updateCard.test.ts`.
 
-## Rows from team/next-grade, 30 Dec (number to be given)
+## Rows of 30 Dec
 
-**RND-NEW - A photo is finished as a camera finishes one: white that is white, a little more contrast, sharp edges** - *Partly met* (owner: team/next-grade) · user
+**RND-222 · A photo is finished as a camera finishes one: white that is white, a little more contrast, sharp edges** - *Partly met* (owner: team/next-grade) · user
 
 - The lightest thousandth of a photo goes up towards 251 of 255 (at most 1.14 times), an S round its middle, the dark end down by at most 10, each colour for itself; a strong colour is only made lighter or darker, its weak parts hardly at all, so that it stays the colour that was picked; edges get one more sharpening when the picture is whole, on top of the camera pass's fine one, for the size it is looked at (1100 dots), with no dot going more than 3 past its neighbours (no halo). Photos by a phone and by the good camera of cards with the mark `finishedAs` (new cards, and old ones after "Update"); an old digicam, "Only the card" and the other looks are unchanged. One number sets the strength: `FINISH` in `raytrace/photo/finish.ts`.
 - Source: owner, 30 Dec: "You should research tricks the VFX industry uses to make things look more realistic as a new source of inspiration. What you've been doing so far is great, but I think we need to step things up a notch"; on the trial pictures: "Yes, finish photos like this".
