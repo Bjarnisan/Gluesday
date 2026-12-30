@@ -165,6 +165,8 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 
 - Every edge equally sharp, one even light and one even colour are signs of a computer. So are pure black and pure white.
 - Shadows on coloured paper keep the colour of the paper. They do not go black.
+- **Measure the finished picture, not only the paper** (30 Dec, 32 real and 32 of our photos at 1100 dots). In four of five pairs ours had duller white (238 against 253 of 255), softer edges (1.57 against 1.11 dots) and a quarter less contrast. No judge had named it. Film studios do this check on every shot. Doubt: the real ones came from the web, where pictures are sharpened too.
+- **Raise each colour for itself, not the brightness.** Raising brightness turned a red mug brown and a yellow dot white (30 Dec, our own trial).
 - More computing does not help. More samples, more bounces and finer meshes changed nothing one sees. Materials, shape and light did.
 - **Light dots in dark places** of a photo were chance noise, not light through a seam: 18 on a page in shade at Quick, none at Good (26 Dec, our own renders, sure). Count them at two qualities before looking for a leak.
 - **Two safety limits in a row flatten everything.** Each kept uneven light within its bounds, and together they took nearly all of it away (26 Dec). A sheet's light falls by 11 % by day and 20 % by lamp in the middle photo; one photo in ten reaches 28 and 43 %. The shadow beside a lifted piece is 2.1 mm wide (0.8 to 3.7) and keeps 19 % of the light; ours was 0.9 to 1.6 mm. A standing card looks real when one page shades the other.
@@ -308,6 +310,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 ### 3.6 Thread and wool
 
 - The wool measured was about 3.4 mm thick, dull, with ridges about 0.8 of its width apart at some 30 degrees.
+- Cotton string is matt. What made ours polished plastic (owner, 30 Dec) was less the shine than plies that were clean hard ribbons: fibres along and over them did the most, the sheen off little. A pale material gets no fibre picture if the picture may only brighten it.
 - Wool is no rope: loose strands whose twist drifts and which swell and thin out. Cord is hard and even.
 - From where one looks at a card no single hair is seen. Close up they lie along the thread and lift; they do not stand like bristles.
 - Better skill means finer thread.

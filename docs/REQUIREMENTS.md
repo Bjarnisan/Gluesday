@@ -3358,7 +3358,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: a black, a navy, a green and a red card at Very best (a part) and Good, by day and by lamp, beside the real black sheet at 8 dots a mm.
 - Evidence: raytrace/matter/darkFibres.ts, spliced in body.ts. Measured 26 Dec on ours at 8 dots a mm: fine unevenness 7 to 15 % before, 13 to 19 % after (black scan 18 to 20 %); white and mid blue paper the same within 1 to 4 steps of 255. Missing: fewer bright threads than the black scan (17 to 80 in a square cm, scan about 100), no real photo of navy or dark green close enough, thresholds of "dark" are a choice, crumpled dark paper seen on one card only.
 
-**RND-270 · In a photo the pale fibres of coloured paper are not sown evenly** — *Partly met* (owner: has not seen it; blind test of 30 Dec) · deduced
+**RND-221 · In a photo the pale fibres of coloured paper are not sown evenly** — *Partly met* (owner: 30 Dec, "Yes, use the clumps"; blind test of 30 Dec) · deduced
 
 - On dyed construction paper and on kraft the pale fibres lie in patches with bare paper between, many short and faint, a few long and bright; on construction paper more lie the way the sheet ran. Nothing repeats. Their mean strength is about as before. Black and navy threads (RND-218), streaks, white paper and the Standard and 3D paper views are as before. Photos of saved cards show the new spread.
 - Check: a blue, a brown and a black sheet photographed before and after, whole and close.
@@ -3374,6 +3374,12 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Thread sewn from now on (`sewV: 2`; a sewn word or line, and a piece held with stitches): pulled flat from hole to hole, small dark needle holes with the outline of the Holes tool's pin (an awl's, torn, below Weekend crafter; a pale rim only there). The hand sets the thread: about 2 mm wool at Daycare, 1.45, 1, 0.6, 0.55 mm at God-like; an end stands out of a hole now and then below Weekend crafter. A thickness a card gives its thread stays. Sewing saved without the mark is drawn as before, in all three views.
 - The millimetres are a guess: the real photos (references 11 and 24) give only thread against stitch length, about 0.1 to 0.25. A seam has no thickness of its own to set.
 - Source: the coordinator's round after the owner's "sew" requests; Test: `craftbox/__tests__/threadV2.test.ts` (old sprites pinned by number; flatter, holes unmoved, thickness by hand). `project/__tests__/samples/sew-v2.gluesday`. Seen 25 Dec: five levels in Standard and in a photo; an unmarked card's Standard export differs from before in 0 of 12.6 million values.
+
+**RND-220 · Cord looks like cotton string, not like polished plastic** — *Partly met* (owner: 30 Dec, "The rope looks too smooth and shiney", then "Yes, use the new cord") · user
+
+- Matt, no sheen at all; fibres along and across the plies; the three plies not quite alike; a short fur, thick here and thin there; cut ends come undone in a brush. A pale cord is a few per cent darker than the chosen colour: cotton is never paper white. Only cord made or chosen from now on (`cordV: 2`; Update card brings it): saved cards are as before in all three views. Wool, pipe cleaners, tinsel and thread are as before.
+- Real pictures looked at: references 07 (bast, jute, baker's twine) and 32 (butcher's cotton string in video). No close photo of plain cotton cord of known size, so hair length and density are by eye. There is no gold or silver cord kind; all cord is taken for cotton.
+- Evidence: raytrace/shape/yarn.ts `CORD`, `cordFibres`; craftbox/sprites.ts `yarn` (`cotton`). Missing: 3D paper shows the cord as a smooth round tube with its plies only painted.
 
 **RND-198 · In a photo a silver foil by a window is not one white patch** - *Partly met* · deduced
 

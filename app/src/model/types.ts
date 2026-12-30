@@ -585,6 +585,8 @@ export interface GoldMend {
 }
 
 export interface CraftLayer extends LayerBase {
+  /** Cord: 2 = matt cotton string, plies not quite alike, a short fur, undone ends, in all three views. Absent = the hard even cord. */
+  cordV?: 2;
   /** Needle and thread: 2 = sewn flat, with thread as good as the hand. Absent = as in 1.0.0. */
   sewV?: 2;
   /** With sewV 2: torn, laced holes for a careless hand (craftbox/thread.ts). Absent = needle holes, as before. */
