@@ -1400,6 +1400,10 @@ export class Renderer {
     return info ?? this.infoOf(input);
   }
 
+  /** Are pictures of a held piece made here? Not in 3D paper, which moves the sheets themselves (ThreeRenderer.heldScene) and never lays them over. */
+  protected holdsPictures(): boolean {
+    return true;
+  }
   /** A held piece: what lies above it as one picture, laid over every picture of the drag (render/heldAbove.ts, a trial). */
   private heldFor(input: RenderInput, r: Region, f: Frame, draft: boolean, whole = 0): HeldAbove {
     const ha = (this.heldAbove ??= new HeldAbove(this.kit));
@@ -1433,6 +1437,7 @@ export class Renderer {
     // (no strip beside the pictures of a drag or a glide: in a drag what is left of them is made at once as soon as nothing is pending, else
     // the drag goes as it went before)
     if (draft) return void (!made && this.kit.hand() === 2 && this.heldAllNow(true));
+    if (!this.holdsPictures()) return;
     const box = ha.nextStrip(f.w, f.h);
     if (box) this.heldStrip(input, r, f, ha, box);
   }
@@ -1507,7 +1512,7 @@ export class Renderer {
   private heldAllNow(later = false): void {
     const f = this.heldAt?.f, r = this.heldAt?.r, input = this.heldInput, ha = this.heldAbove;
     // (`later`: a picture of the drag that went the earlier way, its scene just drawn (heldAfter): made from it, whether it is shown yet or not)
-    if (!heldTrialOn() || !f || !r || !input || !ha || this.kit.gl.isContextLost() || (!later && !this.heldShown(f))) return;
+    if (!heldTrialOn() || !this.holdsPictures() || !f || !r || !input || !ha || this.kit.gl.isContextLost() || (!later && !this.heldShown(f))) return;
     if (this.kit.pendingCount || (!later && (f.loose || !f.sceneKey))) return void (this.heldWaits[later ? 'later' : 'press'] = (this.heldWaits[later ? 'later' : 'press'] ?? 0) + 1);
     if (!ha.ahead(f, this.heldBase(input, r), input.layers, picked(), seeThrough, input) || ha.ready()) return;
     if (this.heldMade || this.heldOut) return void (this.heldWaits[this.heldOut ? 'out' : 'again'] = (this.heldWaits[this.heldOut ? 'out' : 'again'] ?? 0) + 1);
@@ -1534,7 +1539,7 @@ export class Renderer {
    * (its pictures are loose: no strips are made then) and the strips go on when it rests.
    */
   private heldSoon(): void {
-    if (this.heldTimer || !heldTrialOn()) return;
+    if (this.heldTimer || !heldTrialOn() || !this.holdsPictures()) return;
     this.heldTimer = nextFrame(() => {
       this.heldTimer = null;
       const f = this.heldAt?.f, r = this.heldAt?.r, input = this.heldInput, ha = this.heldAbove, gl = this.kit.gl;
