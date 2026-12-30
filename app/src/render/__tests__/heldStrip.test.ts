@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RenderLayer } from '../contracts';
 import type { GLKit } from '../glkit';
-import { HeldAbove } from '../heldAbove';
+import { HeldAbove, heldPicked } from '../heldAbove';
 import { Renderer } from '../Renderer';
 
 const lay = (id: string): RenderLayer => ({ layer: { id, kind: 'shape' }, built: null, layerMatrix: Float32Array.from([1, 0, 0, 0, 1, 0, 0, 0, 1]) }) as unknown as RenderLayer;
@@ -60,5 +60,40 @@ describe('without float targets', () => {
       out.push(h.ahead(frame, ['b'], ls, ['l2'], () => false) && !!h.nextStrip(100, 300));
     }
     expect(out).toEqual([false, true]);
+  });
+});
+
+describe('the pictures made at once in a drag (heldAllNow)', () => {
+  afterEach(() => (delete (globalThis as { __heldAboveOn?: boolean }).__heldAboveOn, heldPicked([])));
+  /** A Renderer with nothing but what heldAllNow uses; the piece (card px) at `card`, the frame drawn over `shown`. */
+  async function drag(card: number[], shown: number[]) {
+    (globalThis as { __heldAboveOn?: boolean }).__heldAboveOn = true;
+    heldPicked(['l2']);
+    const h = new HeldAbove(kit(), () => true), f = { w: 100, h: 300, loose: false, sceneKey: 'k', held: null };
+    h.begin(f, ['b'], ls, ls, false, () => false);
+    await tick();
+    const made: number[][] = [];
+    const r: Record<string, unknown> = {
+      kit: { ...kit(), gl: { ...gl(), isContextLost: () => false }, pendingCount: 0 }, heldAt: { f, r: { scale: 1 } }, heldInput: { layers: ls }, heldAbove: h,
+      heldShown: () => true, heldBase: () => ['b'], drawnShown: shown, heldCard: null, heldWaits: {}, heldAllMs: [], heldMade: false, heldPast: false, heldOut: false,
+      pieceBoxOf(this: Record<string, unknown>) { this.heldCard = card; return [10, 10, 40, 40]; },
+      // (the set is made, then dropped again before it is used: as when the frame grows)
+      heldStrip: (_i: unknown, _r: unknown, _f: unknown, _h: unknown, box: number[]) => made.push(box),
+    };
+    const now = (later = false) => (Renderer.prototype as unknown as { heldAllNow: (later: boolean) => void }).heldAllNow.call(r, later);
+    return { r, now, made };
+  }
+  it('at the press a piece that reaches past what is drawn makes nothing; the next picture of the drag makes it', async () => {
+    const { r, now, made } = await drag([90, 10, 130, 40], [0, 0, 100, 300]);
+    now();
+    expect([made.length, r.heldPast, r.heldWaits]).toEqual([0, true, { past: 1 }]);
+    now(true);
+    expect(made.length).toBe(1);
+  });
+  it('made at the press: not again before the next picture of the drag is drawn', async () => {
+    const { r, now, made } = await drag([10, 10, 40, 40], [0, 0, 100, 300]);
+    now();
+    now(true);
+    expect([made.length, r.heldPast, r.heldWaits]).toEqual([1, false, { again: 1 }]);
   });
 });
