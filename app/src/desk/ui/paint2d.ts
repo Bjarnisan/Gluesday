@@ -62,7 +62,7 @@ const GLUE_LOOK: Readonly<Record<GlueTypeId, { c: RGB; a: number; shine: number 
   'tape-corners': { c: '#ffffff', a: 0, shine: 0 },
   stitched: { c: '#ffffff', a: 0, shine: 0 },
 };
-const TAPE_ALPHA: Readonly<Record<TapeKind, number>> = { clear: 0.38, masking: 0.93, washi: 0.86, duct: 1, electrical: 1 };
+const TAPE_ALPHA: Readonly<Record<TapeKind, number>> = { clear: 0.38, masking: 0.93, washi: 0.86, duct: 1, electrical: 1, glitter: 1 };
 
 // ---- fibres ------------------------------------------------------------------------------------------------------------
 

@@ -12767,6 +12767,13 @@ Said on the review page about our 16 cards of the two blind tests.
 - Its threads wander about 0.3 mm and its shine and tone come and go in broad soft patches; the outline does not move.
 - Weak: under the lamp it is still dull and regular compared with a real roll; only one or two real photos to go by.
 - Test: `raytrace/shape/__tests__/tapeReal.test.ts`.
+
+**TAP-004 · Glitter tape** - *Partly* · user
+
+- A kind of tape: thin paper covered in very fine flakes in shades of one colour, pale, with a few sparks. Cut or torn by hand, a small nick at one end, lies flat, creases low and seldom, hardly any shadow. In the list of tapes (Simple level), with the same colour choice as the others; default a turquoise. All three views; laid, saved, torn, burnt and poked as other tape. Cards saved before are unchanged.
+- Source: the owner photographed a strip on a real card and asked for it (30 Dec).
+- Weak: one real strip in one photo to go by, so the numbers are estimates. In a photo the grain is still a little coarser and the sparks fewer than on the real one. Standard and 3D paper paint their own flakes: the same family, not the same flakes as the photo.
+- Test: `glue/__tests__/tapeGlitter.test.ts`; side by side with the photo.
 ## Rows from team/next-ray-speed, 27 Dec (numbers to be given)
 
 **NFR-163 · The Ray traced view is quicker with the very same picture** — *Met* on the development PC, not measured on the ARM computer · user

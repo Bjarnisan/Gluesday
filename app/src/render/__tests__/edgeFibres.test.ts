@@ -986,7 +986,7 @@ describe('the setting: strength, plain words', () => {
 // ======================================================================================================== tape and colour
 describe('tape: thickness table and edge fibres', () => {
   it('the thickness of each kind (section 9.2), strictly increasing clear < washi < masking < electrical < duct', () => {
-    expect(TAPE_THICKNESS_MM).toEqual({ clear: 0.06, washi: 0.09, masking: 0.13, electrical: 0.15, duct: 0.2 });
+    expect(TAPE_THICKNESS_MM).toEqual({ clear: 0.06, washi: 0.09, masking: 0.13, electrical: 0.15, duct: 0.2, glitter: 0.12 });
     const order: TapeKind[] = ['clear', 'washi', 'masking', 'electrical', 'duct'];
     for (let i = 1; i < order.length; i++) expect(tapeThicknessMm(order[i])).toBeGreaterThan(tapeThicknessMm(order[i - 1]));
     expect(tapeThicknessMm('masking')).toBe(0.13);

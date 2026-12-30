@@ -120,6 +120,8 @@ export const MATERIALS: readonly MaterialRow[] = [
   row('eyes', 0, 22, 0.55, 0.5),
   row('yarn', 25, 60, 0.35, 0.8),
   row('nothing', 0, 0, 0, 0),
+  // (glitter tape, at the end: the places of the rows above are what the shader knows them by)
+  row('tape-glitter', 120, 30, 0.35, 0.8),
 ];
 
 export const materialIndex = (id: string): number => Math.max(0, MATERIALS.findIndex((m) => m.id === id));
@@ -206,7 +208,7 @@ export const GLUE_YEARS: Record<GlueTypeId, number> = {
   'foam-pads': 44,
   'tape-corners': 32,
 };
-export const TAPE_YEARS: Record<TapeKind, number> = { clear: 32, masking: 24, washi: 80, duct: 80, electrical: 40 };
+export const TAPE_YEARS: Record<TapeKind, number> = { clear: 32, masking: 24, washi: 80, duct: 80, electrical: 40, glitter: 60 };
 
 /**
  * How much longer a piece stays for its size: a small one has little pulling on its glue, a large sheet cockles and
