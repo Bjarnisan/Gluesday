@@ -18,7 +18,7 @@ import type { AreaLight3D, Scene3D } from '../scene3d';
 
 export const MAX_SAMPLES = 6;
 const SKY_SAMPLES = 2;
-const TILE = 1536;
+export const TILE = 1536;
 const GLOW = 768;
 /** Pages of a folded card, each with a tile of its own in the maps that are made page by page (glow, ring.ts). */
 export const MAX_LEAVES = 4;
@@ -145,6 +145,43 @@ export function packLight(u: LightUniforms, out: Float32Array): void {
 }
 export const LIGHT_FLOATS = Math.ceil(BLOCK.reduce((n, [, , f]) => n + f, 0) / 4) * 4;
 
+/** A spot of light: a point (w = 1, world mm) or a direction towards the light (w = 0). */
+export type Spot = [x: number, y: number, z: number, w: number];
+
+/** Where lamp `l` (sample `k`) shines from in pass `i`: a point of its disc. */
+export function lampSpot(l: AreaLight3D, k: number, i: number): Spot {
+  const [a, b] = disc(...sample2(i, 3 + 2 * k));
+  const d = new THREE.Vector3(...l.direction);
+  const t = new THREE.Vector3(-d.y, d.x, 0);
+  if (t.lengthSq() < 1e-6) t.set(1, 0, 0);
+  t.normalize();
+  const q = new THREE.Vector3().crossVectors(d, t);
+  if (l.position && l.falloff) {
+    const p = new THREE.Vector3(...l.position).addScaledVector(t, a * l.radius).addScaledVector(q, b * l.radius);
+    return [p.x, p.y, Math.max(p.z, 0.15 * l.position[2]), 1];
+  }
+  d.addScaledVector(t, a * l.radius).addScaledVector(q, b * l.radius).normalize();
+  return [d.x, d.y, Math.max(0.05, d.z), 0];
+}
+
+/** The direction of sky sample `j` of pass `i` (`sky`: MOVING_SKY). */
+export function skySpot(i: number, j: number, sky = 1): Spot {
+  const [px, py] = disc(...sample2(SKY_SAMPLES * i + j, 9));
+  return [px * sky, py * sky, Math.sqrt(Math.max(0.0025, 1 - (px * px + py * py) * sky * sky)), 0];
+}
+
+/** The direction the glow map of pass `i` is drawn from. */
+export function glowSpot(i: number): [number, number, number] {
+  const [px, py] = disc(...sample2(i, 13));
+  return [px, py, Math.sqrt(Math.max(0.01, 1 - px * px - py * py))];
+}
+
+/** Every light sample of pass `i`, as pass() takes them. */
+export function spotsOf(s: Pick<Scene3D, 'lights'>, i: number, sky = 1): Spot[] {
+  const lamps = s.lights.slice(0, MAX_SAMPLES - SKY_SAMPLES);
+  return [...lamps.map((l, k) => lampSpot(l, k, i)), ...Array.from({ length: SKY_SAMPLES }, (_, j) => skySpot(i, j, sky))];
+}
+
 export class SampledLights {
   readonly u: LightUniforms = lightUniforms();
   private rt: THREE.WebGLRenderTarget;
@@ -215,7 +252,7 @@ export class SampledLights {
         const pz = Math.sqrt(Math.max(0.0025, 1 - px * px - py * py));
         const r = skyRadiance(s.ambientSh, px, py, pz);
         // (its colour is the sky's where it was picked; `sky` draws only its direction in)
-        u.gdPos.value[k].set(px * sky, py * sky, Math.sqrt(Math.max(0.0025, 1 - (px * px + py * py) * sky * sky)), 0);
+        u.gdPos.value[k].set(...skySpot(i, k - lamps.length, sky));
         u.gdCol.value[k].set((r[0] * this.skyScale[0]) / SKY_SAMPLES, (r[1] * this.skyScale[1]) / SKY_SAMPLES, (r[2] * this.skyScale[2]) / SKY_SAMPLES);
         u.gdFall.value[k].set(1, 0, 1, 0);
       }
@@ -241,8 +278,8 @@ export class SampledLights {
         u.gdGlow.value = this.glow.texture;
       }
       const glow = this.glow!;
-      const [px, py] = disc(...sample2(i, 13));
-      const P = { x: px, y: py, z: Math.sqrt(Math.max(0.01, 1 - px * px - py * py)), w: 0 };
+      const [x, y, z] = glowSpot(i);
+      const P = { x, y, z, w: 0 };
       const was = gl.getClearColor(new THREE.Color()), alpha = gl.getClearAlpha();
       gl.setClearColor(0x000000, 0);
       const pages = s.leaves?.map((l) => ({ b: { x0: -1, y0: -l.heightMm - 1, x1: l.widthMm + 1, y1: 1 }, z0: 0, top: l.topMm + 0.5 })) ?? [{ b, z0, top }];
@@ -276,22 +313,10 @@ export class SampledLights {
 
   private lampSample(l: AreaLight3D, k: number, i: number): void {
     const { u } = this;
-    const [a, b] = disc(...sample2(i, 3 + 2 * k));
-    const d = new THREE.Vector3(...l.direction);
-    const t = new THREE.Vector3(-d.y, d.x, 0);
-    if (t.lengthSq() < 1e-6) t.set(1, 0, 0);
-    t.normalize();
-    const q = new THREE.Vector3().crossVectors(d, t);
     const lz = Math.max(1e-3, l.direction[2]);
-    if (l.position && l.falloff) {
-      const p = new THREE.Vector3(...l.position).addScaledVector(t, a * l.radius).addScaledVector(q, b * l.radius);
-      u.gdPos.value[k].set(p.x, p.y, Math.max(p.z, 0.15 * l.position[2]), 1);
-      u.gdFall.value[k].set(l.falloff.d2a2, l.falloff.a2, 1 / lz, l.falloff.tau);
-    } else {
-      d.addScaledVector(t, a * l.radius).addScaledVector(q, b * l.radius).normalize();
-      u.gdPos.value[k].set(d.x, d.y, Math.max(0.05, d.z), 0);
-      u.gdFall.value[k].set(1, 0, 1 / lz, 0);
-    }
+    u.gdPos.value[k].set(...lampSpot(l, k, i));
+    if (l.position && l.falloff) u.gdFall.value[k].set(l.falloff.d2a2, l.falloff.a2, 1 / lz, l.falloff.tau);
+    else u.gdFall.value[k].set(1, 0, 1 / lz, 0);
     u.gdCol.value[k].set(l.color[0], l.color[1], l.color[2]);
   }
 

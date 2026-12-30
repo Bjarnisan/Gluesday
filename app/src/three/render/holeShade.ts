@@ -7,7 +7,8 @@ export class HoleShade {
   /** Empty while there is nothing to show. */
   readonly root = new THREE.Group();
   private readonly mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }));
-  private of: unknown = null;
+  /** What it shows (a new one: it changed). */
+  of: unknown = null;
 
   constructor() {
     this.mesh.frustumCulled = false;
