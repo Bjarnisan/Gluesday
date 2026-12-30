@@ -608,6 +608,8 @@ export interface Ink {
   /** RGBA8 mark map: R = thickness of wax / paint, G = shine. The renderer lights it (render/inkPass.ts). */
   map: Uint8ClampedArray;
   multiply: boolean;
+  /** Crayon or coloured pencil: a dry film on the paper, with next to no thickness (a photo shows it so: raytrace/films.ts). */
+  dry?: boolean;
 }
 
 /** Strokes as a transparent layer of their own, to be laid over the card or a piece. One tool per call. */
@@ -650,7 +652,8 @@ export function renderInk(w: number, h: number, ox: number, oy: number, pxPerMm:
       rgba[i * 4 + 3] = a * 255;
     }
   }
-  return { rgba, map, multiply };
+  const tool = strokes[0]?.tool;
+  return { rgba, map, multiply, ...(tool === 'crayon' || tool === 'pencil' ? { dry: true } : {}) };
 }
 
 export function applyMarks(

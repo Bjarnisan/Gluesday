@@ -336,6 +336,8 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     if (film.skin) material.skin = { texture: tex(film.skin), relief: ink ? 'own' : o.tape?.has(s.layerId ?? '') ? 'tape' : 'painted', metal: s.layerId && o.tape?.get(s.layerId) === 'duct' ? DUCT_METAL : 0 };
     // (dye takes from the light what it takes from a sheet of this colour: inkFilm)
     if (ink && photo) Object.assign(material, film.skin ? { matter: 'ink-wax' } : { matter: 'ink-felt', color: ink.under });
+    // (crayon and pencil are so thin that the grain of the paper shows through their shine and shade: matter/clear.ts, extra.y)
+    if (ink?.piece.ink!.dry && photo) material.grain = 1;
     if (!ink && s.layerId) Object.assign(material, { matter: tapeMatter(o.tape?.get(s.layerId), o.tapeReal?.has(s.layerId)), grain: o.tapeTurn?.get(s.layerId) });
     // (a tape takes its colour from its picture; here goes how opaque that must be for the strip to be there: meetClear in matter/clear.ts; any
     // other film is multiplied by its colour)

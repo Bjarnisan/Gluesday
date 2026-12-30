@@ -14,6 +14,11 @@ export const INK = {
   gain: 1.15,
   /** mm: the map's 1.0 is 1.5 of a unit about 0.11 mm high, lit as if 0.26 mm (the standard pass works on sRGB values). */
   heightMm: 1.5 * 0.26 * 2,
+  /** Photos: crayon and coloured pencil are a film, not a body. This share of heightMm, about what wax really stands high (a few hundredths of a
+   *  mm); drawn five times as high, a stroke was a ridge of paste. Poster paint keeps the whole height. */
+  dryHeight: 0.2,
+  /** and the most of the map that counts for it: 0.03 mm. */
+  dryTop: 0.2,
 } as const;
 
 export interface ClearGlue {

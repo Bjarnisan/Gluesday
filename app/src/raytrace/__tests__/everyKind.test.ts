@@ -84,5 +84,9 @@ describe('ink as a film', () => {
     expect(right[2]).toBeGreaterThan(0);
     expect(right[3] / 255).toBeCloseTo(INK.rough[1] ** 2, 2);
     expect(inkFilm(ramp(false, true))!.skin).toBeUndefined();
+    // crayon and coloured pencil are a film: the same map leans them far less than a body of paint
+    const dry = ramp(false);
+    dry.piece.ink!.dry = true;
+    expect(188 - mid(dry)[0]).toBeLessThan(0.4 * (188 - right[0]));
   });
 });

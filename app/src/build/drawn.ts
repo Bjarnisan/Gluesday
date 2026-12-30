@@ -133,7 +133,7 @@ export async function buildDrawn(project: Project, layer: TextLayer, strokes: St
         rings: host ? [] : picked,
         seed: stroke.s,
         version: `${version}:${k}`,
-        ink: { multiply: p.multiply, map: p.map, ...(host ? { on: { id: host.id, m: host.m } } : {}) },
+        ink: { multiply: p.multiply, map: p.map, dry: p.dry, ...(host ? { on: { id: host.id, m: host.m } } : {}) },
       }];
     });
     built.set(version, pieces);
