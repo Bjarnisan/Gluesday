@@ -3371,7 +3371,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 
 **RND-220 · Cord looks like cotton string, not like polished plastic** — *Partly met* (owner: 30 Dec, "The rope looks too smooth and shiney") · user
 
-- Matt, no sheen at all; fibres along and across the plies; the three plies not quite alike; a short fur, thick here and thin there; cut ends come undone in a brush. A pale cord is a few per cent darker than the chosen colour: cotton is never paper white. In photos every cord is so, also on saved cards. In the everyday view and 3D paper only cord made or chosen from now on (`cordV: 2`; Update card brings it). Wool, pipe cleaners, tinsel and thread are as before.
+- Matt, no sheen at all; fibres along and across the plies; the three plies not quite alike; a short fur, thick here and thin there; cut ends come undone in a brush. A pale cord is a few per cent darker than the chosen colour: cotton is never paper white. Only cord made or chosen from now on (`cordV: 2`; Update card brings it): saved cards are as before in all three views. Wool, pipe cleaners, tinsel and thread are as before.
 - Real pictures looked at: references 07 (bast, jute, baker's twine) and 32 (butcher's cotton string in video). No close photo of plain cotton cord of known size, so hair length and density are by eye. There is no gold or silver cord kind; all cord is taken for cotton.
 - Evidence: raytrace/shape/yarn.ts `CORD`, `cordFibres`; craftbox/sprites.ts `yarn` (`cotton`). Missing: 3D paper shows the cord as a smooth round tube with its plies only painted.
 

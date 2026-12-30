@@ -403,7 +403,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
         Object.assign(materials[m + 1], { color: [pale(c[0]), pale(c[1]), pale(c[2])], texture: undefined, transmit: 0, thicknessMm: 0.03, roughness: 0.1, f0: 0.04, metal: 0.95 });
       }
       // (cotton string has no sheen at all, on its plies or its hairs)
-      if (!yarn.look.thread && !yarn.look.soft && yarn.look.pipe === undefined) {
+      if (yarn.look.cotton) {
         const cf = cordFibres(Math.max(c[0], c[1], c[2])), k = cf.dim / cf.mean;
         Object.assign(materials[m], { color: [c[0] * k, c[1] * k, c[2] * k], texture: tex(cf.tex), roughness: 1, f0: 0 });
         Object.assign(materials[m + 1], { color: [c[0] * cf.dim, c[1] * cf.dim, c[2] * cf.dim], roughness: 1, f0: 0 });

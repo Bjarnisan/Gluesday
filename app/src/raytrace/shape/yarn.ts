@@ -14,6 +14,8 @@ export interface YarnLook {
   sizeMm: number;
   /** Knitting yarn, else cord: a hard twist with fewer hairs. */
   soft: boolean;
+  /** Cord made as cotton string (CraftLayer.cordV 2): absent, the hard even cord of before. */
+  cotton?: true;
   seed: number;
   /** Sewing thread, in single stitches that come up out of a hole and go down into the next; its colour, linear. */
   thread?: V3;
@@ -32,9 +34,10 @@ export interface YarnLook {
  *  `hairs`, `nap`: per mm of it, those that stand off and the short ones that lie on it; `tall`, `stands`: how far those come off it at most, mm, and how
  *  few do; `hairR`: half their thickness (wool is coarser than cotton). */
 const WOOL = { plies: 6, strands: 6, ridge: 0.8, mid: 0.58, ply: 0.43, groove: 0.12, wavers: 0.08, drift: 0.24, swell: 0.2, hairs: 2.5, nap: 90, tall: 0.5, stands: 1.7, hairR: 0.016, hairMm: [0.8, 3.5], off: 0.6 } as const;
+const CORD = { plies: 3, strands: 8, ridge: 0.62, mid: 0.52, ply: 0.53, groove: 0.1, wavers: 0.03, drift: 0.03, swell: 0.03, hairs: 3.5, nap: 22, tall: 0.2, stands: 3, hairR: 0.011, hairMm: [0.6, 3], off: 0.6 } as const;
 /** Cotton string: matt, its plies not quite alike, a short fur that gathers in places, single fibres over the twist, ends come undone (baker's and
  *  butcher's twine, references 07 and 32; with its plies clean and even it was polished plastic). */
-const CORD = { plies: 3, strands: 8, ridge: 0.62, mid: 0.52, ply: 0.53, groove: 0.045, wavers: 0.06, drift: 0.06, swell: 0.08, hairs: 5, nap: 52, tall: 0.34, stands: 1.8, hairR: 0.01, hairMm: [0.5, 2.2], off: 0.55 } as const;
+const COTTON = { plies: 3, strands: 8, ridge: 0.62, mid: 0.52, ply: 0.53, groove: 0.045, wavers: 0.06, drift: 0.06, swell: 0.08, hairs: 5, nap: 52, tall: 0.34, stands: 1.8, hairR: 0.01, hairMm: [0.5, 2.2], off: 0.55 } as const;
 /** At a cut end of cord the plies come apart over so many widths. */
 const CORD_END = 1.4;
 /** Sewing cotton (references 11, 24): two plies lying close, a ridge every width and a half (closer and deeper it was rope), a little sheen and hardly a hair. As the picture of the other views it was a lump of clay. */
@@ -208,7 +211,7 @@ function hairs(p: number[], n: number[], index: number[], line: readonly V3[], r
 
 /** Its plies as one body, and its hairs as another. The same every time for a seed. */
 export function yarnMeshes(lines: readonly YarnLine[], look: YarnLook, to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number, material: number): { body: RtMesh; hairs: RtMesh } {
-  const sewn = !!look.thread, poor = look.poor ?? 0, base = sewn ? (look.sizeMm > 1.3 ? LACING : THREAD) : look.soft ? (look.v ? WOOL2 : WOOL) : CORD, Y = { ...base, drift: base.drift * (1 + 1.2 * poor), swell: base.swell * (1 + 1.2 * poor), wavers: base.wavers * (1 + poor), hairs: base.hairs * (1 + 0.8 * poor), nap: base.nap * (1 + 0.4 * poor) }, floor = sewn ? (): number => -1e9 : ground, R = (look.sizeMm / 2) * (look.soft ? 1.12 : 1), rnd = mulberry32(look.seed), cord = !sewn && !look.soft;
+  const sewn = !!look.thread, poor = look.poor ?? 0, base = sewn ? (look.sizeMm > 1.3 ? LACING : THREAD) : look.soft ? (look.v ? WOOL2 : WOOL) : look.cotton ? COTTON : CORD, Y = { ...base, drift: base.drift * (1 + 1.2 * poor), swell: base.swell * (1 + 1.2 * poor), wavers: base.wavers * (1 + poor), hairs: base.hairs * (1 + 0.8 * poor), nap: base.nap * (1 + 0.4 * poor) }, floor = sewn ? (): number => -1e9 : ground, R = (look.sizeMm / 2) * (look.soft ? 1.12 : 1), rnd = mulberry32(look.seed), cord = !sewn && !look.soft && !!look.cotton;
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], index: number[] = [], hp: number[] = [], hn: number[] = [], hi: number[] = [];
   const halo = isHalo(look);
   const M = Y.strands * (sewn ? 3 : PER_STRAND), turns = (2 * Math.PI) / (Y.plies * Y.ridge * look.sizeMm);
