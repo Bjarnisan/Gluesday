@@ -262,7 +262,7 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
     // drawn after everything opaque, bottom to top, over a copy of what is there (behind.ts); it replaces the pixel, no blending
     m.transparent = true;
     m.blending = NoBlending;
-    m.onBeforeRender = (gl) => copyBehind(gl);
+    m.onBeforeRender = (gl, _scene, camera, geometry, object) => copyBehind(gl, camera, geometry, object);
   }
   m.name = `paper-${o.paper.id}-${side}`;
   m.defines = { ...m.defines, ...defines };
