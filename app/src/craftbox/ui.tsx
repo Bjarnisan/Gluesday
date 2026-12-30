@@ -7,7 +7,8 @@ import { useToolPrefs } from '../ui/panels/toolPrefs';
 import { editLayers } from '../ui/panels/layerOps';
 import { mm } from '../ui/panels/format';
 import type { CraftKind, CraftLayer, StitchKind } from '../model/types';
-import { CRAFT_DEFAULTS, CRAFT_OFFERED, newSizeMm, sizeKey, isPipe, sizeRange, STITCH_KINDS } from './model';
+import { HANDLE_MM, LEAN_MAX } from './handle';
+import { CRAFT_DEFAULTS, CRAFT_OFFERED, newHandle, newSizeMm, sizeKey, isPipe, sizeRange, STITCH_KINDS } from './model';
 import { SEAM_THREAD } from './stitches';
 import { PIECES } from './goldBreak';
 import { gapMm, NEEDLE_DEFAULT, NEEDLES } from './pins';
@@ -144,6 +145,56 @@ function YarnKind(props: { value: Yarn; onChange: (v: Yarn) => void }) {
   );
 }
 
+/** Flat on the card, or standing up from it. */
+function Stands(props: { value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <Setting level="more" changed={props.value} keepWhen={props.value}>
+      <div className="pp-sub">On the card</div>
+      <ChoiceChips<'flat' | 'handle'>
+        ariaLabel="On the card"
+        value={props.value ? 'handle' : 'flat'}
+        columns={2}
+        options={[
+          { value: 'flat', label: 'Lies flat', hint: 'Glued down along your line.' },
+          { value: 'handle', label: 'Handle', hint: 'Stands up in an arch, its two ends through holes in the card.' },
+        ]}
+        onChange={(v) => props.onChange(v === 'handle')}
+      />
+    </Setting>
+  );
+}
+
+/** How a handle is bent. */
+function HandleSettings({ layer, edit }: { layer: CraftLayer; edit: (recipe: (l: CraftLayer) => void, label: string) => void }) {
+  const h = layer.handle!;
+  return (
+    <>
+      <Setting level="more">
+        <Slider label="Height of the handle" fx="size" value={h.heightMm} min={HANDLE_MM.min} max={HANDLE_MM.max} step={1} format={mm} onChange={(v) => edit((l) => void (l.handle!.heightMm = v), 'Height of the handle')} />
+      </Setting>
+      <Setting level="more">
+        <Slider label="How far it leans over" fx="size" value={Math.abs(h.lean)} min={0} max={LEAN_MAX} step={1} ends={['Upright', 'Far over']} format={(v) => `${Math.round(v)}°`} onChange={(v) => edit((l) => void (l.handle!.lean = Object.is(Math.sign(l.handle!.lean), -1) || Object.is(l.handle!.lean, -0) ? -v : v), 'How far it leans over')} />
+      </Setting>
+      <Setting level="more">
+        <Button title="It leans over to the other side of its two holes" onClick={() => edit((l) => void (l.handle!.lean = -l.handle!.lean), 'Lean the other way')}>Lean the other way</Button>
+      </Setting>
+      <Setting level="more">
+        <div className="pp-sub">Its ends</div>
+        <ChoiceChips<'twisted' | 'flat'>
+          ariaLabel="Its ends"
+          value={h.ends}
+          columns={2}
+          options={[
+            { value: 'twisted', label: 'Twisted on', hint: 'Brought round from behind and twisted round the handle itself.' },
+            { value: 'flat', label: 'Bent flat', hint: 'Bent flat behind the card, where nobody sees them.' },
+          ]}
+          onChange={(v) => edit((l) => void (l.handle!.ends = v), 'Its ends')}
+        />
+      </Setting>
+    </>
+  );
+}
+
 type Pom = NonNullable<CraftLayer['pom']>;
 
 function PomKind(props: { value: Pom; onChange: (v: Pom) => void }) {
@@ -170,6 +221,7 @@ export function CraftFlyout() {
   const colors = useToolPrefs((s) => s.craftColors);
   const yarn = useToolPrefs((s) => s.craftYarn);
   const pom = useToolPrefs((s) => s.craftPom);
+  const handle = useToolPrefs((s) => s.craftHandle);
   const stitch = useToolPrefs((s) => s.craftStitch);
   const word = useToolPrefs((s) => s.craftWord);
   const pieces = useToolPrefs((s) => s.goldPieces);
@@ -211,8 +263,9 @@ export function CraftFlyout() {
       {craft === 'gold' && <Pieces value={pieces} onChange={(v) => set({ goldPieces: v })} />}
       <Colour craft={craft} tinsel={craft === 'yarn' && yarn === 'tinsel'} value={colors[craft] ?? d.color} onChange={(c) => set({ craftColors: { ...colors, [craft]: c } })} />
       {craft === 'yarn' && <YarnKind value={yarn} onChange={(v) => set({ craftYarn: v })} />}
+      {craft === 'yarn' && isPipe(yarn) && <Stands value={handle} onChange={(v) => set({ craftHandle: v })} />}
       {craft === 'pompom' && <PomKind value={pom} onChange={(v) => set({ craftPom: v })} />}
-      <p className="tb-hint">{CRAFT_HINTS[craft]}</p>
+      <p className="tb-hint">{craft === 'yarn' && isPipe(yarn) && handle ? 'Drag from where one end goes through the card to where the other does.' : CRAFT_HINTS[craft]}</p>
     </LevelScope>
   );
 }
@@ -270,7 +323,13 @@ export function CraftProps(props: { layer: CraftLayer }) {
         l.yarn = v;
         if (v === 'cord') Object.assign(l, CORD_MARK); // (a cord chosen now is one of today)
         if (isPipe(v)) Object.assign(l, PIPE_MARK);
+        else delete l.handle; // (wool and cord do not stand)
       }, 'Yarn')} />}
+      {layer.craft === 'yarn' && isPipe(layer.yarn) && <Stands value={!!layer.handle} onChange={(v) => edit((l) => {
+        if (!v) delete l.handle;
+        else if (!l.handle) l.handle = newHandle(useStore.getState().project, layer);
+      }, v ? 'Stand it up' : 'Lay it flat')} />}
+      {layer.handle && <HandleSettings layer={layer} edit={edit} />}
       {layer.craft === 'pompom' && <PomKind value={layer.pom ?? 'tinsel'} onChange={(v) => edit((l) => void (l.pom = v), 'Kind of pom-pom')} />}
     </Panel>
   );

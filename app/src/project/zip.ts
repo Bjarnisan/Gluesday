@@ -17,6 +17,7 @@ import { normalizeSnow } from '../snowflake/geometry';
 import { strFromU8, strToU8, unzipSync, zipSync, type UnzipFileInfo, type Zippable } from 'fflate';
 import type { AssetMeta, CraftKind, CraftLayer, ID, Layer, PhotoAdjust, Project, ShapeKind, Vec2 } from '../model/types';
 import { CRAFT_DEFAULTS, CRAFT_KINDS, isPipe, sizeRange } from '../craftbox/model';
+import { HANDLE_MM, LEAN_MAX } from '../craftbox/handle';
 import { PIECES } from '../craftbox/goldBreak';
 import { MOST_HOLES } from '../craftbox/pins';
 import { normalizeMoveTag } from '../mech/tag';
@@ -850,6 +851,11 @@ function sanitizeCraft(l: CraftLayer): void {
   // (the kind of yarn first: a pipe cleaner is thicker than yarn may be)
   if (l.craft === 'yarn') l.yarn = l.yarn === 'cord' || l.yarn === 'pipe' || l.yarn === 'tinsel' ? l.yarn : 'wool';
   else delete l.yarn;
+  const h = l.handle;
+  if (h !== undefined) {
+    if (!isPipe(l.yarn) || !isObj(h)) delete l.handle;
+    else l.handle = { heightMm: Math.min(HANDLE_MM.max, Math.max(HANDLE_MM.min, num(h.heightMm, 40))), lean: Math.min(LEAN_MAX, Math.max(-LEAN_MAX, num(h.lean, 40))), ends: h.ends === 'flat' ? 'flat' : 'twisted', ...(Array.isArray(h.holes) && h.holes.some(Number.isFinite) ? { holes: h.holes.filter(Number.isFinite).slice(0, 8).map((n) => n >>> 0) } : {}) };
+  }
   if (l.craft === 'pompom') l.pom = l.pom === 'fluffy' ? 'fluffy' : 'tinsel';
   else delete l.pom;
   const [least, most] = sizeRange(l.craft, l.yarn);

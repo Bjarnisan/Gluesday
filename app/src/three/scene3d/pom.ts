@@ -21,14 +21,14 @@ function shapes(look: PomLook, photo: boolean): ReturnType<typeof pomMesh> {
   return m;
 }
 
-const linear = (hex: string): [number, number, number] => [1, 3, 5].map((k) => { const v = parseInt(hex.slice(k, k + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }) as [number, number, number];
+export const linear = (hex: string): [number, number, number] => [1, 3, 5].map((k) => { const v = parseInt(hex.slice(k, k + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }) as [number, number, number];
 
-/** `rest`: how high what it stands on is; `size`: how much larger than made. */
-export function pomSolids(site: CraftSite, look: PomLook, rest: number, size: number, version: string): Solid3D[] {
-  const { layer, at: [a, b, c, d, e, f] } = site, lx = Math.hypot(a, b), ly = Math.hypot(c, d), sx = size, sy = (size * ly) / lx, ux = a / lx, uy = b / lx, vx = c / ly, vy = d / ly;
+/** Takes a mesh of a thing's own frame (mm, y down, z up from what it stands on) to where the thing is on the card. */
+export function inWorld(site: CraftSite, rest: number, size: number): (m: Pick<PomPart, 'position' | 'normal' | 'index'>) => Solid3D['mesh'] {
+  const { at: [a, b, c, d, e, f] } = site, lx = Math.hypot(a, b), ly = Math.hypot(c, d), sx = size, sy = (size * ly) / lx, ux = a / lx, uy = b / lx, vx = c / ly, vy = d / ly;
   // (turned over or not: which way round its triangles go)
-  const swap = ux * vy - uy * vx < 0, color = linear(layer.color), all = shapes(look, !!site.photo);
-  const put = (part: 'inside' | 'fur' | 'film', m: PomPart): Solid3D => {
+  const swap = ux * vy - uy * vx < 0;
+  return (m) => {
     const n = m.position.length, position = new Float32Array(n), normal = new Float32Array(n), index = Uint32Array.from(m.index);
     for (let i = 0; i < n; i += 3) {
       const x = m.position[i] * sx, y = m.position[i + 1] * sy, p = m.normal[i], q = m.normal[i + 1];
@@ -40,8 +40,16 @@ export function pomSolids(site: CraftSite, look: PomLook, rest: number, size: nu
       normal[i + 2] = m.normal[i + 2];
     }
     if (swap) for (let i = 0; i < index.length; i += 3) { const v = index[i + 1]; index[i + 1] = index[i + 2]; index[i + 2] = v; }
+    return { position, normal, index };
+  };
+}
+
+/** `rest`: how high what it stands on is; `size`: how much larger than made. */
+export function pomSolids(site: CraftSite, look: PomLook, rest: number, size: number, version: string): Solid3D[] {
+  const { layer } = site, color = linear(layer.color), all = shapes(look, !!site.photo), place = inWorld(site, rest, size);
+  const put = (part: 'inside' | 'fur' | 'film', m: PomPart): Solid3D => {
     // (a stiff body, all of it: on a bent card it stands on what is highest under it, as a button does)
-    return { id: `${layer.id}#body${part === 'inside' ? '' : '-' + part}`, layerId: layer.id, kind: 'craft', mesh: { position, normal, index }, meshVersion: version, color, roughness: part === 'film' ? 0.3 : 0.95, opacity: 1, ior: 1.5, pom: { part, shade: m.shade, tinsel: look.tinsel } };
+    return { id: `${layer.id}#body${part === 'inside' ? '' : '-' + part}`, layerId: layer.id, kind: 'craft', mesh: place(m), meshVersion: version, color, roughness: part === 'film' ? 0.3 : 0.95, opacity: 1, ior: 1.5, pom: { part, shade: m.shade, tinsel: look.tinsel } };
   };
   return [put('inside', all.inside), put('fur', all.fur), ...(all.film.index.length ? [put('film', all.film)] : [])];
 }
@@ -74,12 +82,12 @@ function underside(meshes: readonly { position: Float32Array; index: Uint32Array
 /** What is glued on a ball lies in among its strips and presses them down: none comes up through it. The ones it touches are made anew, in place. */
 export function pressPoms(sheets: readonly Sheet3D[], solids: Solid3D[], from: ReadonlyMap<string, number>): void {
   solids.forEach((s, n) => {
-    if (!s.pom || s.pom.part === 'inside') return;
+    if (!s.pom || s.stem || s.pom.part === 'inside') return;
     const p = s.mesh.position, own = from.get(s.layerId ?? '') ?? 0;
     let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
     for (let i = 0; i < p.length; i += 3) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); }
     const later = (q: { layerId: string | null }): boolean => (from.get(q.layerId ?? '') ?? -1) > own;
-    const over = [...sheets.filter((q) => later(q) && q.kind !== 'film'), ...solids.filter((q) => later(q) && q.skin?.part !== 'fuzz' && !(q.pom && q.pom.part !== 'inside'))].filter((q) => {
+    const over = [...sheets.filter((q) => later(q) && q.kind !== 'film'), ...solids.filter((q) => later(q) && !q.stem && q.skin?.part !== 'fuzz' && !(q.pom && q.pom.part !== 'inside'))].filter((q) => {
       const v = q.mesh.position;
       for (let i = 0; i < v.length; i += 3) if (v[i] > x0 && v[i] < x1 && v[i + 1] > y0 && v[i + 1] < y1) return true;
       return false;

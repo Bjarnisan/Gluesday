@@ -93,7 +93,8 @@ function footprint(layer: Layer, shapes: Shapes, project: Project, w: number, h:
   if (!built) return out;
   const lm = shapes.matrix(layer, built);
   // (pin holes are not a thing lying on the card: nothing there to burn, to shield the paper or to take a spill)
-  if (layer.kind === 'craft' && layer.craft === 'pins') return out;
+  // (nor is a handle: it stands clear of what burns)
+  if (layer.kind === 'craft' && (layer.craft === 'pins' || layer.handle)) return out;
   if (layer.kind === 'craft') {
     // cotton wool goes up at once, wool and pom-poms smoulder, buttons and eyes only melt and blacken
     const sp = built.craft;

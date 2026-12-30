@@ -495,7 +495,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
         const sewn = l.burn || l.reverse || of?.layer.burn || l.kind !== 'craft' || l.craft !== 'thread' ? null : !of ? craftSpec(input.project, l, by) : held?.glue.type === 'stitched' ? seamSpec(held, of.layer.seed, of.built!.pieces, px * by, false) : null;
         // (thread sewn before version 2 stays the picture it was)
         const thread = sewn?.v === 2 ? sewn : null;
-        if (!thread && (l.kind !== 'craft' || l.craft !== 'yarn' || l.burn)) return [];
+        if (!thread && (l.kind !== 'craft' || l.craft !== 'yarn' || l.handle || l.burn)) return [];
         const spec = thread ?? craftSpec(input.project, l as CraftLayer, by);
         return [[l.id, { lines: () => (thread ? threadRuns(thread, px * by) : yarnLines(spec, px * by)).map((q) => ({ ...q, lift: q.lift.map((v) => v * big) })), look: { sizeMm: spec.sizeMm * big, soft: !thread && spec.yarn !== 'cord', seed: spec.seed, ...(!thread && spec.cord && { cotton: true as const }), ...(thread && { thread: hexLinear(spec.color) }), ...(!thread && (l as CraftLayer).sewV === 2 && { v: 2 as const }), ...(!thread && (spec.yarn === 'pipe' || spec.yarn === 'tinsel') && { pipe: 1 - spec.skill }), ...(!thread && spec.yarn === 'tinsel' && { tinsel: true as const }), ...(!thread && spec.pipeV === 2 && { crisp: true as const }), ...((thread || (l as CraftLayer).sewV === 2) && { poor: Math.max(0, 1 - 2 * spec.skill) }) }, ...(thread && { holes: () => holesOf(thread, px * by) }), to: (x: number, y: number): [number, number] => [(m[0] * x + m[3] * y) * by + m[6] / px, (m[1] * x + m[4] * y) * by + m[7] / px] }] as const];
       })),

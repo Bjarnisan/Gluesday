@@ -34,8 +34,9 @@ import { getGlueType } from '../../model/glues';
 import { inView } from '../../model/candle';
 import { BehindNote } from '../candle/CandleControls';
 import { createGlueLayer, createShapeLayer, createTapeLayer } from '../../model/factory';
-import { CRAFT_DEFAULTS, newSizeMm, sizeKey } from '../../craftbox/model';
+import { CRAFT_DEFAULTS, isPipe, newHandle, newSizeMm, sizeKey } from '../../craftbox/model';
 import { isDrawn, placeCraft, type CraftPick } from '../../craftbox/place';
+import { settleInto, unsettled, withHandleHoles } from '../../state/handleHoles';
 import { prickAt } from './pinTool';
 import { isStickable } from '../panels/holdState';
 import { setLook } from '../panels/layerOps';
@@ -692,6 +693,7 @@ export function Viewport() {
       return;
     }
     const l = placeCraft(pick, points, 10 / s.ui.zoom);
+    if (l && isPipe(l.yarn) && useToolPrefs.getState().craftHandle) l.handle = newHandle(s.project, l);
     if (!l) {
       setPreview(null);
       // a click with the needle on a piece sews that piece on
@@ -710,7 +712,7 @@ export function Viewport() {
     const off = engine.builder.onBuilt((id) => void (id === l.id && release()));
     s.addLayer(l);
     void engine.builder.ensure(st().project, l).then(release);
-    s.setUi({ status: pick.craft === 'thread' ? (l.kind === 'craft' && l.word ? 'Sewn' : 'Sewn. Click a piece to sew it on') : pick.craft === 'gold' ? 'Mended with gold' : `Glued on: ${l.name.toLowerCase()}` });
+    s.setUi({ status: l.kind === 'craft' && l.handle ? 'A handle: it goes down through a hole at each end' : pick.craft === 'thread' ? (l.kind === 'craft' && l.word ? 'Sewn' : 'Sewn. Click a piece to sew it on') : pick.craft === 'gold' ? 'Mended with gold' : `Glued on: ${l.name.toLowerCase()}` });
   };
 
   /** A drag in the Pour step: the stream follows the pointer; the pour itself is made when the pointer is released. */
@@ -1244,6 +1246,8 @@ export function Viewport() {
     const g = gesture.current;
     try {
       finish(e);
+      // (a pipe cleaner handle that was moved goes down into its holes, in the step of the drag)
+      if (g && 'key' in g && unsettled(st().project)) st().updateProject((d) => settleInto(d, withHandleHoles(null, st().project)), { label: 'Move', coalesce: g.key });
     } finally {
       endDrag(dragToken.current);
     }

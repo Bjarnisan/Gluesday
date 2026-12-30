@@ -13,7 +13,7 @@ const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2]
 const unit = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-interface Buf { p: number[]; n: number[]; i: number[] }
+export interface Buf { p: number[]; n: number[]; i: number[] }
 
 /**
  * A piece of a hair as a flat strip of two triangles, `w` wide at `a`, turned any way about itself (`twist`): a hair is so thin that
@@ -72,6 +72,63 @@ export function pressUnder(m: RtMesh, lines: readonly YarnLine[], ground: (x: nu
 /** Hairs for a mm of wire, and how many stand in one small tuft. */
 const HAIRS = 520, TUFT = 8;
 
+/** A wire that hairs stand on: where it is `d` mm along, and where the point of a hair comes to be (given way to what is there). */
+export interface FurWire {
+  total: number;
+  place: (d: number) => { from: V3; along: V3; side: V3; up: V3 };
+  settle: (p: V3, from: V3, d: number) => V3;
+  /** It stands free (a handle) and is seen from all sides: its hairs lie less in one plane, so that one does not look down on its wire between them; the
+   *  fuzz has to give way too. Which of its ends are cut off: trimmed round there. */
+  free?: readonly [boolean, boolean];
+}
+/** How long the hairs are by a cut end, share of the full length. */
+export const trimmed = (cut: readonly [boolean, boolean], d: number, total: number, R: number): number => {
+  const q = Math.min(1, (cut[0] ? d : Infinity) / (0.7 * R), (cut[1] ? total - d : Infinity) / (0.7 * R));
+  return 0.45 + 0.55 * Math.sqrt(q * (2 - q));
+};
+export interface FurParts { body: Buf; fur: Buf; wire: Buf }
+export const furParts = (): FurParts => ({ body: buf(), fur: buf(), wire: buf() });
+
+/** The fur of one wire, and what is seen of the wire in it. `share`: of the hairs of a flat one, each so much wider. */
+export function furOn(w: FurWire, look: { sizeMm: number; seed: number; crisp?: true }, slop: number, rnd: () => number, { body, fur, wire }: FurParts, share = 1): void {
+  const { total, place, settle } = w, R = look.sizeMm / 2, wide = share === 1 ? 1 : 1 / Math.sqrt(share);
+  const crisp = !!look.crisp, pitch = (crisp ? PITCH_CRISP : PITCH) * look.sizeMm;
+  // very fine hairs, a little wavy, leaning together in small tufts: so many and so thin that at a card's distance none shows by itself
+  let tuft = { d: 0, turn: 0, lean: 0 };
+  for (let n = 0, all = Math.round(total * HAIRS * share); n < all; n++) {
+    if (n % TUFT === 0) tuft = { d: total * rnd(), turn: rnd() * 2 * Math.PI, lean: (rnd() - 0.5) * (0.3 + 0.3 * slop) };
+    const twist = rnd() * Math.PI, turn0 = tuft.turn + (rnd() - 0.5) * 0.7, q = tufted(tuft.d + (rnd() - 0.5) * (crisp ? 0.14 : 0.45), turn0, pitch, look.seed, crisp), d = Math.min(total, Math.max(0, q.d)), turn = q.turn;
+    const stray = rnd() < 0.004, full = R * (stray ? 1.04 + 0.08 * rnd() : 0.96 + 0.05 * rnd()), off = rnd() - 0.5, ruffle: V3 = [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], calm = w.free ? 0.5 : crisp ? 0.4 : 1, lie = w.free ? 0.32 : 0.24;
+    const lean = tuft.lean + off * lie, long = w.free ? full * trimmed(w.free, d, total, R) : full;
+    const { from, along, side, up } = place(d), flat = 1 - squashed(d, look.seed, slop), out = add([side[0] * Math.cos(turn), side[1] * Math.cos(turn), side[2] * Math.cos(turn)], up, Math.sin(turn) * flat);
+    // (at the very ends they fan out over the end)
+    const end = Math.max(0, 1 - Math.min(d, total - d) / 0.9);
+    const way = add(add(out, along, lean + (d < total / 2 ? -0.4 : 0.4) * end * end), ruffle, 0.2 * calm);
+    const wave: V3 = [(rnd() - 0.5) * 0.22 * calm, (rnd() - 0.5) * 0.22 * calm, (rnd() - 0.5) * 0.22 * calm];
+    const line = [0.06, 0.5, 1].map((u): V3 => settle(add(add(from, way, long * u), wave, u === 0.5 ? 1 : u === 1 ? -0.3 : 0), from, d));
+    strip(body, line[0], line[1], (crisp ? 0.055 : 0.038) * wide, (crisp ? 0.048 : 0.032) * wide, twist);
+    strip(fur, line[1], line[2], (crisp ? 0.048 : 0.032) * wide, (crisp ? 0.026 : 0.018) * wide, twist);
+  }
+  // short fuzz all round the wire, every way: seen from above the hairs that point up or down are end on, and without it the paper
+  // showed through the middle as a pale stripe
+  for (let n = 0, all = Math.round(total * 130 * share); n < all; n++) {
+    const d = total * rnd(), { from, along, side, up } = place(d), turn = rnd() * 2 * Math.PI, lean = (rnd() - 0.5) * 2.2, long = R * (0.2 + 0.24 * rnd()), twist = rnd() * Math.PI;
+    const way = unit(add(add([side[0] * Math.cos(turn), side[1] * Math.cos(turn), side[2] * Math.cos(turn)], up, Math.sin(turn)), along, lean)), tip = add(from, way, long);
+    strip(body, add(from, way, 0.05), w.free ? settle(tip, from, d) : tip, 0.065 * wide, 0.045 * wide, twist);
+  }
+  // down in the parting, what shows of the twisted wires: a short glint for each half turn (the rest is buried, and left out)
+  for (let d = pitch * 0.6, k = 0; d < total - 0.6; d += pitch, k++) {
+    const one = mulberry32(look.seed + 977 * k), long = 0.2 + 0.3 * one(), off = (one() - 0.5) * 0.3, high = R * (0.18 + 0.2 * one()), tilt = 0.12 + 0.2 * one();
+    if (one() < 0.72) continue;
+    tube(wire, [-0.5, 0, 0.5].map((u): V3 => { const { from, side, up } = place(d + u * long); return add(add(from, side, off + tilt * u), up, high); }), (j) => (j === 1 ? 0.1 : 0.06), 5);
+  }
+}
+
+/** Two strands of bare wire that stick out of a cut end, `long` mm of them, straight on. */
+export function bareEnd(b: Buf, at: V3, along: V3, side: V3, up: V3, long: number): void {
+  for (const phase of [0, Math.PI]) tube(b, Array.from({ length: 13 }, (_, i): V3 => { const d = (long * i) / 12, w = 5 * d + phase; return add(add(add(at, along, d), side, 0.17 * Math.sin(w)), up, 0.17 * Math.cos(w)); }), () => 0.15, 6);
+}
+
 /** `lines` in mm on the card, `slop`: 1 - skill. The same every time for a seed. */
 export function pipeMeshes(lines: readonly YarnLine[], look: { sizeMm: number; seed: number; crisp?: true }, slop: number, ground: (x: number, y: number) => number, material: number): { body: RtMesh; hairs: RtMesh; wire: RtMesh } {
   const R = look.sizeMm / 2, rnd = mulberry32(look.seed), body = buf(), fur = buf(), wire = buf();
@@ -92,35 +149,7 @@ export function pipeMeshes(lines: readonly YarnLine[], look: { sizeMm: number; s
       const t = Math.min(1, Math.max(0, (d - s[lo - 1]) / (s[lo] - s[lo - 1] || 1))), along = unit(add(ways[lo - 1], add(ways[lo], ways[lo - 1], -1), t)), side = unit(cross([0, 0, 1], along));
       return { from: add(at[lo - 1], add(at[lo], at[lo - 1], -1), t), along, side, up: cross(along, side) };
     };
-    const crisp = !!look.crisp, pitch = (crisp ? PITCH_CRISP : PITCH) * look.sizeMm;
-    // very fine hairs, a little wavy, leaning together in small tufts: so many and so thin that at a card's distance none shows by itself
-    let tuft = { d: 0, turn: 0, lean: 0 };
-    for (let n = 0, all = Math.round(total * HAIRS); n < all; n++) {
-      if (n % TUFT === 0) tuft = { d: total * rnd(), turn: rnd() * 2 * Math.PI, lean: (rnd() - 0.5) * (0.3 + 0.3 * slop) };
-      const twist = rnd() * Math.PI, turn0 = tuft.turn + (rnd() - 0.5) * 0.7, q = tufted(tuft.d + (rnd() - 0.5) * (crisp ? 0.14 : 0.45), turn0, pitch, look.seed, crisp), d = Math.min(total, Math.max(0, q.d)), turn = q.turn;
-      const stray = rnd() < 0.004, long = R * (stray ? 1.04 + 0.08 * rnd() : 0.96 + 0.05 * rnd()), lean = tuft.lean + (rnd() - 0.5) * 0.24, ruffle: V3 = [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], calm = crisp ? 0.4 : 1;
-      const { from, along, side, up } = place(d), flat = 1 - squashed(d, look.seed, slop), out = add([side[0] * Math.cos(turn), side[1] * Math.cos(turn), side[2] * Math.cos(turn)], up, Math.sin(turn) * flat);
-      // (at the very ends they fan out over the end)
-      const end = Math.max(0, 1 - Math.min(d, total - d) / 0.9);
-      const way = add(add(out, along, lean + (d < total / 2 ? -0.4 : 0.4) * end * end), ruffle, 0.2 * calm);
-      const wave: V3 = [(rnd() - 0.5) * 0.22 * calm, (rnd() - 0.5) * 0.22 * calm, (rnd() - 0.5) * 0.22 * calm];
-      const line = [0.06, 0.5, 1].map((u): V3 => { const p = add(add(from, way, long * u), wave, u === 0.5 ? 1 : u === 1 ? -0.3 : 0); p[2] = Math.max(p[2], ground(p[0], p[1]) + 0.05); return p; });
-      strip(body, line[0], line[1], crisp ? 0.055 : 0.038, crisp ? 0.048 : 0.032, twist);
-      strip(fur, line[1], line[2], crisp ? 0.048 : 0.032, crisp ? 0.026 : 0.018, twist);
-    }
-    // short fuzz all round the wire, every way: seen from above the hairs that point up or down are end on, and without it the paper
-    // showed through the middle as a pale stripe
-    for (let n = 0, all = Math.round(total * 130); n < all; n++) {
-      const { from, along, side, up } = place(total * rnd()), turn = rnd() * 2 * Math.PI, lean = (rnd() - 0.5) * 2.2, long = R * (0.2 + 0.24 * rnd()), twist = rnd() * Math.PI;
-      const way = unit(add(add([side[0] * Math.cos(turn), side[1] * Math.cos(turn), side[2] * Math.cos(turn)], up, Math.sin(turn)), along, lean));
-      strip(body, add(from, way, 0.05), add(from, way, long), 0.065, 0.045, twist);
-    }
-    // down in the parting, what shows of the twisted wires: a short glint for each half turn (the rest is buried, and left out)
-    for (let d = pitch * 0.6, k = 0; d < total - 0.6; d += pitch, k++) {
-      const one = mulberry32(look.seed + 977 * k), long = 0.2 + 0.3 * one(), off = (one() - 0.5) * 0.3, high = R * (0.18 + 0.2 * one()), tilt = 0.12 + 0.2 * one();
-      if (one() < 0.72) continue;
-      tube(wire, [-0.5, 0, 0.5].map((u): V3 => { const { from, side, up } = place(d + u * long); return add(add(from, side, off + tilt * u), up, high); }), (j) => (j === 1 ? 0.1 : 0.06), 5);
-    }
+    furOn({ total, place, settle: (p) => { p[2] = Math.max(p[2], ground(p[0], p[1]) + 0.05); return p; } }, look, slop, rnd, { body, fur, wire });
     for (const [end, before, k] of [[0, Math.min(at.length - 1, 8), 0], [at.length - 1, Math.max(0, at.length - 9), 1]] as const) {
       const stub = wireStub([at[end][0], at[end][1]], [at[before][0], at[before][1]], look.seed + k, slop);
       for (const phase of [0, Math.PI]) {

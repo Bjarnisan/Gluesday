@@ -7,12 +7,12 @@ import { REST, TWIST_MM, WIRE_OFF, WIRE_R, tinselStrips, type Local } from '../.
 import type { YarnLine } from '../../craftbox/sprites';
 import type { V3 } from '../../ui/pages/card3d/book';
 import type { RtMesh } from '../scene';
+import type { Buf, FurWire } from './pipe';
 
 const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const unit = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-interface Buf { p: number[]; n: number[]; i: number[] }
 const buf = (): Buf => ({ p: [], n: [], i: [] });
 
 /** A round wire along a line of points. */
@@ -28,6 +28,35 @@ function tube(b: Buf, line: readonly V3[], r: number, sides: number): void {
       if (k) { const v = first + sides * k, j = (s + 1) % sides; b.i.push(v - sides + s, v - sides + j, v + j, v - sides + s, v + j, v + s); }
     }
   });
+}
+
+/** The strips of film on one wire, and its two twisted wires. `film`: the deep strips, and those that flash. */
+export function filmOn({ total, place, settle }: { total: number; place: FurWire['place']; settle: (p: V3, from: V3, d: number, least?: number) => V3 }, look: { sizeMm: number; seed: number }, slop: number, film: Buf[], wire: Buf): void {
+  for (const q of tinselStrips(total, look.sizeMm, look.seed, slop)) {
+    const f = place(q.d), world = (v: Local): V3 => add(add([f.along[0] * v[0], f.along[1] * v[0], f.along[2] * v[0]], f.side, v[1]), f.up, v[2]);
+    const line = q.line.map((v) => settle(add(f.from, world([v[0] - q.d, v[1], v[2]])), f.from, q.d));
+    const b = film[q.lot === 2 ? 1 : 0];
+    for (let part = 0; part < 3; part++) {
+      const a = world(q.across[part]), first = b.p.length / 3, run = unit(add(line[part + 1], line[part], -1));
+      let n = unit(cross(run, a));
+      if (n[2] < 0) n = [-n[0], -n[1], -n[2]];
+      for (const [end, at] of [line[part], line[part + 1]].entries()) for (const side of [-0.5, 0.5]) {
+        const v = add(add(at, a, side * q.wide), run, end && part === 2 ? side * q.wide * q.slant * 0.5 : 0);
+        // (a strip turned on its edge where it reaches the card stops at it)
+        b.p.push(...settle(v, f.from, q.d, 0.02));
+        b.n.push(...n);
+      }
+      b.i.push(first, first + 1, first + 3, first, first + 3, first + 2);
+    }
+  }
+  for (let phase = 0; phase < 2; phase++) {
+    const strand: V3[] = [];
+    for (let d = 0; d <= total; d += 0.2) {
+      const { from, side, up } = place(d), w = (2 * Math.PI * d) / TWIST_MM + phase * Math.PI;
+      strand.push(add(add(from, side, WIRE_OFF * Math.cos(w)), up, WIRE_OFF * Math.sin(w)));
+    }
+    tube(wire, strand, WIRE_R, 7);
+  }
 }
 
 /** `lines` in mm on the card, `slop`: 1 - skill. The same every time for a seed. */
@@ -49,36 +78,7 @@ export function tinselMeshes(lines: readonly YarnLine[], look: { sizeMm: number;
       const t = Math.min(1, Math.max(0, (d - s[lo - 1]) / (s[lo] - s[lo - 1] || 1))), along = unit(add(ways[lo - 1], add(ways[lo], ways[lo - 1], -1), t)), side = unit(cross([0, 0, 1], along));
       return { from: add(at[lo - 1], add(at[lo], at[lo - 1], -1), t), along, side, up: cross(along, side) };
     };
-    for (const q of tinselStrips(total, look.sizeMm, look.seed, slop)) {
-      const f = place(q.d), world = (v: Local): V3 => add(add([f.along[0] * v[0], f.along[1] * v[0], f.along[2] * v[0]], f.side, v[1]), f.up, v[2]);
-      const line = q.line.map((v) => {
-        const p = add(f.from, world([v[0] - q.d, v[1], v[2]]));
-        p[2] = Math.max(p[2], ground(p[0], p[1]) + 0.05);
-        return p;
-      });
-      const b = film[q.lot === 2 ? 1 : 0];
-      for (let part = 0; part < 3; part++) {
-        const a = world(q.across[part]), first = b.p.length / 3, run = unit(add(line[part + 1], line[part], -1));
-        let n = unit(cross(run, a));
-        if (n[2] < 0) n = [-n[0], -n[1], -n[2]];
-        for (const [end, at] of [line[part], line[part + 1]].entries()) for (const side of [-0.5, 0.5]) {
-          const v = add(add(at, a, side * q.wide), run, end && part === 2 ? side * q.wide * q.slant * 0.5 : 0);
-          // (a strip turned on its edge where it reaches the card stops at it)
-          v[2] = Math.max(v[2], ground(v[0], v[1]) + 0.02);
-          b.p.push(...v);
-          b.n.push(...n);
-        }
-        b.i.push(first, first + 1, first + 3, first, first + 3, first + 2);
-      }
-    }
-    for (let phase = 0; phase < 2; phase++) {
-      const strand: V3[] = [];
-      for (let d = 0; d <= total; d += 0.2) {
-        const { from, side, up } = place(d), w = (2 * Math.PI * d) / TWIST_MM + phase * Math.PI;
-        strand.push(add(add(from, side, WIRE_OFF * Math.cos(w)), up, WIRE_OFF * Math.sin(w)));
-      }
-      tube(wire, strand, WIRE_R, 7);
-    }
+    filmOn({ total, place, settle: (p, _from, _d, least = 0.05) => { p[2] = Math.max(p[2], ground(p[0], p[1]) + least); return p; } }, look, slop, film, wire);
     for (const [end, before, k] of [[0, Math.min(at.length - 1, 8), 0], [at.length - 1, Math.max(0, at.length - 9), 1]] as const) {
       const stub = wireStub([at[end][0], at[end][1]], [at[before][0], at[before][1]], look.seed + k, slop);
       for (const phase of [0, Math.PI]) {
