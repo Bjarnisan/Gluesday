@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Mesh3D } from '../../scene3d';
-import { changedParts, shadowOf, type Box } from '../sumMask';
+import { changedParts, shadowOf, sumFor, type Box } from '../sumMask';
 
 const inside = (q: [number, number][], [x, y]: [number, number]) => {
   // (counter-clockwise: left of every edge, to a hair)
@@ -56,5 +56,23 @@ describe('the part of a mesh that changed', () => {
     const b = mesh();
     b.index = new Uint32Array([0, 1, 2, 1, 4, 3]);
     expect(changedParts(mesh(), b).map((x) => x[0])).toEqual([0, 0]);
+  });
+});
+
+describe('which sum a picture goes on with', () => {
+  const sums = [
+    { key: 'k', w: 4, h: 4, masked: true },
+    { key: 'h', w: 4, h: 4, held: true },
+  ];
+  it('the screen goes on with its own sum, kept in part or not', () => expect(sumFor(sums, 'k', 4, 4, false, false).s).toBe(sums[0]));
+  it('a file never takes a sum kept in part, though it has the very key: it starts again', () => {
+    const p = sumFor(sums, 'k', 4, 4, false, true);
+    expect(p.s).toBeUndefined();
+    expect(p.was).toBe(sums[0]);
+  });
+  it('a sum summed whole is taken by a file', () => expect(sumFor([{ key: 'k', w: 4, h: 4, masked: false }], 'k', 4, 4, false, true).s).toBeDefined());
+  it('the hand has its own sums', () => {
+    expect(sumFor(sums, 'h', 4, 4, false, false).s).toBeUndefined();
+    expect(sumFor(sums, 'h', 4, 4, true, false).s).toBe(sums[1]);
   });
 });

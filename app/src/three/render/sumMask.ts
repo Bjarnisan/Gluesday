@@ -164,3 +164,14 @@ export function shadowOf(box: Box, m: number, spot: Spot | [number, number, numb
 
 /** A rectangle as a polygon. */
 export const rect = (x0: number, y0: number, x1: number, y1: number): [number, number][] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+
+/**
+ * Which sum a picture goes on with: `s`, the one of its very key, or else `was`, the one of its size to start again in (or to keep in
+ * part). `strict` (a file, an export, a photo): no sum that was kept in part from another card is taken, nor started again from, though
+ * it has the very key. The hand's pictures have sums of their own (`held`).
+ */
+export function sumFor<S extends { key: string; w: number; h: number; held?: boolean; masked?: boolean }>(sums: readonly S[], key: string, w: number, h: number, held: boolean, strict: boolean): { s?: S; was?: S } {
+  const mine = (x: S) => !!x.held === held;
+  const s = sums.find((x) => x.key === key && mine(x) && !(strict && x.masked));
+  return s ? { s } : { was: sums.find((x) => x.w === w && x.h === h && mine(x)) };
+}

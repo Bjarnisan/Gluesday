@@ -31,7 +31,7 @@ import { SceneBuilder, hexLinear, type Scene3D, type Sheet3D } from '../scene3d'
 import { CalmSwell, paintSwell, type PaintSwell } from '../../spill/paintRelief';
 import type { Project } from '../../model/types';
 import { SampledLights, sample2, type Bounds2, MOVING_SKY, TILE, spotsOf, glowSpot } from './lighting';
-import { changedBoxes, rect, shadowOf } from './sumMask';
+import { changedBoxes, rect, shadowOf, sumFor } from './sumMask';
 import { EdgeRing, facesOf, type RingLight } from './ring';
 import { SheetSet, type Held } from './sheets';
 import { canHold, liftNeeded, movedShape, movedSince, underOf, type Under } from './held';
@@ -113,6 +113,8 @@ interface Sum {
   from?: { scene: Scene3D; view: string; lit: Bounds2; looks: Map<string, string>; shade: unknown; light: string };
   /** Pieces in the hand (their meshes moved where they are drawn): the card at rest keeps its own sum meanwhile. */
   held?: boolean;
+  /** Kept in part from the sum of another card (a mask): never for a file. */
+  masked?: boolean;
   /** Only here is it summed again, up to `upTo` passes: everywhere else it has them already. `box`: x, y, w, h in its pixels. */
   mask?: { target: THREE.WebGLRenderTarget; box: [number, number, number, number]; upTo: number } | null;
 }
@@ -179,6 +181,9 @@ type Held0 = {
   /** The hot glue of where the pieces now lie has been asked for. */
   glue?: true;
 };
+
+/** The fewest passes a sum must hold before a change is summed again in part only (maskFor): below, it starts again whole. */
+const MASK_FROM = 16;
 
 export class ThreeRenderer extends Renderer implements EngineRenderer {
   private three: THREE.WebGLRenderer;
@@ -869,17 +874,20 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const key = `${scene.version}|${this.scene?.epoch}|${view}|${w}x${h}`;
     const held = !!this.held && this.want.spread;
     if (!held) for (const x of this.sums.filter((q) => q.held)) this.freeSum(x);
-    let s = this.sums.find((x) => x.key === key && !!x.held === held);
+    // (a file, an export or a photo takes no sum that was kept in part: sumMask.ts)
+    const pick = sumFor(this.sums, key, w, h, held, this.filing || !this.want.spread);
+    let s = pick.s;
     // (a card that stands up off the table and is on the move: see MOVING_SKY)
     const moving = this.want.first === 1 && scene.topMm > 20;
     if (!s) {
-      const was = this.sums.find((x) => x.w === w && x.h === h && !!x.held === held);
+      const { was } = pick;
       s = was ?? this.newSum(w, h, held);
       // (the card changed in places: the sum is kept where it cannot have, and only the rest is summed again)
       const keep = was && !held && !moving && !was.moving && this.want.spread && !this.filing && !this.pose && (globalThis as { __sumMaskOn?: boolean }).__sumMaskOn !== false ? this.maskFor(was, scene, view, lit, aim, w, h) : null;
       if (keep !== 'all') {
         if (!keep) this.dropMask(s);
         s.mask = keep;
+        s.masked = !!keep;
         s.n = 0;
       }
       s.key = key;
@@ -981,6 +989,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const changed = changedBoxes(f.scene, scene, f.looks, this.sheets.looks());
     if (!changed) return why('scene');
     if (!changed.length) return (this.info3.mask = 'all'), 'all';
+    // (a sum only a few passes in: summing it whole again costs about what making and drawing a mask would; never slower than that)
+    if (upTo < MASK_FROM) return why(`few ${upTo}`);
     const c = aim(0, 0);
     if (!(c instanceof THREE.OrthographicCamera)) return null;
     const vx0 = c.position.x + c.left, vx1 = c.position.x + c.right, vy0 = c.position.y + c.bottom, vy1 = c.position.y + c.top;
@@ -1007,15 +1017,16 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     for (const { box } of changed) grow(rect(box[0] - near, box[1] - near, box[3] + near, box[4] + near));
     if (over()) return why(`half near ${changed.length} boxes`);
     const spots = Array.from({ length: upTo }, (_, i) => [...spotsOf(scene, i), ...(glows ? [glowSpot(i)] : [])]);
-    for (const { box, out } of changed) {
-      for (const pass of spots)
+    // (the tallest first: their shadows reach furthest, and a region that will be too big is mostly known after a pass or two)
+    for (const { box, out } of [...changed].sort((a, b) => b.box[5] - a.box[5]))
+      for (const pass of spots) {
         for (const spot of pass) {
           const q = shadowOf(box, far + out, spot, 0);
           if (!q) return why('lamp');
           grow(q);
         }
-      if (over()) return why(`half shadows ${changed.length} boxes`);
-    }
+        if (over()) return why(`half shadows ${changed.length} boxes`);
+      }
     let n = 0;
     for (const q of polys) n += q.length - 2;
     const pos = new Float32Array(9 * n);
@@ -1026,7 +1037,10 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.info3.maskMs = performance.now() - t0;
     if ((X1 <= X0 || Y1 <= Y0) && !was.mask) return 'all';
     // (a mask not yet summed up to its end: what it holds is summed again too, from nothing)
-    const [x0, y0, x1, y1] = old && X1 > X0 && Y1 > Y0 ? [Math.min(X0, old[0]), Math.min(Y0, old[1]), Math.max(X1, old[0] + old[2]), Math.max(Y1, old[1] + old[3])] : old ? [old[0], old[1], old[0] + old[2], old[1] + old[3]] : [X0, Y0, X1, Y1];
+    // (drawn 16 px beyond what is kept: tissue paper looks through to 14 px of the pass around it, which has to be of this pass too)
+    const G = 16;
+    const [gx0, gy0, gx1, gy1] = [Math.max(0, X0 - G), Math.max(0, Y0 - G), Math.min(w, X1 + G), Math.min(h, Y1 + G)];
+    const [x0, y0, x1, y1] = old && X1 > X0 && Y1 > Y0 ? [Math.min(gx0, old[0]), Math.min(gy0, old[1]), Math.max(gx1, old[0] + old[2]), Math.max(gy1, old[1] + old[3])] : old ? [old[0], old[1], old[0] + old[2], old[1] + old[3]] : [gx0, gy0, gx1, gy1];
     this.info3.mask = `${changed.length} boxes ${x1 - x0}x${y1 - y0} of ${w}x${h} upTo ${upTo}`;
     if ((x1 - x0) * (y1 - y0) > 0.5 * w * h) return why(`half ${this.info3.mask}`);
     const target = was.mask?.target ?? new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
