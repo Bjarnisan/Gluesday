@@ -2256,6 +2256,14 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `craftbox/pipe.ts` (`PITCH_CRISP`, `tufted`), `raytrace/shape/pipe.ts`, `raytrace/fromScene3d.ts`. Test: `craftbox/__tests__/pipeCleaner.test.ts`. Looked at in photos, before and after, and in the Standard view.
 - Open: in the Standard view (and so on the relief of 3D paper, which was not looked at) the screw can hardly be seen: the change shows in photos. One real stem only (a second look is wanted before the pitch is called settled). There is no tinsel pom-pom ball and no glitter tape in the program.
 
+**CUT-237 · A round piece of a few millimetres is round, not a polygon** — *Partly met* (not yet shown to the owner) · deduced
+
+- On a piece made from now on (drawV 9), scissors from Weekend crafter up cut a round or oval piece of up to 7 mm across as a slightly uneven round with one flat place, where the first and last snip miss each other a little. Daycare, Kindergarten and God-like, larger rounds, holes, squares, stars, letters and other tools stay as they were.
+- Source: 30 Dec, blind test: paw toes of 2.7 mm came out with visible corners.
+- Cause: the planned line was round (38 points). The scissor executor's snips, made for edges of centimetres, turned it into 3 to 6 sides, and the straight snips on top (`handSnips.ts`, `steered.ts`, whose 1.2 mm corner test takes every point of so tight a curve for a corner) made 5 to 14.
+- Numbers, 2.7 mm: share of the turning in the sharpest fifth (a true circle 0.23) 0.81 → 0.31 at Weekend crafter, 0.46 → 0.27 at Master; corners counted 7.0 → 1.5 and 10.2 → 1.0. No real close-up of so small a hand-cut round was at hand.
+- Evidence: `app/src/cut/smallRound.ts`, `CutParams.smallRound`. Test: `cut/__tests__/smallRound.test.ts`.
+
 **CUT-218 · A torn, burnt or fancy card edge shows without a table too** — *Met* (owner: team/next-tear-seen) · user
 
 - The edge chosen for the card (torn, burnt, deckle, pinking, a cut shape) is seen in Standard, 3D paper and Ray traced with and without a table, on screen and in a PNG saved without a table, which is see-through beyond it. 3D paper and Ray traced now draw deckle and pinking on a rectangular card too (before: straight, also on a table). The slight wander of a scissors or knife cut on a rectangular card is seen in Standard only, as before. It is the same line with and without the table, and pieces across a torn edge are torn there on their own line. On a card made before this the edge is as it was saved until the edge is picked anew (or "Show the edge without a table" in the Style tab is pressed). Still straight: paper (printed, cut-out kit), a JPEG or a post saved without a table, films and shows (the match and the spill while running too), and a camera whose picture has to be full (video tape, old screen, old computer, studio, old photograph, compact camera) without a table.
@@ -12322,6 +12330,14 @@ Said on the review page about our 16 cards of the two blind tests.
 - Drawn and written from now on (mark `e: 2`): fine feathers instead of a saw edge, darker where it begins, ends and turns, a little transparent. Drawings saved before are unchanged.
 - Weak: filling laid as perfectly parallel strokes still reads as even stripes. In the everyday view a drawing made straight on the card can show pale boxes that hide earlier strokes (seen with old drawings too).
 - Test: `build/marks/__tests__/feltEdge.test.ts`.
+
+**RND-225 · No two pen or crayon strokes are alike** — *Partly met* (not yet shown to the owner) · deduced
+
+- Blind tests: every line had the same grain. The paper's bumps were measured from each stroke's own corner, so like strokes got like bumps and crossing strokes did not catch on the same ones.
+- From now on (mark `e: 4`): the bumps belong to the card; a crayon or pencil stroke of a mouse or a written hand has its own weight, rising and falling along it, and a crayon's specks their own size. A felt tip changes only in where its grain comes from. Older drawings are unchanged to the bit.
+- Measured on 12 like lines (Weekend crafter): grain of one line against the next .27 to .00 (crayon), .38 to .01 (pencil), .25 to .06 (felt). On a rendered card the red crayon lines differ in darkness by .14 of their mean (.07 before; one real child's sheet: .13).
+- Weak: the change is mild to the eye; a fine, even row of blobs still shows along a crayon line close up; felt lines stay very even (no real felt sheet measured).
+- Test: `build/marks/__tests__/strokesDiffer.test.ts`.
 
 **UI-128 · A card made from one photo** - *Partly met* · user
 

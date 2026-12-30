@@ -16,7 +16,7 @@ export const PIPE_MARK = { pipeV: 2 } as const;
 /** The brighter metal of poured glitter (glitter/render/look.ts). */
 export const GLITTER_METAL = 2 as const;
 /** How hand-written and drawn lines are made (MarkStroke.edge). */
-export const WRITTEN_EDGE = 3 as const;
+export const WRITTEN_EDGE = 4 as const;
 /** Written text laid out by the hand that does not look like a font (fonts/handwriting/flow.ts). */
 export const WRITTEN_FLOW = 1 as const;
 /** Poster paint that wets its sheet, so that thin paper waves (spill/paintRelief.ts). */
