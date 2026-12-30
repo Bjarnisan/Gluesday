@@ -474,6 +474,7 @@ the relatives in the same round.
 - **A bar that goes by the clock must learn the clock of the computer it is on.** Times written down on a fast computer made it stand at 95 % for minutes on a slow one.
 - **A round number in a speed test is often the test itself** (29 Dec): 33 ms between pictures on every card, though each took 5 ms, was the pace of the script's own mouse moves. On the way the owner was told "30 pictures a second"; it was over 80. When cards that differ a lot give the same number, look at the ruler first.
 - **Measure speed where the owner works: the whole card in view** (29 Dec). The quick drag was measured on three cards for hours, always at 100 % zoom, where the picture on the screen takes another road through the program than at "fit". At fit it did not run at all. Every speed test says at which zoom, and has one row for fit.
+- **A red row in a check no one expected is a fault until shown otherwise** (30 Dec). The quick drag had passed all tests and six comparisons on the screen. One long check was red on two cards; my first guess was that the check was wrong. It was not: a piece was cut off at the card's edge while dragged, and the picture stood still when another piece than the held one moved. What to try for anything that takes a short way: over the edge, another piece than the picked one, undo in the middle, and a card of another kind than the demo.
 
 ### 5.3 From a note to a fix
 
