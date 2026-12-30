@@ -445,7 +445,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
   if (isObj(l.written) && Array.isArray(l.written.strokes)) for (const s of l.written.strokes) if (isObj(s) && s.wave !== undefined && s.wave !== 1) delete s.wave;
   if (l.handV !== undefined && l.handV !== 1 && l.handV !== 2) delete l.handV;
   if (l.clipV !== undefined && !(layer.kind === 'text' && l.clipV === 2)) delete l.clipV;
-  if (l.drawV !== undefined && l.drawV !== 2 && l.drawV !== 3 && l.drawV !== 4 && l.drawV !== 5 && l.drawV !== 6 && l.drawV !== 7 && l.drawV !== 8) delete l.drawV;
+  if (l.drawV !== undefined && l.drawV !== 2 && l.drawV !== 3 && l.drawV !== 4 && l.drawV !== 5 && l.drawV !== 6 && l.drawV !== 7 && l.drawV !== 8 && l.drawV !== 9) delete l.drawV;
   if (glue && glue.pressingV !== undefined && glue.pressingV !== 2) delete glue.pressingV;
   if (glue && glue.sewV !== undefined && glue.sewV !== 2) delete glue.sewV;
   if (glue && glue.holeV !== undefined && glue.holeV !== 2) delete glue.holeV;

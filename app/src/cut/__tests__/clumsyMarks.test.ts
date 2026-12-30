@@ -153,7 +153,7 @@ describe('the pencil line round the template', () => {
 
   it('is not drawn a second time by the renderer, and pieces made before keep theirs', () => {
     const p = createProject({ styleId: 'cutglue' }), l = createShapeLayer(p, 'rect');
-    expect(l.drawV).toBe(8);
+    expect(l.drawV).toBe(9);
     expect(resolveLook(p, l).paper.template).toBe(true);
     expect(resolveLook(p, l).cut.lips).toBe(true);
     for (const drawV of [undefined, 2, 3, 4] as const) {

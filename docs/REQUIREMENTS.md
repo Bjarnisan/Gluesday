@@ -2249,6 +2249,14 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/cut/steered.ts`, `CutParams.steered`. Tests: `cut/__tests__/steered.test.ts`, `handSnips.test.ts` (older pieces), `samples.test.ts`.
 - Open: no photo here is surely a small child's circle, so nothing is known about whether Kindergarten and Daycare are right.
 
+**CUT-237 · A round piece of a few millimetres is round, not a polygon** — *Partly met* (not yet shown to the owner) · deduced
+
+- On a piece made from now on (drawV 9), scissors from Weekend crafter up cut a round or oval piece of up to 7 mm across as a slightly uneven round with one flat place, where the first and last snip miss each other a little. Daycare, Kindergarten and God-like, larger rounds, holes, squares, stars, letters and other tools stay as they were.
+- Source: 30 Dec, blind test: paw toes of 2.7 mm came out with visible corners.
+- Cause: the planned line was round (38 points). The scissor executor's snips, made for edges of centimetres, turned it into 3 to 6 sides, and the straight snips on top (`handSnips.ts`, `steered.ts`, whose 1.2 mm corner test takes every point of so tight a curve for a corner) made 5 to 14.
+- Numbers, 2.7 mm: share of the turning in the sharpest fifth (a true circle 0.23) 0.81 → 0.31 at Weekend crafter, 0.46 → 0.27 at Master; corners counted 7.0 → 1.5 and 10.2 → 1.0. No real close-up of so small a hand-cut round was at hand.
+- Evidence: `app/src/cut/smallRound.ts`, `CutParams.smallRound`. Test: `cut/__tests__/smallRound.test.ts`.
+
 **CUT-218 · A torn, burnt or fancy card edge shows without a table too** — *Met* (owner: team/next-tear-seen) · user
 
 - The edge chosen for the card (torn, burnt, deckle, pinking, a cut shape) is seen in Standard, 3D paper and Ray traced with and without a table, on screen and in a PNG saved without a table, which is see-through beyond it. 3D paper and Ray traced now draw deckle and pinking on a rectangular card too (before: straight, also on a table). The slight wander of a scissors or knife cut on a rectangular card is seen in Standard only, as before. It is the same line with and without the table, and pieces across a torn edge are torn there on their own line. On a card made before this the edge is as it was saved until the edge is picked anew (or "Show the edge without a table" in the Style tab is pressed). Still straight: paper (printed, cut-out kit), a JPEG or a post saved without a table, films and shows (the match and the spill while running too), and a camera whose picture has to be full (video tape, old screen, old computer, studio, old photograph, compact camera) without a table.
