@@ -258,6 +258,17 @@ try {
         r.keepUnder = function (...a) { const on = cur && this.heldAbove?.making; if (on) swap('kept'); try { return ku.apply(this, a); } finally { if (on) swap('piece and above'); } };
         if (X) setInterval(() => { for (let i = open.length - 1; i >= 0; i--) { const [q, k] = open[i]; if (gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) { if (!gl.getParameter(X.GPU_DISJOINT_EXT)) M.gpu[k] = (M.gpu[k] ?? 0) + gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; gl.deleteQuery(q); open.splice(i, 1); } } }, 5);
       }
+      // (--trace, with --chip-split and --grab: what the held piece did at each call, and its state before and after, for finding out why a
+      // drag went the way it went; printed as 'held-trace' after each grab)
+      if (split?.trace) {
+        const TR = (window.__TR = []), t0 = () => +(performance.now() % 100000).toFixed(1), st = (o) => ({ ready: o.heldAbove?.ready(), made: o.heldMade, past: o.heldPast, why: o.heldAbove?.why, card: o.heldCard?.map(Math.round), shown: o.drawnShown?.map(Math.round), not: o.heldMoveNot });
+        for (const k of ['heldAllNow', 'heldInputFor', 'heldStrip', 'render', 'renderView']) {
+          const fn = r[k];
+          if (!fn) continue;
+          r[k] = function (...a) { const b = st(this); const out = fn.apply(this, a); TR.push([t0(), k, k === 'heldAllNow' || k === 'heldStrip' ? ((k === 'heldAllNow' ? a[0] : undefined) ?? new Error().stack.split('\n').slice(2, 6).map((x) => x.trim().slice(0, 60)).join(' < ')) : k === 'heldInputFor' ? out?.quick : k === 'render' || k === 'renderView' ? this.heldLaidLast : '', b, st(this)]); return out; };
+        }
+        window.addEventListener('pointerdown', () => TR.push([t0(), 'down']), true);
+      }
       // (--region: the part of the frame finished again after each picture laid over: its share of the frame, and how far the look reaches)
       if (split?.region) {
         const rr = r.renderRegion, A = (window.__A = []);
@@ -276,7 +287,7 @@ try {
         }
         r.kit.target = after('target', r.kit.target);
         const all0 = r.heldAllNow;
-        r.heldAllNow = function () {
+        r.heldAllNow = function (...a) {
           F.length = 0; mark('start');
           // (--touch: the new pictures written once, all of them, before they are drawn into: what their first use costs the chip)
           const ha = this.heldAbove;
@@ -285,9 +296,9 @@ try {
             ha.__touch = true;
             ha.nextStrip = function (...a) { const out = ns.apply(this, a); const as = r.asideFor(r.viewFrame.w, r.viewFrame.h); for (const t of [this.c, this.mc, this.below, this.p0, this.p1, as.acc, as.out]) if (t) { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo); gl.disable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); } gl.bindFramebuffer(gl.FRAMEBUFFER, null); mark('touch'); return out; };
           }
-          let out = all0.apply(this);
+          let out = all0.apply(this, a);
           // (--twice: made once more right away, into the same pictures: what the second costs is without anything new to set up)
-          if (split.twice && this.heldAbove) { mark('again'); this.heldAbove.rows = 0; out = all0.apply(this); }
+          if (split.twice && this.heldAbove) { mark('again'); this.heldAbove.rows = 0; out = all0.apply(this, a); }
           gl.flush();
           const t = performance.now(), S = (window.__S = F.map(([k]) => [k, null]));
           const poll = () => { let left = 0; F.forEach(([, f], n) => { if (S[n][1] == null) { if (gl.getSyncParameter(f, gl.SYNC_STATUS) === gl.SIGNALED) S[n][1] = +(performance.now() - t).toFixed(1); else left++; } }); if (left) setTimeout(poll, 0); };
@@ -298,9 +309,9 @@ try {
       // (--whole-check: the frame's scene before the pictures are made at once and after it is put together again from them)
       if (split?.wholeCheck) {
         const w0 = r.heldAllNow;
-        r.heldAllNow = function () {
+        r.heldAllNow = function (...a) {
           const f = this.viewFrame, read = () => { const a = new Float32Array(f.w * f.h * 4); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, f.acc.fbo); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, f.w, f.h, gl.RGBA, gl.FLOAT, a); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); return a; };
-          let before = f && read(), out = w0.apply(this), after = f && read();
+          let before = f && read(), out = w0.apply(this, a), after = f && read();
           // (--fresh: against the scene drawn again the usual way from the same input, not against the frame as it was before)
           if (f && split.fresh && this.heldInput) { const ha = this.heldAbove, use = ha.use; ha.use = null; this.drawScene(this.heldInput, this.viewRegion, f); ha.use = use; before = after; after = read(); }
           if (f) {
@@ -327,8 +338,8 @@ try {
       }
       // (the pictures made at the press, as one more entry: how long they hold the page and the chip)
       const all = r.heldAllNow;
-      if (all) r.heldAllNow = function () {
-        const t0 = performance.now(), out = all.apply(this), t1 = performance.now(), e = { t0, t1, page: t1 - t0, chip: null };
+      if (all) r.heldAllNow = function (...a) {
+        const t0 = performance.now(), out = all.apply(this, a), t1 = performance.now(), e = { t0, t1, page: t1 - t0, chip: null };
         window.__P = e;
         const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
         gl.flush();
@@ -336,7 +347,7 @@ try {
         poll();
         return out;
       };
-    }, process.argv.includes('--chip-split') && { twice: process.argv.includes('--twice'), touch: process.argv.includes('--touch'), deep: process.argv.includes('--deep'), region: process.argv.includes('--region'), wholeCheck: process.argv.includes('--whole-check'), fresh: process.argv.includes('--fresh'), cap: process.argv.includes('--cap-split'), gpuTime: process.argv.includes('--gpu-time'), makeSplit: process.argv.includes('--make-split'), copies: process.argv.includes('--copies'), skip: flag('skip-copies', '') });
+    }, process.argv.includes('--chip-split') && { twice: process.argv.includes('--twice'), touch: process.argv.includes('--touch'), deep: process.argv.includes('--deep'), region: process.argv.includes('--region'), wholeCheck: process.argv.includes('--whole-check'), fresh: process.argv.includes('--fresh'), cap: process.argv.includes('--cap-split'), gpuTime: process.argv.includes('--gpu-time'), makeSplit: process.argv.includes('--make-split'), trace: process.argv.includes('--trace'), copies: process.argv.includes('--copies'), skip: flag('skip-copies', '') });
     // (--rounds n: grabbed n times in the same page, there and back: what the first grab of a page costs once, and every one after)
     const rounds = +flag('rounds', '1');
     // (each of the 60 moves: 3 and 2 px; --over-edge: towards the card's nearest edge, the pointer 60 px past it at the end)
@@ -412,6 +423,7 @@ try {
       const P = await page.evaluate((d) => window.__P && { at: +(window.__P.t0 - d).toFixed(1), page: +window.__P.page.toFixed(1), chip: window.__P.chip && +window.__P.chip.toFixed(1) }, down);
       if (process.argv.includes('--copies')) console.log('copies', JSON.stringify(await page.evaluate(() => { const K = window.__K, n = window.__G.length || 1; return { pictures: window.__G.length, perPicture: Object.fromEntries(Object.entries(K.by).sort((a, b) => b[1][1] - a[1][1]).map(([k, [c, px]]) => [k, [+(c / n).toFixed(2), +(px / n / 1e6).toFixed(2)]])) }; })));
     if (process.argv.includes('--gpu-time')) console.log('gputime', JSON.stringify(await page.evaluate(() => { const q = window.__Q, md = (v) => { const s = [...v].sort((a, b) => a - b); return s.length ? [s[s.length >> 1], s[s.length - 1], s.length] : null; }; return { ext: q.ext, pic: md(q.pic), present: md(q.present) }; })));
+    if (process.argv.includes('--trace')) console.log('held-trace', JSON.stringify(await page.evaluate(() => window.__TR.splice(0))));
     if (process.argv.includes('--make-split')) console.log('make', JSON.stringify(await page.evaluate(() => { const M = window.__MS, r = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, +v.toFixed(1)])); return { ext: M.ext, strips: M.n, gpu: r(M.gpu), page: r(M.page) }; })));
     if (process.argv.includes('--cap-split')) console.log('cap', JSON.stringify(await page.evaluate(() => window.__C)));
     if (process.argv.includes('--whole-check')) console.log('whole', JSON.stringify(await page.evaluate(() => window.__W)));
