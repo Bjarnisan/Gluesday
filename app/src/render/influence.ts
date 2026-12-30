@@ -169,7 +169,7 @@ export function layerBox(rl: RenderLayer, s: Setting): Box {
     const c = rl.built.craft;
     if (!c) return NOWHERE;
     const size = Math.abs(l.transform.scale), rest = l.sizeMm * size * k;
-    const b = grow(around(rl.layerMatrix, c.x0, c.y0, c.x0 + c.w, c.y0 + c.h), ((craftTopMm(l.craft, l.sizeMm) * size + 1) * 2.5 + 2) * k);
+    const b = grow(around(rl.layerMatrix, c.x0, c.y0, c.x0 + c.w, c.y0 + c.h), ((craftTopMm(l.craft, l.sizeMm, l.handle) * size + 1) * 2.5 + 2) * k);
     return join(b, grow([l.transform.x, l.transform.y, l.transform.x, l.transform.y], rest));
   }
   let out = NOWHERE;
@@ -230,7 +230,7 @@ export function groundCarries(layers: readonly RenderLayer[], boxes: readonly Bo
         [-dx, -dy, dx, dy].forEach((d, k) => (slope[k] = Math.max(slope[k], d / down + round)));
       }
     }
-    return slope.map((k) => (craftTopMm(l.craft, l.sizeMm) * Math.abs(l.transform.scale) * k + 1) * s.pxPerMm) as Sides;
+    return slope.map((k) => (craftTopMm(l.craft, l.sizeMm, l.handle) * Math.abs(l.transform.scale) * k + 1) * s.pxPerMm) as Sides;
   });
 }
 

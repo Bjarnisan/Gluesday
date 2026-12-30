@@ -20,7 +20,7 @@ import { ownEdgeAt } from '../../build/ownTear';
 import { colouredThrough, sidesOf } from '../../model/paperSides';
 import { bounds, pointInRing, rdp, type Ring } from '../../geometry/polygon';
 import { framingOf, pictureRect } from '../../model/cardFraming';
-import { craftSkill, craftTopMm } from '../../craftbox/model';
+import { craftSkill, craftTopMm, handleLook } from '../../craftbox/model';
 import { bladeLip } from '../../cut/scale';
 import { getPaperSurface, getPaperType } from '../../model/papers';
 import type { PageId } from '../../model/pages';
@@ -655,7 +655,7 @@ export class SceneBuilder {
           const cx = F.e, cy = F.f, far = Math.hypot(Math.max(-s.x0, s.x0 + s.w) * F.sx, Math.max(-s.y0, s.y0 + s.h) * F.sy);
           const site: CraftSite = {
             layer: rl.layer, sprite: s, spriteVersion: rl.built.version, at: [F.a * F.sx, F.b * F.sx, -F.c * F.sy, -F.d * F.sy, F.e, F.f],
-            ground: groundAt, photo: !!photo, onBall: solids.some((q) => q.pom), skill: craftSkill(project, rl.layer),
+            ground: groundAt, photo: !!photo, onBall: solids.some((q) => q.pom && !q.stem), skill: craftSkill(project, rl.layer), ...(rl.layer.handle ? { handle: handleLook(project, rl.layer) } : {}),
             version: String(hashSeed(cardThick, project.id, W, H, this.lies, ...(crease ? [crease.key] : []), ...special, ...placed.filter((p) => p.x0 < cx + far && cx - far < p.x1 && p.y0 < cy + far && cy - far < p.y1).map((p) => p.version), ...(posted ? films.map((f) => f.version) : []))),
           };
           const made = yield* this.inParts(craftSolidsSteps(site));
@@ -734,7 +734,7 @@ export class SceneBuilder {
         if (own.length) inks.push(...inkOn(rl, piece, m, ppm, own, sheets.lastIndexOf(own[own.length - 1]) + 1));
       }
     }
-    if (solids.some((s) => s.pom)) pressPoms(sheets, solids, new Map(input.layers.map((l, i) => [l.layer.id, i])));
+    if (solids.some((s) => s.pom && !s.stem)) pressPoms(sheets, solids, new Map(input.layers.map((l, i) => [l.layer.id, i])));
     for (const s of solids) for (let k = 2; k < s.mesh.position.length; k += 3) if (s.mesh.position[k] > topMm) topMm = s.mesh.position[k];
     for (const map of [this.tris, this.meshes] as Map<string, unknown>[]) for (const k of [...map.keys()]) if (!used.has(k)) map.delete(k);
 
@@ -1478,7 +1478,7 @@ export class SceneBuilder {
     if (c) {
       const q = [[c.x0, c.y0], [c.x0 + c.w, c.y0], [c.x0, c.y0 + c.h], [c.x0 + c.w, c.y0 + c.h]].map(([x, y]) => [F.a * x * F.sx - F.c * y * F.sy + F.e, -(F.b * x * F.sx - F.d * y * F.sy + F.f)]);
       const l = rl.layer;
-      const m = l.kind === 'craft' ? 2.5 * craftTopMm(l.craft, l.sizeMm) * Math.abs(l.transform.scale) : 10;
+      const m = l.kind === 'craft' ? 2.5 * craftTopMm(l.craft, l.sizeMm, l.handle) * Math.abs(l.transform.scale) : 10;
       const xs = q.map((p) => p[0]), ys = q.map((p) => p[1]);
       r = [Math.min(...xs) - m, Math.min(...ys) - m, Math.max(...xs) + m, Math.max(...ys) + m];
     }

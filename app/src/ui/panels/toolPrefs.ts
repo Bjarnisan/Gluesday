@@ -52,6 +52,8 @@ export interface ToolPrefs {
   craftSizes: Partial<Record<CraftKind | 'pipe', number>>;
   craftColors: Partial<Record<CraftKind, RGB>>;
   craftYarn: 'cord' | 'wool' | 'pipe' | 'tinsel';
+  /** A new pipe cleaner stands up as a handle. */
+  craftHandle: boolean;
   craftPom: 'tinsel' | 'fluffy';
   craftStitch: StitchKind;
   craftWord: string;
@@ -81,6 +83,7 @@ export const useToolPrefs = create<ToolPrefs>((set) => ({
   craftSizes: {},
   craftColors: {},
   craftYarn: 'wool',
+  craftHandle: false,
   craftPom: 'tinsel',
   craftStitch: 'back',
   craftWord: '',

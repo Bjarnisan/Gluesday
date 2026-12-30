@@ -6,12 +6,14 @@
 import { CORD_MARK, PIPE_MARK, STITCH_MARKS } from '../model/newMarks';
 import { cardOutline } from '../cut/cardOutline';
 import { glueLocalBox, layerScaleXY, strokeOutline, type LocalBox } from '../engine/layerGeometry';
+import { pointInRings } from '../geometry/polygon';
 import { groupIndex } from '../model/groups';
 import { getPaperType } from '../model/papers';
 import { resolveLook } from '../model/look';
-import type { CraftKind, CraftLayer, GoldMend, Project, StitchKind, Vec2 } from '../model/types';
+import type { CraftKind, CraftLayer, GoldMend, PipeHandle, Project, StitchKind, Vec2 } from '../model/types';
 import { wordLines, threadMm } from './stitches';
 import { NEEDLE_DEFAULT } from './pins';
+import { HANDLE_MM, handleForm, handleTopMm, ROUND_EDGE_MM, type HandleLook } from './handle';
 import { pomTopMm } from './pompom';
 import { newId, randomSeed } from '../util/random';
 
@@ -66,7 +68,7 @@ export function threadStrokes(layer: CraftLayer, pxPerMm: number): Vec2[][] {
 export const threadSizeMm = (layer: CraftLayer, skill: number): number => (layer.sewV === 2 && layer.sizeMm === CRAFT_DEFAULTS.thread.sizeMm ? threadMm(skill) : layer.sizeMm);
 
 /** A new craft layer at (x, y) canvas px. `path` is relative to (x, y). */
-export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: Partial<Pick<CraftLayer, 'sizeMm' | 'color' | 'yarn' | 'pom' | 'path' | 'name' | 'seed' | 'stitch' | 'word' | 'sewn' | 'holes' | 'mend' | 'overEdge'>> = {}): CraftLayer {
+export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: Partial<Pick<CraftLayer, 'sizeMm' | 'color' | 'yarn' | 'pom' | 'path' | 'name' | 'seed' | 'stitch' | 'word' | 'sewn' | 'holes' | 'mend' | 'overEdge' | 'handle'>> = {}): CraftLayer {
   const d = CRAFT_DEFAULTS[craft];
   return {
     id: newId('l_'),
@@ -92,6 +94,7 @@ export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: P
     ...(opts.holes ? { holes: opts.holes } : {}),
     ...(opts.mend ? { mend: opts.mend } : {}),
     ...(opts.overEdge ? { overEdge: opts.overEdge } : {}),
+    ...(opts.handle && isPipe(opts.yarn) ? { handle: opts.handle } : {}),
   };
 }
 
@@ -104,7 +107,7 @@ export function craftSkill(project: Project, layer: CraftLayer): number {
 export const restReach = (l: Pick<CraftLayer, 'craft' | 'sizeMm' | 'transform'>, pxPerMm: number): number => (l.craft === 'eyes' ? l.sizeMm : l.sizeMm * 0.25) * Math.abs(l.transform.scale) * pxPerMm;
 
 /** How high a thing stands above what it is glued on (mm at scale 1; an upper bound, for shadows). */
-export function craftTopMm(craft: CraftKind, sizeMm: number): number {
+export function craftTopMm(craft: CraftKind, sizeMm: number, handle?: PipeHandle): number {
   switch (craft) {
     case 'cotton':
       return Math.min(9, sizeMm * 0.3 + 1);
@@ -113,7 +116,7 @@ export function craftTopMm(craft: CraftKind, sizeMm: number): number {
     case 'eyes':
       return sizeMm * 0.45;
     case 'yarn':
-      return sizeMm * 2.4;
+      return handle ? handleTopMm(sizeMm, handle.heightMm, handle.lean) : sizeMm * 2.4;
     case 'pin':
       return sizeMm * 0.14 + 0.2;
     case 'thread':
@@ -146,6 +149,8 @@ export interface CraftSpec {
   pipeV?: 2;
   /** Build px around the origin. */
   path?: [number, number][];
+  /** A pipe cleaner that stands up. */
+  handle?: HandleLook;
   /** Needle and thread: the lines (build px), the stitch, and how big the smallest readable thing is (mm). */
   strokes?: [number, number][][];
   stitch?: StitchKind;
@@ -236,6 +241,7 @@ export function craftSpec(project: Project, layer: CraftLayer, buildScale: numbe
     if (layer.word) spec.len = WORD_STITCH_MM;
   } else if (layer.craft === 'pins') // (the far side of the leaf sees them left for right; where they were pricked is the layer's own transform)
     spec.holes = (layer.holes ?? []).map((v, i) => Math.round(v * buildScale * (layer.reverse && i % 3 === 0 ? -100 : 100)) / 100);
+  else if (layer.handle && layer.path?.length) spec.handle = handleLook(project, layer);
   else if (layer.path?.length) spec.path = layer.path.map(([x, y]) => [x * buildScale, y * buildScale]);
   if (layer.craft === 'button' && layer.sewn) spec.sewn = layer.sewn;
   if (layer.reverse) {
@@ -253,6 +259,68 @@ export function craftSpec(project: Project, layer: CraftLayer, buildScale: numbe
     spec.down = Math.round((t.flipX ? Math.PI - a : a) / step) * step;
   }
   return spec;
+}
+
+/** The two feet of a handle, layer-local canvas px. */
+export const feetOf = (l: CraftLayer): [Vec2, Vec2] => (l.path && l.path.length > 1 ? [l.path[0], l.path[l.path.length - 1]] : [[-1, 0], [1, 0]]);
+/** A point of a layer on the card, canvas px. */
+export function onCardPx(l: CraftLayer, [x, y]: Vec2): Vec2 {
+  const t = l.transform, [kx, ky] = layerScaleXY(t, 1), c = Math.cos(t.rotation), s = Math.sin(t.rotation), X = x * (t.flipX ? -kx : kx), Y = y * ky;
+  return [t.x + c * X - s * Y, t.y + s * X + c * Y];
+}
+
+/** And the other way. */
+export function offCardPx(l: CraftLayer, [x, y]: Vec2): Vec2 {
+  const t = l.transform, [kx, ky] = layerScaleXY(t, 1), c = Math.cos(t.rotation), s = Math.sin(t.rotation), X = c * (x - t.x) + s * (y - t.y), Y = c * (y - t.y) - s * (x - t.x);
+  return [X / (t.flipX ? -kx : kx), Y / ky];
+}
+
+/** How a handle is bent: from where its feet are, and how far the edge of the card is on the side it leans to. */
+export function handleLook(project: Project, layer: CraftLayer): HandleLook {
+  const h = layer.handle!, k = project.canvas.dpi / 25.4, feet = feetOf(layer), size = Math.abs(layer.transform.scale) || 1, mm = (p: Vec2): [number, number] => [p[0] / k, p[1] / k];
+  const { widthPx: W, heightPx: H } = project.canvas, rings = cardOutline(project)?.rings ?? [[[0, 0], [W, 0], [W, H], [0, H]]] as Vec2[][];
+  const on = feet.map((p) => onCardPx(layer, p)), dx = feet[1][0] - feet[0][0], dy = feet[1][1] - feet[0][1], l = Math.hypot(dx, dy) || 1, side = h.lean < 0 ? -1 : 1, far = 1000;
+  const way = onCardPx(layer, [feet[0][0] + (side * dy * far) / l, feet[0][1] - (side * dx * far) / l]), vx = way[0] - on[0][0], vy = way[1] - on[0][1], long = Math.hypot(vx, vy) || 1;
+  const inside = on.map(([x, y]) => pointInRings(x, y, rings));
+  // (in half millimetres: a small move then does not bend it anew)
+  const edge = on.map((p, i) => {
+    const d = inside[i] ? toRim(p, [vx / long, vy / long], rings) / k / size : Infinity;
+    return d <= ROUND_EDGE_MM ? Math.max(0.5, Math.round(2 * d) / 2) : null;
+  });
+  return { a: mm(feet[0]), b: mm(feet[1]), sizeMm: layer.sizeMm, seed: layer.seed >>> 0, slop: 1 - craftSkill(project, layer), heightMm: h.heightMm, lean: h.lean, ends: h.ends, edge: [edge[0], edge[1]], through: [inside[0], inside[1]] };
+}
+
+/** A pipe cleaner made to stand up: an arch in proportion to its span, leaning out over the nearer edge of the card, as one does that hangs on its holes. */
+export function newHandle(project: Project, layer: CraftLayer): PipeHandle {
+  const k = project.canvas.dpi / 25.4, [a, b] = feetOf(layer), span = Math.hypot(b[0] - a[0], b[1] - a[1]) / k, { widthPx: W, heightPx: H } = project.canvas;
+  const rings = cardOutline(project)?.rings ?? [[[0, 0], [W, 0], [W, H], [0, H]]] as Vec2[][], p = onCardPx(layer, a), q = onCardPx(layer, b), mid: Vec2 = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+  // (to the left of the way from a to b as the card shows it; a mirrored layer has them the other way round)
+  const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, v: Vec2 = [(q[1] - p[1]) / l, (p[0] - q[0]) / l], left = toRim(mid, v, rings), right = toRim(mid, [-v[0], -v[1]], rings), side = (left <= right ? 1 : -1) * (layer.transform.flipX ? -1 : 1);
+  return { heightMm: Math.round(Math.min(90, Math.max(HANDLE_MM.min, 0.72 * span))), lean: 45 * side, ends: 'twisted' };
+}
+
+const above = new WeakMap<CraftLayer, Vec2[]>();
+/** The line a drawn thing covers, layer-local canvas px: as it was drawn, or for a handle its arch as it is seen from above. */
+function lineOf(project: Project, layer: CraftLayer, pxPerMm: number): Vec2[] {
+  if (!layer.handle) return layer.path!;
+  let line = above.get(layer);
+  if (!line) {
+    const at = handleForm(handleLook(project, layer)).strands[0].at;
+    above.set(layer, (line = at.filter((_, i) => i % 5 === 0 || i === at.length - 1).map((p): Vec2 => [p[0] * pxPerMm, p[1] * pxPerMm])));
+  }
+  return line;
+}
+
+/** How far from `p` the outline is, going `v` (a unit). */
+function toRim(p: Vec2, v: Vec2, rings: readonly (readonly (readonly number[])[])[]): number {
+  let best = Infinity;
+  for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const ex = r[i][0] - r[j][0], ey = r[i][1] - r[j][1], det = v[0] * ey - v[1] * ex;
+    if (Math.abs(det) < 1e-9) continue;
+    const qx = r[j][0] - p[0], qy = r[j][1] - p[1], t = (qx * ey - qy * ex) / det, u = (qx * v[1] - qy * v[0]) / det;
+    if (t > 0 && u >= 0 && u <= 1) best = Math.min(best, t);
+  }
+  return best;
 }
 
 /** Where the two eyes of a pair sit and how big they are (mm, around the layer's origin). */
@@ -306,7 +374,7 @@ export function craftRings(project: Project, layer: CraftLayer, pxPerMm: number)
   if (layer.craft === 'gold' && layer.path?.length) return goldLines(layer).map((l) => strokeOutline(l, (layer.sizeMm + 1) * pxPerMm));
   if (layer.craft === 'post') return [];
   if (layer.craft === 'eyes') return eyePair(layer.sizeMm, craftSkill(project, layer), layer.seed >>> 0).map((e) => circle(e.x * pxPerMm, e.y * pxPerMm, e.r * pxPerMm));
-  if (layer.path?.length) return [strokeOutline(layer.path, bandMm(layer) * pxPerMm)];
+  if (layer.path?.length) return [strokeOutline(lineOf(project, layer, pxPerMm), bandMm(layer) * pxPerMm)];
   return [circle(0, 0, S * 0.45)];
 }
 
@@ -334,7 +402,7 @@ export function craftLocalBox(project: Project, layer: CraftLayer, pxPerMm: numb
     if (lines.length) return glueLocalBox(lines.map((points) => ({ points, widthMm: 3 })), pxPerMm)!;
     return { x0: -1, y0: -1, x1: 1, y1: 1 };
   }
-  if (layer.path?.length) return glueLocalBox([{ points: layer.path, widthMm: bandMm(layer) * 2 }], pxPerMm)!;
+  if (layer.path?.length) return glueLocalBox([{ points: lineOf(project, layer, pxPerMm), widthMm: bandMm(layer) * 2 }], pxPerMm)!;
   const pts = craftRings(project, layer, pxPerMm).flat();
   const xs = pts.map((p) => p[0]);
   const ys = pts.map((p) => p[1]);
@@ -362,7 +430,7 @@ export function hitCraft(project: Project, layer: CraftLayer, pxPerMm: number, x
   if (layer.craft === 'post') return false;
   if (path?.length && (layer.craft === 'yarn' || layer.craft === 'cotton' || layer.craft === 'gold')) {
     const r = (layer.craft === 'gold' ? layer.sizeMm : bandMm(layer)) * pxPerMm + tol;
-    return (layer.craft === 'gold' ? goldLines(layer) : [path]).some((path) => path.some((p, i) => near(p[0], p[1], (path[i + 1] ?? p)[0], (path[i + 1] ?? p)[1], r)));
+    return (layer.craft === 'gold' ? goldLines(layer) : [lineOf(project, layer, pxPerMm)]).some((path) => path.some((p, i) => near(p[0], p[1], (path[i + 1] ?? p)[0], (path[i + 1] ?? p)[1], r)));
   }
   const S = layer.sizeMm * pxPerMm;
   if (layer.craft === 'eyes') {

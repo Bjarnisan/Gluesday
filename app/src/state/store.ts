@@ -15,6 +15,7 @@ import { getNewCardMode, tugs } from './mode';
 import { healAfterProduce, normalizeProjectGroups } from '../model/groupsHeal';
 import { followGlitter } from '../glitter/follow';
 import { followSpots } from '../glitter/spots/follow';
+import { withHandleHoles } from './handleHoles';
 import { withPeels } from './peel';
 import { withDesk } from '../desk/session';
 import { openPage, switchPage } from '../model/pages';
@@ -381,7 +382,9 @@ export const useStore = create<AppState>((set, get) => ({
     if (edited === prev) return;
     const tugsBefore = tugs();
     // (withDesk: cuts and deletes leave their scraps on the desk in this same step; off until the app starts it)
-    const next = withDesk(prev, withPeels(prev, edited, !!coalesce));
+    const cut = withDesk(prev, withPeels(prev, edited, !!coalesce));
+    // (withHandleHoles: a pipe cleaner handle gets its holes in this same step; in the middle of a drag they wait for its end)
+    const next = editRuns.dragging ? cut : withHandleHoles(prev, cut);
     // (a move refused in For keeps changed nothing but updatedAt: no undo step, nothing to save)
     if (tugs() !== tugsBefore && sameIgnoringUpdatedAt(prev, next)) return;
     if (opts?.noHistory) {

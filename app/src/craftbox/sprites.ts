@@ -13,6 +13,7 @@ import { threadSprite } from './thread';
 import { pinSprite } from './pinSprite';
 import { kinked, paintPipe } from './pipe';
 import { paintTinsel } from './tinsel';
+import { handleSprite } from './handleSprite';
 import { pomSprite } from './pomSprite';
 import { seepReach, seepSpots, type Seep } from './seep';
 
@@ -856,6 +857,7 @@ export function buildSprite(it: CraftSpec, pxPerMm: number, fine = 1): Sprite {
     case 'eyes':
       return eyes(it, pxPerMm);
     case 'yarn':
+      if (it.handle) return handleSprite(it, it.handle, pxPerMm, fine);
       return yarn(it, pxPerMm, fine);
     case 'cotton':
       return cotton(it, pxPerMm, fine);

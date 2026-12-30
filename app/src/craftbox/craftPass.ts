@@ -339,7 +339,7 @@ export class CraftPass {
     const gl = kit.gl;
     const m: Mat3 = rl.layerMatrix;
     const size = Math.abs(layer.transform.scale);
-    const top = craftTopMm(layer.craft, layer.sizeMm);
+    const top = craftTopMm(layer.craft, layer.sizeMm, layer.handle);
     // build px per mm at scale 1 is that of the canvas, times the build scale
     const e = this.entry(built.version, built.craft, top, d.pxPerMm * built.buildScale);
     const s = e.s;
@@ -399,6 +399,8 @@ export class CraftPass {
       .f4v('u_sPar', sh.par.subarray(0, 8))
       .f3v('u_sTint', sh.tint.subarray(0, 6));
     quads(lit, e.near);
+    // (what is glued on later lies on the card, under the arch of a handle)
+    if (layer.handle) return;
     d.heightBind();
     const hp = kit.program('craft-height', VS, HEIGHT_FS).use();
     relief(hp).tex('u_alb', e.alb);

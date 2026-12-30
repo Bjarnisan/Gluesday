@@ -10,7 +10,7 @@ import type { NeedleShape } from '../craftbox/holes';
 import { cordFibres, isHalo, laidLines, yarnFibres, yarnMeshes, type YarnLook } from './shape/yarn';
 import { givenWay, pipeMeshes, pressUnder } from './shape/pipe';
 import { tinselMeshes } from './shape/tinsel';
-import { pomMeshes } from './shape/pom';
+import { bothSides, pileOf, pomMeshes } from './shape/pom';
 import { PEELS_ID } from '../three/scene3d/build';
 import { WET_WHITE } from '../three/scene3d/glue';
 import { brokenColour, openedFibres } from './shape/creases';
@@ -230,6 +230,17 @@ function holeMeshes(holes: readonly NeedleShape[], to: (x: number, y: number) =>
   return { positions: Float32Array.from(p), normals: Float32Array.from(nor), indices: Uint32Array.from(ix) };
 }
 
+/** What a pipe cleaner is of: its hairs further in and further out, or the deep strips of film and those that flash. */
+function pipeMatter(c: V3, tinsel: boolean, crisp = true): [RtMaterial, RtMaterial] {
+  if (!tinsel) return [{ color: c, texture: undefined, transmit: 0.22, thicknessMm: FIBRE_MM, roughness: 0.7, f0: 0, tooth: 0 }, { color: c, transmit: 0.38, thicknessMm: FIBRE_MM, roughness: 0.6, f0: 0.004, tooth: 0 }];
+  // (the flashing strips: nearly white, with a breath of the dye)
+  // (a deep dye keeps its colour in its flash too, as the everyday views paint it: half white, red film read pink. Its other
+  // strips are the dye itself, not three quarters of it)
+  const most = Math.max(c[0], c[1], c[2], 0.01), dyed = 1 - Math.min(c[0], c[1], c[2]) / most, deep = crisp ? 1 : 0.75, white = crisp ? 0.72 - 0.56 * dyed : 0.75 - 0.25 * dyed, pale = (v: number): number => (v / most) * (1 - white) + white;
+  return [{ color: [c[0] * deep, c[1] * deep, c[2] * deep], texture: undefined, transmit: 0, thicknessMm: 0.03, roughness: 0.14, f0: 0.04, tooth: 0, metal: 0.9 }, { color: [pale(c[0]), pale(c[1]), pale(c[2])], texture: undefined, transmit: 0, thicknessMm: 0.03, roughness: 0.1, f0: 0.04, tooth: 0, metal: 0.95 }];
+}
+const pipeWire = (tinsel: boolean): RtMaterial => (tinsel ? { color: [0.82, 0.82, 0.84], transmit: 0, thicknessMm: 0.3, roughness: 0.3, f0: 0.04, tooth: 0, metal: 0.7 } : { color: [0.36, 0.36, 0.38], transmit: 0, thicknessMm: 0.3, roughness: 0.32, f0: 0.5, tooth: 0 });
+
 /** The yarn as bodies on what lies below it, by its solid, and the scene with the glue that came out beside it, just under it. */
 function layYarn(sc: Scene3D, yarns: NonNullable<AdapterOptions['yarn']>): { sc: Scene3D; made: Yarns; beside: Set<Solid3D> } {
   const made: Yarns = new Map(), beside = new Set<Solid3D>();
@@ -398,17 +409,15 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       // (a pipe cleaner is fine dyed nylon: deep in its colour right to the tips, which a little light comes through. No white sheen
       // on every hair: with so many it washed red to salmon)
       if (yarn.look.pipe !== undefined) {
-        Object.assign(materials[m], { color: [c[0], c[1], c[2]], texture: undefined, transmit: 0.22, thicknessMm: FIBRE_MM, roughness: 0.7, f0: 0 });
-        Object.assign(materials[m + 1], { color: [c[0], c[1], c[2]], transmit: 0.38, roughness: 0.6, f0: 0.004 });
+        const own = pipeMatter([c[0], c[1], c[2]], false);
+        Object.assign(materials[m], own[0]);
+        Object.assign(materials[m + 1], own[1]);
       }
       // (tinsel is film with metal on it: it mirrors in its dye. Its wires are bright, tinned)
       if (yarn.look.tinsel) {
-        // (the deep strips and the flashing ones: nearly white, with a breath of the dye)
-        // (a deep dye keeps its colour in its flash too, as the everyday views paint it: half white, red film read pink. Its other
-        // strips are the dye itself, not three quarters of it)
-        const most = Math.max(c[0], c[1], c[2], 0.01), dyed = 1 - Math.min(c[0], c[1], c[2]) / most, crisp = yarn.look.crisp, deep = crisp ? 1 : 0.75, white = crisp ? 0.72 - 0.56 * dyed : 0.75 - 0.25 * dyed, pale = (v: number): number => (v / most) * (1 - white) + white;
-        Object.assign(materials[m], { color: [c[0] * deep, c[1] * deep, c[2] * deep], texture: undefined, transmit: 0, thicknessMm: 0.03, roughness: 0.14, f0: 0.04, metal: 0.9 });
-        Object.assign(materials[m + 1], { color: [pale(c[0]), pale(c[1]), pale(c[2])], texture: undefined, transmit: 0, thicknessMm: 0.03, roughness: 0.1, f0: 0.04, metal: 0.95 });
+        const own = pipeMatter([c[0], c[1], c[2]], true, !!yarn.look.crisp);
+        Object.assign(materials[m], own[0]);
+        Object.assign(materials[m + 1], own[1]);
       }
       // (cotton string has no sheen at all, on its plies or its hairs)
       if (yarn.look.cotton) {
@@ -418,7 +427,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       }
       out.push({ ...yarn.body, material: m }, { ...yarn.hairs, material: m + 1 });
       // (a pipe cleaner's bare wire: dull steel)
-      if (yarn.wire?.indices.length) out.push({ ...yarn.wire, material: materials.push(yarn.look.tinsel ? { color: [0.82, 0.82, 0.84], transmit: 0, thicknessMm: 0.3, roughness: 0.3, f0: 0.04, tooth: 0, metal: 0.7 } : { color: [0.36, 0.36, 0.38], transmit: 0, thicknessMm: 0.3, roughness: 0.32, f0: 0.5, tooth: 0 }) - 1 });
+      if (yarn.wire?.indices.length) out.push({ ...yarn.wire, material: materials.push(pipeWire(!!yarn.look.tinsel)) - 1 });
       if (yarn.holes?.indices.length) out.push({ ...yarn.holes, material: materials.push({ color: [...UNDER], transmit: 0, thicknessMm: 0.1, roughness: 1, f0: 0, tooth: 0 }) - 1 });
       return;
     }
@@ -514,6 +523,17 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     if (spun.has(s.layerId) && isGlueMesh(s.mesh) && s.mesh.look === 'thread') continue;
     if (s.skin && s.mesh.uv) {
       addCraft(s, s.skin, s.mesh.uv);
+      continue;
+    }
+    if (s.stem) {
+      // (the same dyed nylon as one that lies flat; its hairs are seen from all sides)
+      const c = v3(s.color), { part, tinsel } = s.stem, at = down(s.mesh.position), wire = part === 'wire';
+      const m = pipeMatter(tinsel ? c : pileOf(c, 1.7), tinsel, true)[part === 'hairs' ? 1 : 0];
+      // (film as thick as a pom-pom's: with its two faces any closer it mirrored its own other side, and was black)
+      // (they stand free: the lamp is behind half of those one sees, and shines through them)
+      if (!tinsel) m.transmit = part === 'hairs' ? 0.48 : 0.36;
+      if (wire) out.push({ positions: at, normals: down(s.mesh.normal), uvs: new Float32Array((at.length / 3) * 2), indices: s.mesh.index, material: materials.push(pipeWire(tinsel)) - 1 });
+      else { const two = bothSides(at, s.mesh.index, tinsel ? 0.008 : 0.003); out.push({ ...two, uvs: new Float32Array((two.positions.length / 3) * 2), material: materials.push(m) - 1 }); }
       continue;
     }
     if (s.pom) {

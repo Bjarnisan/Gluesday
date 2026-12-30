@@ -13,6 +13,8 @@ import { cleanRings, triangulateSheet } from './triangulate';
 import type { Grid } from './heightfield';
 import type { Skin3D, Solid3D } from './types';
 import { pomLookOf } from '../../craftbox/pomSprite';
+import type { HandleLook } from '../../craftbox/handle';
+import { handleSolids } from './handle';
 import { pomSolids } from './pom';
 
 /** Air under a thing, mm (as under glue). */
@@ -248,6 +250,20 @@ export interface CraftSite {
   photo?: boolean;
   /** Pom-pom: how good the hand was that glued it on, 0..1. */
   skill?: number;
+  /** A pipe cleaner that stands up: how it was bent. */
+  handle?: HandleLook;
+}
+
+const stood = new WeakMap<Sprite, { key: string; solids: Solid3D[] }>();
+/** A handle has nothing to do with its picture: it is a body of its own, held by its holes, with no glue. */
+function standing(site: CraftSite, look: HandleLook, size: number): Solid3D[] {
+  const key = [...site.at, site.layer.color, site.layer.yarn, site.version, !!site.photo, JSON.stringify(look)].join('|'), had = stood.get(site.sprite);
+  if (had?.key === key) return had.solids;
+  // (the ground at its two holes: the higher one)
+  const [a, b, c, d, e, f] = site.at, k = size / Math.hypot(a, b), ground = ([x, y]: readonly [number, number]): number => site.ground(k * (a * x + c * y) + e, k * (b * x + d * y) + f);
+  const solids = handleSolids(site, look, Math.max(ground(look.a), ground(look.b)), size, String(hashSeed(key)));
+  stood.set(site.sprite, { key, solids });
+  return solids;
 }
 
 /** Highest point of what the thing rests on: craftPass.ts restMm(). */
@@ -276,6 +292,7 @@ export function* craftSolidsSteps(site: CraftSite): Generator<void, Solid3D[]> {
   const size = Math.abs(layer.transform.scale);
   const mmPx = Math.hypot(a, b);
   if (!(mmPx > 0) || !(size > 0)) return [];
+  if (site.handle) return standing(site, site.handle, size);
   // (burnt: what the fire left of it is in its picture only)
   const ball = layer.craft === 'pompom' && !layer.burn, flush = !!layer.mend, relief = yield* reliefOf(s, layer.craft, size / mmPx, flush, ball);
   const opacity = layer.opacity ?? 1;
@@ -369,7 +386,8 @@ export function* craftSolidsSteps(site: CraftSite): Generator<void, Solid3D[]> {
 
 /** Raises the ground to the thing's top, for what is glued on later. Returns its box and version (build.ts `placed`), null when it has no body. */
 export function raiseOnCraft(g: Grid, site: CraftSite, solids: readonly Solid3D[]): { x0: number; y0: number; x1: number; y1: number; version: string } | null {
-  const body = solids.find((q) => q.skin?.part === 'body' || q.pom?.part === 'fur');
+  // (nothing lies on a handle: it goes over what is there)
+  const body = solids.find((q) => q.skin?.part === 'body' || (q.pom?.part === 'fur' && !q.stem));
   if (!body) return null;
   const { sprite: s, at: [a, b, c, d, e, f] } = site;
   const size = Math.abs(site.layer.transform.scale);

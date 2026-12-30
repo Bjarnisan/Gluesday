@@ -572,6 +572,18 @@ export type CraftKind = 'cotton' | 'button' | 'eyes' | 'yarn' | 'pin' | 'thread'
 /** How a needle's thread lies on top. */
 export type StitchKind = 'running' | 'back' | 'cross';
 
+/** A pipe cleaner that stands up from the card, its feet at the first and the last point of its path (craftbox/handle.ts). */
+export interface PipeHandle {
+  /** From the card to the furthest point of its arch. */
+  heightMm: number;
+  /** Degrees from upright: more than 0 to the left of the way from its first foot to its last, less to the right. */
+  lean: number;
+  /** Behind the card: wound round its own legs, or bent flat. */
+  ends: 'twisted' | 'flat';
+  /** The holes that were made for it (Poke.n), in the card and in what lies there: they go where it goes, and with it. */
+  holes?: number[];
+}
+
 /** Where a card broke that is mended with gold, layer-local canvas px (craftbox/goldBreak.ts). */
 export interface GoldMend {
   v: 2;
@@ -602,6 +614,8 @@ export interface CraftLayer extends LayerBase {
   color: string;
   /** Yarn only: twisted cord, or soft knitting wool. */
   yarn?: 'cord' | 'wool' | 'pipe' | 'tinsel';
+  /** Pipe cleaner and tinsel only: it stands up as a handle. Absent = it lies on the card. */
+  handle?: PipeHandle;
   /** Pom-pom only: with thin strips of metal film in it, or plain fluff (craftbox/pompom.ts). */
   pom?: 'tinsel' | 'fluffy';
   /** Drawn line (yarn, drawn cotton) in layer-local canvas px around the transform's x / y. */
