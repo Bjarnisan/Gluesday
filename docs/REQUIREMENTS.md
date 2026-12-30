@@ -12269,6 +12269,7 @@ Said after the six real cards were copied a third time. More photos and videos t
 - Dyed construction paper in a photo: short thin fibres and streaks, paler and darker, lying mostly one way on each sheet, where soft cloudy blotches were; the colour of a sheet stays. Saved cards get the finer grain too.
 - A card made from now on (mark `easedAs`): a piece nobody has crumpled starts with a few soft bends: Daycare 0.14 (was 0.34), Kindergarten 0.07 (was 0.20), Weekend, the default, 0.02 (was 0.06). Cards saved before keep their wrinkles; a set Wrinkles slider is as it was.
 - Measured beside one real child's card: green, grain under 1 mm 1.6 of 255 (real 1.9, before 1.1), lying one way 0.26 to 0.30 (real 0.30, before 0.04).
+- Small pieces must not look like felt (blind test, 29 Dec): the streaks are half as strong since 30 Dec, and a sheet whose single fibres show has more of them than a smooth one. From 0.7 to 2.8 mm a real scanned sheet, a collage and woven hearts of construction paper vary 0.6 to 2.7 % (a blue sheet 3.5); our pieces varied 1.0 to 3.8 %, now 0.7 to 3.2 %. Green ones are still above the real green (1.6 to 1.9). Photos of saved cards change too; Standard and 3D paper were calm already (0.5 to 1.7 %) and are as they were.
 - Weak: the everyday view and 3D paper still have the soft mottle; pink a little more streaked than the real one; bright orange and yellow stop short where the card gets less light than white (not the paper).
 - Test: `sheet/__tests__/folds.test.ts`, `raytrace/matter/__tests__/dyed.test.ts`.
 
