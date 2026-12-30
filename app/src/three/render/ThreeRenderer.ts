@@ -693,7 +693,14 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     // crosses a tile edge), and the file does not depend on the tile size. The viewport fits them to what it shows (sharper zoomed in).
     const [fx0, fy0, fx1, fy1] = layoutOf(project).frameRect;
     const seen: Bounds2 = this.want.spread ? b : { x0: fx0 * k, x1: fx1 * k, y0: -fy1 * k, y1: -fy0 * k };
-    const sum = this.accumulate(scene, [reg.cx0, reg.cy0, reg.cx1, reg.cy1].map((v) => v.toFixed(3)).join(), reg.w, reg.h, aim, shadowBounds(seen, scene));
+    // (from straight above, what faces down gives no pixel: left out of these passes, not of the shadow maps; sheets.ts hideDown)
+    if ((globalThis as { __downOn?: boolean }).__downOn !== false) this.sheets.hideDown(true);
+    let sum: Sum;
+    try {
+      sum = this.accumulate(scene, [reg.cx0, reg.cy0, reg.cx1, reg.cy1].map((v) => v.toFixed(3)).join(), reg.w, reg.h, aim, shadowBounds(seen, scene));
+    } finally {
+      this.sheets.hideDown(false);
+    }
     mat?.dispose();
     under?.dispose();
     const around = this.surround(input, scene.topMm, cardThick);

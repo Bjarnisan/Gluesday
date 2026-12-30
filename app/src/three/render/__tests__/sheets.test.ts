@@ -1,7 +1,7 @@
 ﻿import { describe, expect, it } from 'vitest';
 import { getPaperType } from '../../../model/papers';
 import { createPaperMaterials } from '../../material';
-import { throughOf } from '../sheets';
+import { facesDown, throughOf } from '../sheets';
 
 const front = (id: string, sheetColor?: string, thicknessMm?: number) => createPaperMaterials({ paper: getPaperType(id as never), seed: 1, sheetColor, thicknessMm }).front;
 
@@ -51,4 +51,21 @@ describe('the card goes to the graphics card on its own (docs/research/stray-tex
     expect(flushes).toBe(1);
     set.dispose();
   }, 60000);
+});
+
+describe('what faces down gives no pixel from above (SheetSet.hideDown)', () => {
+  // two triangles of a unit square at z = 0: counter-clockwise from above (facing up), and the same turned over
+  const pos = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0];
+  const up = [0, 1, 2, 0, 2, 3], down = [0, 2, 1, 0, 3, 2];
+  it('a part all turned over faces down; one triangle facing up keeps the part', () => {
+    expect(facesDown(pos, down, 0, 6)).toBe(true);
+    expect(facesDown(pos, up, 0, 6)).toBe(false);
+    expect(facesDown(pos, [...down.slice(0, 3), ...up.slice(3)], 0, 6)).toBe(false);
+    // (only its own range counts)
+    expect(facesDown(pos, [...up, ...down], 6, 6)).toBe(true);
+  });
+  it('edge-on, or so nearly that the chip may round it the other way, keeps the part', () => {
+    expect(facesDown([0, 0, 0, 1, 0, 0, 2, 0, 1], [0, 2, 1], 0, 3)).toBe(false);
+    expect(facesDown([0, 0, 0, 1, 0, 0, 1, 1e-9, 0], [0, 2, 1], 0, 3)).toBe(false);
+  });
 });
