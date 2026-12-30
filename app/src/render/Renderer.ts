@@ -1037,6 +1037,9 @@ export class Renderer {
   protected frameFor(w: number, h: number): Frame {
     let f = this.frames.find((x) => x.w === w && x.h === h);
     if (!f) {
+      // (in a drag a whole frame of another size is the frame grown under the hand: the frames of the sizes before are not drawn on again
+      // before the hand lets go, nor the pictures of the held piece made for them. They go before the new one is made, not after)
+      if (this.kit.hand() === 2) this.dropGrown();
       this.makeRoom(w * h);
       f = this.makeFrame(w, h);
     }
@@ -1046,6 +1049,13 @@ export class Renderer {
     return f;
   }
 
+  /** A frame grown in a drag: the whole frames there were, and the held piece's pictures if they were made for one of them. */
+  private dropGrown(): void {
+    if (!this.frames.length) return;
+    if (this.heldAt && this.frames.includes(this.heldAt.f)) (this.heldAbove?.forget('not ready'), (this.heldAt = null));
+    for (const f of this.frames) this.disposeFrame(f);
+    this.frames = [];
+  }
   /** The whole frame of the zoom before stays for a zoom back; a while later it goes, where all together hold more than they may at rest. */
   private spareLater(now: Frame): void {
     this.wholeNow = now;
