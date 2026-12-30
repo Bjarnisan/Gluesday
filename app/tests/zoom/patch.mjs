@@ -97,7 +97,7 @@ async function compare({ steps, seed, zoom, noise, hand, noparts }) {
   let stayed = 0;
   /** Where the picture lies and how large it is (the size of the frame where the whole card is in view: with a piece in the hand it is drawn smaller, from a picture of its choice on). */
   const place = () => { const g = e.lastResult.region; return g ? `${g.tileX},${g.tileY},${g.w}x${g.h}@${g.scale}` : `${frame().w}x${frame().h}`; };
-  const drawn = { whole: 0, part: 0, partPx: 0, wholePx: 0, inSight: 0, over: 0 };
+  const drawn = { whole: 0, part: 0, partPx: 0, wholePx: 0, inSight: 0, over: 0, made: 0 };
   /** Every part put into the picture that is shown, where one sees it. `aside`: that many pixels too far to the right (the control). */
   let aside = 0, mended = false;
   /** Pixels that a pan moved to where they are, and that were not drawn since: per frame, 1 where so. */
@@ -105,11 +105,16 @@ async function compare({ steps, seed, zoom, noise, hand, noparts }) {
   const over = (f, [x0, y0, x1, y1], put) => { const m = alongOf(f); for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) m[y * f.w + x] = put(y * f.w + x); };
   let before = null;
   const move = r.moveIn, put = r.putIn;
+  /** While the pictures for a drag are made (Renderer.heldStrip): drawn in the picture's own place, which is then given back as it was. Not a part put into it, and nothing the control could show. */
+  let making = false;
+  const strip = r.heldStrip;
+  if (strip) r.heldStrip = function () { drawn.made++; making = true; try { return strip.apply(this, arguments); } finally { making = false; } };
   r.moveIn = function (f, have) { const back = move.apply(this, arguments); over(f, have, () => 1); return back; };
   // (the ring round a part is put back as it was)
-  r.putIn = function (from, to, a, b, out) { if (before && !out && along.has(to)) { const was = before; over(to, b, (i) => was[i]); } return put.apply(this, arguments); };
+  r.putIn = function (from, to, a, b, out) { if (!making && before && !out && along.has(to)) { const was = before; over(to, b, (i) => was[i]); } return put.apply(this, arguments); };
   const draw = r.drawScene;
   r.drawScene = function (input, reg, f, keeper) {
+    if (making) return draw.apply(this, arguments);
     if (!reg.part && f === frame()) mended = false;
     if (along.has(f)) (before = alongOf(f).slice()), over(f, reg.cut ?? [0, 0, f.w, f.h], () => 0);
     const [x0, y0, x1, y1] = reg.cut ?? [0, 0, reg.w, reg.h];
@@ -302,6 +307,7 @@ async function compare({ steps, seed, zoom, noise, hand, noparts }) {
   }
   delete r.restoreUnder;
   delete r.moveIn;
+  delete r.heldStrip;
   delete r.putIn;
   delete r.drawScene;
   r.invalidate();
