@@ -745,6 +745,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - 26 Dec (pieces made from now on, drawV 4; `cut/handSnips.ts`, tests `handSnips.test.ts`): a scissors edge and its holes are chains of straight snips with a small turn from each to the next, and here and there a stretch of the rough first cut is left standing with a step (Daycare about one snip in nine). From Weekend crafter up that leftover is a thin wedge running out to nothing, at most 0.5 mm high at its one step, about one snip in forty (Master one in a hundred, half as high; God-like none) and not in the middle of a side under 60 mm; a round hole at Weekend crafter is at least 12 short snips (12 to 16 for a hole up to about 25 mm), an uneven circle. A photo cut close keeps close from Weekend crafter up. Not done: no blind judge has seen it, and no roughing pass is drawn as waste.
 
 **CUT-016 · Scissor curves built from straight chords** — *Partly met* (owner: build order: W2 csg (kid-level disc facet count first, lead decision 9.1 item 1), then scissors calibration pass after W6) · deduced
+- Note: 29 Dec: for new pieces from Weekend crafter up this is replaced by CUT-235: the straight chords gave the circles away as polygons.
 
 - Scissors cut curves as chains of straight chords with visible restart steps; chord length grows with lower skill and with curve radius (even a fast adult facets a 170 mm disc into 10-25 mm chords).
 - Source: Deduced from U041 (18 Dec); `references/01-scissors-cuts/NOTES.md` §1a (audit), §1b, §2 (facet rule): U041: scissors cuts looked computer generated; real scissors facet curves by stroke.
@@ -1495,12 +1496,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/cut/torn.ts:45, :232-233` tear fibre and core width from the paper table; `app/src/model/papers.ts` dyedThrough / coreColor per paper; `app/src/render/Renderer.ts:912, :928` u_coreC; `app/src/render/shaders/paper.ts:487` burned curl uses u_stiff. Missing: Per-paper grain ratio (C1, model-mixer W1 PAPER_CONTACT), fibre-dependent edges for the non-torn tools, per-paper burned look (CUT-148).
 - Note: 19 Dec (U070): the paper table gains a per-paper edge-fuzz density factor next to `tearFiberMm` (RND-160); this row stays about the edge band and tooth. See `docs/EDGE_FIBRES.md` section 5.1.
 
-**CUT-115 · Lit core wall width at cuts** — *Designed* (owner: build order) · deduced
+**CUT-115 · Lit core wall width at cuts** — *Partly met* (owner: build order) · deduced
 
 - A cut edge shows a lit core wall whose visible width is thickness × tan(cut angle) (scissors about 28° falling to 10°, knife 12° to 4°, laser 2°), clamped to 0.02-0.15 mm: ≤ 0.10 mm on 80-120 gsm paper and ≤ 0.15 mm on card, covering 30-70 % of the perimeter by Cutting skill.
 - Source: Deduced from contact design §5.1 #2 white core; contact design §11.3 G13: Serves U014 ('the edges still don't look quite right') and U020 (thickness and properties differ).
 - Check: Gate G13 on V1/V7 under GATE_RIGS, against 02 stacked coloured paper corners and 01 printed hearts white core.
-- Evidence: contact design §5.1 #2 white core, gate G13 (design notes, not in repo); build order edges S3 W4 (design notes, not in repo). No-gating rule: pinned by `noGating.test.ts` (a static check). This row's own work: see the other evidence.
+- Evidence: pieces made from 30 Dec 2026 (drawV 7): the width of the cut side wanders along the outline by skill, God-like even (`app/src/model/rimWander.ts`; lip in `render/shaders/paper.ts`, wall slant in `three/scene3d/build.ts`; `model/__tests__/rimWander.test.ts`). Measured in a photo, Weekend crafter, one round piece: rim on 79 % of the outline before, 58 % after. In 3D paper and photos it is never wider than it was, only narrower or gone. A light letter cut close out of dark print is now cut at the letter (`fonts/printFonts.ts`): one outline. The owner, 30 Dec: "Yes, both". Missing: width by cut angle and tool.
 
 **CUT-116 · Exposed core drawn as sub-pixel wall** — *Planned* (owner: build order) · deduced
 
@@ -2238,6 +2239,15 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - A new stamp edge has round holes 0.72 of the distance from hole to hole, with teeth narrower than the holes, 16 distances on the short side (4.7 mm holes on a 105 mm card). A slider under Card shape (Hole size, Fine to Coarse) grows holes and distances together, about 2.6 to 6.9 mm. A card saved before keeps its small holes.
 - Source: the owner's list: the perforation holes are too small and cannot be adjusted. Proportion from two real photos in the references (teeth about as wide as or narrower than the holes), by eye.
 - Evidence: `cut/cardOutline.ts` stampHoles, `CardShape.hole`. Test: `cut/__tests__/stampHole.test.ts`, `oldCuts.test.ts`. Looked at in the program.
+
+**CUT-235 · A steady hand cuts a circle round, not as a polygon** — *Met* (the owner, 30 Dec: "Yes, cut them like this") · deduced
+
+- On a piece made from now on (drawV 7), scissors from Weekend crafter up follow a curve in long arcs with a few soft corners and flats of very uneven length, fewer at Master, none at God-like. Straight sides, corners, points, letters, stickers, knife cuts and tears stay as they were; so do Kindergarten and Daycare, which the owner approved. Between Kindergarten and Weekend crafter it comes in little by little, and there the square steps along an edge become few, and end in a point.
+- Source: 28 Dec, two judges picked out all 16 of our cards; the first thing they named was round pieces with 7 to 16 straight sides, then small steps repeated along an edge (cards 08 and 15).
+- Sizes: some twenty circles of 20 to 140 mm cut by hand, in real photos (sizes estimated): 6 to 13 soft corners a turn, about 23 degrees each; the fifth of the edge that turns most holds 0.44 to 0.6 of the turning, two very steady ones 0.28. Ours at Weekend crafter, 8 to 80 mm: was 0.94 to 0.57, now 0.44 to 0.47, with 6 to 8 corners; at Master 0.33 to 0.37.
+- Check: circles of 8, 20, 40 and 80 mm at five levels; the time to cut a piece is the same within about 1 %.
+- Evidence: `app/src/cut/steered.ts`, `CutParams.steered`. Tests: `cut/__tests__/steered.test.ts`, `handSnips.test.ts` (older pieces), `samples.test.ts`.
+- Open: no photo here is surely a small child's circle, so nothing is known about whether Kindergarten and Daycare are right.
 
 **CUT-218 · A torn, burnt or fancy card edge shows without a table too** — *Met* (owner: team/next-tear-seen) · user
 
@@ -6521,6 +6531,8 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Evidence: Built and seen on team/crayon at five levels, not yet on main.
 - A message that takes a while is pencilled in faintly at once; the ink follows.
 - 25 Dec (status In progress to Met, checked in code and git, tests not run): merged; `app/src/fonts/handwriting/`, `__tests__/write.test.ts`.
+- 29 Dec, approved by the owner on 30 Dec ("Yes, write like this"): two judges picked our cards out by the handwriting (line of one width, kinks at joins, even baseline, repeats alike). Text written from now on (`written.flow`, old cards keep their writing until Update card) is laid out by `fonts/handwriting/flow.ts`: one stroke where the pen stays down, width and ink by movement, each letter bent its own way, a line that drifts, joins from Weekend crafter up. This replaces the broad nib of Master and God-like for new text. Check: `__tests__/flow.test.ts`.
+- 30 Dec, approved by the owner ("Yes, use the thin layer"): in photos crayon and coloured pencil are a film with the grain of the paper showing through, not a raised ridge (`raytrace/films.ts`, `INK.dryHeight`); poster paint as it was. Photos of saved cards change too; the everyday view and 3D paper do not.
 
 **TXT-19 · Draw by hand** — *Met* (owner: team/crayon) · user
 
@@ -12138,6 +12150,16 @@ Replaces the goal under U107: in a drag the number of layers does not count at a
 
 Said after the six real cards were copied a third time. More photos and videos to measure by; the measured numbers go into the rows they belong to.
 
+### U110 · 30 Dec 2026, 06:03 to 06:08
+
+> The rope looks too smooth and shiney
+
+> All the standing cards look too perfect and straight. Normally the cards have a slight bend to them
+
+> It's really hard to judge what makes the cards look fake. Maybe it will help to add a little bit of dust and dirt?
+
+Said on the review page about our 16 cards of the two blind tests.
+
 ## Rows from team/next-fixes, 25 Dec (numbers to be given)
 
 **DOC-289 · The crash note says what was lost** — *Met* · deduced
@@ -12258,6 +12280,7 @@ Said after the six real cards were copied a third time. More photos and videos t
 - Dyed construction paper in a photo: short thin fibres and streaks, paler and darker, lying mostly one way on each sheet, where soft cloudy blotches were; the colour of a sheet stays. Saved cards get the finer grain too.
 - A card made from now on (mark `easedAs`): a piece nobody has crumpled starts with a few soft bends: Daycare 0.14 (was 0.34), Kindergarten 0.07 (was 0.20), Weekend, the default, 0.02 (was 0.06). Cards saved before keep their wrinkles; a set Wrinkles slider is as it was.
 - Measured beside one real child's card: green, grain under 1 mm 1.6 of 255 (real 1.9, before 1.1), lying one way 0.26 to 0.30 (real 0.30, before 0.04).
+- Small pieces must not look like felt (blind test, 29 Dec): the streaks are half as strong since 30 Dec, and a sheet whose single fibres show has more of them than a smooth one. From 0.7 to 2.8 mm a real scanned sheet, a collage and woven hearts of construction paper vary 0.6 to 2.7 % (a blue sheet 3.5); our pieces varied 1.0 to 3.8 %, now 0.7 to 3.2 %. Green ones are still above the real green (1.6 to 1.9). Photos of saved cards change too; Standard and 3D paper were calm already (0.5 to 1.7 %) and are as they were.
 - Weak: the everyday view and 3D paper still have the soft mottle; pink a little more streaked than the real one; bright orange and yellow stop short where the card gets less light than white (not the paper).
 - Test: `sheet/__tests__/folds.test.ts`, `raytrace/matter/__tests__/dyed.test.ts`.
 

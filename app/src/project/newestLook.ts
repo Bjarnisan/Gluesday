@@ -60,6 +60,7 @@ export const MARKS: Record<string, true | string> = {
   'GlueLayer.laid.film': true,
   'GlitterLayer.metal': true,
   'TextLayer.written.e': true,
+  'TextLayer.written.flow': true,
   'StoredStroke.e': true,
   'StoredStroke.wave': true,
   'Poke.f': true,
@@ -73,6 +74,8 @@ export const MARKS: Record<string, true | string> = {
   'CutParams.tagsFall': 'never saved: worked out from drawV',
   'CutParams.handCut': 'never saved: worked out from drawV',
   'CutParams.lips': 'never saved: worked out from drawV',
+  'CutParams.steered': 'never saved: worked out from drawV',
+  'CutParams.unevenRim': 'never saved: worked out from drawV',
   'CutParams.eaten': 'never saved: worked out from burnedAs',
   'CutParams.held': 'never saved: worked out from burnedAs',
   'GlueParams.v': 'never saved: worked out from drawV',
@@ -261,6 +264,7 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
       if (k.t === 'poster' && k.wave !== N.PAINT_WAVE) (k.wave = N.PAINT_WAVE), (newer = true);
     }
     if (!l.written.strokes && l.written.e !== N.WRITTEN_EDGE) (l.written.e = N.WRITTEN_EDGE), (newer = true);
+    if (!l.written.strokes && l.written.flow !== N.WRITTEN_FLOW) (l.written.flow = N.WRITTEN_FLOW), (newer = true);
     if (newer) note('pens');
   }
   if (l.fromDesk?.creased !== undefined && l.fromDesk.folds !== N.FROM_DESK_FOLDS) {

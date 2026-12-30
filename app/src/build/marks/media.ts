@@ -475,6 +475,7 @@ function felt(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
       d *= (1 + (hand.ink(n) - 1) * (1 - 0.5 * dark)) * (1 + 0.14 * (1 - 0.6 * dark) * (own(s / 5, u * 2.3 + n * 3) - 0.5));
       d *= 1 - (0.5 * side + 0.22) * dry * (1 - 0.35 * dark);
     }
+    if (st.flow) d *= 0.25 + 1.02 * f.prs[fk]; // (a hand that writes: more ink where it goes slowly and bears down)
     d *= 0.95 * (1 - 0.8 * Math.min(1, c.thick[k])); // wax resists water-based ink
     // the sheet is already full where ink was laid before: an overlap is only somewhat darker
     const had = c.ink[k];
@@ -608,6 +609,8 @@ export interface Ink {
   /** RGBA8 mark map: R = thickness of wax / paint, G = shine. The renderer lights it (render/inkPass.ts). */
   map: Uint8ClampedArray;
   multiply: boolean;
+  /** Crayon or coloured pencil: a dry film on the paper, with next to no thickness (a photo shows it so: raytrace/films.ts). */
+  dry?: boolean;
 }
 
 /** Strokes as a transparent layer of their own, to be laid over the card or a piece. One tool per call. */
@@ -650,7 +653,8 @@ export function renderInk(w: number, h: number, ox: number, oy: number, pxPerMm:
       rgba[i * 4 + 3] = a * 255;
     }
   }
-  return { rgba, map, multiply };
+  const tool = strokes[0]?.tool;
+  return { rgba, map, multiply, ...(tool === 'crayon' || tool === 'pencil' ? { dry: true } : {}) };
 }
 
 export function applyMarks(

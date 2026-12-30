@@ -52,6 +52,7 @@ export function writeJob(project: Project, layer: TextLayer, skill: number, pxPe
       letterSpacing: layer.letterSpacing,
       lineSpacing: layer.lineSpacing,
       wonkiness: layer.jitter ?? WRITTEN_WONKINESS,
+      ...(layer.written!.flow ? { flow: layer.written!.flow } : {}),
     },
     palette: layer.palette,
     letterColors: layer.letterColors,
@@ -89,6 +90,6 @@ export async function buildWritten(project: Project, layer: TextLayer, ctx: Sour
     rings: [[[a, b], [c, b], [c, d], [a, d]]],
     seed: layer.seed,
     version: `ink:${layer.id}:${hash}:${pxPerMm.toFixed(3)}`,
-    ink: { multiply: ink.multiply, map: ink.map },
+    ink: { multiply: ink.multiply, map: ink.map, dry: ink.dry },
   };
 }

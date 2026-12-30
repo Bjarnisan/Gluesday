@@ -197,6 +197,9 @@ const GEL_FEW = 0.06;
 const CLEAR_WAVES = 0.04;   // their slope: a tape never lies even, so it shines in patches and is elsewhere hardly there
 const TAPE_BUCKLE = 0.03;   // the slow soft buckles of a strip of creped paper: slope
 const CREPE_PALE = 0.3;    // share of its hue creped paper loses in a photo: it came out deeper yellow than the colour chosen for it (real tape on newsprint is barely warmer than the paper)
+// Crayon and pencil (extra.y 1) lie on the paper as a film a few hundredths of a mm thick: the fibres' slopes show through it almost whole.
+const DRY_TOOTH = 0.8;   // the fibres' relief under them (0.24 under wet paint, which levels it)
+const DRY_COVER = 0.2;   // share of that slope a full layer of wax still takes away (paint: 0.6)
 var<private> cockled: f32;   // how much, under the clear body just passed
 /** thr is multiplied by what is left. o, d: the ray, changed when it goes in. */
 fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, thr: ptr<function, vec3f>) -> u32 {
@@ -279,7 +282,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   }
 /*?marks*/  if (M.kind > 3.5 && film) {
     // drawn on: the fibres of the paper decide how it takes (fine ones, whatever the sheet)
-    var F = Matter(); F.mat = 1.0; F.relief = 0.24; F.seed = M.seed; let f = matTap(F, (*o + *d * h.t).xy, 0.0); let high = clamp(f.h / (0.0122 * F.relief), -3.0, 3.0);
+    let dry = M.kind > 4.5 && (*m).extra.y > 0.5; var F = Matter(); F.mat = 1.0; F.relief = select(0.24, DRY_TOOTH, dry); F.seed = M.seed; let f = matTap(F, (*o + *d * h.t).xy, 0.0); let high = clamp(f.h / (0.0122 * F.relief), -3.0, 3.0);
     if (M.kind < 4.5) {
       // felt tip: dye that soaked in. It takes its colour from the light on the way in and out, and has no skin
       let T = pow(clamp(own * milk / max((*m).color, vec3f(0.02)) + 1.0 - milk, vec3f(0.004), vec3f(1.0)), vec3f(1.0 + 0.22 * clamp(f.tone, -2.0, 2.0)));
@@ -290,7 +293,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     }
     // wax and paint: rubbed off on what stands up, thin over the gaps; where it lies thick it hides them
     milk = clamp(milk * (1.0 + 0.42 * high * (1.3 - milk)), 0.0, 1.0); there = select(0.0, 1.0, milk > 0.004);
-    n = normalize(n - vec3f(f.slope * (1.0 - 0.6 * milk), 0.0)); if (dot(n, -*d) < 0.05) { n = nOut; }
+    n = normalize(n - vec3f(f.slope * (1.0 - select(0.6, DRY_COVER, dry) * milk), 0.0)); if (dot(n, -*d) < 0.05) { n = nOut; }
   }/*!*/
   if (there <= 0.0 || (there < 1.0 && !chance(there))) { return 0u; }
 /*?crepe*/  if (M.pad1 > 0.0) {

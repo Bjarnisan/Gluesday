@@ -13,6 +13,8 @@ export const STITCH_MARKS = { sewV: 2, holeV: 2 } as const;
 export const GLITTER_METAL = 2 as const;
 /** How hand-written and drawn lines are made (MarkStroke.edge). */
 export const WRITTEN_EDGE = 3 as const;
+/** Written text laid out by the hand that does not look like a font (fonts/handwriting/flow.ts). */
+export const WRITTEN_FLOW = 1 as const;
 /** Poster paint that wets its sheet, so that thin paper waves (spill/paintRelief.ts). */
 export const PAINT_WAVE = 1 as const;
 /** A poked hole: the paper itself bent and torn (holes/form.ts). */

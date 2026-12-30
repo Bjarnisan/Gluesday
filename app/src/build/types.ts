@@ -176,6 +176,8 @@ export interface BuiltPiece {
   ink?: {
     multiply: boolean;
     map: Uint8ClampedArray;
+    /** Crayon or coloured pencil (build/marks/media.ts Ink.dry). */
+    dry?: boolean;
     /** Drawn on a piece and going with it: its layer, and the 3x3 from this layer's local px to that layer's. */
     on?: { id: string; m: number[] };
   };

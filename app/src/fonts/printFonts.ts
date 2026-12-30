@@ -260,7 +260,9 @@ function makeHeadline(): FontImpl {
                 c.fill('nonzero');
               },
             };
-        const p = pieceFromMask(`g${g.index}`, u.mask, u.ox, u.oy, fill, look, { seed: g.cutSeed, marginMm: sil ? silhouetteMarginMm(look) : 0.5 });
+        // (from drawV 7 a light letter out of dark print is cut at the letter: an even dark band inside the pale cut side was a second outline)
+        const atLetter = (env.layer.drawV ?? 0) >= 7 && luminance(g.color) > luminance(paper);
+        const p = pieceFromMask(`g${g.index}`, u.mask, u.ox, u.oy, fill, look, { seed: g.cutSeed, marginMm: sil ? silhouetteMarginMm(look) : atLetter ? 0.08 : 0.5 });
         if (p) out.push(p);
       }
       return out;
