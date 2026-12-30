@@ -93,7 +93,7 @@ export interface PhotoShape {
   foldMm: number;
   /** Thickness of a cut sheet at so far from its edge, as a share: the blades squeeze the rim. `rimMm`: that wide. */
   rimMm: number;
-  rim(skill: number, edgeMm: number): number;
+  rim(skill: number, edgeMm: number, uneven?: readonly [number, number, number]): number;
   hole(o: Opening, project: Project): Hole;
   /** The torn edge of a piece. `field`: a channel of its fields at sheet mm; `mm`: per texel. */
   tear(field: (ch: number, u: number, v: number) => number, mm: number, seed: number): Tear;

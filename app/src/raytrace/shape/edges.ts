@@ -1,3 +1,6 @@
+/** The furthest a leaning side runs out, mm. */
+const LEAN_MOST = 0.6;
+
 /**
  * The cut edge of a sheet as a body (final picture only). The scene gives a smooth slanted wall; here it gets what a blade or a tear
  * leaves: a side that bulges and is uneven, a burr along the rim, and loose fibres as real hairs with a shadow of their own.
@@ -16,6 +19,9 @@ export interface EdgeLook {
   bulge: number;
   rough: number;
   burr: number;
+  /** The side leans: how far out its foot runs for each mm of its height, and how far from facing up it takes the light at a spot, radians
+   *  (shape/rims.ts). Absent = it stands as the wall does. */
+  lean?: { run: number; tilt(x: number, y: number): number };
   /** Loose fibres per mm of edge, their mean and greatest length, half their width, mm. */
   hairs: number;
   hairMm: number;
@@ -197,8 +203,9 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
       const w = shareAt(f);
       const e = k * (round * Math.max(0, blend('bulge', w) + blend('rough', w) * (0.7 * big + 0.75 * small + 0.25)) + (br && w < 1 ? (1 - w) * tool(f, s, x, y, nx, ny) : 0));
       const up = k * blend('burr', w) * Math.max(0, 0.35 + big + 0.4 * small) * Math.max(0, 1 - Math.abs(s - 0.12) / 0.14) * (s > 0 ? 1 : 0);
-      out[0] = mix(a, d, 0, f) * (1 - s) + x * s + nx * e;
-      out[1] = mix(a, d, 1, f) * (1 - s) + y * s + ny * e;
+      const run = o.lean ? k * s * Math.min(LEAN_MOST, o.lean.run * Math.max(0, mix(a, d, 2, f) - mix(b, c, 2, f))) : 0;
+      out[0] = mix(a, d, 0, f) * (1 - s) + x * s + nx * (e + run);
+      out[1] = mix(a, d, 1, f) * (1 - s) + y * s + ny * (e + run);
       out[2] = mix(a, d, 2, f) * (1 - s) + mix(b, c, 2, f) * s + up;
       out[3] = nx;
       out[4] = ny;
@@ -226,6 +233,12 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
         nx = -nx;
         ny = -ny;
         nz = -nz;
+      }
+      if (o.lean) {
+        const t = Math.tan(o.lean.tilt(m[0], m[1]));
+        nx = m[3] * t;
+        ny = m[4] * t;
+        nz = 1;
       }
       side.vert(m[0], m[1], m[2], nx, ny, nz, T ? T[2 * q] : 0, T ? T[2 * q + 1] : 0);
     }

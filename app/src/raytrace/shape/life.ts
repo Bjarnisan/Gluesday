@@ -24,6 +24,7 @@ import { bentTip, cardOutline, wearOf } from './outline';
 import { bentCorner } from '../matter/nature';
 import { foldsOf } from './creases';
 import { tearOf } from './tear';
+import { squeezeAt } from './rims';
 import { holeOf } from './holes';
 import { cutKinks, creasesOf, kinkHeight, kinkNear, kinksOf, type Handled, type CutFold } from './kinks';
 import { chamfer, tipsOf } from './tips';
@@ -252,7 +253,8 @@ export const LIFE: PhotoShape = {
   lifted: (mm, p) => ((!p || p.look.cut.tool === 'torn' || pressedLift(p.look) > 0.12 || loosened.has(p) ? 1 : folded.has(p) ? CALM : 0.8) * mm * mm) / (mm + 0.25),
   // (narrow and slight: as a slope 0.2 mm wide it drew a dark line along every edge that looks away from the light)
   rimMm: 0.1,
-  rim: (skill, d) => 1 - (0.05 + 0.05 * Math.min(1, messOf(skill))) * Math.max(0, 1 - d / 0.1),
+  // (`at`: a card whose rims are uneven, rims.ts. A spot of the piece, mm, and its seed)
+  rim: (skill, d, at) => 1 - (0.05 + 0.05 * Math.min(1, messOf(skill))) * Math.max(0, 1 - d / 0.1) * (at && d < 0.1 ? squeezeAt(...at) : 1),
   // About every third piece of a card made by a Weekend crafter has one place that stands 1 to 3 mm clear (reference 08 kids-cutout-collage-flowers:
   // the grass, the tips of the triangles); the others lie down. Which place: the highest of the field that Standard draws, points before edges.
   comesUp(p, { mm, skill, peak, at: [u0, v0], edge }) {
