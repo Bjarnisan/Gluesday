@@ -116,6 +116,19 @@ describe('a piece in the hand', () => {
     expect(got.z).toBeLessThan(lift);
   }, 120000);
 
+  it('a card whose hot glue is still coming is held as any other: moved, not built again at each step', async () => {
+    const h = (await HAND())();
+    const rest = h.picture(start);
+    h.r.behind = new WeakMap([[h.r.scene.built, new Promise(() => {})]]);
+    h.state.holding = true;
+    for (const dx of [6, 30, 60]) {
+      const got = h.picture(movedBy(start, dx));
+      expect(got.held).toBe(true);
+      expectAt(got, rest.x, dx);
+    }
+    expect(h.r.held.job).toBeNull();
+  }, 60000);
+
   it('pressed again while the card is built: that build is dropped, and the hand goes on from the same card', async () => {
     const h = (await HAND())();
     const rest = h.picture(start);

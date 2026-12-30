@@ -230,7 +230,9 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     if ((!holding && !this.held) || this.filing || !this.want.spread) return null;
     const same = (a: unknown[]) => a.length === key.length && key.every((v, i) => v === a[i]);
     const from = this.scene;
-    const base = this.held?.base ?? (from?.from && !this.behind.has(from.built) ? { ...from, from: from.from } : null);
+    // (also a card whose hot glue is still coming: held, the glue stays as it was until the hand lets go, and the card is built anew
+    // then. Refused, every picture of the drag built the whole card again, each one behind once more, until the hand rested)
+    const base = this.held?.base ?? (from?.from ? { ...from, from: from.from } : null);
     const moved = base && !this.pose ? movedSince(base.from, input) : null;
     if (!base || !moved?.size || !canHold(base.built, moved, (id) => (input.layers.find((l) => l.layer.id === id)?.layer.opacity ?? 1) <= 0.001)) {
       // (back where it was, or more has changed than where things are)
