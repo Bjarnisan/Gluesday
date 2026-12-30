@@ -52,6 +52,7 @@ export interface ToolPrefs {
   craftSizes: Partial<Record<CraftKind | 'pipe', number>>;
   craftColors: Partial<Record<CraftKind, RGB>>;
   craftYarn: 'cord' | 'wool' | 'pipe' | 'tinsel';
+  craftPom: 'tinsel' | 'fluffy';
   craftStitch: StitchKind;
   craftWord: string;
   /** Gold mend: in how many parts the card breaks. */
@@ -80,6 +81,7 @@ export const useToolPrefs = create<ToolPrefs>((set) => ({
   craftSizes: {},
   craftColors: {},
   craftYarn: 'wool',
+  craftPom: 'tinsel',
   craftStitch: 'back',
   craftWord: '',
   goldPieces: PIECES.start,
@@ -118,6 +120,7 @@ export const TAPE_KINDS: { id: TapeKind; name: string; color: RGB; widthMm: numb
   { id: 'washi', name: 'Washi', color: '#e8a0a8', widthMm: 15, hint: 'Thin translucent Japanese paper tape with a pattern.' },
   { id: 'duct', name: 'Duct', color: '#9b9b98', widthMm: 48, hint: 'Silver cloth duct tape with a woven texture and ragged torn ends.' },
   { id: 'electrical', name: 'Electrical', color: '#1d1d1f', widthMm: 19, hint: 'Glossy black vinyl tape.' },
+  { id: 'glitter', name: 'Glitter', color: '#57b6cc', widthMm: 15, hint: 'Thin paper tape covered in very fine glitter that sparkles.' },
 ];
 
 export function tapeKindDef(id: string) {

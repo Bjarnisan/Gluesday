@@ -25,7 +25,7 @@ const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? 
 /** Thickness of the tape round a hole, mm. */
 const THICK = 0.06;
 
-export const isPaperTape = (kind: TapeKind): boolean => kind === 'masking' || kind === 'washi';
+export const isPaperTape = (kind: TapeKind): boolean => kind === 'masking' || kind === 'washi' || kind === 'glitter';
 
 /** The tape over the hole `under` in the sheet it sticks to; both in the frame of the push. */
 export interface TapeForm extends HoleForm { /** How far its own small creases stand up at a place, mm. */ creaseAt(x: number, y: number): number }

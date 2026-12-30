@@ -2249,6 +2249,13 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/cut/steered.ts`, `CutParams.steered`. Tests: `cut/__tests__/steered.test.ts`, `handSnips.test.ts` (older pieces), `samples.test.ts`.
 - Open: no photo here is surely a small child's circle, so nothing is known about whether Kindergarten and Daycare are right.
 
+**CUT-236 · A pipe cleaner shows its screw, and red tinsel flashes red** - *Partly met* · deduced
+
+- A pipe cleaner made from now on (`CraftLayer.pipeV` 2): its bundles are 0.19 of its thickness apart (before 0.3) with a clear place between them, so fine slanted slits run along it; no parting along the top; in photos its hairs are a little wider and lie more alike, so less of the table shows through as noise. A tinsel stem made from now on: in photos a dyed film (red, blue, green) flashes in its dye, not half white, and its other strips are the dye itself. Cards saved before are drawn as they were.
+- Source: 30 Dec, the owner's own card photographed with known settings and copied in the program. One real stem of about 6 mm under a hard lamp: a slit every 1 to 1.2 mm, a deep solid colour. Ours was grainy, with a dark line of dots along the middle and no screw to be seen; red strips flashed pink.
+- Evidence: `craftbox/pipe.ts` (`PITCH_CRISP`, `tufted`), `raytrace/shape/pipe.ts`, `raytrace/fromScene3d.ts`. Test: `craftbox/__tests__/pipeCleaner.test.ts`. Looked at in photos, before and after, and in the Standard view.
+- Open: in the Standard view (and so on the relief of 3D paper, which was not looked at) the screw can hardly be seen: the change shows in photos. One real stem only (a second look is wanted before the pitch is called settled). There is no tinsel pom-pom ball and no glitter tape in the program.
+
 **CUT-218 · A torn, burnt or fancy card edge shows without a table too** — *Met* (owner: team/next-tear-seen) · user
 
 - The edge chosen for the card (torn, burnt, deckle, pinking, a cut shape) is seen in Standard, 3D paper and Ray traced with and without a table, on screen and in a PNG saved without a table, which is see-through beyond it. 3D paper and Ray traced now draw deckle and pinking on a rectangular card too (before: straight, also on a table). The slight wander of a scissors or knife cut on a rectangular card is seen in Standard only, as before. It is the same line with and without the table, and pieces across a torn edge are torn there on their own line. On a card made before this the edge is as it was saved until the edge is picked anew (or "Show the edge without a table" in the Style tab is pressed). Still straight: paper (printed, cut-out kit), a JPEG or a post saved without a table, films and shows (the match and the spill while running too), and a camera whose picture has to be full (video tape, old screen, old computer, studio, old photograph, compact camera) without a table.
@@ -12760,6 +12767,13 @@ Said on the review page about our 16 cards of the two blind tests.
 - Its threads wander about 0.3 mm and its shine and tone come and go in broad soft patches; the outline does not move.
 - Weak: under the lamp it is still dull and regular compared with a real roll; only one or two real photos to go by.
 - Test: `raytrace/shape/__tests__/tapeReal.test.ts`.
+
+**TAP-004 · Glitter tape** - *Partly* · user
+
+- A kind of tape: thin paper covered in very fine flakes in shades of one colour, pale, with a few sparks. Cut or torn by hand, a small nick at one end, lies flat, creases low and seldom, hardly any shadow. In the list of tapes (Simple level), with the same colour choice as the others; default a turquoise. All three views; laid, saved, torn, burnt and poked as other tape. Cards saved before are unchanged.
+- Source: the owner photographed a strip on a real card and asked for it (30 Dec).
+- Weak: one real strip in one photo to go by, so the numbers are estimates. In a photo the grain is still a little coarser and the sparks fewer than on the real one. Standard and 3D paper paint their own flakes: the same family, not the same flakes as the photo.
+- Test: `glue/__tests__/tapeGlitter.test.ts`; side by side with the photo.
 ## Rows from team/next-ray-speed, 27 Dec (numbers to be given)
 
 **NFR-163 · The Ray traced view is quicker with the very same picture** — *Met* on the development PC, not measured on the ARM computer · user
@@ -13003,3 +13017,10 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Source: owner, 30 Dec: "A trace", on the trial pictures (none / a trace / a little more).
 - Check: `raytrace/matter/__tests__/dust.test.ts`, `project/__tests__/newestLook.test.ts`.
 - Evidence: 16 photos of real handmade cards, counted by eye: 8 show no mark, the middle one 0 to 1, the dirtiest three 2, 3 and 10; specks 0.2 to 0.6 mm, fibres 2 to 4 mm, no finger marks. Built on team/next-dust, not in main.
+
+**RND-226 · A pom-pom in the craft box, with tinsel or plain fluffy, that looks like a real one** - *Partly met* (not yet judged) · user
+
+- A ball of 6 to 50 mm (20 mm and red to begin with), beside the yarn in the craft box: put down with a click; size, colour and kind ("With tinsel", "Fluffy") are there in the Simple level too. A soft heart that light goes through, and round it thin flat strips of film of about 0.35 mm, most trimmed to one length, a few much longer and bent. Nearly all flashes have the dye's colour. It is a little flat where it is glued. The Standard view paints it with its height; in 3D paper and in photos it is a real ball that turns with the card. What is glued on it later presses its strips down. A careless hand puts it down a little askew and lets glue come out beside it; nothing else changes with skill. It is never cut in two at the card's edge, also on a card that trims other pieces, unless "Trim at the edge" is chosen for it. A burnt one is drawn from its picture only.
+- Source: owner, 30 Dec, on the things of a real card of theirs: "All three, the ball first".
+- Check: `craftbox/__tests__/pompom.test.ts`, `craftbox/__tests__/craftbox.test.ts`, `three/scene3d/__tests__/everyKind.test.ts`, `raytrace/__tests__/everyKind.test.ts`.
+- Evidence: one real ball beside ours, same lamp and size: middle red 169, 10, 13 (real) and 136, 12, 10 (ours); reach of the strips the same within 4 %. Built on team/next-pompom, not in main. Partly met: the side away from the lamp is darker than the real one's, there are fewer white sparks and no orange in the glow, and the rim is a little thinner.

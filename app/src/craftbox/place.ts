@@ -9,6 +9,9 @@ export interface CraftPick {
   sizeMm: number;
   color: string;
   yarn: 'cord' | 'wool' | 'pipe' | 'tinsel';
+  pom?: 'tinsel' | 'fluffy';
+  /** The card cuts off what reaches over its edge (Background.overEdge): no scissors go through a pom-pom, so that one sticks out all the same. */
+  trims?: boolean;
   stitch?: StitchKind;
   /** Gold mend: the card being torn (canvas px, and px per mm). */
   card?: { w: number; h: number; pxPerMm: number };
@@ -53,7 +56,7 @@ export function placeCraft(pick: CraftPick, points: readonly Vec2[], minLen: num
   const word = craft === 'thread' ? pick.word?.trim() : undefined;
   if (craft === 'gold') return pick.card ? mended(pick, points, len >= minLen) : null;
   if (word) return createCraftLayer(craft, points[0][0], points[0][1], { sizeMm, color, stitch, word, name: `Sewn "${word}"` });
-  if (!isDrawn(craft) || len < minLen) return craft === 'yarn' || craft === 'thread' ? null : createCraftLayer(craft, points[0][0], points[0][1], { sizeMm, color });
+  if (!isDrawn(craft) || len < minLen) return craft === 'yarn' || craft === 'thread' ? null : createCraftLayer(craft, points[0][0], points[0][1], { sizeMm, color, pom: pick.pom, ...(craft === 'pompom' && pick.trims ? { overEdge: 'out' as const } : {}) });
   const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
   const x = (Math.min(...xs) + Math.max(...xs)) / 2, y = (Math.min(...ys) + Math.max(...ys)) / 2;
   return createCraftLayer(craft, x, y, { sizeMm, color, yarn, stitch, ...(craft === 'thread' ? { name: 'Sewn line' } : {}), path: points.map((p) => [p[0] - x, p[1] - y] as Vec2) });

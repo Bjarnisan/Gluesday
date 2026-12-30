@@ -225,6 +225,8 @@ export interface Solid3D {
   meshVersion: string;
   /** 'craft' only; `color` is then its mean colour. */
   skin?: Skin3D;
+  /** A pom-pom (pom.ts): which part of it, and per vertex how light its fibre is and how far out (1: the rim of the heart). Fur and film are thin strips with ONE side. */
+  pom?: { part: 'inside' | 'fur' | 'film'; shade: Float32Array; tinsel: boolean };
   /** Linear RGB, roughness 0..1, opacity 0..1 (1 = opaque), index of refraction. */
   color: RGB3;
   roughness: number;

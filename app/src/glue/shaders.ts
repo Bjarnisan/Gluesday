@@ -931,6 +931,36 @@ float liftAt(float x) {
   return l0 * l0 / max(u_lift.x, 1e-4) + l1 * l1 / max(u_lift.z, 1e-4);
 }
 
+#if TK == 5
+#define GT_MM 0.25
+// Glitter tape (TAP-004): very fine flakes, one to a cell, in shades of the tape's own colour. They are fixed on the strip (tape mm), so
+// they neither crawl nor change when the view does. Returns the light of the flake at q (linear); n: the strip's normal there (tape frame).
+vec3 gtFlake(vec2 q, vec3 n, vec3 H, vec3 dye) {
+  vec2 g = q / GT_MM + u_seed * 7.0;
+  vec2 c = floor(g);
+  float best = 9.0;
+  vec2 id = c;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 o = c + vec2(float(i), float(j));
+    vec2 v = g - o - 0.1 - 0.8 * h42(o).xy;
+    float d = dot(v, v);
+    if (d < best) { best = d; id = o; }
+  }
+  vec4 h = h42(id + 211.0), k = h42(id + 977.0);
+  // the shades of one colour family: greener and bluer, deeper and paler, a few bare silver ones
+  float turn = (h.x - 0.5) * 0.3;
+  vec3 grey = vec3(0.57735);
+  vec3 turned = max(dye * cos(turn) + cross(grey, dye) * sin(turn) + grey * dot(grey, dye) * (1.0 - cos(turn)), 0.0);
+  float cool = smoothstep(0.1, 0.55, (min(dye.g, dye.b) - dye.r) / max(max(dye.g, dye.b), 1e-3));
+  vec3 alb = mix(turned, dye * mix(vec3(0.75, 1.08, 0.86), vec3(0.7, 0.95, 1.3), h.x), cool) * (0.6 + 1.0 * h.y * h.y);
+  alb = mix(alb, vec3(dot(alb, vec3(0.3, 0.55, 0.15))), 0.12);
+  alb = mix(alb, vec3(0.75), step(0.86, h.z));
+  vec3 nf = normalize(n + vec3((k.xy - 0.5) * 0.75, 0.0));
+  float glint = pow(max(dot(nf, H), 0.0), 60.0);
+  return alb * diffuseL(normalize(mix(n, nf, 0.5))) * 0.95 + (0.25 + 0.75 * alb) * glint * u_Lcol * u_int * (0.35 + 1.3 * k.z * k.z) * 0.8;
+}
+#endif
+
 #if TK == 2
 /** Washi print: returns ink coverage. */
 float washiInk(vec2 p, float aa) {
@@ -1176,6 +1206,8 @@ void main() {
   float shOp = 0.2;
 #elif TK == 2
   float shOp = 0.4;
+#elif TK == 5
+  float shOp = 0.25;
 #else
   float shOp = 0.6;
 #endif
@@ -1561,6 +1593,22 @@ void main() {
   col *= (1.0 + 0.04 * bubble * u_real) * (1.0 - 0.14 * crSh - 0.07 * bubSh);
   col += (0.1 * crHi + 0.05 * bubHi) * Fv * diffuseL(vec3(0.0, 0.0, 1.0));
   Ng = Ns; gMuch = 1.25 * cov; gA = 0.24;
+#elif TK == 5
+  // ---------------- glitter tape: thin paper with very fine flakes glued all over it (TAP-004)
+  vec3 nm = n;
+  vec3 Vt = vec3(transpose(u_rot) * V.xy, V.z);
+  vec3 H = normalize(Lt + Vt);
+  vec3 dye = toLin(u_col);
+  // (four looks within the dot: flakes finer than a dot are averaged, not picked one by one, so nothing flickers as the view changes)
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 4; i++) {
+    vec2 off = vec2(float(i & 1), float(i >> 1)) * 0.5 - 0.25;
+    sum += gtFlake(p + off / u_tpmm, nm, H, dye);
+  }
+  col = sum * 0.25;
+  col *= (1.0 - 0.1 * crSh - 0.06 * bubSh) * (1.0 - 0.05 * creaseLine);
+  col += max(vec3(0.0), 1.0 - col) * 0.07 * crHi * diffuseL(vec3(0.0, 0.0, 1.0));
+  Ng = normalize(vec3(u_rot * nm.xy, nm.z)); gMuch = 0.6; gA = 0.25;
 #else
   // ---------------- electrical tape: glossy vinyl
   vec3 nm = n + vec3(0.0, (vn(vec2(p.y * 1.5, p.x * 0.05 + u_seed)) - 0.5) * 0.06, 0.0);
@@ -1626,6 +1674,8 @@ void main() {
     vec3 back = mix(toLin(mix(u_col, vec3(0.84, 0.82, 0.74), 0.45)) * lit, Cs, 0.2) + 0.07 * gloss;
 #elif TK == 3
     vec3 back = toLin(vec3(0.63, 0.61, 0.55)) * lit + 0.1 * gloss;
+#elif TK == 5
+    vec3 back = toLin(vec3(0.82, 0.8, 0.73)) * lit + 0.05 * gloss;
 #else
     vec3 back = toLin(vec3(0.11, 0.105, 0.1)) * lit + 0.12 * gloss;
 #endif

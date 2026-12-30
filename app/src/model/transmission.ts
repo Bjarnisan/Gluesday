@@ -21,4 +21,4 @@ export function throughLight(paper: PaperType, thicknessMm?: number): { T: numbe
 export const GLUE_GAIN = 1.1;
 
 /** One-way transmittance of a tape: crepe paper, rice paper, films. */
-export const TAPE_T: Record<TapeKind, number> = { masking: 0.4, washi: 0.45, clear: 0.85, duct: 0.03, electrical: 0.01 };
+export const TAPE_T: Record<TapeKind, number> = { masking: 0.4, washi: 0.45, clear: 0.85, duct: 0.03, electrical: 0.01, glitter: 0.02 };

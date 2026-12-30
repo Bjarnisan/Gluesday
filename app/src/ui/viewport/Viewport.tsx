@@ -662,7 +662,7 @@ export function Viewport() {
   const craftPick = (): CraftPick => {
     const t = useToolPrefs.getState();
     const d = CRAFT_DEFAULTS[t.craftKind];
-    return { craft: t.craftKind, sizeMm: t.craftSizes[sizeKey(t.craftKind, t.craftYarn)] ?? newSizeMm(t.craftKind, t.craftYarn), color: t.craftColors[t.craftKind] ?? d.color, yarn: t.craftYarn, stitch: t.craftStitch, word: t.craftWord, pieces: t.goldPieces, card: { w: st().project.canvas.widthPx, h: st().project.canvas.heightPx, pxPerMm: st().project.canvas.dpi / 25.4 } };
+    return { craft: t.craftKind, sizeMm: t.craftSizes[sizeKey(t.craftKind, t.craftYarn)] ?? newSizeMm(t.craftKind, t.craftYarn), color: t.craftColors[t.craftKind] ?? d.color, yarn: t.craftYarn, pom: t.craftPom, trims: st().project.background.overEdge !== 'out', stitch: t.craftStitch, word: t.craftWord, pieces: t.goldPieces, card: { w: st().project.canvas.widthPx, h: st().project.canvas.heightPx, pxPerMm: st().project.canvas.dpi / 25.4 } };
   };
 
   /** A click with the needle on a piece: it is sewn on (the same holding method as "Stuck down with"). */

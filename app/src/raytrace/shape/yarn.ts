@@ -23,6 +23,8 @@ export interface YarnLook {
   v?: 2;
   /** A pipe cleaner (shape/pipe.ts): 1 - the skill of who bent it. */
   pipe?: number;
+  /** A pipe cleaner or tinsel stem as made since 30 Dec 2026 (CraftLayer.pipeV 2): crisp bundles; a dyed film flashes in its dye. */
+  crisp?: true;
   /** That pipe cleaner is of tinsel (shape/tinsel.ts). */
   tinsel?: true;
   /** 0..1: a poor, worn material in a small hand's box: it swells and thins, its twist drifts, it is furred and splits. */

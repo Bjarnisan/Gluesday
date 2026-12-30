@@ -462,7 +462,7 @@ export function TapeProps(props: { layer: TapeLayer }) {
       <ChoiceChips<TapeKind>
         ariaLabel="Kind of tape"
         value={layer.tape}
-        columns={5}
+        columns={3}
         options={TAPE_KINDS.map((t) => ({ value: t.id, label: t.name, hint: t.hint, swatch: tapeSwatch(t.id, t.color) }))}
         onChange={(v) =>
           edit(

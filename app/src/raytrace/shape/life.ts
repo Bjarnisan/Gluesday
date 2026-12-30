@@ -289,9 +289,11 @@ export const LIFE: PhotoShape = {
   snow: { thicknessMm: 0.11, stiffness: 0.25, lift: 0.4 },
   tape(l) {
     const real = tapeReal(l.laid), seed = hashSeed(l.seed, 'tape-life'), rnd = mulberry32(seed), messy = messOf(l.laid?.skill ?? 0.5), half = l.lengthMm / 2, wide = l.widthMm / 2;
+    // (glitter tape is paper with a crust on it: it creases low and seldom and traps next to no air, TAP-004)
+    const stiff = l.tape === 'glitter' ? 0.3 : 1;
     // a hand lays a strip with a few pinched wrinkles across it and some trapped air; its ends do not lie down quite
-    const folds = Array.from({ length: Math.round((1 + 0.09 * l.lengthMm) * messy) }, () => ({ u: (rnd() * 2 - 1) * half, v: (rnd() * 2 - 1) * wide, a: (rnd() - 0.5) * 1.1, w: 0.22 + 0.3 * rnd(), l: wide * (0.35 + 0.9 * rnd()), h: (0.07 + 0.14 * rnd()) * Math.min(1.2, 0.4 + 0.6 * messy) }));
-    const air = Array.from({ length: Math.round(0.012 * l.lengthMm * l.widthMm * messy) }, () => ({ u: (rnd() * 2 - 1) * half, v: (rnd() * 2 - 1) * wide, r: 0.7 + 1.9 * rnd() ** 2, h: 0.05 + 0.1 * rnd(), q: 0.6 + 0.8 * rnd() }));
+    const folds = Array.from({ length: Math.round((1 + 0.09 * l.lengthMm) * messy) }, () => ({ u: (rnd() * 2 - 1) * half, v: (rnd() * 2 - 1) * wide, a: (rnd() - 0.5) * 1.1, w: 0.22 + 0.3 * rnd(), l: wide * (0.35 + 0.9 * rnd()), h: (0.07 + 0.14 * rnd()) * Math.min(1.2, 0.4 + 0.6 * messy) * stiff }));
+    const air = Array.from({ length: Math.round(0.012 * l.lengthMm * l.widthMm * messy) }, () => ({ u: (rnd() * 2 - 1) * half, v: (rnd() * 2 - 1) * wide, r: 0.7 + 1.9 * rnd() ** 2, h: (0.05 + 0.1 * rnd()) * stiff, q: 0.6 + 0.8 * rnd() }));
     const ends = [0, 1].map(() => (0.08 + 0.4 * rnd()) * messy);
     return (u, v) => {
       let z = 0.02 + 0.05 * messy * Math.max(0, 0.3 + fbm2D(u, v, seed, 6, 2));

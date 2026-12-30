@@ -13,6 +13,7 @@ import { threadSprite } from './thread';
 import { pinSprite } from './pinSprite';
 import { kinked, paintPipe } from './pipe';
 import { paintTinsel } from './tinsel';
+import { pomSprite } from './pomSprite';
 import { seepReach, seepSpots, type Seep } from './seep';
 
 /** The random numbers of one feature (the k-th hair of stretch s): they do not depend on what was drawn before it. */
@@ -435,7 +436,7 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
   if (pipe) {
     const bent = kinked(laid, it.seed, slop, ppm);
     if (lines) lines.push({ pts: bent.map(([x, y]) => [x / ppm, y / ppm]), lift: bent.map((_, i) => liftAt(i * 0.5)), thin: PIPE_GLUE, glue: squeezed, dried: true });
-    else (tinsel ? paintTinsel : paintPipe)(cv, bent, { sizeMm: it.sizeMm, colour, seed: it.seed, slop, lift: liftAt });
+    else (tinsel ? paintTinsel : paintPipe)(cv, bent, { sizeMm: it.sizeMm, colour, seed: it.seed, slop, lift: liftAt, crisp: it.pipeV === 2 });
     return cv.sprite(true);
   }
   const zbuf = new Float32Array(cv.n).fill(-1);
@@ -866,6 +867,8 @@ export function buildSprite(it: CraftSpec, pxPerMm: number, fine = 1): Sprite {
       return postSprite(it, pxPerMm);
     case 'pins':
       return pinSprite(it.holes ?? [], pxPerMm);
+    case 'pompom':
+      return pomSprite(it, pxPerMm, fine, glueSquish);
     case 'thread':
       return threadSprite(
         { strokes: it.strokes ?? [], stitch: it.stitch ?? 'back', color: it.color, sizeMm: it.sizeMm, skill: it.skill, seed: it.seed, len: it.len ?? STITCH_MM, room: it.room ?? 40, seam: it.seam, show: it.show, ...(it.v === 2 ? { v: 2 as const } : {}), ...(it.holeV === 2 ? { holeV: 2 as const } : {}) },

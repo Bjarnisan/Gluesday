@@ -187,7 +187,7 @@ function diffPatch(a: ImageData, b: ImageData): Patch | null {
 
 // ---- what is on the card ------------------------------------------------------------------------
 
-const WHAT: Record<string, string> = { image: 'a picture comes loose', text: 'a letter falls off', shape: 'a piece of paper comes loose', tape: 'a strip of tape lets go', button: 'a button drops off', eyes: 'the googly eyes drop off', cotton: 'the cotton wool comes away', yarn: 'the yarn comes unstuck' };
+const WHAT: Record<string, string> = { image: 'a picture comes loose', text: 'a letter falls off', shape: 'a piece of paper comes loose', tape: 'a strip of tape lets go', button: 'a button drops off', eyes: 'the googly eyes drop off', cotton: 'the cotton wool comes away', yarn: 'the yarn comes unstuck', pompom: 'the pom-pom drops off' };
 
 function unitsOf(project: Project, input: RenderInput, W: number, H: number): Unit[] {
   const pxmm = project.canvas.dpi / 25.4;
@@ -208,7 +208,7 @@ function unitsOf(project: Project, input: RenderInput, W: number, H: number): Un
         g.fill();
       });
       const cls = M.tapeClass(l.tape);
-      const solid = { clear: 0.38, masking: 0.92, washi: 0.82, duct: 1, electrical: 1 }[l.tape];
+      const solid = { clear: 0.38, masking: 0.92, washi: 0.82, duct: 1, electrical: 1, glitter: 1 }[l.tape];
       const hex = parseInt(l.color.slice(1, 7), 16);
       const own: Unit['own'] = [(hex >> 16) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255, solid];
       units.push({ ...base, own, layerId: l.id, patches: [patch], cls, fix: cls, holds: M.TAPE_YEARS[l.tape], lit: true, what: WHAT.tape, skill: l.laid?.skill ?? effectiveDefault(project, 'skill') });
@@ -249,7 +249,7 @@ function unitsOf(project: Project, input: RenderInput, W: number, H: number): Un
       for (let i = 3; i < at.data.length; i += 4) if (at.data[i] < 110) at.data[i] = 0;
       // (thread, and a button sewn on, are held by stitches: nothing to let go of)
       const glue = l.craft === 'thread' || l.sewn ? 'stitched' : resolveLook(project, l).glue.type;
-      units.push({ ...base, layerId: l.id, patches: [patch], cls: M.materialIndex(l.craft === 'thread' ? 'yarn' : l.craft), fix: M.glueClass(glue), holds: M.GLUE_YEARS[glue], heavy: l.craft === 'button' || l.craft === 'eyes' ? 1 : 0.5, what: WHAT[l.craft], skill: craftSkill(project, l) });
+      units.push({ ...base, layerId: l.id, patches: [patch], cls: M.materialIndex(l.craft === 'thread' || l.craft === 'pompom' ? 'yarn' : l.craft), fix: M.glueClass(glue), holds: M.GLUE_YEARS[glue], heavy: l.craft === 'button' || l.craft === 'eyes' || l.craft === 'pompom' ? 1 : 0.5, what: WHAT[l.craft], skill: craftSkill(project, l) });
       continue;
     }
     built.pieces.forEach((p, i) => {

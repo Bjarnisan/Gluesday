@@ -34,7 +34,7 @@ export const TAPE_STRIPS: readonly TapeStripPiece[] = [
   { kind: 'electrical', cx: 102, cy: 40, w: 12, len: 50 },
   { kind: 'duct', cx: 130, cy: 40, w: 12, len: 50 },
 ];
-const COLORS: Record<TapeKind, string> = { clear: '#f4f1e6', washi: '#f2b8c0', masking: '#e6d3a3', electrical: '#1c1c1e', duct: '#a7abb0' };
+const COLORS: Record<TapeKind, string> = { clear: '#f4f1e6', washi: '#f2b8c0', masking: '#e6d3a3', electrical: '#1c1c1e', duct: '#a7abb0', glitter: '#57b6cc' };
 
 export interface TapeStripOptions {
   style?: string;

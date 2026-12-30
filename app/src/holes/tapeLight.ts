@@ -111,7 +111,7 @@ export class TapeLight {
     const p = this.kit.program('hole-tape', VS, FS);
     p.use().tex('u_pic', m.tex).mat3('u_view', ctx.view).f('u_atlas', ...m.size).f('u_half', l.lengthMm / 2, l.widthMm / 2 - 0.02).f('u_opacity', l.opacity ?? 1).f('u_edge', ...(color.map((v) => v + 0.35 * (1 - v)) as [number, number, number]));
     gl.bindVertexArray(m.vao);
-    for (const pass of kind === 'clear' ? [2] : kind === 'masking' || kind === 'washi' ? [0, 1] : [0, 2]) {
+    for (const pass of kind === 'clear' ? [2] : kind === 'masking' || kind === 'washi' || kind === 'glitter' ? [0, 1] : [0, 2]) {
       if (pass === 0) gl.blendFuncSeparate(gl.DST_COLOR, gl.SRC_COLOR, gl.ZERO, gl.ONE);
       else if (pass === 1) gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
       else gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);

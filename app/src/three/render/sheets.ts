@@ -159,6 +159,11 @@ export class SheetSet {
     }
   }
 
+  /** What each sheet is painted with, by id: a key that changes with its look (its film, or its paper). */
+  looks(): Map<string, string> {
+    return new Map([...this.entries].map(([id, e]) => [id, e.key]));
+  }
+
   /** Returns true when something changed. */
   sync(scene: Scene3D, films: Map<string, Decal3D>, card: Project | null = null, held: Held | null = null): boolean {
     const kind = card ? `${card.id} ${flawless(card)}` : '';

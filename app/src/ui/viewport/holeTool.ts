@@ -12,8 +12,8 @@ import { mended, punched } from '../../desk/dots';
 import { holeTool, makeHoles, mendHoles, pokeThrough, rowPoints, type Sheet } from '../../holes/make';
 import { useToolPrefs } from '../panels/toolPrefs';
 
-/** Too hard for a pin or a punch. */
-const hard = (l: Layer): boolean => l.kind === 'craft' && (l.craft === 'button' || l.craft === 'eyes' || l.craft === 'pin');
+/** Too hard (a pom-pom: too thick) for a pin or a punch. */
+const hard = (l: Layer): boolean => l.kind === 'craft' && (l.craft === 'button' || l.craft === 'eyes' || l.craft === 'pin' || l.craft === 'pompom');
 /** What a hole can be in: paper, writing, tape and wool. (Glue and glitter end at a hole in the card.) */
 const canHold = (l: Layer): boolean => l.kind === 'tape' || l.kind === 'image' || l.kind === 'text' || l.kind === 'shape' || (l.kind === 'craft' && !hard(l) && l.craft !== 'pins');
 

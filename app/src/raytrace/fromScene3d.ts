@@ -10,6 +10,7 @@ import type { NeedleShape } from '../craftbox/holes';
 import { cordFibres, isHalo, laidLines, yarnFibres, yarnMeshes, type YarnLook } from './shape/yarn';
 import { givenWay, pipeMeshes, pressUnder } from './shape/pipe';
 import { tinselMeshes } from './shape/tinsel';
+import { pomMeshes } from './shape/pom';
 import { PEELS_ID } from '../three/scene3d/build';
 import { WET_WHITE } from '../three/scene3d/glue';
 import { brokenColour, openedFibres } from './shape/creases';
@@ -236,7 +237,7 @@ function layYarn(sc: Scene3D, yarns: NonNullable<AdapterOptions['yarn']>): { sc:
     const y = s.skin?.part === 'body' && !s.skin.wool ? yarns.get(s.layerId ?? '') : undefined;
     if (!y) return [s];
     const above = s.above ?? sc.sheets.length, asIs = (x: number, z: number): [number, number] => [x, z], lines = y.look.thread || y.look.pipe !== undefined ? y.lines().map((l) => ({ ...l, pts: l.pts.map(([a, b]) => y.to(a, b)) })) : laidLines(y.lines(), y.look.sizeMm, y.to);
-    const below = [...sc.sheets.slice(0, above).filter((q) => q.kind !== 'film').map((q) => sheetMeshes(q)[0]), ...sc.solids.slice(0, n).filter((q) => q.kind === 'craft' && q.skin?.part === 'body').map((q): RtMesh => (y.look.pipe !== undefined && made.get(q)?.look.pipe !== undefined ? givenWay(made.get(q)!.body) : made.get(q)?.body) ?? { positions: down(q.mesh.position), normals: down(q.mesh.normal), indices: q.mesh.index, material: 0 })];
+    const below = [...sc.sheets.slice(0, above).filter((q) => q.kind !== 'film').map((q) => sheetMeshes(q)[0]), ...sc.solids.slice(0, n).filter((q) => q.kind === 'craft' && (q.skin?.part === 'body' || q.pom?.part === 'inside')).map((q): RtMesh => (y.look.pipe !== undefined && made.get(q)?.look.pipe !== undefined ? givenWay(made.get(q)!.body) : made.get(q)?.body) ?? { positions: down(q.mesh.position), normals: down(q.mesh.normal), indices: q.mesh.index, material: 0 })];
     const ground = topOf(below, down(s.mesh.position), 3 * y.look.sizeMm);
     made.set(s, { ...(y.look.pipe === undefined ? yarnMeshes(lines, y.look, asIs, ground, 0) : (y.look.tinsel ? tinselMeshes : pipeMeshes)(lines, y.look, y.look.pipe, ground, 0)), look: y.look });
     if (y.look.pipe !== undefined) for (const q of sc.solids.slice(0, n)) {
@@ -345,6 +346,8 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     // (a tape takes its colour from its picture; here goes how opaque that must be for the strip to be there: meetClear in matter/clear.ts; any
     // other film is multiplied by its colour)
     if (photo && !ink && s.kind === 'tape' && material.matter) { const rim = rimOf(film.tex.data, 3, 4, o.tape?.get(s.layerId ?? '') === 'clear') / 255; material.color = [rim, rim, rim]; }
+    // (glitter tape makes its own flakes in the shader, out of the tape's colour: the painted ones are only its outline)
+    if (photo && !ink && s.kind === 'tape' && material.matter === 'tape-glitter') material.color = s.material.faceColor;
     if (!ink && s.layerId && o.glitter?.has(s.layerId)) {
       const [x0, , x1] = s.material.decal!.rect;
       material.skin = { texture: tex(flakeSkin(film.tex, cw * (x1 - x0))), relief: 'painted' };
@@ -401,8 +404,10 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       // (tinsel is film with metal on it: it mirrors in its dye. Its wires are bright, tinned)
       if (yarn.look.tinsel) {
         // (the deep strips and the flashing ones: nearly white, with a breath of the dye)
-        const most = Math.max(c[0], c[1], c[2], 0.01), white = 0.75 - 0.25 * (1 - Math.min(c[0], c[1], c[2]) / most), pale = (v: number): number => (v / most) * (1 - white) + white;
-        Object.assign(materials[m], { color: [c[0] * 0.75, c[1] * 0.75, c[2] * 0.75], texture: undefined, transmit: 0, thicknessMm: 0.03, roughness: 0.14, f0: 0.04, metal: 0.9 });
+        // (a deep dye keeps its colour in its flash too, as the everyday views paint it: half white, red film read pink. Its other
+        // strips are the dye itself, not three quarters of it)
+        const most = Math.max(c[0], c[1], c[2], 0.01), dyed = 1 - Math.min(c[0], c[1], c[2]) / most, crisp = yarn.look.crisp, deep = crisp ? 1 : 0.75, white = crisp ? 0.72 - 0.56 * dyed : 0.75 - 0.25 * dyed, pale = (v: number): number => (v / most) * (1 - white) + white;
+        Object.assign(materials[m], { color: [c[0] * deep, c[1] * deep, c[2] * deep], texture: undefined, transmit: 0, thicknessMm: 0.03, roughness: 0.14, f0: 0.04, metal: 0.9 });
         Object.assign(materials[m + 1], { color: [pale(c[0]), pale(c[1]), pale(c[2])], texture: undefined, transmit: 0, thicknessMm: 0.03, roughness: 0.1, f0: 0.04, metal: 0.95 });
       }
       // (cotton string has no sheen at all, on its plies or its hairs)
@@ -509,6 +514,10 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     if (spun.has(s.layerId) && isGlueMesh(s.mesh) && s.mesh.look === 'thread') continue;
     if (s.skin && s.mesh.uv) {
       addCraft(s, s.skin, s.mesh.uv);
+      continue;
+    }
+    if (s.pom) {
+      out.push(...pomMeshes(s, down(s.mesh.position), down(s.mesh.normal), (m) => materials.push(m) - 1));
       continue;
     }
     const glue = isGlueMesh(s.mesh) ? s.mesh : null;

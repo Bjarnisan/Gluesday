@@ -190,6 +190,18 @@ const THREAD_ROUGH = 0.06;
 const THREAD_PASS = 0.95;   // what a round rod lets through to the eye, the rest goes aside
 const LOOSE_GLOW = 0.5;   // share of the light on strewn flakes that goes on from flake to flake
 const CLEAR_VEIL = 0.09;
+// Glitter tape (TAP-004; one real strip in one photo): how much the flakes lean, the share of their light that comes back from all sides,
+// how much lighter that is than their dye, the two ends of the colour family, the share of bare silver ones, and how pale they all are.
+const GT_LEAN = 0.36;
+const GT_GLOW = 0.66;
+const GT_LIFT = 3.6;
+const GT_ROUGH = 0.06;
+const GT_GREEN = vec3f(0.66, 1.0, 1.02);
+const GT_BLUE = vec3f(0.56, 0.93, 1.5);
+const GT_BARE = 0.2;
+const GT_SILVER = 1.1;
+const GT_PALE = 0.02;
+const GT_THERE = 0.35;
 // Glitter glue as a clear gel (GlueLayer.laid.gel; seen on black paper in a video of two lines squeezed there): half of a line is under half
 // as bright as its brighter parts, because the paper shows between the flakes. So the gel hardly scatters (mm^-1) and its flakes lie thinner.
 const GEL_HAZE = 0.12;
@@ -211,7 +223,27 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
 /*?wool*/  if (M.kind == 8.0) { return meetWool(ix, h, o, d, thr); }/*!*/
   if (ng.z < 0.0) { return 0u; }   // the underside: light from the paper is dealt with from above
   if ((M.kind == 2.0 || M.kind == 7.0) && dot(*d, ng) > 0.0) { return 0u; }   // (out through the far flank of a bead: it was inside already)
-/*?chips*/  if (M.kind == 6.0) {
+/*?chips*/  if (M.kind == 6.0 && M.free > 0.0) {
+    // glitter tape (TAP-004): paper with very fine flakes all over it, in shades of the tape's colour. The painted film says where it is.
+    let q = (uv - (*m).fibre.xy) / (*m).fibre.zw;
+    if (any(q < vec2f(0.0)) || any(q > vec2f(1.0))) { return 0u; }
+    if (textureSampleLevel(atlas, samp, (*m).uv.xy + q * (*m).uv.zw, (*m).layer, 0.0).a < GT_THERE) { return 0u; }
+    let mm = (*o + *d * h.t).xy; let k = chipAt(mm, M.sd, 5.3, 3, 1.0, GT_LEAN, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
+    let id = floor(k.mid * 40.0); let a = hash4(id + 19.0); let e = hash4(id + 83.0);
+    // shades of one family: a turquoise runs from green to blue, any other colour only a little to either side of its own hue
+        let own = (*m).color; let grey = vec3f(0.57735); let turn = (a.x - 0.5) * 0.3;
+        let turned = max(own * cos(turn) + cross(grey, own) * sin(turn) + grey * dot(grey, own) * (1.0 - cos(turn)), vec3f(0.0));
+        let cool = smoothstep(0.1, 0.55, (min(own.g, own.b) - own.r) / max(max(own.g, own.b), 1e-3));
+        var dye = mix(turned, own * mix(GT_GREEN, GT_BLUE, a.x), cool) * (0.55 + 1.1 * a.y * a.y);
+    dye = mix(dye, vec3f(GT_SILVER), step(1.0 - GT_BARE, a.z));
+    dye = min(mix(dye, vec3f(dot(dye, vec3f(0.3, 0.55, 0.15))), GT_PALE), vec3f(0.92));
+    var bent = normalize(nOut - vec3f(k.lean, 0.0)); if (dot(bent, -*d) < 0.05) { bent = nOut; }
+    // (between the flakes and deep among them: the dyed glue, darker)
+    if (!k.on) { *thr *= 0.5 * dye; skinN = nOut; return 3u; }
+    if (walkRand() < GT_GLOW) { *thr *= min((0.3 + 2.0 * e.x * e.x * e.x) * pow(0.7, k.deep) * dye * GT_LIFT, vec3f(0.95)); skinN = normalize(nOut - vec3f(0.5 * k.lean, 0.0)); return 3u; }
+    *thr *= chipMirrors(dye, clamp(dot(bent, -*d), 0.0, 1.0), k.deep); skinN = bent; skinA = GT_ROUGH; return 2u;
+  }
+  if (M.kind == 6.0) {
     // loose glitter: the app's picture says where it lies and in what colour
     let q = (uv - (*m).fibre.xy) / (*m).fibre.zw; var J = uvPerMm(i); J[0] /= (*m).fibre.zw; J[1] /= (*m).fibre.zw;
     let mm = (*o + *d * h.t).xy; let k = chipAt(mm, M.sd, M.seed + 3.7, 4, 1.0, 0.33, ix, q, J); if (!k.on) { return 0u; }

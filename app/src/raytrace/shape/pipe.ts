@@ -3,7 +3,7 @@
  * trimmed to one length, in bundles (craftbox/pipe.ts tufted). No core. `body`: the hairs' deep-coloured lower parts; `hairs`:
  * their pale outer parts. In the other views it is a picture on a relief (craftbox/pipe.ts); from there come its line, kinks and all.
  */
-import { PITCH, squashed, tufted, wireStub } from '../../craftbox/pipe';
+import { PITCH, PITCH_CRISP, squashed, tufted, wireStub } from '../../craftbox/pipe';
 import type { YarnLine } from '../../craftbox/sprites';
 import { mulberry32 } from '../../util/random';
 import type { V3 } from '../../ui/pages/card3d/book';
@@ -73,7 +73,7 @@ export function pressUnder(m: RtMesh, lines: readonly YarnLine[], ground: (x: nu
 const HAIRS = 520, TUFT = 8;
 
 /** `lines` in mm on the card, `slop`: 1 - skill. The same every time for a seed. */
-export function pipeMeshes(lines: readonly YarnLine[], look: { sizeMm: number; seed: number }, slop: number, ground: (x: number, y: number) => number, material: number): { body: RtMesh; hairs: RtMesh; wire: RtMesh } {
+export function pipeMeshes(lines: readonly YarnLine[], look: { sizeMm: number; seed: number; crisp?: true }, slop: number, ground: (x: number, y: number) => number, material: number): { body: RtMesh; hairs: RtMesh; wire: RtMesh } {
   const R = look.sizeMm / 2, rnd = mulberry32(look.seed), body = buf(), fur = buf(), wire = buf();
   for (const l of lines) {
     if (l.pts.length < 2) continue;
@@ -92,21 +92,21 @@ export function pipeMeshes(lines: readonly YarnLine[], look: { sizeMm: number; s
       const t = Math.min(1, Math.max(0, (d - s[lo - 1]) / (s[lo] - s[lo - 1] || 1))), along = unit(add(ways[lo - 1], add(ways[lo], ways[lo - 1], -1), t)), side = unit(cross([0, 0, 1], along));
       return { from: add(at[lo - 1], add(at[lo], at[lo - 1], -1), t), along, side, up: cross(along, side) };
     };
-    const pitch = PITCH * look.sizeMm;
+    const crisp = !!look.crisp, pitch = (crisp ? PITCH_CRISP : PITCH) * look.sizeMm;
     // very fine hairs, a little wavy, leaning together in small tufts: so many and so thin that at a card's distance none shows by itself
     let tuft = { d: 0, turn: 0, lean: 0 };
     for (let n = 0, all = Math.round(total * HAIRS); n < all; n++) {
       if (n % TUFT === 0) tuft = { d: total * rnd(), turn: rnd() * 2 * Math.PI, lean: (rnd() - 0.5) * (0.3 + 0.3 * slop) };
-      const twist = rnd() * Math.PI, turn0 = tuft.turn + (rnd() - 0.5) * 0.7, q = tufted(tuft.d + (rnd() - 0.5) * 0.45, turn0, pitch, look.seed), d = Math.min(total, Math.max(0, q.d)), turn = q.turn;
-      const stray = rnd() < 0.004, long = R * (stray ? 1.04 + 0.08 * rnd() : 0.96 + 0.05 * rnd()), lean = tuft.lean + (rnd() - 0.5) * 0.24, ruffle: V3 = [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5];
+      const twist = rnd() * Math.PI, turn0 = tuft.turn + (rnd() - 0.5) * 0.7, q = tufted(tuft.d + (rnd() - 0.5) * (crisp ? 0.14 : 0.45), turn0, pitch, look.seed, crisp), d = Math.min(total, Math.max(0, q.d)), turn = q.turn;
+      const stray = rnd() < 0.004, long = R * (stray ? 1.04 + 0.08 * rnd() : 0.96 + 0.05 * rnd()), lean = tuft.lean + (rnd() - 0.5) * 0.24, ruffle: V3 = [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], calm = crisp ? 0.4 : 1;
       const { from, along, side, up } = place(d), flat = 1 - squashed(d, look.seed, slop), out = add([side[0] * Math.cos(turn), side[1] * Math.cos(turn), side[2] * Math.cos(turn)], up, Math.sin(turn) * flat);
       // (at the very ends they fan out over the end)
       const end = Math.max(0, 1 - Math.min(d, total - d) / 0.9);
-      const way = add(add(out, along, lean + (d < total / 2 ? -0.4 : 0.4) * end * end), ruffle, 0.2);
-      const wave: V3 = [(rnd() - 0.5) * 0.22, (rnd() - 0.5) * 0.22, (rnd() - 0.5) * 0.22];
+      const way = add(add(out, along, lean + (d < total / 2 ? -0.4 : 0.4) * end * end), ruffle, 0.2 * calm);
+      const wave: V3 = [(rnd() - 0.5) * 0.22 * calm, (rnd() - 0.5) * 0.22 * calm, (rnd() - 0.5) * 0.22 * calm];
       const line = [0.06, 0.5, 1].map((u): V3 => { const p = add(add(from, way, long * u), wave, u === 0.5 ? 1 : u === 1 ? -0.3 : 0); p[2] = Math.max(p[2], ground(p[0], p[1]) + 0.05); return p; });
-      strip(body, line[0], line[1], 0.038, 0.032, twist);
-      strip(fur, line[1], line[2], 0.032, 0.018, twist);
+      strip(body, line[0], line[1], crisp ? 0.055 : 0.038, crisp ? 0.048 : 0.032, twist);
+      strip(fur, line[1], line[2], crisp ? 0.048 : 0.032, crisp ? 0.026 : 0.018, twist);
     }
     // short fuzz all round the wire, every way: seen from above the hairs that point up or down are end on, and without it the paper
     // showed through the middle as a pale stripe

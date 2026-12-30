@@ -52,6 +52,7 @@ export const KINDS: Record<LayerKind, Shown[]> = {
     { id: 'craft-eyes', box: [32, 120, 54, 138] },
     { id: 'craft-cotton', box: [58, 116, 84, 142] },
     { id: 'craft-yarn', box: [88, 118, 116, 140] },
+    { id: 'craft-pompom', box: [52, 101, 64, 113] },
   ],
 };
 
@@ -131,6 +132,7 @@ export async function everyKind(poured = true): Promise<Project> {
   thing('button', 14);
   thing('eyes', 9);
   thing('cotton', 22);
+  thing('pompom', 12);
   thing('yarn', 2.4, { path: Array.from({ length: 13 }, (_, i): Vec2 => [px(-12 + 2 * i), px(6 * Math.sin(i / 2))]) });
   return p;
 }

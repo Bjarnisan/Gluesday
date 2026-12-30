@@ -125,6 +125,7 @@ export const scenes: Record<string, SceneFn> = {
       washi: ['#f2b8c0', '#b9dcc8', '#a9c4ea'],
       duct: ['#a7abb0', '#c0392b', '#2b2b2e'],
       electrical: ['#1c1c1e', '#c0392b', '#2a5fbf'],
+      glitter: ['#57b6cc', '#d9b25a', '#c4518f'],
     };
     const out: { label: string; project: Project }[] = [];
     kinds.forEach((k, ki) => {

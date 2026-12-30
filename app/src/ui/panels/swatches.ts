@@ -106,6 +106,8 @@ export function tapeSwatch(id: string, color: string): string {
       return `radial-gradient(circle, #fff 22%, transparent 28%) 0 0 / 7px 7px, ${color}`;
     case 'duct':
       return `repeating-linear-gradient(90deg, rgba(0,0,0,.12) 0 1px, transparent 1px 3px), repeating-linear-gradient(0deg, rgba(255,255,255,.15) 0 1px, transparent 1px 3px), ${color}`;
+    case 'glitter':
+      return `radial-gradient(circle, rgba(255,255,255,.9) 14%, transparent 22%) 0 0 / 5px 5px, radial-gradient(circle, rgba(0,0,0,.3) 16%, transparent 26%) 2px 3px / 4px 6px, ${color}`;
     default:
       return `linear-gradient(110deg, transparent 40%, rgba(255,255,255,.35) 50%, transparent 60%), ${color}`;
   }

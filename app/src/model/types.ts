@@ -467,7 +467,7 @@ export interface ShapeLayer extends LayerBase {
   fill: { kind: 'color'; color: RGB } | { kind: 'image'; assetId: ID };
 }
 
-export type TapeKind = 'clear' | 'masking' | 'washi' | 'duct' | 'electrical';
+export type TapeKind = 'clear' | 'masking' | 'washi' | 'duct' | 'electrical' | 'glitter';
 
 /** A strip of tape stuck on top of things. Centre/rotation from transform. */
 export interface TapeLayer extends LayerBase {
@@ -567,7 +567,7 @@ export interface GlitterLayer extends LayerBase {
 }
 
 /** What is in the craft box: things glued on that are not paper (src/craftbox). */
-export type CraftKind = 'cotton' | 'button' | 'eyes' | 'yarn' | 'pin' | 'thread' | 'pins' | 'gold' | 'post';
+export type CraftKind = 'cotton' | 'button' | 'eyes' | 'yarn' | 'pin' | 'thread' | 'pins' | 'gold' | 'post' | 'pompom';
 
 /** How a needle's thread lies on top. */
 export type StitchKind = 'running' | 'back' | 'cross';
@@ -587,6 +587,8 @@ export interface GoldMend {
 export interface CraftLayer extends LayerBase {
   /** Cord: 2 = matt cotton string, plies not quite alike, a short fur, undone ends, in all three views. Absent = the hard even cord. */
   cordV?: 2;
+  /** Pipe cleaner and tinsel: 2 = the twist's bundles stand clear of one another, and red or blue film flashes red or blue (craftbox/pipe.ts). Absent = as before. */
+  pipeV?: 2;
   /** Needle and thread: 2 = sewn flat, with thread as good as the hand. Absent = as in 1.0.0. */
   sewV?: 2;
   /** With sewV 2: torn, laced holes for a careless hand (craftbox/thread.ts). Absent = needle holes, as before. */
@@ -600,6 +602,8 @@ export interface CraftLayer extends LayerBase {
   color: string;
   /** Yarn only: twisted cord, or soft knitting wool. */
   yarn?: 'cord' | 'wool' | 'pipe' | 'tinsel';
+  /** Pom-pom only: with thin strips of metal film in it, or plain fluff (craftbox/pompom.ts). */
+  pom?: 'tinsel' | 'fluffy';
   /** Drawn line (yarn, drawn cotton) in layer-local canvas px around the transform's x / y. */
   path?: Vec2[];
   /** Needle and thread only: the drawn line (`path` is not used), and how it is stitched. */

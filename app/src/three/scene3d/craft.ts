@@ -12,11 +12,15 @@ import { hashSeed } from '../../util/random';
 import { cleanRings, triangulateSheet } from './triangulate';
 import type { Grid } from './heightfield';
 import type { Skin3D, Solid3D } from './types';
+import { pomLookOf } from '../../craftbox/pomSprite';
+import { pomSolids } from './pom';
 
 /** Air under a thing, mm (as under glue). */
 const AIR_MM = 0.012;
 /** A mend in gold fills its crack: next to no air under it, its rim level with the paper, and its sides go on down into it. */
 const FLUSH_MM = 0.003, INTO_MM = 0.02;
+/** Glue beside a thing that stands on a pom-pom goes no further down than this. */
+const OFF_BALL_MM = 0.7;
 /** Wool has no outline: its mesh goes on to where next to nothing of it is left. */
 const WOOL_FROM = 0.1;
 /** A wall looks as the thing does this far inside its outline (the outermost pixels are half card). */
@@ -189,8 +193,8 @@ function* fuzzPlan(s: Sprite, mask: (i: number) => number, pxMm: number, step: n
 
 const toLinear = (v: number): number => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
 
-function* reliefOf(s: Sprite, craft: CraftLayer['craft'], pxMm: number, flush: boolean): Generator<void, Relief> {
-  const key = `${craft}|${pxMm.toFixed(3)}`;
+function* reliefOf(s: Sprite, craft: CraftLayer['craft'], pxMm: number, flush: boolean, pom: boolean): Generator<void, Relief> {
+  const key = `${craft}|${pom}|${pxMm.toFixed(3)}`;
   let all = reliefs.get(s);
   if (!all) reliefs.set(s, (all = new Map()));
   const hit = all.get(key);
@@ -204,8 +208,9 @@ function* reliefOf(s: Sprite, craft: CraftLayer['craft'], pxMm: number, flush: b
   // (single fibres and the frayed ends of yarn have no body)
   if (s.drape || wool) for (let k = 0; k < 2; k++, yield) body = blur(body, s.w, s.h, Math.round(0.25 * pxMm)) as Float32Array<ArrayBuffer>;
   const iso = wool ? WOOL_FROM : 0.5;
-  const solid = yield* bodyPlan(s, body, iso, pxMm, craft === 'cotton' ? 0.6 : craft === 'yarn' ? 0.3 : flush ? 0.25 : 0.4, flush);
-  const mask = (i: number) => (solid ? Math.min(1, Math.max(0, (body[i] - iso) * (wool ? 40 : 6) + 0.5)) : 0);
+  // (a pom-pom is a body of its own, pom.ts: of its relief only the glue beside it is wanted)
+  const solid = pom ? null : yield* bodyPlan(s, body, iso, pxMm, craft === 'cotton' ? 0.6 : craft === 'yarn' ? 0.3 : flush ? 0.25 : 0.4, flush);
+  const mask = (i: number) => (pom ? (isGlue(s, i) ? 0 : 1) : solid ? Math.min(1, Math.max(0, (body[i] - iso) * (wool ? 40 : 6) + 0.5)) : 0);
   yield;
   const fuzz = yield* fuzzPlan(s, mask, pxMm, craft === 'post' ? POST_STEP_MM : 0.6);
   const surface = new Uint8Array(4 * n);
@@ -237,6 +242,12 @@ export interface CraftSite {
   ground: (X: number, Y: number) => number;
   /** Changes with what lies under the thing. */
   version: string;
+  /** There is a pom-pom on the card: glue beside a thing that stands on it does not hang down its side. */
+  onBall?: boolean;
+  /** For a photo: as fine as it gets. */
+  photo?: boolean;
+  /** Pom-pom: how good the hand was that glued it on, 0..1. */
+  skill?: number;
 }
 
 /** Highest point of what the thing rests on: craftPass.ts restMm(). */
@@ -265,9 +276,10 @@ export function* craftSolidsSteps(site: CraftSite): Generator<void, Solid3D[]> {
   const size = Math.abs(layer.transform.scale);
   const mmPx = Math.hypot(a, b);
   if (!(mmPx > 0) || !(size > 0)) return [];
-  const flush = !!layer.mend, relief = yield* reliefOf(s, layer.craft, size / mmPx, flush);
+  // (burnt: what the fire left of it is in its picture only)
+  const ball = layer.craft === 'pompom' && !layer.burn, flush = !!layer.mend, relief = yield* reliefOf(s, layer.craft, size / mmPx, flush, ball);
   const opacity = layer.opacity ?? 1;
-  const key = [site.spriteVersion, ...site.at, size, opacity, site.version].join('|');
+  const key = [site.spriteVersion, ...site.at, size, opacity, site.version, ...(site.photo && layer.craft === 'pompom' ? ['photo'] : [])].join('|');
   if (relief.last?.key === key) return relief.last.solids;
   const rest = restOf(site, size);
   const flip = a * -d - b * -c < 0;
@@ -287,6 +299,7 @@ export function* craftSolidsSteps(site: CraftSite): Generator<void, Solid3D[]> {
     return g;
   };
   const version = String(hashSeed(key));
+  const body = ball ? pomSolids(site, pomLookOf({ sizeMm: layer.sizeMm, seed: layer.seed, skill: site.skill ?? 1, pom: layer.pom }), rest + AIR_MM, size, version) : [];
   const topZ = (z: number) => z + relief.topMm * size;
   const solids = relief.plans.map((p): Solid3D => {
     const rim = flush ? new Set(p.rim) : null;
@@ -313,6 +326,7 @@ export function* craftSolidsSteps(site: CraftSite): Generator<void, Solid3D[]> {
     const index = new Uint32Array(2 * m + 6 * nr);
     for (let t = 0; t < m; t += 3) {
       const [i, j, k] = [p.index[t], p.index[t + 1], p.index[t + 2]];
+      if (site.onBall && hollow && Math.min(position[3 * i + 2], position[3 * j + 2], position[3 * k + 2]) < rest - OFF_BALL_MM) continue;
       index.set(flip ? [i, k, j] : [i, j, k], t);
       index.set(flip ? [n + i, n + j, n + k] : [n + i, n + k, n + j], m + 6 * nr + t);
     }
@@ -348,13 +362,14 @@ export function* craftSolidsSteps(site: CraftSite): Generator<void, Solid3D[]> {
       color: relief.color, roughness: layer.craft === 'cotton' || layer.craft === 'yarn' ? 0.9 : 0.25, opacity, ior: 1.5, skin,
     };
   });
+  solids.push(...body);
   relief.last = { key, solids };
   return solids;
 }
 
 /** Raises the ground to the thing's top, for what is glued on later. Returns its box and version (build.ts `placed`), null when it has no body. */
 export function raiseOnCraft(g: Grid, site: CraftSite, solids: readonly Solid3D[]): { x0: number; y0: number; x1: number; y1: number; version: string } | null {
-  const body = solids.find((q) => q.skin?.part === 'body');
+  const body = solids.find((q) => q.skin?.part === 'body' || q.pom?.part === 'fur');
   if (!body) return null;
   const { sprite: s, at: [a, b, c, d, e, f] } = site;
   const size = Math.abs(site.layer.transform.scale);
