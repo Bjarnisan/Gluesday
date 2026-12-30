@@ -12132,6 +12132,12 @@ Yes. Goal since then: a picture of a drag under 16 ms on the graphics chip of th
 
 Replaces the goal under U107: in a drag the number of layers does not count at all.
 
+### U109 · 29 Dec 2026, about 17:45
+
+> Yes, find more references. And look for YouTube videos of card making
+
+Said after the six real cards were copied a third time. More photos and videos to measure by; the measured numbers go into the rows they belong to.
+
 ## Rows from team/next-fixes, 25 Dec (numbers to be given)
 
 **DOC-289 · The crash note says what was lost** — *Met* · deduced
@@ -12632,6 +12638,13 @@ Replaces the goal under U107: in a drag the number of layers does not count at a
 - Check: a word of 30, a new colour: the full picture after 122 ms (was 675), magazine letters 109 (was 527); one letter 387 (was 471) and 166 (was 438). RTX 3080 PC, busy, both by turns, 15 each.
 - Evidence: `app/src/build/sourceSign.ts`, `app/src/build/__tests__/sourceSign.test.ts`.
 - Note: a change of size makes every letter new and costs 3 to 5 ms more, 29 ms for 30 magazine letters. Not timed on the ARM computer.
+
+**NFR-202 · A piece follows the hand as quickly on every card** — *Partly met* (over the edge of a card, and for a piece that is turned, sized or lets light through, a drag goes as before) · stated (U105 to U108)
+
+- While a piece is dragged, what lies above it, the piece itself and what lies below are finished pictures that are laid together, so the number of layers does not count. Hot glue, bumps above, glare and the light on the piece stay as they were and are worked out anew when it is let go.
+- Source: Owner, 29 Dec: "why not make 2 pictures, one for the layers above what's getting dragged and one for the layers below, then hot glue can get re-calculated once you let go of the piece". The look was approved the same day: "Yes, switch it on when it is quick".
+- Check: ARM computer, time between pictures, new against before: whole card in view 8 to 16 ms on the packed card (was 114 to 164), 8 on the demo card (was 12 to 13), 8 to 16 on a card with much glue (was 88 to 395); at 100 % 9 to 14 packed (was 237 to 322), 23 to 38 with much glue (was 108 to 133). Known: on a card with few pieces the slowest picture at the start is 34 to 99 ms (was 22 to 78).
+- Evidence: `app/src/render/heldAbove.ts`, `app/src/render/__tests__/heldAbove.test.ts`, `app/src/render/__tests__/heldStrip.test.ts`, `app/tests/perf/heldabove.mjs`. Off for one visit with `?heldabove=0`.
 
 **NFR-199 - The first start of a new browser, or after an update, does not wait for every drawing program** - *Partly met* (3.5 to 4.8 s to an empty card in a new browser, the goal is under one; not timed on the ARM computer) - stated (owner: "Well under a second is the goal.")
 

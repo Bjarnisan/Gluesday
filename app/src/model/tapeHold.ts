@@ -185,4 +185,15 @@ function workOut(project: Cards): Taped[] {
 }
 
 /** The taped set a piece belongs to. */
-export const tapedSetOf = (project: Cards, id: ID): Taped | undefined => tapedSets(project).find((s) => s.pieces.some((p) => p.id === id));
+/** (asked for every row of the Layers list on every change of the card: one lookup, not a walk through every set) */
+const setById = new WeakMap<Taped[], Map<ID, Taped>>();
+export const tapedSetOf = (project: Cards, id: ID): Taped | undefined => {
+  const sets = tapedSets(project);
+  let m = setById.get(sets);
+  if (!m) {
+    m = new Map();
+    for (const s of sets) for (const p of s.pieces) if (!m.has(p.id)) m.set(p.id, s);
+    setById.set(sets, m);
+  }
+  return m.get(id);
+};

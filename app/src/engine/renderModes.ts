@@ -96,12 +96,19 @@ export interface EngineRenderer {
   laterCame?: (() => void) | null;
   /** After warmUp, for the card about to be drawn: whatever else would be compiled at its first picture. Without blocking. */
   precompile?(input: RenderInput): Promise<void>;
-  /** The whole frame at `scale` (at most 1). */
-  render(input: RenderInput, scale: number): RenderResult;
+  /** The whole frame at `scale` (at most 1). `hand`: a hand drags (draft) in this view: a held piece may then be laid over (Renderer). */
+  render(input: RenderInput, scale: number, hand?: { draft?: boolean; view?: ViewState }): RenderResult;
   /** The visible region at zoom x dpr above 1. */
   renderView(input: RenderInput, view: ViewState, want: { scale: number; draft: boolean; panning?: boolean }): RenderResult;
   /** A step of a zoom that will land at `to`; null: draw this step as any other. */
   renderGlide?(input: RenderInput, view: ViewState, to: Landing): RenderResult | null;
+  /**
+   * The render input of a picture on screen: while a hand drags a piece whose pictures are made (render/heldAbove.ts), the last one with
+   * the piece where it is now, without going through the layers; else `make()`. `quick` says which.
+   */
+  heldInputFor?(raw: Project, view: ViewState, make: () => RenderInput): { input: RenderInput; quick: boolean };
+  /** The last picture was laid over (render/heldAbove.ts): it costs the chip almost nothing. */
+  heldLaidLast?: boolean;
   /** present() leaves the card out: it is in the air (Engine.liftCard). A renderer without a desk of its own can ignore it. */
   cardAway?: boolean;
   /** Puts the last result on the canvas. */

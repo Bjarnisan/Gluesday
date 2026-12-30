@@ -75,6 +75,7 @@ milky instead: one body, but frosted plastic. The paper's edge is seen *through*
 - "Can you try to find more references? You can try YouTube" (burnt holes, 25 Dec).
 - "Try to find more samples of hot glue on paper as well since materials matter" and "Look for videos on YouTube and extract frames" (23 Dec).
 - "Can you also work on thread realism? You can look at knitting videos" (25 Dec).
+- "Yes, find more references. And look for YouTube videos of card making" (29 Dec, when two findings rested on one real photo each). One photo is a hint, not a target: look for ten before a colour or a grain is changed.
 
 Two of the three newest "no" answers have the same history. For the holes our own notes say that no close-up of an awl hole had been found and that the
 numbers were estimates. For the gold, our notes name no real piece of kintsugi at all. Both were built and shown anyway.
@@ -181,6 +182,8 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - When red is toned down it must go darker and stay red, or it turns brown.
 - Do not read a colour off a shiny spot in a photo: it comes out too pale.
 - Paper from the same sheet matches. Two sheets of the same colour never do quite.
+- **White paper in warm light, more photos** (29 Dec; 17 free photos): where the camera balanced the light, blue against red is 0.92 in the middle (0.80 to 1.05, linear); in as many again it did not, and the paper is really yellow (0.00 to 0.49).
+- **Coloured paper is as blotchy as ours** (29 Dec; 30 patches in 13 photos): brightness differs by 1.8 % at 1 mm and 1.2 % at 3 mm. One real card had said ours was too mottled; thirteen photos say it is not. Nothing was changed. One photo is a hint, not a target.
 
 ### 3.3 Paper
 
@@ -254,6 +257,10 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 ### 3.4 Edges
 
 - **Scissors:** a cut is a row of clean strokes with small turns between. A child's circle has 16 to 22 corners. Ours had 27 to 40 small wobbles, now 16 to 22. There is no dark line on the lit side.
+- **Round cuts, blind test of 29 Dec:** two judges, 32 pictures, all told apart, and both named this first: our circles and ovals have 7 to 16 straight sides with sharp corners. At Weekend crafter and Master that is fewer than on a real child's circle (16 to 22). "Clean strokes with small turns" is right for a straight or slow line, not for a hand that steers round a curve.
+- **A fault of the card is not a fault of the program** (30 Dec). Both judges said our small pieces float. They did: the test cards had pupils of 4.6 mm on foam pads of 2.4 mm, and the shadow was right for that. Foam goes under pieces of about 15 mm and up, 1 to 2 mm thick. Look at how a test card is made before mending what is seen on it.
+- **The dark line beside a glued piece, in photos** (29 Dec; 49 edges on 9 real photos). It hangs on the side of the light. Away from it the line runs along nearly all of the edge (mean 0.86, ours 0.95 or more on plain pieces), along the light on about half (0.59, ours about 0.4: 22 edges, the ranges overlap, not sure), towards the light hardly at all (0.18, ours 0.02). Ours was not at fault on the shadow side.
+  **Measure it with care:** a rule that asks for "darker than both sides" cannot see the line beside a dark piece on white (our letters: 0.14; the same letters in pale colours: 0.88), counts print near the edge, and finds lines where there is no edge at all. Compare sides with sides, at the same dots per mm, and measure 4 mm beside the edge as a check. Half the dots per mm took the share from 0.99 to 0.53.
 - **Scissors, more** (26 Dec): rectangles cut by hand are several degrees off square (one real photo). A bit left standing must taper to nothing at one end; the same step at both ends reads as a fault of the program (our own pictures). Holes of a stamp's edge are as wide as the teeth between them or wider (two real photos).
 - **The side of thick card** (26 Dec; no real close-up at hand, by eye): a dense card's side must stay nearly even. Shreds that stand out as far as the sheet is thick made a cut edge look torn. Grey board may be fuzzy.
 - **Torn:** the white strip goes from nothing to about 3 mm within a few centimetres. Fibres stand out past the edge, bare in one stretch and furry in the next. The shadow opens and closes. Blind viewers named two signs of ours: a white rim that is too even, and a shadow that follows the edge too evenly.
@@ -265,6 +272,11 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **Burnt, more** (26 Dec, by eye from four or five real photos): ash is a pale line of 0.3 to 1 mm in short bits, on a third of the edge at most. Cracks in char are hairlines (under 0.3 mm), in wide black only; drawn wider they look like pen strokes.
   The edge lifts unevenly, 0.5 to 2 mm on card, more on thin paper, and the lift must reach into the brown: black on black cannot be seen. Coloured paper turns a brown of its own colour before it is black.
   A pale line beside char was a cut side that nobody had told it was burnt.
+- **Edges of glued pieces, card making videos** (29 Dec; 25 edges in 8 videos, compressed frames, mm by eye, so ranges and not targets): on the shadow side a narrow line, 0.75 as bright as the paper beside it in the middle (most 0.42 to 0.87, linear), 0.6 mm wide (0.3 to 1.8), along nearly all of that side; the lit side has none, or the pale line of the cut. Real ones are a little darker and narrower than video shows.
+- **The same edges in sharp photos** (29 Dec; 47 edges in 8 free photos, sizes by eye, better than the videos): the line beside a glued piece is 0.36 as bright as the paper in the middle (0.03 to 0.77, linear), 0.5 mm wide (0.25 to 1.05), and runs along 83 % of a typical edge; one edge in ten has it on less than a fifth. These shares were taken with a rule that mixes the sides and finds lines where there is no edge; use the ones by side above.
+- **Cards that stand open** (29 Dec; 9 pairs of pages, only 4 videos): the darker page has 0.96 of the lighter one's light when flat open, 0.73 to 0.83 tilted, 0.53 held steeply. The step at the fold is sharp, with little soft shade beside it. No page threw a hard shadow on the other. Ours seemed to, at half the brightness, but only in our comparison: the script looked into the card from behind with the light set for its front. "Look inside" in the program was right.
+- **Open cards in photos** (29 Dec; 11 photos): the darker page has 0.81 of the lighter one's light in the middle (0.39 to 0.99). The shade by the fold is soft and fades over a third to most of the page; no hard edge in any.
+- **How people build a card** (29 Dec, 17 videos): fold it, glue a background panel with unequal margins and a slight turn, pieces from the bottom up so that each overlaps the last, press with the fingertips, then write and draw over what is glued; small things last. Finished cards hardly show their glue stick or bottle glue. Pages and panels bow, so light runs 5 to 20 % over each.
 
 ### 3.5 Glue
 
@@ -372,6 +384,7 @@ From generated photos and one sample of a tree, counted by eye, no other real ph
 8. **Copy a real card**, compare, fix the worst fault, copy it again. This finds what single tests miss.
 9. **Good first, quick later.** Make the slow, right version, then teach the quick one from it.
 - **Work skipped while something is held needs a signal at release.** Without one the old picture stayed. Counting the work after letting go showed it; comparing the picture at release with the later one did not. Compare two builds through one saved card, and first the old one with itself. Look at the held picture zoomed in: a dent in the glue could not be seen at full-card size. Before a slow job is split or moved, remember each part of it by all that went into it: the same numbers come out, and most of the time is gone (a press of 5.8 s took 1.2 s).
+- **Check that the comparison is fair before calling it a step back** (29 Dec): a standing card was reported to the owner as half as bright as three days before. The script had mixed the angle of one shot with the light of another, and the old picture was older than believed. First take the same photo with the old code, by the way the program itself offers it. That takes minutes; the wrong alarm took two hours. The same evening a second finding fell in the same way: "our glued edges lack their dark line" came from a rule that could not see the line beside dark pieces. Before mending anything, try the measuring rule where the answer is known: beside the edge, on a plain piece, on the real photo.
 
 ## 5. The assistant's own reading
 
@@ -460,6 +473,11 @@ the relatives in the same round.
 - **In a 2D canvas, wipe a hole at the end; do not clip round it** (29 Dec, certain, ARM computer). A clip with a hole in it became a picture of its own for each thing drawn: 7,600 uploads and a stop of 0.3 s for a desk with glitter. The guess (large photos) was tried first with three cheap tests, and it was wrong.
 - **A guard that cannot read something must say so** (29 Dec, certain). A test that reads the types gave an empty answer for a new way of writing them. Only because another line counted the fields did it show.
 - **A bar that goes by the clock must learn the clock of the computer it is on.** Times written down on a fast computer made it stand at 95 % for minutes on a slow one.
+- **A round number in a speed test is often the test itself** (29 Dec): 33 ms between pictures on every card, though each took 5 ms, was the pace of the script's own mouse moves. On the way the owner was told "30 pictures a second"; it was over 80. When cards that differ a lot give the same number, look at the ruler first.
+- **Measure speed where the owner works: the whole card in view** (29 Dec). The quick drag was measured on three cards for hours, always at 100 % zoom, where the picture on the screen takes another road through the program than at "fit". At fit it did not run at all. Every speed test says at which zoom, and has one row for fit.
+- **A red row in a check no one expected is a fault until shown otherwise** (30 Dec). The quick drag had passed all tests and six comparisons on the screen. One long check was red on two cards; my first guess was that the check was wrong. It was not: a piece was cut off at the card's edge while dragged, and the picture stood still when another piece than the held one moved. What to try for anything that takes a short way: over the edge, another piece than the picked one, undo in the middle, and a card of another kind than the demo.
+- **And when it is the check, prove it** (30 Dec, two hours later). The same check was red once more, and green in 14 runs after that. "It does not come back" is no answer. The counts were: 1,146,746 different points in one sum and 834,775 in the other, which are two picture sizes (896 x 1280 and 768 x 1088). With the whole card in view the check could not see that the program had changed the size between the two pictures it compares. Proof: the size changed on purpose gives the same red row (834,774), and the mended check, which compares once more at the new size, none. Read the numbers of a red row before running it again.
+- **A control that turns red is a finding too** (30 Dec). The long check puts a part one pixel aside to see that it would notice. On four cards it no longer did, after the quick drag came in. Cause: it counted the pictures made for a drag, which are drawn in the place of the picture shown and then put back. With those left out it draws as many parts as before, and no control is red. When a new thing draws, look whether the checks that count drawings still count the right ones.
 
 ### 5.3 From a note to a fix
 

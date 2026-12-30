@@ -140,8 +140,9 @@ function marksOfRun(prev: Project, next: Project, continuing: boolean): { add: P
 function keepHoles(prev: Project, next: Project): Project {
   if (prev.layers === next.layers || storedMode(prev) === 'dry-fit') return next;
   let changed = false;
-  const layers = next.layers.map((n) => {
-    if (n.pricked || (n.kind !== 'image' && n.kind !== 'text' && n.kind !== 'shape')) return n;
+  const layers = next.layers.map((n, i) => {
+    // (the same piece at the same place in the list: only what an edit touched is looked at)
+    if (prev.layers[i] === n || n.pricked || (n.kind !== 'image' && n.kind !== 'text' && n.kind !== 'shape')) return n;
     const l = prev.layers.find((x) => x.id === n.id);
     if (!l || l === n || resolveLook(prev, l).glue.type !== 'stitched' || resolveLook(next, n).glue.type === 'stitched') return n;
     changed = true;

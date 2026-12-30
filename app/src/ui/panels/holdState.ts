@@ -39,9 +39,20 @@ export function moveNote(editMode: EditMode | undefined): { long: string; short:
   return { long: 'Moving it peels it off and leaves a mark where it was.', short: 'moving it leaves a mark' };
 }
 
-/** `project.layers` given: a piece that a strip of tape holds reads as taped. */
-export function pieceHold(project: Pick<Project, 'styleId' | 'pieceDefaults' | 'editMode'> & { layers?: Project['layers']; groups?: Project['groups']; canvas?: Project['canvas'] }, layer: Layer): Hold {
-  const taped = isStickable(layer) && project.layers ? tapedSetOf(project as Project, layer.id) : undefined;
+export type TapedTo = 'card' | 'pieces' | null;
+/** What tape holds a piece to: the card, other pieces only, or nothing. */
+export const tapedTo = (project: Project, layer: Layer): TapedTo => {
+  const t = isStickable(layer) ? tapedSetOf(project, layer.id) : undefined;
+  return t ? (t.anchors.length ? 'card' : 'pieces') : null;
+};
+
+/**
+ * `project.layers` given: a piece that a strip of tape holds reads as taped. (`tapedTo`: what the tape holds it to, when the caller knows it
+ * already: the card's layers are not needed then.)
+ */
+export function pieceHold(project: Pick<Project, 'styleId' | 'pieceDefaults' | 'editMode'> & { layers?: Project['layers']; groups?: Project['groups']; canvas?: Project['canvas']; tapedTo?: TapedTo }, layer: Layer): Hold {
+  const to = project.tapedTo !== undefined ? project.tapedTo : project.layers ? tapedTo(project as Project, layer) : null;
+  const taped = to ? { anchors: to === 'card' ? [0] : [] } : undefined;
   if (taped) {
     const glue = effectiveLook(project, layer).glue.type;
     const what = taped.anchors.length ? 'Tape holds it to the card.' : 'Tape joins it to other pieces: they move together.';
@@ -75,6 +86,18 @@ export interface Mode {
   tip: string;
 }
 
+/** (cardMode runs on every change of the card, a moved piece too: a piece's answer is kept while it and what its look reads stay) */
+const looseKept = new WeakMap<Layer, { of: unknown[]; loose: boolean }>();
+function looseNow(project: Parameters<typeof cardMode>[0], l: Layer): boolean {
+  const p = project as Partial<Project>, to = project.layers ? tapedTo(project as Project, l) : null;
+  const of = [p.styleId, p.pieceDefaults, p.editMode, p.sheets, p.burnedAs, p.foldedAs, p.easedAs, p.printedAs, to];
+  const k = looseKept.get(l);
+  if (k && k.of.every((v, i) => v === of[i])) return k.loose;
+  const loose = pieceHold({ ...project, tapedTo: to }, l).kind === 'loose';
+  looseKept.set(l, { of, loose });
+  return loose;
+}
+
 const EXPLAIN = 'What holds each piece is set under "Stuck down with" and shown in the Layers list.';
 
 /**
@@ -87,7 +110,7 @@ export function cardMode(project: Pick<Project, 'styleId' | 'pieceDefaults' | 'l
   if (tool === 'glitter') return { id: 'gluing', text: 'Gluing: glitter', tip: `The glitter tool is in your hand: glue first, then pour. Pick the Select tool to go back. ${EXPLAIN}` };
   if (tool === 'tape') return { id: 'gluing', text: 'Taping', tip: `The tape tool is in your hand: you are laying strips of tape. Pick the Select tool to go back. ${EXPLAIN}` };
   const pieces = project.layers.filter(isStickable);
-  const loose = pieces.filter((l) => pieceHold(project, l).kind === 'loose').length;
+  const loose = pieces.filter((l) => looseNow(project, l)).length;
   const held = pieces.length - loose;
   // a mode the card was switched to (state/mode.ts) wins over the derived one
   const id = chosen ?? (held === 0 ? 'dry-fit' : loose === 0 ? 'stuck' : 'mixed');

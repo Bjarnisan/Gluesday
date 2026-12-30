@@ -32,6 +32,7 @@ import { asCut, asRectangle, wholeInHand } from '../model/cardShapes';
 import { withFire, withHoles } from '../holes/drawn';
 import { exportSize, layoutOf, screenRect } from '../render/capture/caps';
 import { forFile } from '../render/edgeWarp';
+import { sameButPlace } from '../render/heldAbove';
 import { createGluePass } from '../glue/gluePass';
 import type { CandleInput, RenderInput, RenderLayer } from '../render/contracts';
 import { FLAME_FPS, STEADY, flameAt, flameMoves, type Flame } from '../candle/flame';
@@ -176,6 +177,22 @@ type WarmableRenderer = EngineRenderer;
 
 /** How long a layer across a torn card edge must lie still before it is torn where it lies, ms. */
 const OWN_EDGE_STILL_MS = 160;
+
+/**
+ * Two states of a card that differ only in where pieces lie and how they are turned (a drag): the same keys, and the layers the same
+ * but for x, y and rotation. Scale, aspect and flips are built from (buildKey: buildScaleFor, printBorder), so they are not places.
+ */
+export function placesOnly(a: Project, b: Project): boolean {
+  const ka = Object.keys(a), kb = Object.keys(b) as (keyof Project)[];
+  if (ka.length !== kb.length || a.layers.length !== b.layers.length) return false;
+  for (const k of kb) if (k !== 'layers' && k !== 'updatedAt' && a[k] !== b[k]) return false;
+  return b.layers.every((l, i) => {
+    const o = a.layers[i];
+    if (o === l) return true;
+    const kl = Object.keys(l) as (keyof Layer)[];
+    return o.id === l.id && Object.keys(o).length === kl.length && kl.every((k) => (k === 'transform' ? sameButPlace(o.transform, l.transform, true) : o[k] === l[k]));
+  });
+}
 
 export class Engine {
   /** Harness switches: boxStacking = the pre-R2 layer stacking by world bounding boxes (A/B renders only). */
@@ -945,11 +962,14 @@ export class Engine {
     // (hot glue was held as it was while the hand held something: drawn anew, or nothing would tell the renderer to)
     if (this.interacting && !on && this.project?.layers.some((l) => l.kind === 'glue' && l.glue === 'hot-glue')) hotLetGo();
     this.interacting = on;
+    // (what a drag only moved was not looked at for building: it is now, once)
+    if (!on && this.buildLater && this.project) this.ensureBuilt(this.project);
     if (!on) this.requestRender();
   }
 
   setProject(p: Project): void {
     if (p === this.project) return;
+    const prev = this.project;
     const another = p.id !== this.project?.id;
     if (another) this.shown.clear();
     this.project = p;
@@ -960,6 +980,18 @@ export class Engine {
       this.showWhenThere(this.renderer);
     }
     this.compileAhead(p);
+    // (a drag that only moves pieces: nothing a piece is built from is its own place; what lies under handwriting is looked at on letting go)
+    if (!another && this.interacting && prev && placesOnly(prev, p)) {
+      this.buildLater = true;
+      return this.requestRender();
+    }
+    this.ensureBuilt(p);
+  }
+
+  /** Every piece of the card built as it is now, or on its way. */
+  private buildLater = false;
+  private ensureBuilt(p: Project): void {
+    this.buildLater = false;
     const behind = extraLayers(p);
     const ids = new Set([...p.layers, ...behind].map((l) => l.id));
     this.builder.prune(ids);
@@ -1127,7 +1159,9 @@ export class Engine {
       this.queued = []; // (context lost)
     }
     while (this.queued.length && now - this.queued[0].at > QUEUED_MS) this.dropFence(gl);
-    return this.queued.length >= Engine.debugFlags.mostQueued;
+    // (a picture of a drag laid over costs the chip a millisecond or two: one more may be on its way, as the wait for the chip's answer
+    // is then longer than its work)
+    return this.queued.length >= Engine.debugFlags.mostQueued + (this.renderer.heldLaidLast ? 1 : 0);
   }
   /** Did the chip finish the last picture before the next one was wanted? Told once for each picture. */
   private seeFence(gl: WebGL2RenderingContext): void {
@@ -1505,8 +1539,10 @@ export class Engine {
     this.view.viewportH = c.clientHeight;
     this.view.dpr = dpr;
     // render view off: the working view (same layers and builds, plain work light, Clean capture, no table)
-    const input = this.renderInput(this.renderOn ? this.project : workingView(this.project), this.behindView, this.byLamp, true);
-    this.bringIn(input);
+    const src = this.renderOn ? this.project : workingView(this.project), make = () => this.renderInput(src, this.behindView, this.byLamp, true);
+    // (a held piece dragged: the last input with the piece where it is now; everything in it was brought in already)
+    const held = !this.behindView && !this.byLamp ? this.renderer.heldInputFor?.(src, this.view, make) : undefined, input = held?.input ?? make();
+    if (!held?.quick) this.bringIn(input);
     if (this.heldBack) this.requestRender();
     // [W2] did the GPU finish the last frame before this one started? (a fence, never waited for)
     const gl = this.gl;
@@ -1569,7 +1605,7 @@ export class Engine {
         let scale = wholeScale(this.view.zoom * dpr);
         if (this.interacting && slow) scale = Math.min(scale, 0.5);
         if (this.preparing) this.freeSpares('whole');
-        this.lastResult = this.renderer.render(input, scale);
+        this.lastResult = this.renderer.render(input, scale, { draft: this.interacting, view: this.view });
       }
       if (this.preparing) this.freeSpares();
       this.renderer.cardAway = this.lifted;
