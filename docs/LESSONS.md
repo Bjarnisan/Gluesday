@@ -307,6 +307,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 ### 3.6 Thread and wool
 
 - The wool measured was about 3.4 mm thick, dull, with ridges about 0.8 of its width apart at some 30 degrees.
+- Cotton string is matt. What made ours polished plastic (owner, 30 Dec) was less the shine than plies that were clean hard ribbons: fibres along and over them did the most, the sheen off little. A pale material gets no fibre picture if the picture may only brighten it.
 - Wool is no rope: loose strands whose twist drifts and which swell and thin out. Cord is hard and even.
 - From where one looks at a card no single hair is seen. Close up they lie along the thread and lift; they do not stand like bristles.
 - Better skill means finer thread.
