@@ -30,7 +30,8 @@ import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, t
 import { SceneBuilder, hexLinear, type Scene3D, type Sheet3D } from '../scene3d';
 import { CalmSwell, paintSwell, type PaintSwell } from '../../spill/paintRelief';
 import type { Project } from '../../model/types';
-import { SampledLights, sample2, type Bounds2, MOVING_SKY } from './lighting';
+import { SampledLights, sample2, type Bounds2, MOVING_SKY, TILE, spotsOf, glowSpot } from './lighting';
+import { changedBoxes, rect, shadowOf } from './sumMask';
 import { EdgeRing, facesOf, type RingLight } from './ring';
 import { SheetSet, type Held } from './sheets';
 import { canHold, liftNeeded, movedShape, movedSince, underOf, type Under } from './held';
@@ -108,6 +109,12 @@ interface Sum {
   used: number;
   /** It holds the one pass of a moving card (MOVING_SKY): a still picture starts afresh. */
   moving?: boolean;
+  /** What it was summed from: where that card and the next one are the same, the sum is kept (sumMask.ts). */
+  from?: { scene: Scene3D; view: string; lit: Bounds2; looks: Map<string, string>; shade: unknown; light: string };
+  /** Pieces in the hand (their meshes moved where they are drawn): the card at rest keeps its own sum meanwhile. */
+  held?: boolean;
+  /** Only here is it summed again, up to `upTo` passes: everywhere else it has them already. `box`: x, y, w, h in its pixels. */
+  mask?: { target: THREE.WebGLRenderTarget; box: [number, number, number, number]; upTo: number } | null;
 }
 
 type GlObject = 'Texture' | 'Framebuffer' | 'Buffer' | 'VertexArray' | 'Renderbuffer';
@@ -404,7 +411,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   /** How long a pass of the last picture on screen held the page (ms). */
   private passHeld = 0;
   /** Timing of the last picture (ms of main thread) and what it drew (docs, tests). */
-  readonly info3 = { sceneMs: 0, passMs: 0, passes: 0, triangles: 0, bytes: 0 };
+  readonly info3 = { sceneMs: 0, passMs: 0, passes: 0, triangles: 0, bytes: 0, maskMs: 0, mask: '' };
 
   constructor(private host: RenderModeHost) {
     super(host.kit, createGluePass(host.kit));
@@ -425,9 +432,10 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.decals = new DecalPainter(this.kit, this.glue);
     this.flats = new FlatPainter(this.kit, (input, reg) => this.standardScene(input, reg), (f) => this.disposeFrame(f), () => !!super.pieceWait());
     const mat = new THREE.ShaderMaterial({
-      uniforms: { t: { value: null }, a: { value: 1 } },
+      uniforms: { t: { value: null }, a: { value: 1 }, m: { value: null }, masked: { value: 0 } },
       vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      fragmentShader: 'uniform sampler2D t; uniform float a; void main() { gl_FragColor = vec4(texelFetch(t, ivec2(gl_FragCoord.xy), 0) * a); }',
+      // (`m`: where the sum is drawn again, sumMask.ts; elsewhere it keeps what it has)
+      fragmentShader: 'uniform sampler2D t; uniform float a; uniform sampler2D m; uniform float masked; void main() { if (masked > 0.5 && texelFetch(m, ivec2(gl_FragCoord.xy), 0).r < 0.5) discard; gl_FragColor = vec4(texelFetch(t, ivec2(gl_FragCoord.xy), 0) * a); }',
       depthTest: false, depthWrite: false, transparent: true,
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusConstantAlphaFactor,
     });
@@ -859,16 +867,27 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   private accumulate(scene: Scene3D, view: string, w: number, h: number, aim: (jx: number, jy: number) => THREE.Camera, lit: Bounds2): Sum {
     const t3 = this.three;
     const key = `${scene.version}|${this.scene?.epoch}|${view}|${w}x${h}`;
-    let s = this.sums.find((x) => x.key === key);
-    if (!s) {
-      s = this.sums.find((x) => x.w === w && x.h === h) ?? this.newSum(w, h);
-      s.key = key;
-      s.n = 0;
-    }
-    s.used = ++this.clock;
+    const held = !!this.held && this.want.spread;
+    if (!held) for (const x of this.sums.filter((q) => q.held)) this.freeSum(x);
+    let s = this.sums.find((x) => x.key === key && !!x.held === held);
     // (a card that stands up off the table and is on the move: see MOVING_SKY)
     const moving = this.want.first === 1 && scene.topMm > 20;
-    if (s.moving && !moving) s.n = 0;
+    if (!s) {
+      const was = this.sums.find((x) => x.w === w && x.h === h && !!x.held === held);
+      s = was ?? this.newSum(w, h, held);
+      // (the card changed in places: the sum is kept where it cannot have, and only the rest is summed again)
+      const keep = was && !held && !moving && !was.moving && this.want.spread && !this.filing && !this.pose && (globalThis as { __sumMaskOn?: boolean }).__sumMaskOn !== false ? this.maskFor(was, scene, view, lit, aim, w, h) : null;
+      if (keep !== 'all') {
+        if (!keep) this.dropMask(s);
+        s.mask = keep;
+        s.n = 0;
+      }
+      s.key = key;
+      // (a pose or a hand draws its meshes elsewhere than the scene has them)
+      s.from = held || this.pose ? undefined : { scene, view, lit, looks: this.sheets.looks(), shade: this.holeShade.of, light: this.lightKey() };
+    }
+    s.used = ++this.clock;
+    if (s.moving && !moving) (s.n = 0), this.dropMask(s);
     s.moving = moving;
     // (while the card is built behind a picture of pieces just let go, that picture is not refined: the build comes first)
     const goal = this.held?.job && !this.filing ? 1 : this.want.passes;
@@ -882,15 +901,21 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
         this.one?.dispose();
         this.one = new THREE.WebGLRenderTarget(w, h, { ...TARGET, type: THREE.HalfFloatType, depthBuffer: true });
       }
+      const only = s.mask?.box;
       if (s.n === 0) {
         this.world.overrideMaterial = this.heightMat;
         this.sheets.showFilms(false);
+        if (only) (s.z.scissor.set(...only), (s.z.scissorTest = true));
         t3.setRenderTarget(s.z);
         t3.clear(true, true, false);
         t3.render(this.world, aim(0, 0));
+        s.z.scissorTest = false;
         this.world.overrideMaterial = null;
         this.sheets.showFilms(true);
       }
+      if (only) (this.one.scissor.set(...only), (this.one.scissorTest = true));
+      this.blend.mat.uniforms.m.value = s.mask?.target.texture ?? null;
+      this.blend.mat.uniforms.masked.value = s.mask ? 1 : 0;
       const u = this.lights.u;
       u.gdLeaves.value = scene.leaves?.length ?? 0;
       scene.leaves?.forEach((l, i) => u.gdLeafM.value[i]?.set(...(l.toLeaf as Parameters<THREE.Matrix3['set']>)));
@@ -914,6 +939,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
         t3.render(q, cam);
         s.n++;
       }
+      this.one.scissorTest = false;
+      if (s.mask && s.n >= s.mask.upTo) this.dropMask(s);
       t3.setRenderTarget(null);
       this.info3.passMs = performance.now() - t0;
       this.info3.passes = run;
@@ -931,16 +958,110 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     return s;
   }
 
-  private newSum(w: number, h: number): Sum {
-    // (two views at most: the whole card and the zoomed region; an older one makes room. An export needs one at a time)
-    while (this.sums.length >= (this.want.spread ? 2 : 1)) {
-      this.sums.sort((a, b) => a.used - b.used);
-      const o = this.sums.shift()!;
-      o.mean.dispose();
-      o.z.dispose();
+  /** The light every pixel is lit with, besides the scene's own (room, key, bounce, the room map, the ring light): as a key. */
+  private lightKey(): string {
+    const u = this.lights.u;
+    return JSON.stringify([u.gdRoom.value, u.gdKey.value, u.gdBounce.value, u.gdEnvOn.value, u.gdEnvOn.value ? [u.gdEnvM.value, u.gdEnvFloor.value, this.env3?.id] : 0, u.gdLampSpec.value, this.ringLight]);
+  }
+
+  private dropMask(s: Sum): void {
+    s.mask?.target.dispose();
+    s.mask = null;
+  }
+
+  /**
+   * Where the sum `was` has to be drawn again for `scene` (sumMask.ts), drawn into a mask of its size; 'all': nowhere, it is the same
+   * card. Null: everywhere (more than some sheets changed, or they reach over half of the view).
+   */
+  private maskFor(was: Sum, scene: Scene3D, view: string, lit: Bounds2, aim: (jx: number, jy: number) => THREE.Camera, w: number, h: number): NonNullable<Sum['mask']> | 'all' | null {
+    const f = was.from, t0 = performance.now(), upTo = was.mask?.upTo ?? was.n;
+    const why = (w: string) => ((this.info3.mask = w), null);
+    if (!f || !upTo || f.view !== view || (['x0', 'y0', 'x1', 'y1'] as const).some((k) => f.lit[k] !== lit[k])) return why(`view ${!!f} ${was.n}`);
+    if (f.shade !== this.holeShade.of || f.light !== this.lightKey()) return why('light');
+    const changed = changedBoxes(f.scene, scene, f.looks, this.sheets.looks());
+    if (!changed) return why('scene');
+    if (!changed.length) return (this.info3.mask = 'all'), 'all';
+    const c = aim(0, 0);
+    if (!(c instanceof THREE.OrthographicCamera)) return null;
+    const vx0 = c.position.x + c.left, vx1 = c.position.x + c.right, vy0 = c.position.y + c.bottom, vy1 = c.position.y + c.top;
+    const px = Math.max((vx1 - vx0) / w, (vy1 - vy0) / h), texel = Math.max(lit.x1 - lit.x0, lit.y1 - lit.y0) / TILE;
+    // what is seen there (a soft pixel each way), the ring light's reach (ring.ts), and what tissue paper looks through (14 px)
+    const near = 2.6 + 2 * texel + 2 * px + 15 * px;
+    // the shadow maps' lookup (2 x 2 texels and the offset along the normal), a thin sheet's back, a soft pixel, tissue paper
+    const far = 3 * texel + 1.2 + 2 * px + 15 * px;
+    const glows = !!this.sheets.glowing, polys: [number, number][][] = [];
+    let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+    const grow = (q: [number, number][]) => {
+      polys.push(q);
+      for (const [x, y] of q) (bx0 = Math.min(bx0, x)), (by0 = Math.min(by0, y)), (bx1 = Math.max(bx1, x)), (by1 = Math.max(by1, y));
+    };
+    // (over half of the view, with what an unfinished mask holds: drawn again whole, and known as soon as it is so)
+    const old = was.mask?.box;
+    const over = () => {
+      const X0 = Math.max(0, ((Math.max(bx0, vx0) - vx0) / (vx1 - vx0)) * w), X1 = Math.min(w, ((Math.min(bx1, vx1) - vx0) / (vx1 - vx0)) * w);
+      const Y0 = Math.max(0, ((Math.max(by0, vy0) - vy0) / (vy1 - vy0)) * h), Y1 = Math.min(h, ((Math.min(by1, vy1) - vy0) / (vy1 - vy0)) * h);
+      if (!(X1 > X0 && Y1 > Y0)) return false;
+      const [a, b, c, d] = old ? [Math.min(X0, old[0]), Math.min(Y0, old[1]), Math.max(X1, old[0] + old[2]), Math.max(Y1, old[1] + old[3])] : [X0, Y0, X1, Y1];
+      return (c - a) * (d - b) > 0.5 * w * h;
+    };
+    for (const { box } of changed) grow(rect(box[0] - near, box[1] - near, box[3] + near, box[4] + near));
+    if (over()) return why(`half near ${changed.length} boxes`);
+    const spots = Array.from({ length: upTo }, (_, i) => [...spotsOf(scene, i), ...(glows ? [glowSpot(i)] : [])]);
+    for (const { box, out } of changed) {
+      for (const pass of spots)
+        for (const spot of pass) {
+          const q = shadowOf(box, far + out, spot, 0);
+          if (!q) return why('lamp');
+          grow(q);
+        }
+      if (over()) return why(`half shadows ${changed.length} boxes`);
     }
+    let n = 0;
+    for (const q of polys) n += q.length - 2;
+    const pos = new Float32Array(9 * n);
+    let k = 0;
+    for (const q of polys) for (let i = 1; i + 1 < q.length; i++) for (const [x, y] of [q[0], q[i], q[i + 1]]) (pos[k++] = x), (pos[k++] = y), (pos[k++] = 0);
+    const X0 = Math.max(0, Math.floor(((bx0 - vx0) / (vx1 - vx0)) * w) - 1), X1 = Math.min(w, Math.ceil(((bx1 - vx0) / (vx1 - vx0)) * w) + 1);
+    const Y0 = Math.max(0, Math.floor(((by0 - vy0) / (vy1 - vy0)) * h) - 1), Y1 = Math.min(h, Math.ceil(((by1 - vy0) / (vy1 - vy0)) * h) + 1);
+    this.info3.maskMs = performance.now() - t0;
+    if ((X1 <= X0 || Y1 <= Y0) && !was.mask) return 'all';
+    // (a mask not yet summed up to its end: what it holds is summed again too, from nothing)
+    const [x0, y0, x1, y1] = old && X1 > X0 && Y1 > Y0 ? [Math.min(X0, old[0]), Math.min(Y0, old[1]), Math.max(X1, old[0] + old[2]), Math.max(Y1, old[1] + old[3])] : old ? [old[0], old[1], old[0] + old[2], old[1] + old[3]] : [X0, Y0, X1, Y1];
+    this.info3.mask = `${changed.length} boxes ${x1 - x0}x${y1 - y0} of ${w}x${h} upTo ${upTo}`;
+    if ((x1 - x0) * (y1 - y0) > 0.5 * w * h) return why(`half ${this.info3.mask}`);
+    const target = was.mask?.target ?? new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
+    mesh.frustumCulled = false;
+    const sc = new THREE.Scene();
+    sc.add(mesh);
+    const t3 = this.three, color = t3.getClearColor(new THREE.Color()), alpha = t3.getClearAlpha();
+    t3.setRenderTarget(target);
+    t3.setClearColor(0x000000, 0);
+    if (!was.mask) t3.clear(true, false, false);
+    t3.render(sc, c);
+    t3.setClearColor(color, alpha);
+    t3.setRenderTarget(null);
+    geo.dispose();
+    (mesh.material as THREE.Material).dispose();
+    this.info3.maskMs = performance.now() - t0;
+    return { target, box: [x0, y0, x1 - x0, y1 - y0], upTo };
+  }
+
+  private freeSum(o: Sum): void {
+    this.sums.splice(this.sums.indexOf(o), 1);
+    o.mean.dispose();
+    this.dropMask(o);
+    o.z.dispose();
+  }
+
+  private newSum(w: number, h: number, held = false): Sum {
+    // (two views at most: the whole card and the zoomed region; an older one makes room. An export needs one at a time. One in the hand)
+    for (let k = this.sums.filter((x) => !!x.held === held); k.length >= (held ? 1 : this.want.spread ? 2 : 1); k = this.sums.filter((x) => !!x.held === held))
+      this.freeSum(k.sort((a, b) => a.used - b.used)[0]);
     const s: Sum = {
-      key: '', w, h, n: 0, used: 0,
+      key: '', w, h, n: 0, used: 0, held,
       mean: new THREE.WebGLRenderTarget(w, h, { ...TARGET, depthBuffer: false }),
       z: new THREE.WebGLRenderTarget(w, h, { ...TARGET, type: THREE.HalfFloatType, depthBuffer: true }),
     };
@@ -1062,6 +1183,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     for (const s of this.sums.splice(0)) {
       s.mean.dispose();
       s.z.dispose();
+      this.dropMask(s);
     }
     this.one?.dispose();
     this.one = null;

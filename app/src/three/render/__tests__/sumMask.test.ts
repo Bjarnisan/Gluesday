@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import type { Mesh3D } from '../../scene3d';
+import { changedParts, shadowOf, type Box } from '../sumMask';
+
+const inside = (q: [number, number][], [x, y]: [number, number]) => {
+  // (counter-clockwise: left of every edge, to a hair)
+  for (let i = 0; i < q.length; i++) {
+    const [ax, ay] = q[i], [bx, by] = q[(i + 1) % q.length];
+    if ((bx - ax) * (y - ay) - (by - ay) * (x - ax) < -1e-9) return false;
+  }
+  return true;
+};
+
+const rand = (k: number) => (Math.sin(k * 12.9898) * 43758.5453) % 1;
+
+describe('where a changed box shades the card', () => {
+  const box: Box = [10, 20, 1, 30, 26, 6];
+  it('every point of the box, lit from a far light, falls inside its shadow', () => {
+    for (const spot of [[0.3, -0.2, 0.93], [-0.99, 0.05, 0.05], [0, 0, 1]] as [number, number, number][]) {
+      const q = shadowOf(box, 0, spot, 0)!;
+      for (let k = 1; k < 200; k++) {
+        const p = [10 + 20 * Math.abs(rand(k)), 20 + 6 * Math.abs(rand(k + 300)), 1 + 5 * Math.abs(rand(k + 600))];
+        const t = p[2] / spot[2];
+        expect(inside(q, [p[0] - spot[0] * t, p[1] - spot[1] * t])).toBe(true);
+      }
+    }
+  });
+  it('and from a lamp above it; a lamp lower than the box has no bound', () => {
+    const lamp: [number, number, number, number] = [60, -40, 80, 1];
+    const q = shadowOf(box, 0, lamp, 0)!;
+    for (let k = 1; k < 200; k++) {
+      const p = [10 + 20 * Math.abs(rand(k)), 20 + 6 * Math.abs(rand(k + 300)), 1 + 5 * Math.abs(rand(k + 600))];
+      const s = lamp[2] / (lamp[2] - p[2]);
+      expect(inside(q, [lamp[0] + (p[0] - lamp[0]) * s, lamp[1] + (p[1] - lamp[1]) * s])).toBe(true);
+    }
+    expect(shadowOf(box, 0, [0, 0, 4, 1], 0)).toBeNull();
+  });
+});
+
+describe('the part of a mesh that changed', () => {
+  // two triangles side by side: (0,0) (1,0) (0,1) and (1,0) (5,0) (1,1)
+  const mesh = (dz = 0): Mesh3D => ({
+    position: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 5, 0, dz, 1, 1, 0]),
+    normal: new Float32Array(15),
+    uv: new Float32Array(10),
+    index: new Uint32Array([0, 1, 2, 1, 3, 4]),
+  }) as unknown as Mesh3D;
+  it('is only the triangles of a vertex that moved', () => {
+    const parts = changedParts(mesh(), mesh(2));
+    expect(parts.length).toBe(2);
+    for (const b of parts) expect(b[0]).toBe(1);
+    expect(parts[1][5]).toBe(2);
+  });
+  it('the same mesh made again is no change at all', () => expect(changedParts(mesh(), mesh())).toEqual([]));
+  it('other triangles: all of both', () => {
+    const b = mesh();
+    b.index = new Uint32Array([0, 1, 2, 1, 4, 3]);
+    expect(changedParts(mesh(), b).map((x) => x[0])).toEqual([0, 0]);
+  });
+});
