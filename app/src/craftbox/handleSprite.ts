@@ -31,7 +31,8 @@ export function handleSprite(it: Pick<CraftSpec, 'color' | 'yarn'>, look: Handle
   form.strands.forEach((s, i) => {
     const seed = (look.seed + 7919 * i) >>> 0, rand = rng(seed + 3), total = (s.at.length - 1) * STEP, pitch = PITCH_CRISP * sizeMm;
     // (what stands between two strands pressed together, or down in its hole, gets little light)
-    const dark = (k: number, z: number): number => (s.near[k] ? 0.9 : 1) * (0.55 + 0.45 * clamp((z + 0.3) / (0.8 * R)));
+    const under = s.at.map((p, k) => (s.near[k]?.some((q) => q[2] > p[2] + 0.3 * R && Math.hypot(q[0] - p[0], q[1] - p[1]) < 1.3 * R) ? 0.68 : s.near[k] ? 0.93 : 1));
+    const dark = (k: number, z: number): number => under[k] * (0.55 + 0.45 * clamp((z + 0.3) / (0.8 * R)));
     if (tinsel) {
       const flash = flashOf(base);
       for (const q of tinselStrips(total, sizeMm, seed, slop)) {
@@ -48,7 +49,7 @@ export function handleSprite(it: Pick<CraftSpec, 'color' | 'yarn'>, look: Handle
       const wave = (rand() - 0.5) * 0.24, mid = settled(form, s, k, from, add(add(from, way, 0.5 * long), along, wave)), tip = settled(form, s, k, from, add(from, way, long)), v = (0.92 + 0.16 * rand()) * (1 + 0.08 * out[2] - 0.035 * (out[0] + out[1]));
       if (hidden(tip) || hidden(from)) continue;
       const occ = 0.9 * dark(k, from[2]), cover = stray ? 0.5 : 0.8, normal = (q: number): V3 => [out[0] * q, out[1] * q, 0];
-      bits.push({ a: from, b: mid, w: 0.085, w1: 0.07, c: shade(v * 0.82), c1: shade(v * 0.94, 0.012), n: normal(0.14), z: (from[2] + mid[2]) / 2, low: from[2] - 0.6 * R, gloss: 0.02, rough: 0.85, occ, cover });
+      bits.push({ a: from, b: mid, w: 0.085, w1: 0.07, c: shade(v * 0.7), c1: shade(v * 0.92, 0.012), n: normal(0.14), z: (from[2] + mid[2]) / 2, low: from[2] - 0.6 * R, gloss: 0.02, rough: 0.85, occ, cover });
       bits.push({ a: mid, b: tip, w: 0.07, w1: 0.05, c: shade(v * 0.94, 0.012), c1: shade(v * 1.06, 0.05), n: normal(0.36), z: (mid[2] + tip[2]) / 2, low: from[2] - 0.6 * R, gloss: 0.02, rough: 0.85, occ, cover: 0.85 * cover });
     }
     // the bare wire at its cut ends
@@ -60,8 +61,12 @@ export function handleSprite(it: Pick<CraftSpec, 'color' | 'yarn'>, look: Handle
   });
   for (const q of bits.sort((a, b) => a.z - b.z)) {
     const ax = q.a[0] * ppm - x0, ay = q.a[1] * ppm - y0, dx = q.b[0] * ppm - x0 - ax, dy = q.b[1] * ppm - y0 - ay, l2 = dx * dx + dy * dy || 1e-6, wa = q.w * ppm, wb = q.w1 * ppm, r = Math.max(wa, wb, 1) / 2 + 0.6;
-    for (let y = Math.max(0, Math.floor(Math.min(ay, ay + dy) - r)); y <= Math.min(cv.h - 1, Math.max(ay, ay + dy) + r); y++) for (let x = Math.max(0, Math.floor(Math.min(ax, ax + dx) - r)); x <= Math.min(cv.w - 1, Math.max(ax, ax + dx) + r); x++) {
-      const px = x + 0.5 - ax, py = y + 0.5 - ay, u = clamp((px * dx + py * dy) / l2), w = wa + (wb - wa) * u, cov = clamp(Math.max(w, 1) / 2 + 0.5 - Math.hypot(px - dx * u, py - dy * u)) * Math.min(1, w) * q.cover;
+    const left = Math.max(0, Math.floor(Math.min(ax, ax + dx) - r)), right = Math.min(cv.w - 1, Math.max(ax, ax + dx) + r), reach = Math.abs(dy) < 1e-6 ? Infinity : (r * Math.sqrt(l2)) / Math.abs(dy);
+    // (in each row only the pixels by the hair, not those of its whole box)
+    for (let y = Math.max(0, Math.floor(Math.min(ay, ay + dy) - r)); y <= Math.min(cv.h - 1, Math.max(ay, ay + dy) + r); y++) for (let on = reach === Infinity ? 0 : ax + ((y + 0.5 - ay) * dx) / dy, x = Math.max(left, reach === Infinity ? left : Math.floor(on - reach - 1)), to = Math.min(right, reach === Infinity ? right : on + reach); x <= to; x++) {
+      const px = x + 0.5 - ax, py = y + 0.5 - ay, u = clamp((px * dx + py * dy) / l2), w = wa + (wb - wa) * u, ox = px - dx * u, oy = py - dy * u, off = Math.max(w, 1) / 2 + 0.5;
+      if (ox * ox + oy * oy >= off * off) continue;
+      const cov = Math.min(1, off - Math.sqrt(ox * ox + oy * oy)) * Math.min(1, w) * q.cover;
       if (cov < 0.02) continue;
       const i = y * cv.w + x, z = Math.max(0.05, q.a[2] + (q.b[2] - q.a[2]) * u), c: Rgb = [q.c[0] + (q.c1[0] - q.c[0]) * u, q.c[1] + (q.c1[1] - q.c[1]) * u, q.c[2] + (q.c1[2] - q.c[2]) * u];
       cv.put(i, cov, c, z, { gloss: q.gloss, rough: q.rough, occ: q.occ, wrap: 0.6, op: 0.9 });

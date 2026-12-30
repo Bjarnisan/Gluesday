@@ -5,7 +5,7 @@
  *  - Where a foot of it stands on the card there is a hole, in the card and in every piece under it there. One that a hand made within REACH_MM of
  *    the foot is used: the foot goes to it. Else one is made, and belongs to the handle (PipeHandle.holes).
  *  - Those go where the handle goes: moved, turned or taken off, its old ones are paper again. A copy gets its own. What a hand made stays.
- *  - A foot beside the card, or where the paper is burnt away, has no hole: that leg only stands there.
+ *  - A foot beside the card has no hole: that leg only stands there. Where the paper is burnt away the hole lies in what is gone, and is not seen.
  *  - While a hand drags it the old holes stay where they are; the new ones come when it lets go (Viewport.tsx, settleHandles).
  */
 import { produce } from 'immer';

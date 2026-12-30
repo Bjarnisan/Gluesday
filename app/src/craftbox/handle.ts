@@ -143,7 +143,7 @@ function wound(o: HandleLook, leg: V3[], frame: Strand, v: P2, which: 0 | 1, han
     leg[ix(k)] = add(leg[ix(k)], ways[i], -apart * LEG_GIVES * w);
   }
   // from behind: round the edge, or up through its own hole beside the leg
-  const under: V3 = edge !== null ? [hole[0] + v[0] * side * (edge - 1.2) + hand * 0.4 * R * v[1], hole[1] + v[1] * side * (edge - 1.2) - hand * 0.4 * R * v[0], -0.75 * R] : [hole[0] + 0.5 * R * ways[0][0], hole[1] + 0.5 * R * ways[0][1], -1.5];
+  const under: V3 = edge !== null ? [hole[0] + v[0] * side * (edge - 1.2) + hand * 0.8 * slop * R * v[1], hole[1] + v[1] * side * (edge - 1.2) - hand * 0.8 * slop * R * v[0], -0.75 * R] : [hole[0] + 0.5 * R * ways[0][0], hole[1] + 0.5 * R * ways[0][1], -1.5];
   const out: V3 = edge !== null ? [v[0] * side, v[1] * side, 0.25] : [0, 0, 1], to = line[0], run = unit(add(line[Math.min(line.length - 1, 2)], line[0], -1)), far = gap(under, to) * 0.5;
   const c1 = add(under, unit(out), far), c2 = add(to, run, -far), bend = Array.from({ length: 24 }, (_, i): V3 => { const t = i / 24; return mix(mix(mix(under, c1, t), mix(c1, c2, t), t), mix(mix(c1, c2, t), mix(c2, to, t), t), t); });
   // what is left over stands off
@@ -186,7 +186,7 @@ export function settled(form: HandleForm, s: Strand, k: number, from: V3, p: V3)
     const m = add(q, from, -1), l = Math.hypot(m[0], m[1], m[2]) || 1, n: V3 = [m[0] / l, m[1] / l, m[2] / l], own = add(p, from, -1), into = dot(own, n) - 0.5 * l;
     if (into <= 0) break;
     const flat = add(own, n, -dot(own, n)), w = Math.hypot(flat[0], flat[1], flat[2]) || 1;
-    p = add(add(from, n, 0.5 * l * 0.97), flat, 1 + (0.45 * into) / w);
+    p = add(add(from, n, 0.5 * l * 0.97), flat, 1 + (0.28 * into) / w);
   }
   const side = lean < 0 ? -1 : 1, near0 = Math.hypot(from[0] - a[0], from[1] - a[1]) < Math.hypot(from[0] - b[0], from[1] - b[1]) ? 0 : 1, h = near0 ? b : a, e = edge[near0];
   const out = ((p[0] - h[0]) * form.v[0] + (p[1] - h[1]) * form.v[1]) * side, dx = p[0] - h[0], dy = p[1] - h[1], far = Math.hypot(dx, dy);

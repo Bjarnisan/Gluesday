@@ -529,10 +529,11 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       // (the same dyed nylon as one that lies flat; its hairs are seen from all sides)
       const c = v3(s.color), { part, tinsel } = s.stem, at = down(s.mesh.position), wire = part === 'wire';
       const m = pipeMatter(tinsel ? c : pileOf(c, 1.7), tinsel, true)[part === 'hairs' ? 1 : 0];
+      // (film as thick as a pom-pom's: with its two faces any closer it mirrored its own other side, and was black)
       // (they stand free: the lamp is behind half of those one sees, and shines through them)
       if (!tinsel) m.transmit = part === 'hairs' ? 0.48 : 0.36;
       if (wire) out.push({ positions: at, normals: down(s.mesh.normal), uvs: new Float32Array((at.length / 3) * 2), indices: s.mesh.index, material: materials.push(pipeWire(tinsel)) - 1 });
-      else { const two = bothSides(at, s.mesh.index, 0.003); out.push({ ...two, uvs: new Float32Array((two.positions.length / 3) * 2), material: materials.push(m) - 1 }); }
+      else { const two = bothSides(at, s.mesh.index, tinsel ? 0.008 : 0.003); out.push({ ...two, uvs: new Float32Array((two.positions.length / 3) * 2), material: materials.push(m) - 1 }); }
       continue;
     }
     if (s.pom) {

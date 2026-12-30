@@ -13024,3 +13024,13 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Source: owner, 30 Dec, on the things of a real card of theirs: "All three, the ball first".
 - Check: `craftbox/__tests__/pompom.test.ts`, `craftbox/__tests__/craftbox.test.ts`, `three/scene3d/__tests__/everyKind.test.ts`, `raytrace/__tests__/everyKind.test.ts`.
 - Evidence: one real ball beside ours, same lamp and size: middle red 169, 10, 13 (real) and 136, 12, 10 (ours); reach of the strips the same within 4 %. Built on team/next-pompom, not in main. Partly met: the side away from the lamp is darker than the real one's, there are fewer white sparks and no orange in the glow, and the rim is a little thinner.
+
+**RND-228 · A pipe cleaner that stands up from the card as a handle** - *Partly met* (not yet judged) · user
+
+- A pipe cleaner or tinsel one drawn from one spot to another can be a handle ("On the card": "Lies flat" or "Handle", in the craft box and in its panel, at All settings): it comes up out of one hole, goes over in an arch and down into the other. Height (8 to 120 mm), how far it leans over and to which side, and its ends: twisted round itself or bent flat behind the card. A new one leans out over the nearest edge. A small child's is crooked, with long loose ends wound once; a skilled one's is even with neat close turns; a God-like one is clean but still wire and fluff. In the Standard view it is painted along its line with a shadow that parts from it; in 3D paper and in photos it is a body.
+- Its holes: the program makes them (6 to 9 mm, with a punch; a small child pokes them with a pencil) through the card and the pieces that lie under it there, in the same undo step. They go where the handle goes, and close when it is laid flat or taken away; a copy gets its own. A hole of 3 mm or more within 4 mm of an end is used instead, and is never closed or moved. While dragging the old holes stay; they follow when it is let go. A leg beside the card has no hole and ends on what is there.
+- A pipe cleaner that lies flat, and every older card, is as it was.
+- Source: owner, 30 Dec, on the things of a real card of theirs.
+- Check: `craftbox/__tests__/handle.test.ts`, `craftbox/__tests__/pipeCleaner.test.ts`, `raytrace/shape/__tests__/pipeOnPipe.test.ts`.
+- Evidence: one real handle beside ours, same lamp and size: middle blue 32, 60, 139 (real) and 36, 63, 120 (ours); its line within 4.5 mm of the points measured on the real one. Built on team/next-handle, not in main. Partly met: the lit rim is less bright, the knots have more lumps than the real single crossing, the wound end lies beside the leg instead of hidden under it, and the edge of the shadow is toothed.
+

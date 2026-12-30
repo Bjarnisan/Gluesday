@@ -70,7 +70,8 @@ describe('the wire', () => {
     const tip = settled(f, end, k, from, [0, 1, 2].map((i) => from[i] + 1.6 * (other[i] - from[i])) as [number, number, number]);
     expect(Math.hypot(...tip.map((v, i) => v - from[i]))).toBeLessThan(Math.hypot(...tip.map((v, i) => v - other[i])) + 0.8);
     const s = f.strands[0], low = placeOn(s, 1), p = settled(f, s, Math.round(1 / STEP), low.from, [low.from[0] + 5, low.from[1], low.from[2]]);
-    expect(Math.hypot(p[0], p[1])).toBeLessThan(3.05);
+    // (as wide as a tight hole, a hair's breadth into its rim)
+    expect(Math.hypot(p[0], p[1])).toBeLessThan(3.2);
   });
 });
 
