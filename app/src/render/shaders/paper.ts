@@ -7,6 +7,7 @@
  */
 import { CRUMPLE_CELLS } from './common';
 import { edgeFibresGlsl } from '../edgeFibres';
+import { RIM_GLSL } from '../../model/rimWander';
 import { FLOC_GLSL } from '../../sheet/flocs';
 import { OWN_TAPS_GLSL } from '../../three/material/paperTiles';
 
@@ -537,6 +538,7 @@ vec3 freshFire(vec3 own, float e, out float blackW, out float charM) {
   return pow(max(s, 0.0), vec3(2.2));
 }
 
+${RIM_GLSL}
 /**
  * e: signed distance to the cut (mm, + inside). nOut: outward edge normal (paper space).
  * bandMax: widest torn core band / burned char allowed here (mm; ~0.25 x the local half-width of the
@@ -703,7 +705,7 @@ void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, v
   }
   // ---- SCISSORS (0) / KNIFE (1) / PINKING (5) / DECKLE (6): the crushed lip (mm) plus the wall as the camera sees it,
   // t tan(view): box-filtered over the paper in this pixel, so its light is right at every zoom
-  float bw = (tool == 1 ? 0.012 + 0.02 * sk : (0.03 + 0.09 * sk + 0.05 * u_cutRough) * (0.45 + 1.1 * n1)) + u_thick * wallT;
+  float bw = (tool == 1 ? 0.012 + 0.02 * sk : (0.03 + 0.09 * sk + 0.05 * u_cutRough) * (0.45 + 1.1 * n1)) * rimShare(pmm) + u_thick * wallT;
   lip = clamp((min(bw, e + aaW) - max(e - aaW, 0.0)) / (pixMm * max(alpha, 0.1)), 0.0, 1.0);
   bevel = lip * 0.3;
   if (u_lip > 0.0) {

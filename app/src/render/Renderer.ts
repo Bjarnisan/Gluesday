@@ -89,6 +89,7 @@ import {
   type Landing, type ViewRegion,
 } from './viewRegion';
 import { beyondHumanScale, ladderToResearch } from '../model/skill';
+import { rimWander } from '../model/rimWander';
 import { styleDefaultOf } from '../model/pieceDefaults';
 import { printRegistrationScale, thicknessFor } from './thickness';
 import { drawPeels, type PeelTexture } from './peelDraw';
@@ -3102,7 +3103,7 @@ export class Renderer {
     p: Program,
     paper: PaperType,
     pp: PaperParams,
-    cut: { tool: CutToolId | 'clean'; skill: number; roughness: number; lip?: number },
+    cut: { tool: CutToolId | 'clean'; skill: number; roughness: number; lip?: number; unevenRim?: true },
     base: [number, number, number],
     print: Exclude<PrintModeId, 'auto'>,
     tex: { strength: number; grain: [number, number] },
@@ -3216,6 +3217,7 @@ export class Renderer {
       .f('u_aging', clamp(pp.aging, 0, 1))
       .i('u_tool', TOOL_ID[cut.tool] ?? 0)
       .f('u_lip', cut.lip ?? 0)
+      .f('u_rimWander', rimWander(cut))
       // cut.skill is a LADDER value (model/skill.ts); the edge shader is calibrated on the research index
       .f('u_skill', ladderToResearch(cut.skill))
       .f('u_cutRough', clamp(cut.roughness, 0, 1))

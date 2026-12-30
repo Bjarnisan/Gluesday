@@ -8,6 +8,7 @@
  * or `buildScene3D(input)` for one scene.
  */
 import { handSkill } from '../../model/tasks';
+import { rimShare, rimWander } from '../../model/rimWander';
 import type { BuiltPiece } from '../../build/types';
 import { meanColor, pieceSides, sheetHex } from '../../build/pieceColour';
 import { fbm2D } from '../../geometry/noise';
@@ -239,6 +240,9 @@ interface SheetSpec {
   bevel: number;
   /** Where the wall stands square to the sheet all the same (sheet mm): fire is no knife, and a rim that bends would cross a slanted one. */
   square?: (u: number, v: number) => boolean;
+  /** The width of the slant there, as a share of `bevel` (model/rimWander.ts); absent = even. Never more than 1 here: the face's rim stays
+   *  as near the cut outline as it was (scene3d.test.ts holds that). */
+  rim?: (u: number, v: number) => number;
   decal: Decal | null;
   /** Outlines (sheet mm) of the foam pads holding it up. */
   pads?: Ring[];
@@ -278,7 +282,7 @@ function* sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number, plus?: (X: 
     for (let i = 0; i < n; i++) {
       const l = Math.hypot(inX[i], inY[i]);
       if (l > 0) {
-        const by = s.square?.(tri.xy[2 * i], tri.xy[2 * i + 1]) ? 0 : s.bevel / l;
+        const by = s.square?.(tri.xy[2 * i], tri.xy[2 * i + 1]) ? 0 : (s.bevel * Math.min(1, s.rim?.(tri.xy[2 * i], tri.xy[2 * i + 1]) ?? 1)) / l;
         inX[i] *= by;
         inY[i] *= by;
       }
@@ -1333,11 +1337,14 @@ export class SceneBuilder {
     const own = 0.4 + 0.9 * smooth(14, 40, Math.max(piece.width - 2 * piece.pad, piece.height - 2 * piece.pad) * mm);
     // (in a photo, a print on photo paper is one stiff sheet: it takes no dents from the hand and curls as a whole)
     const stiffPrint = !!this.photo && (paper.id === 'glossy-photo' || paper.id === 'matte-photo') && (look.paper.wrinkle ?? 0) < 0.15;
+    const wander = torn ? 0 : rimWander(look.cut), spot = paperSpot(rl.layer.id, piece.key);
     const bends = {
       // (a hand-glued piece is never flat: its tone drifts, ref 08 kids-cutout-collage-flowers)
       stiffness: snow ? Math.min(snow.stiffness, paper.stiffness) : paper.stiffness, wave: (0.1 + 0.16 * paper.cockle) * own * (stiffPrint ? 0.3 : 1), waveLength: (22 + 26 * paper.stiffness) * 0.7, waveSeed: hashSeed(piece.seed, piece.key, 'warp'), raster: true, decal: null,
       // a blade or a tear never leaves a square wall: scissors squeeze it, about a third of the thickness
       bevel: torn ? 0 : Math.min(0.1, 0.45 * thick),
+      // (and from drawV 7 that slant is wide here and gone there: model/rimWander.ts, on the same places as in Standard)
+      rim: wander ? (u: number, v: number) => rimShare(u + spot[0], spot[1] - v, wander) : undefined,
     };
     const base = { ...bends, layerId: rl.layer.id, piece, frame: F, uvScale: [1 / (piece.width * F.sx), 1 / (piece.height * F.sy)] as [number, number], grain, thickness, tear, spacing, ripped, rippedAt: ripped ? (u: number, v: number) => fieldAt(piece, 1, u / F.sx, -v / F.sy) < -0.5 : undefined, ...(over0 ? { out: true } : {}) };
     // the card's edge trims what hangs over it
