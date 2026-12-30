@@ -95,7 +95,8 @@ async function compare({ steps, seed, zoom, noise, hand, noparts }) {
   };
   /** Pictures that a pan left as they were: another drawing would be of another part of the card, and that is no matter of this gate. */
   let stayed = 0;
-  const place = () => { const g = e.lastResult.region; return g ? `${g.tileX},${g.tileY},${g.w}x${g.h}@${g.scale}` : ''; };
+  /** Where the picture lies and how large it is (the size of the frame where the whole card is in view: with a piece in the hand it is drawn smaller, from a picture of its choice on). */
+  const place = () => { const g = e.lastResult.region; return g ? `${g.tileX},${g.tileY},${g.w}x${g.h}@${g.scale}` : `${frame().w}x${frame().h}`; };
   const drawn = { whole: 0, part: 0, partPx: 0, wholePx: 0, inSight: 0, over: 0 };
   /** Every part put into the picture that is shown, where one sees it. `aside`: that many pixels too far to the right (the control). */
   let aside = 0, mended = false;
@@ -155,10 +156,11 @@ async function compare({ steps, seed, zoom, noise, hand, noparts }) {
     return out;
   };
   const worst = {}, rows = [];
-  const check = (what) => {
+  const check = (what, twice = false) => {
     e.frame();
     const at0 = place(), mine = shot(), [sx, sy] = seen(), full = whole();
-    if (whole.place !== at0) return void stayed++;
+    // (the size or the place changed between the two: they cannot be laid on each other. Once more, with the new size)
+    if (whole.place !== at0) return stayed++, twice ? undefined : check(what, true);
     let again = full;
     let own = null;
     // (a second one of another part of the card says nothing: the picture had just come to rest, or a hand has it)
