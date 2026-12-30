@@ -178,4 +178,41 @@ fn hairs(M: Matter, p: vec2f, px: f32) -> f32 {
   }
   return o;
 }
+/**
+ * The pale fibres of a dyed sheet. Sown evenly and all alike they read as drawn (a blind test, 30 Dec): pulp clumps them, so they lie in
+ * patches with bare paper between, many are short and faint and a few long and bright, and more lie the way the sheet ran than across it.
+ * Above 0 a paler one, below a darker, as hairs(). Never repeats: everything hangs on the place in mm and the piece's own seed.
+ */
+fn dyedHairs(M: Matter, p: vec2f, px: f32) -> f32 {
+  let r = p + 53.0 * fract(M.seed * vec2f(4.37, 9.11));
+  let lot = 2.0 * smoothstep(0.33, 0.67, 0.6 * vnoise(r / 6.5) + 0.4 * vnoise(r / 17.0 + 5.0));   // (how many lie here: 1 on the whole)
+  var o = 0.0;
+  for (var l = 0; l < 4; l++) {
+    let size = select(3.1, 2.3, (l & 1) == 1); let t = 1.1 * f32(l); let turn = mat2x2f(cos(t), sin(t), -sin(t), cos(t));
+    let q = turn * p / size + vec2f(13.7, 5.1) * f32(l + 1) + 31.0 * M.seed; let id = floor(q);
+    let h = hash4(id + 3.0 * f32(l)); if (h.w > 0.55 * lot) { continue; }
+    let k = hash4(id * 1.7 + 11.0); let long_ = 0.5 * (k.x + k.z); let half_ = 0.07 + 0.34 * long_ * long_;
+    let way = M.nature.z + 3.14159265 * floor(2.0 * fract(k.y * 7.3)) + 1.4 * (h.z - 0.5);
+    let a = select(6.2831853 * h.z, way, fract(k.y * 13.7) < 0.55); let u = turn * vec2f(cos(a), sin(a));
+    let v = q - id - (half_ + (1.0 - 2.0 * half_) * h.xy);
+    let along = dot(v, u); if (abs(along) > half_) { continue; }
+    let across = dot(v, vec2f(-u.y, u.x)) + (k.y - 0.5) * 0.9 * (along * along / half_ - 0.3 * half_);
+    let wide = select(0.035 + 0.06 * k.z * k.z, 0.014 + 0.024 * k.z * k.z, fineDots()); let w = max(wide, 0.7 * px) / size; let end = 1.0 - along * along / (half_ * half_);
+    let bright = 0.55 + 2.5 * k.x * k.x * k.x * k.x;
+    o += select(-0.7, 1.0, k.w > 0.32) * bright * (wide / size / w) * exp(-across * across / (w * w)) * smoothstep(0.0, 0.3, end);
+  }
+  return o;
+}
+/**
+ * How much of a kraft sheet's pale strands (and specks) shows at a place: the tile has them all alike and comes round. Clumps and bare
+ * places, and each stretch its own strength, mostly faint. About 0.9 on the whole. On a dark sheet none is made brighter than the tile's: there the pale colour is many times as bright as the sheet, and a strand reads as a white hair.
+ */
+fn strandLot(M: Matter, p: vec2f, dark: f32, strong: f32) -> f32 {
+  let r = p + 61.0 * fract(M.seed * vec2f(6.71, 2.93));
+  let lot = 2.0 * smoothstep(0.33, 0.67, 0.6 * vnoise(r / 6.5 + 23.0) + 0.4 * vnoise(r / 17.0 + 41.0));
+  let own = smoothstep(0.2, 0.8, vnoise(mat2x2f(0.8, 0.6, -0.6, 0.8) * r / 1.7 + 31.0));
+  // (only where a strand or speck is: the faint rest of the tile is part of the sheet's colour, and changed in patches it was mould)
+  let k = min(lot * (0.45 + 2.6 * own * own * own), mix(2.0, 1.1, dark));
+  return mix(1.0, k, smoothstep(0.04, 0.1, strong));
+}
 `;
