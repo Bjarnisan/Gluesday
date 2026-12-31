@@ -35,6 +35,7 @@ Standing order (owner, 26 Dec about 23:45, going to bed): "keep picking up backl
 
 | Branch | Part |
 |---|---|
+| `team/round-62` (2affa24b, 31 Dec, 16:26) | **Old cards changed on opening.** `kindDefaults` in `project/zip.ts` filled the gaps of a saved piece from a new piece, and with it the marks of how a piece is cut, glued and clipped (`handV`, `drawV`, `clipV`), since 25 Dec. The first release's cards got turned-up tips, darker folded points and other cuts. Cured, and `samples.test.ts` now looks at every mark of every piece. A card opened and saved in between has the marks in its file and keeps the new cut: nothing in the file tells it from a new one. Marks on the unmerged looks that belong to a piece (`paddedAs`, `fitV`) go into `NEW_PIECE_MARKS`, or they are not covered |
 | `team/round-62` | The next version, since 31 Dec, 14:12: photos of very crowded cards on the ARM computer (`cloud/photo-fits`). Looks go in after the owner's yes |
 | `team/next-foam-pads` | From the third blind test, since 31 Dec, 14:23: pieces on foam pads hover evenly with a dense shadow. Pads that can be seen from the side, a piece that leans and hangs between them. New pieces only, before and after to the owner, merged only after a yes. GLU-193 |
 | `team/next-table-wood` | From the third blind test, since 31 Dec, 14:15: wood of the tables in photos. Grain as short dashes, smeared close up, black cracks in the dark wood, faint rings drawn like arcs. New cards only, before and after to the owner, merged only after a yes. RND-232 |

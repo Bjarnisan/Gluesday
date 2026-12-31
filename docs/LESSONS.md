@@ -516,6 +516,11 @@ the relatives in the same round.
 - **Time a step the way the program does it** (30 Dec). A saving of 0.35 s became under 0.1 s: the trial drew into a picture with twice the memory for each dot, so copying looked twice as dear. Same kind of target, same card, by turns, before a number is told to the owner.
 - **A trial of my own beside a timing check spoils the check** (30 Dec): three rows went red and had to be run again. And a check that fails at another place each time is timing, but only the same rounds on the version before prove it.
 
+- **A test named "keeps its look" must look at everything that makes the look.** The test of old cards read two marks of the card and none of its pieces, so old pieces were cut anew for six days. A list of marks in the code is what such a test should walk through, not names written by hand (31 Dec).
+- **Filling gaps from a new thing gives an old thing new habits.** A missing mark is a statement ("made before this"), not a gap (31 Dec).
+- **A comparison that shows no difference must first show that it could.** Dragging over the edge was compared on a card whose pieces are cut off there, and with only three cut pieces: nothing was tested. The script now stops when it has changed nothing (31 Dec).
+- **An error flag that nobody clears makes "try once more" untrue**, and a last safety net (an all black picture) must not judge the parts of a picture, only the whole (31 Dec).
+
 ### 5.3 From a note to a fix
 
 1. Write the owner's words down as they are.
@@ -554,3 +559,4 @@ the relatives in the same round.
 | 25 Dec 2026 | Written, from all feedback and measurements so far |
 | 25 Dec 2026 | Crumpled pieces (3.3), hot glue across edges (2.3, 3.5), burnt paper (3.4), "before" pictures (part 2) |
 | 25 Dec 2026, late | Gold: height and colour (2.4, 3.7), clear glue across an edge (3.5) |
+| 31 Dec 2026 | Tests of old looks, comparisons that test nothing, errors that stay (5.2) |
