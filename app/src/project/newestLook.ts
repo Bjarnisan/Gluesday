@@ -9,7 +9,8 @@
 import { produce, type Draft } from 'immer';
 import { printsDull } from '../build/homeInk';
 import { TAPE_LAID_VERSION, tapeLaid } from '../glue/tapeSkill';
-import { canStickOut, reachesEdge, STAMP_HOLE_USUAL } from '../model/cardShapes';
+import { losesAtEdge, type PieceLines } from '../cut/overEdge';
+import { canStickOut, STAMP_HOLE_USUAL, sticksOut } from '../model/cardShapes';
 import { NEW_CARD_MARKS, NEW_PIECE_MARKS } from '../model/factory';
 import { layoutOf } from '../render/capture/caps';
 import { cardPaperOf, resolveLook } from '../model/look';
@@ -319,6 +320,16 @@ function rest(look: PieceLook): string {
   return JSON.stringify([paper, paper.wrinkle > 0 ? folds : 0, glue]);
 }
 
+/** Does this card trim its pieces only because nobody was asked when it was made? */
+const trimsUnasked = (p: Project): boolean => p.background.overEdge === undefined && !p.background.imageAssetId && !p.opening;
+
+/** Is there a piece on it that the card's edge cuts something off, and that will stick out? */
+function over(p: Project, cut?: PieceLines): boolean {
+  if (!trimsUnasked(p)) return false;
+  const shown = groupIndex(p);
+  return p.layers.some((l) => canStickOut(l) && !l.overEdge && !l.behind && !sticksOut(p, l) && shown.visible(l) && losesAtEdge(p, l, cut));
+}
+
 function walk(was: Project): { project: Project; look: OlderLook } {
   const seen = new Map<OlderKind, Set<string>>();
   const note: Note = (kind, key) => {
@@ -392,11 +403,8 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       note('crumple', 'card');
     }
     // as on a card made today: not one that a photo fills, nor one that opens (those trim by design); a chosen "cut" stays
-    if (d.background.overEdge === undefined && !d.background.imageAssetId && !d.opening) {
-      d.background.overEdge = 'out';
-      const over = (l: Layer): boolean => canStickOut(l) && !l.overEdge && groupIndex(was).visible(l) && reachesEdge(was, l);
-      if (was.layers.some(over)) note('over', 'card');
-    }
+    // (whether that shows on this card: `over`, below)
+    if (trimsUnasked(was)) d.background.overEdge = 'out';
     const shape = d.background.shape;
     if (shape?.kind === 'stamp' && shape.hole === undefined) {
       shape.hole = STAMP_HOLE_USUAL;
@@ -442,9 +450,15 @@ function walked(p: Project): { project: Project; look: OlderLook } {
   return w;
 }
 
-/** What of this card is drawn an older way; `items` empty: the card looks as one made today would. */
-export const olderLook = (p: Project): OlderLook => walked(p).look;
+/**
+ * What of this card is drawn an older way; `items` empty: the card looks as one made today would. `cut`: the lines its pieces are cut
+ * along, where they are known: without them a piece near the edge counts by its box.
+ */
+export function olderLook(p: Project, cut?: PieceLines): OlderLook {
+  const { look } = walked(p);
+  return over(p, cut) ? { ...look, items: [...look.items, { id: 'over', count: 1, text: SAY.over() }] } : look;
+}
 /** The card with everything drawn as today. The same object when there is nothing to give. */
 export const toNewestLook = (p: Project): Project => walked(p).project;
 /** Does anything of the card look different once it is brought up to date? */
-export const hasOlderLook = (p: Project): boolean => olderLook(p).items.length > 0;
+export const hasOlderLook = (p: Project, cut?: PieceLines): boolean => olderLook(p, cut).items.length > 0;

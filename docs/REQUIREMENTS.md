@@ -2063,7 +2063,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/ui/cardShape/words.ts`, `asRectangle` in `app/src/model/cardShapes.ts`; `ops.test.ts`.
 - A flat print has the shape: at home with a thin line to cut along and colours that run on 3 mm past it; for a print shop with that line as a path of its own named CutContour, not printed; in the cut-out kit the card's own sheet has its outline, and pieces quite beside the card are left out. Holes and what sticks out are cut out too.
 - Check: Heart, File > Print; `node app/tests/shapes/print.mjs` writes the files for every shape. A plain or torn rectangle gives the same PDFs, byte for byte, as before.
-- Evidence: `app/src/export/outline.ts`, `outlineDraw.ts`, `choices.ts` (cutSizeMm), `pdf.ts` (cuts), `kitDraw.ts`; `outline.test.ts`.
+- Evidence: `app/src/export/outline.ts`, `outlineDraw.ts`, `choices.ts` (cutSizeMm), `pdf.ts` (cuts), `kitDraw.ts`; `outline.test.ts` (also a piece across the side of a straight card, at its corner, on a round card and on a heart: one line round both).
 - A folded print has the shape too: at home the line is on the front only and one cuts through both halves, but not along the fold; a print shop gets the outline of the unfolded card. A typed message stays inside the shape.
 - The films, the song box, the candle film, singing, the time view and the envelope have the shape too, with the pieces cut off at its edge. The Simple view keeps the shape in every choice and lays its layouts where the shape has room.
 - Check: `node app/tests/shapes/sends.mjs` makes a sheet of moments of each. In Simple view, "Another one" on a heart stays a heart.
@@ -6459,6 +6459,7 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Source: Deduced from work log 1 §3 (`fonts/registry.ts`); work log 2 §3: Concrete set for U001's 6-12 cut-out fonts.
 - Check: Font picker lists twelve; fontdebug renders each.
 - Evidence: `app/src/fonts/registry.ts:39-166`; `app/src/fonts/fonts.test.ts:431` 'builds valid pieces for every font'.
+- A line that fits the card and would be wider than it in another font is made as large as fits when that font is chosen, in the same undo step; the height it had is kept (`TextLayer.fontFit`) and comes back with a font it fits in. A line the person made wider than the card is left alone. Nothing changes on opening a card. `app/src/fonts/fitFont.ts`, `app/src/ui/panels/fontPick.ts`; `fontPick.test.ts`.
 
 **TXT-03 · Fonts legible at small sizes** — *Partly met* (owner: build order: tests-gates) · deduced
 
@@ -13053,6 +13054,7 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 **DOC-302 - A card with an older look can be brought up to date, seen before and after, in one undo step** - *Met* (not yet judged) - user
 
 - "I want to be able to update save files to new version and accept that there will be differences". The slip says "This card has an older look" with "Update…" (also in the File menu): what will change in plain words with counts, the card before and after in the same place, "Update the card" or "Keep the old look". Places, sizes, words, colours, skill, glue, order, seeds, photos and history stay. A gold mend and the scraps on the desk stay as they were. Opening a card changes nothing by itself. A new mark of how things are drawn must be listed in the table of `project/newestLook.ts`.
+- That pieces will stick out over the edge is said only when the edge really cuts something off one: the card's own line is compared with the lines the pieces are cut along (`cut/overEdge.ts`, `ui/version/older.ts`), and with their boxes until they are cut.
 - Test: `project/__tests__/newestLook.test.ts`, `project/__tests__/updateCard.test.ts`.
 
 **DOC-303 - Saving an updated card does not lose the old one** - *Met* (not yet judged) - deduced

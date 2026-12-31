@@ -6,6 +6,8 @@ import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { packStroke } from '../../build/drawing';
 import { createCraftLayer } from '../../craftbox/model';
+import { cardOutline } from '../../cut/cardOutline';
+import { bounds } from '../../geometry/polygon';
 import { TAPE_LAID_VERSION, tapeLaid } from '../../glue/tapeSkill';
 import { createGlitterLayer } from '../../glitter/model';
 import { makeHoles } from '../../holes/make';
@@ -170,6 +172,67 @@ it('a card from before the choice lets its pieces stick out; a chosen trim, a ca
   for (const q of [cut, photo]) expect(toNewestLook(q).background.overEdge).toBe(q.background.overEdge);
   expect(toNewestLook(folded).background.overEdge).toBeUndefined();
   expect(unpackProject(packProject(cut, [])).project.background.overEdge).toBe('cut');
+});
+
+describe('says that pieces will stick out only where the edge cuts something off', () => {
+  type Shape = NonNullable<Project['background']['shape']>['kind'];
+  /** A card made today but for the choice, with one piece at (x, y), as shares of the card. */
+  const card = (kind: Shape | null, x: number, y: number, piece = 'star' as Parameters<typeof createShapeLayer>[1], share = 0.3): Project => {
+    const p = createProject();
+    p.id = 'the-card';
+    if (kind) p.background = { ...p.background, edge: 'scissors', shape: { v: 1, kind, ...(kind === 'stamp' ? { hole: 0.5 } : {}) } };
+    const { widthPx: W, heightPx: H } = p.canvas, l = createShapeLayer(p, piece);
+    p.layers = [{ ...l, width: share * W, height: share * W, transform: { ...l.transform, x: x * W, y: y * H, rotation: 0 } }];
+    return p;
+  };
+  const kinds = (p: Project, cut?: Parameters<typeof olderLook>[1]): string[] => olderLook(p, cut).items.map((i) => i.id);
+
+  it('a piece in the middle of a card with a shape: nothing is older', () => {
+    for (const kind of ['heart', 'circle', 'oval', 'rounded', 'house', 'bauble', 'tag', 'stamp'] as const) {
+      const p = card(kind, 0.5, 0.5);
+      expect(kinds(p), kind).toEqual([]);
+      expect(hasOlderLook(p), kind).toBe(false);
+      // (a new piece dragged out later sticks out all the same, once the card is updated)
+      expect(toNewestLook(p).background.overEdge).toBe('out');
+    }
+  });
+
+  it('a piece across the edge of the shape is told, also where the rectangle goes on', () => {
+    expect(kinds(card('heart', 0.95, 0.35))).toEqual(['over']);
+    expect(kinds(card('circle', 0.85, 0.3))).toEqual(['over']);
+    // (over the notch of the heart, and quite beside the card)
+    expect(kinds(card('heart', 0.5, 0.2, 'circle', 0.25))).toEqual(['over']);
+    expect(kinds(card('circle', 0.05, 0.05, 'circle', 0.08))).toEqual(['over']);
+  });
+
+  it('a piece over the hole for the string is told: the hole is cut out of it too', () => {
+    const p = card('tag', 0.5, 0.5, 'circle', 0.4), hole = cardOutline(p)!.rings[1], b = bounds([hole]);
+    p.layers[0].transform.x = (b.minX + b.maxX) / 2;
+    p.layers[0].transform.y = (b.minY + b.maxY) / 2 + 0.05 * p.canvas.widthPx;
+    expect(kinds(p)).toEqual(['over']);
+  });
+
+  it('goes by the line a piece is really cut along, when that is known', () => {
+    // (the corner of the box of this disc is over the edge of the round card, the disc is not)
+    const p = card('circle', 0.5, 0.5, 'circle', 0.4), { widthPx: W, heightPx: H } = p.canvas, l = p.layers[0], off = 0.27 * W * Math.SQRT1_2;
+    l.transform.x = W / 2 + off;
+    l.transform.y = H / 2 + off;
+    const disc = (r: number) => () => [Array.from({ length: 90 }, (_, i): [number, number] => [l.transform.x + r * W * Math.cos((i * Math.PI) / 45), l.transform.y + r * W * Math.sin((i * Math.PI) / 45)])];
+    expect(kinds(p)).toEqual(['over']);
+    expect(kinds(p, disc(0.2))).toEqual([]);
+    expect(kinds(p, disc(0.25))).toEqual(['over']);
+    // (not cut yet: by its box)
+    expect(kinds(p, () => [])).toEqual(['over']);
+    // a plain card: near the side, and across it
+    const q = card(null, 0.845, 0.5, 'circle'), right = (r: number) => () => [[[0.5 * W, 0.4 * H], [r * W, 0.5 * H], [0.5 * W, 0.6 * H]]] as [number, number][][];
+    expect(kinds(q, right(0.995))).toEqual([]);
+    expect(kinds(q, right(1.02))).toEqual(['over']);
+  });
+
+  it('not for what is hidden, glued behind, or was set by hand', () => {
+    const p = card('heart', 0.95, 0.35), one = (more: Partial<Layer>): Project => ({ ...p, layers: [{ ...p.layers[0], ...more } as Layer] });
+    for (const more of [{ visible: false }, { behind: true }, { overEdge: 'out' }, { overEdge: 'cut' }] as const) expect(kinds(one(more)), JSON.stringify(more)).toEqual([]);
+  });
 });
 
 // --------------------------------------------------------------------------------------------- nobody forgets the table
