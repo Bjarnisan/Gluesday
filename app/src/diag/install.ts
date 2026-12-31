@@ -14,6 +14,7 @@
 import { browserName, buildId, buildInfo } from './buildInfo';
 import { cleanText, formatTs, getLogger, httpTransport, log, Logger, pruneMirrors, setActiveLogger, stackOf, webStorage } from './log';
 import { aliveSessionIds, currentSession, currentSessionId, previousCrash, startSession, updateSession } from './session';
+import { watchRounding } from './rounding';
 import { watchStill } from './still';
 
 let installed = false;
@@ -306,6 +307,7 @@ export function installDiagnostics(): void {
     document.addEventListener('webglcontextlost', onContextLost, true);
     document.addEventListener('webglcontextrestored', onContextRestored, true);
     watchLongTasks();
+    watchRounding(browserName(navigator.userAgent), (line) => log.warn('app', line));
     sampleMemory();
     setInterval(sampleMemory, 60_000);
     window.addEventListener('pagehide', () => {
