@@ -1,0 +1,81 @@
+// The glare made ahead for the first zoom (Renderer.glowAhead) in 3D paper: its timer is begun by a picture straight down, and may run
+// out while the folded card is shown from the side (ui/pages/card3d). It then drew the posed card straight down, a few passes of a sum
+// that nothing refines, and the renderer went on asking for frames (wantsFrame) while nothing moved.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createProject } from '../../../model/factory';
+import { Renderer } from '../../../render/Renderer';
+import { ThreeRenderer } from '../ThreeRenderer';
+
+interface Inside {
+  glowSoon: { input: unknown; info: unknown } | null;
+  pending: { n: number; of: number } | null;
+  want: { passes: number; spread: boolean };
+  filing: boolean;
+  viewGlow: (...a: unknown[]) => unknown;
+  glowNow(): void;
+  beginView(way: 'whole' | 'view'): void;
+  glowPrepass(...a: unknown[]): unknown;
+}
+
+/** A 3D renderer with nothing but what the glare ahead, the tilted view's start and wantsFrame use. `drawn`: pictures of the glare. */
+function renderer() {
+  const r = Object.create(ThreeRenderer.prototype) as Inside & Pick<ThreeRenderer, 'renderOrbit' | 'wantsFrame' | 'progress'>;
+  const drawn = { n: 0 };
+  Object.assign(r, {
+    kit: { gl: { isContextLost: () => false }, hand: () => 0, pendingCount: 0 },
+    lastResult: null, tilted: null, way: null, pending: null, filing: false, glowAheadMade: 0,
+    want: { passes: 64, spread: true },
+    // (what drawing the glare's picture did: the first passes of a sum of the whole card straight down)
+    viewGlow: () => {
+      drawn.n++;
+      r.pending = { n: 4, of: 64 };
+      return null;
+    },
+  });
+  // (a picture straight down at fit, which begins the glare's timer)
+  const straight = () => {
+    r.beginView('whole');
+    r.glowSoon = { input: { project: createProject() }, info: {} };
+  };
+  return { r, drawn, straight };
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('the glare made ahead in 3D paper', () => {
+  it('the card seen from the side: once its picture is finished, the timer running out draws nothing and asks for no frame', () => {
+    const { r, drawn, straight } = renderer();
+    straight();
+    // the folded card, Closed then Open: frames from the side, until the last of its passes (pending: none left)
+    r.renderOrbit({} as never, {} as never, { interacting: false });
+    r.pending = null;
+    expect(r.wantsFrame()).toBe(false);
+    r.glowNow();
+    expect(drawn.n).toBe(0);
+    expect(r.wantsFrame()).toBe(false);
+    expect(r.progress()).toEqual({ value: 1 });
+  });
+
+  it('straight down it is still made, ahead of the first zoom', () => {
+    const { r, drawn, straight } = renderer();
+    r.renderOrbit({} as never, {} as never, { interacting: false });
+    // (back to the card straight down: a picture there begins the timer anew)
+    straight();
+    r.glowNow();
+    expect(drawn.n).toBe(1);
+  });
+
+  it('its picture asks for no frames: it is kept by its key and never refined', () => {
+    const { r } = renderer();
+    vi.spyOn(Renderer.prototype as unknown as Inside, 'glowPrepass').mockImplementation(function (this: Inside) {
+      this.pending = { n: 4, of: 64 };
+      return null;
+    });
+    r.glowPrepass();
+    expect(r.wantsFrame()).toBe(false);
+    // (a picture on screen that is still being refined goes on asking)
+    r.pending = { n: 8, of: 64 };
+    r.glowPrepass();
+    expect(r.pending).toEqual({ n: 8, of: 64 });
+  });
+});

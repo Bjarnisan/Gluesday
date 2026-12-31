@@ -2456,10 +2456,14 @@ export class Renderer {
     clearTimeout(this.glowTimer);
     this.glowTimer = this.glowSoon ? setTimeout(() => this.glowNow(), GLOW_AHEAD_MS) : 0;
   }
+  /** Is the card on screen still the one seen straight down that glowAhead was for? (A 3D mode may be showing it from the side.) */
+  protected straightOnScreen(): boolean {
+    return true;
+  }
   private glowNow(): void {
     const s = this.glowSoon;
     this.glowTimer = 0;
-    if (!s || this.kit.gl.isContextLost() || this.lastResult?.mode === 'view') return;
+    if (!s || this.kit.gl.isContextLost() || this.lastResult?.mode === 'view' || !this.straightOnScreen()) return;
     if (this.kit.hand() !== 0 || this.kit.pendingCount) return void (this.glowTimer = setTimeout(() => this.glowNow(), GLOW_AHEAD_MS));
     this.glowSoon = null;
     // (whole, not mended from what it was: the picture the zoom then shows is exact)
