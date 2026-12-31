@@ -13,7 +13,7 @@ import { tapeShape } from '../holes/tapeForm';
 import { sticksOut } from '../model/cardShapes';
 import { decodeBurn, hasHoles, type BurnMap } from '../model/burn';
 import { groupIndex } from '../model/groups';
-import type { Project, TapeLayer } from '../model/types';
+import type { Layer, Project, TapeLayer } from '../model/types';
 import { mat3Apply, mat3Invert, type Mat3 } from '../render/glkit';
 import { hashSeed } from '../util/random';
 import { cardEdgeAt } from './cardEdgeAt';
@@ -62,6 +62,15 @@ export function tapeHoles(project: Project, layer: TapeLayer, m: Mat3, torn: Own
   const keep: Ring[] = marchingSquares(f, w, h, 0, { ox: x0, oy: y0, cell: c, minVertices: 4 });
   return { x0, y0, cell: c, w, h, f, keep, key: `holes:${torn?.key ?? o?.key ?? ''}:${Array.from(m).map((v) => v.toFixed(3)).join(',')}:${layer.lengthMm}:${layer.widthMm}:${JSON.stringify(list)}${fire ? `:fire ${hashSeed(fire.data)}` : ''}${crisp ? `:${under(project, layer)}` : ''}` };
 }
+
+/**
+ * Does this strip end along that line whatever lies round the card? One that only tore with the card's edge has paper or nothing beyond it where there is no
+ * table; what was poked or burnt out of a strip is gone everywhere, or its old end stood there as a black band.
+ */
+export const endsOnItsLine = (rl: { layer: Pick<Layer, 'kind'>; ownEdge?: OwnEdge }): boolean => {
+  const l = rl.layer as Layer;
+  return l.kind === 'tape' && !!rl.ownEdge && !!(l.pokes || l.burn);
+};
 
 const lines = new WeakMap<BurnMap, (x: number, y: number) => number>();
 /** How far a spot (own units) lies from what fire took of the strip: below nought in it. The edge is where a burnt piece has it (build/burnPiece.ts). */

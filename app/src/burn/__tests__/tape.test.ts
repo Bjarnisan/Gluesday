@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { InProcessWorker } from '../../build/__tests__/fakeWorker';
 import { bakeStripSteps } from '../../build/burnPiece';
 import { ownEdgeAt } from '../../build/ownTear';
-import { tapeHoles } from '../../build/tapeHoles';
+import { endsOnItsLine, tapeHoles } from '../../build/tapeHoles';
 import { PieceWorkerPool } from '../../build/worker/pool';
 import { engine, layerMatrix } from '../../engine/Engine';
 import { tapeFS } from '../../glue/shaders';
@@ -196,6 +196,47 @@ describe('burnt paper tape as every view shows it', () => {
     expect(area(p)).toBeLessThan(0.75 * whole);
     expect(area(p)).toBeGreaterThan(0.3 * whole);
   }, 30_000);
+
+  it('over any edge of the card, Standard ends it on the line where 3D paper ends it, with a table round the card or without', () => {
+    // (the drawn pictures are asked by tests/burn/tapeEnds.mjs)
+    const g = globalThis as { requestAnimationFrame?: (cb: () => void) => number };
+    g.requestAnimationFrame ??= () => 1;
+    for (const table of [false, true]) for (const overEdge of ['out', 'cut', undefined] as const) {
+      const p = card();
+      p.finish = { ...p.finish, showSurface: table };
+      p.layers = ([[30, 3, Math.PI / 2], [97, 40, 0], [60, 137, Math.PI / 2], [3, 90, 0]] as const).flatMap(([x, y, turn], n) => (['masking', 'washi'] as const).map((tape, k) => {
+        const l = strip(p, tape, n % 2 ? x : x + 25 * k - 10, n % 2 ? y + 25 * k - 10 : y, { id: `${tape} ${n}`, overEdge, lengthMm: 30, widthMm: 13 });
+        return { ...l, transform: { ...l.transform, rotation: turn } };
+      }));
+      writeBurn(p, edges(p));
+      const input = engine.renderInput(p), scene = new SceneBuilder().build(input);
+      expect(input.layers).toHaveLength(8);
+      for (const rl of input.layers) {
+        const name = `${rl.layer.id} ${overEdge} ${table}`;
+        // (what lies beyond that line is given back by Standard: Renderer.holdCorner)
+        expect(endsOnItsLine(rl), name).toBe(true);
+        const { mesh } = scene.sheets.find((q) => q.layerId === rl.layer.id)!, P = mesh.position;
+        let there = 0;
+        for (const k of mesh.index) { const d = ownEdgeAt(rl.ownEdge!, P[3 * k] * mm, -P[3 * k + 1] * mm); expect(d, name).toBeGreaterThan(-0.5); if (d > 1) there++; }
+        expect(there, name).toBeGreaterThan(10);
+        // (and of what hung out over the edge nothing is on the right side of it)
+        const inv = mat3Invert(rl.layerMatrix);
+        let over = 0;
+        for (let x = -12; x <= 112; x++) for (let y = -12; y <= 152; y++) {
+          const [u, v] = mat3Apply(inv, x * mm, y * mm);
+          if ((x > 0 && x < 100 && y > 0 && y < 140) || Math.abs(u) > 15 * mm || Math.abs(v) > 6.5 * mm) continue;
+          over++;
+          expect(ownEdgeAt(rl.ownEdge!, x * mm, y * mm), `${name} at ${x}, ${y}`).toBeLessThan(0.05);
+        }
+        expect(over, name).toBeGreaterThan(50);
+      }
+    }
+  }, 60_000);
+
+  it('is no matter of a strip that is whole, or that only tore with the card', () => {
+    const p = card(), l = strip(p, 'masking', 95, 70), line = tapeHoles(p, { ...l, burn: holeAt(50, 70, 7) }, layerMatrix(l, null), null)!;
+    expect([endsOnItsLine({ layer: l }), endsOnItsLine({ layer: l, ownEdge: line }), endsOnItsLine({ layer: { ...l, burn: holeAt(50, 70, 7) } as TapeLayer })]).toEqual([false, false, false]);
+  });
 
   it('is browned and charred at the rim and left alone away from it, the same from a worker', async () => {
     const { l } = burnt(), own = [227, 211, 164], b = finish(bakeStripSteps(l.burn!, own, mm)), at = (x: number, y: number) => { const [u, v] = mat3Apply(mat3Invert(layerMatrix(l, null)), x * mm, y * mm), i = Math.floor(((u - b.rect[0]) / b.rect[2]) * b.w), j = Math.floor(((v - b.rect[1]) / b.rect[3]) * b.h), q = 4 * (j * b.w + i); return own.map((c, k) => (c * b.mul[q + k]) / 255 + b.add[q + k]); };
