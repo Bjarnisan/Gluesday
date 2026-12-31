@@ -345,7 +345,7 @@ export function Viewport() {
       demoLoaded = true;
       const demoStyle = params.get('style') ?? undefined;
       const demoFixed = params.get('ids') === 'fixed';
-      void import('../panels/demo').then((m) => m.loadDemoProject(demoStyle, { fixedIds: demoFixed })).catch((e) => console.error('demo card failed to load', e));
+      void import('../panels/demo').then((m) => m.loadDemoProject(demoStyle, { fixedIds: demoFixed, always: true })).catch((e) => console.error('demo card failed to load', e));
     }
     return () => {
       ro.disconnect();

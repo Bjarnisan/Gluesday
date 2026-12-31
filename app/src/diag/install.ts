@@ -13,8 +13,10 @@
  */
 import { browserName, buildId, buildInfo } from './buildInfo';
 import { cleanText, formatTs, getLogger, httpTransport, log, Logger, pruneMirrors, setActiveLogger, stackOf, webStorage } from './log';
-import { aliveSessionIds, currentSessionId, previousCrash, startSession, updateSession } from './session';
+import { aliveSessionIds, currentSession, currentSessionId, previousCrash, startSession, updateSession } from './session';
 import { beginStartMark } from './startMark';
+import { watchRounding } from './rounding';
+import { watchStill } from './still';
 
 let installed = false;
 
@@ -231,6 +233,7 @@ function sampleMemory(): void {
   const mb = (n: number) => Math.round(n / 1048576);
   const used = m.usedJSHeapSize / m.jsHeapSizeLimit;
   log.debug('perf', 'memory', { usedMB: mb(m.usedJSHeapSize), totalMB: mb(m.totalJSHeapSize), limitMB: mb(m.jsHeapSizeLimit) });
+  if (used > 0.8 !== !!currentSession()?.lowMemory) updateSession({ lowMemory: used > 0.8 });
   if (used > 0.8 && Date.now() - lastHeapWarn > 600_000) {
     lastHeapWarn = Date.now();
     log.warn('perf', `Memory is running low: the page uses ${Math.round(used * 100)}% of what the browser allows (${mb(m.usedJSHeapSize)} of ${mb(m.jsHeapSizeLimit)} MB)`);
@@ -277,6 +280,7 @@ export function installDiagnostics(): void {
     } catch {
       storage = null;
     }
+    if (sess.persistent) watchStill(sess.id);
     const logger = new Logger(sess.id, { storage, transport: httpTransport });
     setActiveLogger(logger);
     sessionHeader(sess.id, sess.persistent, sess.locks);
@@ -305,6 +309,7 @@ export function installDiagnostics(): void {
     document.addEventListener('webglcontextlost', onContextLost, true);
     document.addEventListener('webglcontextrestored', onContextRestored, true);
     watchLongTasks();
+    watchRounding(browserName(navigator.userAgent), (line) => log.warn('app', line));
     sampleMemory();
     setInterval(sampleMemory, 60_000);
     window.addEventListener('pagehide', () => {

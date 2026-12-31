@@ -6896,6 +6896,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 **DOC-018 · Normal close offers unsaved work** — *Met* · deduced
 
 - After a normal close, unsaved work is offered with the existing 'Unsaved work found!' corner note, not the crash note.
+- So it is when the tab was closed while its page stood still: the browser ends such a page after half a second and it cannot say goodbye. A small worker notes that it stood still (`app/src/diag/still.ts`; `session.test.ts`, `node app/tests/diag/closing.mjs`). It is told as a crash all the same when the page was short of memory, had just restored a card, or the same tab was loaded again. Not told: a page that breaks down in the middle of long work with none of these.
 - Source: Deduced from crash-log brief §C: Serves U013: crash wording only for real crashes.
 - Check: `crash.mjs` normal-close scenario.
 - Evidence: `app/src/ui/project/overlays.tsx:289` ('Unsaved work found!'); `app/src/diag/startup.ts:5`.
@@ -8863,6 +8864,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 **DOC-290 · Poke holes through the card and what is glued on it** — *Partly met* · user
 
 - Holes, the third choice of the Cut tool (key O): Pin, Awl, Pencil, Hole punch, one size. A click makes a hole, a drag a row. It goes through the pieces that lie there and through the card; what lies behind shows (table, cutting mat, inside page). Design: docs/HOLES.md.
+- Holes made before a card is folded, poked or burnt, are on the page behind from the first moment, and go to their new place there when the fold is changed from side to top or back (`foldCard` in `app/src/model/pages.ts`; `holes/__tests__/make.test.ts`). A card that was folded before keeps what it has until its fold is changed.
 - A hole belongs to the sheet it is in: it moves, turns, is copied and deleted with it. "Take away" removes single holes; undo works on every step.
 - Shown in Standard, saved pictures, PDF, 3D paper and photos.
 - Source: owner, 25 Dec 2026: "And I want to be able to puncture holes. How clean the hole is depends on skill".

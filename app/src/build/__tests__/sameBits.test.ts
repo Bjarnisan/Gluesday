@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { cutPiece } from '../../cut';
 import { circleRing, lookFor, maskFromRings, source, starRing, TOOLS, treeRing, MM } from '../../cut/__tests__/fixtures';
 import { meetAt, type Meet, type MeetOn } from '../../glue/hotSim/meet';
+import { otherThan, roundingSums, type Fn } from '../../diag/rounding';
 import { groundOf } from '../../glue/hotSim/over';
 import { pressPiece } from '../../glue/hotSim/press';
 import type { GlueTypeId } from '../../model/types';
@@ -21,6 +22,40 @@ const MASKS = [
   maskFromRings([starRing(95, 95, 80, 34), circleRing(95, 95, 14).reverse()], 190, 190),
 ];
 const pxPerMm = MM / 2.5;
+
+/**
+ * The functions of the engine these values were taken with: V8's own, as in Node 22 and 24, but for `pow`, which is that computer's C library
+ * and is not noted. (Worked out on 31 Dec 2026 from which tools come out the same elsewhere: with the `pow` of Node 24 on Linux all but
+ * deckle.) Not to be written anew to get green.
+ */
+const TAKEN_WITH: Partial<Record<Fn, string>> = {
+  sin: 'f406df39c7d367d2', cos: 'bceaab136e915e17', tan: '5facc7dc1ee30e3e', asin: '3a56ee1a181ba8e8',
+  acos: 'e364d440966ee82e', atan: 'a155fdf3be738306', atan2: '3eaedb489d5fc6cc', exp: 'a4b9d437e3331420',
+  log: '6815234db4c04013', log2: '422dcea327f9da6a', tanh: '8bf500a566c508b9', cbrt: '90cd86cc4e8c5935',
+  hypot: '418f44d1e436ee78',
+};
+
+/** `pow` of engines that are known not to be that one: Node 22 (V8's own), Node 24 on Linux. */
+const OTHER_POW = ['7a6153778eab658c', 'e2163cddc2c93b43'];
+
+/** What is to be said when a value differs: whether this engine is another one, and in what. The code is to blame only when it is not. */
+function engineNote(): string {
+  const sums = roundingSums(), odd: Fn[] = [...otherThan(TAKEN_WITH, sums), ...(OTHER_POW.includes(sums.pow) ? (['pow'] as const) : [])];
+  const { version, platform, arch } = (globalThis as unknown as { process: { version: string; platform: string; arch: string } }).process, here = `Node ${version}, ${platform} ${arch}`;
+  return odd.length
+    ? `ANOTHER ENGINE (${here}): ${odd.join(', ')} round${odd.length > 1 ? '' : 's'} otherwise than where these values were taken, so this says nothing about the code. Run it there.`
+    : `The functions round here (${here}) as where these values were taken, as far as is known: the code has changed the cut, unless this was never green on this computer. Then it is its pow (${sums.pow}).`;
+}
+
+/** Runs `check`; when it fails, that comes first. */
+function withEngineNote(check: () => void): void {
+  try {
+    check();
+  } catch (e) {
+    if (e instanceof Error) e.message = `${engineNote()}\n${e.message}`;
+    throw e;
+  }
+}
 
 /** SHA-256 over all the pieces given to it, one after another. */
 function hasher(): { update(d: string | Uint8Array): void; digest(): Promise<string> } {
@@ -142,7 +177,8 @@ describe('a piece pressed onto hot glue', () => {
 
 describe('cut and glue stay bit for bit', () => {
   it('over every tool, five hands and seven glues', async () => {
-    expect(Object.fromEntries(await Promise.all(TOOLS.map(async (t) => [t, await hashOf(t)] as const)))).toMatchInlineSnapshot(`
+    const cuts = Object.fromEntries(await Promise.all(TOOLS.map(async (t) => [t, await hashOf(t)] as const)));
+    withEngineNote(() => expect(cuts).toMatchInlineSnapshot(`
       {
         "burned": "8dafe1d627417bcdeb5d",
         "deckle": "46eaf82dc9e68f1bfe50",
@@ -153,6 +189,6 @@ describe('cut and glue stay bit for bit', () => {
         "scissors": "6f90aa027e1f50e0bb4d",
         "torn": "3765112e201574494dc4",
       }
-    `);
+    `));
   }, 120_000);
 });

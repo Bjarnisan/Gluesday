@@ -113,6 +113,31 @@ describe('assessPrevious with Web Locks (liveIds)', () => {
   });
 });
 
+describe('a tab closed while its page stood still (it never says goodbye)', () => {
+  const live = new Set([ME]), still = new Map([['s-x', NOW - 700]]);
+  const at = (patch: Partial<SessionRecord> = {}, opts: Parameters<typeof assessPrevious>[3] = {}) => assessPrevious(map(s(ME), s('s-x', patch)), NOW, ME, { liveIds: live, ...opts });
+
+  it('was closed, not crashed; the same page without that note crashed', () => {
+    const a = at({}, { still });
+    expect(a.crash).toBeNull();
+    expect(a.sessions['s-x']).toMatchObject({ state: 'closed', still: true, lastBeat: NOW - 700 });
+    expect(at().crash?.session.id).toBe('s-x');
+    expect(at({}, { still: new Map([['s-other', NOW]]) }).crash?.session.id).toBe('s-x');
+  });
+
+  it('without Web Locks too, once its heartbeat is old', () => {
+    expect(at({ lastBeat: NOW - STALE_MS - 1 }, { still, liveIds: null }).crash).toBeNull();
+    expect(at({ lastBeat: NOW - 1000 }, { still, liveIds: null }).alive).toEqual(['s-x']);
+  });
+
+  it('is a crash all the same when the tab came back, was short of memory, or had just restored a card', () => {
+    expect(at({}, { still, sameTab: 's-x' }).crash?.session.id).toBe('s-x');
+    expect(at({ lowMemory: true }, { still }).crash?.session.id).toBe('s-x');
+    expect(at({ restoredAt: NOW - 20_000 }, { still }).crash).toMatchObject({ loop: true });
+    expect(at({ state: 'crashed', crashReason: 'TypeError: boom', crashedAt: NOW - 5000 }, { still }).crash?.reason).toBe('TypeError: boom');
+  });
+});
+
 describe('windows that close at the same moment', () => {
   it('one put the map back in which the other was still running: its own goodbye counts, so no crash is reported', () => {
     const m = map(s(ME), s('s-a'), s('s-b', { state: 'closed' }));

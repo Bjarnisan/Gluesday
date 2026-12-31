@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createProject, createShapeLayer } from '../../model/factory';
-import { foldCard, pageProject, switchPage } from '../../model/pages';
+import { foldCard, pageProject, switchPage, type PageId } from '../../model/pages';
 import { SKILL_LADDER } from '../../model/skill';
 import type { Project, Vec2 } from '../../model/types';
-import { hasHoles } from '../../model/burn';
+import { emptyGrid, encodeBurn, hasHoles, mirrorBurn } from '../../model/burn';
 import { without } from '../../three/scene3d/build';
 import { signedArea } from '../../geometry/polygon';
 import { withHoles } from '../drawn';
@@ -110,6 +110,35 @@ describe('what a hole goes through', () => {
     const back = mendHoles(switchPage(project, 'inside-left'), [[W - 200, 300]], 5, []).project;
     expect(pageProject(back, 'front').pokes).toBeUndefined();
     expect(pageProject(back, 'inside-left').pokes).toBeUndefined();
+  });
+
+  it('made before the card was folded, it is on the page behind from the start, as if it had been made after', () => {
+    for (const fold of ['side', 'top'] as const) {
+      const p = createProject(), holes = dig([[200, 300]], 1);
+      const before = foldCard(pokeThrough(p, holes, [], card(p)).project, fold), after = pokeThrough(foldCard(p, fold), holes, [], card(p)).project;
+      expect(before.opening!.parked['inside-left']?.pokes?.list, fold).toEqual(after.opening!.parked['inside-left']!.pokes!.list);
+      expect(before.pokes).toEqual(after.pokes);
+      expect(before.opening!.parked.back?.pokes ?? before.opening!.parked['inside-right']?.pokes).toBeUndefined();
+    }
+  });
+
+  it('goes over to the right place when the card is folded the other way, whatever page is open', () => {
+    const p = createProject(), holes = dig([[200, 300]], 1), of = (q: Project, page: PageId) => pageProject(q, page).pokes?.list.map((h) => [h.n, h.x, h.y, h.b ?? 0, h.m]);
+    const top = pokeThrough(foldCard(p, 'top'), holes, [], card(p)).project, side = pokeThrough(foldCard(p, 'side'), holes, [], card(p)).project;
+    for (const open of ['front', 'inside-left', 'back'] as const) {
+      const other = foldCard(switchPage(side, open), 'top');
+      expect(other.opening).toMatchObject({ fold: 'top', open });
+      for (const page of ['front', 'inside-left'] as const) expect(of(other, page), `${open} ${page}`).toEqual(of(top, page));
+      expect(foldCard(other, 'top')).toBe(other);
+    }
+  });
+
+  it('a hole burnt through goes along too; a card without any is folded as ever', () => {
+    const p = createProject(), g = emptyGrid(0, 0, 12, 40, 40);
+    g.gone[40 * 5 + 3] = 255;
+    const burn = encodeBurn(g), q = foldCard({ ...p, burn }, 'side');
+    expect(q.opening!.parked['inside-left']!.burn).toEqual(mirrorBurn(burn, p.canvas.widthPx, 'x'));
+    expect(foldCard(p, 'side').opening).toEqual({ v: 1, fold: 'side', open: 'front', parked: {} });
   });
 });
 

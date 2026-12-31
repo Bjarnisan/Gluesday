@@ -16,6 +16,7 @@ import { getLogger, stackOf } from '../../diag/log';
 import { currentSessionId, listSessions } from '../../diag/session';
 import { browserName, buildId, buildInfo } from '../../diag/buildInfo';
 import { reportDetails, reportUrl } from '../../diag/report';
+import { roundingLine } from '../../diag/rounding';
 import { downloadText, entriesToRecords, recordsToText, type LogRecord } from '../../diag/logSource';
 import type { FatalResult } from '../../diag/fatal';
 import { ASK_LOG_QUESTION, ASK_LOG_WHY, autosaveLine, errorDetailsText } from './text';
@@ -147,7 +148,7 @@ export function CrashScreen(props: { error: unknown; componentStack: string | nu
     } catch {
       /* none known */
     }
-    const details = reportDetails({ build: buildId(buildInfo()), browser: browserName(navigator.userAgent), error: message, stack: stackOf(props.error) ?? null, records: sessionRecords(), names });
+    const details = reportDetails({ build: buildId(buildInfo()), browser: browserName(navigator.userAgent), rounding: roundingLine(), error: message, stack: stackOf(props.error) ?? null, records: sessionRecords(), names });
     window.open(reportUrl('Something came unglued. What I did just before: ', details), '_blank', 'noopener');
   };
 
