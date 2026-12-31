@@ -2,7 +2,7 @@
  * The strip along the edge of the card stays free: no part of a new mechanism reaches into it, cut as the builder cuts it, at rest, on its
  * way and while it is played, at every level. The pieces: every kind at nine places on a card and in the middle of six cards (240 pieces).
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { shapeSources } from '../../build/shapes';
 import { cutPiece } from '../../cut/index';
 import { createProject } from '../../model/factory';
@@ -17,6 +17,18 @@ import { Player, type PlayerConfig } from '../player';
 import { EDGE_MM, sweptBox } from '../room';
 import { MECH_KINDS } from '../tag';
 import { geoFor, put, read } from './helpers';
+
+// (and so is the outline of what was drawn)
+vi.mock('../../fonts/geom', async (orig) => {
+  const real = await orig<typeof import('../../fonts/geom')>(), { keptAnswers } = await import('../../util/__tests__/keptAnswers');
+  return { ...real, traceMask: keptAnswers(real.traceMask) };
+});
+
+// The mechanisms are cut at five levels of skill; what is drawn on their pieces is the same at each.
+vi.mock('../../fonts/snowflake', async (orig) => {
+  const real = await orig<typeof import('../../fonts/snowflake')>(), { keptAnswers } = await import('../../util/__tests__/keptAnswers');
+  return { ...real, designFlake: keptAnswers(real.designFlake) };
+});
 
 const sized = (w: number, h: number, skill: number): Project => ({ ...createProject({ sizeMm: { w, h } }), layers: [], groups: undefined, pieceDefaults: { skill } }) as Project;
 
