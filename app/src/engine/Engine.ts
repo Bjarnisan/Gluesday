@@ -1286,7 +1286,7 @@ export class Engine {
   /** Where the zoom that glides now will end, or null (the viewport sets this: ui/viewport/viewActions.ts glideLanding). */
   landing: (() => Landing | null) | null = null;
   /** Told the view of a picture while it is drawn (state/shownView.ts): what the page lays over it moves in the same frame. */
-  drawing: ((v: Readonly<ViewState>) => void) | null = null;
+  drawing: ((v: Readonly<ViewState>, of: Project) => void) | null = null;
   /** Do pictures come when they are asked for? */
   canDraw(): boolean {
     return !!this.renderer && !!this.project && !!this.canvas && !this.warming;
@@ -1692,7 +1692,7 @@ export class Engine {
     // (nor without the table that it lies on, or its own sheet: the picture before this one stays until that is there)
     const sheet = this.renderer.sheetFor?.(this.renderOn ? this.project : workingView(this.project), this.project.layers.length ? undefined : extraLayers(this.project), this.view.zoom * (window.devicePixelRatio || 1));
     if (sheet) return void sheet.then(() => this.requestRender());
-    this.drawing?.(this.view);
+    this.drawing?.(this.view, this.project);
     this.swapRoom = this.first ? Infinity : SWAP_TEXELS;
     this.first = false;
     const c = this.canvas;

@@ -15,7 +15,7 @@
 import { heldPicked, heldPressed } from '../../render/heldAbove';
 import { glueLaid, STITCH_MARKS } from '../../model/newMarks';
 import { VersionLine } from '../version/VersionLine';
-import { followPictures, useShownView, viewAsked, viewDrawn, type ShownView } from '../../state/shownView';
+import { followPictures, useShownProject, useShownView, viewAsked, viewDrawn, type ShownView } from '../../state/shownView';
 import { taskLevel } from '../../model/pieceDefaults';
 import { useEngineCanvas } from '../useGpuAgain';
 import { isSnipped, openSnowflake } from '../../snowflake/ops';
@@ -273,8 +273,8 @@ const Corners = memo(function Corners() {
 });
 
 /** The outlines and handles, on the picture that is on the screen (state/shownView.ts). */
-function ShownOverlay(p: Omit<OverlayProps, keyof ShownView>) {
-  return <Overlay {...p} {...useShownView()} />;
+function ShownOverlay(p: Omit<OverlayProps, keyof ShownView | 'project'>) {
+  return <Overlay {...p} project={useShownProject()} {...useShownView()} />;
 }
 
 export function Viewport() {
@@ -357,7 +357,10 @@ export function Viewport() {
     };
   }, []);
 
-  useEffect(() => engine.setProject(project), [project]);
+  useEffect(() => {
+    engine.setProject(project);
+    viewAsked();
+  }, [project]);
   // (render/heldAbove.ts, a trial: what lies above a picked piece is made while the hand rests)
   useEffect(() => heldPicked(selection), [selection]);
   useEffect(() => {
@@ -1438,7 +1441,6 @@ export function Viewport() {
       <EngineCanvas key={canvasNo} into={canvas} />
       <LayersOnCard />
       <ShownOverlay
-        project={project}
         behindView={behindView}
         selection={selection}
         hoverId={tool === 'select' && !active ? hoverId : null}
