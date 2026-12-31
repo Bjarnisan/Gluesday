@@ -114,7 +114,8 @@ export const PHOTO_SKY = /* wgsl */ `
         let u1 = rand2(); let u2 = rand2(); let wi = /*?leaf*/inDir(/*!*/skySample(u1, u2)/*?leaf*/)/*!*/; let ps = skyPdf(/*?leaf*/outDir(/*!*/wi/*?leaf*/)/*!*/);
         var pb = 0.0; var f = evalSurf(s, wo, wi, &pb);
         if (m.extra.w > 0.0 && m.coat.x < 0.01) { f = max(vec3f(0.0), f - gMirror); }   // (a glossy print mirrors no room but the shape of printGleam)
-        if (ps > 0.0 && max(f.x, max(f.y, f.z)) > 0.0) {
+/*?mirror*/        if (gleamFoil) { f = max(vec3f(0.0), f - gMirror); }   // (nor foil any but that of mirrorL)
+/*!*/        if (ps > 0.0 && max(f.x, max(f.y, f.z)) > 0.0) {
           let org = select(down, up, dot(wi, ng) > 0.0);
           // (a lamp hides the wall behind it)
           if (lampHit(/*?leaf*/outPos(/*!*/org/*?leaf*/)/*!*/, /*?leaf*/outDir(/*!*/wi/*?leaf*/)/*!*/, 1e29, 0.0).w == 0.0) { shades[1] = Shade(org, 1e29, wi, thr * f * skyL(/*?leaf*/outDir(/*!*/wi/*?leaf*/)/*!*/) * (ps / (ps * ps + pb * pb))); }

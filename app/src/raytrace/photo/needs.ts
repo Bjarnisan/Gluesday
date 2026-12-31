@@ -16,6 +16,7 @@ export const NEEDS = [
   'marks', // felt tip, crayon, pencil, paint on the paper
   'chips', // glitter: card, poured, in glue
   'foil',
+  'mirror', // foil that mirrors the room (cards with the mark mirroredAs)
   'coat', // glossy papers
   'dots', // printed as dots
   'wool', // cotton wool
@@ -46,6 +47,7 @@ export function needsOf(materials: readonly RtMaterial[]): Set<Need> {
     } else if (m.body || m.gel || (m.opacity ?? 1) < 1) out.add('solid');
     if (m.paper && m.flakeMm) out.add('chips');
     else if (m.paper && (m.metal ?? 0) > 0) out.add('foil');
+    if (m.mirrors) out.add('mirror');
     if (m.coat) out.add('coat');
     if (m.print?.kind === 'screen') out.add('dots');
     if (m.leaf) out.add('leaf');
@@ -86,5 +88,6 @@ export function needsOfCard(p: Project, stands = false): Set<Need> {
       if (l.kind === 'text' && l.written) add(['clear', 'marks']);
     }
   }
+  if (p.mirroredAs && out.has('foil')) out.add('mirror');
   return out;
 }

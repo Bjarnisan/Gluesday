@@ -18,6 +18,7 @@ import { CREASE_WGSL } from './crease';
 import { DARK_FIBRES_WGSL } from './darkFibres';
 import { DROPS_WGSL } from './drops';
 import { FELT_WGSL } from './felt';
+import { MIRROR_WGSL } from './mirror';
 import { MOST_MARKS, NATURE_WGSL } from './nature';
 import { NOISE_SIDE, PRINT_WGSL } from './print';
 import { MATTER_FLOATS } from './table';
@@ -62,18 +63,18 @@ fn foilSlope(m: Mat, p: vec2f, px: f32) -> vec2f {
   let k = foilPatch((q + wander) / ${FOIL_PATCH_MM.toFixed(1)}); let fM = mat2x2f(k.x, k.y, -k.y, k.x);
   let at = fM * q + k.zw * m.incl.w * 4.0;
   let bent = q + 0.55 * vec2f(vnoise(q * 0.5 + 31.0), vnoise(q * 0.5 + 87.0)) + 0.12 * vec2f(vnoise(q * 1.9 + 5.0), vnoise(q * 1.9 + 63.0));
-  var c = 0.62 * pSlope(pTap(at, m.incl.w, 4, max(px, FOIL_ROUND))) * fM;
+  var c = 0.62 * pSlope(pTap(at, m.incl.w, 4, max(px, FOIL_ROUND/*?mirror*/ * select(1.0, MIRROR_ROUND, calmFoil())/*!*/))) * fM;
   // (loops, not calls side by side: the driver copies what is called into every place that calls)
   for (var i = 0; i < 3; i++) {
     let f = creases(select(select(bent / 1.3, MAT_TURN * bent / 3.1, i == 1), bent / vec2f(8.5, 6.0), i == 0), select(select(91.0, 57.0, i == 1), 3.0, i == 0));
-    c += select(select(0.5 * smoothstep(0.35, 0.75, vnoise(q * 0.16 + 13.0)) * f, f * MAT_TURN, i == 1), 1.35 * f, i == 0);
+    c += select(select(0.5 * smoothstep(0.35, 0.75, vnoise(q * 0.16 + 13.0)) * f, f * MAT_TURN, i == 1), 1.35 * f, i == 0)/*?mirror*/ * select(1.0, MIRROR_CALM, i > 0 && calmFoil())/*!*/;
   }
   let e = 0.05; var h = vec3f(0.0); for (var i = 0; i < 3; i++) { h[i] = bows(q + vec2f(select(0.0, e, i == 1), select(0.0, e, i == 2))); }
   return c * m.relief.w + (h.yz - h.x) / e;
 }
 const FOIL_ROUND = 0.6;    // mm: how round the large turns are
 const FOIL_ROUGH = 0.11;   // GGX alpha of rolled aluminium: a soft edge to what it mirrors
-fn bows(q: vec2f) -> f32 { return 0.5 * vnoise(q * 0.21) + 0.13 * vnoise(q * 0.6 + 9.0); }
+fn bows(q: vec2f) -> f32 { return 0.5 * vnoise(q * 0.21) + 0.13 * vnoise(q * 0.6 + 9.0)/*?mirror*/ + select(0.0, MIRROR_BOW * vnoise(MAT_TURN * q * 0.07 + 23.0), gleamFoil)/*!*/; }
 var<private> wr: u32;
 fn walkRand() -> f32 { wr = wr * 747796405u + 2891336453u; let w = ((wr >> ((wr >> 28u) + 4u)) ^ wr) * 277803737u; return f32((w >> 22u) ^ w) * 2.3283064e-10; }
 /** The fibres at a point of the card: slope, tone of the top fibre, height mm. */
@@ -344,7 +345,7 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
   if (abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f((f1.slope + bodyTooth(M) * feltSlope(M, e.p.xy) + ownSlope(m, e.p.xy, px)) * sign(e.ng.z), 0.0)); }
   return e;
 }
-${GLEAM_WGSL}${GLITTER_WGSL}${WOOL_WGSL}${CLEAR_WGSL}${CLEAR_OUT}`;
+${GLEAM_WGSL}${MIRROR_WGSL}${GLITTER_WGSL}${WOOL_WGSL}${CLEAR_WGSL}${CLEAR_OUT}`;
 
 /** In the noise filter: two colours on one sheet are an edge too (light scatters from one into the other, and would be smeared on). */
 export const COLOUR_EDGE = /* wgsl */ `    if (k != i) { w *= exp(-5.0 * max(0.0, length(log(alb(i)) - log(alb(k))) - 0.3)); }
@@ -391,13 +392,21 @@ export const BODY_STEP = /* wgsl */ `
         if (over.on == 1u) { s.m = 0.0; s.k = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; }
         thr *= (1.0 - over.milk) * exp(-over.eat * over.deep * 1.6); up = over.p;
       }
-/*?foil*/      if (paint.x < 0.0 && skinHit == 0u && m.paper > 0.5 && m.metal > 0.5 && m.extra.x == 0.0 && abs(ng.z) > 0.5) {
-        let px = select(P.view.z, 2.0 * length(P.camRight) * h.t, P.tilted > 0.5) / f32(P.size.x);
+/*?foil*//*?mirror*/      // (only what the camera sees in foil, or in foil in foil: the light that foil throws on the paper round it stays as it was)
+      let straight = b == 0u || gleamFoil; gleamFoil = false;
+/*!*/      if (paint.x < 0.0 && skinHit == 0u && m.paper > 0.5 && m.metal > 0.5 && m.extra.x == 0.0 && abs(ng.z) > 0.5) {
+/*?mirror*/        gleamFoil = straight && m.extra.z < 0.0;
+/*!*/        let px = select(P.view.z, 2.0 * length(P.camRight) * h.t, P.tilted > 0.5) / f32(P.size.x);
         var by = foilSlope(m, p.xy, px); if (m.old.z > 0.0) { by += smoothedAt(m, p.xy, px).xy; }
         let bent = normalize(nOut - vec3f(by * sign(ng.z), 0.0));
         if (dot(bent, wo) > 0.02) { s.n = bent; s.nd = bent; if (b == 0u) { sN += vec4f(bent - ns, 0.0); } }
         s.a = FOIL_ROUGH; s.w = sharpness(s.a); s.F0 = 0.04 + 0.92 * (s.F0 - 0.012) / 0.988;   // (under a clear lacquer, which mirrors white)
-        // (where it was bent sharply the metal is cracked: its paper shows)
+/*?mirror*/        if (gleamFoil) {
+          let hue = max(s.F0 - 0.04, vec3f(1e-3)); let top = max(hue.r, max(hue.g, hue.b)); let dyed = smoothstep(0.1, 0.4, 1.0 - min(hue.r, min(hue.g, hue.b)) / top);
+          s.a = mix(select(MIRROR_GLINT, MIRROR_ROUGH, scn.lights[0].p1 == 1.0), MIRROR_GLINT, dyed); s.w = sharpness(s.a); s.R *= 0.3;
+          s.F0 = mix(s.F0, min(vec3f(1.0), 0.04 + hue * (pow(top, MIRROR_DYE) / top)), dyed);
+        }
+/*!*/        // (where it was bent sharply the metal is cracked: its paper shows)
         let z = tornAt(matter[ix], uv, p.xy); if (z.x > 0.0 && walkRand() < tornInk(z, true)) { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = 0.9 * matter[ix].core.rgb; }
       }
 /*!*//*?chips*/      if (paint.x < 0.0 && skinHit == 0u && m.paper > 0.5 && m.extra.x > 0.0 && abs(ng.z) > 0.5) {
@@ -485,7 +494,7 @@ export const BODY_BOUNCE = /* wgsl */ `      gleam = min(vec3f(1.0), gMirror / m
       } else { thr *= lensed; }
 /*?foil*/      // (a room is not one even brightness: a silver mirror by a window showed it as white over most of itself. What it mirrors has darker things
       // in it, frames, wall and furniture, each in its own direction; the creases are as they were)
-      if (s.m > 0.5 && max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b)) < 0.12 * max(col.r, max(col.g, col.b))) {
+      if (/*?mirror*/!gleamFoil && /*!*/s.m > 0.5 && max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b)) < 0.12 * max(col.r, max(col.g, col.b))) {
         let a = wi.xy / (max(wi.z, 0.0) + 0.3); let seen = sin(3.4 * a.x + 1.3) * sin(2.7 * a.y - 0.6) + 0.6 * sin(5.9 * a.x - 4.3 * a.y + 2.0);
         thr *= mix(0.3, 1.0, smoothstep(-0.35, 0.25, seen));
       }/*!*/
