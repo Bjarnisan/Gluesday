@@ -25,7 +25,7 @@ import { ambientColor, effectiveLighting, lightNorm } from '../render/light';
 import { EDGE_AO_REACH_MM, edgeOcclusionSoft } from '../render/edgeOcclusion';
 import { effectiveDefault } from '../state/pieceDefaults';
 import { boxesOverlap, layerFootprints } from '../engine/stacking';
-import { liesOnHotGlue } from './onHot';
+import { liesOnHotGlue, placeKey } from './onHot';
 import { effectivePressing } from './contact';
 import type { PressInput } from './hotPress';
 import { hashSeed } from '../util/random';
@@ -1474,7 +1474,7 @@ export function hotPress(ctx: Pick<PassContext, 'layers' | 'pxPerMm'> & { projec
       const thick = piece.look.paper.thicknessMm ?? piece.paper.thicknessMm;
       (i > at ? input.above : input.below).push({ rings, pressing, mm, thick, raise: other.elevationMm + piece.elevationMm, ...(meet?.foot && i > at ? { meet: meetOf(getPaperType(piece.look.paper.type)) } : {}) });
       if (meet && i < at) meet.pieces.push({ rings, meet: meetOf(getPaperType(piece.look.paper.type)) });
-      key += `${i > at ? 'a' : 'b'}${built.version}.${n}.${pressing.toFixed(2)}.${mm.toFixed(2)}.${Array.from(toLocal, (v) => Math.round(v * 100)).join(',')};`;
+      key += `${i > at ? 'a' : 'b'}${built.version}.${n}.${pressing.toFixed(2)}.${mm.toFixed(2)}.${placeKey(toLocal)};`;
     });
   });
   // (glue laid before it went over edges keeps the look it was saved with)

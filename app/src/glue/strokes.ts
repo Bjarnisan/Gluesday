@@ -1095,7 +1095,8 @@ export function planHotLayerMap(list: readonly HotStroke[], pxPerMm: number, lay
       if (shape) parts!.push({ shape, x: ox + shape.x0, y: oy + shape.y0 }); else pending++;
       jobs.push(job);
     });
-    if (look.owner && look.sim !== 'photo' && !steps) {
+    // (with the pressed glue that has come, what the layer shows was told above: told that it shows no stroke, that glue could be let go)
+    if (look.owner && look.sim !== 'photo' && !steps && !look.pressed) {
       settleLayer(look.owner, jobs);
       calls.set(`${look.owner}|${look.sim}|${pxPerMm}`, { keys: jobs.map((j) => jobKey(j, 'slow')), again });
       if (calls.size > CALLS_KEPT) calls.delete(calls.keys().next().value!);

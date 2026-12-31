@@ -212,19 +212,30 @@ export function laidGlue({ plans, blend, field }: MapWork): LaidGlue {
 /**
  * Asks for it off the page (glue/hotMapClient.ts, the worker the standard view paints in). `came`: what has come for this layer, which
  * may be of a moment ago (its `key`); `steady`: no step of a settling. `until`: more is on its way, build again when it has come.
+ * `keyNow`: the name of what is asked for, as things are; `key`: the one that counts, for planning tells the settling where the pieces
+ * lie now, and until then the name says how far the glue of the place BEFORE has settled: quick glue would be kept as settled.
  */
-export function askHotLayer(slot: string, key: string, layer: GlueLayer, pxPerMm: number, h: GlueHand): { came?: { key: string; laid: LaidGlue; steady: boolean }; until?: Promise<unknown> } {
+export function askHotLayer(slot: string, keyNow: () => string, layer: GlueLayer, pxPerMm: number, h: GlueHand): { key: string; came?: { key: string; laid: LaidGlue; steady: boolean }; until?: Promise<unknown> } {
+  let key = keyNow();
   const got = takeHotField(slot, slot), came = got && { key: got.key, laid: got.laid, steady: got.work.blend === undefined };
-  if (came?.key === key) return { came };
+  if (came?.key === key) return { key, came };
   hotCalls.delete(layer.id);
   // (one being painted is finished and shown, so the glue follows a hand that does not rest; this one is asked for after it)
   let until: Promise<unknown> | undefined;
   const wait = (): void => { until = hotSimReady(); };
   const plan = (end: 'from' | 'to') => planHotLayerMap(h.beads ?? layer.strokes, pxPerMm, layer.seed, h.skill, h.press, { sim: 'live', owner: layer.id, end, wait, warm: warmHotMap });
-  const work = settledHotWork(plan, hotSettle(layer.id));
+  let work = settledHotWork(plan, hotSettle(layer.id));
+  const told = keyNow();
+  if (told !== key) {
+    // (planned again under that name, which is read before how far it has settled, never after)
+    key = told;
+    if (came?.key === key) return { key, came };
+    until = undefined;
+    work = settledHotWork(plan, hotSettle(layer.id));
+  }
   if (work && !until) askHotMap(slot, key, slot, { ...work, field: { glue: layer.glue, pxPerMm } });
   if (hotMapAsked(slot, slot)) until = hotMapsDone();
-  return { came, until };
+  return { key, came, until };
 }
 /** The last field of each layer, to make again with a slow shape that has come before it settles (in a task of its own). */
 const hotCalls = new Map<string, () => void>();
