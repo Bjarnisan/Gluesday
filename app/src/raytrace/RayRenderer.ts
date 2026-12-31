@@ -14,6 +14,7 @@ import { SEAM_ID } from '../craftbox/seamLayer';
 import { seamSpec } from '../craftbox/sewn';
 import { holesOf, threadRuns } from './shape/stitches';
 import { laySlow, type LayProgress } from '../glue/hotSim/cache';
+import { dropPhotoGlue } from '../three/scene3d/glue';
 import { photoGlue, photoStrokes } from '../three/scene3d/photoGlue';
 import { builtWhole } from '../three/scene3d/whole';
 import type { StrokeJob } from '../glue/hotSim/stroke';
@@ -181,6 +182,9 @@ function cardInkOf({ project }: RenderInput): { cardInk?: number } {
 export interface FoldedShot { project: Project; pages: Pages<RenderInput>; shot: CardShot; /** What stands on a pop-up card, and what each of them is cut from. */ risers?: { list: readonly Riser[]; inputs: readonly RenderInput[] } }
 
 const same = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+
+/** Who has taken a photo and is still there: when the last of them goes, so does what only photos have of the glue. */
+const photographers = new Set<object>();
 
 export class RayRenderer extends Renderer implements EngineRenderer {
   private tracer: RayTracer | null = null;
@@ -426,6 +430,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     // what is pressed into them and their heights are worked out there too, and only then the sheets are made. Another job, or leaving,
     // stops the laying at once; a stroke that could not be laid keeps its quick shape.
     if (quality === 'photo' && !old) {
+      photographers.add(this);
       const toLay = photoStrokes([its]), stop = new AbortController();
       const watch = setInterval(() => { if (left()) stop.abort(); }, 200);
       try {
@@ -566,6 +571,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   }
 
   private async takePhoto(input: RenderInput, angle: PhotoAngle, size: ShotSize, on?: PhotoHooks): Promise<PixelImage> {
+    photographers.add(this);
     input = wholeInput(input);
     // (the light of this shot, of the first one with the camera held still, or (null) just as it was set; `light` says it outright, to copy the light of a real photo. dark: something takes light from the
     // card, places/shadow.ts, and then the light falls off less by itself)
@@ -1149,6 +1155,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
 
   override dispose(): void {
     this.gone = true;
+    if (photographers.delete(this) && !photographers.size) dropPhotoGlue();
     globalThis.document?.removeEventListener?.('visibilitychange', this.seen);
     if (this.quiet) clearTimeout(this.quiet);
     this.wake?.();

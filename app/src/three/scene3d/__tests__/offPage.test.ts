@@ -252,6 +252,18 @@ describe('the glue of a photo', { timeout: 120000 }, () => {
     expect(differs(made, new w.SceneBuilder().build(anew(input), LIFE))).toBe('');
   });
 
+  it('goes when no photo is wanted any more, and is worked out again for the next: the same bits', async () => {
+    const w = await started(), input = await inputOf(w, card(w)), { photoGlue } = await import('../photoGlue'), { dropPhotoGlue } = await import('../glue'), LIFE = await photo();
+    await photoGlue([input]);
+    const made = new w.SceneBuilder().build(input, LIFE), asked = work.asked;
+    await photoGlue([input]);
+    expect(work.asked, 'there').toBe(asked);
+    dropPhotoGlue();
+    await photoGlue([input]);
+    expect(work.asked, 'made again').toBe(asked + 1);
+    expect(differs(new w.SceneBuilder().build(input, LIFE), made)).toBe('');
+  });
+
   it.each(['none', 'dead'] as const)('is whole all the same when no worker can be used (%s), and stopped it ends at once', async (how) => {
     const w = await started(), input = await inputOf(w, card(w)), { photoGlue } = await import('../photoGlue'), LIFE = await photo();
     const stop = new AbortController(), waits = photoGlue([input], { signal: stop.signal });
