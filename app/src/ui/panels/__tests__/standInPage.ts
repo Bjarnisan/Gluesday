@@ -134,6 +134,12 @@ export function markup(n: PageNode, depth = 0): string {
   return `${' '.repeat(depth)}${[n.nodeName, ...attrs, ...own, ...style].join('|')}\n${n.children.map((c) => markup(c, depth + 1)).join('')}`;
 }
 
+/** What an element, and everything around it, does at an event (React passes most of them on). */
+export function send(page: CountedPage, n: PageNode, handler: string, more: object = {}): void {
+  const e = { preventDefault() {}, stopPropagation() {}, target: n, currentTarget: n, relatedTarget: null, key: '', ...more };
+  for (let at: PageNode | null = n; at; at = at.parentNode) (page.propsOf(at)[handler] as ((e: unknown) => void) | undefined)?.({ ...e, currentTarget: at });
+}
+
 /** `el` is asked for once the stand-in is there: import the components in it, not above. */
 export async function mountCounted(el: () => Promise<ReactElement>): Promise<CountedPage> {
   const saved = new Map(NAMES.map((k) => [k, g[k]]));

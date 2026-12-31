@@ -15,7 +15,7 @@ import { catchUpPanel } from '../panelPick';
 import { editRuns } from '../../../project/history/coalesce';
 import { useLevel } from '../../level/levelStore';
 import { BESIDE, crowdedCard, TOP } from './crowdedCard';
-import { markup, mountCounted, type CountedPage, type PageNode } from './standInPage';
+import { markup, mountCounted, send as sendTo, type CountedPage, type PageNode } from './standInPage';
 
 const st = () => useStore.getState();
 let page: CountedPage;
@@ -38,12 +38,7 @@ const pick = (...sel: ID[]) => page.act(() => {
 });
 const panel = (): PageNode => page.find((p) => p.className === 'pp')[0];
 const field = (name: string): PageNode => page.find((p, n) => n.nodeName === 'INPUT' && p['aria-label'] === name)[0];
-const event = (n: PageNode, more: object = {}) => ({ preventDefault() {}, stopPropagation() {}, target: n, currentTarget: n, relatedTarget: null, key: '', ...more });
-/** What the element, and everything around it, does at an event (React passes most of them on). */
-const send = (n: PageNode, handler: string, more: object = {}): void => {
-  const e = event(n, more);
-  for (let at: PageNode | null = n; at; at = at.parentNode) (page.propsOf(at)[handler] as ((e: unknown) => void) | undefined)?.({ ...e, currentTarget: at });
-};
+const send = (n: PageNode, handler: string, more: object = {}): void => sendTo(page, n, handler, more);
 
 beforeAll(async () => {
   start = crowdedCard();

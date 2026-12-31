@@ -3,7 +3,7 @@
  * OWNER: panels/viewport agent.
  */
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Button, Field, Panel, TextInput, textOf } from '../kit';
+import { Button, Field, Panel, saysTheSame, TextInput, textOf } from '../kit';
 import { LevelScope } from '../level/LevelScope';
 import type { SectionLevel } from '../level/levels';
 import { useAnew } from '../kit/anew';
@@ -67,7 +67,8 @@ export function numFieldName(label: ReactNode, suffix?: string): string | undefi
 /**
  * Numeric text field. The typed text stays as typed and is committed on Enter or when the field loses focus (typing
  * "120" no longer jumps through 1 and 12 on the way); Escape puts the old value back. The arrow keys
- * step and commit at once (Shift: ten steps). Built from the kit TextInput.
+ * step and commit at once (Shift: ten steps). A field that is left saying what it said when it was entered writes nothing: it shows the
+ * value rounded, and the rounded number is not the value. Built from the kit TextInput.
  */
 interface NumFieldProps {
   label: ReactNode;
@@ -93,6 +94,8 @@ function NumFieldBox(props: NumFieldProps) {
   const fmt = (v: number) => (Number.isFinite(v) ? String(Number(v.toFixed(digits))) : '');
   const [text, setText] = useState(fmt(props.value));
   const focused = useRef(false);
+  /** What it said when it was entered, or after the last step or commit: only something else is a new value. */
+  const said = useRef(text);
   const cancel = useRef(false);
   useEffect(() => {
     if (!focused.current) setText(fmt(props.value));
@@ -100,6 +103,7 @@ function NumFieldBox(props: NumFieldProps) {
   }, [props.value, digits]);
   const clamp = (v: number) => Math.max(props.min ?? -Infinity, Math.min(props.max ?? Infinity, v));
   const commitText = (s: string) => {
+    if (saysTheSame(s, said.current)) return;
     const v = parseFloat(s.replace(',', '.'));
     if (Number.isFinite(v) && clamp(v) !== props.value) props.onChange(clamp(v));
   };
@@ -111,6 +115,7 @@ function NumFieldBox(props: NumFieldProps) {
       onFocus={() => {
         focused.current = true;
         cancel.current = false;
+        said.current = text;
       }}
       onBlur={() => {
         if (!cancel.current) commitText(text);
@@ -124,7 +129,8 @@ function NumFieldBox(props: NumFieldProps) {
           const k = (e.key === 'ArrowUp' ? 1 : -1) * step * (e.shiftKey ? 10 : 1);
           const v = clamp(props.value + k);
           props.onChange(v);
-          setText(fmt(v));
+          said.current = fmt(v);
+          setText(said.current);
         } else if (e.key === 'Enter') {
           commitText(text);
           // (the blur that follows finds the value already committed: no second undo step)

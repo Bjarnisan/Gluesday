@@ -350,6 +350,17 @@ export function parseTypedValue(text: string, min: number, max: number, step?: n
 }
 
 /**
+ * Whether a number field still says what it said when it was entered (typed and typed back counts as the same, and so do 19,1 and 19.10
+ * for 19.1). A field shows its value rounded: one that is only visited must not write the rounded number, which moved a piece by a hair
+ * and left a mark where it was stuck.
+ */
+export function saysTheSame(text: string, entered: string): boolean {
+  const plain = (s: string): string => s.trim().replace(/[−–—]/g, '-').replace(',', '.').replace(/^\+/, '');
+  const a = plain(text), b = plain(entered);
+  return a === b || (/^-?(\d+\.?\d*|\.\d+)$/.test(a) && b !== '' && Number(a) === Number(b));
+}
+
+/**
  * Keyboard stepping for a Slider (CLR-22): arrows ±step, Shift+arrow / PageUp / PageDown ±10 steps, Home / End to the ends,
  * '0' back to `defaultValue` (when given). Returns the new value, or null when the key is not one of ours.
  * The result is snapped to the step grid (from min) and clamped.
@@ -393,6 +404,7 @@ export function keyboardSliderValue(key: string, shift: boolean, value: number, 
 function TypedValue(props: { value: number; shown: string; min: number; max: number; step?: number; label: string; onChange: (v: number) => void }) {
   const [text, setText] = useState<string | null>(null);
   const done = useRef(false);
+  const entered = useRef('');
   if (text === null) {
     return (
       <span className="pk-slider-value">
@@ -403,7 +415,8 @@ function TypedValue(props: { value: number; shown: string; min: number; max: num
           aria-label={`${props.label} value, ${props.shown}. Activate to type a number`}
           onClick={() => {
             done.current = false;
-            setText(String(Math.round(props.value * 100) / 100));
+            entered.current = String(Math.round(props.value * 100) / 100);
+            setText(entered.current);
           }}
         >
           {props.shown}
@@ -414,7 +427,7 @@ function TypedValue(props: { value: number; shown: string; min: number; max: num
   const finish = (commit: boolean) => {
     if (done.current) return;
     done.current = true;
-    if (commit) {
+    if (commit && !saysTheSame(text, entered.current)) {
       const v = parseTypedValue(text, props.min, props.max, props.step);
       if (v !== null && v !== props.value) props.onChange(v);
     }
