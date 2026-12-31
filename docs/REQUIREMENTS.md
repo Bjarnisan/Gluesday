@@ -12700,7 +12700,7 @@ Said on the review page about our 16 cards of the two blind tests.
 
 - "the card and scarps update seperatly from the background". The mat and the card are one picture from the graphics card; it comes a frame after the wheel, later when the chip is behind. Scraps on the desk, outlines and handles, handmade sheets, moving parts and the drawing surfaces take the view of the picture that is on the screen (`state/shownView.ts`), told by the engine as it draws, so both change in the same frame.
 - While no picture can be drawn, or none comes for 1.2 s, they follow the view by themselves.
-- Short still: in a drag the outline follows the hand at once and the piece one picture later.
+- In a drag the outline, the box and the handles lie where the piece is in the picture on the screen, not a picture ahead of it (`shownProject`): with a chip that gives a picture every 150 ms they ran up to 21 px ahead, now they are on it in every picture. A new piece, another cut or a pick is still shown at once. `state/__tests__/shownView.test.ts`, `tests/ui/dragtogether.mjs`. The sign beside the pointer and the handles of moving parts still go with the hand.
 - Test: `state/__tests__/shownView.test.ts`.
 
 **NFR-190 - The cutting mat is worked out once, then copied** - *Met* on the PC - deduced
