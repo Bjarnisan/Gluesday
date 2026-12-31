@@ -231,7 +231,8 @@ export function foldCard(p: Project, fold: FoldKind): Project {
   const burnt = (m: BurnMap, f: FoldKind): BurnMap => { const [axis, size] = over(f), r = mirrorBurn(m, size, axis); return m.met ? { ...r, met: m.met } : r; };
   const was = p.opening?.fold, had = was && inside.pokes ? pokes(pokes(inside.pokes.list, was), fold) : [];
   const list = [...had, ...pokes((front.pokes?.list ?? []).filter((q) => !had.some((o) => o.n === q.n)), fold)];
-  const burn = was && inside.burn ? burnt(burnt(inside.burn, was), fold) : front.burn && burnt(front.burn, fold);
+  // (a mark without its picture has no hole to take along)
+  const burn = was && inside.burn?.data ? burnt(burnt(inside.burn, was), fold) : front.burn?.data ? burnt(front.burn, fold) : undefined;
   if (!list.length && !burn) return next;
   return withPageContent(next, behind, { ...inside, ...(list.length ? { pokes: { v: 1, list } } : {}), ...(burn ? { burn } : {}) });
 }
