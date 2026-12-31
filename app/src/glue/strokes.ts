@@ -971,6 +971,18 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
   return p && planned(p);
 }
 
+/** What a settling map is made with again (before it is shown): off the page when the views paint there. (A function of its own: kept, it holds
+ *  what it is given and none of the grids of the plan it was asked in.) */
+function madeAgain(list: readonly HotStroke[], pxPerMm: number, layerSeed: number, skill: number, given: PressInput | undefined, look: HotLook): () => void | Promise<void> {
+  const to: HotLook = { ...look, end: 'to', wait: undefined, pressed: undefined };
+  return () => {
+    if (!look.warm) return void buildHotLayerMap(list, pxPerMm, layerSeed, skill, given, to);
+    // (both ends of the blend: the picture it starts from may not have been painted off the page yet)
+    const plans = (['from', 'to'] as const).flatMap((end) => planHotLayerMap(list, pxPerMm, layerSeed, skill, given, { ...to, end }) ?? []);
+    return look.warm({ plans });
+  };
+}
+
 export function planHotLayerMap(list: readonly HotStroke[], pxPerMm: number, layerSeed: number, skill = 0.5, press?: PressInput, look?: HotLook): HotPlan | null {
   const at = ground(list, pxPerMm);
   if (!at) return null;
@@ -1002,14 +1014,7 @@ export function planHotLayerMap(list: readonly HotStroke[], pxPerMm: number, lay
   // the glue gun study's shapes (hotSim/) replace the beads where nothing is pressed into them or lies under them
   const sim = !!look && !hotSimOff() && ((!press?.above.length && !press?.below.length) || pressNew);
   const paths = (): [number, number][][] => items.map((_, si) => nozzle(at, skill, layerSeed, si).path);
-  /** What a settling map is made with again (before it is shown): off the page when the views paint there. */
-  const again = (): void | Promise<void> => {
-    const to: HotLook = { ...look!, end: 'to', wait: undefined };
-    if (!look!.warm) return void buildHotLayerMap(list, pxPerMm, layerSeed, skill, given, to);
-    // (both ends of the blend: the picture it starts from may not have been painted off the page yet)
-    const plans = (['from', 'to'] as const).flatMap((end) => planHotLayerMap(list, pxPerMm, layerSeed, skill, given, { ...to, end }) ?? []);
-    return look!.warm({ plans });
-  };
+  const again = look && madeAgain(list, pxPerMm, layerSeed, skill, given, look);
   // (a piece pressed into it or lying under it: today's glue, so nothing of the layer settles; a job running for it stops)
   if (!sim && look?.owner && look.sim !== 'photo') {
     if (pressable) {
@@ -1032,7 +1037,7 @@ export function planHotLayerMap(list: readonly HotStroke[], pxPerMm: number, lay
         return { parts: placed, pieces: above, ox: gx, oy: gy, wMm, hMm, skill, seed: layerSeed, join: JOIN_FRONTS, ...(foot ? { paper: foot } : {}) };
       };
       settleLayer(look.owner, laidJobs.map((j) => j.job), { key, make });
-      calls.set(`${look.owner}|${look.sim}|${pxPerMm}`, { keys: [key], again });
+      calls.set(`${look.owner}|${look.sim}|${pxPerMm}`, { keys: [key], again: again! });
       if (calls.size > CALLS_KEPT) calls.delete(calls.keys().next().value!);
       const g = pressedLive(key, look.end, look.owner);
       if (g) return planHotLayerMap(list, pxPerMm, layerSeed, skill, press, { ...look, pressed: g });
@@ -1071,7 +1076,7 @@ export function planHotLayerMap(list: readonly HotStroke[], pxPerMm: number, lay
       const seen = look!.owner && `${look!.owner}|${look!.sim}`, which = `${own}|${minX}|${minY}`;
       if (look!.owner) {
         settleLayer(look!.owner, ask.jobs, { key, make: () => film(fine()) });
-        calls.set(`${look!.owner}|${look!.sim}|${pxPerMm}`, { keys: [key], again });
+        calls.set(`${look!.owner}|${look!.sim}|${pxPerMm}`, { keys: [key], again: again! });
         if (calls.size > CALLS_KEPT) calls.delete(calls.keys().next().value!);
         g = pressedLive(key, look!.end, look!.owner);
         if (g && !g.over) g = undefined;
@@ -1106,7 +1111,7 @@ export function planHotLayerMap(list: readonly HotStroke[], pxPerMm: number, lay
     // (with the pressed glue that has come, what the layer shows was told above: told that it shows no stroke, that glue could be let go)
     if (look.owner && look.sim !== 'photo' && !steps && !look.pressed) {
       settleLayer(look.owner, jobs);
-      calls.set(`${look.owner}|${look.sim}|${pxPerMm}`, { keys: jobs.map((j) => jobKey(j, 'slow')), again });
+      calls.set(`${look.owner}|${look.sim}|${pxPerMm}`, { keys: jobs.map((j) => jobKey(j, 'slow')), again: again! });
       if (calls.size > CALLS_KEPT) calls.delete(calls.keys().next().value!);
     }
     // (the same shapes on the same glue: the same map, made before)

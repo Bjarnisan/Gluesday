@@ -29,6 +29,7 @@ import { boxesOverlap, layerFootprints } from '../engine/stacking';
 import { liesOnHotGlue, placeKey } from './onHot';
 import { effectivePressing } from './contact';
 import type { PressInput } from './hotPress';
+import { lean, type Lean } from './hotSim/lean';
 import { hashSeed } from '../util/random';
 import { GLUE_HEIGHT_MM } from './glueMap';
 import { buildOverlayMap } from './overlay';
@@ -821,10 +822,10 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
 
   /** A hot layer's map; `gen` is set while shapes of it are still being worked out (hotSim/cache.ts). */
   type HotEntry = StrokeEntry & { gen?: number; own: string; press: string; soak: number | null; foot: boolean; shade: boolean;
-    /** Where everything stood when it was made, and what it was made from. */
-    stood?: Stood; plan?: HotPlan;
+    /** Where everything stood when it was made, and what it was made from (looked at only when a hand lifts a piece off it: put away until then). */
+    stood?: Stood; plan?: Lean<HotPlan>;
     /** A step of the blend to the map without a lifted piece: from what, to which, how far. */
-    from?: HotPlan; to?: string; step?: number;
+    from?: Lean<HotPlan>; to?: string; step?: number;
     /** Was its soft rise over the pieces on it drawn? And where on the map it is. */
     rises?: boolean; rise?: Rise | null };
   /** What presses without the lifted pieces (worked out once a drag). */
@@ -1232,8 +1233,8 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
                   const to = planFor('to');
                   if (!to) return null;
                   // (not the simple glue in place of the study's while the piece is in the hand)
-                  if (kept!.plan?.paint.sim && !to.paint.sim) { waiting = hotSlowReady(); return null; }
-                  return from && step < LIFT_STEPS ? { plans: [from, to], blend: step / LIFT_STEPS } : { plans: [to] };
+                  if (kept!.plan?.value.paint.sim && !to.paint.sim) { waiting = hotSlowReady(); return null; }
+                  return from && step < LIFT_STEPS ? { plans: [from.value, to], blend: step / LIFT_STEPS } : { plans: [to] };
                 };
                 if (same && worker && !hotMapFailed(key)) {
                   // (steps of one settling are one change: the step being painted is shown, then the one wanted now)
@@ -1266,7 +1267,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
                   e = sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: 0, dome: sm.dome ? uploadRGBA(sm.dome, sm.w, sm.h) : null, rise: sm.dome ? (sm.rise !== undefined ? sm.rise : riseBox(sm.dome, sm.w, sm.h)) : null, steps: sm.steps ? uploadSteps(sm.steps, sm.w, sm.h) : null, gen: sm.pending ? hotSimGeneration() : undefined,
                     own, press: press.key, soak: press.input.above.length && !press.input.meet?.foot ? null : soakUnder(press.input.meet, beads, ctx.pxPerMm), foot: !!press.input.meet?.foot, shade: !!press.input.meet?.shade,
                     // (a lifted piece stays noted where it was, so the draws to come still see it as lifted)
-                    stood: gone ? standing(ctx, rl, kept!.stood, gone) : standing(ctx, rl), plan, ...(gone ? { from, to: target, step } : {}) } : null;
+                    stood: gone ? standing(ctx, rl, kept!.stood, gone) : standing(ctx, rl), plan: plan && lean(plan), ...(gone ? { from, to: target, step } : {}) } : null;
                   strokes.set(made, e);
                   other = true;
                   // (the next step of the blend, or the one wanted by now: draw again)
