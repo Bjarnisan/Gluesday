@@ -16,7 +16,7 @@ import type { BuiltPiece } from './types';
 import type { Vec2 } from '../model/types';
 
 /** A burnt edge is brown in the middle of the sheet too: no white core shows. */
-const CHAR_CORE = '#2a1a10';
+export const CHAR_CORE = '#2a1a10';
 /** The pale strip of a torn edge (G below 0, build/rasterize.ts) is gone where the paper is this brown, or this near (mm) to a hole. */
 const STRIP_BURNS = 0.3, STRIP_NEAR_MM = 1.5;
 

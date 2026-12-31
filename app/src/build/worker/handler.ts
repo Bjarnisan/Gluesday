@@ -10,10 +10,11 @@ import { drawFillBase, pieceRect, rasterizeFields, rasterizeFinish, rasterizePie
 import { getPaperType } from '../../model/papers';
 import { DeferredMask, resampleMask, type MaskBytes } from '../maskResample';
 import { buildSprite } from '../../craftbox/sprites';
-import { packRings, pieceToWire, pieceTransfer, translateRings, unpackRings, wireToPiece, type FromWorker, type LastAsk, type ToWorker, type WireLast, type WireSource } from './protocol';
+import { packRings, pieceToWire, pieceTransfer, translateRings, unpackRings, wireToPiece, type BurntWire, type FromWorker, type LastAsk, type ToWorker, type WireLast, type WireSource } from './protocol';
 import { wornParts } from '../cornerPiece';
 import { packMap, shadowSize } from '../../render/shadowMap';
 import { keptPieces } from '../keptPiece';
+import { burnPieces } from '../burnPiece';
 
 /** Cuts kept between the 'cut' and 'raster' phases (oldest dropped beyond this). */
 const MAX_HELD = 256;
@@ -113,6 +114,17 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
         post({ type: 'kept', id: m.id, pieces, ms: now() - t0 }, pieces.flatMap(pieceTransfer));
         return;
       }
+      case 'burnt': {
+        const t0 = now();
+        const from = m.pieces.map((k) => wireToPiece(k.wire, { look: k.look } as PieceSource, getPaperType(k.paper)));
+        const pieces = burnPieces(from, m.opts).map((p): BurntWire => {
+          const of = from.findIndex((q) => q.key === p.key);
+          if (from[of] === p) return { of, burnt: null };
+          return { of, burnt: { wire: pieceToWire(p), ...(p.byFire ? { byFire: p.byFire } : {}), charred: p.paper !== from[of].paper } };
+        });
+        post({ type: 'burnt', id: m.id, pieces, ms: now() - t0 }, pieces.flatMap((p) => (p.burnt ? [...pieceTransfer(p.burnt.wire), ...(p.burnt.byFire ? [p.burnt.byFire.buffer as ArrayBuffer] : [])] : [])));
+        return;
+      }
       case 'craft': {
         const t0 = now();
         const sprite = buildSprite(m.spec, m.pxPerMm, m.fine);
@@ -183,7 +195,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
   return (m: ToWorker) => {
     chain = chain.then(() =>
       handle(m).catch((e) => {
-        const id = m.type === 'kept' || m.type === 'build' || m.type === 'cut' || m.type === 'raster' || m.type === 'pre' || m.type === 'fill' || m.type === 'craft' ? m.id : -1;
+        const id = m.type === 'kept' || m.type === 'burnt' || m.type === 'build' || m.type === 'cut' || m.type === 'raster' || m.type === 'pre' || m.type === 'fill' || m.type === 'craft' ? m.id : -1;
         post({ type: 'error', id, message: e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e) });
       }),
     );
