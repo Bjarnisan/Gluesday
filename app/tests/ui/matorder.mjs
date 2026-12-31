@@ -253,6 +253,12 @@ try {
   await page.locator('.cm-items .cm-item-pick').nth(1).click();
   await sleep(200);
   check('a plain click selects the piece to change', (await selected()) && (await order()) === '02');
+  check(`the list says where it will be again ("${await page.locator('.cm-items-head').innerText()}"), the others keep their numbers (${await listed()})`, /the selection is piece 2/.test(await page.locator('.cm-items-head').innerText()) && (await listed()) === '31');
+  await page.keyboard.press('n');
+  await sleep(200);
+  check(`changed and kept, it is where it was (${await order()})`, (await order()) === '012' && (await listed()) === '321');
+  await page.keyboard.press('Control+z');
+  await sleep(200);
   await page.keyboard.press('Control+z');
   await sleep(200);
   await page.locator('.cm-items .cm-item-pick').nth(2).focus();

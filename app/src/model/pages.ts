@@ -46,7 +46,7 @@ const WHOSE = {
   sewnBack: 'card', format: 'card', version: 'card', id: 'card', name: 'card', createdAt: 'card', updatedAt: 'card', styleId: 'card', canvas: 'card',
   lighting: 'card', finish: 'card', candle: 'card', opening: 'card', sheets: 'card', popup: 'card', show: 'card', puppet: 'card', advent: 'card',
   pieceDefaults: 'card', crease: 'card', dryFitMoves: 'card', editMode: 'card', desk: 'card', quick: 'card', burnedAs: 'card', edgeSeen: 'card',
-  foldedAs: 'card', easedAs: 'card', printedAs: 'card', softFold: 'card', finishedAs: 'card', dustedAs: 'card', curledAs: 'card', rimmedAs: 'card', mirroredAs: 'card', fibredAs: 'card', tracedAs: 'card', foiledAs: 'card', assets: 'card', referenceAssetIds: 'card',
+  foldedAs: 'card', easedAs: 'card', printedAs: 'card', softFold: 'card', finishedAs: 'card', dustedAs: 'card', curledAs: 'card', rimmedAs: 'card', mirroredAs: 'card', fibredAs: 'card', tracedAs: 'card', foiledAs: 'card', leggedAs: 'card', assets: 'card', referenceAssetIds: 'card',
 } as const satisfies Record<keyof Project, 'page' | 'mark' | 'card' | 'named'>;
 type Whose<W> = { [K in keyof typeof WHOSE]: (typeof WHOSE)[K] extends W ? K : never }[keyof typeof WHOSE];
 export type PagePart = Whose<'page' | 'mark'>;
@@ -223,7 +223,7 @@ export function allLayers(p: Pick<Project, 'layers' | 'opening'>): Layer[] {
  */
 export function foldCard(p: Project, fold: FoldKind): Project {
   if (p.opening?.fold === fold) return p;
-  const next: Project = p.opening ? { ...p, opening: { ...p.opening, fold } } : { ...p, opening: { v: OPENING_VERSION, fold, open: 'front', parked: {} } };
+  const next: Project = p.opening ? { ...p, opening: { ...p.opening, fold } } : { ...p, opening: { v: OPENING_VERSION, fold, open: 'front', parked: {} }, ...(p.dustedAs === 1 ? { dustedAs: 2 } : {}) }; // (new pages: each with dust of its own, the front as it was)
   // (only the front's leaf: the back and the page behind it are turned over the same way in both folds)
   const front = pageContent(p, 'front'), behind = OTHER_FACE.front, inside = pageContent(next, behind);
   const over = (f: FoldKind): ['x' | 'y', number] => { const axis = otherFaceAxis(f, 'front'); return [axis, axis === 'x' ? p.canvas.widthPx : p.canvas.heightPx]; };

@@ -54,6 +54,8 @@ export interface AdapterOptions {
   seed: number;
   /** A trace of dust on a photographed card (matter/dust.ts); absent or 0: none. */
   dust?: number;
+  /** The number it goes by; absent: `seed`. */
+  dustSeed?: number;
   /** Photo: foil mirrors the room (matter/mirror.ts); absent: as on cards made before that. */
   mirrors?: boolean;
   /** How much the card was handled (shape/outline.ts wearOf). */
@@ -573,7 +575,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
   }
 
   // (a trace of dust, where it would come to lie: matter/dust.ts)
-  if (photo && o.dust) for (const d of dustOn(sc, o.dust, o.seed)) out.push({ ...d.mesh, material: materials.push(d.material) - 1, layerId: 'card' });
+  if (photo && o.dust) for (const d of dustOn(sc, o.dust, o.dustSeed ?? o.seed)) out.push({ ...d.mesh, material: materials.push(d.material) - 1, layerId: 'card' });
 
   const rigLights: RtRigLight[] = sc.lights
     .filter((l) => luminance(v3(l.color)) > 1e-5)

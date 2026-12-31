@@ -40,6 +40,7 @@ import {
   type GroupIndex,
   type GroupSet,
 } from './groups';
+import { pairsOn, type MadePair } from '../glitter/spots/record';
 import { relinearise } from './groupsHeal';
 import { ownMechanisms } from '../mech/tag';
 import type { ID, Layer, Project, Vec2 } from './types';
@@ -683,6 +684,8 @@ function layerExists(p: Project, id: ID): boolean {
 export interface Clipboard {
   layers: Layer[];
   groups: GroupSet | null;
+  /** The glitter made on the bright spots of copied photos: it comes along, picked or not (glitter/spots/make.ts bringSpots). */
+  spots?: Map<ID, MadePair>;
 }
 
 /**
@@ -696,19 +699,20 @@ export function clipboardFor(p: Project, ids: readonly ID[]): Clipboard {
   for (const l of p.layers) if (want.has(l.id)) picked.add(l.id);
   for (const id of want) if (gi.group(id)) for (const x of piecesOf(p, id)) picked.add(x);
   const layers = p.layers.filter((l) => picked.has(l.id)).map((l) => structuredClone(l) as Layer);
-  if (gi.empty || !p.groups) return { layers, groups: null };
+  const pairs = pairsOn(layers, p), spots = pairs.size ? { spots: structuredClone(pairs) } : {};
+  if (gi.empty || !p.groups) return { layers, groups: null, ...spots };
   const whole = new Set<ID>();
   for (const g of p.groups.list) {
     const m = deepMembers(p, g.id);
     if (m.length && m.every((x) => picked.has(x))) whole.add(g.id);
   }
-  if (!whole.size) return { layers, groups: null };
+  if (!whole.size) return { layers, groups: null, ...spots };
   const parent: Record<ID, ID> = {};
   for (const k of Object.keys(p.groups.parent)) {
     const v = p.groups.parent[k];
     if (whole.has(v) && (picked.has(k) || whole.has(k))) parent[k] = v;
   }
-  return { layers, groups: { v: 1, list: p.groups.list.filter((g) => whole.has(g.id)).map((g) => ({ ...g })), parent } };
+  return { layers, groups: { v: 1, list: p.groups.list.filter((g) => whole.has(g.id)).map((g) => ({ ...g })), parent }, ...spots };
 }
 
 export interface PastePlan {

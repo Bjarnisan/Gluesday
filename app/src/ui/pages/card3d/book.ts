@@ -20,6 +20,7 @@ import { FINE_MM } from '../../../three/scene3d/pinched';
 import { isGlueMesh, type GlueMesh } from '../../../three/scene3d/glueMesh';
 import type { PageDent } from './dents';
 import type { LeafBend } from './leafBend';
+import { onItsLegs } from './legs';
 import { leafMesh, type LeafMesh, type Steps } from './leafMesh';
 
 export interface Pose {
@@ -55,6 +56,8 @@ export interface Book {
   rims?: Record<PageId, Rim>;
   /** A card with a shape that has feet to stand on (a flat foot, or a star's tips): standing in 3D paper it settles on them. */
   rests?: boolean;
+  /** Its legs give so that all of its feet are on the table (Project.leggedAs, legs.ts): how unequal they are, mm. Only a card that opens upwards. */
+  legs?: number;
   /** A page that fire went through: its outline without what burnt away, page mm, y up (three/scene3d/build.ts burntRings). The
    *  burn tool writes a burn onto both faces of the board, so both pages of a panel have the hole. */
   burnt?: Partial<Record<PageId, Ring[]>>;
@@ -254,6 +257,8 @@ function swing(b: Book, pose: Pose): Map3 {
 
 /** How much of their bend the leaves have (leafBend.ts): only as far as the card stands, and nothing near shut, where they would meet. */
 const bentBy = (pose: Pose): number => pose.stand * ease(pose.theta / 0.7);
+/** Their bend at that pose; a tent's legs give besides (legs.ts). */
+const bendOf = (b: Book, pose: Pose, amp: number): LeafBend | undefined => (!(amp > 0) || (b.crumple && !b.crumple.gentle) ? undefined : b.legs !== undefined ? onItsLegs(b, b.legs, pose.theta, b.bend) : b.bend);
 
 /** Page coordinates (x, y, height above that page's face) -> the posed book frame. */
 function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {
@@ -275,7 +280,7 @@ function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {
   const turned = SHEET[fold].turned.includes(page);
   // (a crumpled panel turned over lies on what was its highest ridge)
   const rest = b.crumple && (page === 'front' || page === 'inside-left') ? b.crumple.top * open * (page === 'front' ? -1 : 1) : 0;
-  const amp = bentBy(pose), bend = amp > 0 && (!b.crumple || b.crumple.gentle) ? b.bend : undefined, lean: [number, number] = [0, 0];
+  const amp = bentBy(pose), bend = bendOf(b, pose, amp), lean: [number, number] = [0, 0];
   // (the outside of a standing card's fold: the front is the leaf that turns)
   const crushed = page === 'front' && pose.stand > 0 ? b.crush : undefined;
   return (ox, oy, over, onx, ony, nz, p, n) => {
@@ -905,7 +910,7 @@ export function freeEdge(b: Book, pose: Pose, inset = 0): V3[] {
   const { Hc } = bookSize(b);
   const move = swing(b, pose), after = carry(b, pose);
   const n: V3 = [0, 0, 0], outer = b.rims && outerEdge(b), { Wc } = bookSize(b);
-  const amp = bentBy(pose), bend = amp > 0 && (!b.crumple || b.crumple.gentle) ? b.bend : undefined;
+  const amp = bentBy(pose), bend = bendOf(b, pose, amp);
   return Array.from({ length: EDGE_POINTS }, (_, i) => {
     const p: V3 = [0, 0, 0], [x, y] = outer ? outer[i] : [0, -Hc + (Hc * i) / (EDGE_POINTS - 1)];
     // (bent as the card is: its front looks to -z of this frame)
@@ -927,11 +932,13 @@ const leant = ([r, f, u]: Move, p: V3): void => {
  * both pages touch. Told by the outline of every page, so that a hand on the edge (edgeIn) and the card itself agree.
  */
 function settleOf(b: Book, pose: Pose): Move | null {
-  if (!b.rests || !b.rims || pose.stand <= 0) return null;
+  if (!b.rests || pose.stand <= 0) return null;
   const posed = placedPages(b, pose), feet: V3[] = [], n: V3 = [0, 0, 0];
   for (const page of LEAF_ORDER) {
-    const place = posed(page);
-    for (const [x, y] of b.rims[page].rings[0]) for (const over of [0, -b.t]) {
+    const place = posed(page), { edgeX, outerX } = panelSpan(b, page), local = onPage(b, page), { Hc } = bookSize(b);
+    // (one without an outline of its own: the corners of its panels, and between them along the free edge, which can be bowed)
+    const outline = b.rims?.[page].rings[0] ?? [0, 0.25, 0.5, 0.75, 1].flatMap((v) => [edgeX(-v * Hc), outerX].map((x) => local(x, -v * Hc)));
+    for (const [x, y] of outline) for (const over of [0, -b.t]) {
       const p: V3 = [0, 0, 0];
       place(x, y, over, 0, 0, 1, p, n);
       feet.push(p);
@@ -957,7 +964,7 @@ export function edgeIn(b: Book, pose: Pose, turn?: Turn, inset = 0): V3[] {
   // the spine and the resting side
   const rest: [number, number][] = b.rims ? b.rims['inside-right'].rings[0].map(([x, y]) => [Wc + fromFold(b, 'inside-right', x, y), alongFold(b, 'inside-right', x, y)]) : [Wc, 2 * Wc].flatMap((x) => [-Hc, 0].map((y): [number, number] => [x, y]));
   // (both sides bend here too: a spot of a leaf can be what the card rests on)
-  const amp = bentBy(pose), bend = amp > 0 && (!b.crumple || b.crumple.gentle) ? b.bend : undefined;
+  const amp = bentBy(pose), bend = bendOf(b, pose, amp);
   for (const [x, y] of rest) {
     const p: V3 = [x, y, bend ? -amp * bend('inside-right', x - Wc, y) : 0];
     after(p, n);

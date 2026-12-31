@@ -7,7 +7,7 @@ import { DEFAULT_STICKER } from '../../model/sticker';
 import type { Project, ShapeLayer, TapeLayer } from '../../model/types';
 import { layoutOf } from '../../render/capture/caps';
 import { cutSizeMm, defaultOptions, describePlan, planExport } from '../choices';
-import { filmsOut } from '../film';
+import { filmsOut, onWhitePaper } from '../film';
 import { cutRings, fillOut, filmOnWhite, nearestSeed, roomIn, runOn, type Pixels } from '../outline';
 import { makePdfDoc } from '../pdf';
 
@@ -111,6 +111,32 @@ describe('clear tape that sticks out over the edge', () => {
     const [r, g, b] = at(runOn(p, 0, 3, K), ...px(128, 177.8 / 2));
     expect(r - Math.min(g, b)).toBeLessThan(25);
     expect(g).toBeGreaterThan(220);
+  });
+
+  it.each([['washi', 135], ['masking', 191]] as const)('%s beside the card is printed as on white paper, whatever the colour of the card', (tape, alpha) => {
+    const { card, picture, scale, at: px } = taped({ tape }), films = filmsOut(card, scale), pale = onWhitePaper(card, films)!;
+    // (what the render gives: the tape as it looks on this card's colour, and on a white card)
+    const shot = (rgb: number[], a: number = alpha): Pixels => { const p = picture(); for (let i = 3; i < p.data.length; i += 4) if (p.data[i] === 38) p.data.set([...rgb, a], i - 3); return p; };
+    const p = shot([210, 170, 150]), white = shot([240, 234, 210]);
+    expect(filmOnWhite(p, films, white)).toBe(true);
+    expect(at(p, ...px(140, 177.8 / 2))).toEqual([240, 234, 210, 255]);
+    // on the card nothing changes
+    expect(at(p, ...px(60, 60))).toEqual([180, 30, 40, 255]);
+    // at its rim there is less of it, on white
+    const rim = shot([210, 170, 150], Math.round(alpha * 0.6));
+    filmOnWhite(rim, films, white);
+    expect(at(rim, ...px(140, 177.8 / 2))[2]).toBeCloseTo(255 - 45 * 0.6, -1);
+    // a torn end goes some mm further than the strip is long: it belongs to it
+    expect(pointInRing(...px(127 + 22, 177.8 / 2), films[0].ring)).toBe(true);
+    expect(pointInRing(...px(127 + 10, 177.8 / 2 + 13), films[0].ring)).toBe(false);
+    // the white card is this very card but for its paper
+    expect({ ...pale, background: null, finish: null }).toEqual({ ...card, background: null, finish: null });
+    expect(pale.background).toMatchObject({ color: '#ffffff', imageAssetId: null, overEdge: card.background.overEdge });
+  });
+
+  it('clear tape needs no second picture', () => {
+    const { card, scale } = taped();
+    expect(onWhitePaper(card, filmsOut(card, scale))).toBeNull();
   });
 
   it('only a see-through strip that sticks out: any other card is printed as it was', () => {

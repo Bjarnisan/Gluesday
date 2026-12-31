@@ -22,13 +22,17 @@ export function trace(ctx: OffscreenCanvasRenderingContext2D, rings: readonly Ri
 
 /**
  * `img`: the card, see-through where it is not. The page is `padMm` larger on every side. `runMm`: so far the colours run on (0 = white
- * beside the card); `line`: with the line to cut along. `films`: what one sees through and that sticks out: cut out with the card.
+ * beside the card); `line`: with the line to cut along. `films`: what one sees through and that sticks out: cut out with the card;
+ * `white`: the picture of the card on white paper, for their colour.
  */
-export function onPaper(img: ImageBitmap, o: { pxPerMm: number; padMm: number; runMm: number; line: boolean; films?: readonly Film[] }): OnPaper {
+export function onPaper(img: ImageBitmap, o: { pxPerMm: number; padMm: number; runMm: number; line: boolean; films?: readonly Film[]; white?: ImageBitmap | null }): OnPaper {
   const { pxPerMm: k } = o, pad = Math.round(o.padMm * k), { width, height } = img;
-  const own = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!;
-  own.drawImage(img, 0, 0);
-  const pixels = own.getImageData(0, 0, width, height), film = !!o.films?.length && filmOnWhite(pixels, o.films);
+  const read = (of: ImageBitmap) => {
+    const g = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(of, 0, 0);
+    return { g, pixels: g.getImageData(0, 0, width, height) };
+  };
+  const { g: own, pixels } = read(img), film = !!o.films?.length && filmOnWhite(pixels, o.films, o.white && read(o.white).pixels);
   if (film) own.putImageData(new ImageData(pixels.data as Uint8ClampedArray<ArrayBuffer>, width, height), 0, 0);
   const rings = cutRings(pixels, k).map((r) => r.map(([x, y]): [number, number] => [x + pad, y + pad]));
   const canvas = new OffscreenCanvas(width + 2 * pad, height + 2 * pad), ctx = canvas.getContext('2d')!;

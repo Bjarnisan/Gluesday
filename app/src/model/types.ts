@@ -1292,8 +1292,11 @@ export interface Project {
   softFold?: 1;
   /** A card made since its photos are finished as a camera does it: white up to white, a little more contrast, sharper edges (raytrace/photo/finish.ts). Absent = its photos are as they were. */
   finishedAs?: 1;
-  /** A card made since its photos show a trace of dust, as much as its handling marks say (raytrace/matter/dust.ts, RND-223). Absent = none. */
-  dustedAs?: 1;
+  /**
+   * A card made since its photos show a trace of dust, as much as its handling marks say (raytrace/matter/dust.ts, RND-223). Absent = none.
+   * 2: every page of a folded card has its own; 1 = all pages have that of the front, as it was at first.
+   */
+  dustedAs?: 1 | 2;
   /** A card made since the leaves of a standing card bend a little, in photos and 3D paper (ui/pages/card3d/leafBend.ts). Absent = they stand straight. */
   curledAs?: 1;
   /** A card made since, in photos, the rims of its cut pieces and the outer fold of the card are uneven as paper is (raytrace/shape/rims.ts, RND-227). Absent = as before. */
@@ -1306,6 +1309,11 @@ export interface Project {
   tracedAs?: 1;
   /** A card made since the creases of its foil run out over the cut edge, and no thickness and no white core shows there (sheet/foilEdge.ts, RND-231). Absent = as before. */
   foiledAs?: 1;
+  /**
+   * A card made since it stands on both its legs: a tent whose fold is askew gives a little, so that all four corners are on the table, and an
+   * unevenly cut foot that would touch on too narrow a line is pressed down (ui/pages/card3d/legs.ts, raytrace/shape/standing.ts). Absent = as it stood.
+   */
+  leggedAs?: 1;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */

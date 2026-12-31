@@ -316,16 +316,29 @@ export function newHandle(project: Project, layer: CraftLayer): PipeHandle {
   return { heightMm: Math.round(Math.min(90, Math.max(HANDLE_MM.min, 0.72 * span))), lean: 45 * side, ends: 'twisted' };
 }
 
-const above = new WeakMap<CraftLayer, Vec2[]>();
+/**
+ * Something worked out from how a handle is bent, kept with its layer for as long as all of that is the same. The layer alone does not say
+ * it: the card's outline, its size, its resolution and its skill go into `handleLook` too, and they change without the layer.
+ */
+function keptOfHandle<T>(): (project: Project, layer: CraftLayer, pxPerMm: number, make: (look: HandleLook) => T) => T {
+  const kept = new WeakMap<CraftLayer, { key: string; made: T }>();
+  return (project, layer, pxPerMm, make) => {
+    const look = handleLook(project, layer), key = JSON.stringify([look, pxPerMm]), had = kept.get(layer);
+    if (had?.key === key) return had.made;
+    const made = make(look);
+    kept.set(layer, { key, made });
+    return made;
+  };
+}
+
+const above = keptOfHandle<Vec2[]>();
 /** The line a drawn thing covers, layer-local canvas px: as it was drawn, or for a handle its arch as it is seen from above. */
 function lineOf(project: Project, layer: CraftLayer, pxPerMm: number): Vec2[] {
   if (!layer.handle) return layer.path!;
-  let line = above.get(layer);
-  if (!line) {
-    const at = handleForm(handleLook(project, layer)).strands[0].at;
-    above.set(layer, (line = at.filter((_, i) => i % 5 === 0 || i === at.length - 1).map((p): Vec2 => [p[0] * pxPerMm, p[1] * pxPerMm])));
-  }
-  return line;
+  return above(project, layer, pxPerMm, (look) => {
+    const at = handleForm(look).strands[0].at;
+    return at.filter((_, i) => i % 5 === 0 || i === at.length - 1).map((p): Vec2 => [p[0] * pxPerMm, p[1] * pxPerMm]);
+  });
 }
 
 /** How far from `p` the outline is, going `v` (a unit). */
@@ -395,15 +408,13 @@ export function craftRings(project: Project, layer: CraftLayer, pxPerMm: number)
   return [circle(0, 0, S * 0.45)];
 }
 
-const round = new WeakMap<CraftLayer, Vec2[][]>();
+const round = keptOfHandle<Vec2[][]>();
 /**
  * One line round everything one sees of a handle: the arch and its twisted ends, wherever they lie over each other. (Two lines beside its
  * wire, as `craftRings` has them, cross each other in every tight bend, and leave out the ends.)
  */
-function roundHandle(project: Project, layer: CraftLayer, pxPerMm: number): Vec2[][] {
-  const had = round.get(layer);
-  if (had) return had;
-  const look = handleLook(project, layer), r = 0.6 * look.sizeMm + 0.4, cell = Math.min(1, look.sizeMm / 8);
+const roundHandle = (project: Project, layer: CraftLayer, pxPerMm: number): Vec2[][] => round(project, layer, pxPerMm, (look) => {
+  const r = 0.6 * look.sizeMm + 0.4, cell = Math.min(1, look.sizeMm / 8);
   // (a point every millimetre of what is not under the card)
   const at = handleForm(look).strands.flatMap((s) => s.at.filter((p, i) => p[2] > -0.5 * look.sizeMm && (i % Math.ceil(1 / STEP) === 0 || i === s.at.length - 1)));
   const x0 = Math.min(...at.map((p) => p[0])) - r - 2 * cell, y0 = Math.min(...at.map((p) => p[1])) - r - 2 * cell;
@@ -417,10 +428,8 @@ function roundHandle(project: Project, layer: CraftLayer, pxPerMm: number): Vec2
       if (d > field[j * w + i]) field[j * w + i] = d;
     }
   }
-  const rings = marchingSquares(field, w, h, 0, { ox: x0, oy: y0, cell }).filter((q) => area(q) > r * r).map((q) => rdp(q, 0.08).map(([x, y]): Vec2 => [x * pxPerMm, y * pxPerMm]));
-  round.set(layer, rings);
-  return rings;
-}
+  return marchingSquares(field, w, h, 0, { ox: x0, oy: y0, cell }).filter((q) => area(q) > r * r).map((q) => rdp(q, 0.08).map(([x, y]): Vec2 => [x * pxPerMm, y * pxPerMm]));
+});
 
 /** How far the fur of a pom-pom stands out, share of its size from the middle: all but a few long hairs (pompom.ts `far`). */
 const FUR = 0.56;

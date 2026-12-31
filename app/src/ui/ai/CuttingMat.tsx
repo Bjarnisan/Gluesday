@@ -805,7 +805,8 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
     cancelAi();
     autoPick.current = null;
     setHintWait(false);
-    if (doc.keepItem()) setNote(`Kept as piece ${doc.items.length}. Now select the next thing, or cut them all out.`);
+    const at = (doc.home ?? doc.items.length) + 1;
+    if (doc.keepItem()) setNote(`Kept as piece ${at}. Now select the next thing, or cut them all out.`);
   };
 
   // --- commit ----------------------------------------------------------------------------
@@ -1091,7 +1092,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
                   onPick={(i) => {
                     cancelAi();
                     doc.editItem(i);
-                    setNote(`Piece ${i + 1} is selected again: change it, then keep it or cut out.`);
+                    setNote(`Piece ${doc.home! + 1} is selected again: change it, then keep it or cut out.`);
                   }}
                   onRemove={(i) => doc.removeItem(i)}
                   onMoved={() => setNote(null)}
