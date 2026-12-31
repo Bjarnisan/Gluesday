@@ -2,6 +2,7 @@
  * Height fields of glue -> closed meshes standing on the paper: a top that follows the glue, a bottom that follows what it lies on, both
  * over the same triangles, meeting in the outline. Threads are thin tubes.
  */
+import { finish } from '../../util/steps';
 import type { HotStringPath } from '../../glue/hotStringMap';
 import { BODY_MM, fieldAt, type HeightField } from './glueField';
 import type { Solid3D } from './types';
@@ -205,15 +206,17 @@ export function groundUnder(p: Plan, ground: Ground): Float32Array {
 const passes = (p: Plan, n: number): number => (p.fine ? Math.min(120, Math.round(n * (0.45 / p.s) ** 2)) : n);
 
 /** What the top of the glue follows: it was liquid, so it levels out over a step of paper instead of copying it. */
-function filled(p: Plan, g: Float32Array): Float32Array {
+function* filled(p: Plan, g: Float32Array): Generator<void, Float32Array> {
   const a = g.slice();
-  soften(p, a, passes(p, 12), () => true);
+  yield* soften(p, a, passes(p, 12), () => true);
   return a;
 }
 
 /** Means over the neighbours that matter, `times` times, at the nodes `which` says. */
-function soften(p: Plan, a: Float32Array, times: number, which: (k: number) => boolean): void {
+function* soften(p: Plan, a: Float32Array, times: number, which: (k: number) => boolean): Generator<void, void> {
+  const some = Math.max(1, Math.round(300000 / a.length));
   for (let n = 0; n < times; n++) {
+    if (n % some === some - 1) yield;
     const b = a.slice();
     for (let k = p.nx; k < a.length - p.nx; k++) {
       if (!p.near[k] || !which(k)) continue;
@@ -236,19 +239,23 @@ const FOOT_MM = 0.7;
  * The level of white glue that was still running when it met a step of paper (GlueMesh.film): stretched over the higher side
  * as a skin would be, so it rises to it gently and has no crease along the edge, where the lamp would draw a bright bar.
  */
-function flowed(p: Plan, g: Float32Array): Float32Array {
+function* flowed(p: Plan, g: Float32Array): Generator<void, Float32Array> {
   const a = g.slice();
   for (let n = passes(p, 60); n > 0; n--) {
-    soften(p, a, 1, () => true);
+    if (n % 4 === 0) yield;
+    yield* soften(p, a, 1, () => true);
     for (let k = 0; k < a.length; k++) if (a[k] < g[k]) a[k] = g[k];
   }
-  soften(p, a, passes(p, 10), () => true);
+  yield* soften(p, a, passes(p, 10), () => true);
   return a;
 }
 
-export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' | 'opacity' | 'seed' | 'origin' | 'wet' | 'set' | 'foot' | 'shade' | 'clear' | 'sparse' | 'film' | 'brushed'>): GlueMesh | null {
+export const meshGlue = (...a: Parameters<typeof meshGlueSteps>): GlueMesh | null => finish(meshGlueSteps(...a));
+/** meshGlue() in small parts. */
+export function* meshGlueSteps(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' | 'opacity' | 'seed' | 'origin' | 'wet' | 'set' | 'foot' | 'shade' | 'clear' | 'sparse' | 'film' | 'brushed'>): Generator<void, GlueMesh | null> {
   const { nx, ny, d } = p;
-  const flows = !!info.film && !p.over, soft = flows ? flowed(p, g) : filled(p, g);
+  const flows = !!info.film && !p.over, soft = flows ? yield* flowed(p, g) : yield* filled(p, g);
+  yield;
   // top: where the glue ends above; face: the surface it is shaded as
   const top = new Float32Array(d.length), face = new Float32Array(d.length);
   for (let k = 0; k < top.length; k++) {
@@ -264,7 +271,7 @@ export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' |
     // that waves, paper that stands off) changes slowly: that goes on top, evened out, and no edge of paper shows in the glue
     const { top: own, base, ground } = p.over, more = new Float32Array(d.length);
     for (let k = 0; k < d.length; k++) if (p.near[k]) more[k] = g[k] - ground[k];
-    soften(p, more, passes(p, 14), () => true);
+    yield* soften(p, more, passes(p, 14), () => true);
     under = g.slice();
     for (let k = 0; k < d.length; k++) {
       if (!p.near[k]) continue;
@@ -274,12 +281,13 @@ export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' |
     if (info.set) {
       // its foot goes up a cut side as a stretched skin does, not from node to node: along a slanted edge that was a row of teeth
       const skin = under.slice();
-      for (let n = passes(p, 2); n > 0; n--) { soften(p, skin, 1, (k) => p.d0[k] < FOOT_MM + p.s); for (let k = 0; k < d.length; k++) skin[k] = Math.max(skin[k], under[k]); }
+      for (let n = passes(p, 2); n > 0; n--) { yield* soften(p, skin, 1, (k) => p.d0[k] < FOOT_MM + p.s); for (let k = 0; k < d.length; k++) skin[k] = Math.max(skin[k], under[k]); }
       for (let k = 0; k < d.length; k++) if (p.near[k]) under[k] += (skin[k] - under[k]) * Math.min(1, Math.max(0, 1 - p.d0[k] / FOOT_MM));
     }
-  } else soften(p, face, passes(p, 2), (k) => p.d0[k] > 1.5 * p.s);
+  } else yield* soften(p, face, passes(p, 2), (k) => p.d0[k] > 1.5 * p.s);
   for (let k = 0; k < top.length; k++) if (p.near[k]) top[k] = Math.max(face[k] - p.z0[k] + p.z[k], under[k] + 0.25 * p.z[k] + 0.005);
   // slope of the top along the lattice
+  yield;
   const gx = new Float32Array(d.length), gy = new Float32Array(d.length);
   for (let j = 1; j < ny - 1; j++)
     for (let i = 1; i < nx - 1; i++) {
@@ -293,7 +301,8 @@ export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' |
       gy[k] = diff(nx);
     }
   // (beside the rim there are neighbours on one side only: unsoftened, a highlight there is a row of steps)
-  if (p.fine) for (const a of [gx, gy]) soften(p, a, 4, () => true);
+  if (p.fine) for (const a of [gx, gy]) yield* soften(p, a, 4, () => true);
+  yield;
   const pos: number[] = [], nor: number[] = [], glue: number[] = [], low: number[] = [], tri: number[] = [];
   const add = (X: number, Y: number, zt: number, zb: number, sx: number, sy: number, t: number, D: number, e: number): number => {
     const n = low.length;
@@ -322,7 +331,8 @@ export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' |
   };
   const flip = p.ex[0] * p.ey[1] - p.ex[1] * p.ey[0] < 0;
   const poly: number[] = [];
-  for (let j = 0; j < ny - 1; j++)
+  for (let j = 0; j < ny - 1; j++) {
+    if (j % 64 === 63) yield;
     for (let i = 0; i < nx - 1; i++) {
       const k = j * nx + i;
       const c = [k, k + 1, k + nx + 1, k + nx];
@@ -338,6 +348,8 @@ export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' |
       const at = (q: number) => poly[(q + turn) % poly.length];
       for (let q = 1; q + 1 < poly.length; q++) tri.push(at(0), at(flip ? q + 1 : q), at(flip ? q : q + 1));
     }
+  }
+  yield;
   if (!tri.length) return null;
   const n = low.length, m = tri.length;
   const position = new Float32Array(6 * n), normal = new Float32Array(6 * n), attr = new Float32Array(8 * n), index = new Uint32Array(2 * m);

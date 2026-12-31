@@ -9,6 +9,7 @@
  *
  * Its own frame is the pom-pom's (pompom.ts): mm at scale 1, x and y as on the card (y down), z up from what it stands on.
  */
+import { finish } from '../util/steps';
 import { mulberry32 } from '../util/random';
 import { Soup, add, cross, unit, type PomPart, type V3 } from './pompom';
 
@@ -108,7 +109,8 @@ export interface CottonField { x0: number; y0: number; z0: number; cell: number;
 const MOST_CELLS = 420000;
 const FAR = 1e3;
 
-export function cottonField(form: CottonForm, seed: number, fine: number): CottonField {
+export const cottonField = (form: CottonForm, seed: number, fine: number): CottonField => finish(cottonFieldSteps(form, seed, fine));
+function* cottonFieldSteps(form: CottonForm, seed: number, fine: number): Generator<void, CottonField> {
   const { top, lumps } = form, W = Math.min(LUMPY, form.W), blend = 0.13 * W, pad = blend + 0.06 * W + 0.6;
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   const reach = lumps.map((l) => [Math.hypot(l.half[0] * l.cos, l.half[1] * l.sin), Math.hypot(l.half[0] * l.sin, l.half[1] * l.cos)]);
@@ -116,17 +118,18 @@ export function cottonField(form: CottonForm, seed: number, fine: number): Cotto
   x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
   const high = top + pad, cell = Math.max(fine, Math.cbrt(((x1 - x0) * (y1 - y0) * high) / MOST_CELLS)), nx = Math.ceil((x1 - x0) / cell) + 2, ny = Math.ceil((y1 - y0) / cell) + 2, nz = Math.ceil(high / cell) + 3, z0 = -1.5 * cell;
   const f = new Float32Array(nx * ny * nz).fill(FAR);
-  lumps.forEach((l, q) => {
+  for (const [q, l] of lumps.entries()) {
+    yield;
     const [a, b, c] = l.half, i0 = Math.max(0, Math.floor((l.at[0] - reach[q][0] - pad - x0) / cell)), i1 = Math.min(nx - 1, Math.ceil((l.at[0] + reach[q][0] + pad - x0) / cell)), j0 = Math.max(0, Math.floor((l.at[1] - reach[q][1] - pad - y0) / cell)), j1 = Math.min(ny - 1, Math.ceil((l.at[1] + reach[q][1] + pad - y0) / cell));
     for (let k = 0; k < nz; k++) { const z = (z0 + k * cell - l.at[2]) / c; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const X = x0 + i * cell - l.at[0], Y = y0 + j * cell - l.at[1], u = (X * l.cos + Y * l.sin) / a, v = (Y * l.cos - X * l.sin) / b, r = Math.sqrt(u * u + v * v + z * z), g = Math.sqrt((u / a) ** 2 + (v / b) ** 2 + (z / c) ** 2);
       const d = g > 1e-6 ? (r * (r - 1)) / g : -Math.min(a, b, c), o = k * nx * ny + j * nx + i, was = f[o], t = Math.max(0, blend - Math.abs(was - d)) / blend;
       f[o] = Math.min(was, d) - 0.25 * t * t * blend;
     } }
-  });
+  }
   // its dents, the folds it was given when it was torn off, and the unevenness of wool; cut off where it is glued down
   const dent = 0.034 * W, swing = 3 / W, fold = 0.045 * W, folds = 1.7 / W, fluff = 0.3 * Math.min(1, W / 18), under = inset(form.W);
-  for (let k = 0, o = 0; k < nz; k++) { const z = z0 + k * cell; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++, o++) {
+  for (let k = 0, o = 0; k < nz; k++) { if (k % 8 === 0) yield; const z = z0 + k * cell; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++, o++) {
     if (Math.abs(f[o]) < 0.16 * W) {
       // (turned: the squares of the chance lie across the card's own directions)
       const X = x0 + i * cell, Y = y0 + j * cell, x = 0.77 * X + 0.55 * Y + 0.33 * z, y = 0.8 * Y - 0.57 * X + 0.2 * z, n = 1 - Math.abs(noise3(x * folds, y * folds, z * folds, seed + 5));
@@ -138,9 +141,10 @@ export function cottonField(form: CottonForm, seed: number, fine: number): Cotto
 }
 
 /** The skin where the field is `at`: one corner in every cell it goes through. */
-function skinOf(q: CottonField, at: number): { p: number[]; n: number[]; index: number[] } {
+function* skinOf(q: CottonField, at: number): Generator<void, { p: number[]; n: number[]; index: number[] }> {
   const { nx, ny, nz, f, cell } = q, p: number[] = [], n: number[] = [], index: number[] = [], corner = new Int32Array(nx * ny * nz).fill(-1), dy = nx, dz = nx * ny, steps = [0, 1, dy, dy + 1, dz, dz + 1, dz + dy, dz + dy + 1];
   for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    if (!i && !j && k % 8 === 7) yield;
     const o = k * dz + j * dy + i;
     let inside = 0;
     for (const s of steps) if (f[o + s] < at) inside++;
@@ -160,6 +164,7 @@ function skinOf(q: CottonField, at: number): { p: number[]; n: number[]; index: 
     n.push(...unit([mix(v[1] - v[0], v[3] - v[2], v[5] - v[4], v[7] - v[6], y, z), mix(v[2] - v[0], v[3] - v[1], v[6] - v[4], v[7] - v[5], x, z), mix(v[4] - v[0], v[5] - v[1], v[6] - v[2], v[7] - v[3], x, y)]));
   }
   // (four cells meet along every edge the skin goes through)
+  yield;
   for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
     const o = k * dz + j * dy + i, here = f[o] < at;
     for (const [s, u, v] of [[1, dy, dz], [dy, dz, 1], [dz, 1, dy]]) {
@@ -220,19 +225,27 @@ export function* cottonFibres(look: CottonLook, form: CottonForm, skin: { p: num
 export const COTTON_FINE = { photo: { cell: 0.42, each: 28, hairMm: 0.017, parts: 4, most: 40000 }, live: { cell: 0.85, each: 6, hairMm: 0.05, parts: 3, most: 7000 } };
 
 /** The wad as shapes: its skin, and its fibres as thin strips with one side, for the renderer to give the other. */
-export function cottonMesh(look: CottonLook, fine: (typeof COTTON_FINE)['photo']): { inside: PomPart; fur: PomPart } {
-  const form = cottonForm(look), skin = skinOf(cottonField(form, look.seed, fine.cell), -inset(form.W)), { p, index } = skin, fur = new Soup();
+export const cottonMesh = (look: CottonLook, fine: (typeof COTTON_FINE)['photo']): { inside: PomPart; fur: PomPart } => finish(cottonMeshSteps(look, fine));
+/** cottonMesh() in small parts. */
+export function* cottonMeshSteps(look: CottonLook, fine: (typeof COTTON_FINE)['photo']): Generator<void, { inside: PomPart; fur: PomPart }> {
+  const form = cottonForm(look), field = yield* cottonFieldSteps(form, look.seed, fine.cell);
+  yield;
+  const skin = yield* skinOf(field, -inset(form.W)), { p, index } = skin, fur = new Soup();
+  yield;
   let area = 0;
   for (let t = 0; t < index.length; t += 3) { const [a, b, c] = [3 * index[t], 3 * index[t + 1], 3 * index[t + 2]]; area += 0.5 * Math.hypot(...cross([p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]], [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]])); }
   // (a small tuft is mostly rim, and is looked at from nearer: its fibres are finer and closer)
   const small = 1 + 0.6 * Math.min(1, Math.max(0, (22 - look.sizeMm) / 10)), each = fine.each * small, fewer = Math.min(1, fine.most / (area * each)), hairMm = fine.hairMm / Math.sqrt(fewer * small), turn = mulberry32(look.seed ^ 0x1d3f);
+  let some = 0;
   for (const f of cottonFibres(look, form, skin, each * fewer, fine.parts)) {
+    if (++some % 2000 === 0) yield;
     const w = hairMm * (f.stray ? 0.6 : 0.8 + 0.4 * turn()), t = Math.PI * turn(), last = f.line.length - 1, from = add(f.line[last >> 1], f.up, -4);
     for (let k = 0; k < last; k++) {
       const run = unit(add(f.line[k + 1], f.line[k], -1)), u = unit(cross(run, Math.abs(run[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), v = cross(run, u), side = add([u[0] * Math.cos(t), u[1] * Math.cos(t), u[2] * Math.cos(t)], v, Math.sin(t));
       fur.strip(f.line[k], f.line[k + 1], side, side, w, k + 1 === last ? 0 : w, f.tone, 0.9 + (0.1 * k) / last, 0.9 + (0.1 * (k + 1)) / last, from);
     }
   }
+  yield;
   const shade = new Float32Array((2 * p.length) / 3).fill(1);
   return { inside: { position: Float32Array.from(p), normal: Float32Array.from(skin.n), index: Uint32Array.from(index), shade }, fur: fur.part() };
 }
@@ -250,5 +263,5 @@ export function cottonRelief(look: CottonLook, each: number): { box: [number, nu
     const u = Math.min(nx - 1.001, Math.max(0, (x - q.x0) / cell)), v = Math.min(ny - 1.001, Math.max(0, (y - q.y0) / cell)), i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j, o = j * nx + i, mix = (a: Float32Array): number => (a[o] * (1 - s) + a[o + 1] * s) * (1 - t) + (a[o + nx] * (1 - s) + a[o + nx + 1] * s) * t;
     return [mix(least), mix(high)];
   };
-  return { box: [q.x0, q.y0, q.x0 + (nx - 1) * cell, q.y0 + (ny - 1) * cell], at, fibres: [...cottonFibres(look, form, skinOf(q, -inset(form.W)), each, 4)], form };
+  return { box: [q.x0, q.y0, q.x0 + (nx - 1) * cell, q.y0 + (ny - 1) * cell], at, fibres: [...cottonFibres(look, form, finish(skinOf(q, -inset(form.W))), each, 4)], form };
 }

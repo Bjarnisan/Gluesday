@@ -4,6 +4,7 @@ import { packSheets } from '../../pack';
 import type { RtMesh } from '../../scene';
 import { breathe, heavy } from '../heavy';
 import { doHeavy, memoryOf, type HeavyJob } from '../heavyRun';
+import { pieces, takeApart, together } from '../inParts';
 
 /** A bumpy sheet of n x n squares. */
 const sheet = (n: number, material: number): RtMesh => {
@@ -58,6 +59,17 @@ describe('the heavy work of a photo', () => {
     same(await heavy('sheets', { meshes, flags }));
     expect(PretendWorker.ended).toBe(1);
     expect(meshes[0].positions.length).toBeGreaterThan(0); // (the sheets are still here: others use them)
+  });
+  it('a large scene goes over in pieces, each piece of memory once, and is whole on the other side', () => {
+    const back = { ...meshes[0], positions: meshes[0].positions.subarray(3), material: 1 }, job = { do: 'sheets' as const, meshes: [...meshes, back], flags }; // (two that share their memory)
+    const { memory, bytes, job: last } = takeApart(job, 'meshes'), take = together<typeof job>();
+    expect(memory.length).toBe(8);
+    expect(bytes).toBe(memory.reduce((n, m) => n + m.byteLength, 0));
+    for (const p of pieces(memory)) expect(take(structuredClone(p))).toBeNull();
+    const got = take(structuredClone(last))!;
+    expect(got).toEqual(job);
+    expect(got.meshes[2].positions.buffer).toBe(got.meshes[0].positions.buffer);
+    expect(together<typeof job>()(job)).toBe(job); // (a small one comes as it is)
   });
   it('without a worker the page does it', async () => {
     vi.stubGlobal('Worker', class { constructor() { throw new Error('not here'); } });

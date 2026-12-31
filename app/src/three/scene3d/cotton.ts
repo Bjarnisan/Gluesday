@@ -3,7 +3,7 @@
  * from a pom-pom, which is made and pressed down the same way (pom.ts), by `pom.wool`. Wool is soft: it lies on what is under it, and sinks
  * a little beside the edge of a paper instead of standing on it like a button.
  */
-import { COTTON_FINE, cottonMesh, type CottonLook } from '../../craftbox/cotton';
+import { COTTON_FINE, cottonMeshSteps, type cottonMesh, type CottonLook } from '../../craftbox/cotton';
 import type { PomPart } from '../../craftbox/pompom';
 import type { CraftSite } from './craft';
 import { inWorld, linear } from './pom';
@@ -13,13 +13,13 @@ import type { Solid3D } from './types';
 const made = new Map<string, ReturnType<typeof cottonMesh>>();
 const KEEP = 24;
 
-function shapes(look: CottonLook, photo: boolean): ReturnType<typeof cottonMesh> {
+function* shapes(look: CottonLook, photo: boolean): Generator<void, ReturnType<typeof cottonMesh>> {
   // (those for a photo are large and made for one scene: not kept)
-  if (photo) return cottonMesh(look, COTTON_FINE.photo);
+  if (photo) return yield* cottonMeshSteps(look, COTTON_FINE.photo);
   const key = JSON.stringify(look);
   let m = made.get(key);
   if (!m) {
-    m = cottonMesh(look, COTTON_FINE.live);
+    m = yield* cottonMeshSteps(look, COTTON_FINE.live);
     if (made.size >= KEEP) made.delete(made.keys().next().value!);
   } else made.delete(key);
   made.set(key, m);
@@ -51,9 +51,10 @@ export function cottonGround(site: Pick<CraftSite, 'ground'>, x0: number, y0: nu
 }
 
 /** `size`: how much larger than made. */
-export function cottonSolids(site: CraftSite, look: CottonLook, size: number, version: string): Solid3D[] {
-  const { layer } = site, color = linear(layer.color), all = shapes(look, !!site.photo), place = inWorld(site, AIR_MM, size);
+export function* cottonSolids(site: CraftSite, look: CottonLook, size: number, version: string): Generator<void, Solid3D[]> {
+  const { layer } = site, color = linear(layer.color), all = yield* shapes(look, !!site.photo), place = inWorld(site, AIR_MM, size);
   const parts = ([['inside', all.inside], ['fur', all.fur]] as [('inside' | 'fur'), PomPart][]).map(([part, m]) => ({ part, m, mesh: place(m) }));
+  yield;
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const { mesh: { position: p } } of parts) for (let i = 0; i < p.length; i += 3) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); }
   const lies = cottonGround(site, x0, y0, x1, y1);

@@ -31,7 +31,7 @@ import { getPaperType } from '../model/papers';
 import { paperPbr } from '../three/material/params';
 import { openPage, PAGE_IDS, type PageId } from '../model/pages';
 import { getStyle } from '../model/styles';
-import type { CraftLayer, Project } from '../model/types';
+import type { CraftLayer, PaperTypeId, Project } from '../model/types';
 import type { Riser } from '../popup/photo';
 import { hashSeed } from '../util/random';
 import type { LightInfo, RenderInput } from '../render/contracts';
@@ -60,8 +60,8 @@ import { framed, isFramed, UNFRAMED, type Ground } from './photo/framing';
 import { cast } from './photo/person/cast';
 import { meshOf, pose, sized, sizeFor, type Person } from './photo/person/pose';
 import type { ShotSize } from './photo/session';
-import { breathe, givenUp, heavy, painted } from './photo/heavy';
-import { lightness, metered } from './photo/meter';
+import { breathe, givenUp, heavy, painted, tilesSoon } from './photo/heavy';
+import { lightnessSteps, metered } from './photo/meter';
 import { needsOf, needsOfCard, type Need } from './photo/needs';
 import { covers, dropAhead, refused, takeTracer, tracerFor } from './photo/ready';
 import { RESTARTED } from './photo/take';
@@ -86,6 +86,7 @@ import { holesIn, wholeInput } from '../holes/whole';
 import { shadeSheet } from '../holes/shadeSheet';
 import { punched, punchedNow, withShade } from './shape/poked';
 import { withLaced } from './shape/laced';
+import { settleBeside, type Workers } from './shape/beside';
 import { LIFE, lies } from './shape/life';
 import { cornerOf, placeRiser, raise, riserInputs, riserScenes, type RiserScene } from './shape/popup';
 import type { CalendarScene, CalendarShot } from './shape/calendar';
@@ -192,6 +193,13 @@ const same = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length
 
 /** Who has taken a photo and is still there: when the last of them goes, so does what only photos have of the glue. */
 const photographers = new Set<object>();
+/** The papers of a scene, or of all scenes in what a photo is made from (doors, pages, risers). */
+function papersIn(made: unknown): PaperTypeId[] {
+  if (Array.isArray(made)) return made.flatMap(papersIn);
+  if (!made || typeof made !== 'object') return [];
+  const { sheets, scene, scenes } = made as { sheets?: Scene3D['sheets']; scene?: Scene3D; scenes?: Record<string, Scene3D> };
+  return sheets ? sheets.map((s) => s.material.paper.id) : [...papersIn(scene), ...Object.values(scenes ?? {}).flatMap(papersIn)];
+}
 
 export class RayRenderer extends Renderer implements EngineRenderer {
   private tracer: RayTracer | null = null;
@@ -703,10 +711,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       t.setScene({ ...rt, materials, meshes, ...lit, room: undefined, camera: shown }, first.width, first.height, { bounces: 16 }, { sheets, pictures });
     };
     if (!this.staged || !same(this.staged.key, key)) {
-      const rt = await lay(pxPerMm, view), sheetsSeen = sheetTriangles(rt.meshes);
+      const rt = await lay(pxPerMm, view), sheetsSeen = await this.gently(sheetTriangles(rt.meshes), rest);
       const room = bare ?? roomOf();
       // (how light the card is from each angle, held straight: the same for every shot)
-      const card = new Map(ready.filter((a) => small || a.id === angle.id).map((a) => [a.id, lightness(rt, from(a, width / height).camera)]));
+      const card = new Map<string, number>();
+      for (const a of ready) if (small || a.id === angle.id) card.set(a.id, await this.gently(lightnessSteps(rt, from(a, width / height).camera), rest));
       const cut = onMat(input.project) ? surfaceForView(this.photoDesk, input.project.canvas).mat : null, mat = cut && this.photoFolded ? { ...cut, x: cut.x + beside[0], y: cut.y + beside[1] } : cut;
       layTable(rt, await paintTable(this.kit, this.noise, input.project, tiles(all.map((x) => ({ camera: x.camera, tall: height })), [w / 2, h / 2], seen, mat), mat, size.fine), mat);
       if (free) {
@@ -799,8 +808,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const scene = await this.photoSheets(input, rest, lay, signal), w = scene.widthMm, h = scene.heightMm, behind = this.photoCalendar, made = behind && (await import('./shape/calendar'));
     if (made && !this.calendarMade) await photoGlue([behind.back], { signal });
     if (this.photoDoors.length && !this.doorsMade) await photoGlue(doorInputs(whole, this.photoDoors), { signal });
-    const cal = made && (this.calendarMade ??= await this.gently(made.calendarScene(input, scene, behind.back, behind.leaves, this.lightOf(input)), rest)), top = scene.cardThicknessMm + (cal?.lift ?? 0);
-    const doors = (this.doorsMade ??= await this.gently(doorScenes(whole, this.photoDoors, scene, this.lightOf(input)), rest));
+    const cal = made && (this.calendarMade ??= await this.besidePage((b) => made.calendarScene(input, scene, behind.back, behind.leaves, this.lightOf(input), b), rest)), top = scene.cardThicknessMm + (cal?.lift ?? 0);
+    const doors = (this.doorsMade ??= await this.besidePage((b) => doorScenes(whole, this.photoDoors, scene, this.lightOf(input), false, b), rest));
     return {
       more: [...doors.flatMap((d) => outlineOf(d)), ...(cal?.points ?? [])],
       w, h, top, rig: scene.rig, lamps: placeLamps(scene.rig, [w / 2, h / 2, top], light), angles: ANGLES, gain: () => 1, beside: [0, 0],
@@ -832,12 +841,12 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     if (!this.posedCard) await photoGlue(Object.values(pages), { signal });
     if (this.photoDoors.length && !this.doorsMade) await photoGlue(doorInputs(f.pages[open], this.photoDoors), { signal });
     if (f.risers && !this.risersMade) await photoGlue(riserInputs(f.risers.list, f.risers.inputs), { signal });
-    const card = (this.posedCard ??= await this.gently(foldedCard(f.project, pages, this.lightOf(f.pages.front)), rest)), { W, H, t } = card.book, { rig } = card.scenes.front;
+    const card = (this.posedCard ??= await this.besidePage((b) => foldedCard(f.project, pages, this.lightOf(f.pages.front), b), rest)), { W, H, t } = card.book, { rig } = card.scenes.front;
     // (the lamps stand round the middle of one page: now round the middle of the card as it stands there)
     const lamps = placeLamps(rig, [W / 2, H / 2, t], light), key = lamps.key?.dir ?? [-0.6, -0.4, 0.7], at = stand(f.project, card, f.shot, Math.atan2(key[1], key[0]));
     const beside: [number, number] = [(at.w - W) / 2, (at.h - H) / 2];
-    const doors = (this.doorsMade ??= await this.gently(doorScenes(f.pages[open], this.photoDoors, card.scenes[open], this.lightOf(f.pages.front), true), rest));
-    const corner = f.risers && cornerOf(at.place, W, H, t), risers = f.risers && (this.risersMade ??= await this.gently(riserScenes(f.risers.list, f.risers.inputs, this.lightOf(f.pages.front)), rest)).map((r) => ({ r, at: placeRiser(r.riser, corner!, r.scene, f.risers!.list, f.project) }));
+    const doors = (this.doorsMade ??= await this.besidePage((b) => doorScenes(f.pages[open], this.photoDoors, card.scenes[open], this.lightOf(f.pages.front), true, b), rest));
+    const corner = f.risers && cornerOf(at.place, W, H, t), risers = f.risers && (this.risersMade ??= await this.besidePage((b) => riserScenes(f.risers!.list, f.risers!.inputs, this.lightOf(f.pages.front), b), rest)).map((r) => ({ r, at: placeRiser(r.riser, corner!, r.scene, f.risers!.list, f.project) }));
     for (const l of lamps.lamps) l.center = [l.center[0] + beside[0], l.center[1] + beside[1], l.center[2]];
     const pictures = new Map<PageId, RtTexture | null>();
     const picture = (page: PageId): RtTexture | null => {
@@ -893,11 +902,23 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   }
 
   /** Work that stops now and then, so that the page can answer. */
-  private async gently<T>(steps: Generator<void, T>, rest: () => Promise<void>): Promise<T> {
+  private async gently<T>(steps: Generator<void, T>, rest: () => Promise<void>, beside?: Workers): Promise<T> {
     for (;;) {
       const r = steps.next();
       if (r.done) return r.value;
+      await beside?.there();
       await rest();
+    }
+  }
+  /** gently() for the scenes of a photo: their sheets settle in workers (shape/beside.ts), which end with it or when the photo is given up. */
+  private async besidePage<T>(scenes: (beside: Workers) => Generator<void, T>, rest: () => Promise<void>): Promise<T> {
+    const beside = settleBeside();
+    try {
+      const made = await this.gently(scenes(beside), rest, beside);
+      await tilesSoon(papersIn(made));
+      return made;
+    } finally {
+      beside.close();
     }
   }
 
@@ -907,7 +928,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const build = async (): Promise<Scene3D> => {
       await photoGlue([input], { signal });
       if (signal?.aborted) throw givenUp();
-      return this.gently(this.photoBuilder.buildSteps(input, { light: this.lightOf(input), photo: LIFE }), rest);
+      return this.besidePage((beside) => this.photoBuilder.buildSteps(input, { light: this.lightOf(input), photo: LIFE, beside }), rest);
     };
     if (this.photoOf?.input !== input) {
       await this.progSoon('render-env-bake'); // (sceneLight)

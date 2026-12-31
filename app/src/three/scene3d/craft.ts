@@ -320,7 +320,8 @@ export function* craftSolidsSteps(site: CraftSite): Generator<void, Solid3D[]> {
     return g;
   };
   const version = String(hashSeed(key));
-  const body = ball ? pomSolids(site, pomLookOf({ sizeMm: layer.sizeMm, seed: layer.seed, skill: site.skill ?? 1, pom: layer.pom }), rest + AIR_MM, size, version) : wad ? cottonSolids(site, wad, size, version) : [];
+  const body = ball ? yield* pomSolids(site, pomLookOf({ sizeMm: layer.sizeMm, seed: layer.seed, skill: site.skill ?? 1, pom: layer.pom }), rest + AIR_MM, size, version) : wad ? yield* cottonSolids(site, wad, size, version) : [];
+  yield;
   const topZ = (z: number) => z + relief.topMm * size;
   const solids = relief.plans.map((p): Solid3D => {
     const rim = flush ? new Set(p.rim) : null;

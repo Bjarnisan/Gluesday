@@ -232,6 +232,7 @@ export const LIFE: PhotoShape = {
     const wear = wearOf(project), bg = project.background.paper, thick = bg.thicknessMm ?? getPaperType(bg.type).thicknessMm;
     if (!(wear > 0.05) || project.crease) return null;
     const seed = hashSeed(project.id, 'kept'), dents = keptBy(seed, W, H, { thicknessMm: thick, wear, card: true, skipCorner: bentCorner(project.id) }), key = `${seed}|${W}|${H}|${thick}|${wear}`;
+    yield;
     if (!slow || slow.key !== key) {
       const g = makeGrid(-2, -H - 2, W + 2, 2, 0, SLOW_STEP);
       for (let j = 0, k = 0; j < g.h; j++) for (let i = 0; i < g.w; i++, k++) {

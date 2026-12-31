@@ -1,6 +1,25 @@
 /** Heavy work beside the page: every job in a worker of its own, which ends with it or when the photo is given up. */
 import { stir } from '../../diag/awake';
 import type { HeavyJob, HeavyJobs } from './heavyRun';
+import type { PaperTypeId } from '../../model/types';
+import { keepTile, tilesToMake } from '../../three/material/paperTiles';
+import { LARGE, pieces, takeApart } from './inParts';
+
+/** Hands a job over; a large scene in parts, so that the page can answer in between (inParts.ts). */
+async function send(w: Worker, job: HeavyJob, wanted: () => boolean): Promise<void> {
+  if (job.do === 'sheets') {
+    const { memory, bytes, job: last } = takeApart(job, 'meshes');
+    if (bytes > LARGE) {
+      for (const p of pieces(memory)) {
+        await breathe();
+        if (!wanted()) return;
+        w.postMessage(p);
+      }
+      return w.postMessage(last);
+    }
+  }
+  w.postMessage(job);
+}
 
 export const givenUp = (): DOMException => new DOMException('Given up', 'AbortError');
 
@@ -36,11 +55,19 @@ export function heavy<K extends keyof HeavyJobs>(what: K, ask: HeavyJobs[K]['ask
       };
       w.onerror = here; // (it could not be loaded)
       signal?.addEventListener('abort', stop, { once: true });
-      w.postMessage(job);
+      send(w, job, () => w !== null).catch(here);
     } catch {
       here();
     }
   });
+}
+
+/** The structure of the papers in these scenes, made beside the page before the tracer's materials ask for it (half a second each, once a session). */
+export async function tilesSoon(papers: Iterable<PaperTypeId>, signal?: AbortSignal): Promise<void> {
+  const ids = tilesToMake(papers);
+  if (!ids.length) return;
+  const got = await heavy('tiles', { ids }, signal);
+  got.forEach((t, i) => t && keepTile(ids[i], t));
 }
 
 /** Waits, beside the page, until the graphics card has done what it was told: reading a picture back earlier would hold everything up. */
