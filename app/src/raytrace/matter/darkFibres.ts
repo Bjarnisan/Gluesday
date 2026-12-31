@@ -13,11 +13,14 @@ const DARK_FULL = 0.05; const DARK_NONE = 0.13;
 fn threads(M: Matter, p: vec2f, px: f32) -> vec2f {
   let q0 = p + 29.0 * fract(M.seed * vec2f(3.17, 8.43));
   var o = vec2f(0.0);
+  // (a card with the mark fibredAs, PAP-076: nearer the sheet's own colour, more lengths, and by the sheet few or many of them; smooth card none)
+  let mixed = M.nature.w < -0.5; let loose = -1.0 - M.nature.w;
+  let many = select(0.85, 0.85 * min(loose, 1.1) * (0.25 + 1.3 * smoothstep(0.35, 0.65, vnoise(q0 / 7.0 + 13.0))), mixed);
   // (each lies whole in its own square, and there are several squares laid over each other)
   for (var l = 0; l < 6; l++) {
     let t = 1.3 * f32(l) + 0.4; let size = 1.0 + 0.07 * f32(l); let q = mat2x2f(cos(t), sin(t), -sin(t), cos(t)) * q0 / size + vec2f(7.7, 3.9) * f32(l + 1); let id = floor(q);
-    let h = hash4(id + 13.0 * f32(l) + 2.0); if (h.w > 0.85) { continue; }
-    let k = hash4(id * 1.9 + 5.0); let half_ = 0.1 + 0.3 * k.x * k.x;
+    let h = hash4(id + 13.0 * f32(l) + 2.0); if (h.w > many) { continue; }
+    let k = hash4(id * 1.9 + 5.0); let half_ = select(0.1 + 0.3 * k.x * k.x, 0.05 + 0.4 * k.x * k.x * k.x, mixed);
     let v = (q - id - 0.4 - 0.2 * h.xy) * size; let a = 6.2831853 * h.z; let u = vec2f(cos(a), sin(a));
     let along = dot(v, u) / half_; if (abs(along) >= 1.0) { continue; }
     // (bent one way, with a small wave in it)
@@ -27,7 +30,7 @@ fn threads(M: Matter, p: vec2f, px: f32) -> vec2f {
     // (a thread finer than two dots of the picture fades, it does not sparkle)
     let much = exp(-across * across / (w * w)) * (1.0 - along * along) * dips * wide / w;
     let r = fract(h.w * 71.3);   // (which of them took no dye, which more than the sheet, which less)
-    if (r < 0.025) { o.y += much * (0.5 + 0.5 * k.w); } else { o.x += much * select(-0.45, 0.4 + 0.7 * k.w * k.w, r < 0.65); }
+    if (r < select(0.025, 0.006, mixed)) { o.y += much * (0.5 + 0.5 * k.w); } else { o.x += much * select(select(-0.45, -0.3, mixed), select(0.4 + 0.7 * k.w * k.w, 0.16 + 0.85 * k.w * k.w * k.w * k.w, mixed), r < 0.65); }
   }
   // (and under them the grain of those too fine and too many to tell apart. What a dot cannot show is left out)
   let turned = mat2x2f(0.8, 0.6, -0.6, 0.8) * q0;

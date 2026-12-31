@@ -5,7 +5,7 @@
  */
 import { srgbToLinear } from '../color/srgb';
 import { styleDefaultOf } from '../model/pieceDefaults';
-import { flocShare, grainOf, natureOf, undyed, whiteOf } from '../model/pulp';
+import { flocShare, grainOf, looseOf, natureOf, undyed, whiteOf } from '../model/pulp';
 import type { PaperType, Project } from '../model/types';
 import { hexToRgb } from '../render/util';
 import { hashSeed } from '../util/random';
@@ -20,6 +20,8 @@ export interface SheetNature {
   grain: number;
   clouds: number;
   fibres: number;
+  /** Cards with the mark fibredAs: the share of its pale fibres that is drawn (model/pulp.ts looseOf). Absent: all, as before. */
+  loose?: number;
 }
 
 /**
@@ -40,7 +42,7 @@ const LEAST_MM = 0.7;
 export const flawless = (p: Pick<Project, 'styleId' | 'pieceDefaults'>): boolean => (p.pieceDefaults?.skill ?? styleDefaultOf(p.styleId, 'skill')) >= 0.99;
 
 /** colour: of the sheet, linear, before any shade, fading or print (sheetColour). */
-export function sheetNature(p: Pick<Project, 'id' | 'styleId' | 'pieceDefaults'>, paper: string, colour: Linear): SheetNature | undefined {
+export function sheetNature(p: Pick<Project, 'id' | 'styleId' | 'pieceDefaults' | 'fibredAs'>, paper: string, colour: Linear): SheetNature | undefined {
   const n = flawless(p) ? undefined : natureOf(p.id, paper, colour);
   if (!n) return undefined;
   // (white has no dye to settle: it has the clouds of white paper, as in the photo)
@@ -53,6 +55,8 @@ export function sheetNature(p: Pick<Project, 'id' | 'styleId' | 'pieceDefaults'>
     clouds: n.clouds,
     // (how much more of its fibres a deep colour shows is in both views already: papers.ts gainOf)
     fibres: n.dye / grainOf(colour),
+    // (most are of the sheet's own colour now: fewer and weaker pale ones than the tile of these views has)
+    ...(p.fibredAs ? { loose: Math.min(1, 0.8 * looseOf(p.id, paper, colour)) } : {}),
   };
 }
 

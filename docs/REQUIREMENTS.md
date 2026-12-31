@@ -3284,6 +3284,14 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: photo of a plain card, whole and close, beside the frozen state before; tooth by band of mm beside real sheets.
 - Evidence: `raytrace/matter/felt.ts` pebbleAt, `raytrace/matter/body.ts` PAINT_PITS; compared with real photos and scans (numbers only). Missing: the owner has not looked; no blind test.
 
+**PAP-076 · Loose fibres on coloured paper vary as real ones do** — *Partly met* (owner has not seen it) · deduced
+
+- On a card made from now on (mark `fibredAs`), the fibres one sees on coloured paper are nearly all of the sheet's own colour and half sunk in, a few clearly paler, of many lengths, in bunches with bare places between; by the paper and the sheet's seed some sheets have hardly any; smooth card stock, linen card and coated paper have none. On dark paper the threads are nearer the sheet's colour and vary the same way. In Standard and 3D paper the pale fibres of the paper's tile are only weakened (and gone on smooth card): how long they are and where they lie is as before.
+- Source: 31 Dec, blind test: two judges took the evenly spread pale curls on blue and navy paper for a sign of a computer.
+- Check: photo of a blue and a navy card, whole and close; an older card draws as before.
+- Evidence: `model/pulp.ts` looseOf, `raytrace/matter/nature.ts` looseFibres, `raytrace/matter/darkFibres.ts`, `sheet/nature.ts`; test `model/__tests__/looseFibres.test.ts`. Real sheets measured (numbers only): references 08 and 36, about one plainly pale fibre in a square cm or fewer in a picture of a card.
+- Open: the kinds' amounts are set by eye; no real dark sheet was measured anew; not blind tested.
+
 ### Superseded in PAP
 
 - **PAP-21 · Thin papers opaque by default** (deduced) — superseded by GLU-027. Was: Thin papers stay opaque by default (no show-through of what lies beneath). Source: work log 4 §7 (design decisions); work log 5 §7. Note: Check against U014 texture bleed-through via glue wetting, which may supersede this in part. GLU-027 (faint dry show-through) is designed, not built.

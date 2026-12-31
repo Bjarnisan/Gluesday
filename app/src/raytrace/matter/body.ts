@@ -168,6 +168,8 @@ const PAINT_PITS = 0.3;   // how much more of a printed or painted colour lies i
 const CREEP = 0.05;
 const MISSED = 0.055;   // mm
 const HAIRS = 0.3;
+/** Cards with the mark fibredAs (nature.ts looseFibres): how much deeper and paler most fibres are than the sheet, and how far a clearly pale one goes to its paler colour. */
+const LOOSE_TONE = 0.42; const LOOSE_PALE = 1.25;
 const STREAK = 0.034; const FINE_STREAK = 0.023; const PALE_FIBRE = 0.07;   // (dyed construction paper, nature.ts streaks. They stand for fibres too fine to see: where those show, less of it. At twice this it looked like felt: from 0.7 to 2.8 mm a scanned sheet and real collages vary 1 to 2 %, green pieces of ours did 3 to 4 %)
 const INK_UNEVEN = 0.2;
 const OWN_INK = 0.1;   // how much more or less of one ink there is in a place, whatever the others do (reference 09, patches beside a ruler)
@@ -216,10 +218,11 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
     let dark = darkOf(M, m.color, col);
     if (M.felt.w > 0.5) {
       // (no two sheets show them as much, one whose single fibres show, nature.w, more than a smooth one. What takes more dye loses most where the sheet already takes most, as dye does: so red and pink vary in lightness, hardly in colour)
-      let k = streaks(M, mm, px); let much = (0.75 + 0.5 * fract(M.seed * 11.7)) * (0.8 + 0.5 * M.nature.w);
-      c *= exp(select(STREAK, FINE_STREAK, fineDots()) * much * k.x * (0.45 + 0.4 * clamp(-log(max(c, vec3f(1e-3))), vec3f(0.0), vec3f(2.5)))); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(PALE_FIBRE * much * k.y * min(-log(own), 1.0), 0.0, 0.5) * (1.0 - dark));
+      let k = streaks(M, mm, px); let much = (0.75 + 0.5 * fract(M.seed * 11.7)) * (0.8 + 0.5 * select(M.nature.w, 0.2, M.nature.w < -0.5));
+      c *= exp(select(STREAK, FINE_STREAK, fineDots()) * much * k.x * (0.45 + 0.4 * clamp(-log(max(c, vec3f(1e-3))), vec3f(0.0), vec3f(2.5)))); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(PALE_FIBRE * much * k.y * min(-log(own), 1.0) * select(1.0, 0.3 * min(-1.0 - M.nature.w, 1.0), M.nature.w < -0.5), 0.0, 0.5) * (1.0 - dark));
     }
     if (M.nature.w > 0.0) { let k = HAIRS * M.nature.w * dyedHairs(M, mm, px) * min(-log(own), 1.0) * uneven * (1.0 - dark); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(k, 0.0, 0.6)) * exp(min(k, 0.0)); }
+    if (M.nature.w < -1.0) { let f = looseFibres(M, mm, px); let g = min(-log(own), 1.0) * uneven * (1.0 - dark); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(LOOSE_PALE * f.y * g, 0.0, 0.6)) * exp(LOOSE_TONE * clamp(f.x, -1.2, 1.2) * g); }
     if (dark > 0.0) { c = threaded(M, c, dark, mm, px); }
     let t = markTone(M, mm); c = mix(c, sqrt(max(c, vec3f(1e-4))) * 0.94, clamp(t.y * min(-log(own), 1.0), 0.0, 0.5)) * (1.0 - t.x * vec3f(0.9, 1.0, 1.15)) * old;
     let z = brokenAt(m, M, uv, mm, px); if (z.x > 0.0) { c = tornDye(M, c, z); }
