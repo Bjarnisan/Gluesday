@@ -3,14 +3,14 @@
  * creases and sharp only where a fold is, their width set by the paper; the simulation's mesh alone leaves every paper in the same soft
  * billows. So the mesh's faces are gathered into facets of the paper's width, along the sharpest creases where there are any, the edges
  * between them are drawn out smooth, each facet slopes as the faces in it do on the whole (a little bow stays), and where two meet there
- * is a crease. Thin paper also gets fine creases that no mesh this coarse could fold. Pure.
+ * is a crease. Thin paper's facets are only the ground for its net of creases (net.ts). Pure.
  */
 import type { CreaseSheet } from './format';
 import type { CreaseLine } from './lines';
 import { mulberry } from './sim';
 
-/** Width of a facet (mm): ordinary paper, the thinnest, the thickest. */
-const WIDE = 19, WIDE_THIN = 11, WIDE_THICK = 40;
+/** Width of a facet (mm): ordinary paper, the thinnest (under its net), the thickest. */
+const WIDE = 19, WIDE_THIN = 24, WIDE_THICK = 40;
 /** How much of its own shape every place keeps: nearly plane, never quite. */
 export const BOW = 0.25;
 /** A crease at least this sharp in the ball (rad) is where one facet rather ends. */
@@ -204,18 +204,3 @@ export function facetsOf(s: CreaseSheet, x0: ArrayLike<number>, y0: ArrayLike<nu
 
 /** The same sheet, the same facets and fine creases. */
 export const seedOf = (s: CreaseSheet): number => s.z.reduce((h, v) => Math.imul(h ^ Math.round(v * 500), 0x01000193) >>> 0, 0x811c9dc5);
-
-/** Short straight creases between the big ones (only thin paper has them), in the shading alone: material mm, card centre, y up. */
-export function fineCreases(s: CreaseSheet): CreaseLine[] {
-  const r = mulberry(seedOf(s) ^ 0x51f1);
-  const count = Math.round((Math.max(0, s.feel ?? 0) * s.w * s.h) / 110);
-  return Array.from({ length: count }, () => {
-    const x = (r() - 0.5) * s.w, y = (r() - 0.5) * s.h, a = r() * Math.PI, long = 6 + 16 * r() * r();
-    const n = Math.max(4, Math.round(long / 2.5));
-    const pts = Array.from({ length: n }, (_, i): [number, number] => {
-      const u = (i / (n - 1) - 0.5) * long;
-      return [x + Math.cos(a) * u, y + Math.sin(a) * u];
-    });
-    return { pts, ids: [], s: 0.16 + 0.34 * r() * r(), mountain: r() < 0.5 };
-  });
-}

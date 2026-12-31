@@ -7,8 +7,9 @@
 import type { CreaseSheet } from './format';
 import { cracksAlong, harmOf, nearBits, type Bit } from './cracks';
 import { cracksAlong as cracksAlongV1 } from './cracksV1';
-import { BOW, facetsOf, fineCreases } from './facets';
+import { BOW, facetsOf } from './facets';
 import { creaseLines, straightened, type CreaseLine } from './lines';
+import { eachNear, foldNet, netLines, netOf } from './net';
 
 export interface CreaseMap {
   width: number;
@@ -19,6 +20,8 @@ export interface CreaseMap {
   bits?: Float32Array;
   /** How the paper has moved in the plane (edge.ts); absent on a sheet that does not know it. */
   rim?: CreaseRim;
+  /** A net of straight creases was laid into it (net.ts): a photo takes its folds as they are. */
+  netted?: boolean;
 }
 
 /** Per texel (the first and the last lie right on the card's edges): moved along x and y (y down), height; mm. */
@@ -43,6 +46,10 @@ const LINE_SLOPE = 0.42;
 const LINE_MM = 0.34;
 /** On a sheet with facets a crease shorter than this (end to end, mm) gets no line of its own. */
 const STAR_MM = 8;
+/** (and on thin paper longer still: its creases are the net's) */
+const STAR_THIN_MM = 20;
+/** How much of the simulation's own slopes and height thin paper gives up to the net. */
+const CALM = 0.45;
 
 export function bakeSheet(s: CreaseSheet, pxPerMm = MAP_PX_PER_MM): CreaseMap {
   const W = Math.max(8, Math.round(s.w * pxPerMm)), H = Math.max(8, Math.round(s.h * pxPerMm));
@@ -62,9 +69,12 @@ export function bakeSheet(s: CreaseSheet, pxPerMm = MAP_PX_PER_MM): CreaseMap {
   let X = (i: number) => mat[i * 2] + s.w / 2, Y = (i: number) => s.h / 2 - mat[i * 2 + 1];
   // (a sheet that was told its paper has flat facets of the paper's width: facets.ts)
   const flat = s.feel === undefined ? null : facetsOf(s, Float64Array.from({ length: nv }, (_, i) => X(i)), Float64Array.from({ length: nv }, (_, i) => Y(i)));
+  // thin paper: what the simulation folded is toned down, and a net of long straight creases laid over it (net.ts)
+  const thin = Math.max(0, s.feel ?? 0), calm = 1 - CALM * thin;
+  const net = flat && thin ? netOf(s, flat.x, flat.y) : [];
   if (flat) {
     (X = (i) => flat.x[i]), (Y = (i) => flat.y[i]);
-    z = flat.z;
+    z = thin ? flat.z.map((v) => v * calm) : flat.z;
   }
   const face = new Float32Array(nt * 3); // slope x, slope y, area
   const around: number[][] = Array.from({ length: nv }, () => []);
@@ -105,8 +115,9 @@ export function bakeSheet(s: CreaseSheet, pxPerMm = MAP_PX_PER_MM): CreaseMap {
       corner[e * 2 + 1] = w ? gy / w : sy;
       // a facet slopes as one, with a little bow left in it: so the edge between two facets is sharp
       if (flat) {
-        corner[e * 2] = flat.gx[t] * (1 - BOW) + corner[e * 2] * BOW;
-        corner[e * 2 + 1] = flat.gy[t] * (1 - BOW) + corner[e * 2 + 1] * BOW;
+        const bow = BOW * (1 - 0.6 * thin);
+        corner[e * 2] = flat.gx[t] * calm * (1 - bow) + corner[e * 2] * bow;
+        corner[e * 2 + 1] = flat.gy[t] * calm * (1 - bow) + corner[e * 2 + 1] * bow;
       }
     }
     const [a, b, c] = [tris[t * 3], tris[t * 3 + 1], tris[t * 3 + 2]];
@@ -129,16 +140,20 @@ export function bakeSheet(s: CreaseSheet, pxPerMm = MAP_PX_PER_MM): CreaseMap {
         data[o + 2] = u * z[a] + v * z[b] + w * z[c];
       }
   }
+  foldNet(net, data, W, H, kx, ky);
   soften(data, W, H, FOLD_MM * pxPerMm);
   for (let i = 3; i < data.length; i += 4) data[i] = NO_CRACK_MM;
   // (with facets the short scraps of line are left out: where they ran together they made little stars)
-  ridges(s, flat ? lines.filter((l) => Math.hypot(l.pts[l.pts.length - 1][0] - l.pts[0][0], l.pts[l.pts.length - 1][1] - l.pts[0][1]) > STAR_MM) : lines, data, W, H, kx, ky);
+  ridges(s, flat ? lines.filter((l) => Math.hypot(l.pts[l.pts.length - 1][0] - l.pts[0][0], l.pts[l.pts.length - 1][1] - l.pts[0][1]) > STAR_MM + STAR_THIN_MM * thin) : lines, data, W, H, kx, ky);
   if (flat) {
-    ridges(s, flat.edges, data, W, H, kx, ky, false);
-    ridges(s, fineCreases(s), data, W, H, kx, ky);
+    // (under a net the jagged edges between the facets give way to it)
+    ridges(s, thin ? flat.edges.map((e) => ({ ...e, s: e.s * (1 - 0.6 * thin) })) : flat.edges, data, W, H, kx, ky, false);
+    ridges(s, netLines(net, s), data, W, H, kx, ky);
   }
   const bits = cracks(s, lines, data, W, H, kx, ky);
-  return { width: W, height: H, data, ...(bits ? { bits } : {}), ...(s.off ? { rim: bakeRim(flat ? { ...s, z } : s, s.off) } : {}) };
+  // (the rim goes by the mesh's points: they stand as high as the net has them)
+  const up = net.length ? z.map((v, i) => Math.max(0, net.reduce((h, c) => h + eachNear(c, X(i), Y(i))[0], v))) : z;
+  return { width: W, height: H, data, ...(net.length ? { netted: true } : {}), ...(bits ? { bits } : {}), ...(s.off ? { rim: bakeRim(flat ? { ...s, z: up } : s, s.off) } : {}) };
 }
 
 /**

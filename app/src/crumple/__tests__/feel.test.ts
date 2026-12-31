@@ -3,6 +3,7 @@ import { bakeSheet } from '../bake';
 import { feelOf } from '../feel';
 import { decodeSheet, encodeSheet, type CreaseSheet } from '../format';
 import { facetsOf } from '../facets';
+import { eachNear, netOf } from '../net';
 import { runStory } from '../story';
 import { makeSheet } from '../sim';
 import { getPaperType } from '../../model/papers';
@@ -55,12 +56,11 @@ describe('a sheet crumpled since', () => {
       expect(encodeSheet(s)).toEqual(bytes);
     }
   });
-  it('has wide facets on thick paper and narrow ones on thin', () => {
+  it('has wide facets on thick paper', () => {
     const edges = (feel: number) => {
       const s = { ...folded(), feel }, n = s.mat.length / 2;
       return facetsOf(s, Float64Array.from({ length: n }, (_, i) => s.mat[i * 2] + s.w / 2), Float64Array.from({ length: n }, (_, i) => s.h / 2 - s.mat[i * 2 + 1])).edges.length;
     };
-    expect(edges(1)).toBeGreaterThan(edges(0));
     expect(edges(0)).toBeGreaterThan(edges(-1));
   });
   it('bakes to numbers everywhere, the same every time, and no lower than the table', () => {
@@ -70,6 +70,22 @@ describe('a sheet crumpled since', () => {
       expect(sum(bakeSheet({ ...folded(), feel }, 3).data)).toBe(sum(map.data));
       expect(map.data.filter((_, i) => i % 4 === 2).every((v) => v > -0.001)).toBe(true);
     }
+  });
+  it('lays a net of long straight creases over thin paper alone, the same every time', () => {
+    const s = { ...folded(), feel: 1 }, n = s.mat.length / 2;
+    const x = Float64Array.from({ length: n }, (_, i) => s.mat[i * 2] + s.w / 2), y = Float64Array.from({ length: n }, (_, i) => s.h / 2 - s.mat[i * 2 + 1]);
+    const long = netOf(s, x, y).filter((c) => Math.hypot(c.bx - c.ax, c.by - c.ay) >= 25);
+    expect(long.length).toBeGreaterThan(8);
+    expect(netOf(s, x, y)).toEqual(netOf(s, x, y));
+    for (const feel of [0, -1]) expect(netOf({ ...s, feel }, x, y)).toEqual([]);
+  });
+  it('and the net keeps the paper whole: across a crease the height does not jump', () => {
+    const c = { ax: 0, ay: 0, bx: 50, by: 0, turn: 0.15, left: 5, right: 9 };
+    const at = (y: number) => eachNear(c, 25, y)[0];
+    expect(Math.abs(at(0.001) - at(-0.001))).toBeLessThan(0.001);
+    expect(at(0)).toBeGreaterThan(0);
+    expect(at(9.5)).toBe(0);
+    expect(at(-9.5)).toBe(0);
   });
   it('stands higher on thick paper', () => {
     const high = (thicknessMm: number) => {
