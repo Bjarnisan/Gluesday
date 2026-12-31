@@ -5,7 +5,7 @@
  */
 import { CHAR_RGB, blackMm, rimScorch, scorchTint, EDGE_BLACK as BLACK, EDGE_BROWN as BROWN, EDGE_BROWNED as BROWNED, EDGE_BROWN_RGB as BROWN_RGB, EDGE_RAGGED as RAGGED } from '../../burn/look';
 import { applyCrust, browned, chromaOf, crustAt, type Crust } from '../../burn/crust';
-import { ragAt } from '../../burn/rag';
+import { ragAt, ragTileSteps } from '../../burn/rag';
 import { fbm2D } from '../../geometry/noise';
 import { FILM_CELLS, paintedTriangles, type RtFilm } from '../films';
 import type { RtMesh, RtTexture, V3 } from '../scene';
@@ -219,6 +219,7 @@ export function* edgeMarksSteps(face: RtMesh, fire: Fire, under: (x: number, y: 
   if (!(w > 0) || !(h > 0)) return null;
   const px = Math.min(EDGE_PX, Math.sqrt(EDGE_MOST / (w * h))), W = Math.max(1, Math.ceil(w * px)), H = Math.max(1, Math.ceil(h * px));
   const data = new Uint8Array(4 * W * H), cells = new Uint8Array(FILM_CELLS ** 2), tint: V3 = [1, 1, 1], rag = [0, 0, 0, 0], noise = (x: number, y: number, seed: number, mm: number): number => Math.min(1, Math.max(0, 0.5 + 0.65 * fbm2D(x, y, seed, mm, 2)));
+  yield* ragTileSteps(); // (made for the first fire: ragAt)
   const some = Math.max(4, Math.round(16000 / W));
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     if (!i && j % some === some - 1) yield;
