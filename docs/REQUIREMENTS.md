@@ -10802,6 +10802,8 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Source: Deduced from work log 3 §2: Dragging a slider must not queue dozens of expensive cut rebuilds.
 - Check: Fire 20 edits in 100 ms; the builder performs one build of the final state.
 - Evidence: test 'coalesces rapid changes…' (`build/__tests__/builder.test.ts:82`).
+- The skill of the whole card moves every piece along (31 Dec). It was slow on a card of 40 pieces: the photos went again and again before the other pieces, which got one look at the second step of the drag after it had ended, and the first step began 40 whole builds for nothing. Now the pieces take turns (`LayerBuilder.takeTurns`). Measured with `tests/perf/wholeskill.mjs` in a cloud container (4 processors, 3 piece workers, the graphics card's part left out), a drag of 2.4 s, middle of 3, before / now: first picture with a newly cut piece 925 / 275 ms; pieces that changed during the drag 7 / 27 of 40; all there after letting go 2690 / 1863 ms; builds begun 142 / 73; pieces that still showed a value passed by after letting go 40 / 2; longest stop of the page 108 / 131 ms (89 to 166 from run to run, both ways). Zoomed in three times: 1239 / 411, 2958 / 2027 ms. The finished card is the same to the byte, and the drag is one undo step.
+- Test: `src/build/__tests__/takeTurns.test.ts`, `src/engine/__tests__/onScreenPx.test.ts`; times: `tests/perf/wholeskill.mjs`. Not measured with a graphics card.
 
 **NFR-084 · Half resolution during gestures** — *Met* · deduced
 
