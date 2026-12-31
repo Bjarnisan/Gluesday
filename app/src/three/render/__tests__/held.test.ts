@@ -117,6 +117,46 @@ describe('a piece in the hand', () => {
     expect(got.z).toBeLessThan(lift);
   }, 120000);
 
+  it('let go: the build starts then, and the next picture goes on with it; one of a card changed meanwhile starts anew (letGo)', async () => {
+    const h = (await HAND())();
+    // (without a graphics card: the light and the ask as sceneFor gets them in the pictures here)
+    Object.defineProperty(h.r, 'ready', { value: true });
+    h.r.sceneLight = () => ({ light: undefined });
+    h.r.sceneAsk = (input: RenderInput) => ({ input, key: keyOf(input), swell: null });
+    h.r.frames = [];
+    const rest = h.picture(start);
+    h.state.holding = true;
+    h.picture(movedBy(start, 40));
+    h.state.holding = false;
+    const end = movedBy(start, 40);
+    h.r.letGo(make(end));
+    const job = h.r.held.job.job;
+    expect(job).toBeTruthy();
+    // (the picture finds it on its way: not begun again)
+    const got = h.picture(end);
+    expect(got.job).toBe(job);
+    expectAt(got, rest.x, 40);
+    expect(await job.done).toBeTruthy();
+    // (asked twice, or with nothing in the hand: nothing more)
+    h.r.letGo(make(end));
+    expect(h.r.held?.job?.job ?? job).toBe(job);
+    // the card changed between letting go and the picture: that build goes, the picture's own starts
+    const h2 = (await HAND())();
+    Object.defineProperty(h2.r, 'ready', { value: true });
+    h2.r.sceneLight = () => ({ light: undefined });
+    h2.r.sceneAsk = (input: RenderInput) => ({ input, key: keyOf(input), swell: null });
+    h2.r.frames = [];
+    h2.picture(start);
+    h2.state.holding = true;
+    h2.picture(movedBy(start, 40));
+    h2.state.holding = false;
+    h2.r.letGo(make(movedBy(start, 40)));
+    const early = h2.r.held.job.job;
+    const later = h2.picture(movedBy(start, 50));
+    expect(later.job).not.toBe(early);
+    expect(later.job).toBeTruthy();
+  }, 120000);
+
   it('a card whose hot glue is still coming is held as any other: moved, not built again at each step', async () => {
     const h = (await HAND())();
     const rest = h.picture(start);

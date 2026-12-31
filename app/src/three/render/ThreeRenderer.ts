@@ -285,6 +285,21 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.held = null;
   }
 
+  /**
+   * The hand has let go (Engine.setInteracting): the build of the card as it now lies starts now, as the next picture would start it
+   * (heldScene), which may first wait for the graphics chip to be through with the last picture of the drag. That picture finds it
+   * on its way, by its key; where the card has changed meanwhile it starts it anew, as before.
+   */
+  letGo(input: RenderInput): void {
+    if (!this.ready || !this.held || this.held.job || this.filing || !this.want.spread || this.host.interacting?.() || this.gone) return;
+    const { project } = input;
+    const thick = project.background.paper.thicknessMm ?? getPaperType(project.background.paper.type).thicknessMm;
+    const { input: asked, key, swell } = this.sceneAsk(input);
+    // (what render() does first, before the build is on its way: the next picture is drawn anew)
+    this.heldLetGo();
+    this.heldScene(asked, key, this.sceneLight(input, thick).light, swell);
+  }
+
   /** The hand has let go: nothing of the card has changed since the last picture, and the next one is still to be drawn anew. */
   private heldLetGo(): void {
     if (!this.held || this.held.job || this.host.interacting?.()) return;
@@ -639,14 +654,28 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   /**
    * The glare is worked out from a small picture of the whole card, between the pictures on screen. Painted to suit it, every
    * film in the window would go coarse here and be painted sharp again for the window (seconds on a crowded card). Files as before.
+   * Its passes ask for no frames: it is kept by its key (viewGlow) and never refined, and frames asked for it would be drawn for nothing.
    */
   protected override glowPrepass(...args: Parameters<Renderer['glowPrepass']>): ReturnType<Renderer['glowPrepass']> {
     this.small = this.want.spread && !this.filing;
+    const pending = this.pending;
     try {
       return super.glowPrepass(...args);
     } finally {
       this.small = false;
+      this.pending = pending;
     }
+  }
+
+  /** The card is seen from the side (renderOrbit) since the last picture straight down (beginView). */
+  private sideways = false;
+
+  /**
+   * The glare made ahead for the first zoom (Renderer.glowAhead) is not made while the card is seen from the side: its timer, begun by
+   * the last picture straight down, ran out in the tilted view, and drew the folded card in its pose straight down for nothing.
+   */
+  protected override straightOnScreen(): boolean {
+    return !this.sideways;
   }
 
   // ------------------------------------------------------------------ the scene, straight down
@@ -1160,6 +1189,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       else kept.disposeViewFrame();
     }
     this.way = way;
+    this.sideways = false;
     this.want = { passes: PASSES.view, spread: true };
     this.pending = null;
   }
@@ -1216,6 +1246,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
 
   // ------------------------------------------------------------------ tilted view
   renderOrbit(input: RenderInput, view: ViewState, opts: { interacting: boolean }): void {
+    this.sideways = true;
     if (!this.ready || !view.orbit) return;
     if (this.way === 'view') {
       // (the zoomed frame goes, as in beginView; the whole card's are small and give the way back at once)
