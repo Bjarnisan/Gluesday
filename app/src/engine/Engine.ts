@@ -51,6 +51,7 @@ import type { LetterPose } from '../crumple/record';
 import { creaseMap, onCreasesReady, startBake, whenCreasesReady } from '../crumple/maps';
 import { hotLetGo, hotSimSync, keepSettleLayers, onHotGlueReady } from '../glue/hotSim/cache';
 import { drawWhole } from '../render/onItsWay';
+import { pageLeaving } from '../render/pageSight';
 import { programsLine } from '../render/keptPrograms';
 import { log } from '../diag/log';
 import { depositCache, isBadDeposit, onGlitterDecoded, startDecode, whenGlitterReady } from '../glitter/deposit/cache';
@@ -812,6 +813,11 @@ export class Engine {
     return !this.warming && !this.renderer?.standsIn?.();
   }
 
+  /** Resolves when the graphics card has done all it was asked for so far. */
+  chipRests(): Promise<void> {
+    return this.kit?.gpuIdle() ?? Promise.resolve();
+  }
+
   /** Resolves when the card can be shown: at a first start that is before every drawing program is there (whenWarm). */
   whenShowable(): Promise<void> {
     if (!this.warming) return Promise.resolve();
@@ -824,9 +830,18 @@ export class Engine {
     });
   }
 
-  /** Resolves once the renderer finished warming up, all of it: what a file is made with (immediately if it doesn't need to). */
-  whenWarm(): Promise<void> {
-    return this.warmPromise ?? Promise.resolve();
+  /**
+   * Resolves once the renderer finished warming up, all of it: what a file is made with (immediately if it doesn't need to). Drawing in
+   * software, what still waited for its turn is begun at once for that; `hurry` false: nobody waits, it only wants to know.
+   */
+  whenWarm(hurry = true): Promise<void> {
+    const warm = this.warmPromise ?? Promise.resolve(), rest = hurry ? this.renderer?.hurry?.() : null;
+    return rest ? Promise.all([warm, rest]).then(() => {}) : warm;
+  }
+
+  /** The tape or the glue is in hand and not ready yet (EngineStatus.coming): it does not wait for its turn any longer. */
+  wantTool(tool: 'tape' | 'glue'): void {
+    this.renderer?.wantTool?.(tool);
   }
 
   private emitStatus(): void {
@@ -850,7 +865,7 @@ export class Engine {
     const timeout = new Promise<void>((res) => {
       timer = setTimeout(() => {
         timedOut = true;
-        console.warn(`renderer warm-up still running after ${WARM_TIMEOUT_MS / 1000} s; rendering anyway`);
+        if (!r.takesTurns?.()) console.warn(`renderer warm-up still running after ${WARM_TIMEOUT_MS / 1000} s; rendering anyway`);
         res();
       }, WARM_TIMEOUT_MS);
     });
@@ -1032,6 +1047,7 @@ export class Engine {
    * soon as the card is set, or the first frame that needs one holds the page until it is there (0.1 to 3 s).
    */
   private compileAhead(p: Project): void {
+    this.renderer?.wantFor?.(this.renderOn ? p : workingView(p), extraLayers(p));
     if (p.crease) void this.renderer?.creasesSoon?.()?.catch(() => {});
     // (a piece that reaches over the edge is whole in the hand, and the frame is then cut round the card: CutSheet)
     if (p.layers.some((l) => canStickOut(l) && reachesEdge(p, l))) void this.renderer?.cutSoon?.()?.catch(() => {});
@@ -1199,6 +1215,8 @@ export class Engine {
     if (this.raf || this.opts.viewport === false) return;
     const turn = (): void => {
       if (this.chipBehind()) return void setTimeout(turn, 4); // (what the card and the view are by then is drawn)
+      // (without a graphics card the browser waits for each picture, and a page that is left with it: none is begun then)
+      if (this.kit?.software && pageLeaving()) return void setTimeout(turn, 50);
       this.raf = 0;
       this.frame();
     };

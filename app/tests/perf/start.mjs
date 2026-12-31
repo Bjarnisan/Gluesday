@@ -3,7 +3,8 @@
  * How long the program takes to start: the BUILT program, served by the helper (never the dev server, which has other files).
  *
  *   node tests/perf/start.mjs --base http://127.0.0.1:8795 [--card empty,ordinary,crowded] [--starts cold,second] [--cpu 1]
- *                             [--reps 3] [--json out.json] [--film <dir>] [--why <dist dir>] [--name words] [--soft]
+ *                             [--reps 3] [--json out.json] [--film <dir>] [--why <dist dir>] [--name words]
+ *                             [--soft: without a graphics card] [--exe <a Chromium in place of Edge>]
  *   node tests/perf/start.mjs --helper [--tree <repo>] [--python <exe>] [--reps 3]     what happens before the page: start.ps1's steps
  *
  * All times are ms from the moment the address is opened:
@@ -48,6 +49,7 @@ const OUT = opt('json', '');
 const FILM = opt('film', '');
 const WHY = opt('why', '');
 const NAME = opt('name', '');
+const EXE = opt('exe', '');
 const SIZE = { width: 1440, height: 900 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const median = (v) => { const s = v.filter((x) => typeof x === 'number').sort((a, b) => a - b); return s.length ? s[s.length >> 1] : null; };
@@ -210,7 +212,7 @@ function whyOf(profile, stops, t0) {
 
 async function launch(dir) {
   const args = has('soft') ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-proxy-server'] : ['--ignore-gpu-blocklist', '--use-angle=d3d11', '--no-proxy-server'];
-  return chromium.launchPersistentContext(dir, { channel: 'msedge', headless: true, viewport: SIZE, args });
+  return chromium.launchPersistentContext(dir, { ...(EXE ? { executablePath: EXE } : { channel: 'msedge' }), headless: true, viewport: SIZE, args });
 }
 
 /** What the browser holds of our drawing programs on disk, KB: from the cache's own index (its files grow by megabytes, whatever is in them). */

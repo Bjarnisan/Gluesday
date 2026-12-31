@@ -25,7 +25,7 @@ Card and program
 - `model` what a card is: types, papers, glues, skill, defaults; pure, no screen. `state` the store and the actions on it.
 - `project` files, autosave, start, last card, history. `export` files for print and picture. `quick` the quick card.
 - `engine` between store and views; when to draw. `util` randomness, work in steps. `geometry` polygons, distance fields.
-- `diag` log, crash notes. `gpu` a lost graphics card. `assets` pictures in a card. `color` photo colours.
+- `diag` log, crash notes. `gpu` a lost graphics card, or none at all. `assets` pictures in a card. `color` photo colours.
 - `parts` a card made from a photo. `ai` talks to `backend`. `sound` every sound. `harness` test scenes for the browser.
 Paper and what lies on it
 - `build` pieces: print, watercolour, folds, workers. `cut` how a hand cuts and tears. `fonts` paper letters. `sheet` how paper lies.
@@ -78,7 +78,7 @@ The type check names every table that lacks a row. These are the places it does 
   (`--since main`, or file names; prints only what failed). All: `npx vitest run` (12 to 40 minutes).
 - `npm run dev`, then in the browser, all taking `--base <address>`: zoom and pan `app/tests/zoom` (see its README), speed `app/tests/perf`
   (`zoomdraws.mjs` drawings in a zoom, `behind.mjs` lag behind the pointer, `frames.mjs` a drag, `firstmoves.mjs` after loading,
-  `start.mjs` start-up, `programs.mjs` shaders, `pagework.mjs` what React and the store do, no graphics card needed), stops of the page while something burns `app/tests/burn/stops.mjs`, windows and tools `app/tests/ui`, memory and size `app/tests/budget`.
+  `start.mjs` start-up, `close.mjs` closing soon after it, `programs.mjs` shaders, `pagework.mjs` what React and the store do, no graphics card needed), stops of the page while something burns `app/tests/burn/stops.mjs`, windows and tools `app/tests/ui`, memory and size `app/tests/budget`.
 - Helper: `backend/dev.ps1`; its tests are plain scripts in `backend/tests`.
 
 ## Before you say it is done

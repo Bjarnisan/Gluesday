@@ -98,6 +98,8 @@ import { drawPeels, type PeelTexture } from './peelDraw';
 import { BurnCardPass } from './burnCard';
 import { fireOf, hasHoles, type BurnMap } from '../model/burn';
 import { PieceBridge, type Source } from './pieceBridge';
+import { ProgramSteps } from './programSteps';
+import { pageGone } from './pageSight';
 import type { SmallPiece } from './shaders/pieceSmall';
 import { CARD_SHEET, CUT_PIECE, piecesNeed, plainSheet } from './standIns';
 import { withFire } from '../holes/drawn';
@@ -467,6 +469,8 @@ export class Renderer {
   private wholeWait: Promise<void> | null = null;
   private sheetWait: Promise<void> | null = null;
   private cutWait: Promise<void> | null = null;
+  /** Drawing in software, what the first picture does not need is made one after another (programSteps.ts). Null: all is handed over at once. */
+  private steps: ProgramSteps | null = null;
   /** Draws on screen in place of the whole piece program until that is there (pieceProgram). */
   private bridge: PieceBridge | null = null;
   /** The scene that is being drawn is the one on screen. */
@@ -567,6 +571,7 @@ export class Renderer {
    * the extension they are finished one per tick. Resolves when everything is ready (compile errors
    * are logged, not thrown: the next render() reports them). While it runs, render() returns a plain
    * placeholder instead of blocking on a half-compiled program.
+   * Drawing in software (GLKit.software) only what every card needs is handed over at once; table, tape and glue go through `steps`.
    */
   warmUp(): Promise<void> {
     if (this.warming) return this.warming;
@@ -587,9 +592,13 @@ export class Renderer {
         (e: unknown) => console.error(`[renderer] ${e instanceof Error ? e.message.split('\n')[0] : e}`, e),
       ),
     );
+    const app = this.deferFullPiece && this.constructor === Renderer;
+    // (an engine that is not on screen waits for all of them anyway: Engine.whenWarm asks hurry())
+    const steps = (this.steps = app && kit.software ? new ProgramSteps(() => kit.hand() === 0, () => kit.gpuIdle()) : null);
+    const inTurn = (name: string, make: () => Promise<unknown>): Promise<unknown> => (steps ? steps.later(name, make) : make());
     const glueWarm = async (part: 'first' | 'later'): Promise<void> => {
       try {
-        await this.glue.warmUp?.(part);
+        await this.glue.warmUp?.(part, steps ?? undefined);
         times[part === 'first' ? 'glue' : 'glueLater'] = Math.round(performance.now() - t0);
       } catch (e) {
         console.error('[renderer] glue warmUp failed', e);
@@ -600,7 +609,16 @@ export class Renderer {
     const isLater = ([n]: (typeof RENDER_PROGRAMS)[number]): boolean => RENDER_LATER.includes(n);
     const first = RENDER_PROGRAMS.filter((p) => !isLater(p)), rest = RENDER_PROGRAMS.filter(isLater);
     // (let the driver finish whatever it defers to a program's first draw, off the main thread)
-    const primed = (list: readonly Source[]): Promise<void> => (this.prime(list), kit.gpuIdle());
+    // (in software one by one: what the page asks meanwhile, and a page that is left, then wait for one of them and not for all. And not
+    // at all where the real draw makes the program anew: the first picture came 3 s later for it)
+    const primed = async (list: readonly Source[]): Promise<void> => {
+      if (kit.software === 'per draw') return;
+      for (const part of kit.software ? list.map((p) => [p]) : [list]) {
+        if (pageGone()) return;
+        this.prime(part);
+        await kit.gpuIdle();
+      }
+    };
     const firstJobs = [...ask(first), glueWarm('first')];
     this.firstWarm = Promise.all(firstJobs)
       .then(() => {
@@ -613,13 +631,17 @@ export class Renderer {
         times.first = Math.round(performance.now() - t0);
         this.invalidate();
       });
-    const small = this.deferFullPiece && LEAN_PIECE && this.constructor === Renderer ? (this.bridge = new PieceBridge(kit, PROG['render-piece'] as Source)) : null;
+    const small = app && LEAN_PIECE ? (this.bridge = new PieceBridge(kit, PROG['render-piece'] as Source)) : null;
     const standIn = (s: SmallPiece): Promise<void> => small!.ask(s).then(() => primed([small!.source(s)])).catch(() => {});
     if (small) {
       this.sheetWait = standIn(CARD_SHEET).then(() => void (this.sheetWait = null));
       this.cutWait = standIn(CUT_PIECE).then(() => void (this.cutWait = null));
     }
-    const [whole, table] = rest.map((p) => Promise.all(ask([p])).then(() => primed([p])).catch(() => {}));
+    // (the whole piece program never waits for its turn: the first drag needs it, for the pictures of what lies above the piece in hand)
+    const [whole, table] = rest.map((p) => {
+      const make = (): Promise<unknown> => Promise.all(ask([p])).then(() => primed([p])).catch(() => {});
+      return p[0] === 'render-piece' ? make() : inTurn(p[0], make);
+    });
     this.wholeWait = whole.then(() => {
       this.wholeWait = null;
       this.invalidate(); // (what a stand-in drew is drawn again)
@@ -657,10 +679,30 @@ export class Renderer {
       ...(project.layers.some((l) => l.kind === 'glitter') && !this.glitterThere ? [this.primeGlitter()] : []),
     ];
   }
+  /** A card was opened: what it is drawn with is begun now, if it still waited for its turn (stillFor). */
+  wantFor(project: Project, beside: readonly Layer[] = []): void {
+    if (!this.steps?.left) return;
+    this.steps.hold();
+    this.stillFor(project, beside);
+  }
+  /** The tape or the glue was taken in hand: its programs are begun now. */
+  wantTool(tool: 'tape' | 'glue'): void {
+    this.steps?.want((n) => n.startsWith(tool === 'tape' ? 'glue-tape-' : 'glue-surface-'));
+  }
+  /** Somebody waits for every program (a file, the Render tab): those that wait for their turn are begun now. Null: none does. */
+  hurry(): Promise<void> | null {
+    return this.steps?.left ? this.steps.all() : null;
+  }
+  takesTurns(): boolean {
+    return !!this.steps?.left;
+  }
   /** The table under this card, or what the card's own sheet is drawn with, if it is not there yet: then no picture can be made at all. */
   sheetFor(project: Project): Promise<unknown> | null {
     if (this.warmDone || !this.warming || this.constructor !== Renderer) return null;
-    if (this.tableWait && (layoutOf(project).surround === 'table' || hasHoles(project.burn))) return this.tableWait;
+    if (this.tableWait && (layoutOf(project).surround === 'table' || hasHoles(project.burn))) {
+      this.steps?.want((n) => n === 'render-table');
+      return this.tableWait;
+    }
     return this.wholeOr(plainSheet(project) ? this.sheetWait : undefined);
   }
   /** What is still to be waited for: the whole piece program or a stand-in, whichever comes first (`standIn` null: it is there; undefined: none fits). */
@@ -703,12 +745,18 @@ export class Renderer {
     // (the other modes draw with programs of their own, asked for when all of these are there)
     if (this.constructor !== Renderer) return this.warmUp();
     void this.warmUp();
+    const need = (): Promise<unknown>[] => {
+      const c = card();
+      return c ? this.stillFor(c.project, c.beside) : [];
+    };
+    if (this.steps) need(); // (its own are begun beside those of every card)
     await this.firstWarm;
     for (;;) {
-      const c = card(), wait = c ? this.stillFor(c.project, c.beside) : [];
-      if (!wait.length) return;
+      const wait = need();
+      if (!wait.length) break;
       await Promise.allSettled(wait);
     }
+    this.steps?.begin();
   }
   /** Is tape, or glue, still being made after the start? 'piece': something in the picture on screen is left out until it can be drawn. */
   coming(): ('tape' | 'glue' | 'piece')[] {
@@ -734,6 +782,7 @@ export class Renderer {
   prefetchCapturePrograms(ahead = false): void {
     if (!this.warmDone) {
       if (this.prefetchWanted !== 'now') this.prefetchWanted = ahead ? 'ahead' : 'now';
+      if (!ahead && this.firstDone) void this.hurry();
       return;
     }
     this.prefetchWanted = false;
@@ -1302,6 +1351,7 @@ export class Renderer {
       return this.drawOnScreen(input, reg, f);
     } finally {
       this.onScreen = false;
+      this.steps?.hold();
     }
   }
   private drawOnScreen(input: RenderInput, reg: Region, f: Frame): SceneInfo {
@@ -2961,6 +3011,8 @@ export class Renderer {
 
   dispose(): void {
     const gl = this.kit.gl;
+    this.steps?.dispose();
+    this.steps = null;
     this.heldOff();
     this.heldTimer?.stop();
     this.heldPressOff();

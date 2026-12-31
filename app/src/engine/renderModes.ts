@@ -89,6 +89,13 @@ export interface EngineRenderer {
   /** What this card would have to be drawn without for now, or cannot be drawn without (Renderer.stillFor, sheetFor). */
   stillFor?(project: Project, beside?: readonly Layer[]): Promise<unknown>[];
   sheetFor?(project: Project): Promise<unknown> | null;
+  /** Drawing in software, programs wait for their turn (render/programSteps.ts): this card needs its own now; so does
+   * this tool; somebody waits for all. */
+  wantFor?(project: Project, beside?: readonly Layer[]): void;
+  wantTool?(tool: 'tape' | 'glue'): void;
+  hurry?(): Promise<void> | null;
+  /** Are some still waiting for their turn (the page out of sight, a hand at work)? Then a long warm-up is no fault. */
+  takesTurns?(): boolean;
   /** The picture on screen may be drawn by stand-ins: nothing is to be kept of it. */
   standsIn?(): boolean;
   /** What is still being made after the start, and who wants to hear when something of it has come. */
