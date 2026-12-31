@@ -19,20 +19,20 @@ import { cutOut } from '../crumple/record';
 import { keepOlderFile } from './updateCard';
 import type { AssetMeta, ID, Project } from '../model/types';
 import { forgetSaved, sameCard, useStore, withStepIds } from '../state/store';
-import { clearAssets, getAssetBlob, getAssetMeta, hasAsset, putAsset, registerAsset } from '../assets/assetStore';
-import { cleanedOrSame } from '../assets/cleanImage';
-import { encodeFileHistory, peekFileHistory, readFileHistory } from './history/file';
+import { clearAssets, getAssetBlob, getAssetMeta, putAsset, registerAsset } from '../assets/assetStore';
+import { encodeFileHistory, peekFileHistory, readFileHistorySteps } from './history/file';
 import { takeOpenGuard } from './history/openGuard';
 import { planCrashRestore } from './history/plan';
 import { shiftHistoryClamped } from './history/nav';
 import { getHistoryPrefs } from './history/prefs';
 import { HISTORY_FILE_NAME, SAVED_CARD_PEEK_TIMEOUT_MS, type CleanMark, type HistoryAssetMeta, type HistoryEntryV2, type RecoverySummary } from './history/format';
+import { cleanedBeside, packCard } from './pack';
 import {
+  cardParts,
   docForWrite,
   formatBytes,
   isDefaultProjectName,
   nameFromFileName,
-  packProject,
   PROJECT_EXT,
   PROJECT_FILE_ACCEPT,
   ProjectFileError,
@@ -41,13 +41,14 @@ import {
   stripProjectExt,
   tooBigToOpen,
   unpackProject,
-  type PackedAsset,
+  unpackSteps,
   type TooBig,
 } from './zip';
 import { DEFAULT_PROJECT_NAME } from '../model/factory';
 import { allLayers } from '../model/pages';
 import { isHeic, isImageFile, isProjectFile, photoName, preparePhoto } from './photos';
-import { checkpoint, markAutosaveClean } from './autosave';
+import { checkpoint, hasUnautosavedChanges, markAutosaveClean } from './autosave';
+import { runInSteps, URGENT } from '../util/stepRunner';
 import { forgetCard, rememberCard } from './lastCard';
 import { askText, confirmBox, toast } from '../ui/project/overlays';
 import { log } from '../diag/log';
@@ -232,7 +233,8 @@ export async function buildProjectZip(project: Project, opts: { thumbnail?: bool
     }
   }
   const missing: string[] = [];
-  const packed: PackedAsset[] = [];
+  // (the pictures as blobs: they are read, and cleaned of camera notes, where the file is put together)
+  const packed: { id: ID; mime: string; bytes: Blob }[] = [];
   for (const [id, meta] of Object.entries(assets)) {
     const blob = getAssetBlob(id);
     if (!blob) {
@@ -240,8 +242,8 @@ export async function buildProjectZip(project: Project, opts: { thumbnail?: bool
       continue;
     }
     const mime = meta.mime && meta.mime !== 'application/octet-stream' ? meta.mime : blob.type || 'application/octet-stream';
-    // pictures are written without camera notes (they are already kept that way; this is the last gate)
-    packed.push({ id, mime, bytes: cleanedOrSame(new Uint8Array(await blob.arrayBuffer()), mime) });
+    // pictures are written without camera notes (they are already kept that way; pack.ts is the last gate)
+    packed.push({ id, mime, bytes: blob });
   }
   const doc: Project = assets === project.assets ? project : { ...project, assets };
   const made = opts.thumbnail === false ? null : opts.thumbnail instanceof Uint8Array ? opts.thumbnail : await thumbnailWithin(project, opts.waitMs ?? 25_000);
@@ -268,7 +270,7 @@ export async function buildProjectZip(project: Project, opts: { thumbnail?: bool
         const meta = getAssetMeta(id);
         if (!blob || packed.some((a) => a.id === id)) continue;
         const mime = meta?.mime && meta.mime !== 'application/octet-stream' ? meta.mime : blob.type || 'application/octet-stream';
-        packed.push({ id, mime, bytes: cleanedOrSame(new Uint8Array(await blob.arrayBuffer()), mime) });
+        packed.push({ id, mime, bytes: blob });
       }
       extraEntries = (projectJson) => ({ [HISTORY_FILE_NAME]: enc.finish(projectJson) });
     }
@@ -276,7 +278,8 @@ export async function buildProjectZip(project: Project, opts: { thumbnail?: bool
     redoInFile = false;
     log.warn('io', `the undo history was not saved: ${(e as Error).message}`);
   }
-  return { bytes: packProject(doc, packed, thumb, extraEntries), missing, saved: { project, redo: redoInFile ? live.future : null }, late: made === LATE };
+  const redo = redoInFile ? live.future : null;
+  return { bytes: await packCard(cardParts(doc, packed, thumb, extraEntries)), missing, saved: { project, redo }, late: made === LATE };
 }
 
 function triggerDownload(bytes: Uint8Array, fileName: string): void {
@@ -321,6 +324,33 @@ function once(fn: () => Promise<void>): Promise<void> {
     inflight = null;
   });
   return inflight;
+}
+
+/** The card as the save that runs took it; null while it still asks for a name, and when none runs. */
+let taken: Project | null = null;
+/** The card as it was last written under its name. */
+let written: Project | null = null;
+/** For a save of another kind that is asked for while one runs: after it. (While a name is asked for, that question is the answer.) */
+function after(fn: () => Promise<void>): Promise<void> {
+  if (!inflight) return once(fn);
+  return taken ? inflight.catch(() => {}).then(() => after(fn)) : inflight;
+}
+let again: Promise<void> | null = null;
+/**
+ * Ctrl+S while a save runs. The one that runs has the card as it was when it began: what was changed since is saved after it, unless it
+ * failed (that was said, and the card still counts as not saved) or another card was opened.
+ */
+function saveAgain(): Promise<void> {
+  const from = taken, still = sameCard();
+  if (!from || useStore.getState().project === from) return inflight!;
+  again ??= inflight!
+    .catch(() => {})
+    .then(() => {
+      again = null;
+      const st = useStore.getState();
+      return written === from && still() && st.dirty && st.savedName ? saveProject() : undefined;
+    });
+  return again;
 }
 
 /** Ask for a project name (with an overwrite warning for existing backend projects). */
@@ -417,6 +447,7 @@ async function saveUnder(name: string): Promise<void> {
   const before = useStore.getState().project.name;
   const still = sameCard();
   const snapshot = renameProject(clean);
+  taken = snapshot;
   busy('Saving…');
   log.info('io', `saving “${clean}” (${snapshot.layers.length} pieces)`);
   try {
@@ -431,6 +462,7 @@ async function saveUnder(name: string): Promise<void> {
       await backendFetch(projectUrl(clean), { method: 'PUT', headers: { 'Content-Type': 'application/zip' }, body: bytes as Uint8Array<ArrayBuffer> });
       finishSaved(saved, clean, still);
       if (still()) rememberCard('saved', clean, Date.now());
+      written = snapshot;
       log.info('io', `saved “${clean}” (${formatBytes(bytes.length)}${missing.length ? `, ${missing.length} missing picture(s) skipped` : ''})`);
       status(`Saved “${clean}” (${formatBytes(bytes.length)})`);
       toast(missing.length ? `Saved “${clean}” — ${missing.length} missing picture(s) skipped` : `Saved “${clean}”`, missing.length ? 'warn' : 'ok');
@@ -452,6 +484,7 @@ async function saveUnder(name: string): Promise<void> {
     toast(`Save failed: ${(e as Error).message}`, 'error');
     throw e;
   } finally {
+    taken = null;
     busy(null);
   }
 }
@@ -469,6 +502,7 @@ async function askNameForThisCard(title: string): Promise<string | null> {
 
 /** Save to the backend under the project's current saved name (asks for a name the first time). */
 export function saveProject(): Promise<void> {
+  if (inflight) return saveAgain();
   return once(async () => {
     let name = useStore.getState().savedName;
     if (!name) {
@@ -481,12 +515,12 @@ export function saveProject(): Promise<void> {
 
 /** Save under a new name (backend). */
 export function saveProjectAs(name: string): Promise<void> {
-  return once(() => saveUnder(name));
+  return after(() => saveUnder(name));
 }
 
 /** Asks for a new name, then saves under it. */
 export function saveProjectAsInteractive(): Promise<void> {
-  return once(async () => {
+  return after(async () => {
     const name = await askNameForThisCard('Save card as…');
     if (name) await saveUnder(name).catch(() => {});
   });
@@ -554,27 +588,47 @@ export function fitCardInView(): void {
   st.setUi({ zoom: z, panX: (el.clientWidth - widthPx * z) / 2, panY: (el.clientHeight - heightPx * z) / 2 });
 }
 
-/** Opens .gluesday / .xmascard bytes: validates, replaces the asset store and the document. */
-export async function openProjectBytes(bytes: Uint8Array, opts: { savedName: string | null; fileName?: string; offset?: number }): Promise<Project> {
-  const up = unpackProject(bytes);
+const inSteps = async <T>(steps: Generator<void, T>): Promise<T> => (await runInSteps(steps, { urgency: URGENT }).done) as T;
+
+let opening: Promise<unknown> = Promise.resolve();
+/**
+ * Opens .gluesday / .xmascard bytes: validates, replaces the asset store and the document. One after another, as they were asked for: the
+ * last one asked for is the one that stays.
+ */
+export function openProjectBytes(bytes: Uint8Array, opts: { savedName: string | null; fileName?: string; offset?: number }): Promise<Project> {
+  const p = opening.then(() => openInSteps(bytes, opts));
+  opening = p.catch(() => undefined);
+  return p;
+}
+
+async function openInSteps(bytes: Uint8Array, opts: { savedName: string | null; fileName?: string; offset?: number }): Promise<Project> {
+  // All that takes time comes first, with pauses or beside the page. The card on the screen, its pictures and the store stay as they are
+  // until the new card is ready as a whole.
+  const up = await inSteps(unpackSteps(bytes));
   // the open guard (DOC-022): the card the crash note led with, opened again without an explicit offset
   let offset = opts.offset;
-  if (offset === undefined) offset = await guardedOffset(up.project.id, up.project.name, peekFileHistory(up.raw));
+  if (offset === undefined) offset = await guardedOffset(up.project.id, up.project.name, () => peekFileHistory(up.raw));
   // a card the user never named (old default 'Christmas card' or new 'My card') takes the file's name
   let renamedFrom: string | null = null;
   if (opts.fileName && isDefaultProjectName(up.project.name)) {
     renamedFrom = up.project.name;
     up.project.name = nameFromFileName(opts.fileName);
   }
-  clearAssets();
   // a card from before pictures were kept without camera notes: they are cut out as it opens, so the next save is clean
-  for (const [id, a] of up.assets) registerAsset(up.project.assets[id], new Blob([cleanedOrSame(a.bytes, a.mime) as Uint8Array<ArrayBuffer>], { type: a.mime }));
-  // the saved undo history: never blocks opening (readFileHistory does not throw; problems only shorten it)
-  const hist = readFileHistory(up.raw, up.project, { renamedFrom, isRegistered: (id) => hasAsset(id) });
-  for (const x of hist.extraAssets) registerAsset(x.meta as unknown as AssetMeta, new Blob([cleanedOrSame(x.bytes, x.mime) as Uint8Array<ArrayBuffer>], { type: x.mime }));
+  const pictures: [AssetMeta, Blob][] = [];
+  for (const [id, a] of up.assets) pictures.push([up.project.assets[id], await pictureOf(a)]);
+  // the saved undo history: never blocks opening (reading it does not throw; problems only shorten it)
+  const hist = await inSteps(readFileHistorySteps(up.raw, up.project, { renamedFrom, isRegistered: (id) => up.assets.has(id) }));
+  for (const x of hist.extraAssets) pictures.push([x.meta as unknown as AssetMeta, await pictureOf(x)]);
+  const { whenRimsReady } = await import('../crumple/maps');
+  // (the card that goes was worked on while the new one was being read: that is kept too)
+  if (hasUnautosavedChanges()) await checkpointBeforeOpening();
+
+  clearAssets();
+  for (const [meta, blob] of pictures) registerAsset(meta, blob);
   const shifted = shiftHistoryClamped<Project>(hist.past, hist.future, up.project, offset ?? 0);
   // a crumpled card has its own outline from the first picture (crumple/maps.ts)
-  await (await import('../crumple/maps')).whenRimsReady();
+  await whenRimsReady();
   const st = useStore.getState();
   // opened "without the last change": not the file's state (that step is in Redo) until the user redoes it
   const saved = shifted.offset !== 0 ? { project: up.project, redo: hist.future } : undefined;
@@ -619,10 +673,10 @@ function rememberOpenGuardWarned(key: string): void {
  * The open guard's question: when the guard is armed for this card and its saved history has a step to leave out, asks
  * "Open without the last change?" and returns the offset to open at (the redo list keeps the step). 0 / undefined = as saved.
  */
-async function guardedOffset(card: string, name: string, summary: RecoverySummary | null): Promise<number | undefined> {
+async function guardedOffset(card: string, name: string, summary: () => RecoverySummary | null): Promise<number | undefined> {
   const g = takeOpenGuard(card);
   if (!g) return undefined;
-  const plan = planCrashRestore(g.marker, summary, g.ctx);
+  const plan = planCrashRestore(g.marker, summary(), g.ctx);
   if (!plan.without) return undefined;
   // once per session (DOC-022): the same card and step is not asked about twice
   const warnKey = `${card}|${g.marker.head.id}|${g.marker.did.t}`;
@@ -652,11 +706,14 @@ export async function fetchSavedCardBytes(name: string, opts: { timeoutMs?: numb
 }
 
 /** The card in a file and its pictures, as opening it would have them, without opening it (project/openAhead.ts). */
-export function cardForBuilding(bytes: Uint8Array): { project: Project; pictures: [AssetMeta, Blob][] } {
-  const { project, assets } = unpackProject(bytes);
-  const pictures = [...assets].filter(([, a]) => a.mime.startsWith('image/')).map(([id, a]): [AssetMeta, Blob] => [project.assets[id], new Blob([cleanedOrSame(a.bytes, a.mime) as Uint8Array<ArrayBuffer>], { type: a.mime })]);
+export async function cardForBuilding(bytes: Uint8Array): Promise<{ project: Project; pictures: [AssetMeta, Blob][] }> {
+  const { project, assets } = await inSteps(unpackSteps(bytes)), pictures: [AssetMeta, Blob][] = [];
+  for (const [id, a] of assets) if (a.mime.startsWith('image/')) pictures.push([project.assets[id], await pictureOf(a)]);
   return { project, pictures };
 }
+
+/** A picture out of a card file, as the asset store keeps it. */
+const pictureOf = async (a: { mime: string; bytes: Uint8Array }): Promise<Blob> => new Blob([(await cleanedBeside(a.bytes)) as Uint8Array<ArrayBuffer>], { type: a.mime });
 
 /** The step list of a saved card's bytes without decoding any snapshot (null: no readable history, or not a card). */
 export function peekCardHistory(bytes: Uint8Array): RecoverySummary | null {

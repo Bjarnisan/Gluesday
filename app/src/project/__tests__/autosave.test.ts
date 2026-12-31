@@ -754,6 +754,92 @@ describe('change debounce (fake timers)', () => {
     expect(times).toEqual([12_000, 24_000, 32_000]);
   });
 
+  it('a hand that drags holds a due save up until it is still, but never past the longest wait', async () => {
+    vi.useFakeTimers();
+    const { as } = await newSession('s-a');
+    const times: number[] = [];
+    let t0 = Date.now(), moving = false;
+    const s = as.createSaveScheduler({ delayMs: 2500, maxWaitMs: 12_000, run: () => times.push(Date.now() - t0), held: () => moving, holdMs: 20_000 });
+    const from = () => ((t0 = Date.now()), (times.length = 0));
+    // due after 2.5 s; the hand is still after 4 s
+    s.poke();
+    moving = true;
+    vi.advanceTimersByTime(4000);
+    expect(times).toEqual([]);
+    expect(s.pending()).toBe(true);
+    moving = false;
+    vi.advanceTimersByTime(as.HELD_LOOK_MS);
+    expect(times.length).toBe(1);
+    expect(times[0]).toBeLessThanOrEqual(4000 + as.HELD_LOOK_MS);
+    // the hand does not rest: 12 s after the first change, as without it, also when it goes on changing the card
+    for (const changes of [false, true]) {
+      from();
+      moving = true;
+      s.poke();
+      for (let t = 0; t < 13_000; t += 100) {
+        vi.advanceTimersByTime(100);
+        if (changes && t < 11_000) s.poke();
+      }
+      expect(times).toEqual([12_000]);
+    }
+    // slower writes have raised the wait to 30 s: a hand holds it up for 20 (the regular save would have come by then)
+    s.setTiming(10_000, 30_000);
+    from();
+    s.poke();
+    vi.advanceTimersByTime(40_000);
+    expect(times).toEqual([20_000]);
+    // asked for at once (the page is hidden, something risky begins): no hand holds that up
+    from();
+    s.poke();
+    s.flush();
+    expect(times).toEqual([0]);
+  });
+
+  it('the regular save that comes into a drag is made when the hand is still, not at the end of the changes', async () => {
+    vi.useFakeTimers();
+    const { as } = await newSession('s-a');
+    const times: number[] = [], t0 = Date.now();
+    let moving = true;
+    const s = as.createSaveScheduler({ delayMs: 2500, maxWaitMs: 12_000, run: () => times.push(Date.now() - t0), held: () => moving });
+    s.hurry(); // (nothing to save)
+    expect(s.pending()).toBe(false);
+    s.poke();
+    vi.advanceTimersByTime(1000);
+    s.hurry();
+    for (let t = 0; t < 2000; t += 100) vi.advanceTimersByTime(100), s.poke();
+    expect(times).toEqual([]);
+    moving = false;
+    vi.advanceTimersByTime(100);
+    expect(times.length).toBe(1);
+    // (and the next change waits its 2.5 s again)
+    s.poke();
+    vi.advanceTimersByTime(2400);
+    expect(times.length).toBe(1);
+    vi.advanceTimersByTime(100);
+    expect(times.length).toBe(2);
+  });
+
+  it('a hand moves while it drags: not when it only passes, rests, or has let go', async () => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    const { handMoves, STILL_MS, watchHand } = await import('../hand');
+    const on = new Map<string, (e: object) => void>();
+    watchHand({ addEventListener: (type: string, fn: (e: object) => void) => void on.set(type, fn) } as unknown as Window);
+    const move = (buttons: number) => on.get('pointermove')!({ buttons });
+    expect(handMoves()).toBe(false);
+    move(0);
+    expect(handMoves()).toBe(false);
+    move(1);
+    expect(handMoves()).toBe(true);
+    vi.advanceTimersByTime(STILL_MS - 1);
+    expect(handMoves()).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(handMoves()).toBe(false);
+    move(1);
+    on.get('pointerup')!({});
+    expect(handMoves()).toBe(false);
+  });
+
   it('flush and cancel; slower writes raise the debounce', async () => {
     vi.useFakeTimers();
     const { as } = await newSession('s-a');

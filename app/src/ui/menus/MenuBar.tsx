@@ -68,6 +68,7 @@ const MENUS = [
   { id: 'help', label: 'Help', code: 'KeyH' },
 ] as const;
 
+/** What stands in one menu. It asks the card, the view and the settings some thirty things: only for a menu that is on screen (OpenMenu). */
 function useMenuItems(id: string, open: boolean): MenuItem[] {
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
@@ -253,8 +254,16 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
   return [];
 }
 
-function TopMenu(props: { id: string; label: string; open: boolean; onOpen: (id: string | null, kb?: boolean) => void; kb: boolean; onSideways: (d: -1 | 1) => void }) {
+/**
+ * A menu that is open, or on its way out. The entries are asked for here and not in the title above it: six closed menus asked two
+ * hundred questions at every step of a drag, for nobody. (The keys of the entries do not come from here: A.handleAccelerator.)
+ */
+function OpenMenu(props: { id: string; label: string; open: boolean; closing: boolean; kb: boolean; onClose: () => void; onSideways: (d: -1 | 1) => void }) {
   const items = useMenuItems(props.id, props.open);
+  return <NotepadMenu items={items} seed={props.id} onClose={props.onClose} autoFocus={props.kb} onSideways={props.onSideways} className="pk-dropdown" wide={props.id === 'style'} ariaLabel={props.label} closing={props.closing} />;
+}
+
+function TopMenu(props: { id: string; label: string; open: boolean; onOpen: (id: string | null, kb?: boolean) => void; kb: boolean; onSideways: (d: -1 | 1) => void }) {
   const { mounted, closing } = useExit(props.open);
   return (
     <div className={`pk-topmenu ${props.open ? 'is-open' : ''}`}>
@@ -288,7 +297,7 @@ function TopMenu(props: { id: string; label: string; open: boolean; onOpen: (id:
         {props.label.slice(1)}
       </button>
       {/* UI-31/33: closing (Esc, outside click, an item chosen, switching to another menu) plays the exit; the item's action has already run */}
-      {mounted && <NotepadMenu items={items} seed={props.id} onClose={() => props.onOpen(null)} autoFocus={props.kb} onSideways={props.onSideways} className="pk-dropdown" wide={props.id === 'style'} ariaLabel={props.label} closing={closing} />}
+      {mounted && <OpenMenu id={props.id} label={props.label} open={props.open} closing={closing} kb={props.kb} onClose={() => props.onOpen(null)} onSideways={props.onSideways} />}
     </div>
   );
 }
@@ -357,6 +366,18 @@ function ProjectName() {
   );
 }
 
+/** The two buttons on the right. Their own component: the bar is not drawn anew because there is something to undo. */
+function UndoButtons() {
+  const canUndo = useStore((s) => s.past.length > 0);
+  const canRedo = useStore((s) => s.future.length > 0);
+  return (
+    <>
+      <IconButton icon="undo" label="Undo (Ctrl+Z)" size="sm" onClick={A.undo} disabled={!canUndo} />
+      <IconButton icon="redo" label="Redo (Ctrl+Y)" size="sm" onClick={A.redo} disabled={!canRedo} />
+    </>
+  );
+}
+
 export function MenuBar() {
   const theme = useUiTheme();
   const openMenu = useMenuUi((s) => s.openMenu);
@@ -364,8 +385,6 @@ export function MenuBar() {
   const local = useMenuUi((s) => s.local);
   const [kb, setKb] = useState(false);
   const barRef = useRef<HTMLDivElement>(null);
-  const canUndo = useStore((s) => s.past.length > 0);
-  const canRedo = useStore((s) => s.future.length > 0);
 
   // accelerators
   useEffect(() => {
@@ -512,8 +531,7 @@ export function MenuBar() {
         {/* Simple / All settings: always on screen, never squeezed (the card name gives way first) */}
         <LevelSwitch />
         <QuickLink />
-        <IconButton icon="undo" label="Undo (Ctrl+Z)" size="sm" onClick={A.undo} disabled={!canUndo} />
-        <IconButton icon="redo" label="Redo (Ctrl+Y)" size="sm" onClick={A.redo} disabled={!canRedo} />
+        <UndoButtons />
         <IconButton icon="save" label="Save (Ctrl+S)" size="sm" onClick={() => void A.save()} />
         <IconButton icon="export" label="Save or send (Ctrl+E)" size="sm" onClick={A.exportImage} />
       </div>
