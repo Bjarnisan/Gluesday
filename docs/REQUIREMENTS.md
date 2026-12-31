@@ -13073,3 +13073,11 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Check: `craftbox/__tests__/handle.test.ts`, `craftbox/__tests__/pipeCleaner.test.ts`, `raytrace/shape/__tests__/pipeOnPipe.test.ts`.
 - Evidence: one real handle beside ours, same lamp and size: middle blue 32, 60, 139 (real) and 36, 63, 120 (ours); its line within 4.5 mm of the points measured on the real one. Built on team/next-handle, not in main. Partly met: the lit rim is less bright, the knots have more lumps than the real single crossing, the wound end lies beside the leg instead of hidden under it, and the edge of the shadow is toothed.
 
+**RND-232 · The wooden tables of a photo look like real wood** - *Partly met* (two judges: "tables smeared, grain as short dashes, black cracks in the dark wood") · deduced
+
+- Pale and dark wood are boards cut from a log (`raytrace/photo/boards.ts`): year lines that run on, arches on flat sawn boards, close straight lines on quarter sawn ones, a knot here and there; short faint pores along the fibres; a thin finish with uneven sheen and hair scratches. No cup rings and no dark nicks. The boards' places and, within 2 %, their mean colour, shine and roughness are as before.
+- Only cards with `Project.woodAs` (new ones; an older card through "Update to the newest look"). Without the mark the older tables' programs, to the bit. The Standard and 3D paper views have tables of their own and are not changed.
+- Source: blind test of our photos against real ones.
+- Check: `raytrace/photo/__tests__/boards.test.ts`, `project/__tests__/newestLook.test.ts`.
+- Not met yet: the owner has not seen it; no new blind test; some boards' lines are more regular than real ones; the dark wood has less figure than a real walnut top.
+- Evidence: two cards of the blind test before and after, by window and lamp, 3000 px. Table textures: mean linear colour within 1.5 % of the older tables; painting them takes the same time (about 1 s of a 90 s photo).

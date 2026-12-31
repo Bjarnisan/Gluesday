@@ -15,6 +15,7 @@ import { cutToOutline, matEdge, matOutline } from '../mat';
 import type { RtCamera, RtMaterial, RtMesh, RtScene, RtTexture, V3 } from '../scene';
 import { FLAT } from '../skin';
 import { FELT, LINEN } from './cloth';
+import { BOARDS, OLD_BOARDS } from './boards';
 import { breathe, painted } from './heavy';
 import { KRAFT } from './kraft';
 import { MAT, matUniforms } from './matLook';
@@ -27,9 +28,10 @@ const VS = `#version 300 es
 layout(location=0) in vec2 a_unit;
 out vec2 v_uv;
 void main() { v_uv = a_unit; gl_Position = vec4(a_unit * 2.0 - 1.0, 0.0, 1.0); }`;
-type Look = 'wood' | 'dark' | 'grey' | 'mat' | 'linen' | 'kraft' | 'felt' | 'other';
+type Look = 'boards' | 'oldBoards' | 'wood' | 'dark' |'grey' | 'mat' | 'linen' | 'kraft' | 'felt' | 'other';
 /** Each look: its text, and how it is called. (`other`: the plain backdrop, as everywhere in the program.) */
 const LOOKS: Record<Look, [glsl: string, call: string]> = {
+  boards: [BOARDS, 'photoBoards(p, pc, '], oldBoards: [OLD_BOARDS, 'photoOldBoards(p, pc, '],
   wood: [WOOD, 'photoWood(p, pc, '], dark: [VARNISHED, 'photoVarnished(p, pc, '], grey: [GREY_PAPER, 'photoStudio(p, pc, '], mat: [MAT, 'photoMat(p, '], linen: [LINEN, 'photoLinen(p, '], kraft: [KRAFT, 'photoKraft(p, '], felt: [FELT, 'photoFelt(p, '], other: [SURFACES, 'surface(u_kind, p, '],
 };
 /** By the number of the surface (three/render/table.ts SURFACE_KIND); what is not there is `other`. */
@@ -129,7 +131,12 @@ const dot3 = (a: readonly number[], b: readonly number[]): number => a[0] * b[0]
 
 export const onMat = (project: Project): boolean => project.background.surface === 'cutting-mat';
 const program = (look: Look): [name: string, vs: string, fs: string] => [`raytrace-photo-${look}`, VS, FS(look)];
-const looks = (project: Project): Look[] => (onMat(project) ? ['wood', 'mat'] : [BY_KIND[SURFACE_KIND[project.background.surface] ?? 1] ?? 'other']);
+/** A card with Project.woodAs has its wooden tables from boards.ts (RND-232), the one under a cutting mat too. */
+const FROM_LOGS: Partial<Record<Look, Look>> = { wood: 'boards', dark: 'oldBoards' };
+const looks = (project: Project): Look[] => {
+  const all: Look[] = onMat(project) ? ['wood', 'mat'] : [BY_KIND[SURFACE_KIND[project.background.surface] ?? 1] ?? 'other'];
+  return project.woodAs === 1 ? all.map((l) => FROM_LOGS[l] ?? l) : all;
+};
 /** Name and sources of the programs that paint this card's table: seconds of work for some drivers, so they are asked for early. */
 export const tablePrograms = (project: Project): [name: string, vs: string, fs: string][] => looks(project).map(program);
 
@@ -149,7 +156,9 @@ export async function paintTable(kit: GLKit, noise: WebGLTexture, project: Proje
         .f('u_rect', ...rect).f('u_turn', ...(look === 'mat' ? [1, 0, 0, 0] : turn)).f('u_mid', w / 2, h / 2).f('u_pix', rect[2] / px)
         .i('u_what', what);
       if (look === 'other') p.i('u_kind', SURFACE_KIND[project.background.surface]);
-      if (look === 'wood' || look === 'dark' || look === 'grey' || look === 'mat') for (const [name, ...value] of [['u_lived', LIVED_IN.on] as const, ...wearUniforms(project.id, w, h)]) p.f(name, ...value);
+      // (no cup ring on the boards of RND-232: it looked drawn)
+      const logs = look === 'boards' || look === 'oldBoards';
+      if (logs || look === 'wood' || look === 'dark' || look === 'grey' || look === 'mat') for (const [name, ...value] of [['u_lived', LIVED_IN.on] as const, ...wearUniforms(project.id, w, h)]) p.f(name, ...(logs && name === 'u_ring' ? [0, 0, 0, 0] : value));
       if (look === 'wood') p.f('u_whole', fine ? 1 : 0);
       if (look === 'mat') for (const [name, ...value] of matUniforms(mat!)) p.f(name, ...value);
       kit.drawQuad();
@@ -171,7 +180,7 @@ export async function paintTable(kit: GLKit, noise: WebGLTexture, project: Proje
     // (one texel more all round, so that a tile goes on where its neighbour ends)
     const e = side / (px - 2), rect: Rect = [x - e, y - e, side + 2 * e, side + 2 * e], look: Look = own ? 'mat' : under, colour = await paint(rect, px, 0, look);
     await breathe();
-    out.push({ rect, tile: [x, y, side, side], colour, skin: await paint(rect, px, 1, look), mat: own, varnish: look === 'dark' });
+    out.push({ rect, tile: [x, y, side, side], colour, skin: await paint(rect, px, 1, look), mat: own, varnish: look === 'dark' || look === 'oldBoards' });
     await breathe();
   }
   return out;

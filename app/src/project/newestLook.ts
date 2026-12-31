@@ -41,6 +41,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.curledAs': true,
   'Project.rimmedAs': true,
   'Project.mirroredAs': true,
+  'Project.woodAs': true,
   'Background.overEdge': true,
   'CardCrease.lit': true,
   'CardShape.hole': true,
@@ -169,6 +170,7 @@ const SAY = {
   curl: () => 'Standing up, the two sides of the card bend a little.',
   rims: () => 'Photos of the card show its cut edges and its fold as uneven as paper’s.',
   foil: () => 'Foil in photos of the card mirrors the room round it.',
+  wood: () => 'The wooden table in photos of the card has a more natural grain.',
   crumple: () => 'The creases of the crumpled card catch the light.',
   stamp: () => 'The stamp edge gets larger holes.',
   date: () => 'The date on the tape picture is sized to the picture.',
@@ -356,6 +358,10 @@ function walk(was: Project): { project: Project; look: OlderLook } {
     if (d.mirroredAs !== NEW_CARD_MARKS.mirroredAs) {
       d.mirroredAs = NEW_CARD_MARKS.mirroredAs;
       if (needsOfCard(d as Project).has('foil')) note('foil', 'card');
+    }
+    if (d.woodAs !== NEW_CARD_MARKS.woodAs) {
+      d.woodAs = NEW_CARD_MARKS.woodAs;
+      if (['wood', 'dark-wood', 'cutting-mat'].includes(d.background.surface)) note('wood', 'card');
     }
     if (d.crease && d.crease.lit !== N.CREASE_LIT) {
       d.crease.lit = N.CREASE_LIT;
