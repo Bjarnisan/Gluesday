@@ -6,6 +6,7 @@ import { createProject, createShapeLayer, createTapeLayer } from '../../model/fa
 import type { Layer, Project } from '../../model/types';
 import type { GLKit } from '../glkit';
 import { RENDER_PROGRAMS, Renderer } from '../Renderer';
+import { sheetNeeds } from '../standIns';
 
 /** A kit that makes a program when it is told to. */
 function fakeKit(software: 'per draw' | 'at once' | null = null) {
@@ -34,7 +35,7 @@ function fakeKit(software: 'per draw' | 'at once' | null = null) {
 /** `app`: as in the program, with stand-ins for the whole piece program. */
 function rig(app = false, software: 'per draw' | 'at once' | null = null) {
   const k = fakeKit(software), glue = createGluePass(k.kit);
-  const r = Object.assign(Object.create(Renderer.prototype), { kit: k.kit, glue, deferFullPiece: app, steps: null, wholeWait: null, sheetWait: null, cutWait: null, bridge: null, onScreen: false, leftOut: false, cache: { dummyTex: () => null }, warming: null, warmDone: false, firstDone: false, firstWarm: null, tableWait: null, laterCame: null, glitterThere: false, warmTimes: {}, invalidate: vi.fn(), prime: vi.fn(), paper() {}, paper2() {}, wear() {}, crumple() {}, optical: () => ({ grainTexture() {} }), prefetchFullPiece() {} }) as Renderer;
+  const r = Object.assign(Object.create(Renderer.prototype), { kit: k.kit, glue, deferFullPiece: app, steps: null, wholeWait: null, sheetWait: null, cutWait: null, wrinkledWait: undefined, askWrinkled: null, bridge: null, onScreen: false, leftOut: false, cache: { dummyTex: () => null }, warming: null, warmDone: false, firstDone: false, firstWarm: null, tableWait: null, laterCame: null, glitterThere: false, warmTimes: {}, invalidate: vi.fn(), prime: vi.fn(), paper() {}, paper2() {}, wear() {}, crumple() {}, optical: () => ({ grainTexture() {} }), prefetchFullPiece() {} }) as Renderer;
   return { ...k, glue, r };
 }
 const LATER = /^(render-table|render-piece|glue-tape-\d|glue-surface-[56])$/;
@@ -167,6 +168,48 @@ describe('stand-ins for the whole piece program', () => {
     await finish((n) => n === 'render-piece');
     expect([pinking.yet, foil.yet]).toEqual([true, true]);
     expect(redrawn.mock.calls.length).toBeGreaterThan(before); // what a stand-in drew is drawn again
+  });
+});
+
+describe('the stand-in for a wrinkled sheet', () => {
+  const kindergarten = (): Project => ({ ...createProject({ styleId: 'kindergarten' }), layers: [] }), asks = (a: string[]): number => a.filter((n) => n === 'render-piece-wrinkled').length;
+  it('is made only for a card that has such a sheet, once, and shows it before the whole program is there', async () => {
+    const flat = rig(true);
+    shown(flat.r, card());
+    await flat.finish(() => true);
+    expect(asks(flat.asked)).toBe(0);
+
+    const { r, asked, finish } = rig(true), p = kindergarten(), s = shown(r, p);
+    // (asked for at once, beside the others, not when the first group is there)
+    expect(asks(asked)).toBe(1);
+    await finish((n) => !LATER.test(n) && n !== 'render-piece-wrinkled');
+    expect(s.yet).toBe(false);
+    await finish((n) => n === 'render-piece-wrinkled');
+    expect(s.yet).toBe(true);
+    expect(r.sheetFor(p)).toBeNull();
+    expect(asks(asked)).toBe(1);
+  });
+
+  it('is asked for when such a card is opened in the first seconds, and no more when the whole program is there', async () => {
+    const early = rig(true), late = rig(true);
+    void early.r.warmUp();
+    early.r.wantFor(kindergarten());
+    expect(asks(early.asked)).toBe(1);
+    void late.r.warmUp();
+    await late.finish((n) => n === 'render-piece');
+    late.r.wantFor(kindergarten());
+    expect(asks(late.asked)).toBe(0);
+    expect(late.r.sheetFor(kindergarten())).toBeNull();
+  });
+
+  it('is not enough on a table, under a scanner lid or for foil', () => {
+    const base = kindergarten(), wrinkled = (over: Partial<Project>): string | null => sheetNeeds({ ...base, ...over } as Project);
+    expect(wrinkled({})).toBe('wrinkled');
+    expect(wrinkled({ foldedAs: undefined })).toBe('wrinkled'); // (a card of an earlier version)
+    expect(wrinkled({ finish: { ...base.finish, showSurface: true } })).toBeNull();
+    expect(wrinkled({ background: { ...base.background, paper: { ...base.background.paper, type: 'foil' } } })).toBeNull();
+    expect(sheetNeeds(createProject({ styleId: 'zine' }))).toBeNull();
+    expect(sheetNeeds(card())).toBe('flat');
   });
 });
 

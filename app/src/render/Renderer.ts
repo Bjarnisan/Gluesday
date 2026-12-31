@@ -101,7 +101,7 @@ import { ProgramSteps } from './programSteps';
 import { SheetSoon } from './sheetSoon';
 import { pageGone } from './pageSight';
 import type { SmallPiece } from './shaders/pieceSmall';
-import { CARD_SHEET, CUT_PIECE, piecesNeed, plainSheet } from './standIns';
+import { CARD_SHEET, CUT_PIECE, piecesNeed, sheetNeeds, WRINKLED_SHEET } from './standIns';
 import { withFire } from '../holes/drawn';
 import { afterFire, pastTheEdge, wholeCard } from './burntShape';
 import { creaseRuns, CreasePass, type CreaseFrame } from './creaseDraw';
@@ -467,6 +467,9 @@ export class Renderer {
   private wholeWait: Promise<void> | null = null;
   private sheetWait: Promise<void> | null = null;
   private cutWait: Promise<void> | null = null;
+  /** The same for a wrinkled sheet; undefined: no card has asked for it (askWrinkled). */
+  private wrinkledWait: Promise<void> | null | undefined;
+  private askWrinkled: (() => void) | null = null;
   /** Drawing in software, what the first picture does not need is made one after another (programSteps.ts). Null: all is handed over at once. */
   private steps: ProgramSteps | null = null;
   /** Draws on screen in place of the whole piece program until that is there (pieceProgram). */
@@ -634,6 +637,11 @@ export class Renderer {
     if (small) {
       this.sheetWait = standIn(CARD_SHEET).then(() => void (this.sheetWait = null));
       this.cutWait = standIn(CUT_PIECE).then(() => void (this.cutWait = null));
+      this.askWrinkled = () => {
+        this.askWrinkled = null;
+        this.wrinkledWait = standIn(WRINKLED_SHEET).then(() => void (this.wrinkledWait = null));
+        void this.wrinkledWait.then(() => this.laterCame?.());
+      };
     }
     // (the whole piece program never waits for its turn: the first drag needs it, for the pictures of what lies above the piece in hand)
     const [whole, table] = rest.map((p) => {
@@ -679,6 +687,7 @@ export class Renderer {
   }
   /** A card was opened: what it is drawn with is begun now, if it still waited for its turn (stillFor). */
   wantFor(project: Project, beside: readonly Layer[] = []): void {
+    if (!this.warmDone) this.sheetFor(project); // (a wrinkled sheet asks for its stand-in)
     if (!this.steps?.left) return;
     this.steps.hold();
     this.stillFor(project, beside);
@@ -712,7 +721,10 @@ export class Renderer {
       this.steps?.want((n) => n === 'render-table');
       return this.tableWait;
     }
-    return this.wholeOr(plainSheet(project) ? this.sheetWait : undefined);
+    const need = sheetNeeds(project);
+    // (made only for a card that has such a sheet: every other start would be the slower for it)
+    if (need === 'wrinkled' && this.wholeWait) this.askWrinkled?.();
+    return this.wholeOr(need === 'flat' ? this.sheetWait : need === 'wrinkled' ? this.wrinkledWait : undefined);
   }
   /** What is still to be waited for: the whole piece program or a stand-in, whichever comes first (`standIn` null: it is there; undefined: none fits). */
   private wholeOr(standIn: Promise<void> | null | undefined): Promise<void> | null {
@@ -758,7 +770,9 @@ export class Renderer {
       const c = card();
       return c ? this.stillFor(c.project, c.beside) : [];
     };
+    const now = card();
     if (this.steps) need(); // (its own are begun beside those of every card)
+    else if (now) this.sheetFor(now.project); // (a wrinkled sheet asks for its stand-in)
     await this.firstWarm;
     for (;;) {
       const wait = need();
