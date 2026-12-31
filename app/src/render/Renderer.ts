@@ -122,7 +122,7 @@ import { besides, throughWindow } from './window';
 import { HeldAbove, onHeldPicked, onHeldPressed, picked, trialOn as heldTrialOn, type Raw, noFurther } from './heldAbove';
 import { changedBoxes, drawnAnew, farLooks, grow, holds, join, layerBoxes, groundCarries, layerSlants, meets, moveOrder, patchRects, shifted, solidBoxes, unsteadyBoxes, type Box, type Held, type Setting, type Slant } from './influence';
 import { AT_REST_MAX_BYTES, cutBelow, keepsUnder, sameBelow, UNDER_LINGER_MS, UNDER_MAX_BYTES, UNDER_SMALL_BYTES, type Drawn, type Under } from './under';
-import { CORNER_KEEP_FS, CornerKeep, type Box4, type OwnLineTex } from './cornerKeep';
+import { CORNER_KEEP_FS, CornerKeep, dotsOnCard, type Box4, type OwnLineTex } from './cornerKeep';
 import type { OwnEdge } from '../build/ownTear';
 import { cardEdgeTool, type CardOutline } from '../cut/cardOutline';
 import { sticksOut } from '../model/cardShapes';
@@ -3826,7 +3826,8 @@ export class Renderer {
 
     // glue never ends up on the table: scissor glue passes to the card when the table is shown
     {
-      const [sx0, sy0, sx1, sy1] = cardBox;
+      // (with nothing around the card only dots whose middle is on it: glue takes what is under it for paper, and wrote "nothing" back as black)
+      const [sx0, sy0, sx1, sy1] = open ? dotsOnCard(reg, W, H) : cardBox;
       this.cardScissor = onSurface
         ? () => {
             gl.enable(gl.SCISSOR_TEST);

@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { bounds, pointInRing, signedArea, type Ring } from '../../geometry/polygon';
 import { rasterizeCoverage } from '../../geometry/raster';
 import { drawnShape } from '../../model/cardShapes';
-import { createProject } from '../../model/factory';
-import type { Project } from '../../model/types';
+import { createProject, createShapeLayer, createTapeLayer } from '../../model/factory';
+import { DEFAULT_STICKER } from '../../model/sticker';
+import type { Project, ShapeLayer, TapeLayer } from '../../model/types';
+import { layoutOf } from '../../render/capture/caps';
 import { cutSizeMm, defaultOptions, describePlan, planExport } from '../choices';
-import { cutRings, fillOut, nearestSeed, roomIn, runOn, type Pixels } from '../outline';
+import { filmsOut } from '../film';
+import { cutRings, fillOut, filmOnWhite, nearestSeed, roomIn, runOn, type Pixels } from '../outline';
 import { makePdfDoc } from '../pdf';
 
 /** A red disc with a blue right half, see-through beside it, and a round hole. */
@@ -64,6 +67,72 @@ describe('a piece that sticks out over the edge', () => {
         if (want && c.join() !== want.join()) expect.fail(`${c.join()} at ${i / K - 20}, ${j / K - 20} mm: ${toCard} mm from the card, ${toStar} from the piece`);
       }
     });
+});
+
+describe('clear tape that sticks out over the edge', () => {
+  /** A card with one strip across the middle of its right side, and its picture as the render gives it: the film hides 15 % of nothing. */
+  function taped(more: Partial<TapeLayer> = {}, over: 'out' | 'cut' = 'out'): { card: Project; picture: () => Pixels; scale: number; at: (xMm: number, yMm: number) => [number, number] } {
+    const p = createProject(), l = { ...createTapeLayer(p, p.canvas.widthPx, p.canvas.heightPx / 2), ...more }, scale = 0.2, card: Project = { ...p, background: { ...p.background, overEdge: over }, layers: [l] };
+    const [x0, y0, x1, y1] = layoutOf(card).frameRect, w = Math.round((x1 - x0) * scale), h = Math.round((y1 - y0) * scale), mm = p.canvas.dpi / 25.4, W = p.canvas.widthPx / mm, H = p.canvas.heightPx / mm;
+    const picture = (): Pixels => {
+      const data = new Uint8ClampedArray(4 * w * h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const X = ((x + 0.5) / scale + x0) / mm, Y = ((y + 0.5) / scale + y0) / mm;
+        if (X > 0 && Y > 0 && X < W && Y < H) data.set([180, 30, 40, 255], 4 * (y * w + x));
+        else if (over === 'out' && Math.abs(X - W) < l.lengthMm / 2 && Math.abs(Y - H / 2) < l.widthMm / 2) data.set([200, 200, 190, 38], 4 * (y * w + x));
+      }
+      return { data, width: w, height: h };
+    };
+    return { card, picture, scale, at: (X, Y) => [Math.round((X * mm - x0) * scale), Math.round((Y * mm - y0) * scale)] };
+  }
+  const K = (0.2 * 300) / 25.4;
+
+  it('is cut out with the card, as film on white paper, with none of the card’s colour under it', () => {
+    const { card, picture, scale, at: px } = taped(), p = picture(), films = filmsOut(card, scale);
+    const bare = bounds(cutRings(p, K));
+    expect(films).toHaveLength(1);
+    expect(filmOnWhite(p, films)).toBe(true);
+    const rings = cutRings(p, K), b = bounds(rings);
+    expect(rings).toHaveLength(1);
+    // (half of the 40 mm strip sticks out)
+    expect((b.maxX - bare.maxX) / K).toBeCloseTo(20, 0);
+    expect(pointInRing(...px(127 + 15, 177.8 / 2), rings[0])).toBe(true);
+    expect(pointInRing(...px(127 + 15, 177.8 / 2 + 11), rings[0])).toBe(false);
+    const g = runOn(p, 0, 3, K), of = (x: number, y: number): number[] => at(g, ...px(x, y));
+    for (const x of [128, 130, 140]) expect(Math.min(...of(x, 177.8 / 2).slice(0, 3))).toBeGreaterThan(240);
+    // (beside the strip the card's colour runs on as it always did)
+    expect(of(128.5, 60).slice(0, 3)).toEqual([180, 30, 40]);
+  });
+
+  it('under a strip that hides half of what is behind it the card’s colour does not show', () => {
+    const { card, picture, scale, at: px } = taped({ tape: 'washi' }), p = picture();
+    for (let i = 3; i < p.data.length; i += 4) if (p.data[i] === 38) p.data.set([230, 210, 200, 135], i - 3);
+    filmOnWhite(p, filmsOut(card, scale));
+    const [r, g, b] = at(runOn(p, 0, 3, K), ...px(128, 177.8 / 2));
+    expect(r - Math.min(g, b)).toBeLessThan(25);
+    expect(g).toBeGreaterThan(220);
+  });
+
+  it('only a see-through strip that sticks out: any other card is printed as it was', () => {
+    const none = (more: Partial<TapeLayer>, over: 'out' | 'cut' = 'out'): void => expect(filmsOut(taped(more, over).card, 0.2), JSON.stringify([more, over])).toEqual([]);
+    none({}, 'cut');
+    none({ overEdge: 'cut' });
+    none({ visible: false });
+    none({ tape: 'duct' });
+    expect(filmsOut(taped({ overEdge: 'out' }, 'out').card, 0.2)).toHaveLength(1);
+    // (no colour of the card may show through these either)
+    for (const tape of ['washi', 'masking'] as const) expect(filmsOut(taped({ tape }).card, 0.2)).toHaveLength(1);
+    const { card } = taped(), star = createShapeLayer(card, 'star'), of = (more: Partial<ShapeLayer>): number => filmsOut({ ...card, layers: [{ ...star, ...more }] }, 0.2).length;
+    expect([of({}), of({ opacity: 0.6 }), of({ sticker: { ...DEFAULT_STICKER, backing: 'clear' } }), of({ sticker: DEFAULT_STICKER })]).toEqual([0, 1, 1, 0]);
+  });
+
+  it('does not touch what is solid, empty, or elsewhere', () => {
+    const { card, picture, scale } = taped(), p = picture(), was = picture();
+    p.data.set([10, 20, 30, 60], 0); // (a soft dot far from the strip)
+    filmOnWhite(p, filmsOut(card, scale));
+    expect(at(p, 0, 0)).toEqual([10, 20, 30, 60]);
+    for (let i = 4; i < was.data.length; i += 4) if (was.data[i + 3] !== 38) expect(p.data[i + 3]).toBe(was.data[i + 3]);
+  });
 });
 
 describe('colour that runs on past the cut', () => {
