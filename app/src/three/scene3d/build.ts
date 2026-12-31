@@ -459,6 +459,9 @@ export interface SceneOptions {
   dented?: { key: string; near(x: number, y: number): boolean };
   /** For a view that draws again: hot glue is worked out off the page, as it was until that has come (GlueSite.later). */
   later?(until: Promise<unknown>): void;
+  /** This is a picture of its own of layers that are on screen elsewhere too, with other things round them (popup/scene.ts): its hot glue is
+   *  worked out and settles under this name, or the two would each take the other's away. */
+  whose?: string;
 }
 
 /** All that is glued behind a card, seen in a window (photo), is no thicker than this share of the card. */
@@ -468,6 +471,15 @@ const SAG_MM = 0.8, SAG_AT_MM = 40;
 
 /** The card's sheet (sheet/card.ts) is asked for its height this far apart, mm: its narrowest fold is some 13 mm wide. */
 const SHEET_STEP_MM = 2;
+
+/** The layers of a card that are seen, and how large they lie there, for what asks for their glue ahead of a build. */
+export function* glueSites(input: RenderInput): Generator<{ input: RenderInput; rl: RenderLayer; mmPer: number }, void> {
+  for (const rl of input.layers) {
+    if ((rl.layer.opacity ?? 1) <= 0.001) continue;
+    const F = frameOf(rl.layerMatrix, input.project.canvas.dpi / 25.4);
+    if (F.sx > 0 && F.sy > 0) yield { input, rl, mmPer: Math.sqrt(F.sx * F.sy) };
+  }
+}
 
 export class SceneBuilder {
   /** A card that fire burnt through: all that is left of it. `bare`: nothing lies under it. */
@@ -526,17 +538,13 @@ export class SceneBuilder {
   /** Asks for the hot glue of this card ahead of building it with `later`. When there is more to wait for; null: it is all there. */
   hotGlue(input: RenderInput): Promise<unknown> | null {
     let wait: Promise<unknown> | null = null;
-    for (const rl of input.layers) {
-      if ((rl.layer.opacity ?? 1) <= 0.001) continue;
-      const F = frameOf(rl.layerMatrix, input.project.canvas.dpi / 25.4);
-      if (F.sx > 0 && F.sy > 0) askHotGlue({ input, rl, mmPer: Math.sqrt(F.sx * F.sy) }, (until) => (wait = until));
-    }
+    for (const site of glueSites(input)) askHotGlue(site, (until) => (wait = until));
     return wait;
   }
 
   /** What hotGlue(input) asked for is not wanted any more. */
-  dropHotGlue(input: RenderInput): void {
-    dropHotGlue(input);
+  dropHotGlue(input: RenderInput, whose?: string): void {
+    dropHotGlue(input, whose);
   }
 
   build(input: RenderInput, opts: SceneOptions = {}): Scene3D {
@@ -695,7 +703,7 @@ export class SceneBuilder {
         const glue = (what: Decal['what']): Solid3D[] => {
           if (!isSolidGlue(rl, piece, what, !!photo)) return [];
           const made = glueSolids({
-            input, what, photo: !!photo, rl, piece, later: opts.later, mmPer: Math.sqrt(F.sx * F.sy), widthMm: W, heightMm: H, rim: this.glueEnds(),
+            input, what, photo: !!photo, rl, piece, later: opts.later, whose: opts.whose, mmPer: Math.sqrt(F.sx * F.sy), widthMm: W, heightMm: H, rim: this.glueEnds(),
             toWorld: (x, y) => [F.a * x * F.sx - F.c * y * F.sy + F.e, F.b * x * F.sx - F.d * y * F.sy + F.f],
             ground: groundAt,
             version: String(hashSeed(F.a, F.b, F.c, F.d, F.e, F.f, F.sx, F.sy, cardThick, project.id, W, H, this.lies, ...(crease ? [crease.key] : []), ...special, ...placed.map((p) => p.version))),

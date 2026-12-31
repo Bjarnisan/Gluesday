@@ -1,81 +1,14 @@
 /**
  * The scene depends on the card alone, not on what was done before: pieces on hot glue are moved about and put back, and every mesh is
  * what a program just started makes of the same card, bit for bit. The hot glue is worked out as in the browser: asked for in workers,
- * quick first, slow after a quiet moment, the card built again whenever more has come. The workers are the real ones' code run in this
- * thread, each with modules of its own; only the two solvers that take seconds are stood in for by something plainly not the quick one.
+ * quick first, slow after a quiet moment, the card built again whenever more has come. The workers' own code runs in this thread (inPage.ts).
  */
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import type { GlueLayer, Project, ShapeLayer } from '../../../model/types';
 import type { Scene3D } from '..';
+import { differs, ended, soon, started, waiting, work, type Program } from './inPage';
 
-type Scope = { onmessage: ((e: { data: unknown }) => void) | null; postMessage(m: unknown): void };
-type Ask = { id: number; job?: object; slow?: boolean; press?: { over?: true; above?: { slow?: boolean } } };
-type Shaped = { height: Float32Array; by: string };
-type Answer = { shape?: Shaped; pressed?: { part: { shape: Shaped }; over?: { top: Float32Array; base: Float32Array } } };
-const g = globalThis as unknown as Record<string, unknown>;
-g.requestAnimationFrame ??= () => 0;
-
-const idle: Record<'hot' | 'map', Scope[]> = { hot: [], map: [] };
-/** What is still being worked out; while `held`, slow jobs wait (a hand that goes on before they are through). */
-let busy = 0, held = false;
-const waiting: (() => void)[] = [];
-class InPage {
-  onmessage: ((e: { data: unknown }) => void) | null = null;
-  onerror = null;
-  private dead = false;
-  private readonly kind: 'hot' | 'map';
-  private readonly scope: Scope;
-  constructor(url: unknown, private readonly o?: { name?: string }) {
-    this.kind = String(url).includes('hotMap') ? 'map' : 'hot';
-    this.scope = idle[this.kind].pop()!;
-  }
-  postMessage(m: Ask): void {
-    if (held && this.o?.name === 'hot-glue-settle') return void waiting.push(() => this.dead || this.postMessage(m));
-    const ask = structuredClone(m), slow = !!ask.slow || !!ask.press;
-    busy++;
-    setTimeout(() => {
-      busy--;
-      if (this.dead) return;
-      ask.slow = false;
-      if (ask.press?.above) ask.press.above.slow = false;
-      const out: unknown[] = [];
-      this.scope.postMessage = (r) => out.push(structuredClone(r));
-      this.scope.onmessage!({ data: ask });
-      for (const r of out as Answer[]) {
-        const s = slow && (r.shape ?? r.pressed?.part.shape);
-        if (s) { s.height.forEach((v, k) => (s.height[k] = 0.9 * v)); s.by = 'slow'; }
-        const over = r.pressed?.over;
-        if (s && over) over.top.forEach((_, k) => (over.top[k] = over.base[k] + s.height[k]));
-        if (!this.dead) this.onmessage?.({ data: r });
-      }
-    }, 0);
-  }
-  terminate(): void {
-    if (!this.dead) idle[this.kind].push(this.scope);
-    this.dead = true;
-  }
-}
-
-/** The program as it is when it has just been started: nothing kept from another. */
-async function started() {
-  delete g.Worker;
-  for (const [kind, n] of [['hot', 6], ['map', 1]] as const) while (idle[kind].length < n) {
-    vi.resetModules();
-    const scope: Scope = { onmessage: null, postMessage: () => {} };
-    vi.stubGlobal('self', scope);
-    await (kind === 'hot' ? import('../../../glue/hotSim/worker') : import('../../../glue/hotMap.worker'));
-    vi.unstubAllGlobals();
-    idle[kind].push(scope);
-  }
-  vi.resetModules();
-  g.Worker = InPage;
-  const { engine } = await import('../../../engine/Engine');
-  engine.builder.setWorkers(false);
-  const { SceneBuilder } = await import('..'), builder = new SceneBuilder(), { glueStats } = await import('../glue');
-  return { engine, builder, glueStats, cache: await import('../../../glue/hotSim/cache'), ...(await import('../../../model/factory')), ...(await import('../../../model/newMarks')), ...(await import('../../../util/random')) };
-}
-type Program = Awaited<ReturnType<typeof started>>;
-afterAll(() => { delete g.Worker; vi.unstubAllGlobals(); });
+afterAll(ended);
 
 type Place = { x: number; y: number; r?: number };
 type Places = Record<string, Place>;
@@ -109,13 +42,12 @@ function moved(w: Program, was: Project, places: Places, order: readonly string[
   }) };
 }
 
-const soon = (): Promise<void> => new Promise((r) => setTimeout(r, 2));
 /** A hand rests there with the pieces and goes on (ThreeRenderer.restAt): the glue is asked for, nothing is built. */
 async function rest(w: Program, p: Project): Promise<void> {
-  held = true;
+  work.held = true;
   w.builder.hotGlue(w.engine.renderInput(p));
-  do await soon(); while (busy);
-  held = false;
+  do await soon(); while (work.busy);
+  work.held = false;
 }
 /** Let go there, and built again whenever more has come, until nothing is on its way (ThreeRenderer.heldScene, rebuilt). */
 async function letGo(w: Program, p: Project) {
@@ -132,26 +64,10 @@ async function letGo(w: Program, p: Project) {
       builds++;
     }
     await soon();
-  } while (later || busy || gen !== w.cache.hotSimGeneration() || w.cache.slowShapePending(ids));
+  } while (later || work.busy || gen !== w.cache.hotSimGeneration() || w.cache.slowShapePending(ids));
   return { scene: scene!, builds, fields: w.glueStats.fields - fields };
 }
 
-/** Which meshes are not the same to the bit: how many corner points, from which one on, and by how much. */
-function differs(a: Scene3D, b: Scene3D): string {
-  return differences(a, b).join('\n');
-}
-function differences(a: Scene3D, b: Scene3D): string[] {
-  const A = [...a.sheets, ...a.solids], B = [...b.sheets, ...b.solids];
-  if (A.map((q) => q.id).join() !== B.map((q) => q.id).join()) return [`the meshes: ${A.map((q) => q.id).join()} / ${B.map((q) => q.id).join()}`];
-  return A.flatMap((q, i) => (['position', 'normal', 'index'] as const).flatMap((k) => {
-    const u = q.mesh[k], v = B[i].mesh[k];
-    if (u.length !== v.length) return [`${q.id} ${k}: ${u.length / 3} / ${v.length / 3}`];
-    const off = new Set<number>();
-    let most = 0;
-    for (let n = 0; n < u.length; n++) if (!Object.is(u[n], v[n])) { off.add(Math.floor(n / 3)); most = Math.max(most, Math.abs(u[n] - v[n])); }
-    return off.size ? [`${q.id} ${k}: ${off.size} of ${u.length / 3}, from ${[...off][0]} on, up to ${most}`] : [];
-  }));
-}
 /** What a program just started makes of the card as it is now. */
 async function anew(p: Project): Promise<Scene3D> {
   return (await letGo(await started(), structuredClone(p))).scene;
