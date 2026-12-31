@@ -84,7 +84,8 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   'build/shapes.ts': /const ladder = look\.cut\.skill;/,
   // watercolour: the painter's tables have one entry per ladder level (watercolourPaint.ts bySkill)
   // and foam pads: whether they are tucked in is a ladder level compared with a ladder level (PADS_HIDDEN)
-  'build/rasterize.ts': /skill: src\.look\.cut\.skill,|src\.look\.cut\.skill >= PADS_HIDDEN\) tuckPads/,
+  // and what is left of a pencil line: a table over the ladder levels (cut/templateLine.ts remainsOf)
+  'build/rasterize.ts': /skill: src\.look\.cut\.skill,|src\.look\.cut\.skill >= PADS_HIDDEN\) tuckPads|paintRemains\(.*, rings, look\.cut\.skill, key\)/,
   // delete motion: OutcomeInput.skill is the ladder value (tugRisk takes the ladder; care = the ladder less the mood)
   // a sticker's slip as it is laid: its table has one entry per ladder level (sticker/laySlip.ts)
   'ui/menus/actions.ts': /laidTransform\(l\.transform, l\.id, look\.cut\.skill,/,
