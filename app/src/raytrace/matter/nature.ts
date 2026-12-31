@@ -206,32 +206,41 @@ fn dyedHairs(M: Matter, p: vec2f, px: f32) -> f32 {
 }
 /**
  * The loose fibres of a dyed sheet on a card with the mark fibredAs (PAP-076; model/pulp.ts looseOf says how many, M.nature.w = -1 - that).
- * Real sheets: bare places and bunches; many short ones and few long; nearly all a little paler or deeper than the sheet, lying half in it, so
- * that each shows along a part of its length; a few clearly pale. x: tone on tone, above 0 paler; y: a clearly pale one, 0..1.
+ * About two thirds as many as dyedHairs sows, in bunches with bare places, and no two alike: half deeper than the sheet, a third paler in its
+ * own hue, one in eight nearly white; most just above the grain and a few plain; many short and few long, thin to as wide as before, nearly
+ * straight to curled, their ends dying away. x: ln of what a dyed one does to the sheet's colour; y: a nearly white one, 0..1 (loosened).
  */
-fn looseFibres(M: Matter, p: vec2f, px: f32) -> vec2f {
+fn looseFibres(M: Matter, p: vec2f, px: f32, amount: f32) -> vec2f {
   let r = p + 53.0 * fract(M.seed * vec2f(4.37, 9.11));
-  let lot = (1.7 * smoothstep(0.38, 0.68, 0.6 * vnoise(r / 5.5) + 0.4 * vnoise(r / 16.0 + 5.0)) + 0.08) * (-1.0 - M.nature.w);
+  let lot = (1.9 * smoothstep(0.36, 0.66, 0.6 * vnoise(r / 5.5) + 0.4 * vnoise(r / 16.0 + 5.0)) + 0.1) * min(amount, 1.15);
   var o = vec2f(0.0);
   for (var l = 0; l < 4; l++) {
     let size = select(3.1, 2.3, (l & 1) == 1); let t = 1.1 * f32(l); let turn = mat2x2f(cos(t), sin(t), -sin(t), cos(t));
     let q = turn * p / size + vec2f(13.7, 5.1) * f32(l + 1) + 31.0 * M.seed; let id = floor(q);
-    let h = hash4(id + 3.0 * f32(l)); if (h.w > 0.5 * lot) { continue; }
-    let k = hash4(id * 1.7 + 11.0); let half_ = 0.05 + 0.36 * k.x * k.x * k.x;
+    let h = hash4(id + 3.0 * f32(l)); if (h.w > 0.42 * lot) { continue; }
+    let k = hash4(id * 1.7 + 11.0); let half_ = 0.075 * (1.0 + 5.0 * pow(k.x, 2.5));
     let way = M.nature.z + 3.14159265 * floor(2.0 * fract(k.y * 7.3)) + 1.4 * (h.z - 0.5);
     let a = select(6.2831853 * h.z, way, fract(k.y * 13.7) < 0.45); let u = turn * vec2f(cos(a), sin(a));
     let v = q - id - (half_ + (1.0 - 2.0 * half_) * h.xy);
     let along = dot(v, u); if (abs(along) > half_) { continue; }
-    // (curled one way or the other, some more than others, with a small wave in it)
-    let across = dot(v, vec2f(-u.y, u.x)) + (k.y - 0.5) * 1.5 * (along * along / half_ - 0.3 * half_) + 0.14 * half_ * sin(5.0 * along / half_ + 6.3 * k.z);
-    let wide = select(0.05 + 0.1 * k.z * k.z, 0.018 + 0.04 * k.z * k.z, fineDots()); let w = max(wide, 0.7 * px) / size; let end = 1.0 - along * along / (half_ * half_);
+    let b = 2.0 * k.y - 1.0;
+    let across = dot(v, vec2f(-u.y, u.x)) + 1.2 * b * abs(b) * (along * along / half_ - 0.3 * half_) + 0.14 * half_ * k.z * sin(5.0 * along / half_ + 6.3 * fract(k.w * 5.1));
+    let wide = select(0.035 + 0.06 * k.z * k.z, 0.014 + 0.024 * k.z * k.z, fineDots()) * (0.6 + 0.5 * fract(k.w * 7.3));
+    let w = max(wide, 0.7 * px) / size; let end = 1.0 - along * along / (half_ * half_);
     // (half sunk in: it comes up out of the sheet and goes down again)
-    let up = 0.2 + 0.8 * smoothstep(0.25, 0.75, vnoise(vec2f(along * size / 0.4 + 40.0 * h.x, 7.0 * f32(l) + 0.5)));
-    let much = (wide / size / w) * exp(-across * across / (w * w)) * smoothstep(0.0, 0.5, end) * up;
-    let kind = fract(h.z * 37.0 + k.w * 11.0);
-    if (kind < 0.09) { o.y = max(o.y, (0.35 + 0.65 * k.w) * much); } else { o.x += select(-1.0, 1.0, kind < 0.62) * (0.25 + 0.75 * k.w * k.w) * much; }
+    let up = 0.5 + 0.5 * smoothstep(0.25, 0.75, vnoise(vec2f(along * size / 0.4 + 40.0 * h.x, 7.0 * f32(l) + 0.5)));
+    // (a thin one gives less than a wide one, but not so little as its share of a dot of the picture: then none showed)
+    let much = sqrt(wide / size / w) * exp(-across * across / (w * w)) * smoothstep(0.0, 0.75, end) * up;
+    let kind = fract(h.z * 37.0 + k.w * 11.0); let strong = pow(fract(h.x * 17.0 + k.z * 3.0), 2.5);
+    if (kind >= 0.875) { o.y = max(o.y, (0.4 + 0.45 * strong) * much); } else { o.x += select(0.4 + 0.8 * strong, -(0.55 + 0.9 * strong), kind < 0.5) * much; }
   }
   return o;
+}
+fn looseIn(M: Matter) -> f32 { return -1.0 - M.nature.w; }
+/** The colour of a sheet with what looseFibres found there. g: how much this sheet shows them, 0..1. */
+fn loosened(c: vec3f, f: vec2f, g: f32) -> vec3f {
+  let d = c * exp(clamp(f.x, -1.3, 1.0) * g);
+  return mix(d, 0.42 + 0.45 * sqrt(max(c, vec3f(1e-4))), clamp(f.y * g, 0.0, 0.8));
 }
 /**
  * How much of a kraft sheet's pale strands (and specks) shows at a place: the tile has them all alike and comes round. Clumps and bare

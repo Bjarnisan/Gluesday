@@ -37,8 +37,8 @@ describe('loose fibres on coloured paper', () => {
   it('smooth card and coated paper have none, some sheets of the others hardly any, and no two the same', () => {
     for (const paper of ['cardstock', 'linen', 'glossy-photo', 'foil']) for (const id of seeds.slice(0, 40)) expect(looseOf(id, paper, BLUE), paper).toBe(0);
     const v = seeds.map((id) => looseOf(id, 'construction', BLUE)), bare = v.filter((x) => x < 0.15).length / v.length;
-    expect(bare).toBeGreaterThan(0.18);
-    expect(bare).toBeLessThan(0.33);
+    expect(bare).toBeGreaterThan(0.06);
+    expect(bare).toBeLessThan(0.19);
     expect(Math.max(...v)).toBeGreaterThan(1);
     expect(looseOf('7', 'construction', BLUE)).toBe(looseOf('7', 'construction', BLUE));
   });

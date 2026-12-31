@@ -56,7 +56,7 @@ export function sheetNature(p: Pick<Project, 'id' | 'styleId' | 'pieceDefaults' 
     // (how much more of its fibres a deep colour shows is in both views already: papers.ts gainOf)
     fibres: n.dye / grainOf(colour),
     // (most are of the sheet's own colour now: fewer and weaker pale ones than the tile of these views has)
-    ...(p.fibredAs ? { loose: Math.min(1, 0.8 * looseOf(p.id, paper, colour)) } : {}),
+    ...(p.fibredAs ? { loose: Math.min(1, 0.67 * looseOf(p.id, paper, colour)) } : {}),
   };
 }
 

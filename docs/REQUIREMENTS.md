@@ -3291,13 +3291,13 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: photo of a plain card, whole and close, beside the frozen state before; tooth by band of mm beside real sheets.
 - Evidence: `raytrace/matter/felt.ts` pebbleAt, `raytrace/matter/body.ts` PAINT_PITS; compared with real photos and scans (numbers only). Missing: the owner has not looked; no blind test.
 
-**PAP-076 · Loose fibres on coloured paper vary as real ones do** — *Partly met* (owner has not seen it) · deduced
+**PAP-076 · Loose fibres on coloured paper are of many kinds** — *Partly met* (owner has not seen it) · deduced
 
-- On a card made from now on (mark `fibredAs`), the fibres one sees on coloured paper are nearly all of the sheet's own colour and half sunk in, a few clearly paler, of many lengths, in bunches with bare places between; by the paper and the sheet's seed some sheets have hardly any; smooth card stock, linen card and coated paper have none. On dark paper the threads are nearer the sheet's colour and vary the same way. In Standard and 3D paper the pale fibres of the paper's tile are only weakened (and gone on smooth card): how long they are and where they lie is as before.
-- Source: 31 Dec, blind test: two judges took the evenly spread pale curls on blue and navy paper for a sign of a computer.
-- Check: photo of a blue and a navy card, whole and close; an older card draws as before.
-- Evidence: `model/pulp.ts` looseOf, `raytrace/matter/nature.ts` looseFibres, `raytrace/matter/darkFibres.ts`, `sheet/nature.ts`; test `model/__tests__/looseFibres.test.ts`. Real sheets measured (numbers only): references 08 and 36, about one plainly pale fibre in a square cm or fewer in a picture of a card.
-- Open: the kinds' amounts are set by eye; no real dark sheet was measured anew; not blind tested.
+- On a card made from now on (mark `fibredAs`), the fibres one sees on coloured paper are a visible part of it, about two thirds as many as before, in bunches with bare places: half deeper than the sheet, a third paler in its own hue, one in eight nearly white; most faint and a few plain; lengths from about 1 to 6, thin to as wide as before, nearly straight to curled, ends fading. Dark smooth card has about a third of what it had, a little paler, none white; light smooth card none. Kraft's even pale curls are nearly gone and it has the same mix with brown specks. One sheet in eight has hardly any. In Standard and 3D paper the pale fibres of the paper's tile are only weakened: their kind and place are as before.
+- Source: 31 Dec, blind test: two judges took the pale curls, all alike and spread evenly, for a sign of a computer. The owner had said yes to visible fibres in clumps (30 Dec): change the kind, not take them away.
+- Check: photo of a blue card, a dark blue one and a kraft one, whole and close; an older card draws as before.
+- Evidence: `model/pulp.ts` looseOf, `raytrace/matter/nature.ts` looseFibres, `raytrace/matter/body.ts`, `raytrace/matter/darkFibres.ts`, `sheet/nature.ts`; test `model/__tests__/looseFibres.test.ts`.
+- Open: not blind tested. The grain under the fibres varies far more than on the real sheets measured (about 30 % of dots more than 5 % lighter or darker than around them, against 2 to 3 % on flat blue reference photos of low resolution).
 
 ### Superseded in PAP
 

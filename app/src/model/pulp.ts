@@ -128,12 +128,12 @@ export function characterOf(cardId: string, paper: string, colour: Linear): Char
  */
 const LOOSE: Partial<Record<string, number>> = { construction: 1, handmade: 1, recycled: 0.8, kraft: 0.8, cardboard: 0.7, newspaper: 0.6, washi: 0.6, greyboard: 0.5, parchment: 0.5,
   watercolor: 0.4, 'watercolor-rough': 0.4, 'watercolor-smooth': 0.25, tissue: 0.4, laid: 0.3, crepe: 0.2, printer: 0.15 };
-/** How many lie on this sheet, 0..1.2 (1: as construction paper has on the whole). One sheet in four has hardly any. */
+/** How many lie on this sheet, 0..1.2 (1: as construction paper has on the whole). One sheet in eight has hardly any. */
 export function looseOf(cardId: string, paper: string, colour: Linear): number {
   const k = LOOSE[paper] ?? 0;
   if (!k) return 0;
   const r = mulberry32(hashSeed(cardId, paper, ...sheetKey(colour), 'fibres'));
-  return r() < 0.25 ? k * 0.12 * r() : k * (0.4 + 0.8 * r());
+  return r() < 0.12 ? k * 0.25 * r() : k * (0.8 + 0.4 * r());
 }
 
 /** What a sheet is like. colour: of the sheet, linear. Undefined: coated paper. The best hands (skill 1) use calmer paper: do not ask for theirs, it keeps the even clouds of its kind. */
