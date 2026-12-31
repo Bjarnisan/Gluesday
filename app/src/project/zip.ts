@@ -455,6 +455,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
   if (glue && glue.pressingV !== undefined && glue.pressingV !== 2) delete glue.pressingV;
   if (glue && glue.sewV !== undefined && glue.sewV !== 2) delete glue.sewV;
   if (glue && glue.holeV !== undefined && glue.holeV !== 2) delete glue.holeV;
+  if (glue && glue.fitV !== undefined && glue.fitV !== 1) delete glue.fitV;
   if (glue && glue.wet !== undefined && glue.wet !== true) delete glue.wet;
   if (l.wet !== undefined && !(layer.kind === 'glue' && l.wet === true)) delete l.wet;
   const paper = isObj(l.look) && isObj((l.look as Record<string, unknown>).paper) ? ((l.look as Record<string, unknown>).paper as Record<string, unknown>) : undefined;
@@ -864,6 +865,7 @@ function sanitizeCraft(l: CraftLayer): void {
   if (l.pipeV !== undefined && (l.craft !== 'yarn' || (l.yarn !== 'pipe' && l.yarn !== 'tinsel') || l.pipeV !== 2)) delete l.pipeV;
   if (l.cottonV !== undefined && (l.craft !== 'cotton' || l.cottonV !== 2)) delete l.cottonV;
   if (l.holeV !== undefined && (l.craft !== 'thread' || l.holeV !== 2)) delete l.holeV;
+  if (l.fitV !== undefined && (l.craft !== 'thread' || l.fitV !== 1)) delete l.fitV;
   // (the kind of yarn first: a pipe cleaner is thicker than yarn may be)
   if (l.craft === 'yarn') l.yarn = l.yarn === 'cord' || l.yarn === 'pipe' || l.yarn === 'tinsel' ? l.yarn : 'wool';
   else delete l.yarn;

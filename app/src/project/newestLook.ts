@@ -55,11 +55,13 @@ export const MARKS: Record<string, true | string> = {
   'GlueParams.pressingV': true,
   'GlueParams.sewV': true,
   'GlueParams.holeV': true,
+  'GlueParams.fitV': true,
   'CraftLayer.sewV': true,
   'CraftLayer.cordV': true,
   'CraftLayer.pipeV': true,
   'CraftLayer.cottonV': true,
   'CraftLayer.holeV': true,
+  'CraftLayer.fitV': true,
   'TapeLayer.laid': true,
   'TapeLayer.laid.v': true,
   'TapeLaid.v': true,
@@ -254,13 +256,13 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     glue.pressingV = N.PRESSING_V;
     note('press');
   }
-  if (glue && glue.type === 'stitched' && (glue.sewV !== N.STITCH_MARKS.sewV || glue.holeV !== N.STITCH_MARKS.holeV)) {
+  if (glue && glue.type === 'stitched' && (glue.sewV !== N.STITCH_MARKS.sewV || glue.holeV !== N.STITCH_MARKS.holeV || glue.fitV !== N.STITCH_MARKS.fitV)) {
     Object.assign(glue, N.STITCH_MARKS);
     note('sewn');
   }
   if (l.kind === 'craft' && (l.craft === 'thread' || l.craft === 'yarn')) {
     const want = l.craft === 'thread' ? N.STITCH_MARKS : { sewV: N.STITCH_MARKS.sewV, ...(l.yarn === 'cord' ? N.CORD_MARK : {}), ...(l.yarn === 'pipe' || l.yarn === 'tinsel' ? N.PIPE_MARK : {}) };
-    if (Object.entries(want).some(([k, v]) => l[k as 'sewV' | 'holeV' | 'cordV' | 'pipeV'] !== v)) {
+    if (Object.entries(want).some(([k, v]) => l[k as 'sewV' | 'holeV' | 'fitV' | 'cordV' | 'pipeV'] !== v)) {
       Object.assign(l, want);
       note('sewn');
     }
