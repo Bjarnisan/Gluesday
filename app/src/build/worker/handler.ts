@@ -14,6 +14,7 @@ import { packRings, pieceToWire, pieceTransfer, translateRings, unpackRings, wir
 import { wornParts } from '../cornerPiece';
 import { packMap, shadowSize } from '../../render/shadowMap';
 import { keptPieces } from '../keptPiece';
+import { finish } from '../../util/steps';
 
 /** Cuts kept between the 'cut' and 'raster' phases (oldest dropped beyond this). */
 const MAX_HELD = 256;
@@ -113,6 +114,14 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
         post({ type: 'kept', id: m.id, pieces, ms: now() - t0 }, pieces.flatMap(pieceTransfer));
         return;
       }
+      case 'burn': {
+        const t0 = now();
+        // (loaded with the first thing that burns: most cards never do)
+        const { fireSteps, buffersIn } = await import('../../burn/work');
+        const made = finish(fireSteps(m.ask, true));
+        post({ type: 'burnt', id: m.id, made, ms: now() - t0 }, [...buffersIn(made)]);
+        return;
+      }
       case 'craft': {
         const t0 = now();
         const sprite = buildSprite(m.spec, m.pxPerMm, m.fine);
@@ -183,7 +192,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
   return (m: ToWorker) => {
     chain = chain.then(() =>
       handle(m).catch((e) => {
-        const id = m.type === 'kept' || m.type === 'build' || m.type === 'cut' || m.type === 'raster' || m.type === 'pre' || m.type === 'fill' || m.type === 'craft' ? m.id : -1;
+        const id = m.type === 'kept' || m.type === 'burn' || m.type === 'build' || m.type === 'cut' || m.type === 'raster' || m.type === 'pre' || m.type === 'fill' || m.type === 'craft' ? m.id : -1;
         post({ type: 'error', id, message: e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e) });
       }),
     );

@@ -19,7 +19,7 @@ import { JobCancelledError, WorkerUnavailableError, imageBlobOf, type JobReply, 
 import { groupRingsFor, takeLast, wireToPiece, type LastAsk, type PackedRings, type ToWorker, type WireFill, type WireSource } from './worker/protocol';
 import { DeferredMask, type MaskBytes } from './maskResample';
 import type { WornParts } from './cornerPiece';
-import { yieldToMain } from '../util/stepRunner';
+import { IDLE, runInSteps, yieldToMain } from '../util/stepRunner';
 
 export class BuildCancelledError extends Error {
   constructor() {
@@ -50,6 +50,17 @@ export interface BuildPiecesStats {
 }
 
 export { yieldToMain };
+
+/** `steps` with pauses for the page; given up when the build is. */
+export async function sliced<T>(steps: Generator<void, T>, signal: AbortSignal, urgency = IDLE): Promise<T> {
+  if (signal.aborted) throw new BuildCancelledError();
+  const job = runInSteps(steps, { urgency });
+  signal.addEventListener('abort', job.cancel, { once: true });
+  const made = await job.done;
+  signal.removeEventListener('abort', job.cancel);
+  if (made === undefined) throw new BuildCancelledError();
+  return made;
+}
 
 function checkAbort(signal?: AbortSignal): void {
   if (signal?.aborted) throw new BuildCancelledError();

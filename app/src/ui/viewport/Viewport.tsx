@@ -1392,6 +1392,7 @@ export function Viewport() {
       onDragLeave={onDragLeave}
       onDrop={onDrop}
       data-testid="viewport"
+      data-unfinished-ok={tool === 'select' || tool === 'pan' ? 'card' : undefined}
     >
       <EngineCanvas key={canvasNo} into={canvas} />
       <DeskLayer />
