@@ -10,7 +10,7 @@
  *   glueMesh.ts    heights -> meshes
  */
 import { isTip } from '../../glue/hotSim/stroke';
-import { brushedStroke, type HotMap } from '../../glue/strokes';
+import { brushedStroke, hotJobs, type HotMap } from '../../glue/strokes';
 import type { BuiltPiece } from '../../build/types';
 import { glitterColorFor, glueLayerMess, hotPress, laidOver } from '../../glue/gluePass';
 import { hotCluster } from '../../glue/hotMerge';
@@ -19,8 +19,8 @@ import type { GlueLayer, GlueTypeId, RGB3 } from '../../model/types';
 import type { RenderInput, RenderLayer } from '../../render/contracts';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import { hashSeed } from '../../util/random';
-import { askHotLayer, fieldAt, hotLayer, laidOf, layerFields, pieceField, pieceStrings, type GlueHand, type HeightField, type LaidGlue } from './glueField';
-import { hotSettleKey, hotSimGeneration, hotSimSyncing } from '../../glue/hotSim/cache';
+import { askHotLayer, fieldAt, hotLayer, laidOf, layerFields, pieceField, pieceStrings, type GlueHand, type HeightField, type LaidGlue, type PhotoGlueLaid, type PhotoGlueWork } from './glueField';
+import { hotOwner, hotSettleKey, hotShows, hotSimGeneration, hotSimSyncing, photoShapes, shapesFor } from '../../glue/hotSim/cache';
 import { dropHotMap, hotMapFailed, hotMapWorker } from '../../glue/hotMapClient';
 import { groundUnder, hairLines, isGlueMesh, meshGlue, meshThreads, planGlue, type Affine, type GlueMesh, type Plan } from './glueMesh';
 import type { Grid } from './heightfield';
@@ -52,6 +52,8 @@ export interface GlueSite {
   version: string;
   /** Given: hot glue is worked out off the page. What it was stays until that has come (nothing, if there was none), and this is told when. */
   later?(until: Promise<unknown>): void;
+  /** A picture of its own, with other things round the glue than the card on screen has (SceneOptions.whose). */
+  whose?: string;
 }
 
 /** Up to this width (mm) a drawn line of white glue is a round bead; wider ones are brushed out flat (strokes.ts paintPvaStroke). */
@@ -112,7 +114,7 @@ function handOf(site: GlueSite, l: GlueLayer, ppm: number): { hand: GlueHand; ke
   if (!input) return { hand: { skill: 0.5, mess: 0.5 }, key: '' };
   const { project } = input;
   const skillOf = (q: GlueLayer) => (q.laid ? q.laid.skill : effectiveDefault(project, 'skill')); // (LADDER values)
-  const hand: GlueHand = { skill: skillOf(l), mess: glueLayerMess(input, l) };
+  const hand: GlueHand = { skill: skillOf(l), mess: glueLayerMess(input, l), ...(site.whose ? { owner: hotOwner(l.id, site.whose) } : {}) };
   const key: (string | number)[] = [hand.skill, hand.mess];
   if (l.glue === 'hot-glue') {
     const cluster = hotCluster(project, l.id, ppm, skillOf);
@@ -164,22 +166,27 @@ const ppmOf = ({ rl: { layerMatrix: M }, mmPer }: Pick<GlueSite, 'rl' | 'mmPer'>
 const layerKey = (l: GlueLayer, ppm: number, hand: string | undefined): string => `${l.glue}|${ppm}|${!!l.wet}|${l.seed}|${hand}`;
 
 /** Hot glue that was worked out off the page: what each layer shows, and the last few by what they were made from. */
-const shown = new Map<string, { key: string; laid: LaidGlue }>(), known = new Map<string, LaidGlue>(), SHOWN_KEPT = 16, KNOWN_KEPT = 8;
+const shown = new Map<string, { key: string; laid: LaidGlue }>(), told = new Map<string, string>(), known = new Map<string, LaidGlue>(), SHOWN_KEPT = 16, KNOWN_KEPT = 8;
 function remember<T>(m: Map<string, T>, key: string, v: T, most: number): void {
   m.delete(key);
   m.set(key, v);
   if (m.size > most) m.delete(m.keys().next().value!);
 }
-/** The glue of a layer to show now, and what it was made from (`keyNow`); null: none has come yet. undefined: not off the page, make it here. */
-function offPage(site: GlueSite, l: GlueLayer, keyNow: () => string, ppm: number, hand: GlueHand): { key: string; laid: LaidGlue } | null | undefined {
-  const id = `3d|${site.input?.project.id}|${l.id}`;
-  let at = `${id}|${keyNow()}`;
+/** The place of a layer's glue here and with the worker. */
+const slotOf = (input: Pick<RenderInput, 'project'> | undefined, id: string, whose?: string): string => `3d|${input?.project.id}|${hotOwner(id, whose)}`;
+/** The glue of a layer to show now, and what it was made from (`base`, and how far that has settled); null: none has come yet. undefined: not off the page, make it here. */
+function offPage(site: GlueSite, l: GlueLayer, base: string, ppm: number, hand: GlueHand): { key: string; laid: LaidGlue } | null | undefined {
+  const id = slotOf(site.input, l.id, site.whose);
+  const owner = hotOwner(l.id, site.whose), keyNow = (): string => `${id}|${base}|${hotSettleKey(owner)}`;
+  let at = keyNow();
   if (!site.later || hotSimSyncing() || hotMapFailed(at) || !hotMapWorker()) return void dropHotMap(id);
-  let laid = known.get(at);
+  // (glue made before is not worked out again; but the settling has to know that it is this that is shown, or it stays as it was then)
+  let laid = told.get(id) === base && hotShows(owner) ? known.get(at) : undefined;
   if (laid) dropHotMap(id);
   else {
-    const { key, came, until } = askHotLayer(id, () => `${id}|${keyNow()}`, l, ppm, hand);
+    const { key, came, until } = askHotLayer(id, keyNow, l, ppm, hand, (k) => known.has(k));
     at = key;
+    remember(told, id, base, 256);
     if (came) {
       if (came.steady) remember(known, came.key, came.laid, KNOWN_KEPT);
       remember(shown, id, { key: came.key.slice(id.length + 1), laid: came.laid }, SHOWN_KEPT);
@@ -193,16 +200,33 @@ function offPage(site: GlueSite, l: GlueLayer, keyNow: () => string, ppm: number
   return shown.get(id) ?? null;
 }
 /** Asks for a layer of hot glue ahead of the scene (SceneBuilder.hotGlue), so it is there when that is built. */
-export function askHotGlue(site: Pick<GlueSite, 'input' | 'rl' | 'mmPer'>, later: (until: Promise<unknown>) => void): void {
+export function askHotGlue(site: Pick<GlueSite, 'input' | 'rl' | 'mmPer' | 'whose'>, later: (until: Promise<unknown>) => void): void {
   const l = site.rl.layer;
   if (l.kind !== 'glue' || l.glue !== 'hot-glue' || !l.strokes.length) return;
   const ppm = ppmOf(site), full = { ...site, later } as GlueSite, maker = handOf(full, l, ppm);
-  if (maker) offPage(full, l, () => `${layerKey(l, ppm, maker.key)}|${hotSettleKey(l.id)}`, ppm, maker.hand);
+  if (maker) offPage(full, l, layerKey(l, ppm, maker.key), ppm, maker.hand);
 }
 
+/** A layer of a photo's hot glue as a worker is given it (glue/hotPhoto.worker.ts). */
+export interface PhotoGlueAsk extends PhotoGlueWork { slot: string; key: string }
+/** What came of it, until the sheets of the photo are made from it. */
+const photoReady = new Map<string, { key: string; hot: PhotoGlueLaid }>();
+const photoJobs = (l: GlueLayer, ppm: number, h: GlueHand) => hotJobs(h.beads ?? l.strokes, ppm, l.seed, h.skill);
+/** The hot glue of a card that a photo needs and that is not there yet (three/scene3d/photoGlue.ts); strokes with no slow shape are noted (takeWantedSlow). */
+export function photoGlueAsks(site: Pick<GlueSite, 'input' | 'rl' | 'mmPer'>): PhotoGlueAsk | null {
+  const l = site.rl.layer;
+  if (l.kind !== 'glue' || l.glue !== 'hot-glue' || !l.strokes.length) return null;
+  const ppm = ppmOf(site), maker = handOf({ ...site, photo: true } as GlueSite, l, ppm);
+  if (!maker) return null;
+  const jobs = photoJobs(l, ppm, maker.hand), key = `${layerKey(l, ppm, maker.key)}|${photoShapes(jobs)}`, slot = slotOf(site.input, l.id);
+  if (photoReady.get(slot)?.key === key || made.get(l.strokes)?.get(`${l.id}|layer|photo`)?.fieldKey === key) return null;
+  return { slot, key, layer: l, ppm, hand: maker.hand, shapes: shapesFor(jobs) };
+}
+export const photoGlueCame = (a: Pick<PhotoGlueAsk, 'slot' | 'key'>, hot: PhotoGlueLaid): void => remember(photoReady, a.slot, { key: a.key, hot }, 256);
+
 /** What askHotGlue asked for is not wanted any more (the pieces went on): one still waiting is not worked out, one being worked out is dropped. */
-export function dropHotGlue(input: RenderInput): void {
-  for (const rl of input.layers) if (rl.layer.kind === 'glue' && rl.layer.glue === 'hot-glue') dropHotMap(`3d|${input.project.id}|${rl.layer.id}`);
+export function dropHotGlue(input: RenderInput, whose?: string): void {
+  for (const rl of input.layers) if (rl.layer.kind === 'glue' && rl.layer.glue === 'hot-glue') dropHotMap(slotOf(input, rl.layer.id, whose));
 }
 
 /** The solids of a site isSolidGlue() said yes to. Ids are unique in the scene and stable. */
@@ -224,16 +248,18 @@ export function glueSolids(site: GlueSite): Solid3D[] {
   const owner: object = piece ?? (l.kind === 'glue' ? l.strokes : l);
   let slots = made.get(owner);
   if (!slots) made.set(owner, (slots = new Map()));
-  const slot = `${l.id}|${what}${site.photo ? '|photo' : ''}`;
+  const slot = `${hotOwner(l.id, site.whose)}|${what}${site.photo ? '|photo' : ''}`;
   let m = slots.get(slot);
   const maker = !piece && l.kind === 'glue' ? handOf(site, l, ppm) : undefined;
   if (maker === null) return [];
-  // (a photo takes the slowly laid hot glue where it is there: made again when more of it has come; the other views as their
+  // (a photo takes the slowly laid hot glue where it is there: made again when more of it has come (which strokes: photoShapes); the other views as their
   // glue settles onto its slow shape, glue/hotSim/cache.ts)
-  const settle = type !== 'hot-glue' ? '' : site.photo ? `|${hotSimGeneration()}` : piece ? '' : `|${hotSettleKey(l.id)}`;
+  const settle = type !== 'hot-glue' ? '' : site.photo ? `|${!piece && l.kind === 'glue' ? photoShapes(photoJobs(l, ppm, maker!.hand)) : hotSimGeneration()}` : piece ? '' : `|${hotSettleKey(hotOwner(l.id, site.whose))}`;
   let fieldKey = `${piece || l.kind !== 'glue' ? `${type}|${ppm}|${wet}|${piece ? piece.version : `${l.seed}|${maker?.key}`}` : layerKey(l, ppm, maker?.key)}${settle}`;
-  const off = !piece && l.kind === 'glue' && type === 'hot-glue' && !site.photo && m?.fieldKey !== fieldKey ? offPage(site, l, () => `${layerKey(l, ppm, maker!.key)}|${hotSettleKey(l.id)}`, ppm, maker!.hand) : undefined;
-  if (off === null) return [];
+  const off = !piece && l.kind === 'glue' && type === 'hot-glue' && !site.photo && m?.fieldKey !== fieldKey ? offPage(site, l, layerKey(l, ppm, maker!.key), ppm, maker!.hand) : undefined;
+  // (nothing to show yet: what was made last, if anything was)
+  if (off === null && !m) return [];
+  if (off === null) fieldKey = m!.fieldKey;
   if (off) fieldKey = off.key;
   if (!m || m.fieldKey !== fieldKey) {
     glueStats.fields++;
@@ -246,13 +272,14 @@ export function glueSolids(site: GlueSite): Solid3D[] {
       if (one) fields = [one];
       if (type === 'hot-glue' && what === 'over') strings = pieceStrings(piece, ppm);
     } else if (l.kind === 'glue') {
-      if (type === 'hot-glue') { const hot = off ? null : hotLayer(l, ppm, maker!.hand, !!site.photo), laid = off?.laid ?? laidOf(hot!); ({ fields, hairs: strings, sim, set, foot, shade } = laid); if (site.photo) parts = hot?.sim;
+      if (type === 'hot-glue') { const ready = site.photo ? photoReady.get(slotOf(site.input, l.id)) : undefined, hot = off ? null : ready?.key === fieldKey ? ready.hot : hotLayer(l, ppm, maker!.hand, !!site.photo), laid = off?.laid ?? laidOf(hot!); ({ fields, hairs: strings, sim, set, foot, shade } = laid); if (site.photo) parts = hot?.sim;
         // (made here, and only the making told the settling where the pieces lie now: not known by the name of glue that has settled there)
-        else if (!off && `|${hotSettleKey(l.id)}` !== settle) fieldKey += `|${hotSettleKey(l.id)}`; }
+        else if (!off && `|${hotSettleKey(hotOwner(l.id, site.whose))}` !== settle) fieldKey += `|${hotSettleKey(hotOwner(l.id, site.whose))}`; }
       else fields = layerFields(l, ppm, maker!.hand);
     }
     m = { fieldKey, sim, parts, set, foot, shade, fields, strings, planKey: '', plans: [], siteKey: '', meshKey: '', solids: [] };
     slots.set(slot, m);
+    if (site.photo && !piece) photoReady.delete(slotOf(site.input, l.id));
   }
   const planKey = [...at, W, H, ...(rim ? [rim.key] : [])].join();
   if (m.planKey !== planKey) {
@@ -447,16 +474,24 @@ function glitterRgb(seed: number): RGB3 {
  * cells of 2 mm that hold a point of the glue's mesh. null when none of them is hot glue.
  */
 export function hotGlueNear(solids: readonly Solid3D[]): ((X: number, Y: number, reach: number) => boolean) | null {
-  const cells = new Set<number>(), C = 2, key = (i: number, j: number): number => (i + 4096) * 16384 + (j + 4096);
+  const cells = new Set<number>(), at: [number, number][] = [], C = 2, key = (i: number, j: number): number => (i + 4096) * 16384 + (j + 4096);
   for (const s of solids) {
     const m = s.mesh;
     if (!isGlueMesh(m) || m.look !== 'hot') continue;
-    for (let k = 0; k < m.position.length; k += 3) cells.add(key(Math.floor(m.position[k] / C), Math.floor(m.position[k + 1] / C)));
+    for (let k = 0; k < m.position.length; k += 3) {
+      const i = Math.floor(m.position[k] / C), j = Math.floor(m.position[k + 1] / C), c = key(i, j);
+      if (!cells.has(c)) (cells.add(c), at.push([i, j]));
+    }
   }
   if (!cells.size) return null;
+  // (the answer is the cell's: every piece asks at each of its points, and searched anew each time that was most of a photo's sheets)
+  const known = new Map<number, Map<number, boolean>>();
   return (X, Y, reach) => {
-    const i0 = Math.floor(X / C), j0 = Math.floor(Y / C), n = Math.ceil(reach / C);
-    for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) if (i * i + j * j <= n * n && cells.has(key(i0 + i, j0 + j))) return true;
-    return false;
+    const i0 = Math.floor(X / C), j0 = Math.floor(Y / C), n = Math.ceil(reach / C), c = key(i0, j0);
+    let of = known.get(n);
+    if (!of) known.set(n, (of = new Map()));
+    let yes = of.get(c);
+    if (yes === undefined) of.set(c, (yes = at.some(([i, j]) => (i - i0) ** 2 + (j - j0) ** 2 <= n * n)));
+    return yes;
   };
 }

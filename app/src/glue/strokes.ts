@@ -958,6 +958,12 @@ function nozzle(g: Ground, skill: number, layerSeed: number, si: number) {
 const todayKeyOf = (g: Ground, pxPerMm: number, layerSeed: number, skill: number): string =>
   `${pxPerMm}|${layerSeed}|${skill}|${g.maxX - g.minX}x${g.maxY - g.minY}|${g.items.map((s) => `${s.layerSeed}.${s.index}.${s.skill}.${s.widthMm}.${s.points.length}:${s.points.flat().join(',')}`).join('|')}`;
 
+/** The jobs of the solver for these beads, as a plan asks for them. */
+export function hotJobs(list: readonly HotStroke[], pxPerMm: number, layerSeed: number, skill: number): StrokeJob[] {
+  const at = ground(list, pxPerMm);
+  return at ? at.items.map((stroke, si) => strokeJob(nozzle(at, skill, layerSeed, si).path, stroke.widthMm, stroke.skill ?? skill, hashSeed(stroke.layerSeed ?? layerSeed, stroke.index ?? si, 'sim')).job) : [];
+}
+
 export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, layerSeed: number, skill = 0.5, press?: PressInput, look?: HotLook): HotMap | null {
   const p = planHotLayerMap(list, pxPerMm, layerSeed, skill, press, look);
   return p && planned(p);

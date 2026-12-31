@@ -10,7 +10,8 @@ import { glueHeightMm } from '../../glue/glueMap';
 import { hotDecodeD } from '../../glue/hotGlueCodec';
 import { shapesAt } from '../../glue/hotSim/apply';
 import { gridAt } from '../../glue/hotSim/over';
-import { hotSettle, hotSimReady, onSettleWarm } from '../../glue/hotSim/cache';
+import { hotSettle, hotSimReady, onSettleWarm, takeShapes } from '../../glue/hotSim/cache';
+import type { StrokeShape } from '../../glue/hotSim/stroke';
 import { contactTan } from '../../glue/hotSim/free';
 import { atFoot, meetAt, wanderer } from '../../glue/hotSim/meet';
 import { hotStringPaths, type HotStringPath } from '../../glue/hotStringMap';
@@ -157,12 +158,15 @@ export interface GlueHand {
   press?: PressInput;
   /** Hot glue laid since it goes over pieces (gluePass.ts laidOver). */
   over?: boolean;
+  /** Whose it is for the settling (hotSim/cache.ts hotOwner); absent: the layer's. */
+  owner?: string;
 }
 
 /** Hot glue of a layer: one body, whatever number of beads (and layers) melted into it, and the hairs the nozzle left. */
 export function hotLayer(layer: GlueLayer, pxPerMm: number, h: GlueHand, photo = false): { fields: HeightField[]; hairs: HotStringPath[]; sim?: HotMap['sim'] } {
+  const owner = h.owner ?? layer.id;
   // (the same shapes as the standard view; worked out here and now if they are not there yet. The photo takes the slow ones.)
-  const map = (end?: 'from' | 'to') => buildHotLayerMap(h.beads ?? layer.strokes, pxPerMm, layer.seed, h.skill, h.press, { sim: photo ? 'photo' : 'wait', owner: layer.id, end });
+  const map = (end?: 'from' | 'to') => buildHotLayerMap(h.beads ?? layer.strokes, pxPerMm, layer.seed, h.skill, h.press, { sim: photo ? 'photo' : 'wait', owner, end });
   if (photo) {
     const m = map(), f = m && heightField(m, layer.glue, 1 / pxPerMm);
     if (f && m.sim) { trueHeights(f, m.sim, pxPerMm); overHeights(f, m.sim, pxPerMm); }
@@ -170,12 +174,19 @@ export function hotLayer(layer: GlueLayer, pxPerMm: number, h: GlueHand, photo =
   }
   // (the glue settles onto its slow shapes, glue/hotSim/cache.ts: the field before and the field after, blended)
   const field = (m: HotMap | null): HeightField | null => m && mapField(m, layer.glue, pxPerMm);
-  const t = hotSettle(layer.id), m = map(t <= 0 ? 'from' : 'to');
+  const t = hotSettle(owner), m = map(t <= 0 ? 'from' : 'to');
   let f = field(m);
   if (f && t > 0 && t < 1) { const a = field(map('from')); if (a) f = blendFields(a, f, t); }
-  hotCalls.set(layer.id, () => field(map('to')));
+  hotCalls.set(owner, () => field(map('to')));
   if (hotCalls.size > 16) hotCalls.delete(hotCalls.keys().next().value!);
   return { fields: f ? [f] : [], hairs: m?.hairs ?? [], sim: m?.sim };
+}
+/** The same for a photo off the page (glue/hotPhoto.worker.ts): plain data, with the shapes of its strokes that are there. */
+export interface PhotoGlueWork { layer: GlueLayer; ppm: number; hand: GlueHand; shapes: [string, StrokeShape][] }
+export type PhotoGlueLaid = ReturnType<typeof hotLayer>;
+export function photoGlueLaid({ layer, ppm, hand, shapes }: PhotoGlueWork): PhotoGlueLaid {
+  takeShapes(shapes);
+  return hotLayer(layer, ppm, hand, true);
 }
 /** The field of each map (a map that settles is made once and asked for at every step). */
 const fieldOfMap = new WeakMap<HotMap, HeightField | null>();
@@ -215,24 +226,27 @@ export function laidGlue({ plans, blend, field }: MapWork): LaidGlue {
  * `keyNow`: the name of what is asked for, as things are; `key`: the one that counts, for planning tells the settling where the pieces
  * lie now, and until then the name says how far the glue of the place BEFORE has settled: quick glue would be kept as settled.
  */
-export function askHotLayer(slot: string, keyNow: () => string, layer: GlueLayer, pxPerMm: number, h: GlueHand): { key: string; came?: { key: string; laid: LaidGlue; steady: boolean }; until?: Promise<unknown> } {
+export function askHotLayer(slot: string, keyNow: () => string, layer: GlueLayer, pxPerMm: number, h: GlueHand, have: (key: string) => boolean = () => false): { key: string; came?: { key: string; laid: LaidGlue; steady: boolean }; until?: Promise<unknown> } {
   let key = keyNow();
+  const owner = h.owner ?? layer.id;
   const got = takeHotField(slot, slot), came = got && { key: got.key, laid: got.laid, steady: got.work.blend === undefined };
   if (came?.key === key) return { key, came };
-  hotCalls.delete(layer.id);
+  hotCalls.delete(owner);
   // (one being painted is finished and shown, so the glue follows a hand that does not rest; this one is asked for after it)
   let until: Promise<unknown> | undefined;
   const wait = (): void => { until = hotSimReady(); };
-  const plan = (end: 'from' | 'to') => planHotLayerMap(h.beads ?? layer.strokes, pxPerMm, layer.seed, h.skill, h.press, { sim: 'live', owner: layer.id, end, wait, warm: warmHotMap });
-  let work = settledHotWork(plan, hotSettle(layer.id));
+  const plan = (end: 'from' | 'to') => planHotLayerMap(h.beads ?? layer.strokes, pxPerMm, layer.seed, h.skill, h.press, { sim: 'live', owner, end, wait, warm: warmHotMap });
+  let work = settledHotWork(plan, hotSettle(owner));
   const told = keyNow();
   if (told !== key) {
     // (planned again under that name, which is read before how far it has settled, never after)
     key = told;
     if (came?.key === key) return { key, came };
     until = undefined;
-    work = settledHotWork(plan, hotSettle(layer.id));
+    work = settledHotWork(plan, hotSettle(owner));
   }
+  // (`have`: made before, and only the planning was wanting)
+  if (have(key)) return { key, came };
   if (work && !until) askHotMap(slot, key, slot, { ...work, field: { glue: layer.glue, pxPerMm } });
   if (hotMapAsked(slot, slot)) until = hotMapsDone();
   return { key, came, until };

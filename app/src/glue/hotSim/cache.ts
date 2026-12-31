@@ -26,7 +26,7 @@
 import type { PlacedShape } from './apply';
 import type { PressPiece } from '../hotPress';
 import type { MeetOn } from './meet';
-import { keeps, keptGet, keptPut, markOf } from './kept';
+import { bytesOf, keeps, keptGet, keptPut, markOf } from './kept';
 import { overGroup, overJob, type OverAsk, type OverJob } from './over';
 import { memoAll, memoOn, memoTake, type Memo } from './memo';
 import type { PressedGroup } from './pressed';
@@ -209,6 +209,11 @@ export function photoShape(job: StrokeJob): StrokeShape {
 }
 /** Strokes a photo asked for that are not laid slowly yet (photoShape). */
 const wanted = new Map<string, StrokeJob>();
+/** Which of a photo's strokes are laid slowly, for a key; the others are noted as wanted. */
+export const photoShapes = (jobs: readonly StrokeJob[]): string => jobs.map((j) => { const k = jobKey(j, 'slow'); if (slow.has(k)) return 1; wanted.set(k, j); return 0; }).join('');
+/** The shapes there are for a photo's strokes, to take along to a worker (photoGlue.worker.ts), and there: taken in. */
+export const shapesFor = (jobs: readonly StrokeJob[]): [string, StrokeShape][] => jobs.flatMap((j) => { const k = jobKey(j, 'slow'), s = slow.get(k); if (s) return [[k, s]]; const q = quick.get(jobKey(j)); return q ? [[jobKey(j), q]] : []; });
+export const takeShapes = (list: readonly [string, StrokeShape][]): void => { for (const [k, s] of list) keep(k.startsWith('slow') ? slow : quick, k, s, k.startsWith('slow')); };
 /** Takes that list (and empties it): what laySlow() has to do before the photo is built again. */
 export function takeWantedSlow(): StrokeJob[] {
   const out = [...wanted.values()].filter((j) => !slow.has(jobKey(j, 'slow')));
@@ -280,6 +285,11 @@ export function laySlow(jobs: readonly StrokeJob[], o: { progress?: (p: LayProgr
   });
 }
 
+/** What is kept just now, in bytes (tests, measuring): the strokes' shapes, and the pressed glue of so many places. */
+export const hotSimKept = (): { shapes: number; pressed: number; places: number } => {
+  const seen = new Set<unknown>(), pressed = [...pressedGroups.values()].reduce((n, g) => n + bytesOf(g, seen), 0);
+  return { pressed, places: pressedGroups.size, shapes: [...quick.values(), ...slow.values()].reduce((n, s) => n + bytesOf(s, seen), 0) };
+};
 /** For tests: forget everything. */
 export function clearHotSim(): void {
   memoOn(false);
@@ -380,6 +390,9 @@ export function hotSettleKey(owner: string): string {
   return (shown.get(owner) ?? []).map((k) => (slow.has(k) && settled(k) > 0 ? settled(k) : '')).join();
 }
 
+/** Has any view told which strokes this layer shows (settleLayer)? */
+export const hotShows = (owner: string): boolean => !!shown.get(owner)?.length;
+
 /** What a view needs of a slow shape that has come, made before the shape settles: (key of the slow shape). */
 const warmers = new Set<(key: string) => void | Promise<void>>();
 export function onSettleWarm(fn: (key: string) => void | Promise<void>): () => void {
@@ -433,10 +446,17 @@ export function settleLayer(owner: string, list: readonly StrokeJob[], press?: P
   quietTimer = setTimeout(() => { quietTimer = null; nextSettle(); }, QUIET_MS);
 }
 
+/** Whose glue it is: a layer's, or that layer's in a picture of its own with other things round it (`whose`: the pop-up card's wall). */
+export const hotOwner = (layerId: string, whose = ''): string => (whose ? `${layerId}~${whose}` : layerId);
 /** The layers still on the card (Engine.setProject): the others are forgotten, and a job of theirs is stopped. */
 export function keepSettleLayers(ids: ReadonlySet<string>): void {
+  // (a picture of its own says itself when it is put away: forgetSettle)
+  forgetSettle((owner) => !owner.includes('~') && !ids.has(owner));
+}
+/** These show nothing any more. */
+export function forgetSettle(of: (owner: string) => boolean): void {
   let gone = false;
-  for (const owner of shown.keys()) if (!ids.has(owner)) { shown.delete(owner); gone = true; }
+  for (const owner of shown.keys()) if (of(owner)) { shown.delete(owner); gone = true; }
   if (stopSettle((o) => !shown.has(o)) && !quietTimer) nextSettle();
   // (a file waiting for the slow shape of a layer that is gone waits no more: hotSlowReady)
   if (gone) for (const fn of listeners) fn();
