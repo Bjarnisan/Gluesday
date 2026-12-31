@@ -2,7 +2,7 @@
 import { FORMAT_EXT, SEND_LONG_PX, type ExportPlan } from './choices';
 import { beyondCard } from '../model/cardShapes';
 import { MM_PER_INCH } from '../model/units';
-import { filmsOut } from './film';
+import { filmsOut, onWhitePaper } from './film';
 import { onPaper, trace, trimmed, type OnPaper } from './outlineDraw';
 import { shoot } from './shot';
 import { setJpegDpi, setPngDpi } from './imageMeta';
@@ -56,8 +56,10 @@ async function picture(plan: ExportPlan, flatten: boolean, shrink: number): Prom
 /** A card with an outline of its own, flat on paper. `line`: drawn into the picture (at home; a print shop gets it as a line of its own). */
 async function outlined(plan: ExportPlan, shrink: number, line: boolean): Promise<OnPaper> {
   const img = await photograph(plan, plan.project, shrink), { padMm, runMm } = plan.outline!;
-  const pxPerMm = (plan.dpi * shrink) / MM_PER_INCH, page = onPaper(img, { pxPerMm, padMm, runMm, line, films: filmsOut(plan.project, plan.renderScale * shrink) });
+  const films = filmsOut(plan.project, plan.renderScale * shrink), pale = onWhitePaper(plan.project, films), white = pale && (await createImageBitmap(await shoot(pale, plan.renderScale * shrink, false)));
+  const pxPerMm = (plan.dpi * shrink) / MM_PER_INCH, page = onPaper(img, { pxPerMm, padMm, runMm, line, films, white });
   img.close();
+  white?.close();
   return trimmed(page, padMm, pxPerMm);
 }
 
